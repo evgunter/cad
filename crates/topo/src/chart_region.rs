@@ -417,9 +417,11 @@ pub enum ChartRegionError {
     /// yet: the face has no outline, so no region to read ([`crate::NoOutline`]).
     NoOutline(crate::NoOutline),
     /// A loop's chart image has fewer than three straight segments, so it
-    /// is no polygon the area test reads: a loop collapsed in its
-    /// structure. A loop that winds is [`Self::LoopWinds`], however few
-    /// segments it has.
+    /// is no polygon the area test reads. Mixed: a loop collapsed in its
+    /// structure beside a sound one of two meridians that meet at a
+    /// sphere's poles, where a side of the chart closes the image and no
+    /// edge does, a reading not built. A loop that winds is
+    /// [`Self::LoopWinds`], however few segments it has.
     ShortLoop {
         /// The face whose loop is short.
         face: FaceKey,
@@ -580,7 +582,9 @@ impl ChartRegionError {
     ///   mid-construction, row 1(a)); [`Self::Corrupt`] (row 4);
     ///   [`Self::TrimOffFace`] where its read is a decided miss (a trim
     ///   its own plane contradicts, row 4 at a build); and
-    ///   [`Self::ShortLoop`] (a loop collapsed in its structure, row 1(a)).
+    ///   [`Self::ShortLoop`], which mixes classes (a loop collapsed in its
+    ///   structure beside a lune from pole to pole, a reading not built),
+    ///   since a ladder must never read past what may be a fault.
     /// - By its cause: [`Self::FaceUncovered`]
     ///   ([`crate::cover::FaceUncovered::refusal`]).
     ///
