@@ -57,15 +57,12 @@ fn moved(s: &Surface<f64>, by: Vec3<f64>) -> Surface<f64> {
         unreachable!("the fixtures are splines")
     };
     let control = net.control().iter().map(|&p| p + by).collect();
-    let (ku, kv) = (net.knots_u_f64_interim(), net.knots_v_f64_interim());
+    let [ku, kv] = [net.knot_values_u(), net.knot_values_v()].map(|k| {
+        let degree = k.structure().degree();
+        KnotVector::clamped(k.values().to_vec(), degree).unwrap()
+    });
     Surface::Nurbs(std::sync::Arc::new(
-        NurbsSurface::new(
-            ku.clone(),
-            kv.clone(),
-            control,
-            vec![1.0; net.control().len()],
-        )
-        .unwrap(),
+        NurbsSurface::new(ku, kv, control, vec![1.0; net.control().len()]).unwrap(),
     ))
 }
 

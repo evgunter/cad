@@ -15,8 +15,9 @@
 //!
 //! Between two walls limb 3 proves the same over a chain of boxes of the
 //! two charts together, so a cell is a box of both: every point of the arc
-//! in it is a point of each wall over its own sides of the box. A cell the
-//! two walls' images stand farther apart over than the band holds none.
+//! in it is a point of each wall over its own sides of the box. A cell
+//! over which the two walls' images stand farther apart than the band
+//! holds none, and is cleared.
 //!
 //! - **The pad** of a cell is the farthest its image stands from the
 //!   carrier, read against the whole carrier, and the arc's the widest
@@ -103,6 +104,9 @@ const REFINE_FLOOR: usize = 1 << 11;
 /// The cells after a round of halving, and which of them stay in the scan
 /// ([`Enclosure::halved`]).
 type Halved<R> = (Vec<Cell<R>>, Vec<usize>);
+
+/// A cell's rectangle and what its image is held in ([`Reader::halves`]).
+type Imaged<R> = (R, Box3);
 
 /// One cell of an arc: a rectangle `R` of the walls' charts ([`Walls`])
 /// inside a cut window of its tube, an enclosure of its image, the
@@ -301,9 +305,8 @@ impl Walls for OneWall<'_> {
 }
 
 impl<W: Walls> Reader<W> {
-    /// The reader of the branch `b`'s cells on `net` against `partner`
-    /// at `band`, its tube's rung `rung` and pads `pads`, with the
-    /// witness `carrier(mid)` as an enclosure: the carrier's points stand
+    /// The reader of the branch `b`'s cells on `walls`, about `grid`, its
+    /// tube's rung `rung`, with the witness `carrier(mid)` as an enclosure: the carrier's points stand
     /// evenly over the branch's span,
     /// [`SAMPLES_PER_RUNG`] a rung of the control polygon's length, which
     /// is no shorter than the carrier.
@@ -416,8 +419,8 @@ impl<W: Walls> Reader<W> {
     /// ones dropped; `None` where it has none.
     fn halves(
         &self,
-        (rect, image): (W::Rect, Box3),
-    ) -> Result<Option<Vec<(W::Rect, Box3)>>, CarryError> {
+        (rect, image): Imaged<W::Rect>,
+    ) -> Result<Option<Vec<Imaged<W::Rect>>>, CarryError> {
         let Some(cut) = self.walls.halves_of(rect) else {
             return Ok(None);
         };
@@ -463,8 +466,8 @@ impl<'a> Enclosure<OneWall<'a>> {
         Self::first_on(b, (net, Anchor::WORLD), partner, ends, band)
     }
 
-    /// **The first reading of the branch `b`'s cells** on the wall `net`, read about `grid`,
-    /// against `partner`, its ends at the section's nodes `ends` (start
+    /// **The first reading of the branch `b`'s cells** on the wall `net`,
+    /// read about `grid`, against `partner`, its ends at the section's nodes `ends` (start
     /// first): each window of its certificate's chart tube
     /// (`ssi::certify::chart_tube`) cut to the knot rectangle and halved
     /// to cells no wider than [`FIRST_CELL_RUNGS`] rungs, the cleared
@@ -750,7 +753,7 @@ impl<W: Walls> Enclosure<W> {
             .any(|(cells, &node)| cells.is_empty() && !node)
         {
             return Err(CarryError::Desync(
-                "a window of an arc's tube holds no cell the partner's form does not clear",
+                "every cell of a window of an arc's tube is cleared",
             ));
         }
         let pad = self
@@ -835,7 +838,7 @@ impl Enclosure<OneWall<'_>> {
     /// puts one connected piece of the section in each window,
     /// neighbours' sharing a point, which the cells hold. The carrier's
     /// wall image over the window's span lies in them too, since no cell
-    /// that holds a point of it is cleared ([`Reader::past`]), and the
+    /// that holds a point of it is cleared ([`OneWall::past`]), and the
     /// carrier stands within the limb-2 bound of its image. So
     /// each piece's box holds the section's piece and the carrier's
     /// stretch both, as a marched loop's narrow chain does. No box here is

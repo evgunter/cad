@@ -4384,10 +4384,10 @@ pub struct CarriedComponent<T: Real> {
     /// [`pad_and_reach`]'s over the boxes of its narrow chain, the
     /// narrowest rung limb 3 proves one arc over, and for an open arc
     /// over its tube's two end boxes as well ([`Tube::of`]). A fitted
-    /// spline × implicit arc's is the widest of its cells'
+    /// arc's, of a section with a spline wall, is the widest of its cells'
     /// ([`Self::boxes`]): the farthest from its carrier that the cells of
-    /// its chart tube's windows stand, cut to the knot rectangle, less
-    /// those the partner's form clears of the band, imaged on the wall,
+    /// its chart tube's windows stand, cut to the knot rectangles, less
+    /// those cleared because the two surfaces stand past the band there,
     /// each read against the whole carrier (`cells`).
     /// Two facts make it the pad, each a limb of the C2 certificate.
     ///
@@ -4442,8 +4442,8 @@ pub struct CarriedComponent<T: Real> {
     /// is read by.
     pub witness: Point3<T>,
     /// **The cells a site is read in** (C5's carry), empty for a marched
-    /// loop and a closed form, which are read whole: a fitted spline ×
-    /// implicit arc's surviving cells (`cells`), each an
+    /// loop and a closed form, which are read whole: a fitted
+    /// arc's surviving cells (`cells`), each an
     /// enclosure of the cell's image on the wall with the farthest it
     /// stands from the carrier. Every point of the component lies in one,
     /// so a site reads the pad of the boxes it lies in, and a site in
