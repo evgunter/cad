@@ -2038,7 +2038,8 @@ fn check_6_refuses_a_side_that_it_does_not_read() {
 /// 2's, a face with no surface yet check 1's, and loops that encode no side
 /// hold nothing against the bit. Every other cause refuses.
 ///
-/// *Breaks if* a cause passes that nothing else refuses.
+/// *Breaks if* a cause passes that nothing else refuses, or a defect is told
+/// as a limit.
 #[test]
 fn an_unread_side_refuses_unless_another_says_why() {
     use SplineTrimGap::{Moved, NoBox, NoCells, NoClosedLift, NoPieces, Pending, Periods};
@@ -2060,6 +2061,11 @@ fn an_unread_side_refuses_unless_another_says_why() {
         ChartSideUnread::Unlifted.refused(),
         Some(SplineSideWhy::Unlifted)
     );
+    // Loops that bound no one region are the body's defect, and no limit.
+    let at_rest = geom_brep::recourse::ReadAt::Run(geom_brep::recourse::Reading::AtRest);
+    assert!(SplineSideWhy::NoOneRegion.end().standing(at_rest).is_err());
+    let limit = Ok(geom_core::ladder::Refusal::Limit);
+    assert_eq!(SplineSideWhy::Unlifted.end().standing(at_rest), limit);
 }
 
 /// **A point that the search misses is refused as not found**: the spot

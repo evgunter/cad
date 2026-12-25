@@ -478,3 +478,10 @@ region, a cap met, loops that do not lift, or a chain that does not close.
 What passes unread is what another check refuses (an outline of one point,
 tier 2's; a face with no surface yet, check 1's) and loops that encode no
 side (`Unencoded`).
+
+Counted again with the refusal in, over the same suites (13,935 tests, ε 1e-9
+and 1e-6 alike): 1,762 readings, 57 of them unread. 53 refuse, each on a body
+that another check refuses too. The other 4 are one-point outlines, of which
+one is on a body that passes tier 3, as it did, and that tier 2 refuses. So
+no body is refused for this alone. Three rows that list a refused body's
+findings gained this one.
