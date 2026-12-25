@@ -4933,8 +4933,9 @@ fn pair_under_signs<const N: usize>(
 
 /// **Which undecided reading speaks for a pair**, of its `heights`, whether
 /// it `reads` clear under each of their signs, and what was `left` undecided
-/// under them. **The refusal is open where some smaller box could decide the
-/// pair, clear or found, and final where none could**:
+/// under them. **The refusal is final only where no smaller box could decide
+/// the pair, clear or found, and open otherwise**, so a pair that stays open
+/// may still be one that none decides:
 ///
 /// - where no height is in the gap at every member, a smaller box may decide
 ///   them all, and the pair clear or found with them: the first speaks;

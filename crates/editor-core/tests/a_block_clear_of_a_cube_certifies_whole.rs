@@ -11,6 +11,9 @@
 //! Over a box that reaches down to where the block is in the gap over the
 //! cube, the drive divides and certifies the part that is clear.
 //!
+//! So it does beside a cut cube, where one end is in the gap at every member
+//! and the other comes to lie on the plane: only the second need be decided.
+//!
 //! An end that slides out of the gap is decided at the nominal and not over
 //! the box. The pair is clear in both runs and leaves nothing in either, so
 //! their records agree and the whole box certifies.
@@ -25,6 +28,7 @@ use editor_core::{
     RecipeNodeId, TargetAxis, UnitSym, VarDecl, VarName,
 };
 use geom_core::{Band, Tol};
+use std::f64::consts::{FRAC_1_SQRT_2, SQRT_2};
 
 /// The heights of the block's two ends over the plane of the cube's top, in
 /// ε: the one a metre before the cube and the one a metre past it, `None` for
@@ -35,13 +39,13 @@ type Ends = ([Option<f64>; 2], (f64, f64));
 const CLEAR: Ends = ([Some(5.0), None], (31.0, 60.0));
 
 /// `outline` extruded by `by`, and placed in the world at `at`, turned about
-/// its `x` by a quarter where `upright`.
+/// its `x` by one part in `turned` of a full turn.
 fn solid(
     r: &mut Recorder,
     outline: LoopProgram<Formula>,
     by: f64,
     at: [f64; 3],
-    upright: bool,
+    turned: Option<u64>,
 ) -> RecipeNodeId {
     let profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![outline],
@@ -53,12 +57,12 @@ fn solid(
         distance: len(by),
         slide: editor_core::straight(),
     });
-    let quarter = Formula::turn_over(4).expect("a right angle");
-    let turns = [(TargetAxis::X, quarter)];
-    r.in_world_by(
-        solid,
-        fixture::turned_to(at, &turns[..usize::from(upright)]),
-    )
+    let part = |n| Formula::turn_over(n).expect("a part of a turn");
+    let turns: Vec<_> = turned
+        .map(|n| (TargetAxis::X, part(n)))
+        .into_iter()
+        .collect();
+    r.in_world_by(solid, fixture::turned_to(at, &turns))
 }
 
 /// A square of side `side` from the origin.
@@ -66,27 +70,33 @@ fn square(side: f64) -> LoopProgram<Formula> {
     LoopProgram::polygon(vec![(0.0, 0.0), (side, 0.0), (side, side), (0.0, side)]).unwrap()
 }
 
+/// A length that slides from `lo` to `hi` times `up` over a metre.
+fn slides(r: &mut Recorder, (lo, hi): (f64, f64), up: f64) -> Formula {
+    let name = VarName::from_static("slid");
+    r.push(DocEdit::DeclareVar {
+        name: name.clone(),
+        def: VarDecl::Free(FreeVar::Continuous {
+            dim: Dimension::Length,
+            value: 1.0 + 0.5 * (lo + hi) * up,
+            display_unit: UnitSym::canonical_for(Dimension::Length),
+            distribution: Some(Distribution::Uniform {
+                lo: -0.5 * (hi - lo) * up,
+                hi: 0.5 * (hi - lo) * up,
+            }),
+        }),
+    });
+    Formula::named(name, Dimension::Length)
+}
+
 /// The cube and the block, assembled: the block's underside is over the plane
 /// of the cube's top by `ends`.
 fn assembled(r: &mut Recorder, (ends, (lo, hi)): Ends) -> RecipeNodeId {
     let eps = Band::linear(Tol::witness()).unwrap().zero();
-    let slid = || VarName::from_static("slid");
-    r.push(DocEdit::DeclareVar {
-        name: slid(),
-        def: VarDecl::Free(FreeVar::Continuous {
-            dim: Dimension::Length,
-            value: 1.0 + 0.5 * (lo + hi) * eps,
-            display_unit: UnitSym::canonical_for(Dimension::Length),
-            distribution: Some(Distribution::Uniform {
-                lo: -0.5 * (hi - lo) * eps,
-                hi: 0.5 * (hi - lo) * eps,
-            }),
-        }),
-    });
-    let cube = solid(r, square(1.0), 1.0, [0.0; 3], false);
+    let slid = slides(r, (lo, hi), eps);
+    let cube = solid(r, square(1.0), 1.0, [0.0; 3], None);
     let [near, far] = ends.map(|end| match end {
         Some(up) => len(1.0 + up * eps),
-        None => Formula::named(slid(), Dimension::Length),
+        None => slid.clone(),
     });
     let leaning = LoopProgram::polygon_expr([
         [len(-1.0), near],
@@ -94,7 +104,7 @@ fn assembled(r: &mut Recorder, (ends, (lo, hi)): Ends) -> RecipeNodeId {
         [len(2.0), len(2.0)],
         [len(-1.0), len(2.0)],
     ]);
-    let block = solid(r, leaning, 0.2, [0.0, 0.6, 0.0], true);
+    let block = solid(r, leaning, 0.2, [0.0, 0.6, 0.0], Some(4));
     r.insert(Node::Assemble {
         members: Bodies::spelled(vec![cube.into(), block.into()]),
     })
@@ -134,7 +144,7 @@ fn a_block_clear_of_a_cube_certifies_whole() {
 
     let mut cut = Recorder::new();
     let both = assembled(&mut cut, CLEAR);
-    let corner = solid(&mut cut, square(0.2), 0.2, [-0.1; 3], false);
+    let corner = solid(&mut cut, square(0.2), 0.2, [-0.1; 3], None);
     cut.insert(Node::Subtract {
         from: both.into(),
         tool: Bodies::spelled(vec![corner.into()]),
@@ -157,6 +167,44 @@ fn a_box_that_reaches_the_gap_is_divided_and_its_clear_half_certifies() {
         v.receipt()
     );
     assert_eq!(v.refused().len(), 1, "{:?}", v.receipt());
+}
+
+/// A bar on its edge beside a cube halved along a diagonal: the edge is off
+/// the half's top, and its near end is in the gap over the plane of the top at
+/// every member. The pair is clear where the far end comes to lie on the
+/// plane, from `-ε` up. Red where the end that is never decided makes the
+/// refusal final: the box is then not divided.
+#[test]
+fn a_box_whose_other_end_comes_to_lie_on_the_plane_certifies_from_there() {
+    let (lo, hi) = (-2.4, 1.9);
+    let mut r = Recorder::new();
+    let half = LoopProgram::polygon(vec![(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)]).unwrap();
+    let half = solid(&mut r, half, 1.0, [0.0; 3], None);
+    // An eighth of a turn lifts the bar's edge by its height over `SQRT_2`.
+    let up = Band::linear(Tol::witness()).unwrap().zero() * SQRT_2;
+    let far = slides(&mut r, (lo, hi), up);
+    let bar = LoopProgram::polygon_expr([
+        [len(0.5), len(1.0 + 5.5 * up)],
+        [len(0.9), far],
+        [len(0.9), len(1.3)],
+        [len(0.5), len(1.3)],
+    ]);
+    let at = [0.0, 0.8 - FRAC_1_SQRT_2, 1.0 - FRAC_1_SQRT_2];
+    let bar = solid(&mut r, bar, 0.2, at, Some(8));
+    let both = r.insert(Node::Assemble {
+        members: Bodies::spelled(vec![half.into(), bar.into()]),
+    });
+    r.insert(Node::Union {
+        members: Bodies::spelled(vec![both.into()]),
+    });
+    let v = driven(&r, 6);
+    let certified = v.accounting().certified.clone().expect("a measure");
+    let clear = (hi + 1.0) / (hi - lo);
+    assert!(
+        clear - 0.02 < certified && certified < clear + 1e-9,
+        "{certified} of {clear}: {:?}",
+        v.receipt()
+    );
 }
 
 /// Red where a pair that is clear leaves its record in the run that decides
