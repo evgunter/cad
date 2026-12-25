@@ -8,10 +8,10 @@ use geom::{Curve3, NurbsCurve3, NurbsSurface};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Decide, Interval, Point3, Real, Sign, Tol, Vec3};
 
-use super::super::{Channel, ChartSideUnread, Node, Piece, Rect, chart_side};
+use super::super::{Channel, ChartSideUnread, Node, Piece, Rect, SplineSideWhy, chart_side};
 use super::{Edge, Loop, Row, Sheet, SideUnread};
 use crate::pcurves::SplineTrimGap;
-use crate::{Body, FaceKey};
+use crate::{Body, FaceKey, ValidationError};
 
 type P = [f64; 2];
 
@@ -519,14 +519,13 @@ fn dome(cells: u32, u: P, v: P) -> NurbsSurface<f64> {
 /// Whether tier 3 names `face`'s sense as inverted once its bit is flipped,
 /// and not before.
 fn its_flip_is_named(body: &Body<f64>, face: FaceKey) -> bool {
-    use crate::validate::ValidationError::CurvedSenseInverted;
     let tol = Tol::witness();
     let named = |b: &Body<f64>| {
         let errors = crate::validate_geometric(b, tol).err();
         errors
             .into_iter()
             .flatten()
-            .any(|e| matches!(e, CurvedSenseInverted { face: f } if f == face))
+            .any(|e| matches!(e, ValidationError::CurvedSenseInverted { face: f } if f == face))
     };
     !named(body) && named(&body.flipped_face_sense_for_tests(face, tol).unwrap())
 }
@@ -773,11 +772,9 @@ fn a_folded_face_reads_its_loop_and_is_refused_as_meeting_itself() {
     }
 }
 
-/// **A body's face whose one loop crosses itself reads no side**, the face
-/// either side of it (`work/restfront/no-check-reads-whether-a-spline-faces-loop-crosses-itself.md`):
-/// the walk of that row's block.
-#[test]
-fn a_bodys_loop_that_crosses_itself_reads_no_side() {
+/// A body of two faces on a twisted chart, either side of a loop that
+/// crosses itself.
+fn crossing_walk() -> Body<f64> {
     let twisted = surface(
         (&[0.0, 2.0], 1),
         (&[0.0, 2.0], 1),
@@ -794,7 +791,15 @@ fn a_bodys_loop_that_crosses_itself_reads_no_side() {
         (0.5, 0.8),
         (0.5, 0.6),
     ];
-    let (body, _) = crate::spline_region::rows::sheet(&twisted, &walk);
+    crate::spline_region::rows::sheet(&twisted, &walk).0
+}
+
+/// **A body's face whose one loop crosses itself reads no side**, the face
+/// either side of it (`work/restfront/no-check-reads-whether-a-spline-faces-loop-crosses-itself.md`):
+/// the walk of that row's block.
+#[test]
+fn a_bodys_loop_that_crosses_itself_reads_no_side() {
+    let body = crossing_walk();
     for face in body.faces().map(|(f, _)| f).collect::<Vec<_>>() {
         assert_eq!(
             chart_side(&body, face, witness()),
@@ -1540,17 +1545,11 @@ fn a_pocket_is_found_beside_an_edge_of_many_pieces() {
     assert_eq!(read, Ok(Sign::Positive));
 }
 
-/// **The corners that one level passes over are looked from at the next**:
-/// the spot where four corridors meet, whose walls are cut into 504 edges,
-/// so that none of the four corners that touch it is among the first 256
-/// looked from.
-///
-/// *Breaks if* corners are looked from at the first level alone.
-#[test]
-fn a_corner_that_a_level_passes_over_is_looked_from_later() {
-    let sheet = plane(-1.0, 1.0);
+/// Four corridors ([`corridors`]) whose walls are cut into `60k` to `66k`
+/// edges each: `500k + 4` edges in all.
+fn cut_corridors(k: u32) -> Vec<P> {
     let spot = corridors(4, 0.2);
-    let cuts = [60, 61, 63, 66];
+    let cuts = [60 * k, 61 * k, 63 * k, 66 * k];
     let mut p: Vec<P> = Vec::new();
     for i in 0..12 {
         let (a, b) = (spot[i], spot[(i + 1) % 12]);
@@ -1561,6 +1560,19 @@ fn a_corner_that_a_level_passes_over_is_looked_from_later() {
             [0, 1].map(|c| a[c] + (b[c] - a[c]) * t)
         }));
     }
+    p
+}
+
+/// **The corners that one level passes over are looked from at the next**:
+/// the spot where four corridors meet, whose walls are cut into 504 edges,
+/// so that none of the four corners that touch it is among the first 256
+/// looked from.
+///
+/// *Breaks if* corners are looked from at the first level alone.
+#[test]
+fn a_corner_that_a_level_passes_over_is_looked_from_later() {
+    let sheet = plane(-1.0, 1.0);
+    let mut p = cut_corridors(1);
     p.rotate_left(2);
     assert_eq!(p.len(), 504);
     let read = On::open(&sheet).read([0.0; 2], &[(polygon(&p), vec![])], witness(), |x| x);
@@ -1959,5 +1971,129 @@ fn a_moved_point_reaches_twice_eps_up_the_normal() {
     assert!(
         (at(0.0, 5.0) - 3.0).abs() < 1e-15,
         "past what a movement reaches"
+    );
+}
+
+// ---- What check 6 says ----
+
+/// Check 6's findings on the spline faces of `body`.
+fn check_6(body: &Body<f64>) -> Vec<ValidationError> {
+    let errors = crate::validate_geometric(body, Tol::witness()).err();
+    errors
+        .into_iter()
+        .flatten()
+        .filter(|e| {
+            matches!(
+                e,
+                ValidationError::SplineSideUnread { .. }
+                    | ValidationError::CurvedSenseInverted { .. }
+            )
+        })
+        .collect()
+}
+
+/// Whether check 6 refuses every face of `body` as unread, each for a cause
+/// that `why` takes, whichever way the first face's bit says.
+fn both_faces_refuse(body: &Body<f64>, why: impl Fn(&SplineSideWhy) -> bool) -> bool {
+    let faces: Vec<_> = body.faces().map(|(f, _)| f).collect();
+    let flipped = body
+        .flipped_face_sense_for_tests(faces[0], Tol::witness())
+        .unwrap();
+    [body, &flipped].into_iter().all(|body| {
+        let found = check_6(body);
+        found.len() == faces.len()
+            && found.iter().zip(&faces).all(|(e, f)| {
+                matches!(e, ValidationError::SplineSideUnread { face, why: read } if face == f && why(read))
+            })
+    })
+}
+
+/// **Check 6 refuses a spline face whose side it does not read**, whichever
+/// way its bit says: a triangle 1.5ε high, and a loop that crosses itself,
+/// from either side of each. One 2.5ε high is read, so the one of its two
+/// faces whose bit is wrong is named, and the other passes.
+///
+/// *Breaks if* an unread side passes, or is refused as an inverted one.
+#[test]
+fn check_6_refuses_a_side_that_it_does_not_read() {
+    let flat = plane(0.0, 1.0);
+    // Two of its edges run into its apex along the third.
+    let thin = |high: f64| {
+        let turn = [(0.2, 0.2), (0.8, 0.2), (0.5, 0.2 + high * eps())];
+        crate::spline_region::rows::sheet(&flat, &turn).0
+    };
+    assert!(both_faces_refuse(&thin(1.5), |why| matches!(
+        why,
+        SplineSideWhy::NotFound(_)
+    )));
+    let wide = check_6(&thin(2.5));
+    assert!(
+        matches!(wide[..], [ValidationError::CurvedSenseInverted { .. }]),
+        "{wide:?}"
+    );
+    assert!(both_faces_refuse(&crossing_walk(), |why| *why == SplineSideWhy::NoOneRegion));
+}
+
+/// **What check 6 leaves to another**: an outline that is one point is tier
+/// 2's, a face with no surface yet check 1's, and loops that encode no side
+/// hold nothing against the bit. Every other cause refuses.
+///
+/// *Breaks if* a cause passes that nothing else refuses.
+#[test]
+fn an_unread_side_refuses_unless_another_says_why() {
+    use SplineTrimGap::{Moved, NoBox, NoCells, NoClosedLift, NoPieces, Pending, Periods};
+    for left in [
+        ChartSideUnread::NotSpline,
+        ChartSideUnread::NoOutline,
+        ChartSideUnread::Unencoded,
+        ChartSideUnread::Chain(Pending),
+    ] {
+        assert_eq!(left.refused(), None, "{left:?}");
+    }
+    for gap in [NoCells, Periods, NoClosedLift, Moved, NoPieces, NoBox] {
+        assert_eq!(
+            ChartSideUnread::Chain(gap).refused(),
+            Some(SplineSideWhy::Chain(gap))
+        );
+    }
+    assert_eq!(
+        ChartSideUnread::Unlifted.refused(),
+        Some(SplineSideWhy::Unlifted)
+    );
+}
+
+/// **A point that the search misses is refused as not found**: the spot
+/// where four corridors meet, whose walls are cut into 2,004 edges, stated
+/// from a corner such that none of the four that touch it is looked from
+/// (`work/scalar/the-search-for-a-spline-faces-point-is-not-proved-to-find-one.md`).
+/// The face is sound, so the refusal says that no point was found and not
+/// that the face is thin, and that there is no way through yet. Stated from
+/// its first corner it reads its side.
+///
+/// *Breaks if* the search finds the point: then the row states the next
+/// shape that it misses, or goes. Or if the sentence blames the face.
+#[test]
+fn a_spot_that_the_search_misses_is_refused_as_not_found() {
+    let sheet = plane(-1.0, 1.0);
+    let from = |start: usize| {
+        let mut p = cut_corridors(4);
+        assert_eq!(p.len(), 2_004);
+        p.rotate_left(start);
+        On::open(&sheet).read([0.0; 2], &[(polygon(&p), vec![])], witness(), |x| x)
+    };
+    assert_eq!(from(0), Ok(Sign::Positive));
+    let why = from(672).map_err(|e| ChartSideUnread::from(e).refused());
+    let Err(Some(why @ SplineSideWhy::NotFound(_))) = why else {
+        panic!("{why:?}");
+    };
+    let at_rest = geom_brep::recourse::ReadAt::Run(geom_brep::recourse::Reading::AtRest);
+    let said = why.written(Some(at_rest)).to_string();
+    assert!(
+        said.contains("no point inside it is found") && said.ends_with(geom_core::NOT_YET_ENDING),
+        "{said}"
+    );
+    assert_eq!(
+        why.end().standing(at_rest),
+        Ok(geom_core::ladder::Refusal::Limit)
     );
 }

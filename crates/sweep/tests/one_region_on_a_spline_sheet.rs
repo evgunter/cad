@@ -223,29 +223,44 @@ fn windows_inside_the_outline_and_apart_validate() {
     }
 }
 
-/// A window wholly off the face: its ring is outside the outer loop.
+/// A window wholly off the face: its ring is outside the outer loop. Check 6
+/// finds points wound round either way, so it reads no side either.
 #[test]
 fn a_window_off_the_face_refuses_as_outside() {
     let got = planted(&[square((3.5, 0.0), 0.5)]);
     assert!(
         matches!(
             got.found[..],
-            [ValidationError::RingOutsideOuter { face, ring, .. }]
-                if face == got.face && ring == got.rings[0]
+            [unread, ValidationError::RingOutsideOuter { face, ring, .. }]
+                if unread == no_one_region(got.face)
+                    && face == got.face
+                    && ring == got.rings[0]
         ),
         "{:?}",
         got.found
     );
 }
 
-/// A window walked the other way: its ring runs as the outer loop does.
+/// Check 6's refusal of a face whose loops bound no one region.
+fn no_one_region(face: topo::FaceKey) -> ValidationError {
+    ValidationError::SplineSideUnread {
+        face,
+        why: topo::SplineSideWhy::NoOneRegion,
+    }
+}
+
+/// A window walked the other way: its ring runs as the outer loop does, so
+/// they wind twice round a point of it, and check 6 reads no side either.
 #[test]
 fn a_window_wound_as_the_outline_refuses_as_wound_with_the_face() {
     let got = planted(&[backwards(square((0.0, 0.0), 0.5))]);
     let (face, ring) = (got.face, got.rings[0]);
     assert_eq!(
         got.found,
-        [ValidationError::RingWoundWithFace { face, ring }]
+        [
+            no_one_region(face),
+            ValidationError::RingWoundWithFace { face, ring }
+        ]
     );
 }
 

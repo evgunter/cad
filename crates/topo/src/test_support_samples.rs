@@ -2045,6 +2045,26 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
     for error in band_errors() {
         s.push((label("Band", &error), ValidationError::Band { error }));
     }
+    for (name, why) in [
+        ("NoOneRegion", crate::SplineSideWhy::NoOneRegion),
+        (
+            "RanOut",
+            crate::SplineSideWhy::RanOut(cap_met(crate::spline_trim::side::PIECES).ran_out()),
+        ),
+        ("Unlifted", crate::SplineSideWhy::Unlifted),
+        (
+            "Chain",
+            crate::SplineSideWhy::Chain(crate::pcurves::SplineTrimGap::NoClosedLift),
+        ),
+    ] {
+        s.push((
+            format!("SplineSideUnread/{name}"),
+            ValidationError::SplineSideUnread {
+                face: crate::entity::FaceKey::default(),
+                why,
+            },
+        ));
+    }
     s.push((
         "OutsideSessionBox".into(),
         ValidationError::OutsideSessionBox {
@@ -2175,6 +2195,13 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
                         why: crate::LoopTurnWhy::Crosses,
                         gap: cause,
                     },
+                },
+            ),
+            (
+                "SplineSideUnread/NotFound",
+                ValidationError::SplineSideUnread {
+                    face,
+                    why: crate::SplineSideWhy::NotFound(cause),
                 },
             ),
             (

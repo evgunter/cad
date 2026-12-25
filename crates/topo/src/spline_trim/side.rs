@@ -122,7 +122,7 @@ const CHOICES: &str = "F74";
 
 /// How many pieces one face's reading may measure off the points it is
 /// asked about.
-const PIECES: Cap = Cap::new(
+pub(crate) const PIECES: Cap = Cap::new(
     &Counted {
         name: "spline_side_pieces",
         unit: "pieces of a face's edges",

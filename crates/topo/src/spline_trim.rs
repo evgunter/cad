@@ -96,6 +96,7 @@ use crate::joint::Deck;
 use crate::joint::Winding;
 use crate::pcurves::{Lift, RingMiss, RingPlacementError, Shift, SplineTrimGap};
 use crate::validate::decide;
+use geom_brep::recourse::{End, ReadAt, RefusedArm, undecided_at};
 
 pub(crate) mod loops;
 pub(crate) mod side;
@@ -1125,8 +1126,9 @@ pub(crate) fn ring_decks<T: Decide>(
         .collect()
 }
 
-/// Why [`chart_side`] reads no side off a face's loops: the list
-/// `ValidationError::CurvedSenseInverted`'s exemptions cite.
+/// Why [`chart_side`] reads no side off a face's loops. Check 6 refuses the
+/// face on each but those that are another's to say
+/// ([`Self::refused`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum ChartSideUnread {
     /// The face is not on a spline chart.
@@ -1164,6 +1166,118 @@ pub(crate) enum ChartSideUnread {
     NoOneRegion,
     /// The certificate's cap was reached ([`side::SideUnread::RanOut`]).
     RanOut(geom_core::work::RanOut),
+}
+
+/// **Why a spline face's side is not read**, as check 6 refuses it
+/// ([`crate::ValidationError::SplineSideUnread`]).
+///
+/// **NOT carried to the façade's curated list, and that is a decision
+/// rather than an omission** (`scripts/payload-rung-sweep.py` names this
+/// rung; the disposition table cites this paragraph), as
+/// [`crate::LoopTurnWhy`] is not: `pncad` re-exports `topo` whole, so a Rust
+/// caller can match it, and the prelude row and the Python word are the
+/// façade crate's to write
+/// (`work/bind/payload-rungs-behind-struct-payloads.md`).
+///
+/// **The falsifier is a Python caller who must tell loops that bound no one
+/// region from a side that the kernel did not find**: the first is a defect
+/// and the others are limits, and today that caller reads which out of the
+/// sentence. When the façade carries it, delete this paragraph and the
+/// disposition row with it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum SplineSideWhy {
+    /// No point was found that the loops wind round and that stands farther
+    /// than the tolerance from their every edge, with how far off the
+    /// deepest one found stands. The loops may be too thin for one, or the
+    /// search may have missed it: it is not proved to find one.
+    NotFound(Indeterminate),
+    /// The loops bound no one region: one crosses itself or another, two run
+    /// alike, or a ring lies outside the outline.
+    NoOneRegion,
+    /// The edges were cut into as many pieces as one reading may take.
+    RanOut(geom_core::work::RanOut),
+    /// An edge has no image stored on the face, or a joint of a loop no
+    /// element.
+    Unlifted,
+    /// The chart, or a loop's chain in it, is not read.
+    Chain(SplineTrimGap),
+}
+
+impl SplineSideWhy {
+    /// The ending, and with it the class a finding of it stands in. Only
+    /// loops that bound no one region are a defect. A point that is not
+    /// found is no size for the user to move: the sentence cannot say that
+    /// the face is thin, since the search may have missed the point.
+    pub(crate) fn end(&self) -> End<'_> {
+        match self {
+            Self::NotFound(gap) => End::NotYet(RefusedArm::Undecided(gap)),
+            Self::NoOneRegion => End::Defect,
+            Self::RanOut(_) => End::last_resort(geom_core::KERNEL_LIMIT_RECOURSE),
+            Self::Unlifted | Self::Chain(_) => End::Text(
+                geom_core::NOT_YET_ENDING.into(),
+                Ok(geom_core::ladder::Refusal::Limit),
+            ),
+        }
+    }
+
+    /// The refusal's sentence, read at `at`.
+    pub(crate) fn written(&self, at: Option<ReadAt>) -> impl core::fmt::Display + '_ {
+        core::fmt::from_fn(move |f| {
+            let ending = at.map(|at| self.end().render(at));
+            let ended = || {
+                let ending = ending.as_deref();
+                ending.map_or_else(String::new, |ending| format!(". {ending}"))
+            };
+            const SIDE: &str = "which side of a spline face its boundary encloses";
+            match self {
+                Self::NotFound(gap) => {
+                    let subject = "which side of a spline face its boundary encloses, where no \
+                                   point inside it is found clear of its edges";
+                    write!(f, "{}", undecided_at(gap, subject, ending.clone()))
+                }
+                Self::NoOneRegion => write!(
+                    f,
+                    "a spline face's boundary encloses no one region: it crosses itself, or a \
+                     hole lies outside the outline or runs the same way round as it{}",
+                    ended()
+                ),
+                Self::RanOut(out) => write!(f, "{SIDE} is not decided: {out}{}", ended()),
+                Self::Unlifted => write!(
+                    f,
+                    "{SIDE} cannot be read: an edge or a corner of it has no image stored on \
+                     the face{}",
+                    ended()
+                ),
+                Self::Chain(_) => write!(
+                    f,
+                    "{SIDE} cannot be read: the face's chart, or its boundary there, is of a \
+                     form that is not read{}",
+                    ended()
+                ),
+            }
+        })
+    }
+}
+
+impl ChartSideUnread {
+    /// **What check 6 refuses the face with**; `None` where the question is
+    /// another's: an outline that is one point, or a self-loop with no curve
+    /// yet, is tier 2's; a pending face is check 1's; and loops that encode
+    /// no side ([`Self::Unencoded`]) hold nothing against the bit, whose flip
+    /// describes the other band, another valid face.
+    pub(crate) const fn refused(self) -> Option<SplineSideWhy> {
+        match self {
+            Self::NotFound(gap) => Some(SplineSideWhy::NotFound(gap)),
+            Self::NoOneRegion => Some(SplineSideWhy::NoOneRegion),
+            Self::RanOut(out) => Some(SplineSideWhy::RanOut(out)),
+            Self::Unlifted => Some(SplineSideWhy::Unlifted),
+            Self::NotSpline
+            | Self::NoOutline
+            | Self::Unencoded
+            | Self::Chain(SplineTrimGap::Pending) => None,
+            Self::Chain(gap) => Some(SplineSideWhy::Chain(gap)),
+        }
+    }
 }
 
 impl From<side::SideUnread> for ChartSideUnread {
