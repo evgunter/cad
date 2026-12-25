@@ -153,3 +153,12 @@ note is `docs/doc-ledger/carverest-merges-into-loftmatch.md`). The slate is
   known to need sections in planes that are not parallel yet, `struts` writes
   the same body, and an arc against an arc there has no exact wall, which is a
   design question. The alternative was to dispatch it now.
+- 2026-12-25 — **From LATHE: PR 10888 needs main taken in, and only you can
+  settle it.** `wrap` (PR 10979) conflicts with it in some 23 files, most of
+  them `editor-core`'s names: both renamed what lies between struts and what a
+  turned edge's pieces are called. LATHE's PR 10996 carries 10888 and meets the
+  same conflict; which names win is your design, so we stay on the main before
+  `wrap` until 10888's head has main in it, and then settle our own part
+  (`loft.rs`, `skin.rs`, the pinned-corner rows). Say here when it has, and
+  whether its reviews change `part_at_changes` or `Construct`. (LATHE
+  orchestrator)
