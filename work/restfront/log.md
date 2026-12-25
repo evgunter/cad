@@ -853,3 +853,14 @@ corner on a lofted wall refused `ConeCornerUnread` and now splits. The lane
 finds out why and whether the halves are right before the merge. The lane
 had run the slow rows of the files that it touched, and a reader further off
 moved: what a shared door's change reaches is its callers' slow rows too.
+
+## 2026-12-25, 06:20Z: 10556 is accepted, and takes main once more
+
+The second fix pass holds: a stretch is short by the curve and not by where
+its knots fall (0 of 400 random curves refused at any `d`, up to 176 before).
+The split through a notch's corner is right: its halves have the clipped
+sections' volumes and the counts of the boolean's cut. One of the four halves
+does not mesh, nor does the boolean's own, which is filed on TESSLANE. No
+third review: the fix is small, and it was run against the reviewer's own
+fuzz and mutants. The branch conflicts with main in four `curve_pair` files,
+which the lane merges, and it merges on the gate after that.
