@@ -47,5 +47,5 @@ against the true overlap.
 They are read by the length of their overlap (`curve_pair::runs_along`), and the
 measured pose reads one meeting in both orders
 (`two_arc_rows::a_short_arc_inside_another_is_one_meeting_in_either_order`).
-Two lines still refuse such a pose, and have a row of their own:
-`two-lines-over-a-short-overlap-refuse-on-a-point-past-the-short-one`.
+Two lines are read so too
+(`two-lines-over-a-short-overlap-refuse-on-a-point-past-the-short-one`).
