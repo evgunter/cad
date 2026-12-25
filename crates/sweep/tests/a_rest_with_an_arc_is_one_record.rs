@@ -67,8 +67,8 @@ fn a_join_of_a_round_boss_and_its_plate_reports_the_pair_of_faces() {
 
 /// A recorded pair whose area does not read is refused with the region
 /// door's own refusal, and not as stale: not certified is not apart. The
-/// boss overhangs the plate's edge but for a lens too shallow to hold a
-/// point clear of both outlines.
+/// boss overhangs the plate's edge but for a lens five times the tolerance
+/// deep, too shallow to hold a point clear of both outlines.
 #[test]
 fn a_recorded_pair_that_stays_unread_is_not_called_stale() {
     let square: Outline = &[
@@ -78,7 +78,8 @@ fn a_recorded_pair_that_stays_unread_is_not_called_stale() {
         (0.0, 4.0, 0.0),
     ];
     let mut body = prism(square, 0.0, 1.0);
-    let (x, r) = (4.0 + 0.5 - 5e-9, 0.5);
+    let r = 0.5;
+    let x = 4.0 + r - 5.0 * tol().eps();
     let round = bulge_loop(vec![
         (Point2::new(x, 2.0 - r), 1.0),
         (Point2::new(x, 2.0 + r), 1.0),
@@ -105,7 +106,7 @@ fn a_recorded_pair_that_stays_unread_is_not_called_stale() {
                 ),
             } if [*a, *b] == [x, y] || [*a, *b] == [y, x]
         )),
-        "{refused:?}"
+        "a lens this shallow is read, so the row has no unread pair: {refused:?}"
     );
     assert!(
         !(refused.iter())

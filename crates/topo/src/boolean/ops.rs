@@ -2096,6 +2096,8 @@ pub(super) fn through_the_join<T: Decide + Bounds + crate::props::AtRestPolicy>(
         }
     }
 
+    // `shell_witness::complex_side` rests on this refusal: the join and the
+    // finish read the side of a complex that such a loop may cross.
     let interior_loops = pairs.and_then(|pairs| match first_refusing(&pairs) {
         None => Ok(()),
         Some(i) => Err(guard_refusal(op, &pairs[i])),
