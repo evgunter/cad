@@ -5,7 +5,7 @@ title: topo: a moved face whose corner leaves it past a straight edge's other en
 status: open
 opened: 2026-12-25
 priority: P2
-cost: S
+cost: E
 ---
 
 
