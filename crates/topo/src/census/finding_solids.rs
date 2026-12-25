@@ -87,7 +87,9 @@ pub fn census_finding_solids<T: Real>(
                     crate::census_entity_solid(body, *cell)?,
                     crate::census_entity_solid(body, *cell)?,
                 ),
-                crate::CensusSubject::CellOfPair { .. } if super::mutant("place_none") => return None,
+                crate::CensusSubject::CellOfPair { .. } if super::mutant("place_none") => {
+                    return None;
+                }
                 crate::CensusSubject::CellOfPair { a, b, .. } => (
                     crate::census_entity_solid(body, *a)?,
                     crate::census_entity_solid(body, *b)?,

@@ -616,7 +616,11 @@ fn zz_between_the_parts_solid_and_the_hosts() {
     };
     let (doc, _) = block_on(doc, (0.05, 0.05), 0.05, 0.1, &f);
     let outer = gate(&doc, &opts).unwrap();
-    println!("own {:#?}\nouter {:#?}", kinds(&own), kinds(&outer.could_not_look));
+    println!(
+        "own {:#?}\nouter {:#?}",
+        kinds(&own),
+        kinds(&outer.could_not_look)
+    );
     assert_eq!(outer.carried_at_rest().len(), own.len());
     assert!(outer.could_not_look.iter().any(|e| matches!(
         e,
@@ -633,7 +637,10 @@ fn zz_a_turned_copy_reads_what_the_part_did_not() {
     let hi = 10.0 * eps;
     let mut seen = 0;
     for k in 0..12 {
-        let part = on_a_corner(&format!("zz-turn-part{k}"), hi * (1.0 + 2e-8 * f64::from(k)));
+        let part = on_a_corner(
+            &format!("zz-turn-part{k}"),
+            hi * (1.0 + 2e-8 * f64::from(k)),
+        );
         let own = gate(&part, &EvalOptions::default()).unwrap().could_not_look;
         let mut store = PartStore::new();
         let p = crate::fixture::assemble_world_copies(part.clone());
@@ -649,7 +656,11 @@ fn zz_a_turned_copy_reads_what_the_part_did_not() {
             let outer = gate(&doc, &opts).unwrap();
             if own.len() != outer.could_not_look.len() {
                 seen += 1;
-                println!("k {k} a {a}: own {} outer {:?}", own.len(), kinds(&outer.could_not_look));
+                println!(
+                    "k {k} a {a}: own {} outer {:?}",
+                    own.len(),
+                    kinds(&outer.could_not_look)
+                );
             }
         }
         println!("k {k} own {:?}", kinds(&own));
