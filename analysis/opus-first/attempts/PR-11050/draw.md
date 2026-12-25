@@ -5,3 +5,5 @@
 - Protocol: 1a8bbd3642
 - Frozen head: 036e4bcfc8a6bed28d1268cefa99df5c980ac9a7
 - Drawn 2026-12-25 15:38 UTC: byte 224, arm OO (R2 a second Opus)
+- Both dispatched 2026-12-25 15:40 UTC as subagents of the orchestrator, side by side on one machine, their compiles behind one lock. R1's worktree is `rv-pair-a`, R2's `rv-pair-b`
+- R2 reported 2026-12-25 about 17:40 UTC, NOT-MERGEABLE-AS-IS, 1/5/4. It saw the names of R1's directories in one listing, and opened nothing
