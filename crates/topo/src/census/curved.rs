@@ -648,8 +648,13 @@ pub(crate) fn runs_along_whole<T: geom::StoresFoot>(
     runs_cover((span(body, &own), own.ends), &runs, band).unwrap_or(false)
 }
 
-/// **Whether no stretch of `own` stands off all of `runs`**, each a span
-/// that runs along it.
+/// **Whether no stretch of `own` stands off all of `runs`**, each a span of
+/// the one curve that `own` is on, within a movement.
+///
+/// A run covers a stretch of `own` from one place to another, each an end
+/// of either that is read on the other, so what it covers ends where
+/// something was read. One with a single such place meets `own` there and
+/// leaves it sideways, however little: it covers nothing.
 ///
 /// A place on `own` is *carried* where some run goes on from it, along
 /// `own`: it lies inside that run, or at the end that the run leaves from.
@@ -668,11 +673,13 @@ pub(crate) fn runs_along_whole<T: geom::StoresFoot>(
 /// places that stand in one order at one member and in another at the next
 /// says what holds at both.
 ///
-/// That `own` leans no farther off a run than a movement is the ends' to
-/// say, so every end of either is read on the other. Which run carries a
-/// place is one question of the reader door
+/// Which run carries a place is one question of the reader door
 /// ([`geom_core::k_stats::read_in_turn`]): one that leaves it undecided says
 /// nothing where another carries it.
+///
+/// A whole turn that starts elsewhere than a whole-turn `own`, or runs the
+/// other way, stops where it starts and does not carry itself: it is not
+/// read as covering `own`, though it does.
 ///
 /// # Errors
 ///
@@ -725,26 +732,43 @@ fn runs_cover<T: geom::StoresFoot>(
     // `own`'s parameter there.
     let mut stops: Vec<(usize, SpanEnd, T)> = Vec::new();
     let mut started = false;
+    // The runs that cover a stretch of `own`.
+    let mut along: Vec<usize> = Vec::new();
     for (k, &run) in long.iter().enumerate() {
         let (own, run) = joined(own, run, band);
+        // Of a place that is an end of both, the run's end is counted.
+        let mut places = 0;
+        let mut starts = false;
+        let mut its = Vec::new();
         // An endless span has no ends: any place on it is a start.
         let (t0, _) = own.params();
         let whole = (own.ends().next().is_none()).then(|| (t0, own.carrier().eval(t0)));
         for (nth, (t, p)) in own.ends().chain(whole).enumerate() {
-            if let (Some(hit), true) = (contact(&run, p)?, nth == 0) {
-                started |= carries(&run, hit, t)?;
+            let hit = contact(&run, p)?;
+            places += usize::from(matches!(hit, Some(Hit::On { .. })));
+            if let (Some(hit), true) = (hit, nth == 0) {
+                starts = carries(&run, hit, t)?;
             }
         }
         for (end, (_, p)) in [SpanEnd::Start, SpanEnd::Stop].into_iter().zip(run.ends()) {
-            if let Some(Hit::On { t, .. }) = contact(&own, p)?
+            let hit = contact(&own, p)?;
+            places += usize::from(hit.is_some());
+            if let Some(Hit::On { t, .. }) = hit
                 && !leaves(&run, end, t)?
             {
-                stops.push((k, end, t));
+                its.push((k, end, t));
             }
+        }
+        // Two spans with no ends are one whole curve.
+        let endless = whole.is_some() && run.ends().next().is_none();
+        if places >= 2 || endless {
+            started |= starts;
+            stops.extend(its);
+            along.push(k);
         }
     }
     let carried = |&(k, end, t): &(usize, SpanEnd, T)| {
-        let others = (0..long.len()).filter(|&o| o != k);
+        let others = along.iter().copied().filter(|&o| o != k);
         let read = read_in_turn(LoopTurnRead::Carried, others, |o| {
             let (run, other) = joined(long[k], long[o], band);
             let stop = run.ends().nth(usize::from(end == SpanEnd::Stop));
@@ -1231,6 +1255,38 @@ mod cover_rows {
             on(&[long, before, after, (5.0, 10.0)]),
             "beside one that goes on"
         );
+    }
+
+    /// A straight run that meets the edge at one place and leaves it sideways
+    /// covers nothing, alone or between two that lie on it, however little it
+    /// leans past the band. Red where a run is taken to go on along the edge
+    /// from an end that is on it, wherever its other end is.
+    #[test]
+    fn a_run_that_leaves_the_edge_sideways_covers_nothing() {
+        let to = |a: f64, b: f64, off: f64| {
+            let (from, to) = (Point3::new(a, 0.0, 0.0), Point3::new(b, off, 0.0));
+            let (line, length) = Line::chord(from, to);
+            (Curve3::Line(line), length)
+        };
+        let on = |own: f64, runs: &[(f64, f64, f64)]| {
+            let runs: Vec<_> = runs.iter().map(|&(a, b, off)| to(a, b, off)).collect();
+            let spans: Vec<_> = (runs.iter())
+                .map(|(carrier, length)| (Span::new(carrier, (0.0, *length)), None))
+                .collect();
+            super::runs_cover((Span::new(&line(), (0.0, own)), None), &spans, band()) == Ok(true)
+        };
+        let eps = Tol::witness().eps();
+        for off in [20.0 * eps, 1e-3, 1.0] {
+            for past in [2.0, 3.0] {
+                assert!(!on(2.0, &[(0.0, past, off)]), "alone, {off} off");
+                assert!(!on(2.0, &[(past, 0.0, off)]), "at the other end, {off} off");
+            }
+            let between = |off| [(0.0, 3.0, 0.0), (3.0, 7.0, off), (7.0, 10.0, 0.0)];
+            assert!(!on(10.0, &between(off)), "between two, {off} off");
+            assert!(on(10.0, &between(0.0)), "between two, on the edge");
+        }
+        assert!(on(2.0, &[(0.0, 2.0, 0.0)]), "on the edge");
+        assert!(on(2.0, &[(-1.0, 3.0, 0.0)]), "past both its ends");
     }
 
     /// On a whole turn, a run across the place where the parameters start again goes on from a stop of a

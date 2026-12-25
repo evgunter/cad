@@ -97,7 +97,7 @@ pub(crate) fn outlined_at<T: AtRestPolicy>(
 }
 
 /// [`outlined_at`] through corners of a scalar.
-pub(crate) fn outlined_through<T: AtRestPolicy>(
+fn outlined_through<T: AtRestPolicy>(
     outline: &[(T, T)],
 ) -> (Body<T>, Vec<VertexKey>, Vec<EdgeKey>) {
     let (tol, zero) = (tol(), T::from_f64(0.0));
