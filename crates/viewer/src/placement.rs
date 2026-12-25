@@ -1121,8 +1121,16 @@ pub enum SeatHolds {
 /// readings there read of it ([`MateReading::admitted`]), a point's
 /// corner first.
 fn seat_asks(kind: VarKind, seat: MateSeat) -> String {
-    if seat == MateSeat::Line {
-        return "pick an edge of it, or a second flat face to set level".to_owned();
+    match (kind, seat) {
+        (VarKind::Flag, MateSeat::Line) => {
+            return "pick an edge of it, or a second flat face to set level".to_owned();
+        }
+        (VarKind::Pivot, MateSeat::Axis) => {
+            return "pick a round edge, a cone or a ring, or a flat face and then its corner"
+                .to_owned();
+        }
+        (VarKind::Pivot, MateSeat::Point) => return "pick a corner of that face".to_owned(),
+        _ => {}
     }
     let asks = |entity| {
         let poses: Vec<ReadPose> = MateReading::admitted(kind, seat, entity)
@@ -1131,19 +1139,15 @@ fn seat_asks(kind: VarKind, seat: MateSeat) -> String {
             .collect();
         match (entity, poses.as_slice()) {
             (_, []) | (EntityKind::Body, _) => None,
-            (EntityKind::Vertex, _) if kind == VarKind::Pivot => Some("a corner of it"),
             (EntityKind::Vertex, _) if seat == MateSeat::Point => {
                 Some("a corner, or the joint on a round rim")
             }
             (EntityKind::Vertex, _) => Some("a corner"),
-            (EntityKind::Edge, [ReadPose::Point | ReadPose::Pivot]) => Some("a round edge"),
+            (EntityKind::Edge, [ReadPose::Point]) => Some("a round edge"),
             (EntityKind::Edge, _) => Some("an edge"),
             (EntityKind::Face, [ReadPose::Point]) => Some("a face with a centre"),
             (EntityKind::Face, [ReadPose::Axis]) => Some("a round face"),
             (EntityKind::Face, [ReadPose::Plane]) => Some("a flat face"),
-            (EntityKind::Face, [ReadPose::Plane, ReadPose::Pivot]) => {
-                Some("a flat, conical or ring-shaped face")
-            }
             (EntityKind::Face, _) => Some("a face"),
         }
     };
