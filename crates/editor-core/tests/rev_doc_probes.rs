@@ -12,7 +12,13 @@
 //! not asserts what the door does today and names the row its fix
 //! lands under.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, dead_code, unused_imports)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    dead_code,
+    unused_imports
+)]
 
 use crate::blocks::{block, block_on};
 use crate::fixture::{self, insert, len, plane_on};
@@ -342,7 +348,6 @@ fn shell(doc: ProfileDoc, of: RecipeNodeId) -> (ProfileDoc, RecipeNodeId) {
     )
 }
 
-
 fn bar3(
     name: &str,
     first: Spans,
@@ -359,7 +364,9 @@ fn bar3(
     }
     let (doc, asm) = insert(
         doc,
-        Node::Assemble { members: Bodies::spelled(ids.iter().map(|&i| i.into()).collect()) },
+        Node::Assemble {
+            members: Bodies::spelled(ids.iter().map(|&i| i.into()).collect()),
+        },
     );
     (doc, x, ids, asm)
 }
@@ -397,7 +404,11 @@ fn report(what: &str, doc: &ProfileDoc, id: RecipeNodeId) -> Vec<String> {
         }
     }
     let cells = body.faces().count() + body.edges().count() + body.vertices().count();
-    println!("@@{what}\tcells {cells} named {} tied {tied} faces {}", named.len(), out.len());
+    println!(
+        "@@{what}\tcells {cells} named {} tied {tied} faces {}",
+        named.len(),
+        out.len()
+    );
     out.sort();
     out
 }
@@ -411,22 +422,92 @@ fn rev_docs() {
     let ystack = h(-0.5, 0.5, -2.0, 2.0, 1.0, 2.0);
     let cases: Vec<(&str, Spans, Vec<Spans>, Spans)> = vec![
         ("divided top", x, vec![y], h(-1.0, 1.0, -0.3, 0.3, 0.5, 2.5)),
-        ("divided top wide", x, vec![y], h(-3.0, 3.0, -0.3, 0.3, 0.5, 2.5)),
-        ("divided top one side", x, vec![y], h(-1.0, 0.2, -0.3, 0.3, 0.5, 2.5)),
+        (
+            "divided top wide",
+            x,
+            vec![y],
+            h(-3.0, 3.0, -0.3, 0.3, 0.5, 2.5),
+        ),
+        (
+            "divided top one side",
+            x,
+            vec![y],
+            h(-1.0, 0.2, -0.3, 0.3, 0.5, 2.5),
+        ),
         ("divided side", x, vec![y], h(-1.5, 1.5, 0.2, 1.0, 0.4, 0.8)),
-        ("clear end of x", x, vec![y], h(1.0, 1.5, -1.0, 1.0, 0.5, 2.5)),
+        (
+            "clear end of x",
+            x,
+            vec![y],
+            h(1.0, 1.5, -1.0, 1.0, 0.5, 2.5),
+        ),
         ("whole", x, vec![y], h(-3.0, 3.0, -3.0, 3.0, -1.0, 3.0)),
-        ("flush over", x, vec![yflush], h(-1.5, 1.5, -1.5, 1.5, 0.5, 2.5)),
-        ("flush over strip", x, vec![yflush], h(-1.0, 1.0, -0.3, 0.3, 0.5, 2.5)),
-        ("flush whole", x, vec![yflush], h(-3.0, 3.0, -3.0, 3.0, -1.0, 3.0)),
-        ("stacked", x, vec![ystack], h(-1.5, 1.5, -1.5, 1.5, 0.5, 2.5)),
-        ("stacked strip", x, vec![ystack], h(-1.0, 1.0, -0.3, 0.3, 0.5, 2.5)),
-        ("stacked whole", x, vec![ystack], h(-3.0, 3.0, -3.0, 3.0, -1.0, 3.0)),
-        ("apart", x, vec![h(-0.5, 0.5, 1.0, 2.0, 0.25, 1.25)], h(-1.5, 1.5, -1.5, 1.5, 0.5, 2.5)),
-        ("two and one apart", x, vec![y, h(1.0, 1.5, 1.0, 2.0, 0.25, 1.25)], h(-1.0, 1.7, -0.3, 1.7, 0.6, 2.5)),
-        ("edge touch", h(-1.0, 0.0, -1.0, 0.0, 0.0, 1.0), vec![h(0.0, 1.0, 0.0, 1.0, 0.0, 1.0)], h(-0.6, 0.6, -0.6, 0.6, 0.5, 2.5)),
-        ("edge touch short", h(-1.0, 0.0, -1.0, 0.0, 0.0, 1.0), vec![h(0.0, 1.0, 0.0, 1.0, 0.2, 0.7)], h(-0.6, 0.6, -0.6, 0.6, 0.5, 2.5)),
-        ("nested", h(-2.0, 2.0, -2.0, 2.0, 0.0, 4.0), vec![h(-1.0, 1.0, -1.0, 1.0, 1.0, 2.0)], h(-0.5, 0.5, -0.5, 0.5, -1.0, 5.0)),
+        (
+            "flush over",
+            x,
+            vec![yflush],
+            h(-1.5, 1.5, -1.5, 1.5, 0.5, 2.5),
+        ),
+        (
+            "flush over strip",
+            x,
+            vec![yflush],
+            h(-1.0, 1.0, -0.3, 0.3, 0.5, 2.5),
+        ),
+        (
+            "flush whole",
+            x,
+            vec![yflush],
+            h(-3.0, 3.0, -3.0, 3.0, -1.0, 3.0),
+        ),
+        (
+            "stacked",
+            x,
+            vec![ystack],
+            h(-1.5, 1.5, -1.5, 1.5, 0.5, 2.5),
+        ),
+        (
+            "stacked strip",
+            x,
+            vec![ystack],
+            h(-1.0, 1.0, -0.3, 0.3, 0.5, 2.5),
+        ),
+        (
+            "stacked whole",
+            x,
+            vec![ystack],
+            h(-3.0, 3.0, -3.0, 3.0, -1.0, 3.0),
+        ),
+        (
+            "apart",
+            x,
+            vec![h(-0.5, 0.5, 1.0, 2.0, 0.25, 1.25)],
+            h(-1.5, 1.5, -1.5, 1.5, 0.5, 2.5),
+        ),
+        (
+            "two and one apart",
+            x,
+            vec![y, h(1.0, 1.5, 1.0, 2.0, 0.25, 1.25)],
+            h(-1.0, 1.7, -0.3, 1.7, 0.6, 2.5),
+        ),
+        (
+            "edge touch",
+            h(-1.0, 0.0, -1.0, 0.0, 0.0, 1.0),
+            vec![h(0.0, 1.0, 0.0, 1.0, 0.0, 1.0)],
+            h(-0.6, 0.6, -0.6, 0.6, 0.5, 2.5),
+        ),
+        (
+            "edge touch short",
+            h(-1.0, 0.0, -1.0, 0.0, 0.0, 1.0),
+            vec![h(0.0, 1.0, 0.0, 1.0, 0.2, 0.7)],
+            h(-0.6, 0.6, -0.6, 0.6, 0.5, 2.5),
+        ),
+        (
+            "nested",
+            h(-2.0, 2.0, -2.0, 2.0, 0.0, 4.0),
+            vec![h(-1.0, 1.0, -1.0, 1.0, 1.0, 2.0)],
+            h(-0.5, 0.5, -0.5, 0.5, -1.0, 5.0),
+        ),
     ];
     for (what, first, rest, t) in cases {
         let (doc, root, ids, asm) = bar3(&format!("rev-{}", what.replace(' ', "-")), first, &rest);
@@ -436,7 +517,13 @@ fn rev_docs() {
         // The same model with the tool's pieces united by the author.
         let (doc2, uni) = insert(
             doc.clone(),
-            Node::Union { members: Bodies::spelled(ids.iter().map(|&i| BodyRead::plain(Operand::from(i))).collect()) },
+            Node::Union {
+                members: Bodies::spelled(
+                    ids.iter()
+                        .map(|&i| BodyRead::plain(Operand::from(i)))
+                        .collect(),
+                ),
+            },
         );
         let (doc2, by_union) = boolean(doc2, '−', t.into(), uni);
         report(&format!("{what} (by ∪)"), &doc2, by_union);

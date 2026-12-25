@@ -31,22 +31,35 @@ fn a_wide_point_on_one_solid_and_part_inside_another() {
         let f = body::<f64>(&of);
         for x in [0.3, 0.7] {
             let q = Point3::new(x, 0.5, 1.0);
-            println!("@@f64 {x}: {:?}", topo::test_support::point_in_solid_both_ways(&f, &[q], band, tol));
+            println!(
+                "@@f64 {x}: {:?}",
+                topo::test_support::point_in_solid_both_ways(&f, &[q], band, tol)
+            );
         }
         let i = body::<Interval>(&of);
         let q = Point3::new(
-            Interval::from_f64(0.3).hull(Interval::from_f64(0.7)),
+            Interval::from_bounds(0.3, 0.7),
             Interval::from_f64(0.5),
             Interval::from_f64(1.0),
         );
         let br = Bracket::open();
         let got = topo::BodyMaterial::of(&i).unwrap().place(q, band, tol);
         let rec = br.finish();
-        println!("@@Interval [.3,.7] place: {got:?} escalations left {}", rec.escalations.len());
+        println!(
+            "@@Interval [.3,.7] place: {got:?} escalations left {}",
+            rec.escalations.len()
+        );
         let br = Bracket::open();
         let got = topo::test_support::point_in_solid_both_ways(&i, &[q], band, tol);
         let rec = br.finish();
-        println!("@@Interval both ways: {got:?} escalations left {}", rec.escalations.len());
-        assert_ne!(got[0].1, Ok(SolidContainment::OnBoundary), "part of the box is inside b");
+        println!(
+            "@@Interval both ways: {got:?} escalations left {}",
+            rec.escalations.len()
+        );
+        assert_ne!(
+            got[0].1,
+            Ok(SolidContainment::OnBoundary),
+            "part of the box is inside b"
+        );
     }
 }

@@ -3,6 +3,6 @@
 mod blocks;
 mod corpus;
 mod fixture;
-mod wire;
 #[path = "rev_doc_probes.rs"]
 mod rev_doc_probes;
+mod wire;
