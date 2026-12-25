@@ -3528,6 +3528,50 @@ mod pair_question_rows {
         touches_past_corners(touches.iter().map(at), &corners, band).ok()
     }
 
+    /// **A circle is clear of itself wherever it stands**: two half turns
+    /// that share both corners, the centre and the radius each a parameter
+    /// over a millimetre. Each touch is a corner by construction, so its
+    /// distance from it is zero as an expression, whatever the box.
+    ///
+    /// Red with the touches read as one margin, the farthest's distance from
+    /// its nearest corner: the `min` and `max` leave its enclosure alone.
+    #[test]
+    fn a_circle_whose_centre_and_radius_move_is_clear_of_itself() {
+        type Lane = geom_core::Sym<Interval>;
+        let band = Band::linear(Tol::witness()).unwrap();
+        let budget = geom_core::SymBudget {
+            max_terms: 4096,
+            max_degree: 128,
+        };
+        let read = || {
+            let param = |name: &str, at: f64| {
+                Lane::param(
+                    geom_core::ParamSymbol::new(test_utils::symbol_id(name)),
+                    Interval::from_bounds(at - 1e-3, at + 1e-3),
+                )
+            };
+            let centre = Point2::new(param("cx", 0.3), param("cy", 0.2));
+            let radius = param("r", 0.05);
+            let at = |x: Lane| Point2::new(centre.x + x, centre.y);
+            let half = |a: Lane, b: Lane| {
+                let kind = Segment::Arc(Arc2 {
+                    centre,
+                    radius,
+                    sweep: Lane::from_f64(core::f64::consts::PI),
+                });
+                let made = seg::Consistency::ByConstruction;
+                seg::build_seg(at(a), at(b), kind, made, band).ok().unwrap()
+            };
+            let circle = vec![half(radius, -radius), half(-radius, radius)];
+            let bracket = Bracket::open();
+            let got = judge_pair(&[circle], (0, 0), (0, 1), band);
+            (got.is_ok(), bracket.finish().escalations.len())
+        };
+        let rules = geom_core::SymRules::shipped();
+        let (got, _) = geom_core::sym::with_session_rules(budget, rules, read);
+        assert_eq!(got, (true, 0));
+    }
+
     /// Two corners 5ε apart, the touch on the second.
     #[test]
     fn a_touch_at_one_corner_answers_past_the_other_in_band() {
@@ -3662,6 +3706,10 @@ mod pair_question_rows {
             // A turn so near a full one is refused as it is built at a wide ε.
             assert!(both.is_some() || band.zero() > 1e-9, "{ends:?}");
             let Some(((said, open), (own, _))) = both else {
+                test_utils::vacuity::stood_down(
+                    "the loops of two",
+                    "a turn this near a full one does not build at this ε",
+                );
                 continue;
             };
             assert!(open > 0 || said == own, "{ends:?}: {said}, and {own}");

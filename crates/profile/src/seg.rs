@@ -3103,12 +3103,12 @@ fn arc_clear_of_circle<T: Decide>(
 /// the crossings take are the margins decided, bit for bit.
 ///
 /// Past the identity, the [`Screen`]: where a clearance shows the circles
-/// apart or nested, or [`arc_clear_of_circle`] certifies either arc away from the other's whole circle, there is no
-/// contact, and how the circles meet is not asked. It reads
-/// **`Gate::CircleExtremePastArc`** and **`Gate::CircleEndClear`**, in
-/// that order. It is not asked where the identity margin is in band: arcs
-/// on nearly one circle stand within about ε of each other's circle
-/// everywhere, so no radial margin separates them.
+/// apart or nested, or [`arc_clear_of_circle`] certifies either arc away
+/// from the other's whole circle, there is no contact, and how the circles
+/// meet is not asked. It reads **`Gate::CircleExtremePastArc`** and
+/// **`Gate::CircleEndClear`**, in that order. It is not asked where the
+/// identity margin is in band: arcs on nearly one circle stand within about
+/// ε of each other's circle everywhere, so no radial margin separates them.
 ///
 /// A tangency's candidate is the midpoint of the circles' nearest
 /// points, which lie on the line of centres |g| apart, so it stands
