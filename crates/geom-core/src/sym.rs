@@ -6576,6 +6576,73 @@ mod tests {
         [c.symbolic, c.numeric, c.retried]
     }
 
+    /// **A ring attempt walks nothing where the bound stopped nothing**:
+    /// `x·y + 1/3` is no identity and every coefficient of it fits, so a
+    /// wider ring would build the form again. Beside it, a margin whose
+    /// product the bound refused is walked. Reds with [`rungs`] asking at
+    /// a wider ring whatever the first attempt met.
+    #[test]
+    fn a_ring_attempt_is_not_walked_where_the_bound_stopped_nothing() {
+        let walked = |m: fn() -> Sym<f64>| {
+            with_session_retry(budget(), SymRules::shipped(), ring(1024), || {
+                let _ = discharge_in(m().node(), Path::Decision);
+                retry_memo_sizes().iter().sum::<usize>()
+            })
+            .0
+        };
+        assert_eq!(
+            walked(|| p("x", 0.5) * p("y", 0.5) + Sym::from_f64(1.0 / 3.0)),
+            0
+        );
+        assert!(walked(|| p("x", 0.5) + two_spellings_past_the_ring()) > 0);
+    }
+
+    /// **The bound's stop is carried to every node built over it, and to
+    /// no other, and a ring attempt takes the first attempt's form of
+    /// each that has none.** The margin is `x·y`, which the bound does
+    /// not stop, beside a product past it. Reds with the stop kept to the
+    /// node it was made at (the difference above it is then taken as the
+    /// first attempt left it, and is not proved), and with nothing taken.
+    #[test]
+    fn a_ring_attempt_takes_the_forms_the_bound_did_not_stop() {
+        let ((), counts) = with_session_retry(budget(), SymRules::shipped(), ring(1024), || {
+            let (small, past) = (p("x", 0.5) * p("y", 0.25), two_spellings_past_the_ring());
+            // Three nodes above the products the bound refused.
+            let margin = (past + small) - small;
+            assert!(decides_zero(margin));
+            SESSION.with(|s| {
+                let s = s.borrow();
+                let sess = s.as_ref().unwrap();
+                let (at, small) = (margin.node(), small.node());
+                assert!(sess.ring_stopped_at(false, at));
+                assert!(!sess.ring_stopped_at(false, small));
+                let wide = &sess.node.node_forms.retries[0].early;
+                assert!(wide[&at].is_zero(), "built again, at the wider ring");
+                assert!(!sess.first_form(false, at).unwrap().is_zero());
+                let first = sess.first_form(false, small).unwrap();
+                assert!(Arc::ptr_eq(&wide[&small], &first), "the same allocation");
+            });
+        });
+        assert_eq!(columns(&counts), [1, 0, 1]);
+    }
+
+    /// **An attempt's dearest product costs what the first attempt's
+    /// does**: four times the width is a sixteenth of the terms. The
+    /// first attempt and every kept-atom attempt run at the session's
+    /// own, and a budget never falls to the zero terms that shut the tier.
+    #[test]
+    fn a_wider_ring_runs_under_fewer_terms() {
+        let terms = |bits| attempt_budget(budget(), bits).max_terms;
+        assert_eq!(terms(rational::COEFF_BITS), 4096);
+        assert_eq!((terms(512), terms(1024)), (1024, 256));
+        let few = SymBudget {
+            max_terms: 8,
+            max_degree: 128,
+        };
+        assert_eq!(attempt_budget(few, 1024).max_terms, 1);
+        assert_eq!(attempt_budget(few, 1024).max_degree, 128);
+    }
+
     /// **THE NEGATIVE ROW**: a decision the first attempt refuses AND
     /// every retry refuses stays numeric.
     ///
@@ -8600,6 +8667,23 @@ mod tests {
             "its own answer, the same allocation"
         );
         assert!(!sess.reductions.contains_key(&linear.digest()));
+    }
+
+    /// **An entry the ring's bound stopped notes it on every hit**
+    /// ([`form::ring_stopped`]), and one it did not notes nothing: a node
+    /// whose reduction the memo answers is marked as the one that ran it.
+    #[test]
+    fn a_reduction_the_bound_stopped_is_noted_on_a_hit() {
+        for stopped in [false, true] {
+            let (mut sess, _, f) = sqrt_session();
+            ask(&mut sess, &f);
+            for entry in sess.reductions.get_mut(&f.digest()).unwrap() {
+                entry.stopped = stopped;
+            }
+            let stops = form::ring_stops();
+            assert!(ask(&mut sess, &f).1, "the entry answers");
+            assert_eq!(form::ring_stops() != stops, stopped);
+        }
     }
 
     /// **The whole form is in the key**: an entry planted in `f`'s

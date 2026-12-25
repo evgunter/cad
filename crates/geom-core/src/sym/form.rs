@@ -2071,6 +2071,16 @@ mod lowest_terms {
             wide,
             "a narrow ring's decline answered the default ring's ask"
         );
+        // The bound's stop is noted by the memo's answer as by the gcd,
+        // and a gcd that was found notes none.
+        for (bits, ask) in [(32, "from the memo"), (32, "again")] {
+            let stops = ring_stops();
+            assert!(with_coeff_bound(bits, || settle_gcd(&num, &key, big())).is_none());
+            assert_ne!(ring_stops(), stops, "{ask}: the bound's decline is noted");
+        }
+        let stops = ring_stops();
+        assert_eq!(settle_gcd(&num, &key, big()), wide);
+        assert_eq!(ring_stops(), stops, "a gcd that is found was not stopped");
         assert_eq!(
             Form::quotient(num.clone(), key.clone(), Cx::plain(big())).unwrap(),
             {

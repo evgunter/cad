@@ -511,6 +511,15 @@ mod tests {
         let narrow =
             crate::sym::rational::with_coeff_bound(1, || closed_forms(&arg, &mut sess).is_some());
         assert!(!narrow, "at one bit the build refuses");
+        let stops = super::super::form::ring_stops();
+        assert!(crate::sym::rational::with_coeff_bound(1, || {
+            closed_forms(&arg, &mut sess).is_none()
+        }));
+        assert_ne!(
+            super::super::form::ring_stops(),
+            stops,
+            "and the memo's refusal notes the bound again"
+        );
         assert!(
             closed_forms(&arg, &mut sess).is_some(),
             "at the ring's own bound it builds, whatever was refused before"
