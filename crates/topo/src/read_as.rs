@@ -15,12 +15,13 @@
 use geom::{Curve3, Surface};
 use geom_brep::SpanTurn;
 use geom_core::scalar_map::MapScalar;
-use geom_core::{Decide, Point3, Real, ValueView, Vec3};
+use geom_core::{Point3, Real, ValueView, Vec3};
 
-/// The scalar a reading of a body at `T` is taken at (module docs).
-pub(crate) trait ReadAs<T: Decide> {
+/// The scalar a reading of a body at `T` is taken at (module docs). A
+/// reader that decides asks `At: Decide`.
+pub(crate) trait ReadAs<T: Real> {
     /// The scalar read at.
-    type At: Decide;
+    type At: Real;
 
     /// A number.
     fn scalar(x: T) -> Self::At;
@@ -56,7 +57,7 @@ pub(crate) enum AsStored {}
 /// On the value channel.
 pub(crate) enum AsValue {}
 
-impl<T: Decide> ReadAs<T> for AsStored {
+impl<T: Real> ReadAs<T> for AsStored {
     type At = T;
 
     fn scalar(x: T) -> T {
@@ -76,7 +77,7 @@ impl<T: Decide> ReadAs<T> for AsStored {
     }
 }
 
-impl<T: Decide> ReadAs<T> for AsValue {
+impl<T: Real> ReadAs<T> for AsValue {
     type At = T::Value;
 
     fn scalar(x: T) -> T::Value {

@@ -9,7 +9,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Affine3, Bounds, Decide, Dual64, Point2, Point3, Real, RigidMotion, Tol, Vec3};
+use geom_core::{Affine3, Bounds, Decide, Dual64, Point2, Point3, RigidMotion, Tol, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::{ExtrudeSide, Extrusion, extrude};
 use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};

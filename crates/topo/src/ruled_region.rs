@@ -496,7 +496,7 @@ pub(crate) fn ruled_face_region<T: Decide>(
 /// # Panics
 ///
 /// As [`ruled_face_region`].
-pub(crate) fn ruled_face_region_as<A: ReadAs<T>, T: Decide>(
+pub(crate) fn ruled_face_region_as<A: ReadAs<T, At: Decide>, T: Decide>(
     body: &Body<T>,
     face: FaceKey,
 ) -> Result<Option<RuledFaceRegion<A::At>>, PointInSolidError> {

@@ -1018,7 +1018,7 @@ fn traversal<T: Decide>(carrier: &geom::Curve3<T>, forward: bool, t: T) -> Vec3<
 /// reduction's working copies, by [`crate::live::OPERATORS_KEEP_LINKS`].
 ///
 /// It is read as `A` takes the body.
-pub(crate) fn boundary<A: ReadAs<T>, T: Decide>(
+pub(crate) fn boundary<A: ReadAs<T, At: Decide>, T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     admits: &[geom::CurveKind],

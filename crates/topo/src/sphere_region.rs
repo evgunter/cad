@@ -287,7 +287,7 @@ pub(crate) fn sphere_face_region<T: Decide>(
 /// # Panics
 ///
 /// As [`sphere_face_region`].
-pub(crate) fn sphere_face_region_as<A: ReadAs<T>, T: Decide>(
+pub(crate) fn sphere_face_region_as<A: ReadAs<T, At: Decide>, T: Decide>(
     body: &Body<T>,
     face: FaceKey,
 ) -> Result<Option<SphereFaceRegion<A::At>>, PointInSolidError> {

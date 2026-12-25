@@ -2505,7 +2505,7 @@ impl<'a, T: Decide<Value = T>, R: Ruled<T>> Sweeper<'a, T, R> {
                 let phi = geom::mid_param(a, b);
                 Ok(Some(Touch {
                     phi,
-                    at: self.chosen(phi, Sheet::Plus).at,
+                    at: self.chosen(phi, Sheet::Plus),
                     crossing,
                     margin,
                 }))

@@ -1406,7 +1406,7 @@ fn step_cover<T: Decide>(
 /// # Errors
 ///
 /// As [`step_cover`].
-fn step_cover_as<A: ReadAs<T>, T: Decide>(
+fn step_cover_as<A: ReadAs<T, At: Decide>, T: Decide>(
     body: &Body<T>,
     r#loop: LoopKey,
     step: &LoopStep<'_, T>,
@@ -1430,7 +1430,7 @@ fn step_cover_as<A: ReadAs<T>, T: Decide>(
 /// [`PointInLoopError::CorruptLoop`] for an edge with no cover, or a
 /// conic wound past a period; [`PointInLoopError::Escalated`] for an
 /// ellipse's span the band cannot place.
-pub(crate) fn carrier_loop<A: ReadAs<T>, N: geom_core::decision::Names, T: Decide>(
+pub(crate) fn carrier_loop<A: ReadAs<T, At: Decide>, N: geom_core::decision::Names, T: Decide>(
     lp: AreaCycle<'_, T>,
     conic: ConicRows<N>,
     band: Band,

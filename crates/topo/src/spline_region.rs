@@ -44,7 +44,7 @@ use std::collections::VecDeque;
 
 use geom::NurbsSurface;
 use geom_core::k_stats::{Wanting, one_sided};
-use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, Sign};
+use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Sign};
 
 use crate::Escalation;
 use crate::body::Body;

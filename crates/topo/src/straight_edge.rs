@@ -30,7 +30,7 @@ use crate::read_as::{AsStored, ReadAs};
 /// The direction the two planes that `edge` is the crossing of give it, up
 /// to sign, as `A` takes the body; `None` for an edge described any other
 /// way.
-fn planes_direction<A: ReadAs<T>, T: Decide>(
+fn planes_direction<A: ReadAs<T>, T: Real>(
     body: &Body<T>,
     edge: EdgeKey,
 ) -> Option<UnitVec3<A::At>> {
@@ -57,12 +57,12 @@ fn ends<T: Real>(body: &Body<T>, edge: EdgeKey) -> Option<(Point3<T>, Point3<T>)
 /// **The line `edge` is read on**, from its first vertex to its second,
 /// its direction read off its two planes as well where it has them. `None`
 /// for an edge that is not straight, or that does not resolve.
-pub(crate) fn course<T: Decide>(body: &Body<T>, edge: EdgeKey) -> Option<StraightEdge<T>> {
+pub(crate) fn course<T: Real>(body: &Body<T>, edge: EdgeKey) -> Option<StraightEdge<T>> {
     course_as::<AsStored, T>(body, edge)
 }
 
 /// [`course`], read as `A` takes the body.
-pub(crate) fn course_as<A: ReadAs<T>, T: Decide>(
+pub(crate) fn course_as<A: ReadAs<T>, T: Real>(
     body: &Body<T>,
     edge: EdgeKey,
 ) -> Option<StraightEdge<A::At>> {
@@ -78,7 +78,7 @@ pub(crate) fn course_as<A: ReadAs<T>, T: Decide>(
 /// **The direction a straight edge leaves the start of its half-edge `he`
 /// along**: its [`course`]'s, the way that `he` runs. `None` where `he` has no
 /// course.
-pub(crate) fn heading<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Option<UnitVec3<T>> {
+pub(crate) fn heading<T: Real>(body: &Body<T>, he: HalfEdgeKey) -> Option<UnitVec3<T>> {
     let edge = body.get_half_edge(he)?.edge;
     let dir = course(body, edge)?.line.dir;
     Some(if body.edge(edge)?.record().he_plus == he {
@@ -111,7 +111,7 @@ impl<T: Decide> CarrierRead<T> {
 /// **`edge` as a reader of its course takes it**: a straight edge's
 /// [`course`], and what a curved one stores. A reader that keeps a parameter
 /// for the edge's own carrier reads `curve`.
-pub(crate) fn carrier_read<T: Decide>(
+pub(crate) fn carrier_read<T: Real>(
     body: &Body<T>,
     edge: EdgeKey,
     curve: &geom_brep::EdgeCurve<T>,

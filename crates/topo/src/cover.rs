@@ -2875,7 +2875,7 @@ pub(crate) fn edge_cover_linked<T: SpanLocate>(
 /// # Panics
 ///
 /// As [`edge_cover`].
-pub(crate) fn edge_cover_as<A: crate::read_as::ReadAs<T>, T: Decide>(
+pub(crate) fn edge_cover_as<A: crate::read_as::ReadAs<T, At: Decide>, T: Decide>(
     body: &Body<T>,
     edge: EdgeKey,
 ) -> Result<Cover<A::At>, EdgeUncovered> {
