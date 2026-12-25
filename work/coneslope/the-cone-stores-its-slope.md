@@ -2,8 +2,9 @@
 id: the-cone-stores-its-slope
 kind: unit
 title: Surface::Cone stores its opening as its slope k = tan α, not its half-angle; every reader, STEP import/export and the representability margins move
-status: dispatched
+status: closed
 opened: 2026-11-21
+closed: 2026-12-25
 priority: P1
 cost: H
 parent: the-cone-has-no-implicit-enclosure-or-metres-conversion
@@ -37,3 +38,16 @@ What moved since this row was written: the opening is held by a type with one mi
 - C9 in `crates/geom-brep/README.md` states the ruling (Ev, PR 7326: "sure sounds good"). Its sentence, "a cone stores its opening as its slope `k = tan α`", was lost in the README's rewrite (`a94b23380e8`). It comes back with this unit.
 - `a-cone-partners-sine-is-a-root-of-one-less-its-squared-cosine` rides along.
 - Rows show what the change buys: a needle cone and a nearly flat one read at `Interval` with no widening from a sine, and a revolved ratio is stored bit for bit.
+
+## Closed
+
+2026-12-25, PR 10890. `geom::ConeSlope` holds `k = tan α`, and
+`Surface::Cone`'s field is `slope`. An angle comes in by
+`from_half_angle` and goes out by `half_angle`, and every producer that
+has the ratio states it. Where this row said "`k > 0` and `1/k > 0`", the
+mint ends at `2^52`: every half-angle an `f64` states has a smaller slope,
+and every slope below it goes out as an angle that comes back in. The
+sine and the cosine are read off the slope in a double-double and rounded
+once (`Real::slope_sin_cos`), because a reader multiplies them by a height
+as long as the apex is far. C9's sentence is back in
+`crates/geom-brep/README.md`.

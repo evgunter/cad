@@ -525,9 +525,9 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
     /// **Where points inside the face are sought for the lean along `e`**:
     /// halfway across the face between points round its boundary, at a
     /// sphere's crest, on the ruling of a cylinder or a cone that leans the
-    /// most, abreast of the face's middle, and in from each corner and off each edge halfway to
-    /// where the sine has bent to zero, since what leans may be a sliver at
-    /// the corner or a strip along the edge.
+    /// most, abreast of the face's middle, and in from each corner and off each
+    /// edge halfway to where the sine has bent to zero, since what leans may be
+    /// a sliver at the corner or a strip along the edge.
     fn sought(&self, e: Vec3<T>) -> impl Iterator<Item = Point3<T>> {
         let half = T::from_f64(0.5);
         let count = self.rim.len();

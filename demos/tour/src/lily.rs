@@ -1818,8 +1818,8 @@ pub struct Circle {
 ///
 /// Closed form off the stored `(apex, axis, slope)`: the
 /// generator reaches radius `rho` at slant `v = rho / sin α`, whose
-/// axial offset is `v·cos α = rho / tan α`, `tan α` the slope. Nothing is sampled and
-/// nothing is fitted; a cone's radius-`rho` locus IS a circle.
+/// axial offset is `v·cos α = rho / tan α`, `tan α` the slope. Nothing is
+/// sampled and nothing is fitted; a cone's radius-`rho` locus IS a circle.
 fn cone_station_circles<S: Scalar>(
     body: &Body<S>,
     rho: f64,

@@ -3243,7 +3243,7 @@ pub(crate) fn coverage(
         geom::Surface::Cone { frame, slope } => {
             let frame = frame_at(frame);
             let (k, d) = (frame.origin(), frame.axis());
-            let c2 = Interval::one() / (Interval::one() + lift(slope.get()).powi(2));
+            let c2 = crate::implicit::cone_sin_cos(slope, lift).1.powi(2);
             Box::new(move |p, a| {
                 let w = p.less(k);
                 let (dw, da) = (w.toward(d), a.toward(d));

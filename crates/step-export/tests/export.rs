@@ -694,12 +694,12 @@ struct WrittenEllipse {
 /// [`geom::CurveDatum::Anchor`]). STEP's `ELLIPSE` is placed at a
 /// centre, so the writer states it about the centre derived from that
 /// anchor (crate docs, the entity table). The resolved entities are
-/// held to the exact ellipse, to a few roundings. A section held on its arc is not re-seamed
-/// ([`geom::Ellipse::seamed_across`]), so the first semi-axis written is
-/// along its principal direction as minted (the major here), and `ref`
-/// is that direction; a section
-/// half turned would write `ref` negated, the same ellipse, and one
-/// seamed a quarter turn on its semi-axes in the other order.
+/// held to the exact ellipse, to a few roundings. A section held on its arc
+/// is not re-seamed ([`geom::Ellipse::seamed_across`]), so the first
+/// semi-axis written is along its principal direction as minted (the major
+/// here), and `ref` is that direction; a section half turned would write
+/// `ref` negated, the same ellipse, and one seamed a quarter turn on its
+/// semi-axes in the other order.
 #[test]
 fn a_tilted_cut_of_the_cone_writes_its_arc_held_ellipses_about_their_derived_centres() {
     use geom_core::{Point3, Vec3};

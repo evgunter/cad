@@ -43,8 +43,9 @@ fn frame() -> geom::Frame<f64> {
     geom::Frame::new(Point3::new(0.4, -0.7, 0.3), axis, u)
 }
 
-/// One surface of each kind that has a canonical form.
-fn surfaces() -> [Surface<f64>; 5] {
+/// One surface of each kind that has a canonical form, and a second cone
+/// wide enough that its slope is far from its half-angle.
+fn surfaces() -> [Surface<f64>; 6] {
     let tol = geom_core::Tol::witness();
     let frame = frame();
     [
@@ -60,6 +61,10 @@ fn surfaces() -> [Surface<f64>; 5] {
         Surface::Cone {
             frame,
             slope: geom::ConeSlope::fixture_half_angle(0.5),
+        },
+        Surface::Cone {
+            frame,
+            slope: geom::ConeSlope::fixture(3.0),
         },
         Surface::Torus {
             frame,
@@ -365,7 +370,7 @@ fn step_jet(s: &Surface<f64>, c: &Curve3<f64>, theta: f64) -> Option<[f64; 4]> {
 #[test]
 fn the_conic_distances_step_is_the_forms_jet() {
     let c = circle();
-    let torus = &surfaces()[4];
+    let torus = &surfaces()[5];
     let Surface::Torus { frame, ring } = *torus else {
         panic!("the last kind is the torus");
     };

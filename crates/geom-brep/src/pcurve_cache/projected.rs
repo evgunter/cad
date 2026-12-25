@@ -3593,10 +3593,10 @@ impl<S: Real> Meters<S> {
     }
 
     /// The conversion for `twin`, its scalars crossed into `S` by
-    /// `cross`, on a cone against `locus`; `None` off an analytic chart. The cone's slope is crossed
-    /// before its sine and cosine are taken, so at an enclosure `S` they
-    /// enclose the stored slope's, never a lane scalar's rounding of
-    /// them.
+    /// `cross`, on a cone against `locus`; `None` off an analytic chart. The
+    /// cone's slope is crossed before its sine and cosine are taken, so at an
+    /// enclosure `S` they enclose the stored slope's, never a lane scalar's
+    /// rounding of them.
     pub(crate) fn of<U: Real>(
         twin: &Surface<U>,
         locus: Locus,

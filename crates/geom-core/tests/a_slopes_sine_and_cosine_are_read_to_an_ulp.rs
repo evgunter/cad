@@ -2,8 +2,8 @@
 //! ([`Real::slope_sin_cos`]). `sin = k/√(1 + k²)` and
 //! `cos = 1/√(1 + k²)` are read off a double-double, so at `f64` each is
 //! beside the real number, and at `Interval` each is enclosed by the
-//! `f64`s beside it at a point and by its values at the ends over a box. The reference is
-//! exact: `s ≤ sin` where `s²·(1 + k²) ≤ k²`.
+//! `f64`s beside it at a point and by its values at the ends over a box. The
+//! reference is exact: `s ≤ sin` where `s²·(1 + k²) ≤ k²`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::cmp::Ordering;

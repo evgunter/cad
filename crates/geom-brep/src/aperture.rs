@@ -7,9 +7,9 @@
 //! cone holds its convention exactly from its mint ([`ConeSlope`]): every
 //! slope it holds has a positive sine `k/√(1 + k²)` and a positive cosine
 //! `1/√(1 + k²)`, so an enclosure of either has a positive upper end,
-//! though the sine's may reach below zero. What is decided is whether either is zero *at the
-//! tolerance*: the cone is then a line or a plane to that reader, and a
-//! tighter band may part it.
+//! though the sine's may reach below zero. What is decided is whether either
+//! is zero *at the tolerance*: the cone is then a line or a plane to that
+//! reader, and a tighter band may part it.
 
 use geom::ConeSlope;
 use geom_core::decision::{Decision, Escalation};

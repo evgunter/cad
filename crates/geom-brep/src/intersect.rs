@@ -3363,16 +3363,16 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
 ///    `ĉ` is `3u` off and `s` `4u` off, each a further `u` for the axis,
 ///    so `cos γ` is `4u·cot α/s + (5u/s + 6u)·|cos γ|` off (the sine
 ///    and the cosine are each within `u`, so their quotient is `3u`
-///    off); `acos` turns that by `s/σ` (`sin γ = σ/s`) and adds `2u`. `φ`, the `atan2` of
-///    the normal's two components across the axis, each `3u` off and
-///    together `s` long, is `5u/s` off, and the frame's lean off the
-///    stored axis turns it by `(u + τ)·|c|/s` more; the sum and its sine
-///    and cosine add `12u`. A line turned `Δ` in azimuth moves `sin α·Δ`
-///    per unit of its distance from the apex; its direction leans
-///    `τ·sin α` with the seam and `u·cos α` with the axis, and its own
-///    sum adds `3u`: so `u·((4·cos α + 5·sin α + 6s·sin α)/σ +
-///    (6 + τ/u)·sin α/s + (12 + τ/u)·sin α + 4)` per unit of the
-///    farthest consumed point's distance from the apex, `max(|lo|,
+///    off); `acos` turns that by `s/σ` (`sin γ = σ/s`) and adds `2u`. `φ`,
+///    the `atan2` of the normal's two components across the axis, each `3u`
+///    off and together `s` long, is `5u/s` off, and the frame's lean off the
+///    stored axis turns it by `(u + τ)·|c|/s` more; the sum and its sine and
+///    cosine add `12u`. A line turned `Δ` in azimuth moves `sin α·Δ` per
+///    unit of its distance from the apex; its direction leans `τ·sin α` with
+///    the seam and `u·cos α` with the axis, and its own sum adds `3u`: so
+///    `u·((4·cos α + 5·sin α + 6s·sin α)/σ + (6 + τ/u)·sin α/s + (12 +
+///    τ/u)·sin α + 4)` per unit of the farthest consumed point's distance
+///    from the apex, `max(|lo|,
 ///    |hi|)/cos α` over the window.
 /// 6. *The window's own rounding* is not charged. Each `(x − apex)·a`
 ///    is plain arithmetic, as is a caller's `below`/`above`, and is off
@@ -4081,7 +4081,7 @@ fn coaxial_cone_sphere<T: Decide>(
         let circle = Curve3::Circle(geom::Circle::new(frame.with_origin(apex + a * h), radius));
         Ok::<_, SectionError>(resting_on(&circle, coaxial.margin))
     };
-    let cos2 = cos_a.powi(2);
+    let (_, cos2) = slope.squares();
     let reach = radius - c.abs() * sin_a;
     let mut rows = CoaxialConeRows::default();
     let reached = decide_reported(SectionPoseRead::ConeSphereReach, Margin::of(reach), band)

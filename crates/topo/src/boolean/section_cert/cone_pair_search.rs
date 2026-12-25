@@ -203,7 +203,12 @@ fn along(partner: &Surface<f64>, b: Point3<f64>, v: Vec3<f64>, slop: Slop) -> ([
     let (w0, n, k, r2) = match *partner {
         Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis());
-            (b - apex, axis.normalize(), slope.cos().powi(2), 0.0)
+            (
+                b - apex,
+                axis.normalize(),
+                own_sin_cos(slope).1.powi(2),
+                0.0,
+            )
         }
         Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());

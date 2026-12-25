@@ -3084,11 +3084,11 @@ impl<T: Decide + CertifiedBounds> Candidate<'_, '_, T> {
     ///
     /// **Under the strict question each side gains stations**, where it
     /// can, one for each start the search has: a violation there is a
-    /// coincidence, which a lattice almost never holds, so the lattice's closest pair is carried by
-    /// Gauss–Newton toward a common point of the two cells
-    /// ([`coincidence`]) and offered when both its ends are placed on
-    /// their faces. It is a candidate like any station: the verifier
-    /// decides it.
+    /// coincidence, which a lattice almost never holds, so the lattice's
+    /// closest pair is carried by Gauss–Newton toward a common point of the two
+    /// cells ([`coincidence`]) and offered when both its ends are placed on
+    /// their faces. It is a candidate like any station: the verifier decides
+    /// it.
     pub fn on_face_stations(self) -> (Stations, Stations)
     where
         T: geom_brep::ScalarLanes,

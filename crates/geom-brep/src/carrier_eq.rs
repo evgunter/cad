@@ -1765,8 +1765,9 @@ mod tests {
     /// unit ball about the origin: the reach is 4 from the first and 6
     /// from the second, so the arm is 6 in either order, and the
     /// displacement bound is the apexes' separation plus the sine
-    /// of the half-angles' difference over it. Red against the first apex's reach alone (4)
-    /// and against that reach widened by the separation (`4 + √34`).
+    /// of the half-angles' difference over it. Red against the first apex's
+    /// reach alone (4) and against that reach widened by the separation (`4 +
+    /// √34`).
     #[test]
     fn two_cones_are_levered_from_the_farther_apex() {
         let ball = unit_ball([0.0, 0.0, 0.0]);

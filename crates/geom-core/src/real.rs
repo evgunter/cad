@@ -354,8 +354,8 @@ pub struct ConeFoot<T> {
 
 /// **The plain formulas for [`Real::cone_foot`]**: `w = (at − apex) + by`
 /// rounded, split along and across the axis, and
-/// `(ρ − s·|h|)/√(1 + s²)` differenced as written, `s` the cone's slope: the reading a scalar
-/// falls back to where its posed one does not apply.
+/// `(ρ − s·|h|)/√(1 + s²)` differenced as written, `s` the cone's slope: the
+/// reading a scalar falls back to where its posed one does not apply.
 #[must_use]
 pub fn plain_cone_foot<T: Real>(
     at: [T; 3],
