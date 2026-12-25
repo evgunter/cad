@@ -1011,41 +1011,151 @@ fn ell(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
     stand(doc, l)
 }
 
-/// **A fillet whose added material reaches the neighbouring piece
-/// refuses its face clearance**: the L's concave edge rounded at 0.5
-/// fills the corner a small block, clear of the L, stands in. The rule
-/// builds it with a new interference finding at the fillet (Ev, PR
-/// 7068); today the blend's clearance gate reads the block's wall
-/// against the fillet and refuses, at f64 and at Interval. The L
-/// filleted alone builds. Moves under
-/// `work/bypiece/a-fillet-reaching-a-neighbouring-piece-refuses-its-face-clearance.md`.
-#[test]
-fn a_fillet_reaching_the_neighbouring_piece_refuses_today() {
-    let doc = ProfileDoc::empty_derived("fillet-reaches", Tol::witness());
+/// The L and a second piece over `ring`, between `z.0` and `z.1`, assembled:
+/// `(doc, L, the ⊔)`.
+fn ell_and(
+    name: &str,
+    ring: Vec<(f64, f64)>,
+    z: (f64, f64),
+) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
+    let doc = ProfileDoc::empty_derived(name, Tol::witness());
     let (doc, l) = ell(doc);
-    let (doc, q) = block_on(doc, l, (1.05, 1.3), (1.05, 1.3), 0.0, 1.0);
+    let (doc, outline) = insert(doc, Node::Profile(fixture::desc(vec![ring])));
+    let (doc, q) = insert(
+        doc,
+        Node::Extrude {
+            profile: outline.into(),
+            distance: len(z.1 - z.0),
+            slide: editor_core::straight(),
+        },
+    );
+    let (doc, q) = fixture::slid(doc, l, q, [0.0, 0.0, z.0]);
     let (doc, asm) = insert(
         doc,
         Node::Assemble {
             members: Bodies::spelled(vec![l.into(), q.into()]),
         },
     );
-    assert_eq!(
-        interference(&doc, asm, 0),
-        0,
-        "the L and the block are apart"
+    (doc, l, asm)
+}
+
+/// The square `[lo, hi]²`.
+fn square(lo: f64, hi: f64) -> Vec<(f64, f64)> {
+    vec![(lo, lo), (hi, lo), (hi, hi), (lo, hi)]
+}
+
+/// **A fillet whose added material reaches another piece builds, and says so
+/// once** (Ev, PR 7068: "new interference finding at the fillet, no
+/// refusal"). The L's concave edge rounded at 0.5 fills its corner out to
+/// the arc about `(1.5, 1.5)`. A second piece there, at f64 and at Interval:
+///
+/// - *crossing the arc*, or *buried in the fill*, clear of the L before;
+/// - *holding the fill whole*, no wall of it meeting the fill, and
+///   overlapping the L before;
+/// - *across the corner*, running through both legs and through the fill
+///   between them, with no corner of its own there and none of its walls
+///   meeting the arc.
+///
+/// Each says one interference over the fillet's own output, beside what the
+/// `⊔` said. A piece *past the arc* says nothing. Red where the clearance of
+/// another piece refuses the blend, or where the overlap goes unsaid.
+#[test]
+fn a_fillet_reaching_another_piece_builds_with_a_finding_of_its_own() {
+    let through = (0.0, 1.0);
+    let across = vec![(1.4, 0.7), (1.5, 0.7), (0.7, 1.5), (0.7, 1.4)];
+    for (what, ring, z, before, new) in [
+        ("crossing the arc", square(1.05, 1.3), through, 0, 1),
+        ("buried in the fill", square(1.02, 1.05), (0.4, 0.6), 0, 1),
+        (
+            "holding the fill whole",
+            square(0.5, 2.5),
+            (-0.5, 1.5),
+            1,
+            1,
+        ),
+        ("across the corner", across, (0.25, 0.75), 2, 1),
+        ("past the arc", square(1.6, 1.9), through, 0, 0),
+    ] {
+        let (doc, _, asm) = ell_and("fillet-reaches", ring, z);
+        assert_eq!(interference(&doc, asm, 0), before, "{what}: the ⊔'s own");
+        let corner = edge_named(&doc, asm, [1.0, 1.0, 0.0], [1.0, 1.0, 1.0]);
+        let (doc, f) = fillet(doc, asm, corner, 0.5);
+        let built = at_f64(&doc, f, 0).unwrap_or_else(|why| panic!("{what}: refused: {why}"));
+        assert_eq!(built.solids, 2, "{what}");
+        assert_eq!(at_interval(&doc, f, 0), Ok(2), "{what}, at Interval");
+        let said = reported(&doc, f, 0);
+        assert_eq!(said.interference, before + new, "{what}: {:?}", said.unread);
+        let of_the_fillet = editor_core::FindingSubject::Census {
+            read: doc.output(f, 0).expect("the fillet's output"),
+        };
+        for at_interval in [false, true] {
+            let findings = if at_interval {
+                at_rest_findings(&doc, &crate::corpus::eval::<Interval>(&doc))
+            } else {
+                at_rest_findings(&doc, &crate::blocks::run(&doc))
+            };
+            let own: Vec<_> = findings
+                .iter()
+                .filter(|(subject, _)| *subject == of_the_fillet)
+                .collect();
+            assert_eq!(own.len(), new, "{what}, Interval {at_interval}: {own:?}");
+            for (_, finding) in own {
+                assert!(finding.is_loud(), "{what}");
+                assert!(
+                    matches!(finding.overlap, editor_core::Overlap::Added { .. }),
+                    "{what}: {:?}",
+                    finding.overlap
+                );
+            }
+        }
+    }
+}
+
+/// Each overlap the checks report over `ev`, with what it is reported over.
+fn at_rest_findings<T>(
+    doc: &ProfileDoc,
+    ev: &Evaluation<T>,
+) -> Vec<(
+    editor_core::FindingSubject,
+    editor_core::InterferenceFinding,
+)>
+where
+    T: topo::CertifiedPolicy
+        + editor_core::checks::at_rest::LocalizeLane
+        + geom_core::CertifiedBounds,
+{
+    let findings = fixture::at_rest(doc, ev).unwrap_or_else(|e| panic!("the check runs: {e}"));
+    findings
+        .into_iter()
+        .filter_map(|f| match f.evidence {
+            editor_core::CheckEvidence::Interference { finding } => Some((f.subject, *finding)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// **A blend that takes material off says nothing new of an overlap it runs
+/// through**: the crossed bars, `x`'s long top edge at y 0.5 rounded and
+/// chamfered at 0.2, through the middle of `y`. Both build, and the one
+/// overlap is the `⊔`'s. The chamfer's flat strip reads against every wall of
+/// `y`. Red where a convex band's clearance reads another piece.
+#[test]
+fn a_blend_taking_material_through_an_overlap_builds_with_the_one_finding() {
+    let (doc, _, _, asm) = crossed("convex-through-the-overlap");
+    let edge = edge_named(&doc, asm, [-2.0, 0.5, 1.0], [2.0, 0.5, 1.0]);
+    let (rounded, f) = fillet(doc.clone(), asm, edge.clone(), 0.2);
+    let taken = (1.0 - core::f64::consts::FRAC_PI_4) * 0.2 * 0.2 * BAR;
+    assert_built("rounded", &rounded, f, 0, 2, 2.0 * BAR - taken);
+    assert_eq!(reported(&rounded, f, 0).interference, 1);
+    let (cut, c) = insert(
+        doc,
+        Node::Chamfer {
+            distance: len(0.2),
+            selection: Operand::select(asm, vec![edge]),
+        },
     );
-    let corner = |of| edge_named(&doc, of, [1.0, 1.0, 0.0], [1.0, 1.0, 1.0]);
-    let (reached, f) = fillet(doc.clone(), asm, corner(asm), 0.5);
-    assert_refused(
-        "the fillet reaching the block",
-        &reached,
-        f,
-        "FaceClearance",
-    );
-    let (alone, f) = fillet(doc.clone(), l, corner(l), 0.5);
-    let filled = (1.0 - core::f64::consts::FRAC_PI_4) * 0.5 * 0.5;
-    assert_built("the L filleted alone", &alone, f, 0, 1, 3.0 + filled);
+    assert_built("chamfered", &cut, c, 0, 2, 2.0 * BAR - 0.02 * BAR);
+    assert_only_the_old_overlap("chamfered", &cut, c, 0);
 }
 
 /// **A whole-body Boolean of a split side holding both crossed bars

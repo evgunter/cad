@@ -13775,7 +13775,9 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
     /// the census of those pairs alone ([`crate::census::census_of_made`])
     /// as the deciding operation ([`crate::census::record_at_rest`]), each
     /// solid a group of its own. A touch it records joins the body's
-    /// records, citing its row past the door's own.
+    /// records, citing its row past the door's own. What material the door
+    /// added overlaps is handed on as the door states it
+    /// ([`crate::AddedMaterial`]).
     ///
     /// The body's bar stays its records': tier 3′ where every one of them
     /// was confirmed, which a touch recorded beside a pair left unread is
@@ -13826,6 +13828,18 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             .unwrap_or_else(|k| unreachable!("record {k} cites a row, renumbered"));
         let mut unread = recorded.findings;
         unread.extend(cells.undescended());
+        // What the operand held of an overlap the census passed over as the
+        // operand's; what the door added is the door's to say.
+        let overlaps = match &made.added {
+            crate::AddedMaterial::Nothing => Vec::new(),
+            crate::AddedMaterial::Reaching {
+                overlaps,
+                unread: unsure,
+            } => {
+                unread.extend(unsure.iter().cloned());
+                overlaps.clone()
+            }
+        };
         // A touch recorded beside a finding may be one no pass confirmed
         // ([`crate::census::RecordedAtRest::records`]).
         if !minted.is_empty() {
@@ -13841,6 +13855,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             read: crate::MadeRead {
                 rows: recorded.rows,
                 unread,
+                overlaps,
                 descent: cells.descent().clone(),
             },
         })

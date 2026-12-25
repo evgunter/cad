@@ -554,6 +554,9 @@ impl InterferenceFinding {
                 Some(faces.iter().map(face).collect::<PyResult<Vec<_>>>()?),
                 None,
             ),
+            d::Overlap::Added { added, reached } => {
+                (Some(vec![face(added)?, face(reached)?]), None)
+            }
             d::Overlap::Unlocalized(why) => (None, Some(unlocalized_tag(why))),
         };
         Ok(Self {
@@ -615,7 +618,9 @@ impl InterferenceFinding {
     }
 
     /// The faces of both copies bounding the overlap, or `None` when
-    /// the kernel could not bound it (`unlocalized` says why).
+    /// the kernel could not bound it (`unlocalized` says why). Where the
+    /// overlap is of material an operation added (`a` and `b` are both that
+    /// operation's output), the face it made there and the face it reaches.
     #[getter]
     fn faces(&self) -> Option<Vec<FaceSite>> {
         self.faces.clone()

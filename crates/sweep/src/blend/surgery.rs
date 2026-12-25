@@ -229,7 +229,7 @@ use super::battery::{
     BatteryVerdict, SupportPairs, blend_sense, face_clearance_margin, junction_pairs,
 };
 use super::build::{Blended, face_cycle, face_cycle_edges, fan_at, outward_of};
-use super::chain::{Chain, ChainClosure, ContactLink, Link, LinkAt};
+use super::chain::{Chain, ChainClosure, ContactLink, Link, LinkAt, Meet};
 use super::consume::Feature;
 use super::junction::{
     self, Passage, RimCarrier, rim_carrier, rim_trim_circles, scaled, strut_foot,
@@ -854,7 +854,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     // exact meters above, which judge a support's own rings and edges
     // where both would refuse; the end-face meter's three-way readings
     // and the reach's make one verdict (`reach::Unclear`).
-    let consumed = super::reach::band_reach(
+    let (consumed, neighbours) = super::reach::band_reach(
         source,
         (
             &verdict.chains,
@@ -864,7 +864,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
         ),
         radius,
         kind,
-        band,
+        (band, tol),
         unclear.asked(ask),
     )?;
     // ---- A request whose verdict is inside takes each feature wholly
@@ -1169,8 +1169,18 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
                 refusal => BlendError::Carry { refusal },
             }
         })?;
-    let body = T::finish(topo::Built::of(body).recording(carried), tol)
-        .map_err(|findings| BlendError::NotFinished { findings })?;
+    // The cells the blend made are read against the other solids, and what
+    // its added material reaches is stated with them.
+    let made = topo::Made::of(
+        source,
+        &rec.lineage(),
+        &body,
+        verdict.coincidences().count(),
+        added_material(source, &rec, &neighbours)?,
+    );
+    let topo::FinishedMade { body, read } =
+        T::finish_made(topo::Built::of(body).recording(carried), &made, tol)
+            .map_err(|findings| BlendError::NotFinished { findings })?;
     Ok(Blended {
         body,
         shells,
@@ -1179,7 +1189,72 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
         band_faces,
         naming: rec,
         coincidences: verdict.coincidences().copied().collect(),
+        made: read,
     })
+}
+
+/// What a blend says of a solid beside it whose clearance from the material
+/// it adds did not read.
+const REACH_UNREAD: &str = "whether the material that the blend adds to the second reaches the \
+    first was not decided. Recourse: move one clear of the other, or make the blend smaller";
+
+/// **What the material the blend added does to the other solids of the
+/// body** ([`super::reach::Neighbour`]), each named by the face the blend
+/// minted there.
+///
+/// # Errors
+///
+/// [`BlendError::BodyNotIntact`] for a band the record names no face of.
+fn added_material<T: Real>(
+    source: &Body<T>,
+    rec: &BlendNaming,
+    neighbours: &[super::reach::Neighbour],
+) -> Result<topo::AddedMaterial, BlendError> {
+    let mut overlaps = Vec::new();
+    let mut unread = Vec::new();
+    for n in neighbours {
+        let added = match n.band {
+            Meet::Edge(edge) => {
+                let own = rec.blends.iter().find(|(_, e)| *e == edge).map(|b| b.0);
+                own.or_else(|| {
+                    let of = rec.bands.iter().find(|(_, edges)| edges.contains(&edge));
+                    of.map(|b| b.0)
+                })
+            }
+            Meet::Contact(contact) => {
+                let of = rec.contact_bands.iter().find(|(_, c)| *c == contact);
+                of.map(|b| b.0)
+            }
+        };
+        let added = added.ok_or_else(|| {
+            disagrees(
+                n.band.entity(),
+                "a band that adds material is a face of its own",
+            )
+        })?;
+        if n.overlaps {
+            overlaps.push(topo::AddedOverlap {
+                added,
+                reached: n.face,
+            });
+        } else {
+            let own = match n.band {
+                Meet::Edge(edge) => topo::Cell::Edge(edge),
+                Meet::Contact(contact) => contact.cells()[0],
+            };
+            let own = topo::census_cell_solid(source, own).ok_or_else(|| {
+                disagrees(n.band.entity(), "where a band lies is a cell of one solid")
+            })?;
+            unread.push(topo::ValidationError::CensusUndecidable {
+                a: EntityId::Face(n.face),
+                b: EntityId::Solid(own),
+                what: REACH_UNREAD,
+                fault: None,
+                reason: topo::Undecidable::MayOverlap,
+            });
+        }
+    }
+    Ok(topo::AddedMaterial::Reaching { overlaps, unread })
 }
 
 // ------------------------------------------------------------------

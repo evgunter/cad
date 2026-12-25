@@ -262,10 +262,45 @@ pub struct MadeRead {
     pub rows: Vec<crate::OwnRow>,
     /// The pairs it could not read. None refuses the door.
     pub unread: Vec<ValidationError>,
+    /// The overlaps that material the door added makes, each once. None
+    /// refuses the door.
+    pub overlaps: Vec<AddedOverlap>,
     /// Which operand solids each solid of the result descends from, where
     /// both hold two or more: every pair of solids that share none was
     /// read here, or carried whole. Empty where the gate read nothing.
     pub descent: SolidDescent,
+}
+
+/// **An overlap that material a door added makes with another solid of its
+/// result** (`docs/DESIGN.md` `[topology.tiers]`: a new interference finding
+/// at that door).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct AddedOverlap {
+    /// A face the door made that bounds the material it added.
+    pub added: FaceKey,
+    /// A face of the other solid that reaches into that material, or a face
+    /// of the solid that holds it whole.
+    pub reached: FaceKey,
+}
+
+/// **The material a door added to its operand's solids**, which every door
+/// that reads what it made states ([`Made::of`]). An overlap of what the
+/// operand already held is the operand's, and is said nowhere again; one of
+/// added material is new, and only the door knows where that lies. So a door
+/// that adds none says so, and a door that adds some says what it reaches.
+#[derive(Clone, Debug, PartialEq)]
+pub enum AddedMaterial {
+    /// None: every solid of the result lies in the operand solid it descends
+    /// from.
+    Nothing,
+    /// Some, read by the door against every other solid of its operand.
+    Reaching {
+        /// Each other solid it certainly overlaps, once.
+        overlaps: Vec<AddedOverlap>,
+        /// Each other solid it is neither certified clear of nor certified
+        /// to overlap.
+        unread: Vec<ValidationError>,
+    },
 }
 
 /// **What a door hands its gate beside the body** where the gate reads
@@ -277,21 +312,24 @@ pub struct Made {
     pub(crate) cells: Option<MadeCells>,
     /// How many rows of its own the door lists before the gate's.
     pub(crate) rows_before: u32,
+    /// The material it added.
+    pub(crate) added: AddedMaterial,
 }
 
 impl Made {
     /// What `lineage` made of `operand` in `result`, by a door that lists
-    /// `rows_before` rows ahead of its gate's.
+    /// `rows_before` rows ahead of its gate's and added `added`.
     ///
     /// # Panics
     ///
     /// Where `rows_before` is past `u32`, which numbers a door's rows.
     #[must_use]
-    pub(crate) fn of<T: Real>(
+    pub fn of<T: Real>(
         operand: &Body<T>,
         lineage: &Lineage,
         result: &Body<T>,
         rows_before: usize,
+        added: AddedMaterial,
     ) -> Self {
         let several = [operand, result]
             .iter()
@@ -300,6 +338,7 @@ impl Made {
             cells: several.then(|| MadeCells::of(operand, lineage, result)),
             rows_before: u32::try_from(rows_before)
                 .unwrap_or_else(|_| unreachable!("a door's rows are numbered within u32")),
+            added,
         }
     }
 }

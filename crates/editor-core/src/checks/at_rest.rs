@@ -210,9 +210,9 @@ impl crate::spoken::Say for CouldNotLook {
 /// the seam as the part's own report. What a document's parts carried
 /// up is no census of its own ([`carried_findings`]).
 ///
-/// Then what each door that reads the cells it made could not read
-/// ([`crate::eval::NodeValue`]'s `unread`), against that door's output,
-/// whoever reads it.
+/// Then what each door that reads the cells it made could not read, and
+/// what the material it added overlaps ([`crate::eval::NodeValue`]'s
+/// `unread` and `overlaps`), against that door's output, whoever reads it.
 pub(crate) fn own_readings<'p, P: crate::program::ProfilePayload, T: LocalizeLane>(
     doc: &'p Doc<P>,
     evaluation: &'p Evaluation<T>,
@@ -241,16 +241,25 @@ pub(crate) fn own_readings<'p, P: crate::program::ProfilePayload, T: LocalizeLan
             Some((read, reading))
         })
         .chain(doc.ids().into_iter().flat_map(move |id| {
-            let unread = evaluation
-                .stand(id)
-                .map_or_else(|_| Vec::new(), crate::eval::Stand::unread);
-            unread.into_iter().filter_map(move |(port, error)| {
+            let (unread, overlaps) = evaluation.stand(id).map_or_else(
+                |_| (Vec::new(), Vec::new()),
+                |stand| (stand.unread(), stand.overlaps()),
+            );
+            let unread = unread.into_iter().filter_map(move |(port, error)| {
                 let reading = Reading {
                     interference: Vec::new(),
                     could_not_look: vec![AtRestEvidence::NoLane(error)],
                 };
                 Some((doc.output(id, port)?, reading))
-            })
+            });
+            let overlaps = overlaps.into_iter().map(|finding| {
+                let reading = Reading {
+                    interference: vec![finding.clone()],
+                    could_not_look: Vec::new(),
+                };
+                (finding.a.var, reading)
+            });
+            unread.chain(overlaps)
         }))
 }
 
@@ -1459,6 +1468,17 @@ pub enum Overlap {
         /// The bounding faces.
         faces: Vec<FaceSite>,
     },
+    /// Material that an operation added to one piece of its operand overlaps
+    /// another piece (DESIGN `[topology.tiers]`): both copies are the
+    /// operation's own output, and the faces are named in it. Loud, and
+    /// nothing quiets it.
+    Added {
+        /// A face the operation made that bounds the material it added.
+        added: FaceSite,
+        /// A face of the other piece that reaches into that material, or of
+        /// a piece that holds it whole.
+        reached: FaceSite,
+    },
     /// The census decided that the copies overlap and the kernel could
     /// not bound the overlap. Loud, and nothing quiets it.
     Unlocalized(Unlocalized),
@@ -1538,6 +1558,58 @@ impl InterferenceFinding {
     pub fn refusable(&self) -> bool {
         self.is_loud() && self.quieting.is_some()
     }
+}
+
+impl InterferenceFinding {
+    /// This finding of an operation's output, for the member `member` of a
+    /// family of it.
+    pub(crate) fn of_member(mut self, member: u32) -> Self {
+        self.a.member = member;
+        self.b.member = member;
+        if let Overlap::Added { added, reached } = &mut self.overlap {
+            added.copy.member = member;
+            reached.copy.member = member;
+        }
+        self
+    }
+}
+
+/// **An overlap that material the operation `node` added makes**, its two
+/// faces named in the operation's output `output`, whose names are `table`.
+///
+/// # Errors
+///
+/// [`crate::names::NamingError::Emission`] for a face `table` does not name.
+pub(crate) fn added_overlap(
+    (node, output): (RecipeNodeId, VarId),
+    table: &NameTable,
+    overlap: topo::AddedOverlap,
+) -> Result<InterferenceFinding, crate::names::NamingError> {
+    let copy = CopyRef {
+        var: output,
+        member: 0,
+        node,
+        through: None,
+    };
+    let site = |face| {
+        let name = crate::coincide::cell_name(table, topo::Cell::Face(face));
+        let face = name.cloned().ok_or(crate::names::NamingError::Emission {
+            what: "an overlap of added material is at a face its operation's table does not name",
+        })?;
+        Ok::<_, crate::names::NamingError>(FaceSite { copy, face })
+    };
+    Ok(InterferenceFinding {
+        a: copy,
+        b: copy,
+        evidence: Vec::new(),
+        overlap: Overlap::Added {
+            added: site(overlap.added)?,
+            reached: site(overlap.reached)?,
+        },
+        quiet: None,
+        quiet_at: Vec::new(),
+        quieting: None,
+    })
 }
 
 /// **An assertion that can quiet an interference**: it holds, it reads

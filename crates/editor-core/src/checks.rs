@@ -1056,6 +1056,19 @@ fn interference_words(
     depth: Depth,
     beside: bool,
 ) -> fmt::Result {
+    if let at_rest::Overlap::Added { added, reached } = &finding.overlap {
+        say!(
+            f,
+            "material that ",
+            copy_said(finding.a, by),
+            " adds to one piece overlaps another"
+        )?;
+        if depth.whole() && !beside {
+            let name = |s: &at_rest::FaceSite| sentence!(s.copy.said_by(by).name(&s.face));
+            say!(f, ", where ", name(added), " meets ", name(reached))?;
+        }
+        return Ok(());
+    }
     if !depth.whole() {
         return say!(f, copies_apart(finding.a, finding.b, by), " overlap");
     }
@@ -1075,6 +1088,8 @@ fn interference_words(
             let names = crate::Sentence::joined(names, ", ");
             say!(f, ", bounded by ", names)
         }
+        // Said whole above.
+        at_rest::Overlap::Added { .. } => Ok(()),
         at_rest::Overlap::Unlocalized(why) => {
             f.write_str(", and the kernel could not bound the overlap: ")?;
             match why {
