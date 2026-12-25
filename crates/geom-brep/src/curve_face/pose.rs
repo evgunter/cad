@@ -580,7 +580,7 @@ fn off_the_surface<T: Decide>(
             _ => None,
         },
         Door::SpiricPlane => off_the_plane(span, surface, band),
-        Door::PlaneCrossing => arc_off_the_plane(span, surface, band),
+        Door::PlaneCrossing if false => arc_off_the_plane(span, surface, band),
         _ => None,
     }
 }
