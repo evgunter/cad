@@ -1,0 +1,15 @@
+# Probes of the review of PR 11206
+
+`./run.sh c159f8d28 mn a1` builds the probe and runs scene files. `mn` is the
+minimal shapes (B2, B3, A8, A9 build on `7884bf2fa` and refuse on `c159f8d28`);
+`a1` to `a6` are random walls with holes and a tool, `nr` a tool's side within
+the tolerance of the seam, `pn` round pins (minutes each).
+
+- `zz_wall.rs`: a test target of `sweep`; its scene format is at the top. Tools
+  are slots (`s`), wedges between two planes through the axis (`w`) and pins (`p`).
+- `genw.py <seed> <n> <out> <walls> <ops> <s|w|p...>`: scenes with their exact
+  volumes. Needs `numpy`. `cmpw.py <scenes> <base out|-> <head out>` compares.
+  In `a1` to `a4` a few holes overlap the tool; there the stated volume is wrong.
+- `instrument.patch`, against `c159f8d28`: with `ZZ=1` the old reading is asked
+  beside the new one and single paths against each other; `CURE=1` asks the old
+  reading where the new one is silent; `FAULT=1` to `5` are planted faults.
