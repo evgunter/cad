@@ -7,6 +7,10 @@ mod common;
 #[path = "a_loop_round_its_wall_bounds_no_chart_region.rs"]
 mod a_loop_round_its_wall_bounds_no_chart_region;
 
+/// The row as it stands on the base, without the branch's allowance.
+#[path = "offc_r1_base_copy.rs"]
+mod offc_r1_base_copy;
+
 use std::collections::BTreeMap;
 
 use geom::Surface;
@@ -667,4 +671,75 @@ fn d_a_cone_plug_in_its_socket_at_rest() {
     for (k, n) in tally {
         println!("  {n:3} {k}");
     }
+}
+
+/// A whole ring torus about y: two halves of its tube.
+#[test]
+fn a2_whole_torus() {
+    let ring = revolved(vec![(p(2.5, 0.5), 1.0), (p(1.5, 0.5), 1.0)]);
+    run("whole torus", &ring);
+}
+
+/// A gate over a stepped plug beside a pad with the matching hollow, and
+/// the operations that read their contact: a cut of the pair, and a union.
+#[test]
+fn g_what_the_operations_say_of_the_stepped_pair() {
+    use topo::{Contact, Cell, Cited, Cites, ContactRecords};
+    let drum = finished("drum", topo::test_support::seamless_drum::<f64>(1.0, 1.0, tol()), tol());
+    UP_Z.set(true);
+    let halves = finished("rod", common::cavity::rod(p(0.0, 0.0), 1.0, 0.0, 1.0), tol());
+    for (name, rod) in [("no seam", &drum), ("halves", &halves)] {
+        let top = got(subtract(rod, &bx((-2.0, 0.0), (0.7, 3.0), (0.0, 2.0)), tol())).unwrap();
+        let plug = got(subtract(&top, &bx((-2.0, 0.0), (-3.0, 0.3), (0.0, 2.0)), tol())).unwrap();
+        let pad = got(subtract(&bx((-0.2, 0.2), (0.45, 0.55), (-2.0, -0.5)), &drum, tol())).unwrap();
+        let first = |r: String| r.chars().take(420).collect::<String>();
+        println!("== {name}");
+        match topo::union(&plug, &pad, tol()) {
+            Ok(BooleanResult::Body(b)) => println!(
+                "  union: {} solids, contacts {}",
+                b.body.solids().count(),
+                b.contacts().rows().len()
+            ),
+            other => println!("  union: {}", first(format!("{other:?}"))),
+        }
+        for (what, r) in [
+            ("plug less pad", subtract(&plug, &pad, tol())),
+            ("pad less plug", subtract(&pad, &plug, tol())),
+            ("plug and pad", intersect(&plug, &pad, tol())),
+        ] {
+            match r {
+                Ok(BooleanResult::Body(b)) => println!(
+                    "  {what}: a body, {} faces, contacts {}",
+                    b.body.faces().count(),
+                    b.contacts().rows().len()
+                ),
+                other => println!("  {what}: {}", first(format!("{other:?}"))),
+            }
+        }
+        // The two at rest beside each other, the contact stated.
+        let mut both: Body<f64> = (*plug).clone();
+        topo::graft_disjoint(&mut both, &pad).unwrap();
+        let walls: Vec<_> = both
+            .faces()
+            .map(|(f, _)| f)
+            .filter(|&f| matches!(both.face_surface(f), Ok(Surface::Cylinder { .. })))
+            .collect();
+        let hollow = *walls.last().unwrap();
+        for &w in &walls[..walls.len() - 1] {
+            let c = Contact::new(&both, Cell::Face(w), Cell::Face(hollow)).unwrap();
+            let rec = ContactRecords::from_iter(vec![Cited::new(c, Cites::decided(0))]);
+            let found = topo::validate_pseudomanifold(&both, &rec, tol()).err().unwrap_or_default();
+            println!("  record on {w:?}: {} findings, first {}", found.len(), first(format!("{:?}", found.first())));
+        }
+    }
+}
+#[test]
+fn a3_ball_with_its_poles() {
+    let ball = revolved(vec![(p(0.0, 0.0), 1.0), (p(0.0, 1.0), 0.0)]);
+    run("ball", &ball);
+}
+#[test]
+fn a4_cone_to_its_apex() {
+    let cone = revolved(vec![(p(0.0, 0.0), 0.0), (p(1.0, 0.0), 0.0), (p(0.0, 1.0), 0.0)]);
+    run("apex cone", &cone);
 }
