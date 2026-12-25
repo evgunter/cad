@@ -190,6 +190,9 @@ mod crossing_parameter_rows;
 mod fuzz_rows;
 
 #[cfg(test)]
+mod member_rows;
+
+#[cfg(test)]
 mod window_rows;
 
 #[cfg(test)]

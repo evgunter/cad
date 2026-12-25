@@ -1067,7 +1067,8 @@ fn never_empty_in_band(
     if !(whole.out.branches.is_empty() && whole.regions.is_empty()) {
         return Ok(());
     }
-    if let sweep::Declined::Floor(_, Some(why)) = declined {
+    if let sweep::Declined::Floor(_, Some((why, read))) = declined {
+        let _ = read.rests();
         return Err(SectionError::undecided_on(why));
     }
     sides::past_the_band(&NurbsBoxes::new(net), form, band)

@@ -103,7 +103,7 @@
 use std::cell::{Cell, RefCell};
 
 use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
-use geom_core::k_stats::{decide, decide_reported, gate_rejection};
+use geom_core::k_stats::{Wanting, decide_reported, gate_rejection, one_sided};
 use geom_core::{Band, Interval, Margin, Sign, SizedPass, Vec3};
 
 use crate::ssi::SsiError;
@@ -133,7 +133,7 @@ geom_core::decisions! {
 pub(super) type Phi<'a> = &'a ImplicitForm;
 
 /// What the sweep answers.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub(super) enum Sweep {
     /// The critical points of `φ` within the band, each decided Zero, and
     /// outside them no component of the section is closed in the wall's
@@ -153,7 +153,7 @@ pub(super) enum Sweep {
 }
 
 /// Why the sweep declined.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug)]
 pub(super) enum Declined {
     /// The wall's gradient jumps inside a rectangle between its creases.
     Crease,
@@ -163,8 +163,10 @@ pub(super) enum Declined {
     /// not certified; or a piece of a crease line, or a crossing of two,
     /// neither regular along the line nor excluded. With the band's
     /// escalation where the cell's `φ` in metres reads within the band
-    /// there, decided Zero or in band.
-    Floor((f64, f64), Option<geom_core::Indeterminate>),
+    /// there, decided Zero or in band, off the record: the pose is then
+    /// read whole, and only a refusal of the empty rests on it
+    /// ([`Wanting::rests`]).
+    Floor((f64, f64), Option<(geom_core::Indeterminate, Wanting)>),
     /// A critical point proved alone, its value in band but not decided
     /// zero, or a node whose distance from a cone's apex is, at the point:
     /// the band's escalation, which the pose answers
@@ -284,7 +286,13 @@ pub(super) fn sweep_for(
     // `φ` over a cell, in metres: a floor on its distance, signed.
     let value = |cell: UvRect| value(boxes, phi, cell);
     let side = |cell: UvRect, metres: Interval| side(cell, metres, band);
-    let in_band = |metres: Interval| in_band(metres, band);
+    let in_band = |metres: Interval| {
+        let (why, read) = Wanting::reading(
+            "a pose the sweep declines at a floor cell is read whole",
+            || in_band(metres, band),
+        );
+        why.map(|why| (why, read))
+    };
     let cell_in_band = |cell: UvRect| value(cell).ok().and_then(in_band);
     let excluded = RefCell::new(Vec::new());
     // The cells taken at an end of the partner's face, and whether each is
@@ -567,11 +575,27 @@ fn value(boxes: &NurbsBoxes<'_, f64>, phi: Phi<'_>, cell: UvRect) -> Result<Inte
     certified_metres(ChartPhi(phi).metres(boxes, cell.window()))
 }
 
+/// The sign `margin` is shown to have, on the record where it is. An
+/// undecided cell is halved, or read for a critical point, and what the
+/// sweep answers rests on the cells it settles, so an undecided reading
+/// leaves nothing.
+fn shown(name: CellRead, margin: Margin<Interval>, band: Band) -> Option<Sign> {
+    let read = one_sided(
+        name,
+        margin,
+        band,
+        "a cell not settled is halved, or read for a critical point",
+    );
+    let sign = read.shows()?;
+    let _ = read.rests();
+    Some(sign)
+}
+
 /// Whether `margin` is decided off zero.
 fn off(name: CellRead, margin: Margin<Interval>, band: Band) -> bool {
     matches!(
-        decide(name, margin, band),
-        Ok(Sign::Positive | Sign::Negative)
+        shown(name, margin, band),
+        Some(Sign::Positive | Sign::Negative)
     )
 }
 
@@ -628,10 +652,10 @@ pub(super) fn holds_open(
 /// The side of the partner a cell that reads `metres` ([`value`]) is
 /// decided on (`true` above), or `None` where it is not excluded.
 fn side(cell: UvRect, metres: Interval, band: Band) -> Option<bool> {
-    match decide(CellRead::Excluded, Margin::of(metres), band) {
-        Ok(Sign::Positive) => Some(true),
-        Ok(Sign::Negative) => Some(false),
-        _ => None,
+    match shown(CellRead::Excluded, Margin::of(metres), band)? {
+        Sign::Positive => Some(true),
+        Sign::Negative => Some(false),
+        Sign::Zero => None,
     }
     .filter(|_| cell.window().is_some())
 }
