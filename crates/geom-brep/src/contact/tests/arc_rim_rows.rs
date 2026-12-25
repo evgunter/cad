@@ -147,12 +147,13 @@ fn read<T: Decide + Debug>(
     ))
 }
 
-/// [`read`] over the whole arc at a size that moves, along each wall's image
+/// [`read`] over `ends` at a size that moves, along each wall's image
 /// as it is stated at `f64`: certifying one that has a joint inside costs
 /// gigabytes over a box
 /// (`work/pcert/a-line-row-on-an-inner-knot-certifies-over-a-box-past-five-gigabytes.md`).
-fn read_stated<T: Decide + Debug>(pair: [&Rim; 2], r: T) -> (String, Vec<String>) {
-    let span = (T::zero(), c(pair[0].angle));
+fn read_stated<T: Decide + Debug>(pair: [&Rim; 2], ends: (T, T), r: T) -> (String, Vec<String>) {
+    let whole = (T::zero(), c(pair[0].angle));
+    let span = ends;
     let carrier = unit(r);
     let walls = pair.map(|wall| {
         let at_one = wall.surface::<f64>(1.0);
@@ -170,7 +171,7 @@ fn read_stated<T: Decide + Debug>(pair: [&Rim; 2], r: T) -> (String, Vec<String>
             unreachable!("an arc rim's image")
         };
         let at = (T::zero(), T::zero());
-        let crate::Pcurve::IsoLine { line, .. } = crate::Pcurve::iso_row(T::zero(), at, span)
+        let crate::Pcurve::IsoLine { line, .. } = crate::Pcurve::iso_row(T::zero(), at, whole)
         else {
             unreachable!("a row")
         };
@@ -270,7 +271,7 @@ fn two_copies_of_an_arc_read_one_class_over_a_box() {
                         if arcs == [1, 1] {
                             read(pair, (0.0, 1.0), r).expect("the walls hold the arc")
                         } else {
-                            read_stated(pair, r)
+                            read_stated(pair, (Boxed::zero(), Boxed::one()), r)
                         }
                     });
                     assert_eq!(boxed, point, "{what}");
@@ -557,4 +558,149 @@ fn a_class_of_two_walls_along_an_arc_holds_about_it() {
         }
     }
     assert!(seen.iter().all(|&n| n > 0), "crossings, touches: {seen:?}");
+}
+
+/// Two walls that rise `0.2` from an arc of angle `rows[k].0` in `rows[k].1`
+/// sub-arcs, one sliding by `slide` along it as it goes and one by `-slide`, the
+/// second leaning out by `lean`: they lie in one cone's band but for the
+/// lean.
+fn sliding(rows: [(f64, usize); 2], slide: f64, lean: f64) -> [Rim; 2] {
+    [
+        Rim::of(rows[0].0, rows[0].1, [0.0, slide, 0.2]),
+        Rim::of(
+            rows[1].0,
+            rows[1].1,
+            [0.2 * lean.sin(), -slide, 0.2 * lean.cos()],
+        ),
+    ]
+}
+
+/// What `pair`'s first rows read as one spline edge, over `ends` of its
+/// parameter in the walls' own `[0, 1]`.
+fn along_a_spline(pair: [&Rim; 2], ends: (f64, f64)) -> Option<String> {
+    let faces = pair.map(|wall| wall.surface::<f64>(1.0));
+    let chart = faces[0].spline_chart().unwrap();
+    let curve = geom::NurbsCurve3::new(
+        chart.knot_values_u().clone(),
+        chart.control().iter().step_by(2).copied().collect(),
+        chart.weights().iter().step_by(2).copied().collect(),
+    )
+    .unwrap();
+    let carrier = Curve3::Nurbs(std::sync::Arc::new(curve));
+    let held = faces.each_ref().map(|face| {
+        let image = crate::Pcurve::iso_row(0.0, ends, ends);
+        crate::PcurveCache::certify(image, ends.0, ends.1, &carrier, face, band())
+            .expect("the wall holds the spline")
+    });
+    let pair = [0, 1].map(|k| (&faces[k], Some(&held[k])));
+    let got = contact_over(pair, &carrier, ends, unit_arms(), band())?;
+    Some(said(got, &geom_core::k_stats::Bracket::open().finish()).0)
+}
+
+/// **A joint within the band of a cut moves no wall along the edge**: on a
+/// curved edge a wall that slides along it as it leaves would lean by what
+/// the edge turns over the move times how far it slides, which no band
+/// bounds. Along an arc and along the same curve as a spline, the edge
+/// starts or ends beside a joint of both walls' rows, up to the band on
+/// either side of it and past the band: walls in one cone's band touch, and
+/// one that leans thirty bands crosses. Red where a wall is read from its
+/// own joint in the place of the edge's end.
+#[test]
+fn a_joint_beside_an_edges_end_moves_no_wall() {
+    let e = band().zero();
+    for slide in [0.2, 2.0, 8.0] {
+        for past in [0.0, 0.3, 0.95, -0.3, -0.95, 1.05] {
+            for (lean, class) in [
+                (0.0, "Touching"),
+                (30.0 * e, "Positive"),
+                (-30.0 * e, "Negative"),
+            ] {
+                let [one, other] = sliding([(1.0, 2); 2], slide, lean);
+                for ends in [(0.5 + past * e, 1.0), (0.0, 0.5 + past * e)] {
+                    let what = format!("slide {slide}, {past} bands past, lean {lean:e}, {ends:?}");
+                    let arc = read::<f64>([&one, &other], ends, 1.0).expect("held").0;
+                    assert_eq!(arc, class, "{what}");
+                    let spline = along_a_spline([&one, &other], ends);
+                    assert_eq!(spline.as_deref(), Some(class), "a spline, {what}");
+                }
+            }
+        }
+    }
+}
+
+/// **Nor does another wall's joint within the band of its own**: as
+/// [`a_joint_beside_an_edges_end_moves_no_wall`], inside the edge, the
+/// second wall's row longer than the first's, a joint of it up to the band
+/// past the first's own.
+#[test]
+fn a_joint_beside_the_other_walls_moves_no_wall() {
+    let e = band().zero();
+    for slide in [0.2, 2.0, 8.0] {
+        for past in [0.3, 0.95, 1.05] {
+            for (lean, class) in [(0.0, "Touching"), (30.0 * e, "Positive")] {
+                let [one, other] = sliding([(1.0, 2), (1.5 + 3.0 * past * e, 3)], slide, lean);
+                let what = format!("slide {slide}, {past} bands past, lean {lean:e}");
+                let got = read::<f64>([&one, &other], (0.0, 0.9), 1.0)
+                    .expect("held")
+                    .0;
+                assert_eq!(got, class, "{what}");
+            }
+        }
+    }
+}
+
+/// **A joint that is the edge's end but for rounding leaves a touch one**,
+/// at `f64` and at a box of no width: a quarter of an arc and three
+/// quarters of it, each one rounding either side of the walls' joint.
+/// A wall's place there is told from its own joint by that rounding alone.
+#[test]
+fn a_joint_at_an_edges_end_but_for_rounding_reads_the_touch() {
+    let angle = 0.7;
+    let one = Rim::of(angle, 4, [0.0, 0.2, 0.2]);
+    let other = Rim::of(angle, 4, [0.0, -0.2, 0.2]);
+    let near = |x: f64| [x.next_down(), x, x.next_up()];
+    for at in near(0.25 * angle).into_iter().chain(near(0.75 * angle)) {
+        for ends in [(at, angle), (0.0, at)] {
+            let point = read_stated::<f64>([&one, &other], ends, 1.0);
+            assert_eq!(point.0, "Touching", "{ends:?}");
+            let boxed = over_one(0.0, |r| {
+                read_stated([&one, &other], (c(ends.0), c(ends.1)), r)
+            });
+            assert_eq!(boxed.0, "Touching", "{ends:?}, boxed");
+        }
+    }
+}
+
+/// **A wall whose map turns back within the stretch reads no class**: a
+/// sub-arc whose end weights are eighteen orders apart, asked five bands
+/// past its end as the pairings of an open cut ask it, has a denominator
+/// that is not positive there. Inside it the same wall is read. Red where
+/// the denominators are not decided ([`Regular::about`]).
+#[test]
+fn a_map_that_turns_back_reads_no_class() {
+    let mut wall = Rim::of(1.0, 1, [0.0, 0.0, 1.0]);
+    wall.ends = vec![1.0, 1e18];
+    let surface = wall.surface::<f64>(1.0);
+    let crate::Pcurve::IsoLine { line, .. } = crate::Pcurve::iso_row(0.0, (0.0, 1.0), (0.0, 1.0))
+    else {
+        unreachable!("a row")
+    };
+    let image = crate::Pcurve::IsoArc {
+        line,
+        g0: 0.0,
+        gd: 1.0,
+        t0: 0.0,
+        angle: 1.0,
+        breaks: geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+        ends: wall.ends.clone().into(),
+    };
+    let row = PosedRow::of(surface.spline_chart().unwrap(), &image, (0.0, 1.0), band())
+        .unwrap()
+        .unwrap();
+    let one = Bern::constant(1.0);
+    for (to, read) in [(1.0 - 1e-3, true), (1.0 + 1e-3, false)] {
+        let bend = row.bend(0, [None, Some(to)]).unwrap();
+        let regular = Regular::about((&one, 1.0, 1.0), &[(&one, &one)], &bend.0, band());
+        assert_eq!(matches!(regular, Regular::Decided), read, "{to}: {bend:?}");
+    }
 }

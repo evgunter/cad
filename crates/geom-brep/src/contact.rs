@@ -168,11 +168,9 @@ const CONIC_PIECES: u32 = 8;
 
 /// **A point of the reader's cover of an edge**: the cover's first cut
 /// `piece` (a conic span's eighth, a line's whole span, a spline
-/// carrier's knot span, on a wall's row the stretch between two
-/// breakpoints of the edge's curve or of a row, or on an arc rim the knot
-/// span's index in the row chart's own order), at the fraction
-/// `num / 2^depth` along it, in the edge's order but on an arc rim walked
-/// against its chart.
+/// carrier's knot span, or on a wall's row the stretch between two
+/// breakpoints of the edge's curve or of a row), at the fraction
+/// `num / 2^depth` along it, in the edge's order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CoverPoint {
     /// The first cut's index, in the cover's order.
@@ -698,9 +696,9 @@ enum Regular {
 impl Regular {
     /// Decided past the band ([`ContactRead::RowRegular`]) in metres: how far
     /// the edge runs, and how far each wall leaves it square to it,
-    /// `|C′ × D| / |C′|`, from the squares `run` of `C′` and `normals` of
-    /// each `C′ × D`, the edge's over its `weight`² and each wall's over its
-    /// own. The greatest coefficient of a square stands for it: a square is
+    /// `|C′ × D| / |C′|`, from the squares `run` of `C′`'s numerator, at most
+    /// `under` its denominator, and `normals` of each `C′ × D`, each wall's
+    /// over its own weight². The greatest coefficient of a square stands for it: a square is
     /// identically zero only where all of them are, and a chart collapsed at
     /// one end alone keeps the others. A chart whose second net row is its
     /// first, or slides along it, leaves the edge nowhere and has no normal
@@ -718,16 +716,15 @@ impl Regular {
     /// ([`Bend`]), which have to be positive for a wall's form to be read
     /// along the edge at all: each is measured as that part of the run.
     fn about<T: Decide>(
-        (run, over): (&Bern<T>, T),
+        (run, under, over): (&Bern<T>, T, T),
         normals: &[(&Bern<T>, &Bern<T>)],
-        weight: &Bern<T>,
         bends: &[T],
         band: Band,
     ) -> Self {
         use geom_core::k_stats::{Ended, Unanswered, read_in_turn};
         let top = |b: &Bern<T>| b.hull().1;
         let along = top(run);
-        let far = over * along.sqrt() / top(weight).powi(2);
+        let far = over * along.sqrt() / under;
         // Where the curve stands still each quotient is 0/0, and the run
         // alone answers.
         let least = normals
@@ -2055,9 +2052,8 @@ pub(crate) fn decide_cover<T: Decide>(
                         matches!(*got, PieceRead::Closing(e, EndRead { closes: true, .. }) if e == end)
                     })
                 };
-                // Kept of a cover between analytic faces alone: an arc rim's
-                // is read off its walls' rows, which may run against the
-                // edge, and no reader asks the closes of any other.
+                // Kept of a cover between analytic faces alone: no reader
+                // asks the closes of any other.
                 let closes = faces.map(|_| CreaseCloses {
                     start: at(End::Start),
                     end: at(End::Finish),
@@ -2290,21 +2286,21 @@ fn kept<T: Decide>(x: T, band: Band) -> bool {
 
 /// **The knot spans the edge `[ua, ub]` is read over**, first and last, and
 /// where in each of those two it is read from and to, as fractions of the
-/// span (`None` at its knots). Two lengths along the row place it: a
+/// span (`None` at its knots). Two lengths along the carrier place it: a
 /// span is left out where the edge runs within the band from its own end to
 /// the span's far knot, and is read from its near knot where what of it lies
 /// outside the edge is within the band. Both are bounds from above
 /// ([`runs_over`]), so nothing longer than the band is left out or added.
 ///
 /// **A length not shown within the band is read as it stands** ([`kept`]).
-/// A knot is no feature of the row, and where the edge ends beside one is
+/// A knot is no feature of the carrier, and where the edge ends beside one is
 /// no question of its faces: reading a short stretch can hide no turn of
 /// theirs, and leaving one out can hide only what lies within the band of
 /// the edge's end.
 ///
 /// # Errors
 ///
-/// An edge not decided to run past the band along the row
+/// An edge not decided to run past the band along the carrier
 /// ([`ContactRead::RowSpan`]), and one every span of which is left out.
 fn spans_within<T: Decide>(
     breaks: &[T],
@@ -2348,10 +2344,10 @@ fn spans_within<T: Decide>(
     Ok([(first, start), (last, end)])
 }
 
-/// **A row's nonempty knot spans, each with the row's greatest speed on
-/// it**, in metres per unit of its parameter: the one place an edge along
-/// a spline carrier, or along a row of a spline chart, is told which of
-/// them it runs over.
+/// **A spline's nonempty knot spans, each with its greatest speed on it**,
+/// in metres per unit of its parameter: what measures an edge along a spline
+/// carrier or a wall's row, and what tells one along a carrier which of the
+/// spans it runs over ([`RowSpans::entered`]).
 struct RowSpans<T> {
     breaks: Vec<T>,
     last: Vec<usize>,
@@ -2359,7 +2355,7 @@ struct RowSpans<T> {
 }
 
 /// A knot span an edge enters: the knot index `last` it starts at, the `part` of it the
-/// edge covers, in its own `[0, 1]`, and that part's ends on the row's
+/// edge covers, in its own `[0, 1]`, and that part's ends on the carrier's
 /// parameter.
 struct EnteredSpan<T> {
     last: usize,
@@ -2411,8 +2407,7 @@ impl<T: Decide> RowSpans<T> {
 type SpanPiece<T> = (Homogeneous<T>, ParamMap<T>);
 
 /// **A spline carrier over `(t0, t1)`, one piece per knot span the edge
-/// runs over** ([`RowSpans::entered`], the rule a row of a chart is read
-/// by): each span's homogeneous point `x` and weight `q` in Bernstein
+/// runs over** ([`RowSpans::entered`]): each span's homogeneous point `x` and weight `q` in Bernstein
 /// form restricted to the edge, and `d = x′q − xq′`, a positive multiple
 /// of the carrier's derivative on the span (its weight positive), so its
 /// tangent along the carrier's own direction, as a conic's is. A span is
@@ -2703,7 +2698,7 @@ fn gradient_piece<T: Decide>(
         let sine = bvec_dot(&bvec_cross(g1, g2)?, &h.d)?;
         let run = bvec_dot(&h.d, &h.d)?;
         let regular = if spline {
-            Regular::about((&run, T::one()), &[], &h.q, &[], band)
+            Regular::about((&run, h.q.hull().1.powi(2), T::one()), &[], &[], band)
         } else {
             Regular::ByConstruction
         };
@@ -3015,7 +3010,7 @@ struct Place<T> {
 /// `y`, `φ` the angle from the stretch's middle. In the sub-arc whose middle
 /// is `m` and whose sweep is `h`, the row's place is `σ = λs/(λs + 1 − s)`
 /// with `s = ½ + tan((t − m)/2)/(2·tan(h/4))`
-/// ([`crate::pcurve_cache::iso_arc_g`]). By the tangent of a sum
+/// ([`crate::pcurve_cache::sub_arc_place`]). By the tangent of a sum
 /// `tan((t − m)/2) = (z + A)/(1 − A·z)`, `A` a constant of the stretch, so
 /// `σ` is a quotient of two functions linear in `y`, over
 /// `E = (1 − A·z)·(λs + 1 − s)`.
@@ -3184,21 +3179,11 @@ impl<T: Decide> PosedRow<T> {
         let half = T::from_f64(0.5);
         let phi = t - (*start + (T::integer(j) + half) * *sweep);
         let tan_q = crate::edge_nurbs::sub_arc_tan_quarter(*sweep);
-        let s = crate::edge_nurbs::sub_arc_fraction_at_angle(phi, tan_q);
-        let cos = (phi * half).cos();
-        skews.get(j).map_or(
-            Place {
-                at: s,
-                bend: Some(cos),
-            },
-            |&skew| {
-                let under = skew * s + (T::one() - s);
-                Place {
-                    at: skew * s / under,
-                    bend: Some(cos * under),
-                }
-            },
-        )
+        let (at, under) = crate::pcurve_cache::sub_arc_place(phi, tan_q, skews.get(j).copied());
+        Place {
+            at,
+            bend: Some((phi * half).cos() * under),
+        }
     }
 
     /// The denominators of an arc rim's map over its knot span `j`, at the
@@ -3269,6 +3254,9 @@ enum EdgeCurve<'a, T: Real> {
 struct EdgeSpan<T> {
     point: HomogeneousSpan<T>,
     tangent: BVec<T>,
+    /// Which power of the point's weight `tangent` is over: a spline's
+    /// derivative is over its square, a circle's by its angle over the first.
+    over: i32,
     /// How long the edge is in the parameter `tangent` is a derivative by.
     edges: T,
 }
@@ -3293,6 +3281,7 @@ impl<'a, T: Decide> EdgeSpans<'a, T> {
                         stretch.restrict(0, &span.point.1),
                     ),
                     tangent: stretch.restrict_vec(0, &span.tangent),
+                    over: span.over,
                     edges: span.edges,
                 };
                 (on, ParamMap::Affine(stretch.ends.0, stretch.ends.1))
@@ -3302,6 +3291,7 @@ impl<'a, T: Decide> EdgeSpans<'a, T> {
                 let on = EdgeSpan {
                     point: (piece.x, piece.q),
                     tangent: piece.d,
+                    over: 1,
                     edges: *sweep,
                 };
                 (on, map)
@@ -3344,6 +3334,7 @@ impl<'a, T: Decide> EdgeSpans<'a, T> {
                     curve: EdgeCurve::Spans(vec![EdgeSpan {
                         point: (point, Bern::constant(T::one())),
                         tangent: bvec_const(dir),
+                        over: 2,
                         edges: t1 - t0,
                     }]),
                 })
@@ -3364,6 +3355,7 @@ impl<'a, T: Decide> EdgeSpans<'a, T> {
                 Some(EdgeSpan {
                     point,
                     tangent,
+                    over: 2,
                     edges: edge / (ends[1] - ends[0]),
                 })
             })
@@ -3386,8 +3378,22 @@ struct Cut<T> {
     upto: T,
     open: bool,
     of: Vec<Option<(usize, usize)>>,
-    /// The end of the edge whose place it is one of ([`cuts_along`]).
-    vertex: Option<End>,
+    /// Whether the next cut is the next place of one run within the band
+    /// ([`cuts_along`]).
+    runs_on: bool,
+}
+
+/// Whether two places on the edge are one number, not only one within the
+/// band.
+fn one_place<T: Real>(a: T, b: T) -> bool {
+    geom_core::is_exact_zero(a - b)
+}
+
+/// The lesser of two places and the greater, each itself where they are one.
+fn least_and_most<T: Real>((lo, hi): (T, T), (a, b): (T, T)) -> (T, T) {
+    let least = if one_place(lo, a) { lo } else { lo.min(a) };
+    let most = if one_place(hi, b) { hi } else { hi.max(b) };
+    (least, most)
 }
 
 /// **The breakpoints of every curve read along the edge** (`curves`, each
@@ -3429,7 +3435,7 @@ fn gathered<T: Decide>(edge: &EdgeSpans<'_, T>, curves: &[Vec<T>], band: Band) -
             upto: t,
             open: false,
             of: vec![None; curves.len()],
-            vertex: None,
+            runs_on: false,
         };
         cut.of[k] = Some((j, j));
         while let Some(last) = cuts.last() {
@@ -3446,8 +3452,7 @@ fn gathered<T: Decide>(edge: &EdgeSpans<'_, T>, curves: &[Vec<T>], band: Band) -
                     (one, other) => one.or(other),
                 };
             }
-            cut.t = last.t.min(cut.t);
-            cut.upto = last.upto.max(cut.upto);
+            (cut.t, cut.upto) = least_and_most((last.t, last.upto), (cut.t, cut.upto));
             cut.open |= last.open || apart != Some(Sign::Zero);
         }
         cuts.push(cut);
@@ -3464,25 +3469,26 @@ fn gathered<T: Decide>(edge: &EdgeSpans<'_, T>, curves: &[Vec<T>], band: Band) -
 /// **The edge's cuts, at every breakpoint of every curve read along it.**
 ///
 /// **Two curves' breakpoints are one cut where the edge between them is
-/// decided within the band**, each curve read up to its own. That moves
-/// one wall along the edge by less than the band, as the correction of its
-/// copy moves it across (so by both a wall is moved by less than twice the
-/// band), and a kink that both walls take there is one kink:
-/// read in the order the breakpoints fall in, the stretch between them
-/// pairs one wall before it with the other past it, a crease that is no
-/// wider than the band.
+/// decided within the band.** A cut says which stretches are read and moves
+/// no curve: it runs from its first breakpoint to its last, and what lies
+/// between, which the band holds, is passed over as a vertex is. Read in
+/// the order the breakpoints fall in, that sliver would pair one wall
+/// before a kink with the other past it, a crease no wider than the band.
 ///
-/// **Two breakpoints of one curve are never one cut**, so no span of a
-/// curve inside the edge is passed over, however short. Where several of one curve lie
-/// together within the band ([`gathered`]), each is one cut with the
-/// other curves' of the same place in the run, counted from the run's
-/// start, or from its end where the curves end there. Where the curves have
-/// not as many each, no one breakpoint of one is another's, and the cut is
-/// open ([`stretches`]).
+/// **Two breakpoints of one curve inside the edge are never one cut**, so
+/// no span of a curve there is passed over, however short. Where several of
+/// one curve lie together within the band ([`gathered`]), each is one cut
+/// with the other curves' of the same place in the run, counted from the
+/// run's start, or from its end where the curves end there. **Inside such a
+/// run alone the curves' spans are laid on each other**, each whole, though
+/// one may lie past the other: a run is no longer than the band, and two
+/// walls that climb in it together would otherwise each climb beside the
+/// other's flat. Where the curves have not as many breakpoints each, no one
+/// of one is another's, and the cut is open ([`stretches`]).
 ///
-/// `curves` ends with the edge's own two ends. **Where such a run holds one
-/// of them, each of its cuts is marked with it** (`vertex`): the run is
-/// decided within the band end to end, so it is at the edge's vertex.
+/// `curves` ends with the edge's own two ends. **A run that holds one of
+/// them is one cut whole**: it is decided within the band end to end, so it
+/// is at the edge's vertex, and the spans in it are the vertex's.
 fn cuts_along<T: Decide>(edge: &EdgeSpans<'_, T>, curves: &[Vec<T>], band: Band) -> Vec<Cut<T>> {
     let mut cuts = Vec::new();
     for cut in gathered(edge, curves, band) {
@@ -3493,30 +3499,25 @@ fn cuts_along<T: Decide>(edge: &EdgeSpans<'_, T>, curves: &[Vec<T>], band: Band)
             .filter_map(|(k, of)| of.map(|(first, last)| (k, first, last)))
             .collect();
         let most = held.iter().map(|(_, a, b)| b - a + 1).max().unwrap_or(0);
+        let vertex = cut.of.last().is_some_and(Option::is_some);
+        if cut.open || most == 1 || vertex {
+            cuts.push(cut);
+            continue;
+        }
         let ends = |&(k, _, last): &(usize, usize, usize)| last + 1 == curves[k].len();
         let level = |&(_, first, last): &(usize, usize, usize)| last - first + 1 == most;
         // Curves that start here line up by their starts, and curves that
         // end here by their ends; a curve that does neither has to have as
-        // many breakpoints as any. A run that holds both ends of the edge
-        // lines up by its starts, which the edge run the other way would
-        // not; that edge is no longer than the band or so, and its images'
-        // certificates refuse it before it is read here.
+        // many breakpoints as any.
         let starting = held.iter().all(|h| h.1 == 0 || level(h));
         let ending = held.iter().all(|h| ends(h) || level(h));
-        if cut.open || most == 1 || !(starting || ending) {
-            let open = cut.open || most != 1;
-            cuts.push(Cut { open, ..cut });
+        if !(starting || ending) {
+            cuts.push(Cut { open: true, ..cut });
             continue;
         }
-        let vertex = cut
-            .of
-            .last()
-            .copied()
-            .flatten()
-            .map(|(first, _)| if first == 0 { End::Start } else { End::Finish });
         for place in 0..most {
             let mut of = vec![None; curves.len()];
-            let mut at: Option<T> = None;
+            let mut at: Option<(T, T)> = None;
             for &(k, first, last) in &held {
                 let from = if starting {
                     0
@@ -3528,16 +3529,17 @@ fn cuts_along<T: Decide>(edge: &EdgeSpans<'_, T>, curves: &[Vec<T>], band: Band)
                 };
                 if j <= last {
                     of[k] = Some((j, j));
-                    at = Some(at.map_or(curves[k][j], |at| at.min(curves[k][j])));
+                    let here = (curves[k][j], curves[k][j]);
+                    at = Some(at.map_or(here, |at| least_and_most(at, here)));
                 }
             }
-            let t = at.unwrap_or(cut.t);
+            let (t, upto) = at.unwrap_or((cut.t, cut.upto));
             cuts.push(Cut {
                 t,
-                upto: t,
+                upto,
                 open: false,
                 of,
-                vertex,
+                runs_on: place + 1 < most,
             });
         }
     }
@@ -3604,16 +3606,21 @@ impl<T: Decide> Stretch<T> {
 /// It is measured from the end to the stretch's far side, so of several
 /// short ones in a row only those that end within the band are left out; in
 /// band the cut is open. The stretch past it is then the one at the end,
-/// where a crease that closes is read one order down ([`end_read`]). An
-/// arc rim's spans are placed by the same rule ([`spans_within`]). Every other
-/// stretch is read, however short: a wall can turn as far over a short one
+/// where a crease that closes is read one order down ([`end_read`]). Every
+/// other stretch is read, however short: a wall can turn as far over a short one
 /// as over a long one.
 ///
-/// An open cut is no one place: the stretches beside it stop at its first
-/// breakpoint and start at its last, for every curve alike, and across it
-/// every pairing of the spans its curves keep to there is read over all of
-/// it ([`pairings`]), so whichever order the breakpoints fall in is among
-/// them.
+/// **A stretch stops at a cut's first breakpoint and starts at its last,
+/// each curve at its own place there**: its breakpoint where that is the
+/// same number, else the place in its span (but inside a run,
+/// [`cuts_along`]). A wall read from its own
+/// breakpoint in the other's stead would be moved along the edge, and one
+/// that turns, or whose edge does, would lean by what it turns over the
+/// move, which no band bounds.
+///
+/// Across an open cut, which is no one place, every pairing of the spans its
+/// curves keep to there is read over all of it ([`pairings`]), so whichever
+/// order the breakpoints fall in is among them.
 ///
 /// # Errors
 ///
@@ -3644,8 +3651,15 @@ fn stretches<T: Decide>(
             bend: row.and_then(|row| row.bend(j, at)),
         }
     };
-    // A curve's own breakpoint, where the cut is one place.
-    let own = |cut: &Cut<T>, k: usize, j: usize| !cut.open && cut.of[k] == Some((j, j));
+    // Two places on the edge as curve `k`'s span `j` has them.
+    let true_part = |k: usize, j: usize, at: [T; 2]| {
+        let own = [curves[k][j], curves[k][j + 1]];
+        part(
+            k,
+            j,
+            [0, 1].map(|end| (!one_place(at[end], own[end])).then_some(at[end])),
+        )
+    };
     let cuts = cuts_along(edge, &curves, band);
     // The span each curve keeps to past the cuts read so far: that of its
     // last breakpoint.
@@ -3655,7 +3669,7 @@ fn stretches<T: Decide>(
         let on_edge = at[whole] == Some(0) || cut.of[whole].is_some();
         if cut.open && on_edge {
             read.extend(
-                pairings(cut, &curves, &at, &part)
+                pairings(cut, &curves, &at, &true_part)
                     .ok_or_else(|| crate::dihedral_side::unread(ContactRead::RowPairings, band))?,
             );
         }
@@ -3668,19 +3682,20 @@ fn stretches<T: Decide>(
         let (Some(0), Some(next)) = (at[whole], cuts.get(i + 1)) else {
             continue;
         };
-        if cut.vertex.is_some() && cut.vertex == next.vertex {
-            continue;
-        }
+        let ends = (if cut.runs_on { cut.t } else { cut.upto }, next.t);
         let over = |(k, at): (usize, &Option<usize>)| {
             let j = (*at)?;
-            let from = (!own(cut, k, j)).then_some(cut.upto);
-            let to = (!own(next, k, j + 1)).then_some(next.t);
+            if !cut.runs_on {
+                return Some(true_part(k, j, [ends.0, ends.1]));
+            }
+            let from = (cut.of[k] != Some((j, j))).then_some(ends.0);
+            let to = (next.of[k] != Some((j + 1, j + 1))).then_some(ends.1);
             Some(part(k, j, [from, to]))
         };
         // Every curve holds the edge whole, so it has a span on the edge.
         let parts: Option<Vec<_>> = at.iter().enumerate().map(over).collect();
         read.push(Stretch {
-            ends: (cut.upto, next.t),
+            ends,
             parts: parts.ok_or_else(|| crate::dihedral_side::unread(ContactRead::RowSpan, band))?,
             open: false,
         });
@@ -3705,7 +3720,7 @@ fn pairings<T: Decide>(
     cut: &Cut<T>,
     curves: &[Vec<T>],
     at: &[Option<usize>],
-    part: &dyn Fn(usize, usize, [Option<T>; 2]) -> Part<T>,
+    part: &dyn Fn(usize, usize, [T; 2]) -> Part<T>,
 ) -> Option<Vec<Stretch<T>>> {
     let ranges: Vec<(usize, usize)> = (0..curves.len())
         .map(|k| match cut.of[k] {
@@ -3729,7 +3744,7 @@ fn pairings<T: Decide>(
         let over = |(k, &(a, b)): (usize, &(usize, usize))| {
             let j = a + pick % (b - a + 1);
             pick /= b - a + 1;
-            part(k, j, [Some(cut.t), Some(cut.upto)])
+            part(k, j, [cut.t, cut.upto])
         };
         Stretch {
             ends: (cut.t, cut.upto),
@@ -3951,9 +3966,12 @@ fn net_pieces<T: Decide>(
             .flat_map(|bend| bend.0)
             .collect();
         let regular = Regular::about(
-            (&forms.tangent, on_edge.edges),
+            (
+                &forms.tangent,
+                on_edge.point.1.hull().1.powi(on_edge.over),
+                on_edge.edges,
+            ),
             &forms.normals.iter().zip(&weights).collect::<Vec<_>>(),
-            &on_edge.point.1,
             &bends,
             band,
         );
@@ -7139,7 +7157,8 @@ mod tests {
                 let rate = c::<T>(0.25 * far * band().zero());
                 let run = Bern::constant(rate * rate);
                 let normal = Bern::constant(rate * rate);
-                let read = Regular::about((&run, c(4.0)), &[(&normal, &one)], &one, &[], band());
+                let read =
+                    Regular::about((&run, T::one(), c(4.0)), &[(&normal, &one)], &[], band());
                 let got = match read {
                     Regular::Decided => Some(true),
                     Regular::Undecided(cause) => {
@@ -7638,12 +7657,9 @@ mod tests {
     /// itself, wherever each wall's knots lie**: each wall has a knot in
     /// the middle of a climb that its shape does not turn at, half a band
     /// from the other's, five or a hundred. The climb is 45° over the edge,
-    /// or over sixty bands of it. Red where the stretch before an open cut
-    /// reads each wall up to its own breakpoint, so one wall five bands
-    /// behind the other. Half a band apart is one cut, so there one wall is
-    /// read half a band behind the other, and up the steep climb that is a
-    /// lean past the band: the edge is given no class
-    /// (`work/embedsmooth/one-steep-surface-on-two-knots-within-the-band-is-given-no-class.md`).
+    /// or over sixty bands of it. Red where the stretch before a cut reads
+    /// each wall up to its own breakpoint, so one wall behind the other: up
+    /// the steep climb half a band behind is a lean past the band already.
     #[test]
     fn a_twisted_surface_cut_along_the_edge_touches_itself_on_knots_of_its_own() {
         let e = band().zero();
@@ -7663,9 +7679,9 @@ mod tests {
             for apart in [0.5, 5.0, 100.0] {
                 let pair = [wall(0.0, 1.0), wall(apart * e, -1.0)];
                 for (scalar, got) in at_every_scalar(&pair) {
-                    let reads = (over == 1.0 || apart > 1.0).then_some(false);
                     assert_eq!(
-                        got, reads,
+                        got,
+                        Some(false),
                         "a climb over {over}, knots {apart} bands apart, at {scalar}"
                     );
                 }

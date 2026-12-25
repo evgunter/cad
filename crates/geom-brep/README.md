@@ -83,8 +83,8 @@ needs proof. What is certified is that it lies on each surface within ε,
 by its image there, at every parameter of the edge. Whether the two walls
 cross or touch along it is no part of that (DESIGN `[edges]`). C7 reads
 that about the edge, and does not compare the walls' own copies of it
-with each other. A row that reaches a cone's apex refuses. *Not yet*: a row whose walls
-are not decided to do one or the other refuses too
+with each other. A row that reaches a cone's apex refuses. *Not yet*: a
+row whose walls are not decided to do one or the other refuses too
 (`work/restfront/a-joint-a-hair-off-tangent-refuses-the-body.md`).
 
 A spline wall's row that is within ε of the partner, on whichever side of
@@ -792,10 +792,11 @@ reader.
   the stations suggest. The methods are today's means: a trigonometric
   polynomial along a line or conic, a polynomial per knot span along a
   spline carrier, a polynomial between breakpoints along a row of spline
-  charts (an iso line, or an arc rim in the half-angle of its circle), and the turn bound for any crease these do not decide
-  (`contact`, `ssi::row_crossing`, `edge_wedge`'s `WedgeWalk`). A spline
-  carrier is a fit, on its faces within its tolerance and not by
-  construction, so along one only a crease is read and never a tangency.
+  charts (an iso line, or an arc rim in the half-angle of its circle), and
+  the turn bound for any crease these do not decide (`contact`,
+  `ssi::row_crossing`, `edge_wedge`'s `WedgeWalk`). A spline carrier is a fit,
+  on its faces within its tolerance and not by construction, so along one
+  only a crease is read and never a tangency.
   A span is read only once the edge is decided to run along it and each
   spline chart to leave it, past the band; a sine that is exactly zero
   is then conceded as it stands.
