@@ -979,14 +979,15 @@ impl ChartArmCells {
             return Self::spans(net);
         }
         let chart = chart_key(net);
-        let held: Option<Vec<_>> = crate::patch_bound::quotient_span_cells(net)
-            .ok()
-            .and_then(|cells| {
-                cells
-                    .iter()
-                    .map(|&(at, ..)| span_cell_cells(net, &chart, CellResolution::Span, at))
-                    .collect()
-            });
+        let held: Option<Vec<_>> =
+            crate::patch_bound::quotient_span_cells(net)
+                .ok()
+                .and_then(|cells| {
+                    cells
+                        .iter()
+                        .map(|&(at, ..)| span_cell_cells(net, &chart, CellResolution::Span, at))
+                        .collect()
+                });
         let cells = held.ok_or(ChartArmRefusal::PatchBound)?;
         let cells = cells.iter().flat_map(|c| c.iter().cloned()).collect();
         Ok(Self::on(net, std::rc::Rc::new(cells)))
@@ -1227,7 +1228,7 @@ pub enum EdgeArmCut {
 
 impl EdgeArmCut {
     /// Whether the two cuts of `chart` are two: whether it is rational.
-    pub(crate) fn part<T: geom_core::Real>(chart: &geom::surfaces::NurbsSurface<T>) -> bool {
+    pub(crate) fn part<T: geom_core::SpanLocate>(chart: &geom::surfaces::NurbsSurface<T>) -> bool {
         chart.constant_weight().is_none()
     }
 }

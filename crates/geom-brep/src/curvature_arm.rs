@@ -649,9 +649,15 @@ mod tests {
             let reach = Lever::curvature_radius(c(2.0).sqrt());
             let third = c(1.0) / c(3.0);
             [
-                super::chart_arm_over((lane.arm_reader(), FINEST), &chart, &edge, (c(0.0), third), reach)
-                    .expect("an edge's arm")
-                    .length(),
+                super::chart_arm_over(
+                    (lane.arm_reader(), FINEST),
+                    &chart,
+                    &edge,
+                    (c(0.0), third),
+                    reach,
+                )
+                .expect("an edge's arm")
+                .length(),
                 super::chart_curvature_arm(Some(lane), &chart, edge.eval(third), reach).length(),
             ]
         }
@@ -704,7 +710,10 @@ mod tests {
         );
         let i = |x: f64| Interval::from_bounds(x, x);
         let boxed = super::chart_arm_over(
-            (crate::NurbsLaneOf::arm_reader(crate::NurbsLane::<Interval>::certified()), FINEST),
+            (
+                crate::NurbsLaneOf::arm_reader(crate::NurbsLane::<Interval>::certified()),
+                FINEST,
+            ),
             &dented().fixture_at(i),
             &edge.fixture_at(geom_core::lift::Embed),
             (i(0.0), Interval::from_bounds(0.1, 0.7)),
@@ -713,7 +722,10 @@ mod tests {
         .expect("an arm")
         .length();
         let member = super::chart_arm_over(
-            (crate::NurbsLaneOf::arm_reader(crate::NurbsLane::<f64>::certified()), FINEST),
+            (
+                crate::NurbsLaneOf::arm_reader(crate::NurbsLane::<f64>::certified()),
+                FINEST,
+            ),
             &dented(),
             &edge,
             (0.0, 0.7),
