@@ -430,7 +430,7 @@ fn a_crescent_is_shared_at_its_touch() {
 /// The face bounded by two arcs of circles about the plane's normal or against
 /// it, the second from where the first stops, and by the chord back, its
 /// material to their left. Made as [`add_piece`] makes its own.
-fn add_two_arcs(body: &mut Body<f64>, arcs: [(Curve3<f64>, (f64, f64)); 2]) -> FaceKey {
+pub(super) fn add_two_arcs(body: &mut Body<f64>, arcs: [(Curve3<f64>, (f64, f64)); 2]) -> FaceKey {
     let (origin, n, u, _) = frame();
     let tol = Tol::witness();
     let [from, joint] = [arcs[0].1.0, arcs[0].1.1].map(|t| arcs[0].0.eval(t));

@@ -74,6 +74,9 @@ impl Halves {
     }
 }
 
+#[cfg(test)]
+pub(crate) static R1_OLD: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
 /// Why a touch says nothing of a point that it may hold.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TouchUnsaid {
@@ -173,6 +176,14 @@ pub(crate) fn reads<T: Decide, E: From<TouchUnsaid>>(
 ) -> Result<bool, E> {
     if let Some(share) = says(met.iter().copied(), settled, at, sides, (axis, facing))? {
         return Ok(share);
+    }
+    #[cfg(test)]
+    if R1_OLD.load(core::sync::atomic::Ordering::Relaxed) {
+        let meet = corners()?;
+        if meet && met.iter().any(|kind| matches!(kind, MeetingKind::AtEnd)) {
+            return Err(TouchUnsaid::Undecided.into());
+        }
+        return Ok(meet);
     }
     match whole() {
         About::Touch(parting) => Ok(shares(sides, &parting, axis, facing)?),
