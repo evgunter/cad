@@ -6268,7 +6268,6 @@ prefix `comb/`; tag `(COMB orchestrator)`; ab_band `4300-4399`.
 | 62 | `shell-open-stages-a-door-per-solid` | shell | open | shell_open calls a staged offset door once per solid, so shelling N solids clones the cavity N times and walks tier 1 2N times over N solids |
 | 61 | `a-vertex-near-a-tilted-faces-carrier-but-w-from-its-face-refuses-vertex-on-face` | hone | open | A cavity corner 0.894w from a tilted fill face's carrier, but w from the face itself, refuses Coincidence(VertexOnFace) at 10.5ε |
 | 61 | `chart-trim-has-no-row-for-a-spiric-chart-image` | charttail | open | A curved face's chart trim has no row for a spiric chart image, so a torus wall or cap bounded by one cannot enter it |
-| 61 | `revert-re-pairs-the-sheets-on-a-line-where-coincident-edges-meet` | topo | open | Body::revert refuses a body with coincident edges on one line: build the re-pairing the complement's material sectors decide |
 | 61 | `surgery-cites-an-unratified-junction-end-pick-precedent` | band | open | surgery's bounds-lane reads cite a junction-end pick precedent that no ratification records |
 | 60 | `a-construction-reads-a-tied-or-ranked-vertex-name-as-one-point` | coincide | open | The coincidence walk reads a tied or ranked vertex name as one construction |
 | 60 | `a-dense-floor-is-priced-off-the-law-from-the-scale-probe` | vgeom | open | A body whose floor mesh is over a sixteenth of the budget is priced by the law from its floor |
