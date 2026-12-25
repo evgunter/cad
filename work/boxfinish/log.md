@@ -7064,3 +7064,21 @@ differ in whose finality speaks. That is the lane's next PR.
   and the lane of PR 11138 takes it next.
 - **PR 10984's late checks are done**: 26 of 26 mutants red, and no `f64`
   answer moved back.
+
+## 2026-12-25 ~15:40Z — the seal is in, and an aim over two segments comes before the deletion
+
+- PR 11128 merged (9d271fca74e): what a recording seals is read in one door,
+  and every scope's ledger row states one kind. Hosted fast sets of the merged
+  tree: 21,516 of 21,516. The next unit there is the reach that covers
+  (F32, F55), dual tier, letter M, its cost measured first.
+- The deletion's tour row is red through `depth_gap::toward`: the point's
+  `Toward` stands Positive on the record, and the box's does not. So the aim
+  picks its segment off the record first, as a PR of its own on main, P1.
+- PR 11116 (a junction about one axis) reviewed at 607a7b11bf2:
+  APPROVE-WITH-FIXES, no MAJOR; 1,187 -> 1,807 right of 8,472 operations, none
+  wrong. A cover whose side is unread refuses 36 operations that main builds;
+  that is mended before it lands.
+- PR 11065 (an edge's carrier is one statement): fix pass at dfc03fbad09 read;
+  with its reviewer again.
+- PR 11002 (a walk's answers): its second review is done, three small fixes
+  taken; it waits for PR 11050.
