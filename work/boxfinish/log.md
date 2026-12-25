@@ -7308,3 +7308,16 @@ answers at `f64` at the least tolerance, against main.
   shared ends writes each piece's points as new expressions, and the drive's table keeps them all.
 - **Slow probes wait about four hours**: five slots for every program, 20 runs waiting. Seven stale runs of ours are
   cancelled. Rows that compare whole records are run by name on the lanes' own boxes meanwhile.
+
+## 2026-12-25 21:05Z — PR 11235 in review; the arcsine unit goes into the ladder; PR 11053 is on main
+
+- **PR 11235** (two lines over a short overlap are read by its length) is open, read, and in a single FULL review at
+  a97da85e8ea.
+- **The arcsine and `atan2` folds do not land as built.** Asked in the first attempt, they take a die with pips that main
+  certifies from 3.7 s to 52.5 s, and a box less a ball at ±5e-7 from 3.4 s to 33.4 s. Ruled: they become an attempt of their
+  own in the drive's ladder, on the mechanism of PR 11227: asked only where the first attempt passed a fold over. The bar is
+  5 % on every document that main certifies.
+- **ATTEMPTS' PR 11053 landed** (20:57Z): over a box, `climb_agreeing` passes an undecided rung only where every member
+  leaves it undecided. Units of ours that ask through it are measured again: the ring trio (PRs 11156, 11167 and the third)
+  and the edge's end near a rim (`off_the_rim`). The deletion counts from a main that has it.
+- **main is on rustc 1.97.1** (BORDERS, PR 11223): 1.97.0 could answer a comparison wrongly in an optimised build.
