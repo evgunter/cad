@@ -3236,6 +3236,21 @@ Flagged, NOT fixed here (dispositions):
   `a_box_that_reaches_a_faces_box_records_as_its_point` and
   `a_boundary_answer_is_recorded_and_a_refused_pass_keeps_its_escalations`.
 
+- **F79** (added by PERF's searches unit) the making of a body's face
+  boxes by its finish (`topo/src/face_boxes.rs` `Finishing::boxes`):
+  every decision a face's cover takes. Every row keeps its own dimension.
+  - What keeps it off the log is that **the finish decides nothing by
+    it**. Check 7 sizes its rays by the covers inside the side reader's
+    attempts, whose decisions reach no frame; the boxes are made for the
+    finished body to hold.
+  - Nothing is lost: the first operation that asks the finished body for
+    its boxes logs their making, replayed from the record held with them
+    (`k_stats::replay_or_derive`), as if it had read them itself.
+
+  **Carried as `k_stats::detached`, dropped**. Not a `decide_flagged`
+  site; `LEDGER_FLAGGED_SITES` does not move. Row, in `topo`
+  `face_boxes`: `a_finish_hands_its_boxes_to_the_next_operation`.
+
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
 2026-08 tree and had already rotted at #877's merge base; #877 moved

@@ -20,7 +20,7 @@
 //! over a `Body`.
 
 use geom::Surface;
-use geom::cover::{Apex, Cover, CoverSpan, ParamWindow, Site, Uncovered};
+use geom::cover::{Apex, Cover, CoverSpan, Extent, ParamWindow, Site, Uncovered};
 use geom_brep::chart_singularity::Singularity;
 use geom_core::spline::SpanLocate;
 use geom_core::{Band, Decide, Interval, Point3, Real, UnitVec3, Vec3};
@@ -310,11 +310,23 @@ pub(crate) fn meet_within<T: Real>(
     b: &FaceCovered<T>,
     tolerance: geom_core::BandWidth,
 ) -> geom_brep::ExtentBall<T> {
-    let within = |c: &Cover<T>| geom_brep::ExtentBall::of_cover_within(c, tolerance.at::<T>());
+    let extent = |c: &FaceCovered<T>| c.as_ref().ok().map(Cover::extent);
+    extents_meet_within(extent(a), extent(b), tolerance)
+}
+
+/// [`meet_within`] of two regions held by their extents
+/// ([`Cover::extent`]), `None` for a region with no cover: a meet's
+/// extent is its operands'.
+pub(crate) fn extents_meet_within<T: Real>(
+    a: Option<Extent<T>>,
+    b: Option<Extent<T>>,
+    tolerance: geom_core::BandWidth,
+) -> geom_brep::ExtentBall<T> {
+    let within = |x| geom_brep::ExtentBall::of_extent_within(x, tolerance.at::<T>());
     match (a, b) {
-        (Ok(a), Ok(b)) => within(&a.clone().meet(b.clone())),
-        (Ok(one), Err(_)) | (Err(_), Ok(one)) => within(one),
-        (Err(_), Err(_)) => geom_brep::ExtentBall::of_covered(None),
+        (Some(a), Some(b)) => within(a.meet(b)),
+        (Some(one), None) | (None, Some(one)) => within(one),
+        (None, None) => geom_brep::ExtentBall::of_covered(None),
     }
 }
 
@@ -382,6 +394,30 @@ pub fn face_cover<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> FaceCovered<T> {
     face_cover_in(body, face, band, true, band_allowance(band))
+}
+
+#[cfg(any(test, feature = "test-support"))]
+std::thread_local! {
+    /// The face covers read on this thread.
+    static READ: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+}
+
+/// How many face covers `work` read on this thread, apart from a body's
+/// boxes' ([`uncounted`]), and its value.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn face_covers_during<R>(work: impl FnOnce() -> R) -> (usize, R) {
+    let before = READ.get();
+    let out = work();
+    (READ.get() - before, out)
+}
+
+/// `work`, its face covers left out of [`face_covers_during`].
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn uncounted<R>(work: impl FnOnce() -> R) -> R {
+    let before = READ.get();
+    let out = work();
+    READ.set(before);
+    out
 }
 
 /// [`face_cover`] read without the face's lift: the cone's apex hulled
@@ -519,6 +555,8 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
     lifts: bool,
     allowance: RowAllowance<T>,
 ) -> FaceCovered<T> {
+    #[cfg(any(test, feature = "test-support"))]
+    READ.with(|read| read.set(read.get() + 1));
     let f = body.proven_face(face);
     let Ok(surface) = f.surface() else {
         return Err(FaceUncovered::pending());

@@ -55,6 +55,28 @@ proptest! {
         prop_assert_eq!(tree.overlapping(SITE, &query), brute(&boxes, &query));
     }
 
+    /// The pairs of two trees whose boxes overlap are brute force's, in its
+    /// order, whatever the trees' shapes, and poison pairs with every box.
+    #[test]
+    fn overlapping_pairs_equal_brute_force(
+        mut left in prop::collection::vec(arb_box(), 0..80),
+        right in prop::collection::vec(arb_box(), 0..80),
+        poison in 0usize..160,
+    ) {
+        if let Some(b) = left.get_mut(poison) {
+            *b = Aabb::poison();
+        }
+        let keep = |i: usize, j: usize| !(i + 2 * j).is_multiple_of(5);
+        let want: Vec<(usize, usize)> = left
+            .iter()
+            .enumerate()
+            .flat_map(|(i, b)| brute(&right, b).into_iter().map(move |j| (i, j)))
+            .filter(|&(i, j)| keep(i, j))
+            .collect();
+        let (a, b) = (Bvh::build(&left), Bvh::build(&right));
+        prop_assert_eq!(a.overlapping_pairs(SITE, &b, keep), want);
+    }
+
     /// Same input ⇒ bit-identical tree (Debug form pins arena layout,
     /// split choices, and permutation — the D9 build determinism).
     #[test]

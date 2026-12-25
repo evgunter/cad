@@ -430,8 +430,8 @@ fn scan_with(
     evented: bool,
 ) -> Vec<Result<Vec<Cleared>, Refusal>> {
     ops::section_pairs(
-        a,
-        b,
+        &crate::face_boxes::Indexed::fresh(a, band()),
+        &crate::face_boxes::Indexed::fresh(b, band()),
         &crate::boolean::section_table::SectionTable::default(),
         &[],
         band(),

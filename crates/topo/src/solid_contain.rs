@@ -1800,6 +1800,9 @@ pub struct SolidFaces<'b, T: geom_core::Real> {
     /// The face boxes its queries start at ([`SolidFaces::near`]);
     /// `None` reads every face.
     near: Option<crate::face_boxes::Near<T>>,
+    /// The body's face covers, where a finish makes them
+    /// ([`SolidFaces::finishing`]).
+    finishing: Option<&'b crate::face_boxes::Finishing<'b, T>>,
 }
 
 impl<'b, T: Decide> SolidFaces<'b, T> {
@@ -1852,6 +1855,7 @@ impl<'b, T: Decide> SolidFaces<'b, T> {
             as_given: false,
             infinity: SelectionInfinity::default(),
             near: None,
+            finishing: None,
         }
     }
 
@@ -1870,6 +1874,7 @@ impl<'b, T: Decide> SolidFaces<'b, T> {
             as_given: false,
             infinity: SelectionInfinity::default(),
             near: None,
+            finishing: None,
         })
     }
 
@@ -1911,6 +1916,16 @@ impl<'b, T: Decide> SolidFaces<'b, T> {
         );
         Self {
             near: Some(near),
+            ..self
+        }
+    }
+
+    /// **This selection of a body being finished**, whose queries read
+    /// every selected face as any do, its cover off the boxes the finish
+    /// makes.
+    pub(crate) fn finishing(self, boxes: &'b crate::face_boxes::Finishing<'b, T>) -> Self {
+        Self {
+            finishing: Some(boxes),
             ..self
         }
     }
@@ -2079,6 +2094,14 @@ impl<'s, 'b, T: geom_brep::ScalarLanes> QueryFaces<'s, 'b, T> {
                 center: q,
                 radius: ball.radius(),
                 lever: ball.lever(),
+            });
+        }
+        if let Some(finishing) = sel.finishing {
+            let boxes = finishing.boxes(sel.body, self.band);
+            // cover-reader: two-sided — as `selection_ball`'s, of the covers the finish's boxes were read off
+            return ball_over(sel.faces(), q, |face| {
+                let cover = boxes.of_face(face).0.as_ref().map_err(Clone::clone)?;
+                Ok(geom_brep::ExtentBall::of_cover_from(Some(cover), q))
             });
         }
         selection_ball(sel.body, sel.faces(), q, self.band)
@@ -2726,11 +2749,21 @@ pub(crate) fn selection_ball<T: geom_brep::ScalarLanes>(
     q: Point3<T>,
     band: Band,
 ) -> Result<SelectionBall<T>, PointInSolidError> {
+    ball_over(faces, q, |face| {
+        // cover-reader: two-sided — each face's ball about the query point is the ray's window and levers the parallel-ray gate: a smaller cover ends the window short of a crossing or skips a ray that crosses; a bigger one only lengthens the window, but reads a crossing for a ray the true reach holds along the carrier
+        crate::cover::face_ball_about(body, face, q, band)
+    })
+}
+
+/// [`selection_ball`], each face's ball about `q` read by `about`.
+fn ball_over<T: geom_core::Real>(
+    faces: &[FaceKey],
+    q: Point3<T>,
+    about: impl Fn(FaceKey) -> Result<geom_brep::ExtentBall<T>, crate::cover::FaceUncovered>,
+) -> Result<SelectionBall<T>, PointInSolidError> {
     let mut ball: Option<(T, Lever<T>)> = None;
     for &face in faces {
-        // cover-reader: two-sided — each face's ball about the query point is the ray's window and levers the parallel-ray gate: a smaller cover ends the window short of a crossing or skips a ray that crosses; a bigger one only lengthens the window, but reads a crossing for a ray the true reach holds along the carrier
-        let b = crate::cover::face_ball_about(body, face, q, band)
-            .map_err(|_| PointInSolidError::CorruptFace { face })?;
+        let b = about(face).map_err(|_| PointInSolidError::CorruptFace { face })?;
         let (r, l) = (b.radius(), b.lever());
         ball = Some(ball.map_or((r, l), |(r0, l0)| (r0.max(r), l0.max(l))));
     }

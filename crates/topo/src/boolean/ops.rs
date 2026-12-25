@@ -2193,8 +2193,8 @@ pub(super) fn spent_section(
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
 // certified face boxes the sweep built; forwards and reads no bracket of its own
 fn crossings_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
-    a: &Body<T>,
-    b: &Body<T>,
+    a: &Indexed<'_, T>,
+    b: &Indexed<'_, T>,
     red: &BooleanReduction<T>,
     decls: &Glue<T>,
     band: Band,
@@ -2581,19 +2581,49 @@ fn witness_reads(
 const WITNESS_OFF_CARRIER: &str = "a section witness reads off a curved face's carrier";
 
 /// One face as the section certificate reads it: its key, its surface's
-/// key and description, its cover and its certified box.
-pub(crate) struct FaceRow<T: Real> {
+/// key and description, and the cover and certified box its operand
+/// holds of it.
+pub(crate) struct FaceRow<'r, T: Real> {
     face: FaceKey,
     key: SurfaceKey,
-    surface: geom::Surface<T>,
-    cover: crate::cover::FaceCovered<T>,
-    bbox: bvh::Aabb,
+    surface: &'r geom::Surface<T>,
+    cover: &'r crate::cover::FaceCovered<T>,
+    bbox: &'r bvh::Aabb,
 }
 
-impl<T: Real> FaceRow<T> {
+impl<T: Real> Clone for FaceRow<'_, T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T: Real> Copy for FaceRow<'_, T> {}
+
+impl<'r, T: Real> FaceRow<'r, T> {
+    /// `body`'s `face`.
+    ///
+    /// # Panics
+    ///
+    /// On a face that is not the body's.
+    fn of(body: &'r Indexed<'_, T>, face: FaceKey) -> Self
+    where
+        T: geom_brep::ScalarLanes,
+    {
+        let view = body.body().proven_face(face);
+        // cover-reader: examines — a face's held cover and box, for the section certificate's pair scan: a loose box sends a separated pair through the classification and lengthens its reach lever
+        let (cover, bbox) = body.boxes().of_face(face);
+        Self {
+            face,
+            key: view.record().surface,
+            surface: view.expect_described(),
+            cover,
+            bbox,
+        }
+    }
+
     /// Its surface.
-    pub(super) fn surface(&self) -> &geom::Surface<T> {
-        &self.surface
+    pub(super) fn surface(&self) -> &'r geom::Surface<T> {
+        self.surface
     }
 
     /// Where the face, `body`'s, ends along its surface's own coordinates.
@@ -2602,7 +2632,7 @@ impl<T: Real> FaceRow<T> {
         T: Decide + geom_brep::ScalarLanes,
     {
         // cover-reader: refuses — the faces-first stage's ends of the partner's face: a looser range sets less of the wall aside and declines, to the pair's own reading
-        crate::cover::face_ends(body, self.face, &self.cover, band)
+        crate::cover::face_ends(body, self.face, self.cover, band)
     }
 
     /// What the guard reads of the face, `body`'s, against another implicit
@@ -2612,38 +2642,8 @@ impl<T: Real> FaceRow<T> {
         T: Decide + geom_brep::ScalarLanes,
     {
         // cover-reader: refuses — the faces-first stage's rectangle and ends of an implicit face: a looser one sets less aside and declines, to the pair's own reading
-        crate::cover::implicit_face(body, self.face, &self.cover, band)
+        crate::cover::implicit_face(body, self.face, self.cover, band)
     }
-}
-
-/// Every face of `body` as a [`FaceRow`], in face-arena order.
-///
-/// # Errors
-///
-/// The box builder's own errors.
-// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
-// certified face boxes the sweep built; forwards and reads no bracket of its own
-pub(crate) fn face_rows<T: geom_brep::ScalarLanes + Bounds>(
-    body: &Body<T>,
-    band: Band,
-) -> Result<Vec<FaceRow<T>>, BooleanError> {
-    let pad = boxes::sweep_pad(band);
-    body.face_views()
-        .map(|fd| {
-            let (face, surface) = (fd.key(), fd.expect_described().clone());
-            // cover-reader: examines — one box per face for the section certificate's pair scan: a loose box sends a separated pair through the classification and lengthens its reach lever
-            let cover = crate::cover::face_cover(body, face, band);
-            // cover-reader: examines — one box per face for the section certificate's pair scan: a loose box sends a separated pair through the classification and lengthens its reach lever
-            let bbox = boxes::cover_box(&cover, pad);
-            Ok(FaceRow {
-                face,
-                key: fd.record().surface,
-                surface,
-                cover,
-                bbox,
-            })
-        })
-        .collect()
 }
 
 /// The section certificate's [`Reach`](geom_brep::Reach) of two faces
@@ -2683,8 +2683,8 @@ fn overlap_reach<T: Real>(
     reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the surfaces' own reading, spliced where it answers and superseded where the two faces' clears the pair it refused"
 )]
 fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
-    (a, fa): (&Body<T>, &FaceRow<T>),
-    (b, fb): (&Body<T>, &FaceRow<T>),
+    (a, fa): (&Body<T>, &FaceRow<'_, T>),
+    (b, fb): (&Body<T>, &FaceRow<'_, T>),
     sections: &super::section_table::SectionTable<T>,
     coincident: &[(FaceKey, FaceKey)],
     band: Band,
@@ -2728,8 +2728,8 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
 // certified face boxes the sweep built, [`pair_verdict`]'s own body; forwards and reads no
 // bracket of its own
 fn surfaces_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
-    (a, fa): (&Body<T>, &FaceRow<T>),
-    (b, fb): (&Body<T>, &FaceRow<T>),
+    (a, fa): (&Body<T>, &FaceRow<'_, T>),
+    (b, fb): (&Body<T>, &FaceRow<'_, T>),
     (sections, coincident): (
         &super::section_table::SectionTable<T>,
         &[(FaceKey, FaceKey)],
@@ -2770,7 +2770,7 @@ fn surfaces_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
     // share handed in; the glue door's table never holds one
     // (`glue::section_door`), and one held would be read with none of
     // them.
-    if held.is_some() && spline(&fa.surface) && spline(&fb.surface) {
+    if held.is_some() && spline(fa.surface) && spline(fb.surface) {
         return Err(BooleanError::ClassificationInvariant {
             what: "the section table holds a spline pair, which the guard reads only with its \
                    shared rows handed in",
@@ -2780,7 +2780,7 @@ fn surfaces_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
         // A spline wall against an implicit partner is read off its
         // listing, as an unheld one is: the table's whole reading, which
         // the join carries.
-        Some(held) if spline(&fa.surface) || spline(&fb.surface) => {
+        Some(held) if spline(fa.surface) || spline(fb.surface) => {
             super::section_cert::of_listed(held, band, |_| {
                 sections.listed((a, fa.face), (b, fb.face))
             })
@@ -2797,15 +2797,15 @@ fn surfaces_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
             })
         }),
         None => classify_known(
-            &fa.surface,
-            &fb.surface,
-            &overlap_reach(&fa.cover, &fb.cover, band),
-            sections.region_for(&fa.surface, &fb.surface),
+            fa.surface,
+            fb.surface,
+            &overlap_reach(fa.cover, fb.cover, band),
+            sections.region_for(fa.surface, fb.surface),
             T::ssi_lane(),
             band,
             super::spline_known::shared(
-                (a, fa.face, &fa.surface),
-                (b, fb.face, &fb.surface),
+                (a, fa.face, fa.surface),
+                (b, fb.face, fb.surface),
                 coincident,
                 band,
             )?,
@@ -2823,7 +2823,7 @@ fn surfaces_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 Side::G => (Operand::B, b, fb),
             };
             charts
-                .describes(operand, body, row.face, &row.surface, band)
+                .describes(operand, body, row.face, row.surface, band)
                 .unwrap_or_else(|e| {
                     tear(&torn, e);
                     Sheet::Unread
@@ -2912,7 +2912,12 @@ fn face_boundary_meets<T: geom_brep::ScalarLanes + Bounds>(
     false
 }
 
-/// [`walk_pairs`]' box test.
+/// [`section_pairs`]' face pairs.
+const CERTIFIED_PAIRS: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
+    "bool_walk_pairs",
+    "the face pairs whose boxes meet, for the section certificate",
+);
+/// [`sphere_faces_apart`]'s box test.
 const WALK_PAIRS_BOXES: geom_core::k_stats::TestSite = geom_core::k_stats::TestSite::new(
     "bool_walk_pairs_boxes",
     "two faces' boxes meet, for the section certificate",
@@ -2924,9 +2929,9 @@ fn face_pairs(settled: &[super::SettledPair]) -> Vec<(FaceKey, FaceKey)> {
 }
 
 /// **The section certificate over pairs of rows**: every `(A row, B
-/// row)` pair whose certified boxes overlap, which the narrow phase
-/// ([`crate::separating::apart`]) does not part and which `admit`
-/// takes, in the rows' order, each [`pair_verdict`]'s. `coincident` is the
+/// row)` pair of `pairs`, whose certified boxes overlap, which the narrow
+/// phase ([`crate::separating::apart`]) does not part and which `admit`
+/// takes, in the order given, each [`pair_verdict`]'s. `coincident` is the
 /// face pairs the operation settled one carrier. `evented` says whether
 /// the reduction recorded an event on the pair `(A face, B face)`;
 /// `named` says whether A's face is the one a refusal names. With
@@ -2939,63 +2944,56 @@ fn face_pairs(settled: &[super::SettledPair]) -> Vec<(FaceKey, FaceKey)> {
 // certified face boxes the sweep built; forwards and reads no bracket of its own
 #[allow(clippy::too_many_arguments)]
 fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
-    (a, a_rows): (&Body<T>, impl IntoIterator<Item = &'r FaceRow<T>>),
-    (b, b_rows): (&Body<T>, impl IntoIterator<Item = &'r FaceRow<T>>),
+    (a, b): (&Body<T>, &Body<T>),
+    pairs: impl IntoIterator<Item = (FaceRow<'r, T>, FaceRow<'r, T>)>,
     sections: &super::section_table::SectionTable<T>,
     coincident: &[(FaceKey, FaceKey)],
     band: Band,
     charts: &mut ChartCache,
-    admit: impl Fn(&FaceRow<T>, &FaceRow<T>) -> bool,
+    admit: impl Fn(&FaceRow<'_, T>, &FaceRow<'_, T>) -> bool,
     evented: impl Fn(FaceKey, FaceKey) -> bool,
     named: impl Fn(&geom::Surface<T>) -> bool,
     stop: bool,
     axes: &crate::separating::OperandAxes<T>,
 ) -> Result<Vec<PairVerdict>, BooleanError> {
-    let b_rows: Vec<&FaceRow<T>> = b_rows.into_iter().collect();
     let pad = boxes::sweep_pad(band);
     let mut out = Vec::new();
-    for fa in a_rows {
-        for &fb in &b_rows {
-            // The box test prunes which face pairs the section
-            // certificate reads, and decides nothing: its outcome is
-            // marked, so two runs whose pruning differs part there.
-            if !geom_core::k_stats::mark_outcome(WALK_PAIRS_BOXES, fa.bbox.overlaps(&fb.bbox))
-                || !admit(fa, fb)
-            {
-                continue;
-            }
-            // The overlap is a world-axis one; a pair apart along a
-            // direction that turns with the operands has no section.
-            if crate::separating::apart(
-                (a, crate::separating::Item::Face(fa.face)),
-                (b, crate::separating::Item::Face(fb.face)),
-                axes.of(a, b, band),
-                pad,
-                band,
-            ) {
-                continue;
-            }
-            let verdict = pair_verdict(
-                (a, fa),
-                (b, fb),
-                sections,
-                coincident,
-                band,
-                evented(fa.face, fb.face),
-                charts,
-            )?;
-            let refused = verdict.is_err();
-            out.push(PairVerdict {
-                a_face: fa.face,
-                a_kind: fa.surface.kind(),
-                b_face: fb.face,
-                b_kind: fb.surface.kind(),
-                a_named: named(&fa.surface),
-                verdict,
-            });
-            if stop && refused {
-                return Ok(out);
-            }
+    for (fa, fb) in pairs {
+        let (fa, fb) = (&fa, &fb);
+        if !admit(fa, fb) {
+            continue;
+        }
+        // The overlap is a world-axis one; a pair apart along a
+        // direction that turns with the operands has no section.
+        if crate::separating::apart(
+            (a, crate::separating::Item::Face(fa.face)),
+            (b, crate::separating::Item::Face(fb.face)),
+            axes.of(a, b, band),
+            pad,
+            band,
+        ) {
+            continue;
+        }
+        let verdict = pair_verdict(
+            (a, fa),
+            (b, fb),
+            sections,
+            coincident,
+            band,
+            evented(fa.face, fb.face),
+            charts,
+        )?;
+        let refused = verdict.is_err();
+        out.push(PairVerdict {
+            a_face: fa.face,
+            a_kind: fa.surface.kind(),
+            b_face: fb.face,
+            b_kind: fb.surface.kind(),
+            a_named: named(fa.surface),
+            verdict,
+        });
+        if stop && refused {
+            return Ok(out);
         }
     }
     Ok(out)
@@ -3017,8 +3015,8 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
 // certified face boxes the sweep built; forwards and reads no bracket of its own
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
-    a: &Body<T>,
-    b: &Body<T>,
+    a: &Indexed<'_, T>,
+    b: &Indexed<'_, T>,
     sections: &super::section_table::SectionTable<T>,
     coincident: &[(FaceKey, FaceKey)],
     band: Band,
@@ -3027,15 +3025,21 @@ pub(crate) fn section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
     evented: impl Fn(FaceKey, FaceKey) -> bool,
     stop: bool,
 ) -> Result<Vec<PairVerdict>, BooleanError> {
-    let (a_rows, b_rows) = (face_rows(a, band)?, face_rows(b, band)?);
+    // cover-reader: examines — the held boxes' meeting pairs are the pairs the certificate reads: a loose box sends a separated pair through the classification
+    let meeting = a
+        .boxes()
+        .faces()
+        .meeting_pairs(CERTIFIED_PAIRS, b.boxes().faces(), |_, _| true);
     walk_pairs(
-        (a, &a_rows),
-        (b, &b_rows),
+        (a, b),
+        meeting
+            .into_iter()
+            .map(|(fa, fb)| (FaceRow::of(a, fa), FaceRow::of(b, fb))),
         sections,
         coincident,
         band,
         &mut ChartCache::default(),
-        |fa, fb| path.scope(&fa.surface, &fb.surface) && !exempt.answers(fa.face, fb.face),
+        |fa, fb| path.scope(fa.surface, fb.surface) && !exempt.answers(fa.face, fb.face),
         evented,
         |s| path.names(s),
         stop,
@@ -3191,8 +3195,8 @@ enum NoCrossings<T: Real> {
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
 // certified face boxes the sweep built; forwards and reads no bracket of its own
 fn no_crossings_pass<T: Decide + Bounds + crate::props::AtRestPolicy>(
-    a: &Body<T>,
-    b: &Body<T>,
+    a: &Indexed<'_, T>,
+    b: &Indexed<'_, T>,
     red: &BooleanReduction<T>,
     band: Band,
 ) -> Result<NoCrossings<T>, BooleanError> {
@@ -3307,8 +3311,8 @@ fn extent_refusal(
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
 // certified face boxes the sweep built; forwards and reads no bracket of its own
 fn fallback_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
-    a: &Body<T>,
-    b: &Body<T>,
+    a: &Indexed<'_, T>,
+    b: &Indexed<'_, T>,
     sections: &super::section_table::SectionTable<T>,
     evidence: &Evidence<'_>,
     band: Band,
@@ -3445,7 +3449,9 @@ pub(crate) fn section_report(
     b: &Body<f64>,
     tol: Tol,
 ) -> Result<Vec<PairVerdict>, BooleanError> {
-    let (red, glued, band) = reduced_as_the_op_does(op, a, b, tol)?;
+    let band = Band::linear(tol)?;
+    let (a, b) = (&Indexed::fresh(a, band), &Indexed::fresh(b, band));
+    let (red, glued) = reduced_as_the_op_does(op, a, b, band, tol)?;
     crossings_section_pairs(a, b, &red, &glued, band)
 }
 
@@ -3455,17 +3461,16 @@ pub(crate) fn section_report(
 #[cfg(any(test, feature = "test-support"))]
 fn reduced_as_the_op_does(
     op: BooleanOp,
-    a: &Body<f64>,
-    b: &Body<f64>,
+    a: &Indexed<'_, f64>,
+    b: &Indexed<'_, f64>,
+    band: Band,
     tol: Tol,
-) -> Result<(BooleanReduction<f64>, Glue<f64>, Band), BooleanError> {
-    let band = Band::linear(tol)?;
+) -> Result<(BooleanReduction<f64>, Glue<f64>), BooleanError> {
     let none = Glue::none();
     let glued = super::glue::decided_glue(a, b, &none, band)?.into_owned();
-    let (a, b) = (&Indexed::fresh(a, band), &Indexed::fresh(b, band));
     let red =
         super::boolean_reduce_declared_strategy(op, a, b, &glued, SweepStrategy::Realized, tol)?;
-    Ok((red, glued, band))
+    Ok((red, glued))
 }
 
 /// **The section pass's per-pair report on the no-crossings path**:
@@ -3484,7 +3489,9 @@ pub(crate) fn no_crossings_section_report(
     b: &Body<f64>,
     tol: Tol,
 ) -> Result<Vec<PairVerdict>, BooleanError> {
-    let (red, _, band) = reduced_as_the_op_does(op, a, b, tol)?;
+    let band = Band::linear(tol)?;
+    let (a, b) = (&Indexed::fresh(a, band), &Indexed::fresh(b, band));
+    let (red, _) = reduced_as_the_op_does(op, a, b, band, tol)?;
     let events = event_pairs(&red);
     fallback_section_pairs(a, b, &red.sections, &Evidence::of(&red, &events), band)
 }
@@ -3506,12 +3513,13 @@ pub(crate) fn no_event_section_report(
     coincident: &[(FaceKey, FaceKey)],
     tol: Tol,
 ) -> Result<Vec<PairVerdict>, BooleanError> {
+    let band = Band::linear(tol)?;
     section_pairs(
-        a,
-        b,
+        &Indexed::fresh(a, band),
+        &Indexed::fresh(b, band),
         &super::section_table::SectionTable::default(),
         coincident,
-        Band::linear(tol)?,
+        band,
         SectionPath::Fallback,
         Exempt::Glued(coincident),
         |_, _| false,
@@ -3536,7 +3544,9 @@ pub(crate) fn no_crossings_certificates(
     b: &Body<f64>,
     tol: Tol,
 ) -> Result<(usize, usize), BooleanError> {
-    let (red, _, band) = reduced_as_the_op_does(op, a, b, tol)?;
+    let band = Band::linear(tol)?;
+    let (a, b) = (&Indexed::fresh(a, band), &Indexed::fresh(b, band));
+    let (red, _) = reduced_as_the_op_does(op, a, b, band, tol)?;
     Ok(match no_crossings_pass(a, b, &red, band)? {
         NoCrossings::CutIn { cut_ins, .. } => (cut_ins.len(), 0),
         NoCrossings::Certified(held) => (0, held.0.len()),
@@ -7989,17 +7999,15 @@ fn extent_scan_refusal(e: ContainError, sphere_is: Operand, face: FaceKey) -> Bo
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
 // certified face boxes the sweep built; forwards and reads no bracket of its own
 fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
-    a: &Body<T>,
-    b: &Body<T>,
+    a: &Indexed<'_, T>,
+    b: &Indexed<'_, T>,
     evidence: &Evidence<'_>,
     band: Band,
 ) -> Result<(Vec<SphereCutIn<T>>, OnDeferred), BooleanError> {
     let rest = evidence.rest;
     let mut deferred = OnDeferred::default();
     // Every surface is read through its link first: a torn surface is a
-    // broken at-rest operand, which panics (D2 row 4), whereas
-    // `face_rows` reads surfaces by lookup and would answer it as a lost
-    // surface, a refusal.
+    // broken at-rest operand, which panics (D2 row 4).
     for body in [a, b] {
         for face in body.face_views() {
             let _ = face.slot();
@@ -8008,7 +8016,11 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let pad = boxes::sweep_pad(band);
     let axes = crate::separating::OperandAxes::new();
     let mut section_charts = ChartCache::default();
-    let rows = [face_rows(a, band)?, face_rows(b, band)?];
+    let rows = [a, b].map(|x| {
+        x.faces()
+            .map(|(face, _)| FaceRow::of(x, face))
+            .collect::<Vec<_>>()
+    });
     let mut cut_ins: Vec<SphereCutIn<T>> = Vec::new();
     for (x_is, x, x_rows, y, y_rows) in [
         (Operand::A, a, &rows[0], b, &rows[1]),
@@ -8036,12 +8048,8 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
             // ([`SphereCutIn`]).
             // cover-reader: refuses — the sphere ball's box and each section circle's box decide the extent fallback: a bigger box turns a separated pair into a typed refusal
             let ball_box = boxes::centred_box(center, radius.get(), pad);
-            for (y_row, (yf, _)) in y_rows.iter().zip(y.faces()) {
-                if y_row.face != yf {
-                    return Err(BooleanError::ClassificationInvariant {
-                        what: "extent scan: face rows out of arena order",
-                    });
-                }
+            for &y_row in y_rows {
+                let yf = y_row.face;
                 // Each pair of a face on this sphere with `yf` the
                 // section certificate refuses, with its refusal; empty
                 // when it clears every one ([`sphere_faces_apart`]). A
@@ -8068,7 +8076,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     };
                     extent_refusal(refusal, (x_is, face), of_a, of_b)
                 };
-                match &y_row.surface {
+                match y_row.surface {
                     &geom::Surface::Plane { frame } => {
                         let (origin, normal, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                         let (side, s) =
@@ -8178,7 +8186,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         // only touches, so nothing of it is the scan's.
                         // The carrier's faces include `face`, so the
                         // set is never empty.
-                        let rest_pair = |r: &FaceRow<T>| match x_is {
+                        let rest_pair = |r: &FaceRow<'_, T>| match x_is {
                             Operand::A => Exempt::Rest(rest).answers(r.face, yf),
                             Operand::B => Exempt::Rest(rest).answers(yf, r.face),
                         };
@@ -8274,7 +8282,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                                                 let cut = sphere_pair_cut(
                                                     (x_is, holder),
                                                     x_surface,
-                                                    &y_row.surface,
+                                                    y_row.surface,
                                                     band,
                                                 )?;
                                                 cut_ins.push(cut);
@@ -8307,7 +8315,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         // gate. Only a face the ball may actually
                         // reach costs the operation its answer.
                         if !ball_may_reach(
-                            (y, yf, &y_row.bbox),
+                            (y, yf, y_row.bbox),
                             (center, radius.get(), &ball_box),
                             axes.of(a, b, band),
                             pad,
@@ -8480,21 +8488,30 @@ fn ball_may_reach<T: geom_brep::ScalarLanes>(
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
 // certified face boxes the sweep built; forwards and reads no bracket of its own
 fn sphere_faces_apart<T: Decide + Bounds + crate::props::AtRestPolicy>(
-    (x_is, x, x_rows): (Operand, &Body<T>, &[FaceRow<T>]),
+    (x_is, x, x_rows): (Operand, &Body<T>, &[FaceRow<'_, T>]),
     surface: SurfaceKey,
-    (y, y_row): (&Body<T>, &FaceRow<T>),
+    (y, y_row): (&Body<T>, FaceRow<'_, T>),
     evidence: &Evidence<'_>,
     band: Band,
     charts: &mut ChartCache,
     axes: &crate::separating::OperandAxes<T>,
 ) -> Result<Vec<(FaceKey, SectionRefusal)>, BooleanError> {
-    let on_sphere = x_rows.iter().filter(|r| r.key == surface);
+    // The box test prunes which face pairs the section certificate reads,
+    // and decides nothing: its outcome is marked, so two runs whose
+    // pruning differs part there.
+    let on_sphere = x_rows.iter().filter(|r| r.key == surface).filter(|r| {
+        let (ra, rb) = match x_is {
+            Operand::A => (r.bbox, y_row.bbox),
+            Operand::B => (y_row.bbox, r.bbox),
+        };
+        geom_core::k_stats::mark_outcome(WALK_PAIRS_BOXES, ra.overlaps(rb))
+    });
     let (events, touches) = (evidence.events, evidence.touches);
-    let admit = |fa: &FaceRow<T>, fb: &FaceRow<T>| !touches.contains(&(fa.face, fb.face));
+    let admit = |fa: &FaceRow<'_, T>, fb: &FaceRow<'_, T>| !touches.contains(&(fa.face, fb.face));
     let pairs = match x_is {
         Operand::A => walk_pairs(
-            (x, on_sphere),
-            (y, [y_row]),
+            (x, y),
+            on_sphere.map(|&r| (r, y_row)),
             &super::section_table::SectionTable::default(),
             &[],
             band,
@@ -8506,8 +8523,8 @@ fn sphere_faces_apart<T: Decide + Bounds + crate::props::AtRestPolicy>(
             axes,
         )?,
         Operand::B => walk_pairs(
-            (y, [y_row]),
-            (x, on_sphere),
+            (y, x),
+            on_sphere.map(|&r| (y_row, r)),
             &super::section_table::SectionTable::default(),
             &[],
             band,
@@ -10831,12 +10848,13 @@ mod tests {
             )
         ));
         let band = Band::linear(Tol::witness()).unwrap();
-        let (cut_ins, _) = super::sphere_extent_scan(&a, &b, &super::Evidence::NONE, band)
+        let (ia, ib) = (Indexed::fresh(&a, band), Indexed::fresh(&b, band));
+        let (cut_ins, _) = super::sphere_extent_scan(&ia, &ib, &super::Evidence::NONE, band)
             .expect("the extent scan reads no sphere here");
         assert!(cut_ins.is_empty(), "no sphere to cut in");
         let read = super::section_pairs(
-            &a,
-            &b,
+            &ia,
+            &ib,
             &crate::boolean::section_table::SectionTable::default(),
             &[],
             band,
@@ -12463,6 +12481,7 @@ mod torn_hop_rows {
         let (mut a, b) = (cube(), cube());
         assert!(
             {
+                let (a, b) = (Indexed::fresh(&a, band), Indexed::fresh(&b, band));
                 let (r, _) = sphere_extent_scan(&a, &b, &Evidence::NONE, band).unwrap();
                 r.is_empty()
             },
@@ -12479,7 +12498,10 @@ mod torn_hop_rows {
             "sphere_extent_scan",
             &mut a,
             &[&named, ROW_FOUR, OPERATORS_KEEP_LINKS],
-            |a| sphere_extent_scan(a, &b, &Evidence::NONE, band).map(|(r, _)| r.len()),
+            |a| {
+                let (a, b) = (Indexed::fresh(a, band), Indexed::fresh(&b, band));
+                sphere_extent_scan(&a, &b, &Evidence::NONE, band).map(|(r, _)| r.len())
+            },
         );
     }
 

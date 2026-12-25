@@ -1770,6 +1770,61 @@ pub mod test_support {
             .rings_at(body, face, p)
     }
 
+    /// What an operation's searches read of `a` and `b`
+    /// ([`SearchedPairs`]), twice: off every face of each, and off the
+    /// boxes an operand holds, in that order. The first is the second's
+    /// reference.
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards to the box reads and
+    // reads no bracket of its own
+    pub fn searches_both_ways<T>(
+        a: &Body<T>,
+        b: &Body<T>,
+        band: geom_core::Band,
+    ) -> [SearchedPairs; 2]
+    where
+        T: crate::props::AtRestPolicy + geom_core::Bounds,
+    {
+        let held = |body| crate::face_boxes::Indexed::fresh(body, band);
+        [
+            SearchedPairs::every(a, b, band),
+            SearchedPairs::held(&held(a), &held(b), band),
+        ]
+    }
+    pub use crate::boolean::SearchedPairs;
+
+    /// How far each solid of `body` reaches about `q`, as check 7 sizes
+    /// its rays, as text and twice: off every face's cover read for it, and
+    /// off the boxes a finish makes, in that order.
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards to the box reads and
+    // reads no bracket of its own
+    pub fn reach_both_ways<T>(
+        body: &Body<T>,
+        q: geom_core::Point3<T>,
+        band: geom_core::Band,
+    ) -> Vec<[String; 2]>
+    where
+        T: crate::props::AtRestPolicy + geom_core::Bounds,
+    {
+        let held = crate::face_boxes::HeldBoxes::default();
+        let finishing = crate::face_boxes::Finishing::into_held(&held);
+        body.solids()
+            .map(|(solid, _)| {
+                let every = crate::SolidFaces::of(body, solid).expect("the body's solid");
+                let boxed = every.clone().finishing(&finishing);
+                [every, boxed].map(|sel| {
+                    let query = crate::solid_contain::QueryFaces::of(&sel, band);
+                    format!("{:?}", query.ball(q))
+                })
+            })
+            .collect()
+    }
+
+    /// How many faces' covers `work` read on this thread, apart from those
+    /// a body's boxes are made of, and its value.
+    pub fn face_covers_during<R>(work: impl FnOnce() -> R) -> (usize, R) {
+        crate::cover::face_covers_during(work)
+    }
+
     /// How many faces the point-in-solid queries that read what is near
     /// resolved, and loops they walked, while `work` ran on this thread
     /// ([`PointReads`]).

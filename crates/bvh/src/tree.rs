@@ -37,6 +37,15 @@ enum Node {
     },
 }
 
+impl Node {
+    /// The hull of the subtree's item boxes.
+    fn hull(&self) -> &Aabb {
+        match self {
+            Self::Leaf { aabb, .. } | Self::Inner { aabb, .. } => aabb,
+        }
+    }
+}
+
 /// A deterministic AABB tree over `n` items, addressed by their input
 /// (arena) index `0..n`. Payloads live caller-side in parallel arrays
 /// (crate docs: the SSI-cell seam).
@@ -319,6 +328,83 @@ impl Bvh {
             out.extend(other.within(site, b, pad).into_iter().map(|j| (i, j)));
         }
         out
+    }
+
+    /// **Every cross pair `(i, j)` that `keep` takes, `i` an item of `self`
+    /// and `j` one of `other`, whose boxes overlap** ([`Aabb::overlaps`]),
+    /// in ascending `(i, j)` order. Both trees are descended together, so
+    /// a subtree of either that meets nothing of the other is left whole,
+    /// and the cost is that of what meets. A poison box pairs with every
+    /// box.
+    ///
+    /// `keep` is the caller's own rule of which pairs it reads at all. The
+    /// pairs handed on are marked under `site`, each as its two indices,
+    /// then the end ([`geom_core::k_stats::mark_candidates`]).
+    pub fn overlapping_pairs(
+        &self,
+        site: QuerySite,
+        other: &Self,
+        keep: impl Fn(usize, usize) -> bool,
+    ) -> Vec<(usize, usize)> {
+        let mut out = Vec::new();
+        let mut stack = Vec::new();
+        if !self.nodes.is_empty() && !other.nodes.is_empty() {
+            stack.push((0usize, 0usize));
+        }
+        while let Some((x, y)) = stack.pop() {
+            let (Some(a), Some(b)) = (self.nodes.get(x), other.nodes.get(y)) else {
+                // Unreachable: child indices are minted by the build.
+                continue;
+            };
+            if !a.hull().overlaps(b.hull()) {
+                continue;
+            }
+            match (a, b) {
+                (Node::Inner { right: r, .. }, Node::Inner { right: s, .. }) => {
+                    stack.extend([(*r, *s), (*r, y + 1), (x + 1, *s), (x + 1, y + 1)]);
+                }
+                (Node::Inner { right, .. }, Node::Leaf { .. }) => {
+                    stack.extend([(*right, y), (x + 1, y)]);
+                }
+                (Node::Leaf { .. }, Node::Inner { right, .. }) => {
+                    stack.extend([(x, *right), (x, y + 1)]);
+                }
+                (Node::Leaf { .. }, Node::Leaf { .. }) => {
+                    for (i, p) in self.held(a) {
+                        out.extend(
+                            other
+                                .held(b)
+                                .filter(|&(j, q)| p.overlaps(q) && keep(i, j))
+                                .map(|(j, _)| (i, j)),
+                        );
+                    }
+                }
+            }
+        }
+        // Each item lives in exactly one leaf, so no pair comes twice.
+        out.sort_unstable();
+        geom_core::k_stats::mark_candidates(site, out.iter().flat_map(|&(i, j)| [i, j]));
+        out
+    }
+
+    /// The items of the leaf `node` with their boxes, none of an inner
+    /// node's.
+    fn held(&self, node: &Node) -> impl Iterator<Item = (usize, &Aabb)> {
+        let (start, count) = match node {
+            Node::Leaf { start, count, .. } => (*start, *count),
+            Node::Inner { .. } => (0, 0),
+        };
+        self.items
+            .iter()
+            .skip(start)
+            .take(count)
+            .filter_map(|&i| Some((i, self.boxes.get(i)?)))
+    }
+
+    /// The hull of every item's box: poison where one is, `None` of no
+    /// item.
+    pub fn hull(&self) -> Option<&Aabb> {
+        self.nodes.first().map(Node::hull)
     }
 
     /// All input indices whose item box the ray may intersect over
