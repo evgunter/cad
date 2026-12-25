@@ -580,18 +580,23 @@ fn step_slice(by: f64, h: f64) -> Vec<P> {
     blend(&[foot, head], &[0.0, 1.0], h)
 }
 
+/// **A fold beside a wall's point is refused, however close to it**, down
+/// to a lean between the walls of some ten bands: the walls pass each other
+/// by half the lean squared, so what is left builds with them far closer
+/// than a band.
 #[test]
 fn a_fold_beside_a_walls_point_is_refused() {
-    for by in [0.3, 1e-1, 1e-2, 2e-3, 9e-4, 5e-4] {
+    let zero = geom_core::Band::linear(Tol::witness()).unwrap().zero();
+    for by in [0.3, 1e-1, 1e-2, 2e-3, 9e-4, 5e-4, 1e-4, 30.0 * zero] {
+        // Halfway from the fold to the point the slice crosses itself.
         let top = 1.0 / (1.0 + by);
         let s = step_slice(by, 0.5 * (top + 1.0));
         let (a, b) = (s[1], s[2]);
         let t = (s[0][0] - a[0]) / (b[0] - a[0]);
         let past = s[0][1] - (a[1] + t * (b[1] - a[1]));
-        assert!(
-            crosses(&s) && past > 1e-7,
-            "{by:e}: the slice crosses itself by {past:e}"
-        );
+        if by > 1e-4 {
+            assert!(crosses(&s) && past > 1e-7, "{by:e}: by {past:e}");
+        }
         let out = step_that_folds(by).map(|_| ());
         assert!(
             matches!(
@@ -602,6 +607,10 @@ fn a_fold_beside_a_walls_point_is_refused() {
             ),
             "{by:e}, whose walls pass {past:e} through each other: {out:?}"
         );
+    }
+    for bands in [1.0, 0.1] {
+        let built = step_that_folds(bands * zero).map(|_| ());
+        assert!(built.is_ok(), "{bands} bands: {built:?}");
     }
 }
 

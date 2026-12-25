@@ -11,7 +11,7 @@
 
 use core::fmt;
 
-use geom_brep::{Change, ChangeKind, Convexity, WedgeEscalation};
+use geom_brep::{Change, ChangeKind, Convexity, EdgeEnd, WedgeEscalation};
 use geom_core::{Band, Tol};
 
 use crate::body::Body;
@@ -172,13 +172,18 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         let Some(read) = self.changes_along(edge, band) else {
             return Ok(EdgeRun::whole(edge));
         };
-        let changes = read.map_err(|escalation| PartingRefusal::Undecided { edge, escalation })?;
+        let mut changes =
+            read.map_err(|escalation| PartingRefusal::Undecided { edge, escalation })?;
         if let Some(change) = changes.iter().find(|c| c.kind != ChangeKind::Flat) {
             return Err(PartingRefusal::NotFlat {
                 edge,
                 kind: change.kind,
             });
         }
+        changes.retain(|change| match change.beside {
+            Some(end) => self.stands_past(edge, change.t, end, band, tol),
+            None => true,
+        });
         let mut run = EdgeRun::whole(edge);
         // The first child of a split keeps the edge's key, so each later
         // change lies on the piece minted last.
@@ -195,6 +200,25 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             run.rest.push((turn, made.new_edge));
         }
         Ok(run)
+    }
+
+    /// Whether the short piece that a cut of `edge` at `t` leaves beside its
+    /// `end` is a crease by itself, tried on a copy. One that is not would
+    /// have the finish refuse a body that stands with the edge whole, its
+    /// class open.
+    fn stands_past(&self, edge: EdgeKey, t: T, end: EdgeEnd, band: Band, tol: Tol) -> bool {
+        let mut tried = self.clone();
+        let Ok(made) = tried.split_edge(edge, t, tol) else {
+            return false;
+        };
+        let short = match end {
+            EdgeEnd::Start => edge,
+            EdgeEnd::Finish => made.new_edge,
+        };
+        matches!(
+            crate::edge_wedge::edge_wedge_certified(&tried, short, band),
+            Some(geom_brep::WedgeVerdict::Crease { .. })
+        )
     }
 
     /// Every change along `edge` ([`geom_brep::WedgeWalk::changes`]),

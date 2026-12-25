@@ -195,7 +195,7 @@ fn a_seam_parted_as_flat_is_on_no_crossed_body() {
     let none = topo::ContactRecords::default();
     for (phase, parted_seams) in [
         (-45.0, 2),
-        (-36.8, 2),
+        (-36.8, 4),
         (-36.7, 4),
         (-15.0, 4),
         (-0.01, 4),
@@ -344,43 +344,41 @@ fn a_strut_to_a_walls_point_turns_flat_and_refuses_a_fold_and_a_pinch() {
     }
 }
 
-/// **A turn that runs into a wall's point claims no crease it has not.**
-/// The neighbour's side goes `by` below the pointed wall's way at the
-/// point, so the strut turns `by / (2 + by)` of its length short of it. A
-/// thousandth short it is still two edges. Nearer than the reader's last
-/// piece no sign is decided there, so the strut stays whole with its class
-/// open, which DESIGN allows of a stretch that is not decided
-/// (`work/loftmatch/only-a-lofts-edges-end-where-their-faces-turn.md`); and
-/// where the side stops short of that way the strut is convex whole.
+/// **A turn that runs into a wall's point is cut wherever its last piece
+/// is a crease, and claims none where it is not.** The neighbour's side
+/// goes `by` below the pointed wall's way at the point, so the strut turns
+/// `by / (2 + by)` of its length short of it, and leans the other way by
+/// about `by` from there on. Down to a thousand bands that is two edges.
+/// Within a hundred the last piece is no decided crease, so the strut stays
+/// whole with its class open, which DESIGN allows of a stretch that is not
+/// decided. Where the side stops short of that way the strut is convex
+/// whole. Every one builds.
 #[test]
 fn a_turn_beside_a_walls_point_is_cut_or_left_open() {
     use geom_brep::WedgeVerdict;
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
-    for (by, want) in [
-        (
-            1e-1,
-            vec![Some(Convexity::Convex), Some(Convexity::Concave)],
-        ),
-        (
-            2e-3,
-            vec![Some(Convexity::Convex), Some(Convexity::Concave)],
-        ),
-        (1e-3, vec![None]),
-        (1e-5, vec![None]),
-        (0.0, vec![Some(Convexity::Convex)]),
-        (-1e-3, vec![Some(Convexity::Convex)]),
-    ] {
-        let built = square_to_corner([0.5, 1.0], [1.0, -by], [1.5, 2.0]).expect("it builds");
+    let zero = band.zero();
+    let read = |by: f64| -> Vec<Option<Convexity>> {
+        let built = square_to_corner([0.5, 1.0], [1.0, -by], [1.5, 2.0])
+            .unwrap_or_else(|e| panic!("{by:e}: {e}"));
         let run = built.seam_edges[0][1][0].own().unwrap();
-        let read: Vec<Option<Convexity>> = run
-            .pieces()
+        run.pieces()
             .map(|edge| match topo::edge_wedge(&built.body, edge, band) {
                 Some(WedgeVerdict::Crease { convexity, .. }) => Some(convexity),
                 Some(WedgeVerdict::InBand(_)) => None,
                 other => panic!("{by:e}: {other:?}"),
             })
-            .collect();
-        assert_eq!(read, want, "{by:e} past the pointed wall's way");
+            .collect()
+    };
+    let turned = [Some(Convexity::Convex), Some(Convexity::Concave)];
+    for by in [1e-1, 2e-3, 1e-3, 1e3 * zero] {
+        assert_eq!(read(by), turned, "{by:e} past the pointed wall's way");
+    }
+    for bands in [100.0, 30.0, 10.0, 3.0, 1.0, 0.3] {
+        assert_eq!(read(bands * zero), [None], "{bands} bands past it");
+    }
+    for by in [0.0, -1e-3] {
+        assert_eq!(read(by), [Some(Convexity::Convex)], "{by:e}");
     }
 }
 

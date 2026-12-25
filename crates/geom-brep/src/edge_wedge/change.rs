@@ -41,6 +41,18 @@ pub struct Change<T> {
     /// The crease past the place, the way the carrier runs: before it,
     /// the other.
     pub to: Convexity,
+    /// The end of the edge, if one, that it is closer to than check 4 reads
+    /// a sign: the piece between the two may stand as no crease of its own.
+    pub beside: Option<EdgeEnd>,
+}
+
+/// An end of an edge, the way its carrier runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EdgeEnd {
+    /// Where the edge starts.
+    Start,
+    /// Where it ends.
+    Finish,
 }
 
 impl<T: ScalarLanes> WedgeWalk<'_, T> {
@@ -59,10 +71,15 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
     /// band. That arm is the least along the edge, so where a wall narrows
     /// it leaves the edge undecided, and the changes are then looked for at
     /// `reach` alone: the pieces are what check 4 is asked next. A face has a
-    /// normal where its chart leaves the edge by more than the band ([`ContactRead::ChangeNormal`]), and two that both have one lie
-    /// flat or folded as their outward normals agree
-    /// ([`WedgeRung::Pairing`]). All of it is read on the value channel,
-    /// and each place formed at `T`.
+    /// normal where its chart leaves the edge by more than the band
+    /// ([`ContactRead::ChangeNormal`]), and two that both have one lie flat
+    /// or folded as their outward normals agree ([`WedgeRung::Pairing`]).
+    /// All of it is read on the value channel, and each place formed at `T`.
+    ///
+    /// The piece at each end is halved on toward the vertex, where a face
+    /// may come to a point ([`Change::beside`]). A change there is left
+    /// out where a face does not leave the edge by more than the band: all
+    /// that is past it lies as close to the edge.
     ///
     /// # Errors
     ///
@@ -107,10 +124,13 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
         let read = changes_over(on_values.faces, &carrier, span, arms, band)?;
         let unread = |cause| WedgeEscalation::at(WedgeRung::Span, cause);
         Some(read.map_err(unread).and_then(|changes| {
-            changes
-                .iter()
-                .map(|change| {
-                    let kind = self.stand(change, extent, band)?;
+            let read = changes.iter().map(|change| {
+                let kind = self.stand(change, extent, band);
+                (change, kind)
+            });
+            read.filter(|(change, kind)| change.beside.is_none() || clears_the_edge(kind))
+                .map(|(change, kind)| {
+                    let kind = kind?;
                     let t = place_at(faces, self.carrier, self.span, change.place, band)
                         .unwrap_or_else(|| {
                             unreachable!(
@@ -122,6 +142,7 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
                         t,
                         kind,
                         to: self.convexity_of(change.past),
+                        beside: change.beside,
                     })
                 })
                 .collect()
@@ -161,5 +182,15 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
             MaterialPairing::Aligned => ChangeKind::Flat,
             MaterialPairing::Opposed => ChangeKind::Fold,
         })
+    }
+}
+
+/// Whether both faces are decided to leave the edge at a change that stands
+/// so.
+fn clears_the_edge(kind: &Result<ChangeKind, WedgeEscalation>) -> bool {
+    match kind {
+        Ok(ChangeKind::Flat | ChangeKind::Fold) => true,
+        Ok(ChangeKind::Pinch) => false,
+        Err(escalation) => escalation.rung() != WedgeRung::Normal,
     }
 }

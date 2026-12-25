@@ -50,6 +50,20 @@ pub(crate) fn edge_wedge_walk_certified<T: crate::props::AtRestPolicy>(
     walk_of(body, edge, band, |_| true).map(|read| read.walk)
 }
 
+/// The class of an edge of a body under construction, read off
+/// [`edge_wedge_walk_certified`]'s walk at its faces' extent.
+pub(crate) fn edge_wedge_certified<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    band: Band,
+) -> Option<geom_brep::WedgeVerdict> {
+    let read = walk_of(body, edge, band, |_| true)?;
+    let points = FacePoints::of(body);
+    let reach = points.edge(edge, band)?;
+    let side = geom_core::k_stats::Role::Check;
+    Some(fold_of(&read, reach.bounds(), band, side))
+}
+
 /// **A spline face's image of its half-edge's curve**, the one every
 /// reader of a wedge beside a spline face reads it on (check 4, the wedge
 /// doors here, the shared rim's `rim_image`): the stored pcurve row, else

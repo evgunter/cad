@@ -23,8 +23,10 @@
 use geom::{Curve3, Surface};
 use geom_core::{Band, Decide, Indeterminate, NonzeroSign, Real, Vec3};
 
+use crate::EdgeEnd;
+
 use super::{
-    Along, BVec, Bern, ContactArms, ContactRead, Directions, END_DEPTH, HeldImage, Piece,
+    Along, BVec, Bern, ContactArms, ContactRead, DEPTH, Directions, END_DEPTH, HeldImage, Piece,
     PieceRead, explore, row_pieces,
 };
 
@@ -70,6 +72,9 @@ pub(crate) struct ChangeThere<T: Real> {
     pub(crate) past: NonzeroSign,
     /// The two faces there, the plus face first.
     pub(crate) faces: [NormalThere<T>; 2],
+    /// The end of the edge it is closer to than a class is read
+    /// ([`DEPTH`]).
+    pub(crate) beside: Option<EdgeEnd>,
 }
 
 fn vec_at<T: Real>(v: &BVec<T>, x: T) -> Vec3<T> {
@@ -143,6 +148,13 @@ fn place<T: Decide>(
                     num,
                 },
                 past: other,
+                beside: (before.depth.max(after.depth) > DEPTH).then(|| {
+                    if share::<f64>(num) < 0.5 {
+                        EdgeEnd::Start
+                    } else {
+                        EdgeEnd::Finish
+                    }
+                }),
                 faces: directions.at(step(&directions.sine, share(num))),
             })
         })

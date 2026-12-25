@@ -27,7 +27,7 @@
 
 mod change;
 
-pub use change::{Change, ChangeKind};
+pub use change::{Change, ChangeKind, EdgeEnd};
 
 use crate::contact::ContactRead;
 use crate::dihedral::WedgeRead;
