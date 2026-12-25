@@ -57,8 +57,7 @@ impl Key {
     }
 
     /// The pose this is a role of, with the role: a frame's `z`, say, is
-    /// one with another's where the two frames are, and opposite it where
-    /// they are turned over and the flip reverses that role.
+    /// one with another's where the two frames are.
     fn framed(&self) -> Option<(crate::pose::PoseRole, Self)> {
         let Origin::Pose(read, Some(role)) = &self.at.origin else {
             return None;
@@ -107,8 +106,9 @@ pub(crate) struct Stated {
 pub(crate) trait Mates {
     /// **Whether `a` and `b` are one pose read twice**, and their sense
     /// (`Some(true)` where opposite): one key, or two in one class, or
-    /// two reads through one role of two frames (or flags, or planes) in
-    /// one class. `None` where the mates state no such thing.
+    /// two reads through one role of two frames (or planes, or axes) in
+    /// one class with no flip between them. `None` where the mates
+    /// state no such thing.
     fn sense(&self, a: &Key, b: &Key) -> Option<bool>;
 
     /// **Every key in `key`'s class**, with its sense against `key`:
@@ -207,8 +207,8 @@ impl Stated {
     /// **What one mate of `placement` states**: that its two poses are
     /// one, and so is each pose the two determine alike, which is a role
     /// of both (a flag's plane, a pivot's axis and point). A role that
-    /// neither side reads off anything but the pose is one with the
-    /// other's where the poses are ([`Key::framed`]), and is not said.
+    /// neither side reads off anything but the pose is left to the two
+    /// poses' own class ([`Key::framed`]).
     ///
     /// Two sides that read one pose by two definitions written alike are
     /// one pose too (`written`, the poses met so far).
@@ -371,10 +371,10 @@ impl Mates for Stated {
         {
             return Some(pa != pb);
         }
-        // A role read of two poses one class equates.
+        // A role read of two poses one class equates, unflipped.
         match (a.framed(), b.framed()) {
             (Some((ra, ba)), Some((rb, bb))) if ra == rb && a.kind == b.kind => {
-                self.sense(&ba, &bb).map(|over| over && reverses(ra))
+                (self.sense(&ba, &bb) == Some(false)).then_some(false)
             }
             _ => None,
         }

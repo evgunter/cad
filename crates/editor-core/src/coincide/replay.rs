@@ -16,7 +16,10 @@
 //! - **The deciding margin's identity** ([`Rung::MarginIdentity`]): the
 //!   same decision, read in the replay, zero as a polynomial in the
 //!   symbols; for a traced sweep the first rung left at its heading,
-//!   first that heading along the traced face's axis ([`swept_along`]).
+//!   first that heading along the traced face's axis ([`swept_along`]);
+//!   and for two faces whose parts are mated by a flag or a pivot, the two
+//!   read against that pose ([`mated::against`]), before the verdict on
+//!   the placed copies.
 //!
 //! The replay is a deferring session ([`deferred`]): it takes every
 //! decision as the numeric channel takes it, so its branches are the

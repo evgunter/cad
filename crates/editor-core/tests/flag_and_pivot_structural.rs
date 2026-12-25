@@ -310,11 +310,11 @@ fn a_drafted_wall_is_no_part_of_the_seat() {
     assert_eq!(seat(&far, 0.05), [SEAT, FLUSH], "another wall leans");
 }
 
-/// **What is cut into a part elsewhere, or off the edge itself, leaves the
-/// seat and the flush pair the mate's**: a hole through the base, and a
-/// chamfer of the very edge, whose two faces a flag is still cut from. A
-/// flag on the edge the chamfer made lies off the wall, and gives no flush
-/// pair.
+/// **What is cut into a part later leaves its seat, and its flush pair
+/// where the walls still touch**: a hole through the base leaves both. A
+/// chamfer of the very edge takes the walls a chamfer apart, so no pair is
+/// flush there; the base's flag is then its top cut by its front, which
+/// states the seat, and so does a flag on the edge the chamfer made.
 #[test]
 fn a_part_cut_later_keeps_what_its_flag_states() {
     let (doc, body, copy) = block(empty("structural_cut"));
@@ -322,22 +322,12 @@ fn a_part_cut_later_keeps_what_its_flag_states() {
     let cells = Cells::of(&doc, raw);
     let edge = cells.edge([0.0, 0.0, 1.0], ALONG);
     let (doc, drill) = prism(doc, &[(0.2, 1.6), (0.6, 1.6), (0.6, 2.0), (0.2, 2.0)], 3.0);
-    let space = doc
-        .operand_space(&Operand::output(raw, 0))
-        .expect("a space");
-    let (doc, bit) = fixture::insert(
-        doc,
-        Node::place(
-            BodyRead::plain(Operand::output(drill, 0)),
-            Operand::Var(space),
-            editor_core::stand().bundle(),
-        ),
-    );
+    let (doc, bit) = beside(doc, raw, drill, -1.0);
     let (holed, base) = fixture::insert(
         doc.clone(),
         Node::Subtract {
             from: BodyRead::plain(Operand::output(raw, 0)),
-            tool: Bodies::spelled(vec![BodyRead::plain(Operand::output(bit, 0))]),
+            tool: Bodies::spelled(vec![BodyRead::plain(bit)]),
         },
     );
     let (holed, stand) = stood(holed, base);
@@ -355,10 +345,10 @@ fn a_part_cut_later_keeps_what_its_flag_states() {
     let front = under.face([0.0; 3], FRONT);
     let across = cut(plane(stand, &top), plane(stand, &front));
     let rows = at_rest(&seated(&doc, copy, on.clone(), across, 0.3));
-    assert_eq!(rows[0], SEAT);
+    assert_eq!(rows, [SEAT], "a chamfer off the edge");
     let trim = flag(stand, &top, &under.edge([0.0, 0.1, 1.0], ALONG));
     let rows = at_rest(&seated(&doc, copy, on, trim, 0.3));
-    assert_eq!(rows, [SEAT], "the walls stand a chamfer apart");
+    assert_eq!(rows, [SEAT], "on the chamfer's edge");
 }
 
 /// A box from the origin, drawn as a rectangle, so its corners are square
@@ -469,6 +459,85 @@ fn rim(doc: &ProfileDoc, body: RecipeNodeId, at: [f64; 3], axis: [f64; 3]) -> St
     Cells::of(doc, body).edge(at, axis)
 }
 
+/// `copy` mated onto `stood` by `poses`, two pivots, opposed, and spun by
+/// `spin`: what their union reads, each row once.
+fn bolted_up(
+    doc: ProfileDoc,
+    [copy, stood]: [RecipeNodeId; 2],
+    [on, to]: [Operand; 2],
+    spin: f64,
+) -> Vec<String> {
+    let mate = fixture::sensed(on, to, MateSense::Opposed);
+    let (doc, _) = fixture::mated(doc, copy, mate, &[(Coord::SPIN, ang(spin))]);
+    let mut rows = glued(&doc, stood, copy);
+    rows.sort();
+    rows.dedup();
+    rows
+}
+
+/// `body` stood in the space `beside` is in, `up` along its `z`.
+fn beside(
+    doc: ProfileDoc,
+    beside: RecipeNodeId,
+    body: RecipeNodeId,
+    up: f64,
+) -> (ProfileDoc, Operand) {
+    let space = (doc.operand_space(&Operand::output(beside, 0))).expect("a space");
+    let values = editor_core::Placed::unmated(vec![(Coord::slide(TargetAxis::Z), len(up))]);
+    let read = BodyRead::plain(Operand::output(body, 0));
+    let copy = Node::place(read, Operand::Var(space), values.bundle());
+    let (doc, copy) = fixture::insert(doc, copy);
+    (doc, Operand::output(copy, 0))
+}
+
+/// **A shaft is on the axis its head is mated by only where the part builds
+/// it there**: a pin made of two discs, each centre typed, is mated by its
+/// head's outer rim. The head is seated by the mate; the shaft stands in
+/// the hole at today's numbers, and its fit is a finding though shaft and
+/// hole read one radius.
+#[test]
+fn a_shaft_off_the_mated_axis_but_for_its_numbers_is_a_finding() {
+    let length = editor_core::Dimension::Length;
+    let (doc, r) = named(empty("structural_stepped"), "r", length, 0.5);
+    let (doc, plate) = plate(doc, &r);
+    let shaft = LoopProgram::Circle {
+        centre: [len(0.0), len(0.0)],
+        radius: r,
+    };
+    let (doc, shaft) = extruded(doc, vec![shaft], len(2.0));
+    let (doc, head) = crate::flag_and_pivot_mates::rod(doc, 0.9, 0.4);
+    let (doc, head) = beside(doc, shaft, head, 1.8);
+    let members = vec![
+        BodyRead::plain(Operand::output(shaft, 0)),
+        BodyRead::plain(head),
+    ];
+    let members = Bodies::spelled(members);
+    let (doc, pin) = fixture::insert(doc, Node::Union { members });
+    let (doc, stood) = copy_of(doc, plate);
+    let (doc, copy) = copy_of(doc, pin);
+    // The head's own rim, and not the seam where the shaft leaves it.
+    let cells = Cells::of(&doc, pin);
+    let outer = editor_core::all_edges(&cells.ev, pin)
+        .into_iter()
+        .find(|name| {
+            let at = editor_core::edge_frame(&cells.ev, pin, name).expect("a frame");
+            let own = matches!(name.path[..], [editor_core::RoleSeg::From { .. }]);
+            own && (at.origin.z - 1.8).abs() < 1e-9 && at.axis.z.abs() > 0.5
+        })
+        .expect("the head's lower rim");
+    let mouth = rim(&doc, plate, [2.0, 1.5, 1.0], UP);
+    let rows = bolted_up(
+        doc,
+        [copy, stood],
+        [pivot(pin, &outer), pivot(stood, &mouth)],
+        0.2,
+    );
+    assert_eq!(
+        rows,
+        ["SameOpposite MarginIdentity", "SameOpposite unproven"]
+    );
+}
+
 /// **A bolt pivot-mated to its hole is seated and fitted by the mate**:
 /// its head's underside on the plate, and its shaft in the hole where the
 /// two read one radius. A radius typed twice leaves the fit a finding, and
@@ -488,16 +557,12 @@ fn a_bolt_pivot_mated_to_its_hole_is_seated_and_fitted_by_it() {
         let (doc, copy) = copy_of(doc, bolt);
         let under = rim(&doc, bolt, [0.0; 3], [0.0, 1.0, 0.0]);
         let mouth = rim(&doc, plate, [2.0, 1.5, 1.0], UP);
-        let mate = fixture::sensed(
-            pivot(bolt, &under),
-            pivot(stood, &mouth),
-            MateSense::Opposed,
-        );
-        let (doc, _) = fixture::mated(doc, copy, mate, &[(Coord::SPIN, ang(spin))]);
-        let mut rows = glued(&doc, stood, copy);
-        rows.sort();
-        rows.dedup();
-        rows
+        bolted_up(
+            doc,
+            [copy, stood],
+            [pivot(bolt, &under), pivot(stood, &mouth)],
+            spin,
+        )
     };
     let flat = || [grip.clone(), grip.clone()];
     let (seat, fit) = ("SameOpposite MarginIdentity", "SameOpposite CarrierVerdict");
