@@ -76,3 +76,22 @@ spine leaving along `+z`. At ε 1e-9 and 1e-12 the union stops at
   cylinder's rim, `work/splice/a-loop-seam-meeting-the-neck-cylinder-at-its-edge-reads-in-band.md`.)
 - So the stop is the describer reading the joint's multiplicity alone
   (`crease_runs`). It is not a cell the kernel built without C¹.
+
+## The reading exists (SPLICE, 2026-12-25)
+
+`a-closed-charts-seam-continuity-has-no-home` is closed. The tangent
+continuity it asked for is `geom_brep::dihedral_side`'s `one_normal`: the
+oriented normals on a line's two sides, decided one or not. It already takes
+an interior run's two sides, and `chart_normal_beside` asks it of one at a
+corner that straddles the run. `chart_normal_at` asks it of a seam alone, and
+refuses on an interior run by its multiplicity. So the describer's half of
+this row is that one filter. The crossing arm's half (a Krawczyk test over
+the two sides' hull) is not.
+
+**The filter is also `chart_normal_at`'s only guard against two lines near in
+one direction** (the review of PR 11012): a run and a seam, or two runs,
+within the band of one point. It reads the sides of the first line of each
+direction, so the span between the two lines would go unread. Whoever drops
+the filter needs `chart_normal_beside`'s check for two lines there too, with
+a test: a chart whose span between two near lines alone turns the normal
+refuses.
