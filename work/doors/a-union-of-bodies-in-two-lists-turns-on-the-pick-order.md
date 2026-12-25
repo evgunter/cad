@@ -23,3 +23,9 @@ PR 10758 settles it where the product lists one of the two itself: that one give
 **One more, with a list on both sides of a cut** (the review of PR 10758, probe `q1_shaping`): `l = [b, d]`, `c` loose, the product `[a − l, l, c]`. `b ∪ c` lands, with the result in `l` as well, and `c ∪ b` is refused, since `b` would leave `l`.
 
 **Closes when** both orders give one product, with a row for each.
+
+*Built (the implementer):* `Planning::written` (`crates/viewer/src/lists.rs`) plans the lists for the place of each operand that ranks best, and takes the first that can be written and that no other's lists take in, in the document's order. The picks say nothing. The rulings and what lost are in the log (2026-12-25).
+
+- `[a, b]` and `[b, d]` far away: `b` gives its place in both orders, and no copy loses a body.
+- `[shell(g), b]`, `g = [a, c]`: the product lists `b` itself, so `b` gives its place. In a placed copy of that list it lists neither itself, and the one made first does.
+- `[a − l, l, c]`, `l = [b, d]`: both orders land in `b`'s place, since `b` cannot leave `l`.

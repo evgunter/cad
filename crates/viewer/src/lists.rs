@@ -655,7 +655,8 @@ pub enum Results {
 /// body, and the other operands' entries go. [`Planning::rank`] says which:
 /// the body cut, wherever the product holds it, and for a union or an
 /// intersection an operand that the product lists itself before one that it
-/// shows otherwise. The product shows a body where it holds all of it
+/// shows otherwise; [`Planning::written`] says which of several, and the
+/// order of the picks does not. The product shows a body where it holds all of it
 /// ([`holding`]). A list outside the product that shows the body cut takes
 /// the result in its place too.
 ///
@@ -1376,48 +1377,77 @@ impl Planning<'_> {
             .collect()
     }
 
-    /// The body whose place the result takes.
-    fn stands(
+    /// **The bodies whose place the result may take**, those of the best
+    /// [`Self::rank`], the one made first in the document first, each with the
+    /// lists of the product that show it. Of what is cut it is the first read.
+    fn places(
         &self,
         changes: &BTreeMap<RecipeNodeId, Vec<Read>>,
         slot: Option<&Entry>,
-    ) -> Option<Body> {
+    ) -> Vec<(Body, BTreeSet<RecipeNodeId>)> {
         let slot = slot.map(|entry| self.shown(RecipeNodeId::WORLD, entry));
-        let shown = |body: &Body, within: Option<&BTreeSet<RecipeNodeId>>| {
-            slot.as_ref().is_some_and(|slot| slot.contains(body))
-                || changes.iter().any(|(&list, entries)| {
-                    !self.nested.contains(&list)
-                        && within.is_none_or(|lists| lists.contains(&list))
-                        && entries.iter().any(|(entry, left)| {
-                            left.is_some() && self.shown(list, entry).contains(body)
-                        })
-                })
+        // The lists that show `body`, the slot as the world.
+        let shown = |body: &Body| -> BTreeSet<RecipeNodeId> {
+            let in_slot = slot.as_ref().is_some_and(|slot| slot.contains(body));
+            let lists = changes.iter().filter(|(list, entries)| {
+                !self.nested.contains(list)
+                    && entries.iter().any(|(entry, left)| {
+                        left.is_some() && self.shown(**list, entry).contains(body)
+                    })
+            });
+            lists
+                .map(|(&list, _)| list)
+                .chain(in_slot.then_some(RecipeNodeId::WORLD))
+                .collect()
         };
-        let every: Vec<Body> = (self.taken.iter())
-            .flat_map(|read| bodies(self.doc, read))
-            .collect();
         let itself = listed_itself(self.doc);
+        let of_product = |lists: &BTreeSet<RecipeNodeId>, within: &BTreeSet<RecipeNodeId>| {
+            let held =
+                |list: &&RecipeNodeId| **list == RecipeNodeId::WORLD || within.contains(list);
+            lists.iter().filter(held).copied().collect::<BTreeSet<_>>()
+        };
         let seen = |body: &Body| {
-            if shown(body, Some(&itself)) {
-                Some(Seen::Itself)
-            } else if shown(body, Some(&holding(self.doc, body))) {
-                Some(Seen::Within)
+            let shown = shown(body);
+            let own = of_product(&shown, &itself);
+            let held = of_product(&shown, &(&holding(self.doc, body) | &itself));
+            if !own.is_empty() {
+                Some((Seen::Itself, held))
+            } else if !held.is_empty() {
+                Some((Seen::Within, held))
             } else {
-                shown(body, None).then_some(Seen::Outside)
+                (!shown.is_empty()).then_some((Seen::Outside, shown))
             }
         };
-        let ranked = every
-            .iter()
-            .filter_map(|body| Some((self.rank(seen(body)?), *body)));
-        // The first of those that rank alike.
-        ranked.min_by_key(|(rank, _)| *rank).map(|(_, body)| body)
+        let mut places: Vec<(u8, Body, BTreeSet<RecipeNodeId>)> = Vec::new();
+        for read in &self.taken {
+            // Of the members that one read takes and the same lists show, the
+            // first answers for all.
+            let mut met: BTreeSet<BTreeSet<RecipeNodeId>> = BTreeSet::new();
+            for body in bodies(self.doc, read) {
+                let Some((seen, lists)) = seen(&body) else {
+                    continue;
+                };
+                if met.insert(lists.clone()) {
+                    places.push((self.rank(seen), body, lists));
+                }
+            }
+        }
+        let best = places.iter().map(|(rank, ..)| *rank).min();
+        places.retain(|(rank, ..)| Some(*rank) == best);
+        let mut places: Vec<_> = (places.into_iter())
+            .map(|(_, body, lists)| (body, lists))
+            .collect();
+        match self.makes {
+            Makes::Joined | Makes::Shared => places.sort_by_key(|(body, _)| *body),
+            Makes::Cut | Makes::EachMember | Makes::Copies => places.truncate(1),
+        }
+        places
     }
 
-    /// **Which operand's place the result takes**, the least first, and of
-    /// two alike the first picked, the body cut before its tools. A union or
+    /// **Which operand's place the result takes**, the least first. A union or
     /// an intersection has no first operand, so one that the product lists
     /// itself gives its place; what is cut is the body cut, however the
-    /// product shows it.
+    /// product shows it. [`Self::written`] says which of those alike does.
     fn rank(&self, seen: Seen) -> u8 {
         match (self.makes, seen) {
             (Makes::Joined | Makes::Shared, Seen::Itself) => 0,
@@ -1456,12 +1486,17 @@ impl Planning<'_> {
         })
     }
 
+    /// **What the lists become, and whose place the result takes in them**,
+    /// which the order of the picks does not say. Of the operands of the best
+    /// [`Self::rank`], one whose place can be written; of those, one that no
+    /// other stands in every list of, and in more, so that the fewest lists
+    /// lose a body; and then the one made first in the document.
     fn written(&self) -> Result<Plan, Held> {
         let doc = self.doc;
         if let Some(held) = self.cuts_away() {
             return Err(held);
         }
-        let mut changes = self.changes();
+        let changes = self.changes();
         let slot = doc
             .product()
             .map(|var| Entry::of(doc, var))
@@ -1498,7 +1533,35 @@ impl Planning<'_> {
             }
         }
 
-        let stands = self.stands(&changes, slot.as_ref());
+        let places = self.places(&changes, slot.as_ref());
+        let mut refused = None;
+        let mut plans: Vec<(&BTreeSet<RecipeNodeId>, Plan)> = Vec::new();
+        for (body, lists) in &places {
+            match self.placed(changes.clone(), slot.as_ref(), Some(*body)) {
+                Ok(plan) => plans.push((lists, plan)),
+                Err(held) => refused = refused.or(Some(held)),
+            }
+        }
+        let widest = plans.iter().position(|(lists, _)| {
+            let wider = |other: &BTreeSet<_>| other.is_superset(lists) && other != *lists;
+            !plans.iter().any(|(other, _)| wider(other))
+        });
+        match (widest, refused) {
+            (Some(at), _) => Ok(plans.swap_remove(at).1),
+            (None, Some(held)) => Err(held),
+            // No list shows an operand.
+            (None, None) => self.placed(changes, slot.as_ref(), None),
+        }
+    }
+
+    /// What the lists become where the result takes the place of `stands`.
+    fn placed(
+        &self,
+        mut changes: BTreeMap<RecipeNodeId, Vec<Read>>,
+        slot: Option<&Entry>,
+        stands: Option<Body>,
+    ) -> Result<Plan, Held> {
+        let doc = self.doc;
         let becomes = |list, entry: &Entry, given: &mut bool| -> Vec<Piece> {
             if self.nested.contains(&list) {
                 return Vec::new();
@@ -1607,9 +1670,9 @@ impl Planning<'_> {
         }
         Ok(Plan {
             slot: slot.map(|entry| {
-                let left = left(doc, RecipeNodeId::WORLD, &entry, &self.taken);
+                let left = left(doc, RecipeNodeId::WORLD, entry, &self.taken);
                 let left = left.into_iter().flatten().map(Piece::Kept);
-                let becomes = becomes(RecipeNodeId::WORLD, &entry, &mut false);
+                let becomes = becomes(RecipeNodeId::WORLD, entry, &mut false);
                 left.chain(becomes).collect()
             }),
             lists,
