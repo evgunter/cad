@@ -75,19 +75,24 @@
 //! (`work/boxfinish/a-tie-between-two-feet-hands-on-one-branchs-parameter-with-a-reach-that-misses-the-other.md`).
 //!
 //! **On the carrier** is decided on the foot's gap, zero in the band
-//! (`CarrierRead::Gap`). On a line and a circle, where the foot is the
-//! nearest point ([`Foot::nearest`]), it is decided on the exact distance
-//! too, over a box where the gap is undecided and its enclosure reaches the
-//! zero ([`geom_core::Indeterminate::encloses_a_zero`]): the two are one
-//! number at every member, and either can be the one that is shown zero (a
-//! circle's foot goes through its angle and back, its distance through a
-//! root). A gap that is decided, that lies in the band at a point scalar,
-//! or that is no number leaves the distance no parameter to answer at (a
-//! seed many turns away names a point its own rounding off). **Off the
-//! carrier** is decided only on a lower bound on the point's distance from
-//! the whole carrier, past the band (`CarrierRead::Clear`), so a poor foot
-//! can cost an escalation but never a wrong `Off`. The lower bound, per
-//! kind:
+//! (`CarrierRead::Gap`), for every candidate the foot's check admits, and
+//! undecided where the nearest and the farthest do not agree.
+//!
+//! A line's and a circle's foot is the nearest point ([`Foot::nearest`]) and
+//! has no other candidate, so at a point scalar its gap is one number. On
+//! these two kinds the exact distance is read too, over a box where the gap
+//! is undecided and its enclosure reaches the zero
+//! ([`geom_core::Indeterminate::encloses_a_zero`]): the two are one number at
+//! every member, and either can be the one that is shown zero (a circle's
+//! foot goes through its angle and back, its distance through a root). A gap
+//! that is decided, that lies in the band at a point scalar, or that is no
+//! number leaves the distance no parameter to answer at (a seed many turns
+//! away names a point its own rounding off).
+//!
+//! **Off the carrier** is decided only on a lower bound on the point's
+//! distance from the whole carrier, past the band (`CarrierRead::Clear`), so
+//! a poor foot can cost an escalation but never a wrong `Off`. The lower
+//! bound, per kind:
 //!
 //! - a line and a circle: the exact distance;
 //! - an ellipse: `2|F|/(g + √(g² + 4|F|/s²))` in its plane, with the
@@ -518,9 +523,11 @@ impl Unread {
 
     /// Whether this is a gap left undecided over an enclosure that holds
     /// distances in the band's zero ([`Indeterminate::encloses_a_zero`]).
-    /// A gap past the band, one in it at a point scalar, and one that is no
-    /// number are not: the point at the foot's parameter is not known to be
-    /// anywhere within the zero.
+    /// A gap past the band, one read alone in it at a point scalar, and one
+    /// that is no number are not: the point at the foot's parameter is not
+    /// known to be anywhere within the zero. A gap read over a reach is an
+    /// enclosure at a point scalar too, but a foot with a nearest point
+    /// ([`Curve3::foot_is_nearest`]) has none.
     fn may_be_zero(&self) -> bool {
         matches!(self, Self::Reading(Err(CarrierEscalation::Gap(gap))) if gap.encloses_a_zero())
     }
@@ -726,7 +733,9 @@ pub enum CarrierRefusal {
 /// How the band escalated a carrier reading ([`CarrierRefusal::Escalated`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum CarrierEscalation {
-    /// The point's gap at its foot fell in the band (`CarrierRead::Gap`).
+    /// The point's gap at its foot was not decided (`CarrierRead::Gap`): it
+    /// fell in the band, or the candidates the foot's check admits do not
+    /// agree on it, the margin then running from the nearest to the farthest.
     Gap(Indeterminate),
     /// Any other decision the answer rests on fell in the band's gap.
     InBand(Indeterminate),

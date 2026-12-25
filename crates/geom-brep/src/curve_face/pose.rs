@@ -14,7 +14,7 @@
 //!
 //! - **`Lies` is the within-band reader's** ([`crate::within_band`]),
 //!   reached through the scalar's value channel
-//!   ([`crate::ScalarLanes::within_band`]). A rung that reads the span on
+//!   ([`crate::ValueLanes::within_band`]). A rung that reads the span on
 //!   the surface hands it to the reader, and an arm with no rung that
 //!   excludes `Lies` (a definite discriminant, a definite swing, a
 //!   definite second harmonic) asks the reader before it answers
@@ -463,20 +463,19 @@ pub(super) fn posed<T: ScalarLanes>(
         let _ = clear.rests();
         return (Ok(Pose::Apart), Cull(None));
     }
-    let (read, record) = geom_core::k_stats::detached(|| arm(span, surface, way, band));
-    if matches!(read, Ok(Pose::Apart)) && record.recorded().escalations.is_empty() {
+    let read = geom_core::k_stats::sealed(|| arm(span, surface, way, band));
+    if matches!(read.look(), Ok(Pose::Apart)) && read.recorded().escalations.is_empty() {
         // Spliced under a step and not dropped, so that the rungs' K samples
         // still reach the sink.
-        geom_core::k_stats::step(
+        let read = geom_core::k_stats::step(
             "the rungs show the span apart, which the record says once",
-            || geom_core::k_stats::splice(record),
-            |()| true,
+            || read.splice(),
+            |_| true,
         );
         geom_core::k_stats::answered(EdgeFacePose::Clearance, Sign::Positive);
         return (read, Cull(None));
     }
-    geom_core::k_stats::splice(record);
-    (read, Cull(Some(clear)))
+    (read.splice(), Cull(Some(clear)))
 }
 
 /// **The ball cull where it did not show the conic clear** ([`culled`]):

@@ -129,7 +129,7 @@ fn probe_census_pair_e2e() {
                     // The margin is developer detail: it survives in the
                     // payload, and the sentence says what it means.
                     assert!(
-                        msg.contains("whether two parts of the body touch is undecided"),
+                        msg.contains("of the body lie against each other is undecided"),
                         "{msg}"
                     );
                     assert!(

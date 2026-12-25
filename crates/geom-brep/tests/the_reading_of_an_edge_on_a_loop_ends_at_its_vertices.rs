@@ -29,7 +29,7 @@ fn the_reading_of_an_edge_on_a_loop_ends_at_its_vertices() {
             let carrier = Curve3::Periodic(Arc::new(c.clone()));
             let (start, end) = (carrier.eval(t0), carrier.eval(t1));
             let spec = EdgeCurveSpec {
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: t0,
                 param_end: t1,
                 description: EdgeDescriptionSpec::chart(SurfaceKey::default()),

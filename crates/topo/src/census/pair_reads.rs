@@ -1,6 +1,6 @@
 //! What the pair sweeps hand back, and the one door they hand it through.
 
-use super::UnreadPass;
+use super::{PairFindings, UnreadPass};
 use crate::entity::EntityId;
 use crate::validate::ValidationError;
 use geom_core::k_stats::{CandidateRead, SearchSite, read_candidate};
@@ -46,13 +46,14 @@ impl PairReads {
     }
 
     /// **One pair's reading**, as a candidate of its search
-    /// ([`read_candidate`]), `cell` one of its two; whether it found
-    /// anything, a finding held or answered for included.
+    /// ([`read_candidate`]). `cells` are its two, which an escalation of the
+    /// reading names. Returns whether it found anything, a finding held or
+    /// answered for included.
     pub(super) fn pair(
         &mut self,
-        cell: EntityId,
+        cells: (EntityId, EntityId),
         (site, pair): (SearchSite, [usize; 2]),
-        read: impl FnOnce(&mut Vec<ValidationError>, &mut UnreadPass) -> CandidateRead,
+        read: impl FnOnce(&mut PairFindings, &mut UnreadPass) -> CandidateRead,
     ) -> bool {
         let Self {
             findings,
@@ -63,11 +64,17 @@ impl PairReads {
             findings.len() + pass.answered.len() + pass.held.len()
         };
         let before = size(findings, pass);
-        let read = |findings: &mut _, pass: &mut _| {
-            read_candidate(site, pair, || {
-                let came = read(findings, pass);
+        let read = |findings: &mut Vec<_>, pass: &mut UnreadPass| {
+            let mut found = PairFindings::of(cells.0, cells.1);
+            let came = read_candidate(site, pair, || {
+                let came = read(&mut found, pass);
                 (came, came)
-            })
+            });
+            findings.extend(found);
+            // An unread pair is one finding however many touches of its
+            // cells it answers for, each a pair of its own.
+            findings.extend(pass.answer.take().filter(|e| !findings.contains(e)));
+            came
         };
         let Some(unclean) = unclean else {
             let _named = read(findings, pass);
@@ -78,7 +85,7 @@ impl PairReads {
         let undecided = !scope.finish().escalations.is_empty();
         let found = size(findings, pass) > before;
         if found || undecided || came != CandidateRead::Clear {
-            unclean.push(cell);
+            unclean.push(cells.0);
         }
         found
     }

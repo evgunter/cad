@@ -20,7 +20,7 @@ crosses". Below the document, `topo::splitting::split` answers all six.
 
 **Why** (read, not traced). The plane touches the rim at one point, so the split
 divides the rim there and both pieces lie on one side.
-`editor-core/src/names/emit_topo.rs` `split_sense` (line 1492) takes the vertex
+`editor-core/src/names/emit_topo.rs` `crossing_sense` takes the vertex
 for a crossing, whose half holds one piece that enters or leaves it. This half
 holds two.
 

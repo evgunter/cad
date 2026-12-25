@@ -122,6 +122,13 @@ impl<T: Real> RegionPiece<T> {
     pub fn cover(cover: Cover<T>) -> Self {
         Self(Piece::Cover(cover))
     }
+
+    /// Whether the piece is a point, at which [`PlaneGap::at`] measures the
+    /// gap; over a cover it bounds the gap from above.
+    #[must_use]
+    pub fn is_point(&self) -> bool {
+        matches!(self.0, Piece::Point(_))
+    }
 }
 
 /// **The faces a verdict is read over, as their region's pieces**: per
