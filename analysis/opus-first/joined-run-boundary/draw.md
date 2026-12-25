@@ -16,3 +16,5 @@
   - Third fix pass briefed 10:28Z.
   - Third fix pass's code frozen at `741e7e6c069` (pushed 13:44Z); the second reviewer's narrow confirmation of its two MAJORs dispatched 13:50Z, before the lane's own report.
   - Third fix pass 10:28Z to 14:11Z, at `97b93e1ee77`.
+  - Narrow confirmation by the second reviewer on `741e7e6c069`, 13:49Z to 15:05Z (`confirmation-2.md`): NOT CONFIRMED on one of the two (`dives_in`, two MAJORs of one cause); the other holds. Output 35,055; cache write 409,046; cache read 8,809,135; input 39.
+  - Fourth fix pass briefed 15:07Z.
