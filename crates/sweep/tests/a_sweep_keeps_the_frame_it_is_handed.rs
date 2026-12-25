@@ -1223,10 +1223,9 @@ fn a_slab_along_a_boxed_vector_normal_to_a_tilted_plane_stores_exact_walls() {
 ///
 /// At ε 1e-6, and at no smaller ε that the suites run, it is also the
 /// guard on what a line's end against a plane is decided by
-/// (`geom_brep`'s `within_band`), and a corner and an edge against their
-/// face's plane, which the body's finish asks (`distance_from_plane`):
-/// a strut's height over its wall is proved zero, and its magnitude is not,
-/// so the box is refused where the magnitude is what is decided.
+/// (`geom_brep`'s `within_band`): a strut's height over its wall is proved
+/// zero, and its magnitude is not, so the box is refused where the
+/// magnitude is what is decided.
 #[test]
 fn a_leaning_vector_over_a_boxed_rise_on_a_tilted_plane_stores_its_tilt_and_no_more() {
     let (lo, hi) = (0.95, 1.05);
@@ -1259,6 +1258,26 @@ fn a_leaning_vector_over_a_boxed_rise_on_a_tilted_plane_stores_its_tilt_and_no_m
                 assert_encloses(&format!("{what} strut"), strut, &pick(2), (0.0, 0.0));
             }
         }
+    });
+}
+
+/// **A slab along that vector finishes**: each corner and each edge is
+/// read on its own flat faces. A strut's height over its wall is proved
+/// zero, and its size is not. Red at ε 1e-6, and at no smaller ε that the
+/// suites run, where a corner or an edge is decided by the size
+/// (`geom_brep`'s `distance_from_plane`).
+#[test]
+fn a_slab_leaning_over_a_boxed_rise_on_a_tilted_plane_finishes() {
+    in_session(|| {
+        let v = Vec3::new(lit(0.5 * tol().eps()), lit(0.0), boxed(0x9f2, 0.999, 1.001));
+        let plane = tilted::<S>();
+        let v = plane.frame().transform_vec(v);
+        // The skew quad's hole, wound as an outline. The size is decided at the
+        // outer quad's own corners, and not at these.
+        let corners = SKEW[1].iter().rev().map(|&(x, y)| (p(x, y), S::zero()));
+        let profile = Profile::new(plane, vec![bulge_loop(corners.collect())]);
+        let profile = profile.validate(tol()).expect("a quad");
+        let slab = extrude(&profile, Extrusion::Vector(v), tol()).expect("the box builds");
         topo::take::<S>(&std::sync::Arc::new(slab.body), tol())
             .unwrap_or_else(|e| panic!("every corner and edge stands on its faces: {e:?}"));
     });
