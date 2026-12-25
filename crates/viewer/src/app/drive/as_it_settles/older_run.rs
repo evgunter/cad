@@ -166,3 +166,38 @@ fn a_run_of_a_drag_given_up_fills_nothing_in() {
     bench.frames(2);
     assert_eq!(second.ends(&mut bench), Landing::Stale);
 }
+
+/// **A body that is right is plain while another is dragged**, though it was
+/// shaded when that drag began, and its new body came with a run that a move
+/// replaced. *Red if* the landed run is the replaced one, which does not say
+/// whether the document's own has the body.
+#[test]
+fn a_right_body_loses_its_shade_in_a_drag_of_another() {
+    let mut bench = Bench::at_rest();
+    bench.paced.finishes();
+    bench.paced.hold(Some(bench.height));
+    bench.ops(vec![SessionOp::SetSlot {
+        node: bench.height,
+        slot: SlotId::Distance,
+        value: crate::props::SlotValue::Continuous(0.015),
+    }]);
+    bench.until_held();
+    bench.frames(PAST_A_GLANCE);
+    let marked = |bench: &Bench, node| bench.driver.app.drawn.marked().contains(&node);
+    assert!(marked(&bench, bench.block), "the premise");
+    bench.begins();
+    for step in 0..PAST_A_GLANCE {
+        bench.ops(vec![SessionOp::PreviewGesture {
+            node: bench.plate,
+            slot: SlotId::Distance,
+            value: 0.011 + 1e-4 * step as f64,
+        }]);
+        bench.paced.hold(Some(bench.cut));
+        bench.frames(1);
+        assert!(step < 2 || !marked(&bench, bench.block), "step {step}");
+    }
+    assert!(
+        bench.driver.session().busy(),
+        "the premise: it never paused"
+    );
+}

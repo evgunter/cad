@@ -239,10 +239,18 @@ pub trait EvalService {
     /// ([`EvalSeen::is_last`]) is always handed out, and nothing of the run
     /// or of an earlier one comes after it.
     ///
-    /// Before it, the last word of an earlier run may come, which a submit
-    /// stopped: what it had running when it was given up, finished, of its
-    /// own document.
+    /// Before it, the last word of an earlier run may come where the newest
+    /// has no state to hand out: what a run that a submit replaced finished,
+    /// of its own document.
     fn poll(&mut self) -> Option<EvalSeen>;
+
+    /// **The last word of an earlier run, beside a state of the newest one
+    /// that was just taken**: taken together, the newest says which nodes it
+    /// has and the earlier one fills in the others, in one landing's work.
+    /// What nobody takes here comes by [`Self::poll`].
+    fn beside(&mut self) -> Option<EvalSeen> {
+        None
+    }
 
     /// Whether the last word of the run submitted last is still to be
     /// taken.
@@ -2133,8 +2141,14 @@ mod threaded {
                 }
                 return None;
             }
+            (self.newest.as_ref())
+                .and_then(Going::on_the_way)
+                .or_else(|| self.replaced())
+        }
+
+        fn beside(&mut self) -> Option<EvalSeen> {
+            self.newest.as_ref()?;
             self.replaced()
-                .or_else(|| self.newest.as_ref().and_then(Going::on_the_way))
         }
 
         fn busy(&self) -> bool {

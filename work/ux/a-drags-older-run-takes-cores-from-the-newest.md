@@ -4,7 +4,7 @@ kind: issue
 title: After the last move of a drag, the older run still going shares the cores with the newest
 status: open
 opened: 2026-12-25
-priority: P3
+priority: P2
 ---
 
 ## What a person sees
@@ -15,7 +15,7 @@ rests, that older run may still be in a step, and the newest one's picture
 may come a little later for it. From the last move to its picture, median
 and spread of 9, release build, 4 cores:
 
-| Document | whole runs dropped, as before | the older run goes on |
+| Document | every older run given up | the oldest goes on |
 |---|---|---|
 | 40 blocks and a bored 100-gon | 95 ms (84 to 105) | 108 ms (87 to 116) |
 | 40 blocks and a bored 400-gon | 504 ms (471 to 816) | 720 ms (471 to 876) |
@@ -25,6 +25,11 @@ and spread of 9, release build, 4 cores:
 
 The spreads overlap in each, and four of the five medians are higher by 13%
 or more, so there is probably a cost and its size is not known.
+`app::drive::drag_rate` (`crates/viewer`) takes these figures.
+
+It is P2: the design that both designers agreed on has the older chain never
+delay the newer one (`a-copy-trails-its-body-by-an-edit-during-a-drag`), and
+the wait at rest is the answer to where the person let the body stand.
 
 ## What would help
 

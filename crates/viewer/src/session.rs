@@ -3692,6 +3692,13 @@ impl DocSession {
             }
         }
         self.land_part_way();
+        // Behind the document's own run, which has just landed: before that
+        // there is nothing for it to fill in.
+        while self.landed_generation() == Some(self.generation)
+            && let Some(seen) = self.eval.beside()
+        {
+            landings.push(self.land(seen));
+        }
         let stands = match (&before.0, &self.derived.landed) {
             (Some(before), Some(landed)) => Arc::ptr_eq(before, landed),
             (before, landed) => before.is_none() && landed.is_none(),

@@ -581,6 +581,7 @@ changes the rule above.
 | `app::drive::as_it_settles::older_run` | tests of what a run of a drag that ends behind a newer one gives the picture |
 | `app::drive::as_it_settles::loft` | tests of the loft tool while one of its sections is worked out |
 | `app::drive::as_it_settles::which_run` | tests of which run a pick, a tool and a mark are read against |
+| `app::drive::drag_rate` | a measurement, run by hand: the pictures that a drag draws, and how long the last one takes |
 | `app::dropped` | a file dropped on the window, which is **Open…** by another door |
 | `app::keys` | the toolbar's controls by keyboard: the table of the keys, and their reader |
 | `app::leave` | the one way in which anything takes the document away, and the question before it loses work |
@@ -854,6 +855,15 @@ last, which is mostly the one drawn. So where a preview replaces a preview,
 the oldest run that has not ended goes on beside the newest, and only those
 between them are given up. It is given up when the newest ends. Any other
 request gives up every run before it, since nobody waits for those.
+The older run may not delay the newer one. *Not yet:* the two share the
+cores, so the last move's picture may come later for it
+(`work/ux/a-drags-older-run-takes-cores-from-the-newest.md`).
+
+A frame takes the newest run's state first and then what an earlier run
+finished, beside it (`EvalService::beside`). So the landed run is the
+document's own wherever that has a state, and it says itself which nodes are
+still owed: a body that is right is not marked, though a replaced run brought
+it.
 
 **A landing costs the window's thread what it changed.** The replaced run
 and index are freed on a thread of their own (`evalseam::Retired`): each
