@@ -1281,6 +1281,21 @@ impl SeatHold {
         }
     }
 
+    /// The one entity given, by name, and the drawn body it is on, where
+    /// that is known.
+    fn drawn(&self) -> Option<(&StableName, DrawnBody)> {
+        match self {
+            Self::Picked(held, _) => Some((held.pick().name(), held.pick().on())),
+            Self::Written(_, SeatReads::Entities(names, SeatOn::Body(on), _), _) => {
+                match &names[..] {
+                    [name] => Some((name, *on)),
+                    _ => None,
+                }
+            }
+            Self::Written(..) => None,
+        }
+    }
+
     /// The seat of a mate of `kind` it is at: the one it was given at in a
     /// mate of that kind, else the one its entity fills.
     fn seat_in(&self, kind: VarKind, entity: EntityKind) -> MateSeat {
@@ -1577,6 +1592,32 @@ impl<'r> MateSideView<'r> {
             MateSeat::Line
         } else {
             own
+        }
+    }
+
+    /// **Why the two entities a flag's or a pivot's side holds make no such
+    /// pose together**, as the evaluator says it
+    /// ([`pncad::select::entity_pose_beside`]); `None` where they make one,
+    /// where the side is not two entities, and for a refusal that is not
+    /// about the pair, which is the door's to say.
+    fn none_beside(
+        self,
+        (ev, tol): (&Evaluation<f64>, Tol),
+    ) -> Option<Box<pncad::document::NodeErrorKind>> {
+        use pncad::document::NodeErrorKind as Why;
+        let &[first, second] = self.seats() else {
+            return None;
+        };
+        let drawn = |seat| {
+            let (name, on) = self.seat(seat)?.drawn()?;
+            Some((crate::marks::named_at(ev, on)?, name))
+        };
+        let read = [drawn(first)?, drawn(second)?];
+        match pncad::select::entity_pose_beside(ev, read, self.kind, tol) {
+            Ok(Err(why @ (Why::PoseRead { .. } | Why::PoseDegenerate { .. }))) => {
+                Some(Box::new(why))
+            }
+            _ => None,
         }
     }
 
@@ -3076,6 +3117,17 @@ pub enum PlacementError {
         /// that is why.
         failed: Option<crate::nodes::Named>,
     },
+    /// The two entities given a flag's or a pivot's side make no such pose
+    /// together, as the evaluator refuses it: an edge or a corner that is
+    /// none of the face's, or two parallel faces.
+    NoneBeside {
+        /// The row, 0-based.
+        row: usize,
+        /// Which side.
+        side: MateSide,
+        /// The evaluator's refusal.
+        why: Box<pncad::document::NodeErrorKind>,
+    },
     /// A pick is on a node the document no longer holds: the survival
     /// step ([`PlacementEditor::reconcile`]) has not emptied its seat yet.
     PickGone {
@@ -3200,6 +3252,9 @@ impl core::fmt::Display for PlacementError {
                     None => Ok(()),
                 }
             }
+            Self::NoneBeside { row, side, why } => {
+                write!(f, "mate {}'s {}: {why}", row + 1, side.name())
+            }
             Self::PickGone { side, node } => write!(
                 f,
                 "the {} pick is on {node}, which the document no longer holds",
@@ -3284,6 +3339,7 @@ impl PlacementError {
             unspoken @ (Self::NoDoor
             | Self::SeatEmpty { .. }
             | Self::KindDoesNotRead { .. }
+            | Self::NoneBeside { .. }
             | Self::NotAMate { .. }
             | Self::KindNotOffered { .. }
             | Self::NoSense { .. }
@@ -5246,6 +5302,9 @@ impl PlacementEditor {
         }
         let kind = clicked.starts(self.chosen);
         self.make(Some(doc), Change::Pick(pick, kind));
+        if let Some((doc, ev)) = landed {
+            self.read_carriers(doc, ev);
+        }
         None
     }
 
@@ -6388,11 +6447,12 @@ impl PlacementEditor {
     /// bundle wrote them, `to` in the row's sense.
     fn row_mate(
         doc: &Doc<ProfileProgram>,
-        ev: Option<&Evaluation<f64>>,
+        landed: Option<(&Evaluation<f64>, Tol)>,
         (at, row): (usize, &MateRow),
         placement: RecipeNodeId,
         datum: bool,
     ) -> Result<ProposedMate, PlacementError> {
+        let ev = landed.map(|(ev, _)| ev);
         let sided = |side: MateSide| -> Result<(RoleRead<Operand>, Vec<SitedRef>), PlacementError> {
             let drafted = row.side(side);
             if let Some((written, unslid)) = drafted.written() {
@@ -6537,6 +6597,10 @@ impl PlacementEditor {
                 sites.extend(site);
                 reads.push(reading.side(read));
             }
+            if let Some(why) = landed.and_then(|landed| drafted.none_beside(landed)) {
+                let row = at;
+                return Err(PlacementError::NoneBeside { row, side, why });
+            }
             let read = composed(row.kind, reads);
             let read = if flip { turned_over(read) } else { read };
             let read = match (side, row.offset(), offset_role(row.kind)) {
@@ -6636,7 +6700,13 @@ impl PlacementEditor {
         let mut mates = live
             .iter()
             .map(|&(at, row)| {
-                Self::row_mate(doc, Some(ev), (at, row), draft.door.placement, draft.datum)
+                Self::row_mate(
+                    doc,
+                    Some((ev, tol)),
+                    (at, row),
+                    draft.door.placement,
+                    draft.datum,
+                )
             })
             .collect::<Result<Vec<_>, _>>()?;
         // A loaded value struck for reading another space is no longer
@@ -6897,7 +6967,7 @@ fn opening_senses(
         let read = |at: usize, row: &MateRow| {
             let mate = PlacementEditor::row_mate(
                 doc,
-                Some(ev),
+                Some((ev, tol)),
                 (at, row),
                 draft.door.placement,
                 draft.datum,

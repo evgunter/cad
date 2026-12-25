@@ -9,13 +9,13 @@
 
 use pncad::document::pose::{PoseDef, PoseValue, RoleRead};
 use pncad::document::{
-    AuthoredNode, Constraint, ConstraintKind, Coord, Dimension, Formula, Mate, MateSense, MateSide,
-    Node, Operand, Placed, RecipeNodeId, Sensed, VarKind,
+    AuthoredNode, Constraint, ConstraintKind, Coord, Dimension, Formula, Mate, MateSense, Node,
+    Operand, Placed, RecipeNodeId, Sensed, VarKind,
 };
 use pncad::geom_core::Tol;
 use pncad::geom_core::linalg::{Affine3, Point3, Vec3};
 use pncad::prelude::StableName;
-use viewer::placement::{MatePick, PlacementEditor, PlacementError};
+use viewer::placement::{MatePick, PlacementEditor};
 use viewer::session::{DocSession, EdgeSelection, FaceSelection, SessionOp, VertexSelection};
 use viewer::test_support::{
     MATING_AT, MATING_HEIGHT, TUBE_RADII, block_section, len, tube_section, two_mating_bodies,
@@ -237,7 +237,8 @@ impl Scene {
         tool.door().expect("open").base.constraints.clone()
     }
 
-    /// The one mate of the bundle and the freedoms beside it.
+    /// The one mate of the bundle, its sides as written, and the freedoms
+    /// beside it.
     fn one_mate(&self) -> (Mate<Formula>, Vec<Coord<Operand>>) {
         let bundle = self.bundle();
         let mates: Vec<_> = bundle.iter().filter_map(Constraint::mate).collect();
@@ -245,7 +246,17 @@ impl Scene {
             panic!("one mate: {mates:?}")
         };
         let values = bundle.iter().filter_map(Constraint::value);
-        (mate.clone(), values.map(|v| v.coord.clone()).collect())
+        let doc = self.session.committed_doc();
+        let written = |side: &RoleRead<Operand>| RoleRead {
+            read: viewer::placement::written_side(doc, &side.read),
+            role: side.role,
+        };
+        let mate = Mate {
+            on: written(&mate.on),
+            to: written(&mate.to),
+            sensed: mate.sensed,
+        };
+        (mate, values.map(|v| v.coord.clone()).collect())
     }
 
     /// The bundle written straight to the document, with zero for each
@@ -387,8 +398,7 @@ fn two_faces_on_each_part_are_a_flag_cut_from_two_planes() {
     flush_on_the_plate(&scene, "two faces");
     let (mate, values) = scene.one_mate();
     assert_eq!(values, [Coord::Slide(None)]);
-    let doc = scene.session.committed_doc();
-    let on = viewer::placement::written_side(doc, &mate.on.read);
+    let on = mate.on.read;
     assert!(
         matches!(&on, Operand::Pose(def) if matches!(**def, PoseDef::Cut { .. })),
         "{on:?}"
@@ -541,10 +551,7 @@ fn what_a_flag_or_a_pivot_does_not_read_holds_the_draft() {
     );
     assert!(!scene.offered(&mut tool), "the edge is not of the face");
     let said = tool.pending().expect("held").to_string();
-    assert!(
-        said.contains("not an edge of the face") || said.contains("edge"),
-        "{said}"
-    );
+    assert!(said.contains("the edge does not bound the face"), "{said}");
 
     let picks = vec![scene.front_edge(RIGHT, 0.0), scene.front_edge(LEFT, TOP)];
     let mut tool = scene.picked(VarKind::Pivot, picks);
@@ -552,18 +559,10 @@ fn what_a_flag_or_a_pivot_does_not_read_holds_the_draft() {
         scene.session.committed_doc(),
         scene.session.landed_pair().expect("landed"),
     );
-    let (doc, ev) = scene.session.landed_pair().expect("landed");
-    let refused = tool.proposal(doc, ev, scene.session.tol());
-    assert!(
-        matches!(
-            refused,
-            Err(PlacementError::KindDoesNotRead {
-                kind: VarKind::Pivot,
-                side: MateSide::On,
-                ..
-            })
-        ),
-        "{refused:?}"
+    assert!(tool.incomplete(0), "it waits for its picks");
+    assert_eq!(
+        tool.let_go(0).as_deref(),
+        Some("a pivot mate cannot read the two straight edges it held")
     );
     assert!(!scene.offered(&mut tool));
     assert_eq!(scene.bundle(), before, "and nothing is written");
