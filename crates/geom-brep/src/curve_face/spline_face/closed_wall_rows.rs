@@ -98,6 +98,22 @@ fn drop_with_a_corner() -> Vec<(f64, f64)> {
     ]
 }
 
+/// A closed ring that runs straight through its seam at `(1, 0)`, its
+/// control points where the chart is linear over the first span and the
+/// last: a box there of any size proves a crossing it holds inside it.
+fn ring_flat_at_its_seam() -> Vec<(f64, f64)> {
+    vec![
+        (1.0, 0.0),
+        (1.0, 0.2),
+        (1.0, 0.6),
+        (-1.0, 0.6),
+        (-1.0, -0.6),
+        (1.0, -0.6),
+        (1.0, -0.2),
+        (1.0, 0.0),
+    ]
+}
+
 fn read(
     carrier: &Curve3<f64>,
     params: (f64, f64),
@@ -256,13 +272,15 @@ fn a_wall_is_read_across_its_seam_where_its_rows_agree_to_the_band() {
     let l = outward(0, 0.0, 0.0);
     for along in [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()] {
         for by in [0.5 * e, -0.5 * e] {
-            let chart = raised(&ring(), along * by, 1.0);
-            for off in [0.0, 0.2 * e, -0.2 * e, 0.4 * e, -0.4 * e, 0.8 * e, -0.8 * e] {
-                one(
-                    &read(&outward(0, off, 0.0), (0.0, 1.0), &chart),
-                    &chart,
-                    &format!("a gap of {:?}, {off:e} off", along * by),
-                );
+            for (ring, name) in [(ring(), "round"), (ring_flat_at_its_seam(), "flat")] {
+                let chart = raised(&ring, along * by, 1.0);
+                for off in [0.0, 0.2 * e, -0.2 * e, 0.4 * e, -0.4 * e, 0.8 * e, -0.8 * e] {
+                    one(
+                        &read(&outward(0, off, 0.0), (0.0, 1.0), &chart),
+                        &chart,
+                        &format!("{name}, a gap of {:?}, {off:e} off", along * by),
+                    );
+                }
             }
         }
         let apart = raised(&ring(), along * (3.0 * e), 1.0);
@@ -305,8 +323,12 @@ fn a_touch_on_the_seam_refuses() {
 fn a_box_across_the_seam_holds_every_partial_on_both_sides() {
     let ring = drop_with_a_corner();
     let spans = f64::from(u32::try_from(ring.len() - 2).unwrap());
-    for by in [0.9 * band().zero(), -0.9 * band().zero()] {
-        let chart = raised(&ring, Vec3::unit_y() * by, 1.0);
+    let g = 0.9 * band().zero();
+    for gap in [Vec3::unit_x(), Vec3::unit_y()]
+        .map(|d| [d * g, d * -g])
+        .concat()
+    {
+        let chart = raised(&ring, gap, 1.0);
         let wall = ClosedIn::of(&chart, band()).closed(&chart).unwrap();
         let curve = outward(0, 0.0, 0.0);
         let carrier = super::SpanCarrier::of(&curve);
@@ -330,10 +352,10 @@ fn a_box_across_the_seam_holds_every_partial_on_both_sides() {
                     let du = run * (2.0 * spans);
                     for (row, d) in j.iter().zip([du.x, du.y, du.z]) {
                         let ends = row[1].ends().unwrap();
-                        let slack = 1e-2 * by.abs();
+                        let slack = 1e-2 * g;
                         assert!(
                             ends.lo() - slack <= -d && -d <= ends.hi() + slack,
-                            "round {at}, a gap of {by:e}: {d:e} outside {ends:?}"
+                            "round {at}, a gap of {gap:?}: {d:e} outside {ends:?}"
                         );
                     }
                 }

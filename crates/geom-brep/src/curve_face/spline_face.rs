@@ -403,12 +403,16 @@ impl ClosedIn {
     /// Those of `chart`, decided at `band`.
     #[must_use]
     pub fn of<T: Decide>(chart: &NurbsSurface<T>, band: Band) -> Self {
-        let weights = chart.weights_f64_interim();
+        let weights = chart.weights();
+        let alike = |a: T, b: T| {
+            let ends = |w: T| w.structure_ends().map(Ends::pair);
+            ends(a).is_some_and(|a| ends(b) == Some(a))
+        };
         Self([ChartAxis::U, ChartAxis::V].map(|channel| {
             spline_net_closes(chart, channel, band)
                 && seam_rows(chart, channel)
                     .into_iter()
-                    .all(|(a, b)| weights[a] == weights[b])
+                    .all(|(a, b)| alike(weights[a], weights[b]))
         }))
     }
 
