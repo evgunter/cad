@@ -1241,13 +1241,15 @@ fn a_record_of_an_edge_in_band_beneath_its_face_is_refused_in_band() {
 /// **A record that an edge touching a face at a point lies in it is stale, and
 /// not in band**: a ridge stands on a brick's top, or half a zero band over or
 /// beneath it, and leaves the top, steeply or at a slight angle, up or down, with
-/// its foot well inside the top, on its side `x = 1` or beside that side in its
-/// band, along the side or a few degrees off it. The carry asks this of
+/// its foot well inside the top or on its side `x = 1`, along the side or a few
+/// degrees off it. The carry asks this of
 /// edges that only touch a face, and refuses the operation where it isn't
 /// answered.
 ///
 /// Where the ridge goes out over a second side in band of the plane, whether it
-/// rests from side to side is in band, and its record is refused so.
+/// rests from side to side is in band, and its record is refused so. So is one
+/// of a ridge with its foot beside the side in its band: whether the side cuts
+/// it is not decided.
 ///
 /// Red where such an edge is asked how long it stays near the plane, or where
 /// what is near it lies, and not whether it is on the plane at both ends of
@@ -1286,7 +1288,6 @@ fn a_record_that_an_edge_touching_a_face_at_a_point_lies_in_it_is_stale() {
         (0.21, (1.0, 0.0), inside),
         (0.98, (-1.0, 0.0), (0.0, 0.0)),
         (0.3, (-1.0, 0.0), (0.0, 0.5)),
-        (0.98, (0.1, 1.0), (-5.0 * zero, 0.0)),
         (0.05, (0.0, 1.0), (0.0, 0.0)),
         (-0.05, (0.0, 1.0), (0.0, 0.0)),
         (0.03, (0.3, 1.0), (0.0, 0.0)),
@@ -1307,6 +1308,8 @@ fn a_record_that_an_edge_touching_a_face_at_a_point_lies_in_it_is_stale() {
         [true, false],
         "over the side"
     );
+    let beside = said(0.98, (0.1, 1.0), (-5.0 * zero, 0.0));
+    assert_eq!(beside, [false, true], "beside the side in its band");
     // From the side `x = 1` in, and out over the side `y = 1` where it is `up`
     // zero bands over the plane.
     let over_another = |up: f64| {

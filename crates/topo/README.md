@@ -243,11 +243,14 @@ of touch it is follows from the two cells.
 
   A straight edge in a plane, a cylinder or a cone is read in closed
   form: the whole edge is on the surface, and a piece of it is inside
-  the face. The edge has no normal of its own to face the other way, so
-  its side is its material wedge, which must lie clear of the face's
-  material. *Not yet*: a curved edge that lies in a face has no reading,
-  nor has the side of an edge whose own face is tangent to the other face
-  where one of the two is a cone
+  the face. Against a plane the edge may leave the surface past the
+  face, so long as it is on it at both ends of that piece. One that
+  leaves it over the face touches the face at a point, however slight
+  the angle, and is no curve touch. The edge has no normal of its own
+  to face the other way, so its side is its material wedge, which must
+  lie clear of the face's material. *Not yet*: a curved edge that lies
+  in a face has no reading, nor has the side of an edge whose own face
+  is tangent to the other face where one of the two is a cone
   (`work/heldrecords/a-curved-edge-lying-in-a-face-is-recorded-by-its-ends-alone.md`,
   `work/heldrecords/a-recorded-tangency-past-the-certifiers-set-is-held-on-its-citation.md`).
 - **A point touch** is two cells whose insides meet at separate points
