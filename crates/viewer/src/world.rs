@@ -472,7 +472,7 @@ impl Shown {
 /// **Whether `run`, a run as far as it has got, has no result for `node`
 /// yet.** Never of a whole run, which holds one for every node.
 pub fn is_owed(run: &Evaluation<f64>, node: RecipeNodeId) -> bool {
-    // standing-read: admitted — asks only whether the run got to the node, never why it has no value
+    // Asks only whether the run got to the node, never why it has no value
     matches!(
         run.stand(node),
         Err(pncad::document::NodeStanding::NotAsked { .. })

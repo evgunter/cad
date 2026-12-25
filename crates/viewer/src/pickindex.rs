@@ -1712,7 +1712,6 @@ impl PickIndex {
                 news = false;
             }
             waiting.pop();
-            // standing-read: admitted — tessellated ahead of the walk that reads the refusal
             if NodePick::build_with(eval, next.node, next.body, delta, tol, memo).is_err() {
                 refused.insert(next.node);
             }

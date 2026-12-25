@@ -557,6 +557,7 @@ changes the rule above.
 | `app` | the app driver: owns `ViewerApp`, drives the frame |
 | `app::drawn` | what is drawn, as one value: the index, the run it is of, and what that run's checks said |
 | `app::drive` | the scripted driver: the whole app with no window, driven by label (behind `test-support`) |
+| `app::drive::as_it_settles` | tests of what the window shows while a run goes on, one operation of it held back |
 | `app::dropped` | a file dropped on the window, which is **Open…** by another door |
 | `app::keys` | the toolbar's controls by keyboard: the table of the keys, and their reader |
 | `app::leave` | the one way in which anything takes the document away, and the question before it loses work |

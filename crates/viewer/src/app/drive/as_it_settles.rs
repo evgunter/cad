@@ -1,6 +1,8 @@
 //! **Each result is shown as soon as it is worked out, and the last body of
 //! a node stands, faded, while it is worked out again** (GUI-DESIGN GQ2,
 //! GQ6), through the whole app, with one operation held back.
+//!
+//! Module kind: **driver** — tests of the app driver.
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 
 use std::collections::BTreeSet;
