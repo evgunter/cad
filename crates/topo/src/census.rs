@@ -15558,7 +15558,7 @@ fn confirm_edge_edge<T: geom::StoresFoot>(
         // could not show is the only one: the interiors meet, which is
         // all a record of them claims.
         Err(EdgesUnread::NotOne) => {}
-        Err(EdgesUnread::Finding(finding)) => errors.push(finding),
+        Err(EdgesUnread::Finding(finding)) => errors.push(*finding),
     }
 }
 
@@ -15903,12 +15903,11 @@ fn edges_meet<T: geom::StoresFoot>(
 
 /// The finding a lane that answered nothing pushed.
 fn first_finding(errors: PairFindings) -> EdgesUnread {
-    EdgesUnread::Finding(
-        errors
-            .into_iter()
-            .next()
-            .unwrap_or_else(|| unreachable!("a lane that answers nothing pushes its finding")),
-    )
+    let first = errors
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| unreachable!("a lane that answers nothing pushes its finding"));
+    EdgesUnread::Finding(Box::new(first))
 }
 
 /// **Whether two edges between the same two points are one path between
@@ -15996,7 +15995,7 @@ pub(crate) struct PointMeeting<T: Real> {
 pub(crate) enum EdgesUnread {
     /// A decision escalated, or an edge the lanes do not read: the
     /// finding, as a census pass reports it.
-    Finding(ValidationError),
+    Finding(Box<ValidationError>),
     /// The interiors meet at more than one point, or at points the
     /// meeting did not settle are all of them: no one point to name.
     NotOne,
