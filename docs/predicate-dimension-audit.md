@@ -3413,23 +3413,26 @@ Notes (verified honest, kept for the design conversation):
   **Carried as `k_stats::steer(.., "F76")`**, at `Band::least()`. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
 
-- **F78** (added by LOFTMATCH's `wrap`)
+- **F79** (added by LOFTMATCH's `wrap`)
   `sweep/src/wrap.rs` `steer`: the order in which the sections' directions
-  and the vertices along a straight run are met (`WrapRead::First`), whether
-  two directions are within a quarter turn (`WrapRead::Near`), and whether
-  the line between two holes' middles parts them plainly enough that no
-  other direction is tried (`WrapRead::Plainly`).
-  - **The order.** Two directions the pick could put either way round are
-    one direction or in the band, and `WrapRead::Apart` decides that on the
-    log, of the same margin, for every pair that meets. Two vertices along
-    a run are held by `WrapRead::Ends` alike.
+  and the points along an arc or a straight run are met (`WrapRead::First`),
+  whether two directions are within a quarter turn, or within a step of a
+  walk, whose cosine is past 0.7 (`WrapRead::Near`), and whether two things
+  are so far apart that no further pair of the first is read
+  (`WrapRead::Past`, `k_stats::steer_at` on the run's band).
+  - **The order.** Two things that the pick could put either way round are
+    one or in the band, and that is decided on the log, of every pair that
+    could be one (`wrap/alike.rs`): `WrapRead::Apart` for directions,
+    `WrapRead::Ends` for points. Where the pairs do not agree, the match
+    refuses.
   - **The quarter turn.** About a quarter turn the sine is near one, so the
     two are told apart whichever way the pick goes.
-  - **The line between.** The gap that it leaves is decided on the log
-    (`WrapRead::HolesApart`), and any direction that parts the holes proves
-    them clear.
+  - **Past.** The margin is the least that any pair further on could have,
+    so where it is past the band those pairs are apart too. A tie reads the
+    next pair.
 
   **Kind: search.**
 
-  **Carried as `k_stats::steer(.., "F78")`**, at `Band::least()`. Not a
-  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
+  **Carried as `k_stats::steer(.., "F79")`**, at `Band::least()`, and
+  `k_stats::steer_at(.., "F79", ..)`. Not a `decide_flagged` site;
+  `LEDGER_FLAGGED_SITES` does not move.

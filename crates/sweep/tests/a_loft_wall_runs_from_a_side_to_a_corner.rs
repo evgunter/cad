@@ -578,7 +578,12 @@ fn struts_that_join_in_one_slab_part_in_another() {
         // 13 vertices; three rings and nine struts; nine walls and two caps.
         assert_eq!(census(&l), (13, 22, 11), "{what}");
         let edges: Vec<usize> = (0..2)
-            .map(|s| l.seam_edges[0].iter().filter(|by| by[s].is_some()).count())
+            .map(|s| {
+                l.seam_edges[0]
+                    .iter()
+                    .filter(|by| by[s].own().is_some())
+                    .count()
+            })
             .collect();
         assert_eq!(edges, if upside_down { [5, 4] } else { [4, 5] }, "{what}");
         let want = spanned_volume(3, &l.struts, 1, |i, _, k, t| {

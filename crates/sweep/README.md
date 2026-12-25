@@ -127,13 +127,24 @@ point on each, so a strut runs through all of them. There is a strut at
 every direction that a straight side faces, or that an arc starts or ends
 at: two of them where a side faces so, one from each of its ends.
 
-- **Two pieces face one way where taking them to would move a strut's end
-  by no more than the band.** For two straight sides that is the shorter's
-  length times the sine between them, and for an arc's end the radius
-  times the sine. In the band the match refuses and names the two. So
-  does a third section that agrees with each of two others where they do
-  not agree. Just past the band two sides are two triangles, and the
-  finish reads the crease between them like any edge's.
+- **The match does not change under another written start, a mirror, or
+  another order of the sections.** Whatever is taken for one thing (a
+  direction, a point of an arc, a vertex along a run) is read against all
+  that it could be one with, round the whole turn. All that are one have to
+  agree with each other, and be decidedly apart from the rest, or the match
+  refuses and names two.
+- **Two pieces face one way where, by their own size, the angle between
+  them is within the band.** For two straight sides that is the shorter's
+  length times the sine between them, and for an arc's end the radius times
+  the sine, the larger of two arcs'. Just past the band two sides are two
+  triangles, and the finish reads the crease between them like any edge's.
+- **Where several pieces that face one way are not quite parallel, the
+  strut is where the sections face as their mean does**, each weighed by
+  its length or radius. On an arc of radius `R` in another section that
+  can be far along the arc from the point that faces as one of them does,
+  `R·sin θ` for two small sides an angle `θ` apart, but the wall leaves the
+  surface that touches both by `R·sin²θ/2` alone. That is decided against
+  the band, and past it or in it the match refuses.
 - **A vertex part way along a straight run goes to the point as far along
   a run parallel to it**, by parts of the whole length, or to the vertex
   there. The rule allows any point of that run, and the wall is flat

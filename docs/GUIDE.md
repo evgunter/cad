@@ -581,7 +581,9 @@ parallel side or a point, and a corner fans over the part of the other
 profile that faces as it does. Between two profiles the body is their
 convex hull. It does not matter where each profile starts, so nothing
 has to be listed. Every profile has to be convex and parallel to the
-first.
+first. A wall that comes to a corner needs degree 1, as here. At degree 1
+two holes that would meet on the way are refused, and at a higher degree
+nothing checks that holes keep clear.
 
 ```python
 import math

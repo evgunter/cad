@@ -143,9 +143,8 @@ seg_tags! {
     LoftSectionVertex,
     SubArc,
     SubArcJoint,
-    PastStrut,
     AtStrut,
-    PastFacing,
+    Between,
     AtFacing,
     // Path sweep
     Leg,
@@ -246,9 +245,8 @@ impl SegTag {
             RoleSeg::LoftSectionVertex(..) => Self::LoftSectionVertex,
             RoleSeg::SubArc(..) => Self::SubArc,
             RoleSeg::SubArcJoint(..) => Self::SubArcJoint,
-            RoleSeg::PastStrut(..) => Self::PastStrut,
             RoleSeg::AtStrut(..) => Self::AtStrut,
-            RoleSeg::PastFacing(..) => Self::PastFacing,
+            RoleSeg::Between(..) => Self::Between,
             RoleSeg::AtFacing(..) => Self::AtFacing,
             RoleSeg::Leg(..) => Self::Leg,
             RoleSeg::LegJoint(..) => Self::LegJoint,
@@ -309,9 +307,8 @@ impl SegTag {
             | Self::LoftSectionVertex
             | Self::SubArc
             | Self::SubArcJoint
-            | Self::PastStrut
             | Self::AtStrut
-            | Self::PastFacing
+            | Self::Between
             | Self::AtFacing
             | Self::Leg
             | Self::LegJoint => OpGroup::Extrude,
@@ -380,9 +377,8 @@ fn side_of(seg: &RoleSeg) -> Option<Side> {
         | RoleSeg::LoftSectionVertex(..)
         | RoleSeg::SubArc(_)
         | RoleSeg::SubArcJoint(_)
-        | RoleSeg::PastStrut(_)
         | RoleSeg::AtStrut(_)
-        | RoleSeg::PastFacing(..)
+        | RoleSeg::Between(..)
         | RoleSeg::AtFacing(..)
         | RoleSeg::Leg(_)
         | RoleSeg::LegJoint(_)

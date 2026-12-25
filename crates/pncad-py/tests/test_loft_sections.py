@@ -323,11 +323,11 @@ class TestLoftMatch(unittest.TestCase):
         self.assertNotEqual(LoftMatch.wrap(), LoftMatch.in_order())
         self.assertEqual(repr(LoftMatch.wrap()), "LoftMatch.wrap()")
 
-        # A name of a wrapped strut is one a pattern can ask for.
-        walls = [SegPat.tag(SegTag.LoftWall), SegPat.tag(SegTag.PastFacing)]
+        # A part between two struts is one a pattern can ask for.
+        walls = [SegPat.tag(SegTag.LoftWall), SegPat.tag(SegTag.Between)]
         past = Selector.of(NamePat.of_kind(EntityKind.Face).path(walls))
         found = evaluate(self.doc).select(loft, past)
-        self.assertEqual(len(found), 4, "two walls from each side that meets an arc within it")
+        self.assertEqual(len(found), 6, "a side that meets an arc within it, and the cones beside it")
 
         ell = [(0, 0), (4, 0), (4, 2), (2, 2), (2, 4), (0, 4)]
         bent = self.doc.insert(Node.polygon([(x * m, y * m) for x, y in ell]))

@@ -86,11 +86,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::names::NameTable;
 use crate::names::attribute::{CarriedAs, SegOrigin, origin};
 use crate::names::role::{
-    CapEnd, EntityKind, LoftFacing, LoftRim, MeridianEnd, NameRef, PieceRun, ProfileEdgeRef,
-    ProfileVertexRef, Qualifier, RimSupport, RoleSeg, SectionCircle, Sense, StableName,
-    fragment_tail_start,
+    CapEnd, EntityKind, LoftFacing, LoftRim, MeridianEnd, NameRef, PartEnd, PieceRun,
+    ProfileEdgeRef, ProfileVertexRef, Qualifier, RimSupport, RoleSeg, SectionCircle, Sense,
+    StableName, fragment_tail_start,
 };
-use crate::node::RecipeNodeId;
+use crate::node::{RecipeNodeId, SectionId};
 use crate::spoken::Carry;
 use crate::spoken::{Placed, Say, SiteSpeaker, Speaker};
 use profile::PieceRole;
@@ -1054,13 +1054,31 @@ fn vertex(v: &ProfileVertexRef, feature: RecipeNodeId, by: Speaker<'_>) -> Sente
     sentence!("the start of ", piece(&v.piece(), feature, by))
 }
 
-/// What a wrapped loft's strut faces as.
-fn facing(at: &LoftFacing, feature: RecipeNodeId, by: Speaker<'_>) -> Sentence {
+/// A wrapped loft's strut, by the piece of section `s` whose direction it is
+/// at.
+fn facing(s: SectionId, at: &LoftFacing, feature: RecipeNodeId, by: Speaker<'_>) -> Sentence {
+    let of = |e: &ProfileEdgeRef| piece(e, feature, by);
+    let section = format!("section {}'s strut at ", by.section_numeral(feature, s));
     match at {
-        LoftFacing::Side(e) => sentence!(piece(e, feature, by), " does"),
-        LoftFacing::ArcStart(e) => sentence!(piece(e, feature, by), " does at its start"),
-        LoftFacing::ArcEnd(e) => sentence!(piece(e, feature, by), " does at its end"),
-        LoftFacing::Vertex(v) => sentence!("the side does at ", vertex(v, feature, by)),
+        LoftFacing::Side(e) => sentence!(section, of(e)),
+        LoftFacing::ArcStart(e) => sentence!(section, "the start of ", of(e)),
+        LoftFacing::ArcEnd(e) => sentence!(section, "the end of ", of(e)),
+        // The corner that a strut at an arc's start is at reads alike.
+        LoftFacing::Vertex(v) => sentence!(section, "the point where ", of(&v.piece()), " starts"),
+    }
+}
+
+/// Where a part of a loft entity ends, `vertex` being what its pieces say.
+fn part_end(
+    end: &PartEnd,
+    vertex: &'static str,
+    feature: RecipeNodeId,
+    by: Speaker<'_>,
+) -> Sentence {
+    match end {
+        PartEnd::Vertex => Sentence::from(vertex.to_owned()),
+        PartEnd::Strut(s) => Sentence::from(format!("strut {}", by.strut_numeral(feature, *s))),
+        PartEnd::Facing(s, at) => facing(*s, at, feature, by),
     }
 }
 
@@ -1111,9 +1129,8 @@ fn cuts(seg: &RoleSeg) -> bool {
         seg,
         RoleSeg::SubArc(_)
             | RoleSeg::SubArcJoint(_)
-            | RoleSeg::PastStrut(_)
             | RoleSeg::AtStrut(_)
-            | RoleSeg::PastFacing(..)
+            | RoleSeg::Between(..)
             | RoleSeg::AtFacing(..)
             | RoleSeg::Leg(_)
             | RoleSeg::LegJoint(_)
@@ -1226,28 +1243,20 @@ fn role<'n, 's>(
             q,
             u64::from(*q) + 1
         ))),
-        RoleSeg::PastStrut(s) => one(Sentence::from(format!(
-            "the part past strut {} of",
-            by.strut_numeral(f, *s)
-        ))),
+        RoleSeg::Between(from, to) => one(sentence!(
+            "the part from ",
+            part_end(from, "its start", f, by),
+            " to ",
+            part_end(to, "its end", f, by),
+            ", of"
+        )),
         RoleSeg::AtStrut(s) => one(Sentence::from(format!(
             "the {kind} at strut {} of",
             by.strut_numeral(f, *s)
         ))),
-        RoleSeg::PastFacing(s, at) => one(sentence!(
-            format_args!(
-                "the part past where section {} faces as ",
-                by.section_numeral(f, *s)
-            ),
-            facing(at, f, by),
-            ", of"
-        )),
         RoleSeg::AtFacing(s, at) => one(sentence!(
-            format_args!(
-                "the {kind} where section {} faces as ",
-                by.section_numeral(f, *s)
-            ),
-            facing(at, f, by),
+            format_args!("the {kind} at "),
+            facing(*s, at, f, by),
             ", of"
         )),
         RoleSeg::Leg(k) => one(Sentence::from(format!(

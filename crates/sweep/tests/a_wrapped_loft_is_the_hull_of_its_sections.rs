@@ -508,7 +508,13 @@ fn what_wrap_does_not_take_refuses() {
         ),
     ] {
         let e = refusal(wrapped(&[&square, section]));
-        assert_eq!(e, MatchError::NotConvex { at });
+        assert_eq!(
+            e,
+            MatchError::NotConvex {
+                at,
+                in_order: false
+            }
+        );
         let said = e.to_string();
         assert!(
             said.contains("in_order") && said.contains("struts"),
@@ -530,7 +536,10 @@ fn what_wrap_does_not_take_refuses() {
         );
         assert_eq!(
             refusal(got),
-            MatchError::NotParallel { section: 1 },
+            MatchError::NotParallel {
+                section: 1,
+                in_order: true
+            },
             "{what}"
         );
     }

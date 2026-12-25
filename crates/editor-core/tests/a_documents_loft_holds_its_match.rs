@@ -15,9 +15,9 @@ use editor_core::names::{EntityKey, EntityRef, Entry};
 use editor_core::{
     Axis3, DocEdit, DocumentId, DrawnPiece, EditError, EvalOptions, Formula, Label, LoftFacing,
     LoftFault, LoftMatch, LoftRim, LoftSection, LoftStrut, LoftStrutEnd, LoopProgram, Maintenance,
-    Node, NodeErrorKind, PersistError, PieceRole, ProfileDoc, ProfileProgram, RecipeNodeId,
-    RoleSeg, SlotId, SnapshotError, StableName, StationMove, StepId, StrutFault, StrutId,
-    StrutIdBreak, StrutIdFault, ValuePayload,
+    Node, NodeErrorKind, PartEnd, PersistError, PieceRole, ProfileDoc, ProfileProgram,
+    RecipeNodeId, RoleSeg, SlotId, SnapshotError, StableName, StationMove, StepId, StrutFault,
+    StrutId, StrutIdBreak, StrutIdFault, ValuePayload,
 };
 use geom_core::Tol;
 
@@ -188,12 +188,18 @@ fn said(doc: &ProfileDoc, loft: RecipeNodeId) -> (NodeErrorKind, String) {
 
 /// The struts whose ids `name` spells.
 fn spells(name: &StableName) -> Vec<StrutId> {
+    let end = |end: &PartEnd| match end {
+        PartEnd::Strut(id) => Some(*id),
+        PartEnd::Vertex | PartEnd::Facing(..) => None,
+    };
     name.path
         .iter()
-        .filter_map(|seg| match seg {
-            RoleSeg::PastStrut(id) | RoleSeg::AtStrut(id) => Some(*id),
-            _ => None,
+        .flat_map(|seg| match seg {
+            RoleSeg::Between(from, to) => [end(from), end(to)],
+            RoleSeg::AtStrut(id) => [Some(*id), None],
+            _ => [None, None],
         })
+        .flatten()
         .collect()
 }
 
@@ -287,11 +293,11 @@ fn a_rectangle_lofts_to_a_circle_and_follows_it() {
     let struts_ = strut_ids(&doc, loft);
     for id in &struts_ {
         assert_eq!(
-            before.iter().filter(|n| spells(n) == [*id]).count(),
-            // A wall, its two rims less the one a vertex starts, its seam
-            // and the vertex within a side.
-            4,
-            "every part at or past {id:?} that no vertex names says it"
+            before.iter().filter(|n| spells(n).contains(id)).count(),
+            // The walls on both sides of it, the two rims beside the end
+            // that is within a side, its seam and the vertex there.
+            6,
+            "every part that {id:?} bounds or is at says it"
         );
     }
 
@@ -432,8 +438,9 @@ fn a_struts_names_hold_under_edits_that_do_not_touch_it() {
         .filter(|n| !spells(n).is_empty())
         .cloned()
         .collect();
-    // The wall past it, that wall's rims, the seam and its two vertices.
-    assert_eq!(cut.len(), 6, "{cut:#?}");
+    // The walls on both sides of it, their rims, the seam and its two
+    // vertices.
+    assert_eq!(cut.len(), 9, "{cut:#?}");
     assert!(cut.iter().all(|n| spells(n) == [ids[4]]), "{cut:#?}");
 
     let slid = rewritten(&doc, nodes, keeping(cut_square(at, 0.3), &keep)).unwrap();
@@ -447,7 +454,11 @@ fn a_struts_names_hold_under_edits_that_do_not_touch_it() {
     assert_eq!(names(&turned, loft), before, "the list's order is no name");
 
     let whole = rewritten(&doc, nodes, LoftMatch::InOrder).unwrap();
-    assert_eq!(names(&whole, loft), &before - &cut);
+    let whole = names(&whole, loft);
+    assert!(whole.is_superset(&(&before - &cut)));
+    // The side whole again: its wall and two rims, under names that no part
+    // of it had.
+    assert_eq!((&whole - &before).len(), 3);
 
     // A strut written again without its id is another strut.
     let mut fresh = keep.clone();
@@ -1524,12 +1535,21 @@ fn rounded(w: f64, h: f64, r: f64) -> LoopProgram<Formula> {
     ])
 }
 
-/// What `name`'s strut faces as, where it spells one.
-fn faces_as(name: &StableName) -> Option<&LoftFacing> {
-    name.path.iter().find_map(|seg| match seg {
-        RoleSeg::PastFacing(_, at) | RoleSeg::AtFacing(_, at) => Some(at),
-        _ => None,
-    })
+/// What the struts that `name` spells face as, each by its section.
+fn faces_as(name: &StableName) -> BTreeSet<(SectionId, LoftFacing)> {
+    let end = |end: &PartEnd| match end {
+        PartEnd::Facing(s, at) => Some((*s, at.clone())),
+        PartEnd::Vertex | PartEnd::Strut(_) => None,
+    };
+    name.path
+        .iter()
+        .flat_map(|seg| match seg {
+            RoleSeg::Between(from, to) => [end(from), end(to)],
+            RoleSeg::AtFacing(s, at) => [Some((*s, at.clone())), None],
+            _ => [None, None],
+        })
+        .flatten()
+        .collect()
 }
 
 /// One name for each face, edge and vertex of `loft`'s body, and its own.
@@ -1563,8 +1583,8 @@ fn a_wrapped_loft_is_named_by_what_its_author_drew() {
     assert!(strut_ids(&doc, loft).is_empty(), "no strut is listed");
     // The circle is drawn as an upper and a lower half, so the rectangle's
     // bottom and top meet them half way along.
-    let spelled: BTreeSet<_> = before.iter().filter_map(faces_as).cloned().collect();
-    let sides = spelled.iter().map(|at| match at {
+    let spelled: BTreeSet<_> = before.iter().flat_map(faces_as).collect();
+    let sides = spelled.iter().map(|(_, at)| match at {
         LoftFacing::Side(e) => e.step(),
         other => panic!("a side, and not {other:?}"),
     });
@@ -1574,10 +1594,10 @@ fn a_wrapped_loft_is_named_by_what_its_author_drew() {
         "{spelled:#?}"
     );
     for at in &spelled {
-        let parts = before.iter().filter(|n| faces_as(n) == Some(at));
-        // The triangle over the side and the cone past it, each with the
-        // seam that starts it; the cone's rim, and the vertex.
-        assert_eq!(parts.count(), 6, "{before:#?}");
+        let parts = before.iter().filter(|n| faces_as(n).contains(at));
+        // The triangle over the side, between its two struts, and the cones
+        // beside it; the two seams, the cones' rims, and the vertex.
+        assert_eq!(parts.count(), 8, "{before:#?}");
     }
 
     let circle = |x: f64, y: f64, r: f64| LoopProgram::circle(x, y, r).unwrap();
@@ -1608,23 +1628,42 @@ fn a_wrapped_loft_is_named_by_what_its_author_drew() {
 #[test]
 fn one_piece_names_a_direction_that_several_face() {
     let (doc, a) = drawn(empty("loft-wrap-who"), "Base", rounded(20.0, 10.0, 2.0));
+    let (doc, b) = drawn(doc, "Waist", rounded(14.0, 8.0, 1.0));
     // Turned so that no vertex faces as a side does.
-    let (doc, b) = drawn(doc, "Neck", split_circle(3, 0.05));
-    let (doc, loft) = insert(doc, lofted(a, b, 6.0, LoftMatch::Wrap));
-    let held = every_part_has_a_name(&doc, loft);
-    let base = section_ids(&doc, loft)[0];
-    let mut by_base = BTreeSet::new();
-    for name in &held {
-        for seg in &name.path {
-            if let RoleSeg::PastFacing(s, at) | RoleSeg::AtFacing(s, at) = seg
-                && *s == base
-            {
-                assert!(matches!(at, LoftFacing::Side(_)), "{name:?}");
-                by_base.insert(at.clone());
-            }
+    let (doc, c) = drawn(doc, "Neck", split_circle(3, 0.05));
+    let (doc, loft) = insert(doc, three([a, b, c], [6.0, 12.0], LoftMatch::Wrap));
+    let ids = section_ids(&doc, loft);
+    let of = [a, b, c];
+    for order in [[0, 1, 2], [1, 0, 2], [2, 1, 0], [2, 0, 1]] {
+        let [first, second, third] = order;
+        let section = |k: usize, z| LoftSection {
+            id: Some(ids[k]),
+            ..up(of[k], z)
+        };
+        let listed = doc
+            .apply(
+                &DocEdit::SetLoftSections {
+                    node: loft,
+                    first: of[first].into(),
+                    first_id: Some(ids[first]),
+                    then: vec![section(second, 6.0), section(third, 12.0)],
+                    matching: LoftMatch::Wrap,
+                    fresh: Vec::new(),
+                },
+                Tol::witness(),
+            )
+            .unwrap()
+            .doc;
+        let held = every_part_has_a_name(&listed, loft);
+        let faced: BTreeSet<_> = (held.iter().flat_map(faces_as))
+            .filter(|(s, _)| *s != ids[2])
+            .collect();
+        assert_eq!(faced.len(), 4, "{order:?}: one for each side: {faced:#?}");
+        for (s, at) in &faced {
+            assert_eq!(*s, ids[0], "{order:?}: the base was made first: {at:?}");
+            assert!(matches!(at, LoftFacing::Side(_)), "{order:?}: {at:?}");
         }
     }
-    assert_eq!(by_base.len(), 4, "one for each side: {by_base:#?}");
 }
 
 /// **An edit that turns two parallel sides out of line changes the names
@@ -1821,7 +1860,7 @@ fn an_arcs_ends_name_the_struts_there_as_drawn() {
     let (doc, b) = drawn(doc, "Head", split_circle(2, 0.9));
     let (doc, loft) = insert(doc, lofted(a, b, 4.0, LoftMatch::Wrap));
     let held = every_part_has_a_name(&doc, loft);
-    let faces: BTreeSet<_> = held.iter().filter_map(faces_as).cloned().collect();
+    let faces: BTreeSet<_> = (held.iter().flat_map(faces_as)).map(|(_, at)| at).collect();
     // A vertex between two arcs is where one starts, drawn or walked.
     assert_eq!(faces.len(), 5, "{faces:#?}");
     for at in &faces {
@@ -1885,12 +1924,8 @@ fn a_wrapped_loft_listed_in_another_order_keeps_its_facings() {
         .doc;
     let after = every_part_has_a_name(&turned, loft);
     let sided = |names: &BTreeSet<StableName>| -> BTreeSet<_> {
-        (names.iter().flat_map(|n| n.path.iter()))
-            .filter_map(|seg| match seg {
-                RoleSeg::PastFacing(s, at @ LoftFacing::Side(_))
-                | RoleSeg::AtFacing(s, at @ LoftFacing::Side(_)) => Some((*s, at.clone())),
-                _ => None,
-            })
+        (names.iter().flat_map(faces_as))
+            .filter(|(_, at)| matches!(at, LoftFacing::Side(_)))
             .collect()
     };
     assert_eq!(sided(&before), sided(&after));

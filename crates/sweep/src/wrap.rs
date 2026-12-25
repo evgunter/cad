@@ -1,6 +1,5 @@
-//! **The match `wrap`** (`crates/sweep/README.md`, "A loft's
-//! correspondence is written on the loft"): two points correspond where
-//! the outlines face the same way.
+//! **The match `wrap`** (`crates/sweep/README.md`, "What `wrap` decides"):
+//! two points correspond where the outlines face the same way.
 //!
 //! A convex outline walked once turns once, never back. A straight side
 //! faces one direction, a corner a range of them, and an arc each
@@ -12,16 +11,25 @@
 //! has a side that is parallel or a point.
 //!
 //! What faces a direction is read off the outline's tangents, which are
-//! its normals turned a quarter.
+//! its normals turned a quarter ([`outline`]). Which directions, points
+//! and vertices are one is [`alike`]'s to say, which holds the match to
+//! one answer however its sections are written.
+
+mod alike;
+mod holes;
+mod outline;
 
 use geom_core::decision::Escalation;
-use geom_core::k_stats::Pick;
-use geom_core::{ArcSweep, Band, Decide, Indeterminate, Margin, Real, Sign, Vec2};
+use geom_core::k_stats::{Pick, steer_at};
+use geom_core::{Band, Decide, Indeterminate, Margin, Real, Sign, Vec2};
 use profile::SketchPlane;
 
+use alike::{Told, alike};
+use outline::{Facing, Item, ItemKind, Met, Outline, Turn, eighths, merged};
+
 use crate::skin::Sides;
-use crate::strut::{MatchError, MatchSite, Round, StrutEnd, side_length};
-use crate::swept::{SweptKind, SweptSeg, decide};
+use crate::strut::{MatchError, MatchSite, Round, StrutEnd, Struts, side_length};
+use crate::swept::{SweptKind, decide};
 
 geom_core::decisions! {
     /// What a loft decides to match its sections by `wrap`.
@@ -33,22 +41,29 @@ geom_core::decisions! {
         Facing,
         /// Whether two directions are within a quarter turn, where the
         /// sine between them tells them apart. A choice, off the record
-        /// (ledger row F78).
+        /// (ledger row F79).
         Near,
-        /// Which of two near directions, or of two vertices along a run,
-        /// the walk meets first. A choice (F78).
+        /// Which of two near directions, or of two points along a run,
+        /// the walk meets first. A choice (F79).
         First,
+        /// Whether two things are so far apart that all past the second
+        /// are apart from the first as well. A choice (F79).
+        Past,
         /// Whether two sides, or two arcs' ends, face one direction: how
         /// far apart the struts would be that joined them each way.
         Apart,
-        /// Whether a strut's end part way along a side is apart from the
-        /// points beside it, by the length between them.
+        /// Whether an arc of another section tells apart two that do: how
+        /// far off its surface a wall is that meets it where they face
+        /// between them, `R·sin²θ/2`.
+        Bulge,
+        /// Whether two points of one arc or one straight run are apart, by
+        /// the length between them.
         Ends,
         /// Whether two corners or arcs of the two holes' differences are
         /// apart, so that a line from one to the other has a direction.
         Length,
         /// Whether the line between two holes' middles parts them plainly,
-        /// and no other direction is tried. A choice (F78).
+        /// and no other direction is tried.
         Plainly,
         /// Whether two holes keep clear of each other between two
         /// sections, by the widest gap one direction leaves on both.
@@ -56,39 +71,11 @@ geom_core::decisions! {
     }
 }
 
-/// How many pieces a range of directions is walked in: an arc's, at most a
-/// whole turn, in eight, and a corner's, less than half a turn, in four,
-/// so that no step passes an eighth of a turn and a sine orders any two
-/// directions that are compared.
-// work-bound: unspendable — it always runs in full, and eighths are what let a sine order any two directions compared
-const ARC_STEPS: usize = 8;
-
-/// One thing that an outline's walk meets.
-#[derive(Clone, Copy, Debug)]
-struct Item<T: Real> {
-    /// The direction the outline is walked in there, in the first
-    /// section's plane, a hole's mirrored so that every walk turns
-    /// counterclockwise.
-    dir: Vec2<T>,
-    kind: ItemKind<T>,
+/// Which way a search goes on, by whether `margin` is above zero: nothing
+/// rests on the answer that is not decided besides (ledger row F79).
+fn steer<T: Decide>(what: WrapRead, margin: T) -> bool {
+    geom_core::k_stats::steer(what, Margin::of(margin), "F79") == Pick::Positive
 }
-
-#[derive(Clone, Copy, Debug)]
-enum ItemKind<T> {
-    /// A straight side and its length.
-    Side { side: usize, length: T },
-    /// An arc's first direction, at its start.
-    ArcStart { side: usize, radius: T },
-    /// Its last, at its end.
-    ArcEnd { side: usize, radius: T },
-    /// A direction part way round an arc or a corner, which nothing starts
-    /// at: `step` eighths along the arc `side`.
-    Step(Option<(usize, usize)>),
-}
-
-/// An item of the walk of all the sections: the section's and its place
-/// there.
-type Met = (usize, usize);
 
 /// **What the author drew that a strut of [`crate::LoftMatch::Wrap`] is at**,
 /// on one section. The sides of the sections say where the struts are, so
@@ -101,8 +88,10 @@ pub struct Faced {
     pub by: FacedBy,
 }
 
-/// The piece of a [`Faced`], in the loop's canonical numbering.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The piece of a [`Faced`], in the loop's canonical numbering. Where
+/// several pieces of a section face one way, the first of these that one of
+/// them is speaks for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum FacedBy {
     /// The strut is where the sections face as this straight side does, at
     /// one end of what faces so or the other.
@@ -117,648 +106,428 @@ pub enum FacedBy {
 }
 
 /// What each strut of a loop is at: one piece of each section that has
-/// one there.
+/// one there, in the sections' order.
 pub(crate) type FacedStruts = Vec<Vec<Faced>>;
 
-/// One strut: its point on every section, and what it is at.
-struct Laid<T: Real> {
-    points: Vec<Point<T>>,
-    /// One for each section that gives it, in their order.
-    at: Vec<Faced>,
-}
-
-/// Where one section faces the direction the walk has reached.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Facing {
-    /// At a vertex, throughout a range of directions.
-    Vertex(usize),
-    /// On an arc, past the item at this place, its start or a step.
-    Arc { side: usize, step: usize },
-}
-
-/// **The rounds of loop `loop_index`**, one per section, strut `k` of each
-/// being one strut, and what each strut is at.
+/// **The struts of a wrapped loft.** At v-degree 1, where every slice of a
+/// slab is a blend of its two sections, its holes are held to keep clear of
+/// each other ([`holes::keep_clear`]).
 ///
 /// # Errors
 ///
 /// [`MatchError::NotParallel`] and [`MatchError::ParallelUndecided`] of the
 /// planes, [`MatchError::NotConvex`] and [`MatchError::ConvexUndecided`] of
-/// an outline, and [`MatchError::FacingUndecided`] where the band does not
-/// decide whether two sides face one direction.
-pub(crate) fn rounds<T: Decide>(
+/// an outline, [`MatchError::FacingUndecided`] and
+/// [`MatchError::StationUndecided`] where the band does not decide which
+/// pieces of the sections meet, and [`MatchError::HolesCross`] and
+/// [`MatchError::HolesUndecided`] of two holes.
+pub(crate) fn struts<T: Decide>(
     sections: &[Sides<T>],
     places: &[SketchPlane<T>],
-    loop_index: usize,
+    v_degree: usize,
     band: Band,
-) -> Result<(Vec<Round<T>>, FacedStruts), MatchError> {
-    let walk = Walk {
-        loops: sections.iter().map(|s| s[loop_index].as_slice()).collect(),
-        items: sections
-            .iter()
-            .enumerate()
-            .map(|(section, s)| {
-                let turned = in_first_plane(places, section, &s[loop_index], band)?;
-                items(&s[loop_index], turned, (section, loop_index), band)
-            })
-            .collect::<Result<_, _>>()?,
-        loop_index,
-        band,
-    };
-    let struts = walk.struts()?;
-    let rounds = (0..sections.len())
-        .map(|s| round_of(struts.iter().map(|strut| strut.points[s])))
-        .collect();
-    Ok((rounds, struts.into_iter().map(|strut| strut.at).collect()))
-}
-
-/// How a direction in section `section`'s sketch is written in the first
-/// one's.
-#[derive(Clone, Copy, Debug)]
-struct Turned<T: Real> {
-    u: Vec2<T>,
-    v: Vec2<T>,
-}
-
-impl<T: Real> Turned<T> {
-    fn of(self, d: Vec2<T>) -> Vec2<T> {
-        self.u * d.x + self.v * d.y
-    }
-}
-
-fn in_first_plane<T: Decide>(
-    places: &[SketchPlane<T>],
-    section: usize,
-    lp: &[SweptSeg<T>],
-    band: Band,
-) -> Result<Turned<T>, MatchError> {
-    let (first, this) = (&places[0], &places[section]);
-    let across = |d: geom_core::Vec3<T>| Vec2::new(d.dot(first.u().get()), d.dot(first.v().get()));
-    // No two points of an outline are further apart than half its length.
-    let reach = (0..lp.len()).fold(T::zero(), |sum, j| sum + side_length(lp, j)) * T::from_f64(0.5);
-    let (n0, n) = (first.normal().get(), this.normal().get());
-    let undecided = |source| MatchError::ParallelUndecided { section, source };
-    let tilt = Margin::of(n0.cross(n).norm() * reach);
-    let parallel = decide(WrapRead::Parallel, tilt, band).map_err(Escalation::erased);
-    let facing = decide(WrapRead::Facing, Margin::of(n0.dot(n) * reach), band);
-    match (parallel, facing.map_err(Escalation::erased)) {
-        (Ok(Sign::Zero), Ok(Sign::Positive)) => Ok(Turned {
-            u: across(this.u().get()),
-            v: across(this.v().get()),
-        }),
-        (Err(source), _) | (_, Err(source)) => Err(undecided(source)),
-        _ => Err(MatchError::NotParallel { section }),
-    }
-}
-
-/// What a section's walk meets, from its first side on.
-fn items<T: Decide>(
-    lp: &[SweptSeg<T>],
-    turned: Turned<T>,
-    (section, loop_index): (usize, usize),
-    band: Band,
-) -> Result<Vec<Item<T>>, MatchError> {
-    let hole = loop_index > 0;
-    let mirrored = |d: Vec2<T>| {
-        let d = turned.of(d);
-        if hole { Vec2::new(d.x, -d.y) } else { d }
-    };
-    let convex = if hole { ArcSweep::Cw } else { ArcSweep::Ccw };
-    let n = lp.len();
-    let sides = (0..n)
-        .map(|side| match lp[side].kind.get() {
-            SweptKind::Line { stride } => Ok(vec![Item {
-                dir: mirrored(stride.director().get()),
-                kind: ItemKind::Side {
-                    side,
-                    length: stride.length(),
-                },
-            }]),
-            SweptKind::Arc { arc, turn, radials } => {
-                if turn != convex {
-                    return Err(MatchError::NotConvex {
-                        at: MatchSite::Side {
-                            section,
-                            loop_index,
-                            side,
-                        },
-                    });
-                }
-                let along = |radial: geom_core::UnitVec2<T>| {
-                    mirrored(radial.quarter_turn().sensed(turn).get())
-                };
-                let radius = arc.radius;
-                Ok((0..=ARC_STEPS)
-                    .map(|i| match i {
-                        0 => Item {
-                            dir: along(radials[0]),
-                            kind: ItemKind::ArcStart { side, radius },
-                        },
-                        ARC_STEPS => Item {
-                            dir: along(radials[1]),
-                            kind: ItemKind::ArcEnd { side, radius },
-                        },
-                        i => Item {
-                            dir: along(arc.radial_from(radials[0], eighths(i))),
-                            kind: ItemKind::Step(Some((side, i))),
-                        },
-                    })
-                    .collect())
-            }
+) -> Result<Struts<T>, MatchError> {
+    let loops = sections[0].len();
+    // Whether the match `in_order` has the vertices to join.
+    let in_order =
+        (0..loops).all(|l| (sections.iter()).all(|s| s[l].len() == sections[0][l].len()));
+    let outlines = (0..loops)
+        .map(|l| {
+            (sections.iter().enumerate())
+                .map(|(s, section)| Outline::of(&section[l], places, (s, l), in_order, band))
+                .collect::<Result<Vec<_>, _>>()
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let mut out = Vec::new();
-    for vertex in 0..n {
-        let before = &sides[(vertex + n - 1) % n];
-        let (last, first) = (before[before.len() - 1], sides[vertex][0]);
-        let at = MatchSite::Vertex {
-            section,
-            loop_index,
-            vertex,
-        };
-        // The outline turns on at the vertex, or runs on through it.
-        match last.to(&first, band) {
-            Ok(Apart::No | Apart::Yes(Sign::Positive) | Apart::Far(Ok(Sign::Positive))) => {}
-            Ok(Apart::Yes(_) | Apart::Far(Ok(_))) => {
-                return Err(MatchError::NotConvex { at });
+    let (rounds, faced) = (outlines.iter().enumerate())
+        .map(|(loop_index, outlines)| {
+            Wrap {
+                outlines,
+                loop_index,
+                band,
             }
-            Ok(Apart::Far(Err(source))) | Err(source) => {
-                return Err(MatchError::ConvexUndecided { at, source });
-            }
-        }
-        let half = bisector(last.dir, first.dir);
-        out.extend(
-            [bisector(last.dir, half), half, bisector(half, first.dir)].map(|dir| Item {
-                dir,
-                kind: ItemKind::Step(None),
-            }),
-        );
-        out.extend(&sides[vertex]);
-    }
-    // The first side leads, and the corner before it closes the walk.
-    out.rotate_left(3);
-    Ok(out)
-}
-
-/// Which way a search goes on, by whether `margin` is above zero: nothing
-/// rests on the answer that is not decided again (ledger row F78).
-fn steer<T: Decide>(what: WrapRead, margin: T) -> bool {
-    geom_core::k_stats::steer(what, Margin::of(margin), "F78") == Pick::Positive
-}
-
-/// `i` eighths.
-fn eighths<T: Real>(i: usize) -> T {
-    T::integer(i) / T::integer(ARC_STEPS)
-}
-
-/// The unit direction half way between two.
-fn bisector<T: Real>(a: Vec2<T>, b: Vec2<T>) -> Vec2<T> {
-    (a + b).normalize()
-}
-
-/// How the direction of one item stands to another's.
-enum Apart {
-    /// They are one direction under the band.
-    No,
-    /// They are two, the sign that of the turn from the first to the
-    /// second.
-    Yes(Sign),
-    /// They are a quarter turn apart or more, with the same sign, which
-    /// half a turn apart the band need not decide.
-    Far(Result<Sign, Indeterminate>),
-}
-
-impl<T: Decide> Item<T> {
-    /// How long a strut's end goes astray for one unit of sine, where this
-    /// item is taken to face as `other` does. A side is as straight as its
-    /// length says, so two sides are parallel by the shorter; an arc's end
-    /// is off by the arc between.
-    fn lever(&self, other: &Self) -> T {
-        let arc = |kind: ItemKind<T>| match kind {
-            ItemKind::ArcStart { radius, .. } | ItemKind::ArcEnd { radius, .. } => Some(radius),
-            ItemKind::Side { .. } | ItemKind::Step(_) => None,
-        };
-        let length = |kind: ItemKind<T>| match kind {
-            ItemKind::Side { length, .. } => length,
-            _ => T::one(),
-        };
-        match (arc(self.kind), arc(other.kind)) {
-            (Some(a), Some(b)) => a.max(b),
-            (Some(r), None) | (None, Some(r)) => r,
-            (None, None) => length(self.kind).min(length(other.kind)),
-        }
-    }
-
-    /// Whether `other` faces another direction than this item.
-    fn to(&self, other: &Self, band: Band) -> Result<Apart, Indeterminate> {
-        let lever = self.lever(other);
-        let turn = Margin::of(self.dir.perp_dot(other.dir) * lever);
-        // About a quarter turn apart the sine is near one, and either
-        // choice tells them apart.
-        let near = steer(WrapRead::Near, self.dir.dot(other.dir) * lever);
-        let sign = decide(WrapRead::Apart, turn, band).map_err(Escalation::erased);
-        if !near {
-            return Ok(Apart::Far(sign));
-        }
-        Ok(match sign? {
-            Sign::Zero => Apart::No,
-            sign => Apart::Yes(sign),
+            .rounds()
         })
+        .collect::<Result<(Vec<_>, Vec<_>), _>>()?;
+    if v_degree == 1 {
+        holes::keep_clear(&outlines[1..], band)?;
     }
-
-    /// Whether `other`'s direction comes after this one's, both within a
-    /// quarter turn of each other. Where they are one either order will do:
-    /// what the walk rests on it, [`Self::to`] decides, of the same margin.
-    fn before(&self, other: &Self) -> bool {
-        let turn = self.dir.perp_dot(other.dir) * self.lever(other);
-        steer(WrapRead::First, turn)
-    }
-
-    fn is_step(&self) -> bool {
-        matches!(self.kind, ItemKind::Step(_))
-    }
+    Ok(Struts::new(rounds).at(faced))
 }
 
-/// Where one strut meets one section, by the place that tells it from the
-/// other struts' there: two struts with one `place` share the point.
-#[derive(Clone, Copy, Debug)]
-struct Point<T: Real> {
-    place: Place,
-    end: StrutEnd<T>,
+/// One loop of every section, to be matched.
+struct Wrap<'a, T: Real> {
+    outlines: &'a [Outline<'a, T>],
+    loop_index: usize,
+    band: Band,
 }
 
+/// One direction that something faces.
+struct Direction<T: Real> {
+    /// What faces it, by section and item.
+    items: Vec<Met>,
+    /// Itself, where those are one only under the band: their mean, each
+    /// weighed by its reach, so that the longest side says most and no
+    /// order of them says anything.
+    dir: Vec2<T>,
+}
+
+/// What one section has facing one direction.
+#[derive(Clone)]
+enum Faces<T> {
+    /// A vertex.
+    Vertex(usize),
+    /// A point `fraction` along the arc `side`.
+    Arc { side: usize, fraction: T },
+    /// A straight side with its length, or several in line.
+    Run(Vec<(usize, T)>),
+}
+
+/// Where a strut meets one section.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Place {
     Vertex(usize),
-    /// The point of the strut, counted as they are laid, that is first
-    /// there.
+    /// At a point of [`Wrap::settled`]'s.
     Within(usize),
 }
 
-impl<T: Real> Point<T> {
-    fn vertex(v: usize) -> Self {
-        Self {
-            place: Place::Vertex(v),
-            end: StrutEnd::Vertex(v),
-        }
-    }
+/// One strut: its place on every section, and what it is at.
+struct Laid {
+    places: Vec<Place>,
+    at: Vec<Faced>,
 }
 
-impl<T: Real> Laid<T> {
-    /// Whether the two pass through one point of every section.
-    fn same(&self, other: &Self) -> bool {
-        (self.points.iter().zip(&other.points)).all(|(a, b)| a.place == b.place)
-    }
+/// A point to place on an arc or a run, or a vertex of it.
+#[derive(Clone, Copy)]
+enum Mark {
+    Vertex(usize),
+    /// Where the struts of this direction, or through this group of
+    /// vertices, go.
+    Struts(usize),
 }
 
-struct Walk<'a, T: Real> {
-    /// Each section's sides.
-    loops: Vec<&'a [SweptSeg<T>]>,
-    /// What each section's walk meets.
-    items: Vec<Vec<Item<T>>>,
-    loop_index: usize,
-    band: Band,
-}
-
-impl<T: Decide> Walk<'_, T> {
+impl<T: Decide> Wrap<'_, T> {
     fn item(&self, (section, i): Met) -> &Item<T> {
-        &self.items[section][i]
+        &self.outlines[section].items[i]
     }
 
-    /// The item of `section` that the walk from the first section's first
-    /// side meets first.
-    fn start(&self, section: usize) -> usize {
-        if section == 0 {
-            return 0;
-        }
-        let from = &self.items[0][0];
-        let items = &self.items[section];
-        let n = items.len();
-        // One within an eighth of a turn, which any walk has since it
-        // steps by no more; then on or back to the first one past `from`.
-        let mut at = (0..n)
-            .find(|&i| {
-                let cos = from.dir.dot(items[i].dir);
-                steer(WrapRead::Near, cos - T::from_f64(0.7))
-            })
-            .unwrap_or(0);
-        for _ in 0..n {
-            if !items[at].before(from) {
-                break;
-            }
-            at = (at + 1) % n;
-        }
-        for _ in 0..n {
-            let back = (at + n - 1) % n;
-            if !from.before(&items[back]) {
-                break;
-            }
-            at = back;
-        }
-        at
-    }
-
-    /// Every section's items in one order, by direction, once round.
-    fn merged(&self) -> Vec<Met> {
-        let mut next: Vec<(usize, usize)> = (0..self.items.len())
-            .map(|s| (self.start(s), self.items[s].len()))
-            .collect();
-        let mut out = Vec::new();
-        loop {
-            let mut first: Option<Met> = None;
-            for (s, &(at, left)) in next.iter().enumerate() {
-                if left > 0 && first.is_none_or(|f| self.items[s][at].before(self.item(f))) {
-                    first = Some((s, at));
-                }
-            }
-            let Some((s, at)) = first else {
-                return out;
-            };
-            out.push((s, at));
-            next[s] = ((at + 1) % self.items[s].len(), next[s].1 - 1);
-        }
-    }
-
-    /// Whether two items that follow each other face one direction.
-    fn together(&self, a: Met, b: Met) -> Result<bool, MatchError> {
-        match self.item(a).to(self.item(b), self.band) {
-            Ok(Apart::No) => Ok(true),
-            // Past a quarter turn the sine says nothing more: near half a
-            // turn it is small again, and past that it is below zero,
-            // where `b` is that much further on, being next in order.
-            Ok(Apart::Yes(_) | Apart::Far(_)) => Ok(false),
-            Err(source) => Err(self.undecided(a, b, Some(source))),
+    /// The side that item is of, to name.
+    fn site(&self, met: Met) -> MatchSite {
+        match self.item(met).side() {
+            Some(side) => MatchSite::Side {
+                section: met.0,
+                loop_index: self.loop_index,
+                side,
+            },
+            None => unreachable!("a corner's own directions are compared with nothing"),
         }
     }
 
     fn undecided(&self, a: Met, b: Met, source: Option<Indeterminate>) -> MatchError {
-        let site = |met: Met| {
-            let (section, loop_index) = (met.0, self.loop_index);
-            match self.item(met).kind {
-                ItemKind::Side { side, .. }
-                | ItemKind::ArcStart { side, .. }
-                | ItemKind::ArcEnd { side, .. }
-                | ItemKind::Step(Some((side, _))) => MatchSite::Side {
-                    section,
-                    loop_index,
-                    side,
-                },
-                ItemKind::Step(None) => MatchSite::Loop {
-                    section,
-                    loop_index,
-                },
-            }
-        };
         MatchError::FacingUndecided {
-            sides: [site(a), site(b)],
+            sides: [self.site(a), self.site(b)],
             source,
         }
     }
 
-    /// The walk cut where the direction moves on: each stretch of `merged`
-    /// from one direction's first item to its last.
-    fn directions(&self) -> Result<(Vec<Met>, Vec<[usize; 2]>), MatchError> {
-        let mut order = self.merged();
-        let real = |order: &[Met]| -> Vec<usize> {
-            (0..order.len())
-                .filter(|&i| !self.item(order[i]).is_step())
-                .collect()
-        };
-        // Start where one direction ends and the next begins.
-        let at = real(&order);
-        for (k, &i) in at.iter().enumerate() {
-            let back = order[at[(k + at.len() - 1) % at.len()]];
-            if !self.together(back, order[i])? {
-                order.rotate_left(i);
-                break;
-            }
+    /// Whether `lever` times `sine` is past the band, so that all further
+    /// on, for which it is the least lever, is apart as well.
+    fn is_past(&self, margin: T) -> Told {
+        match steer_at(WrapRead::Past, Margin::of(margin), "F79", self.band) {
+            Pick::Positive => Told::Past,
+            Pick::Negative | Pick::Tie => Told::Apart,
         }
-        let mut found: Vec<Vec<usize>> = Vec::new();
-        for i in real(&order) {
-            // One direction is every pair of its items' to say.
-            let with = match found.last() {
-                None => false,
-                Some(open) => {
-                    let said = open
-                        .iter()
-                        .map(|&m| Ok((m, self.together(order[m], order[i])?)))
-                        .collect::<Result<Vec<_>, MatchError>>()?;
-                    let last = said[said.len() - 1].1;
-                    if let Some(&(m, _)) = said.iter().find(|&&(_, t)| t != last) {
-                        return Err(self.undecided(order[m], order[i], None));
+    }
+
+    /// Every direction that something faces, in order, with the sections'
+    /// whole walk from the first one on.
+    fn directions(&self) -> Result<(Vec<Met>, Vec<Direction<T>>), MatchError> {
+        let walks: Vec<&[Item<T>]> = self.outlines.iter().map(|o| o.items.as_slice()).collect();
+        let mut order = merged(&walks);
+        let faced: Vec<Met> = (order.iter().copied())
+            .filter(|&m| !self.item(m).is_step())
+            .collect();
+        let least = (faced.iter())
+            .map(|&m| self.item(m).reach())
+            .reduce(T::min)
+            .unwrap_or_else(|| unreachable!("an outline has a side"));
+        let groups = alike(
+            faced.len(),
+            true,
+            |i, j| {
+                let (a, b) = (faced[i], faced[j]);
+                let turn = self.item(a).turn_to(self.item(b), self.band);
+                Ok(match turn.map_err(|e| self.undecided(a, b, Some(e)))? {
+                    Turn::None => Told::Same,
+                    // The next in order is a quarter turn on or more, up to
+                    // a whole one, where the sine is below zero.
+                    Turn::Far(_) | Turn::By(Sign::Negative | Sign::Zero) => Told::Past,
+                    Turn::By(Sign::Positive) => {
+                        self.is_past(self.item(a).dir.perp_dot(self.item(b).dir) * least)
                     }
-                    last
-                }
-            };
-            match found.last_mut() {
-                Some(open) if with => open.push(i),
-                _ => found.push(vec![i]),
-            }
-        }
-        let ends = found.iter().map(|f| [f[0], f[f.len() - 1]]).collect();
-        Ok((order, ends))
-    }
-
-    /// Where `section` faces once the walk has passed its item `i`.
-    fn past(&self, section: usize, i: usize) -> Facing {
-        let n = self.loops[section].len();
-        let items = &self.items[section];
-        match items[i].kind {
-            ItemKind::Side { side, .. } | ItemKind::ArcEnd { side, .. } => {
-                Facing::Vertex((side + 1) % n)
-            }
-            ItemKind::ArcStart { side, .. } => Facing::Arc { side, step: 0 },
-            ItemKind::Step(Some((side, step))) => Facing::Arc { side, step },
-            // Within a corner: the vertex of the side before it.
-            ItemKind::Step(None) => self.past(section, (i + items.len() - 1) % items.len()),
-        }
-    }
-
-    /// Where `section` faces once it has turned past its vertex `v`: along
-    /// the side that leaves it, or at that side's far end if it is
-    /// straight.
-    fn leaving(&self, section: usize, v: usize) -> Facing {
-        let lp = self.loops[section];
-        match lp[v].kind.get() {
-            SweptKind::Line { .. } => Facing::Vertex((v + 1) % lp.len()),
-            SweptKind::Arc { .. } => Facing::Arc { side: v, step: 0 },
-        }
-    }
-
-    /// The struts, each its point on every section, once round.
-    fn struts(&self) -> Result<Vec<Laid<T>>, MatchError> {
-        let (order, directions) = self.directions()?;
-        let mut facing: Vec<Facing> = (0..self.items.len())
-            .map(|s| {
-                let first = order.iter().find(|m| m.0 == s);
-                let i = first.map_or(0, |m| m.1);
-                let n = self.items[s].len();
-                self.past(s, (i + n - 1) % n)
+                })
+            },
+            |i, j| self.undecided(faced[i], faced[j], None),
+        )?;
+        let first = faced[groups[0][0]];
+        let at = (order.iter().position(|&m| m == first))
+            .unwrap_or_else(|| unreachable!("the walk meets every item"));
+        order.rotate_left(at);
+        let directions = (groups.into_iter())
+            .map(|group| {
+                let items: Vec<Met> = group.into_iter().map(|i| faced[i]).collect();
+                let sum = |m: &Met| self.item(*m).dir * self.item(*m).reach();
+                let dir = items[1..]
+                    .iter()
+                    .fold(sum(&items[0]), |total, m| total + sum(m))
+                    .normalize();
+                Direction { items, dir }
             })
             .collect();
-        let mut laid: Vec<Laid<T>> = Vec::new();
-        // The first strut laid since each section's arc was entered: the
-        // walk starts part way round some, and comes back to them.
-        let mut since = vec![0; self.items.len()];
-        let mut done = 0;
-        for [from, to] in directions {
-            for &(s, i) in &order[done..from] {
-                facing[s] = self.past(s, i);
-            }
-            let here: Vec<Met> = order[from..=to]
-                .iter()
-                .copied()
-                .filter(|&m| !self.item(m).is_step())
-                .collect();
-            let runs = (0..self.items.len())
-                .map(|s| self.run(s, &here, facing[s], &laid[since[s]..], laid.len()))
-                .collect::<Result<Vec<_>, _>>()?;
-            let at = self.faced(&here);
-            for strut in self.across(&runs, &at, laid.len())? {
-                if !laid.last().is_some_and(|last| last.same(&strut)) {
-                    laid.push(strut);
-                }
-            }
-            for &(s, i) in &order[from..=to] {
-                facing[s] = self.past(s, i);
-                if let ItemKind::ArcStart { .. } = self.items[s][i].kind {
-                    since[s] = laid.len();
-                }
-            }
-            done = to + 1;
-        }
-        // The first direction's first strut may be the last one's last.
-        if laid.len() > 1 && laid[0].same(&laid[laid.len() - 1]) {
-            laid.pop();
-        }
-        // Counted from the first strut at the first section's vertex 0.
-        let on = |strut: &Laid<T>| strut.points[0].place == Place::Vertex(0);
-        let n = laid.len();
-        let first = (0..n).find(|&k| on(&laid[k]) && (n == 1 || !on(&laid[(k + n - 1) % n])));
-        laid.rotate_left(first.unwrap_or(0));
-        Ok(laid)
+        Ok((order, directions))
     }
 
-    /// What the author drew that faces the direction of the items `here`, on
-    /// each section that has something: its first straight side, or else the
-    /// arc that starts there, or else the one that ends.
-    fn faced(&self, here: &[Met]) -> Vec<Faced> {
-        let of = |(section, i): Met| {
-            let (rank, by) = match self.items[section][i].kind {
-                ItemKind::Side { side, .. } => (0, FacedBy::Side(side)),
-                ItemKind::ArcStart { side, .. } => (1, FacedBy::ArcStart(side)),
-                ItemKind::ArcEnd { side, .. } => (2, FacedBy::ArcEnd(side)),
-                ItemKind::Step(_) => unreachable!("no direction is a step's"),
-            };
-            (rank, Faced { section, by })
-        };
-        (0..self.items.len())
-            .filter_map(|s| {
-                let own = here.iter().filter(|m| m.0 == s).map(|&m| of(m));
-                own.min_by_key(|&(rank, _)| rank).map(|(_, at)| at)
-            })
-            .collect()
-    }
-
-    /// What `section` has facing the direction of the items `here`.
-    fn run(
+    /// What each section has facing each direction, `[direction][section]`.
+    fn faces(
         &self,
-        section: usize,
-        here: &[Met],
-        facing: Facing,
-        laid: &[Laid<T>],
-        next: usize,
-    ) -> Result<Run<T>, MatchError> {
-        let n = self.loops[section].len();
-        let own = || here.iter().filter(|m| m.0 == section).copied();
-        if own().next().is_none() {
-            return Ok(Run::Point(match facing {
-                Facing::Vertex(v) => Point::vertex(v),
-                Facing::Arc { side, step } => {
-                    self.on_arc(section, [side, step], here[0], laid, next)?
-                }
-            }));
+        order: &[Met],
+        directions: &[Direction<T>],
+    ) -> Result<Vec<Vec<Faces<T>>>, MatchError> {
+        let mut facing: Vec<Facing> = (self.outlines.iter().enumerate())
+            .map(|(s, o)| {
+                let first = (order.iter().find(|m| m.0 == s))
+                    .unwrap_or_else(|| unreachable!("every section is walked"));
+                o.past((first.1 + o.items.len() - 1) % o.items.len())
+            })
+            .collect();
+        let mut walk = order.iter().copied().peekable();
+        let mut out = Vec::with_capacity(directions.len());
+        for to in directions {
+            out.push(
+                (0..self.outlines.len())
+                    .map(|s| self.face(s, facing[s], to))
+                    .collect::<Result<Vec<_>, _>>()?,
+            );
+            // On past every item of the direction.
+            let mut left = to.items.len();
+            while left > 0 {
+                let Some((s, i)) = walk.next() else {
+                    unreachable!("the walk meets every item of every direction")
+                };
+                facing[s] = self.outlines[s].past(i);
+                left -= usize::from(to.items.contains(&(s, i)));
+            }
+            // And on to the next one's first.
+            while let Some((s, i)) = walk.next_if(|&m| self.item(m).is_step()) {
+                facing[s] = self.outlines[s].past(i);
+            }
         }
-        let sides: Vec<(usize, T)> = own()
-            .filter_map(|m| match self.item(m).kind {
+        Ok(out)
+    }
+
+    /// What section `s` has facing `to`, having faced `facing` before it.
+    fn face(&self, s: usize, facing: Facing, to: &Direction<T>) -> Result<Faces<T>, MatchError> {
+        let outline = &self.outlines[s];
+        let own = || {
+            to.items
+                .iter()
+                .filter(|m| m.0 == s)
+                .map(|&m| self.item(m).kind)
+        };
+        let run: Vec<(usize, T)> = own()
+            .filter_map(|kind| match kind {
                 ItemKind::Side { side, length } => Some((side, length)),
                 _ => None,
             })
             .collect();
-        if !sides.is_empty() {
-            return Ok(Run::Sides(sides));
+        if !run.is_empty() {
+            return Ok(Faces::Run(run));
         }
-        let vertex = own().find_map(|m| match self.item(m).kind {
+        // An arc starts at its side's vertex and ends at the next.
+        let vertex = own().find_map(|kind| match kind {
             ItemKind::ArcStart { side, .. } => Some(side),
-            ItemKind::ArcEnd { side, .. } => Some((side + 1) % n),
+            ItemKind::ArcEnd { side, .. } => Some((side + 1) % outline.len()),
             _ => None,
         });
-        Ok(Run::Point(Point::vertex(vertex.unwrap_or(0))))
-    }
-
-    /// The point of the arc `side` that faces as the item `to` does, past
-    /// the arc's `step`: the arc's vertex, or the point of an earlier
-    /// strut, where it is that under the band.
-    fn on_arc(
-        &self,
-        section: usize,
-        [side, step]: [usize; 2],
-        to: Met,
-        laid: &[Laid<T>],
-        next: usize,
-    ) -> Result<Point<T>, MatchError> {
-        let items = &self.items[section];
-        let first = items
-            .iter()
-            .position(|i| matches!(i.kind, ItemKind::ArcStart { side: s, .. } if s == side))
-            .unwrap_or(0);
-        let (from, dir) = (items[first + step].dir, self.item(to).dir);
-        let lp = self.loops[section];
-        let SweptKind::Arc { arc, turn, .. } = lp[side].kind.get() else {
-            unreachable!("an arc's step is on an arc")
+        let (side, step) = match (vertex, facing) {
+            (Some(v), _) | (None, Facing::Vertex(v)) => return Ok(Faces::Vertex(v)),
+            (None, Facing::Arc { side, step }) => (side, step),
         };
-        // Within a step, an eighth of a turn, where the sine gives the angle.
-        let part = from.perp_dot(dir).asin() / arc.angle_swept(turn);
-        let fraction = eighths::<T>(step) + part;
-        let length = side_length(lp, side);
-        let earlier = laid
-            .iter()
-            .rev()
-            .map(|strut| strut.points[section])
-            .find(|p| matches!(p.end, StrutEnd::Within { side: s, .. } if s == side));
-        let after = match earlier {
-            Some(
-                p @ Point {
-                    end: StrutEnd::Within { fraction: f, .. },
-                    ..
-                },
-            ) => Some((p, fraction - f)),
-            _ => None,
+        let SweptKind::Arc { arc, turn, .. } = outline.sides[side].kind.get() else {
+            unreachable!("only an arc is walked in steps")
         };
-        let n = lp.len();
-        let beside = [
-            (Point::vertex(side), fraction),
-            (Point::vertex((side + 1) % n), T::one() - fraction),
-        ];
-        for (point, apart) in beside.into_iter().chain(after) {
-            match decide(WrapRead::Ends, Margin::of(apart * length), self.band)
-                .map_err(Escalation::erased)
-            {
-                Ok(Sign::Positive) => {}
-                Ok(Sign::Zero | Sign::Negative) => return Ok(point),
-                Err(source) => {
-                    return Err(self.undecided((section, first), to, Some(source)));
+        // The wall over a side that `to` stands for goes to the point that
+        // faces `to`, and not to the one that faces the side. It leaves the
+        // surface that touches both by how far the arc falls away between.
+        if to.items.len() > 1 {
+            for &m in &to.items {
+                let sine = to.dir.perp_dot(self.item(m).dir);
+                let off = arc.radius * sine.powi(2) * T::from_f64(0.5);
+                let read = decide(WrapRead::Bulge, Margin::of(off), self.band);
+                let other = to.items[usize::from(m == to.items[0])];
+                match read.map_err(Escalation::erased) {
+                    Ok(Sign::Zero | Sign::Negative) => {}
+                    Ok(Sign::Positive) => return Err(self.undecided(m, other, None)),
+                    Err(source) => return Err(self.undecided(m, other, Some(source))),
                 }
             }
         }
-        Ok(Point {
-            place: Place::Within(next),
-            end: StrutEnd::Within { side, fraction },
+        // Within a step, an eighth of a turn, where the sine gives the
+        // angle.
+        let part = outline.at_step(side, step).perp_dot(to.dir).asin() / arc.angle_swept(turn);
+        Ok(Faces::Arc {
+            side,
+            fraction: eighths::<T>(step) + part,
         })
     }
 
-    /// The struts of one direction: one where every section is at a point,
-    /// and otherwise one at each end of the sides that face it and one
-    /// through each vertex between.
+    /// **The points of one arc or one run that struts go to**, each mark
+    /// with how far along the whole `length` it is: which are one, and
+    /// which are a vertex. `undecided` refuses for two marks.
+    fn settled(
+        &self,
+        mut marks: Vec<(T, Mark)>,
+        length: T,
+        undecided: impl Fn(Mark, Mark, Option<Indeterminate>) -> MatchError,
+    ) -> Result<Vec<(T, Vec<Mark>)>, MatchError> {
+        // In order along it, by insertion.
+        for i in 1..marks.len() {
+            let mut at = i;
+            while at > 0 && steer(WrapRead::First, marks[at - 1].0 - marks[at].0) {
+                marks.swap(at - 1, at);
+                at -= 1;
+            }
+        }
+        let groups = alike(
+            marks.len(),
+            false,
+            |i, j| {
+                let ((f, a), (g, b)) = (marks[i], marks[j]);
+                // Two vertices are apart, the section being valid.
+                if let (Mark::Vertex(_), Mark::Vertex(_)) = (a, b) {
+                    return Ok(Told::Apart);
+                }
+                let read = decide(WrapRead::Ends, Margin::of((g - f) * length), self.band)
+                    .map_err(|e| undecided(a, b, Some(Escalation::erased(e))))?;
+                Ok(match read {
+                    Sign::Zero => Told::Same,
+                    Sign::Positive | Sign::Negative => Told::Past,
+                })
+            },
+            |i, j| undecided(marks[i].1, marks[j].1, None),
+        )?;
+        Ok((groups.into_iter())
+            .map(|group| {
+                let of: Vec<Mark> = group.iter().map(|&i| marks[i].1).collect();
+                let sum = group[1..]
+                    .iter()
+                    .fold(marks[group[0]].0, |sum, &i| sum + marks[i].0);
+                (sum / T::integer(group.len()), of)
+            })
+            .collect())
+    }
+
+    /// The rounds of the loop, one per section, strut `k` of each being one
+    /// strut, and what each strut is at.
+    fn rounds(&self) -> Result<(Vec<Round<T>>, FacedStruts), MatchError> {
+        let (order, directions) = self.directions()?;
+        let faces = self.faces(&order, &directions)?;
+        // Every point within a side that a strut goes to.
+        let mut within: Vec<StrutEnd<T>> = Vec::new();
+        let on_arcs = self.on_arcs(&directions, &faces, &mut within)?;
+        let mut laid: Vec<Laid> = Vec::new();
+        for ((to, faces), on_arcs) in directions.iter().zip(&faces).zip(&on_arcs) {
+            for strut in self.across(to, faces, on_arcs, &mut within)? {
+                match laid.last_mut() {
+                    Some(last) if last.places == strut.places => last.at.extend(strut.at),
+                    _ => laid.push(strut),
+                }
+            }
+        }
+        // The first direction's first strut may be the last one's last.
+        if laid.len() > 1
+            && laid[0].places == laid[laid.len() - 1].places
+            && let Some(last) = laid.pop()
+        {
+            laid[0].at.extend(last.at);
+        }
+        // Counted from the first strut at the first section's vertex 0.
+        let on = |strut: &Laid| strut.places[0] == Place::Vertex(0);
+        let n = laid.len();
+        let first = (0..n)
+            .find(|&k| on(&laid[k]) && (n == 1 || !on(&laid[(k + n - 1) % n])))
+            .unwrap_or_else(|| unreachable!("a strut goes through every vertex"));
+        laid.rotate_left(first);
+        let rounds = (0..self.outlines.len())
+            .map(|s| round_of(laid.iter().map(|strut| strut.places[s]), &within))
+            .collect();
+        let faced = (laid.into_iter())
+            .map(|Laid { mut at, .. }| {
+                at.sort_by_key(|f| (f.section, f.by));
+                at.dedup_by_key(|f| f.section);
+                at
+            })
+            .collect();
+        Ok((rounds, faced))
+    }
+
+    /// Where the struts of each direction meet each section that faces it
+    /// part way along an arc, `[direction][section]`: at a point of the
+    /// arc, which those of another direction may share, or at a vertex.
+    fn on_arcs(
+        &self,
+        directions: &[Direction<T>],
+        faces: &[Vec<Faces<T>>],
+        within: &mut Vec<StrutEnd<T>>,
+    ) -> Result<Vec<Vec<Option<Place>>>, MatchError> {
+        let mut out = vec![vec![None; self.outlines.len()]; directions.len()];
+        for (s, outline) in self.outlines.iter().enumerate() {
+            let n = outline.len();
+            for side in 0..n {
+                let mut marks: Vec<(T, Mark)> = (faces.iter().enumerate())
+                    .filter_map(|(d, faces)| match faces[s] {
+                        Faces::Arc { side: on, fraction } if on == side => {
+                            Some((fraction, Mark::Struts(d)))
+                        }
+                        _ => None,
+                    })
+                    .collect();
+                if marks.is_empty() {
+                    continue;
+                }
+                marks.extend([
+                    (T::zero(), Mark::Vertex(side)),
+                    (T::one(), Mark::Vertex((side + 1) % n)),
+                ]);
+                let site = |mark| match mark {
+                    Mark::Vertex(_) => MatchSite::Side {
+                        section: s,
+                        loop_index: self.loop_index,
+                        side,
+                    },
+                    Mark::Struts(d) => self.site(directions[d].items[0]),
+                };
+                let length = side_length(outline.sides, side);
+                for (fraction, group) in
+                    self.settled(marks, length, |a, b, source| MatchError::FacingUndecided {
+                        sides: [site(a), site(b)],
+                        source,
+                    })?
+                {
+                    let place = place(&group, StrutEnd::Within { side, fraction }, within);
+                    for mark in group {
+                        if let Mark::Struts(d) = mark {
+                            out[d][s] = Some(place);
+                        }
+                    }
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// **The struts of one direction**: one where every section is at a
+    /// point, and otherwise one at each end of the sides that face it and
+    /// one through each vertex between.
     ///
     /// Such a wall is flat, so which points of two parallel sides
     /// correspond moves nothing. A vertex part way along one meets the
@@ -766,556 +535,290 @@ impl<T: Decide> Walk<'_, T> {
     /// other's own vertex if that is there.
     fn across(
         &self,
-        runs: &[Run<T>],
-        at: &[Faced],
-        next: usize,
-    ) -> Result<Vec<Laid<T>>, MatchError> {
-        let first = Laid {
-            points: runs.iter().map(Run::start).collect(),
-            at: at.to_vec(),
-        };
-        if runs.iter().all(|r| matches!(r, Run::Point(_))) {
-            return Ok(vec![first]);
-        }
-        // Each section's vertices part way along, by the part.
-        let mut left: Vec<Vec<T>> = runs
-            .iter()
-            .map(|r| {
-                let mut parts = r.parts();
-                parts.reverse();
-                parts
+        to: &Direction<T>,
+        faces: &[Faces<T>],
+        on_arcs: &[Option<Place>],
+        within: &mut Vec<StrutEnd<T>>,
+    ) -> Result<Vec<Laid>, MatchError> {
+        let runs: Vec<(usize, &[(usize, T)])> = (faces.iter().enumerate())
+            .filter_map(|(s, f)| match f {
+                Faces::Run(sides) => Some((s, sides.as_slice())),
+                Faces::Vertex(_) | Faces::Arc { .. } => None,
             })
             .collect();
-        let mut stations: Vec<(T, Vec<bool>)> = Vec::new();
-        loop {
-            let mut first: Option<(usize, T)> = None;
-            for (s, parts) in left.iter().enumerate() {
-                if let Some(&p) = parts.last()
-                    && first.is_none_or(|(_, q)| steer(WrapRead::First, q - p))
-                {
-                    first = Some((s, p));
-                }
-            }
-            let Some((s, part)) = first else { break };
-            left[s].pop();
-            let vertex = (s, runs[s].station(left[s].len()));
-            let met = match stations.last() {
-                Some((at, whose)) if !whose[s] => {
-                    let of = whose.iter().position(|&w| w).unwrap_or(s);
-                    !self.apart((part - *at) * runs[s].length(runs[of].total()), vertex)?
-                }
-                _ => false,
-            };
-            match stations.last_mut() {
-                Some((_, whose)) if met => whose[s] = true,
-                _ => {
-                    let mut whose = vec![false; runs.len()];
-                    whose[s] = true;
-                    stations.push((part, whose));
-                }
-            }
-        }
-        let mut out = Vec::with_capacity(stations.len() + 2);
-        let mut passed = vec![0; runs.len()];
-        out.push(first);
-        for (part, whose) in &stations {
-            for (count, &own) in passed.iter_mut().zip(whose) {
-                *count += usize::from(own);
-            }
-            let at: Vec<Faced> = (runs.iter().enumerate())
-                .filter(|&(s, _)| whose[s])
-                .map(|(section, r)| Faced {
-                    section,
-                    by: FacedBy::Vertex(r.past(passed[section])),
-                })
-                .collect();
-            let own = whose.iter().position(|&w| w).unwrap_or(0);
-            let of = (own, runs[own].past(passed[own]));
-            let points = (runs.iter().enumerate())
-                .map(|(s, r)| {
-                    if whose[s] {
-                        return Ok(Point::vertex(r.past(passed[s])));
+        let stations = self.stations(&runs)?;
+        let struts = if runs.is_empty() {
+            1
+        } else {
+            stations.len() + 2
+        };
+        // Each section's places on these struts.
+        let on = (faces.iter().zip(on_arcs).enumerate())
+            .map(|(s, (faces, on_arc))| {
+                Ok(match (faces, on_arc) {
+                    (Faces::Vertex(v), _) => vec![Place::Vertex(*v); struts],
+                    (Faces::Arc { .. }, Some(place)) => vec![*place; struts],
+                    (Faces::Arc { .. }, None) => {
+                        unreachable!("every point on an arc is settled")
                     }
-                    r.within((self, s), passed[s], *part, of, next + out.len())
+                    (Faces::Run(sides), _) => {
+                        let mut on = vec![Place::Vertex(sides[0].0)];
+                        on.extend(self.along(s, sides, &stations, within)?);
+                        on.push(Place::Vertex(self.end_of(s, sides)));
+                        on
+                    }
                 })
-                .collect::<Result<_, _>>()?;
-            out.push(Laid { points, at });
-        }
-        out.push(Laid {
-            points: (runs.iter().enumerate())
-                .map(|(s, r)| r.end(self.loops[s].len()))
-                .collect(),
-            at: at.to_vec(),
-        });
-        Ok(out)
-    }
-
-    /// Whether `length` is one at all, `vertex` being the one part way
-    /// along a run, by its section and number, that it is measured from.
-    fn apart(&self, length: T, (section, vertex): (usize, usize)) -> Result<bool, MatchError> {
-        match decide(WrapRead::Ends, Margin::of(length), self.band).map_err(Escalation::erased) {
-            Ok(sign) => Ok(sign == Sign::Positive),
-            Err(source) => Err(MatchError::StationUndecided {
-                at: MatchSite::Vertex {
-                    section,
-                    loop_index: self.loop_index,
-                    vertex,
-                },
-                source,
-            }),
-        }
-    }
-}
-
-/// What one section has facing one direction.
-enum Run<T: Real> {
-    /// A point.
-    Point(Point<T>),
-    /// A straight side with its length, or several in line.
-    Sides(Vec<(usize, T)>),
-}
-
-impl<T: Decide> Run<T> {
-    /// Its whole length; `None` of a point.
-    fn total(&self) -> Option<T> {
-        match self {
-            Self::Point(_) => None,
-            Self::Sides(sides) => Some(
-                sides
-                    .iter()
-                    .fold(T::zero(), |sum, &(_, length)| sum + length),
-            ),
-        }
-    }
-
-    /// The shorter of its length and another's.
-    fn length(&self, other: Option<T>) -> T {
-        match (self.total(), other) {
-            (Some(a), Some(b)) => a.min(b),
-            (Some(a), None) | (None, Some(a)) => a,
-            (None, None) => T::zero(),
-        }
-    }
-
-    /// The vertices part way along it, each by the part of the length
-    /// before it.
-    fn parts(&self) -> Vec<T> {
-        let (Self::Sides(sides), Some(total)) = (self, self.total()) else {
-            return Vec::new();
-        };
-        let mut sum = T::zero();
-        sides[..sides.len() - 1]
-            .iter()
-            .map(|&(_, length)| {
-                sum = sum + length;
-                sum / total
             })
-            .collect()
+            .collect::<Result<Vec<Vec<Place>>, MatchError>>()?;
+        let faced = self.faced(to);
+        Ok((0..struts)
+            .map(|k| Laid {
+                places: on.iter().map(|on| on[k]).collect(),
+                at: if k == 0 || k + 1 == struts {
+                    faced.clone()
+                } else {
+                    (stations[k - 1].of.iter())
+                        .map(|&(section, vertex)| Faced {
+                            section,
+                            by: FacedBy::Vertex(vertex),
+                        })
+                        .collect()
+                },
+            })
+            .collect())
     }
 
-    /// The vertex past its first `passed` sides, or 0 of a point, which has
-    /// none part way along.
-    fn past(&self, passed: usize) -> usize {
-        match self {
-            Self::Point(_) => 0,
-            Self::Sides(sides) => sides[passed].0,
-        }
-    }
-
-    /// Its vertex part way along with `after` more past it.
-    fn station(&self, after: usize) -> usize {
-        match self {
-            Self::Point(_) => 0,
-            Self::Sides(sides) => sides[sides.len() - 1 - after].0,
-        }
-    }
-
-    /// Where it starts.
-    fn start(&self) -> Point<T> {
-        match self {
-            Self::Point(p) => *p,
-            Self::Sides(sides) => Point::vertex(sides[0].0),
-        }
-    }
-
-    /// The point `part` of its length along, on the side past its first
-    /// `passed`, or the side's own vertex if it is there: where the strut
-    /// `next` goes from the vertex `of` of another section.
-    fn within(
-        &self,
-        (walk, section): (&Walk<'_, T>, usize),
-        passed: usize,
-        part: T,
-        of: (usize, usize),
-        next: usize,
-    ) -> Result<Point<T>, MatchError> {
-        let sides = match self {
-            Self::Point(p) => return Ok(*p),
-            Self::Sides(sides) => sides,
-        };
-        let n = walk.loops[section].len();
-        let (side, length) = sides[passed];
-        let sum = |sides: &[(usize, T)]| sides.iter().fold(T::zero(), |sum, &(_, l)| sum + l);
-        let along = part * sum(sides) - sum(&sides[..passed]);
-        // A flat wall may end at the vertex as well as beside it.
-        if !walk.apart(along, of)? {
-            return Ok(Point::vertex(side));
-        }
-        if !walk.apart(length - along, of)? {
-            return Ok(Point::vertex((side + 1) % n));
-        }
-        Ok(Point {
-            place: Place::Within(next),
-            end: StrutEnd::Within {
-                side,
-                fraction: along / length,
+    /// What the author drew that faces `to`, on each section that has
+    /// something: its first straight side, or else the arc that starts
+    /// there, or else the one that ends ([`FacedBy`]'s order).
+    fn faced(&self, to: &Direction<T>) -> Vec<Faced> {
+        let of = |&(section, i): &Met| Faced {
+            section,
+            by: match self.outlines[section].items[i].kind {
+                ItemKind::Side { side, .. } => FacedBy::Side(side),
+                ItemKind::ArcStart { side, .. } => FacedBy::ArcStart(side),
+                ItemKind::ArcEnd { side, .. } => FacedBy::ArcEnd(side),
+                ItemKind::Step(_) => unreachable!("no direction is a step's"),
             },
-        })
+        };
+        to.items.iter().map(of).collect()
     }
 
-    /// The point past all of it, on a loop of `n` sides.
-    fn end(&self, n: usize) -> Point<T> {
-        match self {
-            Self::Point(p) => *p,
-            Self::Sides(sides) => Point::vertex((sides[sides.len() - 1].0 + 1) % n),
+    /// The vertex that a run of section `s` ends at.
+    fn end_of(&self, s: usize, sides: &[(usize, T)]) -> usize {
+        (sides[sides.len() - 1].0 + 1) % self.outlines[s].len()
+    }
+
+    /// The vertices part way along `runs`, the parallel runs of one
+    /// direction by section: which of them one strut goes through.
+    fn stations(&self, runs: &[(usize, &[(usize, T)])]) -> Result<Vec<Station<T>>, MatchError> {
+        struct Of<T> {
+            section: usize,
+            vertex: usize,
+            part: T,
+            /// The whole length of its run.
+            total: T,
         }
+        let mut all: Vec<Of<T>> = Vec::new();
+        for &(section, sides) in runs {
+            let total = total(sides);
+            for (vertex, part) in inner(sides) {
+                all.push(Of {
+                    section,
+                    vertex,
+                    part,
+                    total,
+                });
+            }
+        }
+        for i in 1..all.len() {
+            let mut at = i;
+            while at > 0 && steer(WrapRead::First, all[at - 1].part - all[at].part) {
+                all.swap(at - 1, at);
+                at -= 1;
+            }
+        }
+        let Some(least) = all.iter().map(|v| v.total).reduce(T::min) else {
+            return Ok(Vec::new());
+        };
+        let undecided = |v: &Of<T>, source| MatchError::StationUndecided {
+            at: MatchSite::Vertex {
+                section: v.section,
+                loop_index: self.loop_index,
+                vertex: v.vertex,
+            },
+            source,
+        };
+        let groups = alike(
+            all.len(),
+            false,
+            |i, j| {
+                let (a, b) = (&all[i], &all[j]);
+                // Two vertices of one section are apart, it being valid.
+                if a.section == b.section {
+                    return Ok(Told::Apart);
+                }
+                let on = b.part - a.part;
+                let read = decide(
+                    WrapRead::Ends,
+                    Margin::of(on * a.total.min(b.total)),
+                    self.band,
+                )
+                .map_err(|e| undecided(b, Some(Escalation::erased(e))))?;
+                Ok(match read {
+                    Sign::Zero => Told::Same,
+                    Sign::Positive => self.is_past(on * least),
+                    Sign::Negative => Told::Past,
+                })
+            },
+            |_, j| undecided(&all[j], None),
+        )?;
+        Ok((groups.into_iter())
+            .map(|group| {
+                let of = || group.iter().map(|&i| &all[i]);
+                let weight = of().fold(T::zero(), |sum, v| sum + v.total);
+                Station {
+                    part: of().fold(T::zero(), |sum, v| sum + v.part * v.total) / weight,
+                    of: of().map(|v| (v.section, v.vertex)).collect(),
+                }
+            })
+            .collect())
+    }
+
+    /// Where the strut of each of `stations` goes on section `s`'s run.
+    fn along(
+        &self,
+        s: usize,
+        sides: &[(usize, T)],
+        stations: &[Station<T>],
+        within: &mut Vec<StrutEnd<T>>,
+    ) -> Result<Vec<Place>, MatchError> {
+        // Its own vertex, where it has one there.
+        let own = |station: &Station<T>| {
+            let vertex = station.of.iter().find(|&&(section, _)| section == s);
+            vertex.map(|&(_, vertex)| Place::Vertex(vertex))
+        };
+        let mut out: Vec<Option<Place>> = stations.iter().map(own).collect();
+        let mut marks: Vec<(T, Mark)> = (stations.iter().enumerate())
+            .filter(|&(k, _)| out[k].is_none())
+            .map(|(k, station)| (station.part, Mark::Struts(k)))
+            .collect();
+        if !marks.is_empty() {
+            let total = total(sides);
+            marks.extend(inner(sides).map(|(v, part)| (part, Mark::Vertex(v))));
+            marks.extend([
+                (T::zero(), Mark::Vertex(sides[0].0)),
+                (T::one(), Mark::Vertex(self.end_of(s, sides))),
+            ]);
+            let undecided = |a, b, source| {
+                let ((Mark::Struts(k), _) | (_, Mark::Struts(k))) = (a, b) else {
+                    unreachable!("two vertices are not compared")
+                };
+                let (section, vertex) = stations[k].of[0];
+                MatchError::StationUndecided {
+                    at: MatchSite::Vertex {
+                        section,
+                        loop_index: self.loop_index,
+                        vertex,
+                    },
+                    source,
+                }
+            };
+            // The side it is on, by place in the run, and how far along the
+            // run that starts.
+            let (mut on, mut from) = (0, T::zero());
+            for (part, group) in self.settled(marks, total, undecided)? {
+                let (side, length) = sides[on];
+                let end = StrutEnd::Within {
+                    side,
+                    fraction: (part * total - from) / length,
+                };
+                let place = place(&group, end, within);
+                let passed = |mark: &Mark| matches!(mark, Mark::Vertex(v) if *v != sides[0].0);
+                if group.iter().any(passed) && on + 1 < sides.len() {
+                    on += 1;
+                    from = from + length;
+                }
+                for mark in group {
+                    if let Mark::Struts(k) = mark {
+                        out[k] = Some(place);
+                    }
+                }
+            }
+        }
+        Ok((out.into_iter())
+            .map(|place| place.unwrap_or_else(|| unreachable!("every mark is in a group")))
+            .collect())
     }
 }
 
-/// One section's round, from its point on every strut.
-fn round_of<T: Real>(points: impl Iterator<Item = Point<T>>) -> Round<T> {
-    let met: Vec<Point<T>> = points.collect();
-    // The points once each, in order, and the struts' places among them.
-    let mut order: Vec<Point<T>> = Vec::new();
+/// One strut part way along the parallel runs of one direction.
+struct Station<T> {
+    /// How far along each run it is.
+    part: T,
+    /// The vertices it goes through, by section.
+    of: Vec<(usize, usize)>,
+}
+
+/// The whole length of a run.
+fn total<T: Real>(sides: &[(usize, T)]) -> T {
+    sides
+        .iter()
+        .fold(T::zero(), |sum, &(_, length)| sum + length)
+}
+
+/// The vertices part way along a run, each with the part of the whole
+/// length before it.
+fn inner<T: Real>(sides: &[(usize, T)]) -> impl Iterator<Item = (usize, T)> + '_ {
+    let total = total(sides);
+    (1..sides.len()).map(move |k| (sides[k].0, self::total(&sides[..k]) / total))
+}
+
+/// The one place of a group of marks: its vertex, or `end`, a new point
+/// within a side.
+fn place<T: Real>(group: &[Mark], end: StrutEnd<T>, within: &mut Vec<StrutEnd<T>>) -> Place {
+    let vertex = group.iter().find_map(|mark| match mark {
+        Mark::Vertex(v) => Some(Place::Vertex(*v)),
+        Mark::Struts(_) => None,
+    });
+    vertex.unwrap_or_else(|| {
+        within.push(end);
+        Place::Within(within.len() - 1)
+    })
+}
+
+/// One section's round, from its place on every strut, `within` holding the
+/// points within a side.
+fn round_of<T: Real>(places: impl Iterator<Item = Place>, within: &[StrutEnd<T>]) -> Round<T> {
+    let met: Vec<Place> = places.collect();
+    // The places once each, in order, and the struts' among them.
+    let mut order: Vec<Place> = Vec::new();
     let mut at = Vec::with_capacity(met.len());
-    for p in &met {
-        if order.last().is_none_or(|last| last.place != p.place) {
-            order.push(*p);
+    for &p in &met {
+        if order.last() != Some(&p) {
+            order.push(p);
         }
         at.push(order.len() - 1);
     }
     // The last strut may be back at the first one's point.
-    if order.len() > 1 && order[0].place == order[order.len() - 1].place {
+    if order.len() > 1 && order.first() == order.last() {
         order.pop();
     }
     let n = order.len();
     let zero = (order.iter())
-        .position(|p| p.place == Place::Vertex(0))
-        .unwrap_or_else(|| unreachable!("a strut passes through every vertex"));
+        .position(|&p| p == Place::Vertex(0))
+        .unwrap_or_else(|| unreachable!("a strut goes through every vertex"));
     let shift = if zero == 0 { 0 } else { n - zero };
     order.rotate_left(zero);
     let at: Vec<usize> = at.into_iter().map(|a| a + shift).collect();
     let past = at[0] - at[0] % n;
     Round::new(
-        order.into_iter().map(|p| p.end).collect(),
+        (order.into_iter())
+            .map(|p| match p {
+                Place::Vertex(v) => StrutEnd::Vertex(v),
+                Place::Within(k) => within[k],
+            })
+            .collect(),
         at.into_iter().map(|a| a - past).collect(),
     )
-}
-
-/// **An outline as its reach in a direction is read**: each piece a point,
-/// or the arc of a circle about it whose radials are within `half` of
-/// `mid`.
-struct Reach<T: Real> {
-    centre: Vec2<T>,
-    arc: Option<ReachArc<T>>,
-}
-
-struct ReachArc<T: Real> {
-    radius: T,
-    mid: Vec2<T>,
-    half: T,
-}
-
-impl<T: Real> Reach<T> {
-    /// The furthest of the pieces along the unit direction `n`.
-    fn along(pieces: &[Self], n: Vec2<T>) -> T {
-        let one = T::one();
-        let of = |p: &Self| {
-            let at = p.centre.dot(n);
-            p.arc.as_ref().map_or(at, |arc| {
-                // Past the arc's last radial its end is the furthest.
-                let off = arc.mid.dot(n).max(-one).min(one).acos() - arc.half;
-                at + arc.radius * off.max(T::zero()).cos()
-            })
-        };
-        let first = of(&pieces[0]);
-        pieces[1..].iter().fold(first, |most, p| most.max(of(p)))
-    }
-}
-
-/// One hole on one section, for [`keep_clear`].
-struct Hole<'a, T: Real> {
-    sides: &'a [SweptSeg<T>],
-    items: Vec<Item<T>>,
-    turned: Turned<T>,
-    /// Where the section's origin is in the first section's plane.
-    origin: Vec2<T>,
-}
-
-impl<T: Decide> Hole<'_, T> {
-    fn vertex(&self, v: usize) -> Vec2<T> {
-        self.place(self.sides[v].a)
-    }
-
-    fn place(&self, p: geom_core::Point2<T>) -> Vec2<T> {
-        self.origin + self.turned.of(Vec2::new(p.x, p.y))
-    }
-
-    fn pieces(&self) -> Vec<Reach<T>> {
-        let corners = (0..self.sides.len()).map(|v| Reach {
-            centre: self.vertex(v),
-            arc: None,
-        });
-        let arcs = self.sides.iter().filter_map(|side| match side.kind.get() {
-            SweptKind::Line { .. } => None,
-            SweptKind::Arc { arc, turn, radials } => {
-                let half = T::from_f64(0.5);
-                Some(Reach {
-                    centre: self.place(arc.centre),
-                    arc: Some(ReachArc {
-                        radius: arc.radius,
-                        mid: self.turned.of(arc.radial_from(radials[0], half).get()),
-                        half: arc.angle_swept(turn) * half,
-                    }),
-                })
-            }
-        });
-        corners.chain(arcs).collect()
-    }
-
-    /// The mean of its vertices.
-    fn middle(&self) -> Vec2<T> {
-        let n = self.sides.len();
-        (1..n).fold(self.vertex(0), |sum, v| sum + self.vertex(v)) / T::integer(n)
-    }
-
-    /// The centre and radius of what is furthest where the hole faces
-    /// `facing`.
-    fn at(&self, facing: Facing) -> (Vec2<T>, T) {
-        match facing {
-            Facing::Vertex(v) => (self.vertex(v), T::zero()),
-            Facing::Arc { side, .. } => match self.sides[side].kind.get() {
-                SweptKind::Arc { arc, .. } => (self.place(arc.centre), arc.radius),
-                SweptKind::Line { .. } => unreachable!("an arc's step is on an arc"),
-            },
-        }
-    }
-
-    /// The directions its straight sides face, away from the hole.
-    fn normals(&self) -> impl Iterator<Item = Vec2<T>> + '_ {
-        self.sides.iter().filter_map(|side| match side.kind.get() {
-            // A hole is walked clockwise, so what it encloses is on the
-            // right and away from it is on the left.
-            SweptKind::Line { stride } => {
-                Some(self.turned.of(stride.director().quarter_turn().get()))
-            }
-            SweptKind::Arc { .. } => None,
-        })
-    }
-}
-
-/// Two holes on one section, and the difference of the two: the vectors
-/// from a point of the second to a point of the first. They are apart
-/// where it does not hold zero.
-struct Pair<T: Real> {
-    pieces: [Vec<Reach<T>>; 2],
-    /// The difference's own corners and arcs, each by centre and radius.
-    difference: Vec<(Vec2<T>, T)>,
-    /// The directions its straight sides face.
-    normals: Vec<Vec2<T>>,
-    /// From the middle of the first hole to the second's.
-    between: Vec2<T>,
-}
-
-impl<T: Decide> Pair<T> {
-    fn of(a: &Hole<'_, T>, b: &Hole<'_, T>, band: Band) -> Self {
-        // The second hole turned half round faces the other way.
-        let turned = |items: &[Item<T>]| {
-            (items.iter())
-                .map(|i| Item { dir: -i.dir, ..*i })
-                .collect::<Vec<_>>()
-        };
-        let walk = Walk {
-            loops: vec![a.sides, b.sides],
-            items: vec![a.items.clone(), turned(&b.items)],
-            loop_index: 1,
-            band,
-        };
-        let order = walk.merged();
-        let first = |s: usize| {
-            let n = walk.items[s].len();
-            walk.past(s, (walk.start(s) + n - 1) % n)
-        };
-        let mut facing = [first(0), first(1)];
-        // What faces one direction, once for each two that do.
-        let mut met: Vec<[Facing; 2]> = Vec::new();
-        let whole = |f: Facing| match f {
-            Facing::Arc { side, .. } => Facing::Arc { side, step: 0 },
-            Facing::Vertex(_) => f,
-        };
-        for (s, i) in order {
-            let before = facing;
-            facing[s] = walk.past(s, i);
-            if matches!(walk.items[s][i].kind, ItemKind::Step(_)) {
-                continue;
-            }
-            // The order of two directions that the band does not tell apart
-            // is either one's, so what the other order meets is here too.
-            for k in [before, facing] {
-                for step in [0, 1] {
-                    let next = |s: usize, f: Facing| match f {
-                        _ if step == 0 => f,
-                        Facing::Vertex(v) => walk.leaving(s, v),
-                        Facing::Arc { side, .. } => {
-                            Facing::Vertex((side + 1) % walk.loops[s].len())
-                        }
-                    };
-                    for at in [[k[0], next(1, k[1])], [next(0, k[0]), k[1]]] {
-                        let at = at.map(whole);
-                        if !met.contains(&at) {
-                            met.push(at);
-                        }
-                    }
-                }
-            }
-        }
-        Self {
-            pieces: [a.pieces(), b.pieces()],
-            difference: (met.iter())
-                .map(|&[f, g]| {
-                    let ((p, r), (q, t)) = (a.at(f), b.at(g));
-                    (p - q, r + t)
-                })
-                .collect(),
-            between: b.middle() - a.middle(),
-            normals: a.normals().chain(b.normals().map(|n| -n)).collect(),
-        }
-    }
-
-    /// How far the second hole is past the first along `n`, less than zero
-    /// where they overlap there.
-    fn gap(&self, n: Vec2<T>) -> T {
-        -(Reach::along(&self.pieces[0], n) + Reach::along(&self.pieces[1], -n))
-    }
-}
-
-/// **Two holes keep clear of each other across a slab exactly where one
-/// direction parts them on both of its sections.**
-///
-/// The slice at height `t` of a wrapped hole is the blend of its two
-/// sections, so the difference of two holes' slices is the blend of their
-/// differences there, `(1 − t)·D₀ + t·D₁`. Some slice's holds zero exactly
-/// where the convex hull of `D₀` and `D₁` does, and where that does not, a
-/// line parts it from zero. The gap is that hull's distance from zero, and
-/// the direction that gives it is square to one of its sides, a side of
-/// `D₀` or `D₁` or a line that touches both, or runs to a corner or an arc
-/// of one: every one of them is tried, and any that parts them is proof.
-///
-/// # Errors
-///
-/// [`MatchError::HolesCross`] where they touch or cross, and
-/// [`MatchError::HolesUndecided`] where the gap is in the band.
-pub(crate) fn keep_clear<T: Decide>(
-    sections: &[Sides<T>],
-    places: &[SketchPlane<T>],
-    band: Band,
-) -> Result<(), MatchError> {
-    let first = &places[0];
-    let holes = (sections.iter().enumerate())
-        .map(|(section, s)| {
-            let from = places[section].origin() - first.origin();
-            let origin = Vec2::new(from.dot(first.u().get()), from.dot(first.v().get()));
-            (s.iter().enumerate().skip(1))
-                .map(|(l, sides)| {
-                    let turned = in_first_plane(places, section, sides, band)?;
-                    Ok(Hole {
-                        sides,
-                        items: items(sides, turned, (section, l), band)?,
-                        turned,
-                        origin,
-                    })
-                })
-                .collect::<Result<Vec<_>, MatchError>>()
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    for slab in 0..sections.len() - 1 {
-        for a in 0..holes[slab].len() {
-            for b in a + 1..holes[slab].len() {
-                let pairs = [slab, slab + 1].map(|s| Pair::of(&holes[s][a], &holes[s][b], band));
-                let holes = [a + 1, b + 1];
-                let read = clearance(&pairs, band).and_then(|gap| {
-                    decide(WrapRead::HolesApart, Margin::of(gap), band).map_err(Escalation::erased)
-                });
-                match read {
-                    Ok(Sign::Positive) => {}
-                    Ok(Sign::Zero | Sign::Negative) => {
-                        return Err(MatchError::HolesCross { holes, slab });
-                    }
-                    Err(source) => {
-                        return Err(MatchError::HolesUndecided {
-                            holes,
-                            slab,
-                            source,
-                        });
-                    }
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
-/// The widest gap that one direction leaves between two holes on both
-/// sections of a slab ([`keep_clear`]).
-///
-/// # Errors
-///
-/// The reading of a length between two corners or arcs that is in the
-/// band, so that no direction can be read off it.
-fn clearance<T: Decide>(pairs: &[Pair<T>; 2], band: Band) -> Result<T, Indeterminate> {
-    // The direction of `v` and its length; `None` where it has none.
-    let direction = |v: Vec2<T>| {
-        let (unit, length) = v.direction_and_length();
-        let read = decide(WrapRead::Length, Margin::of(length), band).map_err(Escalation::erased);
-        read.map(|sign| (sign == Sign::Positive).then_some((unit, length)))
-    };
-    let gap = |n: Vec2<T>| pairs[0].gap(n).min(pairs[1].gap(n));
-    // Most holes are parted square to the line between them.
-    let (between, length) = (pairs[0].between + pairs[1].between).direction_and_length();
-    if steer(WrapRead::Plainly, length) {
-        let plain = gap(between);
-        if steer(WrapRead::Plainly, plain - length * T::from_f64(1e-3)) {
-            return Ok(plain);
-        }
-    }
-    let mut tried: Vec<T> = (pairs.iter().flat_map(|p| &p.normals))
-        .map(|&n| gap(n))
-        .collect();
-    // Away from a corner or an arc of a difference. One at zero has no such
-    // direction: the holes meet there, and its sides' own say how.
-    for &(c, _) in pairs.iter().flat_map(|p| &p.difference) {
-        if let Some((n, _)) = direction(-c)? {
-            tried.push(gap(n));
-        }
-    }
-    // Square to a line that touches one of each from one side: where it
-    // reaches as far along as the other, `c₀·n + r₀ = c₁·n + r₁`. Where one
-    // holds the other there is none, and the direction tried is one more.
-    let one = T::one();
-    for &(c0, r0) in &pairs[0].difference {
-        for &(c1, r1) in &pairs[1].difference {
-            let Some((along, length)) = direction(c0 - c1)? else {
-                continue;
-            };
-            let cos = ((r1 - r0) / length).max(-one).min(one);
-            let sin = (one - cos.powi(2)).max(T::zero()).sqrt();
-            let across = Vec2::new(-along.y, along.x) * sin;
-            tried.extend([along * cos + across, along * cos - across].map(gap));
-        }
-    }
-    let mut tried = tried.into_iter();
-    let first = tried
-        .next()
-        .unwrap_or_else(|| unreachable!("two holes differ by a corner or an arc"));
-    Ok(tried.fold(first, T::max))
 }

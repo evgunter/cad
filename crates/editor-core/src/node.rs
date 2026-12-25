@@ -1164,7 +1164,9 @@ pub enum LoftMatch<S = crate::VarId> {
     Struts(Vec<LoftStrut<S>>),
     /// Two points correspond where the sections face the same way: one
     /// plane touches both with both on one side of it. Every outline has
-    /// to be convex and every section parallel to the first.
+    /// to be convex and every section parallel to the first. A wall that
+    /// comes to a corner needs v-degree 1, and only there are holes held to
+    /// keep clear of each other.
     Wrap,
 }
 

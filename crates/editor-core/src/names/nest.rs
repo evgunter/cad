@@ -1875,10 +1875,12 @@ pub(super) mod tests {
                 R::LoftSectionVertex(SectionId::new(3, 3), v()),
                 R::SubArc(1),
                 R::SubArcJoint(2),
-                R::PastStrut(StrutId::new(5, 5)),
+                R::Between(PartEnd::Vertex, PartEnd::Strut(StrutId::new(5, 5))),
                 R::AtStrut(StrutId::new(6, 6)),
-                R::PastFacing(SectionId::new(1, 1), LoftFacing::Side(e())),
-                R::PastFacing(SectionId::new(1, 1), LoftFacing::ArcStart(e())),
+                R::Between(
+                    PartEnd::Facing(SectionId::new(1, 1), LoftFacing::Side(e())),
+                    PartEnd::Facing(SectionId::new(1, 1), LoftFacing::ArcStart(e())),
+                ),
                 R::AtFacing(SectionId::new(2, 2), LoftFacing::ArcEnd(e2())),
                 R::AtFacing(SectionId::new(3, 3), LoftFacing::Vertex(v())),
                 R::Leg(3),
@@ -2063,8 +2065,8 @@ pub(super) mod tests {
     /// The names under test, built by the corpus.
     mod ours {
         pub(super) use super::super::super::role::{
-            CapEnd, EntityKind, LoftFacing, LoftRim, MeridianEnd, NameRef, PieceRole, PieceRun,
-            ProfileEdgeRef, ProfileVertexRef, Qualifier, RimSupport, RoleSeg, RunLine,
+            CapEnd, EntityKind, LoftFacing, LoftRim, MeridianEnd, NameRef, PartEnd, PieceRole,
+            PieceRun, ProfileEdgeRef, ProfileVertexRef, Qualifier, RimSupport, RoleSeg, RunLine,
             SectionCircle, Sense, StableName,
         };
         use crate::node::{RecipeNodeId, SectionId, StepId, StrutId};

@@ -97,7 +97,7 @@ pub use editor_core::{
     CrossingSensesShape, CurveKind, CurveKindSet, Denotation, DisagreeShape, DuplicateName,
     EntityKind, EntityNamed, GeomPred, InterrogateError, JoinShape, KindMismatch, LeafRole, Lean,
     LeanSet, LeanUnread, Level, LoftFacing, LoftRim, MeridianEnd, NameOrigin, NamePat, NameRef,
-    NameTable, NamingError, OpGroup, PieceRole, PieceRun, ProfileEdgeRef, ProfilePieces,
+    NameTable, NamingError, OpGroup, PartEnd, PieceRole, PieceRun, ProfileEdgeRef, ProfilePieces,
     ProfileVertexRef, ReadIn, RimShare, RimSupport, RolePath, RoleSeg, RunLine, SeamSidesShape,
     SeamVertexShape, SeatingRefusal, SectionCircle, SegPat, SegTag, SelectRefusal, SelectionRead,
     Selector, Sense, ShortTie, Side, Spelled, SplitHalf, StepId, SurfaceKindSet, TagPat,

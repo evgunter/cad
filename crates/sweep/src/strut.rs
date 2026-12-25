@@ -37,7 +37,9 @@ pub enum LoftMatch<T: Real> {
     /// outlines face the same way. Every section's sides are walked by
     /// the direction they face, all the sections by one set of
     /// directions. It reads no written start and no centre, and needs
-    /// every outline convex.
+    /// every outline convex. A wall that comes to a corner needs v-degree 1
+    /// ([`SkinError::CornerRimDegree`]), and only there are holes held to
+    /// keep clear of each other.
     Wrap,
 }
 
@@ -233,7 +235,7 @@ impl<T: Real> Struts<T> {
     }
 
     /// These struts, each by what the author drew that it is at.
-    fn at(self, faced: Vec<Vec<Vec<Faced>>>) -> Self {
+    pub(crate) fn at(self, faced: Vec<Vec<Vec<Faced>>>) -> Self {
         Self { faced, ..self }
     }
 
@@ -309,6 +311,9 @@ pub enum MatchError {
         /// The first section and its count, then the first that differs
         /// from it and its own.
         counts: [(usize, usize); 2],
+        /// Whether [`LoftMatch::Wrap`] joins the sections, and so is what
+        /// the refusal offers.
+        wraps: bool,
     },
     /// No strut passes through a vertex.
     VertexWithoutStrut {
@@ -420,6 +425,9 @@ pub enum MatchError {
     NotParallel {
         /// The section.
         section: usize,
+        /// Whether the sections have the vertices for
+        /// [`LoftMatch::InOrder`], which is then offered.
+        in_order: bool,
     },
     /// Whether a section's plane is parallel to the first one's is in the
     /// band ([`crate::WrapRead::Parallel`], [`crate::WrapRead::Facing`]).
@@ -434,6 +442,9 @@ pub enum MatchError {
         /// The first vertex that turns back, or arc that bends the other
         /// way.
         at: MatchSite,
+        /// Whether the sections have the vertices for
+        /// [`LoftMatch::InOrder`], which is then offered.
+        in_order: bool,
     },
     /// Whether an outline turns on or back at a vertex is in the band
     /// ([`crate::WrapRead::Apart`]).
@@ -451,7 +462,7 @@ pub enum MatchError {
         sides: [MatchSite; 2],
         /// The reading; `None` where each reading is decided and they do
         /// not agree: each side faces as a third does, and not as the
-        /// other.
+        /// other, or an arc that faces them tells them apart.
         source: Option<Indeterminate>,
     },
     /// Whether a vertex part way along a straight run meets a vertex of the
@@ -459,8 +470,9 @@ pub enum MatchError {
     StationUndecided {
         /// The vertex.
         at: MatchSite,
-        /// The reading.
-        source: Indeterminate,
+        /// The reading; `None` where each is decided and they do not agree:
+        /// it meets a vertex that another meets, and not that one.
+        source: Option<Indeterminate>,
     },
     /// Two holes under [`LoftMatch::Wrap`] touch or cross between two
     /// sections, though they are clear of each other on both.
@@ -579,7 +591,11 @@ impl MatchError {
                     " has {this}. Recourse: give both the same number of loops"
                 )
             }
-            Self::VertexCounts { loop_index, counts } => {
+            Self::VertexCounts {
+                loop_index,
+                counts,
+                wraps,
+            } => {
                 let [(a, of_a), (b, of_b)] = counts;
                 let at = |section| MatchSite::Loop {
                     section,
@@ -592,10 +608,13 @@ impl MatchError {
                 name(out, at(a))?;
                 write!(out, " has {} and ", counted(of_a, "vertex", "vertices"))?;
                 name(out, at(b))?;
-                write!(
-                    out,
-                    " has {of_b}. Recourse: match them with `struts`, one through every vertex \
-                     of each, ending part way along a side where the other has no vertex to join"
+                write!(out, " has {of_b}. Recourse: match them with ")?;
+                if wraps {
+                    out.write_str("`wrap`, where they face the same way, or with ")?;
+                }
+                out.write_str(
+                    "`struts`, one through every vertex of each, ending part way along a side \
+                     where the other has no vertex to join",
                 )
             }
             Self::VertexWithoutStrut {
@@ -789,12 +808,13 @@ impl MatchError {
                      order round every section",
                 )
             }
-            Self::NotParallel { section } => {
+            Self::NotParallel { section, in_order } => {
                 out.write_str(WRAP_PLANES)?;
                 name(out, MatchSite::Section { section })?;
                 out.write_str(" does not lie parallel to ")?;
                 name(out, MatchSite::Section { section: 0 })?;
-                write!(out, " and face as it does. {WRAP_RECOURSE}")
+                out.write_str(" and face as it does. ")?;
+                instead_of_wrap(out, in_order)
             }
             Self::ParallelUndecided { section, source } => {
                 out.write_str(WRAP_PLANES)?;
@@ -804,10 +824,11 @@ impl MatchError {
                 name(out, MatchSite::Section { section: 0 })?;
                 undecided(out, &source)
             }
-            Self::NotConvex { at } => {
+            Self::NotConvex { at, in_order } => {
                 out.write_str(WRAP_CONVEX)?;
                 name(out, at)?;
-                write!(out, " bends the other way. {WRAP_RECOURSE}")
+                out.write_str(" bends the other way. ")?;
+                instead_of_wrap(out, in_order)
             }
             Self::ConvexUndecided { at, source } => {
                 out.write_str(WRAP_CONVEX)?;
@@ -819,7 +840,14 @@ impl MatchError {
                 out.write_str("the match `wrap` carries ")?;
                 name(out, at)?;
                 out.write_str(" across to a parallel side, but whether it meets a vertex there")?;
-                undecided(out, &source)
+                match source {
+                    Some(source) => undecided(out, &source),
+                    None => out.write_str(
+                        " is undecided: it meets one that another section's vertex meets, and \
+                         not that vertex. Recourse: move the vertices together, or further \
+                         apart",
+                    ),
+                }
             }
             Self::HolesCross {
                 holes: [a, b],
@@ -856,8 +884,9 @@ impl MatchError {
                     Some(source) => undecided(out, &source),
                     None => write!(
                         out,
-                        " does is undecided: each does as a third side does, and not as the \
-                         other. Recourse: turn the sides parallel, or further apart"
+                        " does is undecided: the band takes each to face as a third side does, \
+                         or both alike, and the other sections tell them apart. Recourse: turn \
+                         the sides parallel, or further apart"
                     ),
                 }
             }
@@ -889,8 +918,13 @@ const WRAP_PLANES: &str = "the match `wrap` needs a loft's sections in parallel 
 /// What it asks of their outlines.
 const WRAP_CONVEX: &str = "the match `wrap` needs outlines with no inward bend, but ";
 /// The matches that take what `wrap` does not.
-const WRAP_RECOURSE: &str = "Recourse: match them with `in_order`, vertex to vertex, or with \
-                             `struts`, your own list";
+fn instead_of_wrap(out: &mut impl fmt::Write, in_order: bool) -> fmt::Result {
+    out.write_str("Recourse: match them with ")?;
+    if in_order {
+        out.write_str("`in_order`, vertex to vertex, or with ")?;
+    }
+    out.write_str("`struts`, your own list")
+}
 
 /// What follows an undecided question's subject, which holds a name and so
 /// is already written.
@@ -935,12 +969,7 @@ pub(crate) fn resolve<T: Decide>(
         });
     }
     let band = Band::linear(tol).map_err(SkinError::Band)?;
-    let struts = decided(sections, places, matching, band).map_err(SkinError::Match)?;
-    // The slices of a slab are blends of its sections only where it is
-    // ruled between them.
-    if matches!(matching, LoftMatch::Wrap) && v_degree == 1 {
-        crate::wrap::keep_clear(sections, places, band).map_err(SkinError::Match)?;
-    }
+    let struts = decided(sections, places, matching, v_degree, band).map_err(SkinError::Match)?;
     for loop_index in 0..struts.loops() {
         for wall in 0..struts.walls(loop_index) {
             let corner = |i: usize| struts.round(loop_index, i).is_corner(wall);
@@ -979,6 +1008,7 @@ fn decided<T: Decide>(
     sections: &[Sides<T>],
     places: &[SketchPlane<T>],
     matching: &LoftMatch<T>,
+    v_degree: usize,
     band: Band,
 ) -> Result<Struts<T>, MatchError> {
     let loops = sections.first().map_or(0, |s| s.len());
@@ -998,6 +1028,12 @@ fn decided<T: Decide>(
                     return Err(MatchError::VertexCounts {
                         loop_index: l,
                         counts: [(0, counts[0]), (section, counts[section])],
+                        wraps: geom_core::k_stats::step(
+                            "the match refuses either way: this picks what it offers instead",
+                            || crate::wrap::struts(sections, places, v_degree, band),
+                            |_| true,
+                        )
+                        .is_ok(),
                     });
                 }
                 Ok(counts
@@ -1007,10 +1043,7 @@ fn decided<T: Decide>(
             })
             .collect::<Result<_, _>>()
             .map(Struts::new),
-        LoftMatch::Wrap => (0..loops)
-            .map(|l| crate::wrap::rounds(sections, places, l, band))
-            .collect::<Result<(Vec<_>, Vec<_>), _>>()
-            .map(|(rounds, faced)| Struts::new(rounds).at(faced)),
+        LoftMatch::Wrap => crate::wrap::struts(sections, places, v_degree, band),
         LoftMatch::Struts(struts) => {
             for (strut, s) in struts.iter().enumerate() {
                 if s.loop_index >= loops {

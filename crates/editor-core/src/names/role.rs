@@ -929,8 +929,8 @@ pub enum LoftRim {
     /// A vertex: the wall comes to a point there.
     Corner(ProfileVertexRef),
     /// A point part way along this piece, which the wall comes to. The
-    /// pieces do not say which point, and the strut that follows them does
-    /// ([`RoleSeg::PastStrut`]).
+    /// pieces do not say which point, and the struts that follow them do
+    /// ([`RoleSeg::Between`]).
     Within(ProfileEdgeRef),
 }
 
@@ -944,6 +944,21 @@ impl LoftRim {
             Self::Corner(v) => v.piece(),
         }
     }
+}
+
+/// **Where a part of a loft entity ends** ([`RoleSeg::Between`]).
+#[derive(
+    Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+#[serde(deny_unknown_fields)]
+pub enum PartEnd {
+    /// Where the pieces do, at a vertex of every section it lies on.
+    Vertex,
+    /// At this strut of the loft's list.
+    Strut(StrutId),
+    /// At the strut of a wrapped loft where the sections face as this piece
+    /// of this one does, as [`RoleSeg::AtFacing`] has it.
+    Facing(SectionId, LoftFacing),
 }
 
 /// **What the author drew that a strut of a wrapped loft is at**
@@ -1367,28 +1382,23 @@ pub enum RoleSeg {
     /// between those two walls, after `RimEdge` the cap vertex, and
     /// after `LoftSectionEdge` the interior section's vertex.
     SubArcJoint(u32),
-    /// **What of a loft entity lies past a strut that ends part way along
-    /// a side**, composed after the segment that names it by its pieces
-    /// and before any [`RoleSeg::SubArc`]: the wall, the rim edge or the
-    /// interior section's edge that the strut starts, walking the loop on
-    /// (`names/README.md`, N1). Where the strut starts it at a vertex, of
-    /// every section the entity lies on, the pieces alone name it and it
-    /// carries none.
-    PastStrut(StrutId),
+    /// **A part of a loft entity between two struts**, composed after the
+    /// segment that names the whole by its pieces and before any
+    /// [`RoleSeg::SubArc`]: a wall, a rim edge or an interior section's
+    /// edge, by the strut it starts at and the one it ends at, walking the
+    /// loop on (`names/README.md`, N1). Where both are at vertices of every
+    /// section the entity lies on, the pieces alone name it and it carries
+    /// none.
+    Between(PartEnd, PartEnd),
     /// **What of a loft lies at a strut that ends part way along a side**,
-    /// composed after the segment that names what the strut starts, as
-    /// [`RoleSeg::PastStrut`]: after `LoftWall` the seam, after `RimEdge`
-    /// the cap vertex, and after `LoftSectionEdge` the interior section's
-    /// vertex.
+    /// composed after the segment that names what the strut starts: after
+    /// `LoftWall` the seam, after `RimEdge` the cap vertex, and after
+    /// `LoftSectionEdge` the interior section's vertex.
     AtStrut(StrutId),
-    /// **[`RoleSeg::PastStrut`] of a wrapped loft**, whose struts no list
-    /// numbers: past the strut where the sections face as this piece of
-    /// this one does. Where several sections have a piece that does, it is
-    /// the one of the least id, so that adding a section or moving one in
-    /// the list renames nothing.
-    PastFacing(SectionId, LoftFacing),
-    /// **[`RoleSeg::AtStrut`] of a wrapped loft**, by the strut's piece as
-    /// [`RoleSeg::PastFacing`] has it.
+    /// **[`RoleSeg::AtStrut`] of a wrapped loft**, whose struts no list
+    /// numbers: at the strut where the sections face as this piece of this
+    /// one does. Where several sections have a piece that does, it is the
+    /// one of the least id.
     AtFacing(SectionId, LoftFacing),
     /// **One leg's piece of a path sweep entity**, composed after the
     /// extrude role that names the whole along the path:
@@ -2109,7 +2119,7 @@ macro_rules! locator_seg {
             | $crate::names::RoleSeg::LoftSeam(_)
             | $crate::names::RoleSeg::LoftSectionEdge(..)
             | $crate::names::RoleSeg::LoftSectionVertex(..)
-            | $crate::names::RoleSeg::PastFacing(..)
+            | $crate::names::RoleSeg::Between(..)
             | $crate::names::RoleSeg::AtFacing(..)
             | $crate::names::RoleSeg::Band(_)
             | $crate::names::RoleSeg::BandRim(_)
@@ -2125,7 +2135,7 @@ macro_rules! locator_seg {
 /// documents maps it ([`SegRewrite::strut`]).
 macro_rules! strut_seg {
     () => {
-        $crate::names::RoleSeg::PastStrut(_) | $crate::names::RoleSeg::AtStrut(_)
+        $crate::names::RoleSeg::AtStrut(_)
     };
 }
 
@@ -2311,6 +2321,16 @@ impl<'s, W: SegRewrite> Deep<'_, 's, W> {
             LoftFacing::ArcStart(e) => LoftFacing::ArcStart(self.edge(e.clone())?),
             LoftFacing::ArcEnd(e) => LoftFacing::ArcEnd(self.edge(e.clone())?),
             LoftFacing::Vertex(v) => LoftFacing::Vertex(self.vertex(v.clone())?),
+        })
+    }
+
+    /// Where a part of a loft entity ends, what it carries through the
+    /// rewriter.
+    fn part_end(&mut self, end: &PartEnd) -> Result<PartEnd, Stopped<'s, W::Error>> {
+        Ok(match end {
+            PartEnd::Vertex => PartEnd::Vertex,
+            PartEnd::Strut(s) => PartEnd::Strut(self.w.strut(*s).map_err(Stopped::Refused)?),
+            PartEnd::Facing(s, at) => PartEnd::Facing(self.section(*s)?, self.facing(at)?),
         })
     }
 
@@ -2509,7 +2529,6 @@ impl RoleSeg {
             w.w.located(self);
         }
         Ok(match self {
-            R::PastStrut(s) => R::PastStrut(w.w.strut(*s).map_err(Stopped::Refused)?),
             R::AtStrut(s) => R::AtStrut(w.w.strut(*s).map_err(Stopped::Refused)?),
             // Neither a locator nor a name: verbatim.
             inert_seg!() => self.clone(),
@@ -2539,7 +2558,7 @@ impl RoleSeg {
             R::LoftSectionVertex(s, v) => {
                 R::LoftSectionVertex(w.section(*s)?, w.vertex(v.clone())?)
             }
-            R::PastFacing(s, at) => R::PastFacing(w.section(*s)?, w.facing(at)?),
+            R::Between(from, to) => R::Between(w.part_end(from)?, w.part_end(to)?),
             R::AtFacing(s, at) => R::AtFacing(w.section(*s)?, w.facing(at)?),
             R::Band(run) => R::Band(run.try_map(|e| w.edge(e))?),
             R::BandRim(v) => R::BandRim(w.vertex(v.clone())?),
@@ -2862,7 +2881,14 @@ impl RoleSeg {
             R::LoftSectionEdge(_, e) => vec![Referent::Piece(e.clone())],
             R::LoftSeam(vs) => vs.iter().map(|(_, v)| Referent::Piece(v.piece())).collect(),
             R::LoftSectionVertex(_, v) => vec![Referent::Piece(v.piece())],
-            R::PastFacing(_, at) | R::AtFacing(_, at) => vec![Referent::Piece(at.piece())],
+            R::AtFacing(_, at) => vec![Referent::Piece(at.piece())],
+            R::Between(from, to) => [from, to]
+                .into_iter()
+                .filter_map(|end| match end {
+                    PartEnd::Facing(_, at) => Some(Referent::Piece(at.piece())),
+                    PartEnd::Vertex | PartEnd::Strut(_) => None,
+                })
+                .collect(),
             inert_seg!()
             | strut_seg!()
             | R::From { .. }
@@ -2937,9 +2963,8 @@ macro_rules! never_in_a_boolean_table {
             | $crate::names::RoleSeg::LoftSectionVertex(..)
             | $crate::names::RoleSeg::SubArc(_)
             | $crate::names::RoleSeg::SubArcJoint(_)
-            | $crate::names::RoleSeg::PastStrut(_)
             | $crate::names::RoleSeg::AtStrut(_)
-            | $crate::names::RoleSeg::PastFacing(..)
+            | $crate::names::RoleSeg::Between(..)
             | $crate::names::RoleSeg::AtFacing(..)
             | $crate::names::RoleSeg::Leg(_)
             | $crate::names::RoleSeg::LegJoint(_)

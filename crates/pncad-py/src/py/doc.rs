@@ -2817,7 +2817,9 @@ impl LoftMatch {
     /// meets a parallel side or a point, and a corner fans over what faces
     /// as it does. It reads no order the sections are drawn in. Every
     /// outline is convex and every section parallel to the first, or the
-    /// loft refuses at `evaluate`.
+    /// loft refuses at `evaluate`. A wall that comes to a corner needs
+    /// v-degree 1. At v-degree 1 two holes that would meet refuse, and at 2
+    /// or more nothing checks that holes keep clear.
     #[staticmethod]
     fn wrap() -> Self {
         Self(d::LoftMatch::Wrap)

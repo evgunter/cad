@@ -158,6 +158,31 @@ use crate::swept::{
     placed_segment_spec,
 };
 
+/// **What a strut or a sub-arc joint is across one slab**
+/// ([`Lofted::seam_edges`], [`Lofted::joint_edges`]): walking up it, the
+/// vertex moves on along an edge, its own or another strut's, or stays.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Seam {
+    /// An edge of its own, between two walls.
+    Edge(EdgeKey),
+    /// The edge of this strut of the loop, which passes through the same
+    /// two points across the slab.
+    Shared(usize),
+    /// No edge: both sections hold one vertex there.
+    Pinned,
+}
+
+impl Seam {
+    /// The edge that is its own.
+    #[must_use]
+    pub const fn own(self) -> Option<EdgeKey> {
+        match self {
+            Self::Edge(edge) => Some(edge),
+            Self::Shared(_) | Self::Pinned => None,
+        }
+    }
+}
+
 /// Everything [`loft_body`]/[`sweep_body`] built, keyed — the
 /// [`crate::Extruded`] bundle one operation over.
 #[derive(Debug)]
@@ -200,11 +225,10 @@ pub struct Lofted<T: topo::AtRestPolicy, B = <T as topo::AtRestPolicy>::Leaf> {
     /// first sub-arc wall in slab `s` and the `u = 1` of segment
     /// `j − 1 mod n`'s last. Struts of adjacent slabs meet at an
     /// interior section's vertex, and the edges of that section's ring
-    /// are the rims between adjacent slabs' walls. `None` where the
-    /// corner is pinned in the slab: one vertex in both sections, with
-    /// no strut. Where struts pass through the same two points across a
-    /// slab, the last of them has the edge there and the others `None`.
-    pub seam_edges: Vec<Vec<Vec<Option<EdgeKey>>>>,
+    /// are the rims between adjacent slabs' walls. Where struts pass through
+    /// the same two points across a slab, the last of them has the edge
+    /// there and the others share it.
+    pub seam_edges: Vec<Vec<Vec<Seam>>>,
     /// The seams inside a segment, `[loop][segment][joint][slab]`:
     /// `joints[l][j][q][s]` is the seam between segment `j`'s
     /// sub-arc walls `q` and `q + 1` across slab `s`, wall `q`'s `u = 1`
@@ -212,10 +236,10 @@ pub struct Lofted<T: topo::AtRestPolicy, B = <T as topo::AtRestPolicy>::Leaf> {
     /// where every section's joint there is one of arcs of one sweep
     /// (one weight), as a sweep's are, or at v-degree 1
     /// (`crates/sweep/README.md`, the sub-arc walls). Empty for a
-    /// segment of one wall;
-    /// `None` where the segment is held flat in the slab, its joints
-    /// one point in both sections.
-    pub joint_edges: Vec<Vec<Vec<Vec<Option<EdgeKey>>>>>,
+    /// segment of one wall. Pinned where the segment is held flat in the
+    /// slab, its joints one point in both sections, and shared with a strut
+    /// where the segment has no wall there, both sections giving it a point.
+    pub joint_edges: Vec<Vec<Vec<Vec<Seam>>>>,
     /// **The wall–wall junctions stated on one wall**, each with why it
     /// is not the row of both walls' charts ([`OneWall`]), in the order
     /// the loft describes them: struts, then interior section rims. Every
@@ -1743,7 +1767,7 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
     // are SCAFFOLDING lines here (mev_line) and upgrade to the seam
     // class in phase 6, once their walls' keys exist. ----
     let mut side_faces: Vec<Vec<Vec<Option<FaceKey>>>> = Vec::with_capacity(bloops.len());
-    let mut seam_edges: Vec<Vec<Vec<Option<EdgeKey>>>> = Vec::with_capacity(bloops.len());
+    let mut seam_edges: Vec<Vec<Vec<Seam>>> = Vec::with_capacity(bloops.len());
     // Each interior section's rims, with the loop, segment and slab of
     // the wall below them.
     let mut section_rims: Vec<(EdgeKey, usize, usize, usize)> = Vec::new();
@@ -1757,7 +1781,7 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
             .map(|q| (!is_corner(li, 0, q)).then(|| sides.next()).flatten())
             .collect();
         let mut faces: Vec<Vec<Option<FaceKey>>> = vec![Vec::with_capacity(slabs); n];
-        let mut seams: Vec<Vec<Option<EdgeKey>>> = vec![Vec::with_capacity(slabs); n];
+        let mut seams: Vec<Vec<Seam>> = vec![Vec::with_capacity(slabs); n];
         for s in 0..slabs {
             let far = &rims_at[at(s + 1)][li];
             let vertex_of = |b| (0..n).map(|q| names_vertex(li, at(b), q)).collect();
@@ -1780,7 +1804,21 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
                 })
             };
             let mut slab_faces: Vec<Option<FaceKey>> = vec![None; n];
-            let mut slab_seams: Vec<Option<EdgeKey>> = vec![None; n];
+            // A wall that is nothing here ends where it starts, and so do the
+            // seams at its start and at its joints: on the edge of the next
+            // strut that starts a wall.
+            let mut slab_seams: Vec<Seam> = (0..n)
+                .map(|j| {
+                    if !void(li, j, s) {
+                        return Seam::Pinned;
+                    }
+                    let next = (1..n)
+                        .map(|step| (j + step) % n)
+                        .find(|&q| !void(li, q, s))
+                        .unwrap_or_else(|| unreachable!("a loop has a wall in every slab"));
+                    Seam::Shared(owner[li][next].0)
+                })
+                .collect();
             // Vertex by vertex of the far section, each vertex's struts
             // from its last: the last lays the vertex, and each earlier
             // one runs to it and closes the wall between the two, whose
@@ -1824,7 +1862,7 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
                     slab_faces[j] = Some(mef.face);
                     (mef.edge, mef.he_plus)
                 };
-                slab_seams[j] = Some(laid.0);
+                slab_seams[j] = Seam::Edge(laid.0);
                 leaving[j] = Some(laid.1);
             }
             for j in 0..n {
@@ -1906,9 +1944,7 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
         let n = seams.len();
         for j in 0..n {
             for s in 0..slabs {
-                // A pinned corner has no strut to describe, and neither
-                // has one that is the next strut's edge in this slab.
-                let Some(strut) = seams[j][s] else {
+                let Seam::Edge(strut) = seams[j][s] else {
                     continue;
                 };
                 let Some(wall) = side_faces[li][j][s] else {
@@ -2002,8 +2038,8 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
     // vertex, whose strut is a seam; the struts at its later pieces are
     // its sub-arc joints. ----
     let mut by_segment: Vec<Vec<Vec<Vec<Option<FaceKey>>>>> = Vec::with_capacity(owner.len());
-    let mut vertex_seams: Vec<Vec<Vec<Option<EdgeKey>>>> = Vec::with_capacity(owner.len());
-    let mut joint_edges: Vec<Vec<Vec<Vec<Option<EdgeKey>>>>> = Vec::with_capacity(owner.len());
+    let mut vertex_seams: Vec<Vec<Vec<Seam>>> = Vec::with_capacity(owner.len());
+    let mut joint_edges: Vec<Vec<Vec<Vec<Seam>>>> = Vec::with_capacity(owner.len());
     for (li, pieces) in owner.iter().enumerate() {
         let segments = cuts[li].len();
         let (mut faces, mut seams, mut joints) = (
