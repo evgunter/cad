@@ -1072,14 +1072,14 @@ fn r1_shares_without_the_check() {
             // One way out of the point both edges stop short.
             let side = rng.f() < 0.5;
             for (r, o, w) in [(&mut ra, one, if side { fa } else { !fa }), (&mut rb, two, if side { fb } else { !fb })] {
-                r[usize::from(w)] = rng.log(0.02, 4.0) * e / o.curve().deriv(if o.a == one.a { s0 } else { t0 }).norm();
+                r[usize::from(w)] = rng.log(get("R1_LO", 0.02), get("R1_HI", 4.0)) * e / o.curve().deriv(if o.a == one.a { s0 } else { t0 }).norm();
             }
         }
         let (mut one, mut two, mut s0, mut t0, mut fa, mut fb) = (one, two, s0, t0, fa, fb);
         if get("R1_KNOWN", 0.0) > 0.0 {
             let (o, s, f, w, t, g, runs) = known[nth % 2];
             (one, s0, fa, two, t0, fb) = (o, s, f, w, t, g);
-            let away = |rng: &mut Rng, o: Oval, at: f64| rng.log(0.02, 4.0) * e / o.curve().deriv(at).norm();
+            let away = |rng: &mut Rng, o: Oval, at: f64| rng.log(get("R1_LO", 0.02), get("R1_HI", 4.0)) * e / o.curve().deriv(at).norm();
             ra[usize::from(fa)] = runs[0];
             rb[usize::from(fb)] = runs[1];
             ra[usize::from(!fa)] = away(&mut rng, one, s0);
