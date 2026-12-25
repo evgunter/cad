@@ -145,6 +145,8 @@ mod m5_pr7b_tensor_compose;
 mod normalize_prescale_review_rows;
 #[path = "review_band_door.rs"]
 mod review_band_door;
+#[path = "review_bound_side.rs"]
+mod review_bound_side;
 #[path = "review_m0_pr2.rs"]
 mod review_m0_pr2;
 #[path = "review_m0_pr3.rs"]

@@ -241,8 +241,8 @@ smoothly into a quarter turn of radius 20 mm, which clears a default
 profile: two steps, `continue smoothly` and an arc, in one edit. It is
 live wherever the path ends at the end of a leg, a bend's own included.
 None of these ends at a point of its own, so an edit of an earlier leg
-carries the later ones along. `tangent arc to` does end at one, and says
-so. A path turns a corner only where its author does,
+carries the later ones along. An `arc` given by its end alone does
+end at one, and its form says so. A path turns a corner only where its author does,
 since a section about its own origin is refused there. It is unfinished
 until a step ends a leg. A step or an end that would close it
 is greyed.
@@ -256,9 +256,13 @@ outside every corner: where one is refused, the reason names the steps
 that would clear it, as the editor's menu does, and the path is edited
 where it stands, as a profile is. Where an arc written straight after a
 leg makes the corner, the refusal offers **bend smoothly there**: the arc
-goes on smoothly instead, with its own radius, side and turn, written to six figures. Where that
-radius is too tight for the section, the bend's is 20 mm, and the button
-says so. Where a later leg is refused next, it says that too.
+goes on smoothly instead, with its own radius, side and turn, written to
+six figures. One press bends every later corner that an arc makes too,
+each as it was drawn. A bend that turns out too tight for the section is
+made 20 mm, and where that is no help, it and the arcs after it keep the
+steps they are written in. Such an arc still ends at its point, so its
+shape changes with its start. The button says how many corners it bends, how many at 20 mm,
+and what is still refused after it.
 
 **Extrude** inserts its node at a default depth and selects it, so its
 values are edited in its rows. It starts straight, its `slide x` and

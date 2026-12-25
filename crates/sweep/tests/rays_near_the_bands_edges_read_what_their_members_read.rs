@@ -267,7 +267,9 @@ impl Draw {
     }
 }
 
-/// **A box read with nothing undecided is read on its members' side.**
+/// **A box read with nothing undecided is read on its members' side**, and
+/// by each of them: a member whose ray is set aside fails the row as one
+/// that reads the other side does.
 /// Every body is a solid, read from outside, and at band scale either
 /// reading of an edge gives the one side, so the boxes that reach far past
 /// the band are what can go red.
@@ -316,14 +318,17 @@ fn read_as_its_members_are(kind: Kind) {
         "BOXED {kind:?}: {tally:?}, members that read nothing: {}",
         unread.len()
     );
-    for u in unread.iter().take(3) {
-        println!("UNREAD {u}");
-    }
     assert!(
         wrong.is_empty(),
         "{} wrong, the first {}",
         wrong.len(),
         wrong[0]
+    );
+    assert!(
+        unread.is_empty(),
+        "{} members of an answering box read nothing, the first {}",
+        unread.len(),
+        unread[0]
     );
 }
 

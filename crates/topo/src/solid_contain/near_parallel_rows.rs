@@ -318,23 +318,17 @@ fn the_points_a_lower_bound_misread_are_outside_over_a_box() {
     }
 }
 
-/// **A distance known by its bounds is passed on the lower, met on the
-/// upper, and else unplaced** ([`Reach::between`]), and only the unplaced
+/// **A line edge is passed on its distance's lower bound, met on the
+/// upper, and else unplaced** ([`Reach::of_line`]), and only the unplaced
 /// one leaves an escalation. At every ε. Red where either bound is read
-/// alone, and where the lower is asked for its sign (5 ε is met and leaves
-/// one).
+/// alone, and where the distance is asked for its sign (5 ε is met and
+/// leaves one).
 #[test]
 fn a_distance_is_passed_on_its_lower_bound_and_met_on_its_upper() {
-    use geom_core::test_support::StandIn::Reading;
     let band = Band::linear(Tol::witness()).unwrap();
-    let door = |m: f64| {
-        let bound = geom_core::Margin::of(m * band.zero());
-        geom_core::k_stats::decide_past_reported(Reading, bound, band)
-            .map_err(geom_core::Escalation::erased)
-    };
     let read = |lo: f64, hi: f64| {
-        let straddle = |lo, hi| geom_core::k_stats::straddle(Reading, lo, hi, band).erased();
-        match Reach::between(door(lo), || door(hi), straddle) {
+        let ends = [lo, hi].map(|m| m * band.zero());
+        match Reach::of_line(ends, SCHEDULE_ROWS, band) {
             Reach::Past => "past",
             Reach::Within(gap) if gap.is_zero() => "zero",
             Reach::Within(_) => "in band",
@@ -361,7 +355,7 @@ fn a_distance_is_passed_on_its_lower_bound_and_met_on_its_upper() {
 /// ends by ends, so a loose reading of one pair widens the lower bound
 /// upwards and the upper one downwards: a box of cut heights read
 /// `[0.5 ε, 0.17]` and `[0, 0.5 ε]` for an edge half an ε off. At every ε.
-/// Red where the two bounds are decided on the record.
+/// Red where the two bounds are two decisions.
 #[test]
 fn a_loose_bound_beside_the_one_that_places_the_edge_leaves_nothing() {
     use geom_core::Interval;

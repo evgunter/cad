@@ -16,9 +16,10 @@
 //!
 //! **Which it is** is one decision, asked as that question
 //! ([`geom_core::k_stats::decide_past`]). A distance known by a lower and
-//! an upper bound asks it of each, and one function reads both
-//! ([`Reach::between`], which states the rule; a line edge's two are one
-//! question on the record, [`Reach::of_line`]).
+//! an upper bound asks it of the two together
+//! ([`geom_core::k_stats::decide_past_between`], which states the rule), and
+//! one known by an upper bound alone is met or unplaced
+//! ([`Reach::under`]).
 //!
 //! **What the types hold.** A [`Gap`] has no constructor outside this
 //! file: an arm gets one only as this file's sorting of that decision
@@ -30,8 +31,8 @@
 //! `near_parallel_rows`, `review_rows`, `topo`'s
 //! `an_aimed_ray_beside_a_boxed_cylinders_moving_rim`).
 
-use geom_core::k_stats::{Answer, Answered, AttemptEnd, BandSide, InBandSign, Says, Value};
-use geom_core::{Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Sign};
+use geom_core::k_stats::{BandSide, InBandSign};
+use geom_core::{Band, Decide, Indeterminate, Margin, Sign};
 
 use super::{Mark, PointInSolidError, RayRows};
 use crate::entity::FaceKey;
@@ -42,33 +43,6 @@ use crate::ray_walk::RayFault;
 /// on it.
 #[derive(Clone)]
 pub(super) struct Gap(Option<InBandSign>);
-
-/// A line edge's question hands its gap on off the record
-/// ([`Reach::of_line`]). No answer rests on whether its sign is there: a
-/// zero and an open sign are met alike, and a wedge stops the ray on
-/// either, putting an open one on the record ([`Gap::mark`]).
-impl Value for Gap {}
-
-/// What [`Reach::of_line`]'s question answers: which side of the band's
-/// edge, as [`geom_core::k_stats::decide_past`] records it.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Placed {
-    Past,
-    Within,
-}
-
-impl Answer for Placed {
-    fn says(self) -> Says {
-        match self {
-            Self::Past => Sign::Positive.says(),
-            Self::Within => Sign::Zero.says(),
-        }
-    }
-
-    fn carries(self) -> bool {
-        self == Self::Within
-    }
-}
 
 impl Gap {
     /// The mark two met edges of one face read: a wedge where either gap
@@ -110,108 +84,34 @@ impl Reach {
         }
     }
 
-    /// **A distance known only by its bounds, `lower` read and `upper` to
-    /// read, against the band**: the one statement of the rule, for a line
-    /// edge's enclosed gap and a curved edge's two bounds alike.
-    ///
-    /// - A lower bound past the band shows the edge passed, and shows
-    ///   nothing else: not past it, it does not say how near the edge is.
-    /// - An upper bound within the band shows the edge met, and shows
-    ///   nothing else: past it, it does not say how far.
-    /// - Otherwise the distance is unplaced, on the upper bound's escalation
-    ///   where it has one, else on the lower's: its refusal, its open sign,
-    ///   or where it is a zero the two bounds' `straddle` of the band.
-    ///
-    /// So over a box the edge is passed where the lower bound is past the
-    /// band at every member, and met where the upper is within it at every
-    /// one. Neither leaves an escalation where the lower bound is on one side
-    /// of the band's edge.
+    /// **A line edge's distance from its enclosure `[near, far]`**: passed
+    /// on the near end, met on the far one
+    /// ([`geom_core::k_stats::decide_past_between`]), one decision under the
+    /// edge's row.
     ///
     /// The census reads the same enclosure by `census::enclosure_reading`,
-    /// which this cannot be built on: an upper bound in the band's gap is
+    /// which asks another question: an upper bound in the band's gap is
     /// undecided there, since it asks whether two edges are at most ε apart,
-    /// and met here, and its refusal does not say which bound refused.
-    pub(super) fn between(
-        lower: Result<(BandSide, MarginDiag), Indeterminate>,
-        upper: impl FnOnce() -> Result<(BandSide, MarginDiag), Indeterminate>,
-        straddle: impl FnOnce(Decided, Decided) -> Indeterminate,
-    ) -> Self {
-        if matches!(lower, Ok((BandSide::Past, _))) {
-            return Self::Past;
-        }
-        let far = match upper() {
-            Ok((BandSide::Past, far)) => far,
-            read => return Self::of(read.map(|(side, _)| side)),
-        };
-        Self::Unplaced(match lower {
-            Err(refused) => refused,
-            Ok((BandSide::Past, _)) => unreachable!("returned above"),
-            Ok((BandSide::Within(sign), near)) => sign.escalate().unwrap_or_else(|| {
-                let [near, far] = [(Sign::Zero, near), (Sign::Positive, far)]
-                    .map(|(sign, margin)| Decided { sign, margin });
-                straddle(near, far)
-            }),
-        })
-    }
-
-    /// **A line edge's distance from its enclosure `[near, far]`**, by
-    /// [`Self::between`], asked as one question under the edge's row: the
-    /// record holds the one answer, or the one escalation of a distance
-    /// left unplaced.
-    ///
-    /// Over a box the lower bound can be read loosely where the upper one
-    /// shows the edge met at every member. The answer does not rest on it
-    /// then, so its escalation is superseded: left beside the answer, it
-    /// would keep every leaf from certifying.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door, superseded: the lower bound's run, where the upper bound shows the edge met, else spliced whole"
-    )]
+    /// and met here.
     pub(super) fn of_line<N: geom_core::decision::Names, T: Decide>(
         [near, far]: [T; 2],
         rows: RayRows<N>,
         band: Band,
     ) -> Self {
-        let read = |bound| {
-            geom_core::k_stats::decide_past_reported(rows.edge(), Margin::of(bound), band)
-                .map_err(N::erase)
-        };
-        let straddle = |near, far| {
-            N::erase(geom_core::k_stats::straddle(
-                rows.edge_straddle(),
-                near,
-                far,
-                band,
-            ))
-        };
-        let asked = geom_core::k_stats::ask(
-            rows.edge(),
-            || {
-                let (lower, run) = geom_core::k_stats::detached(|| read(near));
-                let reach = Self::between(lower, || read(far), straddle);
-                if reach.within() {
-                    geom_core::k_stats::supersede(
-                        run,
-                        "the distance is at most its upper bound, whatever the lower one says",
-                    );
-                } else {
-                    geom_core::k_stats::splice(run);
-                }
-                match reach {
-                    Self::Past => Ok(Answered::bare(Placed::Past)),
-                    Self::Within(gap) => Ok(Answered::with(Placed::Within, gap)),
-                    Self::Unplaced(diag) => Err(diag),
-                }
-            },
-            |diag| AttemptEnd::Undecided(*diag),
-        );
-        match asked {
-            Ok(Answered { value: None, .. }) => Self::Past,
-            Ok(Answered {
-                value: Some(gap), ..
-            }) => Self::Within(gap),
-            Err(diag) => Self::Unplaced(diag),
-        }
+        let far = Margin::of(far).upper_bound();
+        let read = geom_core::k_stats::decide_past_between(rows.edge(), near, far, band);
+        Self::of(read.map_err(N::erase))
+    }
+
+    /// **A distance known by an upper bound alone**: met, or unplaced, and
+    /// never passed.
+    pub(super) fn under<N: geom_core::decision::Names, T: Decide>(
+        name: N,
+        upper: T,
+        band: Band,
+    ) -> Self {
+        let read = geom_core::k_stats::decide_past(name, Margin::of(upper).upper_bound(), band);
+        Self::of(read.map_err(N::erase))
     }
 
     /// Whether the distance is read within the band.
@@ -291,7 +191,7 @@ pub(super) fn start<N: geom_core::decision::Names, T: Decide>(
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod rows {
     use super::{Reach, shown};
-    use geom_core::k_stats::{decide_past, decide_past_reported};
+    use geom_core::k_stats::decide_past;
     use geom_core::test_support::StandIn;
     use geom_core::{Band, Indeterminate, Interval, Margin, MarginDiag, Sign};
 
@@ -406,31 +306,26 @@ mod rows {
         }
     }
 
-    /// **A point its carrier refused is met by an upper bound within the
-    /// band, and by nothing else**: under one past the band it is unplaced
-    /// on the carrier's refusal, though that lies in the band, and under
-    /// one across the band's edge on the bound's own.
+    /// **A distance known by an upper bound alone is met under one within
+    /// the band, and by nothing else**: under one past the band, or across
+    /// its edge, it is unplaced, over all that the bound allows.
     #[test]
-    fn a_refused_point_is_met_only_under_a_bound_within_the_band() {
+    fn a_distance_under_a_bound_is_met_only_within_the_band() {
         let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
-        let refused = escalation(MarginDiag::value(5.0 * ZERO), false);
         let under = |lo: f64, hi: f64| {
             let upper = Interval::from_bounds(lo * ZERO, hi * ZERO);
-            let read = decide_past_reported(StandIn::Reading, Margin::of(upper), band);
-            let read = read.map_err(geom_core::Escalation::erased);
-            match Reach::between(Err(refused), || read, |_, _| refused) {
-                Reach::Past => panic!("no lower bound shows it passed"),
+            match Reach::under(StandIn::Reading, upper, band) {
+                Reach::Past => panic!("an upper bound shows nothing passed"),
                 Reach::Within(gap) => Ok(gap.is_zero()),
-                Reach::Unplaced(diag) => Err(diag),
+                Reach::Unplaced(diag) => Err((diag.margin, diag.terminal_sliver)),
             }
         };
         assert_eq!(under(0.0, 1.0), Ok(true));
         assert_eq!(under(0.5, 9.0), Ok(false));
-        assert_eq!(under(80.0, 80.0), Err(refused));
-        assert_eq!(
-            under(5.0, 80.0).unwrap_err().margin,
-            MarginDiag::enclosure(5.0 * ZERO, 80.0 * ZERO)
-        );
+        for lo in [5.0, 80.0] {
+            let open = MarginDiag::enclosure(0.0, 80.0 * ZERO);
+            assert_eq!(under(lo, 80.0), Err((open, false)), "{lo} ε to 80 ε");
+        }
     }
 
     /// **A distance nothing placed is never the end of the question**: a

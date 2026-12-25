@@ -281,7 +281,11 @@ fn the_outward_wedge_splits_into_two_positive_halves() {
         let SplitPart::Body(b) = part else {
             panic!("the mid-height plane leaves material on both sides");
         };
-        let v = mass_properties_structural(&b, tol).unwrap().volume.value;
+        let v = mass_properties_structural(&b, tol)
+            .unwrap()
+            .closed
+            .volume
+            .value;
         assert!(
             (v - half).abs() < 1e-12,
             "dual: half volume {v}, want {half}"

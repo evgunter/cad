@@ -421,15 +421,12 @@ fn passes<T: geom::StoresFoot>(
         // The refusal may be a lower bound's on the point's distance; the
         // gap at the foot is an upper one.
         Err(SpanRefusal::Carrier(refused)) => match refused.escalation() {
-            Ok(refused) => {
-                let gap = Margin::of(span.span().foot(r, near, band).gap());
-                let upper =
-                    geom_core::k_stats::decide_past_reported(geom::CarrierRead::Gap, gap, band)
-                        .map_err(geom_core::Escalation::erased);
-                match Reach::between(Err(refused), || upper, |_, _| refused) {
+            Ok(_) => {
+                let gap = span.span().foot(r, near, band).gap();
+                match Reach::under(geom::CarrierRead::Gap, gap, band) {
                     Reach::Within(gap) => Passes::Inside(s, Ok(gap)),
                     Reach::Unplaced(diag) => Passes::Inside(s, Err(diag)),
-                    Reach::Past => unreachable!("a lower bound that refused shows nothing passed"),
+                    Reach::Past => unreachable!("an upper bound shows nothing passed"),
                 }
             }
             Err(_) => Passes::Unwalked,
@@ -517,7 +514,7 @@ mod straddle_rows {
     /// unplaced, which sets the ray aside ([`super::super::edge_gap`]).
     /// An arc whose span lies past the closest approach is clear of it, a
     /// placement decided on the span's own ends. Red where a straddle
-    /// reads as the edge met (`edge_gap::Reach::between` reading a gap past
+    /// reads as the edge met (`edge_gap::Reach::under` reading a gap past
     /// the band as within it, or `passes` handing it a forged `Ok`), or
     /// its `Past` is read anything but clear.
     #[test]
