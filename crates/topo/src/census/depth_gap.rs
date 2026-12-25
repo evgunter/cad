@@ -59,7 +59,8 @@
 //! covers are measured about ([`Cover::about`]) aim more ([`across`]). That proposes; it decides nothing.
 
 use geom::cover::{Around, Cover, Site};
-use geom_core::{Band, Decide, Point3, RigidMotion, Vec3, is_finite_length};
+use geom_core::k_stats::{Pick, steer_at};
+use geom_core::{Band, Decide, Margin, Point3, RigidMotion, Vec3, is_finite_length};
 
 use crate::body::Body;
 use crate::boxes::sweep_pad_width;
@@ -77,6 +78,9 @@ geom_core::decisions! {
         Toward,
         /// A direction across an arc has a length.
         Across,
+        /// Which of two boundary segments is nearer a depth's centre: a pick
+        /// off the record ([`toward`]).
+        Nearer,
     }
 }
 
@@ -400,6 +404,14 @@ pub(super) fn proposed<T: Decide>(
 /// no segment proposes nothing, and neither does an offset the band cannot
 /// read as a unit direction.
 ///
+/// **One segment is aimed at, and its offset taken whole.** Over a box
+/// that does not say which of two is nearer, the hull of their offsets
+/// aims at neither, and can hold zero and aim nowhere. So the pick is off
+/// the record and on the run's band, and segments as near as each other
+/// keep the first at every scalar (ledger row F79). An aim that some
+/// member would not make proposes as well as any: the gap along it is
+/// decided for every member.
+///
 /// The same axis proposed twice (a cover's and each coaxial rim's)
 /// proposes two directions that agree only to rounding. Both are kept:
 /// a second reading of a span that no verdict depends on.
@@ -418,12 +430,11 @@ pub(super) fn toward<T: Decide>(
                     .filter_map(|&(p, q)| nearest_offset(proposed.depth, p, q))
                     .filter(|o| is_finite_length(o.norm()))
                     .reduce(|m, o| {
-                        let nearer = o.norm() - m.norm();
-                        Vec3::new(
-                            nearer.select_le_zero(o.x, m.x),
-                            nearer.select_le_zero(o.y, m.y),
-                            nearer.select_le_zero(o.z, m.z),
-                        )
+                        let nearer = Margin::of(m.norm() - o.norm());
+                        match steer_at(DepthGapRead::Nearer, nearer, "F79", band) {
+                            Pick::Positive => o,
+                            Pick::Negative | Pick::Tie => m,
+                        }
                     })?;
                 geom_core::UnitVec3::new(nearest, DepthGapRead::Toward, band).ok()
             })
@@ -616,6 +627,90 @@ mod tests {
             None,
             "a core"
         );
+    }
+
+    /// What `toward` aims at from the `z` axis to the segments that run
+    /// along it over `feet`, and what it leaves on the record.
+    fn aims<T: Decide>(
+        feet: &[(f64, f64)],
+    ) -> (Vec<Vec3<T>>, Vec<(geom_core::Predicate, geom_core::Sign)>) {
+        let c = T::from_f64;
+        let at = |x: f64, y: f64, z: f64| Point3::new(c(x), c(y), c(z));
+        let frame = geom::Frame::new(
+            at(0.0, 0.0, 0.0),
+            Vec3::new(c(0.0), c(0.0), c(1.0)),
+            Vec3::new(c(1.0), c(0.0), c(0.0)),
+        );
+        let read = |segments, depths| Read {
+            cover: Cover::arc(&frame, (c(1.0), c(1.0)), CoverSpan::Whole).unwrap(),
+            segments,
+            depths,
+        };
+        let axis = Proposed {
+            depth: Around::Line(geom::Line {
+                origin: at(0.0, 0.0, 0.0),
+                dir: geom_core::UnitVec3::exact_z(),
+            }),
+            source: Source::Cover,
+        };
+        let along = |&(x, y): &(f64, f64)| (at(x, y, 5.0), at(x, y, 7.0));
+        let own = read(Vec::new(), vec![axis]);
+        let other = read(feet.iter().map(along).collect(), Vec::new());
+        let (aims, record) = geom_core::k_stats::detached(|| toward(&own, &other, band()));
+        let log = record.recorded().verdicts.iter();
+        (
+            aims.into_iter().map(|u| u.get()).collect(),
+            log.map(|v| (v.predicate, v.sign)).collect(),
+        )
+    }
+
+    /// **Segments as near as each other are aimed at alike at every
+    /// scalar**: the first of them, and with the first as near only within
+    /// the band; a segment nearer by more is aimed at wherever it stands.
+    /// The box's aim holds the nominal's and is as narrow as rounding, and
+    /// both leave one record. Red where the box hulls the offsets: opposite
+    /// ones then aim nowhere and leave nothing, and two a quarter turn apart
+    /// aim between the two.
+    #[test]
+    fn a_tie_between_segments_aims_at_the_first_at_every_scalar() {
+        use geom_core::interval::Interval;
+        use geom_core::test_support::RawEnds as _;
+        let r: f64 = 8e-4;
+        let hair = 0.5 * band().zero();
+        for (what, feet, first) in [
+            ("opposite", [(-r, 0.0), (r, 0.0)], (-r, 0.0)),
+            ("a quarter turn apart", [(r, 0.0), (0.0, r)], (r, 0.0)),
+            (
+                "the second a hair nearer",
+                [(r, 0.0), (0.0, r - hair)],
+                (r, 0.0),
+            ),
+            (
+                "the second nearer",
+                [(r, 0.0), (0.0, 0.5 * r)],
+                (0.0, 0.5 * r),
+            ),
+        ] {
+            let (point, logged) = aims::<f64>(&feet);
+            let (boxed, boxed_logged) = aims::<Interval>(&feet);
+            assert_eq!(logged, boxed_logged, "{what}: the two records");
+            assert_eq!(logged.len(), 1, "{what}: one aim, on the record");
+            let ([point], [boxed]) = (&point[..], &boxed[..]) else {
+                panic!("{what}: one aim each: {point:?} {boxed:?}")
+            };
+            let unit = first.0.hypot(first.1);
+            assert!(
+                (point.x - first.0 / unit).abs() < 1e-12
+                    && (point.y - first.1 / unit).abs() < 1e-12,
+                "{what}: {point:?}"
+            );
+            for (b, p) in [(boxed.x, point.x), (boxed.y, point.y), (boxed.z, point.z)] {
+                assert!(
+                    b.lo() <= p + 1e-12 && p - 1e-12 <= b.hi() && b.hi() - b.lo() < 1e-9,
+                    "{what}: {b:?} about {p}"
+                );
+            }
+        }
     }
 
     /// **A segment along the axis over a wide box gives an offset that

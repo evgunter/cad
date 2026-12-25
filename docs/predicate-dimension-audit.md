@@ -3252,6 +3252,25 @@ Flagged, NOT fixed here (dispositions):
   `a_box_that_reaches_a_faces_box_records_as_its_point` and
   `a_boundary_answer_is_recorded_and_a_refused_pass_keeps_its_escalations`.
 
+- **F79** (added by BOXFINISH's aim unit)
+  `topo::DepthGapRead::Nearer` — `topo/src/census/depth_gap.rs` `toward`:
+  which of two boundary segments of a face is nearer an axis or a centre
+  that the other face proposes, a difference of two distances (metres).
+  It picks the segment that a direction is aimed at.
+
+  **Kind: search.** The aim only proposes a direction. The gap along it is
+  decided on its own for every member, so a pair is cleared alike whichever
+  segment was aimed at.
+
+  On the run's band, and segments within it of equally near keep the first
+  at every scalar. On the least band a last place would choose at `f64`
+  where a box is tied, and the two would read along two directions.
+  Logged, a tie over a box would leave an escalation beside a pair that is
+  read along the other directions. **Carried as
+  `k_stats::steer_at(.., "F79", band)`**. Not a `decide_flagged` site;
+  `LEDGER_FLAGGED_SITES` does not move. Row: `topo`
+  `census::depth_gap::tests::a_tie_between_segments_aims_at_the_first_at_every_scalar`.
+
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
 2026-08 tree and had already rotted at #877's merge base; #877 moved
