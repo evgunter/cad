@@ -147,12 +147,18 @@ fn less(body: &topo::AtRestBody<f64>, bar: topo::Body<f64>) -> topo::AtRestBody<
         .clone()
 }
 
-/// A bar over `x` and `y`, 0.4 high, its floor on the plane through
-/// `(0, 0, z)` that leans up `y` by `lean`.
+/// A bar over `x` and `y`, its floor on the plane `z + lean·y` and its roof
+/// 0.4 over it, its four other faces upright.
 fn leaning_bar(x: (f64, f64), y: (f64, f64), z: f64, lean: f64) -> topo::Body<f64> {
-    let foot = Point3::new(0.0, 0.0, z);
-    let turn = geom_core::Affine3::rotation_about_axis(foot, Vec3::unit_x(), lean);
-    let bar = brick::<f64>(x, y, (z, z + 0.4), tol());
+    let [near, far] = [y.0, y.1].map(|y| (y, z + lean * y));
+    let profile = [near, far, (far.0, far.1 + 0.4), (near.0, near.1 + 0.4)];
+    let bar = topo::test_support::prism_z::<f64>(&profile, x.0, x.1, tol()).body;
+    // Carries `x`, `y` and `z` to `y`, `z` and `x`.
+    let turn = geom_core::Affine3::rotation_about_axis(
+        Point3::origin(),
+        Vec3::new(1.0, 1.0, 1.0),
+        core::f64::consts::TAU / 3.0,
+    );
     topo::transform_rigid(&bar, &geom_core::test_support::rigid(&turn, tol())).unwrap()
 }
 
@@ -176,7 +182,7 @@ fn a_cut_level_with_a_pockets_floor_runs_round_the_wall() {
             less(&body, brick::<f64>(x, y, z, tol()))
         })
     };
-    let (across, out, lean) = ((-0.2, 0.2), (-3.0, -0.5), 0.24);
+    let (across, out, lean) = ((-0.2, 0.2), (-3.0, -0.5), 0.25);
     let pocket = bars(&[[across, out, (0.7, 1.3)]]);
     let comb = bars(&[
         [(-0.6, 0.6), out, (0.5, 0.7)],
@@ -227,7 +233,7 @@ fn a_cut_level_with_a_pockets_floor_runs_round_the_wall() {
         ),
     ] {
         let whole = volume(body);
-        let normal = Vec3::new(0.0, -lean.sin(), lean.cos());
+        let normal = Vec3::new(0.0, -lean, 1.0).normalize();
         for up in [1.0, -1.0] {
             let plane = split_plane(Point3::new(0.0, 0.0, z), normal * up, tol());
             let r = topo::split(body, &plane, tol()).unwrap_or_else(|e| {
