@@ -407,7 +407,9 @@ pub(super) enum Over<'a, 'b, T: ScalarLanes> {
 /// boundary or cover reads leaves the pair on the ball); two torus faces the
 /// ring reads apart are apart only where a point of one witnesses it
 /// ([`super::torus_pair_witnessed`]). Two spline faces have no
-/// description, and are read on their nets ([`spline_pair`]).
+/// description, and are read on their nets ([`spline_pair`]); nor has an
+/// elliptic cylinder, which beside a plane is of another kind
+/// ([`plane_and_elliptic`]).
 ///
 /// # Errors
 ///
@@ -419,6 +421,9 @@ pub(super) fn read<T: ScalarLanes>(
     over: Over<'_, '_, T>,
     band: Band,
 ) -> Result<Result<PairVerdict<T>, CarrierEqError>, PairUnread> {
+    if plane_and_elliptic((a, fa), (b, fb)) {
+        return Ok(Ok(PairVerdict::TwoKinds));
+    }
     let splines = spline_surfaces((a, fa), (b, fb));
     let carriers = match splines {
         Some(_) => None,
@@ -498,6 +503,25 @@ pub(super) fn read<T: ScalarLanes>(
         CarrierVerdict::Apart(decided) => PairVerdict::Apart(decided),
         CarrierVerdict::TwoKinds => PairVerdict::TwoKinds,
     }))
+}
+
+/// Whether one face is on a plane and the other on an elliptic cylinder:
+/// two kinds, as the ladder answers of two that it holds. It holds no
+/// elliptic cylinder, since beside a round one a kind says nothing of
+/// whether the two are one.
+fn plane_and_elliptic<T: ScalarLanes>(
+    (a, fa): (Seat<'_, T>, FaceKey),
+    (b, fb): (Seat<'_, T>, FaceKey),
+) -> bool {
+    use geom::SurfaceKind::{EllipticCylinder, Plane};
+    let kind = |seat: Seat<'_, T>, face| {
+        let surface = seat.body().face(face)?.surface().ok()?;
+        Some(surface.kind())
+    };
+    matches!(
+        (kind(a, fa), kind(b, fb)),
+        (Some(Plane), Some(EllipticCylinder)) | (Some(EllipticCylinder), Some(Plane))
+    )
 }
 
 /// The two faces' spline surfaces, each mapped through its seat's motion;
