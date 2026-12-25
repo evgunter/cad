@@ -4968,6 +4968,21 @@ struct Member<T: topo::AtRestPolicy + Decide> {
 }
 
 impl<T: Decide + topo::AtRestPolicy> MemberRead<T> {
+    /// `whole` at `place`, met piece by piece where the node
+    /// `distributes` over it. The one read of it serves both: a door's
+    /// census is asked for once, and is on the node's log once.
+    fn whole(whole: distribute::Operand<T>, place: u32, distributes: bool) -> Self {
+        Self {
+            read: whole.read,
+            place,
+            node: whole.node,
+            framed: whole.body.clone(),
+            table: Arc::clone(&whole.table),
+            carry: whole.carry.clone(),
+            pieces: distributes.then(|| Arc::new(whole)),
+        }
+    }
+
     /// **This member taken** as the Boolean takes it
     /// ([`super::Held::finished`]), in its own frame: the fold places it
     /// in its computing frame and the n-ary door moves it there
@@ -5063,21 +5078,8 @@ fn wire_subtract<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             )
         }
         Err(tools) => {
-            let pieces = match from.carry.pieces {
-                Some(_) => Some(Arc::new(distribute::Operand::read(
-                    results, from_at, from_read, doc, tol,
-                )?)),
-                None => None,
-            };
-            let first = MemberRead {
-                read: from.read,
-                place: 0,
-                node: from.node,
-                framed: from.body.clone(),
-                table: Arc::clone(&from.table),
-                carry: from.carry.clone(),
-                pieces,
-            };
+            let distributes = from.carry.pieces.is_some();
+            let first = MemberRead::whole(from, 0, distributes);
             // The kept body is place 0, so each tool's place is one on.
             let tools = tools.into_iter().map(|tool| MemberRead {
                 place: tool.place + 1,
@@ -5174,6 +5176,7 @@ fn subtract_from<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                 naming,
                 verdicts: _,
                 holdings,
+                lost,
             } = out.record;
             // The names, against each operand where the result stands:
             // the pass compares the result's geometry with theirs.
@@ -5184,6 +5187,7 @@ fn subtract_from<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                     &out.body,
                     &naming,
                     &holdings,
+                    &lost,
                     &names::OperandCtx {
                         node: from.node,
                         read: from.read,
@@ -5602,21 +5606,9 @@ fn member_reads<T: Decide + topo::AtRestPolicy>(
                     met_empty = true;
                     continue;
                 }
-                let pieces = match op {
-                    BooleanOp::Intersect if value.carry.pieces.is_some() => Some(Arc::new(
-                        distribute::Operand::read(results, at, read, doc, tol)?,
-                    )),
-                    _ => None,
-                };
-                members.push(MemberRead {
-                    read,
-                    place,
-                    node: at,
-                    framed: read_body(results, at)?,
-                    table: read_table(value),
-                    carry: value.carry.kept(doc, tol),
-                    pieces,
-                });
+                let whole = distribute::Operand::read(results, at, read, doc, tol)?;
+                let distributes = op == BooleanOp::Intersect && whole.carry.pieces.is_some();
+                members.push(MemberRead::whole(whole, place, distributes));
             }
         }
     }
@@ -6088,6 +6080,7 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             &out.body,
             naming,
             &out.holdings,
+            &out.lost,
             &names::OperandCtx {
                 node: id,
                 read: names::FOLD_A,
@@ -6103,7 +6096,7 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             tol,
         )
         .map_err(NodeErrorKind::Naming)?;
-        fold.step(naming, &out.body, &stepped.holdings)
+        fold.step(naming, &out.lost, &out.body, &stepped.holdings)
             .map_err(NodeErrorKind::Naming)?;
         acc_table = emitted.table;
         step_groups.push(emitted.groups);
@@ -6470,7 +6463,7 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
     members: Vec<AssembleRead<'_, T>>,
     tol: Tol,
 ) -> OpResult<T> {
-    let mut fused = topo::Assembled::new();
+    let mut fused = topo::Assembling::new();
     // Each operand's bodies, read once, with its table and what it
     // carries: a yield is the bodies of its family the list takes, each
     // at its place; any
@@ -6572,6 +6565,7 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
         });
         named.push((read, table, bridges));
     }
+    let fused = fused.close();
     let table = names::name_assemble(id, &named, fused.body()).map_err(NodeErrorKind::Naming)?;
     let arrivals = Arrivals::of(&fused, &citing);
     // The graft of its members is its scalar's leaf

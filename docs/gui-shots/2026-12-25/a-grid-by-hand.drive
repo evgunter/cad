@@ -1,0 +1,42 @@
+window 1400 930
+settle
+click "Add"
+settle
+click "New profile"
+settle
+click "Add rectangle loop"
+settle
+click "Extrude*"
+settle
+click "Combine"
+settle
+click "Pattern tool*"
+settle
+click "Commit pattern"
+settle
+click "Move Place 1*"
+settle
+click "Combine"
+settle
+click "Pattern tool*"
+settle
+click "Zoom to fit"
+settle
+picture 01-the-count-said-before-the-press.png
+click "Commit pattern"
+settle
+clickat 1060 640
+settle
+key A ctrl
+type "scalar(k2) * 30 mm"
+key Enter
+settle
+clickat 1100 551
+settle
+key A ctrl
+type "0 mm"
+key Enter
+settle
+click "Zoom to fit"
+settle
+picture 02-a-grid-by-hand.png

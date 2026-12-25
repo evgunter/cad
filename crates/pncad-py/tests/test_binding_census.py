@@ -2117,7 +2117,7 @@ FAMILIES: dict[str, str] = {
 #:   pair to name. `PartialPath` is the Rust lattice's one type where
 #:   Python has one CLASS PER STATE (`PathOpen`, `PathPoint`,
 #:   `PathDirectedPoint`, …), which is §L4's typestate translation.
-#:   `LineTarget`, `ContinueTarget`, `TangentArcTarget` and `OntoTarget`
+#:   `LineTarget`, `ContinueTarget` and `OntoTarget`
 #:   are absorbed into the verbs that take them, and
 #:   `bulge_from_center`/`bulge_from_via` into the
 #:   `Center`/`Via` spec modes that are bound. `Dimension` is what
@@ -2852,7 +2852,7 @@ NOT_BOUND = {
     "LeanUnread": SHAPE,
     "LineTarget": SHAPE,
     # `continue_to`'s target trait, absorbed into the verb exactly as
-    # `LineTarget` and `TangentArcTarget` are — and the verb itself is
+    # `LineTarget` is — and the verb itself is
     # not bound in Python yet either (the Rust-side roster records
     # that, `surface_census.rs`).
     "ContinueTarget": SHAPE,
@@ -2992,9 +2992,8 @@ NOT_BOUND = {
     "StepOptions": SHAPE,
     "SurfaceKindSet": SHAPE,
     "TagPat": SHAPE,
-    "TangentArcTarget": SHAPE,
     # `arc_onto`'s target trait, absorbed into the verb as
-    # `TangentArcTarget` is.
+    # `LineTarget` is.
     "OntoTarget": SHAPE,
     "Tol": SHAPE,
     "Tolerance": SHAPE,
@@ -3836,7 +3835,7 @@ NOT_BOUND = {
     # The token that DECLARES the seam's tangent joint (PATHS-DESIGN §6;
     # ruled 2026-09-02 — every zero-turn joint is a declared tangent
     # joint, so there is one token rather than two). Not absorbed into
-    # the verbs the way `LineTarget`/`ContinueTarget`/`TangentArcTarget`
+    # the verbs the way `LineTarget`/`ContinueTarget`
     # are: those are traits naming what a parameter accepts, while this
     # is a VALUE a caller writes — `line_to(Start.arrives_tangent())` —
     # so a Python author who cannot name it cannot author a loop whose
@@ -4204,6 +4203,7 @@ MEMBERS_BOUND_AS = {
     "ValidationError::LoopTurnUncertified": "ValidationFinding.variant",
     "ValidationError::LoopEnclosesNothing": "ValidationFinding.variant",
     "ValidationError::CurvedSenseInverted": "ValidationFinding.variant",
+    "ValidationError::SplineSideUnread": "ValidationFinding.variant",
     "ValidationError::SeamRegionOvercovered": "ValidationFinding.variant",
     "ValidationError::SeamRegionCoverUnresolved": "ValidationFinding.variant",
     "ValidationError::ChartSingularityNotAVertex": "ValidationFinding.variant",
