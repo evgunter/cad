@@ -275,23 +275,14 @@ fn cells<'a, T: geom_brep::ScalarLanes>(
         let at = match cell {
             Cell::Vertex(he) => {
                 let v = half(he).start;
-                if seen_vertex.insert(v, ()).is_some() {
-                    return Ok(Offered {
-                        at: None,
-                        open: false,
-                    });
-                }
-                Some(body.resolve_vertex_point(v, Proven))
+                let new = seen_vertex.insert(v, ()).is_none();
+                new.then(|| body.resolve_vertex_point(v, Proven))
             }
             Cell::Edge(he) => {
                 let e = half(he).edge;
-                if seen_edge.insert(e, ()).is_some() {
-                    return Ok(Offered {
-                        at: None,
-                        open: false,
-                    });
-                }
-                witnessed_curve(body, e).map(|curve| curve.mid_point())
+                let new = seen_edge.insert(e, ()).is_none();
+                let curve = new.then(|| witnessed_curve(body, e)).flatten();
+                curve.map(|curve| curve.mid_point())
             }
             Cell::Face(face) => return planar_offer(body, face, band),
         };
@@ -385,10 +376,6 @@ pub(crate) enum Route {
 /// `probe`'s refusal, verbatim; the ladder's own ([`LadderRefusal`])
 /// where the complex does not walk or a face's interior candidate
 /// refuses other than in band.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, superseded: the search for a face's point decides nothing once that point has read a side, and stands whole where it has not"
-)]
 pub(crate) fn ladder<T: geom_brep::ScalarLanes, S, E: From<LadderRefusal>>(
     body: &Body<T>,
     faces: &[FaceKey],
@@ -401,6 +388,10 @@ pub(crate) fn ladder<T: geom_brep::ScalarLanes, S, E: From<LadderRefusal>>(
 }
 
 /// [`ladder`] over `cells`, each offering what `witness` reads of it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, superseded: the search for a face's point decides nothing once that point has read a side, and stands whole where it has not"
+)]
 fn climb_cells<T: Decide, S, E: From<LadderRefusal>>(
     cells: Vec<Cell>,
     mut witness: impl FnMut(Cell) -> Result<Offered<T>, LadderRefusal>,
@@ -578,8 +569,8 @@ fn planar_offer<T: geom_brep::ScalarLanes>(
 /// rung 3): each consecutive vertex triple's centroid, then the
 /// midpoint of each pair of the face's vertices, over its outer loop
 /// and every ring, then the points across its edges ([`across_edges`]).
-/// `None` when no candidate certifies. What the candidates ahead of the
-/// answer left undecided is live on the record: another point of the face
+/// No point when no candidate certifies. Whether one ahead of the answer was
+/// left undecided is said beside it ([`Offered`]): another point of the face
 /// might have been the one read, and [`ladder`] says when that is no matter.
 fn face_interior_point<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
@@ -608,9 +599,6 @@ fn face_interior_point<T: geom_brep::ScalarLanes>(
             None => open = true,
         }
     }
-    // question-mark: not-a-search — face_interior_point's reads carry only refusals of the whole
-    // query (certified_in_face hands back every inconclusive refusal as undecided, and the face
-    // walks' Desync aborts).
     let across = across_edges(body, face, normal, band)?;
     open |= across.open;
     for q in across.points {
