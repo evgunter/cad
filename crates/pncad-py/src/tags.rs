@@ -1563,7 +1563,7 @@ pub fn revolve_error_tag(err: &RevolveError) -> &'static str {
         RevolveError::VertexCrossesAxis { .. } => "vertex_crosses_axis",
         RevolveError::SliverRadius { .. } => "sliver_radius",
         RevolveError::WallRadius { .. } => "wall_radius",
-        RevolveError::WallHalfAngle { .. } => "wall_half_angle",
+        RevolveError::WallSlope { .. } => "wall_slope",
         RevolveError::WallInvariant { .. } => "wall_invariant",
         RevolveError::ArcCrossesAxis { .. } => "arc_crosses_axis",
         RevolveError::SliverAxisClearance { .. } => "sliver_axis_clearance",
@@ -1885,6 +1885,14 @@ pub fn match_error_tag(err: &MatchError) -> &'static str {
         MatchError::WallsUndecided { .. } => "walls_undecided",
         MatchError::EndsUndecided { .. } => "strut_ends_undecided",
         MatchError::StrutsCross { .. } => "struts_cross",
+        MatchError::NotParallel { .. } => "wrap_not_parallel",
+        MatchError::ParallelUndecided { .. } => "wrap_parallel_undecided",
+        MatchError::NotConvex { .. } => "wrap_not_convex",
+        MatchError::ConvexUndecided { .. } => "wrap_convex_undecided",
+        MatchError::FacingUndecided { .. } => "wrap_facing_undecided",
+        MatchError::StationUndecided { .. } => "wrap_station_undecided",
+        MatchError::HolesCross { .. } => "wrap_holes_cross",
+        MatchError::HolesUndecided { .. } => "wrap_holes_undecided",
     }
 }
 

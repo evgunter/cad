@@ -437,4 +437,69 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **PR 10503** is read at f0d34d3800 and accepted but for one line: a fragment with one piece held and another unread stood, with nothing on the record to say so. Its lane mends that, and takes main once more when PR 10891 is in too, so that there is one merge.
 - **PR 10902 (SECT) left a slow row without an end**: `the_lanes_record_alike_at_the_nominal_interval::vessel`, 99 s on its parent, over an hour after it. Found by the pair walk's lane; the row in `work/green` is P1.
 - PR 10940 merged with its hosted run skipped whole, and brought a row that is red at ε 1e-6.
+
+2026-12-25, 08:08Z
+
+- **PR 10891's hosted run** at 3694204d35: its reds are main's, but for one row over the time bar, which went to the slow set. Main is merged with PR 10504 in (af00810691) and the run goes again.
+- PR 10504's merge stated `a_least_keeps_its_values_bits_at_a_dual` red at 1e-6 as main's by reading alone. PR 10891's job does not run that row, so it says nothing either way; the row is run now on main and on 3ce352c898's first parent.
+- PR 10525's plan for `Place::End` on PR 10504's rule is read and accepted.
+- **The loft lane's second PR is split.** 2a: what `spline_region`'s walk leaves on the record where only its yes is taken. 2b: the certificate that a placed foot's sheet is the only one within the band, by SPLICE's row `the-spline-placement-read-certifies-no-second-in-trim-foot`; SPLICE's orchestrator gave it to us (2026-12-25), and reads the plan and the PR. The lane first traces which callers take the place, and draws for a member that refuses beside a box that answers.
+
+2026-12-25, 08:27Z
+
+- **The least on a link at a dual** (red at ε 1e-6) is run: red on main and on PR 10504's first parent alike, green at 1e-9 on both. Not PR 10504's; its comment says so now.
+- **PR 10891**: the kernel job at af00810691 is main's three reds alone, and the lint job is red for a doc link of main's (`CancelToken`, `eval/underway.rs`), which the branch mends. Main is merged again (3810c90d2d, two conflicts of added text), and the run goes a third time.
+- **The strayed pair** (P1): no leaf found on main that certifies beside a member that refuses, over 18 driven boxes and 2,056 poses, since the edge-against-face readings hold the leaf open by themselves. No P0. Three callers that take a refusal's `found` as decided were read and not reached. The cure is a branch off main, 87dd63e785; the PR follows, a dual unit.
+
+2026-12-25, 09:00Z
+
+- **PR 10891 merged** (043cbbfaed): the first group of the ladders, fifteen sites. Its third run was green in every test, red on time alone.
+- **PR 11053** (the agreeing door, draft at e28843724d) finds that main's `climb_agreeing` answers past a rung that a member may decide against the rest: 15 false certificates of 188 wrong boxes at a ring's nesting, 93 of 1,107 at a complex's witnesses, at the ladder. Not shown through a drive. P1, first in line for its review, P0 if a document reaches it: the lane tries one body for each of the three readers where nothing ahead refuses. The cure asks that a kept rung be in band at every member. A rung kept on no margin is still answered past, which the lane closes or argues.
+- Its harness `Tally::certified_past_a_refusal` left out members that answer otherwise; mended there. PR 10891's rows assert that none does, and are unaffected.
+- **PR 10503** (c19c78465e, an unread piece names its fragment) accepted; its lane takes main now.
+- **PR 10991's review** (f9c76b9ef1; `attempts/review-tie-reach`, 9600cceaed; single, full, 98 min, 2 MAJOR, 3 MINOR, 2 NOTE): not mergeable. The reach is no measure of how far the sheets run along the reference. Too long on a tall block (the wrong name survives, main is wrong there too) and too short on a thin shim (four Booleans that build on main refuse). The lane owes a plan before code: the width of the face at a corner in an edge's middle, or an arc between tied sheets read by the tie, with no extent. The P0 row stays open.
+- **PR 11030's review** (f19115940e; `attempts/review-loft-prunes`, ca8a966cbb; single, full, 1 MAJOR latent, 6 MINOR, 2 NOTE): approve with fixes. A box may leave nothing open where a member refuses, and only `Posed`, recorded at f64 and never over a box, keeps it from certifying; that same gap keeps every such box from ever certifying. The lane tries one cure for both, the pose asked at every scalar. On common loft cuts `WedgeChartRead::Span` is the largest thing still open at f64, and no row names it: the lane traces it.
+- **Over a box, a point on a moving loft wall is never placed** (the loft lane, on main): `spline_trim::Patch::extent` sizes a cell by a value channel that is NaN over a box, and `carrier_walk` takes such a cell for a leaf. A refusal, no wrong answer. Its cure goes first, a small PR with the draw for a member that refuses; then the one-sheet certificate, with the walk's record (2a) in it, since 2a alone closes no document.
+
+2026-12-25, 09:49Z
+
+- **PR 10503's hosted run at f00c72236f**: one red of ours, a row of this PR at the least ε, where a ball's touch on a face is read clear and at the other two ε is left unread. Its lane finds the cause before the row is changed; a lost deferral would be a hole. Two doc links and two rows' time besides. The rest is main's by tracker row. So one more push and run, then the dual row and the merge.
+- **PR 11053: main's at-rest gate certifies falsely over a box**, shown at `validate_geometric` on a block with a cavity whose corners lie at the band's end past its wall (a body from a test door): 15 of the 53 boxes that answer hold a member that the gate refuses at f64, and none with the PR's check. By reading, a draft, an extrude, a revolve and a Boolean each stop such a body earlier; the other verbs are not read. **It stays P1** and goes first to review: the cure is that PR whatever verb reaches it, so the remaining verbs are not hunted. *Not taken:* reading each verb before the PR lands.
+
+2026-12-25, 10:56Z
+
+- **PR 10991's cure is decided: the extent G+W** (the lane's plan, three sketches measured on `attempts/tie-reach-sketches-throwaway`). The reference is read as far out as both sheets run along it, and the walk gives a planar face's real width across the middle of an edge. Of 672 poses that build flush, main names 20 otherwise, the first cure 3, this none; the thin shim builds again. *Not taken:* reading the arc by the operand's contact records alone (R), since a tall block that leans has no record and stays misnamed; counting an arc between two tied sheets as crossing neither, which needs one of the other two first and is unsound for sheets facing one way. Where the width is not known (a curved face), it reads as main does, and the lane tries to show a wrong name there: P0 if it can. A second full review follows, since the rule is new.
+- It turned up that a lean of 0.9 ε over 0.5 makes a face of height 20 a plane of its own to the assembly, by one ball round both faces: to CENSUSREAD, P1, unless a row says it.
+- **PR 10503**: no document lost a leaf to the reader door's last change (664 variables of 30 corpus documents, one leaf each, and 16 pinned drives: no name carried at all). It merges when its merge with da1eed6f35 has passed here.
+- **PR 11018** is under its full review at 28d7d49cc8. BOXFINISH's poses are with its lane, which first sees whether the gap row still holds on today's main.
+
+2026-12-25, 11:16Z
+
+- **The gap row is held by PR 10525** (its lane's measure over BOXFINISH's 53 star plates): main at da1eed6f35 leaves 30 open for a gap that is asked of an edge and then dropped by its span, and with the gap asked last all 53 certify; at 10525's head none is open for it. So no code of its own: the row is parked on 10525, which gains a row for an edge passed beyond its end, and closes when the 53 certify. *Not taken:* the reorder alone on main now, which rewrites the same lines and gives 10525 one more conflict.
+- **The cell size of a moving loft wall** goes from the loft lane to the curved-edge lane (`attempts/loft-wall-cell`, P1), so that it does not wait on 10525.
+
+2026-12-25, 11:26Z
+
+- **PR 10503 merged** (a2fb414147): the Boolean's pair walk leaves no route on the record. Its last hosted run, on its merge with main, had main's reds alone; its row is `docs/opus-first-log/rows/PR-10503.md`. PR 10525 takes main now and is next.
+
+2026-12-25, 12:24Z
+
+- **PR 11018's review** (28d7d49cc8; `attempts/review-curved-edge-sign`, efc7b87203; single, full, 89 min, 157,642 subagent tokens; 2 MAJOR, 1 MINOR, 2 NOTE): **not mergeable**. Boxes certify over members that read an edge otherwise (21 members at whole rays over ten bodies, none under the old record); the side of the solid was right in each. The orchestrator reads one cause for both: the point's clearance is a one-sided test whose longer road gives another ANSWER, and a box across the band's outer edge forgets the test. The expected cure keeps a straddling reading on the record. The lane answers three questions first, one of them whether straight edges have it on main.
+- **All callers of the one-sided door are audited for that** (the row `a-one-sided-tests-other-road-may-answer-otherwise-…`, P1, the pair-walk lane), since the door leaves that duty to the caller.
+- **The loft wall's cell** (`attempts/loft-wall-cell`): go given. At `Interval` no point on or near a loft's wall is placed, a wall at rest included. In the draw 286 of 840 boxes answer clean, with no member that answers otherwise or refuses. It gains `Off` alone; `In` waits for the walk's record.
 - 2026-12-25 — **From SMOOTH: a held value differs from the one derived again**, in two `sweep` slow rows on main and a viewer row (`work/green/main-red-a-held-value-differs-from-the-one-derived-again-in-three-slow-rows.md`, P1). Not bisected; PR 10503 and PR 10891 are the day's merges that touch held readings. (SMOOTH orchestrator)
+
+2026-12-25, 12:46Z
+
+- **PR 11053** (the agreeing ladder): ea951f95cd frozen; its single full review started at 12:33Z. Its lane measured no leaf lost over 82 drives. `stands`'s ladder reads `passes` below it, so the one-sided door bears on it in principle; none of 2,440 ladders that answered past a kept rung held an undecided one-sided test.
+- **PR 10525** took main at a4b166084d; the orchestrator read the resolutions and accepted them. The document rows, the fast sets and the hosted run are owed.
+- **PR 10991**: the least of three lengths over a box is held by value as an enclosure, and nothing is recorded for it. Accepted.
+- **The pair-walk follow-up** (88d30ddd69): no question ended unanswered over an unread name in what was run (the fast sets of topo, sweep and editor-core, 16 driven rows, 27 corpus documents). In the row `a-question-unanswered-over-an-unread-candidate-counts-as-final`, which stays P2. The lane now audits the one-sided door.
+
+2026-12-25 13:07Z
+
+- **From SCALAR: the held value that differs from its derivation** (`work/green/main-red-a-held-value-differs-from-the-one-derived-again-in-three-slow-rows.md`, P1). A fourth row, of 17 s, and PR 10891 is out for it: a branch with that PR was green on it, and red once main came in with PR 10503. The backtrace ends in `SectionTable::carried`. The evidence is on the row. (SCALAR orchestrator)
+
+2026-12-25 13:43Z
+
+- **From SCALAR: the check behind a held reading makes slow Boolean rows many times slower** (`the-check-behind-a-held-reading-makes-slow-boolean-rows-many-times-slower`, P2, yours to re-band). A row of 26 s ran 23 minutes and was stopped; with the check off, it and four others take 28 s. Measured on PR 11092's branch and not on main by itself. The nightly after PR 10503 will show whether its shards still end in time. (SCALAR orchestrator)

@@ -782,7 +782,7 @@ mod kernel {
         pub(super) const REVOLVE_ERROR: RevolveError = [
             Band, EmptyProfile, EllipseUnbuilt, NonFiniteAxis, UnderflowedAxis, DegenerateAxis, AxisEscalated, Turn,
             DegenerateAngle, FullRangeAngle, AngleEscalated, VertexCrossesAxis,
-            SliverRadius, WallRadius, WallHalfAngle, WallInvariant, ArcCrossesAxis, SliverAxisClearance, ApexEndOffSheet,
+            SliverRadius, WallRadius, WallSlope, WallInvariant, ArcCrossesAxis, SliverAxisClearance, ApexEndOffSheet,
             NonManifoldAxisContact, AxisGapEscalated, HoleTouchesAxis, VoidInsertion,
             CosurfaceEscalated, SliverJoin, SliverRim, SmoothJoinRefuted,
             PinnedRunStation, MergeUndecided, Op, NotFinished,
@@ -802,6 +802,8 @@ mod kernel {
         pub(super) const MATCH_ERROR: MatchError = [
             LoopCounts, VertexCounts, VertexWithoutStrut, EndCount, NoSuchLoop, NoSuchEnd,
             EndNotWithin, EndUndecided, StrutTwice, WallsUndecided, EndsUndecided, StrutsCross,
+            NotParallel, ParallelUndecided, NotConvex, ConvexUndecided, FacingUndecided,
+            StationUndecided, HolesCross, HolesUndecided,
         ];
     }
 
@@ -2366,12 +2368,12 @@ fn revolve_arms() -> Vec<(&'static str, sweep::RevolveError)> {
             },
         ),
         (
-            "WallHalfAngle",
-            E::WallHalfAngle {
+            "WallSlope",
+            E::WallSlope {
                 loop_index: 0,
                 segment_index: 3,
-                refusal: geom::HalfAngle::new(core::f64::consts::FRAC_PI_2)
-                    .expect_err("a quarter turn is no half-angle"),
+                refusal: geom::ConeSlope::new(f64::INFINITY)
+                    .expect_err("a plane has no finite slope"),
             },
         ),
         (
@@ -4020,6 +4022,16 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
     use payloads::diag;
     use sweep::{MatchError as M, SkinError as E};
     let tried = |name, refusal| (name, E::Match(refusal));
+    let vertex = sweep::MatchSite::Vertex {
+        section: 1,
+        loop_index: 0,
+        vertex: 1,
+    };
+    let side = |section| sweep::MatchSite::Side {
+        section,
+        loop_index: 0,
+        side: 1,
+    };
     vec![
         ("TooFewSections", E::TooFewSections { have: 1, need: 2 }),
         tried(
@@ -4035,6 +4047,7 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
             M::VertexCounts {
                 loop_index: 1,
                 counts: [(0, 2), (2, 9)],
+                wraps: true,
             },
         ),
         tried(
@@ -4120,6 +4133,77 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
                 struts: [1, 2],
                 section: 2,
                 loop_index: 0,
+            },
+        ),
+        tried(
+            "Match/NotParallel",
+            M::NotParallel {
+                section: 1,
+                in_order: true,
+            },
+        ),
+        tried(
+            "Match/ParallelUndecided",
+            M::ParallelUndecided {
+                section: 1,
+                source: diag(),
+            },
+        ),
+        tried(
+            "Match/NotConvex",
+            M::NotConvex {
+                at: vertex,
+                in_order: true,
+            },
+        ),
+        tried(
+            "Match/ConvexUndecided",
+            M::ConvexUndecided {
+                at: vertex,
+                source: diag(),
+            },
+        ),
+        tried(
+            "Match/FacingUndecided",
+            M::FacingUndecided {
+                sides: [side(0), side(1)],
+                source: Some(diag()),
+            },
+        ),
+        tried(
+            "Match/FacingUndecided(three)",
+            M::FacingUndecided {
+                sides: [side(0), side(1)],
+                source: None,
+            },
+        ),
+        tried(
+            "Match/StationUndecided",
+            M::StationUndecided {
+                at: vertex,
+                source: Some(diag()),
+            },
+        ),
+        tried(
+            "Match/StationUndecided(three)",
+            M::StationUndecided {
+                at: vertex,
+                source: None,
+            },
+        ),
+        tried(
+            "Match/HolesCross",
+            M::HolesCross {
+                holes: [0, 1],
+                slab: 0,
+            },
+        ),
+        tried(
+            "Match/HolesUndecided",
+            M::HolesUndecided {
+                holes: [0, 1],
+                slab: 0,
+                source: diag(),
             },
         ),
         (

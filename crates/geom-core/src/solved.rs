@@ -13,8 +13,8 @@
 //! it, the candidate inside the enclosure its search proved and its
 //! residual's margin read in the band's zero. Every candidate the door
 //! would admit for the root lies in that enclosure, so the bound it
-//! hands on ([`Reach`]) is the enclosure's: its length along, the band's
-//! zero across. The value leaves with that bound ([`Admitted`]), so a
+//! hands on ([`CandidateBound`]) is the enclosure's: its length along, the
+//! band's zero across. The value leaves with that bound ([`Admitted`]), so a
 //! reader that decides where the value stands decides for every
 //! candidate ([`decide_reaching`]) and not for the one
 //! drawn. What it does not hold: that the residual measures the
@@ -100,10 +100,10 @@ use crate::real::Certifies;
 
 /// **An admitted value with what its check bounded.** Only a door of
 /// this module makes one, and the value leaves it only beside the bound
-/// ([`Self::into_parts`]): a [`Reach`] for a number ([`decide_admit`]),
+/// ([`Self::into_parts`]): a [`CandidateBound`] for a number ([`decide_admit`]),
 /// what the certificate bounded for a net ([`admit_net`]).
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Admitted<V, B = Reach> {
+pub struct Admitted<V, B = CandidateBound> {
     value: V,
     bound: B,
 }
@@ -126,13 +126,14 @@ impl<V, B> Admitted<V, B> {
 /// face), and within `along` of the admitted candidate's point, the
 /// length of the enclosure its search proved (for a crossing parameter,
 /// along the edge).
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Reach {
+#[derive(Debug, Clone, Copy)]
+#[cfg_attr(any(test, feature = "test-support"), derive(PartialEq))]
+pub struct CandidateBound {
     across: f64,
-    along: f64,
+    along: Option<Reach>,
 }
 
-impl Reach {
+impl CandidateBound {
     /// How far a candidate's point lies from what the residual measures
     /// against: the zero of the band the residual was decided in.
     #[must_use]
@@ -141,10 +142,85 @@ impl Reach {
     }
 
     /// How far another admissible candidate's point lies from the
-    /// admitted one's.
+    /// admitted one's; `None` where the door admits no other.
     #[must_use]
-    pub const fn along(self) -> f64 {
+    pub const fn along(self) -> Option<Reach> {
         self.along
+    }
+}
+
+/// **How far another candidate for a solved place could lie from the one
+/// drawn**, an upper bound in metres. A reading at the drawn place answers
+/// for every candidate only once it is moved by this, either way.
+///
+/// It is a bound, so it is no `T` (the crate README, DL5.2). What may be
+/// asked of it is to be added to another ([`Self::plus`], [`Self::both`])
+/// and to move a margin ([`Margin::less_reach`] and its siblings): no
+/// accessor hands the number out, though a margin about zero gives it, and
+/// none compares it. A place with no other candidate has no reach, `None`,
+/// which is not a reach of zero: over a bound no margin is proved zero.
+/// One that bounds nothing (not certified, not finite, or negative) is no
+/// number, and a margin under it reads no sign.
+///
+/// **It may shrink with the box**, so a refusal that rests on it is not
+/// final ([`Margin::less`]). One that has a floor, as a shallow crossing's
+/// bracket has, costs the splits down to the budget and no wrong answer.
+///
+/// A meeting's reach in `geom_brep` (`curve_pair::on_surface::MeetingReach`)
+/// is still a length at the scalar while a construction works on it, and
+/// becomes one of these where a reading takes it ([`Self::of`]).
+///
+/// ```compile_fail,E0616
+/// let _ = geom_core::solved::Reach::metres(1e-9).0;
+/// ```
+///
+/// ```compile_fail,E0369
+/// use geom_core::solved::Reach;
+/// let _ = Reach::metres(1e-9) < Reach::metres(2e-9);
+/// ```
+#[derive(Debug, Clone, Copy)]
+#[cfg_attr(any(test, feature = "test-support"), derive(PartialEq))]
+pub struct Reach(f64);
+
+impl Reach {
+    /// A reach of `metres`, which its caller's search or meter bounded
+    /// from above.
+    #[must_use]
+    pub const fn metres(metres: f64) -> Self {
+        Self(if metres.is_finite() && metres >= 0.0 {
+            metres
+        } else {
+            f64::NAN
+        })
+    }
+
+    /// The reach a length computed at the scalar states: its upper end
+    /// over the box ([`Decide::reach_over`]).
+    #[must_use]
+    pub fn of<T: Decide>(length: T) -> Self {
+        length.reach_over()
+    }
+
+    /// Both reaches together, for a reading between two places that each
+    /// have one: rounded up.
+    #[must_use]
+    pub fn plus(self, other: Self) -> Self {
+        Self::metres(crate::interval::add_up(self.0, other.0))
+    }
+
+    /// Both of two reaches that a place may lack: `None` only where
+    /// neither has another candidate.
+    #[must_use]
+    pub fn both(a: Option<Self>, b: Option<Self>) -> Option<Self> {
+        match (a, b) {
+            (Some(a), Some(b)) => Some(a.plus(b)),
+            (one, None) | (None, one) => one,
+        }
+    }
+
+    /// The number, for a margin's term and for rows.
+    pub(crate) const fn get(self) -> f64 {
+        self.0
     }
 }
 
@@ -154,7 +230,7 @@ impl Reach {
 /// otherwise the band's escalation, a straddle of the two under the
 /// same `row` where each decided ([`crate::k_stats::straddle`]: the two
 /// bounds are one reading's, so the straddle is that reading's).
-/// `length` is a distance, never negative.
+/// `length` is a distance, never negative. With no reach it is read once.
 ///
 /// # Errors
 ///
@@ -162,16 +238,19 @@ impl Reach {
 pub fn decide_reaching<T: Decide, N: Names>(
     row: N,
     length: Margin<T>,
-    reach: f64,
+    reach: Option<Reach>,
     band: Band,
 ) -> Result<Sign, Indeterminate> {
-    let nearest =
-        crate::k_stats::decide_reported(row, length.less_floored(reach), band).map_err(N::erase)?;
+    let Some(reach) = reach else {
+        return crate::k_stats::decide(row, length, band).map_err(N::erase);
+    };
+    let nearest = crate::k_stats::decide_reported(row, length.less_reach_floored(reach), band)
+        .map_err(N::erase)?;
     if nearest.sign == Sign::Positive {
         return Ok(Sign::Positive);
     }
     let farthest =
-        crate::k_stats::decide_reported(row, length.less(-reach), band).map_err(N::erase)?;
+        crate::k_stats::decide_reported(row, length.plus_reach(reach), band).map_err(N::erase)?;
     if farthest.sign == nearest.sign {
         return Ok(nearest.sign);
     }
@@ -193,12 +272,12 @@ pub fn decide_reaching<T: Decide, N: Names>(
 pub fn decide_lengthened<T: Decide, N: Names>(
     row: N,
     length: Margin<T>,
-    reach: Option<f64>,
+    reach: Option<Reach>,
     band: Band,
 ) -> Result<Decided, N::Escalation> {
     match reach {
         None => crate::k_stats::decide_reported(row, length, band),
-        Some(reach) => crate::k_stats::decide_reported(row, length.less(-reach), band),
+        Some(reach) => crate::k_stats::decide_reported(row, length.plus_reach(reach), band),
     }
 }
 
@@ -238,9 +317,8 @@ impl Unreached {
 /// `None` is a value with no other candidate (a closed-form root, an
 /// edge's own end), read once.
 ///
-/// *Not yet*: over a box a refusal here is called final though the reach
-/// shrinks with the box
-/// (`work/boxfinish/a-leaf-is-refused-as-final-where-a-split-could-decide-it.md`).
+/// A refusal is final only where `value` alone lies wholly in one side of
+/// the band: the reach may shrink with the box, down to none.
 ///
 /// # Errors
 ///
@@ -248,15 +326,16 @@ impl Unreached {
 pub fn decide_reaching_signed<T: Decide, N: Names>(
     row: N,
     value: T,
-    reach: Option<T>,
+    reach: Option<Reach>,
     band: Band,
 ) -> Result<Sign, Unreached> {
     let Some(reach) = reach else {
         return crate::k_stats::decide(row, Margin::of(value), band)
             .map_err(|e| Unreached::InBand(N::erase(e)));
     };
+    let value = Margin::of(value);
     let lower =
-        crate::k_stats::decide_reported(row, Margin::of(value - reach), band).map_err(N::erase);
+        crate::k_stats::decide_reported(row, value.less_reach(reach), band).map_err(N::erase);
     if matches!(
         lower,
         Ok(Decided {
@@ -267,7 +346,7 @@ pub fn decide_reaching_signed<T: Decide, N: Names>(
         return Ok(Sign::Positive);
     }
     let upper =
-        crate::k_stats::decide_reported(row, Margin::of(value + reach), band).map_err(N::erase);
+        crate::k_stats::decide_reported(row, value.plus_reach(reach), band).map_err(N::erase);
     match (lower, upper) {
         (Ok(lower), Ok(upper)) if lower.sign == upper.sign => Ok(lower.sign),
         (Ok(lower), Ok(upper)) => Err(Unreached::Straddle(N::erase(crate::k_stats::straddle(
@@ -282,9 +361,17 @@ pub fn decide_reaching_signed<T: Decide, N: Names>(
                 Err(diag) => diag.margin,
             };
             let hull = margin(&lower).hull(margin(&upper));
-            let Some(diag) = lower.err().or(upper.err()) else {
-                unreachable!("two decided bounds are read above")
-            };
+            // Either bound's refusal is final only where `value` is in the
+            // band on its side, which is final for the reading, so that
+            // one speaks where the other is not.
+            let diag =
+                match (lower.err(), upper.err()) {
+                    (Some(lower), Some(upper)) if upper.terminal_sliver => {
+                        if lower.terminal_sliver { lower } else { upper }
+                    }
+                    (Some(one), _) | (None, Some(one)) => one,
+                    (None, None) => unreachable!("two decided bounds are read above"),
+                };
             match hull {
                 Some(hull) if hull.holds_zero() => Err(Unreached::Straddle(diag.on(hull))),
                 _ => Err(Unreached::InBand(diag)),
@@ -302,8 +389,8 @@ pub fn decide_reaching_signed<T: Decide, N: Names>(
 /// For a crossing the search closed on, it encloses the model's root (a
 /// sign change on a piece shown monotone, a box shown to hold one
 /// solution). A span end a search names the meeting by the span's end
-/// rule is the end's own parameter, of length zero: the root is within
-/// the band's zero of it across, which is [`Reach::across`], and the
+/// rule is the end's own parameter, with no length: the root is within
+/// the band's zero of it across, which is [`CandidateBound::across`], and the
 /// door admits that one parameter, so no other candidate stands along it.
 ///
 /// An implementor is the type a search mints where it proves the
@@ -318,8 +405,10 @@ pub trait Encloses {
     fn over(&self) -> (f64, f64);
 
     /// An upper bound, in metres, on the carrier's length over
-    /// [`Self::over`], rounded outward. NaN where nothing bounds it.
-    fn length(&self) -> f64;
+    /// [`Self::over`], rounded outward. NaN where nothing bounds it, and
+    /// `None` where the search named one parameter that the model holds, so
+    /// no other candidate stands along it.
+    fn length(&self) -> Option<f64>;
 }
 
 /// **What a candidate's check read** ([`decide_admit`]): the residual's
@@ -375,7 +464,7 @@ pub enum Unadmitted {
 /// candidate. A candidate outside the enclosure is refused before
 /// anything is read. The check's residual is decided against `band`
 /// under `row`; a reading in the band's zero admits the candidate with
-/// its [`Reach`] (the band's zero across, the enclosure's length along)
+/// its [`CandidateBound`] (the band's zero across, the enclosure's length along)
 /// and whatever else the check computed there (`W`). Any other reading
 /// refuses ([`Unadmitted`]).
 ///
@@ -397,7 +486,7 @@ pub fn decide_admit<T: Certifies, W>(
     let along = enclosure.length();
     // NaN ends or length, ends out of order, or a negative length bound
     // nothing.
-    if !(over.0 <= over.1 && along.is_finite() && along >= 0.0) {
+    if !(over.0 <= over.1 && along.is_none_or(|along| along.is_finite() && along >= 0.0)) {
         return Err(Unadmitted::Unbounded {
             row: key,
             candidate,
@@ -418,9 +507,9 @@ pub fn decide_admit<T: Certifies, W>(
         Ok(Sign::Zero) => Ok((
             Admitted {
                 value,
-                bound: Reach {
+                bound: CandidateBound {
                     across: band.zero(),
-                    along,
+                    along: along.map(Reach::metres),
                 },
             },
             witness,
