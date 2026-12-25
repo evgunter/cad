@@ -12633,6 +12633,7 @@ mod junction_end_rows {
             super::super::JunctionCert {
                 kinds: (geom::SurfaceKind::Cylinder, geom::SurfaceKind::Sphere),
                 rim: Some(rim),
+                alone: Some(rim),
                 touch: crate::rim_wedge::Touch::of(rim, whole, Sign::Negative),
             },
         );
