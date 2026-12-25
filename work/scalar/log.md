@@ -3881,3 +3881,10 @@ build and takes ten seconds.
 
 - Counted over `sweep`'s fast set on PR 11077's head: `ops::place_witness` is asked 1359 times at `f64`, 10 at `Interval` and 4 at `Dual64`, all four from a new row of the witness unit (a rod with a sector taken out, and a thin rod through the gap). So the unit is owed, and it is being built.
 - PR 11077's gates and doc gate pass on its head. `editor-core`'s slow parity rows are owed.
+
+### 2026-12-25 14:01Z: check-in (SCALAR orchestrator)
+
+- PRs 11000, 11066, 11092, 11106 and 11121 are open. No new comment from Ev. The rule files have not changed. No new P0 or P1 row.
+- **PR 11066** meets BOXFINISH's PR 11120 in `within_eps_along`: both mend one panic by the same swap. Its lane keeps main's row and drops its own.
+- **PR 11121**: over the 1200 pairs of the review of PR 11058, the rest of a torus gives no answer now, where it gave 325 wrong `Empty` and 382 wrong `PositiveArea`. The gates pass at its head, which holds PR 11058's merge.
+- **Unit 5**, a choice of the lane's that I accept against my brief: on a closed surface an outline too thin to have a turn refuses, since it may be a sliver or all but a sliver.
