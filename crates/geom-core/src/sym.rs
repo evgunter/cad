@@ -5962,6 +5962,10 @@ impl<T: Real> Real for Sym<T> {
         Sym::meeting(first, second)
     }
 
+    fn direction_angle(self, x: Self, rho: Self) -> Self {
+        Self::posed_direction_angle(self, x, rho)
+    }
+
     fn atan2(self, x: Self) -> Self {
         Self::of(SymOp::Atan2, 0, [self, x])
     }
@@ -8366,8 +8370,79 @@ mod tests {
         }
     }
 
+    /// **Rule D decides `sin` and `cos` of a direction's angle**, in every
+    /// quadrant and on both axes: of [`Real::direction_angle`], whose
+    /// direction is a unit by its form, at each multiple, and as a term of a
+    /// sum; and of a bare `atan2` whose `X² + Y²` is positive by its form.
+    #[test]
+    fn rule_d_decides_the_angle_of_a_direction() {
+        for (yv, xv) in [
+            (0.3, 0.7),
+            (0.3, -0.7),
+            (-0.3, -0.7),
+            (-0.3, 0.7),
+            (0.0, -2.0),
+            (1.5, 0.0),
+        ] {
+            let (rows, counts) = with_session(budget(), || {
+                let (y, x) = (p("y", yv), p("x", xv));
+                let (one, two) = (Sym::from_f64(1.0), Sym::from_f64(2.0));
+                let square = x * x + y * y;
+                let rho = square.sqrt();
+                let phi = y.direction_angle(x, rho);
+                let (s, c) = phi.sin_cos();
+                let (s2, c2) = (two * phi).sin_cos();
+                let other = p("t", 0.4).asin();
+                let (st, ct) = other.sin_cos();
+                let bare = y.atan2(one).sin_cos();
+                [
+                    how(s - y / rho),
+                    how(c - x / rho),
+                    how(s2 - two * x * y / square),
+                    how(c2 - (x * x - y * y) / square),
+                    how((phi - other).sin_cos().0 - (s * ct - c * st)),
+                    how(bare.0 - y / (one + y * y).sqrt()),
+                    how(bare.1 - one / (one + y * y).sqrt()),
+                ]
+            });
+            assert_eq!(rows, ["proven"; 7], "({yv}, {xv}): {counts:?}");
+        }
+    }
+
+    /// **No angle at the origin is folded.** `cos(atan2(λ²b, λ²))` is
+    /// `1/√(1 + b²)` at every `λ` but `0`, where it is `1`. Two parameters'
+    /// bare `atan2` stays an atom, and so does this one, at `λ = 0` and
+    /// beside it. Asked as a direction's angle at `λ = 0`, it has no value.
+    #[test]
+    fn rule_d_folds_no_angle_whose_direction_may_have_no_length() {
+        for at in [0.0, 1.0e-3] {
+            let (rows, counts) = with_session(budget(), || {
+                let (l, b) = (p("lambda", at), p("b", 1.0e-4));
+                let one = Sym::from_f64(1.0);
+                let want = one / (one + b * b).sqrt();
+                let (y, x) = (l * l * b, l * l);
+                [
+                    how(y.atan2(x).sin_cos().1 - want),
+                    how(l.atan2(b).sin_cos().1 - b / (l * l + b * b).sqrt()),
+                ]
+            });
+            assert_eq!(rows, ["numeric"; 2], "at λ = {at}: {counts:?}");
+        }
+        let (rows, counts) = with_session(budget(), || {
+            let (l, b) = (p("lambda", 0.0), p("b", 1.0e-4));
+            let one = Sym::from_f64(1.0);
+            let (y, x) = (l * l * b, l * l);
+            let angle = y.direction_angle(x, (x * x + y * y).sqrt());
+            [
+                how(angle.sin_cos().1 - one / (one + b * b).sqrt()),
+                how(angle - angle),
+            ]
+        });
+        assert_eq!(rows, ["numeric"; 2], "{counts:?}");
+    }
+
     /// **Nothing folds at an argument that is not `q·atan(X)`**: an
-    /// `atan2`, an `atan` plus a constant, a non-dyadic multiple, a
+    /// `atan2` of no decided length, an `atan` plus a constant, a non-dyadic multiple, a
     /// product of two `atan`s — each a TRUE identity of the reals that
     /// rule D must leave to the numeric channel, because the closed
     /// form it states is not the one that holds there.
@@ -8379,8 +8454,8 @@ mod tests {
             let s = (one + x * x).sqrt();
             let c = Sym::from_f64(0.3);
             [
-                // atan2(X, 1) = atan X, but the op is `Atan2`.
-                how(x.atan2(one).sin_cos().0 - x / s),
+                // The direction `(X, X²)` has no length at `X = 0`.
+                how((x * x).atan2(x).sin_cos().0 - x * x / (x * x * x * x + x * x).sqrt()),
                 // sin(φ + c) = sin φ·cos c + cos φ·sin c: `c` is opaque.
                 how((phi + c).sin_cos().0 - (x / s * c.sin_cos().1 + one / s * c.sin_cos().0)),
                 // A non-dyadic multiple has no closed form here.
@@ -8389,7 +8464,10 @@ mod tests {
                 how((phi * phi).sin_cos().0 - (phi * phi).sin_cos().0),
             ]
         });
-        assert_eq!(rows[0], "numeric", "atan2 never folds: {counts:?}");
+        assert_eq!(
+            rows[0], "numeric",
+            "a direction of no decided length: {counts:?}"
+        );
         assert_eq!(
             rows[1], "numeric",
             "atan plus a constant never folds: {counts:?}"

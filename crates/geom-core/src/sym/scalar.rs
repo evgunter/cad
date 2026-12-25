@@ -115,6 +115,8 @@ pub(super) enum Posed {
     AxisOffset = 9,
     /// [`Real::sphere_offset`] over `at`, `o` and `r` (seven operands).
     SphereOffset = 10,
+    /// [`Real::direction_angle`], over `y`, `x` and `ρ`.
+    DirectionAngle = 11,
     /// [`Real::cone_foot`]'s offset along the first axis, over `at`,
     /// `by`, `apex`, `k` and `slope` (thirteen operands).
     ConeRadialX = 14,
@@ -144,7 +146,7 @@ pub(super) enum Posed {
 
 impl Posed {
     /// Every reading, in the order of their payloads.
-    const ALL: [Self; 20] = [
+    const ALL: [Self; 21] = [
         Self::DifferenceDot,
         Self::HarmonicBelly,
         Self::QuarticDisc,
@@ -155,6 +157,7 @@ impl Posed {
         Self::AxisRadialZ,
         Self::AxisOffset,
         Self::SphereOffset,
+        Self::DirectionAngle,
         Self::ConeRadialX,
         Self::ConeRadialY,
         Self::ConeRadialZ,
@@ -190,6 +193,7 @@ impl Posed {
             | Self::AxisRadialZ
             | Self::AxisOffset
             | Self::SphereOffset
+            | Self::DirectionAngle
             | Self::ConeRadialX
             | Self::ConeRadialY
             | Self::ConeRadialZ
@@ -301,6 +305,7 @@ pub(super) fn number<T: Real>(op: SymOp, payload: u64, x: &[T]) -> Option<T> {
             (Posed::SphereOffset, _) => {
                 T::sphere_offset([x[0], x[1], x[2]], [x[3], x[4], x[5]], x[6])
             }
+            (Posed::DirectionAngle, _) => x[0].direction_angle(x[1], x[2]),
             (Posed::ConeRadialX, _) => cone_foot(x).radial[0],
             (Posed::ConeRadialY, _) => cone_foot(x).radial[1],
             (Posed::ConeRadialZ, _) => cone_foot(x).radial[2],
@@ -685,6 +690,13 @@ impl<T: Real> Sym<T> {
         let (swing, d) = crate::real::swing_and_offset(curve, o, n);
         let plain = (swing - d).min(swing + d);
         Self::reading(Posed::HarmonicBelly, plain, &belly_operands(curve, o, n))
+    }
+
+    /// [`Real::direction_angle`]: a reading over the angle of the unit
+    /// direction, `atan2(y/ρ, x/ρ)`.
+    pub(super) fn posed_direction_angle(y: Self, x: Self, rho: Self) -> Self {
+        let plain = (y / rho).atan2(x / rho);
+        Self::reading(Posed::DirectionAngle, plain, &[y, x, rho])
     }
 
     /// [`Real::sin_of_a_twelfth`]: a reading over the `Sin` node of

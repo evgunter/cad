@@ -1484,6 +1484,21 @@ pub trait Real:
     /// The four-quadrant arctangent of `self` (= y) and `x`, in (−π, π].
     fn atan2(self, x: Self) -> Self;
 
+    /// **[`Self::atan2`] of a direction that has a length**: the angle of
+    /// `(x, y)`, `self = y`, where the caller has decided that the two are
+    /// not both zero and hands in their length `rho > 0` as it can write it:
+    /// `√(x² + y²)`, or, where one of them is zero by structure, the other
+    /// with the sign that was decided.
+    ///
+    /// It is the number `atan2` reads. What it adds is the expression a
+    /// symbolic scalar keeps: `atan2(y/ρ, x/ρ)`, whose sine and cosine are
+    /// the two quotients. **It has no value where both
+    /// are zero**, where the expression divides by zero: a value scalar
+    /// answers poison there, and an enclosure that holds the origin is
+    /// uncertified, as `atan2`'s own is. So a caller that decided wrongly
+    /// gets no angle, and not an identity about one.
+    fn direction_angle(self, x: Self, rho: Self) -> Self;
+
     /// The smaller of two values — a **lattice operation for geometry
     /// values** (bounding-box corners), never control flow. It returns
     /// `Self`, not `bool`, so it cannot drive a branch — that is the actual
@@ -3877,6 +3892,13 @@ impl Real for f64 {
     }
 
     fn atan2(self, x: Self) -> Self {
+        libm::atan2(self, x)
+    }
+
+    fn direction_angle(self, x: Self, _rho: Self) -> Self {
+        if self == 0.0 && x == 0.0 {
+            return f64::NAN;
+        }
         libm::atan2(self, x)
     }
 

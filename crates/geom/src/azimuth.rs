@@ -464,7 +464,7 @@ impl<T: Decide> Azimuth<T> {
                 AzimuthCut::Near,
                 self.y,
                 self.x,
-                Window::Angle.start(),
+                Window::Angle,
                 Band::least(),
             )
         });
@@ -496,10 +496,10 @@ impl<T: Decide> Azimuth<T> {
         }
         match window {
             Window::Angle | Window::Latitude => {
-                stable_azimuth_as(row, self.y, self.x, window.start(), band)
+                stable_azimuth_as(row, self.y, self.x, window, band)
             }
             Window::Sheet => Period::angle().near(
-                stable_azimuth_as(row, self.y, self.x, Window::Angle.start(), band),
+                stable_azimuth_as(row, self.y, self.x, Window::Angle, band),
                 T::zero(),
             ),
         }
@@ -574,25 +574,63 @@ impl Window {
     }
 }
 
+/// **The length of a direction `(x, y)` decided ahead of `window`'s cut
+/// line**, `cos(start)·y − sin(start)·x > 0`, written with what that
+/// decides. Where one component is zero as a function of the document's
+/// variables the other is the length, with the sign the side gives it:
+/// `−sin(start) > 0`, so along the seam `x > 0`, and across it `y` has the
+/// sign of `cos(start)`. As `√(x² + y²)` it would be a magnitude there,
+/// which a symbolic scalar keeps as an unknown. The two are one real, so
+/// which is written is a spelling (ERROR-DESIGN E12, the structural
+/// question). It is asked only of a component that may be zero.
+fn length_ahead<T: Decide>(window: Window, (y, x): (T, T)) -> T {
+    let zero = |v: T| {
+        !geom_core::structure_nonzero(v)
+            && v.expression()
+                .and_then(geom_core::Expression::proves_zero)
+                .is_some()
+    };
+    if zero(y) {
+        return x;
+    }
+    if zero(x) {
+        return match window {
+            Window::Angle => y,
+            Window::Latitude | Window::Sheet => T::zero() - y,
+        };
+    }
+    (x.powi(2) + y.powi(2)).sqrt()
+}
+
 /// The angle of `(x, y)` (M5 S13, shared by every chart's derivation
 /// since M6-3), by one of two formulas equal modulo a turn:
 /// `atan2(y, x)`, its cut on the negative-`x` axis, or
 /// `atan2(−y, −x) + π`, its cut on the positive-`x` axis.
 ///
 /// Which one is decided across the line through the angles `start` and
-/// `start + π` (under `row`: `AzimuthCut::Chart` for a chart's
-/// read), `start` in `(−π, 0]`: on the
+/// `start + π`, `start` the `window`'s own, in `(−π, 0]` (under `row`:
+/// `AzimuthCut::Chart` for a chart's read): on the
 /// side that holds angle `0`, the first; on the other, in band or
 /// undecided, the second. So a direction decided on either side reads in
 /// `(start, start + τ]`, and the read jumps only across the line's band
 /// at `start`, on the angle-`0` side of it (`Azimuth::principal`'s doc
 /// says what a direction in that band reads); the geom-brep README's C4
 /// says why the windows' starts are generic angles.
-fn stable_azimuth_as<T: Decide>(row: impl Names, y: T, x: T, start: T, band: Band) -> T {
-    let (s, c) = start.sin_cos();
+///
+/// A direction definitely on one side of the line has a length, and its
+/// angle says so ([`Real::direction_angle`]): the sine and cosine of the
+/// answer are then the direction's own at a symbolic scalar. In band or
+/// undecided it may have none, and the bare `atan2` stays.
+fn stable_azimuth_as<T: Decide>(row: impl Names, y: T, x: T, window: Window, band: Band) -> T {
+    let (s, c) = window.start::<T>().sin_cos();
+    let length = |(y, x): (T, T)| length_ahead(window, (y, x));
     match decide(row, Margin::of(c * y - s * x), band) {
-        Ok(Sign::Positive) => y.atan2(x),
-        Ok(Sign::Negative | Sign::Zero) | Err(_) => (T::zero() - y).atan2(T::zero() - x) + T::pi(),
+        Ok(Sign::Positive) => y.direction_angle(x, length((y, x))),
+        Ok(Sign::Negative) => {
+            let (y, x) = (T::zero() - y, T::zero() - x);
+            y.direction_angle(x, length((y, x))) + T::pi()
+        }
+        Ok(Sign::Zero) | Err(_) => (T::zero() - y).atan2(T::zero() - x) + T::pi(),
     }
 }
 
@@ -624,6 +662,66 @@ mod tests {
             0.0,
             "no length reads u_ref"
         );
+    }
+
+    /// **A direction's length is written with the sign its side decided**:
+    /// along the seam and across it, on either side of either window's
+    /// line, with the other component zero as a function (`p − p`), the
+    /// length is the one component's magnitude, and the sine and cosine of
+    /// the angle are proven the direction's own. A component that is zero at
+    /// this value alone is no such zero, and leaves the root.
+    #[test]
+    fn a_directions_length_is_positive_on_every_side() {
+        use geom_core::sym::{SymBudget, session_counts, with_session};
+        use geom_core::{ParamSymbol, Sym};
+        let param = |key, v| Sym::<f64>::param(ParamSymbol::new(key), v);
+        let proven = |m: Sym<f64>| {
+            let count = || session_counts().map(|c| c.symbolic);
+            let before = count();
+            let read = decide(AzimuthCut::Chart, Margin::of(m), Band::new(1e-9, 1e-8).unwrap());
+            assert_eq!(read.ok(), Some(Sign::Zero));
+            count() > before
+        };
+        let budget = SymBudget {
+            max_terms: 256,
+            max_degree: 64,
+        };
+        for window in [Window::Angle, Window::Latitude] {
+            for (along, at) in [(true, 0.7), (true, -0.7), (false, 0.7), (false, -0.7)] {
+                let (rows, _) = with_session(budget, || {
+                    let (v, p) = (param(1, at), param(2, 0.3));
+                    let none = p - p;
+                    let (y, x) = if along { (none, v) } else { (v, none) };
+                    let (s, c) = Azimuth::of(y, x)
+                        .principal_in(window, Band::least())
+                        .sin_cos();
+                    let one = if along { c } else { s };
+                    let other = if along { s } else { c };
+                    (proven(other), proven(one - Sym::from_f64(at.signum())))
+                });
+                assert_eq!(rows, (true, true), "{window:?} along {along} at {at}");
+            }
+        }
+        // The signs themselves, by the length alone.
+        for window in [Window::Angle, Window::Latitude] {
+            let (s, c) = window.start::<f64>().sin_cos();
+            for (y, x) in [(0.0, 0.7), (0.0, -0.7), (0.7, 0.0), (-0.7, 0.0)] {
+                if c * y - s * x <= 0.0 {
+                    continue;
+                }
+                let (rho, _) = with_session(budget, || {
+                    let p = param(2, 0.3);
+                    let lift = |v: f64, key| if v == 0.0 { p - p } else { param(key, v) };
+                    length_ahead(window, (lift(y, 3), lift(x, 4))).value()
+                });
+                assert_eq!(rho, 0.7, "{window:?} ({y}, {x})");
+            }
+            let (rho, _) = with_session(budget, || {
+                let zero_here = param(5, 0.0);
+                length_ahead(window, (zero_here, param(4, 0.7))).node() == (param(4, 0.7)).node()
+            });
+            assert!(!rho, "a zero at one value is no zero form");
+        }
     }
 
     /// The two doors agree **bit for bit** with the formula
