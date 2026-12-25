@@ -10954,6 +10954,8 @@ mod held_tangent_touch_rows;
 #[cfg(test)]
 mod opposed_box_review_rows;
 #[cfg(test)]
+mod overlap_probe;
+#[cfg(test)]
 mod own_pairs_rows;
 pub(crate) mod point;
 #[cfg(test)]
