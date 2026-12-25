@@ -49,6 +49,12 @@ answer, since the census asks with the midpoint's own edge first: 200 kisses
 of a unit piece with one of `10.02ε` to `12ε`, the unit edge's midpoint `0`
 to `6ε` off the touch, never read as shared.
 
+**The corners by the touch read it too.** `touch_arc::shares` takes an edge
+that stops short of the arc's end as stopping in the arc (`parts`), so an end in
+the wrong place can say that two edges run together where they part. The review
+of PR 10814 found 52 wrong of about 33,700 readings of four edges about a tight
+touch, the point in the arc on both curves.
+
 **A fix.** Solve the second's ends on the second, as `line_clear_of` does
 for a line: in closed form for two circles, and for an ellipse by the same
 subdivision with the roles swapped.

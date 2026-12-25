@@ -1348,6 +1348,44 @@ fn an_edge_runs_with_itself() {
     assert_eq!(leaving.of(ray(true), turned(u, false)), Leave::Open);
 }
 
+/// **A point in a touch's arc on one curve alone says nothing of how far an edge
+/// on the other runs in it**: a circle and a flat ellipse, `0.75ε` apart about a
+/// point near the ellipse's tip, which is past the end of the arc on the circle.
+/// They part by `295ε` ahead of it, and end where they come back together. Red
+/// where the point is not asked to be in the arc on both: the way out of it then
+/// goes nearly all round the circle, and the two read as together all along.
+#[test]
+fn a_point_in_an_arc_on_one_curve_alone_leaves_the_run_unread() {
+    let eps = Tol::witness().eps();
+    let size = |by: f64| geom_core::Size::fixture(by * eps);
+    let at = |x: f64, y: f64| Point3::new(x * eps, y * eps, 0.0);
+    let (up, along) = (Vec3::new(0.0, 0.0, 1.0), |th: f64| {
+        Vec3::new(th.cos(), th.sin(), 0.0)
+    });
+    let r = 9_758.568_542_621_657;
+    let circle = Curve3::circle(at(0.0, r), up, size(r), along(-2.945_408_905_993_322_6));
+    let (a, b) = (3_760.193_275_664_195, 83.141_546_497_497_22);
+    let center = at(-3_656.404_008_937_317, 787.231_531_347_667_7);
+    let flat = along(-0.209_596_096_440_542_58);
+    let ellipse = Curve3::ellipse(center, up, size(a), size(b), flat).unwrap();
+    let course = |curve: &Curve3<f64>, at: f64, ahead: f64| touch_arc::Course {
+        curve: curve.clone(),
+        span: (at - 15.0 * eps / curve.deriv(at).norm(), at + ahead),
+        at,
+        stops: true,
+    };
+    let x = course(&circle, 1.375_207_104_921_424_5, 5.822_547_450_918_87);
+    let y = course(&ellipse, -0.087_914_509_476_372_1, 1.848_339_066_015_940_7);
+    let touch_arc::About::Touch(parting) = touch_arc::about(&x, &y, band()) else {
+        panic!("a touch about the point");
+    };
+    let inside = [(&parting, &x), (&parting.swapped(), &y)]
+        .map(|(of, on)| of.inside_first_by(on.at, on.curve.period()) > 0.0);
+    assert_eq!(inside, [false, true], "in the arc on the ellipse alone");
+    let said = touch_arc::beside(&parting, [&x, &y], [true; 2], up, band());
+    assert_eq!(said, Err(None));
+}
+
 /// **Straight corners at every fifteen degrees are read, and right**: one bound
 /// along the first ray, and a seventh of all the ways that the other three can
 /// stand, turned a little to round otherwise. Sixty, a hundred and fifty and the
