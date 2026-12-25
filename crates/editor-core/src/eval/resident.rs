@@ -15,6 +15,8 @@
 //! - **What a clearance read of the `f64` rebuild** (`rebuild_read`).
 //! - **For a refusal, the work it was allowed and whether it looked for what
 //!   builds in its place.** An answer serves a run at any.
+//! - **The members that a family gathers.** It is served where they are the
+//!   very ones that the run was handed ([`KeptRun::family`]).
 //!
 //! A run whose steps cannot run at once (a symbolic session, a shape report)
 //! takes and leaves nothing: what it decides is written where it decides.

@@ -261,18 +261,23 @@ served from it and adds to it (`src/eval/resident.rs`, over the slots of
   (`src/eval/kept.rs`).
 - **A refusal is kept as an answer is**, but for a family's own: its members
   are kept each, and what refuses the family is asked again.
+- **What can serve no other run is not kept**: that a part was not found, or
+  the build of one that lacks a part; a refusal whose search for what builds
+  in its place was cut short by a stop; and a clearance that nothing holds to
+  the rebuild it read.
 - **A run over kept results has threads of its own** for every seat, the
   first included, since a slow step of the run it replaced may still be
   going.
 - A run in a symbolic session or under a shape report takes and leaves
   nothing.
 
-**A drive's store is a different thing** (`src/eval/store.rs`). It holds
+**A drive has a store of its own** (`src/eval/store.rs`). It holds
 the results of one document over many boxes, so its key holds the box; it
 keeps every box's result until the drive ends, where this one keeps a few
 states; and its leaves never wait for each other, since they share one
-pool, where a run here has threads of its own and may. *Kept apart from
-both*: a part's own nodes, which are worked out inside the part's build
+pool, where a run here has threads of its own and may. None of that needs a
+second store (`work/ux/a-drives-store-and-a-documents-could-be-one.md`). *In
+neither*: a part's own nodes, which are worked out inside the part's build
 (`work/ux/an-edit-throws-away-a-parts-finished-work-when-it-stops-the-run.md`).
 
 ## Whose a name is
