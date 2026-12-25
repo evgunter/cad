@@ -6006,7 +6006,7 @@ fn tip_at<T: Decide>(held: &[Point3<T>], p: Point3<T>, band: Band) -> Result<boo
 /// side; a vertex the image dropped, a wrap edge's tip, is one of
 /// `held`, the face's own and off the loop. Each pole off the loop says
 /// which side the face is on ([`pole_side`]): the side that holds it
-/// where it is at one of `held`, ([`tip_at`], a distance
+/// where it is at one of `held` ([`tip_at`], a distance
 /// in band leaving the pole unread), and the other side where not.
 ///
 /// The answer is `Encoded` when the poles that read agree on a side,
