@@ -896,6 +896,14 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             },
         ),
         (
+            "JoinedRestUnread (unparted)",
+            BooleanError::JoinedRestUnread {
+                operand: Operand::A,
+                faces: [FaceKey::default(); 2],
+                why: topo::RestUnread::Unparted,
+            },
+        ),
+        (
             "ToolSeatUnread",
             BooleanError::ToolSeatUnread {
                 record: 0,
