@@ -258,16 +258,17 @@ pub fn shows(doc: &Doc<ProfileProgram>, list: RecipeNodeId, entry: &Stored) -> O
         .filter(|(_, member)| !lists(member))
         .flat_map(|(at, _)| bodies_of_member(doc, shown.node, at))
         .collect();
-    let covers = match &shown.covers {
-        Covers::AllBut(but) => Covers::AllBut(&out | but),
-        Covers::Only(bodies) => Covers::Only(bodies - &out),
-    };
+    let covers = shown.covers.without(&out);
     Some(ReadBody { covers, ..shown })
 }
 
 /// The bodies that member `member` of the family `node` is in its value:
 /// itself, or for a split of each member its two halves.
-fn bodies_of_member(doc: &Doc<ProfileProgram>, node: RecipeNodeId, member: u32) -> Vec<u32> {
+pub(crate) fn bodies_of_member(
+    doc: &Doc<ProfileProgram>,
+    node: RecipeNodeId,
+    member: u32,
+) -> Vec<u32> {
     if matches!(doc.node(node), Some(Node::Split { .. })) {
         [0, 1]
             .map(|port| crate::world::half_body(member, port))

@@ -73,6 +73,15 @@ impl Covers {
             Self::Only(bodies) => bodies.contains(&body),
         }
     }
+
+    /// The bodies covered but those of `out`.
+    #[must_use]
+    pub fn without(&self, out: &BTreeSet<u32>) -> Self {
+        match self {
+            Self::AllBut(but) => Self::AllBut(but | out),
+            Self::Only(bodies) => Self::Only(bodies - out),
+        }
+    }
 }
 
 /// **One drawing of a body**: the bodies of `node`'s value it covers,

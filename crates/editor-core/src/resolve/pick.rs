@@ -1279,6 +1279,24 @@ fn tolerance_bits(delta: f64, tol: Tol) -> [u64; 3] {
     [delta.to_bits(), ambient.eps.to_bits(), ambient.k.to_bits()]
 }
 
+/// `build` of each of `bodies` that `node`'s value has no empty place for.
+fn each_held(
+    eval: &Evaluation<f64>,
+    node: RecipeNodeId,
+    bodies: &[u32],
+    mut build: impl FnMut(u32) -> Result<NodePick, NodePickError>,
+) -> Result<Vec<NodePick>, NodePickError> {
+    let mut held = Vec::with_capacity(bodies.len());
+    for &body in bodies {
+        match build(body) {
+            Ok(pick) => held.push(pick),
+            Err(NodePickError::NoSuchBody { .. }) if eval.has_body_place(node, body) => {}
+            Err(refused) => return Err(refused),
+        }
+    }
+    Ok(held)
+}
+
 impl NodePick {
     /// Tessellates and indexes output body `body` of `node` at
     /// chordal tolerance `delta`, against `eval`'s own payload.
@@ -1503,6 +1521,46 @@ impl NodePick {
             .into_iter()
             .map(|body| Self::build_with(eval, node, body, delta, tol, memo))
             .collect()
+    }
+
+    /// **The bodies of `node` at the indices `bodies`**, as
+    /// [`NodePick::build_all`] builds every one: an index at which the
+    /// value holds an empty body (a half of a split that the plane misses,
+    /// an annihilated boolean) contributes nothing, as it does there.
+    ///
+    /// # Errors
+    ///
+    /// As [`NodePick::build`], [`NodePickError::NoSuchBody`] only for an
+    /// index the value has no place for.
+    pub fn build_each(
+        eval: &Evaluation<f64>,
+        node: RecipeNodeId,
+        bodies: &[u32],
+        delta: f64,
+        tol: Tol,
+    ) -> Result<Vec<Self>, NodePickError> {
+        each_held(eval, node, bodies, |body| {
+            Self::build(eval, node, body, delta, tol)
+        })
+    }
+
+    /// [`NodePick::build_each`] over `memo`, each body through
+    /// [`NodePick::build_with`].
+    ///
+    /// # Errors
+    ///
+    /// As [`NodePick::build_each`].
+    pub fn build_each_with(
+        eval: &Evaluation<f64>,
+        node: RecipeNodeId,
+        bodies: &[u32],
+        delta: f64,
+        tol: Tol,
+        memo: &mut PickMemo,
+    ) -> Result<Vec<Self>, NodePickError> {
+        each_held(eval, node, bodies, |body| {
+            Self::build_with(eval, node, body, delta, tol, memo)
+        })
     }
 
     /// The tessellation this index was built from — the mesh to

@@ -497,13 +497,29 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     /// the node `var` reads: [`Self::body_read_of`]'s inverse.
     pub(crate) fn output_index(&self, var: crate::VarId, body: u32) -> Option<u32> {
         let (node, port) = self.read_port(var)?;
-        Some(match self.result(node)? {
-            NodeResult::Members(family) => family.index_of(port, body),
-            result => match &result.value()?.payload {
-                ValuePayload::Split { .. } => u32::from(port),
-                _ => body,
-            },
-        })
+        self.result(node)?.output_index(port, body)
+    }
+
+    /// **Whether `node`'s value has a place for the output body `body`**,
+    /// whether or not a body is in it: a member's of its family, a half's
+    /// of a split, and body 0 of any other value of one body. An empty
+    /// half, or an empty boolean, holds its place.
+    pub(crate) fn has_body_place(&self, node: RecipeNodeId, body: u32) -> bool {
+        match self.result(node) {
+            Some(NodeResult::Members(family)) => family
+                .read_at(body)
+                .and_then(|(port, place)| Some((family.bodies(port).ok()?, place)))
+                .is_some_and(|(bodies, place)| {
+                    usize::try_from(place).is_ok_and(|place| place < bodies.places.len())
+                }),
+            Some(result) => result.value().is_some_and(|value| match &value.payload {
+                ValuePayload::Split { .. } => {
+                    crate::names::SplitHalf::of_output_body(body).is_some()
+                }
+                payload => payload.one_body().is_some() && body == 0,
+            }),
+            None => false,
+        }
     }
 
     fn output_names(&self, var: crate::VarId) -> Option<&OutputNames> {
@@ -1035,6 +1051,21 @@ pub(in crate::eval) enum NodeResult<T: topo::AtRestPolicy + Decide> {
 }
 
 impl<T: topo::AtRestPolicy + Decide> NodeResult<T> {
+    /// **The output-body index of the body `body` of its port `port`'s
+    /// table**: a family's body at its member's place
+    /// ([`FamilyResult::index_of`]), a split's half at its own, any other
+    /// value's as it stands. `None` where it has no value. The one reading
+    /// of a table's body as a body of the node.
+    pub(crate) fn output_index(&self, port: u8, body: u32) -> Option<u32> {
+        Some(match self {
+            Self::Members(family) => family.index_of(port, body),
+            result => match &result.value()?.payload {
+                ValuePayload::Split { .. } => u32::from(port),
+                _ => body,
+            },
+        })
+    }
+
     /// The successful value, if this result is `Ok`.
     pub(in crate::eval) fn value(&self) -> Option<&NodeValue<T>> {
         match self {
@@ -1283,7 +1314,7 @@ impl<T: topo::AtRestPolicy + Decide> FamilyResult<T> {
     /// where each member is one body ([`Self::of_bodies`]). The door a
     /// reader takes that wants one body per member, which a family of
     /// splits, two halves at two ports, does not answer: a `(node, index)`
-    /// body address reads that through [`Self::body_at`].
+    /// body address reads that through [`Self::read_at`].
     ///
     /// # Errors
     ///
@@ -8227,7 +8258,7 @@ fn resolve_appearance<T: topo::AtRestPolicy + Decide>(
                     .iter()
                     .filter_map(|&port| {
                         let bodies = family.bodies(port).ok()?;
-                        Some((u32::from(port), bodies.table()))
+                        Some((port, bodies.table()))
                     })
                     .collect();
                 return (id, Ok(tables));
@@ -8237,7 +8268,7 @@ fn resolve_appearance<T: topo::AtRestPolicy + Decide>(
                 id,
                 state.map(|v| {
                     (0u8..)
-                        .map_while(|port| v.output(port).map(|out| (u32::from(port), out.table())))
+                        .map_while(|port| v.output(port).map(|out| (port, out.table())))
                         .collect()
                 }),
             )
@@ -8256,7 +8287,12 @@ fn resolve_appearance<T: topo::AtRestPolicy + Decide>(
             .cloned()
             .collect(),
     };
-    appearance::resolve(doc.appearance(), order, &states, &reads)
+    let index_of = |node: RecipeNodeId, port: u8, body: u32| {
+        nodes
+            .get(&node)
+            .and_then(|held| held.output_index(port, body))
+    };
+    appearance::resolve(doc.appearance(), order, &states, &reads, &index_of)
 }
 
 /// **One node of the schedule, evaluated**, and whether it was a memo reuse

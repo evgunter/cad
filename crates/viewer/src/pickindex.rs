@@ -1482,10 +1482,7 @@ impl PickIndex {
             // standing-read: admitted — held as an `UndrawnBody`; `frame::index_badge` says only a
             // copy `nodes::cause_row` names no row for, whose standing the graph draws unchanged
             None => NodePick::build_all(eval, node, delta, tol),
-            Some(bodies) => bodies
-                .iter()
-                .map(|&body| NodePick::build(eval, node, body, delta, tol))
-                .collect(),
+            Some(bodies) => NodePick::build_each(eval, node, &bodies, delta, tol),
         })
     }
 
@@ -1517,10 +1514,7 @@ impl PickIndex {
         let index = Self::assemble(doc, eval, key, |node, bodies| match bodies {
             // standing-read: admitted — the memoised build; the same route as the one above
             None => NodePick::build_all_with(eval, node, delta, tol, memo),
-            Some(bodies) => bodies
-                .iter()
-                .map(|&body| NodePick::build_with(eval, node, body, delta, tol, memo))
-                .collect(),
+            Some(bodies) => NodePick::build_each_with(eval, node, &bodies, delta, tol, memo),
         });
         memo.end_picture();
         index

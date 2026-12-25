@@ -59,11 +59,11 @@ impl Member {
         let shown = crate::world::shown_by(doc, RecipeNodeId::WORLD, self.read, &[])?;
         let members = crate::world::members_of(doc, shown.node).unwrap_or_default();
         let out = (0u32..).zip(members);
-        let out = out.filter(|(_, key)| self.less.contains(key));
-        let covers = match &shown.covers {
-            Covers::AllBut(but) => Covers::AllBut(but | &out.map(|(at, _)| at).collect()),
-            Covers::Only(_) => shown.covers.clone(),
-        };
+        let out: BTreeSet<u32> = out
+            .filter(|(_, key)| self.less.contains(key))
+            .flat_map(|(at, _)| crate::lists::bodies_of_member(doc, shown.node, at))
+            .collect();
+        let covers = shown.covers.without(&out);
         Some(ReadBody { covers, ..shown })
     }
 

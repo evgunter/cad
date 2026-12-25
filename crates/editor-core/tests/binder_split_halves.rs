@@ -643,6 +643,17 @@ fn a_family_of_splits_draws_and_picks_each_half() {
             .unwrap_or_else(|e| panic!("{axis:?}: each half is drawn: {e}"));
         let bodies: Vec<u32> = picks.iter().map(editor_core::NodePick::body).collect();
         assert_eq!(bodies, held, "{axis:?}: the halves held, in order");
+        let each = |of: &[u32]| editor_core::NodePick::build_each(&ev, split, of, 1e-3, tol);
+        let named = each(&[0, 1, 2, 3, 4, 5]).expect("an empty half is passed over");
+        let named: Vec<u32> = named.iter().map(editor_core::NodePick::body).collect();
+        assert_eq!(named, held, "{axis:?}: the halves named");
+        assert!(
+            matches!(
+                each(&[1, 6]),
+                Err(editor_core::NodePickError::NoSuchBody { body: 6, .. })
+            ),
+            "{axis:?}: there is no fourth member"
+        );
         for pick in &picks {
             let what = format!("{axis:?}: body {}", pick.body());
             let (member, half) = SplitHalf::of_member_body(pick.body());
@@ -741,4 +752,105 @@ fn a_clearance_names_another_members_half_by_its_index() {
         body: other,
     };
     assert_eq!(*refusal, named);
+}
+
+/// **A name of one half is read, painted and lost on that half's own
+/// body**: every face of every half resolves to `2·member + port`, a
+/// colour put on it is held there and nowhere else, and one gone with its
+/// member was last seen there.
+///
+/// *Breaks if* a reader adds the port to the member, so that one half
+/// answers for another.
+#[test]
+fn a_half_is_resolved_and_painted_at_its_own_body() {
+    use editor_core::appearance::{Attr, AttrKind, Rgba8};
+    use editor_core::{Resolution, RunCtx};
+    let (doc, halves, k) = split_each_along(TargetAxis::X);
+    let split = doc.operation_of(halves[0]).expect("the split");
+    let ev = fixture::run(&doc, &Default::default());
+    let mut painted = doc.clone();
+    let mut lost = Vec::new();
+    for (half, var) in [SplitHalf::Above, SplitHalf::Below].into_iter().zip(halves) {
+        let faces: Vec<_> = (ev.table(var).expect("named").iter())
+            .filter(|(name, _)| name.kind == editor_core::EntityKind::Face)
+            .filter_map(|(name, entry)| match entry {
+                editor_core::names::Entry::Unique(ent) => Some((name.clone(), ent.body)),
+                editor_core::names::Entry::Tied(_) => None,
+            })
+            .collect();
+        assert_eq!(faces.len(), 18, "six for each member");
+        for member in 0..3 {
+            let mut of_it = faces.iter().filter(|(_, at)| *at == member);
+            let on = half.member_body(member);
+            for (name, _) in of_it.clone() {
+                let ctx = RunCtx {
+                    doc: &doc,
+                    eval: &ev,
+                };
+                match editor_core::resolve(ctx, var, name).expect("a body's read") {
+                    Resolution::Resolved(found) => {
+                        assert_eq!((found.node, found.entity.body), (split, on), "{name:?}");
+                    }
+                    other => panic!("{name:?}: {other:?}"),
+                }
+            }
+            let (name, _) = of_it.next().expect("a face");
+            let colour = u8::try_from(on).expect("one of six");
+            painted = fixture::step(
+                painted,
+                editor_core::DocEdit::SetAppearance {
+                    body: var,
+                    name: name.clone(),
+                    attr: Attr::Color(Rgba8::opaque(colour, 0, 0)),
+                },
+            )
+            .0;
+            if member == 2 {
+                lost.push((var, name.clone(), on));
+            }
+        }
+    }
+    let shown = fixture::run(&painted, &Default::default());
+    assert!(shown.appearance.is_lossless());
+    let on: Vec<(u32, Option<Attr>)> = (shown.appearance.resolved.get(&split))
+        .expect("the split is painted")
+        .iter()
+        .map(|(ent, attrs)| (ent.body, attrs.get(&AttrKind::Color).cloned()))
+        .collect();
+    let want: Vec<_> = (0..6u8)
+        .map(|body| {
+            (
+                u32::from(body),
+                Some(Attr::Color(Rgba8::opaque(body, 0, 0))),
+            )
+        })
+        .collect();
+    assert_eq!(on, want, "each colour on the half it was put on");
+
+    let fewer = fixture::recount(doc.clone(), k, editor_core::Formula::count(2));
+    let after = fixture::run(&fewer, &Default::default());
+    for (var, name, on) in lost {
+        let new = RunCtx {
+            doc: &fewer,
+            eval: &after,
+        };
+        let prior = RunCtx {
+            doc: &doc,
+            eval: &ev,
+        };
+        let found =
+            editor_core::resolve::resolve_with_prior(new, prior, var, &name).expect("a read");
+        let said = format!("{found:?}");
+        let Resolution::Failed(failure) = found else {
+            panic!("{said}");
+        };
+        let editor_core::ResolveError::Vanished {
+            last_good: Some(last),
+            ..
+        } = failure.error
+        else {
+            panic!("{said}");
+        };
+        assert_eq!(last.patch.entity.body, on, "{name:?}: where it was last");
+    }
 }

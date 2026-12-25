@@ -612,6 +612,73 @@ fn a_split_of_each_member_is_drawn_and_picked_half_by_half() {
     );
 }
 
+/// **A half that the plane misses is drawn nowhere, and takes nothing with
+/// it**: every half that a split holds is drawn, where the product lists
+/// each by name. A row stacked along z, its plane through the second
+/// member, below the others or above; the same with more members typed
+/// later, and a row of one that grows past the plane; and a split of one
+/// body that the plane misses.
+///
+/// *Breaks if* one empty half leaves the whole split undrawn.
+#[test]
+fn a_half_the_plane_misses_blanks_no_other() {
+    use viewer::session::{EachMember, PatternDirection, PatternRuleSpec};
+    let tol = Tol::witness();
+    let (doc, raw) = extrude(&Doc::empty_derived("picture-missed", tol), 0.0, tol);
+    let (doc, body) = common::placed(&doc, raw, tol);
+    let shows = |session: &DocSession, split, want: &[u32], what: &str| {
+        let index = common::plate_index(session);
+        assert!(index.undrawn().is_empty(), "{what}: {:?}", index.undrawn());
+        assert_eq!(members_drawn(&index, split, 12), want, "{what}");
+    };
+    // How many members, where the plane is, the halves held, the count typed
+    // later, and the halves held then.
+    let cases = [
+        (3, 2.5 * DEPTH, vec![1, 2, 3, 4], 5, vec![1, 2, 3, 4, 6, 8]),
+        (1, 0.5 * DEPTH, vec![0, 1], 3, vec![0, 1, 2, 4]),
+        (2, 9.0 * DEPTH, vec![1, 3], 1, vec![1]),
+    ];
+    for (count, by, held, later, then) in cases {
+        let what = format!("{count} members, the plane at {by}");
+        let mut session = landed(doc.clone(), tol);
+        let row = SessionOp::AddPattern {
+            input: body.into(),
+            count,
+            rule: PatternRuleSpec::Linear {
+                direction: PatternDirection::Axis(pncad::document::TargetAxis::Z),
+                spacing: common::len(2.0 * DEPTH),
+            },
+        };
+        let row = common::session_insert(&mut session, row);
+        session.pump();
+        let plane = common::cut_across(&session, body, by);
+        let split = SessionOp::EachMember(EachMember::Split {
+            target: row.into(),
+            plane,
+        });
+        let split = common::session_insert(&mut session, split);
+        session.pump();
+        shows(&session, split, &held, &what);
+        let var = common::family_index(session.committed_doc(), row);
+        let value = viewer::props::SlotValue::Count(later);
+        let typed = session.perform(SessionOp::SetVariable { var, value });
+        assert!(typed.refusal.is_none(), "{what}: {:?}", typed.refusal);
+        session.pump();
+        shows(&session, split, &then, &format!("{what}, then {later}"));
+    }
+    for (by, held) in [(9.0 * DEPTH, 1), (-DEPTH, 0)] {
+        let mut session = landed(doc.clone(), tol);
+        let plane = common::cut_across(&session, body, by);
+        let split = SessionOp::AddSplit {
+            target: body.into(),
+            plane,
+        };
+        let split = common::session_insert(&mut session, split);
+        session.pump();
+        shows(&session, split, &[held], &format!("one body, at {by}"));
+    }
+}
+
 /// **A piece two `⊔`s draw stays drawn until both are hidden**: the
 /// product's `⊔` reads two copies, a second `⊔` the first copy again.
 /// Hiding the product's `⊔` takes the second copy off and leaves the
