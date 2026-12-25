@@ -5125,3 +5125,20 @@ from its derivation (PR 11163). In the last no value differed: the check
 compared texts, and a text gave a number that is new at each derivation. **Print
 the two values before calling a differing one a wrong answer**: the row, and I,
 had it as one for three hours.
+
+**2026-12-25 19:42Z. The recipe graph is built once for each landing** (PR 11133,
+one full review, its eight points read by the orchestrator). It is most of what
+the landing before it cost a frame.
+
+- **What was timed was not what a person waits for.** The first figures timed the
+  frame and left out the edit that comes before it, and nothing in the PR said
+  so. The review timed both, and found half the gain in a drag. The body now has
+  both, and says what each counts. **A figure in a PR says what is inside it.**
+- **What is kept in a document does not go with a copy of it.** The copies' index
+  was worked out on the evaluator's thread and then again on the window's, since
+  each request took a copy of the document. The session and its request hold one
+  document now, and no frame works the index out.
+- **A quicker frame can draw a body less often.** With 200 blocks and an edit in
+  every frame, the dragged block has 11 pictures a second where it had 14: the
+  next edit comes sooner, and gives the run up. `ux/a-drags-run-ends` is asked to
+  measure that drag, since its rule should cure it.

@@ -3655,7 +3655,7 @@ mod tests {
     /// an oblique axis `w` across `d`, so the chord `|n + d|` is
     /// `2·sin(tau/2)`. Returns the chart, or `None` where it refuses,
     /// with `n`, `d` and `w` as `f64`.
-    fn band_edge_chart<T: crate::mate::SolveScalar>(
+    fn band_edge_chart<T: crate::mate::SolveScalar<Value = T>>(
         tau: f64,
         band: Band,
     ) -> (Option<Chart<T>>, [Vec3<f64>; 3]) {
@@ -3694,7 +3694,7 @@ mod tests {
 
     /// The tilt at which the chart's refusal ends, by bisection on a log
     /// scale: the largest refusing tilt and the smallest building one.
-    fn band_edge<T: crate::mate::SolveScalar>(band: Band) -> (f64, f64) {
+    fn band_edge<T: crate::mate::SolveScalar<Value = T>>(band: Band) -> (f64, f64) {
         let (mut lo, mut hi) = (1e-14_f64, 1e-1_f64);
         assert!(band_edge_chart::<T>(lo, band).0.is_none());
         assert!(band_edge_chart::<T>(hi, band).0.is_some());
@@ -3711,7 +3711,7 @@ mod tests {
 
     /// The least turn's image of `v` read off the chart's carried axes,
     /// with `v` lifted into the chart's scalar.
-    fn turned<T: crate::mate::SolveScalar>(chart: &Chart<T>, v: Vec3<f64>) -> Vec3<T> {
+    fn turned<T: crate::mate::SolveScalar<Value = T>>(chart: &Chart<T>, v: Vec3<f64>) -> Vec3<T> {
         let s = chart.least();
         let lift = |x: f64| T::from_computed(x);
         s.u().get() * lift(v.x) + s.v().get() * lift(v.y) + s.w().get() * lift(v.z)

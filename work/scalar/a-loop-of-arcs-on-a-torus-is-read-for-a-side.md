@@ -1,0 +1,52 @@
+---
+id: a-loop-of-arcs-on-a-torus-is-read-for-a-side
+kind: issue
+title: A loop of arcs on a torus is read as the side of its disc, so a donut with a notch is refused and measures wrong
+status: open
+opened: 2026-12-25
+priority: P1
+cost: M
+refs: [the-region-door-reads-the-rest-of-a-torus-as-its-hole, 11092]
+branch: scalar/a-loop-of-arcs-on-a-torus-says-no-side
+---
+
+A torus is closed both ways and has no singular point, so a loop that winds
+neither channel bounds a patch and the rest, and a face may be either
+(`crates/geom-brep/README.md`, C12). A loop of arcs is read as the patch all the
+same, in two places of `crates/geom-brep/src/props/curved.rs`:
+
+- `boundary_material_sign_holding` answers a side for it
+  (`torus_material_sign`), and check 6 holds the face's bit against that;
+- `torus_face`, the closed form of the area and the flux, measures the patch
+  whatever the bit says.
+
+A spiric loop has no closed form, so its faces are read right: check 6 takes no
+side from them, and the lane measures by the bit.
+
+**A sound body that it gets wrong**: the donut (1.5, 0.5) with a notch one
+radian long cut in its outer side to `x = 1.7`. Its torus face is the rest round
+four arcs. Tier 3 refuses it as `CurvedSenseInverted`, and the measurement
+answers -0.3614 m³ for a body of 7.0408 (`c7_notched_donut_of_arcs`,
+`scalar/review-the-torus-is-claimed-once` @ `98dde3f2556`). PR 11058's reviewer
+saw the same refusal in 120 of 120 random four-sided holes and 60 of 60 L-shaped
+ones.
+
+## What the fix is
+
+- No loop of a torus's face answers a side, in the closed form's own answer, so
+  that every asker hears it.
+- The closed form reads the area and the flux by the bit, up to whole tori, as
+  the lane does.
+- The census (`geom_brep::props::quad::torus_region_cover`) is then all that
+  reads such a face's bit, so where it refuses, that refusal has to be reported.
+  Today `census_finding` and check 6 drop it, and the closed form speaks for
+  those faces.
+
+Such a face then reaches the chart-region door, which refuses it by name
+(`RestOfSurface`, PR 11121) and does not read it as its hole.
+
+Three sound bodies whose torus faces, turned, are refused by the closed form
+alone and not by the count (ε 1e-6, a donut (1.5, 0.5) less a half space
+`x ≥ off` turned by `th` about the donut's axis and tilted first): `th` 0.669,
+`tilt` 0, `off` 1.686; 3.678, 0, 1.625; and 0.669, −0.132, 1.611. Once the
+closed form says nothing of a loop of arcs, the count has to refuse them.

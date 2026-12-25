@@ -827,3 +827,40 @@ fn an_act_tried_on_part_of_a_run_is_pressed_for_nothing_after_its_last() {
         ran.recomputed
     );
 }
+
+/// **The recipe graph is built once for each landing**, a part of a run or the
+/// whole: not in a frame of a window at rest, nor for a pointer
+/// that goes over it.
+///
+/// *Red if* the kept graph's key holds what changes in every frame.
+#[test]
+fn the_graph_is_built_once_for_each_landing() {
+    let mut bench = Bench::at_rest();
+    let built = || crate::graph::BUILT.with(std::cell::Cell::get);
+    let at_rest = built();
+    for step in 0..20 {
+        let along = step as f32 / 20.0;
+        let pos = egui::pos2(1280.0 * along, 800.0 * along);
+        bench.driver.step(vec![egui::Event::PointerMoved(pos)]);
+    }
+    assert_eq!(built(), at_rest, "nothing landed");
+
+    let state = |bench: &Bench| {
+        let session = bench.driver.session();
+        session.landed_run().expect("a run").state().0
+    };
+    let mut states = vec![state(&bench)];
+    for step in 0..12 {
+        bench.heights(11.0 + f64::from(step));
+        for _ in 0..3 {
+            bench.driver.step(Vec::new());
+            let now = state(&bench);
+            if states.last() != Some(&now) {
+                states.push(now);
+            }
+        }
+    }
+    let landed = states.len() - 1;
+    assert!(landed >= 12, "the premise: {landed}");
+    assert_eq!(built() - at_rest, landed);
+}

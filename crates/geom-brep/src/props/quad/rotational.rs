@@ -881,10 +881,11 @@ impl UnplacedFaceQ {
     }
 }
 
-/// **A face with its edges entered** ([`edge_entry`]), which is most of
-/// what a reading of it costs, as [`rotational_material_sign`] leaves
-/// it. An entry reads the edge and the chart's radii alone, so it holds
-/// for the face on either side of its loops and about any point.
+/// **A face with its edges entered** ([`edge_entry`]), which is most of what a
+/// reading of it costs, as [`rotational_material_sign`] leaves it, or entered
+/// for a cover census ([`torus_region_cover`]). An entry reads the edge and the
+/// chart's radii alone, so it holds for the face on either side of its loops
+/// and about any point.
 #[derive(Clone, Debug)]
 pub struct EnteredFaceQ {
     face: UnplacedFaceQ,
@@ -892,6 +893,16 @@ pub struct EnteredFaceQ {
 }
 
 impl EnteredFaceQ {
+    /// `face` with its edges entered, no round read.
+    ///
+    /// # Errors
+    ///
+    /// The lane's own refusals of an edge.
+    pub fn enter(face: UnplacedFaceQ) -> Result<Self, PropsError> {
+        let entries = face_entries(&face.0, None)?;
+        Ok(Self { face, entries })
+    }
+
     /// [`rotational_cut_face_rounds`] of the face placed
     /// ([`UnplacedFaceQ::placed`]), over the entries held.
     ///
@@ -2148,19 +2159,7 @@ fn entered_rounds<T: Decide>(
             minor,
             outward,
         } => {
-            let lifts = loop_lifts(face, entries, &counts)?;
-            let turn = torus_turn(major, minor);
-            let connectors = connector_terms(
-                face,
-                (entries, &counts),
-                band,
-                |l, j, v| {
-                    let up = pt(lift_turns(lifts[l].ends[j]));
-                    let forms = torus_forms(major, minor, v);
-                    [0, 1].map(|k| forms[k] + up * turn[k])
-                },
-                [major + minor, Interval::one()],
-            );
+            let (lifts, connectors) = torus_chains(face, (entries, &counts), band, (major, minor))?;
             Reading::Torus {
                 radii: (major, minor),
                 outward,
@@ -2223,24 +2222,14 @@ fn entered_rounds<T: Decide>(
                 lifts,
                 connectors,
             } => {
-                let per_loop: Vec<[Interval; 2]> = face
-                    .loops
-                    .iter()
-                    .zip(entries)
-                    .zip(connectors)
-                    .zip(lifts)
-                    .zip(&turns)
-                    .map(|((((edges, entries), &connectors), lift), w)| {
-                        torus_loop(
-                            chart,
-                            *radii,
-                            (edges, entries),
-                            (connectors, lift, w[1]),
-                            round,
-                            &mut removable,
-                        )
-                    })
-                    .collect();
+                let per_loop = torus_loops(
+                    face,
+                    (entries, &turns),
+                    (lifts, connectors),
+                    *radii,
+                    round,
+                    &mut removable,
+                );
                 let reading = torus_face(*radii, *outward, &per_loop);
                 let signed = if *outward {
                     reading.area
@@ -2491,6 +2480,62 @@ enum Reading {
 #[allow(clippy::cast_precision_loss)]
 fn lift_turns(k: i64) -> f64 {
     k as f64
+}
+
+/// A torus face's chains on the chart's lift ([`LoopLift`]), and the
+/// connectors `[−∮F du, −∮G du]` closing each ([`connector_terms`]).
+#[allow(clippy::type_complexity)]
+fn torus_chains(
+    face: &RotationalFaceQ,
+    (entries, counts): (&[Vec<EdgeEntry>], &[Vec<[f64; 2]>]),
+    band: Band,
+    (major, minor): (Interval, Interval),
+) -> Result<(Vec<LoopLift>, Vec<[Interval; 2]>), PropsError> {
+    let lifts = loop_lifts(face, entries, counts)?;
+    let turn = torus_turn(major, minor);
+    let connectors = connector_terms(
+        face,
+        (entries, counts),
+        band,
+        |l, j, v| {
+            let up = pt(lift_turns(lifts[l].ends[j]));
+            let forms = torus_forms(major, minor, v);
+            [0, 1].map(|k| forms[k] + up * turn[k])
+        },
+        [major + minor, Interval::one()],
+    );
+    Ok((lifts, connectors))
+}
+
+/// Each loop's `[−∮F du, −∮G du]` on the chart's lift at `round`
+/// ([`torus_loop`]), over [`torus_chains`]' lifts and connectors: the one
+/// home of what the lane ([`rotational_cut_face_rounds`]) and the cover
+/// census ([`torus_region_cover`]) both sum.
+fn torus_loops(
+    face: &RotationalFaceQ,
+    (entries, turns): (&[Vec<EdgeEntry>], &[[i64; 2]]),
+    (lifts, connectors): (&[LoopLift], &[[Interval; 2]]),
+    radii: (Interval, Interval),
+    round: usize,
+    removable: &mut f64,
+) -> Vec<[Interval; 2]> {
+    face.loops
+        .iter()
+        .zip(entries)
+        .zip(connectors)
+        .zip(lifts)
+        .zip(turns)
+        .map(|((((edges, entries), &connectors), lift), w)| {
+            torus_loop(
+                face.chart,
+                radii,
+                (edges, entries),
+                (connectors, lift, w[1]),
+                round,
+                removable,
+            )
+        })
+        .collect()
 }
 
 /// **One torus loop's `[−∮F du, −∮G du]` on the chart's lift** (module
@@ -2952,6 +2997,9 @@ fn require_holes_wound_against(
         .collect();
     crate::props::curved::require_holes_wound_against(FaceRead::AreaSide, whole, &holes, band)
 }
+
+mod torus_cover;
+pub use torus_cover::{TorusMemberQ, torus_cover_by_count, torus_region_cover};
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]

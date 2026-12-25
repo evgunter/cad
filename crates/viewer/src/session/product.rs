@@ -1381,7 +1381,7 @@ impl DocSession {
         let mut held = BTreeSet::new();
         select::held_on(&mut self.derived.selection, &mut held);
         select::held_on(outside, &mut held);
-        let bench = self.bench(Arc::new(self.committed_doc().clone()));
+        let bench = self.bench(Arc::clone(self.history.doc_shared()));
         let press = Press {
             held: &|node| held.contains(&node),
             cancel: &CancelToken::new(),

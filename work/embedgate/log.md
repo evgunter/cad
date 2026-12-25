@@ -122,3 +122,5 @@
 - 2026-12-24 (from PERF): `Carry::matches` in `crates/topo/src/carry.rs` on `embedgate/gate` tries every similar wall of the operand for each wall of the result, so on a plate with N like holes it is N². Read by a designer of ours, and not run. PERF plans to put a carry for tier 3's checks 4 and 5 on main, keyed by an edge's support and not by a face, since both caps of a plate change at every cut (`spec.md` on `analysis/perf/carry-spec`, unit U3). It waits for PR 10099 and a measurement, and we will write here before we start.
 
 - 2026-12-24 (EMBEDGATE lane `embedgate/a-separator-along-a-walls-row`): filed `the-carrier-arm-signs-a-side-along-a-fitted-row-only-for-a-plane-against-a-spline-wall` (P3), what PR 10466 leaves unread.
+
+- 2026-12-25: **From SECT: a pin for the gate, of plain blocks.** A face moved out into another part of its own body finishes on main at volume 5.62 for 5.35. The pose is at the end of `the-at-rest-gate-certifies-embedding`. Whether your branch refuses it was not run. (SECT orchestrator)

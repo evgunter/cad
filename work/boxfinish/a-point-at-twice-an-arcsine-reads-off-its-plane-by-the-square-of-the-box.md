@@ -2,10 +2,12 @@
 id: a-point-at-twice-an-arcsine-reads-off-its-plane-by-the-square-of-the-box
 kind: issue
 title: The sine and cosine of an arcsine's multiple are not written in closed form, so a point where a circle meets a plane reads off that plane by the square of the box
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P1
 cost: M
+branch: boxfinish/the-sine-and-cosine-of-an-arcsine
+refs: [a-circles-closed-foot-leaves-a-second-order-remainder-in-its-gap-over-a-box]
 ---
 
 
@@ -37,5 +39,23 @@ leaves `u − |u|`, so the magnitude has to go as well: where `|near|` is writte
 decided its sign, the caller can write the signed number.
 
 **The `atan2` rule is not it.** The prototype of
-`work/conic/a-circles-closed-foot-leaves-a-second-order-remainder-in-its-gap-over-a-box.md` moved no first
+`work/boxfinish/a-circles-closed-foot-leaves-a-second-order-remainder-in-its-gap-over-a-box.md` moved no first
 stopper of nine poses at ±1e-3 or five at ±1e-6.
+
+## One unit of three parts (2026-12-25)
+
+1. The closed form of `sin` and `cos` at a multiple of an arcsine, beside rule D's for `atan`.
+2. The sum `φ ± 2·asin` split before the closed form is asked. Rule H takes only the turns of π off an angle.
+3. The rule for `atan2` of
+   `work/boxfinish/a-circles-closed-foot-leaves-a-second-order-remainder-in-its-gap-over-a-box.md`,
+   with its premise written by the construction and read off no box.
+
+They land together: none certifies a document measured here alone. The prototypes of the three, the third
+with its premise read over the box, certify the box and the ball over ±1e-6 for −, ∩ and ∪.
+
+**Review: DUAL tier, letter M.** A wrong fold is a false certificate in every document that reaches it.
+
+**Whose `|u|` it is.** The ball's is `Conic::belly_along`, `R − |D|`, which `nearer_by_belly` puts for the
+extreme nearer the plane. The cone's of
+`work/boxfinish/a-box-and-a-cone-certify-at-no-width-on-a-rims-envelope-and-its-belly.md` is the radius
+that `plane_cone_section_read` writes, `|gap/c|·tan α`, past a decision of the gap's sign.

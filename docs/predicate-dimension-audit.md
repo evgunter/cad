@@ -3718,7 +3718,6 @@ Notes (verified honest, kept for the design conversation):
 
   **Carried as `k_stats::Sealed::dropped_under("F89")`.**
 
-
 - **F90** (added by LEVER's plane-misses unit)
   `topo/src/boolean/trace.rs` `plane_misses`, under
   `TraceRead::PlaneMisses`: by how much a sketch's plane is past any
@@ -3747,3 +3746,17 @@ Notes (verified honest, kept for the design conversation):
   Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
   `topo` `a_trace_reads_a_piece_against_its_carrier`, and `editor-core`
   `intent_s6_c_trace::a_trace_that_is_read_asks_no_miss`.
+
+- **F93** (added by BOXFINISH's ray walk) `topo/src/ray_walk.rs`
+  `Crossings::closest`: which crossing of a ray is asked whether it is the
+  closest, by the order of two crossings' places along the ray, a length in
+  metres. A tie keeps the crossing already held.
+
+  **Kind: search.** The crossing it names is then decided closer than every
+  other one, on the record, and a ray where one of those orders is not
+  decided answers nothing. Two crossings that are one point, met by two
+  ways, tie at every member; logged, their order would stand open beside an
+  answer that neither of them is.
+
+  **Carried as `k_stats::steer(.., "F93")`**, at `Band::least()`. Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.

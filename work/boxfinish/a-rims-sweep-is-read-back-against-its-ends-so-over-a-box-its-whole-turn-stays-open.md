@@ -10,7 +10,7 @@ cost: M
 
 What stops a disc standing on another of its radius and turned, once it builds: with
 the prototype rule of
-`work/conic/a-circles-closed-foot-leaves-a-second-order-remainder-in-its-gap-over-a-box`,
+`work/boxfinish/a-circles-closed-foot-leaves-a-second-order-remainder-in-its-gap-over-a-box`,
 one witness for a shared run and the window's clip, the union of the stacked halves
 goes through and is refused at its finish, `VolumeUncomputable`, on
 `ChartLoopRead::LoopWhole`.
