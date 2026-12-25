@@ -8060,6 +8060,10 @@ fn crossing_reading<T: Decide>(
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) -> Option<Option<(Point3<T>, MarginDiag)>> {
+    #[cfg(test)]
+    if old_chain_probe::OLD.with(std::cell::Cell::get) {
+        return old_chain_probe::crossing_reading(ea, eb, band, errors);
+    }
     if shared_end(ea, eb).is_some() {
         return Some(None);
     }
@@ -11170,6 +11174,10 @@ mod same_side_review_rows;
 mod same_side_undecided;
 #[cfg(test)]
 mod segment_fuzz;
+#[cfg(test)]
+mod old_chain_probe;
+#[cfg(test)]
+mod small_sine_bodies;
 #[cfg(test)]
 mod self_touch;
 #[cfg(test)]

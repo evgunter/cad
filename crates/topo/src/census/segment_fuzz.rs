@@ -1197,3 +1197,173 @@ fn an_overlaps_reading_logs_its_escalation_and_no_verdict() {
         assert_eq!(left.escalations.is_empty(), answer.is_some(), "{from}");
     }
 }
+
+mod rva {
+    use super::super::old_chain_probe::OLD;
+    use super::*;
+
+    fn rng(seed: &str) -> Rng {
+        test_utils::fuzz::start(seed)
+    }
+    fn n() -> usize {
+        std::env::var("RVA_N").ok().and_then(|s| s.parse().ok()).unwrap_or(3000)
+    }
+
+    /// T contacts with edges over a metre.
+    #[test]
+    fn rva_long_t_contacts() {
+        let mut r = rng("rva_long");
+        for (eps, far, lo, hi, off) in [
+            (1e-6, 900.0, 1.0, 300.0, 0.0),
+            (1e-6, 900.0, 1.0, 300.0, 0.6),
+            (1e-9, 900.0, 0.001, 1.0, 0.0),
+            (1e-9, 30.0, 1.0, 300.0, 0.0),
+            (1e-9, 900.0, 1.0, 10.0, 0.0),
+            (1e-9, 900.0, 1.0, 300.0, 0.0),
+            (1e-12, 1.0, 1.0, 10.0, 0.0),
+            (1e-12, 900.0, 1.0, 10.0, 0.0),
+            (1e-12, 900.0, 1.0, 300.0, 0.0),
+        ] {
+            let band = Band::new(eps, K * eps).unwrap();
+            let mut said = [[0usize; 4]; 4];
+            let mut noncross = [0usize; 4];
+            let mut used = 0;
+            let mut ex = None;
+            for _ in 0..n() {
+                let x = [0, 1, 2].map(|_| r.range(-far, far));
+                let a = unit(&mut r);
+                let la = r.log_uniform(lo, hi);
+                let lb = r.log_uniform(lo, hi);
+                let phi = r.log_uniform(3.0 * K * eps / la.min(lb), 1e-1f64.min(3000.0 * K * eps / la.min(lb)));
+                let b = turned(&mut r, a, phi);
+                let side = cross(cross(a, b).map(|v| v / phi.sin()), b);
+                let sb = r.range(0.1, 0.9) * lb;
+                let xa = add(x, side, off * eps * r.range(-1.0, 1.0));
+                let ea = (xa, add(xa, a, la));
+                let eb = (add(x, b, -sb), add(x, b, lb - sb));
+                let st = Stands::of(ea, eb);
+                if st.ends[0] > 0.7 * eps {
+                    continue;
+                }
+                used += 1;
+                for (k, s) in four_say(ea, eb, band).into_iter().enumerate() {
+                    said[k][s as usize] += 1;
+                    if s == Said::Cross && !st.inside {
+                        noncross[k] += 1;
+                        if k == 2 && ex.is_none() {
+                            ex = Some((phi, la, lb, ea, eb, st.ends, st.apart));
+                        }
+                    }
+                }
+            }
+            println!("eps {eps:e} far {far} L {lo}..{hi} off {off}: used {used} [cross run apart undecided] chainf chainI tablef tableI {said:?}; cross where the segments do not cross inside: {noncross:?}\n   ex {ex:?}");
+        }
+    }
+
+    fn flips(p: Segment, q: Segment) -> [(Segment, Segment); 8] {
+        let f = |s: Segment| (s.1, s.0);
+        [(p, q), (f(p), q), (p, f(q)), (f(p), f(q)), (q, p), (f(q), p), (q, f(p)), (f(q), f(p))]
+    }
+
+    /// The chain and the table against exact arithmetic at extremes, and in all eight orders.
+    #[test]
+    fn rva_oracle() {
+        let mut r = rng("rva_oracle");
+        for (eps, far) in [(1e-6, 1.0), (1e-6, 900.0), (1e-9, 1.0), (1e-9, 900.0), (1e-12, 1.0), (1e-12, 900.0)] {
+            let band = Band::new(eps, K * eps).unwrap();
+            let slack = 2e-2 * eps + 8.0 * f64::EPSILON * far;
+            let mut said = [[0usize; 4]; 4];
+            // per reader: wrong cross; missed crossing (all ends clear); lost (no end within eps of the segment); order disagreement definite; order any
+            let mut bad = [[0usize; 5]; 4];
+            let mut ex: Vec<String> = Vec::new();
+            for _ in 0..n() {
+                let x = [0, 1, 2].map(|_| r.range(-far, far));
+                let a = unit(&mut r);
+                let long = if r.unit() < 0.3 { 500.0 } else { 1.0 };
+                let la = r.log_uniform(30.0 * eps, long);
+                let lb = r.log_uniform(30.0 * eps, long);
+                let phi = r.log_uniform((1.01 * K * eps / la.min(lb)).min(1.0), 1.57);
+                let b = turned(&mut r, a, phi);
+                let up = cross(a, b).map(|v| v / phi.sin());
+                let pick = |r: &mut Rng, l: f64| match (r.unit() * 5.0) as u32 {
+                    0 => 0.0,
+                    1 => r.range(-3.0, 3.0) * K * eps / phi.sin(),
+                    2 => r.range(-3.0, 3.0) * K * eps,
+                    3 => r.range(-1.5, 1.5) * eps / phi.sin(),
+                    _ => r.range(-0.3, 1.3) * l,
+                };
+                let (sa, sb) = (pick(&mut r, la), pick(&mut r, lb));
+                let g = if r.unit() < 0.5 { 0.0 } else { r.log_uniform(1e-2, 1e2) * eps };
+                let xb = add(x, up, g);
+                let ea = (add(x, a, -sa), add(x, a, la - sa));
+                let eb = (add(xb, b, -sb), add(xb, b, lb - sb));
+                let st = Stands::of(ea, eb);
+                let mut all = [[Said::Undecided; 8]; 4];
+                for (o, (p, q)) in flips(ea, eb).into_iter().enumerate() {
+                    for (k, s) in four_say(p, q, band).into_iter().enumerate() {
+                        all[k][o] = s;
+                    }
+                }
+                let ex_gap = Exact::of(ea, eb).gap();
+                for k in 0..4 {
+                    said[k][all[k][0] as usize] += 1;
+                    let mut note = |c: usize, why: &str| {
+                        bad[k][c] += 1;
+                        if ex.len() < 10 {
+                            ex.push(format!("reader {k} {why}: phi {phi:e} la {la:e} lb {lb:e} ends/eps {:?} gap/eps {} inside {} said {:?} {ea:?} {eb:?}", st.ends.map(|e| e / eps), ex_gap / eps, st.inside, all[k]));
+                        }
+                    };
+                    let any = |s: Said| all[k].contains(&s);
+                    if any(Said::Cross) && (!st.inside || ex_gap > eps + slack || st.nearest_end() < eps - slack) {
+                        note(0, "wrong cross");
+                    }
+                    if any(Said::Apart) && st.inside && ex_gap < eps - slack {
+                        if st.nearest_end() > K * eps + slack { note(1, "missed"); }
+                        if st.nearest_end() > eps + slack { note(2, "lost: no end within eps of the segment"); }
+                    }
+                    if any(Said::Cross) && any(Said::Apart) { note(3, "orders disagree"); }
+                    if all[k].iter().any(|s| *s != all[k][0]) { bad[k][4] += 1; }
+                }
+            }
+            println!("eps {eps:e} far {far}: said {said:?}\n  [wrongcross missed lost orderdefinite orderany] {bad:?}");
+            for e in ex { println!("    {e}"); }
+        }
+    }
+
+    /// Undecided now where main said apart, and how far apart the two are.
+    #[test]
+    fn rva_mouths() {
+        let mut r = rng("rva_mouths");
+        for eps in EPS {
+            let band = Band::new(eps, K * eps).unwrap();
+            let mut t = [[0usize; 4]; 4];
+            let (mut newly, mut newly_past, mut worst, mut ex) = (0, 0, 0.0f64, None);
+            for _ in 0..4 * n() {
+                let x = [0, 1, 2].map(|_| r.range(-1.0, 1.0));
+                let a = unit(&mut r);
+                let phi = r.range(0.2, 1.57);
+                let b = turned(&mut r, a, phi);
+                let (ra, rb) = (r.range(-2.0, 2.0) * K * eps, r.range(-2.0, 2.0) * K * eps);
+                let ea = (add(x, a, ra), add(x, a, 0.5));
+                let eb = (add(x, b, rb), add(x, b, 0.5));
+                let st = Stands::of(ea, eb);
+                let new = says::<f64>(Reader::Chain, ea, eb, band);
+                OLD.with(|o| o.set(true));
+                let old = says::<f64>(Reader::Chain, ea, eb, band);
+                OLD.with(|o| o.set(false));
+                t[old as usize][new as usize] += 1;
+                if old == Said::Apart && new == Said::Undecided {
+                    newly += 1;
+                    if st.apart > 1.01 * K * eps {
+                        newly_past += 1;
+                        if st.apart > worst {
+                            worst = st.apart;
+                            ex = Some((phi, ra / eps, rb / eps, st.ends.map(|e| e / eps)));
+                        }
+                    }
+                }
+            }
+            println!("eps {eps:e}: old x new {t:?}; apart->undecided {newly}, of them past K eps {newly_past}, widest {} eps {ex:?}", worst / eps);
+        }
+    }
+}
