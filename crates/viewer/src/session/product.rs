@@ -224,6 +224,15 @@ impl Door {
         {
             return already(doc.operation_of(copy).unwrap_or(node));
         }
+        // A copy that stands on a member the product shows is that member.
+        let mut on = member.map(|at| (body, at));
+        while let Some((family, at)) = on.and_then(|copy| group::stands_on(doc, copy)) {
+            let listed = group::listed_by(doc, product, family);
+            if let Some(listed) = listed.filter(|listed| listed.shows_member(at)) {
+                return already(doc.operation_of(listed.read).unwrap_or(node));
+            }
+            on = Some((family, at));
+        }
         if doc.space_of(body) == Some(VarId::WORLD) {
             if used_up {
                 return Err(is_used_up());
@@ -1818,6 +1827,13 @@ impl Way {
             return Self::Door(asked);
         };
         let absent = listed.absent(doc, standing, asked);
+        // Where the group shows what those were made of, that gives way.
+        if let Some(list) = listed.group()
+            && let Some(made) = group::drawn_as(doc, read)
+            && group::would_double(doc, standing, list, (made, &absent))
+        {
+            return Self::Door(asked);
+        }
         if absent.is_empty() {
             return match (doc.operation_of(read), member) {
                 _ if listed.group().is_none() => Self::Door(Asked::AsListed),

@@ -1934,6 +1934,9 @@ the member goes into the list and the whole group comes in. The button names
 what comes. A list that shows one member and nothing else is that member, and
 no group. An add of a member that the group in the product shows already is
 held, and leaves each member of the family as the list has it.
+An add of one body that a feature made of each member, a shell of one say,
+is of that member: it takes that one's place in the group that the product
+has, and leaves the others. An image of a mirror takes no place there.
 
 **A family that a person takes out a member at a time is out.** Its entry
 goes with the last of them, whatever else the list shows, so a larger count

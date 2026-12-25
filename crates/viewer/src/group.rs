@@ -201,6 +201,9 @@ pub struct Group {
     /// The members of the family asked for that a list of it has an entry
     /// of, and does not show.
     pub brings: Option<Brings>,
+    /// The one member of a family that takes the place of the member it was
+    /// made of, and the family.
+    pub one_made: Option<(VarId, u32)>,
     /// Where the world holds it.
     pub in_world: InWorld,
 }
@@ -287,8 +290,12 @@ impl Group {
             .first()
             .map(|&(list, _)| list)
             .or_else(|| outermost(doc, lists).first().copied());
+        let in_product = list.is_some_and(|list| copies_in_world(doc, list).iter().any(holds));
         let mut now = AsNow {
-            beside: beside(body, asked),
+            keeps: match list.filter(|_| in_product) {
+                Some(list) => keeps_in_the_product(doc, standing, list, (body, asked)),
+                None => keeps_of(body, asked),
+            },
             ..AsNow::default()
         };
         if let Some(list) = list {
@@ -305,6 +312,10 @@ impl Group {
                 members,
             })
         });
+        let one_made = match (now.keeps, now.holds(body)) {
+            (Some((_, Keeps::AllBut { made, to, .. })), true) => Some((made, to)),
+            _ => None,
+        };
         let made_of_it = become_of(doc, standing, body);
         let joining: Vec<Member> = mated
             .iter()
@@ -387,6 +398,7 @@ impl Group {
             rewrites: now.rewrites,
             joining,
             brings,
+            one_made,
             in_world,
         }))
     }
@@ -408,6 +420,7 @@ impl Group {
             rewrites: Vec::new(),
             joining: one_asked(doc, standing, body, asked),
             brings: None,
+            one_made: None,
             in_world: InWorld::Nowhere,
         })
     }
@@ -439,6 +452,15 @@ impl Group {
                     shown.clear();
                 }
                 shown.extend(&brings.members);
+            }
+            if let Some((_, at)) = self
+                .one_made
+                .filter(|&(made, _)| doc.operation_of(made) == doc.operation_of(var))
+            {
+                if gained {
+                    shown.clear();
+                }
+                shown.insert(at);
             }
             let member = |&at: &u32| member_named_at(doc, var, at);
             let out: Vec<u32> = (0..count).filter(|at| !shown.contains(at)).collect();
@@ -700,6 +722,11 @@ impl Listed {
             }
             None => self.gone || !shown.is_empty(),
         })
+    }
+
+    /// Whether it shows member `at` of the family.
+    pub(crate) fn shows_member(&self, at: u32) -> bool {
+        (self.members.as_ref()).is_some_and(|(_, shown)| shown.contains(&at))
     }
 
     /// Whether it lists a family and shows no member of it.
@@ -993,6 +1020,26 @@ fn outermost(doc: &Doc<ProfileProgram>, lists: Vec<RecipeNodeId>) -> Vec<RecipeN
         .collect()
 }
 
+/// **Which members of a listed family stay as the list has them**, beside
+/// what features make of them. The others give way to that.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Keeps {
+    /// The member asked for by itself.
+    One(u32),
+    /// Every one.
+    All,
+    /// Every one but `member`, which gives way to member `to` of the family
+    /// `made`: what was asked for.
+    AllBut {
+        /// The member.
+        member: u32,
+        /// The family made of the listed one, member by member.
+        made: VarId,
+        /// The member of that.
+        to: u32,
+    },
+}
+
 /// **What a `⊔` lists, each body once and as the latest body it has
 /// become**, read down the `⊔`s it lists.
 #[derive(Default)]
@@ -1004,9 +1051,8 @@ struct AsNow {
     held: BTreeSet<VarId>,
     /// The `⊔`s met.
     lists: BTreeSet<RecipeNodeId>,
-    /// The member of a family that is asked for by itself, or every one: it
-    /// stands beside what a feature makes of it, which takes no place of its.
-    beside: Option<(VarId, Option<u32>)>,
+    /// The family of which the add says what becomes of each member.
+    keeps: Option<(VarId, Keeps)>,
     listed: Vec<VarId>,
     replaced: Vec<Replaced>,
     rewrites: Vec<Rewrite>,
@@ -1057,13 +1103,43 @@ impl AsNow {
                     continue;
                 }
             }
-            let beside = (self.beside)
+            let keeps = (self.keeps)
                 .filter(|&(family, _)| family == body)
-                .map(|(_, at)| at);
-            let stays = |MemberAt(member): MemberAt| {
-                beside.is_some_and(|at| at.is_none_or(|at| at == member))
+                .map(|(_, keeps)| keeps);
+            if let Some((Keeps::AllBut { member, made, to }, shown)) = keeps.zip(shown.as_ref()) {
+                let gives = shown.bodies_of(doc, MemberAt(member));
+                let rest = ReadBody {
+                    covers: shown.covers.without(&gives),
+                    ..shown.clone()
+                };
+                let stays = crate::lists::holds_a_body(doc, &rest);
+                if gives.is_empty() {
+                    changed |=
+                        self.meets(doc, (read.read, body), Some(rest), authored, &mut entries);
+                    continue;
+                }
+                changed = true;
+                if stays {
+                    let key = member_key(doc, body, member);
+                    let written = entry.written.leaving_out(key.as_slice()).kept;
+                    self.meets(doc, (read.read, body), Some(rest), written, &mut entries);
+                }
+                let now = self.meets_what_was_made(doc, (made, to), &mut entries);
+                // Another entry may have the others.
+                let others = listed_by_list(doc, list, body).and_then(|listed| listed.members);
+                let stays = others.is_some_and(|(_, mut shown)| {
+                    shown.remove(&member);
+                    !shown.is_empty()
+                });
+                self.replaces(body, now.into_iter().chain(stays.then_some(body)).collect());
+                continue;
+            }
+            let stays = |MemberAt(member): MemberAt| match keeps {
+                Some(Keeps::One(at)) => at == member,
+                Some(Keeps::All) => true,
+                Some(Keeps::AllBut { .. }) | None => false,
             };
-            let all_stay = matches!(beside, Some(None));
+            let all_stay = matches!(keeps, Some(Keeps::All));
             let takes =
                 |(_, only): &&(RecipeNodeId, Option<BTreeSet<MemberAt>>)| match (only, &shown) {
                     (Some(only), Some(shown)) => only
@@ -1097,7 +1173,11 @@ impl AsNow {
             // Of a feature of each member, or a pattern of the family, an
             // entry that lists some of the members lists what was made of
             // those, and that is read as this was.
-            let apart = beside.flatten().map(MemberAt).filter(|&member| {
+            let alone = match keeps {
+                Some(Keeps::One(at)) => Some(MemberAt(at)),
+                _ => None,
+            };
+            let apart = alone.filter(|&member| {
                 let shown = shown.as_ref().filter(|_| entry.reads.is_splice());
                 shown.is_some_and(|shown| !shown.bodies_of(doc, member).is_empty())
             });
@@ -1219,6 +1299,34 @@ impl AsNow {
         }
     }
 
+    /// [`Self::meets`] of member `at` of the family `made`, by each output of
+    /// what made it: a split's two halves. Those outputs.
+    fn meets_what_was_made(
+        &mut self,
+        doc: &Doc<ProfileProgram>,
+        (made, at): (VarId, u32),
+        entries: &mut Vec<Spell<Formula>>,
+    ) -> Vec<VarId> {
+        let outputs = doc.operation_of(made).map(|node| doc.outputs(node));
+        let mut met = Vec::new();
+        for out in outputs
+            .into_iter()
+            .flatten()
+            .filter(|&out| is_a_body(doc, out))
+        {
+            let shown = crate::world::shown_by(doc, RecipeNodeId::WORLD, out, &[]);
+            if let Some((shown, alone)) = shown.zip(crate::lists::member_alone(doc, out, at)) {
+                let shown = ReadBody {
+                    covers: Covers::Only(shown.bodies_of(doc, MemberAt(at))),
+                    ..shown
+                };
+                self.meets(doc, (out, out), Some(shown), alone.kept, entries);
+                met.push(out);
+            }
+        }
+        met
+    }
+
     /// Notes that the bodies `now` are listed for `was`.
     fn replaces(&mut self, was: VarId, now: BTreeSet<VarId>) {
         let now = now.into_iter().collect();
@@ -1272,8 +1380,18 @@ pub fn lists_each_body_once(
     list: RecipeNodeId,
     (body, asked): (VarId, Asked),
 ) -> bool {
+    let mut copies = copies_in_world(doc, list).into_iter();
+    let product = crate::world::product_reads(doc);
+    let in_product = copies.any(|copy| {
+        let mut product = product.iter();
+        product.any(|&held| crate::world::same_body(doc, held, copy))
+    });
     let mut now = AsNow {
-        beside: beside(body, asked),
+        keeps: if in_product {
+            keeps_in_the_product(doc, standing, list, (body, asked))
+        } else {
+            keeps_of(body, asked)
+        },
         ..AsNow::default()
     };
     // A list with nothing to replace asks nothing of the click.
@@ -1282,13 +1400,118 @@ pub fn lists_each_body_once(
         && now.replaced.is_empty()
 }
 
-/// [`AsNow::beside`] of an add of `asked` of the body `body`.
-fn beside(body: VarId, asked: Asked) -> Option<(VarId, Option<u32>)> {
+/// [`AsNow::keeps`] of an add of `asked` of the body `body`.
+fn keeps_of(body: VarId, asked: Asked) -> Option<(VarId, Keeps)> {
     match asked {
-        Asked::Member(at) => Some((body, Some(at))),
-        Asked::Shown(_) => Some((body, None)),
+        Asked::Member(at) => Some((body, Keeps::One(at))),
+        Asked::Shown(_) => Some((body, Keeps::All)),
         Asked::Whole | Asked::AsListed => None,
     }
+}
+
+/// [`keeps_of`], where the product has the group of the `⊔` `list`: an add of
+/// one member of what a feature made of each member of a family there is of
+/// that member's own, and leaves the others as they are listed. A copy that a
+/// pattern makes takes no place.
+fn keeps_in_the_product(
+    doc: &Doc<ProfileProgram>,
+    standing: &RunStanding,
+    list: RecipeNodeId,
+    (body, asked): (VarId, Asked),
+) -> Option<(VarId, Keeps)> {
+    let of_one = match asked {
+        Asked::Member(at) => made_of_a_listed(doc, standing, list, (body, at)),
+        Asked::Shown(_) | Asked::Whole | Asked::AsListed => None,
+    };
+    of_one.or_else(|| keeps_of(body, asked))
+}
+
+/// The family that the `⊔` `list` has an entry of and that features made the
+/// family `made` of, member by member, and what an add of member `at` of that
+/// leaves of it.
+fn made_of_a_listed(
+    doc: &Doc<ProfileProgram>,
+    standing: &RunStanding,
+    list: RecipeNodeId,
+    (made, at): (VarId, u32),
+) -> Option<(VarId, Keeps)> {
+    let key = member_key(doc, made, at)?;
+    let listed = bodies_listed(doc, list).into_iter();
+    let mut families = listed.filter_map(|var| drawn_as(doc, var));
+    families.find_map(|family| {
+        let keys = crate::world::members_of(doc, doc.operation_of(family)?)?;
+        let of = |own: &Vec<i64>| pncad::document::key_covers(own, &key, |a, b| a == b);
+        let member = u32::try_from(keys.iter().position(of)?).ok()?;
+        let copied = (family != made).then(|| copied_on_the_way(doc, standing, family, made))??;
+        let keeps = if copied {
+            Keeps::All
+        } else {
+            Keeps::AllBut {
+                member,
+                made,
+                to: at,
+            }
+        };
+        Some((family, keeps))
+    })
+}
+
+/// Whether the drawn body `made` is made from the body `var`, at any depth, and
+/// then whether a pattern is on the way.
+fn copied_on_the_way(
+    doc: &Doc<ProfileProgram>,
+    standing: &RunStanding,
+    var: VarId,
+    made: VarId,
+) -> Option<bool> {
+    let mut seen = BTreeSet::new();
+    let mut next = vec![(var, false)];
+    while let Some((at, copied)) = next.pop() {
+        if at == made {
+            return Some(copied);
+        }
+        if seen.insert(at) {
+            for (taker, _) in takers(doc, standing, at) {
+                let copied = copied || doc.node(taker).is_some_and(Node::makes_a_copy);
+                next.extend(doc.outputs(taker).into_iter().map(|out| (out, copied)));
+            }
+        }
+    }
+    None
+}
+
+/// Whether the `⊔` `list` shows a member that one of those at `members` of the
+/// family `made` was made of: an add of them has that one give way.
+pub(crate) fn would_double(
+    doc: &Doc<ProfileProgram>,
+    standing: &RunStanding,
+    list: RecipeNodeId,
+    (made, members): (VarId, &BTreeSet<u32>),
+) -> bool {
+    members.iter().any(|&at| {
+        let of = made_of_a_listed(doc, standing, list, (made, at));
+        of.is_some_and(|(family, keeps)| match keeps {
+            Keeps::AllBut { member, .. } => listed_by_list(doc, list, family)
+                .and_then(|listed| listed.members)
+                .is_some_and(|(_, shown)| shown.contains(&member)),
+            Keeps::One(_) | Keeps::All => false,
+        })
+    })
+}
+
+/// The family that the pattern `var` repeats, and the member of it on which
+/// copy `at` stands ([`stand_in_for`]).
+pub(crate) fn stands_on(
+    doc: &Doc<ProfileProgram>,
+    (var, at): (VarId, u32),
+) -> Option<(VarId, u32)> {
+    let copy = doc.through_sources(var).read;
+    let Some(Node::Place { source, .. }) = doc.node(doc.operation_of(copy)?) else {
+        return None;
+    };
+    let family = drawn_as(doc, source.read)?;
+    let (_, of) = (stand_in_for(doc, family).into_iter()).find(|&(made, _)| made == copy)?;
+    Some((family, *of.get(&at)?))
 }
 
 /// Every `⊔` in `space` but the product's own.

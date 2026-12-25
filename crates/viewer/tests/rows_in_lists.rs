@@ -515,9 +515,8 @@ fn a_group_with_a_row_takes_in_what_was_made_of_it() {
             let doc = drawn::pinned(doc, copy, &drawn::translated([0.3, 0.1, 0.0]));
             let mut session = landed(in_the_slot(&doc, copy));
             holds(&session, held, &format!("{what}, before"));
-            // Body 2 is of member (1, 0), of which every list shows some.
-            let body = Some(if patterned { 4 } else { 2 });
-            does(&mut session, SessionOp::AddToProduct { node: made, body });
+            let (node, body) = (made, None);
+            does(&mut session, SessionOp::AddToProduct { node, body });
             holds(&session, want, &what);
         }
     }
@@ -529,16 +528,25 @@ fn a_shell_of_each(
     doc: &Doc<ProfileProgram>,
     of: RecipeNodeId,
 ) -> (Doc<ProfileProgram>, RecipeNodeId) {
+    of_each(doc, of, a_shell)
+}
+
+/// `doc` with `node` of each member of `of`, in its binder, which yields it.
+fn of_each(
+    doc: &Doc<ProfileProgram>,
+    of: RecipeNodeId,
+    node: impl FnOnce(BodyRead<Formula>) -> pncad::document::AuthoredNode,
+) -> (Doc<ProfileProgram>, RecipeNodeId) {
     let read = doc.output(of, 0).expect("the family");
     let binder = doc.yielding(read).expect("its binder");
     let own = doc.binder_indices(binder).into_iter();
     let own = own.map(|i| Formula::var(i, Dimension::Count)).collect();
     let each = BodyRead::indexed(Operand::Var(read), own);
     let tol = Tol::witness();
-    let (doc, shells) = common::inserted(doc, Node::shell(each, len(0.002), Vec::new()), tol);
-    let yields = DocEdit::yielding_more(&doc, binder, &doc.outputs(shells));
+    let (doc, made) = common::inserted(doc, node(each), tol);
+    let yields = DocEdit::yielding_more(&doc, binder, &doc.outputs(made));
     let applied = pncad::document::apply(&doc, &yields, tol);
-    (applied.expect("yields").doc, shells)
+    (applied.expect("yields").doc, made)
 }
 
 /// **A feature that had no value when a group was listed, and has one now,
@@ -624,8 +632,8 @@ fn what_was_mended_since_takes_its_bodys_place_in_the_group() {
         holds(&session, held, &format!("{what}, listed"));
         does(&mut session, walls(0.002));
         let before = session.committed_doc().clone();
-        let body = (each && entries.is_some()).then_some(2);
-        does(&mut session, SessionOp::AddToProduct { node: shell, body });
+        let (node, body) = (shell, None);
+        does(&mut session, SessionOp::AddToProduct { node, body });
         let want = held - shells + SHELL * shells;
         holds(&session, want, what);
 
@@ -658,6 +666,7 @@ enum Made {
     EachShell,
     EachPattern,
     EachMirror,
+    EachSplit,
 }
 
 /// A family of three boxes (or a grid of three by two), with `made` made of
@@ -698,6 +707,14 @@ fn a_group_of(
         Made::EachShell => {
             let (doc, shells) = a_shell_of_each(&doc, family);
             (doc, Some(shells))
+        }
+        Made::EachSplit => {
+            let plane = common::cut_across(&session, raw, 0.004);
+            let viewer::session::ToolPlane::Read(tool) = plane else {
+                panic!("a plane read")
+            };
+            let (doc, split) = of_each(&doc, family, |target| Node::Split { target, tool });
+            (doc, Some(split))
         }
         Made::EachMirror => {
             let plane = common::cut_across(&session, raw, 1.5 * SIZE[2]);
@@ -894,141 +911,115 @@ fn a_used_up_family_is_in_the_product_by_what_was_made_of_it() {
     );
 }
 
+/// **An add of one body that a feature made of each member of a listed family
+/// is of that one**, where the product has the group: a shell takes the place
+/// of its own member, and so do the two halves of a split, by either; a
+/// mirror's image and a pattern's copy take no place, and a copy that stands
+/// on a member that is there is held. The button names the one. A second and
+/// then all the rest come the same way. Red if the others go with it, or if a
+/// member stays under what was made of it.
 #[test]
-fn dbg_four() {
-    let (_, f, _) = a_group_of(None, (false, Made::Nothing, false));
-    for (name, entries) in [
-        ("whole", Some(vec![cells(f, &[], &[])])),
-        ("less 1", Some(vec![cells(f, &[], &[&[1]])])),
-        (
-            "0,1,2",
-            Some(vec![one(f, &[0]), one(f, &[1]), one(f, &[2])]),
-        ),
-        ("none", None),
-    ] {
-        for made in [Made::Shell(0), Made::EachShell, Made::EachMirror] {
-            for held in [false, true] {
-                if entries.is_none() && held {
-                    continue;
-                }
-                let (doc, family, feature) = a_group_of(entries.clone(), (false, made, held));
-                let doc = doc.committed_doc().clone();
-                let feature = feature.unwrap();
-                for (press, node, body) in [
-                    ("family", family, None),
-                    ("m0", family, Some(0)),
-                    ("feature", feature, None),
-                    ("feature 0", feature, Some(0)),
-                    ("feature 1", feature, Some(1)),
-                ] {
-                    let mut session = landed(doc.clone());
-                    let act = session.tried_out(|s| s.product_act(node, body)).answer;
-                    let label = act.map(|a| {
-                        format!("{}{}", if a.held.is_some() { "HELD " } else { "" }, a.label)
-                    });
-                    let out = session.perform(SessionOp::AddToProduct { node, body });
-                    session.pump();
-                    let vol = if session.committed_doc().product().is_some() {
-                        let (d, e) = session.landed_pair().expect("l");
-                        if pncad::document::product(d, e, Tol::witness()).is_ok() {
-                            format!("{:.3}", boxes(&session, "t"))
-                        } else {
-                            "FAULT".into()
-                        }
-                    } else {
-                        "-".into()
-                    };
-                    eprintln!(
-                        "DBG|{name}|{made:?}|{}|{press}|{vol}|{}|{}",
-                        if held { "in" } else { "out" },
-                        out.refusal.map_or("ok".into(), |r| format!("{r:?}")
-                            .split([' ', '{'])
-                            .next()
-                            .unwrap()
-                            .to_string()),
-                        label.unwrap_or_default()
-                    );
-                }
-            }
-        }
-    }
-    panic!("see");
-}
-#[test]
-fn dbg_world() {
-    let tol = Tol::witness();
-    for made in ["Shell0", "EachShell", "EachMirror", "EachPattern"] {
-        for whole in [true, false] {
-            for (press, node_is_family, body) in [
-                ("family", true, None),
-                ("m0", true, Some(0)),
-                ("feature", false, None),
-                ("feature 0", false, Some(0)),
-                ("feature 1", false, Some(1)),
-            ] {
-                let mut session = landed(Doc::empty_derived("w", tol));
-                let raw = common::xy_box_in(&mut session, SIZE);
-                let (doc, of) = common::world_copy(session.committed_doc(), raw, tol);
-                let mut session = landed(doc);
-                let family = session_insert(&mut session, row(of, TargetAxis::X, 3, 0.05));
-                session.pump();
-                let doc = session.committed_doc().clone();
-                let (doc, feature) = match made {
-                    "Shell0" => common::inserted(
-                        &doc,
-                        a_shell(viewer::combine::member_read(family, &[0])),
-                        tol,
-                    ),
-                    "EachShell" => a_shell_of_each(&doc, family),
-                    "EachMirror" => {
-                        let plane = common::cut_across(&session, of, 1.5 * SIZE[2]);
-                        let mut s = landed(doc.clone());
-                        let m = session_insert(
-                            &mut s,
-                            SessionOp::EachMember(viewer::session::EachMember::Mirror {
-                                body: family.into(),
-                                plane,
-                            }),
-                        );
-                        (s.committed_doc().clone(), m)
-                    }
-                    _ => {
-                        let mut s = landed(doc.clone());
-                        let m = session_insert(&mut s, row(family, TargetAxis::Z, 2, 0.05));
-                        (s.committed_doc().clone(), m)
-                    }
-                };
-                let entries = if whole {
-                    vec![cells(family, &[], &[])]
-                } else {
-                    vec![cells(family, &[], &[&[1]])]
-                };
-                let (doc, list) = listing(&doc, entries);
-                let doc = in_the_slot(&doc, list);
-                let node = if node_is_family { family } else { feature };
-                let mut session = landed(doc.clone());
-                let act = session.tried_out(|s| s.product_act(node, body)).answer;
-                let label = act
-                    .map(|a| format!("{}{}", if a.held.is_some() { "HELD " } else { "" }, a.label));
-                let out = session.perform(SessionOp::AddToProduct { node, body });
-                session.pump();
-                let (d, e) = session.landed_pair().expect("l");
-                let vol = if pncad::document::product(d, e, tol).is_ok() {
-                    format!("{:.3}", boxes(&session, "t"))
-                } else {
-                    "FAULT".into()
-                };
-                eprintln!(
-                    "DBG|{made}|{whole}|{press}|{vol}|{}|{}",
-                    out.refusal.map_or("ok".into(), |r| format!("{r:?}")
-                        .split([' ', '{'])
-                        .next()
-                        .unwrap()
-                        .to_string()),
-                    label.unwrap_or_default()
+fn an_add_of_one_made_body_is_of_its_own_member() {
+    for ((name, grid, entries), count) in lists_of_some().into_iter().zip([2.0, 2.0, 3.0, 2.0, 4.0])
+    {
+        for made in [
+            Made::EachShell,
+            Made::EachSplit,
+            Made::EachMirror,
+            Made::EachPattern,
+        ] {
+            let what = |press| format!("{name}, {made:?}, {press}");
+            let (session, _, feature) = a_group_of(Some(entries.clone()), (grid, made, true));
+            let feature = feature.expect("a feature");
+            let doc = session.committed_doc();
+            let first = match made {
+                Made::EachShell => Some(count - 1.0 + SHELL),
+                Made::EachSplit => Some(count),
+                Made::EachMirror => Some(count + 1.0),
+                _ => None,
+            };
+            let label = an_add(doc, (feature, Some(0)), first, &what("the first"));
+            let one = if grid { "[0, 0]" } else { "[0]" };
+            assert!(
+                first.is_none() || label.contains(one),
+                "{}: {label}",
+                what("the first")
+            );
+            assert!(!label.contains("replac"), "{}: {label}", what("the first"));
+            if made == Made::EachSplit {
+                an_add(
+                    doc,
+                    (feature, Some(1)),
+                    Some(count),
+                    &what("the other half"),
                 );
             }
+            if made == Made::EachPattern {
+                an_add(
+                    doc,
+                    (feature, Some(1)),
+                    Some(count + 1.0),
+                    &what("the second"),
+                );
+            }
+            if name != "whole" || !matches!(made, Made::EachShell | Made::EachMirror) {
+                continue;
+            }
+            let mut session = landed(doc.clone());
+            let add = |body| SessionOp::AddToProduct {
+                node: feature,
+                body,
+            };
+            for (body, boxes_of_it) in [(Some(2), 1.0), (Some(0), 2.0), (None, 3.0)] {
+                does(&mut session, add(body));
+                let want = match made {
+                    Made::EachShell => 3.0 - boxes_of_it + boxes_of_it * SHELL,
+                    _ => 3.0 + boxes_of_it,
+                };
+                holds(&session, want, &what("one after another"));
+            }
+            let refusal = session.perform(add(Some(0))).refusal;
+            assert!(
+                matches!(refusal, Some(Refusal::InTheProduct { .. })),
+                "{refusal:?}"
+            );
         }
     }
-    panic!("see");
+}
+
+/// **Where the product does not have the group yet**, an add of one shell
+/// brings the group as it is now, a shell for each member; an image is of no
+/// group that its original is in, and comes alone, or with no more than the
+/// others of its mirror. An add of the family, or of a member, brings no
+/// image. Red if an image takes its original's place.
+#[test]
+fn an_image_comes_alone_and_takes_no_place() {
+    let whole = lists_of_some()
+        .into_iter()
+        .find(|(name, ..)| *name == "whole");
+    let (_, _, entries) = whole.expect("the list");
+    let group = |made, held| a_group_of(Some(entries.clone()), (false, made, held));
+    let (session, _, shells) = group(Made::EachShell, false);
+    let shells = shells.expect("a feature");
+    let all = Some(3.0 * SHELL);
+    an_add(session.committed_doc(), (shells, Some(1)), all, "one shell");
+
+    let (session, family, images) = group(Made::EachMirror, false);
+    let (doc, images) = (session.committed_doc(), images.expect("a feature"));
+    let label = an_add(doc, (images, Some(1)), Some(1.0), "one image");
+    assert!(label.contains("Mirror[1]"), "{label}");
+    an_add(doc, (images, None), Some(3.0), "the images");
+    for body in [None, Some(1)] {
+        let label = an_add(doc, (family, body), Some(3.0), "the originals");
+        assert!(!label.contains("Mirror"), "{label}");
+    }
+    let (session, family, images) = group(Made::EachMirror, true);
+    let (doc, images) = (session.committed_doc(), images.expect("a feature"));
+    an_add(
+        doc,
+        (images, None),
+        Some(6.0),
+        "the images beside their originals",
+    );
+    an_add(doc, (family, None), None, "the originals, there");
 }
