@@ -2367,10 +2367,80 @@ fn pick_off_the_record<T: Decide, A: MarginTerms>(
     band: Band,
 ) -> Pick {
     let key = name.predicate();
-    match unlogged(row, || classify_as(key, || margin.pick_within(band), |e| e)).map(|d| d.sign) {
+    let as_pick = |d: Result<Sign, Indeterminate>| match d {
         Ok(Sign::Positive) => Pick::Positive,
         Ok(Sign::Negative) => Pick::Negative,
         Ok(Sign::Zero) | Err(_) => Pick::Tie,
+    };
+    let own =
+        unlogged(row, || classify_as(key, || margin.pick_within(band), |e| e)).map(|d| d.sign);
+    let full = unlogged(row, || classify(key, margin, band)).map(|d| (d.sign, d.margin.proven()));
+    let hull = unlogged(row, || classify_as(key, || margin.hull_only(band), |e| e)).map(|d| d.sign);
+    both::note(
+        &format!("{key:?}"),
+        row,
+        as_pick(own) != as_pick(full.map(|d| d.0)),
+        own.is_err(),
+        matches!(full, Ok((_, true))),
+        as_pick(hull) != as_pick(own),
+        &format!("own {own:?} full {full:?}"),
+    );
+    as_pick(own)
+}
+
+mod both {
+    use std::io::Write as _;
+    use std::sync::Mutex;
+    static N: Mutex<
+        Option<(
+            std::collections::BTreeMap<&'static str, [u64; 5]>,
+            std::fs::File,
+        )>,
+    > = Mutex::new(None);
+    /// probe
+    pub(super) fn note(
+        name: &str,
+        row: &'static str,
+        differs: bool,
+        open: bool,
+        proven: bool,
+        hull_differs: bool,
+        say: &str,
+    ) {
+        let Ok(dir) = std::env::var("PICK_BOTH") else {
+            assert!(!differs, "PICK DIFFERS {name} {row} {say}");
+            return;
+        };
+        let mut n = N.lock().unwrap_or_else(|e| e.into_inner());
+        let (m, f) = n.get_or_insert_with(|| {
+            (
+                Default::default(),
+                std::fs::File::create(format!("{dir}/{}", std::process::id())).expect("file"),
+            )
+        });
+        let c = m.entry(row).or_default();
+        for (x, y) in c
+            .iter_mut()
+            .zip([true, differs, open, proven, hull_differs])
+        {
+            *x += u64::from(y);
+        }
+        use std::io::Seek as _;
+        let _ = f.seek(std::io::SeekFrom::Start(0));
+        let mut out = String::new();
+        for (r, c) in m.iter() {
+            out += &format!("{r} {} {} {} {} {}\n", c[0], c[1], c[2], c[3], c[4]);
+        }
+        let _ = f.write_all(out.as_bytes());
+        if differs {
+            if let Ok(mut d) = std::fs::OpenOptions::new()
+                .append(true)
+                .create(true)
+                .open(format!("{dir}/differs.txt"))
+            {
+                let _ = writeln!(d, "{name} {row} {say}");
+            }
+        }
     }
 }
 

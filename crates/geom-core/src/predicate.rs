@@ -1622,6 +1622,9 @@ impl MarginTerms for TwoEnds {}
 impl MarginTerms for UpperBound {}
 
 impl<T: Decide, A: MarginTerms> Margin<T, A> {
+    pub(crate) fn hull_only(self, band: Band) -> Result<Decided, Indeterminate> {
+        self.reading.hull_bound_within(band)
+    }
     /// The classify seam's one read of a margin: its sign against
     /// the band, the bound (if any) applied.
     pub(crate) fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
