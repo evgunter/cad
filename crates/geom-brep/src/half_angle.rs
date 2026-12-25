@@ -785,6 +785,15 @@ impl Left {
         Self::open(self.open)
     }
 
+    /// These readings, in a window that keeps to `side`.
+    #[cfg(test)]
+    pub(crate) const fn keeping(self, side: Sign) -> Self {
+        Self {
+            open: self.open,
+            side: Some(side),
+        }
+    }
+
     /// The first reading that a refusal rests on, still off the record.
     #[cfg(test)]
     pub(crate) fn undecided(&self) -> Option<Indeterminate> {

@@ -3074,14 +3074,17 @@ mod beside_end_index_rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod standing_rows {
-    use super::{Door, Left, PlaceWhy, Pose, Standing, Undecided, finish_tracked, place_past};
+    use super::{
+        Door, Left, Meeting, MeetingKind, OnSpan, Past, Place, PlaceWhy, Pose, Standing, Undecided,
+        finish_tracked, place_past,
+    };
     use crate::curve_face::CrossWhy;
     use crate::curve_face::carrier_distance::RunReading;
     use crate::curve_pair::{MeetFault, Span};
     use crate::roots::Unsettled;
     use geom::Curve3;
     use geom_core::k_stats::{Bracket, Wanting, decide};
-    use geom_core::{Band, Margin, Point3, Vec3};
+    use geom_core::{Band, Margin, Point3, Sign, Vec3};
 
     fn band() -> Band {
         Band::new(1e-9, 1e-8).unwrap()
@@ -3135,6 +3138,56 @@ mod standing_rows {
             window((0.6, 0.7), left_open()),
         ];
         assert_eq!(refused(&span, apart), (2, 2));
+    }
+
+    /// A window stepped over to a side leaves nothing where all that it is made
+    /// of keeps to that side. Red where the side of one part, or of a window that
+    /// took a crossing in, is taken for the whole's.
+    #[test]
+    fn a_window_keeps_to_a_side_only_where_all_of_it_does() {
+        let line = Curve3::line(Point3::origin(), geom::stated_direction(Vec3::unit_x()));
+        let span = Span::new(&line, (0.0, 1.0));
+        let (above, below) = (Sign::Positive, Sign::Negative);
+        let keeps = |side| left_open().keeping(side);
+        let crossing = (
+            Meeting {
+                place: Place::Solved {
+                    t: 0.45,
+                    point: line.eval(0.45),
+                },
+                on_span: OnSpan::Inside,
+                kind: MeetingKind::Cross,
+                chart: None,
+            },
+            0.45,
+        );
+        for (first, second, meetings, open) in [
+            (keeps(above), keeps(above), vec![], 0),
+            (keeps(below), keeps(below), vec![], 1),
+            (keeps(above), keeps(below), vec![], 1),
+            (keeps(below), keeps(above), vec![], 1),
+            (keeps(above), left_open(), vec![], 1),
+            (left_open(), keeps(above), vec![], 1),
+            (keeps(above), keeps(above), vec![crossing], 1),
+        ] {
+            let windows = vec![window((0.2, 0.5), first), window((0.4, 0.7), second)];
+            let Err((refusal, _)) = finish_tracked(&span, Pose::Apart, meetings, windows, band())
+            else {
+                panic!("a window on the span refuses");
+            };
+            let log = Bracket::open();
+            let stepped: Result<(), ()> = refusal.past(|_, windows| {
+                assert_eq!(windows.len(), 1);
+                Ok(Past::Over {
+                    answer: (),
+                    window: 0,
+                    to: Some(above),
+                })
+            });
+            assert_eq!(stepped, Ok(()));
+            let left = log.finish().escalations.len();
+            assert_eq!(left, open, "{first:?} and {second:?}");
+        }
     }
 
     /// The half of a hairpin past its turn, which no gap meters: every window is
