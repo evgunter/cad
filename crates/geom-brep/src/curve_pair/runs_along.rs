@@ -1,6 +1,8 @@
-//! **The run of two arcs of one conic, read by its length.** Once the pose
-//! has read two conics as one curve, what is left to ask is whether the two
-//! spans lie along each other for a length, and where ([`read`]).
+//! **The run of two spans of one line or conic, read by its length.** Once
+//! the pose has read two carriers as one curve, what is left to ask is whether
+//! the spans lie along each other for a length, and where. Two lines overlap
+//! once, and the pose measures it ([`super::pose::RunRead::Lines`]); two arcs
+//! are read here ([`read`]). Either length is asked one way ([`run_of`]).
 //!
 //! **A length is read where it is metered.** The two carriers are one only
 //! within the band. On an ellipse of semi-axes `a > b`, two parameters of one
@@ -32,7 +34,7 @@ use geom_core::k_stats::{
 };
 use geom_core::period::Period;
 use geom_core::solved::{Reach, decide_lengthened};
-use geom_core::{Band, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign};
+use geom_core::{Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign};
 
 use super::pose::{Candidate, EdgePairPose, Root, Sense, conic_of, speeds_within};
 use super::{BandEdge, Hit, MeetFault, Meeting, Span, SpanEnd};
@@ -46,7 +48,8 @@ fn joint<T: Real>(found: &[Meeting<T>], sense: Sense, end: SpanEnd) -> bool {
     })
 }
 
-/// Whether two arcs share a run (`EdgePairPose::RunsAlong`), as it is recorded.
+/// Whether two spans share a run (`EdgePairPose::RunsAlong`), as it is
+/// recorded.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Shares {
     /// A run, which carries its length.
@@ -112,13 +115,13 @@ impl<T: StoresFoot> Off<T> {
     }
 }
 
-/// A length from below and from above, and how far off its ends' feet could
-/// put either.
-#[derive(Clone, Copy)]
-struct Length<T> {
-    below: T,
-    above: T,
-    reach: Option<Reach>,
+/// A stretch's length from below and from above, each true of every member,
+/// and how far off its ends' feet could put either.
+#[derive(Clone, Copy, Debug)]
+pub struct Length<T> {
+    pub(super) below: T,
+    pub(super) above: T,
+    pub(super) reach: Option<Reach>,
 }
 
 impl<T: StoresFoot> Common<T> {
@@ -150,7 +153,12 @@ impl<T: StoresFoot> Common<T> {
 
 /// **Which copy is a run, and its length** (module docs), from each one's
 /// length from below and from above; `None` where none is.
-fn run_of<T: StoresFoot>(
+///
+/// # Errors
+///
+/// No copy past the band's escalation at every member of a box, and one not
+/// short of it at every member.
+pub(super) fn run_of<T: Decide>(
     lengths: &[Length<T>],
     band: Band,
 ) -> Result<Option<(usize, MarginDiag)>, Indeterminate> {

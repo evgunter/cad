@@ -1,0 +1,234 @@
+//! Two spans of one line whose overlap is short ([`meet`]), at a point and
+//! over a box, against the overlap itself.
+
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+use geom::{Curve3, StoresFoot};
+use geom_core::sym::{ParamSymbol, with_session_retry};
+use geom_core::{Band, Interval, Point3, Sym, SymBudget, SymRetry, SymRules, UnitVec3, Vec3};
+use test_utils::fuzz;
+
+use super::{Span, meet};
+
+fn bands() -> [Band; 3] {
+    [1e-6, 1e-9, 1.37e-12].map(|z| Band::new(z, 10.0 * z).unwrap())
+}
+
+/// Two spans near one line, by metres along it: the first `[0, long]`, the
+/// second `[lo, hi]` on a line `off` from it at its start and turned by
+/// `lean`, run the other way where `flip`. The pair's direction is `turned`.
+#[derive(Clone, Copy, Debug)]
+struct Pair {
+    long: f64,
+    second: (f64, f64),
+    off: f64,
+    lean: f64,
+    turned: f64,
+    flip: bool,
+}
+
+/// What a box moves, by the parameter.
+#[derive(Clone, Copy, Debug)]
+enum Moves {
+    /// The second span along its line.
+    Second,
+    /// The second span's start alone, or its stop alone.
+    Start,
+    Stop,
+    /// Both lines along themselves.
+    Both,
+}
+
+impl Pair {
+    /// Whether the two share a run, `None` where they are refused, in each
+    /// order.
+    fn read<T: StoresFoot>(&self, moves: Moves, s: T, band: Band) -> [Option<bool>; 2] {
+        let (k, zero) = (T::from_f64, T::zero());
+        let (start, stop, both) = match moves {
+            Moves::Second => (s, s, zero),
+            Moves::Start => (s, zero, zero),
+            Moves::Stop => (zero, s, zero),
+            Moves::Both => (zero, zero, s),
+        };
+        let unit = |angle: f64, sign: f64| {
+            let (sin, cos) = angle.sin_cos();
+            let v = Vec3::new(k(sign * cos), k(sign * sin), zero);
+            UnitVec3::new(
+                v,
+                geom_core::test_support::StandIn::Reading,
+                Band::new(1e-9, 1e-8).unwrap(),
+            )
+            .unwrap()
+        };
+        let (sin, cos) = self.turned.sin_cos();
+        let along = unit(self.turned, 1.0);
+        let from = Point3::new(k(3.0), zero, zero) + along.get() * both;
+        let first = Curve3::line(from, along);
+        let sign = if self.flip { -1.0 } else { 1.0 };
+        let beside = from + Vec3::new(k(-sin * self.off), k(cos * self.off), zero);
+        let other = Curve3::line(beside, unit(self.turned + self.lean, sign));
+        let (lo, hi) = (k(self.second.0) + start, k(self.second.1) + stop);
+        let own = if self.flip {
+            (zero - hi, zero - lo)
+        } else {
+            (lo, hi)
+        };
+        let (a, b) = (
+            Span::new(&first, (zero, k(self.long))),
+            Span::new(&other, own),
+        );
+        [(&a, &b), (&b, &a)].map(|(p, q)| meet(p, q, band).ok().map(|m| m.shares_a_run()))
+    }
+
+    fn boxed(&self, moves: Moves, w: f64, sym: bool, band: Band) -> [Option<bool>; 2] {
+        let s = Interval::from_bounds(-w, w);
+        if !sym {
+            return self.read(moves, s, band);
+        }
+        let budget = SymBudget {
+            max_terms: 4096,
+            max_degree: 128,
+        };
+        let run = || {
+            let s = Sym::param_over(ParamSymbol::new(1), s, -w, w);
+            self.read(moves, s, band)
+        };
+        with_session_retry(budget, SymRules::shipped(), SymRetry::kept_atom(), run).0
+    }
+}
+
+/// **A short span of one line is one meeting wherever it ends**: `6.8 ε`
+/// long, `13.9 ε` from the other's start or its stop, or in its middle, and
+/// `12.5 ε` long it is a run there. Red where a run is looked for at a point
+/// halfway from the long one's end to the short one's, which can lie past it.
+#[test]
+fn a_short_span_of_a_line_is_read_alike_wherever_it_lies() {
+    for band in bands() {
+        let z = band.zero();
+        for (length, run) in [(6.8, false), (12.5, true)] {
+            for at in [13.9 * z, 16.0, 33.0 - (13.9 + length) * z] {
+                for flip in [false, true] {
+                    let pair = Pair {
+                        long: 33.0,
+                        second: (at, at + length * z),
+                        off: 0.0,
+                        lean: 0.0,
+                        turned: 0.0,
+                        flip,
+                    };
+                    let met = pair.read(Moves::Both, 0.0, band);
+                    assert_eq!(met, [Some(run); 2], "{pair:?}, {band:?}");
+                }
+            }
+        }
+    }
+}
+
+/// **An overlap is measured along both lines**, the line whose far end moves
+/// over a box first: `27 ε` of it at the still one's stop is a run, and all of
+/// a still one `5 ε` long is none. It is one number at every member, and
+/// measured from the end that moves it is as wide as the box. Red where it is
+/// read along the first line alone, or a length from above is the longer of
+/// the two. (The still line first can refuse over an interval, on how far the
+/// overlap's ends stand off the other line, and never says otherwise.)
+#[test]
+fn an_overlap_beside_an_end_that_moves_is_measured_from_the_other() {
+    let band = Band::new(1e-9, 1e-8).unwrap();
+    let past = (33.0, (33.0 - 27e-9, 33.024), Moves::Stop, true);
+    let inside = |moves| (5e-9, (-5.0, 7.0), moves, false);
+    for (long, second, moves, run) in [past, inside(Moves::Start), inside(Moves::Stop)] {
+        for flip in [false, true] {
+            let pair = Pair {
+                long,
+                second,
+                off: 0.0,
+                lean: 0.0,
+                turned: 0.0,
+                flip,
+            };
+            assert_eq!(pair.read(moves, 0.0, band), [Some(run); 2], "{pair:?}");
+            for sym in [false, true] {
+                let [still, moved] = pair.boxed(moves, 1e-3, sym, band);
+                assert_eq!(moved, Some(run), "{pair:?}, {moves:?}, sym {sym}");
+                assert_ne!(still, Some(!run), "{pair:?}, {moves:?}, sym {sym}");
+            }
+        }
+    }
+}
+
+/// **A length that its rounding leaves on either side of the escalation
+/// refuses**, though the ends answer: an overlap of the escalation itself.
+/// Red where it is read as no run.
+#[test]
+fn an_overlap_at_the_escalation_refuses() {
+    for band in bands() {
+        for flip in [false, true] {
+            let pair = Pair {
+                long: 33.0,
+                second: (33.0 - band.escalate(), 40.0),
+                off: 0.0,
+                lean: 0.0,
+                turned: 0.0,
+                flip,
+            };
+            let met = pair.read(Moves::Both, 0.0, band);
+            assert_eq!(met, [None; 2], "flip {flip}, {band:?}");
+        }
+    }
+}
+
+/// **What a box says of two lines is every member's answer**, however wide:
+/// spans drawn with their ends within a few bands of each other, their lines
+/// a part of the zero off each other, over boxes from a hundredth of the zero
+/// to `± 0.7`. Red where a length is claimed off the larger or the smaller of
+/// its two readings the wrong way round.
+#[test]
+fn what_a_box_says_of_two_lines_is_every_members_answer() {
+    let mut rng = fuzz::start("what_a_box_says_of_two_lines_is_every_members_answer");
+    let band = Band::new(1e-9, 1e-8).unwrap();
+    let z = band.zero();
+    for draw in 0..fuzz::scaled(300) {
+        let long = [0.02, 1.0, 5.0, 33.0][rng.below(4)];
+        let length = if rng.below(2) == 0 {
+            rng.range(0.5, 40.0) * z
+        } else {
+            rng.log_uniform(1e-3, 50.0)
+        };
+        let gap = rng.range(-30.0, 30.0) * z;
+        let lo = [long - length + gap, gap, long + gap, gap - length][rng.below(4)];
+        let across = [0.0, 0.0, 0.5, -0.5, 0.9];
+        let (off, end) = (across[rng.below(5)] * z, across[rng.below(5)] * z);
+        let pair = Pair {
+            long,
+            second: (lo, lo + length),
+            off,
+            lean: (end - off) / long.max(length).max(1.0),
+            turned: [0.0, 0.7, 2.1][rng.below(3)],
+            flip: rng.below(2) == 0,
+        };
+        let moves = [Moves::Second, Moves::Start, Moves::Stop, Moves::Both][rng.below(4)];
+        let w = match rng.below(3) {
+            0 => rng.range(0.1, 0.7),
+            _ => rng.log_uniform(0.01 * z, 1e-2),
+        };
+        // A span keeps its ends in order.
+        let w = match moves {
+            Moves::Start | Moves::Stop => w.min(0.4 * length),
+            Moves::Second | Moves::Both => w,
+        };
+        let said = pair.boxed(moves, w, draw % 6 == 0, band);
+        for i in -4..=4 {
+            let s = w * f64::from(i) / 4.0;
+            for (said, member) in said.iter().zip(pair.read(moves, s, band)) {
+                if let (Some(said), Some(member)) = (said, member) {
+                    assert_eq!(
+                        *said,
+                        member,
+                        "{pair:?}, {moves:?} by {w:e}, at {s:e}; {}",
+                        fuzz::replay()
+                    );
+                }
+            }
+        }
+    }
+}
