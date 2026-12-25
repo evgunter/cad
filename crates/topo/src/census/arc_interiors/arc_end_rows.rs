@@ -1376,7 +1376,7 @@ fn corners_of_boxed_directions_answer_as_their_members() {
             };
             let about = |x: f64| Interval::from_bounds(x - width, x + width);
             let boxed =
-                rays.map(|t| Vec3::new(about(t.cos()), about(t.sin()), Interval::from(0.0)));
+                rays.map(|t| Vec3::new(about(t.cos()), about(t.sin()), Interval::from_f64(0.0)));
             let Ok(said) = straight_corners(boxed) else {
                 continue;
             };
