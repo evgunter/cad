@@ -5256,6 +5256,15 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
             P::ContinuationTargetOffRay {
                 across: l(1e-3),
                 along: l(0.5),
+                target: profile::StraightTarget::Point,
+            },
+        ),
+        (
+            "ContinuationTargetOffRay(start)",
+            P::ContinuationTargetOffRay {
+                across: l(1e-3),
+                along: l(0.5),
+                target: profile::StraightTarget::Start,
             },
         ),
         (
@@ -5300,7 +5309,27 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
         ),
         ("ArcLegOnBoundArrival", P::ArcLegOnBoundArrival),
         ("SeamRetrimsArcFirstSide", P::SeamRetrimsArcFirstSide),
-        ("NonpositiveLeg", P::NonpositiveLeg { length: gl(-0.1) }),
+        (
+            "NonpositiveLeg",
+            P::NonpositiveLeg {
+                length: gl(-0.1),
+                target: None,
+            },
+        ),
+        (
+            "NonpositiveLeg(point)",
+            P::NonpositiveLeg {
+                length: l(-0.1),
+                target: Some(profile::StraightTarget::Point),
+            },
+        ),
+        (
+            "NonpositiveLeg(start)",
+            P::NonpositiveLeg {
+                length: l(-0.1),
+                target: Some(profile::StraightTarget::Start),
+            },
+        ),
         (
             "NonpositiveFilletRadius",
             P::NonpositiveFilletRadius { radius: gl(-0.1) },
@@ -5713,6 +5742,11 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
         (EscalatedAt::Door, Gate::PathCornerTurn),
         (EscalatedAt::StoredForm, Gate::VertexSeparation),
         (EscalatedAt::Door, Gate::PathJunctionTurn),
+        (EscalatedAt::Seam, Gate::PathJunctionTurn),
+        (
+            EscalatedAt::ClosingTarget,
+            Gate::PathContinuationTargetOffset,
+        ),
     ];
     let path: Vec<(String, P<f64>)> = path
         .into_iter()

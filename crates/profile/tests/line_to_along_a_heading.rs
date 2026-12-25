@@ -83,7 +83,7 @@ fn a_target_is_checked_against_a_written_heading() {
             assert_eq!(outcome(leg(q)), Ok(bits(q)), "{what}, {miss:e} off");
         }
         match leg(p(1.0 - 20.0 * k * eps, 2.0)) {
-            Err(PathError::ContinuationTargetOffRay { across, along }) => {
+            Err(PathError::ContinuationTargetOffRay { across, along, .. }) => {
                 let (across, along) = (crate::common::told(&across), crate::common::told(&along));
                 assert!((across - 20.0 * k * eps).abs() < eps, "{what}: {across:e}");
                 assert!((along - 2.0).abs() < 1e-9, "{what}: {along}");

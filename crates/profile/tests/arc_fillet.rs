@@ -831,8 +831,26 @@ fn an_already_tangent_corner_asks_for_the_tangent_construction_instead() {
         }
         other => panic!("expected NoCornerForFillet, got {other:?}"),
     }
-    // The recourse is the structural tangency, not a wider fillet.
-    assert!(err.to_string().contains(".tangent()"), "recourse: {err}");
+    // The recourse is the structural tangency, not a wider fillet, and it
+    // draws the same arc from the point where the carriers touch.
+    assert!(
+        err.to_string()
+            .contains("leave the fillet out and continue smoothly (`tangent`)"),
+        "recourse: {err}"
+    );
+    Open.at(Point2::new(0.0, 0.0))
+        .line_to(Point2::new(2.0, 0.0), Tol::witness())
+        .unwrap()
+        .tangent()
+        .arc_to(
+            Center {
+                c: Point2::new(2.0, 2.0),
+                winding: ArcSweep::Ccw,
+                p: Point2::new(4.0, 2.0),
+            },
+            Tol::witness(),
+        )
+        .expect("the smooth joint draws");
 }
 
 #[test]
