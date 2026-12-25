@@ -458,3 +458,15 @@ const THROUGH_1E6: &[(&str, &str)] = &[
 ];
 const THROUGH_1E9: &[(&str, &str)] = &[];
 const THROUGH_1E12: &[(&str, &str)] = &[];
+
+#[test]
+fn zz_debug() {
+    let tol = Tol::witness();
+    let cyl = cylinder(tol);
+    for (th, vx, vz, c) in [(3e-5, 1.0, 0.0, 50.0), (3e-4, -1.0, 1.0, -50.0)] {
+        let n = Vec3::new(0.0, 1.0, th);
+        let o = Point3::new(vx, 0.0, vz) + n / n.norm() * (c * tol.eps());
+        eprintln!("ZZ {:?}", cut(&cyl, o, n, tol).err());
+    }
+    panic!("shown");
+}
