@@ -200,9 +200,17 @@ impl Door {
         // nothing to add.
         if asked == Asked::Whole
             && let Some(count) = lists::member_count(doc, body)
-            && (0..count).all(|at| group::stand_elsewhere(doc, standing, body).contains(&at))
+            && let elsewhere = group::stand_elsewhere(doc, standing, body)
+            && (0..count).all(|at| elsewhere.contains(&at))
         {
             return already(node);
+        }
+        if let Some(at) = member
+            && let Some(copy) = group::repeated_in_world(doc, Some(product), body)
+                .into_iter()
+                .find_map(|(of, (copy, _))| (of == at).then_some(copy))
+        {
+            return already(doc.operation_of(copy).unwrap_or(node));
         }
         if doc.space_of(body) == Some(VarId::WORLD) {
             if !in_product(body) {
@@ -262,7 +270,11 @@ impl Door {
                 }
             };
         }
-        if let Some(at) = member
+        let shown = match asked {
+            Asked::Shown(at) => Some(at),
+            _ => member,
+        };
+        if let Some(at) = shown
             && let Some(copy) = group::world_body_of_member(doc, product, (body, at))
         {
             return if in_product(copy) {
@@ -271,7 +283,21 @@ impl Door {
                 Ok(Self::Add(copy))
             };
         }
-        let world_copies = world::world_copies_of_read(doc, &Operand::Var(body));
+        // A pattern of a family has more than an add of it asks for.
+        let count = lists::member_count(doc, body);
+        let mut world_copies = world::world_copies_of_read(doc, &Operand::Var(body));
+        world_copies.retain(|&copy| count.is_none() || lists::member_count(doc, copy) == count);
+        if let Some(at) = member
+            && let Some((_, (family, at))) = group::repeated_in_world(doc, None, body)
+                .into_iter()
+                .find(|(of, (copy, _))| *of == at && world_copies.contains(copy))
+        {
+            return Ok(Self::Member {
+                family,
+                at,
+                moves: None,
+            });
+        }
         if let Some(&copy) = world_copies.iter().find(|&&copy| in_product(copy)) {
             return if in_product(read) {
                 Ok(Self::Add(copy))
@@ -658,9 +684,12 @@ impl Bench {
                 }
             })
             .collect();
+        let mut taken = Vec::new();
         let copy = match door {
             Door::Add(copy) => copy,
             Door::IntoWorld { placement, copy } => {
+                // What has members of it here is read before it moves.
+                taken = group::elsewhere_keys(doc, &self.standing, copy);
                 self.write_into_world(run, placement)?;
                 // The product goes on reading the copy, or the piece of
                 // it, where it stands now.
@@ -690,7 +719,9 @@ impl Bench {
         // One the product did not hold leaves out what features took of it
         // before it came.
         product.extend(brought.map(|mut entry| {
-            let taken = group::elsewhere_keys(run.doc(), &self.standing, copy);
+            taken.extend(group::elsewhere_keys(run.doc(), &self.standing, copy));
+            taken.sort();
+            taken.dedup();
             entry.written = entry.written.leaving_out(&taken);
             entry
         }));
@@ -845,7 +876,7 @@ impl Bench {
         let way = Way::of(doc, &self.standing, read, body);
         // What is listed already is not what the press adds.
         let beside = match way {
-            Way::Back(..) | Way::Door(Asked::Member(_)) => {
+            Way::Back(..) | Way::Door(Asked::Member(_) | Asked::Whole) => {
                 group::beside_what_took(doc, &self.standing, read, body)
             }
             Way::Door(_) | Way::There(_) => String::new(),
@@ -1667,16 +1698,20 @@ impl Way {
         };
         let absent = listed.absent(doc, standing, asked);
         if absent.is_empty() {
-            return match doc.operation_of(read) {
-                Some(node) if listed.group().is_some() && listed.shows_none() => Self::There(node),
-                _ => Self::Door(Asked::AsListed),
+            return match (doc.operation_of(read), member) {
+                _ if listed.group().is_none() => Self::Door(Asked::AsListed),
+                (Some(node), _) if listed.shows_none() => Self::There(node),
+                (_, Some(at)) => Self::Door(Asked::Shown(at)),
+                (_, None) => Self::Door(Asked::AsListed),
             };
         }
         // A copy of the member that the product lists is that member.
         let copies = group::member_copies(doc, read).into_iter();
+        let repeated = group::repeated_in_world(doc, Some(&lists::of_the_product(doc)), read);
         let copy = copies
-            .filter(|&(_, at)| member == Some(at))
-            .find(|&(copy, _)| group::in_product(doc, copy).is_some())
+            .filter(|&(copy, _)| group::in_product(doc, copy).is_some())
+            .chain(repeated.into_iter().map(|(of, (copy, _))| (copy, of)))
+            .find(|&(_, at)| member == Some(at))
             .and_then(|(copy, _)| doc.operation_of(copy));
         match copy {
             Some(copy) => Self::There(copy),
@@ -1722,7 +1757,9 @@ fn put_back(
     relisted(run, list, read, |doc, entries, is_it| {
         let entries = (list, entries);
         let back = match asked {
-            Asked::Member(at) => lists::with_member(doc, entries, (read, at), is_it),
+            Asked::Member(at) | Asked::Shown(at) => {
+                lists::with_member(doc, entries, (read, at), is_it)
+            }
             Asked::Whole | Asked::AsListed => {
                 let less = listed.left_out_after(members);
                 lists::with_the_family(doc, entries, (read, &less), is_it)

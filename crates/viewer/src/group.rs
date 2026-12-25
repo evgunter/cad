@@ -50,6 +50,9 @@ pub enum Asked {
     Whole,
     /// The member at this place, and no other.
     Member(u32),
+    /// The member at this place, which a group's list shows already: every
+    /// member that the list shows stays as it is.
+    Shown(u32),
     /// What the lists have of it: a body that the product lists already,
     /// on its way into the world.
     AsListed,
@@ -255,7 +258,11 @@ impl Group {
                     || the_one_member(doc, list, body).is_none()
             })
             .collect();
-        let placed: Vec<(RecipeNodeId, Vec<VarId>)> = outermost(
+        let holds = |copy: &VarId| {
+            let mut held = product.iter();
+            held.any(|&held| crate::world::same_body(doc, held, *copy))
+        };
+        let mut placed: Vec<(RecipeNodeId, Vec<VarId>)> = outermost(
             doc,
             lists
                 .iter()
@@ -266,6 +273,13 @@ impl Group {
         .into_iter()
         .map(|list| (list, copies_in_world(doc, list)))
         .collect();
+        // Nothing holds the lists of one body together: the one that the
+        // product has answers for it.
+        if mated.len() < 2
+            && let Some(at) = (placed.iter()).position(|(_, copies)| copies.iter().any(holds))
+        {
+            placed = vec![placed.swap_remove(at)];
+        }
         if mated.len() < 2 && placed.is_empty() {
             return Ok(None);
         }
@@ -295,7 +309,9 @@ impl Group {
             .iter()
             .filter(|&&var| !now.holds(var) && !(var == body && has_it.is_some()))
             .flat_map(|&var| match asked {
-                Asked::Member(_) if var == body => one_asked(doc, standing, var, asked),
+                Asked::Member(_) | Asked::Shown(_) if var == body => {
+                    one_asked(doc, standing, var, asked)
+                }
                 _ => members_of(doc, standing, var, product),
             })
             .collect();
@@ -310,8 +326,14 @@ impl Group {
                 let of_each: Vec<Vec<RecipeNodeId>> = bodies
                     .into_iter()
                     .map(|var| {
+                        // A pattern of a family is no placement to copy a `⊔`.
+                        let repeats = |copy: &VarId| {
+                            crate::lists::is_a_family(doc, var)
+                                && crate::lists::is_a_family(doc, *copy)
+                        };
                         crate::world::world_copies_of_read(doc, &Operand::Var(var))
                             .into_iter()
+                            .filter(|copy| !repeats(copy))
                             .filter_map(|copy| doc.operation_of(copy))
                             .collect::<Vec<_>>()
                     })
@@ -331,11 +353,7 @@ impl Group {
                     several => return Err(apart(several.concat())),
                 }
             }
-            [(_, copies)] => match copies.iter().find(|&&copy| {
-                product
-                    .iter()
-                    .any(|&held| crate::world::same_body(doc, held, copy))
-            }) {
+            [(_, copies)] => match copies.iter().find(|&copy| holds(copy)) {
                 Some(&one) => InWorld::Copies {
                     one,
                     all: copies.clone(),
@@ -703,7 +721,7 @@ impl Listed {
                 let elsewhere = stand_elsewhere(doc, standing, self.of);
                 (0..*count).filter(|at| !elsewhere.contains(at)).collect()
             }
-            Asked::AsListed => BTreeSet::new(),
+            Asked::Shown(_) | Asked::AsListed => BTreeSet::new(),
         };
         absent.retain(|at| !shown.contains(at));
         absent
@@ -849,23 +867,27 @@ pub(crate) fn member_said(
     member_named_at(doc, var, crate::lists::member_at(doc, var, body?)?)
 }
 
-/// Where the member asked for is one that a feature still reads, what an add
-/// of it stands beside: " beside Chamfer". Empty for any other body.
+/// What an add of a family, or of the member `body` of it, stands beside: the
+/// features that still read that member, or every member (" beside Chamfer,
+/// which uses it"). A feature that reads some members is not beside the
+/// family, whose add leaves those out. Empty for any other body.
 pub(crate) fn beside_what_took(
     doc: &Doc<ProfileProgram>,
     standing: &RunStanding,
     var: VarId,
     body: Option<u32>,
 ) -> String {
-    let Some(at) = body.and_then(|body| crate::lists::member_at(doc, var, body)) else {
+    if !crate::lists::is_a_family(doc, var) {
         return String::new();
-    };
-    let own = takers(doc, standing, var)
-        .into_iter()
-        .filter(|(_, only)| only.as_ref().is_some_and(|only| only.contains(&at)));
+    }
+    let at = body.and_then(|body| crate::lists::member_at(doc, var, body));
+    let own = takers(doc, standing, var).into_iter().filter(|(_, only)| {
+        let reads = |only: &BTreeSet<u32>| at.is_some_and(|at| only.contains(&at));
+        only.as_ref().is_none_or(reads)
+    });
     let copies = member_copies(doc, var).into_iter();
     let copies = copies
-        .filter(|&(_, of)| of == at)
+        .filter(|&(_, of)| at == Some(of))
         .flat_map(|(copy, _)| takers(doc, standing, copy));
     let took: Vec<String> = own
         .chain(copies)
@@ -978,9 +1000,9 @@ struct AsNow {
     held: BTreeSet<VarId>,
     /// The `⊔`s met.
     lists: BTreeSet<RecipeNodeId>,
-    /// The member of a family that is asked for by itself: it stands beside
-    /// what a feature makes of it, which takes no place of its.
-    beside: Option<(VarId, u32)>,
+    /// The member of a family that is asked for by itself, or every one: it
+    /// stands beside what a feature makes of it, which takes no place of its.
+    beside: Option<(VarId, Option<u32>)>,
     listed: Vec<VarId>,
     replaced: Vec<Replaced>,
     rewrites: Vec<Rewrite>,
@@ -1022,11 +1044,12 @@ impl AsNow {
             let beside = (self.beside)
                 .filter(|&(family, _)| family == body)
                 .map(|(_, at)| at);
+            let stays = |body: u32| beside.is_some_and(|at| at.is_none_or(|at| at == body));
             let taken = takers.iter().any(|(_, only)| match (only, &shown) {
                 (Some(only), Some(shown)) => only
                     .iter()
-                    .any(|&body| shown.covers.covers(body) && beside != Some(body)),
-                (None, _) => beside.is_none() || beside != one,
+                    .any(|&body| shown.covers.covers(body) && !stays(body)),
+                (None, _) => beside != Some(None) && !one.is_some_and(stays),
                 (Some(_), None) => true,
             });
             // Another version of the body clicked, which takes its place.
@@ -1143,9 +1166,10 @@ pub fn lists_each_body_once(
 }
 
 /// [`AsNow::beside`] of an add of `asked` of the body `body`.
-fn beside(body: VarId, asked: Asked) -> Option<(VarId, u32)> {
+fn beside(body: VarId, asked: Asked) -> Option<(VarId, Option<u32>)> {
     match asked {
-        Asked::Member(at) => Some((body, at)),
+        Asked::Member(at) => Some((body, Some(at))),
+        Asked::Shown(_) => Some((body, None)),
         Asked::Whole | Asked::AsListed => None,
     }
 }
@@ -1709,7 +1733,7 @@ fn one_asked(
     var: VarId,
     asked: Asked,
 ) -> Vec<Member> {
-    let Asked::Member(at) = asked else {
+    let (Asked::Member(at) | Asked::Shown(at)) = asked else {
         return members_of(doc, standing, var, &[]);
     };
     let family = doc.operation_of(var);
@@ -1751,8 +1775,58 @@ pub(crate) fn member_copies(doc: &Doc<ProfileProgram>, var: VarId) -> Vec<(VarId
         .into_iter()
         .filter_map(|placement| {
             let copy = crate::world::world_copy(doc, placement)?;
-            Some((copy, crate::lists::member_copied(doc, var, placement)?))
+            // A pattern of one member is no copy of it alone.
+            let of = crate::lists::member_copied(doc, var, placement)?;
+            (!crate::lists::is_a_family(doc, copy)).then_some((copy, of))
         })
+        .collect()
+}
+
+/// **The members of the family `var` that a family of copies in the world has
+/// where they stand**, each by its place, with that family and the copy's
+/// place in it. A pattern of a family has each member at the first of its own
+/// index, and its other copies stand apart. Those that `product` lists, or
+/// every one where that is `None`.
+pub(crate) fn repeated_in_world(
+    doc: &Doc<ProfileProgram>,
+    product: Option<&[crate::lists::Entry]>,
+    var: VarId,
+) -> Vec<(u32, (VarId, u32))> {
+    let Some(family) = (doc.operation_of(doc.through_sources(var).read))
+        .filter(|_| crate::lists::is_a_family(doc, var))
+    else {
+        return Vec::new();
+    };
+    let own = (doc.members(family).and_then(|members| members.first()))
+        .map_or(0, |member| member.at.len());
+    let of_copy = |placement: RecipeNodeId| {
+        let copy = crate::world::world_copy(doc, placement)?;
+        let Some(Node::Place { source, .. }) = doc.node(placement) else {
+            return None;
+        };
+        let through = doc.through_sources(source.read);
+        let at = if source.is_indexed() {
+            &source.at[..]
+        } else {
+            &through.at[..]
+        };
+        let of = crate::world::members_read(doc, placement, family, at)?;
+        let shown = match product {
+            Some(product) => Some(listed_by(doc, product, copy)?.members?.1),
+            None => None,
+        };
+        let keys = crate::world::members_of(doc, placement)?;
+        let first = |key: &[i64]| key.iter().skip(own).all(|&at| at == 0);
+        let copies = (0u32..).zip(keys).zip(of);
+        let copies = copies.filter(move |((at, key), _)| {
+            first(key) && shown.as_ref().is_none_or(|shown| shown.contains(at))
+        });
+        Some(copies.map(move |((at, _), of)| (of, (copy, at))))
+    };
+    doc.placements_of_var(var)
+        .into_iter()
+        .filter_map(of_copy)
+        .flatten()
         .collect()
 }
 
@@ -1796,9 +1870,10 @@ pub(crate) fn members_taken(
 
 /// **The members of the family `var` that the product shows, or may, by
 /// another body**: those that a feature has taken alone
-/// ([`members_taken`]), and, of a family outside the world, those with a copy
-/// there that the product lists or a feature has taken. An add of the family
-/// leaves them out.
+/// ([`members_taken`]), those that a pattern of the family has in the product
+/// ([`repeated_in_world`]), and, of a family outside the world, those with a
+/// copy there that the product lists or a feature has taken. An add of the
+/// family leaves them out.
 pub(crate) fn stand_elsewhere(
     doc: &Doc<ProfileProgram>,
     standing: &RunStanding,
@@ -1813,6 +1888,9 @@ pub(crate) fn stand_elsewhere(
             || !takers(doc, standing, copy).is_empty()
     });
     out.extend(copies.map(|(_, at)| at));
+    let listed = crate::lists::of_the_product(doc);
+    let repeated = repeated_in_world(doc, Some(&listed), var).into_iter();
+    out.extend(repeated.map(|(at, _)| at));
     out
 }
 

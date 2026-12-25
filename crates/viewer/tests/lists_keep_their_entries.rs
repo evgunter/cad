@@ -1214,11 +1214,9 @@ fn a_member_with_a_copy_in_the_world_stands_for_itself_alone() {
     }
 }
 
-/// **What one press left does not come in by another**: of a pattern that
-/// its own space reads, one member is added and taken out, and another one
-/// added. Red if the first comes back too, or the union that uses it.
-#[test]
-fn a_member_added_after_another_was_taken_out_comes_alone() {
+/// A pattern of three whose own space reads it: member 0 is united there with
+/// a body of its size. The product is empty.
+fn used_in_its_space() -> (Doc<ProfileProgram>, RecipeNodeId) {
     let tol = Tol::witness();
     let mut session = common::inline_without_door(Doc::empty_derived("apart", tol), tol);
     let a = common::xy_box_in(&mut session, A);
@@ -1236,7 +1234,16 @@ fn a_member_added_after_another_was_taken_out_comes_alone() {
         BooleanSpec::Union(vec![member(xs, 0), tool.into()]),
     );
     session_insert(&mut session, union);
-    let start = session.committed_doc().clone();
+    (session.committed_doc().clone(), xs)
+}
+
+/// **What one press left does not come in by another**: of a pattern that
+/// its own space reads, one member is added and taken out, and another one
+/// added. Red if the first comes back too, or the union that uses it.
+#[test]
+fn a_member_added_after_another_was_taken_out_comes_alone() {
+    let tol = Tol::witness();
+    let (start, xs) = used_in_its_space();
     for (first, then) in [(0, Some(1)), (1, Some(2)), (2, Some(2)), (1, None)] {
         let mut session = common::inline_without_door(start.clone(), tol);
         session.pump();
@@ -1262,6 +1269,108 @@ fn a_member_added_after_another_was_taken_out_comes_alone() {
         assert_eq!(members_in(&session, xs, 3), want, "{first}, {then:?}");
         let shown = product_volume(&session, "then");
         assert!(near(shown, want.len() as f64 * volume(A)), "{shown}");
+    }
+}
+
+/// **An add of what is in the product is held as that, and moves nothing**,
+/// also where a feature uses a member that is in it, or the world still has
+/// the copy that an earlier press made of one member. Red if it brings the
+/// union in place of member 0, or says that mated bodies stand apart.
+#[test]
+fn an_add_of_a_member_that_is_in_is_held() {
+    let (start, xs) = used_in_its_space();
+    let add = |body| SessionOp::AddToProduct { node: xs, body };
+    let take = |body| SessionOp::TakeFromProduct { node: xs, body };
+    let (one, two) = (Some(1), Some(2));
+    for (presses, held) in [
+        (vec![add(None), add(Some(0))], vec![Some(0), one, two]),
+        (vec![add(Some(0))], vec![Some(0)]),
+        (
+            vec![add(one), take(one), add(two), add(one)],
+            vec![one, two, None],
+        ),
+    ] {
+        let mut session = common::inline_without_door(start.clone(), Tol::witness());
+        session.pump();
+        for press in presses {
+            lands(&mut session, press, "a press");
+        }
+        let stood = session.committed_doc().clone();
+        for body in held {
+            let why = add_held(&mut session, xs, body).expect("it is in");
+            assert!(why.ends_with("in the product already"), "{body:?}: {why}");
+            assert!(session.perform(add(body)).refusal.is_some());
+            assert!(session.committed_doc().bit_eq(&stood), "{body:?}");
+        }
+    }
+}
+
+/// **A pattern of a pattern has the first one's members**, each where it
+/// stands, and so has a copy of each member: what the product has of either
+/// is not added again. Of a grid with one body in the product, the members
+/// that it does not show come in. Red if a member is in the product twice.
+#[test]
+fn a_grid_has_the_members_of_its_row() {
+    let tol = Tol::witness();
+    let mut session = common::inline_without_door(Doc::empty_derived("grid", tol), tol);
+    let a = common::xy_box_in(&mut session, A);
+    let xs = session_insert(&mut session, row(a.into(), TargetAxis::X, 3, STEP));
+    session.pump();
+    let each = placed_each(session.committed_doc(), xs);
+    let each = (each.clone(), *each.ids().last().expect("the copies"));
+    let grid = session_insert(&mut session, row(xs.into(), TargetAxis::Y, 2, STEP));
+    let grid = (session.committed_doc().clone(), grid);
+    let add = |node, body| SessionOp::AddToProduct { node, body };
+    // The body of the grid that comes in, the members that it shows, and how
+    // many bodies there are once the row is added.
+    for (what, (doc, of), first, has, then) in [
+        ("grid", &grid, None, vec![0, 1, 2], 6.0),
+        ("its body [2, 0]", &grid, Some(4), vec![2], 3.0),
+        ("its body [2, 1]", &grid, Some(5), vec![], 4.0),
+        ("copies", &each, None, vec![0, 1, 2], 3.0),
+    ] {
+        let mut session = common::inline_without_door(doc.clone(), tol);
+        session.pump();
+        lands(&mut session, add(*of, first), what);
+        for at in 0..3 {
+            let why = add_held(&mut session, xs, Some(at));
+            assert_eq!(why.is_some(), has.contains(&at), "{what}: {at}: {why:?}");
+        }
+        let why = add_held(&mut session, xs, None);
+        assert_eq!(why.is_some(), has.len() == 3, "{what}: {why:?}");
+        if why.is_none() {
+            lands(&mut session, add(xs, None), what);
+        }
+        let shown = product_volume(&session, what);
+        assert!(near(shown, then * volume(A)), "{what}: {shown}");
+    }
+    // One member asked for, of copies that the product does not have.
+    let mut session = common::inline_without_door(each.0, tol);
+    session.pump();
+    lands(&mut session, add(xs, Some(1)), "one copy");
+    let shown = product_volume(&session, "one copy");
+    assert!(near(shown, volume(A)), "one copy: {shown}");
+}
+
+/// **An add of a pattern beside a union that reads all of it says so**, of
+/// one member and of the whole. Red if the button leaves the union out.
+#[test]
+fn an_add_of_a_used_pattern_says_what_it_stands_beside() {
+    let stage = stage();
+    let xs = stage.family;
+    let mut session = making(&stage.doc, xs.into());
+    let union = combine(
+        &session,
+        BooleanSpec::Union(vec![BodyRead::plain(xs), stage.b.into()]),
+    );
+    session_insert(&mut session, union);
+    session.pump();
+    for body in [None, Some(1)] {
+        let label = add_label(&mut session, xs, body);
+        assert!(
+            label.ends_with("to the product beside Union, which uses it"),
+            "{label}"
+        );
     }
 }
 
