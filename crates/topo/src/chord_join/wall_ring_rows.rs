@@ -24,22 +24,13 @@ fn at(u: f64, v: f64) -> Point3<f64> {
     Point3::new(u.cos(), u.sin(), v)
 }
 
-/// [`path_ring_side`] of `ring` against `newf`'s outer, walled off
-/// `oldf`, on `oldf`'s surface.
+/// [`path_ring_side`] of `ring` against `newf`'s outer.
 pub(super) fn wall_side(
     body: &Body<f64>,
-    (oldf, newf): (FaceKey, FaceKey),
+    newf: FaceKey,
     ring: LoopKey,
 ) -> Result<RingSide, JoinError> {
-    let surface = body.proven_face(oldf).surface().unwrap().clone();
-    let quadric = Quadric::of(&surface).unwrap();
-    path_ring_side(
-        body,
-        (&surface, &crate::ring_path::Carrier::Quadric(quadric)),
-        (oldf, newf),
-        ring,
-        band(),
-    )
+    path_ring_side(body, newf, ring, band())
 }
 
 /// The unit wall `[u0, u1] × [0, 1]` holding the island
@@ -101,7 +92,7 @@ fn a_vertex_at_a_run_vertexs_azimuth_reads_its_side() {
     ] {
         let ring = ring_at(&mut body, face, at(0.75, v), &[]);
         assert_eq!(
-            wall_side(&body, (face, run), ring).unwrap(),
+            wall_side(&body, run, ring).unwrap(),
             want,
             "the ring vertex at (0.75, {v})"
         );
@@ -128,7 +119,7 @@ fn a_ring_vertex_on_the_run_says_nothing() {
     ] {
         let ring = ring_at(&mut body, face, at(u, v), &[]);
         assert_eq!(
-            wall_side(&body, (face, run), ring).unwrap(),
+            wall_side(&body, run, ring).unwrap(),
             want,
             "the ring vertex at ({u}, {v})"
         );
@@ -202,7 +193,7 @@ fn a_ring_vertex_aligned_with_run_vertices_reads_its_side() {
     ] {
         let ring = ring_at(&mut body, face, at(u, v), &[]);
         assert_eq!(
-            wall_side(&body, (face, run), ring).unwrap(),
+            wall_side(&body, run, ring).unwrap(),
             want,
             "the ring vertex at ({u}, {v})"
         );
@@ -302,14 +293,14 @@ fn a_vertex_on_a_run_arcs_plane_off_the_arc_reads_its_side() {
     for (u, h) in [(1.2, 0.7), (0.3, 0.7), (1.2, 0.3), (0.3, 0.3)] {
         let ring = ring_at(&mut body, face, at(u, tilted(h, u)), &[]);
         assert_eq!(
-            wall_side(&body, (face, run), ring).unwrap(),
+            wall_side(&body, run, ring).unwrap(),
             RingSide::Out,
             "the ring vertex at azimuth {u} on the plane through height {h}"
         );
     }
     let ring = ring_at(&mut body, face, at(0.75, tilted(0.5, 0.75)), &[]);
     assert_eq!(
-        wall_side(&body, (face, run), ring).unwrap(),
+        wall_side(&body, run, ring).unwrap(),
         RingSide::In,
         "the ring vertex inside the island"
     );
@@ -338,7 +329,7 @@ fn a_run_along_the_seam_twice_reads_through_it() {
         ] {
             let ring = ring_at(&mut body, oldf, at(du, v), &[]);
             assert_eq!(
-                wall_side(&body, (oldf, newf), ring).unwrap(),
+                wall_side(&body, newf, ring).unwrap(),
                 want,
                 "the ring vertex at ({du:e}, {v})"
             );
@@ -347,7 +338,7 @@ fn a_run_along_the_seam_twice_reads_through_it() {
     for u in [1e-3, tau - 1e-3, 0.5 * tau, 3.0] {
         let ring = ring_at(&mut body, oldf, at(u, 0.5), &[]);
         assert_eq!(
-            wall_side(&body, (oldf, newf), ring).unwrap(),
+            wall_side(&body, newf, ring).unwrap(),
             RingSide::In,
             "the ring vertex at ({u}, 0.5)"
         );
@@ -405,7 +396,7 @@ fn random_wall_patches_re_home_as_membership_says() {
                 .min((v - v1).abs());
             let inside = (w >= tau || du < w) && v > v0 && v < v1;
             let ring = ring_at(&mut body, oldf, at(u, v), &[]);
-            match wall_side(&body, (oldf, newf), ring) {
+            match wall_side(&body, newf, ring) {
                 Ok(s @ (RingSide::In | RingSide::Out))
                     if (s == RingSide::In) != inside && margin > 1e-9 =>
                 {
