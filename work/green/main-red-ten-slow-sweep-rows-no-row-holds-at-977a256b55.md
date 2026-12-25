@@ -28,4 +28,4 @@ SCALAR's orchestrator read this far and no further than each panic.
 
 - Two more were in the table and are mended: the ball through a conical
   hole's apex, whose row was out of date (PR 11082), and the barrel bossed at
-  its rim and shaved, which the kernel refused (PR PRNUM).
+  its rim and shaved, which the kernel refused (PR 11095).
