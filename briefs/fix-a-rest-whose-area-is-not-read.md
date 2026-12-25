@@ -39,3 +39,11 @@ The base's two missing entries in the boss table (the pair alone leaves 8 findin
 ## Runs
 
 `topo`, `sweep` and `editor-core` fast sets on the merged head, the review's five probes, the new rows at the three ε, clippy, the gates, the doc gate. The sets once, at the end.
+
+## Added 16:22Z: the reviewer's mutants (addendum at the end of the report)
+
+**Before the merge.** No row holds the second half of the mend: with every refusal of `opposed_area` read as `NoArea`, or with `report_unread_rests` doing nothing, 954 rows stay green, though that silence is the P0 itself. The reviewer has a row compiling (two line-bounded seats, 206 sides together, lapping by five ε: `CensusUnsupported` on the pair, with `WitnessSegmentCapExceeded`). If it works it comes on `scalar/review-a-rest-whose-area`; take it. If it does not, write one: a pair that no reading answers must be a finding. It is red under both mutants.
+
+Its fixture's lap goes with ε. See that it says the same at 1e-6 and at 1.37e-12.
+
+**Of the four small ones**, two only double a finding and need nothing. For the swapped order in `rests_over_area` and for `carrier_agreement` in `shares_a_point_along`: a row if a case is at hand, else a line at the code that says what it is there for.

@@ -86,3 +86,27 @@ Exercised: Q2 to Q7. Not Q1 in depth, nor Q8.
 ## Not executed
 
 Mutants (building now), STEP round trip, text on a face, an island in a hole, the fillet carry, the largest fast-set assembly's time, clippy, the gates, and any slow row.
+
+# Addendum to PR 11106's review: the mutants
+
+Run on 867 `topo` tests (names holding census, tier3, chart_region, rest) and 87 `sweep` tests (census, contact, asm, the arc seat, boss and contfp files), at eps 1e-9. That is not the whole fast set, and `editor-core` was not run. Unmutated, all pass.
+
+| Mutant | Result |
+|---|---|
+| `opposed_area`: every refusal reads as `NoArea` (the P0's own silence for an unread pair) | **survives** |
+| `report_unread_rests` does nothing | **survives** |
+| its skip of a recorded pair removed | survives |
+| `names_faces` always false | survives |
+| `rests_over_area`: the swapped order removed | survives |
+| `shares_a_point_along`: `carrier_agreement` not asked | survives |
+| the witness reading removed | killed, 11 rows |
+| `opposed_area`: `Ok(false)` reads as unread | killed, 17 |
+| `InsideBoth` asks one face only | killed, 7, none of them on a rest |
+| `opposed_area`: `Ok(true)` reads as shared | killed, 1 (`pass_5_reports_a_shallow_run_as_an_overlap`) |
+| `seat_meetings` removed | killed, 1 (`a_pair_decided_to_meet_is_asked_no_gap`) |
+
+**Finding 5 goes up to MAJOR, DEMONSTRATED (sure for the tests named above).** The mend has two halves: a rest is recorded by a witness, or it is a finding. No row I ran holds the second half. If the unread pair were dropped again, as on main, all 954 tests would stay green. The code is right today: the probe's shape `n` shows the finding on the head and not on the base.
+
+I have written a row for it and it is compiling now: two line-bounded seats, 206 sides together, lapping by five eps, asserting `CensusUnsupported` on the pair with `WitnessSegmentCapExceeded`. If it passes, and goes red under the first two mutants, I will push it to `scalar/review-a-rest-whose-area` and send one line. Until then treat it as untested.
+
+The other four survivors are MINOR. The two about skipping cover only a doubled finding. `carrier_agreement` is a premise of the witness's proof, so a row where it alone refuses is worth having if one can be built. I did not look for one.
