@@ -562,6 +562,14 @@ impl<T: Decide> Period<T> {
     /// outside the log (`docs/predicate-dimension-audit.md` row F31, a
     /// renaming between copies equal modulo a period).
     ///
+    /// **Over an enclosure the answer is a name, and not every member's own
+    /// copy.** One `k` renames the whole box, so where the box is astride the
+    /// mark, part of it lies more than half a period from `reference`: the
+    /// bound above holds of a point, and of a box clear of the marks. A run
+    /// or a length read off the difference is then one that a member may not
+    /// have. Where the shorter way round is what is asked, it ends at
+    /// [`Period::beside`].
+    ///
     /// **A span's middle as the reference** (the argument the sites that
     /// rename a parameter onto a span and read it only against the span's
     /// ends cite). A parameter inside the span lies within half the span
