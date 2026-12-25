@@ -150,6 +150,11 @@ fn rows<T: Decide>(label: &str, at: impl Fn(f64) -> T, zero: impl Fn() -> T) {
                 &verdict_of(Margin::metered(lifted(r), InfSpeed::new(at(scale)))),
                 &format!("metered_bound, {what}"),
             );
+            decides_as(
+                &verdict_of(Margin::metered_sup_at(at(r), SupSpeed::new(scale))),
+                &verdict_of(Margin::metered_sup(at(r), SupSpeed::new(lifted(scale)))),
+                &format!("metered_sup_at, {what}"),
+            );
         }
         ends_decide_as(
             target,
@@ -186,6 +191,11 @@ fn rows<T: Decide>(label: &str, at: impl Fn(f64) -> T, zero: impl Fn() -> T) {
             &verdict_of(Margin::metered_bound(b, InfSpeed::new(zero()))),
             &verdict_of(Margin::metered(lifted(b), InfSpeed::new(zero()))),
             &format!("metered_bound, {what}"),
+        );
+        decides_as(
+            &verdict_of(Margin::metered_sup_at(zero(), SupSpeed::new(b))),
+            &verdict_of(Margin::metered_sup(zero(), SupSpeed::new(lifted(b)))),
+            &format!("metered_sup_at, {what}"),
         );
         decides_as(
             &verdict_of(Margin::<T>::between(b, b)),

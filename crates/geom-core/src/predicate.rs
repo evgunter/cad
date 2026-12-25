@@ -1746,6 +1746,12 @@ impl<T: crate::real::Real> Margin<T> {
         Self::plain(rate.to_meters(span))
     }
 
+    /// Door: [`Margin::metered_sup`] at a **rate read as an `f64` bound**
+    /// (a spline chart's sup stretch): `span · rate`.
+    pub fn metered_sup_at(span: T, rate: SupSpeed<f64>) -> Margin<T, Allowance> {
+        Self::with(span, Term::Scale(rate.0))
+    }
+
     /// Norm door (3-vector form): the Euclidean norm of a
     /// metre-component vector — computes `v.norm()`. The dimensional
     /// argument: each component of `v` is a length (a point difference,
