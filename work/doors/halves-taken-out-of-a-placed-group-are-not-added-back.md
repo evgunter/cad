@@ -2,10 +2,12 @@
 id: halves-taken-out-of-a-placed-group-are-not-added-back
 kind: issue
 title: Halves taken out of a placed group one by one cannot be added back once none of that half is left
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
+closed: 2026-12-25
+pr: 11186
 ---
 
 Found in the last look at PR 11039. Split each member of a pattern, and place a group that lists the halves. Take the upper halves out of the group one by one. Once none is left, "Add to the product" on one of them is refused: it is several bodies, and is to be united into one body first. So what was taken out cannot be put back but by undo.
