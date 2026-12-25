@@ -830,14 +830,19 @@ impl Fused {
                 Self::volume(&ev, self.by_union),
             );
             assert!((got - want).abs() < 1e-9, "{at}: {got} against {want}");
-            let body = body_of(&ev, self.cut);
-            fixture::table(&ev, self.cut)
-                .iter()
-                .map(|(name, entry)| (name.clone(), corners(&body, entry)))
-                .collect::<BTreeMap<_, _>>()
+            self.placed_names(&ev)
         });
         assert_eq!(names, turned, "{at}: the names follow the parts' order");
         names
+    }
+
+    /// Each name of the cut and where the cells it names stand.
+    fn placed_names(&self, ev: &Evaluation<f64>) -> BTreeMap<StableName, BTreeSet<String>> {
+        let body = body_of(ev, self.cut);
+        fixture::table(ev, self.cut)
+            .iter()
+            .map(|(name, entry)| (name.clone(), corners(&body, entry)))
+            .collect()
     }
 
     /// Why the cut refuses in each order of the parts.
@@ -1130,7 +1135,7 @@ fn an_edge_the_fusing_joined_builds_or_refuses_by_name_in_every_order() {
                 &EvalOptions::default(),
             );
             let Some(refused) = ev.node_error(cut.cut) else {
-                tables.push(fixture::table(&ev, cut.cut).clone());
+                tables.push(cut.placed_names(&ev));
                 continue;
             };
             let why = refused.kind.to_string();
@@ -2519,3 +2524,6 @@ fn inside_an_uncensused_arrival_the_census_confirms_its_records() {
         "the touch is the union's row, reported at the union alone: {report}"
     );
 }
+
+#[path = "zz_fused.rs"]
+mod zz_fused;
