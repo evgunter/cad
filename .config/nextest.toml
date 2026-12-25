@@ -4116,11 +4116,29 @@ failure-output = "immediate-final"
 #    2.60 s  geom-brep contact::tests::arc_rim_rows::a_class_of_two_walls_along_an_arc_holds_about_it
 #    3.06 s  editor-core::all a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval::a_block_flush_on_a_still_one_certifies_over_its_side_moving
 #    1.29 s  editor-core::all a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval::a_flush_union_certifies_over_a_corner_moving_along_its_edge
-# An edge join over a box (this box, the gate's build, the suite's own run):
+# An edge join over a box, and rows of the files that an edge's carrier's type
+# reached (this box, the gate's build, alone, scaled):
 #   80    s  sweep::all an_edge_join_over_a_box_joins_by_what_its_witness_joins_by::a_cut_that_touches_a_rim_leaves_one_record_over_a_box
+#    0.7  s  sweep::all an_edge_join_over_a_box_joins_by_what_its_witness_joins_by::a_split_spline_edge_joins_back_over_a_box
+#    0.55 s  sweep::all one_region_rows::torus_windows_a_hair_apart_in_tube_angle_validate_at_the_certified_scalar
+#    0.30 s  sweep::all curved_mergedoor::consumed_side_of_the_pair_leaves_only_period_closures
+#    0.26 s  sweep::all shell_curved_mouth::a_cap_whose_rim_passes_through_a_pole_opens_to_a_seamed_band
+#    0.25 s  sweep::all reach_split_gate_per_face::a_plane_clear_of_a_sphere_or_torus_face_splits_the_body
+#    0.50 s  topo pcurves::measured_line_rows::a_line_off_its_carrier_between_the_probed_points_gives_way_at_interval
+#    0.33 s  topo clearance::extent_rows::a_row_that_ends_past_its_neighbours_line_is_read_up_to_it
+#    0.28 s  topo planar_turn_rows::spline_slit_dual
+#    0.30 s  topo::all a_slit_tip_at_a_cone_apex_reads_its_full_turn::a_split_through_the_apex_reversed_or_near_the_slit_builds
+#    0.31 s  geom-brep contact::tests::arc_rim_rows::a_touch_along_an_arc_is_proved_over_a_wide_box
+#    0.27 s  geom-brep edge_nurbs::tests::the_wall_grid_encloses_the_exact_refined_net
+#    0.27 s  geom-brep pair_section::spline_implicit::faces::rows::a_hard_loop_across_a_seam_reports_the_seam
+#    0.26 s  geom-brep::all analytic_rung3_certificate::a_rational_carriers_tube_reads_its_whole_net
 default-filter = """
 not (
-  (binary_id(sweep::all) & test(=an_edge_join_over_a_box_joins_by_what_its_witness_joins_by::a_cut_that_touches_a_rim_leaves_one_record_over_a_box)) |
+  (binary_id(topo) & (test(=pcurves::measured_line_rows::a_line_off_its_carrier_between_the_probed_points_gives_way_at_interval) | test(=clearance::extent_rows::a_row_that_ends_past_its_neighbours_line_is_read_up_to_it) | test(=planar_turn_rows::spline_slit_dual))) |
+  (binary_id(topo::all) & test(=a_slit_tip_at_a_cone_apex_reads_its_full_turn::a_split_through_the_apex_reversed_or_near_the_slit_builds)) |
+  (binary_id(geom-brep) & (test(=contact::tests::arc_rim_rows::a_touch_along_an_arc_is_proved_over_a_wide_box) | test(=edge_nurbs::tests::the_wall_grid_encloses_the_exact_refined_net) | test(=pair_section::spline_implicit::faces::rows::a_hard_loop_across_a_seam_reports_the_seam))) |
+  (binary_id(geom-brep::all) & test(=analytic_rung3_certificate::a_rational_carriers_tube_reads_its_whole_net)) |
+  (binary_id(sweep::all) & (test(=an_edge_join_over_a_box_joins_by_what_its_witness_joins_by::a_cut_that_touches_a_rim_leaves_one_record_over_a_box) | test(=an_edge_join_over_a_box_joins_by_what_its_witness_joins_by::a_split_spline_edge_joins_back_over_a_box) | test(=one_region_rows::torus_windows_a_hair_apart_in_tube_angle_validate_at_the_certified_scalar) | test(=curved_mergedoor::consumed_side_of_the_pair_leaves_only_period_closures) | test(=shell_curved_mouth::a_cap_whose_rim_passes_through_a_pole_opens_to_a_seamed_band) | test(=reach_split_gate_per_face::a_plane_clear_of_a_sphere_or_torus_face_splits_the_body))) |
   (binary_id(topo) & (test(=boolean::carrier_touch::off_face_question_rows::a_ball_clear_of_a_boundary_records_what_every_member_records) | test(=boolean::carrier_touch::off_face_question_rows::an_edges_touches_off_a_face_record_what_every_member_records) | test(=boolean::sectors::sector_overlap_rows::a_corner_overlap_records_what_every_member_records) | test(=boolean::sectors::sector_overlap_rows::a_crescent_records_what_every_member_records) | test(=ladder_site_rows::a_loops_one_circle_records_what_every_member_records) | test(=ladder_site_rows::a_loops_plane_records_what_every_member_records) | test(=ladder_site_rows::a_polygons_boundary_pass_records_what_every_member_records) | test(=ladder_site_rows::a_solids_boundary_pass_records_what_every_member_records) | test(=ladder_site_rows::a_walls_edges_record_what_every_member_records) | test(=ladder_site_rows::two_faces_common_rim_records_what_every_member_records) | test(=shell::side_turn_rows::a_slits_sides_record_what_every_member_records) | test(=solid_contain::near_rows::a_point_near_a_spline_face_records_what_every_member_records))) |
   (binary_id(geom-brep) & test(=props::quad::trimmed::tests::a_corner_a_rounding_off_the_chart_is_held_to_it)) |
   (binary_id(sweep::all) & test(=a_fitted_trim_a_rounding_off_its_wall_keeps_its_area::a_turned_loft_and_a_box_split_its_volume)) |

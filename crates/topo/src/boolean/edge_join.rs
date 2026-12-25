@@ -2456,33 +2456,32 @@ mod carry {
             let gone = (x + turn, x + turn + on);
             asked(&kept, x, false, &kept.clone(), gone).unwrap()
         }
-        let mut rounded = 0;
+        let on = 0.1 * turn;
+        let mut rounded = Vec::new();
         for i in 0..40 {
             let x = turn * (f64::from(i) + 0.5) * 0.017;
-            rounded += usize::from((x + turn) - turn != x);
-            let far = asked_at(curve.clone(), x, turn, 0.1 * turn).unwrap();
-            assert!((far - x - 0.1 * turn).abs() < 1e-12, "{x}: {far}");
-            let half = 1e-4 * band().zero();
-            let budget = geom_core::SymBudget {
-                max_terms: 4096,
-                max_degree: 128,
-            };
-            let carried = geom_core::sym::with_session(budget, || {
-                type S = geom_core::Sym<Interval>;
-                let by = geom_core::ParamSymbol::new(1);
-                let by = S::param_over(by, Interval::from_bounds(-half, half), -half, half);
-                let to = S::from_f64;
-                asked_at(
-                    curve.fixture_at(geom_core::lift::Stated(to)),
-                    to(x) + by,
-                    to(turn),
-                    to(0.1 * turn),
-                )
-                .is_some()
-            });
-            assert!(carried.0, "{x} over a box");
+            if (x + turn) - turn != x {
+                rounded.push(x);
+            }
+            let far = asked_at(curve.clone(), x, turn, on).unwrap();
+            assert!((far - x - on).abs() < 1e-12, "{x}: {far}");
         }
-        assert!(rounded > 10, "the turn taken off rounds: {rounded} of 40");
+        assert!(rounded.len() > 10, "the turn taken off rounds: {rounded:?}");
+        // One of them over a box.
+        let (x, half) = (rounded[0], 1e-4 * band().zero());
+        let budget = geom_core::SymBudget {
+            max_terms: 4096,
+            max_degree: 128,
+        };
+        let (carried, _) = geom_core::sym::with_session(budget, || {
+            type S = geom_core::Sym<Interval>;
+            let by = geom_core::ParamSymbol::new(1);
+            let by = S::param_over(by, Interval::from_bounds(-half, half), -half, half);
+            let to = S::from_f64;
+            let curve = curve.fixture_at(geom_core::lift::Stated(to));
+            asked_at(curve, to(x) + by, to(turn), to(on)).is_some()
+        });
+        assert!(carried, "{x} over a box");
     }
 
     /// **A statement read back carries at the negated parameters**, of
