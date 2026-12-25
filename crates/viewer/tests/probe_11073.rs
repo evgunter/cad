@@ -256,3 +256,18 @@ fn v6_a_shell_of_each_over_rows() {
     }
     println!("v6 after {:?} = {}", said(&session, None), boxes(&session));
 }
+
+/// One member put back beside a row that stays left out.
+#[test]
+fn v7_one_put_back_beside_a_row_left_out() {
+    let tol = Tol::witness();
+    let (session, _, grid, list) = patterned(|f| vec![one(f, &[1])]);
+    let key = |at: &[i64]| at.iter().map(|&i| Formula::count(i)).collect::<Vec<_>>();
+    let entry = Spell::less(BodyRead::plain(Operand::from(grid)), vec![key(&[0]), key(&[1, 0])]);
+    let edit = DocEdit::SetMembers { node: list, members: Bodies::Spelled(vec![entry]) };
+    let doc = pncad::document::apply(session.committed_doc(), &edit, tol).expect("entries").doc;
+    let mut session = session_of(doc);
+    println!("v7 before: {:?} = {}", said(&session, None), boxes(&session));
+    act(&mut session, SessionOp::AddToProduct { node: grid, body: Some(2) });
+    println!("v7 (1,0) back (want 4): {:?} = {}", said(&session, None), boxes(&session));
+}
