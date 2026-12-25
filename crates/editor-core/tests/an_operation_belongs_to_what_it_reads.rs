@@ -351,10 +351,11 @@ fn a_part_that_is_being_built_holds_only_its_instances() {
         };
         let settled = Mutex::new(Some(settled));
         let seen = move |run: &Underway<f64>| {
-            if run.owed(beside).is_none() && run.owed(instance).is_some() {
-                if let Some(settled) = settled.lock().unwrap().take() {
-                    settled.send(()).unwrap();
-                }
+            if run.owed(beside).is_none()
+                && run.owed(instance).is_some()
+                && let Some(settled) = settled.lock().unwrap().take()
+            {
+                settled.send(()).unwrap();
             }
         };
         let of = (&kept, RunOf::Committed);
