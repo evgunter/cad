@@ -219,7 +219,7 @@ fn stated<T: geom_core::Certifies>(place: Place, lanes: Lanes<T>) -> Result<(), 
     let ends = (carrier.eval(c(0.0)), carrier.eval(c(1.0)));
     let spec = EdgeCurveSpec {
         description: EdgeDescriptionSpec::chart_image(key, column()),
-        carrier,
+        carrier: crate::StatedCurve::new(carrier),
         param_start: c(0.0),
         param_end: c(1.0),
     };
