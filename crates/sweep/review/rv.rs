@@ -20,12 +20,23 @@ impl Rng {
         z = (z ^ (z >> 27)).wrapping_mul(0x94D049BB133111EB);
         ((z ^ (z >> 31)) >> 11) as f64 / (1u64 << 53) as f64
     }
-    fn r(&mut self, a: f64, b: f64) -> f64 { a + (b - a) * self.u() }
-    fn log(&mut self, a: f64, b: f64) -> f64 { (self.r(a.ln(), b.ln())).exp() }
-    fn b(&mut self) -> bool { self.u() < 0.5 }
+    fn r(&mut self, a: f64, b: f64) -> f64 {
+        a + (b - a) * self.u()
+    }
+    fn log(&mut self, a: f64, b: f64) -> f64 {
+        (self.r(a.ln(), b.ln())).exp()
+    }
+    fn b(&mut self) -> bool {
+        self.u() < 0.5
+    }
 }
 
-struct Arc { c: P2, r: f64, mid: P2, half: f64 }
+struct Arc {
+    c: P2,
+    r: f64,
+    mid: P2,
+    half: f64,
+}
 fn arc(a: P2, b: P2, bulge: f64) -> Arc {
     let th = 4.0 * bulge.atan();
     let (dx, dy) = (b.0 - a.0, b.1 - a.1);
@@ -36,7 +47,12 @@ fn arc(a: P2, b: P2, bulge: f64) -> Arc {
     let c = (mx - dy / ch * h, my + dx / ch * h);
     // direction of the arc's middle from the centre
     let s = if bulge > 0.0 { 1.0 } else { -1.0 };
-    Arc { c, r, mid: (s * dy / ch, -s * dx / ch), half: th.abs() / 2.0 }
+    Arc {
+        c,
+        r,
+        mid: (s * dy / ch, -s * dx / ch),
+        half: th.abs() / 2.0,
+    }
 }
 impl Arc {
     fn has(&self, q: P2) -> bool {
@@ -61,19 +77,25 @@ fn depth(s: &Sec, q: P2) -> f64 {
             let den = dc * ey - ds * ex;
             let u = ((x0 - q.0) * ey - (y0 - q.1) * ex) / den;
             let v = ((x0 - q.0) * ds - (y0 - q.1) * dc) / den;
-            if u > 0.0 && (0.0..1.0).contains(&v) { cross += 1; }
+            if u > 0.0 && (0.0..1.0).contains(&v) {
+                cross += 1;
+            }
         } else {
             let a = arc((x0, y0), (x1, y1), b);
             let (x, y) = (q.0 - a.c.0, q.1 - a.c.1);
             let rr = x.hypot(y);
-            d = d.min(if a.has(q) { (rr - a.r).abs() } else {
+            d = d.min(if a.has(q) {
+                (rr - a.r).abs()
+            } else {
                 (q.0 - x0).hypot(q.1 - y0).min((q.0 - x1).hypot(q.1 - y1))
             });
             let bq = x * dc + y * ds;
             let disc = bq * bq - (rr - a.r) * (rr + a.r);
             if disc > 0.0 {
                 for u in [-bq - disc.sqrt(), -bq + disc.sqrt()] {
-                    if u > 0.0 && a.has((q.0 + u * dc, q.1 + u * ds)) { cross += 1; }
+                    if u > 0.0 && a.has((q.0 + u * dc, q.1 + u * ds)) {
+                        cross += 1;
+                    }
                 }
             }
         }
@@ -82,16 +104,22 @@ fn depth(s: &Sec, q: P2) -> f64 {
 }
 
 fn verts<T: Decide>(s: &Sec) -> Vec<(Point2<T>, T)> {
-    s.iter().map(|&(x, y, b)| (Point2::new(T::from_f64(x), T::from_f64(y)), T::from_f64(b))).collect()
+    s.iter()
+        .map(|&(x, y, b)| (Point2::new(T::from_f64(x), T::from_f64(y)), T::from_f64(b)))
+        .collect()
 }
-fn tol() -> Tol { Tol::witness() }
+fn tol() -> Tol {
+    Tol::witness()
+}
 fn graft<T: AtRestPolicy + Decide>(a: &Body<T>, b: &Body<T>) -> Body<T> {
     let mut m = a.clone();
     topo::graft_disjoint(&mut m, b).unwrap();
     m
 }
 fn found<T: Decide + CertifiedPolicy + CertifiedBounds>(m: &Body<T>) -> Vec<ValidationError> {
-    topo::validate_pseudomanifold(m, &ContactRecords::default(), tol()).err().unwrap_or_default()
+    topo::validate_pseudomanifold(m, &ContactRecords::default(), tol())
+        .err()
+        .unwrap_or_default()
 }
 fn caught<R>(f: impl FnOnce() -> R) -> Option<R> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).ok()
@@ -109,7 +137,9 @@ fn overlap(a: &dyn Fn(P2) -> f64, b: &dyn Fn(P2) -> f64, walls: &[Vec<P2>], with
     };
     for w in walls {
         for &q in w {
-            for f in [0.02, 0.1, 0.3, 0.5, 0.7, 0.9, 0.98] { at((q.0, q.1 * f)); }
+            for f in [0.02, 0.1, 0.3, 0.5, 0.7, 0.9, 0.98] {
+                at((q.0, q.1 * f));
+            }
             // between the wall and a deeper bottom
         }
     }
@@ -131,41 +161,70 @@ fn along(p: P2, q: P2, b: f64, from_p: bool) -> Vec<P2> {
     let s = if from_p { s } else { -s };
     let base = (o.1 - a.c.1).atan2(o.0 - a.c.0);
     let tot = 2.0 * a.half;
-    (0..400).map(|k| {
-        let f = tot * 10f64.powf(-9.0 * (1.0 - k as f64 / 399.0));
-        // off `o`, not the centre
-        let t = s * f;
-        let (sn, cs) = base.sin_cos();
-        let (rx, ry) = (a.r * cs, a.r * sn);
-        let v = 2.0 * (t / 2.0).sin().powi(2);
-        (o.0 - rx * v - ry * t.sin(), o.1 - ry * v + rx * t.sin())
-    }).collect()
+    (0..400)
+        .map(|k| {
+            let f = tot * 10f64.powf(-9.0 * (1.0 - k as f64 / 399.0));
+            // off `o`, not the centre
+            let t = s * f;
+            let (sn, cs) = base.sin_cos();
+            let (rx, ry) = (a.r * cs, a.r * sn);
+            let v = 2.0 * (t / 2.0).sin().powi(2);
+            (o.0 - rx * v - ry * t.sin(), o.1 - ry * v + rx * t.sin())
+        })
+        .collect()
 }
 
-struct Tally { rest: u32, cross: u32, unread: u32, bad: u32, missed: u32 }
+struct Tally {
+    rest: u32,
+    cross: u32,
+    unread: u32,
+    bad: u32,
+    missed: u32,
+}
 
 /// Arc-walled prisms on polygonal prisms.
 fn cylinders<T: Decide + CertifiedPolicy + CertifiedBounds>(seed: u64, n: usize, gate: bool) {
     let z = Band::linear(tol()).unwrap().zero();
     let kz = Band::linear(tol()).unwrap().escalate();
     let mut g = Rng(seed);
-    let mut t = Tally { rest: 0, cross: 0, unread: 0, bad: 0, missed: 0 };
+    let mut t = Tally {
+        rest: 0,
+        cross: 0,
+        unread: 0,
+        bad: 0,
+        missed: 0,
+    };
     let (mut tries, mut built, mut smallest) = (0, 0, f64::MAX);
     std::panic::set_hook(Box::new(|_| {}));
     while tries < n {
         tries += 1;
         // The wall(s): leaving the origin at an angle, bending either way.
         let lean = |g: &mut Rng| {
-            let small = if g.u() < 0.6 { g.log(1e-7, 0.3) * if g.b() { 1.0 } else { -1.0 } }
-                else if g.u() < 0.3 { 0.0 } else { g.r(-PI, PI) };
+            let small = if g.u() < 0.6 {
+                g.log(1e-7, 0.3) * if g.b() { 1.0 } else { -1.0 }
+            } else if g.u() < 0.3 {
+                0.0
+            } else {
+                g.r(-PI, PI)
+            };
             if g.b() { small } else { PI - small }
         };
-        let (t1, t2) = (lean(&mut g), if g.b() { lean(&mut g) } else { g.r(-PI, PI) });
+        let (t1, t2) = (
+            lean(&mut g),
+            if g.b() { lean(&mut g) } else { g.r(-PI, PI) },
+        );
         let wall = |g: &mut Rng, t: f64, line: bool| -> (P2, f64) {
             let rho = g.log(0.03, 5.0);
-            let phi = if g.b() { g.r(0.05, 3.6) } else { g.log(0.02, 3.6) };
+            let phi = if g.b() {
+                g.r(0.05, 3.6)
+            } else {
+                g.log(0.02, 3.6)
+            };
             let phi = phi.min(2.0 / rho).max(0.02);
-            if line { let l = g.log(0.01, 1.0); return ((l * t.cos(), l * t.sin()), 0.0); }
+            if line {
+                let l = g.log(0.01, 1.0);
+                return ((l * t.cos(), l * t.sin()), 0.0);
+            }
             let s = if g.b() { 1.0 } else { -1.0 };
             let ch = 2.0 * rho * (phi / 2.0).sin();
             let d = t + s * phi / 2.0;
@@ -182,22 +241,39 @@ fn cylinders<T: Decide + CertifiedPolicy + CertifiedBounds>(seed: u64, n: usize,
             a.push((r * m.cos(), r * m.sin(), 0.0));
         }
         a.push((p2.0, p2.1, -b2));
-        let area: f64 = { // sampled
+        let area: f64 = {
+            // sampled
             let mut pts = Vec::new();
             for i in 0..a.len() {
-                let (x, y, b) = a[i]; let (u, v, _) = a[(i + 1) % a.len()];
+                let (x, y, b) = a[i];
+                let (u, v, _) = a[(i + 1) % a.len()];
                 pts.push((x, y));
-                if b != 0.0 { let ar = arc((x, y), (u, v), b);
+                if b != 0.0 {
+                    let ar = arc((x, y), (u, v), b);
                     let base = (y - ar.c.1).atan2(x - ar.c.0);
-                    for k in 1..60 { let th = base + b.signum() * 2.0 * ar.half * k as f64 / 60.0;
-                        pts.push((ar.c.0 + ar.r * th.cos(), ar.c.1 + ar.r * th.sin())); } }
+                    for k in 1..60 {
+                        let th = base + b.signum() * 2.0 * ar.half * k as f64 / 60.0;
+                        pts.push((ar.c.0 + ar.r * th.cos(), ar.c.1 + ar.r * th.sin()));
+                    }
+                }
             }
-            (0..pts.len()).map(|i| { let (p, q) = (pts[i], pts[(i + 1) % pts.len()]); p.0 * q.1 - p.1 * q.0 }).sum()
+            (0..pts.len())
+                .map(|i| {
+                    let (p, q) = (pts[i], pts[(i + 1) % pts.len()]);
+                    p.0 * q.1 - p.1 * q.0
+                })
+                .sum()
         };
         if area < 0.0 {
             // reversed walk
             let n = a.len();
-            let r: Sec = (0..n).map(|k| { let i = (n - k) % n; let j = (i + n - 1) % n; (a[i].0, a[i].1, -a[j].2) }).collect();
+            let r: Sec = (0..n)
+                .map(|k| {
+                    let i = (n - k) % n;
+                    let j = (i + n - 1) % n;
+                    (a[i].0, a[i].1, -a[j].2)
+                })
+                .collect();
             a = r;
         }
         // The block.
@@ -207,30 +283,71 @@ fn cylinders<T: Decide + CertifiedPolicy + CertifiedBounds>(seed: u64, n: usize,
         let bot = (w1 + w2) * 0.49;
         let (l, r) = (-w1 + (s1 * d).min(bot), w2 - (s2 * d).min(bot));
         let mut b: Sec = vec![(-w1, 0.0, 0.0), (l, -d, 0.0), (r, -d, 0.0), (w2, 0.0, 0.0)];
-        if g.u() < 0.25 { // a wall up at one end: a concave edge of the face
+        if g.u() < 0.25 {
+            // a wall up at one end: a concave edge of the face
             let h = g.log(0.05, 1.0);
             let x = r.max(w2) + 0.3;
-            b = vec![(-w1, 0.0, 0.0), (l, -d, 0.0), (x, -d, 0.0), (x, h, 0.0), (w2 + g.r(0.0, 0.2), h, 0.0), (w2, 0.0, 0.0)];
+            b = vec![
+                (-w1, 0.0, 0.0),
+                (l, -d, 0.0),
+                (x, -d, 0.0),
+                (x, h, 0.0),
+                (w2 + g.r(0.0, 0.2), h, 0.0),
+                (w2, 0.0, 0.0),
+            ];
         }
-        let plane = |z0: f64| sketch_from_axes(Point3::new(T::zero(), T::zero(), T::from_f64(z0)),
-            Vec3::new(T::one(), T::zero(), T::zero()), Vec3::new(T::zero(), T::one(), T::zero()), tol());
+        let plane = |z0: f64| {
+            sketch_from_axes(
+                Point3::new(T::zero(), T::zero(), T::from_f64(z0)),
+                Vec3::new(T::one(), T::zero(), T::zero()),
+                Vec3::new(T::zero(), T::one(), T::zero()),
+                tol(),
+            )
+        };
         let (z0, h) = if g.b() { (-0.5, 2.0) } else { (0.25, 0.5) };
-        let Some((ba, bb)) = caught(|| (prism_on(plane(0.0), verts::<T>(&a), T::one(), tol()),
-            prism_on(plane(z0), verts::<T>(&b), T::from_f64(h), tol()))) else { continue };
-        if caught(|| topo::validate_pseudomanifold(&ba, &ContactRecords::default(), tol()).is_ok()
-            && topo::validate_pseudomanifold(&bb, &ContactRecords::default(), tol()).is_ok()) != Some(true) { continue; }
+        let Some((ba, bb)) = caught(|| {
+            (
+                prism_on(plane(0.0), verts::<T>(&a), T::one(), tol()),
+                prism_on(plane(z0), verts::<T>(&b), T::from_f64(h), tol()),
+            )
+        }) else {
+            continue;
+        };
+        if caught(|| {
+            topo::validate_pseudomanifold(&ba, &ContactRecords::default(), tol()).is_ok()
+                && topo::validate_pseudomanifold(&bb, &ContactRecords::default(), tol()).is_ok()
+        }) != Some(true)
+        {
+            continue;
+        }
         built += 1;
-        let m = if g.b() { graft(&bb, &ba) } else { graft(&ba, &bb) };
+        let m = if g.b() {
+            graft(&bb, &ba)
+        } else {
+            graft(&ba, &bb)
+        };
         // The oracle.
         let mut walls = vec![];
         let n = a.len();
-        walls.push(if a[0].2 != 0.0 { along((0.0, 0.0), (a[1].0, a[1].1), a[0].2, true) } else { vec![] });
-        walls.push(if a[n - 1].2 != 0.0 { along((a[n - 1].0, a[n - 1].1), (0.0, 0.0), a[n - 1].2, false) } else { vec![] });
+        walls.push(if a[0].2 != 0.0 {
+            along((0.0, 0.0), (a[1].0, a[1].1), a[0].2, true)
+        } else {
+            vec![]
+        });
+        walls.push(if a[n - 1].2 != 0.0 {
+            along((a[n - 1].0, a[n - 1].1), (0.0, 0.0), a[n - 1].2, false)
+        } else {
+            vec![]
+        });
         let (da, db) = (|q| depth(&a, q), |q| depth(&b, q));
         let mut own = f64::MAX;
         for (i, e) in [(0usize, 1usize), (n - 1, n - 1)] {
             if a[i].2 != 0.0 {
-                let ar = arc((a[i].0, a[i].1), (a[(i + 1) % n].0, a[(i + 1) % n].1), a[i].2);
+                let ar = arc(
+                    (a[i].0, a[i].1),
+                    (a[(i + 1) % n].0, a[(i + 1) % n].1),
+                    a[i].2,
+                );
                 own = own.min(0.5 * ar.r.min(a[e].0.hypot(a[e].1)).min(0.25));
             }
         }
@@ -240,68 +357,152 @@ fn cylinders<T: Decide + CertifiedPolicy + CertifiedBounds>(seed: u64, n: usize,
             let _ = p;
             if v.starts_with("Rest") {
                 t.rest += 1;
-                if near > z { t.bad += 1; if t.bad < 6 { println!("BAD REST near {near:e} whole {whole:e} own {own} a {a:?} b {b:?} {each:?}"); } }
+                if near > z {
+                    t.bad += 1;
+                    if t.bad < 6 {
+                        println!(
+                            "BAD REST near {near:e} whole {whole:e} own {own} a {a:?} b {b:?} {each:?}"
+                        );
+                    }
+                }
             } else if v == "Crossing" {
                 t.cross += 1;
                 smallest = smallest.min(whole);
-                if whole < z { t.bad += 1; if t.bad < 6 { println!("BAD CROSSING whole {whole:e} own {own} a {a:?} b {b:?} {each:?}"); } }
+                if whole < z {
+                    t.bad += 1;
+                    if t.bad < 6 {
+                        println!("BAD CROSSING whole {whole:e} own {own} a {a:?} b {b:?} {each:?}");
+                    }
+                }
             } else {
                 t.unread += 1;
-                if near > 30.0 * kz { t.missed += 1; if t.missed <= 4 { println!("missed near {near:e} {v} {each:?} own {own} a {a:?} b {b:?}"); } }
+                if near > 30.0 * kz {
+                    t.missed += 1;
+                    if t.missed <= 4 {
+                        println!("missed near {near:e} {v} {each:?} own {own} a {a:?} b {b:?}");
+                    }
+                }
             }
         }
         if gate {
             let f = found(&m);
-            if f.is_empty() && whole > z { println!("GATE PASSED AN OVERLAP {whole:e} a {a:?} b {b:?}"); t.bad += 1; }
+            if f.is_empty() && whole > z {
+                println!("GATE PASSED AN OVERLAP {whole:e} a {a:?} b {b:?}");
+                t.bad += 1;
+            }
         }
     }
     let _ = std::panic::take_hook();
-    println!("built {built}/{tries} rest {} cross {} unread {} bad {} missed {} smallest crossing {smallest:e} (z {z:e} Kz {kz:e})", t.rest, t.cross, t.unread, t.bad, t.missed);
+    println!(
+        "built {built}/{tries} rest {} cross {} unread {} bad {} missed {} smallest crossing {smallest:e} (z {z:e} Kz {kz:e})",
+        t.rest, t.cross, t.unread, t.bad, t.missed
+    );
     assert_eq!(t.bad, 0);
     assert!(t.rest > 0 && t.cross > 0);
 }
 
 #[test]
-fn fuzz_cylinders() { let s = std::env::var("RV_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(1); cylinders::<f64>(s, 40000, false) }
+fn fuzz_cylinders() {
+    let s = std::env::var("RV_SEED")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(1);
+    cylinders::<f64>(s, 40000, false)
+}
 #[test]
-fn fuzz_cylinders_gate() { cylinders::<f64>(77, 4000, true) }
+fn fuzz_cylinders_gate() {
+    cylinders::<f64>(77, 4000, true)
+}
 #[test]
-fn fuzz_cylinders_interval() { cylinders::<Interval>(5, 4000, false) }
+fn fuzz_cylinders_interval() {
+    cylinders::<Interval>(5, 4000, false)
+}
 
 /// Cones and cylinders revolved, whole or part, on polygonal prisms.
 fn cones<T: Decide + CertifiedPolicy + CertifiedBounds>(seed: u64, n: usize) {
     let z = Band::linear(tol()).unwrap().zero();
     let kz = Band::linear(tol()).unwrap().escalate();
     let mut g = Rng(seed);
-    let mut t = Tally { rest: 0, cross: 0, unread: 0, bad: 0, missed: 0 };
+    let mut t = Tally {
+        rest: 0,
+        cross: 0,
+        unread: 0,
+        bad: 0,
+        missed: 0,
+    };
     let (mut built, mut smallest) = (0, f64::MAX);
     std::panic::set_hook(Box::new(|_| {}));
     for _ in 0..n {
         let lo = g.log(0.02, 2.0);
-        let hi = match (g.u() * 4.0) as u32 { 0 => 0.0, 1 => g.log(1e-4, 0.1), 2 => lo, _ => g.log(0.02, 2.0) };
+        let hi = match (g.u() * 4.0) as u32 {
+            0 => 0.0,
+            1 => g.log(1e-4, 0.1),
+            2 => lo,
+            _ => g.log(0.02, 2.0),
+        };
         let flip = g.b();
         let (lo, hi) = if flip { (hi, lo) } else { (lo, hi) };
         let bore = g.b();
         let out = lo.max(hi) + g.log(0.01, 1.0);
-        let sec: Vec<P2> = if bore { vec![(lo, 0.0), (out, 0.0), (out, 1.0), (hi, 1.0)] }
-            else { let mut v = vec![(0.0, 0.0)]; if lo > 0.0 { v.push((lo, 0.0)) } if hi > 0.0 { v.push((hi, 1.0)) } v.push((0.0, 1.0)); v };
+        let sec: Vec<P2> = if bore {
+            vec![(lo, 0.0), (out, 0.0), (out, 1.0), (hi, 1.0)]
+        } else {
+            let mut v = vec![(0.0, 0.0)];
+            if lo > 0.0 {
+                v.push((lo, 0.0))
+            }
+            if hi > 0.0 {
+                v.push((hi, 1.0))
+            }
+            v.push((0.0, 1.0));
+            v
+        };
         if bore && (lo == 0.0 || hi == 0.0) { /* the wall meets the axis */ }
-        let part = if g.u() < 0.5 { Some(g.r(0.2, 6.0)) } else { None };
+        let part = if g.u() < 0.5 {
+            Some(g.r(0.2, 6.0))
+        } else {
+            None
+        };
         let rev = || part.map_or(Revolution::Full, |x| Revolution::Partial(T::from_f64(x)));
-        let sec2: Sec = if bore { sec.iter().map(|&(x, y)| (x, y, 0.0)).collect() }
-            else { vec![(-lo, 0.0, 0.0), (lo, 0.0, 0.0), (hi, 1.0, 0.0), (-hi, 1.0, 0.0)] };
-        let small = if g.u() < 0.7 { g.log(1e-7, 0.3) * if g.b() { 1.0 } else { -1.0 } } else if g.b() { 0.0 } else { g.r(-PI, PI) };
+        let sec2: Sec = if bore {
+            sec.iter().map(|&(x, y)| (x, y, 0.0)).collect()
+        } else {
+            vec![
+                (-lo, 0.0, 0.0),
+                (lo, 0.0, 0.0),
+                (hi, 1.0, 0.0),
+                (-hi, 1.0, 0.0),
+            ]
+        };
+        let small = if g.u() < 0.7 {
+            g.log(1e-7, 0.3) * if g.b() { 1.0 } else { -1.0 }
+        } else if g.b() {
+            0.0
+        } else {
+            g.r(-PI, PI)
+        };
         let turn = if g.b() { small } else { PI - small };
         let (w1, w2) = (g.log(1e-3, 1.0), g.log(1e-3, 1.0));
         let d = g.log(0.01, 1.0);
         let bot = (w1 + w2) * 0.49;
         let (s1, s2) = (g.r(-1.5, 0.95), g.r(-1.5, 0.95));
-        let b2: Sec = vec![(-w1, 0.0, 0.0), (-w1 + (s1 * d).min(bot), -d, 0.0), (w2 - (s2 * d).min(bot), -d, 0.0), (w2, 0.0, 0.0)];
-        let run = if g.b() { [-0.5, 1.5] } else { let x = g.r(0.05, 0.9); [x, x + g.r(0.02, 0.95 - x + 0.04)] };
+        let b2: Sec = vec![
+            (-w1, 0.0, 0.0),
+            (-w1 + (s1 * d).min(bot), -d, 0.0),
+            (w2 - (s2 * d).min(bot), -d, 0.0),
+            (w2, 0.0, 0.0),
+        ];
+        let run = if g.b() {
+            [-0.5, 1.5]
+        } else {
+            let x = g.r(0.05, 0.9);
+            [x, x + g.r(0.02, 0.95 - x + 0.04)]
+        };
         // The frame of the block's top.
         let radial = Vec3::new(1.0, 0.0, 0.0);
         let round = Vec3::new(0.0, 0.0, -1.0);
-        let [pa, pb] = run.map(|t| Point3::origin() + radial * (lo + (hi - lo) * t) + Vec3::new(0.0, t, 0.0));
+        let [pa, pb] =
+            run.map(|t| Point3::origin() + radial * (lo + (hi - lo) * t) + Vec3::new(0.0, t, 0.0));
         let al = (pb - pa).normalize();
         let len = (pb - pa).norm();
         let ou = (radial - al * al.dot(radial)).normalize();
@@ -309,71 +510,167 @@ fn cones<T: Decide + CertifiedPolicy + CertifiedBounds>(seed: u64, n: usize) {
         let la = up.cross(al);
         let c = T::from_f64;
         let lift = |v: Vec3<f64>| Vec3::new(c(v.x), c(v.y), c(v.z));
-        let Some((ba, bb)) = caught(|| (
-            revolved_about_y_at(corners::<T>(&sec), rev(), tol()),
-            prism_on(sketch_from_axes(Point3::new(c(pa.x), c(pa.y), c(pa.z)), lift(la), lift(up), tol()), verts::<T>(&b2), c(len), tol()),
-        )) else { continue };
-        if caught(|| topo::validate_pseudomanifold(&ba, &ContactRecords::default(), tol()).is_ok()
-            && topo::validate_pseudomanifold(&bb, &ContactRecords::default(), tol()).is_ok()) != Some(true) { continue; }
+        let Some((ba, bb)) = caught(|| {
+            (
+                revolved_about_y_at(corners::<T>(&sec), rev(), tol()),
+                prism_on(
+                    sketch_from_axes(
+                        Point3::new(c(pa.x), c(pa.y), c(pa.z)),
+                        lift(la),
+                        lift(up),
+                        tol(),
+                    ),
+                    verts::<T>(&b2),
+                    c(len),
+                    tol(),
+                ),
+            )
+        }) else {
+            continue;
+        };
+        if caught(|| {
+            topo::validate_pseudomanifold(&ba, &ContactRecords::default(), tol()).is_ok()
+                && topo::validate_pseudomanifold(&bb, &ContactRecords::default(), tol()).is_ok()
+        }) != Some(true)
+        {
+            continue;
+        }
         built += 1;
-        let m = if g.b() { graft(&bb, &ba) } else { graft(&ba, &bb) };
+        let m = if g.b() {
+            graft(&bb, &ba)
+        } else {
+            graft(&ba, &bb)
+        };
         let da = |q: Point3<f64>| {
             let r = q.x.hypot(q.z);
             let mut d = depth(&sec2, (r, q.y));
             if let Some(th) = part {
-                let az = (-q.z).atan2(q.x); let az = if az < 0.0 { az + 2.0 * PI } else { az };
-                let to = |x: f64| { let x = x.abs(); let x = x.min(2.0 * PI - x); if x < PI / 2.0 { r * x.sin() } else { r } };
+                let az = (-q.z).atan2(q.x);
+                let az = if az < 0.0 { az + 2.0 * PI } else { az };
+                let to = |x: f64| {
+                    let x = x.abs();
+                    let x = x.min(2.0 * PI - x);
+                    if x < PI / 2.0 { r * x.sin() } else { r }
+                };
                 let e = to(az).min(to(az - th));
                 d = d.min(if az < th { e } else { -e });
             }
             d
         };
-        let db = |q: Point3<f64>| { let v = q - pa; let s = v.dot(al); depth(&b2, (v.dot(la), v.dot(up))).min(s).min(len - s) };
+        let db = |q: Point3<f64>| {
+            let v = q - pa;
+            let s = v.dot(al);
+            depth(&b2, (v.dot(la), v.dot(up))).min(s).min(len - s)
+        };
         for (p, v, each) in topo::test_support::review_touches(&m, tol()) {
             let p = Point3::new(mid(p.x), mid(p.y), mid(p.z));
             let (mut near, mut whole) = (f64::MIN, f64::MIN);
             let rho = p.x.hypot(p.z);
             let to_end = p.y.min(1.0 - p.y);
             let own = 0.5 * rho.min(to_end);
-            let mut at = |q: Point3<f64>| { let x = da(q).min(db(q)); whole = whole.max(x); if (q - p).norm() < 0.9 * own { near = near.max(x); } };
+            let mut at = |q: Point3<f64>| {
+                let x = da(q).min(db(q));
+                whole = whole.max(x);
+                if (q - p).norm() < 0.9 * own {
+                    near = near.max(x);
+                }
+            };
             let slope = hi - lo;
             for j in 0..13 {
-                let y = if j == 0 { p.y } else { let o = [1e-3, 1e-2, 0.05, 0.1, 0.2, 0.4][(j - 1) / 2]; p.y + if j % 2 == 0 { o } else { -o } };
-                if !(0.0..=1.0).contains(&y) { continue; }
+                let y = if j == 0 {
+                    p.y
+                } else {
+                    let o = [1e-3, 1e-2, 0.05, 0.1, 0.2, 0.4][(j - 1) / 2];
+                    p.y + if j % 2 == 0 { o } else { -o }
+                };
+                if !(0.0..=1.0).contains(&y) {
+                    continue;
+                }
                 let r = lo + slope * y;
-                for k in 0..120 { for sg in [-1.0, 1.0] {
-                    let az = sg * PI * 10f64.powf(-8.0 * (1.0 - k as f64 / 119.0));
-                    let hav = 2.0 * (az / 2.0).sin().powi(2);
-                    let w = Point3::new(r - r * hav, y, -r * az.sin());
-                    let v = (w - pa).dot(up);
-                    for f in [0.02, 0.1, 0.5, 0.9, 0.98] { at(w - up * (v * (1.0 - f))); }
-                    for k2 in 1..20 { let d2 = 10f64.powf(-9.5 + 0.5 * k2 as f64); at(w - up * d2); at(w + up * d2); }
-                } }
+                for k in 0..120 {
+                    for sg in [-1.0, 1.0] {
+                        let az = sg * PI * 10f64.powf(-8.0 * (1.0 - k as f64 / 119.0));
+                        let hav = 2.0 * (az / 2.0).sin().powi(2);
+                        let w = Point3::new(r - r * hav, y, -r * az.sin());
+                        let v = (w - pa).dot(up);
+                        for f in [0.02, 0.1, 0.5, 0.9, 0.98] {
+                            at(w - up * (v * (1.0 - f)));
+                        }
+                        for k2 in 1..20 {
+                            let d2 = 10f64.powf(-9.5 + 0.5 * k2 as f64);
+                            at(w - up * d2);
+                            at(w + up * d2);
+                        }
+                    }
+                }
             }
             if v.starts_with("Rest") {
                 t.rest += 1;
-                if near > z { t.bad += 1; if t.bad < 6 { println!("BAD REST near {near:e} whole {whole:e} own {own} p {p:?} sec {sec:?} part {part:?} turn {turn} b {b2:?} run {run:?} {each:?}"); } }
+                if near > z {
+                    t.bad += 1;
+                    if t.bad < 6 {
+                        println!(
+                            "BAD REST near {near:e} whole {whole:e} own {own} p {p:?} sec {sec:?} part {part:?} turn {turn} b {b2:?} run {run:?} {each:?}"
+                        );
+                    }
+                }
             } else if v == "Crossing" {
-                t.cross += 1; smallest = smallest.min(whole);
-                if whole < z { t.bad += 1; if t.bad < 6 { println!("BAD CROSSING whole {whole:e} own {own} p {p:?} sec {sec:?} part {part:?} turn {turn} b {b2:?} run {run:?} {each:?}"); } }
+                t.cross += 1;
+                smallest = smallest.min(whole);
+                if whole < z {
+                    t.bad += 1;
+                    if t.bad < 6 {
+                        println!(
+                            "BAD CROSSING whole {whole:e} own {own} p {p:?} sec {sec:?} part {part:?} turn {turn} b {b2:?} run {run:?} {each:?}"
+                        );
+                    }
+                }
             } else {
                 t.unread += 1;
-                if near > 30.0 * kz { t.missed += 1; if t.missed <= 4 { println!("missed near {near:e} {v} {each:?} p {p:?} sec {sec:?} part {part:?} turn {turn} b {b2:?} run {run:?}"); } }
+                if near > 30.0 * kz {
+                    t.missed += 1;
+                    if t.missed <= 4 {
+                        println!(
+                            "missed near {near:e} {v} {each:?} p {p:?} sec {sec:?} part {part:?} turn {turn} b {b2:?} run {run:?}"
+                        );
+                    }
+                }
             }
         }
     }
     let _ = std::panic::take_hook();
-    println!("cones built {built}/{n} rest {} cross {} unread {} bad {} missed {} smallest crossing {smallest:e} (z {z:e} Kz {kz:e})", t.rest, t.cross, t.unread, t.bad, t.missed);
+    println!(
+        "cones built {built}/{n} rest {} cross {} unread {} bad {} missed {} smallest crossing {smallest:e} (z {z:e} Kz {kz:e})",
+        t.rest, t.cross, t.unread, t.bad, t.missed
+    );
     assert_eq!(t.bad, 0);
     assert!(t.rest > 0 && t.cross > 0);
 }
-fn mid<T: Decide>(x: T) -> f64 { let s = format!("{x:?}"); num(&s) }
+fn mid<T: Decide>(x: T) -> f64 {
+    let s = format!("{x:?}");
+    num(&s)
+}
 /// The middle of a scalar's debug form.
 fn num(s: &str) -> f64 {
-    let v: Vec<f64> = s.split(|c: char| !(c.is_ascii_digit() || "+-.e".contains(c))).filter_map(|w| w.parse().ok()).collect();
-    if v.len() >= 2 { (v[0] + v[1]) / 2.0 } else { v[0] }
+    let v: Vec<f64> = s
+        .split(|c: char| !(c.is_ascii_digit() || "+-.e".contains(c)))
+        .filter_map(|w| w.parse().ok())
+        .collect();
+    if v.len() >= 2 {
+        (v[0] + v[1]) / 2.0
+    } else {
+        v[0]
+    }
 }
 #[test]
-fn fuzz_cones() { let s = std::env::var("RV_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(1); cones::<f64>(s, 6000) }
+fn fuzz_cones() {
+    let s = std::env::var("RV_SEED")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(1);
+    cones::<f64>(s, 6000)
+}
 #[test]
-fn fuzz_cones_interval() { cones::<Interval>(9, 600) }
+fn fuzz_cones_interval() {
+    cones::<Interval>(9, 600)
+}
