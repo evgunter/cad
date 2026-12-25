@@ -96,8 +96,8 @@ node ids.
 
 **A mate equates two poses of one kind**, and the kind is the primitive:
 frames coincide, axes are coaxial, planes rest, points are a ball,
-directions are parallel, pivots seat a rim on a rim, and flags rest two
-faces with an edge of each on one line.
+directions are parallel, pivots seat a rim on a rim, and flags lay two
+faces in one plane with an edge of each on one line.
 
 - `on` is read off the body being copied, `to` off geometry in the space
   the copy joins. There is no world frame and no part frame to read.
@@ -106,6 +106,14 @@ faces with an edge of each on one line.
   are `Opposed`. A point, flag or frame mate has none, and turning a
   flag or a frame over is a `Flip` on its side. A flag's keeps its side:
   the half-turn about the line in its plane perpendicular to its own.
+- Two flags mated as read look the same way, as two faces laid flush do.
+  Two faces are stacked by a flip on one side: `flag(block.bottom,
+  its front edge) ≡ flip(flag(plate.top, its front edge))` stands the
+  block on the plate, and without the flip it stands inside it. No
+  refusal says so, since a mate declares no contact.
+- A flag cut from two planes (`PoseDef::Cut`) holds the first whole, so a
+  flip of that plane is a flip of the flag. A flip of the second says
+  which side of the line is kept, and is no flip of the flag.
 - A mate declares no contact. Whether two copies touch is the census's
   to find (A5).
 
@@ -118,6 +126,9 @@ faces with an edge of each on one line.
 | axis | one slide, a spin | along the mated direction, or either of those |
 | direction | three slides, a spin | the same |
 | point | a rotation | as a chain of at most three spins |
+| pivot | a spin | about the target's own axis |
+| flag | one slide | along the target's own line (`Slide` with no axis), or a direction or axis read in the target space that runs along it |
+| frame | nothing | |
 | none | everything | as slides, and a chain of spins |
 
 A spin is about the target's own direction where a mate fixes one. In a
@@ -137,6 +148,13 @@ row about one, applied in the order written.
   exactly its value, along a unit direction in what the mates leave: the
   mated direction, or the shadow there of a target axis carried by `S`,
   or of a read direction.
+- **A flag mate** fixes every turn, so it writes no orientation and has no
+  chart to carry a target axis: a slide along one refuses
+  (`NoCarriedAxis`). Its slide is the copy's origin measured from the
+  target's along the target's own line, which runs with the face on its
+  left as seen from outside. A flip on either side leaves that way
+  unchanged. A pivot mate's spin is read through the chart, as an axis
+  mate's is.
 - **What is admitted.** The slides must be independent and span what the
   mates leave (`SlidesDoNotSpan`, naming the ones to write). A read
   direction must also lie there within the band, measured by the length

@@ -581,6 +581,12 @@ fn a_flag_or_a_pivot_its_cells_do_not_give_refuses() {
         ),
         "{faults:?}"
     );
+    let recourse = |fault: &NodeErrorKind| match fault {
+        Refused { fault, .. } => fault.recourse(),
+        other => panic!("{other:?}"),
+    };
+    assert!(recourse(&faults[3]).contains("an edge of that face"));
+    assert!(recourse(&faults[4]).contains("a vertex of that face"));
 }
 
 /// **A flag mate rests two faces with their edges on one line, and leaves
@@ -856,7 +862,28 @@ fn a_flag_or_a_pivot_refuses_a_second_mate_and_a_value_it_does_not_leave() {
         vec![flush(), on_top],
         vec![slide(Coord::Slide(None))],
     );
-    over(&doc, copy, vec![flush()], vec![up]);
+    // A target axis, which no least turn carries beside a flag, is
+    // answered by the slide the mate leaves.
+    let across = slide(Coord::slide(TargetAxis::X));
+    for values in [vec![up.clone()], vec![across, up], vec![]] {
+        let axes = values.len();
+        let refused = written(&doc, copy, vec![flush()], values).expect_err("a refused bundle");
+        let EditError::MateRefused { fault, .. } = &refused else {
+            panic!("{refused:?}")
+        };
+        assert!(
+            match **fault {
+                MateFault::NoChart {
+                    why: NoChartWhy::NoCarriedAxis,
+                    ..
+                } => axes > 0,
+                MateFault::Unpinned { .. } => axes == 0,
+                _ => false,
+            },
+            "{refused:?}"
+        );
+        assert!(fault.to_string().contains("with no axis"), "{fault}");
+    }
     over(
         &doc,
         copy,
@@ -1047,66 +1074,202 @@ fn a_gesture_keeps_the_freedom_a_flag_or_a_pivot_leaves() {
     assert!(turned > 0.97, "the least turn: {turned}");
 }
 
-/// **Each lane places a flag's slide as the value lane does**: a dual run
-/// moves the copy one for one along the edge, and a box encloses it.
-#[test]
-fn a_flags_slide_keeps_its_tangent_and_its_enclosure() {
-    let (doc, base, stood) = stood_base(empty("flag_lanes"));
-    let (doc, body, copy) = block(doc);
+/// A length or an angle of the document's own.
+fn named(
+    doc: ProfileDoc,
+    name: &str,
+    dimension: editor_core::Dimension,
+    at: f64,
+) -> (ProfileDoc, Formula) {
+    let name = editor_core::VarName::new(name).expect("a name");
+    let def = editor_core::VarDecl::Free(editor_core::FreeVar::continuous(dimension, at));
     let (doc, _) = fixture::step(
         doc,
         DocEdit::DeclareVar {
-            name: editor_core::VarName::new("s").expect("a name"),
-            def: editor_core::VarDecl::Free(editor_core::FreeVar::continuous(
-                editor_core::Dimension::Length,
-                0.6,
-            )),
+            name: name.clone(),
+            def,
         },
     );
-    let (under, over) = (Cells::of(&doc, base), Cells::of(&doc, body));
-    let top = under.face([0.0, 0.0, 1.0], [0.0, 0.0, 1.0]);
-    let front = under.edge([0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
-    let bottom = over.face([0.0, 0.0, 0.0], [0.0, 0.0, -1.0]);
-    let low = over.edge([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
-    let mate = fixture::mate(
-        flag(body, &bottom, &low),
-        fixture::flip(flag(stood, &top, &front)),
-    );
-    let s = Formula::named(
-        editor_core::VarName::new("s").expect("a name"),
-        editor_core::Dimension::Length,
-    );
-    let (doc, _) = fixture::mated(doc, copy, mate, &[(Coord::Slide(None), s)]);
-    let along = stands(&doc, stood).linear.c0;
-    let at = stands(&doc, copy).translation;
-    let seeded = EvalOptions {
-        seeding: doc
-            .var_named("s")
-            .map_or_else(editor_core::Seeding::default, editor_core::Seeding::one),
-        ..EvalOptions::default()
-    };
-    let dual = lane::<geom_core::Dual64>(&doc, copy, &seeded);
-    let boxed = lane::<geom_core::Interval>(&doc, copy, &EvalOptions::default());
-    for ((d, b), (value, want)) in
-        dual.into_iter()
-            .zip(boxed)
-            .zip([(at.x, along.x), (at.y, along.y), (at.z, along.z)])
-    {
-        assert!((d.value - value).abs() < 1e-12, "{d:?} beside {value}");
-        assert!((d.deriv - want).abs() < 1e-12, "{d:?} moves by {want}");
-        assert!(
-            b.lo() <= value && value <= b.hi() && b.hi() - b.lo() < 1e-9,
-            "{b:?} holds {value}"
+    (doc, Formula::named(name, dimension))
+}
+
+/// **Four copies of a block, each mated to one base**: by a flag sliding
+/// along its line, by a flag sliding along a read direction, by a flag cut
+/// from two faces, and by a pivot. The base is stood by `stand` of the
+/// variable `q`, the slides are the variable `s` and the spin is `t`.
+struct Driven {
+    doc: ProfileDoc,
+    copies: [RecipeNodeId; 4],
+}
+
+impl Driven {
+    fn new(dimension: editor_core::Dimension, stand: impl Fn(Formula) -> Vec<Slide>) -> Self {
+        use editor_core::Dimension::{Angle, Length};
+        let (doc, q) = named(empty("flag_lanes"), "q", dimension, 0.0);
+        let (doc, s) = named(doc, "s", Length, 0.8);
+        let (doc, t) = named(doc, "t", Angle, 0.4);
+        let (doc, base) = prism(doc, &BASE, 1.0);
+        let (doc, stood) = copy_of(doc, base);
+        let (doc, _) =
+            fixture::write_bundle(doc, stood, editor_core::Placed::unmated(stand(q)).bundle());
+        let (doc, body, flush) = block(doc);
+        let (doc, read) = copy_of(doc, body);
+        let (doc, made) = copy_of(doc, body);
+        let (doc, pinned) = copy_of(doc, body);
+        let (under, over) = (Cells::of(&doc, base), Cells::of(&doc, body));
+        let top = under.face([0.0, 0.0, 1.0], [0.0, 0.0, 1.0]);
+        let front = under.edge([0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
+        let wall = under.face([0.0, 0.0, 0.0], [0.0, -1.0, 0.0]);
+        let end = under.face([4.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
+        let bottom = over.face([0.0, 0.0, 0.0], [0.0, 0.0, -1.0]);
+        let low = over.edge([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
+        let onto = |to| fixture::mate(flag(body, &bottom, &low), fixture::flip(to));
+        let along = RoleRead::through(plane(stood, &end), PoseRole::Normal);
+        let seated = fixture::opposed(
+            pivot_at(body, &bottom, &over.vertex([2.0, 0.0, 0.0])),
+            pivot_at(stood, &top, &under.vertex([4.0, 0.0, 1.0])),
         );
+        let copies = [flush, read, made, pinned];
+        let doc = [
+            (onto(flag(stood, &top, &front)), Coord::SLIDE, s.clone()),
+            (
+                onto(flag(stood, &top, &front)),
+                Coord::SlideAlong(along),
+                s.clone(),
+            ),
+            (
+                onto(cut(plane(stood, &top), plane(stood, &wall))),
+                Coord::SLIDE,
+                s,
+            ),
+            (seated, Coord::SPIN, t),
+        ]
+        .into_iter()
+        .zip(copies)
+        .fold(doc, |doc, ((mate, coord, by), copy)| {
+            written(&doc, copy, vec![mate], vec![(coord, by)]).expect("the door admits it")
+        });
+        Self { doc, copies }
+    }
+
+    fn var(&self, name: &str) -> VarId {
+        self.doc.var_named(name).expect("declared")
+    }
+
+    /// The document with each variable set.
+    fn at(&self, values: [f64; 3]) -> ProfileDoc {
+        ["q", "s", "t"]
+            .into_iter()
+            .zip(values)
+            .fold(self.doc.clone(), |doc, (name, value)| {
+                let var = editor_core::VarRef::Id(self.var(name));
+                let value = editor_core::FreeValue::Continuous(value);
+                fixture::step(doc, DocEdit::SetVarValue { var, value }).0
+            })
     }
 }
 
-/// `placement`'s translation at scalar `T`.
+/// **Each kind's mate carries the tangent of a turning target and of its
+/// own value**, where the target's line lies along an axis of the space
+/// and where it does not: a dual run beside the difference of two values.
+#[test]
+fn a_flag_and_a_pivot_mate_carry_a_turning_targets_tangent() {
+    let driven = Driven::new(editor_core::Dimension::Angle, |q| {
+        vec![
+            (Coord::slide(TargetAxis::X), len(0.3)),
+            (Coord::slide(TargetAxis::Y), len(-0.7)),
+            (Coord::slide(TargetAxis::Z), len(1.1)),
+            (Coord::spin(TargetAxis::Z), q.clone()),
+            (Coord::spin(TargetAxis::Y), q),
+        ]
+    });
+    for q in [0.0, 0.37] {
+        let nominal = [q, 0.8, 0.4];
+        let doc = driven.at(nominal);
+        for (i, name) in ["q", "s", "t"].into_iter().enumerate() {
+            let [lo, hi] = [-1e-6, 1e-6].map(|by| {
+                let mut at = nominal;
+                at[i] += by;
+                lane::<f64>(&driven.at(at), driven.copies, &EvalOptions::default())
+            });
+            let seeded = EvalOptions {
+                seeding: editor_core::Seeding::one(driven.var(name)),
+                ..EvalOptions::default()
+            };
+            let dual = lane::<geom_core::Dual64>(&doc, driven.copies, &seeded);
+            for (kind, ((lo, hi), dual)) in lo.iter().zip(&hi).zip(&dual).enumerate() {
+                for (k, d) in dual.iter().enumerate() {
+                    let want = (hi[k] - lo[k]) / 2e-6;
+                    assert!(
+                        (d.deriv - want).abs() < 1e-6,
+                        "copy {kind} at {q}, entry {k} by {name}: {d:?} beside {want}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// **Each kind's mate encloses its members over a box** in which the
+/// target moves and the value varies.
+#[test]
+fn a_flag_and_a_pivot_mate_enclose_each_member_of_a_box() {
+    let driven = Driven::new(editor_core::Dimension::Length, |q| {
+        vec![
+            (Coord::slide(TargetAxis::X), q.clone()),
+            (Coord::slide(TargetAxis::Y), q),
+            (Coord::slide(TargetAxis::Z), len(1.1)),
+            (Coord::spin(TargetAxis::Z), ang(0.37)),
+            (Coord::spin(TargetAxis::Y), ang(-0.8)),
+        ]
+    });
+    let half = 0.01;
+    let nominal = [0.0, 0.8, 0.4];
+    let axes = ["q", "s", "t"].map(|name| {
+        let varying = editor_core::BoxAxis::Varying {
+            lo: -half,
+            hi: half,
+        };
+        (driven.var(name), varying)
+    });
+    let boxed = EvalOptions {
+        param_box: Some(std::sync::Arc::new(editor_core::ParamBox::from_axes(
+            std::collections::BTreeMap::from(axes),
+        ))),
+        ..EvalOptions::default()
+    };
+    let dials = editor_core::drive::SymbolicDials::default();
+    let (held, _) =
+        geom_core::sym::with_session_retry(dials.budget(), dials.rules, dials.retry, || {
+            lane::<geom_core::Sym<geom_core::Interval>>(&driven.doc, driven.copies, &boxed)
+                .map(|at| at.map(|c| c.value()))
+        });
+    for by in [
+        [-1.0, -1.0, 1.0],
+        [-1.0, 1.0, -1.0],
+        [0.3, 0.7, 0.2],
+        [1.0, 1.0, 1.0],
+    ] {
+        let at = [0, 1, 2].map(|k| nominal[k] + half * by[k]);
+        let members = lane::<f64>(&driven.at(at), driven.copies, &EvalOptions::default());
+        for (kind, (held, member)) in held.iter().zip(members).enumerate() {
+            for (k, (b, m)) in held.iter().zip(member).enumerate() {
+                assert!(
+                    b.lo() - 1e-13 <= m && m <= b.hi() + 1e-13 && b.hi() - b.lo() < 0.1,
+                    "copy {kind}, entry {k} at {by:?}: {m} in {b:?}"
+                );
+            }
+        }
+    }
+}
+
+/// Each placement's motion at scalar `T`: its three axes and its
+/// translation.
 fn lane<T: editor_core::test_support::AnyEvaluate>(
     doc: &ProfileDoc,
-    placement: RecipeNodeId,
+    placements: [RecipeNodeId; 4],
     o: &EvalOptions,
-) -> [T; 3] {
+) -> [[T; 12]; 4] {
     let ev = editor_core::test_support::evaluate_any::<T>(
         doc,
         None,
@@ -1114,14 +1277,305 @@ fn lane<T: editor_core::test_support::AnyEvaluate>(
         o,
         Tol::witness(),
     );
-    let t = ev
-        .usable(placement)
-        .expect("the placement evaluates")
-        .motion
-        .expect("a mated copy has a motion")
-        .to_affine()
-        .translation;
-    [t.x, t.y, t.z]
+    placements.map(|placement| {
+        let at = ev
+            .usable(placement)
+            .expect("the placement evaluates")
+            .motion
+            .expect("a mated copy has a motion")
+            .to_affine();
+        let (a, b, c, t) = (at.linear.c0, at.linear.c1, at.linear.c2, at.translation);
+        [a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, t.x, t.y, t.z]
+    })
+}
+
+/// **A plane turned over in a cut turns the flag over** (D10
+/// `[placement.mates]`): `cut(flip(top), front)` and `flip(cut(top,
+/// front))` are one flag, and a slide of each runs one way. A mate that
+/// holds a sense refuses to read the plane of either, and the cutting
+/// plane turned over is no flip of the flag.
+#[test]
+fn a_plane_turned_over_in_a_cut_turns_the_flag_over() {
+    let (doc, base, stood) = stood_base(empty("cut_flips"));
+    let (doc, body, copy) = block(doc);
+    let (under, over) = (Cells::of(&doc, base), Cells::of(&doc, body));
+    let top = under.face([0.0, 0.0, 1.0], [0.0, 0.0, 1.0]);
+    let front = under.face([0.0, 0.0, 0.0], [0.0, -1.0, 0.0]);
+    let bottom = over.face([0.0, 0.0, 0.0], [0.0, 0.0, -1.0]);
+    let near = over.face([0.0, 0.0, 0.0], [0.0, -1.0, 0.0]);
+    let (top, front) = (|| plane(stood, &top), || plane(stood, &front));
+    let outside = fixture::flip(cut(top(), front()));
+    let within = cut(fixture::flip(top()), front());
+    for by in [0.0, 0.5] {
+        let [a, b] = [&outside, &within].map(|to| {
+            let mate = fixture::mate(cut(plane(body, &bottom), plane(body, &near)), to.clone());
+            let (doc, _) = fixture::mated(doc.clone(), copy, mate, &[(Coord::SLIDE, len(by))]);
+            stands(&doc, copy)
+        });
+        assert!(
+            close(a.translation, b.translation)
+                && close(a.linear.c0, b.linear.c0)
+                && close(a.linear.c2, b.linear.c2),
+            "slid by {by}: {a:?} beside {b:?}"
+        );
+    }
+    let rests = |to: Operand| {
+        let mate = Mate {
+            on: plane(body, &bottom).into(),
+            to: RoleRead::through(to, PoseRole::Plane),
+            sensed: Some(Sensed {
+                sense: MateSense::Same,
+                orient: Orientation::IDENTITY,
+            }),
+        };
+        let values = vec![
+            (Coord::slide(TargetAxis::X), len(0.0)),
+            (Coord::slide(TargetAxis::Y), len(0.0)),
+            (Coord::SPIN, ang(0.0)),
+        ];
+        written(&doc, copy, vec![mate], values)
+    };
+    for to in [outside, within] {
+        let refused = rests(to);
+        assert!(
+            matches!(&refused, Err(EditError::MateRefused { fault, .. })
+                if matches!(**fault, MateFault::Reversed { .. })),
+            "{refused:?}"
+        );
+    }
+    assert!(rests(cut(top(), fixture::flip(front()))).is_ok());
+}
+
+/// **A role of a flag or a pivot is turned over with it**: a sensed mate
+/// refuses a pivot's axis, and a flag's plane and line, read through a
+/// flip, and admits a pivot's point, which has no sense.
+#[test]
+fn a_sensed_mate_refuses_a_role_of_a_flag_or_a_pivot_turned_over() {
+    let (doc, base, stood) = stood_base(empty("role_flips"));
+    let (doc, body, copy) = block(doc);
+    let (under, over) = (Cells::of(&doc, base), Cells::of(&doc, body));
+    let top = under.face([0.0, 0.0, 1.0], [0.0, 0.0, 1.0]);
+    let front = under.edge([0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
+    let corner = under.vertex([4.0, 0.0, 1.0]);
+    let bottom = over.face([0.0, 0.0, 0.0], [0.0, 0.0, -1.0]);
+    let low = over.edge([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
+    let tip = over.vertex([2.0, 0.0, 0.0]);
+    let on_flag = || flag(body, &bottom, &low);
+    let on_pivot = || pivot_at(body, &bottom, &tip);
+    let to_flag = || fixture::flip(flag(stood, &top, &front));
+    let to_pivot = || fixture::flip(pivot_at(stood, &top, &corner));
+    for (role, on, to) in [
+        (PoseRole::Plane, on_flag(), to_flag()),
+        (PoseRole::Line, on_flag(), to_flag()),
+        (PoseRole::Axis, on_pivot(), to_pivot()),
+    ] {
+        let mate = Mate {
+            on: RoleRead::through(on, role),
+            to: RoleRead::through(to, role),
+            sensed: Some(Sensed {
+                sense: MateSense::Same,
+                orient: Orientation::IDENTITY,
+            }),
+        };
+        let editor_core::Placed { mates, values } =
+            editor_core::Placed::of(&doc, vec![mate], Vec::new());
+        let refused = written(&doc, copy, mates, values);
+        assert!(
+            matches!(&refused, Err(EditError::MateRefused { fault, .. })
+                if matches!(**fault, MateFault::Reversed { .. })),
+            "{role}: {refused:?}"
+        );
+    }
+    let ball = Mate {
+        on: RoleRead::through(on_pivot(), PoseRole::Point),
+        to: RoleRead::through(to_pivot(), PoseRole::Point),
+        sensed: None,
+    };
+    let (doc, _) = fixture::mated(doc, copy, ball, &[]);
+    let (at, to) = (stands(&doc, copy), stands(&doc, stood));
+    let (a, b) = (p([2.0, 0.0, 0.0]), p([4.0, 0.0, 1.0]));
+    assert!(
+        close(at.transform_point(a) - to.transform_point(b), Vec3::zero()),
+        "the point is the vertex, and not the axis's foot"
+    );
+}
+
+/// **A flag and a pivot are moved whole**: slid along and spun about each
+/// of three edges, and carried by a copy, the line, side, normal and point
+/// each beside the pose moved here.
+#[test]
+fn a_flag_and_a_pivot_are_moved_whole() {
+    let (doc, base, stood) = stood_base(empty("flag_moves"));
+    let under = Cells::of(&doc, base);
+    let top = under.face([0.0, 0.0, 1.0], [0.0, 0.0, 1.0]);
+    let front = under.edge([0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
+    let corner = under.vertex([4.0, 0.0, 1.0]);
+    let [upright, tread] = [
+        under.edge([4.0, 0.0, 0.0], [0.0, 0.0, 1.0]),
+        under.edge([4.0, 1.0, 1.0], [1.0, 0.0, 0.0]),
+    ];
+    let made = || [flag(base, &top, &front), pivot_at(base, &top, &corner)];
+    let edges = [&upright, &tread, &front];
+    let role = |k: usize| [PoseRole::Line, PoseRole::Axis][k];
+    let mut asked: Vec<_> = Vec::new();
+    for edge in edges {
+        let axis = || fixture::axis(cell(base, edge));
+        asked.push((axis(), PoseRole::Direction));
+        for (k, pose_) in made().into_iter().enumerate() {
+            let slid = PoseDef::Slide {
+                pose: pose_.clone().into(),
+                along: axis().into(),
+                by: len(0.3),
+            };
+            let spun = PoseDef::Spin {
+                pose: pose_.into(),
+                about: axis().into(),
+                by: ang(0.6),
+            };
+            asked.extend([(pose(slid), role(k)), (pose(spun), role(k))]);
+        }
+    }
+    let holds = |read: Result<PoseValue<f64>, NodeErrorKind>,
+                 turn: geom_core::linalg::Mat3<f64>,
+                 moved: &dyn Fn(Point3<f64>) -> Point3<f64>| {
+        let [x, y, z] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]].map(|e| turn * v(e));
+        match read {
+            Ok(PoseValue::Pivot { point, dir }) => {
+                close(point - moved(p([4.0, 0.0, 1.0])), Vec3::zero()) && close(dir.get(), z)
+            }
+            read => {
+                let [line, side, normal, foot] = flag_parts(read);
+                let on = moved(p([0.0, 0.0, 1.0])) - Point3::origin();
+                close(line, x)
+                    && close(side, y)
+                    && close(normal, z)
+                    && (on - foot).cross(line).norm() < 1e-9
+            }
+        }
+    };
+    let mut read = values(&doc, base, &asked).into_iter();
+    for _ in edges {
+        let Some(Ok(PoseValue::Axis(line))) = read.next() else {
+            panic!("an axis")
+        };
+        let (foot, d) = (line.foot(), line.dir().get());
+        let turn = geom_core::linalg::Mat3::rotation_about(d, 0.6);
+        for _ in made() {
+            let [slid, spun] = [(); 2].map(|()| read.next().expect("asked"));
+            let same = geom_core::linalg::Mat3::identity();
+            assert!(holds(slid, same, &|q| q + d * 0.3), "slid along {d:?}");
+            assert!(
+                holds(spun, turn, &|q| foot + turn * (q - foot)),
+                "spun about {d:?}"
+            );
+        }
+    }
+    let to = stands(&doc, stood);
+    let carried: Vec<_> = made()
+        .into_iter()
+        .enumerate()
+        .map(|(k, made)| {
+            let copy = Operand::output(stood, 0);
+            let pose_ = made.into();
+            (pose(PoseDef::Carried { copy, pose: pose_ }), role(k))
+        })
+        .collect();
+    for read in values(&doc, stood, &carried) {
+        assert!(
+            holds(read, to.linear, &|q| to.transform_point(q)),
+            "carried"
+        );
+    }
+}
+
+/// **A spin beside a pivot mate is told unobservable where the copy is
+/// round about the hole's axis**, and not where it is a block.
+#[test]
+fn a_round_copys_spin_beside_a_pivot_is_unobservable() {
+    let b = bolted("pivot_unobserved");
+    let seated = fixture::same(b.bolt_rim(0.0), b.rim());
+    let (doc, _) = fixture::mated(b.doc.clone(), b.copy, seated, &[]);
+    let (doc, body, copy) = block(doc);
+    let cells = Cells::of(&doc, body);
+    let bottom = cells.face([0.0, 0.0, 0.0], [0.0, 0.0, -1.0]);
+    let tip = cells.vertex([2.0, 0.0, 0.0]);
+    let (doc, _) = fixture::mated(
+        doc,
+        copy,
+        fixture::opposed(pivot_at(body, &bottom, &tip), b.rim()),
+        &[],
+    );
+    let ev = fixture::run(&doc, &EvalOptions::default());
+    let told: Vec<_> = editor_core::mate::unobservable(&doc, &ev, Tol::witness())
+        .into_iter()
+        .map(|found| match found {
+            editor_core::Unobservable::Value { value } => value.placement,
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(told, [b.copy]);
+}
+
+/// **A mate reading each role of a flag and a pivot saves and loads as
+/// itself.**
+#[test]
+fn each_role_is_saved_and_loaded() {
+    let (doc, base, stood) = stood_base(empty("roles_saved"));
+    let (doc, body, copy) = block(doc);
+    let (doc, lid) = copy_of(doc, body);
+    let (doc, ball) = copy_of(doc, body);
+    let (under, over) = (Cells::of(&doc, base), Cells::of(&doc, body));
+    let top = under.face([0.0, 0.0, 1.0], [0.0, 0.0, 1.0]);
+    let front = under.edge([0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
+    let corner = under.vertex([4.0, 0.0, 1.0]);
+    let upper = over.face([0.0, 0.0, 0.5], [0.0, 0.0, 1.0]);
+    let tip = over.vertex([2.0, 0.0, 0.5]);
+    let to_flag = |role| RoleRead::through(flag(stood, &top, &front), role);
+    let to_pivot = |role| RoleRead::through(pivot_at(stood, &top, &corner), role);
+    let on = || pivot_at(body, &upper, &tip);
+    let sensed = Some(Sensed {
+        sense: MateSense::Same,
+        orient: Orientation::IDENTITY,
+    });
+    let mates = [
+        Mate {
+            on: RoleRead::through(on(), PoseRole::Axis),
+            to: to_pivot(PoseRole::Axis),
+            sensed,
+        },
+        Mate {
+            on: plane(body, &upper).into(),
+            to: to_flag(PoseRole::Plane),
+            sensed,
+        },
+        Mate {
+            on: RoleRead::through(on(), PoseRole::Point),
+            to: to_pivot(PoseRole::Point),
+            sensed: None,
+        },
+    ];
+    let placed = [copy, lid, ball];
+    let mut doc = doc;
+    for (at, mate) in placed.into_iter().zip(mates) {
+        doc = fixture::mated(doc, at, mate, &[]).0;
+    }
+    let (next, along) = copy_of(doc, body);
+    let edge = over.edge([0.0, 0.0, 0.5], [1.0, 0.0, 0.0]);
+    let line = Mate {
+        on: RoleRead::through(flag(body, &upper, &edge), PoseRole::Line),
+        to: to_flag(PoseRole::Line),
+        sensed,
+    };
+    let (doc, _) = fixture::mated(next, along, line, &[]);
+    let text = editor_core::persist::save(&doc, Tol::witness()).expect("saves");
+    let loaded = editor_core::persist::load(&text, Tol::witness()).expect("loads");
+    assert_eq!(
+        editor_core::persist::save(&loaded, Tol::witness()).expect("saves"),
+        text
+    );
+    let solved =
+        |doc: &ProfileDoc| [copy, lid, ball, along].map(|at| format!("{:?}", stands(doc, at)));
+    assert_eq!(solved(&doc), solved(&loaded));
 }
 
 /// **A document holding each definition saves and loads as itself.**

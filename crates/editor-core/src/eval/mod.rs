@@ -3780,9 +3780,9 @@ impl crate::spoken::Say for NodeErrorKind {
             }
             Self::PoseRead { pose, fault } => write!(
                 f,
-                "{} {pose} read off geometry found none: {fault}. Recourse: read it off \
-                 geometry whose carrier has one",
-                crate::sentence::article(&pose.to_string())
+                "{} {pose} read off geometry found none: {fault}. Recourse: {}",
+                crate::sentence::article(&pose.to_string()),
+                fault.recourse()
             ),
             Self::PoseDegenerate { construction } => say!(f, Said(&construction, by)),
             Self::PoseScalar { var: _, source } => say!(

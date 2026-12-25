@@ -552,11 +552,10 @@ fn definition<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
         PoseDef::Point { of } => read_off(doc, (results, env), slot, *of, K::Point, b)?,
         PoseDef::Pivot { of } => read_off(doc, (results, env), slot, *of, K::Pivot, b)?,
         PoseDef::Flag { face, edge } => {
-            read_off_face_with(doc, (results, env), slot, *face, (PoseRead::Edge, *edge), b)?
+            flag_off_an_edge(doc, (results, env), slot, (*face, *edge), b)?
         }
         PoseDef::PivotAt { face, vertex } => {
-            let with = (PoseRead::Vertex, *vertex);
-            read_off_face_with(doc, (results, env), slot, *face, with, b)?
+            pivot_off_a_vertex(doc, (results, env), slot, (*face, *vertex), b)?
         }
         // Positions moved along the direction, directions kept.
         PoseDef::Slide {
@@ -807,26 +806,33 @@ fn read_off<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     })
 }
 
-/// **A pose read off a face with a cell incident to it**: its edge's
-/// flag ([`PoseDef::Flag`]) or its vertex's pivot
-/// ([`PoseDef::PivotAt`]), `with` the read and the cell. The two are one
-/// body's, or the cell bounds no such face
-/// ([`PoseReadFault::NotOfTheFace`]).
-fn read_off_face_with<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
+/// **A flat face and a cell, resolved in the one body both are read
+/// off**: what a pose of a face with a cell incident to it reads.
+struct FaceWith<T: topo::AtRestPolicy + Decide> {
+    /// The body, in its frame.
+    framed: super::super::Framed<T>,
+    /// The face.
+    face: topo::FaceKey,
+    /// Its outward normal.
+    normal: UnitVec3<T>,
+    /// The cell.
+    cell: names::EntityKey,
+}
+
+/// **`face` and `cell` read** ([`FaceWith`]) for a pose of `kind`, whose
+/// read of the cell is `which`. Two bodies' refuse
+/// ([`PoseReadFault::NotOfTheFace`]): a cell of another bounds no such
+/// face.
+fn face_with<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     doc: &crate::doc::Doc<ProfileProgram>,
     (results, params): (&View<'_, T>, &VarEnv<T>),
     slot: OperandSlot,
-    face: VarId,
-    with: (PoseRead, VarId),
+    (face, cell): (VarId, VarId),
+    (kind, which): (VarKind, PoseRead),
     band: geom_core::Band,
-) -> Result<Posed<T>, NodeErrorKind> {
-    let (which, incident) = with;
-    let kind = match which {
-        PoseRead::Vertex => K::Pivot,
-        _ => K::Flag,
-    };
+) -> Result<FaceWith<T>, NodeErrorKind> {
     let fault = |fault| NodeErrorKind::PoseRead { pose: kind, fault };
-    if !one_body(doc, params, slot, face, incident)? {
+    if !one_body(doc, params, slot, face, cell)? {
         return Err(fault(PoseReadFault::NotOfTheFace { read: which }));
     }
     let read = |of| -> Result<_, NodeErrorKind> {
@@ -836,10 +842,9 @@ fn read_off_face_with<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
         Ok((super::read_body(results, at)?, ent.key))
     };
     let (framed, face) = read(face)?;
-    let (_, incident) = read(incident)?;
-    let body = framed.body();
-    let PoseValue::Plane { normal, .. } =
-        read_off_body(body, face, K::Plane, band).map_err(|e| match e {
+    let (_, cell) = read(cell)?;
+    let PoseValue::Plane { normal, .. } = read_off_body(framed.body(), face, K::Plane, band)
+        .map_err(|e| match e {
             NodeErrorKind::PoseRead { fault: why, .. } => fault(why),
             other => other,
         })?
@@ -849,59 +854,107 @@ fn read_off_face_with<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     let Some(face) = names::EntityKey::face(face) else {
         unreachable!("the door admits a face alone here")
     };
-    let readback = |error| fault(PoseReadFault::Readback { error });
-    let value = if let Some(edge) = names::EntityKey::edge(incident) {
-        let carrier = topo::readback::edge_carrier_kind(body, edge).map_err(readback)?;
-        if carrier != geom::CurveKind::Line {
-            return Err(fault(PoseReadFault::NotStraight { carrier }));
-        }
-        // The edge's own direction is its `plus` half's, which walks the
-        // face on that side with the face on its left; the other half
-        // walks its face the other way.
-        let sides = topo::readback::edge_sides(body, edge).map_err(readback)?;
-        let along = match (sides.plus.face == face, sides.minus.face == face) {
-            (true, true) => return Err(fault(PoseReadFault::BothSides)),
-            (false, false) => {
-                return Err(fault(PoseReadFault::NotOfTheFace { read: which }));
-            }
-            (plus, _) => plus,
-        };
-        let line = topo::readback::edge_pose(body, edge).map_err(readback)?;
-        let run = pose_unit(line.axis, AXIS_DIRECTION_ROLE, band)
-            .map(crate::mate::solve::on_its_axis)
-            .map_err(DirectionRefusal::node_error)?;
-        let run = if along { run } else { -run };
-        // The line as it lies in the face's own plane.
-        let on_face = topo::readback::face_pose(body, face)
-            .map_err(readback)?
-            .origin;
-        let n = normal.get();
-        let at = RigidMotion::from_aim_and_reference(
-            line.origin - n * (line.origin - on_face).dot(n),
-            normal,
-            run.get(),
-            topo::PoseQueryRead::UnitNorm,
-            band,
-        )
-        .map_err(|e| refusal(e.error, AXIS_DIRECTION_ROLE, pose_direction_escalated))?;
-        flag_at(at)?
-    } else if let Some(vertex) = names::EntityKey::vertex(incident) {
-        let point = topo::readback::vertex_point(body, vertex).map_err(readback)?;
-        let bounds = body.face(face).is_some_and(|view| {
-            view.half_edges()
-                .into_iter()
-                .any(|he| body.get_half_edge(he).is_some_and(|h| h.start == vertex))
-        });
-        if !bounds {
-            return Err(fault(PoseReadFault::NotOfTheFace { read: which }));
-        }
-        PoseValue::Pivot { point, dir: normal }
-    } else {
-        unreachable!("the door admits an edge or a vertex alone beside the face")
+    Ok(FaceWith {
+        framed,
+        face,
+        normal,
+        cell,
+    })
+}
+
+/// **A flag read off a face and its edge** ([`PoseDef::Flag`]): the
+/// face's outward normal, the edge's line, and the side the face lies on.
+fn flag_off_an_edge<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
+    doc: &crate::doc::Doc<ProfileProgram>,
+    env: (&View<'_, T>, &VarEnv<T>),
+    slot: OperandSlot,
+    (face, edge): (VarId, VarId),
+    band: geom_core::Band,
+) -> Result<Posed<T>, NodeErrorKind> {
+    let kind = (K::Flag, PoseRead::Edge);
+    let read = face_with(doc, env, slot, (face, edge), kind, band)?;
+    let (body, face) = (read.framed.body(), read.face);
+    let Some(edge) = names::EntityKey::edge(read.cell) else {
+        unreachable!("the door admits an edge alone at a flag's edge")
     };
+    let fault = |fault| NodeErrorKind::PoseRead {
+        pose: K::Flag,
+        fault,
+    };
+    let readback = |error| fault(PoseReadFault::Readback { error });
+    let carrier = topo::readback::edge_carrier_kind(body, edge).map_err(readback)?;
+    if carrier != geom::CurveKind::Line {
+        return Err(fault(PoseReadFault::NotStraight { carrier }));
+    }
+    // The edge's own direction is its `plus` half's, which walks the
+    // face on that side with the face on its left; the other half walks
+    // its face the other way.
+    let sides = topo::readback::edge_sides(body, edge).map_err(readback)?;
+    let along = match (sides.plus.face == face, sides.minus.face == face) {
+        (true, true) => return Err(fault(PoseReadFault::BothSides)),
+        (false, false) => {
+            return Err(fault(PoseReadFault::NotOfTheFace {
+                read: PoseRead::Edge,
+            }));
+        }
+        (plus, _) => plus,
+    };
+    let line = topo::readback::edge_pose(body, edge).map_err(readback)?;
+    let run = pose_unit(line.axis, AXIS_DIRECTION_ROLE, band)
+        .map(crate::mate::solve::on_its_axis)
+        .map_err(DirectionRefusal::node_error)?;
+    let run = if along { run } else { -run };
+    let at = RigidMotion::from_aim_and_reference(
+        line.origin,
+        read.normal,
+        run.get(),
+        topo::PoseQueryRead::UnitNorm,
+        band,
+    )
+    .map_err(|e| refusal(e.error, AXIS_DIRECTION_ROLE, pose_direction_escalated))?;
     Ok(Posed {
-        value,
-        frame: framed.frame().clone(),
+        value: flag_at(at)?,
+        frame: read.framed.frame().clone(),
+    })
+}
+
+/// **A pivot read off a face and its vertex** ([`PoseDef::PivotAt`]): the
+/// face's outward normal through the vertex.
+fn pivot_off_a_vertex<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
+    doc: &crate::doc::Doc<ProfileProgram>,
+    env: (&View<'_, T>, &VarEnv<T>),
+    slot: OperandSlot,
+    (face, vertex): (VarId, VarId),
+    band: geom_core::Band,
+) -> Result<Posed<T>, NodeErrorKind> {
+    let kind = (K::Pivot, PoseRead::Vertex);
+    let read = face_with(doc, env, slot, (face, vertex), kind, band)?;
+    let body = read.framed.body();
+    let Some(vertex) = names::EntityKey::vertex(read.cell) else {
+        unreachable!("the door admits a vertex alone at a pivot's vertex")
+    };
+    let fault = |fault| NodeErrorKind::PoseRead {
+        pose: K::Pivot,
+        fault,
+    };
+    let point = topo::readback::vertex_point(body, vertex)
+        .map_err(|error| fault(PoseReadFault::Readback { error }))?;
+    let bounds = body.face(read.face).is_some_and(|view| {
+        view.half_edges()
+            .into_iter()
+            .any(|he| body.get_half_edge(he).is_some_and(|h| h.start == vertex))
+    });
+    if !bounds {
+        return Err(fault(PoseReadFault::NotOfTheFace {
+            read: PoseRead::Vertex,
+        }));
+    }
+    Ok(Posed {
+        value: PoseValue::Pivot {
+            point,
+            dir: read.normal,
+        },
+        frame: read.framed.frame().clone(),
     })
 }
 

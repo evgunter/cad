@@ -787,11 +787,16 @@ pub(crate) fn chained(left: SubgroupFamily) -> bool {
 ///   one.
 pub(crate) fn leaves<R>(left: SubgroupFamily, coord: &super::Coord<R>) -> bool {
     use super::Coord;
-    use SubgroupFamily as F;
     match coord {
         Coord::Spin(Some(_)) | Coord::SpinAbout(_) => chained(left),
         Coord::Spin(None) => left.fixes_one_direction(),
-        Coord::Slide(None) => matches!(left, F::Cylindrical | F::Parallel | F::Prismatic),
+        // One slide left is along the mated line, two are across the
+        // mated direction, and three beside its turn include it.
+        Coord::Slide(None) => match slides_left(left) {
+            1 => true,
+            3 => left.fixes_one_direction(),
+            _ => false,
+        },
         Coord::Slide(Some(_)) => slides_left(left) > 0 && left.turns() > 0,
         Coord::SlideAlong(_) => slides_left(left) > 0,
     }
@@ -1027,6 +1032,29 @@ fn slide_beside_a_ball(
         .map(|(id, _)| id)
 }
 
+/// **A slide along a target axis beside a flag mate**, where the bundle
+/// writes no slide that the mate leaves: the first such value. The mate
+/// fixes every turn, so nothing carries the target's axes; the slide is
+/// the one the author meant, on an axis there is none of, so it refuses
+/// [`super::NoChartWhy::NoCarriedAxis`], not as an overconstraint.
+fn axis_beside_a_flag(
+    bundle: &[(crate::node::ConstraintId, Equations)],
+) -> Option<crate::node::ConstraintId> {
+    let mates = mates_of(bundle);
+    let left = residual(&mates);
+    let values = values_of(bundle);
+    if !independent(&mates)
+        || left.turns() > 0
+        || values.iter().any(|(_, c)| c.is_slide() && leaves(left, c))
+    {
+        return None;
+    }
+    values
+        .into_iter()
+        .find(|(_, coord)| slides_left(left) > 0 && matches!(coord, super::Coord::Slide(Some(_))))
+        .map(|(id, _)| id)
+}
+
 /// **The bundle rule** (FORK-S3O): `placement`'s constraints, read as
 /// equations, refuse [`MateFault::Overconstrained`] where any of them
 /// fixes an equation the others already fix, pinned or not, naming
@@ -1054,6 +1082,15 @@ pub(crate) fn overconstrained(
                 id: value,
             },
             why: super::NoChartWhy::SlideTurnsABall,
+        }));
+    }
+    if let Some(value) = axis_beside_a_flag(bundle) {
+        return Err(Box::new(MateFault::NoChart {
+            value: MateRef {
+                placement,
+                id: value,
+            },
+            why: super::NoChartWhy::NoCarriedAxis,
         }));
     }
     Err(Box::new(MateFault::Overconstrained {

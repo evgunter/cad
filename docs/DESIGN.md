@@ -1784,10 +1784,10 @@ measured so that no reference axis is chosen on either side, and so that
 zero says the two spaces agree, up to the orientation, as far as the
 mates allow.
 
-- **Where the mates fix a direction**, the placement writes an
-  **orientation**: one of the 24 ways the source's axes lie along the
-  target's, saying where the copy's mated direction should point. The
-  **least turn** carries that onto the mated direction, and every value
+- **Where the mates fix one direction and leave the turn about it**, the
+  placement writes an **orientation**: one of the 24 ways the source's
+  axes lie along the target's, saying where the copy's mated direction
+  should point. The **least turn** carries that onto the mated direction, and every value
   beside the mate is read through it. The **spin** is about the target's
   own direction, whatever the contact's sense. A **slide** runs along
   the mated direction, along a target axis as the least turn carries it,

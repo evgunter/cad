@@ -786,10 +786,13 @@ pub struct Value<S: crate::Slot = crate::VarId> {
 /// The freedoms each bundle's mates leave: a plane mate two slides and
 /// the spin; an axis mate one slide and the spin; a direction mate the
 /// three slides and the spin; a point mate its rotation, a chain of
-/// spins; a frame mate nothing. A slide runs along the mated direction
-/// ([`Self::Slide`] with no axis), along a target axis as the least
-/// turn carries it, or along a `Direction` or `Axis` read off a body in
-/// the target space ([`Self::SlideAlong`]); where no mate fixes a
+/// spins; a pivot mate the spin about its axis; a flag mate one slide,
+/// along its line; a frame mate nothing. A slide runs along the mated
+/// direction ([`Self::Slide`] with no axis), along a target axis as the
+/// least turn carries it, or along a `Direction` or `Axis` read off a
+/// body in the target space ([`Self::SlideAlong`]). A flag mate fixes
+/// every turn, so it carries no target axis; its slide runs along the
+/// target's own line, with the face on its left. Where no mate fixes a
 /// direction a spin is one link of the chain, about a target axis or
 /// about an `Axis` read in the target space ([`Self::SpinAbout`]).
 /// `R` is the read's form: the stored [`crate::VarId`] or the authored
@@ -800,9 +803,9 @@ pub struct Value<S: crate::Slot = crate::VarId> {
 #[serde(rename_all = "snake_case")]
 pub enum Coord<R = crate::VarId> {
     /// A slide: with no axis, along the mated direction itself, beside a
-    /// mate fixing one that leaves a translation along it; along a
-    /// target space's axis otherwise, carried by the least turn beside a
-    /// mate.
+    /// mate fixing one that leaves a translation along it, or along a
+    /// flag mate's line; along a target space's axis otherwise, carried
+    /// by the least turn beside a mate.
     Slide(Option<TargetAxis>),
     /// A spin: with no axis, the turn about the target's own direction
     /// left after the least turn, beside a mate fixing a direction; about
@@ -1067,6 +1070,11 @@ pub enum NoChartWhy {
     /// direction runs along another slide. Decided at evaluation, since
     /// a read direction moves with its body.
     ReadSlidesDoNotSpan,
+    /// A slide along a target axis beside a flag mate, with no other
+    /// slide: the mate fixes every turn, so no least turn carries the
+    /// target's axes, and the one slide it leaves runs along its line.
+    /// Decided off the bundle's kinds alone.
+    NoCarriedAxis,
 }
 
 /// **The recourse a [`MateFault::Overconstrained`] ends on**: what an
@@ -1079,7 +1087,9 @@ pub const OVERCONSTRAINED_RECOURSE: &str = "delete one of the named constraints,
 /// writes for a bundle that leaves a freedom unwritten.
 pub const UNPINNED_RECOURSE: &str = "write each freedom the mates leave as a value, the constant 0 \
      where the two spaces agree — with no mate, a slide along each of the target's x, y and z and \
-     a chain of three spins about its axes, no two in a row about one axis — or mate the copy";
+     a chain of three spins about its axes, no two in a row about one axis; beside a flag mate, \
+     the slide with no axis, along its line; beside a pivot mate, the spin with no axis — or mate \
+     the copy";
 
 /// Why a lever could not be formed for a mate: one of its parts' reach
 /// is not in hand, the member stands on no
@@ -1699,8 +1709,18 @@ impl crate::spoken::Say for MateFault {
                  a direction read off a body would stand the copy off the plane or the line the \
                  mates leave by more than the tolerance (its value times the direction's tilt \
                  out of it), or runs along another slide. Recourse: write a shorter slide, read \
-                 a direction that lies in what the mates leave, or slide along a target axis or \
-                 the mated direction"
+                 a direction that lies in what the mates leave, or slide along the line of an \
+                 axis or a flag mate, or beside any other along a target axis"
+            ),
+            Self::NoChart {
+                value,
+                why: NoChartWhy::NoCarriedAxis,
+            } => say!(
+                f,
+                mate_(*value),
+                "'s slide runs along a target axis, and a flag mate fixes every turn and leaves \
+                 one slide, along its line. Recourse: write that one slide with no axis \
+                 (`Coord.slide()`), or along a direction read there that runs along the line"
             ),
             Self::Backwards {
                 mate,

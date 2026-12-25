@@ -951,7 +951,7 @@ pub(crate) fn stands_on(
         (PoseValue::Pivot { point: p, dir: d }, PoseValue::Pivot { point: q, dir: e }) => {
             every([along(*d, *e), zero(Margin::norm3(off(*p, *q)))])
         }
-        // Two axes kept keep the third.
+        // The line's direction and the normal kept keep the side.
         (PoseValue::Flag(f), PoseValue::Flag(g)) => {
             let (l, m) = (f.line(), g.line());
             let (v, e) = (off(l.foot(), m.foot()), m.dir().get());
@@ -961,6 +961,7 @@ pub(crate) fn stands_on(
                 zero(Margin::norm3(v - e * v.dot(e))),
             ])
         }
+        // Two axes kept keep the third.
         (PoseValue::Frame(f), PoseValue::Frame(g)) => every([
             along(f.u(), g.u()),
             along(f.w(), g.w()),

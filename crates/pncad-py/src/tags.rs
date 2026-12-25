@@ -2302,6 +2302,7 @@ pub fn no_chart_why_tag(why: NoChartWhy) -> &'static str {
         NoChartWhy::SlideTurnsABall => "slide_turns_a_ball",
         NoChartWhy::SlidesDoNotSpan { .. } => "slides_do_not_span",
         NoChartWhy::ReadSlidesDoNotSpan => "read_slides_do_not_span",
+        NoChartWhy::NoCarriedAxis => "no_carried_axis",
     }
 }
 

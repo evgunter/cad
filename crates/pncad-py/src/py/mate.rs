@@ -302,7 +302,8 @@ fn signed_axis(word: &str) -> PyResult<d::SignedAxis> {
 }
 
 /// **Which freedom a value sets**: `Coord.slide("x")`, `"y"` or
-/// `"z"`, a slide along the chart's axis; `Coord.spin()`, the spin about
+/// `"z"`, a slide along the chart's axis; `Coord.slide()`, along the
+/// mated direction itself or a flag's line; `Coord.spin()`, the spin about
 /// the target's own direction beside a mate fixing one; or `Coord.spin("x")`,
 /// `"y"` or `"z"`, a link of a chain of turns about the target space's
 /// axis where none is fixed.
@@ -316,7 +317,11 @@ fn signed_axis(word: &str) -> PyResult<d::SignedAxis> {
 /// on one of its axes, the slide the least turn carries onto the mated
 /// direction is the one a plane fixes and an axis leaves. A point mate
 /// leaves its rotation, a chain of spins about the target space's axes
-/// through the mated point; a frame mate nothing. A bundle with no mate
+/// through the mated point; a pivot mate the spin about its axis,
+/// `Coord.spin()`; a flag mate one slide along its line, `Coord.slide()`,
+/// positive the way the target's own line runs, with the face on its
+/// left as seen from outside, whichever side is flipped; a frame mate
+/// nothing. A bundle with no mate
 /// leaves the three slides and a chain of spins about the target
 /// space's axes, in the order written.
 #[pyclass(frozen, module = "pncad", from_py_object)]
@@ -327,7 +332,8 @@ pub(crate) struct Coord(pub(crate) d::Coord<d::Operand>);
 impl Coord {
     /// The slide along the chart's `axis`: `"x"`, `"y"` or `"z"`; with
     /// no `axis`, along the mated direction itself, beside a mate that
-    /// leaves a translation along it (an axis, a direction).
+    /// leaves a translation along it (an axis, a direction), or along a
+    /// flag mate's line.
     #[staticmethod]
     #[pyo3(signature = (axis=None))]
     fn slide(axis: Option<&str>) -> PyResult<Self> {
@@ -871,7 +877,8 @@ impl MateFault {
     }
 
     /// Why a value's freedom has no chart (`mate_no_chart`):
-    /// `"slide_turns_a_ball"` or `"slides_do_not_span"`.
+    /// `"slide_turns_a_ball"`, `"slides_do_not_span"`,
+    /// `"read_slides_do_not_span"` or `"no_carried_axis"`.
     #[getter]
     fn why(&self) -> Option<&'static str> {
         self.payload().why.map(no_chart_why_tag)
@@ -886,7 +893,9 @@ impl MateFault {
             d::NoChartWhy::SlidesDoNotSpan { write, .. } => {
                 Some(write.axes().map(axis_word).collect())
             }
-            d::NoChartWhy::SlideTurnsABall | d::NoChartWhy::ReadSlidesDoNotSpan => None,
+            d::NoChartWhy::SlideTurnsABall
+            | d::NoChartWhy::ReadSlidesDoNotSpan
+            | d::NoChartWhy::NoCarriedAxis => None,
         }
     }
 

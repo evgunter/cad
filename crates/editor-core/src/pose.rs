@@ -427,7 +427,8 @@ pub enum PoseDef<R = crate::VarId, S = crate::VarId> {
     /// first plane whole, the line the two meet in, and the side of it
     /// that lies behind the cutting plane, where the material of a face
     /// read as that plane is. So a cut by a plane flipped keeps the other
-    /// side. The two need share no edge. Parallel planes refuse typed at
+    /// side, and a cut of a plane flipped is the flag flipped
+    /// ([`Self::sensed_through`]). The two need share no edge. Parallel planes refuse typed at
     /// evaluation.
     Cut {
         /// The plane cut, a `Plane` read.
@@ -498,9 +499,10 @@ pub enum PoseDef<R = crate::VarId, S = crate::VarId> {
     /// or frame (a frame turned a half-turn about its `x`, a flag about
     /// the line in its plane perpendicular to its own, so its side is
     /// kept). A flip of a flip is the pose itself: the edit door
-    /// normalises one whose inner flip reads plainly to that pose, and refuses one whose inner flip reads
-    /// through a role (the pose read through the role is the one
-    /// spelling), so a document never stores one
+    /// normalises one whose inner flip reads plainly to that pose, and
+    /// refuses one whose inner flip reads through a role (the pose read
+    /// through the role is the one spelling), so a document never stores
+    /// one
     /// ([`PoseFault::DoubleFlip`] at the load door).
     Flip {
         /// The pose flipped.
@@ -1244,6 +1246,25 @@ impl<R, S> PoseDef<R, S> {
         }
     }
 
+    /// **The read whose flips turn over what `read` reads of this
+    /// definition** (D10 `[placement.mates]`): the read a move, a flip or
+    /// a carried pose keeps, under `read`'s role
+    /// ([`RoleRead::through_kept`]), and the plane a cut cuts, which its
+    /// flag holds whole, so that turned over in the cut it turns the
+    /// flag over. A cut's other plane says only which side is kept. `None`
+    /// for a definition read off geometry or built from more than one
+    /// pose.
+    #[must_use]
+    pub fn sensed_through(&self, read: &RoleRead<R>) -> Option<RoleRead<R>>
+    where
+        R: Clone,
+    {
+        match self {
+            Self::Cut { pose, .. } => Some(pose.clone()),
+            _ => self.kept().map(|kept| read.through_kept(kept)),
+        }
+    }
+
     /// **Its reads, each with the role it reads through and the kind it
     /// admits**, in field order.
     #[must_use]
@@ -1553,6 +1574,34 @@ pub enum PoseReadFault {
         /// The kernel's refusal, unaltered.
         error: topo::readback::ReadbackError,
     },
+}
+
+impl PoseReadFault {
+    /// **What an author does about it**, as the refusal's sentence ends:
+    /// a cell that does not bound the face is answered by one that does,
+    /// and any other by geometry whose carrier has the pose.
+    #[must_use]
+    pub fn recourse(&self) -> &'static str {
+        match self {
+            Self::NotOfTheFace {
+                read: PoseRead::Vertex,
+            } => "read a vertex of that face, off the same body the face is read off",
+            Self::NotOfTheFace { .. } => {
+                "read an edge of that face, off the same body the face is read off, or cut the \
+                 face's plane by another face's"
+            }
+            Self::BothSides => {
+                "read an edge with the face on one side of it alone, or cut the face's plane by \
+                 a plane through this one"
+            }
+            Self::NotStraight { .. } => "read a straight edge of the face",
+            Self::NotPlanar { .. }
+            | Self::NoAxis { .. }
+            | Self::NoCentre { .. }
+            | Self::NoPivot { .. }
+            | Self::Readback { .. } => "read it off geometry whose carrier has one",
+        }
+    }
 }
 
 impl core::fmt::Display for PoseReadFault {

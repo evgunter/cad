@@ -3071,7 +3071,11 @@ class PoseDef:
     def flag(at: _BodyArg, face: str, edge: str) -> PoseDef:
         """A flag read off a face and one of its edges: the face's plane,
         the edge's line, and the side of it the face lies on. Two flags
-        mated rest the faces and put the edges on one line. A curved
+        mated put the edges on one line and lay the faces in one plane,
+        looking the same way: a flag mate has no sense, so to stack two
+        faces, flip one side,
+        `Mate(PoseDef.flag(block, bottom, low), PoseDef.flip(PoseDef.flag(plate, top, front)))`.
+        Unflipped, the block stands inside the plate. A curved
         face, a curved edge, an edge of another face, and an edge the
         face lies on both sides of refuse `pose_read` at `evaluate`."""
     @staticmethod
@@ -7383,7 +7387,7 @@ class Orientation:
 class Coord:
     """Which freedom a value sets: `Coord.slide("x")`, `"y"` or `"z"`,
     a slide along the chart's axis; `Coord.slide()`, along the mated
-    direction itself; `Coord.slide_along(read)`, along a direction read
+    direction itself or a flag's line; `Coord.slide_along(read)`, along a direction read
     off a body in the target space; `Coord.spin()`, the spin about the
     target's own direction beside a mate fixing one; or `Coord.spin("x")`,
     `"y"` or `"z"` or `Coord.spin_about(read)`, a link of a chain of
@@ -7400,14 +7404,17 @@ class Coord:
     mated direction lies on one of its axes, the slide the least turn
     carries onto the mated direction is the one a plane fixes and an
     axis leaves. A point mate leaves its rotation, a chain of spins
-    about the target space's axes through the mated point; a frame mate
-    nothing. A bundle with no mate leaves the three slides and a chain
+    about the target space's axes through the mated point; a pivot mate
+    the spin about its axis, `Coord.spin()`; a flag mate one slide along
+    its line, `Coord.slide()`, positive the way the target's own line
+    runs, with the face on its left as seen from outside, whichever side
+    is flipped; a frame mate nothing. A bundle with no mate leaves the three slides and a chain
     of spins about the target space's axes, in the order written."""
 
     @staticmethod
     def slide(axis: Optional[Literal["x", "y", "z"]] = None) -> Coord:
-        """Along the mated direction with no `axis`, along the chart's
-        `axis` with one. Raises ValueError for any other axis word."""
+        """Along the mated direction, or a flag mate's line, with no
+        `axis`; along the chart's `axis` with one. Raises ValueError for any other axis word."""
     @staticmethod
     def slide_along(along: _PoseRead) -> Coord:
         """Along a `Direction`, or an `Axis` for its direction, read off
@@ -7571,9 +7578,11 @@ class MateFault:
     `on` does not read its copy; `mate_kinds_differ` the `mate` and its
     `on_kind` and `to_kind`; `mate_side_unevaluated` the `mate`, the
     `side` and the pose's own `error`. `mate_no_chart` names the value
-    as `value_ref`, and `why` (`slide_turns_a_ball`, or
-    `slides_do_not_span` where the written slides do not span what the
-    mate leaves). `mate_backwards` names the `mate`, the orientation it
+    as `value_ref`, and `why` (`slide_turns_a_ball`;
+    `slides_do_not_span` or `read_slides_do_not_span` where the written
+    slides do not span what the mate leaves; or `no_carried_axis` for
+    `Coord.slide("x")` beside a flag mate, which leaves
+    `Coord.slide()`). `mate_backwards` names the `mate`, the orientation it
     was written with (`orient`) and the one to `write`; `mate_unoriented`
     the `mate` and its `on_kind`, a plane, axis, pivot or direction mate
     written without a sense or a point, flag or frame mate written with one;
@@ -7614,7 +7623,16 @@ class MateFault:
     @property
     def value_ref(self) -> Optional[MateRef]: ...
     @property
-    def why(self) -> Optional[Literal["slide_turns_a_ball", "slides_do_not_span"]]: ...
+    def why(
+        self,
+    ) -> Optional[
+        Literal[
+            "slide_turns_a_ball",
+            "slides_do_not_span",
+            "read_slides_do_not_span",
+            "no_carried_axis",
+        ]
+    ]: ...
     @property
     def slides(self) -> Optional[list[str]]:
         """The slides to write, by their axes' words, where the slides

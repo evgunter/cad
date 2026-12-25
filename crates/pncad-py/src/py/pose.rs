@@ -235,7 +235,11 @@ impl PoseDef {
 
     /// **A flag read off a face and one of its edges**: the face's plane,
     /// the edge's line, and the side of it the face lies on. Two flags
-    /// mated rest the faces and put the edges on one line. `face` and
+    /// mated put the edges on one line and lay the faces in one plane,
+    /// looking the same way: a flag mate has no sense, so to stack two
+    /// faces, flip one side,
+    /// `Mate(PoseDef.flag(block, bottom, low), PoseDef.flip(PoseDef.flag(plate, top, front)))`.
+    /// Unflipped, the block stands inside the plate. `face` and
     /// `edge` are names in the body `at` reads. A curved face, a curved
     /// edge, an edge of another face, and an edge the face lies on both
     /// sides of refuse `pose_read` at `evaluate`.

@@ -1,7 +1,8 @@
 //! **Values** (FORK-S3M; D10 `[placement.values]`): one freedom a
 //! bundle's mates leave, set to a number.
 //!
-//! A value names no mate. Where a mate fixes a direction, its chart
+//! A value names no mate. Where a mate fixes one direction and leaves the
+//! turn about it (a plane, an axis, a pivot or a direction mate), its chart
 //! ([`Chart`]) is read once from that mate's two poses and its
 //! orientation `O`: the mated direction `d` (the target's, reversed
 //! where the mate's sense is opposed), the copy's mated direction `d_c` in its own
@@ -50,6 +51,12 @@
 //! fixed, the spins are a chain the author orders ([`chain`]): about
 //! the copy's origin or a read line with no mate ([`unmated_motion`]),
 //! about the mated point beside a lone point mate.
+//!
+//! A pivot mate leaves the chart's spin alone. A flag mate fixes every
+//! turn, so it has no chart: its one slide is the copy's origin measured
+//! from the target's along the target's own line, which runs with the
+//! face on its left ([`crate::pose::FlagLine`]), every flip along the
+//! target's definition undone.
 
 use super::MateRead;
 use geom_core::linalg::{Affine3, Mat3, Point3, UnitVec3, Vec3};
@@ -122,7 +129,8 @@ enum Seat<T: geom_core::Real> {
 }
 
 /// **Whether `pose` reads the opposite sense of its own direction**: an
-/// odd count of flips along the poses it keeps that reverse what it
+/// odd count of flips along the poses it takes its sense from
+/// ([`crate::pose::PoseDef::sensed_through`]) that reverse what it
 /// reads ([`crate::pose::RoleRead::flip_reverses`]: a plane's or axis's
 /// own flip, or a frame's under its y or z axis or its xy or zx plane),
 /// carried poses walked through. The one spin turns about the target's
@@ -153,10 +161,12 @@ pub(crate) fn reversed_here<P>(
     odd_flips(doc, pose, false)
 }
 
-/// The flips along `pose`'s kept poses that reverse what it reads, odd:
+/// The flips along `pose`'s definition that reverse what it reads, odd:
 /// [`flipped`] where `through_carried`, [`reversed_here`] where not. The
-/// read is carried down each kept pose ([`crate::pose::RoleRead::through_kept`]),
-/// so a plane read off a frame's xy plane counts the frame's flips.
+/// read is carried down each pose its sense comes from
+/// ([`crate::pose::PoseDef::sensed_through`]), so a plane read off a
+/// frame's xy plane counts the frame's flips, and a flag cut from a
+/// plane that plane's.
 fn odd_flips<P>(
     doc: &crate::doc::Doc<P>,
     pose: crate::pose::RoleRead<crate::VarId>,
@@ -172,8 +182,10 @@ fn odd_flips<P>(
             break;
         }
         odd ^= reverses && matches!(def, PoseDef::Flip { .. });
-        let Some(kept) = def.kept() else { break };
-        read = read.through_kept(kept);
+        let Some(next) = def.sensed_through(&read) else {
+            break;
+        };
+        read = next;
     }
     odd
 }
