@@ -176,7 +176,9 @@ fn inside_point<T: geom_brep::ScalarLanes>(
 /// An edge out of the vertex itself is passed over where it meets the
 /// ruling there alone or runs along it: a straight one, which is another
 /// ruling or this one, and a circle or an ellipse, the wall's section by a
-/// plane, which meets a ruling it does not hold once.
+/// plane, which meets a ruling it does not hold once. A hyperbola or a
+/// parabola out of the vertex is not passed over: it leaves the length
+/// unknown (`None`), and a cut that needs it refuses.
 ///
 /// No boundary meets the ruling before that place, so where the candidate
 /// is in the face, all of the ruling up to there is.

@@ -312,6 +312,8 @@ mod a_seam_region_carrying_both_poles;
 mod a_seam_region_covering_the_sphere_twice;
 #[path = "a_shallow_dome_holds_at_its_circle.rs"]
 mod a_shallow_dome_holds_at_its_circle;
+#[path = "a_shallow_pits_ruling_too_short_to_place_a_point_is_unread.rs"]
+mod a_shallow_pits_ruling_too_short_to_place_a_point_is_unread;
 #[path = "a_sheath_grafted_on_its_blade.rs"]
 mod a_sheath_grafted_on_its_blade;
 #[path = "a_sheet_face_reads_its_apex_copy_off_its_stored_lift.rs"]
@@ -392,8 +394,6 @@ mod a_wall_ending_in_band_past_the_vertex_is_known_there;
 mod a_wall_row_read_in_band_takes_the_lane_a_miss_takes;
 #[path = "a_wall_seam_takes_the_column_it_lies_on.rs"]
 mod a_wall_seam_takes_the_column_it_lies_on;
-#[path = "a_shallow_pits_ruling_too_short_to_place_a_point_is_unread.rs"]
-mod a_shallow_pits_ruling_too_short_to_place_a_point_is_unread;
 #[path = "a_wall_with_a_short_and_a_long_ruling.rs"]
 mod a_wall_with_a_short_and_a_long_ruling;
 #[path = "a_wrap_tip_reads_its_full_turn_in_the_boolean.rs"]

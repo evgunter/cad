@@ -847,10 +847,12 @@ pub enum SectorReading {
     KnifeEdgeUnread,
     /// Whether the cut leaves a knife edge at the vertex is not read: points
     /// are known on the face, and none stands past the band on the side of
-    /// the plane where the wedge would be.
+    /// the plane where the wedge would be. The plane is the split plane with
+    /// its lean along the edge taken out, which holds the edge, and not the
+    /// caller's own.
     KnifeEdgeSideUnread {
         /// How far the known point farthest from the edge stands on that
-        /// side, as decided: zero, or on the other.
+        /// side of that plane, as decided: zero, or on the other.
         margin: MarginDiag,
     },
 }
