@@ -1,7 +1,7 @@
 ---
 id: a-spline-join-beside-another-carrier-has-no-far-parameter
 kind: issue
-title: A join keeping a spline edge beside a piece on another carrier of its locus refuses JoinCarrierUnsupported: no far parameter carries over and a spline has no inverse
+title: A join that keeps a spline refuses JoinCarrierUnsupported where that spline ends before the other edge does, and an OnPair one wherever the two nets differ
 status: open
 opened: 2026-11-03
 priority: P2
@@ -21,7 +21,9 @@ edge's very carrier, compared by content, and stands at the kept edge's
 parameter at the vertex, the killed edge's own far end parameter is the
 joined edge's. Where the carriers differ, the far parameter is read off
 the kept carrier instead: its period for a closed join,
-`Curve3::param_near` for an open one. A spline has neither, so a kept
+`Curve3::param_near` for an open one. A spline had
+neither when this was filed (the 2026-12-25 section says what reads one
+now), so a kept
 spline beside a piece on another carrier of the same locus refuses
 `BooleanError::JoinCarrierUnsupported { carrier: Nurbs, .. }`. The
 piece can be a line, a circle or another spline. The kept spline does
@@ -50,3 +52,29 @@ joinable.
 A parameter on the kept spline for the killed piece's far end: a
 certified foot on the spline (a projection with its interval), or the
 two pieces restated as one spline. P2 until a producer reaches it.
+
+## 2026-12-25: the public boolean reaches it, and most of it is built
+
+PR 10717 (and PR 10303 before it, off spline walls) made every section
+chord its section's whole curve, so a chord no longer ends at a site and
+"Reach" above no longer holds. Two joins refused through the public boolean
+that built before (`crates/sweep/tests/a_vertex_beside_a_lofted_wall_joins.rs`):
+
+- a chord beside a cap's line, where the chord was kept. The join keeps the
+  closed form now (`edge_join::kept_edge`);
+- two chords of one section whose nets part in the last bit, the plane being
+  reached from two operations. Every station of the killed edge is read on the
+  kept net now, the far end last (`edge_join::Piece::spans`).
+
+What is left refuses typed, and no public boolean was seen to reach it:
+
+- neither spline runs on over the whole of the other. Where one does it is
+  the one kept, whichever the arena lists first
+  (`edge_join::only_the_first_reaches`). Where neither does, which typed
+  refusal comes back can turn on that order: a net short by an amount in the
+  band reads undecided, and one short past it reads unsupported, and the join
+  reports the edge it would have kept;
+- a closed join of two splines whose nets differ;
+- an `OnPair` edge beside another with a spline between them
+  (`edge_join::one_carrier`), whose readings would have to tell a station
+  past a spline's end from one off its curve.
