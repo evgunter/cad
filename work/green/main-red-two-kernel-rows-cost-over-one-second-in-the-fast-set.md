@@ -2,10 +2,11 @@
 id: main-red-two-kernel-rows-cost-over-one-second-in-the-fast-set
 kind: issue
 title: Main red (cost gate): two kernel fast-set rows cost over 1 s alone, in loop_winding and geom-brep's contact
-status: open
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: E
+closed: 2026-12-25
 ---
 
 
@@ -29,3 +30,9 @@ they can turn any kernel PR's gate red.
 ## Done when
 
 Each is under the bar, or on the slow list in `.config/nextest.toml`.
+
+## Closed (2026-12-25)
+
+Both are on the slow list, with two `editor-core` rows of 6.4 and 6.2 s that
+the gate of PR 10795 found over the same bar. Making them cheaper is not
+owed here.
