@@ -1240,22 +1240,18 @@ fn a_record_of_an_edge_in_band_beneath_its_face_is_refused_in_band() {
 
 /// **A record that an edge touching a face at a point lies in it is stale, and
 /// not in band**: a ridge stands on a brick's top, or half a zero band over or
-/// beneath it, and leaves the top. Its stretch on the top is a length in band
-/// at any sine over `0.1`, with its foot well inside the top, on its side
-/// `x = 1` or beside that side in its band. At a slight sine the ridge
-/// stands on that side and runs over it, up or down. The carry asks this of
+/// beneath it, and leaves the top, steeply or at a slight angle, up or down, with
+/// its foot well inside the top, on its side `x = 1` or beside that side in its
+/// band, along the side or a few degrees off it. The carry asks this of
 /// edges that only touch a face, and refuses the operation where it isn't
 /// answered.
 ///
-/// A ridge that leaves the top's inside at a sine under `0.1` rests on it for
-/// longer than the band, and its record stands. Where it starts on the side and
-/// turns in or out at a few degrees, the middle of what rests is in band of that
-/// side, and the ridge is placed farther on. Where it goes out over a second
-/// side in band of the plane, nothing farther on speaks for what rests, and its
-/// record is refused in band.
+/// Where the ridge goes out over a second side in band of the plane, whether it
+/// rests from side to side is in band, and its record is refused so.
 ///
-/// Red where such a stretch is asked its length or its place by a point of it
-/// that stands off the plane, in band of the side beneath it.
+/// Red where such an edge is asked how long it stays near the plane, or where
+/// what is near it lies, and not whether it is on the plane at both ends of
+/// what a side cuts off.
 #[test]
 fn a_record_that_an_edge_touching_a_face_at_a_point_lies_in_it_is_stale() {
     use crate::{EntityId, ValidationError as Finding};
@@ -1294,6 +1290,9 @@ fn a_record_that_an_edge_touching_a_face_at_a_point_lies_in_it_is_stale() {
         (0.05, (0.0, 1.0), (0.0, 0.0)),
         (-0.05, (0.0, 1.0), (0.0, 0.0)),
         (0.03, (0.3, 1.0), (0.0, 0.0)),
+        (0.03, (-0.2, 1.0), (0.0, 0.0)),
+        (0.09, (1.0, 0.0), inside),
+        (0.001, (1.0, 0.0), inside),
     ] {
         assert_eq!(
             said(sine, way, foot),
@@ -1308,9 +1307,6 @@ fn a_record_that_an_edge_touching_a_face_at_a_point_lies_in_it_is_stale() {
         [true, false],
         "over the side"
     );
-    let turned_in = said(0.03, (-0.2, 1.0), (0.0, 0.0));
-    assert_eq!(turned_in, [false; 2], "it rests, from the side in");
-    assert!(!said(0.09, (1.0, 0.0), inside)[0], "it rests for 11 bands");
     // From the side `x = 1` in, and out over the side `y = 1` where it is `up`
     // zero bands over the plane.
     let over_another = |up: f64| {
@@ -1336,28 +1332,40 @@ fn a_record_that_an_edge_touching_a_face_at_a_point_lies_in_it_is_stale() {
 /// up along it, and crosses the box's bottom edge there. A tall slab across the
 /// box, flush with its bottom, takes that edge's record to the merged bottom,
 /// and the carry asks whether the ridge lies in it: it touches it at a point of
-/// its side. The union builds, with the ridge's bar beside both.
+/// its side, or at the corner where the slab's side `x = 0.4` leaves it. The
+/// union builds, with the ridge's bar beside both.
 ///
 /// Red, `CarryRefused`, where the ridge near that point is placed by its
 /// distance in space from the side below it (a sine of `0.05`), and where each
-/// half of its stretch there is a length in band (`0.15`).
+/// half of its stretch there is a length in band (`0.15`). Red at the corner
+/// (`0.08`) where the ridge is held to rest beside it: the finished union is
+/// refused, as if the slab's bottom went through the bar at the ridge.
 #[test]
 fn a_shallow_ridge_flush_with_a_side_is_carried_through_a_union() {
     use crate::test_support_fixtures::brick;
     let tol = Tol::witness();
-    for sine in [0.05, 0.15] {
+    // The sine, where the ridge crosses, and how high its bar stands over it.
+    for (sine, at, top) in [(0.05, 0.65, 0.06), (0.15, 0.65, 0.06), (0.08, 0.4, 0.005)] {
         let along = Vec3::new(1.0, 0.0, sine).normalize();
-        let bottom = 1.0 - 0.15 * sine;
-        let start = Vec3::new(0.5, 1.0, 1.0 - 0.25 * sine);
-        let bar = bar(start, along, [(0.0, 0.0), (-0.1, 0.06), (-0.1, -0.06)], 0.5);
+        let bottom = 1.0;
+        let start = Vec3::new(at - 0.15, 1.0, bottom - 0.15 * sine);
+        let section = [(0.0, 0.0), (-0.1, top), (-0.1, -0.1)];
+        let bar = bar(start, along, section, 0.5);
         let block = brick::<f64>((-0.5, 1.3), (1.0, 1.6), (bottom, 2.2), tol);
         let slab = brick::<f64>((0.2, 0.4), (-1.0, 3.0), (bottom, 2.5), tol);
         let [bar, block, slab] =
             [bar, block, slab].map(|b| crate::finish(crate::Built::of(b), tol).expect("finished"));
         let both = crate::union(&block, &bar, tol).unwrap();
         let all = held(crate::union(&both.body().unwrap().body, &slab, tol));
-        let (high, over) = (2.2 - bottom, 2.5 - bottom);
-        let owed = 1.8 * 0.6 * high + 0.2 * 4.0 * over - 0.2 * 0.6 * high + 0.5 * 0.006;
+        // Where the ridge crosses at the slab's side, the bar's top is over the
+        // bottom a little before that: a wedge of the bar is in the slab too.
+        let lap = if at > 0.4 {
+            0.0
+        } else {
+            0.1 * top.powi(2) * (1.0 + sine * sine) / (6.0 * sine)
+        };
+        let owed =
+            1.8 * 0.6 * 1.2 + 0.2 * 4.0 * 1.5 - 0.2 * 0.6 * 1.2 + 0.5 * 0.05 * (top + 0.1) - lap;
         assert!(
             all.as_ref().is_ok_and(|v| (v - owed).abs() < 1e-9),
             "{sine}: {all:?}, not {owed}"
@@ -1412,24 +1420,45 @@ fn a_bar_that_rests_on_one_arm_and_passes_under_the_other_unites() {
     }
 }
 
-/// **A record carried through a union does not refuse it for an edge that only
-/// touches a face, at a slight angle too**: a stepped plate whose riser leans
-/// at a sine of `0.15`, a wall `m` that carries the riser on, a bar `t` across
-/// both, and a diamond whose edge lies in the wall and stands with its foot on
-/// the side of the lower top. The members are the upright ones sheared, which
-/// moves no volume, so what they fill is known apart from the kernel.
+/// **A record carried through a union does not refuse it for an edge that goes
+/// through a face's plane at the face's side**: a wall `m` whose front leans at
+/// a sine of `0.15`, a diamond whose edge lies in that front, a bar `t` across
+/// it, and a stepped plate. The diamond's edge passes the plane of the wall's
+/// bottom where that bottom ends. The members are the upright ones sheared,
+/// which moves no volume, so what they fill is known apart from the kernel.
+/// The walls lean straight across the seam, or along it too, so that the edge
+/// passes the plane at 3 or 18 degrees to the side that ends the bottom.
 ///
-/// Red, `CarryRefused`, where an edge that is not shown steep is read over its
-/// stretch at the plane, whose middle is in the band of the side its foot is on.
+/// Red, `CarryRefused`, where the edge's stretch on the plane, `13ε`, is asked
+/// its length, each of the two parts that the side cuts it into being in band;
+/// or, at 3 degrees, its place, which is in the band of the side. Red at 18
+/// degrees, where the part over the bottom is held to rest there: the finished
+/// union is refused for its sides.
 #[test]
 fn a_record_carried_past_a_leaning_riser_refuses_no_union() {
+    // The walls' sine, and how far they lean along the seam and across it.
+    for (sine, along, across) in [
+        (0.15, 0.0, -1.0),
+        (0.1, 20.0, 1.0),
+        (0.05, 20.0, -1.0),
+        (0.1, -3.0, 1.0),
+        (0.05, -3.0, -1.0),
+    ] {
+        past_a_leaning_riser(sine, (along, across));
+    }
+}
+
+/// The union of [`a_record_carried_past_a_leaning_riser_refuses_no_union`]'s
+/// members in three orders, their walls at `sine` to the level, leaning `along`
+/// the seam for each `across` it.
+fn past_a_leaning_riser(sine: f64, (along, across): (f64, f64)) {
     let tol = Tol::witness();
-    let sine = 0.15_f64;
-    let lean = -(1.0 - sine * sine).sqrt() / sine;
+    let far = (1.0 - sine * sine).sqrt() / sine / f64::hypot(along, across);
     let solid = |plan: &[(f64, f64)], z: (f64, f64)| {
         use crate::test_support_fixtures as fixtures;
         let mut body = Body::<f64>::new();
-        let place = |x, y, z| Point3::new(x, y + lean * (z - 1.0), z);
+        let place =
+            |x, y, z| Point3::new(x + far * along * (z - 1.0), y + far * across * (z - 1.0), z);
         let faces = fixtures::FaceGeometry::Certified;
         fixtures::prism_ops(&mut body, plan, z, place, faces, tol);
         fixtures::describe_as_intersections(&mut body, tol);
@@ -1468,10 +1497,69 @@ fn a_record_carried_past_a_leaning_riser_refuses_no_union() {
     ] {
         let mut at = order[0].clone();
         for (step, member) in order.iter().enumerate().skip(1) {
-            at = body(crate::union(&at, member, tol), &format!("step {step}"));
+            at = body(
+                crate::union(&at, member, tol),
+                &format!("{sine} {along} {across}, step {step}"),
+            );
         }
         let read = crate::mass_properties(&at, tol, crate::test_support::resolution(1e-6));
         let volume = read.unwrap().met().unwrap().volume;
-        assert!((volume - 12.7238).abs() < 1e-5, "{volume}");
+        assert!(
+            (volume - 12.7238).abs() < 1e-5,
+            "{sine} {along} {across}: {volume}"
+        );
     }
+}
+
+/// **An edge that only ends on a face's corner, at a slight angle, is not
+/// recorded as lying in that face**: a prism lies by an edge on the lower front
+/// of two adjoining ramps of 5 degrees, a bar of the same lean goes through all
+/// three, and a block stands at the ramps' foot. A block over half the prism is
+/// then joined to the result, cut from it and met with it.
+///
+/// Red, `CarryRefused`, where the prism's edge beneath the ramps, which is
+/// within the zero of their bottom's plane for some `11ε` before it ends at a
+/// corner of that bottom, takes a record that it lies there: the next operation
+/// refuses on it.
+#[test]
+fn an_edge_that_ends_on_a_faces_corner_leaves_no_record_that_it_lies_there() {
+    let tol = Tol::witness();
+    let lean = 1.0 / 5.0_f64.to_radians().tan();
+    let solid = |plan: &[(f64, f64)], z: (f64, f64), lean: f64| {
+        use crate::test_support_fixtures as fixtures;
+        let mut body = Body::<f64>::new();
+        let place = |x, y, z| Point3::new(x, y + lean * (z - 1.0), z);
+        let faces = fixtures::FaceGeometry::Certified;
+        fixtures::prism_ops(&mut body, plan, z, place, faces, tol);
+        fixtures::describe_as_intersections(&mut body, tol);
+        crate::finish(crate::Built::of(body), tol).expect("finished")
+    };
+    let block = |x: (f64, f64), y: (f64, f64), z, lean| {
+        let plan = [(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)];
+        solid(&plan, z, lean)
+    };
+    let prism = [(1.2, 0.2), (1.35, 0.0), (1.5, 0.2), (1.35, 0.4)];
+    let mut at = solid(&prism, (0.45, 1.15), lean);
+    for member in [
+        block((1.2, 2.4), (-0.6, 0.0), (0.5, 1.6), lean),
+        block((1.2, 1.9), (-0.6, 0.0), (0.5, 1.6), lean),
+        block((1.0, 1.5), (-1.3, 1.4), (0.5, 1.5), lean),
+        block((0.0, 3.0), (0.0, 2.0), (0.0, 1.0), 0.0),
+    ] {
+        at = match crate::union(&at, &member, tol) {
+            Ok(crate::BooleanResult::Body(got)) => got.body,
+            got => panic!("{:?}", got.err()),
+        };
+    }
+    let volume = |body: &crate::AtRestBody<f64>| {
+        let read = crate::mass_properties(body, tol, crate::test_support::resolution(1e-6));
+        read.unwrap().met().unwrap().volume
+    };
+    let tool = block((1.35, 1.6), (-6.4, -5.6), (0.3, 0.9), 0.0);
+    let both = volume(&at) + volume(&tool);
+    let joined = held(crate::union(&at, &tool, tol)).expect("the union");
+    let common = held(crate::intersect(&at, &tool, tol)).expect("the common part");
+    let less = held(crate::subtract(&at, &tool, tol)).expect("the rest");
+    assert!((joined + common - both).abs() < 1e-5, "{joined} {common}");
+    assert!((less + common - volume(&at)).abs() < 1e-5, "{less}");
 }
