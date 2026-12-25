@@ -2824,7 +2824,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                         // The run stays, and the parts of it that are one
                         // face each glue on their own.
                         for part in surgery.one_face_parts(&faces, &parted) {
-                            if let Ok(group) = surgery.adopt_part(&part, &neighbors, kind, tol)? {
+                            for group in surgery.adopt_most(part, &parted, &neighbors, kind, tol)? {
                                 faces.retain(|f| !group.absorbed.contains(f));
                                 parts.push(group);
                             }
@@ -2946,6 +2946,61 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         }
         let doubled = self.doubled(rep, kind, band);
         self.adopt_group((rep, &rest), kind, &doubled, tol)
+    }
+
+    /// **Glues a part of a skipped run ([`Body::one_face_parts`]) into as few
+    /// faces as it goes.** A part that goes round its carrier's period does
+    /// not glue whole, since the last edge closes it. Its faces are then taken
+    /// in one at a time, while they glue, and what is left is glued by itself.
+    /// So a ring of pieces ends as two faces, however many steps made it. The
+    /// order of the members can say which two.
+    ///
+    /// # Errors
+    ///
+    /// As [`Body::adopt_run`].
+    fn adopt_most<C>(
+        &mut self,
+        part: Vec<FaceKey>,
+        parted: &BTreeSet<EdgeKey>,
+        neighbors: &BTreeMap<FaceKey, Vec<(FaceKey, C)>>,
+        kind: MergeKind,
+        tol: Tol,
+    ) -> Result<Vec<MergedGroup>, MergeCoplanarError>
+    where
+        T: crate::props::AtRestPolicy,
+    {
+        let mut glued = Vec::new();
+        let mut pending = vec![part];
+        while let Some(part) = pending.pop() {
+            if let Ok(group) = self.adopt_part(&part, neighbors, kind, tol)? {
+                glued.push(group);
+                continue;
+            }
+            let [first, left @ ..] = &part[..] else {
+                unreachable!("a part holds two faces or more")
+            };
+            let (mut grown, mut left) = (*first, left.to_vec());
+            let mut taken: Option<MergedGroup> = None;
+            'grow: loop {
+                for at in 0..left.len() {
+                    let pair = [grown, left[at]];
+                    if self.one_face_parts(&pair, parted).is_empty() {
+                        continue;
+                    }
+                    if let Ok(group) = self.adopt_part(&pair, neighbors, kind, tol)? {
+                        left.remove(at);
+                        grown = group.kept;
+                        taken = Some(group.taking_in(taken.into_iter().collect()));
+                        continue 'grow;
+                    }
+                }
+                break;
+            }
+            glued.extend(taken);
+            // The first face is out of what is left, so this ends.
+            pending.extend(self.one_face_parts(&left, parted));
+        }
+        Ok(glued)
     }
 
     /// [`Body::adopt_run`] for a part of a skipped run
