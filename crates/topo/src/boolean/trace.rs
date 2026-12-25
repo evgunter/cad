@@ -810,8 +810,8 @@ pub fn plane_misses<T: Decide>(
 
 #[cfg(test)]
 #[allow(clippy::expect_used)]
-mod clearance_rows {
-    //! The admission floor's family at the clearance (the geom-core
+mod stand_off_rows {
+    //! The admission floor's family at the stand-off (the geom-core
     //! README, "Float rounding"), on the harness and draws of
     //! [`crate::admission_family_rows`].
     use super::stand_off;
@@ -827,7 +827,7 @@ mod clearance_rows {
     /// session box** ([`stand_off`]): the carrier through `q`
     /// along `b` (the cylinder of radius `l0`), the plane through `p` with
     /// normal `a`.
-    fn clearances<T: Decide>(d: &Draw) -> Vec<T> {
+    fn stand_offs<T: Decide>(d: &Draw) -> Vec<T> {
         let axis = Vec3::new(d.b[0], d.b[1], d.b[2]);
         let frame = geom::Frame::new(point::<f64>(d.q), axis, axis.orthonormal_basis().0);
         [
@@ -845,19 +845,19 @@ mod clearance_rows {
         .collect()
     }
 
-    /// **The clearance family holds the floor at the diagonal**, so a far
+    /// **The stand-off family holds the floor at the diagonal**, so a far
     /// cylinder's distance less its radius, two lengths of the carrier's own
     /// size that cancel where the plane grazes the wall, is read on the right
     /// side of the band for every carrier the session-box door admits.
     #[test]
-    fn the_clearance_family_holds_its_reading_within_the_floor_at_the_diagonal() {
+    fn the_stand_off_family_holds_its_reading_within_the_floor_at_the_diagonal() {
         let f = floor();
         let lengths = |rng: &mut test_utils::fuzz::Rng| [rng.log_uniform(1e-3, 1e3), 0.0, 0.0];
         let radii = |[radius, _, _]: [f64; 3]| [0.0, radius];
         let held = |d: &Draw| -> Vec<Reading> {
-            clearances::<f64>(d)
+            stand_offs::<f64>(d)
                 .into_iter()
-                .zip(clearances::<Interval>(d))
+                .zip(stand_offs::<Interval>(d))
                 .map(|(value, e)| Reading {
                     value,
                     lo: e.lo(),
@@ -867,7 +867,7 @@ mod clearance_rows {
         };
         family(
             &f,
-            "clearance over the box",
+            "stand-off over the box",
             Held::ToTheBudget,
             lengths,
             |rng, l| at_corners(&f, &admits, rng, l, radii(l)),
@@ -875,7 +875,7 @@ mod clearance_rows {
         );
         family(
             &f,
-            "clearance over the box, in the box",
+            "stand-off over the box, in the box",
             Held::ToTheBudget,
             up_to_the_box(lengths),
             |rng, l| in_the_box(&f, &admits, rng, l, radii(l)),

@@ -752,7 +752,8 @@ fn a_parallel_plane_is_shown_to_miss_only_past_the_band() {
 ///
 /// *Breaks if* the lean is levered at less than the box's far distance
 /// from the point (its half side, or its corner's distance from the
-/// origin), or read with a sign.
+/// origin), or read with a sign, or the cylinder's height over the plane
+/// is read at its stored origin and not at its axis's foot.
 #[test]
 fn a_grid_of_leant_planes_is_shown_to_miss_only_past_the_box() {
     let eps = band().zero();
@@ -766,9 +767,10 @@ fn a_grid_of_leant_planes_is_shown_to_miss_only_past_the_box() {
         let lean = off / met;
         let want = met >= far;
         let (sin, cos) = (lean, (1.0 - lean * lean).sqrt());
-        // The plane's point, back from the box's middle by half the way.
-        let back = if want { 0.0 } else { met / -2.0 };
-        for (slid, face) in [0.0, -1.0, 1.0, 250.0]
+        // The plane's point: the box's middle, or half the way back from it
+        // where the trace would else be past the box.
+        let back = if met == 1900.0 { -950.0 } else { 0.0 };
+        for (slid, face) in [0.0, 1.0, -950.0, 950.0]
             .into_iter()
             .flat_map(|slid| [(slid, 1.0), (slid, -1.0)])
         {

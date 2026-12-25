@@ -1182,11 +1182,11 @@ fn base_of(doc: &ProfileDoc, body: RecipeNodeId) -> StableName {
         .expect("the base, on the plane it is drawn on")
 }
 
-/// **A plane barely leant is traced from any origin.** A frame leant
-/// `√(2.5ε)` stands `0.2` of that lean above the cylinder's base and cuts
-/// it in a line `0.2` along; the same plane, stated from an origin slid
-/// along that line, cuts it in the same line, and a sketch on either runs
-/// onto it.
+/// **A plane barely leant is traced from any origin**, by a line and by
+/// an arc. A frame leant `√(2.5ε)` stands `0.2` of that lean above the
+/// cylinder's base and cuts it in a line `0.2` along; the same plane,
+/// stated from an origin slid along that line, cuts it in the same line,
+/// and a sketch on either runs onto it.
 ///
 /// *Breaks if* the lean is levered at the distance to the base's stored
 /// origin, where it is half of ε and the plane is read as parallel.
@@ -1202,23 +1202,22 @@ fn a_plane_barely_leant_is_traced_from_any_origin() {
             [cos, 0.0, -sin],
             [0.0, 1.0, 0.0],
         );
-        let (doc, profile) = drawn_on(
-            doc.clone(),
-            cylinder,
-            &at,
-            base.clone(),
-            line_onto([-0.25, -slid], TracePassage::Leave),
-        );
-        let ev = eval(&doc);
-        assert!(
-            ev.node_error(profile).is_none(),
-            "slid {slid}: {:?}",
-            ev.node_error(profile).map(|e| e.kind.to_string())
-        );
-        // The sweep runs along the leant normal, so its far end stands
-        // `BOSS_H · sin` past the profile's own.
-        let x = swept_max(doc, profile, 0);
-        assert!((x - 0.2).abs() < lean, "slid {slid}: x = {x}");
+        for (piece, steps) in [
+            ("line", line_onto([-0.25, -slid], TracePassage::Leave)),
+            ("arc", arc_from([-0.25, -slid], [0.0, -slid])),
+        ] {
+            let (doc, profile) = drawn_on(doc.clone(), cylinder, &at, base.clone(), steps);
+            let ev = eval(&doc);
+            assert!(
+                ev.node_error(profile).is_none(),
+                "{piece}, slid {slid}: {:?}",
+                ev.node_error(profile).map(|e| e.kind.to_string())
+            );
+            // The sweep runs along the leant normal, so its far end stands
+            // the sweep's depth times `sin` past the profile's own.
+            let x = swept_max(doc, profile, 0);
+            assert!((x - 0.2).abs() < lean, "{piece}, slid {slid}: x = {x}");
+        }
     }
 }
 
