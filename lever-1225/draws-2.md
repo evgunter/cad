@@ -20,3 +20,6 @@ Round 2 sent with all three first reports and `measured-distance/round-2-prompt.
 A, first report: harness 171,074 tokens, 514 s.
 
 C, round 2: moved to the mean and to A's bound along the tilt; holds both operands and `miss`. By message, cumulative: {'claude-opus-5-6'} {'input_tokens': 32, 'cache_creation_input_tokens': 242731, 'cache_read_input_tokens': 2214773, 'output_tokens': 42794} 2026-12-25T23:33:35.521Z 2026-12-25T23:45:26.188Z
+C, round 2: harness 245,811 tokens in all.
+
+B, round 2: moved to C's FIRST position on the test (half the spread, middle of the offsets), the range for a lean, and `miss`; holds both operands. C and B crossed: each took what the other gave up on the derivative. Harness 244,147 in all. By message, cumulative: {'claude-opus-5-6'} {'input_tokens': 36, 'cache_creation_input_tokens': 243794, 'cache_read_input_tokens': 2598373, 'output_tokens': 47443} 2026-12-25T23:33:35.521Z 2026-12-25T23:45:32.078Z
