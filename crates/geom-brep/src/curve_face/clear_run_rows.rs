@@ -32,12 +32,12 @@ fn at(lo: f64, hi: f64) -> Interval {
     Interval::from_bounds(lo, hi)
 }
 
-/// What a run answers: the crossing reading, its verdicts, and whether
-/// nothing was left open.
+/// What a run answers: the crossing reading, its verdicts, and the questions
+/// left open.
 struct Said<T: Real> {
     got: Result<Crossings<T>, CrossRefusal<T>>,
     record: Vec<(geom_core::Predicate, Sign)>,
-    closed: bool,
+    open: Vec<Option<geom_core::Predicate>>,
 }
 
 impl<T: Real> Said<T> {
@@ -46,7 +46,12 @@ impl<T: Real> Said<T> {
     fn clear_alone(&self) -> bool {
         matches!(&self.got, Ok(found) if matches!(found.pose, Pose::Apart))
             && self.record == [(EdgeFacePose::Clearance.erased(), Sign::Positive)]
-            && self.closed
+            && self.closed()
+    }
+
+    /// Whether nothing was left open.
+    fn closed(&self) -> bool {
+        self.open.is_empty()
     }
 
     /// How many meetings it answered, `None` where it refused.
@@ -65,7 +70,7 @@ fn read<T: crate::ScalarLanes>(
     Said {
         got,
         record: log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect(),
-        closed: log.escalations.is_empty(),
+        open: log.escalations.iter().map(|e| e.source.predicate).collect(),
     }
 }
 
@@ -199,9 +204,10 @@ fn a_ray_clear_of_a_wall_leaves_no_drift_open() {
 /// **A run that meets the face, or that its drift alone decides, keeps its
 /// question open.** Lines against the wall: one that crosses it has one
 /// meeting and says nothing of a clearance; one with an end in the band's gap
-/// off it refuses with that open; and a box along the axis at its nominal,
-/// about the wall itself, refuses on the drift. Red where such a run is
-/// answered clear.
+/// off it refuses; and a box along the axis at its nominal, about the wall
+/// itself, refuses on the drift. Each that refuses leaves the clearance open
+/// too, since a member may be shown clear. Red where such a run is answered
+/// clear, or where its refusal says nothing of the clearance.
 #[test]
 fn a_run_not_clear_of_a_wall_keeps_its_question_open() {
     let crosses = beside_the_wall((0.5, 1.5));
@@ -210,10 +216,12 @@ fn a_run_not_clear_of_a_wall_keeps_its_question_open() {
     assert!(crosses.record.iter().all(|&(row, _)| row != clearance));
     for far in [1.5, 0.5] {
         let end = beside_the_wall((1.0 + gap(), far));
-        assert!(end.got.is_err() && !end.closed, "{far}: {:?}", end.got);
+        assert!(end.got.is_err(), "{far}: {:?}", end.got);
+        assert!(end.open.contains(&Some(clearance)), "{far}: {:?}", end.open);
     }
     let about = beside_the_wall((at(1.0, 1.0), at(1.0 - 3e-6, 1.0 + 3e-6)));
-    assert!(about.got.is_err() && !about.closed, "{:?}", about.got);
+    assert!(about.got.is_err(), "{:?}", about.got);
+    assert!(about.open.contains(&Some(clearance)), "{:?}", about.open);
 }
 
 /// **A box and its members answer and record alike, or the box is open**:
@@ -229,14 +237,14 @@ fn a_box_and_its_members_say_alike_of_a_run_beside_a_face() {
         let (pose, half) = draw(&mut rng, wall);
         let boxes = [0, 1].map(|k| at(pose[k] - half[k], pose[k] + half[k]));
         let whole = beside((boxes[0], boxes[1]), wall);
-        if !whole.closed || whole.got.is_err() {
+        if !whole.closed() || whole.got.is_err() {
             continue;
         }
         for _ in 0..3 {
             let one = [0, 1].map(|k| pose[k] + half[k] * [-1.0, 0.0, 1.0][rng.below(3)]);
             let member = beside((one[0], one[1]), wall);
             assert_eq!(
-                (member.meetings(), &member.record, member.closed),
+                (member.meetings(), &member.record, member.closed()),
                 (whole.meetings(), &whole.record, true),
                 "{pose:?} within {half:?}, wall {wall}, at {one:?}\n{}",
                 test_utils::fuzz::replay()

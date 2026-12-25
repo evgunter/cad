@@ -429,8 +429,6 @@ mod two_caps_flush_on_one_plane;
 #[path = "rv_matehead_probes.rs"]
 mod rv_matehead_probes;
 
-#[path = "a_block_leaning_beside_a_round_hole_certifies_over_its_box.rs"]
-mod a_block_leaning_beside_a_round_hole_certifies_over_its_box;
 #[path = "a_body_cut_twice_certifies_over_its_box.rs"]
 mod a_body_cut_twice_certifies_over_its_box;
 #[path = "a_boxed_rectangle_certifies_over_its_box.rs"]
@@ -443,6 +441,8 @@ mod a_placements_pole_is_read_at_its_shortest_arm_interval;
 mod a_point_read_by_its_rays_over_a_box_interval;
 #[path = "a_taken_slab_over_a_box_is_never_refused_as_a_flip.rs"]
 mod a_taken_slab_over_a_box_is_never_refused_as_a_flip;
+#[path = "an_edge_leaning_beside_a_round_hole_interval.rs"]
+mod an_edge_leaning_beside_a_round_hole_interval;
 #[path = "gui1_pick.rs"]
 mod gui1_pick;
 #[path = "gui1_pick_r2.rs"]
