@@ -138,11 +138,11 @@ pub enum Pose<T: Real> {
     /// values only, with the margin the within-band reader decided it by
     /// ([`within`]).
     Lies(MarginDiag),
-    /// The span and the surface do not meet: no point of the span is within
-    /// `Kε` of the surface, a span nearer than that being a window. A bound
-    /// that shows it ahead of the rungs keeps room for what it may overstate
-    /// ([`stands_off`]); a parallel line's offset is read bare ([`axis_offset`]),
-    /// so to its rounding.
+    /// The span and the surface do not meet: it is read more than `Kε` off,
+    /// and so no point of it is within the zero, `ε`, of the surface. The room
+    /// between the two holds a reading's rounding at every `ε` admitted
+    /// ([`geom_core::tolerance::ADMISSION_FLOOR`]), and over a box the
+    /// enclosure holds it.
     Apart,
     /// The span touches the surface at one nondegenerate double root
     /// ([`Touch`]), the pose's decided special case of an isolated
@@ -575,32 +575,16 @@ fn off_the_surface<T: Decide>(
     }
 }
 
-/// **Whether a run that a bound puts at least `by` off a surface stands past
-/// `Kε` of it** (`EdgeFacePose::Clearance`), whichever way it leans: what
-/// [`Pose::Apart`] says. The bound is asked less its `room`, what it may
-/// overstate the distance by, so that a run shown clear is past `Kε` and not
-/// only read so.
-fn stands_off<T: Decide>(by: T, room: T, band: Band) -> geom_core::k_stats::OneSided {
+/// **Whether a run stands off a surface by at least `by`**, its bound whichever
+/// way it leans (`EdgeFacePose::Clearance`): what [`Pose::Apart`] says.
+fn stands_off<T: Decide>(by: T, band: Band) -> geom_core::k_stats::OneSided {
     k_stats::one_sided(
         EdgeFacePose::Clearance,
-        Margin::of(by - room),
+        Margin::of(by),
         band,
         "a run not shown clear is read by the arm's rungs, whichever way this went",
     )
 }
-
-/// **The room of a bound that is a distance, less how far it may fall over a
-/// run** ([`off_the_wall`], [`off_the_plane`]): its rounding, at most sixteen
-/// ulps of the longest length there is, the session box's diagonal (D4, 1 km a
-/// coordinate, so `2√3` km, an ulp of which is 4.5e-13 m): 7.3e-12 m. The point
-/// that the run is read at takes three ulps, its offset from the face's frame
-/// one, the distance five, how far that may fall four, and the two differences
-/// two: fifteen. It is under `Kε` = 1e-11 m at `ε` = 1e-12, the least `ε` the
-/// kernel runs.
-const BOUND_ROUNDING: f64 = {
-    use geom_core::tolerance::SESSION_BOX_DIAGONAL;
-    16.0 * (SESSION_BOX_DIAGONAL.next_up() - SESSION_BOX_DIAGONAL)
-};
 
 /// **A line's run against a wall, about its middle.**
 struct WallOffset<T> {
@@ -646,7 +630,7 @@ pub(super) fn off_the_wall<T: Decide>(
 ) -> geom_core::k_stats::OneSided {
     let offset = WallOffset::of(line, wall, run);
     let by = offset.at_mid.abs() - offset.half_drift();
-    stands_off(by, T::from_f64(BOUND_ROUNDING), band)
+    stands_off(by, band)
 }
 
 /// **Whether a spiric section stands clear of a plane** ([`off_the_surface`]): its
@@ -675,8 +659,7 @@ fn off_the_plane<T: Decide>(
     let u = frame.u_ref();
     let foot = frame.origin() + u * offset;
     let (height, levered) = height_and_tilt(span, (foot, u), (plane.origin(), plane.axis()))?;
-    let room = T::from_f64(BOUND_ROUNDING);
-    Some(stands_off(height.abs() - levered, room, band))
+    Some(stands_off(height.abs() - levered, band))
 }
 
 /// The arm [`route`] names, read by its rungs.
@@ -834,7 +817,7 @@ pub(super) fn culled<T: Decide>(
         _ => return None,
     };
     let room = band.escalate_width().at::<T>();
-    Some(stands_off(g.abs() - reach * lipschitz, room, band))
+    Some(stands_off(g.abs() - reach * lipschitz - room, band))
 }
 
 /// Whether the ball cull shows `span` clear of `surface` ([`culled`]).

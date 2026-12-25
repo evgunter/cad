@@ -185,41 +185,58 @@ fn a_spiric_clear_of_a_plane_says_that_alone_however_it_leans() {
     }
 }
 
-/// **A line a hair inside `Kε` of a far wall is not shown clear**: lines along the
-/// axis at ε = 1e-12, hundreds of metres from the origin and off the wall by
-/// within a thousandth of `Kε`, each told from `Kε` by the exact squares of its
-/// stored numbers. The bound alone is asked: a parallel line's offset, behind it,
-/// is read to its own rounding. Red where the bound is asked with no room for its rounding.
+/// **A line read clear of a far wall is farther from it than the zero**, at the
+/// least `ε` admitted and hundreds of metres from the origin, where a reading's
+/// rounding is most of the band: lines beside a wall, along its axis or leaning by
+/// a few `ε` over the run, up to two `Kε` off it on either side. Each that
+/// reads `Apart` is walked, its distance told from `ε` by the exact squares of its
+/// stored numbers. Red where a run is answered clear at the zero.
 #[test]
-fn a_far_line_inside_the_escalation_is_not_shown_clear() {
+fn a_far_line_read_clear_is_farther_off_than_the_zero() {
     use geom_core::exact::Dd;
-    let band = Band::new(1e-12, 1e-11).unwrap();
+    let eps = geom_core::tolerance::EPS_MIN;
+    let band = Band::new(eps, 10.0 * eps).unwrap();
     let mut rng = test_utils::fuzz::start("clear-run-far-line");
-    let mut inside = 0;
-    for _ in 0..test_utils::fuzz::scaled(2000) {
+    let (mut clear, mut other) = (0, 0);
+    for _ in 0..test_utils::fuzz::scaled(4000) {
         let [cx, cy] = [0, 1].map(|_| rng.range(-900.0, 900.0));
         let (r, turn) = (rng.log_uniform(1e-2, 90.0), rng.range(0.0, 6.3));
-        let from = r + band.escalate() * rng.range(0.999, 1.001);
+        let from = r + band.escalate() * rng.range(-2.0, 2.0);
         let (x, y) = (cx + from * turn.cos(), cy + from * turn.sin());
-        let [dx, dy] = [(x, cx), (y, cy)].map(|(a, b)| Dd::of(a) - Dd::of(b));
-        let edge = Dd::of(r) + Dd::of(band.escalate());
-        if (dx * dx + dy * dy - edge * edge).hi() >= 0.0 {
+        let len = rng.log_uniform(1e-2, 90.0);
+        let lean = [0.0, 3.0 * eps, 20.0 * eps][rng.below(3)] / len;
+        let [a, b] = [0, 1].map(|_| lean * rng.range(-1.0, 1.0));
+        let dir = geom_core::UnitVec3::squared(Vec3::new(a, b, 1.0));
+        let origin = Point3::new(x, y, 0.0);
+        let carrier = Curve3::Line(geom::Line { origin, dir });
+        let wall = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::new(cx, cy, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(r, Tol::witness()),
+        };
+        if !matches!(
+            super::pose::pose(&Span::new(&carrier, (0.0, len)), &wall, band),
+            Ok(Pose::Apart)
+        ) {
+            other += 1;
             continue;
         }
-        inside += 1;
-        let along = |origin| geom::Line {
-            origin,
-            dir: geom_core::UnitVec3::exact_z(),
-        };
-        let (line, axis) = (Point3::new(x, y, 0.0), Point3::new(cx, cy, 0.0));
-        let bound = super::pose::off_the_wall(along(line), (along(axis), r), (0.0, 1.0), band);
-        assert!(
-            !bound.shows_positive(),
-            "({x}, {y}) off the wall of {r} about ({cx}, {cy}); {}",
-            test_utils::fuzz::replay()
-        );
+        clear += 1;
+        let outside = from > r;
+        let edge = Dd::of(r) + Dd::of(if outside { eps } else { -eps });
+        for i in 0..=16 {
+            let t = len * f64::from(i) / 16.0;
+            let d = dir.get();
+            let [dx, dy] = [(x, d.x, cx), (y, d.y, cy)]
+                .map(|(p, d, c)| Dd::of(p) - Dd::of(c) + Dd::of(d) * Dd::of(t));
+            let past = (dx * dx + dy * dy - edge * edge).hi();
+            assert!(
+                if outside { past > 0.0 } else { past < 0.0 },
+                "({x}, {y}) along {d:?} at {t}, off the wall of {r} about ({cx}, {cy}); {}",
+                test_utils::fuzz::replay()
+            );
+        }
     }
-    assert!(inside > 100, "{inside} drawn inside");
+    assert!(clear > 200 && other > 200, "{clear} clear, {other} not");
 }
 
 /// **A ray clear of a wall says that alone, over a box and at each member**:
@@ -290,6 +307,73 @@ fn a_ray_keeps_a_crossing_behind_its_datum() {
         panic!("both roots lie behind the datum: {got:?}");
     };
     assert!((out + 2.5).abs() < 1e-12 && (back + 0.5).abs() < 1e-12);
+}
+
+/// **A ray that misses a wall has no point of its window on it**: rays drawn
+/// about a turned wall, their datum inside it and out, their window crossing it
+/// ahead of the datum, behind it or not at all; at `f64`, and for the members of
+/// a box of them. Each `Miss` is walked densely, and no place of it stands within
+/// the zero of the wall or on its other side. Red where the miss speaks for half
+/// of the window.
+#[test]
+fn a_ray_that_misses_a_wall_has_no_point_of_its_window_on_it() {
+    use crate::curve_face::line_quadric::{WallRoots, line_wall_roots};
+    fn cast<T: geom_core::Decide>(ray: [T; 6], axis: Vec3<f64>, r: f64, span: f64) -> bool {
+        let k = T::from_f64;
+        let [x, y, z, a, b, c] = ray;
+        let axis = Vec3::new(k(axis.x), k(axis.y), k(axis.z));
+        let line = |origin, dir| geom::Line {
+            origin,
+            dir: geom_core::UnitVec3::squared(dir),
+        };
+        let ray = line(Point3::new(x, y, z), Vec3::new(a, b, c));
+        let wall = line(Point3::origin(), axis);
+        let got = line_wall_roots(ray, wall, k(r), k(span), band());
+        matches!(got, Ok(WallRoots::Miss))
+    }
+    let mut rng = test_utils::fuzz::start("clear-run-ray-window");
+    let (mut misses, mut boxed) = (0, 0);
+    for _ in 0..test_utils::fuzz::scaled(2000) {
+        let r = rng.log_uniform(0.05, 3.0);
+        let span = rng.log_uniform(0.1, 12.0);
+        let axis = Vec3::new(rng.range(-0.4, 0.4), rng.range(-0.4, 0.4), 1.0).normalize();
+        let lean = [1e-9, 1e-3, 1.0, 5.0][rng.below(4)];
+        let mut ray = [0.0; 6];
+        for v in &mut ray[..3] {
+            *v = rng.range(-4.0, 4.0);
+        }
+        // Along the axis but for the lean, so that some run beside the wall.
+        let off = [0, 1, 2].map(|_| lean * rng.range(-1.0, 1.0));
+        ray[3..].copy_from_slice(&[axis.x + off[0], axis.y + off[1], axis.z + off[2]]);
+        let half = [0.0, 1e-9, 1e-4, 1e-2][rng.below(4)];
+        let whole = ray.map(|v| at(v - half, v + half));
+        let box_misses = cast(whole, axis, r, span);
+        boxed += usize::from(box_misses);
+        for side in [0.0, -1.0, 1.0] {
+            let one = ray.map(|v| v + half * side);
+            let missed = cast(one, axis, r, span);
+            misses += usize::from(missed);
+            if !(missed || box_misses) {
+                continue;
+            }
+            let d = Vec3::new(one[3], one[4], one[5]).normalize();
+            let stands = |i: u32| {
+                let p =
+                    Vec3::new(one[0], one[1], one[2]) + d * (span * (f64::from(i) / 200.0 - 1.0));
+                p.cross(axis).norm() - r
+            };
+            let first = stands(0);
+            assert!(
+                (0..=400).all(|i| stands(i) * first > 0.0 && stands(i).abs() > band().zero()),
+                "{one:?} over {span} about {axis:?} of {r}; {}",
+                test_utils::fuzz::replay()
+            );
+        }
+    }
+    assert!(
+        misses > 200 && boxed > 100,
+        "{misses} missed, {boxed} boxes"
+    );
 }
 
 /// **A run that meets the face, or that its drift alone decides, keeps its

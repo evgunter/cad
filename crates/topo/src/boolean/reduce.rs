@@ -2031,7 +2031,6 @@ fn examine_pair<T: Decide + Bounds + crate::props::AtRestPolicy>(
             _ => None,
         }
     } else {
-        use geom_brep::curve_face::{Crossings, Pose};
         // A spline or a spiric: its endpoints' sides neither find
         // its crossings nor place them. A spline span is the curve ×
         // face table's ring-composite arm, read through the trim as
@@ -2062,15 +2061,12 @@ fn examine_pair<T: Decide + Bounds + crate::props::AtRestPolicy>(
             band,
         )?;
         agree(&span, &answer)?;
-        match answer {
-            Ok(Crossings {
-                pose: Pose::Lies(_),
-                ..
-            }) => return in_plane(y, contacts),
-            Ok(Crossings {
-                pose: Pose::Apart, ..
-            }) => return Ok(Examined::Clear),
-            _ => {}
+        if let Ok(geom_brep::curve_face::Crossings {
+            pose: geom_brep::curve_face::Pose::Lies(_),
+            ..
+        }) = answer
+        {
+            return in_plane(y, contacts);
         }
         let answer = if touch_at_end.is_some() {
             answer.map_err(|refusal| geom_brep::curve_face::CrossRefusal {
@@ -2160,9 +2156,12 @@ fn examine_pair<T: Decide + Bounds + crate::props::AtRestPolicy>(
             }
             Ok(Examined::of(hit))
         }
-        // `Lies` and `Apart` were read off the answer above, and the
-        // plane's reading answers neither an apex nor a frontier
-        // (`plane_refused` refuses where the face may hold a window).
+        // `Lies` was read off the answer above, and a line's or a conic's
+        // `Apart`. No other curve's comes: a spline has none against a plane
+        // but its pieces' meetings, and a spiric, which may be shown clear of
+        // one, is refused before it is read ([`spline_cross`]). The plane's
+        // reading answers neither an apex nor a frontier (`plane_refused`
+        // refuses where the face may hold a window).
         Some(
             SpanVerdict::Miss
             | SpanVerdict::LiesOn
