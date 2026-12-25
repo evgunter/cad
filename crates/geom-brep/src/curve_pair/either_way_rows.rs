@@ -16,8 +16,9 @@ use test_utils::fuzz;
 
 use super::pose::{Coplanarity, EdgePairPose, Way, end_candidates};
 use super::{
-    Flank, Found, Hit, Meeting, MeetingKind, Meetings, Method, PairWindowRead, Parting, Span,
-    SpanEnd, by_either_way, meet, method, posed_meetings, says_meetings,
+    Arm, Candidate, Flank, Found, Hit, MeetRefusal, Meeting, MeetingKind, Meetings, Method,
+    PairWindowRead, Parting, Span, SpanEnd, by_either_way, meet, method, posed_meetings,
+    says_meetings,
 };
 
 fn band() -> Band {
@@ -59,6 +60,43 @@ struct Pair {
     way: Vec3<f64>,
 }
 
+/// **What two conics meet at by the pick's way alone**, no question asked: its
+/// record holds the readings that the question's leaves out, for a row on one
+/// of them.
+pub(super) fn by_the_picks_way<T: StoresFoot>(
+    a: &Span<'_, T>,
+    b: &Span<'_, T>,
+    band: Band,
+) -> Result<Meetings<T>, MeetRefusal<T>> {
+    read_alone((a, b), &Way::alone(), band)
+}
+
+/// The meetings by one `way`, its ends read first as [`meet`] reads them.
+fn read_alone<T: StoresFoot>(
+    (a, b): (&Span<'_, T>, &Span<'_, T>),
+    way: &Way,
+    band: Band,
+) -> Result<Meetings<T>, MeetRefusal<T>> {
+    let (arm, found, ends) = ends_read((a, b), band);
+    posed_meetings(arm, (a, b), (Coplanarity::Read, way), (found, &ends), band)
+}
+
+/// The arm of two conics, and their ends as [`meet`] reads them first.
+fn ends_read<T: StoresFoot>(
+    (a, b): (&Span<'_, T>, &Span<'_, T>),
+    band: Band,
+) -> (Arm, Found<T>, Vec<Candidate<T>>) {
+    let Method::Closed(arm) = method(a.carrier().kind(), b.carrier().kind()) else {
+        panic!("two conics are a closed form")
+    };
+    let mut found = Found::default();
+    let ends = end_candidates(a, b, band);
+    for &c in &ends {
+        found.read(a, b, c, band);
+    }
+    (arm, found, ends)
+}
+
 /// How a pair is read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum By {
@@ -93,28 +131,20 @@ impl Pair {
             Span::new(&ca, (k(a.span.0), k(a.span.1))),
             Span::new(&cb, (k(b.span.0), k(b.span.1))),
         );
-        let Method::Closed(arm) = method(ca.kind(), cb.kind()) else {
-            panic!("two conics are a closed form")
-        };
         let bracket = geom_core::k_stats::Bracket::open();
         let mut picked = false;
-        let met = if how == By::Meet {
-            meet(&a, &b, band())
-        } else {
-            let mut found = Found::default();
-            let ends = end_candidates(&a, &b, band());
-            for &c in &ends {
-                found.read(&a, &b, c, band());
+        let met = match how {
+            By::Meet => meet(&a, &b, band()),
+            By::OtherFirst => {
+                let (arm, found, ends) = ends_read((&a, &b), band());
+                by_either_way(arm, (&a, &b), [true, false], (&found, &ends), band())
             }
-            if let By::Alone { other } = how {
+            By::Alone { other } => {
                 let way = Way::asked(other);
-                let on = (Coplanarity::Read, &way);
-                let met = posed_meetings(arm, (&a, &b), on, (found, &ends), band());
+                let met = read_alone((&a, &b), &way, band());
                 picked = way.reached();
                 way.settle(false);
                 met
-            } else {
-                by_either_way(arm, (&a, &b), [true, false], (&found, &ends), band())
             }
         };
         let record = bracket.finish();

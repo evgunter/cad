@@ -10,6 +10,7 @@ use geom_core::sym::{ParamSymbol, with_session_retry};
 use geom_core::{Band, Interval, Point3, Sign, Size, Sym, SymBudget, SymRetry, SymRules, Vec3};
 use test_utils::fuzz;
 
+use super::either_way_rows::by_the_picks_way;
 use super::{Meetings, PairWindowRead, Span, meet};
 
 fn band() -> Band {
@@ -193,7 +194,8 @@ fn two_arcs_of_one_circle_are_a_run_where_they_overlap() {
 /// "is it all on one side" is answered, and with no. Red where the two ends
 /// are recorded as a straddle of the band. Over an enclosure, red too where
 /// the window about the crossing keeps the readings that a halved piece
-/// settled, or says that it does not hold.
+/// settled, or says that it does not hold. It is one way's own record that
+/// is read, since the pair's says only where they meet.
 #[test]
 fn arcs_across_each_others_plane_leave_nothing_open() {
     fn hold<T: StoresFoot>(lane: &str) {
@@ -210,7 +212,8 @@ fn arcs_across_each_others_plane_leave_nothing_open() {
             ("rim last", &quarter, &whole),
         ] {
             let bracket = geom_core::k_stats::Bracket::open();
-            let met = meet(a, b, band()).unwrap_or_else(|e| panic!("{what}, {lane}: {e:?}"));
+            let met =
+                by_the_picks_way(a, b, band()).unwrap_or_else(|e| panic!("{what}, {lane}: {e:?}"));
             let record = bracket.finish();
             let open = record.escalations;
             let held: Vec<_> = (record.verdicts.iter())
