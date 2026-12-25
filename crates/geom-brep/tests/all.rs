@@ -78,10 +78,14 @@ mod a_plane_torus_closed_pose_is_built_on_the_section_value;
 mod a_ray_and_a_torus_turned_together;
 #[path = "a_refused_window_survives_a_signed_speed_floor.rs"]
 mod a_refused_window_survives_a_signed_speed_floor;
+#[path = "a_seam_of_two_bands_ends_at_its_node.rs"]
+mod a_seam_of_two_bands_ends_at_its_node;
 #[path = "a_sections_curve_rests_on_its_class.rs"]
 mod a_sections_curve_rests_on_its_class;
 #[path = "a_shared_row_is_certified_per_wall.rs"]
 mod a_shared_row_is_certified_per_wall;
+#[path = "a_sphere_face_reads_no_datum_at_a_lever.rs"]
+mod a_sphere_face_reads_no_datum_at_a_lever;
 #[path = "a_tangency_the_region_does_not_reach_is_no_verdict.rs"]
 mod a_tangency_the_region_does_not_reach_is_no_verdict;
 #[path = "a_thin_lemons_volume_keeps_its_digits.rs"]
