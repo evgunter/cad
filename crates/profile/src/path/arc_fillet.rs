@@ -56,8 +56,9 @@
 //!    surviving corner,
 //!    with exactly the arguments the builder door would have passed had
 //!    the author written that corner by hand;
-//! 4. flatten the survivors in corner-then-candidate order and pick
-//!    with the lifted ladder.
+//! 4. flatten the survivors in corner-then-candidate order, pick with
+//!    the lifted ladder, and refuse the pick where its run would not
+//!    hold the incoming side's own point (`Gate::PathFilletRunFull`).
 //!
 //! Step 3's argument identity is the whole bit-identity contract: a
 //! migrated site feeds the SAME closed form the SAME numbers, so the
@@ -137,33 +138,40 @@ impl<T: Real> IncomingSide<T> {
         }
     }
 
-    /// **How far short of coming round to the tip again a corner is**,
-    /// in metres of arc, `past` metres beyond the side's own point.
+    /// **How far short of a full turn a trimmed run is**, in metres of
+    /// arc: the run that ends `setback` before `corner`, on a circular
+    /// side with a point of its own.
     ///
-    /// The run leaves the tip, passes that point and reaches the corner
-    /// inside one turn, so what is left is the turn less the leg to the
-    /// point and less `past`. Where it is negative the corner is on that
-    /// leg, before the point, and `past` was read round the back of the
-    /// circle. `None` on a ray, which does not come round, and on a side
-    /// with no point of its own, whose anchor is the tip.
+    /// The fit reads the run on from that point, so the whole run is the
+    /// leg from the tip to the point and what the fit leaves past it.
+    /// Where that is a full turn or more, going forward from the tip
+    /// meets the run's end before the point, and the arc drawn to it
+    /// would leave the point out. The corner alone does not say which: a
+    /// corner just past the tip, trimmed back past it, leaves a run that
+    /// holds the point.
+    ///
+    /// `None` on a ray, which does not come round, and on a side with no
+    /// point of its own, whose anchor is the tip.
     ///
     /// The leg is twice `atan2(|q − p|²/2, u × v)`, `u` and `v` the
     /// spokes to its ends: half of an angle in (0, 2π) is in (0, π),
     /// where that reading has no cut, so a half turn is read as well as
     /// any other.
-    fn room_before_tip(&self, past: T) -> Option<T> {
+    fn run_short_of_full(&self, corner: Point2<T>, setback: T) -> Option<T> {
         let (SideCarrier::Circle { centre, winding }, Some(point)) =
             (self.carrier, self.start.ahead)
         else {
             return None;
         };
+        let turn = winding.sign::<T>();
         let (u, v) = (self.start.tip - centre, point - centre);
         let half = T::from_f64(0.5);
         let versine = (v - u).norm_squared() * half;
         // atan2: user — an angle the user states or reads
-        let half_leg = versine.atan2(u.perp_dot(v) * winding.sign::<T>());
+        let half_leg = versine.atan2(u.perp_dot(v) * turn);
         let radius = v.norm_squared().sqrt();
-        Some(radius * (T::tau() - (half_leg + half_leg)) - past)
+        let past = radius * signed_swept(about(point, centre), about(corner, centre), turn);
+        Some(radius * (T::tau() - (half_leg + half_leg)) - (past - setback))
     }
 }
 
@@ -406,20 +414,16 @@ fn about<T: Real>(p: Point2<T>, centre: Point2<T>) -> T {
 /// ([`signed_swept`] is what makes "past the anchor" classify Negative
 /// rather than wrapping to nearly 2π).
 ///
-/// That reading is within half a turn of the anchor, and half a turn on
-/// from an anchor most of the way round is past the tip, on the leg the
-/// anchor ends. So the margin is the lesser of it and the room the
-/// corner leaves before the tip ([`IncomingSide::room_before_tip`]).
+/// That reading is within half a turn of the anchor, so an anchor most
+/// of the way round its circle reads a corner on the leg behind it as
+/// ahead. Whether the run drawn to such a corner holds the anchor is
+/// the trim's to say ([`IncomingSide::run_short_of_full`]).
 fn advance_gate<T: Decide>(
-    incoming: &IncomingSide<T>,
+    side: &FilletSide<T>,
     corner: Point2<T>,
     band: Band,
 ) -> Result<(), GateRefusal> {
-    let side = incoming.side();
-    let (gate, past) = side.travel(side.anchor, corner, Gate::PathCornerAdvanceArc);
-    let margin = incoming
-        .room_before_tip(past)
-        .map_or(past, |room| past.min(room));
+    let (gate, margin) = side.travel(side.anchor, corner, Gate::PathCornerAdvanceArc);
     match decide(gate, Margin::of(margin), band) {
         Ok(Sign::Positive) => Ok(()),
         Ok(_) => Err(GateRefusal::Outside(CornerWindow::BehindIncomingRay)),
@@ -878,7 +882,9 @@ fn anchor_span<T: Bounds>(
 /// [`PathError::NoCornerOfPair`]: the corners that refused at the
 /// answering stage, each with its own reason and point, the
 /// construction's stage answering when any corner reached it and the
-/// anchor windows' when none did. An escalation ANYWHERE aborts
+/// anchor windows' when none did; or the one corner whose fillet the
+/// ladder picks, where its run would not hold the incoming side's own
+/// point. An escalation ANYWHERE aborts
 /// immediately: a joint space one of whose members cannot be
 /// classified cannot be honestly ranked.
 // bounds: lb3 — LIB-G2's LB3 (ruled 2026-08-08), in this file's module docs
@@ -944,7 +950,7 @@ pub(crate) fn resolve<T: Decide + Bounds>(
         _ => e,
     })?;
     for (ci, corner) in corners.into_iter().enumerate() {
-        let outcome = match advance_gate(&departing, corner, band) {
+        let outcome = match advance_gate(&incoming, corner, band) {
             Ok(()) => match reach_gate(&arrival, corner, band) {
                 Ok(()) => Ok(()),
                 Err(e) => Err((CornerGate::RefusedReach, e)),
@@ -1014,6 +1020,8 @@ pub(crate) fn resolve<T: Decide + Bounds>(
     // exactly the arguments the builder door would have taken.
     let (in_shape, out_shape) = (incoming.carrier.leg_shape(), arrival.carrier.leg_shape());
     let mut joints: Vec<ArcFilletCandidate<T>> = Vec::new();
+    // Each joint's own corner.
+    let mut joint_corners: Vec<Point2<T>> = Vec::new();
     // The corner-side candidates whose fit was undecided, in corner
     // order: they stand in the selection beside the survivors.
     let mut undecided: Vec<UndecidedCandidate<T>> = Vec::new();
@@ -1051,6 +1059,7 @@ pub(crate) fn resolve<T: Decide + Bounds>(
                 undecided.extend(pending);
                 for c in survivors {
                     joints.push(c);
+                    joint_corners.push(corner);
                 }
             }
             Ok(ArcFilletOutcome::LineLine) => {
@@ -1231,6 +1240,42 @@ pub(crate) fn resolve<T: Decide + Bounds>(
         }
     };
     let c = joints[picked];
+    // The picked fillet's run has to hold its side's own point. One that
+    // does not refuses, and no other joint answers for it: the author's
+    // corner is the one the ladder ranks first, and a fillet at the
+    // carriers' other crossing in its place would be a different loop.
+    if let Some(margin) = departing.run_short_of_full(joint_corners[picked], c.setbacks[0]) {
+        let site = consumed
+            .as_ref()
+            .map(|(fillet, _)| Decision::FilletConstruction { fillet: *fillet });
+        match (
+            decide(Gate::PathFilletRunFull, Margin::of(margin), band),
+            site,
+        ) {
+            (Ok(Sign::Positive), _) => {}
+            (Ok(found), Some(site)) => {
+                return Err(structure(StructureRefusal::flipped(
+                    site,
+                    DecisionValue::Sign(Sign::Positive),
+                    DecisionValue::Sign(found),
+                )));
+            }
+            (Err(source), Some(site)) => {
+                return Err(structure(StructureRefusal::escalated(site, source)));
+            }
+            (Ok(_), None) => {
+                return Err(PathError::NoCornerOfPair {
+                    radius: authored_length(radius),
+                    corners: vec![CornerRefusal {
+                        at: joint_corners[picked],
+                        reason: CornerReason::PointOffTrimmedRun,
+                    }],
+                    radius_lever_of: None,
+                });
+            }
+            (Err(source), None) => return Err(PathError::escalated(source)),
+        }
+    }
     guide.record(FilletDecision {
         corners: gates,
         survivors: joints.len(),

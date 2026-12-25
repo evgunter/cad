@@ -711,6 +711,12 @@ pub enum CornerReason {
     /// circle touches a leg past the corner" stay distinguishable at
     /// the algebra door too.
     NoTangentCircle(NoCornerReason),
+    /// The fillet this corner takes would leave the incoming arc's run
+    /// short of that side's own point: the corner is on the leg before
+    /// the point, more than its setback on from the tip. The advance
+    /// window reads the corner within half a turn of the point, so it can
+    /// read one there as ahead of it, round the back of the circle.
+    PointOffTrimmedRun,
     /// A fillet trim at this corner would eat a side's anchoring
     /// on-path point (the authored anchor, the incoming ray's origin,
     /// or — under a seam fillet — the entry point): the #101
@@ -931,6 +937,11 @@ impl Tell for CornerReason {
                     "every tangent circle of that radius touches a side past this corner"
                 ),
             },
+            Self::PointOffTrimmedRun => write!(
+                f,
+                "the trimmed arc would end before the incoming side's own point, which lies \
+                 past this corner"
+            ),
             // The carriers, and the legs that fit, ride the payload; the
             // sentence names each anchor the trim eats and the two
             // lengths that decide it. The recourse is the pair's, stated
@@ -1125,6 +1136,7 @@ impl CornerReason {
             Self::OutsideAnchors(CornerWindow::BehindArrivalAnchor) => {
                 Some(Recourse::ArrivalBeyondCorner)
             }
+            Self::PointOffTrimmedRun => Some(Recourse::IncomingPointShortOfCorner),
             Self::NoTangentCircle(NoCornerReason::NoCornerSideCandidate) => None,
         }
     }
@@ -1163,6 +1175,8 @@ pub enum Recourse {
     Radius,
     /// Start the incoming side short of the corner.
     IncomingShortOfCorner,
+    /// Write the incoming arc's own point short of the corner.
+    IncomingPointShortOfCorner,
     /// Anchor the arrival side beyond the corner.
     ArrivalBeyondCorner,
 }
@@ -1226,6 +1240,9 @@ impl Recourse {
             }
             Self::Radius => f.write_str("reduce the radius"),
             Self::IncomingShortOfCorner => f.write_str("start the incoming side short of it"),
+            Self::IncomingPointShortOfCorner => {
+                f.write_str("end the incoming side's own arc short of it")
+            }
             Self::ArrivalBeyondCorner => {
                 f.write_str("anchor the arrival side beyond it, within half a turn on an arc")
             }
@@ -1247,6 +1264,8 @@ enum PairRecourse<'a> {
     Radius,
     /// Every lever named is this window's.
     Window(CornerWindow),
+    /// Every lever named is the incoming side's own point.
+    IncomingPoint,
     /// The corners name levers no one menu covers: each keeps its own.
     Each,
 }
@@ -1287,6 +1306,10 @@ impl<'a> PairRecourse<'a> {
                 Self::Window(held @ CornerWindow::BehindArrivalAnchor),
                 Recourse::ArrivalBeyondCorner,
             ) => Self::Window(held),
+            (Self::Unnamed | Self::IncomingPoint, Recourse::IncomingPointShortOfCorner) => {
+                Self::IncomingPoint
+            }
+            (Self::IncomingPoint, _) | (_, Recourse::IncomingPointShortOfCorner) => Self::Each,
             (
                 Self::Window(_),
                 Recourse::AnchorOrRadius { .. }
@@ -1346,6 +1369,10 @@ fn write_pair_recourse(
             f,
             "anchor the arrival side beyond the corner, within half a turn on an arc; \
              {CORNER_IS_NEVER_AUTHORED}"
+        ),
+        PairRecourse::IncomingPoint => write!(
+            f,
+            "end the incoming side's own arc short of the corner; {CORNER_IS_NEVER_AUTHORED}"
         ),
         PairRecourse::Each => {
             let mut sep = "";
@@ -1609,6 +1636,10 @@ pub enum PathError<T: Real> {
     /// [`NoCornerForFillet`](Self::NoCornerForFillet). A fact about the pair answers before a fact about one of its
     /// corners does. The straight carrier pair derives one corner and
     /// so carries a one-entry envelope of exactly this shape.
+    ///
+    /// [`CornerReason::PointOffTrimmedRun`] is a one-entry envelope too,
+    /// and about the corner the selection picked rather than the stage:
+    /// the pair's other corner is not offered in its place.
     ///
     /// **Order is presentation, not truth**: entries are sorted by the
     /// sum of the distances from the corner to the two bracketing
@@ -2758,11 +2789,25 @@ impl<T: Real> Tell for PathError<T> {
                 // corners" would be false about the pair on the
                 // majority of refusals, and a false fact in a refusal
                 // is worse than no fact.
-                write!(
-                    f,
-                    "no corner of these carriers takes a radius-{radius} fillet",
-                    radius = radius.told_in(notation)
-                )?;
+                //
+                // A run that leaves its point out refuses the one fillet
+                // the ladder picks, so that sentence claims nothing of
+                // the pair's other corner.
+                let radius = radius.told_in(notation);
+                if corners
+                    .iter()
+                    .any(|c| matches!(c.reason, CornerReason::PointOffTrimmedRun))
+                {
+                    write!(
+                        f,
+                        "the radius-{radius} fillet nearest its corner is not taken"
+                    )?;
+                } else {
+                    write!(
+                        f,
+                        "no corner of these carriers takes a radius-{radius} fillet"
+                    )?;
+                }
                 for corner in corners {
                     write!(f, "; {corner}", corner = corner.told_in(notation))?;
                 }

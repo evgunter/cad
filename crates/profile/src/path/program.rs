@@ -1787,9 +1787,11 @@ transition_table! {
             /// trim that would pass the anchor refuses: with
             /// [`CornerReason::AnchorOutsideTrimmedExtent`](super::CornerReason::AnchorOutsideTrimmedExtent)
             /// where the corner is past the anchor and the fillet is too
-            /// large, and with
+            /// large, and where the corner itself is before it with
             /// [`CornerReason::OutsideAnchors`](super::CornerReason::OutsideAnchors)
-            /// where the corner itself is before it. Line arrival.
+            /// or, more than half a turn before it,
+            /// [`CornerReason::PointOffTrimmedRun`](super::CornerReason::PointOffTrimmedRun).
+            /// Line arrival.
             on [T: ArcCarrierScalar, F: Flavor] PartialPath<T, HasPos<F>, HasAng>;
             fn arc_fillet [<S: super::family::DirectedIncoming<T>>(
                 mut self,

@@ -383,8 +383,77 @@ fn a_corner_before_a_far_point_is_not_ahead_of_it() {
     }
 }
 
+/// Whether `steps` refuse one corner, for a run that would not hold its
+/// side's own point.
+fn leaves_the_point_out<T: profile::ArcCarrierScalar>(steps: &[Step<f64>]) -> bool {
+    let Err(ReplayError {
+        kind: ReplayErrorKind::Path(refusal),
+        ..
+    }) = try_replay_at::<T>(steps)
+    else {
+        return false;
+    };
+    matches!(
+        corners(&refusal),
+        [one] if matches!(one.reason, CornerReason::PointOffTrimmedRun)
+    )
+}
+
+/// **What a run has to hold is the side's point, and not that its corner
+/// be on it**: a corner just past the tip, trimmed back past it, is
+/// rounded. The point is 4.5 rad round the unit circle, and the arrival is the line `x = c` going down, across the tip. The fillet's
+/// circle is outside the unit one, its centre `r` before the line, so
+/// the run ends where the spoke through that centre does, a forward
+/// angle from the tip in closed form: short of the tip while `c < r`.
+#[test]
+fn a_run_trimmed_back_past_the_tip_holds_the_sides_point() {
+    let r = 0.2;
+    let slides = [
+        -0.1, -1e-3, -2e-8, -5e-9, 0.0, 5e-9, 2e-8, 1e-3, 0.1, 0.19, 0.21, 0.3,
+    ];
+    for (lead, spec) in sides_ending_at(4.5, 1.0) {
+        let run = lead.len().saturating_sub(2);
+        for c in slides {
+            let what = format!("{spec:?}, the arrival at x = {c}");
+            let mut steps = lead.clone();
+            steps.extend([
+                Step::ArcFillet { spec, radius: r },
+                Step::Toward { dx: 0.0, dy: -1.0 },
+                Step::FarEndTo(pt(c, -1.0)),
+                Step::LineTo(Target::Point(pt(3.0, -1.0))),
+                Step::LineTo(Target::Point(pt(3.0, -0.01))),
+                Step::LineTo(Target::Start),
+            ]);
+            let past_the_tip = ((c - r) / (1.0 + r)).asin();
+            if past_the_tip > 0.0 {
+                assert!(leaves_the_point_out::<f64>(&steps), "{what}, f64");
+                assert!(leaves_the_point_out::<Interval>(&steps), "{what}, Interval");
+                continue;
+            }
+            assert!(
+                try_replay_at::<Interval>(&steps).is_ok(),
+                "{what}, Interval"
+            );
+            let lp = drawn::<f64>(&steps);
+            // A leg before the tip lies along the fillet's way out.
+            if run == 0 {
+                validates(&lp, &what);
+            }
+            let Segment::Arc(arc) = lp.into_loop().segments()[run] else {
+                panic!("{what}: the run is an arc");
+            };
+            assert!(
+                (arc.sweep - (2.0 * PI + past_the_tip)).abs() < 1e-12,
+                "{what}: the run sweeps {}",
+                arc.sweep
+            );
+        }
+    }
+}
+
 /// **A straight side's vertex is the target as written**, off the
-/// heading's line by less than the tolerance or not, as `arc_to`'s is.
+/// heading's line by less than the tolerance or not, and its run is the
+/// segment `arc_to` stores there.
 #[test]
 fn a_straight_sides_vertex_is_the_written_target() {
     let off = 0.5 * tol().eps();
@@ -403,10 +472,20 @@ fn a_straight_sides_vertex_is_the_written_target() {
         ]);
         let lp = drawn::<f64>(&steps);
         validates(&lp, "the run ends at the target");
-        let v = lp.into_loop().vertices()[run + 1];
+        let v = lp.clone().into_loop().vertices()[run + 1];
         assert_eq!(
             (v.x.to_bits(), v.y.to_bits()),
             (1.0_f64.to_bits(), off.to_bits())
+        );
+        let mut sharp = lead.clone();
+        sharp.extend([
+            Step::ArcTo(end(1.0, off)),
+            Step::LineTo(Target::Point(pt(-2.0, 1.5))),
+            Step::LineTo(Target::Start),
+        ]);
+        assert_eq!(
+            format!("{:?}", lp.segments()[run]),
+            format!("{:?}", drawn::<f64>(&sharp).segments()[run]),
         );
     }
 }
