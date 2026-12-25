@@ -423,7 +423,16 @@ pub fn end_window<T: Decide>(
         Ok(sign) => sign != Sign::Positive,
         Err(diag) => return Err(EndRootRefusal::Window(Some(diag.erased()))),
     };
-    let _ = parted.rests();
+    // A member shown a window that the box was not has a wider one, and what is
+    // left past the run is the least it may read. Where that is decided, no
+    // member refuses on it.
+    if found.halved {
+        let past_the_run = Margin::metered_sup(local.beyond, whole_span.speed_sup());
+        let least = one_sided(EndRootRead::Whole, past_the_run, band, HALVED);
+        if least.undecided().is_some() {
+            let _ = parted.rests();
+        }
+    }
     Ok(EndWindow {
         at: if whole { t_other } else { found.at },
         whole,
