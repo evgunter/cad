@@ -65,7 +65,7 @@ pub(super) struct SolidPairs<'b, T: AtRestPolicy> {
     /// In the body's order.
     pub(super) solids: Vec<SolidKey>,
     separation: crate::SolidSeparation<'b, T>,
-    records: OperandRecords,
+    pub(super) records: OperandRecords,
     /// The pairs the at-rest census does not clear, each with whether it
     /// decides that the two overlap; read once, when first asked.
     census: OnceCell<Vec<([SolidKey; 2], bool)>>,

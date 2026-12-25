@@ -191,7 +191,7 @@ fn crossed_drums_are_cut_and_met_each_by_itself() {
                 "{what}: {volume} against {want}"
             );
         }
-        let all = out.assembled.expect("something is left").body;
+        let all = out.assembled.expect("something is left");
         assert_eq!(all.solids().count(), 2 * shells.len(), "{what}: their ⊔");
     }
 }

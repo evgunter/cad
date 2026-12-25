@@ -562,7 +562,7 @@ fn loop_edges_split_twice(what: &str, body: &AtRestBody<f64>, t: Tol) {
     let on_a_loop: Vec<_> = (body.edges().map(|(edge, _)| edge))
         .filter(|&edge| {
             matches!(
-                certified(&body, edge).stored_carrier(),
+                **certified(&body, edge).stored_carrier(),
                 geom::Curve3::Periodic(_)
             )
         })

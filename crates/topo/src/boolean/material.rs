@@ -474,6 +474,183 @@ struct OwnCells {
     half_edges: BTreeSet<crate::entity::HalfEdgeKey>,
 }
 
+/// **The cells of a pair run's result that are each one of an operand's**,
+/// with that cell: of the first operand alone, or, where both are parts of one
+/// body and share its keys, of either.
+#[derive(Default)]
+pub(super) struct Own {
+    pub(super) faces: BTreeMap<FaceKey, FaceKey>,
+    /// Every edge the result or its lineage names, a dead one an edge of the
+    /// result was split from among them ([`tool_edge_of`] reads it).
+    pub(super) edges: BTreeMap<EdgeKey, EdgeKey>,
+    pub(super) vertices: BTreeMap<VertexKey, VertexKey>,
+}
+
+impl Own {
+    /// `body`'s own cells, each itself.
+    pub(super) fn of<T: geom_core::Real>(body: &Body<T>) -> Self {
+        Self {
+            faces: body.faces().map(|(f, _)| (f, f)).collect(),
+            edges: body.edges().map(|(e, _)| (e, e)).collect(),
+            vertices: body.vertices().map(|(v, _)| (v, v)).collect(),
+        }
+    }
+
+    /// **These, the cells of operand A of a run, in its result**, and those of
+    /// `member`, its operand B, where it is given; with the vertices that hold
+    /// two of them, kept for one of the two.
+    pub(super) fn through<T: geom_core::Real>(
+        &self,
+        naming: &super::BooleanNaming,
+        result: &Body<T>,
+        member: Option<&Body<T>>,
+    ) -> (Self, Vec<VertexKey>) {
+        let Self {
+            faces,
+            edges,
+            vertices,
+        } = self;
+        let nothing = Body::new();
+        let member = member.unwrap_or(&nothing);
+        let mut fused = Vec::new();
+        let (mut f2, mut e2, mut v2) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
+        // The joining member's cells: grafted, or the result arena.
+        match naming.b_keys {
+            OperandKeys::Grafted => {
+                for &(s, d) in &naming.graft_faces {
+                    if member.get_face(s).is_some() {
+                        f2.insert(d, s);
+                    }
+                }
+                for &(s, d) in naming.graft_edges.iter().chain(&naming.graft_dead_edges) {
+                    if member.get_edge(s).is_some() {
+                        e2.insert(d, s);
+                    }
+                }
+                for &(s, d) in &naming.graft_vertices {
+                    if member.get_vertex(s).is_some() {
+                        v2.insert(d, s);
+                    }
+                }
+            }
+            OperandKeys::Direct => {
+                f2.extend(
+                    result
+                        .faces()
+                        .map(|(f, _)| f)
+                        .filter(|&f| member.get_face(f).is_some())
+                        .map(|f| (f, f)),
+                );
+                e2.extend(
+                    result
+                        .edges()
+                        .map(|(e, _)| e)
+                        .filter(|&e| member.get_edge(e).is_some())
+                        .map(|e| (e, e)),
+                );
+                v2.extend(
+                    result
+                        .vertices()
+                        .map(|(v, _)| v)
+                        .filter(|&v| member.get_vertex(v).is_some())
+                        .map(|v| (v, v)),
+                );
+            }
+            OperandKeys::Absent => {}
+        }
+        // The accumulation's cells, where its clone is the result
+        // arena.
+        if naming.a_keys == OperandKeys::Direct {
+            for (f, _) in result.faces() {
+                if let Some(&t) = faces.get(&f) {
+                    f2.entry(f).or_insert(t);
+                }
+            }
+            // An edge that died with a discarded piece of it is still
+            // what its other pieces were split from.
+            for (&e, &t) in edges {
+                e2.entry(e).or_insert(t);
+            }
+            for (v, _) in result.vertices() {
+                if let Some(&t) = vertices.get(&v) {
+                    v2.entry(v).or_insert(t);
+                }
+            }
+        }
+        // A vertex the zip kept for two it fused is the tool's vertex
+        // either stood for.
+        for &(dead, by) in naming.vertex_merges.rows() {
+            let kept = naming.vertex_merges.survivor(by);
+            let dead_is = v2.get(&dead).or_else(|| vertices.get(&dead)).copied();
+            match (v2.get(&kept).copied(), dead_is) {
+                (Some(k), Some(d)) if k != d => fused.push(kept),
+                (None, Some(d)) => {
+                    v2.insert(kept, d);
+                }
+                _ => {}
+            }
+        }
+        // A copy a null edge made of a vertex is that vertex, where the
+        // zip kept the copy: the accumulation's copies in its clone's
+        // keys, the result's, the member's in its clone's.
+        let grafted: BTreeMap<VertexKey, VertexKey> =
+            naming.graft_vertices.iter().copied().collect();
+        for &(operand, below, above) in &naming.null_copies {
+            let (tool, at) = match (operand, naming.a_keys, naming.b_keys) {
+                (Operand::A, OperandKeys::Direct, _) => {
+                    (vertices.get(&below).copied(), Some(above))
+                }
+                (Operand::B, _, OperandKeys::Grafted) => (
+                    member.get_vertex(below).is_some().then_some(below),
+                    grafted.get(&above).copied(),
+                ),
+                _ => (None, None),
+            };
+            if let (Some(t), Some(at)) = (tool, at) {
+                let kept = naming.vertex_merges.survivor(at);
+                if result.get_vertex(kept).is_some() {
+                    v2.entry(kept).or_insert(t);
+                }
+            }
+        }
+        // An edge a stage of the step killed, the carve, the merge or
+        // the join, that a kept piece was split from: the tool's edge
+        // its own lineage reaches.
+        let [carved_a, carved_b] = &naming.carved_lineage;
+        for (&dead, _) in carved_a.iter().chain(&naming.killed_lineage) {
+            let up = |k| {
+                carved_a
+                    .get(&k)
+                    .or_else(|| naming.killed_lineage.get(&k))
+                    .copied()
+            };
+            if let Some(t) = lineage_hit(dead, up, |k| e2.contains_key(&k)) {
+                let t = e2[&t];
+                e2.insert(dead, t);
+            }
+        }
+        for &(from, dead) in &naming.graft_dead_edges {
+            let up = |k| carved_b.get(&k).copied();
+            if let Some(t) = lineage_hit(from, up, |k| member.get_edge(k).is_some()) {
+                e2.entry(dead).or_insert(t);
+            }
+        }
+        (
+            Self {
+                faces: f2,
+                edges: e2,
+                vertices: v2,
+            },
+            fused,
+        )
+    }
+
+    /// The operand's edge that `e`, an edge of `result`, is or is a piece of.
+    pub(super) fn edge<T: geom_core::Real>(&self, result: &Body<T>, e: EdgeKey) -> Option<EdgeKey> {
+        tool_edge_of(e, |k| result.split_parent(k), &self.edges)
+    }
+}
+
 impl<T: geom_core::Real> Through<T> {
     /// The read-back of `material`'s last body, through its steps, to the
     /// tool whose records are `tool_records`.
@@ -491,10 +668,7 @@ impl<T: geom_core::Real> Through<T> {
     {
         let unread = || BooleanError::JoinDesync { what: UNREAD };
         let first: &Body<T> = &material.members[0];
-        let mut faces: BTreeMap<FaceKey, FaceKey> = first.faces().map(|(f, _)| (f, f)).collect();
-        let mut edges: BTreeMap<EdgeKey, EdgeKey> = first.edges().map(|(e, _)| (e, e)).collect();
-        let mut vertices: BTreeMap<VertexKey, VertexKey> =
-            first.vertices().map(|(v, _)| (v, v)).collect();
+        let mut cells = Own::of(first);
         // The records of the accumulation each step joined to, by place,
         // as the tool's: the first member's cite the tool's own.
         let mut acc_records: Option<Vec<Vec<u32>>> = None;
@@ -505,70 +679,7 @@ impl<T: geom_core::Real> Through<T> {
             let member: &Body<T> = &material.members[step.member];
             let naming = &step.body.naming;
             let result: &Body<T> = &step.body.body;
-            let (mut f2, mut e2, mut v2) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
-            // The joining member's cells: grafted, or the result arena.
-            match naming.b_keys {
-                OperandKeys::Grafted => {
-                    for &(s, d) in &naming.graft_faces {
-                        if member.get_face(s).is_some() {
-                            f2.insert(d, s);
-                        }
-                    }
-                    for &(s, d) in naming.graft_edges.iter().chain(&naming.graft_dead_edges) {
-                        if member.get_edge(s).is_some() {
-                            e2.insert(d, s);
-                        }
-                    }
-                    for &(s, d) in &naming.graft_vertices {
-                        if member.get_vertex(s).is_some() {
-                            v2.insert(d, s);
-                        }
-                    }
-                }
-                OperandKeys::Direct => {
-                    f2.extend(
-                        result
-                            .faces()
-                            .map(|(f, _)| f)
-                            .filter(|&f| member.get_face(f).is_some())
-                            .map(|f| (f, f)),
-                    );
-                    e2.extend(
-                        result
-                            .edges()
-                            .map(|(e, _)| e)
-                            .filter(|&e| member.get_edge(e).is_some())
-                            .map(|e| (e, e)),
-                    );
-                    v2.extend(
-                        result
-                            .vertices()
-                            .map(|(v, _)| v)
-                            .filter(|&v| member.get_vertex(v).is_some())
-                            .map(|v| (v, v)),
-                    );
-                }
-                OperandKeys::Absent => {}
-            }
-            // The accumulation's cells, where its clone is the result
-            // arena.
-            if naming.a_keys == OperandKeys::Direct {
-                for (f, _) in result.faces() {
-                    if let Some(&t) = faces.get(&f) {
-                        f2.entry(f).or_insert(t);
-                    }
-                }
-                // An edge that died with a discarded piece of it is still
-                // what its other pieces were split from.
-                for (&e, &t) in &edges {
-                    e2.entry(e).or_insert(t);
-                }
-                for (v, _) in result.vertices() {
-                    if let Some(&t) = vertices.get(&v) {
-                        v2.entry(v).or_insert(t);
-                    }
-                }
-            }
+            let (next, fused) = cells.through(naming, result, Some(member));
             // The accumulation's cells that hold several of the tool's,
             // where its clone is the result arena.
             if naming.a_keys == OperandKeys::Direct {
@@ -578,71 +689,20 @@ impl<T: geom_core::Real> Through<T> {
                 many_edges.clear();
                 many_vertices.clear();
             }
-            // A vertex the zip kept for two it fused is the tool's vertex
-            // either stood for.
+            // A vertex the zip kept for one that held several holds them too.
+            many_vertices.extend(fused);
             for &(dead, by) in naming.vertex_merges.rows() {
-                let kept = naming.vertex_merges.survivor(by);
-                let dead_is = v2.get(&dead).or_else(|| vertices.get(&dead)).copied();
-                match (v2.get(&kept).copied(), dead_is) {
-                    (Some(k), Some(d)) if k != d => {
-                        many_vertices.insert(kept);
-                    }
-                    (None, Some(d)) => {
-                        v2.insert(kept, d);
-                    }
-                    _ => {}
-                }
                 if many_vertices.contains(&dead) {
-                    many_vertices.insert(kept);
+                    many_vertices.insert(naming.vertex_merges.survivor(by));
                 }
             }
             many_edges.extend(naming.edge_joins.iter().map(|j| j.kept));
-            // A copy a null edge made of a vertex is that vertex, where the
-            // zip kept the copy: the accumulation's copies in its clone's
-            // keys, the result's, the member's in its clone's.
-            let grafted: BTreeMap<VertexKey, VertexKey> =
-                naming.graft_vertices.iter().copied().collect();
-            for &(operand, below, above) in &naming.null_copies {
-                let (tool, at) = match (operand, naming.a_keys, naming.b_keys) {
-                    (Operand::A, OperandKeys::Direct, _) => {
-                        (vertices.get(&below).copied(), Some(above))
-                    }
-                    (Operand::B, _, OperandKeys::Grafted) => (
-                        member.get_vertex(below).is_some().then_some(below),
-                        grafted.get(&above).copied(),
-                    ),
-                    _ => (None, None),
-                };
-                if let (Some(t), Some(at)) = (tool, at) {
-                    let kept = naming.vertex_merges.survivor(at);
-                    if result.get_vertex(kept).is_some() {
-                        v2.entry(kept).or_insert(t);
-                    }
-                }
-            }
-            // An edge a stage of the step killed, the carve, the merge or
-            // the join, that a kept piece was split from: the tool's edge
-            // its own lineage reaches.
-            let [carved_a, carved_b] = &naming.carved_lineage;
-            for (&dead, _) in carved_a.iter().chain(&naming.killed_lineage) {
-                let up = |k| {
-                    carved_a
-                        .get(&k)
-                        .or_else(|| naming.killed_lineage.get(&k))
-                        .copied()
-                };
-                if let Some(t) = lineage_hit(dead, up, |k| e2.contains_key(&k)) {
-                    let t = e2[&t];
-                    e2.insert(dead, t);
-                }
-            }
-            for &(from, dead) in &naming.graft_dead_edges {
-                let up = |k| carved_b.get(&k).copied();
-                if let Some(t) = lineage_hit(from, up, |k| member.get_edge(k).is_some()) {
-                    e2.entry(dead).or_insert(t);
-                }
-            }
-            (faces, edges, vertices) = (f2, e2, v2);
+            cells = next;
+            let Own {
+                faces,
+                edges,
+                vertices,
+            } = &cells;
             // Each record of the step's result, as the tool's: input 0 is
             // the accumulation (the first member's records cite the tool's
             // own), input 1 the joining member, whose records cite the
@@ -650,7 +710,7 @@ impl<T: geom_core::Real> Through<T> {
             // between the cells its own two lie in.
             let of_backing = |b: Backing, cells: [Cell; 2]| -> Result<Vec<u32>, BooleanError> {
                 let Backing::Carried { input, record } = b else {
-                    let [x, y] = cells.map(|c| lies_in(result, c, &faces, &edges, &vertices));
+                    let [x, y] = cells.map(|c| lies_in(result, c, faces, edges, vertices));
                     let found = tool_records.rows().iter().find(|r| {
                         let [a, b] = r.contact.cells();
                         (x.contains(&a) && y.contains(&b)) || (x.contains(&b) && y.contains(&a))
@@ -681,6 +741,11 @@ impl<T: geom_core::Real> Through<T> {
             lost = lost_after(lost, step)?;
             killed.extend(&naming.killed_lineage);
         }
+        let Own {
+            faces,
+            mut edges,
+            vertices,
+        } = cells;
         let last = material.body();
         let fused: &Body<T> = &last.body;
         // A face the union minted is a piece of the first tool face it
@@ -1244,6 +1309,9 @@ impl<T: geom_core::Real> Through<T> {
             substituted: _,
             uncut: _,
             edge_classes: _,
+            shared_rims: _,
+            rim_chords: _,
+            zipped_edges: _,
             unread_partners: _,
             null_copies: _,
             cone_splits: _,
@@ -1318,17 +1386,22 @@ impl<T: geom_core::Real> Through<T> {
         // A row names the operand's own edge its piece lies on. A piece of
         // a seam that runs along no edge of the tool lies on none: it is
         // where two of the tool's faces cross.
+        let own = |e| match self.images(Cell::Edge(e)).map(|i| i.row.0) {
+            Some(Cell::Edge(own)) => Some(own),
+            _ => None,
+        };
+        let onto = |edge: &mut EdgeKey| own(*edge).map(|e| *edge = e).is_some();
         n.edge_classes.retain_mut(|row| {
-            if row.operand != b {
-                return true;
+            row.operand != b || {
+                row.vertex = self.vertex(row.vertex);
+                onto(&mut row.edge)
             }
-            row.vertex = self.vertex(row.vertex);
-            match self.images(Cell::Edge(row.edge)).map(|i| i.row.0) {
-                Some(Cell::Edge(edge)) => {
-                    row.edge = edge;
-                    true
-                }
-                _ => false,
+        });
+        n.shared_rims.retain_mut(|row| onto(&mut row.b));
+        n.rim_chords.retain_mut(|row| {
+            row.operand != b || {
+                row.chord = self.edge(row.chord);
+                onto(&mut row.edge)
             }
         });
         for row in &mut n.unread_partners {

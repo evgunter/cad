@@ -2766,7 +2766,7 @@ pub mod bounds_allowlist {
     //! neither call compiles: the delegation rule, resting on those
     //! entries. The rows' file (`within_band/rows.rs`) reads limb 2 alone at
     //! that bound, the closed forms' retirement gate. No dual reaches it: a
-    //! dual reaches the reader's answer through `ScalarLanes::within_band`
+    //! dual reaches the reader's answer through `ValueLanes::within_band`
     //! on its value view (DL5.3's selection), which carries no scalar back.
     //!
     //! **2026-12-03 (Ev's ruling on `[ev]` PR 8100; the crate README,
