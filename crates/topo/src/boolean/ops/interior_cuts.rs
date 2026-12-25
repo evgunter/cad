@@ -715,7 +715,9 @@ pub(super) fn height_against_tube<T: Decide>(
 /// **Whether some piece of a tube lies wholly on `side`**, its extent read
 /// by `read`: a search over the pieces through the ladder
 /// ([`geom_core::ladder::climb`]), a piece that `read` does not decide
-/// kept, and refused only where no piece answers.
+/// kept, and refused only where no piece answers. Whichever piece answers,
+/// the answer is one ([`geom_core::ladder::Answering::Any`]): a piece across
+/// the plane says nothing of a crossing that another shows.
 ///
 /// # Errors
 ///
@@ -731,7 +733,7 @@ fn some_piece_wholly(
         Ok(_) => Rung::Passes,
         Err(diag) => Rung::InBand(diag),
     };
-    climb(Answering::First, pieces, piece)
+    climb(Answering::Any, pieces, piece)
         .into_reading()
         .map(|answer| answer.is_some())
 }

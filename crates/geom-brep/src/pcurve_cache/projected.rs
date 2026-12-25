@@ -5336,7 +5336,8 @@ pub(super) fn run_projected_checks<T: Decide>(
             parts,
         )?;
         let envelope = terms.total();
-        super::envelope_verdict(envelope, band, || terms.refused(band))?;
+        let sampled = || super::largest_sampled_miss(pcurve, (t0, t1), carrier, surface, band);
+        super::envelope_verdict(envelope, (terms.2, sampled), band, || terms.named(band))?;
         Ok(envelope)
     };
     // A curved chart's net, with a fitted door to read it through, is

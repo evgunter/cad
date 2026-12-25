@@ -1485,7 +1485,7 @@ impl CertifyError {
         };
         let limit = End::Unsized(Unsized::Bound, arm);
         let wide = match arm {
-            RefusedArm::Undecided(cause) => cause.margin.kind() == geom_core::MarginKind::Enclosure,
+            RefusedArm::Undecided(cause) => cause.margin.over_a_box(),
             RefusedArm::Straddle => true,
             RefusedArm::Zero(_) | RefusedArm::SignCertain(_) => false,
         };
@@ -6353,7 +6353,8 @@ fn stated_bound<T: geom_core::Certifies>(
 /// readings, each with its one ending.
 ///
 /// - **The image misses its carrier**, shown: a sample of the door's
-///   schedule past the band (at that sample), a located point of the
+///   schedule past the band (at that sample, or at none where the envelope
+///   measured it), a located point of the
 ///   composite (`HullValueChart`, `ImageMiss`) or of a closed form's
 ///   residual (`MissLocated`), a projected image's reach or apex floor
 ///   read not positive at its fidelity term (over the span, so at no
@@ -6366,9 +6367,9 @@ fn stated_bound<T: geom_core::Certifies>(
 ///   [`CertCheck::StatedImage`], which ends in the lever at every door.
 /// - **The carrier is not shown on its chart**: the incidence read, ended
 ///   by [`mint_refusal`] as the read gives.
-/// - **The lane's gap**: the composite's sup that cannot clear the band
-///   with no miss located, and a lane the door does not write for this
-///   image. [`CertifyError::NoGeneralLane`], "not yet".
+/// - **The lane's gap**: a carrier with no one sheet of its wall to be
+///   imaged on, and a lane the door does not write for this image.
+///   [`CertifyError::NoGeneralLane`], "not yet".
 /// - **Not a miss**: the image's structure read wrong (its windings,
 ///   channel kinds, placement past a period, copied data, sector, a
 ///   domain short of the edge, a patch window the coordinates leave no

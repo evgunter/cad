@@ -292,10 +292,15 @@ fn a_boxed_touch_against_a_torus_decides_zero_over_its_minor_radius() {
             margin,
             band(),
         )
-        .map(|d| d.0)
     });
+    let (decided, margin) = decided.unwrap_or_else(|e| panic!("the touch decides: {e:?}"));
+    let read = margin.diagnostic_f64_for_error_text();
     assert!(
-        matches!(decided, Ok(geom_core::k_stats::Magnitude::Zero)),
+        matches!(read, geom_core::ErrorTextReading::Enclosure { lo, hi } if hi - lo > 0.1),
+        "the premise: the enclosure carries the box: {read:?}"
+    );
+    assert!(
+        matches!(decided, geom_core::k_stats::Magnitude::Zero),
         "the touch decides Zero: {decided:?}; {counts:?}"
     );
     assert_eq!(

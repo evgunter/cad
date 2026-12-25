@@ -2,8 +2,9 @@
 id: a-wrong-stated-image-is-undecided-where-a-measured-point-would-show-the-miss
 kind: issue
 title: A wrong stated image is undecided where a measured point would show the miss
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-25
 priority: P2
 cost: M
 ---
@@ -52,3 +53,13 @@ was told as undecided.
 A fidelity term that a measured point shows missed answers the shown miss,
 at every scalar, and that refusal, the lifted copy's with it, names the
 image as wrong and does not advise the tolerance.
+
+## Closed by PR 10933 (2026-12-25)
+
+`envelope_verdict` asks the pair's largest measured miss where the envelope
+has not answered: the placement's offset, and on the lanes whose samples a
+box scalar does not decide before it the residual at the schedule's
+stations. Past the band that is `PcurveCertifyError::ResidualExceeded` at
+every scalar, and it ends as the miss it is, at `PcurveCheck::MapResidual`'s
+ending, which advises no tolerance. An image that is wrong only between the
+stations is still undecided, as it is at `f64`.

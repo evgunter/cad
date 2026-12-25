@@ -280,7 +280,12 @@ pub(in crate::props) fn face_extent<T: Decide>(
     // A refused enclosure is read as it is, so its poison reaches the
     // decision rather than a clamp's zero.
     let least = if lo < 0.0 { 0.0 } else { lo };
-    let most = hi_or_refuse(Interval::point(hi) / Interval::point(perimeter));
+    // An area with no upper end is wide, and no refused one.
+    let most = if hi == f64::INFINITY {
+        hi
+    } else {
+        hi_or_refuse(Interval::point(hi) / Interval::point(perimeter))
+    };
     match geom_core::k_stats::decide(
         QuadRead::FaceExtent,
         Margin::<T>::between(least / perimeter, most),
@@ -1347,5 +1352,19 @@ mod extent_in_the_sliver {
             };
         assert!(sent_back(0.5 * zero, mid), "a straddle is refined");
         assert!(!sent_back(mid, 1.1 * mid), "a sliver is not");
+    }
+
+    /// **An area with no upper end is decided by its lower one**: past the
+    /// band the face measures, and short of it a later round is asked.
+    #[test]
+    fn an_extent_with_no_upper_end_is_decided_by_its_lower_one() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let read =
+            |lo: f64| face_extent::<f64>(Interval::from_bounds(lo, f64::INFINITY), 1.0, band);
+        assert!(read(1.0).is_ok(), "{:?}", read(1.0));
+        let Err(PropsError::Escalated { cause, .. }) = read(0.0) else {
+            panic!("{:?}", read(0.0))
+        };
+        assert!(!cause.margin.is_invalid() && refinable(&cause), "{cause:?}");
     }
 }

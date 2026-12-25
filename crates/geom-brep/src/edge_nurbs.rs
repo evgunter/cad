@@ -2686,7 +2686,7 @@ pub(crate) fn tangent_witness_limb<T: Decide + Bounds + geom_core::CertifiedEncl
 /// At an enclosure scalar the margin is the enclosure's two ends and carries,
 /// as its symbolic identity, the carrier's residual against both
 /// operands with its parameter free ([`free_residual`],
-/// [`geom_core::Margin::free_identity`]): at `Sym` a carrier that lies on both surfaces
+/// [`geom_core::Margin::between_with_identity`]): at `Sym` a carrier that lies on both surfaces
 /// for every member of the box decides `Zero` there, as limb 2 decides
 /// each distance, where the enclosure reads each operand's data through
 /// its bracket alone. At a point scalar the enclosure is the margin.
@@ -2715,7 +2715,7 @@ pub(crate) fn tangent_touch_limb<T: Decide + Bounds + geom_core::CertifiedEnclos
         geom_core::Witness::Exact => {
             let surfaces = [operands[0].0, operands[1].0];
             let (lo, hi) = touch.ends().map_or((f64::NAN, f64::NAN), Ends::pair);
-            TouchMargin::Scalar(geom_core::Margin::free_identity(lo, hi, |free| {
+            TouchMargin::Scalar(geom_core::Margin::between_with_identity(lo, hi, |free| {
                 free_residual(carrier, params, &surfaces, free)
             }))
         }
@@ -2838,7 +2838,7 @@ fn limb2_enclosure_as<T: Decide>(
     } else {
         (SectionLimbRead::HullSup, Rung3Limb::HullSup)
     };
-    let distance = geom_core::Margin::free_identity(floor, upper, identity);
+    let distance = geom_core::Margin::between_with_identity(floor, upper, identity);
     match crate::dihedral::decide_reported(predicate, distance, band) {
         Ok(Decided {
             sign: Sign::Zero,
@@ -4035,7 +4035,7 @@ mod tests {
                     origin: Point3::new(k(0.0), at_line.0, at_line.1),
                     dir: geom_core::UnitVec3::exact_x(),
                 });
-                let bare = geom_core::Margin::free_identity(-2.0, 2.0, |free| {
+                let bare = geom_core::Margin::between_with_identity(-2.0, 2.0, |free| {
                     free_residual(&line, (k(0.0), k(1.0)), &[&y0, &z0], free)
                 });
                 let bare = crate::dihedral::decide_reported(
@@ -4071,7 +4071,7 @@ mod tests {
     }
 
     /// **An identity is told apart from two ends that are zero**
-    /// ([`geom_core::Margin::free_identity`]): the identity's `Zero` is
+    /// ([`geom_core::Margin::between_with_identity`]): the identity's `Zero` is
     /// proved and stands over ends that decide nothing, and ends that are
     /// zero prove none where the identity is no zero.
     #[test]
@@ -4088,7 +4088,7 @@ mod tests {
             let decide = |(lo, hi): (f64, f64), identity: S| {
                 crate::dihedral::decide_reported(
                     geom_core::test_support::StandIn::Reading,
-                    geom_core::Margin::free_identity(lo, hi, |_| identity),
+                    geom_core::Margin::between_with_identity(lo, hi, |_| identity),
                     band,
                 )
                 .ok()

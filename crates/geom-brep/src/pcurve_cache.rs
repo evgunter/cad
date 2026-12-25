@@ -3541,6 +3541,12 @@ impl PcurveCertifyError {
             Self::Escalated { check, cause, .. } => {
                 Decision::Check(general(*check), RefusedArm::Undecided(cause))
             }
+            // An envelope's definite refusal is the miss measured under it
+            // ([`envelope_verdict`]), and so ends as the miss.
+            Self::ResidualExceeded {
+                check: PcurveCheck::Envelope | PcurveCheck::EnvelopeTerm(_),
+                ..
+            } => Decision::Check(PcurveCheck::MapResidual, definite),
             Self::ResidualExceeded { check, .. } => Decision::Check(general(*check), definite),
             Self::MissLocated { margin } => Decision::Check(
                 PcurveCheck::MapResidual,
@@ -8375,9 +8381,10 @@ fn run_harmonic_checks<T: Decide>(
     // Not folded into `max_residual`: that field is the sampled max,
     // and the two statements stay separate (the certificate's field
     // docs).
-    envelope_verdict(envelope, band, || match terms {
-        Some(terms) => terms.refused(band),
-        None => OverBand::Open(PcurveCheck::Envelope),
+    let placement = terms.map_or((T::zero(), T::zero()), |terms| terms.2);
+    let sampled = || largest_sampled_miss(pcurve, (t0, t1), carrier, surface, band);
+    envelope_verdict(envelope, (placement, sampled), band, || {
+        terms.map_or(PcurveCheck::Envelope, |terms| terms.named(band))
     })?;
 
     Ok(PcurveCertificate::closed(
@@ -8474,8 +8481,8 @@ impl FidelityLegs {
 /// Check 4's envelope on a periodic chart, one running sum per
 /// [`EnvelopeTerm`] and how the two channel fidelities combine; the
 /// certified bound is [`EnvelopeTerms::total`]. Beside them, the row's
-/// placement pair ([`past_half_a_period`]), which is no bound: it shows a
-/// lifted copy where the terms only fail to certify it.
+/// placement pair ([`past_half_a_period`]), a measured offset and no bound
+/// ([`envelope_verdict`]).
 #[derive(Clone, Copy)]
 struct EnvelopeTerms<T: Real>([T; EnvelopeTerm::ALL.len()], FidelityLegs, (T, T));
 
@@ -8548,32 +8555,11 @@ impl<T: Decide> EnvelopeTerms<T> {
         })
     }
 
-    /// What an envelope these terms refuse is told as: the first term over
-    /// the band, a shown miss where that is a channel's fidelity and the
-    /// row's placement there is past the band.
-    fn refused(&self, band: Band) -> OverBand {
-        let term = self.first_over(band);
-        let placement = match term {
-            Some(EnvelopeTerm::FidelityU) => Some(self.2.0),
-            Some(EnvelopeTerm::FidelityV) => Some(self.2.1),
-            _ => None,
-        };
-        let shown = placement
-            .is_some_and(|x| decide(EnvelopeRead::Term, Margin::of(x), band) == Ok(Sign::Positive));
-        match term {
-            Some(term) if shown => OverBand::LiftedCopy(term),
-            Some(term) => OverBand::Open(PcurveCheck::EnvelopeTerm(term)),
-            None => OverBand::Open(PcurveCheck::Envelope),
-        }
+    /// The check a refusal of these terms' envelope names.
+    fn named(&self, band: Band) -> PcurveCheck {
+        self.first_over(band)
+            .map_or(PcurveCheck::Envelope, PcurveCheck::EnvelopeTerm)
     }
-}
-
-/// What a refused envelope is told as.
-enum OverBand {
-    /// No miss is shown: undecided, at this check.
-    Open(PcurveCheck),
-    /// The row is shown to be a lifted copy in this term's channel.
-    LiftedCopy(EnvelopeTerm),
 }
 
 /// How far a channel's offset `d` from the placed image is past half its
@@ -9315,7 +9301,7 @@ pub use geom_core::period::{BranchMiss, WalkStop};
 ///
 /// A term is the offset of one pair of points and no bound on one, metered
 /// at the arm: past the band it shows the row is a lifted copy
-/// ([`OverBand::LiftedCopy`]). An envelope that adds it is a bound still.
+/// ([`envelope_verdict`]). An envelope that adds it is a bound still.
 ///
 /// On a sphere a point has two names, `P_d` and its involution twin
 /// `(u + π, π − v)`, half a period apart in `u`; the row is read against
@@ -9370,53 +9356,88 @@ fn placement_terms<T: Decide>(
 
 /// **Check 4's verdict**, the one spelling every lane decides its
 /// envelope through (`EnvelopeRead::Envelope`). An envelope bounds the miss
-/// from above, so it passes or is open, and never shows a miss: `Zero`
-/// certifies, and anything else escalates
-/// ([`Margin::upper_bound`]) at the check `told` names, unless `told` finds
-/// the row a lifted copy, which is a miss. The check is the envelope term
-/// over the band alone where the lane keeps its terms apart (the harmonic
-/// and projected lanes, [`EnvelopeTerms::refused`]), its placement
-/// term where the lane's own statement is one 3-D number (the
-/// focal-section and spiric lanes, [`placement_refused`]), and the whole
-/// [`PcurveCheck::Envelope`] where it is one hull bound with no terms to
-/// name (the iso, iso-arc and fitted lanes).
+/// from above, so it certifies at `Zero` and shows no miss past it. What
+/// shows one is a point of the pair, measured only where the envelope has
+/// not answered ([`geom_core::k_stats::decide_measured`]): the row's
+/// `placement`, the offset of one pair of chart points
+/// ([`placement_terms`], [`crate::chart_cover::off_placement`]), and
+/// `sampled`, the largest of its residuals in space. With neither past the
+/// band, the row is undecided between the two.
+///
+/// A refusal is told at the placement's channel where that shows the miss,
+/// and else at the check that `named` names: the envelope term over the band
+/// alone where the lane keeps its terms apart (the harmonic and projected
+/// lanes, [`EnvelopeTerms::named`]), its placement term where the lane's own
+/// statement is one 3-D number (the focal-section and spiric lanes,
+/// [`placement_named`]), and the whole [`PcurveCheck::Envelope`] where it is
+/// one hull bound ([`hull_verdict`]).
 fn envelope_verdict<T: Decide>(
     envelope: T,
+    (placement, sampled): ((T, T), impl FnOnce() -> T),
     band: Band,
-    told: impl FnOnce() -> OverBand,
+    named: impl FnOnce() -> PcurveCheck,
 ) -> Result<(), PcurveCertifyError> {
-    decide(
+    let decided = geom_core::k_stats::decide_measured(
         EnvelopeRead::Envelope,
         Margin::of(envelope).upper_bound(),
+        || placement.0.max(placement.1).max(sampled()),
         band,
-    )
-    .map(|_zero| ())
-    .map_err(|cause| match told() {
-        OverBand::Open(check) => PcurveCertifyError::Escalated {
-            check: general(check),
+    );
+    match decided {
+        Ok(decided) if decided.sign == Sign::Zero => Ok(()),
+        Ok(_) => Err(PcurveCertifyError::ResidualExceeded {
+            check: general(naming(|| {
+                over_a_channel(placement, |x| {
+                    decide(EnvelopeRead::Term, Margin::of(x), band) == Ok(Sign::Positive)
+                })
+                .unwrap_or_else(named)
+            })),
+            sample: 0,
+        }),
+        Err(cause) => Err(PcurveCertifyError::Escalated {
+            check: general(naming(named)),
             sample: 0,
             cause: cause.erased(),
-        },
-        OverBand::LiftedCopy(term) => PcurveCertifyError::ResidualExceeded {
-            check: PcurveCheck::EnvelopeTerm(term),
-            sample: 0,
-        },
-    })
+        }),
+    }
 }
 
-/// What a lane's refused envelope is told as when it carries
-/// [`placement_terms`]: the placement term that is not zero alone, the `u`
-/// channel's first, shown where it is past the band; else the lane's own
+/// [`envelope_verdict`] of the lanes whose envelope is one hull bound, with
+/// no terms to name, and whose samples check 3 decided before it at every
+/// scalar (the iso, iso-arc, fitted and patch lanes).
+fn hull_verdict<T: Decide>(
+    bound: T,
+    placement: (T, T),
+    band: Band,
+) -> Result<(), PcurveCertifyError> {
+    envelope_verdict(bound, (placement, T::zero), band, || PcurveCheck::Envelope)
+}
+
+/// The first channel, `u` before `v`, whose placement term `over` holds of.
+fn over_a_channel<T: Real>((u, v): (T, T), mut over: impl FnMut(T) -> bool) -> Option<PcurveCheck> {
+    [(u, EnvelopeTerm::FidelityU), (v, EnvelopeTerm::FidelityV)]
+        .into_iter()
+        .find_map(|(x, term)| over(x).then_some(PcurveCheck::EnvelopeTerm(term)))
+}
+
+/// The check a refused envelope of a lane that carries [`placement_terms`]
+/// names: the placement term that is not zero alone, else the lane's own
 /// envelope.
-fn placement_refused<T: Decide>((fu, fv): (T, T), band: Band) -> OverBand {
-    for (off, term) in [(fu, EnvelopeTerm::FidelityU), (fv, EnvelopeTerm::FidelityV)] {
-        match decide(EnvelopeRead::Term, Margin::of(off), band) {
-            Ok(Sign::Zero) => {}
-            Ok(Sign::Positive) => return OverBand::LiftedCopy(term),
-            Ok(Sign::Negative) | Err(_) => return OverBand::Open(PcurveCheck::EnvelopeTerm(term)),
-        }
-    }
-    OverBand::Open(PcurveCheck::Envelope)
+fn placement_named<T: Decide>(placement: (T, T), band: Band) -> PcurveCheck {
+    over_a_channel(placement, |x| {
+        decide(EnvelopeRead::Term, Margin::of(x), band) != Ok(Sign::Zero)
+    })
+    .unwrap_or(PcurveCheck::Envelope)
+}
+
+/// **The check that a refusal decided already is told at**: what `read`
+/// decides to choose it is on no record, which holds the refusal.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: a refused envelope's terms, read again only to name the check"
+)]
+fn naming(read: impl FnOnce() -> PcurveCheck) -> PcurveCheck {
+    geom_core::k_stats::detached(read).0
 }
 
 /// Check 4's **fidelity** terms: the stored image `P` against the
@@ -9790,7 +9811,10 @@ fn run_focal_section_checks<T: Decide>(
     let envelope = focal_section_envelope(&image, carrier, surface, v_sup, (t0, t1))
         + placement.0
         + placement.1;
-    envelope_verdict(envelope, band, || placement_refused(placement, band))?;
+    let sampled = || largest_sampled_miss(pcurve, (t0, t1), carrier, surface, band);
+    envelope_verdict(envelope, (placement, sampled), band, || {
+        placement_named(placement, band)
+    })?;
 
     Ok(PcurveCertificate::closed(
         samples,
@@ -10488,7 +10512,10 @@ fn run_spiric_checks_as<T: Decide>(
     // (`placement_terms`); the cap's plane has none to read.
     let placement = placement_terms(pcurve, ImageName::Derived, (t0, t1), carrier, surface, band)?;
     let envelope = envelope + placement.0 + placement.1;
-    envelope_verdict(envelope, band, || placement_refused(placement, band))?;
+    let sampled = || largest_sampled_miss(pcurve, (t0, t1), carrier, surface, band);
+    envelope_verdict(envelope, (placement, sampled), band, || {
+        placement_named(placement, band)
+    })?;
 
     Ok(PcurveCertificate::closed(
         CERT_SAMPLES,
@@ -10948,33 +10975,60 @@ fn schedule_residuals<T: Decide>(
 ) -> Result<(), PcurveCertifyError> {
     for i in 0..CERT_SAMPLES {
         let t = stations.at(i);
-        let chart_point = pcurve.eval(t);
-        let mapped = match pcurve {
-            // A net's image runs in the chart's cover, past a seam too.
-            Pcurve::Fitted(_) | Pcurve::General(_) => {
-                crate::chart_cover::eval_in_cover(surface, chart_point, band)
-            }
-            // An analytic chart's map is periodic, and an iso lane holds
-            // its image to the knot domain.
-            Pcurve::Harmonic { .. }
-            | Pcurve::FocalSection(_)
-            | Pcurve::Spiric { .. }
-            | Pcurve::IsoLine { .. }
-            | Pcurve::IsoArc { .. }
-            | Pcurve::Projected(_) => surface.eval(chart_point.x, chart_point.y),
-        };
-        let on_carrier = carrier.eval(t);
         check_residual_as(
             record,
             EnvelopeRead::MapResidual,
             PcurveCheck::MapResidual,
             i,
-            Margin::of(mapped.distance(on_carrier)),
+            Margin::of(station_miss(pcurve, t, carrier, surface, band)),
             band,
             max_residual,
         )?;
     }
     Ok(())
+}
+
+/// `|S(P(t)) − C(t)|` at the station `t`, in metres through the map.
+fn station_miss<T: Decide>(
+    pcurve: &Pcurve<T>,
+    t: T,
+    carrier: &Curve3<T>,
+    surface: &Surface<T>,
+    band: Band,
+) -> T {
+    let chart_point = pcurve.eval(t);
+    let mapped = match pcurve {
+        // A net's image runs in the chart's cover, past a seam too.
+        Pcurve::Fitted(_) | Pcurve::General(_) => {
+            crate::chart_cover::eval_in_cover(surface, chart_point, band)
+        }
+        // An analytic chart's map is periodic, and an iso lane holds
+        // its image to the knot domain.
+        Pcurve::Harmonic { .. }
+        | Pcurve::FocalSection(_)
+        | Pcurve::Spiric { .. }
+        | Pcurve::IsoLine { .. }
+        | Pcurve::IsoArc { .. }
+        | Pcurve::Projected(_) => surface.eval(chart_point.x, chart_point.y),
+    };
+    mapped.distance(carrier.eval(t))
+}
+
+/// **The largest of the row's residuals at the schedule's stations**, for
+/// [`envelope_verdict`]: a miss measured, and so no more than the row's. A
+/// station that reads poison measures nothing.
+fn largest_sampled_miss<T: Decide>(
+    pcurve: &Pcurve<T>,
+    (t0, t1): (T, T),
+    carrier: &Curve3<T>,
+    surface: &Surface<T>,
+    band: Band,
+) -> T {
+    let stations = Stations::Computed(t0, t1);
+    (0..CERT_SAMPLES)
+        .map(|i| station_miss(pcurve, stations.at(i), carrier, surface, band))
+        .filter(|miss| !miss.is_poison())
+        .fold(T::zero(), T::max)
 }
 
 /// **An escape's positive part**: `max(gap, 0)`, the one home of the
@@ -11041,16 +11095,14 @@ pub(crate) fn run_fitted_checks<T: geom_core::Certifies>(
     // for the same reason: a certificate whose own bound exceeds ε is
     // not a certificate. It is NOT folded into `max_residual` (the
     // sampled max and the sup bound stay separate statements).
-    envelope_verdict(hull_sup, band, || OverBand::Open(PcurveCheck::Envelope))?;
     // The bound reads the chart in its cover, where every copy of the image
     // is one curve, so it cannot see which copy the row is.
     let [off_u, off_v] = crate::chart_cover::off_placement(image, span, surface, band);
+    hull_verdict(hull_sup, (off_u, off_v), band)?;
     for (off, term) in [
         (off_u, EnvelopeTerm::FidelityU),
         (off_v, EnvelopeTerm::FidelityV),
     ] {
-        // A reading of one point, and no bound: past the band it shows the
-        // row is no placed copy.
         let check = PcurveCheck::EnvelopeTerm(term);
         match decide(EnvelopeRead::Envelope, Margin::of(off), band) {
             Ok(Sign::Zero) => {}
@@ -11463,7 +11515,7 @@ fn run_iso_arc_checks<T: Decide>(
         slack_span,
         band,
     )?;
-    envelope_verdict(envelope, band, || OverBand::Open(PcurveCheck::Envelope))?;
+    hull_verdict(envelope, (T::zero(), T::zero()), band)?;
 
     Ok(PcurveCertificate::closed(
         CERT_SAMPLES,
@@ -11945,7 +11997,7 @@ fn run_iso_checks<T: Decide>(
 
     // ---- Check 4: the control-difference hull envelope, by class. ----
     let envelope = iso_envelope(payload, (line, at0, rate), (t0, t1), carrier, band)?;
-    envelope_verdict(envelope, band, || OverBand::Open(PcurveCheck::Envelope))?;
+    hull_verdict(envelope, (T::zero(), T::zero()), band)?;
 
     Ok(PcurveCertificate::closed(
         CERT_SAMPLES,
@@ -15256,16 +15308,11 @@ impl IncidenceDoor for PcurveCheck {
     }
 
     fn write_exceeded(self, f: &mut core::fmt::Formatter<'_>, sample: u32) -> core::fmt::Result {
-        let claim = if self.bounds_a_miss() {
-            "the certificate cannot show the pcurve represents the carrier through the map"
-        } else {
-            "the pcurve does not represent the carrier through the map"
-        };
         write!(
             f,
             "pcurve certification: {self:?} at sample {sample} definitely exceeds the \
-             tolerance band — {claim} (D4 ¶2; the residual is a 3-D displacement in \
-             metres)"
+             tolerance band — the pcurve does not represent the carrier through the map \
+             (D4 ¶2; the residual is a 3-D displacement in metres)"
         )
     }
 
@@ -16948,11 +16995,7 @@ mod tests {
         let [f64_row, interval] = at(FRAC_PI_2);
         assert!(map_residual(&f64_row), "on the mark, f64: {f64_row:?}");
         assert!(
-            matches!(
-                interval,
-                Err(PcurveCertifyError::Escalated { check, ref cause, .. })
-                    if check == azimuth && cause.predicate == Some(EnvelopeRead::Envelope.erased())
-            ),
+            matches!(interval, Err(PcurveCertifyError::ResidualExceeded { check, .. }) if check == azimuth),
             "on the mark, Interval: {interval:?}"
         );
         let [f64_row, interval] = at(PI);
@@ -16963,7 +17006,7 @@ mod tests {
         assert!(
             matches!(
                 interval,
-                Err(PcurveCertifyError::Escalated {
+                Err(PcurveCertifyError::ResidualExceeded {
                     check: PcurveCheck::EnvelopeTerm(EnvelopeTerm::FidelityV),
                     ..
                 })
@@ -21078,9 +21121,8 @@ mod general_arm_rows {
     #[should_panic(expected = "an incidence refusal minted as a general arm")]
     fn a_general_arm_minted_with_the_incidence_check_panics() {
         let band = Band::linear(Tol::witness()).expect("the witness band");
-        let _ = envelope_verdict(1.0_f64, band, || {
-            super::OverBand::Open(PcurveCheck::ChartIncidence)
-        });
+        let unmeasured = ((0.0, 0.0), || 0.0);
+        let _ = envelope_verdict(1.0_f64, unmeasured, band, || PcurveCheck::ChartIncidence);
     }
 }
 

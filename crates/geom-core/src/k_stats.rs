@@ -250,7 +250,7 @@ use core::mem::ManuallyDrop;
 use crate::decision::{Mint, Names, Predicate};
 use crate::predicate::{
     Against, Band, Decide, Decided, Indeterminate, Margin, MarginDiag, MarginTerms, MissTerms,
-    Sign, SizedPass,
+    Sign, SizedPass, UpperBound,
 };
 use crate::real::Real;
 // Only `Probe`'s impls name this.
@@ -583,6 +583,16 @@ fn classify_quoting<T: Decide, A: MarginTerms>(
     against: impl Into<Against>,
     quote: impl FnOnce(Indeterminate) -> Indeterminate,
 ) -> Result<Decided, Indeterminate> {
+    classify_as(name, || margin.sign_within(against), quote)
+}
+
+/// [`classify_quoting`]'s body, over the reading `read` of the decision's
+/// margin.
+fn classify_as(
+    name: Predicate,
+    read: impl FnOnce() -> Result<Decided, Indeterminate>,
+    quote: impl FnOnce(Indeterminate) -> Indeterminate,
+) -> Result<Decided, Indeterminate> {
     // The name is SCOPED to this classification: it is restored on the
     // way out, so a decision taken outside any named door (a bare
     // `sign_within`, a comparison inside a builder) is recorded under
@@ -592,9 +602,7 @@ fn classify_quoting<T: Decide, A: MarginTerms>(
     // until this was scoped (`AssertionRead::Bound` read 9 decisions for 1).
     let outcome = {
         let _named = Named(CURRENT.with(|c| c.replace(name)));
-        margin
-            .sign_within(against)
-            .map_err(|e| e.with_predicate(name))
+        read().map_err(|e| e.with_predicate(name))
     };
     // THE STAGED-CEILING DIAL, and it exists only under the test-only
     // `identity-pass-testing` feature ([`IDENTITY_PASS`]): with the
@@ -2169,6 +2177,30 @@ pub fn decide_miss<T: Decide, A: MissTerms, N: Names>(
         Sign::Positive => Miss::Shown(decided.margin),
         Sign::Zero | Sign::Negative => Miss::NotShown,
     })
+}
+
+/// **Whether a distance is zero, held from above and measured below**: the
+/// upper bound `within` shows it zero, or the distance `measured` at one
+/// place shows a miss, or it is undecided between the two. `measured` is
+/// asked only where the bound has not answered, so a decision that passes
+/// costs the bound alone, and one decision leaves one record under `name`.
+/// The sign is `Zero` or `Positive`, on the reading that it rests on.
+///
+/// # Errors
+///
+/// [`decide`]'s, over the two ends. A poisoned measurement shows nothing.
+pub fn decide_measured<T: Decide, N: Names>(
+    name: N,
+    within: Margin<T, UpperBound>,
+    measured: impl FnOnce() -> T,
+    band: Band,
+) -> Result<Decided, N::Escalation> {
+    classify_as(
+        name.predicate(),
+        || within.measured_within(measured, band.into()),
+        |source| source,
+    )
+    .map_err(|e| name.escalation(e, Mint(())))
 }
 
 /// **A proof's inequality, read exactly**, and logged under `name`: the
@@ -3954,6 +3986,34 @@ pub(crate) fn retag_at(mark: Option<usize>, outcome: SampleOutcome) {
     });
 }
 
+/// **One decision's reading of several margins, recorded as one sample**:
+/// `ask` answers which of the margins it read the answer rests on, and that
+/// margin's sample is kept, as the decision came out. Every scalar but
+/// [`Probe`] records none.
+pub(crate) fn one_sample(
+    ask: impl FnOnce() -> (usize, Result<Decided, Indeterminate>),
+) -> Result<Decided, Indeterminate> {
+    #[cfg(feature = "probe")]
+    let mark = sink_mark();
+    let (rests_on, outcome) = ask();
+    #[cfg(feature = "probe")]
+    SINK.with(|s| {
+        if let Some(mark) = mark
+            && let Some(sink) = s.borrow_mut().as_mut()
+            && let Some(mut kept) = sink.get(mark + rests_on).copied()
+        {
+            if let Err(e) = &outcome {
+                kept.outcome = SampleOutcome::of_undecided(e);
+            }
+            sink.truncate(mark);
+            sink.push(kept);
+        }
+    });
+    #[cfg(not(feature = "probe"))]
+    let _ = rests_on;
+    outcome
+}
+
 /// The predicate name of the decision in flight — what [`Probe`]
 /// records a sample under, read here by `crate::sym`'s shape report.
 pub(crate) fn current_predicate() -> Predicate {
@@ -4370,11 +4430,31 @@ impl Decide for Probe {
         let outcome = self.0.sign_within(against);
         let sample = match &outcome {
             Ok(decided) => SampleOutcome::Definite(decided.sign),
-            Err(e) if e.margin.is_invalid() => SampleOutcome::Invalid,
-            Err(_) => SampleOutcome::Indeterminate,
+            Err(e) => SampleOutcome::of_undecided(e),
         };
         record(self.0, against.band(), sample);
         outcome
+    }
+
+    /// The sample is of the end that is a bound, and not of a side left open.
+    fn undecided_between((lo, hi): (f64, f64), against: Against) -> Indeterminate {
+        let undecided = f64::undecided_between((lo, hi), against);
+        let bound = if hi.is_finite() { hi } else { lo };
+        let sample = SampleOutcome::of_undecided(&undecided);
+        record(bound, against.band(), sample);
+        undecided
+    }
+}
+
+#[cfg(feature = "probe")]
+impl SampleOutcome {
+    /// The outcome of a decision that ended undecided.
+    fn of_undecided(e: &Indeterminate) -> Self {
+        if e.margin.is_invalid() {
+            Self::Invalid
+        } else {
+            Self::Indeterminate
+        }
     }
 }
 

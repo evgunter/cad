@@ -59,6 +59,14 @@ fn a_two_ended_decision_leaves_one_sample() {
         "upper_bound past",
         samples(Margin::of(at(1.0)).upper_bound()),
     );
+    for (what, point) in [("measured past", 0.5), ("measured zero", 0.0)] {
+        let bound = Margin::of(at(1.0)).upper_bound();
+        let (got, run) = k_stats::detached(|| {
+            k_stats::decide_measured(StandIn::Reading, bound, || at(point), band()).ok()
+        });
+        let left = run.samples().iter().map(|s| s.outcome).collect();
+        row(what, (got.map(|d| d.sign), left));
+    }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
