@@ -147,7 +147,7 @@ fn probe_barrel_notched_many() {
 
 /// The disc's top quarter split in two, each child on its own piece of the
 /// net: `[a0, a1]` of it for the first and `[b0, b1]` for the second.
-fn two_nets(first: (f64, f64), second: (f64, f64), split_first: bool) -> String {
+fn two_nets(first: (f64, f64), second: (f64, f64), doubled: [bool; 2]) -> String {
     let tol = Tol::witness();
     let mut body = sweep::test_support::disc_of_arcs(4, 1.0, 1.0, tol);
     let top = body
@@ -202,18 +202,47 @@ fn two_nets(first: (f64, f64), second: (f64, f64), split_first: bool) -> String 
         }
         n
     };
-    restate(&mut body, top, cut(first), 0.0, 0.37);
-    restate(&mut body, split.new_edge, cut(second), 0.37, 1.0);
-    let _ = split_first;
+    // The same locus with the knot 0.37 written to full multiplicity: a
+    // crease by the knot structure alone.
+    let double = |n: geom::NurbsCurve3<f64>| {
+        let (lo, hi) = n.knot_values().domain();
+        let (l, r) = n.split_at(0.37).unwrap();
+        let kv =
+            geom_core::spline::KnotVector::clamped(vec![lo, lo, lo, 0.37, 0.37, hi, hi, hi], 2)
+                .unwrap();
+        let points = [l.control(), &r.control()[1..]].concat();
+        let scale = l.weights()[2] / r.weights()[0];
+        let weights = l
+            .weights()
+            .iter()
+            .copied()
+            .chain(r.weights()[1..].iter().map(|w| w * scale))
+            .collect();
+        geom::NurbsCurve3::new(kv, points, weights).unwrap()
+    };
+    let nets = [first, second].map(cut);
+    let [n1, n2] = nets;
+    let n1 = if doubled[0] { double(n1) } else { n1 };
+    let n2 = if doubled[1] { double(n2) } else { n2 };
+    restate(&mut body, top, n1, 0.0, 0.37);
+    restate(&mut body, split.new_edge, n2, 0.37, 1.0);
     let band = Band::linear(tol).unwrap();
+    if doubled != [false; 2] {
+        println!("before: {:?}", topo::validate_geometric(&body, tol));
+    }
     match body.join_edges(band, tol) {
+        Ok(j) if j.is_empty() => "left unjoined".to_string(),
         Ok(j) => {
             let c = certified(&body, j[0].kept);
             format!(
-                "joined {} kept first {} over {:?} valid {:?}",
+                "joined {} kept first {} over {:?} creases {:?} valid {:?}",
                 j.len(),
                 j[0].kept == top,
                 c.params(),
+                match c.carrier() {
+                    geom::Curve3::Nurbs(n) => n.knot_values().crease_values(),
+                    _ => vec![],
+                },
                 topo::validate_geometric(&body, tol)
             )
         }
@@ -233,7 +262,7 @@ fn probe_which_net_reaches() {
         ((0.0, 0.999_999_999_9), (0.37, 1.0)),
         ((0.0, 0.999_999), (0.37, 1.0)),
     ] {
-        println!("{a:?} | {b:?}: {}", two_nets(a, b, true));
+        println!("{a:?} | {b:?}: {}", two_nets(a, b, [false; 2]));
     }
 }
 
@@ -359,6 +388,37 @@ fn on_a_clamped_loop(cuts: (f64, f64), restated: usize, reopen: f64) -> String {
         "{:.400}\n    spans {spans:?} rest {rest}",
         format!("{joined:?}")
     )
+}
+
+/// One net, the other, or both ending short by an amount off, in and past
+/// the band (the rim's speed at its ends is √2 per unit parameter).
+#[test]
+fn probe_nets_short_by_an_amount_in_the_band() {
+    let eps = Tol::witness().eps();
+    let at = |k: f64| k * eps / 2f64.sqrt();
+    for k in [0.0, 0.5, 2.0, 5.0, 9.0, 20.0] {
+        for j in [0.0, 0.5, 5.0, 20.0, 1e6] {
+            let (a, b) = ((0.0, 1.0 - at(k)), (at(j), 1.0));
+            println!(
+                "first {k} eps short, second {j}: {:.260}",
+                two_nets(a, b, [false; 2])
+            );
+        }
+    }
+}
+
+/// A net creased at the vertex beside one that is not and does not reach.
+#[test]
+fn probe_a_creased_net_that_reaches() {
+    for (a, b, doubled) in [
+        ((0.0, 1.0), (0.2, 1.0), [true, false]),
+        ((0.0, 1.0), (0.0, 1.0), [true, false]),
+        ((0.0, 0.6), (0.0, 1.0), [false, true]),
+        ((0.0, 1.0), (0.0, 1.0), [false, true]),
+        ((0.0, 1.0), (0.0, 1.0), [true, true]),
+    ] {
+        println!("{a:?} {b:?} {doubled:?}: {}", two_nets(a, b, doubled));
+    }
 }
 
 #[test]
