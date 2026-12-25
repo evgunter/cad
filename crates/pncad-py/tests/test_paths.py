@@ -334,7 +334,7 @@ class TestTheLatticeWalks(unittest.TestCase):
             Open.at((5.05 * m, -1.6 * m))
             .toward(2.1, 0.8)
             .fillet_arc(0.5 * m, Center((7 * m, 0 * m), ArcSweep.Ccw, (8.5 * m, 0 * m)))
-            .arc_fillet(Radius(1.5 * m, ArcSide.Left), 0.5 * m)
+            .tangent().arc_fillet(Radius(1.5 * m, ArcSide.Left), 0.5 * m)
             .at((4.05 * m, 1.35 * m))
             .toward(-4.1, 0.3)
             .line(1 * m)
@@ -471,6 +471,18 @@ class TestTheOffLatticeStatesAreAbsent(unittest.TestCase):
         # bound departure, because the target supplies it.
         self.assertTrue(hasattr(Open.at(ORIGIN), "line_to"))
         self.assertFalse(hasattr(Open.angle(0 * deg), "line_to"))
+
+    def test_a_leg_end_takes_no_bearing_before_tangent(self):
+        # A verb that takes a bearing follows the step that writes one.
+        end = Open.at(ORIGIN).line_to((1 * m, 0 * m))
+        for verb in ["line", "fillet", "fillet_arc"]:
+            with self.subTest(verb=verb):
+                self.assertFalse(hasattr(end, verb))
+                self.assertTrue(hasattr(end.tangent(), verb))
+        spec = Radius(2 * m, ArcSide.Left)
+        with self.assertRaises(TypeError):
+            end.arc_fillet(spec, 0.1 * m)
+        end.tangent().arc_fillet(spec, 0.1 * m)
 
     def test_there_is_no_close(self):
         states = [

@@ -3307,14 +3307,14 @@ fn a_rim_of_a_member_that_replaced_the_first_is_that_members() {
             "t inside a",
             vec![
                 ("a", b((0.0, 5.0), (0.0, 2.0), (0.0, 2.0))),
-                ("t", b((0.3, 0.6), (0.3, 0.6), (0.3, 0.3))),
-                ("b", b((2.0, 7.0), (2.0, 7.0), (0.0, 2.0))),
+                ("t", b((4.3, 4.6), (0.3, 0.6), (0.3, 0.3))),
+                ("b", b((-2.0, 3.0), (2.0, 7.0), (0.0, 2.0))),
                 ("c", b((2.0, 3.0), (0.0, 2.0), (1.0, 3.0))),
             ],
         ),
         &[
-            ("a:z=2.00", vec![w(&["c:x=2.00"])]),
-            ("a:z=2.00+b:z=2.00", vec![w(&["c:x=3.00", "c:y=2.00"])]),
+            ("a:z=2.00", vec![w(&["c:x=3.00"])]),
+            ("a:z=2.00+b:z=2.00", vec![w(&["c:x=2.00", "c:y=2.00"])]),
         ],
     );
 }
@@ -3353,8 +3353,9 @@ fn a_wall_along_an_edge_that_a_step_minted_is_cited_in_every_order() {
     );
 }
 
-/// The joining operand's lineage through an edge that its carve killed and the
-/// result has no key for: the wall along the rim is cited.
+/// Joining, `a` has the edge along which its top borders what `b` cut off it
+/// split in its carve, through one that the carve killed and the result has no key
+/// for.
 #[test]
 fn an_intersects_wall_is_cited_through_an_edge_that_the_carve_killed() {
     let stepped = vec![
@@ -3376,11 +3377,19 @@ fn an_intersects_wall_is_cited_through_an_edge_that_the_carve_killed() {
     );
     let read: Vec<_> = permutations(&[1, 2, 3])
         .into_iter()
-        .map(|order| {
-            let tools: Vec<_> = order.iter().map(|&i| ids[i]).collect();
-            let (doc, tool) = crate::fixture::union_over(doc.clone(), &tools);
-            let (doc, node) = intersect_over(doc, &[ids[0], tool]);
-            (order, read_splits(&doc, node, &labels))
+        .flat_map(|order| {
+            let union: Vec<_> = order.iter().map(|&i| ids[i]).collect();
+            let (doc, union) = crate::fixture::union_over(doc.clone(), &union);
+            let read = |members: [_; 2]| {
+                let (doc, node) = intersect_over(doc.clone(), &members);
+                read_splits(&doc, node, &labels)
+            };
+            let first = [&[0], &order[..]].concat();
+            let last = [&order[..], &[0]].concat();
+            [
+                (first, read([ids[0], union])),
+                (last, read([union, ids[0]])),
+            ]
         })
         .collect();
     assert_right(

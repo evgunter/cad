@@ -5057,3 +5057,20 @@ here. The nightly's other reds in editor-core each have a row already.
   minute, and it reads the source of every crate.
 - **It runs `scripts/doc-gate.sh --workspace-pass` too.** PR 10917 landed with a
   doc link that rustdoc cannot resolve; PR 11055 mended it within the hour.
+
+**2026-12-25 11:59Z. An act that was tried is pressed for nothing** (PR 11044, one full
+review, the fixes read by the orchestrator).
+
+- **Whose a result is decides how long it stays, and not a number.** The first
+  version kept the last four trials. A window with eight offers let go of the
+  first, and four typed drafts let go of all of them. Now an offer holds what its
+  trial used and lets go with it, and the store counts nothing.
+- **A run that a window waits for never queues behind one that nobody waits
+  for.** The first version let one trial at a time work at a node, so a press
+  stood still for three seconds behind another act's trial.
+- **What is offered is not what is tried.** The first body listed acts that the
+  window only checks. A row that forces each act through a trial shows that its
+  press would be served, and not that the window tries it.
+- **A row that fails at some seeds costs each landing an answer**: the corpus row
+  of `certify_reads_review` was red in this one and in the one before, and on
+  main at both seeds. The lane looks for its cause next (`work/green/a-fillets-refusal-carries-its-search-in-some-runs-and-not-others.md`).
