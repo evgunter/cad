@@ -571,3 +571,46 @@ fn a_block_that_touches_a_plate_along_one_edge_is_joined() {
         assert_eq!(out.solids().count(), 1, "{turn}");
     }
 }
+
+#[test]
+fn zz_probe_what_the_pair_builds() {
+    let square_a: Outline = &[(0.0, 0.0, 0.0), (10.0, 0.0, 0.0), (10.0, 1.0, 0.0), (0.0, 1.0, 0.0)];
+    let square_b: Outline = &[(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 9.0, 0.0), (0.0, 9.0, 0.0)];
+    let mut scenes: Vec<(&str, Outline, Outline)> = SEATS.to_vec();
+    scenes.push(("square", square_a, square_b));
+    let say = |what: String, tool: &AtRestBody<f64>, r: Result<BooleanResult<f64>, BooleanError>| match r {
+        Err(e) => println!("PROBE {what}: Err {:?} | {e}", e.kind()),
+        Ok(BooleanResult::Empty) => println!("PROBE {what}: Empty"),
+        Ok(BooleanResult::Body(out)) => {
+            let out = out.body;
+            println!(
+                "PROBE {what}: Ok tool_records={} solids={} shells={} faces={} at1={} area={:?} volume={} records={:?} valid={:?} bar={:?}",
+                tool.records().rows().len(),
+                out.solids().count(),
+                out.shells().count(),
+                out.faces().count(),
+                at_height(&out, 1.0).len(),
+                topo::props::mass_properties_structural(&out, tol()).unwrap().surface_area,
+                volume(&out),
+                out.records().rows().iter().map(|r| format!("{:?}", r.cells())).collect::<Vec<_>>(),
+                topo::validate_pseudomanifold(&out, out.records(), tol()).map(|_| ()),
+                out.bar(),
+            );
+        }
+    };
+    for (what, a, b) in scenes {
+        let tool = bars::<f64>(a, b).body;
+        println!("PROBE {what}: tool records {}", tool.records().rows().len());
+        for (pose, z0, height) in [("through", 0.5, 1.0), ("inside", -0.5, 3.0), ("outside", -0.5, 1.0)] {
+            let target = finished(prism::<f64>(BLOCK, z0, height));
+            say(format!("{what} cut {pose}"), &tool, op(BooleanOp::Subtract, &target, &tool));
+            say(format!("{what} meet {pose}"), &tool, op(BooleanOp::Intersect, &target, &tool));
+        }
+        let u = finished(prism::<f64>(U, 0.5, 1.0));
+        say(format!("{what} union"), &tool, op(BooleanOp::Union, &u, &tool));
+        let ball = ball_poled_y(0.4, Vec3::new(8.0, 8.0, 2.7), tol());
+        let three = assembled([prism(a, 0.0, 1.0), prism(b, 1.0, 1.0), ball]);
+        let block = finished(prism::<f64>(BLOCK, -0.5, 3.0));
+        say(format!("{what} cut ball"), &three, op(BooleanOp::Subtract, &block, &three));
+    }
+}
