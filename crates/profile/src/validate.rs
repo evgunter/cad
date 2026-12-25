@@ -203,7 +203,7 @@ use core::fmt;
 
 use crate::gate::{Escalation, Gate};
 use geom_core::k_stats::{
-    Answer, Answered, AttemptEnd, Ended, Says, ask, decide, prove, read_in_turn_with,
+    Answer, Answered, AttemptEnd, Ended, Says, Wanting, ask, decide, prove, read_in_turn_with,
 };
 use geom_core::{
     Arc2, ArcSweep, Band, BandError, COINCIDENCE_RECOURSE, Decide, Ellipse2, Indeterminate,
@@ -2630,6 +2630,19 @@ impl Answer for Meeting {
 /// where its spans and carriers lie: it turns over a box as two walls draw
 /// level, with nothing meeting, and `f64` stops at a screen that a box
 /// reads past.
+///
+/// **A box that answers [`Meeting::Clear`], with nothing left undecided,
+/// answers so at every member.** It is clear by a screen, which holds of the
+/// real segments at each member; by one segment's ends to one side of the
+/// other, which each member reads too unless a screen of its own shows it
+/// clear first; or by readings that are all definite, which each member
+/// takes alike. A box that answers a meeting names one that is there, but
+/// its kind may not be every member's: two lines a few bands long on one
+/// line may overlap along the one and touch along the other, and a member
+/// may read the other. Both refuse.
+///
+/// Either order of the two segments gives one answer. Over a box, one order
+/// may leave a reading undecided that the other does not take.
 pub(crate) fn judge_pair<T: Decide>(
     loop_segs: &[Vec<Seg<T>>],
     (li, si): (usize, usize),
@@ -2650,12 +2663,34 @@ pub(crate) fn judge_pair<T: Decide>(
         &[]
     };
     let pair = (&loop_segs[li][si], &loop_segs[lj][sj]);
+    // A refusal's reading is final only where all that the pair left
+    // undecided is, in what the caller is told as on the record.
     let read = ask(
         Gate::SegmentsMeet,
-        || meeting(pair, ends, band).map(Answered::<Meeting, ()>::bare),
-        |refusal| match refusal {
-            PairRefusal::Escalated(source) => AttemptEnd::Undecided(*source.source()),
-            PairRefusal::EllipseUnbuilt => AttemptEnd::Unread,
+        || {
+            let (read, left) = Wanting::reading(
+                "the pair's readings are its question's, and what they leave open is kept below",
+                || meeting(pair, ends, band),
+            );
+            let open = left.rests().is_some_and(|left| !left.terminal_sliver);
+            read.map(Answered::<Meeting, ()>::bare)
+                .map_err(|refusal| match refusal {
+                    PairRefusal::Escalated(e) => {
+                        let source = *e.source();
+                        let source = if source.terminal_sliver && open {
+                            source.a_split_may_decide()
+                        } else {
+                            source
+                        };
+                        Some((e.decision(), source))
+                    }
+                    PairRefusal::EllipseUnbuilt => None,
+                })
+        },
+        |refusal| {
+            refusal.map_or(AttemptEnd::Unread, |(_, source)| {
+                AttemptEnd::Undecided(source)
+            })
         },
     );
     let non_simple = |kind| {
@@ -2673,11 +2708,12 @@ pub(crate) fn judge_pair<T: Decide>(
             Meeting::Overlap => non_simple(ContactKind::Overlap),
             Meeting::Tangency => Err(ProfileError::TangentialContact { first, second }),
         },
-        Err(PairRefusal::Escalated(source)) => Err(ProfileError::escalated(
-            EscalationSite::SegmentPair(first, second),
+        Err(Some((gate, source))) => Err(ProfileError::Escalated {
+            site: EscalationSite::SegmentPair(first, second),
+            gate,
             source,
-        )),
-        Err(PairRefusal::EllipseUnbuilt) => Err(ProfileError::EllipsePairUnbuilt { first, second }),
+        }),
+        Err(None) => Err(ProfileError::EllipsePairUnbuilt { first, second }),
     }
 }
 
@@ -2705,27 +2741,29 @@ fn meeting<T: Decide>(
     if any(CKind::Tangency) {
         return Ok(Meeting::Tangency);
     }
-    let at_a_shared_corner = |point: Point2<T>| -> Result<bool, Escalation> {
-        for v in ends.iter().map(|e| e.point(s1)) {
-            // question-mark: hand-rolled — work/standing/two-searches-return-a-band-refusal-ahead-of-a-later-answer
-            if seg::coincident(Gate::ContactAtSharedVertex, point, v, band)? == Sign::Zero {
-                return Ok(true);
-            }
-        }
-        Ok(false)
+    // How far the farthest touch stands from the shared corner nearest it:
+    // past the band exactly where some touch is no shared corner, and zero
+    // exactly where every one is. With no corner shared any touch is one.
+    let from_a_corner = |point: Point2<T>| {
+        ends.iter()
+            .map(|e| point.distance(e.point(s1)))
+            .reduce(|p, q| p.min(q))
     };
-    let touches: Vec<Result<bool, Escalation>> = contacts
-        .iter()
-        .filter(|c| c.kind == CKind::Touch)
-        .map(|c| at_a_shared_corner(c.point))
-        .collect();
-    if touches.iter().any(|t| matches!(t, Ok(false))) {
-        return Ok(Meeting::Touch);
+    let mut farthest = None::<T>;
+    for touch in contacts.iter().filter(|c| c.kind == CKind::Touch) {
+        match from_a_corner(touch.point) {
+            Some(off) => farthest = Some(farthest.map_or(off, |far| far.max(off))),
+            None => return Ok(Meeting::Touch),
+        }
     }
-    for touch in touches {
-        touch.map_err(PairRefusal::Escalated)?;
+    let Some(farthest) = farthest else {
+        return Ok(Meeting::Clear);
+    };
+    match decide(Gate::ContactAtSharedVertex, Margin::of(farthest), band) {
+        Ok(Sign::Positive) => Ok(Meeting::Touch),
+        Ok(Sign::Zero | Sign::Negative) => Ok(Meeting::Clear),
+        Err(e) => Err(PairRefusal::Escalated(e)),
     }
-    Ok(Meeting::Clear)
 }
 
 /// **The place opposite each segment of a loop of two or three**, read

@@ -2484,7 +2484,8 @@ impl Screen {
     }
 
     /// The pair's outcome: no contact where the screen shows it clear,
-    /// `general`'s otherwise.
+    /// `general`'s otherwise. Where `general` leaves a reading undecided,
+    /// refusing on it or answering past it, the screen's stand beside it.
     fn before<T: Real>(
         self,
         general: impl FnOnce() -> Result<PairOutcome<T>, Escalation>,
@@ -2492,9 +2493,14 @@ impl Screen {
         if self.clear {
             return Ok(PairOutcome::Contacts(Vec::new()));
         }
-        general().inspect_err(|_| {
-            let _ = self.unshown.rests();
-        })
+        let (read, left) = Wanting::reading(
+            "the pair's readings are its question's, and what they leave open is kept below",
+            general,
+        );
+        if left.undecided().is_some() {
+            let _ = left.then(self.unshown).rests();
+        }
+        read
     }
 }
 
@@ -2790,12 +2796,12 @@ fn line_sides<T: Decide>(
 /// radicand is a product of two definitely-positive factors
 /// (r − |h|)(r + |h|), so it cannot poison in this branch).
 ///
-/// Before it, the [`Screen`]: where [`arc_clear_of_carrier`] certifies
-/// the arc away from the whole line, or [`segment_clear_of_circle`] the
-/// segment away from the whole circle, there is no contact, and where the
-/// carriers meet is not asked. The latter reads
-/// **`Gate::CircleFootPastSegment`** and **`Gate::CircleEndClear`**, in
-/// that order.
+/// Before it, the [`Screen`]: where the clearance shows the carriers miss,
+/// or [`arc_clear_of_carrier`] certifies the arc away from the whole line,
+/// or [`segment_clear_of_circle`] the segment away from the whole circle,
+/// there is no contact, and where the carriers meet is not asked. The
+/// certificates read **`Gate::CircleExtremePastArc`** and the sides, then
+/// **`Gate::CircleFootPastSegment`** and **`Gate::CircleEndClear`**.
 fn line_arc<T: Decide>(
     line: &Seg<T>,
     arc: &Seg<T>,
@@ -2807,7 +2813,9 @@ fn line_arc<T: Decide>(
     let foot = chord_line.at(tc);
     let (clearance, _) = carrier_line_circle_margin(chord_line, g);
     let screen = Screen::of(|| {
-        arc_clear_of_carrier(line, arc, g, foot, band) || segment_clear_of_circle(line, g, tc, band)
+        shows(Gate::CarrierLineCircle, clearance, Sign::Negative, band)
+            || arc_clear_of_carrier(line, arc, g, foot, band)
+            || segment_clear_of_circle(line, g, tc, band)
     });
     screen.before(|| line_arc_carriers(line, arc, g, (tc, foot, clearance), band))
 }
@@ -2874,11 +2882,10 @@ fn line_arc_carriers<T: Decide>(
 /// crossing points lie in the disc of radius `span_chord` about the
 /// apex, and so does `foot`, their midpoint; `arc_span` would not read
 /// it a definite miss. That carries to `Interval`, whose definite
-/// readings hold of the real points. At `f64` a wrong miss would need
-/// `foot`'s rounding to outrun its depth inside that span. Both ends stand
-/// past `Kε` on the centre's side, so at least about `√(2rKε)` of the arc
-/// lies between P and either, and the span's margin, compressed near a
-/// full turn ([`arc_span`]), still reads that as about `Kε` or more.
+/// readings hold of the real points. At `f64` each reading is charged for
+/// its rounding, the miss as [`span_excludes`] says, and the sides for the
+/// perp-dot at the point's distance from the line's start and for how far
+/// a stored end stands off the circle it was made on.
 fn arc_clear_of_carrier<T: Decide>(
     line: &Seg<T>,
     arc: &Seg<T>,
@@ -2886,15 +2893,68 @@ fn arc_clear_of_carrier<T: Decide>(
     foot: Point2<T>,
     band: Band,
 ) -> bool {
-    let side = |q: Point2<T>| chord_side(line, q, band).map(|(sign, _)| sign);
-    matches!(arc_span(g, foot, band), Ok(Sign::Negative))
-        && match side(g.arc.centre) {
-            Ok(centre @ (Sign::Positive | Sign::Negative)) => {
-                matches!(side(arc.a), Ok(s) if s == centre)
-                    && matches!(side(arc.b), Ok(s) if s == centre)
-            }
-            Ok(Sign::Zero) | Err(_) => false,
-        }
+    // `foot` is made from the line's start, at the centre's height.
+    let from_start = (g.arc.centre - line.a).norm() + reach(line.a);
+    let past = |sense: T, q: Point2<T>| {
+        let made = (q - line.a).norm() + reach(line.a) + reach(g.arc.centre) + g.arc.radius;
+        // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
+        let side = line.chord_line().side(q) * sense - geom_core::rounding_charge(made);
+        shows(Gate::ChordSide, side, Sign::Positive, band)
+    };
+    span_excludes(arc, g, foot, from_start, band)
+        && [T::one(), -T::one()].into_iter().any(|sense| {
+            [g.arc.centre, arc.a, arc.b]
+                .into_iter()
+                .all(|q| past(sense, q))
+        })
+}
+
+/// Whether a margin shows `sign`: a screen's one-sided test ([`Screen`]).
+fn shows<T: Decide>(gate: Gate, margin: T, sign: Sign, band: Band) -> bool {
+    one_sided(
+        gate,
+        Margin::of(margin),
+        band,
+        "not shown, the screen's next reading is taken, or the pair's own",
+    )
+    .shows()
+        == Some(sign)
+}
+
+/// **Whether an arc's span definitely excludes the carrier point `q`**
+/// (**`Gate::CircleExtremePastArc`**): `arc_span`'s margin `|a − apex| −
+/// |q − apex|`, read definitely negative with its making added, `made`
+/// what making `q` passed through beyond the arc's own numbers.
+///
+/// **The charge near a full turn.** The apex is made on the chord, `L`
+/// long, at the sagitta `(L/2)·tan(Δθ/4)`. With `L = 4r·sin(Δθ/4)·cos(Δθ/4)`,
+/// an error `u` of the sweep moves it `2r·u·tan(Δθ/4)`, and an error of an
+/// end, `u` of its own coordinates and of the radius and the centre it was
+/// made with, moves it by that over `2·cos(Δθ/4)`, by the chord's length and
+/// again by its direction. So everything at the arc's scale is charged over
+/// `cos(Δθ/4)`: at a radius of 10⁶ m, the apex of an arc that stops a
+/// centimetre short of a full turn is off by tenths of a metre.
+fn span_excludes<T: Decide>(
+    arc: &Seg<T>,
+    g: &ArcGeom<T>,
+    q: Point2<T>,
+    made: T,
+    band: Band,
+) -> bool {
+    let ArcSpan::Chord { apex, span_chord } = g.span else {
+        // A full turn holds every carrier point.
+        return false;
+    };
+    let quarter = g.arc.sweep * T::from_f64(0.25);
+    let arcs = reach(g.arc.centre) + reach(arc.a) + reach(arc.b) + g.arc.radius * T::from_f64(5.0);
+    // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
+    let noise = geom_core::rounding_charge(arcs / quarter.cos() + reach(q) + made);
+    shows(
+        Gate::CircleExtremePastArc,
+        span_chord - q.distance(apex) + noise,
+        Sign::Negative,
+        band,
+    )
 }
 
 /// Whether a line segment certainly keeps off an arc's whole carrier,
@@ -2919,10 +2979,10 @@ fn segment_clear_of_circle<T: Decide>(line: &Seg<T>, g: &ArcGeom<T>, tc: T, band
     let made = (g.arc.centre - line.a).norm() + reach(line.a) + reach(g.arc.centre) + line.len;
     // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
     let miss = circle_foot_miss(line, tc) + geom_core::rounding_charge(made);
-    decide(Gate::CircleFootPastSegment, Margin::of(miss), band) == Ok(Sign::Negative)
+    shows(Gate::CircleFootPastSegment, miss, Sign::Negative, band)
         && [line.a, line.b]
             .into_iter()
-            .all(|q| end_clear_of_circle(g, q, true, band))
+            .all(|q| end_clear_of_circle(g, (q, reach(q)), true, band))
 }
 
 /// **How far a circle's foot misses a segment's span**
@@ -2936,14 +2996,27 @@ pub(crate) fn circle_foot_miss<T: Real>(line: &Seg<T>, tc: T) -> T {
 
 /// Whether a segment's end lies definitely outside a circle, or with
 /// `outside` false definitely inside it (**`Gate::CircleEndClear`**,
-/// positive = outside): `circle_side`'s margin `|q − c| − r`.
-fn end_clear_of_circle<T: Decide>(g: &ArcGeom<T>, q: Point2<T>, outside: bool, band: Band) -> bool {
-    let side = if outside {
-        Sign::Positive
+/// positive = outside): `circle_side`'s margin `|q − c| − r`, past its
+/// rounding, which is at the radius and not at the margin. `own` is the
+/// scale of the segment's own carrier: an arc's stored end stands off the
+/// circle it was made on by the rounding of its centre and radius, and the
+/// arc beside the end is on that circle.
+fn end_clear_of_circle<T: Decide>(
+    g: &ArcGeom<T>,
+    (q, own): (Point2<T>, T),
+    outside: bool,
+    band: Band,
+) -> bool {
+    let made = (q - g.arc.centre).norm() + own + reach(g.arc.centre) + g.arc.radius;
+    // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
+    let noise = geom_core::rounding_charge(made);
+    let off = g.arc.off_carrier(q);
+    let gate = Gate::CircleEndClear;
+    if outside {
+        shows(gate, off - noise, Sign::Positive, band)
     } else {
-        Sign::Negative
-    };
-    decide(Gate::CircleEndClear, Margin::of(g.arc.off_carrier(q)), band) == Ok(side)
+        shows(gate, off + noise, Sign::Negative, band)
+    }
 }
 
 /// Whether an arc certainly keeps off another circle, read from the
@@ -2956,14 +3029,9 @@ fn end_clear_of_circle<T: Decide>(g: &ArcGeom<T>, q: Point2<T>, outside: bool, b
 /// reaches that circle; one excluding the farthest is farthest at an end, so with
 /// both ends definitely inside, no point of it does either.
 ///
-/// **The exclusion, charged** (**`Gate::CircleExtremePastArc`**). The two
-/// extremes `c ± r·û` are computed, so each is read as `arc_span`'s
-/// margin `|a − apex| − |q − apex|` with its making added: it must read
-/// definitely negative with [`rounding_charge`](geom_core::rounding_charge)
-/// of the point's production (the centre's coordinate magnitude, `r`
-/// through `û`, itself a quotient by the centres' distance) and of the
-/// span margin's arithmetic (the span chord and `|q − apex|`, each at
-/// most `2r`). `toward` divides by the centres' distance, so it is read
+/// The two extremes `c ± r·û` are computed, `û` a quotient by the centres'
+/// distance, so each is read through [`span_excludes`], which charges it.
+/// `toward` divides by the centres' distance, so it is read
 /// only where the identity margin was definite ([`arc_arc`]).
 fn arc_clear_of_circle<T: Decide>(
     arc: &Seg<T>,
@@ -2972,21 +3040,14 @@ fn arc_clear_of_circle<T: Decide>(
     other: &ArcGeom<T>,
     band: Band,
 ) -> bool {
-    let ArcSpan::Chord { apex, span_chord } = g.span else {
-        // A full turn holds both extremes.
-        return false;
-    };
+    let own = reach(g.arc.centre) + g.arc.radius;
     let ends = |outside: bool| {
         [arc.a, arc.b]
             .into_iter()
-            .all(|q| end_clear_of_circle(other, q, outside, band))
+            .all(|q| end_clear_of_circle(other, (q, own), outside, band))
     };
-    let excludes = |q: Point2<T>| {
-        let made = reach(g.arc.centre) + reach(q) + g.arc.radius * T::from_f64(5.0);
-        // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
-        let miss = span_chord - q.distance(apex) + geom_core::rounding_charge(made);
-        decide(Gate::CircleExtremePastArc, Margin::of(miss), band) == Ok(Sign::Negative)
-    };
+    let made = reach(other.arc.centre);
+    let excludes = |q: Point2<T>| span_excludes(arc, g, q, made, band);
     let arm = toward * g.arc.radius;
     (excludes(g.arc.centre + arm) && ends(true)) || (excludes(g.arc.centre - arm) && ends(false))
 }
@@ -3041,8 +3102,8 @@ fn arc_clear_of_circle<T: Decide>(
 /// The margins and the crossings read one [`Circles2`], so the factors
 /// the crossings take are the margins decided, bit for bit.
 ///
-/// Past the identity, the [`Screen`]: where [`arc_clear_of_circle`]
-/// certifies either arc away from the other's whole circle, there is no
+/// Past the identity, the [`Screen`]: where a clearance shows the circles
+/// apart or nested, or [`arc_clear_of_circle`] certifies either arc away from the other's whole circle, there is no
 /// contact, and how the circles meet is not asked. It reads
 /// **`Gate::CircleExtremePastArc`** and **`Gate::CircleEndClear`**, in
 /// that order. It is not asked where the identity margin is in band: arcs
@@ -3119,8 +3180,19 @@ fn arc_arc<T: Decide>(
             // The identity margin was definite, so `d`, which the
             // direction divides by, is bounded away from zero.
             let u = circles.direction();
+            let pair = circles.pair();
             let screen = Screen::of(|| {
-                arc_clear_of_circle(s1, g1, u, g2, band)
+                shows(
+                    Gate::CarrierCirclesExternal,
+                    pair.external(),
+                    Sign::Positive,
+                    band,
+                ) || shows(
+                    Gate::CarrierCirclesInternal,
+                    pair.internal(),
+                    Sign::Negative,
+                    band,
+                ) || arc_clear_of_circle(s1, g1, u, g2, band)
                     || arc_clear_of_circle(s2, g2, -u, g1, band)
             });
             screen.before(|| arc_arc_carriers((s1, g1), (s2, g2), &circles, band))
