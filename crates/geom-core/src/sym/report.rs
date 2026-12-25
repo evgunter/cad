@@ -36,9 +36,11 @@ pub enum ShapeOutcome {
     /// The numeric channel certified a definite non-zero sign; the
     /// form was never built.
     Definite(Sign),
-    /// The numeric channel answered `Zero` inside the band, or held a
-    /// claim on a bound the margin stands near or reaches
-    /// ([`crate::k_stats::decide_bound`]); the form was NOT the zero form.
+    /// The numeric channel answered `Zero` inside the band, held a claim on
+    /// a bound the margin stands near or reaches
+    /// ([`crate::k_stats::decide_bound`]), or read a length not past the
+    /// band ([`crate::k_stats::decide_past`]); the form was NOT the zero
+    /// form.
     NumericZero,
     /// The numeric channel could not decide; the form was not zero.
     Indeterminate,
