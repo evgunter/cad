@@ -8,7 +8,7 @@
 //! whose record stands for that stretch.
 
 use geom_brep::curve_face::carrier_distance::{Between, foot};
-use geom_brep::curve_face::{Stored, cross};
+use geom_brep::curve_face::{Pose, Stored, cross};
 use geom_brep::curve_pair::Span;
 use geom_core::{Band, Decide, Margin, Sign};
 
@@ -38,7 +38,9 @@ pub(super) struct Rests<T> {
 /// holds and that the edge rests in**, none where it goes from every one into
 /// the face's material.
 ///
-/// About each meeting of the edge with the surface, `cross`'s:
+/// About each crossing of the surface that the edge holds, `cross`'s. A touch is
+/// read at its point ([`super::point::edge_face`]), and one at an end is the end
+/// vertex's, though the edge is within the band of the surface beside it.
 ///
 /// - **the run** is certified on the surface throughout
 ///   ([`Stored::until`]), and looked for no farther than halfway to the next
@@ -67,11 +69,13 @@ pub(super) fn run_in_curved_face<T: crate::props::AtRestPolicy>(
     let surface = body.proven_face(face).expect_described();
     let carrier = e.carrier();
     let span = Span::new(&carrier, (T::zero(), e.len));
-    let Ok(found) = cross(&span, surface, band) else {
-        return Ok(Rests {
-            runs: Vec::new(),
-            goes_in: false,
-        });
+    let none = Rests {
+        runs: Vec::new(),
+        goes_in: false,
+    };
+    let found = match cross(&span, surface, band) {
+        Ok(found) if matches!(found.pose, Pose::Isolated(_)) => found,
+        _ => return Ok(none),
     };
     // A meeting that this scalar does not store leaves its run unfound, and
     // the record unconfirmed.

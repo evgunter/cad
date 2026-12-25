@@ -31,5 +31,5 @@ The covered rung reads a covered arc on an equal cylinder pair through
 the factored read too (its `Lies` answer, or its typed refusals), or C5
 says why a covered arc may keep the quadric's `LiesOn`. A row: a covered
 mitred rim on a crossing rod, read by the decisions the op took, as
-`crossing_equal_rods::the_mitred_rim_lies_on_the_crossing_wall_through_its_bisector_plane`
+`crossing_equal_rods::the_mitred_rim_lies_on_the_crossing_wall_from_end_to_end`
 reads the uncovered one.

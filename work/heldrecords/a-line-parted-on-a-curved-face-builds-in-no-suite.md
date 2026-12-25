@@ -2,11 +2,12 @@
 id: a-line-parted-on-a-curved-face-builds-in-no-suite
 kind: issue
 title: No suite builds a body whose line parting on a curved face survives, so the LineOnCurvedFace row on a ruling is reached but never pinned on a result
-status: open
+status: closed
 opened: 2026-12-07
 priority: P2
 cost: M
 refs: [the-booleans-slit-and-pinch-lanes-write-no-edge-edge-record]
+closed: 2026-12-25
 ---
 
 Found by `heldrecords/slit-pinch-records` (PR 8628), at its review's
@@ -22,7 +23,7 @@ line on a plane cites its deciding records instead, `line_backing`.)
 The suites reach the curved arm, but every body that reaches it then
 refuses:
 
-- `crates/sweep/tests/a_keel_on_a_bores_ruling.rs`, its refusing rows,
+- `crates/sweep/tests/a_keel_on_a_bores_ruling.rs`, its refusing rows (they build since),
   and `verbs_ga_r2_probes::r2_a_box_with_on_carrier_rulings…`'s void:
   `EdgeInFaceGap::CurvedFace` (a slit or a ring on the curved face);
 - two rulings from rim to rim, which divide the wall: the result is two
@@ -65,3 +66,11 @@ ruling: the record cites it, and its edge and face are live.
   `crates/sweep/tests/verbs_ga_r2_probes.rs:197`
   `r2_a_box_with_on_carrier_rulings_builds_every_op_but_its_void_which_refuses_typed`.
 - The rod fixture: `verbs_ga_r2_probes.rs:19` `cyl`.
+
+## Closed
+
+The parting now builds a slit of a curved face's outer loop, so the keel on
+the bore's ruling ships. `crates/sweep/tests/a_keel_on_a_bores_ruling.rs`
+`a_keel_on_the_bores_ruling_builds_its_slit_form` pins that the record of its
+two coincident edges cites a `LineOnCurvedFace` row, whose cells name the input
+face.

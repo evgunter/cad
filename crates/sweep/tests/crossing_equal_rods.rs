@@ -291,15 +291,15 @@ fn offsetting_the_mitred_wall_alone_parts_its_corner() {
     );
 }
 
-/// **The mitred rim lies on the crossing rod's wall, read through the
-/// bisector plane** (C5): `A`'s rim is the ellipse `z = x`, which lies in
+/// **The mitred rim lies on the crossing rod's wall from end to end** (C5): `A`'s rim is the ellipse `z = x`, which lies in
 /// a bisector plane of the two walls, so on `B`'s wall. The factored read
 /// answers it as lying on that wall, as the curved lane answers an arc
 /// lying on a face's carrier, and `A ∪ B` at spins `(0, 0)` builds. The
-/// row reads the decision the op took: the bisector plane's offset
-/// (`geom_brep::EdgeFacePose::PlaneOffset`).
+/// rim's pose there is that it lies on the wall, and the row reads the
+/// decision that the op took for it: every point of the span is within the
+/// band of the wall (`geom_brep::WithinBandRead::Within`).
 #[test]
-fn the_mitred_rim_lies_on_the_crossing_wall_through_its_bisector_plane() {
+fn the_mitred_rim_lies_on_the_crossing_wall_from_end_to_end() {
     let tol = Tol::witness();
     let (a, b) = (mitred(0.0), crossing(0.0, 0.5));
     let (r, rec) = geom_core::k_stats::detached(|| topo::union(&a, &b, tol));
@@ -310,8 +310,8 @@ fn the_mitred_rim_lies_on_the_crossing_wall_through_its_bisector_plane() {
     let decided =
         |name: geom_core::Predicate| rec.recorded().verdicts.iter().any(|v| v.predicate == name);
     assert!(
-        decided(geom_brep::EdgeFacePose::PlaneOffset.erased()),
-        "the bisector plane's offset is decided"
+        decided(geom_brep::WithinBandRead::Within.erased()),
+        "the rim is read to lie on the wall from end to end"
     );
 }
 

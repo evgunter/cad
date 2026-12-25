@@ -1909,8 +1909,7 @@ pub(crate) fn analytic_root<T: geom_brep::ScalarLanes>(
 /// **Whether `carrier` touches `surface` about the place a Newton ended**,
 /// at the parameter `at`: its pose over the stretch centred there, a
 /// line's `reach` to either side, the one the graze there is levered at,
-/// and any other carrier's whole turn. A stretch that lies on the surface
-/// touches it all along. The stretch is about the Newton's
+/// and any other carrier's whole turn. The stretch is about the Newton's
 /// end and not the edge's own span, since a moved surface's touch may
 /// stand past the end of the edge it is sought on.
 ///
@@ -1927,8 +1926,7 @@ fn touches_about<T: geom_brep::ScalarLanes>(
         .period()
         .map_or(reach, geom_core::period::Period::half);
     let about = geom_brep::curve_pair::Span::new(carrier, (at - half, at + half));
-    // A stretch on the surface from end to end crosses it at no one place.
-    let touch = |read: &Result<Pose<T>, _>| matches!(read, Ok(Pose::Tangent(_) | Pose::Lies(_)));
+    let touch = |read: &Result<Pose<T>, _>| matches!(read, Ok(Pose::Tangent(_)));
     let read = geom_core::k_stats::step(
         "the answer rests on the Newton's own readings where the pose is no touch",
         || geom_brep::curve_face::pose(&about, surface, band),

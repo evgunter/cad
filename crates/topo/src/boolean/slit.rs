@@ -3010,8 +3010,16 @@ fn walls_inside<T: geom_brep::ScalarLanes>(
         )?
         .sign
         {
-            Sign::Negative => true,
-            Sign::Positive => false,
+            leans @ (Sign::Negative | Sign::Positive) => {
+                let back = turns_back(
+                    (surface(wall), surface(f)),
+                    curve.carrier().value_view().eval(at.without_tangent()),
+                    (into, normal, floor),
+                    arm.below().length(),
+                    band,
+                )?;
+                (leans == Sign::Negative) != back
+            }
             // Tangent to the face along a straight line: the wall leaves
             // the line along the face's tangent plane, and its sheet lies
             // in the face's material where it bends off that plane
@@ -3154,7 +3162,9 @@ impl super::refusal_routes::OneQuestion for SlitRead {
             | Self::RiderWallSideStraddle
             | Self::RiderWallCoplanar
             | Self::RiderWallBendAcross
-            | Self::RiderWallBendAcrossStraddle => {
+            | Self::RiderWallBendAcrossStraddle
+            | Self::RiderWallTurns
+            | Self::RiderWallDips => {
                 BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot)
             }
             Self::PassAfterLeaving
@@ -3190,6 +3200,59 @@ const RIDER_WALL_SIDE_ROWS: geom_brep::ReachRows<SlitRead, geom_brep::EverySign>
         straddle: SlitRead::RiderWallSideStraddle,
         acts: geom_brep::EverySign,
     };
+
+/// **Whether a wall that leaves the line on one side of the floor never leaves
+/// the band there, and is on the other side at its reach `below`**: beside a line
+/// that the two are tangent along, a wall leans one way by a hair and bends the
+/// other. An edge lies in the floor there too, as far as the band goes, and the
+/// wall is on the side that it bends to.
+///
+/// Square to the edge the wall parts from the floor as `lean·r + bend·r²/2` at
+/// `r` off it, to second order ([`geom_brep::implicit_graph_acceleration`]). It
+/// is across at its reach where that is decided so (`SlitRead::RiderWallTurns`),
+/// and how far it goes before, `lean²/(2·|bend|)` at `|lean/bend|`, is decided
+/// against the band (`SlitRead::RiderWallDips`). `into` is the wall's unit
+/// direction off the line, `normal` and `floor` the two outward normals at `p`.
+///
+/// # Errors
+///
+/// That distance in the band's gap.
+fn turns_back<T: Decide>(
+    (wall, floor_is): (&geom::Surface<T>, &geom::Surface<T>),
+    p: Point3<T::Value>,
+    (into, normal, floor): (
+        geom_core::Vec3<T::Value>,
+        geom_core::Vec3<T::Value>,
+        geom_core::Vec3<T::Value>,
+    ),
+    below: T::Value,
+    band: Band,
+) -> Result<bool, BooleanError> {
+    if [wall, floor_is].iter().any(|s| s.spline_chart().is_some()) {
+        return Ok(false);
+    }
+    let bend = |s: &geom::Surface<T>, along, across| {
+        geom_brep::implicit_graph_acceleration(&s.value_view(), p, along, across)
+    };
+    let half = <T::Value as Real>::from_f64(0.5);
+    let lean = into.dot(floor);
+    let along = (into - floor * lean).normalize();
+    let away = bend(wall, into, normal) * normal.dot(floor)
+        - bend(floor_is, along, floor) * along.dot(into).powi(2);
+    let out = geom_core::k_stats::one_sided(
+        SlitRead::RiderWallTurns,
+        Margin::of(-(lean * below + away * below.powi(2) * half) * lean / lean.abs()),
+        band,
+        "the wall is not across at its reach, and its side is the first order's",
+    );
+    if !out.shows_positive() {
+        return Ok(false);
+    }
+    let dips = Margin::of(lean.powi(2) * half / away.abs());
+    crate::validate::decide(SlitRead::RiderWallDips, dips, band)
+        .map(|dip| dip == Sign::Zero)
+        .map_err(BooleanError::from)
+}
 
 /// **Whether a wall lying on the floor's own sheet along the line goes
 /// into the floor's material** (`SlitRead::RiderWallCoplanar`): never.
@@ -5596,6 +5659,33 @@ mod curved_carrier_rows {
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// **A chord too short to leave the band lies on a sphere and on a torus**
+    /// ([`conic_or_line_on`]), and one a hundred times as long does not: no line
+    /// lies along a piece of either past that.
+    ///
+    /// Red where a line is off both by degree.
+    #[test]
+    fn a_short_chord_lies_on_a_sphere_and_on_a_torus() {
+        let tol = Tol::witness();
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let sphere = geom::Surface::Sphere {
+            frame,
+            radius: geom::Radius::fixture(1.0, tol),
+        };
+        let torus = geom::Surface::Torus {
+            frame,
+            ring: geom::RingTorus::fixture(2.0, 1.0, tol),
+        };
+        let half = (0.5 * band().zero()).sqrt();
+        for (surface, x) in [(sphere, 1.0), (torus, 3.0)] {
+            let chord =
+                geom::Curve3::line(Point3::new(x, 0.0, 0.0), geom_core::UnitVec3::exact_y());
+            let on = |by: f64| conic_or_line_on(&chord, (-by * half, by * half), &surface, band());
+            assert!(matches!(on(1.0), Ok(Placed::On(_))), "{:?}", on(1.0));
+            assert_eq!(on(100.0).unwrap(), Placed::Off);
+        }
     }
 
     const UNREAD: Placed = Placed::Unread(EdgeInFaceGap::CarrierUnread);

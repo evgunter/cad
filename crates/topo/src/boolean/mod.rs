@@ -903,9 +903,11 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::RiderSpiricOffAxis
             | R::RiderSpiricTwoOvals
             | R::RiderSpiricTwoOvalsFloor => Coincide::EdgeOnCurvedFace.subject(),
-            R::RiderWallSide | R::RiderWallBendAcross | R::RiderWallCoplanar => {
-                Coincide::Sectors.subject()
-            }
+            R::RiderWallSide
+            | R::RiderWallBendAcross
+            | R::RiderWallCoplanar
+            | R::RiderWallTurns
+            | R::RiderWallDips => Coincide::Sectors.subject(),
             R::PartingOrder | R::PartingOnePoint | R::PartingStraddle => {
                 BooleanDecision::PartingOrder.subject()
             }

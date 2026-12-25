@@ -318,7 +318,9 @@ fn over_the_seam(at: Stand, part: f64, tol: Tol) -> [AtRestBody<f64>; 2] {
 }
 
 /// What the four operations over the seam give: each what it owes, or, away
-/// from ε 1e-9, that or a typed refusal.
+/// from ε 1e-9, that or a typed refusal. [`overlap`]'s rule is off by up to
+/// `1.9e-6` on these blocks, which stand deep in the wall, and by a sixteenth of
+/// that at four times the chords.
 fn builds_over_the_seam(poses: &[(f64, f64, f64, f64, f64, u8)]) {
     let tol = Tol::witness();
     let settled = test_utils::eps_row(Band::linear(tol).unwrap().zero()) == "1e-9";
@@ -335,7 +337,7 @@ fn builds_over_the_seam(poses: &[(f64, f64, f64, f64, f64, u8)]) {
         for ((op, got), owed) in ["A+B", "A-B", "B-A", "A.B"].iter().zip(got).zip(owed(at)) {
             match got {
                 Ok(got) => assert!(
-                    (got - owed).abs() < 1e-6,
+                    (got - owed).abs() < 3e-6,
                     "{at:?}, {part}, {op}: {got}, not {owed}"
                 ),
                 Err(
@@ -412,15 +414,15 @@ fn a_wall_slit_along_a_block_edge_meshes() {
         .expect("the mesh holds the body's volume");
 }
 
-/// Whether the census confirms that the wall holds the block's edge, asked
-/// alone, of the two in one body. The edge comes down the wall as [`placed`]
+/// The wall and a thin block in one body, the block's edge and the wall's face.
+/// The edge comes down the wall as [`placed`]
 /// says, and runs on `past` metres beyond the end that `at` gives it; `seam`
 /// turns the wall's seam, in radians from the edge's end.
-fn wall_holds_the_edge(
+fn beside_a_wall(
     at: Stand,
     (past, seam): (f64, f64),
     tol: Tol,
-) -> Result<bool, topo::ValidationError> {
+) -> (topo::Body<f64>, (topo::EdgeKey, topo::FaceKey)) {
     let corners = [
         (0.0, 0.0),
         (1.0, 0.0),
@@ -471,7 +473,7 @@ fn wall_holds_the_edge(
             )
         })
         .expect("the wall");
-    topo::test_support::edge_face_record_confirms(&both, (edge, wall), &[], tol)
+    (both, (edge, wall))
 }
 
 /// **A record that a curved face holds an edge is read over the stretch of the
@@ -483,12 +485,13 @@ fn wall_holds_the_edge(
 ///   on the wall for as long;
 /// - it leaves over the bottom rim before it goes beneath: held;
 /// - it goes on beneath past the wall's own seam, which stands before its
-///   crossing: held short of the seam, for the parting to divide it there;
+///   crossing: held short of the seam, for the parting to divide it there, and
+///   refused in a finished body, which holds none such;
 /// - it ends in the band's gap beneath the wall: refused in band.
 ///
 /// Red, the first, where only a whole edge on the surface is held; the second
-/// where the stretch alone answers; and the last where the far end's side is
-/// not decided.
+/// where the stretch alone answers; and the finished body where the stretch
+/// short of the seam speaks for what is past it.
 #[test]
 fn a_wall_holds_an_edge_over_a_stretch_unless_the_edge_goes_in() {
     let tol = Tol::witness();
@@ -504,7 +507,10 @@ fn a_wall_holds_an_edge_over_a_stretch_unless_the_edge_goes_in() {
         };
         let high = |over| at(-0.3 * 1e-2 / (0.5 * zero), over, 1e-2);
         let away = 0.9;
-        let read = |at, on| wall_holds_the_edge(at, on, tol);
+        let read = |at, on| {
+            let (body, pair) = beside_a_wall(at, on, tol);
+            topo::test_support::edge_face_record_confirms(&body, pair, &[], tol)
+        };
         assert_eq!(read(high(-0.5), (0.0, away)), Ok(true), "{lean}: it rests");
         assert_eq!(
             read(high(-0.5), (0.05, away)),
@@ -521,6 +527,18 @@ fn a_wall_holds_an_edge_over_a_stretch_unless_the_edge_goes_in() {
             read(high(-0.5), (0.05, before)),
             Ok(true),
             "{lean}: past the seam"
+        );
+        let (body, (edge, wall)) = beside_a_wall(high(-0.5), (0.05, before), tol);
+        let record = topo::Contact::new(&body, topo::Cell::Edge(edge), topo::Cell::Face(wall));
+        let record = topo::Cited::new(record.unwrap(), topo::Cites::decided(0));
+        let built = topo::Built::of(body).recording([record].into_iter().collect());
+        let refused = topo::finish(built, tol).expect_err("one solid goes into the other");
+        let stale = |f: &topo::ValidationError| {
+            matches!(f, topo::ValidationError::StaleContactDeclaration { .. })
+        };
+        assert!(
+            refused.as_slice().iter().any(stale),
+            "{lean}: past the seam, finished: {refused:?}"
         );
         let band = read(high(-5.0), (0.0, away));
         assert!(

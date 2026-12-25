@@ -598,6 +598,11 @@ geom_core::decisions! {
         RiderWallBendAcross,
         /// That bend read at its reach's two bounds disagrees.
         RiderWallBendAcrossStraddle,
+        /// A wall that leans to one side of the curved face is on the
+        /// other at its reach.
+        RiderWallTurns,
+        /// How far such a wall goes before it bends across.
+        RiderWallDips,
         /// Which side of a closed edge's plane an outline point is
         /// on.
         ClosedDisc,
