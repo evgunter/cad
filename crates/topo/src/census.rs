@@ -19731,6 +19731,11 @@ mod tests {
                             CensusContact::EdgeEdgeCross { side: None, .. } => {
                                 "unrecorded edge-edge cross".to_string()
                             }
+                            CensusContact::EdgeFaceOverlap { edge, face }
+                                if [(ea.key, fb), (eb.key, fa)].contains(&(*edge, *face)) =>
+                            {
+                                "unrecorded overlap of an edge and the other's face".to_string()
+                            }
                             other => format!("unrecorded {other:?}"),
                         },
                         ValidationError::SameSideInterference { .. } => {
@@ -19744,7 +19749,11 @@ mod tests {
                     .collect();
                 found.sort();
                 let mut want: Vec<String> = [
-                    ["escalated topo::ContainRead::Edge"; 4].as_slice(),
+                    // Each edge runs into the other's face on one side of the
+                    // crossing and out of it on the other, and is `10ε` from
+                    // that face's edge at the middle of either half: the way
+                    // it leaves the crossing places both.
+                    ["unrecorded overlap of an edge and the other's face"; 2].as_slice(),
                     // Two of the solids' side edges overlap by `20ε`, `ε/2`
                     // off each other's lines at the ends: a run, whose middle
                     // is `10ε` from a corner of each.
