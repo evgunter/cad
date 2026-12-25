@@ -41,6 +41,20 @@ the plane. `o` is proved positive over the box, but its enclosure holds zero,
 so the quotient is unbounded, the crossing is left unplaced on no margin, and
 the next reference answers.
 
+**Three more poses, from PR 10503's lane**, which closed its own row in favour
+of this one. In `crates/editor-core/tests/review_10503_members.rs` on
+`attempts/pair-walk` (`f0b9040738`), each with
+`REVIEW_PARTED=1 REVIEW_DRAWS=1`:
+
+| Pose | Operation |
+|---|---|
+| `REVIEW_SEED=3 REVIEW_FROM=17` | subtract |
+| `REVIEW_SEED=2 REVIEW_FROM=16` | union |
+| `REVIEW_SEED=4 REVIEW_FROM=18` | intersect |
+
+The first two are in the table above, as 3:17 and 2:16. The third is outside
+the seeds drawn there, and has not been run with this cure.
+
 ## The cure
 
 The whole reading is one question of the reader door
