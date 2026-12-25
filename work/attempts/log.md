@@ -376,3 +376,9 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **The review of PR 10503's fix pass: APPROVE-WITH-FIXES, no MAJOR** (107 minutes). No wrong body or record over 230 certified leaves of 170 drawn documents; `leave_once` held over 60,000 drawn programs; nothing changed at `f64` over 335 documents. Left: screens that say `Stands` where something was unread (a turn where a split would do, never a wrong certificate), and three searches whose answer no row pins. One list to the lane, then the orchestrator's read, the dual row and the merge. Rows and faults: `attempts/review-pair-walk-fixes`.
 - The lofts' prunes: the row's trace blamed the wrong site; the open readings come from the walk's halvings. Two PRs: composite and the sweep, then `spline_region`.
 - The sub-ε lean under PR 10855's review gives no wrong body in 4,500 comparisons; whether it gives a wrong persistent name is being run.
+
+2026-12-25, 03:57Z
+
+- **The wrong body under overlapping pieces goes to BYPIECE**, which has an orchestrator again and dispatches the target's side of the same readings. The link lane had no cause yet and hands its trace over. BYPIECE holds every cone whose solids share material by more than the band.
+- **The long probe over two solids that tie gives a wrong persistent name through a document (P0)**: of 137 results with a 60 long edge across the seam of a split assembly, 100 differ from the flush blocks' in names, none in volume. The link lane's cure reads a parity reference at the sheets' own reach, and is nearly out, off main, ahead of PR 10855. PR 10855 keeps its reference on the record for a cone of solids that share material, until BYPIECE's cure.
+- PR 10503: its lane's sweep of the refusals read as "not clear" found one worse than the review's: `settle_pieces` named a candidate clear over a piece that was never read. Cured, with a row asked for.
