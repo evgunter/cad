@@ -12587,17 +12587,20 @@ mod junction_end_rows {
     /// the band from the rim. Red where the top is read against the ball.
     #[test]
     fn an_edge_that_leaves_a_junctions_rim_has_its_foot_recorded() {
-        a_drum_on_a_ball_has_its_foot_recorded(1.0);
-        // `√(1 + h²) − 1` off the ball.
-        a_drum_on_a_ball_has_its_foot_recorded((6.0 * band().zero()).sqrt());
+        // The second is `√(1 + h²) − 1` off the ball.
+        for high in [1.0, (6.0 * band().zero()).sqrt()] {
+            a_drum_on_a_ball_has_its_foot_recorded::<f64>(high);
+            a_drum_on_a_ball_has_its_foot_recorded::<geom_core::Interval>(high);
+        }
     }
 
     /// [`an_edge_that_leaves_a_junctions_rim_has_its_foot_recorded`], of a drum
     /// `high`.
-    fn a_drum_on_a_ball_has_its_foot_recorded(high: f64) {
+    fn a_drum_on_a_ball_has_its_foot_recorded<T: Decide + crate::props::AtRestPolicy>(high: f64) {
         let tol = geom_core::Tol::witness();
-        let drum = crate::test_support_fixtures::seamed_drum::<f64>(1.0, high, tol);
-        let (cap, sphere) = crate::test_support_fixtures::sphere_cap(0.0, tol);
+        let drum = crate::test_support_fixtures::seamed_drum::<T>(1.0, high, tol);
+        let frame = || geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let (cap, sphere) = crate::test_support_fixtures::sphere_cap_framed::<T>(0.0, frame(), tol);
         let surface = cap.proven_face(sphere).expect_described().clone();
         let (key, edge) = drum
             .edges()
@@ -12613,8 +12616,11 @@ mod junction_end_rows {
         let wall = drum.face_of_half_edge(edge.he_plus).expect("the wall");
         let (u, v) = edge_ends(&drum, key).unwrap();
         let read = |cover| {
-            let rim = rim(Point3::origin(), 1.0);
-            let mut declared = super::super::GluedPairs::<f64>::default();
+            let rim = crate::rim_wedge::Rim::of_circle(&geom::Circle::new(
+                frame(),
+                geom_core::Size::fixture(T::one()),
+            ));
+            let mut declared = super::super::GluedPairs::<T>::default();
             declared.verified.junction.insert(
                 (wall, sphere),
                 super::super::JunctionCert {
