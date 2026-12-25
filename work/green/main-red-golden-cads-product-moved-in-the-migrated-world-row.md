@@ -16,8 +16,8 @@ record: `crates/editor-core/tests/golden/golden.cad: the product moved`,
 `200ec33b3cae82e8/154` against the recorded `8853ddff30bcec28/154`
 (`intent_s2_c_world.rs:80`). The count of words is the same.
 
-The row stops at the first record that moved, so whether the four files
-after it still agree is not known. `print_product_rows` prints every row.
+The row stops at the first record that moved. The four files after it still
+agree with their records (`print_product_rows` prints every row).
 
 **What it may be, not checked:** the document has a full tube, and
 `0b326e8d2` and `69437add8` re-cut four other full revolves' records in the
