@@ -6637,3 +6637,17 @@ final is decided by a smaller box, but at one door whose caller does not read it
 that said more than the code (a reach MAY shrink with the box; some have a floor), five rows for mutants.
 **Class: a value gets one type, and the way it is read stays written by hand in six places**, which
 differ in whose finality speaks. That is the lane's next PR.
+
+### 2026-12-25 07:03Z — PR 11017's review: the reader is sound, and two of its uses are not
+
+- **M1** as logged at 06:38Z. **M2**: a loop through a spindle sheet's apex loses, over a box, an answer
+  that main certifies. The walk's step across a singular sample stands for a detour on either side, so
+  one copy was a right choice there, and the hull made it undecided.
+- **Class: a reader that hands on both ways round is for a STEP, and is no safer way to name a place.**
+  And a hull is no reference: `near` of a reference that holds both ways ties and returns one copy, so
+  what was to stay undecided is decided again one line further on.
+- The count of what the new reader did at each site was owed and was not in the body. It would have
+  shown M2 before the review. **A brief whose claim rests on a count waits for the count.** That one is
+  mine: I froze the head without it.
+- Two seeds seen red on main (06:50Z) are faults of the rows: one takes its truth from rounded ends, the
+  other has no arm for a refusal. Both filed in `work/green`.
