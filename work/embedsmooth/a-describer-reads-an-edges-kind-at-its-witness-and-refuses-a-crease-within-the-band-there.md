@@ -4,7 +4,7 @@ kind: issue
 title: An edge describer reads crease or smooth at one witness point, so a crease whose faces are within the band there is refused
 status: open
 opened: 2026-12-24
-priority: P3
+priority: P1
 cost: M
 ---
 
@@ -32,3 +32,10 @@ too, as mixed. No body that needs it is known.
 (`geom_brep::must_carry_over_edge`), and a crease takes the
 `Intersection` description whatever its witness reads. Red to write: that
 pair, described by each of the two.
+
+**Beside it.** An `Intersection` names its curve by the pair and one point of
+it, the edge's middle (`CurveSelector::Witness`). Where that point lies in a
+stretch within the band the two surfaces are within ε of each other there, and
+no check of the certificate asks whether another branch of the pair passes as
+near. Read from the code; no pair of surfaces with two such branches was
+tried.

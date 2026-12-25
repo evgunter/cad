@@ -420,8 +420,8 @@ fn an_arc_rims_forms_run_with_the_edge() {
 /// part of its walls' row reads as all of it does, one that ends within the
 /// band past a joint of either wall reads its crease, and a crease that
 /// closes at an end is one, on whichever side. Red where a stretch before a
-/// joint beside the vertex is read by itself, or a closing end is not read
-/// one order down.
+/// joint beside the vertex refutes the crease, or a point within the band at
+/// an end does.
 #[test]
 fn an_arc_ends_at_its_vertices() {
     let e = band().zero();

@@ -722,7 +722,13 @@ A poisoned reading refuses.
 **How two faces meet along an edge is a fact of the whole edge.** The
 *contact class* is a crease of one sign, or a tangency. One reader
 decides it, over the whole edge, and every user of the class asks that
-reader.
+reader. *Not yet*: the operations that describe an edge choose between a
+crease's description and a smooth one at the edge's middle, and refuse a
+crease that is within the band there
+(`work/embedsmooth/a-describer-reads-an-edges-kind-at-its-witness-and-refuses-a-crease-within-the-band-there.md`).
+*Not yet*: the certificate of a crease beside a spline face refuses one that
+is within the band at any of its samples
+(`work/embedsmooth/a-spline-faces-intersection-certificate-refuses-a-crease-that-closes-at-its-end.md`).
 
 - **Stations can refute a class and never establish one.** Two stations
   that disagree have a point in the band between them that nobody

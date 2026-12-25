@@ -294,10 +294,9 @@ fn a_box_that_needs_the_finest_cells_records_as_its_member() {
 
 /// **No arm is longer than the reach, so an end closes alike over a box and
 /// at its members.** An all but flat wall read at a reach of 0.05, its sine
-/// zero at the edge's start within the zero band there: the box reads that
-/// end one order down, and so does each member. Red where the arm is not
-/// folded from the reach: a member off zero at the end is then read a
-/// crossing whole.
+/// zero at the edge's start within the zero band there: the box and each
+/// member record one crossing. Red where the arm is not folded from the
+/// reach.
 #[test]
 fn a_closing_end_of_a_flat_wall_records_alike_at_a_short_reach() {
     let reach = 0.05;

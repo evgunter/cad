@@ -2,10 +2,13 @@
 id: a-margin-that-dips-into-the-band-between-an-edges-ends-is-refused-though-it-is-a-crease
 kind: issue
 title: A margin that dips into the band between an edge's ends is refused, though the edge is a crease to within ε
-status: open
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: M
+branch: embedsmooth/crease-ends
+closed: 2026-12-25
+pr: 10403
 ---
 
 **What happens.** By the rule Ev answered yes to on PR 9884, a crease's
@@ -36,3 +39,12 @@ cure: such a crease has not changed, and has no vertex there
 joint is smooth, between sections with corners there, is of this shape.
 Raised from P3 to P1 on this: it is a verb refusing the next loft that a
 person tries. (LOFTMATCH orchestrator)
+
+## Closed
+
+PR 10403: a crease is read from two lengths of the whole edge, so a dip within
+the band refutes nothing (`contact::decide_cover`). The square lofted to a
+circle and back passes tier 3
+(`sweep::all a_loft_through_a_smooth_section_is_creased`). Where the faces are
+folded, check 4 still refuses a dip, since they come together there with no
+vertex between them (`contact::opens_from_ends`).

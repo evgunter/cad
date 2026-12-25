@@ -1006,19 +1006,16 @@ fn holds_until_parting(
 /// (`sweep::ExtrusionRead::Obliquity`). What settles a pair of the
 /// profile's segments is among the steps, and the pair's answer among the
 /// choices (`profile::Gate::SegmentsMeet`).
-/// Of a crease between two analytic faces, two are whether the faces close
-/// at each of its ends, read aside (`geom_brep::ContactRead::Touch`;
-/// `geom_brep::CreaseCloses`).
 #[test]
 fn revalue_plate_param_apart_to_its_parting() {
     holds_until_parting(
         "plate_param",
-        [4050, 7578, 2610, 2477],
+        [3898, 7298, 2610, 2477],
         (
             PerRow {
-                at_1e6: 2879,
-                at_1e9: 2895,
-                at_least: 2886,
+                at_1e6: 2727,
+                at_1e9: 2743,
+                at_least: 2734,
             },
             &[
                 (
@@ -1065,18 +1062,17 @@ fn revalue_plate_param_apart_to_its_parting() {
 /// merge is off the record, which goes on in step past it to where one build
 /// asks for a chart incidence and the other does not. One of the decisions
 /// in step is whether the boss, whose profile is a circle, leans
-/// (`sweep::ExtrusionRead::Obliquity`), and two of each crease are whether
-/// its faces close at its ends ([`revalue_plate_param_apart_to_its_parting`]).
+/// (`sweep::ExtrusionRead::Obliquity`).
 #[test]
 fn revalue_boss_union_apart_to_its_parting() {
     holds_until_parting(
         "boss_union",
-        [2552, 4070, 3014, 3915],
+        [2480, 3926, 3014, 3915],
         (
             PerRow {
-                at_1e6: 1740,
-                at_1e9: 1735,
-                at_least: 1767,
+                at_1e6: 1668,
+                at_1e9: 1663,
+                at_least: 1695,
             },
             &[(
                 "F54",

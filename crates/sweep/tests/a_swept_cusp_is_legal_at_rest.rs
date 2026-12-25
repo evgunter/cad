@@ -334,9 +334,7 @@ fn crescent_raw(far: Point2<f64>) -> ProfileLoop<f64> {
 /// there than the crease's margin at its stations, and the seam stayed
 /// unjudged at `geom_brep::WedgeRung::Span`; the row pinned that (its
 /// name is from then). Since PR 9514 one reader decides the edge's
-/// contact class over the whole edge, and an end that decides nothing is
-/// read one order down (C7, an edge is an open cell): the seam is a convex
-/// crease, mark `Transverse`, class `Crease(Convex)`, at margins 0.0255
+/// contact class over the whole edge (C7): the seam is a convex crease, mark `Transverse`, class `Crease(Convex)`, at margins 0.0255
 /// and 0.187 in the two orders. The cusp section's cap corner, where the
 /// wedge closes, stays a tied vertex.
 #[test]

@@ -767,10 +767,9 @@ fn from_the_end(knots: &[f64]) -> Vec<f64> {
 /// **What lies within the band of an edge's end is its vertex's** (C7): a
 /// crease that closes at the end reads its sign with one or two breakpoints
 /// within the band of it, on one wall or on both, at either end, at degree
-/// one to three. The piece past them is then the one at the end, and read
-/// one order down. A lean the other way that lasts no farther counts for
-/// nothing. Red where the stretch before the breakpoint is read by itself:
-/// a touch beside a crossing, a turn.
+/// one to three. A lean the other way that lasts no farther counts for
+/// nothing. Red where the stretch before the breakpoint is read as the
+/// edge's: a touch beside a crossing, a turn.
 #[test]
 fn a_breakpoint_within_the_band_of_an_end_is_the_vertexs() {
     let e = band().zero();
