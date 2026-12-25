@@ -369,7 +369,7 @@ fn a_run_in_no_one_place_refuses_by_its_length() {
                         assert!(!run && open.predicate == Some(own), "± {w}: {open:?}");
                         assert!(refusal.shared.is_some(), "one curve all the same");
                         assert!(
-                            log.1.contains(&Some(EdgePairPose::ArcsRun.erased())),
+                            log.1.contains(&Some(EdgePairPose::RunsAlong.erased())),
                             "{log:?}"
                         );
                     }
@@ -411,7 +411,7 @@ fn arcs_that_meet_at_a_joint_share_no_run_at_any_width() {
                     second = second.joined(SpanEnd::Stop, c.eval(k(a.0)), band());
                 }
                 for (met, log) in both_ways(&first, &second, band()) {
-                    let own = [EdgePairPose::ArcsRun, EdgePairPose::Overlap]
+                    let own = [EdgePairPose::RunsAlong, EdgePairPose::Overlap]
                         .map(|open| Some(open.erased()));
                     let open = log.1.iter().any(|open| own.contains(open));
                     assert!(!open, "{a:?}, {b:?} ± {w}: {log:?}");
@@ -606,7 +606,7 @@ fn a_length_on_an_ellipse_is_bounded_all_along_it() {
             // The length itself says nothing false either: a pair that it
             // reads as no run can still be refused on its ends.
             let false_of_it = if past { Sign::Zero } else { Sign::Positive };
-            let said = (EdgePairPose::ArcsRun.erased(), false_of_it);
+            let said = (EdgePairPose::RunsAlong.erased(), false_of_it);
             assert!(!log.0.contains(&said), "{length} long at {at}: {log:?}");
         }
     }
@@ -716,7 +716,7 @@ fn an_arc_on_a_whole_ellipse_is_metered_on_its_own_carrier() {
             let arc = Span::new(&named_across, (0.5 * PI - half, 0.5 * PI + half));
             for (met, log) in both_ways(&whole, &arc, band) {
                 let sign = if run { Sign::Positive } else { Sign::Zero };
-                let own = (EdgePairPose::ArcsRun.erased(), sign);
+                let own = (EdgePairPose::RunsAlong.erased(), sign);
                 assert!(log.0.contains(&own), "{length}: {met:?}, {log:?}");
             }
         }

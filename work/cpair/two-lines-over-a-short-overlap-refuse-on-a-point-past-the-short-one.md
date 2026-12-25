@@ -10,7 +10,7 @@ cost: E
 
 What is left of `a-halfway-witness-past-the-other-span-is-held-though-it-lies-in-no-overlap`
 now that two arcs of one conic read their run by its length
-(`crates/geom-brep/src/curve_pair/arcs_run.rs`).
+(`crates/geom-brep/src/curve_pair/runs_along.rs`).
 
 **Measured** at `meet`, `f64`, ε 1e-9: a line's span `[0, 33]`, and one of the same
 line `6.8 ε` long that ends `13.9 ε` before 33. Both orders refuse, on a point

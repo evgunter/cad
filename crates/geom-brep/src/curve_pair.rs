@@ -57,13 +57,13 @@
 //! **The walk is the closed forms' differential test oracle** (the rows),
 //! never a runtime fallback.
 
-mod arcs_run;
 mod beside;
 mod kind;
 pub mod on_surface;
 pub mod plane;
 mod polish;
 pub mod pose;
+mod runs_along;
 pub mod span;
 pub(crate) mod tangent;
 mod walk;
@@ -584,7 +584,7 @@ pub fn meet<T: geom::StoresFoot>(
 /// ends' meetings with it. **With no run, spans of one curve share only
 /// points**: two conics' ends alone, and two lines' ends and then their
 /// witnesses. With one, a conic pair adds the middle of it, read off its
-/// length ([`arcs_run`]), and a line pair's witnesses are read as far as the
+/// length ([`runs_along`]), and a line pair's witnesses are read as far as the
 /// first that finds it. The ends are read
 /// first: a witness that reads as an overlap's end may stand inside it,
 /// where the end's own meeting does not. The seam of a closed span is an
@@ -638,7 +638,7 @@ fn closed<T: geom::StoresFoot>(
                 beside: Box::default(),
             };
             match shown {
-                RunShown::ByLength => match arcs_run::read((a, b), sense, &found.points, band) {
+                RunShown::ByLength => match runs_along::read((a, b), sense, &found.points, band) {
                     Ok(Some((at, length))) => {
                         found.points.push(inside((a, b), at, length, band));
                         return Ok(along(found));
@@ -1453,7 +1453,7 @@ impl<T: Decide> Found<T> {
     ///
     /// **On one spline that is what reads a short overlap** (C5), and on one
     /// line whose pose left the overlap's length undecided. Two lines
-    /// ([`Pose::Run`]) and two conics ([`arcs_run`]) are else read by that
+    /// ([`Pose::Run`]) and two conics ([`runs_along`]) are else read by that
     /// length. No longer
     /// than the escalation, its two ends are one meeting. Where its middle
     /// reads inside both spans, which takes about twice that, it is a run.

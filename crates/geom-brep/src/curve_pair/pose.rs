@@ -180,7 +180,7 @@
 //!   for the best rotation `Q`, its rounding charged, bounds how far a
 //!   point of either lies from the other, a tilt out of the plane
 //!   included. Read zero is [`Pose::Coincident`], whose run is read by its
-//!   length (`super::arcs_run`), and so is a gap proven
+//!   length (`super::runs_along`), and so is a gap proven
 //!   zero, which no charge is added to (two arcs of one circle over a box
 //!   on its radius). Past it:
 //!   - **two circles**: their centres' distance `d`
@@ -1167,8 +1167,8 @@ geom_core::decisions! {
         /// Two lines, or two arcs of one conic, lie beside each other over
         /// a length.
         Overlap,
-        /// Two arcs of one conic share a run.
-        ArcsRun,
+        /// Two spans of one curve run along each other for a length.
+        RunsAlong,
         /// The two run alike or opposite.
         Sense,
         /// A conic swings through the other's plane.
@@ -1346,7 +1346,7 @@ pub enum WindowSpans {
 #[derive(Clone, Debug)]
 pub enum RunShown<T: geom_core::Real> {
     /// Two conics: by the length they lie along each other
-    /// ([`super::arcs_run`]).
+    /// ([`super::runs_along`]).
     ByLength,
     /// Two lines whose overlap is not decided past the band: by a point
     /// inside both, one of these ([`Span::witness_params`]).

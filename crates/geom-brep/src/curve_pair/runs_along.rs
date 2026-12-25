@@ -17,7 +17,7 @@
 //! is none where every copy is short of the escalation at every member: by
 //! C5's stretch rule (`crates/geom-brep/README.md`) an overlap's two ends are
 //! then one meeting, and the ends are read already. Neither refuses, as
-//! `EdgePairPose::ArcsRun`.
+//! `EdgePairPose::RunsAlong`.
 //!
 //! **At a joint** (an end of one met at an end of the other, the two running
 //! on from it opposite ways) the copy there is that meeting. The one left is
@@ -46,7 +46,7 @@ fn joint<T: Real>(found: &[Meeting<T>], sense: Sense, end: SpanEnd) -> bool {
     })
 }
 
-/// Whether two arcs share a run (`EdgePairPose::ArcsRun`), as it is recorded.
+/// Whether two arcs share a run (`EdgePairPose::RunsAlong`), as it is recorded.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Shares {
     /// A run, which carries its length.
@@ -190,7 +190,7 @@ fn run_of<T: StoresFoot>(
     };
     let why = "one copy past the escalation is a run at every member, and all short of it none";
     ask(
-        EdgePairPose::ArcsRun,
+        EdgePairPose::RunsAlong,
         || step(why, readings, Result::is_ok),
         |&open| AttemptEnd::Undecided(open),
     )
