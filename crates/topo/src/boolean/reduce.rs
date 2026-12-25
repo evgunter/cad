@@ -4823,7 +4823,7 @@ fn spline_face<T: Decide + crate::props::AtRestPolicy>(
     };
     let swept = Span::new(curve.carrier(), curve.params());
     match read_boundary(y, face, &swept, band)? {
-        Some(Ok(HeldBoundary::Meets { t, met })) => {
+        Some(Ok(HeldBoundary::Meets { t, held })) => {
             let p = curve.carrier().eval(t);
             match crate::contain::curved_boundary_containment(y, face, p, band)
                 .map_err(|e| esc(e, x_is.other(), face))?
@@ -4834,7 +4834,7 @@ fn spline_face<T: Decide + crate::props::AtRestPolicy>(
                     at: StandsOn::on_boundary(at, margin)?,
                     plane: None,
                     chart: None,
-                    on_edge: held_on(at, met),
+                    on_edge: held_on(at, held),
                     node: None,
                 }),
                 None => Err(disagree()),
