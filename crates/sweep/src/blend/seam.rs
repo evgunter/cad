@@ -338,6 +338,19 @@ impl<T: Decide + Bounds> Seam<T> {
                 / det
         };
         let weight = middle(T::one(), T::one());
+        // A carrier's weight is a point at every scalar. A parabola's is one
+        // by its form; any other conic's is picked on the `f64` image, which
+        // moves the carrier by the pick's rounding, and over a box by the
+        // weight's spread, both the certificate's to hold.
+        let line = self
+            .rims
+            .iter()
+            .any(|rim| matches!(rim, SeamRim::Line { .. }));
+        let held = if line {
+            T::one()
+        } else {
+            T::from_f64(geom_core::interval::middle_of(weight))
+        };
         let out = middle(T::zero(), end.out);
         let along = (qa * qb - pa * pb) * half;
         let across = (pa * qb + pb * qa) * half;
@@ -347,7 +360,7 @@ impl<T: Decide + Bounds> Seam<T> {
         NurbsCurve3::new(
             geom::curves::fit::uniform_averaged_knots::<T>(3, 2).ok()?,
             vec![self.start(), control, self.end(end)],
-            vec![T::one(), weight, T::one()],
+            vec![T::one(), held, T::one()],
         )
         .ok()
     }

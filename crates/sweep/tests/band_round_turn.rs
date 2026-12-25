@@ -1,0 +1,644 @@
+//! **Two bands meet at a corner where a rim is round** (the crate README,
+//! "Where a band ends, and where it turns"): a line with an arc, and two
+//! arcs, at outward and inward corners, on rims that round outward (a
+//! plate's top) and inward (a pocket's floor, a boss's foot), for a fillet
+//! and a chamfer.
+//!
+//! # The oracle
+//!
+//! Every wall here is square to the face the rim lies on. So at a depth
+//! `t` under that face the section is the outline with each requested side
+//! moved in by one offset: `r − √(r² − (r − t)²)` for a round of radius `r`
+//! and `r − t` for a bevel. What the blend takes, or fills, is the area
+//! between the two outlines summed over the depth. [`area`] reads it off
+//! the outline's lines and circles alone, by its own crossings, and knows
+//! nothing of tori, cylinders or seams.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+test_utils::gated_to!["crates/sweep/src/blend/"];
+
+use core::f64::consts::{FRAC_PI_2, TAU};
+
+use geom_core::{Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, Tol, Vec3};
+use profile::{SketchPlane, test_support::bulge_loop};
+use sweep::blend::{BlendDecision, BlendError, Blended, UnbuiltEnd, chamfer_edges, fillet_edges};
+use sweep::test_support::{assert_naming_totality, at_rest, extruded, sketch_from_axes};
+use topo::{Body, EdgeKey, VertexKey, validate_geometric};
+
+fn tol() -> Tol {
+    Tol::witness()
+}
+
+/// An outline's vertices, each with the bulge of the side it starts, run
+/// counterclockwise.
+type Outline = Vec<(f64, f64, f64)>;
+
+/// The bulge of an arc turning `degrees`, positive counterclockwise.
+fn arc(degrees: f64) -> f64 {
+    (degrees.to_radians() / 4.0).tan()
+}
+
+/// The outlines, by the corners that they turn at.
+fn outlines() -> Vec<(&'static str, Outline)> {
+    let s3 = 0.75_f64.sqrt();
+    // Where the keyhole's slot, 0.4 wide, meets its circle of radius ½
+    // about (0, −1).
+    let half = 0.4_f64.asin();
+    let slot = -1.0 + 0.5 * half.cos();
+    let hole = arc(2.0 * half.to_degrees() - 360.0);
+    vec![
+        // A line and an arc that bulges out, at outward corners.
+        ("half disc", vec![(-1.0, 0.0, 0.0), (1.0, 0.0, arc(180.0))]),
+        (
+            "short segment",
+            vec![(-s3, 0.5, 0.0), (s3, 0.5, arc(120.0))],
+        ),
+        (
+            "long segment",
+            vec![(-s3, -0.5, 0.0), (s3, -0.5, arc(240.0))],
+        ),
+        // The same, with a corner of two lines, outward and inward.
+        (
+            "pie slice",
+            vec![(0.0, 0.0, 0.0), (1.0, 0.0, arc(90.0)), (0.0, 1.0, 0.0)],
+        ),
+        (
+            "pie less a slice",
+            vec![(0.0, 0.0, 0.0), (1.0, 0.0, arc(270.0)), (0.0, -1.0, 0.0)],
+        ),
+        // Two arcs: both out, of one radius and of two, and one biting in.
+        ("lens", vec![(0.0, -s3, arc(120.0)), (0.0, s3, arc(120.0))]),
+        (
+            "uneven lens",
+            vec![(0.0, -0.5, arc(60.0)), (0.0, 0.5, arc(150.0))],
+        ),
+        (
+            "crescent",
+            vec![(0.0, -s3, arc(240.0)), (0.0, s3, -arc(120.0))],
+        ),
+        // An arc that bites into the material, at outward corners, one that
+        // stands out of it at inward ones, and one that bites at inward ones.
+        (
+            "bite",
+            notched(vec![(0.5, 0.0, -arc(180.0)), (-0.5, 0.0, 0.0)]),
+        ),
+        (
+            "bump",
+            notched(vec![(0.5, 0.0, arc(180.0)), (-0.5, 0.0, 0.0)]),
+        ),
+        (
+            "keyhole",
+            notched(vec![
+                (0.2, 0.0, 0.0),
+                (0.2, slot, hole),
+                (-0.2, slot, 0.0),
+                (-0.2, 0.0, 0.0),
+            ]),
+        ),
+    ]
+}
+
+/// A block's outline under `y = 0`, its top side broken by `run`.
+fn notched(run: Outline) -> Outline {
+    let mut o = vec![(-2.0, -2.5, 0.0), (2.0, -2.5, 0.0), (2.0, 0.0, 0.0)];
+    o.extend(run);
+    o.push((-2.0, 0.0, 0.0));
+    o
+}
+
+fn outline(name: &str) -> Outline {
+    outlines()
+        .into_iter()
+        .find(|(n, _)| *n == name)
+        .unwrap_or_else(|| panic!("no outline {name}"))
+        .1
+}
+
+/// The outline in a mirror, run counterclockwise again.
+fn mirrored(o: &Outline) -> Outline {
+    let n = o.len();
+    (0..n)
+        .map(|k| {
+            // The side from vertex `i` to `i + 1` now runs from the latter.
+            let i = (2 * n - 1 - k) % n;
+            let (x, y, _) = o[(i + 1) % n];
+            (-x, y, o[i].2)
+        })
+        .collect()
+}
+
+/// One side's carrier: a line `n·p = d`, `n` into the outline, or a circle.
+#[derive(Clone, Copy, Debug)]
+enum Side {
+    Line { n: (f64, f64), d: f64 },
+    Arc { c: (f64, f64), r: f64, ccw: bool },
+}
+
+impl Side {
+    fn of(o: &Outline, i: usize) -> Self {
+        let ((x0, y0, q), (x1, y1, _)) = (o[i], o[(i + 1) % o.len()]);
+        let (dx, dy) = (x1 - x0, y1 - y0);
+        let l = dx.hypot(dy);
+        let n = (-dy / l, dx / l);
+        if q == 0.0 {
+            return Self::Line {
+                n,
+                d: n.0 * x0 + n.1 * y0,
+            };
+        }
+        let h = l * (1.0 - q * q) / (4.0 * q);
+        Self::Arc {
+            c: (
+                f64::midpoint(x0, x1) + n.0 * h,
+                f64::midpoint(y0, y1) + n.1 * h,
+            ),
+            r: l * (1.0 + q * q) / (4.0 * q.abs()),
+            ccw: q > 0.0,
+        }
+    }
+
+    /// Moved into the outline by `g`.
+    fn inset(self, g: f64) -> Self {
+        match self {
+            Self::Line { n, d } => Self::Line { n, d: d + g },
+            Self::Arc { c, r, ccw } => Self::Arc {
+                c,
+                r: if ccw { r - g } else { r + g },
+                ccw,
+            },
+        }
+    }
+
+    /// Where two carriers cross, the crossing nearer `near`.
+    fn meet(self, other: Self, near: (f64, f64)) -> (f64, f64) {
+        let across = |n: (f64, f64), d: f64, c: (f64, f64), r: f64| {
+            let h = d - n.0 * c.0 - n.1 * c.1;
+            let half = (r * r - h * h).sqrt();
+            let foot = (c.0 + n.0 * h, c.1 + n.1 * h);
+            let ends = [half, -half].map(|s| (foot.0 - n.1 * s, foot.1 + n.0 * s));
+            let off = |p: (f64, f64)| (p.0 - near.0).hypot(p.1 - near.1);
+            if off(ends[0]) < off(ends[1]) {
+                ends[0]
+            } else {
+                ends[1]
+            }
+        };
+        match (self, other) {
+            (Self::Line { n, d }, Self::Line { n: m, d: e }) => {
+                let k = n.0 * m.1 - n.1 * m.0;
+                ((d * m.1 - e * n.1) / k, (n.0 * e - m.0 * d) / k)
+            }
+            (Self::Line { n, d }, Self::Arc { c, r, .. })
+            | (Self::Arc { c, r, .. }, Self::Line { n, d }) => across(n, d, c, r),
+            (Self::Arc { c, r, .. }, Self::Arc { c: c2, r: r2, .. }) => {
+                let (dx, dy) = (c2.0 - c.0, c2.1 - c.1);
+                let l = dx.hypot(dy);
+                let n = (dx / l, dy / l);
+                let a = (r * r - r2 * r2 + l * l) / (2.0 * l);
+                across(n, n.0 * c.0 + n.1 * c.1 + a, c, r)
+            }
+        }
+    }
+}
+
+/// The area inside the outline with every side moved in by `g`, out where
+/// `g < 0`. Each corner is followed from the outline's own in steps, so it
+/// is the one the offsets grow into.
+fn area(o: &Outline, g: f64) -> f64 {
+    const STEPS: u32 = 16;
+    let n = o.len();
+    let sides: Vec<Side> = (0..n).map(|i| Side::of(o, i)).collect();
+    let corners: Vec<(f64, f64)> = (0..n)
+        .map(|i| {
+            (1..=STEPS).fold((o[i].0, o[i].1), |p, k| {
+                let g = g * f64::from(k) / f64::from(STEPS);
+                sides[(i + n - 1) % n].inset(g).meet(sides[i].inset(g), p)
+            })
+        })
+        .collect();
+    (0..n)
+        .map(|i| {
+            let (p, q) = (corners[i], corners[(i + 1) % n]);
+            let chord = 0.5 * (p.0 * q.1 - q.0 * p.1);
+            let Side::Arc { c, r, ccw } = sides[i].inset(g) else {
+                return chord;
+            };
+            let at = |p: (f64, f64)| (p.1 - c.1).atan2(p.0 - c.0);
+            let turn = if ccw {
+                (at(q) - at(p)).rem_euclid(TAU)
+            } else {
+                -(at(p) - at(q)).rem_euclid(TAU)
+            };
+            chord + 0.5 * r * r * (turn - turn.sin())
+        })
+        .sum()
+}
+
+/// Simpson's rule over `[0, b]`.
+fn integral(f: impl Fn(f64) -> f64, b: f64) -> f64 {
+    const HALVES: u32 = 400;
+    let h = b / f64::from(2 * HALVES);
+    let inner: f64 = (1..2 * HALVES)
+        .map(|i| f(f64::from(i) * h) * if i % 2 == 1 { 4.0 } else { 2.0 })
+        .sum();
+    (f(0.0) + inner + f(b)) * h / 3.0
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Verb {
+    Fillet,
+    Chamfer,
+}
+use Verb::{Chamfer, Fillet};
+
+const VERBS: [Verb; 2] = [Fillet, Chamfer];
+
+impl Verb {
+    fn apply<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
+        self,
+        body: &T::Finished,
+        edges: &[EdgeKey],
+        size: T,
+    ) -> Result<Blended<T>, BlendError> {
+        match self {
+            Fillet => fillet_edges(body, edges, size, tol()),
+            Chamfer => chamfer_edges(body, edges, size, tol()),
+        }
+        .map_err(|e| e.error)
+    }
+
+    /// What the verb moves along the whole of `o` at `size`, its rim's
+    /// offsets running into the outline (`way = 1`) or out of it (`−1`).
+    fn moves(self, o: &Outline, size: f64, way: f64) -> f64 {
+        let whole = area(o, 0.0);
+        let gap = |g: f64| (whole - area(o, way * g)).abs();
+        match self {
+            // By the ball's angle: the depth is `r(1 − cos)`, the offset
+            // `r(1 − sin)`.
+            Fillet => integral(|t| gap(size * (1.0 - t.sin())) * size * t.sin(), FRAC_PI_2),
+            Chamfer => integral(gap, size),
+        }
+    }
+}
+
+fn prism<T: Decide + topo::AtRestPolicy>(o: &Outline, plane: SketchPlane<T>, h: f64) -> Body<T> {
+    let verts = o
+        .iter()
+        .map(|&(x, y, q)| (Point2::new(x, y).map(T::from_f64), T::from_f64(q)))
+        .collect();
+    extruded(plane, vec![bulge_loop(verts)], T::from_f64(h), tol())
+}
+
+fn at_height<T: Decide>(z: f64) -> SketchPlane<T> {
+    SketchPlane::xy_at(Point3::new(0.0, 0.0, z).map(T::from_f64))
+}
+
+fn mid<T: Bounds>(x: T) -> f64 {
+    f64::midpoint(
+        geom_core::interval::certified_lo(x),
+        geom_core::interval::certified_hi(x),
+    )
+}
+
+fn point<T: Decide + Bounds>(body: &Body<T>, v: VertexKey) -> Point3<f64> {
+    body.get_point(body.get_vertex(v).unwrap().point)
+        .unwrap()
+        .map(mid)
+}
+
+/// The edges both of whose ends `keep` admits, in key order.
+fn edges_where<T: Decide + Bounds>(
+    body: &Body<T>,
+    keep: impl Fn(Point3<f64>) -> bool,
+) -> Vec<EdgeKey> {
+    let mut all = topo::query::all_edges(body);
+    all.sort_unstable();
+    all.retain(|&e| {
+        let (a, b) = body.edge_vertices(e).unwrap();
+        keep(point(body, a)) && keep(point(body, b))
+    });
+    all
+}
+
+/// The volume and the half-width of its certified enclosure.
+fn volume<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
+    body: &T::Finished,
+) -> (f64, f64) {
+    use geom_core::test_support::RawEnds as _;
+    let p = topo::mass_properties(body, tol(), topo::test_support::pinned_resolution(tol()))
+        .expect("certified volume")
+        .enclosure;
+    (
+        f64::midpoint(p.volume.lo(), p.volume.hi()),
+        0.5 * (p.volume.hi() - p.volume.lo()) + p.volume_pad,
+    )
+}
+
+/// Blend the whole of `edges`, a rim of `o`, and hold the result: valid at
+/// rest, every entity named, one band a side and one seam a corner, and
+/// the volume moved by the oracle's.
+fn holds<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
+    what: &str,
+    body: &T::Finished,
+    edges: &[EdgeKey],
+    (verb, size): (Verb, f64),
+    truth: f64,
+) {
+    let out = verb
+        .apply::<T>(body, edges, T::from_f64(size))
+        .unwrap_or_else(|e| panic!("{what}, {verb:?} {size}: {e}"));
+    validate_geometric(&out.body, tol()).unwrap_or_else(|e| panic!("{what}, {verb:?}: {e:?}"));
+    assert_naming_totality(body, &out, edges, what);
+    assert_eq!(
+        out.naming.blends.len(),
+        edges.len(),
+        "{what}: a band a side"
+    );
+    assert_eq!(
+        out.naming.mitres.len(),
+        edges.len(),
+        "{what}: a seam a corner"
+    );
+    assert_eq!(
+        out.naming.turn_feet.len(),
+        edges.len(),
+        "{what}: a foot each"
+    );
+    let ((v0, w0), (v1, w1)) = (volume::<T>(body), volume::<T>(&out.body));
+    let moved = (v1 - v0).abs();
+    assert!(w0 + w1 < 2e-6, "{what}: the enclosure claims ±{}", w0 + w1);
+    assert!(
+        (moved - truth).abs() <= w0 + w1 + 1e-10,
+        "{what}, {verb:?} {size}: moved {moved}, the outline's offsets say {truth} (±{})",
+        w0 + w1
+    );
+}
+
+/// The size each outline is blended at: under the smallest that any of its
+/// features leaves room for.
+fn size_for(name: &str) -> f64 {
+    match name {
+        "uneven lens" => 0.05,
+        _ => 0.1,
+    }
+}
+
+/// **A plate's whole top rim**, every outline, both verbs, the edges asked
+/// for in either order.
+fn a_plates_rim<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(names: &[&str]) {
+    for name in names {
+        let o = outline(name);
+        let body = at_rest(&prism::<T>(&o, at_height(0.0), 1.0), tol());
+        let mut rim = edges_where(&body, |p| (p.z - 1.0).abs() < 1e-9);
+        assert_eq!(rim.len(), o.len(), "{name}: the top rim");
+        for verb in VERBS {
+            let truth = verb.moves(&o, size_for(name), 1.0);
+            holds::<T>(name, &body, &rim, (verb, size_for(name)), truth);
+            rim.reverse();
+        }
+    }
+}
+
+#[test]
+fn a_line_and_an_arc_meet_at_outward_corners() {
+    a_plates_rim::<f64>(&["half disc", "short segment", "long segment", "bite"]);
+}
+
+#[test]
+fn a_line_and_an_arc_meet_at_inward_corners() {
+    a_plates_rim::<f64>(&["bump", "keyhole"]);
+}
+
+#[test]
+fn a_pie_slices_third_corner_is_two_lines() {
+    a_plates_rim::<f64>(&["pie slice", "pie less a slice"]);
+}
+
+#[test]
+fn two_arcs_meet() {
+    a_plates_rim::<f64>(&["lens", "uneven lens", "crescent"]);
+}
+
+/// The same bodies at the certified scalar.
+#[test]
+fn a_line_and_an_arc_meet_at_interval() {
+    a_plates_rim::<Interval>(&["half disc", "bump"]);
+}
+
+#[test]
+fn two_arcs_meet_at_interval() {
+    a_plates_rim::<Interval>(&["lens"]);
+}
+
+/// **Where a blend fills**: a pocket's floor, whose rim runs into the
+/// pocket, and a boss's foot, whose rim runs out over the plate. The
+/// corners that turn outward on one turn inward on the other.
+fn a_filled_rim(names: &[&str]) {
+    let block = vec![
+        (-4.0, -4.0, 0.0),
+        (4.0, -4.0, 0.0),
+        (4.0, 4.0, 0.0),
+        (-4.0, 4.0, 0.0),
+    ];
+    for name in names {
+        let o = outline(name);
+        let tool = |z: f64| at_rest(&prism::<f64>(&o, at_height(z), 1.0), tol());
+        let slab = |h: f64| at_rest(&prism::<f64>(&block, at_height(0.0), h), tol());
+        let pocket = topo::boolean::subtract(&slab(1.0), &tool(0.5), tol()).unwrap();
+        let boss = topo::boolean::union(&slab(0.5), &tool(0.2), tol()).unwrap();
+        for (what, made, way) in [("pocket", pocket, 1.0), ("boss", boss, -1.0)] {
+            let body = at_rest(&made.body().expect("a body").body, tol());
+            let rim = edges_where(&body, |p| {
+                (p.z - 0.5).abs() < 1e-9 && p.x.abs() < 3.9 && p.y.abs() < 3.9
+            });
+            assert_eq!(rim.len(), o.len(), "{name} {what}: the rim at the floor");
+            for verb in VERBS {
+                let truth = verb.moves(&o, size_for(name), way);
+                let what = format!("{name} {what}");
+                holds::<f64>(&what, &body, &rim, (verb, size_for(name)), truth);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_pockets_floor_and_a_bosss_foot_fill_at_their_corners() {
+    a_filled_rim(&["half disc", "pie slice", "bump"]);
+}
+
+#[test]
+fn a_filled_rim_of_two_arcs_meets_at_its_corners() {
+    a_filled_rim(&["lens", "crescent"]);
+}
+
+/// **Neither a turn of the body in space nor a mirror changes what is
+/// taken.**
+#[test]
+fn a_turned_and_a_mirrored_plate_give_the_same_corner() {
+    let n = Vec3::new(1.0, -2.0, 0.5).normalize();
+    let (u, v) = n.orthonormal_basis();
+    let foot = Point3::new(3.0, -0.2, 0.7);
+    for name in ["half disc", "bump", "uneven lens"] {
+        let o = outline(name);
+        for (pose, o) in [("turned", o.clone()), ("turned in a mirror", mirrored(&o))] {
+            let plane = sketch_from_axes(foot, u, v, tol());
+            let body = at_rest(&prism::<f64>(&o, plane, 1.0), tol());
+            let rim = edges_where(&body, |p| ((p - foot).dot(n) - 1.0).abs() < 1e-9);
+            assert_eq!(rim.len(), o.len(), "{name}: the top rim");
+            for verb in VERBS {
+                let truth = verb.moves(&o, size_for(name), 1.0);
+                let what = format!("{name}, {pose}");
+                holds::<f64>(&what, &body, &rim, (verb, size_for(name)), truth);
+            }
+        }
+    }
+}
+
+/// **The bands come apart at the size the refusal names.** On a disc's
+/// segment the two trims part at half its height, where the two seams meet
+/// and the top face closes: ½ for the half disc of radius 1 and ¼ for the
+/// segment ½ high. Just below it both verbs build, the two seams a hair
+/// apart; at and past it both refuse, and the refusal names the size.
+#[test]
+fn the_bands_come_apart_at_the_size_the_refusal_names() {
+    for (name, limit) in [("half disc", 0.5), ("short segment", 0.25)] {
+        let o = outline(name);
+        let body = at_rest(&prism::<f64>(&o, at_height(0.0), 1.0), tol());
+        let rim = edges_where(&body, |p| (p.z - 1.0).abs() < 1e-9);
+        for verb in VERBS {
+            for share in [0.8, 0.98] {
+                let size = limit * share;
+                holds::<f64>(name, &body, &rim, (verb, size), verb.moves(&o, size, 1.0));
+            }
+            for share in [1.0, 1.02, 1.6] {
+                let size = limit * share;
+                let got = verb.apply::<f64>(&body, &rim, size);
+                // The ball's centre circle folds at the same size on the
+                // half disc, and that is read first.
+                if verb == Fillet && limit == 0.5 {
+                    assert!(
+                        matches!(got, Err(BlendError::SpineIrregular { .. })),
+                        "{name} {size}: {got:?}"
+                    );
+                    continue;
+                }
+                let Err(BlendError::UnbuiltEnd(UnbuiltEnd::BandsApart { below, margin, .. })) = got
+                else {
+                    panic!("{name}, {verb:?} {size}: {got:?}");
+                };
+                assert!((below - limit).abs() < 1e-12, "{name}: {below}");
+                assert_eq!(margin.predicate, BlendDecision::TurnTrims.erased());
+                let told = got.unwrap_err().to_string();
+                let named = format!("only below {limit} m");
+                assert!(told.contains(&named), "{name}: {told}");
+            }
+        }
+    }
+}
+
+/// **Walls that lean differently refuse**: a disc cut by a plane that leans
+/// 20° off its axis. The round edge's band and the straight one's end at
+/// different depths, for either verb.
+#[test]
+fn walls_that_lean_differently_refuse() {
+    let disc = vec![(0.0, -1.0, 1.0), (0.0, 1.0, 1.0)];
+    let disc = at_rest(&prism::<f64>(&disc, at_height(0.0), 1.0), tol());
+    let lean = 20f64.to_radians().tan();
+    // Past the plane through `y = 0` at the top that leans out below it.
+    let tool = vec![
+        (lean, 1.0, 0.0),
+        (-5.0, 1.0, 0.0),
+        (-5.0, -2.0, 0.0),
+        (-2.0 * lean, -2.0, 0.0),
+    ];
+    let plane = sketch_from_axes(
+        Point3::new(-5.0, 0.0, 1.0),
+        Vec3::unit_y(),
+        Vec3::unit_z(),
+        tol(),
+    );
+    let tool = at_rest(&prism::<f64>(&tool, plane, 10.0), tol());
+    let cut = topo::boolean::subtract(&disc, &tool, tol()).unwrap();
+    let body = at_rest(&cut.body().expect("a body").body, tol());
+    let rim = edges_where(&body, |p| (p.z - 1.0).abs() < 1e-9);
+    assert!(rim.len() >= 2, "FIXTURE: the top rim, {rim:?}");
+    for verb in VERBS {
+        let got = verb.apply::<f64>(&body, &rim, 0.1);
+        let Err(BlendError::UnbuiltEnd(UnbuiltEnd::WallsLeanApart { margin, .. })) = got else {
+            panic!("{verb:?}: {got:?}");
+        };
+        assert_eq!(margin.predicate, BlendDecision::TurnWallsLean.erased());
+    }
+}
+
+/// **A void past an inward corner is met before anything is carved**: the
+/// bands run on past the vertex there to their seam, and what they take is
+/// material no single band's own window holds. A void within it refuses;
+/// one under it, at the same place, is carried through.
+#[test]
+fn a_void_past_an_inward_corner_is_read() {
+    const H: f64 = 0.01;
+    let o = outline("bump");
+    for (deep, clear) in [(0.02, false), (0.2, true)] {
+        let plate = at_rest(&prism::<f64>(&o, at_height(0.0), 1.0), tol());
+        // Diagonally into the material from the corner at (½, 0).
+        let (x, y) = (0.45, -0.05);
+        let cube = vec![
+            (x - H, y - H, 0.0),
+            (x + H, y - H, 0.0),
+            (x + H, y + H, 0.0),
+            (x - H, y + H, 0.0),
+        ];
+        let cube = at_rest(
+            &prism::<f64>(&cube, at_height(1.0 - deep - H), 2.0 * H),
+            tol(),
+        );
+        let hollow = topo::boolean::subtract(&plate, &cube, tol()).unwrap();
+        let body = at_rest(&hollow.body().expect("a body").body, tol());
+        let rim = edges_where(&body, |p| (p.z - 1.0).abs() < 1e-9);
+        for verb in VERBS {
+            let size = 0.15;
+            if clear {
+                holds::<f64>(
+                    "a deep void",
+                    &body,
+                    &rim,
+                    (verb, size),
+                    verb.moves(&o, size, 1.0),
+                );
+                continue;
+            }
+            let got = verb.apply::<f64>(&body, &rim, size);
+            assert!(
+                matches!(
+                    got,
+                    Err(BlendError::FaceClearance { .. }
+                        | BlendError::FaceClearanceUncertified { .. }
+                        | BlendError::WhollyInside { .. })
+                ),
+                "{verb:?}: {got:?}"
+            );
+        }
+    }
+}
+
+/// **A corner whose third edge is a curve refuses.** Rounding the rim a
+/// bevel left: the bevel's two walls lean alike, so its bands would end at
+/// one point, on the parabola between the walls. A split there has no
+/// closed-form place
+/// (`work/band/a-round-corner-over-equally-leaning-walls-refuses-at-its-curved-third-edge.md`).
+#[test]
+fn a_corner_on_a_curved_third_edge_refuses() {
+    let o = outline("half disc");
+    let body = at_rest(&prism::<f64>(&o, at_height(0.0), 1.0), tol());
+    let rim = edges_where(&body, |p| (p.z - 1.0).abs() < 1e-9);
+    let bevelled = Chamfer.apply::<f64>(&body, &rim, 0.2).unwrap().body;
+    let rim = edges_where(&bevelled, |p| (p.z - 1.0).abs() < 1e-9);
+    assert_eq!(rim.len(), 2, "the bevelled top");
+    let got = Fillet.apply::<f64>(&bevelled, &rim, 0.05);
+    assert!(
+        matches!(got, Err(BlendError::UnsupportedGeometry { .. })),
+        "{got:?}"
+    );
+}

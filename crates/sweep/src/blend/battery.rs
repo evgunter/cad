@@ -2825,9 +2825,8 @@ fn round_turn_at<T: Decide + Bounds, B: Banded<T>>(
     // Where a length that shrinks with the size reaches zero, its last
     // places raised past the quotient's rounding, so a round number is told
     // as itself.
-    let closes = |trim: T, rim: T| {
-        certified_lo(size * rim / (rim - trim)) * (1.0 + 8.0 * f64::EPSILON)
-    };
+    let closes =
+        |trim: T, rim: T| certified_lo(size * rim / (rim - trim)) * (1.0 + 8.0 * f64::EPSILON);
     for (&trim, _) in trims.iter().zip(&rims) {
         let decision = BlendDecision::TurnTrims;
         let decided = classify_reported(site, decision, Margin::of(trim), band)?;
