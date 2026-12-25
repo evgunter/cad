@@ -223,8 +223,18 @@ accounting of the whole domain shows that none was missed.
 - **What is searched is always bounded**, and never by a face's outline.
   A spline's own rectangle bounds it. Two analytic surfaces are searched
   in a ball that holds their whole section where the pose gives one, cut
-  by one region for the whole operation. So two faces on one carrier get
-  one answer. *Not yet*: the box a caller hands to the search in space
+  by the region that the pair's faces can share in the operation: every
+  point where a face on one carrier can meet a face on the other, taken
+  over all of those faces together. So two faces on one carrier get one
+  answer, and a point that none of the pair's faces reaches, such as the
+  apex of a frustum's cone, is not read. *Today's means*: the region is
+  the hull of where the covers of each of the pair's face pairs meet,
+  padded by the band, and it is held as a cover. A cone reads it as a
+  window along its axis from its apex, and a pose levered over a ball
+  reads the cover's ball. *Not yet*: every pair is read over one ball
+  for the whole operation
+  (`work/sectcone/the-plane-cone-value-reads-a-virtual-apex-pair-over-the-region-not-the-face.md`).
+  *Not yet*: the box a caller hands to the search in space
   can still cut a branch
   (`work/ssiedge/ssi-r3-slab-is-not-geometry.md`).
 - **A branch is closed, or ends on that boundary, or ends at a node**
@@ -234,8 +244,12 @@ accounting of the whole domain shows that none was missed.
   picked. The side is reported as a region in which the section is known
   to lie, and the accounting takes it as such. Between two splines this
   is so only for a shared row or corner that the caller names, and any
-  other refuses. A section that is tangent to a side refuses, and names
-  the side.
+  other refuses. What the section does beside a named row is proved, and
+  not assumed: the walls cross there at an angle, or they leave the row to
+  opposite sides of a plane, so that each solution is on it to ε. The
+  second holds where the walls run on smoothly into one another
+  (`src/ssi/apart.rs`). A section that is tangent to a side refuses, and
+  names the side.
 - **More samples go only where the certificate asked for them.** When
   limb 1 or 2 refuses, it names the spans it refused, and those are
   halved. If halving does not help, the certificate's refusal stands,
@@ -395,12 +409,22 @@ arcs meet.
   escalates.
 - **What the boolean's *interior-loop guard* asks is about the two
   faces**: whether a closed loop of the section can lie inside both. So
-  it asks that first, and where the answer is no, a graze or a tangency
-  of the two surfaces elsewhere is nothing to it. Otherwise it reads the
-  whole section, with its refusals.
+  a graze or a tangency of the two surfaces that is not on both faces is
+  no reason to refuse. Today's means are a reading of the two faces and
+  one of the whole section, with its refusals, and either one clears the
+  pair. Their order is for cost alone: with a spline face the two faces
+  are asked first, and of two implicit faces the section is read first,
+  and the faces are asked before it is marched and where it refuses.
+  *Not yet*: such a graze still refuses where the reading of the faces
+  does not see an end of a face, or cannot settle the pair
+  ([the ends](../../work/sectarms/the-two-faces-reading-leaves-some-ends-of-a-face-unread.md),
+  [two donuts](../../work/secttorus/two-donuts-in-general-pose-stop-at-the-interior-loop-guard.md)).
   - A component that reaches the edge of a spline's rectangle is not
     inside the face, where each side that it reaches is an edge of the
     face.
+  - Two spline walls are read with what their faces share handed in from
+    the topology: each edge that runs along a side of both, or the stretch
+    of it that does, and each corner.
   - The part of a spline wall that is past the end of the other face can
     hold no such loop, and is set aside. A part that is past the end
     only to within the band is set aside too, but only at an end where
@@ -412,6 +436,12 @@ arcs meet.
     for it.
   - Surfaces that coincide are clear only where all of the wall is set
     aside.
+  - A cylinder, cone, sphere or torus face is read as a wall too, over
+    the rectangle of its surface's chart that holds it, against the other
+    face's ends. Two such faces are read with nothing set aside at an
+    end, only past one, so no loop is left to an edge's reading. A side
+    of the rectangle that is a seam, a pole or an apex is no edge of the
+    face, and a loop may cross it.
 
 *Nodes.* A **node** is a point where the section crosses itself. There
 one surface's residual, read along the other surface, has a critical
@@ -455,6 +485,9 @@ it, and answers where they meet.
   says so. *Not yet*: of two conics the second's ends are the feet of the
   first's, and can fall short of clear
   ([row](../../work/ovoid/of-two-conics-the-seconds-arc-about-a-touch-is-the-feet-of-the-firsts.md)).
+  *Not yet*: where a span ends within the arc, the meeting is one at that
+  end, and gives neither the arc nor whether the two are tangent there
+  ([row](../../work/atrest/an-edge-that-stops-inside-a-kisss-arc-reads-shared-material.md)).
 - **The ends come first**, each read against the other span.
 - **The table is given points and no topology.** Two edges that share a
   vertex are found to meet there because their ends do. A caller that
@@ -514,10 +547,14 @@ only what the last one left open:
 
 The fourth has one question and one answer, for every reader:
 
-- **`pose` says how the curve stands to the surface**: in it, apart from
+- **`pose` says how the span stands to the surface**: in it, apart from
   it, touching it, through a point where the surface has no tangent
   plane, or meeting it at separate points. In the band it escalates. No
   reader decides this for itself.
+- **A span that is certainly on the surface from end to end lies in it**,
+  whatever its curve does beyond the span. That is one meeting, the whole
+  span, and a root inside it is not another. The span is split where it
+  meets the face's boundary, and each piece is in the face or out of it.
 - **`cross` places the meetings.** Where it cannot decide, it returns
   what it found, and the *windows* of the span that it could not settle,
   each with its reason. So a problem in one place does not hide an
@@ -526,8 +563,9 @@ The fourth has one question and one answer, for every reader:
 - **The end rule: an end owns what is joined to it.** A root that is
   linked to one end of the span by a run that is certainly on the
   surface all along is that end's meeting, however far off it was found.
-  A root so linked to both ends belongs to neither. Otherwise one touch
-  near a vertex would be counted twice.
+  Otherwise one touch near a vertex would be counted twice. On a closed
+  curve, a root in the gap that the span leaves can be linked to both
+  ends through the gap, and then it is the meeting of each.
 - **An end in the band's gap owns no meeting.** An end the band reads in
   its gap, neither on the other object nor decided off it, owns no
   meeting: it is owed a meeting that holds it or lies within the band's
@@ -551,10 +589,10 @@ The fourth has one question and one answer, for every reader:
   points are decided apart, the reading refuses. This holds of a root
   that the end rule gives to an end as of any other, so the boundary is
   read before the end rule: where the span meets a member of the face's
-  boundary on the run between such a root and its end, apart from the
-  end, it meets that member there and is split there, and each piece's
-  end owns what its own run joins. Which side of the boundary the root
-  falls on changes nothing. Today `Stored::part_about` gives the part of
+  boundary on the stretch by which such an end is on the surface, apart
+  from the end, it meets that member there and is split there, and each
+  piece is read as a span of its own. Where on that stretch the root
+  stands changes nothing. Today `Stored::part_about` gives the part of
   the span to read, `Stored::until` decides what lies in between, and
   `stored_beside` gives the point's parameter the tangent of the
   equation that it solves.
@@ -568,6 +606,11 @@ The fourth has one question and one answer, for every reader:
   (`work/reachhold/spiric-operand-edges-reopen-with-their-first-producer.md`),
   and any span against a spindle face
   (`work/spiricarm/a-spindle-sheet-has-no-section-with-anything.md`);
+- a span on the surface from end to end is read as lying in it for a line
+  on a plane and a circle on a torus. For the other pairs it still comes
+  back as a crossing or a refusal, and a boundary meeting past the root is
+  not read
+  (`work/splice/a-short-span-within-the-band-from-end-to-end-is-answered-as-a-meeting-not-as-lying-on-the-surface.md`);
 - a line's crossing of a spline chart, stored at a dual
   (`StoreRefusal::NotBuilt`;
   `work/germ/a-spline-crossing-at-a-dual-is-not-built.md`);
@@ -946,6 +989,9 @@ numbers are cited from code.
    exactly, or whose seam's two rows differ in weight, which refuses
    `QuadratureUnsupported`
    (`work/quad/a-rational-wall-whose-knots-round-a-lap-on-has-no-volume-across-its-seam.md`).
+   *Not yet*: a rational wall whose degrees and spans ask more than about
+   ten seconds of work, which refuses `WallCostly`
+   (`work/quad/a-rational-wall-past-ten-seconds-of-work-refuses-for-its-cost.md`).
    A boundary over more than sixteen laps refuses too, as no face's.
 8. **Linear algebra** is the kernel's own, with a fixed order of
    elimination (`geom-core/src/linalg`), since the result has to repeat
@@ -1265,12 +1311,10 @@ document stores its recipe, and an import derives its own. This is the
 rule for faces and for edges alike. A scalar with no fitting lane
 refuses `ApproxLaneUnsupported`.
 
-- *Not yet*: a section edge does not read the proof its curve was found
-  with where one of the surfaces is a cone
-  (`work/sect/a-marched-sections-edge-on-a-cone-is-proved-again.md`) or a
-  spline wall
-  (`work/sect/a-chord-on-a-spline-wall-holds-its-own-cut-net-and-is-proved-again.md`).
-  It is proved again.
+- *Not yet*: an edge between a cone and another analytic surface does not
+  read the proof its curve was found with
+  (`work/sect/a-marched-sections-edge-on-a-cone-is-proved-again.md`). It
+  is proved again.
 
 **O6 — The area of a spline or fitted wall is as tight as a fixed grid
 makes it.** The enclosure is sound, and no tolerance drives its width.

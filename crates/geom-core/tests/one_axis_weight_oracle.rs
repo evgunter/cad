@@ -17,7 +17,7 @@ use core::cmp::Ordering;
 use crate::exact_q::Q;
 use geom_core::spline::{
     AxisCut, CellAxis, CellBlock, CellFirstQuotients, KnotVector, QuotientPiece,
-    cell_first_quotients,
+    cell_first_quotients, cell_second_quotients_and_ruled,
 };
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Interval, Real};
@@ -87,6 +87,36 @@ impl Cell {
             CellBlock::points_about(&points, &weights, self.points[0]),
         )
         .unwrap()
+    }
+
+    /// `S_u` and `S_v` over the whole of a ruled block, and the frame its
+    /// vanishing rulings leave, each as one piece.
+    fn ruled(&self) -> [[QuotientPiece<Interval, 3>; 2]; 2] {
+        let held = |k: &KnotVector| -> Vec<Interval> {
+            k.knots().iter().map(|&x| Interval::from_f64(x)).collect()
+        };
+        let (hu, hv) = (held(&self.ku), held(&self.kv));
+        let points: Vec<[Interval; 3]> = self
+            .points
+            .iter()
+            .map(|p| p.map(Interval::from_f64))
+            .collect();
+        let weights: Vec<Interval> = self
+            .weights
+            .iter()
+            .map(|&w| Interval::from_f64(w))
+            .collect();
+        let (_, own, ruled) = cell_second_quotients_and_ruled(
+            (
+                CellAxis::Span(self.ku.span(self.at.0).unwrap(), &hu),
+                CellAxis::Span(self.kv.span(self.at.1).unwrap(), &hv),
+            ),
+            (&points, &weights, self.points[0]),
+            (1, 1),
+        )
+        .unwrap();
+        let own = own[0].0.clone();
+        [[own.u, own.v], ruled.unwrap()[0].frame.clone()]
     }
 
     /// `(S_u, S_v)` at `(u, v)`, exactly.
@@ -318,6 +348,109 @@ fn a_cells_first_partials_hold_the_exact_quotient_at_each_shape_of_weight() {
                         cell.ku.degree(),
                         cell.kv.degree(),
                         cell.weights,
+                        test_utils::fuzz::replay()
+                    );
+                    read += 1;
+                }
+            }
+        }
+    }
+    assert!(refused * 10 < read, "{refused} of {read} readings refused");
+}
+
+/// **A ruled block's frame holds the exact one beside it**, as the block's
+/// own partials do: a block ruled along `u` or `v`, whose weight is then
+/// one number along each ruling and varies across them or is equal, with
+/// one to all but one of its rulings a point at either end or at both.
+/// There `S_y = f·Y`, `f` the product of the distances from those ends, so
+/// `Y` is the exact partial over the exact `f` wherever `f > 0`. At degree
+/// 1 to 4 across, and at 30, whose `W²` is past the degree at which the
+/// binomials are exact (57). Red where the ruled block is read as a weight
+/// that varies along the ruling alone.
+#[test]
+fn a_ruled_blocks_frame_holds_the_exact_quotient_at_each_shape_of_weight() {
+    let mut rng = test_utils::fuzz::start("ruled-frame-oracle");
+    let (mut read, mut refused) = (0usize, 0usize);
+    for round in 0..test_utils::fuzz::scaled(24) {
+        let p = if round % 8 == 7 { 30 } else { 1 + rng.below(4) };
+        let across_u = round % 2 == 0;
+        let equal = round % 6 == 5;
+        let bezier = |rng: &mut Rng, d: usize| {
+            let a = short(rng.range(-3.0, 3.0));
+            let b = a + short(rng.log_uniform(1e-3, 4.0));
+            let knots = [vec![a; d + 1], vec![b; d + 1]].concat();
+            (KnotVector::clamped(knots, d).unwrap(), (a, b))
+        };
+        let ((kx, x_span), (ky, y_span)) = (bezier(&mut rng, p), bezier(&mut rng, 1));
+        // The rulings that are a point: `low` at one end, `high` at the other.
+        let points_in_all = 1 + rng.below(p);
+        let low = rng.below(points_in_all + 1);
+        let high = points_in_all - low;
+        let point = |rng: &mut Rng| core::array::from_fn(|_| short(rng.range(-2.0, 2.0)));
+        let rulings: Vec<([[f64; 3]; 2], f64)> = (0..=p)
+            .map(|k| {
+                let a = point(&mut rng);
+                let b = if k < low || k > p - high {
+                    a
+                } else {
+                    point(&mut rng)
+                };
+                ([a, b], short(rng.log_uniform(0.05, 20.0)))
+            })
+            .collect();
+        let weight = |k: usize| rulings[if equal { 0 } else { k }].1;
+        // Row-major in `(u, v)`.
+        let order: Vec<(usize, usize)> = if across_u {
+            (0..=p).flat_map(|k| [(k, 0), (k, 1)]).collect()
+        } else {
+            (0..2).flat_map(|e| (0..=p).map(move |k| (k, e))).collect()
+        };
+        let ((ku, kv), at) = if across_u {
+            ((kx, ky), (p, 1))
+        } else {
+            ((ky, kx), (1, p))
+        };
+        let cell = Cell {
+            ku,
+            kv,
+            at,
+            points: order.iter().map(|&(k, e)| rulings[k].0[e]).collect(),
+            weights: order.iter().map(|&(k, _)| weight(k)).collect(),
+        };
+        let [own, ruled] = cell.ruled();
+        for _ in 0..if p > 4 { 1 } else { 3 } {
+            let inside = |rng: &mut Rng, (a, b): (f64, f64)| match rng.below(5) {
+                0 => a,
+                1 => b,
+                _ => short(a + rng.unit() * (b - a)).clamp(a, b),
+            };
+            let (x, y) = (inside(&mut rng, x_span), inside(&mut rng, y_span));
+            let (u, v) = if across_u { (x, y) } else { (y, x) };
+            let exact = cell.partials(u, v);
+            // `f` at `x`, from the distances to the span's two ends.
+            let width = q(x_span.1).sub(&q(x_span.0));
+            let (from, to) = (
+                q(x).sub(&q(x_span.0)).div(&width),
+                q(x_span.1).sub(&q(x)).div(&width),
+            );
+            let f = core::iter::repeat_n(&from, low)
+                .chain(core::iter::repeat_n(&to, high))
+                .fold(q(1.0), |f, s| f.mul(s));
+            let along = usize::from(across_u);
+            for axis in 0..2 {
+                let mut asked = vec![("the chart's", &own[axis], exact[axis].clone())];
+                if axis != along {
+                    asked.push(("the frame's", &ruled[axis], exact[axis].clone()));
+                } else if f.cmp_f64(0.0) == Ordering::Greater {
+                    let y = exact[axis].each_ref().map(|c| c.div(&f));
+                    asked.push(("the frame's", &ruled[axis], y));
+                }
+                for (what, piece, exact) in asked {
+                    let held = holds(piece, &exact, &mut refused);
+                    assert!(
+                        held.is_ok(),
+                        "{what} axis {axis}, across_u {across_u}, degree {p}, point rulings \
+                         ({low}, {high}), equal {equal}, at ({u}, {v}): {held:?}\n{}",
                         test_utils::fuzz::replay()
                     );
                     read += 1;

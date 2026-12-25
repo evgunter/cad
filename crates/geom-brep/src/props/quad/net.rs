@@ -672,10 +672,10 @@ impl PatchGrid {
     /// Mathematically identical to [`PatchGrid::channel`]'s v-then-u
     /// order (a tensor collapse commutes). The association differs, so
     /// the outward rounding does, and each order encloses, every step of
-    /// either being interval arithmetic on the one polynomial. Its point is that every read in one
-    /// column of a rule shares the SAME u collapse, so hoisting it out of
-    /// the inner loop turns a per-read de Boor of the span's rows into a
-    /// per-column one.
+    /// either being interval arithmetic on the one polynomial. Its point is
+    /// that every read in one column of a rule shares the SAME u collapse,
+    /// so hoisting it out of the inner loop turns a per-read de Boor of the
+    /// span's rows into a per-column one.
     pub(super) fn slice_u(&self, u: Collapse<'_>) -> GridSlice<'_> {
         let nv = self.dv.count();
         GridSlice {
@@ -919,14 +919,20 @@ pub(super) fn normal_partials(
     h_svv: &RVec3,
 ) -> (RVec3, RVec3) {
     (
-        rv_add(cross(h_suu, h_sv), cross(h_su, h_suv)),
-        rv_add(cross(h_suv, h_sv), cross(h_su, h_svv)),
+        normal_partial([h_su, h_sv], [h_suu, h_suv]),
+        normal_partial([h_su, h_sv], [h_suv, h_svv]),
     )
 }
 
 /// `|v|` (2-norm) of a bracketed 3-vector.
 pub(super) fn norm(v: RVec3) -> Interval {
     (v[0].sqr() + v[1].sqr() + v[2].sqr()).sqrt()
+}
+
+/// `∂_d(S_u×S_v) = S_ud×S_v + S_u×S_vd`, from `[S_u, S_v]` and their
+/// partials in `d`.
+pub(super) fn normal_partial([su, sv]: [&RVec3; 2], [sud, svd]: [&RVec3; 2]) -> RVec3 {
+    rv_add(cross(sud, sv), cross(su, svd))
 }
 
 /// An upper bound on `|v|` (2-norm) of a bracketed 3-vector.

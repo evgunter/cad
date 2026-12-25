@@ -2,8 +2,9 @@
 id: the-cone-convention-ladder-is-spelled-five-times
 kind: issue
 title: The cone's half-angle convention ladder (sin α, cos α levered, ConeAtTheBand / DegenerateOperand) is spelled at six sites under six prefixes
-status: dispatched
+status: closed
 opened: 2026-11-22
+closed: 2026-12-24
 cost: M
 priority: P1
 branch: coneslope/one-ladder
@@ -25,3 +26,7 @@ The prefixes are K-funnel names per site, so one home must either take the names
 ## Spec (2026-12-24)
 
 One home for the ladder, read at all six sites and any other found since. **Tier: single, style.** It lands before the slope unit, as its own PR, so that the slope changes one ladder. Each site keeps the decision names that its refusal and its K statistics report, handed to the home, unless one name pair is shown to serve every site.
+
+## Closed
+
+2026-12-24, PR 10791. `geom_brep::aperture::decided_open` is the one home, read at all six sites, each with its own names and lever. The section refusal for a decided negative is gone: no half-angle that the mint holds decides negative, which a row pins at every scalar. What it leaves is filed: `work/ssiedge/a-cone-decided-at-its-edge-ends-the-march-with-no-tolerance.md`, and the producers' unreached refusals in GERM's row on the decided-negative arms.
