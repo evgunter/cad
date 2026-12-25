@@ -1141,9 +1141,9 @@ where
     let params = env.lane.params;
     let mut mates = Vec::with_capacity(constraints.len());
     let mut values = Vec::new();
-    // Each mate's two poses and its orientation: what the chart of the
-    // one mate fixing a direction reads.
-    let mut charted = Vec::new();
+    // Each mate's orientation, which the chart of the one mate fixing a
+    // direction reads beside its poses.
+    let mut orients = Vec::new();
     // The datums' charts the target-side reads hold.
     let mut passed = Vec::new();
     for c in constraints {
@@ -1236,21 +1236,21 @@ where
             None => crate::mate::solve::tightened(to),
         };
         passed.extend(pose::datum_charts(doc, to_results, m.to));
-        charted.push((
+        orients.push(m.orient());
+        mates.push(crate::mate::solve::ReadMate {
             mate,
-            on.clone(),
-            to.clone(),
-            crate::mate::value::against(doc, m),
-            m.orient(),
-        ));
-        mates.push(crate::mate::solve::ReadMate { mate, on, to });
+            on,
+            to,
+            against: crate::mate::value::against(doc, m),
+        });
     }
     let equations = crate::mate::solve::equations_of(doc, constraints);
     // A bundle with no mate reading a direction decides its slides'
     // independence in the band, over the session box, as any placement's
     // are (`[placement.values]`), the identity bundle's included: its
-    // verdict is read off its directions, never off its values.
-    let reads = (mates.is_empty() && values.iter().any(|v| v.line.is_some())).then_some(b);
+    // verdict is read off its directions, never off its values. A flag
+    // mate's read slide is held to its line in the same band.
+    let reads = values.iter().any(|v| v.line.is_some()).then_some(b);
     if mates.is_empty() && crate::mate::solve::identity_bundle(doc, constraints) {
         // The identity bundle places by no map, once the rule and its
         // read slides' verdict have admitted it.
@@ -1297,7 +1297,14 @@ where
         ),
         _ => None,
     };
-    for (mate, on, to, against, orient) in charted.iter().filter(|_| !values.is_empty()) {
+    let charted = mates.iter().zip(&orients).filter(|_| !values.is_empty());
+    for (read, orient) in charted {
+        let crate::mate::solve::ReadMate {
+            mate,
+            on,
+            to,
+            against,
+        } = read;
         let found = match carried_arm {
             Some(arm) => {
                 crate::mate::value::Chart::of(*mate, on, to, *against, *orient, arm, b, tol)?
@@ -7003,8 +7010,10 @@ fn kernel_match<T: Decide>(
     vals: &SlotValues<T>,
 ) -> Result<sweep::LoftMatch<T>, NodeErrorKind> {
     use crate::LoftStrutEnd as E;
-    let crate::LoftMatch::Struts(struts) = matching else {
-        return Ok(sweep::LoftMatch::InOrder);
+    let struts = match matching {
+        crate::LoftMatch::InOrder => return Ok(sweep::LoftMatch::InOrder),
+        crate::LoftMatch::Wrap => return Ok(sweep::LoftMatch::Wrap),
+        crate::LoftMatch::Struts(struts) => struts,
     };
     let struts = struts
         .iter()

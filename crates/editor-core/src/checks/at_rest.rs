@@ -311,7 +311,7 @@ pub(crate) fn reading<P: crate::program::ProfilePayload, T: LocalizeLane>(
 
 /// **Which could-not-look finding a census verdict is**: inside one
 /// arrival, or a stale record of one ([`AtRestEvidence::InsideArrival`]);
-/// a census verdict between arrivals or naming none
+/// a census verdict between arrivals, or placed in none
 /// ([`AtRestEvidence::NoLane`]); or a finding about the gathered body's
 /// own structure ([`AtRestEvidence::Malformed`]), an arc end off its
 /// corner among them (two of the kernel's readings of one body
@@ -321,10 +321,9 @@ pub(crate) fn reading<P: crate::program::ProfilePayload, T: LocalizeLane>(
 /// `NoLane`: inside one arrival it is that arrival's door's record,
 /// contradicted, but between two no door at rest declares a contact
 /// (mates declare none), so it is a record the census could not square
-/// with what it read, which nothing the document says can answer. An
-/// escalation names no entity, so even inside a nested `⊔`'s arrival
-/// the discard cannot place it there, and it is `NoLane`
-/// (`work/censusread/an-escalated-census-finding-names-no-pair.md`).
+/// with what it read, which nothing the document says can answer. A face
+/// the census could not bound was examined against no other arrival, so
+/// it is `NoLane` wherever the face is.
 fn could_not_look<T: Decide>(
     body: &Body<T>,
     groups: &BTreeMap<SolidKey, u32>,
@@ -1894,10 +1893,11 @@ pub(crate) fn partition<T: LocalizeLane>(
     // the same overlap, but not always (a pin pressed into one bore and
     // slipped into another), so a quiet finding requires each such
     // verdict to lie on its own overlap (`covered`). So does a touch
-    // between them, which the census records for no interfering pair
-    // (`topo::record_at_rest`), and which keeps the finding loud where it
-    // lies on none of the pair's overlaps. A pair
-    // the census decided nothing about is a could-not-look finding.
+    // between them that is no rest: the census records the rests of an
+    // interfering pair (`topo::record_at_rest`) and leaves its other
+    // touches findings, and one that lies on none of the pair's overlaps
+    // keeps the finding loud. A pair the census decided nothing about is a
+    // could-not-look finding.
     // A pair read in band hides no overlap thicker than the band
     // (`topo::Undecidable::ThinInBand`): it is no evidence of one, and
     // stands as its own could-not-look finding.

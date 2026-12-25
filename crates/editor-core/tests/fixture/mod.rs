@@ -66,6 +66,25 @@ use geom_core::{Point3, Tol};
 use std::collections::HashSet;
 use topo::{Body, EdgeKey, FaceKey, LoopBoundary, VertexKey};
 
+/// Each contact `report` says the census found between two pieces, with
+/// its finding.
+pub fn rests_said(
+    report: &editor_core::ChecksReport,
+) -> Vec<(&editor_core::CheckFinding, &editor_core::NamedCoincidence)> {
+    report
+        .findings
+        .iter()
+        .filter_map(|f| match &f.evidence {
+            editor_core::CheckEvidence::UnprovenCoincidence { row, .. }
+                if row.site == topo::DecisionSite::CensusAtRest =>
+            {
+                Some((f, &**row))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
 /// **The evaluation, through the ordinary door** — `evaluate` at
 /// `f64` with a fresh cancel token and the witness tolerance, which
 /// is what every suite here wants and what none of them should spell
@@ -4132,8 +4151,9 @@ fn embedded_names(seg: &RoleSeg) -> Vec<&StableName> {
         | RoleSeg::LoftSeam(_)
         | RoleSeg::LoftSectionEdge(..)
         | RoleSeg::LoftSectionVertex(..)
-        | RoleSeg::PastStrut(_)
-        | RoleSeg::AtStrut(_) => Vec::new(),
+        | RoleSeg::AtStrut(_)
+        | RoleSeg::Between(..)
+        | RoleSeg::AtFacing(..) => Vec::new(),
     }
 }
 

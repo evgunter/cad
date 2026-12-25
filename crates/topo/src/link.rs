@@ -316,7 +316,7 @@ pub(crate) mod metric {
         /// the spread of the centre's.
         pub(crate) fn circle_off(
             axis: UnitVec3<T>,
-            half: geom::HalfAngle<T>,
+            half: geom::ConeSlope<T>,
             n: UnitVec3<T>,
             arm: geom_core::Lever<T>,
         ) -> [Self; 2] {
@@ -670,7 +670,11 @@ pub(crate) mod metric {
         r: Reading<T>,
     ) -> Result<Decided, Refusal<N::Escalation>> {
         let got = decided_as(name, d, r.band).map_err(Refusal::InBand)?;
-        let Some(slack) = r.slack.map(Held::read) else {
+        // The slack may shrink with the box, so it goes in as a bound: a
+        // distance that it moves into the band was decided, and a smaller
+        // slack leaves it so. A slack that no split shrinks (two points that
+        // the model leaves apart) costs the splits down to the budget.
+        let Some(slack) = r.slack.map(Held::bound_read) else {
             return Ok(got);
         };
         let (moved, away) = match got.sign {
@@ -1081,6 +1085,11 @@ pub enum TouchUnread {
 pub enum CurvedUnread {
     /// A curved face or edge the planar reading does not reach, as
     /// [`TouchUnread::Curved`] lists it, where no cause below is named.
+    ///
+    /// The cross-solid backstop's finding of this cause is what kept a body
+    /// from passing where the chart region read two walls in contact as
+    /// apart (`work/scalar/a-pair-on-a-wall-with-no-seam-is-read-apart-by-the-polygon-of-an-open-loop.md`):
+    /// building the reading takes that net away.
     #[default]
     Unreadable,
     /// A corner face has no tangent plane at the vertex: a cone's apex, or
@@ -7966,6 +7975,31 @@ mod clearance_rows {
     use geom_core::{Band, Interval, Point3, Real, Tol};
 
     use super::{ArcReach, Reading, Unsettled, metric::Distance};
+
+    /// **A distance its slack moves into the band is no final refusal**
+    /// (E6): 13.1 nm, decided, less a slack of 10 nm, which shrinks with
+    /// the box. Red where the slack is entered as a value. A distance in
+    /// band by itself is final, slack or none.
+    #[test]
+    fn a_distance_its_slack_moves_into_the_band_is_not_final() {
+        use super::metric::{Refusal, settle_reported};
+        let band = Band::new(1e-9, 1e-8).expect("a band");
+        let at = |x: f64| {
+            let p = |x| Point3::new(Interval::from_f64(x), Interval::zero(), Interval::zero());
+            let read = Reading::apart(band, Interval::from_f64(1e-8));
+            settle_reported(super::LinkRead::Ahead, Distance::apart(p(x), p(0.0)), read)
+        };
+        let moved = at(1.31e-8);
+        assert!(
+            matches!(&moved, Err(Refusal::Moved { why, .. }) if !why.erased().terminal_sliver),
+            "{moved:?}"
+        );
+        let own = at(5e-9);
+        assert!(
+            matches!(&own, Err(Refusal::InBand(why)) if why.erased().terminal_sliver),
+            "{own:?}"
+        );
+    }
 
     #[test]
     fn nearly_opposite_ends_read_the_segments_own_clearance() {
