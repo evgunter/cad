@@ -651,17 +651,16 @@ struct Across<T: geom_core::Real> {
 /// **A meeting that is no number proposes nothing**: the sine it divides by
 /// is exactly zero, and the line runs along the other edge. Over a box that
 /// is so only where the sine is that zero throughout. A box whose sine
-/// reaches zero, at some members or, as in a face that turns, at each of
-/// them by an identity its enclosure does not show, reads unbounded and is
-/// left undecided. An edge with no direction at its midpoint offers no line
-/// by the same rule: a direction is poison where its length is exactly zero,
-/// and one whose length reaches zero over a box is unbounded, and so are its
-/// meetings.
+/// reaches zero, at some members or, as in a face that slides or turns, at
+/// each of them by an identity its enclosure does not show, reads unbounded
+/// and is left undecided. An edge with no direction at its midpoint offers
+/// no line by the same rule: a direction is poison where its length is
+/// exactly zero, and one whose length reaches zero over a box is unbounded,
+/// and so are its meetings.
 ///
-/// Spiric and spline carriers yield
-/// no meetings, so a face whose nearest boundary along every such line
-/// is one of them offers none; so does an edge with no certified
-/// carrier.
+/// Spiric and spline carriers yield no meetings, so a face whose nearest
+/// boundary along every such line is one of them offers none; so does an
+/// edge with no certified carrier.
 fn across_edges<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
@@ -1283,17 +1282,17 @@ mod rung_three_rows {
     }
 
     /// **A line that runs along another edge at some members alone leaves the
-    /// search open**, and one that does so throughout proposes nothing. In
-    /// the quadrilateral `(0,0) (1,0) (1+p,1) (0,1)` the line in from the
-    /// first side runs along the second at `p = 0`; in the square that slides
-    /// by `p` each such line does at every `p`. A direction whose length
+    /// search open**, and one that does so with no parameter in it proposes
+    /// nothing. In the quadrilateral `(0,0) (1,0) (1+p,1) (0,1)` the line in
+    /// from the first side runs along the second at `p = 0`; at the unit
+    /// square's corners each such line runs along its neighbour. A direction whose length
     /// reaches zero over a box is no poison, so its lines are read too.
     #[test]
     fn a_line_parallel_at_some_members_alone_leaves_the_search_open() {
         use geom_core::{Interval, Real, Sym};
         let f = Sym::<Interval>::from_f64;
         assert!(open_over(|p, [x, y]| [f(x) + p * f(x * y), f(y)]));
-        assert!(!open_over(|p, [x, y]| [f(x) + p, f(y)]));
+        assert!(!open_over(|_, at| at.map(f)));
         let reaches_zero = Vec3::new(
             Interval::from_bounds(-1.0, 1.0),
             Interval::zero(),

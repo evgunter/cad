@@ -1,7 +1,7 @@
 ---
-id: a-line-in-from-an-edge-of-a-turned-face-is-left-open-by-the-side-it-runs-along
+id: a-line-in-from-an-edge-of-a-moved-face-is-left-open-by-the-side-it-runs-along
 kind: issue
-title: A line in from an edge of a turned face is left open by the side it runs along
+title: A line in from an edge of a moved face is left open by the side it runs along
 status: open
 opened: 2026-12-25
 priority: P2
@@ -9,10 +9,10 @@ cost: E
 ---
 
 `stands::across_edges` proposes points inside a face from where the line in from
-each edge meets the other edges. In a square turned by a parameter the line in
-from one side runs along the next at every member. The sine between them is an
-identity's zero, but over a box it is no exact zero, so the meeting is unbounded
-and is left undecided. At `f64` it is no number, and proposes nothing. The
+each edge meets the other edges. In a square that a parameter slides or turns,
+the line in from one side runs along the next at every member. The sine between
+them is an identity's zero, but its enclosure over a box is no exact zero, so
+the meeting is unbounded and is left undecided. At `f64` it is no number, and proposes nothing. The
 search is then left open where it need not be: a leaf that the search's answer
 hangs on splits without end.
 
