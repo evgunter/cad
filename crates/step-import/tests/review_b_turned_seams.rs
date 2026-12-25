@@ -657,9 +657,8 @@ fn a_piece_that_a_cut_leaves_does_not_turn() {
             let (r, t) = (rng.within(0.6, 1.4), rng.within(-1.2, 1.2));
             let jag = if rng.unit() < 0.5 { 1.0 } else { 0.0 };
             let bulged = rng.unit() < 0.5;
-            let section = vec![arcs(&mut rng, 3, r, t, jag, bulged)];
-            arcs(&mut rng, 4, 1.0, 0.0, 0.0, false);
-            section
+            let hole = arcs(&mut rng, 3, r, t, jag, bulged);
+            vec![arcs(&mut rng, 4, 5.0, 0.1, 0.0, true), hole]
         })
         .collect();
     let places = stacked_at(&[0.0, 1.3, 3.0]);
