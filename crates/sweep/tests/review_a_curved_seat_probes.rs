@@ -425,7 +425,11 @@ fn p8_time() {
         let t = std::time::Instant::now();
         let two = assembled(std::iter::once(plate).chain(pins)).unwrap();
         let built = t.elapsed();
-        let bar = finished(brick::<f64>((-1.0, l + 1.0), (-1.0, l + 1.0), (1.4, 1.45), tol()));
+        let bar = union_of(&[
+            [(-1.0, l + 1.0), (-1.0, l + 1.0), (1.4, 1.45)],
+            [(-1.0, -0.5), (-1.0, l + 1.0), (0.4, 1.45)],
+            [(-1.0, 0.05), (0.2, l - 0.2), (0.4, 0.6)],
+        ]);
         let t = std::time::Instant::now();
         let r = op(BooleanOp::Union, &two, &bar);
         let what = match &r {
@@ -434,5 +438,227 @@ fn p8_time() {
             Err(e) => format!("{:?}: {}", e.kind(), e.to_string().chars().take(160).collect::<String>()),
         };
         println!("TIME n {} faces {} operand {:.2?} op {:.2?} {what}", n * n, two.faces().count(), built, t.elapsed());
+    }
+}
+
+/// The union of bricks, each its spans along the axes.
+fn union_of(bricks: &[[(f64, f64); 3]]) -> AtRestBody<f64> {
+    let mut parts = bricks.iter().map(|&[x, y, z]| finished(brick::<f64>(x, y, z, tol())));
+    let first = parts.next().unwrap();
+    parts.fold(first, |all, part| match op(BooleanOp::Union, &all, &part) {
+        Ok(BooleanResult::Body(b)) => b.body,
+        _ => panic!("the clamp"),
+    })
+}
+
+/// A word for one op, and its body.
+fn told(r: Result<BooleanResult<f64>, topo::BooleanError>) -> (String, Option<AtRestBody<f64>>) {
+    match r {
+        Ok(BooleanResult::Body(b)) => {
+            let n = n_findings(&b.body);
+            (format!("Ok({} solids, {n} findings)", b.body.solids().count()), Some(b.body))
+        }
+        Ok(BooleanResult::Empty) => ("Empty".into(), None),
+        Err(e) => (format!("{:?}: {}", e.kind(), e.to_string().chars().take(330).collect::<String>()), None),
+    }
+}
+
+/// Every seat, with a clamp from the inner piece round to the outer.
+fn seats() -> Vec<(&'static str, [Body<f64>; 2], AtRestBody<f64>, AtRestBody<f64>)> {
+    let y = (-0.1, 0.1);
+    let clamp = |x0: f64| union_of(&[[(x0, 3.5), y, (0.05, 0.15)], [(3.0, 3.5), y, (-0.9, 0.15)], [(1.7, 3.5), y, (-0.9, -0.7)]]);
+    let knob = |x0: f64| finished(brick::<f64>((x0, 3.5), y, (0.05, 0.15), tol()));
+    let bowl = || rev(&[(0.0, -2.0, 0.0), (2.0, -2.0, 0.0), (2.0, 0.0, 0.0), (1.0, 0.0, -Q), (0.0, -1.0, 0.0)], None, 0.0);
+    let groove = || rev(&[(0.0, -1.0, 0.0), (2.0, -1.0, 0.0), (2.0, 0.0, 0.0), (1.3, 0.0, -1.0), (0.7, 0.0, 0.0), (0.0, 0.0, 0.0)], None, 0.0);
+    let sink = || rev(&[(0.0, -1.0, 0.0), (2.0, -1.0, 0.0), (2.0, 0.0, 0.0), (0.8, 0.0, 0.0), (0.2, -0.6, 0.0), (0.0, -0.6, 0.0)], None, 0.0);
+    // Its meridian cut off the groove's rims.
+    let ring = |a: f64| rev(&[(1.0 - 0.3 * a.cos(), -0.3 * a.sin(), 1.0), (1.0 + 0.3 * a.cos(), 0.3 * a.sin(), 1.0)], None, 0.5);
+    let y2 = (1.9, 2.1);
+    let post = |foot: f64| union_of(&[[(1.9, 2.1), y2, (foot, 1.8)], [(1.9, 5.0), y2, (1.6, 1.8)], [(4.5, 5.0), y2, (0.4, 1.8)], [(3.5, 5.0), y2, (0.4, 0.6)]]);
+    let post_knob = |foot: f64| finished(brick::<f64>((1.9, 2.1), y2, (foot, 1.8), tol()));
+    let bore = || bored_block_of_arcs(2, 4.0, 1.0, 1.0, tol());
+    let pin = |r: f64, z: f64, h: f64| moved(&cylinder_of_arcs_at(3, r, Point2::new(2.0, 2.0), z, h, tol()), Z, 0.4, Point3::new(2.0, 2.0, 0.0), NIL);
+    let rot = |b: Body<f64>| moved(&b, Z, 0.4, O, NIL);
+    vec![
+        ("ball in bowl", [bowl(), rot(ball_poled_z(1.0, NIL, tol()))], clamp(0.0), knob(0.0)),
+        ("ball tilted in bowl", [bowl(), ball_poled(1.0, NIL, Vec3::new(1.0, 0.3, 0.2), tol())], clamp(0.0), knob(0.0)),
+        ("ring in groove", [groove(), rev(&[(0.7, 0.0, 1.0), (1.3, 0.0, 1.0)], None, 0.5)], clamp(1.0), knob(1.0)),
+        ("turned ring in groove", [groove(), ring(0.5)], clamp(1.0), knob(1.0)),
+        ("cone in sink", [sink(), rev(&[(0.0, -0.5, 0.0), (0.3, -0.5, 0.0), (1.0, 0.2, 0.0), (0.0, 0.2, 0.0)], None, 0.4)], clamp(0.0), knob(0.0)),
+        ("flush cone in sink", [sink(), rev(&[(0.0, -0.5, 0.0), (0.3, -0.5, 0.0), (0.8, 0.0, 0.0), (0.0, 0.0, 0.0)], None, 0.4)], union_of(&[[(-0.1, 0.1), y, (-0.3, 0.3)], [(-0.1, 3.5), y, (0.2, 0.3)], [(3.0, 3.5), y, (-0.9, 0.3)], [(1.7, 3.5), y, (-0.9, -0.7)]]), finished(brick::<f64>((-0.1, 0.1), y, (-0.3, 0.3), tol()))),
+        ("pin", [bore(), pin(1.0, -0.5, 2.0)], post(1.2), post_knob(1.2)),
+        ("flush pin", [bore(), pin(1.0, 0.0, 1.0)], post(0.5), post_knob(0.5)),
+        ("pin half down", [bore(), pin(1.0, 0.5, 1.0)], post(1.2), post_knob(1.2)),
+        ("coin turned 3 eps", [bore(), moved(&pin(1.0, 0.45, 0.1), X, 3.0 * tol().eps(), Point3::new(2.0, 2.0, 0.5), NIL)], post(0.5), post_knob(0.5)),
+    ]
+}
+
+/// What the refusal offers, over every kind of seat.
+#[test]
+fn p9_recourse() {
+    let wide = finished(brick::<f64>((-9.0, 9.0), (-9.0, 9.0), (-9.0, 9.0), tol()));
+    for (what, [a, b], clamp, knob) in seats() {
+        let two = assembled([a.clone(), b.clone()]).unwrap();
+        for (k, name, x) in [(BooleanOp::Union, "union", &clamp), (BooleanOp::Subtract, "cut", &wide)] {
+            println!("REC {what}, {name} both: {}", told(op(k, x, &two)).0);
+            for (which, p, q) in [("block first", &a, &b), ("pin first", &b, &a)] {
+                let (one, body) = told(op(k, x, &finished(p.clone())));
+                let then = body.map_or("-".into(), |o| told(op(k, &o, &finished(q.clone()))).0);
+                println!("REC   {what}, {name} {which}: {one} then {then}");
+            }
+        }
+        println!("REC   {what}, off one: {}", told(op(BooleanOp::Union, &two, &knob)).0);
+        println!("REC   {what}, meet: {} / {}", told(op(BooleanOp::Intersect, &two, &wide)).0, told(op(BooleanOp::Intersect, &two, &clamp)).0);
+        // The operand the other way: a cut of the two by what does not join.
+        println!("REC   {what}, two less clamp: {}", told(op(BooleanOp::Subtract, &two, &clamp)).0);
+    }
+}
+
+/// Routes: a mirrored, moved or grown operand, the n-ary door.
+#[test]
+fn p10_routes() {
+    let wide = finished(brick::<f64>((-9.0, 9.0), (-9.0, 9.0), (-9.0, 9.0), tol()));
+    for (what, pieces, clamp, _) in seats() {
+        let mut both = pieces[0].clone();
+        topo::graft_disjoint_all_keyed(&mut both, &pieces[1]).unwrap();
+        let keep = |b: Body<f64>| topo::finish_assembled(Assembled::of_solids(b), tol()).map(|c| c.body);
+        let plane = geom_core::Reflection::across(O, Vec3::new(0.3, 1.0, 0.0), tol()).unwrap();
+        let mirrored = topo::mirror_body(&both, &plane, tol()).unwrap();
+        // One piece mirrored alone: its senses are the mirror's.
+        let half = topo::mirror_body(&pieces[1], &geom_core::Reflection::across(O, Vec3::new(0.0, 1.0, 0.0), tol()).unwrap(), tol()).unwrap();
+        let half = if what.contains("pin") || what.contains("coin") { moved(&half, Z, 0.0, O, Vec3::new(0.0, 4.0, 0.0)) } else { half };
+        for (route, body) in [
+            ("mirrored", keep(mirrored)),
+            ("one mirrored", assembled([pieces[0].clone(), half]).map_err(|_| unreachable!())),
+            ("moved", keep(moved(&both, Vec3::new(0.3, 0.2, 0.9), 0.77, O, Vec3::new(0.1, 0.2, 0.3)))),
+        ] {
+            let Ok(two) = body else { println!("ROUTE {what} {route}: no operand"); continue };
+            println!("ROUTE {what} {route}: {}", told(op(BooleanOp::Subtract, &wide, &two)).0);
+        }
+        let two = keep(both).unwrap();
+        // The operand as a result: a far knob united in.
+        let far = finished(brick::<f64>((5.0, 6.0), (5.0, 6.0), (0.0, 1.0), tol()));
+        if let (_, Some(grown)) = told(op(BooleanOp::Union, &two, &far)) {
+            println!("ROUTE {what} a result: {}", told(op(BooleanOp::Subtract, &wide, &grown)).0);
+        } else {
+            println!("ROUTE {what} a result: the far union does not build");
+        }
+        // The n-ary door, the clamp cut in two members.
+        let m = [&clamp, &far, &two];
+        for order in [[0, 1, 2], [2, 1, 0]] {
+            let members: Vec<_> = order.iter().enumerate().map(|(rank, &i)| topo::NaryMember::<'_, f64> { body: m[i], rank: rank as u32 }).collect();
+            let run = topo::nary_boolean(topo::NaryOp::Union, &members, SweepStrategy::Realized, tol());
+            println!("ROUTE {what} nary {order:?}: {}", format!("{:?}", run.end).chars().take(260).collect::<String>());
+        }
+    }
+}
+
+/// A pie of the circle of radius `r` about `(c, 0)` from angle `a` to `b`
+/// (`inner`), or the ring sector outside it, `t` thick: a meridian.
+fn arc_meridian(inner: bool, c: f64, r: f64, (a, b): (f64, f64), t: f64) -> Vec<(f64, f64, f64)> {
+    let at = |q: f64, w: f64| (c + q * w.cos(), q * w.sin());
+    let m = (a + b) / 2.0;
+    let g = ((b - a) / 8.0).tan();
+    let (p, q, s) = (at(r, a), at(r, m), at(r, b));
+    if inner && c == 0.0 {
+        let (x, y, z) = (at(r - t, a), at(r - t, m), at(r - t, b));
+        vec![(p.0, p.1, g), (q.0, q.1, g), (s.0, s.1, 0.0), (z.0, z.1, -g), (y.0, y.1, -g), (x.0, x.1, 0.0)]
+    } else if inner {
+        vec![(p.0, p.1, g), (q.0, q.1, g), (s.0, s.1, 0.0), (c, 0.0, 0.0)]
+    } else {
+        let (x, y, z) = (at(r + t, a), at(r + t, m), at(r + t, b));
+        vec![(x.0, x.1, g), (y.0, y.1, g), (z.0, z.1, 0.0), (s.0, s.1, -g), (q.0, q.1, -g), (p.0, p.1, 0.0)]
+    }
+}
+
+/// **Zones of one sphere and one torus in one frame**, where the region
+/// door has one chart to read them in. The inner zone's seam is cut away, so
+/// no edge of the two coincides.
+#[test]
+fn p11_one_frame() {
+    let slot = finished(brick::<f64>((0.0, 4.0), (-4.0, 4.0), (-3.0, 3.0), tol()));
+    let mut torus: Vec<((f64, f64), (f64, f64))> = vec![];
+    let mut sphere: Vec<((f64, f64), (f64, f64))> = vec![];
+    for a in [-1.2, -0.6, 0.0, 0.5] {
+        for w in [0.3, 0.6] {
+            for c in [-1.3, -0.4, 0.2, 0.7] {
+                sphere.push(((a, a + w), (c, c + 0.5)));
+            }
+        }
+    }
+    for a in [0.1, 1.3, 2.9, 4.4, 5.9] {
+        for w in [0.4, 2.5, 5.0] {
+            for c in [0.3, 2.0, 3.6] {
+                torus.push(((a, a + w), (c, c + 2.0)));
+                torus.push(((a, a + w), (c, c + 5.5)));
+            }
+        }
+    }
+    for (kind, c, r, list) in [("sphere", 0.0, 1.0, sphere), ("torus", 2.0, 0.8, torus)] {
+        for (i, o) in list {
+            let shared = [-1.0, 0.0, 1.0].iter().map(|k| i.1.min(o.1 + k * TAU) - i.0.max(o.0 + k * TAU)).fold(-9.0, f64::max);
+            let name = format!("{kind} zone {i:.2?} on {o:.2?}");
+            let build = |inner, z| std::panic::catch_unwind(|| rev(&arc_meridian(inner, c, r, z, 0.4), None, 0.0));
+            let (Ok(p), Ok(q)) = (build(true, i), build(false, o)) else { println!("ROW {name}: not drawn"); continue };
+            let Ok(p) = topo::finish(Built::of(p), tol()) else { println!("ROW {name}: not finished"); continue };
+            let p = match op(BooleanOp::Subtract, &p, &slot) {
+                Ok(BooleanResult::Body(p)) => p,
+                Ok(_) => continue,
+                Err(e) => {
+                    println!("ROW {name}: no slot {}", e.to_string().chars().take(200).collect::<String>());
+                    continue;
+                }
+            };
+            row(&name, Some(shared > 1e-3), [p.body.into_body(), q]);
+        }
+    }
+}
+
+/// **Two kinds on each other inside the band**: a thin washer cut from a
+/// slow cone, in a round bore, and a thin coin of a cylinder in a slow
+/// cone's hole. The wall leaves the other by `s h / 2` at most.
+#[test]
+fn p12_two_kinds() {
+    let e = tol().eps();
+    for s in [1e-5, 1e-6] {
+        for gap in [0.1, 0.5, 5.0] {
+            let h = 2.0 * gap * e / s;
+            if h > 0.5 || h < 1e4 * e {
+                continue;
+            }
+            let built = std::panic::catch_unwind(|| {
+                let long = finished(rev(&[(0.0, 0.0, 0.0), (1.0 - s / 2.0, 0.0, 0.0), (1.0 + s / 2.0, 1.0, 0.0), (0.0, 1.0, 0.0)], None, 0.4));
+                let slab = finished(brick::<f64>((-3.0, 3.0), (-3.0, 3.0), (0.5 - h / 2.0, 0.5 + h / 2.0), tol()));
+                match op(BooleanOp::Intersect, &long, &slab) {
+                    Ok(BooleanResult::Body(b)) => b.body.into_body(),
+                    Ok(_) => panic!("empty"),
+                    Err(e) => panic!("{e}"),
+                }
+            });
+            let Ok(washer) = built else { println!("ROW cone washer s {s} gap {gap}: not built"); continue };
+            let kinds: Vec<_> = washer.faces().map(|(f, _)| washer.face_surface(f).unwrap().kind()).collect();
+            row(&format!("cone washer s {s} h {h:.1e} within {gap} eps of a bore {kinds:?}"), (gap < 1.0).then_some(true),
+                [bored_block_of_arcs(2, 4.0, 1.0, 1.0, tol()), moved(&washer, Z, 0.0, O, Vec3::new(2.0, 2.0, 0.0))]);
+            let sink = round_block(&[(1.0 - s / 2.0, 0.0, 0.0), (3.0, 0.0, 0.0), (3.0, 1.0, 0.0), (1.0 + s / 2.0, 1.0, 0.0)]);
+            let coin = cylinder_of_arcs_at(3, 1.0, Point2::new(0.0, 0.0), 0.5 - h / 2.0, h, tol());
+            row(&format!("coin h {h:.1e} within {gap} eps of a cone's hole s {s}"), (gap < 1.0).then_some(true), [sink, moved(&coin, Z, 0.4, O, NIL)]);
+        }
+    }
+}
+
+/// **A flat seat**: a long narrow bar on another, turned by `k eps` about
+/// their length, so no point of the seat stands more than `0.04 k eps` off.
+#[test]
+fn p13_long_flat_seat() {
+    let e = tol().eps();
+    let y = (0.0, 0.02);
+    for k in [0.0, 1.0, 2.0, 5.0, 10.0, 20.0] {
+        let low = brick::<f64>((-4.0, 4.0), (-0.05, 0.05), (-1.0, 0.0), tol());
+        let top = moved(&brick::<f64>((-3.9, 3.9), (-0.04, 0.04), (0.0, 1.0), tol()), X, k * e, O, NIL);
+        row(&format!("bar on bar turned {k} eps, off by {:.2} eps", 0.04 * k), Some(true), [low.clone(), top.clone()]);
+        if let Ok(two) = assembled([low, top]) {
+            let c = union_of(&[[(4.5, 5.0), y, (-0.6, 0.6)], [(3.5, 5.0), y, (0.4, 0.6)], [(3.5, 5.0), y, (-0.6, -0.4)]]);
+            println!("FLAT turned {k} eps: operand {} | union with a clamp: {}", n_findings(&two), told(op(BooleanOp::Union, &two, &c)).0);
+        }
     }
 }
