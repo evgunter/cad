@@ -2018,8 +2018,9 @@ failure-output = "immediate-final"
 #           editor-core::all a_corpus_variable_moved_alone_certifies_interval (three rows)
 # Two bodies side by side on one plane, driven over two boxes of 16 leaves:
 #   46 s    editor-core::all two_bodies_on_one_plane_that_never_touch_are_never_glued::two_bodies_that_never_touch_are_never_glued
-# and over ten boxes, each certified leaf's members rebuilt:
-#   TIME    editor-core::all review_10503_members::no_leaf_certifies_past_the_slide_at_which_the_boxes_part
+# and over ten boxes, each certified leaf's members rebuilt (local, opt 0,
+# two tests at a time):
+#  122 s    editor-core::all review_10503_members::no_leaf_certifies_past_the_slide_at_which_the_boxes_part
 # The lane-parity rows, one per corpus document, each its witness and
 # its replay on the zero-width box at the drive's symbolic lane (local,
 # opt 1, two threads: 0.2 s to 53 s each, the tour's die the 53 s; 80 s
