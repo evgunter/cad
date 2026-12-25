@@ -446,6 +446,10 @@ pub fn ray_crossings<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCr
 /// The halvings of a run a piece's taken crossing is searched past a
 /// refusal over ([`taken_over`]): enough to close a run of the session
 /// box to well under the band.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// all of them run, and the longest prefix they reach a reading at is the
+/// one the crossing is taken from.
 const TAKEN_HALVINGS: u32 = 64;
 
 /// **The crossings a piece reads up to the one it takes, and no

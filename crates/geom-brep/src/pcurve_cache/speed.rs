@@ -527,6 +527,10 @@ const HALVE_PAST: f64 = 2.0;
 /// stands. A part that reaches the axis at a point costs a few
 /// restrictions a level; one that stays wide however it is halved doubles
 /// a level, which [`PART_RESTRICTIONS`] ends.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a part read as it stands has a looser speed, and the mesh counts an
+/// edge's chords by it.
 const HALVING_DEPTH: u32 = 20;
 
 /// How many restrictions one part may cost before the rest of it is read
@@ -538,6 +542,9 @@ const HALVING_DEPTH: u32 = 20;
 /// when the budget ends: its meridian box holds the core point). The
 /// budget guards a part that stays wide however it is halved, whose
 /// count doubles per level.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// what is left is read looser, as at [`HALVING_DEPTH`].
 const PART_RESTRICTIONS: usize = 512;
 
 /// The stretches of one part of a net (inside one knot span, inside one

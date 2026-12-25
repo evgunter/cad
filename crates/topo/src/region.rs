@@ -1300,7 +1300,7 @@ pub(crate) trait Legs<T: Decide>: Region<T> {
     /// edge's offset from the plane: anywhere on an edge parallel to it,
     /// and beside a ruling leg a line edge's at its two ends and at the two
     /// ends of its stretch along the leg; and a circle edge's distance from a
-    /// round leg, less the band ([`Course::clear_of`]).
+    /// round leg, on the band padded by its own top ([`Course::clear_of`]).
     const COMPONENT: Self::Row;
 
     /// The lever of the closest crossing's sine.
@@ -1818,7 +1818,9 @@ impl<T: Decide> Course<T> for Round<T> {
 
     /// A circle edge about the leg's own axis, by the distance between the
     /// two circles ([`circles_apart`]), whatever `end` the leg has: clear past
-    /// twice the band.
+    /// twice the band. The distance is the margin, and the band is padded by
+    /// its own top ([`Band::padded`]), as far as the edge may stand off the
+    /// surface, so the margin scales with the model.
     ///
     /// A leg's plane cannot say it by a torus's top or bottom circle: there
     /// a parallel well off another lies in its plane to second order, and
@@ -1843,11 +1845,11 @@ impl<T: Decide> Course<T> for Round<T> {
         let Places::Round(leg) = self.values() else {
             unreachable!("a round leg's places are round")
         };
-        // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a band: its top, what
-        // the edge may stand off the surface
-        let off = <T::Value as geom_core::Real>::from_f64(band.escalate());
-        let aside = circles_apart(&leg, edge) - off;
-        decided_clear(|| matches!(decide(row, Margin::of(aside), band), Ok(Sign::Positive)))
+        let Ok(padded) = band.padded(band.escalate()) else {
+            return false;
+        };
+        let apart = circles_apart(&leg, edge);
+        decided_clear(|| matches!(decide(row, Margin::of(apart), padded), Ok(Sign::Positive)))
     }
 }
 
