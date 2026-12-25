@@ -219,7 +219,19 @@ fn fuzz(count: u64, k: usize, degree: usize, tag: &str) {
                         let p = &b.section_params;
                         p.iter().map(|x| (x - p[0]) / (p[k - 1] - p[0])).collect()
                     }
-                    Err(_) => z.iter().map(|x| x / z[k - 1]).collect(),
+                    Err(_) => {
+                        // The walls' own stations, off the same skin.
+                        let loops: Vec<_> = sections.iter().map(|s| vec![polygon(s)]).collect();
+                        let b = sweep::test_support::loft_body_unparted::<f64>(
+                            &loops,
+                            &stacked_at(&z),
+                            degree,
+                            Tol::witness(),
+                        )
+                        .unwrap();
+                        let p = &b.section_params;
+                        p.iter().map(|x| (x - p[0]) / (p[k - 1] - p[0])).collect()
+                    }
                 }
             }
         };
@@ -332,6 +344,10 @@ fn fuzz(count: u64, k: usize, degree: usize, tag: &str) {
                     );
                     if let Err(e2) = &out {
                         let again = matches!(e2, LoftError::Skin(SkinError::Match(MatchError::WallsFold { sections: p2, .. })) if p2 != pair);
+                        println!(
+                            "[{tag}] OFFER MOVES seed {seed}: {pair:?} join {to} then {}",
+                            short(e2)
+                        );
                         if k == 2 || !again {
                             bad += 1;
                             println!("[{tag}] OFFER FAILS seed {seed}: {e:?} then {}", short(e2));
@@ -552,7 +568,7 @@ fn rb_elbows() {
         let tilt = rng.within(0.05, 1.5);
         let m = Affine3::rotation_about_axis(
             Point3::new(d * way.cos(), d * way.sin(), 0.0),
-            Vec3::new(way.sin(), -way.cos(), 0.0),
+            Vec3::new(-way.sin(), way.cos(), 0.0),
             tilt,
         );
         let world = |a: f64| {

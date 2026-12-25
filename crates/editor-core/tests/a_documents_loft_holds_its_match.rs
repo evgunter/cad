@@ -1674,7 +1674,7 @@ fn rb_a_clockwise_base_reads_right() {
         let (doc, loft) = insert(doc, lofted(a, b, 10.0, Match::InOrder));
         let ev = run(&doc, &EvalOptions::default());
         match ev.node_error(loft) {
-            Some(e) => println!("[cw] {phase}: {} / {:?}", e.spoken(&doc, &ev), e.kind),
+            Some(e) => println!("[cw] {phase}: {}", e.spoken(&doc, &ev)),
             None => println!("[cw] {phase}: builds"),
         }
     }
@@ -1701,7 +1701,7 @@ fn rb_names_of_twice_turned_seams() {
             Node::Loft {
                 first: a.into(),
                 first_id: None,
-                then: vec![up(b, 10.0), up(c, 10.0)],
+                then: vec![up(b, 10.0), up(c, 20.0)],
                 matching: Match::InOrder,
                 v_degree: Formula::count(degree),
             },
