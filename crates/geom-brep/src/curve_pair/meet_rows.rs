@@ -3984,6 +3984,44 @@ fn a_distance_a_sixth_past_the_escalation_is_apart() {
     }
 }
 
+/// **Where the box is what is wide, the walk stops**
+/// ([`super::apart_past_ends`]): a quarter turn and the straight run it is
+/// tangent to, `r = 0.2 ± half`, from the end they share. At a point they
+/// stand apart past it. Over a box, points of the two far closer to the end
+/// than `half` read nearer and farther than the band allows, however the
+/// spans are cut. Red with the halving going on there: neither walk runs
+/// out in any time a suite has.
+#[test]
+fn a_walk_over_a_box_that_no_cut_can_read_stops() {
+    use super::SpanEnd::Start;
+    use geom_core::{Interval, Real};
+    let exact = |x: f64| Interval::from_bounds(x, x);
+    let read = |half: f64| {
+        let r = Interval::from_bounds(0.2 - half, 0.2 + half);
+        let zero = exact(0.0);
+        let up = Vec3::new(zero, zero, exact(1.0));
+        let round = Curve3::circle(
+            Point3::new(zero, r, zero),
+            up,
+            geom_core::Size::fixture(r),
+            Vec3::unit_x(),
+        );
+        let straight = Curve3::Line(geom::Line {
+            origin: Point3::new(zero, zero, zero),
+            dir: geom_core::UnitVec3::squared(Vec3::unit_x()),
+        });
+        let (from, to) = (-Interval::pi() / exact(2.0), zero);
+        let (a, b) = (
+            Span::new(&round, (from, to)),
+            Span::new(&straight, (zero, exact(1.0))),
+        );
+        super::apart_past_ends(&a, &b, &[(Start, Start)], up, band())
+    };
+    for half in [1e-6, 1e-4, 1e-3] {
+        assert!(!read(half), "±{half:e}");
+    }
+}
+
 /// **A walk past its budget shows nothing**: two circles about one centre a
 /// fifth past the escalation apart, along a radian of them. A piece clears
 /// there only where it is no longer than `√(8·0.2e)`, some eight thousand to

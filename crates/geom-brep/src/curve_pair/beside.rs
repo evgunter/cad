@@ -42,7 +42,7 @@
 //! left on, neither a crossing by the band.
 
 use geom::CurveKind;
-use geom_core::bisect::{Step, bisect, reach};
+use geom_core::bisect::{Budget, Step, bisect, bisect_within, reach};
 use geom_core::k_stats::{Ended, read_in_turn};
 use geom_core::{Band, Margin, Point3, Sign, Vec3};
 
@@ -66,6 +66,8 @@ geom_core::decisions! {
         /// A piece keeps to its side or stands far, whichever reading
         /// answers.
         Kept,
+        /// Two points stand nearer or farther than the band, by the box.
+        BoxWide,
     }
 }
 
@@ -73,6 +75,9 @@ geom_core::decisions! {
 /// pieces beside it have to be read clear in (module docs). A piece is cut
 /// down to a quarter of it.
 const SPARE: geom_core::Lit = geom_core::lit!(0.0625);
+
+/// The parts of the other span that one span's reading reads in all.
+const PAIR_BUDGET: usize = 1 << 16;
 
 /// **Whether `a` and `b` stand more than the band's escalation apart but
 /// beside the ends they share** (module docs), `ends` naming each shared
@@ -108,13 +113,13 @@ fn past_ends<T: geom::StoresFoot>(
     let (t0, t1) = a.params();
     let spare = band.escalate_width().at::<T>() * T::lit(SPARE);
     let floor = spare * T::from_f64(0.25);
-    let clear = |t: T, by: T| {
-        let q = a.carrier().eval(t);
-        point_clear(b, q, by, band)
-    };
-    let bare = |(t, shared): (T, bool)| !shared && !clear(t, T::zero());
-    if [t0, t1].into_iter().zip(shared).any(bare) {
-        return false;
+    // One wall for every walk below: each piece of `a` reads `b` in pieces.
+    let mut budget = Budget::new(PAIR_BUDGET);
+    for (t, shared) in [t0, t1].into_iter().zip(shared) {
+        let q = || a.carrier().eval(t);
+        if !shared && point_clear(b, q(), T::zero(), band, &mut budget) != Shown::Clear {
+            return false;
+        }
     }
     // A piece is a pair of shares of the span: a cut taken of the piece's own
     // parameters would double an enclosure's width at each level.
@@ -123,23 +128,33 @@ fn past_ends<T: geom::StoresFoot>(
     let walk = bisect([whole], |((l, r), held): ((T, T), [bool; 2])| {
         let run = (at(l), at(r));
         let piece = Piece::new(a, run);
-        if clear_of(&piece, b, normal, band) {
+        if clear_of(&piece, b, normal, band, &mut budget) == Shown::Clear {
             return Step::Settled;
         }
         let cut = |s: T| {
             let [at_l, at_r] = held;
             Step::Halve([((l, s), [at_l, false]), ((s, r), [false, at_r])])
         };
-        let past = SPLITS
-            .iter()
-            .map(|&share| l + (r - l) * T::lit(share))
-            .find(|&s| clear(at(s), spare));
+        let mut past = None;
+        for share in SPLITS {
+            let s = l + (r - l) * T::lit(share);
+            match point_clear(b, a.carrier().eval(at(s)), spare, band, &mut budget) {
+                Shown::Clear => {
+                    past = Some(s);
+                    break;
+                }
+                // The point is in no end's stretch, and stays in a piece
+                // that is not one however this is cut.
+                Shown::BoxWide if held == [false, false] => return Step::Stop(()),
+                Shown::BoxWide | Shown::Not => {}
+            }
+        }
         match (past, held) {
             (Some(s), _) => cut(s),
             (None, [true, false] | [false, true])
                 if [normal, -normal]
                     .into_iter()
-                    .any(|up| keeps_a_side(a, run, b, up, band)) =>
+                    .any(|up| keeps_a_side(a, run, b, up, band, &mut budget)) =>
             {
                 Step::Settled
             }
@@ -248,44 +263,108 @@ impl<T: geom::StoresFoot> Piece<T> {
     }
 }
 
+/// What a walk over the other span shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Shown {
+    /// Every part of it reads clear.
+    Clear,
+    /// A part does not, and no cut can make it: two of the points read
+    /// stand nearer and farther than the band allows over the box itself
+    /// ([`box_wide`]).
+    BoxWide,
+    /// A part does not, at the length the walk stops at or at its budget.
+    Not,
+}
+
+impl Shown {
+    fn of(walk: &Result<Option<Self>, geom_core::bisect::Exhausted>) -> Self {
+        match walk {
+            Ok(None) => Self::Clear,
+            Ok(Some(open)) => *open,
+            Err(_) => Self::Not,
+        }
+    }
+}
+
+/// **Whether `gap`, read between two points alone, runs past both edges of
+/// the band**: what is wide is then the box. However the spans are cut the
+/// two points stand in some pair of pieces, whose bounds hold this gap, so
+/// halving is spent for nothing and the walk stops.
+///
+/// Stopping is sound whatever this answers. The walks below only ever show
+/// two spans apart, and a walk that stops shows nothing: the leaf is left
+/// open and a narrower one asks again. At a point no gap is an enclosure,
+/// and this is never so.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: a gap is explored aside for whether to halve, and no answer is taken from it"
+)]
+fn box_wide<T: geom::StoresFoot>(gap: T, band: Band) -> bool {
+    let (read, _) = geom_core::k_stats::detached(|| {
+        geom_core::k_stats::decide(BesideRead::BoxWide, Margin::of(gap), band)
+    });
+    read.is_err_and(|cause| {
+        let cause = cause.erased();
+        cause.margin.kind() == geom_core::MarginKind::Enclosure
+            && !geom_core::ladder::in_band(&cause)
+    })
+}
+
 /// **Whether `b` reads `settled` all along**: it is halved until each part
-/// of it does, or is no longer than `floor` and does not.
+/// of it does, or is no longer than `floor` and does not, or is `open`
+/// however it is halved.
 fn all_along<T: geom::StoresFoot>(
     b: &Span<'_, T>,
     floor: T,
     settled: impl Fn(&Piece<T>) -> bool,
-) -> bool {
-    let walk = bisect([b.params()], |run| {
+    open: impl Fn(&Piece<T>) -> bool,
+    budget: &mut Budget,
+) -> Shown {
+    let walk = bisect_within([b.params()], budget, |run| {
         let part = Piece::new(b, run);
         if settled(&part) {
             Step::Settled
+        } else if open(&part) {
+            Step::Stop(Shown::BoxWide)
         } else if halves(part.reach, floor) {
             halved(run)
         } else {
-            Step::Stop(())
+            Step::Stop(Shown::Not)
         }
     });
-    matches!(walk, Ok(None))
+    Shown::of(&walk)
 }
 
 /// **Whether every point of `b` is more than `by` past the band from `q`**,
 /// read by balls about the middles of its parts, down to the zero band long. Each
 /// part's ball is as wide as the carrier runs on that part: at the slow end
 /// of a long ellipse the whole carrier's speed would spend the budget.
-fn point_clear<T: geom::StoresFoot>(b: &Span<'_, T>, q: Point3<T>, by: T, band: Band) -> bool {
+fn point_clear<T: geom::StoresFoot>(
+    b: &Span<'_, T>,
+    q: Point3<T>,
+    by: T,
+    band: Band,
+    budget: &mut Budget,
+) -> Shown {
     let floor = band.zero_width().at::<T>();
-    let walk = bisect([b.params()], |(l, r)| {
+    let walk = bisect_within([b.params()], budget, |(l, r)| {
         let part = stretch(b, (l, r));
-        let gap = (b.carrier().eval(geom::mid_param(l, r)) - q).norm() - part - by;
-        if any_past(BesideRead::Clear, [(BesideRead::Balls, &|| gap)], band) {
+        let gap = (b.carrier().eval(geom::mid_param(l, r)) - q).norm() - by;
+        if any_past(
+            BesideRead::Clear,
+            [(BesideRead::Balls, &|| gap - part)],
+            band,
+        ) {
             Step::Settled
+        } else if box_wide(gap, band) {
+            Step::Stop(Shown::BoxWide)
         } else if halves(part, floor) {
             halved((l, r))
         } else {
-            Step::Stop(())
+            Step::Stop(Shown::Not)
         }
     });
-    matches!(walk, Ok(None))
+    Shown::of(&walk)
 }
 
 /// The most metres a point of the run `(l, r)` of `span` lies from its
@@ -302,7 +381,7 @@ fn stretch<T: geom::StoresFoot>(span: &Span<'_, T>, (l, r): (T, T)) -> T {
 }
 
 /// The run `(l, r)` cut at its middle.
-fn halved<T: geom::StoresFoot>((l, r): (T, T)) -> Step<(T, T), ()> {
+fn halved<T: geom::StoresFoot, R>((l, r): (T, T)) -> Step<(T, T), R> {
     let m = geom::mid_param(l, r);
     Step::Halve([(l, m), (m, r)])
 }
@@ -315,8 +394,15 @@ fn clear_of<T: geom::StoresFoot>(
     b: &Span<'_, T>,
     plane: Vec3<T>,
     band: Band,
-) -> bool {
-    all_along(b, piece.reach, |part| piece.clear_of(part, plane, band))
+    budget: &mut Budget,
+) -> Shown {
+    all_along(
+        b,
+        piece.reach,
+        |part| piece.clear_of(part, plane, band),
+        |part| box_wide((piece.middle - part.middle).norm(), band),
+        budget,
+    )
 }
 
 /// **Whether the run `run` of `a` keeps to one side of `b`**, the one `b`
@@ -331,25 +417,29 @@ fn keeps_a_side<T: geom::StoresFoot>(
     b: &Span<'_, T>,
     up: Vec3<T>,
     band: Band,
+    budget: &mut Budget,
 ) -> bool {
     let e = band.escalate_width().at::<T>();
-    let kept = |piece: &Piece<T>| {
-        all_along(b, piece.reach, |part| {
+    let mut kept = |piece: &Piece<T>| {
+        let settled = |part: &Piece<T>| {
             let far = || (piece.middle - part.middle).norm() - piece.reach - part.reach - e;
             let side = || piece.over(part, part.left(up)) + e + e;
             let gaps: [(_, &dyn Fn() -> T); 2] =
                 [(BesideRead::Far, &far), (BesideRead::Side, &side)];
             any_past(BesideRead::Kept, gaps, band)
-        })
+        };
+        let open = |part: &Piece<T>| {
+            let way = piece.middle - part.middle;
+            box_wide(way.norm() - e, band) && box_wide(way.dot(part.left(up)) + e + e, band)
+        };
+        all_along(b, piece.reach, settled, open, budget)
     };
     let walk = bisect([run], |on_a| {
         let piece = Piece::new(a, on_a);
-        if kept(&piece) {
-            Step::Settled
-        } else if halves(piece.reach, e) {
-            halved(on_a)
-        } else {
-            Step::Stop(())
+        match kept(&piece) {
+            Shown::Clear => Step::Settled,
+            Shown::Not if halves(piece.reach, e) => halved(on_a),
+            Shown::Not | Shown::BoxWide => Step::Stop(()),
         }
     });
     matches!(walk, Ok(None))
