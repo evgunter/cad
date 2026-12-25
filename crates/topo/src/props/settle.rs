@@ -357,15 +357,31 @@ impl Open {
     }
 }
 
+/// **One end of a volume as a claim reads it**: a reading at the scalar,
+/// which keeps its expression, and how far past it the end lies, a bound,
+/// which joins the margin's allowance.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ClaimEnd<U> {
+    at: U,
+    past: f64,
+}
+
+impl<U> ClaimEnd<U> {
+    /// The end `past` beyond `at`: `NaN` for a refused enclosure's.
+    pub(crate) const fn new(at: U, past: f64) -> Self {
+        Self { at, past }
+    }
+}
+
 /// **A volume enclosure as a claim reads it**: its ends, and what a move
 /// of the boundary's points by less than ε changes the volume by
 /// ([`super::boundary_change`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ClaimReading<U> {
     /// The enclosure's lower end.
-    pub(crate) lo: U,
+    pub(crate) lo: ClaimEnd<U>,
     /// Its upper end.
-    pub(crate) hi: U,
+    pub(crate) hi: ClaimEnd<U>,
     /// What a move changes, from above, as this round measures the area.
     pub(crate) change: f64,
     /// The least that a later round could put [`Self::change`] at: the
@@ -580,13 +596,20 @@ fn relation_step<U: Decide>(
     tolerance: U,
     name: geom_core::Predicate,
 ) -> Step {
-    // How far a volume is on the claim's side of what it may reach.
-    let room = |volume: U| {
-        Margin::sign_of(match op {
-            RelOp::Le => (bound + tolerance) - volume,
-            RelOp::Ge => volume - (bound - tolerance),
-        })
+    // How far a volume is on the claim's side of what it may reach, less
+    // `less`: the end's bound and `less` are one allowance, their sum
+    // rounded by `round` to the side its reader needs.
+    let room = |end: ClaimEnd<U>, less: f64, round: fn(f64, f64) -> f64| {
+        let (measure, past) = match op {
+            RelOp::Le => ((bound + tolerance) - end.at, end.past),
+            RelOp::Ge => (end.at - (bound - tolerance), -end.past),
+        };
+        Margin::sign_of(measure).less(round(less, past))
     };
+    // A margin shown on the claim's side is charged from above, and one
+    // shown off it from below.
+    let above = geom_core::interval::add_up;
+    let below = |a: f64, b: f64| -geom_core::interval::add_up(-a, -b);
     let (worst, best) = match op {
         RelOp::Le => (read.hi, read.lo),
         RelOp::Ge => (read.lo, read.hi),
@@ -595,14 +618,14 @@ fn relation_step<U: Decide>(
         Err(cause) if cause.margin.is_invalid() => Some(*cause),
         _ => None,
     };
-    let holds = claim_sign(name, room(worst).less(read.change));
+    let holds = claim_sign(name, room(worst, read.change, above));
     if let Some(cause) = poisoned(&holds) {
         return Step::Poisoned(cause);
     }
     if reads(&holds, Sign::Positive) || reads(&holds, Sign::Zero) {
         return Step::Settled(true);
     }
-    let fails = claim_sign(name, room(best).less(-read.change));
+    let fails = claim_sign(name, room(best, -read.change, below));
     if let Some(cause) = poisoned(&fails) {
         return Step::Poisoned(cause);
     }
@@ -611,10 +634,10 @@ fn relation_step<U: Decide>(
     }
     let least = read.least_change;
     Step::Open(Open {
-        may_hold: !probe_reads(name, room(best).less(least), &[Sign::Negative]),
+        may_hold: !probe_reads(name, room(best, least, below), &[Sign::Negative]),
         may_fail: !probe_reads(
             name,
-            room(worst).less(-least),
+            room(worst, -least, above),
             &[Sign::Positive, Sign::Zero],
         ),
     })

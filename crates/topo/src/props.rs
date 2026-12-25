@@ -64,19 +64,30 @@ use crate::live::{AreaLoops, AreaMiss, CycleLoop, FaceView};
 use crate::shell::{ShellError, Shelled};
 use crate::validate::ValidationError;
 
+/// A volume and the surface area beside it: of a walk's closed-form faces,
+/// at the scalar, or of its quadrature faces, as enclosures.
+#[derive(Clone, Copy, Debug)]
+pub struct Mass<T> {
+    /// The signed volume by the divergence theorem (m³).
+    pub volume: T,
+    /// The surface area, a sum of unsigned face areas (m²).
+    pub surface_area: T,
+}
+
 /// Exact-B-rep integral properties of a body: the sum of its solids' own
 /// (DESIGN `[topology.amounts]`), so material or a wall that two solids
 /// share counts in both. The measure of the merged material is the union's.
 ///
-/// A face with a closed form contributes it, evaluated at the scalar;
-/// a curved-CUT face (M5 PR 11) contributes a **certified quadrature
-/// enclosure**, carried as the enclosure midpoint in
-/// `volume`/`surface_area` plus the summed half-widths in the `*_pad`
-/// fields, so the quadrature's brackets are `volume ± volume_pad` and
-/// `surface_area ± area_pad`.
+/// **A volume is a sum beside an enclosure.** A face with a closed form
+/// contributes it, evaluated at the scalar, to [`Self::closed`], which
+/// keeps its tangent and its expression; a face without one contributes a
+/// certified quadrature enclosure to [`Self::quadrature`]. A bound never
+/// becomes a `T` (`crates/geom-core/README.md`, DL5.2), so the two meet
+/// only in a decision ([`Round::certify`], a claim's) or in a report: the
+/// four `f64` fields, and [`Self::enclosure`].
 ///
-/// **A zero pad means every face took a closed form**, not that the value
-/// is exact (the pre-PR-11 behaviour, bit-identical). The value carries
+/// **No quadrature means every face took a closed form**, not that the value
+/// is exact. The value carries
 /// its closed forms' rounding and its sum's, which no pad states: a few
 /// ulps of the faces' flux terms where each face is read about its own
 /// geometry, and more where a face's closed form is levered by a carrier
@@ -85,108 +96,104 @@ use crate::validate::ValidationError;
 /// however small the body.
 ///
 /// **The rule for a reader:** at a scalar that rounds, a decision on a
-/// zero-pad value re-derives it (`certify_role`: the body's interval
+/// closed sum re-derives it (`certify_role`: the body's interval
 /// re-derivation), or decides on an enclosure of it. It never takes a
 /// zero pad as exactness. At a scalar whose sums are enclosures the value
 /// is itself an enclosure, and is read as one ([`Round::certify`]).
 #[derive(Clone, Copy, Debug)]
 pub struct MassProperties<T: Real> {
-    /// The **signed** enclosed volume by the divergence theorem —
-    /// positive for a correctly oriented (outward-normal) closed body;
-    /// a definitely negative value is orientation corruption (the
-    /// tier-3 +V invariant). For quadrature faces this is the
-    /// certified enclosure's midpoint; the bracket is `± volume_pad`.
-    pub volume: T,
-    /// The total surface area (a sum of unsigned face areas); for
-    /// quadrature faces the enclosure midpoint (bracket `± area_pad`).
-    pub surface_area: T,
-    /// Half-width of the quadrature's volume bracket (m³): the summed
-    /// half-widths of the certified quadrature enclosures; `0.0` when
-    /// every face took a closed form, which states nothing of the
-    /// value's rounding (the type's docs), so it certifies nothing there.
-    /// At a scalar whose sums are enclosures, check 7 reads the sum
-    /// with it ([`Round::certify`]).
+    /// The closed-form faces' sum, at the scalar. With no quadrature face
+    /// it is the whole volume and area: positive for a correctly oriented
+    /// (outward-normal) closed body; a definitely negative volume is
+    /// orientation corruption (the tier-3 +V invariant).
+    pub closed: Mass<T>,
+    /// The quadrature faces' certified enclosures summed; `None` where
+    /// every face took a closed form.
+    pub quadrature: Option<Mass<Interval>>,
+    /// The signed volume as a number to report (m³): each face's value,
+    /// or its enclosure's midpoint, summed in the walk's order. `NaN`
+    /// where an enclosure is refused.
+    pub volume: f64,
+    /// The total surface area as a number to report (m²), as `volume`.
+    pub surface_area: f64,
+    /// Half-width of the quadrature's volume bracket about `volume` (m³):
+    /// the summed half-widths of the certified quadrature enclosures;
+    /// `0.0` when every face took a closed form, which states nothing of
+    /// the value's rounding (the type's docs), nor of a closed sum's own
+    /// width at a scalar whose sums are enclosures.
     pub volume_pad: f64,
     /// Half-width of the quadrature's area bracket (m²), as `volume_pad`.
     pub area_pad: f64,
 }
 
-impl<T: Real> MassProperties<T> {
+impl<T: AtRestPolicy> MassProperties<T> {
+    /// The volume's bracket: the closed sum's own reading and the
+    /// quadrature's enclosure, added outward.
+    pub(crate) fn volume_bracket(&self) -> Interval {
+        beside(T::reported(self.closed.volume), self.quadrature.map(|q| q.volume))
+    }
+
+    /// The area's bracket, as [`Self::volume_bracket`].
+    pub(crate) fn area_bracket(&self) -> Interval {
+        beside(
+            T::reported(self.closed.surface_area),
+            self.quadrature.map(|q| q.surface_area),
+        )
+    }
+
     /// This certificate's volume BRACKET, and the surface area beside it
-    /// ([`VolumeEnclosure`]).
-    ///
-    /// # The ends are RECONSTRUCTED, and what that costs
-    ///
-    /// The stored form is a midpoint and a half-width
-    /// (`quad_lane::mid_pad`), the half-width rounded up from both of the
-    /// enclosure's ends, so `midpoint ± half-width` holds the enclosure.
-    /// What the ends here are worth then depends on the scalar's sums.
+    /// ([`VolumeEnclosure`]), for a report. What the ends are worth depends
+    /// on the scalar's sums.
     ///
     /// - **At a scalar whose sums are enclosures** (`Interval`,
-    ///   `Sym<Interval>`), the fold (`fold_runs`) is interval arithmetic,
-    ///   the pads and their sum and third are rounded up, and this
-    ///   reconstruction rounds outward: the ends are a certified
-    ///   enclosure of the faces' sum. **Check 7 reads them there**, as
-    ///   one value, their hull ([`Round::certify`]).
-    /// - **At a scalar that rounds** (`f64`), `volume` is the faces' flux
-    ///   terms summed round to nearest, so off by up to
+    ///   `Sym<Interval>`), the fold (`fold_runs`) is interval arithmetic:
+    ///   the ends are a certified enclosure of the faces' sum.
+    /// - **At a scalar that rounds** (`f64`), the closed sum is the faces'
+    ///   flux terms summed round to nearest, so off by up to
     ///   `≈ (n − 1)·u·Σ_f |flux_f| / 3` over `n` faces. That scales with
     ///   the terms, not with `|volume|`: a body at distance `D` from the
     ///   origin has `Σ_f |flux_f| ≈ D·A`, so its fold error is
     ///   `≈ n·u·D·A/3` however small its volume: it outgrows a volume
-    ///   `V`, and can turn its sign, at `D ≈ 3·V / (n·u·A)`. This
-    ///   reconstruction adds a few ulps of `|volume|`. The pads cover the
-    ///   quadrature, not the fold, so **no certified sign reads these
-    ///   ends there**: check 7 reads the round re-derived in interval
-    ///   arithmetic about a corner of the body (`rederive`), whose terms
-    ///   are the body's own size wherever it sits.
-    /// - **At a dual**, whose lane holds no values, no sign reads these
-    ///   ends: the volume's sign is read at the base
+    ///   `V`, and can turn its sign, at `D ≈ 3·V / (n·u·A)`. The
+    ///   enclosure covers the quadrature, not the fold, so **no certified
+    ///   sign reads these ends there**: check 7 reads the round re-derived
+    ///   in interval arithmetic about a corner of the body (`rederive`),
+    ///   whose terms are the body's own size wherever it sits.
+    /// - **At a dual**, whose lane holds no values, the ends are the
+    ///   closed sum's base value; no sign reads them
     ///   ([`AtRestPolicy::roles_at_base`]).
-    ///
-    /// Everywhere they give a refusal its words.
     #[must_use]
-    pub fn enclosure(&self) -> VolumeEnclosure<T> {
-        // A body with no quadrature face has no pad, structurally rather
-        // than as a measured zero; any other pad is the quadrature's.
-        let pad = if self.volume_pad == 0.0 {
-            T::zero()
-        } else {
-            // from_computed: owed(volume-bracket-ends-are-t-fields-built-from-f64-bounds) — MassProperties::enclosure:
-            //   a pad held as T
-            T::from_computed(self.volume_pad)
-        };
+    pub fn enclosure(&self) -> VolumeEnclosure {
         VolumeEnclosure {
-            volume_lo: self.volume - pad,
-            volume_hi: self.volume + pad,
+            volume: self.volume_bracket().ends(),
             surface_area: self.surface_area,
         }
     }
 }
 
+/// A closed sum's bracket and the quadrature's enclosure beside it, added.
+/// With no quadrature it is the sum's own, unrounded.
+fn beside(closed: Interval, quadrature: Option<Interval>) -> Interval {
+    quadrature.map_or(closed, |q| closed + q)
+}
+
 /// **A volume BRACKET, and the surface area beside it** — what a
-/// certified quadrature is entitled to say of a volume.
+/// certified quadrature is entitled to say of a volume, as a report.
 ///
-/// There is no `volume` here, deliberately (D9 row 0): a quadrature
+/// There is no one volume here, deliberately (D9 row 0): a quadrature
 /// stopped early has an enclosure and no number, and a type that
-/// offered one would be offering an arbitrary point of it. The two
-/// ends are what a decision on the volume reads, for their sign alone:
-/// the volume's own (D10), and its comparison with a bound
-/// ([`Settle::AtMost`], [`Settle::AtLeast`], [`Settle::Contains`]), which
-/// widens them by what a move of the boundary's points by less than ε
-/// changes. Neither meters a margin over `surface_area`.
+/// offered one would be offering an arbitrary point of it. A decision
+/// reads [`MassProperties::closed`] beside [`MassProperties::quadrature`],
+/// and never these ends.
 #[derive(Clone, Copy, Debug)]
-pub struct VolumeEnclosure<T: Real> {
-    /// The volume enclosure's lower end — definitely positive means
-    /// the body's volume is definitely positive, at this round and at
-    /// every finer one.
-    pub volume_lo: T,
-    /// The volume enclosure's upper end — definitely negative means
-    /// the body's volume is definitely negative, at this round and at
-    /// every finer one.
-    pub volume_hi: T,
-    /// The surface-area enclosure's midpoint.
-    pub surface_area: T,
+pub struct VolumeEnclosure {
+    /// The volume's ends (m³), or `None` where its enclosure is refused:
+    /// the refusal is in an interval's decoration, and a refused
+    /// interval's two ends are ordinary numbers.
+    pub volume: Option<Ends>,
+    /// The surface area as a number to report
+    /// ([`MassProperties::surface_area`]).
+    pub surface_area: f64,
 }
 
 /// The two states flattening one loop into [`LoopEdge`]s can reach —
@@ -822,16 +829,14 @@ fn resolution_len(len: Length, tol: Tol) -> Result<f64, MassPropsError> {
 /// resolution is read over the measured surface as a whole, so a face
 /// cut into tiles meets it exactly where the whole face does).
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
-fn whole_width_len<T: Decide + geom_core::Bounds>(runs: &[FaceRun<T>]) -> Result<f64, PropsError> {
+fn whole_width_len<T: AtRestPolicy>(runs: &[FaceRun<T>]) -> Result<f64, PropsError> {
     let whole = fold_runs(runs);
     let flux = certified_hi(
         Interval::from_bounds(whole.volume_pad, whole.volume_pad) * Interval::from_bounds(3.0, 3.0),
     );
-    let area = whole.surface_area;
     geom_brep::props::quad::mean_boundary_displacement(
         Interval::from_bounds(-flux, flux),
-        Interval::from_bounds(certified_lo(area), certified_hi(area))
-            + Interval::from_bounds(-whole.area_pad, whole.area_pad),
+        whole.area_bracket(),
     )
 }
 
@@ -1097,7 +1102,7 @@ fn boundary_change<T: geom_core::Certifies>(
         if matches!(surface, Surface::Plane { .. }) {
             continue;
         }
-        let area = match run.contribution.enclosure {
+        let area = match run.contribution.enclosure() {
             Some((_, area)) => area,
             None => lifted_closed_form(body, band, lane, run)?.0.1,
         };
@@ -1250,21 +1255,17 @@ fn claim_walk<T: AtRestPolicy>(
     // A round's reading; `None` where its area is not certified.
     let own = |round: &Round<'_, '_, T>| {
         let props = round.props();
-        let e = props.enclosure();
-        let pad = Interval::from_bounds(-props.area_pad, props.area_pad);
-        let area = lane.lift(props.surface_area) + pad;
+        let area = props.area_bracket();
         let (change, least_change) = change.at(area)?;
+        let past = past_the_closed_sum(props.quadrature.map(|q| q.volume));
         Some(ClaimRound {
             step: claim.step(ClaimReading {
-                lo: e.volume_lo,
-                hi: e.volume_hi,
+                lo: ClaimEnd::new(props.closed.volume, past.0),
+                hi: ClaimEnd::new(props.closed.volume, past.1),
                 change,
                 least_change,
             }),
-            volume: Interval::from_bounds(
-                certified_lo(lane.lift(e.volume_lo)),
-                certified_hi(lane.lift(e.volume_hi)),
-            ),
+            volume: props.volume_bracket(),
             area,
             change,
             least_change,
@@ -1279,9 +1280,9 @@ fn claim_walk<T: AtRestPolicy>(
             .map(|(change, least_change)| ClaimRound {
                 step: certified.step(ClaimReading {
                     // from_f64: concrete — an f64 bound, as its point
-                    lo: Interval::from_f64(certified_lo(volume)),
+                    lo: ClaimEnd::new(Interval::from_f64(certified_lo(volume)), 0.0),
                     // from_f64: concrete — an f64 bound, as its point
-                    hi: Interval::from_f64(certified_hi(volume)),
+                    hi: ClaimEnd::new(Interval::from_f64(certified_hi(volume)), 0.0),
                     change,
                     least_change,
                 }),
@@ -1622,7 +1623,7 @@ pub fn walk_cell_faces(
     };
     let (flux, area) = runs
         .iter()
-        .filter_map(|run| run.contribution.enclosure)
+        .filter_map(|run| run.contribution.enclosure())
         .fold(
             (Interval::zero(), Interval::zero()),
             |(flux, area), (f, a)| (flux + f, area + a),
@@ -2128,29 +2129,17 @@ impl<T: AtRestPolicy> Round<'_, '_, T> {
         fold_runs(self.runs)
     }
 
-    /// The walk's own sums at this round, as a role read takes them.
-    pub(crate) fn reading(&self) -> SignReading<T> {
-        self.props().reading()
-    }
-
     /// The walk's own sum as check 7 reads its sign where the scalar's
     /// sums are enclosures ([`VolumeSignRead::OwnSum`]), and the limit a
     /// straddle of it is unresolved by.
     ///
-    /// A check is one verdict at every scalar, so a quadrature bracket is
-    /// read as one value, its hull; a scalar that rounds reads one value
-    /// too, the re-derivation. The bracket's pad is the quadrature's (or
-    /// its region's carry's) width, a limit of the measurement; a sum
-    /// with no pad is the certified value, whose width is the body's or
-    /// the box's.
-    fn own_sum(&self) -> (T, Option<SignLimit>) {
-        match self.reading() {
-            SignReading::Bracket(e) => (
-                geom_core::SpanLocate::enclosure_hull(e.volume_lo, e.volume_hi),
-                Some(SignLimit::Quadrature),
-            ),
-            SignReading::Exact(volume) => (volume, None),
-        }
+    /// A quadrature's enclosure is a limit of the measurement; a sum with
+    /// none is the certified value, whose width is the body's or the
+    /// box's.
+    fn own_sum(&self) -> (SignReading<T>, Option<SignLimit>) {
+        let props = self.props();
+        let limit = props.quadrature.map(|_| SignLimit::Quadrature);
+        (props.reading(), limit)
     }
 
     /// The role this round certifies under `name`, by the scalar's
@@ -2169,7 +2158,7 @@ impl<T: AtRestPolicy> Round<'_, '_, T> {
         match volume_sign::<T>() {
             VolumeSignRead::OwnSum => {
                 let (volume, limit) = self.own_sum();
-                certified_of(read_sign(SignReading::Exact(volume), name), limit)
+                certified_of(read_sign(volume, name), limit)
             }
             VolumeSignRead::Rederived(lane) => certify_role(
                 |tight| {
@@ -2188,25 +2177,31 @@ impl<T: AtRestPolicy> Round<'_, '_, T> {
 /// **A volume as a role read takes it.**
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum SignReading<U: Real> {
-    /// One value, its sign read once and at both ends: a sum with no
-    /// quadrature pad, or an interval, whose own width the decision
-    /// already reads.
+    /// One value: a sum with no quadrature beside it, or an interval,
+    /// whose own width the decision already reads.
     Exact(U),
-    /// A quadrature bracket, read end by end.
-    Bracket(VolumeEnclosure<U>),
+    /// A closed sum beside the quadrature's enclosure.
+    Beside(U, Interval),
 }
 
 impl<T: Real> MassProperties<T> {
-    /// This sum as a role read takes it: one value where no face carried
-    /// a quadrature pad, else the bracket. One value is not an exact one:
+    /// This sum as a role read takes it. One value is not an exact one:
     /// its rounding is its reader's to enclose ([`certify_role`]).
     pub(crate) fn reading(&self) -> SignReading<T> {
-        if self.volume_pad == 0.0 {
-            SignReading::Exact(self.volume)
-        } else {
-            SignReading::Bracket(self.enclosure())
+        match self.quadrature {
+            None => SignReading::Exact(self.closed.volume),
+            Some(q) => SignReading::Beside(self.closed.volume, q.volume),
         }
     }
+}
+
+/// **How far a volume lies past its closed sum**, `(lo, hi)`: the
+/// quadrature's ends, zero with none, and `NaN` for a refused enclosure,
+/// so a margin carrying one is poisoned.
+fn past_the_closed_sum(quadrature: Option<Interval>) -> (f64, f64) {
+    quadrature.map_or((0.0, 0.0), |q| {
+        q.ends().map_or((f64::NAN, f64::NAN), Ends::pair)
+    })
 }
 
 /// A role read that decided no role: the two ends' decisions (one and
@@ -2258,10 +2253,10 @@ pub(crate) fn read_sign<U: Decide>(
     reading: SignReading<U>,
     name: geom_core::Predicate,
 ) -> RoleRead {
-    let signed = |volume| {
+    let signed = |volume, past: f64| {
         crate::validate::decide_reported(
             geom_core::Handed(name),
-            Margin::sign_of(volume),
+            Margin::sign_of(volume).less(-past),
             Band::enclosure_sign(),
         )
     };
@@ -2276,18 +2271,23 @@ pub(crate) fn read_sign<U: Decide>(
     };
     match reading {
         SignReading::Exact(volume) => {
-            let one = signed(volume);
+            let one = crate::validate::decide_reported(
+                geom_core::Handed(name),
+                Margin::sign_of(volume),
+                Band::enclosure_sign(),
+            );
             read(
                 role_at(BracketEnd::Low, one).or_else(|| role_at(BracketEnd::High, one)),
                 RoleUnread { lo: one, hi: one },
             )
         }
-        SignReading::Bracket(ends) => {
-            let hi = signed(ends.volume_hi);
+        SignReading::Beside(closed, quadrature) => {
+            let past = past_the_closed_sum(Some(quadrature));
+            let hi = signed(closed, past.1);
             if let Some(role) = role_at(BracketEnd::High, hi) {
                 return RoleRead::Decided(role);
             }
-            let lo = signed(ends.volume_lo);
+            let lo = signed(closed, past.0);
             read(role_at(BracketEnd::Low, lo), RoleUnread { lo, hi })
         }
     }
@@ -2602,7 +2602,7 @@ fn rederive_faces<T: geom_core::Certifies>(
         // A carried region's first face takes its carry on every read
         // below but the walk's own enclosure, which holds it already.
         let carry = run.about.carry().unwrap_or_else(Interval::zero);
-        let (f, a) = match run.contribution.enclosure {
+        let (f, a) = match run.contribution.enclosure() {
             Some(enclosure) => {
                 // The quadrature again, about `from`, at the round the
                 // walk reached; failing that, the walk's own enclosure,
@@ -2986,14 +2986,14 @@ impl<T: AtRestPolicy> fmt::Debug for SignCertificate<'_, T> {
             runs,
         } = self;
         let VolumeEnclosure {
-            volume_lo,
-            volume_hi,
+            volume,
             surface_area,
         } = self.enclosure();
         write!(
             f,
-            "SignCertificate: volume in [{volume_lo:?}, {volume_hi:?}], surface area \
-             {surface_area:?}, rounds still open {:?}",
+            "SignCertificate: volume in {:?}, surface area {surface_area:?}, \
+             rounds still open {:?}",
+            volume.map(Ends::pair),
             // The rounds that REMAIN: `None` is a finished walk, which is
             // what a certificate stopped at round 0 looks like too.
             runs.iter().filter_map(FaceRun::open_at).max(),
@@ -3082,7 +3082,7 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
     /// door, which at a point scalar such as `f64` is a computed value
     /// and not a certified enclosure.
     #[must_use]
-    pub fn enclosure(&self) -> VolumeEnclosure<T> {
+    pub fn enclosure(&self) -> VolumeEnclosure {
         fold_runs(&self.runs).enclosure()
     }
 
@@ -3226,10 +3226,10 @@ impl<T: AtRestPolicy + geom_core::Bounds> SignCertificate<'_, T> {
     /// tighter.
     pub(crate) fn outward_volume(&self) -> (f64, f64) {
         self.interval_volume().unwrap_or_else(|| {
-            let enclosure = self.enclosure();
+            let volume = self.props().volume_bracket();
             (
-                certified_lo(enclosure.volume_lo).next_down(),
-                certified_hi(enclosure.volume_hi).next_up(),
+                certified_lo(volume).next_down(),
+                certified_hi(volume).next_up(),
             )
         })
     }
@@ -5250,7 +5250,10 @@ pub fn mass_properties_with_face_terms(
     let terms = certificate
         .runs
         .iter()
-        .map(|run| (run.face, run.contribution.flux, run.contribution.flux_pad))
+        .map(|run| {
+            let told = run.terms().told();
+            (run.face, told.flux, told.flux_pad)
+        })
         .collect();
     Ok((props, terms))
 }
@@ -5333,7 +5336,8 @@ pub fn face_flux_terms(
                 &refs,
                 Some(len),
             )?;
-            Ok((face, run.contribution.flux, run.contribution.area))
+            let told = run.terms().told();
+            Ok((face, told.flux, told.area))
         })
         .collect()
 }
@@ -5401,7 +5405,7 @@ pub fn every_door(
     let lane = Some(QuadLane::certified());
     let span = |p: &MassProperties<f64>| {
         let e = p.enclosure();
-        Some((e.volume_lo, e.volume_hi))
+        e.volume.map(Ends::pair)
     };
     let mut out = Vec::new();
     let mut door = |door, read: &mut dyn FnMut() -> Result<DoorOutcome, MassPropsError>| {
@@ -5540,15 +5544,18 @@ pub fn closed_form_reads<T: CertifiedPolicy + geom_core::CertifiedBounds>(
     let mut reads = Vec::new();
     for run in &walked.runs {
         let surface = body.proven_face(run.face).expect_described();
-        if run.contribution.enclosure.is_some() || matches!(surface, Surface::Plane { .. }) {
+        let FaceFlux::Closed(closed) = &run.contribution else {
+            continue;
+        };
+        if matches!(surface, Surface::Plane { .. }) {
             continue;
         }
         reads.push(ClosedFormRead {
             face: run.face,
             walked: matches!(volume_sign::<T>(), VolumeSignRead::OwnSum).then(|| {
                 ends((
-                    lane.lift(run.contribution.flux),
-                    lane.lift(run.contribution.area),
+                    lane.lift(closed.flux) + run.about.carry().unwrap_or_else(Interval::zero),
+                    lane.lift(closed.area),
                 ))
             }),
             lifted: lifted_closed_form(body, band, lane, run).map(|(read, _)| ends(read)),
@@ -5619,8 +5626,18 @@ pub fn volume_role_door_reading(
         tol,
         runs: &certificate.runs,
     };
-    let (volume, _) = round.own_sum();
-    Ok((role, geom_core::CertifiedEnclosure::door_bracket(volume)))
+    let props = round.props();
+    let closed = geom_core::CertifiedEnclosure::door_bracket(props.closed.volume);
+    let past = past_the_closed_sum(props.quadrature.map(|q| q.volume));
+    Ok((
+        role,
+        closed.map(|(lo, hi)| {
+            (
+                -interval::add_up(-lo, -past.0),
+                interval::add_up(hi, past.1),
+            )
+        }),
+    ))
 }
 
 /// Check 7's role walk over `body`, finished or not, through the
@@ -5801,7 +5818,7 @@ fn face_reading_with(
         geom_brep::props::quad::KERNEL_QUESTION_WORK,
     ))?;
     let mut met_at = None;
-    if run.contribution.enclosure.is_some() {
+    if run.contribution.enclosure().is_some() {
         // Each lane's schedule ends long before this bound; a lane that
         // did not would read here as a bound reached, not a round met.
         let mut ended = false;
@@ -5821,7 +5838,7 @@ fn face_reading_with(
         }
         assert!(ended, "a face's schedule ran past 64 rounds");
     }
-    let c = run.contribution;
+    let c = run.terms().told();
     Ok(FaceReading {
         flux: c.flux,
         flux_pad: c.flux_pad,
@@ -5886,7 +5903,7 @@ pub fn quadrature_rounds(
                 &refs,
                 Some(len),
             )?;
-            quadrature = run.contribution.enclosure.is_some();
+            quadrature = run.contribution.enclosure().is_some();
             if quadrature && run.meets(len) {
                 met = Some(at);
                 break;
@@ -5909,44 +5926,116 @@ pub fn quadrature_rounds(
 /// for [`classify_shells_of`]. The enclosure exists whenever every
 /// face produced bounds at all, which a face whose lane stopped short
 /// of a resolution still does.
-fn fold_runs<T: Decide>(runs: &[FaceRun<T>]) -> MassProperties<T> {
-    let mut flux = T::zero();
-    let mut area = T::zero();
-    let mut flux_pad = 0.0f64;
-    let mut area_pad = 0.0f64;
+///
+/// The closed forms sum at the scalar and the enclosures as intervals.
+/// The numbers to report sum beside them, each face's value or midpoint
+/// in the same order.
+fn fold_runs<T: AtRestPolicy>(runs: &[FaceRun<T>]) -> MassProperties<T> {
+    let (mut flux, mut area) = (T::zero(), T::zero());
+    let mut quadrature: Option<(Interval, Interval)> = None;
+    let (mut mid_flux, mut mid_area) = (0.0f64, 0.0f64);
+    let (mut flux_pad, mut area_pad) = (0.0f64, 0.0f64);
     for run in runs {
-        flux = flux + run.contribution.flux;
-        area = area + run.contribution.area;
+        let terms = run.terms();
+        if let Some(c) = terms.closed {
+            flux = flux + c.flux;
+            area = area + c.area;
+        }
+        if let Some((f, a)) = terms.quadrature {
+            quadrature = Some(quadrature.map_or((f, a), |(flux, area)| (flux + f, area + a)));
+        }
+        let told = terms.told();
+        mid_flux += told.flux;
+        mid_area += told.area;
         // The pads are half-widths, summed and divided rounding up so
         // the whole's is no less than the faces' (`0.0` stays exact).
-        flux_pad = interval::add_up(flux_pad, run.contribution.flux_pad);
-        area_pad = interval::add_up(area_pad, run.contribution.area_pad);
+        flux_pad = interval::add_up(flux_pad, told.flux_pad);
+        area_pad = interval::add_up(area_pad, told.area_pad);
     }
     MassProperties {
-        volume: flux / T::from_f64(3.0),
-        surface_area: area,
+        closed: Mass {
+            volume: flux / T::from_f64(3.0),
+            surface_area: area,
+        },
+        quadrature: quadrature.map(|(flux, area)| Mass {
+            volume: flux / Interval::from_f64(3.0),
+            surface_area: area,
+        }),
+        volume: mid_flux / 3.0,
+        surface_area: mid_area,
         volume_pad: interval::div_up(flux_pad, 3.0),
         area_pad,
     }
 }
 
-/// One face's divergence-theorem contribution, with the certified
-/// quadrature half-widths it carries (`0.0` for closed-form faces).
-/// The unit shared by the whole-body walk ([`mass_properties`])
-/// and the per-shell walk ([`classify_shells`]) — one flux
-/// implementation, restricted by choosing which faces to visit, never
-/// re-derived.
-#[derive(Clone)]
-struct FaceFlux<T> {
-    flux: T,
-    area: T,
+/// **What one face adds to a walk's sums** ([`fold_runs`]): its closed
+/// form, or its quadrature's `(flux, area)` enclosures, which hold its
+/// region's carry. A closed-form face that a region's carry falls to adds
+/// both.
+struct FaceTerms<T: Real> {
+    closed: Option<FaceContribution<T>>,
+    quadrature: Option<(Interval, Interval)>,
+}
+
+/// One face's terms as numbers to report: each value or midpoint, and
+/// its half-width.
+struct ToldTerms {
+    flux: f64,
+    area: f64,
     flux_pad: f64,
     area_pad: f64,
-    /// The quadrature's flux and area enclosures as the lane returned
-    /// them, before [`quad_lane::mid_pad`] rounded them to a midpoint
-    /// and a half-width; `None` for a closed-form face, whose
-    /// enclosure [`rederive`] reads.
-    enclosure: Option<(Interval, Interval)>,
+}
+
+impl<T: AtRestPolicy> FaceTerms<T> {
+    fn told(&self) -> ToldTerms {
+        let mid = |closed: fn(&FaceContribution<T>) -> T, q: Option<Interval>| {
+            // A closed form's own width, at a scalar whose sums are
+            // enclosures, is `MassProperties::closed`'s to say.
+            let own = self
+                .closed
+                .as_ref()
+                .map(|c| quad_lane::mid_pad(T::reported(closed(c))).0);
+            match (own, q.map(quad_lane::mid_pad)) {
+                (Some(own), Some((mid, pad))) => (own + mid, pad),
+                (Some(own), None) => (own, 0.0),
+                (None, Some(told)) => told,
+                (None, None) => (0.0, 0.0),
+            }
+        };
+        let (flux, flux_pad) = mid(|c| c.flux, self.quadrature.map(|q| q.0));
+        let (area, area_pad) = mid(|c| c.area, self.quadrature.map(|q| q.1));
+        ToldTerms {
+            flux,
+            area,
+            flux_pad,
+            area_pad,
+        }
+    }
+}
+
+/// One face's divergence-theorem contribution: the unit shared by the
+/// whole-body walk ([`mass_properties`]) and the per-shell walk
+/// ([`classify_shells`]) — one flux implementation, restricted by choosing
+/// which faces to visit, never re-derived.
+#[derive(Clone)]
+enum FaceFlux<T: Real> {
+    /// A closed form at the scalar, without its region's carry
+    /// ([`ReadAbout::carry`]), which is a bound.
+    Closed(FaceContribution<T>),
+    /// The quadrature's enclosures as the lane returned them, with the
+    /// region's carry in the flux.
+    Quadrature { flux: Interval, area: Interval },
+}
+
+impl<T: Real> FaceFlux<T> {
+    /// The quadrature's `(flux, area)`; `None` for a closed-form face,
+    /// whose enclosure [`rederive`] reads.
+    fn enclosure(&self) -> Option<(Interval, Interval)> {
+        match self {
+            Self::Closed(_) => None,
+            Self::Quadrature { flux, area } => Some((*flux, *area)),
+        }
+    }
 }
 
 /// One face's contribution and where its refinement stands — the unit
@@ -6072,14 +6161,7 @@ impl FaceCells {
     fn contribution<T: Real>(&self, carry: Option<Interval>) -> FaceFlux<T> {
         let (flux, area) = self.enclosure();
         let flux = flux + carry.unwrap_or_else(Interval::zero);
-        let (at, fp, ap) = quadrature_contribution::<T>(flux, area);
-        FaceFlux {
-            flux: at.flux,
-            area: at.area,
-            flux_pad: fp,
-            area_pad: ap,
-            enclosure: Some((flux, area)),
-        }
+        FaceFlux::Quadrature { flux, area }
     }
 
     /// `read`'s cells merged in: each cell read takes its last read, and
@@ -6197,7 +6279,7 @@ impl<T: Real> FaceRun<T> {
             work.reading = kept.reading;
         }
         let (Some((was, _)), Some((now, _))) =
-            (held.contribution.enclosure, self.contribution.enclosure)
+            (held.contribution.enclosure(), self.contribution.enclosure())
         else {
             return;
         };
@@ -6330,7 +6412,7 @@ impl<T: Real> FaceRun<T> {
     /// ([`geom_brep::props::quad::mean_boundary_displacement`]); `0` for
     /// a closed-form face, which carries no width.
     fn width_len(&self) -> Result<f64, PropsError> {
-        match self.contribution.enclosure {
+        match self.contribution.enclosure() {
             Some((flux, area)) => geom_brep::props::quad::mean_boundary_displacement(flux, area),
             None => Ok(0.0),
         }
@@ -7490,9 +7572,6 @@ fn face_flux_about<T: Decide>(
     let surface = face
         .surface()
         .map_err(|_| MassPropsError::PendingFace { face: face_key })?;
-    let mut flux_pad = 0.0f64;
-    let mut area_pad = 0.0f64;
-    let mut enclosure = None;
     let mut state = FaceState::Closed;
     let loops = flat_loops(face)?;
     let held = face_tips(face)?;
@@ -7500,15 +7579,21 @@ fn face_flux_about<T: Decide>(
         Surface::Plane { .. } => Some(edges_of(&loops)),
         _ => None,
     };
-    let contribution: FaceContribution<T> = match plane_loops {
+    let contribution = match plane_loops {
         // No loop bounds area: the empty rule's one dispatch reads the
         // face whole, or refuses it on a surface that is not closed or
         // has no closed form (`geom_brep::props::whole_surface`).
         _ if loops.is_empty() => {
-            geom_brep::props::curved_face_loops(surface, &[], face.sense(), band).map_err(wrap)?
+            FaceFlux::Closed(
+                geom_brep::props::curved_face_loops(surface, &[], face.sense(), band)
+                    .map_err(wrap)?,
+            )
         }
         Some(loops) if !takes_quadrature(surface, loops.iter().flatten().map(|e| &e.carrier)) => {
-            closed_form_about(surface, &loops, &held, face.sense(), band, about).map_err(wrap)?
+            FaceFlux::Closed(
+                closed_form_about(surface, &loops, &held, face.sense(), band, about)
+                    .map_err(wrap)?,
+            )
         }
         _ => {
             // Which lanes read a ring: the cone's closed form (every
@@ -7567,13 +7652,9 @@ fn face_flux_about<T: Decide>(
             match quad_out {
                 Some(LaneReading::Cells(run)) => {
                     let cells = FaceCells::of(run);
-                    let (flux, area) = cells.enclosure();
-                    let (at, fp, ap) = quadrature_contribution(flux, area);
-                    flux_pad += fp;
-                    area_pad += ap;
-                    enclosure = Some((flux, area));
+                    let read = cells.contribution(None);
                     state = FaceState::Cells(Box::new(cells));
-                    at
+                    read
                 }
                 Some(LaneReading::Whole(LaneRun {
                     bounds,
@@ -7602,11 +7683,10 @@ fn face_flux_about<T: Decide>(
                         },
                         held,
                     };
-                    let (at, fp, ap) = quadrature_contribution(bounds.flux, bounds.area);
-                    flux_pad += fp;
-                    area_pad += ap;
-                    enclosure = Some((bounds.flux, bounds.area));
-                    at
+                    FaceFlux::Quadrature {
+                        flux: bounds.flux,
+                        area: bounds.area,
+                    }
                 }
                 // Either an iso boundary (the closed forms — the
                 // face's S10 sense entering at `curved_face`'s one
@@ -7617,73 +7697,49 @@ fn face_flux_about<T: Decide>(
                 None => {
                     let loops: Vec<Vec<LoopEdge<T>>> =
                         loops.into_iter().map(|(edges, _)| edges).collect();
-                    closed_form_about(surface, &loops, &held, face.sense(), band, about)
-                        .map_err(wrap)?
+                    FaceFlux::Closed(
+                        closed_form_about(surface, &loops, &held, face.sense(), band, about)
+                            .map_err(wrap)?,
+                    )
                 }
             }
         }
     };
     Ok(FaceRun {
         face: face_key,
-        contribution: FaceFlux {
-            flux: contribution.flux,
-            area: contribution.area,
-            flux_pad,
-            area_pad,
-            enclosure,
-        },
+        contribution,
         state,
         about: ReadAbout::Shell(about),
     })
 }
 
 impl<T: Real> FaceRun<T> {
-    /// This run with its region's carry ([`References`]) folded into its
-    /// flux: into the enclosure, and the midpoint and pad read off it
-    /// again, where the face has one; else onto the flux, its midpoint
-    /// and half-width.
+    /// This run with its region's carry ([`References`]) in its
+    /// quadrature's flux. A closed form's stays beside it
+    /// ([`Self::terms`]).
     fn carried(mut self, carry: Interval) -> Self {
-        let c = &mut self.contribution;
-        match c.enclosure {
-            Some((flux, area)) => {
-                let flux = flux + carry;
-                let (at, fp, ap) = quadrature_contribution::<T>(flux, area);
-                *c = FaceFlux {
-                    flux: at.flux,
-                    area: at.area,
-                    flux_pad: fp,
-                    area_pad: ap,
-                    enclosure: Some((flux, area)),
-                };
-            }
-            None => {
-                let (mid, pad) = quad_lane::mid_pad(carry);
-                // from_computed: owed(volume-bracket-ends-are-t-fields-built-from-f64-bounds) — carried:
-                //   an f64 flux middle added at T
-                c.flux = c.flux + T::from_computed(mid);
-                c.flux_pad = interval::add_up(c.flux_pad, pad);
-            }
+        if let FaceFlux::Quadrature { flux, .. } = &mut self.contribution {
+            *flux = *flux + carry;
         }
         self
     }
-}
 
-/// A face's contribution as its two quadrature enclosures' midpoints,
-/// and their half-widths: each midpoint is an `f64` the quadrature
-/// computed, so it enters as a computed value.
-fn quadrature_contribution<T: Real>(
-    flux: Interval,
-    area: Interval,
-) -> (FaceContribution<T>, f64, f64) {
-    let (fc, fp) = quad_lane::mid_pad(flux);
-    let (ac, ap) = quad_lane::mid_pad(area);
-    let at = FaceContribution {
-        // from_computed: owed(volume-bracket-ends-are-t-fields-built-from-f64-bounds) — quadrature_contribution:
-        //   an f64 flux held as T; quadrature_contribution: an f64 area held as T
-        flux: T::from_computed(fc),
-        area: T::from_computed(ac),
-    };
-    (at, fp, ap)
+    /// What this run adds to its walk's sums.
+    fn terms(&self) -> FaceTerms<T> {
+        match &self.contribution {
+            FaceFlux::Closed(c) => FaceTerms {
+                closed: Some(FaceContribution {
+                    flux: c.flux,
+                    area: c.area,
+                }),
+                quadrature: self.about.carry().map(|carry| (carry, Interval::zero())),
+            },
+            FaceFlux::Quadrature { flux, area } => FaceTerms {
+                closed: None,
+                quadrature: Some((*flux, *area)),
+            },
+        }
+    }
 }
 
 /// Flatten one loop's half-edge cycle into [`LoopEdge`]s (traversal
@@ -10261,6 +10317,16 @@ pub trait AtRestPolicy:
     /// [`AtRestPolicy::shell_door`].
     fn quad_lane() -> Option<Self::QuadLane>;
 
+    /// **`x` as a report reads it**: the interval holding it, and at a
+    /// dual the one holding its base value. No decision reads it.
+    #[doc(hidden)]
+    fn reported(x: Self) -> Interval {
+        let Some(lane) = Self::quad_lane() else {
+            unreachable!("a scalar with no quadrature lane is a dual, which reads its base")
+        };
+        lane.lift(x)
+    }
+
     /// **Which way a loop turns, read at this scalar's base**, on the
     /// values it holds: `None` at a scalar with a quadrature lane
     /// ([`Self::quad_lane`]), which reads its own. A dual has no
@@ -11478,6 +11544,10 @@ where
         None
     }
 
+    fn reported(x: Self) -> Interval {
+        T::reported(x.value)
+    }
+
     fn turn_at_base(
         _: crate::lane_seal::Token,
         of: crate::lane_seal::BaseLoop<'_, Self>,
@@ -12074,7 +12144,7 @@ pub(crate) mod settle;
 #[cfg(test)]
 mod tube_about_rows;
 pub use settle::{Budget, HoldsAt, MassMeasurement, Question, Settle, SettleVerdict, Stop, Unmet};
-use settle::{Claim, ClaimReading};
+use settle::{Claim, ClaimEnd, ClaimReading};
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

@@ -1501,7 +1501,7 @@ pub mod test_support {
         body: &Body<f64>,
         settle: crate::Settle<f64>,
         tol: geom_core::Tol,
-    ) -> Result<(crate::Stop, crate::VolumeEnclosure<f64>), String> {
+    ) -> Result<(crate::Stop, crate::VolumeEnclosure), String> {
         let band = geom_core::Band::linear(tol).map_err(|e| format!("{e:?}"))?;
         let faces = crate::query::all_faces(body);
         let question = settle.within(pinned_budget());

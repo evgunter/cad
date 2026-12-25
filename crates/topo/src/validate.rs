@@ -580,7 +580,7 @@ pub(crate) fn resolved_as<N: geom_core::decision::Names, T: Decide>(
 /// refusal ([`geom_core::k_stats::decide_reported`]).
 pub(crate) fn decide_reported<N: geom_core::decision::Names, T: Decide>(
     name: N,
-    margin: Margin<T>,
+    margin: Margin<T, impl geom_core::MarginTerms>,
     band: Band,
 ) -> Result<geom_core::Decided, N::Escalation> {
     geom_core::k_stats::decide_reported(name, margin, band)
