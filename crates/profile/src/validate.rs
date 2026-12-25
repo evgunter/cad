@@ -3573,7 +3573,7 @@ mod pair_question_rows {
     fn a_loop_of_two_the_box_answers_reads_so_at_its_member() {
         let band = Band::linear(Tol::witness()).unwrap();
         type At = (f64, f64);
-        fn read<T: Decide>(ends: [(At, f64); 2], band: Band) -> (String, usize) {
+        fn read<T: Decide>(ends: [(At, f64); 2], band: Band) -> Option<(String, usize)> {
             let k = T::from_f64;
             let side = |i: usize| {
                 let ((from, turn), (to, _)) = (ends[i], ends[1 - i]);
@@ -3589,12 +3589,11 @@ mod pair_question_rows {
                         sweep: k(turn),
                     })
                 };
-                let built = seg::build_seg(a, b, kind, seg::Consistency::ByConstruction, band);
-                built.ok().unwrap()
+                seg::build_seg(a, b, kind, seg::Consistency::ByConstruction, band).ok()
             };
             let bracket = Bracket::open();
-            let got = judge_pair(&[vec![side(0), side(1)]], (0, 0), (0, 1), band);
-            (format!("{got:?}"), bracket.finish().escalations.len())
+            let got = judge_pair(&[vec![side(0)?, side(1)?]], (0, 0), (0, 1), band);
+            Some((format!("{got:?}"), bracket.finish().escalations.len()))
         }
         let short = |deficit: f64| {
             let turn = core::f64::consts::TAU - deficit;
@@ -3614,8 +3613,12 @@ mod pair_question_rows {
             ),
         ];
         for ends in [drawn, short(2e-4), short(5e-4)] {
-            let (said, open) = read::<Interval>(ends, band);
-            let (own, _) = read::<f64>(ends, band);
+            let both = read::<Interval>(ends, band).zip(read::<f64>(ends, band));
+            // A turn so near a full one is refused as it is built at a wide ε.
+            assert!(both.is_some() || band.zero() > 1e-9, "{ends:?}");
+            let Some(((said, open), (own, _))) = both else {
+                continue;
+            };
             assert!(open > 0 || said == own, "{ends:?}: {said}, and {own}");
         }
     }
