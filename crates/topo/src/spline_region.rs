@@ -69,9 +69,8 @@ geom_core::decisions! {
 }
 
 /// How many times a kept cell is quartered at most. It stands
-/// behind the band's own floor ([`Patch::extent`]): it is met first only
-/// where a cell's bracket does not narrow, or a chart is some `2⁴⁸` half
-/// bands across. Either stop, and [`CELL_VISITS`], leaves the reading
+/// behind the band's own floor and a box's width ([`Size::spent`]): it is
+/// met first only where a chart is some `2⁴⁸` half bands across. Either stop, and [`CELL_VISITS`], leaves the reading
 /// unsettled with no word of which: its callers hold one `None` for a
 /// reading that stopped on no decision in band.
 // work-bound: unsettled — two faces on one carrier that are not shown apart are glued as if they met (`one_carrier::stand`); every other reader refuses (work/scalar/a-reached-cap-picks-whether-two-faces-are-glued-and-how-a-rest-is-recorded)
@@ -350,11 +349,11 @@ fn carrier_walk<T: Decide<Value = T>>(
         if visits > caps.cells {
             return Reading::Unsettled(pending);
         }
-        let extent = cell.extent();
+        let size = cell.size();
         // A cell no wider than the band is not placed, a bound on the
         // work: its window's way out is no longer than the cell, so its
         // placement could read nothing but near.
-        let placeable = extent > band.escalate();
+        let placeable = size.extent > band.escalate();
         let inside = known.or_else(|| {
             if !placeable {
                 return None;
@@ -402,7 +401,7 @@ fn carrier_walk<T: Decide<Value = T>>(
             Ok(_) => {}
             Err(diag) => keep(&mut pending, Some(diag.erased())),
         }
-        if depth == CELL_DEPTH || extent.is_nan() || extent <= band.zero() * 0.5 {
+        if depth == CELL_DEPTH || size.spent(band.zero() * 0.5) {
             leaf = true;
             open |= inside != Some(false);
             continue;
@@ -439,7 +438,10 @@ pub(crate) fn none_within<T: Decide<Value = T>>(
     (c, r): (Point3<T>, T),
     band: Band,
 ) -> bool {
-    let least = (r.value_channel() + band.escalate()) / 2.0;
+    // The ball's largest radius at any member: where the walk stops, and
+    // no part of a reading.
+    let most = r.structure_ends().map_or(f64::NAN, geom_core::Ends::hi);
+    let least = (most + band.escalate()) / 2.0;
     let mut open: Vec<Patch<T>> = cells.to_vec();
     let mut visits = 0;
     let mut wanting = Wanting::default();
@@ -462,8 +464,7 @@ pub(crate) fn none_within<T: Decide<Value = T>>(
         if matches!(trim.place(cells, cell.rect, band), Side::Out) {
             continue;
         }
-        let extent = cell.extent();
-        if extent.is_nan() || least.is_nan() || extent <= least {
+        if least.is_nan() || cell.size().spent(least) {
             wanting.rests();
             return false;
         }
@@ -476,3 +477,7 @@ pub(crate) fn none_within<T: Decide<Value = T>>(
 #[cfg(test)]
 #[path = "spline_region_rows.rs"]
 pub(crate) mod rows;
+
+#[cfg(test)]
+#[path = "spline_region_member_rows.rs"]
+mod member_rows;

@@ -1,0 +1,326 @@
+//! **A moving spline wall against its members** ([`super::carrier_walk`],
+//! [`super::none_within`]): walls that move with a box, whole or at one
+//! corner, trimmed to a rectangle, asked of points about the wall, about
+//! its trim's edge and off it. Half the boxes end where the `f64` answer
+//! turns, found by halving.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use super::{Caps, Reading, none_within};
+use crate::spline_trim::{Patch, Piece, Rect, Trim, bezier_cells};
+use geom::NurbsSurface;
+use geom_core::spline::KnotVector;
+use geom_core::test_support::members::{Draw, Tally, band, trial};
+use geom_core::{Decide, Interval, Point3, Tol};
+
+/// The trim's rectangle, `u` then `v`.
+const TRIM: [(f64, f64); 2] = [(0.2, 0.8), (0.3, 0.7)];
+
+/// Each wall, and whether it moves whole or at one corner. The straight one
+/// has no corner of its own height.
+const MOVES: [(usize, bool); 7] = [
+    (0, true),
+    (1, true),
+    (1, false),
+    (2, true),
+    (2, false),
+    (3, true),
+    (3, false),
+];
+
+fn knots(degree: usize, inner: &[f64]) -> KnotVector {
+    let end = |x: f64| core::iter::repeat_n(x, degree + 1);
+    let all = end(0.0).chain(inner.iter().copied()).chain(end(1.0));
+    KnotVector::clamped(all.collect(), degree).unwrap()
+}
+
+/// A wall over the unit square of `x` and `y`: level, twisted, curved and
+/// rational, or creased. Its heights alone lie past 9, which is how
+/// [`moved`] tells them.
+fn wall(which: usize) -> NurbsSurface<f64> {
+    let bent = vec![[10.0, 10.1], [10.3, 10.2], [10.1, 10.6]];
+    let (ku, heights, weights) = match which {
+        0 => (knots(1, &[]), vec![[10.0; 2]; 2], vec![1.0; 4]),
+        1 => (
+            knots(1, &[]),
+            vec![[10.0, 10.0], [10.0, 10.6]],
+            vec![1.0; 4],
+        ),
+        2 => (knots(2, &[]), bent, vec![1.0, 1.25, 0.7, 1.1, 1.0, 0.9]),
+        _ => (knots(1, &[0.4]), bent, vec![1.0; 6]),
+    };
+    let last = (heights.len() - 1) as f64;
+    let control = heights
+        .iter()
+        .enumerate()
+        .flat_map(|(i, z)| {
+            let x = i as f64 / last;
+            [Point3::new(x, 0.0, z[0]), Point3::new(x, 1.0, z[1])]
+        })
+        .collect();
+    NurbsSurface::new(ku, knots(1, &[]), control, weights).unwrap()
+}
+
+/// [`wall`] raised by `p`, whole or at its one corner past 10.55.
+fn moved<S: Decide<Value = S>>((which, whole): (usize, bool), p: S) -> NurbsSurface<S> {
+    let above = if whole { 9.0 } else { 10.55 };
+    wall(which).fixture_at(|x: f64| {
+        if x > above {
+            S::from_f64(x) + p
+        } else {
+            S::from_f64(x)
+        }
+    })
+}
+
+fn trim<S: Decide<Value = S>>() -> Trim<S> {
+    let [(u0, u1), (v0, v1)] = TRIM;
+    let at = [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
+        .map(|(u, v)| [S::from_f64(u), S::from_f64(v), S::from_f64(1.0)]);
+    let run = (0..4)
+        .map(|i| Piece::segment(at[i], at[(i + 1) % 4]))
+        .collect();
+    let unit = Rect {
+        u: (0.0, 1.0),
+        v: (0.0, 1.0),
+    };
+    let zero = S::from_f64(0.0);
+    Trim::from_pieces(run, unit, [zero; 2], [None, None], Caps::READ.pieces).unwrap()
+}
+
+fn at<S: Decide>(q: [f64; 3]) -> Point3<S> {
+    Point3::new(S::from_f64(q[0]), S::from_f64(q[1]), S::from_f64(q[2]))
+}
+
+/// What the walk reads of `q`, and nothing where it is unsettled.
+fn placed<S: Decide<Value = S>>(moves: (usize, bool), p: S, q: [f64; 3]) -> Option<&'static str> {
+    let band = band(Tol::witness());
+    let (chart, trim) = (moved(moves, p), trim::<S>());
+    let cells = bezier_cells(&chart).unwrap();
+    let place = |r| trim.place(&cells, r, band);
+    match super::carrier_walk(&chart, &cells, at(q), band, Caps::READ, place) {
+        Reading::In(_) => Some("in"),
+        Reading::Out => Some("out"),
+        Reading::OffCarrier => Some("off"),
+        Reading::Unsettled(_) => None,
+    }
+}
+
+/// Whether the face is shown clear of the ball, and nothing where it is not.
+fn clear<S: Decide<Value = S>>(moves: (usize, bool), p: S, q: [f64; 3], r: S) -> Option<()> {
+    let cells: Vec<Patch<S>> = bezier_cells(&moved(moves, p)).unwrap();
+    none_within(&cells, &trim(), (at(q), r), band(Tol::witness())).then_some(())
+}
+
+/// A chart point well inside the trim, about its edge, or well out of it.
+fn spot(draw: &mut Draw, tol: Tol) -> (f64, f64) {
+    let share = |draw: &mut Draw| f64::from((draw.word() % 1000) as u32) / 1000.0;
+    let u = match draw.pick(&[0, 1, 1, 2]) {
+        0 => 0.23 + 0.5 * share(draw),
+        1 => TRIM[0].1 + draw.near(tol),
+        _ => 0.9,
+    };
+    (u, 0.35 + 0.3 * share(draw))
+}
+
+/// Half a box's width: every other box ends just before or just past the
+/// first turn of `member` between it and four times that, where it has one.
+fn reach<O: PartialEq>(
+    n: usize,
+    draw: &mut Draw,
+    tol: Tol,
+    member: impl Fn(f64) -> Option<O>,
+) -> f64 {
+    if n % 2 == 1 {
+        return draw.half(tol).min(1e-3);
+    }
+    let half = draw.pick(&[0.6, 3.0, 12.0, 40.0]) * tol.eps();
+    let (mut held, mut past, first) = (0.0, 4.0 * half, member(0.0));
+    if member(past) == first {
+        return half;
+    }
+    while past - held > 1e-6 * tol.eps() {
+        let mid = 0.5 * (held + past);
+        if member(mid) == first {
+            held = mid;
+        } else {
+            past = mid;
+        }
+    }
+    draw.pick(&[held, past])
+}
+
+/// **Boxes that answered, and none beside a member that parts from it**: a
+/// member may leave another record (a cell more or fewer, which a leaf
+/// parts on), and answers as the box does.
+#[track_caller]
+fn agrees(tally: &Tally, least: usize, what: &str) {
+    assert!(tally.answered >= least, "{what}: {tally:?}");
+    assert_eq!((tally.wrong, tally.refused), (0, 0), "{what}: {tally:?}");
+}
+
+/// **A box that places a point off a moving wall, on it or beside its trim
+/// has every member place it so** ([`super::carrier_walk`]), a member that
+/// is unsettled counted against it.
+#[test]
+fn a_moving_wall_places_a_point_as_every_member_does() {
+    let tol = Tol::witness();
+    let mut draw = Draw(0x10f7_0001);
+    let mut tally = Tally::default();
+    let mut said = std::collections::BTreeMap::new();
+    for moves in MOVES {
+        for n in 0..test_utils::fuzz::scaled(12) {
+            let (u, v) = spot(&mut draw, tol);
+            let s = wall(moves.0).eval(u, v);
+            let q = [s.x, s.y, s.z + draw.near(tol)];
+            let member = |p: f64| placed(moves, p, q);
+            let half = reach(n, &mut draw, tol, member);
+            let over = |p: Interval| {
+                let got = placed(moves, p, q);
+                *said.entry(got).or_insert(0) += 1;
+                got
+            };
+            trial(&mut tally, (half, tol), over, member, || {
+                format!("{moves:?} at {q:?} ±{half:e}")
+            });
+        }
+    }
+    println!("ZZW {said:?} answered {} open {} parted {} beside {} wrong {} refused {}", tally.answered, tally.open, tally.parted, tally.beside, tally.wrong, tally.refused);
+    agrees(&tally, 20, "a moving wall");
+}
+
+/// **A ball shown clear of a moving wall is clear of every member's**
+/// ([`super::none_within`]): each member shows it too, and no point of a
+/// grid on the trimmed face, nor the one the ball was posed at, lies in
+/// it. So a cell the walk stops on is never read as holding nothing.
+#[test]
+fn a_ball_clear_of_a_moving_wall_is_clear_of_every_member() {
+    let tol = Tol::witness();
+    let mut draw = Draw(0x10f7_0002);
+    let (mut tally, mut wide) = (Tally::default(), 0);
+    for moves in MOVES {
+        for n in 0..test_utils::fuzz::scaled(40) {
+            let (u, v) = spot(&mut draw, tol);
+            let s = wall(moves.0).eval(u, v);
+            // The wall about the ball's own edge; the ball may grow with the
+            // box.
+            let r = draw.pick(&[0.0, 0.0, 3.0 * tol.eps(), 1e-3, 0.05]);
+            let grows = draw.pick(&[0.0, 0.0, 1.0]);
+            let off = draw.pick(&[-1.0, 1.0]) * r + draw.near(tol);
+            let q = [s.x, s.y, s.z + off];
+            let member = |p: f64| clear(moves, p, q, r + grows * p.abs());
+            let half = reach(n, &mut draw, tol, member);
+            let over = |p: Interval| {
+                let ball = Interval::from_bounds(r, r + grows * half);
+                let got = clear(moves, p, q, ball);
+                wide += usize::from(got.is_some() && half > tol.eps());
+                got
+            };
+            let what = || format!("{moves:?} at {q:?} within {r:e} (grows {grows}) ±{half:e}");
+            let before = tally.answered;
+            trial(&mut tally, (half, tol), over, member, what);
+            if tally.answered == before {
+                continue;
+            }
+            for p in [-half, 0.0, half] {
+                let near = nearest(&moved(moves, p), (u, v), q);
+                assert!(near > r + grows * p.abs(), "{} holds {near:e} at {p:e}", what());
+            }
+        }
+    }
+    println!("ZZB wide {wide} answered {} open {} parted {} beside {} wrong {} refused {}", tally.answered, tally.open, tally.parted, tally.beside, tally.wrong, tally.refused);
+    agrees(&tally, 60, "a ball beside a moving wall");
+    assert!(wide >= 20, "{wide} boxes wider than the tolerance");
+}
+
+/// The least distance from `q` to a grid on the trimmed `chart` and to its
+/// point at `at`, brought into the trim.
+fn nearest(chart: &NurbsSurface<f64>, at: (f64, f64), q: [f64; 3]) -> f64 {
+    let [(u0, u1), (v0, v1)] = TRIM;
+    let share = |i: u32| f64::from(i) / 30.0;
+    (0..=30)
+        .flat_map(|i| (0..=30).map(move |j| (i, j)))
+        .map(|(i, j)| (u0 + (u1 - u0) * share(i), v0 + (v1 - v0) * share(j)))
+        .chain([(at.0.clamp(u0, u1), at.1.clamp(v0, v1))])
+        .map(|(u, v)| (chart.eval(u, v) - self::at(q)).norm())
+        .fold(f64::INFINITY, f64::min)
+}
+
+/// **A wall is read at `Interval`**: level, twisted and rational, still at
+/// no width and moving by less than the tolerance, a point on it well
+/// inside the trim is in, one on it past the trim is out, and one a
+/// hundred tolerances over it is off it. One that moves by far more is
+/// unsettled on it and off it at a height past its reach.
+#[test]
+fn a_wall_is_read_over_a_box() {
+    let eps = Tol::witness().eps();
+    let read = |moves: (usize, bool), half: f64, u: f64, off: f64| {
+        let s = wall(moves.0).eval(u, 0.51);
+        let p = Interval::from_bounds(-half, half);
+        placed(moves, p, [s.x, s.y, s.z + off])
+    };
+    for which in [0, 1] {
+        for half in [0.0, 0.1 * eps] {
+            let what = format!("wall {which} ±{half:e}");
+            assert_eq!(read((which, true), half, 0.43, 0.0), Some("in"), "{what}");
+            assert_eq!(read((which, true), half, 0.9, 0.0), Some("out"), "{what}");
+        }
+    }
+    for moves in MOVES {
+        for half in [0.0, 0.1 * eps, 3.0 * eps] {
+            let off = read(moves, half, 0.43, 100.0 * eps);
+            assert_eq!(off, Some("off"), "{moves:?} ±{half:e}");
+        }
+        assert_eq!(read(moves, 1e-4, 0.43, 0.0), None, "{moves:?}");
+        assert_eq!(read(moves, 1e-4, 0.43, 0.01), Some("off"), "{moves:?}");
+    }
+}
+
+/// **At a point scalar a cell's size is its value's, to the bit**
+/// ([`Patch::size`]): the diagonal of its control points' box, and no
+/// width, at `f64` and at a dual's value view, for cells quartered down
+/// six levels.
+#[test]
+fn a_cells_size_at_a_point_scalar_is_its_values() {
+    use geom_core::Dual64;
+    fn diagonal(cell: &Patch<f64>) -> f64 {
+        let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+        for h in &cell.net {
+            for k in 0..3 {
+                lo[k] = lo[k].min(h[k] / h[3]);
+                hi[k] = hi[k].max(h[k] / h[3]);
+            }
+        }
+        (0..3).map(|k| (hi[k] - lo[k]).powi(2)).sum::<f64>().sqrt()
+    }
+    for which in 0..4 {
+        let chart = wall(which);
+        let dual = chart.fixture_at(Dual64::variable);
+        let mut plain = bezier_cells(&chart).unwrap();
+        let mut viewed = bezier_cells(&dual.value_view()).unwrap();
+        for depth in 0..6 {
+            for (a, b) in plain.iter().zip(&viewed) {
+                let (a, b, own) = (a.size(), b.size(), diagonal(a));
+                for size in [a, b] {
+                    let what = format!("wall {which} depth {depth}");
+                    assert_eq!(size.extent.to_bits(), own.to_bits(), "{what}");
+                    assert_eq!(size.width.to_bits(), 0.0_f64.to_bits(), "{what}");
+                }
+            }
+            plain = plain.iter().map(|c| c.quartered().1.0).collect();
+            viewed = viewed.iter().map(|c| c.quartered().1.0).collect();
+        }
+    }
+}
+
+#[test]
+fn zz_cost() {
+    let eps = Tol::witness().eps();
+    for which in [1, 2] { let w = wall(which); for (name, u) in [("in", 0.43), ("edge", 0.8), ("out", 0.9)] { let s = w.eval(u, 0.51); for dz in [0.0, 5.0, 30.0] { for half in [-1.0, 0.0, 0.3, 3.0, 1e3] {
+        let q = [s.x, s.y, s.z + dz * eps];
+        let t = std::time::Instant::now();
+        let b = geom_core::k_stats::Bracket::open();
+        let r = if half < 0.0 { placed::<f64>((which, true), 0.0, q) } else { placed((which, true), Interval::from_bounds(-half * eps, half * eps), q) };
+        let l = b.finish();
+        println!("cost wall {which} {name} dz {dz} half {half}: {r:?} {:.1} ms verdicts {} esc {}", t.elapsed().as_secs_f64() * 1e3, l.verdicts.len(), l.escalations.len());
+    }}}}
+}
