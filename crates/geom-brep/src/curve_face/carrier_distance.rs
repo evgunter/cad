@@ -1342,12 +1342,12 @@ pub struct DepartureNames<N> {
     pub one_sided: N,
 }
 
-/// The names a row reads a departure under that reads its side, not what
-/// decided it.
+/// The names of a row that reads a departure's side, and not what decided
+/// it: no caller's question.
 #[cfg(test)]
-pub(crate) const ANY_READING: DepartureNames<WallRead> = DepartureNames {
-    side: WallRead::Kind,
-    one_sided: WallRead::Kind,
+pub(crate) const ANY_READING: DepartureNames<geom_core::test_support::StandIn> = DepartureNames {
+    side: geom_core::test_support::StandIn::Reading,
+    one_sided: geom_core::test_support::StandIn::Another,
 };
 
 /// Why [`departure`] read no side.

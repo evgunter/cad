@@ -13,21 +13,6 @@ use crate::body::Body;
 use crate::entity::FaceKey;
 pub(crate) use crate::face_reach::FaceRegionUnread;
 
-geom_core::decisions! {
-    /// What the face-pair door decides of a face against the other face's
-    /// carrier.
-    pub enum CarrierPairRead {
-        /// Every point of the face lies on the carrier.
-        EveryPoint,
-        /// Every point of the face stands clear of the carrier.
-        EveryFloor,
-        /// A point known on the face stands clear of the carrier.
-        SomePoint,
-        /// A point looked for inside a plane face lies on the face's plane.
-        InsidePoint,
-    }
-}
-
 /// **A face's consumed extent**: a ball enclosing every point of it, the
 /// region over which a verdict about its carrier is consumed: its
 /// cover's ball ([`crate::cover::face_cover`]), the carrier's met with
@@ -42,7 +27,7 @@ pub(crate) fn face_ball<T: ScalarLanes>(
     band: Band,
 ) -> Option<ExtentBall<T>> {
     body.face(face)?;
-    // cover-reader: two-sided — the face's cover ball is the consumed extent the carrier doors lever their tilts over, and they grant on either sign (one carrier on Zero, distinct on nonzero): Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner; no cover refuses the pair; the class reading (one_record::region_bound) only raises its bound on a bigger ball
+    // cover-reader: two-sided — the face's cover ball is the consumed extent a reader levers a carrier's angular data over (the two planes' ball verdict, a glued pair's extent, the ladder's arm and cylinder data; not the face-pair door, which reads the face's region), and such a reader grants on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner; no cover refuses the pair; the class reading (one_record::region_bound) only raises its bound on a bigger ball
     let cover = crate::cover::face_cover(body, face, band).ok()?;
     ExtentBall::of_cover(&cover).readable()
 }

@@ -254,12 +254,12 @@ use geom_core::{
 };
 
 use crate::body::Body;
+use crate::carrier_pair_read::CarrierPairRead;
 use crate::chord_join::JoinError;
 use crate::coincidence::{Cited, Cites};
 use crate::contact::GlueClass;
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, ShellKey, VertexKey};
 use crate::euler::EulerOpError;
-use crate::face_regions::CarrierPairRead;
 use crate::line_runs::{FaceUnread, LineRun, line_runs_through_faces, line_through_both_faces};
 use crate::live::Proven;
 use crate::meeting::{CONIC_EDGES_RECOURSE, CONIC_OUTLINE_RECOURSE, meeting_recourse};
