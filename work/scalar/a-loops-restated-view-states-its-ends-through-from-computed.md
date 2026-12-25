@@ -2,13 +2,15 @@
 id: a-loops-restated-view-states-its-ends-through-from-computed
 kind: issue
 title: A closed loop's restated view states its ends through from_computed, which claims a zero tangent at a dual
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
 parent: from-computed-claims-a-zero-tangent-at-a-dual
 refs: [an-edges-parameter-ends-enter-a-carrier-piece-as-constants]
 branch: scalar/a-views-ends-are-the-loops
+closed: 2026-12-25
+pr: 11080
 ---
 
 
@@ -65,3 +67,16 @@ and `Knots::restructure` asserts that an entered knot is one. The other order
 subtracts nothing from the end: each knot of the opening moves on by the turns
 in `T`, and the cut is made there at the caller's end. At `f64` the end
 control points of a view whole turns away can then move by rounding.
+
+## Closed by PR 11080 (2026-12-25)
+
+A view is cut at the ends it is asked for, held in the scalar
+(`crates/geom/src/curves/nurbs/cut.rs`): the opening's knots move on by the
+whole turns, and nothing is subtracted from an end. `restated` is gone, and
+no view reaches `Real::from_computed`.
+
+What a reader of a view still cannot have is on other rows: a loop at
+`Interval` whose moved knots are boxes
+([a-loops-second-turn-stands-on-knots-rounded-apart-from-its-first](../nurbs/a-loops-second-turn-stands-on-knots-rounded-apart-from-its-first.md)),
+and a face move that stores the view and not the loop
+([a-flat-cut-across-a-joint-of-two-rods-cannot-be-moved-outward](../shell/a-flat-cut-across-a-joint-of-two-rods-cannot-be-moved-outward.md)).

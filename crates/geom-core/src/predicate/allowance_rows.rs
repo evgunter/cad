@@ -705,6 +705,11 @@ fn a_bounds_refusal_is_terminal_only_where_every_smaller_bound_is_in_band() {
             "less: across the zero from it",
         ),
         (
+            verdict_of(Margin::of(at(5e-9)).less_unsettled(2e-9)),
+            false,
+            "a bound that can grow: in band at zero too, and past it at a larger one",
+        ),
+        (
             verdict_of(Margin::of(at(5e-9)).less_floored(2e-9)),
             true,
             "floored: in band at zero too",

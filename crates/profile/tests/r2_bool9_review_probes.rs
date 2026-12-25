@@ -307,14 +307,14 @@ fn rung(off: f64) -> ProfileLoop<f64> {
 
 /// **The widening, swept.**
 ///
-/// `DeclaredJointBeforeClosingLine` and `AllJointsDeclared` both
-/// retired, so a tangent closing joint now spells `continue_to`, whose
-/// target the DRIVER measures against the departing ray. Over a ladder
-/// of offsets from the closing side's exact subdivision point, every
-/// rung must be a faithful lift, the driver's refusal, or a `Mismatch`
-/// that SAYS the table moved: a `Lifted` whose table does not match is
-/// the state `lift_checked`'s differential exists to make impossible,
-/// and the widening opened exactly this family.
+/// `DeclaredJointBeforeClosingLine` and `AllJointsDeclared` both retired,
+/// so a tangent closing joint now spells `.tangent().line_to`, whose target
+/// the DRIVER measures against the departing ray. Over a ladder of offsets
+/// from the closing side's exact subdivision point, every rung must be a
+/// faithful lift, the driver's refusal, or a `Mismatch` that SAYS the table
+/// moved: a `Lifted` whose table does not match is the state
+/// `lift_checked`'s differential exists to make impossible, and the
+/// widening opened exactly this family.
 ///
 /// The lift reads validation's tangent joints, so which rungs spell a
 /// continuation is an eps question; the counts are printed. The

@@ -234,6 +234,7 @@ fn review_time_a_long_path() {
     let mut late = round.clone();
     late[196] = Step::Angle(0.0);
     let mut fused = sharp.clone();
+    fused.push(Step::Tangent);
     fused.push(Step::ArcFillet {
         spec: ArcData::Radius {
             r: 0.1,

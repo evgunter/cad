@@ -21,7 +21,7 @@ use super::{
     Uncovered, Unknown,
 };
 use crate::curves::NurbsCurve3;
-use crate::{Conic, Curve3, Frame, Line, Surface, SurfaceKind};
+use crate::{ConeSlope, Conic, Curve3, Frame, Line, Surface, SurfaceKind};
 
 test_utils::gated_to![
     "crates/geom/src/curves/boxes.rs",
@@ -766,8 +766,15 @@ fn trim_rows(part: Trim, label: &str) {
             let tan = rng.range(0.05, 3.0);
             check(&Case {
                 name: format!("frustum #{case}"),
-                at_f64: Cover::frustum(center, unit_at(axis), tan, window).unwrap(),
-                at_iv: Cover::frustum(ipt(center), unit_at(ivec(axis)), iv(tan), iwin).unwrap(),
+                at_f64: Cover::frustum(center, unit_at(axis), ConeSlope::fixture(tan), window)
+                    .unwrap(),
+                at_iv: Cover::frustum(
+                    ipt(center),
+                    unit_at(ivec(axis)),
+                    ConeSlope::fixture(iv(tan)),
+                    iwin,
+                )
+                .unwrap(),
                 samples: solid(&|t: f64| t.abs() * tan, center),
                 dirs: dirs.clone(),
                 sites: sites.clone(),
@@ -1050,7 +1057,7 @@ fn the_lattice_keeps_what_was_proved_and_what_was_not_known() {
         (
             Surface::Cone {
                 frame: crate::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                half_angle: crate::HalfAngle::fixture(0.3),
+                slope: crate::ConeSlope::fixture_half_angle(0.3),
             },
             SurfaceKind::Cone,
         ),
@@ -1227,7 +1234,7 @@ fn a_negative_radius_occupies_what_its_magnitude_or_its_locus_names() {
         "a slab across its axis",
     );
     near(
-        Cover::frustum(o, unit_at(z), -0.5, window)
+        Cover::frustum(o, unit_at(z), ConeSlope::fixture(0.5), window)
             .unwrap()
             .support(x),
         1.0,
@@ -1297,8 +1304,14 @@ fn a_non_finite_datum_builds_no_cover() {
         "an infinite slab radius"
     );
     assert!(
-        Cover::frustum(o, unit_at(z), nan, window).is_none(),
-        "a NaN cone half-angle"
+        Cover::frustum(
+            Point3::new(nan, 0.0, 0.0),
+            unit_at(z),
+            ConeSlope::fixture(0.5),
+            window
+        )
+        .is_none(),
+        "a cone's NaN apex"
     );
     for (curve, kind) in [
         (
@@ -1958,7 +1971,7 @@ fn a_cover_proposes_the_sites_it_is_measured_about() {
         _ => None,
     };
     let wall = Cover::wall(&frame, 0.8, &within).unwrap();
-    let cone = Cover::cone(&frame, 0.3, &within).unwrap();
+    let cone = Cover::cone(&frame, crate::ConeSlope::fixture_half_angle(0.3), &within).unwrap();
     for (name, cover) in [("wall", &wall), ("cone", &cone)] {
         let sites = cover.about();
         assert_eq!(sites.len(), 1, "the {name} proposes one site");
@@ -2025,7 +2038,13 @@ fn diagonal_cone() -> (Cover<f64>, Vec3<f64>, Vec3<f64>) {
     let axis = Vec3::new(1.0, 1.0, 0.0).normalize();
     let across = Vec3::new(1.0, -1.0, 0.0).normalize();
     let window = ParamWindow::new(0.0, 1.0);
-    let cone = Cover::frustum(Point3::origin(), unit_at(axis), 1.0, window).unwrap();
+    let cone = Cover::frustum(
+        Point3::origin(),
+        unit_at(axis),
+        ConeSlope::fixture(1.0),
+        window,
+    )
+    .unwrap();
     (cone, axis, across)
 }
 
@@ -2139,18 +2158,18 @@ fn a_cones_frustum_holds_its_surface_on_any_frame() {
     let apex = Point3::new(0.5, -1.0, 2.0);
     let unit = Frame::new(apex, Vec3::unit_z(), Vec3::unit_x());
     let within = Cover::segment(apex + Vec3::unit_z(), apex + Vec3::unit_z() * 2.0).unwrap();
-    let cone = Cover::cone(&unit, 0.3, &within).unwrap();
+    let cone = Cover::cone(&unit, crate::ConeSlope::fixture_half_angle(0.3), &within).unwrap();
     let reach = cone.support(Vec3::unit_x()) - apex.x;
     assert!(
         (reach - 2.0 * 0.3f64.tan()).abs() < 1e-14,
         "the frustum reaches 2·tan α: {reach}"
     );
     let skew = Frame::new(apex, Vec3::new(0.2, 0.1, 1.28), Vec3::new(1.1, 0.3, 0.25));
-    let alpha = -0.4f64;
+    let slope = crate::ConeSlope::fixture_half_angle(0.4);
     let axis = skew.axis().normalize();
     let height = |p: Point3<f64>| (p - apex).dot(axis);
     let within = Cover::segment(apex + axis * 0.5, apex + axis * 1.5).unwrap();
-    let cone = Cover::cone(&skew, alpha, &within).unwrap();
+    let cone = Cover::cone(&skew, slope, &within).unwrap();
     let steps = [-1.0, 0.0, 1.0];
     let dirs: Vec<Vec3<f64>> = steps
         .iter()
@@ -2161,7 +2180,7 @@ fn a_cones_frustum_holds_its_surface_on_any_frame() {
         })
         .filter(|e| e.norm_squared() > 0.0)
         .collect();
-    let (s_a, c_a) = alpha.sin_cos();
+    let (s_a, c_a) = slope.sin_cos();
     let mut held = 0;
     for i in 0..400 {
         let u = TAU * f64::from(i) / 400.0;
