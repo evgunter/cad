@@ -218,12 +218,11 @@ fn a_computed_number_at_a_dual_is_its_base_scalars() {
     let x = 0.1_f64 + 0.2;
     let d: f64 = <crate::Dual64 as Real>::from_computed(x);
     assert_eq!(d.to_bits(), x.to_bits());
-    let out = with_session(budget(), || {
+    shipped(|| {
         let s: Sym<f64> = <Sym<crate::Dual64> as Real>::from_computed(x);
         assert_eq!(s.value().to_bits(), x.to_bits());
         assert_ne!(s.node(), <Sym<f64> as Real>::from_f64(x).node());
     });
-    let ((), _) = out;
 }
 
 /// **The door's sign through a place is each member's own at that
