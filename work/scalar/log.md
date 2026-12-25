@@ -4134,3 +4134,8 @@ build and takes ten seconds.
 - **On main and not that PR's**: a STEP torus band with two rims and no seam, `same_sense` flipped, imports and passes tiers 3 and 3′ at a wrong volume (3.0901 read as 2.4584, and five more). The bit is the file's only statement of which band is meant, so it is the embedding question. The table goes on EMBEDGATE's row with that PR.
 - **PR 11219's mend is read and accepted** (`cd459dea9b4`): a spline's rise is a length, and only the last cell on a way down may fall, so a whole wall has one allowance. Its reviewer looks at it a second time. Its second part (the section of a wall with the plane beside the face) is not built: no sound body in four fast sets needs it, and it becomes a P2 row.
 - PR 11204's count: none of 8261 sound faces in four fast sets is refused as unread.
+
+### 2026-12-25 21:52Z: A second touch passed the mended PR 11219; the rule that closes it (SCALAR orchestrator)
+
+- PR 11219's second look built a prism whose rim leaves its recorded corner, rises 12 cm and touches the plate again: `Ok` at `cd459dea9b4`, at three ε. It is older than the mend and stands on main as well, where any recorded corner clears the wall. A cell with control heights (+, 0, 0, 0, 0, +) was taken as clear, a height read Zero for nought.
+- **For briefs:** a coefficient read Zero is within the zero of nought, on either side of it, and is not nought. What a Bernstein form with such coefficients shows is told by the signs of `h − t` for a `t` between the zero and the escalate threshold: by variation diminishing it is under `t` in no more runs than its signs change.
