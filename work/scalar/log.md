@@ -3523,3 +3523,19 @@ build and takes ten seconds.
   PR's walk leaves out: it is of one ruled cone, at 45° and unit size, and the
   pick's margin has that cone's sine in it.
 - The ruling sweep itself, the P1, is being built on top and waits for nothing.
+
+### 2026-12-25 10:05Z: check 4's envelope is a bound, and the last owed entries have lanes (SCALAR orchestrator)
+
+- **PR 10923 is merged** (`3011a10c1cd`) and its row closed. For LATHE: the
+  envelope's doors that `a-certificate-writes-out-a-spline-walls-stretch-to-multiply-it-by-zero`
+  builds on are on main now.
+- **The lever row is closed** (`lever-arms-read-as-f64-bounds-still-enter-lever-t`):
+  PR 10934 did its sites, and no marker names it any more.
+- **What is left of the false zero tangent (P1).** The gate counts nine owed
+  entries. A dual reaches three of them: the ruling sweep's two, being built,
+  and the ends that a closed loop's view is restated at (`restated`), which
+  nobody had. That one is INLANE's row; SCALAR takes the one site and leaves the
+  row open for the rest. The brief first asks what a view's end is, by its
+  readers, since the row's own reading took only the largest of three answers.
+  The same lane then takes `from_computed` off the dual by type, which closes
+  the P1 (`briefs/a-views-ends-and-from-computed-off-the-dual.md`).
