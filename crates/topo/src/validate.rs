@@ -8591,11 +8591,10 @@ impl NoSide {
 /// band ([`ValidationError::SeamRegionCoverUnresolved`]), which nothing
 /// else reads. Covered once, nothing; members whose bits disagree,
 /// nothing, as that is check 4's lamina; a refused derivation, nothing,
-/// as check 6's every refused derivation is exempt (the posture at the
-/// check). A sphere's census parses no loop of its own (its loops are the
-/// pole read's, `crate::props::RegionRead::Sphere`'s), so its one refusal is
-/// an untiled count, an internal error no seam region of a body reaches. A
-/// torus's enters its members' loops in the lane, so it refuses where the
+/// since another finding names it or no body reaches it. A sphere's census
+/// parses no loop of its own (its loops are the pole read's,
+/// `crate::props::RegionRead::Sphere`'s), so its one refusal is an untiled
+/// count, an internal error no seam region of a body reaches. A torus's enters its members' loops in the lane, so it refuses where the
 /// lane refuses one: check 7 reports a member that the lane measures, and the
 /// closed form, which reads a loop of arcs, sides the others at check 6.
 fn census_finding(
@@ -10102,8 +10101,8 @@ pub(crate) fn tier3_local_checks_marked<
     // Each sphere, cone and spindle face's loops as this arm flattens
     // them, and each spline face's with a collapsed side, kept for the
     // chart-singularity arm below. A sphere or cone
-    // face is kept once its side is read (a face whose images refuse is
-    // exempt there, as here); a spindle face as soon as its loops
+    // face is kept once its images are read (one whose images refuse is
+    // left to the point reader); a spindle face as soon as its loops
     // flatten, since its apex must be shown clear whatever this arm
     // reads, and one whose loops do not flatten is kept in `unflattened`
     // and refused there unshown, as a spline face with a collapsed side

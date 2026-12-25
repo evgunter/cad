@@ -7,10 +7,11 @@
 //! [`Trim::place`] and walks the cells for the carrier; the ray test
 //! (`solid_contain`'s spline face geometry), which crosses the trim; the
 //! ring door ([`crate::Body::face_lift`]), which reads a spline face's
-//! ring decks through [`ring_decks`]; and check 6's spline reading
-//! ([`chart_side`]), which reads the side the loops' chains encode at a
-//! point that they wind round and that stands clear of the edges in space
-//! ([`side`]).
+//! ring decks through [`ring_decks`]; and check 6 ([`chart_side`]), which
+//! reads the side the loops' chains encode at a point that they wind round
+//! and that stands clear of the edges in space ([`side`]). It alone reads a
+//! cylinder's, a cone's, a sphere's and a spindle sheet's loops too, as
+//! their images are stored ([`side::revolved`]).
 //!
 //! # The trim, in the chart
 //!
@@ -744,17 +745,18 @@ impl<S: Decide<Value = S>> Piece<S> {
         self
     }
 
-    /// The piece moved by `(du, dv)`, each a whole number of its channel's
-    /// periods at the scalar: `h_c + d_c·w`.
-    pub(crate) fn shifted(&self, [du, dv]: [S; 2]) -> Self {
+    /// The piece moved by `by`, each a whole number of its channel's periods
+    /// at the scalar ([`moved`]).
+    pub(crate) fn shifted(&self, by: [S; 2]) -> Self {
         Self {
-            net: self
-                .net
-                .iter()
-                .map(|&[x, y, w]| [x + du * w, y + dv * w, w])
-                .collect(),
+            net: self.net.iter().map(|&node| moved(node, by)).collect(),
         }
     }
+}
+
+/// The node moved by `(du, dv)`: `h_c + d_c·w`.
+fn moved<S: Real>([x, y, w]: Node<S>, [du, dv]: [S; 2]) -> Node<S> {
+    [x + du * w, y + dv * w, w]
 }
 
 /// **A face's trim in its spline chart** (module docs): every loop's
@@ -919,8 +921,9 @@ impl<T: Decide> TrimChart<T> {
         })
     }
 
-    /// [`Self::chain_wound`] on such a chart, whose images are read as they
-    /// are stored.
+    /// [`Self::chain_wound`] on such a chart. A lift places every image it
+    /// has there; only a fit is read beside its sheet
+    /// ([`geom_brep::LiftedImage`]), and a fit is a spline chart's.
     ///
     /// # Errors
     ///
@@ -934,9 +937,8 @@ impl<T: Decide> TrimChart<T> {
         self.wound(body, lift, |_, row| {
             let (t0, t1) = row.params();
             let image = Image {
-                pcurve: geom_core::scalar_map::MapScalar::projected(row.image.stored_form())?,
+                pcurve: geom_core::scalar_map::MapScalar::projected(row.image.placed()?)?,
                 span: (t0.without_tangent(), t1.without_tangent()),
-                by: [T::Value::zero(); 2],
             };
             Some(vec![Drawn::Image(Arc::new(image), Part::WHOLE)])
         })
@@ -1012,13 +1014,23 @@ impl<T: Decide> TrimChart<T> {
             } else {
                 [exit, entry]
             };
-            image_pieces(row.image.stored_form(), row.params(), ends, self.start)
+            let mut run = image_pieces(row.image.stored_form(), row.params(), ends, self.start)?;
+            // A fit read beside its deck element (DL5.3): the stored fit's
+            // pieces moved by the translation the element names, whole
+            // periods of channels the chart is decided closed in (refused
+            // by [`Self::wound`] otherwise), at the scalar, as a ring's are
+            // ([`Piece::shifted`]).
+            if let Some((_, by)) = row.image.beside() {
+                let d = [T::without_tangent(by.x), T::without_tangent(by.y)];
+                run = run.iter().map(|p| p.shifted(d)).collect();
+            }
+            Some(run)
         })
     }
 
     /// [`Self::chain_wound`] in the stretches `P` of a chart: `image` gives
-    /// row `i`'s stored image over its edge's span, forward, or `None` where
-    /// it has no such reading.
+    /// row `i`'s image over its edge's span, forward, on the sheet that the
+    /// lift names, or `None` where it has no such reading.
     ///
     /// # Errors
     ///
@@ -1051,15 +1063,6 @@ impl<T: Decide> TrimChart<T> {
                 return Err(SplineTrimGap::Moved);
             }
             let mut run = image(i, row).ok_or(SplineTrimGap::NoPieces)?;
-            // A fit read beside its deck element (DL5.3): the stored fit's
-            // pieces moved by the translation the element names, whole
-            // periods of channels the chart is decided closed in (refused
-            // above otherwise), at the scalar, as a ring's are
-            // ([`side::Stretch::shifted`]).
-            if let Some((_, by)) = row.image.beside() {
-                let d = [T::without_tangent(by.x), T::without_tangent(by.y)];
-                run = run.iter().map(|p| p.shifted(d)).collect();
-            }
             if !row.plus {
                 run = run.into_iter().rev().map(P::reversed).collect();
             }
@@ -1075,7 +1078,7 @@ impl<T: Decide> TrimChart<T> {
         let start = if deck == Deck::IDENTITY {
             start
         } else {
-            P::segment(start, start).shifted(shift).first()
+            moved(start, shift)
         };
         close_gap(&mut chain, start);
         Ok(WoundChain {
@@ -1259,7 +1262,8 @@ pub enum CurvedSideWhy {
     /// image stored on the face, or a joint of a loop no element.
     Unlifted,
     /// The one loop passes both singular points of a sphere or of a spindle
-    /// sheet, and one of them more than once ([`one_outline`]).
+    /// sheet, and is not shown to pass each of them once: it passes one more
+    /// than once, or a corner of it is not told from one ([`one_outline`]).
     BothPoles,
     /// The chart or a loop's chain is not read ([`TrimChart::of`],
     /// [`TrimChart::chain_wound`]): the chart is decided closed in a channel
@@ -1322,8 +1326,8 @@ impl CurvedSideWhy {
                 ),
                 Self::BothPoles => write!(
                     f,
-                    "{SIDE} cannot be read: its boundary passes both poles of its surface, one \
-                     of them more than once{}",
+                    "{SIDE} cannot be read: its boundary passes both poles of its surface, and \
+                     is not shown to pass each of them just once{}",
                     ended()
                 ),
                 Self::Chain(gap) => {

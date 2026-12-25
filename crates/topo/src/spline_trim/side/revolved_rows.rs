@@ -319,7 +319,6 @@ fn a_cut_too_fine_to_count_gives_the_point_up() {
     let image = Image {
         pcurve: curved.expect("the tilted section's image bends"),
         span: (-0.4, 0.4),
-        by: [0.0; 2],
     };
     // A third of the span is on no cut, and stays inside a part to the end.
     let [u, v] = image.at(-0.4 + 0.8 / 3.0);
@@ -729,4 +728,155 @@ fn check_6_holds_a_lune_with_a_hole() {
             assert!(named(&turned.unwrap()), "{on:?}, {size:?}: turned");
         }
     }
+}
+
+/// `on` in three faces: the lune over the azimuths 0 to 2 less a petal of its
+/// upper pole, first, the rest of the sheet, and the petal. The first's one
+/// loop passes the upper pole twice and the lower once.
+fn lune_less_a_petal(on: &Surface<f64>) -> Body<f64> {
+    let (tol, pole) = (Tol::witness(), pole_of(on));
+    let mut body = Body::<f64>::new();
+    let seed = body.mvfs(on.eval(0.0, pole), FaceSense::ALONG).unwrap();
+    let sense = FaceSense::ALONG;
+    let surface = FaceSurface::New {
+        surface: on.clone(),
+        sense,
+    };
+    let key = body.set_face_surface(seed.face, surface).unwrap();
+    let shared = || FaceSurface::Shared { key, sense };
+    let lone = MevSite::Lone {
+        r#loop: seed.r#loop,
+    };
+    let down = meridian(on, key, 0.0, (pole, -pole));
+    let down = body.mev(lone, on.eval(0.0, -pole), down, tol).unwrap();
+    let ends = MefSite::Chords {
+        he1: down.he_minus,
+        he2: down.he_plus,
+    };
+    let up = meridian(on, key, 2.0, (-pole, pole));
+    body.mef(ends, up, shared(), tol).unwrap();
+    let fan = |he| MevSite::Fan { he1: he, he2: he };
+    let foot = 0.4 * pole;
+    let side = meridian(on, key, 0.8, (pole, foot));
+    let at = on.eval(0.8, foot);
+    let side = body.mev(fan(down.he_plus), at, side, tol).unwrap();
+    let along = parallel(on, key, foot, (0.8, 1.2));
+    let at = on.eval(1.2, foot);
+    let along = body.mev(fan(side.he_minus), at, along, tol).unwrap();
+    let ends = MefSite::Chords {
+        he1: along.he_minus,
+        he2: side.he_plus,
+    };
+    let back = meridian(on, key, 1.2, (foot, pole));
+    body.mef(ends, back, shared(), tol).unwrap();
+    crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+    body
+}
+
+/// **A lone loop that passes both poles, one of them twice, is refused as
+/// unread, and is not said to encode no side**, on a lemon and an apple; and
+/// the refusal is true of it under either bit.
+///
+/// *Breaks if* a loop that passes each pole at least once is taken for one
+/// that passes each just once, which passes with its bit unheld.
+#[test]
+fn a_loop_twice_at_a_pole_is_refused_as_unread() {
+    let [_, lemon, apple, _] = with_two_poles();
+    for on in [lemon, apple] {
+        let body = lune_less_a_petal(&on);
+        let first = faces(&body)[0];
+        let turned = body.flipped_face_sense_for_tests(first, Tol::witness());
+        for body in [&body, &turned.unwrap()] {
+            let found = check_6(body);
+            let why = CurvedSideWhy::BothPoles;
+            let unread = ValidationError::CurvedSideUnread { face: first, why };
+            assert!(found.contains(&unread), "{on:?}: {found:?}");
+        }
+    }
+}
+
+// ---- What the chart says of itself ----
+
+/// **A box of a chart is held by the points that its hull is said to have**:
+/// long round the axis and short along it, short and long, and long in both,
+/// on each chart.
+///
+/// *Breaks if* the way round the axis is left out of the hull, or the way
+/// along it.
+#[test]
+fn a_boxs_hull_holds_the_chart_over_it() {
+    use super::super::Rect;
+    use super::{Chart, Revolved};
+    let mut charts: Vec<_> = [On::Cylinder, On::Cone, On::Sphere].map(On::surface).into();
+    charts.extend(with_two_poles().into_iter().skip(1));
+    for on in &charts {
+        for (u, v) in [(1.2, 1e-3), (1e-3, 0.4), (1.2, 0.4)] {
+            let over = Rect {
+                u: (0.7 - u, 0.7 + u),
+                v: (0.5 - v, 0.5 + v),
+            };
+            let hull = Revolved(on).hull(over).unwrap();
+            let range = |of: fn(&Point3<f64>) -> f64| {
+                let all = hull.iter().map(of);
+                all.fold((f64::MAX, f64::MIN), |(lo, hi), x| (lo.min(x), hi.max(x)))
+            };
+            let axes: [fn(&Point3<f64>) -> f64; 3] = [|p| p.x, |p| p.y, |p| p.z];
+            for i in 0..=8 {
+                for j in 0..=8 {
+                    let [s, t] = [i, j].map(|k| f64::from(k) / 4.0 - 1.0);
+                    let p = on.eval(0.7 + s * u, 0.5 + t * v);
+                    for of in axes {
+                        let (lo, hi) = range(of);
+                        let x = of(&p);
+                        assert!(lo <= x && x <= hi, "{on:?} over {over:?}: {p:?}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// **A stretch's box holds the points that it runs between**, to the last
+/// bit, where the image's own box over it does not.
+///
+/// *Breaks if* the box is the image's alone: a ray through a point that two
+/// stretches share then meets both of them, or neither.
+#[test]
+fn a_stretchs_box_holds_its_ends_to_the_last_bit() {
+    use super::{Drawn, Image, Part, Stretch};
+    let mut outside = 0;
+    for on in [On::Cylinder, On::Cone, On::Sphere] {
+        let body = on.lens(0.02);
+        for (key, _) in body.half_edges() {
+            let Some(pcurve) = body.pcurve(key).map(|stored| stored.pcurve().clone()) else {
+                continue;
+            };
+            let span = body.pcurve(key).unwrap().params();
+            let image = std::sync::Arc::new(Image { pcurve, span });
+            let mut stretches = vec![Drawn::Image(std::sync::Arc::clone(&image), Part::WHOLE)];
+            for _ in 0..7 {
+                let halves = stretches.iter().map(Stretch::halves);
+                stretches = halves.flat_map(|(a, b)| [a, b]).collect();
+            }
+            for stretch in &stretches {
+                let Drawn::Image(_, part) = stretch else {
+                    panic!("halves of an image are its own");
+                };
+                let [a, b] = part.cuts().map(|i| image.cut(i, part.n));
+                let own = image.pcurve.chart_box(a, b);
+                let held = stretch.bbox().unwrap();
+                for [u, v, _] in [stretch.first(), stretch.last()] {
+                    let inside = |(lo, hi): (f64, f64), x: f64| lo <= x && x <= hi;
+                    assert!(
+                        inside(held.u, u) && inside(held.v, v),
+                        "{on:?}: {stretch:?}"
+                    );
+                    if !(inside((own.u_min, own.u_max), u) && inside((own.v_min, own.v_max), v)) {
+                        outside += 1;
+                    }
+                }
+            }
+        }
+    }
+    assert!(outside > 0, "no end lies outside its image's own box");
 }

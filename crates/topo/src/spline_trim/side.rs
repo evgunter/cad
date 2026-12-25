@@ -226,8 +226,6 @@ pub(super) trait Stretch<S>: Clone {
     fn segment(a: Node<S>, b: Node<S>) -> Self;
     fn first(&self) -> Node<S>;
     fn last(&self) -> Node<S>;
-    /// Moved by whole periods.
-    fn shifted(&self, by: [S; 2]) -> Self;
     /// Run the other way.
     fn reversed(self) -> Self;
     /// A box that holds it; `None` where it has none.
@@ -321,10 +319,6 @@ impl<S: Decide<Value = S>> Stretch<S> for Piece<S> {
 
     fn last(&self) -> Node<S> {
         Piece::last(self)
-    }
-
-    fn shifted(&self, by: [S; 2]) -> Self {
-        Piece::shifted(self, by)
     }
 
     fn reversed(self) -> Self {

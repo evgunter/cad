@@ -30,8 +30,6 @@ pub(in super::super) enum Drawn<S: Real> {
 pub(in super::super) struct Image<S: Real> {
     pub(in super::super) pcurve: Pcurve<S>,
     pub(in super::super) span: (S, S),
-    /// What it is moved by.
-    pub(in super::super) by: [S; 2],
 }
 
 /// Part `i` of `n` equal ones of an image's span, run `forward` or back.
@@ -69,7 +67,7 @@ impl<S: Decide<Value = S>> Image<S> {
     /// The chart point at the parameter `t`.
     fn at(&self, t: S) -> [S; 2] {
         let p = self.pcurve.eval(t);
-        [p.x + self.by[0], p.y + self.by[1]]
+        [p.x, p.y]
     }
 
     fn node(&self, i: u64, n: u64) -> Node<S> {
@@ -111,21 +109,6 @@ impl<S: Decide<Value = S>> Stretch<S> for Drawn<S> {
         }
     }
 
-    fn shifted(&self, by: [S; 2]) -> Self {
-        match self {
-            Self::Image(image, part) => {
-                let [u, v] = image.by;
-                let by = [u + by[0], v + by[1]];
-                let image = Image {
-                    by,
-                    ..(**image).clone()
-                };
-                Self::Image(Arc::new(image), *part)
-            }
-            Self::Closing(piece) => Self::Closing(piece.shifted(by)),
-        }
-    }
-
     fn reversed(self) -> Self {
         match self {
             Self::Image(image, part) => {
@@ -153,7 +136,7 @@ impl<S: Decide<Value = S>> Stretch<S> for Drawn<S> {
         } = image.pcurve.chart_box(a, b);
         let (a, b) = (image.at(a), image.at(b));
         let side = |k: usize, (lo, hi): (S, S)| {
-            let (lo, hi) = held(lo + image.by[k], hi + image.by[k])?;
+            let (lo, hi) = held(lo, hi)?;
             let ends = held(a[k], b[k])?;
             Some((lo.min(ends.0), hi.max(ends.1)))
         };
