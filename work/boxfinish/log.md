@@ -7044,3 +7044,23 @@ differ in whose finality speaks. That is the lane's next PR.
 - **`depth_gap::toward` blocks nothing**: main certifies a union that takes such an
   assembly, so its row is P2.
 - **Hosted slow probes**: five slots for every program, and a run can wait two hours.
+
+## 2026-12-25 ~15:20Z — leaning slabs are in, and the seal is read
+
+- **PR 11141 merged** (8b41f735ddb). Over a box, the distance of a
+  corner or an edge from its plane is one question, read by its number
+  and then by whether every signed height over the stored plane is
+  `Zero`. Its lint job was red on two gates that count what main had
+  since moved in three files that the branch does not touch.
+- **PR 11128 is read whole, and right** (`k_stats::sealed`; each row that
+  a scope cites states one kind; `trial` takes a row). My read is its
+  review. It merges once the merged tree is clean and the fast tests of
+  its seven crates are green on it.
+- **PR 11138 is in review.** Known for its fix pass: `line_wall_roots`
+  parts, since a member parallel to the axis leaves a drift and an
+  offset on the record where the box leaves nothing.
+- **26 picks are made inside unlogged scopes**, and the row
+  `the-picks-made-inside-an-unlogged-scope-…` has the table. It is P2,
+  and the lane of PR 11138 takes it next.
+- **PR 10984's late checks are done**: 26 of 26 mutants red, and no `f64`
+  answer moved back.
