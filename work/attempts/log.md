@@ -305,3 +305,8 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **Ladders part 2's first group is up: PR 10891**, fifteen sites, each with a row that reads a box against its members. The rows found a leaf that would have certified past a member that refuses, in the lane's own move of `group_nappe`, and it is cured there. Review: single, full, since a wrong answer at any site certifies. The lane goes on, on a new branch, with the readers of `climb_agreeing` and `climb_differing`, and asks the same of main's code first: a yes there is a P0 with a PR of its own.
 - PR 10504 is held: its own fixture is red at three ε since main brought PRs 10731 and 10501. I have read its delta and accept it, and the lane looks for the cause.
 - PR 10525's fast sets have no result yet: the run lacked `--profile ci`. Whether it can land ahead of PR 10503 waits on the tilted-cut rows on plain main.
+
+2026-12-25, 00:12Z
+
+- **A wrong answer on main, at `f64`**: `topo::group_nappe` lets a decided face answer for one whose nearest corner lies in the band of the cone's apex, so two faces on opposite sides of the apex read as on one (corners at −0.7 and −0.5 m against 5e-9 and 0.7 m), and an offset would move one of them the wrong way. Found by the ladders' lane when it asked main's code the question its own row had raised. Not shown that a document reaches it. The cure is a small PR of its own off main, ahead of PR 10891, on the orchestrator's read: a group answers only where every face decides.
+- The class: `climb_agreeing` lets decided rungs answer past undecided ones, which holds only where all rungs read one fact. The door will ask each caller for that reason, and a reader with none uses `climb_differing`.
