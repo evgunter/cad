@@ -356,6 +356,7 @@ impl<V: geom_core::Real> PathMet<V> {
         read: impl FnOnce() -> Result<R, MeetRefusal<T>>,
     ) -> Result<R, MeetRefusal<T>> {
         let (read, log) = geom_core::k_stats::detached(read);
+        assert!(!matches!(read, Err(MeetRefusal::Windows { open_end: true, .. })), "OPEN END BESIDE A WINDOW");
         if matches!(
             read,
             Err(MeetRefusal::Windows {
