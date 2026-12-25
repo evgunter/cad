@@ -1,4 +1,4 @@
-//! A review's rows over the picture of a run that lands part by part.
+//! What the picture of a run that lands part by part shows of each node.
 //!
 //! Module kind: **driver** — tests of the app driver.
 use std::collections::BTreeMap;
@@ -32,9 +32,13 @@ fn the_fit_worker_prices_the_part_it_is_asked_for() {
     let run = pncad::document::evaluate(&doc, None, &never, &Default::default(), tol);
     let run = std::sync::Arc::new(run.expect("nothing stops it"));
     let request = |part| FitRequest {
-        generation: crate::generation::Generation::FIRST,
-        part,
-        requested: crate::scene::DisplayTolerance::new(FINE).expect("a tolerance"),
+        of: crate::evalseam::FitKey {
+            landing: crate::generation::Landed {
+                run: crate::generation::Generation::FIRST,
+                part,
+            },
+            requested: crate::scene::DisplayTolerance::new(FINE).expect("a tolerance"),
+        },
         subject: FitSubject::Ungathered {
             doc: std::sync::Arc::clone(&doc),
             evaluation: std::sync::Arc::clone(&run),
@@ -49,7 +53,7 @@ fn the_fit_worker_prices_the_part_it_is_asked_for() {
     let mut answered = Vec::new();
     let from = Instant::now();
     while fitter.busy() && from.elapsed() < Duration::from_secs(60) {
-        answered.extend(fitter.poll().map(|done| done.part));
+        answered.extend(fitter.poll().map(|done| done.of.landing.part));
         std::thread::sleep(Duration::from_millis(1));
     }
     assert!(!fitter.busy(), "it answered");
@@ -381,16 +385,24 @@ impl Watched {
 /// it so, a body older than a glance is marked while the drag goes on, and
 /// at rest the picture is the one built from nothing.
 ///
-/// `REVIEW_SEEDS=<from>..<to>` sweeps others.
+/// [`sweep_acts_that_leave_every_node_its_place`] is the larger one.
 #[test]
-fn review_acts_leave_every_node_its_place() {
-    let seeds = std::env::var("REVIEW_SEEDS").ok().map(|seeds| {
-        let (from, to) = seeds.split_once("..").expect("a range");
-        from.parse::<u64>().expect("a seed")..to.parse::<u64>().expect("a seed")
-    });
+fn acts_leave_every_node_its_place() {
+    acts_leave_places(0..2);
+}
+
+/// [`acts_leave_every_node_its_place`], over forty more seeds.
+#[test]
+#[ignore = "a sweep: cargo nextest run -p viewer --features app --ignore-default-filter \
+            --run-ignored only -E 'test(sweep_acts_that_leave)'"]
+fn sweep_acts_that_leave_every_node_its_place() {
+    acts_leave_places(2..42);
+}
+
+fn acts_leave_places(seeds: std::ops::Range<u64>) {
     let mut wrong = BTreeMap::<String, (usize, String)>::new();
     let mut acts = 0;
-    for seed in seeds.unwrap_or(0..2) {
+    for seed in seeds {
         for blame in watched(seed, &mut acts) {
             let what = blame.split(" at frame").next().unwrap_or("").to_owned();
             let entry = wrong.entry(what).or_insert((0, blame));

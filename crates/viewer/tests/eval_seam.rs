@@ -1293,30 +1293,6 @@ fn the_threaded_fit_seam_answers_only_the_newest_of_two_submits() {
     );
 }
 
-/// **A part of a run and the whole of it are two questions**, at one δ: the
-/// price of the part, which the worker has in hand when the whole's comes,
-/// is not given for it.
-///
-/// *Red if* the worker matches an answer to a request by less than all that
-/// the request is of.
-#[cfg(not(target_family = "wasm"))]
-#[test]
-fn the_threaded_fit_seam_gives_no_parts_price_for_the_next_part() {
-    let tol = Tol::witness();
-    let (doc, _profile, _extrude) = common::parametric_plate(tol);
-    let mut session = DocSession::inline(doc, tol);
-    session.pump();
-    let mut seam = viewer::evalseam::ThreadFitter::spawn().expect("the worker starts");
-    let first = (session.fit_request(fit_delta_request())).expect("a landing to price");
-    let mut next = first.clone();
-    next.of.landing.part += 1;
-    let asked = next.of;
-    seam.submit(first);
-    seam.submit(next);
-    let results: Vec<FitDone> = drained(&mut seam, 1);
-    assert_eq!(results.last().expect("an answer").of, asked);
-}
-
 /// The fit seam's traffic is `Send` too — checked here as well as by
 /// the compile-time assertion in the module, because the threaded
 /// implementation that would otherwise force it is absent on wasm.

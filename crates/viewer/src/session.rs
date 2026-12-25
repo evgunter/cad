@@ -2801,11 +2801,6 @@ impl DocSession {
         Some((run.generation, settled.count()))
     }
 
-    /// Whether the landed run is part of one.
-    fn lands_part_way(&self) -> bool {
-        (self.derived.landed.as_ref()).is_some_and(|run| !run.is_whole())
-    }
-
     /// **Whether the landed run says nothing of `node` as the document
     /// shown has it**: it is of an earlier one, or has no result for it yet.
     pub(crate) fn is_behind(&self, node: RecipeNodeId) -> bool {
@@ -6569,7 +6564,8 @@ impl DocSession {
     /// one moment while a later document is evaluated. `None` where the
     /// landed document does not hold what `plane` picks, or where it has no
     /// value there: a curved face has no plane. Until the run has a result
-    /// for what it reads it is the last whole run's, as the pick is.
+    /// for what it reads it is that of the last run that had, which is the
+    /// one of the body drawn ([`Self::picked_in`]).
     ///
     /// There are two reads, since the one a node's plane is bound by
     /// ([`editor_core::eval::bound_pose`]) reads a variable of the document,
@@ -6578,16 +6574,16 @@ impl DocSession {
     /// ([`pncad::select::entity_pose`]), which is the evaluator's own read
     /// of the same definition.
     pub fn plane_taken(&self, plane: &ToolPlane) -> Option<TakenPlane> {
-        let (doc, eval) = self.landed_pair()?;
-        let before = || {
-            let whole = self
-                .derived
-                .whole
-                .as_ref()
-                .filter(|_| self.lands_part_way())?;
-            self.plane_read(plane, doc, whole)
+        let (doc, landed) = self.landed_pair()?;
+        let of = match plane {
+            ToolPlane::Face(face) => Some(face.node),
+            ToolPlane::Read(read) => match read.read {
+                Operand::Var(var) => doc.read_operation(var),
+                _ => None,
+            },
         };
-        self.plane_read(plane, doc, eval).or_else(before)
+        let eval = of.map_or(Some(landed), |node| self.picked_in(node))?;
+        self.plane_read(plane, doc, eval)
     }
 
     /// [`Self::plane_taken`], read off `eval`, a run of `doc` or of the
