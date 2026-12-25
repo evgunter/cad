@@ -17,8 +17,13 @@ affected. Two edges of a curved face leave that plane by about `L²/(2R)`,
 `L` the longer's length and `R` the face's radius: past 1e-9 m on a face
 of 1 m radius from 45 µm on.
 
-- **A fitted section curve against a second one**, on any curved face
-  (`Unread::NoCommonPlane`).
+- **A fitted section curve tangent to a second one**, on any curved face
+  (`Unread::NoCommonPlane`). Two that leave at an angle read their side about
+  the point, where both are still within the band's zero of the plane square
+  to the face's normal: on a face of 1 m radius at ε 1e-9, from an angle of
+  a few thousandths of a radian, and at 1e-6 from a few hundredths (row
+  `edge::rows::two_splines_of_a_shaft_at_an_angle_read_the_side_they_leave_on`
+  reads 0.02).
 - **One fitted section curve stated twice, once each way**, on any curved
   face: the two are one edge, as where two bodies share a face whose rim is
   such a curve and store it in opposite directions. Any length past the
