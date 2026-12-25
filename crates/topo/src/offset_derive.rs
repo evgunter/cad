@@ -92,6 +92,9 @@ geom_core::decisions! {
         CornerMove,
         /// Which way along a held edge its corner goes as the plane moves.
         CornerWay,
+        /// How far a corner's walk along a held edge goes back through the
+        /// old plane.
+        CornerReturn,
         /// A corner found is on its surfaces.
         CornerOnSurface,
         /// A carrier passes through the line it is crossed with.
@@ -306,6 +309,12 @@ pub enum CornerVerdict<T: Real> {
         /// The reading.
         source: Indeterminate,
     },
+    /// Whether the edge goes back through the old plane before it reaches the
+    /// moved one was not settled within the pieces that reading may take.
+    ReturnUnread {
+        /// The bound that ran out.
+        spent: geom_core::work::RanOut,
+    },
     /// A kernel fault the crossing table or the storing door met: no
     /// reader sets it aside.
     Fault {
@@ -342,6 +351,11 @@ impl<T: Real> core::fmt::Display for CornerVerdict<T> {
                 f,
                 "the edge's crossing with the moved surface reads in the band ({})",
                 source.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
+            ),
+            Self::ReturnUnread { spent } => write!(
+                f,
+                "whether the edge comes back to the face before it meets the moved surface was \
+                 not read: {spent}"
             ),
             Self::Fault { what } => write!(
                 f,
@@ -2473,9 +2487,19 @@ pub(crate) enum Sought<'a, T: Real> {
 /// starts at that root in the body cut at the moved plane, and that holds
 /// however the carrier rises and dips on the way.
 ///
-/// A carrier that comes back to the old plane before it reaches the moved
-/// one has no root the corner travels to: the edge that left the old plane
-/// does not reach the moved one. What lies past there is another branch's.
+/// **Moved in, the walk runs along the edge itself**, and an edge does not
+/// pass its own end face inside the body. So a walk that goes back through the
+/// old plane has gone past the edge's other end, and the corner has no root:
+/// what lies there is another branch's. One that only touches the old plane
+/// and turns back goes on.
+///
+/// **Moved out, the walk covers carrier the edge has not had**, and the old
+/// plane bounds nothing there. The section may go back through it and out
+/// again. On the side of the wall that the section dips into, the trough is
+/// then material the moved body gives up, a notch that the plane's last place
+/// had filled; on the other side it is material the moved body takes, which
+/// the last place had left out. Either way the body is the one cut at the
+/// moved plane.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Travel<'a, T: Real> {
     /// The old corner's parameter.
@@ -2591,8 +2615,8 @@ pub(crate) fn travel<T: Decide>(
 /// **A corner that travels** ([`Travel`]) is read on its walk alone, from the
 /// old corner to the first root that way, or to the carrier's end where
 /// there is none. A window off the walk is no reading of it, and one on it
-/// is read as above. The old plane's own crossings say whether the walk comes
-/// back to it: then the corner has no root ([`CornerVerdict::NoRoot`]).
+/// is read as above. An inward walk that goes back through the old plane has
+/// no root for the corner ([`CornerVerdict::NoRoot`]).
 ///
 /// A spline carrier's one pose decided ahead of the composite's pieces is
 /// lying in the plane, so a tangent or a through pose is a fault.
@@ -2608,7 +2632,7 @@ pub(crate) fn plane_spline_root(
 ) -> Result<Result<SplineRoot<f64>, CornerVerdict<f64>>, Indeterminate> {
     use geom_brep::curve_face::{CrossWhy, Pose, Undecided, cross};
     use geom_brep::curve_pair::MeetFault;
-    let Surface::Plane { frame } = *plane else {
+    let Surface::Plane { frame } = plane else {
         return Ok(Err(CornerVerdict::Unsupported {
             what: "a moved surface's root along a spline edge is solved for a plane only",
         }));
@@ -2711,8 +2735,10 @@ pub(crate) fn plane_spline_root(
     if let Some(inner) = windows.iter().find(|w| !at_start(w) && !at_end(w)) {
         return by_kind(inner.why);
     }
+    let most = geom_core::work::Allowed::fixed(RETURN_PIECES);
     if let Some((travel, over)) = walk
-        && let Err(verdict) = stays_off_the_old_plane(&span, travel, over, band)?
+        && !travel.outward
+        && let Err(verdict) = stays_off_the_old_plane(spline, travel, frame, over, most, band)?
     {
         return Ok(Err(verdict));
     }
@@ -2761,70 +2787,110 @@ pub(crate) fn plane_spline_root(
     }))
 }
 
-/// **Whether a corner's walk `over` its carrier keeps off the old plane**
-/// ([`Travel`]): `Err` with why not. The corner leaves the old plane with the
-/// height changing toward the moved one, so a crossing on the walk that turns
-/// the height the other way is the carrier coming back, and there the travel
-/// ends with no root. The crossing the corner itself stands at turns it
-/// toward the move, and an unread window about the corner is that crossing's.
+/// The most pieces of a walk [`stays_off_the_old_plane`] reads. A piece of
+/// length `h` is bounded to a share of `h²`, so a touch settles in some tens
+/// of halvings and a walk of many knots in a few pieces a knot.
+// work-bound: cap — the corner refuses as `CornerVerdict::ReturnUnread`
+const RETURN_PIECES: geom_core::work::Cap = geom_core::work::Cap::new(
+    &geom_core::work::Counted {
+        name: "corner_return_pieces",
+        unit: "pieces of an edge a moved corner travels along",
+    },
+    4096,
+);
+
+/// **Whether a corner's inward walk `over` its carrier keeps to the moved plane's
+/// side of the old one** ([`Travel`]): `Err` with why not. The depth read is
+/// how far the walk goes past the old plane, away from the moved one. The
+/// corner itself stands at depth zero, and so does a place where the carrier
+/// touches the old plane and turns back, so neither ends the travel. A walk
+/// that goes deeper than the band has come back through the old plane, and
+/// there the travel ends with no root.
+///
+/// A walk that goes past the old plane by no more than ε goes on. The edge's
+/// piece there is within ε of the old face, so at the tolerance the body has
+/// it in that face, as it has a touch. The moved plane is past the band from
+/// all of it, so where the corner lands does not turn on it.
+///
+/// The depth is bounded on each piece of the walk: from above by the piece's
+/// control points, whose hull holds it, and from below by its ends. A piece
+/// that the two do not settle is halved, and a walk that takes more than
+/// `most` pieces is [`CornerVerdict::ReturnUnread`].
 ///
 /// # Errors
 ///
-/// A reading in the band, on the walk.
+/// A walk that stands in the band somewhere, and nowhere past it.
 fn stays_off_the_old_plane(
-    span: &geom_brep::curve_pair::Span<'_, f64>,
+    spline: &NurbsCurve3<f64>,
     travel: Travel<'_, f64>,
+    new: &geom::Frame<f64>,
     (lo, hi): (f64, f64),
+    most: geom_core::work::Allowed,
     band: Band,
 ) -> Result<Result<(), CornerVerdict<f64>>, Indeterminate> {
-    use geom_brep::curve_face::{Pose, cross};
-    let Surface::Plane { frame, .. } = travel.old else {
+    let Surface::Plane { frame: old } = travel.old else {
         return Ok(Err(CornerVerdict::Unsupported {
             what: "a moved surface's root along a spline edge is solved for a plane only",
         }));
     };
-    let on_walk = |v: f64| lo < v && v < hi;
-    let (found, windows, beside) = match cross(span, travel.old, band) {
-        Ok(read) => match read.pose {
-            Pose::Apart | Pose::Isolated(_) => (read.meetings, Vec::new(), Vec::new()),
-            Pose::Lies(_) | Pose::Tangent(_) | Pose::Through(_) => {
-                return Ok(Err(CornerVerdict::Fault {
-                    what: "a carrier that leaves the old plane at its corner was read as lying \
-                           in it or touching it",
-                }));
-            }
-        },
-        Err(refusal) => (refusal.found, refusal.windows, refusal.beside_ends),
+    let uncut = CornerVerdict::Fault {
+        what: "a spline carrier is not cut at a place inside its domain",
     };
-    if let Some(what) = windows.iter().find_map(|w| w.why.fault()) {
-        return Ok(Err(CornerVerdict::Fault { what }));
+    let mut walk = spline.clone();
+    if walk.knot_values().domain().0 < lo {
+        let Ok((_, past)) = walk.split_at(lo) else {
+            return Ok(Err(uncut));
+        };
+        walk = past;
     }
-    // Toward the move is up at the corner, on the side it goes.
-    let rate = |t: f64, side| span.carrier().ders1_from(t, side).1.dot(frame.axis());
-    let out = rate(travel.from, travel.way);
-    let comes_back = |v: f64| rate(v, travel.way) * out < 0.0;
-    if (found.iter().map(|m| m.place.value()))
-        .chain(beside.iter().map(geom_brep::curve_face::BesideEnd::value))
-        .any(|v| on_walk(v) && comes_back(v))
-    {
-        return Ok(Err(CornerVerdict::NoRoot));
+    if hi < walk.knot_values().domain().1 {
+        let Ok((before, _)) = walk.split_at(hi) else {
+            return Ok(Err(uncut));
+        };
+        walk = before;
     }
-    let unread = windows.iter().find(|w| {
-        let (a, b) = w.window;
-        let at_corner = a <= travel.from && travel.from <= b;
-        let carried = beside.iter().any(|b| {
-            let (lo, hi) = b.window();
-            lo.to_bits() == w.window.0.to_bits() && hi.to_bits() == w.window.1.to_bits()
-        });
-        !at_corner && !carried && a < hi && b > lo
-    });
-    match unread {
-        None => Ok(Ok(())),
-        Some(w) => match w.why.diag() {
-            Some(diag) => Err(diag),
-            None => Ok(Err(CornerVerdict::Unread { why: w.why })),
-        },
+    // Which way the plane moves is decided where the travel is ([`travel`]).
+    let toward = geom::plane_offset(old.origin(), old.axis(), new.origin()).signum();
+    let depth = |p: &Point3<f64>| -toward * geom::plane_offset(old.origin(), old.axis(), *p);
+    // How far past: nothing on the moved plane's side. A depth of no number
+    // is kept, and escalates.
+    let past = |most: f64, d: f64| {
+        if d <= most || most.is_nan() { most } else { d }
+    };
+    let read = |d: f64| decide(OffsetDeriveRead::CornerReturn, Margin::of(d), band);
+    let mut in_band = None;
+    let mut pieces = vec![walk];
+    let mut work = geom_core::work::Counter::new(most);
+    while let Some(piece) = pieces.pop() {
+        if !work.admits(1) {
+            return Ok(Err(CornerVerdict::ReturnUnread {
+                spent: work.ran_out(),
+            }));
+        }
+        work.spend(1);
+        let depths = || piece.control().iter().map(depth);
+        let most = depths().fold(0.0, past);
+        let ends = depths().next().into_iter().chain(depths().next_back());
+        let at_end = read(ends.fold(0.0, past));
+        if matches!(at_end, Ok(Sign::Positive)) {
+            return Ok(Err(CornerVerdict::NoRoot));
+        }
+        match (read(most), at_end) {
+            (Ok(Sign::Zero | Sign::Negative), _) => {}
+            // The walk stands in the band at an end, and nowhere on the
+            // piece past it. The hull alone in the band is no reading of the
+            // walk: it stands off the piece.
+            (Err(_), Err(diag)) => in_band = in_band.or(Some(diag)),
+            _ => {
+                let mid = geom::bracket_mid(piece.knot_values().domain());
+                let Ok((below, above)) = piece.split_at(mid) else {
+                    return Ok(Err(uncut));
+                };
+                pieces.extend([below, above]);
+            }
+        }
     }
+    in_band.map_or(Ok(Ok(())), |diag| Err(diag.erased()))
 }
 
 #[cfg(test)]
@@ -3383,6 +3449,112 @@ mod rational_carriers {
                 "the row at {origin:?}: {got:e}"
             );
         }
+    }
+
+    /// **A walk that touches the old plane goes on, and one that goes back
+    /// through it ends**: a cubic at height `8t((t - ½)² + δ)` leaves its
+    /// corner at `t = 0`, has its second approach to the old plane by `t = ½`,
+    /// at height `4δ`, and ends at height 2, with the moved plane at 1. Read
+    /// up and down, and with the corner at either end. An outward walk is not
+    /// asked.
+    #[test]
+    fn a_walk_touches_the_old_plane_and_does_not_go_back_through_it() {
+        let eps = Tol::witness().eps();
+        let root = |by: f64, down: bool, turned: bool, outward: bool| {
+            let sense = if down { -1.0 } else { 1.0 };
+            let c1 = 2.0 + 2.0 * by;
+            let heights = [0.0, c1 / 3.0, (2.0 * c1 - 8.0) / 3.0, c1];
+            let mut net: Vec<_> = (heights.iter().zip([0.0, 1.0, 2.0, 3.0]))
+                .map(|(&h, x)| Point3::new(x, sense * h, 0.0))
+                .collect();
+            if turned {
+                net.reverse();
+            }
+            let knots = KnotVector::clamped([[0.0; 4], [1.0; 4]].concat(), 3).expect("clamped");
+            let cubic = NurbsCurve3::new(knots, net, vec![1.0; 4]).expect("a cubic");
+            let level = |h: f64| Surface::Plane {
+                frame: geom::Frame::new(
+                    Point3::new(0.0, sense * h, 0.0),
+                    Vec3::unit_y(),
+                    Vec3::unit_x(),
+                ),
+            };
+            let (old, new) = (level(0.0), level(1.0));
+            let (from, way) = if turned {
+                (1.0, geom::ParamSide::Below)
+            } else {
+                (0.0, geom::ParamSide::Above)
+            };
+            let travel = super::Travel {
+                from,
+                way,
+                old: &old,
+                outward,
+            };
+            let sought = super::Sought::Along(travel);
+            plane_spline_root(&new, &std::sync::Arc::new(cubic), sought, band())
+        };
+        for (down, turned) in [(false, false), (true, false), (false, true), (true, true)] {
+            // `by` is the height of the second approach.
+            for by in [0.2, 0.0, -0.5 * eps] {
+                let got = root(by, down, turned, false);
+                assert!(
+                    matches!(got, Ok(Ok(SplineRoot::At(_)))),
+                    "by {by:e}, down {down}, turned {turned}: {got:?}"
+                );
+            }
+            let past = root(-0.2, down, turned, false);
+            assert!(
+                matches!(past, Ok(Err(CornerVerdict::NoRoot))),
+                "through it, down {down}, turned {turned}: {past:?}"
+            );
+            let out = root(-0.2, down, turned, true);
+            assert!(
+                matches!(out, Ok(Ok(SplineRoot::At(_)))),
+                "through it and outward, down {down}, turned {turned}: {out:?}"
+            );
+            let between = root(-3.0 * eps, down, turned, false);
+            assert!(
+                matches!(&between, Err(diag)
+                    if diag.predicate == Some(super::OffsetDeriveRead::CornerReturn.erased())),
+                "in the band, down {down}, turned {turned}: {between:?}"
+            );
+        }
+    }
+
+    /// A walk whose return is not settled within the pieces allowed says so:
+    /// the first piece's hull goes past the old plane where its ends do not.
+    #[test]
+    fn a_walk_past_its_pieces_is_unread() {
+        let net = [0.0, 1.0, -0.5, 2.0].map(|h| Point3::new(0.0, h, 0.0));
+        let knots = KnotVector::clamped([[0.0; 4], [1.0; 4]].concat(), 3).expect("clamped");
+        let cubic = NurbsCurve3::new(knots, net.to_vec(), vec![1.0; 4]).expect("a cubic");
+        let level =
+            |h: f64| geom::Frame::new(Point3::new(0.0, h, 0.0), Vec3::unit_y(), Vec3::unit_x());
+        let old = Surface::Plane { frame: level(0.0) };
+        let read = |pieces: usize| {
+            let travel = super::Travel {
+                from: 0.0,
+                way: geom::ParamSide::Above,
+                old: &old,
+                outward: false,
+            };
+            let cap = geom_core::work::Cap::new(
+                &geom_core::work::Counted {
+                    name: "row_pieces",
+                    unit: "pieces",
+                },
+                pieces,
+            );
+            let most = geom_core::work::Allowed::fixed(cap);
+            super::stays_off_the_old_plane(&cubic, travel, &level(1.5), (0.0, 1.0), most, band())
+        };
+        assert!(
+            matches!(read(1), Ok(Err(CornerVerdict::ReturnUnread { spent })) if spent.spent() == 1),
+            "one piece: {:?}",
+            read(1)
+        );
+        assert!(matches!(read(64), Ok(Ok(()))), "{:?}", read(64));
     }
 
     /// A rational quarter arc crossed by the plane `x = ½`: the root is

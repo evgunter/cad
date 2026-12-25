@@ -5291,8 +5291,16 @@ type Between<T> = Result<Point3<T>, crate::offset_derive::CornerVerdict<T>>;
 /// other order, and the corner's pairwise check holds the two answers
 /// together.
 ///
+/// The held surface and the second plane may meet in more than one edge at the
+/// corner. Each is read, and the places they give are to be one point.
+///
 /// `None` where the corner is no such one, and `Some(Err)` where the first
-/// move alone has no corner.
+/// move alone has no corner along any of them.
+///
+/// # Errors
+///
+/// [`ReplaceFaceError::VertexDisagreement`] where two of the edges lead the
+/// corner to different places.
 fn corner_between<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     plans: &[EdgePlan<T>],
@@ -5301,7 +5309,6 @@ fn corner_between<T: geom_brep::ScalarLanes>(
     (inc, second): (&Incident<T>, SurfaceKey),
     rooting: &Rooting<impl crate::SectionLaneOf<T>>,
 ) -> Result<Option<Between<T>>, ReplaceFaceError<T>> {
-    use crate::offset_derive::CornerVerdict;
     let is_plane = |c: &MovedChart<'_, T>| {
         matches!(c.old_surface, Surface::Plane { .. })
             && matches!(c.new_surface(), Surface::Plane { .. })
@@ -5317,13 +5324,44 @@ fn corner_between<T: geom_brep::ScalarLanes>(
     if !is_plane(first) || !is_plane(other) {
         return Ok(None);
     }
-    let Some(beside) = plans.iter().find(|p| {
+    let mut places: Vec<(VertexKey, Point3<T>)> = Vec::new();
+    let mut none = None;
+    for beside in plans.iter().filter(|p| {
         p.sides.contains(&held)
             && p.sides.contains(&second)
             && (group.contains(&p.start) || group.contains(&p.end))
-    }) else {
-        return Ok(None);
+    }) {
+        match corner_along(body, beside, first, group, rooting)? {
+            Some((vertex, Ok(at))) => places.push((vertex, at)),
+            Some((_, Err(verdict))) => none = none.or(Some(verdict)),
+            None => {}
+        }
+    }
+    let Some(&(_, at)) = places.first() else {
+        return Ok(none.map(Err));
     };
+    corner_beyond_range(places[0].0, places[1..].iter().map(|&(_, p)| (at, p)))?;
+    let gaps: Vec<T> = places[1..].iter().map(|(_, p)| at.distance(*p)).collect();
+    if let Some((k, gap)) = gaps_apart(&gaps, rooting.tol, rooting.band)
+        .map_err(|source| ReplaceFaceError::Escalated { source })?
+    {
+        let (vertex, _) = places[k + 1];
+        return Err(ReplaceFaceError::VertexDisagreement { vertex, gap });
+    }
+    Ok(Some(Ok(at)))
+}
+
+/// Where the corner on `group` stands along the old edge of `beside` once the
+/// plane of `first` has moved, with the edge's own vertex there. `None` where
+/// the edge has no certified curve.
+fn corner_along<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    beside: &EdgePlan<T>,
+    first: &MovedChart<'_, T>,
+    group: &[VertexKey],
+    rooting: &Rooting<impl crate::SectionLaneOf<T>>,
+) -> Result<Option<(VertexKey, Between<T>)>, ReplaceFaceError<T>> {
+    use crate::offset_derive::CornerVerdict;
     let Some(curve) = body
         .edge_views()
         .find(|view| view.key() == beside.edge)
@@ -5353,13 +5391,13 @@ fn corner_between<T: geom_brep::ScalarLanes>(
             .map_err(|source| ReplaceFaceError::Escalated { source })
     };
     match rooted {
-        Ok(rooted) => Ok(Some(rooted.map(|t| carrier.eval(t)))),
-        // The middle corner lies past the old edge's carrier: this order
-        // has none, and the other may.
+        Ok(rooted) => Ok(Some((vertex, rooted.map(|t| carrier.eval(t))))),
+        // The middle corner lies past the old edge's carrier: this edge has
+        // none, and another edge or the other order may.
         Err(
             ReplaceFaceError::ReanchorPastCarrierEnd { .. }
             | ReplaceFaceError::ReanchorCollapse { .. },
-        ) => Ok(Some(Err(CornerVerdict::NoRoot))),
+        ) => Ok(Some((vertex, Err(CornerVerdict::NoRoot)))),
         Err(refused) => Err(refused),
     }
 }

@@ -448,8 +448,8 @@ fn a_corner_goes_over_a_dip_that_stays_off_the_old_plane() {
     }
 }
 
-/// **A section that comes back to the old plane has no place for its
-/// corner**, though its next branch meets the moved plane. The wall has a
+/// **Moved in, a section that comes back to the old plane has no place for
+/// its corner**, though its next branch meets the moved plane. The wall has a
 /// notch at the end face, which the section enters and leaves; moved in past
 /// the notch, the face has no such corners, and the door refuses them.
 #[test]
@@ -489,4 +489,164 @@ fn a_corner_whose_section_comes_back_refuses_and_takes_no_next_branch() {
         ),
         "{refused:?}"
     );
+}
+
+/// Which part of a prism the wall of a lofted slab leaves.
+#[derive(Clone, Copy, Debug)]
+enum Side {
+    /// The part inside the slab: a trough of the section is a notch in it.
+    Under,
+    /// The part over the wall: a trough of the section is filled by it.
+    Over,
+}
+
+/// The part on `side` of the slab through `stations`, for `x` in
+/// `[-1.9, c]` under `y = 1.125 + 0.15 x`, for `z` in `[-0.5, 0.9]`.
+fn beside_the_wall(
+    stations: &[(f64, f64)],
+    side: Side,
+    c: f64,
+    tol: Tol,
+) -> Option<AtRestBody<f64>> {
+    let top = |x: f64| 1.125 + 0.15 * x;
+    let whole = loft(
+        stations,
+        |w| [(-2.5, -1.0), (1.5, -1.0), (1.5, w), (-2.5, w)],
+        2,
+        tol,
+    );
+    let keep = [(-1.9, -0.5), (c, -0.5), (c, top(c)), (-1.9, top(-1.9))];
+    let keep = prism(keep, -0.5, 1.4, tol);
+    match side {
+        Side::Under => left(topo::intersect(&whole, &keep, tol), "the slab's part", tol),
+        Side::Over => less(&keep, &whole, tol),
+    }
+}
+
+/// The end face at `from` moved to `to`. `None` where it stops on a reading
+/// in the band ([`stands_down`]).
+fn stepped(body: &AtRestBody<f64>, from: f64, to: f64, tol: Tol) -> Option<AtRestBody<f64>> {
+    let pose = format!("from {from} to {to}");
+    match moved(body, end_face(body, from), to - from, tol) {
+        Err(e) if move_in_band(&e) && stands_down(&pose, tol) => None,
+        got => Some(got.unwrap_or_else(|e| panic!("{pose}: {e:?}"))),
+    }
+}
+
+/// A wall whose section under `y = 1.125 + 0.15 x` stands at these `x`: a
+/// trough down to `x = -1` between two arms.
+fn deep_trough() -> [(f64, f64); 7] {
+    [
+        (-1.0, 1.2),
+        (-0.7, 1.0),
+        (-0.45, 0.35),
+        (0.0, -1.0),
+        (0.4, 0.35),
+        (0.8, -1.35),
+        (1.2, -1.8),
+    ]
+    .map(|(z, x)| (z, 1.125 + 0.15 * x))
+}
+
+/// **Moved out, a corner goes on through a section that comes back to the old
+/// plane.** The end face stands at the first arm it was moved to, with the
+/// section's trough behind its plane, by a little and by much. Moved out past
+/// the trough it is the body cut there: under the wall the trough is a notch,
+/// where the last place had filled it, and over the wall it is filled, where
+/// the last place had left it out.
+#[test]
+fn a_corner_moved_out_goes_on_through_the_old_plane() {
+    let tol = Tol::witness();
+    let shallow = [
+        (-1.0, 0.8),
+        (-0.8, 1.1),
+        (-0.6, 1.2),
+        (-0.3, 1.13),
+        (0.0, 1.15),
+        (0.5, 1.05),
+        (1.0, 1.0),
+    ];
+    // The first trough stands at `x = 0.0076`.
+    let poses = [
+        (&shallow, [-0.4, 0.0086, 0.4]),
+        (&deep_trough(), [-1.2, -0.1, 0.5]),
+    ];
+    for (stations, [first, at, to]) in poses {
+        for side in [Side::Under, Side::Over] {
+            let Some(body) = beside_the_wall(stations, side, first, tol)
+                .and_then(|b| stepped(&b, first, at, tol))
+            else {
+                continue;
+            };
+            is_the_cut_or_in_band(
+                moved(&body, end_face(&body, at), to - at, tol),
+                beside_the_wall(stations, side, to, tol),
+                &format!("{side:?}, from {at} to {to}"),
+                tol,
+            );
+        }
+    }
+}
+
+/// The same with the held edge a short one, the trough many times deeper
+/// than the edge is long.
+#[test]
+fn a_short_edge_moved_out_goes_on_through_a_deep_trough() {
+    let tol = Tol::witness();
+    let past = || {
+        let past = brick::<f64>((-4.0, 4.0), (-4.0, 4.0), (0.56, 4.0), tol);
+        finished("past the edge", past, tol)
+    };
+    for side in [Side::Under, Side::Over] {
+        let Some(body) = beside_the_wall(&deep_trough(), side, -1.2, tol)
+            .and_then(|b| stepped(&b, -1.2, -0.1, tol))
+            .and_then(|b| less(&b, &past(), tol))
+        else {
+            continue;
+        };
+        let direct =
+            beside_the_wall(&deep_trough(), side, 0.5, tol).and_then(|b| less(&b, &past(), tol));
+        is_the_cut_or_in_band(
+            moved(&body, end_face(&body, -0.1), 0.6, tol),
+            direct,
+            &format!("{side:?}, the short edge"),
+            tol,
+        );
+    }
+}
+
+/// **A trough that runs through another face refuses**: the opposite end, and
+/// the side of a bore. The cut there has faces the body does not, and the
+/// moved edge meets an edge of the face it crosses.
+#[test]
+fn a_corner_moved_out_refuses_a_trough_through_another_face() {
+    let tol = Tol::witness();
+    let Some(body) = beside_the_wall(&deep_trough(), Side::Under, -1.2, tol)
+        .and_then(|b| stepped(&b, -1.2, -0.1, tol))
+    else {
+        return;
+    };
+    let all = (-4.0, 4.0);
+    for (what, tool) in [
+        (
+            "the opposite end",
+            brick::<f64>((-4.0, -0.7), all, all, tol),
+        ),
+        (
+            "a bore",
+            brick::<f64>((-0.75, -0.45), all, (-0.4, -0.02), tol),
+        ),
+    ] {
+        let Some(body) = less(&body, &finished(what, tool, tol), tol) else {
+            continue;
+        };
+        let refused = moved(&body, end_face(&body, -0.1), 0.6, tol);
+        if refused.as_ref().is_err_and(move_in_band) && stands_down(what, tol) {
+            continue;
+        }
+        assert!(
+            matches!(refused, Err(ReplaceFaceError::MovedEdgesMeet { .. })),
+            "{what}: {refused:?}"
+        );
+    }
 }
