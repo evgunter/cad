@@ -407,7 +407,7 @@ fn a_part_of_a_turn_is_parted_as_it_stands() {
 /// the first before it, so that their rims are not parallel and each proposes
 /// slabs of its own.
 fn turned(r: &mut Rng, i: usize, x: Face, y: Face) -> (Face, Face) {
-    let y = if i % 2 == 0 {
+    let y = if i.is_multiple_of(2) {
         y
     } else {
         y.moved(Pose::tilt(r))
@@ -420,7 +420,7 @@ fn turned(r: &mut Rng, i: usize, x: Face, y: Face) -> (Face, Face) {
 /// whose rims are tilted off each other**: those are cut along one's rims at a
 /// time, and a pair that stands clear only past both rims' ends is left.
 fn few((clear, left): (usize, Vec<(f64, Face, Face)>)) {
-    let tilted = |x: &Face, y: &Face| x.pose.axes[2].to_array() != y.pose.axes[2].to_array();
+    let tilted = |x: &Face, y: &Face| (x.pose.axes[2] - y.pose.axes[2]).norm() > 0.0;
     let level: Vec<_> = left.iter().filter(|(_, x, y)| !tilted(x, y)).collect();
     let (first, replay) = (level.first(), test_utils::fuzz::replay());
     assert!(
@@ -613,7 +613,8 @@ fn rod(r: &mut Rng, wall: &Face, t: f64, gap: f64) -> Face {
 /// here, and turned it is a rounding of it, which made a section of 1e16 whose
 /// rounding was taken for a bound.
 ///
-/// Mutant, red: a section's charge left out with its length unread.
+/// Mutant, red: a section made without asking whether it is shorter than its
+/// face.
 #[test]
 fn a_level_rod_is_parted_only_where_it_stands_off() {
     let mut r = test_utils::fuzz::start("a level rod");

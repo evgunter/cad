@@ -29,12 +29,12 @@
 //! the outline, the slot's flat sides, is faces of its own, each a pair of its
 //! own with the partner.
 //!
-//! **Every bound carries its rounding.** A length here is taken for an upper or
-//! a lower bound, so it is charged by the size of the numbers that it was made
-//! from ([`rounding_charge`]): a gap by both regions' sizes from the point they
-//! are read from ([`size_from`]), a chord by its face's, and a section
-//! ([`Wall::section`]) by its numbers over the cosine that they are divided by,
-//! which is zero to rounding where the plane runs along the wall.
+//! **A section is made only where it is shorter than its face**
+//! ([`Wall::section`]). Its numbers are quotients by the cosine between the
+//! cutting plane's normal and the wall's axis, which is zero, or once the pair
+//! is turned a rounding of it, where the plane runs along the wall. So that pose
+//! is decided before anything divides by it: a section that runs along the axis
+//! as far as its face does narrows nothing, and is not made.
 //!
 //! Each reads its partner by its cover alone, so a partner of any kind that
 //! has a cover is read, as closely as its cover holds it. Each says "apart"
@@ -44,7 +44,7 @@ use geom::cover::{Around, Cover};
 use geom::{Frame, Surface};
 use geom_core::k_stats::{OneSided, Wanting, one_sided};
 use geom_core::work::{Allowed, Cap, Counted};
-use geom_core::{Band, Decide, Margin, Point3, Sign, Vec3, is_finite_length, rounding_charge};
+use geom_core::{Band, Decide, Margin, Point3, Sign, Vec3, is_finite_length};
 
 use super::depth_gap::{Read, pads};
 
@@ -116,11 +116,9 @@ impl<T: Decide> Reader<T> {
         one_sided(name, Margin::of(margin), self.band, WHY)
     }
 
-    /// Whether `gap`, a difference of lengths no larger than `size`, is shown
-    /// past both pads and its rounding.
-    fn clears(&mut self, gap: T, size: T) -> bool {
-        let charged = gap - self.pads - rounding_charge(size);
-        let shown = self.read(EllipticGapRead::Gap, charged);
+    /// Whether `gap`, a length, is shown past both pads.
+    fn clears(&mut self, gap: T) -> bool {
+        let shown = self.read(EllipticGapRead::Gap, gap - self.pads);
         if shown.shows_positive() {
             return true;
         }
@@ -181,8 +179,7 @@ fn round_the_turn<P>(mut level: Vec<P>, mut read: impl FnMut(P) -> Piece<P>) -> 
     Turn::Settled
 }
 
-/// How far from `from` anything that `cover` holds is, at most: the size of the
-/// numbers in a support read from there.
+/// How far from `from` anything that `cover` holds is, at most.
 fn size_from<T: Decide>(cover: &Cover<T>, from: Point3<T>) -> T {
     let (centre, radius) = cover.ball();
     (centre - from).norm() + radius
@@ -206,23 +203,25 @@ struct Chord<T> {
 }
 
 impl<T: Decide> Chord<T> {
-    /// The bound along `n` of a region whose support is `support`, no point of
-    /// it farther than `size` from the wall's origin.
-    fn past(self, n: Turned<T>, support: impl Fn(Turned<T>) -> T, size: T) -> T {
+    /// The bound along `n` of a region whose support is `support`.
+    fn past(self, n: Turned<T>, support: impl Fn(Turned<T>) -> T) -> T {
         // The first turns a direction that points back over the chord along
         // it, which is the least at a region that reaches the chord's ends;
         // the others find a region's corner on the chord.
         let back = (-(n.0 * self.m.0 + n.1 * self.m.1)).max(T::zero());
-        let tried = [0.125, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0].map(T::from_f64);
+        let tried = [
+            geom_core::lit!(0.125),
+            geom_core::lit!(0.25),
+            geom_core::lit!(0.5),
+            geom_core::lit!(1.0),
+            geom_core::lit!(2.0),
+            geom_core::lit!(4.0),
+            geom_core::lit!(8.0),
+        ]
+        .map(T::lit);
         core::iter::once(back)
             .chain(tried)
-            .map(|by| {
-                let bound =
-                    support(Turned(n.0 + self.m.0 * by, n.1 + self.m.1 * by)) - by * self.at;
-                // Its terms are a support along a vector no longer than
-                // `1 + λ`, and `λ` of the chord.
-                bound + rounding_charge((T::one() + by) * (size + self.at.abs()))
-            })
+            .map(|by| support(Turned(n.0 + self.m.0 * by, n.1 + self.m.1 * by)) - by * self.at)
             .fold(support(n), T::min)
     }
 }
@@ -230,10 +229,6 @@ impl<T: Decide> Chord<T> {
 /// How far a region runs from a point along a direction: an upper bound,
 /// linear in the direction, as [`Cover::support_from`].
 type Support<'r, T> = &'r dyn Fn(Point3<T>, Vec3<T>) -> T;
-
-/// A region by its support, and how far from the origin of the wall it is read
-/// about any point of it is, at most ([`size_from`]).
-type Region<'r, T> = (Support<'r, T>, T);
 
 /// A direction square to a frame's axis, by its cosine and sine from the
 /// frame's `u_ref`.
@@ -290,9 +285,7 @@ impl<T: Decide> Wall<T> {
             let on = (p - frame.origin()).dot(m.dir(&frame));
             let far = (run.1 - on) - (on - run.0);
             let sign = far.select_le_zero(-T::one(), T::one());
-            let at = far.select_le_zero(-run.1, run.0)
-                - pads
-                - rounding_charge(size_from(&face.cover, frame.origin()));
+            let at = far.select_le_zero(-run.1, run.0) - pads;
             is_finite_length(at.abs()).then_some(Chord {
                 m: Turned(m.0 * sign, m.1 * sign),
                 at,
@@ -326,9 +319,9 @@ impl<T: Decide> Wall<T> {
     }
 
     /// `support` past the face's chord, where it has one.
-    fn past(&self, n: Turned<T>, support: impl Fn(Turned<T>) -> T, size: T) -> T {
+    fn past(&self, n: Turned<T>, support: impl Fn(Turned<T>) -> T) -> T {
         match self.chord {
-            Some(chord) => chord.past(n, support, size),
+            Some(chord) => chord.past(n, support),
             None => support(n),
         }
     }
@@ -349,9 +342,9 @@ impl<T: Decide> Wall<T> {
     /// along the two. So the shortfall over the piece is at least the lesser
     /// of the two `p·nᵢ` less the region's reach along `nᵢ`, where that is
     /// positive.
-    fn holds(&self, (other, size): Region<'_, T>, reader: &mut Reader<T>) -> bool {
+    fn holds(&self, other: Support<'_, T>, reader: &mut Reader<T>) -> bool {
         let support = |n: Turned<T>| other(self.frame.origin(), n.dir(&self.frame));
-        let at = |n: Turned<T>| (n, self.past(n, support, size));
+        let at = |n: Turned<T>| (n, self.past(n, support));
         let (a, b) = self.semi;
         let quarters = Turned::quarters().map(|(n, m)| (at(n), at(m)));
         let turn = round_the_turn(quarters.to_vec(), |(first, last)| {
@@ -365,7 +358,7 @@ impl<T: Decide> Wall<T> {
             }
             let p = (a.powi(2) * mid.0.0 / h, b.powi(2) * mid.0.1 / h);
             let over = |(n, reach): (Turned<T>, T)| p.0 * n.0 + p.1 * n.1 - reach;
-            if reader.clears(over(first).min(over(last)), size + a + b) {
+            if reader.clears(over(first).min(over(last))) {
                 Piece::Settled
             } else {
                 Piece::Halved([(first, mid), (mid, last)])
@@ -382,7 +375,7 @@ impl<T: Decide> Wall<T> {
     /// region together run from the axis, for each unit that `n` moves, so a
     /// piece of the turn whose middle falls short by more than that parts
     /// nothing and is dropped.
-    fn misses(&self, (other, size): Region<'_, T>, far: T, reader: &mut Reader<T>) -> bool {
+    fn misses(&self, other: Support<'_, T>, far: T, reader: &mut Reader<T>) -> bool {
         let most = self.semi.0.max(self.semi.1) + far;
         if !is_finite_length(most) {
             return false;
@@ -391,7 +384,7 @@ impl<T: Decide> Wall<T> {
             let mid = first.midway(last);
             let dir = mid.dir(&self.frame);
             let gap = -other(self.frame.origin(), -dir) - self.own(mid);
-            if reader.clears(gap, size + self.semi.0 + self.semi.1) {
+            if reader.clears(gap) {
                 return Piece::Ends;
             }
             let moved = (dir - first.dir(&self.frame)).norm();
@@ -414,10 +407,6 @@ impl<T: Decide> Wall<T> {
     /// `None` where the section runs on along the axis as far as the face does
     /// or farther, or is not shown not to: it narrows nothing there, and as the
     /// plane turns to run along the wall its numbers grow without end.
-    ///
-    /// Each of its numbers is a quotient by `m·axis`, whose own rounding is that
-    /// of a unit. So what the numerators and the quotients carry is their
-    /// rounding over it.
     fn section(
         &self,
         (o, m): (Point3<T>, Vec3<T>),
@@ -435,33 +424,21 @@ impl<T: Decide> Wall<T> {
         if !shown.shows_positive() {
             return None;
         }
-        let far = (centre - origin).norm() + half[0].norm() + half[1].norm();
-        let made = height.abs() + (origin - o).norm() + self.semi.0 + self.semi.1 + far;
-        let placed = (origin - Point3::origin()).norm();
-        let charge = rounding_charge(made / m.dot(axis).abs() + placed);
-        is_finite_length(charge).then_some(Rim {
-            centre,
-            half,
-            charge,
-        })
+        Some(Rim { centre, half })
     }
 }
 
 /// An ellipse, by its centre and two conjugate halves: its points are
-/// `centre + half[0]·cos θ + half[1]·sin θ`, each within `charge` of the wall's
-/// own.
+/// `centre + half[0]·cos θ + half[1]·sin θ`.
 struct Rim<T: geom_core::Real> {
     centre: Point3<T>,
     half: [Vec3<T>; 2],
-    charge: T,
 }
 
 impl<T: Decide> Rim<T> {
     /// The support of the part of it that a face on `wall` may hold.
     fn support(&self, wall: &Wall<T>, from: Point3<T>, e: Vec3<T>) -> T {
-        (self.centre - from).dot(e)
-            + wall.arc((self.half[0].dot(e), self.half[1].dot(e)))
-            + self.charge * e.norm()
+        (self.centre - from).dot(e) + wall.arc((self.half[0].dot(e), self.half[1].dot(e)))
     }
 }
 
@@ -482,22 +459,16 @@ fn in_slabs<T: Decide>(
     let (x, y) = walls;
     let along = |cover: &Cover<T>| cover.range_along(line.0, line.1);
     let ((xl, xh), (yl, yh)) = (along(x.1), along(y.1));
-    let size = size_from(x.1, line.0) + size_from(y.1, line.0);
-    if reader.clears((yl - xh).max(xl - yh), size) {
+    if reader.clears((yl - xh).max(xl - yh)) {
         return true;
     }
-    let past = reader.pads + rounding_charge(size);
-    let run = (xl.max(yl) - past, xh.min(yh) + past);
+    let run = (xl.max(yl) - reader.pads, xh.min(yh) + reader.pads);
     if !(is_finite_length(run.0.abs()) && is_finite_length(run.1.abs())) {
         return false;
     }
     let far =
         |w: &Wall<T>, cover: &Cover<T>| cover.farthest_about(&Around::Line(w.frame.axis_line()));
     let (far_y, far_x) = (far(x.0, y.1), far(y.0, x.1));
-    let sizes = (
-        size_from(y.1, x.0.frame.origin()),
-        size_from(x.1, y.0.frame.origin()),
-    );
     let allowed = Allowed::fixed(SLABS).limit();
     let deep = Allowed::fixed(HALVINGS).limit();
     let mut open = vec![(run, 0)];
@@ -522,12 +493,10 @@ fn in_slabs<T: Decide>(
         };
         let of_x = |from, e| support(&ex, x, from, e);
         let of_y = |from, e| support(&ey, y, from, e);
-        let in_x: Region<'_, T> = (&of_y, sizes.0);
-        let in_y: Region<'_, T> = (&of_x, sizes.1);
-        let apart = x.0.holds(in_x, reader)
-            || y.0.holds(in_y, reader)
-            || x.0.misses(in_x, far_y, reader)
-            || y.0.misses(in_y, far_x, reader);
+        let apart = x.0.holds(&of_y, reader)
+            || y.0.holds(&of_x, reader)
+            || x.0.misses(&of_y, far_y, reader)
+            || y.0.misses(&of_x, far_x, reader);
         if !apart {
             // With no section to cut either face by, a thinner slab reads the
             // same.
@@ -558,8 +527,7 @@ pub(super) fn apart_from_a_wall<T: Decide>(
     let read = |wall: &Wall<T>, other: &Cover<T>, reader: &mut Reader<T>| {
         let support = |from, e| other.support_from(from, e);
         let far = other.farthest_about(&Around::Line(wall.frame.axis_line()));
-        let region: Region<'_, T> = (&support, size_from(other, wall.frame.origin()));
-        wall.holds(region, reader) || wall.misses(region, far, reader)
+        wall.holds(&support, reader) || wall.misses(&support, far, reader)
     };
     let whole = [(a, &walls.0, &rb.cover), (b, &walls.1, &ra.cover)]
         .into_iter()

@@ -215,7 +215,7 @@ fn a_pin_slides_the_length_of_a_leaned_slot() {
 }
 
 /// **A pin at the slot's end arc is told by where it stands**: clear of it by
-/// a millionth it combines; on it, or across it by a thousandth, it refuses.
+/// a hundred ε it combines; on it, or across it by a thousandth, it refuses.
 /// Through a flat side short of the arc it is cut there, and through the side
 /// so near its end that it meets the arc too it refuses.
 #[test]
@@ -223,12 +223,17 @@ fn a_pin_that_meets_the_slots_end_arc_is_not_let_by() {
     let slot = solid::<f64>(&[slab(), obround()], 0.0, ALONG);
     let pin = |x: f64, y: f64| solid::<f64>(&[disc(x, y, 0.35)], 0.0, [0.0, 0.0, 1.0]);
     // Nearest at the slot's foot, where the arc's centre is at x = 1.
-    for (gap, builds) in [(1e-3, true), (1e-6, true), (0.0, false), (-1e-3, false)] {
-        for op in 0..OPS.len() {
+    for (gap, builds) in [
+        (1e-3, true),
+        (100.0 * tol().eps(), true),
+        (0.0, false),
+        (-1e-3, false),
+    ] {
+        for (op, name) in OPS.iter().enumerate() {
             let got = combine(op, &slot, &pin(1.15 - gap, 0.0));
             let gate = matches!(got, Err(BooleanError::CurvedPairUnsupported { .. }));
-            assert_eq!(got.is_ok(), builds, "{gap}, {}: {got:?}", OPS[op]);
-            assert_eq!(gate, !builds, "{gap}, {}: {got:?}", OPS[op]);
+            assert_eq!(got.is_ok(), builds, "{gap}, {name}: {got:?}");
+            assert_eq!(gate, !builds, "{gap}, {name}: {got:?}");
         }
     }
     let what = "through the flat side";
@@ -238,12 +243,11 @@ fn a_pin_that_meets_the_slots_end_arc_is_not_let_by() {
     let segment = r * r * (d / r).acos() - d * (r * r - d * d).sqrt();
     same(what, got[1].volume, (segment, 0.0));
     adds_up(what, &got, volume(what, &slot), volume(what, &through));
-    for op in 0..OPS.len() {
+    for (op, name) in OPS.iter().enumerate() {
         let got = combine(op, &slot, &pin(0.75, 0.3));
         assert!(
             matches!(got, Err(BooleanError::CurvedPairUnsupported { .. })),
-            "through the side and the arc, {}: {got:?}",
-            OPS[op]
+            "through the side and the arc, {name}: {got:?}"
         );
     }
 }
@@ -253,7 +257,7 @@ fn a_pin_that_meets_the_slots_end_arc_is_not_let_by() {
 /// the wall's axis but for a rounding. Clear of the wall it
 /// combines at the same attitudes, and on it it refuses.
 ///
-/// Mutant: a section's charge left out with its length unread
+/// Mutant: a section made without asking whether it is shorter than its face
 /// (`elliptic_gap::Wall::section`), which answers an empty meet.
 #[test]
 fn a_level_rod_let_into_a_leaned_post_is_not_let_by() {
@@ -357,7 +361,7 @@ fn a_round_wall_clear_of_a_leaned_one_combines_at_the_enclosure_scalar() {
 /// of the post's rims, so on paper a slab's plane runs along the rod's wall;
 /// turned, it runs along it to a rounding, and the section there is 1e16 long.
 ///
-/// Mutant: a section's charge left out with its length unread.
+/// Mutant: a section made without asking whether it is shorter than its face.
 #[test]
 fn a_rod_let_into_a_leaned_post_is_never_clear() {
     let turned = |body: &AtRestBody<f64>, by: &RigidMotion<f64>| {
