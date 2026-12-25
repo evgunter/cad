@@ -872,7 +872,8 @@ mod tests {
 
     /// **A mate outside a cut says of its poses what the whole document
     /// says once the edit is made**: one onto a disc's top states the top
-    /// of its two identity copies one, until an edit moves a copy.
+    /// of its two identity copies one, until an edit moves a copy; and what
+    /// an edit mates onto one copy is one with the other's.
     #[test]
     fn a_mate_outside_a_cut_says_what_it_says_of_the_edited_document() {
         let tol = Tol::witness();
@@ -911,13 +912,15 @@ mod tests {
         };
         let (doc, one) = stood(doc);
         let (doc, two) = stood(doc);
-        let (doc, elsewhere) = {
+        let lone = |doc: ProfileDoc| {
             let bundle = crate::stand().bundle();
             let copy = Node::place(source(&doc, other), space.clone(), bundle);
             inserted(doc, copy)
         };
+        let (doc, elsewhere) = lone(doc);
+        let (doc, lone) = lone(doc);
         let out = |node| doc.output(node, 0).unwrap();
-        let onto = |placement, mated, end, to| MateEdit {
+        let onto = |placement, mated, end, (body, to)| MateEdit {
             placement,
             copy: out(placement),
             kind: VarKind::Plane,
@@ -926,31 +929,43 @@ mod tests {
                 face: Box::new(cap(mated, end)),
             },
             to: MatePose::Face {
-                body: out(base),
+                body: out(body),
                 face: Box::new(cap(base, to)),
             },
             sense: MateSense::Same,
             reader: None,
             drops: Vec::new(),
         };
-        let doc = tried(&doc, &onto(elsewhere, other, foot, top), tol).expect("mated");
-        let cut = only(&doc, &[profile, base, one, two].into());
-        let moved = onto(two, base, foot, foot);
-        for (moved, one_yet) in [(None, true), (Some(moved), false)] {
+        let doc = tried(&doc, &onto(elsewhere, other, foot, (base, top)), tol).expect("mated");
+        let cut = only(&doc, &[profile, base, other, one, two, lone].into());
+        let mated = onto(lone, other, foot, (one, top));
+        let moved = onto(two, base, foot, (base, foot));
+        let edits = [(None, true), (Some(mated), true), (Some(moved), false)];
+        for (moved, one_yet) in edits {
             let edited = |doc: &ProfileDoc| match &moved {
                 Some(mate) => tried(doc, mate, tol).expect("mated"),
                 None => doc.clone(),
             };
             let (here, there) = (edited(&cut), edited(&doc));
-            let top_of = |copy| {
-                let name = cap(base, top);
+            let key = |copy, (of, end)| {
+                let name = cap(of, end);
                 let at = crate::coincide::construction(&here, out(copy), &name, tol);
                 stated::Key::plane(&at.expect("walked"))
             };
-            let (a, b) = (top_of(one), top_of(two));
+            let (a, b) = (key(one, (base, top)), key(two, (base, top)));
+            let mated = key(lone, (other, foot));
             let rows = Vec::new();
             let whole = crate::coincide::whole::Whole::of(&doc, &rows, tol);
             use stated::Mates;
+            let says = |mates: &dyn Mates| {
+                let class = |key| {
+                    let class = mates.class(key).into_iter();
+                    let mut class: Vec<String> = class.map(|at| format!("{at:?}")).collect();
+                    class.sort();
+                    class
+                };
+                (mates.sense(&a, &b), class(&a), class(&mated))
+            };
             let (completed, asked) = whole.recorded(|whole| {
                 let stated = Stated::of(&here, tol);
                 assert_eq!(stated.sense(&a, &b), None, "the premise: not by the cut");
@@ -959,10 +974,10 @@ mod tests {
                     stated: &stated,
                     whole,
                 };
-                mates.sense(&a, &b)
+                says(&mates)
             });
-            let said = Stated::of(&there, tol).sense(&a, &b);
-            assert_eq!(said, one_yet.then_some(false), "the premise");
+            let said = says(&Stated::of(&there, tol));
+            assert_eq!(said.0, one_yet.then_some(false), "the premise");
             assert_eq!(completed, said);
             assert!(!asked.is_empty(), "what it was told is written down");
         }
