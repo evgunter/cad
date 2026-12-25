@@ -7,3 +7,5 @@
 - First review: dispatched 22:51Z on `ec8845c2e33`, reported 23:50Z: APPROVE-WITH-FIXES, 2 MAJOR, 3 MINOR, 4 NOTE. MAJORs, so the drawn second review follows the fix pass.
   - Reviewer session usage (get_session): output 84,797; cache read 19,189,597; cache write 338,450; uncached input 128. Model served: claude-opus-5-6. Wall clock 59 min.
 - Fix pass: briefed 23:52Z.
+  - Fix pass: 00:11Z (the first message was lost to an idle session) to 01:33Z, head `a3f356fcb40e56fb3f5c6e6bd952e2443802c6ca`.
+- Second review: arm OO, a fresh Opus, dispatched 2026-12-25T01:33Z on `a3f356fcb40e56fb3f5c6e6bd952e2443802c6ca`.
