@@ -1524,13 +1524,19 @@ assert (
 ### Hollowing a body: shell
 
 `Node.shell(target, thickness, open)` moves every face inward by the
-wall thickness and makes the space inside a cavity. Each face named in
-`open` becomes a rim instead, so a box opened at its top is a cup. With
-none named, the hollow is sealed.
+wall thickness and makes the space inside a cavity. A face named in `open`
+gets no wall, so a box opened at its top is a cup. With none named, the
+hollow is sealed.
 
-- **`open` is in order.** Where several named faces lie on one plane,
-  they become one rim, named for the first. On a curved surface that
-  wraps round its axis, each keeps a rim of its own name.
+- **A wall ends square to itself.** Where every wall stands upright at the
+  opening, the rim is one flat face. A wall that leans has an end that leans
+  with it: the inner edge of a cup that narrows to its mouth lies below the
+  outer one, and that of a cup that widens lies above it. For a flat rim, cut
+  the cup with a plane below both edges.
+- **The rim is a face for each stretch of wall.** Walls whose ends lie on one
+  surface share one face, named for the first face of the opening
+  (`SegTag.Rim`). Otherwise each end is named by the edges of the opening it
+  stands on. Named faces that share an edge make one opening.
 - **Name every face of a surface or none.** Naming one of two faces that
   share a surface refuses, rather than opening both.
 

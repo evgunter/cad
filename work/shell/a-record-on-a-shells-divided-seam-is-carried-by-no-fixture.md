@@ -2,7 +2,8 @@
 id: a-record-on-a-shells-divided-seam-is-carried-by-no-fixture
 kind: issue
 title: No fixture carries a record on a band's divided seam through the shell, outer or void
-status: open
+status: closed
+closed: 2026-12-24
 opened: 2026-12-10
 priority: P3
 cost: M
@@ -31,3 +32,9 @@ touching the wall's seam. Shell it and carry the records
 the record lands on the seam piece holding the touch and passes at rest.
 Then build the same on a void band wall (the hollow tube of
 `a_voids_band_wall_opens_to_two_bands_of_its_twin`).
+
+## Closed
+
+The shell divides no seam now: a band that wraps between two boundaries is
+taken out whole when it is opened, and `RimNaming::seam_pieces` is gone
+(`a-wall-does-not-end-square-at-an-opening`). There is no such record to carry.

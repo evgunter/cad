@@ -1940,8 +1940,8 @@ fn an_actions_piece_strand_survives_until_a_later_reshaping_draws_it_again() {
 /// right wall, now from the fillet's tangent point, so nothing strands
 /// and no name is rewritten. Dropping the fillet again reports nothing
 /// either, and the shell evaluates on the sharp square it came back to.
-/// Opening the trimmed wall itself refuses at the shell door's axial
-/// azimuth gate, where the wall meets the fillet's cylinder tangentially
+/// Opening the trimmed wall itself refuses at the corner where the wall
+/// runs smoothly into the fillet's cylinder and squarely into the cap
 /// (`work/shell/opening-a-wall-tangent-to-a-fillet-cylinder-refuses-at-the-axial-azimuth.md`),
 /// which is not a naming matter.
 #[test]

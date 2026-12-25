@@ -869,13 +869,9 @@ fn torax_the_sphere_lune_hollows_to_its_closed_form() {
 /// the ball of radius `R = r − t` on `{x ≥ t, z ≥ 0}`,
 /// `(π/2)(2R³/3 − R²t + t³/3)`.
 ///
-/// **Both caps** lift too — the second lift moves the rim corner the
-/// two cavity caps met at ONTO the axis, the pole the two moved caps
-/// now meet at — and stop at the rim glue: the two mouths are adjacent
-/// across the axis, so a counterpart's boundary meets its designated
-/// face's, which a box opened at two adjacent faces meets the same way
-/// (`ShellError::OpenFaceRimNotExpressible`'s own scope; scheduled as
-/// `work/shell/shell-open-at-two-adjacent-mouths-refuses-at-the-rim-glue.md`).
+/// **Both caps** open as one mouth: they share the axis, so no wall stands
+/// between them, and what is left is the round wall, ending square on each
+/// cap: `(π/3)(r³ − R³)`.
 #[test]
 fn torax_the_sphere_lune_lifts_its_rims_onto_the_caps() {
     let (r, t) = (0.3, 0.05);
@@ -904,6 +900,13 @@ fn torax_the_sphere_lune_lifts_its_rims_onto_the_caps() {
         tol(),
     );
     assert_eq!(topo::validate_geometric(&one, tol()), Ok(()));
+    let mesh = mesh::tessellate(&one, 1e-2, tol())
+        .unwrap_or_else(|e| panic!("the lune open at one cap: {e:?}"));
+    assert_eq!(
+        mesh::validate::check_mesh(&mesh),
+        Ok(()),
+        "the lune open at one cap: mesh"
+    );
     let got = topo::test_support::pinned_volume("the opened lune measures", &one, tol()).volume;
     let (pi, big_r) = (core::f64::consts::PI, r - t);
     let cavity = pi / 2.0 * (2.0 * big_r.powi(3) / 3.0 - big_r * big_r * t + t.powi(3) / 3.0);
@@ -914,10 +917,26 @@ fn torax_the_sphere_lune_lifts_its_rims_onto_the_caps() {
         "opened wall {got:.15e} != {want:.15e}"
     );
 
-    let both = open(&caps[..]).expect_err("two mouths adjacent across the axis");
+    let both = topo::test_support::finished(
+        "both",
+        open(&caps[..])
+            .unwrap_or_else(|e| panic!("the lune opens at both caps, got {e:?}"))
+            .body,
+        tol(),
+    );
+    assert_eq!(topo::validate_geometric(&both, tol()), Ok(()));
+    let mesh =
+        mesh::tessellate(&both, 1e-2, tol()).unwrap_or_else(|e| panic!("the round wall: {e:?}"));
+    assert_eq!(
+        mesh::validate::check_mesh(&mesh),
+        Ok(()),
+        "the round wall: mesh"
+    );
+    let got = topo::test_support::pinned_volume("the round wall measures", &both, tol()).volume;
+    let want = pi * (r.powi(3) - big_r.powi(3)) / 3.0;
     assert!(
-        matches!(both, ShellError::OpenFaceRimNotExpressible { .. }),
-        "the lifts pass and the glue refuses, got {both:?}"
+        (got - want).abs() / want < 1e-12,
+        "round wall {got:.15e} != {want:.15e}"
     );
 }
 

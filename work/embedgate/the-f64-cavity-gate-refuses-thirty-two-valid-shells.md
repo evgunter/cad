@@ -72,7 +72,7 @@ row's table 1:
   - `torax_axial::torax_the_torus_corners_survive_a_rigid_re_pose`;
   - `sf2b_axial::a_torus_belly_and_a_tangent_bullet_hollow_through_the_axial_door`;
   - `verbs_shell`'s full-period torus and its two record rows;
-  - `editor-core`'s `lib_g17_shell_node::the_capped_vessel_opens_its_cap_into_a_seamed_band`.
+  - `editor-core`'s `lib_g17_shell_node::the_capped_vessel_opens_its_cap_into_a_flat_band`.
 - **8 `Uncertified`, arm `Departure`:**
   - `shell9_r1_probes::r1_drum_reverted_cavity_alone`;
   - `shell_curved_mouth::a_sphere_window_opens_to_a_ring_and_passes_tier_3`;

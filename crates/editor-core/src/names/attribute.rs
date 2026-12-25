@@ -149,13 +149,14 @@ pub fn origin(seg: &RoleSeg) -> SegOrigin<'_> {
         | RoleSeg::BandFoot(_)
         | RoleSeg::BandCross { .. }
         | RoleSeg::BandSlit { .. }
-        // A shell's cavity twin, rim and hole rim are new entities the
-        // op worked AGAINST a source: the twin is the source's inward
-        // offset, not the source, and a rim is the annulus the source
-        // face became.
+        // A shell's cavity twin and its rims are new entities the op
+        // worked AGAINST a source: the twin is the source's inward offset,
+        // not the source, and a rim is what a wall ends in beside it.
         | RoleSeg::Inner(_)
         | RoleSeg::Rim(_)
-        | RoleSeg::HoleRim { .. }
+        | RoleSeg::RimEnd(_)
+        | RoleSeg::RimStep { .. }
+        | RoleSeg::RimStrut { .. }
         // A closed edge's conventional vertex cites that edge, an
         // entity of this node's own body, and is none of it.
         | RoleSeg::ConventionalVertex(_) => SegOrigin::Minted,

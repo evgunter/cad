@@ -951,7 +951,7 @@ which is what actually moves the number.
 | shell.rs (`wall_clearance`) | shell_walls_antiparallel | the drift `\|n̂_a + n̂_b\| · L` less one wall `t`: `\|n̂_a + n̂_b\|` is the chord between one outward normal and the other's reverse (`2·sin(δ/2)` for a tilt `δ` off antiparallel), `L = reach(a) + reach(b) + \|o_b − o_a\|` bounds the distance between two points of the pair (each reach the farthest corner of the face's footprint box, arcs included, from its plane origin), so the product is how far one plane drifts from the other across the pair. Not Positive reads the pair; Positive defers to `shell_walls_antiparallel_cosine`. A read pair's gap is taken short by the drift at `shell_wall_clearance`. `L` passes `gate_measured` (`shell_walls_extent`), so a poisoned footprint escalates | m | FIXED (was `−(n̂_a·n̂_b) − 1` alone, a bare cosine against the metre band: second order in `δ`, so the facing window was `δ ≤ √(2ε)` at every model size and a tilted pair inside it was measured as parallel) |
 | shell.rs (`wall_clearance`) | shell_walls_antiparallel_cosine | `−(n̂_a·n̂_b) − 1`, a cosine of unit vectors, unlevered, read only when the drift row is Positive | rad² | OK as a window, not a coincidence decision: it keeps every pair the gate read before the lever, the wider window when `t/L < √(2ε)` (a thin wall on a long part), so the levered row only ever adds pairs. Zero reads the pair, and its gap is still taken short by the drift, so a pair read through this window is not measured as parallel either |
 | shell.rs (`footprints_may_overlap`) | shell_footprint_separation | the gap between two grown footprint boxes along one in-plane axis of `a`'s frame (coordinates of metre vectors on unit directions) | m | OK |
-| shell.rs (`wall_clearance`) | shell_wall_clearance | `\|(o_b − o_a)·n̂_a\| − drift − (d_a + d_b)`: the plane gap at the origins, less the drift above (every point of `b` stands within it of that gap from `a`'s plane), less what the two faces go in by (a wall by `t`, an opened face not at all) | m | OK |
+| shell.rs (`wall_clearance`) | shell_wall_clearance | `\|(o_b − o_a)·n̂_a\| − drift − (d_a + d_b)`: the plane gap at the origins, less the drift above (every point of `b` stands within it of that gap from `a`'s plane), less what the two faces go in by (a wall by `t`, an opened face by as far as the finished cavity does there) | m | OK |
 | shell.rs (`moved_walls_cross`) | shell_moved_walls_apart | the gap between two moved planar faces' boxes along one world axis (each box holds the face's boundary vertices and the ball of every edge off a line), metres. Positive on any axis skips the pair; anything else reads it | m | OK |
 | shell.rs (`moved_walls_cross`) | shell_moved_walls_transversal | `\|n̂_a × n̂_b\| · L`: the sine between the two moved planes levered at `L`, the two boxes' diagonals plus the distance between their low corners (passed through `gate_measured` as `shell_moved_walls_extent`), so how far the planes diverge across the pair. Positive reads the pair; Zero is a parallel pair, `wall_clearance`'s when it faces and uncrossable when it does not | m | OK |
 | shell.rs (`MovedWall::cut`) | shell_moved_wall_side | a boundary vertex's offset from `L`, the line the two moved planes share, along the face's in-plane normal to `L` (a metre vector on a unit direction). Negative is one side; Zero counts with Positive, so each vertex has one side and an edge ending on `L` is counted once. Read twice, Zero counted with Positive and then with Negative, and the two cuts united, so a point on `L` is a contact whichever side the face lies on. Escalates the pair at a vertex; at a point the arc refinement sampled, an escalation counts with Zero's side, and the pieces either side of the point reach `L` and keep their balls' cut | m | OK |
@@ -961,6 +961,19 @@ which is what actually moves the number.
 | shell.rs (`moved_walls_cross`) | shell_moved_walls_beside_joint | the length of one piece of an overlap as a joint (a moved common edge or a widened shared vertex) is taken out of it, metres. Negative drops the piece; anything else keeps it for `shell_moved_walls_overlap` to decide | m | OK (new in SHELL tilted-read-gaps) |
 | shell.rs (`MovedWall::cut`) | shell_moved_wall_order | the difference of two crossing positions along `L`'s unit direction, metres: orders a face's crossings before they pair into intervals (a selection, so a tie never breaks an ordering invariant). Only Positive reorders; Zero and an escalation are a tie that keeps walk order, moving an interval end by less than the escalation width, which the overlap row then decides with the same band | m | OK |
 | shell.rs (`MovedWall::cut`) | shell_moved_wall_arc_split | a conic edge's parameter gap (radians) between a side extreme and an end of the edge, levered at the larger semi-axis — an arc length in metres at least. Positive makes the extreme an interior split of the edge; anything else leaves it out, so a split within the band of an end is that end | m | OK |
+| shell/rim.rs (`corner`) | shell_wall_rises | the unit direction out of a wall across its edge on the unit direction in which its joint leaves the opening, levered at the thickness: how far the joint runs past the wall's end over the wall's own thickness | m | OK |
+| shell/rim.rs (`corner`) | shell_ends_meet | the distance between the places where two walls' ends meet the joint | m | OK |
+| shell/rim.rs (`corner`) | shell_deeper_end | that distance along the joint's unit direction into the body, signed | m | OK |
+| shell/rim.rs (`place`) | shell_rim_runs | a rim edge's parameter span on the cavity side, or how far that span reaches past the edge's own, levered at the carrier's speed: an arc length in metres | m | OK |
+| shell/rim.rs (`encloses`) | shell_rim_nesting | the rim's vector area along the end's outward normal, over the rim's reach from one of its points (m²/m) | m | OK. Decides which of two loops is the outer one |
+| shell/rim.rs (`across`) | shell_chord_on_end | how far a chord's middle stands off a face's surface, or one of its ends off the other carried across the wall | m | OK |
+| square_end.rs (`square_end`) | square_end_leans_off_plane / square_end_leans_off_axis | a component of the wall's unit normal levered at the thickness: how far the end departs from a cylinder or a plane over its whole length | m | OK |
+| square_end.rs (`square_end`) | square_end_torus_parallel / square_end_torus_meridian | the sine, or the cosine, between a torus's axis and a circle's, levered at the circle's radius | m | OK |
+| square_end.rs (`square_end`) | square_end_outward_side | the end's normal on the direction out of the wall, levered at the thickness | m | OK |
+| square_end.rs (`unit_arc`) | square_end_short_arc | some parts of a full turn less an arc's angle, levered at the radius: an arc length in metres | m | OK. A choice of how many exact pieces the arc is drawn in, flag F75 |
+| square_end.rs (`cone_patch`) | square_end_nappe | a point's height over a cone's apex along its axis, or the apex's distance from the cutting plane | m | OK |
+| square_end.rs (`cone_patch`) | square_end_ways_round | the edge's derivative on the direction round the axis: a speed in metres per radian of the ellipse | m | OK as a sign |
+| square_end.rs (`cone_patch`) | square_end_closes | the distance between an edge's two ends | m | OK |
 | draft.rs (`turned`) | DraftRead::WallRise | the spread of the wall's vertices' heights over the neutral plane (metre vectors on its unit normal). Positive goes on; anything else is a wall parallel to the plane | m | OK |
 | draft.rs (`turned`) | DraftRead::PivotGap | the wall's lowest height over the neutral plane, and its highest negated. Positive is the gap the plane misses the wall by; zero is a plane through the wall's end, which serves | m | OK |
 | draft.rs (`turned`) | DraftRead::AngleRange | `π/2 − \|α\|`, radians, levered at how far the wall reaches from its pivot line: the largest distance of a corner of its faces from that line (`cover::point_reach` to the corner's foot on it), so its length along the line is no part of it | rad·m → m | OK |
@@ -3154,6 +3167,20 @@ Flagged, NOT fixed here (dispositions):
   `SplineSideRead::Clearance`, and a piece given up passes its point over.
   Logged, a wide piece would leave an escalation beside a side that its
   halves read. **Carried as `k_stats::choose(.., "F74")`**. Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
+
+- **F75** (added by SHELL's square ends) `SquareEndRead::ShortArc` —
+  `topo/src/square_end.rs` `unit_arc`: some equal parts of a turn less an
+  arc's angle, levered at the arc's radius, in metres. It chooses how many
+  exact rational pieces the arc is drawn in.
+  - What keeps it off the logged doors is that **any count draws the same
+    arc**: the pieces are exact, so the count moves the patch's knots and
+    degree and no point of it. No reader rests on the count.
+  - A tie, a margin in the band included, takes one more piece.
+  - Logged, an undecided margin would refuse a wall whose edge turns by a
+    whole number of parts to within the band.
+
+  **Carried as `k_stats::choose_at(.., "F75", band)`**. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by

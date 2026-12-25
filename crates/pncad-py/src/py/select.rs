@@ -163,13 +163,15 @@ pub(crate) enum SegTag {
     // Shell
     Inner,
     Rim,
-    HoleRim,
+    RimEnd,
     // Repetition
     Member,
     // Blend, appended
     HostFoot,
     // Any op, appended
     ConventionalVertex,
+    RimStep,
+    RimStrut,
 }
 
 impl SegTag {
@@ -227,7 +229,9 @@ impl SegTag {
             Self::BandSlit => s::SegTag::BandSlit,
             Self::Inner => s::SegTag::Inner,
             Self::Rim => s::SegTag::Rim,
-            Self::HoleRim => s::SegTag::HoleRim,
+            Self::RimEnd => s::SegTag::RimEnd,
+            Self::RimStep => s::SegTag::RimStep,
+            Self::RimStrut => s::SegTag::RimStrut,
             Self::Member => s::SegTag::Member,
             Self::ConventionalVertex => s::SegTag::ConventionalVertex,
         }
@@ -1057,7 +1061,9 @@ mod growth_tripwire {
             s::SegTag::BandSlit => SegTag::BandSlit,
             s::SegTag::Inner => SegTag::Inner,
             s::SegTag::Rim => SegTag::Rim,
-            s::SegTag::HoleRim => SegTag::HoleRim,
+            s::SegTag::RimEnd => SegTag::RimEnd,
+            s::SegTag::RimStep => SegTag::RimStep,
+            s::SegTag::RimStrut => SegTag::RimStrut,
             s::SegTag::Member => SegTag::Member,
             s::SegTag::ConventionalVertex => SegTag::ConventionalVertex,
         }

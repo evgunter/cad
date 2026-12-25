@@ -4064,7 +4064,7 @@ fn embedded_names(seg: &RoleSeg) -> Vec<&StableName> {
         | RoleSeg::BandCut(x)
         | RoleSeg::Inner(x)
         | RoleSeg::Rim(x)
-        | RoleSeg::HoleRim { of: x, .. }
+        | RoleSeg::RimStep { vertex: x }
         | RoleSeg::ConventionalVertex(x) => vec![x.as_ref()],
         RoleSeg::Seam { a: x, b: y }
         | RoleSeg::TrimEdge {
@@ -4081,10 +4081,13 @@ fn embedded_names(seg: &RoleSeg) -> Vec<&StableName> {
             .iter()
             .flat_map(|l| std::iter::once(l.line.as_ref()).chain(sensed(&l.sense)))
             .collect(),
-        RoleSeg::Merged(v) | RoleSeg::BandFace(v) => v.iter().collect(),
-        RoleSeg::BandCross { edge, band } | RoleSeg::BandSlit { edge, band } => {
-            std::iter::once(edge.as_ref()).chain(band).collect()
-        }
+        RoleSeg::Merged(v) | RoleSeg::BandFace(v) | RoleSeg::RimEnd(v) => v.iter().collect(),
+        RoleSeg::BandCross { edge, band }
+        | RoleSeg::BandSlit { edge, band }
+        | RoleSeg::RimStrut {
+            vertex: edge,
+            beside: band,
+        } => std::iter::once(edge.as_ref()).chain(band).collect(),
         RoleSeg::Fragment(Qualifier::Borders(v) | Qualifier::Keeps(v) | Qualifier::Ends(v)) => {
             v.iter().collect()
         }

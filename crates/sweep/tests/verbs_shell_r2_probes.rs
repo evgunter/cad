@@ -329,10 +329,11 @@ fn r2_stepped_meridian_vase_mints_one_annular_rim() {
     assert_eq!(cup.shells().count(), 1);
     assert_eq!(
         (rings_of(&cup), genus_of(&cup)),
-        (1, 0),
-        "one annular rim, one ring, genus 0"
+        (0, 0),
+        "one rim, cut along its seam, genus 0"
     );
-    assert_eq!(plane_chart_at_y(&cup, h).len(), 1, "ONE rim face");
+    // The wall under the mouth leans, and ends on a cone square to it.
+    assert!(plane_chart_at_y(&cup, h).is_empty(), "no flat rim");
     for delta in [1e-2, 1e-3, 2e-4] {
         mesh::tessellate(&cup, delta, tol)
             .unwrap_or_else(|e| panic!("the vase rim must mesh at {delta}: {e:?}"));
@@ -399,60 +400,50 @@ fn r2_my_own_annulus_splits_into_two_rims() {
     );
 }
 
-/// **The deliberate single-hole limitation.** A designated face with
-/// TWO holes must refuse typed, not guess.
+/// **A tray with two round holes opens**: each hole keeps a wall round it,
+/// `t` thick, that stands on the floor.
 #[test]
-fn r2_two_holed_designation_refuses_typed() {
+fn r2_two_holed_designation_opens() {
     let tol = Tol::witness();
+    let (r, t, h) = (0.18, 0.05, 0.6);
     let outer = poly(&[(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (0.0, 1.0)]);
-    let body = extruded(
-        vec![
-            outer,
-            circle_loop(0.5, 0.5, 0.18),
-            circle_loop(1.5, 0.5, 0.18),
-        ],
-        0.6,
-    )
-    .expect("a twice-holed rectangle extrudes");
-    let top = plane_chart_at_z(&body, 0.6);
-    println!("two-holed: top chart {} face(s)", top.len());
-    let opened = topo::shell_open(
+    let holes = [circle_loop(0.5, 0.5, r), circle_loop(1.5, 0.5, r)];
+    let body = extruded([vec![outer], holes.into()].concat(), h)
+        .expect("a twice-holed rectangle extrudes");
+    let top = plane_chart_at_z(&body, h);
+    let shelled = topo::shell_open(
         &finished("the operand", body.clone(), tol),
-        0.05,
+        t,
         &top,
         tol,
         geom_core::WorkAllowance::ONE,
     )
-    .map(|shelled| shelled.body);
-    report("two-holed designation", &opened);
-    match opened {
-        Err(ShellError::OpenFaceRimNotExpressible { what, .. }) => {
-            println!("  typed refusal: {what}");
-            assert!(
-                what.contains("single hole"),
-                "the refusal must name the single-hole limitation, got {what}"
-            );
-        }
-        // A door AHEAD of the pairing may take the operand first, and
-        // that is a pass for this row too: the claim is "refuses
-        // typed, never a wrong body", not "reaches the pairing". The
-        // offset door's mapped-description lane is epsilon-shielded —
-        // it lets this operand through at the default band and refuses
-        // `CarrierLaneUnsupported` at 1e-12 — and that lane is the
-        // tangent-adjacent third door the spec puts OUT of PR-1's
-        // scope.
-        Err(ShellError::Face { error, .. }) => {
-            println!(
-                "  refused earlier, typed, at the offset door: {error_at}",
-                error_at = error.render(geom_brep::recourse::Reading::Build)
-            );
-        }
-        other => panic!("a two-holed designation must refuse typed; got {other:?}"),
+    .expect("the twice-holed top opens");
+    let tray = &shelled.body;
+    assert_eq!(topo::validate_geometric(tray, tol), Ok(()), "tier 3");
+    assert_eq!(
+        shelled.naming.rims[0].ends.len(),
+        3,
+        "a rim to each boundary"
+    );
+    for delta in [1e-2, 1e-3] {
+        let mesh = mesh::tessellate(tray, delta, tol).unwrap_or_else(|e| panic!("{delta}: {e:?}"));
+        assert_eq!(mesh::validate::check_mesh(&mesh), Ok(()), "{delta}: mesh");
     }
+    let props = topo::mass_properties(tray, tol, topo::test_support::pinned_resolution(tol))
+        .expect("props")
+        .enclosure;
+    let hole = |r: f64| 2.0 * core::f64::consts::PI * r * r;
+    let want = (2.0 - hole(r)) * h - (1.9 * 0.9 - hole(r + t)) * (h - t);
+    assert!(
+        (props.volume - want).abs() <= 1e-9 + props.volume_pad,
+        "{} against {want}",
+        props.volume
+    );
 }
 
 /// **The ONE-holed control** (extruded, not revolved): the door's
-/// single-hole pairing on a shape with no seam at all.
+/// hole's rim on a shape with no seam at all.
 #[test]
 fn r2_one_holed_extrusion_opens() {
     let tol = Tol::witness();

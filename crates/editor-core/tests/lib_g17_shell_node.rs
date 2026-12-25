@@ -190,10 +190,9 @@ fn an_empty_open_list_is_the_sealed_hollow() {
     // Every face is a survivor or a cavity twin: no rim was minted.
     let table = ev.table_at(sealed).expect("a value");
     assert!(
-        table.iter().all(|(n, _)| !matches!(
-            n.path.first(),
-            Some(RoleSeg::Rim(_) | RoleSeg::HoleRim { .. })
-        )),
+        table
+            .iter()
+            .all(|(n, _)| !matches!(n.path.first(), Some(RoleSeg::Rim(_) | RoleSeg::RimEnd(_)))),
         "a sealed hollow mints no rim"
     );
 }
@@ -232,7 +231,7 @@ fn the_rim_inner_and_outer_names_resolve() {
             RoleSeg::From { .. } => "survivor",
             RoleSeg::Inner(_) => "inner",
             RoleSeg::Rim(_) => "rim",
-            RoleSeg::HoleRim { .. } => "hole rim",
+            RoleSeg::RimEnd(_) => "rim end",
             other => panic!("a non-shell role leaked into the shell's table: {other:?}"),
         })
         .collect();
@@ -362,14 +361,13 @@ fn the_vessel_opens_its_mouth_into_one_rim() {
     assert_eq!(rims, 1, "one chart, one rim");
 }
 
-/// **A pole-touching cap opens from a document into a seamed band.**
-/// The revolve wears the cap as one face whose seam ends at the pole,
-/// and the document names it; the kernel keeps it as the band, its seam
-/// cut short at the cavity's corner, and the name table names it through
-/// the record's `rim`, with no face left unnamed. Tier 3 holds on the
-/// evaluated body.
+/// **A pole-touching cap opens from a document into one flat band.** The
+/// revolve wears the cap as one face whose seam ends at the pole, and the
+/// document names it. The wall under it stands upright, so it ends in a
+/// flat ring, named for the cap by the record's `rim`, with no face left
+/// unnamed. Tier 3 holds on the evaluated body.
 #[test]
-fn the_capped_vessel_opens_its_cap_into_a_seamed_band() {
+fn the_capped_vessel_opens_its_cap_into_a_flat_band() {
     let (doc, shell, pot) = vessel::capped_document();
     let ev = eval::<f64>(&doc);
     let bad = failures(&ev);
@@ -396,8 +394,8 @@ fn the_capped_vessel_opens_its_cap_into_a_seamed_band() {
         panic!("the band's name resolves to a face, got {named:?}")
     };
     assert!(
-        matches!(body.face_surface(band), Ok(geom::Surface::Sphere { .. })),
-        "the band is the cap's sphere face, got {:?}",
+        matches!(body.face_surface(band), Ok(geom::Surface::Plane { .. })),
+        "the band is the wall's flat end, got {:?}",
         body.face_surface(band)
     );
     for (face, _) in body.faces() {
@@ -797,16 +795,14 @@ fn a_sealed_shell_over_a_revolved_ball_is_the_difference_of_two_balls() {
     );
 }
 
-/// **A tube's wall opens from a document into two seamed bands.** The
-/// full revolve of an annular meridian wears its outer wall on one face
-/// walking its seam between the two caps' circles; opened, the wall's rim
-/// is a band at each circle. The name table carries the first band as
-/// `Rim(wall)` and the second as the rim's hole `0`; the seam the surgery
-/// divided is named as two pieces of itself, each by its ends, so no face
-/// or edge is left unnamed. Tier 3 holds on the evaluated body.
+/// **A tube's wall opens from a document into two bands, each named by the
+/// circle it stands on.** Neither goes round the whole outside of the
+/// opening, so neither is `Rim(wall)`. The edge across each band is named
+/// from its circle's corner, and nothing is left unnamed. Tier 3 holds on
+/// the evaluated body.
 #[test]
-fn a_tubes_wall_opens_into_two_bands_and_its_seam_pieces_are_named() {
-    use editor_core::{LoopProgram, ProfileProgram, ProgramStep, ProgramTarget, names::Qualifier};
+fn a_tubes_wall_opens_into_two_bands_named_by_their_circles() {
+    use editor_core::{LoopProgram, ProfileProgram, ProgramStep, ProgramTarget, band_rim};
     let mut r = corpus::Recorder::new();
     let meridian = LoopProgram::Chain(vec![
         ProgramStep::At(fixture::len2([0.25, 0.0])),
@@ -844,59 +840,77 @@ fn a_tubes_wall_opens_into_two_bands_and_its_seam_pieces_are_named() {
         "tier 3"
     );
     let table = ev.table_at(shell).expect("evaluated");
-    for (which, seg) in [
-        ("the first band", RoleSeg::Rim(wall.clone().into())),
-        (
-            "the second band",
-            RoleSeg::HoleRim {
-                of: wall.into(),
-                hole: 0,
-            },
-        ),
-    ] {
+    let unique = |kind, seg: RoleSeg| {
+        let name = shelled(shell, kind, seg);
         assert!(
             matches!(
-                table.lookup(&shelled(shell, EntityKind::Face, seg)),
+                table.lookup(&name),
                 Some(editor_core::names::Entry::Unique(_))
             ),
-            "{which} is named"
+            "{name:?} is one cell"
         );
-    }
-    let pieces: Vec<_> = table
-        .iter()
-        .filter(|(n, _)| {
-            n.kind == EntityKind::Edge
-                && matches!(n.path.last(), Some(RoleSeg::Fragment(Qualifier::Ends(_))))
-        })
-        .collect();
-    assert_eq!(pieces.len(), 2, "the divided seam's two pieces: {pieces:?}");
-    // The line both hang off is the wall's own seam: the revolve's seam
-    // edge swept from the wall's meridian piece, carried through.
-    let wall_seam = StableName {
-        kind: EntityKind::Edge,
-        node: tube,
-        path: vec![RoleSeg::Meridian(
-            editor_core::MeridianEnd::Seam,
-            wall_piece.into(),
-        )],
     };
-    for (name, _) in &pieces {
-        assert_eq!(
-            name.path[0],
-            RoleSeg::From {
-                read: fixture::out(&r.doc, tube),
-                of: wall_seam.clone().into()
+    for at in [1, 2] {
+        // The corner of the meridian at the wall's start and its stop, and
+        // the circle it sweeps.
+        let vertex = fixture::piece(&r.doc, tube, 0, at).start();
+        let circle = band_rim(tube, vertex.clone());
+        let corner = editor_core::meridian_vertex(editor_core::MeridianEnd::Seam, tube, vertex);
+        unique(EntityKind::Face, RoleSeg::RimEnd(vec![circle.clone()]));
+        unique(
+            EntityKind::Edge,
+            RoleSeg::RimStrut {
+                vertex: corner.into(),
+                beside: vec![circle],
             },
-            "each is a piece of the wall's own seam: {name:?}"
         );
     }
-    for (name, _) in &pieces {
-        assert!(
-            matches!(
-                table.lookup(name),
-                Some(editor_core::names::Entry::Unique(_))
-            ),
-            "each piece resolves alone: {name:?}"
+    assert!(
+        table
+            .lookup(&shelled(shell, EntityKind::Face, RoleSeg::Rim(wall.into())))
+            .is_none(),
+        "no band is the wall's whole rim"
+    );
+}
+
+/// **An opening with a leaning wall beside it has no `Rim`.** Its outside is
+/// two faces, the leaning wall's end and the three upright walls' one, so
+/// each is named by the edges it stands on and `Rim(top)` finds nothing,
+/// where the same block with upright walls has one `Rim(top)`.
+#[test]
+fn an_opening_beside_a_leaning_wall_is_named_by_its_edges() {
+    for (what, reach, ends) in [("upright", 4.0, 0), ("leaning", 3.5, 2)] {
+        let doc = ProfileDoc::empty_derived("lib_g17_leaning_wall", Tol::witness());
+        let outline = vec![(0.0, 0.0), (4.0, 0.0), (reach, 2.0), (0.0, 2.0)];
+        let (doc, profile) = fixture::insert(doc, Node::Profile(fixture::desc(vec![outline])));
+        let (doc, block) = fixture::insert(
+            doc,
+            Node::Extrude {
+                profile: profile.into(),
+                distance: fixture::len(3.0),
+            },
         );
+        let top = fixture::fname(block, fixture::wall(&doc, block, 2));
+        let (doc, shell) = fixture::insert(
+            doc,
+            Node::shell(
+                editor_core::Operand::output(block, 0),
+                fixture::len(0.25),
+                vec![top.clone()],
+            ),
+        );
+        let ev = eval::<f64>(&doc);
+        let bad = failures(&ev);
+        assert!(bad.is_empty(), "{what}:\n{}", bad.join("\n"));
+        let table = ev.table_at(shell).expect("evaluated");
+        let rim = shelled(shell, EntityKind::Face, RoleSeg::Rim(top.into()));
+        assert_eq!(table.lookup(&rim).is_some(), ends == 0, "{what}: Rim(top)");
+        let named = table
+            .iter()
+            .filter(|(n, _)| {
+                n.kind == EntityKind::Face && matches!(n.path.first(), Some(RoleSeg::RimEnd(_)))
+            })
+            .count();
+        assert_eq!(named, ends, "{what}: ends named by their edges");
     }
 }

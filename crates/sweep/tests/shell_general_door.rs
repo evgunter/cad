@@ -215,12 +215,13 @@ fn a_curved_spline_cap_moves_with_its_sides_where_its_certificates_hold_row() {
     assert_eq!(corners, 8, "eps {eps:e}: the moved box has eight corners");
 }
 
-/// **A box under a spline cap shells sealed, and open at the cap.** The
-/// sealed shell builds the cavity through the general door, its cap's
-/// edges the cavity fit's own isos as the moved body's above are, and the
-/// thin solid weighs the box less the cavity, `4 − (2 − 2T)² (1 − 2T)`.
-/// Opened, the walls run up to the cap, which stays where it is with a
-/// hole in it: `4 − (2 − 2T)² (1 − T)`.
+/// **The sealed shell builds through the door, and so does the opened
+/// one.** The sealed shell builds the cavity through the
+/// general door, its cap's edges the cavity fit's own isos as the moved
+/// body's above are, and the thin solid weighs the box less the cavity,
+/// `4 − (2 − 2T)² (1 − 2T)`. Opened at its cap, the box is a tray: nothing
+/// of the spline is left in it, and the walls end flat along the cap's four
+/// straight edges.
 #[test]
 fn a_spline_capped_box_shells_sealed_and_open() {
     let eps = Tol::witness().eps();
@@ -239,19 +240,24 @@ fn a_spline_capped_box_shells_sealed_and_open() {
         (volume - want).abs() <= pad + 10.0 * eps,
         "eps {eps:e}: the sealed shell weighs {volume} against its closed form {want}"
     );
-    let opened = topo::shell_open(
+    let tray = topo::shell_open(
         &at_rest,
         T,
         &[cap],
         Tol::witness(),
         geom_core::WorkAllowance::ONE,
     )
-    .unwrap_or_else(|e| panic!("eps {eps:e}: the box opens at its cap, got {e}"));
-    let (volume, pad) = volume_of("the opened shell", &opened.body);
+    .expect("the box opens at its cap")
+    .body;
+    assert_eq!(topo::validate_geometric(&tray, Tol::witness()), Ok(()));
+    let mesh =
+        mesh::tessellate(&tray, 1e-2, Tol::witness()).unwrap_or_else(|e| panic!("the tray: {e:?}"));
+    assert_eq!(mesh::validate::check_mesh(&mesh), Ok(()), "the tray: mesh");
+    let (volume, pad) = volume_of("the tray", &tray);
     let want = 4.0 - (2.0 - 2.0 * T).powi(2) * (1.0 - T);
     assert!(
         (volume - want).abs() <= pad + 10.0 * eps,
-        "eps {eps:e}: the opened shell weighs {volume} against its closed form {want}"
+        "eps {eps:e}: the tray weighs {volume} against its closed form {want}"
     );
 }
 

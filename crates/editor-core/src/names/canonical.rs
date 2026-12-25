@@ -129,6 +129,11 @@ pub(crate) fn minted_segment(seg: RoleSeg) -> RoleSeg {
         }
         RoleSeg::Merged(set) => RoleSeg::Merged(sorted_set(set)),
         RoleSeg::BandFace(set) => RoleSeg::BandFace(sorted_set(set)),
+        RoleSeg::RimEnd(set) => RoleSeg::RimEnd(sorted_set(set)),
+        RoleSeg::RimStrut { vertex, beside } => RoleSeg::RimStrut {
+            vertex,
+            beside: sorted_set(beside),
+        },
         RoleSeg::BandCross { edge, band } => RoleSeg::BandCross {
             edge,
             band: sorted_set(band),
@@ -168,7 +173,7 @@ pub(crate) fn minted_segment(seg: RoleSeg) -> RoleSeg {
         | RoleSeg::BandCut(_)
         | RoleSeg::Inner(_)
         | RoleSeg::Rim(_)
-        | RoleSeg::HoleRim { .. }
+        | RoleSeg::RimStep { .. }
         | RoleSeg::Member { .. }
         | RoleSeg::ConventionalVertex(_)
         | name_free_seg!() => seg,
@@ -189,7 +194,7 @@ fn sorted_sense(sense: Sense) -> Sense {
 }
 
 /// A set of names in its canonical order: sorted, each name once.
-fn sorted_set(mut set: Vec<StableName>) -> Vec<StableName> {
+pub(super) fn sorted_set(mut set: Vec<StableName>) -> Vec<StableName> {
     set.sort();
     set.dedup();
     set

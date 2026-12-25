@@ -1247,14 +1247,28 @@ smoothly, or at what angle:
 other operation that thickens faces calls the same one. The result is as
 closed as any body. What opens is the shape, and not the topology.
 
-*Not yet*: the square end. The cavity is made closed first, and an opened
-face stays where it is in it. The moved walls run up to it, so every rim
-lies in the opened face, and one that the moved walls do not reach
-refuses. An opening of several faces that
-share an edge refuses too. A square end along an edge that is neither
-straight nor a circle, and one that would run into another part of the
-body, will refuse at first
-(`work/shell/a-wall-does-not-end-square-at-an-opening.md`).
+*Not yet*. The closed cavity is made first and its rims are cut to the
+ends, so an opening refuses where that cavity does not build, although the
+opened face has no wall: a round of radius at most `t` that is opened or
+that the opening runs into, and a shallow tray with a rounded top edge
+(`work/shell/an-opening-beside-a-round-no-wider-than-the-wall-refuses.md`).
+These ends refuse as well, each with a sentence that says what to change
+where a change helps:
+
+- a step along a joint that is curved, as at the corners of a wedge of a
+  cone or of a ball's zone
+  (`work/shell/a-wedge-of-a-cone-or-of-a-balls-zone-does-not-open-at-its-flat-top.md`),
+  and any step beside a cone's slanted end
+  (`work/shell/a-leaning-end-on-a-cone-beside-another-wall-refuses.md`);
+- a corner where the opened face runs smoothly into one wall and stands
+  square to the next, as where a box with only its upright edges rounded is
+  opened at a side
+  (`work/shell/opening-a-wall-tangent-to-a-fillet-cylinder-refuses-at-the-axial-azimuth.md`);
+- an end along an edge that is neither straight, nor a circle that turns
+  about an axis of its wall, nor a slanted plane's cut of a cylinder or a
+  cone;
+- an end that would run into another part of the body, or meet one across
+  the opening.
 
 *What refuses.* A wall past a face's reach (O1), a cavity that turns
 inside out, two parallel planar walls closer than `2t`, or a wall no

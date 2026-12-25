@@ -56,9 +56,10 @@
 //! bodies the construction has already proven nested. The sealed shell
 //! therefore executes as the boolean's DEGENERATE NO-CROSSING ARM:
 //!
-//! 1. one clone, every boundary face moved to its inward offset, less a
-//!    designated face, which stays where it is — the result is the
-//!    material to remove, a positively oriented closed body. **Three doors do that, and which one runs is decided by the
+//! 1. one clone, every boundary face moved to its inward offset (a
+//!    designated face less far, or not at all: [`opening_depths`]) — the
+//!    result is the material to remove, a positively oriented closed
+//!    body. **Three doors do that, and which one runs is decided by the
 //!    SOLID** (`offset_door`) — a vessel beside a box tilted off its
 //!    axis is neither all-planar nor axial while each of the two is one
 //!    of those, so a whole-body reading would refuse the vessel's
@@ -118,9 +119,9 @@
 //! construction's own strict-inside claim, and it is passed verbatim as
 //! [`VoidContainment::Carried`] with [`Sign::Positive`] — the RING
 //! pattern, one dimension up from a profile's hole-inside-outer margin.
-//! A shell with a designated face is not strictly inside: its counterpart
-//! of that face lies on it. It is carried as touching, [`Sign::Zero`],
-//! and the rim stage makes the two one before the body leaves this verb.
+//! A shell whose designated face stays where it is touches the operand
+//! there. It is carried as touching, [`Sign::Zero`], and the rim stage opens
+//! the two faces before the body leaves this verb.
 //!
 //! **What that carries, stated exactly.** It is a per-face (LOCAL)
 //! reach claim, made once per CLONE SHELL — the eroded outer shell and
@@ -141,9 +142,10 @@
 //! refuses too. **What the gate decides** is that no two antiparallel
 //! PLANAR faces — to within a drift of `t` across the pair, or a
 //! cosine antiparallel to the band — have offsets whose projected boxes
-//! meet across less than `2t`. A designated face is no wall and does not
-//! move, so a wall opposite one needs `t` alone: a tray's floor may be
-//! nearly as thick as the tray is deep. **A planar pair tilted further** has no
+//! meet across less than `2t`. A designated face is no wall and counts
+//! for as far as it goes in ([`opening_depths`]), which is not at all
+//! beside upright walls: a tray's floor may be nearly as thick as the
+//! tray is deep. **A planar pair tilted further** has no
 //! single gap, and is read after the offset doors run, on the cavity
 //! they built ([`moved_walls_cross`]): two planar faces of one solid in
 //! transversal planes must not overlap along the line their moved
@@ -215,166 +217,65 @@
 //!
 //! **The rows are HISTORICAL.** A result key a row names may have died
 //! in a LATER step: a designated face's inner twin is recorded when the
-//! cavity is grafted and is then killed by the rim surgery's `kfmrh`.
+//! cavity is grafted, and is killed when the rim is cut.
 //! Every such death is listed in [`ShellRetired`] — in every arena the
 //! record names and in the two it only implies, so its faces, edges,
 //! vertices, loops, surfaces and shells together are exactly what the
 //! construction retired — and a consumer reads `live = recorded − dead`
 //! rather than assuming every row resolves.
 //!
-//! **Loops are handles, not emitter targets.** [`RimNaming::ring`] and
-//! [`HoleRim::ring`] are RESULT loop keys, and the document layer mints
-//! no `StableName` for a loop; a rim's anchor is its `ring_edges` /
-//! `ring_vertices`, whose source columns are operand edges and vertices.
-//! A hole's loop in particular is a result key on every operand and an
-//! operand key on only some — an extruded holed slab's mouth or a
-//! revolve's annular cap carries its ring already, while a cap whose
-//! hole is joined to its outer cycle by a slit has none until `kemr`
-//! mints one during the chart reduction.
-//!
 //! # The opened arm
 //!
-//! `shell_open(body, t, open_faces)` is the sealed construction plus
-//! rim surgery, and it composes rather than inventing:
+//! `shell_open(body, t, open_faces)` is the wall of the faces that stay
+//! (`crates/geom-brep/README.md`, O4, *Opened*). It is the sealed
+//! construction, whose rims are then cut:
 //!
-//! 1. the sealed shell as above, each designated CHART staying where it
-//!    is: it is no wall. The doors find every edge and corner of the cavity
-//!    where the moved walls meet it, so the walls run up to the designated
-//!    face and the cavity's counterpart of it lies on it;
+//! 1. the sealed shell as above. A designated chart is no wall, so it goes
+//!    in only as far as the finished cavity does there
+//!    ([`opening_depths`]): the deepest inner edge of the ends beside it,
+//!    and not at all beside walls that are upright or lean out;
 //! 2. the clearance and crossing gates, which therefore read the walls as
 //!    the result has them;
-//! 3. both charts reduced to ONE face carrying disjoint cycles
-//!    ([`canonicalize_chart`]) — except the surviving side of a
-//!    periodic chart, which keeps its faces (below, "A curved
-//!    designated face");
-//! 4. `kfmrh` on the pair: the cavity counterpart dies, its outer loop
-//!    becomes a RING of the designated face, and the cavity shell fuses
-//!    into the outer one. A counterpart HOLE is promoted to its own rim
-//!    face first (`mfkrh`) and collects the designated face's matching
-//!    hole after (`ring_move`).
+//! 3. each opened region, and its twin on the cavity, made one bare face,
+//!    the cavity's rim moved to where each wall's end meets it, and the
+//!    band between the two sides cut into one face for each end (the module
+//!    `rim`). No surface of an opened face is read there, so it does not
+//!    matter whether the faces beside the opening meet it smoothly or at a
+//!    crease, or on what surface it lay;
+//! 4. each end is square to its own wall and may stand outside the operand,
+//!    so once the body is finished every end is asked whether it passes
+//!    through another face ([`rims_clear`]).
 //!
-//! The result is CLOSED, and the thin solid that carries the
-//! designation has one shell: the designated face is now annular — the
-//! rim, where the wall thickness shows. (Every other thin solid, of
-//! this operand solid or of any other, keeps its two.)
+//! Opened faces that share an edge are one region with one rim, named for
+//! the first of them; that edge bounds no wall and dies.
 //!
-//! A designation names a face on ANY solid, and each opens the thin
-//! solid that face's wall became. Which solid the surgery runs in is
-//! read off the RESULT — the thin solids are partitioned before it —
-//! so a void designation's face and its counterpart are found in the
-//! minted solid they moved to.
+//! The result is CLOSED, and the thin solid that carries the designation
+//! has one shell. (Every other thin solid, of this operand solid or of any
+//! other, keeps its two.) **Nothing opens** — that is the load-bearing
+//! half, and D1's manifold-first stance is untouched. Genus does not
+//! necessarily rise: one opening gives a cup, which is genus 0 (the cavity
+//! shell fuses into the boundary and the two Euler contributions cancel); a
+//! second opening gives a tube, genus 1. The invariant is closure, not
+//! genus.
 //!
-//! **A designation on a VOID face** of a hollow operand runs the same
-//! four steps one solid over — the sealed construction has already put
-//! the void and its dilated twin in a solid of their own — with the
-//! glue's ROLES swapped: the counterpart's boundary ENCLOSES the
-//! designated face's (its walls were dilated), so
-//! the counterpart survives as the rim, facing the gap between the
-//! eroded outer wall and itself, and the designated face dies with its
-//! outer loop becoming the ring. The wall around that void becomes a
-//! cup opening into the gap; every other solid is untouched. Which
-//! shell a designation is on is read off the roles the sealed arm
-//! decided, never off the result's geometry.
-//! **Nothing opens** — that is the load-bearing half, and D1's
-//! manifold-first stance is untouched. Genus does not necessarily rise:
-//! one opening gives a cup, which is genus 0 (the cavity shell fuses
-//! into the boundary and the two Euler contributions cancel); a second
-//! opening gives a tube, genus 1. The invariant is closure, not genus.
-//! The surgery is the ring-topology
-//! band precedent verbatim; no new machinery, and in particular no
-//! ladder of quads (which would chamfer the opening rather than rim
-//! it).
+//! A designation names a face on ANY solid, and each opens the thin solid
+//! that face's wall became. Which solid the surgery runs in is read off
+//! the RESULT — the thin solids are partitioned before it — so a void
+//! designation's face and its twin are found in the minted solid they moved
+//! to, and the wall around that void becomes a cup opening into the gap.
 //!
-//! # A curved designated face
-//!
-//! No surface kind is refused: the rim takes its chart's own form.
-//! On a PERIODIC chart:
-//!
-//! - **A chart that wraps its period** — a cycle of its surviving
-//!   side's boundary winds the chart's `u` once ([`wraps_its_period`])
-//!   — becomes a SEAMED BAND, the shape the full revolve mints.
-//!   The surviving side is not reduced: the glue makes the dying side's
-//!   boundary a ring of its first face, and each seam's pole end is then
-//!   re-anchored on the ring corner that stands for its boundary end
-//!   ([`seamed_band`]), so every face and seam of the operand's chart
-//!   survives under its key and no face carries a ring. Built through a
-//!   POLE: one face whose seam ends there, its wrap tip (the cap a full
-//!   revolve mints), or two branches whose seams meet there (a cap cut
-//!   along a meridian). Built between two boundaries (one face
-//!   walking one seam, the band a full revolve mints): that chart's rim
-//!   is TWO bands, one at each boundary, the second a face of its own
-//!   recorded as the rim's [`HoleRim`] row ([`band_between_boundaries`]).
-//!   A band of several branches between two boundaries refuses
-//!   [`ShellError::OpenFaceRimNotExpressible`].
-//! - **A window that does not wrap** is a ring, exactly as on a plane.
-//!   What its readers cannot yet read is theirs and refuses where they
-//!   read it: a ringed sphere face at tier 3's check 7
-//!   ([`ValidationError::VolumeUncomputable`](crate::ValidationError::VolumeUncomputable)), through
-//!   [`ShellError::NotValid`] as the boolean's does, and a ringed cone
-//!   or cylinder wall — which props reads — at the mesh.
-//!
-//! Every concentric pair the rim stage orders is read in the chart
-//! ([`is_inner_of_concentric_pair`]); check 9's contact arm reads only planes, so a curved
-//! ring's contact with its outer loop is not decided here.
-//!
-//! # Why step 3 exists, and what the arm is expressible over
-//!
-//! The glue's only output shape is "one region per face, an outer loop
-//! plus rings", so a designated face is safe exactly when its cavity
-//! counterpart's boundary can become an INTERIOR-DISJOINT ring of it.
-//! A chart need not arrive that way: it may be several faces meeting
-//! along edges only they share — two half-discs meeting at an apex —
-//! or one face SLIT, its loop walking one edge both ways to join a hole
-//! to its outer cycle. A full revolve's plane walls are neither (each is
-//! one face, a disc or an annulus carrying its hole as a ring), but the
-//! glue's hypothesis does not name where the operand came from. Gluing
-//! onto either the apex or the slit puts the counterpart's boundary ON
-//! the designated face's own — sharing the apex, running back along the
-//! slit — and the result is a body every structural tier blesses and no
-//! triangulator accepts.
-//!
-//! Both are facts about how the operand was built rather than about
-//! the region, and step 3 removes them through the Euler doors alone
-//! (`kef`, `kev`, `kemr`). A full revolve's curved cap walks its seam
-//! out to the pole and back: on the side that dies in the glue that seam
-//! is a spur, which step 3 kills like the apex; on the side that
-//! survives it is the band's seam, kept, and [`seamed_band`] collapses
-//! its tip onto the ring. What survives step 3 is genuinely about the
-//! region and is refused typed
-//! ([`ShellError::OpenFaceRimNotExpressible`]): a chart whose faces are
-//! not one region, a counterpart boundary that still meets the
-//! designated face's, a promoted rim face whose own boundary meets the
-//! hole it would carry, or more than one hole to pair. The invariant is
-//! stated once more at rest by tier 3's check 9
-//! ([`ValidationError::RingMeetsOuter`](crate::ValidationError::RingMeetsOuter)), so a ring standing on its own
-//! outer loop is loud wherever it is minted and not only here.
-//!
-//! **Check 9 has a second half now, and it states the other half of
-//! the same sentence**: a ring must lie strictly INSIDE its face's
-//! outer loop, not merely stand clear of it
-//! ([`ValidationError::RingOutsideOuter`](crate::ValidationError::RingOutsideOuter), with
-//! [`ValidationError::RingNestingUndecided`](crate::ValidationError::RingNestingUndecided) for the pair it cannot
-//! certify). That is the statement an inverted host/guest pick at the
-//! rim glue below falsifies, and it reaches every planar face whose
-//! outer loop carries lines, circle arcs or ellipse arcs; check 9's own
-//! banner enumerates what it leaves out.
-//!
-//! **An UNDECIDABLE separation refuses too** and never proceeds to
-//! build ([`ShellError::Escalated`]) — the glue is a write, and
-//! building on a gap the predicate layer could not certify is the
-//! guess D4 forbids. Through THIS verb that arm is door-shielded:
-//! `ShellRead::Thickness` has already decided the wall certifiably
-//! positive and every rim the arm below builds is that wall wide, so
-//! no fixture of this verb reaches it. It is there for the at-rest
-//! bodies OTHER producers hand the same predicate, which is where
-//! check 9 does its work.
+//! **What refuses** is an end or a corner that no surface kind states, and
+//! an end that meets something, each typed
+//! ([`ShellError::OpenFaceRimNotExpressible`]) and, where the operand can be
+//! changed to open, with how. A verdict in the band refuses too
+//! ([`ShellError::Escalated`]): the cut is a write, and building on a gap
+//! the predicate layer could not certify is the guess D4 forbids.
+
+use std::collections::BTreeSet;
 
 use geom_core::UnitVec3;
-use geom_core::decision::Escalation;
 use geom_core::k_stats::{decide, gate_measured};
-use geom_core::ladder::{
-    Answering, Climb, FreeOf, Refusal, Rung, Undecided, argmin_decided, climb,
-};
+use geom_core::ladder::{Answering, FreeOf, Rung, Undecided, argmin_decided, climb};
 use geom_core::{
     Band, BandError, Decide, Indeterminate, KERNEL_DEFECT_ENDING, Margin, NOT_YET_ENDING, Real,
     Sign, Tol, WorkAllowance,
@@ -390,25 +291,30 @@ use crate::entity::{
 };
 use crate::euler::EulerOpError;
 use crate::face_normal::plane_outward_normal;
-use crate::live::{BoundaryMember, NAMES_ONLY_LIVE, proven};
+use crate::live::{BoundaryMember, proven};
 use crate::props::ShellRole;
 use crate::replace_face::ReplaceFaceError;
+
+mod rim;
 
 geom_core::decisions! {
     /// What a shelling reads of its opened faces.
     pub enum ShellRead {
-        /// A chart has a lever.
-        ChartLever,
-        /// A boundary winds once round the chart.
-        ChartWinds,
-        /// A band's two boundaries are in order.
-        BandCornersOrdered,
-        /// A seam has a length.
-        SeamStretch,
         /// The wall has a thickness.
         Thickness,
         /// One rim is inside the other.
         RimNesting,
+        /// The straight line across a rim lies on a wall's round end.
+        ChordOnEnd,
+        /// A wall's edge with the next one leaves the opening on the side
+        /// that wall's end faces.
+        WallRises,
+        /// A wall's inner side is still under it at the rim.
+        RimRuns,
+        /// Two walls' ends meet the cavity's edge between them at one place.
+        EndsMeet,
+        /// Which of two walls' ends stands deeper in the body.
+        DeeperEnd,
         /// Two walls' footprints are apart.
         FootprintSeparation,
         /// Two splits of a moved wall's arc are in order.
@@ -514,7 +420,7 @@ pub enum ShellError<T: Real> {
     },
     /// **The closed-form wall-clearance gate.** Two planar faces of the
     /// operand face each other across material thinner than the walls that
-    /// stand there (`2t`, or `t` where one of the two is designated open),
+    /// stand there (`2t`, or less where one of the two is designated open),
     /// so their inward offsets cross and the cavity self-intersects. This
     /// is the collision class no per-face margin can see: a plane's
     /// reach is unbounded, so every per-face decide is vacuous while
@@ -531,7 +437,7 @@ pub enum ShellError<T: Real> {
         other: FaceKey,
         /// The measured distance between their planes, in meters.
         gap: T,
-        /// What the walls need between them: `2t`, or `t` where one of the
+        /// What the walls need between them: `2t`, or less where one of the
         /// two faces is designated open.
         needed: T,
     },
@@ -654,34 +560,34 @@ pub enum ShellError<T: Real> {
         /// The door's typed refusal, verbatim.
         error: VoidInsertError,
     },
-    /// **The rim the designation asks for is not expressible.** The
-    /// surgery builds three output shapes: on a chart that does not
-    /// wrap its period, one rim face bounded by the designated face's
-    /// boundary with the counterpart's as a disjoint ring (and one more
-    /// per hole); on a chart that wraps through a pole, a seamed band
-    /// keeping the chart's branches and seams; on a chart that wraps
-    /// between two boundaries, two seamed bands, one at each. The rim of
-    /// this designated face is none of them: the chart could not be
-    /// reduced to the face the glue needs (its faces do not merge into
-    /// one region, or a slit is neither a hole's nor a band's seam); the
-    /// cavity counterpart's boundary meets the designated face's own
-    /// boundary rather than sitting strictly inside it; the two
-    /// boundaries' holes do not correspond; or a wrapping chart is not
-    /// the band its surgery cuts (neither one face whose seam ends at a
-    /// pole nor two branches whose seams meet at one, not one face
-    /// walking one seam, or the counterpart's corners not
-    /// projecting onto the seam strictly inside it, in order). `what`
-    /// names which.
+    /// **The rim that the opening asks for is not one the shell builds.** The
+    /// walls beside an opening each end square, and where two end at
+    /// different heights a flat step closes the difference. This refuses
+    /// where an end is no surface kind that the kernel states exactly, where
+    /// a step would not be flat, where the ends beside one opening meet
+    /// across it, or where the opened faces do not join into one region.
+    /// `what` names which.
     ///
-    /// Refused rather than answered wrongly — a body whose face
-    /// carries a ring standing on its own outer loop passes every
-    /// structural tier and then refuses to tessellate, which is the
-    /// class this refusal closes at the door.
+    /// It is refused at the door, since a body whose face carries a loop
+    /// that touches or crosses another passes the structural tiers and then
+    /// does not tessellate.
     OpenFaceRimNotExpressible {
         /// The designated face.
         face: FaceKey,
-        /// Which of the shapes above it is.
+        /// Which of these it is.
         what: &'static str,
+        /// What to change to open it, where something short of another
+        /// face does.
+        recourse: Option<&'static str>,
+    },
+    /// **A wall's square end crosses the body**: the closed thin solid was
+    /// asked whether the faces its rims made stay clear of the faces near
+    /// them ([`rims_clear`]), and one was found to pass through another.
+    RimCrosses {
+        /// The first designated face of the opening whose rim it is.
+        face: FaceKey,
+        /// The witness, its faces the thin solid's.
+        crossing: crate::clearance::Crossing,
     },
     /// The rim surgery's Euler step refused.
     Rim {
@@ -758,6 +664,7 @@ impl<T: Real> ShellError<T> {
             | Self::OpenFaceChartPartial { .. }
             | Self::Insert { .. }
             | Self::OpenFaceRimNotExpressible { .. }
+            | Self::RimCrosses { .. }
             | Self::Rim { .. }
             | Self::Escalated { .. }
             | Self::RimSeamMixed { .. }
@@ -845,10 +752,20 @@ impl<T: Real> ShellError<T> {
                 "a face was designated open but another face on its chart was not, and a \
                  chart opens as one. Recourse: designate every face of that chart, or none"
             ),
-            Self::OpenFaceRimNotExpressible { what, .. } => write!(
+            Self::OpenFaceRimNotExpressible { what, recourse, .. } => {
+                write!(
+                    f,
+                    "the rim of an open face is not a shape the shell op can build: {what}. "
+                )?;
+                match recourse {
+                    Some(recourse) => write!(f, "Recourse: {recourse}"),
+                    None => write!(f, "{NOT_YET_ENDING}"),
+                }
+            }
+            Self::RimCrosses { .. } => write!(
                 f,
-                "the rim of an open face is not a shape the shell op can build: {what}. \
-                 {NOT_YET_ENDING}"
+                "a wall beside an open face ends square to itself, and its end runs into another \
+                 part of the body. Recourse: {THINNER_WALL}"
             ),
             Self::Face { error, .. } => {
                 write!(
@@ -1252,63 +1169,46 @@ pub struct Shelled<T: crate::props::AtRestPolicy> {
 impl<T: crate::props::AtRestPolicy> Shelled<T> {
     /// **What the shell made of each operand cell** (D1), read through
     /// the closing join. The outer walls keep their operand keys and
-    /// their places. The rim surgery opens each designated chart: on the
-    /// outer shell, every designated face is divided into the rim, the
-    /// region at each further boundary ([`RimNaming::holes`]) and the
-    /// face itself where it is a branch of a seamed band, the rings'
-    /// edges and vertices minted in it; a divided seam
-    /// ([`RimNaming::seam_pieces`]) into its pieces and the ring corners
-    /// its pieces end on; and an operand seam, slit or apex the chart
-    /// reduction retired ([`ShellNaming::dead`]) into the outer rims,
-    /// one of which holds what is left of it. The opening is named as
-    /// no removed member: a record on a designated face or seam is read
-    /// against those cells and lands on them or refuses stale.
-    /// On a void, the designated faces are removed, the rim being their
-    /// cavity twin's. The cavity twins are new cells and no operand
-    /// record names one, so a twin the reduction or the glue retired has
-    /// no fate here. Any other operand cell whose geometry the shell
+    /// their places. An opened face is divided into the ends of the walls
+    /// round its rim, with the rim's inner edges, its struts and its steps
+    /// and their corners; an edge or a vertex inside an opened region, which
+    /// the cut retired ([`ShellNaming::dead`]), into the ends of every rim,
+    /// one of which holds what is left of it. The opening is named as no
+    /// removed member: a record on an opened face is read against those
+    /// cells and lands on them or refuses stale. On a void, the opened faces
+    /// are removed, the rim being their cavity twins'. The cavity twins are
+    /// new cells and no operand record names one, so a twin the cut retired
+    /// has no fate here. Any other operand cell whose geometry the shell
     /// changed under its key is read, not kept: the lineage carries the
     /// operand's geometry ([`crate::Lineage::from_source`]).
     #[must_use]
     pub fn lineage(&self) -> crate::Lineage {
-        lineage(&self.body, &self.naming)
+        lineage(&self.naming)
     }
 }
 
 /// [`Shelled::lineage`] over the thin solid `body` and its birth record,
 /// before the door's finish: what the door carries its operand's
 /// records through.
-fn lineage<T: Real>(body: &Body<T>, naming: &ShellNaming) -> crate::Lineage {
+fn lineage(naming: &ShellNaming) -> crate::Lineage {
     {
         use crate::boolean::Cell;
         use crate::lineage::{Division, Fate};
-        let outer: Vec<&RimNaming> = naming
-            .rims
-            .iter()
-            .filter(|rim| rim.side == RimShell::Outer)
-            .collect();
         let rims = |rim: &RimNaming| -> Vec<Cell> {
-            core::iter::once(rim.rim)
-                .chain(rim.holes.iter().map(|h| h.face))
-                .map(Cell::Face)
+            rim.ends.iter().map(|end| Cell::Face(end.face)).collect()
+        };
+        let minted = |rim: &RimNaming| -> Vec<Cell> {
+            let edges = rim.ring_edges.iter().map(|&(e, _)| e);
+            let risers = rim.risers.iter().map(|&(e, _)| e);
+            let made = risers.chain(rim.struts.iter().map(|strut| strut.edge));
+            let vertices = rim.ring_vertices.iter().chain(&rim.high_vertices);
+            edges
+                .chain(made)
+                .map(Cell::Edge)
+                .chain(vertices.map(|&(v, _)| Cell::Vertex(v)))
                 .collect()
         };
-        let ring_vertices = |rim: &RimNaming| -> Vec<VertexKey> {
-            rim.ring_vertices
-                .iter()
-                .chain(rim.holes.iter().flat_map(|h| &h.ring_vertices))
-                .map(|&(v, _)| v)
-                .collect()
-        };
-        let rings = |rim: &RimNaming| -> Vec<Cell> {
-            rim.ring_edges
-                .iter()
-                .chain(rim.holes.iter().flat_map(|h| &h.ring_edges))
-                .map(|&(e, _)| Cell::Edge(e))
-                .chain(ring_vertices(rim).into_iter().map(Cell::Vertex))
-                .collect()
-        };
-        let every_rim: Vec<Cell> = outer.iter().flat_map(|rim| rims(rim)).collect();
+        let every_rim: Vec<Cell> = naming.rims.iter().flat_map(&rims).collect();
         let opened = |pieces: Vec<Cell>, minted: Vec<Cell>| {
             Fate::Divided(Division {
                 pieces,
@@ -1353,43 +1253,7 @@ fn lineage<T: Real>(body: &Body<T>, naming: &ShellNaming) -> crate::Lineage {
         }
         for rim in &naming.rims {
             for &f in &rim.sources {
-                let fate = match rim.side {
-                    RimShell::Outer => {
-                        let mut pieces = rims(rim);
-                        if !pieces.contains(&Cell::Face(f)) {
-                            pieces.push(Cell::Face(f));
-                        }
-                        opened(pieces, rings(rim))
-                    }
-                    RimShell::Void => Fate::Removed,
-                };
-                lineage = remove(lineage, Cell::Face(f), fate);
-            }
-            let corners = ring_vertices(rim);
-            // `seam_pieces` is a map from each piece to the seam it
-            // divides, the outer seam's first piece keeping its key.
-            let mut divided: std::collections::BTreeMap<EdgeKey, Vec<EdgeKey>> =
-                std::collections::BTreeMap::new();
-            for &(piece, seam) in &rim.seam_pieces {
-                divided.entry(seam).or_default().push(piece);
-            }
-            for (seam, mut pieces) in divided {
-                pieces.sort_unstable();
-                pieces.dedup();
-                let mut minted: Vec<Cell> = Vec::new();
-                for &e in &pieces {
-                    let ends = body.edge_vertices(e).map(|(a, b)| [a, b]);
-                    for v in ends.into_iter().flatten() {
-                        if corners.contains(&v) && !minted.contains(&Cell::Vertex(v)) {
-                            minted.push(Cell::Vertex(v));
-                        }
-                    }
-                }
-                lineage = remove(
-                    lineage,
-                    Cell::Edge(seam),
-                    opened(pieces.into_iter().map(Cell::Edge).collect(), minted),
-                );
+                lineage = remove(lineage, Cell::Face(f), opened(rims(rim), minted(rim)));
             }
         }
         lineage.from_source(naming.source.clone())
@@ -1492,23 +1356,12 @@ impl ShellNaming {
         let edges = self
             .inner_edges
             .iter()
-            .chain(self.rims.iter().flat_map(|rim| {
-                rim.ring_edges
-                    .iter()
-                    .chain(&rim.seam_pieces)
-                    .chain(rim.holes.iter().flat_map(|h| &h.ring_edges))
-            }))
             .filter(|(result, source)| result != source)
             .map(|&(result, _)| result)
             .collect();
         let vertices = self
             .inner_vertices
             .iter()
-            .chain(self.rims.iter().flat_map(|rim| {
-                rim.ring_vertices
-                    .iter()
-                    .chain(rim.holes.iter().flat_map(|h| &h.ring_vertices))
-            }))
             .filter(|(result, source)| result != source)
             .map(|&(result, _)| result)
             .collect();
@@ -1534,162 +1387,83 @@ impl ShellNaming {
     }
 }
 
-/// Which operand shell a designated chart was on — the reading every
-/// other field of [`RimNaming`] takes. Decided once, in the sealed arm
-/// (the operand's shell roles), and written from that decision; never
-/// inferred from the result's keys.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RimShell {
-    /// The designated chart is on the operand's OUTER shell: the
-    /// designated face survives as the rim, its cavity counterpart
-    /// dies, and the ring's entities are inward twins (rows verbatim
-    /// from the `inner_*` rows).
-    Outer,
-    /// The designated chart is on an operand VOID: the counterpart's
-    /// twin survives as the rim (it faces the gap), the designated
-    /// face dies, the operand's void shell fuses away, and the ring's
-    /// entities are the designated chart's own (each row's two columns
-    /// equal; no row is an `inner_*` row).
-    Void,
-}
-
-/// The rim a designated chart became.
+/// **The rim of one opening**: the opened faces that share edges, taken
+/// together, and what the walls beside them end in.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RimNaming {
-    /// The designated faces of this chart, source keys, in
-    /// designation order.
+    /// The opened faces, source keys, in designation order.
     pub sources: Vec<FaceKey>,
-    /// Which shell of the operand the chart was on, and so which
-    /// reading `rim`, `ring`, the ring rows and `dead` take.
-    pub side: RimShell,
-    /// The rim face (result), now annular. With `side` `Outer` it is
-    /// **`sources[0]`** — a plane chart's faces merge onto the first one
-    /// designated, so a caller that wants a particular face to carry
-    /// the rim's identity names it first; a chart that wraps its period
-    /// keeps every face as a branch of the seamed band, and `sources[0]`
-    /// is the first of them. With `side` `Void` it is the
-    /// cavity counterpart's twin (`inner_of(sources[0])`), the face
-    /// that survives the glue there (module docs); `sources[0]` is
-    /// then in `dead.faces`.
-    pub rim: FaceKey,
-    /// The rim's RING (a RESULT loop key): the outer loop of the face
-    /// the glue killed, as `kfmrh` returned it. The kernel names no
-    /// loops to the document layer, so this is a handle into the
-    /// result body, not an emitter target; `ring_edges` is the anchor
-    /// a `StableName` can be minted from.
-    ///
-    /// **On a seamed band this key is RETIRED** (it is in `dead.loops`):
-    /// the band's seams absorb the ring into its faces' outer loops, so
-    /// the band carries no ring and this names the loop the glue made
-    /// on the way. `ring_edges` and `ring_vertices` still hold, each row
-    /// now on the outer loop of one of the band's faces.
-    pub ring: LoopKey,
-    /// Ring edge (result) ← the source boundary edge of the designated
-    /// chart it stands for; ring cycle order. With `side` `Outer` the
-    /// ring is the cavity counterpart's boundary, so each ring edge is
-    /// an inward twin and every row appears verbatim in
-    /// [`ShellNaming::inner_edges`]; with `side` `Void` the ring is the
-    /// designated chart's OWN boundary, so each row's two columns are
-    /// equal and no row is an inner-twin row.
+    /// The faces the walls end in, walked round the rim. Walls whose ends
+    /// lie on one surface and share an edge end in one face, so an opening
+    /// square to every wall round it has one.
+    pub ends: Vec<RimEnd>,
+    /// Cavity edge (result) ← the source edge round the opening it stands
+    /// for: each wall's inner side ends along one. Every row is one of
+    /// [`ShellNaming::inner_edges`].
     pub ring_edges: Vec<(EdgeKey, EdgeKey)>,
-    /// Ring vertex (result) ← the source boundary vertex it stands for;
-    /// ring cycle order, with the same two readings as `ring_edges`
-    /// (twin rows verbatim from [`ShellNaming::inner_vertices`] with
-    /// `side` `Outer`, equal columns with `side` `Void`).
+    /// Cavity vertex (result) ← the source vertex round the opening it
+    /// stands for, each a row of [`ShellNaming::inner_vertices`].
     pub ring_vertices: Vec<(VertexKey, VertexKey)>,
-    /// One extra rim region per further boundary of the designated
-    /// chart: per hole of a designated face, in pairing order; and on a
-    /// chart that wraps its period between two boundaries, the band at
-    /// the second one.
-    pub holes: Vec<HoleRim>,
-    /// Seam piece (result) ← the source seam of the designated chart it
-    /// is a piece of, where the rim surgery DIVIDED a seam, every piece
-    /// listed in seam order — the first keeping the divided edge's key.
-    /// A chart that wraps between two boundaries divides its seam into
-    /// one piece per band; with `side` `Outer` the divided edge is the
-    /// source seam itself, with `side` `Void` its cavity twin (a row of
-    /// [`ShellNaming::inner_edges`]). Empty on every other rim: a pole's
-    /// seams are cut short, each kept whole under its key.
-    ///
-    /// Not a checked list of mints ([`crate::lineage::Minted`]): every
-    /// row's second column is the source seam, and with `side` `Outer`
-    /// the first piece keeps that very key, so its row maps the seam to
-    /// itself, which a mint list refuses. The rows are a map from each
-    /// piece to the seam it divides, written once per rim from two keys
-    /// the surgery holds, and `Shelled::lineage` reads them as that map.
-    pub seam_pieces: Vec<(EdgeKey, EdgeKey)>,
+    /// Where two walls end at different heights at a source corner, the
+    /// cavity has a second vertex there, the one nearer the opening.
+    pub high_vertices: Vec<(VertexKey, VertexKey)>,
+    /// The cavity's edge between that corner's two vertices.
+    pub risers: Vec<(EdgeKey, VertexKey)>,
+    /// The edges the rim made from a source corner to the cavity: one where
+    /// two ends share it, two where a step stands between them.
+    pub struts: Vec<RimStrut>,
 }
 
-/// The extra rim region at one more boundary of a designated chart:
-/// the region between that boundary and its cavity twin, one row per
-/// region whatever its face count.
-///
-/// At a designated face's HOLE it is an annulus, promoted to its own
-/// face (`mfkrh`) before the glue and handed the designated face's own
-/// hole after it. On a chart that wraps its period between two
-/// boundaries it is the band at the second boundary, which the band's
-/// surgery parts off the designated face; it carries no ring.
+/// A face the walls end in.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct HoleRim {
-    /// The rim face (result): the promoted face, or the second band.
+pub struct RimEnd {
+    /// The face (result).
     pub face: FaceKey,
-    /// The loop the promoted face carries as its RING (a RESULT loop
-    /// key): the designated face's own hole, as the surgery left it.
-    ///
-    /// **A result key, not a source key**, and the distinction is not
-    /// academic: on an extruded holed slab this key is the operand's
-    /// own ring loop, while on a SLIT cap — its hole joined to its outer
-    /// cycle by a slit — the designated face carries no ring at all in
-    /// the operand and this loop is minted by `kemr` during the chart
-    /// reduction. Reading it
-    /// as a source key is right on one operand and wrong on the other,
-    /// which is why the edge-level rows below exist.
-    ///
-    /// **On a second band this key is RETIRED** (it is in `dead.loops`),
-    /// as [`RimNaming::ring`] is on a seamed band: it is the ring the
-    /// cavity counterpart's second boundary became, which the band's
-    /// outer loop absorbs. The rows below still hold.
-    pub ring: LoopKey,
-    /// Ring edge (result) ← the source boundary edge of the designated
-    /// chart it stands for; the region's CAVITY-side boundary (the
-    /// promoted face's outer loop, the second band's cavity twin) in
-    /// cycle order, with [`RimNaming::ring_edges`]' two readings: each
-    /// row verbatim from [`ShellNaming::inner_edges`] with `side`
-    /// `Outer`, equal columns with `side` `Void`. This is the region's
-    /// anchor in a key space the document layer can name.
-    pub ring_edges: Vec<(EdgeKey, EdgeKey)>,
-    /// Ring vertex (result) ← the source boundary vertex it stands for;
-    /// same loop, same order, same two readings.
-    pub ring_vertices: Vec<(VertexKey, VertexKey)>,
+    /// The source edges it ends the walls along, in the rim's order. Empty
+    /// on a step, which stands between two ends at a corner.
+    pub edges: Vec<EdgeKey>,
+    /// Whether those are all the edges the opened faces' outer loops have
+    /// with a face that stays: the rim round the whole outside of the
+    /// opening. A hole's rim is not, nor is either rim of an opening that
+    /// goes round a body.
+    pub outside: bool,
+}
+
+/// An edge between two ends, from a source corner to the cavity.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RimStrut {
+    /// The edge (result).
+    pub edge: EdgeKey,
+    /// The source corner it leaves.
+    pub corner: VertexKey,
+    /// The source edges at that corner whose ends it bounds: the two that
+    /// meet there, or the one of them beside a step.
+    pub beside: Vec<EdgeKey>,
 }
 
 /// The result keys the construction retired, in every arena the
-/// record names. Scaffolding a rim's surgery mints and kills within
-/// itself (a seamed band's struts, its pole's copy, a divided seam's cut
-/// points and middle piece) was never in a row and is not listed. Nor
-/// are the closing join's kills: each join's `vertex` and `gone` edge
-/// are its row in [`ShellNaming::edge_joins`], read there.
+/// record names. Scaffolding that a rim's surgery mints and kills within
+/// itself was never in a row and is not listed. Nor are the closing join's
+/// kills: each join's `vertex` and `gone` edge are its row in
+/// [`ShellNaming::edge_joins`], read there.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ShellRetired {
-    /// Faces that no longer resolve: a designated chart's merged-away
-    /// members on both sides, and the face the glue kills — the cavity
-    /// counterpart on an outer-shell designation, the designated face
-    /// itself on a void's.
+    /// Faces that no longer resolve: an opened region's merged-away faces
+    /// on both sides, and of the two left, the one the glue kills.
     pub faces: Vec<FaceKey>,
-    /// Edges that no longer resolve: the seam and slit edges the chart
-    /// reduction kills (the closing join's are `edge_joins`' `gone`).
+    /// Edges that no longer resolve: those inside an opened region, on both
+    /// sides (the closing join's are `edge_joins`' `gone`).
     pub edges: Vec<EdgeKey>,
-    /// Vertices that no longer resolve: the apex vertices a spur dies
-    /// with (the closing join's are `edge_joins`' `vertex`).
+    /// Vertices that no longer resolve: those inside an opened region (the
+    /// closing join's are `edge_joins`' `vertex`).
     pub vertices: Vec<VertexKey>,
-    /// Loops that no longer resolve: the outer loop of each face a
-    /// chart merge kills.
+    /// Loops that no longer resolve: one for each face merged away, and the
+    /// rings the band was cut from.
     pub loops: Vec<LoopKey>,
-    /// Surfaces reaped when killing their last face orphaned them.
+    /// Surfaces that died with the last face on them.
     pub surfaces: Vec<crate::geometry::SurfaceKey>,
-    /// The shell the glue fused away: the cavity shell on an
-    /// outer-shell designation, the operand's own void shell on a
-    /// void's (its dilated twin is the survivor there).
+    /// The shell the glue fused away: the cavity's, or on a void's
+    /// designation the void's own or its twin's.
     pub shells: Vec<ShellKey>,
 }
 
@@ -1913,15 +1687,20 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         solid_charts.push((solid, charts));
     }
 
-    // How far each face goes in. A designated face is no wall and stays put,
-    // so the cavity meets it where the finished one does, and the gates
-    // below read the walls as the result has them.
-    let depth_of = |face: FaceKey| {
-        if open_faces.contains(&face) {
-            T::zero()
-        } else {
-            thickness
-        }
+    // How far each face goes in: a designated one as far as the walls
+    // beside it end, so the gates below read them as the result has them.
+    // The depth is a free choice, so it is one number where the lean it is
+    // read from is an enclosure.
+    let mut depths = opening_depths(body, &solid_charts, open_faces, thickness, band);
+    for (_, depth) in &mut depths {
+        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place: how
+        // far an opened face is moved in, which no point of the result depends on
+        *depth = depth.map(|d| d.ends().map_or(d, |ends| T::from_f64(ends.hi())));
+    }
+    let opening_of = |face: FaceKey| depths.iter().find(|(faces, _)| faces.contains(&face));
+    let depth_of = |face: FaceKey| match opening_of(face) {
+        Some((_, depth)) => depth.unwrap_or_else(T::zero),
+        None => thickness,
     };
 
     // ---- Decide: the walls are thick enough to hold two offsets. ----
@@ -2062,14 +1841,15 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     // margin decided `Positive`. That IS the strict-inside claim of every
     // face that moved (module docs on what it carries and what it does
     // not), so it is stated once, per cavity shell, rather than re-derived
-    // by the door. A shell with a designated face touches the operand
-    // there, and the rim stage below opens it.
+    // by the door. A shell whose designated face stayed put touches the
+    // operand there, and the rim stage below opens it.
     let evidence = VoidEvidence {
         shells: cavity
             .shells()
             .map(|(k, shell)| {
-                let opens = shell.faces.iter().any(|f| open_faces.contains(f));
-                let sign = if opens { Sign::Zero } else { Sign::Positive };
+                let touches = |f: &FaceKey| matches!(opening_of(*f), Some((_, None)));
+                let touches = shell.faces.iter().any(touches);
+                let sign = if touches { Sign::Zero } else { Sign::Positive };
                 (k, VoidContainment::Carried { sign })
             })
             .collect(),
@@ -2169,52 +1949,23 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     // The ring walks below ask "which source is this twin of?" once per
     // ring entity. The rows are the data; this is the index over them,
     // built once rather than re-scanned per lookup.
-    let twins = TwinIndex::of(&naming);
 
-    // ---- The rim surgery, per designated CHART. ----
+    // ---- The rims: the walls beside each opened region end square. ----
     //
-    // Per chart, ONCE — not once per designated face. The rim a
-    // designation asks for is one region of the mouth chart, and how
-    // many faces the operand spent on that region is a fact about the
-    // operand's construction rather than about
-    // the rim. Both sides of the glue are reduced to one face carrying
-    // proper, mutually disjoint loops first
-    // ([`canonicalize_chart`]) — which is exactly the condition that
-    // makes the counterpart's boundary an interior-disjoint RING of
-    // the designated face instead of a second copy of its own seam.
-    //
-    // The grouping is read ONCE, before any surgery: a chart's faces
-    // merge into one, so a designation read after its own chart's turn
-    // would name a key that no longer resolves.
-    //
-    // The RESULT's own partition, read once here: the thin solids have
-    // just been minted, so this is the first moment it exists, and it
-    // names the solid each designation's surgery happens in.
-    let result_partition = crate::offset_together::Scope::whole(&out);
-    // The designations grouped by chart within the solid each lies in on
-    // the result, in the order their first face was designated.
-    // `check_designation` refused a stale designation on the operand,
-    // and the result is a clone of it that the rim stage has not yet
-    // touched, so every designated face resolves here.
-    let mut by_solid: Vec<(SolidKey, Vec<FaceKey>)> = Vec::new();
-    for &designated in open_faces {
-        let solid = result_partition
-            .solid_of(designated)
-            .unwrap_or_else(|| undesignated(designated));
-        match by_solid.iter_mut().find(|(s, _)| *s == solid) {
-            Some((_, faces)) => faces.push(designated),
-            None => by_solid.push((solid, vec![designated])),
-        }
+    // The rims run row-free, every row dropped for the finish to derive,
+    // which keeps every op on its keys-only door.
+    out.pcurves.clear();
+    out.joints.clear();
+    let mut twin_edges = SecondaryMap::new();
+    for &(twin, source) in &naming.inner_edges {
+        twin_edges.insert(source, twin);
     }
-    let mut rims: Vec<Vec<FaceKey>> = Vec::new();
-    for (_, faces) in by_solid {
-        let charts = ChartGroups::within(&out, faces).unwrap_or_else(|face| undesignated(face));
-        rims.extend(charts.iter().map(|(_, group)| group.to_vec()));
+    let mut twin_vertices = SecondaryMap::new();
+    for &(twin, source) in &naming.inner_vertices {
+        twin_vertices.insert(source, twin);
     }
-    rims.sort_by_key(|group| open_faces.iter().position(|f| *f == group[0]));
-    for group in rims {
-        let designated = group[0];
-        let sources: Vec<FaceKey> = group
+    for region in opened_regions(body, open_faces) {
+        let twins: Vec<FaceKey> = region
             .iter()
             .map(|&f| {
                 inserted
@@ -2222,316 +1973,29 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                     .unwrap_or_else(|| ungrafted(EntityId::Face(f)))
             })
             .collect();
-        // Which shell the designation is on, read off the operand and
-        // the roles decided in the sealed arm: this is what assigns the
-        // glue's roles below, and what the record reports as `side`.
-        let designated_shell = proven(&body.faces, designated, EntityId::Face).shell;
-        let side = if voids.contains(&designated_shell) {
-            RimShell::Void
-        } else {
-            RimShell::Outer
+        let site = rim::Site {
+            named: region[0],
+            thickness,
+            edges: &twin_edges,
+            vertices: &twin_vertices,
+            band,
+            tol,
         };
-        // The rim stage runs row-free, every row dropped for the finish
-        // to derive, which keeps every op below on its keys-only door.
-        out.pcurves.clear();
-        out.joints.clear();
-        // One face per side, loops disjoint. Both reductions retire
-        // keys through the Euler doors, and each door's own result is
-        // what fills `dead` — recorded at the call, never inferred
-        // afterwards from what stopped resolving.
-        // The designated chart reduced to one face — the mouth — and
-        // its counterpart chart reduced to one. On a chart that WRAPS
-        // its period the side that survives keeps every face it has: its
-        // chart branches and its seams are D1's, and the rim takes them
-        // over as a SEAMED BAND rather than a ring — a ring there would
-        // be a face whose domain closes with no wrap edge to close it
-        // across.
-        let survivor_chart = match side {
-            RimShell::Void => &sources,
-            RimShell::Outer => &group,
-        };
-        let wraps = wraps_its_period(&out, survivor_chart, band)?;
-        let keeps = |which: RimShell| wraps && side == which;
-        let mouth = if keeps(RimShell::Outer) {
-            None
-        } else {
-            Some(canonicalize_chart(
-                &mut out,
-                &group,
-                wraps,
-                band,
-                &mut naming.dead,
-            )?)
-        };
-        let counterpart = if keeps(RimShell::Void) {
-            None
-        } else {
-            Some(canonicalize_chart(
-                &mut out,
-                &sources,
-                wraps,
-                band,
-                &mut naming.dead,
-            )?)
-        };
-        let reduced = |face: Option<FaceKey>, chart: &[FaceKey]| {
-            face.map_or_else(|| chart.to_vec(), |face| vec![face])
-        };
-        let (host_faces, guest) = match side {
-            RimShell::Void => (reduced(counterpart, &sources), mouth),
-            RimShell::Outer => (reduced(mouth, &group), counterpart),
-        };
-        let Some(guest) = guest else {
-            unreachable!("the side that dies in the glue is always reduced to one face")
-        };
-        let rows = match side {
-            RimShell::Void => RingSource::Operand(body),
-            RimShell::Outer => RingSource::Twins(&twins),
-        };
-        if wraps {
-            let seams = interior_edges(&out, &host_faces);
-            let site = BandSite {
-                host_faces: &host_faces,
-                guest,
-                seams: &seams,
-                twins: &twins,
-                rows: &rows,
-                designated,
-            };
-            // A guest that kept its seam through the reduction is a band
-            // itself, so the chart wraps between two boundaries rather
-            // than through a pole.
-            let (rim, holes) = if duplicate_in_loop(&out, guest, &[]).is_some() {
-                let (rim, second) =
-                    band_between_boundaries(&mut out, &site, band, tol, &mut naming.dead)?;
-                (rim, vec![second])
-            } else {
-                let rim = seamed_band(&mut out, &site, band, tol, &mut naming.dead)?;
-                (rim, Vec::new())
-            };
-            naming.rims.push(RimNaming {
-                sources: group,
-                side,
-                rim: rim.face,
-                ring: rim.ring,
-                ring_edges: rim.ring_edges,
-                ring_vertices: rim.ring_vertices,
-                holes,
-                seam_pieces: rim.seam_pieces,
-            });
-            continue;
+        let mut cut = rim::end_walls(&mut out, &region, &twins, &site, &mut naming.dead)?;
+        let outside = outside_edges(body, &region);
+        for end in &mut cut.ends {
+            let stands_on: BTreeSet<EdgeKey> = end.edges.iter().copied().collect();
+            end.outside = stands_on == outside;
         }
-        let [host] = host_faces[..] else {
-            unreachable!("a chart that does not wrap is reduced to one face on both sides")
-        };
-
-        // **The glue's roles.** `kfmrh(host, guest)` kills `guest` and
-        // makes its outer loop a ring of `host`, so `host` must be the
-        // face whose boundary ENCLOSES the other's. On the outer shell
-        // that is the mouth: the walls beside its counterpart were moved
-        // inward, so the counterpart's boundary sits strictly inside. On
-        // a void they were DILATED, so it is the counterpart's boundary
-        // that encloses — the
-        // counterpart survives as the rim, facing the gap, and the
-        // mouth dies. The role is read off the sealed arm's decided
-        // shell list and nothing re-derives it HERE: `ring_outer_contact`
-        // below decides CONTACT between the two loops, not which
-        // encloses which.
-        //
-        // What an inverted assignment meets first is not a validator
-        // but the NAMING RECORD: `ring_rows` walks the glued ring's
-        // entities for the source each one came from, and on an
-        // inverted pick the ring is the wrong boundary, so no entity
-        // has one and the verb panics naming it before its closing
-        // `validate_geometric` is reached at all. The
-        // statement that an inverted glue is WRONG, rather than merely
-        // unexplainable, is tier 3's check 9: its nesting half says a
-        // ring lies strictly inside its face's outer loop and refuses
-        // the inverted body by name, on the shapes that half reaches
-        // — every planar face whose outer loop carries lines, circle
-        // arcs or ellipse arcs, which covers the annular rim of every
-        // shelled vessel of revolution and a rim that mixes arcs with
-        // lines (check 9's banner enumerates the rest). Nothing in
-        // this verb relies on that arm; what it buys is the class
-        // being loud wherever else it is minted. On a rim outside its
-        // reach — a curved ringed window, or an outer loop carrying a
-        // spiric or spline edge — the assignment here is pinned only
-        // structurally: the void-ceiling row asserts the designated
-        // void face DIES, the pairing row reads each thin solid's twin
-        // through the record, and the record audit reads both sides.
-        let (host_surface, host_sense) = {
-            let data = proven(&out.faces, host, EntityId::Face);
-            (data.surface, data.sense)
-        };
-        // Read AFTER the reduction, whose surviving face's key it is.
-        let guest_surface = proven(&out.faces, guest, EntityId::Face).surface;
-
-        // The guest's rings are the counterparts of the host's OWN
-        // rings — an annular mouth's correct rim is not one region but
-        // one per hole plus one for the outer boundary, and a face is
-        // one region. Each guest ring is therefore promoted to the
-        // outer loop of its own rim face BEFORE the glue (which
-        // requires a ring-free guest), and after the glue takes the
-        // host's matching ring with it.
-        let pairs = pair_rings(&out, host, guest, band)?;
-        // ONE list, two readers: `ring_move` walks it to hand each
-        // promoted face its hole, and the record's hole rows are read
-        // off the same pairs.
-        let mut promoted: Vec<(FaceKey, LoopKey)> = Vec::new();
-        for &(guest_ring, host_ring) in &pairs {
-            // The promoted face faces the HOST's way on the host's
-            // surface: a ring of the guest is wound opposite to the
-            // guest's outer loop, i.e. the way an outer loop of a
-            // host-facing face must be. It is minted on the guest's
-            // chart, which its ring's descriptions name, then moved
-            // onto the host's with them: the cavity brought its surfaces
-            // in under keys of their own, so the host's key is never the
-            // guest's chart, and the move writes the host's bit as
-            // stated. The two charts are one surface, so each
-            // re-description is a key swap with the carrier untouched,
-            // certified against the geometry.
-            // Tier 3's check 6 reads `sense` against the stored loop
-            // windings on every planar face, and check 7 reads the
-            // volume the same windings integrate, so a flip either way
-            // reds at the verb's own closing `validate_geometric`.
-            let rim_error = |error: EulerOpError| ShellError::Rim {
-                face: designated,
-                error: error.from_driver(),
-            };
-            let made = out
-                .mfkrh_minting(guest_ring, crate::euler::FaceSurface::Inherit, tol)
-                .map_err(rim_error)?;
-            rechart_rekeyed(
-                &mut out,
-                (made.face, guest_ring),
-                (guest_surface, host_surface),
-                host_sense,
-                tol,
-            )
-            .map_err(rim_error)?;
-            promoted.push((made.face, host_ring));
-        }
-
-        // The guest's boundary must now be an interior-disjoint ring
-        // of the host — the invariant the validator states as check 9.
-        // Refused HERE, naming the shape, rather than left to arrive
-        // as a generic at-rest report on a body already built.
-        let (guest_outer, _) = out.proven_face(guest).outer();
-        let (host_outer, _) = out.proven_face(host).outer();
-        //
-        // An UNDECIDABLE separation refuses too, and does not proceed:
-        // the glue is a write, and building on a gap the predicate
-        // layer could not certify is exactly the guess D4 forbids.
-        // **On the way in through this verb the band is door-shielded**
-        // — `ShellRead::Thickness` has already decided the wall certifiably
-        // positive and every rim it builds is that wall wide — so the
-        // escalation arm is not reachable from `shell_open`'s own
-        // fixtures. It is here for the bodies OTHER producers hand the
-        // same predicate at rest, which is where check 9 does its work.
-        match crate::validate::ring_outer_contact(&out, host_outer, guest_outer, band) {
-            crate::validate::RingOuterVerdict::Disjoint => {}
-            crate::validate::RingOuterVerdict::Contact(_) => {
-                return Err(ShellError::OpenFaceRimNotExpressible {
-                    face: designated,
-                    what: "the cavity counterpart's boundary meets the designated face's own \
-                           boundary, so neither can become an interior-disjoint ring of the \
-                           other",
-                });
+        // A step cuts the edge it stands on, and the later piece of it can
+        // be the one still under the operand's edge.
+        for &(twin, source) in &cut.ring_edges {
+            for row in naming.inner_edges.iter_mut().filter(|row| row.1 == source) {
+                row.0 = twin;
             }
-            crate::validate::RingOuterVerdict::Escalated(source) => {
-                return Err(ShellError::Escalated { source });
-            }
-            crate::validate::RingOuterVerdict::Unread(_) => {
-                return Err(ShellError::OpenFaceRimNotExpressible {
-                    face: designated,
-                    what: "whether the cavity counterpart's boundary meets the designated \
-                           face's own boundary could not be read",
-                });
-            }
+            twin_edges.insert(source, twin);
         }
-
-        // The SPLIT path's promoted pair, checked the same way and
-        // before the glue rather than after it: a promoted rim face's
-        // own outer loop and the hole it is about to be handed must be
-        // disjoint too, or the second rim region is the first one's
-        // defect one ring in. Refused typed, naming the shape, rather
-        // than arriving as a generic `NotValid` on a built body.
-        for &(guest_ring, host_ring) in &pairs {
-            match crate::validate::ring_outer_contact(&out, guest_ring, host_ring, band) {
-                crate::validate::RingOuterVerdict::Disjoint => {}
-                crate::validate::RingOuterVerdict::Contact(_) => {
-                    return Err(ShellError::OpenFaceRimNotExpressible {
-                        face: designated,
-                        what: "a promoted rim face's own boundary meets the hole it would \
-                               carry, so that rim region is not a ring inside a region either",
-                    });
-                }
-                crate::validate::RingOuterVerdict::Escalated(source) => {
-                    return Err(ShellError::Escalated { source });
-                }
-                crate::validate::RingOuterVerdict::Unread(_) => {
-                    return Err(ShellError::OpenFaceRimNotExpressible {
-                        face: designated,
-                        what: "whether a promoted rim face's own boundary meets the hole it \
-                               would carry could not be read",
-                    });
-                }
-            }
-        }
-
-        // The connected sum: the guest dies, its outer loop becomes the
-        // host's RING, and the guest's shell fuses into the host's (the
-        // first chart does the fusion; any further chart is same-shell
-        // genus surgery). The two surfaces are one, so the ring's edges
-        // lie on the host's.
-        let fused = glue_ring(&mut out, host, guest, designated, tol, &mut naming.dead)?;
-        // The record's ring rows, walked off the ring `kfmrh` just
-        // returned. On an outer-shell designation each ring entity is
-        // a cavity twin, so its source is the row the graft map wrote
-        // for it above — the designated chart's own boundary edge or
-        // vertex; on a void designation the ring IS that boundary, and
-        // each entity is its own source. An entity with neither reading
-        // is a mint this record cannot explain, and it says so rather
-        // than leaving a gap.
-        let (ring_edges, ring_vertices) = ring_rows(&out, fused.ring, &rows);
-
-        // The hole rows read the same way, off each promoted face's
-        // guest-side boundary — its outer loop, which `mfkrh` made from
-        // the guest's ring — so a hole gets the same edge-level anchor
-        // the outer rim has.
-        let mut holes = Vec::with_capacity(promoted.len());
-        for &(face, host_ring) in &promoted {
-            let (outer, _) = out.proven_face(face).outer();
-            let (ring_edges, ring_vertices) = ring_rows(&out, outer, &rows);
-            holes.push(HoleRim {
-                face,
-                ring: host_ring,
-                ring_edges,
-                ring_vertices,
-            });
-        }
-
-        // Each promoted rim face takes its matching hole with it: the
-        // fusion put every face in one shell, which is `ring_move`'s
-        // precondition.
-        for (face, host_ring) in promoted {
-            out.ring_move(host_ring, face)
-                .map_err(|error| ShellError::Rim {
-                    face: designated,
-                    error: error.from_driver(),
-                })?;
-        }
-
-        naming.rims.push(RimNaming {
-            sources: group,
-            side,
-            rim: host,
-            ring: fused.ring,
-            ring_edges,
-            ring_vertices,
-            holes,
-            seam_pieces: Vec::new(),
-        });
+        naming.rims.push(cut);
     }
 
     // ---- One validation, after the join. ----
@@ -2548,17 +2012,127 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     // The operand's records ride the thin solid through the shell's
     // lineage, and the gate confirms each where it lands.
     let carried = crate::FinishedBody::records(operand)
-        .carried_through(
-            0,
-            &lineage(&out_body, &naming),
-            &out_body,
-            band,
-            T::region_lane(),
-        )
+        .carried_through(0, &lineage(&naming), &out_body, band, T::region_lane())
         .map_err(|refusal| ShellError::Carry { refusal })?;
-    let body = T::finish(crate::Built::of(out_body).recording(carried), tol)
-        .map_err(|findings| ShellError::NotValid { findings })?;
+    let body =
+        T::finish(crate::Built::of(out_body).recording(carried), tol).map_err(|findings| {
+            // Two walls that lean toward each other can end short of where they
+            // would cross, while the walls beside both end higher and are cut
+            // off by them past the crossing: then an end crosses itself.
+            let crossed = |finding: &crate::ValidationError| match finding {
+                crate::ValidationError::LoopCrossesItself { face, .. }
+                | crate::ValidationError::RingOutsideOuter { face, .. } => naming
+                    .rims
+                    .iter()
+                    .find(|rim| rim.ends.iter().any(|end| end.face == *face)),
+                _ => None,
+            };
+            match findings.as_slice().iter().find_map(crossed) {
+                Some(rim) => rim::ends_meet(rim.sources[0]),
+                None => ShellError::NotValid { findings },
+            }
+        })?;
+    if let Some(kept) = crate::FinishedBody::kept_verdict(&body, crate::finish::KernelOnly(())) {
+        rims_clear(
+            &crate::Geometric::new(&body, kept.kept.facts),
+            &naming,
+            band,
+        )?;
+    }
     Ok(Shelled { body, naming })
+}
+
+/// How often one side of a pair of faces is halved in [`rims_clear`], and
+/// how many pairs of cells it reads: a pair that crosses is shown to within
+/// the first, and two faces tangent at a corner they share answer at no
+/// depth.
+const RIM_MAX_CELL_DEPTH: u32 = 16;
+/// See [`RIM_MAX_CELL_DEPTH`].
+const RIM_MAX_CELL_PAIRS: usize = 1_024;
+
+/// **No end of a wall passes through another face**: each face the rims
+/// made is asked the embedding question ([`crate::clearance::embedded`])
+/// with each face whose box its own meets.
+///
+/// An end stands on its wall's own normals, between the wall and its inner
+/// side, so it meets neither, and is not asked with them where it ends one
+/// wall alone. But nothing about the walls or the cavity keeps it out of a
+/// part of the body that rises beside the opening. A crossing the question
+/// shows is refused. A pair it cannot answer is let through: the body is
+/// finished, which is all that is asked of any other face.
+// bounds: at-rest — 2026-09-02, the certified at-rest validator: asks the clearance verdict door of
+// the finished body; the bound is the door's own and reads no bracket
+fn rims_clear<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
+    of: &crate::Geometric<'_, T>,
+    naming: &ShellNaming,
+    band: Band,
+) -> Result<(), ShellError<T>> {
+    use crate::clearance::{Budgets, Embedding, embedded};
+    let body = of.body();
+    let pad = crate::boxes::sweep_pad(band);
+    let boxes: Vec<(FaceKey, _)> = body
+        .faces()
+        // cover-reader: prunes — two faces whose boxes are apart are not asked whether they cross; a
+        // bigger box costs a question
+        .map(|(face, _)| (face, crate::boxes::face_box(body, face, pad, band)))
+        .collect();
+    let budgets = Budgets {
+        max_cell_depth: RIM_MAX_CELL_DEPTH,
+        max_cell_pairs: RIM_MAX_CELL_PAIRS,
+    };
+    let solid_of = |face: FaceKey| {
+        let shell = proven(&body.faces, face, EntityId::Face).shell;
+        proven(&body.shells, shell, EntityId::Shell).solid
+    };
+    let mut asked: BTreeSet<FaceKey> = BTreeSet::new();
+    for rim in &naming.rims {
+        for RimEnd {
+            face: end, edges, ..
+        } in &rim.ends
+        {
+            let end = *end;
+            asked.insert(end);
+            // Whether `other` is the one wall this ends, or its inner side.
+            let own = |other: FaceKey| {
+                let along = |edge: EdgeKey| {
+                    body.get_edge(edge).is_some_and(|record| {
+                        [record.he_plus, record.he_minus]
+                            .iter()
+                            .any(|&he| body.face_of_linked(he) == other)
+                    })
+                };
+                let twin = |edge: EdgeKey| {
+                    let row = rim.ring_edges.iter().find(|(_, source)| *source == edge);
+                    row.is_some_and(|&(twin, _)| along(twin))
+                };
+                !edges.is_empty()
+                    && (edges.iter().all(|&e| along(e)) || edges.iter().all(|&e| twin(e)))
+            };
+            let Some((_, room)) = boxes.iter().find(|(face, _)| *face == end) else {
+                unreachable!("{end:?} is a face of the thin solid its rim was recorded on")
+            };
+            for (other, theirs) in &boxes {
+                if asked.contains(other) || own(*other) || !room.overlaps(theirs) {
+                    continue;
+                }
+                if let Embedding::Crosses(crossing) =
+                    embedded(of, vec![end, *other], band, budgets).verdict
+                {
+                    // Another solid may rest on the opening, as it did on
+                    // the opened face, with a record that says so.
+                    let rests = matches!(crossing, crate::clearance::Crossing::Coincidence { .. });
+                    if rests && solid_of(*other) != solid_of(end) {
+                        continue;
+                    }
+                    return Err(ShellError::RimCrosses {
+                        face: rim.sources[0],
+                        crossing,
+                    });
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// **Every key the record names is rooted, and every retired key is
@@ -2614,37 +2188,30 @@ fn record_rooted<T: Real>(operand: &Body<T>, result: &Body<T>, naming: &ShellNam
     let mut designated: Vec<FaceKey> = Vec::new();
     // A rim face stands for a whole chart, so it has no source half.
     let mut rim_faces: Vec<FaceKey> = Vec::new();
+    let mut corners: Vec<VertexKey> = Vec::new();
+    let mut standing: Vec<EdgeKey> = Vec::new();
     // Loops, surfaces and shells are rooted neither way: a rim's `ring`
-    // (`RimNaming::ring`, `HoleRim::ring`) is a result loop with no
+    // (`RimNaming::ring`) is a result loop with no
     // source half, and a cavity twin's loops, surface and shell are
     // minted with no row at all. Their retirements are checked against
     // the result alone.
     for RimNaming {
         sources,
-        side: _,
-        rim,
-        ring: _,
+        ends,
         ring_edges,
         ring_vertices,
-        holes,
-        seam_pieces,
+        high_vertices,
+        risers,
+        struts,
     } in rims
     {
         designated.extend(sources);
-        rim_faces.push(*rim);
-        edges.extend(ring_edges.iter().chain(seam_pieces));
-        vertices.extend(ring_vertices);
-        for HoleRim {
-            face,
-            ring: _,
-            ring_edges,
-            ring_vertices,
-        } in holes
-        {
-            rim_faces.push(*face);
-            edges.extend(ring_edges);
-            vertices.extend(ring_vertices);
-        }
+        rim_faces.extend(ends.iter().map(|end| end.face));
+        edges.extend(ring_edges);
+        vertices.extend(ring_vertices.iter().chain(high_vertices));
+        corners.extend(risers.iter().map(|&(_, v)| v));
+        corners.extend(struts.iter().map(|strut| strut.corner));
+        standing.extend(ends.iter().flat_map(|end| &end.edges));
     }
     for &(_, s) in thickened {
         check(operand.get_shell(s).is_some(), &s, SOURCE);
@@ -2652,10 +2219,10 @@ fn record_rooted<T: Real>(operand: &Body<T>, result: &Body<T>, naming: &ShellNam
     for s in faces.iter().map(|&(_, s)| s).chain(designated) {
         check(operand.get_face(s).is_some(), &s, SOURCE);
     }
-    for &(_, s) in &edges {
+    for s in edges.iter().map(|&(_, s)| s).chain(standing) {
         check(operand.get_edge(s).is_some(), &s, SOURCE);
     }
-    for &(_, s) in &vertices {
+    for s in vertices.iter().map(|&(_, s)| s).chain(corners) {
         check(operand.get_vertex(s).is_some(), &s, SOURCE);
     }
     let minted_f: BTreeSet<FaceKey> = faces.iter().map(|&(r, _)| r).chain(rim_faces).collect();
@@ -2696,91 +2263,51 @@ fn record_rooted<T: Real>(operand: &Body<T>, result: &Body<T>, naming: &ShellNam
     }
 }
 
-/// A rim ring's two row lists: its edge rows and its vertex rows.
-type RingRows = (Vec<(EdgeKey, EdgeKey)>, Vec<(VertexKey, VertexKey)>);
-
-/// The inner-twin rows read backwards — result key to the source key
-/// it twins — so a ring walk is one lookup per entity rather than a
-/// scan of the rows.
-struct TwinIndex {
-    edges: SecondaryMap<EdgeKey, EdgeKey>,
-    vertices: SecondaryMap<VertexKey, VertexKey>,
-}
-
-impl TwinIndex {
-    fn of(naming: &ShellNaming) -> Self {
-        let mut edges = SecondaryMap::new();
-        for &(result, source) in &naming.inner_edges {
-            edges.insert(result, source);
+/// **The opened faces in regions**: those that share edges together, each
+/// region in designation order and the regions by their first face.
+fn opened_regions<T: Real>(body: &Body<T>, open_faces: &[FaceKey]) -> Vec<Vec<FaceKey>> {
+    let mut regions: Vec<Vec<FaceKey>> = Vec::new();
+    for &seed in open_faces {
+        if regions.iter().any(|r| r.contains(&seed)) {
+            continue;
         }
-        let mut vertices = SecondaryMap::new();
-        for &(result, source) in &naming.inner_vertices {
-            vertices.insert(result, source);
+        let mut region = vec![seed];
+        let mut read = 0;
+        while let Some(&face) = region.get(read) {
+            read += 1;
+            for he in body.proven_face(face).half_edges() {
+                let edge = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
+                let data = proven(&body.edges, edge, EntityId::Edge);
+                let (a, b) = crate::readback::edge_sides_of(body, edge, data).faces();
+                for other in [a, b] {
+                    if open_faces.contains(&other) && !region.contains(&other) {
+                        region.push(other);
+                    }
+                }
+            }
         }
-        Self { edges, vertices }
+        region.sort_by_key(|f| open_faces.iter().position(|g| g == f));
+        regions.push(region);
     }
+    regions
 }
 
-/// Where a rim ring's entities come from — the two readings of a ring
-/// row's source column.
-enum RingSource<'a, T: Real> {
-    /// The ring is the cavity counterpart's boundary (an outer-shell
-    /// designation): every entity is an inward twin, and its source is
-    /// the inner-twin rows' answer.
-    Twins(&'a TwinIndex),
-    /// The ring is the designated chart's OWN boundary (a void
-    /// designation): every entity is an operand entity surviving under
-    /// its key, so its source is itself — checked to resolve in the
-    /// operand rather than assumed.
-    Operand(&'a Body<T>),
-}
-
-/// The rim ring's edge and vertex rows, in ring cycle order: each
-/// result entity paired with the source entity it stands for, read
-/// through `source`.
-///
-/// The lookup is total by construction — a ring of the fused rim is
-/// the outer loop of the face the glue killed, whose entities are
-/// either cavity entities (every one has a twin row) or the operand's
-/// own — so a miss is a ring entity the record cannot explain, a
-/// kernel bug, and panics naming it rather than dropping it.
-#[track_caller]
-fn ring_rows<T: Real>(body: &Body<T>, ring: LoopKey, source: &RingSource<'_, T>) -> RingRows {
-    let unexplained = |key: EntityId| -> ! {
-        unreachable!(
-            "{key}, on the rim ring {ring:?}, has no source row: a fused rim's ring is a \
-             cavity twin's boundary or the operand's own, and the record holds a row for each"
-        )
-    };
-    let source_edge = |edge: EdgeKey| -> Option<EdgeKey> {
-        match source {
-            RingSource::Twins(twins) => twins.edges.get(edge).copied(),
-            RingSource::Operand(operand) => operand.get_edge(edge).map(|_| edge),
-        }
-    };
-    let source_vertex = |vertex: VertexKey| -> Option<VertexKey> {
-        match source {
-            RingSource::Twins(twins) => twins.vertices.get(vertex).copied(),
-            RingSource::Operand(operand) => operand.get_vertex(vertex).map(|_| vertex),
-        }
-    };
-    // loop-discard: unaudited — no arm that asks the same question of the same pair is named
-    let LoopBoundary::Cycle { first } = proven(&body.loops, ring, EntityId::Loop).boundary else {
-        return (Vec::new(), Vec::new());
-    };
-    let cycle = body.loop_walk(first).closed("loop", first);
-    let mut edges = Vec::with_capacity(cycle.len());
-    let mut vertices = Vec::with_capacity(cycle.len());
-    for he in cycle {
-        let half = proven(&body.half_edges, he, EntityId::HalfEdge);
-        let source =
-            source_edge(half.edge).unwrap_or_else(|| unexplained(EntityId::Edge(half.edge)));
-        edges.push((half.edge, source));
-        let source =
-            source_vertex(half.start).unwrap_or_else(|| unexplained(EntityId::Vertex(half.start)));
-        vertices.push((half.start, source));
-    }
-    (edges, vertices)
+/// The edges the outer loops of `region`'s faces have with a face that is
+/// not one of them.
+fn outside_edges<T: Decide>(body: &Body<T>, region: &[FaceKey]) -> BTreeSet<EdgeKey> {
+    region
+        .iter()
+        .flat_map(|&f| {
+            let outer = proven(&body.faces, f, EntityId::Face).outer;
+            body.site_cycle(outer)
+        })
+        .map(|he| proven(&body.half_edges, he, EntityId::HalfEdge).edge)
+        .filter(|&edge| {
+            let data = proven(&body.edges, edge, EntityId::Edge);
+            let (a, b) = crate::readback::edge_sides_of(body, edge, data).faces();
+            !(region.contains(&a) && region.contains(&b))
+        })
+        .collect()
 }
 
 /// The panic for a cavity entity the void door's graft map does not
@@ -2793,1293 +2320,8 @@ fn ungrafted(key: EntityId) -> ! {
     )
 }
 
-/// The panic for a designated face the result does not hold where the
-/// rim stage reads it: `check_designation` resolved every designation
-/// on the operand, and the result is a clone of it.
-#[track_caller]
-fn undesignated(face: FaceKey) -> ! {
-    unreachable!(
-        "{face:?}, a designation the operand resolved, is not on the result's partition: the \
-         result is a clone of the operand, and {NAMES_ONLY_LIVE}"
-    )
-}
-
-/// **One face per chart, loops disjoint** — the shape the rim glue's
-/// only output form needs on both sides of it.
-///
-/// A chart may arrive carrying edges that are no fact about the region:
-/// several faces meeting along edges only they share (two half-discs
-/// meeting along a diameter), or one face SLIT, its loop walking one
-/// edge in both directions to join a hole to its outer cycle. Both are
-/// facts about how the operand was built, and both are exactly
-/// what makes a counterpart's boundary land ON the designated face's
-/// boundary instead of strictly inside it. This reduces them, through
-/// the Euler doors and nothing else:
-///
-/// 1. the chart's faces merge across the edges only they share
-///    (`kef`), leaving the merged loop walking each killed edge's
-///    surviving partner twice;
-/// 2. a SPUR — such a duplicate whose loop walks it out and straight
-///    back ([`crate::surface_boundary::tips`]): the apex of two
-///    half-discs the merge left, or a wrap edge's tip — dies with its
-///    tip (`kev`);
-/// 3. a SLIT — a duplicate still anchored at both ends, joining a hole
-///    to the outer cycle — splits the loop in two (`kemr`), the
-///    inner side becoming the ring it always was. On a chart that
-///    `wraps` its period, a slit neither of whose sides encloses the
-///    other is a band's seam, not a slit, and is left for the band's
-///    surgery ([`band_between_boundaries`]).
-///
-/// Returns the surviving face. A chart this cannot reduce refuses
-/// typed rather than gluing onto a shape it does not have.
-///
-/// Every operator's own result is appended to `dead` at the call, so
-/// the birth record's retirement rows are what the reduction did
-/// rather than a later reading of what stopped resolving.
-fn canonicalize_chart<T: Decide>(
-    body: &mut Body<T>,
-    faces: &[FaceKey],
-    wraps: bool,
-    band: Band,
-    dead: &mut ShellRetired,
-) -> Result<FaceKey, ShellError<T>> {
-    let Some(&anchor) = faces.first() else {
-        unreachable!("a chart group holds the face it was grouped from")
-    };
-    let not_expressible =
-        |what: &'static str| ShellError::OpenFaceRimNotExpressible { face: anchor, what };
-
-    // ---- 1: one face. ----
-    let mut alive: Vec<FaceKey> = faces.to_vec();
-    while alive.len() > 1 {
-        let edges: Vec<crate::entity::EdgeKey> = body.edges().map(|(k, _)| k).collect();
-        let mut acted = false;
-        for edge in edges {
-            let data = proven(&body.edges, edge, EntityId::Edge);
-            let (fp, fm) = crate::readback::edge_sides_of(body, edge, data).faces();
-            if fp == fm || !alive.contains(&fp) || !alive.contains(&fm) {
-                continue;
-            }
-            // `kef` kills the face of the half-edge it is given, and
-            // refuses a dying face that carries rings.
-            let ring_free = |body: &Body<T>, f: FaceKey| {
-                proven(&body.faces, f, EntityId::Face).rings.is_empty()
-            };
-            let (dying, he) = if fm != anchor && ring_free(body, fm) {
-                (fm, data.he_minus)
-            } else if fp != anchor && ring_free(body, fp) {
-                (fp, data.he_plus)
-            } else {
-                continue;
-            };
-            let killed = body.kef(he).map_err(|error| ShellError::Rim {
-                face: anchor,
-                error: error.from_driver(),
-            })?;
-            dead.faces.push(killed.killed_face);
-            dead.edges.push(killed.killed_edge);
-            dead.loops.push(killed.killed_loop);
-            dead.surfaces.extend(killed.killed_surface);
-            alive.retain(|&f| f != dying);
-            acted = true;
-            break;
-        }
-        if !acted {
-            return Err(not_expressible(
-                "the designated chart's faces do not merge into one region through the edges \
-                 they share",
-            ));
-        }
-    }
-
-    // ---- 2 and 3: proper loops. ----
-    // A band's seam is read as one and passed over, so every slit and
-    // spur still pending behind it is reduced before the chart is handed
-    // on.
-    let mut band_seams: Vec<EdgeKey> = Vec::new();
-    while let Some((r#loop, he1, he2)) = duplicate_in_loop(body, anchor, &band_seams) {
-        // Whether `he` ends at a tip, which `kev` kills.
-        let tip = |body: &Body<T>, he: HeKey| {
-            !crate::surface_boundary::tips(body, &[he])
-                .unwrap_or_else(|| unreachable!("{he:?} was walked as a member of a live loop"))
-                .is_empty()
-        };
-        if tip(body, he1) {
-            let killed = body.kev(he1).map_err(|error| ShellError::Rim {
-                face: anchor,
-                error: error.from_driver(),
-            })?;
-            dead.edges.push(killed.killed_edge);
-            dead.vertices.push(killed.killed_vertex);
-            continue;
-        }
-        if tip(body, he2) {
-            let killed = body.kev(he2).map_err(|error| ShellError::Rim {
-                face: anchor,
-                error: error.from_driver(),
-            })?;
-            dead.edges.push(killed.killed_edge);
-            dead.vertices.push(killed.killed_vertex);
-            continue;
-        }
-        // The slit's two sides, in cycle order: the run strictly after
-        // `he1` up to `he2`, and the run strictly after `he2` up to
-        // `he1`. `kemr` makes its FIRST argument's side the ring, so
-        // the argument order is the role assignment, decided by which
-        // side the other encloses.
-        let (side1, side2) = split_cycle(body, r#loop, he1, he2);
-        let (p1, p2) = (
-            half_edge_points(body, &side1),
-            half_edge_points(body, &side2),
-        );
-        let chart = body.proven_face(anchor).expect_described().clone();
-        let escalated = |source| ShellError::Escalated { source };
-        let ring_first =
-            if is_inner_of_concentric_pair(&chart, &p1, &p2, band).map_err(escalated)? {
-                true
-            } else if is_inner_of_concentric_pair(&chart, &p2, &p1, band).map_err(escalated)? {
-                false
-            } else if wraps
-                && match sides_turn(&chart, body, [&side1, &side2], band)? {
-                    Turn::Once => true,
-                    Turn::Back => false,
-                    Turn::MeetsAxis => {
-                        return Err(not_expressible(
-                            "a side of the wrapping chart's slit passes through the chart's \
-                             pole, so whether the slit is a band's seam is not read",
-                        ));
-                    }
-                }
-            {
-                // Neither side is a hole, and each winds the period once: the
-                // slit is a band's seam, joining the band's two boundaries,
-                // and the band's surgery cuts it. A wrapping chart whose sides
-                // do not both wind (a hole whose nesting misreads) is no band
-                // and refuses below as the slit it is.
-                band_seams.push(proven(&body.half_edges, he1, EntityId::HalfEdge).edge);
-                continue;
-            } else {
-                return Err(not_expressible(
-                    "the chart's slit loop splits into two sides neither of which encloses the \
-                 other, so neither is the hole",
-                ));
-            };
-        let (a, b) = if ring_first { (he1, he2) } else { (he2, he1) };
-        let made = body.kemr(a, b).map_err(|error| ShellError::Rim {
-            face: anchor,
-            error: error.from_driver(),
-        })?;
-        dead.edges.push(made.killed_edge);
-        // The role assignment is verified, not assumed: the ring must
-        // be the enclosed side.
-        let (ring_pts, outer_pts) = {
-            let (outer, _) = body.proven_face(anchor).outer();
-            (loop_points(body, made.ring), loop_points(body, outer))
-        };
-        if !is_inner_of_concentric_pair(&chart, &ring_pts, &outer_pts, band)
-            .map_err(|source| ShellError::Escalated { source })?
-        {
-            return Err(not_expressible(
-                "the chart's slit loop split with the enclosing side as the ring",
-            ));
-        }
-    }
-    if band_seams.len() > 1 {
-        return Err(not_expressible(
-            "the wrapping chart keeps more than one band's seam through its reduction, so it is \
-             not one band between two boundaries",
-        ));
-    }
-    Ok(anchor)
-}
-
-/// The turn a slit's two `sides` share about `chart`'s axis
-/// ([`turn_of`]): [`Turn::Once`] where each winds, the two boundaries of
-/// a band joined by its seam; [`Turn::Back`] where either comes back; and
-/// [`Turn::MeetsAxis`] where neither comes back and one has no turn. A
-/// chart with no closed-form read winds nothing.
-fn sides_turn<T: Decide>(
-    chart: &geom::Surface<T>,
-    body: &Body<T>,
-    sides: [&[HeKey]; 2],
-    band: Band,
-) -> Result<Turn, ShellError<T>> {
-    let Some(read) = crate::chart::Chart::of(chart) else {
-        return Ok(Turn::Back);
-    };
-    let read = (chart, &read);
-    // Both sides wind once, an identity: any side that comes back answers,
-    // whatever the other read ([`climb`], [`Answering::Any`]); a side read
-    // in band is kept, refusing only where the other does not come back.
-    let mut meets = false;
-    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-    let back = climb(Answering::Any, sides, |side| {
-        let turn = turn_of(body, read, side, band);
-        meets |= matches!(turn, Ok(Turn::MeetsAxis));
-        let back = turn.map(|turn| turn == Turn::Back);
-        Rung::holds(back, (), |unread: &TurnUnread| Ok(unread.refusal()))
-    });
-    match back {
-        Climb::Answered { answer, .. } => answer.map(|()| Turn::Back),
-        Climb::Passed if meets => Ok(Turn::MeetsAxis),
-        Climb::Passed => Ok(Turn::Once),
-        Climb::Undecided(unread) => Err(unread),
-    }
-    .map_err(ShellError::from)
-}
-
-/// How a closed cycle turns about its chart's axis ([`turn_of`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Turn {
-    /// Once round, either way.
-    Once,
-    /// It comes back to where it started.
-    Back,
-    /// A vertex of it is on the axis, so it has no turn: it passes
-    /// through a pole of a sphere, an apex, and either side of it may be
-    /// the one it goes round.
-    MeetsAxis,
-}
-
-/// Why a cycle's turn about its chart's axis was not read
-/// ([`turn_of`]).
-enum TurnUnread {
-    /// The lever, the turn or an edge's image, in band.
-    Undecided(Indeterminate),
-    /// An edge of the cycle has no image in the chart: the refusal the
-    /// finish would report of its row.
-    NoImage(crate::pcurves::PcurveMintError),
-}
-
-impl TurnUnread {
-    /// What the image of `half_edge` refused as. A reading in band
-    /// escalates; a class reading or the general lane's own is a lane
-    /// not built for the pose, whose finding ends "not yet"
-    /// ([`geom_brep::PcurveCheck::GeneralLane`]).
-    fn of(half_edge: HeKey, error: geom_brep::PcurveCertifyError) -> Self {
-        use geom_brep::{PcurveCertifyError, PcurveCheck};
-        match error {
-            PcurveCertifyError::Escalated { check, cause, .. }
-                if !matches!(check, PcurveCheck::ChartClass | PcurveCheck::GeneralLane) =>
-            {
-                Self::Undecided(cause)
-            }
-            error => Self::NoImage(crate::pcurves::PcurveMintError::Certify { half_edge, error }),
-        }
-    }
-
-    /// What the reading is to a ladder: a margin by its own standing, an
-    /// edge with no image a limit.
-    fn refusal(&self) -> Refusal {
-        match self {
-            Self::Undecided(diag) => Refusal::Margin(*diag),
-            Self::NoImage(_) => Refusal::Limit,
-        }
-    }
-}
-
-impl<T: Real> From<TurnUnread> for ShellError<T> {
-    fn from(unread: TurnUnread) -> Self {
-        match unread {
-            TurnUnread::Undecided(source) => Self::Escalated { source },
-            TurnUnread::NoImage(finding) => Self::NotValid {
-                findings: crate::NotFinished::new(vec![crate::validate::ValidationError::Pcurve {
-                    finding,
-                }]),
-            },
-        }
-    }
-}
-
-/// The angle `carrier` turns about `surface`'s axis over `[t0, t1]`, the
-/// way its parameter runs. Its image in the chart
-/// ([`geom_brep::chart_pcurve_over`]) is one continuous branch of the
-/// azimuth over the whole interval, so its two ends' `u` differ by that
-/// angle, however many turns it is and however near the axis it passes.
-///
-/// # Errors
-///
-/// The image's refusal: a carrier off the chart, or one whose branch
-/// passes too near the axis to follow.
-fn edge_turn<T: Decide>(
-    carrier: &geom::Curve3<T>,
-    (t0, t1): (T, T),
-    surface: &geom::Surface<T>,
-    band: Band,
-) -> Result<T, geom_brep::PcurveCertifyError> {
-    let image = geom_brep::chart_pcurve_over(carrier, t0, t1, surface, band)?;
-    Ok(image.eval(t1).x - image.eval(t0).x)
-}
-
-/// Whether one of `levers`, vertices' distances from a chart's axis, is
-/// none: a vertex on the axis.
-///
-/// # Errors
-///
-/// A lever in band, where no other is on the axis.
-fn meets_axis<T: Decide>(levers: &[T], band: Band) -> Result<bool, Indeterminate> {
-    // Any vertex on the axis answers, whatever another read.
-    // any-climb: pin — a_vertex_on_the_axis_answers_past_one_in_band_of_it
-    let on_axis = climb(Answering::Any, levers, |&lever| {
-        let sign =
-            decide(ShellRead::ChartLever, Margin::of(lever), band).map_err(Escalation::erased);
-        Rung::of_reading(sign.map(|sign| (sign != Sign::Positive).then_some(())))
-    });
-    Ok(on_axis.into_reading()?.is_some())
-}
-
-/// How the closed run of half-edges `cycle` turns about `chart`'s axis.
-///
-/// **The turn is the sum of what each edge turns** ([`edge_turn`]).
-/// Consecutive edges meet at a point off the axis, where their branches
-/// differ by whole periods, so round a closed cycle the turns alone add
-/// up to a whole number of periods.
-///
-/// # Errors
-///
-/// The lever's or the turn's reading, in band, or an edge's want of an
-/// image.
-fn turn_of<T: Decide>(
-    body: &Body<T>,
-    (surface, chart): (&geom::Surface<T>, &crate::chart::Chart<T>),
-    cycle: &[HeKey],
-    band: Band,
-) -> Result<Turn, TurnUnread> {
-    // The levers first: an edge ending on the axis may have no image, and
-    // the cycle has no turn whatever its edges do.
-    let levers: Vec<T> = cycle
-        .iter()
-        .map(|&he| {
-            let start = proven(&body.half_edges, he, EntityId::HalfEdge).start;
-            chart.radial(body.linked_vertex_point(start, EntityId::HalfEdge(he), "start"))
-        })
-        .collect();
-    if meets_axis(&levers, band).map_err(TurnUnread::Undecided)? {
-        return Ok(Turn::MeetsAxis);
-    }
-    let Some(lever) = levers.into_iter().reduce(T::min) else {
-        unreachable!("a cycle has a half-edge, and that a start")
-    };
-    let mut turn = T::zero();
-    for &he in cycle {
-        let half = proven(&body.half_edges, he, EntityId::HalfEdge);
-        let edge = body.linked_edge(half.edge, EntityId::HalfEdge(he), "edge");
-        // A null edge has no carrier, and turns nothing.
-        let Some(geom) = edge.certified() else {
-            continue;
-        };
-        let along = edge_turn(geom.carrier(), geom.params(), surface, band)
-            .map_err(|error| TurnUnread::of(he, error))?;
-        turn = if proven(&body.edges, half.edge, EntityId::Edge).he_plus == he {
-            turn + along
-        } else {
-            turn - along
-        };
-    }
-    // Once round is `±τ` and a cycle that comes back is `0`: the
-    // margin is the distance from half a turn, in metres.
-    let past_half = (turn.abs() - T::pi()) * lever;
-    decide(ShellRead::ChartWinds, Margin::of(past_half), band)
-        .map(|sign| match sign {
-            Sign::Positive => Turn::Once,
-            Sign::Zero | Sign::Negative => Turn::Back,
-        })
-        .map_err(|unread| TurnUnread::Undecided(unread.erased()))
-}
-
-/// Whether the chart `faces` wear WRAPS its period: some cycle of their
-/// common boundary — their loops' half-edges along edges not interior to
-/// them, chained end to start — winds the chart's `u` once, read edge by
-/// edge ([`turn_of`]). A pole cap's rim winds; a window, however wide,
-/// comes back to where it started. A plane has no period, and a spline
-/// chart no closed-form read, so neither wraps here.
-///
-/// A boundary through a pole has no turn, and [`cycles_wrap`] says what
-/// decides there.
-fn wraps_its_period<T: Decide + crate::props::AtRestPolicy>(
-    body: &Body<T>,
-    faces: &[FaceKey],
-    band: Band,
-) -> Result<bool, ShellError<T>> {
-    let surface = body.proven_face(faces[0]).expect_described();
-    let (Some(_), Some(chart)) = (
-        crate::pcurves::chart_u_period(surface, band),
-        crate::chart::Chart::of(surface),
-    ) else {
-        return Ok(false);
-    };
-    let interior = interior_edges(body, faces);
-    let mut boundary: Vec<HeKey> = faces
-        .iter()
-        .map(|&f| body.proven_face(f))
-        .flat_map(|face| {
-            debug_assert!(
-                face.loops()
-                    .all(|(_, l, _)| matches!(l.boundary, LoopBoundary::Cycle { .. })),
-                "every loop of {:?} bounds a face of a finished wall, so it is a cycle",
-                face.key()
-            );
-            face.half_edges()
-        })
-        .filter(|&he| !interior.contains(&proven(&body.half_edges, he, EntityId::HalfEdge).edge))
-        .collect();
-    // The boundary's cycles, each as its half-edges in order (topology
-    // only: nothing is decided here).
-    let mut cycles = Vec::new();
-    while let Some(start) = boundary.pop() {
-        let mut cycle = Vec::new();
-        let mut he = start;
-        loop {
-            cycle.push(he);
-            let end = body.proven_half_edge_end(he);
-            let Some(at) = boundary
-                .iter()
-                .position(|&h| proven(&body.half_edges, h, EntityId::HalfEdge).start == end)
-            else {
-                break;
-            };
-            he = boundary.swap_remove(at);
-        }
-        cycles.push(cycle);
-    }
-    cycles_wrap(body, (surface, &chart), &interior, &cycles, band)
-}
-
-/// Whether a group of faces on one chart wraps its period, off the
-/// `cycles` of their common boundary and the edges `interior` to them.
-/// It wraps where a closed curve inside the faces parts the chart's two
-/// poles, and a cycle that winds is such a curve moved to the boundary.
-///
-/// **Where no cycle winds, one through a pole leaves two ways to wrap.**
-/// A pole inside the faces is parted from the one on the boundary: a cap
-/// whose rim passes through the far pole ([`holds_a_pole`]). And two
-/// cycles, each through a pole, are through different ones, a vertex
-/// being on one cycle, and the faces between them part the two. Otherwise
-/// the faces are a window with its corners on the axis (a ball's wedge, a
-/// cone's sector).
-///
-/// # Errors
-///
-/// A reading in band where nothing decided wraps, or an edge's want of an
-/// image ([`turn_of`]).
-fn cycles_wrap<T: Decide>(
-    body: &Body<T>,
-    (surface, chart): (&geom::Surface<T>, &crate::chart::Chart<T>),
-    interior: &[EdgeKey],
-    cycles: &[Vec<HeKey>],
-    band: Band,
-) -> Result<bool, ShellError<T>> {
-    let mut meets = 0_usize;
-    // Any cycle winding once wraps the period, whatever another read
-    // ([`climb`], [`Answering::Any`]); a cycle read in band is kept,
-    // refusing only where no cycle winds.
-    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-    let wound = climb(Answering::Any, cycles, |cycle| {
-        let turn = turn_of(body, (surface, chart), cycle, band);
-        meets += usize::from(matches!(turn, Ok(Turn::MeetsAxis)));
-        let winds = turn.map(|turn| turn == Turn::Once);
-        Rung::holds(winds, (), |unread: &TurnUnread| Ok(unread.refusal()))
-    });
-    match wound {
-        Climb::Answered { answer, .. } => answer.map(|()| true),
-        Climb::Passed => match meets {
-            0 => Ok(false),
-            1 => holds_a_pole(body, chart, interior, cycles, band).map_err(TurnUnread::Undecided),
-            _ => Ok(true),
-        },
-        Climb::Undecided(unread) => Err(unread),
-    }
-    .map_err(ShellError::from)
-}
-
-/// Whether some vertex of the edges `interior` to a group of faces, off
-/// the group's boundary `cycles`, is on `chart`'s axis. A pole inside a
-/// face's region is a vertex of it (tier 3's rule), so on a finished body
-/// this is whether the faces hold a pole inside them.
-///
-/// # Errors
-///
-/// A vertex's distance from the axis in band, where none is on it.
-fn holds_a_pole<T: Decide>(
-    body: &Body<T>,
-    chart: &crate::chart::Chart<T>,
-    interior: &[EdgeKey],
-    cycles: &[Vec<HeKey>],
-    band: Band,
-) -> Result<bool, Indeterminate> {
-    let start = |he: HeKey| proven(&body.half_edges, he, EntityId::HalfEdge).start;
-    let rim: Vec<VertexKey> = cycles.iter().flatten().map(|&he| start(he)).collect();
-    let inside: Vec<T> = interior
-        .iter()
-        .flat_map(|&edge| {
-            let data = proven(&body.edges, edge, EntityId::Edge);
-            [data.he_plus, data.he_minus]
-        })
-        .filter(|&he| !rim.contains(&start(he)))
-        .map(|he| {
-            chart.radial(body.linked_vertex_point(start(he), EntityId::HalfEdge(he), "start"))
-        })
-        .collect();
-    meets_axis(&inside, band)
-}
-
-/// The edges both of whose sides bound faces of `faces` — the seams a
-/// periodic chart's branches meet along, or the one a single face
-/// walks twice — in edge-arena order.
-fn interior_edges<T: Real>(body: &Body<T>, faces: &[FaceKey]) -> Vec<EdgeKey> {
-    body.edges()
-        .filter(|&(edge, data)| {
-            let (fp, fm) = crate::readback::edge_sides_of(body, edge, data).faces();
-            faces.contains(&fp) && faces.contains(&fm)
-        })
-        .map(|(edge, _)| edge)
-        .collect()
-}
-
-/// What the rim surgery of a chart that wraps its period is handed:
-/// the surviving side's faces, unreduced, and the seams they meet along;
-/// the dying side reduced to one face; and how the record reads them.
-struct BandSite<'a, T: Real> {
-    host_faces: &'a [FaceKey],
-    guest: FaceKey,
-    seams: &'a [EdgeKey],
-    twins: &'a TwinIndex,
-    rows: &'a RingSource<'a, T>,
-    designated: FaceKey,
-}
-
-/// What a band's surgery built: the rim face that carries the record's
-/// identity, the ring the glue made before the seams absorbed it, and
-/// the seam's pieces where the surgery divided one.
-struct SeamedRim {
-    face: FaceKey,
-    ring: LoopKey,
-    ring_edges: Vec<(EdgeKey, EdgeKey)>,
-    ring_vertices: Vec<(VertexKey, VertexKey)>,
-    seam_pieces: Vec<(EdgeKey, EdgeKey)>,
-}
-
-/// **The rim of a chart that wraps its period through a pole**, built
-/// as a seamed band: the surviving side's own faces, each bounded by
-/// its outer boundary, its seams cut short, and the dying side's
-/// boundary.
-///
-/// `host_faces` are the surviving chart's faces, unreduced, and `seams`
-/// the edges they lie on both sides of: one face whose one seam, a wrap
-/// edge, ends at its tip, read off the face's loop walk
-/// ([`crate::surface_boundary::tips`]); or two branches meeting along
-/// two seams at a vertex nothing else reaches. Either way the seams run
-/// from the host's boundary to that POLE, and the guest — reduced to one
-/// ring-free face — lies over the pole on the same surface.
-///
-/// The surgery keeps every surviving edge: the glue (`kfmrh`) makes the
-/// guest's boundary a ring of the first host face, and each seam's pole
-/// end is then RE-ANCHORED on the ring vertex that corresponds to its
-/// boundary end, through a strut along the seam's own carrier that
-/// `kev` collapses. One seam's tip is collapsed so directly. Two seams
-/// cannot both be re-anchored through one
-/// pole, so the second is first moved off it onto a copy of it
-/// (`mev_null`), and the strut that would reach its ring vertex
-/// splits the first face (`mef`) along the first seam; the piece that
-/// holds the pole dies into the second face (`kef`). What is left is
-/// each host face bounded by its own boundary, its seams' boundary
-/// pieces, and its share of the ring — the convention the full revolve
-/// mints — with the pole and every scaffold edge gone. The ring's loop
-/// is absorbed into the first face's outer loop and is listed in
-/// `dead`; the scaffolding the surgery mints and kills is in no row and
-/// is not.
-fn seamed_band<T: Decide + crate::props::AtRestPolicy>(
-    body: &mut Body<T>,
-    site: &BandSite<'_, T>,
-    band: Band,
-    tol: Tol,
-    dead: &mut ShellRetired,
-) -> Result<SeamedRim, ShellError<T>> {
-    let &BandSite {
-        host_faces,
-        guest,
-        seams,
-        twins,
-        rows,
-        designated,
-    } = site;
-    let not_expressible = |what: &'static str| ShellError::OpenFaceRimNotExpressible {
-        face: designated,
-        what,
-    };
-    let rim_error = |error: EulerOpError| ShellError::Rim {
-        face: designated,
-        error: error.from_driver(),
-    };
-    let host = host_faces[0];
-    let host_surface = proven(&body.faces, host, EntityId::Face).surface;
-    let host_cycle = cycle_of(body, body.proven_face(host).outer().0);
-    let at = |body: &Body<T>, he: HeKey| proven(&body.half_edges, he, EntityId::HalfEdge).start;
-    // The pole. One seam is a wrap edge kept to its end: the pole is its
-    // tip, read off the face's loop walk. Two seams, one per branch,
-    // meet at a pole nothing else reaches.
-    let pole = match (host_faces, seams) {
-        (&[_], &[_]) => {
-            let tips = crate::surface_boundary::tips(body, &host_cycle).unwrap_or_else(|| {
-                unreachable!("{host:?}'s outer loop was walked live, so its tips resolve")
-            });
-            match tips[..] {
-                [tip] => Some(Pole::Tip(tip)),
-                _ => None,
-            }
-        }
-        (&[_, _], &[a, b]) => {
-            let ends = crate::query::edge_ends::<T>;
-            let (s, t) = ends(body, a);
-            [s, t]
-                .into_iter()
-                .find(|&v| {
-                    valence(body, v) == 2
-                        && [a, b].iter().all(|&e| {
-                            let (s, t) = ends(body, e);
-                            s == v || t == v
-                        })
-                })
-                .map(Pole::Branches)
-        }
-        _ => None,
-    };
-    let Some(pole) = pole else {
-        return Err(not_expressible(
-            "the designated chart wraps its period, but it is neither one face whose seam ends \
-             at a pole nor two branches whose seams meet at one",
-        ));
-    };
-    let (Pole::Tip(pole_vertex) | Pole::Branches(pole_vertex)) = pole;
-    // The host face's corner at the pole: `into` arrives along one seam,
-    // `out_of` leaves along the other (along the same seam, at a tip).
-    let Some(&out_of) = host_cycle.iter().find(|&&he| at(body, he) == pole_vertex) else {
-        return Err(not_expressible(
-            "the designated chart wraps its period, but its first face does not reach the pole",
-        ));
-    };
-    let into = proven(&body.half_edges, out_of, EntityId::HalfEdge).prev;
-    let edge_of = |body: &Body<T>, he: HeKey| proven(&body.half_edges, he, EntityId::HalfEdge).edge;
-    let (ea, eb) = (edge_of(body, into), edge_of(body, out_of));
-    let (ba, bb) = (at(body, into), body.proven_half_edge_end(out_of));
-    let (Some(ga), Some(gb)) = (
-        guest_corner(body, guest, twins, ba),
-        guest_corner(body, guest, twins, bb),
-    ) else {
-        return Err(not_expressible(
-            "a seam of the designated chart has no corner of the cavity counterpart to end on",
-        ));
-    };
-    let point = |body: &Body<T>, v: VertexKey| body.resolve_vertex_point(v, crate::live::Proven);
-    let (p_pole, p_ga, p_gb) = (point(body, pole_vertex), point(body, ga), point(body, gb));
-    // Each corner the seams will end on lies on its seam strictly
-    // between the boundary and the pole: the band between the boundary
-    // and the ring is then the designated face's own, and not a stretch
-    // of its surface past the boundary (a junction the cavity's wall
-    // meets below the designated face's own).
-    for (seam, boundary, corner) in [(ea, ba, p_ga), (eb, bb, p_gb)]
-        .into_iter()
-        .take(seams.len())
-    {
-        let p_boundary = point(body, boundary);
-        let reach = along(
-            body,
-            seam,
-            p_boundary,
-            p_pole,
-            host_surface,
-            band,
-            designated,
-        )?;
-        if strictly_inside(&reach, corner, band)?.is_none() {
-            return Err(not_expressible(
-                "the cavity counterpart's corner does not project onto the designated chart's \
-                 seam between its boundary and the pole, so the rim is not a band of the \
-                 designated face",
-            ));
-        }
-    }
-
-    // The shared core. The glue makes the guest's boundary a ring of the
-    // host face; a strut along a seam's carrier joins the vertex `target`
-    // leaves to the ring corner `ring` leaves; `kev` collapses the strut's
-    // half that ends at `moved`, re-anchoring `seam` on the corner.
-    let glue = |body: &mut Body<T>, dead: &mut ShellRetired| {
-        let fused = glue_ring(body, host, guest, designated, tol, dead)?;
-        let rows = ring_rows(body, fused.ring, rows);
-        Ok::<_, ShellError<T>>((fused.ring, rows))
-    };
-    let leaving = |body: &Body<T>, ring: LoopKey, v: VertexKey| {
-        cycle_of(body, ring)
-            .into_iter()
-            .find(|&he| at(body, he) == v)
-            .unwrap_or_else(|| unreachable!("{v:?} is a corner of the ring it was read off"))
-    };
-    let collapse = |body: &mut Body<T>,
-                    strut: (HeKey, HeKey),
-                    seam: EdgeKey,
-                    moved: VertexKey,
-                    corner: geom_core::Point3<T>| {
-        let half = if body.proven_half_edge_end(strut.0) == moved {
-            strut.0
-        } else {
-            strut.1
-        };
-        let spec = re_anchored(body, seam, moved, corner, designated, band)?;
-        body.kev_describing(half, &[(seam, spec)], tol)
-            .map(|killed| killed.killed_vertex)
-            .map_err(rim_error)
-    };
-
-    let ring = match pole {
-        // One seam: the strut runs from the tip to its ring corner and
-        // the tip is collapsed onto it.
-        Pole::Tip(tip) => {
-            let (ring, rows) = glue(body, dead)?;
-            let joined = body
-                .mekr(
-                    crate::euler_ring::MekrSite::Cycles {
-                        target: out_of,
-                        ring: leaving(body, ring, ga),
-                    },
-                    along(body, ea, p_pole, p_ga, host_surface, band, designated)?,
-                    tol,
-                )
-                .map_err(rim_error)?;
-            dead.loops.push(joined.killed_ring);
-            let killed = collapse(body, (joined.he_plus, joined.he_minus), ea, tip, p_ga)?;
-            dead.vertices.push(killed);
-            (ring, rows)
-        }
-        // Two seams cannot both be re-anchored through one pole, so the
-        // second first leaves it for a copy of it (a null edge), the
-        // `station`. Its strut joins the station to its ring corner; the
-        // first's splits the first face along the first seam, and the new
-        // face, holding the pole and the scaffold between the seams, dies
-        // into the second host face. Each strut then collapses.
-        Pole::Branches(pole) => {
-            let made = body
-                .mev_null(
-                    crate::euler::MevSite::Fan {
-                        he1: out_of,
-                        he2: {
-                            let data = proven(&body.edges, ea, EntityId::Edge);
-                            if data.he_plus == into {
-                                data.he_minus
-                            } else {
-                                data.he_plus
-                            }
-                        },
-                    },
-                    crate::null::NewVertexSide::Above,
-                )
-                .map_err(rim_error)?;
-            let (station, off_pole) = (made.vertex, made.he_plus);
-            let (ring, rows) = glue(body, dead)?;
-            let (ra, rb) = (leaving(body, ring, ga), leaving(body, ring, gb));
-            let joined = body
-                .mekr(
-                    crate::euler_ring::MekrSite::Cycles {
-                        target: out_of,
-                        ring: rb,
-                    },
-                    along(body, eb, p_pole, p_gb, host_surface, band, designated)?,
-                    tol,
-                )
-                .map_err(rim_error)?;
-            dead.loops.push(joined.killed_ring);
-            let split = body
-                .mef(
-                    crate::euler::MefSite::Chords {
-                        he1: off_pole,
-                        he2: ra,
-                    },
-                    along(body, ea, p_pole, p_ga, host_surface, band, designated)?,
-                    crate::euler::FaceSurface::Inherit,
-                    tol,
-                )
-                .map_err(rim_error)?;
-            body.kef(off_pole).map_err(rim_error)?;
-            collapse(body, (joined.he_plus, joined.he_minus), eb, station, p_gb)?;
-            let killed = collapse(body, (split.he_plus, split.he_minus), ea, pole, p_ga)?;
-            dead.vertices.push(killed);
-            (ring, rows)
-        }
-    };
-    let (ring, (ring_edges, ring_vertices)) = ring;
-    Ok(SeamedRim {
-        face: host,
-        ring,
-        ring_edges,
-        ring_vertices,
-        seam_pieces: Vec::new(),
-    })
-}
-
-/// The pole of a chart that wraps through one ([`seamed_band`]).
-#[derive(Clone, Copy)]
-enum Pole {
-    /// The tip of one face's one seam, a wrap edge.
-    Tip(VertexKey),
-    /// The vertex two branches' two seams meet at.
-    Branches(VertexKey),
-}
-
-/// **The rim of a chart that wraps its period between two boundaries**,
-/// built as TWO seamed bands: one between each boundary and its cavity
-/// twin, as a planar annular cap's two rim regions are one period over.
-///
-/// `site.host_faces` is one face walking one seam twice, from one
-/// boundary to the other — the band a full revolve mints — and the
-/// guest, the dying side, is that band's counterpart lying across the
-/// middle of it, its own seam left in place by the reduction (on a band
-/// there is no hole for the slit to split off).
-///
-/// The surgery is the pole's ([`seamed_band`]) applied at each end of
-/// the seam. The glue (`kfmrh`) makes the guest's boundary a ring of the
-/// host and `kemr` kills the guest's seam, leaving one ring per cavity
-/// boundary. The host's seam is cut twice between the ring corners
-/// (`split_edge`), so each outer piece has an inner end nothing else
-/// reaches; a strut along the seam's carrier joins each inner end to its
-/// ring corner (`mekr`), the middle piece is killed (`kemr`) and the side
-/// it parts off promoted to its own face (`mfkrh`), and each strut is
-/// collapsed (`kev`), re-anchoring its piece on the ring corner. What is
-/// left is the host face bounded by the seam's start boundary, the seam
-/// cut short and its cavity twin; and a new face, on the host's surface,
-/// bounded likewise at the seam's end. Both ring loops are absorbed and
-/// listed in `dead`, as are the guest's seam and the guest; the cut's
-/// scaffolding is in no row and is not. The seam's two pieces, the end's
-/// a mint, are the rim's [`RimNaming::seam_pieces`].
-///
-/// **The record.** The host keeps the rim row; the second band takes ONE
-/// [`HoleRim`] row. A hole row is the rim region at one more boundary of
-/// the designated chart, and how many faces the operand spent on that
-/// region is a fact about its construction, not about the rim — so a
-/// region is one row whatever its face count, exactly as
-/// [`RimNaming::rim`] names one face for a seamed band of several
-/// branches. A band of more than one branch is refused here today; when
-/// it is built, its second band's row names its first branch's piece,
-/// as the rim row does, and its ring rows still run the whole boundary.
-fn band_between_boundaries<T: Decide + crate::props::AtRestPolicy>(
-    body: &mut Body<T>,
-    site: &BandSite<'_, T>,
-    band: Band,
-    tol: Tol,
-    dead: &mut ShellRetired,
-) -> Result<(SeamedRim, HoleRim), ShellError<T>> {
-    let &BandSite {
-        host_faces,
-        guest,
-        seams,
-        twins,
-        rows,
-        designated,
-    } = site;
-    let not_expressible = |what: &'static str| ShellError::OpenFaceRimNotExpressible {
-        face: designated,
-        what,
-    };
-    let rim_error = |error: EulerOpError| ShellError::Rim {
-        face: designated,
-        error: error.from_driver(),
-    };
-    let (&[host], &[seam]) = (host_faces, seams) else {
-        return Err(not_expressible(
-            "the designated chart wraps its period between two boundaries, but it is not one \
-             face walking one seam, the band a full revolve mints",
-        ));
-    };
-    let at = |body: &Body<T>, he: HeKey| proven(&body.half_edges, he, EntityId::HalfEdge).start;
-    let point = |body: &Body<T>, v: VertexKey| body.resolve_vertex_point(v, crate::live::Proven);
-    let host_surface = proven(&body.faces, host, EntityId::Face).surface;
-    // The seam runs forward on its carrier from one boundary to the other.
-    let seam_plus = proven(&body.edges, seam, EntityId::Edge).he_plus;
-    let (b_start, b_end) = (at(body, seam_plus), body.proven_half_edge_end(seam_plus));
-    // The source seam the pieces are recorded against: on an outer
-    // designation the host is the designated chart and its seam is that;
-    // on a void's the host is the cavity twin, and its seam twins it.
-    let source_seam = match rows {
-        RingSource::Twins(_) => seam,
-        RingSource::Operand(_) => twins
-            .edges
-            .get(seam)
-            .copied()
-            .unwrap_or_else(|| ungrafted(EntityId::Edge(seam))),
-    };
-    let (Some(g_start), Some(g_end), Some((_, g1, g2))) = (
-        guest_corner(body, guest, twins, b_start),
-        guest_corner(body, guest, twins, b_end),
-        duplicate_in_loop(body, guest, &[]),
-    ) else {
-        return Err(not_expressible(
-            "a seam of the designated chart has no corner of the cavity counterpart to end on",
-        ));
-    };
-    let guest_seam = (at(body, g1), at(body, g2));
-    if b_start == b_end || (guest_seam != (g_start, g_end) && guest_seam != (g_end, g_start)) {
-        return Err(not_expressible(
-            "the cavity counterpart's seam does not join the corners that stand for the \
-             designated seam's two boundary ends",
-        ));
-    }
-    let (p_start, p_end) = (point(body, g_start), point(body, g_end));
-    // Each corner lies on the seam strictly between its boundaries, the
-    // start's corner nearer the start: each band is then the designated
-    // face's own, and not a stretch of its surface past a boundary.
-    //
-    // The seam's stretch is read through `along`, as the pole's is. From
-    // `start(he_plus)` to `end(he_plus)` it answers the seam's own
-    // carrier — `he_plus` fixes the parameter's direction (`entity.rs`)
-    // — so its parameters are the ones `split_edge` cuts at below.
-    let (s_start, s_end) = {
-        let (q_start, q_end) = (point(body, b_start), point(body, b_end));
-        let reach = along(body, seam, q_start, q_end, host_surface, band, designated)?;
-        let (Some(s_start), Some(s_end)) = (
-            strictly_inside(&reach, p_start, band)?,
-            strictly_inside(&reach, p_end, band)?,
-        ) else {
-            return Err(not_expressible(
-                "the cavity counterpart's corners do not project onto the designated chart's \
-                 seam strictly between its two boundaries, so the rim is not two bands of the \
-                 designated face",
-            ));
-        };
-        // Each corner inside, the order is one more gap, metered alike.
-        let scale = (q_end - q_start).norm() / (reach.param_end - reach.param_start);
-        let sign = decide(
-            ShellRead::BandCornersOrdered,
-            Margin::of((s_end - s_start) * scale),
-            band,
-        )
-        .map_err(|source| ShellError::Escalated {
-            source: source.erased(),
-        })?;
-        if sign != Sign::Positive {
-            return Err(not_expressible(
-                "the cavity counterpart's corners lie on the designated chart's seam in the \
-                 opposite order to the boundaries they stand for, so the rim is not two bands \
-                 of the designated face",
-            ));
-        }
-        (s_start, s_end)
-    };
-
-    // The glue, as the pole's: the guest's boundary, seam and all,
-    // becomes a ring of the host.
-    let fused = glue_ring(body, host, guest, designated, tol, dead)?;
-    // The guest's seam dies, its two sides each a ring: the end's side is
-    // the new one, so the glue's loop stays the start's.
-    let (after_g1, _) = split_cycle(body, fused.ring, g1, g2);
-    let (first, second) = if after_g1.iter().any(|&he| at(body, he) == g_end) {
-        (g1, g2)
-    } else {
-        (g2, g1)
-    };
-    let parted = body.kemr(first, second).map_err(rim_error)?;
-    dead.edges.push(parted.killed_edge);
-    let (start_ring, end_ring) = (fused.ring, parted.ring);
-    let (ring_edges, ring_vertices) = ring_rows(body, start_ring, rows);
-    let (end_edges, end_vertices) = ring_rows(body, end_ring, rows);
-
-    // The cut: the seam keeps its start piece, then the middle, then the
-    // end piece, at the thirds between the two corners.
-    let third = (s_end - s_start) / T::from_f64(3.0);
-    let lower = body
-        .split_edge(seam, s_start + third, tol)
-        .map_err(rim_error)?;
-    let middle = lower.new_edge;
-    let upper = body
-        .split_edge(middle, s_end - third, tol)
-        .map_err(rim_error)?;
-    let (top, m_a, m_b) = (upper.new_edge, lower.vertex, upper.vertex);
-    let plus = |body: &Body<T>, e: EdgeKey| proven(&body.edges, e, EntityId::Edge).he_plus;
-    let leaving = |body: &Body<T>, ring: LoopKey, v: VertexKey| {
-        cycle_of(body, ring)
-            .into_iter()
-            .find(|&he| at(body, he) == v)
-            .unwrap_or_else(|| unreachable!("{v:?} is a corner of the ring it was read off"))
-    };
-    // Both struts stand at the corners the seam's forward pass leaves its
-    // cut points from, so the middle's forward half parts the end's band
-    // off.
-    let strut_a = body
-        .mekr(
-            crate::euler_ring::MekrSite::Cycles {
-                target: plus(body, middle),
-                ring: leaving(body, start_ring, g_start),
-            },
-            along(
-                body,
-                seam,
-                point(body, m_a),
-                p_start,
-                host_surface,
-                band,
-                designated,
-            )?,
-            tol,
-        )
-        .map_err(rim_error)?;
-    dead.loops.push(strut_a.killed_ring);
-    let strut_b = body
-        .mekr(
-            crate::euler_ring::MekrSite::Cycles {
-                target: plus(body, top),
-                ring: leaving(body, end_ring, g_end),
-            },
-            along(
-                body,
-                top,
-                point(body, m_b),
-                p_end,
-                host_surface,
-                band,
-                designated,
-            )?,
-            tol,
-        )
-        .map_err(rim_error)?;
-    dead.loops.push(strut_b.killed_ring);
-    let middle_minus = proven(&body.edges, middle, EntityId::Edge).he_minus;
-    let parted = body
-        .kemr(plus(body, middle), middle_minus)
-        .map_err(rim_error)?;
-    // The parted side is wound as the host's own region was, so it is
-    // promoted as the host's piece and takes the host's bit (check 6
-    // reads it against the winding).
-    let made = body.mfkrh_piece(parted.ring).map_err(rim_error)?;
-    // Each strut's `he_minus` runs from its ring corner to its cut point,
-    // which the collapse merges away.
-    let moved = re_anchored(body, seam, m_a, p_start, designated, band)?;
-    body.kev_describing(strut_a.he_minus, &[(seam, moved)], tol)
-        .map_err(rim_error)?;
-    let moved = re_anchored(body, top, m_b, p_end, designated, band)?;
-    body.kev_describing(strut_b.he_minus, &[(top, moved)], tol)
-        .map_err(rim_error)?;
-    Ok((
-        SeamedRim {
-            face: host,
-            ring: start_ring,
-            ring_edges,
-            ring_vertices,
-            seam_pieces: vec![(seam, source_seam), (top, source_seam)],
-        },
-        HoleRim {
-            face: made.face,
-            ring: end_ring,
-            ring_edges: end_edges,
-            ring_vertices: end_vertices,
-        },
-    ))
-}
-
-/// **The rim glue**: `kfmrh` kills `guest`, its outer loop becoming a
-/// ring of `host`, and the guest's shell fusing into the host's. The
-/// ring's edges name the guest's surface and lie on the host's once it
-/// dies, so the kill takes their re-descriptions — a key swap with the
-/// carrier untouched, which the door certifies against the geometry
-/// rather than taking the swap on trust. An edge the loop walks twice
-/// (a band's seam) is re-described once. The kill's deaths are appended
-/// to `dead`.
-fn glue_ring<T: Decide + crate::props::AtRestPolicy>(
-    body: &mut Body<T>,
-    host: FaceKey,
-    guest: FaceKey,
-    designated: FaceKey,
-    tol: Tol,
-    dead: &mut ShellRetired,
-) -> Result<crate::euler_ring::KfmrhResult, ShellError<T>> {
-    let guest_data = body.proven_face(guest);
-    let (guest_outer, guest_surface) = (guest_data.outer().0, guest_data.record().surface);
-    let host_surface = proven(&body.faces, host, EntityId::Face).surface;
-    let mut carried: Vec<_> = Vec::new();
-    for (edge, description) in loop_rekeyed(body, guest_outer, guest_surface, host_surface) {
-        if carried.iter().all(|&(e, _)| e != edge) {
-            carried.push((edge, description));
-        }
-    }
-    let fused = body
-        .kfmrh_describing(host, guest, &carried, tol)
-        .map_err(|error| ShellError::Rim {
-            face: designated,
-            error: error.from_driver(),
-        })?;
-    dead.faces.push(fused.killed_face);
-    dead.surfaces.extend(fused.killed_surface);
-    dead.shells.extend(fused.killed_shell);
-    Ok(fused)
-}
-
-/// The corner of `guest`'s outer loop standing for the boundary vertex
-/// `v`: its twin on an outer designation, its source on a void's.
-fn guest_corner<T: Real>(
-    body: &Body<T>,
-    guest: FaceKey,
-    twins: &TwinIndex,
-    v: VertexKey,
-) -> Option<VertexKey> {
-    cycle_of(body, body.proven_face(guest).outer().0)
-        .into_iter()
-        .map(|he| proven(&body.half_edges, he, EntityId::HalfEdge).start)
-        .find(|&g| twins.vertices.get(g) == Some(&v) || twins.vertices.get(v) == Some(&g))
-}
-
-/// Where `corner` projects onto `stretch` — an [`along`] answer — when
-/// it lands strictly inside it: its parameter on the stretch's carrier,
-/// read about the stretch's middle and placed against its ends by the one
-/// span reading ([`geom_brep::curve_pair::Span::place_param`]), inside
-/// and at no end. Both band surgeries place a counterpart corner on a
-/// seam through it; the two-boundary band then asks one more question of
-/// its two corners, their order (`ShellRead::BandCornersOrdered`), which a
-/// pole's seam, holding one corner, has no use for.
-fn strictly_inside<T: Decide>(
-    stretch: &geom_brep::EdgeCurveSpec<T>,
-    corner: geom_core::Point3<T>,
-    band: Band,
-) -> Result<Option<T>, ShellError<T>> {
-    let (s0, s1) = (stretch.param_start, stretch.param_end);
-    let Some(s) = stretch.carrier.param_near(corner, geom::mid_param(s0, s1)) else {
-        return Ok(None);
-    };
-    let span = geom_brep::curve_pair::Span::new(&stretch.carrier, (s0, s1));
-    match span
-        .place_param(s, band)
-        .map_err(|source| ShellError::Escalated { source })?
-    {
-        geom_brep::curve_pair::Place::Inside => Ok(Some(s)),
-        _ => Ok(None),
-    }
-}
-
-/// A scaffold edge's spec: the stretch of `edge`'s own carrier from
-/// `from` to `to`, described in `surface`'s chart and oriented so its
-/// parameter runs forward from `from`.
-fn along<T: Decide>(
-    body: &Body<T>,
-    edge: EdgeKey,
-    from: geom_core::Point3<T>,
-    to: geom_core::Point3<T>,
-    surface: crate::geometry::SurfaceKey,
-    band: Band,
-    designated: FaceKey,
-) -> Result<geom_brep::EdgeCurveSpec<T>, ShellError<T>> {
-    let data = body.proven_edge(edge);
-    let Some(curve) = data.certified() else {
-        unreachable!("{edge:?} is a seam of a finished wall, and a finished wall has no null edge")
-    };
-    let (t0, t1) = curve.params();
-    let near = geom::mid_param(t0, t1);
-    // Whether the carrier runs forward from `from` to `to`: the
-    // parameter gap, metered at the stretch's average speed (the chord
-    // over the gap) so the margin is a length.
-    let stretch = |carrier: &geom::Curve3<T>, near: T| -> Result<Option<(T, T)>, ShellError<T>> {
-        let (Some(a), Some(b)) = (carrier.param_near(from, near), carrier.param_near(to, near))
-        else {
-            return Ok(None);
-        };
-        let speed = geom_core::InfSpeed::new((to - from).norm() / (b - a).abs());
-        let sign = decide(ShellRead::SeamStretch, Margin::metered(b - a, speed), band).map_err(
-            |source| ShellError::Escalated {
-                source: source.erased(),
-            },
-        )?;
-        Ok((sign == Sign::Positive).then_some((a, b)))
-    };
-    let forward = curve.carrier().clone();
-    let mut found = stretch(&forward, near)?.map(|ab| (forward.clone(), ab));
-    let reversed = forward.reversed();
-    if found.is_none()
-        && let Some(mid) = reversed.param_near(forward.eval(near), T::zero())
-    {
-        found = stretch(&reversed, mid)?.map(|ab| (reversed, ab));
-    }
-    let Some((carrier, (param_start, param_end))) = found else {
-        return Err(ShellError::OpenFaceRimNotExpressible {
-            face: designated,
-            what: "a seam of the designated chart has no carrier stretch to the counterpart's \
-                   corner",
-        });
-    };
-    Ok(geom_brep::EdgeCurveSpec {
-        description: geom_brep::EdgeDescriptionSpec::chart(surface),
-        carrier,
-        param_start,
-        param_end,
-    })
-}
-
-/// `edge`'s own description with its end at `moved` carried to `onto`
-/// along its carrier: the spec a `kev` that merges `moved` away hands
-/// the merged seam. It is the child a split at `onto` keeps
-/// ([`geom_brep::EdgeCurve::split_specs`]), so the description is
-/// restricted to the shortened interval exactly as a split restricts
-/// it; a pair is asked the must-carry rule again over that interval
-/// ([`geom_brep::reask_pair`]), since the verdict reads the edge's
-/// extent and stations, which the shortening moves.
-fn re_anchored<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
-    edge: EdgeKey,
-    moved: VertexKey,
-    onto: geom_core::Point3<T>,
-    designated: FaceKey,
-    band: Band,
-) -> Result<geom_brep::EdgeCurveSpec<T>, ShellError<T>> {
-    let data = body.proven_edge(edge);
-    let Some(curve) = data.certified() else {
-        unreachable!("{edge:?} is a seam of a finished wall, which has no null edge")
-    };
-    let (t0, t1) = curve.params();
-    let starts_there =
-        proven(&body.half_edges, data.record().he_plus, EntityId::HalfEdge).start == moved;
-    let Some(landed) = curve
-        .carrier()
-        .param_near(onto, if starts_there { t0 } else { t1 })
-    else {
-        return Err(ShellError::OpenFaceRimNotExpressible {
-            face: designated,
-            what: "a seam of the designated chart has no carrier stretch to the counterpart's \
-                   corner",
-        });
-    };
-    let (kept_before, kept_after) = curve.split_specs(landed);
-    let mut kept = if starts_there {
-        kept_after
-    } else {
-        kept_before
-    };
-    if let geom_brep::EdgeDescriptionSpec::OnPair { pair, declared } = kept.description {
-        kept.description = Body::reask_on(
-            &crate::wedge_reach::FacePoints::of(body),
-            pair,
-            crate::edge_faces(body, edge),
-            &kept.carrier,
-            (kept.param_start, kept.param_end),
-            declared,
-            band,
-        )
-        .map_err(|refusal| rim_seam_refusal(edge, refusal))?;
-    }
-    // An image is asked the same over the kept stretch, as every door
-    // that keeps one is. Every edge re-anchored here is a seam of the
-    // designated chart, with both faces on its one surface key, which
-    // the rule leaves alone, so no input reaches its demand here.
-    if let geom_brep::EdgeDescriptionSpec::Chart { wrap: false, .. } = kept.description
-        && let Some(description) = Body::reask_chart_on(
-            &crate::wedge_reach::FacePoints::of(body),
-            edge,
-            &kept.carrier,
-            (kept.param_start, kept.param_end),
-            band,
-        )
-        .map_err(|refusal| rim_seam_refusal(edge, refusal))?
-    {
-        kept.description = description;
-    }
-    Ok(kept)
-}
-
 /// The shell's refusal of a wall seam the rim shortens, whose pair the
-/// must-carry rule refuses over the kept stretch ([`re_anchored`]).
+/// must-carry rule refuses over the kept stretch ([`rim::end_walls`]).
 fn rim_seam_refusal<T: Real>(edge: EdgeKey, refusal: geom_brep::PairRefusal) -> ShellError<T> {
     match refusal {
         geom_brep::PairRefusal::Mixed(stations) => ShellError::RimSeamMixed { edge, stations },
@@ -4215,10 +2457,6 @@ mod rim_seam_rows {
 }
 
 #[cfg(test)]
-#[path = "shell_edge_turn_rows.rs"]
-mod edge_turn_rows;
-
-#[cfg(test)]
 mod pcurve_finding_endings {
     #![allow(clippy::unwrap_used)]
     use super::ShellError;
@@ -4317,66 +2555,6 @@ fn cycle_of<T: Real>(body: &Body<T>, r#loop: LoopKey) -> Vec<HeKey> {
     body.loop_walk(first).closed("loop", first)
 }
 
-/// Pair the cavity counterpart's hole with the designated face's own.
-///
-/// A designated face's rim is one region per BOUNDARY the counterpart
-/// sits inside: the annulus between the two outer loops, plus one
-/// annulus per hole. This returns the `(source_ring, rim_ring)`
-/// correspondence those extra regions need.
-///
-/// **Scope, stated rather than implied**: zero or ONE hole. A
-/// designated face with two or more holes has a pairing this door does
-/// not derive — the enclosure question stops being the single
-/// comparison below — and refuses typed rather than guessing at it.
-fn pair_rings<T: Decide>(
-    body: &Body<T>,
-    rim: FaceKey,
-    source: FaceKey,
-    band: Band,
-) -> Result<Vec<(crate::entity::LoopKey, crate::entity::LoopKey)>, ShellError<T>> {
-    let rings_of = |face: FaceKey| proven(&body.faces, face, EntityId::Face).rings.clone();
-    let rim_rings = rings_of(rim);
-    let source_rings = rings_of(source);
-    let not_expressible =
-        |what: &'static str| ShellError::OpenFaceRimNotExpressible { face: rim, what };
-    let chart = body.proven_face(rim).expect_described().clone();
-    let escalated = |source| ShellError::Escalated { source };
-    match (&rim_rings[..], &source_rings[..]) {
-        ([], []) => Ok(Vec::new()),
-        ([rim_ring], [source_ring]) => {
-            if is_inner_of_concentric_pair(
-                &chart,
-                &loop_points(body, *source_ring),
-                &loop_points(body, *rim_ring),
-                band,
-            )
-            .map_err(escalated)?
-            {
-                Err(not_expressible(
-                    "the designated face's hole does not sit inside the cavity counterpart's",
-                ))
-            } else if is_inner_of_concentric_pair(
-                &chart,
-                &loop_points(body, *rim_ring),
-                &loop_points(body, *source_ring),
-                band,
-            )
-            .map_err(escalated)?
-            {
-                Ok(vec![(*source_ring, *rim_ring)])
-            } else {
-                Err(not_expressible(
-                    "the designated face's hole and the cavity counterpart's do not nest",
-                ))
-            }
-        }
-        _ => Err(not_expressible(
-            "the designated face and its cavity counterpart do not each carry the same single \
-             hole, and this door pairs no more than one",
-        )),
-    }
-}
-
 /// A loop of `face` that walks one edge in BOTH directions, with the
 /// two halves in cycle order — the seam remnant a chart merge leaves,
 /// and a slit joining a hole to its outer cycle. Edges in `skip` (a
@@ -4413,245 +2591,6 @@ fn duplicate_in_loop<T: Real>(
         }
     }
     None
-}
-
-/// The two runs a loop's cycle falls into when `he1` and `he2` are
-/// removed: the halves strictly after `he1` up to `he2`, and the
-/// halves strictly after `he2` up to `he1`. Both are members of the
-/// loop's cycle, as [`duplicate_in_loop`] answered them.
-#[track_caller]
-fn split_cycle<T: Real>(
-    body: &Body<T>,
-    r#loop: crate::entity::LoopKey,
-    he1: HeKey,
-    he2: HeKey,
-) -> (Vec<HeKey>, Vec<HeKey>) {
-    let LoopBoundary::Cycle { first } = proven(&body.loops, r#loop, EntityId::Loop).boundary else {
-        unreachable!(
-            "{:?} holds the cycle {he1:?} was walked from",
-            EntityId::Loop(r#loop)
-        )
-    };
-    let cycle = body.loop_walk(first).closed("loop", first);
-    let position = |he: HeKey| {
-        cycle.iter().position(|&m| m == he).unwrap_or_else(|| {
-            unreachable!(
-                "{he:?}, walked as a member of {:?}'s cycle, is in it",
-                r#loop
-            )
-        })
-    };
-    let (i, j) = (position(he1), position(he2));
-    let (lo, hi) = if i < j { (i, j) } else { (j, i) };
-    let between: Vec<HeKey> = cycle[lo + 1..hi].to_vec();
-    let around: Vec<HeKey> = cycle[hi + 1..]
-        .iter()
-        .chain(&cycle[..lo])
-        .copied()
-        .collect();
-    if i < j {
-        (between, around)
-    } else {
-        (around, between)
-    }
-}
-
-/// How many edges emanate from a vertex this call read out of a record
-/// ([`Body::vertex_orbit_linked`]: an orbit that does not walk panics
-/// naming the hop, since it has no valence to answer).
-#[track_caller]
-fn valence<T: Real>(body: &Body<T>, vertex: crate::entity::VertexKey) -> usize {
-    body.vertex_orbit_linked(vertex).len()
-}
-
-/// Sampled points along a run of half-edges — each edge at the
-/// certification schedule's own parameters, so a full-period arc is
-/// read as the arc rather than as its (collapsed) chord.
-fn half_edge_points<T: Decide>(body: &Body<T>, run: &[HeKey]) -> Vec<geom_core::Point3<T>> {
-    let mut out = Vec::new();
-    for &he in run {
-        let key = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
-        let edge = body.linked_edge(key, EntityId::HalfEdge(he), "edge");
-        // A null edge has no carrier to sample, and no extent either.
-        let Some(geom) = edge.certified() else {
-            continue;
-        };
-        for i in 0..=8 {
-            out.push(geom.carrier().eval(geom.sample_param(i)));
-        }
-    }
-    out
-}
-
-/// [`half_edge_points`] over a whole loop.
-fn loop_points<T: Decide>(
-    body: &Body<T>,
-    r#loop: crate::entity::LoopKey,
-) -> Vec<geom_core::Point3<T>> {
-    // loop-discard: unaudited — no arm that asks the same question of the same pair is named
-    let LoopBoundary::Cycle { first } = proven(&body.loops, r#loop, EntityId::Loop).boundary else {
-        return Vec::new();
-    };
-    half_edge_points(body, &body.loop_walk(first).closed("loop", first))
-}
-
-/// Whether `inner` is the inner of a CONCENTRIC pair of loops on the
-/// chart `surface`, by mean radius about the pair's common centroid,
-/// read in that chart ([`chart_read`]). An ordering of two loops known
-/// nested, not a containment statement ([`crate::loop_side`]'s module
-/// docs): a ring threading one arm of a thin cross is nested in it and
-/// reads un-nested here.
-///
-/// The comparison is a mean radius and not a containment proof, and
-/// that is exactly the claim the callers need: the loops compared here
-/// are always the two boundaries ONE offset produced from the other —
-/// a slit chart's two sides, or a hole and its own offset — so they
-/// are concentric by construction and the mean radius is their nesting
-/// order. Anything else refuses typed at the call site rather than
-/// being read off this. One margin, one decide, metered as the length
-/// it is; a read that cannot be decided escalates rather than answering
-/// "not enclosed".
-fn is_inner_of_concentric_pair<T: Decide>(
-    surface: &geom::Surface<T>,
-    inner: &[geom_core::Point3<T>],
-    outer: &[geom_core::Point3<T>],
-    band: Band,
-) -> Result<bool, Indeterminate> {
-    if inner.is_empty() || outer.is_empty() {
-        return Ok(false);
-    }
-    let Some(read) = chart_read(surface, &[inner, outer], band)? else {
-        return Ok(false);
-    };
-    let (inner, outer) = read.split_at(inner.len());
-    let centre = centroid_of(&[inner, outer]);
-    let gap = mean_radius(outer, centre) - mean_radius(inner, centre);
-    Ok(decide(ShellRead::RimNesting, Margin::of(gap), band)
-        .map_err(geom_core::decision::Escalation::erased)?
-        == Sign::Positive)
-}
-
-/// Point runs read into `surface`'s chart, laid flat in metres: a
-/// plane's points as they are (its chart is the plane), a surface of
-/// revolution's as `(u·ρ, v·λ, 0)` through
-/// [`crate::chart::Chart`] — `ρ` the first point's distance from
-/// the axis and `λ` the length one unit of `v` spans. One scale for
-/// every point, so the runs are compared in one flat picture.
-///
-/// **`u` is unwrapped so a run is continuous** however wide it is,
-/// short of the period: each point is taken a branch-free step from the
-/// one before it in its run (the runs are sampled loops, so neighbours
-/// are close), and each later run is then moved by whole periods until
-/// its mean `u` is within half a period of the first run's — which a
-/// nested pair satisfies, since the inner's mean lies inside the
-/// outer's span. `Ok(None)` on a chart with no closed-form read (a
-/// spline), or a first point on the axis, where `u` is not defined.
-fn chart_read<T: Decide>(
-    surface: &geom::Surface<T>,
-    runs: &[&[geom_core::Point3<T>]],
-    band: Band,
-) -> Result<Option<Vec<geom_core::Point3<T>>>, Indeterminate> {
-    if matches!(surface, geom::Surface::Plane { .. }) {
-        return Ok(Some(
-            runs.iter().flat_map(|run| run.iter().copied()).collect(),
-        ));
-    }
-    let Some(chart) = crate::chart::Chart::of(surface) else {
-        return Ok(None);
-    };
-    let Some(&first) = runs.iter().find_map(|run| run.first()) else {
-        return Ok(Some(Vec::new()));
-    };
-    let lever = chart.radial(first);
-    if decide(ShellRead::ChartLever, Margin::of(lever), band)
-        .map_err(geom_core::decision::Escalation::erased)?
-        != Sign::Positive
-    {
-        return Ok(None);
-    }
-    let (tau, v_lever) = (T::tau(), chart.v_lever());
-    let mut out = Vec::new();
-    let mut reference: Option<T> = None;
-    for run in runs {
-        let mut us: Vec<T> = Vec::with_capacity(run.len());
-        let mut vs: Vec<T> = Vec::with_capacity(run.len());
-        for &p in *run {
-            let uv = chart.uv_of(p);
-            vs.push(uv.y);
-            let raw = uv.x;
-            us.push(match us.last() {
-                // The step from the previous point, brought into (−π, π].
-                Some(&prev) => {
-                    let (sin, cos) = (raw - prev).sin_cos();
-                    // atan2: turn — the angle between two directions, atan2(cross, dot)
-                    prev + sin.atan2(cos)
-                }
-                None => raw,
-            });
-        }
-        if us.is_empty() {
-            continue;
-        }
-        let mean = us.iter().fold(T::zero(), |sum, &u| sum + u) / T::integer(us.len());
-        let shift = match reference {
-            None => {
-                reference = Some(mean);
-                T::zero()
-            }
-            // A whole number of periods bringing this run's mean within
-            // half a period of the first run's. The pairs `is_inner_of_concentric_pair` exists
-            // for are concentric by construction (its doc), so the inner's
-            // mean lies inside the outer's span and no tie arises. It is
-            // also asked of pairs not known to nest: both orders before a
-            // band seam in the rim pairing, and `pair_rings`' two orders
-            // before it refuses. There two full-period runs' means can sit
-            // half a period apart; a tie then lands the later run on
-            // whichever branch the floor rounds to, a whole period across
-            // the flat picture (moving the centroid with it), and the
-            // nesting decision reads that placement. Only
-            // `ShellRead::RimNesting`'s radii read the shift, numerically at
-            // `Sym`, never as an identity.
-            Some(at) => tau * ((at - mean) / tau + T::from_f64(0.5)).floor(),
-        };
-        for (u, v) in us.into_iter().zip(vs) {
-            out.push(geom_core::Point3::new(
-                (u + shift) * lever,
-                v * v_lever,
-                T::zero(),
-            ));
-        }
-    }
-    Ok(Some(out))
-}
-
-/// The centroid of several point runs, accumulated from the first
-/// point so the sum stays local to the geometry's own scale.
-fn centroid_of<T: Real>(runs: &[&[geom_core::Point3<T>]]) -> geom_core::Point3<T> {
-    let base = runs
-        .iter()
-        .find_map(|run| run.first().copied())
-        .unwrap_or(geom_core::Point3::new(T::zero(), T::zero(), T::zero()));
-    let mut sum = geom_core::Vec3::new(T::zero(), T::zero(), T::zero());
-    let mut n = 0usize;
-    for run in runs {
-        for p in *run {
-            sum = sum + (*p - base);
-            n += 1;
-        }
-    }
-    if n == 0 {
-        return base;
-    }
-    base + sum / T::integer(n)
-}
-
-/// The mean distance of a point run from `centre`.
-fn mean_radius<T: Real>(points: &[geom_core::Point3<T>], centre: geom_core::Point3<T>) -> T {
-    let mut sum = T::zero();
-    for p in points {
-        sum = sum + (*p - centre).norm();
-    }
-    sum / T::integer(points.len())
 }
 
 /// Which offset door moves a body's charts — ONE decision, read on a
@@ -4767,64 +2706,12 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
     }
 }
 
-/// Every edge on `r#loop`, in cycle order, with its stored description
-/// restated naming `live` wherever it names `dead`. `r#loop` is one an Euler door just returned; its
-/// walk and its edges are links, so a miss panics naming the record.
-#[track_caller]
-fn loop_rekeyed<T: Decide>(
-    body: &Body<T>,
-    r#loop: crate::entity::LoopKey,
-    dead: crate::geometry::SurfaceKey,
-    live: crate::geometry::SurfaceKey,
-) -> Vec<(crate::entity::EdgeKey, geom_brep::EdgeDescriptionSpec<T>)> {
-    // loop-discard: unaudited — no arm that asks the same question of the same pair is named
-    let LoopBoundary::Cycle { first } = proven(&body.loops, r#loop, EntityId::Loop).boundary else {
-        return Vec::new();
-    };
-    let mut descriptions = Vec::new();
-    for he in body.loop_walk(first).closed("loop", first) {
-        let edge = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
-        let data = body.linked_edge(edge, EntityId::HalfEdge(he), "edge");
-        let Some(curve) = data.certified() else {
-            unreachable!(
-                "{edge:?} bounds a rim face the shell op built from certified walls, and the \
-                 surgery mints no null edge"
-            )
-        };
-        descriptions.push((
-            edge,
-            crate::replace_face::remap_description(curve.restated_description(), dead, live),
-        ));
-    }
-    descriptions
-}
-
-/// Moves `face` onto the shared chart `live` with `sense`, each edge of
-/// its loop `r#loop` re-keyed from `dead` to `live` ([`loop_rekeyed`]):
-/// a restatement of stored edges, so a span refusal is the kernel's.
-pub(crate) fn rechart_rekeyed<T: Decide + crate::props::AtRestPolicy>(
-    body: &mut Body<T>,
-    (face, r#loop): (FaceKey, crate::entity::LoopKey),
-    (dead, live): (crate::geometry::SurfaceKey, crate::geometry::SurfaceKey),
-    sense: geom_brep::FaceSense,
-    tol: Tol,
-) -> Result<(), EulerOpError> {
-    let descriptions = loop_rekeyed(body, r#loop, dead, live);
-    body.rechart_restating(
-        crate::policy_lane::KernelSite::RimRechart,
-        vec![crate::attach::Rechart::shared(live, face, sense)],
-        &descriptions,
-        tol,
-    )
-    .map(drop)
-}
-
 /// **The closed-form wall-clearance gate** (module docs). Every pair of
 /// non-adjacent PLANAR faces that face each other — antiparallel
 /// outward normals, footprints overlapping in projection — must have at
 /// least `2·thickness` of material between them, or their inward
-/// offsets cross. `depth_of` is how far each goes in: `thickness`, or zero
-/// for a designated face, which is no wall.
+/// offsets cross. `depth_of` is how far each goes in: `thickness`, or what
+/// [`opening_depths`] says of a designated face, which is no wall.
 ///
 /// **Why planar only.** A plane's reach is unbounded, so the per-face
 /// collapse margins are vacuous on exactly the faces that can collide;
@@ -5311,8 +3198,8 @@ fn footprints_may_overlap<T: Decide>(
 /// docs, on where the loud cases refuse); what this read adds on an
 /// adjacent pair is a crossing away from that edge.
 ///
-/// On [`shell_open`] a designated face stays where it is and the walls run
-/// up to it, so the walls read here are the result's.
+/// On [`shell_open`] a designated face goes in as far as the walls beside
+/// it end ([`opening_depths`]), so the walls read here are the result's.
 fn moved_walls_cross<T: Decide>(
     cavity: &Body<T>,
     partition: &crate::offset_together::Scope,
@@ -5928,6 +3815,92 @@ pub(crate) fn boxes_apart<T: Decide>(a: &MovedWall<T>, b: &MovedWall<T>, band: B
         || apart(a.lo.y - b.hi.y)
         || apart(b.lo.z - a.hi.z)
         || apart(a.lo.z - b.hi.z)
+}
+
+/// **How far each designated chart goes in with the cavity**: as far as the
+/// inner edge of a wall ended square would lie behind it,
+/// `t·(n_wall · n_opened)`, at the deepest place read on its boundary with
+/// the faces that stay (each edge's ends and middle, and a round's steepest
+/// place on it), and never outward.
+///
+/// The designated face is no wall, and the cavity ends at the inner edges of
+/// the ends once the rims are cut. So the gates read the walls as the
+/// result has them: a wall stops there, and two that would cross nearer the
+/// opening do not. Beside upright walls and ones that lean outward it is
+/// `None`: the face stays put, and a tray may be as shallow as its floor is
+/// thick. So it is for a lean too small to read, whose end is then at the
+/// face within the tolerance. Where the opened face runs smoothly into a
+/// round it is `t`: the moved round no longer reaches the face where it was.
+fn opening_depths<T: Decide>(
+    body: &Body<T>,
+    solid_charts: &[(SolidKey, ChartGroups)],
+    open_faces: &[FaceKey],
+    thickness: T,
+    band: Band,
+) -> Vec<(Vec<FaceKey>, Option<T>)> {
+    let outward = |face: FaceKey, at| {
+        let view = body.proven_face(face);
+        let surface = view.expect_described();
+        // A spline has no normal at a point here: its face stays put.
+        geom_brep::is_analytic(surface)
+            .then(|| geom_brep::implicit_outward_normal(surface, view.record().sense, at).vec())
+    };
+    let opened_flat = |face: FaceKey| {
+        let surface = body.proven_face(face).expect_described();
+        matches!(surface, geom::Surface::Plane { .. })
+    };
+    let mut depths = Vec::new();
+    for (_, charts) in solid_charts {
+        for (_, group) in charts.iter() {
+            if !open_faces.contains(&group[0]) {
+                continue;
+            }
+            let mut lean = T::zero();
+            for &face in group {
+                for he in body.proven_face(face).half_edges() {
+                    let mate =
+                        body.proven_mate(he, crate::live::link(EntityId::Face(face), "cycle"));
+                    let kept = body.face_of_linked(mate.mate);
+                    if open_faces.contains(&kept) {
+                        continue;
+                    }
+                    let half = proven(&body.half_edges, he, EntityId::HalfEdge);
+                    let Some(curve) = body.proven_edge(half.edge).certified() else {
+                        continue;
+                    };
+                    let (t0, t1) = curve.params();
+                    let mid = geom_core::mid_param(t0, t1);
+                    // A round's steepest place, where its edge comes by it.
+                    let wall = body.proven_face(kept);
+                    let steepest = outward(face, curve.carrier().eval(mid))
+                        .filter(|_| opened_flat(face))
+                        .and_then(|up| {
+                            let wall = (wall.expect_described(), wall.record().sense);
+                            crate::square_end::steepest(wall, curve.carrier().eval(mid), up)
+                        })
+                        .and_then(|at| curve.carrier().param_near(at, mid))
+                        // Past an end, the edge's nearest place is the end.
+                        .map(|t| t.max(t0).min(t1));
+                    for at in [Some(t0), Some(mid), Some(t1), steepest]
+                        .into_iter()
+                        .flatten()
+                        .map(|t| curve.carrier().eval(t))
+                    {
+                        if let (Some(wall), Some(opened)) = (outward(kept, at), outward(face, at)) {
+                            lean = lean.max(wall.dot(opened));
+                        }
+                    }
+                }
+            }
+            let depth = matches!(
+                crate::offset_restate::chart_moves(thickness * lean, band),
+                Ok(true)
+            )
+            .then_some(thickness * lean);
+            depths.push((group.to_vec(), depth));
+        }
+    }
+    depths
 }
 
 /// The signed distance that moves `face` INTO the material: the
@@ -7058,72 +5031,6 @@ mod tests {
         }
     }
 
-    /// **Nesting on a curved chart is read in the chart, at any width
-    /// short of the period.** Two nested windows on a unit cylinder about
-    /// `z`, each sampled as the loop it is (along its bottom, back along
-    /// its top): the inner spans `0.8·w` and `z ∈ [0.2, 0.8]`, the outer
-    /// `w` and `z ∈ [0, 1]`, about a centre `c`. Over widths from `0.4π`
-    /// to just short of `2π`, about centres that put the windows across
-    /// `u = π` (where the raw azimuth jumps a turn) and away from it, the
-    /// inner is inside and the reverse question answers no. So is a pair
-    /// whose outer reaches further past the inner on one side than the
-    /// other. A run whose first point is on the axis has no `u`, and the
-    /// read declines rather than guessing.
-    #[test]
-    fn nesting_on_a_cylinder_is_read_in_its_chart() {
-        let band = Band::linear(Tol::witness()).unwrap();
-        let cylinder = geom::Surface::Cylinder {
-            frame: geom::Frame::new(
-                geom_core::Point3::new(0.0, 0.0, 0.0),
-                geom_core::Vec3::new(0.0, 0.0, 1.0),
-                geom_core::Vec3::new(1.0, 0.0, 0.0),
-            ),
-            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
-        };
-        let window = |u0: f64, u1: f64, z0: f64, z1: f64| -> Vec<geom_core::Point3<f64>> {
-            let at = |u: f64, z: f64| geom_core::Point3::new(u.cos(), u.sin(), z);
-            let n = 48;
-            let mut out: Vec<_> = (0..=n)
-                .map(|i| at(u0 + (u1 - u0) * f64::from(i) / f64::from(n), z0))
-                .collect();
-            out.extend((0..=n).map(|i| at(u1 - (u1 - u0) * f64::from(i) / f64::from(n), z1)));
-            out
-        };
-        let pi = core::f64::consts::PI;
-        let mut pairs = Vec::new();
-        for w in [0.4 * pi, 0.9 * pi, 1.4 * pi, 1.8 * pi, 1.95 * pi] {
-            for c in [1.0, pi, -2.5] {
-                pairs.push((
-                    window(c - 0.4 * w, c + 0.4 * w, 0.2, 0.8),
-                    window(c - 0.5 * w, c + 0.5 * w, 0.0, 1.0),
-                ));
-            }
-        }
-        for w in [2.0, 3.0, 4.0, 5.0] {
-            pairs.push((
-                window(0.5, 0.5 + w, 0.2, 0.8),
-                window(0.3, 0.7 + w, 0.0, 1.0),
-            ));
-        }
-        for (i, (inner, outer)) in pairs.iter().enumerate() {
-            assert_eq!(
-                is_inner_of_concentric_pair(&cylinder, inner, outer, band),
-                Ok(true),
-                "pair {i}: in"
-            );
-            assert_eq!(
-                is_inner_of_concentric_pair(&cylinder, outer, inner, band),
-                Ok(false),
-                "pair {i}: out"
-            );
-        }
-        let on_axis = vec![geom_core::Point3::new(0.0, 0.0, 0.5)];
-        assert!(matches!(
-            chart_read(&cylinder, &[&on_axis, &pairs[0].0], band),
-            Ok(None)
-        ));
-    }
-
     /// **The duplicate scan panics on a ring link that does not
     /// resolve**, where it stepped over it.
     #[test]
@@ -7143,28 +5050,6 @@ mod tests {
             &[&named, ROW_FOUR, OPERATORS_KEEP_LINKS],
             |b| duplicate_in_loop(b, face, &[]),
         );
-    }
-
-    /// A vertex whose orbit does not walk has no valence to answer, so
-    /// the read panics naming the walk rather than answer zero, which
-    /// the two-branch pole reading would take as "not the pole". A lone
-    /// vertex meets no edge and answers zero.
-    #[test]
-    fn valence_panics_on_a_vertex_whose_orbit_does_not_walk() {
-        let (body, halves, v) = crate::fixtures::torn_cube_closing_through_another_vertex();
-        let report = crate::surgery::tests::panic_message(std::panic::AssertUnwindSafe(|| {
-            let _ = valence(&body, v);
-        }));
-        assert!(
-            report.contains("orbit walk from") && report.contains(crate::body::WALKS_CLOSE),
-            "the torn walk: {report}"
-        );
-        let cube = crate::test_support_fixtures::declined_cube::<f64>(Tol::witness()).body;
-        let start = body.get_half_edge(halves[11]).unwrap().start;
-        assert_eq!(start, v);
-        assert_eq!(valence(&cube, v), 3, "the same vertex untorn");
-        let lone = crate::fixtures::mvfs_state();
-        assert_eq!(valence(&lone.body, lone.vertex), 0, "a lone vertex");
     }
 
     /// A torn operand is refused where the verb's operand is gated,
