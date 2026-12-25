@@ -330,9 +330,7 @@ fn a_cut_beside_a_hole_in_an_oval_wall_refuses_as_not_read() {
     }
 
     cut(&round, 1.6).expect("the round post is cut beside its pocket");
-    let err = cut(&oval, 1.6)
-        .err()
-        .expect("no lane reads the mouth's side");
+    let err = cut(&oval, 1.6).expect_err("no lane reads the mouth's side");
     assert!(
         matches!(
             err,
