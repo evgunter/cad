@@ -456,8 +456,9 @@ pub(super) fn largest<T: Decide + Bounds, B: Banded<T>>(
 ) -> Result<f64, BlendError> {
     let share = (corner / certified_lo(size)).clamp(0.0, 1.0);
     let under = ((share * f64::from(SHARES)) as u32).saturating_sub(1);
+    let read = faces(body, chains, band)?;
     let mut least = corner;
-    for sides in faces(body, chains, band)? {
+    for sides in read {
         if !sides.open(under) {
             least = least.min(sides.largest(size));
         }
@@ -486,7 +487,8 @@ pub(super) fn stay_open<T: Decide + Bounds, B: Banded<T>>(
     let decision = BlendDecision::FaceTrims;
     let mut first: Option<(f64, UnbuiltEnd)> = None;
     let mut in_band = None;
-    for sides in faces(body, chains, band)? {
+    let read = faces(body, chains, band)?;
+    for sides in read {
         let mut closes = None;
         for (edge, reading) in sides.readings(T::one()) {
             match classify_reported(BlendSite::Chain, decision, Margin::of(reading), band) {
