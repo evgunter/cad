@@ -88,7 +88,7 @@ impl Carrier {
                         axis,
                         axis.cross(bend.cross(axis)).normalize() * -1.0,
                     ),
-                    half_angle: geom::HalfAngle::fixture(alpha),
+                    slope: geom::ConeSlope::fixture_half_angle(alpha),
                 }
             }
         }

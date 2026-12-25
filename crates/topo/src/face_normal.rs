@@ -286,14 +286,12 @@ pub(crate) fn carrier_desc_on<T: Decide>(
             ring: *ring,
             outward: outward.same_sense(),
         }),
-        geom::Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        geom::Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis_unit());
             Some(CarrierDesc::Cone {
                 apex,
                 axis,
-                half_angle: half_angle.get(),
+                slope: *slope,
                 outward: outward.same_sense(),
             })
         }
@@ -529,12 +527,10 @@ pub(crate) fn face_outward_normal_or_why<T: Decide>(
                 }),
             }
         }
-        geom::Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        geom::Surface::Cone { frame, slope, .. } => {
             let axis = frame.axis_line();
             let nappe = face_nappe_or_double(body, face, band);
-            let elevation = geom_brep::cone_elevation(axis, half_angle.get(), nappe, p);
+            let elevation = geom_brep::cone_elevation(axis, *slope, nappe, p);
             let on = decide(FaceNormalRead::OnCone, Margin::of(elevation), band);
             if let Ok(Sign::Positive | Sign::Negative) = on {
                 return Err(NormalAtError::OffSurface);
@@ -542,7 +538,7 @@ pub(crate) fn face_outward_normal_or_why<T: Decide>(
             cone_axis_clearance(axis, p, band)?;
             match on {
                 Ok(_) => Ok(Ok(OutwardNormal::from_chart(
-                    geom_brep::cone_gradient(axis, half_angle.get(), nappe, p),
+                    geom_brep::cone_gradient(axis, *slope, nappe, p),
                     f.sense(),
                 ))),
                 Err(diag) => Err(NormalAtError::Escalated {
@@ -1184,7 +1180,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, axis_sign),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(alpha),
+            slope: geom::ConeSlope::fixture_half_angle(alpha),
         };
         body.lifting_rechart_refusals_for_tests(|body| {
             body.set_face_surfaces_describing(
@@ -1377,7 +1373,7 @@ mod tests {
             .unwrap();
         let (body, face) = face_on(geom::Surface::Cone {
             frame: geom::Frame::new(corner, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
-            half_angle: geom::HalfAngle::fixture(ALPHA),
+            slope: geom::ConeSlope::fixture_half_angle(ALPHA),
         });
         for z in [0.7, -0.7] {
             let (p, chart) = on_wall(0.4, z);

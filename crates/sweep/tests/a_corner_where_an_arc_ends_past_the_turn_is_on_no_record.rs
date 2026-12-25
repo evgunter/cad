@@ -30,10 +30,7 @@ fn lens<T: Decide + topo::AtRestPolicy>(depth: T, [u, v]: [Vec3<f64>; 2], tol: T
     let profile = Profile::new(plane, vec![bulge_loop(verts)])
         .validate(tol)
         .unwrap();
-    let extrusion = Extrusion::Distance {
-        depth,
-        side: ExtrudeSide::Along,
-    };
+    let extrusion = Extrusion::straight(depth, ExtrudeSide::Along);
     extrude(&profile, extrusion, tol).unwrap().body.into_body()
 }
 

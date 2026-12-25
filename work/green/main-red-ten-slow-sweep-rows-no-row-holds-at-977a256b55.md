@@ -17,7 +17,6 @@ SCALAR's orchestrator read this far and no further than each panic.
 
 | row (`crates/sweep/tests/`) | red at | what it says |
 |---|---|---|
-| `a_vertex_beside_a_lofted_wall_joins::a_barrel_bossed_at_its_rim_and_shaved_is_the_barrel_again` (`:68`) | default, least | "the boss shaves off: `JoinCarrierUnsupported { edge: 30v5, carrier: Nurbs, closed: false }`" |
 | `self_intersection_proves_injectivity::a_section_seam_is_chosen_without_refusing_at_interval` (`:12103`) | least | the pencil's cut toward −π/4 at `Interval`: `LoopSelfMeetingUndecided`, `CoplanarSubSide` undecided over ±4.32e-12 |
 | `contact_edge_must_carry::a_flat_and_a_tiny_corner_ball_are_told_apart_past_the_depth_floor` (`:667`) | least | `Uncertified { arm: Departure, spent: Some(40) }` |
 | `a_ball_and_rod_boolean_reads_what_its_doors_keep::the_unit_ball_and_the_rod_read_what_their_doors_keep` (`:115`) | 1e-6 | a pinned count: `SpanCuts { spans: 1256, again: 440 }` |
@@ -29,10 +28,5 @@ SCALAR's orchestrator read this far and no further than each panic.
 
 - The ball through a conical hole's apex was the tenth: its row was out of
   date, and PR 11082 mended it.
-- The first is a refusal where a plain barrel came back, at the default ε. It
-  is red with the same message on main at `229dae4d8a`, `d91aac83bb`,
-  `232fb375b9` and `6eef550e4d`, so PR 10934 did not make it. The boss
-  unites; it is the subtraction that takes it off again that refuses. Not
-  bisected. `work/splice/joining-a-spline-carrier-is-unbuilt.md` holds the
-  refusal. PR 11058 brings a row for this test alone; when that is on main,
-  this line of the table goes.
+- `a_barrel_bossed_at_its_rim_and_shaved_is_the_barrel_again` has a row of
+  its own: `main-red-a-barrel-bossed-at-its-rim-refuses-its-spline-join`.
