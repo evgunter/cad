@@ -308,6 +308,8 @@ mod a_rim_covering_part_of_its_row_re_mints_the_rows_arc;
 mod a_rim_cut_in_two_on_a_turned_sphere;
 #[path = "a_rim_in_a_face_beside_a_resting_ridge.rs"]
 mod a_rim_in_a_face_beside_a_resting_ridge;
+#[path = "a_rim_notch_in_a_lofted_wall_holds_its_volume.rs"]
+mod a_rim_notch_in_a_lofted_wall_holds_its_volume;
 #[path = "a_ring_on_a_cone_face.rs"]
 mod a_ring_on_a_cone_face;
 #[path = "a_ring_on_a_sphere_face.rs"]
@@ -318,6 +320,8 @@ mod a_rod_crossing_a_cones_side_at_a_tangency;
 mod a_rod_down_the_donuts_tube_answers_its_chord_integral;
 #[path = "a_rod_unions_with_what_ends_on_its_rim.rs"]
 mod a_rod_unions_with_what_ends_on_its_rim;
+#[path = "a_ruled_edge_in_another_solids_face.rs"]
+mod a_ruled_edge_in_another_solids_face;
 #[path = "a_ruling_lying_on_a_wall.rs"]
 mod a_ruling_lying_on_a_wall;
 #[path = "a_ruling_through_a_box_corner_edge.rs"]
@@ -470,6 +474,8 @@ mod band_mixed_corner_odd_plus_one;
 mod band_mixed_corner_reach;
 #[path = "band_mixed_rim_shared_supports.rs"]
 mod band_mixed_rim_shared_supports;
+#[path = "band_round_turn.rs"]
+mod band_round_turn;
 #[path = "band_subdivided_side_walls.rs"]
 mod band_subdivided_side_walls;
 #[path = "bisector_lane_stubs.rs"]
