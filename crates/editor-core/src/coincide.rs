@@ -257,10 +257,21 @@ impl NamedCoincidence {
 pub(crate) const ROW_CELL_NOT_IN_TABLE: &str =
     "a coincidence row names a cell its input's table does not name";
 
+/// `cell`'s name in `table`, the names of one body: an output's own table
+/// holds that output's body at index 0, whichever output it is.
+pub(crate) fn cell_name(table: &NameTable, cell: topo::Cell) -> Option<&StableName> {
+    let key = match cell {
+        topo::Cell::Vertex(v) => EntityKey::Vertex(v),
+        topo::Cell::Edge(e) => EntityKey::Edge(e),
+        topo::Cell::Face(f) => EntityKey::Face(f),
+    };
+    table.name_of(&EntityRef { body: 0, key })
+}
+
 /// **The touches a door's gate recorded of the cells it made**
 /// ([`topo::MadeRead::rows`]), each cell named as the door's output reads
-/// it: `output`, whose body is output body `body` of `table`. The cells are
-/// the door's own, so no input of it names them.
+/// it: `output`, whose own table is `table`. The cells are the door's own,
+/// so no input of it names them.
 ///
 /// # Errors
 ///
@@ -268,19 +279,15 @@ pub(crate) const ROW_CELL_NOT_IN_TABLE: &str =
 /// `table` does not name.
 pub(crate) fn name_made(
     rows: Vec<topo::OwnRow>,
-    (output, body, table): (crate::VarId, u32, &NameTable),
+    output: crate::VarId,
+    table: &NameTable,
 ) -> Result<Vec<NamedCoincidence>, NamingError> {
     rows.into_iter()
         .map(|row| {
             let cells = row
                 .every_cell()
                 .map(|cell| {
-                    let key = match cell {
-                        topo::Cell::Vertex(v) => EntityKey::Vertex(v),
-                        topo::Cell::Edge(e) => EntityKey::Edge(e),
-                        topo::Cell::Face(f) => EntityKey::Face(f),
-                    };
-                    let name = table.name_of(&EntityRef { body, key }).cloned();
+                    let name = cell_name(table, cell).cloned();
                     name.map(|name| NamedCell::Entity {
                         input: output,
                         name,

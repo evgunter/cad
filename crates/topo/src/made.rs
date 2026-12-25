@@ -16,7 +16,7 @@ use geom_core::Real;
 // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
 use crate::Cell;
 use crate::body::Body;
-use crate::entity::{FaceKey, SolidKey};
+use crate::entity::{EntityId, FaceKey, SolidKey};
 use crate::lineage::{Fate, Lineage, SourceGeometry};
 use crate::validate::ValidationError;
 
@@ -62,12 +62,21 @@ pub type SolidDescent = BTreeMap<SolidKey, BTreeSet<SolidKey>>;
 
 /// **The cells of a result its door made.**
 ///
-/// A cell is *carried* where it lies within one cell of the operand: an
-/// image that holds that cell unmoved, a copy of it included, or a piece of
-/// a divided cell on that cell's carrier. What two carried cells do to each
-/// other, the operand's cells already did, so no gate reads that pair
-/// again. Every other cell is *made*: one the
-/// door minted, moved, or grew by a merge.
+/// A cell is *carried* only where the door left both the cell and the
+/// material round it as they were. What two carried cells do to each other,
+/// the operand's cells already did, so no gate reads that pair again. Every
+/// other cell is *made*:
+///
+/// - **the cell**: an image is carried where it holds one cell of the
+///   operand unmoved, a copy of it included, or is a piece of a divided
+///   cell on that cell's carrier. One the door minted, moved, or grew by a
+///   merge is made;
+/// - **the material round it**: a face has material on one side, which its
+///   sense says. An edge or a vertex has it between the faces round it, so
+///   it is carried where those faces are carried and are the images of the
+///   faces that were round it. An operand edge lying on a cut keeps its
+///   place and loses part of its material, so each copy of it is made: two
+///   pieces that overlapped along it may only touch there now.
 ///
 /// A cell read as made that was carried costs a reading; the other way
 /// about loses a meeting. So a cell the lineage does not show to be
@@ -86,27 +95,62 @@ impl MadeCells {
         // where it was, copies of it included, as the record carry relies
         // on ([`Lineage::from_source`]).
         let kept = lineage.source().is_none();
-        let mut carried = BTreeSet::new();
-        for cell in cells(operand) {
+        // The images of `cell` that are where it was.
+        let unmoved = |cell: Cell| -> Vec<Cell> {
             match lineage.fate(cell) {
-                Fate::Held(by) => carried.extend(
-                    by.cells()
-                        .iter()
-                        .map(|&image| lineage.joined(image))
-                        .filter(|&image| kept || source.holds_as(cell, image, result)),
-                ),
-                Fate::Divided(division) => carried.extend(
-                    division
-                        .pieces
-                        .iter()
-                        .map(|&piece| lineage.joined(piece))
-                        .filter(|&piece| kept || source.on_carrier_of(cell, piece, result)),
-                ),
-                Fate::Removed => {}
+                Fate::Held(by) => by
+                    .cells()
+                    .iter()
+                    .map(|&image| lineage.joined(image))
+                    .filter(|&image| kept || source.holds_as(cell, image, result))
+                    .collect(),
+                Fate::Divided(division) => division
+                    .pieces
+                    .iter()
+                    .map(|&piece| lineage.joined(piece))
+                    .filter(|&piece| kept || source.on_carrier_of(cell, piece, result))
+                    .collect(),
+                Fate::Removed => Vec::new(),
             }
-        }
-        for grown in lineage.grown() {
-            carried.remove(&grown);
+        };
+        let grown: BTreeSet<Cell> = lineage.grown().collect();
+        let faces: BTreeMap<FaceKey, BTreeSet<FaceKey>> = operand
+            .faces()
+            .map(|(f, _)| {
+                let images = unmoved(Cell::Face(f)).into_iter();
+                let images = images.filter(|image| !grown.contains(image));
+                let faces = images.filter_map(|image| match image {
+                    Cell::Face(g) => Some(g),
+                    Cell::Vertex(_) | Cell::Edge(_) => None,
+                });
+                (f, faces.collect())
+            })
+            .collect();
+        let mut carried: BTreeSet<Cell> =
+            faces.values().flatten().copied().map(Cell::Face).collect();
+        // Whether the faces round `image` are the images of those round
+        // `cell`, each carried.
+        let material_kept = |cell: Cell, image: Cell| -> bool {
+            let (Some(before), Some(after)) =
+                (faces_round(operand, cell), faces_round(result, image))
+            else {
+                return false;
+            };
+            let mut theirs = BTreeSet::new();
+            for images in before.iter().map(|f| faces.get(f)) {
+                match images {
+                    Some(images) if !images.is_disjoint(&after) => theirs.extend(images),
+                    _ => return false,
+                }
+            }
+            after.is_subset(&theirs)
+        };
+        for cell in bounding_cells(operand) {
+            carried.extend(
+                unmoved(cell)
+                    .into_iter()
+                    .filter(|&image| material_kept(cell, image)),
+            );
         }
         let origins = FaceOrigins::of(
             operand
@@ -132,6 +176,27 @@ impl MadeCells {
         &self.descent
     }
 
+    /// **A finding for each solid of the result whose descent does not
+    /// read**, against each other solid: no pair of its cells is read
+    /// ([`Self::reads`]), and the door says so.
+    pub(crate) fn undescended(&self) -> Vec<ValidationError> {
+        let solids = || self.descent.iter();
+        solids()
+            .filter(|(_, from)| from.is_empty())
+            .flat_map(|(&a, _)| {
+                solids()
+                    .filter(move |&(&b, from)| b != a && (!from.is_empty() || a < b))
+                    .map(move |(&b, _)| ValidationError::CensusUndecidable {
+                        a: EntityId::Solid(a),
+                        b: EntityId::Solid(b),
+                        what: UNDESCENDED,
+                        fault: None,
+                        reason: crate::census::Undecidable::MayOverlap,
+                    })
+            })
+            .collect()
+    }
+
     /// Whether the door made `cell`.
     pub(crate) fn made(&self, cell: Cell) -> bool {
         !self.carried.contains(&cell)
@@ -141,8 +206,8 @@ impl MadeCells {
     /// solid it is of: at least one cell of them made, of two solids that
     /// descend from different solids of the operand. What the parts of one
     /// operand solid do to each other is that solid's own, which this gate
-    /// does not ask; nor does it ask of a solid whose descent does not
-    /// read.
+    /// does not ask. A solid whose descent does not read is read against
+    /// nothing, and said so ([`Self::undescended`]).
     pub(crate) fn reads(
         &self,
         (x, of_x): (Cell, Option<SolidKey>),
@@ -155,12 +220,35 @@ impl MadeCells {
     }
 }
 
-/// Every vertex, edge and face of `body`.
-fn cells<T: Real>(body: &Body<T>) -> impl Iterator<Item = Cell> + '_ {
+/// What a door says of a solid none of whose faces its lineage traces to
+/// the operand ([`MadeCells::undescended`]).
+const UNDESCENDED: &str = "none of the first one's faces is traced to a solid that the operation \
+    was given, so what the operation made of it was not read against the second. There is no way \
+    through yet for this shape";
+
+/// Every vertex and edge of `body`: the cells whose material lies between
+/// faces.
+fn bounding_cells<T: Real>(body: &Body<T>) -> impl Iterator<Item = Cell> + '_ {
     body.vertices()
         .map(|(v, _)| Cell::Vertex(v))
         .chain(body.edges().map(|(e, _)| Cell::Edge(e)))
-        .chain(body.faces().map(|(f, _)| Cell::Face(f)))
+}
+
+/// The faces round `cell`, an edge or a vertex of `body`; `None` where the
+/// body does not read there, and for a face or a vertex with none.
+fn faces_round<T: Real>(body: &Body<T>, cell: Cell) -> Option<BTreeSet<FaceKey>> {
+    let faces: BTreeSet<FaceKey> = match cell {
+        Cell::Vertex(v) => body.faces_of_vertex(v)?.into_iter().collect(),
+        Cell::Edge(e) => {
+            let edge = body.get_edge(e)?;
+            [edge.he_plus, edge.he_minus]
+                .into_iter()
+                .map(|he| body.face_of_half_edge(he))
+                .collect::<Option<_>>()?
+        }
+        Cell::Face(_) => return None,
+    };
+    (!faces.is_empty()).then_some(faces)
 }
 
 /// **What a door's gate decided of the cells the door made, against the
@@ -199,7 +287,7 @@ impl Made {
     ///
     /// Where `rows_before` is past `u32`, which numbers a door's rows.
     #[must_use]
-    pub fn of<T: Real>(
+    pub(crate) fn of<T: Real>(
         operand: &Body<T>,
         lineage: &Lineage,
         result: &Body<T>,
@@ -224,4 +312,132 @@ pub struct FinishedMade<T: crate::AtRestPolicy> {
     pub body: T::Finished,
     /// What the gate decided of the made cells.
     pub read: MadeRead,
+}
+
+#[cfg(test)]
+mod rows {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+    use super::MadeCells;
+    use crate::lineage::{Fate, Holders, Lineage, SourceGeometry};
+    use crate::test_support::brick;
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+    use crate::Cell;
+    use crate::{Body, FaceKey, SolidKey};
+    use geom_core::Tol;
+
+    /// Bricks one unit wide, 3 apart along x, as solids of one body.
+    fn bricks(n: u32) -> (Body<f64>, Vec<SolidKey>) {
+        let at = |k: u32| {
+            let x = 3.0 * f64::from(k);
+            brick::<f64>((x, x + 1.0), (0.0, 1.0), (0.0, 1.0), Tol::witness())
+        };
+        let mut body = at(0);
+        for k in 1..n {
+            crate::graft_disjoint_all_keyed(&mut body, &at(k)).unwrap();
+        }
+        let solids = body.solids().map(|(s, _)| s).collect();
+        (body, solids)
+    }
+
+    /// The first faces of the solids `a` and `b`.
+    fn a_face_of_each(body: &Body<f64>, [a, b]: [SolidKey; 2]) -> [FaceKey; 2] {
+        [a, b].map(|s| body.faces_of_solid(s).unwrap()[0])
+    }
+
+    /// `lineage` with face `f` held by face `g`.
+    fn held_by(lineage: Lineage, f: FaceKey, g: FaceKey) -> Lineage {
+        let by = Holders::of([Cell::Face(g)]).unwrap();
+        lineage.with(Cell::Face(f), Fate::Held(by)).unwrap()
+    }
+
+    /// **An image is carried where it holds its cell unmoved.** One op says
+    /// a face of the first brick is held by a face of a brick that is new in
+    /// its result: with its operand's geometry to read against, the image is
+    /// elsewhere and is made. An op that hands none kept every cell in
+    /// place, so its word is taken. Red where any held image is carried.
+    #[test]
+    fn a_moved_image_is_made() {
+        let (operand, _) = bricks(2);
+        let (result, solids) = bricks(3);
+        let [f, g] = a_face_of_each(&result, [solids[0], solids[2]]);
+        let told = held_by(Lineage::new(), f, g);
+        assert!(!MadeCells::of(&operand, &told, &result).made(Cell::Face(g)));
+        let read = told.from_source(SourceGeometry::of(&operand));
+        assert!(MadeCells::of(&operand, &read, &result).made(Cell::Face(g)));
+    }
+
+    /// **A face a merge grew is made**, and so is every edge and vertex
+    /// round it; the cells away from it are carried.
+    #[test]
+    fn a_grown_face_and_the_cells_round_it_are_made() {
+        let (body, solids) = bricks(2);
+        let faces = body.faces_of_solid(solids[0]).unwrap();
+        let grown = faces[0];
+        let taken = a_face_of_each(&body, [solids[1], solids[1]])[0];
+        let lineage = Lineage::new().through_merges([(Cell::Face(taken), Cell::Face(grown))]);
+        let made = MadeCells::of(&body, &lineage, &body);
+        assert!(made.made(Cell::Face(grown)));
+        for &f in &faces[1..] {
+            assert!(!made.made(Cell::Face(f)));
+        }
+        let round = |v| body.faces_of_vertex(v).unwrap();
+        let of_first = body.vertices().map(|(v, _)| v);
+        let of_first: Vec<_> = of_first
+            .filter(|&v| round(v).iter().any(|f| faces.contains(f)))
+            .collect();
+        assert_eq!(of_first.len(), 8);
+        for v in of_first {
+            assert_eq!(made.made(Cell::Vertex(v)), round(v).contains(&grown));
+        }
+    }
+
+    /// **A gate reads a made cell against the operand's other pieces, and
+    /// not against another part of its own**: three bricks, the third a part
+    /// of the first. Red where the parts of one solid are read against each
+    /// other, or a pair of carried cells is.
+    #[test]
+    fn the_parts_of_one_piece_are_not_read_against_each_other() {
+        let (operand, _) = bricks(2);
+        let (result, solids) = bricks(3);
+        let [f, part] = a_face_of_each(&result, [solids[0], solids[2]]);
+        let other = result.faces_of_solid(solids[1]).unwrap()[0];
+        let lineage = held_by(Lineage::new(), f, part).from_source(SourceGeometry::of(&operand));
+        let made = MadeCells::of(&operand, &lineage, &result);
+        let of = |f| (Cell::Face(f), result.solid_of_face(f));
+        assert!(made.made(Cell::Face(part)));
+        let kept = result.faces_of_solid(solids[0]).unwrap()[1];
+        assert!(!made.reads(of(part), of(kept)), "a part of the same piece");
+        assert!(
+            made.reads(of(part), of(other)),
+            "a made cell and another piece"
+        );
+        assert!(!made.reads(of(kept), of(other)), "two carried cells");
+        assert!(made.undescended().is_empty());
+    }
+
+    /// **A solid no face of which traces to the operand is said**, once
+    /// against each other solid, since none of its pairs is read.
+    #[test]
+    fn a_solid_of_no_descent_is_said_against_each_other_one() {
+        let (operand, _) = bricks(2);
+        let (result, solids) = bricks(4);
+        let made = MadeCells::of(&operand, &Lineage::new(), &result);
+        let new = result.faces_of_solid(solids[2]).unwrap()[0];
+        let old = result.faces_of_solid(solids[0]).unwrap()[0];
+        let of = |f| (Cell::Face(f), result.solid_of_face(f));
+        assert!(!made.reads(of(new), of(old)));
+        let mut said: Vec<_> = made
+            .undescended()
+            .iter()
+            .map(|finding| crate::census_uncleared_solids(&result, finding).unwrap())
+            .map(|(a, b)| (a.min(b), a.max(b)))
+            .collect();
+        said.sort_unstable();
+        let mut want: Vec<_> = [(0, 2), (0, 3), (1, 2), (1, 3), (2, 3)]
+            .map(|(a, b): (usize, usize)| (solids[a], solids[b]))
+            .map(|(a, b)| (a.min(b), a.max(b)))
+            .to_vec();
+        want.sort_unstable();
+        assert_eq!(said, want);
+    }
 }

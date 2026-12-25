@@ -214,11 +214,8 @@ impl<T: topo::AtRestPolicy + Decide> OpOut<T> {
             rows.extend(
                 crate::coincide::name_made(
                     read.rows,
-                    (
-                        output,
-                        u32::from(port),
-                        self.outputs[usize::from(port)].table(),
-                    ),
+                    output,
+                    self.outputs[usize::from(port)].table(),
                 )
                 .map_err(NodeErrorKind::Naming)?,
             );
@@ -3158,9 +3155,7 @@ fn wire_blend<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
 
 /// **The groups of what a door that reads the cells it made hands back**
 /// ([`super::framed::groups_past`]): `read` what its gate read, `operand`
-/// its operand, which `value` holds. A `⊔`'s solids, whose every meeting
-/// its door decided, are each a group; those of an operand no door spoke of
-/// are one.
+/// its operand, which `value` holds.
 fn grouped_past<T: topo::AtRestPolicy + Decide>(
     value: &super::NodeValue<T>,
     operand: &super::Framed<T>,
@@ -3169,21 +3164,8 @@ fn grouped_past<T: topo::AtRestPolicy + Decide>(
     if read.descent.is_empty() {
         return None;
     }
-    let each: super::framed::SolidGroups = operand
-        .body()
-        .solids()
-        .map(|(solid, _)| solid)
-        .zip(0..)
-        .collect();
-    let groups = if value.carry.censused {
-        Some(&each)
-    } else {
-        operand.groups().map(Arc::as_ref)
-    };
-    super::framed::groups_past(&read.descent, |solid| {
-        groups.and_then(|g| g.get(&solid)).copied().unwrap_or(0)
-    })
-    .map(Arc::new)
+    let decided = super::DecidedPairs::of(value.carry.censused, operand);
+    super::framed::groups_past(&read.descent, &decided).map(Arc::new)
 }
 
 /// **The shell's lowering**: read the open faces in designation order,

@@ -13809,9 +13809,10 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             body,
             records,
             |records| {
-                crate::census::census_of_made(body, (records, confirmed), band, region, cells)
+                crate::census::census_of_made(body, (records, confirmed), band, tol, region, cells)
             },
             &|solid| solids.get(&solid).copied(),
+            band,
         );
         // The census numbers its rows from 0, and the door lists them past
         // its own.
@@ -13822,7 +13823,9 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
                 carried @ crate::Backing::Carried { .. } => vec![carried],
             })
             .unwrap_or_else(|k| unreachable!("record {k} cites a row, renumbered"));
-        if !recorded.findings.is_empty() {
+        let mut unread = recorded.findings;
+        unread.extend(cells.undescended());
+        if !unread.is_empty() {
             finished.bar = Bar::Tier3;
         } else if confirmed == 0 && !minted.is_empty() {
             finished.bar = Bar::Tier3Prime;
@@ -13832,7 +13835,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             body: finished,
             read: crate::MadeRead {
                 rows: recorded.rows,
-                unread: recorded.findings,
+                unread,
                 descent: cells.descent().clone(),
             },
         })

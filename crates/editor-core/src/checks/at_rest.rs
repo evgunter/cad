@@ -1969,12 +1969,7 @@ fn arrival_cell(
     read: VarId,
     cell: topo::Cell,
 ) -> Option<crate::coincide::NamedCell> {
-    let key = match cell {
-        topo::Cell::Face(f) => EntityKey::Face(f),
-        topo::Cell::Edge(e) => EntityKey::Edge(e),
-        topo::Cell::Vertex(v) => EntityKey::Vertex(v),
-    };
-    let name = names.name_of(&EntityRef { body: 0, key })?;
+    let name = crate::coincide::cell_name(names, cell)?;
     let name = keyed_by(name, read).unwrap_or(name).clone();
     Some(crate::coincide::NamedCell::Entity { input: read, name })
 }

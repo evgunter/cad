@@ -83,6 +83,8 @@ mod a_check_carries_the_assertion_that_quiets_it;
 mod a_containment_ray_set_aside_over_a_box_leaves_no_record;
 #[path = "a_document_sweeps_along_its_path.rs"]
 mod a_document_sweeps_along_its_path;
+#[path = "a_door_reads_what_it_made.rs"]
+mod a_door_reads_what_it_made;
 #[path = "a_driven_leaf_holds_its_members_wall_normals.rs"]
 mod a_driven_leaf_holds_its_members_wall_normals;
 #[path = "a_dual_builds_gate_refuses_where_its_record_does.rs"]

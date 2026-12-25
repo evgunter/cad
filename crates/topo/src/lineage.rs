@@ -324,15 +324,11 @@ impl Lineage {
         self.glues
     }
 
-    /// The cells the op's merges and joins took others into, each read
-    /// through its joins: each grew past the cell it was.
+    /// The faces the op's merges took others into: each grew past the face
+    /// it was. An edge a join grew needs no such list, since an edge that
+    /// took in part of what the op made bounds a face the op made.
     pub(crate) fn grown(&self) -> impl Iterator<Item = Cell> + '_ {
-        let joins = self.joins.iter().map(|join| Cell::Edge(join.kept));
-        self.merged
-            .values()
-            .copied()
-            .chain(joins)
-            .map(|by| self.joined(by))
+        self.merged.values().map(|&by| self.joined(by))
     }
 
     /// `cell`'s fate: its row, else held by itself.
