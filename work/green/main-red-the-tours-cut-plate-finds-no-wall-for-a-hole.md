@@ -16,8 +16,10 @@ anything: `demos/tour/src/plate.rs`'s `author` asks for each hole's cylindrical 
 - The document evaluates there: the node asked (the cut that bores the holes) has no error. The plain
   plate's two holes, asked the same way in the study and in its plate, are found.
 - So `cut_plate` cannot be written at all, and whatever else reads it is red or unread too.
-- Run alone, default ε,. Not bisected. Found verifying PR 11199, whose branch
-  panics at the same place.
+- Seen by the row run alone, local, default ε. Last seen green in the nightly run 51731502766, on
+  `977a256b551` (2026-12-25). The merges between the two are not bisected.
+- Found verifying PR 11199, whose branch panics at the same place. With the cut plate left out, the tour's
+  other documents (the study, its plate, the chain) record alike there.
 
 **Done** when the cut plate is written and its lanes compared, with the merge that emptied the selection
 named.
