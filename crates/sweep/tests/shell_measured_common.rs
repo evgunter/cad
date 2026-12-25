@@ -1,5 +1,7 @@
 //! What the rows that shell a part and hold it to a volume share.
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use geom_core::Tol;
 use topo::{AtRestBody, Body, FaceKey};
 
