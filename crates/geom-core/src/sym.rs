@@ -2163,10 +2163,12 @@ impl SymRules {
 /// mask can shut (A0 only), so a masked attempt would re-walk it to the
 /// same answer. A wider-ring attempt could reach past a freeze the
 /// first plain walk hit; what the early walk leaves of that reach is
-/// unmeasured. The top-residual rung is IN, because its residual is the plain form — unchanged on
-/// every attempt — and what an attempt changes there is only the rules
-/// the reduction applies and the ring it runs at, so a zero it reaches
-/// is a theorem exactly as the first attempt's would be.
+/// unmeasured. The top-residual rung is IN for a mask, because its residual
+/// is the plain form — unchanged on every attempt — and what an attempt
+/// changes there is only the rules the reduction applies, so a zero it
+/// reaches is a theorem exactly as the first attempt's would be. The
+/// wider-ring attempt leaves it out: no ask is known that it proves there
+/// and its early walk does not.
 ///
 /// **A wider ring is asked only what the bound stopped.** Its rules are the
 /// first attempt's, so work that the coefficient bound stopped nowhere
@@ -5435,9 +5437,7 @@ fn ladder(sess: &mut Session, id: SymId, path: Path) -> Option<(Rung, u8)> {
         return Some((Rung::Plain, 0));
     }
     let first = (sess.rules, rational::COEFF_BITS);
-    // Whether the ring's bound stopped the first attempt's top residual.
-    let mut top_stopped = false;
-    if let Some(rung) = rungs(sess, id, &plain, 0, first, path, &mut top_stopped) {
+    if let Some(rung) = rungs(sess, id, &plain, 0, first, path) {
         return Some((rung, 0));
     }
     for (attempt, rules, bits) in sess.retry.attempts(sess.rules) {
@@ -5459,15 +5459,7 @@ fn ladder(sess: &mut Session, id: SymId, path: Path) -> Option<(Rung, u8)> {
             }
             continue;
         }
-        if let Some(rung) = rungs(
-            sess,
-            id,
-            &plain,
-            attempt,
-            (rules, bits),
-            path,
-            &mut top_stopped,
-        ) {
+        if let Some(rung) = rungs(sess, id, &plain, attempt, (rules, bits), path) {
             sess.node.counts.retried += 1;
             return Some((rung, attempt));
         }
@@ -5489,7 +5481,6 @@ fn rungs(
     attempt: u8,
     (rules, bits): (SymRules, u64),
     path: Path,
-    top_stopped: &mut bool,
 ) -> Option<Rung> {
     // **An attempt at a wider ring asks a rung only where the bound
     // stopped that rung's work on the first attempt.** Its rules are the
@@ -5505,21 +5496,19 @@ fn rungs(
     }
     // Rules A and B over the residual, once. The residual is the PLAIN
     // form on every attempt — the plain rung is never retried — but the
-    // reduction runs under the attempt's rules and at its ring bound, so
-    // a retry can close here what the first attempt's ring refused.
-    if (rules.sqrt_square || rules.pythagoras) && (!wider || *top_stopped) {
-        let before = form::Mark::now();
+    // reduction runs under the attempt's rules, so a kept-atom attempt can
+    // close here what the first did not. An attempt at a wider ring leaves
+    // it out: its early walk applies the same two rules from the leaves up,
+    // where the plain form holds what the narrower ring froze, and no ask
+    // is known that this rung proves there and the walk does not.
+    if (rules.sqrt_square || rules.pythagoras) && !wider {
         #[cfg(feature = "sym-profile-testing")]
         let t0 = profile::clock();
         let reduced = rational::with_coeff_bound(bits, || {
-            let budget = attempt_budget(sess.budget, bits);
-            algebra::reduce(plain, rules, form::Cx::plain(budget), &sess.atoms)
+            algebra::reduce(plain, rules, form::Cx::plain(sess.budget), &sess.atoms)
         });
         #[cfg(feature = "sym-profile-testing")]
         profile::reduce_top_done(t0);
-        if attempt == 0 {
-            *top_stopped = before.lost().stopped;
-        }
         if reduced.as_ref().is_some_and(|f| f.is_zero()) {
             return Some(Rung::Top);
         }
