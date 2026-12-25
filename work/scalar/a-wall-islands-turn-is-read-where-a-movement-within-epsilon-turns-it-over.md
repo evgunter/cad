@@ -57,3 +57,5 @@ at any of them, half with ε = 1.37e-12 in the place of 1e-12.
 closing laid through the run's end the wall row is red at all 200, with the area
 held against its sign alone both rows are at all 200, and with a point believed a
 tenth farther off than it stands the wall row is at 77 and the planar one at 193.
+Under the first fault 16 of the 200 are a movement's, and the others are the turn
+read the wrong way at once.
