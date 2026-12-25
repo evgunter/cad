@@ -514,6 +514,9 @@ fn arm<T: ScalarLanes>(
     band: Band,
 ) -> Result<Pose<T>, Undecided<T, PoseRefusal>> {
     let carrier = span.carrier();
+    if let Some(margin) = lying(span, surface, way, band) {
+        return Ok(Pose::Lies(margin));
+    }
     let read = if way.implemented {
         match way.door {
             Door::PlaneCrossing => plane(span, surface, band),
@@ -537,6 +540,56 @@ fn arm<T: ScalarLanes>(
         window: window.unwrap_or_else(|| super::ascending(span.params())),
         why,
     })
+}
+
+/// **Whether the span is on the surface from end to end** (C5), asked of the
+/// span before any reading of its carrier: a carrier that crosses the surface
+/// may hold a span that never leaves the band, and what the carrier's class
+/// says of its roots excludes nothing there.
+///
+/// One point decided off the surface answers no: an end, or the span's middle,
+/// which clears most spans at once. With both ends on it, the within-band
+/// reader says ([`within`]). On a surface that reads no end of this carrier (a
+/// conic on a cone) the reader is asked alone, whose measured miss is as quick.
+///
+/// A line on a plane is asked at its two ends by the plane's own arm
+/// ([`plane_line`]), which are its whole answer.
+///
+/// `None` hands on to the arm's rungs. Where nothing decides the span off, what
+/// was left undecided stays on the record: a member of a box may lie on the
+/// surface, and the rungs' answer is not that one's.
+fn lying<T: ScalarLanes>(
+    span: &Span<'_, T>,
+    surface: &geom::Surface<T>,
+    way: Route,
+    band: Band,
+) -> Option<MarginDiag> {
+    use super::carrier_distance::{RunReading, end_reading};
+    let carrier = span.carrier();
+    let on_a_plane = matches!(carrier, geom::Curve3::Line(_)) && way.door == Door::PlaneCrossing;
+    if !way.implemented || on_a_plane || !crate::edge_nurbs::is_analytic(surface) {
+        return None;
+    }
+    let (t0, t1) = span.params();
+    let read = k_stats::step(
+        "a point of the span is decided off the surface, so no member lies on it",
+        || {
+            let mut ends_on = true;
+            for (t, end) in [(t0, true), (t1, true), (geom::mid_param(t0, t1), false)] {
+                match end_reading(surface, carrier, t, band) {
+                    RunReading::Off => return Some(None),
+                    RunReading::On | RunReading::Unread => {}
+                    RunReading::EndInGap(_) | RunReading::Uncertified(_) => ends_on &= !end,
+                }
+            }
+            if !ends_on {
+                return None;
+            }
+            within(span, surface, band).ok()
+        },
+        |read| matches!(read, Some(None)),
+    );
+    read.flatten()
 }
 
 /// The end rule's run, read on the arm's surface ([`reaches`]): whether
