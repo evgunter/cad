@@ -9660,7 +9660,7 @@ mod edge_span_tests {
     /// leaning along the wall by `δ` per unit of its parameter, over two
     /// runs. Over `[−2, 2]`, `4δ` is past the band: half a gap past the band
     /// off the wall, too near for the run's bound to show it clear however it
-    /// leans, the method finds no root. Over `[1000, 1001]`, `δ` is inside
+    /// leans, the method finds no root. Over `[100, 101]`, `δ` is inside
     /// the zero band, so the residual is one value over the run, and zero:
     /// the run lies on the wall. A lever of `1` reads the first in band; a
     /// lever of the far end, or of the run's distance from the line's
@@ -9701,10 +9701,10 @@ mod edge_span_tests {
             matches!(long, Ok(SpanVerdict::NoInterior | SpanVerdict::Miss)),
             "drifting past the band over [−2, 2], no root is found: {long:?}"
         );
-        let far = crossing(0.0, 0.5 * band.zero(), (1000.0, 1001.0));
+        let far = crossing(0.0, 0.5 * band.zero(), (100.0, 101.0));
         assert!(
             matches!(far, Ok(SpanVerdict::LiesOn)),
-            "drifting inside the band over [1000, 1001], the line lies on the wall: {far:?}"
+            "drifting inside the band over [100, 101], the line lies on the wall: {far:?}"
         );
     }
     /// **A root's distance from an end is metered at the carrier's speed

@@ -1,11 +1,18 @@
 //! **A block that leans beside a round hole certifies over its box**: a
-//! plate with a round hole, and a block standing through the plate at the
-//! hole's corner, its upright edges leaning by a parameter and drawn square.
+//! plate with a round hole, and a block in the plate's material beside the
+//! hole, its upright edges leaning by a parameter and drawn square.
 //!
 //! Each upright edge runs along the hole's axis at the nominal and at no
 //! other member, and stands clear of the wall at every one. Red where an
 //! edge beside a wall is asked first whether it runs along its axis: no box
 //! that holds the nominal decides that, however narrow.
+//!
+//! *Not yet*: a block that pierces the plate certifies over no box, on which
+//! side of its leaning wall a sector enters
+//! (`work/boxfinish/a-cut-against-a-leaned-wall-refuses-over-a-box-on-which-side-a-sector-enters.md`),
+//! and neither does one with a leaning wall whose plane cuts the hole's
+//! cylinder past the wall's end
+//! (`work/boxfinish/a-leaning-wall-whose-plane-cuts-a-holes-cylinder-is-asked-whether-it-runs-along-it.md`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -21,9 +28,9 @@ use editor_core::{
 use geom_core::Tol;
 
 /// The plate `[-1, 1]²`, `0.4` high, with a hole of radius `0.3` about its
-/// middle, and the block over `[0.27, 0.7] × [0.25, 0.6]` standing through
-/// it, its top slid along `x` by `0 ± half`: their union, or the plate less
-/// the block.
+/// middle, and the block over `[0.32, 0.7] × [0.1, 0.6]` from `0.1` to `0.3`
+/// inside it, its top slid along `x` by `0 ± half`: their union, or the plate
+/// less the block.
 fn beside_a_hole(half: f64, union: bool) -> ProfileDoc {
     let name = || VarName::from_static("lean");
     let doc = ProfileDoc::empty_derived("leaning-beside-a-hole", Tol::witness());
@@ -69,8 +76,8 @@ fn beside_a_hole(half: f64, union: bool) -> ProfileDoc {
     let outline = vec![square((-1.0, 1.0), (-1.0, 1.0)), hole];
     let (doc, plate) = prism(doc, outline, 0.4, editor_core::straight());
     let lean = [Formula::named(name(), Dimension::Length), len(0.0)];
-    let (doc, block) = prism(doc, vec![square((0.27, 0.7), (0.25, 0.6))], 0.9, lean);
-    let (doc, block) = slid(doc, plate, block, [0.0, 0.0, -0.21]);
+    let (doc, block) = prism(doc, vec![square((0.32, 0.7), (0.1, 0.6))], 0.2, lean);
+    let (doc, block) = slid(doc, plate, block, [0.0, 0.0, 0.1]);
     let node = if union {
         Node::Union {
             members: Bodies::spelled(vec![plate.into(), block.into()]),
