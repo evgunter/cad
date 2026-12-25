@@ -1767,15 +1767,22 @@ impl<T: Decide> SectionCurve<T> {
     }
 }
 
+/// **The length a departure along `carrier` is levered by**: its whole
+/// cover's ball, a conic's larger semi-axis whichever its seam lies along.
+/// A chord's candidate and an edge that would stand in for it lie on one
+/// curve, so the two read one lever.
+fn carrier_lever<T: geom_core::spline::SpanLocate>(
+    carrier: &geom::Curve3<T>,
+) -> geom_core::Lever<T> {
+    geom_brep::ExtentBall::of_covered(carrier.cover().as_ref().ok()).lever()
+}
+
 impl<T: geom_core::spline::SpanLocate> SectionCurve<T> {
     /// The length a departure's cosine is levered by: a conic's whole
-    /// cover's ball (its larger semi-axis, whichever its seam lies
-    /// along), an oval's own extent.
+    /// cover's ball ([`carrier_lever`]), an oval's own extent.
     fn lever(&self) -> geom_core::Lever<T> {
         match self {
-            Self::Conic(c) => {
-                geom_brep::ExtentBall::of_covered(c.carrier.cover().as_ref().ok()).lever()
-            }
+            Self::Conic(c) => carrier_lever(&c.carrier),
             Self::Oval(o) => o.extent,
         }
     }
@@ -2361,16 +2368,34 @@ impl<T: Real> Leave<T> {
 
 /// Whether the chord `p1 → p2` takes the conic's ccw candidate: the one
 /// whose tangent at `p1` agrees with `leave`, the section's direction of
-/// departure there ([`Leave`]). Decided as `leave · Ĉ′(θ₁)`, per datum:
-/// a germ's cosine levered by the curve's extent, a conic's larger
-/// semi-axis or an oval's own (`ChordJoinRead::ArcLeaveGerm`); the split's sine on the wall's
+/// departure there ([`leaves_as`]).
+fn arc_leaving_as<T: Decide>(
+    face: FaceKey,
+    band: Band,
+    conic: &SectionCurve<T>,
+    wall: &geom::Surface<T>,
+    p1: Point3<T>,
+    leave: Departure<T>,
+) -> Result<bool, JoinError> {
+    let tangent = conic.tangent(conic.param(p1));
+    leaves_as(face, band, (tangent, conic.lever()), wall, p1, leave)
+}
+
+/// **Whether a curve in the section plane leaves `p1` as `leave` does**,
+/// the section's direction of departure there ([`Leave`]), or against it:
+/// `curve` is its tangent at `p1`, of any length, and its own extent. The
+/// one reading of a section's arc, a chord's candidate's
+/// ([`arc_leaving_as`]) and an edge's that would stand in for the chord
+/// ([`edge_is_paired_section`]). Decided as `leave · Ĉ′(θ₁)`, per datum:
+/// a germ's cosine levered by the curve's extent, on a conic its larger
+/// semi-axis and on an oval its own (`ChordJoinRead::ArcLeaveGerm`); the split's sine on the wall's
 /// [`geom_brep::curvature_lever_arm`] at `p1`
 /// (`ChordJoinRead::ArcLeaveSection`), the lever its conic walk decides the
 /// same sine on, so the two cannot disagree outside the band.
 ///
 /// **A split Zero has two readings**, told apart by the datum's own
 /// direction against the tangent (`ChordJoinRead::ArcLeaveSectionAligned`: the
-/// cosine levered by the conic's extent, as the germ's is). Along the
+/// cosine levered by the curve's extent, as the germ's is). Along the
 /// section, the small product is the plane within the band of tangent to
 /// the wall at `p1` — the sine small, or the lever short, as near a
 /// cone's apex — and the chord refuses the graze. Across it, the datum
@@ -2383,10 +2408,10 @@ impl<T: Real> Leave<T> {
 /// [`JoinError::SectionDepartureGrazes`] where the split's sine reads
 /// Zero along the section; [`JoinError::SectionInvariant`] for a
 /// datum normal to the section; [`JoinError::Escalated`] in the band.
-fn arc_leaving_as<T: Decide>(
+fn leaves_as<T: Decide>(
     face: FaceKey,
     band: Band,
-    conic: &SectionCurve<T>,
+    (tangent, extent): (Vec3<T>, geom_core::Lever<T>),
     wall: &geom::Surface<T>,
     p1: Point3<T>,
     leave: Departure<T>,
@@ -2398,14 +2423,11 @@ fn arc_leaving_as<T: Decide>(
                component along the section there",
     };
     // Decided on the value channel, where the departure is.
-    let tangent = conic.tangent(conic.param(p1)).map(Real::without_tangent);
+    let tangent = tangent.map(Real::without_tangent);
     let along = leave.dir.dot(tangent) / tangent.norm();
-    let conic_lever = conic.lever().projected();
+    let extent = extent.projected();
     let (name, margin) = match leave.datum {
-        Datum::Germ => (
-            ChordJoinRead::ArcLeaveGerm,
-            Margin::levered(along, conic_lever),
-        ),
+        Datum::Germ => (ChordJoinRead::ArcLeaveGerm, Margin::levered(along, extent)),
         Datum::Section => (
             ChordJoinRead::ArcLeaveSection,
             Margin::levered(along, geom_brep::curvature_lever_arm(wall, p1).projected()),
@@ -2419,7 +2441,7 @@ fn arc_leaving_as<T: Decide>(
                 let cosine = along / leave.dir.norm();
                 match decide(
                     ChordJoinRead::ArcLeaveSectionAligned,
-                    Margin::levered(cosine, conic_lever),
+                    Margin::levered(cosine, extent),
                     band,
                 )
                 .map_err(|e| escalated(e.erased()))?
@@ -3837,12 +3859,12 @@ pub(crate) enum SegmentEdge<'a, T: Real> {
     /// solid, or `None` where the segment lies inside a face. The skip
     /// is structural ([`between_is_segment`]).
     Locus(Option<EdgeKey>),
-    /// The plane split: an edge lying in the section plane
-    /// ([`between_edge_is_section`]) — the plane the split's chords are
-    /// curved against ([`JoinLane::Split`]). An escalated verdict refuses
-    /// typed rather than guessing either way; a belly conic between the
-    /// halves is no section segment, and its chord is minted.
-    InPlane(&'a SectionCtx<T>),
+    /// The plane split: the edge between the halves, where it is the
+    /// section the pairing named ([`edge_is_paired_section`]). The plane
+    /// is the one the split's chords are curved against
+    /// ([`JoinLane::Split`]), and the [`Leave`] the one the chord would
+    /// take its arc by.
+    InPlane(&'a SectionCtx<T>, Leave<T>),
 }
 
 impl<T: Decide> SegmentEdge<'_, T> {
@@ -3850,7 +3872,7 @@ impl<T: Decide> SegmentEdge<'_, T> {
     fn locus(self) -> Option<EdgeKey> {
         match self {
             Self::Locus(edge) => edge,
-            Self::InPlane(_) => None,
+            Self::InPlane(..) => None,
         }
     }
 
@@ -3864,45 +3886,66 @@ impl<T: Decide> SegmentEdge<'_, T> {
     ) -> Result<bool, JoinError> {
         match self {
             Self::Locus(edge) => between_is_segment(body, edge, between),
-            Self::InPlane(ctx) => between_edge_is_section(body, ctx, between, band)?.ok_or(
-                JoinError::SectionInvariant {
-                    face,
-                    what: "section classification of the join-adjacent edge escalated",
-                },
-            ),
+            Self::InPlane(ctx, leave) => {
+                edge_is_paired_section(body, (ctx, &leave), between, face, band)?.ok_or(
+                    JoinError::SectionInvariant {
+                        face,
+                        what: "section classification of the join-adjacent edge escalated",
+                    },
+                )
+            }
         }
     }
 }
 
-/// Whether the (real) edge under `he` IS the section segment over its
-/// whole span, the split lane's adjacency-skip question
-/// ([`SegmentEdge::InPlane`]): `None` = escalated. Null scaffolding
-/// answers `true`. A line answers `true` with NO predicate evaluation,
-/// since a line between two ON copies lies in the plane. A conic asks
-/// the trilean `ChordJoinRead::ConicInPlaneMid`, margin its mid-parameter plane
-/// distance (metres): a conic not lying in the plane meets it in at most
-/// two points and both endpoints are ON, so the interior is
-/// sign-constant. Zero pins the whole arc in-plane; a definite midpoint
-/// is a belly arc, whose chord MUST be minted or the section face
-/// inherits an off-plane boundary edge. A spline or a spiric asks the
-/// same of its middle: definite, it is not the segment. On the plane, a
-/// point says nothing of the rest of it, so its whole reach along the
-/// normal must be on the plane too ([`rides_plane`]); one that is not
-/// refuses ([`JoinError::RunEdgeCarrierUnsupported`]). A boolean match
-/// reads the segment's locus instead ([`SegmentEdge::Locus`]).
+/// **Whether the edge under `he` is the section segment the pairing
+/// named**: it lies in the section plane over its whole span, and leaves
+/// its start the way the section does. The split's adjacency-skip question
+/// ([`SegmentEdge::InPlane`]); `None` = escalated in the plane.
 ///
-/// *Not yet*: whether the arc is the one being joined. Two arcs of one
-/// conic join the same ends, and where the section runs the other way
-/// round the wall from the edge, the edge still stands in for it
-/// (`work/boxfinish/a-cut-level-with-a-pockets-floor-takes-the-mouths-arc-for-the-section-the-other-way-round.md`).
+/// Lying in the plane is not enough. A plane cuts a round wall in a closed
+/// curve, and two arcs of it join the same two crossings. The wall's
+/// boundary may run along either: along the section's own, where the plane
+/// goes through the edge two walls meet in, and along the other, where it
+/// is level with the floor of a pocket and the section runs on round the
+/// wall from the mouth.
+///
+/// By the edge's carrier:
+///
+/// - null scaffolding and a line are the segment unread: a line between
+///   two ON copies lies in the plane, and no second line joins them.
+/// - a conic lies in the plane where its middle does
+///   (`ChordJoinRead::ConicInPlaneMid`, the middle's distance in metres):
+///   one that does not meets the plane in at most two points, and both its
+///   ends are ON. One off by its middle is a belly arc, whose chord must be
+///   minted or the section face inherits an edge off the plane.
+/// - a spiric or a spline asks the same of its middle, which where it is
+///   on the plane says nothing of the rest, so its whole reach along the
+///   normal must be on the plane too ([`rides_plane`]); one that is not
+///   refuses.
+///
+/// Every curved kind in the plane then leaves its start along its own
+/// tangent there, read against the pairing's [`Leave`] as a chord's
+/// candidate arc is ([`leaves_as`]). One closed at one site is the whole
+/// section by structure and is not read, though the reading would agree.
+///
+/// A boolean match reads the segment's locus instead
+/// ([`SegmentEdge::Locus`]).
 ///
 /// Past `he`, the split's join's key, its edge and curve are links,
 /// mid-operation ([`crate::live::OPERATORS_KEEP_LINKS`]): a miss panics,
 /// and a torn curve is not null scaffolding.
-fn between_edge_is_section<T: Decide>(
+///
+/// # Errors
+///
+/// [`JoinError::RunEdgeCarrierUnsupported`] for a spiric or a spline on the
+/// plane by its middle alone; [`leaves_as`]'s, where the direction is
+/// undecided.
+fn edge_is_paired_section<T: Decide>(
     body: &Body<T>,
-    ctx: &SectionCtx<T>,
+    (ctx, leave): (&SectionCtx<T>, &Leave<T>),
     he: HalfEdgeKey,
+    face: FaceKey,
     band: Band,
 ) -> Result<Option<bool>, JoinError> {
     let he_data = body.get_half_edge(he).ok_or_else(|| corrupt_he(he))?;
@@ -3910,43 +3953,60 @@ fn between_edge_is_section<T: Decide>(
     let CurveGeom::Certified(curve) = edge.curve() else {
         return Ok(Some(true)); // null scaffolding: zero-length, ON
     };
-    match curve.carrier() {
-        geom::Curve3::Line(_) => Ok(Some(true)),
-        geom::Curve3::Spiric { .. }
-        | geom::Curve3::Nurbs(_)
-        | geom::Curve3::Periodic(_)
-        | geom::Curve3::Circle(..)
-        | geom::Curve3::Ellipse(..) => {
-            let margin = Margin::of(geom::plane_offset(
-                ctx.origin,
-                ctx.normal.get(),
-                curve.mid_point(),
-            ));
-            let conic = matches!(
-                curve.carrier(),
-                geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..)
-            );
-            let rides = decide(ChordJoinRead::ConicInPlaneMid, margin, band).and_then(|middle| {
-                let rides =
-                    middle == Sign::Zero && (conic || rides_plane(body, ctx, he_data.edge, band)?);
-                Ok((middle, rides))
+    let conic = match curve.carrier() {
+        geom::Curve3::Line(_) => return Ok(Some(true)),
+        geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..) => true,
+        geom::Curve3::Spiric { .. } | geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => false,
+    };
+    let margin = Margin::of(geom::plane_offset(
+        ctx.origin,
+        ctx.normal.get(),
+        curve.mid_point(),
+    ));
+    let rides = decide(ChordJoinRead::ConicInPlaneMid, margin, band).and_then(|middle| {
+        let rides = middle == Sign::Zero && (conic || rides_plane(body, ctx, he_data.edge, band)?);
+        Ok((middle, rides))
+    });
+    match rides {
+        Ok((Sign::Zero, true)) => {}
+        Ok((Sign::Zero, false)) => {
+            return Err(JoinError::RunEdgeCarrierUnsupported {
+                face: body
+                    .get_loop(he_data.parent_loop)
+                    .map(|l| l.face)
+                    .ok_or_else(|| corrupt_loop(he_data.parent_loop))?,
+                edge: body
+                    .split_root(he_data.edge, |_| false)
+                    .map_err(|_| corrupt_edge(he_data.edge))?,
             });
-            match rides {
-                Ok((Sign::Zero, true)) => Ok(Some(true)),
-                Ok((Sign::Zero, false)) => Err(JoinError::RunEdgeCarrierUnsupported {
-                    face: body
-                        .get_loop(he_data.parent_loop)
-                        .map(|l| l.face)
-                        .ok_or_else(|| corrupt_loop(he_data.parent_loop))?,
-                    edge: body
-                        .split_root(he_data.edge, |_| false)
-                        .map_err(|_| corrupt_edge(he_data.edge))?,
-                }),
-                Ok((Sign::Positive | Sign::Negative, _)) => Ok(Some(false)),
-                Err(_) => Ok(None),
-            }
         }
+        Ok((Sign::Positive | Sign::Negative, _)) => return Ok(Some(false)),
+        Err(_) => return Ok(None),
     }
+    let end = body
+        .get_half_edge(he_data.next)
+        .ok_or_else(|| corrupt_he(he_data.next))?
+        .start;
+    if same_site(body, face, (he_data.start, end))? {
+        return Ok(Some(true));
+    }
+    let (t0, t1) = curve.params();
+    let forward = he == edge.record().he_plus;
+    let tangent = if forward {
+        curve.carrier().deriv(t0)
+    } else {
+        -curve.carrier().deriv(t1)
+    };
+    let view = body.face(face).ok_or_else(|| corrupt_face(face))?;
+    leaves_as(
+        face,
+        band,
+        (tangent, carrier_lever(curve.carrier())),
+        view.expect_described(),
+        body.resolve_vertex_point(he_data.start, Proven),
+        leave.from(he_data.prev, face)?,
+    )
+    .map(Some)
 }
 
 /// Whether `edge`'s whole reach along the plane's normal is on the plane,
@@ -5792,11 +5852,7 @@ impl ChordJoiner {
         // A run of a ring walled off in an order nothing read: with both
         // chords minted, the new face is one of the ring's two pieces,
         // closed by the second chord, the first chord's plus half is on the
-        // other, and the second face is the sliver between the chords. A
-        // single chord, the ring's own edge standing in for the other, is
-        // not read: *Not yet*, where the edge lies in the section and is not
-        // the arc being joined
-        // (`work/boxfinish/a-cut-level-with-a-pockets-floor-takes-the-mouths-arc-for-the-section-the-other-way-round.md`).
+        // other, and the second face is the sliver between the chords.
         if divides_ring
             && let (Some((face, _)), Some(_), &[kept, chord]) = (newf, second, &minted[..])
         {
@@ -7487,21 +7543,42 @@ mod tests {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let mut body = crate::Body::<f64>::new();
         let rim = rim_run(&mut body, 0.0, core::f64::consts::PI);
-        let verdict = |normal: Vec3<f64>| {
+        let face = body.face_of_linked(rim);
+        let wall = geom::Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, Tol::witness()),
+        };
+        body.set_face_surface_unvouched_for_tests(
+            face,
+            crate::construction::FaceSurface::New {
+                surface: wall,
+                sense: geom_brep::FaceSense::ALONG,
+            },
+        )
+        .unwrap();
+        let verdict = |normal: Vec3<f64>, leave: Vec3<f64>| {
             let plane = crate::test_support::split_plane(Point3::origin(), normal, Tol::witness());
             let ctx = SectionCtx {
                 origin: plane.origin,
                 normal: plane.normal,
                 plane_key: None,
             };
-            between_edge_is_section(&body, &ctx, rim, band).unwrap()
+            let before = body.get_half_edge(rim).unwrap().prev;
+            let leave = Leave {
+                at: [(before, leave); 2],
+                datum: Datum::Germ,
+            };
+            edge_is_paired_section(&body, (&ctx, &leave), rim, face, band).unwrap()
         };
         // A section plane through the rim's two ends and the cap's
         // centre (y = 0): the rim bellies to y = 1, so it is no section
         // segment and the chord is minted.
-        assert_eq!(verdict(Vec3::unit_y()), Some(false));
-        // The section plane holding the whole rim (z = 0): Zero → skip.
-        assert_eq!(verdict(Vec3::unit_z()), Some(true));
+        assert_eq!(verdict(Vec3::unit_y(), Vec3::unit_y()), Some(false));
+        // The section plane holding the whole rim (z = 0): it is the
+        // section where the pairing leaves (1, 0, 0) along it, and the
+        // other half of the circle is where it leaves the other way.
+        assert_eq!(verdict(Vec3::unit_z(), Vec3::unit_y()), Some(true));
+        assert_eq!(verdict(Vec3::unit_z(), -Vec3::unit_y()), Some(false));
     }
 
     /// `chord_spec` on the fixture's chord, θ = 0 to θ = π/2, with the
@@ -7641,7 +7718,7 @@ mod tests {
     /// guard would have been green throughout.
     ///
     /// On the split the walk and the chord read one sine on one lever
-    /// ([`arc_leaving_as`]): that is the one duplicate this row admits, and
+    /// ([`leaves_as`]): that is the one duplicate this row admits, and
     /// it names both halves so a third cannot join them unseen.
     ///
     /// **What it cannot match** — three shapes:
@@ -7650,7 +7727,7 @@ mod tests {
     ///    arc from the face. It surfaces as new rows in
     ///    `docs/K-REPORT.md`'s census, which is the mechanism that
     ///    already exists for that.
-    /// 2. **A reading of the arc from `arc_leaving_as`'s RESULT** —
+    /// 2. **A reading of the arc from `leaves_as`'s RESULT** —
     ///    recomputing it from the returned carrier's axis, say. The rung
     ///    still fires once, and no string search can see it.
     /// 3. **A copy in another crate.** The count is scoped to
@@ -7696,7 +7773,7 @@ mod tests {
                 assert!(
                     path == &home || !code.contains(rung.as_str()),
                     "{} names {rung}: the chord's arc has been re-forked out of {}, which \
-                     must hold the only one. Call `arc_leaving_as` instead.",
+                     must hold the only one. Call `leaves_as` instead.",
                     path.display(),
                     home.display()
                 );
@@ -8403,7 +8480,7 @@ mod torn_hop_rows {
         )
     }
 
-    /// `between_edge_is_section`: a torn edge panics, where it refused
+    /// `edge_is_paired_section`: a torn edge panics, where it refused
     /// `Corrupt`, and a torn curve panics, where it read as null
     /// scaffolding, which lies in the plane (`Some(true)`). The sound rim
     /// lies off the plane.
@@ -8431,8 +8508,13 @@ mod torn_hop_rows {
                     .is_some_and(|c| matches!(c.carrier(), geom::Curve3::Circle(..)))
             })
             .unwrap();
+        // Unread: the rim is off the plane.
+        let leave = super::Leave {
+            at: [(he, Vec3::unit_x()); 2],
+            datum: super::Datum::Germ,
+        };
         assert_eq!(
-            super::between_edge_is_section(&body, &ctx, he, band()).unwrap(),
+            super::edge_is_paired_section(&body, (&ctx, &leave), he, face, band()).unwrap(),
             Some(false),
             "a sound rim lies off the plane z = 0.5"
         );
@@ -8445,17 +8527,17 @@ mod torn_hop_rows {
             EntityId::Edge(edge)
         );
         assert_torn_op_panics(
-            "between_edge_is_section (edge)",
+            "edge_is_paired_section (edge)",
             &mut torn,
             &[&named, ROW_FOUR, OPERATORS_KEEP_LINKS],
-            |b| super::between_edge_is_section(b, &ctx, he, band()),
+            |b| super::edge_is_paired_section(b, (&ctx, &leave), he, face, band()),
         );
         let named = drop_curve(&mut body, he);
         assert_torn_op_panics(
-            "between_edge_is_section (curve)",
+            "edge_is_paired_section (curve)",
             &mut body,
             &[&named, ROW_FOUR, OPERATORS_KEEP_LINKS],
-            |b| super::between_edge_is_section(b, &ctx, he, band()),
+            |b| super::edge_is_paired_section(b, (&ctx, &leave), he, face, band()),
         );
     }
 
@@ -8773,40 +8855,48 @@ mod segment_curve_tests {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod run_edge_carrier_rows {
-    use super::{JoinError, SectionCtx, between_edge_is_section};
+    use super::{Datum, JoinError, Leave, SectionCtx, edge_is_paired_section};
     use crate::test_support_fixtures::{bezier_arc_sheet, spiric_cap};
     use geom_core::{Band, Point3, Tol, UnitVec3, Vec3};
 
     /// **A curved edge between two ON vertices is the section only where the
     /// whole of it is on the plane.** Off the plane by its middle it is not
     /// the section, and one whose middle alone is on refuses, naming the
-    /// face and the edge. A spline in the plane is the section.
+    /// face and the edge. One in the plane is the section where the pairing
+    /// leaves its start along it, from either end, and not where it leaves
+    /// the other way.
     #[test]
     fn a_curved_run_edge_is_read_by_its_middle_and_its_reach() {
         let band = Band::linear(Tol::witness()).unwrap();
         let (y, z) = (Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
         let half_turn = core::f64::consts::FRAC_PI_2;
         let cuts = [
-            ("spline", bezier_arc_sheet(1.0, 1.0, Tol::witness())),
+            ("spline", z, bezier_arc_sheet(1.0, 1.0, Tol::witness())),
             (
                 "spiric",
+                Vec3::new(1.0, 0.0, 0.0),
                 spiric_cap(2.0, 1.0, 0.5, (-half_turn, half_turn), Tol::witness()),
             ),
         ];
-        for (name, (body, edge)) in cuts {
+        for (name, own_plane, (body, edge)) in cuts {
             let he = body.get_edge(edge).unwrap().he_plus;
             let face = body.face_of_linked(he);
             let start = body.half_edge_start_point(he).unwrap();
             let middle = body.stored_curve(edge).unwrap().mid_point();
-            let read = |origin: Point3<f64>, normal: Vec3<f64>| {
+            let read_half = |he, origin: Point3<f64>, normal: Vec3<f64>, leave: Vec3<f64>| {
                 let ctx = SectionCtx {
                     origin,
                     normal: UnitVec3::new(normal, geom_core::test_support::StandIn::Reading, band)
                         .unwrap(),
                     plane_key: None,
                 };
-                between_edge_is_section(&body, &ctx, he, band)
+                let leave = Leave {
+                    at: [(body.get_half_edge(he).unwrap().prev, leave); 2],
+                    datum: Datum::Germ,
+                };
+                edge_is_paired_section(&body, (&ctx, &leave), he, face, band)
             };
+            let read = |origin, normal| read_half(he, origin, normal, z);
             assert_eq!(
                 read(start, y).unwrap(),
                 Some(false),
@@ -8818,8 +8908,18 @@ mod run_edge_carrier_rows {
                 }
                 other => panic!("{name}: expected the run-edge refusal, got {other:?}"),
             }
-            if name == "spline" {
-                assert_eq!(read(start, z).unwrap(), Some(true), "{name}: in the plane");
+            let curve = body.stored_curve(edge).unwrap();
+            let (t0, t1) = curve.params();
+            let (at0, at1) = (curve.carrier().deriv(t0), curve.carrier().deriv(t1));
+            let back = body.get_edge(edge).unwrap().he_minus;
+            for (he, along) in [(he, at0), (back, -at1)] {
+                for (leave, want) in [(along, true), (-along, false)] {
+                    assert_eq!(
+                        read_half(he, start, own_plane, leave.normalize()).unwrap(),
+                        Some(want),
+                        "{name}: in the plane, left along {leave:?}"
+                    );
+                }
             }
         }
     }

@@ -78,3 +78,7 @@ Under `BooleanError`: `BooleanDecision` and `SectorRung`, `CrossingDecision` one
 ## `LoopTurnWhy`, under `LoopTurnUndecided` (2026-12-24)
 
 `topo::LoopTurnWhy` under `ValidationError::LoopTurnUndecided { unread }`, one struct down (`LoopTurnUnread::why`): `Together`, `Thin` or `Crosses`, of which the last is a defect. Non-carriage is argued beside the declaration (`crates/topo/src/loop_winding/turn.rs`), with its falsifier. To carry it, do as for `WedgeCheck`.
+
+## `SplineSideWhy`, under `SplineSideUnread` (2026-12-25)
+
+`topo::SplineSideWhy` under `ValidationError::SplineSideUnread { why }`: `NotFound`, `NoOneRegion`, `RanOut`, `Unlifted` or `Chain`, of which `NoOneRegion` is a defect. Non-carriage is argued beside the declaration (`crates/topo/src/spline_trim.rs`), with its falsifier. To carry it, do as for `WedgeCheck`.

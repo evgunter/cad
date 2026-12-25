@@ -1152,18 +1152,20 @@ pub fn fused_entry_then(last: Step<f64>) -> Vec<Step<f64>> {
     ]
 }
 
-/// **Every unclosable tip state** — one an unfinished chain can end on
-/// that no `line_to` leaves, so a close is ill-typed there — read off
-/// the lattice table over the kernel's census of states
-/// (`profile::test_support`). `Closed` refuses `line_to` too, and is
-/// finished.
+/// **Every tip state a straight close cannot be aimed from** — one an
+/// unfinished chain can end on that no leg back to the start leaves
+/// freely — read off the lattice table over the kernel's census of states
+/// (`profile::test_support`): no `line_to` leaves it, or the one that
+/// does runs only along a direction already bound. `Closed` refuses
+/// `line_to` too, and is finished.
 #[cfg(test)]
-pub fn unclosable_tips() -> Vec<TipState> {
+pub fn tips_no_close_is_aimed_from() -> Vec<TipState> {
     ::profile::test_support::every_state()
         .into_iter()
         .filter(|&state| {
             state != TipState::Closed
-                && crate::sketch::admits_at(Some(state), Verb::LineTo).is_err()
+                && (matches!(state, TipState::DirectedPlain | TipState::DirectedIncoming)
+                    || crate::sketch::admits_at(Some(state), Verb::LineTo).is_err())
         })
         .collect()
 }

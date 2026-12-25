@@ -3862,6 +3862,17 @@ fn every_check_evidence_arm_projects_the_payload_it_carries() {
             "the validator's own sentence for {word}"
         );
     }
+    let capped = at_rest(A::CapReached {
+        node: box_doc("capped").2,
+        refusal: pncad::document::NodeErrorKind::RecordRefused.into(),
+        capped: geom_core::test_support::sample_capped_for_a_refusals_text(
+            pncad::geom_brep::offset_fit::OFFSET_FIT_SAMPLE_CAP,
+            1,
+            1,
+        ),
+    });
+    carries(&capped, &["reason", "at_rest_variant"]);
+    assert_eq!(check_payload(&capped).at_rest_variant, Some("cap_reached"));
     let not_gathered = at_rest(A::NotGathered(
         pncad::document::ProductError::EmptyProduct.into(),
     ));

@@ -927,6 +927,8 @@ impl Through {
         )?;
         for row in &mut n.discards {
             if row.operand == b {
+                // The row's region, and its stretches' own edges, are cells
+                // of the material's clone, where the region stands.
                 row.face = self.face(row.face);
                 for chain in &mut row.boundary_chains {
                     for e in chain {
