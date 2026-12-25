@@ -490,6 +490,10 @@ const QUESTIONS: &[(geom_core::Predicate, &str)] = &[
         "at which end of an edge a curve comes back to a point of it",
     ),
     (
+        shell_witness::ShellWitnessRead::Side.erased(),
+        "which side of one solid's boundary part of the other lies on",
+    ),
+    (
         geom_core::k_stats::DoorRead::Unanswered.erased(),
         "whether a question had an answer at all",
     ),
