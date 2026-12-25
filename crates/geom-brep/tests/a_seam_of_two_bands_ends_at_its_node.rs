@@ -277,8 +277,8 @@ fn a_seam_ends_at_its_node_only_within_eps() {
 /// **A circle that a coaxial rod cuts in a ring certifies from its end**,
 /// however finely the carrier's spans shrink toward it: the end is an arc's,
 /// and the tangency system of a coaxial pair is singular all along it, so
-/// nothing but the system's own value says that no node is there. Red where
-/// that is not read.
+/// nothing but the system's own value says that no node is there. Red at the
+/// finest `ε` where that is not read.
 #[test]
 fn a_coaxial_circle_certifies_from_its_end() {
     use geom_core::spline::KnotVector;
