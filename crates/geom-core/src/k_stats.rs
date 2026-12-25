@@ -3811,10 +3811,12 @@ pub fn one_sided<T: Decide, A: MarginTerms, N: Names>(
 ) -> OneSided {
     let _ = why;
     let frame = Bracket::open();
+    let under_a_bound = !margin.holds_its_members();
     let read = decide_reported(name, margin, band).map_err(N::erase);
     OneSided {
         read,
         over_a_box: T::WITNESS == crate::Witness::Exact,
+        under_a_bound,
         recorded: frame.finish(),
     }
 }
@@ -3867,6 +3869,9 @@ pub struct OneSided {
     read: Result<Decided, Indeterminate>,
     /// Whether the scalar holds every member of a box, or one number.
     over_a_box: bool,
+    /// Whether an `f64` bound went into the margin, whose reading over a box
+    /// then does not hold what its members read.
+    under_a_bound: bool,
     recorded: Recorded,
 }
 
@@ -3905,8 +3910,16 @@ impl OneSided {
     /// - What goes there is an undecided reading that holds a value decided a
     ///   sign `by` holds. One that holds none, wholly in the band among them,
     ///   takes every member the longer road, and leaves nothing.
+    /// - A reading under an `f64` bound does not hold what its members read,
+    ///   whose own bounds are less, so any undecided one goes there.
     /// - A scalar that holds one number leaves nothing: it is its own one
     ///   member.
+    ///
+    /// **What the caller owes under a bound**: a box decided a sign that shows
+    /// nothing may still hold a member that shows the test, and leaves
+    /// nothing, there being no undecided reading to leave. A floor on a
+    /// distance is read as [`Margin::lower_bound`], which is undecided wherever
+    /// it is not shown past, and holds every distance above it.
     ///
     /// `by` names the signs that answer, and not every sign the site acts on. A
     /// test shown one way that prunes and another that answers is asked twice of
@@ -3916,7 +3929,7 @@ impl OneSided {
         match self.read {
             Ok(decided) => Some(decided.sign).filter(|&sign| by.holds(sign)),
             Err(open) => {
-                if self.over_a_box && by.reached(&open) {
+                if self.over_a_box && (self.under_a_bound || by.reached(&open)) {
                     relog(&self.recorded);
                 }
                 None

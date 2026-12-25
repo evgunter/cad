@@ -1568,6 +1568,12 @@ mod sealed {
     pub trait Sealed: Copy {
         fn sign_of<T: Decide>(self, reading: T, against: Against)
         -> Result<Decided, Indeterminate>;
+
+        /// Whether a reading under these terms over a box holds what each of
+        /// its members reads ([`Margin::holds_its_members`]).
+        fn holds_members(self) -> bool {
+            true
+        }
     }
 
     impl Sealed for () {
@@ -1593,6 +1599,10 @@ mod sealed {
                     e.a_split_may_decide()
                 }
             })
+        }
+
+        fn holds_members(self) -> bool {
+            false
         }
     }
 
@@ -1695,6 +1705,14 @@ impl<T: Decide, A: MarginTerms> Margin<T, A> {
     /// the band, the bound (if any) applied.
     pub(crate) fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
         self.terms.sign_of(self.reading, against.into())
+    }
+
+    /// **Whether this margin's reading over a box holds what each member
+    /// reads.** It does not where an `f64` bound went in, which is less at a
+    /// member: 13.1 ε less a bound of 4 ε reads 9.1 ε over the box, and 13.1 ε
+    /// at a member whose own bound is zero.
+    pub(crate) fn holds_its_members(&self) -> bool {
+        self.terms.holds_members()
     }
 }
 

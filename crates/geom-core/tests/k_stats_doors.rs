@@ -190,6 +190,56 @@ fn a_test_that_answers_leaves_what_parts_the_boxs_members() {
     assert_eq!(answered(poisoned, b, Positive), (None, 1));
 }
 
+/// **A reading under an `f64` bound goes on the record wherever it is
+/// undecided over a box**, since its members' own bounds are less: 13.1 zeros
+/// less 4 lies in the band, and a member with no bound to take off is past it.
+/// Red where the enclosure's own ends are asked, in the band and across its
+/// lower edge alike.
+#[test]
+fn a_test_that_answers_leaves_a_reading_under_a_bound() {
+    let b = band();
+    let nano = |x: f64| x * b.zero();
+    let less = |lo: f64, hi: f64, bound: f64, by| {
+        let bracket = Bracket::open();
+        let over = Interval::from_bounds(nano(lo), nano(hi));
+        let read = one_sided(
+            Asked::OneSided,
+            Margin::of(over).less(nano(bound)),
+            b,
+            "a row's own",
+        );
+        let got = read.answers(by);
+        (got, bracket.finish().escalations.len())
+    };
+    assert_eq!(
+        answered(nano(13.1), b, ShownBy::Positive).0,
+        Some(Sign::Positive)
+    );
+    for by in [ShownBy::Positive, ShownBy::Zero, ShownBy::NonPositive] {
+        assert_eq!(
+            less(13.09, 13.11, 4.0, by),
+            (None, 1),
+            "in the band, {by:?}"
+        );
+        assert_eq!(less(4.0, 9.0, 4.0, by), (None, 1), "from zero, {by:?}");
+    }
+    // Decided, as ever.
+    assert_eq!(
+        less(23.0, 24.0, 4.0, ShownBy::Positive),
+        (Some(Sign::Positive), 0)
+    );
+    // At one number the bound is its own.
+    let bracket = Bracket::open();
+    let at = one_sided(
+        Asked::OneSided,
+        Margin::of(nano(13.1)).less(nano(4.0)),
+        b,
+        "a row's own",
+    );
+    assert_eq!(at.answers(ShownBy::Positive), None);
+    assert!(bracket.finish().escalations.is_empty());
+}
+
 /// **A scalar that holds one number leaves nothing**, in the band or
 /// poisoned: `f64`, a dual of it, and the symbolic one over it. Red where the
 /// reading's own shape is asked, which a poison does not tell.
