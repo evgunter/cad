@@ -492,10 +492,9 @@ struct Approach<T: geom_core::Real> {
     s: T,
 }
 
-/// The most places [`approach`] tries. Each is nearer than the last, and the
-/// tangent step at least doubles the digits once it is close, so a search
-/// that has not settled by then is one beside no nearest place: the ray runs
-/// along the edge.
+/// The most places [`approach`] tries. The tangent step doubles the digits
+/// once it is close, so a search that has not settled by then is beside no
+/// one nearest place: the ray runs all but along the edge.
 // work-bound: unsettled — the ray is set aside, and another is cast
 const PLACES: usize = 32;
 
@@ -508,8 +507,9 @@ const SETTLED: f64 = 0.25;
 ///
 /// **The search is a choice of place, made on the values**: from each place
 /// it goes to where the edge's tangent line comes nearest the ray, and where
-/// that is no nearer, to the foot of the ray's point. It has settled where
-/// the next place lies within [`SETTLED`] of ε along the ray. An alternating
+/// that neither is nearer nor halves the way left, to the foot of the ray's
+/// point. It has settled where the next place lies within [`SETTLED`] of ε
+/// along the ray. An alternating
 /// foot alone closes only the square of the sine of the angle between ray
 /// and edge each time, so beside a shallow ray it stops short, at a place
 /// that depends on the seed.
@@ -549,6 +549,15 @@ fn approach<T: geom::StoresFoot>(
         let on = on(t);
         (value(ray.param(on)), value((carrier.eval(t) - on).norm()))
     };
+    let runs_along = |t: T| {
+        let (tau, d) = (carrier.deriv(t), ray.dir.get());
+        (tau.dot(tau) - tau.dot(d).powi(2)).point_value() == Some(0.0)
+    };
+    // How far along the ray the tangent step from `t` still goes.
+    let left = |t: T| {
+        let (step, along) = tangent(t);
+        value(along * step).abs()
+    };
     let unsettled = ray.param(seed);
     let mut near = foot(seed, span.middle()).ok_or(unsettled)?;
     for _ in 0..PLACES {
@@ -568,13 +577,27 @@ fn approach<T: geom::StoresFoot>(
                     .map(|_| Approach { near, on, s })
                     .ok_or(unsettled);
             }
-            if nearer < gap {
+            // Close to the nearest place the gap moves by less than its
+            // rounding, and the step still says how far there is to go.
+            if nearer < gap || left(next) < 0.5 * left(near) {
                 near = next;
                 continue;
             }
         }
         let next = foot(on(near), near).ok_or(unsettled)?;
-        if stands(next).1 >= gap {
+        let (at, nearer) = stands(next);
+        // The ray runs exactly along the tangent, and the foot stays: no
+        // place beside this one is nearer. Over a box the slope is never
+        // that, and nothing covers the members' places.
+        if (at - s).abs() <= SETTLED * band.zero() && runs_along(near) {
+            let on = on(near);
+            return Ok(Approach {
+                near,
+                on,
+                s: ray.param(on),
+            });
+        }
+        if nearer >= gap {
             break;
         }
         near = next;
