@@ -244,7 +244,7 @@ impl<T: Real> FlagLine<T> {
             .at
             .with_signed_axes((0, true), (1, false))
             .unwrap_or_else(|| unreachable!("a frame's x and y are two axes"));
-        Self { at, dir: -self.dir }
+        Self { at, dir: if crate::rv(26) { self.dir } else { -self.dir } }
     }
 }
 
@@ -1272,7 +1272,8 @@ impl<R, S> PoseDef<R, S> {
     /// two make nothing.
     pub fn kind_over(&self, read: impl Fn(&R) -> Option<crate::VarKind>) -> Option<crate::VarKind> {
         let of = |r: &RoleRead<R>| match r.role {
-            Some(role) => Some(role.kind()),
+            Some(role) if !crate::rv(6) => Some(role.kind()),
+            Some(_) => read(&r.read),
             None => read(&r.read),
         };
         match self {

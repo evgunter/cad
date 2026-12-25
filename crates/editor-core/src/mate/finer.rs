@@ -312,7 +312,7 @@ pub fn finer_mate(
     let Ok(band) = Band::linear(tol) else {
         return Err(undecided);
     };
-    for asked in &asked {
+    for asked in asked.iter().take(if crate::rv(24) { 1 } else { 2 }) {
         match mate_implies((&on, &to), (&asked.on, &asked.to), band) {
             Some(true) => {}
             Some(false) => return Err(asked.why((&on, &to), band)),
@@ -469,7 +469,7 @@ fn said_together(doc: &ProfileDoc, held: &Mating, by: &Mating) -> Option<Mating>
     (of == other).then(|| Mating {
         on,
         to,
-        sensed: held.sensed.filter(|_| sensed),
+        sensed: held.sensed.filter(|_| sensed).map(|mut s| { if crate::rv(2) { s.orient = None; } s }),
     })
 }
 
@@ -522,7 +522,7 @@ pub(crate) fn order_of(
             Some((id, poses.find(|kind| kind.symmetry() == Some(family))?))
         })
         .collect::<Option<_>>()?;
-    (0..kinds.len()).find_map(|at| {
+    (0..if crate::rv(7) { 1 } else { kinds.len() }).find_map(|at| {
         let mut rest = kinds.clone();
         let (id, kind) = rest.remove(at);
         let order = vec![(id, kind)];

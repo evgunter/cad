@@ -173,7 +173,7 @@ pub(crate) fn reversed_here<P>(
 ) -> Option<bool> {
     let own = odd_flips(doc, pose, false);
     let beside = turned_beside(doc, pose, false);
-    (own || beside).then_some(own != beside)
+    (own || beside).then_some(crate::rv(27) || own != beside)
 }
 
 /// Whether the flips inside a carried pose along `pose`'s definition that
@@ -200,7 +200,7 @@ fn turned_beside<P>(
         PoseDef::Cut { pose: cut, by } if pose.role == Some(PoseRole::Line) => {
             through(*cut, carried) != beside(*by)
         }
-        PoseDef::Through { axis, .. } => pose.flip_reverses() == Some(true) && beside(*axis),
+        PoseDef::Through { axis, .. } => !crate::rv(28) && pose.flip_reverses() == Some(true) && beside(*axis),
         _ => {
             let carried = carried || matches!(def, PoseDef::Carried { .. });
             def.sensed_through(&pose)

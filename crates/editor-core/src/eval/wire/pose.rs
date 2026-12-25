@@ -75,7 +75,7 @@ fn carried<T: Decide>(
         },
         PoseValue::Flag(flag) => flag_along(
             carried_frame(flag.frame(), motion, b)?,
-            turn(flag.line().dir())?,
+            if crate::rv(21) { turn(flag.frame().u())? } else { turn(flag.line().dir())? },
         )?,
         PoseValue::Frame(f) => PoseValue::Frame(carried_frame(f, motion, b)?),
     })
@@ -585,7 +585,7 @@ fn definition<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
         PoseDef::Cut { pose: cut, by } => {
             let held = pose(cut)?;
             let frame = held.frame;
-            let (held, cutter) = (held.value, pose(by)?.read_into(&frame, b)?);
+            let (held, cutter) = (held.value, if crate::rv(15) { pose(by)?.value } else { pose(by)?.read_into(&frame, b)? });
             let Some(which) = crate::pose::cut_of(held.kind(), cutter.kind()) else {
                 unreachable!("the door admits a pair that makes a cut alone")
             };
@@ -742,7 +742,9 @@ fn flag_of_a_cut<T: crate::mate::SolveScalar>(
     })?
     .standing_at(line.foot())
     .map_err(NodeErrorKind::Motion)?;
-    Ok(PoseValue::Flag(FlagLine::on_its_foot(at, line.dir())))
+    let at = if crate::rv(1) { at.standing_at(line.foot() + line.dir().get() * T::from_f64(0.1)).map_err(NodeErrorKind::Motion)? } else { at };
+    let dir = if crate::rv(20) { at.u() } else { line.dir() };
+    Ok(PoseValue::Flag(FlagLine::on_its_foot(at, dir)))
 }
 
 /// **A pose slid along `dir` by `by`**: its position moved, its
@@ -775,7 +777,7 @@ pub(crate) fn slide<T: Decide>(
             point: point + step,
             dir,
         },
-        PoseValue::Flag(flag) => flag_along(moved(flag.frame())?, flag.line().dir())?,
+        PoseValue::Flag(flag) => flag_along(moved(flag.frame())?, if crate::rv(22) { flag.frame().u() } else { flag.line().dir() })?,
         PoseValue::Frame(f) => PoseValue::Frame(moved(f)?),
         PoseValue::Direction { .. } => {
             unreachable!("the door admits no direction at a slide: it has no position")
@@ -825,7 +827,7 @@ pub(crate) fn spin<T: Decide>(
         },
         PoseValue::Flag(flag) => flag_along(
             turn.compose(flag.frame()).map_err(NodeErrorKind::Motion)?,
-            turn.turn(flag.line().dir()),
+            turn.turn(if crate::rv(23) { flag.frame().u() } else { flag.line().dir() }),
         )?,
         PoseValue::Frame(f) => PoseValue::Frame(turn.compose(f).map_err(NodeErrorKind::Motion)?),
     })
@@ -1226,7 +1228,7 @@ pub(crate) fn entity_pose_beside<T: topo::AtRestPolicy + crate::mate::SolveScala
                 })
             };
             let first = plane(framed, face)?;
-            let second = plane(beside, cell)?.read_into(&first.frame, b)?;
+            let second = if crate::rv(25) { plane(beside, cell)?.value } else { plane(beside, cell)?.read_into(&first.frame, b)? };
             let (
                 PoseValue::Plane { normal, offset },
                 PoseValue::Plane {

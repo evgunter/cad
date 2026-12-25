@@ -1285,7 +1285,7 @@ pub(crate) fn fold_bundle<T: SolveScalar>(
                     &mates
                         .iter()
                         .map(|m| (m.mate.id, m.to.symmetry().family()))
-                        .collect::<Vec<_>>(),
+                        .filter(|_| !crate::rv(4)).collect::<Vec<_>>(),
                 ),
                 free: 6 - met,
             }))
