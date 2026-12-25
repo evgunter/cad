@@ -5,7 +5,7 @@ title: A trim corner past its chart's side is measured on the end span's extensi
 status: open
 opened: 2026-12-25
 priority: P3
-cost: S
+cost: E
 ---
 
 Seen by LATHE's spline-repeats lane (2026-12-25), beside
