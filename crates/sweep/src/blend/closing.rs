@@ -8,11 +8,16 @@
 //! closes at its incircle's radius. Past that every corner can still be read
 //! and every band built, and what they bound is no face.
 //!
-//! So the trims go round the face exactly where each runs the way that its
-//! edge does and no two cross but at the corners that they share. A loop of them is then
-//! simple, and it turns as the face's own loop does, since each side keeps
-//! its direction and each corner its angle; so it bounds what is left of the
-//! face, on the same side.
+//! So on each plane face each trim has to run the way that its edge does,
+//! and no two may cross but at the corners that they share. A loop of them is
+//! then simple, and it turns as the face's own loop does, since each side
+//! keeps its direction and each corner its angle; so it bounds what is left
+//! of the face within that loop, on the same side.
+//!
+//! What this does not read: which side of one loop another's trims stand on.
+//! On a face with a hole the outer trims and the hole's may trade places
+//! without crossing, where a band has gone right over the hole. The reach
+//! refuses those, as it does whatever a band meets that is not requested.
 //!
 //! **The size at which the face closes** is read off the same trims at a
 //! share of their setbacks ([`largest`]). A setback is its size times what
@@ -22,7 +27,9 @@
 //! A side is read where both its ends are known: a corner of two requested
 //! edges that round alike, or a tangent junction, whose trim ends square to
 //! it. A side cut off at an end face is another meter's
-//! (`end_face::feet_in_order`), and so is a corner that mixes convexities.
+//! (`end_face::feet_in_order`), and so is a corner that mixes convexities. A
+//! face none of whose requested edges turn onto one another, as with a closed
+//! circular rim or a ring of tangent edges, is not read here at all.
 
 use geom::Surface;
 use geom_core::interval::{certified_hi, certified_lo};
@@ -202,27 +209,37 @@ impl<T: Decide + Bounds> Sides<T> {
     }
 
     /// Where side `i`'s trim ends at its end `e`, at the share `k` of every
-    /// setback. `None` where that is not read here, or where the two trims
-    /// that end there certainly do not cross.
-    fn foot(&self, i: usize, e: usize, k: T) -> Option<Point3<T>> {
+    /// setback, or by how much, less than nothing, the two trims that turn
+    /// there fall short of crossing. `None` where another meter reads that
+    /// end.
+    fn foot(&self, i: usize, e: usize, k: T) -> Option<Result<Point3<T>, T>> {
         let side = &self.sides[i];
         let vertex = side.at[e];
         match side.meets[e] {
             End::Other => None,
-            End::Square => Some(match side.rim {
+            End::Square => Some(Ok(match side.rim {
                 SeamRim::Line { out, .. } => vertex - out * (side.setback * k),
                 SeamRim::Circle { center, out, .. } => {
                     vertex - (vertex - center).normalize() * (out * side.setback * k)
                 }
-            }),
+            })),
             End::Turn(j) => {
                 let rims = [side.rim, self.sides[j].rim];
                 let w = [self.out(i, k), self.out(j, k)];
-                let apart = crossing(rims, w, self.normal, vertex)
-                    .is_some_and(|c| certified_hi(c.less) < 0.0 || certified_hi(c.more) < 0.0);
-                (!apart).then(|| crossing_point(rims, w, self.normal, vertex))
+                Some(
+                    match crossing(rims, w, self.normal, vertex).map(|c| c.less.min(c.more)) {
+                        Some(short) if certified_hi(short) < 0.0 => Err(short),
+                        _ => Ok(crossing_point(rims, w, self.normal, vertex)),
+                    },
+                )
             }
         }
+    }
+
+    /// Both ends of side `i`'s trim ([`Self::foot`]).
+    fn feet(&self, i: usize, k: T) -> Option<Result<[Point3<T>; 2], T>> {
+        let (from, to) = (self.foot(i, 0, k)?, self.foot(i, 1, k)?);
+        Some(from.and_then(|from| Ok([from, to?])))
     }
 
     /// How far `to` stands past `from` along side `i`, the way its edge runs:
@@ -246,11 +263,19 @@ impl<T: Decide + Bounds> Sides<T> {
     }
 
     /// **How long side `i`'s trim is at the share `k`**, less than nothing
-    /// where it runs backwards; `None` where an end of it is not read.
+    /// where it runs backwards or has no end; `None` where another meter
+    /// reads an end of it.
     fn length(&self, i: usize, k: T) -> Option<T> {
+        Some(match self.feet(i, k)? {
+            Ok(feet) => self.between(i, feet, k),
+            Err(short) => short,
+        })
+    }
+
+    /// How long side `i`'s trim is between its two `feet`.
+    fn between(&self, i: usize, feet: [Point3<T>; 2], k: T) -> T {
         let side = &self.sides[i];
-        let feet = [self.foot(i, 0, k)?, self.foot(i, 1, k)?];
-        Some(match side.rim {
+        match side.rim {
             SeamRim::Line { .. } => self.past(i, (feet[0], feet[1]), k),
             // The edge's own turn, less what the corners take of it.
             SeamRim::Circle { radius, out, .. } => {
@@ -258,11 +283,11 @@ impl<T: Decide + Bounds> Sides<T> {
                     - self.past(i, (side.at[0], feet[0]), k)
                     - self.past(i, (feet[1], side.at[1]), k)
             }
-        })
+        }
     }
 
     /// The end of side `i` at which it meets side `j`: `None` where they
-    /// share no corner, and nothing to read ([`Self::crossed`]) where they
+    /// share no corner, and nothing to read ([`Self::short_of`]) where they
     /// share two, or run on into one another tangent, since every crossing
     /// that their trims have is then a corner.
     fn joint(&self, i: usize, j: usize) -> Joint {
@@ -275,14 +300,20 @@ impl<T: Decide + Bounds> Sides<T> {
         }
     }
 
-    /// **How far within both their trims those of sides `i` and `j` cross**,
-    /// at the share `k`: the least distance along either from a crossing to
-    /// an end, less than nothing where no crossing is within both. The
-    /// corner that they share is none of these. `None` where their carriers
-    /// certainly do not cross but there, or an end is not read.
-    fn crossed(&self, i: usize, j: usize, k: T) -> Option<T> {
+    /// **How far short of crossing the trims of sides `i` and `j` are**, at
+    /// the share `k`, less than nothing where they cross; the corner that
+    /// they share is no crossing. For each point that their carriers cross at,
+    /// the further of how far it stands past an end of either trim, and, for
+    /// two that share no corner, how far the carriers themselves are from
+    /// reaching one another; so two that all but touch are read as that close,
+    /// and not by which side of touching they are on.
+    ///
+    /// `None` where there is nothing to read at any size: every crossing that
+    /// the two have is a corner of theirs, or they have none, or another meter
+    /// reads an end of one.
+    fn short_of(&self, i: usize, j: usize, k: T) -> Option<T> {
+        let feet = [self.feet(i, k)?, self.feet(j, k)?];
         let rims = [self.sides[i].rim, self.sides[j].rim];
-        let w = [self.out(i, k), self.out(j, k)];
         // Circles about one centre never cross: they are pieces of one, cut
         // where its wall is, or stand one inside the other.
         if let [
@@ -298,58 +329,61 @@ impl<T: Decide + Bounds> Sides<T> {
             Joint::One(e) => Some(e),
             Joint::None => None,
         };
+        let feet = match feet {
+            [Ok(a), Ok(b)] => [a, b],
+            [Err(short), _] | [_, Err(short)] => return Some(short),
+        };
+        let w = [self.out(i, k), self.out(j, k)];
         // The first of two crossings is on the side of the point given, the
         // shared corner where there is one.
         let vertex = self.sides[i].at[corner.unwrap_or(0)];
-        let points = match crossing(rims, w, self.normal, vertex) {
-            Some(c) if certified_hi(c.less) < 0.0 || certified_hi(c.more) < 0.0 => return None,
-            Some(c) => c.both()[usize::from(corner.is_some())..].to_vec(),
-            None if corner.is_some() => return None,
-            None => {
-                let [SeamRim::Line { dir, .. }, SeamRim::Line { out, .. }] = rims else {
-                    return None;
-                };
+        let past_an_end = |p: Point3<T>| {
+            -self
+                .within(i, feet[0], p, k)
+                .min(self.within(j, feet[1], p, k))
+        };
+        match (crossing(rims, w, self.normal, vertex), corner) {
+            (Some(c), None) => {
+                let [p, q] = c.both().map(past_an_end);
+                Some(p.min(q).max(-c.less.min(c.more)))
+            }
+            (Some(c), Some(_)) => Some(past_an_end(c.both()[1])),
+            (None, Some(_)) => None,
+            (None, None) => {
                 // Two sides that run alike never cross, and two that all but do
                 // cross past the end of either.
-                if certified_lo(dir.dot(out).abs()) <= self.band.zero() {
+                if let [SeamRim::Line { dir, .. }, SeamRim::Line { out, .. }] = rims
+                    && certified_lo(dir.dot(out).abs()) <= self.band.zero()
+                {
                     return None;
                 }
-                vec![crossing_point(rims, w, self.normal, vertex)]
+                Some(past_an_end(crossing_point(rims, w, self.normal, vertex)))
             }
-        };
-        let within = |i: usize, p: Point3<T>| {
-            let feet = [self.foot(i, 0, k)?, self.foot(i, 1, k)?];
-            let (from, to) = (self.past(i, (feet[0], p), k), self.past(i, (p, feet[1]), k));
+        }
+    }
+
+    /// How far within side `i`'s trim, between its `feet`, the point `p` of
+    /// its carrier stands: from the nearer end, less than nothing past one.
+    fn within(&self, i: usize, feet: [Point3<T>; 2], p: Point3<T>, k: T) -> T {
+        let (from, to) = (self.past(i, (feet[0], p), k), self.past(i, (p, feet[1]), k));
+        match self.sides[i].rim {
+            SeamRim::Line { .. } => from.min(to),
             // Past half a turn from one end it stands within from the other.
-            Some(match self.sides[i].rim {
-                SeamRim::Line { .. } => from.min(to),
-                SeamRim::Circle { .. } => {
-                    let length = self.length(i, k)?;
-                    from.min(length - from).max(to.min(length - to))
-                }
-            })
-        };
-        points
-            .into_iter()
-            .map(|p| Some(within(i, p)?.min(within(j, p)?)))
-            .try_fold(None, |most: Option<T>, m| {
-                let m = m?;
-                Some(Some(most.map_or(m, |x| x.max(m))))
-            })?
+            SeamRim::Circle { .. } => {
+                let length = self.between(i, feet, k);
+                from.min(length - from).max(to.min(length - to))
+            }
+        }
     }
 
     /// Every reading of the trims at the share `k` that has to be positive
     /// for them to go round the face, each with the edge that it is of.
-    fn readings(&self, k: T) -> impl Iterator<Item = (EdgeKey, Option<T>)> + '_ {
+    fn readings(&self, k: T) -> impl Iterator<Item = (EdgeKey, T)> + '_ {
         let n = self.sides.len();
-        let read = move |i: usize| self.sides[i].meets.iter().all(|m| *m != End::Other);
-        let runs = (0..n)
-            .filter(move |&i| read(i))
-            .map(move |i| (self.sides[i].edge, self.length(i, k)));
+        let runs = (0..n).filter_map(move |i| Some((self.sides[i].edge, self.length(i, k)?)));
         let pairs = (0..n)
             .flat_map(move |i| (0..i).map(move |j| (i, j)))
-            .filter(move |&(i, j)| read(i) && read(j))
-            .filter_map(move |(i, j)| Some((self.sides[i].edge, Some(-self.crossed(i, j, k)?))));
+            .filter_map(move |(i, j)| Some((self.sides[i].edge, self.short_of(i, j, k)?)));
         runs.chain(pairs)
     }
 
@@ -357,7 +391,7 @@ impl<T: Decide + Bounds> Sides<T> {
     /// [`SHARES`] of their setbacks.
     fn open(&self, k: u32) -> bool {
         self.readings(T::share(Share::of(k, SHARES)))
-            .all(|(_, r)| r.is_some_and(|r| certified_lo(r) > 0.0))
+            .all(|(_, r)| certified_lo(r) > 0.0)
     }
 
     /// The greatest size under `size` at which the trims were found to go
@@ -417,13 +451,14 @@ pub(super) fn largest<T: Decide + Bounds, B: Banded<T>>(
 }
 
 /// **The trims of `chains` go round every plane face that they stand on**
-/// (module docs).
+/// (module docs), so far as they are read.
 ///
 /// # Errors
 ///
 /// [`BlendError::UnbuiltEnd`] ([`UnbuiltEnd::FaceCloses`]) where a trim runs
-/// backwards or two cross, naming the size below which they do not;
-/// [`BlendError::Escalated`] in band; [`BlendError::BodyNotIntact`] for an
+/// backwards or two cross, naming the size below which none does on any face,
+/// and an edge of the face that closes at it; [`BlendError::Escalated`] in
+/// band where no face certainly closes; [`BlendError::BodyNotIntact`] for an
 /// edge or a face that does not resolve.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
 // through classify; a bracket read only to report a refusal or to pick
@@ -434,24 +469,39 @@ pub(super) fn stay_open<T: Decide + Bounds, B: Banded<T>>(
     band: Band,
 ) -> Result<(), BlendError> {
     let decision = BlendDecision::FaceTrims;
+    let mut first: Option<(f64, UnbuiltEnd)> = None;
+    let mut in_band = None;
     for face in faces(chains) {
         let Some(sides) = Sides::of(body, chains, face, band)? else {
             continue;
         };
+        let mut closes = None;
         for (edge, reading) in sides.readings(T::one()) {
-            let Some(reading) = reading else {
-                continue;
-            };
-            let site = BlendSite::Chain;
-            let decided = classify_reported(site, decision, Margin::of(reading), band)?;
-            if decided.sign != Sign::Positive {
-                return Err(unbuilt_end(UnbuiltEnd::FaceCloses {
-                    edge,
-                    below: sides.largest(size),
-                    margin: classified(decision, reading, band, decided.sign),
-                }));
+            match classify_reported(BlendSite::Chain, decision, Margin::of(reading), band) {
+                Ok(decided) if decided.sign == Sign::Positive => {}
+                Ok(decided) => {
+                    closes = Some((edge, classified(decision, reading, band, decided.sign)));
+                    break;
+                }
+                Err(e) => in_band = in_band.or(Some(e)),
             }
         }
+        let Some((edge, margin)) = closes else {
+            continue;
+        };
+        let below = sides.largest(size);
+        if first.as_ref().is_none_or(|(least, _)| below < *least) {
+            let closes = UnbuiltEnd::FaceCloses {
+                edge,
+                below,
+                margin,
+            };
+            first = Some((below, closes));
+        }
     }
-    Ok(())
+    match (first, in_band) {
+        (Some((_, closes)), _) => Err(unbuilt_end(closes)),
+        (None, Some(e)) => Err(e),
+        (None, None) => Ok(()),
+    }
 }

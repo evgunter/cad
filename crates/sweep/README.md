@@ -565,11 +565,16 @@ where the two walls lean alike off the shared face.
 - **The trims of the whole request have to go round what is left of a
   face.** Past the size at which the face between the bands closes, each
   corner and each band can still be read: a triangle's three bands meet in
-  pairs at any size. So the trims are read together, whatever the rims are:
-  each has to run the way that its edge does, and no two may cross but at
-  the corner they share. The refusal, `FaceCloses`, names the size at which
-  they stop doing so, which for a triangle is its incircle's radius, and
-  `BandsApart` names it too where it is the less.
+  pairs at any size. So on each flat face where two requested edges meet at
+  a corner the trims are read together, straight and round: each has to run
+  the way that its edge does, and no two may cross but at the corner they
+  share. The refusal, `FaceCloses`, names the size at which they stop doing
+  so, which for a triangle is its incircle's radius, and the least where
+  more faces than one close. `BandsApart` names it too where it is the less.
+  Left out are a face whose requested edges are all tangent to one another
+  or a whole circle, a side that is cut off at an end face or ends at a
+  corner of mixed convexity, and a band that has gone right over a hole,
+  whose trims cross nothing: other checks read those.
 - *Not yet*, beside a round rim: a fillet whose two bands cross at too
   small an angle for the certificate. It refuses at every size tried within
   a degree of tangent and close under the largest size, and at scattered
