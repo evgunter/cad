@@ -2406,10 +2406,10 @@ impl<T: Decide> Corner<T> {
         use crate::validate::RayPair::{Along, Ordered, Refused, Unread};
         match (tied.turn, tied.after, tied.before) {
             (Refused, _, _) | (_, Refused, _) | (_, _, Refused) => Err(ConesUnread::Undecided),
-            (Unread, Ordered(side), Unread) | (Unread, Unread, Ordered(side)) => {
+            (Unread, Ordered(side), Unread) | (Unread, Unread, Ordered(side)) if !touch_arc::r1(2) => {
                 Ok(side == Sign::Positive)
             }
-            (Unread, Along, Unread) | (Unread, Unread, Along) => Ok(false),
+            (Unread, Along, Unread) | (Unread, Unread, Along) if !touch_arc::r1(13) => Ok(false),
             _ => crate::validate::wedge_holds_tied(
                 &OVERLAP_CORNER,
                 axis,
@@ -2452,7 +2452,7 @@ impl<T: Decide> Corner<T> {
     ) -> Option<crate::validate::WedgeSide<T>> {
         use crate::validate::{RayPair, WedgeSide};
         match turn {
-            RayPair::Ordered(Sign::Negative) => {
+            RayPair::Ordered(Sign::Negative) if !touch_arc::r1(9) => {
                 let from = self.from.side;
                 Some(WedgeSide::along_side(from.dir().reversed(), from.reach()?))
             }
@@ -2506,15 +2506,16 @@ fn ray_pair<T: geom::StoresFoot>(
         CensusRead::RaysAlike,
         Margin::sign_of(-cosine),
         "the two are read as leaving the same way",
-    ) {
-        return RayPair::Unread;
+    ) && !touch_arc::r1(5) {
+        // 30: what a corner's reader was already handed for two rays apart.
+        return if touch_arc::r1(30) { RayPair::TwoRays } else { RayPair::Unread };
     }
     let (Some(on_x), Some(on_y)) = (x.runs.course(body), y.runs.course(body)) else {
         return RayPair::Refused;
     };
     match touch_arc::about(&on_x, &on_y, band) {
         touch_arc::About::Tangents => RayPair::Unread,
-        touch_arc::About::Undecided => RayPair::Refused,
+        touch_arc::About::Undecided => if touch_arc::r1(4) { RayPair::Unread } else { RayPair::Refused },
         touch_arc::About::Along(sense) => {
             if (x.ahead == y.ahead) == (sense == geom_brep::curve_pair::Sense::Same) {
                 RayPair::Along
@@ -2523,7 +2524,7 @@ fn ray_pair<T: geom::StoresFoot>(
             }
         }
         touch_arc::About::Touch(parting) => {
-            if (x.ahead == y.ahead) != parting.alike() {
+            if !touch_arc::r1(8) && (x.ahead == y.ahead) != parting.alike() {
                 return RayPair::Unread;
             }
             let Some(along) = touch_arc::faces_as(axis, parting.normal) else {
@@ -2580,7 +2581,7 @@ fn corners_meet<T: Decide>(
         after,
         before,
     };
-    let apart = |pair: &crate::validate::RayPair| matches!(pair, Ordered(_) | Refused);
+    let apart = |pair: &crate::validate::RayPair| !touch_arc::r1(3) && (matches!(pair, Ordered(_)) || !touch_arc::r1(14) && matches!(pair, Refused));
     let same = !from.iter().chain(&to).any(apart);
     let middle = |corner: Corner<T>, turn| {
         let middle = || corner.middle(axis, turn);
@@ -2603,7 +2604,7 @@ fn corners_meet<T: Decide>(
         (y, middle(x, turns[0]), tied(turns[1], Unread, Unread)),
     ];
     // One horn twice, which its bounds alone do not show.
-    if (from[0], to[1]) == (Along, Along) && matches!(turns[0], Ordered(_)) {
+    if !touch_arc::r1(7) && (from[0], to[1]) == (Along, Along) && matches!(turns[0], Ordered(_)) {
         return Ok(true);
     }
     let probes = probes
@@ -2995,7 +2996,7 @@ fn in_overlap_closure<T: geom_brep::ScalarLanes>(
                     runs: Runs::Line(q, line),
                     ahead,
                 };
-                let beside = |x, y| ray_pair(body, geo, axis, (x, y), band);
+                let beside = |x, y| if touch_arc::r1(1) { crate::validate::RayPair::Unread } else { ray_pair(body, geo, axis, (x, y), band) };
                 let tied = Tied {
                     turn: beside(w.from, w.to),
                     after: beside(w.from, d),

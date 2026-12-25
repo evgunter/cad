@@ -6,13 +6,13 @@ use super::*;
 type V2 = (f64, f64);
 
 /// A curve leaving `q` at angle `th` in the frame, turning left at `k`.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Leaf {
     th: f64,
     k: f64,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Shape {
     /// Material counterclockwise from `from` to `to`; `whole` where the two
     /// leave one way and it is all but the horn.
@@ -147,24 +147,58 @@ fn common(x: Shape, y: Shape, rho: f64) -> f64 {
 }
 
 /// Whether the two share material by `q`: `None` where the distances
-/// disagree or are in the band.
+/// disagree, or a shape's own two sides cross deeper than the band.
 fn truth(x: Shape, y: Shape) -> Option<bool> {
     let eps = Tol::witness().eps();
     let top = 0.5 * x.radius().min(y.radius()).min(0.1);
+    for s in [x, y] {
+        let Shape::Corner { from, to } = s else { continue };
+        let near = |x: f64| (x + PI).rem_euclid(2.0 * PI) - PI;
+        let turn = |rho: f64| near(to.angle(rho) - from.angle(rho));
+        let last = turn(top);
+        let mut rho = eps;
+        while rho < top {
+            let t = turn(rho);
+            if t.abs() < 0.5 * PI && t.signum() != last.signum() && t.abs() * rho > 0.9 * eps {
+                return None;
+            }
+            rho *= 1.15;
+        }
+    }
     let mut rho = eps;
-    let (mut most, mut last) = (0.0f64, 0.0);
+    let (mut most, mut held) = (0.0f64, true);
     while rho < top {
-        last = common(x, y, rho);
-        most = most.max(last);
+        let one = common(x, y, rho);
+        most = most.max(one);
+        if rho > 0.02 * top.max(1e-3) {
+            held &= one > 20.0 * eps;
+        }
         rho *= 1.15;
     }
     if most < 1.2 * eps {
         Some(false)
-    } else if last > 50.0 * eps {
+    } else if held && common(x, y, 0.5 * top) < common(x, y, 0.9 * top) && early(x, y) {
         Some(true)
     } else {
         None
     }
+}
+
+/// Whether the common sweep by `q` is not one that opens only further out:
+/// from three hundred bands on it grows without a gap.
+fn early(x: Shape, y: Shape) -> bool {
+    let eps = Tol::witness().eps();
+    let top = 0.5 * x.radius().min(y.radius()).min(0.1);
+    // Where a quadratic or a linear opening has passed the band's gap.
+    let bend = [x, y].map(|s| 1.0 / s.radius().max(1e-9)).iter().fold(0.5, |a: f64, &b| a.max(b));
+    let mut rho = 40.0 * (eps / bend).sqrt() + 1e3 * eps;
+    while rho < top {
+        if common(x, y, rho) < 3.0 * eps {
+            return false;
+        }
+        rho *= 1.15;
+    }
+    true
 }
 
 fn read(x: Shape, y: Shape, shift: V2) -> [Result<bool, ConesUnread>; 2] {
@@ -194,7 +228,22 @@ fn r1_a_horn_off_its_extremum_by_a_line_that_kisses_it() {
     let horn = Shape::Corner { from: Leaf { th: k2 * x, k: -k2 }, to: Leaf { th: k1 * x, k: -k1 } };
     for m in [1.05, 1.2, 1.5, 1.8, 2.1, 2.4] {
         let line = Shape::Edge(Leaf { th: m * x, k: 0.0 });
-        println!("m {m}: truth {:?} read {:?}", truth(horn, line), read(horn, line, (0.0, 0.0)));
+        let (c, _, _, v) = frame();
+        let q = c + v;
+        let mut body = Body::<f64>::new();
+        let (fh, at_h) = horn.add(&mut body, q);
+        let (fl, at_l) = line.add(&mut body, q);
+        let geo = snapshot(&body);
+        let FaceContainment::OnVertex(tip) = at_h else { unreachable!() };
+        for pair in [(fh, fl), (fl, fh)] {
+            let mut errors = Vec::new();
+            let cells = (EntityId::Vertex(tip), EntityId::Face(fl));
+            let closure = in_overlap_closure(&body, &geo, pair, cells, Spot::Corner(q), band(), &mut errors);
+            let pass = super::arc_end_rows::vertex_pass_answers(&body, pair, tip, at_l);
+            let faces = face_interiors_meet(&body, &geo, pair.0, pair.1, Facing::Same, band());
+            println!("m {m}: truth {:?}; cones {:?} (by tangents {:?}) closure {closure:?} pass {pass:?} faces {faces:?}",
+                truth(horn, line), read(horn, line, (0.0, 0.0)), read_as(horn, line, (0.0, 0.0), Angles::Decided));
+        }
     }
 }
 
@@ -230,6 +279,7 @@ fn r1_survey() {
     // [truth][answer]; answers false, true, undecided, escalated, unbuilt
     let mut table = std::collections::BTreeMap::<(String, bool, String), usize>::new();
     let mut shown = 0;
+    let mut last = None;
     for _ in 0..n {
         let scale = (2.0 * eps).sqrt();
         let mut leaf = |rng: &mut Rng, base: f64| {
@@ -270,9 +320,10 @@ fn r1_survey() {
             let word = |g: Result<bool, ConesUnread>| match g { Ok(g) if g == want => "right", Ok(_) => "WRONG", Err(ConesUnread::Escalated) => "esc", Err(_) => "unread" };
             let key = (names.join("/"), want, format!("now {} was {}", word(g), word(o)));
             *table.entry(key).or_default() += 1;
-            if g.is_ok_and(|g| g != want) && shown < 12 {
+            if g.is_ok_and(|g| g != want) && shown < 24 && last != Some((x, y)) {
+                last = Some((x, y));
                 shown += 1;
-                println!("WRONG want {want} got {got:?}\n   {x:?}\n   {y:?}");
+                println!("WRONG want {want} now {got:?} was {old:?} {}\n   {x:?}\n   {y:?}", names.join("/"));
             }
         }
     }
@@ -299,7 +350,8 @@ fn r1_large_circles_tilted_in_band() {
     let mut rng = Rng(77);
     for _ in 0..4000 {
         let len = 10f64.powf(-2.0 + 1.5 * rng.f());
-        let tilt = 0.5 * eps / len * rng.f();
+        let most: f64 = std::env::var("R1_TILT").map_or(0.5, |s| s.parse().unwrap());
+        let tilt = most * eps / len * rng.f();
         let (ra, rb) = (len * 10f64.powf(3.0 * rng.f()), len * 10f64.powf(3.0 * rng.f()));
         let kiss = rng.f() < 0.5;
         let (ka, kb) = (-1.0 / ra, if kiss { 1.0 / rb } else { -1.0 / rb });
@@ -496,5 +548,40 @@ fn r1_a_box_answers_as_its_members() {
     }
     for (k, n) in table {
         println!("{k:?} {n}");
+    }
+}
+
+/// The overlap door at a middle beside a split in the arc.
+#[test]
+fn r1_overlap_beside_a_split() {
+    let eps = Tol::witness().eps();
+    let (c, n, u, v) = frame();
+    let size = geom_core::Size::fixture;
+    let mut rng = Rng(99);
+    let mut table = std::collections::BTreeMap::<String, usize>::new();
+    for _ in 0..1200 {
+        let r = 10f64.powf(-2.0 + 1.9 * rng.f());
+        let share = rng.f() < 0.5;
+        let (up, touch, bend) = if share { (1.0 - r, 0.5 * PI, 1.0 / r - 1.0) } else { (1.0 + r, 1.5 * PI, 1.0 / r + 1.0) };
+        let arc = (2.0 * 0.9 * eps / bend).sqrt();
+        let (split, middle) = (6.0 * rng.f() - 3.0, 6.0 * rng.f() - 3.0);
+        let unit = Curve3::circle(c, n, size(1.0), u);
+        let at = 0.5 * PI - split * arc;
+        let (mut x, mut y) = (Body::<f64>::new(), Body::<f64>::new());
+        let fx = add_two(&mut x, [(unit.clone(), (0.3, at)), (unit, (at, PI - 0.3))]);
+        let mid = touch + (touch.sin() * -middle * arc) / r;
+        let fy = add_piece(&mut y, c + v * up, r, (mid - 1.2, mid + 1.2));
+        let out = [false, true].map(|old| {
+            touch_arc::R1_OLD.store(old, core::sync::atomic::Ordering::Relaxed);
+            [((&x, fx), (&y, fy)), ((&y, fy), (&x, fx))].map(|(p, q)| crate::overlap(p, q, band()).ok())
+        });
+        touch_arc::R1_OLD.store(false, core::sync::atomic::Ordering::Relaxed);
+        for (g, o) in out[0].into_iter().zip(out[1]) {
+            let place = if split.abs() < 1.05 && middle.abs() < 1.05 { "in band" } else { "past" };
+            *table.entry(format!("share {share} {place}: now {g:?} was {o:?}")).or_default() += 1;
+        }
+    }
+    for (k, n) in table {
+        println!("{k} {n}");
     }
 }

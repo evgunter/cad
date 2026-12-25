@@ -33,7 +33,7 @@ fn point_of(body: &Body<f64>, v: VertexKey) -> Point3<f64> {
 /// Whether passes 1, 2 and 2′ answer for the vertex `v`, on an edge or a
 /// vertex of the other face, by `(fa, fb)`, a pair confirmed to touch, as
 /// [`pass_answers`] says it.
-fn vertex_pass_answers(
+pub(super) fn vertex_pass_answers(
     body: &Body<f64>,
     (fa, fb): (FaceKey, FaceKey),
     v: VertexKey,

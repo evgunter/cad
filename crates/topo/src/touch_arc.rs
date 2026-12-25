@@ -74,6 +74,20 @@ impl Halves {
     }
 }
 
+/// Mutant `n` of review R1 is on (`R1_M`). A probe's switch, not for main.
+pub(crate) fn r1(n: u32) -> bool {
+    #[cfg(test)]
+    {
+        static ON: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+        *ON.get_or_init(|| std::env::var("R1_M").map_or(0, |s| s.parse().unwrap_or(0))) == n
+    }
+    #[cfg(not(test))]
+    {
+        let _ = n;
+        false
+    }
+}
+
 #[cfg(test)]
 pub(crate) static R1_OLD: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
@@ -127,10 +141,10 @@ pub(crate) fn about<T: geom::StoresFoot>(a: &Course<T>, b: &Course<T>, band: Ban
     use geom_brep::curve_pair::{at_an_angle, carriers_meet};
     let (sa, sb) = (Span::new(&a.curve, a.span), Span::new(&b.curve, b.span));
     let read = || {
-        if at_an_angle(&sa, &sb, (a.at, b.at), band) {
+        if !r1(17) && at_an_angle(&sa, &sb, (a.at, b.at), band) {
             return About::Tangents;
         }
-        let whole = carriers_meet((&sa, a.at), (&sb, b.at), band);
+        let whole = if r1(18) { geom_brep::curve_pair::meet(&sa, &sb, band) } else { carriers_meet((&sa, a.at), (&sb, b.at), band) };
         let (points, settled) = match &whole {
             Ok(met) => match met.shared {
                 Some(sense) if met.shares_a_run() => return About::Along(sense),
@@ -141,7 +155,7 @@ pub(crate) fn about<T: geom::StoresFoot>(a: &Course<T>, b: &Course<T>, band: Ban
         // A spline is met over its span, and an end there may lie in an arc
         // that the walk does not say.
         let ended = |m: &Meeting<T>| matches!(m.kind, MeetingKind::AtEnd);
-        let settled = settled && !points.iter().any(ended);
+        let settled = settled && (r1(6) || !points.iter().any(ended));
         let at = [(a.at, a.curve.period()), (b.at, b.curve.period())];
         match holding(points.iter().map(|m| m.kind), settled, &at) {
             Ok(Some(parting)) => About::Touch(parting),
@@ -178,7 +192,7 @@ pub(crate) fn reads<T: Decide, E: From<TouchUnsaid>>(
         return Ok(share);
     }
     #[cfg(test)]
-    if R1_OLD.load(core::sync::atomic::Ordering::Relaxed) {
+    if r1(12) || R1_OLD.load(core::sync::atomic::Ordering::Relaxed) {
         let meet = corners()?;
         if meet && met.iter().any(|kind| matches!(kind, MeetingKind::AtEnd)) {
             return Err(TouchUnsaid::Undecided.into());
@@ -251,7 +265,7 @@ pub(crate) fn holding<T: Decide>(
             MeetingKind::Touch { parting } => {
                 let of_each = [parting, parting.swapped()];
                 let mut out = true;
-                for (of, &(t, round)) in of_each.iter().zip(at) {
+                for (of, &(t, round)) in of_each.iter().zip(at).take(if r1(11) { 1 } else { 2 }) {
                     let inside = of.inside_first_by(t, round);
                     if shown(inside) {
                         return Ok(Some(parting));
