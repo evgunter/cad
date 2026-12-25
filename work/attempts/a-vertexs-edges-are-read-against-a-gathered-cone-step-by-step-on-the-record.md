@@ -84,7 +84,7 @@ Before that, a probe much longer than the corner read past them.
 
 ## On main after that cure (2026-12-25)
 
-The same draw, and 4:18 with it, on the merge of main at `bdf3800aa91`:
+The same draw, and 4:18 with it, on the merge of main at `b89823fbc09`:
 
 | | Without this | With it |
 |---|---|---|
