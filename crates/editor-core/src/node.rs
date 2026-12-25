@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use crate::expr::{Dimension, Slot};
 use crate::mate::BundleRows as _;
 use crate::operand::Bodies;
+use crate::pose2::DrawnPiece;
 use crate::var::VarId;
 // The contact vocabulary is the KERNEL's (CONTACT-DESIGN C4, M9-1
 // PR-1). Imported, never redefined: the boolean's own refusals must
@@ -100,6 +101,77 @@ impl SectionId {
         Self(MintId::new(ordinal, digest))
     }
 }
+
+/// **The identity of one strut of a loft's match**
+/// ([`LoftMatch::Struts`]; `names/README.md`, N1): minted as a
+/// [`SectionId`] is, by `InsertNode`, or by `SetLoftSections` for a strut
+/// it adds, and never reused. What a loft has at a strut that ends part
+/// way along a side is named by it, so a strut listed, dropped or moved
+/// along its side renames nothing at another.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+pub struct StrutId(pub MintId);
+
+impl StrutId {
+    /// The strut id with mint ordinal `ordinal` and digest head
+    /// `digest` ([`MintId::new`]).
+    #[must_use]
+    pub const fn new(ordinal: u32, digest: u64) -> Self {
+        Self(MintId::new(ordinal, digest))
+    }
+}
+
+/// **Why an edit door refused the ids of a loft's struts**, as
+/// [`SectionIdFault`] says it of its sections'.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StrutIdFault {
+    /// A loft entering the document by `InsertNode` already carries
+    /// ids: they are minted by the door, never supplied.
+    Preminted,
+    /// A strut `SetLoftSections` was given keeps an id that is not a
+    /// strut of the loft the node holds.
+    NotThisLofts {
+        /// The id.
+        strut: StrutId,
+    },
+    /// `SetLoftSections` keeps one id on two struts.
+    Repeated {
+        /// The id.
+        strut: StrutId,
+    },
+}
+
+impl crate::Say for StrutIdFault {
+    fn say(&self, f: &mut crate::Sentence, _by: crate::Speaker<'_>) -> core::fmt::Result {
+        match self {
+            Self::Preminted => f.write_str(
+                "the loft's struts already carry ids; a loft entering the document carries \
+                 none, and the insert mints them",
+            ),
+            Self::NotThisLofts { strut } => crate::say!(
+                f,
+                crate::ByTag::Strut(*strut),
+                " is not a strut of the loft this node holds, so there is nothing for its id \
+                 to keep; a new strut carries no id"
+            ),
+            Self::Repeated { strut } => crate::say!(
+                f,
+                crate::ByTag::Strut(*strut),
+                "'s id stands for two struts"
+            ),
+        }
+    }
+}
+
+/// Its sentence, each id by its tag ([`crate::Speaker::TAG`]).
+impl core::fmt::Display for StrutIdFault {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        crate::spoken::display_said(self, crate::Speaker::TAG, f)
+    }
+}
+
+impl core::error::Error for StrutIdFault {}
 
 /// **Why an edit door refused a loft's section ids**
 /// (`names/README.md`, N1): `Preminted` at `InsertNode`, the others at
@@ -484,6 +556,10 @@ impl StepArg {
 pub enum SlotId {
     /// An extrude's distance (Length).
     Distance,
+    /// How far an extrude's far end stands sideways of its profile along
+    /// one of the profile's own axes (Length), `0` along both for a
+    /// straight extrude.
+    Slide(crate::SketchAxis),
     /// A fillet's constant blend radius (Length).
     Radius,
     /// A chamfer's setback along both supports (Length). Named apart
@@ -552,6 +628,15 @@ pub enum SlotId {
         section: usize,
         /// The move's place in the station.
         step: usize,
+    },
+    /// **How far along its side a strut of a loft ends**
+    /// ([`LoftStrutEnd::Along`]): a part of the side's length, from the
+    /// start of the piece as drawn.
+    StrutFraction {
+        /// The strut's place in the match's list.
+        strut: usize,
+        /// Which section, in skin order.
+        section: usize,
     },
     /// A slide value's length ([`crate::mate::Value`]).
     ValueSlide {
@@ -684,6 +769,7 @@ impl SlotId {
     pub fn dimension(self) -> Option<Dimension> {
         Some(match self {
             Self::Distance
+            | Self::Slide(_)
             | Self::Radius
             | Self::ChamferDistance
             | Self::ShellThickness
@@ -699,6 +785,7 @@ impl SlotId {
             Self::VDegree | Self::Index { .. } => Dimension::Count,
             Self::StationSlide { .. } => Dimension::Length,
             Self::StationSpin { .. } => Dimension::Angle,
+            Self::StrutFraction { .. } => Dimension::Scalar,
             Self::ValueSlide { .. } | Self::ClearanceBound(_) => Dimension::Length,
             Self::ValueSpin { .. } => Dimension::Angle,
             // Profile-program roles carry V2's per-role table. One is
@@ -771,6 +858,8 @@ impl SlotId {
     pub fn label(self, read: profile::ReadAs) -> String {
         match self {
             Self::Distance => "distance".to_owned(),
+            Self::Slide(crate::SketchAxis::X) => "slide x".to_owned(),
+            Self::Slide(crate::SketchAxis::Y) => "slide y".to_owned(),
             Self::Radius => "radius".to_owned(),
             Self::ChamferDistance => "chamfer distance".to_owned(),
             Self::ShellThickness => "shell thickness".to_owned(),
@@ -794,6 +883,11 @@ impl SlotId {
             }
             Self::StationSlide { section, step } => station_move("slide", section, step),
             Self::StationSpin { section, step } => station_move("spin", section, step),
+            Self::StrutFraction { strut, section } => format!(
+                "strut {} fraction on section {}",
+                crate::operand::ordinal(strut),
+                crate::operand::ordinal(section)
+            ),
             Self::ValueSlide { .. } => String::from("slide value"),
             Self::ValueSpin { .. } => String::from("spin value"),
             Self::ClearanceBound(end) => format!("{} bound", end.label()),
@@ -1030,6 +1124,162 @@ pub struct LoftSection<R = crate::VarId, S = crate::VarId> {
     /// mints. Every section of a loft the document holds carries one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<SectionId>,
+}
+
+/// **Which point of one section of a loft joins which point of the
+/// next** (`crates/sweep/README.md`, "A loft's correspondence is written
+/// on the loft"). The sections do not say, so every loft carries one, and
+/// it is the rule that is stored and not the points it gives: an edit to
+/// a profile moves them.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "snake_case")]
+pub enum LoftMatch<S = crate::VarId> {
+    /// Vertex `k` of every section's loop on one strut, counted from each
+    /// loop's written start. Every section needs as many.
+    InOrder,
+    /// The author's own struts, in any order. Every vertex of every
+    /// section needs one.
+    Struts(Vec<LoftStrut<S>>),
+}
+
+/// **One strut of [`LoftMatch::Struts`]**: a seam of the loft, through
+/// one point of every section.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LoftStrut<S = crate::VarId> {
+    /// Where it meets each section, first to last.
+    pub ends: Vec<LoftStrutEnd<S>>,
+    /// The strut's minted id, as [`LoftSection::id`] is a section's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<StrutId>,
+}
+
+/// **Where a strut meets one section**, by the piece of its profile that
+/// the author drew, so the point goes where the piece goes.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "snake_case")]
+pub enum LoftStrutEnd<S = crate::VarId> {
+    /// The vertex, or the station, where `piece` starts. An edit that puts
+    /// a corner inside the piece leaves the end where the piece that keeps
+    /// the name starts.
+    Vertex {
+        /// The piece.
+        piece: DrawnPiece,
+    },
+    /// Part way along `piece`.
+    Along {
+        /// The piece.
+        piece: DrawnPiece,
+        /// How far, by arc length from where the piece starts as drawn,
+        /// as a part of its whole length ([`SlotId::StrutFraction`]).
+        fraction: S,
+    },
+}
+
+impl<S> LoftStrutEnd<S> {
+    /// The piece it is on.
+    #[must_use]
+    pub fn piece(&self) -> &DrawnPiece {
+        match self {
+            Self::Vertex { piece } | Self::Along { piece, .. } => piece,
+        }
+    }
+
+    /// The piece it is on, to re-point.
+    pub(crate) fn piece_mut(&mut self) -> &mut DrawnPiece {
+        match self {
+            Self::Vertex { piece } | Self::Along { piece, .. } => piece,
+        }
+    }
+}
+
+macro_rules! strut_rows {
+    ($matching:expr, $out:expr) => {{
+        if let LoftMatch::Struts(struts) = $matching {
+            for (strut, listed) in struts.into_iter().enumerate() {
+                let LoftStrut { ends, id: _ } = listed;
+                for (section, end) in ends.into_iter().enumerate() {
+                    if let LoftStrutEnd::Along { piece: _, fraction } = end {
+                        $out.push((SlotId::StrutFraction { strut, section }, fraction));
+                    }
+                }
+            }
+        }
+    }};
+}
+
+impl<S> LoftMatch<S> {
+    /// The struts listed, none where the match lists none.
+    #[must_use]
+    pub fn struts(&self) -> &[LoftStrut<S>] {
+        match self {
+            Self::InOrder => &[],
+            Self::Struts(struts) => struts,
+        }
+    }
+
+    /// The struts listed, to write.
+    pub(crate) fn struts_mut(&mut self) -> &mut [LoftStrut<S>] {
+        match self {
+            Self::InOrder => &mut [],
+            Self::Struts(struts) => struts,
+        }
+    }
+
+    /// The fraction rows, shared.
+    pub(crate) fn rows(&self) -> Vec<(SlotId, &S)> {
+        let mut out = Vec::new();
+        strut_rows!(self, out);
+        out
+    }
+
+    /// The fraction rows, exclusive.
+    pub(crate) fn rows_mut(&mut self) -> Vec<(SlotId, &mut S)> {
+        let mut out = Vec::new();
+        strut_rows!(self, out);
+        out
+    }
+
+    /// **This match in another slot form** ([`Node::try_map_slots`]'s
+    /// rule).
+    ///
+    /// # Errors
+    ///
+    /// The first refusal of `f`.
+    pub fn try_map<S2, E>(
+        &self,
+        f: &mut impl FnMut(&S) -> Result<S2, E>,
+    ) -> Result<LoftMatch<S2>, E> {
+        Ok(match self {
+            Self::InOrder => LoftMatch::InOrder,
+            Self::Struts(struts) => LoftMatch::Struts(
+                struts
+                    .iter()
+                    .map(|LoftStrut { ends, id }| {
+                        Ok(LoftStrut {
+                            ends: ends
+                                .iter()
+                                .map(|end| {
+                                    Ok(match end {
+                                        LoftStrutEnd::Vertex { piece } => LoftStrutEnd::Vertex {
+                                            piece: piece.clone(),
+                                        },
+                                        LoftStrutEnd::Along { piece, fraction } => {
+                                            LoftStrutEnd::Along {
+                                                piece: piece.clone(),
+                                                fraction: f(fraction)?,
+                                            }
+                                        }
+                                    })
+                                })
+                                .collect::<Result<_, E>>()?,
+                            id: *id,
+                        })
+                    })
+                    .collect::<Result<_, E>>()?,
+            ),
+        })
+    }
 }
 
 macro_rules! station_rows {
@@ -1582,7 +1832,13 @@ pub enum Node<P, S: Slot = crate::VarId> {
     /// boss, its start cap the profile's plane and its end cap `d` up
     /// `z`; a `−` depth is a pocket's tool, the sweep of `|d|` whose
     /// start cap sits `d` along `z` and whose end cap is the profile's
-    /// plane.
+    /// plane. The end off the profile's plane stands `slide` sideways of
+    /// the profile, on either side of it, so the extrude leans; the
+    /// slide moves neither end plane.
+    ///
+    /// The depth and the slide are the form its author wrote, and every
+    /// reader takes the translation they come to
+    /// ([`crate::extrude_translation`]), never the two slots.
     Extrude {
         /// The profile node extruded.
         profile: S::Read,
@@ -1590,6 +1846,10 @@ pub enum Node<P, S: Slot = crate::VarId> {
         /// that is zero, or that the band cannot sign, refuses
         /// (`sweep::Extrusion::Distance`).
         distance: S,
+        /// How far the far end stands sideways of the profile along the
+        /// profile's x and its y — Length, [`SlotId::Slide`]`(X | Y)`:
+        /// [`straight`] for an extrude along the profile's normal.
+        slide: [S; 2],
     },
     /// Revolve an upstream profile about an axis in its own plane.
     ///
@@ -1720,6 +1980,8 @@ pub enum Node<P, S: Slot = crate::VarId> {
         /// data: reversing it reverses the produced surface's
         /// v-direction.
         then: Vec<LoftSection<S::Read, S>>,
+        /// Which points of the sections join.
+        matching: LoftMatch<S>,
         /// The v-direction interpolation degree ([`SlotId::VDegree`]);
         /// must satisfy `1 ≤ degree ≤ sections − 1`, checked at
         /// evaluation against the resolved value.
@@ -2198,7 +2460,12 @@ macro_rules! node_rows {
             Node::Extrude {
                 profile: _,
                 distance,
-            } => $out.push((S::Distance, distance)),
+                slide,
+            } => {
+                $out.push((S::Distance, distance));
+                let axes = [crate::SketchAxis::X, crate::SketchAxis::Y];
+                $out.extend(axes.map(S::Slide).into_iter().zip(slide));
+            }
             Node::Fillet {
                 radius,
                 selection: _,
@@ -2239,11 +2506,13 @@ macro_rules! node_rows {
                 first: _,
                 first_id: _,
                 then,
+                matching,
                 v_degree,
             } => {
                 for (k, section) in then.into_iter().enumerate() {
                     $out.extend(section.$rows(k + 1));
                 }
+                $out.extend(matching.$rows());
                 $out.push((S::VDegree, v_degree));
             }
             Node::Sweep {
@@ -2474,6 +2743,7 @@ impl<P> Node<P> {
             Node::Extrude {
                 profile,
                 distance: _,
+                slide: _,
             } => vec![(O::Profile, *profile)],
             Node::Revolve {
                 profile,
@@ -2485,6 +2755,7 @@ impl<P> Node<P> {
                 first,
                 first_id: _,
                 then,
+                matching: _,
                 v_degree: _,
             } => core::iter::once(*first)
                 .chain(then.iter().map(|section| section.profile))
@@ -2589,6 +2860,7 @@ impl<P> Node<P> {
             Node::Extrude {
                 profile,
                 distance: _,
+                slide: _,
             } => vec![(O::Profile, profile)],
             Node::Revolve {
                 profile,
@@ -2600,6 +2872,7 @@ impl<P> Node<P> {
                 first,
                 first_id: _,
                 then,
+                matching: _,
                 v_degree: _,
             } => core::iter::once(first)
                 .chain(then.iter_mut().map(|section| &mut section.profile))
@@ -2974,6 +3247,43 @@ impl<P, S: Slot> Node<P, S> {
         }
     }
 
+    /// **What a loft's sections join by**; `None` for a node that is not
+    /// a loft.
+    #[must_use]
+    pub fn loft_match(&self) -> Option<&LoftMatch<S>> {
+        match self {
+            Self::Loft { matching, .. } => Some(matching),
+            _ => None,
+        }
+    }
+
+    /// [`Self::loft_match`], to write.
+    pub(crate) fn loft_match_mut(&mut self) -> Option<&mut LoftMatch<S>> {
+        match self {
+            Self::Loft { matching, .. } => Some(matching),
+            _ => None,
+        }
+    }
+
+    /// **The ids of the struts a loft's match lists**, in list order, each
+    /// `None` where the strut carries none yet; `None` for a node that is
+    /// not a loft.
+    #[must_use]
+    pub fn loft_strut_ids(&self) -> Option<Vec<Option<StrutId>>> {
+        Some(self.loft_match()?.struts().iter().map(|s| s.id).collect())
+    }
+
+    /// **Writes a door's minted `ids` onto the struts of a loft's match**,
+    /// in list order, one per strut; a node that is not a loft is
+    /// untouched.
+    pub(crate) fn set_loft_strut_ids(&mut self, ids: Vec<StrutId>) {
+        if let Some(matching) = self.loft_match_mut() {
+            for (strut, id) in matching.struts_mut().iter_mut().zip(ids) {
+                strut.id = Some(id);
+            }
+        }
+    }
+
     /// **The operation's output signature** (D10, Operations): the
     /// fixed list of named, typed ports its variant defines, in port
     /// order, possibly none. The insert door mints one variable per
@@ -3032,6 +3342,17 @@ impl<P, S: Slot> Node<P, S> {
     }
 }
 
+/// **The slide of a straight extrude** ([`Node::Extrude`]): the constant
+/// `0` along each of the profile's axes, the far end standing square over
+/// the profile.
+#[must_use]
+pub fn straight() -> [crate::Formula; 2] {
+    [
+        crate::Formula::zero(Dimension::Length),
+        crate::Formula::zero(Dimension::Length),
+    ]
+}
+
 impl<P, S: Slot> Node<P, S> {
     /// **This node in another slot form** — the one conversion between
     /// the authored and the stored node: every slot and every payload
@@ -3059,9 +3380,14 @@ impl<P, S: Slot> Node<P, S> {
         Ok(match self {
             Node::Profile(p) => Node::Profile(payload(p, f, read)?),
             Node::Path(p) => Node::Path(payload(p, f, read)?),
-            Node::Extrude { profile, distance } => Node::Extrude {
+            Node::Extrude {
+                profile,
+                distance,
+                slide,
+            } => Node::Extrude {
                 profile: read(O::Profile, profile)?,
                 distance: f(distance)?,
+                slide: map_array(slide, f)?,
             },
             Node::Revolve {
                 profile,
@@ -3096,6 +3422,7 @@ impl<P, S: Slot> Node<P, S> {
                 first,
                 first_id,
                 then,
+                matching,
                 v_degree,
             } => Node::Loft {
                 first: read(O::Section(0), first)?,
@@ -3105,6 +3432,7 @@ impl<P, S: Slot> Node<P, S> {
                     .enumerate()
                     .map(|(k, section)| section.try_map(|r| read(O::Section(k + 1), r), f))
                     .collect::<Result<_, E>>()?,
+                matching: matching.try_map(f)?,
                 v_degree: f(v_degree)?,
             },
             Node::Sweep {
@@ -3984,6 +4312,9 @@ struct Beside<'a, P, S: Slot> {
     constraints: &'a [crate::mate::Constraint<S>],
     /// A loft's sections, by their ids.
     sections: Vec<SectionId>,
+    /// The struts of a loft's match, by their ids. Where each ends is read
+    /// off the node's own equality, a fraction being an expression.
+    struts: Vec<StrutId>,
 }
 
 impl<P, S: Slot> Node<P, S> {
@@ -3995,6 +4326,7 @@ impl<P, S: Slot> Node<P, S> {
             program: None,
             constraints: &[],
             sections: Vec::new(),
+            struts: Vec::new(),
         };
         match self {
             Node::Profile(program) | Node::Path(program) => Beside {
@@ -4023,14 +4355,17 @@ impl<P, S: Slot> Node<P, S> {
                 first: _,
                 first_id: _,
                 then: _,
+                matching: _,
                 v_degree: _,
             } => Beside {
                 sections: (self.loft_section_ids().into_iter().flatten().flatten()).collect(),
+                struts: (self.loft_strut_ids().into_iter().flatten().flatten()).collect(),
                 ..nothing
             },
             Node::Extrude {
                 profile: _,
                 distance: _,
+                slide: _,
             }
             | Node::Revolve {
                 profile: _,
@@ -4087,16 +4422,18 @@ impl<P, S: Slot> Node<P, S> {
 
 impl<P: crate::program::ProfilePayload> Node<P> {
     /// **Every id minted for something the node holds**: its constraints',
-    /// its sections' and its program's steps'.
+    /// its sections', its struts' and its program's steps'.
     pub(crate) fn mints(&self) -> Vec<crate::mint::Minted> {
         use crate::mint::Minted;
         let Beside {
             program,
             constraints,
             sections,
+            struts,
         } = self.beside();
         (constraints.iter().map(|c| Minted::Constraint(c.id)))
             .chain(sections.into_iter().map(Minted::Section))
+            .chain(struts.into_iter().map(Minted::Strut))
             .chain(
                 (program
                     .and_then(P::step_ids)
@@ -4133,6 +4470,7 @@ where
             constraints,
             // Ids.
             sections: _,
+            struts: _,
         } = self.beside();
         let theirs = other.beside().constraints;
         // Equal nodes hold as many expressions, in one order.
@@ -4230,6 +4568,17 @@ mod bits {
             along: Axis3::Z,
             by: zero(),
         };
+        let strut = crate::LoftStrut {
+            ends: vec![crate::LoftStrutEnd::Along {
+                piece: crate::DrawnPiece {
+                    step: crate::StepId::new(0, 1),
+                    role: crate::PieceRole::Leg,
+                    member: Vec::new(),
+                },
+                fraction: zero(),
+            }],
+            id: None,
+        };
         let program = || ProfileProgram {
             loops: vec![
                 LoopProgram::Chain(vec![
@@ -4288,11 +4637,12 @@ mod bits {
             ),
             (
                 "loft",
-                4,
+                5,
                 Node::Loft {
                     first: read(),
                     first_id: None,
                     then: vec![section(vec![slide(), slide()]), section(vec![slide()])],
+                    matching: crate::LoftMatch::Struts(vec![strut]),
                     v_degree: zero(),
                 },
             ),

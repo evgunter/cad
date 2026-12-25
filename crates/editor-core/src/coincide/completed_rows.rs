@@ -127,6 +127,7 @@ fn scene(rng: &mut Rng, copies: usize) -> Scene {
         let raised = Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: crate::straight(),
         };
         let (next, raised) = inserted(&next, raised);
         let name = |seg| StableName {

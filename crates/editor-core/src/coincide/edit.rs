@@ -177,7 +177,8 @@ fn to_edit(cut: &ProfileDoc, named: &[VarId]) -> ProfileDoc {
         | Minted::Var(_)
         | Minted::Step(_)
         | Minted::Constraint(_)
-        | Minted::Section(_) => {}
+        | Minted::Section(_)
+        | Minted::Strut(_) => {}
     });
     doc.mint = crate::mint::Mint::holding(held);
     let names = doc.var_names_mut();
@@ -593,8 +594,8 @@ impl Edited {
         (one, heading)
     }
 
-    /// The nodes `row`'s cells are read in, and the profile its heading
-    /// is read off.
+    /// The nodes `row`'s cells are read in, and the extrude and the
+    /// profile its heading is read off.
     fn cells(
         &self,
         row: &Decided,
@@ -604,7 +605,7 @@ impl Edited {
         let heading = self.read(row, whole, tol).1;
         replay::cells_of(&self.doc, row)
             .into_iter()
-            .chain(heading.map(|h| h.profile))
+            .chain(heading.into_iter().flat_map(|h| [h.sweep, h.profile]))
             .collect()
     }
 
@@ -881,9 +882,11 @@ mod tests {
     #[test]
     fn a_cuts_mint_holds_every_id_the_document_drew() {
         let (doc, _) = bore_and_shaft();
-        let profile = (doc.nodes.iter())
-            .find(|(_, node)| matches!(node, Node::Profile(_)))
-            .map(|(&id, _)| id)
+        let (profile, side) = (doc.nodes.iter())
+            .find_map(|(&id, node)| match node {
+                Node::Profile(program) => Some((id, program.ids[0][1])),
+                _ => None,
+            })
             .unwrap();
         let section = crate::LoftSection {
             profile: profile.into(),
@@ -893,21 +896,34 @@ mod tests {
             }],
             id: None,
         };
+        let end = crate::LoftStrutEnd::Vertex {
+            piece: crate::DrawnPiece {
+                step: side,
+                role: crate::PieceRole::Leg,
+                member: Vec::new(),
+            },
+        };
+        let strut = crate::LoftStrut {
+            ends: vec![end.clone(), end],
+            id: None,
+        };
         let loft = Node::Loft {
             first: profile.into(),
             first_id: None,
             then: vec![section],
+            matching: crate::LoftMatch::Struts(vec![strut]),
             v_degree: Formula::count(1),
         };
         let (doc, _) = inserted(doc, loft);
         use crate::mint::Minted;
         let drawn = doc.mint.log();
-        let kinds: [fn(&Minted) -> bool; 5] = [
+        let kinds: [fn(&Minted) -> bool; 6] = [
             |m| matches!(m, Minted::Node(_)),
             |m| matches!(m, Minted::Var(_)),
             |m| matches!(m, Minted::Step(_)),
             |m| matches!(m, Minted::Constraint(_)),
             |m| matches!(m, Minted::Section(_)),
+            |m| matches!(m, Minted::Strut(_)),
         ];
         assert!(
             kinds.iter().all(|kind| drawn.iter().any(kind)),

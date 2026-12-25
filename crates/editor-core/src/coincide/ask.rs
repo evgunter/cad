@@ -23,8 +23,8 @@ use super::kept::{Answer, Inputs, KeptProofs, Kind, Limits, Run};
 use super::replay::{self, FromCells, Left, Session};
 use super::whole::{Asking, Rows, Whole};
 use super::{
-    Canceled, Decided, NamedCell, Proof, Rung, Traced, Unreplayed, axes_one, constructions, edit,
-    edits_settle, first_rung, left_of, recourse_of, traced, unproven,
+    Canceled, Decided, NamedCell, Proof, Rung, Traced, Unreplayed, axes_one, constructions, drawn,
+    edit, edits_settle, first_rung, left_of, recourse_of, traced, unproven,
 };
 use crate::ident::DocRef;
 use crate::{ProfileDoc, VarId};
@@ -389,9 +389,9 @@ impl<'a> Door<'a> {
             unreachable!("an edit is looked for on what a row was left with")
         };
         let walked = constructions(doc, row, asker.tol);
-        let traced = traced(doc, whole, row, &walked, asker.tol);
+        let drawn = drawn(doc, traced(doc, whole, row, &walked, asker.tol));
         let (component, axes) = left_of(doc, whole, (row, &walked), &left);
-        let (settling, untried) = if edits_settle(traced, component) {
+        let (settling, untried) = if edits_settle(drawn, component) {
             edits.settling(
                 (*node, row, ordinal.unwrap_or_default()),
                 whole,
@@ -406,7 +406,7 @@ impl<'a> Door<'a> {
         } else {
             (None, Vec::new())
         };
-        let recourse = recourse_of(traced, component, left.recourse, settling);
+        let recourse = recourse_of(drawn, component, left.recourse, settling);
         Ok(Answer::Said(Box::new(unproven(
             (walked, axes),
             left.replay,

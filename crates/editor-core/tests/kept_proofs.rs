@@ -933,6 +933,7 @@ fn disc(r: &mut crate::corpus::Recorder) -> (RecipeNodeId, editor_core::StableNa
     let raised = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let step = match r.doc.node(profile) {
         Some(Node::Profile(program)) => program.ids[0][0],
@@ -1750,6 +1751,7 @@ mod review_10773_b {
         let raised = Node::Extrude {
             profile: square.into(),
             distance: len(0.25),
+            slide: editor_core::straight(),
         };
         let (blocked, block) = insert(blocked, raised);
         let both = Bodies::spelled(vec![body(&blocked, a), body(&blocked, block)]);
