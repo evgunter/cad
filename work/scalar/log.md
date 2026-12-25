@@ -3044,3 +3044,7 @@ Two reviews ended, so two sessions were free. `geom-brep`'s part of the gate (PR
 
 - **PR 10920** (`3b92a1177ad`): read whole. What an undetermined claim is told now decides the claim when it is typed back, beside a quadrature too, over 2,000 volumes of no common grid; one margin (`room`) is what both read. Its runs go on at that head. It merges after PR 10933, whose `less_between` it takes.
 - **PR 10905** (`b118d440d45`): the two missed places are mended, and `geom-brep` and `topo` pass clippy with all targets. Its runs go on.
+
+## 2026-12-25 03:01Z: PR 10905 is ready but for its tests
+
+`b118d440d45` merges with main without a conflict. The merge type-checked with my own patch of the two missed places, the same lines as the lane's (`geom`, `geom-brep`, `topo`, `sweep`, `editor-core`, with their tests); all that the head adds to it is a type's name, which the lane ran clippy over. It merges when the lane's gates, fast sets and `coincidence_door` are in.
