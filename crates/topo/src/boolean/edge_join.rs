@@ -1125,7 +1125,7 @@ fn walk<'c, T: geom::StoresFoot>(
             gone.eval(geom_brep::sample_param(gw, gx, i))
         };
         let foot = carrier.foot(q, from, band);
-        from = period.map_or(foot.seed(), |p| p.beside(foot.seed(), from));
+        from = period.map_or(foot.seed(), |p| p.near(foot.seed(), from));
         feet.push(Station { foot, place: from });
     }
     Some(feet)

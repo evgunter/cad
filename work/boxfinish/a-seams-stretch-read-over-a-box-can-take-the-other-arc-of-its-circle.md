@@ -46,8 +46,10 @@ no box was brought to the shell. The symbolic scalar was not tried.
 
 ## What was done
 
-`geom_core::period::Period::step(from, to)` is the difference as a door, and
-`Period::beside` where it ends: the hull of both ways round at a tie. By it
-the box above is undecided and both members answer as they did. The other
-sites that took such a difference on a premise stated in words take it too;
-at none of them was a box shown to read wrong.
+`geom_core::period::Period::beside` is where the shorter way round from a
+parameter ends: the hull of both ways round where a box stands astride half a
+turn. By it the box above is undecided and both members answer as they did.
+The other sites that read a step between two places, of a direction that
+nothing decides, take it too: an edge's window on its carrier, a blend's
+cut-off arc, and an end that an offset moves. At none of them was a box shown
+to read wrong.

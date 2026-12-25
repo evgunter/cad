@@ -3963,10 +3963,10 @@ fn strictly_inside<T: Decide>(
 /// the two points' parameters, rising. `None` where the two stand at one
 /// parameter, or the carrier reads none.
 ///
-/// Which way it runs is the difference of the two points' steps from the
-/// span's middle ([`geom_core::period::Period::step`]), metered at the
-/// stretch's average speed (the chord over the gap), so the margin is a
-/// length. A point that a box leaves astride the middle's antipode is on
+/// Which way it runs is the difference of the two parameters, each where the
+/// shorter way from the span's middle ends ([`geom::Curve3::param_beside`]),
+/// metered at the stretch's average speed (the chord over the gap), so the
+/// margin is a length. A point that a box leaves astride the middle's antipode is on
 /// either side of the middle, and the two ways are two arcs of one circle:
 /// the box is then undecided.
 ///
@@ -3981,14 +3981,13 @@ fn stretch_between<T: Decide>(
 ) -> Result<Option<(geom::Curve3<T>, (T, T))>, Indeterminate> {
     let near = geom::mid_param(t0, t1);
     let stretch = |carrier: &geom::Curve3<T>, near: T| -> Result<Option<(T, T)>, Indeterminate> {
-        let (Some(a), Some(b)) = (carrier.param_near(from, near), carrier.param_near(to, near))
-        else {
+        let (Some(a), Some(b)) = (
+            carrier.param_beside(from, near),
+            carrier.param_beside(to, near),
+        ) else {
             return Ok(None);
         };
-        let gap = match carrier.period() {
-            Some(turn) => turn.step(near, b) - turn.step(near, a),
-            None => b - a,
-        };
+        let gap = b - a;
         let speed = geom_core::InfSpeed::new((to - from).norm() / gap.abs());
         let sign = decide(ShellRead::SeamStretch, Margin::metered(gap, speed), band)
             .map_err(geom_core::decision::Escalation::erased)?;
@@ -4044,6 +4043,28 @@ mod stretch_rows {
         let over = |lo: f64, hi: f64| runs(Interval::from_bounds(opposite + lo, opposite + hi));
         assert_eq!(over(-0.01, 0.01), None, "the box of both");
         assert_eq!(over(0.02, 0.04), Some(false), "a box clear of it");
+    }
+
+    /// A short stretch by the middle of a seam whose own ends are boxed: the
+    /// middle is boxed with them, and both corners are read about it. Red
+    /// where the gap is read off each corner's step from the middle, which
+    /// widens it by the middle's own box, twice.
+    #[test]
+    fn a_boxed_seams_short_stretch_still_says_which_way() {
+        let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let circle = Curve3::Circle(Circle::new(frame, Size::one()));
+        let at = |t: f64| circle.eval(Interval::from_f64(t));
+        let band = Band::linear(Tol::witness()).unwrap();
+        for w in [0.0, 0.06, 0.2] {
+            let around = |t: f64| Interval::from_bounds(t - w, t + w);
+            let span = (around(-1.5), around(1.5));
+            let got = super::stretch_between(&circle, span, (at(-0.05), at(0.05)), band);
+            assert!(
+                matches!(got, Ok(Some(_))),
+                "ends boxed by {w}: {:?}",
+                got.map(|found| found.is_some())
+            );
+        }
     }
 }
 
@@ -4104,8 +4125,10 @@ fn re_anchored<T: geom_brep::ScalarLanes>(
     let (t0, t1) = curve.params();
     let starts_there =
         proven(&body.half_edges, data.record().he_plus, EntityId::HalfEdge).start == moved;
-    // A place on the seam, which spans under a turn: named about its middle,
-    // and no step from the end that moves, which can run past half a turn.
+    // A place on the seam, whose span is a turn at most (`CertifyError::
+    // WindingExceeded`), so it is within half a turn of the middle and named
+    // about it. It is no step from the end that moves: that can run past half
+    // a turn.
     let Some(landed) = curve.carrier().param_near(onto, geom::mid_param(t0, t1)) else {
         return Err(ShellError::OpenFaceRimNotExpressible {
             face: designated,

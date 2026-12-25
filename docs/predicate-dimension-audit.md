@@ -1655,8 +1655,8 @@ Flagged, NOT fixed here (dispositions):
     a hair behind `from` runs a hair short of a turn. Its readers
     (`topo::chord_join`'s oriented arcs and arc middles, `topo::shell`'s
     half-turn test) form an extent off it at `f64`, where the side is a
-    float difference's sign and is exact; an enclosure caller would need
-    the side logged at its own band, as above.
+    float difference's sign and is exact; over an enclosure the hull
+    holds it.
   - `geom::Azimuth::near` (`azimuth_near_cut_side`): which of the angle
     window's two `atan2` formulas, equal modulo a turn, reads the
     direction, before `Period::near` renames the read. A harmonic's
@@ -1683,15 +1683,26 @@ Flagged, NOT fixed here (dispositions):
   the driver an escalation no box answers, on every angle read half a
   turn from its reference.
 
-  **An extent is no name.** Two copies name one point, but a difference of
-  two names is the run between them only where the point is short of half a
-  turn from the reference. So a walk that steps along a carrier, and a span
-  whose end is read from its start or from the end it had, take their copy
-  from `Period::beside`, or the step itself from `Period::step`
-  (`period_step_short`, a `k_stats::respell` under this row: half a turn less
-  the step). Short of half a turn that is `near`'s copy; a tie on a point is
-  too; a tie on an enclosure is the hull of both ways round, so it encloses
-  every step of its points, and what is decided on it escalates.
+  **An extent is no name.** Two copies name one point, but a run formed off
+  a copy is another run on the other. So an extent rests on a pick outside
+  the log only where what a tie takes holds the extent of every member: the
+  hull of both copies. Where a tie takes one copy, the caller that forms an
+  extent logs the side at its own band.
+
+  The step between two places on a carrier is an extent, and a member may
+  take it either way round. `Period::beside`, which carriers read by
+  `Curve3::param_beside`, is where it ends (`period_step_short`, a
+  `k_stats::respell` under this row: half a turn less the run). Short of half
+  a turn and at a decided tie that is `near`'s copy; undecided, it is the
+  hull of both ways round, and what is decided on it escalates. Its readers
+  are a span whose far end is read from its near one
+  (`edge_wedge`'s `windows`, the blend's `arc_window`), an end that an offset
+  moves along its carrier (`replace_face`), and a stretch whose two ends are
+  read from the middle (`shell`'s `stretch_between`). A place that is only
+  named, however the run to it is bounded, takes `near`: the hull is no
+  reference to name by, and a walk of short steps gains nothing by it. A
+  parameter is named once: `near`'s copy at half a turn rounds to either side
+  of the mark, and named again it can go a whole turn back.
 
   `curve_pair::Span::place_root`, the end rule, names a root on the turn
   from its span's start (`Span::on_turn`, `at_or_above`), a window cut at
@@ -1718,10 +1729,10 @@ Flagged, NOT fixed here (dispositions):
 
   **Kind: spelling.** Two copies a period apart name one point. An
   extent formed off a copy is not one value, so a run that straddles its
-  start is the hull of both, and a window cut at an undecided copy holds
-  both (`curve_face::cross::located_place`). A step is chosen between the one
-  copy and that hull, which holds it: not two spellings of one value, but
-  true of every member whichever is taken.
+  start and a step that straddles half a turn are the hull of both, and a
+  window cut at an undecided copy holds both
+  (`curve_face::cross::located_place`): the pick is between one spelling and
+  an enclosure that holds it.
 
   **Carried as `k_stats::unlogged("F31", ..)`**, and the window end as
   `k_stats::respell(.., "F31")`, all at `Band::least()`. Their K samples

@@ -344,7 +344,7 @@ pub(crate) fn winding(
         for &(enclosure, _, (a, b)) in pieces {
             let delta = {
                 let from = chan.azimuth(net.eval(a)).near(0.0);
-                geom_core::period::Period::angle().step(from, chan.azimuth(net.eval(b)).near(from))
+                chan.azimuth(net.eval(b)).near(from) - from
             };
             if !delta.is_finite() {
                 return Err(WindsRefusal::NotFinite);

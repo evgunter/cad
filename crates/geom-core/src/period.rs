@@ -722,47 +722,40 @@ impl<T: Decide> Period<T> {
         }
     }
 
-    /// **The step from `from` to `to`**, the shorter way round, in
-    /// `[−length/2, length/2]`: `to`'s copy [`Period::near`] `from`, less
-    /// `from`. [`Period::near`] names a point, and a difference of two names
-    /// is a run only where the point is short of half a turn off; this is
-    /// that difference, and it says so itself. **A tie** (half a turn off,
-    /// decided or undecided): a point steps forward, as `near`'s upper copy
-    /// does, and an enclosure steps the hull of both ways round, so it
-    /// encloses every step of its points.
+    /// **Where the shorter way round from `from` to `t` ends**: the far end
+    /// of a step between two places, which a member may take either way, so
+    /// `beside − from` is a run where a difference of two names is not one.
+    ///
+    /// Short of half a turn, and at a tie decided on it, this is
+    /// [`Period::near`]'s copy, bit for bit; at `f64` that is every value.
+    /// Where an enclosure does not say which side of half a turn the run is,
+    /// it is all from half a turn before `from` to half a turn past it, which
+    /// holds the end of every member's run, both ways round. The run is read
+    /// off the two enclosures alone, so two that move together by nearly half
+    /// a turn read both ways too.
+    ///
+    /// **A place that is only named takes [`Period::near`]**: this is no safer
+    /// a name. What it gives over an enclosure is a whole turn wide, and no
+    /// reference to name by: `near` ties about it, and takes one copy.
+    ///
+    /// **`t` is named once**, here: a copy that [`Period::near`] has already
+    /// named about `from` is not handed on to be named again. At half a turn
+    /// that copy rounds to either side of the mark, and a second naming takes
+    /// it a whole turn back.
     ///
     /// [`Period::run_from`] is the run one way round, cut at `from`, where
     /// this is cut half a turn away. Neither reads the other's cut narrow.
     #[must_use]
-    pub fn step(self, from: T, to: T) -> T {
-        self.stepped(from, to).1
-    }
-
-    /// **`to` where the [step](Self::step) from `from` ends**: the copy that
-    /// a walk goes on from, or takes the far end of a run at.
-    /// [`Period::near`]'s copy where the step is short of half a turn, and at
-    /// a point; else, over an enclosure, all from half a turn before `from`
-    /// to half a turn past it.
-    #[must_use]
-    pub fn beside(self, to: T, from: T) -> T {
-        self.stepped(from, to).0
-    }
-
-    /// Where the step from `from` ends, and the step. Between the one copy
-    /// and the hull of both ways round, which holds it: either is true of
-    /// every member.
-    fn stepped(self, from: T, to: T) -> (T, T) {
+    pub fn beside(self, t: T, from: T) -> T {
         use crate::k_stats::{Pick, respell};
-        let at = self.near(to, from);
-        let ahead = at - from;
+        let at = self.near(t, from);
         let half = self.length() / T::from_f64(2.0);
-        match respell(PeriodRow::StepShort, Margin::of(half - ahead.abs()), "F31") {
-            Pick::Positive => (at, ahead),
-            _ if ahead.point_value().is_some() || ahead.is_poison() => (at, ahead),
-            Pick::Negative | Pick::Tie => (
-                (from - half).enclosure_hull(from + half),
-                (T::zero() - half).enclosure_hull(half),
-            ),
+        let short = half - (at - from).abs();
+        match respell(PeriodRow::StepShort, Margin::of(short), "F31") {
+            Pick::Positive => at,
+            // The tie decided, or no copy at all.
+            _ if short.point_value().is_some() || short.is_poison() => at,
+            Pick::Negative | Pick::Tie => (from - half).enclosure_hull(from + half),
         }
     }
 
@@ -1120,7 +1113,7 @@ crate::decisions! {
         NearMark,
         /// [`Period::run_from`]'s choice of the run ahead or behind.
         RunBehind,
-        /// Whether [`Period::step`] is short of half a turn.
+        /// Whether the run of [`Period::beside`] is short of half a turn.
         StepShort,
         /// Which side of a window's start a copy lies.
         WindowEnd,
@@ -1735,53 +1728,85 @@ mod period_rows {
         );
     }
 
-    /// **`step` holds the step of every point of its boxes.** Short of half
-    /// a turn it is `near`'s difference bit for bit. Astride it, points a
-    /// little short step forward and points a little past step back, and the
-    /// box holds both. Red where the box takes `near`'s one copy.
+    /// **`beside` holds the end of every point's run.** Astride half a turn,
+    /// points a little short run forward and points a little past run back,
+    /// and the box holds both. Red where the box takes `near`'s one copy.
     #[test]
-    fn step_at_an_enclosure_astride_half_a_turn_holds_both_ways() {
+    fn beside_at_an_enclosure_astride_half_a_turn_holds_both_ways() {
         use crate::test_support::RawEnds as _;
-        let (tau, pi) = (f64::tau(), core::f64::consts::PI);
-        let point = Period::new(tau);
-        for (from, to) in [(0.3, 2.9), (2.9, 0.3), (0.89, 0.89), (1.0, -40.0)] {
-            let near = point.near(to, from);
-            assert_eq!(
-                (
-                    point.step(from, to).to_bits(),
-                    point.beside(to, from).to_bits()
-                ),
-                ((near - from).to_bits(), near.to_bits()),
-                "{from} → {to}"
-            );
-        }
+        let pi = core::f64::consts::PI;
+        let point = Period::new(f64::tau());
         let period = Period::new(Interval::tau());
-        let over = |mid: f64| {
-            let to = Interval::from_bounds(mid - 0.01, mid + 0.01);
-            period.step(Interval::from_f64(1.0), to)
-        };
-        let astride = over(1.0 + pi);
-        for member in [1.0 + pi - 0.005, 1.0 + pi + 0.005] {
-            let own = point.step(1.0, member);
-            assert!(
-                astride.lo() <= own && own <= astride.hi(),
-                "a member's step {own} is in the box's {astride:?}"
-            );
-            let to = Interval::from_bounds(0.99 + pi, 1.01 + pi);
-            let (end, own) = (
-                period.beside(to, Interval::from_f64(1.0)),
-                point.beside(member, 1.0),
-            );
-            assert!(
-                end.lo() <= own && own <= end.hi(),
-                "where a member's step ends, {own}, is in the box's {end:?}"
+        let about = |mid: f64, w: f64| Interval::from_bounds(mid - w, mid + w);
+        // How wide the end and the reference are, and how far apart.
+        for (to, from) in [(0.01, 0.0), (0.0, 0.01), (0.01, 0.01), (0.0, 0.0)] {
+            let astride = period.beside(about(1.0 + pi, to), about(1.0, from));
+            for way in [-0.5, 0.5] {
+                let start = 1.0 - way * from;
+                let own = point.beside(1.0 + pi + way * to, start);
+                assert!(
+                    astride.lo() <= own && own <= astride.hi(),
+                    "±{to} about ±{from}: a member's run ends at {own}, the box's {astride:?}"
+                );
+            }
+            let short = period.beside(about(3.0, to), about(1.0, from));
+            let width = short.hi() - short.lo();
+            assert!(width < 0.021, "narrow short of it: {short:?}");
+        }
+        // A point a hair past half a turn, whose tie the box leaves open: the
+        // run back that its one member takes is held as well.
+        let past = pi.next_up();
+        let own = point.beside(past, 0.0);
+        let boxed = period.beside(Interval::from_f64(past), Interval::from_f64(0.0));
+        assert!(
+            boxed.lo() <= own && own <= boxed.hi(),
+            "{own} is in {boxed:?}"
+        );
+    }
+
+    /// **Two ends that move together read by their boxes alone**: each member
+    /// runs one way by one length, and both ways are held where that length is
+    /// within the boxes' width of half a turn.
+    #[test]
+    fn beside_holds_the_run_of_two_ends_that_move_together() {
+        use crate::test_support::RawEnds as _;
+        let pi = core::f64::consts::PI;
+        let (point, period) = (Period::new(f64::tau()), Period::new(Interval::tau()));
+        let from = Interval::from_bounds(0.9, 1.1);
+        for (run, narrow) in [(1.0, true), (pi - 0.05, false), (pi + 0.05, false)] {
+            let boxed = period.beside(from + Interval::from_f64(run), from);
+            for start in [0.9, 1.0, 1.1] {
+                let own = point.beside(start + run, start);
+                assert!(
+                    boxed.lo() <= own && own <= boxed.hi(),
+                    "{run} from {start}: {own} is in {boxed:?}"
+                );
+            }
+            assert_eq!(boxed.hi() - boxed.lo() < 0.21, narrow, "{run}: {boxed:?}");
+        }
+    }
+
+    /// **At a point `beside` is `near` bit for bit**, on exact half turns and
+    /// a few ulps to either side of them, whole turns off as well. Red where
+    /// `near`'s own answer is named again.
+    #[test]
+    fn beside_at_a_point_is_near_on_half_turns_too() {
+        let pi = core::f64::consts::PI;
+        let point = Period::new(f64::tau());
+        let mut rng = test_utils::fuzz::Rng::from_seed(0x4a1f);
+        for _ in 0..20_000 {
+            let from = rng.range(-7.0, 7.0);
+            let way = if rng.below(2) == 0 { pi } else { -pi };
+            let turns = f64::from(u32::try_from(rng.below(3)).unwrap()) * f64::tau();
+            let ulps = i64::try_from(rng.below(7)).unwrap() - 3;
+            let mark = from + way + turns;
+            let t = f64::from_bits(mark.to_bits().wrapping_add_signed(ulps));
+            assert_eq!(
+                point.beside(t, from).to_bits(),
+                point.near(t, from).to_bits(),
+                "{t} about {from}"
             );
         }
-        let short = over(1.0 + 2.0);
-        assert!(
-            short.hi() - short.lo() < 0.021,
-            "narrow short of it: {short:?}"
-        );
     }
 
     /// **A `t` that has no copy reads NaN**, rather than answering.
