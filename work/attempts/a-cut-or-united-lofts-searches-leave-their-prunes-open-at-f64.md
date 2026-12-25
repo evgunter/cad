@@ -46,7 +46,7 @@ own, which BOXFINISH holds.
 
 - **A point read in or out carries the walk's prunes**: at `f64`, on two
   walls, 189 and 521 escalations beside `In`, and 114 and 128 beside `Out`.
-  Beside `Off` there are 0 to 6. So a leaf can rest on `Off` alone.
+  Beside `Off` there are at most 5. So a leaf can rest on `Off` alone.
 - **The record counts the cells**: of 286 boxes that answered with nothing
   open, 15 had a member with other verdicts, all on a curved rational wall,
   and 2 a member with an escalation. Every member answered as its box.
