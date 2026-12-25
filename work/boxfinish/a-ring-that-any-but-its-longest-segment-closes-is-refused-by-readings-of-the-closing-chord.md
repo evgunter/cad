@@ -43,11 +43,12 @@ segment closes it, and what is still loose around it.
 ## Why main does not show it
 
 Main commits the nearest pair first, so the segment that closes a ring is its longest. That is the closing chord which holds the
-others' corners on a line, and the best to aim at. **No document was found that main refuses for its order**: 2,696 random
+others' corners on a line, and the best to aim at. **These draws found no document that main refuses for its order**: 2,696 random
 ones (the holed block and a cube in 2,165 poses, and 531 sets of wedges on a line against a slab), and no refusal on main
 had another order, of ten drawn, that builds. Moving the third wedge of body 1 from 0.05 to 0.9 changes nothing either.
-So this costs users the certificate of
-`mutual-germ-pairs-…`, and not, as far as seen, a body.
+This costs users the certificate of
+`mutual-germ-pairs-…`. It can cost a body too: the three-wedge document of `a-ring-on-a-run-has-no-side-under-some-orders-of-a-joins-segments`
+refuses nearest first, however it is written, and builds in the list's order.
 
 ## The cure, as first tried
 

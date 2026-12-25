@@ -9,7 +9,8 @@ cost: M
 ---
 
 **Found** drawing unions with the segments joined in random orders, after the cure of `a-ring-that-any-but-its-longest-segment-closes-is-refused-by-readings-of-the-closing-chord`: three unions in
-5,428 operations on 1,488 documents, each in two drawn orders. **In its list's own order each builds.** So no user's document is known to refuse for it.
+5,428 operations on 1,488 documents, each in two drawn orders. With the join's list taken in its own order each of the three builds. **Nearest first, one did not**: the three-wedge document below refuses
+`RingHomingAmbiguous` with no drawn order, in each of 50 ways to write it, where the join goes nearest first, and builds in the list's order.
 
 **Can a document hand in the refusing order? Not seen, and not ruled out.** The list's order is that of the reduction's null pairs, so it follows how the operands are written down. 694 documents were each also
 taken with the operands swapped, the wedges united in reverse and the profiles started at another corner (11,771 operations): none refuses `RingHomingAmbiguous` in its list's order. Two did when the join

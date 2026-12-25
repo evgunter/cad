@@ -2412,10 +2412,19 @@ fn own_nearest<T: Decide>(
 /// - committing a pair of an involution takes no other germ's nearest: a
 ///   germ whose nearest were in the pair would be that germ's nearest.
 ///
-/// So an order of the pairs is a question that nobody needs, and over a
-/// box, where it can turn while the body does not, it would cost a leaf
-/// its certificate. The run is not free of the order (a later round can
-/// refuse under one order only), but the matching is. Nothing in this
+/// So an order of the pairs is a question that the solid does not need,
+/// and over a box, where it can turn while the solid does not, it would
+/// cost a leaf its certificate. The run is not free of the order (a later
+/// round can refuse under one order only), but the matching is.
+///
+/// **What is free is the solid, and not each of its edges.** The segments
+/// are joined in the order committed, and cells are minted in that order. A
+/// later step that takes the first of several cells takes another one: a
+/// square tube through a ball's seam leaves an annulus on the sphere, which
+/// keeps one of the two pieces of the seam as its bridge, and
+/// `Body::absorption` keeps the later one in arena order. An order taken
+/// from the list turns on no scalar, so two members of a box that agree on
+/// the record keep the same one, and so do a box and its witness. Nothing in this
 /// reads a chord, a travel or `K`, so the lane asks no more than the
 /// involution. **The involution itself turns only on the record**: which
 /// partner is a germ's nearest rests on decided comparisons
