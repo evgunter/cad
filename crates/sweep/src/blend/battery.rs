@@ -2810,6 +2810,30 @@ fn apart_before_it_folds<T: Decide + Bounds>(
     Ok(first.map(|(_, e)| e))
 }
 
+/// **The trihedron of a turn between two requested links.**
+///
+/// # Errors
+///
+/// [`BlendError::BodyNotIntact`] when the vertex makes none of them.
+fn turn_trihedron<T: Decide, B>(
+    body: &Body<T>,
+    vertex: VertexKey,
+    links: [&Link<T, B>; 2],
+) -> Result<Trihedron, BlendError> {
+    let at = EntityId::Vertex(vertex);
+    Trihedron::read(body, vertex, links)?.map_err(|m| match m {
+        Misread::NoShared => disagrees(at, "a turn's two requested edges share no face"),
+        Misread::BothShared => {
+            disagrees(at, "a turn's two requested edges lie on one pair of faces")
+        }
+        Misread::Valence => disagrees(at, VALENCE),
+        Misread::Astray => disagrees(
+            at,
+            "a turn's third edge does not bound its two requested edges' other faces",
+        ),
+    })
+}
+
 /// **A turn onto a band about a circular rim**, on a plane face both links
 /// share ([`turns_built`]): the two bands meet along their seam
 /// ([`super::seam`]), from their trims' crossing on that face to where the
@@ -2845,19 +2869,7 @@ fn round_turn_at<T: Decide + Bounds, B: Banded<T>>(
     kind: BlendKind,
 ) -> Result<Turn<T>, BlendError> {
     let site = BlendSite::Joint { vertex };
-    let trihedron = Trihedron::read(body, vertex, links)?.map_err(|m| {
-        disagrees(
-            EntityId::Vertex(vertex),
-            match m {
-                Misread::NoShared => "a turn's two requested edges share no face",
-                Misread::BothShared => "a turn's two requested edges lie on one pair of faces",
-                Misread::Valence => VALENCE,
-                Misread::Astray => {
-                    "a turn's third edge does not bound its two requested edges' other faces"
-                }
-            },
-        )
-    })?;
+    let trihedron = turn_trihedron(body, vertex, links)?;
     let p = point_at(body, vertex)?;
     let shared = trihedron.shared;
     let normal = outward(body, shared, p)
@@ -3047,18 +3059,7 @@ pub(crate) fn turn_reading<T: Decide, B: Banded<T>>(
     links: [&Link<T, B>; 2],
 ) -> Result<TurnReading<T>, BlendError> {
     let [l1, l2] = links;
-    let at = EntityId::Vertex(vertex);
-    let trihedron = Trihedron::read(body, vertex, links)?.map_err(|m| match m {
-        Misread::NoShared => disagrees(at, "a turn's two requested edges share no face"),
-        Misread::BothShared => {
-            disagrees(at, "a turn's two requested edges lie on one pair of faces")
-        }
-        Misread::Valence => disagrees(at, VALENCE),
-        Misread::Astray => disagrees(
-            at,
-            "a turn's third edge does not bound its two requested edges' other faces",
-        ),
-    })?;
+    let trihedron = turn_trihedron(body, vertex, links)?;
     let Trihedron {
         shared,
         others,

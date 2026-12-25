@@ -16,7 +16,7 @@ use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, DocEdit, EntityKind, EvalOptions, Evaluation, LoopProgram, Node,
     ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg,
-    SlotId, StableName, ValuePayload, apply,
+    SlotId, StableName, apply,
 };
 use geom_core::Tol;
 
@@ -41,14 +41,25 @@ fn named(ev: &Evaluation<f64>, node: RecipeNodeId, keep: fn(&RoleSeg) -> bool) -
     v
 }
 
-fn volume(ev: &Evaluation<f64>, node: RecipeNodeId) -> f64 {
-    let ValuePayload::Body(b) = &ev.value(node).expect("the node evaluated").payload else {
-        panic!("a body");
-    };
+/// The volume that `node`'s body holds is `truth`, within its certified pad.
+fn holds(what: &str, ev: &Evaluation<f64>, node: RecipeNodeId, truth: f64) {
     let tol = Tol::witness();
-    topo::mass_properties(b.body(), tol, topo::test_support::pinned_resolution(tol))
-        .expect("certified volume")
-        .volume
+    let v = ev.usable(node).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+    let body = v.payload.output_body(0).expect("one body").body().clone();
+    let m = topo::mass_properties(
+        &topo::test_support::finished("the blended plate", body, tol),
+        tol,
+        topo::test_support::pinned_resolution(tol),
+    )
+    .expect("certified volume")
+    .enclosure;
+    assert!(m.volume_pad < 1e-6 + 100.0 * tol.eps(), "{what}: {m:?}");
+    assert!(
+        (m.volume - truth).abs() < m.volume_pad + 1e-9,
+        "{what}: {} against {truth}, ±{}",
+        m.volume,
+        m.volume_pad
+    );
 }
 
 /// The section of the half disc of radius 1 with both its sides moved in
@@ -137,7 +148,7 @@ fn a_half_discs_corners_are_named_and_keep_their_names_across_an_edit() {
         }
         let all = named(&ev, blend, |_| true);
         assert_eq!(all, named(&run(&doc), blend, |_| true), "a replay's names");
-        assert!((volume(&ev, blend) - kept(chamfer, 0.1)).abs() < 1e-7);
+        holds("as first built", &ev, blend, kept(chamfer, 0.1));
 
         let resized = |doc: &ProfileDoc, size: f64| {
             apply(
@@ -164,10 +175,11 @@ fn a_half_discs_corners_are_named_and_keep_their_names_across_an_edit() {
             named(&ev, blend, |_| true),
             "chamfer {chamfer}: the names after the size edit"
         );
-        assert!((volume(&ev, blend) - kept(chamfer, 0.3)).abs() < 1e-6);
+        holds("after the size edit", &ev, blend, kept(chamfer, 0.3));
 
         let past = resized(&grown, 0.6);
-        assert!(run(&past).value(blend).is_none(), "0.6 is past half of R");
+        let refused = format!("{:?}", run(&past).node_error(blend));
+        assert!(refused.contains("BandsApart"), "0.6 at R = 1: {refused}");
         let back = run(&resized(&past, 0.1));
         assert_eq!(all, named(&back, blend, |_| true), "the names, back at 0.1");
     }
