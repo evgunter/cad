@@ -42,10 +42,8 @@
 //! - *one closed curve*: a conic, or a spline cut of a face, crosses
 //!   itself nowhere.
 //!
-//! A spline chart's winding is not read here yet:
-//! `crate::spline_trim::chart_side` holds a mean width against ε, through
-//! [`winding_refined`]
-//! (`work/scalar/a-mean-width-or-thickness-is-not-a-distance-margin.md`).
+//! A spline chart's winding is not read here, but at a point that its loops
+//! wind round (`crate::spline_trim::side`).
 //!
 //! # What is left out of a loop
 //!
@@ -123,8 +121,7 @@
 //! reversed face.
 
 use geom::Curve3;
-use geom_core::decision::Escalation;
-use geom_core::{Decided, Indeterminate, Margin, NonzeroSign, Real, Vec3};
+use geom_core::{NonzeroSign, Real, Vec3};
 
 use crate::body::Body;
 use crate::entity::{EntityId, HalfEdgeKey, LoopKey};
@@ -135,20 +132,6 @@ pub(crate) mod turn;
 pub(crate) mod wall;
 
 use turn::{Carried, LoopTurnEdge, LoopTurnUnread, Region, Side};
-
-geom_core::decisions! {
-    /// Which way a loop winds in a spline face's chart.
-    pub enum LoopWindingRead {
-        /// Which way a spline face's loops wind in its chart.
-        ///
-        /// Its margin is a mean width in metres, `2A·lever/P`: the
-        /// chart's, taken to metres by the least stretch over the region
-        /// (`crate::spline_trim::chart_side`).
-        RingRun,
-        /// A coarser enclosure of the winding settles it.
-        EnclosureRefine,
-    }
-}
 
 /// [`Body::planar_run_winding`]'s refusal: the run's walk from
 /// its first half came back round to it without reaching its last, so
@@ -525,44 +508,6 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         }
         Ok((sides, runs.values().filter(|&&n| n > 1).count()))
     }
-}
-
-/// **A chart's winding read off enclosures refined to a decision**: the
-/// margin `margin` reads at each of the caller's `rungs` in turn, coarse
-/// to fine, decided as `LoopWindingRead::RingRun` at the first that decides a
-/// side (**`LoopWindingRead::EnclosureRefine`**: the same margin, read
-/// where a finer enclosure may yet decide it), else at the finest, where
-/// a margin in band is `Zero` and an undecided one escalates. A rung at
-/// which `margin` reads nothing is passed over; at the finest its error
-/// is the answer. A chart's margin is a lower bound on a width that a
-/// finer tiling raises, so a coarse rung's `Zero` settles nothing. Read
-/// by `crate::spline_trim::chart_side`, whose rungs are its curved
-/// pieces' halvings and its window's tile depths.
-pub(crate) fn winding_refined<R: Copy, E>(
-    rungs: &[R],
-    mut margin: impl FnMut(R) -> Result<Margin<geom_core::Interval>, E>,
-    band: geom_core::Band,
-) -> Result<Result<Decided, Indeterminate>, E> {
-    let Some((&finest, coarser)) = rungs.split_last() else {
-        unreachable!("every caller's rungs are a non-empty constant")
-    };
-    for &rung in coarser {
-        let Ok(read) = margin(rung) else {
-            continue;
-        };
-        if crate::validate::decide(LoopWindingRead::EnclosureRefine, read, band)
-            .is_ok_and(|sign| sign != geom_core::Sign::Zero)
-        {
-            return Ok(
-                crate::validate::decide_reported(LoopWindingRead::RingRun, read, band)
-                    .map_err(Escalation::erased),
-            );
-        }
-    }
-    Ok(
-        crate::validate::decide_reported(LoopWindingRead::RingRun, margin(finest)?, band)
-            .map_err(Escalation::erased),
-    )
 }
 
 /// The winding of the steps' chain, each a start and the curve that
