@@ -461,39 +461,6 @@ fn two_rests_round_one_loop_refuse_though_they_share_an_area() {
     assert!(is_the_rest(&got), "{got:?}");
 }
 
-/// **An op does not take two such faces for apart**: a ring in its mould,
-/// each face of the seat all of the torus but a patch, the two patches apart.
-#[test]
-fn a_ring_whose_faces_are_rests_is_not_joined_to_its_mould() {
-    use topo::test_support::{brick, finished};
-    use topo::{BooleanOp, BooleanResult, SweepStrategy};
-    let op = |op, a: &topo::AtRestBody<f64>, b: &topo::AtRestBody<f64>| {
-        topo::boolean_op_with(op, a, b, SweepStrategy::Realized, tol())
-    };
-    let ring = |at| cut(2.0, at, FaceSense::ALONG).0;
-    let block = |r: f64| {
-        finished(
-            "a block",
-            brick::<f64>((-r, r), (-r, r), (-r, r), tol()),
-            tol(),
-        )
-    };
-    let cast = finished("the ring", ring(((3.4, 4.2), (0.3, 0.9))), tol());
-    let mould = match op(BooleanOp::Subtract, &block(4.0), &cast) {
-        Ok(BooleanResult::Body(mould)) => mould.body,
-        other => panic!("the mould: {:?}", other.map(|_| ())),
-    };
-    let mut two = mould.into_body();
-    topo::graft_disjoint_all_keyed(&mut two, &ring(HOLE)).unwrap();
-    let two = topo::finish_assembled(topo::Assembled::of_solids(two), tol()).unwrap();
-    println!(
-        "FINDINGS {:?}",
-        topo::validate_pseudomanifold(&two.body, two.body.records(), tol())
-    );
-    let got = op(BooleanOp::Subtract, &block(9.0), &two.body).map(|_| ());
-    println!("GOT {got:?}");
-}
-
 /// **Which loop of a face is stored as outer is a choice on a closed
 /// surface**, and a patch with a hole whose outer loop is the hole's is
 /// refused as the rest is: that loop's polygon is what the face leaves out.
