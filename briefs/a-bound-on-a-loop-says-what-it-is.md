@@ -26,3 +26,14 @@ No value moves, and no site changes class without the reason on it. A site whose
 I answer the same turn it arrives. `topo`'s files wait for PRs 10877 and 10817, both near their merge.
 
 **Checks:** that no `f64` or refusal moves is held by the diff (types and comments), so the fast sets of the crates touched, once; the gate's own self-test, with a planted case for each way it can red and each spelling that it says it reads.
+
+## Settled at Stop 1 (2026-12-25)
+
+The gate's subject is the **integer constant** in production code and not the loop: of the list's 282 rows that name one, the spellings of a loop show 177. Each says its class at its definition, `// bound: CLASS — REASON`; a repeat loop on a bare literal names its number.
+
+- **No exemption by type**: `UNBROKEN_ROUNDS` is a `Cap` and part of the construction.
+- **Five classes, each an answer to "what happens when it is spent?"**: `cap` (refused, or left open), `construction` (another value, route or representative), `floor` (more work would change nothing), `unspendable` (it always runs in full, another bound ends the loop first, or it bounds no loop), `unsettled` (read and not known; the reason names an open row, which the gate checks).
+- A constant that is two is split where that moves no value; else `construction`, with the other half in the reason.
+- PR 1: the gate, `geom-core`, `geom`, `sweep`. PR 2: `geom-brep`. PR 3: `topo`, after PRs 10877 and 10817.
+- The bold phrase in prose goes where a marker takes its place. `SymBudget` and `INVERT_FLOOR` stay in prose.
+- The gate's message is written for someone who has never heard of it.
