@@ -33,7 +33,12 @@
 //! certificate and derives each where it is asked. A curve run back is
 //! the same curve, since the reversal rounds none of the numbers that
 //! state it ([`Curve3::reversed`]); a clamped piece of a spline, or a
-//! loop's opening, is another one, and reads nothing.
+//! loop's opening, is another one, and reads nothing. A plane run back is
+//! the same plane to a proof on a spline wall, for the same reason. **No
+//! reader compares two planes by how near they are**: a search that read a
+//! plane a rounding off the one it was asked of charges that shift itself,
+//! once, and its proof names the plane it was asked of
+//! ([`LocusCertificate::naming`]).
 //!
 //! **Only a proof makes one**: a certificate stands only beside the curve
 //! that its proof is about. Its fields are private, and a constructor
@@ -42,7 +47,9 @@
 //! [`LocusCertificate::of_spline_edge`]) and a search's
 //! ([`LocusCertificate::searched`]) do, or moves a proof and its whole
 //! support by a translation that rounds none of their numbers
-//! ([`LocusCertificate::chart_proof_moved`]).
+//! ([`LocusCertificate::chart_proof_moved`]), or shows of the plane beside
+//! the one that was read what the limbs had shown of that
+//! ([`LocusCertificate::naming`]).
 //!
 //! **The agreement pin.** In every test build — this crate's, and every
 //! dependent's, whose dev-dependencies turn on this crate's
