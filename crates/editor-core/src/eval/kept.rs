@@ -457,7 +457,7 @@ impl<N: Ord + Clone, K: Eq, V> Drop for Claim<N, K, V> {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod tests {
+mod kept_tests {
     use super::*;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
