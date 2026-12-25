@@ -126,10 +126,6 @@ fn stop(got: &Result<BooleanResult<f64>, BooleanError>, kind: Option<geom::Surfa
             why: topo::SectionUnbuilt::Carry(geom_brep::CarryRefusal::March(march)),
             ..
         }) if march.tube_enclosure_undecided() => "tube straddles".to_owned(),
-        Err(BooleanError::Escalated {
-            decision: topo::BooleanDecision::PierceCurvature,
-            ..
-        }) => "pierce curvature".to_owned(),
         Err(BooleanError::JoinCarrierUnsupported {
             carrier: geom::CurveKind::Nurbs,
             ..
@@ -139,7 +135,10 @@ fn stop(got: &Result<BooleanResult<f64>, BooleanError>, kind: Option<geom::Surfa
             kind: geom::SurfaceKind::Torus,
             ..
         }) => format!("curved join {operand:?}"),
-        Err(e) => format!("{e:?}"),
+        Err(e) => match e.escalated() {
+            Some((topo::BooleanDecision::PierceCurvature, _)) => "pierce curvature".to_owned(),
+            _ => format!("{e:?}"),
+        },
     }
 }
 

@@ -68,7 +68,7 @@ all_classes! {
     PastSessionBoxComputingFrame,
     UnfinishedLeaf,
     MemberOutOfRange,
-    MemberLeftOutTwice,
+    MemberLeftOut,
     MemberRefused,
     TwoBinders,
     YieldsNothing,
@@ -91,6 +91,8 @@ all_classes! {
     FoldStep,
     Shell,
     ShellLaneUnsupported,
+    Draft,
+    DraftLaneUnsupported,
     WitnessBifurcation,
     PartNoResolver,
     PartNotHeld,
@@ -344,9 +346,10 @@ fn witness(class: C, tol: Tol) -> K {
             input: n(3),
             at: vec![7],
         },
-        C::MemberLeftOutTwice => K::MemberLeftOutTwice {
+        C::MemberLeftOut => K::MemberLeftOut {
             input: n(3),
             at: vec![1],
+            fault: crate::eval::LeftOutFault::Twice,
         },
         C::MemberRefused => K::MemberRefused {
             at: vec![(crate::VarId::new(2, 0), 3)],
@@ -421,6 +424,11 @@ fn witness(class: C, tol: Tol) -> K {
             refusal: topo::ThicknessRefusal::Band(topo::ThicknessVerdict::Zero),
         })),
         C::ShellLaneUnsupported => K::ShellLaneUnsupported { scalar: "interval" },
+        C::Draft => K::Draft {
+            error: Box::new(topo::DraftError::NoWalls),
+            site: super::super::Site::of(Vec::new()),
+        },
+        C::DraftLaneUnsupported => K::DraftLaneUnsupported { scalar: "dual" },
         C::WitnessBifurcation => K::WitnessBifurcation(crate::witness::WitnessBifurcation {
             kind: crate::witness::BifurcationKind::FoldProximity,
             margin: crate::witness::BranchMarginEvidence {

@@ -14,9 +14,9 @@ use crate::m10_8_r2_probes_interval::{pad_first_leg_by_angle, splitting_scale};
 use editor_core::analysis::{AnalysisPolicy, BoxAxis, ParamBox, analyzed_box};
 use editor_core::drive::{DriveConfig, ParamBoxVerdict, drive};
 use editor_core::eval::testing::Store;
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, EvalOptions, Evaluation, MemoDial, NodeStanding, PriorRefusal, ProfileDoc,
-    evaluate,
 };
 use geom_core::sym::{DriveMemo, with_session_memo_retry};
 use geom_core::{Interval, Sym, SymBudget, SymCounts, SymRetry, SymRules, Tol};
@@ -337,6 +337,35 @@ fn a_store_of_another_table_or_of_none_is_not_read() {
     }
 }
 
+/// **A store built at another work allowance is not read**: it serves
+/// refusals among its entries, and one holds only for the allowance that
+/// made it ([`EvalOptions::allowance`]). An evaluation's prior serves
+/// values alone and is read at any (`a_capped_node_is_asked_again`).
+///
+/// Mutant: `PriorRefusal::of` without its allowance comparison reads it.
+#[test]
+fn a_store_of_another_work_allowance_is_not_read() {
+    let tol = Tol::witness();
+    let doc = registering(tol);
+    let (root, _, _) = root_and_half(&doc);
+    let shared = table();
+    let opts = EvalOptions {
+        allowance: geom_core::test_support::work_factor(2),
+        ..opts_over(&root)
+    };
+    let store = Store::<Sym<Interval>>::new(&doc, &opts, Some(shared.token()));
+    let ev = with_session_memo_retry(
+        budget(),
+        SymRules::shipped(),
+        SymRetry::kept_atom(),
+        &shared,
+        || store.serve(&doc, &root, tol),
+    )
+    .0;
+    assert_eq!(ev.prior_refused, Some(PriorRefusal::Options));
+    assert_eq!(store.entries(), 0, "nothing is put in it");
+}
+
 /// **A deferring session takes no prior from another session**: a
 /// deferring session is on a table of its own, so an evaluation built
 /// in one is refused in the next whole ([`PriorRefusal::Table`]), and a
@@ -569,15 +598,16 @@ fn a_door_and_its_reader(tol: Tol) -> (ProfileDoc, editor_core::RecipeNodeId) {
 /// **A door's census is run by a reader in every leaf**: two leaves on
 /// one store, the root box and its half along `h`, the second's
 /// subtract (a new key: it reads `h`) logging what a leaf with no store
-/// logs. The census runs in its first reader's frame (`product::Census`),
-/// so a door served to the second leaf with its census run by the
-/// first's reader would hand the second's subtract a verdict it did not
-/// decide (`work/borders/a-doors-census-logs-its-decisions-in-whichever-reader-runs-it-first`).
+/// logs, and leaving the symbolic record it leaves. Every reader logs
+/// what a door's census decided (`product::Census`), and its symbolic
+/// record is still its first reader's alone, which is why the store
+/// keeps such a door out
+/// (`work/borders/a-doors-census-logs-its-decisions-in-whichever-reader-runs-it-first`).
 ///
 /// Mutant: the store serving and publishing a value that carries a
 /// census, and a node that reads one (`Carry::touches_census` taken out
 /// of `eval_node_in` and `eval_node`), leaves the second leaf's subtract
-/// without the census's verdict rows.
+/// a record without what the census counted.
 #[test]
 fn a_doors_census_is_run_by_a_reader_in_every_leaf() {
     let tol = Tol::witness();
@@ -607,11 +637,17 @@ fn a_doors_census_is_run_by_a_reader_in_every_leaf() {
                 .collect();
             panic!("the cut builds: {failed:?}")
         });
-        (v.verdicts.clone(), v.escalations.clone(), v.marks.clone())
+        (
+            v.verdicts.clone(),
+            v.escalations.clone(),
+            v.marks.clone(),
+            v.sym.clone(),
+        )
     };
     assert!(!log(&first).0.is_empty(), "the cut decided");
     let second = in_session(&shared, &|| store.serve(&doc, &half, tol));
-    let fresh = in_session(&table(), &|| {
+    // On the leaves' own table, since a record names its rows by it.
+    let fresh = in_session(&shared, &|| {
         evaluate::<Sym<Interval>>(&doc, None, &CancelToken::new(), &opts_over(&half), tol)
     });
     assert!(

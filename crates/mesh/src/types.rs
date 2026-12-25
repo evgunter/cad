@@ -337,7 +337,9 @@ pub enum TessellateError {
     /// wound inward, as a closed manifold mesh, so it refuses. A valid
     /// body does not reach it; a trimmed face on an analytic chart whose
     /// `sense` disagrees with its loops does (a planar face winds by its
-    /// loops, and tier 3's `LoopRoleInverted` is the guard there).
+    /// loops, and tier 3's planar check is the guard there:
+    /// `LoopRoleInverted`, or `LoopTurnUndecided`, `LoopTurnUncertified` or
+    /// `LoopEnclosesNothing` where a loop's turn is not read).
     TrimLoopOrientation {
         /// The face whose trim polygon was refused.
         face: FaceKey,
@@ -546,8 +548,8 @@ impl TessellateError {
                          chart's period"
                     }
                     R::OuterEmpty => {
-                        "its outer loop is one vertex with no edge, so the face has no \
-                         outline and bounds no region to mesh"
+                        "its outer loop is a single point, so the face has no outline \
+                         and bounds no region to mesh"
                     }
                     R::RingEmpty { .. } => {
                         "a ring of it is one vertex with no edge, which bounds no region \

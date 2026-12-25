@@ -17,10 +17,12 @@ ATTRIBUTES, never as prose to be parsed.
 Profile authoring is the PATHS lattice (`Open`, `PathOpen`,
 `PathPoint`, `PathDirectedPoint`, `PathAngle`, `PathDirected`,
 the arrival builders, `Start`, `circle`,
-`circle_split`, `rectangle`) plus the straight-segment shortcut `Node.polygon`;
+`circle_split`, `ellipse`, `rectangle`) plus the straight-segment shortcut
+`Node.polygon`;
 one loop or a list of them, drawn on the profile's own xy. Arcs — sharp legs
 and the fillet family alike — are authored by SPEC MODE (`Bulge`,
-`Via`, `Center`, `Radius`, `Sweep`, `ArcLen`).
+`Via`, `Center`, `Radius`, `Sweep`, `ArcLen`); an ellipse's arc is
+`ellipse_to(Stretched(...))`.
 
 Selection is materialize-then-store: the `Evaluation.all_*` doors
 answer a whole kind, and `Evaluation.select` / `select_where` narrow
@@ -86,7 +88,7 @@ edit by edit.
 """
 
 from collections.abc import Callable, Sequence
-from typing import Any, Final, Generic, Literal, Optional, TypeAlias, TypeVar, overload
+from typing import Any, Final, Generic, Literal, Optional, TypeAlias, TypeVar, Union, overload
 
 # --- errors -----------------------------------------------------------
 # Every subclass carries its refusal as ATTRIBUTES, never as parsed
@@ -220,6 +222,8 @@ class EvaluationError(PncadError):
     `node_failed`, or `poisoned`. `kind` (which door refused),
     `inner_kind` (the arm of the kernel refusal that door holds),
     `place` (where along its path a `path_sweep` refused),
+    `capped` (the cap the node reached, where allowing more work may
+    answer it),
     `through` (the nearest failed ancestor) and `document` (the part
     the node is in) are always present, `None` where the reason has none
     (attributes never go missing).
@@ -254,6 +258,21 @@ class EvaluationError(PncadError):
     rather than a fault — which split half, which entity kind — is a
     different question and is not this attribute's.
 
+    `capped` is a `ReachedCap` when the node ran out of the work the run
+    allowed while its search was still narrowing, and `None` when more
+    work is not what it lacks. It is all a retry needs to read:
+
+        run, factor = None, 1
+        while True:
+            run = evaluate(doc, prior=run, work_factor=factor)
+            try:
+                body = run.value(node)
+                break
+            except EvaluationError as refused:
+                if refused.capped is None or factor >= 64:
+                    raise
+                factor *= 2
+
     A refusal that CARRIES another node's refusal — `part_product_failed`,
     a part whose product reads a node that failed, `part_product_poisoned`,
     a part whose product reads a node that never ran because a node
@@ -277,8 +296,32 @@ class EvaluationError(PncadError):
     kind: Optional[str]
     inner_kind: Optional[str]
     place: Optional[PathPlace]
+    capped: Optional[ReachedCap]
     through: Optional[NodeId]
     document: Optional[DocRef]
+
+class ReachedCap:
+    """A cap a refused node reached (`EvaluationError.capped`): the
+    search was still narrowing its answer when the work it was allowed
+    ran out, so a run with a larger `work_factor=` may answer it.
+
+    `cap` names the cap, `unit` says what it counts, `allowed` is how
+    much the run allowed and `spent` how much the search used before the
+    step that did not fit. `work_factor` is the factor the run was given;
+    a retry passes a larger one. A frozen value with no constructor."""
+
+    @property
+    def cap(self) -> str: ...
+    @property
+    def unit(self) -> str: ...
+    @property
+    def allowed(self) -> int: ...
+    @property
+    def spent(self) -> int: ...
+    @property
+    def work_factor(self) -> int: ...
+    def __eq__(self, other: object) -> bool: ...
+    def __hash__(self) -> int: ...
 
 class ValidationFinding:
     """ONE failure a validator found, as words a caller branches on.
@@ -633,6 +676,7 @@ class StepImportError(PncadError):
     `unbanded_uncertainty`,
     `malformed_real`, `topology`,
     `assembly`, `adoption`, `not_yet_supported`, `build_escalated`,
+    `build_spent`,
     `wall_column_structure`, `recognition_ambiguous`,
     `join`, `singularity_undecided`, `singularity_side_undecided`,
     `singularity_meet_unread`, `interpretation`, `placement`,
@@ -681,8 +725,8 @@ class SelectRefusal(PncadError):
     """`Evaluation.select_where` could not answer — the Rust door's
     own typed refusal, crossing under its own name.
 
-    `reason` is `in_band`, `tied_disagrees`, `unreadable`,
-    `frame_refused` (a candidate's body could not be read into the
+    `reason` is `in_band`, `tied_disagrees`, `unreadable`, `lean_unread`
+    (a face whose lean nothing bounds), `frame_refused` (a candidate's body could not be read into the
     frame of the plane it is measured from), `not_a_plane`,
     `face_unresolved`, `not_a_length`, `bad_value`,
     `band`, `family` (`select` or `select_where` asked of a family
@@ -964,14 +1008,13 @@ class ChecksError(PncadError):
     `variant` is `placement_without_value` (a placement produced no value in
     this evaluation — checks are defined over copies that evaluated, and
     a report over a partial one would claim more than was checked),
-    `band` (the tolerance forms no band), `evaluation_of_another
-    _document` (the evaluation is not an evaluation of this document —
-    DI3, refused before any check runs), `product_unavailable` (the
+    `evaluation_of_another_document` (the evaluation is not an evaluation
+    of this document — DI3, refused before any check runs), `product_unavailable` (the
     document's product did not gather, so the registry has no subject
     for a check that reads one) or `canceled` (the coincidence door's
     replay was canceled by the token the evaluation ran under). `node`
-    names the placement on the first arm and is `None` on the others. Its message names each node as the
-    evaluation's own document holds it, the gather's included.
+    names the placement on the first arm and is `None` on the others. Its message names each
+    node as the evaluation's own document holds it, the gather's included.
 
     NOT a finding. A check that ran and disagreed is a value in the
     report; this class means nothing was checked."""
@@ -1471,7 +1514,8 @@ class ClosedLoop:
     @property
     def step(self) -> AuthoredStep:
         """The handle of the loop's last step — the closing verb's, or
-        the one step of a `circle`, `circle_split` or `rectangle`."""
+        the one step of a `circle`, `circle_split`, `ellipse` or
+        `rectangle`."""
 
 class OpenPath:
     """An ended path: the open chain and the program that produced it."""
@@ -1530,6 +1574,22 @@ class Center(Generic[_T]):
 
     def __init__(
         self, c: tuple[Length, Length], winding: ArcSweep, p: _T
+    ) -> None: ...
+
+class Stretched(Generic[_T]):
+    """`Stretched(c, along, factor, winding, p)` — `ellipse_to`'s spec:
+    the circle about `c` through the tip, stretched by `factor` along
+    `along`, a direction of any length, ending at `p`. `p` must lie on that ellipse, and
+    is checked, never moved. A factor whose ellipse the tolerance reads
+    as a circle refuses: `arc_to` writes one."""
+
+    def __init__(
+        self,
+        c: tuple[Length, Length],
+        along: tuple[float, float],
+        factor: float,
+        winding: ArcSweep,
+        p: _T,
     ) -> None: ...
 
 class Radius:
@@ -1722,6 +1782,12 @@ class PathPoint:
     @overload
     def arc_to(self, spec: _PointClose) -> ClosedLoop: ...
     @overload
+    def ellipse_to(self, spec: Stretched[_Pt]) -> PathDirectedPoint: ...
+    @overload
+    def ellipse_to(
+        self, spec: Stretched[StartToken] | Stretched[ArrivesTangentToken]
+    ) -> ClosedLoop: ...
+    @overload
     def arc_onto(self, target: tuple[Length, Length]) -> PathArcOnto: ...
     @overload
     def arc_onto(self, target: StartToken) -> PathArcOntoStart: ...
@@ -1783,6 +1849,12 @@ class PathDirectedPoint:
     def arc_to(self, spec: _PointLeg) -> PathDirectedPoint: ...
     @overload
     def arc_to(self, spec: _PointClose) -> ClosedLoop: ...
+    @overload
+    def ellipse_to(self, spec: Stretched[_Pt]) -> PathDirectedPoint: ...
+    @overload
+    def ellipse_to(
+        self, spec: Stretched[StartToken] | Stretched[ArrivesTangentToken]
+    ) -> ClosedLoop: ...
     @overload
     def arc_onto(self, target: tuple[Length, Length]) -> PathArcOnto: ...
     @overload
@@ -1864,6 +1936,12 @@ class PathDirected:
     def tangent_arc_to(self, target: tuple[Length, Length]) -> PathDirectedPoint: ...
     @overload
     def tangent_arc_to(self, target: _Close) -> ClosedLoop: ...
+    @overload
+    def ellipse_to(self, spec: Stretched[_Pt]) -> PathDirectedPoint: ...
+    @overload
+    def ellipse_to(
+        self, spec: Stretched[StartToken] | Stretched[ArrivesTangentToken]
+    ) -> ClosedLoop: ...
 
 Start: Final[StartToken]
 
@@ -1883,6 +1961,20 @@ def circle_split(
     """The circle as `n` arcs of equal sweep, the first vertex at
     `phase` from x. Its arguments are read as `circle`'s are; `n` is
     structural, a plain integer."""
+def ellipse(
+    centre: tuple[_LengthArg, _LengthArg],
+    along: tuple[_ScalarArg, _ScalarArg],
+    a: _LengthArg,
+    b: _LengthArg,
+) -> ClosedLoop:
+    """The whole ellipse as one step: its semi-axis `a` lies along
+    `along`, and `b` across it, either the longer. Only the ratio of
+    `along` is read, but its length is checked as a length in metres is:
+    one within the tolerance of zero refuses, so write it near 1. It is one turn counterclockwise from the end of `a`, its
+    `Role.piece(0)`. Two semi-axes that the tolerance reads as equal
+    refuse, naming `circle`. Its arguments are read as `circle`'s are.
+    Not yet: a profile of an ellipse and another loop refuses, and so
+    does an `extrude`, a `revolve`, a `loft` or a `sweep` of one."""
 def rectangle(
     centre: tuple[_LengthArg, _LengthArg],
     width: _LengthArg,
@@ -1992,7 +2084,7 @@ class Role:
     @staticmethod
     def piece(k: int) -> Role:
         """Piece `k` of a complete-loop form (`circle`, `circle_split`,
-        `rectangle`)."""
+        `ellipse`, `rectangle`)."""
     def __eq__(self, other: object) -> bool: ...
     def __hash__(self) -> int: ...
 
@@ -2102,7 +2194,7 @@ class SplicedRead:
     of boss 3, and members a larger count adds join the list. A key
     outside the family refuses `member_out_of_range` at `evaluate`, one
     written twice `left_out_twice` at the door, and two keys that come
-    to one value `member_left_out_twice` at `evaluate`. Each index is a
+    to one value `member_left_out` at `evaluate`. Each index is a
     structural slot of the reading node (slot word `left_out`)."""
 
     def __repr__(self) -> str: ...
@@ -2168,7 +2260,8 @@ class Frame:
         The axis is DECIDED here: an axis of no definite direction raises EditError with tag
         `placement_axis`, naming the axis and its role, rather than
         building a frame that is refused later for not being
-        finite."""
+        finite. A run whose tolerance forms no band to decide it in
+        raises FrameError with `variant` `band`."""
 
     @staticmethod
     def rotate_by_turns_then_translate(
@@ -2181,8 +2274,8 @@ class Frame:
         ORIGIN, THEN translate: the rotation's sine and cosine read from
         the fraction, so a whole number of quarter turns about a
         coordinate axis has columns of `0` and `±1` exactly. The axis
-        is decided as `rotate_then_translate`'s is; a zero `den` raises
-        ValueError."""
+        is decided as `rotate_then_translate`'s is, with its EditError
+        and its FrameError; a zero `den` raises ValueError."""
 
     @staticmethod
     def point_at(
@@ -2331,8 +2424,8 @@ class Node:
     @staticmethod
     def path(path: OpenPath) -> Node:
         """The path an ended PATHS chain authors, drawn on its own xy:
-        one open chain of line and arc legs. Built from the chain's
-        RECORDED program, as `Node.profile` is from a closed loop's. A
+        one open chain of line, arc and ellipse arc legs. Built from the
+        chain's RECORDED program, as `Node.profile` is from a closed loop's. A
         path builds no body; `Node.sweep` reads it."""
     @staticmethod
     def sweep(profile: _Operand, path: _Operand, heading: _AngleArg) -> Node:
@@ -2469,6 +2562,44 @@ class Node:
         """
 
     @staticmethod
+    def draft(
+        target: _BodyArg,
+        walls: list[str],
+        neutral: _PoseRead,
+        pull: _PoseRead,
+        angle: _AngleArg,
+    ) -> Node:
+        """Tilt plane walls of `target` so that each makes `angle` with
+        the `pull`, turning about the line it meets the `neutral` plane
+        in.
+
+        `walls` is face names as TEXT, in any order; a repeat keeps its
+        first occurrence. `neutral` is a plane, or a frame's coordinate
+        plane read through its role; its normal may point either way.
+        `pull` is a direction or an axis, or a role that is one
+        (`RoleRead(plane, "normal")`). Both read `target`'s space alone,
+        as a split's tool does.
+
+        `angle` is the wall's OWN angle with the pull afterwards, not an
+        amount added to the lean it had. A positive angle turns the
+        wall's outward normal toward the pull, so an outside wall and a
+        pocket's wall drafted together both release along it; at zero the
+        wall is parallel to the pull.
+
+        The drafted body keeps `target`'s names for every face, edge and
+        vertex. A name of the wrong kind, or a plane or pull of the wrong
+        kind, refuses at the insert; an unresolvable name
+        (`select_resolve`), an empty selection, a curved wall or
+        neighbour, a plane that misses a wall, or walls that run into
+        each other (`draft`) refuse typed at `evaluate`, each naming its
+        walls as the document does. `angle` mints a literal in the node's
+        `draft_angle` slot, and the plane and the pull are its `neutral`
+        and `pull` slots, each a pose's `Var`, all moved by
+        `DocEdit.set_param`; a wall that
+        has come to denote the wrong face is repaired by
+        `DocEdit.rebind`."""
+
+    @staticmethod
     def fillet(target: _BodyArg, radius: _LengthArg, selection: list[str]) -> Node:
         """Constant-radius blends on named edges of `target`: a body, or
         one member of a family, `xs[i]`, named by that member's own
@@ -2585,8 +2716,10 @@ class Node:
         whose bodies are the members in index order. Any count is a union:
         one member is that body, none is the typed empty body, and a
         read listed twice is the same material twice (`[a, a]` is
-        `a`). A family read beside single reads in one list refuses at
-        `Doc.insert` (`slot_var_kind`), as does a member the document
+        `a`). Beside other reads a family is written `xs.less()`, all of
+        its members, or `xs.less(k)`, all but the one at `k`
+        (`SplicedRead`): `[a, xs.less()]`. Written bare there it refuses
+        at `Doc.insert` (`slot_var_kind`), as does a member the document
         does not hold (`unresolved_input`). Whether a member is a BODY
         is the kernel's question at `evaluate`.
 
@@ -2628,9 +2761,10 @@ class Node:
         since `from` is a Python keyword; its slot word is `from`) and
         `tool`, read as `union`'s members are: one operand (a body, or a
         family read whole, which is every member — a pattern's output),
-        or a sequence of reads, each on its own (an operand, or one
-        member `xs[i]`; slot word `cut`, completed by its position, and
-        `cuts` for a family read whole). The cut is the fold
+        or a sequence of reads, each on its own (an operand, one member
+        `xs[i]`, or a family's members beside others, `xs.less()`; slot
+        word `cut`, completed by its position, and `cuts` for a family
+        read whole). The cut is the fold
         `from − t1 − … − tn`, order-free in the tools, and fuses no tool
         with another, so two tools that overlap each cut where they
         stand. `Node.subtract(body, Node.union([t1, t2]))` cuts by their
@@ -3625,8 +3759,10 @@ class NotDecided:
         (the search still had work here when it stopped), `"stalled"`
         (halvings past the proof's last move decided nothing), or the
         driver's own reason for the frontier interval: `"budget"`,
-        `"sliver_terminal"`, `"reads_no_variable"` (the deciding node
-        does not read the field, so no halving settles it), `"parted"`
+        `"resolution"` (the interval has no midpoint on the float grid,
+        so no budget moves it), `"sliver_terminal"`,
+        `"reads_no_variable"` (the deciding node does not read the
+        field, so no halving settles it), `"parted"`
         (the replay's decisions part from the current build's with none
         answered the other way), `"flip_crossing"` (a flip at the current
         value: never a difference), `"bifurcation"` or `"infeasible"`."""
@@ -3640,9 +3776,8 @@ class NotDecided:
         `"stalled"`."""
     @property
     def budget(self) -> Optional[str]:
-        """Which bound a `"budget"` ran out of — `"depth"` (the
-        halvings one side may take) or `"resolution"` (the float grid)
-        — and `None` for another reason."""
+        """Which bound a `"budget"` ran out of, `"depth"` (the
+        halvings one side may take), and `None` for another reason."""
     @property
     def predicate(self) -> Optional[str]:
         """The predicate a `"sliver_terminal"` could not decide."""
@@ -4015,7 +4150,8 @@ class DocEdit:
         `Node.intersect`'s members, a `Node.subtract`'s tools, a
         `Node.loft`'s sections — with the
         list stated in full. `members` takes `Node.union`'s shape: a
-        sequence of operands, or one operand reading a family whole.
+        sequence of operands, `xs.less(k)` among them for a family less
+        a member, or one operand reading a family whole.
 
         The one edit that changes a live node's inputs: no positional
         spelling and no per-entry arm, so nothing is inferred about
@@ -4024,7 +4160,8 @@ class DocEdit:
 
         Every input check `Doc.insert` makes is remade of the
         REWRITTEN node — `unresolved_input`, `slot_var_kind` (a family
-        read beside single reads), `would_cycle`. Any count is a list:
+        written bare beside other reads, where `xs.less()` lists its
+        members), `would_cycle`. Any count is a list:
         one member, or none, is a union or intersect still. A loft's
         sections are spelled one read each, so a family there refuses
         `loft_sections_spelled`, a count other than the loft's sections
@@ -4331,8 +4468,8 @@ class DocEdit:
         site no selection holds (a mate's heads, an appearance key).
 
         THE name repair, and the only one. A selection stores stable
-        names — a fillet's edges, a chamfer's, a shell's open faces —
-        and an upstream edit can leave one denoting something else or
+        names — a fillet's edges, a chamfer's, a shell's open faces, a
+        draft's walls — and an upstream edit can leave one denoting something else or
         nothing at all. This says what it now denotes, ONCE: no alias
         table persists and nothing follows automatically, so a second
         name needing the same repair is a second edit. Each rewritten
@@ -4645,7 +4782,7 @@ class Doc:
 
         The vocabulary, in full: `profile`, `path`, `extrude`, `revolve`,
         `tube`, `hollow_tube`, `loft`, `sweep`, `fillet`, `chamfer`,
-        `shell`, `split`, `mirror`, `union`, `intersect`, `assemble`,
+        `shell`, `draft`, `split`, `mirror`, `union`, `intersect`, `assemble`,
         `subtract`, `place`, `datum`, `world`, `space`,
         `instantiate_part`, `measure`, `assertion`.
 
@@ -5643,6 +5780,19 @@ class Cmp:
     Greater: Final[Cmp]
     Less: Final[Cmp]
 
+class Lean:
+    """How a face leans against `GeomPred.face_lean`'s pull, by the normal
+    pointing out of the material. Every face it reads is exactly one:
+    `With` the pull and nowhere against it (a drafted wall, the cap the
+    pull is named by), `Against` it and nowhere with it (an undercut
+    wall, the cap at the other end), `Parallel` to it (an undrafted
+    wall), or `Both` in different parts (a rod lying across the pull)."""
+
+    With: Final[Lean]
+    Against: Final[Lean]
+    Parallel: Final[Lean]
+    Both: Final[Lean]
+
 class SegPat:
     """A pattern over ONE role segment: which variant, which side,
     what its sub-name arguments look like."""
@@ -5700,9 +5850,9 @@ class GeomPred:
 
     The atoms split EXACT/DECIDED and the split is typed, not
     flattened: the three kind atoms read the carrier's enum tag —
-    total, cannot refuse — while `plane_distance` is a real length
-    comparison through the margin funnel, whose in-band candidates
-    refuse as `SelectRefusal` rather than being silently included or
+    total, cannot refuse — while `plane_distance` and `face_lean` are
+    real length comparisons through the margin funnel, whose in-band
+    candidates refuse as `SelectRefusal` rather than being silently included or
     dropped."""
 
     @staticmethod
@@ -5740,6 +5890,32 @@ class GeomPred:
         `SelectRefusal` (`not_a_length`) at `select_where`. Nor is
         there a document to read a name against, so a formula that
         writes one refuses here: `EvalError`, `unlowered_name`."""
+
+    @staticmethod
+    def face_lean(pull: str, leans: Lean | list[Lean]) -> GeomPred:
+        """DECIDED: how the face leans against a pull direction is one of
+        these leans. A list is a set, and an empty list matches nothing:
+        `Lean.Parallel` is the walls still to draft,
+        `[Lean.Against, Lean.Both]` every face that leans back anywhere
+        (the undercuts, and the cap away from the pull), and
+        `[Lean.With, Lean.Parallel]` all that a half drawn off along the
+        pull releases.
+
+        The pull is the way the planar face `pull` faces: its outward
+        normal, so the rule moves with the body. `pull` is named as
+        `plane_distance`'s `face` is, and refuses as it does. The
+        opposite pull is asked for by the opposite `Lean`s.
+
+        A face leans one way where one of its steepest lines moves more
+        than ε sideways as it leans that way: on a planar wall, the sine
+        of its lean times its longest such line. The whole face answers,
+        never its surface past its edges. It refuses `SelectRefusal`
+        wherever the answer could change whether the face is in the set:
+        `in_band` between ε and K·ε, and on a face whose run is
+        bounded too loosely to say, though its lean may not be in doubt;
+        `lean_unread` on a spline or a spindle face. Putting `surface_kind` ahead of this atom
+        leaves the faces of the other kinds out of the answer, so look at
+        them by themselves."""
 
 
 # Minting a revolve's role name: the four doors that ANSWER a name
@@ -5903,6 +6079,10 @@ class Body:
     def mass_properties(self, question: Question) -> MassMeasurement:
         """Volume and area enclosures of a FINISHED body under
         `question`, and why the measurement stopped.
+
+        Both are sums over the body's solids: material or a wall that two
+        solids share counts in both, and `run_checks` reports an overlap.
+        The measure of the merged material is the union's.
 
         The measurement reads a body that passes tier 3, so this IS
         `validate_geometric_measured(question)`: the gate runs, and its
@@ -6662,6 +6842,18 @@ class Evaluation:
     `product_named`. Asking several questions of one
     evaluation costs one gather; asking them of a fresh `evaluate`
     each time costs one apiece.
+
+    A run that stopped, canceled (`canceled`) or out of its member
+    budget (`exhausted`), says so of itself, and `order` and the counts
+    answer of it. A method that asks about one node answers as in a
+    whole run where that node had settled, and raises `EvaluationError`
+    with `reason="node_not_evaluated"`, naming it, where it had not;
+    `succeeded` answers False there, and `resolve` indeterminate.
+    `product`, `product_named` and `subject_body` ask about the one node
+    that holds the body. `run_checks` reads the whole document, so it
+    raises the same, naming the first node the run did not reach.
+    `run_checks` and `coincidences` raise `ChecksError` with `variant="canceled"` of a
+    canceled run.
     """
 
     def value(self, node: NodeId) -> Value: ...
@@ -6704,8 +6896,11 @@ class Evaluation:
         what it answers, because a recipe holds no live selection.
 
         A node with no value (one that failed, say) answers an empty
-        list and raises nothing, as every materializer does. `value`
-        raises that node's refusal.
+        list and raises nothing, as every materializer does; `value`
+        raises that node's refusal. A node that a run stopped before,
+        canceled or out of its member budget, is not known to have none:
+        every materializer raises EvaluationError, reason
+        `node_not_evaluated`, for it.
 
         Each string is an OPAQUE identifier. Its internal structure is
         not API — it may change without notice — so the supported
@@ -6758,9 +6953,9 @@ class Evaluation:
 
         Raises `SelectRefusal`, typed, where the Rust door refuses:
         exact atoms are total, but a decided atom's in-band margin, a
-        tied name whose candidates disagree, or an unreadable
-        candidate refuse rather than silently including or dropping
-        anything."""
+        tied name whose candidates disagree, an unreadable candidate, or
+        a face whose lean nothing bounds refuse rather than silently
+        including or dropping anything."""
     def face_frame(self, node: NodeId | Var | IndexedRead, name: str) -> Pose:
         """Where the named face SITS — its carrier's frame, as of THIS
         evaluation. The forward twin of the materializers: they hand
@@ -6906,17 +7101,17 @@ class Evaluation:
         instance was a memo hit: a reused node never asks."""
     @property
     def canceled(self) -> bool:
-        """Whether this run was CANCELED — the kernel's
-        `EvalOutcome.Canceled`; its other stop, running out of member
-        budget, crosses as `exhausted`.
+        """Whether this run was CANCELED. The kernel's other stop,
+        running out of member budget, crosses as `exhausted`.
 
         True means `evaluate`'s `cancel=` token was observed set at a
         yield point. `order()` is still the FULL deterministic order —
-        order is data, not schedule — while the results hold the
-        completed PREFIX only: every node past it answers False from
-        `succeeded` and raises `node_not_evaluated` from `value`. A
-        canceled run is a PARTIAL ANSWER, never a failed one; no node
-        in it is marked failed by the cancelation.
+        order is data, not schedule — while only the nodes the run
+        finished have results: every other answers False
+        from `succeeded` and raises `node_not_evaluated` from `value`, and
+        so does every method that reads the whole document (see
+        `Evaluation`). A canceled run is a PARTIAL ANSWER, never a
+        failed one; no node in it is marked failed by the cancelation.
 
         False with no `cancel=` passed is not a claim worth doubting:
         `evaluate` mints a fresh token nobody can reach, so a run
@@ -6929,7 +7124,7 @@ class Evaluation:
         charged, and the budget (`evaluate`'s `member_budget=`).
 
         Such a run is a PARTIAL ANSWER as a canceled one is: the results
-        hold the prefix before `at`, and `at` and every node after it
+        hold every node before `at`, and `at` and every node after it
         raise `node_not_evaluated` from `value`. Unlike a cancel, the
         same document at the same budget runs out at the same family
         again; the recourse is a larger `member_budget=` or a smaller
@@ -6966,8 +7161,10 @@ def evaluate(
     prior: Optional[Evaluation] = None,
     cancel: Optional[CancelToken] = None,
     member_budget: Optional[int] = None,
+    work_factor: Optional[int] = None,
 ) -> Evaluation:
-    """Evaluate a document. Total — never raises.
+    """Evaluate a document. Total over documents: what a node refuses is
+    on the result, and only an argument that is none of its values raises.
 
     `resolver` is the DOCUMENT SEAM: what an `InstantiatePart` node
     reaches the document it pins through. A `Workspace` IS a resolver,
@@ -7020,15 +7217,29 @@ def evaluate(
     evaluation without one is never canceled. A canceled run is a
     PARTIAL ANSWER and not a raise: it returns normally with
     `Evaluation.canceled` true, the full `order()`, and results for
-    the completed prefix only.
+    the nodes that had settled.
 
     `member_budget` is the run's MEMBER BUDGET: the listing steps every
     family of the run may take together, one per index value bound
     while a family's members are listed, charged in the schedule's
     order before anything is built. `None` is the kernel's one
     default. A run that runs out is a partial answer too:
-    `Evaluation.exhausted` names where, and the results hold the
-    prefix before it.
+    `Evaluation.exhausted` names where, and the results hold every
+    node before it.
+
+    `work_factor` is what the run lets each of the kernel's questions
+    spend: a whole number, at least 1 (`None` is 1), times every cap it
+    reaches. A search that refines its answer has a cap, and a node that
+    reached one refuses with `EvaluationError.capped` set, saying which
+    cap, how far the search got and the factor in force. A larger factor
+    may answer it, and never changes an answer: it decides whether a node
+    has a value, not which. So `prior` may be a run at any factor. What
+    it answered is kept, and what it refused is asked again under this
+    run's factor. The document does not record the factor, so a saved
+    document that needed 4 needs it stated again. A whole number out of
+    range, `0` and `-1` among them, raises `ValueError`, and anything
+    that is no whole number raises `TypeError`, `True` included. Today the caps it reaches are the two of the offset
+    surface's fit, which `shell` runs on a wall that has no exact offset.
 
     THE GIL IS RELEASED for the kernel run, which is what makes the
     token reachable rather than decorative: the flag is set by another
@@ -7451,7 +7662,12 @@ class MateFault:
 
 class SolvedPoses:
     """The document's solved poses: each placement's pose in its
-    space, and the per-placement refusals."""
+    space, and the per-placement refusals.
+
+    Where `solve_document`'s run ran out of its member budget, every
+    door here raises EvaluationError, reason `node_not_evaluated`, for a
+    placement the run did not reach: neither its pose nor its fault is
+    known. Every other placement answers as in a whole run."""
 
     def fault(self, placement: NodeId) -> Optional[MateFault]:
         """The placement's recorded fault. Recorded against the
@@ -7491,7 +7707,12 @@ class SolvedPoses:
         document as it was solved; an EvaluationError's are read off
         `doc`, and spoken from it."""
 
-def solve_document(doc: Doc, *, resolver: Optional[Workspace] = None) -> SolvedPoses:
+def solve_document(
+    doc: Doc,
+    *,
+    resolver: Optional[Workspace] = None,
+    member_budget: Optional[int] = None,
+) -> SolvedPoses:
     """Solve the document's bundles: each placement's constraints
     folded into the coset they pin its copy to.
 
@@ -7504,7 +7725,12 @@ def solve_document(doc: Doc, *, resolver: Optional[Workspace] = None) -> SolvedP
     levered over the mated bodies' own extent. So `resolver` is the
     document seam `evaluate(doc, resolver=)` crosses: without one, a
     placement over a part's instance refuses in the resolver's own
-    voice (`part_no_resolver`) rather than reading nothing."""
+    voice (`part_no_resolver`) rather than reading nothing.
+
+    `member_budget` is `evaluate`'s, and so is its default. A document
+    past it is solved as far as the run got, and a placement the run did
+    not reach raises when the `SolvedPoses` is asked for it; the recourse
+    is a larger `member_budget=` or a smaller count."""
 
 def relative_freedom_components(doc: Doc) -> list[list[NodeId]]:
     """The relative-freedom partition: the recipe's components over
@@ -7611,13 +7837,15 @@ def product(doc: Doc, evaluation: Evaluation) -> Body:
     `empty_product` for a slot reading nothing, `stranded_product`
     naming the read whose body is gone, `product_outside_world` the
     read an edit moved out of the world, a failed or poisoned
-    operation, a graft or validity refusal."""
+    operation, a graft or validity refusal. Raises EvaluationError,
+    reason `node_not_evaluated`, where a run that stopped had not settled
+    the operation the slot reads."""
 
 def product_named(doc: Doc, evaluation: Evaluation) -> tuple[Body, list[str]]:
     """The product with the stable names its entities answer to —
     same gather, one more field. The names are the product's own
     alphabet, so "the third post's top cap" is one name rather than a
-    coordinate. Raises ProductError, typed."""
+    coordinate. Raises as `product` does."""
 
 class AtRestEvidence:
     """Why the at-rest check could not look: one `AtRest` finding,
@@ -8213,16 +8441,9 @@ class CheckEvidence:
     `connectedness` (`actual`, `expected`, and how the document would say
     the count is meant: `quieting`, `recount`, `failing_count`) — an operation
     built more separate pieces than its inputs state, compared exactly,
-    with no epsilon anywhere in it. `escalated` /
-    `unsupported` (`reason`, `inner_variant`) — a shell's orientation
-    read could not be decided at this tolerance, or a face is outside
-    the flux inventory, so the count is UNKNOWABLE and says so rather
-    than guessing; `inner_variant` is which of the shell door's nine
-    refusals it was (`band`, `props`, `escalated`, `zero_volume`,
-    `straddles`, `ray_in_band`, `corner`, `ray`, `sign_unresolved`).
+    with no epsilon anywhere in it.
     `not_at_rest` (`reason`, `inner_variant`) — the body does not pass
-    validation, so its shells are not classified and the count is not
-    read; `reason` and `inner_variant` are the validator's first finding,
+    validation, so its pieces are not counted; `reason` and `inner_variant` are the validator's first finding,
     in `ValidationError`'s vocabulary.
 
     `unused` (no payload) — the finding's subject is used by nothing:
@@ -8461,7 +8682,7 @@ def run_checks(
     `evaluation` must be an evaluation OF `doc` that ran to completion:
     the bodies counted are each `⊔`'s arrivals and the product, so one
     that failed or was poisoned refuses `placement_without_value` rather
-    than reporting over a partial evaluation.
+    than leaving it out of the report.
 
     Raises ChecksError, typed, when the checks could not RUN. A check
     that ran and disagreed is a finding, never an exception."""
@@ -8491,7 +8712,9 @@ def subject_body(
 
     `None` where `body` is no operation's output, its operation has no
     value, or it holds no body there: `member` is empty or absent for one
-    body, and names one member of a family.
+    body, and names one member of a family. Raises EvaluationError,
+    reason `node_not_evaluated`, where a run that stopped had not settled
+    the operation.
 
     The body carries the declarations its producer minted for it, the
     same ones `Value.body` captures — so a subject reached through an

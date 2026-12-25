@@ -251,16 +251,15 @@ fn a_rod_cut_obliquely_and_glued_back_is_the_rod() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// **Offsetting the mitred wall refuses typed**: `A ∪ B` at spins
-/// `(0, 0)` holds the ellipse edge between the two walls; moving `A`'s
-/// wall out by 0.05 asks the section of a radius-1.05 and a radius-1
-/// cylinder on meeting axes, which the C5 pose question serves (every
-/// cylinder pose is on the section value). Past that gate the offset
-/// door refuses at the moved vertex
-/// (`shelf/an-offset-wall-against-a-crossing-cylinder-refuses-as-a-vertex-disagreement`);
-/// the row moves when that is built.
+/// **Offsetting the mitred wall alone refuses: its corner parts.** `A ∪ B`
+/// at spins `(0, 0)` has a corner at `(½, √¾, ½)` on four surfaces: both
+/// walls, the plane `z = x` that cut `A`, and `B`'s end cap `x = ½`. With
+/// `A`'s wall alone at radius 1.05 no point is on all four: on the cap,
+/// the moved wall meets `B`'s at `z = √(1 − (1.05² − ¼))` and the plane at
+/// `z = ½`. The edge between the walls follows their marched section, the
+/// corner is read by both roots, and the refusal is their distance.
 #[test]
-fn offsetting_the_mitred_wall_refuses_typed() {
+fn offsetting_the_mitred_wall_alone_parts_its_corner() {
     let tol = Tol::witness();
     let (a, b) = (mitred(0.0), crossing(0.0, 0.5));
     let Ok(BooleanResult::Body(u)) = topo::union(&a, &b, tol) else {
@@ -279,10 +278,16 @@ fn offsetting_the_mitred_wall_refuses_typed() {
         .map(|(k, _)| k)
         .collect();
     assert!(!walls.is_empty(), "A's wall");
-    let got = topo::replace_faces_offset(&mut body, &walls, 0.05, tol);
+    let got =
+        topo::replace_faces_offset(&mut body, &walls, 0.05, tol, geom_core::WorkAllowance::ONE);
+    let apart = 0.5 - (1.0_f64 - (1.05 * 1.05 - 0.25)).sqrt();
     assert!(
-        matches!(got, Err(topo::ReplaceFaceError::VertexDisagreement { .. })),
-        "{got:?}"
+        matches!(
+            got,
+            Err(topo::ReplaceFaceError::VertexDisagreement { gap, .. })
+                if (gap - apart).abs() < 10.0 * tol.eps()
+        ),
+        "{got:?}, the corner parting by {apart}"
     );
 }
 
@@ -332,14 +337,14 @@ fn a_rim_in_the_gap_off_the_bisector_plane_escalates() {
     let r = topo::union(&a, &b, tol);
     assert!(
         matches!(
-            r,
-            Err(BooleanError::Escalated {
-                decision: topo::BooleanDecision::Coincidence(
+            r.as_ref().err().and_then(BooleanError::escalated),
+            Some((
+                topo::BooleanDecision::Coincidence(
                     topo::Coincide::EdgeOnCurvedFace | topo::Coincide::VertexOnCurvedFace,
                     _
                 ),
-                ..
-            })
+                _
+            ))
         ),
         "A ∪ B: the rim's coincidence with the partner's face escalates, got {r:?}"
     );
@@ -398,11 +403,11 @@ fn a_rim_in_the_band_of_the_bisector_plane_but_off_the_partner_escalates() {
     let r = topo::union(&a, &b, tol);
     assert!(
         matches!(
-            r,
-            Err(BooleanError::Escalated {
-                decision: topo::BooleanDecision::Coincidence(topo::Coincide::EdgeOnCurvedFace, _),
+            r.as_ref().err().and_then(BooleanError::escalated),
+            Some((
+                topo::BooleanDecision::Coincidence(topo::Coincide::EdgeOnCurvedFace, _),
                 diag,
-            }) if diag.predicate == Some(topo::FactoredCrossingRead::InBisector.erased())
+            )) if diag.predicate == Some(topo::FactoredCrossingRead::InBisector.erased())
         ),
         "A ∪ B: the rim off the partner wall escalates on the lever, got {r:?}"
     );
@@ -556,11 +561,11 @@ fn pair_tilted(theta: f64, eta: f64, shift: f64) -> (AtRestBody<f64>, AtRestBody
 /// the partner's face, decided by `topo::FactoredCrossingRead::InBisector`.
 fn escalates_on_the_lever(r: &Result<BooleanResult<f64>, BooleanError>) -> bool {
     matches!(
-        r,
-        Err(BooleanError::Escalated {
-            decision: topo::BooleanDecision::Coincidence(topo::Coincide::EdgeOnCurvedFace, _),
+        r.as_ref().err().and_then(BooleanError::escalated),
+        Some((
+            topo::BooleanDecision::Coincidence(topo::Coincide::EdgeOnCurvedFace, _),
             diag,
-        }) if diag.predicate == Some(topo::FactoredCrossingRead::InBisector.erased())
+        )) if diag.predicate == Some(topo::FactoredCrossingRead::InBisector.erased())
     )
 }
 
@@ -653,14 +658,14 @@ fn a_rim_whose_bisector_window_is_refused_escalates_on_it() {
         let r = topo::union(&a, &b, tol);
         assert!(
             matches!(
-                &r,
-                Err(BooleanError::Escalated {
-                    decision: topo::BooleanDecision::Coincidence(
+                r.as_ref().err().and_then(BooleanError::escalated),
+                Some((
+                    topo::BooleanDecision::Coincidence(
                         topo::Coincide::VertexOnCurvedFace,
                         _
                     ),
                     diag,
-                }) if diag.predicate == Some(topo::FactoredCrossingRead::EndOnPartner.erased())
+                )) if diag.predicate == Some(topo::FactoredCrossingRead::EndOnPartner.erased())
             ),
             "shift {shift:e}: A ∪ B escalates on the rim's end on the partner wall, got {r:?}"
         );

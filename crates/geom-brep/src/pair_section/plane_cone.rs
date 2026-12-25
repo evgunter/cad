@@ -27,7 +27,8 @@
 //! - **A plane through the apex tangent to the cone** touches it along
 //!   one generator: classification data, that generator cut by the
 //!   region with no carrier ([`NoCarrier::Tangent`]), the row that
-//!   decided it (`SectionPoseRead::PlaneConeApexSection`) among the section's verdicts.
+//!   decided it (`SectionPoseRead::PlaneConeApexSection`) among the section's verdicts
+//!   where the region reaches the generator, and neither past it.
 //! - **A plane through the apex clearing the cone** meets it at the apex
 //!   alone: a point with no carrier ([`NoCarrier::ApexTouch`]), where
 //!   the region holds it.
@@ -46,13 +47,14 @@
 
 use crate::intersect::SectionPoseRead;
 use geom::{Curve3, Surface};
-use geom_core::{Band, Decide, Decided, MarginDiag, Point3, Real, Sign, Vec3};
+use geom_core::k_stats::Pick;
+use geom_core::{Band, Decide, MarginDiag, Point3, Real, Vec3};
 
 use super::cylinders::{Occupant, RegionPlacement, closed_form_ball, placement, region_span};
 use super::{
     ClassCarrier, Coincident, ComponentEnds, ComponentShape, Components, NoCarrier, NodeEnd,
-    NodeEnds, NodeLine, PairPose, PairSection, RaySense, SectionComponent, SectionDecision,
-    SectionNode, ZeroVerdict, node_joined,
+    NodeEnds, NodeLine, PairPose, PairSection, RaySense, SectionChoice, SectionComponent,
+    SectionDecision, SectionNode, ZeroVerdict, node_joined,
 };
 use crate::ExtentBall;
 use crate::extent::Reach;
@@ -178,19 +180,6 @@ fn cut_line<T: Decide>(
     })
 }
 
-/// Whether `x` reads definitely positive at the band: a choice of
-/// listing, each side sound.
-fn positive<T: Decide>(x: T, band: Band) -> bool {
-    matches!(
-        // NO-DECISION: which spans of a generator to list, each sound.
-        x.sign_within(band),
-        Ok(Decided {
-            sign: Sign::Positive,
-            ..
-        })
-    )
-}
-
 /// **The plane × cone arm over its decided pose** (module docs).
 ///
 /// # Errors
@@ -211,9 +200,6 @@ pub(super) fn plane_cone<T: Decide>(
             decision: SectionDecision::Coincidence(Coincident::ConeApex),
             margin,
         });
-    }
-    if let Some(margin) = pose.rows.tangent {
-        decided.push(tangency(margin));
     }
     let mut nodes = Vec::new();
     let components: Vec<SectionComponent<T>> = match &pose.section {
@@ -287,6 +273,12 @@ pub(super) fn plane_cone<T: Decide>(
                 .collect()
         }
     };
+    // The row decides `Zero` on the tangent generator alone, its one
+    // component where the region reaches it.
+    decided.extend(super::where_reached(
+        pose.rows.tangent.map(tangency),
+        !components.is_empty(),
+    ));
     let node_sets = node_joined(&components, nodes.len(), [false, false]);
     Ok(PairSection {
         lever: region.lever_from(apex),
@@ -333,7 +325,7 @@ fn apex_node<T: Decide>(
     };
     let ls = [line(lines[0]), line(lines[1])];
     let raw = [ls[0].dir.get(), ls[1].dir.get()];
-    let (flip, second) = super::cones::turned(raw, normal, band);
+    let (flip, second) = super::cones::turned(raw, normal);
     // Sector 0, from `+lines[0]` to `+lines[1]`, holds their sum; the cone
     // lies on the normal's side there where the sum runs inside its solid
     // (`SectionNode::above`, read as a cone pair's apex node is).
@@ -342,8 +334,7 @@ fn apex_node<T: Decide>(
     let cos = half_angle.get().cos();
     let inside = axis.dot(w).powi(2) - cos.powi(2) * w.norm_squared();
     let cone_side = pose.ordered([super::PairSide::First, super::PairSide::Second])[1];
-    // NO-DECISION: a label for the sectors, as the cone pairs' apex node reads it.
-    let above = super::cones::above_where(inside.sign_within(band), cone_side);
+    let above = super::cones::above_at_apex(inside, cone_side);
     let node = SectionNode {
         point: apex,
         normal,
@@ -391,19 +382,22 @@ fn apex_node<T: Decide>(
                 },
             )
         };
-        // The generator's line runs from the apex at parameter zero.
-        if positive(hi, band) {
+        let positive = |x: T| SectionChoice::GeneratorSpan.by_length(x, band) == Pick::Positive;
+        // The rays part at the apex's own parameter: the generator's line
+        // is held at the region.
+        let at = l.param(apex);
+        if positive(hi - at) {
             rays.push(ray(
-                (T::zero(), hi),
+                (at, hi),
                 NodeEnds {
                     start: Some(end(true)),
                     end: None,
                 },
             ));
         }
-        if positive(T::zero() - lo, band) {
+        if positive(at - lo) {
             rays.push(ray(
-                (lo, T::zero()),
+                (lo, at),
                 NodeEnds {
                     start: None,
                     end: Some(end(false)),

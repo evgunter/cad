@@ -676,13 +676,13 @@ fn parallel<T: Decide>(
     // points' separation; the union's read needs each `Carrier` to hold its region
     // (`work/lever/stored-reach-scalars-a-union-cannot-be-read-from.md`).
     geom_brep::directions_parallel(
-        what,
+        what.name(),
         u.get(),
         v.get(),
         geom_core::Lever::unsourced(arm),
         band,
     )
-    .map_err(PrimitiveRefusal::Escalated)
+    .map_err(|why| PrimitiveRefusal::Escalated(why.erased()))
 }
 
 /// **The lever arm a parallelism verdict is consumed over: an UPPER
@@ -794,7 +794,7 @@ pub(crate) fn reach_of<T: geom_brep::ScalarLanes>(
 /// **The farthest a region's cover stands from `origin`**: the one
 /// reading of a reach, a face's ([`reach_of`]) or a profile's loop's.
 pub(crate) fn far_from<T: geom_core::Real>(cover: &geom::cover::Cover<T>, origin: Point3<T>) -> T {
-    cover.distance_range(&geom::cover::Site::Point(origin)).1
+    cover.farthest_from(&geom::cover::Site::Point(origin))
 }
 
 /// `distance(a, b)` -> Length. Unsigned throughout: a distance is a
@@ -1681,7 +1681,7 @@ fn measured<T: topo::AtRestPolicy + Decide, P>(
         ));
     };
     let value = super::usable_in(results.get(&node), node, || {
-        super::NodeStanding::NotEvaluated { node }
+        super::NodeStanding::NotInDocument { node }
     })
     .map_err(ObservedRefusal::Measure)?;
     match &value.payload {

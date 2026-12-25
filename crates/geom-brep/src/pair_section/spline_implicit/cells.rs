@@ -18,10 +18,12 @@
 //!   wider than [`FIRST_CELL_RUNGS`] rungs, [`FIRST_CUTS`] times at most.
 //! - **Refinement** ([`apart`]) halves the cells of two arcs that stand
 //!   within reach of each other until the section's arcs read apart, or
-//!   stops as `crate::descent` stops a refining loop.
+//!   stops as `geom_core::descent` stops a refining loop.
 
 use geom::NurbsSurface;
+use geom_core::descent::{Descent, Stop};
 use geom_core::interval::certified_hi;
+use geom_core::work::{Allowed, Cap, Counted, Counter};
 use geom_core::{Band, Bounds as _, Ends, Interval, Point3, Real};
 
 use super::super::{
@@ -29,9 +31,9 @@ use super::super::{
     PadsStop, TubeRun, Winding, farthest, parts, winds, witness_reach,
 };
 use super::Bracketed;
-use crate::descent::{Descent, Stop, Work};
 use crate::ssi::enclose::{Box3, NurbsBoxes};
 use crate::ssi::exhaust::UvRect;
+use crate::ssi::pose::Anchor;
 use crate::ssi::{SsiBranch, SsiTube};
 
 #[cfg(test)]
@@ -73,7 +75,7 @@ const SAMPLE_STRIDES: [usize; 4] = [64, 16, 4, 1];
 const CYCLE: u32 = 2;
 
 /// **The work bound of [`apart`]'s refinement, per cell of the section's
-/// first reading** (`crate::descent`'s cumulative budget, in cells
+/// first reading** (`geom_core::descent`'s cumulative budget, in cells
 /// halved over every round and arc). A section whose meeting cells are
 /// all kept, round after round, stalls after two idle cycles, four
 /// rounds, having halved `1 + 2 + 4 + 8 = 15` times the cells it began
@@ -134,6 +136,9 @@ struct Reader<'a> {
     samples: Vec<Point3<Interval>>,
     /// The tube's pads along `u` and `v`, in chart units.
     pads: (f64, f64),
+    /// The anchor the pair is read about, whose world grid each cell's
+    /// image is put on before it is read ([`Reader::cell`]).
+    grid: Anchor,
 }
 
 fn unread(why: LoopTubeRefusal) -> CarryError {
@@ -150,7 +155,7 @@ impl<'a> Reader<'a> {
     fn new(
         b: &SsiBranch,
         carrier: &geom::NurbsCurve3<f64>,
-        net: &'a NurbsSurface<f64>,
+        (net, grid): (&'a NurbsSurface<f64>, Anchor),
         partner: Bracketed<'a>,
         (rung, pads): (f64, (f64, f64)),
         band: Band,
@@ -184,6 +189,7 @@ impl<'a> Reader<'a> {
             past: band.escalate().max(2.0 * b.certificate().hull_sup),
             samples,
             pads,
+            grid,
         };
         let witness = lifted.eval(lift(geom::mid_param(b.params().0, b.params().1)));
         (reader, witness)
@@ -273,6 +279,12 @@ impl<'a> Reader<'a> {
         window: usize,
         node: Option<usize>,
     ) -> Result<Cell, CarryError> {
+        // The image on the world's grid about the anchor, before its pad
+        // is read (`ssi::pose`, the write-back rule).
+        let image = self
+            .grid
+            .snapped_box(image)
+            .ok_or_else(|| unread(LoopTubeRefusal::OffAnchor))?;
         let (near, _) = self.nearest(image, hint);
         let pad = parts(image).into_iter().try_fold(0.0f64, |acc, part| {
             let far = self.nearest(part, near).1;
@@ -331,12 +343,25 @@ pub(super) struct Enclosure<'a> {
 }
 
 impl<'a> Enclosure<'a> {
-    /// **The first reading of the branch `b`'s cells** on the wall `net`
+    /// [`Self::first_on`] at the world's anchor.
+    #[cfg(test)]
+    pub(super) fn first(
+        b: &SsiBranch,
+        net: &'a NurbsSurface<f64>,
+        partner: Bracketed<'a>,
+        ends: [Option<usize>; 2],
+        band: Band,
+    ) -> Result<Self, CarryError> {
+        Self::first_on(b, (net, Anchor::WORLD), partner, ends, band)
+    }
+
+    /// **The first reading of the branch `b`'s cells** on the wall `net`, read about `grid`,
     /// against `partner`, its ends at the section's nodes `ends` (start
     /// first): each window of its certificate's chart tube
     /// (`ssi::certify::chart_tube`) cut to the knot rectangle and halved
     /// to cells no wider than [`FIRST_CELL_RUNGS`] rungs, the cleared
-    /// ones dropped. A node's box is one cell, never cleared.
+    /// ones dropped; each cell's image is put on the world's grid about
+    /// `grid` before it is read. A node's box is one cell, never cleared.
     ///
     /// # Errors
     ///
@@ -344,10 +369,11 @@ impl<'a> Enclosure<'a> {
     /// carries no wall pcurve, its carrier is not a spline, its node
     /// ends are not its certificate's, or a window lies off the knot
     /// rectangle; [`CarryRefusal::TubeUnread`] where the windows or a
-    /// cell do not read.
-    pub(super) fn first(
+    /// cell do not read; [`LoopTubeRefusal::OffAnchor`] where a cell's
+    /// image lies outside the anchor's reach.
+    pub(super) fn first_on(
         b: &SsiBranch,
-        net: &'a NurbsSurface<f64>,
+        (net, grid): (&'a NurbsSurface<f64>, Anchor),
         partner: Bracketed<'a>,
         ends: [Option<usize>; 2],
         band: Band,
@@ -382,7 +408,14 @@ impl<'a> Enclosure<'a> {
         }
         let windows = crate::ssi::certify::chart_tube(pcurve, (pad_u, pad_v), nodes, layout)
             .ok_or_else(|| unread(LoopTubeRefusal::Uncertified))?;
-        let (reader, witness) = Reader::new(b, carrier, net, partner, (rung, (pad_u, pad_v)), band);
+        let (reader, witness) = Reader::new(
+            b,
+            carrier,
+            (net, grid),
+            partner,
+            (rung, (pad_u, pad_v)),
+            band,
+        );
         let domain = reader.boxes.domain();
         let last_sample = reader.samples.len() - 1;
         let last = windows.len() - 1;
@@ -860,8 +893,8 @@ impl Scan {
 /// **Refined until that resolves**: the cells of two arcs that meet are
 /// halved, the cleared halves dropped, round by round, until no pair is
 /// left, so an arc with no close neighbour keeps its first reading.
-/// Short of that the loop stops through `crate::descent`
-/// ([`crate::descent::Descent::stop`]), and the arcs still meeting carry
+/// Short of that the loop stops through `geom_core::descent`
+/// ([`geom_core::descent::Descent::stop`]), and the arcs still meeting carry
 /// neither, the refusal naming the stop:
 ///
 /// - **the stall** ([`PadsStop::Stall`]): the pair has stopped
@@ -886,7 +919,13 @@ pub(super) fn apart(arcs: &mut [Listed<'_>], band: Band) -> Vec<Option<CarryRefu
     let count = |a: &Listed<'_>| a.cells().map_or(0, |e| e.cells.len());
     let mut active: Vec<Vec<usize>> = arcs.iter().map(|a| (0..count(a)).collect()).collect();
     let first: usize = arcs.iter().map(count).sum();
-    let mut work = Work::new(REFINE_FLOOR.max(REFINE_PER_CELL.saturating_mul(first)));
+    let mut work = Counter::new(Allowed::fixed(Cap::new(
+        &Counted {
+            name: "section_refine_work",
+            unit: "cells halved",
+        },
+        REFINE_FLOOR.max(REFINE_PER_CELL.saturating_mul(first)),
+    )));
     let mut descent: Option<Descent<()>> = None;
     for round in 0u32.. {
         let scan = Scan::of(arcs, &active, by);

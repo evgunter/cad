@@ -165,13 +165,19 @@ const MUTANT: Option<&str> = option_env!("PROJECT_MUTANT");
 /// named, and answers nothing unless it is. The rows that each one reds
 /// name it in their docs (`geom-brep`'s `stopped_foot_rows`, and this
 /// module's tests).
-pub const MUTANT_SITES: [&str; 9] = [
+pub const MUTANT_SITES: [&str; 12] = [
     // The residual formed in world coordinates, `S − P` subtracted at
     // the point, as before local forming.
     "world-residual",
     // A surface edge clamps the coupled step instead of taking the
     // active-set step.
     "clamped-edge-step",
+    // A surface run pressed against a seam stops there.
+    "stop-at-the-seam",
+    // A run that started on a side and left it is not run from the other.
+    "ends-only",
+    // The surface is not read for a nearer foot.
+    "nearer-unread",
     // The along-curve residual read as Newton's step, `|C′|·g/g′`.
     "along-is-step",
     // The best iterate is the last held.
@@ -201,7 +207,13 @@ pub fn mutant(site: &str) -> bool {
     MUTANT == Some(site)
 }
 
-/// Fixed Newton iteration cap (D9 — never data-dependent).
+/// The Newton steps a projection takes at most, a fixed number (D9 — never
+/// data-dependent).
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a projection that spends them answers with the best iterate it held,
+/// stopped as [`ProjectionStop::Budget`], and that iterate is the foot its
+/// callers read against the band.
 pub const PROJECT_MAX_ITERS: usize = 32;
 
 /// Fixed seed count per span **per parameter direction** (each half's

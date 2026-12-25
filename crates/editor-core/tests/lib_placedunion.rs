@@ -202,7 +202,7 @@ fn the_group_recomputes_exactly_when_its_inputs_move() {
     let d = doc_named("heat_sink_fins");
     let first = eval::<f64>(&d.doc);
     // Nothing changed: every node is reused.
-    let again = editor_core::evaluate::<f64>(
+    let again = editor_core::test_support::evaluate::<f64>(
         &d.doc,
         Some(&first),
         &editor_core::CancelToken::new(),
@@ -216,7 +216,7 @@ fn the_group_recomputes_exactly_when_its_inputs_move() {
     // The fin's distance moves: the fin and the group recompute, the
     // profile does not.
     let bumped = d.bumped();
-    let after = editor_core::evaluate::<f64>(
+    let after = editor_core::test_support::evaluate::<f64>(
         &bumped,
         Some(&first),
         &editor_core::CancelToken::new(),

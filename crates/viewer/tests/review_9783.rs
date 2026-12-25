@@ -86,7 +86,10 @@ fn placing(session: &DocSession, node: RecipeNodeId) -> String {
 }
 
 /// Why `copy` has no space of its own to go to, once tried.
-fn leave_of(session: &mut DocSession, copy: RecipeNodeId) -> Option<&'static str> {
+fn leave_of(
+    session: &mut DocSession,
+    copy: RecipeNodeId,
+) -> Option<std::borrow::Cow<'static, str>> {
     let held = session.tried_out(|session| session.own_space_held(copy));
     assert_eq!(held.waits, None);
     held.answer

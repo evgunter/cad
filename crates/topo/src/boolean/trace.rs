@@ -165,7 +165,7 @@ fn refused<T: Real>(surface: &Surface<T>, refusal: &CrossRefusal<T>) -> TraceFau
     use geom_brep::curve_pair::MeetFault;
     let window = refusal.leading();
     match window.why {
-        CrossWhy::Pose(PoseRefusal::InBand { diag, .. }) => TraceFault::Escalated(diag),
+        CrossWhy::Pose(PoseRefusal::InBand { diag, .. }) => TraceFault::Escalated(diag.reading()),
         CrossWhy::Pose(PoseRefusal::Unbuilt(_)) => TraceFault::Unsupported {
             carrier: surface.kind(),
         },
@@ -445,6 +445,10 @@ pub fn ray_crossings<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCr
 /// The halvings of a run a piece's taken crossing is searched past a
 /// refusal over ([`taken_over`]): enough to close a run of the session
 /// box to well under the band.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// all of them run, and the longest prefix they reach a reading at is the
+/// one the crossing is taken from.
 const TAKEN_HALVINGS: u32 = 64;
 
 /// **The crossings a piece reads up to the one it takes, and no
@@ -763,10 +767,8 @@ pub fn plane_misses<T: Decide>(
                     what,
                 }
             })?;
-            let level = (point - Point3::origin()).dot(normal);
-            let (lo, hi) = cover.range_along(normal);
-            let (above, below) = (level - hi, lo - level);
-            beyond(above.max(below))
+            let (lo, hi) = cover.range_along(point, normal);
+            beyond((T::zero() - hi).max(lo))
         }
         // A tilted cylinder runs across the plane; one parallel to it
         // misses it beyond its radius.

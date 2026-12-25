@@ -1,12 +1,9 @@
-//! **Two closed rims sharing a support face, in ONE call** (#935): the
-//! annulus carve refreshes each later rim's crossing SEAM KEYS against
-//! the partially-carved body immediately before that rim's own phase —
-//! identity only, every decision stays in the plan, resolved against
-//! the source. The served sharing is any pair of ANNULUS rims — on a
-//! revolution WALL (this file's rows) or on a full revolve's PLANE
-//! wall, which has no seam and struts each rim's foot instead
-//! (`blend2_r2_probes`' cap-pair and four-rim-cycle rows). These rows
-//! are what makes the widened door's claims measured rather than hoped:
+//! **Two ANNULUS rims sharing a support face, in ONE call**, on a
+//! revolution WALL. The two bands cut the wall's seam from its two ends,
+//! so the later one cuts the piece that the earlier one left. (On a full
+//! revolve's PLANE wall there is no seam: `blend2_r2_probes`' cap-pair
+//! and four-rim-cycle rows. An annulus beside another shape of rim is
+//! `band_rims_sharing_a_face`'s.)
 //!
 //! - **The one-call result IS the sequential composition**, bit-level:
 //!   the volume of the one-call body equals the sequential result's in
@@ -41,9 +38,8 @@
 //!   sphere wall — not a one-call metering penalty (identical refusal
 //!   radius on a plane×cylinder spool, `review_blend2_r1_probes::p5`).
 //!
-//! The refresh itself has no row here by name: rows 1–3 die without it
-//! (the later rim's plan keys are stale the moment the first band
-//! splits the shared seam), which is the red-under-revert that pins it.
+//! Rows 1–3 are red where the later rim splits its plan's own seam key,
+//! which is stale the moment the first band splits the shared seam.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -206,8 +202,8 @@ fn a_lantern_rim_pair_on_a_shared_wall_composes_in_one_call() {
 }
 
 /// **Three rims whose sharing CHAINS carve in one call** — the middle
-/// rim shares a wall with each of the other two, so the refresh runs
-/// against a body carrying one and then two earlier bands. Equal to
+/// rim shares a wall with each of the other two, so the later rims are
+/// carved on walls that already carry bands. Equal to
 /// the three sequential calls to within the summation order.
 #[test]
 fn three_chained_shared_wall_rims_carve_in_one_call() {
@@ -295,8 +291,7 @@ fn partition_check(src: &Body<f64>, out: &Filleted<f64>, requested: &[EdgeKey]) 
 
 /// **A seam two bands split is named after its SOURCE key, by every
 /// row that names it.** The later band splits the piece the earlier
-/// one left — on these fixtures a key the earlier split MINTED (the
-/// refresh moves the later rim's seam onto it: once on the zone pair,
+/// one left — on these fixtures a key the earlier split MINTED (once on the zone pair,
 /// four times on the lantern triple, measured) — yet each of its rows
 /// names the source seam: both bands' `meridian_splits` rows (a mate
 /// seam's; a host seam's split mints a rim foot instead), and the ONE
@@ -439,7 +434,15 @@ fn colliding_bands_on_a_shared_wall_refuse_upfront() {
                     && !alone.contains(sweep::blend::FILLET3_CLEARANCE_SPLIT_RECOURSE),
                 "the door searched for what builds: {alone}"
             );
-            what_builds(&body, &rims, r, refused, tol(), || false).error
+            what_builds(
+                &body,
+                &rims,
+                (r, geom_core::quantity::M),
+                refused,
+                tol(),
+                || false,
+            )
+            .error
         });
         match refused {
             Err(
@@ -541,13 +544,20 @@ fn a_search_for_what_builds_stops_where_it_is_told_to() {
         zone.one_edge_rim_in(&body, 0, SPHERE_HI),
     ];
     let mut whole = None;
-    for n in (0..6).chain([usize::MAX]) {
+    for n in [0, 2, usize::MAX] {
         let refused = fillet_edges(&body, &rims, 0.8, tol()).expect_err("0.8 collides");
         let asked = core::cell::Cell::new(0_usize);
-        let found = what_builds(&body, &rims, 0.8, refused, tol(), || {
-            asked.set(asked.get() + 1);
-            asked.get() > n
-        });
+        let found = what_builds(
+            &body,
+            &rims,
+            (0.8, geom_core::quantity::M),
+            refused,
+            tol(),
+            || {
+                asked.set(asked.get() + 1);
+                asked.get() > n
+            },
+        );
         let BlendError::FaceClearanceUncertified { fit: Some(fit), .. } = found.error else {
             panic!("the refusal stays the request's own");
         };

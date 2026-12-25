@@ -6,8 +6,8 @@
 //! that has a value reads it as a body** ([`Picture::of`]), at a
 //! material seat (`crate::seatclass`): as an operator's operand
 //! (`∪ − ∩ ⊔`), as a one-input operation's input (through the
-//! selection a fillet, a chamfer or a shell reads, or the body a split
-//! or a mirror reads), or as a placement's source, wherever the copy
+//! selection a fillet, a chamfer, a shell or a draft reads, or the body
+//! a split or a mirror reads), or as a placement's source, wherever the copy
 //! lands. A read of one member of a family, or of one half of a split,
 //! takes over that body alone. A mate, a selection, a measure and an
 //! assertion read no body as a body, so none of them hides one. A `⊔`
@@ -38,6 +38,7 @@ use pncad::document::{
 };
 
 use crate::seatclass::{self, SeatClass};
+use crate::spaces::Stands;
 
 /// **Which of a node's bodies a read takes, or a drawing covers**, by
 /// the body index the node's value holds them at (a family's members in
@@ -56,6 +57,11 @@ impl Covers {
     /// Every body of the value.
     pub fn all() -> Self {
         Self::AllBut(BTreeSet::new())
+    }
+
+    /// The bodies covered, of a value of `count`.
+    pub fn within(&self, count: u32) -> BTreeSet<u32> {
+        (0..count).filter(|&body| self.covers(body)).collect()
     }
 
     /// Whether the body at `body` is covered.
@@ -186,17 +192,27 @@ pub fn half_body(member: u32, port: u8) -> u32 {
     member * 2 + u32::from(port)
 }
 
+/// **Which member's half `body` of a split is, and its port**: the inverse
+/// of [`half_body`].
+pub fn half_at(body: u32) -> (u32, u8) {
+    (body / 2, u8::from(body % 2 == 1))
+}
+
 /// **The port that body `body` of `node` is read by**: for a split its
-/// half ([`half_body`]).
+/// half ([`half_at`]).
 fn port_of_body(doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: u32) -> Option<u8> {
     let split = matches!(doc.node(node), Some(Node::Split { .. }));
-    u8::try_from(if split { body % 2 } else { body }).ok()
+    if split {
+        Some(half_at(body).1)
+    } else {
+        u8::try_from(body).ok()
+    }
 }
 
 /// Whether `covers`, of a split's bodies, covers a half at `port`.
 pub(crate) fn covers_half(covers: &Covers, port: u8) -> bool {
     match covers {
-        Covers::Only(bodies) => bodies.iter().any(|body| body % 2 == u32::from(port)),
+        Covers::Only(bodies) => bodies.iter().any(|&body| half_at(body).1 == port),
         Covers::AllBut(_) => true,
     }
 }
@@ -572,9 +588,7 @@ impl Picture {
                     // A family less some of its members.
                     (Covers::AllBut(but), Some(held)) if !but.is_empty() => {
                         match body_count(doc, at) {
-                            Some(count) => {
-                                held.extend((0..count).filter(|body| !but.contains(body)));
-                            }
+                            Some(count) => held.extend(covers.within(count)),
                             None => *entry = None,
                         }
                     }
@@ -1507,7 +1521,7 @@ pub fn seat_member(
 ) -> Option<(RecipeNodeId, Vec<i64>)> {
     let (family, _) = seat_read(doc, node, Some(body));
     let split = matches!(doc.node(family), Some(Node::Split { .. }));
-    let place = if split { body / 2 } else { body };
+    let place = if split { half_at(body).0 } else { body };
     let at = members_of(doc, family)?
         .into_iter()
         .nth(usize::try_from(place).ok()?)?;
@@ -1575,11 +1589,11 @@ pub fn read_var(doc: &Doc<ProfileProgram>, read: &Operand) -> Option<VarId> {
 }
 
 /// **The variables the product reads** (D10 `[operations]`), one per
-/// entry of its list ([`crate::lists::product`]), in order: which bodies
+/// entry of its list ([`crate::lists::of_the_product`]), in order: which bodies
 /// it is made of, for a question. A member read answers its family, so
 /// nothing writes the product back from this.
 pub fn product_reads(doc: &Doc<ProfileProgram>) -> Vec<VarId> {
-    crate::lists::product(doc)
+    crate::lists::of_the_product(doc)
         .iter()
         .map(|entry| entry.var())
         .collect()
@@ -1678,7 +1692,7 @@ pub fn product_read_of(doc: &Doc<ProfileProgram>, var: VarId) -> Option<VarId> {
 /// `var` reads, for a family its member there, or any where it is asked of
 /// whole ([`crate::lists::holds`]).
 pub fn product_holds(doc: &Doc<ProfileProgram>, var: VarId, body: Option<u32>) -> bool {
-    let entries = crate::lists::product(doc);
+    let entries = crate::lists::of_the_product(doc);
     let is_it = |read| same_body(doc, read, var);
     crate::lists::holds(doc, (RecipeNodeId::WORLD, &entries), (var, body), &is_it)
 }
@@ -1876,7 +1890,7 @@ pub fn drawn_space(
             spaces: spaces
                 .iter()
                 .flatten()
-                .map(|&space| doc.spoken_space(space))
+                .map(|&space| Stands::at(doc, space))
                 .collect(),
         })),
     }
@@ -1901,7 +1915,7 @@ pub struct InSpaces {
     pub node: crate::nodes::Named,
     /// The spaces it is drawn in, in id order, as the document held
     /// them.
-    pub spaces: Vec<pncad::document::SpokenSpace>,
+    pub spaces: Vec<Stands>,
 }
 
 impl InSpaces {
@@ -1914,7 +1928,7 @@ impl InSpaces {
             spaces: self
                 .spaces
                 .iter()
-                .map(|space| doc.spoken_space(space.id()))
+                .map(|space| Stands::at(doc, space.id()))
                 .collect(),
         }
     }
@@ -1922,17 +1936,7 @@ impl InSpaces {
 
 impl core::fmt::Display for InSpaces {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        let said: Vec<String> = self
-            .spaces
-            .iter()
-            .map(|space| {
-                crate::nodes::said(
-                    // docless-speaker: admitted — `InSpaces`' `Display`, its spaces already spoken
-                    // by the document that raised it
-                    &pncad::document::Said(space, pncad::document::Speaker::TAG).sentence(),
-                )
-            })
-            .collect();
+        let said: Vec<String> = self.spaces.iter().map(ToString::to_string).collect();
         let spaces = crate::nodes::listed(&said);
         write!(
             f,
