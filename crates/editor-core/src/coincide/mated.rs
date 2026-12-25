@@ -3,6 +3,12 @@
 //! of a mated flag, at one angle to it by construction, is one
 //! construction read over both").
 //!
+//! That wall is one case. What is proven of two planes about a flag is that
+//! both run along its line, lean one way from its face, and stand one
+//! distance off the line, which is nothing for a wall through the edge: the
+//! backs of two like blocks are one too. About a pivot, two planes across
+//! the axis at one height off the point, and two cylinders about the axis.
+//!
 //! The first rung says that two poses are one ([`mod@super::stated`]): a flag
 //! read in one copy and a flag read in another. What each part builds
 //! about its own pose, that rung does not say, since only the operations
@@ -16,8 +22,10 @@
 //! and the fold of its mate is read as it stands; no cell about a pose of
 //! another kind is read against it.
 //!
-//! No copy's placement is read, so what a value slides or spins the copy
-//! by is in no form, and neither is where the parts stand.
+//! Each cell and its pose are read in one space, so the motion that placed
+//! them there cancels out of the two readings: what a value slides or spins
+//! a copy by says nothing of whether they are one, and neither does where
+//! the parts stand.
 
 use geom_brep::CarrierDesc;
 use geom_core::linalg::{Point3, Vec3};
@@ -130,8 +138,7 @@ fn holder(at: &Construction) -> Option<Option<RecipeNodeId>> {
 /// where neither has been moved from the other: in the copy itself for a
 /// pose read off that, in the copy's source for one read before the
 /// placement. `None` for a pose that is a cell's construction, which the
-/// first rung reads, and for a cell in one member of a family, which its
-/// name alone does not name.
+/// first rung reads.
 fn beside(
     doc: &ProfileDoc,
     (cell, at): (&NamedCell, &Construction),
@@ -158,14 +165,13 @@ fn beside(
     let body = if off.is_some_and(|off| doc.operation_of(off) == Some(copy)) {
         copied
     } else {
-        // A piece of a copy is named in the piece, and not in what is
-        // copied.
+        // A copy holds its source's cells by their names. A piece of a copy
+        // is named in the piece, which no cell of the `⊔` copied is, so a
+        // cell read in one is not found there and is not read.
         let Some(Node::Place { source, .. }) = doc.node(copy) else {
             return None;
         };
-        let source = doc.through_sources(source.read).read;
-        let whole = doc.pick(copied).is_none() && doc.yielding(source).is_none();
-        whole.then_some(source)?
+        doc.through_sources(source.read).read
     };
     Some(Beside {
         body,
@@ -174,26 +180,27 @@ fn beside(
     })
 }
 
-/// **What the replay reads of a row's two cells against the pose the
-/// mates make one** ([`against`]), with the Zeros it stands on.
-#[derive(Clone, Copy, Debug)]
+/// **What the replay shows of a row's two cells against the pose the
+/// mates make one** ([`against`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Against {
     /// The two faces are one plane, in the sense the row decided.
-    Plane(Rests),
+    Plane,
     /// The two faces are cylinders about the pose's axis.
-    Axis(Rests),
+    Axis,
 }
 
 /// **`row`'s two faces read against each of `mated`'s pairs of poses**:
 /// the first that shows them one plane, or two cylinders of one axis, by
-/// identities in the symbols. Angles are levered at `reach`. `None` where
-/// none does.
+/// identities in the symbols that rest on Zeros `settles` answers for.
+/// Angles are levered at `reach`. `None` where none does.
 pub(super) fn against(
     ev: &ReadEvaluation<Lane>,
     doc: &ProfileDoc,
     row: &Decided,
     mated: &[Mated],
     (reach, band): (geom_core::Lever<f64>, Band),
+    settles: impl Fn(Rests) -> bool,
     tol: Tol,
 ) -> Option<Against> {
     let same = match row.relation {
@@ -205,18 +212,14 @@ pub(super) fn against(
     mated.iter().find_map(|mated| {
         let [a, b] = (mated.cells.each_ref()).map(|cell| seen(ev, (doc, &env), cell, tol));
         let ((a, x), (b, y)) = (a?, b?);
-        match (a, b) {
+        let (shown, zeros) = match (a, b) {
             (CarrierDesc::Plane(a), CarrierDesc::Plane(b)) => {
-                let a = plane((a.origin, a.normal), &x)?;
-                let b = plane((b.origin, b.normal), &y)?;
-                let mut zeros: Vec<Zero> = a.across.into_iter().chain(b.across).collect();
-                let one = |a: Lane, b: Lane, over: bool| if over == same { a + b } else { a - b };
-                zeros.extend(
-                    (a.leans.into_iter().zip(b.leans))
-                        .map(|((a, turns), (b, _))| Zero::Angle(one(a, b, mated.turned && turns))),
-                );
-                zeros.push(Zero::Length(one(a.off, b.off, false)));
-                Some(Against::Plane(proven(zeros, reach, band)?))
+                let faces = [(a.origin, a.normal), (b.origin, b.normal)];
+                let senses = Senses {
+                    turned: mated.turned,
+                    same,
+                };
+                (Against::Plane, one_plane(faces, [&x, &y], senses)?)
             }
             (
                 CarrierDesc::Cylinder {
@@ -232,10 +235,11 @@ pub(super) fn against(
             ) => {
                 let mut zeros = about((oa, da.get()), &x)?;
                 zeros.extend(about((ob, db.get()), &y)?);
-                Some(Against::Axis(proven(zeros, reach, band)?))
+                (Against::Axis, zeros)
             }
-            _ => None,
-        }
+            _ => return None,
+        };
+        settles(proven(zeros, reach, band)?).then_some(shown)
     })
 }
 
@@ -281,47 +285,71 @@ fn proven(zeros: Vec<Zero>, reach: geom_core::Lever<f64>, band: Band) -> Option<
     })
 }
 
-/// **A plane as a pose sees it**, by what no motion that keeps the pose
-/// changes.
-struct Plane {
-    /// What is zero where every such motion keeps the plane.
-    across: Vec<Zero>,
-    /// Its normal along each direction of the pose, and whether turning
-    /// the pose over reverses that direction.
-    leans: Vec<(Lane, bool)>,
-    /// How far it stands off the flag's line or the pivot's point, along its
-    /// own normal.
-    off: Lane,
+/// How the two poses, and the two faces, lie to each other.
+#[derive(Clone, Copy)]
+struct Senses {
+    /// Whether one pose is turned over against the other.
+    turned: bool,
+    /// Whether the two faces face one way.
+    same: bool,
 }
 
-/// The plane through `origin` whose normal is `normal`, as `pose` sees
-/// it. A flag is kept by every slide along its line, so a plane it sees
-/// holds that direction; a pivot by every spin, so one it sees is across
-/// its axis. `None` for a pose of any other kind.
-fn plane((origin, normal): (Point3<Lane>, Vec3<Lane>), pose: &PoseValue<Lane>) -> Option<Plane> {
-    let off = |from: Point3<Lane>| normal.dot(origin - from);
-    Some(match pose {
-        PoseValue::Flag(flag) => {
-            let at = flag.frame();
-            Plane {
-                across: vec![Zero::Angle(normal.dot(at.u().get()))],
-                leans: vec![
-                    (normal.dot(at.v().get()), false),
-                    (normal.dot(at.w().get()), true),
-                ],
-                off: off(at.origin()),
-            }
+/// **What is zero where two planes are one**, each given by a point of it
+/// and its normal beside the pose of its own part, once the two poses are
+/// laid on each other as `senses` says. Each plane is read by what no
+/// motion that keeps the pose changes:
+///
+/// - a flag is kept by every slide along its line, so such a plane runs
+///   along that line, and what is left of it is its normal along the flag's
+///   side and along the flag's normal, and how far it stands off the line;
+/// - a pivot is kept by every spin about its axis, so such a plane is across
+///   the axis, and what is left of it is which way it faces and how far it
+///   stands off the point.
+///
+/// Turning a flag over keeps its side and reverses its normal; turning a
+/// pivot over reverses its axis. The distances are along each plane's own
+/// normal. `None` for poses of any other kind, or of two.
+fn one_plane(
+    [(oa, na), (ob, nb)]: [(Point3<Lane>, Vec3<Lane>); 2],
+    poses: [&PoseValue<Lane>; 2],
+    Senses { turned, same }: Senses,
+) -> Option<Vec<Zero>> {
+    // The second reading is the first's own, or its opposite.
+    let one = |a: Lane, b: Lane, opposite: bool| if opposite { a + b } else { a - b };
+    let off = |from: [Point3<Lane>; 2]| {
+        let [a, b] = from;
+        Zero::Length(one(na.dot(oa - a), nb.dot(ob - b), !same))
+    };
+    // That the second plane runs along the line, or across the axis, follows
+    // from the first's doing so and from the two leans' being one, for normals
+    // of length one. It is asked too, so that no proof stands on that length.
+    // Which way a plane across an axis faces along it is one at every value,
+    // so its lean only holds the row's sense to the pose's.
+    Some(match poses {
+        [PoseValue::Flag(f), PoseValue::Flag(g)] => {
+            let (f, g) = (f.frame(), g.frame());
+            let side = one(na.dot(f.v().get()), nb.dot(g.v().get()), !same);
+            let normal = one(na.dot(f.w().get()), nb.dot(g.w().get()), turned == same);
+            vec![
+                Zero::Angle(na.dot(f.u().get())),
+                Zero::Angle(nb.dot(g.u().get())),
+                Zero::Angle(side),
+                Zero::Angle(normal),
+                off([f.origin(), g.origin()]),
+            ]
         }
-        PoseValue::Pivot { point, dir } => Plane {
-            across: sines(normal, dir.get()).into(),
-            leans: vec![(normal.dot(dir.get()), true)],
-            off: off(*point),
-        },
-        PoseValue::Point { .. }
-        | PoseValue::Direction { .. }
-        | PoseValue::Axis(_)
-        | PoseValue::Plane { .. }
-        | PoseValue::Frame(_) => return None,
+        [
+            PoseValue::Pivot { point: p, dir: f },
+            PoseValue::Pivot { point: q, dir: g },
+        ] => {
+            let (f, g) = (f.get(), g.get());
+            let mut zeros: Vec<Zero> = sines(na, f).into();
+            zeros.extend(sines(nb, g));
+            zeros.push(Zero::Angle(one(na.dot(f), nb.dot(g), turned == same)));
+            zeros.push(off([*p, *q]));
+            zeros
+        }
+        _ => return None,
     })
 }
 

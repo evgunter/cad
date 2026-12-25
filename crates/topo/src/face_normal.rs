@@ -286,14 +286,12 @@ pub(crate) fn carrier_desc_on<T: Decide>(
             ring: *ring,
             outward: outward.same_sense(),
         }),
-        geom::Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        geom::Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis_unit());
             Some(CarrierDesc::Cone {
                 apex,
                 axis,
-                half_angle: half_angle.get(),
+                slope: *slope,
                 outward: outward.same_sense(),
             })
         }
@@ -329,14 +327,16 @@ pub enum NormalAtError {
     },
     /// A spline face's chart point lies within the band of a line its
     /// chart's normal is not continuous across (an interior knot run of
-    /// multiplicity at least the degree, a closed chart's seam): the face
-    /// has a normal on each side, and no one of them is the normal there
-    /// ([`geom_brep::chart_normal_at`]). As its reading stands
-    /// ([`geom_core::ladder::Refusal::of_crease`]).
+    /// multiplicity at least the degree, a closed chart's seam it turns a
+    /// corner at): the face has a normal on each side, and no one of them
+    /// is the normal there ([`geom_brep::chart_normal_at`]). As its reading
+    /// stands ([`geom_core::ladder::Refusal::of_crease`]).
     SplineCrease {
-        /// The band the distance from the line was classified against.
+        /// The band the reading was classified against.
         band: Band,
-        /// That distance, as decided: zero, or in band.
+        /// The point's distance from the line, as decided: zero, or in band.
+        /// At a closed chart's seam, in band, it can be the turn between the
+        /// normals at the chart's two ends, over the reach.
         reading: geom_brep::CreaseReading,
     },
     /// A spline face's chart point lies within the band of a point where
@@ -527,12 +527,10 @@ pub(crate) fn face_outward_normal_or_why<T: Decide>(
                 }),
             }
         }
-        geom::Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        geom::Surface::Cone { frame, slope, .. } => {
             let axis = frame.axis_line();
             let nappe = face_nappe_or_double(body, face, band);
-            let elevation = geom_brep::cone_elevation(axis, half_angle.get(), nappe, p);
+            let elevation = geom_brep::cone_elevation(axis, *slope, nappe, p);
             let on = decide(FaceNormalRead::OnCone, Margin::of(elevation), band);
             if let Ok(Sign::Positive | Sign::Negative) = on {
                 return Err(NormalAtError::OffSurface);
@@ -540,7 +538,7 @@ pub(crate) fn face_outward_normal_or_why<T: Decide>(
             cone_axis_clearance(axis, p, band)?;
             match on {
                 Ok(_) => Ok(Ok(OutwardNormal::from_chart(
-                    geom_brep::cone_gradient(axis, half_angle.get(), nappe, p),
+                    geom_brep::cone_gradient(axis, *slope, nappe, p),
                     f.sense(),
                 ))),
                 Err(diag) => Err(NormalAtError::Escalated {
@@ -1182,7 +1180,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, axis_sign),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(alpha),
+            slope: geom::ConeSlope::fixture_half_angle(alpha),
         };
         body.lifting_rechart_refusals_for_tests(|body| {
             body.set_face_surfaces_describing(
@@ -1375,7 +1373,7 @@ mod tests {
             .unwrap();
         let (body, face) = face_on(geom::Surface::Cone {
             frame: geom::Frame::new(corner, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
-            half_angle: geom::HalfAngle::fixture(ALPHA),
+            slope: geom::ConeSlope::fixture_half_angle(ALPHA),
         });
         for z in [0.7, -0.7] {
             let (p, chart) = on_wall(0.4, z);
@@ -1766,6 +1764,58 @@ mod tests {
                     );
                 } else {
                     assert!(got.is_ok(), "crease {crease}, u {u}: {got:?}");
+                }
+            }
+        }
+    }
+
+    /// **A chart point on a closed chart's seam reads where the wall is
+    /// smooth there, and refuses by name where it turns a corner**: either
+    /// end of a straight closed wall reads the seam's one normal, `+x`, and
+    /// the square tube with its seam on a corner has a side's normal on
+    /// each.
+    #[test]
+    fn a_spline_chart_point_on_a_seam_reads_where_the_seam_is_smooth() {
+        use geom_core::spline::KnotVector;
+        let lin = |knots: Vec<f64>| KnotVector::clamped(knots, 1).unwrap();
+        let corners = [
+            (1.0, 1.0),
+            (-1.0, 1.0),
+            (-1.0, -1.0),
+            (1.0, -1.0),
+            (1.0, 1.0),
+        ];
+        let tube = geom::NurbsSurface::new(
+            lin(vec![0.0, 0.0, 0.25, 0.5, 0.75, 1.0, 1.0]),
+            lin(vec![0.0, 0.0, 1.0, 1.0]),
+            corners
+                .iter()
+                .flat_map(|&(x, y)| [0.0, 1.0].map(|z| Point3::new(x, y, z)))
+                .collect(),
+            vec![1.0; 10],
+        )
+        .unwrap();
+        let wall = crate::test_support_closed_wall::straight_barrel();
+        for (chart, smooth) in [(wall, true), (tube, false)] {
+            let surface = geom::Surface::Nurbs(std::sync::Arc::new(chart.clone()));
+            let (body, face) = face_on(surface);
+            for u in [0.0, 1.0] {
+                let p = chart.eval(u, 0.5);
+                let got = super::spline_outward_normal_at(&body, face, (u, 0.5), p, band());
+                if smooth {
+                    let n = got.expect("a normal").vec();
+                    assert!((n - Vec3::new(1.0, 0.0, 0.0)).norm() < 1e-12, "{u}: {n:?}");
+                } else {
+                    assert!(
+                        matches!(
+                            got,
+                            Err(super::SplineNormalError::At(NormalAtError::SplineCrease {
+                                reading: Ok(_),
+                                ..
+                            }))
+                        ),
+                        "{u}: {got:?}"
+                    );
                 }
             }
         }

@@ -458,14 +458,12 @@ impl<T: Decide> ConvexLine<T> {
                 center: frame.origin(),
                 radius: radius.get(),
             }),
-            geom::Surface::Cone {
-                frame, half_angle, ..
-            } => {
+            geom::Surface::Cone { frame, slope, .. } => {
                 let axis = geom::Line {
                     origin: frame.origin(),
                     dir: frame.axis_unit(),
                 };
-                Some(Self::Cone(ConeLine::new(line, axis, half_angle.get())))
+                Some(Self::Cone(ConeLine::new(line, axis, slope)))
             }
             _ => None,
         }
@@ -627,7 +625,7 @@ struct ConeLine<T: Real> {
     line: geom::Line<T>,
     /// The cone's axis from its apex.
     axis: geom::Line<T>,
-    half_angle: T,
+    slope: geom::ConeSlope<T>,
     sin: T,
     cos: T,
     /// `s`, the line's rate across the axis.
@@ -647,13 +645,13 @@ struct FromAxis<T> {
 }
 
 impl<T: Decide> ConeLine<T> {
-    fn new(line: geom::Line<T>, axis: geom::Line<T>, half_angle: T) -> Self {
-        let (sin, cos) = half_angle.sin_cos();
+    fn new(line: geom::Line<T>, axis: geom::Line<T>, slope: geom::ConeSlope<T>) -> Self {
+        let (sin, cos) = slope.sin_cos();
         let (d, n) = (line.dir.get(), axis.dir.get());
         Self {
             line,
             axis,
-            half_angle,
+            slope,
             sin,
             cos,
             across: d.cross(n).norm(),
@@ -678,7 +676,7 @@ impl<T: Decide> ConeLine<T> {
     /// The point's elevation from the nearer nappe, the double cone's
     /// distance, as a run's ends are read ([`foot`]).
     fn dist(&self, t: T) -> T {
-        crate::cone_elevation(self.axis, self.half_angle, None, point(self.line, t))
+        crate::cone_elevation(self.axis, self.slope, None, point(self.line, t))
     }
 
     /// **The run on the cone.** From one nappe the elevation is convex
@@ -1271,13 +1269,7 @@ fn walk_pieces<T: Decide>(
     reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a run's bisection within the band: spliced where its reading rests on its escalations, superseded where another reading answers instead"
 )]
 fn recorded_run<R>(walk: impl FnOnce() -> R, rests: impl FnOnce(&R) -> bool) -> R {
-    let (read, record) = k_stats::detached(walk);
-    if rests(&read) {
-        k_stats::splice(record);
-    } else {
-        k_stats::splice_superseded(record);
-    }
-    read
+    k_stats::sealed(walk).splice_where(rests)
 }
 
 /// The upper end of a piece's [`piece_range`], with [`piece_curl`] asked

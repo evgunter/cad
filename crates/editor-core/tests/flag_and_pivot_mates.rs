@@ -346,7 +346,7 @@ pub(crate) fn on_plane(
 /// and lies on the line's other side at the one that is not, where the
 /// wall's material is the other way.
 #[test]
-pub(crate) fn a_flag_lies_on_its_faces_side_of_the_edge() {
+fn a_flag_lies_on_its_faces_side_of_the_edge() {
     let (doc, body) = prism(empty("flag_reads"), &BASE, 1.0);
     let cells = Cells::of(&doc, body);
     let n = BASE.len();
@@ -431,7 +431,7 @@ pub(crate) fn turned(
 /// **A pivot of a cone stands at its apex, and of a torus at its
 /// centre**, each on the axis the body turns about.
 #[test]
-pub(crate) fn a_cone_and_a_torus_each_give_a_pivot() {
+fn a_cone_and_a_torus_each_give_a_pivot() {
     let cone = fixture::desc(vec![vec![(0.25, 0.0), (1.25, 0.0), (0.25, 2.0)]]);
     let tube = ProfileProgram {
         loops: vec![LoopProgram::Circle {
@@ -461,7 +461,7 @@ pub(crate) fn a_cone_and_a_torus_each_give_a_pivot() {
 /// **A pivot of a rim, and of a face with its vertex**: a circular edge's
 /// centre and axis, and the outward normal through the vertex.
 #[test]
-pub(crate) fn a_pivot_is_an_axis_with_a_point_on_it() {
+fn a_pivot_is_an_axis_with_a_point_on_it() {
     let (doc, rod) = rod(empty("pivot_reads"), 0.5, 2.0);
     let (doc, body, _) = block(doc);
     let (round, flat) = (Cells::of(&doc, rod), Cells::of(&doc, body));
@@ -550,7 +550,7 @@ fn a_flag_of_an_edge_off_its_faces_plane_lies_in_the_plane() {
 
 /// **A read its cells do not determine refuses, by name.**
 #[test]
-pub(crate) fn a_flag_or_a_pivot_its_cells_do_not_give_refuses() {
+fn a_flag_or_a_pivot_its_cells_do_not_give_refuses() {
     let (doc, rod) = rod(empty("flag_refusals"), 0.5, 2.0);
     let (doc, body, copy) = block(doc);
     let (doc, other) = copy_of(doc, body);
@@ -661,7 +661,7 @@ pub(crate) fn a_flag_or_a_pivot_its_cells_do_not_give_refuses() {
 /// the base's own edge as its face runs, whichever way up the target was
 /// written.
 #[test]
-pub(crate) fn a_flag_mate_seats_a_block_flush_and_slides_it_along_the_edge() {
+fn a_flag_mate_seats_a_block_flush_and_slides_it_along_the_edge() {
     let (doc, base, stood) = stood_base(empty("flag_seat"));
     let (doc, body, copy) = block(doc);
     let (under, over) = (Cells::of(&doc, base), Cells::of(&doc, body));
@@ -716,7 +716,7 @@ pub(crate) fn a_flag_mate_seats_a_block_flush_and_slides_it_along_the_edge() {
 /// so its flip says which side of the line the foot lies on, and the mate
 /// admits it.
 #[test]
-pub(crate) fn a_foot_on_a_plate_stands_level_with_a_side_or_against_a_fence() {
+fn a_foot_on_a_plate_stands_level_with_a_side_or_against_a_fence() {
     let (doc, base, stood) = stood_base(empty("cut_seat"));
     let (doc, body, copy) = block(doc);
     let (under, over) = (Cells::of(&doc, base), Cells::of(&doc, body));
@@ -824,7 +824,7 @@ impl Bolted {
 /// in a hole's mouth, centre on centre and coaxial, its sense saying which
 /// way the bolt runs, and its spin turning it in place about the hole.
 #[test]
-pub(crate) fn a_pivot_mate_seats_a_rim_on_a_rim_and_leaves_the_spin() {
+fn a_pivot_mate_seats_a_rim_on_a_rim_and_leaves_the_spin() {
     let b = bolted("pivot_seat");
     let mut runs = Vec::new();
     let (foot, mouth) = (b.bolt_rim(2.0), b.rim());
@@ -878,7 +878,7 @@ pub(crate) fn a_pivot_mate_seats_a_rim_on_a_rim_and_leaves_the_spin() {
 /// a plane do on one bolt. Nor does either leave a freedom that is not its
 /// own.
 #[test]
-pub(crate) fn a_flag_or_a_pivot_refuses_a_second_mate_and_a_value_it_does_not_leave() {
+fn a_flag_or_a_pivot_refuses_a_second_mate_and_a_value_it_does_not_leave() {
     let b = bolted("second_mates");
     let cells = Cells::of(&b.doc, b.bolt);
     let plate = Cells::of(&b.doc, b.plate);
@@ -963,7 +963,7 @@ pub(crate) fn a_flag_or_a_pivot_refuses_a_second_mate_and_a_value_it_does_not_le
 /// **A pivot mate holds its sense and a flag mate holds none**, each
 /// refused the other way.
 #[test]
-pub(crate) fn a_pivot_mate_holds_a_sense_and_a_flag_mate_none() {
+fn a_pivot_mate_holds_a_sense_and_a_flag_mate_none() {
     let b = bolted("senses");
     let (doc, body, copy) = block(b.doc.clone());
     let block = Cells::of(&doc, body);
@@ -1010,7 +1010,7 @@ pub(crate) fn a_pivot_mate_holds_a_sense_and_a_flag_mate_none() {
 /// by the number that way; square to it, or a little off it, the value
 /// refuses where it evaluates.
 #[test]
-pub(crate) fn a_flags_slide_reads_a_direction_along_its_line() {
+fn a_flags_slide_reads_a_direction_along_its_line() {
     let (doc, base, stood) = stood_base(empty("flag_read_slide"));
     let (doc, body, copy) = block(doc);
     let (under, over) = (Cells::of(&doc, base), Cells::of(&doc, body));
@@ -1065,7 +1065,7 @@ pub(crate) fn a_flags_slide_reads_a_direction_along_its_line() {
 /// pivot carries centre to centre; each writes the number that places the
 /// copy there.
 #[test]
-pub(crate) fn a_gesture_keeps_the_freedom_a_flag_or_a_pivot_leaves() {
+fn a_gesture_keeps_the_freedom_a_flag_or_a_pivot_leaves() {
     let (doc, base, stood) = stood_base(empty("flag_gesture"));
     let (doc, body, copy) = block(doc);
     let moved = editor_core::Placed::of(
@@ -1250,7 +1250,7 @@ impl Driven {
 /// own value**, where the target's line lies along an axis of the space
 /// and where it does not: a dual run beside the difference of two values.
 #[test]
-pub(crate) fn a_flag_and_a_pivot_mate_carry_a_turning_targets_tangent() {
+fn a_flag_and_a_pivot_mate_carry_a_turning_targets_tangent() {
     let driven = Driven::new(editor_core::Dimension::Angle, |q| {
         vec![
             (Coord::slide(TargetAxis::X), len(0.3)),
@@ -1294,7 +1294,7 @@ pub(crate) fn a_flag_and_a_pivot_mate_carry_a_turning_targets_tangent() {
 /// **Each kind's mate encloses its members over a box** in which the
 /// target moves and the value varies.
 #[test]
-pub(crate) fn a_flag_and_a_pivot_mate_enclose_each_member_of_a_box() {
+fn a_flag_and_a_pivot_mate_enclose_each_member_of_a_box() {
     let driven = Driven::new(editor_core::Dimension::Length, |q| {
         vec![
             (Coord::slide(TargetAxis::X), q.clone()),
@@ -1342,7 +1342,7 @@ pub(crate) fn a_flag_and_a_pivot_mate_enclose_each_member_of_a_box() {
 /// **A copy slid along an axis of the space stands there at its slide
 /// alone**, with none of what a box of the target adds.
 #[test]
-pub(crate) fn a_flags_slide_along_an_axis_reads_no_box_of_its_target() {
+fn a_flags_slide_along_an_axis_reads_no_box_of_its_target() {
     let driven = Driven::new(editor_core::Dimension::Length, |q| {
         vec![(Coord::slide(TargetAxis::X), q)]
     });
@@ -1396,7 +1396,7 @@ pub(crate) fn lane<T: editor_core::test_support::AnyEvaluate>(
 /// holds a sense refuses to read the plane of either, and the cutting
 /// plane turned over is no flip of the flag.
 #[test]
-pub(crate) fn a_plane_turned_over_in_a_cut_turns_the_flag_over() {
+fn a_plane_turned_over_in_a_cut_turns_the_flag_over() {
     let (doc, base, stood) = stood_base(empty("cut_flips"));
     let (doc, body, copy) = block(doc);
     let (under, over) = (Cells::of(&doc, base), Cells::of(&doc, body));
@@ -1451,7 +1451,7 @@ pub(crate) fn a_plane_turned_over_in_a_cut_turns_the_flag_over() {
 /// refuses a pivot's axis, and a flag's plane and line, read through a
 /// flip, and admits a pivot's point, which has no sense.
 #[test]
-pub(crate) fn a_sensed_mate_refuses_a_role_of_a_flag_or_a_pivot_turned_over() {
+fn a_sensed_mate_refuses_a_role_of_a_flag_or_a_pivot_turned_over() {
     let (doc, base, stood) = stood_base(empty("role_flips"));
     let (doc, body, copy) = block(doc);
     let (under, over) = (Cells::of(&doc, base), Cells::of(&doc, body));
@@ -1505,7 +1505,7 @@ pub(crate) fn a_sensed_mate_refuses_a_role_of_a_flag_or_a_pivot_turned_over() {
 /// of three edges, and carried by a copy, the line, side, normal and point
 /// each beside the pose moved here.
 #[test]
-pub(crate) fn a_flag_and_a_pivot_are_moved_whole() {
+fn a_flag_and_a_pivot_are_moved_whole() {
     let (doc, base, stood) = stood_base(empty("flag_moves"));
     let under = Cells::of(&doc, base);
     let top = under.face([0.0, 0.0, 1.0], [0.0, 0.0, 1.0]);
@@ -1592,7 +1592,7 @@ pub(crate) fn a_flag_and_a_pivot_are_moved_whole() {
 /// **A spin beside a pivot mate is told unobservable where the copy is
 /// round about the hole's axis**, and not where it is a block.
 #[test]
-pub(crate) fn a_round_copys_spin_beside_a_pivot_is_unobservable() {
+fn a_round_copys_spin_beside_a_pivot_is_unobservable() {
     let b = bolted("pivot_unobserved");
     let seated = fixture::same(b.bolt_rim(0.0), b.rim());
     let (doc, _) = fixture::mated(b.doc.clone(), b.copy, seated, &[]);
@@ -1620,7 +1620,7 @@ pub(crate) fn a_round_copys_spin_beside_a_pivot_is_unobservable() {
 /// **A mate reading each role of a flag and a pivot saves and loads as
 /// itself.**
 #[test]
-pub(crate) fn each_role_is_saved_and_loaded() {
+fn each_role_is_saved_and_loaded() {
     let (doc, base, stood) = stood_base(empty("roles_saved"));
     let (doc, body, copy) = block(doc);
     let (doc, lid) = copy_of(doc, body);
@@ -1683,7 +1683,7 @@ pub(crate) fn each_role_is_saved_and_loaded() {
 
 /// **A document holding each definition saves and loads as itself.**
 #[test]
-pub(crate) fn each_definition_is_saved_and_loaded() {
+fn each_definition_is_saved_and_loaded() {
     let (doc, base, stood) = stood_base(empty("flag_saved"));
     let (doc, body, copy) = block(doc);
     let (doc, rod) = rod(doc, 0.5, 2.0);

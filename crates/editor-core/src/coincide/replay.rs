@@ -469,13 +469,11 @@ impl Session<'_> {
             ..FromCells::default()
         };
         let read_gap = |read: Option<Rests>| read.and_then(|read| gap(doc, read));
-        let shown = against(ev, doc, row, read, band, self.tol);
-        if let Some(mated::Against::Plane(read)) = shown
-            && standing.settle(read).is_ok()
-        {
+        let shown = against(ev, row, read, &standing, band, self.tol);
+        if shown == Some(mated::Against::Plane) {
             return Ok(Rung::MarginIdentity);
         }
-        match carrier_verdict(ev, row, band, stated_axis(read, shown)) {
+        match carrier_verdict(ev, row, band, axis_stated(read, shown)) {
             Some(Ok(read)) => match standing.settle(read) {
                 Ok(()) => Ok(Rung::CarrierVerdict),
                 Err(left) => Err(settled(left)),
@@ -729,13 +727,11 @@ fn prove_at_rest(
     let Ok(band) = band else {
         return left(Unreplayed::Refused);
     };
-    let shown = against(ev, doc, row, read, band, tol);
-    if let Some(mated::Against::Plane(read)) = shown
-        && standing.settle(read).is_ok()
-    {
+    let shown = against(ev, row, read, &standing, band, tol);
+    if shown == Some(mated::Against::Plane) {
         return Ok(Rung::MarginIdentity);
     }
-    match carrier_verdict(ev, row, band, stated_axis(read, shown)) {
+    match carrier_verdict(ev, row, band, axis_stated(read, shown)) {
         Some(Ok(read)) => standing.settle(read).map(|()| Rung::CarrierVerdict),
         Some(Err(CarrierFail::Undischarged(why, ball))) => {
             Err(standing.open(numeric(why), None, ball))
@@ -988,12 +984,13 @@ fn pair_arm(
 
 /// **`row`'s two faces read against the poses the mates make one**
 /// ([`mated::against`]), angles levered at the faces' own reach, as
-/// [`swept_along`]'s are.
+/// [`swept_along`]'s are. A reading that rests on a Zero which `standing`
+/// does not settle shows nothing.
 fn against(
     ev: &ReadEvaluation<Lane>,
-    doc: &crate::doc::Doc<ProfileProgram>,
     row: &Decided,
     read: &Reading,
+    standing: &Standing<'_>,
     band: Band,
     tol: Tol,
 ) -> Option<mated::Against> {
@@ -1001,20 +998,22 @@ fn against(
         return None;
     }
     let reach = longest(pair_arm(ev, row, band)?);
-    mated::against(ev, doc, row, &read.mated, (reach, band), tol)
+    let settles = |rests| standing.settle(rests).is_ok();
+    mated::against(
+        ev,
+        standing.doc,
+        row,
+        &read.mated,
+        (reach, band),
+        settles,
+        tol,
+    )
 }
 
-/// The Zeros that make a row's two axes one apart from the replay's own
-/// reading of them: none for two that the mates state one, and those that
-/// lay both on the axis of one mated pose. `None` where neither does.
-fn stated_axis(read: &Reading, shown: Option<mated::Against>) -> Option<Rests> {
-    if read.axis {
-        return Some(Rests::NONE);
-    }
-    match shown {
-        Some(mated::Against::Axis(rests)) => Some(rests),
-        Some(mated::Against::Plane(_)) | None => None,
-    }
+/// Whether a row's two axes are one apart from the replay's reading of the
+/// two: by the mates, or as both are the axis of one mated pose.
+fn axis_stated(read: &Reading, shown: Option<mated::Against>) -> bool {
+    read.axis || shown == Some(mated::Against::Axis)
 }
 
 /// The Zero `margin` is where it is decided one and shown identically so;
@@ -1151,14 +1150,14 @@ fn unestablished(why: Unestablished) -> (Unreplayed, Recourse) {
 ///
 /// Two cylinders are also read by their axis and the numbers a rigid
 /// motion keeps ([`one_cylinder`]), the axis as the mates state it
-/// where `stated` holds the Zeros of that (`[placement.placement]`: the
+/// where `stated` ([`axis_stated`]; `[placement.placement]`: the
 /// door "reads by what its mates state and replays where they state
 /// nothing"), so not as the fold builds it. Either reading proves the row.
 fn carrier_verdict(
     ev: &ReadEvaluation<Lane>,
     row: &Decided,
     band: Band,
-    stated: Option<Rests>,
+    stated: bool,
 ) -> Option<Result<Rests, CarrierFail>> {
     let wanted = match row.relation {
         topo::Relation::SameOriented => CarrierRelation::SameOriented,
@@ -1225,7 +1224,7 @@ fn one_cylinder(
     (b, fb): (topo::Seat<'_, Lane>, FaceKey),
     wanted: CarrierRelation,
     band: Band,
-    stated: Option<Rests>,
+    stated: bool,
 ) -> Option<Result<Rests, CarrierFail>> {
     use geom_brep::CarrierDesc::Cylinder;
     let (
@@ -1253,7 +1252,7 @@ fn one_cylinder(
     // and the kernel decide one cylinder's data alike. Where the mates
     // state the axis, nothing is read over the extent, and the radii's
     // difference is read as it stands.
-    let components = if stated.is_some() {
+    let components = if stated {
         vec![(
             Component::Radius,
             ReplayRead::OneCylinderRadius,
@@ -1281,7 +1280,7 @@ fn one_cylinder(
             ),
         ]
     };
-    let (mut stands, mut left) = (Some(stated.unwrap_or(Rests::NONE)), None);
+    let (mut stands, mut left) = (Some(Rests::NONE), None);
     for (component, name, margin) in components {
         let decided = geom_core::k_stats::decide_reported(name, margin, band).ok();
         let why = decided.map_or(Err(deferred::Undischarged::Otherwise), |d| {
@@ -1455,7 +1454,7 @@ mod tests {
                         (topo::Seat::own(&b), fb),
                         CarrierRelation::SameOriented,
                         band,
-                        None,
+                        false,
                     )
                 },
             )
@@ -1526,7 +1525,7 @@ mod tests {
                         (topo::Seat::own(&b), fb),
                         CarrierRelation::SameOriented,
                         band,
-                        None,
+                        false,
                     );
                     (read, arm)
                 },
