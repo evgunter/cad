@@ -13,8 +13,8 @@ holds a point on a face's carrier, and named what would flip the choice to
 deciding: a trusting site that reads a point non-`Zero`. That has happened
 (`the-boolean-holds-another-cells-point-on-a-carrier-by-construction`). Its
 sites now state the premise that is true. The premise is only a debug check,
-but for a settled point on a curved face that reads definitely off it: where
-debug assertions are off, that is `OffCarrier` too, and its callers refuse.
+but for a settled point on a curved face that reads definitely off it: that
+is `OffCarrier` in every build, and its callers refuse.
 
 **What is settled is not asked again (PR 10706).** The premise a site states
 is one of two. `Held::settled`: another quantity decided the point `Zero`, or

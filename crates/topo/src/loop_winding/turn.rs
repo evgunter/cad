@@ -67,6 +67,8 @@
 //! *Not yet*: a search that misses none
 //! (`work/scalar/the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge.md`).
 
+use core::cell::OnceCell;
+
 use geom::Curve3;
 use geom_brep::props::{SegmentKind, SegmentQ, SegmentTerm, closed_segment_term, segment_kind};
 use geom_brep::recourse::{End, LeverOnly, ReadAt, RefusedArm, RefusedSide, SizedDecision};
@@ -430,12 +432,26 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
         }
     }
 
-    /// The same where one is read by its enclosure, at the first count.
+    /// The same where one is read by its enclosure, at `pieces`.
     #[cfg(test)]
-    pub(crate) fn enclosure(&self) -> Option<(Interval, Interval)> {
+    pub(crate) fn enclosure(&self, pieces: usize) -> Option<(Interval, Interval)> {
         match &self.measured {
             Measured::Closed(..) => None,
-            Measured::Enclosed(_, sum) => sum.at(ENCLOSURE_PIECES[sum.first]),
+            Measured::Enclosed(_, sum) => sum.enclosed(pieces),
+        }
+    }
+
+    /// The piece counts that the area has been enclosed at so far.
+    #[cfg(test)]
+    pub(crate) fn pieces_read(&self) -> Vec<usize> {
+        match &self.measured {
+            Measured::Closed(..) => Vec::new(),
+            Measured::Enclosed(_, sum) => sum
+                .rungs
+                .iter()
+                .filter(|rung| rung.read.get().is_some())
+                .map(|rung| rung.pieces)
+                .collect(),
         }
     }
 
@@ -1049,13 +1065,21 @@ fn turn_past<S: Decide>(
 /// alone** ([`SegmentKind::Enclosed`]), at the interval scalar: every
 /// point and carrier lifted by the scalar's certified lane, each edge
 /// built once, and a spiric's or a spline's bulge its enclosure at each of
-/// [`ENCLOSURE_PIECES`]' counts in turn.
+/// [`ENCLOSURE_PIECES`]' counts in turn, as far as a question climbs. Each
+/// count is enclosed once, and kept.
 pub(crate) struct EnclosedSum {
     /// Each side in its pieces ([`joined`]).
     sides: Vec<(Point3<Interval>, Point3<Interval>, Option<SegmentQ>)>,
     normal: Vec3<Interval>,
-    /// The first count at which every edge has a term.
-    first: usize,
+    /// One for each of [`ENCLOSURE_PIECES`], coarse to fine.
+    rungs: Vec<Rung>,
+}
+
+/// A piece count, and what [`EnclosedSum::enclosed`] reads at it, once
+/// that is asked for.
+struct Rung {
+    pieces: usize,
+    read: OnceCell<Option<(Interval, Interval)>>,
 }
 
 impl EnclosedSum {
@@ -1086,24 +1110,38 @@ impl EnclosedSum {
             let (ends, term) = curve.unzip();
             joined(&mut pieces, (point(s.from), point(s.to)), ends, term);
         }
-        let mut sum = Self {
+        let sum = Self {
             sides: pieces,
             normal: Vec3::new(
                 lane.lift(normal.x),
                 lane.lift(normal.y),
                 lane.lift(normal.z),
             ),
-            first: 0,
+            rungs: ENCLOSURE_PIECES
+                .into_iter()
+                .map(|pieces| Rung {
+                    pieces,
+                    read: OnceCell::new(),
+                })
+                .collect(),
         };
-        sum.first = (0..ENCLOSURE_PIECES.len())
-            .find(|&k| sum.at(ENCLOSURE_PIECES[k]).is_some())
-            .ok_or(Unwound::Uncertified)?;
+        if sum.readings().next().is_none() {
+            return Err(Unwound::Uncertified);
+        }
         Ok(sum)
+    }
+
+    /// The area and length at each count where every edge has a term,
+    /// coarse to fine, a count enclosed only once the climb comes to it.
+    fn readings(&self) -> impl Iterator<Item = (Interval, Interval)> + '_ {
+        self.rungs
+            .iter()
+            .filter_map(|rung| *rung.read.get_or_init(|| self.enclosed(rung.pieces)))
     }
 
     /// The area and length at `pieces`, `None` where an edge has no term
     /// there.
-    fn at(&self, pieces: usize) -> Option<(Interval, Interval)> {
+    fn enclosed(&self, pieces: usize) -> Option<(Interval, Interval)> {
         let terms = self
             .sides
             .iter()
@@ -1127,10 +1165,7 @@ impl EnclosedSum {
         turns: &[NonzeroSign],
     ) -> Result<Option<NonzeroSign>, Indeterminate> {
         let mut finest = None;
-        for &pieces in &ENCLOSURE_PIECES[self.first..] {
-            let Some((area, length)) = self.at(pieces) else {
-                continue;
-            };
+        for (area, length) in self.readings() {
             let past = past(length);
             for &turn in turns {
                 let margin = excess(area, turn, past);
@@ -1141,7 +1176,7 @@ impl EnclosedSum {
             finest = Some((area, past));
         }
         let Some((area, past)) = finest else {
-            unreachable!("every edge has a term at the first count kept")
+            unreachable!("every edge has a term at some count, or the sum is not built")
         };
         turn_past(area, past, turns)
     }

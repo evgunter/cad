@@ -1796,6 +1796,10 @@ Flagged, NOT fixed here (dispositions):
   (`curve_pair::order_rows::conics_tangent_at_a_shared_end_meet_once_in_either_order`).
   Logged, every undecided pick at `Interval` would hand the driver an
   escalation for a choice that decides nothing.
+  *Not yet*: the two readings do not leave one record. Where the two
+  conics cross alike, `f64` picks by rounding and a box reads the first, so
+  a box may part from its members with nothing open
+  (`work/boxfinish/which-conic-is-read-across-the-other-parts-a-box-from-its-members.md`).
 
   **Kind: search.** Either reading finds the pair's meetings, each
   decided on both spans, and `across_other` puts the second reading's
@@ -1955,10 +1959,9 @@ Flagged, NOT fixed here (dispositions):
   enclosure arm is measured in
   `work/charttail/a-station-far-from-the-origin-reads-indeterminate-on-its-own-carrier-and-panics.md`.
   `Held::is_off` asks the same reading of a point another decision settled
-  on a curved face's carrier (PR 10706), which matters where debug
-  assertions are off and the check does not panic first: definitely off
-  answers `OffCarrier`, which its callers refuse on, and zero or in band
-  changes nothing, so it finds a defect and decides nothing.
+  on a curved face's carrier (PR 10706), in every build and before the check:
+  definitely off answers `OffCarrier`, which its callers refuse on, and zero
+  or in band changes nothing, so it finds a defect and decides nothing.
   Logged, the K counts would turn on whether debug assertions are on.
   Deciding the premise in every build moves outcomes, and is
   `work/onecopy/a-point-held-on-a-carrier-is-placed-without-reading-its-offset.md`'s

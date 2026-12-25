@@ -1031,8 +1031,8 @@ fn off_its_plane<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
 /// debug assertions are on, then the placement every point gets. An
 /// analytic curved face reads its carrier only for a point nothing has
 /// settled ([`crate::held::Held::is_settled`]); a settled one is
-/// placed in band, and is `OffCarrier` where it reads definitely off (with
-/// debug assertions on, the check has panicked on it). A spline face reads its carrier always,
+/// placed in band, and is `OffCarrier` where it reads definitely off, in
+/// every build: that is read before the check, which would panic on it. A spline face reads its carrier always,
 /// since the point's foot on it is what places it. What `OffCarrier` means
 /// at a held point is the caller's to say, at the call.
 ///
@@ -1046,11 +1046,11 @@ pub(crate) fn placement_on_carrier<T: geom_brep::ScalarLanes>(
     held: crate::held::Held<T>,
     band: Band,
 ) -> Result<ChartedPlacement, ContainError> {
-    if let Some(Ok(surface)) = body.face(face).map(|view| view.surface()) {
-        held.check(surface, band);
-    }
     if settled_off_its_wall(body, face, held, band) {
         return Ok((CurvedPlacement::OffCarrier, None, None));
+    }
+    if let Some(Ok(surface)) = body.face(face).map(|view| view.surface()) {
+        held.check(surface, band);
     }
     placement_asked(body, face, held.point(), band, Asked::of(held))
 }
@@ -1071,11 +1071,11 @@ pub(crate) fn interior_placement_on_carrier<T: geom_brep::ScalarLanes>(
     held: crate::held::Held<T>,
     band: Band,
 ) -> Result<CurvedPlacement, ContainError> {
-    if let Some(Ok(surface)) = body.face(face).map(|view| view.surface()) {
-        held.check(surface, band);
-    }
     if settled_off_its_wall(body, face, held, band) {
         return Ok(CurvedPlacement::OffCarrier);
+    }
+    if let Some(Ok(surface)) = body.face(face).map(|view| view.surface()) {
+        held.check(surface, band);
     }
     curved_interior_placement(body, face, held.point(), band, Asked::of(held)).map(|(at, _)| at)
 }
@@ -1735,16 +1735,10 @@ mod tests {
                 "settled: {read:?}"
             );
         }
-        // Definitely off is a broken premise: the reading both doors ask
-        // first, and their answer where no debug check stops before it.
-        let far = Held::settled(Point3::new(1.5, 0.0, 0.5));
-        if !cfg!(debug_assertions) {
-            for read in doors(far) {
-                assert!(matches!(read, Ok(CurvedPlacement::OffCarrier)), "{read:?}");
-            }
+        // Definitely off is a broken premise, and no place.
+        for read in doors(Held::settled(Point3::new(1.5, 0.0, 0.5))) {
+            assert!(matches!(read, Ok(CurvedPlacement::OffCarrier)), "{read:?}");
         }
-        assert!(settled_off_its_wall(&wall, face, far, band));
-        assert!(!settled_off_its_wall(&wall, face, Held::settled(at), band));
         for read in doors(Held::in_band(at)) {
             assert!(
                 matches!(

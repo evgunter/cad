@@ -56,11 +56,20 @@ pub(super) fn sweep_a(
     a: &Body<f64>,
     b: &Body<f64>,
 ) -> Result<(Body<f64>, crate::boolean::ReductionContacts), BooleanError> {
-    let (x, contacts, _) = sweep_a_under(a, b, &crate::boolean::GluedPairs::default())?;
+    sweep_under(a, b, &crate::boolean::GluedPairs::default())
+}
+
+/// [`sweep_a`] with the pairs read as `declared`.
+pub(super) fn sweep_under(
+    a: &Body<f64>,
+    b: &Body<f64>,
+    declared: &crate::boolean::GluedPairs<f64>,
+) -> Result<(Body<f64>, crate::boolean::ReductionContacts), BooleanError> {
+    let (x, contacts, _) = sweep_a_under(a, b, declared)?;
     Ok((x, contacts))
 }
 
-/// [`sweep_a`] under the glue `declared`, and the rows its contacts cite.
+/// [`sweep_under`], and the rows its contacts cite.
 fn sweep_a_under(
     a: &Body<f64>,
     b: &Body<f64>,

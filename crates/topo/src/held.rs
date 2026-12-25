@@ -240,10 +240,9 @@ impl<T: Decide> Held<T> {
     }
 
     /// Whether the point reads definitely off `surface`, which no premise
-    /// allows ([`Held::check`]). A placement asks it of a settled point by the
-    /// reading the check makes, so that a broken premise is a fault and not a
-    /// place where the check is off. With debug assertions on, as every
-    /// profile of the workspace has them, the check panics first. It finds a defect and decides nothing: a
+    /// allows ([`Held::check`]). A placement asks it of a settled point in
+    /// every build, before the check and by its reading, so that a broken
+    /// premise is a fault and not a place. It finds a defect and decides nothing: a
     /// reading short of that says nothing against what settled the point.
     pub(crate) fn is_off(self, surface: &Surface<T>, band: Band) -> bool {
         matches!(

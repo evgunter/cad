@@ -17,9 +17,10 @@ use geom_core::spline::{KnotVector, TensorCoeffs};
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Interval, Point3, UnitVec3, Vec3};
 
-use super::end_root::{self, SpanEnd};
+use super::end_root;
 use super::line_quadric::{self, Centred, LineTorusQuartic};
 use crate::conic_distance::{self, ConicDistance};
+use crate::curve_pair::SpanEnd;
 use crate::ssi::compensated::ErrorBounded;
 use crate::ssi::enclose::{Box3, implicit_enclosure};
 use crate::ssi::residual::ImplicitForm;
@@ -136,7 +137,7 @@ fn from_the_end(s: &Surface<f64>, c: &Curve3<f64>, end: SpanEnd, t: f64) -> f64 
     let (n, _) = end_root::composite(s, &local).unwrap();
     let gone = match end {
         SpanEnd::Start => t - RUN.0,
-        SpanEnd::End => RUN.1 - t,
+        SpanEnd::Stop => RUN.1 - t,
     };
     let along = match c {
         Curve3::Line(_) => gone,
@@ -427,7 +428,7 @@ fn the_canonical_forms_spellings_read_one_number() {
             on_circle.extend(on_a_conic(s, &circle, t).map(|f| ("conic form", f)));
             for (c, readings) in [(&straight, &mut on_line), (&circle, &mut on_circle)] {
                 readings.push(("end_root, start", from_the_end(s, c, SpanEnd::Start, t)));
-                readings.push(("end_root, end", from_the_end(s, c, SpanEnd::End, t)));
+                readings.push(("end_root, end", from_the_end(s, c, SpanEnd::Stop, t)));
                 let (_, first) = readings[0];
                 for (name, f) in readings.iter() {
                     assert!(
