@@ -1036,7 +1036,9 @@ mod review_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
-    use super::super::{ParamSymbol, Sym, SymBudget, SymCounts, SymRules, with_session_rules};
+    use super::super::{
+        ParamSymbol, Sym, SymBudget, SymCounts, SymRules, session_counts, with_session_rules,
+    };
     use super::*;
     use crate::predicate::{Band, Sign};
     use crate::test_support::RawEnds as _;
@@ -1452,37 +1454,58 @@ mod tests {
 
     /// **A pick of a margin that is zero at every member asks the identity
     /// test nothing, and is a tie.** `x·y − y·x` over a box is undecided on
-    /// its number, and `x − x` at a point reads `Zero`; a decision proves
-    /// both, and a pick neither. Red where a pick is asked as a decision is.
+    /// its number, and at a point it reads `Zero`; a decision proves both,
+    /// and a pick neither. Red where a pick is asked as a decision is.
     #[test]
     fn a_pick_of_an_identically_zero_margin_asks_for_no_proof() {
         use crate::k_stats::{Pick, steer};
         use crate::predicate::Margin;
-        type P = Sym<f64>;
-        let over_a_box = || {
-            let (x, y) = (param("x", 1.0, 2.0), param("y", 3.0, 5.0));
-            x * y - y * x
+        fn row<T: crate::Decide>(
+            x: Sym<T>,
+            y: Sym<T>,
+        ) -> (Result<Sign, Indeterminate>, Pick, [u64; 2]) {
+            let m = x * y - y * x;
+            let pick = steer(PickAsked::PickRow, Margin::of(m), "F32");
+            let picked = session_counts().expect("a session").symbolic;
+            let decided = m.sign_within(band()).map(|d| d.sign);
+            let asked = session_counts().expect("a session").symbolic;
+            (decided, pick, [picked, asked])
+        }
+        let (over_a_box, _) = shipped(|| row(param("x", 1.0, 2.0), param("y", 3.0, 5.0)));
+        let at = |name, v| Sym::<f64>::param(ParamSymbol::new(test_utils::symbol_id(name)), v);
+        let (at_a_point, _) = shipped(|| row(at("x", 1.5), at("y", 4.0)));
+        for (lane, read) in [("box", over_a_box), ("point", at_a_point)] {
+            assert_eq!(read, (Ok(Sign::Zero), Pick::Tie, [0, 1]), "{lane}");
+        }
+    }
+
+    /// **A pick's zero is no entry of a deferring session's list**, where a
+    /// decision's is one. Red where a pick's margin is listed.
+    #[test]
+    fn a_pick_leaves_a_deferring_session_nothing_to_discharge() {
+        use crate::k_stats::{Pick, steer};
+        use crate::predicate::Margin;
+        let listed = || {
+            SESSION.with(|s| {
+                let s = s.borrow();
+                let list = s.as_ref().and_then(|s| s.deferred.as_ref());
+                list.expect("a deferring session").len()
+            })
         };
-        let at_a_point = || {
-            let x = P::param(ParamSymbol::new(test_utils::symbol_id("x")), 1.5);
-            x - x
-        };
-        let (_, asked) = shipped(|| {
-            assert_eq!(decided(over_a_box()).map(|d| d.sign), Ok(Sign::Zero));
-            assert_eq!(
-                at_a_point().sign_within(band()).map(|d| d.sign),
-                Ok(Sign::Zero)
-            );
-        });
-        assert_eq!((asked.symbolic, asked.numeric), (2, 0), "{asked:?}");
-        let (picks, picked) = shipped(|| {
-            [
-                steer(PickAsked::PickRow, Margin::of(over_a_box()), "F32"),
-                steer(PickAsked::PickRow, Margin::of(at_a_point()), "F32"),
-            ]
-        });
-        assert_eq!(picks, [Pick::Tie, Pick::Tie]);
-        assert_eq!((picked.symbolic, picked.numeric), (0, 2), "{picked:?}");
+        let (out, _) = super::super::deferred::with_deferred_session(
+            budget(),
+            SymRules::shipped(),
+            super::super::SymRetry::none(),
+            || {
+                let x = Sym::<f64>::param(ParamSymbol::new(test_utils::symbol_id("x")), 1.5);
+                let m = x - x;
+                let pick = steer(PickAsked::PickRow, Margin::of(m), "F32");
+                let after_the_pick = listed();
+                let decided = m.sign_within(band()).map(|d| d.sign);
+                (pick, after_the_pick, decided, listed())
+            },
+        );
+        assert_eq!(out, (Pick::Tie, 0, Ok(Sign::Zero), 1));
     }
 
     /// **A pick is read by its normal form where nothing cheaper decides
