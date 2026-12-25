@@ -510,6 +510,34 @@ mod tests {
         }
     }
 
+    /// **Two that touch, with a third about sixty degrees from them, are in the
+    /// touch's order.** Two stand at 58 and 62 degrees from the first, and their
+    /// touch puts the further one first: it is in the corner from the first ray
+    /// to the nearer. Then the first two touch, the second a hair short of the
+    /// first, and the third, sixty degrees on, is nearer the second by its
+    /// direction: it is in the corner that is all but the hair. Red where the
+    /// first is ordered by how far each is from the first ray, or the second by
+    /// the sign of the last two.
+    #[test]
+    fn a_touch_across_sixty_degrees_is_the_touchs_to_order() {
+        let (on, back) = (NonzeroSign::Positive, NonzeroSign::Negative);
+        let said = |[one, two, three]: [Leave; 3]| {
+            Pairs::<3>::of(|i, j| match (i, j) {
+                (0, 1) => one,
+                (0, 2) => two,
+                _ => three,
+            })
+            .holds()
+        };
+        let far = |way| Leave::Round(Some(way));
+        for (way, other, held) in [(on, back, true), (back, on, false)] {
+            let across = [Leave::Beside(way), far(way), Leave::Beside(other)];
+            assert_eq!(said(across), Some(held), "58 and 62 degrees, {way:?}");
+            let beyond = [Leave::Beside(other), far(way), Leave::Beside(way)];
+            assert_eq!(said(beyond), Some(held), "a hair short, {way:?}");
+        }
+    }
+
     /// **A pair that is open leaves no order**, whatever the rest say: a ray
     /// across from a corner's two bounds, and open to one of them.
     #[test]
