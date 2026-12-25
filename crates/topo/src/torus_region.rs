@@ -312,7 +312,11 @@ impl<T: Decide> TorusFaceRegion<T> {
     ///
     /// Where `charted` is not a torus or a spindle sheet: the caller reads
     /// the record first.
-    fn on(charted: Charted<T>, sense: geom_brep::FaceSense, edges: Vec<Edge<T>>) -> Self {
+    pub(crate) fn on(
+        charted: Charted<T>,
+        sense: geom_brep::FaceSense,
+        edges: Vec<Edge<T>>,
+    ) -> Self {
         let (frame, minor, apex) = match *charted.surface() {
             geom::Surface::Torus { frame, ring } => (frame, ring.minor_radius(), None),
             geom::Surface::Spindle { frame, sheet, .. } => {
@@ -349,6 +353,24 @@ impl<T: Decide> TorusFaceRegion<T> {
     where
         T: geom_brep::ScalarLanes,
     {
+        self.contains_beside(p, &[], band)
+    }
+
+    /// [`Self::contains`], beside points of the surface that this region
+    /// has `placed` ([`region::Path::Joined`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::contains`].
+    pub(crate) fn contains_beside(
+        &self,
+        p: Point3<T>,
+        placed: &[region::Placed<T>],
+        band: Band,
+    ) -> Result<Option<bool>, RegionRefusal>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         if self.edges.is_empty() {
             return Ok(Some(true));
         }
@@ -377,7 +399,7 @@ impl<T: Decide> TorusFaceRegion<T> {
         if region::slits_only(&self.edges) {
             return Ok(Some(true));
         }
-        region::walk(self, foot, band).map(Some)
+        region::walk(self, foot, placed, band).map(Some)
     }
 
     fn frame(&self) -> geom::Frame<T> {
@@ -493,17 +515,22 @@ impl<T: geom::StoresFoot> Paths<T> for TorusFaceRegion<T> {
         band: Band,
     ) -> Result<(Round<T>, End<T>, impl FnOnce() -> Result<Leg<T>, Fault>), Fault> {
         let surface = self.charted.surface();
-        let target = QueryFoot::read(surface, target, band);
-        let ((up, vp), (ut, vt)) = ((p.uv().x, p.uv().y), (target.uv().x, target.uv().y));
+        let (up, vp) = (p.uv().x, p.uv().y);
         let (leg, corner) = match first {
-            LegFamily::Parallels => (
-                self.parallel(p, first_forward)?,
-                QueryFoot::of_chart(surface, geom_core::Point2::new(ut, vp)),
-            ),
-            LegFamily::Crossing => (
-                self.meridian(p, first_forward)?,
-                QueryFoot::of_chart(surface, geom_core::Point2::new(up, vt)),
-            ),
+            LegFamily::Parallels => {
+                let ut = QueryFoot::read(surface, target, band).uv().x;
+                (
+                    self.parallel(p, first_forward)?,
+                    QueryFoot::of_chart(surface, geom_core::Point2::new(ut, vp)),
+                )
+            }
+            LegFamily::Crossing => {
+                let vt = region::level(surface, target, band);
+                (
+                    self.meridian(p, first_forward)?,
+                    QueryFoot::of_chart(surface, geom_core::Point2::new(up, vt)),
+                )
+            }
         };
         let end = End {
             place: leg.course.arc(corner.at()),
@@ -629,6 +656,7 @@ mod tests {
             turn: crate::region::fixture_turn(0.0, TAU),
             forward,
             slit: false,
+            covered: Default::default(),
         }
     }
 
@@ -749,6 +777,7 @@ mod tests {
                 turn: crate::region::fixture_turn(t0, t1),
                 forward,
                 slit: false,
+                covered: Default::default(),
             }
         }
 
@@ -954,6 +983,47 @@ mod tests {
         Point3::new(rho * cu, rho * su, MINOR * sv)
     }
 
+    /// **A point joined to one already placed reads its own side**
+    /// ([`region::Path::Joined`]): on a patch of the torus and off it. A
+    /// path's meridian is a whole circle of the tube, so a band's rims are
+    /// in the way of every one.
+    #[test]
+    fn a_point_joined_to_a_placed_one_reads_its_own_side() {
+        let b = Band::new(1e-9, 1e-8).unwrap();
+        let ((u0, u1), (v0, v1)) = ((0.3, 1.1), (0.4, 1.2));
+        let along = |v, forward, key| Edge {
+            t0: u0,
+            t1: u1,
+            turn: crate::region::fixture_turn(u0, u1),
+            ..parallel(v, forward, key)
+        };
+        let round = |u, forward| Edge {
+            forward,
+            ..meridian_arc(u, (v0, v1))
+        };
+        let region = region(
+            R,
+            MINOR,
+            vec![
+                along(v0, true, 1),
+                round(u1, true),
+                along(v1, false, 2),
+                round(u0, false),
+            ],
+        );
+        let points: Vec<_> = [-2.0, 0.3, 0.5, 1.1, 2.6]
+            .iter()
+            .flat_map(|&v| [-2.0, 0.32, 0.7, 1.4].map(|u| at(u, v)))
+            .collect();
+        let joined = region::joined_as_alone(
+            "patch",
+            (&region, &points),
+            |p, placed| region.contains_beside(p, placed, b),
+            b,
+        );
+        assert!(joined > points.len(), "{joined} joined");
+    }
+
     /// **A point off the torus reads as its foot**: ten times the band's
     /// escalation off along the tube's normal, every lattice point clear
     /// of the fillet band's rims reads the side its foot reads, and a
@@ -1039,6 +1109,7 @@ mod tests {
             turn: crate::region::fixture_turn(0.0, TAU),
             forward,
             slit: false,
+            covered: Default::default(),
         };
         region(R, MINOR, vec![circle(0.0, true, 1), circle(phi1, false, 2)])
     }
@@ -1172,6 +1243,7 @@ mod tests {
                 turn: crate::region::fixture_turn(0.0, TAU),
                 forward,
                 slit: false,
+                covered: Default::default(),
             };
             let point = |phi: f64, t: f64| {
                 let (s, c) = t.sin_cos();
@@ -1259,6 +1331,7 @@ mod tests {
             turn: crate::region::fixture_turn(t0, t1),
             forward: true,
             slit: false,
+            covered: Default::default(),
         }
     }
 
@@ -1561,6 +1634,7 @@ mod tests {
             turn: crate::region::fixture_turn(-2.5, 2.5),
             forward: true,
             slit: false,
+            covered: Default::default(),
         };
         let region = holding(oval.clone());
         for p in [at(0.2, 0.0), at(2.0, 0.4), at(3.5, -0.3)] {
@@ -2027,6 +2101,7 @@ mod tests {
                 turn: None,
                 forward,
                 slit: false,
+                covered: Default::default(),
             })
         };
         let edges = vec![circle(0.0, 1.0, true, 1), circle(phi1, 2.0, false, 2)];
