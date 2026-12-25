@@ -1652,7 +1652,7 @@ fn sweep_and_arclen_legs_agree_bitwise() {
 }
 
 /// FUSED-INCOMING rows `Bulge@Point`, `Via@Point`, `Center@Point`: the
-/// endpoint-full modes author the incoming side and its anchor in one
+/// self-aiming modes author the incoming side and its anchor in one
 /// act; the anchor is a real on-path point INSIDE the emitted run (the
 /// trim extends past it into the corner), never a vertex.
 #[test]

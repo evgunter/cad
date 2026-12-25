@@ -92,11 +92,11 @@ fn opened(session: &DocSession, index: &PickIndex, kind: ToolKind, on: &Selectio
 }
 
 /// Whether the commit of `kind` could read nothing of what is `called` so
-/// (a loft takes profiles, a part a pattern, a split and a mirror a datum
+/// (a loft and a sweep take profiles, a part a pattern, a split and a mirror a datum
 /// for their plane, and each of the rest a body).
 fn no_use(kind: ToolKind, called: &str) -> bool {
     match kind {
-        ToolKind::Loft => called != "a profile",
+        ToolKind::Loft | ToolKind::Sweep => called != "a profile",
         ToolKind::Part => !called.contains("the pattern of") && called != "a pattern whole",
         ToolKind::Split | ToolKind::Mirror => called == "a profile",
         _ => called == "a profile" || called == "a datum",
