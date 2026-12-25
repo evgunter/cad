@@ -125,7 +125,6 @@ pub fn fresh_step(verb: Verb) -> Step<f64> {
         Verb::Turn => Step::Turn(0.0),
         Verb::Line => Step::Line(0.01),
         Verb::LineTo => Step::LineTo(target),
-        Verb::ContinueTo => Step::ContinueTo(target),
         Verb::ArcTo => Step::ArcTo(arc),
         Verb::EllipseTo => Step::EllipseTo {
             c: Point2::origin(),
@@ -795,7 +794,6 @@ fn step_targets(step: &ProgramStep<Formula>) -> Vec<&ProgramTarget<Formula>> {
     }
     match step {
         ProgramStep::LineTo(target)
-        | ProgramStep::ContinueTo(target)
         | ProgramStep::EllipseTo { target, .. }
         | ProgramStep::ArcOnto(target) => vec![target],
         ProgramStep::ArcTo(spec)
@@ -3514,7 +3512,6 @@ pub fn fresh_step_at(verb: Verb, state: Option<TipState>) -> Step<f64> {
         | Step::Turn(_)
         | Step::Line(_)
         | Step::LineTo(_)
-        | Step::ContinueTo(_)
         | Step::EllipseTo { .. }
         | Step::ArcOnto(_)
         | Step::Fillet { .. }
@@ -3541,9 +3538,7 @@ enum LegPlace {
 /// arrival's roles, which `fillet corner onto arc` uses for its one leg.
 fn leg_places(verb: Verb) -> &'static [(LegPlace, bool)] {
     match verb {
-        Verb::LineTo | Verb::ContinueTo | Verb::ArcTo | Verb::EllipseTo | Verb::ArcOnto => {
-            &[(LegPlace::Ends, false)]
-        }
+        Verb::LineTo | Verb::ArcTo | Verb::EllipseTo | Verb::ArcOnto => &[(LegPlace::Ends, false)],
         Verb::FilletArc => &[(LegPlace::Ends, true)],
         Verb::ArcFillet => &[(LegPlace::Opens, false)],
         Verb::ArcFilletArc => &[(LegPlace::Opens, false), (LegPlace::Ends, true)],
@@ -3692,7 +3687,7 @@ fn turned(spec: &mut ArcData<f64>, side: ArcSide) {
 /// The legs a step draws to an end it writes, in its own order.
 fn legs(step: &Step<f64>) -> [Option<Leg>; 2] {
     match *step {
-        Step::LineTo(at) | Step::ContinueTo(at) | Step::ArcOnto(at) => [Some(Leg::To(at)), None],
+        Step::LineTo(at) | Step::ArcOnto(at) => [Some(Leg::To(at)), None],
         Step::EllipseTo {
             winding, target, ..
         } => [Some(Leg::Ellipse(winding, target)), None],
@@ -3779,7 +3774,6 @@ impl<'a> Shared<'a> {
             | Step::Turn(_)
             | Step::Line(_)
             | Step::LineTo(_)
-            | Step::ContinueTo(_)
             | Step::ArcOnto(_)
             | Step::Fillet { .. }
             | Step::FarEndTo(_)
@@ -3824,10 +3818,7 @@ fn fresh_step_from(verb: Verb, state: Option<TipState>, was: &Step<f64>) -> Step
         }
     };
     match &mut step {
-        Step::LineTo(at)
-        | Step::ContinueTo(at)
-        | Step::EllipseTo { target: at, .. }
-        | Step::ArcOnto(at) => to(at),
+        Step::LineTo(at) | Step::EllipseTo { target: at, .. } | Step::ArcOnto(at) => to(at),
         Step::ArcTo(spec) | Step::FilletArc { spec, .. } | Step::ArcFillet { spec, .. } => {
             arc(0, spec);
         }
@@ -3947,9 +3938,9 @@ pub fn placed_step(
 ///   the open end of a chain, a quarter turn left off the leg it ends
 ///   and as long (along `+x` off a lone `at`), so legs picked one after
 ///   another draw a square — the last of them closing on the start,
-///   [`Target::Start`], where it lands there. A `continue_to`,
-///   and a `line_to` after a direction, runs on along the heading, the
-///   one ray it may land on.
+///   [`Target::Start`], where it lands there. A `line_to`
+///   after a direction runs on along the heading, the one ray it may
+///   land on.
 /// - A chain's first `at`, and a complete loop: on the origin, or the
 ///   middle of `within` (the profile's drawn extent).
 /// - A length, a radius, a corner: the leg it sits on, or the loop's or
@@ -4292,12 +4283,7 @@ impl Site {
             .filter(|length| length.is_finite() && *length > 0.0);
         let last_straight = (1..before.len())
             .rev()
-            .filter(|&k| {
-                matches!(
-                    before[k],
-                    Step::Line(_) | Step::LineTo(_) | Step::ContinueTo(_)
-                )
-            })
+            .filter(|&k| matches!(before[k], Step::Line(_) | Step::LineTo(_)))
             .find_map(|k| pen(&before[..k]).zip(pen(&before[..=k])))
             .map(|((from, _), (to, _))| libm::hypot(to[0] - from[0], to[1] - from[1]))
             .filter(|length| length.is_finite() && *length > 0.0);
@@ -4407,7 +4393,6 @@ impl Site {
         let left = placing.side > 0.0;
         let side = if left { ArcSide::Left } else { ArcSide::Right };
         let ahead = match step {
-            Step::ContinueTo(_) => true,
             Step::LineTo(_) => self.bound,
             _ => false,
         };
@@ -4510,7 +4495,7 @@ impl Site {
                 };
             }
             Step::Line(len) => *len = size,
-            Step::LineTo(at) | Step::ContinueTo(at) | Step::ArcOnto(at) => {
+            Step::LineTo(at) | Step::ArcOnto(at) => {
                 point(0, at);
             }
             Step::FarEndTo(at) => *at = self.landing(grid, target),
@@ -5079,7 +5064,8 @@ mod tests {
                 vec![
                     Step::At(p(0.0, 0.0)),
                     lt(10.0, 0.0),
-                    Step::ContinueTo(Target::Point(p(20.0, 0.0))),
+                    Step::Tangent,
+                    Step::LineTo(Target::Point(p(20.0, 0.0))),
                     lt(20.0, 10.0),
                     Step::LineTo(Target::Start),
                 ],
@@ -5285,7 +5271,8 @@ mod tests {
                 vec![
                     Step::At(p(0.0, 0.0)),
                     lt(10.0, 0.0),
-                    Step::ContinueTo(Target::Point(p(20.0, 0.0))),
+                    Step::Tangent,
+                    Step::LineTo(Target::Point(p(20.0, 0.0))),
                     lt(20.0, 10.0),
                     Step::LineTo(Target::Start),
                 ],
@@ -5460,7 +5447,7 @@ mod tests {
     /// compile only with a phrase). Two verbs sharing a phrase would
     /// make the menu and a refusal ambiguous about which step they
     /// name; a phrase equal to the method name is the code the editor
-    /// stopped showing. `continue_to` and `circle`s are words a person
+    /// stopped showing. `circle` and `rectangle` are words a person
     /// says too, so only a phrase that SPELLS a method (an underscore,
     /// or the bare `at`/`to`) is held against.
     #[test]
@@ -5724,12 +5711,10 @@ mod tests {
         );
         let ends = |step: &Step<f64>| super::legs(step).map(|leg| leg.and_then(super::Leg::end));
         for (was, verb) in [
-            (Step::LineTo(end), Verb::ContinueTo),
             (Step::LineTo(end), Verb::ArcTo),
             (Step::LineTo(end), Verb::ArcFillet),
             (Step::LineTo(end), Verb::FilletArc),
             (Step::LineTo(Target::Start), Verb::ArcTo),
-            (Step::LineTo(Target::Start), Verb::ContinueTo),
             (Step::ArcTo(bend(end)), Verb::LineTo),
             (Step::ArcTo(bend(end)), Verb::FilletArc),
         ] {
@@ -6938,9 +6923,10 @@ mod tests {
 
     /// **A last leg the close would run tangent to is kept, and no
     /// close is drawn** ([`test_support::tangent_closes`]): straight on
-    /// from the last leg, the close is `continue_to Start`; continuing
+    /// from the last leg, the close is `.tangent()` and `line_to
+    /// Start`; continuing
     /// the entry's first side, it is `line_to` the start declared
-    /// tangent; doing both, `continue_to` it. Unfinished, the chain is
+    /// tangent; doing both, `.tangent()` before that. Unfinished, the chain is
     /// merely open, a vertex per leg;
     /// refused at an ill-typed step after it, the drawn tip is the last
     /// leg's end.

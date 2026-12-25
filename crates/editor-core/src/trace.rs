@@ -128,8 +128,7 @@ pub enum TraceStepFault {
     /// first.
     NoPen,
     /// The piece has no heading to run along: a straight piece to a
-    /// crossing runs along a director (`line_to`) or the incoming
-    /// tangent (`continue_to`).
+    /// crossing runs along the direction bound before it.
     NoHeading,
     /// The verb does not run along a heading or about a centre to a
     /// point it finds: a trace target in a tangent arc, an arc onto, a
@@ -200,11 +199,12 @@ impl core::fmt::Display for TraceStepFault {
             }
             TraceStepFault::NoHeading => {
                 f.write_str("the piece has no heading to run along")?;
-                "bind a heading before `line_to`, or `continue_to` off a piece's end"
+                "bind a heading before `line_to`, `.tangent()` to run on off a piece's end"
             }
             TraceStepFault::NotARun => {
                 f.write_str("this verb does not run along a heading to a point it finds")?;
-                "run to it with `line_to`, `continue_to`, or an arc about a centre"
+                "run to it with `line_to` along a heading, as after `.tangent()`, or an arc about a \
+                 centre"
             }
             TraceStepFault::OffTrace => {
                 f.write_str("heads along a trace the previous piece did not run onto")?;
@@ -338,7 +338,6 @@ fn targets<S>(step: &ProgramStep<S>) -> Vec<&ProgramTarget<S>> {
     }
     match step {
         ProgramStep::LineTo(t)
-        | ProgramStep::ContinueTo(t)
         | ProgramStep::EllipseTo { target: t, .. }
         | ProgramStep::ArcOnto(t) => vec![t],
         ProgramStep::ArcTo(spec)
@@ -384,12 +383,9 @@ pub(crate) fn pen_order(
     }
     match run {
         PenRun::Heading if !ran_onto => Err(TraceStepFault::OffTrace),
-        PenRun::Leg { wants_director, .. } => match at {
-            profile::PenAt::Heading { directed } if directed == wants_director => Ok(()),
-            _ => Err(TraceStepFault::NoHeading),
-        },
+        PenRun::Leg { .. } if at != profile::PenAt::Heading => Err(TraceStepFault::NoHeading),
         PenRun::NotARun => Err(TraceStepFault::NotARun),
-        PenRun::Heading | PenRun::Arc => Ok(()),
+        PenRun::Heading | PenRun::Leg { .. } | PenRun::Arc => Ok(()),
     }
 }
 
@@ -520,9 +516,7 @@ pub(crate) fn resolve_chain<
                     dy: tangent.y,
                 }
             }
-            ProgramStep::LineTo(target) | ProgramStep::ContinueTo(target) => {
-                // A director binds `line_to`'s heading; `continue_to`
-                // runs along the incoming tangent.
+            ProgramStep::LineTo(target) => {
                 let Some(heading) = pen.heading else {
                     unreachable!("`pen_order` refuses a leg with no heading")
                 };

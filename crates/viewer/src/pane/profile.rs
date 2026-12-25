@@ -1394,7 +1394,6 @@ fn closing_row(shown: &[StepRow]) -> Option<(usize, Step<f64>)> {
         |end: &Target<f64>| matches!(end, Target::Point(end) if end.equals_exactly(*start));
     let closed = match last {
         Step::LineTo(end) if on_start(end) => Step::LineTo(Target::Start),
-        Step::ContinueTo(end) if on_start(end) => Step::ContinueTo(Target::Start),
         Step::ArcOnto(end) if on_start(end) => Step::ArcOnto(Target::Start),
         Step::ArcTo(ArcData::End { target }) if on_start(target) => Step::ArcTo(ArcData::End {
             target: Target::Start,
@@ -6259,7 +6258,6 @@ mod tests {
             Step::Line(_) => Step::Line(HUGE),
             Step::Fillet { .. } => Step::Fillet { radius: HUGE },
             Step::LineTo(Target::Point(_)) => Step::LineTo(Target::Point(far)),
-            Step::ContinueTo(Target::Point(_)) => Step::ContinueTo(Target::Point(far)),
             Step::ArcTo(ArcData::End {
                 target: Target::Point(_),
             }) => Step::ArcTo(ArcData::End {
@@ -6314,7 +6312,6 @@ mod tests {
         kinds.extend([
             Step::LineTo(Target::Start),
             Step::LineTo(Target::StartArriving),
-            Step::ContinueTo(Target::Start),
             Step::ArcTo(ArcData::End {
                 target: Target::Start,
             }),
@@ -6573,15 +6570,15 @@ mod tests {
         );
     }
 
-    /// The delta-5 review's pool: [`pool`] widened with a leg that runs
-    /// straight on, a tangent arc, a heading by direction, a second
+    /// The delta-5 review's pool: [`pool`] widened with a leg that may
+    /// run straight on, a tangent arc, a heading by direction, a second
     /// anchor and a short leg by length, so the zone test meets more
     /// ways a written row can decide a step before it.
     fn reviewer5_pool() -> Vec<Option<Step<f64>>> {
         let p = Point2::new;
         let mut pool = pool();
         pool.extend([
-            Some(Step::ContinueTo(Target::Point(p(0.05, 0.0)))),
+            Some(Step::LineTo(Target::Point(p(0.05, 0.0)))),
             Some(Step::ArcTo(ArcData::End {
                 target: Target::Point(p(0.0, 0.03)),
             })),

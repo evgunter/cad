@@ -206,10 +206,9 @@ pub use ::profile::{
 // half of the closed-carrier vocabulary a crate away; `ellipse` and
 // `rectangle` are the other complete-loop forms, beside them.
 pub use ::profile::{
-    ArcLen, ArcSide, ArrivesTangent, Bulge, Center, ClosedLoop, ContinueTarget, CornerReason,
-    CornerRefusal, CornerWindow, End, LineTarget, OntoTarget, Open, OpenPath, PartialPath,
-    PathError, PathNoCornerReason, Radius, Start, Sweep, Via, circle, circle_split, ellipse,
-    rectangle,
+    ArcLen, ArcSide, ArrivesTangent, Bulge, Center, ClosedLoop, CornerReason, CornerRefusal,
+    CornerWindow, End, LineTarget, OntoTarget, Open, OpenPath, PartialPath, PathError,
+    PathNoCornerReason, Radius, Start, Sweep, Via, circle, circle_split, ellipse, rectangle,
 };
 // **The profile refusals' own payload vocabulary**, carried beside
 // the refusals for the reason the blend four ride in group 3: a

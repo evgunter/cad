@@ -12,7 +12,7 @@ fn tol() -> Tol {
 }
 
 #[test]
-fn a_director_is_the_heading_and_a_leg_end_its_incoming_tangent() {
+fn a_heading_is_the_direction_bound_and_a_leg_end_has_none() {
     let at = Step::At(Point2::new(1.0, 2.0));
     let toward = Step::Toward { dx: 0.0, dy: 2.0 };
     let pen = profile::path::program::pen(&[at, toward], None, tol())
@@ -22,7 +22,7 @@ fn a_director_is_the_heading_and_a_leg_end_its_incoming_tangent() {
     let h = pen.heading.expect("a director binds a heading").get();
     assert_eq!(
         (h.x, h.y, pen.state.pen()),
-        (0.0, 1.0, profile::PenAt::Heading { directed: true })
+        (0.0, 1.0, profile::PenAt::Heading)
     );
 
     let line = Step::Line(3.0);
@@ -30,10 +30,16 @@ fn a_director_is_the_heading_and_a_leg_end_its_incoming_tangent() {
         .expect("the prefix replays")
         .expect("a positioned tip");
     assert_eq!((pen.at.x, pen.at.y), (1.0, 5.0));
-    let h = pen.heading.expect("a leg end carries its tangent").get();
+    assert!(pen.heading.is_none(), "a leg end binds no heading");
+    assert_eq!(pen.state.pen(), profile::PenAt::Unheaded);
+
+    let pen = profile::path::program::pen(&[at, toward, line, Step::Tangent], None, tol())
+        .expect("the prefix replays")
+        .expect("a positioned tip");
+    let h = pen.heading.expect("`.tangent()` binds a heading").get();
     assert_eq!(
         (h.x, h.y, pen.state.pen()),
-        (0.0, 1.0, profile::PenAt::Heading { directed: false })
+        (0.0, 1.0, profile::PenAt::Heading)
     );
 }
 
