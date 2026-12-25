@@ -1193,17 +1193,25 @@ fn a_member_with_a_copy_in_the_world_stands_for_itself_alone() {
         assert!(session.committed_doc().bit_eq(&stood), "{body:?}: once");
     }
     // The union gone, its copy of member 1 is no part of the product, and
-    // the pattern comes in whole.
-    let mut session = common::inline_without_door(used, tol);
-    session.pump();
-    lands(
-        &mut session,
-        SessionOp::DeleteNode { node: union },
-        "deleted",
-    );
-    lands(&mut session, add(xs, None), "whole");
-    let shown = product_volume(&session, "whole");
-    assert!(near(shown, 3.0 * volume(A)), "whole: {shown}");
+    // the pattern comes in whole; or, with that copy added, without member 1.
+    for copy_first in [false, true] {
+        let mut session = common::inline_without_door(used.clone(), tol);
+        session.pump();
+        let delete = SessionOp::DeleteNode { node: union };
+        lands(&mut session, delete, "deleted");
+        if copy_first {
+            lands(&mut session, add(xs, Some(1)), "the copy");
+        }
+        lands(&mut session, add(xs, None), "whole");
+        let shown = product_volume(&session, "whole");
+        assert!(near(shown, 3.0 * volume(A)), "{copy_first}: {shown}");
+        let want = if copy_first {
+            vec![0, 2]
+        } else {
+            vec![0, 1, 2]
+        };
+        assert_eq!(members_in(&session, xs, 3), want);
+    }
 }
 
 /// **What one press left does not come in by another**: of a pattern that
@@ -1383,6 +1391,29 @@ fn a_pattern_used_up_by_features_is_not_added() {
     let mut session = common::inline_without_door(doc, Tol::witness());
     session.pump();
     refused(&mut session, family);
+}
+
+/// **A pick of the pattern keeps its last member in the group**: the pick
+/// names the pattern's piece of the group's copy, and goes on naming what is
+/// left of it, until nothing would be. Red if the last one goes, and the pick
+/// names a piece that the copy has no more.
+#[test]
+fn a_pick_of_the_pattern_keeps_its_last_member() {
+    let tol = Tol::witness();
+    let (doc, [across, _, _, copy], _) = grouped(1);
+    let var = |node| doc.output(node, 0).expect("a body");
+    let pick = Operand::pick(Operand::Var(var(copy)), vec![var(across)]);
+    let (doc, _) = listing(&doc, Bodies::Spelled(vec![one(pick)]));
+    let mut session = making(&doc, copy.into());
+    let take = |body| SessionOp::TakeFromProduct {
+        node: across,
+        body: Some(body),
+    };
+    for at in [0, 1] {
+        lands(&mut session, take(at), "others stay");
+    }
+    let held = session.perform(take(2)).refusal;
+    assert!(matches!(held, Some(Refusal::PieceRead { .. })), "{held:?}");
 }
 
 /// **Of two groups that list a pattern, the one that shows a member says

@@ -1757,12 +1757,23 @@ said to be added, and alone it has the short label.
 **A member of a family goes in and out by itself.** A click on one member
 in the picture is about that member. The control names it, says whether
 the product has it, and takes out or adds that one and no other, also where
-the product lists none of its family. The family clicked in the graph is
+the product lists none of its family. Only a group brings more (below). The family clicked in the graph is
 about all of it, and its control names the family: taking it out takes
-every member, and adding it brings in each member that no feature has used.
-So a member that a deleted combine left outside is one press from being
-back. An add of a member that a feature still uses says what it will stand
-beside.
+every member, and adding it brings in each member that nothing else in the
+product stands for. So a member that a deleted combine left outside is one
+press from being back. An add of a member that a feature still uses says what
+it will stand beside. A copy of one member in the world is that member, and is
+no copy of the family.
+
+**An add of a family lists the family, and not its members one by one**, so
+the product follows its count. Members that the list has by themselves go into
+that one entry.
+
+**A group comes in as its list has it.** Where the member asked for is one
+that the list of a group leaves out, and the product does not have that group,
+the member goes into the list and the whole group comes in. The button names
+what comes. A list that shows one member and nothing else is that member, and
+no group.
 
 **A family that a person takes out a member at a time is out.** Its entry
 goes with the last of them, whatever else the list shows, so a larger count

@@ -842,8 +842,14 @@ impl Bench {
             refused.map(|refusal| self.words(&refusal))
         };
         let press = || self.recordable(&SessionOp::AddToProduct { node, body }, press);
-        let beside = group::beside_what_took(doc, &self.standing, read, body);
         let way = Way::of(doc, &self.standing, read, body);
+        // What is listed already is not what the press adds.
+        let beside = match way {
+            Way::Back(..) | Way::Door(Asked::Member(_)) => {
+                group::beside_what_took(doc, &self.standing, read, body)
+            }
+            Way::Door(_) | Way::There(_) => String::new(),
+        };
         if let Way::There(_) = &way {
             let label = crate::recourse::ADD_TO_THE_PRODUCT.to_owned();
             return Some(ProductAct {

@@ -12,4 +12,6 @@ Found by the review of PR 11027 (N1, probe `a5`). In the world, `l = […xs]` an
 
 By inspection main before PR 10573 does the same. No press is known to write such a list in the world; a person can.
 
-**Done when** `in_product` goes down the lists that the product's list has, as it does for a group's, and a member shown there is said to be in the product.
+**Two groups that each list some of one pattern** are the same gap (second look at PR 11027, probe `p7`). The product has a group with `xs[0]` and another with `xs[1]`. `in_product` answers by the first group that shows any member, so member 1, clicked, reads as not in the product, and an add puts it in the first group too.
+
+**Done when** `in_product` goes down the lists that the product's list has, as it does for a group's, asks every group that lists the pattern, and a member shown there is said to be in the product.
