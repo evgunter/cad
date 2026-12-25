@@ -1797,3 +1797,117 @@ fn a_ties_share_is_held_as_its_root_is() {
     }
     assert!(bad.is_empty(), "{} of 64:\n{}", bad.len(), bad.join("\n"));
 }
+
+// What a least carries at an enclosure, and what `f64` asks for it.
+
+/// `q` at a dual over an enclosure of no width, moving along `d`.
+fn di(q: V, d: V) -> Point3<Dual<Interval>> {
+    let i = |x: f64, d: f64| Dual::new(Interval::from_f64(x), Interval::from_f64(d));
+    Point3::new(i(q.x, d.x), i(q.y, d.y), i(q.z, d.z))
+}
+
+/// **At an enclosure a least with two sides holds both** (DESIGN
+/// `[scalars]`: at an `Interval` the tangent encloses the
+/// subdifferential): a block's corner and a segment level with its top
+/// face, one end rising as the other falls. The least falls at the same
+/// rate whichever way the ends are moved, so its subdifferential is
+/// `[−1, 1]`, in the face, off it and in the material. Red if one end's
+/// motion is handed out for the pair's.
+#[test]
+fn at_an_enclosure_a_plateau_holds_both_its_ends_motions() {
+    let link: Link<Dual<Interval>> = corner(1.0).link();
+    let mut bad = Vec::new();
+    for h in [0.0, 0.25, -0.125] {
+        for s in [z(), -z()] {
+            let (q0, q1) = (Vec3::new(-0.5, -0.25, h), Vec3::new(-0.25, -0.75, h));
+            let got = link
+                .lowest_on((di(q0, s), di(q1, -s)), differences_band())
+                .expect("reads");
+            let (lo, hi) = (got.deriv.lo(), got.deriv.hi());
+            if !(lo <= -1.0 && 1.0 <= hi) {
+                bad.push(format!(
+                    "height {h}, ends moved {s:?} and back: [{lo}, {hi}]"
+                ));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// **At an enclosure a tie's root carries its own tangent to the least**:
+/// a block's corner and a segment whose least is where `x` and `z` tie,
+/// its ends of no width. The root rounds to an enclosure of some ulps, so
+/// no point of it is held fixed, and the least moves as its closed form
+/// does: what `Dual<f64>` reads is in it and neither face's own motion
+/// is. Red if such a root is held fixed, which reads one face's own.
+#[test]
+fn at_an_enclosure_a_tie_moves_as_its_root_does() {
+    let b = differences_band();
+    let at_f64: Link<Dual<f64>> = corner(1.0).link();
+    let at_box: Link<Dual<Interval>> = corner(1.0).link();
+    let (q0, q1) = (
+        Vec3::new(-0.31, -0.83, -0.12),
+        Vec3::new(-0.13, -0.77, -0.41),
+    );
+    let (d0, d1) = (Vec3::new(0.7, 0.1, -0.3), Vec3::new(-0.2, 0.3, 0.9));
+    let point = at_f64
+        .lowest_on((dp(q0, d0), dp(q1, d1)), b)
+        .expect("reads");
+    let held = at_box
+        .lowest_on((di(q0, d0), di(q1, d1)), b)
+        .expect("reads");
+    let t = (q0.z - q0.x) / ((q1.x - q0.x) - (q1.z - q0.z));
+    let moved = d0 + (d1 - d0) * t;
+    let (lo, hi) = (held.deriv.lo(), held.deriv.hi());
+    assert!(hi - lo < 1e-9, "[{lo}, {hi}] is wide");
+    assert!(
+        lo - 1e-12 <= point.deriv && point.deriv <= hi + 1e-12,
+        "[{lo}, {hi}] misses {}",
+        point.deriv
+    );
+    for alone in [moved.x, moved.z] {
+        assert!(
+            alone < lo - 1e-3 || hi + 1e-3 < alone,
+            "[{lo}, {hi}] is one face's own motion, {alone}"
+        );
+    }
+}
+
+/// **`f64` decides nothing for a tangent it does not carry**: the
+/// decisions a least makes at `f64` are the first ones it makes at a
+/// dual, in order, and the dual's are more. Red if `f64` is asked which
+/// pieces are nearest the least.
+#[test]
+fn at_f64_no_decision_is_asked_for_a_tangent() {
+    use geom_core::k_stats::Bracket;
+    let b = differences_band();
+    let (q0, q1) = (
+        Vec3::new(-0.31, -0.83, -0.12),
+        Vec3::new(-0.13, -0.77, -0.41),
+    );
+    let still = Vec3::new(0.0, 0.0, 0.0);
+    let at_f64: Link<f64> = corner(1.0).link();
+    let at_dual: Link<Dual<f64>> = corner(1.0).link();
+    let names = |log: Bracket| {
+        log.finish()
+            .verdicts
+            .iter()
+            .map(|v| (v.predicate, v.sign))
+            .collect::<Vec<_>>()
+    };
+    let log = Bracket::open();
+    at_f64.lowest_on((pt(q0), pt(q1)), b).expect("reads");
+    let value = names(log);
+    let log = Bracket::open();
+    at_dual
+        .lowest_on((dp(q0, still), dp(q1, still)), b)
+        .expect("reads");
+    let dual = names(log);
+    assert!(
+        dual.len() > value.len(),
+        "a dual asks {} and f64 {}",
+        dual.len(),
+        value.len()
+    );
+    assert_eq!(dual[..value.len()], value[..]);
+}
