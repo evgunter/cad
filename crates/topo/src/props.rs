@@ -7428,10 +7428,11 @@ pub(crate) struct SeamRegion<T: Real> {
     pub(crate) boundary: Vec<Vec<geom_brep::props::LoopEdge<T>>>,
     /// Some boundary cycle passes through one vertex twice: the region
     /// touches itself there, and its boundary is no set of simple loops
-    /// the side readers take. No body reaches this today: the face that
-    /// meets the region at the vertex alone would lie on a second sphere
-    /// entity coincident with the first, which `mef` refuses
-    /// (`RechartUnvouched`) and STEP import merges into one entity
+    /// the side readers take. A face whose own loop passes a vertex twice
+    /// is one. No second face pinches a region today: one that met it at
+    /// the vertex alone would lie on a second sphere entity coincident with
+    /// the first, which `mef` refuses (`RechartUnvouched`) and STEP import
+    /// merges into one entity
     /// (`work/measuredoor/a-pinched-seam-region-has-no-witness.md`).
     pub(crate) pinched: bool,
 }
