@@ -576,7 +576,7 @@ fn an_iso_pieces_arm_reaches_across_the_turn_its_chord_does_not() {
 /// This pins the arm, on a piece built by hand, not the lean it levers.
 /// No row reaches `CarrierPath::lean`'s `RingPathRead::Lean` with this arm
 /// deciding: the lean is the cosine of the arriving piece against the
-/// closing chord's left normal, and a door body reads it between its
+/// arrived-on curve's left normal, and a door body reads it between its
 /// arm's thresholds only where an island's boundary arrives at the wall
 /// path within about `ε / arm` of tangent, which no suite builds; the
 /// slow set's six spline-wall booleans read it definite. No suite builds
