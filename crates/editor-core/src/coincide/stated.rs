@@ -509,6 +509,11 @@ impl Completed<'_> {
     /// document makes and [`Self::stated`] lacks: its mate is outside the
     /// cut, and each copy it is read in for standing by the identity does
     /// so still.
+    ///
+    /// The bundle that holds the mate is admitted still
+    /// ([`crate::mate::solve::admits`]). That is read off the bundle and
+    /// the definitions its sides read, and an edit tried writes a mate on
+    /// another placement or the variable of one slot, which is neither.
     fn stands(&self, statement: &Statement) -> bool {
         let moved = |copy: RecipeNodeId| {
             let bundle = self.doc.node(copy).and_then(crate::mate::solve::bundle_of);
