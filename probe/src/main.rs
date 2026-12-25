@@ -140,7 +140,7 @@ fn main() {
     std::panic::set_hook(Box::new(|_| {}));
     let a: Vec<String> = std::env::args().collect();
     println!("eps {}", tol().eps());
-    match a[1].as_str() { "wrong" => wrong(), "second" => second(), "sample" => sample(), "recourse" => recourse(), "inward" => inward(), "interval" => interval(), "grade" => grade(), "names" => names(), "angles" => angles(), "straight" => straight(), "hole" => hole(), "tri" => tri(), x => panic!("{x}") }
+    match a[1].as_str() { "wrong" => wrong(), "second" => second(), "sample" => sample(), "recourse" => recourse(), "inward" => inward(), "interval" => interval(), "grade" => grade(), "names" => names(), "angles" => angles(), "straight" => straight(), "hole" => hole(), "tri" => tri(), "past" => past(), x => panic!("{x}") }
 }
 /// 1: every shape, sizes by share of the largest, both verbs.
 fn wrong() {
@@ -285,4 +285,20 @@ fn tri() {
         let r = R::And((0..o.len()).map(|i| { let (p, q) = (o[i], o[(i + 1) % o.len()]); let l = (q.0 - p.0).hypot(q.1 - p.1); let m = ((q.1 - p.1) / l, -(q.0 - p.0) / l); R::H { n: m, d: m.0 * p.0 + m.1 * p.1, m: true } }).collect());
         let mut lo = 0.0; let mut hi = 1.5; for _ in 0..50 { let m = 0.5 * (lo + hi); if r.area(m) > 1e-12 { lo = m } else { hi = m } }
         for k in [0.98, 1.001, 1.02, 1.1, 1.3] { let s = k * lo; for f in [true, false] { println!("{n} inradius {lo:.4} size {s:.4} fillet={f}: {}", match guard(|| blend(&b, &e, f, s)) { Err(p) => p, Ok(Err(x)) => format!("refuses {}", x.to_string().chars().take(110).collect::<String>()), Ok(Ok(o)) => format!("BUILDS validate {} volume moved {:?} oracle {:.6} mesh {:?}", validate_geometric(&o.body, tol()).is_ok(), vol(&b).unwrap().0 - vol(&o.body).unwrap().0, moved(&r, f, s), sound(&o.body).map_err(|e| e.chars().take(90).collect::<String>())) }) } } }
+}
+
+/// The largest size: where the inset outline vanishes, or a side of it does.
+fn inradius(r: &R) -> f64 { let (mut lo, mut hi) = (0.0, 3.0); for _ in 0..50 { let m = 0.5 * (lo + hi); if r.area(m) > 1e-12 { lo = m } else { hi = m } } lo }
+/// 1e: this PR's shapes asked past their inscribed circle, the whole rim and every pair of its edges, every body meshed.
+fn past() {
+    let mut v = vec![]; for d in [20.0, 60.0, 120.0, 180.0, 240.0, 300.0, 340.0] { v.push(segment(d)); } for d in [15.0, 35.0, 60.0, 90.0, 120.0, 150.0, 170.0, 200.0, 250.0, 300.0] { v.push(pie(d)); }
+    v.extend([lens(1.0, 1.0, 1.0, false), lens(1.0, 0.6, 0.9, false), lens(1.0, 1.7, 2.3, false), lens(1.0, 0.3, 1.2, false), lens(1.0, 0.7, 1.1, true), lens(1.0, 1.0, 0.8, true), lens(1.0, 1.4, 0.6, true)]);
+    let (mut n, mut built, mut bad) = (0, 0, 0); let mut why = std::collections::BTreeMap::<String, u32>::new();
+    for s in v { let a = 0.23; let s = s.turn(a); let h = 4.0; let b = build(&s.o, h); let e = rim(&b, h, &s.pick); let v0 = vol(&b).unwrap().0; let m = inradius(&s.r);
+        let mut reqs = vec![e.clone()]; if e.len() == 3 { for i in 0..3 { let mut q = e.clone(); q.remove(i); reqs.push(q) } }
+        for (i, q) in reqs.iter().enumerate() { for k in [0.97, 0.9999, 1.0001, 1.001, 1.005, 1.02, 1.05, 1.1, 1.2, 1.35, 1.6, 2.0] { for f in [true, false] { let size = k * m; n += 1;
+            match guard(|| blend(&b, q, f, size)) { Err(p) => { bad += 1; println!("{} req {i} {k} fillet={f}: {p}", s.name) }
+                Ok(Err(x)) => { let t = x.to_string(); *why.entry(format!("{} {}", if k > 1.0 { "past" } else { "under" }, t.chars().take(75).collect::<String>())).or_default() += 1; if t.starts_with("assembly") || t.starts_with("the blended body") { println!("{} req {i} {k} fillet={f} size {size:.4}: {}", s.name, t.chars().take(150).collect::<String>()) } }
+                Ok(Ok(o)) => { built += 1; let g = v0 - vol(&o.body).unwrap().0; let w = if i == 0 { moved(&s.r, f, size) } else { g }; let r = guard(|| sound(&o.body)).and_then(|r| r); if r.is_err() || (g - w).abs() > 1e-6 { bad += 1; println!("BAD {} req {i} {k} fillet={f} size {size:.4}: moved {g} oracle {w} {:?}", s.name, r.map_err(|e| e.chars().take(120).collect::<String>())) } else if k > 1.0 && i == 0 { println!("{} past at {k} fillet={f} BUILT, sound", s.name) } } } } } } }
+    println!("TOTAL {n} built {built} bad {bad} {why:#?}");
 }
