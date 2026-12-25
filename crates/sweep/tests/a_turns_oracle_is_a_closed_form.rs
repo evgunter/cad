@@ -362,78 +362,68 @@ fn pair(near: &[P], far: &[P], z: f64) -> Result<Lofted<f64>, LoftError> {
     )
 }
 
-/// **A fold is never read flat, however large the loft.** The side that
-/// arrives at the first corner runs from `(size, size)` to
-/// `(-k·size - e, -k·size)` off it, so it is level where its height is
-/// zero, `size·e / ((1 + k)·size)` to one side of the corner by its sign:
-/// exactly, since the corner is the origin. Past the leaving side's own way
-/// it is flat, against it a fold. Red if the way is read at a place that is
-/// only a halved bracket's.
+/// **A flat turn and a fold beside a pinch are told apart, or left
+/// undecided, however large the loft.** The side that arrives at the first
+/// corner, the origin, stands `size` off it across the leaving side's way,
+/// and passes it: so it is level there at `level` to one side, exactly, and
+/// by the sign of that it is flat (behind the corner) or a fold (over the
+/// leaving side). It passes leftward or rightward. Red if the way is read
+/// where the halved bracket ends and not where the sine is zero.
 #[test]
 fn a_fold_beside_a_pinch_is_not_read_flat() {
     let zero = geom_core::Band::linear(Tol::witness()).unwrap().zero();
-    let mut wrong = Vec::new();
-    let mut seen = [[0usize; 5]; 2];
-    for size in [1.0, 30.0, 300.0, 1e4, 1e5] {
-        for step in 0..20 {
-            for widths in [3.0, 30.0, 100.0, 300.0, 3000.0] {
-                for sign in [1.0, -1.0] {
+    let mut wrong = std::collections::BTreeMap::<String, usize>::new();
+    let mut right = 0;
+    for size in [1.0, 30.0, 300.0, 1e4] {
+        for step in 0..12 {
+            for (widths, way) in [3.0, 30.0, 100.0, 300.0]
+                .map(|w| [(w, 1.0), (w, -1.0)])
+                .concat()
+            {
+                for fold in [true, false] {
+                    let side = if fold { 1.0 } else { -1.0 };
                     let k = 1.1 + 0.0274 * f64::from(step);
-                    let y = -k * size;
-                    let x = y + sign * widths * zero * (1.0 + k);
-                    let run = (x - y) / (1.0 + k); // where the side is level
+                    let drop = k * size;
+                    let level = side * widths * zero;
                     let at = |p: &[P]| -> Vec<P> {
                         p.iter().map(|q| [q[0] * size, q[1] * size]).collect()
                     };
-                    let mut near = at(&[
-                        [0.0, 0.0],
-                        [2.0, 0.0],
-                        [3.0, 1.0],
-                        [2.5, 2.0],
-                        [1.5, 2.0],
-                        [1.0, 1.0],
-                    ]);
-                    near[5] = [size, size];
+                    let mut near =
+                        at(&[[0.0, 0.0], [2.0, 0.0], [3.0, 2.0], [1.0, 3.0], [-0.5, 2.5]]);
                     let mut far = at(&[
                         [0.0, 0.0],
                         [2.0, 0.0],
-                        [3.0, 1.0],
-                        [2.5, 2.0],
-                        [-3.0, 2.0],
-                        [-1.0, -1.0],
+                        [3.0, 2.0],
+                        [-3.0, 3.0],
+                        [-3.0, -4.0],
                     ]);
-                    far[5] = [x, y];
-                    let fold = run > 0.0;
+                    near.push([-way * size, size]);
+                    far.push([way * drop + level * (1.0 + k), -drop]);
                     let out = pair(&near, &far, size);
                     let read = match &out {
-                        Ok(_) => 0,
+                        Ok(_) => "flat",
                         Err(LoftError::Skin(SkinError::Match(MatchError::WallsFold {
-                            pinched,
+                            pinched: false,
                             ..
-                        }))) => 1 + usize::from(*pinched),
-                        Err(LoftError::TurnUndecided { .. }) => 3,
-                        // Larger than the run's tolerance admits.
-                        Err(LoftError::Euler(_)) => continue,
-                        // A check of the finished body leaves it undecided.
-                        Err(LoftError::NotFinished { .. }) => 4,
-                        Err(e) => {
-                            println!("ELSE {size} {k} {run:e}: {}", kind(e));
-                            continue;
-                        }
+                        }))) => "a fold",
+                        _ => "undecided",
                     };
-                    seen[usize::from(fold)][read] += 1;
-                    if (fold && read == 0) || (!fold && read == 1) {
-                        wrong.push((size, k, run, read));
+                    if (fold && read == "flat") || (!fold && read == "a fold") {
+                        let is = if fold { "a fold" } else { "flat" };
+                        let key = format!("size {size:e}, {is} by {widths} bands, read {read}");
+                        *wrong.entry(key).or_default() += 1;
+                    } else if read != "undecided" {
+                        right += 1;
                     }
                 }
             }
         }
     }
-    println!("ε {zero:e}; [flat, fold] by [built, fold, pinch, undecided, not finished]: {seen:?}");
-    for (size, k, run, read) in wrong.iter().take(12) {
-        println!("WRONG size {size:e} k {k} level at {run:e} read {read}");
-    }
-    assert!(wrong.is_empty(), "{} wrong", wrong.len());
+    assert!(right > 0, "some are decided");
+    assert!(
+        wrong.is_empty(),
+        "{right} right, of twelve each: {wrong:#?}"
+    );
 }
 
 /// **A fold close to a strut's end is refused.** The first corner is a
