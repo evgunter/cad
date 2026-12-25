@@ -46,17 +46,10 @@ fn body_of(plane: SketchPlane<f64>, shape: &Shape, h: f64) -> Body<f64> {
             .collect(),
     );
     let p = Profile::new(plane, vec![lp]).validate(tol()).unwrap();
-    extrude(
-        &p,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
-        tol(),
-    )
-    .unwrap()
-    .body
-    .into_body()
+    extrude(&p, Extrusion::straight(h, ExtrudeSide::Along), tol())
+        .unwrap()
+        .body
+        .into_body()
 }
 
 /// Signed area of a bulge loop: the chord polygon plus each arc's
@@ -539,16 +532,9 @@ fn j3r2_groove_battery() {
             .unwrap();
             let rod = topo::test_support::finished(
                 "rod",
-                extrude(
-                    &p,
-                    Extrusion::Distance {
-                        depth: 3.0,
-                        side: ExtrudeSide::Along,
-                    },
-                    tol(),
-                )
-                .unwrap()
-                .body,
+                extrude(&p, Extrusion::straight(3.0, ExtrudeSide::Along), tol())
+                    .unwrap()
+                    .body,
                 tol(),
             );
             let vr = topo::test_support::pinned_volume("the measured body", &rod, tol()).volume;

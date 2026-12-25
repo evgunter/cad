@@ -33,23 +33,22 @@
 //!   to its vertex's stored point by a straight segment — with exact
 //!   per-carrier closed forms ([line and circular-arc][mod@self#boundary-closed-forms]),
 //!   summed about a point near the face: a plane's about the least corner
-//!   of its vertices' box, a cylinder's, a cone's and a torus's about
-//!   their anchor's lever, a sphere's about its centre. It is
+//!   of its vertices' box, a curved face's about its anchor's lever. It is
 //!   automatically signed by the stored loop orientation (outward CCW,
 //!   D1), so no orientation data is needed for this term.
 //! - `∮_f (p − a)·n dA` is the **shape term**. A plane's is minus the
 //!   anchor's offset from its record times the projected area
-//!   ([`planar_face`]). A cylinder's and a cone's are read at their
-//!   anchor: the curvature term and the anchor's offset term
-//!   (`curved::cylinder_shape`, `cone_shape`). A torus's is read loop by
-//!   loop, each about a point of the torus beside one of its own: the
-//!   curvature term there and that point's offset from the anchor
-//!   (`curved::torus_loop`). A sphere's is read against its centre `c_f`,
+//!   ([`planar_face`]). A cylinder's, a cone's and a sphere's are read
+//!   at their anchor: the curvature term and the anchor's offset term
+//!   (`curved::cylinder_shape`, `cone_shape`, `curved::sphere_face`). A
+//!   torus's is read loop by loop, each about a point of the torus beside
+//!   one of its own: the curvature term there and that point's offset from
+//!   the anchor (`curved::torus_loop`). A sphere face as wide as its
+//!   radius is read against its centre `c_f`,
 //!   `∮_f (p − c_f)·n dA + (c_f − a)·A⃗_f`: `s_f·K_f` against the chart
-//!   normal, `radius·Area_f`.
-//!   `s_f = ±1` records whether the face's outward normal is the chart
-//!   normal or its negation, recovered from stored boundary data
-//!   (below).
+//!   normal, `radius·Area_f`. `s_f = ±1` records whether the face's
+//!   outward normal is the chart normal or its negation, recovered from
+//!   stored boundary data (below).
 //!
 //! **Where the orientation lives after M5 S10.** `topo::Face` now
 //! carries an explicit `sense` bit, but this module remains almost
@@ -58,9 +57,10 @@
 //! interior-left rule already ties to the *outward* normal; `revert`
 //! reverses loops and flips `sense` in the same step, so feeding the
 //! bit into a winding-derived term would negate the volume twice. The
-//! bit enters only on the sphere, whose Gauss–Bonnet area reads its
-//! arcs' curvature against the outward normal and whose radial term
-//! `s_f` IS the bit (`curved::sphere_face`). There the boundary's own
+//! bit enters only on the sphere, whose area is signed by it, whose
+//! Gauss–Bonnet reading takes its arcs' curvature against the outward
+//! normal and whose radial term `s_f` IS the bit
+//! (`curved::sphere_face`). There the boundary's own
 //! reading of the side (`curved::sphere_loop_side`) is held against
 //! the bit before it is used, and a contradiction refuses; elsewhere
 //! the *agreement* of the two encodings is a tier-3 obligation (check
@@ -69,9 +69,11 @@
 //! Areas of curved faces: a cylinder's, a cone's and a torus's from the
 //! chart Jacobian over the region their loops bound (`−∮ v du` on the
 //! cylinder, `−∮ ½v²·sin α du` on the cone, every loop included); a
-//! sphere's Gauss–Bonnet's over its circle arcs, holes included; a
-//! planar face's `‖A⃗_f‖` (rings subtract automatically via their
-//! stored opposite orientation).
+//! sphere's its outer region's less its holes', each from the curvature
+//! term and `A⃗` at its own loop's anchor, or by Gauss–Bonnet over its
+//! circle arcs where the loop is as wide as the radius; a planar face's
+//! `‖A⃗_f‖` (rings subtract automatically via their stored opposite
+//! orientation).
 //!
 //! # Boundary closed forms
 //!
@@ -169,7 +171,8 @@ pub use curved::{
     boundary_material_sign_holding, boundary_material_sign_loops, closed_surface,
     cone_face_contribution, curved_face, curved_face_about, curved_face_holding, curved_face_loops,
     iso_rectangle_sides, require_cone_cap, require_iso_rectangle, require_one_chart_branch,
-    seam_loops, sphere_region_cover, sphere_region_material_sign, strip_area, whole_surface,
+    seam_loops, sphere_face_at_offset, sphere_offset, sphere_region_cover,
+    sphere_region_material_sign, strip_area, whole_surface,
 };
 pub(crate) use curved::{PoleLeft, sphere_pole_left};
 pub use loop_area::{
@@ -727,10 +730,10 @@ pub enum PropsError {
     /// Standing ([`Self::refusal`]): row 1(a), an invalid input: aborts.
     RingWoundWithFace,
     /// **A loop does not close on its periodic chart**
-    /// (`ChartLoopRead::JunctionOpen`): at one junction the edge after
-    /// starts definitely farther from where the edge before ends than
-    /// the junction's stated slack allows, once whole periods are taken
-    /// off. Stored data that is wrong: consecutive edges of a loop meet
+    /// (`ChartLoopRead::JunctionClosed`, decided positive): at one junction
+    /// the edge after starts definitely farther from where the edge before
+    /// ends than the junction's stated slack allows, once whole periods are
+    /// taken off. Stored data that is wrong: consecutive edges of a loop meet
     /// at their shared vertex. Every lane on a cylinder or torus chart
     /// decides it the one way (`closure::require_junction_closed`).
     ///
@@ -848,6 +851,12 @@ pub enum PropsError {
         /// Which structural expectation failed, with its blocker.
         what: &'static str,
     },
+    /// A rational spline face whose degrees and knot spans ask more time
+    /// than the quadrature spends ([`crate::patch_bound::TooCostly`]). No
+    /// table ends here and no bound fails: the lane would answer, late.
+    ///
+    /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
+    WallCostly(crate::patch_bound::TooCostly),
 }
 
 /// **What a props decision was deciding** — the closed type a refusal's
@@ -961,7 +970,8 @@ impl PropsError {
             Self::Unimplemented
             | Self::NotIsoRectangle { .. }
             | Self::NotOneChartBranch { .. }
-            | Self::QuadratureUnsupported { .. } => Ok(geom_core::ladder::Refusal::Limit),
+            | Self::QuadratureUnsupported { .. }
+            | Self::WallCostly(_) => Ok(geom_core::ladder::Refusal::Limit),
             Self::NappeSpanning
             | Self::HolesExceedFace
             | Self::SenseContradicted
@@ -1109,6 +1119,9 @@ impl PropsError {
                     at.map(|at| check.ending(RefusedArm::Undecided(cause), at)),
                 )
             ),
+            Self::WallCostly(costly) => {
+                write!(f, "{costly} to measure. Recourse: {}", costly.recourse())
+            }
             Self::QuadratureUnsupported { what } => write!(
                 f,
                 "a quadrature input is outside the certified inventory ({what}). Recourse: \

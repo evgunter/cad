@@ -128,12 +128,9 @@ pub enum LiftRefusal {
     /// to spell. The error reads the lifted loop as loop 0, the only
     /// loop of a profile of its own, whatever loop it was elsewhere.
     Unclassified(crate::ProfileError),
-    /// A same-carrier arc run reaches the SEAM. `arc_continue` has no
-    /// closing form (it mints a structural subdivision vertex mid-chain
-    /// only), and closing with `arc_to(Start)` on the incoming carrier
-    /// leaves the seam's own zero-turn junction unconstructed, which
-    /// refuses `SeamTurnWithinTolerance`; the seam's construction is
-    /// `Start.arrives_tangent()`.
+    /// A same-carrier arc run reaches the SEAM: the driver refuses the
+    /// closing arc's departure as an unconstructed zero-turn junction,
+    /// and the lift re-spells such a leg only where it ends at a point.
     SameCarrierClose {
         /// The joint's vertex index in the SOURCE loop.
         joint: usize,
@@ -168,8 +165,8 @@ impl std::fmt::Display for LiftRefusal {
             }
             Self::SameCarrierClose { joint } => write!(
                 f,
-                "the same-carrier arc run at joint {joint} reaches the seam; arc_continue has \
-                 no closing form"
+                "the same-carrier arc run at joint {joint} reaches the seam, and the lift has \
+                 no spelling for that close"
             ),
         }
     }
@@ -570,7 +567,7 @@ fn chain_form(
                 origin.push(src);
                 program.push(Step::Tangent);
                 origin.push(src);
-                program.push(Step::TangentArcTo(target));
+                program.push(Step::ArcTo(ArcData::End { target }));
             }
         } else {
             origin.push(src);
@@ -605,7 +602,7 @@ fn winding_of(sweep: f64) -> ArcSweep {
 /// A cocircular arc/arc junction has zero turn, so `arc_to` classifies
 /// it `JunctionTurnWithinTolerance` — the unconstructed zero-turn junction, which
 /// is the one trigger left. The re-spelling is the lattice's own: the
-/// leg becomes `.tangent().tangent_arc_to(p)`, its joint constructed and
+/// leg becomes `.tangent().arc_to(End { p })`, its joint constructed and
 /// its arc derived from the inherited tangent and the authored target
 /// — which mints the raw run's vertex and a carrier the raw run's own
 /// satisfies, the tangent-chord derivation being one it meets. Whether the derived arc reproduces the raw one is the
@@ -645,7 +642,9 @@ fn repair_same_carrier(
             })) => {
                 let p = *p;
                 let saved = program.clone();
-                program[at] = Step::TangentArcTo(Target::Point(p));
+                program[at] = Step::ArcTo(ArcData::End {
+                    target: Target::Point(p),
+                });
                 program.insert(at, Step::Tangent);
                 let src = origin.get(at).copied().unwrap_or_default();
                 origin.insert(at, src);

@@ -165,8 +165,8 @@ use geom_core::interval::certified_lo;
 use geom_core::k_stats::{AttemptEnd, Ended, Magnitude, decide_magnitude, read_in_turn_after};
 use geom_core::period::{Exact, Extent, NotForward, Period, TurnRows};
 use geom_core::{
-    Band, Bounds, CertifiedBounds, Decide, Ends, Indeterminate, InfSpeed, Margin, Point2, Sign,
-    Vec2, is_underflowed_length,
+    Band, Bounds, CertifiedBounds, Decide, Ends, Indeterminate, InfSpeed, Margin, Point2, Real,
+    Sign, Vec2, is_underflowed_length,
 };
 
 use crate::body::Body;
@@ -178,6 +178,8 @@ use crate::validate::{decide, decide_nonzero, decide_positive};
 geom_core::decisions! {
     /// Where a chart point lies against a face's loops.
     pub enum ChartRegionRead {
+        /// A point is on a polygon, asked of every edge together.
+        OnBoundary,
         /// Whether a point off the polygon's boundary is inside it,
         /// whichever ray read it.
         PointRead,
@@ -455,7 +457,7 @@ pub enum ChartRegionError {
     /// A trim edge's metred chart length is not an ordinary number:
     /// past about 1e154 m its squared components overflow and `|edge|`
     /// is unbounded (`∞` at a point scalar, an enclosure reaching `∞`
-    /// at the interval scalar, [`Real::is_bounded`](geom_core::Real::is_bounded)), and under about
+    /// at the interval scalar, [`Real::is_bounded`]), and under about
     /// 1e-162 m they flush and `|edge|` is `0` for a nonzero edge
     /// ([`geom_core::is_underflowed_length`], a point-scalar question:
     /// at the interval scalar an underflowed length still encloses the
@@ -1236,6 +1238,27 @@ fn in_band_premise(band: Band) -> Band {
 ///
 /// [`ChartRegionError`], as [`chart_region_overlap`], plus
 /// [`ChartRegionError::CarrierTilt`].
+///
+/// # Scalars
+///
+/// [`chart_region_overlap`]'s bound, for its reason, and because the
+/// interior-witness rung reads both trims at places it chooses:
+///
+/// ```
+/// use geom_core::Band;
+/// use topo::{Body, CarrierPremise, FaceKey, glued_pair_overlap};
+/// fn admitted(b: &Body<f64>, f: FaceKey, premise: CarrierPremise, band: Band) {
+///     let _ = glued_pair_overlap(b, f, b, f, premise, band);
+/// }
+/// ```
+///
+/// ```compile_fail,E0277
+/// use geom_core::{Band, Dual64};
+/// use topo::{Body, CarrierPremise, FaceKey, glued_pair_overlap};
+/// fn evicted(b: &Body<Dual64>, f: FaceKey, premise: CarrierPremise, band: Band) {
+///     let _ = glued_pair_overlap(b, f, b, f, premise, band);
+/// }
+/// ```
 // bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 pub fn glued_pair_overlap<T: geom_brep::ScalarLanes + CertifiedBounds>(
     body_a: &Body<T>,
@@ -2313,9 +2336,12 @@ fn band_overlap<T: Decide + Bounds>(
 /// certifiable and no piece to be built. Per-piece centroids would not
 /// have sufficed even where the clip does run: a non-convex piece's
 /// centroid need not lie in the piece.
+///
+/// The bound is its one caller's ([`glued_pair_overlap`]), which no dual
+/// meets: stage 2's points are places.
 // bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 #[allow(clippy::too_many_arguments)] // the rung's whole state, no less
-fn interior_witness<T: geom_brep::ScalarLanes + Bounds>(
+fn interior_witness<T: geom_brep::ScalarLanes + CertifiedBounds>(
     body_a: &Body<T>,
     face_a: FaceKey,
     body_b: &Body<T>,
@@ -2361,10 +2387,16 @@ fn interior_witness<T: geom_brep::ScalarLanes + Bounds>(
     }
     // Stage 2: the pair's own arrangement.
     decomposition_witness(uv_a, uv_b, |x, y| {
-        // from_computed: owed(a-place-read-inside-a-reading-held-at-t-needs-the-reading-on-the-value-channel) — interior_witness:
-        //   a place read at T
-        strictly_inside_both(T::from_computed(x), T::from_computed(y))
+        strictly_inside_both(witness_place(x), witness_place(y))
     })
+}
+
+/// **The step to a cell centre's coordinate**, a point of the schedule the
+/// code chose, at a scalar that carries no tangent. A witness certified
+/// strictly inside both trims proves they share area wherever it stands,
+/// so a schedule of other points can miss one and never prove otherwise.
+fn witness_place<T: Real<Value = T>>(x: f64) -> T {
+    T::from_place(x)
 }
 
 /// **What the interior-witness rung answers** — a proof, a decline, or
@@ -2443,6 +2475,7 @@ enum WitnessOutcome {
 /// undecidably thin and would be a statement about the geometry that
 /// nothing measured. A fat, decidable overlap over this cap is the
 /// case that separates them: it is refused with zero probes issued.
+// work-bound: unsettled — a rest that the region door cannot read is recorded by the touches of its cells and by no face pair; every other reader refuses (work/scalar/a-rest-whose-area-is-not-read-finishes-with-no-finding)
 pub const WITNESS_SEGMENT_CAP: usize = 128;
 
 /// The most cell centres [`decomposition_witness`] probes. Within
@@ -2452,6 +2485,7 @@ pub const WITNESS_SEGMENT_CAP: usize = 128;
 /// many and meets another cell, and refuses
 /// [`ChartRegionError::WitnessCellCapExceeded`]. It is reachable inside
 /// the segment cap ([`WITNESS_SEGMENT_CAP`]'s doc has the witness).
+// work-bound: unsettled — as `WITNESS_SEGMENT_CAP`: the touches of a rest's cells are recorded, and no face pair (work/scalar/a-rest-whose-area-is-not-read-finishes-with-no-finding)
 pub const WITNESS_CELL_CAP: usize = 4096;
 
 /// **The completion of the witness schedule**: the cell centres of the
@@ -3645,7 +3679,7 @@ fn point_in_polygon<T: Decide>(
 ) -> Result<PolyContainment, ChartRegionError> {
     let escalate = ChartRegionError::Escalated;
 
-    if ray_walk::on_boundary(poly, q, &ROWS, band).map_err(escalate)? {
+    if ray_walk::on_boundary(ChartRegionRead::OnBoundary, poly, q, &ROWS, band).map_err(escalate)? {
         return Ok(PolyContainment::OnBoundary);
     }
     let side = ray_walk::walk(

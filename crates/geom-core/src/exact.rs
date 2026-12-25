@@ -663,6 +663,7 @@ fn sin_past_f64<S: crate::Real>(
 ) -> (Expansion, S) {
     // The first term left out is under `α·(α²)¹⁷/35!`: `2⁻¹¹⁰·α` at a
     // right angle.
+    // work-bound: unspendable — every term is summed, and the first left out is below the result's last place
     const TERMS: u16 = 16;
     let square = Expansion::product(alpha, alpha);
     let square_s = lift(&square);
@@ -750,6 +751,24 @@ pub(crate) fn cone_foot<S: crate::Real>(
         height,
         offset: numer / (k2.powi(2) * (rho * cos_a + height.abs() * sin_a)),
     })
+}
+
+/// **The exact standing of `at` off the sphere of radius `r` about
+/// `o`, squared**: `|at − o|² − r²`, nothing rounded, so `o` may stand
+/// anywhere from `at` ([`crate::Real::sphere_offset`] reads it). `None`
+/// where the expansion is not finite; a caller keeps every nonzero input
+/// within `2^±100`, so no product leaves the normal range.
+#[must_use]
+pub fn sphere_offset(at: [f64; 3], o: [f64; 3], r: f64) -> Option<Expansion> {
+    let mut stand = Expansion::product(r, r).negated();
+    for i in 0..3 {
+        let (w, e) = two_sum(at[i], -o[i]);
+        let mut wi = Expansion::default();
+        wi.add(e);
+        wi.add(w);
+        stand.add_expansion(&wi.times(&wi));
+    }
+    stand.is_finite().then_some(stand)
 }
 
 /// **What a circle about an axis stands off a torus about it by, exactly**:

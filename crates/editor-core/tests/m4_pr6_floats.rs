@@ -75,6 +75,7 @@ fn round_trip(value: f64) -> ProfileDoc {
                 node: Box::new(Node::Extrude {
                     profile: doc.ids()[0].into(),
                     distance,
+                    slide: editor_core::straight(),
                 }),
                 fresh: Vec::new(),
             },
@@ -106,7 +107,10 @@ fn check_all_slots(value: f64) {
     let written = |var: editor_core::VarId| {
         doc.written(&editor_core::Expr::var(var, editor_core::Dimension::Length))
     };
-    let Some(Node::Extrude { profile, distance }) = doc.node(doc.ids()[1]) else {
+    let Some(Node::Extrude {
+        profile, distance, ..
+    }) = doc.node(doc.ids()[1])
+    else {
         panic!("extrude lost");
     };
     let mut bits = Vec::new();

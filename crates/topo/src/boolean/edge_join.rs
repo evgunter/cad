@@ -1415,37 +1415,8 @@ pub(super) fn join_stage<T: Decide + crate::props::AtRestPolicy>(
             desc.substitute((Cell::Vertex(v), Cell::Edge(j.kept)))?;
         }
     }
-    record_killed_lineage(lineage, split_from, joined.iter().map(|j| j.gone));
+    crate::lineage::record_killed_lineage(lineage, split_from, joined.iter().map(|j| j.gone));
     Ok((joined, zeros))
-}
-
-/// Each edge of `body` with a `SplitEdge` record → the edge it was
-/// split from: the records as they stand, taken before a kill (a merge's
-/// or a join's) drops the killed edges' ([`record_killed_lineage`]).
-pub(crate) fn split_records<T: Real>(body: &Body<T>) -> BTreeMap<EdgeKey, EdgeKey> {
-    body.edges()
-        .filter_map(|(e, _)| Some((e, body.split_parent(e)?)))
-        .collect()
-}
-
-/// Writes into `lineage` each of the `killed` edges that held a record
-/// in `split_from` ([`split_records`], taken before the kills), with the
-/// edge it was split from. An edge recorded twice names one parent: a
-/// body holds one record per edge.
-pub(crate) fn record_killed_lineage(
-    lineage: &mut BTreeMap<EdgeKey, EdgeKey>,
-    split_from: &BTreeMap<EdgeKey, EdgeKey>,
-    killed: impl IntoIterator<Item = EdgeKey>,
-) {
-    for gone in killed {
-        if let Some(&from) = split_from.get(&gone) {
-            let earlier = lineage.insert(gone, from);
-            debug_assert!(
-                earlier.is_none_or(|e| e == from),
-                "{gone:?} recorded with two parents ({earlier:?}, {from:?})"
-            );
-        }
-    }
 }
 
 /// **Why the join refused**, as a door that is not the boolean carries
@@ -1770,7 +1741,7 @@ fn carried_far<T: Decide>(
         return None;
     };
     let past = if backward { tw - gx } else { gx - tw };
-    let pick = geom_core::k_stats::choose(EdgeJoinRead::CarriedFar, Margin::of(past), "F39");
+    let pick = geom_core::k_stats::respell(EdgeJoinRead::CarriedFar, Margin::of(past), "F39");
     matches!(pick, geom_core::k_stats::Pick::Positive).then_some(gx)
 }
 
@@ -4744,6 +4715,41 @@ mod spline_face {
             }
         }
         assert_eq!(on_plus.len(), 2, "the wall on each side of the edge");
+    }
+
+    /// **A vertex on a closed wall's smooth seam joins**: the rim across the
+    /// seam of a straight closed wall, split on the seam, reads the wall's
+    /// one normal there from both its edges, square to the end it bounds.
+    /// The joined rim runs past the seam as the one split did, and the body
+    /// finishes.
+    #[test]
+    fn a_vertex_on_a_smooth_seam_of_the_wall_joins() {
+        use crate::test_support_closed_wall::{barrel_solid, straight_barrel};
+        let tol = Tol::witness();
+        let mut body = barrel_solid(&straight_barrel(), (0.2, 0.7), tol);
+        let rim = body
+            .edges()
+            .map(|(e, _)| e)
+            .find(|&e| {
+                let (t0, t1) = body.edge(e).unwrap().certified().unwrap().params();
+                t0 < 1.0 && 1.0 < t1
+            })
+            .expect("a rim across the seam");
+        let edges = body.edges().count();
+        // Stated as the booleans state it, its faces' intersection.
+        let band = Band::linear(tol).unwrap();
+        super::super::describe_edges(&mut body, [rim], &[], band, tol)
+            .unwrap_or_else(|e| panic!("the rim is described: {e:?}"));
+        let w = body.split_edge(rim, 1.0, tol).unwrap().vertex;
+        let p = body.get_point(body.get_vertex(w).unwrap().point).unwrap();
+        assert!((p.x - 1.0).abs() < 1e-15 && p.y.abs() < 1e-15, "{p:?}");
+        let split = (body, w);
+        assert_eq!(says(&split), Says::Joins);
+        let mut body = split.0;
+        let joined = body.join_edges(band, tol).expect("the join");
+        assert_eq!(joined.len(), 1);
+        let whole = crate::test_support::finished("the joined wall", body, tol);
+        assert_eq!(whole.edges().count(), edges);
     }
 
     /// The wall holds one of the two edges and curls away under the other,

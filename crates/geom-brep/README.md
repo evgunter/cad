@@ -83,11 +83,8 @@ needs proof. What is certified is that it lies on each surface within ε,
 by its image there, at every parameter of the edge. Whether the two walls
 cross or touch along it is no part of that (DESIGN `[edges]`). C7 reads
 that about the edge, and does not compare the walls' own copies of it
-with each other. *Not yet* for an arc rim of two walls: C7 reads it off
-their copies, which have to be one row number for number
-([row](../../work/boxfinish/an-arc-rim-of-two-walls-is-read-off-their-copies-and-not-the-edge.md)).
-A row that reaches a cone's apex refuses. *Not yet*: a row whose walls
-are not decided to do one or the other refuses too
+with each other. A row that reaches a cone's apex refuses. *Not yet*: a
+row whose walls are not decided to do one or the other refuses too
 (`work/restfront/a-joint-a-hair-off-tangent-refuses-the-body.md`).
 
 A spline wall's row that is within ε of the partner, on whichever side of
@@ -409,9 +406,16 @@ arcs meet.
   escalates.
 - **What the boolean's *interior-loop guard* asks is about the two
   faces**: whether a closed loop of the section can lie inside both. So
-  it asks that first, and where the answer is no, a graze or a tangency
-  of the two surfaces elsewhere is nothing to it. Otherwise it reads the
-  whole section, with its refusals.
+  a graze or a tangency of the two surfaces that is not on both faces is
+  no reason to refuse. Today's means are a reading of the two faces and
+  one of the whole section, with its refusals, and either one clears the
+  pair. Their order is for cost alone: with a spline face the two faces
+  are asked first, and of two implicit faces the section is read first,
+  and the faces are asked before it is marched and where it refuses.
+  *Not yet*: such a graze still refuses where the reading of the faces
+  does not see an end of a face, or cannot settle the pair
+  ([the ends](../../work/sectarms/the-two-faces-reading-leaves-some-ends-of-a-face-unread.md),
+  [two donuts](../../work/secttorus/two-donuts-in-general-pose-stop-at-the-interior-loop-guard.md)).
   - A component that reaches the edge of a spline's rectangle is not
     inside the face, where each side that it reaches is an edge of the
     face.
@@ -429,6 +433,12 @@ arcs meet.
     for it.
   - Surfaces that coincide are clear only where all of the wall is set
     aside.
+  - A cylinder, cone, sphere or torus face is read as a wall too, over
+    the rectangle of its surface's chart that holds it, against the other
+    face's ends. Two such faces are read with nothing set aside at an
+    end, only past one, so no loop is left to an edge's reading. A side
+    of the rectangle that is a seam, a pole or an apex is no edge of the
+    face, and a loop may cross it.
 
 *Nodes.* A **node** is a point where the section crosses itself. There
 one surface's residual, read along the other surface, has a critical
@@ -443,7 +453,13 @@ a plane along a cone's side meets it in that line.
 - The tube of limb 3 cannot reach a node, since the angle there is zero.
   So the arc is carried up to a small box round the node, and that box
   is proved to hold the one node and no other tangency. How big the box
-  is, and how it is found, is today's means (`ssi/{node,crossing}.rs`).
+  is, and how it is found, is today's means (`ssi/{node,crossing}.rs`):
+  between two analytic surfaces, the zero of the pair's tangency system
+  that the Krawczyk operator proves alone in the box, read for a cone or a
+  torus against a cone, a cylinder, a sphere or a torus. *Not yet*: no
+  section of a torus is marched to such a node, so one that crosses itself
+  refuses at the pose
+  (`work/ssiedge/no-march-ends-at-a-toruss-crossing-tangency.md`).
 - A cone's apex on another surface is a node or a touch by the same
   rule, read from the cone's own form. *Not yet*: a crossing tangency of
   a cone and a sphere refuses
@@ -472,6 +488,9 @@ it, and answers where they meet.
   says so. *Not yet*: of two conics the second's ends are the feet of the
   first's, and can fall short of clear
   ([row](../../work/ovoid/of-two-conics-the-seconds-arc-about-a-touch-is-the-feet-of-the-firsts.md)).
+  *Not yet*: where a span ends within the arc, the meeting is one at that
+  end, and gives neither the arc nor whether the two are tangent there
+  ([row](../../work/atrest/an-edge-that-stops-inside-a-kisss-arc-reads-shared-material.md)).
 - **The ends come first**, each read against the other span.
 - **The table is given points and no topology.** Two edges that share a
   vertex are found to meet there because their ends do. A caller that
@@ -544,6 +563,15 @@ The fourth has one question and one answer, for every reader:
   each with its reason. So a problem in one place does not hide an
   answer in another. A window refuses the reading unless it is certified
   to lie outside the face.
+- **How a span was cut is no fact about it** (`[verdicts.consumers]`), so
+  an answer leaves nothing on the record of the cuts that found it. A
+  window holds what was left undecided on the way to it, and an answer
+  that rests on the window puts that on the record. A refusal does. So
+  does a side read past the window, since a member of the box may turn
+  inside it, unless the window shows that the curve keeps to that side
+  there. An answer from short of the window does not. *Not
+  yet* in the ring composite's walk
+  (`work/boxfinish/a-ring-composites-walk-leaves-its-cuts-on-the-record.md`).
 - **The end rule: an end owns what is joined to it.** A root that is
   linked to one end of the span by a run that is certainly on the
   surface all along is that end's meeting, however far off it was found.
@@ -553,10 +581,12 @@ The fourth has one question and one answer, for every reader:
 - **An end in the band's gap owns no meeting.** An end the band reads in
   its gap, neither on the other object nor decided off it, owns no
   meeting: it is owed a meeting that holds it or lies within the band's
-  escalation width of it, and otherwise escalates on its own reading. A
+  escalation width of it, and otherwise escalates on its own reading,
+  and the refusal names the end (`CrossWhy::End`). A
   run with a point in the gap, an end included, or whose certificate did
   not finish, joins neither way, and a root whose place turns on such a
-  run escalates over it.
+  run escalates over it, naming the end where the reading it quotes is
+  the end's own point (`RootGap::End`).
 - **A root is solved or proposed.** A closed form gives a root that
   later work may differentiate. A search gives a proposal: a candidate,
   and the bracket that it is proved to lie in. Where it stands on its
@@ -721,10 +751,6 @@ reader.
   of it has its class from the stations and the turn bound alone, so a
   smooth join there goes unread
   (`work/embedsmooth/a-face-that-stores-no-image-of-the-edge-has-its-smooth-join-unread.md`).
-  *Not yet*: over the whole of an arc rim two walls are
-  read off their own copies of it, which have to be one row number for
-  number
-  (`work/boxfinish/an-arc-rim-of-two-walls-is-read-off-their-copies-and-not-the-edge.md`).
   *Not yet*: the turn
   bound, the last of the methods below, carries the sign of the stored
   charts' normals between the stations
@@ -782,11 +808,12 @@ reader.
 - **The method is chosen by the geometry**, and never by the class that
   the stations suggest. The methods are today's means: a trigonometric
   polynomial along a line or conic, a polynomial per knot span along a
-  spline carrier, a B-spline along a row of spline charts (an iso line
-  or an arc rim), and the turn bound for any crease these do not decide
-  (`contact`, `ssi::row_crossing`, `edge_wedge`'s `WedgeWalk`). A spline
-  carrier is a fit, on its faces within its tolerance and not by
-  construction, so along one only a crease is read and never a tangency.
+  spline carrier, a polynomial between breakpoints along a row of spline
+  charts (an iso line, or an arc rim in the half-angle of its circle), and
+  the turn bound for any crease these do not decide (`contact`,
+  `ssi::row_crossing`, `edge_wedge`'s `WedgeWalk`). A spline carrier is a fit,
+  on its faces within its tolerance and not by construction, so along one
+  only a crease is read and never a tangency.
   A span is read only once the edge is decided to run along it and each
   spline chart to leave it, past the band; a sine that is exactly zero
   is then conceded as it stands.
@@ -973,6 +1000,9 @@ numbers are cited from code.
    exactly, or whose seam's two rows differ in weight, which refuses
    `QuadratureUnsupported`
    (`work/quad/a-rational-wall-whose-knots-round-a-lap-on-has-no-volume-across-its-seam.md`).
+   *Not yet*: a rational wall whose degrees and spans ask more than about
+   ten seconds of work, which refuses `WallCostly`
+   (`work/quad/a-rational-wall-past-ten-seconds-of-work-refuses-for-its-cost.md`).
    A boundary over more than sixteen laps refuses too, as no face's.
 8. **Linear algebra** is the kernel's own, with a fixed order of
    elimination (`geom-core/src/linalg`), since the result has to repeat
@@ -1086,11 +1116,12 @@ span, and each vertex's one stored point.
   as a pad. A form may carry the boundary to the surface other than by
   its feet if it reads the strip of its own carrying and that carrying
   is never more oblique than 45° to the normal: the two then differ only
-  at second order. *Not yet* (the sphere's row joins when PR 10193 lands): the
+  at second order. *Not yet*: the
   plane (`work/nearpoint/a-planar-face-off-its-plane-reads-no-strip.md`),
   the cylinder (`work/nearpoint/a-cylinder-face-off-its-surface-reads-no-strip.md`),
-  the cone (`work/nearpoint/a-cone-face-off-its-surface-reads-its-slant-without-a-strip.md`)
-  and the torus (`work/nearpoint/a-torus-face-off-its-surface-reads-each-loop-without-a-strip.md`).
+  the cone (`work/nearpoint/a-cone-face-off-its-surface-reads-its-slant-without-a-strip.md`),
+  the torus (`work/nearpoint/a-torus-face-off-its-surface-reads-each-loop-without-a-strip.md`)
+  and the sphere (`work/nearpoint/a-sphere-face-whose-boundary-stands-off-its-sphere-has-two-readings.md`).
 - **`[geom-brep.face-anchored.datum]` Coincidence moves the datum to the
   face.** Two records of one cylinder can have origins far apart on the
   axis. `extent::anchored_at` slides a datum, along the freedom that its
@@ -1292,12 +1323,10 @@ document stores its recipe, and an import derives its own. This is the
 rule for faces and for edges alike. A scalar with no fitting lane
 refuses `ApproxLaneUnsupported`.
 
-- *Not yet*: a section edge does not read the proof its curve was found
-  with where one of the surfaces is a cone
-  (`work/sect/a-marched-sections-edge-on-a-cone-is-proved-again.md`) or a
-  spline wall
-  (`work/sect/a-chord-on-a-spline-wall-holds-its-own-cut-net-and-is-proved-again.md`).
-  It is proved again.
+- *Not yet*: an edge between a cone and another analytic surface does not
+  read the proof its curve was found with
+  (`work/sect/a-marched-sections-edge-on-a-cone-is-proved-again.md`). It
+  is proved again.
 
 **O6 — The area of a spline or fitted wall is as tight as a fixed grid
 makes it.** The enclosure is sound, and no tolerance drives its width.
@@ -1347,8 +1376,8 @@ tight as the tighter of the two (`line_through`; `topo::straight_edge` holds
 the planes' side). Neither is chosen over the other, no carrier is built from
 it, and at a point scalar the line is the chord alone.
 
-*Not yet*: some readers still draw the bare chord or read the stored carrier
-(`work/boxfinish/a-straight-edge-is-read-on-its-bare-chord-outside-its-door.md`).
+*Not yet*: three readers still take the stored line
+(`work/boxfinish/three-readers-take-a-straight-edges-stored-line-beside-its-course.md`).
 
 **The margin of a crossing is the angle** between the normals. Where
 they are independent, the implicit function theorem makes the section

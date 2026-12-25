@@ -2,11 +2,12 @@
 id: projected-hull-bounds-are-operands-of-t-arithmetic
 kind: issue
 title: The projected and spline-incidence hull bounds enter T arithmetic as operands, not as a decision's allowance
-status: open
+status: closed
 opened: 2026-11-20
 priority: P2
 cost: M
-design: true
+closed: 2026-12-25
+pr: 10923
 ---
 
 **What is `PcurveCertificate::envelope`, a bound or a measured value?** On
@@ -179,3 +180,73 @@ by their thin levers, `1e-12 ≤ ε ≤ 1e-5`, both loci):
 A refused nappe could be told as metres off by the first cause, until its
 reading took the least of three bounds:
 `work/oneround/a-nappe-parts-bound-beside-its-apex-is-its-form-over-its-least-lever.md`.
+
+## Weighed, 2026-12-24: the envelope is a bound, on every lane
+
+`PcurveCertificate::envelope` becomes an `f64`: the end that was decided. Its
+arithmetic runs at the run's scalar, in `Held<T>` where a hull bound takes part
+([the lever row](lever-arms-read-as-f64-bounds-still-enter-lever-t.md) builds
+the type), and not at `Interval`: over a parameter box a lane computes at the
+pair (DESIGN `[scalars]`, PR 8421). Measured at `Sym<Interval>` over a box:
+`d = |stored − twin|` is as wide as the box by the plain bracket and zero through
+the read door, and with the bounds as readable numbers check 4 certifies up to a
+box of 1e-1 where today it refuses from 1e-4. An envelope passes or is open, and
+never fails ([the row](an-upper-bound-past-the-band-is-told-as-a-definite-refusal.md)).
+
+Waits on both.
+
+## Group 3 is built, 2026-12-25
+
+`PcurveCertificate::envelope` is an `f64` on every lane. A term that a
+hull bound goes into is computed in `Held<T>`, and one that no bound goes
+into at `T`; the total is decided through `Margin::held`, and the record
+holds an upper end of what was decided, no more than the band's zero. The six marks in `projected.rs` and
+the one in `fitted_lane` are gone, so no site of this row is left. One new
+re-entry is owed to a row of its own,
+`a-measured-chart-window-is-widened-at-t-by-an-f64-bound`.
+
+**`projected_envelope` is reached at a dual**, by a circle's and a line's
+image through the pair's door on the value channel, so it is not bounded
+`T: Certifies` as the unit's brief asked. A dual meets no false tangent
+there: a hull's bound never becomes a `T`.
+
+### Check 4 at `Sym<Interval>` over a box of width `w`
+
+The quarter and the bulge of `by_turn_rows`, at the band `1e-3 / 1e-2`.
+At rest the quarter's envelope is `2.794e-4` and the bulge's `4.847e-5`.
+*Before* is `38d2e339d`, which has neither this change nor
+`a-bound-answers-the-side-it-bounds`.
+
+| what moves by `w` | `w` | before: quarter, bulge | now: quarter, bulge |
+| --- | --- | --- | --- |
+| the carrier, along the chart's axis | `1e-6` | `2.804e-4`, `4.947e-5` | at rest's, to `1e-9` of it |
+| | `1e-5` | `2.894e-4`, `5.847e-5` | the same |
+| | `1e-4` | `3.794e-4`, `1.485e-4` | the same |
+| | `1e-3`, `1e-2`, `1e-1` | undecided | the same |
+| the carrier and the chart together, across the axis | `1e-6` | `2.814e-4`, `5.046e-5` | `2.80e-4`, `4.95e-5` |
+| | `1e-5` | `2.989e-4`, `6.837e-5` | `2.89e-4`, `5.84e-5` |
+| | `1e-4` | `4.741e-4`, `2.475e-4` | `3.74e-4`, `1.47e-4` |
+| | `1e-3` | undecided, and told as final | undecided, and a split may settle it |
+| | `1e-2`, `1e-1` | `ResidualExceeded` | undecided, and a split may settle it |
+| | `0.5`, `0.6`, `1`, `4` | `ResidualExceeded` | the same |
+
+The first block is the case that the design's probe measured, and
+`a_record_holds_the_end_its_check_decided_on` holds it. In the second the
+width is the hull's own: `projected_hull_lane` reads a control's plain
+bracket before check 4 has a term to compute.
+`a_pair_translated_over_a_box_is_never_refused_as_a_miss` holds its last
+lines to `1e-1`, by the two changes together. From `0.6` a part's floor, the
+chart's radius less the hull's own width, is below zero:
+`a_pair_over_a_box_wider_than_its_chart_is_never_refused_as_a_miss` holds that
+it is undecided there too (`Margin::lower_bound`), and not a miss.
+
+## Closed by PR 10923 (2026-12-25)
+
+No hull bound is an operand of `T` arithmetic: a term that one goes into is
+computed in `Held<T>`, the total is decided as an upper bound, and
+`PcurveCertificate::envelope` is an `f64` on every lane. All eight markers are
+gone. The one re-entry that this made is
+[a row of its own](a-measured-chart-window-is-widened-at-t-by-an-f64-bound.md),
+and a closed form's sectors and levers, which still refuse where a floor formed
+at `T` is below zero, are on
+[the row of a margin less a bound](a-margin-less-a-bound-answers-the-side-the-bound-does-not-show.md).

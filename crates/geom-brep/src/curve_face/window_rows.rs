@@ -473,7 +473,7 @@ fn a_walk_with_a_window_skips_its_parity_check() {
     assert_eq!(got.roots.len(), 1, "one root decided: {:?}", got.roots);
     assert!((got.roots[0] + FRAC_PI_3).abs() < 1e-9, "{:?}", got.roots);
     assert_eq!(got.refused.len(), 1, "one window: {:?}", got.refused);
-    let (lo, hi) = got.refused[0].0;
+    let (lo, hi) = got.refused[0].window;
     assert!(
         lo <= FRAC_PI_3 && FRAC_PI_3 <= hi,
         "the window {:?} holds π/3",
@@ -528,7 +528,8 @@ fn a_refused_root_slack_is_a_window_over_the_slack() {
         .unwrap_or_else(|r| panic!("the walk read past its refusals: {r:?}"));
     assert!(got.roots.is_empty(), "no root certified: {:?}", got.roots);
     assert_eq!(got.refused.len(), 2, "two windows: {:?}", got.refused);
-    for (want, &((lo, hi), _, _)) in [-FRAC_PI_3, FRAC_PI_3].iter().zip(&got.refused) {
+    for (want, refused) in [-FRAC_PI_3, FRAC_PI_3].iter().zip(&got.refused) {
+        let (lo, hi) = refused.window;
         assert!(
             lo <= *want - 1e-6 && *want + 1e-6 <= hi,
             "the window {:?} holds {want} and its slack",
@@ -848,6 +849,30 @@ fn a_window_astride_an_end_over_a_box_stays_at_that_end() {
     }
 }
 
+/// **A window of no width stays where it is**: a stretch whose ends are one
+/// number, inside the span, is held as it stands. Red where a window is
+/// told to stand past an end by its width: at `f64` the patch walk's
+/// stretch on a chart's vertical side is one number, and moved to the
+/// span's stop it lost the crossing there in silence
+/// (`work/splice/a-point-on-a-round-lofts-axis-read-outside-it.md`).
+#[test]
+fn a_window_of_no_width_inside_the_span_stays_where_it_is() {
+    let c = Curve3::circle(
+        Point3::origin(),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
+    );
+    let span = Span::new(&c, (0.7, 3.0));
+    for at in [0.75, 1.0, 2.9] {
+        assert_eq!(
+            super::on_span(&span, (at, at), band(1e-9)),
+            vec![(at, at)],
+            "at {at}"
+        );
+    }
+}
+
 /// **A window held to a span keeps every root that it holds on it**, at
 /// each member of a box and over the box: the part of the window on the
 /// span, or the reach of the end it stands past by a gap in band. It lies
@@ -1018,7 +1043,8 @@ fn a_meeting_inside_a_window_is_taken_into_it() {
         vec![meeting(0.5), meeting(edge), meeting(0.9)],
         vec![window],
         b,
-    );
+    )
+    .map_err(super::cross::Unrested::rests);
     let Err(r) = got else {
         panic!("a window stands: {got:?}")
     };

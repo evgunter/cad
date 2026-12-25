@@ -15,9 +15,13 @@ leaves the newlines it spanned), writes each string as `""` — followed
 by the newlines it spanned when `literal_newlines` — and each char
 literal as `' '`. `blank(text)` writes every character of every span
 but a newline as a space, so an offset still names its line and column.
+`matching(text, at)` is where the bracket opened at `at` closes, and
+`records(path, rows)` a file's code lines as `site_markers.py` reads them.
+`whole_word(name)` is a regex for a name that starts a word.
 
-The scan jumps from one place a span can open to the next rather than
-walking every character.
+The scan takes one token a match: the code up to the next place a span
+can open is stepped over together with that span, so no character is
+looked at from Python.
 
 `python3 rust_strip.py --selftest` checks both views against a table;
 `scripts/run-gates.sh --selftest` runs it.
@@ -25,29 +29,59 @@ walking every character.
 import re
 import sys
 
-_NEXT = re.compile(
-    r"""//|/\*"""
-    r"""|(?<!\w)[bc]?r(#*)\""""
-    r"""|(?<!\w)[bc]"|\""""
-    r"""|'(?:\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F]+\}|.)|[^'\\\n])'"""
+# One match steps over the code before a token and takes the token, whole
+# where a pattern can hold it: a line comment (1), a string no prefix or
+# `#` could make raw (3), a char literal (5). The rest are only opened: a
+# block comment (2), any other quote (4), and a lone `'` or `/`, which is
+# code.
+_TOKEN = re.compile(
+    r"""[^"'/]*+(?:"""
+    r"""(//[^\n]*+)|(/\*)"""
+    r"""|(?<![r#])("[^"\\]*+(?:\\(?s:.)[^"\\]*+)*+")|(")"""
+    r"""|('(?:\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F]+\}|.)|[^'\\\n])')"""
+    r"""|['/]|\Z)"""
 )
 _COMMENT = re.compile(r"/\*|\*/")
-_STRING_END = re.compile(r'\\.|"', re.S)
-_NOT_NEWLINE = re.compile(r"[^\n]")
+_STRING_REST = re.compile(r'[^"\\]*+(?:\\(?s:.)[^"\\]*+)*+"')
+_NOT_NEWLINE = re.compile(r"[^\n]+")
+
+
+def _wordish(text, k):
+    return k >= 0 and (text[k].isalnum() or text[k] == "_")
+
+
+def _string_start(text, q, low):
+    """`(start, hashes)` of the string whose quote is at `q`: where its
+    prefix starts, not before `low`, and the `#`s of a raw one, None for
+    one with escapes."""
+    r = q - 1
+    while r >= low and text[r] == "#":
+        r -= 1
+    if r >= low and text[r] == "r":
+        k = r - 1 if r > low and text[r - 1] in "bc" else r
+        if not _wordish(text, k - 1):
+            return k, text[r + 1:q]
+    k = q - 1
+    if k >= low and text[k] in "bc" and not _wordish(text, k - 1):
+        return k, None
+    return q, None
 
 
 def spans(text):
-    i, n = 0, len(text)
-    while True:
-        m = _NEXT.search(text, i)
-        if not m:
-            return
-        k, tok = m.start(), m.group()
-        if tok == "//":
-            j = text.find("\n", k)
-            j, kind = (n if j < 0 else j), "line"
-        elif tok == "/*":
-            depth, j = 1, k + 2
+    i, n, token = 0, len(text), _TOKEN.match
+    while i < n:
+        m = token(text, i)
+        which = m.lastindex
+        if which is None:
+            i = m.end()
+            continue
+        k, j = m.span(which)
+        if which == 1:
+            kind = "line"
+        elif which == 5:
+            kind = "char"
+        elif which == 2:
+            depth, kind = 1, "block"
             while depth:
                 t = _COMMENT.search(text, j)
                 if not t:
@@ -55,18 +89,19 @@ def spans(text):
                     break
                 depth += 1 if t.group() == "/*" else -1
                 j = t.end()
-            kind = "block"
-        elif tok.startswith("'"):
-            j, kind = m.end(), "char"
-        elif m.group(1) is not None:
-            close = '"' + m.group(1)
-            j = text.find(close, m.end())
-            j, kind = (n if j < 0 else j + len(close)), "string"
         else:
-            t = _STRING_END.search(text, m.end())
-            while t and t.group() != '"':
-                t = _STRING_END.search(text, t.end())
-            j, kind = (t.end() if t else n), "string"
+            kind = "string"
+            if which == 3 and text[k - 1:k] not in ("b", "c"):
+                hashes = None
+            else:
+                low, q = i, k
+                k, hashes = _string_start(text, q, low)
+                if hashes is not None:
+                    j = text.find('"' + hashes, q + 1)
+                    j = n if j < 0 else j + 1 + len(hashes)
+                elif which == 4:
+                    t = _STRING_REST.match(text, q + 1)
+                    j = t.end() if t else n
         yield kind, k, j
         i = j
 
@@ -78,7 +113,9 @@ def strip(text, literal_newlines):
         if kind == "block":
             out.append("\n" * text.count("\n", k, j))
         elif kind == "string":
-            out.append('""' + ("\n" * text.count("\n", k, j) if literal_newlines else ""))
+            out.append('""')
+            if literal_newlines:
+                out.append("\n" * text.count("\n", k, j))
         elif kind == "char":
             out.append("' '")
         i = j
@@ -86,14 +123,53 @@ def strip(text, literal_newlines):
     return "".join(out)
 
 
+def _spaces(m):
+    return " " * (m.end() - m.start())
+
+
 def blank(text):
     out, i = [], 0
-    for _, k, j in spans(text):
+    for kind, k, j in spans(text):
         out.append(text[i:k])
-        out.append(_NOT_NEWLINE.sub(" ", text[k:j]))
+        if kind == "line" or text.find("\n", k, j) < 0:
+            out.append(" " * (j - k))
+        else:
+            out.append(_NOT_NEWLINE.sub(_spaces, text[k:j]))
         i = j
     out.append(text[i:])
     return "".join(out)
+
+
+def records(path, rows):
+    """`path:line:code` for each of a file's `rows` that holds code: the
+    LINES `site_markers.py` reads, which asks only for the files a site
+    stands in."""
+    return "".join(f"{path}:{n}:{row}\n" for n, row in enumerate(rows, 1) if row and not row.isspace())
+
+
+def whole_word(name):
+    """A regex for `name`, a word or a path, that starts a word. The name
+    is found first and its start tested after (`fn(?<!\\wfn)` is `\\bfn`),
+    so a search jumps from one to the next where a leading `\\b` stops at
+    every character."""
+    return name + r"(?<!\w" + name + ")"
+
+
+_BRACKETS = {pair: re.compile(f"[{re.escape(pair)}]") for pair in ("{}", "()", "[]", "<>")}
+
+
+def matching(text, at, open_ch="{", close_ch="}"):
+    """Where the bracket opened at `at` closes, in text whose literals
+    are gone; the text's last index where it never does."""
+    depth = 0
+    for m in _BRACKETS[open_ch + close_ch].finditer(text, at):
+        if m.group() == open_ch:
+            depth += 1
+        else:
+            depth -= 1
+            if depth == 0:
+                return m.start()
+    return len(text) - 1
 
 
 # (text, strip(text, False), strip(text, True) where it differs). Each
@@ -135,11 +211,16 @@ def _selftest():
             bad.append(f"blank({text!r}) = {b!r} moved a character or a newline")
         elif list(spans(b)):
             bad.append(f"blank({text!r}) = {b!r} left a span behind")
+    nested = "x { a { b } c { d } } y } z ( ( ) )"
+    for at, pair, w in ((2, "{}", 20), (6, "{}", 10), (28, "()", 34), (30, "()", 32), (0, "[]", len(nested) - 1), (24, "{}", len(nested) - 1)):
+        got = matching(nested, at, *pair)
+        if got != w:
+            bad.append(f"matching({nested!r}, {at}, {pair}) = {got}, wanted {w}")
     for line in bad:
         print(line, file=sys.stderr)
     if bad:
         sys.exit(1)
-    print(f"rust_strip selftest OK: {len(_ROWS)} rows, both views")
+    print(f"rust_strip selftest OK: {len(_ROWS)} rows, both views, and the bracket walk")
 
 
 if __name__ == "__main__":

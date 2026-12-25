@@ -97,7 +97,7 @@ fn chan<T: Decide + Bounds + CertifiedEnclosure>(
 /// lifted point for point (a walk, which does no arithmetic),
 /// carried by `−centre` ([`translated_surface`], [`LoopEdge::carried`]),
 /// and handed to the same closed form the face walk runs
-/// (`super::closed_form_of`), whose flux about the moved origin is the
+/// (`super::carried_closed_form`), whose flux about the moved origin is the
 /// face's flux about `centre`. A plane is taken about `centre` directly
 /// ([`planar_face_about`]), and so is a cylinder, a torus or a spindle sheet
 /// ([`geom_brep::props::curved_face_about`]).
@@ -167,15 +167,8 @@ pub(super) fn closed_form<T: Decide + geom_core::CertifiedBounds>(
     {
         return Ok((read?, true));
     }
-    match moved_by(&surface, &loops, centre) {
-        Some((surface, moved_loops)) => {
-            let moved_held: Vec<Point3<Interval>> =
-                held.iter().map(|&p| moved_point(p, centre)).collect();
-            Ok((
-                super::closed_form_of(&surface, &moved_loops, &moved_held, sense, band)?,
-                true,
-            ))
-        }
+    match super::carried_closed_form(&surface, &loops, &held, sense, band, centre) {
+        Some(read) => Ok((read?, true)),
         None => {
             let about_origin = super::closed_form_of(&surface, &loops, &held, sense, band)?;
             about_centre(about_origin.flux, about_origin.area, Point3::origin())
@@ -833,10 +826,10 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
                 });
             };
             let (t0, t1) = cache.params();
-            let env = iv(cache.certificate().envelope);
+            let env = Interval::point(cache.certificate().envelope);
             let le = certified_edge(le);
             let carrier_length = length_bound(&le)?;
-            ribbon = ribbon + Interval::point(env.mag()) * Interval::point(carrier_length);
+            ribbon = ribbon + env * Interval::point(carrier_length);
             // The lane reads a harmonic image channel by channel, and a
             // projected one through its carrier in the chart's frame. A
             // fitted or focal-section image has neither on an analytic
@@ -1400,7 +1393,7 @@ fn rectangle_patch<T: Decide + Bounds + CertifiedEnclosure>(
         // Metric boundary length bound + the map-residual defect.
         let (t0, t1) = cache.params();
         let len = carrier_metric_length(&le.carrier, t0, t1)?;
-        let envelope = Interval::from_certified(cache.certificate().envelope).mag();
+        let envelope = cache.certificate().envelope;
         perimeter += len;
         boundary_defect += len * envelope;
         envelopes.insert(*he, envelope);
@@ -1984,12 +1977,12 @@ fn carrier_metric_length<T: Decide + Bounds + CertifiedEnclosure>(
 /// envelope, a fit's as a stated net's. A fit's envelope bounds how far
 /// another admissible fit could lie from it (DL5.2), so the chord reads
 /// for every one.
-fn chord_envelope<T: geom_core::CertifiedEnclosure>(cache: &geom_brep::PcurveCache<T>) -> T {
+fn chord_envelope<T: geom_core::CertifiedEnclosure>(cache: &geom_brep::PcurveCache<T>) -> f64 {
     #[cfg(test)]
     if matches!(cache.pcurve(), Pcurve::Fitted(_))
         && crate::fit_mutants::quad_fit_envelope_dropped()
     {
-        return T::zero();
+        return 0.0;
     }
     cache.certificate().envelope
 }
@@ -2116,11 +2109,19 @@ fn unread_loops(why: crate::spline_trim::loops::LoopsUnread) -> PropsError {
             "a spline face's ring lies outside its outer loop — it is no hole in the face"
         }
         L::Unplaced(_) => "a spline face's ring has no decided place inside its outer loop",
-        L::Chain(_) => "a spline face's loop has no reading as one chain in its chart",
-        L::Way(_) => {
-            "which way round a loop of a spline face with a hole runs is not decided — a \
-             loop thinner than the tolerance, or a chart that folds"
+        L::Way(_, crate::spline_trim::SplineSideWhy::NoOneRegion) => {
+            "a loop of a spline face with a hole crosses itself, so it bounds no one region"
         }
+        L::Way(_, crate::spline_trim::SplineSideWhy::RanOut(_)) => {
+            "which way round a loop of a spline face with a hole runs is not decided — its \
+             edges were cut into as many pieces as the reading may take"
+        }
+        L::Way(_, crate::spline_trim::SplineSideWhy::NotFound(_)) => {
+            "which way round a loop of a spline face with a hole runs is not decided — no \
+             point was found that it winds round and that stands farther than the tolerance \
+             from its every edge"
+        }
+        L::Chain(_) | L::Way(..) => "a spline face's loop has no reading as one chain in its chart",
         L::Near(_) => {
             "two loops of a spline face are not shown apart — they cross or touch, or run \
              too close to tell"
@@ -2258,7 +2259,7 @@ fn loop_chords<T: Decide + Bounds + CertifiedEnclosure>(
             b,
             piece,
             forward: le.forward,
-            env: ring(chord_envelope(cache)),
+            env: Interval::point(chord_envelope(cache)),
         });
     }
     // **A joint is one shared vertex, or a step along a collapsed side.**

@@ -210,6 +210,7 @@ fn build_doc(tol: Tol) -> Recipe {
         Box::new(Node::Extrude {
             profile: hub_p.into(),
             distance: len(HUB_H),
+            slide: pncad::document::straight(),
         }),
     );
 
@@ -226,6 +227,7 @@ fn build_doc(tol: Tol) -> Recipe {
         Box::new(Node::Extrude {
             profile: blade_p.into(),
             distance: len(BLADE_H),
+            slide: pncad::document::straight(),
         }),
     );
 
@@ -331,7 +333,7 @@ fn build_doc(tol: Tol) -> Recipe {
         Box::new(Node::Union {
             members: Bodies::Spelled(vec![
                 pncad::document::Spell::One(hub_e.into()),
-                pncad::document::Spell::All(group.into()),
+                pncad::document::Spell::all(group),
             ]),
         }),
     );
@@ -354,10 +356,6 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     let mut doc = r.doc.clone();
     let mut evs: Vec<(i64, Evaluation<f64>, String)> = Vec::new();
     let first = evaluate::<f64>(&doc, None, &cancel, &opts, tol).expect("nothing stops the run");
-    let names_at_first = first
-        .table_at(r.group)
-        .expect("the blade group evaluates")
-        .len();
     evs.push((
         COUNTS[0],
         first,
@@ -410,7 +408,6 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         "the group's names are linear in the count: {names:?} over {COUNTS:?}"
     );
     let name_intercept = names[0] - per_blade_names * usize::try_from(COUNTS[0]).expect("positive");
-    let _ = names_at_first;
 
     // **The volume is additive, exactly** — and only because every
     // count divides the hub's facet count (see [`COUNTS`]). Every
@@ -456,14 +453,12 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         );
     }
 
-    let (_, _, cap_last) = evs.last().expect("three evaluations");
     let recompute_note = evs
         .iter()
         .skip(1)
         .map(|(_, _, c)| c.clone())
         .collect::<Vec<_>>()
         .join("; ");
-    let _ = cap_last;
 
     evs.iter()
         .map(|(n, ev, caption)| {

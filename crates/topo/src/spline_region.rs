@@ -68,11 +68,17 @@ geom_core::decisions! {
     }
 }
 
-/// How many times a kept cell is quartered at most, a backstop behind
-/// the band's own floor ([`Patch::extent`]).
+/// How many times a kept cell is quartered at most. It stands
+/// behind the band's own floor ([`Patch::extent`]): it is met first only
+/// where a cell's bracket does not narrow, or a chart is some `2⁴⁸` half
+/// bands across. Either stop, and [`CELL_VISITS`], leaves the reading
+/// unsettled with no word of which: its callers hold one `None` for a
+/// reading that stopped on no decision in band.
+// work-bound: unsettled — two faces on one carrier that are not shown apart are glued as if they met (`one_carrier::stand`); every other reader refuses (work/scalar/a-reached-cap-picks-whether-two-faces-are-glued-and-how-a-rest-is-recorded)
 const CELL_DEPTH: usize = 48;
 
 /// The kept cells one reading may visit ([`Caps`]).
+// work-bound: unsettled — as `CELL_DEPTH`: two faces not shown apart are glued; every other reader refuses (work/scalar/a-reached-cap-picks-whether-two-faces-are-glued-and-how-a-rest-is-recorded)
 const CELL_VISITS: usize = 1 << 13;
 
 /// The work one reading may do before it stands unsettled: bounds on
@@ -412,6 +418,7 @@ fn carrier_walk<T: Decide<Value = T>>(
 }
 
 /// The cells [`none_within`] may visit before it proves nothing.
+// work-bound: cap — nothing is proved: a point in a solid refuses as `RegionRayExhausted`, and a ray is left to another ray, each of which that answers agrees
 const BALL_VISITS: usize = 1 << 10;
 
 /// **Whether a spline face holds no point within `r` of `c`, nor within

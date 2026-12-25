@@ -54,6 +54,7 @@ Each module's header has its own rules and what it does not do yet.
 | Where a line lying on one or two faces' carriers runs inside them | `line_runs.rs` |
 | Where an edge meets the line or circle that two surfaces are tangent along | `tangent_line.rs` |
 | The extent that two faces' touch is read over | `faces_meet.rs` |
+| What a touch of two edges says of their faces, at any point of its arc | `touch_arc.rs` |
 | The room that a face or an edge can occupy | `cover.rs`, `boxes.rs`, `face_balls.rs`, `face_reach.rs` |
 | A loop in its face's chart | `pcurves/lift.rs` (`Lift`), `joint.rs` (the one decision of a joint), `pcurves_rings.rs` (where a hole lies) |
 | A point against a spline face's edges | `spline_trim.rs`, `chain_parity.rs` |
@@ -323,6 +324,23 @@ the *one-sided cover*:
   own side of the rim, over a window that holds no other root
   (`geom_brep::curve_face::end_root`). Where that cannot be shown it
   refuses `JunctionEndUnread`, and says why.
+- **At a junction that runs all the way round its circle**, between a
+  sphere and a cylinder, the circle parts the two faces: each lies on its
+  own side of the circle's plane, and they share nothing else. So a curved
+  edge of one is read against the circle, and not against the other
+  surface: near the circle the edge is within the band of that surface, so
+  a reading against it decides nothing. The edge touches where it meets the
+  circle, which is at its own ends.
+  *Not yet*: an edge's end is still read by its side of the other surface,
+  so a cut a little off the circle refuses, and a straight edge or a spline
+  is read against that surface whole
+  (`work/boxfinish/an-edges-end-near-a-parting-rim-is-still-read-against-the-surface.md`);
+  so is any edge at a junction on part of a circle, or with a torus
+  (`work/boxfinish/a-junction-with-a-torus-or-on-part-of-a-rim-is-read-off-the-surface.md`).
+- **How an edge leaves a junction's circle** is by the side its own
+  surface is on, at any junction whose glue holds that side: an edge whose
+  end at the vertex is on the circle, and which does not run along it,
+  leaves to that side, and nothing measures how far off it gets.
 - **A touch inside the edge** is read as two curves that meet, the edge
   and the curve its parent was glued tangent along. That holds whether or
   not an end of the edge touches too.
@@ -606,7 +624,16 @@ promises. Here is how each is checked.
   that stopped half way (`JoinableVertexAtRest`,
   `MergeableFacesAtRest`). One that cannot be decided refuses too. The
   period cut of a curved wall stays, and so does a curved run that the
-  merge records as skipped. Two faces on splines are asked what any two
+  merge records as skipped, but for a wrap edge that a cut leaves between
+  two pieces of the face it closed, which the merge glues across on a
+  cylinder or a torus. *Not yet* ([topology.conventions]): a run on a
+  torus whose pieces meet round a vertex inside it, and which would glue
+  into a cap with no vertex on its outline, is left in its pieces, so a
+  ring cut flat across its seam has more faces than the same ring turned.
+  The Boolean cannot yet section such a cap round its middle, and a
+  second cut starts from the edges that stay
+  (`work/secttorus/a-cut-round-a-torus-cap-crosses-no-edge-and-refuses.md`).
+  Two faces on splines are asked what any two
   are: whether one record that one of them wears holds both
   ([coincidence.door]). *Today's means*: one does where the two control
   nets, on one basis up to reversing, swapping or rescaling the
@@ -650,6 +677,14 @@ promises. Here is how each is checked.
   loops say, because a shell that disagrees with itself has no side to
   read. A lamina fails here, and not at tier 2: its *topology* is that
   of a ball made of two halves.
+
+  A volume is a sum beside an enclosure (`MassProperties`). The faces
+  that have a closed form sum at the scalar, with their tangent and their
+  expression, and the faces that a quadrature measures sum as an
+  enclosure. The enclosure is a bound (`crates/geom-core/README.md`,
+  DL5.2), so it never becomes a value of the scalar, and the two meet
+  only in a decision or in a report. The sign is one decision, over both
+  ends of the enclosure at once.
 
 **A finished body** (`AtRestBody`) is a body and its contact records,
 together. So an operation has its operand's records by having the

@@ -4,95 +4,13 @@
 //! vertices and edges, from outside, inside and beside them, at `f64` and
 //! over a box of the body's stations.
 
+use super::super::near_parallel_rows::{MIDDLE, Stations, ell, in_ell};
 use super::*;
 use crate::construction::{MefSite, MevSite};
 use crate::side_reader::AIMED_ROWS;
-use crate::test_support_fixtures::prism_z;
 use geom::Curve3;
 use geom_brep::EdgeCurveSpec;
 use test_utils::fuzz::{self, Rng};
-
-/// The L's stations: its two widths, its two depths and its height.
-type Stations<T> = [T; 5];
-
-/// The middle of the stations' boxes.
-const MIDDLE: Stations<f64> = [1.0, 0.4, 0.5, 1.2, 0.9];
-
-/// The L-shaped prism `[0, w] × [0, d]` less `[v, w] × [e, d]`, `h` tall,
-/// turned: every plane's normal is the middle member's own.
-fn ell<T: Decide + crate::props::AtRestPolicy>(
-    [w, v, e, d, h]: Stations<T>,
-    turn: Turn,
-    tol: Tol,
-) -> Body<T> {
-    let profile = [
-        (0.0, 0.0),
-        (3.0, 0.0),
-        (3.0, 1.0),
-        (1.0, 1.0),
-        (1.0, 2.0),
-        (0.0, 2.0),
-    ];
-    let x_at = |x: f64| {
-        if x == 3.0 {
-            w
-        } else if x == 1.0 {
-            v
-        } else {
-            T::zero()
-        }
-    };
-    let y_at = |y: f64| {
-        if y == 2.0 {
-            d
-        } else if y == 1.0 {
-            e
-        } else {
-            T::zero()
-        }
-    };
-    let vector = |v: Vec3<f64>| {
-        let [x, y, z] = turned(turn, [v.x, v.y, v.z]).map(T::from_f64);
-        Vec3::new(x, y, z)
-    };
-    let twin = prism_z::<f64>(&profile, 0.0, 1.0, tol).body;
-    let mut body = Body::<T>::new();
-    prism_ops(
-        &mut body,
-        &profile,
-        (0.0, 1.0),
-        |x, y, z| {
-            let at = [x_at(x), y_at(y), if z == 1.0 { h } else { T::zero() }];
-            let [x, y, z] = core::array::from_fn(|k| {
-                let [a, b, c] = turn[k].map(T::from_f64);
-                a * at[0] + b * at[1] + c * at[2]
-            });
-            Point3::new(x, y, z)
-        },
-        FaceGeometry::Declined,
-        tol,
-    );
-    for (face, _) in twin.faces() {
-        let Surface::Plane { frame, .. } = *twin.proven_face(face).expect_described() else {
-            panic!("a prism's face is planar");
-        };
-        let corner = body.proven_face(face).edges()[0].ends[0];
-        let origin = *body
-            .get_vertex(corner)
-            .and_then(|v| body.get_point(v.point))
-            .expect("the turned prism shares the twin's keys");
-        let frame = geom::Frame::new(origin, vector(frame.axis()), vector(frame.u_ref()));
-        body.set_face_surface(
-            face,
-            FaceSurface::New {
-                surface: Surface::Plane { frame },
-                sense: geom_brep::FaceSense::ALONG,
-            },
-        )
-        .expect("the face takes its plane");
-    }
-    body
-}
 
 /// The cylinder of `radius` about `z` over `[0, top]`, its wall seamed.
 fn cylinder<T: Decide + crate::props::AtRestPolicy>(radius: T, top: T, tol: Tol) -> Body<T> {
@@ -199,8 +117,14 @@ fn came<T: Decide + crate::props::AtRestPolicy, N: geom_core::decision::Names>(
         })
         .collect();
     let ball = selection_ball(body, sel.faces(), q, band).expect("a ball");
-    let mut crossings =
-        ray_crossings(body, &geos, (ball, d, T::from_f64(start)), band, rows).map_err(text)?;
+    let mut crossings = ray_crossings(
+        body,
+        &RayFaces::every(&geos),
+        (ball, d, T::from_f64(start)),
+        band,
+        rows,
+    )
+    .map_err(text)?;
     if first {
         crossings
             .read_every_place(|at, place| place.read(at, rows, band))
@@ -245,12 +169,22 @@ fn explain(body: &Body<f64>, (q, d): ([f64; 3], [f64; 3]), band: Band) -> String
         .collect();
     let ball = selection_ball(body, sel.faces(), q, band).expect("a ball");
     let whole = point_in_solid_faces(&sel, q, band, Tol::witness());
-    let passes = crate::census::line_passes(body, (q, d, ball.radius() * 2.0), |_, _, _| true)
-        .into_iter()
-        .map(|p| (p.faces, p.gap, p.along, p.reach))
-        .filter(|p| p.1[0] < 100.0 * band.zero())
-        .collect::<Vec<_>>();
-    match ray_crossings(body, &geos, (ball, d, 0.0), band, SCHEDULE_ROWS) {
+    let passes = crate::census::line_passes(
+        body,
+        (q, d, ball.radius() * 2.0),
+        body.edges().map(|(e, _)| e),
+    )
+    .into_iter()
+    .map(|p| (p.faces, p.gap, p.along, p.reach))
+    .filter(|p| p.1[0] < 100.0 * band.zero())
+    .collect::<Vec<_>>();
+    match ray_crossings(
+        body,
+        &RayFaces::every(&geos),
+        (ball, d, 0.0),
+        band,
+        SCHEDULE_ROWS,
+    ) {
         Ok(mut c) => {
             let before = format!("{:#?}", c.all());
             let _ = c.read_every_place(|at, place| place.read(at, SCHEDULE_ROWS, band));
@@ -300,31 +234,6 @@ fn aimed(rng: &mut Rng, at: [f64; 3], beside: [f64; 3], eps: f64) -> ([f64; 3], 
         core::array::from_fn(|k| at[k] + off * side[k] - back * d[k]),
         d,
         back,
-    )
-}
-
-/// `q` against the L: inside, and how far from the nearest face's plane.
-fn in_ell([w, v, e, d, h]: Stations<f64>, turn: Turn, q: [f64; 3]) -> (bool, f64) {
-    let p: [f64; 3] =
-        core::array::from_fn(|k| turn[0][k] * q[0] + turn[1][k] * q[1] + turn[2][k] * q[2]);
-    let inside = p[2] > 0.0
-        && p[2] < h
-        && p[0] > 0.0
-        && p[1] > 0.0
-        && ((p[0] < w && p[1] < e) || (p[0] < v && p[1] < d));
-    let off = [
-        p[0],
-        p[0] - w,
-        p[0] - v,
-        p[1],
-        p[1] - e,
-        p[1] - d,
-        p[2],
-        p[2] - h,
-    ];
-    (
-        inside,
-        off.into_iter().fold(f64::INFINITY, |m, x| m.min(x.abs())),
     )
 }
 

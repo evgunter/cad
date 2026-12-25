@@ -113,6 +113,8 @@ pub(super) enum Posed {
     AxisRadialZ = 8,
     /// [`Real::axis_foot`]'s standing off the cylinder.
     AxisOffset = 9,
+    /// [`Real::sphere_offset`] over `at`, `o` and `r` (seven operands).
+    SphereOffset = 10,
     /// [`Real::cone_foot`]'s offset along the first axis, over `at`,
     /// `by`, `apex`, `k` and `half_angle` (thirteen operands).
     ConeRadialX = 14,
@@ -138,7 +140,7 @@ pub(super) enum Posed {
 
 impl Posed {
     /// Every reading, in the order of their payloads.
-    const ALL: [Self; 17] = [
+    const ALL: [Self; 18] = [
         Self::DifferenceDot,
         Self::HarmonicBelly,
         Self::QuarticDisc,
@@ -148,6 +150,7 @@ impl Posed {
         Self::AxisRadialY,
         Self::AxisRadialZ,
         Self::AxisOffset,
+        Self::SphereOffset,
         Self::ConeRadialX,
         Self::ConeRadialY,
         Self::ConeRadialZ,
@@ -180,6 +183,7 @@ impl Posed {
             | Self::AxisRadialY
             | Self::AxisRadialZ
             | Self::AxisOffset
+            | Self::SphereOffset
             | Self::ConeRadialX
             | Self::ConeRadialY
             | Self::ConeRadialZ
@@ -286,6 +290,9 @@ pub(super) fn number<T: Real>(op: SymOp, payload: u64, x: &[T]) -> Option<T> {
             (Posed::AxisRadialY, _) => foot(x).radial[1],
             (Posed::AxisRadialZ, _) => foot(x).radial[2],
             (Posed::AxisOffset, _) => foot(x).offset,
+            (Posed::SphereOffset, _) => {
+                T::sphere_offset([x[0], x[1], x[2]], [x[3], x[4], x[5]], x[6])
+            }
             (Posed::ConeRadialX, _) => cone_foot(x).radial[0],
             (Posed::ConeRadialY, _) => cone_foot(x).radial[1],
             (Posed::ConeRadialZ, _) => cone_foot(x).radial[2],
@@ -779,6 +786,16 @@ impl<T: Real> Sym<T> {
         }
     }
 
+    /// [`Real::sphere_offset`], a posed reading.
+    pub(super) fn posed_sphere_offset(at: [Self; 3], o: [Self; 3], r: Self) -> Self {
+        let plain = crate::real::plain_sphere_offset(at, o, r);
+        Self::reading(
+            Posed::SphereOffset,
+            plain,
+            &[at[0], at[1], at[2], o[0], o[1], o[2], r],
+        )
+    }
+
     /// [`Real::tube_stand`]: a reading over the plain formula.
     pub(super) fn posed_tube_stand(
         rho: Self,
@@ -981,8 +998,11 @@ impl<T: Decide> Sym<T> {
 /// with its expression's, after the identity test and never in place of
 /// a definite sign or an in-band `Zero` of the value.
 ///
-/// **A bound over a stretch is asked less, and in its own order**, to
-/// the same verdict ([`Decide::hull_bound_within`]).
+/// **A bound over a stretch is asked less**: its number, then its
+/// expression's first-order enclosure, and no proof
+/// ([`Decide::hull_bound_within`]). **So is a pick off the record**: its
+/// number, then the whole read door, and no proof
+/// ([`Asks::Pick`](super::Asks::Pick)).
 ///
 /// **A margin whose number bounds another real than its node's**
 /// ([`NumberOf`]) is read by its number, and past that by the identity
@@ -992,11 +1012,22 @@ impl<T: Decide> Sym<T> {
 /// Everything else is `T::sign_within` verbatim.
 impl<T: Decide> Decide for Sym<T> {
     fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
-        self.decide_noted(super::Asks::Value, against.into())
+        let against = against.into();
+        let asks = if against.asks_a_pick() {
+            super::Asks::Pick
+        } else {
+            super::Asks::Value
+        };
+        self.decide_noted(asks, against)
     }
 
     fn hull_bound_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
         self.decide_noted(super::Asks::HullBound, against.into())
+    }
+
+    fn undecided_between(ends: (f64, f64), against: Against) -> Indeterminate {
+        let undecided = T::undecided_between(ends, against);
+        super::note_undecided_between(ends, T::WITNESS, undecided)
     }
 
     /// The named exception [`Sym::identity_over_free`], the limb identity.

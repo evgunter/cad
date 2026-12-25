@@ -2,7 +2,7 @@
 //! tier 3): a curved face's surface cycles
 //! ([`crate::surface_boundary::surface_cycles`]) each lie on the face's
 //! side of every other, read by the point-in-face doors with their
-//! boundary cut to the other cycles ([`crate::contain::cycle_side`]).
+//! boundary cut to the other cycles ([`crate::contain::CycleSides`]).
 //!
 //! - **What each cycle is read against.** A cycle on a sphere, a cylinder
 //!   or a cone separates its surface, so each is read against each other
@@ -38,7 +38,9 @@
 //!   a ring, one of whose loops winds the chart, has no lift, is open or
 //!   has no edge; one whose chart, or whose loops' images, the trim does
 //!   not read; and a face check 6 refused for its orientation, which is
-//!   reported there.
+//!   reported there. Check 6 refuses a face whose rows do not lift, whose
+//!   chart or images are not read, or whose windings do not sum to zero
+//!   ([`ValidationError::SplineSideUnread`]).
 //! - **What is exempt off one** (validate's not-yet-checked list): a face
 //!   no door reads (an edge of a kind its door does not admit, the doors'
 //!   `admits`), a torus face one of whose cycles has no stored
@@ -49,7 +51,7 @@
 //!   its side and which is reported once. A plane is check 9's nesting
 //!   arm. The vertices read are the body's own, which check 3 holds to
 //!   the face's carrier, so no carrier decision is read here
-//!   ([`crate::contain::cycle_side`]).
+//!   ([`crate::contain::CycleSides`]).
 //!
 //! **An open surface's ends lie off the face** (the same clause) is
 //! decided by check 6: a planar face's loop windings against its outward
@@ -62,7 +64,7 @@ use geom_core::ladder::{Kept, Rung};
 use geom_core::{Band, Decide};
 
 use crate::body::Body;
-use crate::contain::{ContainError, CurvedPlacement, FaceContainment};
+use crate::contain::{ContainError, CurvedPlacement, CycleSides, FaceContainment};
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, LoopKey, VertexKey};
 use crate::loop_side::{EveryVertex, VertexPlaced, inside_at_every_vertex};
 use crate::solid_contain::PointInSolidError;
@@ -117,11 +119,21 @@ pub(crate) fn region_errors<T: geom_brep::ScalarLanes>(
                 .flat_map(|i| (0..n).filter(move |&k| k != i).map(move |k| (i, vec![k])))
                 .collect()
         };
+        if readings.is_empty() {
+            continue;
+        }
+        let Some(region) = door_region(body, face) else {
+            continue; // no door reads the face: exempt
+        };
+        // One cut is read against many cycles, and keeps what it reads of
+        // its edges from one to the next.
+        let mut cuts = std::collections::BTreeMap::new();
         for (i, cut) in readings {
             let Some(other) = first_edge(body, &cycles[cut[0]].0) else {
                 continue; // unreachable: the walk resolved it
             };
-            match read_cycle(body, face, &cycles[i].0, &cut, band) {
+            let cut = cuts.entry(cut).or_insert_with_key(|cut| region.cut(cut));
+            match read_cycle(body, &cycles[i].0, cut, band) {
                 Read::Face | Read::Exempt => {}
                 Read::Off(at) => errors.push(ValidationError::CycleOffFaceSide { face, at, other }),
                 Read::InBand(at, source) => errors.push(ValidationError::CycleSideUndecided {
@@ -219,7 +231,7 @@ fn loops_finding<T: Decide>(
             | P::SplineTrimUnread { .. },
         )
         | L::Chain(_) => return None,
-        L::Way(i) => (None, unread(keys[i])),
+        L::Way(i, _) => (None, unread(keys[i])),
         L::WoundAlike(i) => (
             None,
             ValidationError::RingWoundWithFace {
@@ -353,16 +365,34 @@ enum Read {
     Exempt,
 }
 
-/// **The face's door at `q`, its surface cycles `cut` kept**
-/// ([`crate::contain::cycle_side`]): `Ok(Some(true))` on the face's side
-/// of them, `Ok(Some(false))` off it, `Ok(None)` unplaced. The one mapping
-/// of the door's answer both of tier 3's region readings take: this
+/// **`face`'s region as its door reads it** ([`CycleSides::of`]), to ask at
+/// points ([`door_side`]) with all its cycles kept or cut to some. `None`,
+/// exempt (the module docs): a face no door reads, or a builder's unresolved
+/// key, which tiers 1 and 2 refuse first.
+///
+/// # Panics
+///
+/// On a builder refusal other than that.
+pub(crate) fn door_region<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+) -> Option<CycleSides<T>> {
+    match CycleSides::of(body, face) {
+        Ok(region) => region,
+        Err(ContainError::Curved(PointInSolidError::CorruptFace { .. })) => None,
+        Err(other) => unreachable!("a region's builder answers no {other:?}"),
+    }
+}
+
+/// **The face's door at `q`, the cycles of `region` kept**
+/// ([`CycleSides::side`]): `Ok(Some(true))` on the face's side of them,
+/// `Ok(Some(false))` off it, `Ok(None)` unplaced. The one mapping of the
+/// door's answer both of tier 3's region readings take: this
 /// module's cycles, and a chart singularity's side (`crate::validate`'s
 /// check 6). Unplaced, exempt (the module docs): on a kept cycle by the
-/// door's own boundary reading, a face no door reads, no path settled,
-/// an edge whose carrier's reading cannot cross it, or an arc wound past
-/// a turn (which the doors carry as `CorruptFace`, as they carry a
-/// builder's unresolved key, which tiers 1 and 2 refuse first).
+/// door's own boundary reading, no path settled, an edge whose carrier's
+/// reading cannot cross it, or an arc wound past a turn (which the doors
+/// carry as `CorruptFace`).
 ///
 /// # Errors
 ///
@@ -374,13 +404,11 @@ enum Read {
 /// reads the region alone, whose boundary reading answers `None`), a
 /// carrier, or a door refusal other than those above.
 pub(crate) fn door_side<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
-    face: FaceKey,
-    cut: &[usize],
+    region: &mut CycleSides<T>,
     q: geom_core::Point3<T>,
     band: Band,
 ) -> Result<Option<bool>, geom_core::Indeterminate> {
-    match crate::contain::cycle_side(body, face, cut, q, band) {
+    match region.side(q, band) {
         Ok(CurvedPlacement::Trim(Some(FaceContainment::In))) => Ok(Some(true)),
         Ok(CurvedPlacement::Trim(Some(FaceContainment::Out))) => Ok(Some(false)),
         Ok(CurvedPlacement::Trim(None)) => Ok(None),
@@ -429,7 +457,7 @@ pub(crate) fn sheet_apex_side<T: geom_core::Decide>(
     ))
 }
 
-/// `cycle` read against the cycles `cut` at every one of its vertices
+/// `cycle` read against the cycles `cut` keeps at every one of its vertices
 /// ([`crate::loop_side::inside_at_every_vertex`]): on the face's side
 /// where every vertex placed reads it, off it at a vertex placed off,
 /// whether the cycle lies wholly off or crosses the cut. Nothing joins
@@ -447,9 +475,8 @@ pub(crate) fn sheet_apex_side<T: geom_core::Decide>(
 /// vertex meets it only at such pinches.
 fn read_cycle<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
-    face: FaceKey,
     cycle: &[HalfEdgeKey],
-    cut: &[usize],
+    cut: &mut CycleSides<T>,
     band: Band,
 ) -> Read {
     let vertices: Vec<VertexKey> = cycle
@@ -463,7 +490,7 @@ fn read_cycle<T: geom_brep::ScalarLanes>(
         else {
             return Rung::Passes;
         };
-        match door_side(body, face, cut, *q, band) {
+        match door_side(cut, *q, band) {
             Ok(Some(true)) => Rung::Answers(Ok(VertexPlaced::<()>::Inside)),
             Ok(Some(false)) => Rung::Answers(Ok(VertexPlaced::Outside)),
             Ok(None) => Rung::Passes,
@@ -726,12 +753,13 @@ mod tests {
         let mut out = Vec::new();
         for i in 0..cycles.len() {
             for k in (0..cycles.len()).filter(|&k| k != i) {
+                let mut cut = door_region(body, face).expect("a door").cut(&[k]);
                 let cycle = &cycles[i].0;
                 let verdicts = (0..cycle.len())
                     .map(|r| {
                         let rotated: Vec<_> =
                             cycle[r..].iter().chain(&cycle[..r]).copied().collect();
-                        match read_cycle(body, face, &rotated, &[k], band) {
+                        match read_cycle(body, &rotated, &mut cut, band) {
                             Read::Face => "Face",
                             Read::Off(_) => "Off",
                             Read::InBand(..) => "InBand",
@@ -1217,6 +1245,7 @@ mod tests {
         .erased();
         let in_band = ChainSideUnread::InBand(margin);
         let blank = ChainSideUnread::Stopped(ChainSideStop::Within);
+        let no_side = crate::spline_trim::SplineSideWhy::NoOneRegion;
 
         let undecided = |ring, against| V::CycleSideUndecided {
             face,
@@ -1262,8 +1291,8 @@ mod tests {
                 unread(two),
                 Some([outer, two]),
             ),
-            (L::Way(0), unread(outer), None),
-            (L::Way(2), unread(two), None),
+            (L::Way(0, no_side), unread(outer), None),
+            (L::Way(2, no_side), unread(two), None),
             (
                 L::WoundAlike(1),
                 V::RingWoundWithFace { face, ring: one },

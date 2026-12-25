@@ -48,13 +48,14 @@ pub(crate) struct BoundaryEdge<'a, T: geom_core::Real> {
     /// The edge's course ([`crate::straight_edge::carrier_read`]). Its
     /// parameter is not the stored one, so a place that an operation keeps is
     /// read on `curve`.
-    course: (geom::Curve3<T>, (T, T)),
+    course: crate::straight_edge::CarrierRead<T>,
     /// The edge's two vertices, its span's start first.
     pub(crate) ends: [VertexKey; 2],
 }
 
 /// `face`'s boundary as the pass reads it: its edges in walk order and
-/// its lone vertices.
+/// its lone vertices. Of an edge read as a boundary of its own
+/// ([`edge_boundary`]), the edge, and the vertex it ends at.
 pub(crate) struct FaceBoundary<'a, T: geom_core::Real> {
     pub(crate) edges: Vec<BoundaryEdge<'a, T>>,
     pub(crate) lone: Vec<(VertexKey, Point3<T>)>,
@@ -62,7 +63,8 @@ pub(crate) struct FaceBoundary<'a, T: geom_core::Real> {
 
 impl<T: Decide> FaceBoundary<'_, T> {
     /// The edges on the carriers they store, for a pass whose caller keeps
-    /// the parameter of a meeting on one and splits the edge there.
+    /// the parameter of a meeting on one and splits the edge there
+    /// (`work/boxfinish/three-readers-take-a-straight-edges-stored-line-beside-its-course.md`).
     pub(crate) fn stored_spans(&self) -> Vec<(Point3<T>, Span<'_, T>)> {
         self.edges
             .iter()
@@ -75,7 +77,7 @@ impl<T: Decide> FaceBoundary<'_, T> {
     pub(crate) fn courses(&self) -> Vec<(Point3<T>, Span<'_, T>)> {
         self.edges
             .iter()
-            .map(|e| (e.start.1, Span::new(&e.course.0, e.course.1)))
+            .map(|e| (e.start.1, e.course.span()))
             .collect()
     }
 
@@ -137,19 +139,48 @@ pub(crate) fn face_boundary<T: Decide>(
                 let CurveGeom::Certified(curve) = edge.curve() else {
                     return Ok(None);
                 };
-                // A span runs forward from its `he_plus`'s start.
-                let (from, to) = crate::query::edge_ends(y, ek);
-                boundary.edges.push(BoundaryEdge {
-                    key: ek,
-                    start: (half.start, start),
-                    curve,
-                    course: crate::straight_edge::carrier_read(y, ek, curve),
-                    ends: [from, to],
-                });
+                boundary
+                    .edges
+                    .push(boundary_edge(y, ek, (half.start, start), curve));
             }
         }
     }
     Ok(Some(boundary))
+}
+
+/// Edge `key` of `y`, walked from `start`, on `curve`.
+fn boundary_edge<'a, T: Decide>(
+    y: &'a Body<T>,
+    key: EdgeKey,
+    start: (VertexKey, Point3<T>),
+    curve: &'a geom_brep::EdgeCurve<T>,
+) -> BoundaryEdge<'a, T> {
+    // A span runs forward from its `he_plus`'s start.
+    let (from, to) = crate::query::edge_ends(y, key);
+    BoundaryEdge {
+        key,
+        start,
+        curve,
+        course: crate::straight_edge::carrier_read(y, key, curve),
+        ends: [from, to],
+    }
+}
+
+/// Live edge `key` of `y` read as a boundary of its own; `None` where it has
+/// no certified curve. The pass reads the vertex each edge starts at, and no
+/// next edge starts at the one this ends at, so that one is lone, unless the
+/// edge closes on its start.
+pub(crate) fn edge_boundary<T: Decide>(y: &Body<T>, key: EdgeKey) -> Option<FaceBoundary<'_, T>> {
+    let CurveGeom::Certified(curve) = y.edge(key)?.curve() else {
+        return None;
+    };
+    let (from, to) = crate::query::edge_ends(y, key);
+    let start = y.linked_vertex_point(from, EntityId::Edge(key), "start");
+    let end = y.linked_vertex_point(to, EntityId::Edge(key), "end");
+    Some(FaceBoundary {
+        edges: vec![boundary_edge(y, key, (from, start), curve)],
+        lone: (to != from).then_some((to, end)).into_iter().collect(),
+    })
 }
 
 #[cfg(test)]

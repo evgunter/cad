@@ -35,6 +35,7 @@ fn block(r: &mut Recorder, cx: f64) -> RecipeNodeId {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(0.01),
+        slide: editor_core::straight(),
     })
 }
 
@@ -398,11 +399,12 @@ fn a_census_verdict_read_of_a_gather_logs_nothing_and_its_gate_runs_once() {
 /// a leaf 0.1 rad wide at `-0.35` the census is handed pairs of edges and
 /// faces the witness's boxes pass by. It decides each apart, which leaves
 /// nothing on the record (`geom_core::k_stats::read_candidate`), so the
-/// leaf holds the witness's record. With the read door shut, some pairs of
-/// edges are undecided over the leaf and apart at the witness: each stays
-/// on the record with its escalation and its name, and the drive splits the
-/// leaf. Red with a pair read apart kept (more verdicts than the
-/// witness's), and with an undecided one dropped.
+/// leaf holds the witness's record, the read door open or shut. Over 0.1
+/// rad with the door shut, some pairs of edges are undecided over the leaf
+/// and apart at the witness: each stays on the record with its escalation
+/// and its name, and the drive splits the leaf. Red with a pair read apart
+/// kept (more verdicts than the witness's), and with an undecided one
+/// dropped.
 #[test]
 fn a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through() {
     use editor_core::analysis::{BoxAxis, ParamBox};
@@ -416,16 +418,19 @@ fn a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through() {
         &EvalOptions::default(),
         tol,
     );
-    let (lo, hi) = (-0.40, -0.30);
-    let axes = std::collections::BTreeMap::from([(theta, BoxAxis::Varying { lo, hi })]);
-    let opts = EvalOptions {
-        param_box: Some(std::sync::Arc::new(ParamBox::from_axes(axes))),
-        ..EvalOptions::default()
-    };
     let dials = editor_core::drive::SymbolicDials::default();
     let mut shut = dials.rules;
     shut.read_door = false;
-    for (door, rules) in [("open", dials.rules), ("shut", shut)] {
+    for (door, rules, (lo, hi), decided) in [
+        ("open", dials.rules, (-0.38, -0.32), true),
+        ("shut", shut, (-0.38, -0.32), true),
+        ("shut", shut, (-0.40, -0.30), false),
+    ] {
+        let axes = std::collections::BTreeMap::from([(theta, BoxAxis::Varying { lo, hi })]);
+        let opts = EvalOptions {
+            param_box: Some(std::sync::Arc::new(ParamBox::from_axes(axes))),
+            ..EvalOptions::default()
+        };
         let ev: Evaluation<Sym<Interval>> =
             geom_core::sym::with_session_retry(dials.budget(), rules, dials.retry, || {
                 evaluate(&doc, None, &CancelToken::new(), &opts, tol)
@@ -439,12 +444,12 @@ fn a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through() {
             .filter_map(geom_core::k_stats::Mark::candidate)
             .filter(|(read, _)| *read == geom_core::k_stats::CandidateRead::Undecided)
             .count();
-        if door == "open" {
-            assert_eq!(escalations, 0, "door open: the leaf decides everything");
+        if decided {
+            assert_eq!(escalations, 0, "door {door}: the leaf decides everything");
             assert_eq!(
                 record(&ev, takers[0]),
                 record(&witness, takers[0]),
-                "door open: the leaf holds the witness's record"
+                "door {door}: the leaf holds the witness's record"
             );
         } else {
             assert!(
@@ -508,6 +513,7 @@ fn moved(
         let solid = r.insert(Node::Extrude {
             profile: p.into(),
             distance: len(*thick),
+            slide: editor_core::straight(),
         });
         let mut placed = fixture::turned_to(*place, &[]);
         if k >= first {
@@ -687,18 +693,24 @@ fn a_slab_sliding_across_an_angles_leg_certifies_past_the_angles_reach() {
         max_leaves: 16,
         ..DriveConfig::default()
     };
+    // The slide that brings the slab's far corner (y 34 mm) level with the
+    // angle's point (y 30 mm).
+    let level = 0.03 - (0.034 + from);
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
     let stop = editor_core::Stop::default();
-    let verdict = drive(&doc, &analyzed, &config, &stop, Tol::witness()).expect("it builds");
+    let tol = Tol::witness();
+    let verdict = drive(&doc, &analyzed, &config, &stop, tol).expect("it builds");
     let said = verdict.serialize();
     let receipt = verdict.receipt();
     assert_eq!((receipt.certified, receipt.refused), (1, 0), "{said}");
 
-    // The slide where the slab's end stands level with the angle's point.
-    let level = 0.0055;
-    let eps = Tol::witness().eps();
-    let about = [-3.0, -1.0, -0.5, 0.0, 0.5, 1.0, 3.0].map(|k| level + k * eps);
-    for at in about.into_iter().chain([0.0, 0.5 * width, width]) {
+    // Members about the level slide: in the zero band, in the band's gap
+    // and past it.
+    let band = geom_core::Band::linear(tol).expect("a band");
+    let (zero, past) = (band.zero(), 1.2 * band.escalate());
+    let near = [0.5 * zero, zero, 3.0 * zero, past];
+    let about = near.into_iter().flat_map(|k| [level - k, level + k]);
+    for at in about.chain([level, 0.0, 0.5 * width, width]) {
         let (member, _) = slid(&parts, TargetAxis::Y, from + at, (0.0, width));
         let ev = crate::blocks::run(&member);
         // The key is of what was decided, which a refusal need not change.

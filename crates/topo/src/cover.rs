@@ -1860,14 +1860,11 @@ impl<T: SpanLocate> TurnWindow<T> {
 }
 
 impl<T: Real> TurnWindow<T> {
-    /// The whole turn off the stored `lines` ([`turn_window`]).
+    /// The whole turn off the stored `lines` ([`turn_window`]). Where it
+    /// starts is a place: a window a turn wide holds every angle from any.
     fn whole(lines: &[f64]) -> Self {
         let (lo, hi) = turn_window(lines);
-        // from_f64: owed(bounds-re-enter-t-through-from-computed-with-no-row) — a bound:
-        //   TurnWindow::whole's turn: its low end the middle of the widest gap between the face's
-        //   stored lines (turn_window), its high end a turn and an ulp past it; a window a turn wide
-        //   holds every angle whatever its start, so the turn is a superset at every valuation
-        Self::Whole(ParamWindow::new(T::from_f64(lo), T::from_f64(hi)))
+        Self::Whole(ParamWindow::new(T::from_place(lo), T::from_place(hi)))
     }
 }
 
@@ -2232,6 +2229,7 @@ pub(crate) fn chart_boundary<T: Decide>(
 /// How many equal pieces [`chart_boundary`] cuts a step into
 /// ([`piece_cut`]), to read where along the locus each crosses it, and
 /// [`StepRead::spanned`] an image it reads by its boxes.
+// work-bound: unspendable — every piece is read, and how loose the reading is turns on how many
 const PIECES: u32 = 16;
 
 /// **A periodic face's chart window** ([`periodic_chart_window`]) on
@@ -2424,6 +2422,41 @@ pub(crate) fn face_ends<T: Decide + geom_brep::ScalarLanes>(
         }
         _ => None,
     }
+}
+
+/// **What the interior-loop guard reads of `face` against another implicit
+/// face** ([`geom_brep::ImplicitFace`]), `cover` its cover: where it ends
+/// ([`face_ends`]), and the rectangle of its surface's chart that holds it,
+/// its angles by its chart window where it has one and otherwise a whole
+/// turn. A sphere's window that reaches a pole holds the face only with its
+/// cap outset, so there too the turn is whole. `None` on a plane, and where
+/// [`face_ends`] is.
+pub(crate) fn implicit_face<T: Decide + geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    cover: &FaceCovered<T>,
+    band: Band,
+) -> Option<geom_brep::ImplicitFace<T>> {
+    use geom_brep::{FaceChart, FaceEnds, ImplicitFace};
+    let ends = face_ends(body, face, cover, band)?;
+    let chart = match ends {
+        FaceEnds::Plane(_) => return None,
+        FaceEnds::Ring { holds, .. } => FaceChart {
+            turn: holds.turn,
+            along: holds.tube,
+        },
+        FaceEnds::Axial(along) => {
+            let turn = bounded_chart_window(body, face, band_allowance(band))
+                .filter(|window| !window.poles.contains(&true))
+                .and_then(|window| window.u)
+                .map_or((T::zero(), T::tau()), |u| {
+                    let window = u.turn.window();
+                    (window.lo, window.hi)
+                });
+            FaceChart { turn, along }
+        }
+    };
+    Some(ImplicitFace { ends, chart })
 }
 
 /// **The periodic chart window, folded** over a face's loops
@@ -3082,12 +3115,10 @@ mod chart_window_slack_rows {
     /// (a parallel run in `u`, a meridian run in `v`), and its channels:
     /// every number `at(value, tangent)`.
     fn wall<T: Real>(at: impl Fn(f64, f64) -> T) -> (WindowLoop<T>, ChartChannels<T>) {
-        // Each channel swings a little, so no amplitude is the zero whose
-        // root has no tangent.
         let free = |c: T, l: T| Channel::Free {
             c,
-            a: at(0.05, 0.3),
-            b: at(0.02, -0.1),
+            a: T::zero(),
+            b: T::zero(),
             l,
         };
         let parallel = Pcurve::Harmonic {
@@ -3189,7 +3220,7 @@ mod chart_window_slack_rows {
                     ends: None,
                 };
                 let w = window
-                    .finish(channels, RowAllowance::measured(at(envelope)))
+                    .finish(channels, RowAllowance::measured(envelope))
                     .expect("inside the guard");
                 assert!(w.v.is_none(), "{}: a cylinder reads no v", $lane);
                 let u = w.u.expect("a cylinder reads its u").turn.window();

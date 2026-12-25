@@ -241,9 +241,9 @@ impl core::fmt::Display for RadiusRole {
 /// one did: a fillet's arc its own radius; a fused verb's run in, and
 /// an `arc_to`'s leg, the incoming spec's where that spec authors a
 /// radius ([`crate::ArcData::carries_radius`]); a fused verb's run out
-/// the arrival spec's where that one does. A bulge, a through-point or
-/// a centre authors its carrier from no radius, so its arc has no
-/// address.
+/// the arrival spec's where that one does. A bulge, a through-point, a
+/// centre or an end along the heading authors its carrier from no
+/// radius, so its arc has no address.
 #[must_use]
 pub(crate) fn radius_role<T: Real>(owner: &crate::Step<T>, role: PieceRole) -> Option<RadiusRole> {
     use crate::Step as S;
@@ -444,7 +444,6 @@ impl RoleList {
             | V::ContinueTo
             | V::ArcTo
             | V::EllipseTo
-            | V::TangentArcTo
             | V::ArcOnto
             | V::FarEndTo
             | V::CloseTo => Self::Leg,
@@ -513,7 +512,7 @@ pub struct ReplayStructure {
     /// Every arc an authored radius drew, in segment order: each drawn
     /// piece some radius argument of its owner draws ([`radius_role`]).
     /// An arc no radius argument authored (a bulge, a through-point, a
-    /// centre) contributes no entry: there is no address to name.
+    /// centre, an end along the heading) contributes no entry: there is no address to name.
     ///
     /// Not the same fact as `Core`'s fillet-arc list: that one is a
     /// close-time tangency re-read keyed by vertex, this is the
