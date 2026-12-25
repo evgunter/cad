@@ -392,3 +392,64 @@ fn rva_tops_one_record() {
     }
     assert!(std::env::var("CI").is_err(), "probe done");
 }
+
+/// What the chain says of the mouth's two sides, and the whole body's census.
+#[test]
+fn rva_mouth_detail() {
+    let tol = Tol::witness();
+    let eps = tol.get().eps;
+    let band = Band::linear(tol).unwrap();
+    for (deg, r) in [(65.0f64, 10.4), (75.0, 10.2), (85.0, 10.03)] {
+        let (s, c) = (deg.to_radians() / 2.0).sin_cos();
+        let at = |l: f64, side: f64| (side * l * s, -l * c);
+        let p = vec![
+            at(1.0, -1.0),
+            at(1.0, 1.0),
+            at(r * eps, 1.0),
+            at(r * eps, -1.0),
+        ];
+        let p = turned(&p, 45f64.to_radians());
+        let body = prism_z::<f64>(&p, 0.0, 1.0, tol).body;
+        let geo = snapshot(&body);
+        let sides: Vec<_> = geo
+            .edges
+            .iter()
+            .filter(|e| {
+                e.len > 0.9
+                    && e.p0.z == 0.0
+                    && e.p1.z == 0.0
+                    && e.p0.x.hypot(e.p0.y).min(e.p1.x.hypot(e.p1.y)) < 1e-3
+            })
+            .collect();
+        assert_eq!(sides.len(), 2);
+        let least = |e: &EdgeGeo<f64>| {
+            if e.p0.x.hypot(e.p0.y) < 1e-3 {
+                e.p0
+            } else {
+                e.p1
+            }
+        };
+        println!(
+            "deg {deg} r {r}: one record {}, corners {:.2} eps apart",
+            on_one_plane_record(&body, sides[0], sides[1]),
+            (least(sides[0]) - least(sides[1])).norm() / eps
+        );
+        for old in [true, false] {
+            OLD.with(|o| o.set(old));
+            let mut errors = Vec::new();
+            let read =
+                lines_meeting(&body, sides[0], sides[1], band, &mut errors).map(|m| m.is_some());
+            let whole = crate::validate_pseudomanifold(&body, &ContactRecords::default(), tol);
+            OLD.with(|o| o.set(false));
+            let whole = whole.map_err(|e| {
+                e.iter()
+                    .map(|e| format!("{e:?}").chars().take(260).collect::<String>())
+                    .collect::<Vec<_>>()
+            });
+            println!(
+                "   main {old}: pair {read:?} {}; body {whole:?}",
+                errors.len()
+            );
+        }
+    }
+}
