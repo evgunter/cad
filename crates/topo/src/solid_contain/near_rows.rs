@@ -230,20 +230,25 @@ fn row_of_bricks<T: Decide + crate::props::AtRestPolicy>(n: u8) -> T::Finished {
 
 /// **A body of several solids asks those a ray reaches**: its answers are
 /// the full read's, in a solid, in two, on a boundary and in none, and a
-/// point resolves no more faces beside twenty solids than beside three.
+/// point asks no more solids beside twenty than beside three.
 #[test]
 fn a_body_of_several_solids_asks_those_a_ray_reaches() {
     let read = |n: u8, q: Point3<f64>| {
         let body = row_of_bricks::<f64>(n);
         let near = Indexed::finished(&body, band());
         let material = near.material().unwrap();
-        let (reads, side) = PointReads::during(|| material.place(q, band(), tol()));
+        let asked = std::cell::Cell::new(0);
+        let side = material.place_reached(&near.near(), q, |one| {
+            asked.set(asked.get() + 1);
+            point_in_solid_faces(one, q, band(), tol())
+        });
+        assert_eq!(side, material.place(q, band(), tol()), "{q:?}");
         assert_eq!(
             side,
             crate::point_in_solid(&body, q, band(), tol()),
             "{q:?}"
         );
-        (reads.faces, side.unwrap())
+        (asked.get(), side.unwrap())
     };
     for (q, want) in [
         ([0.5, 0.1, 0.5], SolidContainment::In),
@@ -259,7 +264,7 @@ fn a_body_of_several_solids_asks_those_a_ray_reaches() {
     assert_eq!(read(20, Point3::new(1.5, 5.0, 0.5)).0, 0);
     // In the last brick, past every other.
     let last = |n: u8| read(n, Point3::new(2.0 * f64::from(n) - 1.5, 0.5, 0.5)).0;
-    assert_eq!(last(20), last(3));
+    assert_eq!((last(20), last(3)), (1, 1));
 }
 
 /// **A point and a box of points about it leave one record** where the
@@ -302,6 +307,34 @@ fn a_box_that_reaches_another_solid_records_as_its_point() {
     assert_eq!(narrow.verdicts, widened.verdicts);
     assert_eq!(narrow.marks, widened.marks);
     assert!(widened.escalations.is_empty());
+}
+
+/// **What a solid left undecided stands where the answer rests on it**: the
+/// readings of the solids themselves are off the record, and each one's
+/// escalation comes back where it was read out and no solid holds the point.
+/// One that holds it rests on nothing but its own.
+#[test]
+fn what_a_solid_leaves_undecided_stands_where_the_answer_rests_on_it() {
+    use SolidContainment::{In, Out};
+    let body = row_of_bricks::<f64>(1);
+    let near = Indexed::finished(&body, band());
+    let material = near.material().unwrap();
+    // In the two bricks' overlap, so that the ray reaches both.
+    let q = Point3::new(0.5, 0.5, 0.5);
+    let in_band = 0.5 * (band().zero() + band().escalate());
+    let stands = |sides: [SolidContainment; 2]| {
+        let mut sides = sides.into_iter();
+        let bracket = Bracket::open();
+        let side = material.place_reached(&near.near(), q, |_| {
+            let read = decide(SolidPointRead::Read, Margin::of(in_band), band());
+            assert!(read.is_err(), "the premise: it is undecided");
+            Ok(sides.next().unwrap())
+        });
+        (side.unwrap(), bracket.finish().escalations.len())
+    };
+    assert_eq!(stands([Out, Out]), (Out, 2));
+    assert_eq!(stands([Out, In]), (In, 1));
+    assert_eq!(stands([In, Out]), (In, 1));
 }
 
 /// **What building a face left undecided is on the record of every reading

@@ -26,10 +26,11 @@
 //! two, as it reads every `⊔`'s.
 
 use std::borrow::Cow;
+use std::collections::BTreeSet;
 
 use geom_core::{Band, Bounds, Decide, Tol};
 
-use super::ops::boolean_op_given;
+use super::solid_pairs::{Links, PairStands, SolidPairs};
 use super::{
     BooleanBody, BooleanError, BooleanInputs, BooleanOp, BooleanResult, Operand, OperandRecords,
     SweepStrategy,
@@ -95,100 +96,65 @@ impl<T: AtRestPolicy> SolidRuns<T> {
 /// An operand, read solid by solid.
 struct Side<'b, T: AtRestPolicy> {
     operand: Operand,
-    body: &'b T::Finished,
-    solids: Vec<SolidKey>,
-    /// Each solid's box; `None` for one that has none.
-    hulls: Vec<Option<bvh::Aabb>>,
-    records: OperandRecords,
-    /// The pairs of solids that may overlap (module docs).
+    pairs: SolidPairs<'b, T>,
+    /// The pairs of solids that no reading at rest shows to hold nothing in
+    /// common (module docs).
     loose: Vec<[usize; 2]>,
 }
 
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the solids' certified boxes pick
 // which pairs a run is made of, and a pair they cannot part is run; no bracket decides
 impl<'b, T: Decide + Bounds + AtRestPolicy> Side<'b, T> {
-    fn of(operand: Operand, body: &'b T::Finished, tol: Tol) -> Result<Self, BooleanError> {
-        let solids: Vec<SolidKey> = body.solids().map(|(solid, _)| solid).collect();
+    fn of(
+        operand: Operand,
+        body: &'b T::Finished,
+        (strategy, tol): (SweepStrategy, Tol),
+    ) -> Result<Self, BooleanError> {
         let records = crate::FinishedBody::records(body).carried();
         super::validate_carried(body, &records, operand)?;
-        let separation = crate::SolidSeparation::of(body, tol)?;
-        let hulls = solids.iter().map(|&s| separation.hull(s)).collect();
-        let held: std::collections::BTreeSet<[SolidKey; 2]> = records
-            .rows()
-            .iter()
-            .filter_map(|row| {
-                let [x, y] = row
-                    .contact
-                    .cells()
-                    .map(|cell| crate::census_cell_solid(body, cell));
-                let (x, y) = (x?, y?);
-                Some([x.min(y), x.max(y)])
-            })
-            .collect();
-        let mut loose = Vec::new();
-        for (j, &q) in solids.iter().enumerate() {
-            for (i, &p) in solids[..j].iter().enumerate() {
-                if !held.contains(&[p.min(q), p.max(q)]) && separation.certify(p, q).is_err() {
-                    loose.push([i, j]);
-                }
-            }
-        }
+        let pairs = SolidPairs::of(body, &records, strategy, tol)?;
+        let every = (0..pairs.len()).flat_map(|j| (0..j).map(move |i| [i, j]));
+        let clear = |&pair: &[usize; 2]| {
+            matches!(
+                pairs.at_rest(pair),
+                Some(PairStands::Apart | PairStands::Touching)
+            )
+        };
+        let loose = every.filter(|pair| !clear(pair)).collect();
         Ok(Self {
             operand,
-            body,
-            solids,
-            hulls,
-            records,
+            pairs,
             loose,
         })
     }
 
-    /// The solids as `−` and `∩` read them: all in one run, or each in its
-    /// own.
+    /// How many solids it has.
+    fn len(&self) -> usize {
+        self.pairs.solids.len()
+    }
+
+    /// The solids as `−` and `∩` read them: each of a loose pair in a run of
+    /// its own, and the rest in one, in the order of each run's least.
     fn units(&self) -> Vec<Vec<usize>> {
-        let all = 0..self.solids.len();
-        if self.loose.is_empty() {
-            vec![all.collect()]
-        } else {
-            all.map(|k| vec![k]).collect()
-        }
+        let alone: BTreeSet<usize> = self.loose.iter().flatten().copied().collect();
+        let rest: Vec<usize> = (0..self.len()).filter(|k| !alone.contains(k)).collect();
+        let mut units: Vec<Vec<usize>> = alone.into_iter().map(|k| vec![k]).collect();
+        units.extend((!rest.is_empty()).then_some(rest));
+        units.sort();
+        units
     }
 
     fn keys(&self, at: &[usize]) -> Vec<SolidKey> {
-        at.iter().map(|&k| self.solids[k]).collect()
+        at.iter().map(|&k| self.pairs.solids[k]).collect()
     }
 
     /// The solids at `at` alone, in the operand's keys, with the records
     /// between and within them, numbered as the operand's.
-    fn part(
-        &self,
-        at: &[usize],
-        tol: Tol,
-    ) -> Result<(Cow<'b, T::Finished>, OperandRecords), BooleanError> {
-        if at.len() == self.solids.len() {
-            return Ok((Cow::Borrowed(self.body), self.records.clone()));
+    fn part(&self, at: &[usize]) -> Result<(Cow<'b, T::Finished>, OperandRecords), BooleanError> {
+        if at.len() == self.len() {
+            return Ok((Cow::Borrowed(self.pairs.body), self.pairs.records_of(at)));
         }
-        let keep = self.keys(at);
-        let records: OperandRecords = self
-            .records
-            .rows()
-            .iter()
-            .filter(|row| {
-                row.contact.cells().iter().all(|&cell| {
-                    crate::census_cell_solid(self.body, cell).is_some_and(|s| keep.contains(&s))
-                })
-            })
-            .copied()
-            .collect();
-        let uncarved = || BooleanError::ClassificationInvariant {
-            what: "a finished operand's solids do not carve out of it",
-        };
-        let body = crate::carve::solids_alone(self.body, &keep).map_err(|_| uncarved())?;
-        let held = records
-            .records(&body, self.operand.input())
-            .map_err(|_| uncarved())?;
-        let body = T::finish(crate::Built::of(body).recording(held), tol)
-            .map_err(BooleanError::result_refused)?;
+        let (body, records) = self.pairs.part(at)?;
         Ok((Cow::Owned(body), records))
     }
 
@@ -198,8 +164,8 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> Side<'b, T> {
         at.iter().any(|&i| {
             theirs
                 .iter()
-                .any(|&j| match (&self.hulls[i], &other.hulls[j]) {
-                    (Some(x), Some(y)) => x.overlaps(y),
+                .any(|&j| match (self.pairs.hull(i), other.pairs.hull(j)) {
+                    (Some(x), Some(y)) => x.overlaps(&y),
                     _ => true,
                 })
         })
@@ -249,7 +215,7 @@ impl<T: Decide + Bounds + AtRestPolicy> Runs<'_, '_, T> {
     /// The solids of operand `side` at `at`, which no solid of the other
     /// reaches.
     fn keep_standing(&mut self, side: usize, at: &[usize]) -> Result<(), BooleanError> {
-        let (body, _) = self.sides[side].part(at, self.tol)?;
+        let (body, _) = self.sides[side].part(at)?;
         let mut read: [&[usize]; 2] = [&[], &[]];
         read[side] = at;
         self.keep(read, RunLeft::Stands(body.into_owned()))
@@ -278,8 +244,8 @@ fn run_of<T: Decide + Bounds + AtRestPolicy>(
     at: [&[usize]; 2],
     (strategy, tol): (SweepStrategy, Tol),
 ) -> Result<BooleanResult<T>, BooleanError> {
-    let (a, records_a) = sides[0].part(at[0], tol)?;
-    let (b, records_b) = sides[1].part(at[1], tol)?;
+    let (a, records_a) = sides[0].part(at[0])?;
+    let (b, records_b) = sides[1].part(at[1])?;
     let inputs = BooleanInputs {
         records_a,
         records_b,
@@ -322,14 +288,14 @@ impl<T: Decide + Bounds + AtRestPolicy> Groups<T> {
         let mut n = 0;
         for side in sides {
             bases.push(n);
-            n += side.solids.len();
+            n += side.len();
         }
         let mut link = Links::new(n);
         let mut unions = Vec::new();
         for (y, b) in sides.iter().enumerate() {
             for (x, a) in sides[..y].iter().enumerate() {
-                for i in 0..a.solids.len() {
-                    for j in (0..b.solids.len()).filter(|&j| a.reaches(&[i], b, &[j])) {
+                for i in 0..a.len() {
+                    for j in (0..b.len()).filter(|&j| a.reaches(&[i], b, &[j])) {
                         let united = run_of(BooleanOp::Union, [a, b], [&[i], &[j]], how).map_err(
                             |error| Ungrouped {
                                 operands: [x, y],
@@ -352,12 +318,11 @@ impl<T: Decide + Bounds + AtRestPolicy> Groups<T> {
                 if root != other {
                     continue;
                 }
-                side.overlap(pair, how).map_err(|error| {
+                side.overlap(pair).map_err(|error| {
                     // Two solids of one operand are one group through a solid
                     // of another.
                     let through = (0..n).find(|&k| {
-                        link.root(k) == root
-                            && !(bases[x]..bases[x] + side.solids.len()).contains(&k)
+                        link.root(k) == root && !(bases[x]..bases[x] + side.len()).contains(&k)
                     });
                     let through = through.map_or(x, |k| bases.partition_point(|&b| b <= k) - 1);
                     Ungrouped {
@@ -376,7 +341,7 @@ impl<T: Decide + Bounds + AtRestPolicy> Groups<T> {
 
     /// Each group's places in each of two operands, in the order of its first.
     fn pairs(&self) -> Vec<[Vec<usize>; 2]> {
-        let n = self.link.0.len();
+        let n = self.link.len();
         let m = self.bases[1];
         (0..n)
             .filter(|&k| self.link.root(k) == k)
@@ -393,8 +358,8 @@ impl<T: Decide + Bounds + AtRestPolicy> Groups<T> {
     }
 }
 
-// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: pair runs through the boolean door
-// (boolean_op_given); reads no bracket of its own
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: reads solid pairs through SolidPairs,
+// no bracket of its own
 impl<T: Decide + Bounds + AtRestPolicy> Side<'_, T> {
     /// Refuses the solids at `pair` where they hold material in common.
     ///
@@ -402,48 +367,17 @@ impl<T: Decide + Bounds + AtRestPolicy> Side<'_, T> {
     ///
     /// [`BooleanError::SolidsOverlap`], holding the refusal of the reading
     /// where it has none.
-    fn overlap(
-        &self,
-        pair: [usize; 2],
-        (strategy, tol): (SweepStrategy, Tol),
-    ) -> Result<(), BooleanError> {
-        let (p, records_a) = self.part(&[pair[0]], tol)?;
-        let (q, records_b) = self.part(&[pair[1]], tol)?;
-        let inputs = BooleanInputs {
-            records_a,
-            records_b,
+    fn overlap(&self, pair: [usize; 2]) -> Result<(), BooleanError> {
+        let unread = match self.pairs.read(pair)? {
+            PairStands::Apart | PairStands::Touching => return Ok(()),
+            PairStands::Overlapping => None,
+            PairStands::Undecided(why) => Some(why),
         };
-        let refused = |unread| BooleanError::SolidsOverlap {
+        Err(BooleanError::SolidsOverlap {
             operand: self.operand,
-            solids: pair.map(|k| self.solids[k]),
+            solids: pair.map(|k| self.pairs.solids[k]),
             unread,
-        };
-        match boolean_op_given::<T>(BooleanOp::Intersect, &*p, &*q, &inputs, None, strategy, tol) {
-            Ok(BooleanResult::Empty) => Ok(()),
-            Ok(BooleanResult::Body(_)) => Err(refused(None)),
-            Err(why) => Err(refused(Some(Box::new(why)))),
-        }
-    }
-}
-
-/// Places joined into groups, each known by its least.
-struct Links(Vec<usize>);
-
-impl Links {
-    fn new(n: usize) -> Self {
-        Self((0..n).collect())
-    }
-
-    fn root(&self, mut k: usize) -> usize {
-        while self.0[k] != k {
-            k = self.0[k];
-        }
-        k
-    }
-
-    fn join(&mut self, x: usize, y: usize) {
-        let (x, y) = (self.root(x), self.root(y));
-        self.0[x.max(y)] = x.min(y);
+        })
     }
 }
 
@@ -473,7 +407,7 @@ pub(super) fn fuses_no_overlap<T: Decide + Bounds + AtRestPolicy>(
         .iter()
         .enumerate()
         .map(|(x, &(operand, body))| {
-            Side::<T>::of(operand, body, tol).map_err(|error| Ungrouped {
+            Side::<T>::of(operand, body, (strategy, tol)).map_err(|error| Ungrouped {
                 operands: [x, x],
                 error: Box::new(error),
             })
@@ -509,8 +443,8 @@ where
 {
     Band::linear(tol)?;
     let sides = [
-        Side::<F::Scalar>::of(Operand::A, a, tol)?,
-        Side::<F::Scalar>::of(Operand::B, b, tol)?,
+        Side::<F::Scalar>::of(Operand::A, a, (strategy, tol))?,
+        Side::<F::Scalar>::of(Operand::B, b, (strategy, tol))?,
     ];
     let mut runs = Runs {
         sides: &sides,
@@ -520,7 +454,7 @@ where
         runs: Vec::new(),
     };
     let [side_a, side_b] = &sides;
-    let every: Vec<usize> = (0..side_b.solids.len()).collect();
+    let every: Vec<usize> = (0..side_b.len()).collect();
     match op {
         BooleanOp::Subtract => {
             for unit in side_a.units() {
@@ -543,7 +477,7 @@ where
             }
         }
         BooleanOp::Union if sides.iter().all(|side| side.loose.is_empty()) => {
-            let all: Vec<usize> = (0..side_a.solids.len()).collect();
+            let all: Vec<usize> = (0..side_a.len()).collect();
             let made = runs.run(op, [&all, &every])?;
             runs.keep_made([&all, &every], made)?;
         }

@@ -832,7 +832,7 @@ mod tests {
     fn a_cones_apex_is_not_asked() {
         let cone = geom::Surface::Cone {
             frame: frame(out(10.0 * bound())),
-            half_angle: geom::HalfAngle::fixture(0.3),
+            slope: geom::ConeSlope::fixture_half_angle(0.3),
         };
         assert_eq!(past(cone.stored_extent()), None);
     }

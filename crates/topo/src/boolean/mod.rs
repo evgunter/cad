@@ -271,6 +271,7 @@ pub(crate) mod sectors;
 mod shell_witness;
 mod site;
 mod slit;
+mod solid_pairs;
 pub use slit::EdgeInFaceGap;
 #[cfg(test)]
 mod standing_rows;
@@ -1160,7 +1161,9 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         use crate::separating::SeparatingRead as R;
         return Some(match read {
             R::Axis | R::Normal => geom_core::DIRECTION_LENGTH_SUBJECT,
-            R::Gap => "how far apart two faces lie along a direction that turns with them",
+            R::Gap | R::Apart | R::NoDeeper => {
+                "how far apart two faces lie along a direction that turns with them"
+            }
             // Off the log (ledger row F61): no refusal carries it.
             R::SameAxis => return None,
         });
@@ -4592,10 +4595,10 @@ pub enum BooleanError {
     /// pierced face's normal at, sits within the band of a crease or an
     /// irregular point of a spline face of `operand`: a line its
     /// chart's normal is not continuous across (an interior knot run of
-    /// multiplicity at least the degree, a closed chart's seam), where
-    /// the face has a normal on each side and the sector's side of the
-    /// line is not read, or a point where `S_u × S_v` vanishes (a pole),
-    /// where it has none. A vertex decided on the line or point and one
+    /// multiplicity at least the degree, a closed chart's seam its two
+    /// ends' normals are not decided one at), where the face has a normal on
+    /// each side and the sector's side of the line is not read, or a point
+    /// where `S_u × S_v` vanishes (a pole), where it has none. A vertex decided on the line or point and one
     /// whose distance from it the band cannot decide refuse alike: the
     /// arm has no escalating half, and the variant names no tolerance.
     ///
@@ -4612,10 +4615,11 @@ pub enum BooleanError {
         operand: Operand,
         /// The spline face.
         face: FaceKey,
-        /// The band the vertex's distance from the crease was classified
-        /// against.
+        /// The band the reading was classified against.
         band: Band,
-        /// That distance, as decided: zero, or in band.
+        /// The vertex's distance from the crease, as decided: zero, or in
+        /// band; or, in band, the turn of the normal across it, over the
+        /// reach.
         reading: geom_brep::CreaseReading,
     },
     /// A pierce of a spline face of `operand` read no bound on how
@@ -5141,23 +5145,24 @@ pub enum BooleanError {
     },
     /// **Two solids of `operand` overlap where the answer holds each of
     /// them**: the operation acts on an assembly piece by piece
-    /// (`docs/DESIGN.md`, `[operations.operators]`). Material of the other
-    /// operand inside both belongs to a meet twice, once with each piece,
-    /// and one run keeps it once ([`boolean_by_solid`] runs once for each).
-    /// A union that would make the two one solid decides away the overlap
-    /// that the assembly states, and is refused at both doors.
+    /// (`docs/DESIGN.md`, `[operations.operators]`), so material of the
+    /// other operand inside both belongs to the result twice, once with
+    /// each piece, and one run keeps it once. So one run is not begun where
+    /// two solids of a cut's target, or of either operand of a meet, overlap
+    /// within the other operand's reach
+    /// (`crates/topo/README.md`, `[topo.one-run]`); [`boolean_by_solid`] runs
+    /// once for each. A union that would make the two one solid decides away
+    /// the overlap that the assembly states, and is refused at both doors.
     ///
-    /// A limit: a meet whose operand's pieces overlap inside the other
-    /// operand's material, not built in one run (row 2).
+    /// A limit: a cut or a meet of overlapping pieces as one, not built
+    /// (row 2). Where the two could not be told apart, `unread`'s own.
     SolidsOverlap {
         /// The operand whose solids overlap.
         operand: Operand,
-        /// Two of them that hold one shell of the other operand, or that
-        /// a union would fuse.
+        /// Two of them, as a union would fuse them or one run read them.
         solids: [crate::SolidKey; 2],
-        /// Where a union would fuse the two and whether they overlap could
-        /// not be read, that reading's refusal: their own meet's, the first
-        /// of them its operand A.
+        /// Where whether they overlap is not decided, the refusal of its last
+        /// reading, their own meet's: the first of the two is its operand A.
         unread: Option<Box<BooleanError>>,
     },
     /// **A cut's tool holds a meeting between two of its solids that
@@ -5554,9 +5559,9 @@ pub enum BooleanError {
     /// restates the kept edge over both edges' span on its own carrier
     /// (`edge_join::joined_spec` says where the far parameter comes
     /// from). Every rung missed: the killed edge is on another carrier,
-    /// and this one has no period, or no parameter inverse there (a
-    /// spline), so the join refuses rather than leave the vertex
-    /// standing
+    /// and this one has no period, or reads no parameter at that edge's
+    /// far end (a spline that ends before it), so the join refuses rather
+    /// than leave the vertex standing
     /// (`work/splice/a-spline-join-beside-another-carrier-has-no-far-parameter`).
     ///
     /// A limit: a join on the carrier not built (row 2).
@@ -5566,7 +5571,7 @@ pub enum BooleanError {
         /// Its carrier's kind.
         carrier: geom::CurveKind,
         /// Whether the join closes (it wants a period) or runs on (it
-        /// wants a parameter inverse).
+        /// wants the far end's parameter).
         closed: bool,
     },
     /// **A record the op carries, or found, could not be placed on the
@@ -7609,10 +7614,19 @@ impl BooleanError {
                 ..
             } => write!(
                 f,
-                "two pieces of the {} solid overlap, and the result would fuse them into one, \
-                 or hold material of the other operand once with each of them, which one \
-                 Boolean cannot do. Recourse: act on each piece in turn, or unite the pieces \
-                 first",
+                "two pieces of the {} solid overlap where the other reaches them, and the \
+                 result holds what each of them leaves, which one Boolean cannot build. \
+                 Recourse: act on each piece in turn, and assemble the results",
+                operand_word(*operand),
+            ),
+            Self::SolidsOverlap {
+                operand,
+                unread: Some(why),
+                ..
+            } => write!(
+                f,
+                "whether two pieces of the {} solid overlap where the other reaches them could \
+                 not be read: {why}",
                 operand_word(*operand),
             ),
             Self::SolidsOverlap {
@@ -8490,7 +8504,7 @@ const UNREAD_FIRST_FACE: BooleanError = BooleanError::ClassificationInvariant {
 };
 
 /// [`boolean_reduce_declared_strategy`]'s node pairs ([`node::holds_nodes`]).
-const NODE_PAIRS: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
+const NODE_PAIRS: geom_core::k_stats::SearchSite = geom_core::k_stats::SearchSite::new(
     "bool_node_pairs",
     "the cylinder, cone and sphere face pairs whose boxes meet, read for their nodes",
 );
@@ -8531,13 +8545,14 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
                 point_touch::on_lane,
                 band,
             )?;
-            for (fa, fb) in pairs {
+            for (place, (fa, fb)) in pairs {
                 if decls.pairs.iter().any(|d| d.a == fa && d.b == fb) {
                     continue;
                 }
-                if let Some(touch) =
-                    point_touch::touch_of((a_operand, fa), (b_operand, fb), above, band)?
-                {
+                let touch = geom_core::k_stats::try_candidate(point_touch::PAIRS, place, || {
+                    point_touch::touch_of((a_operand, fa), (b_operand, fb), above, band)
+                })?;
+                if let Some(touch) = touch {
                     verified.record_point_touch(touch);
                 }
             }
@@ -10925,7 +10940,7 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
     };
     // 3. The tangency table along the witness.
     use crate::contact::{TangentVerdict, Uncertified};
-    let (verdict, table_log) = geom_core::k_stats::detached(|| {
+    let table = geom_core::k_stats::sealed(|| {
         contact_verify::tangency_reading(
             &sa,
             sense_a,
@@ -10941,29 +10956,23 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
     // overlap the Boolean does not build: a definite reading that renames
     // the table's in-band one, whose escalation the outcome then no longer
     // rests on. Where it is not, the readings that asked are superseded.
-    let unbuilt = match (&verdict, &rimmed) {
+    let unbuilt = match (table.look(), &rimmed) {
         (TangentVerdict::InBand(in_band), Some((rim, routing))) => {
-            let (unbuilt, asked) = geom_core::k_stats::detached(|| {
+            geom_core::k_stats::sealed(|| {
                 contact_verify::bend_changes_sign(in_band, &sa, &sb, &carrier, (t0, t1), band)
                     && nested_rim(a, fa, b, fb, *rim, routing, band)
-            });
-            if unbuilt {
-                geom_core::k_stats::splice(asked);
-            } else {
-                geom_core::k_stats::splice_superseded(asked);
-            }
-            unbuilt
+            })
+            .splice_where(|&unbuilt| unbuilt)
         }
         _ => false,
     };
     if unbuilt {
-        geom_core::k_stats::splice_superseded(table_log);
+        let _in_band = table.superseded();
         return Err(Refused(BooleanError::RimOverlapArmUnbuilt {
             faces: [(fa, kinds.0), (fb, kinds.1)],
         }));
     }
-    geom_core::k_stats::splice(table_log);
-    let margin = match verdict {
+    let margin = match table.splice() {
         // The reading is the touch's; it is a theorem only where the
         // locus it was read along is one too.
         TangentVerdict::Touch(touch) => touch.jointly(located),
@@ -11300,8 +11309,7 @@ impl refusal_routes::CoincidenceQuestion for crate::rim_wedge::RimWedgeRead {
             | Self::CoverOrder
             | Self::CoverTurn
             | Self::RimTraversal
-            | Self::RimAxisSense
-            | Self::CoverOnLocus => Coincide::Rim,
+            | Self::RimAxisSense => Coincide::Rim,
         }
     }
 }

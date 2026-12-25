@@ -85,6 +85,14 @@ would often draw.
 
 **Closing test:** the document above returns a body or a typed refusal, as a row.
 
+## A second sighting
+
+A reviewer of PR 11074 met it with two assemblies of bricks, none of whose
+solids overlap, at that PR's merge base (91b1e93a0) and at its head:
+`(⊔ of two bricks apart) ∪ (⊔ of two resting bricks)`, x, y, z spans
+a = [(2,4),(0,1),(1,4)], [(1,4),(2,3),(0,3)] and
+b = [(2,4),(2,3),(1,2)], [(0,4),(1,2),(0,4)].
+
 ## In the kernel alone (2026-12-25, a BYPIECE lane)
 
 Three bricks reach it in one run of the pair Boolean (`ops::pair_run`), drawn by

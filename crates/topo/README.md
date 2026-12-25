@@ -116,10 +116,16 @@ mode or setting changes what glues.
 `StaleContactDeclaration`. A touch between two solids that one operation
 made, with no record, is `UnrecordedContact`. Two copies or two imported
 parts had no operation to decide between them, so there the census
-decides, and writes the record that its next run confirms. Inside one
-solid, two cells that meet are the embedding question's to refuse
-([topology.tiers]). *Not yet*: until the gate asks it, the census looks
-there for a few kinds only (`census.rs`, "Discovered within one solid").
+decides, and writes the record that its next run confirms.
+
+Two copies can overlap in one place and rest on each other in another.
+The census then says both: it records a touch where it reads the two
+materials apart beside it, and leaves the overlap a finding.
+
+Inside one solid, two cells that meet are the embedding question's to
+refuse ([topology.tiers]). *Not yet*: until the gate asks it, the census
+looks there for a few kinds only (`census.rs`, "Discovered within one
+solid").
 
 **C1 — How two boundaries can touch at a point.** Take a point inside a
 face of each. Write each boundary as a height over its tangent plane,
@@ -393,17 +399,24 @@ the result. So:
   ([coincidence.booleans]). A planar face record between two solids is
   taken at its word, as a `Rest`. A false one refuses where the union
   reads the glued faces, and never builds;
-- an overlap is on no record, so it is read here. Two solids with no face
-  record between them are certified apart (`SolidSeparation`) or judged
-  by their own union, which is one solid where they overlap, or rest on each
-  other with no record. Among solids
-  that an overlap joins the lower records are spent: that union decides
-  their meetings;
+- an overlap is on no record, so it is read (`[topo.one-run]`). Only the
+  solids that a seat or an overlap joins are united, and any other stands
+  as it is. A record between two solids does not say that they overlap
+  nowhere else;
+- the answer does not turn on the order of the tool's solids. How every
+  two solids of a group stand is read before any two are united, and each
+  union is given those readings and decides none of its own;
+- a record of the tool is a record of its material. Where a union divided
+  or consumed the cell that it names, the touch is read again between the
+  united solids, and cites that record. A touch that is on no record of the
+  tool refuses;
 - a record that says less than a planar face record refuses
   `ToolSeatUnread`: one between curved faces, which may be an area or a
   line, or one between lower cells of two solids that seats alone are to
-  unite. A solid that touches itself over an area is
-  `TouchesItself`, and a refusal of a union is `ToolFuseRefused`;
+  unite. Among solids that an overlap joins, the union decides their
+  meetings. A solid that touches itself over an area is
+  `TouchesItself`. `ToolFuseRefused` is a refusal of a union, or a pair
+  that the target reaches and no reading decides;
 - the result is told in the tool's own cells, and not in the union's
   (`boolean/material.rs`).
 
@@ -412,7 +425,26 @@ body's material is the union of its solids' materials (`BodyMaterial`).
 The point-in-solid door reads a side off the first boundary that a ray
 leaves or enters, so the faces it is handed have to bound one embedded
 region. The faces of two solids that overlap do not: a ray from inside
-one can enter the other before it leaves the first.
+one can enter the other before it leaves the first. A solid that holds the
+point answers past one that refuses it, and nothing else does.
+
+**One run reads an operand whole, so its solids may not overlap where the
+run reaches.** `[topo.one-run]` A cut acts on its target piece by piece,
+and a meet on both its operands (`docs/DESIGN.md`,
+[operations.operators]), so what two solids of one operand share is in the
+result with each. One run holds it once. So:
+
+- two solids that overlap inside a box of the other operand's refuse
+  `SolidsOverlap`, before the run. The n-ary door refuses the same of a
+  member. A cut's tool is its material, and is united instead;
+- how two solids stand has one reader (`boolean/solid_pairs.rs`), and four
+  answers: apart, touching and no more, overlapping, or not decided;
+- a pair not decided refuses as one that overlaps does, and says what
+  stopped the reading. To take it for a touch could keep the shared
+  material once.
+
+*Not yet:* a run for each solid
+(`work/bypiece/a-boolean-of-a-body-whose-solids-overlap-refuses.md`).
 
 **A Boolean of overlapping solids is a run for each.** `[topo.by-solid]`
 Every operator but a union acts on an assembly piece by piece

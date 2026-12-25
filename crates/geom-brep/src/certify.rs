@@ -3888,8 +3888,8 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         let within = |admitted: Result<(geom_core::solved::Admitted<T>, ()), _>| {
             admitted
                 .map(|(t, ())| {
-                    let (t, reach) = t.into_parts();
-                    (t, Candidates::Within(reach))
+                    let (t, bound) = t.into_parts();
+                    (t, Candidates::Within(bound))
                 })
                 .map_err(StoreRefusal::Unadmitted)
         };
@@ -3932,8 +3932,8 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
                     Checked { residual, witness }
                 })
                 .map_err(StoreRefusal::Unadmitted)?;
-                let (t, reach) = t.into_parts();
-                foot.then_some((t, Candidates::Within(reach)))
+                let (t, bound) = t.into_parts();
+                foot.then_some((t, Candidates::Within(bound)))
                     .ok_or(StoreRefusal::NoFoot)
             }
             (
@@ -3990,7 +3990,8 @@ pub struct SplineFoot<T: geom_core::Certifies> {
 /// **Where [`SplineFoot`] places a point on a spline**: an admitted
 /// parameter with what its check bounded, or an end of the carrier's
 /// domain the residual was proved not to point into.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(any(test, feature = "test-support"), derive(PartialEq))]
 pub enum SplineFootAt<T> {
     /// The admitted foot ([`geom::one_foot::admit`]).
     Admitted {
@@ -3998,7 +3999,7 @@ pub enum SplineFootAt<T> {
         t: T,
         /// How far along the carrier, in metres, another candidate the
         /// check admits could lie from `t`'s point.
-        along: f64,
+        along: Option<geom_core::solved::Reach>,
     },
     /// An end of the domain: the distance falls past it, so the end is
     /// the carrier's nearest point near the seed, not a point the move
@@ -5788,7 +5789,9 @@ fn gap_orientation<T: Decide>(
     reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a renaming read off the parallelism only names a margin the check already read; its run is superseded, never the outcome's cause"
 )]
 fn named_by_parallelism<T: Decide>(parallel: Margin<T>, band: Band) -> Option<MarginDiag> {
-    let (renamed, naming) = geom_core::k_stats::detached(|| {
+    // This verdict is the answer's only record: a splice that dropped
+    // it would let two runs answer differently unseen.
+    geom_core::k_stats::sealed(|| {
         match decide_reported(CertifyRead::TangentNormalParallel, parallel, band) {
             Ok(Decided {
                 sign: Sign::Positive | Sign::Negative,
@@ -5796,11 +5799,8 @@ fn named_by_parallelism<T: Decide>(parallel: Margin<T>, band: Band) -> Option<Ma
             }) => Some(margin),
             Ok(_) | Err(_) => None,
         }
-    });
-    // This verdict is the answer's only record: a splice that dropped
-    // it would let two runs answer differently unseen.
-    geom_core::k_stats::splice_superseded(naming);
-    renamed
+    })
+    .superseded()
 }
 
 /// The plane × NURBS lane's refusal in this module's vocabulary: a
@@ -6357,7 +6357,9 @@ impl<'a, T: Real> ImageBound<'a, T> {
 /// has the one constructor, so it is the door the mint takes through the
 /// scalar's `AtRestPolicy::fitted_lane` too, and both certify one image
 /// alike. `outer` is the span's outer ends, `f64` structure (C6).
-fn stated_bound<T: geom_core::Certifies>(
+// bounds: lane-split — 2026-10-25, the edge door split as a BOUND (PR 5689): run_checks' own
+// reading of a stated image; the bracket read is its envelope's stored end, after the verdict
+fn stated_bound<T: geom_core::Certifies + geom_core::CertifiedEnclosure>(
     spec: &EdgeCurveSpec<T>,
     (surface, door): (&Surface<T>, StatedDoor<'_, T>),
     outer: (f64, f64),
@@ -6369,6 +6371,7 @@ fn stated_bound<T: geom_core::Certifies>(
         outer,
     };
     crate::PcurveCache::certify_stated_bound(door, span, &spec.carrier, surface, band, fitted)
+        .map(|found| found.certificate())
         .map_err(|e| stated_refusal(e, surface, &spec.carrier))
 }
 
@@ -6853,7 +6856,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         )?;
         let (residual, envelope) = certificate.limbs();
         max_residual = max_residual.max(residual);
-        record_limb(certified_ends(envelope).1);
+        record_limb(envelope);
     }
 
     // ---- Check 4: per-sample description residuals. ----
@@ -7359,7 +7362,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         for cache in [&held_a, &held_b] {
             let (on_locus, hull) = cache.certificate().limbs();
             max_residual = max_residual.max(on_locus.abs());
-            record_limb(certified_ends(hull).1);
+            record_limb(hull);
         }
         let [(_, a, image_a), (_, b, image_b)] = walls;
         let read = crate::row_contact::row_contact(
@@ -12600,6 +12603,11 @@ mod tests {
                 half: 5.06e-5,
                 node: crate::ssi::CubeNode::Crossing,
             },
+            OneArcRefusal::NodeUnclaimed {
+                end: 0,
+                half: 5.06e-5,
+                node: crate::ssi::CubeNode::CrossingUnread,
+            },
         ] {
             let analytic = CertifyError::AnalyticRung3(AnalyticRung3Refusal::TubeNotOneArc {
                 rungs: 3,
@@ -12677,7 +12685,7 @@ mod tests {
         let (keys, lookup) = table(vec![
             Surface::Cone {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                half_angle: geom::HalfAngle::fixture(half),
+                slope: geom::ConeSlope::fixture_half_angle(half),
             },
             Surface::Plane {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_x(), Vec3::unit_y()),
