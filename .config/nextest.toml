@@ -2848,6 +2848,8 @@ failure-output = "immediate-final"
 # to the median runner):
 #   1.06 s  editor-core::all a_gather_records_its_gate_once_at_every_taker::a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through
 #   0.87 s  editor-core::all review_10503_poses_interval::a_union_whose_first_two_members_stand_apart_holds_its_record
+#   0.71 s  editor-core::all a_gather_records_its_gate_once_at_every_taker::two_blocks_carried_together_certify_whole
+#   0.31 s  editor-core::all a_gather_records_its_gate_once_at_every_taker::a_pin_resting_on_another_block_does_not_read_as_its_witness
 #      18 s  editor-core::all a_drive_serves_a_node_result_once::a_drive_over_a_door_is_the_same_with_its_store_on_or_off
 #   0.36 s  editor-core::all a_readers_log_follows_from_what_it_reads::a_counting_that_refuses_is_every_readers
 #    8.8 s  editor-core::all review_door_readers::review_unions_of_unions_copies_and_a_door_read_twice
@@ -3637,6 +3639,12 @@ failure-output = "immediate-final"
 # Parts read to their thousandth piece by their feet (local, opt 1, alone, the fastest of three runs):
 #    1.28 s  topo clearance::part_distance::feet_rows::a_part_of_a_thousand_pieces_is_read_to_its_end
 #    1.31 s  topo clearance::part_distance::feet_rows::a_part_over_the_face_is_read_to_its_end_at_one_price
+# A solid ray's count on demand against the count that reads every place
+# first, over whole bodies and boxes of them (local, opt 0):
+#    8 s     topo solid_contain::waiting_rows::on_demand_against_first::a_bodys_rays_read_on_demand_what_they_read_first
+#    30 s    topo solid_contain::waiting_rows::on_demand_against_first::a_side_read_over_a_box_is_every_members
+# A lens over a box of its depth, read on demand (local, opt 0, beside another run):
+#    14 s    sweep::all a_corner_where_an_arc_ends_past_the_turn_is_on_no_record::a_corner_of_two_arcs_undecided_past_the_counts_turn_is_on_no_record
 # Census and lens rows over 0.25 s (PR 10731's hosted kernel job, alone):
 #    0.996 s topo lens_cut_short::at_interval::rows::a_lens_cut_short_past_the_band_is_embedded
 #    0.561 s topo lens_cut_short::at_interval::rows::a_lens_cut_short_in_the_band_is_refused_by_its_shared_arcs
@@ -4248,6 +4256,8 @@ not (
   (binary_id(sweep::all) & (test(=a_wall_against_itself_at_its_collapsed_side::a_lune_turned_3_5_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_lune_turned_4_5_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_lune_turned_6_2_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_lune_turned_6_0_through_six_sections_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_pinned_square_turned_6_0_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_pinned_square_turned_6_2_is_embedded))) |
   (binary_id(sweep::all) & test(=a_cross_drilled_rod_is_embedded::a_small_cross_drilled_rod_is_embedded_turned)) |
   (binary_id(topo) & test(=clearance::part_distance::path_rows::a_rest_that_starts_beside_a_spline_faces_side_clears)) |
+  (binary_id(sweep::all) & test(=a_corner_where_an_arc_ends_past_the_turn_is_on_no_record::a_corner_of_two_arcs_undecided_past_the_counts_turn_is_on_no_record)) |
+  (binary_id(topo) & (test(=solid_contain::waiting_rows::on_demand_against_first::a_bodys_rays_read_on_demand_what_they_read_first) | test(=solid_contain::waiting_rows::on_demand_against_first::a_side_read_over_a_box_is_every_members))) |
   (binary_id(topo) & (test(=census::shallow_runs::an_end_in_the_gap_off_the_other_line_leaves_the_body_undecided) | test(=census::segment_fuzz::overlaps_within_the_zero_never_read_apart) | test(=census::own_pairs_rows::a_contact_between_two_copies_is_found_and_recorded) | test(=lens_cut_short::at_interval::rows::a_lens_cut_short_past_the_band_is_embedded) | test(=lens_cut_short::at_interval::rows::a_lens_cut_short_in_the_band_is_refused_by_its_shared_arcs))) |
   (binary_id(topo) & (test(=solid_contain::near_parallel_rows::a_point_whose_first_ray_runs_nearly_along_an_edge_reads_its_side) | test(=solid_contain::near_parallel_rows::the_points_a_lower_bound_misread_are_outside_over_a_box) | test(=boolean::near_parallel_block_rows::a_block_beside_a_prism_is_not_lost_from_their_boolean) | test(=solid_contain::review_rows::a_point_beside_a_long_bars_edge_reads_its_side_inside_and_out) | test(=solid_contain::review_rows::a_ray_in_the_band_of_an_edge_it_runs_nearly_along_reads_outside))) |
   (binary_id(sweep::all) & (test(=small_turned_parts_are_embedded::a_wedge_that_holds_an_apple_sheet_is_embedded) | test(=small_turned_parts_are_embedded::a_goblet_cut_to_a_wedge_is_embedded))) |
@@ -4437,6 +4447,8 @@ not (
   (binary_id(editor-core::all) & test(=review_10874::a_mirrored_unions_readers_over_forced_duplicates)) |
   (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through)) |
   (binary_id(editor-core::all) & test(=review_10503_poses_interval::a_union_whose_first_two_members_stand_apart_holds_its_record)) |
+  (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::two_blocks_carried_together_certify_whole)) |
+  (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::a_pin_resting_on_another_block_does_not_read_as_its_witness)) |
   (binary_id(editor-core::all) & test(=review_10874::a_mirrored_unions_readers_cylinders)) |
   (binary_id(editor-core::all) & test(=review_10874::a_mirrored_unions_readers_blocks)) |
   (binary_id(editor-core::all) & test(=review_10874::a_drives_leaves_count_a_gate_once_per_taker)) |
@@ -5312,7 +5324,7 @@ not (
   (binary_id(topo) & test(=boolean::reduce::planar_lane_rows::a_cubic_prism_whose_run_is_not_read_says_why_and_blames_no_operand)) |
   (binary_id(sweep::all) & test(=a_cone_cap_whose_rim_overruns_its_crossing_is_refused::a_cap_is_described_on_the_cone_only_where_its_rim_ends_at_the_crossings)) |
   (binary_id(sweep::all) & (test(=band_co_requested_boundary::a_ladder_hosts_co_requested_box_edge_is_metered_exactly_by_the_ring_arm) | test(=band_co_requested_boundary::a_plane_link_on_an_annulus_hosts_outer_cycle_closes_at_the_squares_corners) | test(=band_subdivided_side_walls::a_split_rim_is_joined_before_it_blends) | test(=blend2_r2_probes::r2_p2_lantern_triple_equality_off_the_fixture_radius) | test(=blend2_r2_probes::r2_p3_two_rims_sharing_a_plane_cap_compose_in_one_call) | test(=blend4_r1_probes::p1_an_oblique_all_concave_cavity_carves_to_its_own_steiner_form) | test(=blend_band_reach::an_island_clear_of_the_band_builds) | test(=blend_bore_two_rims::each_wall_seam_is_split_once_per_band_and_named_after_its_source) | test(=blend_seam_split_rim::a_seam_split_rim_removes_what_its_one_edge_twin_removes) | test(=blend_seam_split_rim::the_three_rims_fillet_in_sequence_to_one_valid_solid) | test(=fillet_h5_hostless_rim::a_hostless_rim_composes_with_a_shared_wall_neighbour) | test(=fillet_h5_hostless_rim::the_plane_hosted_rim_carves_on_either_material_side) | test(=fillet_h5_hostless_rim_interval::the_hostless_rim_carves_at_the_certified_scalar_on_both_material_sides) | test(=fillet_h5_r2_probes::two_hostless_rims_sharing_no_wall_compose_in_one_call) | test(=reach_aligned_half_rods::a_half_rod_stack_intersects_and_subtracts_at_every_seam_turn) | test(=reach_cone_split::cuts_through_a_cap_and_the_apex_region) | test(=reach_cone_split::steep_frusta_in_a_generic_pose_split_at_a_shallow_tilt) | test(=reach_cone_split::tilted_cuts_across_the_elliptic_range_are_exact_on_both_nappes) | test(=rehome_rings_lune::an_oblique_cut_carries_a_lune_bore_with_its_half) | test(=review_fillet_h5_r1_probes::r1_two_hostless_rims_of_one_body_compose_in_one_call) | test(=review_m6_surgery_probes::p7_dev1_radius_sweep_margin_is_structurally_zero) | test(=split_section_rings::a_split_through_a_bore_makes_one_annular_section_face_per_half))) |
-  (binary_id(sweep::all) & (test(=a_vertex_beside_a_lofted_wall_joins::a_barrel_bossed_at_its_rim_and_shaved_is_the_barrel_again) | test(=a_vertex_beside_a_lofted_wall_joins::every_split_strut_of_a_barrel_joins_back) | test(=a_vertex_beside_a_lofted_wall_joins::every_split_strut_of_a_loft_bent_at_a_section_joins_back))) |
+  (binary_id(sweep::all) & (test(=a_vertex_beside_a_lofted_wall_joins::a_barrel_bossed_at_its_rim_and_shaved_is_the_barrel_again) | test(=a_vertex_beside_a_lofted_wall_joins::a_barrel_notched_at_its_rim_and_cut_at_the_floor_is_the_barrel_cut_there) | test(=a_vertex_beside_a_lofted_wall_joins::every_split_strut_of_a_barrel_joins_back) | test(=a_vertex_beside_a_lofted_wall_joins::every_split_strut_of_a_loft_bent_at_a_section_joins_back))) |
   (binary_id(step-import::all) & test(=a_split_edge_on_a_spline_wall_is_one_edge::a_diagonal_cut_in_two_imports_as_one_edge)) |
   (binary_id(step-import::all) & (test(=a_bent_pipe_round_trips::a_bent_pipe_comes_back_as_it_was_swept) | test(=a_bent_pipe_round_trips::a_hollow_pipe_comes_back_as_it_was_swept) | test(=a_bent_pipe_round_trips::a_rounded_hose_comes_back_as_it_was_swept) | test(=a_bent_pipe_round_trips::a_bend_out_of_the_first_ones_plane_imports) | test(=a_bent_pipe_round_trips::a_taper_at_either_end_of_a_bend_imports_on_its_circles) | test(=a_bent_pipe_round_trips::a_ball_on_a_bends_end_comes_back_on_its_circle))) |
   (binary_id(topo) & (test(=boolean::edge_join::spline_face::a_vertex_where_the_wall_turns_tangent_is_joined_only_past_the_band) | test(=boolean::edge_join::spline_face::a_vertex_on_a_smooth_seam_of_the_wall_joins))) |
