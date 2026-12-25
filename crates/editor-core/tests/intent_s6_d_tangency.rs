@@ -381,7 +381,7 @@ fn a_leg_aimed_at_written_data_is_unproven() {
 /// **An arc whose own data fix its departure is aimed too**, by its
 /// bulge, a point on it or its centre: each lies along the trace's tangent
 /// at today's radius alone, and the replay checks no more. The same
-/// quarter drawn by its end leaves along the tangent, and is proven.
+/// arc drawn by its end leaves along the tangent, and is proven.
 #[test]
 fn an_arc_aimed_at_written_data_is_unproven() {
     let drawn = |arc: ProgramArcData<Formula>| {
@@ -391,21 +391,22 @@ fn an_arc_aimed_at_written_data_is_unproven() {
         });
         on_the_cylinder(off_the_wall, steps.collect())
     };
-    // A quarter of the unit circle about `(0, RADIUS + 1)`, from its foot.
+    // A sixth of the unit circle about `(0, RADIUS + 1)`, from its foot.
+    let sweep = core::f64::consts::FRAC_PI_3;
     let up = RADIUS + 1.0;
-    let target = ProgramTarget::Point(len2([1.0, up]));
+    let at = |turned: f64| len2([turned.sin(), up - turned.cos()]);
+    let target = ProgramTarget::Point(at(sweep));
     let along = drawn(ProgramArcData::End {
         target: target.clone(),
     });
     assert!(proven(&along), "by its end: {along:?}");
-    let (sin, cos) = core::f64::consts::FRAC_PI_4.sin_cos();
     for arc in [
         ProgramArcData::Bulge {
             target: target.clone(),
-            b: scl(core::f64::consts::FRAC_PI_8.tan()),
+            b: scl((sweep / 4.0).tan()),
         },
         ProgramArcData::Via {
-            q: len2([sin, up - cos]),
+            q: at(sweep / 2.0),
             target: target.clone(),
         },
         ProgramArcData::Center {
