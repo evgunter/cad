@@ -356,6 +356,12 @@ impl<'b, T: Real> CarrierRegion<'b, T> {
         self.cell
     }
 
+    /// Whether a face is read the other way from its body's sense.
+    #[must_use]
+    pub fn turned(&self) -> bool {
+        self.turned
+    }
+
     /// Face `face` of `body`, in its body's sense.
     pub fn face(body: &'b Body<T>, face: FaceKey) -> Self {
         Self::new(body, RegionCell::Face(face), false)

@@ -358,10 +358,11 @@ and mostly in some member orders only. It happens
   fold's steps left in common, and not, as on a plane, by whether the
   regions themselves meet
   (`work/borders/off-a-plane-lost-regions-are-linked-by-the-cells-they-share.md`);
-- on any carrier, where a piece's edge lies along one operand's rim and the
-  region lost across it was the other operand's, so that no step saw the two
-  side by side. The wall there is missed, and in some poses in every order
-  (`work/borders/a-piece-that-arrives-after-the-region-beside-it-was-lost-misses-its-wall.md`);
+- where a piece's edge lies along one operand's *curved* rim and the region
+  lost across it was the other operand's, so that no step saw the two side by
+  side. On straight edges the kernel says which edges share a line, and the
+  wall is found
+  (`work/borders/a-wall-along-a-curved-rim-is-missed-from-the-other-operands-side.md`);
 - where several tools together divide a face along a line, each touching the
   face there without taking area from it. Only the cut that completes the
   division records the line, so the pieces cite that tool's walls alone, and

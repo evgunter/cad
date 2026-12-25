@@ -1481,6 +1481,32 @@ pub struct EdgePieceClass {
     pub class: SideCode,
 }
 
+/// **Two operand edges that run along one line from a point they share**: a
+/// germ of the reduction ran along an edge of each. Both are in their
+/// operand's own keys, the reduction's splits read back to the edge they
+/// divided. How far the two run together is not said: each ends where it
+/// ends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct SharedRim {
+    /// A's edge.
+    pub a: EdgeKey,
+    /// B's edge.
+    pub b: EdgeKey,
+}
+
+/// **A section edge that runs along an operand's edge**, from end to end of
+/// a piece of it: the join minted it on a segment whose place on that
+/// operand is the edge.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct RimChord {
+    /// The operand.
+    pub operand: Operand,
+    /// The edge, in the operand's own keys, as [`SharedRim`]'s are.
+    pub edge: EdgeKey,
+    /// The section edge, in the operand's CLONE keys.
+    pub chord: EdgeKey,
+}
+
 /// **A vertex in one pair whose partner the classification read
 /// nothing of** (`vtxfac::cone_classes`): the vertex publishes no
 /// [`EdgePieceClass`], and the result is built all the same. Its edges
@@ -3733,6 +3759,9 @@ pub struct BooleanReduction<T: crate::props::AtRestPolicy> {
     /// Every operand edge piece the sector passes classified beside a
     /// vertex ([`EdgePieceClass`]), sorted.
     pub edge_classes: Vec<EdgePieceClass>,
+    /// The operand edges the sector passes read along one line
+    /// ([`SharedRim`]), sorted.
+    pub shared_rims: Vec<SharedRim>,
     /// Every vertex in one pair whose partner the sector passes read
     /// nothing of ([`UnreadPartner`]), sorted.
     pub unread_partners: Vec<UnreadPartner>,
@@ -9053,6 +9082,16 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
     // germs run along folds Out in each of them (`recl::Reversed`).
     // Read before the insertion moves any edge's end onto a copy.
     let ee = touch_rows(&a, &b, &vv, &line_touches)?;
+    let both = |w: &_, a_s: &_, b_s: &_| {
+        let bound = |a_side| recl::edge_edge_bound(w, a_s, b_s, a_side);
+        bound(true).zip(bound(false))
+    };
+    // Every germ, those the pair folded away too: that it folds says what
+    // becomes of the edges, and not whether they share the line.
+    let germs = classified
+        .iter()
+        .flat_map(|(_, a_s, b_s, _, raw, _)| raw.iter().filter_map(|w| both(w, a_s, b_s)));
+    let shared_rims = shared_rims(&a, &b, germs, &mints)?;
     let edge_germs: Vec<[Vec<HalfEdgeKey>; 2]> = classified
         .iter()
         .map(|(_, a_s, b_s, records, raw, _)| {
@@ -9226,6 +9265,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         coincident,
         mints,
         edge_classes,
+        shared_rims,
         unread_partners,
         coincidences,
         glued,
@@ -9483,6 +9523,34 @@ fn piece_classes<T: Real>(
         });
     }
     Ok(out)
+}
+
+/// The pairs of operand edges that `germs`, the half-edges in A's clone and
+/// B's of each germ that runs along an edge of both, say share a line
+/// ([`SharedRim`]), sorted, each once.
+fn shared_rims<T: Real>(
+    a: &Body<T>,
+    b: &Body<T>,
+    germs: impl IntoIterator<Item = (HalfEdgeKey, HalfEdgeKey)>,
+    splits: &Mints,
+) -> Result<Vec<SharedRim>, BooleanError> {
+    let edge = |body: &Body<T>, operand, he| {
+        body.get_half_edge(he)
+            .map(|h| splits.root(operand, h.edge))
+            .ok_or(BooleanError::ClassificationInvariant {
+                what: "a germ's half-edge does not resolve in its clone",
+            })
+    };
+    let rims = germs
+        .into_iter()
+        .map(|(ha, hb)| {
+            Ok(SharedRim {
+                a: edge(a, Operand::A, ha)?,
+                b: edge(b, Operand::B, hb)?,
+            })
+        })
+        .collect::<Result<std::collections::BTreeSet<_>, BooleanError>>()?;
+    Ok(rims.into_iter().collect())
 }
 
 /// **The declaration door**: EVERY glued pair's decision recorded

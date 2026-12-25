@@ -5932,6 +5932,16 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     // What the end pass reads of every step: each step's discards, and
     // the member faces each face of the last holds.
     let mut fold = names::UnionFold::new();
+    // Two members are judged by their one step.
+    let judged_by: Vec<_> = if pairwise {
+        let of = |j: &topo::NaryJudgement<_>| (j.a, j.b);
+        judgements.iter().map(|j| (of(j), &j.body.naming)).collect()
+    } else {
+        steps.iter().map(|s| ((0, 1), &s.body.naming)).collect()
+    };
+    for (members, naming) in judged_by {
+        fold.share(members, &naming.shared_rims);
+    }
     // The accumulation's own records in the node's terms: each cites a
     // fold row (`fold_rows`) or a member's record, by its place in the
     // member list. Row for row, they are the records the kernel carried

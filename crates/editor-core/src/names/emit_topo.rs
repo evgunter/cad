@@ -1767,6 +1767,7 @@ pub(crate) fn name_boolean<T: geom_brep::ScalarLanes>(
         held_faces.insert(f, HeldFace { base, tied, holds });
     }
     let mut obstacles = Obstacles::new();
+    obstacles.share((0, 1), &naming.shared_rims);
     obstacles.record(naming, lost, body, |row| {
         let Some(fs) = read_held(holdings.lost(row), None)? else {
             unreachable!(
@@ -3964,22 +3965,24 @@ impl<T: Decide> Segment<T> {
             .map_err(NamingError::escalated)
     }
 
-    /// Whether `stretch` overlaps this segment over a length, both read as
+    /// Whether `stretch` runs as this segment does, from its first end to
+    /// its last, where the two overlap over a length, both read as
     /// offsets along it: how far off its line the stretch stands is not
-    /// asked.
+    /// asked. `None` where they do not overlap.
     pub(super) fn runs_beside_as(
         &self,
         stretch: &CarrierArc<T>,
         read: NameRead,
         bnd: geom_core::Band,
-    ) -> Result<bool, NamingError> {
+    ) -> Result<Option<bool>, NamingError> {
         let ahead = |p, q| Ok::<_, NamingError>(self.ahead_as(p, q, read, bnd)? == Sign::Positive);
-        let (lo, hi) = if ahead(stretch.p0, stretch.p1)? {
-            (stretch.p1, stretch.p0)
-        } else {
+        let alike = !ahead(stretch.p0, stretch.p1)?;
+        let (lo, hi) = if alike {
             (stretch.p0, stretch.p1)
+        } else {
+            (stretch.p1, stretch.p0)
         };
-        Ok(ahead(hi, self.q0)? && ahead(self.q1, lo)?)
+        Ok((ahead(hi, self.q0)? && ahead(self.q1, lo)?).then_some(alike))
     }
 
     /// **How this segment lies along `candidates`**, each a key and its
