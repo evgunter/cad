@@ -315,3 +315,9 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 
 - `group_nappe`'s wrong answer builds nothing on main: run through both public offset doors, with the apex 2 and 5 nm short of a corner, `replace_faces_offset` refuses (`ApexWindow`) and `offset_charts_together` refuses (`TogetherEdgeDisagreement`). So it is a refusal with the wrong reason at `f64`, and no P0. Over a box only the function was measured. The cure stays a PR of its own, ahead of PR 10891.
 - PR 10525 stays behind PR 10503: it loses three certified leaves of the pocket cut (15 against main's 18), and its lane looks for the cause.
+
+2026-12-25, 01:02Z
+
+- **PR 10891's review: APPROVE-WITH-FIXES.** Fourteen of the fifteen sites held against every draw, and `f64` answers were the same as the base's over 120,000 points and 1,200 Booleans. The fifteenth is `group_nappe`, cured apart. The one MAJOR is about the rows: at four sites (the solid pre-pass, a region's boundary, `off_face`, `crescent`) a planted fault that drops an undecided reading stays green, because the row reads the site through a larger question or never draws the undecided case. Rows and faults: `attempts/review-ladder-sites`.
+- **The class, for the later groups of this unit: a site's row must be red under a fault planted at that site**, and not only under a broken door.
+- PR 10525's pocket count is stale and no loss: 15 leaves over 0.161 of the box, against main's 18 over 0.113.
