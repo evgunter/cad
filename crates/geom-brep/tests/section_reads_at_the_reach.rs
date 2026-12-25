@@ -402,7 +402,7 @@ fn stations_listed<T: Decide>(
     let p = |x: f64, y: f64| Point3::new(x, y, 0.0).map(T::from_f64);
     let cone = Surface::Cone {
         frame: geom::Frame::new(p(0.0, 0.0), v(Vec3::unit_x()), v(Vec3::unit_y())),
-        slope: geom::ConeSlope::fixture_half_angle(T::from_f64((0.5 / station).atan())),
+        slope: geom::ConeSlope::fixture(T::from_f64(0.5 / station)),
     };
     let wall = Surface::Cylinder {
         frame: geom::Frame::new(

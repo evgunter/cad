@@ -252,10 +252,11 @@ impl<T: Decide> ConeApex<T> {
     /// `from`'s nappe.
     pub(crate) fn ruling_from(&self, from: Vec3<T>, azimuth: T) -> Vec3<T> {
         let (e1, e2) = self.sweep_frame(from);
-        // A cone's slope is positive and finite, held by its type, so
+        // A cone's slope is positive and bounded, held by its type, so
         // `cos α > 0` and scaling the nappe axis by it keeps the nappe.
-        let along = self.nappe_axis(from).get() * self.slope.cos();
-        along + (e1 * azimuth.cos() + e2 * azimuth.sin()) * self.slope.sin()
+        let (sin, cos) = self.slope.sin_cos();
+        let along = self.nappe_axis(from).get() * cos;
+        along + (e1 * azimuth.cos() + e2 * azimuth.sin()) * sin
     }
 
     /// The sweep's frame square to the axis at the ruling along `from`:

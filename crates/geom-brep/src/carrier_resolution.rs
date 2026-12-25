@@ -244,7 +244,7 @@ mod tests {
     /// **The resolution bounds every carrier the section tables mint**,
     /// against the exact miss of its evaluated points off both surfaces
     /// it is cut from (exact rationals on the stored data; a cone's
-    /// `cos α`, `sin α` as `libm` rounds them). The poses lie about the
+    /// `cos α`, `sin α` as they are read off its slope). The poses lie about the
     /// origin, so the coordinates' rounding at the model's extent, which
     /// the bound leaves to the band (module docs), is no larger than the
     /// carrier's own. Planes from square to `1e-6` off a cylinder's axis
@@ -302,7 +302,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, -1.0),
                 Vec3::unit_x(),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(0.5_f64.atan()),
+            slope: geom::ConeSlope::fixture(0.5_f64),
         };
         let mut w = 0.0_f64;
         let parabolic = core::f64::consts::FRAC_PI_2 - 0.5_f64.atan();

@@ -21,7 +21,9 @@
 test_utils::gated_to![
     "crates/geom-brep/src/pair_section/cone_torus.rs",
     "crates/geom-brep/src/pair_section/gap.rs",
-    "crates/geom-brep/tests/shared/"
+    "crates/geom-brep/tests/shared/",
+    "crates/geom/src/surfaces/cone_slope.rs",
+    "crates/geom-core/src/exact.rs",
 ];
 
 use core::f64::consts::{FRAC_PI_4, FRAC_PI_6, TAU};

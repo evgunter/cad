@@ -21,7 +21,7 @@ use super::{
     Uncovered, Unknown,
 };
 use crate::curves::NurbsCurve3;
-use crate::{Conic, Curve3, Frame, Line, Surface, SurfaceKind};
+use crate::{ConeSlope, Conic, Curve3, Frame, Line, Surface, SurfaceKind};
 
 test_utils::gated_to![
     "crates/geom/src/curves/boxes.rs",
@@ -766,8 +766,15 @@ fn trim_rows(part: Trim, label: &str) {
             let tan = rng.range(0.05, 3.0);
             check(&Case {
                 name: format!("frustum #{case}"),
-                at_f64: Cover::frustum(center, unit_at(axis), tan, window).unwrap(),
-                at_iv: Cover::frustum(ipt(center), unit_at(ivec(axis)), iv(tan), iwin).unwrap(),
+                at_f64: Cover::frustum(center, unit_at(axis), ConeSlope::fixture(tan), window)
+                    .unwrap(),
+                at_iv: Cover::frustum(
+                    ipt(center),
+                    unit_at(ivec(axis)),
+                    ConeSlope::fixture(iv(tan)),
+                    iwin,
+                )
+                .unwrap(),
                 samples: solid(&|t: f64| t.abs() * tan, center),
                 dirs: dirs.clone(),
                 sites: sites.clone(),
@@ -1227,7 +1234,7 @@ fn a_negative_radius_occupies_what_its_magnitude_or_its_locus_names() {
         "a slab across its axis",
     );
     near(
-        Cover::frustum(o, unit_at(z), -0.5, window)
+        Cover::frustum(o, unit_at(z), ConeSlope::fixture(0.5), window)
             .unwrap()
             .support(x),
         1.0,
@@ -1297,8 +1304,14 @@ fn a_non_finite_datum_builds_no_cover() {
         "an infinite slab radius"
     );
     assert!(
-        Cover::frustum(o, unit_at(z), nan, window).is_none(),
-        "a NaN cone slope"
+        Cover::frustum(
+            Point3::new(nan, 0.0, 0.0),
+            unit_at(z),
+            ConeSlope::fixture(0.5),
+            window
+        )
+        .is_none(),
+        "a cone's NaN apex"
     );
     for (curve, kind) in [
         (
@@ -2025,7 +2038,13 @@ fn diagonal_cone() -> (Cover<f64>, Vec3<f64>, Vec3<f64>) {
     let axis = Vec3::new(1.0, 1.0, 0.0).normalize();
     let across = Vec3::new(1.0, -1.0, 0.0).normalize();
     let window = ParamWindow::new(0.0, 1.0);
-    let cone = Cover::frustum(Point3::origin(), unit_at(axis), 1.0, window).unwrap();
+    let cone = Cover::frustum(
+        Point3::origin(),
+        unit_at(axis),
+        ConeSlope::fixture(1.0),
+        window,
+    )
+    .unwrap();
     (cone, axis, across)
 }
 

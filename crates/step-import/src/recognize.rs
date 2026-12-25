@@ -205,7 +205,9 @@ pub(crate) fn recognize(patch: &NurbsSurface<f64>, file: FileBand) -> Recognitio
         };
     }
     let curved: [(PromotedKind, Estimator); 3] = [
-        (PromotedKind::Cone, estimate_cone),
+        (PromotedKind::Cone, |patch, file| {
+            Ok(estimate_cone(patch, file))
+        }),
         (PromotedKind::Sphere, estimate_sphere),
         (PromotedKind::Torus, estimate_torus),
     ];
@@ -637,12 +639,7 @@ fn seam_reference(
 ///
 /// `None` where the samples give no axis, or no slope a cone holds
 /// ([`geom::ConeSlope::new`]).
-fn estimate_cone(patch: &NurbsSurface<f64>, file: FileBand) -> Result<Option<Surface<f64>>, f64> {
-    Ok(cone_pose(patch, file))
-}
-
-/// [`estimate_cone`]'s cone.
-fn cone_pose(patch: &NurbsSurface<f64>, file: FileBand) -> Option<Surface<f64>> {
+fn estimate_cone(patch: &NurbsSurface<f64>, file: FileBand) -> Option<Surface<f64>> {
     let s0 = curvature_at(patch, DIAGONAL[0], DIAGONAL[0])?;
     let s2 = curvature_at(patch, DIAGONAL[2], DIAGONAL[2])?;
     let base = s0.centre();
@@ -2067,13 +2064,13 @@ mod review_probes {
         let band = crate::interpret::FileBand::test(1e-6);
         let shallow = frustum(1e-9, 1.0, 2.0, Vec3::zero());
         assert!(
-            matches!(estimate_cone(&shallow, band), Ok(None)),
+            estimate_cone(&shallow, band).is_none(),
             "a cone indistinguishable from its cylinder"
         );
         assert!(
             matches!(
                 estimate_cone(&frustum(1e-3, 1.0, 2.0, Vec3::zero()), band),
-                Ok(Some(_))
+                Some(_)
             ),
             "a cone"
         );

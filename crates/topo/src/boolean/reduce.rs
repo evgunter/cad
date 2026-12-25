@@ -11837,7 +11837,7 @@ mod junction_end_rows {
                 Vec3::new(0.0, 0.0, -1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle((rho / (apex - h)).atan()),
+            slope: geom::ConeSlope::fixture(rho / (apex - h)),
         };
         let window = geom_brep::curve_face::end_root::end_window(&circle, span, end, &cone, b);
         let read = junction_end_window(

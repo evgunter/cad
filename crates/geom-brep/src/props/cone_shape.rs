@@ -274,18 +274,14 @@ struct Foot<T: Real> {
     stand: T,
 }
 
-/// The foot of `at + by` ([`Real::cone_foot`]). The door reads the
+/// The foot of `at + by` ([`geom::ConeSlope::foot`]). The door reads the
 /// standing off the generator on the point's own side of the apex, and
 /// here it is off the one on the face's nappe, which a point rounded past
 /// the apex stands on the other side of.
 fn foot_of<T: Decide>(face: &ConeFace<'_, T>, at: Point3<T>, by: Vec3<T>) -> Foot<T> {
-    let foot = T::cone_foot(
-        pt(at),
-        arr(by),
-        pt(face.apex),
-        arr(face.axis),
-        face.slope.get(),
-    );
+    let foot = face
+        .slope
+        .foot((pt(at), arr(by)), pt(face.apex), arr(face.axis));
     let height = foot.height * face.nappe;
     let past = height.select_le_zero(height * face.slope.sin() * T::integer(2), T::zero());
     let [x, y, z] = foot.radial;

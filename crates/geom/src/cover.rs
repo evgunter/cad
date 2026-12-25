@@ -996,26 +996,24 @@ impl<T: Real> Cover<T> {
     }
 
     /// The cone frustum: every point `apex + t·axis + w` with `w ⊥ axis`,
-    /// `|w| ≤ |t·slope|` and `t` in `window`. `None` for a datum
-    /// that is not a finite number.
+    /// `|w| ≤ |t|·tan α` for the opening `slope`, and `t` in `window`.
+    /// `None` for a datum that is not a finite number.
     pub fn frustum(
         apex: Point3<T>,
         axis: UnitVec3<T>,
-        slope: T,
+        slope: ConeSlope<T>,
         window: ParamWindow<T>,
     ) -> Option<Self> {
-        (finite_point(apex) && finite_vec(axis.get()) && finite(&[slope]) && window.finite()).then(
-            || {
-                Self::piece(Piece::Frustum(Frustum {
-                    axis: Line {
-                        origin: apex,
-                        dir: axis,
-                    },
-                    tan: slope.abs(),
-                    window,
-                }))
-            },
-        )
+        (finite_point(apex) && finite_vec(axis.get()) && window.finite()).then(|| {
+            Self::piece(Piece::Frustum(Frustum {
+                axis: Line {
+                    origin: apex,
+                    dir: axis,
+                },
+                tan: slope.get().abs(),
+                window,
+            }))
+        })
     }
 
     /// **A torus's chart rectangle `u × v`**, its latitude zone where

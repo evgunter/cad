@@ -310,7 +310,10 @@ fn sixteenth(j: usize) -> (Dd, Dd) {
     }
 }
 
-/// `(sin α, cos α)` of a cone at its stored slope `k = tan α`.
+/// `(sin α, cos α)` of a cone at its stored slope `k = tan α`, the
+/// oracle's own arithmetic. It does not call `geom_core`'s
+/// (`exact::slope_sin_cos`): the readers under test read their pair
+/// there, and an oracle that shared it would share its faults.
 pub(super) fn slope_sin_cos(slope: f64) -> (Dd, Dd) {
     let k = Dd::of(slope);
     let cos = Dd::of(1.0) / root(Dd::of(1.0) + k * k);

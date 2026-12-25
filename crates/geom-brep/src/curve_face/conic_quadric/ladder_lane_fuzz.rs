@@ -31,6 +31,8 @@ test_utils::gated_to![
     "crates/geom-brep/src/half_angle.rs",
     "crates/geom-brep/src/curve_face/conic_oracle/",
     "crates/geom-brep/src/implicit.rs",
+    "crates/geom/src/surfaces/cone_slope.rs",
+    "crates/geom-core/src/exact.rs",
 ];
 
 use core::f64::consts::{FRAC_PI_2, PI, TAU};

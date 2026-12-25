@@ -175,8 +175,9 @@ pub enum Surface<T: Real> {
     ///   Away from the apex the chart normal is
     ///   `radial(u)·cos α − axis·sin α` for `v > 0` (tilted outward,
     ///   perpendicular to the generator) and its negation for `v < 0`.
-    /// - `slope` is positive and finite by its type ([`ConeSlope`]): 0
-    ///   degenerates to a line, and a plane has no finite one. `sin α`
+    /// - `slope` is positive and short of a plane's by its type
+    ///   ([`ConeSlope`]): 0 degenerates to a line, and past
+    ///   [`cone_slope::FLAT`] no half-angle states it. `sin α`
     ///   and `cos α` are read from it with no transcendental
     ///   ([`ConeSlope::sin_cos`]).
     Cone {

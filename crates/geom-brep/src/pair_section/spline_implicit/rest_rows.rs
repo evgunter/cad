@@ -52,7 +52,7 @@ fn horn(s: f64) -> Surface<f64> {
             Vec3::unit_x(),
             Vec3::unit_z(),
         ),
-        slope: geom::ConeSlope::fixture_half_angle((0.5f64 / 3.0).atan()),
+        slope: geom::ConeSlope::fixture(0.5f64 / 3.0),
     }
 }
 

@@ -335,7 +335,7 @@ fn the_witness_reads_the_internal_gap_and_the_tilt_as_one_sum() {
 fn cone_and_wall(tilt: f64, off: f64) -> Result<ConeCylinderSection<f64>, SectionError> {
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_x(), Vec3::unit_y()),
-        slope: geom::ConeSlope::fixture_half_angle((R / 0.9).atan()),
+        slope: geom::ConeSlope::fixture(R / 0.9),
     };
     let wall = Surface::Cylinder {
         frame: geom::Frame::new(

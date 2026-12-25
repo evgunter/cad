@@ -3082,9 +3082,9 @@ impl<T: Decide + CertifiedBounds> Candidate<'_, '_, T> {
     /// cell's own: its vertex's chart point on each face, or, for one
     /// face in both scopes, the same stations on both sides.
     ///
-    /// **Under the strict question each side gains one station more**,
-    /// where it can: a violation there is a coincidence, which a lattice
-    /// almost never holds, so the lattice's closest pair is carried by
+    /// **Under the strict question each side gains stations**, where it
+    /// can, one for each start the search has: a violation there is a
+    /// coincidence, which a lattice almost never holds, so the lattice's closest pair is carried by
     /// Gauss–Newton toward a common point of the two cells
     /// ([`coincidence`]) and offered when both its ends are placed on
     /// their faces. It is a candidate like any station: the verifier

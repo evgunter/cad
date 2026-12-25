@@ -1737,8 +1737,13 @@ fn two_stepped_rings_through_one_another_cross() {
 /// `(0, 0), (1.1, 0), (0, 0.9)` revolved half a turn about `y`, at rest.
 /// Its cone face meets each cut plane along a ruling from the apex.
 fn half_cone<T: Scalar>() -> topo::AtRestBody<T> {
+    half_cone_of(1.1)
+}
+
+/// [`half_cone`] of another base radius.
+fn half_cone_of<T: Scalar>(radius: f64) -> topo::AtRestBody<T> {
     let profile = validated::<T>(&[ProfileLoop::polygon(
-        [(0.0, 0.0), (1.1, 0.0), (0.0, 0.9)].map(|(x, y)| Point2::new(x, y)),
+        [(0.0, 0.0), (radius, 0.0), (0.0, 0.9)].map(|(x, y)| Point2::new(x, y)),
     )]);
     let turn = Revolution::Partial(T::from_f64(core::f64::consts::PI));
     sweep::test_support::taken::<T>(
@@ -2139,6 +2144,48 @@ fn two_half_cones_through_one_another_cross() {
             "the two half cones cross at {scalar}: {report:?}"
         );
     }
+}
+
+/// **Half cones through one another cross at every opening**, near the
+/// least ε, where the lattice holds no common point and the search for
+/// one ([`topo::clearance`]'s `coincidence`) decides whether the crossing
+/// is seen. Two pairs of stations, mirror images, stand exactly as near
+/// each other there: one leads to the crossing and one stalls off the
+/// face. Red where the search starts from the first of them alone, whose
+/// choice is then a rounding's: near the least ε eleven of the twelve
+/// run out of cells.
+#[test]
+fn half_cones_through_one_another_cross_at_every_opening() {
+    fn folded<T: Scalar>(radius: f64) -> Body<T> {
+        use geom_core::{Affine3, Vec3};
+        let cone = half_cone_of::<T>(radius);
+        let mut folded = cone.clone().into_body();
+        let over = Affine3::translation(Vec3::new(0.2, 0.0, 0.0)).map(T::from_f64);
+        let rigid = geom_core::test_support::rigid(&over, tol());
+        let copy = topo::transform_rigid(&cone, &rigid).unwrap();
+        topo::graft_disjoint(&mut folded, &copy).expect("the copy grafts");
+        folded
+    }
+    let budgets = || Budgets {
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 4096,
+    };
+    let mut missed = Vec::new();
+    for i in 0..6 {
+        let radius = 1.1 + 0.07 * f64::from(i);
+        for (scalar, report) in [
+            ("f64", embedding_within(&folded::<f64>(radius), budgets())),
+            (
+                "Interval",
+                embedding_within(&folded::<Interval>(radius), budgets()),
+            ),
+        ] {
+            if !matches!(report.verdict, topo::clearance::Embedding::Crosses(_)) {
+                missed.push(format!("radius {radius} at {scalar}: {:?}", report.verdict));
+            }
+        }
+    }
+    assert!(missed.is_empty(), "{missed:#?}");
 }
 
 /// **A quarter ball holds with its caps read at each pole**: a half

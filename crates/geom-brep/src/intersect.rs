@@ -3362,9 +3362,8 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
 ///    as at every reader. Owed a re-posing with this step's charge.
 ///    `ĉ` is `3u` off and `s` `4u` off, each a further `u` for the axis,
 ///    so `cos γ` is `4u·cot α/s + (5u/s + 6u)·|cos γ|` off (the sine
-///    and the cosine are quotients by one root, whose rounding drops out
-///    of theirs); `acos` turns
-///    that by `s/σ` (`sin γ = σ/s`) and adds `2u`. `φ`, the `atan2` of
+///    and the cosine are each within `u`, so their quotient is `3u`
+///    off); `acos` turns that by `s/σ` (`sin γ = σ/s`) and adds `2u`. `φ`, the `atan2` of
 ///    the normal's two components across the axis, each `3u` off and
 ///    together `s` long, is `5u/s` off, and the frame's lean off the
 ///    stored axis turns it by `(u + τ)·|c|/s` more; the sum and its sine

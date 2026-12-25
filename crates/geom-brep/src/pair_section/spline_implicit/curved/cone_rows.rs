@@ -16,6 +16,8 @@ test_utils::gated_to![
     "crates/geom-brep/src/ssi.rs",
     "crates/geom-brep/src/ssi/",
     "crates/geom-brep/src/implicit.rs",
+    "crates/geom/src/surfaces/cone_slope.rs",
+    "crates/geom-core/src/exact.rs",
 ];
 
 use geom::Surface;

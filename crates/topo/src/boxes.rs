@@ -3817,7 +3817,13 @@ pub(crate) mod tests {
             let slab = Cover::slab(origin, unit, r, ParamWindow::new(0.0, 0.0)).unwrap();
             // The cone's axis point at `h = r` is `r·cos t` up, read to
             // an ulp of `r`.
-            let cone = Cover::frustum(origin, unit, 1.0, ParamWindow::new(r, r)).unwrap();
+            let cone = Cover::frustum(
+                origin,
+                unit,
+                geom::ConeSlope::fixture(1.0),
+                ParamWindow::new(r, r),
+            )
+            .unwrap();
             let frame = geom::Frame::new(origin, tilted, u_ref);
             let tube = Cover::tube(&frame, r, 0.0).unwrap();
             let patch = Cover::patch(&frame, (r, 0.0), CoverSpan::Whole, CoverSpan::Whole).unwrap();

@@ -1024,19 +1024,22 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         }
     }
 
-    /// The value `T`'s ([`Real::slope_sin_cos`]); the derivative the plain
-    /// formulas' chain rule.
+    /// `(s, c)` of the value, `T`'s ([`Real::slope_sin_cos`]), with the
+    /// angle's derivatives `c³·k'` and `−s·c²·k'`: products, where the
+    /// plain formulas' chain rule differences two numbers near one on a
+    /// flat cone and keeps no digit of `c³`.
     fn slope_sin_cos(self) -> (Self, Self) {
         let (sin, cos) = self.value.slope_sin_cos();
-        let plain = crate::real::plain_slope_sin_cos(self);
+        let square = cos.powi(2);
+        let (up, down) = (square * cos, T::zero() - sin * square);
         (
             Self {
                 value: sin,
-                ..plain.0
+                deriv: self.deriv.map(|k| up * k),
             },
             Self {
                 value: cos,
-                ..plain.1
+                deriv: self.deriv.map(|k| down * k),
             },
         )
     }

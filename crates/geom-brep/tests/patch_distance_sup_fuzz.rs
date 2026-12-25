@@ -15,6 +15,8 @@ test_utils::gated_to![
     "crates/geom-brep/src/curve_face/composite.rs",
     "crates/geom-core/src/spline/compose/patch.rs",
     "crates/geom-core/src/spline/compose/tensor.rs",
+    "crates/geom/src/surfaces/cone_slope.rs",
+    "crates/geom-core/src/exact.rs",
 ];
 
 use geom::{NurbsSurface, Surface};

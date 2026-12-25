@@ -234,7 +234,8 @@ question ([one-way.places]):
   surface comes to exist, and held as a witness that hands out `Size`s.
   No later reader decides it again.
 - **A cone's opening** is held as its slope `tan α`, an exact type,
-  positive and finite. Where its band fact lives, and at which lever, is open
+  positive and short of the slope whose half-angle rounds to a right one.
+  Where its band fact lives, and at which lever, is open
   (`work/germ/a-cones-half-angle-band-has-no-lever-where-the-surface-is-minted.md`).
 - **A builder that computes a size returns `Result`**, and poison flows
   through numbers, never into a stored size. A builder below a predicate

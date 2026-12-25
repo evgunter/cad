@@ -187,7 +187,7 @@ pub(crate) fn the_revolved_notch(a_width: f64, pose: Pose) -> Built {
             "S",
             Surface::Cone {
                 frame: frame([0.0, 0.0, -t], z, x),
-                slope: geom::ConeSlope::fixture_half_angle(T::from_f64((1.0 / t).atan())),
+                slope: geom::ConeSlope::fixture(T::from_f64(1.0 / t)),
             },
             false,
         ),

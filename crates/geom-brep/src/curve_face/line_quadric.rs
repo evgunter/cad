@@ -2434,7 +2434,11 @@ mod nearest_fuzz {
     //! counterexample search over boxed starts whose run holds the
     //! approach back over all, part or none of the box.
 
-    test_utils::gated_to!["crates/geom-brep/src/curve_face/line_quadric.rs"];
+    test_utils::gated_to![
+        "crates/geom-brep/src/curve_face/line_quadric.rs",
+        "crates/geom/src/surfaces/cone_slope.rs",
+        "crates/geom-core/src/exact.rs",
+    ];
 
     use super::*;
 

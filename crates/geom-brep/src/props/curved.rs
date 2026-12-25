@@ -643,8 +643,7 @@ pub fn iso_rectangle_sides<T: Decide>(
         }
         Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis_unit());
-            let (sin_a, cos_a) = slope.sin_cos();
-            let b = cone_boundary(apex, axis, sin_a, cos_a, outer, band)?;
+            let b = cone_boundary(apex, axis, slope, outer, band)?;
             linear_rims_at_extremes(&b, band)?;
             Ok(b.sides)
         }
@@ -842,12 +841,15 @@ impl<T: Real> IsoChart<T> {
             Surface::Cylinder { frame, radius } => Some(Self::Ruled(RuledChart::Cylinder(
                 CylinderRecord::stored(frame.origin(), frame.axis_unit(), radius.get()),
             ))),
-            Surface::Cone { frame, slope } => Some(Self::Ruled(RuledChart::Cone {
-                apex: frame.origin(),
-                axis: frame.axis(),
-                sin_a: slope.sin(),
-                cos_a: slope.cos(),
-            })),
+            Surface::Cone { frame, slope } => {
+                let (sin_a, cos_a) = slope.sin_cos();
+                Some(Self::Ruled(RuledChart::Cone {
+                    apex: frame.origin(),
+                    axis: frame.axis(),
+                    sin_a,
+                    cos_a,
+                }))
+            }
             Surface::Sphere { frame, radius } => Some(Self::Round(RoundChart::Sphere {
                 center: frame.origin(),
                 radius: radius.get(),
@@ -3289,7 +3291,7 @@ fn cone_loops<T: Decide>(
     let slant = |p: Point3<T>| (p - apex).dot(axis.get()) / cos_a;
     for &edges in loops {
         for e in edges {
-            require_on_cone(apex, axis, sin_a, cos_a, e, band)?;
+            require_on_cone(apex, axis, slope, e, band)?;
         }
         require_cone_conic_spans(edges, band)?;
     }
@@ -3381,12 +3383,12 @@ pub fn require_cone_cap<T: Decide>(
     loops: &[&[LoopEdge<T>]],
     band: Band,
 ) -> Result<(), PropsError> {
-    let (sin_a, cos_a) = slope.sin_cos();
+    let cos_a = slope.cos();
     let mut ends = Vec::new();
     for &edges in loops {
         for e in edges {
             if !e.carrier.is_curved() || e.carrier.conic().is_some() {
-                require_on_cone(apex, axis, sin_a, cos_a, e, band)?;
+                require_on_cone(apex, axis, slope, e, band)?;
             }
             let (lo, hi) = e
                 .carrier
@@ -3426,32 +3428,20 @@ pub fn require_cone_cap<T: Decide>(
 fn require_on_cone<T: Decide>(
     apex: Point3<T>,
     axis: UnitVec3<T>,
-    sin_a: T,
-    cos_a: T,
+    slope: geom::ConeSlope<T>,
     e: &LoopEdge<T>,
     band: Band,
 ) -> Result<(), PropsError> {
     match e.carrier {
         Curve3::Line(geom::Line { dir, .. }) => {
-            require_cone_generator(apex, axis, sin_a, cos_a, dir, e, band)
+            require_cone_generator(apex, axis, slope, dir, e, band)
         }
         Curve3::Circle(circle) => {
             let (center, n_c) = (circle.frame().origin(), circle.axis());
             let r_c = circle.radius();
-            require_cone_circle(
-                apex,
-                axis,
-                sin_a,
-                cos_a,
-                (center, n_c, r_c),
-                &e.carrier,
-                band,
-            )
-            .map(|_| ())
+            require_cone_circle(apex, axis, slope, (center, n_c, r_c), &e.carrier, band).map(|_| ())
         }
-        Curve3::Ellipse(conic_k) => {
-            require_cone_ellipse(apex, axis, sin_a, cos_a, conic_k, e, band)
-        }
+        Curve3::Ellipse(conic_k) => require_cone_ellipse(apex, axis, slope, conic_k, e, band),
         Curve3::Nurbs(_) | Curve3::Spiric { .. } | Curve3::Periodic(_) => {
             Err(PropsError::Unimplemented)
         }
@@ -3465,12 +3455,12 @@ fn require_on_cone<T: Decide>(
 fn require_cone_circle<T: Decide>(
     apex: Point3<T>,
     axis: UnitVec3<T>,
-    sin_a: T,
-    cos_a: T,
+    slope: geom::ConeSlope<T>,
     (center, n_c, r_c): (Point3<T>, Vec3<T>, T),
     circle: &Curve3<T>,
     band: Band,
 ) -> Result<NonzeroSign, PropsError> {
+    let (sin_a, cos_a) = slope.sin_cos();
     let axis = axis.get();
     let rim = crate::ExtentBall::of_covered(circle.cover().as_ref().ok()).lever();
     let s = classify_as(
@@ -3487,7 +3477,7 @@ fn require_cone_circle<T: Decide>(
     let w = center - apex;
     require_zero(
         RimRead::Fit,
-        Margin::of(cone_offset(r_c, w.dot(axis).abs(), sin_a, cos_a)),
+        Margin::of(cone_offset(r_c, w.dot(axis).abs(), slope)),
         band,
         Premise::OnSurface,
     )?;
@@ -3559,15 +3549,15 @@ fn require_cone_circle<T: Decide>(
 fn require_cone_ellipse<T: Decide>(
     apex: Point3<T>,
     axis: UnitVec3<T>,
-    sin_a: T,
-    cos_a: T,
+    slope: geom::ConeSlope<T>,
     conic_k: geom::Ellipse<T>,
     e: &LoopEdge<T>,
     band: Band,
 ) -> Result<(), PropsError> {
     use geom::Conic;
+    let (sin_a, cos_a) = slope.sin_cos();
     let axis = axis.get();
-    let (cos2, sin2) = (cos_a.powi(2), sin_a.powi(2));
+    let (sin2, cos2) = slope.squares();
     let perp = |p: Vec3<T>| p - axis * p.dot(axis);
     let m = |p: Vec3<T>, q: Vec3<T>| perp(p).dot(perp(q)) * cos2 - p.dot(axis) * q.dot(axis) * sin2;
     let piece = (e.t1 - e.t0) / T::from_f64(128.0);
@@ -3588,8 +3578,7 @@ fn require_cone_ellipse<T: Decide>(
             .max((hm - ha).abs() - (ha.powi(2) + hb.powi(2)).sqrt());
         let mbb = m(bm, bm);
         let rho = perp(w).norm();
-        let q_max = (cone_offset(rho, hm.abs(), sin_a, cos_a) * (rho * cos_a + hm.abs() * sin_a))
-            .abs()
+        let q_max = (cone_offset(rho, hm.abs(), slope) * (rho * cos_a + hm.abs() * sin_a)).abs()
             + (m(w, am) - mbb).abs() * T::from_f64(2.0) * x_max
             + m(w, bm).abs() * T::from_f64(2.0) * y_max
             + (m(am, am) - mbb).abs() * x_max.powi(2)
@@ -3644,12 +3633,12 @@ fn require_cone_ellipse<T: Decide>(
 fn require_cone_generator<T: Decide>(
     apex: Point3<T>,
     axis: UnitVec3<T>,
-    sin_a: T,
-    cos_a: T,
+    slope: geom::ConeSlope<T>,
     dir: UnitVec3<T>,
     e: &LoopEdge<T>,
     band: Band,
 ) -> Result<(), PropsError> {
+    let cos_a = slope.cos();
     let radial = |p: Point3<T>| {
         geom::Line {
             origin: apex,
@@ -3662,8 +3651,8 @@ fn require_cone_generator<T: Decide>(
         (e.p0() - apex).dot(axis.get()),
         (e.p1() - apex).dot(axis.get()),
     );
-    let f0 = cone_offset(q0.norm(), h0.abs(), sin_a, cos_a);
-    let f1 = cone_offset(q1.norm(), h1.abs(), sin_a, cos_a);
+    let f0 = cone_offset(q0.norm(), h0.abs(), slope);
+    let f1 = cone_offset(q1.norm(), h1.abs(), slope);
     // Over a piece on one side of the apex's plane: the larger end, and
     // the depth inside.
     let piece = |qa: Vec3<T>, fa: T, qb: Vec3<T>, fb: T| {
@@ -4539,11 +4528,11 @@ fn cone_loop_winding<T: Decide>(
 fn cone_boundary<T: Decide>(
     apex: Point3<T>,
     axis: UnitVec3<T>,
-    sin_a: T,
-    cos_a: T,
+    slope: geom::ConeSlope<T>,
     edges: &[LoopEdge<T>],
     band: Band,
 ) -> Result<LinearBoundary<T, LengthLevel<T>>, PropsError> {
+    let (sin_a, cos_a) = slope.sin_cos();
     let mut rims = Vec::new();
     let mut levels = Vec::new();
     let mut generators = false;
@@ -4558,7 +4547,7 @@ fn cone_boundary<T: Decide>(
         match chart.read(e, band)? {
             Ruled::Line(geom::Line { dir, .. }) => {
                 generators = true;
-                require_cone_generator(apex, axis, sin_a, cos_a, dir, e, band)?;
+                require_cone_generator(apex, axis, slope, dir, e, band)?;
                 levels.push(LengthLevel((e.p0() - apex).dot(axis.get()) / cos_a));
                 levels.push(LengthLevel((e.p1() - apex).dot(axis.get()) / cos_a));
                 sides.push(IsoFamily::U);
@@ -4566,15 +4555,8 @@ fn cone_boundary<T: Decide>(
             Ruled::Circle(circle) => {
                 let (center, n_c) = (circle.frame().origin(), circle.axis());
                 let r_c = circle.radius();
-                let s = require_cone_circle(
-                    apex,
-                    axis,
-                    sin_a,
-                    cos_a,
-                    (center, n_c, r_c),
-                    &e.carrier,
-                    band,
-                )?;
+                let s =
+                    require_cone_circle(apex, axis, slope, (center, n_c, r_c), &e.carrier, band)?;
                 require_rim_incidence(
                     center - apex,
                     n_c,
@@ -8719,7 +8701,8 @@ mod ruling_scale_rows {
     #[test]
     fn a_cone_generator_reads_alike_either_way() {
         let apex = Point3::new(0.0, 0.0, 0.0);
-        let (sin_a, cos_a) = 0.5f64.sin_cos();
+        let slope = geom::ConeSlope::fixture_half_angle(0.5f64);
+        let (sin_a, cos_a) = slope.sin_cos();
         let g = Vec3::new(sin_a, 0.0, cos_a);
         let shift = (band().zero() * sin_a / cos_a / cos_a).sqrt();
         for (shift, generator) in [(0.0, true), (shift, false)] {
@@ -8731,8 +8714,7 @@ mod ruling_scale_rows {
                 let read = require_cone_generator(
                     apex,
                     geom_core::UnitVec3::exact_z(),
-                    sin_a,
-                    cos_a,
+                    slope,
                     dir,
                     &e,
                     band(),

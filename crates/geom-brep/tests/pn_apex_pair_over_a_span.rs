@@ -21,7 +21,9 @@
 test_utils::gated_to![
     "crates/geom-brep/src/intersect.rs",
     "crates/geom-brep/src/extent.rs",
-    "crates/geom-brep/tests/shared/"
+    "crates/geom-brep/tests/shared/",
+    "crates/geom/src/surfaces/cone_slope.rs",
+    "crates/geom-core/src/exact.rs",
 ];
 
 use geom::{Curve3, Surface};

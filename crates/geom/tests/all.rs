@@ -212,8 +212,6 @@ mod surfaces_nurbs_surface_interval;
 mod surfaces_poison_parameter;
 #[path = "surfaces/rect_enclosure.rs"]
 mod surfaces_rect_enclosure;
-#[path = "surfaces/review_10890_slope_probes.rs"]
-mod surfaces_review_10890_slope_probes;
 #[path = "surfaces/review_m2_pr1.rs"]
 mod surfaces_review_m2_pr1;
 #[path = "surfaces/review_m2_pr1_interval.rs"]

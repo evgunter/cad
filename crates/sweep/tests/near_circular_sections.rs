@@ -626,7 +626,7 @@ fn frustum(scale: f64) -> Frustum {
                 Vec3::new(0.0, -1.0, 0.0),
                 Vec3::unit_x(),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(alpha),
+            slope: geom::ConeSlope::fixture(0.5_f64),
         },
         r0,
         r1,

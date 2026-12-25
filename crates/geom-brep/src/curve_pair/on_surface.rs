@@ -3344,7 +3344,7 @@ mod tests {
         let (sin, cos) = half_angle.sin_cos();
         let cone = geom::Surface::Cone {
             frame: Frame::new(Point3::origin(), z(), x()),
-            slope: geom::ConeSlope::fixture_half_angle(half_angle),
+            slope: geom::ConeSlope::fixture(0.124_f64),
         };
         let leg = SurfaceCurve::parallel(&on(&cone), Point2::new(0.0, 1.0), true).unwrap();
         // The edge's top over the leg's plane, and how far under the cone it

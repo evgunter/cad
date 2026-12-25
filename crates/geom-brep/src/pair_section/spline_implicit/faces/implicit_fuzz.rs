@@ -9,6 +9,8 @@ test_utils::gated_to![
     "crates/geom-brep/src/pair_section/spline_implicit/faces.rs",
     "crates/geom-brep/src/pair_section/spline_implicit/faces/",
     "crates/geom-brep/src/pair_section/spline_implicit/sweep.rs",
+    "crates/geom/src/surfaces/cone_slope.rs",
+    "crates/geom-core/src/exact.rs",
 ];
 
 use core::f64::consts::{FRAC_PI_2, PI, TAU};

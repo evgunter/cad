@@ -196,6 +196,22 @@ fn an_interval_cone_foot_holds_the_foot() {
     }
 }
 
+/// **A point on the cone stands exactly zero off it, its apex too**, at
+/// every scalar: at the apex the standing is zero over zero as it is
+/// written.
+#[test]
+fn a_point_of_the_cone_stands_zero_off_it() {
+    let (apex, up) = ([0.25, -3.0, 7.0], [0.0, 0.0, 1.0]);
+    for by in [[0.0; 3], [3.0, 4.0, 5.0], [-3.0, 4.0, -5.0]] {
+        let q = (apex, by, apex, up, 1.0);
+        let foot = call::<f64>(q, |x| x);
+        assert_eq!(foot.offset, 0.0, "{by:?}: {foot:?}");
+        let foot = call::<Interval>(q, Interval::from_f64);
+        assert_eq!((foot.offset.lo(), foot.offset.hi()), (0.0, 0.0), "{by:?}");
+        assert!(foot.offset.is_certified(), "{by:?}: {foot:?}");
+    }
+}
+
 /// **Past `2^±100`, where a product falls below the normal range, and
 /// at no slope, each scalar reads the plain
 /// formulas**, to the bit.

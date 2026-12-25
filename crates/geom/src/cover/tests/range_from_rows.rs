@@ -125,7 +125,7 @@ impl Datum {
             ("a cone", Cover::cone(&frame, slope, &along).unwrap()),
             (
                 "a frustum",
-                Cover::frustum(frame.origin(), axis, slope.get(), heights).unwrap(),
+                Cover::frustum(frame.origin(), axis, slope, heights).unwrap(),
             ),
             ("a patch", patch.clone()),
             ("a tube", Cover::tube(&frame, major, minor).unwrap()),

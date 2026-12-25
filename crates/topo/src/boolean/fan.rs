@@ -120,8 +120,7 @@ pub(super) fn nappe_offset<T: Decide>(apex: &ConeApex<T>, like: Vec3<T>, q: Poin
         dir: a,
     }
     .height_and_distance(q);
-    let (sin, cos) = apex.slope.sin_cos();
-    geom_brep::implicit::cone_offset(rho, z, sin, cos)
+    geom_brep::implicit::cone_offset(rho, z, apex.slope)
 }
 
 /// **A bound's side of a sector's face** at the base vertex: a plane's

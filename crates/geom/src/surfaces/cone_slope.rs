@@ -21,16 +21,21 @@
 //!   zeros refuse. At `Interval` it is `hi > 0`: an enclosure that
 //!   straddles zero is a slope, and `[0, 0]` and `[−1, 0]` are not.
 //! - **Not at or above [`FLAT`] at every point**, the same read of
-//!   `FLAT − k`. A cone is as wide as a plane where `1/k` is zero, and a
-//!   finite slope has no such point: its reciprocal is positive however
-//!   wide the cone. What runs out first is the reading, since `cos α` is
-//!   formed from `k²`. So a slope is a plane's here where its square may
-//!   leave the finite numbers, and every slope held has a positive
-//!   cosine at every scalar. That end is far past every angle: the
-//!   widest `f64` half-angle short of a right one has `k ≈ 3e15`.
+//!   `FLAT − k`: a cone there is as wide as a plane. No finite slope is a
+//!   plane's exactly, since its reciprocal is positive however wide the
+//!   cone. What runs out is the angle: `FLAT` lies between the slope of
+//!   the widest half-angle an `f64` states short of a right one, about
+//!   `3.5e15`, and the slopes whose half-angle rounds to a right one,
+//!   from about `5.8e15`. So the cones held are the ones that an angle
+//!   states, a file's included, and each goes out as an angle that comes
+//!   back in ([`ConeSlope::half_angle`]). Nothing a reader forms of a
+//!   slope is near the ends of the finite numbers: `k⁴` is under
+//!   `2^208`.
 //!
 //! The two ends are read against exact numbers, so the scalars refuse
-//! the same points, and a lift of a slope is one.
+//! the same points, and a lift of a slope is one. An enclosure is held
+//! where some point of it is a slope, so its own ends may lie past the
+//! range, and what is read off it is wide there and never false.
 //!
 //! None of the four is a band decision. Whether a cone is distinguished
 //! from a line or from a plane *at a tolerance* is a reader's question,
@@ -56,16 +61,17 @@ use geom_core::size::le_zero;
 use geom_core::told::{Dimension, Tell, Told};
 use geom_core::{Notation, Real, SizeRole};
 
-/// The slope that is as wide as a plane to the mint, `2^511`: every
-/// slope below it has a square that is a finite number.
-pub const FLAT: f64 = geom_core::pow2(511);
+/// The slope that is as wide as a plane to the mint, `2^52`: every
+/// half-angle under [`RIGHT`] has a slope below it, and every slope below
+/// it a half-angle under [`RIGHT`].
+pub const FLAT: f64 = geom_core::pow2(52);
 
 /// π/2 as [`ConeSlope::from_half_angle`] reads it: the `f64` nearest it,
 /// which lies below it.
 pub const RIGHT: f64 = core::f64::consts::FRAC_PI_2;
 
-/// **A cone's slope `k = tan α`**, finite, positive and short of a
-/// plane's (the module docs): the generator's radius per unit of height
+/// **A cone's slope `k = tan α`**, positive and short of a plane's (the
+/// module docs): the generator's radius per unit of height
 /// from the apex. The field is private; [`ConeSlope::of`] mints it.
 #[derive(Clone, Copy)]
 pub struct ConeSlope<T>(T);
@@ -291,10 +297,13 @@ impl<T: Real> ConeSlope<T> {
             Some(End::Past) => return Err(HalfAngleRefusal::PastRight { angle: told() }),
             None => {}
         }
-        // A point inside the range has a tangent the mint holds, so what
-        // it refuses here is an enclosure whose tangent has no upper
-        // end: one that reaches the pole.
-        Self::new(angle.tan()).map_err(|_| HalfAngleRefusal::Right { angle: told() })
+        // A point inside the range has a tangent the mint holds. An
+        // enclosure's tangent has no end where it reaches a right angle,
+        // on either side. What lies below zero is no cone's, so it is cut
+        // off, and what still has no end reaches the right angle above.
+        Self::new(angle.tan())
+            .or_else(|_| Self::new(angle.max(T::zero()).tan()))
+            .map_err(|_| HalfAngleRefusal::Right { angle: told() })
     }
 
     /// **A fixture's slope**, minted by the one mint.
@@ -373,23 +382,26 @@ impl<T: Real> ConeSlope<T> {
         self.sin_cos().1
     }
 
-    /// `(sin²α, cos²α)`, rational in the slope: `cos²α = 1/(1 + k²)`.
+    /// `(sin²α, cos²α)`: the pair squared, so a reader that holds
+    /// [`ConeSlope::sin_cos`] and squares it has the same bits.
     #[must_use]
     pub fn squares(self) -> (T, T) {
-        let square = self.0.powi(2);
-        let cos = T::one() / (T::one() + square);
-        (square * cos, cos)
+        let (sin, cos) = self.sin_cos();
+        (sin.powi(2), cos.powi(2))
     }
 
-    /// [`ConeSlope::cos`] with a first-order bound on its rounding, `3u`
-    /// of itself: an ulp where the pair is posed ([`Real::slope_sin_cos`]),
-    /// and past its range the four operations of the plain formula, a
-    /// square, a sum and a quotient under the root, and the root.
+    /// [`ConeSlope::sin_cos`], each with a bound on its rounding: an ulp of
+    /// itself ([`Real::slope_sin_cos`]), `2u`.
     #[must_use]
-    pub fn running_cos(self) -> Rounded<T> {
-        let cos = self.cos();
-        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-        Rounded::exact(cos).with_charge(cos * T::from_f64(3.0 * geom_core::UNIT_ROUNDOFF))
+    pub fn running_sin_cos(self) -> (Rounded<T>, Rounded<T>) {
+        let (sin, cos) = self.sin_cos();
+        let ulp = |x: T| x * T::from_f64(2.0 * geom_core::UNIT_ROUNDOFF);
+        (
+            // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
+            Rounded::exact(sin).with_charge(ulp(sin.abs())),
+            // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
+            Rounded::exact(cos).with_charge(ulp(cos)),
+        )
     }
 
     /// `sin(α − β)` against the cone of half-angle `β`:
@@ -413,6 +425,19 @@ impl<T: Real> ConeSlope<T> {
     #[must_use]
     pub fn cosine_less(self, other: Self) -> T {
         self.cosine_squares_less(other) / (self.cos() + other.cos())
+    }
+
+    /// **Where the point `at + by` stands to the cone of this slope at
+    /// `apex` along `k`** ([`Real::cone_foot`], which takes the slope as a
+    /// bare number since `geom-core` has no surface to name).
+    #[must_use]
+    pub fn foot(
+        self,
+        (at, by): ([T; 3], [T; 3]),
+        apex: [T; 3],
+        k: [T; 3],
+    ) -> geom_core::ConeFoot<T> {
+        T::cone_foot(at, by, apex, k, self.0)
     }
 
     /// **This slope at another scalar**, through a sealed lift
@@ -446,7 +471,7 @@ impl<T: Real> ConeSlope<T> {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod tests {
+mod cone_slope_rows {
     use super::{ConeSlope, ConeSlopeRefusal as S, FLAT, HalfAngleRefusal as R, RIGHT};
     use geom_core::k_stats::Bracket;
     use geom_core::lift::{Certified, CertifiedPoint, Embed, Stated, StatedTry};
@@ -510,7 +535,7 @@ mod tests {
         assert_eq!(read(f64::NAN), "nan");
         assert_eq!(read(f64::INFINITY), "unbounded");
         assert_eq!(read(f64::NEG_INFINITY), "unbounded");
-        for held in [f64::from_bits(1), f64::MIN_POSITIVE, 1.0, 1e16, below(FLAT)] {
+        for held in [f64::from_bits(1), f64::MIN_POSITIVE, 1.0, 1e15, below(FLAT)] {
             let slope = ConeSlope::given(held).expect("inside the range");
             assert_eq!(slope.get().to_bits(), held.to_bits(), "{held:e}");
             let (sin, cos) = slope.sin_cos();
@@ -559,7 +584,7 @@ mod tests {
             0.0,
             tiny,
             0.5,
-            1e16,
+            1e15,
             below(FLAT),
             FLAT,
             f64::MAX,
@@ -606,6 +631,12 @@ mod tests {
         let wide = |lo, hi| angle_class(ConeSlope::from_half_angle(Interval::from_bounds(lo, hi)));
         assert_eq!(wide(0.25, 0.75), "held");
         assert_eq!(wide(-1.0, 0.25), "held", "a straddle of zero");
+        assert_eq!(
+            wide(-2.0, 0.5),
+            "held",
+            "a straddle from past a right angle"
+        );
+        assert_eq!(wide(-2.0, 2.0), "right");
         assert_eq!(wide(below(RIGHT), RIGHT), "right");
         assert_eq!(wide(1.0, 2.0), "right", "a straddle of a quarter turn");
         assert_eq!(wide(RIGHT, 2.0), "right");
@@ -629,7 +660,7 @@ mod tests {
 
     /// **An angle comes back to within four of its own ulps**, from a
     /// needle to one ulp short of a right angle, and one that has made
-    /// the trip makes it again unmoved to the same bound.
+    /// the trip makes it again to the same bound of where it began.
     ///
     /// Mutant: a door that reads or answers in degrees, or takes the
     /// half-angle's sine for its tangent.
@@ -648,6 +679,105 @@ mod tests {
         }
     }
 
+    /// **Every slope held goes out as an angle that comes back in**: the
+    /// mint ends short of the slopes whose half-angle rounds to a right
+    /// one, and past the widest angle's. Mutants: an end at `2^53`, whose
+    /// slopes go out as a right angle; at `2^51`, which refuses the
+    /// widest angle's.
+    #[test]
+    fn every_slope_held_goes_out_as_an_angle_that_comes_back() {
+        let wide = (0..=2000).map(|i| below(FLAT) * (1.0 - f64::from(i) * 4e-4));
+        let ends = [f64::from_bits(1), f64::MIN_POSITIVE, 1.0, 1e9];
+        for k in wide.filter(|k| *k > 0.0).chain(ends) {
+            let angle = ConeSlope::fixture(k).half_angle();
+            assert!(angle < RIGHT, "{k:e} goes out as {angle:e}");
+            assert!(ConeSlope::from_half_angle(angle).is_ok(), "{k:e}");
+        }
+        assert!(below(RIGHT).tan() < FLAT);
+    }
+
+    /// Two openings as their slopes compare, `tan α = 3/4` against
+    /// `tan β = 1/2`: `sin(α − β) = 2/(5√5)`, `cos²α − cos²β = 16/25 − 4/5`,
+    /// `cos α − cos β = 4/5 − 2/√5`, and `(sin²α, cos²α) = (9/25, 16/25)`.
+    ///
+    /// Mutants: `sine_from` with its difference turned about; `squares`
+    /// answering `k·cos²α` for `sin²α`.
+    #[test]
+    fn two_openings_compare_as_their_closed_forms_say() {
+        let (a, b) = (ConeSlope::fixture(0.75_f64), ConeSlope::fixture(0.5_f64));
+        let near = |what: &str, got: f64, want: f64| {
+            let off = (got - want).abs();
+            assert!(
+                off <= 4.0 * f64::EPSILON * want.abs(),
+                "{what}: {got:e} against {want:e}"
+            );
+        };
+        let sine = 0.4 / 5.0_f64.sqrt();
+        near("sin(α − β)", a.sine_from(b), sine);
+        near("sin(β − α)", b.sine_from(a), -sine);
+        near("cos²α − cos²β", a.cosine_squares_less(b), -0.16);
+        near("cos²β − cos²α", b.cosine_squares_less(a), 0.16);
+        near(
+            "cos α − cos β",
+            a.cosine_less(b),
+            0.8 - 2.0 / 5.0_f64.sqrt(),
+        );
+        let (ss, cc) = a.squares();
+        near("sin²α", ss, 0.36);
+        near("cos²α", cc, 0.64);
+    }
+
+    /// **Two openings a rounding apart differ by a number, needles and
+    /// flat cones alike**: the difference keeps its own digits to the
+    /// ends of the range, where the difference of the two readings is
+    /// zero. At `k` and `l = k(1 + 2⁻⁵⁰)`, on a flat cone
+    /// `cos²α − cos²β ≈ 2⁻⁴⁹/k²` and on a needle `≈ 2⁻⁴⁹·k²`.
+    #[test]
+    fn openings_a_rounding_apart_still_differ() {
+        for (k, square) in [(4e15_f64, 1.0 / 1.6e31), (1e-9, 1e-18)] {
+            let (a, b) = (
+                ConeSlope::fixture(k),
+                ConeSlope::fixture(k * (1.0 + 4.0 * f64::EPSILON)),
+            );
+            let want = 8.0 * f64::EPSILON * square;
+            let got = a.cosine_squares_less(b);
+            assert!(
+                (got / want - 1.0).abs() < 0.2,
+                "{k:e}: {got:e} against {want:e}"
+            );
+            let less = a.cosine_less(b) * (a.cos() + b.cos());
+            assert!((less / got - 1.0).abs() < 1e-14, "{k:e}: {less:e}");
+        }
+    }
+
+    /// **The running pair's charges cover its rounding**: `cos²·(1 + k²)`
+    /// is one for the real cosine alone, and `sin²·(1 + k²)` is `k²` for
+    /// the real sine, so the charge spans the exact comparison both ways.
+    /// Mutant: a charge of nothing.
+    #[test]
+    fn the_running_pair_charges_its_rounding() {
+        use geom_core::exact::Expansion;
+        // The sign of `x²(1 + k²) − over²`, exactly.
+        let past = |x: f64, over: f64, k: f64| {
+            let square = Expansion::product(x, x);
+            let mut sum = square.times(&Expansion::product(k, k));
+            sum.add_expansion(&square);
+            sum.add_expansion(&Expansion::product(over, over).negated());
+            sum.compressed().estimate()
+        };
+        let mut rounded = 0;
+        for i in 1..200 {
+            let k = f64::from(i) * 0.037;
+            let (sin, cos) = ConeSlope::fixture(k).running_sin_cos();
+            for (x, over) in [(sin, k), (cos, 1.0)] {
+                let (lo, hi) = (x.value - x.error, x.value + x.error);
+                assert!(past(lo, over, k) < 0.0 && past(hi, over, k) > 0.0, "{k}");
+                rounded += u32::from(past(x.value, over, k) != 0.0);
+            }
+        }
+        assert!(rounded > 200, "the pair rounds at {rounded}");
+    }
+
     /// **A stated slope's sine and cosine enclose to a few ulps of
     /// themselves**, on a needle and on a nearly flat cone alike: the
     /// flat cone's cosine keeps its own digits, where read through the
@@ -656,7 +786,7 @@ mod tests {
     /// Mutant: `cos` read as the cosine of [`ConeSlope::half_angle`].
     #[test]
     fn a_stated_slopes_sine_and_cosine_enclose_to_their_own_digits() {
-        for k in [1e-300, 1e-9, 0.4, 1.0, 1e9, 1e16, 1e150] {
+        for k in [1e-300, 1e-9, 0.4, 1.0, 1e9, 4e15] {
             let (sin, cos) = ConeSlope::fixture(Interval::from_f64(k)).sin_cos();
             for (name, x) in [("sin", sin), ("cos", cos)] {
                 assert!(x.lo() > 0.0, "{k:e}: {name} {x:?}");
@@ -671,7 +801,7 @@ mod tests {
             let one = sin.powi(2) + cos.powi(2);
             assert!(one.lo() <= 1.0 && 1.0 <= one.hi(), "{k:e}: {one:?}");
         }
-        let near = Interval::from_f64(1e16).atan().cos();
+        let near = Interval::from_f64(4e15).atan().cos();
         assert!(width(near) > near.lo(), "the angle's own cosine: {near:?}");
     }
 

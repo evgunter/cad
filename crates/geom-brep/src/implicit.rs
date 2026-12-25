@@ -128,16 +128,18 @@ pub fn cone_elevation<T: Real>(
         Some(crate::Nappe::Opening) => h,
         Some(crate::Nappe::Mirror) => T::zero() - h,
     };
-    (w.norm() - s * slope.get()) * slope.cos()
+    cone_offset(w.norm(), s, slope)
 }
 
 /// The cone residual itself, from a point's distance `rho` from the axis
-/// and its height `s` toward the nappe asked about, at `(sin α, cos α)`:
-/// `rho·cos α − s·sin α` ([`cone_elevation`]'s arithmetic, for a caller
-/// that holds `rho` and `s` already — a coaxial circle's radius and
-/// height, or a unit direction's two components).
-pub fn cone_offset<T: Real>(rho: T, s: T, sin_a: T, cos_a: T) -> T {
-    rho * cos_a - s * sin_a
+/// and its height `s` toward the nappe asked about: `(rho − s·k)·cos α`
+/// for the slope `k`, [`cone_elevation`]'s arithmetic, for a caller that
+/// holds `rho` and `s` already (a coaxial circle's radius and height, or a
+/// unit direction's two components). The difference is taken before the
+/// cosine, so beside the cone the cosine's rounding is of the residual and
+/// not of `rho`.
+pub fn cone_offset<T: Real>(rho: T, s: T, slope: geom::ConeSlope<T>) -> T {
+    (rho - s * slope.get()) * slope.cos()
 }
 
 /// **A cone's `(sin α, cos α)` at the scalar its slope is crossed
@@ -691,22 +693,18 @@ pub fn conic_cone_form<T: Real>(
         origin: apex,
         dir: c_axis,
     } = cone;
-    let (sin_a, cos_a) = slope.sin_cos();
+    let (sin_a, cos_a) = slope.running_sin_cos();
     let position = conic.position();
     let wall = position.squared_distance(apex, Some(c_axis));
     let height = position.height(apex, c_axis.get());
-    // `Q` over `cos²α`, `|⊥q|² − k²(q·â)²`: the slope is stored, so its
-    // square is the one coefficient that rounds.
-    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    let (one, k) = (Rounded::exact(T::one()), Rounded::exact(slope.get()));
-    let q = canonical_form::cone((one, k.square()), &wall, &height.square());
+    let q = canonical_form::cone((cos_a.square(), sin_a.square()), &wall, &height.square());
     let (near_sq, far_sq) = position.squared_distance(apex, None).range_over_turn();
     let per = far_sq.max(T::zero()).sqrt();
     let near = near_sq.max(T::zero()).sqrt();
     ConicForm {
-        f: q.divided(per * (T::one() + slope.get().powi(2))),
+        f: q.divided(per),
         per,
-        floor: sin_a.min(cos_a) * near / per,
+        floor: sin_a.value.min(cos_a.value) * near / per,
     }
 }
 
@@ -826,7 +824,7 @@ pub fn conic_cone_residual<T: Real>(
     let w: [Rounded<T>; 3] = core::array::from_fn(|i| q[i] - axis[i] * h);
     let rho = (w[0].square() + w[1].square() + w[2].square()).sqrt();
     // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    (rho - h.abs() * Rounded::exact(slope.get())) * slope.running_cos()
+    (rho - h.abs() * Rounded::exact(slope.get())) * slope.running_sin_cos().1
 }
 
 /// **The torus's implicit along a conic, as the polynomial along it**

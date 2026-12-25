@@ -16,6 +16,8 @@ test_utils::gated_to![
     "crates/topo/src/link.rs",
     "crates/geom-core/src/predicate.rs",
     "crates/geom-core/src/tolerance.rs",
+    "crates/geom/src/surfaces/cone_slope.rs",
+    "crates/geom-core/src/exact.rs",
 ];
 
 use geom_core::test_support::RawEnds as _;

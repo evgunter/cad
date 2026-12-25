@@ -139,7 +139,7 @@ fn off_planes<T: Decide>(
     let plain = Reading::plain(rd.band);
     for n in nappes {
         let axis = n.axis;
-        let (cos, sin) = (n.cone.slope.cos(), n.cone.slope.sin());
+        let (sin, cos) = n.cone.slope.sin_cos();
         for t in &link.cone.sectors {
             let m = t.outward;
             // The rulings' heights off the plane are the circle's
@@ -309,8 +309,8 @@ fn rulings_against<T: Decide>(
     b: &WholeNappe<T>,
     rd: Reading<T>,
 ) -> Option<Rulings> {
-    let (ca, sa) = (a.cone.slope.cos(), a.cone.slope.sin());
-    let (cb, sb) = (b.cone.slope.cos(), b.cone.slope.sin());
+    let (sa, ca) = a.cone.slope.sin_cos();
+    let (sb, cb) = b.cone.slope.sin_cos();
     let (cos, sin) = (a.axis.dot(b.axis), a.axis.cross(b.axis).norm());
     // The unit toward `a`'s ruling square to its axis, and the inward
     // unit normal of the cone's tangent plane along that ruling.

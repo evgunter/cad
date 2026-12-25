@@ -35,8 +35,8 @@ reached, and by one of them; the `Zero`, `Negative`, `NaN` and
   of its zero, and a profile whose coordinates' squares overflow does
   not validate, so the quotient is a positive number. Its row
   (`a_cone_wall_as_wide_as_a_plane_has_no_slope`) pins `Flat`, at a run
-  of `1e154` m.
-- step-import's `cone_pose` (`crates/step-import/src/recognize.rs`):
+  `4e16` times its rise.
+- step-import's `estimate_cone` (`crates/step-import/src/recognize.rs`):
   the slope is turned positive before it is minted, and any refusal
   declines the cone (`None`), like the estimator's other failures. No
   patch is known to reach one

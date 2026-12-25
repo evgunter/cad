@@ -615,9 +615,10 @@ pub(crate) fn apex_alone<T: CertifiedBounds>(
 /// A cone's `(sin α, cos α)` in certification arithmetic: the stored
 /// slope crossed first, then the pair read on the interval lane
 /// ([`crate::implicit::cone_sin_cos`]), so each brackets the stored
-/// cone's value. No row can tell this order from the other at `f64`:
-/// the two differ by a few ulps of `sin α`, below every enclosure's
-/// own width, so it is held by its spelling, not by a test.
+/// cone's value. The pair read at the lane first and crossed after would
+/// bracket its own rounding, up to an ulp off the cone's. No verdict of a
+/// row turns on that ulp, so the order is held by its spelling, not by a
+/// test.
 pub(super) fn cone_sin_cos<T: CertifiedBounds>(slope: geom::ConeSlope<T>) -> (Interval, Interval) {
     crate::implicit::cone_sin_cos(slope, Interval::from_certified)
 }

@@ -15,7 +15,11 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-test_utils::gated_to!["crates/geom-brep/src/pcurve_cache.rs"];
+test_utils::gated_to![
+    "crates/geom-brep/src/pcurve_cache.rs",
+    "crates/geom/src/surfaces/cone_slope.rs",
+    "crates/geom-core/src/exact.rs",
+];
 
 use geom::{Curve3, Surface};
 use geom_brep::{PcurveCache, chart_pcurve};
@@ -192,7 +196,7 @@ fn a_ruling_off_a_cone_images_at_its_distance() {
 }
 
 /// A ruling on a narrow cone certifies at `Interval` with an envelope
-/// whose enclosure stays within `28·u` of its size: the distance off
+/// whose enclosure stays within `26·u` of its size: the distance off
 /// the generator is read in its radial-sized parts, never as the
 /// difference of two length-sized vectors (`x − (x·ĝ)·ĝ`), whose
 /// enclosure is twice as wide on a narrow cone. The ruling's direction

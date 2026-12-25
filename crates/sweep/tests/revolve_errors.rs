@@ -71,29 +71,25 @@ fn sliver_radius_is_typed() {
 }
 
 /// **A cone wall as wide as a plane is refused typed, at the slope's
-/// mint; one short of that is a cone.** A wall rising 1 m over a radial
-/// run of `1e154` m has a slope whose square is past the finite numbers,
-/// and the refusal names the wall, the slope and one recourse. Over a run
-/// of `4e16` m, where the wall's angle to the axis rounds to a quarter
-/// turn, the slope is held to its own digits, and what refuses is the
-/// session box, by the distance the wall reaches past it.
+/// mint.** The top edge rises `δ` along the axis, which the band reads
+/// clear of zero, over a radial run of `4e16·δ`: oblique on the band, and
+/// flatter than any half-angle an `f64` states. The refusal names the
+/// wall, the slope and one recourse.
 ///
-/// Mutants: `classify_segment` clamping the slope into the mint's range
-/// (the first wall reaches the session box); minting it through its
-/// angle (the second refuses as a wall with no slope).
+/// Mutant: `classify_segment` clamping the slope into the mint's range
+/// builds a cone here.
 #[test]
 fn a_cone_wall_as_wide_as_a_plane_has_no_slope() {
-    let swept = |run: f64| {
-        let lp = ProfileLoop::polygon([
-            Point2::new(1.0, 0.0),
-            Point2::new(1.0 + run, 0.0),
-            Point2::new(1.0 + run, 1.0),
-            Point2::new(1.0, 2.0),
-        ]);
-        let vp = validated(vec![lp]);
-        revolve(&vp, axis_y(), Revolution::Full, Tol::witness()).unwrap_err()
-    };
-    let e = swept(1e154);
+    let rise = 100.0 * eps();
+    let run = 4e16 * rise;
+    let lp = ProfileLoop::polygon([
+        Point2::new(1.0, 0.0),
+        Point2::new(1.0 + run, 0.0),
+        Point2::new(1.0 + run, 1.0),
+        Point2::new(1.0, 1.0 + rise),
+    ]);
+    let vp = validated(vec![lp]);
+    let e = revolve(&vp, axis_y(), Revolution::Full, Tol::witness()).unwrap_err();
     match &e {
         RevolveError::WallSlope {
             segment_index,
@@ -113,8 +109,6 @@ fn a_cone_wall_as_wide_as_a_plane_has_no_slope() {
         ),
         "{text}"
     );
-    let text = swept(4e16).to_string();
-    assert!(text.contains("session box"), "{text}");
 }
 
 #[test]

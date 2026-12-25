@@ -696,10 +696,17 @@ pub(crate) fn cone_foot<S: crate::Real>(
     let height = lift(&along) / k2.sqrt();
     let rho = (radial[0].powi(2) + radial[1].powi(2) + radial[2].powi(2)).sqrt();
     let sum = rho + height.abs() * lift(&Expansion::product(slope, 1.0));
+    // A point on the cone stands exactly zero off it, the apex too, where
+    // the sum divided by is zero as well.
+    let offset = if stand.components().is_empty() {
+        S::zero()
+    } else {
+        lift(&stand) / (k2.powi(2) * (sum * lift(&secant).sqrt()))
+    };
     Some(crate::ConeFoot {
         radial,
         height,
-        offset: lift(&stand) / (k2.powi(2) * (sum * lift(&secant).sqrt())),
+        offset,
     })
 }
 

@@ -692,14 +692,13 @@ pub enum RevolveError {
     },
     /// **A cone wall has no slope its surface can hold**
     /// ([`geom::ConeSlope::new`]): the wall's radial run over its rise,
-    /// `|Δr|/|Δz|`, is as wide as a plane's ([`FLAT`]) or past every
-    /// finite number.
+    /// `|Δr|/|Δz|`, is as wide as a plane's ([`FLAT`]).
     ///
-    /// The profile's own validation refuses coordinates whose squares
-    /// overflow, so a wall gets here at a slope of `6.7·10¹⁵³` or more
-    /// and under about `10¹⁵⁴`, as `Flat`; no profile it passes reaches
-    /// the mint's other refusals, since the band read both deltas clear
-    /// of its zero (`work/germ/the-aperture-guards-decided-negative-arms-are-vacuous-on-a-typed-cone.md`).
+    /// The band reads `Δz` clear of its zero, so a wall gets here by a run
+    /// of `4.5·10¹⁵` times its rise or more, as `Flat`. No profile that
+    /// validates reaches the mint's other refusals: both deltas are
+    /// finite, and the band read both clear of its zero
+    /// (`work/germ/the-aperture-guards-decided-negative-arms-are-vacuous-on-a-typed-cone.md`).
     ///
     /// [`FLAT`]: geom::surfaces::cone_slope::FLAT
     WallSlope {

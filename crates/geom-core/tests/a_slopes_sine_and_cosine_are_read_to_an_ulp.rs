@@ -9,7 +9,6 @@
 use core::cmp::Ordering;
 
 use crate::a_point_reads_its_foot_on_an_axis_to_its_own_digits::big;
-use geom_core::real::plain_slope_sin_cos;
 use geom_core::test_support::RawEnds;
 use geom_core::{Dual, Interval, Real, Sym};
 use num_bigint::BigInt;
@@ -91,35 +90,64 @@ fn a_box_of_slopes_reads_its_pair_at_its_ends() {
     assert_eq!((cos.lo(), cos.hi()), (at(2.0).1.lo(), 1.0));
 }
 
-/// **Past the double-double's range the plain formulas answer**, soundly
-/// and finite, and a slope that is no number has no pair.
+/// **Past the double-double's range the pair is still within an ulp**, at
+/// every number, and no enclosed sine or cosine is past one: a box that
+/// runs out of the range reads its ends as any other. A slope that is no
+/// number has no pair. Mutants: the plain formulas there, whose square
+/// overflows from `2^512` and whose enclosure passes one.
 #[test]
-fn a_slope_past_the_range_reads_the_plain_pair() {
-    for k in [f64::from_bits(1), 1e-200, 1e152, 2f64.powi(511).next_down()] {
-        assert_eq!(k.slope_sin_cos(), plain_slope_sin_cos(k), "{k:e}");
+fn a_slope_past_the_range_reads_its_pair_to_an_ulp() {
+    let far = [
+        f64::from_bits(1),
+        1e-200,
+        1e-152,
+        1e152,
+        2f64.powi(511),
+        2f64.powi(1000),
+    ];
+    for k in far {
+        let (s, c) = k.slope_sin_cos();
         let (sin, cos) = Interval::from_f64(k).slope_sin_cos();
         let low = against(k, (sin.lo(), cos.lo()));
         let high = against(k, (sin.hi(), cos.hi()));
-        assert!(low.0.is_le() && low.1.is_le(), "{k:e}");
-        assert!(high.0.is_ge() && high.1.is_ge(), "{k:e}");
+        assert!(low.0.is_le() && low.1.is_le(), "{k:e}: {sin:?} {cos:?}");
+        assert!(high.0.is_ge() && high.1.is_ge(), "{k:e}: {sin:?} {cos:?}");
+        for (x, read) in [(sin, s), (cos, c)] {
+            assert!(x.hi() <= 1.0, "{k:e}: {x:?}");
+            assert!(
+                read.next_down() <= x.lo() && x.lo() <= read && read <= x.hi(),
+                "{k:e}: {x:?} about {read:e}"
+            );
+        }
     }
+    let (sin, cos) = Interval::from_bounds(0.5, f64::MAX).slope_sin_cos();
+    let half = Interval::from_f64(0.5).slope_sin_cos();
+    assert_eq!((sin.lo(), sin.hi()), (half.0.lo(), 1.0));
+    assert_eq!(cos.hi(), half.1.hi());
+    assert!(cos.lo() > 0.0 && cos.lo() < 1e-300, "{cos:?}");
     assert!(f64::NAN.slope_sin_cos().0.is_nan());
     let (sin, cos) = Interval::from_f64(f64::NAN).slope_sin_cos();
     assert!(sin.is_poison() && cos.is_poison());
 }
 
 /// **The other scalars carry the pair**: a dual's value is `f64`'s and its
-/// derivative the angle's, `cos³` and `−sin·cos²`; a recorded value is
-/// `f64`'s.
+/// derivative the angle's, `cos³` and `−sin·cos²`, to `1e-15` of itself
+/// from a needle to a flat cone; a recorded value is `f64`'s. Mutant: the
+/// plain formulas' chain rule, whose sine is `k²·u` off and zero from
+/// `1e8`.
 #[test]
 fn the_other_scalars_carry_the_pair() {
-    for k in [0.2, 1.0, 7.5] {
+    for k in [1e-9, 0.2, 1.0, 7.5, 1e2, 1e4, 1e6, 1e8, 1e12, 1e15] {
         let (s, c) = k.slope_sin_cos();
         let (ds, dc) = Dual::<f64>::new(k, 1.0).slope_sin_cos();
-        assert_eq!((ds.value, dc.value), (s, c), "{k}");
-        assert!((ds.deriv - c * c * c).abs() < 1e-15, "{k}: {ds:?}");
-        assert!((dc.deriv + s * c * c).abs() < 1e-15, "{k}: {dc:?}");
+        assert_eq!((ds.value, dc.value), (s, c), "{k:e}");
+        for (got, want) in [(ds.deriv, c * c * c), (dc.deriv, -s * c * c)] {
+            assert!(
+                (got - want).abs() <= 1e-15 * want.abs(),
+                "{k:e}: {got:e} against {want:e}"
+            );
+        }
         let (rs, rc) = Sym::<f64>::from_f64(k).slope_sin_cos();
-        assert_eq!((rs.value(), rc.value()), (s, c), "{k}");
+        assert_eq!((rs.value(), rc.value()), (s, c), "{k:e}");
     }
 }

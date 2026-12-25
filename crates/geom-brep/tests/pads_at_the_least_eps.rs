@@ -19,7 +19,9 @@ test_utils::gated_to![
     "crates/geom-brep/src/pair_section/cylinders.rs",
     "crates/geom-brep/src/pair_section/cones.rs",
     "crates/geom-brep/src/pair_section/torus.rs",
-    "crates/geom-brep/src/pair_section/cone_torus.rs"
+    "crates/geom-brep/src/pair_section/cone_torus.rs",
+    "crates/geom/src/surfaces/cone_slope.rs",
+    "crates/geom-core/src/exact.rs",
 ];
 
 use geom::Surface;

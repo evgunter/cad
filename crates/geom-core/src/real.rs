@@ -381,12 +381,25 @@ pub fn plain_cone_foot<T: Real>(
 }
 
 /// **The plain formulas for [`Real::slope_sin_cos`]**: `k/√(1 + k²)` and
-/// `√(1/(1 + k²))`, the reading a scalar falls back to where its posed one
-/// does not apply.
+/// `√(1/(1 + k²))`, what a scalar that records the structure records.
 #[must_use]
 pub fn plain_slope_sin_cos<T: Real>(slope: T) -> (T, T) {
     let square = T::one() + slope.powi(2);
     (slope / square.sqrt(), (T::one() / square).sqrt())
+}
+
+/// **[`Real::slope_sin_cos`] past the double-double's range**, each to an
+/// ulp: a slope past `2^500` has the sine one, and `1/|k|` for its cosine
+/// to `1/2k²` of itself; one under `2^-500` is its own sine, and has the
+/// cosine one. NaN answers NaN.
+pub(crate) fn slope_limit(k: f64) -> (f64, f64) {
+    if k.is_nan() {
+        (k, k)
+    } else if k.abs() > 1.0 {
+        (1f64.copysign(k), k.abs().recip())
+    } else {
+        (k, 1.0)
+    }
 }
 
 /// **The plain formula for [`Real::tube_stand`]**: `√((ρ − R)² + h²) − r`
@@ -1073,14 +1086,17 @@ pub trait Real:
     /// heights as long as its apex is far, so a rounding spent here is
     /// spent at that length.
     ///
-    /// **At a value scalar** each is the double-double quotient rounded
-    /// once ([`crate::exact::slope_sin_cos`]) where `|k|` is within
-    /// `2^±500`, so within an ulp of itself; past that the plain formulas
-    /// ([`plain_slope_sin_cos`]), a few ulps. **At an enclosure** both are
-    /// monotone in `|k|`, so each is read at the ends of `k` alone: at a
-    /// point it lies between the `f64`s beside its value, and over a box
-    /// it is no wider than the slope makes it. The other scalars, and the lack of a default, as
-    /// [`Real::axis_foot`].
+    /// **At a value scalar** each is within an ulp of itself at every
+    /// number: the double-double quotient rounded once
+    /// ([`crate::exact::slope_sin_cos`]) where `|k|` is within `2^±500`,
+    /// and past that the limit it has already rounded to. **At an
+    /// enclosure** the sine rises with `k` and the cosine falls with
+    /// `|k|`, so each is read at the ends of `k` alone, and at the least
+    /// of `|k|`: at a point it lies between the `f64`s beside its value,
+    /// and over a box it is the hull of its values there, each end within
+    /// an ulp. A dual's value is its scalar's and its derivative the
+    /// angle's, `cos³` and `−sin·cos²`. A recording scalar and the lack of
+    /// a default, as [`Real::axis_foot`].
     #[must_use]
     fn slope_sin_cos(self) -> (Self, Self);
 
@@ -3551,12 +3567,10 @@ impl Real for f64 {
     }
 
     /// The double-double pair, each rounded once, where the slope is
-    /// within `2^±500`; the plain formulas elsewhere (the trait's docs).
+    /// within `2^±500`; its limit elsewhere (the trait's docs).
     fn slope_sin_cos(self) -> (Self, Self) {
-        crate::exact::slope_sin_cos(self).map_or_else(
-            || plain_slope_sin_cos(self),
-            |(sin, cos)| (sin.hi(), cos.hi()),
-        )
+        crate::exact::slope_sin_cos(self)
+            .map_or_else(|| slope_limit(self), |(sin, cos)| (sin.hi(), cos.hi()))
     }
 
     /// The exact expansions, each rounded once, where every nonzero input

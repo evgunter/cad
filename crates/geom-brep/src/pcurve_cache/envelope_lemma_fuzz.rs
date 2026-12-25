@@ -22,6 +22,8 @@ test_utils::gated_to![
     "crates/geom/src/surfaces.rs",
     "crates/geom/src/curves.rs",
     "crates/geom/src/azimuth.rs",
+    "crates/geom/src/surfaces/cone_slope.rs",
+    "crates/geom-core/src/exact.rs",
 ];
 
 use crate::pcurve_cache::EnvelopeRead;

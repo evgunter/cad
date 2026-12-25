@@ -131,6 +131,8 @@ mod cone_torus_pose;
 mod a_closed_box_reads_as_its_members;
 #[path = "a_cone_face_reads_no_datum_at_a_lever.rs"]
 mod a_cone_face_reads_no_datum_at_a_lever;
+#[path = "a_conics_form_on_a_cone_is_a_number_at_every_slope_held.rs"]
+mod a_conics_form_on_a_cone_is_a_number_at_every_slope_held;
 #[path = "a_cylinder_face_reads_no_datum_at_a_lever.rs"]
 mod a_cylinder_face_reads_no_datum_at_a_lever;
 #[path = "a_torus_face_reads_no_datum_at_a_lever.rs"]
@@ -304,8 +306,6 @@ mod periodic_chart_closure;
 mod r1_pxn_probes;
 #[path = "r2_cert3_e2e.rs"]
 mod r2_cert3_e2e;
-#[path = "review_10890_conic_form_probes.rs"]
-mod review_10890_conic_form_probes;
 #[path = "review_4553_pxn_probes.rs"]
 mod review_4553_pxn_probes;
 #[path = "review_6092_delta_probes.rs"]

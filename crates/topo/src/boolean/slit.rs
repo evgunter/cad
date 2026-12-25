@@ -5807,7 +5807,7 @@ mod curved_carrier_rows {
                 "a cone",
                 geom::Surface::Cone {
                     frame: geom::Frame::new(hub - Vec3::unit_x(), Vec3::unit_x(), Vec3::unit_y()),
-                    slope: geom::ConeSlope::fixture_half_angle(tan),
+                    slope: geom::ConeSlope::fixture(0.3_f64),
                 },
             ),
             (

@@ -2114,7 +2114,7 @@ fn each_conversion_reads_its_stated_floors() {
 }
 
 /// **The stored chart scalars, frame and deck are bounded**: a row whose
-/// stored cone angle, torus major radius, circle frame or `v` offset is
+/// stored cone sine and cosine, torus major radius, circle frame or `v` offset is
 /// moved off the chart's dominates its sampled displacement, so a term
 /// that dropped any of them goes red.
 #[test]
@@ -2122,9 +2122,9 @@ fn moved_stored_scalars_are_dominated() {
     use super::super::projected::ProjectedChart;
     let b = band();
     let lane = crate::FittedLane::<f64>::certified();
-    // The cone's stored angle moves its foot along the generator at
-    // second order on the cone (the slant is stationary in the angle
-    // there), so its move is the larger one.
+    // Turning the cone's stored sine and cosine moves its foot along the
+    // generator at second order on the cone (the slant is stationary in
+    // the angle there), so its move is the larger one.
     let (eta, cone_eta) = (1e-6, 1e-3);
     let check = |what: &str,
                  image: super::super::projected::ProjectedImage<f64>,
@@ -2165,7 +2165,14 @@ fn moved_stored_scalars_are_dominated() {
     {
         (*sin, *cos) = (0.6 + cone_eta).sin_cos();
     }
-    check("the cone's stored angle", image, &c, &surf, 0.0, 1.0);
+    check(
+        "the cone's stored sine and cosine",
+        image,
+        &c,
+        &surf,
+        0.0,
+        1.0,
+    );
     let (surf, c) = parallel(Chart::Torus, 0.0);
     let mut image = project(&c, None, &surf, b).unwrap();
     if let ProjectedChart::Torus { ref mut major } = image.chart {

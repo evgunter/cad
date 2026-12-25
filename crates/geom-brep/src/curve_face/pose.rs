@@ -567,7 +567,7 @@ pub(super) type OnRun<'a, T> = &'a dyn Fn(Run<T>) -> super::carrier_distance::Ru
 ///   ([`crate::cone_elevation`] on the double cone): the smaller of the
 ///   two forms `ρ cos α ∓ h sin α`, each with gradient
 ///   `cos α ∇ρ ∓ sin α ∇h`, `∇ρ ⊥ ∇h` unit off the axis, so of norm
-///   `L = √(sin²α + cos²α)` at the stored angle's computed pair; a
+///   `L = √(sin²α + cos²α)` at the pair read off the stored slope; a
 ///   minimum of `L`-Lipschitz forms is `L`-Lipschitz, both nappes and the
 ///   axis included (`ρ` and `|h|` are 1-Lipschitz there too).
 /// - **torus**: `√((ρ − R)² + h²) − r`, the distance to the spine circle

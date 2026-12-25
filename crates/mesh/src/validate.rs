@@ -751,7 +751,7 @@ mod tests {
                 "needle cone",
                 Surface::Cone {
                     frame,
-                    slope: geom::ConeSlope::fixture_half_angle(0.02f64.atan()),
+                    slope: geom::ConeSlope::fixture(0.02f64),
                 },
                 Box::new(foot),
                 vec![(
