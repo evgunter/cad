@@ -1042,7 +1042,7 @@ mod reach_tests {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod line_rows {
-    use geom_core::{Affine3, Bounds, Interval, Tol, Vec3};
+    use geom_core::{Affine3, Interval, Tol, Vec3};
 
     use super::*;
     use crate::Body;
@@ -1060,7 +1060,7 @@ mod line_rows {
     /// the height `top`, and whether it left anything open. The two are
     /// tangent along the ruling at azimuth `0.4 + p`, which the rim crosses
     /// at the height `slope·p`.
-    fn read<T: AtRestPolicy + Bounds>(p: T, slope: f64, top: f64) -> (Option<Read>, bool) {
+    fn read<T: AtRestPolicy>(p: T, slope: f64, top: f64) -> (Option<Read>, bool) {
         let tol = Tol::witness();
         let (mid, half) = (0.6_f64, 0.3_f64);
         let tilt = slope / 0.2_f64.sin();

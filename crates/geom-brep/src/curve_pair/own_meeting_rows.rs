@@ -50,16 +50,12 @@ fn crossing(y: f64, lean: f64, arc: (f64, f64)) -> Option<Point3<f64>> {
     matches!((m.on_a, m.kind), (Hit::On { .. }, MeetingKind::Crossing)).then_some(m.point)
 }
 
+/// What [`own_meeting`] says of a box: the place alone.
+type Own = Result<Option<Point3<Interval>>, geom_core::Indeterminate>;
+
 /// What a box of `±w` about the height `y` gives, of the pair at the middle
-/// member's own crossing.
-fn over(
-    (y, w): (f64, f64),
-    lean: f64,
-    arc: (f64, f64),
-) -> Option<(
-    Point3<f64>,
-    Result<Option<Point3<Interval>>, geom_core::Indeterminate>,
-)> {
+/// member's own crossing, and that crossing.
+fn over((y, w): (f64, f64), lean: f64, arc: (f64, f64)) -> Option<(Point3<f64>, Own)> {
     let p = crossing(y, lean, arc)?;
     let k = Interval::from_f64;
     let (c, l) = (circle(), line(Interval::from_bounds(y - w, y + w), lean));
