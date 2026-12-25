@@ -31811,14 +31811,14 @@ mod two_edges_asked_once_rows {
     }
 
     /// **Two edges ending on one point meet there, wherever the box puts
-    /// it**: two sides at a corner that moves, whose place in the one reads as
-    /// wide as the box off the other. Red where the shared end is read by
+    /// it**: two sides at a corner that moves along neither, whose place reads
+    /// as wide as the box off each side's line. Red where the shared end is read by
     /// distance.
     #[test]
     fn two_sides_of_a_moving_corner_meet_at_it_alone() {
         let f = Interval::from_f64;
         let p = Interval::from_bounds(1.0 - 1e-3, 1.0 + 1e-3);
-        let corner = Point3::new(p, f(0.0), f(0.0));
+        let corner = Point3::new(p, p * f(0.5), f(0.0));
         let key = Some(crate::PointKey::default());
         let a = super::EdgeGeo {
             points: [None, key],
@@ -31826,7 +31826,7 @@ mod two_edges_asked_once_rows {
         };
         let b = super::EdgeGeo {
             points: [key, None],
-            ..segment((corner, Point3::new(f(1.0), f(1.0), f(0.0))))
+            ..segment((corner, Point3::new(f(0.5), f(2.0), f(0.0))))
         };
         for (x, y) in [(&a, &b), (&b, &a)] {
             let (met, log) = k_stats::detached(|| ee_meeting(x, y, band(), &mut Vec::new()));
