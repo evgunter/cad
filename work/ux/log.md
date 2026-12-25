@@ -5125,3 +5125,8 @@ from its derivation (PR 11163). In the last no value differed: the check
 compared texts, and a text gave a number that is new at each derivation. **Print
 the two values before calling a differing one a wrong answer**: the row, and I,
 had it as one for three hours.
+
+2026-12-25: **a note from the daily UX drive.**
+- Today's part: an L-bracket (L profile 40 × 30 mm with 4 mm legs, extruded 20 mm, a 5 mm hole through the long leg drawn on its face, a 3 mm fillet in the inside corner), on main `66cac6143c`.
+- Filed: P1 `a-through-hole-cut-to-the-walls-thickness-lights-six-cautions` (design, COINCIDE's checks); P2 `a-hole-in-a-face-is-a-boss-turned-inside-out-by-hand` (design), `a-first-loop-on-a-face-lands-on-the-faces-corner`.
+- Rechecked on this main: the caret row filed on the 2026-12-24 branch (`uxdaily/2026-12-24`) still reproduces. The drive's release build after a pull that touched topo took 58 min with `-j 2`.
