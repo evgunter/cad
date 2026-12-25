@@ -11,3 +11,4 @@
 - Second review: arm OO, a fresh Opus, dispatched 2026-12-25T01:33Z on `a3f356fcb40e56fb3f5c6e6bd952e2443802c6ca`.
   - Second review: 01:34Z to 02:36Z, NOT-MERGEABLE-AS-IS, 1 MAJOR / 4 MINOR / 3 NOTE. Output 88,361; cache read 26,311,485; cache write 381,040; input 152.
   - Second fix pass dispatched 02:37Z; the same reviewer confirms the MAJOR's fix on its head.
+  - Second fix pass: 02:36Z to 06:53Z, head `d9d0ebbc4c`. Then main is merged (PR 10851), and the second reviewer confirms on that head.
