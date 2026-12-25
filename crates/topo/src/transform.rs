@@ -980,8 +980,7 @@ mod tests {
     /// with no body between them: a rim of a cylinder and an oblique
     /// circle of a sphere, over a quarter turn, reflected across a generic
     /// plane. The rim's restated image, its azimuth negated, is refused at
-    /// `FidelityU`, a whole period off: a bound past the band, so the
-    /// refusal is undecided there. The circle's projected image has
+    /// `FidelityU`, a whole period off. The circle's projected image has
     /// no restatement, and as it stands is refused as a miss. Each
     /// certifies once placed.
     #[test]
@@ -1003,20 +1002,11 @@ mod tests {
         );
         let rim = geom::Frame::new(Point3::new(0.0, 0.0, 0.7), Vec3::unit_z(), Vec3::unit_x());
         let (t0, t1) = (1.0, 1.0 + core::f64::consts::FRAC_PI_2);
-        type Refused = fn(&PcurveCertifyError) -> bool;
         for (what, restates, refused, wall, carrier) in [
             (
                 "a cylinder's rim",
                 true,
-                (|e| {
-                    matches!(
-                        e,
-                        PcurveCertifyError::Escalated {
-                            check: PcurveCheck::EnvelopeTerm(EnvelopeTerm::FidelityU),
-                            ..
-                        }
-                    )
-                }) as Refused,
+                PcurveCheck::EnvelopeTerm(EnvelopeTerm::FidelityU),
                 Surface::Cylinder {
                     frame: upright,
                     radius: geom::Radius::fixture(1.0, tol),
@@ -1026,15 +1016,7 @@ mod tests {
             (
                 "a sphere's oblique circle",
                 false,
-                |e| {
-                    matches!(
-                        e,
-                        PcurveCertifyError::ResidualExceeded {
-                            check: PcurveCheck::MapResidual,
-                            ..
-                        }
-                    )
-                },
+                PcurveCheck::MapResidual,
                 Surface::Sphere {
                     frame: upright,
                     radius: geom::Radius::fixture(1.0, tol),
@@ -1051,7 +1033,10 @@ mod tests {
             let left = restated.unwrap_or(image);
             let refusal = certify(left.clone()).map(|_| ());
             assert!(
-                refusal.as_ref().is_err_and(refused),
+                matches!(
+                    refusal,
+                    Err(PcurveCertifyError::ResidualExceeded { check, .. }) if check == refused
+                ),
                 "{what}, as the reflection leaves it: {refusal:?}"
             );
             let placed = left.placed_again(&carrier, (t0, t1), &wall, band).unwrap();

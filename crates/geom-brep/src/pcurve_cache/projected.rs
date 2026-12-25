@@ -5143,6 +5143,7 @@ pub(super) fn check_4_terms<T: Decide>(
     let (fu, fv) = super::placement_terms(pcurve, name, (t0, t1), carrier, surface, band)?;
     terms.add(EnvelopeTerm::FidelityU, fu);
     terms.add(EnvelopeTerm::FidelityV, fv);
+    terms.2 = (fu, fv);
     Ok(terms)
 }
 
@@ -5335,11 +5336,7 @@ pub(super) fn run_projected_checks<T: Decide>(
             parts,
         )?;
         let envelope = terms.total();
-        super::envelope_verdict(envelope, band, || {
-            terms
-                .first_over(band)
-                .map_or(PcurveCheck::Envelope, PcurveCheck::EnvelopeTerm)
-        })?;
+        super::envelope_verdict(envelope, band, || terms.refused(band))?;
         Ok(envelope)
     };
     // A curved chart's net, with a fitted door to read it through, is
