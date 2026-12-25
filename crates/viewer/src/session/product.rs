@@ -722,7 +722,7 @@ impl Bench {
                 let first = brought.take();
                 let some = entry.reads.read().is_indexed() && of_copy.reads.is_splice();
                 let copy = first.or_else(|| some.then(|| of_copy.clone()));
-                product.extend(copy.map(|copy| copy.of_the_members_of(&entry)));
+                product.extend(copy.map(|copy| copy.of_the_members_of(run.doc(), &entry)));
             } else {
                 product.push(entry);
             }
@@ -1390,7 +1390,7 @@ impl DocSession {
         let mut held = BTreeSet::new();
         select::held_on(&mut self.derived.selection, &mut held);
         select::held_on(outside, &mut held);
-        let bench = self.bench(Arc::new(self.committed_doc().clone()));
+        let bench = self.bench(Arc::clone(self.history.doc_shared()));
         let press = Press {
             held: &|node| held.contains(&node),
             cancel: &CancelToken::new(),
@@ -2045,6 +2045,7 @@ fn of_a_piece(
             let within = read.within(Level {
                 at: name.node,
                 read: Some(*member),
+                piece: false,
                 name: of,
             });
             (list && is_it(*member, Some(of))) || of_a_piece(within, of, lists, is_it)

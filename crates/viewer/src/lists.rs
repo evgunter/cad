@@ -24,7 +24,7 @@ use pncad::document::{
     RecipeNodeId, Recording, Spell, VarId,
 };
 
-use crate::world::{Covers, Named, ReadBody};
+use crate::world::{Covers, MemberAt, Named, ReadBody};
 
 /// An entry as the document holds it.
 pub type Stored = Spell<VarId>;
@@ -126,11 +126,17 @@ impl Entry {
     /// This entry, a family, reading the members of it that `other` reads of
     /// its own: the same row, less the same members, or the same one member.
     /// For one that takes `other`'s place, of a family keyed alike.
-    pub fn of_the_members_of(mut self, other: &Entry) -> Self {
+    pub fn of_the_members_of(mut self, doc: &Doc<ProfileProgram>, other: &Entry) -> Self {
         if !self.reads.is_splice() {
             return self;
         }
-        if other.is_member() {
+        // A member's key is a row's of a family with an index more, a pattern
+        // of the one that `other` reads.
+        let rank = |var| {
+            let node = doc.operation_of(doc.through_sources(var).read);
+            node.and_then(|node| doc.node_reach(node).chain().map(<[VarId]>::len))
+        };
+        if other.is_member() && rank(self.var()) == rank(other.var()) {
             let as_member = |entry: &Written| {
                 let read = entry.read().read.clone();
                 Spell::One(BodyRead::indexed(
@@ -326,12 +332,7 @@ fn family_read(doc: &Doc<ProfileProgram>, var: VarId) -> Option<(ReadBody, u32)>
 /// of. `None` where `var` reads no family, or it has no such member.
 pub fn member_at(doc: &Doc<ProfileProgram>, var: VarId, body: u32) -> Option<u32> {
     let (family, count) = family_read(doc, var)?;
-    let split = matches!(doc.node(family.node), Some(Node::Split { .. }));
-    let member = if split {
-        crate::world::half_at(body).0
-    } else {
-        body
-    };
+    let member = crate::world::member_of_body(doc, family.node, body);
     (member < count).then_some(member)
 }
 
@@ -354,10 +355,9 @@ pub fn members_shown(
         .map(|(_, covers)| covers)
         .collect();
     let shows = |member: &u32| {
-        let bodies = bodies_of_member(doc, family.node, *member);
+        let bodies = family.bodies_of(doc, MemberAt(*member));
         bodies
             .into_iter()
-            .filter(|&body| family.covers.covers(body))
             .any(|body| shown.iter().any(|covers| covers.covers(body)))
     };
     Some((count, (0..count).filter(shows).collect()))
@@ -875,9 +875,7 @@ fn less_met(
     met: &[ReadBody],
 ) -> Option<Written> {
     let went = |member: u32| {
-        let of_it = bodies_of_member(doc, shown.node, member).into_iter();
-        let bodies: BTreeSet<u32> = of_it.filter(|&body| shown.covers.covers(body)).collect();
-        let covers = Covers::Only(bodies);
+        let covers = Covers::Only(shown.bodies_of(doc, MemberAt(member)));
         covers != Covers::Only(BTreeSet::new())
             && read_all(
                 doc,
@@ -1695,13 +1693,7 @@ fn member_of(doc: &Doc<ProfileProgram>, list: RecipeNodeId, entry: &Entry) -> Op
     let Covers::Only(bodies) = &read.covers else {
         return None;
     };
-    let split = matches!(doc.node(read.node), Some(Node::Split { .. }));
-    let at = *bodies.first()?;
-    let at = if split {
-        crate::world::half_at(at).0
-    } else {
-        at
-    };
+    let at = crate::world::member_of_body(doc, read.node, *bodies.first()?);
     if bodies.len() != 1 {
         return None;
     }
