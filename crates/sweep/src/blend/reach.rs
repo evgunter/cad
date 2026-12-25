@@ -1625,14 +1625,25 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
                                  battery refuses (END_FACE_CURVED) before the reach is read",
                     });
                 }
-                // At a turn that points in, the edge leaves the vertex on the
-                // far side of the other wall, whose plane then bounds
-                // nothing of the band.
-                let inward = vertex.is_some_and(|(v, _)| turns.iter().any(|t| t.vertex == v))
-                    && certified_hi(geom::plane_offset(pv, n, q)) >= 0.0;
-                if !inward {
-                    caps.push((Role::Other, cap));
+                // The face that a turn's two edges share lies under the other
+                // wall where the band takes, and over it where it fills. At a
+                // corner that points in, this edge leaves the vertex on that
+                // wall's other side, whose plane then bounds nothing of the
+                // band: it ends at the edge's own end, and what it takes past
+                // that is [`turn_reach`]'s. So it is read unless the edge
+                // certainly leaves on the face's side.
+                let leaves = (if idx == 0 { end - start } else { start - end }).dot(n);
+                let past = match link.convexity {
+                    Convexity::Convex => leaves,
+                    Convexity::Concave => -leaves,
+                };
+                if vertex.is_some_and(|(v, _)| turns.iter().any(|t| t.vertex == v))
+                    && certified_hi(past) >= 0.0
+                {
+                    skip.push(f);
+                    continue;
                 }
+                caps.push((Role::Other, cap));
                 pad = pad.max(reach * (n.cross(tau.get()).norm() / along));
             }
             skip.push(f);
