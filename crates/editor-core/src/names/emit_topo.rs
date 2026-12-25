@@ -1755,14 +1755,13 @@ fn operand_key<K: Copy + Ord>(
     (OpSide::on(operand, key), space)
 }
 
-/// **A boolean's graft rows read backwards**, result key → B key: the
-/// grafted edges, those and the dead-on-arrival keys standing for B
-/// edges that died before the graft, and the grafted vertices.
+/// **A boolean's graft rows read backwards**, result key → B key.
 pub(crate) struct GraftInverse {
-    /// The grafted edges.
+    /// Every edge key a grafted record can name: the grafted edges, and
+    /// the dead-on-arrival keys standing for B edges that died before the
+    /// graft. A lineage can lead to either, so no reader asks the grafted
+    /// ones alone, where a dead key would read as A's.
     pub(crate) edges: BTreeMap<EdgeKey, EdgeKey>,
-    /// Every key a grafted record can name: `edges` and the dead ones.
-    pub(crate) lineage: BTreeMap<EdgeKey, EdgeKey>,
     /// The grafted vertices.
     pub(crate) vertices: BTreeMap<VertexKey, VertexKey>,
 }
@@ -1772,8 +1771,7 @@ impl GraftInverse {
     pub(crate) fn of(naming: &topo::BooleanNaming) -> Self {
         let back = |&(s, d): &(EdgeKey, EdgeKey)| (d, s);
         Self {
-            edges: naming.graft_edges.iter().map(back).collect(),
-            lineage: naming
+            edges: naming
                 .graft_edges
                 .iter()
                 .chain(&naming.graft_dead_edges)
@@ -1810,7 +1808,7 @@ pub(crate) fn name_boolean<T: geom_brep::ScalarLanes>(
     let inv_faces: BTreeMap<FaceKey, FaceKey> =
         naming.graft_faces.iter().map(|&(s, d)| (d, s)).collect();
     let inv = GraftInverse::of(naming);
-    let (inv_edges, lineage_inv, inv_vertices) = (&inv.edges, &inv.lineage, &inv.vertices);
+    let (inv_edges, inv_vertices) = (&inv.edges, &inv.vertices);
     let (a_rows, b_rows) = (&naming.face_fragments_a, &naming.face_fragments_b);
     let seam_set: BTreeSet<EdgeKey> = naming.seam_edges.iter().copied().collect();
     let inc = Incidence::of(body);
@@ -1939,7 +1937,6 @@ pub(crate) fn name_boolean<T: geom_brep::ScalarLanes>(
         b,
         inv_edges,
         inv_vertices,
-        lineage_inv,
         &seam_set,
         &inc,
         &descend_face,
@@ -2223,7 +2220,6 @@ fn name_boolean_edges<T: Decide>(
     b: &OperandCtx<'_, T>,
     inv_edges: &BTreeMap<EdgeKey, EdgeKey>,
     inv_vertices: &BTreeMap<VertexKey, VertexKey>,
-    lineage_inv: &BTreeMap<EdgeKey, EdgeKey>,
     seam_set: &BTreeSet<EdgeKey>,
     inc: &Incidence,
     descend_face: &impl Fn(FaceKey) -> Result<OpSide<FaceKey>, NamingError>,
@@ -2502,8 +2498,8 @@ fn name_boolean_edges<T: Decide>(
     let killed = KilledSplits::of(naming);
     let chase_b = |e: EdgeKey| -> Result<EdgeKey, NamingError> {
         let named_in_b = |k: &EdgeKey| b.table.name_of(&ent(0, EntityKey::Edge(*k))).is_some();
-        let root = body.split_root(e, |r| lineage_inv.get(&r).is_none_or(named_in_b))?;
-        let kb = lineage_inv
+        let root = body.split_root(e, |r| inv_edges.get(&r).is_none_or(named_in_b))?;
+        let kb = inv_edges
             .get(&root)
             .copied()
             .ok_or(bug("a grafted edge's split lineage left the graft rows"))?;
@@ -2523,9 +2519,7 @@ fn name_boolean_edges<T: Decide>(
         {
             at = from;
         }
-        // The key the kills lead back to can be one that died before the
-        // graft, which only the lineage's rows read back to B.
-        let (side, space) = operand_key(naming, lineage_inv, at);
+        let (side, space) = operand_key(naming, inv_edges, at);
         let (op, k) = side.of(a, b);
         let root = side.with(match space {
             KeySpace::Arena => chase_edge_to_table(body, op.table, &killed.arena, k),
