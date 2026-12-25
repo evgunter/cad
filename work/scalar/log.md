@@ -3285,7 +3285,7 @@ PR 10972's own runs are all green at its frozen head, so only its review is out.
   memory before a test ran; `editor-core`, `verbs`, `mesh` and `step-import` run
   again on this commit, and `sweep` at the lane.
 
-## 2026-12-25 06:00Z — two reds on main are ours; PR 11015 mends one, and PRs 10970 and 10972 are read
+### 2026-12-25 06:00Z: two reds on main are ours; PR 11015 mends one, and PRs 10970 and 10972 are read (SCALAR orchestrator)
 
 - **The k-lint roster** was red since PR 10933, which took out `classify_len_as`. PR 11015 is merged: the pin reads `k_stats::decide`, the call that the lanes make now. All of `tools/k-lint`'s tests pass.
 - **Three `sweep` rows are red since PR 10892's fix pass** (`7280c72ed75`), and GREEN's row `main-red-closure-yml-is-red-after-pr-10994-merged` holds exactly them: `a_seam_inside_a_chart_a_hair_wider_takes_its_interior_column` and `a_seam_in_the_band_takes_its_general_image_at_f64` / `_at_interval`. The lane ran the eight rows that it had found red on a binary from before the PR: these three pass there, four are red there with the same words, and one is still running. The three put a seam's column a band's width from the chart's edge. The pick asks the line's certificate now, which does not decide there, and the seam takes its general image. The first row says itself that the line's certificate escalates there, so the old pick may have been a line that no row could store. The lane settles that before it changes code: what storing the line's row said before, whether the general image is certified, and whether a reader needs the line.
