@@ -3543,7 +3543,6 @@ mod tests {
     /// its wall, both walls on the plane `y = 0`. The tangent of A's
     /// wall's edge stands `tilt` rad past the plane, and so does A's wall
     /// where the record does not put it on B's.
-
     fn recorded_wall_edge(
         a: (f64, f64),
         tilt: f64,
