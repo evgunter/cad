@@ -1164,3 +1164,6 @@ fn each_definition_is_saved_and_loaded() {
     };
     assert_eq!(solved(&doc), solved(&loaded));
 }
+
+#[path = "rv_10782_r2.rs"]
+mod rv_10782_r2;
