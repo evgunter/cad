@@ -915,7 +915,12 @@ fn so_far_agrees(steps: &[Step<f64>]) -> Result<(), String> {
 /// the table admits there, steered toward a continuation half the time
 /// ([`continuing`]).
 fn grown(r: &mut Rng, state: TipState, steps: &[Step<f64>]) -> Step<f64> {
-    let verbs: Vec<Verb> = state.verbs().collect();
+    let mut verbs: Vec<Verb> = state.verbs().collect();
+    // An arc by its end and an arc by its turn each have a verb's share
+    // at a directed tip ([`step`] halves the arcs there between them).
+    if matches!(state, TipState::DirectedPlain | TipState::DirectedIncoming) {
+        verbs.push(Verb::ArcTo);
+    }
     let steered = continuing(state, steps.last());
     match r.below(4) {
         0 | 1 if !steered.is_empty() => {
