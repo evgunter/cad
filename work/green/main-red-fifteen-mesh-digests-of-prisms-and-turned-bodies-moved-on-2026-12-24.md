@@ -5,7 +5,7 @@ title: Main red: fifteen body and δ pairs of the mesh goldens moved on 2026-12-
 status: open
 opened: 2026-12-25
 priority: P1
-cost: S
+cost: E
 ---
 
 `mesh::all d9_mesh_goldens::every_corpus_body_meshes_to_its_committed_digest`
@@ -13,8 +13,8 @@ cost: S
 `0573aa68e2`, default ε, in a cloud container: 21 of 46 body and δ pairs moved.
 `the_corpus_digests_the_same_bytes_at_one_and_four_threads` is red on the
 same digests at one thread, so it is not a thread's doing. Found in SECTARMS'
-PR for a loft's flat walls. The row passed on main at `e8d662c96e`, earlier the
-same day.
+PR for a loft's flat walls. The row passed on plain main at `d27a14b18f`, on
+2026-12-24 at 07:48Z.
 
 Six of the pairs are lofts whose flat walls that PR stores as planes, and it
 re-takes them. The other fifteen read the same on main and on the PR:
