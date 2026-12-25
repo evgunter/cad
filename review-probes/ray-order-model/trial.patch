@@ -1,0 +1,21 @@
+--- /tmp/claude-0/s/550116425249/scratchpad/ro/src/ray_order.rs	2026-12-25 10:13:49.654664511 +0000
++++ /tmp/claude-0/s/550116425249/scratchpad/rofix/src/ray_order.rs	2026-12-25 10:14:18.421803080 +0000
+@@ -132,6 +132,18 @@
+             Some(match self.0[r][s] {
+                 Leave::Beside(way) if across && by(way) == a.cmp(&b) => return None,
+                 _ if cut => a.cmp(&b),
++                // A trial. One by the first ray and one further round: the first
++                // may touch the near one, whose direction then says nothing of
++                // the cut. On the near one's own side the two may touch across
++                // sixty degrees, and the sign is theirs.
++                Leave::Beside(way) if a != b => {
++                    let near = if a == 2 { s } else { r };
++                    let far = if a == 2 { r } else { s };
++                    match (self.0[0][near], self.0[0][far]) {
++                        (Leave::Beside(x), Leave::Round(Some(y))) if x == y => by(way),
++                        _ => a.cmp(&b),
++                    }
++                }
+                 Leave::Beside(way) => by(way),
+                 Leave::Along => Ordering::Equal,
+                 Leave::Round(_) if a != b => a.cmp(&b),
