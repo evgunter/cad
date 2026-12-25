@@ -631,8 +631,8 @@ pub struct DocSession {
     /// assignment ([`DocSession::clear_for_new_document`]).
     derived: Derived,
     /// **The results of the document's runs, kept for its next**
-    /// ([`EvalRequest::kept`]): the seam's, and those that a takeover takes
-    /// beside it.
+    /// ([`EvalRequest::kept`]): the seam's, a takeover's, and those of an act
+    /// tried before it is pressed.
     kept: KeptResults<f64>,
     /// The document they are of.
     kept_of: DocumentId,
@@ -7882,7 +7882,7 @@ impl DocSession {
             let copy = place_in(&mut run, &body.read, into)
                 .map_err(|error| Refusal::Edit(Box::new(error.respoken(doc))))?;
             let placed = run.doc().clone();
-            let stood = self.scratch_run(&placed, Some(ev)).map_err(stopped)?;
+            let stood = self.scratch_run(&placed).map_err(stopped)?;
             let seated = tool
                 .clone()
                 .seated_on_copy((&placed, &stood), body.node, copy);
@@ -7948,7 +7948,7 @@ impl DocSession {
         let after = run.finish().map_err(refused)?;
         let ran = run_as_committed(
             &after.doc,
-            Some(ev),
+            &self.kept,
             (&self.eval_options(), &pncad::document::CancelToken::new()),
             self.tol,
         )?;
@@ -8005,8 +8005,8 @@ impl DocSession {
         self.landed_pair().map(|(_, ev)| ev)
     }
 
-    /// **A scratch document evaluated**, only what differs from the
-    /// document `prior` answers run again; all of it with none.
+    /// **A scratch document evaluated** over the document's kept results,
+    /// as [`run_as_committed`] does, whether or not a history could hold it.
     ///
     /// # Errors
     ///
@@ -8015,13 +8015,11 @@ impl DocSession {
     fn scratch_run(
         &self,
         doc: &Doc<ProfileProgram>,
-        prior: Option<&Evaluation<f64>>,
     ) -> Result<Evaluation<f64>, pncad::document::Underway<f64>> {
-        pncad::document::evaluate(
+        try_out(
             doc,
-            prior.map(|ev| ev as _),
-            &pncad::document::CancelToken::new(),
-            &self.eval_options(),
+            &self.kept,
+            (&self.eval_options(), &pncad::document::CancelToken::new()),
             self.tol,
         )
     }
@@ -8134,10 +8132,11 @@ impl DocSession {
     }
 
     /// **Where `doc`, a scratch document, stands every copy**, solved
-    /// over the run `prior`; refused as its commit would be, where the
+    /// over the document's kept results; refused as its commit would be, where the
     /// history cannot hold it, and where `placement`'s does not stand. Of
     /// a run that stopped it is every copy that settled, and `placement`'s
-    /// in any case, run by itself where that run had not reached it.
+    /// in any case, run by itself, over the run `prior`, where that run had
+    /// not reached it.
     fn stood(
         &self,
         doc: &Doc<ProfileProgram>,
@@ -8146,7 +8145,7 @@ impl DocSession {
     ) -> Result<Stood, BundleRefusal> {
         let ran = run_as_committed(
             doc,
-            prior,
+            &self.kept,
             (&self.eval_options(), &pncad::document::CancelToken::new()),
             self.tol,
         )?;
@@ -9556,8 +9555,9 @@ pub(crate) fn retarget(
     Ok(())
 }
 
-/// **A scratch document evaluated as its commit would be**, over the run
-/// `prior`: what every act tried before it is offered is judged by.
+/// **A scratch document evaluated as its commit would be**, over the
+/// document's `kept` results: what every act tried before it is offered is
+/// judged by.
 ///
 /// # Errors
 ///
@@ -9566,19 +9566,26 @@ pub(crate) fn retarget(
 /// for what the act reads to say.
 fn run_as_committed(
     doc: &Doc<ProfileProgram>,
-    prior: Option<&Evaluation<f64>>,
-    (options, cancel): (&EvalOptions, &pncad::document::CancelToken),
+    kept: &KeptResults<f64>,
+    judged: (&EvalOptions, &pncad::document::CancelToken),
     tol: Tol,
 ) -> Result<Ran, BundleRefusal> {
     pncad::workspace::history::Version::of(doc, tol)
         .map_err(|error| BundleRefusal::Unsaved(Arc::new(error)))?;
-    Ok(pncad::document::evaluate(
-        doc,
-        prior.map(|ev| ev as _),
-        cancel,
-        options,
-        tol,
-    ))
+    Ok(try_out(doc, kept, judged, tol))
+}
+
+/// **A run of a document that is not a state of the session's**, over the
+/// results that its runs keep ([`RunOf::Trial`]): what it makes serves the
+/// act once it is pressed, and holds up no run of the document meanwhile.
+fn try_out(
+    doc: &Doc<ProfileProgram>,
+    kept: &KeptResults<f64>,
+    (options, cancel): (&EvalOptions, &pncad::document::CancelToken),
+    tol: Tol,
+) -> Ran {
+    let watch = pncad::document::RunWatch::new();
+    pncad::document::evaluate_kept(doc, (kept, RunOf::Trial), cancel, options, &watch, tol)
 }
 
 /// A scratch document's run, as it ended.

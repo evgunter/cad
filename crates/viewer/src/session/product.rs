@@ -346,7 +346,7 @@ pub(super) struct Bench {
     doc: Arc<Doc<ProfileProgram>>,
     standing: RunStanding,
     evaluation: Option<Arc<Evaluation<f64>>>,
-    /// What a takeover evaluates over ([`DocSession::kept`]).
+    /// What is evaluated here is evaluated over them ([`DocSession::kept`]).
     kept: KeptResults<f64>,
     /// The kind of the run's gather refusal, where it refused.
     gather: Option<ProductErrorKind>,
@@ -717,9 +717,9 @@ impl Bench {
         Ok(staged)
     }
 
-    /// `op` staged, evaluated from the landed run, and the failures of
-    /// the two compared: each node's own, the product's, and the bodies
-    /// nothing uses.
+    /// `op` staged and evaluated over the document's kept results, and the
+    /// failures of the landed run and of this one compared: each node's own,
+    /// the product's, and the bodies nothing uses.
     ///
     /// # Errors
     ///
@@ -738,7 +738,7 @@ impl Bench {
         let doc = &staged.recorded.doc;
         let judged = (&self.options, press.cancel);
         let after =
-            super::run_as_committed(doc, Some(ran), judged, self.tol)?.map_err(super::stopped)?;
+            super::run_as_committed(doc, &self.kept, judged, self.tol)?.map_err(super::stopped)?;
         let was = Faults::landed(&self.doc, ran, self.gather);
         let now = Faults::of(doc, &after, self.tol);
         let raised = now.raised_since(&was);

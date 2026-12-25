@@ -217,6 +217,31 @@ fn an_answer_to_an_earlier_document_is_dropped() {
     assert!(held.is_some(), "it is in the product already");
 }
 
+/// **An act pressed after it was tried works out nothing again.** The body
+/// is put in the product, which its finding offers and tries. Red if a trial
+/// keeps nothing for the document's runs.
+#[test]
+fn a_tried_act_is_pressed_for_nothing() {
+    let (mut session, [near, _], log) = blocks();
+    let add = SessionOp::AddToProduct {
+        node: near,
+        body: None,
+    };
+    session.tried_out(draw_checks);
+    let tried = asked(&log)
+        .into_iter()
+        .flatten()
+        .any(|question| matches!(question, Question::Act((op, Some(_))) if *op == add));
+    assert!(tried, "its finding offers it");
+    let landed = session.committed_doc().clone();
+    let pressed = session.perform(add);
+    assert!(pressed.refusal.is_none(), "{:?}", pressed.refusal);
+    session.pump();
+    let nodes = |doc: &Doc<_>| doc.ids().len();
+    assert!(nodes(session.committed_doc()) > nodes(&landed));
+    assert_eq!(session.evaluation().expect("landed").recomputed, 0);
+}
+
 /// **A worker's answers are the inline seam's.**
 #[test]
 fn a_worker_answers_as_the_inline_seam_does() {

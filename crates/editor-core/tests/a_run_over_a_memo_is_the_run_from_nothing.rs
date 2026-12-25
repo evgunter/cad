@@ -320,7 +320,7 @@ fn overlapping(seed: u64, steps: usize) {
         for step in 0..steps {
             let doc = edited(&mut rng, &host, &history[step], &history);
             history.push(doc.clone());
-            let of = *rng.pick(&[RunOf::Committed, RunOf::Preview]);
+            let of = *rng.pick(&[RunOf::Committed, RunOf::Preview, RunOf::Trial]);
             let opts = EvalOptions {
                 parallel: rng.below(3) > 0,
                 ..opts.clone()

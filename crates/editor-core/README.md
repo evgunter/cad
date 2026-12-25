@@ -243,6 +243,13 @@ served from it and adds to it (`src/eval/resident.rs`, over the slots of
   to end; those asked for between are never started. An operation cannot
   be stopped part-way, so ten edits to what a slow one reads start it
   three times at most.
+- **A trial is beside the document's runs, and none of them**
+  (`RunOf::Trial`): an act tried on a scratch copy before it is pressed, or
+  a round of a takeover. What the document's runs made serves it, and what it
+  made serves them, so an act that was tried is pressed for nothing. It
+  moves nothing of what stands, and its operation has a place beside the two
+  versions above, so that no run of the document waits for one that it does
+  not itself need.
 - **A run that is given up finishes what it has running and places it**
   (`Place`, `InstantiatePart`), so that a window has a body to draw, and
   begins nothing else. What it finished is kept.
@@ -253,9 +260,11 @@ served from it and adds to it (`src/eval/resident.rs`, over the slots of
   the most and ends where the browser gives it no more.
 - **What stands is outside the bound, whatever it weighs**: what the newest
   run used, and what the last run of a committed state before it used, so
-  that an undo to the state before is served whole. Past the bound the
-  results of previews go first, then those of committed states, the oldest
-  first. Results are dropped when a run ends and never during one.
+  that an undo to the state before is served whole. Past the bound what
+  trials alone made for acts not pressed goes first (once a run that began
+  after them has ended), then the results of previews, then those of the
+  latest trials, then those of committed states, the oldest first. Results
+  are dropped when a run ends and never during one.
 - **A run over kept results has threads of its own** for every seat, the
   first included, since a slow step of the run it replaced may still be
   going.
