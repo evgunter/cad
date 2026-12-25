@@ -218,6 +218,7 @@ pub struct Foot<'c, T: Real> {
     /// The parameter was chosen, not found: the point's angle about a
     /// circle is undefined ([`Curve3::foot`]'s nearest kinds).
     chosen: bool,
+    was: Option<Reach>,
 }
 
 /// **A place on a carrier to read at** ([`Curve3::seek_foot`]): a
@@ -746,6 +747,12 @@ impl<T: Decide> Foot<'_, T> {
         } else {
             self.reach()
         };
+        if !one_member::<T>() && self.held.certifies() {
+            let zero = |r| geom_core::k_stats::unlogged("F55", || matches!(decide_lengthened(CarrierRead::Gap, Margin::of(self.gap), r, band), Ok(d) if d.sign == Sign::Zero));
+            if zero(self.was) && !zero(reach) {
+                find(&format!("LOST {} held {:?} reach {reach:?} admitted {:?} t {:?} gap {:?} q {:?}", if self.own.is_none() { "unknown" } else { "widened" }, self.held, self.was, self.t, self.gap, self.q));
+            }
+        }
         let gap = decide_lengthened(CarrierRead::Gap, Margin::of(self.gap), reach, band)
             .map_err(|e| CarrierEscalation::Gap(e.erased()))?;
         if gap.sign != Sign::Zero || self.held.certifies() {
@@ -1174,6 +1181,7 @@ impl<T: Decide> Curve3<T> {
     where
         T: StoresFoot,
     {
+        self.seed_note(q, near);
         let into = |t: T, (lo, hi): (T, T)| {
             self.branch_near(t, crate::mid_param(lo, hi))
                 .max(lo)
@@ -1305,6 +1313,7 @@ impl<T: Decide> Curve3<T> {
                 Held::Seed(None)
             },
             chosen: false,
+            was: None,
         }
     }
 
@@ -1348,6 +1357,7 @@ impl<T: Decide> Curve3<T> {
                 let at = self.foot_at(q, t);
                 let at = Foot {
                     held: Held::Admitted,
+                    was: along,
                     own: Some(Own::lone(at.gap, along)),
                     ..at
                 };
@@ -2136,3 +2146,33 @@ fn one_member<T: Decide>() -> bool {
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 mod rows;
+
+#[allow(warnings)]
+fn find(what: &str) {
+    let b = std::backtrace::Backtrace::force_capture().to_string();
+    let names: Vec<&str> = b.lines().map(str::trim).filter_map(|l| l.split_once(": ").map(|x| x.1)).filter(|n| ["geom_brep", "topo::", "sweep", "editor_core", "_rows"].iter().any(|k| n.contains(k))).take(8).collect();
+    panic!("TIEDFEET {what} BY {}", names.join(" < "));
+}
+#[allow(warnings)]
+impl<T: Decide> Curve3<T> {
+    fn seed_note(&self, q: Point3<T>, near: T) {
+        if one_member::<T>() || self.foot_is_nearest() { return; }
+        let num = |x: T| format!("{:?}", Reach::of(x)).trim_start_matches("Reach(").trim_end_matches(')').parse::<f64>().unwrap_or(f64::NAN);
+        let split = |v: T| v.middle().map(|m| (m, num((v - T::from_place(m)).abs())));
+        if let Curve3::Ellipse(e) = self {
+            let e = e.major_first();
+            let (a, b) = e.semi_axes();
+            let (x, y, _) = e.frame().local(q);
+            let (Some((xm, xw)), Some((ym, yw))) = (split(x), split(y)) else { return };
+            let (a, b) = (num(a), num(b));
+            let inner = ((xm.abs() - xw).max(0.0) / a).min(1.0);
+            let side = b * (1.0 - inner * inner).max(0.0).sqrt();
+            if b <= 5e-9 { find(&format!("NARROW a {a:e} b {b:e}")); }
+            if yw > 0.0 && ym.abs() <= yw && side <= 5e-9 { find(&format!("MIRROR a {a:e} b {b:e} side {side:e} box {xw:e} {yw:e}")); }
+        } else if self.whole_net().is_some() {
+            let (a, b) = self.domain();
+            let part = split(near).map_or(f64::NAN, |(_, w)| 2.0 * w / num((b - a).abs()));
+            if !(part < 1e-3) { find(&format!("SEED {part:e} of a spline")); }
+        }
+    }
+}
