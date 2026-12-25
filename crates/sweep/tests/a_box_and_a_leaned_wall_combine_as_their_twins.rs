@@ -74,9 +74,9 @@ pub(crate) struct Held {
 /// What `got` holds, its body passing the census with its own records.
 ///
 /// *Not yet*: the census leaves some pairs of a wall and a face near it
-/// undecided, in either twin and seldom in both, and in both a touch at a
-/// corner of two walls, so what is undecided is let by
-/// (`work/lathe/a-split-cuts-no-elliptic-cylinder-wall.md`).
+/// undecided, in either twin and seldom in both, so those are let by
+/// (`work/lathe/a-split-cuts-no-elliptic-cylinder-wall.md`), and on a body
+/// where two round walls meet ([`cornered`]) a touch there.
 pub(crate) fn held(what: &str, got: BooleanResult<f64>) -> Held {
     match got {
         BooleanResult::Empty => Held {
@@ -85,6 +85,7 @@ pub(crate) fn held(what: &str, got: BooleanResult<f64>) -> Held {
         },
         BooleanResult::Body(b) => {
             let body = &b.body;
+            let cornered = cornered(body);
             for found in topo::validate_pseudomanifold(body, body.records(), tol())
                 .err()
                 .unwrap_or_default()
@@ -94,8 +95,11 @@ pub(crate) fn held(what: &str, got: BooleanResult<f64>) -> Held {
                         found,
                         ValidationError::CensusUndecidable { .. }
                             | ValidationError::CensusEscalated { .. }
-                            | ValidationError::BoundaryCrossesItselfUndecided { .. }
-                    ),
+                    ) || cornered
+                        && matches!(
+                            found,
+                            ValidationError::BoundaryCrossesItselfUndecided { .. }
+                        ),
                     "{what}: the census: {found:?}"
                 );
             }
@@ -109,6 +113,18 @@ pub(crate) fn held(what: &str, got: BooleanResult<f64>) -> Held {
             }
         }
     }
+}
+
+/// Whether an edge of the body lies between two cylinder walls, of either kind,
+/// that are not one surface.
+fn cornered(body: &AtRestBody<f64>) -> bool {
+    use geom::SurfaceKind::{Cylinder, EllipticCylinder};
+    let surface = |f| body.face_surface(f).unwrap();
+    body.edges().any(|(e, _)| {
+        let [f, g] = topo::edge_faces(body, e).map(surface);
+        [f, g].map(|s| matches!(s.kind(), Cylinder | EllipticCylinder)) == [true; 2]
+            && format!("{f:?}") != format!("{g:?}")
+    })
 }
 
 /// The four results over one pair of bodies.
