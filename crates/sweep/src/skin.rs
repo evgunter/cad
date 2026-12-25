@@ -2726,7 +2726,12 @@ fn slab_rows<T: SpanLocate>(
         })
         .collect::<Result<Vec<_>, _>>()?;
     let sides: Vec<NurbsCurve3<T>> = rims.iter().filter_map(RimCurve::side).cloned().collect();
-    let mut sides = make_compatible(&sides)?.into_iter();
+    // Beside a corner the one side has nothing to be made compatible with.
+    let sides = match sides.len() {
+        1 => sides,
+        _ => make_compatible(&sides)?,
+    };
+    let mut sides = sides.into_iter();
     let rims: Vec<RimCurve<T>> = rims
         .into_iter()
         .map(|rim| match rim {
