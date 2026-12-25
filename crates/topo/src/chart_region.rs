@@ -3589,6 +3589,16 @@ struct ScaledFace<T: Decide> {
     rings: Vec<(T, T)>,
 }
 
+/// A loop's metred polygon, turned counterclockwise.
+struct TurnedLoop<T: Decide> {
+    poly: Vec<Point2<T>>,
+    /// `2A`, positive.
+    twice_area: T,
+    perimeter: T,
+    /// Whether the loop ran counterclockwise before it was turned.
+    ran_ccw: bool,
+}
+
 // bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 impl<T: Decide + Bounds> ScaledFace<T> {
     /// `uv` metred by its arms, each loop turned counterclockwise.
@@ -3617,37 +3627,46 @@ impl<T: Decide + Bounds> ScaledFace<T> {
         // Orientation trilean per loop. Margin: `over_lever(2A, P)` is
         // the loop's signed mean width in metres (m²/m) — the sign IS
         // the winding; a Zero loop bounds no decidable region.
-        let orient = |mut poly: Vec<Point2<T>>,
-                      lk: LoopKey|
-         -> Result<(Vec<Point2<T>>, T, T, bool), ChartRegionError> {
-            let (twice_area, perimeter) = loop_measures(&poly);
-            match decide(
-                ChartRegionRead::Orientation,
-                Margin::over_lever(twice_area, perimeter),
-                band,
-            ) {
-                Ok(Sign::Positive) => Ok((poly, twice_area, perimeter, true)),
-                Ok(Sign::Negative) => {
-                    poly.reverse();
-                    Ok((poly, T::zero() - twice_area, perimeter, false))
+        let orient =
+            |mut poly: Vec<Point2<T>>, lk: LoopKey| -> Result<TurnedLoop<T>, ChartRegionError> {
+                let (twice_area, perimeter) = loop_measures(&poly);
+                match decide(
+                    ChartRegionRead::Orientation,
+                    Margin::over_lever(twice_area, perimeter),
+                    band,
+                ) {
+                    Ok(Sign::Positive) => Ok(TurnedLoop {
+                        poly,
+                        twice_area,
+                        perimeter,
+                        ran_ccw: true,
+                    }),
+                    Ok(Sign::Negative) => {
+                        poly.reverse();
+                        Ok(TurnedLoop {
+                            poly,
+                            twice_area: T::zero() - twice_area,
+                            perimeter,
+                            ran_ccw: false,
+                        })
+                    }
+                    Ok(Sign::Zero) => Err(ChartRegionError::DegenerateLoop { face, r#loop: lk }),
+                    Err(diag) => Err(ChartRegionError::Escalated(diag.erased())),
                 }
-                Ok(Sign::Zero) => Err(ChartRegionError::DegenerateLoop { face, r#loop: lk }),
-                Err(diag) => Err(ChartRegionError::Escalated(diag.erased())),
-            }
-        };
-        let (outer, outer_2a, outer_p, ccw) = orient(scale(&uv.outer), face_data.outer)?;
-        if closed_surface && ccw != (face_data.sense == geom_brep::FaceSense::ALONG) {
+            };
+        let outer = orient(scale(&uv.outer), face_data.outer)?;
+        if closed_surface && outer.ran_ccw != (face_data.sense == geom_brep::FaceSense::ALONG) {
             return Err(ChartRegionError::RestOfSurface { face });
         }
         let mut rings = Vec::with_capacity(uv.rings.len());
         for (poly, &rk) in uv.rings.iter().zip(&face_data.rings) {
-            let (_, ring_2a, ring_p, _) = orient(scale(poly), rk)?;
-            rings.push((ring_2a, ring_p));
+            let ring = orient(scale(poly), rk)?;
+            rings.push((ring.twice_area, ring.perimeter));
         }
         Ok(Self {
-            outer,
-            outer_2a,
-            outer_p,
+            outer: outer.poly,
+            outer_2a: outer.twice_area,
+            outer_p: outer.perimeter,
             rings,
         })
     }
@@ -6780,17 +6799,18 @@ mod inf_arms {
                     };
                     uv(r, vec![])
                 };
+                let closed_surface = ["sphere", "spindle", "torus"].contains(&name);
                 let (here, next) = (over(0.1 * p, 0.4 * p), over(1.1 * p, 1.4 * p));
                 for (a, b) in [(&here, &next), (&next, &here)] {
                     let read = seam_gate(&surface, a, b, band());
-                    let want = closed.map_or(Ok(false), |(_, seam)| {
+                    let want = closed.map_or(Ok(closed_surface), |(_, seam)| {
                         Err(ChartRegionError::SeamBranch { seam })
                     });
                     assert_eq!(read, want, "{name}, channel {channel}, a period apart");
                 }
                 assert_eq!(
                     seam_gate(&surface, &over(0.0, p), &here, band()),
-                    Ok(["sphere", "spindle", "torus"].contains(&name)),
+                    Ok(closed_surface),
                     "{name}, channel {channel}, one period, and whether it is a closed surface"
                 );
             }

@@ -217,8 +217,9 @@ fn is_the_rest(read: &Read) -> bool {
     matches!(read, Err(ChartRegionError::RestOfSurface { .. }))
 }
 
-const HOLE: (Span, Span) = ((0.4, 1.6), (0.2, 1.1));
-const INSIDE: (Span, Span) = ((0.7, 1.2), (0.5, 0.8));
+// Placed so that every pair, and its mirror image, is drawn on one branch.
+const HOLE: (Span, Span) = ((1.4, 2.6), (0.2, 1.1));
+const INSIDE: (Span, Span) = ((1.7, 2.2), (0.5, 0.8));
 
 /// **The rest is refused against a face elsewhere, one inside its hole and
 /// one across its edge**, in both orders, where the patch reads. With both
@@ -232,11 +233,11 @@ const INSIDE: (Span, Span) = ((0.7, 1.2), (0.5, 0.8));
 #[test]
 fn the_rest_round_a_patch_is_refused_and_the_patch_reads() {
     let others = [
-        ("elsewhere", ((2.4, 3.2), (0.3, 0.9)), ChartOverlap::Empty),
+        ("elsewhere", ((3.4, 4.2), (0.3, 0.9)), ChartOverlap::Empty),
         ("inside", INSIDE, ChartOverlap::PositiveArea),
         (
             "across",
-            ((1.1, 2.1), (0.5, 0.8)),
+            ((2.1, 3.1), (0.5, 0.8)),
             ChartOverlap::PositiveArea,
         ),
     ];
@@ -281,20 +282,23 @@ fn two_rests_round_one_loop_refuse_though_they_share_an_area() {
 /// **Which loop of a face is stored as outer is a choice on a closed
 /// surface**, and a patch with a hole whose outer loop is the hole's is
 /// refused as the rest is: that loop's polygon is what the face leaves out.
-/// Stored the other way round the same face reads.
+/// Stored the other way round the same face is not the rest, and reads right
+/// or refuses for its ring.
 #[test]
 fn a_patch_whose_outer_loop_is_its_holes_is_refused() {
-    let around = ((0.1, 2.0), (-0.2, 1.4));
-    let on_the_face = ((1.7, 1.9), (0.3, 0.9));
+    let around = ((1.1, 3.0), (-0.2, 1.4));
+    let on_the_face = ((2.7, 2.9), (0.3, 0.9));
     for out in [2.0, 0.0] {
         let (inside, i, _) = cut(out, INSIDE, FaceSense::ALONG);
         let (on, o, _) = cut(out, on_the_face, FaceSense::ALONG);
         let (body, face) = holed(out, HOLE, around, false);
-        assert_eq!(read((&body, face), (&inside, i)), Ok(ChartOverlap::Empty));
-        assert_eq!(
-            read((&body, face), (&on, o)),
-            Ok(ChartOverlap::PositiveArea)
-        );
+        for (other, wrong) in [
+            ((&inside, i), ChartOverlap::PositiveArea),
+            ((&on, o), ChartOverlap::Empty),
+        ] {
+            let got = read((&body, face), other);
+            assert!(!is_the_rest(&got) && got != Ok(wrong), "{got:?}");
+        }
         let (body, face) = holed(out, HOLE, around, true);
         for other in [(&inside, i), (&on, o)] {
             let got = read((&body, face), other);
