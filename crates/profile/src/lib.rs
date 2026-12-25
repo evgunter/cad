@@ -161,6 +161,10 @@ mod stride;
 // gate can skip it without skipping that file's deterministic pair rows.
 #[cfg(test)]
 mod seg_reach_fuzz;
+// The pairs' question over a box against its members, in a module of its own
+// for the same reason.
+#[cfg(test)]
+mod pair_question_fuzz;
 pub mod structure;
 mod sugar;
 #[cfg(any(test, feature = "test-support"))]

@@ -3379,6 +3379,59 @@ mod ellipse_containment_tests {
     }
 }
 
+/// **A pair's question** ([`judge_pair`]).
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod pair_question_rows {
+    use super::*;
+    use geom_core::Interval;
+    use geom_core::k_stats::Bracket;
+
+    #[test]
+    fn a_change_of_meeting_turns_a_verdict() {
+        let all = [
+            Meeting::Clear,
+            Meeting::Crossing,
+            Meeting::Touch,
+            Meeting::Tangency,
+            Meeting::Overlap,
+        ];
+        assert_eq!(geom_core::test_support::first_parting(&all), None);
+    }
+
+    /// `(2, 1)–(x, 1)` and `(x, 2)–(0, 2)`, an L's shelf and its top: they
+    /// stand 1 m apart and end level at `x`, so their projections on the
+    /// shelf are a gap of zero apart at every `x`. Over a box that gap is
+    /// undecided, and the pair is clear by its sides.
+    ///
+    /// Red with the gap's reading on the record.
+    #[test]
+    fn two_walls_that_end_level_leave_one_answer() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        fn record<T: Decide>(x: T, band: Band) -> geom_core::k_stats::Recorded {
+            let p = |x: T, y: f64| Point2::new(x, T::from_f64(y));
+            let line = |a, b| {
+                let kind = Segment::Line;
+                seg::build_seg(a, b, kind, seg::Consistency::Decide, band)
+                    .ok()
+                    .unwrap()
+            };
+            let shelf = line(p(T::from_f64(2.0), 1.0), p(x, 1.0));
+            let top = line(p(x, 2.0), p(T::zero(), 2.0));
+            let bracket = Bracket::open();
+            judge_pair(&[vec![shelf], vec![top]], (0, 0), (1, 0), band).unwrap();
+            bracket.finish()
+        }
+        for half in [1e-7, 1e-3, 0.05] {
+            let over = record(Interval::from_bounds(1.0 - half, 1.0 + half), band);
+            assert!(over.escalations.is_empty(), "±{half:e}: {over:?}");
+            for x in [1.0 - half, 1.0, 1.0 + half] {
+                assert_eq!(over.verdicts, record(x, band).verdicts, "±{half:e} at {x}");
+            }
+        }
+    }
+}
+
 /// **A box that places a point in a loop leaves every member's answer and
 /// record** ([`point_in_loop`]): star
 /// polygons with some corners about the first rays' lines, some sides bowed
