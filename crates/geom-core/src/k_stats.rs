@@ -1676,6 +1676,23 @@ pub fn undecided_in<R>(work: impl FnOnce() -> R) -> (R, Option<Undecided>) {
     (out, (!left.is_empty()).then_some(Undecided(left)))
 }
 
+/// **Whether a run rests on anything undecided**, beside its value: an
+/// escalation, or a candidate left unread. The run records in the frame open
+/// now as it would by itself, so a reading that several runs share is left
+/// once ([`leave_once`]), and each run that asks for it rests on what it left
+/// undecided, whichever asked first. `false` where no frame is open.
+pub fn rests_undecided<R>(work: impl FnOnce() -> R) -> (R, bool) {
+    let since = FRAMES.with(|f| f.borrow().last().map(Frame::here));
+    let out = work();
+    let rests = FRAMES.with(|f| {
+        let frames = f.borrow();
+        let (top, since) = frames.last().zip(since.as_ref())?;
+        let rests = top.rests_since(since);
+        Some(rests.escalated || rests.unread)
+    });
+    (out, rests.unwrap_or(false))
+}
+
 /// **One check named for the recorder and NOT logged**: [`unlogged`]
 /// around a single classification. Its sites are a ruled decision that
 /// is not part of what a certificate states, such as `geom_brep`'s

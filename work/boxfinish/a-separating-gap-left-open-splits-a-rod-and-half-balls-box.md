@@ -2,10 +2,12 @@
 id: a-separating-gap-left-open-splits-a-rod-and-half-balls-box
 kind: issue
 title: One separating reading splits the box of a rod joined with a half ball, from a half-width between 1e-5 and 1e-4
-status: open
+status: closed
 priority: P2
 cost: E
 opened: 2026-12-24
+closed: 2026-12-25
+pr: 11247
 ---
 
 **Measured** at ε 1e-9 on `boxfinish/a-half-ball-on-a-rod-certifies`: a rod of
@@ -36,25 +38,42 @@ ATTEMPTS' `attempts/pair-walk` (PR 10503) changes this file.
 rim, leaves nothing open at `f64`, nor over the box at `h` = 1e-10, 1e-8 and 1e-6. At 1e-3 it leaves
 `SeparatingRead::Gap` open twice, over the box alone.
 
-**Who asks, on the bell.** At `h` = 1e-3 the two are asked by two callers of `separating::apart`:
+**What is open today.** Main at `a2fb4141477` or later, with
+`boxfinish/which-conic-is-read-is-no-part-of-the-record` merged: the union, one leaf at `Sym<Interval>`.
+The reading is `SeparatingRead::Apart` since PR 10503. Nothing is open at `f64`.
 
-| caller | along | gap over the box |
-|---|---|---|
-| `reduce::sweep_direction`, an edge or a face it lies on against a curved face | an oblique direction | `[-7.6e-4, 4.2e-4]` |
-| `ops::walk_pairs`, two faces | the operands' common axis | `[-1.5e-3, 1.5e-3]` |
+| document | `h` | who asks | the pair | what the reading behind it answers |
+|---|---|---|---|---|
+| bell | 1e-3 | `reduce::examine_pair` | the flare's edge from the rim, and the rod's wall | a contact, recorded |
+| bell | 1e-3, 1e-4 | `ops::walk_pairs` | the rod's wall and the flare's flat face | cleared, and an event holds the pair |
+| half ball | 1e-2 | `reduce::examine_pair` | an edge of the rod and the ball | a contact, recorded |
+| half ball | 1e-2 | `ops::walk_pairs` | the rod's wall and the half ball's flat face | cleared, and an event holds the pair |
 
-At 1e-4 only the second is open. Both times the next direction read is the plane's normal, and there
-the gap decides at every member (not apart, −2.4e-8 at the middle: the two pads and no more). No
-direction parts the pair, the caller reads it whole, and nothing else in the union is left open.
+At 1e-6 the bell leaves nothing open.
 
-**A design, not built.** The narrow phase spares a reading that would find nothing, so the undecided gap
-matters only by what that reading comes to:
+The half ball leaves 120 more readings open at each `h`, 1e-6 too: the rays that check the result, which
+`a-union-on-a-shared-rim-never-certifies-over-a-box` lists. So the table at the top, from before they
+came, no longer holds: no leaf certifies.
 
-- it answers that the pair is clear: a member that was parted answers the same;
-- it finds a point that the two share at every member: no member was parted;
-- it refuses, or leaves something open: a member that was parted would have gone on, so the gap stays.
+**Why it is open.** For the wall and the plane the gap is the two pads and no more, −2.4e-8, whatever the
+length is: they end on one rim. Along the plane's normal the symbolic rung decides that. Along the axis
+between the two anchors, which is the same direction, it does not: that axis is a vector as long as the
+rod's half-length, divided by its norm, and it reads `[0.999, 1.001]` at 1e-3. So a wide box reads the
+gap within 1.5e-3 either way. No direction parts the pair, one is undecided, and the question stays open.
 
-That is `curve_face::pose::Cull` with one more case. The first case also needs the records to agree, since
-a parted member never takes the pair's readings. PR 10503 gives that for a clear pair
-(`k_stats::read_candidate` drops all that it read). It does not close this row by itself: a candidate with
-an escalation in it is kept whole. Both callers and `separating.rs` change there, so build on it.
+**What closed it: one question for the pair.** Both callers ask what the pair holds
+(`k_stats::read_candidate`), and the separating test is a screen in front of it
+(`separating::screened`). Shown apart, the pair is clear and is read no further. Not shown apart, it is
+read whole (`Screen::read`), and that answer is the pair's:
+
+- **clear**: a member that was parted answers the same;
+- **it stands**: the two share a point at every member, so no member was parted;
+- **it does not answer, or leaves something open**: a member that was parted would have gone on, so the
+  test's own undecided reading stays beside it.
+
+An edge read as lying in a face with nothing recorded, along a boundary with nothing recorded, or as a
+deferred touch does not answer: a vertex that a later split mints on it is read against that face
+(`read_lying_in`), which may refuse, and a parted member never comes there.
+
+The bell leaves nothing open at 1e-3, on main without the branch above. The half ball's two gaps go the
+same way, and the rays' readings stay.

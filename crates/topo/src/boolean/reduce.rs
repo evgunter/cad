@@ -1467,34 +1467,35 @@ fn examine_pair<T: Decide + Bounds + crate::props::AtRestPolicy>(
         // meets the edge nowhere, whichever arm its kind has.
         // The parents' reading is the operand gate's first read
         // (`separating::apart`, [`first_unsupported_pair`]).
-        let apart_from_face = |item| {
-            crate::separating::apart(
-                (x, item),
-                (y, Item::Face(face)),
-                axes.of(x, y, band),
-                pad,
-                band,
-            )
+        let apart_from_face = |axes: &[_], item| {
+            crate::separating::apart((x, item), (y, Item::Face(face)), axes, pad, band)
         };
-        if apart_from_face(Item::Edge(edge_key))
-            || [edge.he_plus, edge.he_minus]
-                .into_iter()
-                .any(|he| apart_from_face(Item::Face(x.face_of_linked(he))))
-        {
+        let screen = crate::separating::screened(axes, (&*x, &*y), band, |axes| {
+            apart_from_face(axes, Item::Edge(edge_key))
+                || [edge.he_plus, edge.he_minus]
+                    .into_iter()
+                    .any(|he| apart_from_face(axes, Item::Face(x.face_of_linked(he))))
+        });
+        let Some(screen) = screen else {
             return Ok(Examined::Clear);
-        }
-        let event = curved_face_arm(
-            x,
-            y,
-            x_is,
-            x.proven_edge(edge_key),
-            face,
-            declared,
-            contacts,
-            band,
-            tol,
-        )?;
-        let event = settled_on_locus(event, (x, x_is, edge_key), (y, face), declared, band)?;
+        };
+        let arm = || {
+            let event = curved_face_arm(
+                x,
+                y,
+                x_is,
+                x.proven_edge(edge_key),
+                face,
+                declared,
+                contacts,
+                band,
+                tol,
+            )?;
+            settled_on_locus(event, (x, x_is, edge_key), (y, face), declared, band)
+        };
+        let event = screen.read(arm, |event| {
+            event.as_ref().is_ok_and(CurvedEvent::answers_for_the_pair)
+        })?;
         let recorded = !matches!(
             event,
             CurvedEvent::None
@@ -8012,6 +8013,20 @@ pub(super) enum CurvedEvent<T: geom_core::Real> {
 }
 
 impl<T: geom_core::Real> CurvedEvent<T> {
+    /// **Whether this is the pair's whole answer** (`separating::Screen`):
+    /// it holds nothing, or the two share a point. `false` for a pair read
+    /// again later: a touch deferred, and an edge read lying in with nothing
+    /// recorded, which a vertex that a later split mints on it is read
+    /// against ([`read_lying_in`]). That reading may refuse, and an edge
+    /// shown apart from the face never comes to it.
+    const fn answers_for_the_pair(&self) -> bool {
+        match self {
+            Self::None | Self::Recorded | Self::Pierce { .. } => true,
+            Self::Lies { recorded, .. } | Self::Along { recorded } => *recorded,
+            Self::Deferred => false,
+        }
+    }
+
     /// A covered arm's [`Placement::declared`] answer for an edge it read
     /// by its ends, carrying how it read them.
     fn lying(self, on: OnCurved) -> Self {
@@ -11115,6 +11130,37 @@ mod spline_face_rows {
         })
         .unwrap();
         (body, face)
+    }
+
+    /// **Which events are the pair's whole answer** (`separating::Screen`): not
+    /// a touch deferred, nor an edge that lies in with nothing recorded, which
+    /// a later split's vertex is read against and may refuse on. Red where
+    /// either counts as an answer, so that a wide box drops the separating
+    /// test that a member would have been cleared by.
+    #[test]
+    fn a_pair_read_again_later_is_not_answered() {
+        let on = super::OnCurved {
+            rule: super::MintedRule::LiesOn(super::LyingEnds::Outside),
+            side: super::VertexFaceRead::Curved,
+        };
+        let events: [(CurvedEvent<f64>, bool); 7] = [
+            (CurvedEvent::None, true),
+            (CurvedEvent::Recorded, true),
+            (CurvedEvent::Lies { recorded: true, on }, true),
+            (
+                CurvedEvent::Lies {
+                    recorded: false,
+                    on,
+                },
+                false,
+            ),
+            (CurvedEvent::Along { recorded: true }, true),
+            (CurvedEvent::Along { recorded: false }, false),
+            (CurvedEvent::Deferred, false),
+        ];
+        for (event, answers) in events {
+            assert_eq!(event.answers_for_the_pair(), answers, "{event:?}");
+        }
     }
 
     /// The edge of `body` whose carrier is a circle at height `z`.
