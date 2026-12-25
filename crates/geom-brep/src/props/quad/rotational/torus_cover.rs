@@ -176,6 +176,8 @@ pub fn torus_region_cover<T: Decide>(
             area: sum[1].abs_enclosure(),
         };
         let stop = run.stop(round, bounds, removable);
+        // question-mark: not-a-search — a reading in band is open, and the next round's; what is
+        // refused here is none that a narrower enclosure answers.
         match told(&areas, whole, times, band)? {
             Told::Cover(cover) => return Ok(cover),
             Told::Open { refinable: true } if stop == LaneStop::Refinable => round += 1,
