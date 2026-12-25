@@ -5,7 +5,10 @@ use geom_core::{Band, CertifiedBounds, Decide, Interval, Point2, Point3, RigidMo
 use profile::test_support::bulge_loop;
 use sweep::Revolution;
 use sweep::test_support::{corners, extruded, prism_on, revolved_about_y_at, sketch_from_axes};
-use topo::{AtRestPolicy, Body, CertifiedPolicy, ContactRecords, ValidationError};
+use topo::{
+    AtRestPolicy, Body, Built, Cell, CensusContact, CertifiedPolicy, ContactRecords,
+    ValidationError,
+};
 
 type P2 = (f64, f64);
 /// A closed section: vertex and the bulge of the segment leaving it.
@@ -182,6 +185,89 @@ struct Tally {
     missed: u32,
 }
 
+/// A section with one or two arcs leaving the origin.
+fn section(g: &mut Rng) -> Sec {
+    // The wall(s): leaving the origin at an angle, bending either way.
+    let lean = |g: &mut Rng| {
+        let small = if g.u() < 0.6 {
+            g.log(1e-7, 0.3) * if g.b() { 1.0 } else { -1.0 }
+        } else if g.u() < 0.3 {
+            0.0
+        } else {
+            g.r(-PI, PI)
+        };
+        if g.b() { small } else { PI - small }
+    };
+    let (t1, t2) = (
+        lean(&mut *g),
+        if g.b() { lean(&mut *g) } else { g.r(-PI, PI) },
+    );
+    let wall = |g: &mut Rng, t: f64, line: bool| -> (P2, f64) {
+        let rho = g.log(0.03, 5.0);
+        let phi = if g.b() {
+            g.r(0.05, 3.6)
+        } else {
+            g.log(0.02, 3.6)
+        };
+        let phi = phi.min(2.0 / rho).max(0.02);
+        if line {
+            let l = g.log(0.01, 1.0);
+            return ((l * t.cos(), l * t.sin()), 0.0);
+        }
+        let s = if g.b() { 1.0 } else { -1.0 };
+        let ch = 2.0 * rho * (phi / 2.0).sin();
+        let d = t + s * phi / 2.0;
+        ((ch * d.cos(), ch * d.sin()), s * (phi / 4.0).tan())
+    };
+    let (p1, b1) = wall(&mut *g, t1, false);
+    let line = g.b();
+    let (p2, b2) = wall(&mut *g, t2, line);
+    // Counter-clockwise: from the origin along wall 1, over, back by 2.
+    let mut a: Sec = vec![(0.0, 0.0, b1), (p1.0, p1.1, 0.0)];
+    if g.b() {
+        let r = g.log(0.1, 2.0);
+        let m = (t1 + t2) / 2.0 + if g.b() { PI } else { 0.0 };
+        a.push((r * m.cos(), r * m.sin(), 0.0));
+    }
+    a.push((p2.0, p2.1, -b2));
+    let area: f64 = {
+        // sampled
+        let mut pts = Vec::new();
+        for i in 0..a.len() {
+            let (x, y, b) = a[i];
+            let (u, v, _) = a[(i + 1) % a.len()];
+            pts.push((x, y));
+            if b != 0.0 {
+                let ar = arc((x, y), (u, v), b);
+                let base = (y - ar.c.1).atan2(x - ar.c.0);
+                for k in 1..60 {
+                    let th = base + b.signum() * 2.0 * ar.half * k as f64 / 60.0;
+                    pts.push((ar.c.0 + ar.r * th.cos(), ar.c.1 + ar.r * th.sin()));
+                }
+            }
+        }
+        (0..pts.len())
+            .map(|i| {
+                let (p, q) = (pts[i], pts[(i + 1) % pts.len()]);
+                p.0 * q.1 - p.1 * q.0
+            })
+            .sum()
+    };
+    if area < 0.0 {
+        // reversed walk
+        let n = a.len();
+        let r: Sec = (0..n)
+            .map(|k| {
+                let i = (n - k) % n;
+                let j = (i + n - 1) % n;
+                (a[i].0, a[i].1, -a[j].2)
+            })
+            .collect();
+        a = r;
+    }
+    a
+}
+
 /// Arc-walled prisms on polygonal prisms.
 fn cylinders<T: Decide + CertifiedPolicy + CertifiedBounds>(seed: u64, n: usize, gate: bool) {
     let z = Band::linear(tol()).unwrap().zero();
@@ -195,87 +281,11 @@ fn cylinders<T: Decide + CertifiedPolicy + CertifiedBounds>(seed: u64, n: usize,
         missed: 0,
     };
     let (mut tries, mut built, mut smallest) = (0, 0, f64::MAX);
+    let mut recorded = (0, 0);
     std::panic::set_hook(Box::new(|_| {}));
     while tries < n {
         tries += 1;
-        // The wall(s): leaving the origin at an angle, bending either way.
-        let lean = |g: &mut Rng| {
-            let small = if g.u() < 0.6 {
-                g.log(1e-7, 0.3) * if g.b() { 1.0 } else { -1.0 }
-            } else if g.u() < 0.3 {
-                0.0
-            } else {
-                g.r(-PI, PI)
-            };
-            if g.b() { small } else { PI - small }
-        };
-        let (t1, t2) = (
-            lean(&mut g),
-            if g.b() { lean(&mut g) } else { g.r(-PI, PI) },
-        );
-        let wall = |g: &mut Rng, t: f64, line: bool| -> (P2, f64) {
-            let rho = g.log(0.03, 5.0);
-            let phi = if g.b() {
-                g.r(0.05, 3.6)
-            } else {
-                g.log(0.02, 3.6)
-            };
-            let phi = phi.min(2.0 / rho).max(0.02);
-            if line {
-                let l = g.log(0.01, 1.0);
-                return ((l * t.cos(), l * t.sin()), 0.0);
-            }
-            let s = if g.b() { 1.0 } else { -1.0 };
-            let ch = 2.0 * rho * (phi / 2.0).sin();
-            let d = t + s * phi / 2.0;
-            ((ch * d.cos(), ch * d.sin()), s * (phi / 4.0).tan())
-        };
-        let (p1, b1) = wall(&mut g, t1, false);
-        let line = g.b();
-        let (p2, b2) = wall(&mut g, t2, line);
-        // Counter-clockwise: from the origin along wall 1, over, back by 2.
-        let mut a: Sec = vec![(0.0, 0.0, b1), (p1.0, p1.1, 0.0)];
-        if g.b() {
-            let r = g.log(0.1, 2.0);
-            let m = (t1 + t2) / 2.0 + if g.b() { PI } else { 0.0 };
-            a.push((r * m.cos(), r * m.sin(), 0.0));
-        }
-        a.push((p2.0, p2.1, -b2));
-        let area: f64 = {
-            // sampled
-            let mut pts = Vec::new();
-            for i in 0..a.len() {
-                let (x, y, b) = a[i];
-                let (u, v, _) = a[(i + 1) % a.len()];
-                pts.push((x, y));
-                if b != 0.0 {
-                    let ar = arc((x, y), (u, v), b);
-                    let base = (y - ar.c.1).atan2(x - ar.c.0);
-                    for k in 1..60 {
-                        let th = base + b.signum() * 2.0 * ar.half * k as f64 / 60.0;
-                        pts.push((ar.c.0 + ar.r * th.cos(), ar.c.1 + ar.r * th.sin()));
-                    }
-                }
-            }
-            (0..pts.len())
-                .map(|i| {
-                    let (p, q) = (pts[i], pts[(i + 1) % pts.len()]);
-                    p.0 * q.1 - p.1 * q.0
-                })
-                .sum()
-        };
-        if area < 0.0 {
-            // reversed walk
-            let n = a.len();
-            let r: Sec = (0..n)
-                .map(|k| {
-                    let i = (n - k) % n;
-                    let j = (i + n - 1) % n;
-                    (a[i].0, a[i].1, -a[j].2)
-                })
-                .collect();
-            a = r;
-        }
+        let a = section(&mut g);
         // The block.
         let (w1, w2) = (g.log(1e-3, 1.0), g.log(1e-3, 1.0));
         let d = g.log(0.01, 1.0);
@@ -390,9 +400,43 @@ fn cylinders<T: Decide + CertifiedPolicy + CertifiedBounds>(seed: u64, n: usize,
                 println!("GATE PASSED AN OVERLAP {whole:e} a {a:?} b {b:?}");
                 t.bad += 1;
             }
+            let mut only = true;
+            let pairs: Vec<_> = f
+                .iter()
+                .filter_map(|e| match e {
+                    ValidationError::UnrecordedContact { contact, .. } => match *contact {
+                        CensusContact::EdgeFaceOverlap { edge, face } => {
+                            Some((Cell::Edge(edge), Cell::Face(face)))
+                        }
+                        CensusContact::VertexOnFace { vertex, face } => {
+                            Some((Cell::Vertex(vertex), Cell::Face(face)))
+                        }
+                        _ => {
+                            only = false;
+                            None
+                        }
+                    },
+                    _ => None,
+                })
+                .collect();
+            if only && !pairs.is_empty() {
+                let records = topo::test_support::records(&m, pairs);
+                if topo::finish(Built::of(m).recording(records), tol()).is_ok() {
+                    recorded.0 += 1;
+                    if whole > 10.0 * kz {
+                        recorded.1 += 1;
+                        if recorded.1 < 4 {
+                            println!(
+                                "RECORDED PASSES near {near:e} whole {whole:e} own {own} a {a:?} b {b:?}"
+                            );
+                        }
+                    }
+                }
+            }
         }
     }
     let _ = std::panic::take_hook();
+    println!("recorded: finished, of which overlapping {recorded:?}");
     println!(
         "built {built}/{tries} rest {} cross {} unread {} bad {} missed {} smallest crossing {smallest:e} (z {z:e} Kz {kz:e})",
         t.rest, t.cross, t.unread, t.bad, t.missed
@@ -673,4 +717,245 @@ fn fuzz_cones() {
 #[test]
 fn fuzz_cones_interval() {
     cones::<Interval>(9, 600)
+}
+
+/// Arc-walled prisms on plates of a non-convex outline, holed or not.
+fn plans(seed: u64, n: usize) {
+    let z = Band::linear(tol()).unwrap().zero();
+    let mut g = Rng(seed);
+    let (mut rest, mut cross, mut unread, mut bad, mut built) = (0, 0, 0, 0, 0);
+    let mut smallest = f64::MAX;
+    std::panic::set_hook(Box::new(|_| {}));
+    for _ in 0..n {
+        let a = section(&mut g);
+        // The outline, in (x, w), w = -z: star-shaped about a point near the line.
+        let c = (g.r(-0.05, 0.05), g.r(-0.9, -0.1));
+        let k = 5 + (g.u() * 8.0) as usize;
+        let plan: Sec = (0..k)
+            .map(|i| {
+                let th = 2.0 * PI * (i as f64 + g.r(0.0, 0.8)) / k as f64;
+                let r = g.log(0.02, 1.5);
+                (c.0 + r * th.cos(), c.1 + r * th.sin(), 0.0)
+            })
+            .collect();
+        let hole: Option<Sec> = if g.b() {
+            let (h, o) = (g.log(1e-3, 0.05), (g.r(-0.1, 0.1), c.1 + g.r(-0.2, 0.2)));
+            Some(if g.b() {
+                vec![
+                    (o.0 - h, o.1 - h, 0.0),
+                    (o.0 - h, o.1 + h, 0.0),
+                    (o.0 + h, o.1 + h, 0.0),
+                    (o.0 + h, o.1 - h, 0.0),
+                ]
+            } else {
+                vec![(o.0 - h, o.1, -1.0), (o.0 + h, o.1, -1.0)]
+            })
+        } else {
+            None
+        };
+        let d = g.log(0.01, 1.0);
+        let plane = sketch_from_axes(
+            Point3::new(0.0, -d, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, -1.0),
+            tol(),
+        );
+        let flat = sketch_from_axes(
+            Point3::origin(),
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+            tol(),
+        );
+        let Some((ba, bb)) = caught(|| {
+            let mut loops = vec![bulge_loop(verts::<f64>(&plan))];
+            loops.extend(hole.iter().map(|h| bulge_loop(verts::<f64>(h))));
+            (
+                prism_on(flat, verts::<f64>(&a), 1.0, tol()),
+                extruded(plane, loops, d, tol()),
+            )
+        }) else {
+            continue;
+        };
+        if caught(|| {
+            topo::validate_pseudomanifold(&ba, &ContactRecords::default(), tol()).is_ok()
+                && topo::validate_pseudomanifold(&bb, &ContactRecords::default(), tol()).is_ok()
+        }) != Some(true)
+        {
+            continue;
+        }
+        built += 1;
+        let m = if g.b() {
+            graft(&bb, &ba)
+        } else {
+            graft(&ba, &bb)
+        };
+        let m0 = a.len();
+        let mut walls = vec![];
+        if a[0].2 != 0.0 {
+            walls.push(along((0.0, 0.0), (a[1].0, a[1].1), a[0].2, true));
+        }
+        if a[m0 - 1].2 != 0.0 {
+            walls.push(along(
+                (a[m0 - 1].0, a[m0 - 1].1),
+                (0.0, 0.0),
+                a[m0 - 1].2,
+                false,
+            ));
+        }
+        for (p, v, each) in topo::test_support::review_touches(&m, tol()) {
+            let da = |q: P2| depth(&a, q).min(p.z).min(1.0 - p.z);
+            let db = |q: P2| {
+                let w = (q.0, -p.z);
+                let mut d2 = depth(&plan, w);
+                if let Some(h) = &hole {
+                    d2 = d2.min(-depth(h, w));
+                }
+                d2.min(-q.1).min(q.1 + d)
+            };
+            let mut own = 0.5 * p.z.min(1.0 - p.z);
+            for (i, e) in [(0usize, 1usize), (m0 - 1, m0 - 1)] {
+                if a[i].2 != 0.0 {
+                    let ar = arc(
+                        (a[i].0, a[i].1),
+                        (a[(i + 1) % m0].0, a[(i + 1) % m0].1),
+                        a[i].2,
+                    );
+                    own = own.min(0.5 * ar.r.min(a[e].0.hypot(a[e].1)));
+                }
+            }
+            let whole = overlap(&da, &db, &walls, f64::MAX);
+            let near = overlap(&da, &db, &walls, 0.98 * own);
+            let wrong = if v.starts_with("Rest") {
+                rest += 1;
+                near > z
+            } else if v == "Crossing" {
+                cross += 1;
+                smallest = smallest.min(whole);
+                whole < z
+            } else {
+                unread += 1;
+                false
+            };
+            if wrong {
+                bad += 1;
+                if bad < 6 {
+                    println!(
+                        "BAD {v} near {near:e} whole {whole:e} own {own} p {p:?} a {a:?} plan {plan:?} hole {hole:?} d {d} {each:?}"
+                    );
+                }
+            }
+        }
+    }
+    let _ = std::panic::take_hook();
+    println!(
+        "plans built {built}/{n} rest {rest} cross {cross} unread {unread} bad {bad} smallest {smallest:e}"
+    );
+    assert_eq!(bad, 0);
+    assert!(rest > 0 && cross > 0);
+}
+#[test]
+fn fuzz_plans() {
+    plans(3, 15000)
+}
+
+/// The seam's place, off centre on the top: what the census says of the pair
+/// with the seam in the top, and off it.
+#[test]
+fn off_centre_seams() {
+    let kz = Band::linear(tol()).unwrap().escalate();
+    let rod = revolved_about_y_at(
+        corners::<f64>(&[(0.0, 0.0), (0.2, 0.0), (0.2, 1.0), (0.0, 1.0)]),
+        Revolution::Full,
+        tol(),
+    );
+    for run in [[-0.5, 1.5], [0.25, 0.75]] {
+        for turn in [PI, 2.0, 0.3, 1e-2] {
+            for w1 in [1.0, 1e-1, 1e-2, 1e-3, 1e-4, 1e-5] {
+                let mut said = vec![];
+                for at in [0.0f64, 1.0] {
+                    let (sin, cos) = at.sin_cos();
+                    let radial = Vec3::new(cos, 0.0, -sin);
+                    let round = Vec3::new(-sin, 0.0, -cos);
+                    let o = Point3::origin() + radial * 0.2 + Vec3::new(0.0, run[0], 0.0);
+                    let up = round * f64::sin(turn) - radial * f64::cos(turn);
+                    let al = Vec3::new(0.0, 1.0, 0.0);
+                    let b = prism_on(
+                        sketch_from_axes(o, up.cross(al), up, tol()),
+                        corners::<f64>(&[(-w1, -0.5), (1.0, -0.5), (1.0, 0.0), (-w1, 0.0)]),
+                        run[1] - run[0],
+                        tol(),
+                    );
+                    let f = found(&graft(&b, &rod));
+                    let g = found(&graft(&rod, &b));
+                    let k = |f: &Vec<ValidationError>| {
+                        let hit = f.iter().any(|e| {
+                            matches!(
+                                e,
+                                ValidationError::TouchInterference { .. }
+                                    | ValidationError::InstanceInterference { .. }
+                                    | ValidationError::UnrecordedContact {
+                                        contact: CensusContact::EdgeFacePierce { .. },
+                                        ..
+                                    }
+                            )
+                        });
+                        if hit {
+                            "overlap"
+                        } else if f.is_empty() {
+                            "CLEAR"
+                        } else {
+                            "undecided"
+                        }
+                    };
+                    assert_eq!(k(&f), k(&g), "operand order");
+                    said.push(k(&f));
+                }
+                println!(
+                    "run {run:?} turn {turn} w1 {w1:e}: seam in top {}, off it {} (Kz {kz:e})",
+                    said[0], said[1]
+                );
+            }
+        }
+    }
+}
+
+/// A plate thinner than the chord's point is deep: the point stands past the
+/// plate, not in it.
+#[test]
+fn a_thin_plate() {
+    let rod = revolved_about_y_at(
+        corners::<f64>(&[(0.0, 0.0), (0.2, 0.0), (0.2, 1.0), (0.0, 1.0)]),
+        Revolution::Full,
+        tol(),
+    );
+    for d in [1e-2, 1e-4, 1e-6] {
+        let b = prism_on(
+            sketch_from_axes(
+                Point3::new(0.2, 0.25, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+                tol(),
+            ),
+            corners::<f64>(&[(-1.0, 0.0), (1.0, 0.0), (1.0, d), (-1.0, d)]),
+            0.5,
+            tol(),
+        );
+        let _ = b;
+        // the top turned a quarter: the wall leaves the top square to it
+        let b = prism_on(
+            sketch_from_axes(
+                Point3::new(0.2, 0.25, 0.0),
+                Vec3::new(1.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, -1.0),
+                tol(),
+            ),
+            corners::<f64>(&[(-1.0, -d), (1.0, -d), (1.0, 0.0), (-1.0, 0.0)]),
+            0.5,
+            tol(),
+        );
+        println!(
+            "thin {d:e}: {:?}",
+            topo::test_support::review_touches(&graft(&b, &rod), tol())
+        );
+    }
 }
