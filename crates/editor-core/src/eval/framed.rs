@@ -216,6 +216,14 @@ impl<T: topo::AtRestPolicy> Held<T> {
         }
     }
 
+    /// **The node whose value holds this has closed with `record`**
+    /// ([`topo::AtRestPolicy::leaf_door_closed`]).
+    pub(crate) fn door_closed(&self, record: &Arc<geom_core::sym::NodeRecord>) {
+        if let Self::Leaf(leaf) = self {
+            T::leaf_door_closed(leaf, record);
+        }
+    }
+
     /// **What it holds under an isometry**, of the same kind
     /// ([`topo::FinishedBody::moved_by`], [`topo::LeafBody::moved_by`]):
     /// the verdict carried and the session box asked again.
@@ -670,7 +678,7 @@ impl<T: topo::AtRestPolicy + geom_core::Decide> Framed<T> {
     /// [`GraftIn::Graft`]: the graft's; [`GraftIn::Carry`]: the carry's.
     pub(crate) fn graft_into(
         frame: &Frame<T>,
-        dst: &mut topo::Assembled<T>,
+        dst: &mut topo::Assembling<T>,
         other: &Self,
         tol: Tol,
     ) -> Result<topo::GraftKeys, GraftIn> {

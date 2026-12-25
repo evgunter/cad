@@ -40,6 +40,7 @@ use geom_core::linalg::Affine3;
 use geom_core::{Decide, Real};
 
 use super::coset::{Arm, Coset, PoseSymmetry, SubgroupFamily, every, stands_on};
+use super::reach::Reached;
 use super::{MateFault, MateRef, MateSide};
 use crate::doc::Doc;
 use crate::node::{Node, RecipeNodeId};
@@ -81,6 +82,12 @@ pub trait SolveScalar: Decide {
     /// reach's is. It enters only the arm, and through it the lever's
     /// refusals.
     fn upper(self) -> f64;
+
+    /// **An `f64` lower bound of it**: [`Self::upper`]'s other end, the
+    /// same number at `f64`.
+    fn lower(self) -> f64 {
+        -(-self).upper()
+    }
 
     /// **The solve's two-argument arctangent**: the angle a spin chart
     /// reads off the copy's turn about the target's direction. A box
@@ -1406,7 +1413,7 @@ pub(crate) fn solve_bundle<T: SolveScalar>(
 /// [`MateFault::Unleverable`] carrying [`super::LeverRefusal::OutOfRange`]
 /// against the first mate.
 pub(crate) fn bundle_arm<T: SolveScalar>(
-    reach: f64,
+    reach: Reached,
     mates: &[ReadMate<T>],
     values: &[super::value::ReadValue<T>],
 ) -> Result<Arm, Box<MateFault>> {
@@ -1425,11 +1432,14 @@ pub(crate) fn bundle_arm<T: SolveScalar>(
 /// naming no mate: what a placement's fold and a face's chart
 /// ([`super::value::FaceChart`]) both lever their chart over.
 ///
+/// Each term is read at both of its ends, so over a box the arm knows the
+/// least of any member and the longest ([`geom_core::ArmEnds`]).
+///
 /// # Errors
 ///
 /// [`super::LeverRefusal::OutOfRange`].
 pub(crate) fn arm_of<'a, T: SolveScalar, A>(
-    reach: f64,
+    reach: Reached,
     mates: impl IntoIterator<Item = (&'a PoseValue<T>, &'a PoseValue<T>)>,
     values: &[super::value::ReadValue<T, A>],
 ) -> Result<Arm, super::LeverRefusal> {
@@ -1441,20 +1451,20 @@ pub(crate) fn arm_of<'a, T: SolveScalar, A>(
                 super::Coord::Slide(_) | super::Coord::SlideAlong(_)
             )
         })
-        .map(|v| v.by.abs().upper())
-        .fold(0.0_f64, |sum, l| sum + l);
+        .map(|v| Reached::of(v.by.abs()))
+        .fold(Reached::NOWHERE, core::ops::Add::add);
     // Each pose's foot, its norm spelled out rather than read through
     // [`distance_from`], so a distance whose square overflows reaches
     // `Arm::of` not finite and refuses as out of range.
     let from_origin = |pose: &PoseValue<T>| {
         let o = pose_origin(pose) - geom_core::linalg::Point3::origin();
-        (o.x.powi(2) + o.y.powi(2) + o.z.powi(2)).sqrt().upper()
+        Reached::of((o.x.powi(2) + o.y.powi(2) + o.z.powi(2)).sqrt())
     };
     let datum = mates
         .into_iter()
         .map(|(on, to)| from_origin(on) + from_origin(to))
-        .fold(0.0_f64, f64::max);
-    Arm::of(reach + slid, datum)
+        .fold(Reached::NOWHERE, Reached::max);
+    Arm::over(reach + slid, datum)
 }
 
 /// **How far a pose stands from `about`**, a point of its space, from
@@ -1466,11 +1476,12 @@ pub(crate) fn arm_of<'a, T: SolveScalar, A>(
 pub(crate) fn distance_from<T: SolveScalar>(
     pose: &PoseValue<T>,
     about: geom_core::linalg::Point3<T>,
-) -> f64 {
+) -> Reached {
     match pose {
-        PoseValue::Frame(f) => (about - f.origin()).norm().upper(),
+        PoseValue::Frame(f) => Reached::of((about - f.origin()).norm()),
         PoseValue::Flag(flag) => distance_from(&PoseValue::Axis(flag.line()), about),
-        _ => crate::pose::pose_distance(pose, about).map_or(0.0, |d| d.abs().upper()),
+        _ => crate::pose::pose_distance(pose, about)
+            .map_or(Reached::NOWHERE, |d| Reached::of(d.abs())),
     }
 }
 

@@ -14,7 +14,7 @@ use geom_core::test_support::RawEnds as _;
 use geom_core::{Interval, Point2, Real, Tol};
 use profile::test_support::{every_state, prefix};
 use profile::{
-    Bulge, JointKind, Open, OpenPath, PathError, PlanarChain, ReplayErrorKind, Segment, Start,
+    Bulge, End, JointKind, Open, OpenPath, PathError, PlanarChain, ReplayErrorKind, Segment, Start,
     Step, TipState, Vocabulary, replay_open, replay_open_guided, replay_open_recording,
 };
 
@@ -155,7 +155,14 @@ fn a_tangent_chain_of_lines_and_arcs_declares_each_joint() {
             .angle(0.0, t)
             .and_then(|tip| tip.line(2.0, t))
             .map(|tip| tip.tangent())
-            .and_then(|tip| tip.tangent_arc_to(Point2::new(4.0, 2.0), t))
+            .and_then(|tip| {
+                tip.arc_to(
+                    End {
+                        p: Point2::new(4.0, 2.0),
+                    },
+                    t,
+                )
+            })
             .map(|tip| tip.tangent())
             .and_then(|tip| tip.line(1.0, t))
             .and_then(|tip| tip.end(t)),
@@ -233,9 +240,23 @@ fn a_cusp_is_its_own_joint_kind() {
             .angle(-FRAC_PI_2, t)
             .and_then(|tip| tip.line(2.0, t))
             .and_then(|tip| tip.turn(FRAC_PI_2, t))
-            .and_then(|tip| tip.tangent_arc_to(Point2::new(0.0, 0.0), t))
+            .and_then(|tip| {
+                tip.arc_to(
+                    End {
+                        p: Point2::new(0.0, 0.0),
+                    },
+                    t,
+                )
+            })
             .map(|tip| tip.cusp())
-            .and_then(|tip| tip.tangent_arc_to(Point2::new(0.0, -2.0), t))
+            .and_then(|tip| {
+                tip.arc_to(
+                    End {
+                        p: Point2::new(0.0, -2.0),
+                    },
+                    t,
+                )
+            })
             .and_then(|tip| tip.end(t)),
     );
     assert_eq!(
@@ -445,7 +466,14 @@ fn an_interval_lane_replays_the_f64_path_under_its_record() {
         .and_then(|tip| tip.toward(0.0, 1.0, t))
         .and_then(|tip| tip.to(Point2::new(3.0, 2.0), t))
         .map(|tip| tip.tangent())
-        .and_then(|tip| tip.tangent_arc_to(Point2::new(5.0, 4.0), t))
+        .and_then(|tip| {
+            tip.arc_to(
+                End {
+                    p: Point2::new(5.0, 4.0),
+                },
+                t,
+            )
+        })
         .and_then(|tip| tip.turn(-FRAC_PI_2, t))
         .and_then(|tip| tip.line(1.5, t))
         .and_then(|tip| tip.end(t))

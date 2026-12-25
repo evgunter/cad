@@ -375,10 +375,13 @@ impl Coord {
         self.0 == other.0
     }
 
+    /// The word alone: a read direction can hold `Formula`s, whose
+    /// equality ignores the display unit and the sign of a zero, so
+    /// anything finer would hash two equal coordinates apart.
     fn __hash__(&self) -> u64 {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
-        format!("{:?}", self.0).hash(&mut h);
+        coord_tag(&self.0).hash(&mut h);
         h.finish()
     }
 

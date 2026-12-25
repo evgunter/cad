@@ -53,6 +53,17 @@ pub struct Members<T: topo::AtRestPolicy + Decide> {
 }
 
 impl<T: topo::AtRestPolicy + Decide> Members<T> {
+    /// Whether these are `theirs`, each the very result: a result served
+    /// again shares its log with the one it is.
+    pub(super) fn are(&self, theirs: &Self) -> bool {
+        let same = |(ours, theirs): (&(_, NodeValue<T>), &(_, NodeValue<T>))| {
+            Arc::ptr_eq(&ours.1.verdicts, &theirs.1.verdicts)
+        };
+        self.over == theirs.over
+            && self.members.len() == theirs.members.len()
+            && self.members.iter().zip(&theirs.members).all(same)
+    }
+
     /// The member at `at`, the values of `over` in order.
     #[must_use]
     pub fn at(&self, at: &[u32]) -> Option<&NodeValue<T>> {
@@ -311,7 +322,8 @@ impl<'a, T: topo::AtRestPolicy + Decide> Overlay<'a, T> {
 ///
 /// # Errors
 ///
-/// [`super::Canceled`] where `cancel` is set before a member: a family
+/// [`super::Unsettled::Canceled`] where `cancel` is set before a member, and
+/// [`super::Unsettled::Waits`] where one waits for another run: a family
 /// is as large as its counts admit, so it yields to cancelation member
 /// by member as the walk does node by node.
 #[allow(clippy::too_many_arguments)] // eval_node's inputs, and the chain
@@ -330,8 +342,8 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
         super::NodePrior<'_, T>,
         &super::wire::OpEnv<'_, T>,
         &[(VarId, i64)],
-    ) -> NodeStep<T>,
-) -> Result<NodeStep<T>, super::Canceled> {
+    ) -> Result<NodeStep<T>, super::Unsettled>,
+) -> Result<NodeStep<T>, super::Unsettled> {
     let refuse = |kind, record: geom_core::k_stats::Recorded| NodeStep {
         result: NodeResult::Failed(NodeError {
             node: id,
@@ -366,7 +378,7 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
     let mut refused: Option<(NodeErrorKind, _, geom_core::k_stats::Recorded)> = None;
     for member in listed {
         if cancel.is_canceled() {
-            return Err(super::Canceled);
+            return Err(super::Unsettled::Canceled);
         }
         let (value, (member_env, nominal)) = match member {
             Ok(member) => member,
@@ -389,6 +401,7 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
             boolean_sweep: op_env.boolean_sweep,
             allowance: op_env.allowance,
             remedies: op_env.remedies,
+            looks: op_env.looks,
             parts: op_env.parts,
             lane: super::wire::LaneEnv {
                 params: &member_env,
@@ -403,12 +416,13 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
         // family by its values, or in the drive's store.
         let prior_member = match prior {
             super::FamilyPrior::Store(store, box_) => super::NodePrior::Store(store, box_),
+            super::FamilyPrior::Kept(over, wake) => super::NodePrior::Kept(over, wake),
             super::FamilyPrior::None | super::FamilyPrior::Held(..) => {
                 let mut held = prior.each().map(|family| family.members.at(&narrow));
                 super::NodePrior::either(held.next().flatten(), held.next().flatten())
             }
         };
-        let step = eval_member(&member_env, &over, prior_member, &member_op_env, &at);
+        let step = eval_member(&member_env, &over, prior_member, &member_op_env, &at)?;
         reused &= step.reused;
         match step.result {
             NodeResult::Ok(value) => {
@@ -665,7 +679,7 @@ mod tests {
         k: VarId,
         cancel: &CancelToken,
         on_member: impl Fn(&[(VarId, i64)]),
-    ) -> (Result<NodeStep<f64>, crate::eval::Canceled>, usize) {
+    ) -> (Result<NodeStep<f64>, crate::eval::Unsettled>, usize) {
         let tol = Tol::witness();
         let env = doc.var_env::<f64>();
         let nominal = doc.var_env::<f64>();
@@ -676,6 +690,7 @@ mod tests {
             boolean_sweep: topo::SweepStrategy::Realized,
             allowance: geom_core::WorkAllowance::ONE,
             remedies: None,
+            looks: false,
             parts: &parts,
             lane: wire::LaneEnv {
                 params: &env,
@@ -699,7 +714,7 @@ mod tests {
             |_, _, _, _, at| {
                 on_member(at);
                 evaluated.set(evaluated.get() + 1);
-                NodeStep {
+                Ok(NodeStep {
                     result: NodeResult::Ok(NodeValue::hand_built(
                         crate::names::NameTable::new(),
                         crate::names::FragmentGroups::default(),
@@ -707,7 +722,7 @@ mod tests {
                     )),
                     reused: false,
                     written: None,
-                }
+                })
             },
         );
         (step, evaluated.get())
