@@ -3048,3 +3048,7 @@ Two reviews ended, so two sessions were free. `geom-brep`'s part of the gate (PR
 ## 2026-12-25 03:01Z: PR 10905 is ready but for its tests
 
 `b118d440d45` merges with main without a conflict. The merge type-checked with my own patch of the two missed places, the same lines as the lane's (`geom`, `geom-brep`, `topo`, `sweep`, `editor-core`, with their tests); all that the head adds to it is a type's name, which the lane ran clippy over. It merges when the lane's gates, fast sets and `coincidence_door` are in.
+
+## 2026-12-25 03:03Z: PR 10934's two-ended arm is built and read
+
+`fb39fa437ad` on the lane's `-fixes` branch, read whole and right: an arm over a box is its least and its longest (`ArmEnds`), a definite sign is claimed at the least and a zero at the longest, a refusal is final only where every member's margin is in one sliver, and an arm that is one number decides as it did. End to end, on ONEHOME's plate: at a tilt of 3e-5 the cube slid 0 and 10 µm refuses alone, slid 5 and 10 mm places, the box 0..10 mm is open and can be split, the box 5..10 mm still places. Two questions went back, on how a box is told that parts on the conditioning, and on what a box may decide whose shortest arm is within the zero band. The rest of the fix brief is still to do.
