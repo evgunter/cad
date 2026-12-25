@@ -2548,3 +2548,26 @@ fn a_derived_circle_image_is_on_its_circle_where_its_azimuth_shows_most() {
         "derived images off their circles: {missed:#?}"
     );
 }
+
+/// **A miss that the grid measured is the answer**, and no escalation of
+/// the bound stands on the record ahead of it: a drive reads a node's
+/// first escalation before its refusal, so one would split a leaf that the
+/// miss settles.
+#[test]
+fn a_measured_miss_leaves_no_escalation_ahead_of_it() {
+    let mut left = Vec::new();
+    for door in [F64, INTERVAL] {
+        let (got, run) = geom_core::k_stats::detached(|| door.harmonic(1e-3));
+        assert_eq!(ended(&got), Ended::Missed, "{}: {got:?}", door.name);
+        let r = run.recorded();
+        if !r.escalations.is_empty() {
+            let told: Vec<_> = r
+                .escalations
+                .iter()
+                .map(|e| (e.source.predicate, e.source.margin))
+                .collect();
+            left.push((door.name, told));
+        }
+    }
+    assert!(left.is_empty(), "a measured miss, behind {left:#?}");
+}

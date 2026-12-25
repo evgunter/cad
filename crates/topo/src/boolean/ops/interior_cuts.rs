@@ -795,6 +795,46 @@ mod loop_tube_rows {
         }
     }
 
+    /// **A tube that places a cut-in leaves no escalation on the record**,
+    /// from whichever piece it is walked. A loop that crosses the
+    /// meridian's plane has a piece across it, which is wholly on neither
+    /// side, and the pieces on each side answer past it.
+    #[test]
+    fn a_whole_loop_that_places_a_cut_in_leaves_no_escalation() {
+        // A loop of 12 boxes about the circle round (0.8, 0) of radius
+        // 0.3 at height 0.5, each box holding its arc.
+        let at = |k: usize| {
+            let a = core::f64::consts::TAU * (k as f64 + 0.5) / 12.0;
+            (0.8 + 0.3 * a.cos(), 0.3 * a.sin())
+        };
+        let loop_: Vec<([f64; 3], [f64; 3])> = (0..12)
+            .map(|k| {
+                let ((x0, y0), (x1, y1)) = (at(k), at(k + 1));
+                (
+                    [x0.min(x1) - 0.02, y0.min(y1) - 0.02, 0.4],
+                    [x0.max(x1) + 0.02, y0.max(y1) + 0.02, 0.6],
+                )
+            })
+            .collect();
+        let mut left = Vec::new();
+        for start in 0..12 {
+            let mut tube = loop_.clone();
+            tube.rotate_left(start);
+            let (got, run) = geom_core::k_stats::detached(|| read(&tube));
+            assert_eq!(got, Some(Ok(())), "from piece {start}");
+            let r = run.recorded();
+            println!(
+                "from {start}: {} verdicts, {} escalations",
+                r.verdicts.len(),
+                r.escalations.len()
+            );
+            if !r.escalations.is_empty() {
+                left.push((start, r.escalations.len()));
+            }
+        }
+        assert!(left.is_empty(), "placed, with escalations: {left:?}");
+    }
+
     /// **Each of the loop's three readings refuses the tube it should**:
     /// a piece off the cut's half-plane, no piece wholly on one side of
     /// the meridian's plane, and a boundary hit within the tube's heights.
