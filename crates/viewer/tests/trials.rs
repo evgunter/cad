@@ -231,7 +231,7 @@ fn a_tried_act_is_pressed_for_nothing() {
         let tried = asked(&log);
         for node in bodies {
             let tried = tried.iter().flatten().any(
-                |question| matches!(question, Question::Act((op, Some(_))) if *op == add(node)),
+                |question| matches!(question, Question::Act((op, Some(_))) if **op == add(node)),
             );
             assert!(tried, "its finding offers it");
         }
