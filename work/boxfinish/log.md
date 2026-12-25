@@ -6989,3 +6989,31 @@ differ in whose finality speaks. That is the lane's next PR.
 - **PR 11024 waits on three pins.** Of its 13 slow reds ten are main's, compared
   message by message with plain main; the three `sym_9` rows are its own, fewer
   questions asked of the profile, and each wants its reason.
+
+## 2026-12-25 ~13:55Z — five merges, and the join's order turns out to build something
+
+- **PR 11108 merged** (4f60667339): a closed edge's way is no longer read by the
+  naming, which dropped the answer and left the reading open over every box.
+- **PR 10984 merged** (696723d806): whether two arcs of one conic share a run is
+  read by the run's length, and by no witness point.
+- **PR 11024 merged** (2101dde552): two segments of a sketch are one question, so
+  walls that draw level certify. An L whose inner wall moves certifies as a sketch.
+- **PR 11120 merged** (c1fc8c4d34): a corner whose reach's ends are decided apart
+  refuses. It panicked at every such pair, at `f64` too: the two bounds were handed
+  on the wrong way round. No document that reaches it was looked for. Every other
+  caller was read and is right.
+- **Cut sketches.** Eight of the sketches driven and then cut stop at one reading,
+  the order in which a join commits its pairs. The matching is free of that order
+  (686 joins, 4,479 rounds, all equal). The surgery is not: with the first pair met
+  first, three bodies that build on main refuse. So main's order by chord length is
+  one that happens to serve, and a body may be refused because two edges changed
+  places in length. Traced before anything is cured. The other two causes: the
+  ladder of witnesses for a shell's side, one question, in work; and check 9 at
+  its door, next after PR 11024.
+- **PR 11110 (two conics by either way) is in review**, with an early MAJOR: a
+  test's doubt let go closes a box over members that refuse to polish, 1 in 14,000.
+- **Two programs cured one thing at once**: SCALAR's PR 11078 marks the distance of
+  an edge from a ray's leg as a bound, which is what our PR 11112 measured. Ours
+  goes unless its times are better.
+- **Hosted probes**: the slot is the run number's last digit, so a run can sit
+  behind a three-hour one while others are free. Dispatch again rather than wait.
