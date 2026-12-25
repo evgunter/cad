@@ -103,3 +103,47 @@ fn a_long_wall_tilted_off_a_short_ones_carrier_is_read() {
          as its sibling"
     );
 }
+
+/// **The pierce reads two faces as one carrier exactly where the
+/// face-pair door does** ([`super::one_carrier`] against
+/// [`carrier_pair_decided`](crate::boolean::carrier_pair::carrier_pair_decided)),
+/// over two cylinder sheets of one body. It pins that the two agree, and
+/// not the door's answers, but for the copy and the wider sheet, which
+/// any reading parts. The slid sheet is the pose a ladder of each datum
+/// alone reads one carrier: its axis and its radius are each off by
+/// `0.9` of the zero band, and the two together put its far side `1.8`
+/// of it off.
+#[test]
+fn the_pierce_and_the_face_pair_door_read_one_carrier_alike() {
+    const R: f64 = 0.01;
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let e = band.zero();
+    let slid = |axis: f64, radius: f64| CylFrame {
+        origin: Point3::new(0.0, -axis, 0.0),
+        ..CylFrame::canonical(R + radius)
+    };
+    let poses = [
+        ("a copy", CylFrame::canonical(R), Some(true)),
+        ("an axis off", slid(0.9 * e, 0.0), None),
+        ("a radius off", slid(0.0, 0.9 * e), None),
+        ("both off", slid(0.9 * e, 0.9 * e), None),
+        ("a tilt", CylFrame::tilted(R, 0.9 * e / 0.011), None),
+        ("a wider sheet", slid(0.0, 0.5 * R), Some(false)),
+    ];
+    for (what, frame, one) in poses {
+        let mut body = crate::Body::<f64>::new();
+        let mut sheet =
+            |frame, u: (f64, f64)| cyl_wall_sheet(&mut body, frame, u, (0.0, 0.011), tol);
+        let first = sheet(CylFrame::canonical(R), (1.0, 2.0));
+        let second = sheet(frame, (0.5, 2.5));
+        let door =
+            crate::boolean::carrier_pair::carrier_pair_decided(&body, first, &body, second, band);
+        let door_one = matches!(&door, Ok(Ok(verdict)) if verdict.clone().one().is_some());
+        let pierce = super::one_carrier(&body, first, second, band);
+        assert_eq!(pierce, door_one, "{what}: the door reads {door:?}");
+        if let Some(one) = one {
+            assert_eq!(pierce, one, "{what}: the door reads {door:?}");
+        }
+    }
+}

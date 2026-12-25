@@ -160,9 +160,6 @@ geom_core::decisions! {
     /// taken as an answer or refused as the kernel's fault, so the family
     /// has no question.
     pub enum VertexGlueUnraisedRead {
-        /// A face is on the carrier of the pierced face: undecided, it is
-        /// not, and the face is read.
-        HeldCarrierDatum,
         /// The pierced face's normal is a direction: undecided, a broken
         /// invariant.
         PierceApexPlane,
@@ -4078,48 +4075,21 @@ fn mint_held<T: Decide + crate::props::AtRestPolicy>(
     })
 }
 
-/// Whether faces `a` and `b` of `body` lie on one carrier, decided: by
-/// the carrier ladder ([`geom_brep::carrier_eq`](mod@geom_brep::carrier_eq)) over the ball enclosing
-/// both faces ([`super::carrier_pair::pair_extent`]) where it has an arm
-/// for both, else datum by datum on their stored descriptions, each
-/// within the band (`VertexGlueUnraisedRead::HeldCarrierDatum`). Anything undecided, an
-/// extent that does not read included, is `false`, which reads the face
-/// rather than passing it over.
+/// Whether faces `a` and `b` of `body` lie on one carrier, as the
+/// face-pair door decides it ([`super::carrier_pair::carrier_pair_decided`]).
+/// Anything it does not decide one (undecided, a kind it has no
+/// description of, an extent that does not read) is `false`, which reads
+/// the face rather than passing it over.
 fn one_carrier<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     a: crate::entity::FaceKey,
     b: crate::entity::FaceKey,
     band: Band,
 ) -> bool {
-    use geom_brep::{CarrierRelation, carrier_eq};
-    if let (Some(x), Some(y)) = (
-        crate::face_normal::face_carrier_desc(body, a),
-        crate::face_normal::face_carrier_desc(body, b),
-    ) {
-        let Ok(extent) = super::carrier_pair::pair_extent(body, a, body, b, band) else {
-            return false;
-        };
-        return matches!(
-            carrier_eq(&x, &y, &extent.consumed(), band),
-            Ok(CarrierRelation::SameOriented | CarrierRelation::SameOpposite)
-        );
-    }
-    let surface = |f| body.proven_face(f).expect_described();
-    match surface(a).paired_with(surface(b)) {
-        geom::SurfacePairing::Analytic(data) => data.pairs().all(|(_, x, y)| {
-            x.scalars().zip(y.scalars()).all(|(p, q)| {
-                matches!(
-                    decide(
-                        VertexGlueUnraisedRead::HeldCarrierDatum,
-                        Margin::of(p - q),
-                        band
-                    ),
-                    Ok(Sign::Zero)
-                )
-            })
-        }),
-        _ => false,
-    }
+    matches!(
+        super::carrier_pair::carrier_pair_decided(body, a, body, b, band),
+        Ok(Ok(super::carrier_pair::PairVerdict::One(_)))
+    )
 }
 
 /// **The germs' order round the ring vertex**: indices into `germs`
