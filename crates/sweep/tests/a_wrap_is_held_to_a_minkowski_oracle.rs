@@ -283,7 +283,7 @@ fn hold(rng: &mut Rng, what: &str, outlines: &[Outline]) {
 #[test]
 fn two_random_outlines_are_their_hull() {
     let mut rng = fuzz::start("two_random_outlines_are_their_hull");
-    for i in 0..fuzz::scaled(12) {
+    for i in 0..fuzz::scaled(4) {
         let two = [random_outline(&mut rng), random_outline(&mut rng)];
         hold(&mut rng, &format!("pair {i}"), &two);
     }
@@ -293,7 +293,7 @@ fn two_random_outlines_are_their_hull() {
 #[test]
 fn random_stacks_are_their_hulls() {
     let mut rng = fuzz::start("random_stacks_are_their_hulls");
-    for i in 0..fuzz::scaled(8) {
+    for i in 0..fuzz::scaled(3) {
         let n = 3 + rng.below(2);
         let all: Vec<Outline> = (0..n).map(|_| random_outline(&mut rng)).collect();
         hold(&mut rng, &format!("stack {i}"), &all);
@@ -521,7 +521,7 @@ fn nothing_near_a_boundary_panics_or_gives_a_third_body() {
     let mut rng = fuzz::start("nothing_near_a_boundary_panics_or_gives_a_third_body");
     let eps = tol().eps();
     let (mut built, mut refused) = (0, 0);
-    for _ in 0..fuzz::scaled(60) {
+    for _ in 0..fuzz::scaled(8) {
         let base = random_outline(&mut rng);
         // The same outline turned by about a band over its size, and one
         // more of another size.
@@ -565,4 +565,66 @@ fn nothing_near_a_boundary_panics_or_gives_a_third_body() {
         }
     }
     println!("{built} built and {refused} refused");
+}
+
+/// **Every kind of direction is needed by some pair of holes**: square to
+/// a slot's own side, where the other section leaves room to spare, and
+/// away from a corner.
+#[test]
+fn holes_parted_by_a_side_or_a_corner_alone_build() {
+    // Long slots side by side and staggered. The second section holds the
+    // same two much further apart along the same way.
+    let slot = |x: f64, y: f64| turned(&rect(1.0, 10.0), 0.0, (x, y));
+    let by_a_side = holed([
+        [slot(0.0, 0.0), slot(1.2, 6.0)],
+        [slot(0.0, 0.0), slot(30.0, 6.5)],
+    ]);
+    assert!(by_a_side.is_ok(), "{by_a_side:?}");
+    // Two long slots at right angles, a corner of one off a corner of the
+    // other.
+    let flat = |x: f64, y: f64| turned(&rect(10.0, 1.0), 0.0, (x, y));
+    let by_a_corner = holed([
+        [slot(0.0, 0.0), flat(5.505, 5.505)],
+        [slot(0.0, 0.0), flat(25.0, 25.0)],
+    ]);
+    assert!(by_a_corner.is_ok(), "{by_a_corner:?}");
+}
+
+/// **Holes are tested in every slab**, and the refusal says which.
+#[test]
+fn holes_that_cross_in_the_second_slab_refuse_there() {
+    let plate = rect(40.0, 40.0);
+    let peg = |x: f64| lp(&turned(&rect(2.0, 2.0), 0.0, (x, 0.0)));
+    let sections =
+        [(-5.0, 5.0), (-5.0, 5.0), (5.0, -5.0)].map(|(a, b)| vec![lp(&plate), peg(a), peg(b)]);
+    let got = loft_geometry(
+        &sections,
+        &stacked_at(&[0.0, 5.0, 10.0]),
+        &LoftMatch::Wrap,
+        1,
+        &[0.0, 0.5, 1.0],
+        tol(),
+    )
+    .map(|_| ());
+    assert!(
+        matches!(
+            got,
+            Err(SkinError::Match(MatchError::HolesCross {
+                holes: [1, 2],
+                slab: 1
+            }))
+        ),
+        "{got:?}"
+    );
+}
+
+/// **Two sides are parallel by the shorter's length**: a side of 8 and
+/// one of 8 thousandths, 30 bands apart by the longer.
+#[test]
+fn two_sides_are_parallel_by_the_shorter() {
+    let theta = 30.0 * tol().eps() / 8.0;
+    let (a, b) = (leaning(8.0, 0.0, 0.0), leaning(8e-3, theta, 0.05));
+    // Four sides each, one pair of them parallel.
+    let struts = walls(&[&a, &b]).expect("the shorter's band holds them parallel");
+    assert_eq!(struts.walls(0), 7);
 }

@@ -128,7 +128,7 @@ fn shared([a, b]: [f64; 2], [c, d]: [f64; 2]) -> f64 {
 
 /// **An edit that turns one section's side past another's gives no name
 /// that was there to a wall that stands elsewhere.** Two turned squares
-/// under a cylinder: the first is turned from 11° behind the second to 11°
+/// over a cylinder: the first is turned from 11° behind the second to 11°
 /// past it. The cylinder does not move, so a name that is in both bodies
 /// has to say one place on it.
 #[test]
@@ -149,10 +149,10 @@ fn names_stay_put(what: &str, angle: f64) {
     let (doc, b) = profile(doc, vec![turned(8.0, 0.5)]);
     let (doc, c) = profile(doc, vec![circle(3.0)]);
     let (doc, d) = profile(doc, vec![circle(3.0)]);
-    let (doc, loft) = stacked(doc, &[a, b, c, d], 1);
-    let before = spans(&doc, loft, 15.0);
+    let (doc, loft) = stacked(doc, &[c, d, a, b], 1);
+    let before = spans(&doc, loft, 0.0);
     let mut moved = Vec::new();
-    let after = spans(&redrawn(&doc, a, vec![turned(9.0, angle)]), loft, 15.0);
+    let after = spans(&redrawn(&doc, a, vec![turned(9.0, angle)]), loft, 0.0);
     for (name, was) in &before {
         if let Some(is) = after.get(name)
             && shared(*was, *is) < 1e-6
@@ -192,6 +192,7 @@ fn whole(doc: &ProfileDoc, loft: RecipeNodeId) -> Option<BTreeSet<StableName>> {
 #[test]
 fn every_part_of_a_random_stack_has_a_name_of_its_own() {
     use core::f64::consts::FRAC_PI_2;
+    use editor_core::{ProgramStep as S, ProgramTarget as T};
     let mut rng = fuzz::start("every_part_of_a_random_stack_has_a_name_of_its_own");
     let mut built = 0;
     for _ in 0..fuzz::scaled(12) {
@@ -206,7 +207,16 @@ fn every_part_of_a_random_stack_has_a_name_of_its_own() {
                 _ => {
                     let h = r / 2.0;
                     let cut = rng.range(-0.8, 0.8) * h;
-                    LoopProgram::polygon([(-h, -h), (cut, -h), (h, -h), (h, h), (-h, h)]).unwrap()
+                    let at = |x: f64, y: f64| T::Point([len(x), len(y)]);
+                    LoopProgram::Chain(vec![
+                        S::At([len(-h), len(-h)]),
+                        S::LineTo(at(cut, -h)),
+                        S::Tangent,
+                        S::Line(len(h - cut)),
+                        S::LineTo(at(h, h)),
+                        S::LineTo(at(-h, h)),
+                        S::LineTo(T::Start),
+                    ])
                 }
             }
         };
@@ -300,4 +310,19 @@ fn listed_struts_that_are_one_edge_in_a_slab_evaluate_from_a_document() {
         );
         assert!(whole(&doc, loft).is_some(), "upside down: {upside_down}");
     }
+}
+
+/// **The same of a triangle**, whose corners fan over a third of a turn,
+/// written in two pieces with a joint between.
+#[test]
+fn a_triangular_bottles_shoulder_evaluates_from_a_document() {
+    let ring = |r: f64| {
+        LoopProgram::polygon([0.1f64, 2.2, 4.3].map(|t| (r * t.cos(), r * t.sin()))).unwrap()
+    };
+    let (doc, a) = profile(empty("wrap-triangle"), vec![ring(9.0)]);
+    let (doc, b) = profile(doc, vec![ring(8.0)]);
+    let round = LoopProgram::circle(0.0, 0.0, 2.0).unwrap();
+    let (doc, c) = profile(doc, vec![round]);
+    let (doc, loft) = stacked(doc, &[a, b, c], 1);
+    assert!(whole(&doc, loft).is_some());
 }
