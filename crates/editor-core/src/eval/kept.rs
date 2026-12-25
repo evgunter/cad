@@ -687,6 +687,26 @@ mod kept_tests {
         }
     }
 
+    /// **A trial moves neither what is shown nor the state before it**, in a
+    /// store with room for neither: after a commit, and in the midst of a
+    /// drag. Red if a trial is the newest run, or a state to go back to.
+    #[test]
+    fn a_trial_moves_nothing_that_never_goes() {
+        for shown in [RunOf::Committed, RunOf::Preview] {
+            let kept = holding(1);
+            assert!(whole(&kept, RunOf::Committed, 0, 3));
+            assert!(whole(&kept, shown, 1, 3));
+            for key in 10..13 {
+                assert!(whole(&kept, RunOf::Trial, key, 3));
+                assert_eq!(kept.held(), 6, "the two states, and no trial's");
+            }
+            if shown == RunOf::Preview {
+                assert!(whole(&kept, RunOf::Preview, 2, 3), "the drag goes on");
+            }
+            assert!(!whole(&kept, RunOf::Committed, 0, 3), "undone");
+        }
+    }
+
     /// **What a trial made is there until the press has ended**, though
     /// another trial, which the press gave up, ends as the press begins and
     /// the store is full. Red if a trial's results go first as soon as a run
