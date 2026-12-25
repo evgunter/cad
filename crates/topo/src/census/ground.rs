@@ -337,3 +337,6 @@ fn along_tangency<T: Decide>(
 #[cfg(test)]
 #[path = "ground_rows.rs"]
 mod rows;
+#[cfg(test)]
+#[path = "ground_probe_b.rs"]
+mod probe_b;
