@@ -3192,6 +3192,10 @@ Flagged, NOT fixed here (dispositions):
   - `GeneratorSpan` (`plane_cone.rs`), a length less the band's escalation:
     a ray from a cone's apex is left out where the region holds no more
     than that of it at any member, and listed otherwise.
+  - `OpenArc` (`conic_arc.rs` `arc_over`), a branch's depth in the region
+    and its window's length, each read with the region padded by three of
+    the band's escalations and less two of them: a branch is left out only
+    where every member's is clear of the region, and listed otherwise.
 
   **Kind: search.** A component is left out only where every member's is
   clear of the region, and one listed past the region is on both surfaces
@@ -3202,7 +3206,7 @@ Flagged, NOT fixed here (dispositions):
 
   Logged, an undecided pick would leave an escalation beside a section that
   was read. **Carried as `k_stats::steer_at(.., "F72", band)`** for the
-  first two and `k_stats::steer(.., "F72")` for the last. Not a
+  first two and `k_stats::steer(.., "F72")` for the last two. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
 
   Three that stood here are decisions, on the log under

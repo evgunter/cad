@@ -358,6 +358,8 @@ impl<T: Decide> ConeTilt<T> {
     /// where that is no more than the rounding of the two products `D`
     /// is the difference of (module docs).
     fn parabolic(self) -> Self {
+        // bare-rounding: pose — whether `K` is the zero of an exact parabola, read off its own
+        // rounding, owed a decision at the band.
         let rounding = T::from_f64(8.0 * f64::EPSILON) * self.m.powi(2);
         let past = |x: T| x.structure_ends().is_some_and(|x| x.lo() > 0.0);
         if past(self.k - rounding) || past(T::zero() - self.k - rounding) {
@@ -693,8 +695,8 @@ impl<T: Decide> ConicBranch<T> {
     /// The window is where both hold.
     ///
     /// The region is padded by three of the band's escalation widths, and
-    /// a branch is dropped only where the padded depth or window is
-    /// decided under two of them, so a branch dropped stands clear of the
+    /// a branch is dropped only where every member's padded depth or window
+    /// is under two of them (ledger row F72), so a branch dropped stands clear of the
     /// region at every scalar, and one kept at `f64` has a window past the
     /// band.
     ///
@@ -708,16 +710,7 @@ impl<T: Decide> ConicBranch<T> {
         band: Band,
     ) -> Option<Result<Curve3<T>, ConicArcError>> {
         let pad: T = band.escalate_width().at();
-        let clear = |x: T| {
-            matches!(
-                // NO-DECISION: which branches to list, a listed one clear of the region sound.
-                (x - (pad + pad)).sign_within(band),
-                Ok(Decided {
-                    sign: Sign::Negative,
-                    ..
-                })
-            )
-        };
+        let clear = |x: T| !crate::pair_section::SectionChoice::OpenArc.held_past(x - pad, band);
         let centre = region.center();
         let (x, y) = self.frame.in_plane(centre);
         let off = (centre - self.frame.origin()).dot(self.frame.axis());

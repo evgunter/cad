@@ -3636,9 +3636,13 @@ fn cut_arc<T: Decide>(
         let coordinates = (carrier.eval(end) - Point3::origin())
             .norm()
             .point_value()?;
+        // bare-rounding: re-pose — which knot an end is, read off the end's own rounding, owed
+        // the site's own statement of the knot it stands on.
         let rounding =
             END_ROUNDINGS * geom_core::running::UNIT_ROUNDOFF * (coordinates + speed * value.abs());
         Some(if speed * (near - value).abs() <= rounding {
+            // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+            // place: the shift onto the knot, of two f64 parameters.
             (end + T::from_f64(near - value), near)
         } else {
             (end, value)

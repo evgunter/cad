@@ -3967,7 +3967,7 @@ fn axis_cuts<T: Decide>(twin_net: &NurbsCurve3<T>, each: usize) -> Vec<f64> {
         for i in 0..each {
             let mut held = vec![((share(span, i), share(span, i + 1)), 0)];
             while let Some((part, depth)) = held.pop() {
-                let mid = part.0 + (part.1 - part.0) * 0.5;
+                let mid = geom::bracket_mid(part);
                 if depth == AXIS_GRADE || !(part.0 < mid && mid < part.1) || !near_axis(part) {
                     continue;
                 }

@@ -216,6 +216,8 @@ geom_core::decisions! {
         Listing,
         /// Whether a generator reaches past the apex, one way or the other.
         GeneratorSpan,
+        /// Whether an open conic's branch enters the region.
+        OpenArc,
         /// Whether a cone × cylinder circle is clear of the region.
         CircleReach,
     }
@@ -229,7 +231,7 @@ impl SectionChoice {
 
     /// Whether some member may hold more of `length` than the band's
     /// escalation: `false` only where none does.
-    fn held_past<T: Decide>(self, length: T, band: Band) -> bool {
+    pub(crate) fn held_past<T: Decide>(self, length: T, band: Band) -> bool {
         let past = Margin::of(length).less(band.escalate());
         steer(self, past, "F72") != Pick::Negative
     }

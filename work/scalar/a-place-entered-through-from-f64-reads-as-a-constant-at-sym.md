@@ -69,3 +69,7 @@ here that enters a chosen point goes to `from_place` (through a
 private step the gate lists), not to the evaluators' step; one that
 enters a found value goes opaque. The literal these sites use now is
 what lets the identity test prove a zero through the number.
+
+**2026-12-25 (PR 10418):** one more site, `topo/src/chord_join.rs`
+`cut_arc`: the shift of a chord's end onto a knot a rounding away, a
+difference of two `f64` parameters.
