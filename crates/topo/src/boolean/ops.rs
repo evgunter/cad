@@ -7989,8 +7989,10 @@ impl<'a> Held<'a> {
 /// built it: the body is sorted one solid per piece of material
 /// ([`crate::pieces`]), and no shell holds both faces of a face–face
 /// record an operand carried in ([`Held::apart`]), and no solid two pieces
-/// of an operand that rest on each other ([`Held::joined`]). The edges on every
-/// line where two or more lie are then read for disjoint material
+/// of an operand that rest on each other ([`Held::joined`]). A pair of those
+/// pieces that is not read gives way to the refusal of the line read below.
+/// The edges on every line where two or more lie are then read for disjoint
+/// material
 /// ([`coincident_wedges_disjoint`]), at every scalar. Two that overlap
 /// are a re-pairing the door does not build, and refuse as that limit
 /// at once, whether or not a record backs them. A reading that did not
@@ -8005,7 +8007,10 @@ impl<'a> Held<'a> {
 /// # Errors
 ///
 /// [`BooleanError::Pieces`] where the body's pieces cannot be read;
-/// [`coincident_wedges_disjoint`]'s overlap; [`BooleanError::ResultInvalid`]
+/// [`BooleanError::TouchesItself`] where two joined pieces rest on each other;
+/// [`coincident_wedges_disjoint`]'s overlap; [`BooleanError::JoinedRestUnread`]
+/// where whether two joined pieces do was not read, unless
+/// [`coincident_wedges_disjoint`] refuses; [`BooleanError::ResultInvalid`]
 /// carrying the gate's findings; [`coincident_wedges_disjoint`]'s other
 /// refusals.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
