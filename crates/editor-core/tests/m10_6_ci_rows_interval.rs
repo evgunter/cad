@@ -899,6 +899,13 @@ fn a_band_only_documents_budget_reads_forced_and_a_uniform_ones_priced() {
 /// (`VerdictRow::named`, PR 10267): the key hashes how many there are, and no
 /// node of either document names one. Without that count the keys are the ones
 /// they were.
+///
+/// All four keys moved, and not the filter (`dropped=1` held on both), when
+/// the certificate of a line in two planes came to ask incidence alone: of
+/// each such edge, 36 on the neck and 12 on `plain_distance`, its seven
+/// stations' `geom_brep::WedgeRead::Arm` and `geom_brep::WedgeRead::Wedge`
+/// and its one `geom_brep::ContactRead::Crossing` left the vector, and no
+/// other row moved.
 #[test]
 fn the_certifying_filter_moves_the_witness_key_and_the_move_is_goldened() {
     let doc = min_clearance_neck();
