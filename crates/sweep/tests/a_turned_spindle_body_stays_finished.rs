@@ -113,7 +113,7 @@ fn a_finished_spindle_body_turned_rigidly_finishes_with_its_home_volume() {
             let what = format!("{name} turned {turn}");
             match topo::test_support::validate_completed(&image, tol) {
                 // The same limit, asked of the turned rims
-                // (`work/coneslope/a-turned-cones-rim-is-past-limb-2s-limit-near-the-least-eps.md`).
+                // (`work/shell/a-turned-cones-rim-is-past-limb-2s-limit-near-the-least-eps.md`).
                 Err(findings) if near_the_least(tol) && findings.iter().all(at_the_limit) => {
                     println!("SKIPPED at ε = {}: {what}: {findings:?}", tol.eps());
                 }

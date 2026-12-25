@@ -140,7 +140,7 @@ use geom_core::k_stats::{
     Answer, Answered, AttemptEnd, Ended, Pick, Says, Unanswered, Value, Wanting, answered,
     decide_reported, one_sided, prove_one_sided, read_in_turn_with, steer, straddle,
 };
-use geom_core::solved::decide_lengthened;
+use geom_core::solved::{Reach, decide_lengthened};
 use geom_core::spline::SpanLocate as _;
 use geom_core::{
     Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, SupSpeed,
@@ -212,23 +212,24 @@ pub struct Foot<'c, T: Real> {
 /// certify nothing. The parameter is not handed out: a caller has it only
 /// inside a reading ([`Self::read_by`]), whose answer is then what it
 /// stores. The foot as an answer is [`Curve3::settle_foot`]'s, another type.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(any(test, feature = "test-support"), derive(PartialEq))]
 #[must_use = "a place decides nothing until it is read"]
 pub struct Sought<T> {
     t: T,
-    along: Option<f64>,
+    along: Option<Reach>,
 }
 
 impl<T: Copy> Sought<T> {
     /// The place `t`, `along` how far along, in metres, another candidate
     /// for it could lie, `None` where it has none.
-    pub const fn at(t: T, along: Option<f64>) -> Self {
+    pub const fn at(t: T, along: Option<Reach>) -> Self {
         Self { t, along }
     }
 
     /// `reading`'s answer at the place. The reading decides for every
     /// candidate within the reach, or says why it need not.
-    pub fn read_by<R>(self, reading: impl FnOnce(T, Option<f64>) -> R) -> R {
+    pub fn read_by<R>(self, reading: impl FnOnce(T, Option<Reach>) -> R) -> R {
         reading(self.t, self.along)
     }
 }
@@ -239,8 +240,9 @@ enum Held {
     /// The model: a closed form, or an end of the interval held at `T`.
     Model,
     /// The one admission ([`super::one_foot`]): every candidate its check admits
-    /// lies within this many metres along the carrier.
-    Admitted(f64),
+    /// lies within this reach along the carrier, `None` where it admits no
+    /// other.
+    Admitted(Option<Reach>),
     /// Nothing: the caller's seed, read at `T`, which no search admitted,
     /// with why where a search ran.
     Seed(Option<FootUnsettled>),
@@ -560,7 +562,7 @@ type Attempt<T> = Result<Answered<At, (T, MarginDiag, FootReach)>, Unread>;
 /// where it has none ([`Held::reach`]). Its absence hides no choice: every
 /// use of the reach is a decided margin, on the record where it is taken.
 #[derive(Clone, Copy)]
-struct FootReach(Option<f64>);
+struct FootReach(Option<Reach>);
 
 impl Value for FootReach {}
 
@@ -571,9 +573,9 @@ impl Held {
     /// circle's axis, or a held end, which need not be the nearest point.
     /// The reach guards which parameter is handed on, not whether the foot
     /// is nearest.
-    fn reach(self) -> Option<f64> {
+    fn reach(self) -> Option<Reach> {
         match self {
-            Self::Admitted(reach) => Some(reach),
+            Self::Admitted(reach) => reach,
             Self::Model | Self::Seed(_) => None,
         }
     }
@@ -682,7 +684,8 @@ impl<T> FootParam<T> {
 }
 
 /// Where [`Foot::on_carrier`] places a point.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(any(test, feature = "test-support"), derive(PartialEq))]
 pub enum OnCarrier<T> {
     /// Within the band of the carrier at the foot `t`.
     On {
@@ -700,7 +703,7 @@ pub enum OnCarrier<T> {
         /// or a held end, one stated number with no other candidate. A
         /// reader that decides where `t` stands along decides for every
         /// one ([`geom_core::solved::decide_lengthened`]).
-        reach: Option<f64>,
+        reach: Option<Reach>,
     },
     /// Definitely past the band from the whole carrier.
     Off,
@@ -1266,7 +1269,7 @@ impl<T: Decide> Curve3<T> {
             |found| matches!(found, Err(FootUnsettled::Refused(FlatSlope(Some(_))))),
         )?;
         Ok(match (found, hold) {
-            (Settled::Admitted { t, along }, _) => Sought::at(t, Some(along)),
+            (Settled::Admitted { t, along }, _) => Sought::at(t, along),
             // The interval's own end, one stated number.
             (Settled::End(HeldEnd::Lo), Some((lo, _))) => Sought::at(lo, None),
             (Settled::End(HeldEnd::Hi), Some((_, hi))) => Sought::at(hi, None),
