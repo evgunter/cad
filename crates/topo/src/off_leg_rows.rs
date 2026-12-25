@@ -380,6 +380,7 @@ fn a_closer_crossing_answers_past_a_touch() {
 /// edges. Red where a path's own readings reach the walk's record.
 #[test]
 fn which_edges_a_path_passed_over_is_on_no_record() {
+    use geom_core::Sign;
     use geom_core::k_stats::Bracket;
     let mut edges = THIN.patch((0.4, 1.6), (0.4, 1.6), true);
     edges.extend(THIN.patch((0.8, 1.2), (0.8, 1.2), false));
