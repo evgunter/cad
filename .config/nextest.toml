@@ -2571,8 +2571,8 @@ failure-output = "immediate-final"
 #    0.326 s  sweep::all germ_plane_torus_chord::a_bar_on_the_donuts_meridian_plane_builds_its_true_body
 #    0.325 s  editor-core::all blend_dual_sensitivity::a_fillet_radius_sensitivity_matches_finite_differences_of_the_f64_build
 #    0.325 s  editor-core::all emit_crossing_sense::an_edge_through_a_seam_is_read_against_the_seams_members
-#    6.4 s  editor-core::all emit_crossing_sense_at_a_tie::a_long_edge_over_a_seam_within_the_band_is_named_as_over_a_flush_one
-#             (fourteen documents built; this box, opt 0, alone)
+#    5.1 s  editor-core::all emit_crossing_sense_at_a_tie::a_long_edge_over_a_seam_within_the_band_is_named_as_over_a_flush_one
+#             (twelve documents built; this box, opt 0, alone)
 #    0.28 s  editor-core::all emit_crossing_sense_at_a_tie::a_shim_with_a_short_thin_edge_builds
 #    1.4 s  sweep::all a_long_edge_over_two_tied_walls_is_classed_as_over_flush_ones::a_long_edge_over_two_tied_walls_is_classed_as_over_flush_ones
 #    0.324 s  editor-core::all docm2_part::a1_the_half_is_the_half_through_a_placement_a_boolean_and_a_fillet

@@ -2,8 +2,8 @@
 //! arc's end read there ([`ArcEnd`]).
 
 use super::{Cone, Dir, Sector};
-use geom_brep::{LeverBounds, LeverSide, Spread};
-use geom_core::{Decide, Lever, structure_ascends};
+use geom_brep::{LeverBounds, Spread};
+use geom_core::{Decide, structure_ascends};
 
 /// **A parity arc's far end, and the point on its ray where its side of the
 /// sheet the arc may cross is read** ([`Cone::crossing`]).
@@ -67,7 +67,7 @@ impl<T: Decide> Sector<T, Dir<T>> {
     /// that holds `w` for some values alone bounds the length from below and
     /// not from above, so each value's own length lies between the two.
     pub(super) fn runs_along(&self, w: Dir<T>, length: LeverBounds<T>) -> LeverBounds<T> {
-        let (zero, one, m) = (T::zero(), T::one(), self.outward);
+        let (zero, m) = (T::zero(), self.outward);
         self.wedges.iter().fold(length, |held, &(a, b)| {
             let (Some(run_a), Some(run_b)) = (a.run_at(w), b.run_at(w)) else {
                 return held;
@@ -82,15 +82,7 @@ impl<T: Decide> Sector<T, Dir<T>> {
                 .weighted(on_a)
                 .plus(Spread::of_reach(run_b).weighted(on_b));
             let holds = structure_ascends(zero, on_a) && structure_ascends(zero, on_b);
-            match spread.far_side(one).filter(|_| holds) {
-                Some(run) => held.min(run),
-                None => LeverBounds::Between {
-                    below: Lever::of_consumed_extent(
-                        one / spread.at(LeverSide::Below).max(one / held.below().length()),
-                    ),
-                    above: held.above(),
-                },
-            }
+            spread.within(held, holds)
         })
     }
 }

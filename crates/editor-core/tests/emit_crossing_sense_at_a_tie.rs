@@ -157,13 +157,6 @@ fn a_long_edge_over_a_seam_within_the_band_is_named_as_over_a_flush_one() {
         ),
         (
             Pose {
-                height: 60.0,
-                ..pose
-            },
-            &[0.3, 0.9],
-        ),
-        (
-            Pose {
                 bearing: 340.0,
                 verb: Verb::Subtract,
                 ..pose

@@ -42,6 +42,7 @@ pub(super) fn face_run<T: Decide>(
         *held = Some(held.map_or(t, |x| of(x, t)));
     };
     for read in body.unchecked_face_boundary(body.face(face)?.record()) {
+        // loop-discard: audited — a lone vertex bounds no part of the face, and the ray, leaving a vertex of a cycle, runs past it (`UncheckedLoop::Lone`)
         let UncheckedLoop::Cycle(cycle) = read.ok()? else {
             continue;
         };
@@ -60,7 +61,10 @@ pub(super) fn face_run<T: Decide>(
                 }
                 Beside::line(ends.map(|v| body.resolve_vertex_point(v, Proven) - p), axes)
             } else if leaves {
-                Beside::leaving(body.proven_edge(half.edge), p, d).filter(|_| flat)?
+                let edge = body.proven_edge(half.edge);
+                let forward = he == edge.record().he_plus;
+                let starts = body.resolve_vertex_point_key(half.start, Proven) == at;
+                Beside::leaving(edge, forward == starts, d).filter(|_| flat)?
             } else {
                 Beside::curve(body, body.proven_edge(half.edge), p, axes)?
             };
@@ -79,16 +83,7 @@ pub(super) fn face_run<T: Decide>(
             }
         }
     }
-    let (least, bound) = (least?, met.or(farthest)?);
-    let of = geom_core::Lever::of_consumed_extent;
-    Some(if met.is_some() && farthest.is_none() {
-        geom_brep::LeverBounds::Exact(of(least))
-    } else {
-        geom_brep::LeverBounds::Between {
-            below: of(least),
-            above: of(bound),
-        }
-    })
+    geom_brep::LeverBounds::first_exit(least?, met, farthest)
 }
 
 /// An edge as the ray sees it: its least and greatest distance to the ray's
@@ -136,12 +131,19 @@ impl<T: Decide> Beside<T> {
         })
     }
 
-    /// A circle in the ray's plane that leaves its start `p`: it meets the ray
-    /// again, if the edge runs so far, at the end of the chord it cuts off it.
-    /// `None` for another curve.
-    fn leaving(edge: EdgeView<'_, T>, p: Point3<T>, d: Vec3<T>) -> Option<Self> {
-        let circle = edge.certified()?.carrier().as_circle()?;
-        let chord = T::from_f64(2.0) * (circle.center() - p).dot(d);
+    /// A circle in the ray's plane that leaves the ray's start, at the edge's
+    /// own `start` or its end: it meets the ray again, if the edge runs so far,
+    /// at the end of the chord it cuts off it, twice the way to its centre
+    /// along the ray. `None` for another curve.
+    fn leaving(edge: EdgeView<'_, T>, start: bool, d: Vec3<T>) -> Option<Self> {
+        let curve = edge.certified()?;
+        let (t0, t1) = curve.params();
+        let to_centre =
+            curve
+                .carrier()
+                .as_circle()?
+                .second_derivative_at(if start { t0 } else { t1 });
+        let chord = T::from_f64(2.0) * to_centre.dot(d);
         Some(Self {
             across: (T::zero(), T::zero()),
             along: (chord, chord),
@@ -151,7 +153,7 @@ impl<T: Decide> Beside<T> {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
     use crate::star::Star;

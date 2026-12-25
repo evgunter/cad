@@ -35,6 +35,10 @@ blocks too, and ∩ at 255° builds at every height.) The pose is `a_long_edge_o
 in `crates/editor-core/tests/emit_crossing_sense_at_a_tie.rs`, with its height,
 verb and bearing changed.
 
+Since `main` at `91dc5c2adf` some of these refuse sooner: with blocks 60 tall and
+a lean of 0.3 ε, splitting the assembly across refuses already
+(`ResultNotAtRest`, `CoincidentWedgesOverlap`).
+
 ## The cause, by reading and not proved
 
 `boolean::carrier_pair` reads whether two faces are on one carrier over one ball

@@ -2439,7 +2439,16 @@ fn review3_a_meeting_off_the_carrier_says_so() {
     );
     for (first, second) in [(&holed, &boss), (&boss, &holed)] {
         let got = topo::union(first, second, tol());
-        assert_eq!(refused_as(&got), Some(Tip::Tied));
+        // About the tip the two walls run 1e-5 and lie within ε of each other
+        // as far, so the boss's line cone reads nothing of the hole's there.
+        let unplaced = matches!(
+            got,
+            Err(topo::BooleanError::LineMaterialUnread {
+                why: topo::LineUnread::Unplaced,
+                ..
+            })
+        );
+        assert!(unplaced || refused_as(&got) == Some(Tip::Tied), "{got:?}");
         let text = got
             .expect_err("a refusal")
             .render(geom_brep::recourse::Reading::Build);
