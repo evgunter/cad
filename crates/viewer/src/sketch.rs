@@ -4162,10 +4162,14 @@ impl Site {
                 side,
                 len: grid.size(PATH_BEND * FRAC_PI_2),
             }),
-            Step::TangentArcTo(Target::Point(_)) => {
+            Step::ArcTo(ArcData::End {
+                target: Target::Point(_),
+            }) => {
                 let ([x, y], [dx, dy]) = (self.pen?, self.heading?);
                 let end = [x + PATH_BEND * (dx - dy), y + PATH_BEND * (dy + dx)];
-                Step::TangentArcTo(Target::Point(self.landing(grid, end)))
+                Step::ArcTo(ArcData::End {
+                    target: Target::Point(self.landing(grid, end)),
+                })
             }
             _ => return None,
         })
