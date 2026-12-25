@@ -388,3 +388,9 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **PR 10980 replaces PR 10859**: `curve_pair::meet` records its answer and none of its readings. Single full review, frozen at 4bcf516dd1. The lane made every search land at a random place, and so found a fifth false answer (a touch's two sides rested on a foot), now cured. That is the check to ask of any unit that takes a search's readings off the record.
 - **The account's limit on running sessions refused the review's session** (04:11Z). The review runs as an agent on the orchestrator's machine, and the other orchestrators are told.
 - PR 10942's review saw `SpanClear` undecided over a box whose member answers `Apart` by it, records parted with nothing open. PR 10980 takes that reading off the record.
+
+2026-12-25, 05:23Z
+
+- **PR 10504**: accepted, its row written, its hosted run green but for three `sweep` rows red on main (`main-red-closure-yml-is-red-after-pr-10994-merged`). Before it could merge, main took SCALAR's PR 10933, which types a margin by the side it bounds. That is about the same two bounds, so the lane does the merge and decides which of the two spellings stays.
+- **Marking a PR ready in the same minute as a push loses the run**: the push's run still reads the PR as a draft, cancels the ready event's, skips everything and is green. Mark it ready first or a minute later, and look for `test (kernel)`.
+- The names P0's cure is PR 10991, a draft: a side is read no farther out than either sheet runs.
