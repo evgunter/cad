@@ -277,6 +277,17 @@ impl RecipeGraph {
         self
     }
 
+    /// All that the graph holds, to compare, its maps in box order.
+    #[cfg(test)]
+    pub(crate) fn said(&self) -> String {
+        let mut said = format!("{:?}\n{:?}\n{:?}\n", self.boxes, self.reads, self.readers);
+        for id in self.boxes.iter().map(GraphBox::id) {
+            let place = (self.at.get(&id), self.space_of(id), self.members_of(id));
+            said += &format!("{place:?}\n");
+        }
+        said
+    }
+
     /// The boxes, in document order.
     #[must_use]
     pub fn boxes(&self) -> &[GraphBox] {

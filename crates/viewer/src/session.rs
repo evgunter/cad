@@ -835,7 +835,7 @@ pub struct DocSession {
     /// ([`DocSession::recipe_graph_sharing`]), per landing, or, with none, per
     /// document shown, and per part files. What settles into a landing later
     /// is dressed onto the rows.
-    graph: KeyedMemo<(Result<Landed, Generation>, PartFiles), RecipeGraph>,
+    graph: KeyedMemo<(RowsOf, PartFiles), RecipeGraph>,
     /// **The show and hide toggles** ([`DocSession::toggles`]), as
     /// `display_view`, per submission of the committed document.
     toggles: KeyedMemo<DisplayedAt, crate::display::Toggles>,
@@ -915,6 +915,15 @@ struct BundleLanding {
     placement: RecipeNodeId,
     holds: Option<PlacementBase>,
     stood: Arc<Stood>,
+}
+
+/// **What the rows and the graph are read of** ([`DocSession::rows_pair`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RowsOf {
+    /// The landed run, as far as it had got.
+    Run(Landed),
+    /// The document shown, while nothing has landed.
+    Shown(Generation),
 }
 
 /// **The door's judgement of a `SetBundle`**: where its scratch solve
@@ -1084,7 +1093,7 @@ struct Derived {
     /// [`DocSession::gesture`] is `Some`, which is what makes clearing
     /// it in `clear_for_new_document` a no-op rather than half a
     /// dissolved drag.
-    scratch: Option<Doc<ProfileProgram>>,
+    scratch: Option<Arc<Doc<ProfileProgram>>>,
     /// The last completed run and everything taken from it; `None`
     /// before anything has landed.
     ///
@@ -2129,10 +2138,17 @@ impl DocSession {
     /// The document the panels show: the gesture's scratch value while
     /// one is in flight, the history's current value otherwise.
     pub fn doc(&self) -> &Doc<ProfileProgram> {
+        self.doc_shared()
+    }
+
+    /// [`Self::doc`], to share: its run is asked of it and lands with it, so
+    /// what is worked out of the document once (`Doc::copy_index`) is there
+    /// for the panels, the run and the landing alike.
+    fn doc_shared(&self) -> &Arc<Doc<ProfileProgram>> {
         self.derived
             .scratch
             .as_ref()
-            .unwrap_or_else(|| self.history.doc())
+            .unwrap_or_else(|| self.history.doc_shared())
     }
 
     /// The document the history is on, ignoring any preview.
@@ -2738,13 +2754,9 @@ impl DocSession {
         let toggles = self.display.toggles(self.committed_doc(), &standing);
         let (doc, run) = self.rows_pair();
         let read = RecipeGraph::of(doc, run.map(|run| &*run.evaluation), self.part_files());
-        let said = |graph: &RecipeGraph| {
-            let arrows: Vec<_> = graph.arrows().collect();
-            format!("{:?} {arrows:?}", graph.boxes())
-        };
         format!("{view:?}") == format!("{:?}", self.display_view())
             && toggles == self.toggles()
-            && said(&self.undressed_graph()) == said(&read)
+            && self.undressed_graph().said() == read.said()
     }
 
     /// The directory this session resolves part references against —
@@ -3473,7 +3485,8 @@ impl DocSession {
 
     /// [`Self::recipe_graph`], each node among `built` wearing the row
     /// the frame already built and dressed for it ([`Self::failed_rows`]),
-    /// as it is: the rest are built and dressed here.
+    /// as it is: the rest are the kept graph's ([`Self::undressed_graph`]),
+    /// dressed here.
     pub fn recipe_graph_sharing(&self, built: &[(RecipeNodeId, NodeRow)]) -> RecipeGraph {
         let (_, run) = self.rows_pair();
         let mut graph = self.undressed_graph().wearing(built);
@@ -3482,10 +3495,13 @@ impl DocSession {
         graph
     }
 
-    /// [`Self::recipe_graph`], its rows not dressed.
+    /// [`Self::recipe_graph`], its rows not dressed: built once for what
+    /// they are read of ([`RowsOf`]) and the names of the part files.
     fn undressed_graph(&self) -> RecipeGraph {
         let (doc, run) = self.rows_pair();
-        let of = run.map(|run| run.state().0).ok_or(self.generation);
+        let of = run.map_or(RowsOf::Shown(self.generation), |run| {
+            RowsOf::Run(run.state().0)
+        });
         self.graph.get_or((of, self.part_files().clone()), || {
             RecipeGraph::of(doc, run.map(|run| &*run.evaluation), self.part_files())
         })
@@ -5052,7 +5068,7 @@ impl DocSession {
         });
         self.ranger.submit(RangeRequest {
             run,
-            doc: Arc::new(self.doc().clone()),
+            doc: Arc::clone(self.doc_shared()),
             field: admitted.field,
             seed: admitted.seed,
             resolver: self.run_resolver(),
@@ -5559,7 +5575,7 @@ impl DocSession {
         );
         match previewed {
             Ok((edit, doc)) => {
-                self.derived.scratch = Some(doc);
+                self.derived.scratch = Some(Arc::new(doc));
                 self.request_eval();
                 OpOutcome {
                     previewed: vec![edit],
@@ -9333,9 +9349,8 @@ impl DocSession {
         self.exhausted = None;
         self.told_to_stop = false;
         self.on_its_way = None;
-        // ONE clone of the shown document per request, which the session
-        // and the request share.
-        let requested = Arc::new(self.doc().clone());
+        // The shown document itself, which the session and the request share.
+        let requested = Arc::clone(self.doc_shared());
         // Another document's results serve this one nothing.
         if self.kept_of != requested.id() {
             self.kept_of = requested.id();
@@ -11079,7 +11094,7 @@ pub(crate) fn shortest_edge(ev: &Evaluation<f64>, node: RecipeNodeId, index: u32
 fn space_evaluation<'a>(derived: &'a Derived, history: &History) -> Option<&'a Evaluation<f64>> {
     let run = derived.landed.as_ref()?;
     let committed = history.doc();
-    let shown = derived.scratch.as_ref().unwrap_or(committed);
+    let shown = derived.scratch.as_deref().unwrap_or(committed);
     (*run.doc == *committed || *run.doc == *shown).then(|| run.evaluation.as_ref())
 }
 
