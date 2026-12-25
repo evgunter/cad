@@ -5163,7 +5163,11 @@ impl Stop {
 
     /// `opts`, held to this stop's budget and allowance, and searching for no
     /// remedy ([`EvalOptions::remedies`]): the door reads its runs for its own
-    /// answer, and nobody is shown their refusals' levers.
+    /// answer, and a refused blend's size is said by the run that draws it.
+    ///
+    /// *Not yet* where only the door's run refuses the blend: a certified
+    /// clearance's sentence is read by a person, and names no size
+    /// (`work/ux/a-blend-refused-only-by-the-certifying-run-names-no-size.md`).
     #[must_use]
     pub fn options(&self, opts: EvalOptions) -> EvalOptions {
         EvalOptions {
