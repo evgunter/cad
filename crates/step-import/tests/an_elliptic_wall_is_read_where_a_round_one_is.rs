@@ -339,8 +339,8 @@ fn a_cut_across_or_beside_a_hole_in_an_oval_wall_holds_its_volumes() {
 /// across both and across the ledge between them: a post leaned along
 /// `(0.7, −0.4, 2)` that stands on an upright base half again as wide. Three
 /// kinds of surface are in the one operation, and each pair of them that
-/// may meet has a plane in it. (No body of ours holds an edge between the
-/// two walls: import refuses the pair's section, and a Boolean the pair.)
+/// may meet has a plane in it. (An extruded body whose two walls share an edge
+/// is `sweep`'s, `a_body_of_round_and_elliptic_walls_combines_as_its_twin`.)
 ///
 /// What the box and the body share is what the box shares with each of the
 /// two posts, which stand apart in the oracle. The union and both

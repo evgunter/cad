@@ -576,9 +576,11 @@ The fourth has one question and one answer, for every reader:
 - **A surface with no signed distance is given none.** A point is on a
   spline by a certified foot, and off it by a lower bound on its
   distance. An elliptic cylinder's is the root of a quartic, which is not
-  solved for: a reader that stays within the wall's reach takes a wall
-  point that a few moves bring to the foot (`foot`), and one that does not
-  is refused a distance (`distance`).
+  solved for: a few moves bring a wall point to the foot (`foot`), from as
+  deep as half the radius that the section bends at at its sharpest, which is
+  the reach that a reader is handed. Farther off, the wall point gives the side
+  and a length over the distance, what is under the distance is the wall's own
+  floor (`distance_floor`), and a distance itself is refused (`distance`).
 
 *Not yet*:
 

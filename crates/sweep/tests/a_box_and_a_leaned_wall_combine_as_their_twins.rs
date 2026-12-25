@@ -624,6 +624,69 @@ fn a_post_leaned_far_combines_as_its_twin() {
     }
 }
 
+/// A block about a point of [`FAR`]'s post, turned by the angles `turned`
+/// about its own axes, `half` as long each way.
+fn turned_block(at: [f64; 2], turned: [f64; 3], half: [f64; 3]) -> Planes {
+    let mut axes = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    for (k, a) in turned.into_iter().enumerate() {
+        let ((s, c), [i, j]) = (a.sin_cos(), [(k + 1) % 3, (k + 2) % 3]);
+        let (p, q): ([f64; 3], [f64; 3]) = (axes[i], axes[j]);
+        axes[i] = core::array::from_fn(|x| c * p[x] + s * q[x]);
+        axes[j] = core::array::from_fn(|x| c * q[x] - s * p[x]);
+    }
+    let [round, along] = at;
+    let o: [f64; 3] = [
+        round.cos() + along * FAR[0],
+        round.sin() + along * FAR[1],
+        along * FAR[2],
+    ];
+    axes.into_iter()
+        .zip(half)
+        .flat_map(|(n, h)| {
+            [1.0, -1.0].map(|way| {
+                hs(
+                    core::array::from_fn(|x| o[x] + way * h * n[x]),
+                    n.map(|c| way * c),
+                )
+            })
+        })
+        .collect()
+}
+
+/// **A block at any attitude combines with a post twenty times as long as wide
+/// as its twin**, round the section and along the post, where its edges run far
+/// past the wall's sharp ends.
+///
+/// Mutant: a far point's side read off the normal of the wall point found for
+/// it (`elliptic_wall::nearest`), which refuses some of these as the kernel's
+/// fault.
+#[test]
+fn a_turned_block_combines_with_a_post_leaned_far_as_its_twin() {
+    let eps = tol().eps();
+    if !(1e-10..1e-7).contains(&eps) {
+        test_utils::vacuity::stood_down(
+            "ε outside 1e-10 to 1e-7",
+            "as `a_post_leaned_far_combines_as_its_twin`",
+        );
+        return;
+    }
+    let blocks = (0..24_u8).map(|k| {
+        let k = f64::from(k);
+        let turn = |by: f64| (by * k).rem_euclid(2.0 * PI);
+        let size = |by: f64| 0.2 + 1.3 * (by * k).fract();
+        let planes = turned_block(
+            [turn(2.4), 0.2 + 0.6 * (0.618_034 * k).fract()],
+            [0.3 + turn(1.7), 0.5 + turn(2.9), 0.9 + turn(0.7)],
+            [size(0.324_72), size(0.754_88), size(0.569_84)],
+        );
+        (format!("block {k}"), planes)
+    });
+    compared(
+        as_their_twins("the disc", &both::<f64>(&[DISC], FAR), FAR, blocks),
+        0,
+    );
+}
+
 /// A prism along `v` whose keel is the ruling through the sketch point `p`,
 /// opening from it about the sketch direction at the angle `toward`, between
 /// two levels.
