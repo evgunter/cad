@@ -87,7 +87,7 @@ fn turned(r: f64, angle: f64) -> LoopProgram<Formula> {
 
 /// A square of side 8 turned by `angle`, its corners rounded by 2.
 fn turned_rounded(angle: f64) -> LoopProgram<Formula> {
-    use editor_core::{ProgramStep as S, ProgramTarget as T};
+    use editor_core::{ProgramArcData as A, ProgramStep as S, ProgramTarget as T};
     let at = |x: f64, y: f64| {
         let (s, c) = angle.sin_cos();
         [len(c * x - s * y), len(s * x + c * y)]
@@ -100,13 +100,20 @@ fn turned_rounded(angle: f64) -> LoopProgram<Formula> {
         if k > 0 {
             steps.extend([S::Tangent, S::Line(len(4.0))]);
         }
-        steps.extend([S::Tangent, S::TangentArcTo(T::Point(at(to.0, to.1)))]);
+        steps.extend([
+            S::Tangent,
+            S::ArcTo(A::End {
+                target: T::Point(at(to.0, to.1)),
+            }),
+        ]);
     }
     steps.extend([
         S::Tangent,
         S::Line(len(4.0)),
         S::Tangent,
-        S::TangentArcTo(T::StartArriving),
+        S::ArcTo(A::End {
+            target: T::StartArriving,
+        }),
     ]);
     LoopProgram::Chain(steps)
 }
@@ -219,7 +226,7 @@ fn whole(doc: &ProfileDoc, loft: RecipeNodeId) -> Option<BTreeSet<StableName>> {
 #[test]
 fn every_part_of_a_random_stack_has_a_name_of_its_own() {
     use core::f64::consts::FRAC_PI_2;
-    use editor_core::{ProgramStep as S, ProgramTarget as T};
+    use editor_core::{ProgramArcData as A, ProgramStep as S, ProgramTarget as T};
     let mut rng = fuzz::start("every_part_of_a_random_stack_has_a_name_of_its_own");
     let mut built = 0;
     for _ in 0..fuzz::scaled(12) {

@@ -16,8 +16,8 @@ use editor_core::{
     Axis3, DocEdit, DocumentId, DrawnPiece, EditError, EvalOptions, Formula, Label, LoftFacing,
     LoftFault, LoftMatch, LoftRim, LoftSection, LoftStrut, LoftStrutEnd, LoopProgram, Maintenance,
     Node, NodeErrorKind, PartEnd, PersistError, PieceRole, ProfileDoc, ProfileProgram,
-    RecipeNodeId, RoleSeg, SlotId, SnapshotError, StableName, StationMove, StepId, StrutFault,
-    StrutId, StrutIdBreak, StrutIdFault, ValuePayload,
+    RecipeNodeId, RoleSeg, SectionId, SlotId, SnapshotError, StableName, StationMove, StepId,
+    StrutFault, StrutId, StrutIdBreak, StrutIdFault, ValuePayload,
 };
 use geom_core::Tol;
 
@@ -558,7 +558,7 @@ fn a_match_that_does_not_decide_refuses_in_the_authors_words() {
             "\"Base\" ",
             " has 4 vertices and \"Neck\" ",
             " (a circle, read as two arcs) has 2.",
-            "match them with `struts`",
+            "match them with `wrap`",
         ],
     );
     let corners = || -> Vec<[End; 2]> {
@@ -1512,26 +1512,34 @@ fn three_sections_are_named_once_and_load_back_named_alike() {
 
 /// A rounded rectangle about the origin, its first side the bottom one.
 fn rounded(w: f64, h: f64, r: f64) -> LoopProgram<Formula> {
-    use editor_core::{ProgramStep as S, ProgramTarget as T};
+    use editor_core::{ProgramArcData as A, ProgramStep as S, ProgramTarget as T};
     let at = |x: f64, y: f64| T::Point([len(x), len(y)]);
     let (x, y) = (w / 2.0, h / 2.0);
     LoopProgram::Chain(vec![
         S::At([len(r - x), len(-y)]),
         S::LineTo(at(x - r, -y)),
         S::Tangent,
-        S::TangentArcTo(at(x, r - y)),
+        S::ArcTo(A::End {
+            target: at(x, r - y),
+        }),
         S::Tangent,
         S::Line(len(h - 2.0 * r)),
         S::Tangent,
-        S::TangentArcTo(at(x - r, y)),
+        S::ArcTo(A::End {
+            target: at(x - r, y),
+        }),
         S::Tangent,
         S::Line(len(w - 2.0 * r)),
         S::Tangent,
-        S::TangentArcTo(at(-x, y - r)),
+        S::ArcTo(A::End {
+            target: at(-x, y - r),
+        }),
         S::Tangent,
         S::Line(len(h - 2.0 * r)),
         S::Tangent,
-        S::TangentArcTo(T::StartArriving),
+        S::ArcTo(A::End {
+            target: T::StartArriving,
+        }),
     ])
 }
 
@@ -1736,9 +1744,11 @@ fn a_wrap_that_cannot_be_built_refuses_in_the_authors_words() {
     let (doc, b) = drawn(doc, "Bracket", LoopProgram::polygon(ell).unwrap());
     let (doc, loft) = insert(doc, lofted(a, b, 6.0, LoftMatch::Wrap));
     let (_, words) = said(&doc, loft);
-    for part in ["wrap", "Bracket", "in_order", "struts"] {
+    for part in ["wrap", "Bracket", "struts"] {
         assert!(words.contains(part), "{part}: {words}");
     }
+    // Six corners and four: `in_order` would refuse them too.
+    assert!(!words.contains("in_order"), "{words}");
 
     let square_at = |x: f64| LoopProgram::rectangle(x, 0.0, 1.5, 1.5).unwrap();
     let (doc, a) = profile(

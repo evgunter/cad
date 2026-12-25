@@ -4033,6 +4033,7 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
             M::VertexCounts {
                 loop_index: 1,
                 counts: [(0, 2), (2, 9)],
+                wraps: true,
             },
         ),
         tried(
@@ -4120,7 +4121,13 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
                 loop_index: 0,
             },
         ),
-        tried("Match/NotParallel", M::NotParallel { section: 1 }),
+        tried(
+            "Match/NotParallel",
+            M::NotParallel {
+                section: 1,
+                in_order: true,
+            },
+        ),
         tried(
             "Match/ParallelUndecided",
             M::ParallelUndecided {
@@ -4128,7 +4135,13 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
                 source: diag(),
             },
         ),
-        tried("Match/NotConvex", M::NotConvex { at: vertex }),
+        tried(
+            "Match/NotConvex",
+            M::NotConvex {
+                at: vertex,
+                in_order: true,
+            },
+        ),
         tried(
             "Match/ConvexUndecided",
             M::ConvexUndecided {
@@ -4154,7 +4167,14 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
             "Match/StationUndecided",
             M::StationUndecided {
                 at: vertex,
-                source: diag(),
+                source: Some(diag()),
+            },
+        ),
+        tried(
+            "Match/StationUndecided(three)",
+            M::StationUndecided {
+                at: vertex,
+                source: None,
             },
         ),
         tried(
