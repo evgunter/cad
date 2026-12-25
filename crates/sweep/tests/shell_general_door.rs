@@ -250,6 +250,9 @@ fn a_spline_capped_box_shells_sealed_and_open() {
     .expect("the box opens at its cap")
     .body;
     assert_eq!(topo::validate_geometric(&tray, Tol::witness()), Ok(()));
+    let mesh =
+        mesh::tessellate(&tray, 1e-2, Tol::witness()).unwrap_or_else(|e| panic!("the tray: {e:?}"));
+    assert_eq!(mesh::validate::check_mesh(&mesh), Ok(()), "the tray: mesh");
     let (volume, pad) = volume_of("the tray", &tray);
     let want = 4.0 - (2.0 - 2.0 * T).powi(2) * (1.0 - T);
     assert!(

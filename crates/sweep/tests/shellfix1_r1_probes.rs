@@ -9,7 +9,7 @@
 //!   with a counterbore — kef across TWO shared seam legs, then kemr);
 //! - P3: a multi-segment vase opened at its BOTTOM (lift sign);
 //! - P4: the annular split on my own radii/thickness;
-//! - P5: a TWO-holed designation (the stated single-hole limitation);
+//! - P5: a TWO-holed designation;
 //! - P6: a ONE-square-holed slab (the split on LINE carriers, which no
 //!   PR fixture exercises — their splits are all circles);
 //! - P7: check 9's margin band at the door (the thickness gate shields

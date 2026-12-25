@@ -1691,8 +1691,8 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     // read from is an enclosure.
     let mut depths = opening_depths(body, &solid_charts, open_faces, thickness, band);
     for (_, depth) in &mut depths {
-        // from_f64: owed(bounds-re-enter-t-through-from-computed-with-no-row) — a bound: the most an
-        // enclosed depth can be
+        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place: how
+        // far an opened face is moved in, which no point of the result depends on
         *depth = depth.map(|d| d.ends().map_or(d, |ends| T::from_f64(ends.hi())));
     }
     let opening_of = |face: FaceKey| depths.iter().find(|(faces, _)| faces.contains(&face));

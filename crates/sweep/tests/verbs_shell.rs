@@ -1308,6 +1308,13 @@ fn opening_the_hollow_boxs_void_ceiling_cups_the_inner_wall_only() {
     .expect("opens at the void's ceiling");
     let body = topo::test_support::finished("body", topo::Body::clone(&opened.body), tol);
     assert_eq!(topo::validate_geometric(&body, tol), Ok(()), "tier 3");
+    let mesh =
+        mesh::tessellate(&body, 1e-2, tol).unwrap_or_else(|e| panic!("the inner cup: {e:?}"));
+    assert_eq!(
+        mesh::validate::check_mesh(&mesh),
+        Ok(()),
+        "the inner cup: mesh"
+    );
     assert_eq!(body.solids().count(), 2);
     assert_eq!(
         body.shells().count(),
@@ -3835,6 +3842,9 @@ fn a_designated_face_with_a_hole_records_its_promoted_rim() {
             )
         });
         let (body, record) = (&*shelled.body, &shelled.naming);
+        let mesh =
+            mesh::tessellate(&shelled.body, 1e-2, tol).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+        assert_eq!(mesh::validate::check_mesh(&mesh), Ok(()), "{what}: mesh");
         let rim = &record.rims[0];
         let [_, hole] = &rim.ends[..] else {
             panic!("{what}: an outer end and the hole's: {:?}", rim.ends)

@@ -69,3 +69,10 @@ here that enters a chosen point goes to `from_place` (through a
 private step the gate lists), not to the evaluators' step; one that
 enters a found value goes opaque. The literal these sites use now is
 what lets the identity test prove a zero through the number.
+
+## 2026-12-25: a site from SHELL
+
+- `topo/src/shell.rs` `shell_open_at` (`ends.hi()`): how far an opened face is
+  moved into the cavity, the top of the distance that `opening_depths` works
+  out. No point of the opened body depends on it. It was marked as a bound,
+  under `bounds-re-enter-t-through-from-computed-with-no-row`, now closed.

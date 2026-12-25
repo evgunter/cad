@@ -900,6 +900,13 @@ fn torax_the_sphere_lune_lifts_its_rims_onto_the_caps() {
         tol(),
     );
     assert_eq!(topo::validate_geometric(&one, tol()), Ok(()));
+    let mesh = mesh::tessellate(&one, 1e-2, tol())
+        .unwrap_or_else(|e| panic!("the lune open at one cap: {e:?}"));
+    assert_eq!(
+        mesh::validate::check_mesh(&mesh),
+        Ok(()),
+        "the lune open at one cap: mesh"
+    );
     let got = topo::test_support::pinned_volume("the opened lune measures", &one, tol()).volume;
     let (pi, big_r) = (core::f64::consts::PI, r - t);
     let cavity = pi / 2.0 * (2.0 * big_r.powi(3) / 3.0 - big_r * big_r * t + t.powi(3) / 3.0);
@@ -918,6 +925,13 @@ fn torax_the_sphere_lune_lifts_its_rims_onto_the_caps() {
         tol(),
     );
     assert_eq!(topo::validate_geometric(&both, tol()), Ok(()));
+    let mesh =
+        mesh::tessellate(&both, 1e-2, tol()).unwrap_or_else(|e| panic!("the round wall: {e:?}"));
+    assert_eq!(
+        mesh::validate::check_mesh(&mesh),
+        Ok(()),
+        "the round wall: mesh"
+    );
     let got = topo::test_support::pinned_volume("the round wall measures", &both, tol()).volume;
     let want = pi * (r.powi(3) - big_r.powi(3)) / 3.0;
     assert!(

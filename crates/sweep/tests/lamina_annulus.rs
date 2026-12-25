@@ -1000,6 +1000,13 @@ fn shell_and_offset_of_unslit_annuli_match_closed_forms() {
     .expect("the step opens")
     .body;
     assert_eq!(validate_geometric(&ring, tol()), Ok(()), "flange step");
+    let mesh =
+        mesh::tessellate(&ring, 1e-2, tol()).unwrap_or_else(|e| panic!("the flange step: {e:?}"));
+    assert_eq!(
+        mesh::validate::check_mesh(&mesh),
+        Ok(()),
+        "the flange step: mesh"
+    );
     let trough = pappus(&[(1. + t, t), (3. - t, t), (3. - t, 0.5), (1. + t, 0.5)]);
     let hub = pappus(&[
         (1. + t, 0.5),

@@ -189,6 +189,13 @@ fn r2b_two_holed_designation_opens_to_three_rims() {
         (7, 2),
         "a ring to each rim, and two in each side of the floor"
     );
+    let mesh =
+        mesh::tessellate(cup, 1e-2, tol).unwrap_or_else(|e| panic!("the two-holed cup: {e:?}"));
+    assert_eq!(
+        mesh::validate::check_mesh(&mesh),
+        Ok(()),
+        "the two-holed cup: mesh"
+    );
     let got = topo::mass_properties(cup, tol, topo::test_support::pinned_resolution(tol))
         .expect("props")
         .enclosure;
@@ -201,8 +208,8 @@ fn r2b_two_holed_designation_opens_to_three_rims() {
     );
 }
 
-/// **The ONE-holed control, polygonal** — the single-hole pairing on a
-/// shape with no revolve seam at all.
+/// **The ONE-holed control, polygonal** — one hole on a shape
+/// with no revolve seam at all.
 #[test]
 fn r2b_one_holed_extrusion() {
     let tol = Tol::witness();

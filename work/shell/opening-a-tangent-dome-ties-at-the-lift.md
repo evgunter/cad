@@ -2,7 +2,8 @@
 id: opening-a-tangent-dome-ties-at-the-lift
 kind: issue
 title: shell_open through a tangent dome refuses TogetherAxialCorner at the lift: two equidistant roots, only one on the designated face
-status: open
+status: closed
+closed: 2026-12-25
 opened: 2026-10-08
 priority: P3
 cost: M
@@ -37,3 +38,11 @@ Pinned in `sweep`'s
 which is also the row keeping the genuine tie refusal reachable.
 
 - 2026-11-02 — moved from SHELF to SHELL by `git mv` when SHELF merged into SHELL, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and SHELF had fallen far under it).
+
+## Closed
+
+An opened face's twin is no longer moved back out, so no corner is lifted and
+there is no tie. The dome opens to the cup that a flat lid leaves
+(`shell_curved_mouth::a_tangent_dome_opens_to_a_flat_rim`,
+`a-wall-does-not-end-square-at-an-opening`). `nearest` still refuses a genuine
+tie, and no row opens a body that reaches it now.

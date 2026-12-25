@@ -348,6 +348,12 @@ fn a_dome_sector_opens_at_its_round_side() {
     let shelled = open(&body, &zone, 0.05).expect("the window opens");
     let cut = topo::test_support::finished("cut", topo::Body::clone(&shelled.body), tol);
     assert_eq!(topo::validate_geometric(&cut, tol), Ok(()), "tier 3");
+    let mesh = mesh::tessellate(&cut, 1e-2, tol).unwrap_or_else(|e| panic!("the sector: {e:?}"));
+    assert_eq!(
+        mesh::validate::check_mesh(&mesh),
+        Ok(()),
+        "the sector: mesh"
+    );
     let before = topo::test_support::pinned_volume("the measured body", &body, tol).volume;
     let after = topo::test_support::pinned_volume("the measured body", &cut, tol).volume;
     assert!(
