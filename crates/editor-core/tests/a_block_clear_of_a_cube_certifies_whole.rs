@@ -116,7 +116,7 @@ fn driven(r: &Recorder, max_depth: u32) -> ParamBoxVerdict {
         &analyzed_box(&r.doc, &AnalysisPolicy::default()),
         &DriveConfig {
             max_depth,
-            max_leaves: 8,
+            max_leaves: 64,
             ..DriveConfig::default()
         },
         &editor_core::Stop::default(),
@@ -233,24 +233,135 @@ fn two_faces_that_stand_clear_certify_whatever_their_planes_do() {
     });
     certifies_whole("over", &r);
 
-    for (lo, hi) in [(-60.0, 60.0), (-3.0, 3.0)] {
+    for heights in [(-60.0, 60.0), (-3.0, 3.0)] {
         for swapped in [false, true] {
-            let mut r = Recorder::new();
-            let half = LoopProgram::polygon(vec![(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)]).unwrap();
-            let half = solid(&mut r, half, 1.0, [0.0; 3], None);
-            let eps = Band::linear(Tol::witness()).unwrap().zero();
-            let under = slides(&mut r, (lo, hi), eps);
-            let block = LoopProgram::polygon_expr([
-                [len(0.7), under.clone()],
-                [len(0.95), under],
-                [len(0.95), len(2.0)],
-                [len(0.7), len(2.0)],
-            ]);
-            let block = solid(&mut r, block, 0.2, [0.0, 0.95, 0.0], Some(4));
-            fused(&mut r, [half, block], swapped);
-            certifies_whole(&format!("beside, {lo}..{hi}, {swapped}"), &r);
+            let r = beside(&HALF, [(0.7, 0.95), (0.75, 0.95)], heights, swapped);
+            certifies_whole(&format!("beside, {heights:?}, {swapped}"), &r);
         }
     }
+    // Near the end of the cut, 0.03 and 0.14 off it.
+    for at in [[(0.34, 0.476), (0.698, 0.969)], [(0.3, 0.5), (0.9, 0.95)]] {
+        for heights in [(-60.0, 60.0), (4.0, 6.0)] {
+            let r = beside(&HALF, at, heights, false);
+            certifies_whole(&format!("beside at {at:?}, {heights:?}"), &r);
+        }
+    }
+}
+
+/// A cube halved along a diagonal, and one with a square notch.
+const HALF: [(f64, f64); 3] = [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)];
+const NOTCHED: [(f64, f64); 6] = [
+    (0.0, 0.0),
+    (1.0, 0.0),
+    (1.0, 0.4),
+    (0.4, 0.4),
+    (0.4, 1.0),
+    (0.0, 1.0),
+];
+
+/// `outline` a metre high, and a block over `x` and `y` whose underside
+/// slides over `heights`, in ε, about the plane of the other's top.
+fn beside(
+    outline: &[(f64, f64)],
+    [x, y]: [(f64, f64); 2],
+    heights: (f64, f64),
+    swapped: bool,
+) -> Recorder {
+    let mut r = Recorder::new();
+    let low = LoopProgram::polygon(outline.to_vec()).unwrap();
+    let low = solid(&mut r, low, 1.0, [0.0; 3], None);
+    let eps = Band::linear(Tol::witness()).unwrap().zero();
+    let under = slides(&mut r, heights, eps);
+    let block = LoopProgram::polygon_expr([
+        [len(x.0), under.clone()],
+        [len(x.1), under],
+        [len(x.1), len(2.0)],
+        [len(x.0), len(2.0)],
+    ]);
+    // Turned a quarter about `x`, it is extruded to `-y`.
+    let block = solid(&mut r, block, y.1 - y.0, [0.0, y.1, 0.0], Some(4));
+    fused(&mut r, [low, block], swapped);
+    r
+}
+
+/// **A block in a notch is not shown clear**, 0.05 off it: no one direction
+/// parts the two faces. Pinned at what it gives
+/// (`work/boxfinish/a-face-in-anothers-notch-is-not-shown-clear-of-it.md`):
+/// the parts whose heights are past the gap certify, and the rest is refused.
+#[test]
+fn a_block_in_a_notch_certifies_outside_the_gap_alone() {
+    let r = beside(&NOTCHED, [(0.45, 0.8), (0.45, 0.8)], (-60.0, 60.0), false);
+    let v = driven(&r, 6);
+    let certified = v.accounting().certified.clone().expect("a measure");
+    assert!(
+        (certified - 0.8125).abs() < 1e-9,
+        "{certified}: {:?}",
+        v.receipt()
+    );
+    let r = beside(&NOTCHED, [(0.45, 0.8), (0.45, 0.8)], (4.0, 6.0), false);
+    let receipt = driven(&r, 6).receipt();
+    assert_eq!((receipt.certified, receipt.splits), (0, 0), "{receipt:?}");
+}
+
+/// A block beside the halved cube, its underside `up` ε over the plane of the
+/// top at every member and its corner nearest the cut sliding in `x` from `lo`
+/// to `hi`, where the cut stands at 0.5.
+fn slid_beside(up: f64, (lo, hi): (f64, f64)) -> Recorder {
+    let mut r = Recorder::new();
+    let half = LoopProgram::polygon(vec![(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)]).unwrap();
+    let half = solid(&mut r, half, 1.0, [0.0; 3], None);
+    let eps = Band::linear(Tol::witness()).unwrap().zero();
+    let x = slides(&mut r, (lo - 1.0, hi - 1.0), 1.0);
+    let foot = len(1.0 + up * eps);
+    let block = LoopProgram::polygon_expr([
+        [x.clone(), foot.clone()],
+        [len(0.95), foot],
+        [len(0.95), len(2.0)],
+        [x, len(2.0)],
+    ]);
+    let block = solid(&mut r, block, 0.2, [0.0, 0.7, 0.0], Some(4));
+    fused(&mut r, [half, block], false);
+    r
+}
+
+/// **A box is divided where a smaller one shows the two faces clear**, though
+/// their planes' own reading is in the band at every member: a block that
+/// slides beside the cut in the gap over the plane of the top certifies whole
+/// in parts, and one leaning over the cube from where it is clear. Red where
+/// the proof that did not close leaves nothing, so that the planes' reading
+/// refuses the box for good.
+#[test]
+fn a_box_is_divided_where_a_part_shows_the_faces_clear() {
+    let r = slid_beside(5.0, (0.6, 0.8));
+    assert_eq!(certifies_whole("the slide", &r), 2);
+
+    let mut r = Recorder::new();
+    let both = assembled(&mut r, ([Some(5.0), None], (18.0, 24.0)));
+    r.insert(Node::Union {
+        members: Bodies::spelled(vec![both.into()]),
+    });
+    let v = driven(&r, 6);
+    let certified = v.accounting().certified.clone().expect("a measure");
+    assert!(
+        (certified - 0.656_25).abs() < 1e-9,
+        "{certified}: {:?}",
+        v.receipt()
+    );
+    assert_eq!(v.receipt().splits, 6, "{:?}", v.receipt());
+}
+
+/// **A box of which no part shows them clear is refused at once**: the block
+/// in the gap over the cube itself, its far end sliding inside the gap. Red
+/// where a proof that no smaller box closes asks for a split.
+#[test]
+fn a_box_that_no_part_shows_clear_is_not_divided() {
+    let mut r = Recorder::new();
+    let both = assembled(&mut r, ([Some(5.0), None], (4.0, 6.0)));
+    r.insert(Node::Union {
+        members: Bodies::spelled(vec![both.into()]),
+    });
+    let receipt = driven(&r, 6).receipt();
+    assert_eq!((receipt.certified, receipt.splits), (0, 0), "{receipt:?}");
 }
 
 /// Red where a pair that is clear leaves its record in the run that decides
@@ -269,6 +380,7 @@ fn an_end_that_slides_out_of_the_gap_certifies_whole() {
 
 /// What a drive certifies of a pose, in words.
 fn certified_of(what: &str, r: &Recorder, max_depth: u32) -> f64 {
+    let clock = std::time::Instant::now();
     let v = drive(
         &r.doc,
         &analyzed_box(&r.doc, &AnalysisPolicy::default()),
@@ -281,32 +393,11 @@ fn certified_of(what: &str, r: &Recorder, max_depth: u32) -> f64 {
         Tol::witness(),
     )
     .expect("the drive runs");
+    let ms = clock.elapsed().as_millis();
     let certified = v.accounting().certified.clone().expect("a measure");
     let refused: Vec<_> = v.refused().iter().take(3).map(|l| format!("{:?}", l.reason)).collect();
-    eprintln!("PROBE {what}: certified {certified} {:?} {refused:?}", v.receipt());
+    eprintln!("PROBE {what}: certified {certified} {ms}ms {:?} {refused:?}", v.receipt());
     certified
-}
-
-/// The half cube, and a block beside its cut whose underside is `up` ε over
-/// the plane of the top at every member, and whose near corner slides from
-/// `lo` to `hi` (its `x`, where the cut stands at 0.5).
-fn slid_beside(up: f64, (lo, hi): (f64, f64)) -> Recorder {
-    let mut r = Recorder::new();
-    let half = LoopProgram::polygon(vec![(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)]).unwrap();
-    let half = solid(&mut r, half, 1.0, [0.0; 3], None);
-    let eps = Band::linear(Tol::witness()).unwrap().zero();
-    let x = slides(&mut r, (lo - 1.0, hi - 1.0), 1.0);
-    let foot = len(1.0 + up * eps);
-    let block = LoopProgram::polygon_expr([
-        [x.clone(), foot.clone()],
-        [len(0.95), foot],
-        [len(0.95), len(2.0)],
-        [x, len(2.0)],
-    ]);
-    // Turned a quarter about `x`, its extrusion runs to -y: from 0.7 to 0.5.
-    let block = solid(&mut r, block, 0.2, [0.0, 0.7, 0.0], Some(4));
-    fused(&mut r, [half, block], false);
-    r
 }
 
 #[test]
@@ -376,5 +467,43 @@ fn probe_where_the_block_stands() {
         ] {
             certified_of(&format!("place {what} {heights:?}"), &beside_at(outline, at, heights), 8);
         }
+    }
+}
+
+/// A cube, and a block hovering `up` ε over its top whose near end slides
+/// from `lo` to `hi`, its far end at `far`, over `y`: clear at no member.
+fn hovering(outline: &[(f64, f64)], up: f64, (lo, hi): (f64, f64), far: f64, y: (f64, f64)) -> Recorder {
+    let mut r = Recorder::new();
+    let low = solid(&mut r, LoopProgram::polygon(outline.to_vec()).unwrap(), 1.0, [0.0; 3], None);
+    let eps = Band::linear(Tol::witness()).unwrap().zero();
+    let x = slides(&mut r, (lo - 1.0, hi - 1.0), 1.0);
+    let foot = len(1.0 + up * eps);
+    let block = LoopProgram::polygon_expr([
+        [x.clone(), foot.clone()],
+        [len(far), foot],
+        [len(far), len(2.0)],
+        [x, len(2.0)],
+    ]);
+    let block = solid(&mut r, block, y.1 - y.0, [0.0, y.1, 0.0], Some(4));
+    fused(&mut r, [low, block], false);
+    r
+}
+
+/// Boxes of which no part is clear: each split of one is spent for nothing.
+#[test]
+fn probe_splits_spent_for_nothing() {
+    let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+    let e = Band::linear(Tol::witness()).unwrap().zero();
+    for (what, outline, range, far, y) in [
+        ("over, off the middle", &square[..], (0.2, 0.4), 0.7, (0.1, 0.3)),
+        ("over, through the middle", &square[..], (0.2, 0.4), 0.7, (0.4, 0.6)),
+        ("over, through the middle off a cut", &square[..], (0.2, 0.37), 0.7, (0.4, 0.6)),
+        ("over, near the middle", &square[..], (0.2, 0.4), 0.7, (0.4, 0.6001)),
+        ("half, lapping the cut", &HALF[..], (0.3, 0.5), 0.95, (0.5, 0.7)),
+        ("half, within the pads of the cut", &HALF[..], (0.5 + 10.0 * e, 0.5 + 30.0 * e), 0.95, (0.5, 0.7)),
+        ("notch", &NOTCHED[..], (0.45, 0.6), 0.8, (0.45, 0.8)),
+        ("half, partly clear", &HALF[..], (0.3, 0.8), 0.95, (0.5, 0.7)),
+    ] {
+        certified_of(&format!("spent: {what}"), &hovering(outline, 5.0, range, far, y), 7);
     }
 }

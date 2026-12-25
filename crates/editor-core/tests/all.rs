@@ -121,12 +121,14 @@ mod a_rerun_asks_again_only_what_changed;
 mod a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided;
 #[path = "a_run_over_a_memo_is_the_run_from_nothing.rs"]
 mod a_run_over_a_memo_is_the_run_from_nothing;
+#[path = "a_side_read_past_an_edge_in_band_certifies_interval.rs"]
+mod a_side_read_past_an_edge_in_band_certifies_interval;
 #[path = "a_symbolic_nodes_key_is_its_expression_and_its_number.rs"]
 mod a_symbolic_nodes_key_is_its_expression_and_its_number;
 #[path = "a_tilted_cut_is_read_through_the_door_interval.rs"]
 mod a_tilted_cut_is_read_through_the_door_interval;
-#[path = "a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip.rs"]
-mod a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip;
+#[path = "a_tilted_cut_with_a_pocket_parts_nowhere.rs"]
+mod a_tilted_cut_with_a_pocket_parts_nowhere;
 #[path = "a_turned_discs_union_refuses_on_the_widened_copy.rs"]
 mod a_turned_discs_union_refuses_on_the_widened_copy;
 #[path = "a_zero_width_replay_of_the_slowest_witnesses_records_alike_interval.rs"]
@@ -137,6 +139,8 @@ mod a_zero_width_replay_records_alike_with_the_read_door_open_or_shut_interval;
 mod aligned_overlap_quiets;
 #[path = "an_evaluation_reports_the_factor_it_needed.rs"]
 mod an_evaluation_reports_the_factor_it_needed;
+#[path = "an_operation_belongs_to_what_it_reads.rs"]
+mod an_operation_belongs_to_what_it_reads;
 #[path = "asm1_identity_pins.rs"]
 mod asm1_identity_pins;
 #[path = "asm2a_instantiate.rs"]
@@ -341,6 +345,8 @@ mod fillet_step_walk;
 mod fix_loop_polygon_expr;
 #[path = "fix_pattern_mate_crossing.rs"]
 mod fix_pattern_mate_crossing;
+#[path = "flag_and_pivot_mates.rs"]
+mod flag_and_pivot_mates;
 #[path = "fork7_shared_is_named.rs"]
 mod fork7_shared_is_named;
 #[path = "g_family_of_booleans.rs"]
@@ -395,6 +401,10 @@ mod review_10171;
 mod review_10194;
 #[path = "review_10277_b_scenes.rs"]
 mod review_10277_b_scenes;
+#[path = "review_10503_members.rs"]
+mod review_10503_members;
+#[path = "review_10503_poses_interval.rs"]
+mod review_10503_poses_interval;
 #[path = "review_10874.rs"]
 mod review_10874;
 #[path = "review_10879.rs"]
@@ -431,6 +441,8 @@ mod a_body_cut_twice_certifies_over_its_box;
 mod a_boxed_rectangle_certifies_over_its_box;
 #[path = "a_pipe_unions_with_its_elbow.rs"]
 mod a_pipe_unions_with_its_elbow;
+#[path = "a_placements_pole_is_read_at_its_shortest_arm_interval.rs"]
+mod a_placements_pole_is_read_at_its_shortest_arm_interval;
 #[path = "a_point_read_by_its_rays_over_a_box_interval.rs"]
 mod a_point_read_by_its_rays_over_a_box_interval;
 #[path = "a_taken_slab_over_a_box_is_never_refused_as_a_flip.rs"]
@@ -986,6 +998,10 @@ mod a_range_stated_is_a_range_that_builds;
 mod a_refusals_record_is_its_own_sizes;
 #[path = "a_revolve_turns_about_a_line_of_its_profile.rs"]
 mod a_revolve_turns_about_a_line_of_its_profile;
+#[path = "a_ring_through_a_wall_unites_and_names.rs"]
+mod a_ring_through_a_wall_unites_and_names;
+#[path = "a_sketch_whose_walls_draw_level_certifies_over_a_box.rs"]
+mod a_sketch_whose_walls_draw_level_certifies_over_a_box;
 #[path = "a_space_other_than_the_world_is_checked.rs"]
 mod a_space_other_than_the_world_is_checked;
 #[path = "a_stated_bound_is_a_size_that_builds.rs"]
@@ -1189,7 +1205,13 @@ mod crossing_review_a;
 
 #[path = "a_block_clear_of_a_cube_certifies_whole.rs"]
 mod a_block_clear_of_a_cube_certifies_whole;
+#[path = "a_boolean_over_a_wide_box_leaves_its_nominals_record_interval.rs"]
+mod a_boolean_over_a_wide_box_leaves_its_nominals_record_interval;
+#[path = "a_corpus_variable_moved_alone_certifies_interval.rs"]
+mod a_corpus_variable_moved_alone_certifies_interval;
 #[path = "review_10701_b.rs"]
 mod review_10701_b;
 #[path = "review_10701_b_time.rs"]
 mod review_10701_b_time;
+#[path = "two_bodies_on_one_plane_that_never_touch_are_never_glued.rs"]
+mod two_bodies_on_one_plane_that_never_touch_are_never_glued;

@@ -1253,6 +1253,7 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
         NodeErrorKind::PoseDegenerate { construction } => Some(match construction {
             pncad::document::pose::PoseConstruction::Through => "through",
             pncad::document::pose::PoseConstruction::Meet => "meet",
+            pncad::document::pose::PoseConstruction::Cut => "cut",
             pncad::document::pose::PoseConstruction::Chart => "chart",
             pncad::document::pose::PoseConstruction::FaceChartBackwards { .. } => {
                 "face_chart_backwards"
@@ -1562,7 +1563,7 @@ pub fn revolve_error_tag(err: &RevolveError) -> &'static str {
         RevolveError::VertexCrossesAxis { .. } => "vertex_crosses_axis",
         RevolveError::SliverRadius { .. } => "sliver_radius",
         RevolveError::WallRadius { .. } => "wall_radius",
-        RevolveError::WallHalfAngle { .. } => "wall_half_angle",
+        RevolveError::WallSlope { .. } => "wall_slope",
         RevolveError::WallInvariant { .. } => "wall_invariant",
         RevolveError::ArcCrossesAxis { .. } => "arc_crosses_axis",
         RevolveError::SliverAxisClearance { .. } => "sliver_axis_clearance",
@@ -2134,7 +2135,6 @@ pub fn naming_error_tag(err: &NamingError) -> &'static str {
         NamingError::SeamVertexPartners { .. } => "seam_vertex_partners",
         NamingError::ChordOffRim { .. } => "chord_off_rim",
         NamingError::MemberEdgeTied { .. } => "member_edge_tied",
-        NamingError::ClosedCarrierUnread { .. } => "closed_carrier_unread",
         NamingError::CarrierUnplaced { .. } => "carrier_unplaced",
         NamingError::PartnerUnread { .. } => "partner_unread",
         NamingError::SharedRim { found, .. } => rim_share_tag(found),
@@ -2355,6 +2355,7 @@ pub fn no_chart_why_tag(why: NoChartWhy) -> &'static str {
         NoChartWhy::SlideTurnsABall => "slide_turns_a_ball",
         NoChartWhy::SlidesDoNotSpan { .. } => "slides_do_not_span",
         NoChartWhy::ReadSlidesDoNotSpan => "read_slides_do_not_span",
+        NoChartWhy::NoCarriedAxis => "no_carried_axis",
     }
 }
 
@@ -3207,7 +3208,8 @@ pub fn hit_test_error_tag(err: &HitTestError) -> &'static str {
 }
 
 /// The stable tag for a node's standing, under the ladder's own words:
-/// `node_not_evaluated`, `node_failed`, `node_poisoned`.
+/// `node_not_evaluated`, `node_failed`, `node_poisoned`,
+/// `node_members`.
 ///
 /// The one spelling the hit test, the pick index, the name lookup and
 /// the read-back doors answer with, so a caller that branches on a
@@ -3244,7 +3246,7 @@ pub fn name_lookup_error_tag(err: &NameLookupError) -> &'static str {
 
 /// The stable tag for a pick-index build refusal.
 ///
-/// Three arms FORWARD rather than wrap, the
+/// Two arms FORWARD rather than wrap, the
 /// [`interrogate_error_tag`] convention: the
 /// standing arrives under [`node_standing_tag`]'s words, and a
 /// tessellation refusal arrives under the tessellator's own tag,
@@ -3928,6 +3930,10 @@ pub fn pose_read_fault_tag(fault: &pncad::document::pose::PoseReadFault) -> &'st
         F::NotPlanar { .. } => "not_planar",
         F::NoAxis { .. } => "no_axis",
         F::NoCentre { .. } => "no_centre",
+        F::NoPivot { .. } => "no_pivot",
+        F::NotStraight { .. } => "not_straight",
+        F::NotOfTheFace { .. } => "not_of_the_face",
+        F::BothSides => "both_sides",
         F::Readback { .. } => "readback",
     }
 }

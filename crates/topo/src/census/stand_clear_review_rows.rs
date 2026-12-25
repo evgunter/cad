@@ -55,6 +55,8 @@ struct Pose {
     height: [f64; 3],
     /// How far the height slides, in ε, over a box.
     slide: (f64, f64),
+    /// The slide is across, along `x`, and not of the height.
+    across: bool,
 }
 
 const LOWERS: [&[(f64, f64)]; 4] = [
@@ -124,7 +126,10 @@ fn pose(r: &mut Rng) -> Pose {
         _ => [signed(r), signed(r), signed(r)],
     };
     let wide = AT[1 + r.pick(12)];
+    let across = r.pick(2) == 0;
+    let wide = if across && r.pick(2) == 0 { 5e7 } else { wide };
     Pose {
+        across,
         lower,
         upper,
         aligned: r.pick(2) == 0,
@@ -151,6 +156,7 @@ fn build<T: crate::props::AtRestPolicy>(p: &Pose, slid: T) -> Body<T> {
         (body, 1.0)
     };
     let [h, hx, hy] = p.height;
+    let (slid, dx) = if p.across { (T::zero(), slid) } else { (slid, T::zero()) };
     let near = if p.aligned { 1.0 } else { 0.0 };
     let far = if p.aligned { top - 0.7 } else { top + 1.0 };
     prism_ops(
@@ -159,7 +165,7 @@ fn build<T: crate::props::AtRestPolicy>(p: &Pose, slid: T) -> Body<T> {
         (0.0, 1.0),
         |x, y, z| {
             let foot = at(top) + at((h + hx * x + hy * y) * EPS) + slid;
-            Point3::new(at(x), at(y), if z == near { foot } else { at(far) })
+            Point3::new(at(x) + dx, at(y), if z == near { foot } else { at(far) })
         },
         FaceGeometry::Certified,
         tol,
@@ -282,6 +288,7 @@ fn name(one: &DoorOne) -> &'static str {
         DoorOne::One { .. } => "opposed",
         DoorOne::Undecided(_) => "undecided",
         DoorOne::Neither => "neither",
+        DoorOne::Clear => "clear",
         DoorOne::Unread => "unread",
     }
 }
@@ -301,7 +308,7 @@ fn reads<T: crate::props::AtRestPolicy>(
             let mut balls = FaceBalls::of(body, band());
             let (own, had) = k_stats::detached(|| door_one_read(&mut balls, x, y));
             let mut balls = FaceBalls::of(body, band());
-            let (door, left) = k_stats::detached(|| door_one(&mut balls, &geo, x, y));
+            let (door, left) = k_stats::detached(|| door_one(&mut balls, &geo, (x, y), || planar_face(&geo, x).zip(planar_face(&geo, y))));
             let kept = format!("{:?}", had.recorded()) == format!("{:?}", left.recorded());
             out.insert(
                 (i, j),
@@ -353,11 +360,189 @@ struct Tally {
     moved: usize,
     named_at_member: usize,
     silent: usize,
+    old_new: usize,
+    old_new_moved: usize,
+    /// Boxes on which the proof asks for a split though Door 1 is final.
+    asks: usize,
+    /// Of those, the ones of which no part to depth 7 is clear, and the most splits one took.
+    for_nothing: usize,
+    most: usize,
+    splits: Vec<usize>,
     /// Open pairs left open though more than 60 ε apart.
     missed: usize,
     missed_by_lower: [usize; 5],
     far: Vec<String>,
     said: Vec<String>,
+}
+
+/// The drive's walk for one pair: a box is split where the first escalation
+/// that its reading leaves is not final.
+fn walk(p: &Pose, (i, j): (usize, usize), (lo, hi): (f64, f64), left: usize, splits: &mut usize, closed: &mut usize) {
+    let budget = SymBudget { max_terms: 4096, max_degree: 128 };
+    let (name, last) = geom_core::sym::with_session(budget, || {
+        let slid = Sym::param_over(ParamSymbol::new(1), Interval::from_bounds(lo, hi), lo, hi);
+        let body = build(p, slid);
+        let geo = snapshot(&body);
+        let (x, y) = (geo.faces[i].key, geo.faces[j].key);
+        let mut balls = FaceBalls::of(&body, band());
+        let planar = || planar_face(&geo, x).zip(planar_face(&geo, y));
+        let (one, log) = k_stats::detached(|| door_one(&mut balls, &geo, (x, y), planar));
+        let last = log.recorded().escalations.first().is_none_or(|e| e.source.terminal_sliver);
+        (name(&one), last)
+    })
+    .0;
+    if name != "undecided" {
+        *closed += 1;
+    } else if !last && left > 0 {
+        *splits += 1;
+        let mid = 0.5 * (lo + hi);
+        walk(p, (i, j), (lo, mid), left - 1, splits, closed);
+        walk(p, (i, j), (mid, hi), left - 1, splits, closed);
+    }
+}
+
+/// `thin_overlap` and `opposed_sink` as they stood at 4fa0f720f6, beside
+/// what they are, over every pair whose coincidence is undecided.
+fn old_and_new(body: &Body<f64>, t: &mut Tally) {
+    let geo = snapshot(body);
+    for (i, a) in geo.faces.iter().enumerate() {
+        for b in geo.faces.iter().skip(i + 1) {
+            if body.solid_of_face(a.key) == body.solid_of_face(b.key) {
+                continue;
+            }
+            for (a, b) in [(a, b), (b, a)] {
+                let mut balls = FaceBalls::of(body, band());
+                let DoorOne::Undecided(err) = door_one_read(&mut balls, a.key, b.key) else {
+                    continue;
+                };
+                let diag = err.reported();
+                let was = k_stats::detached(|| {
+                    (old::thin_overlap(&geo, a, b, band()), old::opposed_sink(body, &geo, (a, b), &diag, band()))
+                });
+                let is = k_stats::detached(|| {
+                    (thin_overlap(&geo, a, b, band()), opposed_sink(body, &geo, (a, b), &diag, band()))
+                });
+                t.old_new += 1;
+                if was.0 != is.0 || was.1.recorded() != is.1.recorded() {
+                    t.old_new_moved += 1;
+                    t.said.push(format!("old {:?} new {:?}", was.0, is.0));
+                }
+            }
+        }
+    }
+}
+mod old {
+    use super::*;
+fn thin_overlap<T: Decide>(geo: &Geo<T>, fa: &FaceGeo<T>, fb: &FaceGeo<T>, band: Band) -> bool {
+    if !(fa.polygon && fb.polygon) {
+        return false;
+    }
+    let points = |f: &FaceGeo<T>| -> Option<Vec<Point3<T>>> {
+        f.boundary
+            .iter()
+            .map(|v| geo.vmap.get(v).copied())
+            .collect()
+    };
+    let (Some(pa), Some(pb)) = (points(fa), points(fb)) else {
+        return false;
+    };
+    let span = |pts: &[Point3<T>], d: Vec3<T>| {
+        let along = pts
+            .iter()
+            .map(|&p| Point3::new((p - fa.origin).dot(d), T::zero(), T::zero()));
+        point_hull(along).map(|(lo, hi)| (lo.x, hi.x))
+    };
+    geo.sides_of(fa.key).chain(geo.sides_of(fb.key)).any(|e| {
+        let d = fa.normal.cross(e.dir.get()).normalize();
+        let (Some((la, ha)), Some((lb, hb))) = (span(&pa, d), span(&pb, d)) else {
+            return false;
+        };
+        matches!(
+            geom_core::k_stats::decide_reported(
+                CensusRead::UnreadSlab,
+                Margin::of(ha.min(hb) - la.max(lb)),
+                band
+            ),
+            Ok(geom_core::Decided {
+                sign: Sign::Negative | Sign::Zero,
+                ..
+            })
+        )
+    })
+}
+
+fn opposed_sink<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    geo: &Geo<T>,
+    (fa, fb): (&FaceGeo<T>, &FaceGeo<T>),
+    door_one: &Indeterminate,
+    band: Band,
+) -> Sink {
+    use geom_core::k_stats::{AttemptEnd, Ended};
+    let deepest = |x: &FaceGeo<T>, y: &FaceGeo<T>| -> Option<T> {
+        let n = crate::face_normal::face_outward_normal(body, y.key)?.vec();
+        let mut depths = x
+            .boundary
+            .iter()
+            .map(|v| geo.vmap.get(v).map(|&p| -(p - y.origin).dot(n)));
+        let first = depths.next()??;
+        depths.try_fold(first, |deepest, depth| Some(deepest.max(depth?)))
+    };
+    let faces: Vec<T> = [(fa, fb), (fb, fa)]
+        .into_iter()
+        .filter(|(x, _)| x.polygon)
+        .filter_map(|(x, y)| deepest(x, y))
+        .collect();
+    if faces.is_empty() {
+        return if door_one.edge_reach().inside() {
+            Sink::Shallow
+        } else {
+            Sink::Spread
+        };
+    }
+    let attempt = |depth: T| -> Result<Sign, Ended<Sink>> {
+        let decided = geom_core::k_stats::decide_reported(
+            CensusRead::OpposedSinkCorner,
+            Margin::of(depth),
+            band,
+        )
+        .map_err(|diag| Ended {
+            report: if diag.source().edge_reach().above {
+                Sink::Spread
+            } else {
+                Sink::Shallow
+            },
+            ending: AttemptEnd::Undecided(diag.erased()),
+        })?;
+        match decided.sign {
+            Sign::Positive => Err(Ended {
+                ending: AttemptEnd::Unread,
+                report: Sink::Past,
+            }),
+            sign @ (Sign::Zero | Sign::Negative) => Ok(sign),
+        }
+    };
+    let read = geom_core::k_stats::read_in_turn(CensusRead::OpposedSink, faces, |depth| {
+        Ok::<_, core::convert::Infallible>(attempt(depth))
+    });
+    let unanswered = match read {
+        Ok(Ok(_)) => return Sink::Shallow,
+        Ok(Err(unanswered)) => unanswered,
+        Err(never) => match never {},
+    };
+    // reader_door: refusal — the pair's one finding (`unread_finding`), whose words the reports choose; no answer is read off them
+    let reports: Vec<Sink> = unanswered
+        .into_attempts()
+        .into_iter()
+        .map(|(_, r)| r)
+        .collect();
+    if reports.contains(&Sink::Shallow) {
+        Sink::Shallow
+    } else {
+        reports.first().copied().unwrap_or(Sink::Spread)
+    }
+}
+
 }
 
 fn hunt(seed: u64, n: usize) -> Tally {
@@ -388,7 +573,7 @@ fn hunt(seed: u64, n: usize) -> Tally {
                 t.order += 1;
                 t.said.push(format!("order f64 {} {} {p:?}", read.door, two[&(i, j)].door));
             }
-            if open && read.door == "neither" {
+            if open && read.door == "clear" {
                 t.clear += 1;
                 t.least = t.least.min(d);
                 if d < 9.0 || !read.left.verdicts.is_empty() || !read.left.escalations.is_empty() {
@@ -405,6 +590,7 @@ fn hunt(seed: u64, n: usize) -> Tally {
                 }
             }
         }
+        old_and_new(&body, &mut t);
         if touching && findings(&body) == 0 {
             t.silent += 1;
             t.said.push(format!("touching and silent {p:?}"));
@@ -429,7 +615,7 @@ fn hunt(seed: u64, n: usize) -> Tally {
         for (&at, read) in &one {
             if matches!(read.own, "undecided" | "unread") {
                 t.box_open += 1;
-                if read.door == "neither" {
+                if read.door == "clear" {
                     t.box_clear += 1;
                     cleared.push(at);
                 }
@@ -439,6 +625,22 @@ fn hunt(seed: u64, n: usize) -> Tally {
             {
                 t.order_box += 1;
                 t.said.push(format!("order box {} {} {p:?}", read.door, two[&at].door));
+            }
+        }
+        for (&at, read) in &one {
+            let final_of = |l: &Recorded| l.escalations.first().is_some_and(|e| e.source.terminal_sliver);
+            if read.own == "undecided" && read.door == "undecided" && !read.kept && !final_of(&read.left) {
+                t.asks += 1;
+                let (mut splits, mut closed) = (0, 0);
+                walk(&p, at, (lo, hi), 7, &mut splits, &mut closed);
+                t.splits.push(splits);
+                if closed == 0 {
+                    t.for_nothing += 1;
+                    if splits > t.most {
+                        t.most = splits;
+                        t.far.push(format!("ASKS {splits} {at:?} {p:?}"));
+                    }
+                }
             }
         }
         if cleared.is_empty() {
@@ -540,7 +742,7 @@ fn price<T: Decide + crate::props::AtRestPolicy + Bounds>(what: &str, n: usize, 
     let clock = std::time::Instant::now();
     let mut balls = FaceBalls::of_a_search(&body, band());
     for &(a, b) in &pairs {
-        clear += usize::from(matches!(door_one(&mut balls, &geo, a, b), DoorOne::Neither));
+        clear += usize::from(matches!(door_one(&mut balls, &geo, (a, b), || planar_face(&geo, a).zip(planar_face(&geo, b))), DoorOne::Neither | DoorOne::Clear));
     }
     let door = clock.elapsed().as_secs_f64();
     let clock = std::time::Instant::now();

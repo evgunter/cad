@@ -13,10 +13,14 @@
 #     least of theirs.
 #   the end's order: the same of the form with its zero at the end taken
 #     out; a positive sign.
-#   the edge on its plane, and an arc rim's row on it (one site): the
-#     greatest magnitude of the height over the least weight, bounded from
-#     above; a zero.
+#   the edge on its plane: the greatest magnitude of its height over the
+#     least weight, bounded from above; a zero.
 crates/geom-brep/src/contact.rs 5
 # reach.rs: a `Levered` its caller made with `first_hull_bound`, at the
 # lever; the bound is the caller's, registered there.
 crates/geom-brep/src/reach.rs 1
+# region.rs, only ever sparing a path a crossing:
+#   an edge apart from a leg (`past_twice_the_band`): the least distance of
+#     the edge's cover, or of its whole circle, from the leg, so bounded from
+#     below; a positive sign past twice the band. A zero says nothing.
+crates/topo/src/region.rs 1

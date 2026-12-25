@@ -35,6 +35,11 @@ Readings, not checked by a run:
   before PR 10397.
 - An end on the closed carrier's seam matches the domain's low end first,
   whichever end of the edge it is.
+  So a rim that crosses no seam refuses too (read 2026-12-25, not run): a
+  whole closed wall whose cap rim is split at the seam and at one other
+  vertex. The edge that ends on the seam is carried on the whole closed row
+  (`level_iso`, or `cap_row` for a rational one), both its ends read, its
+  end at the row's start, and `params` refuses it as running back.
 - `knot_split` reads a loop that crosses a closed wall's seam as changing
   side away from the line. Its own list of refusals
   (`the-c0-knot-split-residue-after-placement`) has that reason for a loop

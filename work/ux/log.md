@@ -5020,3 +5020,67 @@ orchestrator).
   gate. The second reviewer hung it by the schedule, where the comment said that
   it could not happen. Derive outside the lock, and let two first readers each
   run it.
+
+**2026-12-25 07:12Z. An operation belongs to what it reads, and not to the run that asked
+for it** (PR 10917, two full reviews, the fixes read by the orchestrator).
+
+- **What to keep was first a weight, and is now a count of states.** Both
+  reviews broke the weight: a copy shares its body and weighs nothing, and most
+  of a boolean's result is its decision log. A rule that counts what a person
+  can go back to (the last three committed states, and one version more of each
+  node) needs no scale to be right.
+- **A stop has two meanings.** A run given up for a newer one still places the
+  body that it was working out, since the window draws it. A run that a person
+  cancels works out nothing more. One token said both, and Cancel did not cancel
+  in the commonest document.
+- **What needs no work goes before what does**, a stop or a budget
+  notwithstanding, so an edit never makes an untouched body wait.
+- **An equal key is not the whole question.** The build of a part, a refusal's
+  allowance, the members of a family and a part that was not found are held
+  beside the result. Main had two bugs of that kind: a panic, and an assembly
+  built for good without the part that its folder had since gained.
+- **What a caller is told under a lock, it answers under that lock.** A cancel
+  from inside the telling hung the run. The next lane's test double found it.
+- **A private gate chased main for four hours.** Ten merges an hour outrun it.
+  From now on a lane pushes what compiles, and the full check runs once, on the
+  head that lands.
+
+## 2026-12-25 09:14Z: what three landings left red in the source censuses
+
+The nightly at `977a256b55` read red in three censuses of `test-utils`, which
+are slow rows and so in no PR's gate. Three of the six places were this
+program's (PR 10701 and PR 10755: a hand-written `Debug` that reads its
+struct field by field), and nobody held any of them, so all six are mended
+here. The nightly's other reds in editor-core each have a row already.
+
+- **A landing on local evidence runs `test-utils` whole.** It takes half a
+  minute, and it reads the source of every crate.
+- **It runs `scripts/doc-gate.sh --workspace-pass` too.** PR 10917 landed with a
+  doc link that rustdoc cannot resolve; PR 11055 mended it within the hour.
+
+**2026-12-25 11:59Z. An act that was tried is pressed for nothing** (PR 11044, one full
+review, the fixes read by the orchestrator).
+
+- **Whose a result is decides how long it stays, and not a number.** The first
+  version kept the last four trials. A window with eight offers let go of the
+  first, and four typed drafts let go of all of them. Now an offer holds what its
+  trial used and lets go with it, and the store counts nothing.
+- **A run that a window waits for never queues behind one that nobody waits
+  for.** The first version let one trial at a time work at a node, so a press
+  stood still for three seconds behind another act's trial.
+- **What is offered is not what is tried.** The first body listed acts that the
+  window only checks. A row that forces each act through a trial shows that its
+  press would be served, and not that the window tries it.
+- **A row that fails at some seeds costs each landing an answer**: the corpus row
+  of `certify_reads_review` was red in this one and in the one before, and on
+  main at both seeds. The lane looks for its cause next (`work/green/a-fillets-refusal-carries-its-search-in-some-runs-and-not-others.md`).
+
+**2026-12-25 13:16Z. The certify corpus row compared two questions** (PR 11111,
+tests and comments, read by the orchestrator).
+
+- **A row that fails at some seeds had one cause that never varied.** The door
+  asks no refused blend for a size that builds, and the row's run from nothing
+  did. The seed decided only whether an edit made a blend too big. Two programs
+  had a row on it, and three landings answered for it, before anyone ran a
+  recorded seed with one option changed. **A red at a random seed is given to
+  whoever knows the code at its second sighting.**
