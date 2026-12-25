@@ -11,3 +11,4 @@ Exact versions and tokens are added when the reports arrive.
 A, first report: harness 223,648 tokens, 444 s. By message: {'claude-opus-5-6'} {'input_tokens': 28, 'cache_creation_input_tokens': 170117, 'cache_read_input_tokens': 1822637, 'output_tokens': 34237} 2026-12-25T20:23:00.368Z 2026-12-25T20:32:20.794Z
 
 B, first report: by message: {'claude-opus-5-6'} {'input_tokens': 30, 'cache_creation_input_tokens': 225158, 'cache_read_input_tokens': 2232275, 'output_tokens': 42788} 2026-12-25T20:23:00.368Z 2026-12-25T20:33:36.900Z
+B, first report: harness 278,677 tokens, 520 s.
