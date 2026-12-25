@@ -15,7 +15,7 @@ use super::carrier_distance::{Leaves, departure};
 use super::{CrossRefusal, Crossings, cross};
 use crate::curve_pair::{Span, SpanEnd};
 use crate::half_angle::{
-    Fourth, Local, LocalJet, ReadPast, Refused, SubdivisionFrame, Terms, certified_subdivision_past,
+    Fourth, Local, LocalJet, ReadPast, SubdivisionFrame, Terms, certified_subdivision_past,
 };
 use crate::roots::{RootRefusal, Unsettled};
 
@@ -244,9 +244,8 @@ fn touching(
     );
     let log = log.finish();
     let held = |walk: ReadPast<f64>| {
-        let parts = walk.refused.into_iter().map(Refused::parts);
-        parts
-            .map(|(_, why, _, open)| (why, open.undecided()))
+        let held = walk.refused.into_iter();
+        held.map(|piece| (piece.why, piece.left().undecided()))
             .collect()
     };
     (got.map(held), log)

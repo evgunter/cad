@@ -12,7 +12,7 @@
 use core::f64::consts::{PI, TAU};
 
 use geom::{Curve3, StoresFoot, Surface};
-use geom_brep::curve_pair::Span;
+use geom_brep::curve_pair::{Span, SpanEnd};
 use geom_core::{Band, Interval, Point3, Real, Size, Tol, Vec3};
 use test_utils::fuzz::Rng;
 
@@ -548,177 +548,174 @@ fn a_closed_box_of_two_conics_answers_as_its_members() {
     }
 }
 
-/// **A circle that leaves a surface from a point where it touches it**: `p` the
-/// point, `w` the surface's outward normal there, `t` the circle's tangent, `q`
-/// the unit way from `p` to the circle's centre, square to `t`, and `a` its
-/// radius. `far` is the parameter its span runs to.
-#[derive(Clone, Copy, Debug)]
-struct Leaving {
-    kind: usize,
-    r: f64,
-    small: f64,
-    p: Vec3<f64>,
-    w: Vec3<f64>,
-    t: Vec3<f64>,
-    q: Vec3<f64>,
-    a: f64,
-    far: f64,
-    /// Whether the box turns the circle about its diameter through `p`, or
-    /// moves the surface's radius.
-    turns: bool,
+/// The side that a conic leaves a face to, from an end of its span.
+fn leaves<T: geom_brep::ScalarLanes + StoresFoot>(
+    k: &Arc,
+    f: &Face,
+    m: Moves,
+    from: SpanEnd,
+    d: T,
+) -> Read {
+    let (c, s) = (arc(k, m, d), face::<T>(f));
+    leaves_from(&c, &s, k.span, from)
 }
 
-impl Leaving {
-    /// The sphere, wall or torus about the origin and `z`, with the circle.
-    fn draw(r: &mut Rng, case: usize) -> Self {
-        let (kind, turns) = (case % 3, r.unit() < 0.5);
-        let (big, z) = (r.log_uniform(0.1, 10.0), Vec3::new(0.0, 0.0, 1.0));
-        let small = big * r.range(0.1, 0.8);
-        let x = Vec3::new(1.0, 0.0, 0.0);
-        let psi = r.range(-PI, PI);
-        let (p, w) = match kind {
-            0 | 1 => (x * big, x),
-            _ => {
-                let w = x * psi.cos() + z * psi.sin();
-                (x * big + w * small, w)
-            }
-        };
-        let (t1, t2) = w.orthonormal_basis();
-        let turn = r.range(-PI, PI);
-        let t = t1 * turn.cos() + t2 * turn.sin();
-        let lean = r.range(-PI, PI);
-        Self {
-            kind,
-            r: big,
-            small,
-            p,
-            w,
-            t,
-            q: w * lean.cos() + w.cross(t) * lean.sin(),
-            a: r.log_uniform(0.05, 5.0),
-            far: r.range(0.2, 2.5),
-            turns,
-        }
-    }
+/// The side that `c` leaves `s` to from an end of `span`.
+fn leaves_from<T: geom_brep::ScalarLanes>(
+    c: &Curve3<T>,
+    s: &Surface<T>,
+    span: (f64, f64),
+    from: SpanEnd,
+) -> Read {
+    use geom_brep::curve_face::{CrossRead, carrier_distance::departure};
+    let span = Span::new(c, (T::from_f64(span.0), T::from_f64(span.1)));
+    recorded(
+        || match departure(CrossRead::Apart, &span, from, s, band()) {
+            Ok(side) => format!("{side:?}"),
+            Err(_) => "refused".to_owned(),
+        },
+    )
+}
 
-    /// The side that the circle leaves to, the box's parameter at `d`.
-    fn read<T: geom_brep::ScalarLanes + StoresFoot>(&self, d: T) -> Read {
-        use geom_brep::curve_face::carrier_distance::{DepartureRefusal, departure};
-        let k = T::from_f64;
-        let still = k(0.0);
-        let (turned, wider) = if self.turns { (d, still) } else { (still, d) };
-        let (s, c) = turned.sin_cos();
-        let tangent = lift::<T>(self.t) * c + lift::<T>(self.q.cross(self.t)) * s;
-        let u = lift::<T>(self.q) * k(-1.0);
-        let circle = Curve3::circle(
-            pt::<T>(self.p + self.q * self.a),
-            u.cross(tangent),
-            Size::fixture(k(self.a)),
-            u,
-        );
-        let frame = geom::Frame::new(
-            Point3::origin(),
-            lift::<T>(Vec3::new(0.0, 0.0, 1.0)),
-            lift::<T>(Vec3::new(1.0, 0.0, 0.0)),
-        );
-        let tol = Tol::witness();
-        let radius = geom::Radius::fixture(k(self.r) + wider, tol);
-        let surface = match self.kind {
-            0 => Surface::Sphere { frame, radius },
-            1 => Surface::Cylinder { frame, radius },
-            _ => Surface::Torus {
-                frame,
-                ring: geom::RingTorus::fixture(k(self.r) + wider, k(self.small), tol),
-            },
-        };
-        let span = Span::new(&circle, (still, k(self.far)));
-        let from = geom_brep::curve_pair::SpanEnd::Start;
-        recorded(|| {
-            let name = geom_brep::ConicQuadricRead::Disc;
-            match departure(name, &span, from, &surface, band()) {
-                Ok(side) => format!("{side:?}"),
-                Err(DepartureRefusal::InBand(None) | DepartureRefusal::Unread) => {
-                    "refused unread".to_owned()
-                }
-                Err(_) => "refused".to_owned(),
-            }
+/// **An end of the span moved to a place where the whole turn meets the face**,
+/// or beside it, and one span in seven a whole turn from there.
+fn snapped(r: &mut Rng, k: &mut Arc, f: &Face, m: Moves, d: f64) {
+    if r.unit() < 0.2 {
+        return;
+    }
+    let (c, s) = (arc(k, m, d), face::<f64>(f));
+    let turn = Span::new(&c, (-PI, PI));
+    let (found, windows) = match geom_brep::curve_face::cross(&turn, &s, band()) {
+        Ok(x) => (x.meetings, Vec::new()),
+        Err(x) => (x.found, x.windows),
+    };
+    let middles = windows.iter().map(|w| 0.5 * (w.window.0 + w.window.1));
+    let at: Vec<f64> = found
+        .iter()
+        .map(|q| q.place.value())
+        .chain(middles)
+        .collect();
+    if at.is_empty() {
+        return;
+    }
+    let e = band().zero() / k.a;
+    let off = match (r.unit() * 5.0) as usize {
+        0 | 1 => 0.0,
+        2 => r.range(-3.0, 3.0) * e,
+        3 => r.range(-30.0, 30.0) * e,
+        _ => r.range(-1.0, 1.0) * r.log_uniform(1e-7, 1e-2),
+    };
+    let t = off + at[(r.unit() * at.len() as f64) as usize % at.len()];
+    let len = if r.unit() < 0.15 {
+        TAU
+    } else {
+        r.range(0.05, 6.0)
+    };
+    k.span = if r.unit() < 0.5 {
+        (t, t + len)
+    } else {
+        (t - len, t)
+    };
+}
+
+/// The draw of `seed`, the departure from each end.
+fn departure_case(kind: usize, seed: u64) -> Option<String> {
+    let mut r = Rng::from_seed(seed);
+    let (mut k, f, m) = face_draw(&mut r, kind);
+    let held = held(&mut r, k.a.min(k.b.unwrap_or(k.a)));
+    snapped(&mut r, &mut k, &f, m, held.members[2]);
+    [SpanEnd::Start, SpanEnd::Stop]
+        .into_iter()
+        .find_map(|from| {
+            held.first_wrong(
+                |d| leaves(&k, &f, m, from, d),
+                |d| leaves(&k, &f, m, from, d),
+                |whole, one| whole.0 != one.0,
+            )
+            .map(|wrong| format!("from {from:?}: {wrong}"))
         })
-    }
-
-    /// A member of the box `[-h, h]` that leaves to another side than the box
-    /// answers, where the box leaves nothing open.
-    fn parted(&self, h: f64) -> Option<String> {
-        let whole = self.read(Interval::from_bounds(-h, h));
-        if !whole.2.is_empty() || whole.0.starts_with("refused") {
-            return None;
-        }
-        [-1.0, -0.5, -0.1, 0.0, 0.1, 0.5, 1.0].iter().find_map(|x| {
-            let one = self.read(x * h);
-            (one.0 != whole.0 && !one.0.starts_with("refused"))
-                .then(|| format!("{self:?}: box ±{h:e} {}, its member {x} {}", whole.0, one.0))
-        })
-    }
-
-    /// A circle of radius 0.5 in the wall's tangent plane at `(1, 0, 0.5)`.
-    fn in_the_tangent_plane(turns: bool) -> Self {
-        let (x, y, z) = (
-            Vec3::new(1.0, 0.0, 0.0),
-            Vec3::new(0.0, 1.0, 0.0),
-            Vec3::new(0.0, 0.0, 1.0),
-        );
-        Self {
-            kind: 1,
-            r: 1.0,
-            small: 0.5,
-            p: x + z * 0.5,
-            w: x,
-            t: y,
-            q: z * -1.0,
-            a: 0.5,
-            far: 1.0,
-            turns,
-        }
-    }
 }
 
-/// **A departure that steps over a window rests on it where a member may leave
-/// to the other side inside it.** The circle in the wall's tangent plane, turned
-/// about its diameter through the touch: half the box's members enter the wall
-/// first. Their dip is `h²/2` deep: past the band where the box is wide, and
-/// within its zero where it is narrow, where every member leaves outward. Red
-/// where a window stepped over leaves nothing whatever it holds, and where it
-/// rests though the circle keeps to one side in it.
-#[test]
-fn a_departure_rests_on_a_window_its_member_may_turn_in() {
-    let circle = Leaving::in_the_tangent_plane(true);
-    let zero = band().zero();
-    for h in [1e-3, 1e-2, (200.0 * zero).sqrt()] {
-        let (said, _, open) = circle.read(Interval::from_bounds(-h, h));
-        assert!(!open.is_empty(), "±{h:e} answers {said} with nothing open");
-    }
-    assert_eq!(circle.read(-1e-2).0, "Below", "a member enters first");
-    for h in [0.0, 1e-2 * zero.sqrt()] {
-        let whole = circle.read(Interval::from_bounds(-h, h));
-        assert_eq!((whole.0.as_str(), whole.2), ("Above", Vec::new()), "±{h:e}");
-        assert_eq!(circle.read(-h).0, "Above", "at {h:e}");
-    }
-}
-
-/// **A box that leaves nothing open leaves the surface to the side that each of
-/// its members does**, over circles drawn to touch a sphere, a wall or a torus,
-/// turned about the touch or the surface's radius moved.
+/// **A box that leaves nothing open leaves the face to the side that each of its
+/// members does**, from either end, where an end stands on a root or a touch,
+/// beside one, or on the seam of a whole turn. Red where a window stepped over
+/// leaves nothing, and where a closed edge's meeting is one end's alone.
 #[test]
 fn a_closed_boxs_departure_is_its_members() {
-    for turns in [true, false] {
-        for h in [1e-9, 1e-6, 1e-3, 1e-2] {
-            assert_eq!(Leaving::in_the_tangent_plane(turns).parted(h), None);
-        }
-    }
     let mut r = test_utils::fuzz::start("a_closed_box::departures");
     for case in 0..test_utils::fuzz::scaled(4 * DRAWS) {
-        let leaving = Leaving::draw(&mut r, case);
-        let h = r.log_uniform(1e-2 * band().zero(), 1e-2);
-        let parted = leaving.parted(h);
-        assert_eq!(parted, None, "{}", test_utils::fuzz::replay());
+        let seed = r.next_u64();
+        assert_eq!(
+            departure_case(case % 4, seed),
+            None,
+            "kind {}, draw {seed:#x}; {}",
+            case % 4,
+            test_utils::fuzz::replay()
+        );
+    }
+}
+
+/// The side that a circle leaves the wall of radius `1 + wider` about `z` to, from
+/// its parameter 0. Its radius is 0.5 and its centre `(1, 0, 0)`, in the plane
+/// `x = 1` turned by `turned` about its diameter along `z`. So it starts on the wall
+/// of radius 1 at every turn, and touches it there at none.
+fn beside_the_wall<T: geom_brep::ScalarLanes + StoresFoot>(turned: T, wider: T) -> Read {
+    let (k, o) = (T::from_f64, T::from_f64(0.0));
+    let (s, c) = turned.sin_cos();
+    let up = Vec3::new(o, o, k(1.0));
+    let circle = Curve3::circle(
+        Point3::new(k(1.0), o, o),
+        Vec3::new(o - c, s, o),
+        Size::fixture(k(0.5)),
+        up,
+    );
+    let wall = Surface::Cylinder {
+        frame: geom::Frame::new(Point3::origin(), up, Vec3::new(k(1.0), o, o)),
+        radius: geom::Radius::fixture(k(1.0) + wider, Tol::witness()),
+    };
+    leaves_from(&circle, &wall, (0.0, 1.0), SpanEnd::Start)
+}
+
+/// **A departure rests on the window it steps over, where a member may leave to
+/// the other side inside it.** The circle turned by `h` dips `h²/2` into the wall
+/// before it leaves outward.
+///
+/// - Turned either way by up to `√ε`, it dips half the band's zero. No member
+///   enters the wall, and the box answers and leaves nothing.
+/// - A twentieth past `√(2ε)`, a member dips past the zero, and the box is left
+///   open; and so it is where the members enter and answer so.
+///
+/// Red where a window stepped over leaves nothing whatever it holds, and where
+/// it rests though the circle keeps to one side in it.
+#[test]
+fn a_departure_rests_on_a_window_its_member_may_turn_in() {
+    let zero = band().zero();
+    let over = |h: f64| beside_the_wall(Interval::from_bounds(-h, h), Interval::from_f64(0.0));
+    for h in [0.0, 0.1 * zero.sqrt(), zero.sqrt()] {
+        let (said, _, open) = over(h);
+        assert_eq!((said.as_str(), open), ("Above", Vec::new()), "±{h:e}");
+        for d in [-h, 0.0, h] {
+            assert_eq!(beside_the_wall(d, 0.0).0, "Above", "at {d:e}");
+        }
+    }
+    for h in [1.05 * (2.0 * zero).sqrt(), 1e-2] {
+        let (said, _, open) = over(h);
+        assert!(!open.is_empty(), "±{h:e} answers {said} with nothing open");
+    }
+    assert_eq!(beside_the_wall(-1e-2, 0.0).0, "Below");
+    assert_eq!(beside_the_wall(1e-2, 0.0).0, "Above");
+}
+
+/// As above, the wall's radius moved: past the band a member starts inside the
+/// wall, or clear of it.
+#[test]
+fn a_departure_over_a_boxed_wall_is_left_open() {
+    for h in [1e3 * band().zero(), 1e-2] {
+        let wider = Interval::from_bounds(-h, h);
+        let (said, _, open) = beside_the_wall(Interval::from_f64(0.0), wider);
+        assert!(
+            said == "refused" || !open.is_empty(),
+            "±{h:e} answers {said} with nothing open"
+        );
     }
 }

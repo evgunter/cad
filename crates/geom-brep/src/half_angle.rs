@@ -744,11 +744,11 @@ pub struct ReadPast<T> {
     pub brackets: Vec<Bisected<T>>,
     /// The windows, each with what refused it and, where it is one
     /// root's slack about it, that root ([`Located`]).
-    pub refused: Vec<Refused<T>>,
+    pub refused: Vec<UnsettledPiece<T>>,
 }
 
 /// **What a refused window says beside why it was refused**, off the record.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 #[must_use = "a refused window holds what its piece left undecided"]
 pub(crate) struct Left {
     /// What the walk left undecided on the way to it.
@@ -761,6 +761,17 @@ pub(crate) struct Left {
 }
 
 impl Left {
+    /// A window, or a refusal, that says no more than its reason: what it left
+    /// undecided, if anything, is on the record.
+    pub(crate) fn on_the_record() -> Self {
+        Self::open(Wanting::default())
+    }
+
+    /// What a refusal rests on, and no side.
+    pub(crate) const fn open(open: Wanting) -> Self {
+        Self { open, side: None }
+    }
+
     /// One window over what two held: a side only where both keep to it.
     pub(crate) fn then(self, later: Self) -> Self {
         Self {
@@ -771,10 +782,7 @@ impl Left {
 
     /// The window with a meeting taken in: it keeps to no side.
     pub(crate) const fn crossed(self) -> Self {
-        Self {
-            open: self.open,
-            side: None,
-        }
+        Self::open(self.open)
     }
 
     /// The first reading that a refusal rests on, still off the record.
@@ -798,32 +806,23 @@ impl Left {
     }
 }
 
-/// **A window of [`ReadPast`]**: where its meetings lie, why the walk
-/// refused it, the root it holds where it is that root's slack, and what
-/// else it says, what the walk left undecided on the way to it among it
-/// ([`Left`]). The
-/// four come out together ([`Self::parts`]), so a reader that takes the
-/// window has what rests on it in hand.
+/// **A piece that the walk could not settle, as a window of [`ReadPast`]**:
+/// where its meetings lie, why the walk refused it, the root it holds where it
+/// is that root's slack, and what else it says ([`Left`]).
 #[derive(Clone, Debug)]
-#[must_use = "a refused window holds what its piece left undecided"]
-pub struct Refused<T> {
-    window: (T, T),
-    why: RootRefusal,
-    located: Option<Located<T>>,
+#[must_use = "an unsettled piece holds what the walk left undecided"]
+pub struct UnsettledPiece<T> {
+    pub(crate) window: (T, T),
+    pub(crate) why: RootRefusal,
+    pub(crate) located: Option<Located<T>>,
     left: Left,
 }
 
-impl<T: Copy> Refused<T> {
-    /// The window, why the walk refused it, the root it is the slack of,
-    /// and what a refusal on it rests on.
-    pub(crate) const fn parts(self) -> ((T, T), RootRefusal, Option<Located<T>>, Left) {
-        (self.window, self.why, self.located, self.left)
-    }
-
-    /// The window, for a row that reads nothing else of it.
-    #[cfg(test)]
-    pub(crate) const fn window(&self) -> (T, T) {
-        self.window
+impl<T> UnsettledPiece<T> {
+    /// What the window rests on, for its next holder.
+    #[must_use = "what a refusal on the window rests on"]
+    pub(crate) fn left(self) -> Left {
+        self.left
     }
 }
 
@@ -836,7 +835,7 @@ struct Walk<T> {
     roots: Vec<T>,
     brackets: Vec<Bisected<T>>,
     touches: Vec<Touch<T>>,
-    refused: Vec<Refused<T>>,
+    refused: Vec<UnsettledPiece<T>>,
 }
 
 /// **A root the walk located and its slack meter refused**
@@ -857,6 +856,17 @@ struct Walk<T> {
 pub struct Located<T> {
     root: T,
     slack: Bisected<T>,
+}
+
+#[cfg(test)]
+impl Located<f64> {
+    /// A root located at `root` to within `slack` on a curve of unit speed.
+    pub(crate) const fn stated(root: f64, slack: f64) -> Self {
+        Self {
+            root,
+            slack: Bisected::stated(root - slack, root + slack, 1.0),
+        }
+    }
 }
 
 impl<T: Real> Located<T> {
@@ -954,28 +964,26 @@ const ROUTE: &str = "each piece settled is settled at every member by a bound ov
 /// [`certified_subdivision`]'s walk, placing touches where `touch` is
 /// given ([`certified_subdivision_touching`]).
 ///
-/// **What it leaves on the record: nothing of an answer.** Where the walk
-/// cuts, and which test settles a piece, are its route (DESIGN
-/// `[verdicts.consumers]`): a member of the box may cut elsewhere. What it
-/// hands on holds at every member whichever way that member's walk goes: a
-/// piece settled holds no root, by a bound over the whole piece; a root's
-/// enclosure holds each member's one root on a piece shown monotone; and
-/// outside the windows there is no other. A root or a touch is handed on
-/// only where its residual reads zero, so that reading says no more than the
-/// root does. Nor is it the span's: the walk goes round the whole turn, and
-/// past the span a member may read a root where the box refuses a window.
-///
-/// A touch parts from no member as roots or as nothing. Over its piece
-/// `±F` is convex and its residual nowhere past the zero band below, at every
-/// member, so no member cuts there on the other side and none has a sign
-/// change. A member's piece that holds the extremum is not monotone, its
-/// slope being zero inside, and not clear, its residual there being in the
-/// zero band. So the member places the touch too, or refuses.
+/// **What it leaves on the record: nothing of an answer.** A root or a touch is
+/// handed on only where its residual reads zero, so that reading says no more
+/// than the root does. Where the walk cuts, and which test settles a piece, are
+/// its route (DESIGN `[verdicts.consumers]`): a member of the box may cut
+/// elsewhere, and what the walk hands on holds there all the same.
+/// - A piece settled holds no root, by a bound over the whole piece.
+/// - A root's enclosure holds each member's one root on a piece shown monotone.
+/// - Outside the windows there is no other root. The walk goes round the whole
+///   turn, so a member may read one past the span where the box refuses a window.
+/// - A touch parts from no member as roots or as nothing. Over its piece `±F` is
+///   convex and its residual nowhere past the zero band below, at every member,
+///   so no member cuts there on the other side and none has a sign change. A
+///   member's piece that holds the extremum is not monotone, its slope being
+///   zero inside, and not clear, its residual there being in the zero band. So
+///   the member places the touch too, or refuses.
 ///
 /// **What a refusal rests on.** A piece refused keeps what was left
 /// undecided on the way to it: at the cuts that made it, in every piece it
 /// was cut from, and in it. Read past, that goes with its window
-/// ([`Refused`]); else the walk refuses, and it is put to rest here. A
+/// ([`UnsettledPiece`]); else the walk refuses, and it is put to rest here. A
 /// refusal of the whole turn rests on all that the walk left undecided.
 #[allow(clippy::too_many_arguments)] // `walk_the_turn`'s
 fn subdivision<N: geom_core::decision::Names, T: Decide>(
@@ -992,8 +1000,9 @@ fn subdivision<N: geom_core::decision::Names, T: Decide>(
     let (walk, _route) = Wanting::reading(ROUTE, || {
         walk_the_turn(terms, residual, frame, rows, slack, touch, past, band)
     });
-    walk.map_err(|(why, open)| {
-        let _ = open.rests();
+    walk.map_err(|refused| {
+        let (why, left) = *refused;
+        left.rests();
         why
     })
 }
@@ -1009,7 +1018,7 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
     touch: Option<&TouchRows<N>>,
     past: bool,
     band: Band,
-) -> Result<Walk<T>, (RootRefusal, Wanting)> {
+) -> Result<Walk<T>, Box<(RootRefusal, Left)>> {
     let SubdivisionFrame {
         t0,
         t1,
@@ -1042,7 +1051,10 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
             ..
         }) => {
             if slack.is_some() || touch.is_some() {
-                return Err((RootFault::UnchargedJet.into(), Wanting::default()));
+                return Err(Box::new((
+                    RootFault::UnchargedJet.into(),
+                    Left::on_the_record(),
+                )));
             }
             Some(read)
         }
@@ -1126,7 +1138,7 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
         }
     }
     let Some(&((first, first_side), leading, _)) = ends.first() else {
-        return Err((uncut(), all));
+        return Err(Box::new((uncut(), Left::open(all))));
     };
     // The walk closes one turn on.
     ends.push((
@@ -1162,7 +1174,10 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
     // **The side a refused piece keeps to** ([`Left::side`]). `G = ±F` is
     // positive at the piece's ends. With `c` the least `G″` over the piece,
     // positive, `G ≥ G(m) − G′(m)²/2c` on it, and that over the floor on
-    // `|F|` per metre bounds the residual where it is negative. A walk with a
+    // `|F|` per metre bounds the residual where it is negative. Every number is
+    // read over the box: `m` and the jet there are enclosures of every member's,
+    // `c` is `G″(m)` less the most that it moves over the piece, and both tests
+    // hold of the whole enclosure or are not shown. A walk with a
     // ceiling per piece states no floor (the torus's quartic), and shows none.
     let one_side = |((l, sl), (r, sr)): ((T, Sign), (T, Sign))| -> Option<Sign> {
         let half = (r - l) / two;
@@ -1440,7 +1455,7 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
     // window is the piece, or a root's slack, where its meetings lie, its
     // middle within half a turn of the arc's (the piece moved by the turn
     // its middle is reported at).
-    let mut refused: Vec<Refused<T>> = Vec::new();
+    let mut refused: Vec<UnsettledPiece<T>> = Vec::new();
     let walk = bisect(pieces, |(ends, before): Piece<T>| {
         let ((l, _), (r, _)) = ends;
         let (step, here) = Wanting::reading(ROUTE, || visit(ends));
@@ -1451,7 +1466,7 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
             (Step::Halve(halves) | Step::HalveWanting(halves, _), _) => {
                 Step::Halve(halves.map(|half| (half, open)))
             }
-            (Step::Stop((_, why)), false) => Step::Stop((why, open)),
+            (Step::Stop((_, why)), false) => Step::Stop(Box::new((why, Left::open(open)))),
             (Step::Stop((located, why)), true) => {
                 let middle = l + (r - l) / two;
                 let moved = middle - reported(middle);
@@ -1460,7 +1475,7 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
                     Some(_) => (None, Wanting::default()),
                     None => Wanting::reading(ROUTE, || one_side(ends)),
                 };
-                refused.push(Refused {
+                refused.push(UnsettledPiece {
                     window: located.map_or((l - moved, r - moved), |w| w.ends()),
                     why,
                     located,
@@ -1476,7 +1491,7 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
     match walk {
         Ok(None) => {}
         Ok(Some(why)) => return Err(why),
-        Err(_) => return Err((Unsettled::Exhausted.into(), all)),
+        Err(_) => return Err(Box::new((Unsettled::Exhausted.into(), Left::open(all)))),
     }
     if !refused.is_empty() {
         // The count inside a window is unknown: the turn's parity and
@@ -1495,7 +1510,10 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
     // `2N` is more than a degree-`N` polynomial has. Either way a root was
     // lost or invented, and nothing is certified.
     if roots.len() + 2 * touches.len() > 2 * n_deg || roots.len() % 2 == 1 {
-        return Err((RootFault::ImpossibleCount.into(), all));
+        return Err(Box::new((
+            RootFault::ImpossibleCount.into(),
+            Left::open(all),
+        )));
     }
     Ok(Walk {
         roots,
