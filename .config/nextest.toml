@@ -2068,6 +2068,7 @@ failure-output = "immediate-final"
 #    6.8 s  editor-core::all a_gather_records_its_gate_once_at_every_taker::a_pin_slid_out_of_a_notch_turns_a_reading_and_is_not_parted
 #    6.7 s  editor-core::all a_gather_records_its_gate_once_at_every_taker::a_slab_sliding_across_an_angles_leg_certifies_past_the_angles_reach
 #    1.1 s  topo rim_wedge::cut_fuzz::a_touch_rests_on_no_first_cut
+#    0.6 s  topo rim_wedge::cut_fuzz::a_touch_over_an_enclosure_has_its_members_record (the hosted runner)
 #    1.2 s  sweep::all blend_band_reach_rows::two_boss_feet_meter_each_other_and_say_which_stop_they_met
 #    1.5 s  topo loop_winding::wall_rows::an_island_a_movement_turns_over_refuses_naming_its_two_edges
 # A union, a cut and a meet, each read twice: each reader alone, in both
@@ -2231,6 +2232,22 @@ failure-output = "immediate-final"
 #   39.51 s  viewer::all review_9783_delta::generated_documents
 #    0.62 s  viewer::all review_9783_delta::the_united_body_placed_again_stays_out_or_is_the_groups_place
 #    0.90 s  viewer::all review_9783_delta::two_of_a_pattern_united_leave_the_third_mated
+# Rays over boxes about both edges of the band, each against its members at
+# f64 (this box, opt 1, four at a time):
+#    34.9 s   sweep::all rays_near_the_bands_edges_read_what_their_members_read::a_disc_of_boxed_height_is_read_as_its_members_are
+#    35.8 s   sweep::all rays_near_the_bands_edges_read_what_their_members_read::a_disc_of_boxed_radius_is_read_as_its_members_are
+#    2.0 s   sweep::all rays_near_the_bands_edges_read_what_their_members_read::a_plate_thirty_eps_thick_is_read_as_its_members_are
+#    1.8 s   sweep::all rays_near_the_bands_edges_read_what_their_members_read::a_plate_twelve_eps_thick_is_read_as_its_members_are
+#    2.1 s   sweep::all rays_near_the_bands_edges_read_what_their_members_read::a_skew_prism_is_read_as_its_members_are
+#    1.9 s   sweep::all rays_near_the_bands_edges_read_what_their_members_read::a_square_prism_is_read_as_its_members_are
+#    1.7 s   sweep::all rays_near_the_bands_edges_read_what_their_members_read::a_wedge_is_read_as_its_members_are
+#    3.3 s   sweep::all rays_near_the_bands_edges_read_what_their_members_read::an_ell_is_read_as_its_members_are
+#    2.4 s   sweep::all review_band_rays::review_a_box_that_answers_holds_its_members
+#    28.2 s   sweep::all review_band_rays::review_a_box_that_answers_holds_its_members_curved_and_symbolic
+# A cut whose side's ray passes an edge in band, driven at eight boxes (this
+# box, opt 1, alone):
+#    3.3 s   editor-core::all a_side_read_past_an_edge_in_band_certifies_interval::a_cut_whose_side_is_read_past_an_edge_in_band_certifies_whole
+#    3.3 s   editor-core::all a_side_read_past_an_edge_in_band_certifies_interval::only_a_box_across_the_bands_edge_sets_the_ray_aside
 # The tilted cut driven over its box at two half-widths, and at ±0.2,
 # where some side reads answer on a later aim (this box, opt 1, alone):
 #    3.30 s  editor-core::all a_tilted_cut_read_on_a_later_aim_certifies_whole::a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk
@@ -3956,6 +3973,9 @@ failure-output = "immediate-final"
 # The evaluation worker asked in 100 drawn orders, each with its own thread
 # (this box, dev, alone):
 #    2.9 s  viewer::all eval_seam::every_order_of_submit_cancel_and_poll_keeps_the_last_word_last
+# Random edits run over one store of kept results, each run begun while the
+# canceled ones before it still go, and compared (this box, opt 1, four at a time):
+#    2.4 s  editor-core::all a_run_over_a_memo_is_the_run_from_nothing::overlapping_runs_land_as_from_nothing
 # A box of lines against every member, fuzzed (hosted, scaled; main's row, in
 # no slow set when it landed):
 #    7.8 s  geom-brep curve_face::line_patch::rows::a_boxs_crossings_are_every_members
@@ -4045,9 +4065,15 @@ failure-output = "immediate-final"
 #    0.45 s  editor-core::all a_host_reports_as_many_findings_as_its_part::a_part_of_two_equal_findings_has_two_in_every_host
 #    0.30 s  editor-core::all a_space_other_than_the_world_is_checked::a_host_reports_what_its_parts_space_holds_once_wherever_the_part_stands
 #    0.29 s  profile::all ellipse_to::an_accepted_end_is_within_the_band (a hosted runner, alone)
+# A trim's corner a rounding off its chart, on each side of two charts, and the
+# cut loft whose wall lost its area so (local, alone):
+#    4.6 s  geom-brep props::quad::trimmed::tests::a_corner_a_rounding_off_the_chart_is_held_to_it
+#    8 s    sweep::all a_fitted_trim_a_rounding_off_its_wall_keeps_its_area::a_turned_loft_and_a_box_split_its_volume
 default-filter = """
 not (
   (binary_id(topo) & (test(=boolean::carrier_touch::off_face_question_rows::a_ball_clear_of_a_boundary_records_what_every_member_records) | test(=boolean::carrier_touch::off_face_question_rows::an_edges_touches_off_a_face_record_what_every_member_records) | test(=boolean::sectors::sector_overlap_rows::a_corner_overlap_records_what_every_member_records) | test(=boolean::sectors::sector_overlap_rows::a_crescent_records_what_every_member_records) | test(=ladder_site_rows::a_loops_one_circle_records_what_every_member_records) | test(=ladder_site_rows::a_loops_plane_records_what_every_member_records) | test(=ladder_site_rows::a_polygons_boundary_pass_records_what_every_member_records) | test(=ladder_site_rows::a_solids_boundary_pass_records_what_every_member_records) | test(=ladder_site_rows::a_walls_edges_record_what_every_member_records) | test(=ladder_site_rows::two_faces_common_rim_records_what_every_member_records) | test(=shell::side_turn_rows::a_slits_sides_record_what_every_member_records) | test(=solid_contain::near_rows::a_point_near_a_spline_face_records_what_every_member_records) | test(=ladder_site_rows::a_complexs_witnesses_answer_where_every_members_do) | test(=validate::ring_member_rows::a_ring_read_against_the_outer_loop_is_read_so_at_every_member))) |
+  (binary_id(geom-brep) & test(=props::quad::trimmed::tests::a_corner_a_rounding_off_the_chart_is_held_to_it)) |
+  (binary_id(sweep::all) & test(=a_fitted_trim_a_rounding_off_its_wall_keeps_its_area::a_turned_loft_and_a_box_split_its_volume)) |
   (binary_id(editor-core::all) & (test(=kept_proofs::an_edit_asks_again_the_rows_that_read_it_and_no_others) | test(=kept_proofs::a_member_left_out_of_a_list_asks_again_the_rows_of_its_union) | test(=kept_proofs::a_proof_under_other_limits_is_another) | test(=kept_proofs::a_row_proven_on_a_copy_asks_again_the_row_that_would_mate_it) | test(=kept_proofs::a_mate_elsewhere_asks_again_the_row_it_states_a_pose_of) | test(=kept_proofs::a_part_is_compared_as_the_document_that_was_read) | test(=kept_proofs::a_second_reader_of_a_variable_asks_again_the_row_that_offers_it) | test(=kept_proofs::a_name_is_read_where_an_edit_is_offered) | test(=kept_proofs::random_edits_keep_only_the_answer_the_door_would_give) | test(=kept_proofs::a_line_of_another_profile_is_cut_with_the_profile_that_draws_it) | test(=kept_proofs::a_ring_elsewhere_on_a_rows_axis_leaves_the_edit_it_is_offered) | test(=kept_proofs::a_mate_elsewhere_onto_identity_copies_is_what_a_row_is_offered_an_edit_by) | test(=kept_proofs::a_traced_sweeps_slide_written_and_written_back_is_proved_as_it_stands) | test(=kept_proofs::an_index_elsewhere_in_the_binder_asks_again_the_rows_of_its_yield) | test(=kept_proofs::what_a_binder_makes_is_proved_on_a_cut_as_on_the_document) | test(=kept_proofs::random_edits_about_a_binder_keep_only_the_answer_the_door_would_give) | test(=kept_proofs::review_10773_b::review_a_row_is_answered_alike_in_whatever_company) | test(=kept_proofs::review_10773_b::review_a_door_canceled_over_and_over_keeps_only_its_own_answers) | test(=kept_proofs::review_10773_b::review_two_workers_on_one_store_each_get_their_own_documents_answers) | test(=kept_proofs::review_10773_b::review_a_revolve_about_another_profiles_line_is_proved_on_its_cut_as_on_the_document) | test(=review_10773_a::a_yield_reading_its_binders_first_index_of_two_with_one_member_of_the_second) | test(=review_10773_a::a_yield_reading_its_binders_first_index_of_two) | test(=review_10773_a::a_yield_reading_its_binders_second_index_of_two) | test(=review_10773_a::a_yield_reading_both_indices) | test(=review_10773_a::a_mate_elsewhere_onto_a_rows_copy) | test(=review_10773_a::a_yield_beside_one_that_reads_more_indices) | test(=review_10773_a::one_member_of_a_yield_reading_the_first_index_of_two) | test(=review_10773_a::a_collar_nothing_is_mated_onto) | test(=review_10773_a::the_edits_of_the_mated_collar_do_what_they_say_of_the_whole) | test(=review_10773_a::a_proven_rest_of_a_yield_reading_the_first_index_of_two) | test(=review_10773_a::a_row_is_answered_alike_whatever_is_asked_beside_it) | test(=review_10773_a::a_kept_answer_over_an_index_no_yield_reads_is_the_whole_documents) | test(=review_10773_a::an_index_declared_after_a_held_binders_changes_the_cut) | test(=g_index_families::an_index_no_yield_reads_remakes_the_family_and_its_readers))) |
   (binary_id(viewer) & (test(=app::properties_pane_tests::an_edit_beside_every_coincidence_leaves_the_badge_as_it_stands) | test(=app::properties_pane_tests::the_badge_never_turns_clear_while_the_door_is_out) | test(=app::properties_pane_tests::review_the_badge_goes_with_the_rows_while_the_door_is_out) | test(=app::properties_pane_tests::review_an_undo_while_the_door_is_out_says_what_was_proved) | test(=app::properties_pane_tests::review_a_new_document_over_a_pending_door_says_nothing_of_the_old))) |
   (binary_id(viewer::all) & (test(=door_at_rest::an_opened_document_starts_with_no_answers_kept) | test(=door_at_rest::review_an_undo_while_the_door_is_out_says_what_it_said) | test(=door_at_rest::review_the_badge_never_reads_clear_while_a_check_is_owed))) |
@@ -4296,6 +4322,7 @@ not (
   (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::a_pin_slid_out_of_a_notch_turns_a_reading_and_is_not_parted)) |
   (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::a_slab_sliding_across_an_angles_leg_certifies_past_the_angles_reach)) |
   (binary_id(topo) & test(=rim_wedge::cut_fuzz::a_touch_rests_on_no_first_cut)) |
+  (binary_id(topo) & test(=rim_wedge::cut_fuzz::a_touch_over_an_enclosure_has_its_members_record)) |
   (binary_id(sweep::all) & test(=blend_band_reach_rows::two_boss_feet_meter_each_other_and_say_which_stop_they_met)) |
   (binary_id(topo) & test(=loop_winding::wall_rows::an_island_a_movement_turns_over_refuses_naming_its_two_edges)) |
   (binary_id(editor-core::all) & test(=a_leaning_extrude::a_wall_that_leans_back_along_its_traced_face_proves_by_its_heading)) |
@@ -5049,6 +5076,7 @@ not (
   (binary_id(editor-core::all) & test(=a_node_starts_once_what_it_reads_has_settled::drawn_schedules_say_what_the_serial_walk_says_over_many_documents)) |
   (binary_id(editor-core::all) & test(=a_node_starts_once_what_it_reads_has_settled::a_census_that_two_nodes_read_is_recorded_alike_over_many_documents)) |
   (binary_id(editor-core::all) & test(=review_10701_b::review_what_is_shown_as_nodes_settle_is_the_finished_runs)) |
+  (binary_id(editor-core::all) & test(=a_run_over_a_memo_is_the_run_from_nothing::overlapping_runs_land_as_from_nothing)) |
   (binary_id(editor-core::all) & test(=review_10701_b::review_a_run_canceled_at_any_start_leaves_a_sound_memo)) |
   (binary_id(editor-core::all) & test(=review_10701_b::review_two_readers_of_one_assembly_record_alike_under_a_drawn_schedule)) |
   (binary_id(editor-core::all) & test(=review_10701_b::review_the_threads_counts_are_the_serial_walks)) |
@@ -5079,6 +5107,8 @@ not (
   (binary_id(topo::all) & (test(=the_offset_door_reads_a_far_spline_pair_about_its_own_point::a_far_plane_and_wall_derive_their_section_about_their_own_point) | test(=the_offset_door_reads_a_far_spline_pair_about_its_own_point::a_far_wall_pair_derives_its_section_about_its_own_point))) |
   (binary_id(sweep::all) & test(=a_thin_slabs_end_face_is_read_whole::a_thin_slabs_end_faces_are_read_whole_in_every_pose_at_interval)) |
   (binary_id(sweep::all) & test(=a_thin_slabs_end_face_is_read_whole::a_slab_extruded_turned_at_the_bands_edge_refuses_at_its_finish)) |
+  (binary_id(sweep::all) & (test(=rays_near_the_bands_edges_read_what_their_members_read::a_disc_of_boxed_height_is_read_as_its_members_are) | test(=rays_near_the_bands_edges_read_what_their_members_read::a_disc_of_boxed_radius_is_read_as_its_members_are) | test(=rays_near_the_bands_edges_read_what_their_members_read::a_plate_thirty_eps_thick_is_read_as_its_members_are) | test(=rays_near_the_bands_edges_read_what_their_members_read::a_plate_twelve_eps_thick_is_read_as_its_members_are) | test(=rays_near_the_bands_edges_read_what_their_members_read::a_skew_prism_is_read_as_its_members_are) | test(=rays_near_the_bands_edges_read_what_their_members_read::a_square_prism_is_read_as_its_members_are) | test(=rays_near_the_bands_edges_read_what_their_members_read::a_wedge_is_read_as_its_members_are) | test(=rays_near_the_bands_edges_read_what_their_members_read::an_ell_is_read_as_its_members_are) | test(=review_band_rays::review_a_box_that_answers_holds_its_members) | test(=review_band_rays::review_a_box_that_answers_holds_its_members_curved_and_symbolic))) |
+  (binary_id(editor-core::all) & (test(=a_side_read_past_an_edge_in_band_certifies_interval::a_cut_whose_side_is_read_past_an_edge_in_band_certifies_whole) | test(=a_side_read_past_an_edge_in_band_certifies_interval::only_a_box_across_the_bands_edge_sets_the_ray_aside))) |
   (binary_id(editor-core::all) & (test(=a_tilted_cut_read_on_a_later_aim_certifies_whole::a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk) | test(=a_tilted_cut_read_on_a_later_aim_certifies_whole::a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open))) |
   (binary_id(topo) & (test(=side_reader::boxed_brick_rows::tilted_cap_rows::a_side_read_on_another_aim_is_every_members_side) | test(=side_reader::boxed_brick_rows::tilted_cap_rows::an_unanswered_side_reading_leaves_one_escalation_on_one_thread_and_many) | test(=side_reader::boxed_brick_rows::tilted_cap_rows::review_a_box_answering_on_another_aim_holds_its_witness_record) | test(=side_reader::boxed_brick_rows::tilted_cap_rows::a_tilted_moving_caps_turn_holds_its_members))) |
   (binary_id(geom-brep) & test(=curve_pair::found_meeting_rows::an_ellipse_come_round_to_a_boxed_gap_is_not_one_meeting)) |
@@ -5133,6 +5163,9 @@ not (
   (binary_id(sweep::all) & (test(=shell_rounded_box::vertical_and_bottom_edges_rounded_shell_open) | test(=shell_rounded_box::bottom_edges_rounded_shell_open) | test(=shell_rounded_box::two_bottom_edges_that_meet_rounded_shell_open) | test(=shell_rounded_box::one_bottom_edge_rounded_shells_open) | test(=shell_rounded_box::one_vertical_edge_rounded_shells_open) | test(=shell_rounded_box::one_round_beside_a_creased_wall_shells_closed))) |
   (binary_id(topo) & test(=boolean::reduce::crossed_end_rows::a_dip_within_the_band_of_a_spline_face_is_never_two_crossings)) |
   (binary_id(topo) & test(=boolean::reduce::inside_touch_rows::an_ellipse_near_a_circle_it_does_not_meet_refuses)) |
+  (binary_id(editor-core::all) & test(=a_block_clear_of_a_cube_certifies_whole::a_box_whose_other_end_comes_to_lie_on_the_plane_certifies_from_there)) |
+  (binary_id(editor-core::all) & test(=a_block_clear_of_a_cube_certifies_whole::an_end_that_slides_out_of_the_gap_certifies_whole)) |
+  (binary_id(topo) & test(=finish::tests::a_gate_asked_for_inside_its_own_run_ends_with_one_answer)) |
   (binary_id(editor-core::all) & (test(=crossing_review_a::a_flat_side_across_a_curved_wall_is_no_caution_under_any_verb) | test(=review_10277_b_scenes::generic_cuts_of_extruded_rounds_are_quiet) | test(=review_10277_b_scenes::a_real_coincidence_is_said_and_a_slide_takes_it_away) | test(=review_10277_b_scenes::a_side_near_a_joint_and_near_a_tangent_plane) | test(=review_10277_b_scenes::generic_cuts_of_a_block_by_rounds_are_quiet) | test(=review_10277_b_scenes::generic_cuts_of_revolved_bodies_are_quiet) | test(=review_10277_b_scenes::the_persons_cuts_are_quiet_and_save_as_documents) | test(=review_10277_b_scenes::a_second_cut_through_a_minted_vertex_says_so))) |
   (binary_id(editor-core::all) & (test(=a_space_other_than_the_world_is_checked::a_parts_finding_is_reported_once_whichever_nodes_read_its_instance) | test(=a_space_other_than_the_world_is_checked::a_host_reports_what_its_parts_space_holds_once_wherever_the_part_stands) | test(=a_host_reports_as_many_findings_as_its_part::a_parts_one_finding_is_reported_once_by_every_shape) | test(=a_host_reports_as_many_findings_as_its_part::a_part_of_two_equal_findings_has_two_in_every_host))) |
   (binary_id(editor-core::all) & (test(=a_cut_is_no_coincidence_with_itself::a_ring_across_a_blocks_side_has_no_caution) | test(=a_cut_is_no_coincidence_with_itself::equal_rods_crossing_keep_the_identities_at_their_nodes) | test(=a_cut_is_no_coincidence_with_itself::a_slot_into_a_rounded_wall_has_no_caution)))

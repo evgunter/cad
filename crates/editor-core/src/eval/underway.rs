@@ -282,8 +282,9 @@ impl<'a, T: topo::AtRestPolicy + Decide> RunWatch<'a, T> {
     /// time a node starts or settles, one call at a time, from whichever
     /// thread it happened on and in the pool that the node ran in, so
     /// parallel work of its own runs there; and once more where the run
-    /// stops short. The run goes no further while `told` holds it, and a
-    /// look taken inside `told` never returns.
+    /// stops short. The run goes no further while `told` holds it. `told` may
+    /// stop the run ([`CancelToken`](crate::CancelToken)), but only from the thread it is called
+    /// on; a look taken inside it never returns.
     #[must_use]
     pub fn telling(told: &'a (dyn Fn(&Underway<T>) + Sync)) -> Self {
         Self {
@@ -635,6 +636,21 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
         run.nodes.insert(id, result);
     }
 
+    /// `ids` wait for a step of another run: one that makes what they are
+    /// owed, so that they are being worked out, or else one that has to end
+    /// before they start.
+    pub(super) fn waits(&mut self, ids: &[RecipeNodeId], on: super::kept::Working) {
+        let run = self.progress();
+        match on {
+            super::kept::Working::OnIt => run.running.extend(ids),
+            super::kept::Working::OnOthers => {
+                for id in ids {
+                    run.running.remove(id);
+                }
+            }
+        }
+    }
+
     /// `id` was stopped inside its step.
     pub(super) fn abandons(&mut self, id: RecipeNodeId) {
         self.progress().running.remove(&id);
@@ -646,7 +662,8 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
 
     /// The run at its end: whole, its appearance told by `appearance`, or
     /// stopped, over what `prior` left. A run stopped once nothing was
-    /// owed any more is whole.
+    /// owed any more is whole. One over its budget never is: that is said of
+    /// the document, and so not by what a memo happened to hold.
     pub(super) fn ends(
         mut self,
         prior: Option<Left<'_, T>>,
@@ -659,8 +676,10 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
         }
         let run = &*self.0;
         let owes = (run.of.upstream.keys()).any(|id| !run.nodes.contains_key(id));
-        if run.halted.is_some() && owes {
+        if run.halted.is_some() && (owes || run.of.exhausted.is_some()) {
             let run = self.progress();
+            // What waited for a step of another run waits no more.
+            run.running.clear();
             run.unreached = prior
                 .and_then(|prior| prior.unreached_by(&run.nodes, &run.parts))
                 .map(Arc::new);
