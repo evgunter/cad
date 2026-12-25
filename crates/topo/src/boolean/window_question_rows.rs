@@ -1,0 +1,113 @@
+//! **Whether a face may hold an unplaced stretch of an edge, a box against
+//! its members** ([`super::first_held`] over [`super::window_off_face`]): on
+//! a quarter wall, about its trim.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use super::{BooleanError, FaceKey, first_held, window_off_face};
+use crate::Body;
+use crate::boolean::{BooleanDecision, Coincide, DeclarationRead};
+use crate::props::AtRestPolicy;
+use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet};
+use geom_core::test_support::members::{self, Draw, Off, Tally, off, trial};
+use geom_core::{Decide, Interval, Point3, Real as _, Tol, Vec3};
+
+/// **A window the face holds answers past one in band**, which refuses
+/// where the face holds none; a refusal of the whole query stops there.
+#[test]
+fn a_window_the_face_holds_answers_past_one_in_band() {
+    let band = members::band(Tol::witness());
+    let in_band = || BooleanError::Escalated {
+        decision: BooleanDecision::Coincidence(Coincide::EdgeOnPlane, DeclarationRead::Moot),
+        diag: geom_core::Indeterminate {
+            margin: geom_core::MarginDiag::value(f64::midpoint(band.zero(), band.escalate())),
+            band,
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            terminal_sliver: false,
+        },
+    };
+    let read = |w: &usize| match w {
+        0 => Err(in_band()),
+        1 => Ok(false),
+        2 | 3 => Ok(true),
+        _ => Err(BooleanError::ClassificationInvariant { what: "a fault" }),
+    };
+    let got = first_held([0, 1, 2, 3], read);
+    assert!(matches!(got, Ok(Some(2))), "{got:?}");
+    let got = first_held([1, 0, 1], read);
+    assert!(
+        matches!(got, Err(BooleanError::Escalated { .. })),
+        "{got:?}"
+    );
+    let got = first_held([1, 1], read);
+    assert!(matches!(got, Ok(None)), "{got:?}");
+    let got = first_held([0, 4, 2], read);
+    assert!(
+        matches!(got, Err(BooleanError::ClassificationInvariant { .. })),
+        "{got:?}"
+    );
+}
+
+fn wall<T: Decide + AtRestPolicy>() -> (Body<T>, FaceKey) {
+    let mut body = Body::<T>::new();
+    let frame = CylFrame::canonical(1.0);
+    let face = cyl_wall_sheet(&mut body, frame, (0.0, 1.5), (0.0, 1.0), Tol::witness());
+    (body, face)
+}
+
+#[test]
+fn a_held_window_records_what_every_member_records() {
+    // A line square to the axis, `out` from it at azimuth `u`.
+    fn line<T: Decide>(p: T, [u, z, out]: [Off; 3]) -> geom::Curve3<T> {
+        let (u, z, out) = (off(p, u), off(p, z), off(p, out));
+        let (s, c) = (u.sin(), u.cos());
+        let touch = Point3::new(c * out, s * out, z);
+        let along = Vec3::new(-s, c, T::zero()).normalize();
+        let reach = T::from_f64(0.3);
+        geom::Curve3::line(touch - along * reach, geom_core::UnitVec3::squared(along))
+    }
+    macro_rules! read {
+        ($p:expr, $wall:expr, $pose:expr, $windows:expr, $t:ty) => {{
+            let (body, face) = $wall;
+            let surface = CylFrame::canonical(1.0).surface::<$t>(Tol::witness());
+            let line = line::<$t>($p, $pose);
+            let at = |(a, b): (f64, f64)| (<$t>::from_f64(a), <$t>::from_f64(b));
+            let span = geom_brep::curve_pair::Span::new(&line, at((0.0, 0.6)));
+            let band = members::band(Tol::witness());
+            first_held($windows.map(at), |w| {
+                window_off_face(body, *face, &surface, &span, *w, band).map(|off| !off)
+            })
+            .ok()
+            .map(|first| first.is_some())
+        }};
+    }
+    let tol = Tol::witness();
+    let (f, i) = (wall::<f64>(), wall::<Interval>());
+    let mut draw = Draw(0x1105_2005);
+    let mut tally = Tally::default();
+    let mut said = std::collections::BTreeMap::new();
+    // A chord's two crossings stand either side of its middle, about the
+    // wall's trim, in the wall or off it.
+    let (out, wide) = (0.98, 1e-3);
+    let apart = f64::sqrt(1.0 - out * out);
+    let run = |at: f64| (at - wide, at + wide);
+    for _ in 0..1_500 {
+        let u = draw.pick(&[0.0, 0.7, 1.5]) + draw.pick(&[-1.0, 0.0, 1.0]) * f64::acos(out);
+        let z = draw.pick(&[-0.2, 0.0, 0.5, 0.5]);
+        let pose = [u, z, out].map(|at| draw.moved(at, tol));
+        let windows = [run(0.3 - apart), run(0.3 + apart)];
+        let half = draw.half(tol);
+        trial(
+            &mut tally,
+            (half, tol),
+            |p| {
+                let got = read!(p, &i, pose, windows, Interval);
+                *said.entry(got).or_insert(0) += 1;
+                got
+            },
+            |p| read!(p, &f, pose, windows, f64),
+            || format!("{pose:?} ±{half:e}"),
+        );
+    }
+    eprintln!("windows: {said:?} {tally:?}");
+    tally.holds("first_held", 100);
+}

@@ -94,7 +94,7 @@
 //! arcs of its walk ([`run_holders`], [`arc_holders`]), mints after
 //! them, at the copy the innermost fan among them took its germs to.
 
-use geom_core::ladder::{Answering, Climb, Rung, climb};
+use geom_core::ladder::{Answering, Climb, Rung, climb, climb_any};
 use geom_core::scalar_map::MapScalar as _;
 use geom_core::{Band, Decide, Margin, Sign, Vec3};
 
@@ -122,13 +122,16 @@ geom_core::decisions! {
         /// Two crossing sectors' planes meet in a line, read again at a
         /// longer lever than the pair search read it at.
         GermLine,
+        /// A run holds another pair's cut, asked of every run at the vertex
+        /// together.
+        CutHeld,
     }
 }
 
 impl super::refusal_routes::OneQuestion for InsertRead {
     fn question(self) -> BooleanDecision {
         match self {
-            Self::MovedRay | Self::BesideFlush | Self::SharedCutOrder => {
+            Self::MovedRay | Self::BesideFlush | Self::SharedCutOrder | Self::CutHeld => {
                 BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot)
             }
             Self::GermLine => BooleanDecision::SelfCheck(SelfCheck::GermLine),
@@ -1523,7 +1526,11 @@ fn choice_order(pairs: usize) -> Result<Vec<u32>, usize> {
 
 /// Whether a run at the vertex of one of `members` holds another
 /// member's cut ([`held_cut`]): a held cut's owner. Any run that holds
-/// one answers, whatever another read ([`climb`], [`Answering::Any`]).
+/// one answers, whatever another read ([`climb_any`]).
+///
+/// One question, [`InsertRead::CutHeld`]. [`choose_starts`] goes on from
+/// whether a cut is held, which is the answer on the record. Whose it is
+/// is on none, and only names the second partner of the refusal it raises.
 fn blocked<T: Decide>(
     plans: &[NullPlan<T>],
     members: &[usize],
@@ -1541,12 +1548,27 @@ fn blocked<T: Decide>(
         }
         reads.extend(plans[i].runs.iter().map(|r| (r[slot], cuts.clone())));
     }
-    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-    climb(Answering::Any, reads, |(run, cuts)| {
-        Rung::answers(held_cut(secs, run, &cuts, band), BooleanError::refusal)
-    })
-    .into_reading()
-    .and_then(Option::transpose)
+    any_held(reads, |(run, cuts)| held_cut(secs, run, &cuts, band))
+}
+
+/// [`blocked`]'s question over `reads`, each read by `held`: the owner of
+/// the first held cut.
+fn any_held<R>(
+    reads: impl IntoIterator<Item = R>,
+    mut held: impl FnMut(R) -> Result<Option<usize>, BooleanError>,
+) -> Result<Option<usize>, BooleanError> {
+    let mut owner = None;
+    // any-climb: pin — a_held_cut_answers_past_a_run_read_in_band
+    let any = climb_any(
+        InsertRead::CutHeld,
+        reads,
+        |read| {
+            owner = held(read)?;
+            Ok(owner.is_some())
+        },
+        BooleanError::refusal,
+    )?;
+    Ok(owner.filter(|_| any))
 }
 
 /// Contact `c`'s two vertices as solid `slot` reads it: its own, then
@@ -5051,3 +5073,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "held_cut_question_rows.rs"]
+mod held_cut_question_rows;
