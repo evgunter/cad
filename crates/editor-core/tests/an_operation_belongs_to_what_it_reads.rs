@@ -551,6 +551,37 @@ fn what_an_edit_does_not_reach_is_there_before_anything_works() {
     }
 }
 
+/// **What is told of a run may stop it**: a caller that has seen enough
+/// cancels, or gives up, from inside the telling, at one seat and at many.
+/// Red (it never ends) if the stop waits for the telling that it is in.
+#[test]
+fn a_run_is_stopped_from_what_is_told_of_it() {
+    let Doc {
+        doc, slow, over, ..
+    } = doc();
+    for parallel in [false, true] {
+        for stop in [CancelToken::cancel, CancelToken::give_up] {
+            let cancel = CancelToken::new();
+            let opts = EvalOptions {
+                parallel,
+                ..EvalOptions::default()
+            };
+            let kept = KeptResults::default();
+            let of = (&kept, RunOf::Committed);
+            let ran = on_pool(3, || {
+                run(&doc, of, &cancel, &opts, &|ran| {
+                    if ran.stand(slow).is_ok() {
+                        stop(&cancel);
+                    }
+                })
+            });
+            let ran = ran.expect_err("it is stopped");
+            assert_eq!(ran.halted(), Some(Halted::Canceled));
+            assert!(ran.owed(over).is_some());
+        }
+    }
+}
+
 /// **A run canceled before its last copy was placed says that it was
 /// canceled**, over the kept results as over none: a block and its copy in
 /// the world, as a window's documents end, canceled while the block runs.

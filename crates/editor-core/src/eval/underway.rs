@@ -282,8 +282,9 @@ impl<'a, T: topo::AtRestPolicy + Decide> RunWatch<'a, T> {
     /// time a node starts or settles, one call at a time, from whichever
     /// thread it happened on and in the pool that the node ran in, so
     /// parallel work of its own runs there; and once more where the run
-    /// stops short. The run goes no further while `told` holds it, and a
-    /// look taken inside `told` never returns.
+    /// stops short. The run goes no further while `told` holds it. `told` may
+    /// stop the run ([`CancelToken`]), but only from the thread it is called
+    /// on; a look taken inside it never returns.
     #[must_use]
     pub fn telling(told: &'a (dyn Fn(&Underway<T>) + Sync)) -> Self {
         Self {
