@@ -15362,6 +15362,7 @@ fn in_both(
 /// [`face_holds`] of a point no cell of the body holds, for
 /// [`crate::test_support`]: its findings name the face twice, there being
 /// no second cell.
+#[cfg(any(test, feature = "test-support"))]
 pub(crate) fn face_holds_point<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
