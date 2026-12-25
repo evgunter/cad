@@ -814,7 +814,7 @@ fn every_verb_says_what_it_does_in_one_sentence_and_follows_some_state() {
 /// record→replay round-trip.**
 ///
 /// The mode travels INSIDE a verb, so the verb census above cannot see
-/// it: `ArcTo` is replayed by one chain whatever the other five modes
+/// it: `ArcTo` is replayed by one chain whatever the other modes
 /// do, and a mode whose dispatcher arm goes missing or over-strict
 /// takes nothing red with it. This row is that arm's only standing
 /// pressure, anchored on [`ArcMode::ALL`] and therefore unable to fall
@@ -1683,7 +1683,7 @@ fn authored(owner: &profile::Step<f64>, role: RadiusRole) -> Option<f64> {
     use profile::{ArcData as A, Step as S};
     let r = |spec: &A<f64>| match spec {
         A::Radius { r, .. } | A::Sweep { r, .. } | A::ArcLen { r, .. } => Some(*r),
-        A::Bulge { .. } | A::Via { .. } | A::Center { .. } => None,
+        A::Bulge { .. } | A::Via { .. } | A::Center { .. } | A::End { .. } => None,
     };
     match (owner, role) {
         (
@@ -1921,6 +1921,9 @@ fn an_arc_leg_cannot_leave_a_bound_arrival() {
     };
     let arcs = [
         Step::ArcTo(sweep),
+        Step::ArcTo(ArcData::End {
+            target: Target::Point(Point2::new(0.0, 3.0)),
+        }),
         Step::TangentArcTo(Target::Point(Point2::new(0.0, 3.0))),
         Step::ArcFillet {
             spec: sweep,
@@ -1949,7 +1952,7 @@ fn an_arc_leg_cannot_leave_a_bound_arrival() {
             );
         }
     }
-    for arc in &arcs[..2] {
+    for arc in &arcs[..3] {
         let steps = vec![
             Step::At(Point2::new(0.0, 0.0)),
             Step::Toward { dx: 1.0, dy: 0.0 },

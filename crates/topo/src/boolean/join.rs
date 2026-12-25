@@ -657,7 +657,7 @@ impl SolidJoin {
             normal,
             plane_key: self.aux.get(&datum).copied(),
         };
-        let curve = self.curve(body, plan, JoinLane::Split(&mut ctx), leave)?;
+        let curve = self.curve(body, plan, JoinLane::Split(&mut ctx, None), leave)?;
         if let Some(k) = ctx.plane_key {
             self.aux.insert(datum, k);
         }
@@ -8337,7 +8337,7 @@ mod folded_run_rows {
             at: [(run.0, up(1.0)), (run.1, up(-1.0))],
             datum: crate::chord_join::Datum::Germ,
         };
-        let lane = crate::chord_join::JoinLane::Split(&mut ctx);
+        let lane = crate::chord_join::JoinLane::Split(&mut ctx, None);
         let curve = joiner
             .segment_curve(body, &plan, lane, leave)
             .unwrap()
@@ -8417,7 +8417,7 @@ mod folded_run_rows {
                 .segment_curve(
                     body,
                     &plan,
-                    crate::chord_join::JoinLane::Split(&mut ctx),
+                    crate::chord_join::JoinLane::Split(&mut ctx, None),
                     leave,
                 )
                 .unwrap()
