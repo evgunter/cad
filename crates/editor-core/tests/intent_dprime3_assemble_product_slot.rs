@@ -1631,8 +1631,8 @@ fn a_boolean_over_a_nested_seat_decides_it_as_over_the_seat() {
     let ev = run(&doc, &EvalOptions::default());
     let gathers = editor_core::assemble_gathers(&doc, &ev, Tol::witness(), None);
     // Every row a census at `node`'s door reports, each cell's name as
-    // the body below has it: a cut passes it on, and a meet's is read
-    // below the meet.
+    // its read holds it: a cut passes it on, and a meet's is read below
+    // the meet.
     let rows = |node: RecipeNodeId| -> Vec<editor_core::AtRestRow> {
         let var = doc.output(node, 0).unwrap();
         gathers
@@ -1647,9 +1647,10 @@ fn a_boolean_over_a_nested_seat_decides_it_as_over_the_seat() {
             })
             .map(|mut row| {
                 for cell in &mut row.row.cells {
-                    if let editor_core::NamedCell::Entity { name, .. } = cell {
+                    if let editor_core::NamedCell::Entity { name, input } = cell {
                         if cuts.contains(&node) {
-                            assert!(!cuts.contains(&name.node), "a cut passes on {name}");
+                            let table = ev.table(*input).expect("the read's table");
+                            assert!(table.lookup(name).is_some(), "the read's own: {name}");
                         } else {
                             assert_eq!(name.node, node, "the meet names its cells");
                             name.node = seat;

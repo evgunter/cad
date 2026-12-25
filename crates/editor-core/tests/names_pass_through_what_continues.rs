@@ -961,7 +961,7 @@ fn a_name_of_a_placed_part_has_one_mark() {
                 let end = On([Some(L), None, None]);
                 let wall = one_on(&ev, copy, EntityKind::Face, end);
                 let read = Operand::output(copy, 0);
-                let level = fixture::plane_on(&run.doc, read.clone(), [0.0; 3], [0.0, 0.0, 1.0]);
+                let level = fixture::plane_on(&run.doc, run.space, [0.0; 3], [0.0, 0.0, 1.0]);
                 let pull = RoleRead::through(level.read.clone(), PoseRole::Normal);
                 let angle = ang(2f64.to_radians());
                 Operand::Node(run.insert(Node::draft(read, vec![wall], level, pull, angle)))
