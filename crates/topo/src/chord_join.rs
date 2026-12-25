@@ -1405,7 +1405,7 @@ pub(crate) struct ChordJoiner {
     /// Rings on a plane that a division left unplaced, every vertex on the
     /// run: a pierce ring (a strut at a pinch, every edge a null edge), or
     /// one whose partners are all unplaced themselves. Each stays
-    /// in the face it was in until a join connects it to a ring that is
+    /// with the boundary it is on until a join connects it to a ring that is
     /// placed, and it moves to that ring's face.
     pending: SecondaryMap<LoopKey, ()>,
     /// The 2-loop null faces [`Self::cut_core`] completed, which no later
@@ -6253,9 +6253,9 @@ impl ChordJoiner {
     /// run ([`RingSide::OnRun`]) is a strut at a pinch the run passes
     /// through: no point of it says which side it is on, but its own
     /// polygon will, so it is left pending ([`Self::place_pending`]). Its
-    /// point stays on the boundary of the face holding it, so a later
-    /// division of that face reads it on the run again or out, and never
-    /// moves it; a reading inside is a kernel defect and refuses as one.
+    /// point stays on the boundary of the face holding it. Where that is a
+    /// hole's, a later run round the hole holds the ring too, which goes with
+    /// the hole and still waits.
     ///
     /// **Any other ring that no reading of a point places goes where its
     /// partners are** ([`Self::home_by_partners`]): a ring of several struts
@@ -6311,6 +6311,8 @@ impl ChordJoiner {
         let mut unsaid = Vec::new();
         // The rings on this run and on none before it that are left pending.
         let mut waiting = Vec::new();
+        // The rings that wait on an earlier run and go with this one.
+        let mut carried = Vec::new();
         for &ring in rings.iter().filter(|&&r| r != remainder) {
             let side = match &homing {
                 Homing::Plane(plane) => ring_side(body, ring, run, *plane, self.band)?,
@@ -6321,20 +6323,17 @@ impl ChordJoiner {
             #[cfg(feature = "sweep-testing")]
             ring_readings::ask_both(body, (ring, side), newf, self.band);
             let home = match side {
-                // A pending ring is a plane ring whose every vertex was
-                // decided ON an earlier run, so its points lie on the
-                // boundary of the face holding it, and a run walled off
-                // that face never holds it strictly: only its own
-                // polygon's join moves it. Only the plane lane reads
+                // A pending ring waits on an earlier run, so on the edge of the
+                // face holding it, or of a hole in it. One on a hole's edge is
+                // inside a run that goes round the hole, and goes with the
+                // hole: whichever face it is of, that run encloses. Nothing
+                // has placed it, and it still waits. Only the plane lane reads
                 // `OnRun`, and a division keeps the face's carrier, so a
-                // pending ring always sits on a plane: the path lane
-                // never meets one.
+                // pending ring always sits on a plane: the path lane never
+                // meets one.
                 RingSide::In if self.pending.contains_key(ring) => {
-                    return Err(JoinError::SectionInvariant {
-                        face: oldf,
-                        what: "a pending pierce ring reads inside a later run of the face \
-                               holding it",
-                    });
+                    carried.push(ring);
+                    None
                 }
                 RingSide::In => Some(newf),
                 // Off this run, and still on the one it waits for.
@@ -6410,7 +6409,7 @@ impl ChordJoiner {
             }
         }
         for ring in rings {
-            if homes.get(ring) == Some(&Some(newf)) {
+            if homes.get(ring) == Some(&Some(newf)) || carried.contains(&ring) {
                 body.ring_move_minting(ring, newf, tol)?;
             }
         }
@@ -8740,32 +8739,31 @@ mod pending_ring_tests {
         );
     }
 
-    /// **A pending ring is moved only by its own join**: a later
-    /// division that reads it strictly inside its run is a kernel defect
-    /// and refuses as one ([`ChordJoiner::rehome_rings`]), rather than
-    /// moving it. A deferred ring's point lies outside the face holding it
-    /// or on its boundary, so a sound reading never gets here; the row
-    /// forces it by marking two struts pending off the diagonal, one on
-    /// each side, so the division reads one of them inside.
+    /// **A pending ring inside a later run goes with it, and still waits**
+    /// ([`ChordJoiner::rehome_rings`]). One waits on the edge of a hole of the
+    /// face, and a later run round the hole holds both. Two struts marked
+    /// pending off the diagonal, one on each side: the division reads one of
+    /// them inside.
     ///
-    /// Red where the check is dropped and the ring is moved.
+    /// Red where the ring is left behind, or is taken as placed.
     #[test]
-    fn a_pending_ring_a_later_run_reads_inside_is_a_defect() {
+    fn a_pending_ring_inside_a_later_run_goes_with_it_and_still_waits() {
         let (mut body, top, c) = slab();
         let mut j = joiner();
-        let (below, _) = pierce_ring(&mut body, top, Point3::new(1.5, 0.5, 1.0), 1);
-        let (above, _) = pierce_ring(&mut body, top, Point3::new(0.5, 1.5, 1.0), 1);
-        j.pending.insert(below, ());
-        j.pending.insert(above, ());
-        let got = divide(&mut j, &mut body, top, (c[0], c[2]), &[]);
-        assert!(
-            matches!(
-                got,
-                Err(JoinError::SectionInvariant { face, what })
-                    if face == top && what.contains("pending pierce ring")
-            ),
-            "a pending ring read inside a later run: {got:?}"
-        );
+        let [below, above] = [(1.5, 0.5), (0.5, 1.5)]
+            .map(|(x, y)| pierce_ring(&mut body, top, Point3::new(x, y, 1.0), 1));
+        for (ring, _) in [&below, &above] {
+            j.pending.insert(*ring, ());
+        }
+        let newf = divide(&mut j, &mut body, top, (c[0], c[2]), &[]).unwrap();
+        let mut homes = [&below, &above].map(|(ring, _)| face_of(&body, *ring));
+        homes.sort();
+        let mut both = [top, newf];
+        both.sort();
+        assert_eq!(homes, both);
+        for (_, halves) in [&below, &above] {
+            assert!(j.is_pending(&body, halves[0]).unwrap());
+        }
     }
 
     /// A ring of `face` that is one straight edge from `p` to `q`, both on
