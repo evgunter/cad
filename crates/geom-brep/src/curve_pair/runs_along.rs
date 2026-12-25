@@ -33,8 +33,10 @@ use geom_core::k_stats::{
     Answer, Answered, AttemptEnd, Says, Value, ask, decide_reported, step, straddle,
 };
 use geom_core::period::Period;
-use geom_core::solved::{Reach, decide_lengthened};
-use geom_core::{Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign};
+use geom_core::solved::Reach;
+use geom_core::{
+    Allowance, Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign,
+};
 
 use super::pose::{Candidate, EdgePairPose, Root, Sense, conic_of, speeds_within};
 use super::{BandEdge, Hit, MeetFault, Meeting, Span, SpanEnd};
@@ -163,17 +165,21 @@ pub(super) fn run_of<T: Decide>(
     band: Band,
 ) -> Result<Option<(usize, MarginDiag)>, Indeterminate> {
     let row = EdgePairPose::Overlap;
-    let below = |length: &Length<T>| {
-        let over = Margin::of(length.below);
-        match length.reach {
-            None => decide_reported(row, over, band),
-            Some(reach) => decide_reported(row, over.less_reach(reach), band),
+    // A signed length, at the nearest candidate for its ends and the farthest.
+    let read = |margin: Margin<T>, reach: Option<Margin<T, Allowance>>| {
+        match reach {
+            None => decide_reported(row, margin, band),
+            Some(moved) => decide_reported(row, moved, band),
         }
         .map_err(Escalation::erased)
     };
+    let below = |length: &Length<T>| {
+        let over = Margin::of(length.below);
+        read(over, length.reach.map(|reach| over.less_reach(reach)))
+    };
     let above = |length: &Length<T>| {
-        decide_lengthened(row, Margin::of(length.above), length.reach, band)
-            .map_err(Escalation::erased)
+        let over = Margin::of(length.above);
+        read(over, length.reach.map(|reach| over.plus_reach(reach)))
     };
     let past = |read: Result<Decided, Indeterminate>| BandEdge::Far.parts(read.map(|r| r.sign));
     let readings = || {
