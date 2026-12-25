@@ -752,6 +752,27 @@ fn rb_stack_22() {
             row += &format!("{:.6}:{sine:.2e} ", 3.0 * v);
         }
         println!("[t22] {j}: by height {row}");
+        let near = |w: usize, last: bool| {
+            let parts = &cut.side_faces[1][w];
+            let f = if last { parts.last() } else { parts.first() }.unwrap()[0].unwrap();
+            cut.body
+                .get_surface(cut.body.get_face(f).unwrap().surface)
+                .unwrap()
+                .clone()
+        };
+        for (name, w, last) in [("a", (j + m - 1) % m, true), ("b", j, false)] {
+            if let geom::Surface::Nurbs(n) = near(w, last) {
+                println!(
+                    "[net] {j} {name} {} parts: {:?}",
+                    cut.side_faces[1][w].len(),
+                    n
+                );
+            }
+        }
+        for e in run.pieces() {
+            let c = cut.body.edge(e).unwrap().certified().unwrap();
+            println!("[car] {j} {e:?} {:?} {:?}", c.params(), c.carrier());
+        }
         if let geom::Surface::Nurbs(n) = &a {
             println!(
                 "[t22] {j}: a u {:?} v {:?}",
