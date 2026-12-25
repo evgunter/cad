@@ -59,7 +59,7 @@ fn arc(
 ) -> EdgeCurveSpec<f64> {
     let s = (b - a).signum();
     let circle = Curve3::circle(centre, axis * s, Size::fixture(radius), x);
-    EdgeCurveSpec::arc_of_circle(circle, s * a, s * b).unwrap()
+    EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(circle), s * a, s * b).unwrap()
 }
 
 /// An interval of a chart parameter.
@@ -128,7 +128,7 @@ fn iso(
     };
     EdgeCurveSpec {
         description: EdgeDescriptionSpec::chart_image(key, image((a, b), (start, end))),
-        carrier: Curve3::Nurbs(Arc::new(round_curve(control))),
+        carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(Arc::new(round_curve(control)))),
         param_start: start,
         param_end: end,
     }

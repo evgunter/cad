@@ -2535,7 +2535,7 @@ macro_rules! fixture_turns {
             let band = Band::new(1e-9, 1e-8).ok()?;
             let circle = geom::Curve3::circle(Point3::new(lift(0.0), lift(0.0), lift(0.0)), Vec3::new(lift(0.0), lift(0.0), lift(1.0)), geom_core::Size::fixture(lift(1.0)), Vec3::new(lift(1.0), lift(0.0), lift(0.0)));
             let (t0, t1) = (lift(t0), lift(t1));
-            let spec = geom_brep::EdgeCurveSpec::arc_of_circle(circle.clone(), t0, t1)?;
+            let spec = geom_brep::EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(circle.clone()), t0, t1)?;
             let (start, end) = (circle.eval(t0), circle.eval(t1));
             geom_brep::EdgeCurve::certify(
                 spec,

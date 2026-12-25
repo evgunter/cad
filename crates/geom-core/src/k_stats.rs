@@ -4326,7 +4326,9 @@ pub fn read_or_derive<H, R>(
 /// that depend on this one) the door checks it: a held value is derived
 /// again in a [`trial`]'s frame, so that a build with the check and one
 /// without leave the same records, and the two must `agree` and record the
-/// same decisions. A release build carries no such check.
+/// same decisions. Compared by text, a Zero that a deferring session keeps
+/// ([`crate::sym::deferred`]) is what it defers and not its entry's number,
+/// which no two derivations share. A release build carries no such check.
 ///
 /// # Panics
 ///
@@ -4362,7 +4364,10 @@ pub fn replay_or_derive<R>(
         // By text where not by value: a margin that is no number is not
         // equal to itself.
         assert!(
-            *recorded == here || format!("{recorded:?}") == format!("{here:?}"),
+            *recorded == here
+                || crate::sym::deferred::spelling_entries(|| {
+                    format!("{recorded:?}") == format!("{here:?}")
+                }),
             "a held value's record is not what deriving it again records: {} verdicts, {} \
              escalations and {} marks held, {}, {} and {} derived; first verdicts apart: {:?}",
             here.verdicts.len(),
@@ -4377,7 +4382,7 @@ pub fn replay_or_derive<R>(
                 .find(|(a, b)| a != b)
         );
         assert!(
-            agree(&held, &again),
+            crate::sym::deferred::spelling_entries(|| agree(&held, &again)),
             "a held value differs from the one derived again"
         );
     }
