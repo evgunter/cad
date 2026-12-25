@@ -1,7 +1,8 @@
 //! **Values** (FORK-S3M; D10 `[placement.values]`): one freedom a
 //! bundle's mates leave, set to a number.
 //!
-//! A value names no mate. Where a mate fixes a direction, its chart
+//! A value names no mate. Where a mate fixes one direction and leaves the
+//! turn about it (a plane, an axis, a pivot or a direction mate), its chart
 //! ([`Chart`]) is read once from that mate's two poses and its
 //! orientation `O`: the mated direction `d` (the target's, reversed
 //! where the mate's sense is opposed), the copy's mated direction `d_c` in its own
@@ -50,6 +51,12 @@
 //! fixed, the spins are a chain the author orders ([`chain`]): about
 //! the copy's origin or a read line with no mate ([`unmated_motion`]),
 //! about the mated point beside a lone point mate.
+//!
+//! A pivot mate leaves the chart's spin alone. A flag mate fixes every
+//! turn, so it has no chart: its one slide is the copy's origin measured
+//! from the target's along the target's own line, which runs with the
+//! face on its left ([`crate::pose::FlagLine`]), every flip along the
+//! target's definition undone.
 
 use super::MateRead;
 use geom_core::linalg::{Affine3, Mat3, Point3, UnitVec3, Vec3};
@@ -114,12 +121,21 @@ enum Seat<T: geom_core::Real> {
         /// The copy's line's foot, in its own coordinates.
         copy_foot: Point3<T>,
     },
+    /// A pivot mate: `t` is `point − R · copy_point`, the two poses' own
+    /// points.
+    Point {
+        /// The target's point, on the line the mate's spin turns about.
+        point: Point3<T>,
+        /// The copy's point, in its own coordinates.
+        copy_point: Point3<T>,
+    },
     /// A direction mate fixes no translation.
     Free,
 }
 
 /// **Whether `pose` reads the opposite sense of its own direction**: an
-/// odd count of flips along the poses it keeps that reverse what it
+/// odd count of flips along the poses it takes its sense from
+/// ([`crate::pose::PoseDef::sensed_through`]) that reverse what it
 /// reads ([`crate::pose::RoleRead::flip_reverses`]: a plane's or axis's
 /// own flip, or a frame's under its y or z axis or its xy or zx plane),
 /// carried poses walked through. The one spin turns about the target's
@@ -150,10 +166,12 @@ pub(crate) fn reversed_here<P>(
     odd_flips(doc, pose, false)
 }
 
-/// The flips along `pose`'s kept poses that reverse what it reads, odd:
+/// The flips along `pose`'s definition that reverse what it reads, odd:
 /// [`flipped`] where `through_carried`, [`reversed_here`] where not. The
-/// read is carried down each kept pose ([`crate::pose::RoleRead::through_kept`]),
-/// so a plane read off a frame's xy plane counts the frame's flips.
+/// read is carried down each pose its sense comes from
+/// ([`crate::pose::PoseDef::sensed_through`]), so a plane read off a
+/// frame's xy plane counts the frame's flips, and a flag cut from a
+/// plane that plane's.
 fn odd_flips<P>(
     doc: &crate::doc::Doc<P>,
     pose: crate::pose::RoleRead<crate::VarId>,
@@ -169,8 +187,10 @@ fn odd_flips<P>(
             break;
         }
         odd ^= reverses && matches!(def, PoseDef::Flip { .. });
-        let Some(kept) = def.kept() else { break };
-        read = read.through_kept(kept);
+        let Some(next) = def.sensed_through(&read) else {
+            break;
+        };
+        read = next;
     }
     odd
 }
@@ -548,6 +568,7 @@ impl<T: SolveScalar> Chart<T> {
                 offset,
             } => Seat::Depth(offset - copy_offset),
             MatedHold::Line { copy_foot, foot } => Seat::Line { foot, copy_foot },
+            MatedHold::Point { point, copy_point } => Seat::Point { point, copy_point },
             MatedHold::Free => Seat::Free,
         };
         Some((mated.dir, mated.copy_dir, seat))
@@ -629,11 +650,11 @@ impl<T: SolveScalar> Chart<T> {
         })
     }
 
-    /// A point of the mate's own line, for an axis mate: the line its
-    /// spin turns about.
+    /// A point of the mate's own line, for an axis or a pivot mate: the
+    /// line its spin turns about.
     fn line(&self) -> Option<Point3<T>> {
         match self.seat {
-            Seat::Line { foot, .. } => Some(foot),
+            Seat::Line { foot: at, .. } | Seat::Point { point: at, .. } => Some(at),
             Seat::Depth(_) | Seat::Free => None,
         }
     }
@@ -653,7 +674,7 @@ impl<T: SolveScalar> Chart<T> {
                 let across = (foot - Point3::origin()) - *r * (copy_foot - Point3::origin());
                 across.dot(along)
             }
-            Seat::Depth(_) | Seat::Line { .. } | Seat::Free => return None,
+            Seat::Depth(_) | Seat::Line { .. } | Seat::Point { .. } | Seat::Free => return None,
         };
         Some((along, by))
     }
@@ -773,12 +794,14 @@ impl<T: SolveScalar> Chart<T> {
 impl<T: SolveScalar> Chart<T> {
     /// **`v` within what the mate leaves of the copy's translation**: its
     /// part across `d` beside a plane mate, along `d` beside an axis
-    /// mate, all of it beside a direction mate.
+    /// mate, none of it beside a pivot mate, all of it beside a direction
+    /// mate.
     fn part_left(&self, v: Vec3<T>) -> Vec3<T> {
         let d = self.d.get();
         match self.seat {
             Seat::Depth(_) => v - d * d.dot(v),
             Seat::Line { .. } => d * d.dot(v),
+            Seat::Point { .. } => Vec3::zero(),
             Seat::Free => v,
         }
     }
@@ -843,22 +866,14 @@ impl<T: SolveScalar> Chart<T> {
                 };
                 let u = line.dir().get();
                 let d = self.d.get();
-                // The stand-off: a length, the reading itself.
                 let stand_off = match self.seat {
                     Seat::Depth(_) => Some(by * d.dot(u)),
-                    // `|v|·|d × u|`, signed as `v` is: only its size is held.
-                    Seat::Line { .. } => Some(by * d.cross(u).norm()),
+                    Seat::Line { .. } => Some(off_a_line(d, u, by)),
+                    Seat::Point { .. } => Some(by),
                     Seat::Free => None,
                 };
                 if let Some(stand_off) = stand_off {
-                    let within = geom_core::k_stats::decide(
-                        MateRead::ReadSlideWithin,
-                        Margin::of(stand_off),
-                        self.band,
-                    );
-                    if within != Ok(Sign::Zero) {
-                        return Err(NoChartWhy::ReadSlidesDoNotSpan);
-                    }
+                    within_what_is_left(stand_off, self.band)?;
                 }
                 unit(self.part_left(u), NoChartWhy::ReadSlidesDoNotSpan)
             }
@@ -871,6 +886,7 @@ impl<T: SolveScalar> Chart<T> {
         match self.seat {
             Seat::Depth(_) => 2,
             Seat::Line { .. } => 1,
+            Seat::Point { .. } => 0,
             Seat::Free => 3,
         }
     }
@@ -1076,7 +1092,11 @@ pub(crate) fn heading_of<T: geom_core::Real>(pose: &PoseValue<T>) -> crate::pose
     match pose {
         PoseValue::Axis(line) => *line,
         PoseValue::Direction { dir } => crate::pose::AxisLine::through(Point3::origin(), *dir),
-        PoseValue::Point { .. } | PoseValue::Plane { .. } | PoseValue::Frame(_) => {
+        PoseValue::Point { .. }
+        | PoseValue::Plane { .. }
+        | PoseValue::Pivot { .. }
+        | PoseValue::Flag(_)
+        | PoseValue::Frame(_) => {
             unreachable!("a value's seat admits a direction or an axis, which the doors check")
         }
     }
@@ -1115,14 +1135,22 @@ pub enum MatedHold<T: geom_core::Real> {
         /// The target's line's foot.
         foot: Point3<T>,
     },
+    /// Two pivots: the copy's point, held on the target's.
+    Point {
+        /// The copy's point, in its own coordinates.
+        copy_point: Point3<T>,
+        /// The target's point.
+        point: Point3<T>,
+    },
     /// Two directions: no point is held.
     Free,
 }
 
 /// **What a mate equating `on` with `to` fixes**, where it fixes one
-/// direction (two planes, two axes, two directions): the one reading
-/// of a mate's poses the value chart ([`read_back`]) and a gesture's
-/// seat ([`super::seat`]) both take. `None` for a point or a frame mate.
+/// direction (two planes, two axes, two pivots, two directions): the one
+/// reading of a mate's poses the value chart ([`read_back`]) and a
+/// gesture's seat ([`super::seat`]) both take. `None` for a point, a flag
+/// or a frame mate.
 #[must_use]
 pub fn mated_direction<T: geom_core::Real>(
     on: &PoseValue<T>,
@@ -1157,6 +1185,14 @@ pub fn mated_direction<T: geom_core::Real>(
                 foot: target.foot(),
             },
         ),
+        (PoseValue::Pivot { point: p, dir: o }, PoseValue::Pivot { point: q, dir: t }) => (
+            *t,
+            *o,
+            MatedHold::Point {
+                copy_point: *p,
+                point: *q,
+            },
+        ),
         _ => return None,
     };
     Some(MatedDirection {
@@ -1166,7 +1202,8 @@ pub fn mated_direction<T: geom_core::Real>(
     })
 }
 
-/// **A mate fixing a direction, as the chart reads it** ([`read_back`]):
+/// **A mate fixing a direction, or a flag's line, as its values are read
+/// on it** ([`read_back`]):
 /// its two poses, `to` as the mate equates it (its sense applied,
 /// [`super::MateSense::mated`]), whether that runs against the target's own
 /// direction ([`against`]), and its orientation.
@@ -1187,7 +1224,8 @@ pub struct Charted<'a> {
 /// at relative pose `at`** (D10 `[placement.values]`), by the one chart
 /// a placement is placed by: where `chart` names the mate fixing a
 /// direction, the spin about the target's own direction and the slides
-/// its chart runs along; with none, the slides along the target space's
+/// its chart runs along; where it names a flag mate, the slide along the
+/// target's line; with none, the slides along the target space's
 /// axes and the chain of spins about them, read where the chain is the
 /// three turns about `x`, `y` and `z` in that order. The slides are read
 /// together, as the coordinates of where the copy stands, from where
@@ -1230,6 +1268,14 @@ pub fn read_back<R>(
             })
             .collect();
     };
+    if let (PoseValue::Flag(_), PoseValue::Flag(to)) = (charted.on, charted.to) {
+        let line = to.own_line(charted.against);
+        let by = FlagSlide::number(line, Point3::origin() + at.translation);
+        return coords
+            .iter()
+            .map(|c| matches!(c, Coord::Slide(None)).then_some(by))
+            .collect();
+    }
     // The read is of a pose the caller stands the copy at, with no
     // bundle's arm in hand: the least turn is decided over the session
     // box, which refuses widest (about 4e-4 rad from the pole at the
@@ -1567,7 +1613,7 @@ pub(crate) fn settle<T: SolveScalar, A: ValueAt>(
         return Ok(m);
     }
     let Some(chart) = chart else {
-        unreachable!("the bundle rule admits a value beside a mate fixing a direction alone")
+        unreachable!("the bundle rule admits a value here beside a mate fixing a direction alone")
     };
     // One order whatever order the values are listed in: the spin, then
     // slides along x, y and z, along the mated direction, along read
@@ -1632,14 +1678,17 @@ pub(crate) fn settle<T: SolveScalar, A: ValueAt>(
         // distance, twice.
         let at = residual_turn_point(left).or(chart.line());
         m = if T::spins_by_frames() {
-            let origin = match at {
-                Some(at) => turned_origin(at, chart.about, v, measured, m.origin())?,
-                None => m.origin(),
+            let turned = chart.turned(v.angle())?;
+            let origin = match (chart.seat, at) {
+                // The closed form reads the measured spin nowhere, so
+                // its width is the turn's alone.
+                (Seat::Point { point, copy_point }, _) => {
+                    point - turned.linear() * (copy_point - Point3::origin())
+                }
+                (_, Some(at)) => turned_origin(at, chart.about, v, measured, m.origin())?,
+                (_, None) => m.origin(),
             };
-            chart
-                .turned(v.angle())?
-                .standing_at(origin)
-                .map_err(motion)?
+            turned.standing_at(origin).map_err(motion)?
         } else {
             match at {
                 Some(at) => turn_to(at, chart.about, v, measured)?.compose(m),
@@ -1724,6 +1773,118 @@ pub(crate) fn settle<T: SolveScalar, A: ValueAt>(
     RigidMotion::translation(shift)
         .and_then(|slid| slid.compose(m))
         .map_err(motion)
+}
+
+/// **A flag mate's one slide**: where the mate seats the copy, and the
+/// line it leaves the copy to slide along. The mate fixes every turn, so
+/// it has no [`Chart`].
+///
+/// Each flag's frame stands on its line's foot, the line's point nearest
+/// its space's origin ([`crate::pose::FlagLine`]), and the seat carries
+/// one frame onto the other. So the seated copy's origin has no part
+/// along the line, and the slide's value is the copy's origin measured
+/// from the target space's along it.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct FlagSlide<T: geom_core::Real> {
+    /// The seat: the copy's flag's frame carried onto the target's.
+    seat: RigidMotion<T>,
+    /// The target's own line's direction, every flip along its definition
+    /// undone ([`crate::pose::FlagLine::own_line`]).
+    line: UnitVec3<T>,
+}
+
+impl<T: geom_core::Real> FlagSlide<T> {
+    /// The slide of a mate the fold seats at `seat`, `to` its target's
+    /// flag, turned over an odd number of times where `against`.
+    pub(crate) fn new(seat: RigidMotion<T>, to: &crate::pose::FlagLine<T>, against: bool) -> Self {
+        Self {
+            seat,
+            line: to.own_line(against),
+        }
+    }
+
+    /// The copy in its seat's turn, its origin at `at`.
+    fn stood(&self, at: Point3<T>) -> Result<RigidMotion<T>, NodeErrorKind> {
+        self.seat.standing_at(at).map_err(NodeErrorKind::Motion)
+    }
+
+    /// How far along `line` the point `p` stands from the target space's
+    /// origin: of the copy's origin, the slide's value.
+    fn number(line: UnitVec3<T>, p: Point3<T>) -> T {
+        (p - Point3::origin()).dot(line.get())
+    }
+
+    /// **The copy seated with the point of its line nearest `stood` at
+    /// that point's foot on the target's line**: where a gesture puts it.
+    pub(crate) fn seated_by(&self, stood: Point3<T>) -> Result<RigidMotion<T>, NodeErrorKind> {
+        let by = Self::number(self.line, stood);
+        self.stood(self.seat.origin() + self.line.get() * by)
+    }
+}
+
+impl<T: SolveScalar> FlagSlide<T> {
+    /// **The copy at its value**: slid along the target's line, or for a
+    /// slide along a read direction, along that direction's part on it.
+    ///
+    /// # Errors
+    ///
+    /// [`MateFault::NoChart`] where a read direction does not run along
+    /// the line ([`NoChartWhy::ReadSlidesDoNotSpan`]).
+    pub(crate) fn settle(
+        &self,
+        values: &[ReadValue<T>],
+        band: Option<Band>,
+    ) -> Result<RigidMotion<T>, NodeErrorKind> {
+        let [slide] = values else {
+            unreachable!("the bundle rule pins a flag mate's copy by one slide")
+        };
+        let run = match (slide.line, band) {
+            (Some(read), Some(band)) => {
+                let (line, u) = (self.line.get(), read.dir().get());
+                within_what_is_left(off_a_line(line, u, slide.by), band)
+                    .and_then(|()| {
+                        UnitVec3::new(line * line.dot(u), topo::PoseQueryRead::UnitNorm, band)
+                            .map_err(|_| NoChartWhy::ReadSlidesDoNotSpan)
+                    })
+                    .map_err(|why| slide.value.no_chart(why))?
+            }
+            (Some(_), None) => unreachable!("a read direction is decided in the fold's band"),
+            (None, _) => self.line,
+        };
+        // The seat's origin has no part along the line, and over a box of
+        // the target a lane reads that nothing as wide as the box. Along
+        // an axis of the space it is left out, so the copy stands at its
+        // slide there.
+        let read = self.seat.origin() - Point3::origin() + run.get() * slide.by;
+        let stood = super::solve::on_an_axis(run.get()).map_or(read, |axis| {
+            let (t, a) = (self.seat.origin(), axis.get());
+            let part = |t: T, a: T| if a.exactly_zero() { t } else { a * slide.by };
+            let exact = Vec3::new(part(t.x, a.x), part(t.y, a.y), part(t.z, a.z));
+            super::solve::read_exactly(exact, || read)
+        });
+        self.stood(Point3::origin() + stood)
+    }
+}
+
+/// How far a slide by `by` along `u` stands off the line along `d`:
+/// `|by|·|d × u|`, signed as `by` is, only its size held.
+fn off_a_line<T: SolveScalar>(d: Vec3<T>, u: Vec3<T>, by: T) -> T {
+    by * d.cross(u).norm()
+}
+
+/// **A read slide's stand-off, held in the band**: how far its written
+/// value would leave the copy off what the mate holds, a length, the
+/// reading itself.
+///
+/// # Errors
+///
+/// [`NoChartWhy::ReadSlidesDoNotSpan`] where it is not within the band.
+fn within_what_is_left<T: SolveScalar>(stand_off: T, band: Band) -> Result<(), NoChartWhy> {
+    let within = geom_core::k_stats::decide(MateRead::ReadSlideWithin, Margin::of(stand_off), band);
+    match within {
+        Ok(Sign::Zero) => Ok(()),
+        _ => Err(NoChartWhy::ReadSlidesDoNotSpan),
+    }
 }
 
 /// **The two target axes a face's chart slides along under `orient`**
@@ -3434,6 +3595,37 @@ mod tests {
             }
         }
         assert_eq!((cases, off_axis), (120, 120));
+    }
+
+    /// **A flag's slide along an axis moves as its line turns off it**:
+    /// the line at `x` exactly, turning at a half, slid by two. *Breaks
+    /// if* the axis is taken as the constant it is at the point.
+    #[test]
+    fn a_flags_slide_along_an_axis_moves_as_its_line_turns() {
+        use geom_core::test_support::RawEnds as _;
+        use geom_core::{DualInterval, Interval, Real, RigidMotion};
+        let at = |v: f64, by: f64| {
+            let [v, by] = [v, by].map(Interval::from_f64);
+            DualInterval::new(v, by)
+        };
+        let still = at(0.0, 0.0);
+        let slide = super::FlagSlide {
+            seat: RigidMotion::identity(),
+            line: UnitVec3::checked(Vec3::new(at(1.0, 0.0), at(0.0, 0.5), still)),
+        };
+        let by = ReadValue {
+            value: MateRef::new(RecipeNodeId::WORLD, ConstraintId(crate::MintId::new(1, 1))),
+            coord: Coord::SLIDE,
+            by: at(2.0, 3.0),
+            turns: None,
+            line: None,
+        };
+        let stood = slide.settle(&[by], None).expect("a finite slide").origin();
+        let of = |x: DualInterval| [x.value.lo(), x.value.hi(), x.deriv.lo(), x.deriv.hi()];
+        assert_eq!(
+            [stood.x, stood.y, stood.z].map(of),
+            [[2.0, 2.0, 3.0, 3.0], [0.0, 0.0, 1.0, 1.0], [0.0; 4]]
+        );
     }
 
     /// **A symbol over a dual keeps the tangent of what is read exactly**:

@@ -361,7 +361,7 @@ pub(super) struct Bench {
     doc: Arc<Doc<ProfileProgram>>,
     standing: RunStanding,
     evaluation: Option<Arc<Evaluation<f64>>>,
-    /// What a takeover evaluates over ([`DocSession::kept`]).
+    /// What is evaluated here is evaluated over them ([`DocSession::kept`]).
     kept: KeptResults<f64>,
     /// The kind of the run's gather refusal, where it refused.
     gather: Option<ProductErrorKind>,
@@ -745,12 +745,14 @@ impl Bench {
     }
 
     /// **The loft `op` makes, or matches again, tried**: written on a
-    /// scratch document and evaluated with what it reads alone.
+    /// scratch document and run as every act tried is ([`super::try_out`]),
+    /// so that what the run makes serves the commit. A run that stopped is
+    /// read for the loft alone.
     ///
     /// # Errors
     ///
-    /// Why it could not be: the edit door's refusal, or a run that
-    /// stopped.
+    /// Why it could not be: the edit door's refusal, a document the
+    /// history cannot hold, or a run that stopped before the loft.
     fn loft(&self, op: &SessionOp, press: Press<'_>) -> Result<loftmatch::Tried, Refusal> {
         let mut run = Recording::start(&self.doc, self.tol);
         let node = match op {
@@ -772,16 +774,24 @@ impl Bench {
             _ => unreachable!("no loft is tried by this act: {op:?}"),
         };
         let doc = run.finish().map_err(refused)?.doc;
-        let ran = editor_core::eval::evaluate_reads(
-            &doc,
-            &[node],
-            self.evaluation.as_deref().map(|ran| ran as _),
-            press.cancel,
-            &self.options,
-            self.tol,
-        )
-        .map_err(super::stopped)?
-        .into_evaluation();
+        super::savable(&doc, self.tol)?;
+        let judged = (&self.options, press.cancel);
+        let ran = match super::try_out(&doc, &self.kept, judged, self.tol) {
+            Ok(whole) => whole,
+            Err(run) if run.owed(node).is_none() => run.reads_settled().into_evaluation(),
+            // It stopped before the loft: that is tried with what it reads
+            // alone.
+            Err(_) => editor_core::eval::evaluate_reads(
+                &doc,
+                &[node],
+                self.evaluation.as_deref().map(|ran| ran as _),
+                press.cancel,
+                &self.options,
+                self.tol,
+            )
+            .map_err(super::stopped)?
+            .into_evaluation(),
+        };
         // failure-read: admitted — a loft tried and drawn nowhere: its own failure, said by the
         // match row that offers it.
         let failed = ran.node_error(node);
@@ -827,9 +837,10 @@ impl Bench {
         Ok(staged)
     }
 
-    /// `op` staged and evaluated from the landed run: the document, its run,
-    /// and the failures there and before it, each node's own, the product's,
-    /// and the bodies nothing uses. `None` where it does not land.
+    /// `op` staged and evaluated over the document's kept results: the
+    /// document, its run, and the failures there and in the landed run, each
+    /// node's own, the product's, and the bodies nothing uses. `None` where it
+    /// does not land.
     ///
     /// # Errors
     ///
@@ -842,8 +853,8 @@ impl Bench {
         };
         let doc = staged.recorded.doc;
         let judged = (&self.options, press.cancel);
-        let after =
-            super::run_as_committed(&doc, Some(ran), judged, self.tol)?.map_err(super::stopped)?;
+        super::savable(&doc, self.tol)?;
+        let after = super::try_out(&doc, &self.kept, judged, self.tol).map_err(super::stopped)?;
         let was = Faults::landed(&self.doc, ran, self.gather);
         let now = Faults::of(&doc, &after, self.tol);
         let raised = now.raised_since(&was);
@@ -1106,7 +1117,7 @@ impl DocSession {
         Bench {
             standing: self.run_standing(),
             evaluation: self.memo(),
-            kept: self.kept.clone(),
+            kept: self.trying.clone(),
             gather: run.and_then(|run| Some(run.product_fault()?.kind())),
             options: self.eval_options(),
             tol: self.tol,
@@ -1352,7 +1363,7 @@ impl DocSession {
     /// **Whether one press of `op` answers the failure `answers`**: it
     /// lands, that failure is gone, and it raises no other. Judged on a
     /// scratch document: `op` staged on the committed one, that
-    /// evaluated from the landed run, and the failures of the two
+    /// evaluated over the document's kept results, and the failures of the two
     /// compared: each node's own, the product's, and the bodies nothing
     /// uses. Tried once per moment, and it does not while the run is not
     /// the committed document's.

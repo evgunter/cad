@@ -236,11 +236,14 @@ open**: a chain of straight and curved legs that a sweep carries a
 profile along. **New path** inserts one with its start written, which
 is of no account: a sweep reads its legs and its turns, and not where it
 is drawn. So **Add step** is the first thing to press. Pressed again, it
-goes on along the heading by a length. **Add bend**, beside it, goes on
-smoothly into a quarter turn of radius 20 mm, which clears a default
-profile: two steps, `continue smoothly` and an arc, in one edit. It is
-live wherever the path ends at the end of a leg, a bend's own included.
-None of these ends at a point of its own, so an edit of an earlier leg
+goes straight on along the heading by a length: two steps, `continue
+smoothly` and a line of that length, in one edit, so one undo takes both
+back. **Add bend**, beside it, goes on smoothly into a quarter turn of
+radius 20 mm, which clears a default profile: `continue smoothly` and an
+arc, in one edit too. It is live wherever the path ends at the end of a
+leg, a bend's own included. After a `continue smoothly` that its author
+wrote, **Add step** writes the arc alone. Of the legs these write, only
+the first ends at a point of its own, so an edit of an earlier leg
 carries the later ones along. An `arc` given by its end alone does
 end at one, and its form says so. A path turns a corner only where its author does,
 since a section about its own origin is refused there. It is unfinished
@@ -1157,6 +1160,23 @@ press stages the act again before it is recorded.
 - **No frame waits for a trial**, since it has a worker of its own. A
   browser has no threads, so there it runs in the frame. A control that
   has no answer yet is greyed, and says that it is being checked.
+- **The press takes what its trial made, for as long as the act is offered.**
+  Both run over the document's kept results (`crates/editor-core/README.md`,
+  "Results that outlive a run"), so an act that was run is worked out once. The
+  session holds on to what the trials used beside their answers: that of the
+  acts offered on the landed state, however many, until another state lands
+  (`DocSession::trying`), and that of a placement draft until the next draft
+  is judged (`Stood`, `DocSession::relating`).
+- **What is run is less than what is offered.** A trial runs what a finding or
+  a fault offers to bring into the product or the world, a variable's value, a
+  copy's own space and a path's bend. "Add" in Properties is only checked, so its
+  press is served where a finding offered the same act on that landing. An act
+  that no control tries, such as a combine or taking a body out of the
+  product, is worked out at the press.
+- **A press that is judged on the window's thread waits for no other act's
+  trial.** A placement and a takeover are run on a scratch copy there, before
+  they are recorded. Where a trial is making the very result that the press
+  needs, the press waits for it, for no longer than making it would take.
 - **The faults compared** are a node's own failure, the product's, and a
   body that nothing uses. An at-rest finding between bodies that the
   product did not hold together before is not among them.

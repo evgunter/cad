@@ -1857,6 +1857,7 @@ mod drive_review_unclosed {
                             target: Target::Point(Point2::new(0.04, 0.01)),
                         },
                     },
+                    Step::Tangent,
                     Step::ArcFillet {
                         spec: ArcData::Radius {
                             r: 0.02,
