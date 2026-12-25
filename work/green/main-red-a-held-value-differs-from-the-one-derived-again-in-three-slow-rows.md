@@ -81,3 +81,8 @@ merge held the same margins, for as long.
 second reader is in the slow set, which the hosted run and the fast sets leave
 out, and the merge's diff touched none of them. A fast row poses the second now
 (`a_held_zero_whose_proof_is_deferred_is_the_one_derived_again`).
+
+**Left**: `every_reachable_crossing_pose_refuses_typed_or_answers_correctly` was not
+seen to end. It ran 80 minutes with no panic, and was stopped: it is slow, and not
+red, by
+`a-test-build-derives-a-held-section-again-in-every-frame-that-asks`.
