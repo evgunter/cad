@@ -30,3 +30,9 @@ through the foot lane on `Curve3::Nurbs` (`read_ends`, `plan_reanchors`,
 read a loop's view while the plan keeps the loop and the span.
 
 Not measured: no face offset of a body with a loop edge was run.
+
+**2026-12-25, measured**: a face offset of a body with a loop edge was run. An
+inward move stores the net, as said above, and an outward one refuses
+`ReanchorPastCarrierEnd`. The table, the other sites that do this, and the band
+that a refused edit takes are in SHELL's
+[a-flat-cut-across-a-joint-of-two-rods-cannot-be-moved-outward](../shell/a-flat-cut-across-a-joint-of-two-rods-cannot-be-moved-outward.md), whose fix closes this row.

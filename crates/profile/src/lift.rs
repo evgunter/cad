@@ -55,10 +55,10 @@
 //! nothing, but the CLOSING TARGET does
 //! ([`Start::arrives_tangent`](crate::path::Start::arrives_tangent)),
 //! so the chain seams at 0 and joint 0's tangency rides the arrival.
-//! Every closing verb takes that target, including the continuation —
-//! which is why a tangent joint whose leaving segment closes the loop
-//! straight is `continue_to` and not `.tangent().line(len)`: the
-//! continuation verb constructs the joint it mints, and it closes.
+//! Every closing verb takes that target, which is why a tangent joint
+//! whose leaving segment closes the loop straight is
+//! `.tangent().line_to(..)` and not `.tangent().line(len)`: `line` names
+//! no target, so it cannot close.
 //!
 //! # Directors
 //!
@@ -545,30 +545,15 @@ fn chain_form(
             target,
         };
         if k > 0 && is_tangent[src] {
-            if let Segment::Ellipse(ellipse) = loop_.segments[src] {
-                origin.push(src);
-                program.push(Step::Tangent);
-                origin.push(src);
-                program.push(ellipse_to(ellipse));
-            } else if matches!(loop_.segments[src], Segment::Line) {
-                // A straight leg off a tangent joint IS the
-                // continuation verb, and the continuation verb
-                // constructs the joint it mints — so no `.tangent()` precedes it,
-                // and unlike `.line(len)` it closes.
-                origin.push(src);
-                if k + 1 == n {
-                    program.push(Step::ContinueTo(target));
-                } else {
-                    program.push(Step::Tangent);
-                    origin.push(src);
-                    program.push(Step::Line(here.distance(at(k + 1))));
-                }
-            } else {
-                origin.push(src);
-                program.push(Step::Tangent);
-                origin.push(src);
-                program.push(Step::ArcTo(ArcData::End { target }));
-            }
+            origin.push(src);
+            program.push(Step::Tangent);
+            origin.push(src);
+            program.push(match loop_.segments[src] {
+                Segment::Ellipse(ellipse) => ellipse_to(ellipse),
+                Segment::Line if k + 1 == n => Step::LineTo(target),
+                Segment::Line => Step::Line(here.distance(at(k + 1))),
+                Segment::Arc(_) => Step::ArcTo(ArcData::End { target }),
+            });
         } else {
             origin.push(src);
             program.push(match loop_.segments[src] {
