@@ -7932,20 +7932,21 @@ mod track_cover {
             let w = |x: f64| Interval::from_bounds(x - half, x + half);
             Point3::new(w(p.x), w(p.y), w(p.z))
         };
+        let carrier = geom::Curve3::circle(
+            Point3::new(k(0.0), k(0.0), k(0.0)),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(k(1.0)),
+            Vec3::unit_x(),
+        );
         let t = Track {
             edge: topo::EdgeKey::default(),
-            carrier: geom::Curve3::circle(
-                Point3::new(k(0.0), k(0.0), k(0.0)),
-                Vec3::unit_z(),
-                geom_core::Size::fixture(1.0),
-                Vec3::unit_x(),
-            ),
+            rate: geom::carrier_speed::speed_sup(&carrier),
+            carrier,
             t0: k(t0),
             mid: k(0.5 * (t0 + t1)),
             len: k(t1 - t0),
             period: Some(k(TAU)),
             closed: false,
-            rate: k(1.0),
         };
         let arcs = arcs.into_iter().map(|(name, a)| {
             let arc = CarrierArc {
