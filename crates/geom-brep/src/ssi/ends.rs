@@ -398,6 +398,11 @@ fn neither(hermite: SsiError, march: SsiError, length: f64, band: Band) -> SsiEr
     }
 }
 
+/// The most of a piece's length that either half of it may keep, for a cut
+/// of it to count ([`Ends::followed`]): the middle of an arc that turns by
+/// less than a right angle leaves each under 0.55.
+const CUT_SHORTENS: f64 = 0.75;
+
 /// The rounding of a surface point's evaluation, per metre of its largest
 /// coordinate: a few units in the last place.
 const POINT_ROUNDING: f64 = 4.0 * f64::EPSILON;
@@ -780,9 +785,9 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
     /// step that bends is followed in shorter ones, down to the least
     /// step the march takes. Toward a crossing of another arc some piece
     /// has to leave the one for the other, and no cut puts that piece on
-    /// the locus. A piece too short to cut is not followed, and the loop
-    /// is bounded, for each crossing of its own, by the steps one march
-    /// is given.
+    /// the locus. A piece that a cut does not shorten, or too short to
+    /// cut, is not followed, and the loop is bounded, for each crossing
+    /// of its own, by the steps one march is given.
     fn followed(&self, (x, forward): ([f64; N], Way<N>), c: [f64; N]) -> Option<(f64, Way<N>)> {
         let (mut at, mut way, mut run) = (x, forward, 0.0);
         let mut ahead = vec![c];
@@ -804,6 +809,13 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
                     // Settled no nearer than this, it stands between two
                     // arcs, where the residual has a least value off zero.
                     if cut.residual > kept {
+                        return None;
+                    }
+                    // Settled beside either end, it stands on that end's
+                    // arc and not between the two: it cuts nothing.
+                    let half = distance(self.sys, &at, &cut.state)
+                        .max(distance(self.sys, &cut.state, &to));
+                    if half > CUT_SHORTENS * length {
                         return None;
                     }
                     ahead.push(cut.state);
