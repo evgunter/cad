@@ -1248,7 +1248,9 @@ fn a_record_of_an_edge_in_band_beneath_its_face_is_refused_in_band() {
 /// answered.
 ///
 /// A ridge that leaves the top's inside at a sine under `0.1` rests on it for
-/// longer than the band, and its record stands.
+/// longer than the band, and its record stands. Where it starts on the side and
+/// turns in or out at a few degrees, the middle of what rests is in band of that
+/// side, and the ridge is placed farther on.
 ///
 /// Red where such a stretch is asked its length or its place by a point of it
 /// that stands off the plane, in band of the side beneath it.
@@ -1288,6 +1290,7 @@ fn a_record_that_an_edge_touching_a_face_at_a_point_lies_in_it_is_stale() {
         (0.98, (0.1, 1.0), (-5.0 * zero, 0.0)),
         (0.05, (0.0, 1.0), (0.0, 0.0)),
         (-0.05, (0.0, 1.0), (0.0, 0.0)),
+        (0.03, (0.3, 1.0), (0.0, 0.0)),
     ] {
         assert_eq!(
             said(sine, way, foot),
@@ -1302,6 +1305,8 @@ fn a_record_that_an_edge_touching_a_face_at_a_point_lies_in_it_is_stale() {
         [true, false],
         "over the side"
     );
+    let turned_in = said(0.03, (-0.2, 1.0), (0.0, 0.0));
+    assert_eq!(turned_in, [false; 2], "it rests, from the side in");
     assert!(!said(0.09, (1.0, 0.0), inside)[0], "it rests for 11 bands");
 }
 

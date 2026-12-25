@@ -15682,11 +15682,14 @@ fn dives_in<T: geom_brep::ScalarLanes>(
 
 /// **Whether planar face `f` holds `run`, a stretch of line edge `e` between
 /// two consecutive cuts of it** ([`ef_cuts`]), one question of the reader
-/// door (`CensusRead::CellHeld`). No boundary of the face crosses it, so
-/// whatever places one point of it answers: its middle, else an end of it
-/// strictly inside the face, else the way it leaves a boundary edge crossing
-/// it at a cut ([`leaves_inward`]). Where the face is so narrow about it
-/// that its middle is in the band of a side, only the last can.
+/// door (`CensusRead::CellHeld`). No boundary of the face crosses the edge
+/// between the two cuts, so whatever places one point there answers: the
+/// stretch's middle, else an end of it or the point half way on to a cut,
+/// strictly in the face or out of it, else the way the edge leaves a boundary
+/// edge crossing it at a cut ([`leaves_inward`]). A shallow edge that leaves a
+/// side at a few degrees has its middle in the band of that side, and is clear
+/// of it farther on. Where the face is so narrow about the edge that all of it
+/// is in the band of a side, only the last can answer.
 ///
 /// # Errors
 ///
@@ -15702,29 +15705,37 @@ fn cell_held<T: geom_brep::ScalarLanes>(
 ) -> Result<bool, PairFindings> {
     enum Reading<T> {
         Middle,
-        End(T),
+        At(T),
         Leaves(Cut<T>, T),
     }
     let readings = [
         Reading::Middle,
-        Reading::End(run.0),
-        Reading::End(run.1),
+        Reading::At(run.0),
+        Reading::At(run.1),
+        Reading::At(geom::mid_param(lo.s, run.0)),
+        Reading::At(geom::mid_param(run.1, hi.s)),
         Reading::Leaves(lo, run.1),
         Reading::Leaves(hi, run.0),
     ];
     let read = geom_core::k_stats::read_in_turn(CensusRead::CellHeld, readings, |reading| {
         let mut unread = errors.again();
-        let mut inside = |s| {
+        let mut place = |s| {
             // Over the plane, and not in space: the edge may stand off the
             // plane there, and that is no distance from a side.
             let p = e.p0 + e.dir.get() * s;
             let foot = p - f.normal * geom::plane_offset(f.origin, f.normal, p);
-            contain(body, f.plane(), foot, band, &mut unread).map(|at| at == FaceContainment::In)
+            contain(body, f.plane(), foot, band, &mut unread)
         };
         let held = match reading {
-            Reading::Middle => inside(geom::mid_param(run.0, run.1)),
-            // On the boundary, or in its band, an end says nothing.
-            Reading::End(s) => inside(s).filter(|&held| held),
+            Reading::Middle => {
+                place(geom::mid_param(run.0, run.1)).map(|at| at == FaceContainment::In)
+            }
+            // On the boundary, or in its band, such a point says nothing.
+            Reading::At(s) => match place(s) {
+                Some(FaceContainment::In) => Some(true),
+                Some(FaceContainment::Out) => Some(false),
+                Some(FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_)) | None => None,
+            },
             Reading::Leaves(cut, to) => match leaves_inward(body, e, f, cut, to, band) {
                 Ok(held) => held,
                 Err(cause) => {
