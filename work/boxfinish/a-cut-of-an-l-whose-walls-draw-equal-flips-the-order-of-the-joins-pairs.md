@@ -55,3 +55,9 @@ nearest partner, whose comparisons are recorded.
 
 **One more document**: this L with its inner corner filleted at 0.2 certifies at ±1e-5. At ±1e-3 its drive runs out of memory first:
 `a-loops-edges-left-unread-over-a-box-start-a-search-that-takes-gigabytes`.
+
+**Of the documents above, eleven certify in one leaf at ±1e-3**: the L by its wall, its shelf, by both, turned, and with its wall at 1.2; the
+T by its stem's width and place; the U by its slot's width and depth; the step; and the cross. Two stop at something else:
+- the C with level lips: 10 of 12 leaves, `a-corner-crossing-a-side-faces-plane-away-from-the-face-refuses-the-leaf-that-holds-the-crossing` (ATTEMPTS);
+- the square hole by one side: none, a flip of `topo::LoopRead::OnPolygon` in the search for a point inside a face, the third rung of
+  `stands::ladder`.

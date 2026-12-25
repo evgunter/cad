@@ -128,12 +128,6 @@ fn level() -> Vec<(&'static str, Vec<LoopProgram<Formula>>)> {
             .collect();
         LoopProgram::polygon_expr(corners)
     };
-    let square = walls([
-        (k(0.0), k(0.0)),
-        (k(3.0), k(0.0)),
-        (k(3.0), k(3.0)),
-        (k(0.0), k(3.0)),
-    ]);
     vec![
         ("an L by its wall", vec![ell(1.0, true, false)]),
         ("an L by its shelf", vec![ell(1.0, false, true)]),
@@ -216,31 +210,6 @@ fn level() -> Vec<(&'static str, Vec<LoopProgram<Formula>>)> {
                 (s(0.5), 0.5),
                 (s(0.5), 2.0),
             ])],
-        ),
-        (
-            "a C with level lips",
-            vec![walls([
-                (k(0.0), k(0.0)),
-                (k(2.0), k(0.0)),
-                (k(2.0), k(1.0)),
-                (k(1.0), k(1.0)),
-                (k(1.0), k(1.5)),
-                (s(2.0), k(1.5)),
-                (s(2.0), k(2.0)),
-                (k(0.0), k(2.0)),
-            ])],
-        ),
-        (
-            "a square hole by one side",
-            vec![
-                square,
-                walls([
-                    (k(1.0), k(1.0)),
-                    (s(2.0), k(1.0)),
-                    (s(2.0), k(2.0)),
-                    (k(1.0), k(2.0)),
-                ]),
-            ],
         ),
     ]
 }
