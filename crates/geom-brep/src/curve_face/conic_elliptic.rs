@@ -133,8 +133,8 @@ pub fn rides<T: ScalarLanes>(
     let (conic, frame, section) = pair(span, wall)?;
     let form = Form::of(conic, &frame, section);
     let (t0, t1) = span.params();
-    let off = (1..4).any(|i| {
-        let dist = form.at(T::station(t0, t1, i, 4));
+    let off = (1..4_u8).any(|i| {
+        let dist = form.at(T::station(t0, t1, i, 4_u8));
         let read = one_sided(EdgeFacePose::Clearance, Margin::of(dist), band, WHY);
         matches!(read.shows(), Some(Sign::Positive | Sign::Negative))
     });
