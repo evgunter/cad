@@ -44,9 +44,14 @@ fn places<T: Real>() -> [SketchPlane<T>; 3] {
 /// taken through `topo::take`, and its certified volume as `[lo, hi]`.
 fn taken_volume(middle: Interval) -> (f64, f64) {
     let ends = Interval::from_f64(1.2);
-    let lofted =
-        sweep::loft_body::<Interval>(&[quad(ends), quad(middle), quad(ends)], &places(), 2, tol())
-            .expect("the door builds the loft");
+    let lofted = sweep::loft_body::<Interval>(
+        &[quad(ends), quad(middle), quad(ends)],
+        &places(),
+        &sweep::LoftMatch::InOrder,
+        2,
+        tol(),
+    )
+    .expect("the door builds the loft");
     let finished = topo::take::<Interval>(&std::sync::Arc::new(lofted.body), tol())
         .expect("the loft finishes at its taker");
     let m = topo::mass_properties(
@@ -94,6 +99,7 @@ fn point_loft<T: Decide + Bounds + topo::AtRestPolicy>() -> Body<T> {
     sweep::test_support::loft_body_construction::<T>(
         &[quad(h), quad(h), quad(h)],
         &places(),
+        &sweep::LoftMatch::InOrder,
         2,
         tol(),
     )

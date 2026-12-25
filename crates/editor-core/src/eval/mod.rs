@@ -83,7 +83,7 @@ use crate::appearance::{self, AppearanceResolution};
 use crate::doc::Doc;
 use crate::expr::EvalError;
 use crate::ident::Mispaired;
-use crate::names::{NameTable, NamingError, SegTag};
+use crate::names::{NameTable, NamingError, ProfileEdgeRef, SegTag};
 use crate::node::{RecipeNodeId, SlotId, StableName};
 use crate::program::ProfileProgram;
 use geom_core::Tol;
@@ -550,6 +550,22 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
         stands_of(&self.nodes)
     }
 
+    /// **The least work factor at which every answer this evaluation
+    /// holds would have been given** ([`EvalOptions::allowance`]): the
+    /// largest need of a node with a value ([`Stand::need`] is one
+    /// node's, and Python's `needed_work_factor` reads both), and 1 for
+    /// almost every document. The document records
+    /// no factor, so one that needs more than 1 is refused at the default
+    /// wherever it is opened next.
+    ///
+    /// It is of the answers alone, whatever factor each was made at. A
+    /// refused node adds nothing: it may answer at a larger factor, and
+    /// its refusal names the cap it reached ([`NodeErrorKind::capped`]).
+    #[must_use]
+    pub fn work_need(&self) -> geom_core::WorkNeed {
+        need_of(&self.nodes)
+    }
+
     /// The standing of the first node of the document that this run was not
     /// asked for, for a door that answers for a whole document.
     pub(crate) fn partial(&self) -> Option<NodeStanding> {
@@ -616,9 +632,9 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
         self.nodes.get(&id).map(|result| &**result)
     }
 
-    /// **What the failed profile `id` wrote** ([`WrittenLoops`]), kept
-    /// beside its refusal so a surface draws it in the profile's place
-    /// rather than replaying the program itself. `Some` for a profile
+    /// **What the failed profile or path `id` wrote** ([`WrittenLoops`]),
+    /// kept beside its refusal so a surface draws it in the node's place
+    /// rather than replaying the program itself. `Some` for one
     /// refused by resolving its program at the nominal, or by its
     /// replay or validation, on the `f64` lane that is the first pass
     /// ([`ProfileLane::is_first_pass`]); `None` for everything else,
@@ -1400,6 +1416,17 @@ impl<'v, T: topo::AtRestPolicy + Decide> Stand<'v, T> {
         }
     }
 
+    /// The least work factor at which it would have been answered
+    /// ([`NodeValue::need`]; a family's, what its members needed
+    /// together). The whole run's is [`Evaluation::work_need`].
+    #[must_use]
+    pub fn need(self) -> geom_core::WorkNeed {
+        match self {
+            Self::Value(v) => v.need,
+            Self::Family(f) => f.members.members.iter().map(|(_, v)| v.need).collect(),
+        }
+    }
+
     /// Its coincidences ([`NodeValue::coincidences`]).
     #[must_use]
     pub fn coincidences(self) -> &'v Arc<[crate::coincide::NamedCoincidence]> {
@@ -1478,6 +1505,14 @@ pub struct NodeValue<T: topo::AtRestPolicy + Decide> {
     /// placement's. A carried
     /// pose reads it ([`crate::pose::PoseDef::Carried`]).
     pub motion: Option<geom_core::RigidMotion<T>>,
+    /// **The least work factor at which the node's op would have
+    /// answered** ([`geom_core::WorkNeed`]): the op's own, and none of
+    /// what it reads. An instance's is what its part's run needed, whose
+    /// findings it holds as well as its product. A function of what the op
+    /// answered and not of the factor the run was given, so it rides the
+    /// value: one taken from a prior or a store brings the need it was
+    /// made with. No key reads it. **Not persisted.**
+    pub need: geom_core::WorkNeed,
     /// **The family a member stands for**, in one member's view of its
     /// family ([`members`]): what a read of the family whole sees. Its
     /// family opens in `wire::reads` alone, where the node's list of
@@ -1582,6 +1617,7 @@ impl<T: topo::AtRestPolicy + Decide> NodeValue<T> {
             escalations: Arc::new(Vec::new()),
             marks: Arc::default(),
             motion: None,
+            need: out.need,
             witness: WitnessSlot::default(),
             content_key: ContentKey(0),
             naming_key: NamingKey(0),
@@ -1613,6 +1649,7 @@ impl NodeValue<f64> {
             escalations: Arc::new(vec![]),
             marks: Arc::default(),
             motion: None,
+            need: geom_core::WorkNeed::ONE,
             family: None,
             witness: WitnessSlot::default(),
             content_key: ContentKey(0),
@@ -2126,7 +2163,8 @@ pub struct NodeError {
     pub keys: Option<(ContentKey, NamingKey)>,
 }
 
-/// **What a failed profile wrote, as far as it got**: each kernel loop
+/// **What a failed profile, or a failed path, wrote, as far as it got**
+/// (a path's one chain is its one loop): each kernel loop
 /// replayed at the nominal, on the plane the profile is drawn on, and
 /// the places its refusal names on them ([`Evaluation::written`]).
 #[derive(Debug, Clone)]
@@ -2160,11 +2198,15 @@ pub enum WrittenLoop {
         /// Where the loop starts.
         anchor: Option<geom_core::Point2<f64>>,
     },
-    /// A written loop whose expressions did not resolve, so it draws no
-    /// leg: `anchor` is where it is as far as it resolves (a whole
-    /// loop's centre, a chain's start), `None` where that place itself
-    /// did not resolve.
+    /// A written loop some expression of which did not resolve. `drawn`
+    /// is what a chain's steps before the first such draw, as
+    /// [`Self::Cut`]'s, `None` where they draw no leg and for a whole
+    /// loop; `anchor` is where the loop is as far as it resolves (a whole
+    /// loop's centre, a chain's start), `None` where that place itself did
+    /// not.
     Unresolved {
+        /// The prefix drawn.
+        drawn: Option<profile::path::prefix::Prefix>,
         /// Where the loop is.
         anchor: Option<geom_core::Point2<f64>>,
     },
@@ -2371,6 +2413,20 @@ pub enum PathSweepRefusal {
         /// The chain sweep's refusal at the corner's turn.
         source: Arc<sweep::PathSweepError>,
     },
+    /// The section is not wholly outside an arc's bend: it reaches to or
+    /// across the axis through the arc's centre, about which the arc
+    /// turns it, or lies wholly past it.
+    Bend {
+        /// The drawn arc leg, from zero.
+        leg: usize,
+        /// The arc's radius.
+        radius: geom_core::Told,
+        /// How far the section reaches toward the arc's centre from where
+        /// the path runs through it.
+        reach: geom_core::Told,
+        /// The chain sweep's refusal at the arc's turn.
+        source: Arc<sweep::PathSweepError>,
+    },
     /// The kernel's chain sweep refused ([`sweep::path_sweep()`]), at
     /// `place` where its refusal names a leg.
     Build {
@@ -2382,6 +2438,34 @@ pub enum PathSweepRefusal {
 }
 
 impl PathSweepRefusal {
+    /// [`Self::Bend`]'s sentence, its lengths in `notation`; nothing for
+    /// another arm.
+    fn write_bend(
+        &self,
+        f: &mut core::fmt::Formatter<'_>,
+        notation: geom_core::Notation,
+    ) -> core::fmt::Result {
+        use geom_core::Tell;
+        let Self::Bend {
+            leg,
+            radius,
+            reach,
+            source,
+        } = self
+        else {
+            return Ok(());
+        };
+        write!(
+            f,
+            "the arc of {} bends too tightly for the section: its radius is {}, and the section \
+             reaches {} toward the inside of the bend. Recourse: give the arc a radius greater \
+             than that reach, or make the section smaller",
+            PathPlace::Leg { leg: *leg }.spelled(source.leg().unwrap_or(*leg)),
+            radius.told_in(notation),
+            reach.told_in(notation),
+        )
+    }
+
     fn write(
         &self,
         f: &mut core::fmt::Formatter<'_>,
@@ -2405,10 +2489,15 @@ impl PathSweepRefusal {
                 f,
                 "the section is not wholly outside the bend of {}: a corner pivots the \
                  section about the axis through the path there, and the section reaches to \
-                 or across it. Recourse: round the corner with fillet(r), r greater than the \
-                 section's reach inside the bend",
-                PathPlace::CornerAfter { after: *after }.spelled(source.leg().unwrap_or(*after))
+                 or across it. Recourse: go on there by \"{}\" and \"{}\", or round \
+                 the corner by \"{}\", at a radius past the section's reach inside the \
+                 bend",
+                PathPlace::CornerAfter { after: *after }.spelled(source.leg().unwrap_or(*after)),
+                profile::Verb::Tangent.phrase(),
+                profile::Verb::ArcTo.phrase(),
+                profile::Verb::Fillet.phrase(),
             ),
+            Self::Bend { .. } => self.write_bend(f, geom_core::Notation::CANONICAL),
             Self::Build { place, source } => match place {
                 Some(place) => source.write_labelled(f, at, &|k| place.spelled(k)),
                 None => match at {
@@ -2420,7 +2509,108 @@ impl PathSweepRefusal {
     }
 }
 
+/// **One section of a loft, as a refusal of its skin names it**.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkinSection {
+    /// The profile the section is.
+    pub profile: RecipeNodeId,
+    /// What the author drew at each of its canonical sides and vertices.
+    pub pieces: ProfilePieces,
+}
+
+/// **Why a strut of a loft's match has no place on the profiles it is
+/// read on** ([`NodeErrorKind::LoftStrut`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StrutFault {
+    /// It ends on a piece its section's profile does not draw, as an edit
+    /// that dropped the piece's step, or that kept the step and dropped the
+    /// piece, leaves it. The end is never pointed at another.
+    NotDrawn {
+        /// The section, in skin order.
+        section: usize,
+        /// Its profile.
+        profile: RecipeNodeId,
+        /// The piece.
+        piece: crate::DrawnPiece,
+    },
+    /// Its ends are on loops that do not pair: outer with outer, and
+    /// holes in written order.
+    LoopsApart {
+        /// The first section's profile, and the first that differs.
+        profiles: [RecipeNodeId; 2],
+    },
+}
+
+/// **A part of a loft's section as its author drew it**: the profile, with
+/// the loop where it has more than one, or the piece in it.
+fn say_match_site(
+    f: &mut crate::Sentence,
+    by: crate::Speaker<'_>,
+    sections: &[SkinSection],
+    site: sweep::MatchSite,
+) -> core::fmt::Result {
+    use sweep::MatchSite as M;
+    // Said of no feature, so that a piece says its profile.
+    let piece = |piece: &ProfileEdgeRef| crate::names::words::piece(piece, RecipeNodeId::WORLD, by);
+    match site {
+        M::Section { section } => f.node(by.node(sections[section].profile)),
+        M::Loop {
+            section,
+            loop_index,
+        } => {
+            let SkinSection { profile, pieces } = &sections[section];
+            let written = pieces.edges[loop_index][0]
+                .step()
+                .and_then(|step| by.step(step));
+            if pieces.edges.len() > 1 {
+                let number = written.map_or(loop_index, crate::spoken::StepAt::loop_);
+                write!(f, "loop {number} of ")?;
+            }
+            f.node(by.node(*profile))?;
+            // The document's word for it is one curve, and the count said
+            // of it is of the arcs it is read as.
+            if written.is_some_and(crate::spoken::StepAt::whole_circle) {
+                f.write_str(" (a circle, read as two arcs)")?;
+            }
+            Ok(())
+        }
+        M::Vertex {
+            section,
+            loop_index,
+            vertex,
+        } => {
+            f.write_str("the start of ")?;
+            let at = &sections[section].pieces.vertices[loop_index][vertex];
+            f.append(piece(&at.piece()));
+            Ok(())
+        }
+        M::Side {
+            section,
+            loop_index,
+            side,
+        } => {
+            f.append(piece(&sections[section].pieces.edges[loop_index][side]));
+            Ok(())
+        }
+    }
+}
+
 geom_brep::ended_by_write!(PathSweepRefusal);
+
+/// Its lengths in the reader's notation, read at the build that ran it.
+impl geom_core::Tell for PathSweepRefusal {
+    fn tell(
+        &self,
+        notation: geom_core::Notation,
+        f: &mut core::fmt::Formatter<'_>,
+    ) -> core::fmt::Result {
+        match self {
+            Self::Bend { .. } => self.write_bend(f, notation),
+            // reads-at: build — a node's refusal is read at the build that ran it
+            other => f.write_str(&other.render(geom_brep::recourse::Reading::Build)),
+        }
+    }
+}
 
 /// The closed set of node-evaluation failures. Kernel errors are
 /// carried UNALTERED (spec D2: no stringification).
@@ -2574,7 +2764,15 @@ pub enum NodeErrorKind {
         error: Box<SkinError>,
         /// The profiles the loft reads, in section order: what a refusal
         /// that sets two sections against each other names them by.
-        sections: Vec<RecipeNodeId>,
+        sections: Vec<SkinSection>,
+    },
+    /// **A strut of the loft's match is none of the profiles it is read
+    /// on**, refused before the skin is asked.
+    LoftStrut {
+        /// The strut's place in the match's list.
+        strut: usize,
+        /// Why.
+        fault: StrutFault,
     },
     /// The loft BODY assembly refused (M6-3): every door named on
     /// [`sweep::LoftError`] — geometry, section-profile validation,
@@ -3305,31 +3503,24 @@ impl crate::spoken::Say for NodeErrorKind {
                 member,
                 error,
             } => {
-                let path = error.vocabulary() == profile::Vocabulary::Path;
+                let read = error.vocabulary().read_as();
+                let chain = match read {
+                    profile::ReadAs::Loops => {
+                        format!("profile {}{}", read.chain_at(loop_), AtMember(member))
+                    }
+                    profile::ReadAs::Path => read.chain_at(loop_),
+                };
                 // The step order in the words of the person who writes
                 // it; the geometry in its own sentence.
                 if let Some(order) = profile::path::words::Order::of(error) {
-                    if path {
-                        f.write_str("the path")?;
-                    } else {
-                        write!(f, "profile loop {loop_}{}", AtMember(member))?;
-                    }
                     return write!(
                         f,
-                        "{order}. {}",
+                        "{chain}{order}. {}",
                         crate::sentence::Recourse(order.recourse())
                     );
                 }
                 let told = crate::spoken::ToldText::new(error.clone());
-                if path {
-                    say!(f, "the path refused at ", told)
-                } else {
-                    say!(
-                        f,
-                        format_args!("profile loop {loop_}{} refused at ", AtMember(member)),
-                        told
-                    )
-                }
+                say!(f, format_args!("{chain} refused at "), told)
             }
             Self::Trace(refusal) => write!(f, "the profile's trace refused at {refusal}"),
             Self::Mate(fault) => say!(f, "the mate solve refused: ", Said(&**fault, by)),
@@ -3445,13 +3636,58 @@ impl crate::spoken::Say for NodeErrorKind {
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             Self::Motion(e) => write!(f, "the placement's motion refused: {e}"),
-            // Two sections set against each other are named as their
-            // author knows them, by their profiles.
+            // What a match says of the sections is said of what their
+            // author drew.
             Self::Skin { error, sections } => match &**error {
-                SkinError::SectionShapeMismatch { section, mismatch } => {
-                    mismatch.write_naming(*section, f, |f, at| f.node(by.node(sections[at])))
+                SkinError::Match(refusal) => {
+                    refusal.write_naming(f, |f, site| say_match_site(f, by, sections, site))
                 }
                 error => write!(f, "the skin construction refused: {error}"),
+            },
+            Self::LoftStrut { strut, fault } => match fault {
+                StrutFault::NotDrawn {
+                    section,
+                    profile,
+                    piece,
+                } => {
+                    say!(
+                        f,
+                        format_args!(
+                            "strut {} of its match ends on section {} at {}, which ",
+                            geom_core::ordinal(*strut),
+                            geom_core::ordinal(*section),
+                            crate::names::words::role_np(piece.role)
+                        ),
+                        by.node(*profile),
+                        " does not draw. ",
+                    )?;
+                    write!(
+                        f,
+                        "{}",
+                        crate::sentence::Recourse(
+                            "write the match again, the strut ending on a piece the profile draws"
+                        )
+                    )
+                }
+                StrutFault::LoopsApart { profiles: [a, b] } => {
+                    say!(
+                        f,
+                        format_args!(
+                            "strut {} of its match is on one loop of ",
+                            geom_core::ordinal(*strut)
+                        ),
+                        by.node(*a),
+                        " and on another of ",
+                        by.node(*b),
+                        ", and a loft joins outline to outline and hole to hole in written \
+                         order. ",
+                    )?;
+                    write!(
+                        f,
+                        "{}",
+                        crate::sentence::Recourse("end the strut on the loops that pair")
+                    )
+                }
             },
             Self::Loft(e) => write!(
                 f,
@@ -3459,11 +3695,10 @@ impl crate::spoken::Say for NodeErrorKind {
                 // reads-at: build — a node's refusal is read at the build that ran it
                 e.render(geom_brep::recourse::Reading::Build)
             ),
-            Self::PathSweep(e) => write!(
+            Self::PathSweep(e) => say!(
                 f,
-                "the path sweep refused: {}",
-                // reads-at: build — a node's refusal is read at the build that ran it
-                e.render(geom_brep::recourse::Reading::Build)
+                "the path sweep refused: ",
+                crate::spoken::ToldText::new(e.clone())
             ),
             Self::MissingInput { input } => {
                 say!(f, by.node_as(*input, "input"), " names no live node")
@@ -3756,7 +3991,7 @@ impl crate::spoken::Say for NodeErrorKind {
                 write!(
                     f,
                     "the node's wiring expected its {} input, which is absent. {}",
-                    slot.label(),
+                    by.slot_here(*slot),
                     geom_core::KERNEL_DEFECT_ENDING
                 )
             }
@@ -3799,7 +4034,7 @@ impl crate::spoken::Say for NodeErrorKind {
                 write!(
                     f,
                     "the {} input evaluated to {count}, and it admits ",
-                    slot.label()
+                    by.slot_here(*slot)
                 )?;
                 if most == i64::MAX {
                     write!(f, "at least {least}")?;
@@ -3936,7 +4171,8 @@ impl NodeErrorKind {
                     refusal,
                 })
             }),
-            // The one operation whose questions read an allowance.
+            // The operation that an allowance reaches
+            // (`verbs::VerbOut::need`).
             Self::Shell(refusal) => Holds::Own(refusal.capped()),
             Self::NotFinished { findings } | Self::UnfinishedLeaf { findings, .. } => {
                 Holds::Own(findings.capped())
@@ -3959,6 +4195,7 @@ impl NodeErrorKind {
             | Self::Motion(_)
             | Self::Skin { .. }
             | Self::Loft(_)
+            | Self::LoftStrut { .. }
             | Self::PathSweep(_)
             | Self::MissingInput { .. }
             | Self::UnresolvedRead { .. }
@@ -4671,7 +4908,8 @@ pub struct EvalOptions {
     /// (`geom_brep::offset_fit::OFFSET_FIT_SAMPLE_CAP` and
     /// `OFFSET_FIT_WORK`). A node that reached a cap says so
     /// ([`NodeErrorKind::capped`]), and a run at a larger factor may
-    /// answer it.
+    /// answer it. What the answers needed of it is
+    /// [`Evaluation::work_need`].
     ///
     /// It decides whether a node has a value, never which, so it enters
     /// no key and the document records none: a run at one factor reads a
@@ -7081,6 +7319,15 @@ fn stands_of<T: topo::AtRestPolicy + Decide>(
     })
 }
 
+/// What the answers among `nodes` needed together
+/// ([`Evaluation::work_need`]).
+fn need_of<T: topo::AtRestPolicy + Decide>(nodes: &results::Settled<T>) -> geom_core::WorkNeed {
+    stands_of(nodes)
+        .filter_map(|(_, stand)| stand.ok())
+        .map(Stand::need)
+        .collect()
+}
+
 /// The results a run settled, whole or stopped.
 fn settled_of<T: topo::AtRestPolicy + Decide>(ran: &underway::Ran<T>) -> &results::Settled<T> {
     match ran {
@@ -8095,6 +8342,26 @@ where
     };
     let reads = wire::seen_reads(id, node, doc, &stands, &beneath, &slot_values, env);
 
+    // A program that does not resolve, each of its loops read on its own.
+    // Made aside, as the replays of them are: a trace step's pen walk
+    // decides, and the refusal decided none of these.
+    let unresolved = |program: &crate::ProfileProgram,
+                      traces: Option<&crate::trace::Traces<'_, f64>>,
+                      kind: &NodeErrorKind| {
+        let (loops, _aside) = geom_core::k_stats::detached(|| {
+            program.resolve_each_loop_with(op_env.lane.nominal, traces, doc)
+        });
+        wire::StepsRefused::unresolved(kind.clone(), loops, tol)
+    };
+    // What a refused path wrote, drawn in its place: it stands on no
+    // frame.
+    let path_written = |refused: wire::StepsRefused| {
+        T::is_first_pass(op_env.lane.params, op_env.lane.nominal)
+            .then(|| refused.written(None, tol, T::motion_f64).1)
+            .flatten()
+            .map(Arc::new)
+    };
+
     // What the op reads beyond its inputs and slots, by the node's
     // kind ([`wire::OpInput`]), built here because each part of it
     // feeds the content key or decides ahead of it.
@@ -8164,18 +8431,8 @@ where
                         // drawn in its place.
                         let written = first_pass
                             .then(|| {
-                                // Made aside, as the replays of them are: a
-                                // trace step's pen walk decides, and the
-                                // refusal decided none of these.
-                                let (loops, _aside) = geom_core::k_stats::detached(|| {
-                                    program.resolve_each_loop_with(
-                                        op_env.lane.nominal,
-                                        nominal_traces.as_ref(),
-                                        doc,
-                                    )
-                                });
                                 let on = drawn.as_ref().map(|d| d.on.clone());
-                                wire::ProfileRefused::unresolved(kind.clone(), loops, tol)
+                                unresolved(program, nominal_traces.as_ref(), &kind)
                                     .written(on, tol, T::motion_f64)
                                     .1
                             })
@@ -8244,11 +8501,17 @@ where
             let resolved =
                 match program.resolve_with(op_env.lane.nominal, nominal_traces.as_ref(), doc) {
                     Ok(r) => r,
-                    Err(fault) => return fail(bracket, resolve_refusal(fault)),
+                    Err(fault) => {
+                        let kind = resolve_refusal(fault);
+                        let refused = unresolved(program, nominal_traces.as_ref(), &kind);
+                        return failed(bracket, kind, path_written(refused));
+                    }
                 };
             let pre = match wire::prepare_path(&resolved, tol) {
                 Ok(pre) => pre,
-                Err(kind) => return fail(bracket, kind),
+                Err(refused) => {
+                    return failed(bracket, refused.kind.clone(), path_written(*refused));
+                }
             };
             let form = match op_env.lane.path_pass_one(&pre) {
                 Some(first) => wire::PathForm::FirstPass(first.clone()),
@@ -8476,6 +8739,7 @@ where
                     carry: out.carry,
                     coincidences: out.coincidences,
                     motion: out.motion,
+                    need: out.need,
                     family: None,
                     verdicts: Arc::new(recorded.verdicts),
                     escalations,
@@ -9613,8 +9877,35 @@ where
             first: _,
             first_id,
             then,
+            matching,
             v_degree: _,
         } => {
+            // The match: its fractions are slots, fed below, and the pieces
+            // its struts end on are not.
+            match matching {
+                crate::LoftMatch::InOrder => h.write_tag(0),
+                crate::LoftMatch::Struts(struts) => {
+                    h.write_tag(1);
+                    h.write_u64(struts.len() as u64);
+                    for strut in struts {
+                        match strut.id {
+                            Some(id) => {
+                                h.write_tag(1);
+                                h.write_id(id.0);
+                            }
+                            None => h.write_tag(0),
+                        }
+                        h.write_u64(strut.ends.len() as u64);
+                        for end in &strut.ends {
+                            h.write_tag(match end {
+                                crate::LoftStrutEnd::Vertex { .. } => 0,
+                                crate::LoftStrutEnd::Along { .. } => 1,
+                            });
+                            feed_drawn_piece(&mut h, end.piece());
+                        }
+                    }
+                }
+            }
             // Each section's id, `None` (an unminted section, which no
             // document holds) keyed apart from every id.
             let mut section_id = |id: &Option<crate::SectionId>| match id {
@@ -9652,6 +9943,7 @@ where
         Node::Extrude {
             profile: _,
             distance: _,
+            slide: _,
         }
         | Node::Revolve {
             profile: _,
@@ -9939,6 +10231,7 @@ fn arc_mode_tag(mode: profile::ArcMode) -> u8 {
         M::Center => 33,
         M::Sweep => 34,
         M::ArcLen => 35,
+        M::End => 36,
     }
 }
 
@@ -10045,6 +10338,7 @@ fn feed_step(h: &mut KeyHasher, step: &profile::Step<f64>) {
                 side(h, *sd);
                 f(h, *len);
             }
+            ArcData::End { target: t } => target(h, t),
         }
     }
     h.write_tag(verb_tag(step.verb()));
@@ -10201,6 +10495,7 @@ fn feed_lane_step<T: ContentBits>(h: &mut KeyHasher, step: &profile::Step<T>) {
                 f(h, r);
                 f(h, len);
             }
+            ArcData::End { target: t } => target(h, t),
         }
     }
     match step {
@@ -10454,6 +10749,20 @@ fn feed_stable_name(h: &mut KeyHasher, name: &StableName) {
     }
 }
 
+/// A piece an author drew, fed as a name's locator of it is.
+fn feed_drawn_piece(h: &mut KeyHasher, piece: &crate::DrawnPiece) {
+    let seg = crate::names::RoleSeg::Lateral(crate::names::PieceRun::one(piece.clone().into()));
+    let mut level = SegFeed(Vec::new());
+    feed_role_seg(&mut level, &seg);
+    for item in level.0 {
+        match item {
+            Fed::Tag(tag) => h.write_tag(tag),
+            Fed::U64(x) => h.write_u64(x),
+            Fed::Name(name) => feed_stable_name(h, name),
+        }
+    }
+}
+
 /// One item of a name's content-key stream.
 enum Fed<'a> {
     Tag(u8),
@@ -10535,6 +10844,8 @@ fn seg_content_tag(tag: SegTag) -> u8 {
         S::LoftSectionVertex => 56,
         S::SubArc => 62,
         S::SubArcJoint => 61,
+        S::PastStrut => 65,
+        S::AtStrut => 66,
         S::Leg => 63,
         S::LegJoint => 64,
         S::Band => 7,
@@ -10735,6 +11046,9 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
             h.write_id(s.0);
             pv(h, v);
         }
+        RoleSeg::PastStrut(s) | RoleSeg::AtStrut(s) => {
+            h.write_id(s.0);
+        }
         RoleSeg::SubArc(q) | RoleSeg::SubArcJoint(q) | RoleSeg::Leg(q) | RoleSeg::LegJoint(q) => {
             h.write_u64(u64::from(*q));
         }
@@ -10872,6 +11186,8 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
     }
 }
 
+#[cfg(test)]
+mod arc_spec_arguments;
 #[cfg(test)]
 mod wrapped_rows;
 
@@ -11642,12 +11958,23 @@ pub mod testing {
             box_: &crate::analysis::ParamBox,
             tol: geom_core::Tol,
         ) -> crate::Evaluation<T> {
+            self.serve_at(doc, box_, &crate::EvalOptions::default(), tol)
+        }
+
+        /// [`Self::serve`] at the options `opts`.
+        pub fn serve_at(
+            &self,
+            doc: &crate::Doc<crate::ProfileProgram>,
+            box_: &crate::analysis::ParamBox,
+            opts: &crate::EvalOptions,
+            tol: geom_core::Tol,
+        ) -> crate::Evaluation<T> {
             super::evaluate_served(
                 doc,
                 &self.0,
                 &std::sync::Arc::new(box_.clone()),
                 &crate::CancelToken::new(),
-                &crate::EvalOptions::default(),
+                opts,
                 tol,
             )
             .unwrap_or_else(|run| crate::test_support::stopped(&run))

@@ -28,6 +28,7 @@ fn placed_on_a_meet(held_z: f64, angle: f64) -> [f64; 3] {
     let block = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let top = fixture::plane_on(&r.doc, block, [0.0, 0.0, 1.0], [0.0, 0.0, 1.0]);
     let held = fixture::plane_on(&r.doc, block, [0.0, 0.0, held_z], [0.0, 0.0, 1.0]);

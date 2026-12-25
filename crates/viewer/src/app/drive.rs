@@ -449,12 +449,13 @@ pub(crate) fn tags_in_plain_view(plain: &PlainView) -> Vec<String> {
 const KNOWN_TAG_SITES: [(&str, &str); 0] = [];
 
 /// An id's `Debug` spelling, which is the type's name and its fields.
-const DEBUG_IDS: [&str; 5] = [
+const DEBUG_IDS: [&str; 6] = [
     "MintId {",
     "RecipeNodeId(",
     "VarId(",
     "StepId(",
     "SectionId(",
+    "StrutId(",
 ];
 
 /// Whether `text` holds a node's tag or a variable's id as words.
@@ -1746,7 +1747,7 @@ mod drive_review_unclosed {
         driver
             .app
             .drafts
-            .profile_edit
+            .steps_edit
             .as_mut()
             .expect("editing")
             .edit_row(0, row, Notation::CANONICAL)
@@ -2629,7 +2630,7 @@ mod axis_pick_review {
         let ids = (0..steps.len())
             .map(|at| keep.contains(&at).then(|| program.ids[0][at]))
             .collect();
-        SessionOp::EditProfile {
+        SessionOp::EditSteps {
             node,
             base: crate::sketch::written_program(doc, program),
             loops: vec![lowered(steps)],
