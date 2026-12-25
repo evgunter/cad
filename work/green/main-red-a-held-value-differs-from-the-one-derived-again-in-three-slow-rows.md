@@ -51,3 +51,30 @@ derived one agree, and the three rows are green.
   10503: `sweep`
   `band_open_mixed_chain_shapes::a_curved_mate_with_a_ring_below_the_strip_blends`.
   That PR touches no held value. Not run on main itself.
+
+## The cause, and the cure (2026-12-25, ATTEMPTS)
+
+**The merge is PR 10503** (`a2fb414147`; its parent `3db1595ee` is good, by
+ATREST's bisection). It moved the section table's holds from plain cells to
+`topo`'s `Kept`, whose test builds derive a held value again and compare the two
+by text.
+
+**The held value was right, and the comparison was not.** In a deferring session
+(`geom_core::sym::deferred`) a Zero's margin carries its entry's number, to be
+proven when a reader asks. The number is a count over the whole process, and no
+place in the session's list as was first written of it, so two derivations of one
+Zero never share one. The check now writes such a margin as what it defers, from
+the session's own entry.
+
+**No release build read a wrong answer from it.** A number names one entry in the
+process, so a reader in any other session finds none and reads the margin as
+unproven, never as another margin's proof
+(`a_margin_discharges_only_in_its_own_session`). The plain cells before the merge
+held the same margins, for as long.
+
+**Why no run before the merge showed it.** The check compares a deferred Zero only
+where a document is replayed in a deferring session or a boolean is run in one, and
+every row that reached one with a second reader is in the slow set, which the
+hosted run and the fast sets leave out. The PR's diff touched none of those rows. A
+fast row poses it now
+(`a_held_zero_whose_proof_is_deferred_is_the_one_derived_again`).
