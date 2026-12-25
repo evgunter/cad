@@ -945,6 +945,7 @@ fn a_name_of_a_placed_part_has_one_mark() {
     for between in ["nothing", "a placement", "a mirror", "a draft", "a split"] {
         let (mut run, own, opts, _) = placed();
         let copy = run.plate;
+        let mut split = None;
         let from = match between {
             "nothing" => Operand::Node(copy),
             "a placement" => Operand::Node(run.insert(fixture::stood(copy))),
@@ -968,12 +969,13 @@ fn a_name_of_a_placed_part_has_one_mark() {
             }
             _ => {
                 let tool = fixture::plane_on(&run.doc, run.space, [6.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
-                let split = run.insert(Node::Split {
+                let made = run.insert(Node::Split {
                     target: Operand::Node(copy).into(),
                     tool,
                 });
+                split = Some(made);
                 let port = editor_core::SplitHalf::Below.port();
-                Operand::Var(run.doc.output(split, port).unwrap())
+                Operand::Var(run.doc.output(made, port).unwrap())
             }
         };
         let mut at = Vec::new();
@@ -992,6 +994,10 @@ fn a_name_of_a_placed_part_has_one_mark() {
             let names = names_at(&ev, node);
             let mut of_the_part = 0;
             for name in &names {
+                // What a split names is its own, whatever it cites.
+                if split == Some(name.node) {
+                    continue;
+                }
                 let wrong = mismarked(&json(name), (&json(&copy), &json(&own)), false);
                 assert_eq!(wrong, None, "after {between}: {name}");
                 of_the_part += usize::from(in_the_part(copy, name).is_some());

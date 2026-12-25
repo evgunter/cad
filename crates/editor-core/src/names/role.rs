@@ -2222,6 +2222,9 @@ struct Deep<'d, 's, W: SegRewrite> {
     /// ([`Descent::first`]): a carried name not descended yet is listed
     /// and left as it is, and the walk goes on.
     listing: Option<&'d mut Vec<&'s StableName>>,
+    /// Whether the segment walked is a piece's qualifier
+    /// ([`Level::piece`]).
+    piece: bool,
 }
 
 impl<'s, W: SegRewrite> Deep<'_, 's, W> {
@@ -2262,6 +2265,7 @@ impl<'s, W: SegRewrite> Deep<'_, 's, W> {
         let level = Level {
             at: self.at,
             read,
+            piece: self.piece,
             name: n,
         };
         match self.w.carried(level).map_err(Stopped::Refused)? {
@@ -2327,6 +2331,7 @@ impl<'s, W: SegRewrite> Descent<'s> for Rewriting<'_, W> {
         let listed = name.walk(&mut Deep {
             w: self.0,
             at: name.node,
+            piece: false,
             kept,
             listing: Some(out),
         });
@@ -2341,6 +2346,7 @@ impl<'s, W: SegRewrite> Descent<'s> for Rewriting<'_, W> {
         name.walk(&mut Deep {
             w: self.0,
             at: name.node,
+            piece: false,
             kept,
             listing: None,
         })
@@ -2608,7 +2614,10 @@ impl StableName {
         let path = self
             .path
             .iter()
-            .map(|seg| seg.rewrite(w))
+            .map(|seg| {
+                w.piece = matches!(seg, RoleSeg::Fragment(_));
+                seg.rewrite(w)
+            })
             .collect::<Result<_, _>>()?;
         let StableName { kind, node, .. } = self;
         let now = StableName {
@@ -2653,6 +2662,10 @@ pub struct Level<'n> {
     pub at: RecipeNodeId,
     /// The read it was carried in from, for a [`RoleSeg::From`]'s.
     pub read: Option<VarId>,
+    /// Whether a piece's qualifier cites it ([`RoleSeg::Fragment`]). An
+    /// operation that continues a body puts one on a name from below it,
+    /// so [`Self::at`] need not have spelled it.
+    pub piece: bool,
     /// The name.
     pub name: &'n StableName,
 }

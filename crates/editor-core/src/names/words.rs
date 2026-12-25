@@ -563,7 +563,7 @@ impl<'s> Cites<'_, '_, 's> {
 /// A carry the walk looked through that changed the entity, said around
 /// the leaf.
 enum Wrap<'n, 's> {
-    /// A fragment, its qualifier said at the node that cut it.
+    /// A fragment, its qualifier said where the name is read.
     Part(&'n Qualifier, SiteSpeaker<'s>),
     /// A part's entity, as this instance's copy of it, the instance said
     /// by the document that holds it.
@@ -659,9 +659,11 @@ fn walk<'n, 's>(name: &'n StableName, mut by: SiteSpeaker<'s>) -> Walk<'n, 's> {
         }
         let tail = fragment_tail_start(&at.path);
         // `[parent, Fragment(q1), Fragment(q2)]` is the q2 part of the
-        // q1 part: the last qualifier is the outermost.
+        // q1 part: the last qualifier is the outermost. An operation that
+        // continues a body puts one on a name from below it, so what one
+        // cites is read where the name is, and not at the name's node.
         steps.extend(at.path[tail..].iter().rev().filter_map(|seg| match seg {
-            RoleSeg::Fragment(q) => Some(Step::Wrap(Wrap::Part(q, by.at(at.node)))),
+            RoleSeg::Fragment(q) => Some(Step::Wrap(Wrap::Part(q, by))),
             _ => None,
         }));
         let stop = |steps| Walk {

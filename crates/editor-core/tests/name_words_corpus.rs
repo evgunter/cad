@@ -717,9 +717,7 @@ fn documents_outside_the_corpus_read_apart_too() {
             .iter()
             .map(|(name, _)| name)
             .filter(|name| {
-                name.kind == EntityKind::Edge
-                    && name.node == third
-                    && editor_core::role_leaf(name).node == second
+                name.kind == EntityKind::Edge && editor_core::role_leaf(name).node == second
             })
             .cloned()
             .collect();

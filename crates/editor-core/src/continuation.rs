@@ -373,6 +373,7 @@ fn carried_back<P: crate::program::ProfilePayload>(
         read = read.within(crate::names::Level {
             at: name.node,
             read: Some(*from),
+            piece: false,
             name: of,
         });
         name = of.name().clone();

@@ -1274,15 +1274,21 @@ impl<P: crate::program::ProfilePayload> ReadIn<'_, P> {
 
     /// **`level`, read where the name carrying it says**: at the
     /// operation a `From` reads, else at the node that spelled the name,
-    /// which cites what it reads.
+    /// which cites what it reads. A piece's qualifier on an instance's
+    /// marked name was put there by an operation of this document, above
+    /// the instance, and cites names that are this document's: it is read
+    /// at no node.
     #[must_use]
     pub fn within(&self, level: crate::names::Level<'_>) -> Self {
+        let instance = || matches!(self.doc.node(level.at), Some(Node::InstantiatePart { .. }));
+        let site = match level.read.and_then(|read| self.doc.read_operation(read)) {
+            Some(read) => Some(read),
+            None if level.piece && instance() => None,
+            None => Some(level.at),
+        };
         Self {
             doc: self.doc,
-            site: level
-                .read
-                .and_then(|read| self.doc.read_operation(read))
-                .or(Some(level.at)),
+            site,
         }
     }
 
