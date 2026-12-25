@@ -167,36 +167,44 @@ geom_core::decisions! {
     }
 }
 
-/// How many times a cell is halved at most.
+/// How many times an undecided cell is halved at most.
 ///
-/// **On an undecided cell, a cap**, whose spending refuses: a chart's
-/// parameters are told apart some twenty halvings further each way, so a
-/// patch more than about 2³² floors across comes here with its cells still
-/// narrowing. **On a found crossing (`narrowed`), part of the construction,
-/// and no cap**: the cell reached holds the crossing and is the rectangle
-/// placed against the trim, and the band ends the narrowing first, at
-/// about 40. The chart's cell walks'
-/// knobs differ by what each walk asks: this one halves until a crossing
-/// reads or a region is within the band, and narrows a found one to the
-/// band's escalation, about forty halvings below a metre-sized cell at
-/// ε 1e-9, before it closes on it ([`CLOSE_DEPTH`]); `spline_incidence`'s (96, with 4096 visits) halves toward one
-/// sample's foot, past the band's zero with headroom; `topo`'s spline
-/// face placement's (48 quarterings, 8192 visits) quarters, each level
-/// two halvings.
+/// Spending it refuses: a chart's parameters are told apart some twenty
+/// halvings further each way, so a patch more than about 2³² floors across
+/// comes here with its cells still narrowing. A crossing once found is
+/// narrowed under a number of its own ([`NARROW_DEPTH`]). The chart's cell
+/// walks' knobs differ by what each walk asks: this one halves until a
+/// crossing reads or a region is within the band; `spline_incidence`'s (96,
+/// with 4096 visits) halves toward one sample's foot, past the band's zero
+/// with headroom; `topo`'s spline face placement's (48 quarterings, 8192
+/// visits) quarters, each level two halvings.
+// work-bound: cap — the cell is left undecided as `Unsettled::Spent`, and a boolean refuses on the stretch
 pub const CELL_DEPTH: usize = 64;
-/// How many times a found crossing's cell is halved at most, on proved
-/// signs (the walk's `closed`): past an `f64`'s resolution of a cell each
-/// way, so the scalar's own resolution stops it first.
+
+/// How many times a found crossing's cell is halved at most toward the
+/// band's escalation (the walk's `narrowed`). The band ends the narrowing
+/// first, about forty halvings below a metre-sized cell at ε 1e-9.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// every region returned holds the crossing, and the parameter stored for it
+/// The cell reached holds the crossing, and is the rectangle placed against
+/// the trim.
+// work-bound: construction — the cell reached is the rectangle placed against the trim
+const NARROW_DEPTH: usize = 64;
+
+/// How many times a found crossing's cell is halved at most, on proved
+/// signs (the walk's `closed`): 64 each way, past an `f64`'s resolution of
+/// a cell, so the scalar's own resolution stops it first.
+///
+/// Every region returned holds the crossing, and the parameter stored for it
 /// is read off the region where the closing stopped.
-const CLOSE_DEPTH: usize = 2 * CELL_DEPTH;
+// work-bound: construction — the parameter stored is read off the region reached
+const CLOSE_DEPTH: usize = 2 * 64;
 /// The cells one reading may visit: a refusal's cost on a grazing line,
 /// which visits the cells along its touch. Measured on the spout's walls
 /// at tilts of 1e-3 rad, a reading that answers visits up to ~12 000.
+// work-bound: cap — the reading stops as `Unsettled::Spent`, and a boolean refuses on the stretch
 pub const CELL_VISITS: usize = 1 << 14;
 /// [`CELL_DEPTH`], as the refusal that spends it holds it.
+// work-bound: cap — `CELL_DEPTH`, as its refusal holds it
 const DEPTH_CAP: Cap = Cap::new(
     &Counted {
         name: "patch_halvings",
@@ -205,6 +213,7 @@ const DEPTH_CAP: Cap = Cap::new(
     CELL_DEPTH,
 );
 /// [`CELL_VISITS`], as the refusal that spends it holds it.
+// work-bound: cap — `CELL_VISITS`, as its refusal holds it
 const VISITS_CAP: Cap = Cap::new(
     &Counted {
         name: "patch_cells",
@@ -224,10 +233,10 @@ const CUTS: [(Fraction, bool); 4] = [
 
 /// How many times a boundary row is halved at most.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// a row not read there leaves its cell to another ray or to be halved, and
+/// A row not read there leaves its cell to another ray or to be halved, and
 /// the region that a crossing is then found in, whose rectangle is placed
 /// against the face's trim, is another.
+// work-bound: construction — the crossing is found by another ray or in a halved cell, whose region is the one placed
 const ROW_DEPTH: usize = 48;
 
 /// **One crossing of the line with the chart** ([`read`]).
@@ -874,7 +883,7 @@ impl<T: Decide> Walk<T> {
                 "a region cut no further holds the crossing still",
             );
             pending.route.note(&wide);
-            if !wide.shows_positive() || region.depth() >= CELL_DEPTH {
+            if !wide.shows_positive() || region.depth() >= NARROW_DEPTH {
                 return Ok(region);
             }
             let mut next = None;

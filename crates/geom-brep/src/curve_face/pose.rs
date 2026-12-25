@@ -46,7 +46,7 @@ use geom_core::{
 use super::carrier_distance::Run;
 use super::{Door, Route, Undecided, route};
 use crate::ScalarLanes;
-use crate::curve_pair::{RootUnplaced, Span};
+use crate::curve_pair::{RootGap, RootUnplaced, Span};
 use crate::within_band::{BandReading, BandRefusal};
 
 geom_core::decisions! {
@@ -1042,14 +1042,16 @@ fn reaches<T: Decide>(
     let place = span
         .place_root(g.at, |_, run| on(run), band)
         .map_err(|why| match why {
-            RootUnplaced::Band(diag) => in_band(diag),
-            RootUnplaced::Run(diag, _) => super::carrier_distance::uncertified(diag).map_or_else(
-                |row| PoseRefusal::Meter {
-                    rung: PoseRung::Kappa,
-                    row,
-                },
-                &in_band,
-            ),
+            RootUnplaced::Band(gap) => in_band(gap.diag()),
+            RootUnplaced::Run(gap, _) => {
+                super::carrier_distance::uncertified(gap.map(RootGap::diag)).map_or_else(
+                    |row| PoseRefusal::Meter {
+                        rung: PoseRung::Kappa,
+                        row,
+                    },
+                    &in_band,
+                )
+            }
         })?;
     if matches!(place, crate::curve_pair::RootPlace::Past) {
         // The reach's overlap with the span, `h + r − |at − m|` where it
