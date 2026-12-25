@@ -32,6 +32,7 @@ from pncad import (
     Center,
     Doc,
     DocEdit,
+    End,
     Formula,
     Frame,
     FreeVar,
@@ -274,6 +275,55 @@ class TestTheLatticeWalks(unittest.TestCase):
         )
         self.assertEqual(loop.vertex_count, 7)
 
+    def rounded_onto_the_line(self, directed, spec, radius):
+        """`spec`'s side off `directed`, a fillet, and an arrival along
+        `y = 1.5`."""
+        return (
+            directed.arc_fillet(spec, radius)
+            .toward(-1.0, 0.0)
+            .to((-1 * m, 1.5 * m))
+            .line_to(Start)
+        )
+
+    def test_a_directed_tip_rounds_the_arc_known_by_its_end(self):
+        # The quarter of the unit circle about (0, 1). At radius 0.4 the
+        # run passes its point (1, 1), at 0.5 it ends there, and at 0.6
+        # it would have to end before it.
+        spec = End((1 * m, 1 * m))
+        entry = Open.at(ORIGIN).toward(1.0, 0.0)
+        joined = Open.at((-2 * m, 0 * m)).line_to(ORIGIN).tangent()
+        for tip, before in ((entry, 0), (joined, 1)):
+            for radius in (0.4 * m, 0.5 * m):
+                loop = self.rounded_onto_the_line(tip, spec, radius)
+                self.assertEqual(loop.vertex_count, before + 4)
+            with self.assertRaises(pncad.PathError):
+                self.rounded_onto_the_line(tip, spec, 0.6 * m)
+            loop = tip.arc_fillet_arc(
+                spec, 0.1 * m, Center((-1 * m, 0.5 * m), ArcSweep.Ccw, (-1 * m, 2.5 * m))
+            ).line_to(Start)
+            self.assertEqual(loop.vertex_count, before + 4)
+            for closing in (Start, Start.arrives_tangent()):
+                with self.assertRaises(TypeError):
+                    tip.arc_fillet(End(closing), 0.1 * m)
+
+    def test_a_directed_tip_rounds_the_circle_tangent_to_it(self):
+        # `Radius` anchors at the tip, so the 0.6 fillet that `End`
+        # refuses above is drawn here.
+        spec = Radius(1 * m, ArcSide.Left)
+        tip = Open.at((-2 * m, 0 * m)).line_to(ORIGIN)
+        for directed in (tip.tangent(), tip.angle(0.5 * rad)):
+            loop = self.rounded_onto_the_line(directed, spec, 0.1 * m)
+            self.assertEqual(loop.vertex_count, 5)
+        self.rounded_onto_the_line(tip.tangent(), spec, 0.6 * m)
+        loop = (
+            tip.tangent()
+            .arc_fillet_arc(
+                spec, 0.1 * m, Center((-1 * m, 0.5 * m), ArcSweep.Ccw, (-1 * m, 2.5 * m))
+            )
+            .line_to(Start)
+        )
+        self.assertEqual(loop.vertex_count, 5)
+
     def test_sharp_after_an_arc_arrival_takes_an_ordinary_director(self):
         # The interior arc arrival lands on an ordinary directed point
         # (the run to the hard anchor is emitted at the verb), so a
@@ -472,6 +522,19 @@ class TestRefusalsFireAtTheCallSite(unittest.TestCase):
         with self.assertRaises(TypeError):
             Open.at(ORIGIN).line_to((1 * m, 0 * m)).turn(1.0)
 
+    def test_an_arc_known_by_its_end_needs_a_bound_direction(self):
+        # A bare point and a leg end bind none, and an arrival is never
+        # known by its end: each a boundary refusal, no kernel call made.
+        corner = End((1 * m, 1 * m))
+        tip = Open.at(ORIGIN).line_to((1 * m, 0 * m))
+        for write in (
+            lambda: Open.at(ORIGIN).arc_to(corner),
+            lambda: tip.arc_to(corner),
+            lambda: tip.tangent().fillet_arc(0.1 * m, corner),
+        ):
+            with self.assertRaises(TypeError):
+                write()
+
 
 class TestTheSeamArrival(unittest.TestCase):
     """`Start.arrives_tangent()`: the seam's joint DECLARED tangent.
@@ -516,6 +579,20 @@ class TestTheSeamArrival(unittest.TestCase):
             .tangent()
         )
         loop = self.closes_only_declared(stadium.tangent_arc_to)
+        self.assertEqual(loop.vertex_count, 4)
+
+    def test_an_arc_known_by_its_end_declares_the_seam(self):
+        stadium = (
+            Open.at(ORIGIN)
+            .angle(0 * deg)
+            .line(2 * m)
+            .tangent()
+            .arc_to(End((2 * m, 2 * m)))
+            .tangent()
+            .line(2 * m)
+            .tangent()
+        )
+        loop = self.closes_only_declared(lambda target: stadium.arc_to(End(target)))
         self.assertEqual(loop.vertex_count, 4)
 
     def test_a_bulge_closer_declares_the_seam(self):

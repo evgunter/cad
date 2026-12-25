@@ -312,7 +312,7 @@ fn published_in(
     let mut names: BTreeMap<(u32, EntityKey), Vec<String>> = BTreeMap::new();
     let mut entries = Vec::new();
     for (n, e) in table.iter() {
-        let spelled = match remap_name(n, &nodes, &steps, &sections, &reads) {
+        let spelled = match remap_name(n, &nodes, &steps, &sections, &Default::default(), &reads) {
             Ok(c) => spelled_canonical(&format!("{c:?}")),
             Err(err) => format!(
                 "unremappable ({}): {}",
