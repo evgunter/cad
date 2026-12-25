@@ -3116,7 +3116,7 @@ fn touch_inside<T: Decide + Bounds + crate::props::AtRestPolicy>(
 #[allow(clippy::too_many_arguments)]
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, an-edge-is-on-both-its-faces: each of an edge's two parents answers the one question of where the edge meets the rim; where one decides, the answer does not rest on what the other left open"
+    reason = "reader door, superseded: each of an edge's two parents answers the one question of where the edge meets the rim; where one decides, the answer does not rest on what the other left open"
 )]
 fn off_the_rim<T: Decide + crate::props::AtRestPolicy>(
     (x, x_is, edge_key, edge): (&Body<T>, Operand, EdgeKey, &crate::entity::Edge),

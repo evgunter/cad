@@ -3992,7 +3992,7 @@ pub(super) fn touch_or_departure<T: geom_brep::ScalarLanes>(
 /// the two decide opposite sides.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, an-edge-is-on-both-its-faces: each of an edge's two faces answers the one question of where the edge leaves; where one decides, the answer does not rest on what the other left open"
+    reason = "reader door, superseded: each of an edge's two faces answers the one question of where the edge leaves; where one decides, the answer does not rest on what the other left open"
 )]
 fn leaves_a_rim<T: geom_brep::ScalarLanes>(
     s: &BoolSector<T>,
