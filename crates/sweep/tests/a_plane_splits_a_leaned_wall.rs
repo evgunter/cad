@@ -378,7 +378,7 @@ fn a_wedge_and_its_shear_hold_one_volume() {
         ("the wedge", wedge.to_vec()),
         ("its shear", Shear::uprighting(LEAN).planes(&wedge)),
     ] {
-        let body = body_of_planes::<f64>(&planes, within, tol());
+        let body = body_of_planes(&planes, within, tol());
         same(what, volume(what, &body), (0.5, 0.0));
     }
 }

@@ -38,8 +38,8 @@ fn within(v: [f64; 3]) -> [(f64, f64); 3] {
     [(-g, g); 3]
 }
 
-fn tool<T: AtRestPolicy + Decide + Bounds>(planes: &[HalfSpace], v: [f64; 3]) -> T::Finished {
-    body_of_planes::<T>(planes, within(v), tol())
+fn tool(planes: &[HalfSpace], v: [f64; 3]) -> AtRestBody<f64> {
+    body_of_planes(planes, within(v), tol())
 }
 
 /// The union, what the two share, the post less the tool and the tool less
@@ -300,7 +300,7 @@ fn as_their_twins<S: AsRef<str>>(
     let mut refused = 0;
     for (tool_name, planes) in tools {
         let what = format!("{name}, {}", tool_name.as_ref());
-        let [t, sheared] = [planes.clone(), shear.planes(&planes)].map(|p| tool::<f64>(&p, v));
+        let [t, sheared] = [planes.clone(), shear.planes(&planes)].map(|p| tool(&p, v));
         let mut got = Vec::new();
         for (op, name) in OPS.iter().enumerate() {
             let what = format!("{what}, {name}");
@@ -406,7 +406,7 @@ fn an_obround_leaned_shallow_combines_as_its_twin() {
         .partition(|t| t.0 == "along the wall, off its axis" && tol().eps() > 1e-7);
     compared(as_their_twins("the obround", &bodies, SHALLOW, rest), 0);
     for (name, planes) in graze {
-        let got = combine(0, &bodies[0], &tool::<f64>(&planes, SHALLOW));
+        let got = combine(0, &bodies[0], &tool(&planes, SHALLOW));
         assert!(
             matches!(got, Err(BooleanError::Escalated { .. })),
             "{name}: {got:?}"
@@ -436,7 +436,7 @@ fn a_post_leaned_far_combines_as_its_twin() {
         let (seam, rest): (Vec<_>, Vec<_>) =
             tools(FAR, (x, y)).into_iter().partition(|t| t.0 == through);
         compared(as_their_twins(name, &bodies, FAR, rest), 0);
-        let t = tool::<f64>(&seam[0].1, FAR);
+        let t = tool(&seam[0].1, FAR);
         for (op, what) in OPS.iter().enumerate() {
             let got = combine(op, &bodies[0], &t);
             assert!(got.is_err(), "{name}, {through}, {what}: {got:?}");
@@ -562,7 +562,7 @@ fn a_posts_meets_hold_their_closed_forms() {
             whole.0,
         ),
     ] {
-        let t = tool::<f64>(&planes, LEAN);
+        let t = tool(&planes, LEAN);
         let got = four(name, &post, &t);
         same(name, got[1].volume, (shared, 0.0));
         adds_up(name, &got, whole, volume(name, &t));
@@ -602,13 +602,13 @@ fn a_block_beside_a_leaned_wall_is_read_by_the_wall() {
     for a in [0.3, 1.0, FRAC_PI_2, 4.0] {
         for d in [0.0, 0.3 * eps, -0.3 * eps] {
             let what = format!("touching at {a}, off by {d:e}");
-            let t = tool::<f64>(&beside(LEAN, (0.0, 1.0), a, d, true), LEAN);
+            let t = tool(&beside(LEAN, (0.0, 1.0), a, d, true), LEAN);
             let got = four(&what, post, &t);
             assert_eq!(got[1].cells, [0; 3], "{what}: they share a body");
             adds_up(&what, &got, whole, volume(&what, &t));
         }
         for d in [3.0 * eps, -3.0 * eps] {
-            let t = tool::<f64>(&beside(LEAN, (0.0, 1.0), a, d, true), LEAN);
+            let t = tool(&beside(LEAN, (0.0, 1.0), a, d, true), LEAN);
             for (op, name) in OPS.iter().enumerate() {
                 let got = combine(op, post, &t);
                 assert!(
@@ -641,7 +641,7 @@ fn a_block_that_touches_an_oval_wall_at_its_seam_combines_as_its_twin() {
             let block = beside(v, (0.0, 1.0), a, 0.0, true);
             if tol().eps() > 1e-7
                 && a == 1.0
-                && let Err(why) = combine(0, &bodies[0], &tool::<f64>(&block, v))
+                && let Err(why) = combine(0, &bodies[0], &tool(&block, v))
             {
                 assert!(
                     matches!(
@@ -671,8 +671,8 @@ fn a_block_that_touches_a_leaned_bore_combines_as_its_twin() {
     for a in [0.3, 1.0, 4.0] {
         let what = format!("touching at {a}");
         let planes = beside(LEAN, (0.1, 0.6), a, 0.0, false);
-        let t = tool::<f64>(&planes, LEAN);
-        let sheared = tool::<f64>(&Shear::uprighting(LEAN).planes(&planes), LEAN);
+        let t = tool(&planes, LEAN);
+        let sheared = tool(&Shear::uprighting(LEAN).planes(&planes), LEAN);
         for (post, t) in [(&plate, &t), (&upright, &sheared)] {
             let got = combine(1, post, t);
             assert!(
@@ -767,7 +767,7 @@ fn an_edge_grazing_the_wall_is_undecided_as_a_walls_roots() {
     };
     let eps = tol().eps();
     for d in [3.0 * eps, -3.0 * eps] {
-        let edge = tool::<f64>(&beside(d), LEAN);
+        let edge = tool(&beside(d), LEAN);
         for (op, what) in OPS.iter().enumerate() {
             let got = combine(op, &bodies[0], &edge);
             assert!(

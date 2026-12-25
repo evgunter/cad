@@ -17,10 +17,10 @@
 use std::sync::Arc;
 
 use geom_core::test_support::fixture;
-use geom_core::{Bounds, Decide, Point3, Tol, Vec3};
+use geom_core::{Decide, Point3, Tol, Vec3};
 use profile::ValidatedProfile;
-use topo::AtRestPolicy;
 use topo::splitting::{SplitPlane, split};
+use topo::{AtRestBody, AtRestPolicy};
 
 use crate::{Extrusion, extrude};
 
@@ -125,19 +125,15 @@ pub fn twins<T: Decide + AtRestPolicy>(
 ///
 /// Where a cut refuses, or leaves nothing.
 #[must_use]
-pub fn body_of_planes<T: Decide + AtRestPolicy + Bounds>(
-    all: &[HalfSpace],
-    within: [(f64, f64); 3],
-    tol: Tol,
-) -> T::Finished {
+pub fn body_of_planes(all: &[HalfSpace], within: [(f64, f64); 3], tol: Tol) -> AtRestBody<f64> {
     let [x, y, z] = within;
-    let start = topo::test_support::finished("the box", super::brick::<T>(x, y, z, tol), tol);
+    let start = topo::test_support::finished("the box", super::brick::<f64>(x, y, z, tol), tol);
     all.iter().fold(start, |body, h| {
         let cut = split(&body, &h.split_plane(tol), tol)
             .unwrap_or_else(|e| panic!("the cut by {h:?}: {e}"));
-        match cut.below {
-            topo::splitting::SplitPart::Body(part) => part,
-            topo::splitting::SplitPart::Empty => panic!("nothing is left inside {h:?}"),
-        }
+        cut.below
+            .body()
+            .unwrap_or_else(|| panic!("nothing is left inside {h:?}"))
+            .clone()
     })
 }

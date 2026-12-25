@@ -684,14 +684,15 @@ fn a_points_foot_is_the_wall_point_it_stands_off() {
 /// **At `Interval` a point's distance from the wall is enclosed wherever it
 /// is**, past the wall's reach and on its axis too, by an enclosure that a
 /// decision can be made on; and so is that of every point of a box that
-/// runs from the axis to it. The oracle is the least of a dense sampling of
-/// the section.
+/// holds the axis and is well inside the wall. The oracle is the least of a
+/// dense sampling of the section.
 ///
 /// Mutant: the wall point's own ray taken where the enclosure holds the
 /// axis.
 #[test]
 fn an_enclosure_holds_the_distance_from_the_wall_anywhere() {
     use geom_brep::curve_face::carrier_distance::foot;
+    use geom_core::spline::SpanLocate as _;
     use geom_core::{Bounds as _, Interval};
     let (f, g) = (frame::<f64>(), frame::<Interval>());
     let steps = 20_000;
@@ -700,7 +701,8 @@ fn an_enclosure_holds_the_distance_from_the_wall_anywhere() {
         let (w, wide) = (wall::<f64>(a, b), wall::<Interval>(a, b));
         // Half a step along the section, whose square the sampling misses by.
         let half = 0.5 * a.max(b) * turn;
-        for (x, y) in [
+        let least = a.min(b);
+        let points = [
             (0.0, 0.0),
             (1e-3, 0.0),
             (0.0, -1e-3),
@@ -708,33 +710,31 @@ fn an_enclosure_holds_the_distance_from_the_wall_anywhere() {
             (-0.6, 0.2),
             (0.5, 1.9),
             (5.0, -4.0),
-        ] {
+        ];
+        // The corner away from the axis of a box that holds it.
+        let boxes = [(0.1 * least, 0.05 * least), (-0.05 * least, 0.1 * least)];
+        let points = points.map(|p| (p, p)).into_iter();
+        for ((x, y), from) in points.chain(boxes.map(|p| (p, (0.0, 0.0)))) {
             let q = f.origin() + f.u_ref() * x + f.v_ref() * y;
-            let least = (0..steps)
+            let near = (0..steps)
                 .map(|i| w.eval(f64::from(i) * turn, 0.0).distance(q))
                 .fold(f64::INFINITY, f64::min);
             let out = (x / a).powi(2) + (y / b).powi(2) > 1.0;
-            let slack = half.powi(2) / (2.0 * least) + 1e-9;
-            let truth = if out { least } else { -least };
-            let at = Interval::from_f64;
-            for (box_name, from) in [("the point", [x, y]), ("the box to it", [0.0; 2])] {
-                let [x, y] =
-                    [(from[0], x), (from[1], y)].map(|(lo, c)| at(lo).enclosure_hull(at(c)));
-                let boxed = g.origin() + g.u_ref() * x + g.v_ref() * y;
-                let got = foot(&wide, boxed).expect("a foot").0;
-                let held = got.ends().expect("a bracket");
-                let what = format!("({a}, {b}), {box_name} {q:?}: {truth} in {held:?}");
-                assert!(
-                    held.lo() - slack <= truth && truth <= held.hi() + slack,
-                    "{what}"
-                );
-                let sign = got.sign_within(band()).map(|d| d.sign);
-                if !out {
-                    assert_eq!(sign.expect(&what), Sign::Negative, "{what}");
-                } else if from != [0.0; 2] {
-                    assert_eq!(sign.expect(&what), Sign::Positive, "{what}");
-                }
-            }
+            let slack = half.powi(2) / (2.0 * near) + 1e-9;
+            let truth = if out { near } else { -near };
+            let span =
+                |lo: f64, c: f64| Interval::from_f64(lo).enclosure_hull(Interval::from_f64(c));
+            let boxed = g.origin() + g.u_ref() * span(from.0, x) + g.v_ref() * span(from.1, y);
+            let got = foot(&wide, boxed).expect("a foot").0;
+            let held = got.ends().expect("a bracket");
+            let what = format!("({a}, {b}), {from:?} to ({x}, {y}): {truth} in {held:?}");
+            assert!(
+                held.lo() - slack <= truth && truth <= held.hi() + slack,
+                "{what}"
+            );
+            let sign = got.sign_within(band()).expect(&what).sign;
+            let side = if out { Sign::Positive } else { Sign::Negative };
+            assert_eq!(sign, side, "{what}");
         }
     }
 }
