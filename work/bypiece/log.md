@@ -104,3 +104,18 @@
   within the fill still refuses, which is the lane's next unit; and a draft
   into another piece refuses `Interfere`.
 - **PR 11074**: its fix list is in the lane, two pushes so far.
+
+## 2026-12-25, 21:50Z: PR 11074's confirming read
+
+- **No wrong body from a cut or a meet** in about 30,000 brick scenes, and
+  every MAJOR of the first two reviews is cured.
+- **A `∪` builds a wrong body, on main too**: it joins two overlapping
+  pieces away from their overlap, and the overlap counts twice (70 for 69).
+  Decided: it is the P0's family and the rule is settled (pin 4: a `∪` that
+  fuses overlapping pieces refuses), so PR 11074 cures it, at the gate that
+  main's ae9b8bc6a gave the joined pairs.
+- Three cuts that main builds refuse, and a refusal can still follow the
+  order of the tool's solids: both are in the lane's list. A check of the
+  changes alone follows, then the merge.
+- **PR 11151**: the three faults of behaviour are fixed, and flat pieces
+  are read exactly; its last red rows are in hand.
