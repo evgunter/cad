@@ -88,6 +88,17 @@ part closed round a hole glues, its outline read off the face's own lift;
 and a split leaves the wrap flag for its merge to read, and keeps the
 birth of a crossing that a join kills in one half.
 
+**One group is held back.** Where gluing would leave a torus cap as one
+face inside one closed walk of edges that nothing else meets, the merge
+skips it (`Body::held_cap`), because a second cut round such a cap finds no
+edge to cross and refuses. A ring cut flat across its seam therefore keeps
+the pieces it has on main. The hold-back goes with
+`work/secttorus/a-cut-round-a-torus-cap-crosses-no-edge-and-refuses.md`.
+
+**What it costs in names.** Two pieces of one face that one curved face
+divides, and meets on both sides, can now share a name:
+`two-pieces-one-curved-face-divides-tie-though-a-members-own-wall-tells-them-apart`.
+
 Naming the leftover edge alone would have given a body whose two handle
 faces were each a tie of two, so that a pick on the handle was
 `Ambiguous`.
@@ -101,6 +112,9 @@ faces were each a tie of two, so that a pick on the handle was
 
 The first line was measured refusing on main and building on the branch.
 Every pose tried there in all its member orders is named alike in them.
+Three stacked cylinders and a post are not of that line, and do depend on
+the order, as they do on main
+(`work/topo/a-unions-stacked-coaxial-walls-finish-as-one-face-or-two-by-member-order.md`).
 
 No other shape was found. The pieces of one parent meet along an edge of
 the finished body only where a member had an edge, and a member edge
