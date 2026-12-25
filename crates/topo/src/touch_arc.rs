@@ -9,14 +9,14 @@
 //!
 //! **An end that lies within the arc hides it.** Where one of the two edges
 //! stops there, the touch is the two curves' and no meeting of the edges. So
-//! a point is asked of the two carriers, past the edges' ends ([`about`]), wherever the edges'
-//! own meetings give no touch that holds it.
+//! a point is asked of the two carriers, past the edges' ends ([`about`]),
+//! wherever the edges' own meetings give no touch that holds it.
 //!
-//! The overlap door's pieces ([`crate::boolean::overlap()`]) ask [`reads`]:
-//! the touches that their pass found, then the carriers, and the corners at
-//! the point only where it is within no touch's arc. The census's corners ask
-//! [`about`] of each two edges that leave the point. The two faces may be of
-//! two bodies.
+//! The overlap door's pieces ([`crate::boolean::region_meeting`]) ask
+//! [`reads`]: the touches that their pass found, then the carriers, and the
+//! corners at the point only where it is within no touch's arc. The census's
+//! corners ask [`about`] of each two edges that leave the point. The two faces
+//! may be of two bodies.
 
 use geom_brep::curve_pair::{Flank, Meeting, MeetingKind, Parting, Span};
 use geom_core::k_stats::{decide, proved};

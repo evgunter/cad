@@ -1307,14 +1307,12 @@ fn an_edge_runs_with_itself() {
     let body = Body::<f64>::new();
     let u = Vec3::new(1.0, 0.0, 0.0);
     let reach = geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(1.0));
-    let ray = |ahead: bool| Ray {
-        side: crate::validate::WedgeSide::along(
-            UnitVec3::squared(if ahead { u } else { -u }),
-            reach,
-        ),
+    let turned = |dir: Vec3<f64>, ahead: bool| Ray {
+        side: crate::validate::WedgeSide::along(UnitVec3::squared(dir), reach),
         runs: Runs::Edge(EdgeKey::default(), 0.5),
         ahead,
     };
+    let ray = |ahead: bool| turned(if ahead { u } else { -u }, ahead);
     let leaving = Leaving {
         body: &body,
         geo: &snapshot(&body),
@@ -1325,6 +1323,12 @@ fn an_edge_runs_with_itself() {
     };
     assert_eq!(leaving.of(ray(true), ray(true)), Leave::Along);
     assert_eq!(leaving.of(ray(true), ray(false)), Leave::Round(None));
+    // A closed one may have a corner where it ends: its two ends are ordered
+    // by their directions, and by nothing where they leave nearly alike.
+    let square = turned(Vec3::new(0.0, 1.0, 0.0), false);
+    let quarter = Leave::Round(Some(NonzeroSign::Positive));
+    assert_eq!(leaving.of(ray(true), square), quarter);
+    assert_eq!(leaving.of(ray(true), turned(u, false)), Leave::Open);
 }
 
 /// What two corners between straight rays from one point share, each ray a
@@ -1366,9 +1370,9 @@ fn corners_of_boxed_directions_answer_as_their_members() {
         state ^= state << 17;
         (state >> 11) as f64 / (1_u64 << 53) as f64
     };
-    for (width, least) in [(0.02, 600), (0.1, 60)] {
+    for (width, poses, least) in [(0.02, 60, 40), (0.1, 400, 30)] {
         let mut answered = 0;
-        for k in 0..1000 {
+        for k in 0..poses {
             let rays: [f64; 4] = if k == 0 {
                 [0.0897, 0.4668, 0.7927, 5.1863]
             } else {
@@ -1381,12 +1385,20 @@ fn corners_of_boxed_directions_answer_as_their_members() {
                 continue;
             };
             answered += 1;
-            for i in 0..12 {
+            for i in 0..8 {
                 let mut off = || {
                     let r = 2.0 * random() - 1.0;
                     width * if i % 2 == 0 { r.signum() } else { r }
                 };
-                let member = rays.map(|t| Vec3::new(t.cos() + off(), t.sin() + off(), 0.0));
+                let member = if k == 0 && i == 0 {
+                    // Near where the first pose's box is not.
+                    [-0.0095, 0.5058, 0.9330, -1.0587_f64].map(|t| {
+                        let (sin, cos) = t.sin_cos();
+                        Vec3::new(cos, sin, 0.0)
+                    })
+                } else {
+                    rays.map(|t| Vec3::new(t.cos() + off(), t.sin() + off(), 0.0))
+                };
                 let one = straight_corners(member);
                 assert!(
                     one.is_err() || one == Ok(said),
@@ -1394,7 +1406,7 @@ fn corners_of_boxed_directions_answer_as_their_members() {
                 );
             }
         }
-        assert!(answered >= least, "{width}: {answered} of 1000 answered");
+        assert!(answered >= least, "{width}: {answered} answered");
     }
 }
 

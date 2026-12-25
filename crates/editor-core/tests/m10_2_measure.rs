@@ -13,7 +13,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture;
-use editor_core::AuthoredNode;
+use editor_core::{AuthoredNode, ProgramArcData};
 
 use editor_core::UnitSym;
 use editor_core::test_support::evaluate;
@@ -1116,9 +1116,13 @@ fn cusp_lune() -> LoopProgram<Formula> {
         ProgramStep::Angle(ang(-std::f64::consts::FRAC_PI_2)),
         ProgramStep::Line(len(2.0)),
         ProgramStep::Turn(ang(std::f64::consts::FRAC_PI_2)),
-        ProgramStep::TangentArcTo(ProgramTarget::Point([len(0.0), len(0.0)])),
+        ProgramStep::ArcTo(ProgramArcData::End {
+            target: ProgramTarget::Point([len(0.0), len(0.0)]),
+        }),
         ProgramStep::Cusp,
-        ProgramStep::TangentArcTo(ProgramTarget::Start),
+        ProgramStep::ArcTo(ProgramArcData::End {
+            target: ProgramTarget::Start,
+        }),
     ])
 }
 
@@ -1230,7 +1234,9 @@ fn a_cusp_revolve_document_gathers_at_the_product_gate() {
     let crescent = LoopProgram::Chain(vec![
         ProgramStep::At([len(1.0), len(0.0)]),
         ProgramStep::Angle(ang(std::f64::consts::FRAC_PI_2)),
-        ProgramStep::TangentArcTo(ProgramTarget::Point([len(h), len(h)])),
+        ProgramStep::ArcTo(ProgramArcData::End {
+            target: ProgramTarget::Point([len(h), len(h)]),
+        }),
         ProgramStep::Cusp,
         ProgramStep::Line(len(1.0)),
         ProgramStep::LineTo(ProgramTarget::Start),

@@ -7,7 +7,7 @@
 //! then is the arc's alone. Each pose here has one near pass by construction,
 //! off the arc in most and on it in the rest.
 
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::unwrap_used, clippy::panic)]
 
 test_utils::gated_to![
     "crates/geom-brep/src/curve_pair.rs",

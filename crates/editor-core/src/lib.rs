@@ -67,6 +67,7 @@ pub mod program;
 /// build. A query that fell back to `f64` would be a sampler.
 pub mod range;
 mod ratio;
+mod shared_map;
 mod space_index;
 pub use space_index::{SpaceIndex, SpaceOf};
 pub mod refactor;
@@ -149,12 +150,12 @@ pub use eval::{
     At, BooleanValue, CancelToken, CanonicalSegment, CarriedChain, CarriedIn, CarriedLevel, Carry,
     Citing, ContentBits, DECLARE_A_CUSP, DEFAULT_MEMBER_BUDGET, DirectionRefusal, EvalCounters,
     EvalOptions, Evaluation, Failure, FailureLever, FamilyBodies, FamilyPlace, FamilyResult,
-    Framed, Halted, Held, NaryAt, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal,
-    NodeStanding, NodeValue, NotNamed, NotStanding, Owed, PartFault, PathPlace, PathSweepRefusal,
-    Piece, Pieces, PoseValue, PriorRun, ProfilePieces, RunWatch, Site, SiteEntry, SiteName, SiteOn,
-    SiteOperand, SkinSection, SplitSide, Stand, StoodBy, Stop, Stopped, StrutFault, Underway,
-    ValuePayload, WrittenLoop, WrittenLoops, WrittenPlace, WrittenUnits, evaluate, evaluate_seen,
-    failure_notation,
+    Framed, Halted, Held, KeptResults, LeftOutFault, NaryAt, NodeError, NodeErrorClass,
+    NodeErrorKind, NodeRefusal, NodeStanding, NodeValue, NotNamed, NotStanding, Owed, PartFault,
+    PathPlace, PathSweepRefusal, Piece, Pieces, PoseValue, PriorRun, ProfilePieces, RunOf,
+    RunWatch, Site, SiteEntry, SiteName, SiteOn, SiteOperand, SkinSection, SplitSide, Stand,
+    StoodBy, Stop, Stopped, StrutFault, Underway, ValuePayload, WrittenLoop, WrittenLoops,
+    WrittenPlace, WrittenUnits, evaluate, evaluate_kept, evaluate_seen, failure_notation,
 };
 pub use eval::{
     BoundToRecord, HeldVersion, OwnRecord, PriorRefusal, RecordMispairing, evaluate_recorded,
@@ -204,9 +205,9 @@ pub use names::{
     BoundaryEdge, CONTACT_RECOURSE, CapEnd, Cmp, ContactPair, ContactReach, ContactRefusal,
     CrossingSensesShape, CurveKind, CurveKindSet, Denotation, DisagreeShape, DuplicateName,
     EntityKind, EntityNamed, FaceName, GeomPred, InterrogateError, JoinShape, KindMismatch,
-    LeafRole, Lean, LeanSet, LeanUnread, Level, MemberAt, MeridianEnd, NameOrigin, NamePat,
-    NameRef, NameTable, NameTextError, NamingError, NotAFaceName, OpGroup, PieceRole, PieceRun,
-    ProfileEdgeRef, ProfileVertexRef, RimShare, RimSupport, RolePath, RoleSeg, RunLine,
+    LeafRole, Lean, LeanSet, LeanUnread, Level, LoftRim, MemberAt, MeridianEnd, NameOrigin,
+    NamePat, NameRef, NameTable, NameTextError, NamingError, NotAFaceName, OpGroup, PieceRole,
+    PieceRun, ProfileEdgeRef, ProfileVertexRef, RimShare, RimSupport, RolePath, RoleSeg, RunLine,
     SeamSidesShape, SeamVertexShape, SeatingRefusal, SectionCircle, SegPat, SegTag, SelectRefusal,
     SelectionRead, Selector, Sense, ShortTie, Side, Spelled, SplitHalf, StableName, SurfaceKindSet,
     TagPat, UnionNameShape, WayShape, Whose, all_bodies, all_edges, all_faces, all_vertices,

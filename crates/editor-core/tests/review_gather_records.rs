@@ -79,9 +79,8 @@ fn census_record(
 /// door's own registrations and what the door read), and the served
 /// door's census is the verdict the first replay kept.
 ///
-/// The record the census LEAVES is not compared whole: its roots follow
-/// the scope that asked first
-/// (`work/borders/a-doors-census-logs-its-decisions-in-whichever-reader-runs-it-first`).
+/// The record it LEAVES is one too, whole: its gather mints in its door's
+/// scope, so its roots do not follow who asked.
 ///
 /// Red under a census handed no record (`product::census_of`'s), and a
 /// panic under a door's census never handed its door's
@@ -161,9 +160,8 @@ fn a_doors_census_reads_one_record_whoever_asks_first() {
         served
     });
     assert_eq!(
-        reader_first.read(),
-        gather_first.read(),
-        "the census read one record in either order"
+        reader_first, gather_first,
+        "the census read and left one record in either order"
     );
     assert!(
         door_reads > 0,
