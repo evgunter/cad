@@ -751,9 +751,13 @@ enum DirectedIncomingSpec {
 }
 
 /// The modes a DIRECTED tip's sharp leg admits: the endpoint-free pair,
-/// and the arc known by its end.
+/// the arc known by its end, and a POINT tip's three, whose departure is
+/// checked against the bound direction.
 #[derive(FromPyObject, Clone, Copy)]
 enum DirectedSpec {
+    Bulge(Bulge),
+    Via(Via),
+    Center(Center),
     Sweep(Sweep),
     ArcLen(ArcLen),
     End(End),
@@ -1217,27 +1221,63 @@ macro_rules! directed_incoming {
     };
 }
 
+/// A leg that ends at the target `$p`, which `$call` reads as `$t`: a
+/// point leaves the tip there, and `Start` closes.
+macro_rules! leg_ending {
+    ($py:expr, $p:expr, |$t:ident| $call:expr) => {
+        match $p {
+            Tgt::Point($t) => out_point($py, $call),
+            Tgt::Start => {
+                let $t = pf::Start;
+                out_closed($py, $call)
+            }
+            Tgt::StartArriving => {
+                let $t = pf::Start.arrives_tangent();
+                out_closed($py, $call)
+            }
+        }
+    };
+}
+
+/// `arc_to` in a mode that fixes its own departure, from the tip `$path`
+/// in any of its rows.
+macro_rules! self_aiming_leg {
+    ($py:expr, $path:expr, $spec:expr) => {{
+        let (path, tol) = ($path, Tol::witness());
+        match $spec {
+            PointSpec::Bulge(Bulge { p, b }) => {
+                leg_ending!($py, p, |p| path.arc_to(pf::Bulge { p, b }, tol))
+            }
+            PointSpec::Via(Via { q, p }) => {
+                leg_ending!($py, p, |p| path.arc_to(pf::Via { q, p }, tol))
+            }
+            PointSpec::Center(Center { c, winding, p }) => {
+                let winding = winding.to_kernel();
+                leg_ending!($py, p, |p| path.arc_to(pf::Center { c, winding, p }, tol))
+            }
+        }
+    }};
+}
+
 /// `arc_to` from the directed tip `$path`, in either of its rows.
 macro_rules! directed_leg {
     ($py:expr, $path:expr, $spec:expr) => {{
         let (path, tol) = ($path, Tol::witness());
-        let free = |spec| {
-            out_point(
-                $py,
-                tangent_incoming!(spec, |s| path.clone().arc_to(s, tol)),
-            )
-        };
         match $spec {
-            DirectedSpec::Sweep(spec) => free(TangentSpec::Sweep(spec)),
-            DirectedSpec::ArcLen(spec) => free(TangentSpec::ArcLen(spec)),
-            DirectedSpec::End(End { p }) => match p {
-                Tgt::Point(p) => out_point($py, path.arc_to(pf::End { p }, tol)),
-                Tgt::Start => out_closed($py, path.arc_to(pf::End { p: pf::Start }, tol)),
-                Tgt::StartArriving => {
-                    let p = pf::Start.arrives_tangent();
-                    out_closed($py, path.arc_to(pf::End { p }, tol))
-                }
-            },
+            DirectedSpec::Bulge(spec) => self_aiming_leg!($py, path, PointSpec::Bulge(spec)),
+            DirectedSpec::Via(spec) => self_aiming_leg!($py, path, PointSpec::Via(spec)),
+            DirectedSpec::Center(spec) => self_aiming_leg!($py, path, PointSpec::Center(spec)),
+            DirectedSpec::Sweep(spec) => {
+                let free = TangentSpec::Sweep(spec);
+                out_point($py, tangent_incoming!(free, |s| path.arc_to(s, tol)))
+            }
+            DirectedSpec::ArcLen(spec) => {
+                let free = TangentSpec::ArcLen(spec);
+                out_point($py, tangent_incoming!(free, |s| path.arc_to(s, tol)))
+            }
+            DirectedSpec::End(End { p }) => {
+                leg_ending!($py, p, |p| path.arc_to(pf::End { p }, tol))
+            }
         }
     }};
 }
@@ -1246,13 +1286,20 @@ macro_rules! directed_leg {
 macro_rules! ellipse_leg {
     ($py:expr, $path:expr, $spec:expr) => {{
         let (path, spec, tol) = ($path, $spec, Tol::witness());
-        match spec.p {
-            Tgt::Point(p) => out_point($py, path.ellipse_to(spec.ending(p), tol)),
-            Tgt::Start => out_closed($py, path.ellipse_to(spec.ending(pf::Start), tol)),
-            Tgt::StartArriving => out_closed(
-                $py,
-                path.ellipse_to(spec.ending(pf::Start.arrives_tangent()), tol),
-            ),
+        leg_ending!($py, spec.p, |p| path.ellipse_to(spec.ending(p), tol))
+    }};
+}
+
+/// The straight leg to `$target`, off one position-holding state.
+macro_rules! line_leg {
+    ($py:expr, $path:expr, $target:expr) => {{
+        let (path, tol) = ($path, Tol::witness());
+        match $target {
+            PyTarget::Point(p) => out_point($py, path.line_to(pt(p), tol)),
+            PyTarget::Start(_) => out_closed($py, path.line_to(pf::Start, tol)),
+            PyTarget::StartArriving(_) => {
+                out_closed($py, path.line_to(pf::Start.arrives_tangent(), tol))
+            }
         }
     }};
 }
@@ -1304,15 +1351,7 @@ macro_rules! point_state {
 
             /// A straight leg to `target`.
         fn line_to(&self, py: Python<'_>, target: PyTarget) -> PyResult<Py<PyAny>> {
-            let tol = Tol::witness();
-            match target {
-                PyTarget::Point(p) => out_point(py, self.0.clone().line_to(pt(p), tol)),
-                PyTarget::Start(_) => out_closed(py, self.0.clone().line_to(pf::Start, tol)),
-                PyTarget::StartArriving(_) => out_closed(
-                    py,
-                    self.0.clone().line_to(pf::Start.arrives_tangent(), tol),
-                ),
-            }
+            line_leg!(py, self.0.clone(), target)
         }
 
         /// The SHARP arc leg, one verb over the self-aiming modes:
@@ -1320,49 +1359,7 @@ macro_rules! point_state {
         /// `Center(c, winding, p)` about a centre. `p=Start` closes;
         /// `Bulge(Start.arrives_tangent(), b)` closes declaring the seam.
         fn arc_to(&self, py: Python<'_>, spec: PointSpec) -> PyResult<Py<PyAny>> {
-            let tol = Tol::witness();
-            let path = self.0.clone();
-            match spec {
-                PointSpec::Bulge(Bulge { p: Tgt::Point(t), b }) => {
-                    out_point(py, path.arc_to(pf::Bulge { p: t, b }, tol))
-                }
-                PointSpec::Bulge(Bulge { p: Tgt::Start, b }) => {
-                    out_closed(py, path.arc_to(pf::Bulge { p: pf::Start, b }, tol))
-                }
-                PointSpec::Bulge(Bulge { p: Tgt::StartArriving, b }) => out_closed(
-                    py,
-                    path.arc_to(pf::Bulge { p: pf::Start.arrives_tangent(), b }, tol),
-                ),
-                PointSpec::Via(Via { q, p: Tgt::Point(t) }) => {
-                    out_point(py, path.arc_to(pf::Via { q, p: t }, tol))
-                }
-                PointSpec::Via(Via { q, p: Tgt::Start }) => {
-                    out_closed(py, path.arc_to(pf::Via { q, p: pf::Start }, tol))
-                }
-                PointSpec::Via(Via { q, p: Tgt::StartArriving }) => out_closed(
-                    py,
-                    path.arc_to(pf::Via { q, p: pf::Start.arrives_tangent() }, tol),
-                ),
-                PointSpec::Center(Center { c, winding, p: Tgt::Point(t) }) => out_point(
-                    py,
-                    path.arc_to(pf::Center { c, winding: winding.to_kernel(), p: t }, tol),
-                ),
-                PointSpec::Center(Center { c, winding, p: Tgt::Start }) => out_closed(
-                    py,
-                    path.arc_to(pf::Center { c, winding: winding.to_kernel(), p: pf::Start }, tol),
-                ),
-                PointSpec::Center(Center { c, winding, p: Tgt::StartArriving }) => out_closed(
-                    py,
-                    path.arc_to(
-                        pf::Center {
-                            c,
-                            winding: winding.to_kernel(),
-                            p: pf::Start.arrives_tangent(),
-                        },
-                        tol,
-                    ),
-                ),
-            }
+            self_aiming_leg!(py, self.0.clone(), spec)
         }
 
         /// An arc of an ellipse, a circle stretched along one direction:
@@ -1792,6 +1789,15 @@ impl PathDirected {
         out.map(PathDirectedPoint).map_err(|err| path_err(py, &err))
     }
 
+    /// The same leg to `target`, which must lie on the bound direction's
+    /// ray: `.tangent().line_to(...)` is a straight continuation.
+    fn line_to(&self, py: Python<'_>, target: PyTarget) -> PyResult<Py<PyAny>> {
+        match &self.0 {
+            Directed::Plain(p) => line_leg!(py, p.clone(), target),
+            Directed::WithIncoming(p) => line_leg!(py, p.clone(), target),
+        }
+    }
+
     /// Open a fillet of radius `radius`: this side's departure ray is
     /// consumed, and the arrival side opens unbound.
     ///
@@ -1824,10 +1830,11 @@ impl PathDirected {
         }
     }
 
-    /// The SHARP arc leg from a bound direction, tangent-departing: the
-    /// endpoint-free modes, the arc analogs of `line(len)`, whose
-    /// endpoint is DERIVED from radius, side and extent, and `End(p)`,
-    /// whose shape is derived from where it ends. `End(Start)` closes.
+    /// The SHARP arc leg from a bound direction. `Sweep` and `ArcLen`,
+    /// the arc analogs of `line(len)`, and `End(p)` leave along it, the
+    /// endpoint or the shape DERIVED. `Bulge`, `Via` and `Center` fix
+    /// their own departure, and raise `departure_off_direction` where it
+    /// is off the bound one. `p=Start` closes.
     fn arc_to(&self, py: Python<'_>, spec: DirectedSpec) -> PyResult<Py<PyAny>> {
         match &self.0 {
             Directed::Plain(p) => directed_leg!(py, p.clone(), spec),
