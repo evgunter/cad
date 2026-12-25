@@ -5,7 +5,7 @@ title: Main red: the kite moat's evaluation digest is off the pin it was given o
 status: open
 opened: 2026-12-25
 priority: P4
-cost: S
+cost: E
 ---
 
 Found by LOFTMATCH (PR 10979), on its base `badbd17afa`, where it was run
