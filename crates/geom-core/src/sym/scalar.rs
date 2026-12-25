@@ -116,7 +116,7 @@ pub(super) enum Posed {
     /// [`Real::sphere_offset`] over `at`, `o` and `r` (seven operands).
     SphereOffset = 10,
     /// [`Real::cone_foot`]'s offset along the first axis, over `at`,
-    /// `by`, `apex`, `k` and `half_angle` (thirteen operands).
+    /// `by`, `apex`, `k` and `slope` (thirteen operands).
     ConeRadialX = 14,
     /// [`Real::cone_foot`]'s offset along the second axis.
     ConeRadialY = 15,
@@ -136,11 +136,15 @@ pub(super) enum Posed {
     /// the first's payload, the others the eight after it, column by
     /// column.
     NearestRotation = 23,
+    /// [`Real::slope_sin_cos`]'s sine, over the slope.
+    SlopeSin = 32,
+    /// [`Real::slope_sin_cos`]'s cosine, over the slope.
+    SlopeCos = 33,
 }
 
 impl Posed {
     /// Every reading, in the order of their payloads.
-    const ALL: [Self; 18] = [
+    const ALL: [Self; 20] = [
         Self::DifferenceDot,
         Self::HarmonicBelly,
         Self::QuarticDisc,
@@ -159,6 +163,8 @@ impl Posed {
         Self::TubeStand,
         Self::NearestUnit,
         Self::NearestRotation,
+        Self::SlopeSin,
+        Self::SlopeCos,
     ];
 
     /// The reading `payload` names, and which of its entries.
@@ -189,7 +195,9 @@ impl Posed {
             | Self::ConeRadialZ
             | Self::ConeHeight
             | Self::ConeOffset
-            | Self::TubeStand => 1,
+            | Self::TubeStand
+            | Self::SlopeSin
+            | Self::SlopeCos => 1,
         }
     }
 }
@@ -302,6 +310,8 @@ pub(super) fn number<T: Real>(op: SymOp, payload: u64, x: &[T]) -> Option<T> {
                 let (at, o, k) = dot_of(x);
                 T::tube_stand(x[9], at, o, k, x[10], x[11])
             }
+            (Posed::SlopeSin, _) => x[0].slope_sin_cos().0,
+            (Posed::SlopeCos, _) => x[0].slope_sin_cos().1,
         },
     })
 }
@@ -763,10 +773,10 @@ impl<T: Real> Sym<T> {
         by: [Self; 3],
         apex: [Self; 3],
         k: [Self; 3],
-        half_angle: Self,
+        slope: Self,
     ) -> crate::ConeFoot<Self> {
-        let plain = crate::real::plain_cone_foot(at, by, apex, k, half_angle);
-        let operands = foot_operands(at, by, apex, k, half_angle);
+        let plain = crate::real::plain_cone_foot(at, by, apex, k, slope);
+        let operands = foot_operands(at, by, apex, k, slope);
         let values = cone_foot(&operands.map(|x| x.value));
         let read = |posed: Posed, plain: Self, value: T| {
             Self::minted(
@@ -784,6 +794,24 @@ impl<T: Real> Sym<T> {
             height: read(Posed::ConeHeight, plain.height, values.height),
             offset: read(Posed::ConeOffset, plain.offset, values.offset),
         }
+    }
+
+    /// [`Real::slope_sin_cos`]: two readings over the plain formulas,
+    /// both numbered by one call.
+    pub(super) fn posed_slope_sin_cos(self) -> (Self, Self) {
+        let plain = crate::real::plain_slope_sin_cos(self);
+        let values = self.value.slope_sin_cos();
+        let read = |posed: Posed, plain: Self, value: T| {
+            Self::minted(
+                Self::reading_node(posed as u64, plain, &[self]),
+                value,
+                &[self],
+            )
+        };
+        (
+            read(Posed::SlopeSin, plain.0, values.0),
+            read(Posed::SlopeCos, plain.1, values.1),
+        )
     }
 
     /// [`Real::sphere_offset`], a posed reading.

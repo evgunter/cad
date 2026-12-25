@@ -483,11 +483,11 @@ impl<T: Real> Charted<T> {
             },
             geom::Surface::Cone {
                 frame: carrier_frame,
-                half_angle,
+                slope,
                 ..
             } => geom::Surface::Cone {
                 frame: carrier_frame.turned_onto(u_ref),
-                half_angle,
+                slope,
             },
             geom::Surface::Sphere {
                 frame: carrier_frame,
@@ -715,8 +715,8 @@ impl<T: Decide> SurfaceCurve<T> {
                 radius,
                 Section::Whole,
             ),
-            ChartArm::Cone { half_angle } => {
-                let (sin, cos) = half_angle.sin_cos();
+            ChartArm::Cone { slope } => {
+                let (sin, cos) = slope.sin_cos();
                 // Outward from the axis and back toward the apex, on
                 // either nappe.
                 let back = uv.y.select_le_zero(sin, -sin);
@@ -857,9 +857,7 @@ impl<T: Decide> SurfaceCurve<T> {
         let start = surface.eval(uv.x, uv.y);
         let (dir, opening) = match chart.arm() {
             ChartArm::Cylinder { .. } => (f.axis_unit(), None),
-            ChartArm::Cone { half_angle } => {
-                (Self::slope(&f, half_angle, uv.x, opening), Some(opening))
-            }
+            ChartArm::Cone { slope } => (Self::slope(&f, slope, uv.x, opening), Some(opening)),
             _ => return Err(Self::refused("ruling", surface).into()),
         };
         let dir = if outward { dir } else { -dir };
@@ -874,7 +872,7 @@ impl<T: Decide> SurfaceCurve<T> {
 
     /// **The direction of a cone's ruling at the azimuth `u`**, away from
     /// the apex on the nappe `opening`: the chart's own `∂v`, off the frame
-    /// and the half-angle. It is not read as a point of the ruling less the
+    /// and the cone's slope. It is not read as a point of the ruling less the
     /// apex: near the apex that difference is short, and the point's
     /// rounding turns it out of the ruling's plane.
     ///
@@ -883,8 +881,8 @@ impl<T: Decide> SurfaceCurve<T> {
     /// so the ruling at `u` still passes the point within `ρ` times that,
     /// a rounding. It is a ruling of the cone all the same, in its own
     /// plane, and any ruling by the point is a path from it.
-    fn slope(f: &Frame<T>, half_angle: T, u: T, opening: bool) -> UnitVec3<T> {
-        let (sin, cos) = half_angle.sin_cos();
+    fn slope(f: &Frame<T>, slope: geom::ConeSlope<T>, u: T, opening: bool) -> UnitVec3<T> {
+        let (sin, cos) = slope.sin_cos();
         let out = UnitVec3::squared(f.axis() * cos + f.radial(u) * sin);
         if opening { out } else { -out }
     }
@@ -902,11 +900,11 @@ impl<T: Decide> SurfaceCurve<T> {
     ) -> Result<Self, FamilyRefusal> {
         let surface = &on.surface;
         let chart = Self::chart(on, "generator from the apex")?;
-        let ChartArm::Cone { half_angle } = chart.arm() else {
+        let ChartArm::Cone { slope } = chart.arm() else {
             return Err(Self::refused("generator from the apex", surface).into());
         };
         let apex = surface.eval(toward.x, T::zero());
-        let dir = Self::slope(chart.frame(), half_angle, toward.x, opening);
+        let dir = Self::slope(chart.frame(), slope, toward.x, opening);
         Ok(Self::line(
             chart,
             Family::Generator,
@@ -1337,7 +1335,7 @@ impl<T: Decide> SurfaceCurve<T> {
             ChartArm::Sphere { .. } => ChartChannels::Sphere,
             ChartArm::Torus { major, .. } => ChartChannels::Torus { major },
             ChartArm::Spindle { major, .. } => ChartChannels::Spindle { major },
-            ChartArm::Cone { half_angle } => {
+            ChartArm::Cone { slope } => {
                 let mirror = match decide(h)? {
                     Sign::Zero => return Ok(Sign::Positive),
                     Sign::Positive => false,
@@ -1346,7 +1344,7 @@ impl<T: Decide> SurfaceCurve<T> {
                 if opening.is_some_and(|opening| opening == mirror) {
                     return Ok(Sign::Negative);
                 }
-                let (sin, cos) = half_angle.sin_cos();
+                let (sin, cos) = slope.sin_cos();
                 ChartChannels::Cone { sin, cos, mirror }
             }
             ChartArm::Plane => unreachable!("no surface curve is built on a plane"),
@@ -2580,7 +2578,7 @@ mod tests {
     fn cone() -> geom::Surface<f64> {
         geom::Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), z(), x()),
-            half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
         }
     }
 
@@ -2957,7 +2955,7 @@ mod tests {
         let seam = Vec3::new(6.0, 2.0, -3.0) * (1.0 / 7.0);
         let surface = geom::Surface::Cone {
             frame: geom::Frame::new(Point3::new(1.3, -2.1, 0.7), axis, seam),
-            half_angle: geom::HalfAngle::fixture(0.5),
+            slope: geom::ConeSlope::fixture_half_angle(0.5),
         };
         for u in [-2.0, 0.3, 1.1] {
             for opening in [true, false] {
@@ -3014,7 +3012,7 @@ mod tests {
             );
             let cone = geom::Surface::Cone {
                 frame,
-                half_angle: geom::HalfAngle::fixture(0.5),
+                slope: geom::ConeSlope::fixture_half_angle(0.5),
             };
             let sheet = geom::Surface::Spindle {
                 frame,
@@ -3278,7 +3276,7 @@ mod tests {
         for a in [0.05, 0.1, 0.2, 0.9, 1.5] {
             let cone = geom::Surface::Cone {
                 frame: Frame::new(Point3::origin(), z(), x()),
-                half_angle: geom::HalfAngle::fixture(a),
+                slope: geom::ConeSlope::fixture_half_angle(a),
             };
             let (sin, cos) = f64::sin_cos(a);
             for v in [1.0, -1.0] {
@@ -3346,7 +3344,7 @@ mod tests {
         let (sin, cos) = half_angle.sin_cos();
         let cone = geom::Surface::Cone {
             frame: Frame::new(Point3::origin(), z(), x()),
-            half_angle: geom::HalfAngle::fixture(half_angle),
+            slope: geom::ConeSlope::fixture(0.124_f64),
         };
         let leg = SurfaceCurve::parallel(&on(&cone), Point2::new(0.0, 1.0), true).unwrap();
         // The edge's top over the leg's plane, and how far under the cone it

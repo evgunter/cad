@@ -29,7 +29,7 @@ impl On {
             On::Cylinder => cylinder(),
             On::Cone => Surface::Cone {
                 frame: geom::Frame::new(origin(), ez(), ex()),
-                half_angle: geom::HalfAngle::fixture(iv0(0.5)),
+                slope: geom::ConeSlope::fixture_half_angle(iv0(0.5)),
             },
             On::Sphere => unit_sphere(),
             On::Torus => ring(2.0),

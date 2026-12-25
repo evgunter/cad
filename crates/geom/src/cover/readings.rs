@@ -108,8 +108,8 @@ impl<T: Real> Surface<T> {
                 ]))
             }
             Surface::Cylinder { frame, radius } => finite(ruled(frame, &|v| (v, radius.get()))),
-            Surface::Cone { frame, half_angle } => {
-                let (sin, cos) = half_angle.sin_cos();
+            Surface::Cone { frame, slope } => {
+                let (sin, cos) = slope.sin_cos();
                 finite(ruled(frame, &|v| (v * cos, v * sin)))
             }
             Surface::Sphere { frame, radius } => {
