@@ -6,7 +6,8 @@
 //! The segments are joined in every rotation of the list, forwards and
 //! backwards (`topo::join_segments_in_order`), and each result is held to
 //! the first: its faces with their rings, by where their vertices stand, the
-//! faces to a surface record, its contacts, and tiers 3 and 3′.
+//! faces to a surface record, its contacts, and tiers 3 and 3′. The edges are
+//! not made in one order under all of them, so the orders are really taken.
 //!
 //! Red where a ring's run that captures a half held on another ring is
 //! refused (the wedges and the pinched island), where a run on one line is
@@ -85,6 +86,9 @@ fn one_body((op, segments): (BooleanOp, usize), a: &AtRestBody<f64>, b: &AtRestB
         .unwrap();
     assert_eq!(sites.len(), segments, "the pose: the join's segments");
     let mut first = None;
+    // The edges in the order they were made in, once for each order that
+    // makes them so.
+    let mut made = std::collections::BTreeSet::new();
     for turned in 0..segments {
         let forward: Vec<usize> = (0..segments).map(|i| (i + turned) % segments).collect();
         let back: Vec<usize> = forward.iter().rev().copied().collect();
@@ -109,11 +113,25 @@ fn one_body((op, segments): (BooleanOp, usize), a: &AtRestBody<f64>, b: &AtRestB
                 Ok(()),
                 "{order:?}"
             );
+            made.insert(edges_as_made(&built.body));
             let got = shape(&built);
             let first = first.get_or_insert_with(|| shape(&built));
             assert_eq!(&got, first, "{order:?}");
         }
     }
+    assert!(made.len() > 1, "no order but the list's own was joined in");
+}
+
+/// Where each edge's middle stands, in arena order.
+fn edges_as_made(body: &Body<f64>) -> Vec<String> {
+    body.edges()
+        .map(|(e, _)| {
+            let curve = body.edge(e).unwrap().certified().unwrap();
+            let (t0, t1) = curve.params();
+            let p = curve.carrier().mid_point(t0, t1);
+            format!("{:.6} {:.6} {:.6}", p.x, p.y, p.z)
+        })
+        .collect()
 }
 
 /// The prism over the `(y, z)` `profile`, counterclockwise, over `x`.

@@ -144,12 +144,12 @@
 //! # The fixpoint sweep and lockstep discipline
 //!
 //! All pair records register up front, and [`matched_records`]
-//! matches them: it repeatedly takes the nearest valid match until
-//! quiescent (each match consumes its germs, so the next round ranks only
-//! the germs still free). Each germ's nearest partner is the decided
-//! argmin's ([`own_nearest`]). Where the round is all mutual the matching
-//! is the same in every order, so the pair met first goes and no two are
-//! compared; elsewhere the nearest pair is the argmin's too, and a tie
+//! matches them: it repeatedly takes one valid match until quiescent
+//! (each match consumes its germs, so the next round ranks only the germs
+//! still free). Each germ's nearest partner is the decided argmin's
+//! ([`own_nearest`]). Where the round is all mutual the matching is the
+//! same in every order, so the pair met first goes and no two are
+//! compared; elsewhere the nearest pair goes, the argmin's too, and a tie
 //! refuses ([`first_pair`]). The criterion
 //! reads only record data — loci, senses, site points, the feet of
 //! sites on their section's components or their edge's conic — and the
@@ -2348,8 +2348,8 @@ fn find_match<T: crate::props::AtRestPolicy>(
         (0..2).filter(|&g| !side[g].1).collect()
     }
     // Each germ's partners along its own line, kept with the scan
-    // position each was met at; then each germ's nearest, then the
-    // nearest of those, met in scan order.
+    // position each was met at; then each germ's nearest, then the pair
+    // of those that goes first ([`first_pair`]).
     let mut met: BTreeMap<Slot, Vec<Met<T>>> = BTreeMap::new();
     let mut at = 0;
     for (cand, rec) in open.iter().enumerate() {
@@ -2412,10 +2412,19 @@ fn own_nearest<T: Decide>(
 /// - committing a pair of an involution takes no other germ's nearest: a
 ///   germ whose nearest were in the pair would be that germ's nearest.
 ///
-/// So an order of the pairs is a question that nobody needs, and over a
-/// box, where it can turn while the body does not, it would cost a leaf
-/// its certificate. The run is not free of the order (a later round can
-/// refuse under one order only), but the matching is. Nothing in this
+/// So an order of the pairs is a question that the solid does not need,
+/// and over a box, where it can turn while the solid does not, it would
+/// cost a leaf its certificate. The run is not free of the order (a later
+/// round can refuse under one order only), but the matching is.
+///
+/// **What is free is the solid, and not each of its edges.** The segments
+/// are joined in the order committed, and cells are minted in that order. A
+/// later step that takes the first of several cells takes another one: a
+/// square tube through a ball's seam leaves an annulus on the sphere, which
+/// keeps one of the two pieces of the seam as its bridge, and
+/// `Body::absorption` keeps the later one in arena order. An order taken
+/// from the list turns on no scalar, so two members of a box that agree on
+/// the record keep the same one, and so do a box and its witness. Nothing in this
 /// reads a chord, a travel or `K`, so the lane asks no more than the
 /// involution. **The involution itself turns only on the record**: which
 /// partner is a germ's nearest rests on decided comparisons
@@ -4384,8 +4393,9 @@ fn loose_partners<T: crate::props::AtRestPolicy>(
 ///   normal. Decided intrinsically by [`ring_run_turn`] once the curve is
 ///   known ([`RoleLane::resolve`]). A run that folds back along its
 ///   chord walls off nothing, and its order is the record's
-///   ([`fold_record`]). A derived order whose run captures
-///   a loose half without its partner is a loud desync.
+///   ([`fold_record`]). A derived order whose run separates a loose half
+///   from its partner is a loud desync; a partner on another ring of the
+///   face is re-homed with it ([`ring_order`]).
 ///
 /// Cross-solid consistency needs NO coupling of the two solids' role
 /// orders: the sense attributes carry the seam orientation (the
@@ -4809,11 +4819,11 @@ fn flat_run_turn<T: crate::props::AtRestPolicy>(
             // laid").
             checking(|| match ask {
                 Ask::Turn => match turn()? {
-                    LoopWinding::Wound(Ok(turn)) => Ok(Ok(bare(FlatRun::Turns {
+                    LoopWinding::Wound(Ok(turn)) => Ok(Ok(bare(RunTurn::Encloses {
                         ccw: turn == geom_core::NonzeroSign::Positive,
                     }))),
                     LoopWinding::Wound(Err(loop_)) => Ok(Err(unread(Some(loop_)))),
-                    LoopWinding::EnclosesNothing => Ok(Ok(bare(FlatRun::Folds(Extent::Chord)))),
+                    LoopWinding::EnclosesNothing => Ok(Ok(bare(RunTurn::FoldsBack(Extent::Chord)))),
                     LoopWinding::Unsupported(Unwound::Uncertified | Unwound::Undescribed) => {
                         Err(BooleanError::from(JoinError::RingIslandUnread {
                             face,
@@ -4826,7 +4836,7 @@ fn flat_run_turn<T: crate::props::AtRestPolicy>(
                         return Ok(Err(unread(None)));
                     };
                     Ok(match on_one_segment(body, corners, (ends, tied), band) {
-                        Ok(Some(extent)) => Ok(bare(FlatRun::Folds(extent))),
+                        Ok(Some(extent)) => Ok(bare(RunTurn::FoldsBack(extent))),
                         Ok(None) => Err(unread(None)),
                         Err(source) => Err(Ended {
                             ending: AttemptEnd::Undecided(source),
@@ -4838,8 +4848,7 @@ fn flat_run_turn<T: crate::props::AtRestPolicy>(
         },
     )?;
     match read.map(|read| read.answer) {
-        Ok(FlatRun::Turns { ccw }) => Ok(RunTurn::Encloses { ccw }),
-        Ok(FlatRun::Folds(extent)) => Ok(RunTurn::FoldsBack(extent)),
+        Ok(run) => Ok(run),
         // reader_door: door — the refusal of the loop's own reader, where the corners answer nothing
         Err(unanswered) => Err(unanswered
             .into_attempts()
@@ -4935,22 +4944,12 @@ impl Extent {
     }
 }
 
-/// What a ring run on a plane or on a wall unrolled reads as
-/// ([`flat_run_turn`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum FlatRun {
-    /// It turns, counterclockwise or not.
-    Turns { ccw: bool },
-    /// It folds back.
-    Folds(Extent),
-}
-
-impl geom_core::k_stats::Answer for FlatRun {
+impl geom_core::k_stats::Answer for RunTurn {
     fn says(self) -> geom_core::k_stats::Says {
         let (sign, beside) = match self {
-            Self::Turns { ccw: true } => (Sign::Positive, None),
-            Self::Turns { ccw: false } => (Sign::Negative, None),
-            Self::Folds(extent) => (
+            Self::Encloses { ccw: true } => (Sign::Positive, None),
+            Self::Encloses { ccw: false } => (Sign::Negative, None),
+            Self::FoldsBack(extent) => (
                 Sign::Zero,
                 Some((GermJoinUnraisedRead::RunExtent.erased(), extent.sign())),
             ),
@@ -5341,45 +5340,34 @@ fn winding_undecided(diag: geom_core::Indeterminate) -> BooleanError {
 }
 
 /// **Whether the points of a run lie on one segment**, so that the run
-/// goes back along itself and bounds nothing, and which of its ends that
-/// segment ends at ([`Extent`]): its `corners` and the two `ends` that its
-/// chord joins, each a distance decided Zero from the segment between two
-/// of them ([`GermJoinUnraisedRead::RunCornerOnChord`]). Asked only of a run
-/// of straight edges whose turn is not read ([`ring_run_turn`]), and what
-/// tells the two kinds of those apart. Distance from a segment is convex,
-/// so an edge whose two ends stand within ε of it stands within ε of it all
-/// along. Two lobes that cancel have a corner off every such segment, and
-/// bound something, which a tie at one vertex does not order.
+/// goes back along itself and bounds nothing, and which of the run's ends
+/// that segment ends at ([`Extent`]). Its `corners` and the two `ends` that
+/// its chord joins are each a distance decided Zero from the segment
+/// between two of them ([`GermJoinUnraisedRead::RunCornerOnChord`]). Asked
+/// only of a run of straight edges whose turn is not read
+/// ([`ring_run_turn`]). Distance from a segment is convex, so an edge whose
+/// two ends stand within ε of it does all along; two lobes that cancel have
+/// a corner off every such segment.
 ///
-/// **Which segment closes the run is no part of the question.** Of three on
-/// one line, the long one may close the run or be on it, and closed by a
-/// short one a corner lies on the chord's line past its end. The chord is
-/// asked first. Then each end that a tie could order the run at (`tied`,
-/// [`ccw_by_tie`]), with each corner: the segment that holds the rest is the
+/// **Which segment closes the run is no part of the question**: closed by a
+/// short one, a corner lies on the chord's line past its end. The chord is
+/// asked first, then each end that a tie could order the run at (`tied`,
+/// [`ccw_by_tie`]) with each corner. The segment that holds the rest is the
 /// run's longest extent, and it ends where the run and its chord leave one
-/// way. A run that lies on a segment between two corners, or only on one
-/// from an end with no tie, has no record to order it, and its refusal is
-/// its turn's.
+/// way. A run on any other segment has no record to order it, and its
+/// refusal is its turn's.
 ///
-/// A segment is read against the corners in the run's order and then the
-/// chord's ends, up to the first that is not on it. One that some point is
-/// off says nothing, and one that some point is in band of is kept: another
-/// may hold them all.
+/// A segment that some point is off says nothing, and one that some point
+/// is in band of is kept: another may hold them all. A chord of no length
+/// has a poisoned distance and escalates, with nothing else asked; an end
+/// and a corner at one place say nothing.
 ///
-/// A run whose edges all cancel has no corner left, and folds back: it
-/// encloses nothing. One that ends where it began with straight edges left
-/// has a chord of no length, whose distance is poison, and escalates, with
-/// nothing else asked; no public door is known to reach it. An end and a
-/// corner at one place hold nothing between them, and say nothing.
-///
-/// On a cylinder's wall the chord is not yet computed, and the segment
-/// stands for it: it is the ruling between the two ends, along which the
-/// chord runs or refuses ([`folds_back`]).
+/// On a cylinder's wall the chord is not yet computed, and the segment is
+/// the ruling between the two ends, along which the chord runs or refuses
+/// ([`folds_back`]).
 ///
 /// This holds a fact that no record does, that a vertex of the operand's
-/// stands on a chord of its own line. Where the operation divides the chord
-/// there and records it, [`folds_back`] reads the run by its places, and
-/// this is left with nothing to answer
+/// stands on a chord of its own line
 /// (`work/cleavetail/a-chord-past-a-vertex-of-its-own-line-is-not-divided-there.md`).
 fn on_one_segment<T: Decide>(
     body: &Body<T>,

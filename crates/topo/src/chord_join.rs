@@ -4449,18 +4449,29 @@ pub(crate) fn path_island_winding_closed_by<T: geom_brep::ScalarLanes>(
     };
     let edges = body.cycle_run(run.0, run.1).map_err(corrupt_he)?;
     let aims = core::iter::once(None).chain(edges.iter().map(Some));
+    // The closing chord's refusal where no path to it was offered.
+    let mut unoffered = None;
     let read = read_in_turn(
         RingPathRead::Winds,
         aims,
         |aim| -> Result<Result<Sign, Ended<Option<Indeterminate>>>, JoinError> {
             let wound = match aim {
-                None => island.winding(body, face, band)?,
+                None => island.winding(body, face, band),
                 Some(&he) => match island.aimed_at((body, face), (&edges, he), band)? {
-                    Some(island) => island.winding(body, face, band)?,
+                    Some(island) => island.winding(body, face, band),
                     None => return Ok(Err(left(None))),
                 },
             };
-            Ok(match wound {
+            // Whether a path is offered turns on the foot of the point
+            // aimed at, so an aim that none is offered to says nothing of
+            // the next.
+            if let Err(e @ JoinError::RingIslandUnread { .. }) = wound {
+                if aim.is_none() {
+                    unoffered = Some(e);
+                }
+                return Ok(Err(left(None)));
+            }
+            Ok(match wound? {
                 Ok(Some(sign)) => Ok(sign),
                 Ok(None) => Err(left(None)),
                 Err(diag) => Err(left(Some(diag))),
@@ -4471,6 +4482,9 @@ pub(crate) fn path_island_winding_closed_by<T: geom_brep::ScalarLanes>(
         Ok(sign) => return Ok(Ok(sign)),
         Err(unanswered) => unanswered,
     };
+    if let Some(e) = unoffered {
+        return Err(e);
+    }
     // reader_door: door — the closing chord's own reading refuses, where no aim answers
     match unanswered.into_attempts().into_iter().next() {
         Some((_, Some(diag))) => Ok(Err(diag)),
@@ -4484,9 +4498,10 @@ pub(crate) fn path_island_winding_closed_by<T: geom_brep::ScalarLanes>(
 }
 
 /// [`path_island_winding`]'s question, asked of one path at a time: the
-/// run's loop arcs closed by the chord, the chord's midpoint `q` the
-/// paths arrive at, and the face's sense and the chord's direction of
-/// travel there, which state its left normal.
+/// run's loop arcs closed by the chord, the point `q` that the paths
+/// arrive at, the middle of the chord or of one of the run's edges, and
+/// the face's sense and the curve's direction of travel there, which state
+/// its left normal.
 pub(crate) struct IslandReading<T: Real> {
     /// The face's surface, which `carrier` is of.
     surface: geom::Surface<T>,

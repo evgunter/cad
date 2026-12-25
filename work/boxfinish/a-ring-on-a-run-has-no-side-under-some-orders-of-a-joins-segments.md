@@ -1,19 +1,33 @@
 ---
 id: a-ring-on-a-run-has-no-side-under-some-orders-of-a-joins-segments
 kind: issue
-title: One order of a join's segments still refuses a union: a ring whose every vertex is on the run that divides its face is no lone strut, and nothing says its side
+title: Some orders of a join's segments still refuse a Boolean: a ring whose every vertex is on the run that divides its face is no lone strut, and nothing says its side
 status: open
 opened: 2026-12-25
-priority: P2
+priority: P1
 cost: M
 ---
 
 **Found** drawing unions with the segments joined in random orders, after the cure of `a-ring-that-any-but-its-longest-segment-closes-is-refused-by-readings-of-the-closing-chord`: three unions in
-5,428 operations on 1,488 documents, each in two drawn orders. **In its list's own order each builds.** So no user's document is known to refuse for it.
+5,428 operations on 1,488 documents, each in two drawn orders. With the join's list taken in its own order each of the three builds. **Nearest first, one did not**: the three-wedge document below refuses
+`RingHomingAmbiguous` with no drawn order, in each of 50 ways to write it, where the join goes nearest first, and builds in the list's order.
 
-**Can a document hand in the refusing order? Not seen, and not ruled out.** The list's order is that of the reduction's null pairs, so it follows how the operands are written down. 694 documents were each also
-taken with the operands swapped, the wedges united in reverse and the profiles started at another corner (11,771 operations): none refuses `RingHomingAmbiguous` in its list's order. Two did when the join
-went nearest first.
+**A document hands in the refusing order.** The list's order is that of the reduction's null pairs, so it follows how the operands are written down. In 1,803 chains of five or six wedges united in turn and then
+taken with the slab, and 227 bored tubes against a ball or a seamed rod, the list's own order refuses `RingHomingAmbiguous` 6 times. Nearest first refused 40. Three of the 6 build nearest first; two of them:
+
+- **chain 1860, the lump united with the slab**, 15 segments. The wedges in turn, each profile started at the corner counted in the last column:
+
+| a | b | q₁ | q₂ | x | from |
+|---|---|---|---|---|---|
+| 45° | 135° | 0.6941 | 0.3152 | 0.625 to 1.5 | 0 |
+| 180° | 225° | 0.5081 | 0.6742 | 0.625 to 1.875 | 2 |
+| 45° | 90° | 0.3973 | 0.6917 | 0.625 to 0.75 | 1 |
+| 0° | 90° | 0.7167 | 0.7161 | 1 to 1.5 | 1 |
+| 0° | 45° | 0.5231 | 0.4142 | 1.375 to 2.125 | 1 |
+| 315° | 0° | 0.6005 | 0.7170 | 1.625 to 2.125 | 1 |
+
+  Of 150 drawn orders of that union 23 refuse and 127 build one body.
+- **ball 32, a unit ball less a bored square tube through it**, for one pair of the two squares' first corners. Nearest first refuses the same document at another pair.
 
 **The document**, at `f64`, default ε: wedges along the line `y = 2, z = 1`, each a triangle from that line to `q₁` at angle `a` and `q₂` at
 angle `b`, over a range of `x`:
