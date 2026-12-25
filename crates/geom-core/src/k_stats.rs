@@ -1650,16 +1650,21 @@ pub fn undecided_in<R>(work: impl FnOnce() -> R) -> (R, Option<Undecided>) {
     (out, (!left.is_empty()).then_some(Undecided(left)))
 }
 
-/// **Whether a run left anything undecided on the frame open now**, beside
-/// its value. The run records in that frame as it would by itself, so a
-/// reading that several runs share ([`leave_once`]) is still left once: one
-/// that an earlier run left open there does not count against this one, and
-/// the record holds it already. `false` where no frame is open.
-pub fn leaves_open<R>(work: impl FnOnce() -> R) -> (R, bool) {
-    let open = || FRAMES.with(|f| f.borrow().last().map(|top| top.recorded.escalations.len()));
-    let before = open();
+/// **Whether a run rests on anything undecided**, beside its value: an
+/// escalation, or a candidate left unread. The run records in the frame open
+/// now as it would by itself, so a reading that several runs share is left
+/// once ([`leave_once`]), and each run that asks for it rests on what it left
+/// undecided, whichever asked first. `false` where no frame is open.
+pub fn rests_undecided<R>(work: impl FnOnce() -> R) -> (R, bool) {
+    let since = FRAMES.with(|f| f.borrow().last().map(Frame::here));
     let out = work();
-    (out, open() > before)
+    let rests = FRAMES.with(|f| {
+        let frames = f.borrow();
+        let (top, since) = frames.last().zip(since.as_ref())?;
+        let rests = top.rests_since(since);
+        Some(rests.escalated || rests.unread)
+    });
+    (out, rests.unwrap_or(false))
 }
 
 /// **One check named for the recorder and NOT logged**: [`unlogged`]

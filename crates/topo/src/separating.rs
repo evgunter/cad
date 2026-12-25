@@ -34,8 +34,8 @@
 
 use geom::cover::{Cover, CoverSpan};
 use geom_core::k_stats::{
-    AttemptEnd, Ended, Unanswered, Wanting, answered, check_unlogged, leaves_open, read_in_turn,
-    unlogged, unlogged_but_escalations,
+    AttemptEnd, Ended, Unanswered, Wanting, answered, check_unlogged, read_in_turn,
+    rests_undecided, unlogged, unlogged_but_escalations,
 };
 use geom_core::{Band, Decide, Margin, Point3, Real, Sign, UnitVec3, Vec3};
 
@@ -288,7 +288,7 @@ pub(crate) struct Screen(Wanting);
 
 impl Screen {
     /// **What the pair holds, by the reading `read` behind the test.** Where
-    /// `answers` says that the reading answered for the pair and it left
+    /// `answers` says that the reading answered for the pair and it rests on
     /// nothing undecided, the record holds that answer and nothing of the
     /// test. The answer is one of two, and either is every member's:
     ///
@@ -300,7 +300,7 @@ impl Screen {
     /// `answers` says `false` of a pair that it reads clear and holds for a
     /// later question: a member that the test clears holds nothing.
     pub(crate) fn read<R>(self, read: impl FnOnce() -> R, answers: impl FnOnce(&R) -> bool) -> R {
-        let (out, open) = leaves_open(read);
+        let (out, open) = rests_undecided(read);
         if open || !answers(&out) {
             let _ = self.0.rests();
         }
@@ -720,6 +720,41 @@ mod tests {
             });
         }
         assert_eq!(bracket.finish().verdicts.len(), 1);
+    }
+
+    /// **Each pair that rests on a shared open reading keeps its own test's**,
+    /// though the record holds the shared one once, with the first to ask: one
+    /// pair read clear over it and one that shares a point, in either order.
+    /// Red where a pair is asked what its reading added to the record, and not
+    /// what it rests on: the second keeps nothing then.
+    #[test]
+    fn pairs_that_share_an_open_reading_each_keep_their_own_test() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let undecided = |of| decide(of, Margin::of(3.0 * band.zero()), band).is_ok();
+        for order in [
+            [CandidateRead::Clear, CandidateRead::Stands],
+            [CandidateRead::Stands, CandidateRead::Clear],
+        ] {
+            let shared = crate::kept_reading::Kept::new();
+            let bracket = Bracket::open();
+            for (at, came_to) in order.into_iter().enumerate() {
+                read_candidate(SEARCH, [0, at], || {
+                    let read = || {
+                        shared.get(|| undecided(SeparatingRead::Normal));
+                        came_to
+                    };
+                    let screen = screened(|| undecided(SeparatingRead::Gap)).unwrap();
+                    (screen.read(read, |read| read.answered()), ())
+                });
+            }
+            let left = bracket.finish().escalations;
+            let left = |of: SeparatingRead| {
+                let of = of.erased();
+                left.iter().filter(|e| e.predicate() == of).count()
+            };
+            let counts = (left(SeparatingRead::Normal), left(SeparatingRead::Gap));
+            assert_eq!(counts, (1, 2), "the shared one and each test's: {order:?}");
+        }
     }
 
     /// **A pair shown apart is read no further.** Red where the reading behind
