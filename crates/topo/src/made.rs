@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 use geom_core::Real;
 
+// engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
 use crate::Cell;
 use crate::body::Body;
 use crate::entity::SolidKey;
@@ -108,7 +109,9 @@ pub struct MadeRead {
 /// what it made ([`crate::AtRestPolicy::finish_made`]).
 #[derive(Clone, Debug)]
 pub struct Made {
-    pub(crate) cells: MadeCells,
+    /// The cells it made; `None` for a result of one solid or none, where
+    /// they meet no other.
+    pub(crate) cells: Option<MadeCells>,
     /// How many rows of its own the door lists before the gate's.
     pub(crate) rows_before: u32,
 }
@@ -127,8 +130,10 @@ impl Made {
         result: &Body<T>,
         rows_before: usize,
     ) -> Self {
+        // A gate reads them between two solids alone.
+        let several = result.solids().nth(1).is_some();
         Self {
-            cells: MadeCells::of(operand, lineage, result),
+            cells: several.then(|| MadeCells::of(operand, lineage, result)),
             rows_before: u32::try_from(rows_before)
                 .unwrap_or_else(|_| unreachable!("a door's rows are numbered within u32")),
         }

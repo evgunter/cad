@@ -13762,18 +13762,18 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         tol: Tol,
     ) -> Result<crate::FinishedMade<T>, Vec<ValidationError>> {
         let mut finished = Self::validate(built, tol)?;
+        let Some(cells) = &made.cells else {
+            return Ok(crate::FinishedMade {
+                body: finished,
+                read: crate::MadeRead::default(),
+            });
+        };
         let solids: std::collections::BTreeMap<_, u32> = finished
             .body
             .solids()
             .map(|(solid, _)| solid)
             .zip(0..)
             .collect();
-        if solids.len() < 2 {
-            return Ok(crate::FinishedMade {
-                body: finished,
-                read: crate::MadeRead::default(),
-            });
-        }
         let band = linear_band(tol)?;
         let region = Some(CertifiedLanes::<T>::held().region);
         let (body, records) = (&finished.body, &finished.records);
@@ -13782,7 +13782,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             body,
             records,
             |records| {
-                crate::census::census_of_made(body, (records, confirmed), band, region, &made.cells)
+                crate::census::census_of_made(body, (records, confirmed), band, region, cells)
             },
             &|solid| solids.get(&solid).copied(),
         );

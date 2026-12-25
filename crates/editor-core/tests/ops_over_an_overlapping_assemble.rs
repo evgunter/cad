@@ -547,6 +547,104 @@ fn a_shell_of_a_split_side_carries_the_touch_the_split_made() {
     assert!(said.unread.is_empty(), "{:?}", said.unread);
 }
 
+/// A rod of radius 0.5 about its own z, 4 tall, stood in the world, and a
+/// block 2 × 1.65 × 1 from z 1 that its wall runs into, `y` from 0.35: no
+/// vertex of either lies in the other and no line edge of the rod meets
+/// the block, so what is between them is read of the rod's curved wall
+/// alone, which the census cannot decide. `(doc, the ⊔)`.
+fn rod_and_block(name: &str) -> (ProfileDoc, RecipeNodeId) {
+    let doc = ProfileDoc::empty_derived(name, Tol::witness());
+    let (doc, circle) = insert(
+        doc,
+        Node::Profile(editor_core::ProfileProgram {
+            loops: vec![
+                editor_core::LoopProgram::circle_split(0.0, 0.0, 0.5, 2, 0.0).expect("a circle"),
+            ],
+            ids: Vec::new(),
+            on: None,
+        }),
+    );
+    let (doc, rod) = insert(
+        doc,
+        Node::Extrude {
+            profile: circle.into(),
+            distance: len(4.0),
+            slide: editor_core::straight(),
+        },
+    );
+    let (doc, rod) = stand(doc, rod);
+    let (doc, block) = block_on(doc, rod, (-1.0, 1.0), (0.35, 2.0), 1.0, 1.0);
+    insert(
+        doc,
+        Node::Assemble {
+            members: Bodies::spelled(vec![rod.into(), block.into()]),
+        },
+    )
+}
+
+/// **A pair a split or a shell carried is not read again, and one it made
+/// and cannot read is said at that door**: a rod whose curved wall runs
+/// into a block, a pair the census of the `⊔` leaves undecided.
+///
+/// - Split across z at 3, clear of the block, the side below holds the
+///   whole pair, carried, beside the cap the cut made. Its checks say what
+///   the `⊔`'s do and nothing more. Red on a gate that reads every pair of
+///   the side, which leaves the same pair undecided at the split, and on
+///   a product that keeps what its census finds between the side's solids.
+/// - Shelled at 0.1, the rod's cavity wall, 0.4 round, runs into the block
+///   too: a pair the shell made. The shell builds, and the check says the
+///   pair undecided over the shell's output, beside the `⊔`'s own.
+#[test]
+fn a_curved_pair_is_undecided_at_the_door_that_made_it_and_nowhere_else() {
+    let (doc, asm) = rod_and_block("rod-and-block");
+    let at_the_assembly = reported(&doc, asm, 0);
+    assert_eq!(
+        at_the_assembly.interference, 0,
+        "the premise: no overlap is decided"
+    );
+    let of_asm = editor_core::FindingSubject::Census {
+        read: doc.output(asm, 0).expect("the ⊔'s output"),
+    };
+    assert!(
+        !at_the_assembly.unread.is_empty()
+            && at_the_assembly
+                .unread
+                .iter()
+                .all(|(subject, _)| *subject == of_asm),
+        "the premise: the ⊔ leaves the pair undecided: {:?}",
+        at_the_assembly.unread
+    );
+
+    let (cut_doc, cut) = split(doc.clone(), asm, [0.0, 0.0, 3.0], [0.0, 0.0, 1.0]);
+    let below = at_f64(&cut_doc, cut, 1).unwrap_or_else(|why| panic!("below: refused: {why}"));
+    assert_eq!(below.solids, 2, "below: the rod's part and the block");
+    let said = reported(&cut_doc, cut, 1);
+    assert_eq!(
+        said.unread, at_the_assembly.unread,
+        "below: the ⊔'s and no more"
+    );
+
+    let (shelled, s) = shell(doc, asm);
+    let built = at_f64(&shelled, s, 0).unwrap_or_else(|why| panic!("the shell: refused: {why}"));
+    assert_eq!(built.solids, 2, "the rod and the block, each hollow");
+    let said = reported(&shelled, s, 0);
+    let of_shell = editor_core::FindingSubject::Census {
+        read: shelled.output(s, 0).expect("the shell's output"),
+    };
+    let (at_asm, at_shell): (Vec<_>, Vec<_>) = said
+        .unread
+        .into_iter()
+        .partition(|(subject, _)| *subject == of_asm);
+    assert_eq!(
+        at_asm, at_the_assembly.unread,
+        "the shell: the ⊔'s, as it was"
+    );
+    assert!(
+        !at_shell.is_empty() && at_shell.iter().all(|(subject, _)| *subject == of_shell),
+        "the shell: the pair it made, at its output: {at_shell:?}"
+    );
+}
+
 /// **A split of a tee whose end lies inside its neighbour splits each
 /// piece on its own, and keeps the `⊔`'s one finding**: the bar `y`
 /// stopped at y = −0.3, inside `x`, split across y at 0, across z at 0.5

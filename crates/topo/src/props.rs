@@ -10446,6 +10446,7 @@ pub trait AtRestPolicy:
     /// As [`AtRestPolicy::finish_made`], completion's aside.
     fn finish_made_completed(
         body: crate::Completed<Self>,
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         records: crate::ContactRecords,
         made: &crate::Made,
         tol: Tol,
@@ -10866,6 +10867,7 @@ impl AtRestPolicy for f64 {
 
     fn finish_made_completed(
         body: crate::Completed<Self>,
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         records: crate::ContactRecords,
         made: &crate::Made,
         tol: Tol,
@@ -11039,6 +11041,7 @@ impl AtRestPolicy for geom_core::Probe {
 
     fn finish_made_completed(
         body: crate::Completed<Self>,
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         records: crate::ContactRecords,
         made: &crate::Made,
         tol: Tol,
@@ -11211,6 +11214,7 @@ impl AtRestPolicy for geom_core::interval::Interval {
 
     fn finish_made_completed(
         body: crate::Completed<Self>,
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         records: crate::ContactRecords,
         made: &crate::Made,
         tol: Tol,
@@ -11399,6 +11403,7 @@ where
 
     fn finish_made_completed(
         body: crate::Completed<Self>,
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         records: crate::ContactRecords,
         made: &crate::Made,
         tol: Tol,
@@ -11642,6 +11647,7 @@ where
     /// gate, whose keys the copy keeps.
     fn finish_made_completed(
         body: crate::Completed<Self>,
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         records: crate::ContactRecords,
         made: &crate::Made,
         tol: Tol,

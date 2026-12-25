@@ -828,6 +828,7 @@ struct Class {
     arrivals: Vec<Option<u32>>,
     /// Each item, with the solid it is of, where the census reads what a
     /// door made ([`Candidates::made`]); empty where it does not.
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     cells: Vec<(crate::Cell, Option<crate::SolidKey>)>,
     /// `None` where every pair is a candidate (the idealized strategy).
     tree: Option<Bvh>,
@@ -1262,6 +1263,7 @@ impl Candidates {
         geo: &Geo<T>,
         made: &crate::made::MadeCells,
     ) -> Self {
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         use crate::Cell::{Edge, Face, Vertex};
         let of = |cell| (cell, census_cell_solid(body, cell));
         let trees = &mut self.trees;
@@ -1276,6 +1278,7 @@ impl Candidates {
 
     /// Whether the face-pair arms read `a` against `b` ([`Self::made`]).
     fn reads_faces<T: Real>(&self, body: &Body<T>, a: FaceKey, b: FaceKey) -> bool {
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         let of = |f| (crate::Cell::Face(f), body.solid_of_face(f));
         self.made
             .as_ref()
@@ -1363,6 +1366,7 @@ pub(crate) fn census_of_arrivals<T: Decide + crate::props::AtRestPolicy + Bounds
 // spatial-index driver code over the C10 tree
 pub(crate) fn census_of_made<T: Decide + crate::props::AtRestPolicy + Bounds>(
     body: &Body<T>,
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     (contacts, confirmed): (&ContactRecords, usize),
     band: Band,
     region: Option<T::RegionLane>,
@@ -1438,6 +1442,7 @@ pub(crate) fn census_of_made<T: Decide + crate::props::AtRestPolicy + Bounds>(
             }
         })
         .collect();
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     let mut recorded = ContactRecords::default();
     recorded.extend(contacts.rows().iter().skip(confirmed).cloned());
     confirm_records(
