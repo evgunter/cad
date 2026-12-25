@@ -2,10 +2,12 @@
 id: check-9-leaves-its-gap-on-the-record-where-the-sides-answer
 kind: issue
 title: Check 9 leaves its gap and its undecided sides on the record where the pair of edges is answered past them
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
-cost: E
+cost: M
+closed: 2026-12-25
+pr: 11199
 ---
 
 `topo::validate`'s `gaps_apart` (`AtRestRead::RingMeetGap`) and `lines_meet`
