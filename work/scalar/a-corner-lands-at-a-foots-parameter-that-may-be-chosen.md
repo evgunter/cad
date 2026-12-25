@@ -5,7 +5,7 @@ title: A corner on one pair of surfaces lands at a foot's parameter, which may b
 status: open
 opened: 2026-12-25
 priority: P3
-cost: S
+cost: E
 ---
 
 Found by reading, in PR 10875's fix pass, while tracing who takes what `Curve3::foot` hands out. No input that reaches it has been built.
