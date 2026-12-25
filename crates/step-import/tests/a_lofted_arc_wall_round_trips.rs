@@ -29,9 +29,15 @@ fn census(body: &AtRestBody<f64>) -> (usize, usize) {
 fn round_trips(what: &str, sections: &[Section], want: (usize, usize)) {
     let tol = Tol::witness();
     let zs: Vec<f64> = (0..3).map(f64::from).collect();
-    let body = sweep::loft_body::<f64>(sections, &sweep::test_support::stacked_at(&zs), 2, tol)
-        .unwrap_or_else(|e| panic!("{what}: lofts: {e:?}"))
-        .body;
+    let body = sweep::loft_body::<f64>(
+        sections,
+        &sweep::test_support::stacked_at(&zs),
+        &sweep::LoftMatch::InOrder,
+        2,
+        tol,
+    )
+    .unwrap_or_else(|e| panic!("{what}: lofts: {e:?}"))
+    .body;
     assert_eq!(census(&body), want, "{what}: as built");
     let text = step_export::step_string(&body, &step_export::StepOptions::default(), tol)
         .unwrap_or_else(|e| panic!("{what}: exports: {e:?}"));

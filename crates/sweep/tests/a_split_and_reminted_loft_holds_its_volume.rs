@@ -66,9 +66,15 @@ fn loft<T: Decide + Bounds + topo::AtRestPolicy>((h, s, n, degree): Loft) -> Bod
             ))
         })
         .collect();
-    sweep::test_support::loft_body_construction::<T>(&sections, &places, degree, tol())
-        .expect("the loft builds")
-        .body
+    sweep::test_support::loft_body_construction::<T>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        degree,
+        tol(),
+    )
+    .expect("the loft builds")
+    .body
 }
 
 /// Split up to `count` of the body's rim edges at `frac` of their span.

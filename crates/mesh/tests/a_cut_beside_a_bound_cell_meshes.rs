@@ -27,8 +27,14 @@ fn barrel(tol: Tol) -> AtRestBody<f64> {
         ])]
     };
     let sections: Vec<sweep::Section> = [1.0, 1.3, 1.0].map(section).into();
-    let lofted = sweep::loft_body::<f64>(&sections, &stacked_at(&[0.0, 0.5, 1.0]), 2, tol)
-        .expect("the loft builds");
+    let lofted = sweep::loft_body::<f64>(
+        &sections,
+        &stacked_at(&[0.0, 0.5, 1.0]),
+        &sweep::LoftMatch::InOrder,
+        2,
+        tol,
+    )
+    .expect("the loft builds");
     finished("the barrel", lofted.body.into_body(), tol)
 }
 
@@ -221,7 +227,8 @@ fn a_loft_cut_at_its_own_knot_meshes() {
     };
     let sections: Vec<sweep::Section> = [1.0, 1.3, 1.5, 1.3, 1.0].map(circle).into();
     let stations = stacked_at(&[0.0, 1.0, 2.0, 3.0, 4.0]);
-    let loft = sweep::loft_body::<f64>(&sections, &stations, 2, tol).expect("the loft builds");
+    let loft = sweep::loft_body::<f64>(&sections, &stations, &sweep::LoftMatch::InOrder, 2, tol)
+        .expect("the loft builds");
     let loft = finished("the loft", loft.body.into_body(), tol);
     let wall = loft
         .faces()

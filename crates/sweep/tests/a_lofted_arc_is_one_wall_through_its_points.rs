@@ -186,8 +186,14 @@ fn cases() -> Vec<Case> {
 
 fn build(c: &Case) -> Lofted<f64> {
     let tol = Tol::witness();
-    loft_body::<f64>(&c.sections, &stacked_at(&c.zs), c.zs.len() - 1, tol)
-        .unwrap_or_else(|e| panic!("{}: the loft builds: {e:?}", c.what))
+    loft_body::<f64>(
+        &c.sections,
+        &stacked_at(&c.zs),
+        &sweep::LoftMatch::InOrder,
+        c.zs.len() - 1,
+        tol,
+    )
+    .unwrap_or_else(|e| panic!("{}: the loft builds: {e:?}", c.what))
 }
 
 /// `L_k(v)` and its derivative over the nodes `vs`.
@@ -370,7 +376,14 @@ fn a_loft_past_the_limit_still_builds() {
 fn a_stack_at_degree_one_is_the_definitions_slabs() {
     let tol = Tol::witness();
     let c = with_arcs("60, 60, 170 degrees", &[60.0, 60.0, 170.0], 2);
-    let l = loft_body::<f64>(&c.sections, &stacked_at(&c.zs), 1, tol).expect("the slabs build");
+    let l = loft_body::<f64>(
+        &c.sections,
+        &stacked_at(&c.zs),
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol,
+    )
+    .expect("the slabs build");
     let walls: Vec<usize> = l.side_faces[0][1].iter().map(Vec::len).collect();
     assert_eq!(walls, vec![2, 2], "two pieces of the side, two slabs each");
     let want: f64 = (0..2)

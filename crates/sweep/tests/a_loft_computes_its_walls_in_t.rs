@@ -41,8 +41,14 @@ fn loft<T: geom_core::Decide + topo::AtRestPolicy>(b: T) -> Lofted<T> {
         SketchPlane::xy(),
         SketchPlane::xy_at(Point3::new(T::zero(), T::zero(), T::one())),
     ];
-    loft_body::<T>(&[section(b), section(b)], &places, 1, Tol::witness())
-        .expect("the arc-sided prism lofts")
+    loft_body::<T>(
+        &[section(b), section(b)],
+        &places,
+        &sweep::LoftMatch::InOrder,
+        1,
+        Tol::witness(),
+    )
+    .expect("the arc-sided prism lofts")
 }
 
 /// Where the wall's net holds pole `iu` of section `iv` (u-major).
@@ -188,7 +194,14 @@ fn loft_of<T: geom_core::Decide + topo::AtRestPolicy>(bulges: &[T], degree: usiz
             SketchPlane::xy_at(Point3::new(T::zero(), T::zero(), T::from_f64(f64::from(k))))
         })
         .collect();
-    loft_body::<T>(&sections, &places, degree, Tol::witness()).expect("the arc-sided prisms loft")
+    loft_body::<T>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        degree,
+        Tol::witness(),
+    )
+    .expect("the arc-sided prisms loft")
 }
 
 /// At `Sym`, with the sections' bulges a parameter less `less`, the build lays
@@ -332,6 +345,7 @@ fn a_loft_over_a_wide_section_encloses_its_family_at_interval() {
     let enclosing = sweep::test_support::loft_body_construction::<Interval>(
         &[quad(ends), quad(wide), quad(ends)],
         &places,
+        &sweep::LoftMatch::InOrder,
         2,
         Tol::witness(),
     )
@@ -347,6 +361,7 @@ fn a_loft_over_a_wide_section_encloses_its_family_at_interval() {
         let sample = loft_body::<f64>(
             &[quad(1.2), quad(h), quad(1.2)],
             &[0.0, 1.0, 2.0].map(at_height),
+            &sweep::LoftMatch::InOrder,
             2,
             Tol::witness(),
         )
@@ -376,6 +391,7 @@ fn a_degree_one_loft_over_a_wide_section_encloses_its_family() {
     let enclosing = sweep::test_support::loft_body_construction::<Interval>(
         &[quad(ends), quad(Interval::from_bounds(lo, hi)), quad(ends)],
         &places,
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )
@@ -384,6 +400,7 @@ fn a_degree_one_loft_over_a_wide_section_encloses_its_family() {
         let sample = loft_body::<f64>(
             &[quad(1.2), quad(h), quad(1.2)],
             &[0.0, 1.0, 2.0].map(at_height),
+            &sweep::LoftMatch::InOrder,
             1,
             Tol::witness(),
         )
@@ -407,6 +424,7 @@ fn a_loft_over_a_wide_placement_encloses_its_family_at_interval() {
     let enclosing = sweep::test_support::loft_body_construction::<Interval>(
         &[quad(corner), quad(corner)],
         &places,
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )
@@ -415,6 +433,7 @@ fn a_loft_over_a_wide_placement_encloses_its_family_at_interval() {
         let sample = loft_body::<f64>(
             &[quad(1.2), quad(1.2)],
             &[at_height(0.0), at_height(z)],
+            &sweep::LoftMatch::InOrder,
             1,
             Tol::witness(),
         )
@@ -509,6 +528,7 @@ fn an_enclosure_reaching_an_infinity_refuses_as_not_finite() {
             quad(Interval::from_bounds(1.2, f64::INFINITY)),
         ],
         &points,
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     ) {
@@ -521,6 +541,7 @@ fn an_enclosure_reaching_an_infinity_refuses_as_not_finite() {
             at_height(Interval::zero()),
             at_height(Interval::from_bounds(1.0, f64::INFINITY)),
         ],
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     ) {
@@ -627,7 +648,13 @@ fn what_a_carrier_cannot_hold_refuses_typed_at_interval() {
         ),
     ] {
         let square = quad(Interval::one());
-        match loft_body::<Interval>(&[square, section(b)], &places, 1, Tol::witness()) {
+        match loft_body::<Interval>(
+            &[square, section(b)],
+            &places,
+            &sweep::LoftMatch::InOrder,
+            1,
+            Tol::witness(),
+        ) {
             Err(LoftError::Skin(SkinError::Section {
                 section: 1,
                 source: ProfileRefusal::Segment(e),
@@ -662,6 +689,7 @@ fn what_a_carrier_cannot_hold_refuses_typed_at_interval() {
             quad(ends),
         ],
         &[0.0, 1.0, 2.0, 3.0].map(|z| at_height(Interval::from_f64(z))),
+        &sweep::LoftMatch::InOrder,
         2,
         Tol::witness(),
     ) {
@@ -706,6 +734,7 @@ fn point_inputs_loft_in_t_at_interval() {
         sweep::test_support::loft_body_construction::<Interval>(
             &lifted,
             &places,
+            &sweep::LoftMatch::InOrder,
             degree,
             Tol::witness(),
         )
@@ -721,8 +750,14 @@ fn point_inputs_loft_in_t_at_interval() {
         #[allow(clippy::cast_precision_loss)]
         let zs: Vec<f64> = (0..sections.len()).map(|i| i as f64).collect();
         let heights: Vec<SketchPlane<f64>> = zs.iter().map(|z| at_height(*z)).collect();
-        let nominal = loft_body::<f64>(sections, &heights, degree, Tol::witness())
-            .unwrap_or_else(|e| panic!("{what}: the f64 loft builds: {e:?}"));
+        let nominal = loft_body::<f64>(
+            sections,
+            &heights,
+            &sweep::LoftMatch::InOrder,
+            degree,
+            Tol::witness(),
+        )
+        .unwrap_or_else(|e| panic!("{what}: the f64 loft builds: {e:?}"));
         let enclosed = at_interval(sections, &zs, degree)
             .unwrap_or_else(|e| panic!("{what}: lofts at Interval: {e:?}"));
         assert_encloses(what, &enclosed, &nominal);
@@ -775,6 +810,7 @@ fn a_point_valued_loft_builds_at_sym_over_an_interval() {
         sweep::test_support::loft_body_construction::<Si>(
             &[quad(lit(1.2)), quad(lit(1.3))],
             &[0.0, 1.0].map(|z| at_height(lit(z))),
+            &sweep::LoftMatch::InOrder,
             1,
             Tol::witness(),
         )
@@ -799,6 +835,7 @@ fn a_loft_at_a_dual_carries_the_tangent_through_the_solve() {
         loft_body::<f64>(
             &[quad(1.2), quad(h), quad(1.25)],
             &[0.0, 1.0, 2.0].map(at_height),
+            &sweep::LoftMatch::InOrder,
             2,
             Tol::witness(),
         )
@@ -812,6 +849,7 @@ fn a_loft_at_a_dual_carries_the_tangent_through_the_solve() {
             quad(lit(1.25)),
         ],
         &[0.0, 1.0, 2.0].map(|z| at_height(lit(z))),
+        &sweep::LoftMatch::InOrder,
         2,
         Tol::witness(),
     )
@@ -851,9 +889,19 @@ fn a_degree_one_slab_is_the_skinned_wall_on_its_span() {
     let sections = [section(0.2), section(0.35), section(0.3), section(0.1)];
     let places = [0.0, 1.0, 3.0, 3.5].map(at_height);
     let tol = Tol::witness();
-    let lofted = loft_body::<f64>(&sections, &places, 1, tol).expect("the loft builds");
-    let params = sweep::loft_parameters(&sections, &places, 1, tol).expect("the parameters");
-    let skinned = sweep::loft_geometry(&sections, &places, 1, &params, tol).expect("the skin");
+    let lofted = loft_body::<f64>(&sections, &places, &sweep::LoftMatch::InOrder, 1, tol)
+        .expect("the loft builds");
+    let params = sweep::loft_parameters(&sections, &places, &sweep::LoftMatch::InOrder, 1, tol)
+        .expect("the parameters");
+    let skinned = sweep::loft_geometry(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        1,
+        &params,
+        tol,
+    )
+    .expect("the skin");
     let wall = |j: usize, s: usize| match lofted
         .body
         .face_surface(lofted.side_faces[0][j][0][s].expect("a wall"))
@@ -922,6 +970,7 @@ fn a_loft_at_a_dual_over_an_interval_carries_the_sections_tangent() {
         loft_body::<f64>(
             &[quad(1.2), quad(h)],
             &[0.0, 1.0].map(at_height),
+            &sweep::LoftMatch::InOrder,
             1,
             Tol::witness(),
         )
@@ -934,6 +983,7 @@ fn a_loft_at_a_dual_over_an_interval_carries_the_sections_tangent() {
             quad(Dual::variable(Interval::from_f64(1.2))),
         ],
         &[0.0, 1.0].map(|z| at_height(lit(z))),
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )
@@ -1300,6 +1350,7 @@ fn lofted_at<T: geom_core::Decide + topo::AtRestPolicy>(h: T) -> Lofted<T> {
     loft_body::<T>(
         &[section(b), section(b)],
         &[SketchPlane::xy(), at_height(h)],
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )
@@ -1468,6 +1519,7 @@ fn a_dual_lofts_point_containment_is_its_base_builds() {
     let base = sweep::test_support::loft_body_construction::<f64>(
         &[section(0.2), section(0.2)],
         &[SketchPlane::xy(), at_height(1.0)],
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )
@@ -1476,6 +1528,7 @@ fn a_dual_lofts_point_containment_is_its_base_builds() {
     let dual = sweep::test_support::loft_body_construction::<Dual64>(
         &[section(lift(0.2)), section(lift(0.2))],
         &[SketchPlane::xy(), at_height(lift(1.0))],
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )
