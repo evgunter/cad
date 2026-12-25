@@ -4241,7 +4241,8 @@ pub fn prefs_badge(unusable: Option<&Unusable>) -> Option<Badge> {
 ///
 /// **Two of its names are [`Outstanding`]'s, because they are the same
 /// facts.** `Progress::Evaluating` holds exactly when
-/// `Outstanding::Evaluating` does, `Progress::Canceled` exactly when
+/// `Outstanding::Evaluating` does, `Progress::Canceling` exactly when
+/// `Outstanding::Canceling` does, `Progress::Canceled` exactly when
 /// `Outstanding::Canceled` does, and `Progress::Exhausted` exactly when
 /// `Outstanding::Exhausted` does; `Current` is the one session
 /// state the index seam splits, into [`Self::Indexing`] and no state
@@ -4250,13 +4251,17 @@ pub fn prefs_badge(unusable: Option<&Unusable>) -> Option<Badge> {
 /// one; here a second spelling would be the defect, telling a reader
 /// the states differ where they do not. Nor is this [`Outstanding`]
 /// beside an [`IndexSeam`]: an evaluation outranks the index build
-/// behind it, so the eight pairs are seven states, and the one pair the
-/// chrome does not tell apart has no variant to be drawn from.
+/// behind it, so the ten pairs are eight states, and the two pairs the
+/// chrome does not tell apart have no variant to be drawn from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Progress {
     /// A run is in flight: the picture is older than the document and
     /// someone is doing something about it.
     Evaluating,
+    /// The run was told to stop, and the operation it is in goes on to its
+    /// end ([`Outstanding::Canceling`]): work that is still being done, and
+    /// that no button stops.
+    Canceling,
     /// The picture is older than the document and **no EVALUATION is
     /// running** — what a cancel leaves behind. A spinner over that
     /// alone would be a lie about work nobody is doing.
@@ -4304,6 +4309,7 @@ pub enum Progress {
 pub fn progress(outstanding: Outstanding, index: IndexSeam) -> Option<Progress> {
     match (outstanding, index) {
         (Outstanding::Evaluating, _) => Some(Progress::Evaluating),
+        (Outstanding::Canceling, _) => Some(Progress::Canceling),
         (Outstanding::Canceled, index) => Some(Progress::Canceled { index }),
         (Outstanding::Exhausted(out), index) => Some(Progress::Exhausted { index, out }),
         (Outstanding::Current, IndexSeam::Building) => Some(Progress::Indexing),

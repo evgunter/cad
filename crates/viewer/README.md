@@ -809,7 +809,8 @@ which of its landings), and what is kept by the run is kept by that.
   Each body is priced before it is meshed for the first time, together
   with those drawn. While a document opens δ only gets coarser, and the
   whole run is priced from the δ that was asked for, as if it had landed
-  in one. A held body is meshed already and is not priced, so the picture
+  in one. Where an edit lands before that price is in, the run after it is
+  priced. A held body is meshed already and is not priced, so the picture
   may hold one budget's worth of them beside another's of new ones, until
   the new ones replace them.
 - **An answer stands while nothing that it reads has changed**, in a part
@@ -926,8 +927,11 @@ nodes or the variables for each row.
 
 The session answers two questions: is the picture older than the
 document, and is the worker busy? **Together they are one fact
-(`Outstanding`: current, evaluating, cancelled, or out of its budget),
-and a reader is handed that fact and never two `bool`s.** Two values of
+(`Outstanding`: current, evaluating, canceling, canceled, or out of its budget),
+and a reader is handed that fact and never two `bool`s.** Canceling is a
+run that was told to stop and has not ended: the operation that it is in
+cannot be stopped, so the toolbar answers the press at once and offers no
+second one. Two values of
 one type that mean different things can be swapped with nothing to show
 it. Names prevent that, here and wherever else (`platform`'s `Zenity`
 and `SessionBus`).
@@ -1498,7 +1502,9 @@ last run, and never stored. Shows and hides are display state on top.
 - **A body that a failed node reads is a stand-in.** It is drawn and
   picked as itself, and marked, because a failed union drawn as its two
   parts would look like one that worked. The places that the failure
-  names are marked on it, and one that is not drawn is said.
+  names are marked on it, and one that is not drawn is said. A body that
+  stands in only for nodes that a stopped run did not get to wears a held
+  body's shade instead, since nothing failed.
 - **What a broken requirement is about is marked in the same way**, and
   only while it is broken: the faces its answer names, and the faces,
   edges and vertices it was asked of. A whole body is not marked.

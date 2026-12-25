@@ -338,6 +338,48 @@ fn cancel_draws_the_inputs_of_what_was_being_worked_out() {
         )
     );
     assert!(bench.says("showing what was worked out"));
+    // Nothing failed: the inputs of a run that was stopped wear a wait's shade.
+    let shades = bench.shades();
+    assert!(shades.iter().all(|f| f & STAND_IN == 0), "{shades:?}");
+    assert!(shades.iter().any(|f| f & FADED != 0), "{shades:?}");
+}
+
+/// **Cancel leaves the outline of an extrude that was edited**, wherever in
+/// its run it comes: its profile is what it reads.
+///
+/// *Red if* the picture of a stopped run loses the profile's outline.
+#[test]
+fn cancel_draws_the_outline_of_an_edited_extrude() {
+    let mut bench = Bench::at_rest();
+    let profile = (bench.driver.session().doc().ids().into_iter())
+        .take_while(|&id| id != bench.plate)
+        .last()
+        .expect("its profile");
+    let outlined = |bench: &Bench| {
+        let run = bench.driver.session().landed_run().expect("a run");
+        let (doc, eval) = run.pair();
+        let drawn = crate::sketch::committed(doc, eval, 1e-4, None).drawn;
+        let display = bench.driver.app.display_view();
+        drawn.iter().any(|line| {
+            let loops: Vec<_> = (line.loops.iter())
+                .map(|at| at.drawn_on(&line.plane))
+                .collect();
+            let shown = display.outline(line.node, line.frame, line.copy, &loops);
+            line.node == profile && shown.is_some_and(|loops| loops.iter().any(|at| at.len() > 3))
+        })
+    };
+    assert!(outlined(&bench), "the premise");
+    bench.paced.hold(Some(bench.plate));
+    bench.heights(15.0);
+    bench.until_held();
+    bench.ops(vec![SessionOp::CancelEvaluation]);
+    bench.frames(4);
+    let [drawn, held] = bench.drawn();
+    assert!(
+        !drawn.contains(&bench.plate) && held.is_empty(),
+        "the premise"
+    );
+    assert!(outlined(&bench));
 }
 
 /// **No frame shows neither a body nor what stood in its place**: of a

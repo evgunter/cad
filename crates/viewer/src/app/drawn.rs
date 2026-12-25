@@ -17,7 +17,7 @@ use std::sync::Arc;
 use pncad::document::RecipeNodeId;
 
 use crate::frame::{self, Badge, CheckRow};
-use crate::generation::Generation;
+use crate::generation::{Generation, Landed};
 use crate::nodes::NodeRow;
 use crate::pickindex::{LastDrawn, PickIndex, PictureKey, Waited};
 use crate::recourse::Offer;
@@ -58,7 +58,7 @@ impl Wait {
 pub(super) struct ChecksSaid {
     /// What it was read of: the run in its state, and whether its acts
     /// were read with it.
-    of: Option<((Generation, u32), bool)>,
+    of: Option<((Landed, u32), bool)>,
     /// The product's badge.
     pub(super) product: Option<Badge>,
     /// What a product that does not gather offers.
@@ -172,7 +172,7 @@ impl Drawn {
     /// whether an act beside it can be pressed. The words outlive their run:
     /// they stand while the checks of the one drawn since are out.
     pub(super) fn live(&self, session: &DocSession) -> bool {
-        let of = self.said.of.map(|((run, _), _)| run);
+        let of = self.said.of.map(|((landed, _), _)| landed.run);
         self.current(session).is_some() && of.is_some() && of == session.landed_generation()
     }
 
@@ -347,7 +347,7 @@ impl Drawn {
                 self.said.at_rest = None;
             }
         }
-        let of = self.said.of.map(|((run, _), _)| run);
+        let of = self.said.of.map(|((landed, _), _)| landed.run);
         let behind = of.is_some_and(|run| run != session.generation());
         self.says_behind = self.behind.is_long(behind, now);
     }

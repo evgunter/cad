@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::evalseam::{IndexDone, IndexRequest, IndexService, InlineIndexer};
+use crate::session::Outstanding;
 use crate::tools::ToolKind;
 
 /// The inline index seam, which answers nothing while it is shut: a body
@@ -49,7 +50,7 @@ impl Bench {
         shut
     }
 
-    fn ops(&mut self, ops: Vec<SessionOp>) {
+    pub(super) fn ops(&mut self, ops: Vec<SessionOp>) {
         self.driver.app.perform_batch(ops);
     }
 }
@@ -70,6 +71,121 @@ fn a_cancelled_run_leaves_no_check_running() {
     let run = session.landed_run().expect("a run");
     assert!(run.unchecked().is_some_and(|why| why.contains("canceled")));
     bench.driver.settle().expect("settles");
+}
+
+/// **Cancel answers at once**, though the operation the run is in goes on:
+/// the toolbar says that it is being canceled and offers no second Cancel,
+/// and says so until the run has ended.
+///
+/// *Red if* a run told to stop reads as one that goes on.
+#[test]
+fn cancel_answers_before_the_operation_has_ended() {
+    let mut bench = Bench::at_rest();
+    bench.paced.hold(Some(bench.cut));
+    bench.heights(15.0);
+    bench.until_held();
+    bench.frames(PAST_A_GLANCE);
+    let live = |bench: &Bench| {
+        let mut runs = bench.driver.screen().iter();
+        let button = runs.find(|run| run.text == "Cancel")?;
+        button.visible().map(|at| at.center())
+    };
+    assert!(bench.says("evaluating…"), "the premise");
+    let cancel = live(&bench).expect("the premise");
+    bench.paced.keep_quiet(true);
+    bench.press(cancel);
+    for frame in 0..5 {
+        bench.frames(1);
+        let session = bench.driver.session();
+        assert!(session.busy(), "the premise: the operation goes on");
+        assert_eq!(session.outstanding(), Outstanding::Canceling, "{frame}");
+        assert!(bench.says("canceling…"), "{frame}");
+        assert!(
+            !bench.says("evaluating…") && live(&bench).is_none(),
+            "{frame}"
+        );
+    }
+    bench.paced.keep_quiet(false);
+    bench.frames(2);
+    let session = bench.driver.session();
+    assert_eq!(session.outstanding(), Outstanding::Canceled);
+    assert!(!bench.says("canceling…"));
+    // An edit after it is worked out as any is.
+    bench.paced.hold(None);
+    bench.heights(20.0);
+    assert_eq!(
+        bench.driver.session().outstanding(),
+        Outstanding::Evaluating
+    );
+    bench.driver.settle().expect("settles");
+    let session = bench.driver.session();
+    assert_eq!(session.outstanding(), Outstanding::Current);
+}
+
+/// The inline fitter, which answers nothing while it is shut.
+#[derive(Default)]
+struct SlowFit {
+    inner: crate::evalseam::InlineFitter,
+    ready: std::collections::VecDeque<crate::evalseam::FitDone>,
+    shut: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl crate::evalseam::FitService for SlowFit {
+    fn submit(&mut self, request: crate::evalseam::FitRequest) {
+        self.inner.submit(request);
+        self.ready.extend(self.inner.poll());
+    }
+    fn poll(&mut self) -> Option<crate::evalseam::FitDone> {
+        if self.shut.load(std::sync::atomic::Ordering::SeqCst) {
+            return None;
+        }
+        self.ready.pop_front()
+    }
+    fn busy(&self) -> bool {
+        !self.ready.is_empty()
+    }
+}
+
+/// **An edit that lands while the whole document is being priced leaves the
+/// tolerance to be settled**: the price of the run before it is not used, and
+/// the run after it is priced.
+///
+/// *Red if* a dropped price is the last one asked for.
+#[test]
+fn an_edit_while_the_whole_is_priced_does_not_lose_the_opening_tolerance() {
+    let opened = |edited: bool| {
+        let mut bench = Bench::at_rest();
+        let doc = rings();
+        let ring = (doc.ids().into_iter())
+            .find(|&id| matches!(doc.node(id), Some(Node::Revolve { .. })))
+            .expect("a ring");
+        let fit = SlowFit::default();
+        let shut = std::sync::Arc::clone(&fit.shut);
+        let app = &mut bench.driver.app;
+        app.session = DocSession::inline(doc, Tol::witness());
+        app.picks = crate::pickcache::PickCache::new(Box::new(Asked::default()));
+        app.fit = Box::new(fit);
+        app.document_replaced();
+        app.delta = crate::scene::DisplayTolerance::new(FINE).expect("a tolerance");
+        shut.store(edited, std::sync::atomic::Ordering::SeqCst);
+        bench.frames(3);
+        if edited {
+            assert!(bench.driver.app.fit.busy(), "the premise: it is priced");
+            bench.ops(vec![SessionOp::SetSlot {
+                node: ring,
+                slot: SlotId::RevolveAngle,
+                value: crate::props::SlotValue::Continuous(6.0),
+            }]);
+            bench.frames(3);
+            shut.store(false, std::sync::atomic::Ordering::SeqCst);
+        }
+        bench.frames(10);
+        let app = &bench.driver.app;
+        assert!(!app.fit.busy() && !app.derived.fit_delta, "settled");
+        app.delta.get()
+    };
+    let (plain, edited) = (opened(false), opened(true));
+    assert!(plain > FINE && edited > FINE, "{plain} {edited}");
 }
 
 /// **A cancel before the run has worked anything out leaves a picture.**

@@ -630,6 +630,9 @@ pub struct DocSession {
     /// Where the current request's run ran out of its member budget,
     /// once it has landed so; cleared by the next request.
     exhausted: Option<OutOfBudget>,
+    /// Whether the run asked for last was told to stop
+    /// ([`Outstanding::Canceling`]).
+    told_to_stop: bool,
     /// The resolver the current request resolves through, which its landing's
     /// certify run resolves through too.
     requested_resolver: Option<Arc<dyn PartResolver>>,
@@ -1431,10 +1434,14 @@ impl LandedRun {
         self.generation
     }
 
-    /// This run in the state it is in: its generation, and how many
+    /// This run in the state it is in: which landing it is, and how many
     /// answers have settled into it.
-    pub fn state(&self) -> (Generation, u32) {
-        (self.generation, self.settled)
+    pub fn state(&self) -> (Landed, u32) {
+        let landed = Landed {
+            run: self.generation,
+            part: self.part,
+        };
+        (landed, self.settled)
     }
 
     /// Which landing of its generation this is ([`DocSession::land`]).
@@ -1886,7 +1893,7 @@ struct AdmittedRange {
 ///
 /// [`DocSession::busy`] and [`DocSession::running`] answer those two
 /// separately and both stay, because each is useful alone. **Read
-/// together they are one three-state fact**, and this is that fact as
+/// together they are one fact**, and this is that fact as
 /// a value — the only thing a consumer of it is handed
 /// ([`DocSession::outstanding`] is the one site that reads both).
 /// `crates/viewer/README.md`, The session's vocabularies, argues why,
@@ -1899,6 +1906,10 @@ pub enum Outstanding {
     /// The picture is older than the document and the seam is working
     /// on it.
     Evaluating,
+    /// The run was told to stop ([`SessionOp::CancelEvaluation`]) and has
+    /// not ended: an operation that it is in cannot be stopped, and what
+    /// that makes is still to come. There is nothing left to cancel.
+    Canceling,
     /// The picture is older than the document and NOTHING is working
     /// on it — a cancel. [`SessionOp::Reevaluate`] is what recovers
     /// from it, and the state exists so the chrome does not spin over
@@ -1937,6 +1948,7 @@ impl DocSession {
             range_runs: 0,
             generation: Generation::FIRST,
             exhausted: None,
+            told_to_stop: false,
             derived: Derived::none(),
             kept: KeptResults::default(),
             backing: Backing::Untitled,
@@ -3167,7 +3179,11 @@ impl DocSession {
         if !self.busy() {
             Outstanding::Current
         } else if self.running() {
-            Outstanding::Evaluating
+            if self.told_to_stop {
+                Outstanding::Canceling
+            } else {
+                Outstanding::Evaluating
+            }
         } else if let Some(out) = self.exhausted {
             Outstanding::Exhausted(out)
         } else {
@@ -4043,6 +4059,9 @@ impl DocSession {
                 let evaluation = Arc::new(run.reads_settled().into_evaluation());
                 let reach = match (overtaken, run.halted()) {
                     (true, _) => Reach::Overtaken(run),
+                    // One told to stop goes on until the operation it is in
+                    // has ended, and lands what that made.
+                    (false, _) if self.running() => Reach::OnItsWay(run),
                     (false, None) => Reach::OnItsWay(run),
                     (false, Some(_)) => Reach::Stopped(run),
                 };
@@ -4300,6 +4319,7 @@ impl DocSession {
             SessionOp::Redo => self.step(Step::Redo),
             SessionOp::CancelEvaluation => {
                 self.eval.cancel();
+                self.told_to_stop = true;
                 OpOutcome::default()
             }
             SessionOp::StopRange => {
@@ -9181,6 +9201,7 @@ impl DocSession {
             self.standing = self.generation;
         }
         self.exhausted = None;
+        self.told_to_stop = false;
         self.on_its_way = None;
         // ONE clone of the shown document per request, which the session
         // and the request share.
@@ -11053,6 +11074,7 @@ impl core::fmt::Debug for DocSession {
             range_runs,
             generation,
             exhausted,
+            told_to_stop,
             requested_resolver: _,
             derived,
             kept,
@@ -11108,6 +11130,7 @@ impl core::fmt::Debug for DocSession {
             .field("range_runs", range_runs)
             .field("generation", generation)
             .field("exhausted", exhausted)
+            .field("told_to_stop", told_to_stop)
             .field("states", &history.len())
             .field(
                 "gesture",

@@ -1680,6 +1680,10 @@ impl ViewerApp {
                 self.derived.fit_refused = true;
             }
             if self.priced_now() != Some(done.of) {
+                // A later run landed meanwhile: the δ is still to settle, and
+                // the landing in hand is asked about.
+                self.derived.fit_delta |=
+                    self.derived.fit_from.is_some() && self.derived.fit_asked == Some(done.of);
                 continue;
             }
             if self.session.landed_run().is_some_and(|run| !run.is_whole()) {
@@ -2064,7 +2068,7 @@ impl ViewerApp {
         };
         let resting = !matches!(
             self.session.outstanding(),
-            crate::session::Outstanding::Evaluating
+            crate::session::Outstanding::Evaluating | crate::session::Outstanding::Canceling
         );
         // Another document's last picture stands until there is something
         // of this one to draw.
@@ -3777,6 +3781,12 @@ impl ViewerApp {
                 // A background result is not a user event, so
                 // nothing else would wake the frame loop to
                 // collect it.
+                ui.ctx().request_repaint();
+            }
+            Some(frame::Progress::Canceling) => {
+                ui.separator();
+                ui.spinner();
+                ui.label("canceling…");
                 ui.ctx().request_repaint();
             }
             Some(frame::Progress::Canceled { index }) => {
@@ -5512,6 +5522,7 @@ mod tests {
         let out_line = crate::app::exhausted_line(&huge, false, out);
         let words = [
             "evaluating…",
+            "canceling…",
             "Cancel",
             CANCELED_LINE,
             "Re-evaluate",
@@ -5529,6 +5540,10 @@ mod tests {
                 Outstanding::Current => {}
                 Outstanding::Evaluating => {
                     session.perform(SessionOp::Reevaluate);
+                }
+                Outstanding::Canceling => {
+                    session.perform(SessionOp::Reevaluate);
+                    session.perform(SessionOp::CancelEvaluation);
                 }
                 Outstanding::Canceled => {
                     session.perform(super::properties_pane_tests::hole_moved(0.025));
@@ -5583,6 +5598,12 @@ mod tests {
                 Outstanding::Evaluating,
                 IndexSeam::Building,
                 vec!["evaluating…", "Cancel"],
+            ),
+            (Outstanding::Canceling, IndexSeam::Idle, vec!["canceling…"]),
+            (
+                Outstanding::Canceling,
+                IndexSeam::Building,
+                vec!["canceling…"],
             ),
             (
                 Outstanding::Canceled,

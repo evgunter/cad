@@ -1607,6 +1607,9 @@ pub struct PickIndex {
     /// ([`crate::world::Picture::stands_in_for`]), by node and body,
     /// each with the readers with no value it stands in for.
     stand_ins: BTreeMap<(RecipeNodeId, u32), Vec<RecipeNodeId>>,
+    /// Those of them that stand in for no node that refused: the run was
+    /// stopped before it got to any of the readers.
+    not_reached: BTreeSet<(RecipeNodeId, u32)>,
     /// The parts drawn for a reader that has no body yet, each with those
     /// readers ([`crate::world::Picture::awaited_by`]).
     awaited: BTreeMap<(RecipeNodeId, u32), Vec<RecipeNodeId>>,
@@ -1802,6 +1805,7 @@ impl PickIndex {
         let mut held_of = BTreeMap::new();
         let mut outside = BTreeSet::new();
         let mut stand_ins = BTreeMap::new();
+        let mut not_reached = BTreeSet::new();
         let mut awaited = BTreeMap::new();
         for node in picture.nodes() {
             if let Some(space) = doc.node_space(node) {
@@ -1832,6 +1836,9 @@ impl PickIndex {
                         }
                         let readers = picture.stands_in_for(node, body);
                         if !readers.is_empty() {
+                            if readers.iter().all(|&at| crate::world::is_owed(eval, at)) {
+                                not_reached.insert((node, body));
+                            }
                             stand_ins.insert((node, body), readers);
                         }
                         let readers = picture.awaited_by(node, body);
@@ -1881,6 +1888,7 @@ impl PickIndex {
             spaces,
             outside,
             stand_ins,
+            not_reached,
             awaited,
             run_standing,
             face_boxes: std::sync::OnceLock::new(),
@@ -2351,6 +2359,9 @@ impl PickIndex {
             if display.hides(part.node(), part.body()) {
                 continue;
             }
+            // The failure's mark is for what stands in for a node that
+            // refused. Nothing failed where the run was stopped.
+            let not_reached = self.not_reached.contains(&(part.node(), part.body()));
             parts.push(ScenePart {
                 mesh: part.mesh(),
                 ids,
@@ -2360,8 +2371,8 @@ impl PickIndex {
                     in_space_of(part),
                 ),
                 outside: self.is_outside(part.node(), part.body()),
-                stand_in: self.stands_in_for(part.node(), part.body()).is_some(),
-                faded: waiting.contains_key(&(part.node(), part.body())),
+                stand_in: !not_reached && self.stands_in_for(part.node(), part.body()).is_some(),
+                faded: not_reached || waiting.contains_key(&(part.node(), part.body())),
             });
         }
         parts.extend(self.shown_held(display).map(|part| ScenePart {
