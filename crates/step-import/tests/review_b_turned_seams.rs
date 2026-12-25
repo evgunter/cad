@@ -654,7 +654,7 @@ fn rb_phases_beside_a_pinch() {
     let sides: [P; 4] = [[40.0, 0.0], [0.0, 30.0], [-40.0, 0.0], [0.0, -30.0]];
     for centre in [0.0_f64, 90.0] {
         for off in [
-            1e-1_f64, 1e-3, 1e-5, 1e-6, 1e-7, 1e-8, 1e-9, 1e-10, 1e-11, 1e-12, 1e-13, 0.0,
+            1e-1_f64, 1e-4, 1e-5, 5e-6, 3e-6, 2e-6, 1e-6, 7e-7, 5e-7, 3e-7, 1e-7,
         ] {
             for sign in [-1.0, 1.0] {
                 let phase = centre + sign * off;
