@@ -3087,3 +3087,13 @@ Merged 03:35Z as `25653778f81`. The closest-pair search and the tube's witness r
 
 - `places-held-at-t-re-enter-through-from-computed` stays open for `Link::lowest_on`, which is PR 10940, in review.
 - The lane runs what its body lists as not run, on main, as its last work: `geom-brep`'s and part of `topo`'s slow rows, the rest of `editor-core`, `sweep`.
+
+## 2026-12-25 03:54Z: check-in; PRs 10933 and 10934 are accepted, and check 6's refusal is in review
+
+Main merged in (ten merges, no change to a rule). Every open PR's state was read from GitHub.
+
+- **PR 10933**, whose rework I read whole at `b8f4bd4c006`, is accepted. A bound and the miss measured under it are one decision (`k_stats::decide_measured`): the bound is asked first, the measured distance only where the bound has not answered, and one record is left. So a wrong stated image is a shown miss again at every scalar, with no escalation ahead of it. It conflicts with main in two files; the lane merges main and reports the head. It closes two rows.
+- **PR 10934** is accepted at `edca5e27212`: a refusal over an arm's two ends is final only where no split of the box can change it, and a bound formed at `T` goes in as a bound. It merges second. One question is left on it (a box whose conditioning is not decided).
+- **PR 10970** (check 6 refuses a spline face whose side it does not read) came as a draft at 03:51Z. It is frozen at `43f05fefda2` and reviewed by a session of its own, since the review builds `topo`; the brief is `briefs/review-check-6-refuses-a-spline-side-it-cannot-read.md` on `scalar/briefs`. Its first claim is that no sound body starts to refuse. With it the unit `a-mean-width-or-thickness-is-not-a-distance-margin` can close.
+- **PR 10892**'s fix pass takes the first way: a measured line enters by `admit_net`, and the door that looked at three points is gone.
+- `a-body-stands-whose-edge-check-4-ran-out-of-work-on` stays P2. PR 10959's lane counted it: 13 of some 247,000 readings, none of which more work answers.
