@@ -1348,6 +1348,30 @@ fn an_edge_runs_with_itself() {
     assert_eq!(leaving.of(ray(true), turned(u, false)), Leave::Open);
 }
 
+/// **Straight corners at every fifteen degrees are read, and right**: one bound
+/// along the first ray, and a seventh of all the ways that the other three can
+/// stand, turned a little to round otherwise. Sixty, a hundred and fifty and the
+/// half turn are where one reading gives over to the next. Red where a reading
+/// at a point allows what only a box needs.
+#[test]
+fn straight_corners_at_every_fifteen_degrees_are_read() {
+    const STEPS: usize = 24;
+    for code in (0..STEPS.pow(3)).step_by(7) {
+        let at = [0, code % STEPS, code / STEPS % STEPS, code / STEPS / STEPS];
+        if at[1] == 0 || at[2] == at[3] {
+            continue; // no corner
+        }
+        let past = |from: usize, to: usize| (at[to] + STEPS - at[from]) % STEPS;
+        let share = past(2, 0) < past(2, 3) || past(0, 2) < past(0, 1);
+        let turn = f64::from(u32::try_from(code % 11).unwrap()) * 0.37;
+        let rays = at.map(|step| {
+            let angle = turn + f64::from(u32::try_from(step).unwrap()) * PI / 12.0;
+            Vec3::new(angle.cos(), angle.sin(), 0.0)
+        });
+        assert_eq!(straight_corners(rays), Ok(share), "{at:?}, {turn}");
+    }
+}
+
 /// What two corners between straight rays from one point share, each ray a
 /// metre long in the direction given, about the third axis.
 fn straight_corners<T: geom::StoresFoot>(rays: [Vec3<T>; 4]) -> Result<bool, ConesUnread> {

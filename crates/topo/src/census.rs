@@ -2450,7 +2450,14 @@ impl<T: geom::StoresFoot> RayReader<'_, T> {
                 };
             }
             if shown(CensusRead::RaysNear, -half - cosine) {
-                return Leave::Round(None);
+                // Within thirty-seven degrees of opposite, as any two are that
+                // have no side by now, but for a box.
+                let opposed = shown(CensusRead::RaysNear, T::from_f64(-0.8) - cosine);
+                return if opposed {
+                    Leave::Round(None)
+                } else {
+                    Leave::Across
+                };
             }
             match to(T::zero()) {
                 Some((way, _)) if past_sixty => Leave::Half(way),

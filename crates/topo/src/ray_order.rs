@@ -15,7 +15,7 @@
 //! order that stands answers is the answer, so a pair that is not read matters
 //! only where the answer turns on it.
 //!
-//! **A direction is a twelfth of the turn loose.** Two that touch are ordered
+//! **A direction is thirty degrees loose.** Two that touch are ordered
 //! by the touch, which can be the reverse of the order of their directions
 //! there. The two directions are then less than thirty degrees apart: a gap that
 //! bends by `κ` and is in the zero `ζ` at the point, and at its least no deeper
@@ -25,7 +25,10 @@
 //! rays' own order that are nearest their directions are off by half the
 //! greatest reversal, so every two are as far apart as their directions to
 //! within thirty degrees. [`Leave::ways`] allows that, and no reading of a third
-//! ray is taken for its order against the two.
+//! ray is taken for its order against the two. Vertices that stand off their
+//! curves by the zero can take the turn to thirty-six degrees. A model of rays
+//! with directions up to eighty degrees apart in one touch found no answer
+//! denied (the review of PR 10814).
 //!
 //! **What the two corners share is a stretch from one ray to another.** It is
 //! nothing where the two rays run together ([`Leave::Along`]). Else it is
@@ -50,12 +53,15 @@ pub(crate) enum Leave {
     Along,
     /// Sixty degrees round from it or more, which is proved and is not what is
     /// left where nearer is not. `Some` is the way round, to a hundred and fifty
-    /// degrees, and `None` is within sixty degrees of the opposite way, where
-    /// that says nothing.
+    /// degrees, and `None` is less than thirty-seven degrees from the opposite
+    /// way, where that says nothing.
     Round(Option<NonzeroSign>),
     /// Sixty degrees to the half turn round this way, over a box that lies
     /// either side of a hundred and fifty.
     Half(NonzeroSign),
+    /// Within sixty degrees of the opposite way, over a box that lies either
+    /// side of what `Round` says.
+    Across,
     /// Thirty to a hundred and fifty degrees round this way, over a box that
     /// lies either side of sixty: `Beside` or `Round`.
     Wide(NonzeroSign),
@@ -65,11 +71,11 @@ pub(crate) enum Leave {
     Open,
 }
 
-/// The whole turn, in the units of [`Apart`].
-const TURN: i32 = 12;
+/// The whole turn, in degrees.
+const TURN: i32 = 360;
 
 /// **One way that two rays may stand**: how far the second is round from the
-/// first, counterclockwise, in twelfths of the turn, the least and the most.
+/// first, counterclockwise, in degrees, the least and the most.
 #[derive(Clone, Copy, Debug)]
 struct Apart {
     least: i32,
@@ -80,7 +86,7 @@ struct Apart {
 
 /// Two that run together, the second counterclockwise of the first, and
 /// clockwise.
-const ALONG: [Apart; 2] = [Apart::of(0, 2).along(), Apart::of(10, TURN).along()];
+const ALONG: [Apart; 2] = [Apart::of(0, 60).along(), Apart::of(300, TURN).along()];
 
 impl Apart {
     const fn of(least: i32, most: i32) -> Self {
@@ -100,24 +106,25 @@ impl Apart {
 }
 
 impl Leave {
-    /// The ways that the two may stand: a twelfth of the turn past what the
-    /// reading says of their directions, either way (module docs). None for a
+    /// The ways that the two may stand: thirty degrees past what the reading
+    /// says of their directions, either way (module docs). None for a
     /// pair that is open, which leaves no order.
     fn ways(self) -> Vec<Apart> {
         use NonzeroSign::{Negative, Positive};
         match self {
             Self::Open => Vec::new(),
             Self::Along => ALONG.to_vec(),
-            Self::Beside(Positive) => vec![Apart::of(0, 3)],
-            Self::Beside(Negative) => vec![Apart::of(9, TURN)],
-            Self::Unread => vec![Apart::of(0, 3), Apart::of(9, TURN), ALONG[0], ALONG[1]],
-            Self::Wide(Positive) => vec![Apart::of(0, 6)],
-            Self::Wide(Negative) => vec![Apart::of(6, TURN)],
-            Self::Round(Some(Positive)) => vec![Apart::of(1, 6)],
-            Self::Round(Some(Negative)) => vec![Apart::of(6, 11)],
-            Self::Half(Positive) => vec![Apart::of(1, 7)],
-            Self::Half(Negative) => vec![Apart::of(5, 11)],
-            Self::Round(None) => vec![Apart::of(3, 9)],
+            Self::Beside(Positive) => vec![Apart::of(0, 90)],
+            Self::Beside(Negative) => vec![Apart::of(270, TURN)],
+            Self::Unread => vec![Apart::of(0, 90), Apart::of(270, TURN), ALONG[0], ALONG[1]],
+            Self::Wide(Positive) => vec![Apart::of(0, 180)],
+            Self::Wide(Negative) => vec![Apart::of(180, TURN)],
+            Self::Round(Some(Positive)) => vec![Apart::of(30, 180)],
+            Self::Round(Some(Negative)) => vec![Apart::of(180, 330)],
+            Self::Half(Positive) => vec![Apart::of(30, 210)],
+            Self::Half(Negative) => vec![Apart::of(150, 330)],
+            Self::Round(None) => vec![Apart::of(113, 247)],
+            Self::Across => vec![Apart::of(90, 270)],
         }
     }
 }
@@ -501,12 +508,40 @@ mod tests {
         let (near, far) = (Leave::Beside(on), Leave::Round(Some(on)));
         let poses = [
             (Leave::Round(Some(back)), [Some(false), None]),
-            (Leave::Round(None), [None, Some(true)]),
+            (Leave::Across, [None, Some(true)]),
         ];
         for (second, each) in poses {
             let rest = [second, Leave::Beside(back)];
             assert_eq!([said(near, rest), said(far, rest)], each);
             assert_eq!(said(Leave::Wide(on), rest), None);
+        }
+    }
+
+    /// **Two that touch, with a third about sixty degrees from them, are in the
+    /// touch's order.** Two stand at 58 and 62 degrees from the first, and their
+    /// touch puts the further one first: it is in the corner from the first ray
+    /// to the nearer. Then the first two touch, the second a hair short of the
+    /// first, and the third, sixty degrees on, is nearer the second by its
+    /// direction: it is in the corner that is all but the hair. Red where the
+    /// first is ordered by how far each is from the first ray, or the second by
+    /// the sign of the last two.
+    #[test]
+    fn a_touch_across_sixty_degrees_is_the_touchs_to_order() {
+        let (on, back) = (NonzeroSign::Positive, NonzeroSign::Negative);
+        let said = |[one, two, three]: [Leave; 3]| {
+            Pairs::<3>::of(|i, j| match (i, j) {
+                (0, 1) => one,
+                (0, 2) => two,
+                _ => three,
+            })
+            .holds()
+        };
+        let far = |way| Leave::Round(Some(way));
+        for (way, other, held) in [(on, back, true), (back, on, false)] {
+            let across = [Leave::Beside(way), far(way), Leave::Beside(other)];
+            assert_eq!(said(across), Some(held), "58 and 62 degrees, {way:?}");
+            let beyond = [Leave::Beside(other), far(way), Leave::Beside(way)];
+            assert_eq!(said(beyond), Some(held), "a hair short, {way:?}");
         }
     }
 
