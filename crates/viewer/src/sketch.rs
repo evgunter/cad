@@ -934,7 +934,11 @@ pub fn declare_cusp(
     }
     let turns = matches!(steps[step], ProgramStep::Turn(_));
     let at = step..step + usize::from(turns);
-    steps_spliced((profile, base), loop_ as usize, at, vec![ProgramStep::Cusp])
+    steps_spliced(
+        (profile, base),
+        loop_ as usize,
+        vec![(at, vec![ProgramStep::Cusp])],
+    )
 }
 
 /// **The two steps of a path's bend after `steps`**, which end at the end
@@ -957,35 +961,91 @@ pub fn bend(
     ]
 }
 
-/// **The edits that bend a path where an arc of it leaves a leg at a
-/// corner**, in the order they are tried: the committed path of `sweep`
-/// with the arc that is drawn as the leg after leg `after` going on
-/// smoothly from the leg before it, the arc's own radius, side and turn
-/// kept; then, where that radius is smaller, the same at [`PATH_BEND`].
-/// Written in the units the path is written in, else `notation`'s. `None`
-/// where the leg after is no arc written straight after a leg, a step
-/// before it has no plain numbers, or an expression drives the arc, which
-/// the edit would write a number over.
+/// **The arcs of a swept path that leave a leg at a corner**, from the
+/// refused corner on, each as it is drawn: what a bend is made of.
+pub(crate) struct CornerArcs {
+    path: RecipeNodeId,
+    base: ProfileProgram<Formula>,
+    held: Vec<HeldStep>,
+    notation: Notation,
+    /// In the order of the path; there is at least one.
+    pub(crate) arcs: Vec<CornerArc>,
+}
+
+/// **One arc of [`CornerArcs`]**.
+pub(crate) struct CornerArc {
+    /// The drawn leg it is.
+    pub(crate) leg: usize,
+    /// The step it is written by.
+    step: usize,
+    radius: f64,
+    side: ArcSide,
+    turn: f64,
+}
+
+impl CornerArc {
+    /// Whether its bend can be given [`PATH_BEND`] for a wider one.
+    pub(crate) fn widens(&self) -> bool {
+        self.radius < PATH_BEND
+    }
+}
+
+impl CornerArcs {
+    /// [`PATH_BEND`] as the path's author writes a length.
+    pub(crate) fn wide(&self) -> String {
+        crate::props::written_text(PATH_BEND, self.notation.length.def())
+    }
+
+    /// **The edit that bends the first of them, one for each of `wide`**:
+    /// each goes on smoothly from the leg before it, with the side and the
+    /// turn it is drawn with, and its radius, or [`PATH_BEND`] where `wide`
+    /// says so.
+    pub(crate) fn bent(&self, wide: &[bool]) -> Option<crate::session::SessionOp> {
+        let unit = |arg| authored_unit(&self.held, arg, self.notation);
+        let written = (self.arcs.iter().zip(wide))
+            .map(|(arc, &wide)| {
+                let bend = Step::ArcTo(ArcData::Sweep {
+                    r: if wide { PATH_BEND } else { arc.radius },
+                    side: arc.side,
+                    angle: arc.turn,
+                });
+                let bent = [Step::Tangent, bend]
+                    .map(|step| HeldStep::fresh(step, self.notation, &unit))
+                    .into_iter()
+                    .collect::<Result<Vec<_>, _>>()
+                    .ok()?;
+                match HeldStep::program(&bent).ok()? {
+                    LoopProgram::Chain(bent) => Some((arc.step..arc.step + 1, bent)),
+                    _ => None,
+                }
+            })
+            .collect::<Option<Vec<_>>>()?;
+        steps_spliced((self.path, self.base.clone()), 0, written)
+    }
+}
+
+/// **The arcs that a press on `sweep`'s refusal bends** ([`CornerArcs`]):
+/// those of its committed path that leave a leg at a corner, from the
+/// corner after drawn leg `after` on. An arc counts where it is written
+/// straight after a leg and no expression drives it, which the edit would
+/// write a number over. `None` where the arc at `after` does not, or a step
+/// has no plain numbers.
 ///
-/// The arc's radius and its turn are read off what it draws, since no
-/// form that an arc straight after a leg takes is written by either.
-pub(crate) fn bends_at_corner(
+/// The radius and the turn are read off what an arc draws, to six figures
+/// of the units that the path is written in, else `notation`'s: no form
+/// that an arc straight after a leg takes is written by either.
+pub(crate) fn corner_arcs(
     doc: &Doc<ProfileProgram>,
     evaluation: &Evaluation<f64>,
     (sweep, after): (RecipeNodeId, usize),
     notation: Notation,
     tol: Tol,
-) -> Option<Vec<CornerBend>> {
+) -> Option<CornerArcs> {
     let Node::Sweep { path, .. } = doc.node(sweep)? else {
         return None;
     };
     let (path, _) = doc.defined_by(*path)?;
     let ValuePayload::Path(chain) = &evaluation.value(path)?.payload else {
-        return None;
-    };
-    let pncad::profile::ConstructedSegment::Arc { arc: drawn, .. } =
-        chain.legs().nth(after + 1)?.segment
-    else {
         return None;
     };
     let base = written_steps_of(doc, path)?;
@@ -1008,55 +1068,88 @@ pub(crate) fn bends_at_corner(
         .ok()?;
     let own = (profile_plane(), ReadAs::Path);
     let (picture, _) = self::drawn(own, std::slice::from_ref(&steps), tol, LEG_MAP_CHORD);
-    let at = *picture.ok()?.loops.first()?.legs()?.get(after + 1)?;
-    let straight_after_a_leg = tip_state_at(&steps, at, tol) == Some(TipState::DirectedPoint);
-    if steps[at].verb() != Verb::ArcTo || !straight_after_a_leg {
-        return None;
-    }
-    let driven = |(_, formula): &(_, Formula)| formula.literal_or_zero().is_none();
-    if held[at].args().iter().any(driven) {
-        return None;
-    }
+    let picture = picture.ok()?;
+    let owners = picture.loops.first()?.legs()?;
     let unit = |arg| authored_unit(&held, arg, notation);
     let written_in = Notation {
         length: (unit(StepArg::TargetX).and_then(UnitDef::as_length)).unwrap_or(notation.length),
         angle: (unit(StepArg::AngleVal).and_then(UnitDef::as_angle)).unwrap_or(notation.angle),
     };
-    let own = six_figures(drawn.radius, written_in.length.def());
-    let turn = six_figures(drawn.sweep.abs(), written_in.angle.def());
-    let bent = |r: f64| {
-        let arc = Step::ArcTo(ArcData::Sweep {
-            r,
-            side: if drawn.sweep < 0.0 {
-                ArcSide::Right
-            } else {
-                ArcSide::Left
-            },
-            angle: turn,
-        });
-        let bent = [Step::Tangent, arc]
-            .map(|step| HeldStep::fresh(step, written_in, &unit))
-            .into_iter()
-            .collect::<Result<Vec<_>, _>>()
-            .ok()?;
-        let LoopProgram::Chain(bent) = HeldStep::program(&bent).ok()? else {
+    let driven = |(_, formula): &(_, Formula)| formula.literal_or_zero().is_none();
+    let arcs: Vec<CornerArc> = (chain.joints().enumerate())
+        .zip(chain.legs().skip(1))
+        .skip(after)
+        .filter_map(|((before, joint), leg)| {
+            let pncad::profile::JointKind::Corner { .. } = joint.kind else {
+                return None;
+            };
+            let pncad::profile::ConstructedSegment::Arc { arc, .. } = leg.segment else {
+                return None;
+            };
+            let step = *owners.get(before + 1)?;
+            let bends = steps[step].verb() == Verb::ArcTo
+                && tip_state_at(&steps, step, tol) == Some(TipState::DirectedPoint)
+                && !held[step].args().iter().any(driven);
+            bends.then(|| CornerArc {
+                leg: before + 1,
+                step,
+                radius: six_figures(arc.radius, written_in.length.def()),
+                side: if arc.sweep < 0.0 {
+                    ArcSide::Right
+                } else {
+                    ArcSide::Left
+                },
+                turn: six_figures(arc.sweep.abs(), written_in.angle.def()),
+            })
+        })
+        .collect();
+    (arcs.first()?.leg == after + 1).then_some(CornerArcs {
+        path,
+        base,
+        held,
+        notation: written_in,
+        arcs,
+    })
+}
+
+/// **Whether `sweep` is refused, as drawn, at the corner after drawn leg
+/// `after` of its path**, whatever refuses it first. The section pivots
+/// there about an axis through the path, so it is refused where the section
+/// reaches to that axis or past it, on the side that the corner turns to.
+/// `false` where that leg meets the next at no corner, or a value is
+/// missing.
+pub(crate) fn refused_at_corner(
+    doc: &Doc<ProfileProgram>,
+    evaluation: &Evaluation<f64>,
+    (sweep, after): (RecipeNodeId, usize),
+) -> bool {
+    let reaches = || {
+        let Node::Sweep { profile, path, .. } = doc.node(sweep)? else {
             return None;
         };
-        steps_spliced((path, base.clone()), 0, at..at + 1, bent)
+        let ValuePayload::Path(chain) = &evaluation.value(doc.defined_by(*path)?.0)?.payload else {
+            return None;
+        };
+        let kind = chain.joints().nth(after)?.kind;
+        let pncad::profile::JointKind::Corner { .. } = kind else {
+            return None;
+        };
+        let (sine, _) = kind.turn()?;
+        let rows = crate::props::slot_rows(doc, sweep);
+        let heading = rows.iter().find(|row| row.slot == SlotId::Heading)?;
+        let heading = heading.value.as_ref().ok()?.one()?.as_f64();
+        // The path's left runs along the heading.
+        let inside = [
+            pncad::geom_core::Real::cos(heading),
+            pncad::geom_core::Real::sin(heading),
+        ]
+        .map(|along| along * sine.signum());
+        let profile = doc.defined_by(*profile)?.0;
+        let section = drawing(doc, evaluation, LEG_MAP_CHORD, profile)?.ok()?;
+        let mut points = section.loops.iter().flat_map(|drawn| &drawn.points);
+        Some(points.any(|at| at[0] * inside[0] + at[1] * inside[1] >= -LEG_MAP_CHORD))
     };
-    let length = written_in.length.def();
-    let own_radius = CornerBend {
-        radius: None,
-        op: bent(own)?,
-    };
-    let mut bends = vec![own_radius];
-    if own < PATH_BEND {
-        bends.push(CornerBend {
-            radius: Some(crate::props::written_text(PATH_BEND, length)),
-            op: bent(PATH_BEND)?,
-        });
-    }
-    Some(bends)
+    reaches().unwrap_or(false)
 }
 
 /// **`value` to six figures of `unit`**: a round number of it stays short.
@@ -1067,31 +1160,26 @@ fn six_figures(value: f64, unit: UnitDef) -> f64 {
     crate::props::from_written(crate::props::round_at(shown, first - 5), unit)
 }
 
-/// **One bend of [`bends_at_corner`]**.
-pub(crate) struct CornerBend {
-    /// Its radius as the path's author writes one, where it is not the
-    /// arc's own.
-    pub(crate) radius: Option<String>,
-    /// The edit.
-    pub(crate) op: crate::session::SessionOp,
-}
-
-/// **The edit that puts `written` in the place of steps `at` of loop
-/// `loop_`** of `node`, whose program as written is `base`: every other
-/// step is kept in place. `None` where the loop is no chain.
+/// **The edit that puts each of `written` in the place of its steps** of
+/// loop `loop_` of `node`, whose program as written is `base`: every other
+/// step is kept in place. The places are in order and apart. `None` where
+/// the loop is no chain.
 fn steps_spliced(
     (node, base): (RecipeNodeId, ProfileProgram<Formula>),
     loop_: usize,
-    at: core::ops::Range<usize>,
-    written: Vec<ProgramStep<Formula>>,
+    written: Vec<(core::ops::Range<usize>, Vec<ProgramStep<Formula>>)>,
 ) -> Option<crate::session::SessionOp> {
     let mut loops = base.loops.clone();
     let mut ids = base.kept_in_place();
     let LoopProgram::Chain(steps) = loops.get_mut(loop_)? else {
         return None;
     };
-    (ids.get_mut(loop_)?).splice(at.clone(), written.iter().map(|_| None));
-    steps.splice(at, written);
+    let ids_of = ids.get_mut(loop_)?;
+    // From the last, so that a place before one is still where it was.
+    for (at, written) in written.into_iter().rev() {
+        ids_of.splice(at.clone(), written.iter().map(|_| None));
+        steps.splice(at, written);
+    }
     Some(crate::session::SessionOp::EditSteps {
         node,
         base,

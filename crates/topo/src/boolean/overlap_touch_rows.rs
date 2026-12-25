@@ -14,7 +14,9 @@ use geom_brep::curve_pair::{MeetingKind, Span};
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, SurfacePair};
 use geom_core::{Band, Point3, Tol};
 
-use super::overlap::{OverlapRefusal, OverlapUnread, overlap, overlap_as};
+use super::overlap::{
+    CarrierRegion, OverlapRefusal, OverlapUnread, RegionCell, RegionMeets, region_meeting,
+};
 use crate::body::Body;
 use crate::census::arc_interiors::{add_piece, frame};
 use crate::entity::FaceKey;
@@ -127,7 +129,8 @@ fn other_side((body, face): &(Body<f64>, FaceKey)) -> (Body<f64>, FaceKey) {
 /// which the two are `0.9ε` apart. Both orders, and with the lobes' other
 /// side read reversed.
 ///
-/// Outside the disc the overlap is unread for the lobe in band alone, whose
+/// Outside the disc the two meet at points and along no edge, though the
+/// middle reads on both their edges, and the overlap is unread for the lobe in band alone, whose
 /// placement refuses, at every distance of the touch. Inside it the faces
 /// share area. Red where the middle between the touch and the window is read
 /// by its tangents, which part by a definite angle.
@@ -223,11 +226,21 @@ fn no_witness_beside_a_window(gaps: &[f64], poses: &[(Option<f64>, f64)]) {
                     );
                 }
                 let (back, fc) = other_side(&(body.clone(), fb));
-                for read in [
-                    overlap((&disc, fa), (&body, fb), band),
-                    overlap((&body, fb), (&disc, fa), band),
-                    overlap_as((&disc, fa), ((&back, fc), true), band),
-                ] {
+                let (on_disc, lobes) = (
+                    CarrierRegion::face(&disc, fa),
+                    CarrierRegion::face(&body, fb),
+                );
+                let turned = CarrierRegion::new(&back, RegionCell::Face(fc), true);
+                for (x, y) in [(on_disc, lobes), (lobes, on_disc), (on_disc, turned)] {
+                    let met = region_meeting(x, y, band);
+                    if let (true, None, Ok(met)) = (outer, vertex, &met) {
+                        assert_eq!(
+                            met.least,
+                            Some(RegionMeets::Points),
+                            "{what}: a touch, no length"
+                        );
+                    }
+                    let read = met.and_then(|met| met.at_least(RegionMeets::Area));
                     if outer {
                         let refused = match (&read, vertex) {
                             (Err(OverlapRefusal::Placement(_)), _) => true,

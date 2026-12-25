@@ -2,11 +2,12 @@
 id: a-planes-section-of-a-spline-wall-is-traced-past-the-planes-own-face
 kind: issue
 title: A plane's section of a spline wall is traced and proved over the whole wall, however little of it the plane's face reaches
-status: open
+status: parked
 opened: 2026-12-25
 priority: P2
 cost: H
 design: true
+blocked_on: [a-fitted-section-holds-a-span-for-every-step-of-its-march, an-edge-a-plane-cuts-on-a-spline-wall-is-proved-again-past-its-searchs-pivot]
 ---
 
 Found by LATHE (2026-12-25) with
@@ -49,3 +50,12 @@ the ℝ³ lane's are at its slab (`BranchEnd::Cut`), which a chart lane has none
 of today.
 
 The proofs made again are the larger cost and come first.
+
+## Waits (SECT, 2026-12-25)
+
+For the two rows that it names, and then for a new measurement. What an edge
+pays follows the wall's length through the size of the curve and through the
+proofs made again, and those two rows take on one each. What is left after
+them decides whether the question is worth a design. Bounding the trace gives
+up a list that is complete over the wall, and one section shared by every
+operation on it, so it needs a cost that nothing smaller takes away.
