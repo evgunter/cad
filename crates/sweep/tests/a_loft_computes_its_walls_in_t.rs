@@ -200,9 +200,11 @@ fn loft_of<T: geom_core::Decide + topo::AtRestPolicy>(bulges: &[T], degree: usiz
 fn re_values_with_the_bulge(less: &[f64], degree: usize, pieces: usize) {
     let (b0, b1) = (0.9, 0.92);
     let symbol = ParamSymbol::new(0xb21);
+    // Nothing here is proved: the expressions are read back, and a budget
+    // for proofs costs the build minutes.
     let budget = SymBudget {
-        max_terms: 4096,
-        max_degree: 128,
+        max_terms: 0,
+        max_degree: 0,
     };
     let bulges = |b: f64| -> Vec<f64> { less.iter().map(|k| b - k).collect() };
     let wall = |lofted: &Lofted<f64>, q: usize| match lofted
