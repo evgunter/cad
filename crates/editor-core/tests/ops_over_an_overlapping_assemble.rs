@@ -1030,16 +1030,7 @@ fn ell_and(
 ) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let doc = ProfileDoc::empty_derived(name, Tol::witness());
     let (doc, l) = ell(doc);
-    let (doc, outline) = insert(doc, Node::Profile(fixture::desc(vec![ring])));
-    let (doc, q) = insert(
-        doc,
-        Node::Extrude {
-            profile: outline.into(),
-            distance: len(z.1 - z.0),
-            slide: editor_core::straight(),
-        },
-    );
-    let (doc, q) = fixture::slid(doc, l, q, [0.0, 0.0, z.0]);
+    let (doc, q) = piece_on(doc, l, vec![ring], z);
     let (doc, asm) = insert(
         doc,
         Node::Assemble {
@@ -1128,7 +1119,7 @@ fn ell_and_two(
     ring: Vec<(f64, f64)>,
     bar: Vec<(f64, f64)>,
 ) -> (ProfileDoc, RecipeNodeId) {
-    let (doc, ell, _) = ell_and(name, ring.clone(), (0.0, 1.0));
+    let (doc, ell) = ell(ProfileDoc::empty_derived(name, Tol::witness()));
     let (doc, second) = piece_on(doc, ell, vec![ring], (0.0, 1.0));
     let (doc, third) = piece_on(doc, ell, vec![bar], (0.25, 0.75));
     let members = Bodies::spelled(vec![ell.into(), second.into(), third.into()]);
@@ -1239,7 +1230,7 @@ fn a_corner_that_the_request_takes_out_of_the_fill_overlaps_nothing() {
                 (1.15, 0.6, Some(square(1.155, 1.17))),
             ] {
                 let what = format!("round {round}, z {z:?}, slot {}", slot.is_some());
-                let (doc, ell, _) = ell_and("corner-taken", square(5.0, 6.0), z);
+                let (doc, ell) = ell(ProfileDoc::empty_derived("corner-taken", Tol::witness()));
                 let rings = core::iter::once(square(corner, 2.5)).chain(slot).collect();
                 let (doc, q) = piece_on(doc, ell, rings, z);
                 let members = Bodies::spelled(vec![ell.into(), q.into()]);
