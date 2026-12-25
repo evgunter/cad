@@ -21850,6 +21850,7 @@ mod tests {
                     TouchSite::VertexOnFace(..) => "VertexOnFace",
                     TouchSite::EdgeInFace(..) => "EdgeFaceOverlap",
                     TouchSite::EdgeCross(..) => "EdgeEdgeCross",
+                    TouchSite::EdgeAtFace(..) => "EdgeAtFace",
                 };
                 (kind, verdict)
             })
