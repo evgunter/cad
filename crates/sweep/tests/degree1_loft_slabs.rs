@@ -383,7 +383,7 @@ fn the_walls_struts_and_rings_are_one_per_slab() {
         for (j, struts) in lofted.seam_edges[0].iter().chain(joints).enumerate() {
             assert_eq!(struts.len(), slabs, "{what}: vertex {j}'s struts");
             for &e in struts {
-                let e = e.unwrap();
+                let e = e.own().unwrap();
                 let c = body.stored_curve(e).unwrap();
                 let Curve3::Nurbs(net) = c.carrier() else {
                     panic!("{what}: strut {e:?} is a wall's boundary column")

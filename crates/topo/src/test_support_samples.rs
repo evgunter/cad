@@ -233,6 +233,7 @@ fn chart_region_errors() -> Vec<ChartRegionError> {
             face,
             r#loop: LoopKey::default(),
         },
+        ChartRegionError::RestOfSurface { face },
         ChartRegionError::PeriodFold,
         ChartRegionError::CarrierTilt,
         ChartRegionError::TouchingBoundary,
@@ -2225,7 +2226,11 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             ),
             (
                 "CensusEscalated",
-                ValidationError::CensusEscalated { cause },
+                ValidationError::CensusEscalated {
+                    a: EntityId::Face(face),
+                    b: EntityId::Edge(edge),
+                    cause,
+                },
             ),
         ] {
             s.push((format!("{arm}{m}"), e));
@@ -2643,16 +2648,43 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
     }
     for (l, cause) in causes {
         // The subject each cause is raised on: a face pair for the
-        // chart-region and contact lanes, one face for the rest.
+        // chart-region and contact lanes, one face alone for the box, and
+        // the cell that did not read, of the pair it was read for, for the
+        // rest.
+        let (e, f) = (
+            EntityId::Edge(crate::entity::EdgeKey::default()),
+            EntityId::Face(face),
+        );
         let subject = match cause {
             CensusUnsupportedCause::ChartRegion(_) | CensusUnsupportedCause::ContactLane(_) => pair,
-            CensusUnsupportedCause::Containment(_) | CensusUnsupportedCause::FaceUnboundable => {
-                CensusSubject::Entity(EntityId::Face(face))
-            }
+            CensusUnsupportedCause::FaceUnboundable => CensusSubject::Entity(f),
+            CensusUnsupportedCause::Containment(_) => CensusSubject::CellOfPair {
+                cell: f,
+                a: e,
+                b: f,
+            },
             CensusUnsupportedCause::CurvedEdge(_) | CensusUnsupportedCause::Meeting(_) => {
-                CensusSubject::Entity(EntityId::Edge(crate::entity::EdgeKey::default()))
+                CensusSubject::CellOfPair {
+                    cell: e,
+                    a: e,
+                    b: f,
+                }
             }
         };
+        if let CensusUnsupportedCause::CurvedEdge(_) = cause {
+            // The cell may be neither of the pair's: an edge on the
+            // boundary of the face the vertex is read against.
+            let subject = CensusSubject::CellOfPair {
+                cell: e,
+                a: EntityId::Vertex(crate::entity::VertexKey::default()),
+                b: f,
+            };
+            let cause = cause.clone();
+            s.push((
+                format!("{l}/on a face's boundary"),
+                ValidationError::CensusUnsupported { subject, cause },
+            ));
+        }
         s.push((l, ValidationError::CensusUnsupported { subject, cause }));
     }
     // Every `what` the backstop raises, on the pair kind its arm raises

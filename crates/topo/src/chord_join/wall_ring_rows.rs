@@ -243,7 +243,7 @@ fn tilted_arc(
             pair: geom_brep::SurfacePair::new(cyl, plane),
             selector: geom_brep::CurveSelector::Witness(carrier.mid_point(t0, t1)),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: t0,
         param_end: t1,
     }
@@ -446,7 +446,7 @@ fn section_spec(
             pair,
             selector: geom_brep::CurveSelector::Witness(carrier.mid_point(t0, t1)),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: t0,
         param_end: t1,
     }
@@ -865,7 +865,7 @@ fn a_carried_ruling_chord_runs_back_where_it_leaves_back() {
         let (got, described) = closed_form_chord(comp, partner.clone(), ends, dir);
         let chord = got.unwrap_or_else(|e| panic!("{what}: {e:?}"));
         runs_between(&chord, described, ends, what);
-        let geom::Curve3::Line(geom::Line { dir: d, .. }) = chord.spec.carrier else {
+        let geom::Curve3::Line(geom::Line { dir: d, .. }) = *chord.spec.carrier else {
             panic!("{what}: a line");
         };
         assert_eq!(
@@ -981,7 +981,7 @@ fn a_carried_ellipse_chord_starts_at_its_nodes_span_end() {
         point: ellipse.eval(t),
         normal: Vec3::new(t.cos(), t.sin(), 0.0),
         lines: [ellipse.deriv(t).normalize(), Vec3::unit_z()],
-        above: geom_brep::PairSide::First,
+        above: Some(geom_brep::PairSide::First),
     };
     let nodes = vec![node_at(span.0), node_at(span.1)];
     let end = |node, sense| {

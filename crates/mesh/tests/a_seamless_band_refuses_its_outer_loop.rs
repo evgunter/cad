@@ -75,7 +75,7 @@ fn whole_turn(surface: topo::SurfaceKey, carrier: Curve3<f64>) -> EdgeCurveSpec<
             wrap: false,
             declared: None,
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: 0.0,
         param_end: TAU,
     }
@@ -154,7 +154,7 @@ fn seamless_band(
                 pair: SurfacePair::new(wall, plane),
                 selector: geom_brep::CurveSelector::Witness(carrier.eval(PI)),
             },
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: 0.0,
             param_end: TAU,
         };

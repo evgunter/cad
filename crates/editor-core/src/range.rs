@@ -1608,7 +1608,7 @@ mod tests {
                 node: node(7),
                 role: Role::Choice,
                 flip: VerdictFlip {
-                    predicate: profile::Gate::SegmentGap.erased(),
+                    predicate: profile::Gate::PathJunctionTurn.erased(),
                     from: Sign::Negative,
                     to: Sign::Positive,
                 },

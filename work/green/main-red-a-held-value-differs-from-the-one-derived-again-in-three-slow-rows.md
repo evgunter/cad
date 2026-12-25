@@ -2,9 +2,11 @@
 id: main-red-a-held-value-differs-from-the-one-derived-again-in-three-slow-rows
 kind: issue
 title: main red: a held value differs from the one derived again, in two sweep slow rows and one viewer row
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
+closed: 2026-12-25
+pr: 11163
 ---
 
 
@@ -51,3 +53,94 @@ derived one agree, and the three rows are green.
   10503: `sweep`
   `band_open_mixed_chain_shapes::a_curved_mate_with_a_ring_below_the_strip_blends`.
   That PR touches no held value. Not run on main itself.
+
+## Seven viewer rows, and not one, and main has them (2026-12-25, SMOOTH)
+
+Run locally at main's `7a17dacb64a` with `--features app`, in the worker thread
+`viewer-door`, at the same line:
+
+- `drive::pattern_member_pick::a_row_of_holes_is_no_part_in_pieces`
+- `keyboard_menu::driven::an_offer_taken_by_a_key_leads_to_the_commit`
+- `open_on_selection::driven::a_boss_is_joined_to_the_plate_it_stands_on_without_picking_either`
+- `open_on_selection::driven::the_strip_waits_for_the_pointer_to_leave_before_it_pans`
+- `open_on_selection_review::driven::review_a_pan_by_hand_outlives_the_pan_that_waited`
+- `open_on_selection_review::driven::review_an_open_tool_joins_a_boss_by_the_keyboard`
+- `open_on_selection_review::driven::review_the_strip_around_the_selection_waits_for_the_pointer_too`
+
+The whole viewer suite, run on `smooth/recourses`, found no other.
+
+## More sightings (2026-12-25)
+
+Two `editor-core` slow rows take the same panic in PR 11067's gate:
+`intent_s5_c_quietable::a_headed_press_fit_is_not_quietable` and
+`intent_s5_c_quietable::an_overlap_past_a_spheres_carrier_is_loud`. Both
+pass with the check switched off.
+
+## PR 11105 mends the four `sweep` rows named above (2026-12-25, SECT)
+
+Run with the check on, at the default ε, at `4901f0a1b`: main `91dc5c2ad`,
+which holds PR 11105 (`aa82d3fc643`), with PR 11095 merged. All four pass:
+
+- `a_hollowed_ends_sphere_face_measures_as_the_body_alone`, 3.9 s
+- `a_curved_mate_with_a_ring_below_the_strip_blends`, 35 s
+- `the_reorder_leg_builds_where_the_boolean_serves_the_band`, 38 s
+- `every_reachable_crossing_pose_refuses_typed_or_answers_correctly`, about
+  14 minutes, which is the cost that
+  `the-check-behind-a-held-reading-makes-slow-boolean-rows-many-times-slower`
+  holds
+
+**Why.** `Kept::get` compares a held section with the one derived again by
+their `Debug` text. That text held a test build's own mark on a locus
+certificate, `proved_again`, which is set on the held one once the pin has
+proved it and unset on the fresh one. So the texts differed where no value
+did. PR 11105 makes the mark's text the same either way
+(`main-red-a-held-section-is-compared-with-its-proved-again-mark`). A release
+build has neither the mark nor the comparison, so for this cause no reader got
+another answer.
+
+That the mark is these four rows' cause is by reading and by their turning
+green: none was run with PR 11105 alone taken out, and the two texts were
+compared on another body.
+
+**Left to run** with PR 11105 in: the viewer rows, the two `editor-core` rows,
+and the rows that cut a donut with a Boolean.
+
+## The seven viewer rows are still red with PR 11105, and why (2026-12-25, SMOOTH)
+
+Run at main's `a11ada5e387`, which holds PR 11105, with `--features app`: all
+seven panic alike, now at `k_stats.rs:4374`. In the two that were traced
+(`a_boss_is_joined_to_the_plate_it_stands_on_without_picking_either`,
+`a_row_of_holes_is_no_part_in_pieces`) the held value is a section at
+`Sym<f64>`, read by `boolean::glue::section_door` through `SectionTable`.
+
+**The texts part at an index, and not at a value.** Both texts of the first
+row were printed. They are of one length, and part first at a margin's word on
+its zero (`geom_core::predicate::ZeroWord`): `ZeroWord(1972)` held,
+`ZeroWord(1977)` derived again. A word of 3 or more is a zero left on a
+deferring session's list, and names its entry (`Zero::Deferred(i)` is `3 + i`).
+Deriving again puts a new entry on the list, so its index is another. Every
+value and node that stands before it agrees, and so do the 500 characters after
+it, apart from the same word again. The rest of the text was not compared, and
+neither were the other six rows' texts.
+
+It is the same fault as PR 11105's, a comparison by `Debug` text that reads
+what is no part of the value. By reading, the held index names the entry its
+own derivation made, so a release build reads the right one there.
+
+**Left to do**: compare a deferred zero as deferred, whatever its index, and
+run the seven rows. The two `editor-core` rows and the donut rows were not run.
+
+## Closed: the seven viewer rows and the two `editor-core` rows are green (2026-12-25, UX)
+
+PR 11163 gives a deferred zero the same text whatever its entry's number is
+(`ZeroWord`, `crates/geom-core/src/predicate.rs`). With it, on main at
+`a11ada5e387`, the seven viewer rows and the two `editor-core` rows pass.
+
+- **The merge that turned the viewer rows is PR 10503's**: all seven pass on
+  its first parent, `3db1595eee8`, and fail on `a2fb4141477`.
+- **The number was the only difference.** The two texts of the boss joined to
+  its plate were written out and compared whole, and with the number alone left
+  out of the comparison all seven rows pass on `a2fb4141477`. So a release build
+  got no other answer here.
+- **Not run**: the rows that cut a donut with a Boolean. The nightly has them,
+  and one that is still red is a row of its own.

@@ -822,16 +822,19 @@ pub(crate) fn critical_gap<N: Names, T: Decide>(
         rows,
         band,
     };
-    let (answer, recorded) = geom_core::k_stats::detached(|| sweep.run(Allowed::fixed(GAP_CELLS)));
-    match answer {
-        Ok(gap) => geom_core::k_stats::answered(
+    let answer = geom_core::k_stats::sealed(|| sweep.run(Allowed::fixed(GAP_CELLS)));
+    if answer.look().is_err() {
+        return answer.splice();
+    }
+    let answer = answer.dropped_under("F85");
+    if let Ok(gap) = &answer {
+        geom_core::k_stats::answered(
             rows.gap(),
             match gap {
                 Gap::Tangent { .. } => Sign::Zero,
                 Gap::Transverse => Sign::Positive,
             },
-        ),
-        Err(_) => geom_core::k_stats::splice(recorded),
+        );
     }
     answer
 }

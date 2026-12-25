@@ -176,27 +176,21 @@ fn the_cull_leaves_nothing_beside_a_touch() {
     );
 }
 
-/// **Its answer is said where no point was read on the surface**: the wall
-/// drawn back three zero bands, so the circle nowhere comes within the zero of
-/// it, and a member that far again is culled. The span stops short of the near
-/// miss and meets the wall nowhere, so it says what that member says, and that
-/// alone. Red where the walk speaks for the conic whatever it read.
+/// **It stays where no point was read on the surface**: the wall drawn back
+/// three zero bands, so the circle nowhere comes within the zero of it, and a
+/// member that far again is culled. Red where the walk speaks for the conic
+/// whatever it read.
 #[test]
-fn a_span_short_of_a_near_miss_says_what_a_culled_member_says() {
-    let of = |back: f64| {
-        let (got, log): (Crossed<f64>, _) =
-            of_flare(back * band().zero(), (0.0, 0.485), |span, wall| {
-                cross(span, wall, band())
-            });
-        assert!(got.is_ok_and(|c| c.meetings.is_empty()), "{back}: a miss");
-        assert_eq!(open(&log), Vec::<String>::new(), "{back}");
-        let said = log.verdicts.iter();
-        said.map(|v| (v.predicate, v.sign)).collect::<Vec<_>>()
-    };
-    let clear = super::EdgeFacePose::Clearance.erased();
-    let culled = of(-60.0);
-    assert_eq!(culled, [(clear, geom_core::Sign::Positive)]);
-    assert_eq!(of(-3.0), culled);
+fn the_cull_stays_beside_a_near_miss() {
+    let back = -3.0 * band().zero();
+    let (_, log): (Crossed<f64>, _) =
+        of_flare(back, (0.0, 0.485), |span, wall| cross(span, wall, band()));
+    let left = open(&log);
+    assert!(
+        left.iter()
+            .any(|name| name.ends_with("EdgeFacePose::Clearance")),
+        "{left:?}"
+    );
 }
 
 /// **A refusal on the window leaves what the walk went without**, one reading
