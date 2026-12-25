@@ -2,9 +2,10 @@
 id: an-instance-marks-the-names-of-its-own-copy
 kind: issue
 title: an instance marks the names of its own copy, and not the first operation that continues it
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
+branch: perf/names-pass-through-what-continues-a-body
 ---
 
 **The rule** is N1's (`crates/editor-core/src/names/README.md`) and A3's
