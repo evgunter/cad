@@ -495,3 +495,25 @@ fn a_void_at_a_horns_tip_is_read() {
         assert!(met(&got), "{what}: {got:?}");
     }
 }
+
+/// **A small ball on a large plate, turned in space**: 2 mm on a radius of
+/// 20 m. A round rim's band ends on the ball in a circle that is a row of
+/// both their charts, and stated so it is read at the finest `ε` too, where
+/// a nearest crossing of the two surfaces is not.
+#[test]
+fn a_small_ball_on_a_large_turned_plate_takes_a_patch() {
+    let (u, v) = Vec3::new(1.0, -2.0, 0.5).normalize().orthonormal_basis();
+    for name in ["half disc", "lens"] {
+        let o: Outline = (outline(name).into_iter())
+            .map(|(x, y, q)| (20.0 * x, 20.0 * y, q))
+            .collect();
+        let plane = sketch_from_axes(Point3::new(3.0, -0.2, 0.7), u, v, tol());
+        let body = at_rest(&prism::<f64>(&o, plane, 20.0), tol());
+        let edges = edges_where(&body, |_| true);
+        let out = Fillet
+            .apply::<f64>(&body, &edges, 0.002)
+            .unwrap_or_else(|e| panic!("{name}: {e}"));
+        validate_geometric(&out.body, tol()).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        assert_eq!(out.naming.corners.len(), 4, "{name}: patches");
+    }
+}
