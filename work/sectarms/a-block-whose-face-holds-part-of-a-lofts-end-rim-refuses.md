@@ -49,11 +49,17 @@ the rim lies along the wall's edge.
 [The parting's row](../parting/the-parting-reads-no-edge-lying-in-a-torus-or-spline-face.md)
 (closed) left that refusal until a point on a chart could be decided. The rim
 is a side row of the wall's chart, so its place there is known in advance and
-owes no such reading. It refuses where both ends of the piece are inside the
-rim, and builds where one is a corner of it.
+owes no such reading. It refuses where the block's
+side ends on the rim at both ends, a corner of the rim included, and builds
+where the block runs past a corner.
+
+The edge asked about is the bitten piece of the rim, now between the loft's cap
+and the block's side. The wall it is asked of keeps the rim's other pieces.
 
 ## Other poses
 
+- A block past the rim's first corner (y in [-3, 0.3]) builds all four. Past its
+  last corner (y in [0.3, 3]) only the common part refuses.
 - A piece in the rim's middle, the bottom rim, and a wall of five stations
   refuse the union, the difference and the common part.
 - A rod, a half disc and a disc on a round loft's rim, and a block across a
