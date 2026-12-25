@@ -96,6 +96,7 @@ impl Run {
         let ext = self.insert(Node::Extrude {
             profile: profile.into(),
             distance: len(3.0),
+            slide: editor_core::straight(),
         });
         let (doc, placed) = fixture::slid(self.doc.clone(), self.space, ext, [0.0, 0.0, -1.0]);
         self.doc = doc;

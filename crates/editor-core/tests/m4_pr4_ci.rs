@@ -127,7 +127,7 @@ fn digest(rows: &[(&'static str, editor_core::Resolution)]) -> u64 {
 /// spelled `From { read, of }` and now spells as the plate does. No other
 /// row holds a name of a cut, and every row keeps its shape: a spelling
 /// change.
-const DIAGNOSIS_DIGEST: u64 = 0xdda7_8161_90f7_9f33;
+const DIAGNOSIS_DIGEST: u64 = 0xb624_6723_0530_d2f7;
 
 #[test]
 fn diagnosis_corpus_is_golden() {
