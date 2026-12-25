@@ -367,7 +367,7 @@ pub fn seamless_cone_band_off(
 /// Where the fixture's own construction refuses (a kernel bug), or a cut is
 /// no ellipse (`k·lean ≥ 1`).
 pub fn cone_band_cut_askew(k: f64, lean: f64, cuts: [f64; 2], tol: Tol) -> (Body<f64>, FaceKey) {
-    let n = (1.0 + lean * lean).sqrt();
+    let n = (1.0 + lean.powi(2)).sqrt();
     let ends = |c: f64| (k * c / (1.0 - k * lean), -k * c / (1.0 + k * lean));
     let on = |c: f64, x: f64| Point3::new(x, 0.0, lean * x + c);
     seamless_band_on_cone(
@@ -377,7 +377,7 @@ pub fn cone_band_cut_askew(k: f64, lean: f64, cuts: [f64; 2], tol: Tol) -> (Body
             let c = cuts[end];
             let (x1, x2) = ends(c);
             let centre = on(c, 0.5 * (x1 + x2));
-            let semi_v = ((k * centre.z).powi(2) - centre.x * centre.x).sqrt();
+            let semi_v = ((k * centre.z).powi(2) - centre.x.powi(2)).sqrt();
             let frame = |side: f64| {
                 geom::Frame::new(
                     centre,
