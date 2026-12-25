@@ -68,6 +68,9 @@
 //! whichever window the search ended at. *Not yet*: a question of the edge's
 //! own in their place, which one window and another answer alike
 //! (`work/boxfinish/a-box-and-its-member-may-halve-an-end-roots-window-differently.md`).
+//!
+//! What it reads: a line or a circle against a plane, a cylinder wall, a
+//! sphere, a cone or a torus. Anything else is [`EndRootRefusal::NoLane`].
 
 use geom::{Curve3, Surface};
 use geom_core::canonical_form::{FormTerm, Over, Powers};

@@ -7,6 +7,7 @@ opened: 2026-12-24
 closed: 2026-12-25
 priority: P1
 cost: M
+pr: 10924
 ---
 
 Found behind `a-closed-edge-at-a-junction-is-asked-which-of-its-ends-is-there`: the next
