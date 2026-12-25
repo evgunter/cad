@@ -195,6 +195,10 @@ fn size_from<T: Decide>(cover: &Cover<T>, from: Point3<T>) -> T {
 /// A region's support past the plane is at most `h(n + λm) − λ·at` for any
 /// `λ ≥ 0`, `h` its own, since `λ(x·m − at)` is no less than zero there. So
 /// each `λ` tried gives a bound, and the least of them is one.
+///
+/// `at` stands off the face by both faces' pads. A miss at the plane counts
+/// `λ` times in the bound, so a partner that ends within the pads short of the
+/// plane would read as many times farther off than it is.
 #[derive(Clone, Copy)]
 struct Chord<T> {
     m: Turned<T>,
@@ -263,7 +267,7 @@ impl<T: Decide> Turned<T> {
 
 impl<T: Decide> Wall<T> {
     /// The wall that the face read as `face` lies on.
-    fn of(surface: &Surface<T>, face: &Read<T>) -> Option<Self> {
+    fn of(surface: &Surface<T>, face: &Read<T>, pads: T) -> Option<Self> {
         let (frame, semi) = match *surface {
             Surface::EllipticCylinder { frame, section } => {
                 (frame, (section.semi_u(), section.semi_v()))
@@ -287,6 +291,7 @@ impl<T: Decide> Wall<T> {
             let far = (run.1 - on) - (on - run.0);
             let sign = far.select_le_zero(-T::one(), T::one());
             let at = far.select_le_zero(-run.1, run.0)
+                - pads
                 - rounding_charge(size_from(&face.cover, frame.origin()));
             is_finite_length(at.abs()).then_some(Chord {
                 m: Turned(m.0 * sign, m.1 * sign),
@@ -549,7 +554,7 @@ pub(super) fn apart_from_a_wall<T: Decide>(
 ) -> bool {
     let mut reader = Reader::new(band);
     let elliptic = |s: &Surface<T>| s.kind() == geom::SurfaceKind::EllipticCylinder;
-    let walls = (Wall::of(a, ra), Wall::of(b, rb));
+    let walls = (Wall::of(a, ra, reader.pads), Wall::of(b, rb, reader.pads));
     let read = |wall: &Wall<T>, other: &Cover<T>, reader: &mut Reader<T>| {
         let support = |from, e| other.support_from(from, e);
         let far = other.farthest_about(&Around::Line(wall.frame.axis_line()));

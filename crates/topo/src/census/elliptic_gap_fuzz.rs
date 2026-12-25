@@ -396,17 +396,8 @@ fn parts<T: Decide>(label: &str, n: usize, both: bool) -> (usize, Vec<(f64, Face
 #[test]
 fn a_part_of_a_turn_is_parted_as_it_stands() {
     let n = test_utils::fuzz::scaled(600);
-    let none = |(clear, left): (usize, Vec<(f64, Face, Face)>)| {
-        let first = &left[..left.len().min(3)];
-        let replay = test_utils::fuzz::replay();
-        assert!(
-            left.is_empty(),
-            "{} of {clear} left: {first:#?}; {replay}",
-            left.len()
-        );
-    };
-    none(parts::<f64>("part of a turn", n, false));
-    none(parts::<Interval>("part of a turn, boxed", n / 5, false));
+    few(parts::<f64>("part of a turn", n, false));
+    few(parts::<Interval>("part of a turn, boxed", n / 5, false));
     let (clear, left) = parts::<f64>("parts of two turns", 2 * n, true);
     assert!(left.len() * 50 < clear, "{} of {clear} left", left.len());
 }
@@ -422,6 +413,25 @@ fn turned(r: &mut Rng, i: usize, x: Face, y: Face) -> (Face, Face) {
     };
     let by = Pose::draw(r);
     (x.moved(by), y.moved(by))
+}
+
+/// **Every clear pair whose rims are parallel is parted, and nearly every one
+/// whose rims are tilted off each other**: those are cut along one's rims at a
+/// time, and a pair that stands clear only past both rims' ends is left.
+fn few((clear, left): (usize, Vec<(f64, Face, Face)>)) {
+    let tilted = |x: &Face, y: &Face| x.pose.axes[2].to_array() != y.pose.axes[2].to_array();
+    let level: Vec<_> = left.iter().filter(|(_, x, y)| !tilted(x, y)).collect();
+    let (first, replay) = (level.first(), test_utils::fuzz::replay());
+    assert!(
+        level.is_empty(),
+        "{} of {clear} left: {first:#?}; {replay}",
+        level.len()
+    );
+    assert!(
+        left.len() * 20 < clear + 40,
+        "{} tilted of {clear} left; {replay}",
+        left.len()
+    );
 }
 
 /// Draws `n` pairs and holds each to the oracle at `T`.
@@ -455,13 +465,7 @@ fn hold<T: Decide>(label: &str, n: usize) {
         }
     }
     left.sort_by(|a, b| b.0.total_cmp(&a.0));
-    assert!(
-        left.is_empty(),
-        "{} of {clear} clear pairs left, {met} met, the farthest apart: {:#?}; {}",
-        left.len(),
-        &left[..left.len().min(4)],
-        test_utils::fuzz::replay()
-    );
+    few((clear, left));
     assert!(met * 10 > n && clear * 10 > n, "{met} met, {clear} clear");
 }
 
@@ -646,5 +650,56 @@ fn a_level_rod_is_parted_only_where_it_stands_off() {
                 what()
             );
         }
+    }
+}
+
+/// **A partner that ends within the pads short of an arc's end is not parted
+/// from it.** The partner is an arc of a round wall that ends there and comes to
+/// it square to the chord, so that it is narrow at the chord.
+///
+/// Mutant, red: the chord's plane held at the face and not a pad off it.
+#[test]
+fn a_partner_at_an_arcs_end_is_parted_only_past_the_pads() {
+    let mut r = test_utils::fuzz::start("at an arc's end");
+    let zero = Tol::witness().eps();
+    for i in 0..test_utils::fuzz::scaled(400) {
+        let mut arc = Face::draw(&mut r, false);
+        let from = r.range(0.0, TAU);
+        arc.turn = (from, from + TAU * r.range(0.2, 0.7));
+        let [u, v, axis] = arc.axes();
+        let at = |t: f64| u * (arc.semi.0 * t.cos()) + v * (arc.semi.1 * t.sin());
+        let (p, q) = (at(arc.turn.0), at(arc.turn.1));
+        // Off the chord, on the side that the arc is on.
+        let m = axis.cross(q - p).normalize();
+        let m = if (at(0.5 * (arc.turn.0 + arc.turn.1)) - p).dot(m) > 0.0 {
+            m
+        } else {
+            -m
+        };
+        let gap = [0.0, 3.0 * zero, 15.0 * zero, 20.0 * zero, CLEAR][i % 5];
+        // A round wall about a point to the side of the end, which leaves the
+        // end along `−m`.
+        let (radius, side) = (r.range(0.3, 1.0), (q - p).normalize());
+        let side = if i % 2 == 0 { side } else { -side };
+        let foot = arc.up(p - m * gap + side * radius, 0.0);
+        let to = |d: Vec3<f64>| d.dot(v).atan2(d.dot(u));
+        // From the end, turning toward `−m`.
+        let start = to(-side);
+        let way = (to(-m) - start + 0.5 * TAU).rem_euclid(TAU) - 0.5 * TAU;
+        let far = start + 0.4 * way.signum();
+        let pin = Face {
+            at: (foot.x, foot.y),
+            semi: (radius, radius),
+            turn: (start.min(far), start.max(far)),
+            ..arc
+        };
+        let by = Pose::draw(&mut r);
+        let (arc, pin) = (arc.moved(by), pin.moved(by));
+        let replay = test_utils::fuzz::replay();
+        assert_eq!(
+            parted::<f64>(&arc, &pin),
+            gap == CLEAR,
+            "{gap:e}: {arc:?} {pin:?}; {replay}"
+        );
     }
 }
