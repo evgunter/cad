@@ -1436,14 +1436,6 @@ impl<T: topo::AtRestPolicy + Decide> FamilyBodies<T> {
             .and_then(|place| place.body.as_ref())
     }
 
-    /// **The place of the member at `at`**, its index values, among
-    /// these places.
-    pub(crate) fn position(&self, at: &[u32]) -> Option<usize> {
-        (self.places)
-            .binary_search_by(|place| place.at.as_slice().cmp(at))
-            .ok()
-    }
-
     /// The family's one name table.
     pub fn table(&self) -> &NameTable {
         self.names.table()
@@ -2764,6 +2756,9 @@ pub enum LeftOutFault {
     /// The family has no member at the key, as a member read's index
     /// leaves its range ([`NodeErrorKind::MemberOutOfRange`]).
     NoSuchMember,
+    /// The entry reads one row of the family, and the key is in another
+    /// (`…g[1] less g[0, 2]`): the entry holds no such member to leave out.
+    OutsideTheRow,
     /// Two keys came to one value (`…xs less xs[a], xs[b]`): each is one
     /// member's, so two that agree are refused, never read as one. A key
     /// written twice is refused at the doors
@@ -4089,6 +4084,10 @@ impl crate::spoken::Say for NodeErrorKind {
                     LeftOutFault::NoSuchMember => (
                         "and it has none there: that is outside its indices' range",
                         "leave out a member each index's count holds, or none",
+                    ),
+                    LeftOutFault::OutsideTheRow => (
+                        "and reads another row of its members, which that is not in",
+                        "leave out a member of the row it reads, or none",
                     ),
                     LeftOutFault::Twice => ("twice", "leave each member out once"),
                 };
@@ -7010,6 +7009,31 @@ impl<T: topo::AtRestPolicy + Decide> ReadEvaluation<T> {
         self.0.read_body(var, index)
     }
 
+    /// **The pose variable `pose` in the coordinates of `body`**, bound
+    /// as a reader binds it ([`wire::pose::eval_posed`]) under `env`.
+    /// `None` where it refuses, or the two frames' relative motion does.
+    pub(crate) fn pose_beside(
+        &self,
+        (doc, env): (&crate::ProfileDoc, &crate::expr::VarEnv<T>),
+        pose: crate::VarId,
+        body: &Framed<T>,
+        tol: Tol,
+    ) -> Option<PoseValue<T>>
+    where
+        T: EvalScalar + crate::mate::SolveScalar,
+    {
+        for node in doc.port_reaches(pose) {
+            self.asked(node);
+        }
+        let view = wire::View::of_evaluation(&self.0);
+        let read = crate::pose::RoleRead::plain(pose);
+        let slot = crate::OperandSlot::Tool;
+        let band = geom_core::Band::linear(tol).ok()?;
+        wire::pose::eval_posed(doc, &view, slot, read, env, tol)
+            .and_then(|posed| posed.read_into(body.frame(), band))
+            .ok()
+    }
+
     /// [`traced_faces_of`], of a profile asked for ([`Self::asked`]): the
     /// bodies its faces are on are the profile's own reads, so asking for
     /// it asked for them.
@@ -9266,6 +9290,8 @@ where
         tol,
     );
     let content_key = members::member_key(content_key, at);
+    let rows = wire::memberless_rows(doc, node, &reads, (&slot_values, env));
+    let content_key = rows_key(content_key, &rows);
     let naming_key = naming_key(content_key, reads.list());
     // A clearance verdict that read the `f64` rebuild is this run's only
     // where this run's rebuild reads the same at its two sides
@@ -9686,10 +9712,15 @@ mod tag {
         /// values are slots, fed with the slot values. `LEFT_OUT` is the
         /// word before the keys its splices leave out
         /// ([`crate::Spell::left_out`]), as sparely: each splice's place,
-        /// its number of keys and each key's number of indices.
+        /// its number of keys and each key's number of indices. A splice
+        /// that carries an index is a row of its family, which its number
+        /// of indices says: fewer than the family's own.
+        /// `ROWS` is the word before what the family's key cannot say of a
+        /// row with no member in it ([`super::rows_key`]).
         index {
             READS = 1,
             LEFT_OUT = 2,
+            ROWS = 3,
         }
         /// A family's members ([`super::members`]): a member's key is
         /// its operation's at one value of its indices, then `AT` and
@@ -10781,6 +10812,26 @@ where
             h.write_u64(u64::from(w.schema));
             h.write_bytes(&w.bytes);
         }
+    }
+    h.finish()
+}
+
+/// `key`, with whether each row that the node names and no member stands in
+/// is there ([`wire::memberless_rows`]); itself where there is no such row.
+fn rows_key(key: ContentKey, rows: &[bool]) -> ContentKey {
+    if rows.is_empty() {
+        return key;
+    }
+    let mut h = KeyHasher::new();
+    h.write_key(key);
+    h.write_tag(tag::index::ROWS);
+    h.write_u64(rows.len() as u64);
+    for &there in rows {
+        h.write_tag(if there {
+            tag::presence::PRESENT
+        } else {
+            tag::presence::ABSENT
+        });
     }
     h.finish()
 }

@@ -1101,10 +1101,13 @@ fn a_ring_wound_as_an_outer_loop<T: Scalar>(scalar: &str) {
             )),
         "[{scalar}] the wall is refused at the pair's vertices, read against the ring: {errors:?}"
     );
+    // The plug's bit is turned, and with it the torus is claimed twice.
     assert!(
-        elsewhere
-            .iter()
-            .all(|e| matches!(e, ValidationError::CurvedSenseInverted { face: f } if *f == plug)),
+        elsewhere.iter().all(|e| matches!(
+            e,
+            ValidationError::CurvedSenseInverted { face: f }
+            | ValidationError::SeamRegionOvercovered { face: f, times: 2 } if *f == plug
+        )),
         "[{scalar}] nothing else refuses but check 6 on the plug: {errors:?}"
     );
 }

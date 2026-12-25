@@ -21,7 +21,6 @@ use pncad::document::{
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
-use viewer::combine::PatternOutputChoice;
 use viewer::props::SlotValue;
 use viewer::session::{DocSession, PatternDirection, PatternRuleSpec, SessionOp};
 
@@ -409,7 +408,7 @@ fn both_patterns_read_one_count() {
 /// clears one member and lays the copies over each other.
 #[test]
 fn the_tool_presses_a_row_of_a_row() {
-    use viewer::combine::{PATTERN_COUNT, PatternTool, row_spacing};
+    use viewer::combine::{PATTERN_COUNT, PatternOutputChoice, PatternTool, row_spacing};
     let (mut session, body, family) = a_row();
     let doc = session.committed_doc();
     let mut tool = PatternTool::new();
@@ -942,18 +941,7 @@ fn a_grid_brings_a_list_the_copies_of_what_it_held() {
             let mut session = common::inline_without_door(doc.doc, tol);
             session.pump();
             let before = session.committed_doc().clone();
-            let says = |output| session.pattern_in_lists(&family.into(), output);
-            let said = says(PatternOutputChoice::Instances).unwrap_or_default();
-            let ends = match case {
-                "the row" | "the row less one, and its shell" => "",
-                "the row less one" => "adds copies of those too.",
-                _ => "adds none there.",
-            };
-            assert!(
-                said.ends_with(ends) && said.is_empty() == ends.is_empty(),
-                "{what}: {said}"
-            );
-            let fused = says(PatternOutputChoice::Fused);
+            let fused = session.fused_in_lists(&family.into());
             assert_eq!(fused.is_some(), case != "the row", "{what}: {fused:?}");
             let stood = product_volume(&session, &what);
             assert!(near(stood, was), "{what}: the premise, {stood} not {was}");
@@ -967,24 +955,52 @@ fn a_grid_brings_a_list_the_copies_of_what_it_held() {
     }
 }
 
-/// **A larger count typed later does in each list what the tool said**: the
-/// copies of members listed one by one stay as they were, and a list that
-/// leaves one out gets the new copy of that one as well. Red if the tool
-/// says of one kind of list what holds of the other.
+/// **A count changed later at the grid is followed by what each list held,
+/// and by nothing else**: more copies, one, none, and the row's own count,
+/// for members listed one by one, a row less a member, that beside what
+/// stands for the member, and a pattern of the grid. The lists say it as
+/// rows. Red if a larger count adds a copy of a member that the list left
+/// out, or none of one that it holds, or if one copy leaves an entry that
+/// reads nothing.
 #[test]
-fn a_larger_count_does_in_each_list_what_the_tool_said() {
+fn a_later_count_brings_in_the_copies_of_what_each_list_held() {
     let tol = Tol::witness();
     let (session, _, family) = a_row();
-    let at = |i: i64| Spell::One(viewer::combine::member_read(family, &[i]));
-    let whole = BodyRead::plain(Operand::from(family));
-    let less = Spell::less(whole, vec![vec![Formula::count(0)]]);
-    for (what, members, now) in [
-        ("one by one", vec![at(1), at(2)], 4.0),
-        ("less one", vec![less], 7.0),
-    ] {
-        let members = Bodies::Spelled(members);
-        let doc = session.committed_doc();
-        let (doc, list) = common::inserted(doc, Node::Assemble { members }, tol);
+    let at = |i: i64| viewer::combine::member_read(family, &[i]);
+    let less = |i: i64| {
+        let whole = BodyRead::plain(Operand::from(family));
+        Spell::less(whole, vec![vec![Formula::count(i)]])
+    };
+    let doc = session.committed_doc();
+    let (doc, shell) = common::inserted(doc, Node::shell(at(1), len(0.002), Vec::new()), tol);
+    let one = 4.0;
+    let shelled = one - 1.6 * 1.6 * 0.6;
+    let stands = Spell::One(BodyRead::plain(Operand::from(shell)));
+    // Each list, how many members it holds of a row of three and of four,
+    // and whether a shell stands for the first copy of the one left out.
+    let cases = [
+        (
+            "one by one",
+            vec![Spell::One(at(1)), Spell::One(at(2))],
+            [2, 2],
+            false,
+        ),
+        ("less one", vec![less(0)], [2, 3], false),
+        (
+            "less one, and its shell",
+            vec![less(1), stands],
+            [2, 3],
+            true,
+        ),
+    ];
+    for (what, members, [now, more], shell) in cases {
+        let (doc, list) = common::inserted(
+            &doc,
+            Node::Assemble {
+                members: Bodies::Spelled(members),
+            },
+            tol,
+        );
         let product = pncad::document::DocEdit::SetProduct {
             product: Some(list.into()),
         };
@@ -993,15 +1009,163 @@ fn a_larger_count_does_in_each_list_what_the_tool_said() {
         session.pump();
         let grid = session_insert(&mut session, row(family, TargetAxis::Y, 2, ALONG_Y));
         session.pump();
-        assert!(near(product_volume(&session, what), 4.0 * 4.0), "{what}");
+        let spelled = viewer::lists::entries(session.committed_doc(), list);
+        let short = |entry: &viewer::lists::Entry| {
+            entry.is_row() || entry.reads.left_out().iter().any(|key| key.len() == 1)
+        };
+        assert_eq!(spelled.iter().any(short), !shell, "{what}: by rows");
         let own = *(session.committed_doc().node_reach(grid).chain())
             .and_then(|keys| keys.last())
             .expect("the grid's own index");
-        let value = SlotValue::Count(3);
-        let typed = session.perform(SessionOp::SetVariable { var: own, value });
-        assert!(typed.refusal.is_none(), "{:?}", typed.refusal);
-        session.pump();
-        let got = product_volume(&session, what);
-        assert!(near(got, now * 4.0), "{what}: {got}");
+        // `each` copies of each of `members`, and where a shell stands for
+        // one member's first copy, the shell and the others of that one.
+        let volume = |members: i64, each: i64| {
+            let stood_for = if shell { each - 1 } else { 0 };
+            let boxes = i32::try_from(members * each + stood_for).expect("a few");
+            f64::from(boxes) * one + if shell { shelled } else { 0.0 }
+        };
+        let typed = |session: &mut DocSession, var, count| {
+            let value = SlotValue::Count(count);
+            let typed = session.perform(SessionOp::SetVariable { var, value });
+            assert!(typed.refusal.is_none(), "{:?}", typed.refusal);
+            session.pump();
+        };
+        for each in [2, 3, 5, 1] {
+            typed(&mut session, own, each);
+            let (got, want) = (product_volume(&session, what), volume(now, each));
+            assert!(near(got, want), "{what}, {each} copies: {got}, not {want}");
+        }
+        typed(&mut session, own, 2);
+        let copies = common::var_of(session.committed_doc(), "copies");
+        typed(&mut session, copies, 4);
+        let (got, want) = (product_volume(&session, what), volume(more, 2));
+        assert!(
+            near(got, want),
+            "{what}, one member more: {got}, not {want}"
+        );
+        typed(&mut session, copies, 3);
+
+        // A pattern of the grid holds twice as much, where no shell stands
+        // for a copy of the grid
+        // (`a-third-pattern-forgets-that-a-feature-stands-for-a-left-out-copy`).
+        if !shell {
+            session_insert(&mut session, row(grid, TargetAxis::Z, 2, 0.05));
+            session.pump();
+            // The variable that both patterns read from now on.
+            let both = common::var_of(session.committed_doc(), "copies1");
+            typed(&mut session, both, 3);
+            let (got, want) = (product_volume(&session, what), 2.0 * volume(now, 3));
+            assert!(
+                near(got, want),
+                "{what}, patterned again: {got}, not {want}"
+            );
+        }
     }
+}
+
+/// **A combine that uses one member of a listed row leaves the rest of the
+/// row, and deleted gives it back**: by volume, through a later count, and
+/// an undo. Red if the row goes with the member, or if the member comes back
+/// beside a row that holds it.
+#[test]
+fn a_combine_of_one_member_of_a_row_gives_it_back_when_deleted() {
+    let tol = Tol::witness();
+    let (mut session, _, family) = a_row();
+    let at = |i: i64| Spell::One(viewer::combine::member_read(family, &[i]));
+    let raw = common::xy_box_in(&mut session, SIZE);
+    let (doc, bit) = common::world_copy(session.committed_doc(), raw, tol);
+    let aside = common::drawn::translated([ALONG_X + 0.01, 0.0, 0.0]);
+    let doc = common::drawn::pinned(doc, bit, &aside);
+    let (doc, list) = common::inserted(
+        &doc,
+        Node::Assemble {
+            members: Bodies::Spelled(vec![at(1), at(2)]),
+        },
+        tol,
+    );
+    let product = pncad::document::DocEdit::SetProduct {
+        product: Some(list.into()),
+    };
+    let doc = pncad::document::apply(&doc, &product, tol).expect("a product");
+    let mut session = common::inline_without_door(doc.doc, tol);
+    session.pump();
+    let grid = session_insert(&mut session, row(family, TargetAxis::Y, 2, ALONG_Y));
+    session.pump();
+    let what = "a row";
+    let holds = |session: &DocSession, boxes: f64, when: &str| {
+        let got = product_volume(session, what);
+        assert!(near(got, boxes * 4.0), "{when}: {got}, not {}", boxes * 4.0);
+    };
+    holds(&session, 4.0, "the premise");
+    let before = session.committed_doc().clone();
+    let entries = viewer::lists::entries(&before, list);
+    // Half of member (1, 0) cut away.
+    let cut = SessionOp::AddBoolean {
+        spec: viewer::session::BooleanSpec::Subtract {
+            from: viewer::combine::member_read(grid, &[1, 0]),
+            tool: vec![bit.into()],
+        },
+        relates: Vec::new(),
+    };
+    let cut = session_insert(&mut session, cut);
+    session.pump();
+    holds(&session, 3.5, "half of one cut away");
+    // A cut goes on as its target once its tool is deleted (DM6).
+    let deleted = session.perform(SessionOp::DeleteNode { node: bit });
+    assert!(session.committed_doc().node(cut).is_none(), "the cut went");
+    assert!(deleted.refusal.is_none(), "{:?}", deleted.refusal);
+    session.pump();
+    holds(&session, 4.0, "given back");
+    let after = viewer::lists::entries(session.committed_doc(), list);
+    assert_eq!(after.len(), entries.len(), "no entry of its own");
+    assert!(after.iter().all(viewer::lists::Entry::is_row));
+    let own = *(session.committed_doc().node_reach(grid).chain())
+        .and_then(|keys| keys.last())
+        .expect("the grid's own index");
+    let value = SlotValue::Count(3);
+    let typed = session.perform(SessionOp::SetVariable { var: own, value });
+    assert!(typed.refusal.is_none(), "{:?}", typed.refusal);
+    session.pump();
+    holds(&session, 6.0, "one copy more");
+    for _ in 0..3 {
+        assert!(session.perform(SessionOp::Undo).refusal.is_none());
+    }
+    assert!(session.committed_doc().bit_eq(&before), "undone");
+}
+
+/// **A list written before a row could be said keeps what it says**: two
+/// copies of one member written out are two entries, after a larger count
+/// as well, and through a save and a reopen. Red if they are read as a row.
+#[test]
+fn a_list_written_out_member_by_member_stays_so() {
+    let tol = Tol::witness();
+    let (mut session, _, family) = a_row();
+    let grid = session_insert(&mut session, row(family, TargetAxis::Y, 2, ALONG_Y));
+    let at = |j: i64| Spell::One(viewer::combine::member_read(grid, &[1, j]));
+    let (doc, list) = common::inserted(
+        session.committed_doc(),
+        Node::Assemble {
+            members: Bodies::Spelled(vec![at(0), at(1)]),
+        },
+        tol,
+    );
+    let product = pncad::document::DocEdit::SetProduct {
+        product: Some(list.into()),
+    };
+    let doc = pncad::document::apply(&doc, &product, tol).expect("a product");
+    let text = pncad::document::save(&doc.doc, tol).expect("saves");
+    let doc = pncad::document::load(&text, tol).expect("opens");
+    let mut session = common::inline_without_door(doc, tol);
+    session.pump();
+    let own = *(session.committed_doc().node_reach(grid).chain())
+        .and_then(|keys| keys.last())
+        .expect("the grid's own index");
+    let value = SlotValue::Count(4);
+    let typed = session.perform(SessionOp::SetVariable { var: own, value });
+    assert!(typed.refusal.is_none(), "{:?}", typed.refusal);
+    session.pump();
+    let entries = viewer::lists::entries(session.committed_doc(), list);
+    assert!(entries.len() == 2 && entries.iter().all(viewer::lists::Entry::is_member));
+    let got = product_volume(&session, "written out");
+    assert!(near(got, 8.0), "{got}");
 }

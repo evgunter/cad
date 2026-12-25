@@ -14,7 +14,7 @@
 name = "interval-transcendentals"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.97.0"
+rust-version = "1.97.1"
 license = "MIT OR Apache-2.0"
 description = "Rigorous interval transcendentals over libm with proven error pads (C-free, MIT/Apache)"
 publish = false
