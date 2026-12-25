@@ -73,7 +73,7 @@ impl PairReads {
             findings.extend(found);
             // An unread pair is one finding however many touches of its
             // cells it answers for, each a pair of its own.
-            findings.extend(pass.answer.take().filter(|e| !findings.contains(e)));
+            findings.extend(pass.answer.take().filter(|e| (super::mutant("kind") && !matches!(e, ValidationError::CensusUndecidable { .. })) || !findings.contains(e)));
             came
         };
         let Some(unclean) = unclean else {
