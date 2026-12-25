@@ -186,10 +186,7 @@ impl Group {
         let Some(space) = doc.space_of(body).filter(|&space| space != VarId::WORLD) else {
             return Ok(None);
         };
-        let every: Vec<RecipeNodeId> = lists_in(doc, space)
-            .into_iter()
-            .map(|(list, _)| list)
-            .collect();
+        let every = lists_in(doc, space);
         let mated = mated_with(doc, standing, space, body, &every).map_err(NoOnePress::Several)?;
         let lists: Vec<RecipeNodeId> = every
             .into_iter()
@@ -296,9 +293,26 @@ impl Group {
         }))
     }
 
+    /// **The family `body`, in its own space and mated to nothing, as a
+    /// group of one**, which no `⊔` lists yet. `None` for a body in the
+    /// world.
+    pub fn of_one(doc: &Doc<ProfileProgram>, standing: &RunStanding, body: VarId) -> Option<Self> {
+        Some(Self {
+            space: doc.space_of(body).filter(|&space| space != VarId::WORLD)?,
+            list: None,
+            listed: Vec::new(),
+            replaced: Vec::new(),
+            rewrites: Vec::new(),
+            joining: members_of(doc, standing, body, &[]),
+            in_world: InWorld::Nowhere,
+        })
+    }
+
     /// **`bodies` of the group by name**, once `asked` is in it: a family of
     /// which the group's `⊔` leaves members out is named by the members that
-    /// are in, or, where more are in than out, by those that are not.
+    /// are in, or, where more are in than out, by those that are not. A
+    /// family asked for by one member, that neither the product nor the group
+    /// lists, comes in as that member.
     pub(crate) fn said(
         &self,
         doc: &Doc<ProfileProgram>,
@@ -306,6 +320,7 @@ impl Group {
         (asked, body): (VarId, Option<u32>),
     ) -> String {
         let entries = self.list.map(|list| crate::lists::entries(doc, list));
+        let alone = body.is_some() && in_product(doc, asked).is_none() && !self.lists(doc, asked);
         let some_of = |var: VarId| -> Option<Vec<String>> {
             let drawn = drawn_as(doc, var);
             let is_it = |held| drawn_as(doc, held) == drawn;
@@ -324,6 +339,9 @@ impl Group {
                 crate::lists::members_shown(doc, of, var, &is_it)?
             };
             if drawn_as(doc, asked) == drawn {
+                if alone {
+                    shown.clear();
+                }
                 shown.extend(body.and_then(|body| crate::lists::member_at(doc, var, body)));
             }
             let member = |&at: &u32| member_named_at(doc, var, at);
@@ -362,6 +380,17 @@ impl Group {
                 .members()
                 .chain(was)
                 .any(|member| drawn_as(doc, member) == body)
+    }
+
+    /// Whether its `⊔` has an entry of the body that `var` reads, whatever
+    /// that shows.
+    pub fn lists(&self, doc: &Doc<ProfileProgram>, var: VarId) -> bool {
+        let of_it = |held: VarId| drawn_as(doc, held) == drawn_as(doc, var);
+        self.listed.iter().any(|&held| of_it(held))
+            || self.list.is_some_and(|list| {
+                let entries = crate::lists::entries(doc, list);
+                entries.iter().any(|entry| of_it(entry.var()))
+            })
     }
 
     /// Whether its `⊔` holds every body of it, as it is now.
@@ -483,26 +512,128 @@ fn joined(said: &[String]) -> String {
     }
 }
 
-/// **The list a member the product holds is taken out of**: the `⊔`
-/// outside the world that lists `body` and whose copy the product reads,
-/// and that copy.
-pub fn listed_in_product(doc: &Doc<ProfileProgram>, body: VarId) -> Option<(RecipeNodeId, VarId)> {
-    let body = drawn_as(doc, body)?;
+/// **How the product lists a body** ([`in_product`]).
+#[derive(Debug, Clone)]
+pub struct Listed {
+    /// The list that has an entry of it: the world for the product's own,
+    /// else the `⊔` of a group that the product holds a copy of.
+    pub list: RecipeNodeId,
+    /// What the product reads it by: that entry's read, or the group's
+    /// copy.
+    pub read: VarId,
+    /// What it was asked of.
+    of: VarId,
+    /// For a family, how many members it has and those the list shows,
+    /// none where they are all left out. `None` for one body.
+    members: Option<(u32, BTreeSet<u32>)>,
+}
+
+/// **Whether the product lists the body `var`, and how**: the one answer
+/// for the product's own list and for a group's, which the pane, the
+/// product's button, its press and the way out all ask. An entry that shows
+/// nothing, a family less all its members, is an entry still
+/// ([`Listed::shows`] says that it shows none).
+pub fn in_product(doc: &Doc<ProfileProgram>, var: VarId) -> Option<Listed> {
+    let product = crate::lists::of_the_product(doc);
+    let listed = |list, entries: &[crate::lists::Entry], read| {
+        let is_it = |held| reads_alike(doc, list, held, var);
+        Listed {
+            list,
+            read,
+            of: var,
+            members: crate::lists::members_shown(doc, (list, entries), var, &is_it),
+        }
+    };
+    let own = product.iter().map(crate::lists::Entry::var);
+    if let Some(read) = own
+        .clone()
+        .find(|&held| reads_alike(doc, RecipeNodeId::WORLD, held, var))
+    {
+        return Some(listed(RecipeNodeId::WORLD, &product, read));
+    }
+    let body = drawn_as(doc, var)?;
     let space = doc.space_of(body).filter(|&space| space != VarId::WORLD)?;
-    let product = crate::world::product_reads(doc);
-    lists_in(doc, space)
-        .into_iter()
-        .filter(|(_, listed)| {
-            listed
-                .iter()
-                .any(|&member| drawn_as(doc, member) == Some(body))
+    let groups = lists_in(doc, space).into_iter().filter_map(|list| {
+        let entries = crate::lists::entries(doc, list);
+        entries
+            .iter()
+            .any(|entry| reads_alike(doc, list, entry.var(), var))
+            .then_some(())?;
+        let copies = copies_in_world(doc, list).into_iter();
+        let copy = copies
+            .into_iter()
+            .find(|&copy| own.clone().any(|held| held == copy))?;
+        Some(listed(list, &entries, copy))
+    });
+    // One that shows it before one that names it alone.
+    let mut groups: Vec<Listed> = groups.collect();
+    groups.sort_by_key(|listed| !listed.shows(doc, None));
+    groups.into_iter().next()
+}
+
+impl Listed {
+    /// Whether it shows the body asked of: body `body` of a family, or any
+    /// of it.
+    pub fn shows(&self, doc: &Doc<ProfileProgram>, body: Option<u32>) -> bool {
+        self.members.as_ref().is_none_or(|(_, shown)| match body {
+            Some(body) => {
+                crate::lists::member_at(doc, self.of, body).is_some_and(|at| shown.contains(&at))
+            }
+            None => !shown.is_empty(),
         })
-        .find_map(|(list, _)| {
-            let copy = copies_in_world(doc, list)
+    }
+
+    /// **The members of the family that an add asked of body `body` brings
+    /// back**: the one named, or every one that no feature has taken alone.
+    /// None for one body, which is shown.
+    pub(crate) fn absent(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        standing: &RunStanding,
+        body: Option<u32>,
+    ) -> BTreeSet<u32> {
+        let Some((count, _)) = &self.members else {
+            return BTreeSet::new();
+        };
+        let asked: BTreeSet<u32> = match body {
+            Some(body) => crate::lists::member_at(doc, self.of, body)
                 .into_iter()
-                .find(|copy| product.contains(copy))?;
-            Some((list, copy))
-        })
+                .collect(),
+            None => (0..*count)
+                .filter(|at| !members_taken(doc, standing, self.of).contains(at))
+                .collect(),
+        };
+        self.absent_of(asked)
+    }
+
+    /// Those of `asked` that the list does not show.
+    pub(crate) fn absent_of(&self, mut asked: BTreeSet<u32>) -> BTreeSet<u32> {
+        if let Some((_, shown)) = &self.members {
+            asked.retain(|at| !shown.contains(at));
+        }
+        asked
+    }
+
+    /// The group whose list it is in; `None` for the product's own.
+    pub fn group(&self) -> Option<RecipeNodeId> {
+        Some(self.list).filter(|&list| list != RecipeNodeId::WORLD)
+    }
+}
+
+/// Whether the entry read `held` of `list` reads the body that `var` does:
+/// in the product's own list through sources alone, and in a group's as the
+/// body it is drawn as, a piece of a copy being that copy's.
+pub(crate) fn reads_alike(
+    doc: &Doc<ProfileProgram>,
+    list: RecipeNodeId,
+    held: VarId,
+    var: VarId,
+) -> bool {
+    if list == RecipeNodeId::WORLD {
+        crate::world::same_body(doc, held, var)
+    } else {
+        drawn_as(doc, held).is_some_and(|held| drawn_as(doc, var) == Some(held))
+    }
 }
 
 /// **The body the picture draws for the read `var`**: the copy a pick
@@ -548,7 +679,7 @@ pub fn body_picked(
             let (node, port) = doc.defined_by(drawn_as(doc, read)?)?;
             if !matches!(doc.node(node), Some(Node::Assemble { .. })) {
                 let split = matches!(doc.node(node), Some(Node::Split { .. }));
-                let body = match member_named(doc, node, of) {
+                let body = match member_of_name(doc, node, of) {
                     Some(member) if split => crate::world::half_body(member, port),
                     Some(member) => member,
                     None => u32::from(port),
@@ -561,9 +692,20 @@ pub fn body_picked(
     entry.unwrap_or((node, body))
 }
 
+/// The member of the family that `held` is drawn as that `name`, the name of
+/// a piece of it, is of; `None` where that says no one member.
+pub(crate) fn member_named(
+    doc: &Doc<ProfileProgram>,
+    held: VarId,
+    name: &StableName,
+) -> Option<u32> {
+    let (node, _) = doc.defined_by(drawn_as(doc, held)?)?;
+    member_of_name(doc, node, name)
+}
+
 /// The member of the family `node` that `name`, a name in its value, is of
 /// ([`RoleSeg::Member`]); `None` for a node evaluated once.
-fn member_named(doc: &Doc<ProfileProgram>, node: RecipeNodeId, name: &StableName) -> Option<u32> {
+fn member_of_name(doc: &Doc<ProfileProgram>, node: RecipeNodeId, name: &StableName) -> Option<u32> {
     let members = crate::world::members_of(doc, node)?;
     let at = name.path.iter().find_map(|seg| match seg {
         RoleSeg::Member { at, .. } if name.node == node => Some(at),
@@ -574,18 +716,6 @@ fn member_named(doc: &Doc<ProfileProgram>, node: RecipeNodeId, name: &StableName
         member.iter().copied().eq(at)
     };
     u32::try_from(members.iter().position(same)?).ok()
-}
-
-/// **Whether a group the product holds lists the body asked of**: body
-/// `body` of what `var` reads, for a family its member there
-/// ([`crate::lists::holds`]).
-pub fn holds_in_product(doc: &Doc<ProfileProgram>, var: VarId, body: Option<u32>) -> bool {
-    listed_in_product(doc, var).is_some_and(|(list, _)| {
-        let entries = crate::lists::entries(doc, list);
-        let drawn = drawn_as(doc, var);
-        let is_it = |read| drawn_as(doc, read) == drawn;
-        crate::lists::holds(doc, (list, &entries), (var, body), &is_it)
-    })
 }
 
 /// The `⊔` whose copy `placement` is, where it places one.
@@ -615,6 +745,29 @@ pub(crate) fn member_said(
     member_named_at(doc, var, crate::lists::member_at(doc, var, body?)?)
 }
 
+/// Where the member asked for is one that a feature still reads, what an add
+/// of it stands beside: " beside Chamfer". Empty for any other body.
+pub(crate) fn beside_what_took(
+    doc: &Doc<ProfileProgram>,
+    standing: &RunStanding,
+    var: VarId,
+    body: Option<u32>,
+) -> String {
+    let Some(at) = body.and_then(|body| crate::lists::member_at(doc, var, body)) else {
+        return String::new();
+    };
+    let took: Vec<String> = takers(doc, standing, var)
+        .into_iter()
+        .filter(|(_, only)| only.as_ref().is_some_and(|only| only.contains(&at)))
+        .map(|(taker, _)| crate::nodes::name_of(doc, taker))
+        .collect();
+    if took.is_empty() {
+        String::new()
+    } else {
+        format!(" beside {}, which uses it", joined(&took))
+    }
+}
+
 /// The member at `at` of the family `var` reads, by name.
 fn member_named_at(doc: &Doc<ProfileProgram>, var: VarId, at: u32) -> Option<String> {
     let family = doc.operation_of(doc.through_sources(var).read)?;
@@ -636,8 +789,9 @@ fn member_named_at(doc: &Doc<ProfileProgram>, var: VarId, at: u32) -> Option<Str
 /// One member of a family, clicked, is named: the press takes it alone.
 pub fn take_out_label(doc: &Doc<ProfileProgram>, var: VarId, body: Option<u32>) -> String {
     if let Some(member) = member_said(doc, var, body) {
-        let copies = listed_in_product(doc, var)
-            .map(|(list, _)| in_each(doc, &copies_in_world(doc, list)))
+        let copies = in_product(doc, var)
+            .and_then(|listed| listed.group())
+            .map(|list| in_each(doc, &copies_in_world(doc, list)))
             .unwrap_or_default();
         return format!("Take {member} out of the product{copies}");
     }
@@ -647,9 +801,11 @@ pub fn take_out_label(doc: &Doc<ProfileProgram>, var: VarId, body: Option<u32>) 
     let taken = || named(doc, &bodies_of(doc, var));
     if group {
         format!("Take {} out of the product", taken())
-    } else if let Some((list, _)) = listed_in_product(doc, var) {
+    } else if let Some(list) = in_product(doc, var).and_then(|listed| listed.group()) {
         let copies = in_each(doc, &copies_in_world(doc, list));
         format!("Take {} out of the product{copies}", taken())
+    } else if crate::lists::is_a_family(doc, var) {
+        format!("Take {} out of the product", taken())
     } else {
         TAKE_OUT_OF_THE_PRODUCT.to_owned()
     }
@@ -862,16 +1018,16 @@ pub fn lists_each_body_once(
         && now.replaced.is_empty()
 }
 
-/// Every `⊔` in `space` but the product's own, and what it lists.
-fn lists_in(doc: &Doc<ProfileProgram>, space: VarId) -> Vec<(RecipeNodeId, Vec<VarId>)> {
+/// Every `⊔` in `space` but the product's own.
+fn lists_in(doc: &Doc<ProfileProgram>, space: VarId) -> Vec<RecipeNodeId> {
     let own = crate::world::products_own_list(doc);
-    doc.ids()
-        .into_iter()
-        .filter(|&id| Some(id) != own)
-        .filter(|&id| matches!(doc.node(id), Some(Node::Assemble { .. })))
-        .filter(|&id| doc.node_space(id) == Some(space))
-        .map(|id| (id, reads_shown(doc, id)))
-        .collect()
+    let mut lists = doc.ids();
+    lists.retain(|&id| {
+        Some(id) != own
+            && matches!(doc.node(id), Some(Node::Assemble { .. }))
+            && doc.node_space(id) == Some(space)
+    });
+    lists
 }
 
 /// What the entries of `list` that show a body read, in order: a family

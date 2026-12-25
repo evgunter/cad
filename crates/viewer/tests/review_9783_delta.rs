@@ -447,8 +447,8 @@ fn walk(seed: u64) -> (Vec<String>, usize) {
                 let var = viewer::world::body_read(&doc, id, body)
                     .and_then(|read| viewer::world::read_var(&doc, &read));
                 let held = var.is_some_and(|var| {
-                    viewer::world::product_holds(&doc, var, body)
-                        || viewer::group::holds_in_product(&doc, var, body)
+                    viewer::group::in_product(&doc, var)
+                        .is_some_and(|listed| listed.shows(&doc, body))
                 });
                 let Some(act) = act_on(&mut session, id, body) else {
                     continue;

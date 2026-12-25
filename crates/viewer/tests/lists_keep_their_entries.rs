@@ -855,6 +855,425 @@ fn a_member_taken_out_of_a_group_leaves_its_other_entries() {
     });
 }
 
+/// Whether the product shows body `body` of what `var` reads, or any of it.
+fn in_product(doc: &Doc<ProfileProgram>, var: VarId, body: Option<u32>) -> bool {
+    viewer::group::in_product(doc, var).is_some_and(|listed| listed.shows(doc, body))
+}
+
+/// Presses `op`, which lands.
+fn lands(session: &mut DocSession, op: SessionOp, what: &str) {
+    let out = session.perform(op);
+    assert!(out.refusal.is_none(), "{what}: {:?}", out.refusal);
+    session.pump();
+}
+
+/// What the button that adds `body` of `node` says, which is live.
+fn add_label(session: &mut DocSession, node: RecipeNodeId, body: Option<u32>) -> String {
+    let act = session.tried_out(|session| session.product_act(node, body));
+    let act = act.answer.expect("the button");
+    assert_eq!(act.held, None, "{body:?}: the button is live");
+    act.label
+}
+
+/// The members of `family` that the product shows.
+fn members_in(session: &DocSession, family: RecipeNodeId, count: u32) -> Vec<u32> {
+    let doc = session.committed_doc();
+    let var = doc.output(family, 0).expect("a family");
+    (0..count)
+        .filter(|&at| in_product(doc, var, Some(at)))
+        .collect()
+}
+
+/// **An add of one member adds that one, where the product lists none of its
+/// family**: never in it, each taken out by hand, or written out and the last
+/// one taken. The button names the member, and the graph's the pattern, each
+/// way. Red if the pattern comes whole.
+#[test]
+fn an_add_of_one_member_brings_that_one_alone() {
+    let stage = stage();
+    let family = stage.family;
+    let take = |body| SessionOp::TakeFromProduct { node: family, body };
+    let add = |body| SessionOp::AddToProduct { node: family, body };
+    let empty = {
+        let mut session = common::inline_without_door(stage.doc.clone(), Tol::witness());
+        session.pump();
+        session
+    };
+    let emptied = {
+        let mut session = making(&stage.doc, family.into());
+        for body in 0..3 {
+            lands(&mut session, take(Some(body)), "taken");
+        }
+        assert_eq!(session.committed_doc().product(), None, "none is left");
+        session
+    };
+    let written = {
+        let entries = vec![Spell::One(member(family, 1)), one(stage.beside)];
+        let (doc, list) = listing(&stage.doc, Bodies::Spelled(entries));
+        let mut session = making(&doc, list.into());
+        lands(&mut session, take(Some(1)), "taken");
+        session
+    };
+    let beside = making(&stage.doc, stage.beside.into());
+    let cases = [
+        ("never in", empty, 0.0),
+        ("each taken out", emptied, 0.0),
+        ("written out, and taken", written, volume(D)),
+        ("beside another", beside, volume(D)),
+    ];
+    for (what, mut session, more) in cases {
+        let member = add_label(&mut session, family, Some(1));
+        let pattern = add_label(&mut session, family, None);
+        assert!(member.contains("[1]"), "{what}: {member}");
+        assert!(!pattern.contains("[1]") && member != pattern, "{pattern}");
+        lands(&mut session, add(Some(1)), what);
+        assert_eq!(members_in(&session, family, 3), [1], "{what}");
+        assert!(near(product_volume(&session, what), volume(A) + more));
+        // One more, beside the first; and out again, each way named.
+        lands(&mut session, add(Some(2)), what);
+        assert_eq!(members_in(&session, family, 3), [1, 2], "{what}");
+        let doc = session.committed_doc();
+        let var = doc.output(family, 0).expect("a family");
+        let [one, all] = [Some(2), None].map(|body| viewer::group::take_out_label(doc, var, body));
+        assert!(one.contains("[2]"), "{one}");
+        assert!(
+            !all.contains("[2]") && all != "Take out of the product",
+            "{all}"
+        );
+        lands(&mut session, take(Some(2)), what);
+        lands(&mut session, take(Some(1)), what);
+        assert_eq!(members_in(&session, family, 3), [0; 0], "{what}");
+        lands(&mut session, add(None), what);
+        assert_eq!(members_in(&session, family, 3), [0, 1, 2], "{what}: whole");
+    }
+}
+
+/// **An add of a member that a feature still reads says so**: it comes in
+/// beside what the feature made of it. Red if its button reads as any other
+/// member's.
+#[test]
+fn an_add_of_a_used_member_says_what_it_stands_beside() {
+    let stage = stage();
+    let family = stage.family;
+    let mut session = making(&stage.doc, family.into());
+    let press = combine(
+        &session,
+        BooleanSpec::Union(vec![member(family, 1), stage.b.into()]),
+    );
+    lands(&mut session, press, "united");
+    lands(
+        &mut session,
+        SessionOp::TakeFromProduct {
+            node: family,
+            body: Some(0),
+        },
+        "taken",
+    );
+    let [used, free] = [1, 0].map(|at| add_label(&mut session, family, Some(at)));
+    assert!(used.contains("beside") && used.contains("Union"), "{used}");
+    assert!(!free.contains("beside"), "{free}");
+}
+
+/// **A key that names no member any more goes with an add**: member 2 out
+/// and the count brought down to two, the product fails, and the add of
+/// another member mends it. Red if the key stays.
+#[test]
+fn an_add_drops_a_key_past_the_count() {
+    let stage = stage();
+    let family = stage.family;
+    let less = Spell::less(
+        BodyRead::plain(family),
+        [0, 2].map(|at| vec![Formula::count(at)]).to_vec(),
+    );
+    let (doc, list) = listing(&stage.doc, Bodies::Spelled(vec![one(stage.beside), less]));
+    let doc = pncad::document::apply(
+        &doc,
+        &DocEdit::SetProduct {
+            product: Some(list.into()),
+        },
+        Tol::witness(),
+    );
+    let doc = recounted(&doc.expect("the slot").doc, family, 2);
+    let mut session = common::inline_without_door(doc, Tol::witness());
+    session.pump();
+    let add = SessionOp::AddToProduct {
+        node: family,
+        body: Some(0),
+    };
+    lands(&mut session, add, "an add past the count");
+    let shown = product_volume(&session, "mended");
+    assert!(near(shown, 2.0 * volume(A) + volume(D)), "{shown}");
+}
+
+/// A family of three and a box beside it, in a space of their own, that a
+/// `⊔` lists; `copies` world copies of that, the first the product's; and a
+/// box standing in each member. The document, the family, the `⊔`, the box
+/// beside, the tools and the first copy.
+fn grouped(copies: usize) -> (Doc<ProfileProgram>, [RecipeNodeId; 4], [RecipeNodeId; 3]) {
+    let tol = Tol::witness();
+    let mut session = common::inline_without_door(Doc::empty_derived("grouped", tol), tol);
+    let a = common::xy_box_in(&mut session, A);
+    let d = common::xy_box_in(&mut session, D);
+    let across = session_insert(&mut session, row(a.into(), TargetAxis::X, 3, STEP));
+    session.pump();
+    let mut doc = session.committed_doc().clone();
+    let space = doc.node_space(across).expect("a space");
+    let mut stand = |at: [f64; 3]| {
+        let bundle = pncad::document::stand().bundle();
+        let node = Node::place(BodyRead::plain(d), Operand::Var(space), bundle);
+        let (next, copy) = common::inserted(&doc, node, tol);
+        doc = drawn::pinned(next, copy, &drawn::translated(at));
+        copy
+    };
+    let beside = stand([0.0, 0.2, 0.0]);
+    let tools = [0.0, 1.0, 2.0].map(|at| stand([STEP * at, 0.0, 0.0]));
+    let entries = vec![all(across), one(beside)];
+    let (mut doc, list) = listing(&doc, Bodies::Spelled(entries));
+    let mut first = None;
+    for _ in 0..copies {
+        let (next, copy) = common::inserted(&doc, common::world_place(list.into()), tol);
+        doc = next;
+        first.get_or_insert(copy);
+    }
+    let copy = first.expect("a copy");
+    (doc, [across, list, beside, copy], tools)
+}
+
+/// **A family used up in a group comes back**, beside another body of the
+/// group: by unions that are deleted, back into the group's list; and by
+/// hand, as what a person adds. Red if the button is greyed.
+#[test]
+fn a_family_used_up_in_a_group_comes_back() {
+    let (doc, [across, list, _, copy], tools) = grouped(1);
+    for by_hand in [false, true] {
+        let mut session = making(&doc, copy.into());
+        let whole = 3.0 * volume(A) + volume(D);
+        assert!(near(product_volume(&session, "the premise"), whole));
+        if by_hand {
+            for at in 0..3 {
+                let body = Some(at);
+                let take = SessionOp::TakeFromProduct { node: across, body };
+                lands(&mut session, take, "by hand");
+            }
+        } else {
+            let made = [0usize, 1, 2].map(|at| {
+                let picks = vec![member(across, at as i64), tools[at].into()];
+                let press = combine(&session, BooleanSpec::Union(picks));
+                let made = session_insert(&mut session, press);
+                session.pump();
+                made
+            });
+            for node in made {
+                lands(&mut session, SessionOp::DeleteNode { node }, "deleted");
+            }
+        }
+        assert!(near(product_volume(&session, "used up"), volume(D)));
+        let entries = viewer::lists::entries(session.committed_doc(), list);
+        assert_eq!(entries.len(), if by_hand { 1 } else { 2 }, "{by_hand}");
+        let used_up = session.committed_doc().clone();
+        for (body, count) in [(Some(1), 1.0), (None, 3.0)] {
+            let mut session = common::inline_without_door(used_up.clone(), Tol::witness());
+            session.pump();
+            let label = add_label(&mut session, across, body);
+            assert_eq!(label.contains("[1]"), body.is_some(), "{label}");
+            let add = SessionOp::AddToProduct { node: across, body };
+            lands(&mut session, add, "added back");
+            let shown = product_volume(&session, "added back");
+            let want = count * volume(A) + volume(D);
+            assert!(near(shown, want), "{by_hand} {body:?}: {shown}");
+            let want: Vec<u32> = body.map_or(vec![0, 1, 2], |at| vec![at]);
+            assert_eq!(members_in(&session, across, 3), want, "{by_hand}");
+        }
+    }
+}
+
+/// **A name held on a piece of a group holds that member alone**: a shell of
+/// the group's copy, open at a face of member 2, keeps member 2 in, and
+/// member 1 goes. In a group the world holds twice, the button says that it
+/// goes from both. Red if a name on one member stops another, or if the
+/// named one goes.
+#[test]
+fn a_name_on_one_member_of_a_group_holds_no_other() {
+    let tol = Tol::witness();
+    let (doc, [across, _, _, copy], _) = grouped(2);
+    let session = making(&doc, copy.into());
+    let ev = session.evaluation().expect("landed");
+    let open = pncad::select::all_faces(ev, copy)
+        .into_iter()
+        .find(|name| {
+            viewer::group::body_picked(&doc, copy, Some(0), Some(name)) == (across, Some(2))
+        })
+        .expect("a face of member 2");
+    let shell = Node::shell(BodyRead::plain(copy), len(0.001), vec![open]);
+    let doc = common::inserted(session.committed_doc(), shell, tol).0;
+    let mut session = making(&doc, copy.into());
+    let take = |body| SessionOp::TakeFromProduct {
+        node: across,
+        body: Some(body),
+    };
+    let var = doc.output(across, 0).expect("a family");
+    let label = viewer::group::take_out_label(session.committed_doc(), var, Some(1));
+    assert!(label.contains("[1]") && label.contains(", in "), "{label}");
+    let held = session.perform(take(2)).refusal;
+    assert!(matches!(held, Some(Refusal::PieceRead { .. })), "{held:?}");
+    lands(&mut session, take(1), "no name is on it");
+    assert_eq!(members_in(&session, across, 3), [0, 2]);
+}
+
+/// **A half of one member of a group is picked and taken as that half**: a
+/// family split member by member, both halves listed. Red if a pick answers
+/// the member for its half, or if the other half goes along.
+#[test]
+fn a_half_of_a_member_in_a_group_is_taken_alone() {
+    let tol = Tol::witness();
+    let (doc, [across, _, beside, _], _) = grouped(1);
+    let mut session = common::inline_without_door(doc, tol);
+    session.pump();
+    let plane = common::cut_across(&session, beside, A[2] / 2.0);
+    let split = SessionOp::EachMember(EachMember::Split {
+        target: across.into(),
+        plane,
+    });
+    let halves = session_insert(&mut session, split);
+    session.pump();
+    let entries = [0, 1].map(|port| all(Operand::output(halves, port)));
+    let (doc, list) = listing(session.committed_doc(), Bodies::Spelled(entries.to_vec()));
+    let (doc, copy) = common::inserted(&doc, common::world_place(list.into()), tol);
+    let mut session = making(&doc, copy.into());
+    let ev = session.evaluation().expect("landed");
+    let picked: BTreeSet<_> = pncad::select::all_faces(ev, copy)
+        .into_iter()
+        .map(|name| viewer::group::body_picked(&doc, copy, Some(0), Some(&name)))
+        .collect();
+    let every: BTreeSet<_> = (0..6).map(|body| (halves, Some(body))).collect();
+    assert_eq!(picked, every, "each half of each member");
+    let shown = |session: &DocSession| -> Vec<u32> {
+        let doc = session.committed_doc();
+        let held = |body: &u32| {
+            let port = u32::from(body % 2 == 1);
+            let var = doc.output(halves, u8::try_from(port).expect("small"));
+            in_product(doc, var.expect("a half"), Some(*body))
+        };
+        (0..6).filter(held).collect()
+    };
+    let body = Some(3);
+    let whole = product_volume(&session, "whole");
+    let take = SessionOp::TakeFromProduct { node: halves, body };
+    lands(&mut session, take, "a half");
+    assert_eq!(shown(&session), [0, 1, 2, 4, 5]);
+    let less = product_volume(&session, "less a half");
+    assert!(near(whole - less, volume(A) / 2.0), "{whole} to {less}");
+    let add = SessionOp::AddToProduct { node: halves, body };
+    lands(&mut session, add, "the half again");
+    assert_eq!(shown(&session), [0, 1, 2, 3, 4, 5]);
+}
+
+/// **An entry that reads another member in each of its reader's own is no
+/// one member's to leave**: a list in the family's binder reads the family at
+/// its own index, so it names all three. Red if it goes with one of them.
+#[test]
+fn a_read_that_names_several_members_stays() {
+    let tol = Tol::witness();
+    let stage = stage();
+    let var = stage.doc.output(stage.family, 0).expect("the family");
+    let binder = stage.doc.yielding(var).expect("a binder yields it");
+    let own = stage.doc.binder_indices(binder).into_iter();
+    let own = own.map(|index| Formula::var(index, pncad::prelude::Dimension::Count));
+    let read = BodyRead::indexed(Operand::Var(var), own.collect::<Vec<_>>());
+    let members = Bodies::Spelled(vec![Spell::One(read), one(stage.beside)]);
+    let (doc, list) = common::inserted(&stage.doc, Node::Assemble { members }, tol);
+    let entries = viewer::lists::entries(&doc, list);
+    let shown = viewer::lists::shows(&doc, list, &entries[0].reads).expect("a family");
+    assert_eq!(
+        shown.covers.within(3),
+        BTreeSet::from([0, 1, 2]),
+        "the premise"
+    );
+    let left =
+        viewer::lists::without_member(&doc, (list, entries), (1, false), &|held| held == var);
+    assert_eq!(left, None);
+}
+
+/// **Presses at random on one member move that one and no other**: takes and
+/// adds of members, unions of them and deletes, from each way a list shows
+/// the family. The button names the member, undo gives the document back, and
+/// what is saved opens as it was. Red if any press moves another member.
+#[test]
+fn a_press_on_one_member_moves_that_one_alone() {
+    let tol = Tol::witness();
+    let stage = stage();
+    let family = stage.family;
+    let mut pressed = 0;
+    for seed in 0..12u64 {
+        let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+        let mut below = |n: u64| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state >> 20) % n
+        };
+        let lists = [
+            vec![all(family)],
+            vec![one(stage.beside), all(family)],
+            vec![Spell::One(member(family, 2)), one(stage.beside)],
+            vec![one(stage.beside)],
+        ];
+        let entries = lists[usize::try_from(seed % 4).expect("small")].clone();
+        let (doc, list) = listing(&stage.doc, Bodies::Spelled(entries));
+        let mut session = making(&doc, list.into());
+        let mut made: Vec<RecipeNodeId> = Vec::new();
+        for step in 0..6 {
+            let body = Some(u32::try_from(below(3)).expect("small"));
+            let at = body.expect("a member");
+            let was = members_in(&session, family, 3);
+            let before = session.committed_doc().clone();
+            let what = format!("seed {seed}, step {step}, member {at}, of {was:?}");
+            match below(6) {
+                0..=3 => {
+                    let var = before.output(family, 0).expect("a family");
+                    let (op, label) = if was.contains(&at) {
+                        let label = viewer::group::take_out_label(&before, var, body);
+                        (SessionOp::TakeFromProduct { node: family, body }, label)
+                    } else {
+                        let label = add_label(&mut session, family, body);
+                        (SessionOp::AddToProduct { node: family, body }, label)
+                    };
+                    assert!(label.contains(&format!("[{at}]")), "{what}: {label}");
+                    lands(&mut session, op, &what);
+                    let mut want = was.clone();
+                    want.retain(|&other| other != at);
+                    if want.len() == was.len() {
+                        want.push(at);
+                        want.sort_unstable();
+                    }
+                    assert_eq!(members_in(&session, family, 3), want, "{what}");
+                    pressed += 1;
+                }
+                4 => {
+                    let picks = vec![member(family, i64::from(at)), stage.b.into()];
+                    let offer = session.combine_offer(&BooleanSpec::Union(picks)).op;
+                    let Ok(op) = offer else { continue };
+                    made.push(session_insert(&mut session, op));
+                    session.pump();
+                }
+                _ => {
+                    let Some(node) = made.pop() else { continue };
+                    lands(&mut session, SessionOp::DeleteNode { node }, &what);
+                }
+            }
+            let text = pncad::document::save(session.committed_doc(), tol).expect("saves");
+            let opened = pncad::document::load(&text, tol).expect("opens");
+            assert!(opened.bit_eq(session.committed_doc()), "{what}: the file");
+            assert!(session.perform(SessionOp::Undo).refusal.is_none());
+            assert!(session.committed_doc().bit_eq(&before), "{what}: undo");
+            assert!(session.perform(SessionOp::Redo).refusal.is_none());
+            assert!(session.committed_doc().bit_eq(&opened), "{what}: redo");
+            session.pump();
+        }
+    }
+    assert!(pressed > 30, "{pressed} presses");
+}
+
 /// **A member clicked is taken out alone, and added back alone**, however
 /// the product shows its family, and the document reads what it read. Red
 /// if the family goes with the member, if the member is "in the product
@@ -876,9 +1295,7 @@ fn a_member_clicked_leaves_the_product_and_comes_back_alone() {
         let stood = listed(session.committed_doc());
         let more = if with { volume(D) } else { 0.0 };
         let var = session.committed_doc().output(family, 0).expect("a family");
-        let holds = |session: &DocSession, body| {
-            viewer::world::product_holds(session.committed_doc(), var, body)
-        };
+        let holds = |session: &DocSession, body| in_product(session.committed_doc(), var, body);
         let label = viewer::group::take_out_label(session.committed_doc(), var, Some(1));
         assert!(
             label.starts_with("Take ") && label.contains("[1]"),
@@ -916,15 +1333,13 @@ fn a_member_clicked_leaves_the_product_and_comes_back_alone() {
             "{form}: {:?}",
             again.refusal
         );
-        // Each taken out, one after another: a list that shows another
-        // body keeps the family's entry, less them all, and one that would
-        // show none goes.
+        // Each taken out by hand, one after another, the family is out:
+        // its entry goes, whatever else the list shows.
         for body in 0..3 {
             did(&mut session, take(Some(body)), form);
         }
         let left = listed(session.committed_doc());
-        let stays = usize::from(form == "a splice");
-        assert_eq!(left.len(), usize::from(with) + stays, "{form}: {left:?}");
+        assert_eq!(left.len(), usize::from(with), "{form}: {left:?}");
         if with {
             assert!(near(product_volume(&session, form), more), "{form}");
         } else {
@@ -1108,7 +1523,7 @@ fn a_member_of_a_groups_family_is_taken_out_alone() {
     };
     let held = |doc: &_, node, at| {
         let read = Doc::output(doc, node, 0).expect("a family");
-        viewer::group::holds_in_product(doc, read, Some(at))
+        in_product(doc, read, Some(at))
     };
     let left = 3.0 * volume(A);
     let out = Out::Nothing;
@@ -1719,7 +2134,7 @@ fn a_family_added_after_a_member_is_combined_joins_less_it() {
     );
     let made = session_insert(&mut session, press);
     session.pump();
-    for (node, body) in [(family, Some(2)), (made, None)] {
+    for (node, body) in [(family, None), (made, None)] {
         let added = session.perform(SessionOp::AddToProduct { node, body });
         assert!(added.refusal.is_none(), "{:?}", added.refusal);
         session.pump();

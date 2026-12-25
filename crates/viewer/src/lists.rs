@@ -331,26 +331,16 @@ pub fn members_shown(
     Some((count, (0..count).filter(shows).collect()))
 }
 
-/// **Whether `entries`, those of `list`, show the body asked of**: body
-/// `body` of what `var` reads, for a family its member there, or any
-/// member where it is asked of whole.
-pub fn holds(
-    doc: &Doc<ProfileProgram>,
-    of: (RecipeNodeId, &[Entry]),
-    (var, body): (VarId, Option<u32>),
-    is_it: &dyn Fn(VarId) -> bool,
-) -> bool {
-    of.1.iter().any(|entry| is_it(entry.var()))
-        && members_shown(doc, of, var, is_it).is_none_or(|(_, shown)| match body {
-            Some(body) => member_at(doc, var, body).is_some_and(|at| shown.contains(&at)),
-            None => !shown.is_empty(),
-        })
+/// Whether `var` reads a family, whole or a half of each member.
+pub fn is_a_family(doc: &Doc<ProfileProgram>, var: VarId) -> bool {
+    family_read(doc, var).is_some()
 }
 
 /// **`entries`, those of `list`, with the members `at` of the family `var`
 /// back in**, `is_it` saying which reads are of it: the entry that leaves
 /// one out leaves it out no more, and one that no entry leaves out is an
-/// entry of its own after the rest.
+/// entry of its own after the rest. A key of that family whose value names no
+/// member any more, since the count came down, goes with them.
 pub fn with_members(
     doc: &Doc<ProfileProgram>,
     (list, entries): (RecipeNodeId, Vec<Entry>),
@@ -363,17 +353,17 @@ pub fn with_members(
     for entry in entries {
         let mut written = entry.written;
         if is_it(entry.reads.read().read) {
-            let stays: Vec<bool> = entry
-                .reads
-                .left_out()
-                .iter()
-                .map(|key| {
-                    let member = node
-                        .and_then(|node| crate::world::members_read(doc, list, node, key))
-                        .and_then(|members| members.first().copied());
-                    !member.is_some_and(|member| absent.remove(&member))
-                })
-                .collect();
+            let mut stays = |key: &Vec<VarId>| {
+                let member = node
+                    .and_then(|node| crate::world::members_read(doc, list, node, key))
+                    .and_then(|members| members.first().copied());
+                match member {
+                    Some(member) => !absent.remove(&member),
+                    // Without a value it says nothing, and is left alone.
+                    None => key.iter().any(|&index| doc.count_at(index, None).is_none()),
+                }
+            };
+            let stays: Vec<bool> = entry.reads.left_out().iter().map(&mut stays).collect();
             for entry in [&mut written.kept, &mut written.afresh] {
                 if let Spell::All { less, .. } = entry {
                     let mut stays = stays.iter();
@@ -383,71 +373,81 @@ pub fn with_members(
         }
         out.push(written);
     }
-    let values = node.and_then(|node| crate::world::members_of(doc, node));
-    for (_, key) in (0u32..)
-        .zip(values.unwrap_or_default())
-        .filter(|(at, _)| absent.contains(at))
-    {
-        let index = key.into_iter().map(Formula::count).collect();
-        out.push(Spell::One(BodyRead::indexed(written_out(doc, var), index)).into());
-    }
+    let absent = absent.into_iter();
+    out.extend(absent.filter_map(|at| member_alone(doc, var, at)));
     out
+}
+
+/// The entry that reads member `at` of the family `var` and no other.
+fn member_alone(doc: &Doc<ProfileProgram>, var: VarId, at: u32) -> Option<Rewritten> {
+    let node = doc.operation_of(doc.through_sources(var).read)?;
+    let key = crate::world::members_of(doc, node)?
+        .into_iter()
+        .nth(usize::try_from(at).ok()?)?;
+    let index = key.into_iter().map(Formula::count).collect();
+    Some(Spell::One(BodyRead::indexed(written_out(doc, var), index)).into())
+}
+
+/// **`entries` with member `at` of the family `var` alone in the place of
+/// each entry that `is_it` answers to**, once: what a list says of a family
+/// that came in for one of its members.
+pub fn with_that_member_alone(
+    doc: &Doc<ProfileProgram>,
+    entries: Vec<Entry>,
+    (var, at): (VarId, u32),
+    is_it: &dyn Fn(VarId) -> bool,
+) -> Vec<Rewritten> {
+    let mut alone = member_alone(doc, var, at);
+    entries
+        .into_iter()
+        .filter_map(|entry| {
+            if is_it(entry.var()) {
+                alone.take()
+            } else {
+                Some(entry.written)
+            }
+        })
+        .collect()
 }
 
 /// **`entries`, those of `list`, without member `at` of the family that
 /// `is_it` answers to**: an entry reading it alone goes, and one that
-/// splices the family in leaves it out, and stays though it then shows
-/// nothing, as [`left`] keeps one that is used up. Empty where the list
-/// would show no body at all, and `None` where no entry shows the member.
+/// splices the family in leaves it out. One that then shows nothing goes
+/// too, unless a feature still reads a member of the family (`used`), whose
+/// result stands for it. `None` where no entry is the member's to leave.
 pub fn without_member(
     doc: &Doc<ProfileProgram>,
     (list, entries): (RecipeNodeId, Vec<Entry>),
-    at: u32,
+    (at, used): (u32, bool),
     is_it: &dyn Fn(VarId) -> bool,
 ) -> Option<Vec<Rewritten>> {
-    let mut found = false;
-    let mut shows_a_body = false;
+    let mut taken = false;
     let mut out = Vec::with_capacity(entries.len());
     for entry in entries {
-        let shown = shows(doc, list, &entry.reads);
-        let bodied = shown.as_ref().is_none_or(|shown| holds_a_body(doc, shown));
-        let shown = shown
-            .filter(|shown| is_it(entry.var()) && shown.piece.is_none())
-            .filter(|shown| {
-                let bodies = bodies_of_member(doc, shown.node, at).into_iter();
-                bodies.into_iter().any(|body| shown.covers.covers(body))
-            });
+        let shown = shows(doc, list, &entry.reads)
+            .filter(|shown| is_it(entry.var()) && shown.piece.is_none());
         let Some(shown) = shown else {
-            shows_a_body |= bodied;
             out.push(entry.written);
             continue;
         };
-        if !entry.reads.is_splice() {
-            // A read that names several, one in each of its reader's own
-            // members, is no one member's to drop.
-            let own = BTreeSet::from_iter(bodies_of_member(doc, shown.node, at));
-            if matches!(&shown.covers, Covers::Only(bodies) if bodies.is_subset(&own)) {
-                found = true;
-            } else {
-                shows_a_body = true;
-                out.push(entry.written);
-            }
+        let count = crate::world::body_count(doc, shown.node).unwrap_or(0);
+        let own = bodies_of_member(doc, shown.node, at);
+        let (its, others): (Vec<u32>, Vec<u32>) =
+            (shown.covers.within(count).into_iter()).partition(|body| own.contains(body));
+        // A read that names several, one in each of its reader's own
+        // members, is no one member's to drop.
+        if its.is_empty() || (!entry.reads.is_splice() && !others.is_empty()) {
+            out.push(entry.written);
             continue;
         }
-        let members = crate::world::members_of(doc, shown.node)?;
-        found = true;
-        shows_a_body |= (0u32..)
-            .take(members.len())
-            .filter(|&other| other != at)
-            .flat_map(|other| bodies_of_member(doc, shown.node, other))
-            .any(|body| shown.covers.covers(body));
-        let key = members.into_iter().nth(usize::try_from(at).ok()?)?;
-        out.push(entry.written.leaving_out(&[key]));
+        taken = true;
+        if entry.reads.is_splice() && (used || !others.is_empty()) {
+            let members = crate::world::members_of(doc, shown.node)?;
+            let key = members.into_iter().nth(usize::try_from(at).ok()?)?;
+            out.push(entry.written.leaving_out(&[key]));
+        }
     }
-    if !shows_a_body {
-        out.clear();
-    }
-    found.then_some(out)
+    taken.then_some(out)
 }
 
 /// **How an operation makes its result of what it reads**, which says

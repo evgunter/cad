@@ -1752,10 +1752,18 @@ said to be added, and alone it has the short label.
 
 **A member of a family goes in and out by itself.** A click on one member
 in the picture is about that member. The control names it, says whether
-the product has it, and takes out or adds that one. The family clicked in
-the graph is about all of it: taking it out takes every member, and adding
-it brings in each member that no feature has used. So a member that a
-deleted combine left outside is one press from being back.
+the product has it, and takes out or adds that one and no other, also where
+the product lists none of its family. The family clicked in the graph is
+about all of it, and its control names the family: taking it out takes
+every member, and adding it brings in each member that no feature has used.
+So a member that a deleted combine left outside is one press from being
+back. An add of a member that a feature still uses says what it will stand
+beside.
+
+**A family that a person takes out a member at a time is out.** Its entry
+goes with the last of them, whatever else the list shows, so a larger count
+adds nothing to the product. While a feature still uses a member, the entry
+stays, since the feature's result stands for that one in the list.
 
 **Bodies mated together in one space enter another together, as one body
 placed once.** Their mates already say how they stand against each
