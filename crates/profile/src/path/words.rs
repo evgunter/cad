@@ -97,6 +97,7 @@ impl Verb {
             Self::Turn => "turn by",
             Self::Line => "line of length",
             Self::LineTo => "line to",
+            Self::LineToCoordinate => "line to coordinate",
             Self::ArcTo => "arc",
             Self::EllipseTo => "ellipse arc to",
             Self::ArcOnto => "arc onto",
@@ -135,7 +136,8 @@ impl Verb {
         struct Noun(Verb);
         impl fmt::Display for Noun {
             fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                // The seam's close is spelled with its target, `to(Start)`.
+                // A step that its target tells apart is spelled with it:
+                // the seam's close, `to(Start)`.
                 let spelled = self.0.to_string();
                 let name = spelled.split('(').next().unwrap_or(&spelled);
                 write!(f, "{} (`{name}`)", Quoted(self.0.phrase()))
@@ -378,6 +380,7 @@ impl Close {
             | Verb::Cusp
             | Verb::Turn
             | Verb::Line
+            | Verb::LineToCoordinate
             | Verb::Fillet
             | Verb::FarEndTo
             | Verb::Circle

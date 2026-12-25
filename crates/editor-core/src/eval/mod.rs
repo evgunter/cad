@@ -9909,10 +9909,13 @@ mod tag {
         /// The word before one payload token inside a resolved step: a
         /// continuous argument's f64 bits under `FLOAT`, a structural
         /// count under `COUNT` — (tag, payload) throughout, so
-        /// structure can never alias float data.
+        /// structure can never alias float data. Which coordinate a leg's
+        /// end keeps is a word alone, before the coordinate's own `FLOAT`.
         step {
             FLOAT = 2,
             COUNT = 3,
+            COORDINATE_X = 4,
+            COORDINATE_Y = 5,
         }
         /// A step's target, where a verb carries one: the entry
         /// vertex, an authored point (followed by its coordinates), or
@@ -10905,6 +10908,7 @@ fn verb_tag(verb: profile::Verb) -> u8 {
         V::Turn => 15,
         V::Line => 16,
         V::LineTo => 17,
+        V::LineToCoordinate => 47,
         V::ArcTo => 18,
         V::EllipseTo => 45,
         V::ArcOnto => 43,
@@ -11101,6 +11105,13 @@ fn feed_step(h: &mut KeyHasher, step: &profile::Step<f64>) {
         Step::Turn(delta) => f(h, *delta),
         Step::Line(len) => f(h, *len),
         Step::LineTo(t) | Step::ArcOnto(t) => target(h, t),
+        Step::LineToCoordinate { axis, at } => {
+            h.write_tag(match axis {
+                profile::CoordinateAxis::X => tag::step::COORDINATE_X,
+                profile::CoordinateAxis::Y => tag::step::COORDINATE_Y,
+            });
+            f(h, *at);
+        }
         Step::ArcTo(data) => spec(h, data),
         Step::EllipseTo {
             c,
@@ -11243,7 +11254,9 @@ fn feed_lane_step<T: ContentBits>(h: &mut KeyHasher, step: &profile::Step<T>) {
     }
     match step {
         Step::At(p) | Step::FarEndTo(p) => pt(h, p),
-        Step::Angle(v) | Step::Turn(v) | Step::Line(v) => f(h, v),
+        Step::Angle(v) | Step::Turn(v) | Step::Line(v) | Step::LineToCoordinate { at: v, .. } => {
+            f(h, v)
+        }
         Step::Toward { dx, dy } => {
             f(h, dx);
             f(h, dy);

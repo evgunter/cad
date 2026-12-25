@@ -221,10 +221,10 @@ number that would cover a label is left out, but the lit step's never is.
   as the end, where the step would no longer have an argument that an
   expression drives. A number written over the expression first frees
   the choice.
-- Some steps are shown as written, because they run against a trace or a
-  written coordinate. The editor cannot test such a step by itself. So a
-  move of it, or of a row after it, is let through, and the profile fails
-  at that step if the move is wrong. A move before it is greyed only where
+- Some steps are shown as written, because they run against a trace. The
+  editor cannot test such a step by itself. So a move of it, or of a row
+  after it, is let through, and the profile fails at that step if the move
+  is wrong. A move before it is greyed only where
   the path is certain to build less. One that is let through can still
   break the path: at the written step or after it, where a later step
   decides, where the path had already stopped, or at the last row before

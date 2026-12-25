@@ -1121,9 +1121,9 @@ impl StepsEdit {
             .collect()
     }
 
-    /// **Whether a held step lowers against the pen** — reads a
-    /// trace, or runs to a written coordinate along its heading — so
-    /// that only an evaluation draws the held program.
+    /// **Whether a held step lowers against the pen**
+    /// ([`HeldStep::runs_from_the_pen`]), so that only an evaluation
+    /// draws the held program.
     pub(crate) fn runs_from_the_pen(&self) -> bool {
         self.loops.iter().flatten().any(HeldStep::runs_from_the_pen)
     }

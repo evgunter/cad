@@ -77,8 +77,8 @@ use eframe::egui;
 use pncad::document::{Dimension, Frame, RecipeNodeId, StepArg};
 use pncad::geom_core::Point2;
 use pncad::profile::{
-    ArcData, ArcMode, ArcSide, ArcSweep, SpecForms, Step, Target, TargetKind, TipState,
-    arc_specs_at,
+    ArcData, ArcMode, ArcSide, ArcSweep, CoordinateAxis, SpecForms, Step, Target, TargetKind,
+    TipState, arc_specs_at,
 };
 use pncad::quantity::{AngleUnit, LengthUnit, UnitDef};
 
@@ -2966,6 +2966,24 @@ pub(crate) fn winding_picker(ui: &mut egui::Ui, salt: &str, winding: &mut ArcSwe
     });
 }
 
+/// **Which coordinate a leg's end is written by**.
+fn axis_picker(ui: &mut egui::Ui, salt: &str, axis: &mut CoordinateAxis) {
+    let options = [CoordinateAxis::X, CoordinateAxis::Y];
+    let least = widest(ui, options.map(axis_label));
+    combo(ui, ("coordinate_axis", salt), axis_label(*axis), least).show_ui(ui, |ui| {
+        for option in options {
+            ui.selectable_value(axis, option, axis_label(option));
+        }
+    });
+}
+
+fn axis_label(axis: CoordinateAxis) -> &'static str {
+    match axis {
+        CoordinateAxis::X => "until x",
+        CoordinateAxis::Y => "until y",
+    }
+}
+
 /// **One arc leg's spec**: which of the kernel's modes, then that
 /// mode's own fields.
 ///
@@ -3201,6 +3219,14 @@ pub(crate) fn path_step_fields(
             number_arg(ui, args, row, StepArg::DirY, "dy", dy);
         }
         Step::Line(length) => number_arg(ui, args, row, StepArg::Length, "length", length),
+        Step::LineToCoordinate { axis, at } => {
+            axis_picker(ui, salt, axis);
+            let (arg, label) = match axis {
+                CoordinateAxis::X => (StepArg::TargetX, "x"),
+                CoordinateAxis::Y => (StepArg::TargetY, "y"),
+            };
+            number_arg(ui, args, row, arg, label, at);
+        }
         Step::Fillet { radius } => number_arg(ui, args, row, StepArg::Radius, "fillet r", radius),
         Step::LineTo(target) | Step::ArcOnto(target) => {
             target_fields(ui, salt, (args, row, false), None, target);

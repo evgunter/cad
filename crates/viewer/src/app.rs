@@ -23429,13 +23429,13 @@ mod properties_pane_tests {
     /// along it.
     mod trace_tool {
         use pncad::document::{
-            DrawnOn, LoopProgram, Node, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId,
-            SlotId, StepArg, TraceCrossing, TracePassage, TraceSense, TraceStepFault,
+            DrawnOn, LoopProgram, Node, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget,
+            RecipeNodeId, SlotId, StepArg, TraceCrossing, TracePassage, TraceSense, TraceStepFault,
         };
         use pncad::geom::SurfaceKind;
         use pncad::geom_core::Point2;
         use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
-        use pncad::profile::{Step, Target};
+        use pncad::profile::{ArcSweep, Step, Target};
         use pncad::select::{all_faces, all_vertices, vertex_position};
 
         use super::Driven;
@@ -23553,6 +23553,48 @@ mod properties_pane_tests {
             pane.click("against");
             pane.quiet();
             pane
+        }
+
+        /// **A drawn profile open in the editor, with a row that it shows
+        /// as written and that holds a slot**: on the cylinder's end cap,
+        /// tracing its wall, a corner outside the axis, a leg to the axis,
+        /// an arc about a written centre until it leaves the wall (row 2,
+        /// which only an evaluation lowers), then a leg to a point (row 3,
+        /// a plain one) and home.
+        pub(super) fn a_row_shown_as_written() -> Driven {
+            let (session, _, on) = cylinder(0.0);
+            let [wall, cap] = wall_and_cap(&session, on, HEIGHT);
+            let point = |x, y| ProgramStep::LineTo(ProgramTarget::Point([len(x), len(y)]));
+            let chain = pncad::trace::Chain::at(len(-0.2), len(-0.2)).then_steps([
+                point(0.0, 0.0),
+                ProgramStep::ArcTo(ProgramArcData::Center {
+                    c: [len(RADIUS), len(0.0)],
+                    winding: ArcSweep::Cw,
+                    target: ProgramTarget::OnTrace {
+                        face: 0,
+                        crossing: TraceCrossing::first(TracePassage::Leave),
+                    },
+                }),
+                point(0.6, -0.1),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ]);
+            let op = SessionOp::DrawOnFace {
+                face: cap,
+                traced: vec![wall],
+                chains: vec![chain],
+            };
+            let mut driven = Driven::with_seams(vec![op], |app| app.session = session);
+            driven.settle();
+            driven.quiet();
+            let (profile, _) = added(&driven);
+            let (_, ev) = driven.app.session.landed_pair().expect("landed");
+            assert!(
+                ev.node_error(profile).is_none(),
+                "the profile builds: {:?}",
+                ev.node_error(profile).map(|e| e.kind.to_string())
+            );
+            assert_eq!(driven.app.session.selection(), &Selection::Node(profile));
+            driven
         }
 
         /// The profile the form added: the document's last drawn one.
@@ -28452,40 +28494,15 @@ mod properties_pane_tests {
     }
 
     /// **A row shown as written that holds a slot serves that slot's
-    /// doors, as a plain row does.** The profile runs `start at`, a
-    /// heading, `line to` the point along it whose x is 10 mm (`at_x`,
-    /// a step the editor holds as written: it lowers against the pen),
-    /// then three legs. From row 2's handle menu, each door opens what it
+    /// doors, as a plain row does.** Row 2 of the profile
+    /// ([`trace_tool::a_row_shown_as_written`]) is an arc about a written
+    /// centre onto a trace. From its handle menu, each door opens what it
     /// opens on a plain row: `range…` its prover line and its stop,
     /// `name…` the Name field and its cancel, and `unit` the units its
     /// value can be written in. Row 3, a plain leg, is the control.
     #[test]
     fn a_row_shown_as_written_offers_the_doors_of_its_slot() {
-        use pncad::document::{Dimension, Formula, LoopProgram, ProgramStep, ProgramTarget};
-        let len = |v: f64| Formula::literal(v, Dimension::Length).expect("finite");
-        let chain = LoopProgram::Chain(vec![
-            ProgramStep::At([len(0.0), len(0.0)]),
-            ProgramStep::Angle(Formula::literal(0.0, Dimension::Angle).expect("finite")),
-            ProgramStep::LineTo(ProgramTarget::AtX(len(0.01))),
-            ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.01)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(0.01)])),
-            ProgramStep::LineTo(ProgramTarget::Start),
-        ]);
-        let fresh = || {
-            let (mut driven, profile) = with_profile_added(vec![
-                SessionOp::DeleteNode { node: placement() },
-                SessionOp::DeleteNode { node: extrude() },
-                SessionOp::DeleteNode {
-                    node: startup_node(0),
-                },
-                SessionOp::AddProfile {
-                    loops: vec![chain.clone()],
-                },
-            ]);
-            driven.quiet();
-            assert_eq!(driven.app.session.selection(), &Selection::Node(profile));
-            driven
-        };
+        let fresh = trace_tool::a_row_shown_as_written;
         let runs = |painted: Vec<(String, egui::Rect)>| -> Vec<String> {
             painted.into_iter().map(|(run, _)| run).collect()
         };
@@ -28522,13 +28539,13 @@ mod properties_pane_tests {
         assert!(
             written_shown
                 .iter()
-                .any(|run| run.contains("line to") && run.contains("x")),
+                .any(|run| run.contains("arc to") && run.contains("traced face")),
             "premise: row 2 is shown as written: {written_shown:?}"
         );
-        for nth in [3, 2] {
+        for (nth, first) in [(3, "target x"), (2, "centre x")] {
             let range = through(nth, &[crate::widgets::RANGE_DOOR]);
             assert!(
-                range.iter().any(|run| run.contains("target x")),
+                range.iter().any(|run| run.contains(first)),
                 "row {nth}'s range… opens its prover line: {range:?}"
             );
             let name = through(nth, &[crate::widgets::NAME_DOOR]);
@@ -28594,38 +28611,14 @@ mod properties_pane_tests {
     /// **delta-5 review (claim 2): each door a row shown as written
     /// offers opens, as it does on a plain row.** The profile of
     /// [`a_row_shown_as_written_offers_the_doors_of_its_slot`]: row 2 is
-    /// `line to` the point at x = 10 mm (shown as written), row 3 a
-    /// plain leg. On each, the handle menu's `range…` and `name…` are
+    /// an arc onto a trace (shown as written), row 3 a plain leg. On each, the handle menu's `range…` and `name…` are
     /// clicked, and what the pane paints afterwards is compared with
     /// what it painted before: the plain row's door opens something
     /// (new runs), and so must the written row's. Red where the written
     /// row's door is offered and clicked yet nothing opens.
     #[test]
     fn reviewer5_each_door_of_a_row_shown_as_written_opens_as_a_plain_rows_does() {
-        use pncad::document::{Dimension, Formula, LoopProgram, ProgramStep, ProgramTarget};
-        let len = |v: f64| Formula::literal(v, Dimension::Length).expect("finite");
-        let chain = LoopProgram::Chain(vec![
-            ProgramStep::At([len(0.0), len(0.0)]),
-            ProgramStep::Angle(Formula::literal(0.0, Dimension::Angle).expect("finite")),
-            ProgramStep::LineTo(ProgramTarget::AtX(len(0.01))),
-            ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.01)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(0.01)])),
-            ProgramStep::LineTo(ProgramTarget::Start),
-        ]);
-        let fresh = || {
-            let (mut driven, _) = with_profile_added(vec![
-                SessionOp::DeleteNode { node: placement() },
-                SessionOp::DeleteNode { node: extrude() },
-                SessionOp::DeleteNode {
-                    node: startup_node(0),
-                },
-                SessionOp::AddProfile {
-                    loops: vec![chain.clone()],
-                },
-            ]);
-            driven.quiet();
-            driven
-        };
+        let fresh = trace_tool::a_row_shown_as_written;
         let runs = |painted: Vec<(String, egui::Rect)>| -> Vec<String> {
             painted.into_iter().map(|(run, _)| run).collect()
         };

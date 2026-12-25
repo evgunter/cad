@@ -443,8 +443,8 @@ fn a_free_profile_runs_to_a_written_coordinate() {
         "and at y = 1, along (1, 1)",
     );
 
-    // Outside an evaluation nothing replays the prefix the leg runs
-    // from: a form previewing the loop refuses it, typed.
+    // It reads no prefix either, so a form previewing the loop outside an
+    // evaluation reads the leg as the evaluation does.
     let written = vec![LoopProgram::Chain(vec![
         ProgramStep::At(len2([0.0, 0.0])),
         ProgramStep::Toward {
@@ -454,14 +454,19 @@ fn a_free_profile_runs_to_a_written_coordinate() {
         ProgramStep::LineTo(ProgramTarget::AtX(len(1.0))),
         ProgramStep::LineTo(ProgramTarget::Start),
     ])];
-    match editor_core::resolve_written_loops(&written, Tol::witness()) {
-        Err(editor_core::WrittenLoopFault::Trace(refusal)) => assert_eq!(
-            (refusal.step, &refusal.fault),
-            (2, &TraceStepFault::Unevaluated),
-            "{refusal}"
+    let loops = editor_core::resolve_written_loops(&written, Tol::witness())
+        .expect("a preview reads the leg");
+    assert!(
+        matches!(
+            loops[0][2],
+            profile::Step::LineToCoordinate {
+                axis: profile::CoordinateAxis::X,
+                at: 1.0,
+            }
         ),
-        other => panic!("a preview refuses the leg: {other:?}"),
-    }
+        "{:?}",
+        loops[0][2]
+    );
 }
 
 /// **A nearly level leg runs to a written height**, and ends where the
@@ -796,6 +801,55 @@ fn a_cone_drawn_on_a_sphere_runs_tangent_to_it_along_its_rim() {
     );
 }
 
+/// **A leg that does not reach its written coordinate is refused by the
+/// profile's own replay, at its step**, in a traced profile as in any
+/// other.
+#[test]
+fn a_leg_that_misses_its_coordinate_refuses_at_its_step() {
+    use profile::PathErrorKind as K;
+    let tol = Tol::witness();
+    let mid = tol.eps() * (1.0 + tol.k()) / 2.0;
+    let sine = (REACH - mid) / geom_core::tolerance::SESSION_BOX_DIAGONAL;
+    let edge = sine / (1.0 - sine * sine).sqrt();
+    let x = || ProgramTarget::AtX(len(REACH));
+    for (what, lean, target, kind) in [
+        ("level with it", 0.0, x(), K::CoordinateUnreached),
+        ("a few eps toward it", mid, x(), K::CoordinateUnreached),
+        ("away from it", -1.0, x(), K::CoordinateUnreached),
+        ("toward it at the box's reach", edge, x(), K::Escalated),
+        (
+            "on it already",
+            0.0,
+            ProgramTarget::AtY(len(BACK)),
+            K::CoordinateAtDeparture,
+        ),
+    ] {
+        let steps = vec![
+            ProgramStep::At(len2([0.0, BACK])),
+            ProgramStep::Toward {
+                dx: scl(lean),
+                dy: scl(1.0),
+            },
+            ProgramStep::LineTo(target),
+            ProgramStep::LineTo(ProgramTarget::Point(len2([REACH, BACK]))),
+            ProgramStep::LineTo(ProgramTarget::Start),
+        ];
+        let scene = traced_boss(RADIUS, None, steps);
+        let ev = eval(&scene.doc);
+        let Some(NodeErrorKind::ProfileReplay {
+            loop_: 0, error, ..
+        }) = ev.node_error(scene.footprint).map(|e| &e.kind)
+        else {
+            panic!("{what}: {:?}", ev.node_error(scene.footprint))
+        };
+        assert_eq!(error.step(), 2, "{what}: {error}");
+        assert!(
+            matches!(&error.kind, profile::ReplayErrorKind::Path(e) if e.kind() == kind),
+            "{what}: {error}"
+        );
+    }
+}
+
 /// **Each refusal names its step and its face**, at the scalar that
 /// decides it.
 #[test]
@@ -843,28 +897,6 @@ fn a_step_reading_a_trace_refuses_typed() {
                 crossing: TraceCrossing::first(TracePassage::Enter),
                 found: 0,
             },
-        ),
-        (
-            "a coordinate the heading never reaches",
-            closing(vec![
-                at(),
-                toward(0.0, 1.0),
-                ProgramStep::LineTo(ProgramTarget::AtX(len(REACH))),
-            ]),
-            2,
-            None,
-            F::Unreached,
-        ),
-        (
-            "a coordinate the pen already stands on",
-            closing(vec![
-                at(),
-                toward(0.0, 1.0),
-                ProgramStep::LineTo(ProgramTarget::AtY(len(BACK))),
-            ]),
-            2,
-            None,
-            F::OnCoordinate,
         ),
         (
             "a line grazing the cylinder",
@@ -1064,14 +1096,6 @@ fn the_carrier_and_the_band_refuse_typed() {
             crossing: TraceCrossing::first(TracePassage::Leave),
         })
     };
-    let home = |mut steps: Vec<ProgramStep<Formula>>| {
-        steps.extend([
-            ProgramStep::LineTo(ProgramTarget::Point(len2([REACH, BACK]))),
-            ProgramStep::LineTo(ProgramTarget::Start),
-        ]);
-        steps
-    };
-
     // On the carrier: the frame stands in the base's plane, so a piece
     // in it lies on the base; the top, parallel and off it, has no trace.
     let (doc, cylinder) = cylinder(RADIUS, None);
@@ -1100,29 +1124,6 @@ fn the_carrier_and_the_band_refuse_typed() {
         ],
         "the base is under the piece, the top off its plane"
     );
-
-    // A heading leaning a few ε toward a line one reach off meets it far
-    // past the box; one that meets it at the box's edge is in the band.
-    let tol = Tol::witness();
-    let mid = tol.eps() * (1.0 + tol.k()) / 2.0;
-    let run_across = |lean: f64| {
-        let scene = traced_boss(
-            RADIUS,
-            None,
-            home(vec![
-                ProgramStep::At(len2([0.0, BACK])),
-                toward(lean, 1.0),
-                ProgramStep::LineTo(ProgramTarget::AtX(len(REACH))),
-            ]),
-        );
-        let refusal = trace_refusal(&eval(&scene.doc), scene.footprint);
-        assert_eq!((refusal.step, refusal.face), (2, None), "{refusal}");
-        refusal.fault
-    };
-    assert_eq!(run_across(mid), TraceStepFault::Unreached);
-    let sine = (REACH - mid) / geom_core::tolerance::SESSION_BOX_DIAGONAL;
-    let edge = run_across(sine / (1.0 - sine * sine).sqrt());
-    assert!(matches!(edge, TraceStepFault::ReachUndecided(_)), "{edge}");
 
     // No closed form: a loft twisted a half radian has spline walls.
     let doc = ProfileDoc::empty_derived("s6c_twisted", Tol::witness());

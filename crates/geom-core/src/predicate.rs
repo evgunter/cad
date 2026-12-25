@@ -1110,6 +1110,15 @@ impl<T: crate::real::Real> Lever<T> {
         Self(T::from_f64(crate::tolerance::SESSION_BOX_EXTENT))
     }
 
+    /// **The session box's diagonal**
+    /// ([`crate::tolerance::SESSION_BOX_DIAGONAL`]): the farthest apart two
+    /// points of the box stand, whatever frame they are read in. The arm of
+    /// a tilt whose verdict is used between two such points.
+    #[must_use]
+    pub fn session_box_diagonal() -> Self {
+        Self(T::from_f64(crate::tolerance::SESSION_BOX_DIAGONAL))
+    }
+
     /// **The session box's far distance from `at`**: the box's corners
     /// stand `√3` of its half side from the world's origin, and `at` its own
     /// distance from there, so no point of the box is farther from it than

@@ -115,6 +115,31 @@ fn verb_tags_are_structure() {
     assert_ne!(key_of(&a), key_of(&b));
 }
 
+/// **The written coordinate and its axis are both in the key**: a leg's
+/// end keeps the number, so two outlines whose every other argument
+/// agrees, and that differ in it by one bit or in which coordinate it is,
+/// are two outlines.
+#[test]
+fn a_written_coordinate_and_its_axis_key_the_profile() {
+    let one = 1.0_f64;
+    let to = |target| {
+        doc_with(vec![LoopProgram::Chain(vec![
+            ProgramStep::At(len2([0.0, 0.0])),
+            ProgramStep::Toward {
+                dx: scl(1.0),
+                dy: scl(1.0),
+            },
+            ProgramStep::LineTo(target),
+            ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, -1.0]))),
+            ProgramStep::LineTo(ProgramTarget::Start),
+        ])])
+    };
+    let x = key_of(&to(ProgramTarget::AtX(len(one))));
+    assert_eq!(x, key_of(&to(ProgramTarget::AtX(len(one)))), "one document");
+    assert_ne!(x, key_of(&to(ProgramTarget::AtX(len(one.next_up())))));
+    assert_ne!(x, key_of(&to(ProgramTarget::AtY(len(one)))));
+}
+
 /// The resolved-value convention, and **the one place it no longer
 /// holds** (SEAT-7, key format v5).
 ///

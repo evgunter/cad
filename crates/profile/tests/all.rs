@@ -172,6 +172,8 @@ mod interval_lane;
 mod junction_turn_lever;
 #[path = "lift_census.rs"]
 mod lift_census;
+#[path = "line_to_a_coordinate.rs"]
+mod line_to_a_coordinate;
 #[path = "line_to_along_a_heading.rs"]
 mod line_to_along_a_heading;
 #[path = "onarc_probe.rs"]

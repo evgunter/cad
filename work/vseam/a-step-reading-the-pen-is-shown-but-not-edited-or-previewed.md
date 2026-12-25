@@ -14,15 +14,14 @@ Found by the lane that made the profile editor hold the authored
 program (`the-profile-editor-holds-kernel-steps-not-the-authored-program`).
 
 A step that lowers against the pen — `line_to` a trace's crossing
-(`ProgramTarget::OnTrace`), `along_trace`, or a run to a written
-coordinate (`ProgramTarget::AtX`/`AtY`) — has no view at plain
+(`ProgramTarget::OnTrace`) or `along_trace` — has no view at plain
 numbers outside an evaluation: `sketch::HeldStep::step` resolves
 through `resolve_written_loops`, which refuses it
 (`WrittenLoopFault::Trace`, `TraceStepFault::Unevaluated`). So the
 edit door (`pane::profile::edit_door_ui`) shows such a row in words
 (`HeldStep::words`, a `StepRow::Written` row): it can be removed,
-moved or have a step inserted after it, but its arguments (an
-`AtX`'s `x`, a centre beside an `OnTrace` target) have no fields, and
+moved or have a step inserted after it, but its arguments (a
+centre beside an `OnTrace` target) have no fields, and
 the rows after it have no tip state (`step_rows_ui`), so their verb
 and arc pickers grey nothing.
 
