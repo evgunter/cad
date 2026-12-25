@@ -1576,6 +1576,8 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
                 .into_iter()
                 .find(|f| *f != other)
                 .ok_or_else(|| disagrees(at, "a turn's two other faces"))?;
+            // Past that support, at an inward corner, stands
+            // [`past_turn_reach`]'s share.
             if let Some(b) = side(&surface_of(body, wall)?, q) {
                 caps.push((Role::Other, b));
             }
@@ -2066,6 +2068,91 @@ fn circular_reach<T: Decide + Bounds>(
         });
     }
     Ok(stretches)
+}
+
+/// **What two bands take past the vertex of a turn between a band about a
+/// circular rim and another** (module docs): at an inward corner each
+/// band runs on past the other's support to the seam, where neither
+/// link's own reach stands. One reach per band, over the ball about the
+/// vertex that holds both ends of the seam: the shared face's side, no
+/// deeper than the bands end, and outside both bands. None at an outward
+/// corner, where the trims cross on the bands' side of both supports.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question
+fn past_turn_reach<T: Decide + Bounds>(
+    body: &Body<T>,
+    turn: &Turn<T>,
+    here: &[(usize, &Link<T>)],
+) -> Result<Vec<Stretch<T>>, BlendError> {
+    let Some(seam) = turn.meet.seam else {
+        return Ok(Vec::new());
+    };
+    let &[(ca, a), (cb, b)] = here else {
+        return Err(disagrees(
+            EntityId::Vertex(turn.vertex),
+            "a turn's vertex does not end two links",
+        ));
+    };
+    let (shared, others) = (turn.meet.trihedron.shared, turn.meet.trihedron.others);
+    let pv = point_of(body, turn.vertex)?;
+    let (far, start) = (turn.foot, turn.meet.crossing);
+    // The trims' crossing lies past the walls where a point of the third
+    // edge's faces between it and the vertex lies on neither band's side.
+    let inward = [(a, b), (b, a)]
+        .into_iter()
+        .map(|(near, other)| {
+            let (carrier, t0, t1) = carrier_of(body, near.edge())?;
+            let st = station(near, carrier.eval(geom::mid_param(t0, t1)))?;
+            let wall = surface_of(body, other.across(shared))?;
+            let ahead = side(&wall, st.inside()).map(|b| b.at(start));
+            Ok::<_, BlendError>(ahead.is_none_or(|g| certified_hi(g) >= 0.0))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    if !inward.contains(&true) {
+        return Ok(Vec::new());
+    }
+    let reach = (start - pv).norm().max((far - pv).norm());
+    let radius = reach + reach;
+    let shared_surface = surface_of(body, shared)?;
+    let mut kept = vec![
+        (Role::Other, Bound::InsideBall { o: pv, r: radius }),
+        (Role::Other, half_space(turn.foot, seam.down, pv)),
+    ];
+    for l in [a, b] {
+        kept.extend(side(&l.blend.surface, pv).map(|b| (Role::Band, b)));
+    }
+    let mut chains = vec![ca, cb];
+    chains.sort_unstable();
+    chains.dedup();
+    let e = Vec3::new(radius, radius, radius);
+    let mut skip = vec![shared, others[0], others[1]];
+    skip.sort_unstable();
+    let mut bounds = kept.clone();
+    bounds.extend(side(&shared_surface, far).map(|b| (Role::Side(shared), b)));
+    let kept: Vec<Bound<T>> = kept.into_iter().map(|(_, b)| b).collect();
+    Ok([(ca, a), (cb, b)]
+        .into_iter()
+        .map(|(chain, l)| Stretch {
+            bounds: bounds.clone(),
+            core: Vec::new(),
+            lo: pv - e,
+            hi: pv + e,
+            chain,
+            sheet: None,
+            sides: Vec::new(),
+            surface: l.blend.surface.clone(),
+            replaces: [shared, others[0], others[1]]
+                .into_iter()
+                .map(|f| (f, kept.clone()))
+                .collect(),
+            confine: None,
+            chains: chains.clone(),
+            skip: skip.clone(),
+            width: radius,
+            spine: None,
+            strips: Vec::new(),
+        })
+        .collect())
 }
 
 /// **An axis's canonical frame**: the same line through the point of it
@@ -3831,6 +3918,9 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
         .iter()
         .map(|c| c.links().flat_map(|l| [l.face_a, l.face_b]).collect())
         .collect();
+    for t in turns {
+        reaches.extend(past_turn_reach(body, t, &at(t.vertex))?);
+    }
     let sections = section_vertices(body, chains)?;
     for (ci, link) in &all {
         let (carrier, t0, t1) = carrier_of(body, link.edge())?;

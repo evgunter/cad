@@ -352,6 +352,30 @@ impl<T: Decide + Bounds> Seam<T> {
         .ok()
     }
 
+    /// **How the fit's points crowd toward the seam's start**: at the share
+    /// `t` the ball stands at `t(t + δ)/(1 + δ)` of its turn. The crossing's
+    /// height over its foot is a square root, `√(less·more)`, whose nearest
+    /// branch point stands at the ball angle `−β` where the first of the two
+    /// would close. So where the bands nearly come apart, the seam bends
+    /// within a short stretch of its start, and evenly spaced points pass
+    /// over it. In `√(θ + β)` the height is smooth there, and this `δ`
+    /// spaces the points evenly in it. `None` where neither closes. It is
+    /// picked on the `f64` image and moves the carrier within the band alone.
+    fn crowd(&self, r: T, turn: T, end: SeamEnd<T>) -> Option<T> {
+        let mid = geom_core::interval::middle_of::<T>;
+        let (a, b) = (self.crossing(T::zero())?, self.crossing(end.out)?);
+        let (reach, r, turn) = (mid(end.out), mid(r), mid(turn));
+        let beta = [(a.less, b.less), (a.more, b.more)]
+            .into_iter()
+            .map(|(a, b)| (mid(a), mid(b)))
+            .filter(|(a, b)| *a > 0.0 && b > a)
+            .map(|(a, b)| (a / (b - a) * reach / r).min(1.0).asin())
+            .reduce(f64::min)?;
+        let near = beta.sqrt();
+        let delta = 2.0 * near / ((turn + beta).sqrt() - near);
+        delta.is_finite().then(|| T::from_f64(delta))
+    }
+
     /// **The seam's carrier from the shared face to where the bands end**
     /// ([`Self::ends`], one end at a mitre), `None` where none within the
     /// band is found. A chamfer's is its conic ([`Self::conic`]).
@@ -368,19 +392,27 @@ impl<T: Decide + Bounds> Seam<T> {
             return Some(Curve3::Nurbs(std::sync::Arc::new(self.conic(end)?)));
         };
         let quarter = (end.out / r).atan2((r - end.depth) / r);
-        let point = |t: T| {
-            let theta = quarter * t;
+        let crowd = self.crowd(r, quarter, end);
+        let point = |t: T, crowded: bool| {
+            let share = match crowd {
+                Some(crowd) if crowded => t * (t + crowd) / (T::one() + crowd),
+                _ => t,
+            };
+            let theta = quarter * share;
             let (sin, cos) = theta.sin_cos();
             self.over(r * sin) + self.down * (r * (T::one() - cos))
         };
-        for count in SEAM_POINTS {
+        let tries = SEAM_POINTS
+            .into_iter()
+            .flat_map(|count| [(count, false), (count, true)]);
+        for (count, crowded) in tries {
             let knots = geom::curves::fit::uniform_averaged_knots::<T>(count, SEAM_DEGREE).ok()?;
             let last = T::integer(count - 1);
             let params: Vec<T> = (0..count).map(|i| T::integer(i) / last).collect();
             let rows: Vec<Vec<T>> = params
                 .iter()
                 .map(|&t| {
-                    let p = point(t);
+                    let p = point(t, crowded);
                     vec![p.x, p.y, p.z]
                 })
                 .collect();
@@ -397,10 +429,13 @@ impl<T: Decide + Bounds> Seam<T> {
             let fit = NurbsCurve3::new(knots, control, weights).ok()?;
             let close = (1..count).all(|i| {
                 let t = (T::integer(2 * i) - T::one()) / (last * T::from_f64(2.0));
-                geom_core::interval::certified_lo(fit.eval(t).distance(point(t)))
+                geom_core::interval::certified_lo(fit.eval(t).distance(point(t, crowded)))
                     <= SEAM_SHARE * eps
             });
             if close {
+                if std::env::var("HD").is_ok() {
+                    eprintln!("fit {count} {crowded}");
+                }
                 let grades: Vec<f64> = (1..64).map(|k| 0.75_f64.powi(k)).rev().collect();
                 return Some(Curve3::Nurbs(std::sync::Arc::new(
                     fit.refine_knots(&grades).ok()?,
