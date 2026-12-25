@@ -338,10 +338,10 @@ class ValidationFinding:
     a second convention.
 
     A frozen value with no constructor: findings come off a refusal.
-    Two that say the same thing compare equal and hash equal.
+    Two that say the same thing compare equal; it does not hash.
 
     `variant` is which validator arm refused (`unrecorded_contact`,
-    `census_undecidable`, `negative_volume`, …). The other five are
+    `census_undecidable`, `negative_volume`, …). The others are
     that arm's payload and are `None` on an arm that carries none, so
     reading one never raises `AttributeError`:
 
@@ -6985,7 +6985,8 @@ class Evaluation:
         """The coincidences `node` decided from values (D10), in
         decision order, a `⊔`'s census's rows between its members among
         them, each with what the coincidence door decided about it. A
-        node with no value raises as `value` does. The door replays on
+        family answers its members' rows, whatever they yield. A node
+        that did not build raises as `value` does. The door replays on
         the token the run was evaluated with (`evaluate`'s `cancel=`):
         once that token is canceled, whether before the run finished or
         after, it raises `ChecksError` with `variant == "canceled"`, as
