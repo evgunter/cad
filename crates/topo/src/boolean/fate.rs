@@ -49,7 +49,7 @@ use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, LoopBoundary, LoopKey, Vertex
 use crate::euler::{FaceSurface, MefSite};
 use crate::euler_ring::MekrSite;
 use crate::lineage::FaceDivisions;
-use crate::loop_side::side_of_a_loop_the_division_does_not_cross;
+use crate::loop_side::{open_point, side_of_a_loop_the_division_does_not_cross};
 use crate::loop_winding::{LoopWinding, RunClosing, RunMissesEnd, Unwound};
 use crate::rows::FateRead;
 
@@ -1388,16 +1388,18 @@ fn rehome<T: geom_brep::ScalarLanes>(
                         .filter(|o| o.ends.iter().flatten().any(|w| vertices.contains(w)))
                         .map(|o| o.middle),
                 );
-                // Two that disagree refuse, so over a box a middle left open is
-                // one that a member may read on the other side: only a middle
-                // shown in band is passed over beside one that decides
-                // ([`geom_core::ladder::climb_agreeing`]).
+                // Two that disagree refuse, so a middle left open beside one
+                // that decides is passed over only in band ([`open_point`]).
                 let open = |e| CutError::Open(Limit::RingUnplaced, e);
                 let shown = |p| match side(p) {
-                    Rung::InBand(e) if matches!(&e, BooleanError::Escalated { diag, .. } if diag.in_band()) => {
-                        Rung::InBand(e)
+                    Rung::InBand(e) => {
+                        let diag = match &e {
+                            BooleanError::Escalated { diag, .. } => Some(*diag),
+                            _ => None,
+                        };
+                        open_point(diag.as_ref(), e, |e| Err(open(e)))
                     }
-                    Rung::InBand(e) | Rung::Blocked(e) | Rung::Unsettled(e) | Rung::Capped(e) => {
+                    Rung::Blocked(e) | Rung::Unsettled(e) | Rung::Capped(e) => {
                         Rung::Aborts(Err(open(e)))
                     }
                     Rung::Answers(side) => Rung::Answers(side.map_err(CutError::Refused)),

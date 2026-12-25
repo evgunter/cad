@@ -28,6 +28,7 @@
 //! [`VertexPlaced`] both readings climb; [`sided`] is that rung for a
 //! reading that takes no boundary for an answer.
 
+use geom_core::Indeterminate;
 use geom_core::ladder::{self, Aborts, Answering, Climb, Disagree, Refusal, Rung};
 
 use crate::entity::VertexKey;
@@ -186,10 +187,60 @@ pub(crate) fn side_of_a_loop_the_division_does_not_cross<A, E>(
     ladder::climb(Answering::Any, vertices, read)
 }
 
+/// **The rung of a point left open where the points must agree**
+/// ([`ladder::climb_agreeing`]) and two that do not are refused. Over a box
+/// a member could read the point on the other side, so it is passed over
+/// beside one that decides only where `diag` shows it in band, at every
+/// member alike ([`Indeterminate::in_band`]). Any other, one with no margin
+/// among them, ends the reading with `abort(e)`.
+pub(crate) fn open_point<A, E>(
+    diag: Option<&Indeterminate>,
+    e: E,
+    abort: impl FnOnce(E) -> A,
+) -> Rung<A, E> {
+    if diag.is_some_and(Indeterminate::in_band) {
+        Rung::InBand(e)
+    } else {
+        Rung::Aborts(abort(e))
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::panic, clippy::expect_used)]
 mod tests {
     use super::*;
+
+    /// **A point left open over a box ends the reading, though another point
+    /// decides**, and one in band is passed over, at a member and over a box
+    /// that lies in the band. Red where every open point is passed over.
+    #[test]
+    fn an_open_point_is_passed_over_only_in_band() {
+        use crate::ring_path::RingPathRead;
+        use geom_core::k_stats::decide;
+        use geom_core::{Band, Decide, Escalation, Interval, Margin, Tol};
+        let band = Band::linear(Tol::witness()).expect("a band");
+        fn left<T: Decide>(at: T, band: Band) -> Indeterminate {
+            decide(RingPathRead::Lean, Margin::of(at), band)
+                .map_err(Escalation::erased)
+                .expect_err("left open")
+        }
+        let read = |diag: Indeterminate| {
+            let point = |k: usize| match k {
+                0 => open_point(Some(&diag), "open", Err),
+                _ => Rung::Answers(Ok(true)),
+            };
+            match ladder::climb_agreeing(0..2, point, |a, b| a == b) {
+                Ok(Climb::Answered { answer, .. }) => answer,
+                other => panic!("{other:?}"),
+            }
+        };
+        let past = 1.5 * band.zero();
+        let over = |lo, hi| left(Interval::from_bounds(lo, hi), band);
+        assert_eq!(read(left(past, band)), Ok(true), "a member in band");
+        assert_eq!(read(over(past, 1.1 * past)), Ok(true), "a box in band");
+        assert_eq!(read(over(-1.0, 1.0)), Err("open"), "a box about the line");
+        assert_eq!(read(over(past, 1.0)), Err("open"), "a box past the band");
+    }
 
     fn keys(n: usize) -> Vec<VertexKey> {
         let mut arena = slotmap::SlotMap::<VertexKey, ()>::with_key();

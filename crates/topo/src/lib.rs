@@ -1919,6 +1919,8 @@ pub use boolean::{
     sweep_records, sweep_split, sweep_traces, sweep_traces_with_pad, take_carried_minted,
     take_output_stage_points, take_shared_points,
 };
+#[cfg(feature = "sweep-testing")]
+pub use chord_join::ring_readings::{RingReadings, ring_readings_in};
 // The census's idealized/realized pair (its `Candidates`): the
 // vocabulary always, the door on the boolean sweep's terms.
 pub use census::{
