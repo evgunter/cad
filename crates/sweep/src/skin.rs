@@ -328,10 +328,11 @@ pub enum SkinError {
     },
     /// The loft's match does not decide its walls.
     Match(MatchError),
-    /// Two consecutive struts share a point on both sections of a slab,
-    /// so they are one line there and the wall between them has no width.
-    /// The wall opens in another slab, and that is not built: the slab's
-    /// one edge would be both struts.
+    /// Two consecutive struts of the author's list share a point on both
+    /// sections of a slab, one of them part way along a side, so they are
+    /// one edge there. An edge that ends part way along a side is named by
+    /// its strut, and this one would be both. Where both points are
+    /// vertices the vertices name it, and it is built.
     StrutsShareASlab {
         /// The loop, in canonical order (the outer first).
         loop_index: usize,
@@ -1726,7 +1727,7 @@ pub fn loft_geometry<L: SectionLoop>(
     let (validated, _) = validate_loft(sections, places, v_degree, tol)?;
     check_parameters(params, sections.len())?;
     let sides = section_sides(&validated)?;
-    let struts = resolve(&sides, matching, v_degree, tol)?;
+    let struts = resolve(&sides, places, matching, v_degree, tol)?;
     let curves = loft_curves(&cut_sections(&sides, &struts), places)?;
     skin_strips(
         validated,
@@ -2435,7 +2436,7 @@ pub fn loft_parameters<L: SectionLoop>(
 ) -> Result<Vec<f64>, SkinError> {
     let (validated, _) = validate_loft(sections, places, v_degree, tol)?;
     let sides = section_sides(&validated)?;
-    let struts = resolve(&sides, matching, v_degree, tol)?;
+    let struts = resolve(&sides, places, matching, v_degree, tol)?;
     let curves = loft_curves(&cut_sections(&sides, &struts), places)?;
     strip_parameters(&grid_rows(&compatible_strips(&curves)?)?)
 }
@@ -2491,7 +2492,7 @@ pub fn sweep_geometry<L: SectionLoop>(
         .map_err(|e| SkinError::Profile(ProfileRefusal::Invalid(e)))?;
     let stations = on_stations(&validated, &places);
     let sides = station_sides(&validated, places.len())?;
-    let struts = resolve(&sides, &LoftMatch::InOrder, v_degree, tol)?;
+    let struts = resolve(&sides, &places, &LoftMatch::InOrder, v_degree, tol)?;
     let one = cut_sections(&sides[..1], &struts);
     let compat = grid_rows(&compatible_strips(&swept_curves(&one[0], &places)?)?)?;
     // The carry's parameters are its station shares, `i / (stations −

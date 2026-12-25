@@ -329,7 +329,8 @@ fn flat_wall<T: Decide>(struts: &Struts<T>, pinned: &Pinned, slab: usize) -> Res
         let (near, far) = (struts.round(l, slab), struts.round(l, slab + 1));
         let n = near.struts();
         for j in 0..n {
-            let corner = near.is_corner(j) || far.is_corner(j);
+            // One that both give a point is no wall in this slab.
+            let corner = near.is_corner(j) != far.is_corner(j);
             if corner && (pinned.at(l, j, slab) || pinned.at(l, (j + 1) % n, slab)) {
                 return Err(LoftError::CornerRimFlat {
                     loop_index: l,

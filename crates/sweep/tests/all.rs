@@ -412,6 +412,8 @@ mod a_wall_seam_takes_the_column_it_lies_on;
 mod a_wrap_tip_reads_its_full_turn_in_the_boolean;
 #[path = "a_wrap_tip_sits_on_its_faces_chart_singularity.rs"]
 mod a_wrap_tip_sits_on_its_faces_chart_singularity;
+#[path = "a_wrapped_loft_is_the_hull_of_its_sections.rs"]
+mod a_wrapped_loft_is_the_hull_of_its_sections;
 #[path = "an_annular_tube_through_a_plate.rs"]
 mod an_annular_tube_through_a_plate;
 #[path = "an_apex_lying_in_a_partners_face.rs"]

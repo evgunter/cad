@@ -6,7 +6,7 @@ status: dispatched
 opened: 2026-12-22
 priority: P1
 cost: H
-branch: loftmatch/point-rim
+branch: loftmatch/wrap
 ---
 
 

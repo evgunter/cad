@@ -192,7 +192,8 @@ pub struct Lofted<T: topo::AtRestPolicy, B = <T as topo::AtRestPolicy>::Leaf> {
     /// are sections `s` and `s + 1`.
     /// `None` where the segment is pinned at both ends and is the same
     /// curve in both sections of the slab: it has no wall there, and the
-    /// walls beside it share its edge.
+    /// walls beside it share its edge. `None` too where both sections of
+    /// the slab give it one point.
     pub side_faces: Vec<Vec<Vec<Vec<Option<FaceKey>>>>>,
     /// Wall–wall seam edges at the struts, `[loop][strut][slab]`:
     /// `seams[l][j][s]` is strut `j` ([`Self::struts`]) across slab `s` — the `u = 0` boundary iso of segment `j`'s
@@ -201,7 +202,8 @@ pub struct Lofted<T: topo::AtRestPolicy, B = <T as topo::AtRestPolicy>::Leaf> {
     /// interior section's vertex, and the edges of that section's ring
     /// are the rims between adjacent slabs' walls. `None` where the
     /// corner is pinned in the slab: one vertex in both sections, with
-    /// no strut.
+    /// no strut. Where struts pass through the same two points across a
+    /// slab, the last of them has the edge there and the others `None`.
     pub seam_edges: Vec<Vec<Vec<Option<EdgeKey>>>>,
     /// The seams inside a segment, `[loop][segment][joint][slab]`:
     /// `joints[l][j][q][s]` is the seam between segment `j`'s
@@ -1047,8 +1049,8 @@ impl<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>> LoftBuild<'_, T, L> {
             SectionsAtT::Loops(_) | SectionsAtT::Validated(_) => section_sides(&canonical),
         }
         .map_err(LoftError::Skin)?;
-        let struts =
-            resolve(&sides, self.matching, self.v_degree, self.tol).map_err(LoftError::Skin)?;
+        let struts = resolve(&sides, self.places, self.matching, self.v_degree, self.tol)
+            .map_err(LoftError::Skin)?;
         let stretches = cut_sections(&sides, &struts);
         let curves = match self.sections {
             SectionsAtT::Swept(_) => swept_curves(&stretches[0], self.places),
@@ -1634,6 +1636,11 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
             .unwrap_or_else(|| unreachable!("every wall has a first piece"))
     };
 
+    // A wall that both of a slab's sections give a corner is nothing
+    // there: its two struts are one edge, the later one's.
+    let void =
+        |li: usize, q: usize, s: usize| is_corner(li, at(s), q) && is_corner(li, at(s + 1), q);
+
     // ---- Traversals and world points, per section, per loop, per
     // piece ([`segment_pieces`]). ----
     if places.len() < 2
@@ -1787,7 +1794,7 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
                     .take_while(move |&j| far_vertex[j] == last)
             });
             for j in order {
-                if pinned_at(li, j, s) {
+                if pinned_at(li, j, s) || void(li, j, s) {
                     continue;
                 }
                 let ahead =
@@ -1899,7 +1906,8 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
         let n = seams.len();
         for j in 0..n {
             for s in 0..slabs {
-                // A pinned corner has no strut to describe.
+                // A pinned corner has no strut to describe, and neither
+                // has one that is the next strut's edge in this slab.
                 let Some(strut) = seams[j][s] else {
                     continue;
                 };
@@ -1908,7 +1916,10 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
                         "a corner with a strut is not pinned, so the segment it starts has a wall"
                     )
                 };
-                let prev = (j + n - 1) % n;
+                let prev = (1..n)
+                    .map(|back| (j + n - back) % n)
+                    .find(|&q| !void(li, q, s))
+                    .unwrap_or_else(|| unreachable!("a loop has two walls or more in a slab"));
                 let Some(before) = side_faces[li][prev][s] else {
                     unreachable!(
                         "a corner with a strut is not pinned, so the segment that ends there has \
@@ -2306,7 +2317,7 @@ pub(crate) fn f64_body_held_as_points<
     let matching = LoftMatch::InOrder;
     let (canonical, _) = validate_loft(sections, places, v_degree, tol).map_err(LoftError::Skin)?;
     let sides = section_sides(&canonical).map_err(LoftError::Skin)?;
-    let struts = resolve(&sides, &matching, v_degree, tol).map_err(LoftError::Skin)?;
+    let struts = resolve(&sides, places, &matching, v_degree, tol).map_err(LoftError::Skin)?;
     let stretches = cut_sections(&sides, &struts);
     let curves = loft_curves(&stretches, places).map_err(LoftError::Skin)?;
     let (walls, params, pinned) =
@@ -2338,7 +2349,8 @@ pub(crate) fn f64_body_held_as_points<
         .map(geom_core::test_support::fixture::<T>)
         .collect();
     let sides = section_sides(&held).map_err(LoftError::Skin)?;
-    let struts = resolve(&sides, &LoftMatch::InOrder, v_degree, tol).map_err(LoftError::Skin)?;
+    let struts = resolve(&sides, &held_places, &LoftMatch::InOrder, v_degree, tol)
+        .map_err(LoftError::Skin)?;
     let stretches = cut_sections(&sides, &struts);
     assemble(
         &held_places,
