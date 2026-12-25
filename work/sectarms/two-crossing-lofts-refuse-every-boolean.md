@@ -55,14 +55,40 @@ in a scratch build that is not on any branch.
 4. **A crossing on a side of each wall at once refuses**
    `PairTangency::Boundary`: no face of the product isolates it. Two equal
    sketch planes put the walls' bottom rims in one plane, so two lofts drawn
-   on one plane refuse (three poses of three, at 1e-9; what is behind the
-   refusal is not traced), and so does a pipe drilled square through a pipe
-   with their seams in line (at every ε).
+   on one plane refuse (three poses of three, at 1e-9), and so does a pipe
+   drilled square through a pipe with their seams in line (at every ε).
+   What is behind it is below.
 5. **A tube box cut through its own edge.** Two charts that run at one rate
    along the section get boxes with equal pads, so the section leaves each
    box through the edge of two of its faces, and the at-rest certificate
    refuses `TubeNotOneArc`. Seen on the shifted barrel pair at 1.37e-12
-   only.
+   only, among the poses that do not meet at 4.
+
+### Behind stop 4
+
+Stepped past in the scratch build at 1e-9 by handing the meeting to the
+boundary pass as a shared corner is, its cell read by the section's
+direction in the two held coordinates alone (the free ones may turn there:
+on the square drill the section runs level at the seams).
+
+- **The branch's own certificate refuses the end**
+  (`Shortfall::EndOnSides`, `crates/geom-brep/src/ssi/four.rs`): its walk
+  of the end box meets the same root on two sides at once. It needs the
+  same meeting, with the same cell. Unequal pads (stop 5) were stepped past
+  with it, since two upright walls run at one rate.
+- With both past, **the square drill builds** under all three operations
+  and the results add up. **Two lofted cylinders on one plane** build as a
+  union and a subtract at the closed form (7.6619759 against 7.6619755, and
+  4.5832149 against 4.5832147), and the other two pairs as a subtract.
+- **Their intersections, and one union, refuse
+  `CarryRefused { DivisionUnread }`** (`Interior::chords`,
+  `crates/topo/src/boolean/ops.rs`): whether a rim of the shared plane's cap
+  and the section edge laid on it run one path does not read
+  (`census::edges_are_one_path`), so the record of the glued caps is not
+  carried.
+- **The union of cylinders of two heights refuses `RingIslandUnread`**,
+  which is `re-homing-a-ring-on-a-spline-wall-refuses-where-the-new-face-holds-a-rim-edge`
+  by its text (not checked at the site).
 
 At 1e-6 three of those poses refuse in the crossing stage, before any
 section is asked: the tilted cylinder pair (`CurvedSectorSideUnsupported`,
