@@ -202,18 +202,20 @@ const CANCELED_LINE: &str = "canceled — showing an older result";
 const CANCELED_IN_PART_LINE: &str = "canceled — showing what was worked out";
 
 /// What the toolbar says while a run that ran out of its member budget
-/// leaves an older picture on screen (`frame::Progress::Exhausted`),
+/// leaves an older picture on screen, or `in_part` what it had worked out
+/// (`frame::Progress::Exhausted`),
 /// spoken from `doc`.
 fn exhausted_line(
-    session: &crate::session::DocSession,
+    doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
+    in_part: bool,
     out: crate::session::OutOfBudget,
 ) -> String {
-    let shown = if session.shows_newest_in_part() {
+    let shown = if in_part {
         "showing what was worked out"
     } else {
         "showing an older result"
     };
-    format!("{shown}: the run {}", out.said(session.doc()))
+    format!("{shown}: the run {}", out.said(doc))
 }
 
 /// `color` as the toolkit's own colour type.
@@ -3772,7 +3774,9 @@ impl ViewerApp {
                     ui.spinner();
                     ui.ctx().request_repaint();
                 }
-                crate::widgets::message(ui, exhausted_line(&self.session, out));
+                let in_part = self.session.shows_newest_in_part();
+                let doc = self.session.doc();
+                crate::widgets::message(ui, exhausted_line(doc, in_part, out));
             }
             // No Cancel button beside it, and that is the
             // seam's promise showing through the chrome: the
@@ -5444,7 +5448,7 @@ mod tests {
             held: 0,
             budget: pncad::document::DEFAULT_MEMBER_BUDGET,
         };
-        let out_line = crate::app::exhausted_line(&huge, out);
+        let out_line = crate::app::exhausted_line(&huge, false, out);
         let words = [
             "evaluating…",
             "Cancel",
