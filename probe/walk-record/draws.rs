@@ -486,6 +486,7 @@ fn snapped(r: &mut Rng, k: &mut Arc, f: &Face, m: Moves, d: f64) {
         Ok(x) => x.meetings.iter().map(|q| q.place.value()).collect(),
         Err(x) => x.windows.iter().map(|w| 0.5 * (w.window.0 + w.window.1)).chain(x.found.iter().map(|q| q.place.value())).collect(),
     };
+    let mut at = at; at.sort_by(f64::total_cmp);
     if at.is_empty() { return; }
     let t = at[(r.unit() * at.len() as f64) as usize % at.len()];
     let e = band().zero() / k.a;
@@ -530,6 +531,47 @@ fn main() {
                 let (mut k, f, m) = face_draw(&mut r, kind);
                 let h = held(&mut r, k.a.min(k.b.unwrap_or(k.a)));
                 snapped(&mut r, &mut k, &f, m, h.members[2]);
+                if mode == "touch" {
+                    // Whole turns that start at a touch or just beside one, both ends.
+                    let d = h.members[2];
+                    let (c, s) = (arc(&k, m, d), face::<f64>(&f));
+                    if reach_none(&s) { continue }
+                    let dist = |t: f64| geom_brep::curve_face::carrier_distance::distance(&s, c.eval(t)).map_or(0.0, |q| q.0);
+                    let at: Vec<f64> = match geom_brep::curve_face::cross(&Span::new(&c, (-PI, PI)), &s, band()) {
+                        Ok(x) => x.meetings.iter().filter(|_| matches!(x.pose, geom_brep::curve_face::Pose::Tangent(_))).map(|q| q.place.value()).collect(),
+                        Err(x) => x.windows.iter().map(|w| 0.5 * (w.window.0 + w.window.1)).collect(),
+                    };
+                    if at.is_empty() { continue }
+                    let mut t0 = at[(r.unit() * at.len() as f64) as usize % at.len()];
+                    let mut st = 1e-3; for _ in 0..40 { for q in [t0 - st, t0 + st] { if dist(q).abs() < dist(t0).abs() { t0 = q; } } st *= 0.7; }
+                    let e = band().zero() / k.a;
+                    let off = if r.unit() < 0.2 { 0.0 } else { r.log_uniform(0.1, 1e2) * e * if r.unit() < 0.5 { 1.0 } else { -1.0 } };
+                    k.span = (t0 + off, t0 + off + TAU);
+                    let (lo, hi) = h.over;
+                    // The first side the arc is decided on, walking from an end.
+                    let truth = |from: SpanEnd, d: f64| -> &'static str {
+                        let (c, s) = (arc(&k, m, d), face::<f64>(&f));
+                        let mut u = 1e-9f64.max(1e-10 / k.a);
+                        while u < PI { let t = if from == SpanEnd::Start { k.span.0 + u } else { k.span.1 - u };
+                            let v = geom_brep::curve_face::carrier_distance::distance(&s, c.eval(t)).map_or(0.0, |q| q.0);
+                            if v > band().escalate() { return "Above" } if v < -band().escalate() { return "Below" }
+                            u = u * 1.003 + 1e-7; }
+                        "none"
+                    };
+                    for from in [SpanEnd::Start, SpanEnd::Stop] {
+                        let one = leaves(&k, &f, m, from, d); let want = truth(from, d);
+                        let v = if one.0 == "refused" { "refused" } else if one.0 == want || (one.0 == "On" && want == "none") { "right" } else { "WRONG" };
+                        let over = one.1.iter().any(|v| v.contains("WindowAtEnd:Zero"));
+                        note(&mut t_, &format!("touch f64 {from:?} over={over} {v}"), || format!("i={i} kind {kind} a {:e} off/eps {:.2} got {} want {want} least {:e} open {}", k.a, off / e, one.0, dist(t0), one.2.len()));
+                        let b = leaves(&k, &f, m, from, Interval::from_bounds(lo, hi));
+                        if !b.2.is_empty() { note(&mut t_, "touch box open", String::new); continue }
+                        for d in h.members { let one = leaves(&k, &f, m, from, d); let want = truth(from, d);
+                            let over = b.1.iter().any(|v| v.contains("WindowAtEnd:Zero"));
+                            let v = if b.0 == "refused" { "refused" } else if one.0 == b.0 { "as member" } else { "PARTS" };
+                            note(&mut t_, &format!("touch box closed over={over} {v}"), || format!("i={i} kind {kind} {from:?} box {} member {} want {want} {:?} over {:?}", b.0, one.0, one.2, h.over)); }
+                    }
+                    continue;
+                }
                 if mode == "seam" {
                     // f64 alone: a whole turn from a found root; the side just inside each end.
                     let d = h.members[2];
@@ -546,6 +588,33 @@ fn main() {
                         let got = leaves(&k, &f, m, from, d);
                         let want = if true_side > 0.0 { "Above" } else { "Below" };
                         note(&mut t_, &format!("seam {from:?} {} open={}", if got.0 == want { "right" } else if got.0 == "refused" { "refused" } else { "WRONG" }, got.2.len().min(1)), || format!("i={i} kind {kind} got {} want {want} by {true_side:e}", got.0));
+                    }
+                    continue;
+                }
+                if mode == "show" { if ![34515u64, 38179].contains(&i) { continue }
+                    let (c, s) = (arc(&k, m, h.members[2]), face::<f64>(&f));
+                    println!("i={i} a {} f.r {:e} span {:?}", k.a, f.r, k.span);
+                    for q in [1e-11, 1e-10, 3e-10, 1e-9, 3e-9, 1e-8, 1e-7] { println!("   stop-{q:e}: {:e}", geom_brep::curve_face::carrier_distance::distance(&s, c.eval(k.span.1 - q)).map_or(0.0, |q| q.0)); }
+                    continue; }
+                if mode == "judge" {
+                    if reach_none(&face::<f64>(&f)) { continue }
+                    let d = h.members[2];
+                    let (c, s) = (arc(&k, m, d), face::<f64>(&f));
+                    let dist = |t: f64| geom_brep::curve_face::carrier_distance::distance(&s, c.eval(t)).map_or(0.0, |q| q.0);
+                    let len = k.span.1 - k.span.0;
+                    for from in [SpanEnd::Start, SpanEnd::Stop] {
+                        let end = if from == SpanEnd::Start { k.span.0 } else { k.span.1 };
+                        let mut u = 1e-9f64.max(1e-10 / k.a); let (mut want, mut deep, mut upto) = ("none", 0.0f64, 0.0);
+                        while u < len { let v = dist(if from == SpanEnd::Start { end + u } else { end - u });
+                            if want == "none" && v.abs() > band().escalate() { want = if v > 0.0 { "Above" } else { "Below" }; }
+                            if want != "none" { if v.signum() == if want == "Above" { 1.0 } else { -1.0 } { deep = deep.max(v.abs()); upto = u } else { break } }
+                            u = u * 1.003 + 1e-7; }
+                        let one = leaves(&k, &f, m, from, d);
+                        let v = if one.0 == "refused" { "refused" } else if one.0 == want { "right" } else if want == "none" || one.0 == "On" { "On-or-none" } else { "WRONG" };
+                        let near = if deep < 3.0 * band().escalate() { "first stretch under 3Ke" } else if upto * k.a < 100.0 * band().escalate() { "first stretch under 100Ke long" } else { "plain" };
+                        let over = one.1.iter().any(|v| v.contains("WindowAtEnd:Zero"));
+                        let first = if v == "WRONG" || v == "refused" { near } else { "" };
+                        note(&mut t_, &format!("judge {from:?} {v} over={over} {first}"), || format!("i={i} kind {kind} a {:e} at-end {:e} got {} want {want} deep {deep:e} upto {upto:e} open {:?}", k.a, dist(end), one.0, one.2.iter().take(2).collect::<Vec<_>>()));
                     }
                     continue;
                 }
@@ -590,3 +659,5 @@ fn main() {
     if let Some(p) = a.get(4) { std::fs::write(p, dump).unwrap(); }
 }
 enum Lane { S(Sym<Interval>), I(Interval) }
+
+fn reach_none(s: &Surface<f64>) -> bool { matches!(s, Surface::Cone { .. }) }
