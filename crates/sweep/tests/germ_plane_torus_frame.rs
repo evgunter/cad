@@ -35,10 +35,7 @@ use profile::{RawLoop, test_support::bulge_loop};
 use revolve_common::{axis_y, validated};
 use sweep::test_support::finished;
 use sweep::{Revolution, revolve};
-use topo::{
-    AtRestBody, BooleanError, BooleanOp, JoinError, PointInLoopError, Uncrossable,
-    UncrossableCarrier,
-};
+use topo::{AtRestBody, BooleanError, BooleanOp};
 
 /// A ring torus about `y`, `R`, `r`, as one revolve.
 pub(crate) fn torus(big_r: f64, r: f64) -> AtRestBody<f64> {
@@ -500,31 +497,7 @@ fn at_45_degrees(pose: &str, (big, small): (f64, f64), o: Point3<f64>, quadratur
         vp - meet,
     ];
     for (k, (op, r)) in six(&t, &p).into_iter().enumerate() {
-        let r = match r {
-            // At 1e-12 every op on the (1, 0.6) torus, through its centre
-            // and through (0, 0.1, 0), in both member orders, marches and
-            // certifies its section, then refuses at ring homing on the
-            // marched edge
-            // (`work/secttorus/a-tilted-plane-against-a-donut-refuses-ring-homing-uncrossable-at-1e-12.md`).
-            Err(BooleanError::Join(j))
-                if big == 1.0
-                    && Tol::witness().eps() < 1e-10
-                    && matches!(
-                        j.error(),
-                        JoinError::RingHoming(PointInLoopError::Uncrossable(Uncrossable {
-                            carrier: UncrossableCarrier::Spline,
-                            ..
-                        }))
-                    ) =>
-            {
-                test_utils::vacuity::stood_down(
-                    &format!("{pose}, {op}"),
-                    "the body: its ring homing cannot cross the marched edge at this ε",
-                );
-                continue;
-            }
-            r => r.unwrap_or_else(|e| panic!("{pose}, {op}: builds, got {e:?}")),
-        };
+        let r = r.unwrap_or_else(|e| panic!("{pose}, {op}: builds, got {e:?}"));
         let Some(body) = r.body() else {
             panic!("{pose}, {op}: the plane cuts the torus, so a body");
         };
