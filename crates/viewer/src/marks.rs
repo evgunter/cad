@@ -947,7 +947,9 @@ const ACROSS_NORMAL: f64 = 0.5;
 pub fn named_at(eval: &Evaluation<f64>, on: crate::nodes::DrawnBody) -> Option<At> {
     match eval.named_outputs(on.node()).as_slice() {
         [_] | [] => Some(At::Node(on.node())),
-        several => several.get(on.body() as usize).map(|&var| At::Read(var)),
+        _ => eval
+            .body_read_of(on.node(), on.body())
+            .map(|(var, _)| At::Read(var)),
     }
 }
 

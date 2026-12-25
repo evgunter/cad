@@ -59,7 +59,7 @@ fn arc(
 ) -> EdgeCurveSpec<f64> {
     let s = (b - a).signum();
     let circle = Curve3::circle(centre, axis * s, Size::fixture(radius), x);
-    EdgeCurveSpec::arc_of_circle(circle, s * a, s * b).unwrap()
+    EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(circle), s * a, s * b).unwrap()
 }
 
 /// An interval of a chart parameter.
@@ -128,13 +128,14 @@ fn iso(
     };
     EdgeCurveSpec {
         description: EdgeDescriptionSpec::chart_image(key, image((a, b), (start, end))),
-        carrier: Curve3::Nurbs(Arc::new(round_curve(control))),
+        carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(Arc::new(round_curve(control)))),
         param_start: start,
         param_end: end,
     }
 }
 
-/// The edges of a [`closed`] surface, or of the spline ring, along its chart's rows and columns.
+/// The edges of a [`closed`] surface, of the spline ring or of a cylinder, along
+/// its chart's rows and columns.
 struct Net {
     surface: Surface<f64>,
     out: f64,
@@ -148,6 +149,17 @@ impl Net {
         }
     }
 
+    /// The cylinder of `RADIUS` about z, which is open along it.
+    fn cylinder() -> Self {
+        Self {
+            surface: Surface::Cylinder {
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                radius: geom::Radius::fixture(RADIUS, tol()),
+            },
+            out: 0.0,
+        }
+    }
+
     /// The spline ring, closed in both channels over `[0, 1]`.
     fn spline() -> Self {
         let control: Vec<_> = ring_net().into_iter().flatten().collect();
@@ -157,6 +169,10 @@ impl Net {
             surface: Surface::Nurbs(Arc::new(net)),
             out: 0.0,
         }
+    }
+
+    fn is_cylinder(&self) -> bool {
+        matches!(self.surface, Surface::Cylinder { .. })
     }
 
     fn is_spline(&self) -> bool {
@@ -173,12 +189,19 @@ impl Net {
             let control = columns.map(|column| round_curve(column).eval(v)).collect();
             return iso(control, (a, b), key, |s, t| Pcurve::iso_row(v, s, t));
         }
-        let centre = Point3::new(0.0, 0.0, RADIUS * v.sin());
-        let radius = self.out + RADIUS * v.cos();
+        let (height, radius) = if self.is_cylinder() {
+            (v, RADIUS)
+        } else {
+            (RADIUS * v.sin(), self.out + RADIUS * v.cos())
+        };
+        let centre = Point3::new(0.0, 0.0, height);
         arc(centre, Vec3::unit_z(), radius, Vec3::unit_x(), a, b)
     }
 
     fn column(&self, key: SurfaceKey, u: f64, a: f64, b: f64) -> EdgeCurveSpec<f64> {
+        if self.is_cylinder() {
+            return EdgeCurveSpec::line_between(self.at(u, a), self.at(u, b));
+        }
         if self.is_spline() {
             let net = ring_net();
             let row = |j: usize| net.iter().map(|column| column[j]).collect();
@@ -198,64 +221,73 @@ fn after(he: HalfEdgeKey) -> MevSite {
     MevSite::Fan { he1: he, he2: he }
 }
 
-/// The surface cut along the chart rectangle `u × v`, both faces of
-/// `sense`: the body, the patch, the rest, and the rest's half-edge that
-/// starts at the patch's last corner.
+/// The surface cut along the chart outline through `corners`,
+/// counterclockwise by rows and columns, both faces of `sense`: the body,
+/// the patch, the rest, and per corner but the first the rest's half-edge
+/// that starts there.
+fn cut_along(
+    net: &Net,
+    corners: &[(f64, f64)],
+    sense: FaceSense,
+) -> (Body<f64>, FaceKey, FaceKey, Vec<HalfEdgeKey>) {
+    let mut body = Body::<f64>::new();
+    let start = corners[0];
+    let seed = body.mvfs(net.at(start.0, start.1), sense).unwrap();
+    let on = FaceSurface::New {
+        surface: net.surface.clone(),
+        sense,
+    };
+    let key = body.set_face_surface(seed.face, on).unwrap();
+    let edge = |(u0, v0): (f64, f64), (u1, v1): (f64, f64)| {
+        if v0 == v1 {
+            net.row(key, v0, u0, u1)
+        } else {
+            net.column(key, u0, v0, v1)
+        }
+    };
+    let mut site = MevSite::Lone {
+        r#loop: seed.r#loop,
+    };
+    let (mut first, mut back) = (None, Vec::new());
+    for ends in corners.windows(2) {
+        let to = ends[1];
+        let step = body
+            .mev(site, net.at(to.0, to.1), edge(ends[0], to), tol())
+            .unwrap();
+        first.get_or_insert(step.he_plus);
+        back.push(step.he_minus);
+        site = after(step.he_minus);
+    }
+    let last = corners[corners.len() - 1];
+    let chord = MefSite::Chords {
+        he1: back[back.len() - 1],
+        he2: first.unwrap(),
+    };
+    let shut = body
+        .mef(chord, edge(last, start), FaceSurface::Inherit, tol())
+        .unwrap();
+    (body, seed.face, shut.face, back)
+}
+
+/// [`cut_along`] the rectangle `u × v`: the body, the patch, the rest, and
+/// the rest's half-edge that starts at `(u.1, v.1)`.
 fn cut_open(
     net: &Net,
     (u0, u1): Span,
     (v0, v1): Span,
     sense: FaceSense,
 ) -> (Body<f64>, FaceKey, FaceKey, HalfEdgeKey) {
-    let mut body = Body::<f64>::new();
-    let seed = body.mvfs(net.at(u0, v0), sense).unwrap();
-    let on = FaceSurface::New {
-        surface: net.surface.clone(),
-        sense,
-    };
-    let key = body.set_face_surface(seed.face, on).unwrap();
-    let lone = MevSite::Lone {
-        r#loop: seed.r#loop,
-    };
-    let e1 = body
-        .mev(lone, net.at(u1, v0), net.row(key, v0, u0, u1), tol())
-        .unwrap();
-    let e2 = body
-        .mev(
-            after(e1.he_minus),
-            net.at(u1, v1),
-            net.column(key, u1, v0, v1),
-            tol(),
-        )
-        .unwrap();
-    let e3 = body
-        .mev(
-            after(e2.he_minus),
-            net.at(u0, v1),
-            net.row(key, v1, u1, u0),
-            tol(),
-        )
-        .unwrap();
-    let chord = MefSite::Chords {
-        he1: e3.he_minus,
-        he2: e1.he_plus,
-    };
-    let e4 = body
-        .mef(
-            chord,
-            net.column(key, u0, v1, v0),
-            FaceSurface::Inherit,
-            tol(),
-        )
-        .unwrap();
-    (body, seed.face, e4.face, e2.he_minus)
+    let corners = [(u0, v0), (u1, v0), (u1, v1), (u0, v1)];
+    let (body, patch, rest, back) = cut_along(net, &corners, sense);
+    (body, patch, rest, back[1])
 }
 
-/// [`cut_open`] of the torus or the sphere, its chart images minted.
-fn cut(out: f64, at: (Span, Span), sense: FaceSense) -> (Body<f64>, FaceKey, FaceKey) {
-    cut_of(&Net::new(out), at, sense)
+/// [`cut_open`], its chart images minted.
+fn cut(out: f64, (u, v): (Span, Span), sense: FaceSense) -> (Body<f64>, FaceKey, FaceKey) {
+    cut_of(&Net::new(out), (u, v), sense)
 }
 
+/// [`cut`], of the surface of `net`.
 fn cut_of(net: &Net, (u, v): (Span, Span), sense: FaceSense) -> (Body<f64>, FaceKey, FaceKey) {
     let (mut body, patch, rest, _) = cut_open(net, u, v, sense);
     topo::mint_pcurves(&mut body, tol()).unwrap();
@@ -456,4 +488,76 @@ fn a_patch_whose_outer_loop_is_its_holes_is_refused() {
             assert!(is_the_rest(&got), "{got:?}");
         }
     }
+}
+
+/// A dumbbell of a face about row 0.6, from `1.4` to `2.6`: its neck is ε
+/// high, and its ends are short and tall enough that every edge is one that a
+/// body holds. `metre` is a metre along a column.
+fn dumbbell(metre: f64) -> [(f64, f64); 12] {
+    let eps = band().zero() * metre;
+    let (low, neck, high) = (0.6, 0.6 + eps, 0.6 + 60.0 * eps);
+    let foot = 0.6 - 60.0 * eps;
+    let (a, b, c, d) = (1.4, 1.401, 2.599, 2.6);
+    [
+        (a, foot),
+        (b, foot),
+        (b, low),
+        (c, low),
+        (c, foot),
+        (d, foot),
+        (d, high),
+        (c, high),
+        (c, neck),
+        (b, neck),
+        (b, high),
+        (a, high),
+    ]
+}
+
+/// **A strip an ε wide is refused on a closed surface**, as the sliver
+/// inside its loop and as all but that sliver, in both orders and against a
+/// face elsewhere and one across it: nothing there says which of the two it
+/// is. On a cylinder, where the other side is no region, the same strip is
+/// read: apart from a face elsewhere, and undecided over one it crosses.
+#[test]
+fn a_strip_too_thin_to_tell_its_sides_is_refused_on_a_closed_surface() {
+    let elsewhere = ((3.4, 4.2), (0.3, 0.9));
+    let across = ((1.7, 2.2), (0.3, 0.9));
+    for sense in [FaceSense::ALONG, FaceSense::AGAINST] {
+        for out in [2.0, 0.0] {
+            let outline = dumbbell(1.0 / RADIUS);
+            let (mut strip, sliver, all_but, _) = cut_along(&Net::new(out), &outline, sense);
+            topo::mint_pcurves(&mut strip, tol()).unwrap();
+            for at in [elsewhere, across] {
+                let (body, patch, rest) = cut(out, at, sense);
+                let other = if sense == FaceSense::ALONG {
+                    patch
+                } else {
+                    rest
+                };
+                for face in [sliver, all_but] {
+                    let undecided = Err(ChartRegionError::DegenerateLoop { face });
+                    let pose = format!("{out} out, {sense:?}, at {at:?}");
+                    let one = chart_region_overlap(&strip, face, &body, other, band());
+                    assert_eq!(one, undecided, "{pose}");
+                    let two = chart_region_overlap(&body, other, &strip, face, band());
+                    assert_eq!(two, undecided, "{pose}, swapped");
+                }
+            }
+        }
+    }
+    let net = Net::cylinder();
+    let (mut strip, sliver, _, _) = cut_along(&net, &dumbbell(1.0), FaceSense::ALONG);
+    topo::mint_pcurves(&mut strip, tol()).unwrap();
+    let on = |at| {
+        let (body, patch, _) = cut_of(&net, at, FaceSense::ALONG);
+        read((&strip, sliver), (&body, patch))
+    };
+    assert_eq!(on(elsewhere), Ok(ChartOverlap::Empty));
+    let over = on(across);
+    assert!(
+        matches!(&over, Err(ChartRegionError::Escalated(diag))
+            if diag.predicate == Some(ChartRegionRead::Area.erased())),
+        "{over:?}"
+    );
 }

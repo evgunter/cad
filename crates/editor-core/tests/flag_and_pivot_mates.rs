@@ -89,7 +89,7 @@ pub(crate) fn empty(name: &str) -> ProfileDoc {
 /// coordinates.
 pub(crate) struct Cells {
     body: RecipeNodeId,
-    ev: editor_core::Evaluation<f64>,
+    pub(crate) ev: editor_core::Evaluation<f64>,
 }
 
 impl Cells {
@@ -236,7 +236,7 @@ pub(crate) fn value(
 }
 
 /// A flag's line, side and normal, and a point of the line.
-fn flag_parts(value: Result<PoseValue<f64>, NodeErrorKind>) -> [Vec3<f64>; 4] {
+pub(crate) fn flag_parts(value: Result<PoseValue<f64>, NodeErrorKind>) -> [Vec3<f64>; 4] {
     let Ok(PoseValue::Flag(flag)) = value else {
         panic!("a flag, not {value:?}")
     };
@@ -410,7 +410,7 @@ fn a_flag_lies_on_its_faces_side_of_the_edge() {
 
 /// `profile` turned whole about the line along its `y` through `(0.25, 0)`,
 /// and the face of it on a `kind`.
-fn turned(
+pub(crate) fn turned(
     name: &str,
     profile: ProfileProgram<Formula>,
     kind: geom::SurfaceKind,

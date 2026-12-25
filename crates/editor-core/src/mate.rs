@@ -395,26 +395,31 @@ pub(crate) fn poses_equated<P>(
     crate::pose::RoleRead<crate::VarId>,
     bool,
 ) {
-    // A flip is unwound under any read with a sense, the role carried
-    // down onto the pose flipped where that pose is read plainly; it
-    // turns the read over where it reverses what is read
-    // ([`crate::pose::RoleRead::flip_reverses`]).
-    let unwound = |mut read: crate::pose::RoleRead<crate::VarId>| {
-        let mut flipped = false;
-        while let Some(reverses) = read.flip_reverses()
-            && let Some(crate::var::VarDef::Pose(crate::pose::PoseDef::Flip { pose })) =
-                doc.var(read.read).map(crate::Var::def)
-            && (read.role.is_none() || pose.role.is_none())
-        {
-            flipped ^= reverses;
-            read = read.through_kept(pose);
-        }
-        (read, flipped)
-    };
-    let (on, on_flipped) = unwound(mate.on);
-    let (to, to_flipped) = unwound(mate.to);
+    let (on, on_flipped) = unwound(doc, mate.on);
+    let (to, to_flipped) = unwound(doc, mate.to);
     let opposed = mate.sense() == Some(MateSense::Opposed);
     (on, to, opposed != (on_flipped != to_flipped))
+}
+
+/// **`read` unwound through the flips of a pose read plainly**, and
+/// whether they turn over what it reads. A flip is unwound under any read
+/// with a sense, the role carried down onto the pose flipped where that
+/// pose is read plainly; it turns the read over where it reverses what is
+/// read ([`crate::pose::RoleRead::flip_reverses`]).
+pub(crate) fn unwound<P>(
+    doc: &crate::doc::Doc<P>,
+    mut read: crate::pose::RoleRead<crate::VarId>,
+) -> (crate::pose::RoleRead<crate::VarId>, bool) {
+    let mut flipped = false;
+    while let Some(reverses) = read.flip_reverses()
+        && let Some(crate::var::VarDef::Pose(crate::pose::PoseDef::Flip { pose })) =
+            doc.var(read.read).map(crate::Var::def)
+        && (read.role.is_none() || pose.role.is_none())
+    {
+        flipped ^= reverses;
+        read = read.through_kept(pose);
+    }
+    (read, flipped)
 }
 
 /// **The flips a sensed mate's side is refused for** ([`Reversal`]), of
@@ -426,6 +431,14 @@ pub struct RefusedFlips {
     /// Inside a carried pose, of the plane a line is cut by or of the axis
     /// a frame is built through.
     pub beside: bool,
+}
+
+impl RefusedFlips {
+    /// Whether the side turns over once they are taken out: one outside a
+    /// carried pose and one inside it leave it the way it reads.
+    fn turns(self) -> bool {
+        self.outside != self.beside
+    }
 }
 
 /// **The sides of a sensed mate that read their plane, axis, pivot or
@@ -464,10 +477,7 @@ pub fn reversed_side<P>(doc: &crate::doc::Doc<P>, mate: &Mate) -> Option<Reversa
         (None, Some(to)) => (MateSide::To, to, None),
         (None, None) => return None,
     };
-    // Taking out both a flip outside a carried pose and one inside it
-    // leaves the side the way it reads.
-    let turns = |flips: RefusedFlips| flips.outside != flips.beside;
-    let write = if turns(flips) != other.is_some_and(turns) {
+    let write = if flips.turns() != other.is_some_and(RefusedFlips::turns) {
         sense.reversed()
     } else {
         sense
@@ -1961,9 +1971,14 @@ fn reversed_said(how: &Reversal) -> String {
     } else {
         ""
     };
+    let write = if how.flips.turns() == how.other.is_some_and(RefusedFlips::turns) {
+        "keep"
+    } else {
+        "write"
+    };
     format!(
-        " reversed, {reversed}, and the mate holds the sense. Recourse: {take_out}, and write the \
-         sense {}{negate}",
+        " reversed, {reversed}, and the mate holds the sense. Recourse: {take_out}, and {write} \
+         the sense {}{negate}",
         how.write
     )
 }
