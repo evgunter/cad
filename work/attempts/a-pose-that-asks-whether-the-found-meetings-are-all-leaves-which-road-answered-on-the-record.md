@@ -2,8 +2,9 @@
 id: a-pose-that-asks-whether-the-found-meetings-are-all-leaves-which-road-answered-on-the-record
 kind: issue
 title: A line and conic's pose that asks whether the found meetings are all of them leaves the road that answered on the record, so a box that takes another parts
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-25
 priority: P1
 cost: M
 ---
@@ -93,3 +94,21 @@ Both are the class of
 `the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door`.
 A bound short of the band says nothing about the pair, so its escalation is
 the "undecided" of the three outcomes there.
+
+## Closed (2026-12-25)
+
+**No road is on the record any more, answering or not**: `curve_pair::meet`
+records its answer (`curve_pair::MeetAnswer`) and keeps every reading's
+verdict off the log, their escalations staying on it. So the question proposed
+above, whether the found meetings are all of them, was not needed. PR 10859
+built it, was closed for this, and left its poses.
+
+- `both_runs_leave_one_record_beside_the_crossings_threshold` holds with its
+  pin gone, the box recording what the member does. Beside it
+  `a_box_that_takes_another_road_leaves_its_middles_record` holds five poses
+  that parted.
+- The review's draw of 20,000 boxes parts none, at three seeds.
+- The leaf counts are on the pull request.
+- The two readings of OVOID's section are off the record with the rest. What a
+  reader beside `meet` still leaves is
+  `two-readers-of-a-pair-still-leave-their-route-on-the-log`.

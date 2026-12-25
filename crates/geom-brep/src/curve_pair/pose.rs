@@ -2840,7 +2840,7 @@ fn line_beside_conic<T: geom::StoresFoot>(
 /// or to drop.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, a-pose-that-asks-whether-the-found-meetings-are-all-leaves-which-road-answered-on-the-record: each reading's record goes back where the reading answers and is dropped where another is taken in its place"
+    reason = "reader door, two-readers-of-a-pair-still-leave-their-route-on-the-log: each reading's record goes back where the reading answers and is dropped where another is taken in its place"
 )]
 fn apart_from_the_log<R>(read: impl FnOnce() -> R) -> (R, geom_core::k_stats::Detached) {
     geom_core::k_stats::detached(read)
