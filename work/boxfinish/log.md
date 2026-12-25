@@ -6513,3 +6513,25 @@ distance measured from an end that slides counts the box twice.
 - 2026-12-25 05:48Z: the extents still read off a dropped trial (`near`, ten sites) go to `Period::step` as a PR of their own, ahead of the doors that make a kept recording name its reason. Letter M, single FULL.
 - 2026-12-25 — PR 10968 (draft): an edge beside a rational wall is read as a crossing on one cell per span cell first, so such a wall imports in the time it took before PR 10661. (crossing-arm lane)
 - 2026-12-25 05:50Z: **PR 10968 merged** (9ae88d385f3): an edge's crossing reads a rational wall's arm off one bound per span cell, and off the 256 pieces only where that does not decide. Its first wall imports in 17.7 to 20.4 s, against 20.1 to 22.6 before PR 10661 and 38 to 45 since. Its lane goes on with `an-edge-far-from-the-cut-asks-whether-it-is-parallel-to-it-where-its-wall-turns-over-the-box` (P1, M, single FULL), first a trace of who asks. `a-die-corners-box-asks-one-carrier-question-more-than-the-f64-build` is ATTEMPTS' (PR 10503), and the P0 on the loft's two copies is PR 11002's.
+
+### 2026-12-25 06:03Z — PR 11002's first review: the walk's rule holds, its witness and one premise do not
+
+**NOT-MERGEABLE, one MAJOR** (a point near a crossing, and not on it, answers for the crossing and is
+handed out as its place, up to 8.4e-4 m off). No meeting is lost and no box answers otherwise than its
+members, over 112,000 readings and 17,000 boxes. All findings taken but one. The lane polishes such a
+point to its root before it may answer; measures the distance between the two carriers where the
+meeting is, in place of a promise that it is under three zeros; and finds what makes general pairs
+1.35 to 1.5 times slower, where the body had said faster. A second, fresh review follows, by the
+protocol. The report and its cost are on `analysis/opus-first/boxfinish-walk-answers`.
+
+**Class: a time taken on a change's own draws says how the change does where it helps.** The body
+said 104 s against 137. On general pairs it was 180 against 134. A timing names what was drawn, and
+includes pairs that the change does not touch.
+
+### 2026-12-25 06:03Z — PR 11011 read whole and in review
+
+Where a conic's walk round its turn answers, its cuts leave nothing on the record. A window that it
+refuses carries what was left undecided on the way to it, and a reader that refuses on the window
+rests on that. Nothing wrong found by reading. Two questions went to the lane and the reviewer:
+whether a box can place one touch where a member has two roots, now that the walk's readings no longer
+part them, and what the closed-box row lets through when a member refuses alone. Single FULL.
