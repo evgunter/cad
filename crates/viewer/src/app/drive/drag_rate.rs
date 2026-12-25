@@ -190,7 +190,8 @@ impl Dragged {
 }
 
 /// Three rounds of 2 s for each document, then the time from the last move to
-/// its picture over nine drags of 40 frames.
+/// its picture over nine drags of 40 frames. `DRAG_RATE` names the documents
+/// to take, by a part of their names.
 #[test]
 #[ignore = "a measurement: cargo test --release -p viewer --features app --lib -- \
             --ignored --nocapture --test-threads 1 drag_rate"]
@@ -207,8 +208,10 @@ fn pictures_of_a_drag() {
         ("40 blocks and a bore of 100", || Dragged::bored(40, 100)),
         ("40 blocks and a bore of 400", || Dragged::bored(40, 400)),
     ];
+    let only = std::env::var("DRAG_RATE").unwrap_or_default();
+    let cases = cases.into_iter().filter(|(name, _)| name.contains(&only));
     for _ in 0..3 {
-        for (name, of) in cases {
+        for (name, of) in cases.clone() {
             for every in [1, 2] {
                 of().drag(name, every, 120);
             }

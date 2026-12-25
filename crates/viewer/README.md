@@ -857,7 +857,7 @@ request gives up every run before it: none is carried on for an edit, though
 what one has finished by then, or finishes in the step it is in, still
 stands in for what the edit's own run owes.
 The older run may not delay the newer one. *Not yet:* the two share the
-cores, so the last move's picture may come later for it
+cores, so on a machine with few the last move's picture comes later for it
 (`work/ux/a-drags-older-run-takes-cores-from-the-newest.md`).
 
 A frame takes the newest run's state first and then what an earlier run

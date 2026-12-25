@@ -1,7 +1,7 @@
 ---
 id: a-drags-older-run-takes-cores-from-the-newest
 kind: issue
-title: After the last move of a drag, the older run still going shares the cores with the newest
+title: On a machine with few cores, the older run of a drag makes the last move's picture come later
 status: open
 opened: 2026-12-25
 priority: P2
@@ -11,20 +11,33 @@ priority: P2
 
 Of a drag's runs, the oldest goes on beside the newest
 (`crates/viewer/src/evalseam.rs`, `ThreadEvaluator`). When the pointer
-rests, that older run may still be in a step, and the newest one's picture
-may come a little later for it. From the last move to its picture, median
-and spread of 9, release build, 4 cores:
+rests, that older run may still be in a step, and the two share the cores.
+With few of them the newest one's picture comes later for it.
+
+From the last move to its picture, median in ms, release build, as the review
+of PR 11194 measured it (10 drags in two rounds):
+
+| Document | cores | every older run given up | the oldest goes on |
+|---|---|---|---|
+| 40 blocks and a bored 100-gon | 1 | 248 | 343 |
+| 40 blocks and a bored 100-gon | 2 | 139 | 162 |
+| 200 blocks, one dragged | 1 | 186 | 210 |
+| 200 blocks, one dragged | 2 | 135 | 136 |
+
+On 4 cores the cost is within the spread. The review's figures there (21 drags
+in three rounds, median and quartiles):
 
 | Document | every older run given up | the oldest goes on |
 |---|---|---|
-| 40 blocks and a bored 100-gon | 95 ms (84 to 105) | 108 ms (87 to 116) |
-| 40 blocks and a bored 400-gon | 504 ms (471 to 816) | 720 ms (471 to 876) |
-| a bored 400-gon | 580 ms (498 to 963) | 655 ms (501 to 845) |
-| 200 blocks, one dragged | 58 ms (49 to 90) | 66 ms (53 to 108) |
-| a union of 12 blocks | 178 ms (126 to 442) | 169 ms (120 to 206) |
+| 40 blocks and a bored 100-gon | 99 (91 to 102) | 105 (96 to 113) |
+| 40 blocks and a bored 400-gon | 501 (473 to 518) | 502 (477 to 610) |
+| a bored 400-gon | 479 (465 to 539) | 503 (484 to 538) |
+| 200 blocks, one dragged | 64 (52 to 71) | 62 (52 to 74) |
 
-The spreads overlap in each, and four of the five medians are higher by 13%
-or more, so there is probably a cost and its size is not known.
+The author's, of 9 drags each and before the PR's last changes, had medians
+95 to 108, 504 to 720, 580 to 655 and 58 to 66 for the same four, with ranges
+that overlap in each. The review did not see the second of these again.
+
 `app::drive::drag_rate` (`crates/viewer`) takes these figures.
 
 It is P2: the design that both designers agreed on has the older chain never
