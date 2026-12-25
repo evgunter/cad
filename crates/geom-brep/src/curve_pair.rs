@@ -1946,6 +1946,9 @@ mod placed_rows;
 #[cfg(test)]
 mod plane_rows;
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod review_probe;
+#[cfg(test)]
 mod ringed_question_rows;
 #[cfg(test)]
 mod router_question_rows;

@@ -2761,6 +2761,177 @@ mod tests {
         );
     }
 
+    /// Review probe: a cylinder's clearances over a box, each floor read as a
+    /// bound and as a value, and a line edge beside a ruling.
+    #[test]
+    #[ignore = "review probe"]
+    fn probe_wide() {
+        use geom_core::sym::{
+            ParamSymbol, SymBudget, SymRetry, SymRules, profile, with_session_retry,
+        };
+        use geom_core::{Interval, Real, Sym};
+        type S = Sym<Interval>;
+        for h in [0.0, 1e-10, 1e-7, 1e-4, 1e-2] {
+            let budget = SymBudget {
+                max_terms: 4096,
+                max_degree: 128,
+            };
+            let _ = with_session_retry(budget, SymRules::shipped(), SymRetry::kept_atom(), || {
+                let over = |name, x: f64| {
+                    let symbol = ParamSymbol::new(test_utils::symbol_id(name));
+                    S::param_over(symbol, Interval::from_bounds(x - h, x + h), x - h, x + h)
+                };
+                let c = |x: f64| S::from_f64(x);
+                let (radius, z) = (over("pr", 1.25), over("pz", 0.5));
+                let up = Vec3::new(c(0.0), c(0.0), c(1.0));
+                let aside = Vec3::new(c(1.0), c(0.0), c(0.0));
+                let cylinder = geom::Surface::Cylinder {
+                    frame: geom::Frame::new(Point3::new(c(0.0), c(0.0), c(0.0)), up, aside),
+                    radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
+                };
+                let charted = Charted::record(Default::default(), &cylinder);
+                for u in [0.0, 0.7] {
+                    let foot = Point2::new(c(u), z);
+                    let round =
+                        Round::on(built(SurfaceCurve::parallel(&charted, foot, true)).unwrap());
+                    let line =
+                        Line::on(built(SurfaceCurve::ruling(&charted, foot, true, true)).unwrap());
+                    for (what, k) in [("on", 0.0), ("off 1e-3", 1e-3), ("off 0.5", 0.5)] {
+                        let height = z + c(k);
+                        let there =
+                            Point3::new(radius * c(0.3).cos(), radius * c(0.3).sin(), height);
+                        let Places::Round(circle) = round.values() else {
+                            unreachable!()
+                        };
+                        let axis = axis_of(&circle);
+                        let (dh, from_axis) = axis.height_and_distance(there);
+                        let off = ((from_axis - circle.radius()).powi(2) + dh.powi(2)).sqrt();
+                        let geom::Curve3::Circle(rim) = geom::Curve3::circle(
+                            Point3::new(c(0.0), c(0.0), height),
+                            up,
+                            geom_core::Size::fixture(radius),
+                            aside,
+                        ) else {
+                            unreachable!()
+                        };
+                        let apart = circles_apart(&circle, &rim);
+                        let square = Point3::new(radius, c(0.0), height);
+                        let (sh, sd) = axis.height_and_distance(square);
+                        let off_square = ((sd - circle.radius()).powi(2) + sh.powi(2)).sqrt();
+                        for (q, m) in [
+                            ("passes", off),
+                            ("passes square", off_square),
+                            ("circles", apart),
+                        ] {
+                            let t = std::time::Instant::now();
+                            let bound = decide(AT, Margin::of(m).hull_bound(), b());
+                            let tb = t.elapsed();
+                            let t = std::time::Instant::now();
+                            let value = decide(AT, Margin::of(m), b());
+                            println!(
+                                "h {h:e} u {u} {q} {what}: bound {:?} {tb:?} | value {:?} {:?}",
+                                bound.map_err(|_| "undecided"),
+                                value.map_err(|_| "undecided"),
+                                t.elapsed()
+                            );
+                        }
+                        // A ruling edge `k` round from the leg.
+                        let at =
+                            |v: S| Point3::new(radius * c(u + k).cos(), radius * c(u + k).sin(), v);
+                        let edge = RegionEdge {
+                            edge: EdgeKey::from(KeyData::from_ffi(1)),
+                            r#loop: LoopKey::default(),
+                            cycle: 0,
+                            carrier: geom::Curve3::line(at(z), geom_core::UnitVec3::exact_z()),
+                            t0: c(-1.0),
+                            t1: c(2.0),
+                            turn: None,
+                            forward: true,
+                            slit: false,
+                            covered: Default::default(),
+                        };
+                        profile::start_profile();
+                        let t = std::time::Instant::now();
+                        let got = Leg {
+                            course: line,
+                            end: None,
+                        }
+                        .clear_of(&edge, AT, b());
+                        println!(
+                            "h {h:e} u {u} LINE EDGE {what}: {got} {:?} ledger {:?}",
+                            t.elapsed(),
+                            profile::take_profile().walk_ledger()
+                        );
+                    }
+                }
+            });
+        }
+    }
+
+    /// Review probe: a tilted sphere's and torus's cover asked for points on it.
+    #[test]
+    #[ignore = "review probe"]
+    fn probe_holds() {
+        use geom_core::sym::{
+            ParamSymbol, SymBudget, SymRetry, SymRules, profile, with_session_retry,
+        };
+        use geom_core::{Interval, Real, Sym};
+        type S = Sym<Interval>;
+        for (what, tilted, turned) in [
+            ("straight", false, false),
+            ("turned", false, true),
+            ("tilted", true, false),
+            ("tilted+turned", true, true),
+        ] {
+            for h in [0.0, 1e-4] {
+                let budget = SymBudget {
+                    max_terms: 4096,
+                    max_degree: 128,
+                };
+                let _ =
+                    with_session_retry(budget, SymRules::shipped(), SymRetry::kept_atom(), || {
+                        let over = |name, x: f64| {
+                            let symbol = ParamSymbol::new(test_utils::symbol_id(name));
+                            S::param_over(symbol, Interval::from_bounds(x - h, x + h), x - h, x + h)
+                        };
+                        let c = |x: f64| S::from_f64(x);
+                        let (major, minor) = (over("qR", 2.0), over("qr", 0.5));
+                        let (tilt, turn) = (over("qt", 0.4), over("qu", 0.9));
+                        let (axis, x) = if tilted {
+                            (
+                                Vec3::new(tilt.sin(), c(0.0), tilt.cos()),
+                                Vec3::new(tilt.cos(), c(0.0), c(0.0) - tilt.sin()),
+                            )
+                        } else {
+                            (
+                                Vec3::new(c(0.0), c(0.0), c(1.0)),
+                                Vec3::new(c(1.0), c(0.0), c(0.0)),
+                            )
+                        };
+                        let o = Point3::new(over("qx", 0.3), over("qy", -0.2), over("qz", 0.7));
+                        let y = axis.cross(x);
+                        let u = if turned { turn } else { c(0.9) };
+                        let torus = geom::Surface::Torus {
+                            frame: geom::Frame::new(o, axis, x),
+                            ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
+                        };
+                        let v = c(0.6);
+                        let out = x * u.cos() + y * u.sin();
+                        let p = o + out * (major + minor * v.cos()) + axis * (minor * v.sin());
+                        let cover = torus.cover().ok().unwrap();
+                        profile::start_profile();
+                        let t = std::time::Instant::now();
+                        let held = crate::cover::holds_points(&cover, &[p], b());
+                        println!(
+                            "torus {what} h {h:e}: held {held} {:?} ledger {:?}",
+                            t.elapsed(),
+                            profile::take_profile().walk_ledger()
+                        );
+                    });
+            }
+        }
+    }
+
     /// A leg ending at `end`, or running its whole course.
     fn leg<C>(course: C, end: Option<f64>) -> Leg<f64, C> {
         Leg {
