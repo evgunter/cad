@@ -58,7 +58,10 @@ the cure.
 **The chain asks no place along an edge.** `crossing_run` (`census.rs`) reads
 each end's distance from the other's line, each edge's least distance from it,
 and, where those leave the pair undecided, how far one lies past the other's
-end. None divides by the angle, so none moves further than the vertices do. An
+end. No answer is a place divided by the angle, so none moves further than the
+vertices do and a rounding at the edges' own lengths. (`nearest_to_line` divides
+for a foot along the edge. A rounding moves that foot by itself over the sine,
+and so moves the distance read there by itself alone.) An
 end within the zero of the other's line takes the crossing, as it does in the
 curve-pair table.
 
@@ -66,8 +69,10 @@ curve-pair table.
 called about one in twenty a crossing at ε = 1e-12, at `f64`, from a metre out.
 Its rule that a crossing joined to an end by a run on the other line is that
 end's (C5) read the run on a plane through both lines, whose normal is a
-quotient by the sine. `run_on_curve` reads a line's run on a line at its two
-ends instead.
+quotient by the sine, and it first decided the angle's bare sine against the
+band in metres, which refused the run of two edges longer than about a metre at
+any smaller angle. `run_on_curve` reads a line's run on a line at its two ends
+instead, at any angle.
 
 The T contacts of the table above, redrawn: 6,000 a line, at `f64`, crossings
 decided.
@@ -78,6 +83,15 @@ decided.
 | 1e-12 | 1 m | 33 | 0 | 302 | 0 |
 | 1e-12 | 100 m | 481 | 0 | 303 | 0 |
 | 1e-12 | 900 m | 778 | 0 | 299 | 0 |
+
+With edges of 1 m to 300 m, not drawn on main: none of 6,000 a line by either
+reader at either scalar, at ε 1e-6 and 900 m, 1e-9 and 30 m or 900 m, 1e-12 and
+900 m, the end on the other's line or up to 0.6ε off it. With the bare sine still
+asked first the table called up to 239 of them crossings.
+
+**What the chain refuses that it read apart**: two edges opening square from a
+corner whose ends stand short of it by up to `Kε` each way are up to `√2·Kε`
+apart, with no end that far from the other's line.
 
 Kept by `segment_fuzz::the_ends_places_decide_a_crossing_across_the_box` and
 `segment_fuzz::a_t_contact_at_a_small_angle_is_no_crossing`.
