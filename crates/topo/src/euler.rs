@@ -1412,6 +1412,8 @@ pub enum EulerOpError {
         edge: EdgeKey,
         /// The reading's diagnostic.
         diag: geom_core::Indeterminate,
+        /// The cap of the kernel's that ran out, where one did.
+        spent: Option<geom_core::work::RanOut>,
     },
     /// [`Body::split_edge`](crate::construction::Construct::split_edge) of a smooth edge (a tangency or a pair): a
     /// station of the must-carry rule over a child reads the two faces
@@ -1830,16 +1832,11 @@ impl EulerOpError {
                 at.map(|at| undecided_ending(diag, crate::split::SMOOTH_PIECE_LEVER, at)),
             )
             .to_string(),
-            Self::SplitSmoothUnspanned { diag, .. } => geom_brep::recourse::undecided_at(
+            Self::SplitSmoothUnspanned { diag, spent, .. } => geom_brep::recourse::undecided_at(
                 diag,
                 "whether a piece of a split smooth edge stays smooth between the points it is \
                  read at",
-                at.map(|at| {
-                    geom_brep::recourse::not_yet(
-                        geom_brep::recourse::RefusedArm::Undecided(diag),
-                        at,
-                    )
-                }),
+                at.map(|at| geom_brep::recourse::span_ending(diag, *spent, at)),
             )
             .to_string(),
             Self::SplitSmoothBendEscalated { diag, .. } => geom_brep::recourse::undecided_at(
@@ -2239,6 +2236,7 @@ pub(crate) fn every_euler_op_error_once()
                 predicate: Some(geom_brep::WedgeChartRead::Span.erased()),
                 terminal_sliver: false,
             },
+            spent: None,
         },
         EulerOpError::SplitSmoothRefuted {
             edge: ek,
