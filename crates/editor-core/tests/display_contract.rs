@@ -296,7 +296,7 @@ fn an_unnamed_entity_names_the_lookup_and_no_hit_test() {
 
 test_utils::f6_variants! {
     /// `NodeStanding`'s census — see [`NODE_PICK_ERROR`].
-    const NODE_STANDING: NodeStanding = [NotInDocument, Members, Failed, Poisoned];
+    const NODE_STANDING: NodeStanding = [NotInDocument, NotAsked, Members, Failed, Poisoned];
 }
 
 /// The standing names itself — the node, its state, where the repair
@@ -309,6 +309,14 @@ fn node_standing_display_names_its_content_and_no_door() {
         (
             NodeStanding::NotInDocument { node },
             vec!["node 000000000006", "not a node of the document"],
+        ),
+        (
+            NodeStanding::NotAsked { node },
+            vec![
+                "node 000000000006",
+                "not asked for",
+                "evaluate the whole document",
+            ],
         ),
         (
             NodeStanding::Members { node },
@@ -826,6 +834,7 @@ fn a_dimension_reaches_refusal_prose_as_a_word_not_as_its_variant() {
             slot: SlotId::Radius,
             expected: editor_core::SlotKind::Is(editor_core::VarKind::Length),
             found: Dimension::Angle,
+            read: profile::ReadAs::Loops,
         },
         &["needs a length expression", "got an angle"],
         &dumps,
@@ -2090,7 +2099,7 @@ fn a_parting_says_where_and_claims_no_cause() {
 fn the_path_and_upstream_scopes_state_which_one_answered() {
     use editor_core::{resolve::RecipeEditRef, resolve::UpstreamCause};
     use geom_core::predicate::Sign;
-    let count = SlotId::VDegree.label();
+    let count = SlotId::VDegree.label(profile::ReadAs::Loops);
     let path = [
         (
             Diagnosis::PredicateFlip {
@@ -2847,6 +2856,7 @@ fn a_slot_refusal_addresses_its_slot_in_the_slot_vocabulary() {
                 slot,
                 expected: editor_core::SlotKind::Is(editor_core::VarKind::Length),
                 found,
+                read: profile::ReadAs::Loops,
             },
             words,
             &also_banned,

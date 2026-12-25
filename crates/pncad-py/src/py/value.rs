@@ -245,6 +245,7 @@ fn standing_raise(
         (
             d::NodeStanding::Failed { .. }
             | d::NodeStanding::NotInDocument { .. }
+            | d::NodeStanding::NotAsked { .. }
             | d::NodeStanding::Members { .. },
             _,
         ) => eval_err(
@@ -3544,6 +3545,8 @@ pub(crate) fn evaluate(
         pin: defaults.pin,
         #[cfg(feature = "test-support")]
         computing_twist: defaults.computing_twist,
+        #[cfg(feature = "test-support")]
+        rehearsal: defaults.rehearsal,
         member_budget: member_budget.unwrap_or(defaults.member_budget),
         allowance: work_factor.map_or(defaults.allowance, pncad::geom_core::WorkAllowance::times),
         remedies: defaults.remedies,

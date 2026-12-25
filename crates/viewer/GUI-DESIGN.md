@@ -187,14 +187,14 @@ of a document's history. Today that is met so:
 - **Body first, then its edges.** The ray picks a face, and an edge of
   that face's body within `EDGE_PICK_RADIUS_PX`, not hidden by the
   solid, beats it.
-- **A committed profile's outline is a line like an edge**, with the
-  same radius and the same hiding, and picks its profile. The nearer
+- **A committed profile's or path's outline is a line like an edge**,
+  with the same radius and the same hiding, and picks its node. The nearer
   line wins, a body's edge at a tie. An outline needs no face under the
   cursor, so where one is in the contest so are every drawn body's
   edges, or an outline along a silhouette would win from outside it and
   lose from within.
-- **A tool narrows what it accepts** (`PickKinds`). No tool reads a
-  profile, so outlines are offered only to the bare cursor.
+- **A tool narrows what it accepts** (`PickKinds`). An outline is offered
+  to the bare cursor and to a tool that reads one, and to no other.
 - **While a seat asks for a vertex, the corners it could take are drawn
   and come first**, over a body or not, unless the solid hides them:
   within `SEAT_VERTEX_PICK_RADIUS_PX` over a face or nothing; within a
