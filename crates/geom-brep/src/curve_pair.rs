@@ -89,7 +89,7 @@ use geom_core::k_stats::{Answer, Answered, AttemptEnd, Ended, Says, Unanswered};
 use geom_core::{Band, Decide, Indeterminate, Point3};
 
 use crate::roots::{RootRefusal, Unsettled};
-use pose::{Across, Coplanarity};
+use pose::{Coplanarity, Way};
 
 /// Whether `predicate` is decided by the curve-pair reader: a name of a
 /// family declared in this module or under it.
@@ -633,13 +633,7 @@ fn closed<T: geom::StoresFoot>(
     if conics && planes == Coplanarity::Read {
         return by_either_way(arm, (a, b), &found, &ends, band);
     }
-    posed_meetings(
-        arm,
-        (a, b),
-        (planes, &Across::picked()),
-        (found, &ends),
-        band,
-    )
+    posed_meetings(arm, (a, b), (planes, &Way::alone()), (found, &ends), band)
 }
 
 /// **Two conics that no one plane is said of, read across the other's
@@ -675,23 +669,20 @@ fn by_either_way<T: geom::StoresFoot>(
     ends: &[Candidate<T>],
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
-    let first = Across::picked();
     // The second way is there to be read only where the first came to the
     // pick: before it the two read one thing.
+    let picked = core::cell::Cell::new(false);
     let ways = [false, true]
         .into_iter()
-        .filter(|&other| !other || first.reached());
+        .filter(|&other| !other || picked.get());
     let mut met = None;
     let read = geom_core::k_stats::read_in_turn_with(MeetRead::Meets, ways, |other, _| {
-        let turned = other.then(|| first.other_way());
-        let way = turned.as_ref().unwrap_or(&first);
-        match posed_meetings(
-            arm,
-            spans,
-            (Coplanarity::Read, way),
-            (found.clone(), ends),
-            band,
-        ) {
+        let way = Way::asked(other);
+        let on = (Coplanarity::Read, &way);
+        let read = posed_meetings(arm, spans, on, (found.clone(), ends), band);
+        picked.set(way.reached());
+        way.settle(read.is_ok());
+        match read {
             Ok(meetings) => {
                 let answer = Met::of(&meetings);
                 met = Some(meetings);
@@ -814,7 +805,7 @@ fn says_meetings<T: geom_core::Real>(points: &[Meeting<T>]) {
 fn posed_meetings<T: geom::StoresFoot>(
     arm: Arm,
     (a, b): (&Span<'_, T>, &Span<'_, T>),
-    (planes, way): (Coplanarity, &Across),
+    (planes, way): (Coplanarity, &Way),
     (mut found, ends): (Found<T>, &[Candidate<T>]),
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {

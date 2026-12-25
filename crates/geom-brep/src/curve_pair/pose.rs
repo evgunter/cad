@@ -1418,7 +1418,7 @@ pub fn pose<T: geom::StoresFoot>(
             closed(
                 arm,
                 (a, b),
-                (Coplanarity::Read, &Across::picked()),
+                (Coplanarity::Read, &Way::alone()),
                 (&[], &ends),
                 band,
             )
@@ -1438,15 +1438,19 @@ pub(super) enum Coplanarity {
     Given,
 }
 
-/// **Which of two conics is read across the other's plane**: the one the pick
-/// names, or the other ([`super::by_either_way`]). A pair that is never
-/// read across the other's plane reads alike by both.
-pub(super) struct Across {
+/// **One way of reading a pair's pose**: which of two conics is read across
+/// the other's plane, the one the pick names or the other, and what the
+/// reading passed on its road ([`super::by_either_way`]). A pair that is
+/// never read across the other's plane reads alike by both.
+pub(super) struct Way {
     by: By,
     reached: core::cell::Cell<bool>,
+    /// The tests passed ([`Self::passes`]), `None` where no question waits
+    /// for them.
+    passed: Option<core::cell::RefCell<Vec<geom_core::k_stats::Detached>>>,
 }
 
-/// The way an [`Across`] goes.
+/// Which conic a [`Way`] reads across.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum By {
     /// The pick's.
@@ -1455,28 +1459,26 @@ enum By {
     Other,
 }
 
-impl Across {
-    /// The way the pick names.
-    pub(super) fn picked() -> Self {
-        Self::by(By::Pick)
-    }
-
-    fn by(by: By) -> Self {
+impl Way {
+    /// The pick's way, read for itself: what it passes stays on the record.
+    pub(super) fn alone() -> Self {
         Self {
-            by,
+            by: By::Pick,
             reached: core::cell::Cell::new(false),
+            passed: None,
         }
     }
 
-    /// The other way.
-    pub(super) fn other_way(&self) -> Self {
-        Self::by(match self.by {
-            By::Pick => By::Other,
-            By::Other => By::Pick,
-        })
+    /// The way of a question's attempt, the pick's or the `other`.
+    pub(super) fn asked(other: bool) -> Self {
+        Self {
+            by: if other { By::Other } else { By::Pick },
+            passed: Some(core::cell::RefCell::default()),
+            ..Self::alone()
+        }
     }
 
-    /// Whether a reading came to the pick.
+    /// Whether the reading came to the pick.
     pub(super) fn reached(&self) -> bool {
         self.reached.get()
     }
@@ -1490,6 +1492,35 @@ impl Across {
             By::Other => !second,
         }
     }
+
+    /// **A test that would have answered and did not**, `record` what it
+    /// left: shown, it says what the longer reading behind it says too
+    /// (`why`), so nothing in the question's answer rests on its doubt. Where
+    /// the question is refused it could have answered, and its doubt stands
+    /// ([`Self::settle`]).
+    fn passes(&self, record: geom_core::k_stats::Detached, why: &'static str) {
+        let _ = why;
+        match &self.passed {
+            Some(passed) => passed.borrow_mut().push(record),
+            None => geom_core::k_stats::splice(record),
+        }
+    }
+
+    /// The tests passed, settled with the question: superseded where the
+    /// reading `answers`, and on the record where it does not.
+    pub(super) fn settle(self, answers: bool) {
+        for record in self
+            .passed
+            .into_iter()
+            .flat_map(|passed| passed.into_inner())
+        {
+            if answers {
+                geom_core::k_stats::supersede(record, "each test's own, where it was passed");
+            } else {
+                geom_core::k_stats::splice(record);
+            }
+        }
+    }
 }
 
 /// [`pose`] for a closed-form arm, `known` the meetings the spans' ends
@@ -1499,7 +1530,7 @@ impl Across {
 pub(super) fn closed<T: geom::StoresFoot>(
     arm: Arm,
     (a, b): (&Span<'_, T>, &Span<'_, T>),
-    (planes, way): (Coplanarity, &Across),
+    (planes, way): (Coplanarity, &Way),
     (known, ends): (&[Candidate<T>], &[Candidate<T>]),
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
@@ -3354,7 +3385,7 @@ pub(super) fn spans_apart<T: geom::StoresFoot>(
 fn conic_conic<T: geom::StoresFoot>(
     (a, b): (&Span<'_, T>, &Span<'_, T>),
     coplanar: Coplanar,
-    (planes, way): (Coplanarity, &Across),
+    (planes, way): (Coplanarity, &Way),
     (known, feet): (&[Candidate<T>], &[Candidate<T>]),
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
@@ -3388,9 +3419,16 @@ fn conic_conic<T: geom::StoresFoot>(
     // The one reading of a conic's height against the other's plane:
     // clear of it all round is apart, whatever the swing reads.
     for h in sides {
-        if all_on_one_side(EdgePairPose::PlaneApart, (h.lo, h.hi), band) == Ok(true) {
+        let (read, record) =
+            apart_from_the_log(|| all_on_one_side(EdgePairPose::PlaneApart, (h.lo, h.hi), band));
+        if read == Ok(true) {
+            geom_core::k_stats::splice(record);
             return Ok(Pose::Apart);
         }
+        way.passes(
+            record,
+            "a member whose planes are apart meets nowhere, and so says any answer true of it",
+        );
     }
     let one = one_look();
     if cleared(&one) {
@@ -3436,10 +3474,10 @@ fn conic_conic<T: geom::StoresFoot>(
         };
         if way.takes(across_b) {
             let flipped: Vec<_> = known.iter().copied().map(flip).collect();
-            let read = transverse((b, &kb, &ka, a), &hb, arm, &flipped, band);
+            let read = transverse((b, &kb, &ka, a), &hb, (arm, way), &flipped, band);
             return Ok(across_other(read?));
         }
-        return transverse((a, &ka, &kb, b), &ha, arm, known, band);
+        return transverse((a, &ka, &kb, b), &ha, (arm, way), known, band);
     };
     conics_in_one_plane((a, b), (&ka, &kb), (coplanar, slant, arm), one, known, band)
 }
@@ -3572,7 +3610,7 @@ pub(super) fn one_curve_gap<T: Decide>(e: &dyn Conic<T>, f: &dyn Conic<T>) -> T 
 fn transverse<T: geom::StoresFoot>(
     (a, ka, kb, b): (&Span<'_, T>, &dyn Conic<T>, &dyn Conic<T>, &Span<'_, T>),
     h: &Over<T>,
-    lever: Lever<T>,
+    (lever, way): (Lever<T>, &Way),
     known: &[Candidate<T>],
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
@@ -3593,7 +3631,7 @@ fn transverse<T: geom::StoresFoot>(
         .collect();
     let near = |theta: T| {
         let arc = band_arc(&h.h, h.level, theta, band);
-        if window.answers((theta - arc, theta + arc), &joints, band) {
+        if window.answers((theta - arc, theta + arc), &joints, way, band) {
             return Ok(None);
         }
         let q = ka.point_at(theta);

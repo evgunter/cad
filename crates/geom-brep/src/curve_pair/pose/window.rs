@@ -571,17 +571,32 @@ impl<T: Decide> Window<'_, T> {
     /// (`PairWindowRead::HoldsOnly`). It holds by what its pieces are shown to
     /// be, so a piece that a longer reading settled, and how the arcs were
     /// halved, are its route and leave nothing. Where it does not hold, the
-    /// root is polished instead, which a member it holds of does without: what
-    /// was left open stays.
-    pub(super) fn answers(&self, window: (T, T), joints: &[Joint<T>], band: Band) -> bool
+    /// root is polished instead, and `way` settles what was left open with the
+    /// answer ([`super::Way::passes`]).
+    pub(super) fn answers(
+        &self,
+        window: (T, T),
+        joints: &[Joint<T>],
+        way: &super::Way,
+        band: Band,
+    ) -> bool
     where
         T: geom::StoresFoot,
     {
-        let holds = geom_core::k_stats::step(
-            "every piece of the window is shown clear or leaving a found meeting",
-            || self.holds_only(window, joints, band),
-            |holds| *holds,
-        );
+        let (holds, record) = super::apart_from_the_log(|| self.holds_only(window, joints, band));
+        if holds {
+            geom_core::k_stats::step(
+                "every piece of the window is shown clear or leaving a found meeting",
+                || geom_core::k_stats::splice(record),
+                |()| true,
+            );
+        } else {
+            way.passes(
+                record,
+                "a member whose window holds only the found meetings has no other there, and so \
+                 says any answer true of it",
+            );
+        }
         let sign = if holds { Sign::Positive } else { Sign::Zero };
         geom_core::k_stats::answered(PairWindowRead::HoldsOnly, sign);
         holds
