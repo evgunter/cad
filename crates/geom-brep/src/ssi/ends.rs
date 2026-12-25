@@ -46,8 +46,8 @@ use geom_core::{Band, Margin, Point2, Point3, Vec3};
 use super::boundary::{Crossing, KnownRow};
 use super::exhaust::UvRect;
 use super::march::{
-    BranchEnd, BranchTip, MarchContext, RectEnd, RectExit, SSI_NEWTON_TOL, StepperMode,
-    decide_transversality, march, newton_refine,
+    BranchEnd, BranchTip, MarchContext, RectEnd, RectExit, StepperMode, decide_transversality,
+    march, newton_refine,
 };
 use super::refine::refine_by_certificate;
 use super::section::{BandVerdict, band_verdict};
@@ -403,9 +403,16 @@ fn neither(hermite: SsiError, march: SsiError, length: f64, band: Band) -> SsiEr
 /// less than a right angle leaves each under 0.55.
 const CUT_SHORTENS: f64 = 0.75;
 
-/// The rounding of a surface point's evaluation, per metre of its largest
-/// coordinate: a few units in the last place.
-const POINT_ROUNDING: f64 = 4.0 * f64::EPSILON;
+/// How much farther off the locus than its two states a followed cubic
+/// may be, as a share of ε ([`Ends::kept`]).
+///
+/// The smaller the share, the nearer two branches it tells apart. It
+/// stays a sizeable part of ε because no reading much finer than ε is
+/// one that every admitted run can make
+/// (`crates/geom-core/README.md`, "Float rounding"). Measured on walls a
+/// kilometre across at the least admitted ε, an eighth loses true exits
+/// and a quarter none.
+const ARC_SHARE: f64 = 0.25;
 
 /// Which way the locus runs at a state, per metre along it.
 #[derive(Clone, Copy, Debug)]
@@ -748,7 +755,6 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
     fn along(&self, x: &[f64; N], toward: Vec3<f64>) -> Option<Way<N>> {
         let svd = Svd::<M, N>::new(self.sys.jacobian(x));
         let sigma = svd.sigma_min();
-        // question-mark: not-a-search — a state whose tangent is unread is not followed through.
         decide_transversality(self.sys, x, sigma, self.ctx.extent, self.band).ok()?;
         let d = svd.null_direction();
         let [velocity, ..] = self.sys.carrier_jet(x, &d, &[0.0; N], &[0.0; N]);
@@ -837,23 +843,14 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
         })
     }
 
-    /// How far off the locus a cubic between two states may be. Twice as
-    /// far as the farther of them, itself no more than the ε that a state
-    /// is kept to, and what a settle stops at ([`SSI_NEWTON_TOL`] of ε);
-    /// and the rounding of a point there ([`POINT_ROUNDING`]). On a wall a
-    /// kilometre across, at the least ε there is, that is above a
-    /// settle's target, no cut would bring a cubic under it, and a state
-    /// can read zero by luck.
+    /// How far off the locus a cubic between two states may be: as far as
+    /// the farther of them, itself no more than the ε that a state is
+    /// kept to, and [`ARC_SHARE`] of ε.
     ///
     /// Anything looser takes ground between two branches for the locus.
     fn kept(&self, x: &[f64; N], c: &[f64; N]) -> f64 {
         let tol = self.ctx.tol.meters();
-        let own = self.off(x).max(self.off(c)).min(tol);
-        let far = [x, c]
-            .into_iter()
-            .flat_map(|s| self.sys.point(s).to_array())
-            .fold(0.0, |far: f64, v| far.max(v.abs()));
-        2.0 * (own + SSI_NEWTON_TOL * tol) + POINT_ROUNDING * far
+        self.off(x).max(self.off(c)).min(tol) + ARC_SHARE * tol
     }
 
     /// Whether the cubic from `x` to `c`, along the ways the locus runs
@@ -2034,7 +2031,7 @@ mod tests {
     /// than its own does.
     ///
     /// Red against: the first crossing ahead, on the locus's arc or not;
-    /// and, at the near arms, a cubic held to ε and not to its states.
+    /// and, at the near arms, a cubic held to half of ε past its states.
     #[test]
     fn an_exit_between_two_arms_is_its_own_arms() {
         let level = level();
@@ -2089,15 +2086,13 @@ mod tests {
         }
     }
 
-    /// **Rounding on a large wall is charged, and costs no exit**: walls a
+    /// **A large wall at a small tolerance costs no exit**: walls a
     /// kilometre across and a kilometre out, turned six ways, at the
     /// least ε there is. Each arm's step is matched to its own crossing,
     /// and to nothing where that is missing.
     ///
-    /// Red against: the rounding of a point left out of [`Ends::kept`],
-    /// with the states' own residuals in it.
-    ///
-    /// [`Ends::kept`]: super::Ends::kept
+    /// Red against: a followed cubic held to an eighth of ε past its
+    /// states ([`ARC_SHARE`](super::ARC_SHARE)).
     #[test]
     fn an_exit_on_a_wall_a_kilometre_across_is_matched_at_the_least_tolerance() {
         use geom_core::{Point3, Vec3};
