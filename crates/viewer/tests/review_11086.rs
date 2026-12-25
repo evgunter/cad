@@ -1232,3 +1232,110 @@ fn p15_a_bolt_and_a_hole_made_by_combines() {
         }
     }
 }
+
+/// A pick on another part midway, a part deleted midway, a re-click.
+#[test]
+fn p16_midway_with_a_third_part() {
+    let tol = Tol::witness();
+    let third = || {
+        let scene = Scene::blocks();
+        let doc = scene.session.committed_doc().clone();
+        let (doc, copy) = viewer::test_support::placed_read(&doc, Operand::Node(scene.bodies[LEFT]), tol);
+        let (bodies, copies) = (scene.bodies, scene.copies);
+        let mut session = DocSession::inline(doc, tol);
+        session.pump();
+        let mut scene = Scene { session, bodies, copies };
+        // The third stands apart.
+        let tool = PlacementEditor::edit(scene.session.committed_doc(), copy).unwrap();
+        let op = SessionOp::SetBundle { placement: copy, base: tool.door().unwrap().base.clone(), target: tool.target().unwrap().clone(), constraints: P::unmated(vec![(Coord::slide(TargetAxis::Y), len(0.07)), (Coord::slide(TargetAxis::Z), len(0.005))]).bundle().to_vec() };
+        assert!(scene.session.perform(op).refusal.is_none());
+        scene.session.pump();
+        (scene, copy)
+    };
+    let on_third = |scene: &Scene, copy, dir| -> MatePick { FaceSelection { name: scene.face_named(LEFT, dir), node: copy, body: 0 }.into() };
+    let run = |said: &str, scene: &mut Scene, tool: &mut PlacementEditor| {
+        let ok = scene.offered(tool);
+        eprintln!("p16 {said}: landed {ok} {:?} {}", tool.pending().map(ToString::to_string), feet(scene));
+    };
+    // A face on one part, the edge of another.
+    let (mut scene, copy) = third();
+    let e: MatePick = EdgeSelection { name: scene.edge_named(LEFT, [0.0, -SIDE[LEFT] / 2.0, TOP], X), node: copy, body: 0 }.into();
+    let mut tool = scene.picked(VarKind::Flag, vec![scene.face(RIGHT, DOWN), scene.front_edge(RIGHT, 0.0), scene.face(LEFT, UP), e]);
+    run("face here, edge on the third", &mut scene, &mut tool);
+    let again = vec![scene.front_edge(LEFT, TOP)];
+    scene.give(&mut tool, again);
+    run("  then this part's edge", &mut scene, &mut tool);
+    // Two faces, each of its own part: this one's top, the third's front.
+    let (mut scene, copy) = third();
+    let f = on_third(&scene, copy, FRONT);
+    let mut tool = scene.picked(VarKind::Flag, vec![scene.face(RIGHT, DOWN), scene.front_edge(RIGHT, 0.0), scene.face(LEFT, UP), f]);
+    run("this top cut by the third's front (its front is at y 0.045)", &mut scene, &mut tool);
+    // A plane misclicked on the third: the right face then is its line.
+    let (mut scene, copy) = third();
+    let f = on_third(&scene, copy, UP);
+    let mut tool = scene.picked(VarKind::Flag, vec![scene.face(RIGHT, DOWN), scene.front_edge(RIGHT, 0.0), f, scene.face(LEFT, UP)]);
+    run("the wrong part's top, then the right one's", &mut scene, &mut tool);
+    let again = vec![scene.front_edge(LEFT, TOP)];
+    scene.give(&mut tool, again);
+    run("  then its edge", &mut scene, &mut tool);
+    // Deleted midway.
+    let (mut scene, copy) = third();
+    let f = on_third(&scene, copy, UP);
+    let e: MatePick = EdgeSelection { name: scene.edge_named(LEFT, [0.0, -SIDE[LEFT] / 2.0, TOP], X), node: copy, body: 0 }.into();
+    for picks in [vec![f.clone()], vec![f, e]] {
+        let half = picks.len() == 1;
+        let mut tool = scene.picked(VarKind::Flag, vec![scene.face(RIGHT, DOWN), scene.front_edge(RIGHT, 0.0)]);
+        scene.give(&mut tool, picks);
+        let mut dead = Scene { session: DocSession::inline(scene.session.committed_doc().clone(), tol), bodies: scene.bodies, copies: scene.copies };
+        dead.session.pump();
+        let out = dead.session.perform(SessionOp::DeleteNode { node: copy });
+        dead.session.pump();
+        let ev = tool.reconcile(dead.session.committed_doc(), dead.session.landed_pair().unwrap());
+        eprintln!("p16 deleted, half {half}: {:?} events {:?}", out.refusal.map(|r| r.to_string()), ev.iter().map(|e| format!("{e:?}").chars().take(160).collect::<String>()).collect::<Vec<_>>());
+        run("  offered then", &mut dead, &mut tool);
+        let more = vec![dead.face(LEFT, UP), dead.front_edge(LEFT, TOP)];
+        dead.give(&mut tool, more);
+        run("  the plate's instead", &mut dead, &mut tool);
+    }
+    // The held face clicked again.
+    let mut scene = Scene::blocks();
+    let mut tool = scene.picked(VarKind::Flag, vec![scene.face(RIGHT, DOWN), scene.front_edge(RIGHT, 0.0), scene.face(LEFT, UP), scene.face(LEFT, UP)]);
+    run("the same face twice", &mut scene, &mut tool);
+}
+
+/// A face on one copy and the edge or the corner of another copy of the
+/// same body: what the door answers, what hover offers, what the click makes.
+#[test]
+fn p17_two_copies_of_one_body() {
+    let tol = Tol::witness();
+    for (same_body, kind) in [(true, VarKind::Flag), (true, VarKind::Pivot), (false, VarKind::Flag)] {
+        let scene = Scene::blocks();
+        let doc = scene.session.committed_doc().clone();
+        let of = scene.bodies[LEFT];
+        let (doc, body) = if same_body { (doc, of) } else {
+            let (d, p) = viewer::test_support::inserted(&doc, block_section([0.0, 0.0], SIDE[LEFT]), tol);
+            viewer::test_support::inserted(&d, Node::Extrude { profile: p.into(), distance: len(MATING_HEIGHT[LEFT]), slide: pncad::document::straight() }, tol)
+        };
+        let (doc, copy) = viewer::test_support::placed_read(&doc, Operand::Node(body), tol);
+        let (bodies, copies) = (scene.bodies, scene.copies);
+        let mut session = DocSession::inline(doc, tol);
+        session.pump();
+        let mut scene = Scene { session, bodies, copies };
+        let third = Scene { session: DocSession::inline(scene.session.committed_doc().clone(), tol), bodies: [body, bodies[RIGHT]], copies: [copy, copies[RIGHT]] };
+        let mut third = third;
+        third.session.pump();
+        let beside = if kind == VarKind::Flag { third.front_edge(LEFT, TOP) } else { third.corner(LEFT, TOP) };
+        let up = scene.face(LEFT, UP);
+        let (_, ev) = scene.session.landed_pair().unwrap();
+        let at = |p: &MatePick| viewer::marks::named_at(ev, p.on()).unwrap();
+        let door = pncad::select::entity_pose_beside(ev, [(at(&up), up.name()), (at(&beside), beside.name())], kind, tol).unwrap();
+        eprintln!("p17 same body {same_body} {kind:?}: the door {}", match &door { Ok(p) => format!("answers {}", p.is_some()), Err(e) => format!("refuses: {e}") });
+        let on = if kind == VarKind::Flag { vec![scene.face(RIGHT, DOWN), scene.front_edge(RIGHT, 0.0), up] } else { vec![scene.face(RIGHT, DOWN), scene.corner(RIGHT, 0.0), up] };
+        let mut tool = scene.picked(kind, on);
+        let offered = tool.offered(scene.session.landed_pair(), &over(&beside));
+        eprintln!("   hover offers {:?}", matches!(offered, Some(Offered::Seats(p)) if matches!(p.gives, Some(viewer::marks::Gives::Beside(..)))));
+        scene.give(&mut tool, vec![beside]);
+        let ok = scene.offered(&mut tool);
+        eprintln!("   click: landed {ok} {:?}", tool.pending().map(ToString::to_string));
+    }
+}
