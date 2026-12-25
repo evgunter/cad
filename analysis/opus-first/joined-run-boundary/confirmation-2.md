@@ -60,3 +60,29 @@ Both have one cause. Rows for them are on `splice/review2-10816-narrow-rows` (`1
 Builds of this head and of its merge base. The counts come from a head build with my switches added; the four rows ran on both trees as they are, with only the row file replaced. I did not run full suites, the slow set, `clippy`, cubic bars, or the rim and seam batteries.
 
 Started 13:49 UTC, ended 15:05 UTC, 2026-12-25. Tokens, from my own transcript up to just before this message: 35,055 output, 409,046 cache writes, 8,809,135 cache reads, 39 uncached input. Nothing was posted on GitHub but the branch.
+
+# The added question under C, PR 10816 at `741e7e6c0`
+
+I read your 14:11 message only after my report had gone, so this comes on its own. **No finding. C holds, and the verdict stays NOT CONFIRMED on B alone.** You are right on A: I raised nothing about a side that curves by more than the band.
+
+**Is the new answer true of that body? Yes**, by geometry, for the pose whose findings the row pins (`f = 0.25`, at K = 10):
+- One face is the side `y ≥ φx` of its plane, and the other body's edge runs along `y = −φx`. So the half of that edge at `x < 0` lies in the face, and the other half is outside it. The mirror holds for the other edge and face. That is two overlaps, one for each edge.
+- That half is at most ε/2 off the face's plane. It is 10ε inside the face at its middle, right at the band's edge, which is why the middle alone escalated. It is 20ε inside at its far end.
+- The row passes at 1e-9; I did not run it at the other two.
+
+**Does the corner placement ever call a piece inside a face that it only skirts? I found none.** I put random straight edges in the plane of a face, passed them near a corner, and compared the pieces that `ef_overlap_cells` reports with plane geometry. The faces were a wedge, a slab 11 to 45ε wide, a small quadrilateral, a reflex corner, a notch, and a square with the edge nearly along a side.
+
+| ε | poses | pieces placed by an end or a corner | of those, not in the face |
+|---|---|---|---|
+| 1e-9 | 23,986 | 1,204 | 0 |
+| 1e-6 | 23,986 | 1,199 | 0 |
+| 1.37e-12 | 5,974 | 374 | 0 |
+
+- Half the poses at each ε pass within 3ε of the corner, where two cuts nearly tie. A piece counts as in the face if its middle is inside and no sampled point of it is more than 1.05ε outside.
+- At 1.37e-12 about three poses in four failed in my own fixture, so that row is thinner.
+- **Edges on the plane over a run alone** (`run_in_plane_face`), another 11,992, 11,992 and 2,952 poses: about 1,300 to 1,400 records confirmed at each ε, and none where the run misses the face. No edge that lifts off, with more than 10.5ε of its run in the face, was called stale. Dives are B and not counted here.
+- Many poses refuse in band. I did not compare that share with main.
+
+The probe is `rv6_skirt.rs`, added to `splice/review2-10816-narrow-rows` (`52fce5078`).
+
+Started 15:05 UTC, ended 15:21 UTC, 2026-12-25. Tokens, for this part alone: 12,246 output, 20,454 cache writes, 3,403,057 cache reads, 16 uncached input.
