@@ -28,8 +28,10 @@
 //!    contact is a typed error. Tangential contact (touching without
 //!    crossing) is semantically indeterminate and escalates as
 //!    [`ProfileError::TangentialContact`] (D4 ¶3: typed, actionable).
-//!    An in-band line/circle clearance escalates unless the arc's span
-//!    and endpoints certify it clear of the whole line. Where a span
+//!    A pair with an arc in it is clear where the carriers miss, or where
+//!    either segment's span and ends show it clear of the other's whole
+//!    carrier; past those, how the carriers meet is read, and an in-band
+//!    clearance of theirs escalates. Where a span
 //!    definitely misses a candidate contact, a tangency point or a
 //!    crossing, the pair touches wherever a segment end stands within
 //!    ε of the other segment (`Gate::CircleSide` or `Gate::ChordSide`, then its
@@ -2645,8 +2647,13 @@ impl Answer for Meeting {
 /// line may overlap along the one and touch along the other, and a member
 /// may read the other. Both refuse.
 ///
-/// Either order of the two segments gives one answer. Over a box, one order
-/// may leave a reading undecided that the other does not take.
+/// Either order of the two segments gives one answer, but where an arc's
+/// radius is tens of kilometres or more and its turn nearly full: how such
+/// an arc's carrier meets another is read uncharged, and the two orders may
+/// round it to a crossing, a touch or nothing
+/// (`work/profile/a-near-full-arc-of-a-far-centre-reads-a-crossing-clear-one-way-round.md`).
+/// Over a box, one order may leave a reading undecided that the other does
+/// not take.
 pub(crate) fn judge_pair<T: Decide>(
     loop_segs: &[Vec<Seg<T>>],
     (li, si): (usize, usize),
@@ -3465,6 +3472,12 @@ mod pair_question_rows {
         assert_eq!(geom_core::test_support::first_parting(&all), None);
     }
 
+    /// The least admitted band, where a far centre's rounding passes it.
+    fn least_band() -> Band {
+        let eps = test_utils::least_eps();
+        Band::new(eps, 10.0 * eps).unwrap()
+    }
+
     fn seg<T: Decide>(a: (T, T), b: (T, T), kind: Segment<T>, band: Band) -> Seg<T> {
         let p = |(x, y)| Point2::new(x, y);
         let built = seg::build_seg(p(a), p(b), kind, seg::Consistency::ByConstruction, band);
@@ -3623,14 +3636,15 @@ mod pair_question_rows {
     }
 
     /// **A line that crosses an arc of a far centre is no clear pair**: the
-    /// radius is 8·10⁵ m, whose rounding is ten times the least band, and the
+    /// radius is 8·10⁵ m, whose rounding is ten times the least band, read here, and the
     /// line crosses 50 nm from the arc's end, off its circle there by less
     /// than that rounding.
     ///
-    /// Red at the least ε with the certificates' readings uncharged.
+    /// Red with the sides' readings uncharged
+    /// (`seg::arc_clear_of_carrier`).
     #[test]
     fn a_crossing_near_a_far_centred_arcs_end_is_not_clear() {
-        let band = Band::linear(Tol::witness()).unwrap();
+        let band = least_band();
         let arc = Segment::Arc(Arc2 {
             centre: Point2::new(-27_625.440_045_011_88, -802_446.866_719_368_1),
             radius: 802_305.097_236_096_4,
@@ -3641,6 +3655,35 @@ mod pair_question_rows {
         let line = (
             (314.811_776_585_433_7, -628.424_482_325_178_4),
             (289.664_572_977_628_2, -627.562_384_070_599_8),
+        );
+        let (got, _) = judged(
+            seg(a, b, arc, band),
+            seg(line.0, line.1, Segment::Line, band),
+            band,
+        );
+        assert!(got.is_err(), "{got:?}");
+    }
+
+    /// **Nor is a line whose own end is read beside such an arc's circle**:
+    /// it crosses the arc 11 mm inside both, the radius 10⁶ m, and starts
+    /// off the circle by less than reading its distance from the centre
+    /// rounds at.
+    ///
+    /// Red with an end's distance from a circle uncharged
+    /// (`seg::end_clear_of_circle`).
+    #[test]
+    fn a_line_that_ends_beside_a_far_centred_arc_it_crosses_is_not_clear() {
+        let band = least_band();
+        let arc = Segment::Arc(Arc2 {
+            centre: Point2::new(21_456.866_226_188_446, 986_372.231_727_422_4),
+            radius: 985_719.094_557_891_4,
+            sweep: 9.928_611_851_947_718e-8,
+        });
+        let a = (602.620_593_837_498_7, 873.762_010_125_094_1);
+        let b = (602.718_440_155_818_8, 873.759_939_592_797_3);
+        let line = (
+            (602.691_014_795_873_6, 873.760_519_939_185_8),
+            (602.620_593_837_499_4, 873.762_010_125_125_9),
         );
         let (got, _) = judged(
             seg(a, b, arc, band),

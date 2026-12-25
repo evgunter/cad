@@ -2934,6 +2934,9 @@ fn shows<T: Decide>(gate: Gate, margin: T, sign: Sign, band: Band) -> bool {
 /// again by its direction. So everything at the arc's scale is charged over
 /// `cos(Δθ/4)`: at a radius of 10⁶ m, the apex of an arc that stops a
 /// centimetre short of a full turn is off by tenths of a metre.
+/// `Gate::ArcDiameterClearance` keeps an arc that far from closing that the
+/// factor alone decides only at radii past about 7·10⁷ m, at the least ε
+/// (`a_cap_beside_a_near_full_arcs_gap_is_not_certified_away`).
 fn span_excludes<T: Decide>(
     arc: &Seg<T>,
     g: &ArcGeom<T>,
@@ -5599,6 +5602,44 @@ mod clear_of_circle_tests {
     fn least_band() -> Band {
         let eps = test_utils::least_eps();
         Band::new(eps, 10.0 * eps).unwrap_or_else(|e| panic!("band: {e}"))
+    }
+
+    /// **A cap beside a near-full arc's gap is not certified away.** The
+    /// radius is 9·10⁹ m and the gap 1.6 m; the line cuts a cap half a
+    /// millimetre deep, 4 km inside one end, so it crosses the arc twice. The
+    /// apex stands off by kilometres, and reads the line's nearest point past
+    /// the arc's end.
+    ///
+    /// Red with everything at the arc's scale charged as it is, and not over
+    /// `cos(Δθ/4)` ([`span_excludes`]).
+    #[test]
+    fn a_cap_beside_a_near_full_arcs_gap_is_not_certified_away() {
+        let band = least_band();
+        let made = |a, b, kind| {
+            build_seg(pt::<f64>(a), pt(b), kind, Consistency::ByConstruction, band)
+                .ok()
+                .unwrap_or_else(|| panic!("the segment builds"))
+        };
+        let arc = made(
+            (0.815_334_320_068_359_4, -0.933_481_216_430_664_1),
+            (-0.532_814_025_878_906_3, -1.789_663_314_819_336),
+            Segment::Arc(Arc2 {
+                centre: pt((-4_918_594_982.258_596, 7_744_836_739.878_43)),
+                radius: 9_174_697_420.043_35,
+                sweep: 6.283_185_307_005_516,
+            }),
+        );
+        let line = made(
+            (-1_564_134_026.686_406_6, -993_350_120.538_892_7),
+            (1_564_127_397.110_820_3, 993_345_907.325_136_2),
+            Segment::Line,
+        );
+        let SegKind::Arc(g) = &arc.kind else {
+            panic!("an arc")
+        };
+        let along = line.chord_line();
+        let foot = along.at(along.height(g.arc.centre));
+        assert!(!arc_clear_of_carrier(&line, &arc, g, foot, band));
     }
 
     /// A draw's scale: `10^lo … 10^hi`, log-uniform.
