@@ -14,8 +14,8 @@
 //! what the whole of a spline may fall below its ends has one allowance
 //! ([`rises`]).
 //!
-//! What is shown: a point of `W` within the band of `P` is joined to a touch
-//! on record by a way on `W` that stays within three zeros of `P`.
+//! What is shown: a point of `W` within `z` of `P` is joined to a touch on
+//! record by a way on `W` that stays within `3z` of `P`.
 //!
 //! `W` is compact, so each connected part of `W` where `h ≤ z` holds a
 //! local minimum of `h` on `W`. A local minimum is on `W`'s boundary, or at
@@ -949,6 +949,9 @@ impl<T: Decide<Value = T>> Heights<T> {
     }
 }
 
+#[cfg(test)]
+#[path = "stands_on_fuzz.rs"]
+mod fuzz;
 #[cfg(test)]
 #[path = "stands_on_rows.rs"]
 mod rows;

@@ -290,14 +290,37 @@ fn a_dual_refuses_the_seat_its_base_refuses() {
 }
 
 /// Two bars at rest that stay two solids are not asked about: a knob on the
-/// end of one builds.
+/// end of one builds, and a seat on record stays there.
 #[test]
 fn two_bars_at_rest_that_stay_two_solids_build() {
     let knob = finished(brick::<f64>((9.0, 9.5), (-1.0, 2.0), (0.25, 0.75), tol()));
     for (what, a, b) in SEATS {
-        let out = built(what, op(BooleanOp::Union, &bars::<f64>(a, b).body, &knob));
+        let two = bars::<f64>(a, b).body;
+        let out = built(what, op(BooleanOp::Union, &two, &knob));
         assert_eq!(out.solids().count(), 2, "{what}");
         assert_eq!(at_height(&out, 1.0).len(), 2, "{what}");
+        assert_eq!(seat_on_record(&out), seat_on_record(&two), "{what}");
+    }
+}
+
+/// **A split carries a seat on record to each side that holds both its
+/// faces**: cut beside the seat, and through it.
+#[test]
+fn a_split_keeps_a_seat_on_record_where_both_its_faces_are() {
+    let (what, a, b) = SEATS[0];
+    let two = bars::<f64>(a, b).body;
+    assert!(seat_on_record(&two), "{what}: the premise");
+    for (x, solids) in [(5.0, [1, 2]), (0.3, [2, 2])] {
+        let at = Point3::new(x, 0.0, 0.0);
+        let plane = topo::test_support::split_plane(at, Vec3::unit_x(), tol());
+        let cut = topo::split(&two, &plane, tol()).unwrap();
+        let sides = [&cut.above, &cut.below].map(|side| side.body().unwrap());
+        for (side, solids) in sides.into_iter().zip(solids) {
+            assert_eq!(side.solids().count(), solids, "{what}, at {x}");
+            assert_eq!(seat_on_record(side), solids == 2, "{what}, at {x}");
+        }
+        let sum: f64 = sides.into_iter().map(volume).sum();
+        assert!((sum - volume(&two)).abs() < 1e-9, "{what}, at {x}: {sum}");
     }
 }
 

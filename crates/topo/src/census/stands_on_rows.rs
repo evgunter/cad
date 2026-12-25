@@ -5,7 +5,7 @@ use geom::NurbsCurve3;
 use geom_core::Tol;
 use geom_core::spline::KnotVector;
 
-fn band() -> Band {
+pub(super) fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
 }
 
@@ -34,7 +34,7 @@ fn curve(breaks: &[f64], inner: usize, heights: &[f64], weights: &[f64]) -> Nurb
     .unwrap()
 }
 
-fn clears(c: &NurbsCurve3<f64>, span: (f64, f64)) -> bool {
+pub(super) fn clears(c: &NurbsCurve3<f64>, span: (f64, f64)) -> bool {
     clears_from(
         curve_cells(c, span).unwrap(),
         c.eval(span.0).z.min(c.eval(span.1).z),
@@ -376,7 +376,7 @@ fn a_descent_shared_among_cells_is_no_clear() {
 
 /// One Bézier cell of any degree with an end at either side, its heights in
 /// zeros of the band.
-fn bezier(zeros: &[f64]) -> NurbsCurve3<f64> {
+pub(super) fn bezier(zeros: &[f64]) -> NurbsCurve3<f64> {
     let p = zeros.len() - 1;
     let knots = [vec![0.0; p + 1], vec![1.0; p + 1]].concat();
     let control = (zeros.iter().enumerate())
@@ -444,108 +444,29 @@ fn what_a_cell_may_fall_is_told_and_read() {
     assert!((told + 0.75).abs() < 1e-6, "{told}");
 }
 
-/// How `cells` clear, counted: all High, High from an end, passed through,
-/// and down to an end; `None` where they do not.
-fn ways(mut open: Vec<Cell<f64>>, ends: f64) -> Option<[usize; 4]> {
-    let mut count = [0; 4];
-    let positive = |x: f64| x >= band().escalate();
-    while let Some(cell) = open.pop() {
-        if cell.patch.extent() <= band().escalate() {
-            return None;
-        }
-        let least = cell.least((floor(), ends), band(), &mut Wanting::default());
-        if least.is_none() {
-            open.extend(cell.halved());
-            continue;
-        }
-        let net = Heights::of(&cell.patch, floor());
-        let heights = net.heights();
-        let signs: Vec<_> = (heights.iter())
-            .map(|&h| match h {
-                h if h.abs() <= band().zero() => Some(Sign::Zero),
-                h if positive(h) => Some(Sign::Positive),
-                _ => None,
-            })
-            .collect();
-        let [low, high, ..] = cell.sides;
-        let rise: Vec<f64> = (net.rise(true).0.iter()).map(|&x| net.climb(x)).collect();
-        let way = if heights.iter().all(|&h| positive(h)) {
-            0
-        } else if heights.iter().all(|&h| h >= -band().zero())
-            && stops(&lines(&signs, 1).0, [low, high])
-        {
-            1
-        } else if rise.iter().all(|&x| positive(x)) || rise.iter().all(|&x| positive(-x)) {
-            2
-        } else {
-            3
-        };
-        count[way] += 1;
-    }
-    Some(count)
-}
-
-/// **What clears comes into the band from an end alone**: curves with their
-/// control heights at the scale of the band, half of them with a foot that is
-/// level or falls a little, against a fine sample; and every way of clearing
-/// is met.
+/// **Each way of clearing answers for a cell that no other does**, its sides
+/// smooth but for an end where the way needs one.
 #[test]
-fn a_curve_that_clears_is_in_the_band_beside_its_ends_alone() {
-    let heights = [-0.95, 0.95, 0.0, 5.0, 11.5, 40.0, 200.0, -30.0];
-    let mut state = 0x9e37_79b9_7f4a_7c15_u64;
-    let mut next = |n: usize| {
-        state ^= state << 13;
-        state ^= state >> 7;
-        state ^= state << 17;
-        (state >> 33) as usize % n
+fn each_way_clears_a_cell_of_its_own() {
+    let cell = |zeros: &[f64], low: Side| {
+        let mut cell = curve_cells(&bezier(zeros), (0.0, 1.0)).unwrap().remove(0);
+        cell.sides[..2].copy_from_slice(&[low, Side::Smooth]);
+        cell
     };
-    let steps = [0.0, 0.0, -0.1, 0.1, 4.0, 4.0, 40.0];
-    let (mut cleared, mut refused, mut by_way) = (0, 0, [0; 4]);
-    for round in 0..4000 {
-        let p = 3 + next(4);
-        let net: Vec<f64> = if round % 2 == 0 {
-            (0..=p).map(|_| heights[next(heights.len())]).collect()
-        } else {
-            let mut at = 0.0;
-            let up = (0..p).map(|_| {
-                at += steps[next(steps.len())];
-                at
-            });
-            std::iter::once(0.0).chain(up).collect()
-        };
-        // An end below the plane is the vertex's to refuse.
-        if net[0] < -1.0 || net[p] < -1.0 {
-            continue;
-        }
-        let c = bezier(&net);
-        if !clears(&c, (0.0, 1.0)) {
-            refused += 1;
-            continue;
-        }
-        cleared += 1;
-        let ends = c.eval(0.0).z.min(c.eval(1.0).z);
-        let met = ways(curve_cells(&c, (0.0, 1.0)).unwrap(), ends).unwrap();
-        for (all, met) in by_way.iter_mut().zip(met) {
-            *all += met;
-        }
-        let sample: Vec<f64> = (0..=2000)
-            .map(|k| c.eval(f64::from(k) / 2e3).z / band().zero())
-            .collect();
-        for (k, _) in sample.iter().enumerate().filter(|&(_, &h)| h <= 1.0) {
-            let to = |part: &[f64]| part.iter().all(|&h| h <= 3.0 + 1e-6);
-            assert!(
-                to(&sample[..=k]) || to(&sample[k..]),
-                "{net:?}: in the band at {k} of 2000, off its ends"
-            );
-        }
-        assert!(
-            sample.iter().all(|&h| h >= -1.0 - 1e-6),
-            "{net:?}: below the band"
-        );
+    let clear = |cell: &Cell<f64>| {
+        let least = cell.least((floor(), 0.0), band(), &mut Wanting::default());
+        least.is_some()
+    };
+    for (way, zeros, from_end) in [
+        ("High alone", &[30.0, 12.0, 11.0, 30.0][..], false),
+        ("High from an end", &[0.0, -0.5, 6.0, 11.0], true),
+        ("passed through", &[2.0, 6.0, 10.0, 14.0], false),
+        ("down to an end", &[0.0, 5.0, 4.75, 40.0], true),
+    ] {
+        assert!(clear(&cell(zeros, Side::End)), "{way}, from an end");
+        let without = clear(&cell(zeros, Side::Smooth));
+        assert_eq!(without, !from_end, "{way}, with no end");
     }
-    assert!(cleared > 500 && refused > 500, "{cleared} and {refused}");
-    println!("{cleared} clear and {refused} do not; cells by way: {by_way:?}");
-    assert!(by_way.iter().all(|&n| n > 20), "cells by way: {by_way:?}");
 }
 
 /// **A line within the band that crosses the wall from one end to another is

@@ -260,19 +260,34 @@ fn a_ball_is_read_at_its_lowest_point() {
 
 /// A part of a ring, the circle of its section 0.3 in radius about height
 /// 1.5: its lowest circle is at 1.2, inside a wall, or `split` between two.
-fn ring(split: bool) -> Body<f64> {
+fn ring(split: bool, turn: Revolution<f64>) -> Body<f64> {
     let from = if split { -PI / 2.0 } else { PI / 2.0 };
     let outline = corners(&round((1.0, 1.5), 0.3, from));
-    let body = revolved_about_y(outline, Revolution::Partial(1.0), tol());
+    let body = revolved_about_y(outline, turn, tol());
     let up = turn_about([0.0; 3], [1.0, 0.0, 0.0], PI / 2.0);
     topo::transform_rigid(&body, &geom_core::test_support::rigid(&up, tol())).unwrap()
 }
 
 /// A ring's wall touches along an arc between two edges that touch each at a
-/// point: with the edges on record, the arc is not.
+/// point, the short way round or the long: with the edges on record, the arc
+/// is not.
 #[test]
 fn a_rings_wall_is_read_along_its_lowest_circle() {
-    let whole = ring(false);
+    for turn in [Revolution::Partial(5.0), Revolution::Full] {
+        let round = ring(false, turn);
+        for &w in &round_walls(&round) {
+            if stands((&round, w), 1.2, &Record::default()) {
+                continue;
+            }
+            let held = Record {
+                edges: edges_at(&round, w, 1.2),
+                ..Record::default()
+            };
+            all(&round, &[w], 1.2, &held, false, "the long way round");
+        }
+        assert!(fallen(&round, &round_walls(&round), 1.2) > 0);
+    }
+    let whole = ring(false, Revolution::Partial(1.0));
     let walls = round_walls(&whole);
     assert_eq!(fallen(&whole, &walls, 1.1), 0);
     assert_eq!(fallen(&whole, &walls, 1.2), 1);
@@ -287,7 +302,7 @@ fn a_rings_wall_is_read_along_its_lowest_circle() {
         ..Record::default()
     };
     all(&whole, &[low], 1.2, &held, false, "the arc between them");
-    let split = ring(true);
+    let split = ring(true, Revolution::Partial(1.0));
     let beside: Vec<_> = (round_walls(&split).into_iter())
         .filter(|&w| !stands((&split, w), 1.2, &Record::default()))
         .collect();
@@ -315,6 +330,62 @@ fn a_rings_wall_is_read_along_its_lowest_circle() {
             "its two ends are, and not it",
         );
     }
+}
+
+/// The lowest point of a ring that leans is inside a wall, clear of its edges.
+#[test]
+fn a_leaning_ring_is_read_at_its_lowest_point() {
+    let ring = ring(false, Revolution::Partial(1.0));
+    let mid = 0.5_f64;
+    // Down toward the middle of its turn, about the ring's own centre.
+    let across = [mid.sin(), mid.cos(), 0.0];
+    let mut told = 0;
+    for sign in [1.0, -1.0] {
+        for axis in [
+            across,
+            [-across[0], across[1], 0.0],
+            [across[0], -across[1], 0.0],
+        ] {
+            let lean = turn_about([0.0; 3], axis, 0.3 * sign);
+            let ring = topo::transform_rigid(&ring, &geom_core::test_support::rigid(&lean, tol()))
+                .unwrap();
+            for &w in &round_walls(&ring) {
+                let low = lowest_of(&ring, w);
+                let edges = (ring.edges().map(|(e, _)| e))
+                    .filter(|&e| {
+                        let (a, b) = topo::readback::edge_sides(&ring, e).unwrap().faces();
+                        a == w || b == w
+                    })
+                    .map(|e| least(&ring, e))
+                    .fold(f64::INFINITY, f64::min);
+                if edges < low + 1e-3 {
+                    continue;
+                }
+                told += 1;
+                let none = Record::default();
+                all(&ring, &[w], low - 1e-4, &none, true, "clear");
+                all(
+                    &ring,
+                    &[w],
+                    0.5 * (low + edges),
+                    &none,
+                    false,
+                    "its inside below",
+                );
+            }
+        }
+    }
+    assert!(told > 0, "the premise: a wall is lowest inside");
+}
+
+/// The least height of a torus wall's carrier, its lowest point.
+fn lowest_of(body: &Body<f64>, wall: FaceKey) -> f64 {
+    let Ok(surface @ Surface::Torus { frame, .. }) = body.face_surface(wall) else {
+        panic!("a torus")
+    };
+    let (major, minor) = surface.revolved_radii();
+    let across = (1.0 - frame.axis().z.powi(2)).sqrt();
+    frame.origin().z - major * across - minor
 }
 
 /// A post's foot: the wall's edge along it, the foot itself, and a corner.
