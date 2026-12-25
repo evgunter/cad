@@ -33,6 +33,20 @@ every value below is the same, so it moved none of them.
   `revolves_on_one_axis` 8, and those three still read so, so the fall is
   in other documents.
 
+## A fourth document, and a range (PERF, 2026-12-25)
+
+- `split_pinch_keeps::the_kite_moats_subtract_names_its_edges_where_its_result_stands`
+  is red too, on a body with a split: pinned `13253610302128117418`, read
+  `426598058748309287` on main at `660d35cfd`, default ε.
+- The digests above held at main `5ad94b855`, and read as in the table at
+  `660d35cfd`. The one merge between the two that touches
+  `crates/topo/src/splitting` is PR 10682 (`a6d8a9c36`), so it is the likely
+  cause: not bisected, and nobody has judged the new bodies. The digest reads
+  what each name denotes, so a cell that moved to another place in its body's
+  order can move it.
+- PERF's PR 10961 re-pins the kite moat for its own move alone, so the row
+  stays red until this one is judged.
+
 ## Owed
 
 Find the merges that moved them, judge the three documents' bodies, and

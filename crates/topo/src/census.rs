@@ -334,7 +334,7 @@ use bvh::{Aabb, Bvh};
 use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, MeetingKind, Parting, Span as CarrierSpan};
 use geom_core::k_stats::{
     self, Answer, Answered, AttemptEnd, CandidateRead, Ended, Magnitude, Pick, Says, SearchSite,
-    Wanting, mark_search, read_candidate, steer_at,
+    Unanswered, Wanting, mark_search, read_candidate, steer_at,
 };
 use geom_core::ladder::{Aborts, Answering, Climb, Evidence, Refusal, Rung, climb, climb_evidence};
 use geom_core::one_line::on_one_line;
@@ -356,6 +356,7 @@ use crate::face_normal::NormalAbort;
 use crate::geometry::PointKey;
 use crate::live::proven;
 use crate::ray_order::{Leave, Pairs};
+use crate::separating::SeparatingRead;
 use crate::solid_contain::SolidContainment;
 use crate::straight_edge::CarrierRead;
 use crate::sweep_trace::SweepPairs;
@@ -14862,11 +14863,14 @@ pub(crate) fn answered_in_band(
 /// Arm 1 clears a pair ONLY on a definitely-positive separation margin
 /// (`CensusRead::BackstopGap` — metre coordinate differences — then the
 /// turned directions of [`faces_apart`], then a gap in depth about
-/// an axis, a centre or a circle, `DepthGapRead::Gap`, for the
-/// nested walls no direction separates: [`depth_gap`], then two planar
+/// an axis, a centre or a circle or off a cone's line,
+/// `DepthGapRead::Gap`, for the nested walls no direction separates:
+/// [`depth_gap`], then two planar
 /// faces apart where each meets the other's plane, edge gaps and
-/// placements read in that plane: [`in_plane`]) and refuses anything
-/// weaker; arm 2's box clears only on a definitely-negative
+/// placements read in that plane: [`in_plane`]), and refuses anything
+/// weaker. They are attempts at one question, whether something parts the
+/// two ([`SeparatingRead::Apart`]), and the record holds its answer alone.
+/// Arm 2's box clears only on a definitely-negative
 /// margin (`CensusRead::BackstopContainment`) and hands anything weaker to
 /// the material test.
 ///
@@ -15325,38 +15329,68 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
                 // own reading ([`faces_apart`]), which a pair decided to
                 // meet is not asked ([`decided_meetings`]): it is
                 // undecided here as the reading would leave it.
-                let world = || {
-                    [
-                        (alo.x, ahi.x, blo.x, bhi.x),
-                        (alo.y, ahi.y, blo.y, bhi.y),
-                        (alo.z, ahi.z, blo.z, bhi.z),
-                    ]
-                    .into_iter()
-                    .any(|(alo, ahi, blo, bhi)| {
-                        let gap = (blo - ahi).max(alo - bhi);
-                        matches!(
-                            decide(CensusRead::BackstopGap, Margin::of(gap), band),
-                            Ok(Sign::Positive)
-                        )
-                    })
+                let gap = |[along_a, along_b]: [(T, T); 2]| {
+                    let gap = (along_b.0 - along_a.1).max(along_a.0 - along_b.1);
+                    matches!(
+                        decide(CensusRead::BackstopGap, Margin::of(gap), band),
+                        Ok(Sign::Positive)
+                    )
                 };
+                let axes = [
+                    [(alo.x, ahi.x), (blo.x, bhi.x)],
+                    [(alo.y, ahi.y), (blo.y, bhi.y)],
+                    [(alo.z, ahi.z), (blo.z, bhi.z)],
+                ];
                 // A pair an earlier finding decided to meet is no candidate:
                 // no reading parts it, and that finding's own pair is on the
-                // record. The search asks whether a direction parts the two,
-                // so a pair parted along none stands, a margin in band among
-                // them leaving its escalation, and one a reading refused is
-                // unread.
+                // record. **Whether something parts the two is one question**
+                // ([`SeparatingRead::Apart`]): a pair that one reading parts
+                // is apart at every member, whatever the ones before it left
+                // undecided. One that none parts stands, and one that a
+                // reading refused is unread, each with the question's one
+                // escalation where a margin was in band, final only where
+                // every one of them is.
                 let apart = !met.contains(&(a.face, b.face))
                     && read_candidate(BACKSTOP_REACHES, [i, j], || {
                         let (x, y) = ((body, a.face), (body, b.face));
-                        if world() {
-                            return (CandidateRead::Clear, true);
+                        let mut refused = false;
+                        let attempts = axes.into_iter().map(Some).chain([None]);
+                        let read =
+                            k_stats::read_in_turn(SeparatingRead::Apart, attempts, |along| {
+                                let parts = if let Some(along) = along {
+                                    gap(along)
+                                } else {
+                                    let parts = face_pair::faces_parted(x, y, &[], pad, band);
+                                    refused = parts.is_none();
+                                    parts == Some(true)
+                                };
+                                Ok::<_, core::convert::Infallible>(if parts {
+                                    Ok(Sign::Positive)
+                                } else {
+                                    Err(Ended {
+                                        ending: AttemptEnd::Unread,
+                                        report: (),
+                                    })
+                                })
+                            });
+                        match read {
+                            Ok(Ok(_)) => return (CandidateRead::Clear, true),
+                            // reader_door: door — the question's own escalation is on the record, and the pair is named below
+                            Ok(Err(Unanswered::Escalated { .. })) => {}
+                            // reader_door: door — nothing parts the two: that answer is recorded here, unless a reading refused, which is no answer
+                            Ok(Err(Unanswered::Unrecorded { .. })) if refused => {}
+                            // reader_door: door — as above, with every reading taken
+                            Ok(Err(Unanswered::Unrecorded { .. })) => {
+                                k_stats::answered(SeparatingRead::Apart, Sign::Negative);
+                            }
+                            Err(never) => match never {},
                         }
-                        match face_pair::faces_parted(x, y, &[], pad, band) {
-                            Some(true) => (CandidateRead::Clear, true),
-                            Some(false) => (CandidateRead::Stands, false),
-                            None => (CandidateRead::Unread, false),
-                        }
+                        let left = if refused {
+                            CandidateRead::Unread
+                        } else {
+                            CandidateRead::Stands
+                        };
+                        (left, false)
                     });
                 if !apart {
                     // The lone loop is the cause only where it is what
@@ -31520,6 +31554,7 @@ mod interiors_ranking {
 mod decided_meeting_rows {
     use std::collections::BTreeSet;
 
+    use crate::separating::SeparatingRead;
     use geom_core::{Band, Tol, k_stats};
 
     use super::{Undecided, ValidationError};
@@ -31671,8 +31706,9 @@ mod decided_meeting_rows {
         }
     }
 
-    /// How many of the search's gaps, along a direction or in depth,
-    /// `work` decides or leaves in band.
+    /// How many of the search's gaps, along a direction or in depth, `work`
+    /// decides or leaves in band, with its answers for whole pairs
+    /// ([`SeparatingRead::Apart`]), which is all that the census leaves of one.
     fn gaps_read(work: impl FnOnce()) -> usize {
         let bracket = k_stats::Bracket::open();
         work();
@@ -31680,7 +31716,8 @@ mod decided_meeting_rows {
         let gap = |name: geom_core::Predicate| {
             [
                 super::depth_gap::DepthGapRead::Gap.erased(),
-                crate::separating::SeparatingRead::Gap.erased(),
+                SeparatingRead::Gap.erased(),
+                SeparatingRead::Apart.erased(),
             ]
             .contains(&name)
         };

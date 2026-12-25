@@ -4135,6 +4135,7 @@ impl eframe::App for ViewerApp {
         if let Some(latches) = self.drafts.trace_wanted(
             self.tools.on_face().filter(|_| self.profile_drawn.create),
             landed.as_ref(),
+            self.session.running() && self.session.name_run().is_none(),
         ) {
             let read = self.session.sketch_trace(&latches.0, &latches.1);
             self.drafts.show_trace(latches, landed.as_ref(), read);
@@ -17606,27 +17607,27 @@ mod properties_pane_tests {
     }
 
     /// **Two tubes mated coaxial and butted, by an axis mate and then a
-    /// plane mate, are offered the one frame mate that says both, and
+    /// plane mate, are offered the one pivot mate that says both, and
     /// its button stands them so in one undo step**: picks and buttons
     /// alone, through the real panel. The second mate is refused as
     /// overconstrained and the button arrives under the refusal; clicked,
-    /// the refusal goes, the placement holds one frame mate, the tube
+    /// the refusal goes, the placement holds one pivot mate, the tube
     /// stands on the target's end about the target's axis, and one undo
     /// gives the axis mate back.
     ///
     /// *Breaks if* the panel draws no offer (the button is not found),
-    /// the offer strikes a row without writing the frame or writes it
+    /// the offer strikes a row without writing the pivot or writes it
     /// without striking both (the kinds), it lands as two edits (the
-    /// history), or the frame is read off other picks (the pose).
+    /// history), or the pivot is read off other picks (the pose).
     #[test]
-    fn two_tubes_refused_an_axis_and_a_plane_are_offered_one_frame_mate() {
+    fn two_tubes_refused_an_axis_and_a_plane_are_offered_one_pivot_mate() {
         use crate::placement::PlacementEditor;
         use crate::session::{EdgeSelection, FaceSelection};
         use crate::test_support::{MATING_AT, MATING_HEIGHT, tube_section, two_mating_bodies};
         use pncad::document::VarKind;
         use pncad::geom_core::Point3;
         use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
-        const BUTTON: &str = "replace mates 1 and 2 with one frame mate";
+        const BUTTON: &str = "replace mates 1 and 2 with one pivot mate";
         let tol = pncad::tolerance::witness();
         let (doc, bodies, copies) = two_mating_bodies([&tube_section, &tube_section], tol);
         let mut session = crate::session::DocSession::inline(doc, tol);
@@ -17709,7 +17710,7 @@ mod properties_pane_tests {
             driven.each(BUTTON).is_empty(),
             "the offer went with the refusal"
         );
-        assert_eq!(kinds(&driven), [VarKind::Frame], "one frame mate alone");
+        assert_eq!(kinds(&driven), [VarKind::Pivot], "one pivot mate alone");
         assert_eq!(
             driven.app.session.history().len(),
             states + 1,
@@ -17931,7 +17932,7 @@ mod properties_pane_tests {
         (driven, copies[1])
     }
 
-    const RV_BUTTON: &str = "replace mates 1 and 2 with one frame mate";
+    const RV_BUTTON: &str = "replace mates 1 and 2 with one pivot mate";
 
     /// The kinds of the mates `copy` holds in the document.
     fn rv_kinds(driven: &Driven, copy: RecipeNodeId) -> Vec<pncad::document::VarKind> {
@@ -17944,7 +17945,7 @@ mod properties_pane_tests {
     }
 
     /// **A mate on a pattern's member comes off as any other does**: by the
-    /// offer, which puts one frame mate in the place of two, and by
+    /// offer, which puts one pivot mate in the place of two, and by
     /// `remove`, which lets the mate it was refused over land. Red if there
     /// is no button, or the draft is held.
     #[test]
@@ -17953,7 +17954,7 @@ mod properties_pane_tests {
         let (mut driven, copy) = rv_refused_tubes(true);
         driven.click(RV_BUTTON);
         let _ = driven.quiet();
-        assert_eq!(rv_kinds(&driven, copy), [VarKind::Frame]);
+        assert_eq!(rv_kinds(&driven, copy), [VarKind::Pivot]);
 
         let (mut driven, copy) = rv_refused_tubes(true);
         assert_eq!(rv_kinds(&driven, copy), [VarKind::Axis], "the premise");
@@ -18029,7 +18030,7 @@ mod properties_pane_tests {
     }
 
     /// **The offer pressed while a value is dragged lands, once the drag
-    /// ends, as it would have before it**: one frame mate, the copy's end
+    /// ends, as it would have before it**: one pivot mate, the copy's end
     /// on the target's where the drag left it, or nothing pressed at all.
     #[test]
     fn rv2_the_offer_pressed_mid_drag_lands_true() {
@@ -18076,7 +18077,7 @@ mod properties_pane_tests {
                 .expect("stands")
                 .translation
                 .z;
-            assert_eq!(kinds, [pncad::document::VarKind::Frame]);
+            assert_eq!(kinds, [pncad::document::VarKind::Pivot]);
             assert!((up - 0.025).abs() < 1e-9, "on the dragged end: {up}");
         }
     }
@@ -31530,33 +31531,29 @@ mod properties_pane_tests {
                 assert_eq!(tool.rows(), rows, "and nothing is seated");
             }
 
-            /// **The frame mate the button writes is drawn as one picked by
-            /// hand is**, and runs through corners a hand could have picked:
-            /// each side's point is a joint of a rim the side's body has.
+            /// **The mate the button writes is drawn as what it was made
+            /// of**: the axis picked on each side, and the face it is cut
+            /// by.
             ///
-            /// *Red if* the button's row draws nothing, or takes a point no
-            /// open seat would ask for.
+            /// *Red if* the button's row draws nothing.
             #[test]
-            fn the_frame_a_button_writes_is_drawn_like_any_other() {
+            fn the_mate_a_button_writes_is_drawn_like_any_other() {
                 let (mut driven, _) = rv_refused_tubes(false);
                 driven.click(RV_BUTTON);
                 driven.quiet();
                 assert_eq!(editor(&mut driven).lit_row(), Some(0), "the landed row");
                 let pairs = editor(&mut driven).pairs(0);
-                assert_eq!(pairs.len(), 4, "an axis and a point a side: {pairs:?}");
+                assert_eq!(pairs.len(), 4, "an axis and a face a side: {pairs:?}");
                 let axes = in_lane(&driven, EdgeLane::GivenFirst);
-                let points = in_lane(&driven, EdgeLane::GivenSecond);
                 assert_eq!(axes.len(), 2 * AXIS_ENDS, "both axes: {axes:?}");
-                assert!(!points.is_empty(), "both points");
-                let asked = askable(&driven);
-                for pair in &pairs {
-                    let Referent::Entity(name, _) = &pair.what else {
-                        panic!("an entity: {pair:?}")
-                    };
-                    if name.kind == pncad::prelude::EntityKind::Vertex {
-                        assert!(asked.contains(name), "{name:?} of {asked:?}");
-                    }
-                }
+                let faces = pairs
+                    .iter()
+                    .filter(|pair| {
+                        matches!(&pair.what, Referent::Entity(name, _)
+                        if name.kind == pncad::prelude::EntityKind::Face)
+                    })
+                    .count();
+                assert!(faces >= 2, "both faces: {pairs:?}");
             }
 
             /// Every vertex an open point seat asks for once some rim of its
@@ -31583,8 +31580,8 @@ mod properties_pane_tests {
 
             /// **Every corner of a round end a frame mate may be written
             /// through is one a person is asked for**: the ends of the arcs
-            /// round each flat face ([`pncad::select::boundary_corners`],
-            /// what the one mate for a refused pair reads), on a tube, on one
+            /// round each flat face ([`pncad::select::boundary_corners`]), on
+            /// a tube, on one
             /// whose end is chamfered, and on an elbow.
             ///
             /// *Red if* the two readings of a round rim part company.
