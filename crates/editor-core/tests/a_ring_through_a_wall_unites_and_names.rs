@@ -904,15 +904,18 @@ fn a_wall_keeps_its_own_seam_where_a_strip_of_it_is_glued_back() {
     close(across.1, clear.1, "wherever the seam stood");
 }
 
-/// **A block less a ring's cap and a post across its seam builds in both tool
-/// orders**, one solid. Beside the block alone the cap glues over its seam,
-/// and the post's hole keeps the seam in the solid, so a crossing on it is
-/// read at a vertex that the pair's own result has lost. *Breaks if* a
-/// judgement's crossing goes with the vertex it was read at. *Not yet* the
-/// same faces and names in both orders:
-/// `work/borders/a-post-across-a-ring-caps-seam-gives-other-faces-by-tool-order.md`.
+/// **A block less a ring's cap and a post across its seam is one result in
+/// both tool orders**: one volume, the same names, and none tied. Beside the
+/// block alone the cap glues over its seam, and the post then cuts one face.
+/// With the post first, its hole crosses the seam, and the wall's pieces go
+/// round it: the last edge between them joins the hole to the outline, and
+/// glues as the first did. (That hole keeps the seam in the solid until then,
+/// so a crossing on it is read at a vertex that the pair's own result has
+/// lost.) *Breaks if* the merge takes the last edge round a hole for the cut
+/// that keeps a wall's period open, or a judgement's crossing goes with the
+/// vertex it was read at.
 #[test]
-fn a_block_less_a_ring_cap_and_a_post_builds_in_both_tool_orders() {
+fn a_block_less_a_ring_cap_and_a_post_is_one_result_in_both_tool_orders() {
     let [cap_first, post_first] = [false, true].map(|flip| {
         let doc = ProfileDoc::empty_derived("two_tools", Tol::witness());
         let (doc, ring) = ring(doc, 0.0);
@@ -930,7 +933,10 @@ fn a_block_less_a_ring_cap_and_a_post_builds_in_both_tool_orders() {
                 tool: Bodies::spelled(tools),
             },
         );
-        volume(&run(&doc, cut), cut)
+        let ev = run(&doc, cut);
+        (names(&ev, cut), volume(&ev, cut))
     });
-    close(cap_first, post_first, "the two orders");
+    assert_eq!(cap_first.0, post_first.0, "the names of the two orders");
+    assert_eq!(count(&cap_first.0, EntityKind::Face), 12, "the faces");
+    close(cap_first.1, post_first.1, "the two orders");
 }

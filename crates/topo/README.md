@@ -696,7 +696,10 @@ promises. Here is how each is checked.
   period cut of a curved wall stays, and so does a curved run that the
   merge records as skipped, but for a wrap edge that a cut leaves between
   two pieces of the face it closed, which the merge glues across on a
-  cylinder or a torus. *Not yet* ([topology.conventions]): a run on a
+  cylinder or a torus. There, pieces of a wall that go round a hole glue
+  too. The last edge between them has both its sides on one face, as a
+  period cut has, but the loops that its kill leaves all close in the
+  chart, and a loop of a wall that winds does not. *Not yet* ([topology.conventions]): a run on a
   torus whose pieces meet round a vertex inside it, and which would glue
   into a cap with no vertex on its outline, is left in its pieces, so a
   ring cut flat across its seam has more faces than the same ring turned.

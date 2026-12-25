@@ -68,3 +68,16 @@ When both orders of the four posts give one result, and a wall that does wind
 still keeps the edge that holds its period open.
 `a_block_less_a_ring_cap_and_a_post_builds_in_both_tool_orders` in `editor-core`
 then compares the names of the post across the seam too.
+
+## Shown
+
+A whole run that is refused for its period on a cylinder or a torus is now
+asked again as `Doubled::RoundAHole`: the survivor's own lift places the loops
+that the last edge's kill leaves, and a loop that winds is placed by none. All
+six cases above that `crates/sweep/tests/a_hole_across_a_ring_caps_seam_glues.rs`
+was run on give the same faces, edges and vertices in both orders: the four
+posts and the block cut at z = -0.1 give 12, 27 and 18, and the slab gives 18,
+39 and 26. Three of the six stay in the row, for their cost.
+
+A cylinder did the same (half a rod, a pocket across the seam of its wall), and
+is cured with it.

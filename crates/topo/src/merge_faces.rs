@@ -130,12 +130,14 @@ enum Doubled {
     /// carrier's chart is [`regular`] ([`Body::plan_strut_prune`]), and any
     /// other refuses the run ([`MergeCoplanarError::PeriodClosure`]).
     PeriodCut,
-    /// On such a carrier, in a part of a skipped run, whose pieces were one
-    /// face before a cut parted them along its wrap edge
-    /// ([`Body::wrap_parts`]): the last edge round a hole, where the
-    /// survivor's own lift places each loop it makes. The edges held here
-    /// are those a face of the part closes on itself across before the
-    /// glue: they are that face's, and stay.
+    /// On such a carrier, asked of a run that [`Doubled::PeriodCut`] refused
+    /// and of the parts of it that were one face before a cut parted them
+    /// along its wrap edge ([`Body::wrap_parts`]): the last edge round a
+    /// hole, where the survivor's own lift places each loop it makes. A
+    /// loop that winds closes in no lift, so a run that keeps its period
+    /// open is refused here too. The edges held here are those a face of
+    /// the run closes on itself across before the glue: they are that
+    /// face's, and stay.
     RoundAHole(BTreeSet<EdgeKey>),
 }
 
@@ -2776,6 +2778,20 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                             surgery.adopt_run(&faces, &neighbors, kind, &edge_order, tol)?
                         }
                     };
+                    // A run refused for the cut that keeps its period open
+                    // may have none to keep: the last edge round a hole
+                    // reads the same until the loops it would leave are
+                    // placed in the chart ([`Doubled::RoundAHole`]).
+                    let whole = match whole {
+                        Err(MergeCoplanarError::PeriodClosure { .. })
+                            if faces.len() > 1
+                                && surgery.prunes(faces[0])
+                                && !surgery.a_rim_winds(&faces) =>
+                        {
+                            surgery.adopt_part(&faces, &neighbors, kind, tol)?.or(whole)
+                        }
+                        whole => whole,
+                    };
                     match whole {
                         Ok(group) => outcome.groups.push(group.taking_in(parts)),
                         Err(reason) => {
@@ -2887,8 +2903,9 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         self.adopt_group((rep, &rest), kind, &doubled, tol)
     }
 
-    /// [`Body::adopt_run`] for a part of a skipped run
-    /// ([`Body::wrap_parts`]).
+    /// [`Body::adopt_run`] for a run it refused, or a part of one
+    /// ([`Body::wrap_parts`]): an edge left on the survivor is read as the
+    /// last round a hole ([`Doubled::RoundAHole`]).
     ///
     /// # Errors
     ///
@@ -2988,6 +3005,54 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             group
         };
         Ok((trial, group))
+    }
+
+    /// **Whether a boundary loop of the run `faces`, once glued, is all
+    /// circles on a cylinder**: it then winds, since every circle on a
+    /// cylinder is a latitude, and the run keeps the cut that holds its
+    /// period open. Read without a write, and `false` says only that this
+    /// does not know. It is here for its cost: a plain hole's wall in two
+    /// pieces is refused at every merge of the body, and the trial that
+    /// would say so clones it.
+    fn a_rim_winds(&self, faces: &[FaceKey]) -> bool {
+        let on_cylinder =
+            |&f: &FaceKey| matches!(self.proven_face(f).surface(), Ok(Surface::Cylinder { .. }));
+        if !faces.iter().all(on_cylinder) {
+            return false;
+        }
+        let run: BTreeSet<crate::entity::HalfEdgeKey> = faces
+            .iter()
+            .flat_map(|&f| self.proven_face(f).half_edges())
+            .collect();
+        let edge = |h| proven(&self.half_edges, h, EntityId::HalfEdge).edge;
+        // The mate of an edge between two faces of the run.
+        let across = |h| self.mate(h).filter(|m| run.contains(m));
+        let mut left: BTreeSet<_> = run
+            .iter()
+            .copied()
+            .filter(|&h| across(h).is_none())
+            .collect();
+        while let Some(start) = left.pop_first() {
+            let mut at = start;
+            let mut circles = true;
+            loop {
+                circles &= crate::query::edge_carrier_kind(self, edge(at))
+                    == Some(geom::CurveKind::Circle);
+                let mut next = proven(&self.half_edges, at, EntityId::HalfEdge).next;
+                while let Some(mate) = across(next) {
+                    next = proven(&self.half_edges, mate, EntityId::HalfEdge).next;
+                }
+                left.remove(&next);
+                at = next;
+                if at == start {
+                    break;
+                }
+            }
+            if circles {
+                return true;
+            }
+        }
+        false
     }
 
     /// **The parts of a skipped run that its wrap edges divide**: the faces
