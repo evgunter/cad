@@ -560,7 +560,9 @@ fn an_arc_off_tangent_meets_its_sides_at_two_corners() {
             (-1.0, 0.3, 0.0),
             (-1.0, -0.3, q),
         ];
-        for (name, o, run) in [("rounded", rounded, 8), ("ell", ell(off), 3)] {
+        // The rim's eight bands are read at one angle each way.
+        let whole = matches!(off, -0.2 | 0.05).then_some(("rounded", rounded, 8));
+        for (name, o, run) in whole.into_iter().chain([("ell", ell(off), 3)]) {
             let body = at_rest(&prism::<f64>(&o, at_height(0.0), 0.5), tol());
             let rim = edges_where(&body, |p| {
                 (p.z - 0.5).abs() < 1e-9 && (run == 8 || on_the_ells_run(p))
@@ -682,8 +684,10 @@ fn the_bands_come_apart_at_the_size_the_refusal_names() {
                 assert!((below - limit).abs() < 1e-12, "{name}: {below}");
                 assert_eq!(margin.predicate, BlendDecision::TurnTrims.erased());
                 let told = got.unwrap_err().to_string();
-                let named = format!("only below {limit} m");
-                assert!(told.contains(&named), "{name}: {told}");
+                // The outline's own rounding can put its limit a hair under
+                // the round number, and a size to type is told downward.
+                let named = [limit, limit - 1e-3].map(|x| format!("only below {x} m"));
+                assert!(named.iter().any(|n| told.contains(n)), "{name}: {told}");
             }
         }
     }

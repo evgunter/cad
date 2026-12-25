@@ -20,7 +20,8 @@
 //! every factor is positive at both ends, and at the rims it is the vertex.
 
 use geom::{Curve3, NurbsCurve3};
-use geom_core::{Bounds, Decide, Point3, Real, Vec3};
+use geom_core::interval::{certified_hi, certified_lo};
+use geom_core::{Bounds, Decide, Point3, Real, Share, Vec3};
 
 use super::arms::TrimShape;
 
@@ -99,8 +100,7 @@ impl<T: Real> SeamRim<T> {
                 let step = a.offset(b.origin);
                 let depth = step.dot(down);
                 let flat = step - down * depth;
-                let reach = flat.norm();
-                let out = flat / reach;
+                let (out, reach) = flat.direction_and_length();
                 Some((
                     Self::Line {
                         origin: a.origin,
@@ -125,6 +125,8 @@ impl<T: Real> SeamRim<T> {
                     Self::Circle {
                         center: fa.origin(),
                         radius: ra,
+                        // copysign-mint: asked — which way a band moves out from its trim; the census
+                        // renders no such atom on its documents, none of which rounds this corner
                         out: T::one().copysign(rb - ra),
                     },
                     SeamEnd {
@@ -189,6 +191,8 @@ impl<T: Real> Seam<T> {
     fn crossing(&self, w: T) -> Option<Crossing<T>> {
         let two = T::from_f64(2.0);
         let sided = |foot: Point3<T>, across: Vec3<T>| {
+            // copysign-mint: asked — the vertex's side of the line of centres; the census renders no
+            // such atom on its documents, none of which rounds this corner
             across * T::one().copysign((self.vertex - foot).dot(across))
         };
         match self.rims {
@@ -231,9 +235,7 @@ impl<T: Real> Seam<T> {
                 },
             ] => {
                 let (r1, r2) = (r1 + g1 * w, r2 + g2 * w);
-                let apart = c2 - c1;
-                let d = apart.norm();
-                let along = apart / d;
+                let (along, d) = (c2 - c1).direction_and_length();
                 Some(Crossing {
                     foot: c1,
                     along,
@@ -273,10 +275,11 @@ impl<T: Real> Seam<T> {
     }
 
     /// **The factors whose signs say the rims' offsets cross at `w`**
-    /// (module docs), each a length affine in `w`: a circle past a line on
-    /// either side, and of two circles that they reach each other and that
-    /// neither holds the other. Two lines cross at every offset.
-    pub(super) fn overlaps(&self, w: T) -> Vec<T> {
+    /// (module docs), each a length affine in `w` with its rate in it, which
+    /// is a whole number: a circle past a line on either side, and of two
+    /// circles that they reach each other and that neither holds the other.
+    /// Two lines cross at every offset.
+    pub(super) fn overlaps(&self, w: T) -> Vec<(T, T)> {
         match self.rims {
             [
                 SeamRim::Circle {
@@ -292,12 +295,18 @@ impl<T: Real> Seam<T> {
             ] => {
                 let (r1, r2) = (r1 + g1 * w, r2 + g2 * w);
                 let d = (c2 - c1).norm();
-                vec![r1 + r2 - d, d + r1 - r2, d - r1 + r2]
+                vec![
+                    (r1 + r2 - d, g1 + g2),
+                    (d + r1 - r2, g1 - g2),
+                    (d - r1 + r2, g2 - g1),
+                ]
             }
-            _ => self
+            [SeamRim::Line { .. }, SeamRim::Circle { out, .. }]
+            | [SeamRim::Circle { out, .. }, SeamRim::Line { .. }] => self
                 .crossing(w)
-                .map(|c| vec![c.less, c.more])
+                .map(|c| vec![(c.less, out - T::one()), (c.more, out + T::one())])
                 .unwrap_or_default(),
+            [SeamRim::Line { .. }, SeamRim::Line { .. }] => Vec::new(),
         }
     }
 
@@ -313,13 +322,20 @@ impl<T: Real> Seam<T> {
 }
 
 /// How many points a ball's seam is fitted through, tried in order.
+// work-bound: construction — a fit through more points is another carrier; past the last the corner
+// refuses as `SeamUnread`
 const SEAM_POINTS: [usize; 5] = [16, 32, 64, 128, 256];
 /// The fit's degree.
+// work-bound: unspendable — no loop: a degree
 const SEAM_DEGREE: usize = 5;
+/// How finely the points' spacing is picked ([`Seam::crowd`]).
+const CROWD_STEPS: f64 = 268_435_456.0;
 /// The share of the band's zero that the fit may miss the seam by, read
 /// between its points.
 const SEAM_SHARE: f64 = 0.125;
 
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: a bracket is
+// read only to pick a carrier's weight and its fit's points, which the certificate then holds
 impl<T: Decide + Bounds> Seam<T> {
     /// **The chamfers' seam to `end`, as the conic it is**: in the frame of
     /// [`Crossing`] the points `(less, more, √(less·more))` of a conic, whose
@@ -339,16 +355,20 @@ impl<T: Decide + Bounds> Seam<T> {
         };
         let weight = middle(T::one(), T::one());
         // A carrier's weight is a point at every scalar. A parabola's is one
-        // by its form; any other conic's is picked on the `f64` image, which
-        // moves the carrier by the pick's rounding, and over a box by the
-        // weight's spread, both the certificate's to hold.
+        // by its form, and any other conic's its own where that is a point. Over
+        // a box it is picked at the middle, which moves the carrier by the
+        // weight's spread, the certificate's to hold.
         let line = self
             .rims
             .iter()
             .any(|rim| matches!(rim, SeamRim::Line { .. }));
         let held = if line {
             T::one()
+        } else if certified_lo(weight) == certified_hi(weight) {
+            weight
         } else {
+            // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — none of the four: a
+            // carrier's weight picked at a box's middle
             T::from_f64(geom_core::interval::middle_of(weight))
         };
         let out = middle(T::zero(), end.out);
@@ -386,7 +406,13 @@ impl<T: Decide + Bounds> Seam<T> {
             .reduce(f64::min)?;
         let near = beta.sqrt();
         let delta = 2.0 * near / ((turn + beta).sqrt() - near);
-        delta.is_finite().then(|| T::from_f64(delta))
+        delta.is_finite().then(|| {
+            // Any nearby spacing serves, so it is a share.
+            T::share(Share::of(
+                (delta * CROWD_STEPS).round() as u32,
+                CROWD_STEPS as u32,
+            ))
+        })
     }
 
     /// **The seam's carrier from the shared face to where the bands end**
@@ -404,6 +430,7 @@ impl<T: Decide + Bounds> Seam<T> {
         let SeamProfile::Ball(r) = self.profile else {
             return Some(Curve3::Nurbs(std::sync::Arc::new(self.conic(end)?)));
         };
+        // atan2: turn — the ball's angle from the shared face's foot to the other's
         let quarter = (end.out / r).atan2((r - end.depth) / r);
         let crowd = self.crowd(r, quarter, end);
         let point = |t: T, crowded: bool| {

@@ -2900,29 +2900,33 @@ fn round_turn_at<T: Decide + Bounds, B: Banded<T>>(
         BlendKind::Chamfer => SeamProfile::Straight,
     };
     let seam = Seam::new([r1, r2], [e1, e2], profile, down, p);
-    let (trims, rims) = (seam.overlaps(T::zero()), seam.overlaps(setback));
-    // Where a length that shrinks with the size reaches zero, its last
-    // places raised past the quotient's rounding, so a round number is told
-    // as itself.
-    let closes =
-        |trim: T, rim: T| certified_lo(size * rim / (rim - trim)) * (1.0 + 8.0 * f64::EPSILON);
+    // Each length at the trims and at the rims, and the size that it closes at,
+    // where it shrinks as the trims move in.
+    let overlaps: Vec<(T, T, Option<f64>)> = seam
+        .overlaps(T::zero())
+        .into_iter()
+        .zip(seam.overlaps(setback))
+        .map(|((trim, rate), (rim, _))| {
+            let closes =
+                (certified_lo(rate) > 0.0).then(|| certified_lo(size * rim / (rate * setback)));
+            (trim, rim, closes)
+        })
+        .collect();
     let decision = BlendDecision::TurnTrims;
     // Rims that do not cross definitely are as good as tangent, at every size.
-    for &rim in &rims {
+    for &(_, rim, _) in &overlaps {
         if !classify_reported(site, decision, Margin::of(rim), band)
             .is_ok_and(|decided| decided.sign == Sign::Positive)
         {
             return Err(unbuilt_end(UnbuiltEnd::SeamUnread { vertex }));
         }
     }
-    for &trim in &trims {
+    for &(trim, ..) in &overlaps {
         let decided = classify_reported(site, decision, Margin::of(trim), band)?;
         if decided.sign != Sign::Positive {
-            let below = trims
+            let below = overlaps
                 .iter()
-                .zip(&rims)
-                .filter(|(t, r)| certified_lo(**r - **t) > 0.0)
-                .map(|(&t, &r)| closes(t, r))
+                .filter_map(|(_, _, closes)| *closes)
                 .fold(f64::INFINITY, f64::min);
             return Err(unbuilt_end(UnbuiltEnd::BandsApart {
                 vertex,
