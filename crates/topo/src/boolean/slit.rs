@@ -6234,22 +6234,24 @@ mod curved_carrier_rows {
         );
     }
 
-    /// **A line against an elliptic cylinder is placed by its pose, and a
-    /// conic is unread**: a ruling is on it, one off it and a line through it
-    /// are off, and a circle clear of it says nothing. Red where a conic's
-    /// kind reads off, and where a line's is unread.
+    /// **A line and a conic against an elliptic cylinder are placed**: a ruling
+    /// and the wall's own rim are on it; a parallel, and a line, a circle and an
+    /// arc that cross it or stand clear of it, are off. Red where either kind is
+    /// unread.
     #[test]
-    fn a_line_against_an_elliptic_cylinder_is_placed_and_a_conic_unread() {
+    fn a_line_and_a_conic_against_an_elliptic_cylinder_are_placed() {
         let wall = geom::Surface::EllipticCylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             section: geom::SectionAxes::fixture(1.0, 0.5, geom_core::Tol::witness()),
         };
-        let circle = geom::Curve3::circle(
-            Point3::new(5.0, 0.0, 0.0),
-            Vec3::unit_z(),
-            geom_core::Size::fixture(1.0),
-            Vec3::unit_x(),
-        );
+        let circle = |x, r| {
+            geom::Curve3::circle(
+                Point3::new(x, 0.0, 0.0),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(r),
+                Vec3::unit_x(),
+            )
+        };
         let line = |origin, dir| geom::Curve3::Line(geom::Line { origin, dir });
         let up = geom_core::UnitVec3::exact_z();
         let read = |carrier: &geom::Curve3<f64>, span| {
@@ -6268,11 +6270,22 @@ mod curved_carrier_rows {
             let got = read(&line(origin, dir), 4.0);
             assert!(matches!(got, Placed::Off), "{what}: {got:?}");
         }
-        let got = read(&circle, core::f64::consts::TAU);
-        assert!(
-            matches!(got, Placed::Unread(EdgeInFaceGap::CarrierUnread)),
-            "a circle: {got:?}"
-        );
+        let turn = core::f64::consts::TAU;
+        for (what, conic, span) in [
+            ("a circle clear of it", circle(5.0, 1.0), turn),
+            ("a circle across it", circle(1.0, 1.0), turn),
+            ("an arc that ends on it", circle(2.0, 1.0), 0.5 * turn),
+        ] {
+            let got = read(&conic, span);
+            assert!(matches!(got, Placed::Off), "{what}: {got:?}");
+        }
+        let rim = geom::Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom_core::Size::fixture(1.0),
+            geom_core::Size::fixture(0.5),
+        ));
+        let got = read(&rim, turn);
+        assert!(matches!(got, Placed::On(_)), "the rim: {got:?}");
     }
 
     /// **The bend across an elliptic wall's ruling is its section's**: along
