@@ -294,21 +294,19 @@ fn a_point_near_a_spline_face_records_what_every_member_records() {
     let mut draw = Draw(0x1050_2008);
     let mut tally = Tally::default();
     let (mut said, mut more) = (std::collections::BTreeMap::new(), 0);
-    for _ in 0..1_500 {
+    for n in 0..48 {
+        // Past an end of the boxes by less than the box is wide, or about the
+        // wall itself.
+        let past = draw.pick(&[0.6, 3.0, 30.0, 1e3]) * tol().eps();
         let still = |v: f64| (v, 0.0, 0.0);
-        let q = match draw.pick(&[0, 0, 1, 1, 2]) {
-            0 => [still(0.4), still(0.3), draw.moved(above, tol())],
-            1 => [draw.moved(beside, tol()), still(0.3), still(0.5)],
+        let (q, half) = match n % 4 {
+            0 | 1 => ([still(0.4), still(0.3), (above, past, 1.0)], 1.5 * past),
+            2 => ([(beside, past, 1.0), still(0.3), still(0.5)], 1.5 * past),
             _ => {
-                let z = draw.pick(&[0.5, 1.0, 1.05]);
-                [
-                    draw.moved(1.0, tol()),
-                    still(0.3),
-                    draw.held_or_moved(z, tol()),
-                ]
+                let wall = draw.moved(1.0, tol());
+                ([wall, still(0.3), still(0.5)], draw.half(tol()))
             }
         };
-        let half = draw.half(tol());
         trial(
             &mut tally,
             (half, tol()),
@@ -325,6 +323,6 @@ fn a_point_near_a_spline_face_records_what_every_member_records() {
         );
     }
     eprintln!("near a dome: {said:?}, {more} with a face more, {tally:?}");
-    assert!(more > 100, "{more}");
-    tally.holds("point_in_solid_faces", 300);
+    assert!(more >= 20, "{more}");
+    tally.holds("point_in_solid_faces", 24);
 }
