@@ -9,8 +9,8 @@ cost: M
 ---
 
 
-Found by the comparison runs of the slit's rows. It is there with those rows and
-without them, on `401c5db1f7` (PR 11085's head). Not run on main alone.
+Found by the comparison runs of the slit's rows. Main has it (run at `f1f3487259e`),
+with and without those rows.
 
 One `Subtract` with a list of two tools:
 
@@ -28,3 +28,6 @@ from the `unreachable!` in `crates/editor-core/src/eval/wire.rs` that reads a fo
 step's row in member space. A document that a user can draw reaches it, so it is no
 unreachable state: either the row has members that it can be given to, or the step
 refuses in words.
+
+It takes the exact touch. With both prisms 0.01 longer or 0.01 shorter toward the
+wall, main builds and names the cut in both orders.

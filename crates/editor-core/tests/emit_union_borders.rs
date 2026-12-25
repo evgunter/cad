@@ -3600,6 +3600,35 @@ fn a_face_divided_along_a_line_cites_every_tool_on_it() {
     }
 }
 
+/// The same line under a block that rests on the top on one side of it: the
+/// piece there is held by the block's bottom too, and both pieces cite both
+/// tools.
+#[test]
+fn a_face_divided_along_a_line_beside_a_resting_tool_cites_every_tool_on_it() {
+    let groove = |half, y1, dy| {
+        Mem::Side(
+            vec![(3.0, 2.0), (3.0 - half, -1.0), (3.0 + half, -1.0)],
+            y1,
+            dy,
+        )
+    };
+    let at = labelled(
+        "divided_beside_a_resting_tool",
+        vec![
+            ("p", b((0.0, 8.0), (0.0, 6.0), (0.0, 2.0))),
+            ("a", groove(2.0, 3.0, 4.0)),
+            ("b", groove(1.0, 7.0, 4.0)),
+            ("r", b((3.0, 6.0), (1.0, 4.0), (2.0, 2.0))),
+        ],
+    );
+    let slants = || vec![w(&["a:slant", "b:slant"])];
+    assert_right(
+        "a resting tool",
+        &cut_by_order(&at),
+        &[("p:z=2.00", slants()), ("p:z=2.00+r:z=2.00", slants())],
+    );
+}
+
 /// **A slit that divides nothing is cited by nobody.** The groove `a` stops
 /// inside the top, so the top runs round the end of its line and is one piece
 /// on both sides of it. Alone it leaves the top whole; beside the slot `b`
