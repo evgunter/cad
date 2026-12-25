@@ -3,8 +3,8 @@
 //! faces, says that the two meet there, and nothing of their materials.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use geom_core::test_support::RawEnds as _;
-use geom_core::{CertifiedBounds, Interval, Point2, Point3, Tol, Vec3};
+use geom_core::test_support::{RawEnds as _, rigid};
+use geom_core::{Affine3, CertifiedBounds, Interval, Point2, Point3, RigidMotion, Tol, Vec3};
 use profile::{ProfileLoop, RawLoop as _, SketchPlane};
 use sweep::test_support::{ball_poled_z_at, brick, extruded};
 use topo::{
@@ -24,9 +24,25 @@ fn finished<T: Doors>(body: Body<T>) -> AtRestBody<T> {
     topo::finish(topo::Built::of(body), tol()).unwrap()
 }
 
+/// The ball of radius `r` about `(x, 0, 0)`, turned so that no pole, seam or
+/// rim of its faces is at a touch.
 fn ball<T: Doors>(r: f64, x: f64) -> AtRestBody<T> {
+    let zero = Vec3::new(T::zero(), T::zero(), T::zero());
+    let ball = ball_poled_z_at(T::from_f64(r), zero, tol());
+    let axis = Vec3::new(1.0, 2.0, 3.0).normalize();
+    let turn = Affine3::rotation_about_axis(
+        Point3::new(T::zero(), T::zero(), T::zero()),
+        Vec3::new(
+            T::from_f64(axis.x),
+            T::from_f64(axis.y),
+            T::from_f64(axis.z),
+        ),
+        T::from_f64(0.7),
+    );
+    let turned = topo::transform_rigid(&ball, &rigid(&turn, tol())).unwrap();
     let c = Vec3::new(T::from_f64(x), T::zero(), T::zero());
-    finished(ball_poled_z_at(T::from_f64(r), c, tol()))
+    let to = RigidMotion::translation(c).unwrap();
+    finished(topo::transform_rigid(&turned, &to).unwrap())
 }
 
 fn block<T: Doors>(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> AtRestBody<T> {

@@ -53,7 +53,7 @@ pub(crate) fn confirm_only<T: crate::props::AtRestPolicy>(
     let mut errors = Vec::new();
     if !contacts.is_empty() {
         let geo = super::snapshot(body);
-        let beside = super::Declared::index(&geo, contacts);
+        let mut beside = super::Declared::index(&geo, contacts);
         super::confirm_records(
             body,
             &geo,
@@ -66,8 +66,9 @@ pub(crate) fn confirm_only<T: crate::props::AtRestPolicy>(
             ),
             &mut errors,
         );
-        super::vouch_edge_face_points(body, &geo, &beside, contacts, band);
-        super::vouch_recorded_crossings(body, &geo, &beside, contacts, band);
+        beside.forget_unmet(body, &geo, band, &errors);
+        super::inside_edges::vouch_edge_face_points(body, &geo, &beside, contacts, band);
+        super::inside_edges::vouch_recorded_crossings(body, &geo, &beside, contacts, band);
         super::read_self_touches(
             body,
             &geo,
@@ -206,6 +207,12 @@ fn reading(finding: &ValidationError) -> Reading {
     use crate::chart_region::ChartRegionError as Region;
     use crate::contact::{ContactReach, ContactRefusal};
     match finding {
+        // A point where a curved face or edge takes part and no reading of
+        // its sides reaches it: the record is held on its citation, as one
+        // whose kind has no lane is, and the bar says so.
+        ValidationError::BoundaryCrossesItselfUndecided { why, .. } if why.curved_unread() => {
+            Reading::NoLane
+        }
         ValidationError::CensusUnsupported { cause, .. } => match cause {
             // Nothing the kernel has speaks to the pair: its kinds are
             // outside every lane's set and nothing was measured, as the
