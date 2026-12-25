@@ -366,3 +366,7 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 
 - **P0, a wrong body at `f64` on main, found by the link lane**: `B − (P1 ⊔ P2)`, with the pieces overlapping and `B` inside one of them, returns `B` whole. Overlapping pieces of an assembly are a valid operand (`[topology.tiers]`). Filed on BYPIECE, which nobody holds; that lane traces and cures it ahead of PR 10855.
 - The orchestrator's reading of it beside PR 10855's M1: in both, a vertex belongs to two solids of one operand, and its cone is read by parity as one boundary. Parity is right for one embedded boundary only. Asked solid by solid, the class is right, and PR 10855's premise holds again.
+
+2026-12-25, 02:31Z
+
+- PR 10503's lane answered all that was asked beside its review: each `leave_once` row is red under its own fault, and the boxed loft's findings are byte-identical with main's. Its review and `cut_cylinder` are out.
