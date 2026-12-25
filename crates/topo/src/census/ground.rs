@@ -158,15 +158,25 @@ fn along_faces<T: Decide>(
     let sheets = faces.map(|surface| Sheet::at(surface, p));
     let cross = sheets[0].normal.cross(sheets[1].normal);
     let sin = cross.norm();
-    // The two tangent planes cross, decided before anything divides by the
-    // sine they cross at: how far a point the edge's extent along the second
-    // face, square to the line, stands off the first's plane.
-    let apart = metric::rise_sign(
-        (LinkRead::Plane, LinkRead::PlaneStraddle),
-        geom_brep::LeverBounds::Exact(extent),
-        (leaning(&sheets), sheets[0].normal),
-        Reading::plain(band),
-    );
+    // Whether the two tangent planes cross, decided before anything divides by
+    // the sine they cross at: how far apart the normals stand over the edge's
+    // extent, taken either way, which is that sine where it is small.
+    let normals = sheets.each_ref().map(|s| UnitVec3::squared(s.normal));
+    let stands = |w: UnitVec3<T>| {
+        metric::settle_at_arm(
+            (LinkRead::Plane, LinkRead::PlaneStraddle),
+            geom_brep::LeverBounds::Exact(extent),
+            |l| metric::Distance::apart_at(normals[0], w, l),
+            Reading::plain(band),
+        )
+        .ok()
+        .map(|d| d.sign)
+    };
+    let apart = match (stands(normals[1]), stands(normals[1].reversed())) {
+        (Some(Sign::Zero), _) | (_, Some(Sign::Zero)) => Some(Sign::Zero),
+        (Some(_), Some(_)) => Some(Sign::Positive),
+        _ => None,
+    };
     match apart {
         Some(Sign::Positive | Sign::Negative) => {}
         Some(Sign::Zero) => return along_tangency(&sheets, carrier, p, (t, far), (extent, band)),
@@ -213,15 +223,6 @@ fn along_faces<T: Decide>(
         });
     }
     None
-}
-
-/// A unit direction that stands off the first sheet's plane by the sine
-/// between the two sheets' planes, as the second's steepest does. It is one
-/// where the two are parallel, too, and there lies in the plane.
-fn leaning<T: Decide>(sheets: &[Sheet<'_, T>; 2]) -> Vec3<T> {
-    let [first, second] = sheets.each_ref().map(|s| s.normal);
-    let flat = first.orthonormal_basis().0;
-    first * first.cross(second).norm() + flat * first.dot(second)
 }
 
 /// **[`along_faces`] where the two faces have one tangent plane at the
@@ -297,13 +298,17 @@ fn along_tangency<T: Decide>(
         }
     }
     let (along, across, (a, b, c), bulge) = read?;
+    let (first, second) = (
+        UnitVec3::squared(m),
+        UnitVec3::squared(sheets[1].normal.turned_toward(m)),
+    );
     let crosses = metric::settle_charged_at_arm(
         (LinkRead::SecondOrder, LinkRead::SecondOrderStraddle),
         geom_brep::LeverBounds::Exact(extent),
         band,
         |l| {
             let bulges = metric::Distance::departure(metric::Departure::Parted(m * bulge), m, l);
-            let parts = metric::Distance::departure(metric::Departure::Rise(leaning(sheets)), m, l);
+            let parts = metric::Distance::apart_at(first, second, l);
             (bulges, Reading::plain(band).charged(parts))
         },
     );

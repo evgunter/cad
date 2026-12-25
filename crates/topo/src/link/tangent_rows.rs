@@ -816,7 +816,7 @@ fn two_sheets_that_share_an_edge_and_cross_never_rest() {
             edge: k[0],
             way: Way::Out,
         };
-        let shared = |m: Vec3<f64>| {
+        let common = |m: Vec3<f64>| {
             let ray = Dir::row(x).row_astray(m, error);
             if named { ray.on_edge(on) } else { ray }
         };
@@ -832,8 +832,8 @@ fn two_sheets_that_share_an_edge_and_cross_never_rest() {
             sector(plane(m), along, m, Point3::origin(), fan, band())
         };
         let sectors = [
-            face(z, (shared(z), 0), (c, 1)),
-            face(y, (d, 2), (shared(y), 0)),
+            face(z, (common(z), 0), (c, 1)),
+            face(y, (d, 2), (common(y), 0)),
             face(x, (c, 1), (d, 2)),
         ];
         match sectors.into_iter().collect::<Result<Vec<_>, _>>() {

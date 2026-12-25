@@ -28,25 +28,25 @@ use geom_core::{Affine3, Ends, Interval, Tol, Vec3};
 
 type P = Point3<f64>;
 
-/// A scalar the rows' bodies are built and read at.
-trait Scalar: crate::props::CertifiedPolicy + geom_core::CertifiedBounds {}
-impl<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds> Scalar for T {}
-
 /// The row's own number at `T`.
-fn n<T: Scalar>(x: f64) -> T {
+// bounds: at-rest — the validator the rows read, at its own bound
+fn n<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(x: f64) -> T {
     T::from_f64(x)
 }
 
-fn pt<T: Scalar>(p: P) -> Point3<T> {
+// bounds: at-rest — the validator the rows read, at its own bound
+fn pt<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(p: P) -> Point3<T> {
     Point3::new(n(p.x), n(p.y), n(p.z))
 }
 
-fn vc<T: Scalar>(v: Vec3<f64>) -> Vec3<T> {
+// bounds: at-rest — the validator the rows read, at its own bound
+fn vc<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(v: Vec3<f64>) -> Vec3<T> {
     Vec3::new(n(v.x), n(v.y), n(v.z))
 }
 
 /// A number of the body, to pick its cells by.
-fn number<T: Scalar>(x: T) -> f64 {
+// bounds: at-rest — the validator the rows read, at its own bound
+fn number<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(x: T) -> f64 {
     let ends: Ends = x.ends().expect("a number");
     0.5 * (ends.lo() + ends.hi())
 }
@@ -85,7 +85,11 @@ fn keel() -> Keel {
     }
 }
 
-fn at<T: Scalar>(body: &Body<T>, v: VertexKey) -> P {
+// bounds: at-rest — the validator the rows read, at its own bound
+fn at<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
+    body: &Body<T>,
+    v: VertexKey,
+) -> P {
     let p = *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
     P::new(number(p.x), number(p.y), number(p.z))
 }
@@ -95,13 +99,23 @@ fn near(a: P, b: P) -> bool {
 }
 
 /// Whether `f` is a plane whose outward normal lies along `way`.
-fn faces<T: Scalar>(body: &Body<T>, f: FaceKey, way: Vec3<f64>) -> bool {
+// bounds: at-rest — the validator the rows read, at its own bound
+fn faces<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
+    body: &Body<T>,
+    f: FaceKey,
+    way: Vec3<f64>,
+) -> bool {
     crate::face_normal::face_outward_normal(body, f)
         .is_some_and(|m| number(m.vec().dot(vc(way))) > 0.99)
 }
 
 /// The edge between `p` and `q`, and whether it runs from `p`.
-fn edge<T: Scalar>(body: &Body<T>, p: P, q: P) -> (EdgeKey, bool) {
+// bounds: at-rest — the validator the rows read, at its own bound
+fn edge<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
+    body: &Body<T>,
+    p: P,
+    q: P,
+) -> (EdgeKey, bool) {
     body.edges()
         .find_map(|(e, _)| {
             let (a, b) = body.edge_vertices(e)?;
@@ -118,7 +132,13 @@ fn edge<T: Scalar>(body: &Body<T>, p: P, q: P) -> (EdgeKey, bool) {
 }
 
 /// Edge `e` on `carrier`, as its two faces' intersection.
-fn carry<T: Scalar>(body: &mut Body<T>, e: EdgeKey, carrier: Curve3<T>, (t0, t1): (T, T)) {
+// bounds: at-rest — the validator the rows read, at its own bound
+fn carry<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
+    body: &mut Body<T>,
+    e: EdgeKey,
+    carrier: Curve3<T>,
+    (t0, t1): (T, T),
+) {
     let (f, g) = crate::readback::edge_sides(body, e).unwrap().faces();
     let surface = |f| body.get_face(f).unwrap().surface;
     let spec = EdgeCurveSpec {
@@ -136,13 +156,24 @@ fn carry<T: Scalar>(body: &mut Body<T>, e: EdgeKey, carrier: Curve3<T>, (t0, t1)
 
 /// The pocket as a solid of its own: keel along x through the origin, its
 /// two floors rising at 45° on cylinders that let it sag (`down`) or arch.
-fn pocket<T: Scalar>(k: Keel, down: bool, slope: f64) -> Body<T> {
+// bounds: at-rest — the validator the rows read, at its own bound
+fn pocket<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
+    k: Keel,
+    down: bool,
+    slope: f64,
+) -> Body<T> {
     keeled(k, down, slope, true)
 }
 
 /// The solid over the two floors, the pocket (`over`), or the one under
 /// them.
-fn keeled<T: Scalar>(k: Keel, down: bool, slope: f64, over: bool) -> Body<T> {
+// bounds: at-rest — the validator the rows read, at its own bound
+fn keeled<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
+    k: Keel,
+    down: bool,
+    slope: f64,
+    over: bool,
+) -> Body<T> {
     let r2 = core::f64::consts::FRAC_1_SQRT_2;
     let sign = if down { 1.0 } else { -1.0 };
     let radius = HALF / (k.angle * r2);
@@ -269,7 +300,8 @@ fn keeled<T: Scalar>(k: Keel, down: bool, slope: f64, over: bool) -> Body<T> {
 
 /// The block with the pocket cut from its top, the keel's two ends tied to
 /// the block's bottom, moved by `motion`.
-fn block<T: Scalar>(
+// bounds: at-rest — the validator the rows read, at its own bound
+fn block<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
     k: Keel,
     down: bool,
     slope: f64,
@@ -312,7 +344,10 @@ fn block<T: Scalar>(
 /// The first `poses` of: at rest, and turned off every axis and moved. On
 /// `Interval` the turned body's own edges do not certify (their limbs read in
 /// band), before any reading at a touch, so the rows there take the first.
-fn moved<T: Scalar>(poses: usize) -> impl Iterator<Item = (&'static str, Affine3<T>)> {
+// bounds: at-rest — the validator the rows read, at its own bound
+fn moved<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
+    poses: usize,
+) -> impl Iterator<Item = (&'static str, Affine3<T>)> {
     let axis = Vec3::new(1.0, 0.4, -0.7);
     [
         ("at rest", Affine3::identity()),
@@ -333,7 +368,12 @@ fn moved<T: Scalar>(poses: usize) -> impl Iterator<Item = (&'static str, Affine3
 /// Red where the reading at the tied ends takes the spline's slope for the
 /// keel's direction: the slope lifts the keel off the bottom, the two read
 /// as a touch, and the body passes.
-fn a_pocket_that_sags_through_its_block_crosses_itself<T: Scalar>(poses: usize) {
+// bounds: at-rest — the validator the rows read, at its own bound
+fn a_pocket_that_sags_through_its_block_crosses_itself<
+    T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds,
+>(
+    poses: usize,
+) {
     let k = keel();
     let mut wrong = Vec::new();
     for (pose, motion) in moved::<T>(poses) {
@@ -371,7 +411,12 @@ fn a_pocket_that_sags_through_its_block_crosses_itself_interval() {
 /// **A pocket whose keel arches inside its block passes**, whatever its
 /// spline says of its end slope: it touches the bottom at the keel's two
 /// ends alone.
-fn a_pocket_that_arches_inside_its_block_passes<T: Scalar>(poses: usize) {
+// bounds: at-rest — the validator the rows read, at its own bound
+fn a_pocket_that_arches_inside_its_block_passes<
+    T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds,
+>(
+    poses: usize,
+) {
     let k = keel();
     let mut wrong = Vec::new();
     for (pose, motion) in moved::<T>(poses) {
