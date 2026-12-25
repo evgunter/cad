@@ -34,7 +34,15 @@ unknown factor, so the first bullet's premise does not hold at this site,
 and it takes the allowance. Not read: the rows of `coincidence_door` that
 a 280 s run did not reach.
 
-Main has re-written the components since, and this measured the older form.
+Main has re-written the components since (`axis.x - axis.z * (by.x / by.z)`),
+so both levers were read again on that form: 278 components, 141 proved
+under both and 137 under neither, one for one. They are the rows of the
+same three files and of `a_leaning_extrude`, and a boss on a frame turned
+about its own x or y and slid back to the wall's axis, by 16 typed angles
+and 11 fractions of a turn, each spelled four ways, wherever that scene
+finds its one tangency. The largest `|by.x / by.z|` read is `tan(1.55)`,
+48, which neither lever proves; the largest proved is at a fifth of a turn,
+3.1, by both. The reaches run from 0.97 to 21.
 
 ## The two hulls are done, 2026-12-25
 
@@ -45,5 +53,5 @@ as `edge_nurbs::identity_bracket` was. That function is gone, and
 `TouchMargin::Scalar` holds the margin, so no caller holds the hull as a
 `T`.
 
-Left here: `swept_along` (`crates/editor-core/src/coincide/replay.rs`), whose
-lever is a constant power of two that the proof needs as a literal.
+`swept_along` (`crates/editor-core/src/coincide/replay.rs`) is done too: its
+lever is `Margin::levered_at`, as measured above.
