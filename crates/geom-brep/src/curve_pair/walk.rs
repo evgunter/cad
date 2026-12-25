@@ -959,11 +959,10 @@ fn crossed_within<T: Decide>(pair: &PairAt<'_, '_, '_, T>, band: Band) -> Option
 fn at_its_root<T: Decide>(pair: &PairAt<'_, '_, '_, T>, band: Band) -> bool {
     let span = band.escalate_width().at::<T>() * T::from_f64(2.0);
     pair.beside(span).ok().flatten().is_some_and(|off| {
-        surely(
+        proved(
             PairWalkRead::AtRoot,
-            band.zero_width().at::<T>() - off,
-            band,
-            Sign::Positive,
+            Margin::of(band.zero_width().at::<T>() - off),
+            "a pair not shown to stand at its root answers for nothing",
         )
     })
 }
