@@ -55,7 +55,9 @@ geom_core::decisions! {
         Gap,
         /// The two faces' rims lie in parallel planes.
         SameLine,
-        /// A section of the wall is shorter along its axis than its face.
+        /// A rim's ends stand apart across the wall.
+        Chord,
+        /// A section of the wall is no longer than a few of its face.
         Shorter,
         /// No direction of a piece of the turn parts the two.
         NoneHere,
@@ -262,7 +264,7 @@ impl<T: Decide> Turned<T> {
 
 impl<T: Decide> Wall<T> {
     /// The wall that the face read as `face` lies on.
-    fn of(surface: &Surface<T>, face: &Read<T>, pads: T) -> Option<Self> {
+    fn of(surface: &Surface<T>, face: &Read<T>, reader: &Reader<T>) -> Option<Self> {
         let (frame, semi) = match *surface {
             Surface::EllipticCylinder { frame, section } => {
                 (frame, (section.semi_u(), section.semi_v()))
@@ -274,8 +276,9 @@ impl<T: Decide> Wall<T> {
             let across = frame.axis().cross(q - p);
             let (c, s) = (across.dot(frame.u_ref()), across.dot(frame.v_ref()));
             let size = (c.powi(2) + s.powi(2)).sqrt();
-            // A rim that closes has no chord.
-            if !(T::one() / size).is_bounded() {
+            // A rim that closes has no chord, and one whose ends are not shown
+            // apart is read as if it did.
+            if !reader.read(EllipticGapRead::Chord, size).shows_positive() {
                 return None;
             }
             let m = Turned(c / size, s / size);
@@ -285,7 +288,7 @@ impl<T: Decide> Wall<T> {
             let on = (p - frame.origin()).dot(m.dir(&frame));
             let far = (run.1 - on) - (on - run.0);
             let sign = far.select_le_zero(-T::one(), T::one());
-            let at = far.select_le_zero(-run.1, run.0) - pads;
+            let at = far.select_le_zero(-run.1, run.0) - reader.pads;
             is_finite_length(at.abs()).then_some(Chord {
                 m: Turned(m.0 * sign, m.1 * sign),
                 at,
@@ -404,9 +407,13 @@ impl<T: Decide> Wall<T> {
     /// **The wall's section by the plane at `height` along `m` from `o`**, for
     /// a face on it whose cover is `face`.
     ///
-    /// `None` where the section runs on along the axis as far as the face does
-    /// or farther, or is not shown not to: it narrows nothing there, and as the
-    /// plane turns to run along the wall its numbers grow without end.
+    /// `None` where the section is not shown to be shorter along the axis than
+    /// four of its face, by more than the band: as the plane turns to run along
+    /// the wall the section grows without end, and one longer than the face
+    /// narrows nothing of a whole turn. That is decided on the two lengths
+    /// before either is divided by the cosine `m·axis`, so that the margin is a
+    /// length no longer than theirs, and past it no number here is longer than
+    /// the two faces by more than that factor.
     fn section(
         &self,
         (o, m): (Point3<T>, Vec3<T>),
@@ -415,15 +422,20 @@ impl<T: Decide> Wall<T> {
         reader: &Reader<T>,
     ) -> Option<Rim<T>> {
         let (axis, origin) = (self.frame.axis(), self.frame.origin());
-        let gap = m.dot(origin - o) - height;
-        let (centre, half) = geom_brep::oblique_section(&self.frame, self.semi, m, (origin, gap));
-        let rise = (half[0].dot(axis), half[1].dot(axis));
         let (lo, hi) = face.range_along(origin, axis);
-        let shorter = (hi - lo) - self.arc(rise) - self.arc((-rise.0, -rise.1));
-        let shown = reader.read(EllipticGapRead::Shorter, shorter);
+        // The section's halves rise along the axis by these over the cosine.
+        let (rise_u, rise_v) = (
+            self.semi.0 * m.dot(self.frame.u_ref()),
+            self.semi.1 * m.dot(self.frame.v_ref()),
+        );
+        let rise = (rise_u.powi(2) + rise_v.powi(2)).sqrt();
+        let most = (hi - lo) * T::from_f64(2.0) * m.dot(axis).abs();
+        let shown = reader.read(EllipticGapRead::Shorter, most - rise);
         if !shown.shows_positive() {
             return None;
         }
+        let gap = m.dot(origin - o) - height;
+        let (centre, half) = geom_brep::oblique_section(&self.frame, self.semi, m, (origin, gap));
         Some(Rim { centre, half })
     }
 }
@@ -523,7 +535,7 @@ pub(super) fn apart_from_a_wall<T: Decide>(
 ) -> bool {
     let mut reader = Reader::new(band);
     let elliptic = |s: &Surface<T>| s.kind() == geom::SurfaceKind::EllipticCylinder;
-    let walls = (Wall::of(a, ra, reader.pads), Wall::of(b, rb, reader.pads));
+    let walls = (Wall::of(a, ra, &reader), Wall::of(b, rb, &reader));
     let read = |wall: &Wall<T>, other: &Cover<T>, reader: &mut Reader<T>| {
         let support = |from, e| other.support_from(from, e);
         let far = other.farthest_about(&Around::Line(wall.frame.axis_line()));
