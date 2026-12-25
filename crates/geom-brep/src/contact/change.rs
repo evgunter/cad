@@ -32,6 +32,14 @@ use super::{
 /// span, which the Newton step then squares.
 const HALVINGS: u32 = 40;
 
+/// How far the Newton step moves a place, in its first cut, that is a zero
+/// of the sine: a halved bracket is there to some `2^-40`, so more is a
+/// sine that is not zero there, or too flat to say where it is. A sign that
+/// jumps between two knots a few ε apart may have a zero of its next
+/// stretch's polynomial that near before that stretch, which is no place
+/// on the edge.
+const SETTLED: f64 = 1.0 / (1_u64 << 32) as f64;
+
 /// One face's normal at a change.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct NormalThere<T: Real> {
@@ -184,7 +192,6 @@ fn root<T: Decide>(sine: &Bern<T>, sign: NonzeroSign, (lo, hi): (u64, u64)) -> O
     if lo >= hi || holds(hi) {
         return None;
     }
-    let bracket = share::<f64>(lo)..=share(hi);
     while hi - lo > 1 {
         let middle = lo + (hi - lo) / 2;
         if holds(middle) {
@@ -193,7 +200,10 @@ fn root<T: Decide>(sine: &Bern<T>, sign: NonzeroSign, (lo, hi): (u64, u64)) -> O
             hi = middle;
         }
     }
-    bracket.contains(&step(&values, share(hi))).then_some(hi)
+    // A sign that jumps where the stretch starts has no zero in it: the
+    // halving ends at that start, and the step from there goes elsewhere.
+    let at = share::<f64>(hi);
+    ((step(&values, at) - at).abs() < SETTLED).then_some(hi)
 }
 
 /// **The carrier's parameter at `place`**, of the edge whose changes

@@ -26,9 +26,10 @@ over stations are its only callers. What is left:
   is one polynomial, so it cannot vanish along part of the span; across
   an interior knot, at v-degree 2 or more, it can. No body that does is
   known. Such an edge stays whole and tier 3 refuses it.
-- **A turn in the last 1/1024 of an edge.** The contact reader halves an
-  edge ten times, so a sign that changes nearer an end than its last piece
-  is decided on one side alone. The loft builds, the edge stays whole and
+- **A turn that the reader decides on one side alone.** The contact reader
+  halves an edge ten times and reads some 500 pieces of it, so a sign that
+  changes in the last 1/1024 of an edge, or past which the faces lean only
+  a few tens of ε, is not decided beyond the turn. The loft builds, the edge stays whole and
   its class stays open, which claims nothing false but leaves a turn
   uncut that a finer reading would decide: at the default ε a strut to a
   wall's point, leaning 2e-5 the other way over its last 1/2000

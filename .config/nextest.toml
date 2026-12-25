@@ -3858,6 +3858,7 @@ failure-output = "immediate-final"
 #   7.0 s  sweep::all a_seam_that_turns_is_two_edges::an_interior_sections_sides_turn_between_the_slabs
 #   7.0 s  sweep::all a_seam_that_turns_is_two_edges::a_seam_that_turns_twice_is_three_edges
 #   0.4 s  sweep::all a_seam_that_turns_is_two_edges::a_crease_that_touches_flat_gets_no_vertex
+#   1.5 s  geom-brep contact::two_walls_rows::the_changes_of_two_walls_are_where_their_sine_changes_sign
 #   26 s  mesh::all a_turned_seam_meshes::a_loft_with_turned_seams_tessellates_watertight
 #   8.9 s  step-import::all a_turned_seam_round_trips::a_loft_with_turned_seams_comes_back_with_its_vertices
 #   3.2 s  editor-core::all a_documents_loft_holds_its_match::a_turned_seams_pieces_have_names_that_hold
@@ -3901,6 +3902,7 @@ failure-output = "immediate-final"
 default-filter = """
 not (
   (binary_id(sweep::all) & (test(=a_seam_that_turns_is_two_edges::a_seam_that_turns_flat_is_two_edges_and_one_that_does_not_is_one) | test(=a_seam_that_turns_is_two_edges::a_seam_parted_as_flat_is_on_no_crossed_body) | test(=a_seam_that_turns_is_two_edges::a_fold_and_a_pinch_refuse_and_offer_a_match_that_builds) | test(=a_seam_that_turns_is_two_edges::a_body_with_a_turned_seam_is_cut_and_measured) | test(=a_seam_that_turns_is_two_edges::a_fillet_of_one_piece_of_a_turned_seam_refuses_typed) | test(=a_seam_that_turns_is_two_edges::an_interior_sections_sides_turn_between_the_slabs) | test(=a_seam_that_turns_is_two_edges::a_seam_that_turns_twice_is_three_edges) | test(=a_seam_that_turns_is_two_edges::a_crease_that_touches_flat_gets_no_vertex))) |
+  (binary_id(geom-brep) & test(=contact::two_walls_rows::the_changes_of_two_walls_are_where_their_sine_changes_sign)) |
   (binary_id(mesh::all) & test(=a_turned_seam_meshes::a_loft_with_turned_seams_tessellates_watertight)) |
   (binary_id(step-import::all) & test(=a_turned_seam_round_trips::a_loft_with_turned_seams_comes_back_with_its_vertices)) |
   (binary_id(editor-core::all) & (test(=a_documents_loft_holds_its_match::a_turned_seams_pieces_have_names_that_hold) | test(=a_documents_loft_holds_its_match::a_folding_match_names_what_its_author_drew))) |

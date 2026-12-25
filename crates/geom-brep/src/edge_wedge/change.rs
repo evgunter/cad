@@ -47,9 +47,10 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
     /// **Every place where the walk's crease changes from convex to
     /// concave or back, in the carrier's order**, each with how the faces
     /// stand there; none where it keeps one sign, a crease that goes flat
-    /// and returns to its own side among them. `None` where no reader
-    /// follows the sign along the edge: between two analytic faces, or
-    /// where the edge is no row of its spline faces' charts.
+    /// and returns to its own side among them, and none beside a stretch
+    /// that no sign is decided on, which gives no place for one. `None`
+    /// where no reader follows the sign along the edge: between two analytic
+    /// faces, or where the edge is no row of its spline faces' charts.
     ///
     /// The edge is first asked for the one class check 4 reads, by its
     /// reader and at its arm ([`crate::contact`]; `reach` folded with each
