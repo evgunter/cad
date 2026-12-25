@@ -5,7 +5,7 @@ title: Two meetings of one stretch that a box leaves in no order leave that read
 status: open
 opened: 2026-12-25
 priority: P1
-cost: S
+cost: E
 ---
 
 
