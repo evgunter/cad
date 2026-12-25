@@ -6,6 +6,7 @@
 //! displacement at the interval scalar. Each asserts the envelope
 //! dominates.
 
+use crate::pcurve_cache::HeldEnds as _;
 use geom_core::test_support::RawEnds as _;
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 use std::sync::Arc;
@@ -64,7 +65,7 @@ fn surface(chart: Chart, s: &mut fuzz::Rng) -> Surface<f64> {
         },
         Chart::Cone => Surface::Cone {
             frame: geom::Frame::new(o, axis, u_ref),
-            half_angle: geom::HalfAngle::fixture(s.range(0.1, 1.4)),
+            slope: geom::ConeSlope::fixture_half_angle(s.range(0.1, 1.4)),
         },
         Chart::Sphere => Surface::Sphere {
             frame: geom::Frame::new(o, axis, u_ref),
@@ -198,7 +199,7 @@ fn the_envelope_dominates_a_certified_lower_bound_at_interval() {
                     }
                     Surface::Cone {
                         frame: carrier_frame,
-                        half_angle,
+                        slope,
                     } => {
                         let (apex, axis, u_ref) = (
                             carrier_frame.origin(),
@@ -207,7 +208,7 @@ fn the_envelope_dominates_a_certified_lower_bound_at_interval() {
                         );
                         Surface::Cone {
                             frame: geom::Frame::new(apex, t(axis), t(u_ref)),
-                            half_angle,
+                            slope,
                         }
                     }
                     Surface::Sphere {
@@ -339,7 +340,7 @@ fn the_envelope_dominates_pushed_nets_and_corners() {
                 (
                     Surface::Cone {
                         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                        half_angle: geom::HalfAngle::fixture(ha),
+                        slope: geom::ConeSlope::fixture_half_angle(ha),
                     },
                     arc(
                         Point3::new(0.0, 0.0, sign * delta * ha.cos()),
