@@ -1,0 +1,91 @@
+diff --git a/crates/geom-brep/src/curve_face/line_quadric.rs b/crates/geom-brep/src/curve_face/line_quadric.rs
+index 41a515e7d8..ff38a38be9 100644
+--- a/crates/geom-brep/src/curve_face/line_quadric.rs
++++ b/crates/geom-brep/src/curve_face/line_quadric.rs
+@@ -328,13 +328,13 @@ pub fn line_wall_roots<T: Decide>(
+         || super::pose::line_wall_read(line, wall, run, clamp, band),
+         |read| {
+             clear.set(
+-                read.is_err() && super::pose::off_the_wall(line, wall, run, band).shows_positive(),
++                (read.is_err() || std::env::var("MUTANT").as_deref() == Ok("8")) && super::pose::off_the_wall(line, wall, run, band).shows_positive(),
+             );
+             clear.get()
+         },
+     );
+     match read {
+-        Err(_) if clear.get() => Ok(WallRoots::Miss),
++        _ if clear.get() => Ok(WallRoots::Miss),
+         Ok(LineQuadric::Parallel { .. }) => Ok(WallRoots::AxisParallel),
+         Ok(LineQuadric::Apart) => Ok(WallRoots::Miss),
+         Ok(LineQuadric::Graze { .. }) => Ok(WallRoots::Tangent),
+diff --git a/crates/geom-brep/src/curve_face/pose.rs b/crates/geom-brep/src/curve_face/pose.rs
+index eed859ca7b..d05c43c4ea 100644
+--- a/crates/geom-brep/src/curve_face/pose.rs
++++ b/crates/geom-brep/src/curve_face/pose.rs
+@@ -440,6 +440,12 @@ pub fn pose<T: ScalarLanes>(
+     )
+ }
+ 
++/// Review probe: which mutant is on.
++fn mutant() -> u32 {
++    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
++    *M.get_or_init(|| std::env::var("MUTANT").ok().and_then(|s| s.parse().ok()).unwrap_or(0))
++}
++
+ /// What a reading says of the run and the surface ([`clear_first`]).
+ pub(super) enum Answers {
+     /// No member of the box has a point of the run on the surface.
+@@ -493,7 +499,7 @@ pub(super) fn clear_first<T: ScalarLanes, R>(
+     }
+     let (read, record) = geom_core::k_stats::detached(read);
+     let says = says(&read);
+-    if matches!(says, Answers::Nowhere) && record.recorded().escalations.is_empty() {
++    if matches!(says, Answers::Nowhere) && (mutant() == 1 || record.recorded().escalations.is_empty()) {
+         // Spliced under a step and not dropped, so that the K samples still
+         // reach the sink.
+         geom_core::k_stats::step(
+@@ -505,7 +511,7 @@ pub(super) fn clear_first<T: ScalarLanes, R>(
+         return read;
+     }
+     geom_core::k_stats::splice(record);
+-    if !matches!(says, Answers::Meets) && clearance.undecided().is_some() {
++    if (mutant() == 2 || !matches!(says, Answers::Meets)) && clearance.undecided().is_some() {
+         let _ = clearance.rests();
+     }
+     read
+@@ -603,7 +609,15 @@ pub(super) fn off_the_wall<T: Decide>(
+     band: Band,
+ ) -> geom_core::k_stats::OneSided {
+     let offset = WallOffset::of(line, wall, run);
+-    stands_off(offset.at_mid.abs() - offset.half_drift(), band)
++    stands_off(
++        match mutant() {
++            3 => offset.at_mid - offset.half_drift(),
++            4 => offset.at_mid.abs() - offset.half_drift() / T::from_f64(2.0),
++            5 => offset.at_mid.abs() - offset.half_drift() - band.escalate_width().at::<T>(),
++            _ => offset.at_mid.abs() - offset.half_drift(),
++        },
++        band,
++    )
+ }
+ 
+ /// **Whether a spiric section stands clear of a plane** ([`off_the_surface`]): its
+@@ -626,13 +640,16 @@ fn off_the_plane<T: Decide>(
+         "a section outside its convention is left to the arm, which reads it again",
+         || spiric_convention((ring, offset), band),
+     );
+-    if !matches!(regime, Ok(geom::SpiricRegime::TwoOvals)) {
++    if mutant() != 7 && !matches!(regime, Ok(geom::SpiricRegime::TwoOvals)) {
+         return None;
+     }
+     let u = frame.u_ref();
+     let foot = frame.origin() + u * offset;
+     let (height, levered) = height_and_tilt(span, (foot, u), (plane.origin(), plane.axis()))?;
+-    Some(stands_off(height.abs() - levered, band))
++    Some(stands_off(
++        if mutant() == 6 { height.abs() - levered / T::from_f64(2.0) } else { height.abs() - levered },
++        band,
++    ))
+ }
+ 
+ /// The arm [`route`] names, read by its rungs.
