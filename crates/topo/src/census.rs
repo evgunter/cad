@@ -31786,6 +31786,55 @@ mod two_edges_asked_once_rows {
         }
     }
 
+    /// **The record tells the answers apart**: two edges apart, two that
+    /// cross, and two pairs along each other, between other ends. Red where
+    /// two of them say the same.
+    #[test]
+    fn each_way_two_edges_meet_has_its_own_record() {
+        let x = |from: f64, to: f64| [still([from, 0.0, 0.0]), still([to, 0.0, 0.0])];
+        let across = [still([0.5, -1.0, 0.0]), still([0.5, 1.0, 0.0])];
+        let others = [
+            ("nowhere", x(2.0, 3.0)),
+            ("crossing", across),
+            ("along", x(0.5, 2.0)),
+            ("along", x(-1.0, 0.5)),
+            ("along", x(0.25, 0.75)),
+        ];
+        let records = others.map(|(want, other)| {
+            let [(met, said, open), _] = read(&[x(0.0, 1.0), other], 0.0);
+            assert_eq!((met, open), (Some(want), 0));
+            said
+        });
+        for (i, one) in records.iter().enumerate() {
+            assert!(!records[..i].contains(one), "{one:?} is said twice");
+        }
+    }
+
+    /// **Two edges ending on one point meet there, wherever the box puts
+    /// it**: two sides at a corner that moves, whose place in the one reads as
+    /// wide as the box off the other. Red where the shared end is read by
+    /// distance.
+    #[test]
+    fn two_sides_of_a_moving_corner_meet_at_it_alone() {
+        let f = Interval::from_f64;
+        let p = Interval::from_bounds(1.0 - 1e-3, 1.0 + 1e-3);
+        let corner = Point3::new(p, f(0.0), f(0.0));
+        let key = Some(crate::PointKey::default());
+        let a = super::EdgeGeo {
+            points: [None, key],
+            ..segment((Point3::new(f(0.0), f(0.0), f(0.0)), corner))
+        };
+        let b = super::EdgeGeo {
+            points: [key, None],
+            ..segment((corner, Point3::new(f(1.0), f(1.0), f(0.0))))
+        };
+        for (x, y) in [(&a, &b), (&b, &a)] {
+            let (met, log) = k_stats::detached(|| ee_meeting(x, y, band(), &mut Vec::new()));
+            assert!(matches!(met, Some(None)), "they meet at an end of both");
+            assert!(log.recorded().escalations.is_empty());
+        }
+    }
+
     /// **"Nowhere" is one record by whichever reading it is reached.** Two
     /// edges nearly on one line, the second half a metre past the first's end
     /// and off the line by its variable. At a member well off it the gap
