@@ -169,7 +169,8 @@ where
     let net = vec![from, from + out * two, to - home * two, to];
     let knots = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
     let knots = geom_core::spline::KnotVector::clamped(knots, 3).unwrap();
-    let third = T::one() / T::from_f64(3.0);
+    // A weight is a point at every scalar.
+    let third = T::from_f64(1.0 / 3.0);
     let weights = vec![T::one(), third, third, T::one()];
     let knots = geom_core::spline::Knots::from(knots).fixture_at(T::from_f64);
     let net = geom::NurbsCurve3::new(knots, net, weights).unwrap();
