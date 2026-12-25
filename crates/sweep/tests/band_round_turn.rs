@@ -761,38 +761,49 @@ fn just_below_the_limit_the_seam_builds_or_says_it_is_unread() {
     );
 }
 
-/// **Walls that lean differently refuse**: a disc cut by a plane that leans
-/// 20° off its axis. The round edge's band and the straight one's end at
-/// different depths, for either verb.
+/// **Walls that lean differently refuse, and square ones build**, as the
+/// refusal says: a disc cut by a plane that leans 20° off its axis, and by
+/// one that holds it. Where it leans the round edge's band and the straight
+/// one's end at different depths, for either verb.
 #[test]
 fn walls_that_lean_differently_refuse() {
-    let disc = vec![(0.0, -1.0, 1.0), (0.0, 1.0, 1.0)];
-    let disc = at_rest(&prism::<f64>(&disc, at_height(0.0), 1.0), tol());
-    let lean = 20f64.to_radians().tan();
-    // Past the plane through `y = 0` at the top that leans out below it.
-    let tool = vec![
-        (lean, 1.0, 0.0),
-        (-5.0, 1.0, 0.0),
-        (-5.0, -2.0, 0.0),
-        (-2.0 * lean, -2.0, 0.0),
-    ];
-    let plane = sketch_from_axes(
-        Point3::new(-5.0, 0.0, 1.0),
-        Vec3::unit_y(),
-        Vec3::unit_z(),
-        tol(),
-    );
-    let tool = at_rest(&prism::<f64>(&tool, plane, 10.0), tol());
-    let cut = topo::boolean::subtract(&disc, &tool, tol()).unwrap();
-    let body = at_rest(&cut.body().expect("a body").body, tol());
-    let rim = edges_where(&body, |p| (p.z - 1.0).abs() < 1e-9);
-    assert!(rim.len() >= 2, "FIXTURE: the top rim, {rim:?}");
-    for verb in VERBS {
-        let got = verb.apply::<f64>(&body, &rim, 0.1);
-        let Err(BlendError::UnbuiltEnd(UnbuiltEnd::WallsLeanApart { margin, .. })) = got else {
-            panic!("{verb:?}: {got:?}");
-        };
-        assert_eq!(margin.predicate, BlendDecision::TurnWallsLean.erased());
+    for degrees in [20.0_f64, 0.0] {
+        let disc = vec![(0.0, -1.0, 1.0), (0.0, 1.0, 1.0)];
+        let disc = at_rest(&prism::<f64>(&disc, at_height(0.0), 1.0), tol());
+        let lean = degrees.to_radians().tan();
+        // Past the plane through `y = 0` at the top that leans out below it.
+        let tool = vec![
+            (lean, 1.0, 0.0),
+            (-5.0, 1.0, 0.0),
+            (-5.0, -2.0, 0.0),
+            (-2.0 * lean, -2.0, 0.0),
+        ];
+        let plane = sketch_from_axes(
+            Point3::new(-5.0, 0.0, 1.0),
+            Vec3::unit_y(),
+            Vec3::unit_z(),
+            tol(),
+        );
+        let tool = at_rest(&prism::<f64>(&tool, plane, 10.0), tol());
+        let cut = topo::boolean::subtract(&disc, &tool, tol()).unwrap();
+        let body = at_rest(&cut.body().expect("a body").body, tol());
+        let rim = edges_where(&body, |p| (p.z - 1.0).abs() < 1e-9);
+        assert!(rim.len() >= 2, "FIXTURE: the top rim, {rim:?}");
+        for verb in VERBS {
+            let got = verb.apply::<f64>(&body, &rim, 0.1);
+            if degrees == 0.0 {
+                let out = got.unwrap_or_else(|e| panic!("square, {verb:?}: {e}"));
+                let half = outline("half disc");
+                moves_by::<f64>("square", &body, &out, verb.moves(&half, 0.1, 1.0));
+                continue;
+            }
+            let Err(BlendError::UnbuiltEnd(end @ UnbuiltEnd::WallsLeanApart { margin, .. })) = got
+            else {
+                panic!("{verb:?}: {got:?}");
+            };
+            assert_eq!(margin.predicate, BlendDecision::TurnWallsLean.erased());
+            assert!(end.recourse().contains("square to the face"), "{end:?}");
+        }
     }
 }
 

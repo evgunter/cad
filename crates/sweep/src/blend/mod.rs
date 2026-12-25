@@ -1646,11 +1646,12 @@ pub const FILLET_SEAM_UNREAD_RECOURSE: &str = "chamfer the two edges instead; or
 pub const NEARLY_TANGENT_RECOURSE: &str = "make the two edges tangent at the corner, or turn \
      them more sharply there";
 /// The recourse of [`UnbuiltEnd::WallsLeanApart`] and the lever of
-/// `BlendDecision::TurnWallsLean`: walls at one angle to the shared face
-/// end both bands at one point of the edge between them. Held to it by
-/// `band_round_turn::walls_that_lean_differently_refuse`.
-pub const WALLS_LEAN_APART_RECOURSE: &str = "make the two walls lean alike off the face the \
-     edges share, or blend one of the two edges";
+/// `BlendDecision::TurnWallsLean`: walls square to the shared face end both
+/// bands at one point of the edge between them, and that is the one lean the
+/// corner builds over
+/// (`work/band/a-round-corner-over-walls-that-lean-refuses.md`). Held to it
+/// by `band_round_turn::walls_that_lean_differently_refuse`.
+pub const WALLS_LEAN_APART_RECOURSE: &str = "stand both walls square to the face the edges share";
 /// The recourse at a corner whose edges round both ways, requested in a
 /// way that does not build ([`UnbuiltEnd::RunOut`] with its odd edge), or
 /// built only square ([`BlendError::ObliqueMixedCorner`]). It names the requests
