@@ -18,7 +18,7 @@
 //! gates ([`decide_positive`], [`decide_negative`], [`decide_nonzero`]),
 //! the one-sided doors ([`decide_bound`], [`decide_bound_flagged`]), and
 //! the least-band doors [`prove`] (a proof's inequality, logged) and
-//! [`choose`] (a heuristic's choice, unlogged) —
+//! [`respell`] and [`steer`] (a pick off the record, unlogged) —
 //! delegates to one private `classify`. The name write and the verdict
 //! push therefore happen in exactly one place, so no door can carry one
 //! channel and miss the other, and the doors classify identically
@@ -1407,7 +1407,7 @@ pub fn unlogged_but_escalations<R>(
 /// A check's outcome is a reading: inside an attempt of [`read_in_turn`]
 /// its escalation is handed to the frame around it (and nothing else of
 /// it is), so the door sees an answer built past it. A choice's scope
-/// ([`choose`], an [`unlogged`] reader of choices) hands on nothing: no
+/// ([`steer`], an [`unlogged`] reader of choices) hands on nothing: no
 /// outcome of it is a reading.
 pub fn check_unlogged<T: Decide, N: Names>(
     name: N,
@@ -1588,7 +1588,7 @@ impl<R> Unanswered<R> {
 /// carried from another run): the door takes it at its word, as the
 /// ending and, where it is the first, as the question's escalation's
 /// margin; nothing checks where it came from. A [`check_unlogged`]
-/// inside a [`choose`] or [`unlogged`] scope inside an attempt hands its
+/// inside a [`steer`] or [`unlogged`] scope inside an attempt hands its
 /// escalation to that scope's bracket, the innermost, which the scope
 /// drops: the attempt does not see it, and an answer may stand past it.
 /// Such a nesting is a reading taken inside a choice, which the door
@@ -2152,8 +2152,8 @@ fn classify_bound<T: Decide>(
 /// clears the band's zero exactly (`gap − zero`: the cell holds no point
 /// within the zero band, `geom-brep`'s spline incidence `past_zero`).
 /// There is no `Band` parameter, so such a margin cannot be read
-/// against the band by mistake. A heuristic's choice between sound
-/// candidates is neither: it is [`choose`]'s.
+/// against the band by mistake. A pick on which nothing handed on rests
+/// is neither: it is [`respell`]'s or [`steer`]'s.
 ///
 /// # Errors
 ///
@@ -2183,7 +2183,38 @@ pub fn param_order<T: Decide, N: Names>(name: N, s: T, t: T) -> Result<Sign, N::
     prove(name, Margin::of(s - t))
 }
 
-/// What [`choose`] picks: the margin's side, or a tie.
+/// **What a pick off the record reads** ([`respell`], [`steer`]): the
+/// margin's side, or a tie.
+///
+/// # What a pick off the record has to hold
+///
+/// A certificate speaks of every member of the box. A pick that the box
+/// decides is the same at every member. One that it leaves undecided is
+/// not: a member may take the candidate that the box did not, and the
+/// record says nothing of it. So:
+///
+/// **Whatever is handed on (an answer, a place, an order, a name,
+/// "none") is true of every member of the box, whichever candidate that
+/// member takes; and a conclusion about all the candidates is never drawn
+/// from the one kept.**
+///
+/// That each candidate is sound is not enough. The second half is the
+/// case of a nearest candidate: "the nearest is clear, so all are" does
+/// not follow where the box could not say which is nearest, and is read
+/// off the least of the distances instead. A member whose own run ends at
+/// a limit (a budget, a resolution) falsifies nothing; one that comes to
+/// a finding the box denies does.
+///
+/// There are two ways to hold it, and a door for each:
+/// - the candidates are one value in two spellings: [`respell`];
+/// - the pick steers a search, and what is answered at the end is decided
+///   on its own, whichever way the search went: [`steer`].
+///
+/// A pick that is neither is a decision ([`decide`], [`prove`]), or goes
+/// away where one form serves both candidates. The ledger row that a door
+/// cites (`docs/predicate-dimension-audit.md`) says which kind its pick
+/// is, and why it holds; `geom-core`'s `flagged_census` checks that the
+/// row exists and names the door's kind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pick {
     /// The margin is decided positive.
@@ -2199,43 +2230,68 @@ pub enum Pick {
     Tie,
 }
 
-/// **A heuristic's choice between sound candidates**, read on the sign
-/// alone and outside the log under its ledger row: the least band, as
-/// [`prove`] reads, with no `Band` parameter; unlike it, not logged,
-/// since no outcome is a reading. Either candidate is sound, so a choice
-/// that escalated would hand the driver a cue no box answers. The row
-/// (`ledger_row`, in `docs/predicate-dimension-audit.md`) argues why no
-/// reader rests on the pick, and `geom-core`'s `flagged_census` checks it
-/// exists. Its K samples still reach the sink under `name`.
+/// **A choice between two spellings of one value**: wherever some member
+/// of the box could take either, the two are one number, one point or one
+/// curve to rounding, so what is built of one is built of the other
+/// ([`Pick`], the condition).
+///
+/// Read on the margin's sign alone, at the least band as [`prove`] reads,
+/// and outside the log under `ledger_row`: no outcome is a reading, and
+/// one that escalated would hand the driver a cue no box answers. Its K
+/// samples still reach the sink under `name`.
+pub fn respell<T: Decide, A: MarginTerms>(
+    name: impl Names,
+    margin: Margin<T, A>,
+    ledger_row: &'static str,
+) -> Pick {
+    pick_off_the_record(name, margin, ledger_row, Band::least())
+}
+
+/// **A choice that steers a search** (where to halve, where to start,
+/// which candidate to read first, which of two a refusal quotes): the
+/// candidates differ, and whatever is answered from either side is decided
+/// on its own, so it holds at every member whichever way the search went
+/// ([`Pick`], the condition).
+///
+/// Read as [`respell`] is, on the sign alone and outside the log.
 ///
 /// A choice made inside a reader that decides several margins against a
 /// band it is passed (F31's `Period::near` mark walk and
 /// `Azimuth::near`'s cut side) is the compound form: that reader runs
 /// inside [`unlogged`] under its row, at [`Band::least`].
-pub fn choose<T: Decide, A: MarginTerms>(
+pub fn steer<T: Decide, A: MarginTerms>(
     name: impl Names,
     margin: Margin<T, A>,
     ledger_row: &'static str,
 ) -> Pick {
-    choose_at(name, margin, ledger_row, Band::least())
+    pick_off_the_record(name, margin, ledger_row, Band::least())
 }
 
-/// [`choose`] on a band the caller names: an order that has always been
-/// read on another band than the least (`geom-brep`'s
-/// `chart_singularity` order of two distances, F53, on
-/// [`Band::enclosure_sign`]) keeps it, and reads through the one door.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, home: a choice's classification, which no reader rests on (its ledger row), outside the log"
-)]
-pub fn choose_at<T: Decide, A: MarginTerms>(
+/// [`steer`] on a band the caller names, for an order that is read on
+/// another than the least (`geom-brep`'s `chart_singularity` order of two
+/// distances, F53, on [`Band::enclosure_sign`]).
+pub fn steer_at<T: Decide, A: MarginTerms>(
     name: impl Names,
     margin: Margin<T, A>,
     ledger_row: &'static str,
     band: Band,
 ) -> Pick {
+    pick_off_the_record(name, margin, ledger_row, band)
+}
+
+/// The one classification of a pick off the record.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: a pick's classification, outside the log on the condition at `Pick`, which its ledger row argues"
+)]
+fn pick_off_the_record<T: Decide, A: MarginTerms>(
+    name: impl Names,
+    margin: Margin<T, A>,
+    row: &'static str,
+    band: Band,
+) -> Pick {
     let key = name.predicate();
-    match unlogged(ledger_row, || classify(key, margin, band)).map(|d| d.sign) {
+    match unlogged(row, || classify(key, margin, band)).map(|d| d.sign) {
         Ok(Sign::Positive) => Pick::Positive,
         Ok(Sign::Negative) => Pick::Negative,
         Ok(Sign::Zero) | Err(_) => Pick::Tie,
@@ -2249,8 +2305,8 @@ pub fn choose_at<T: Decide, A: MarginTerms>(
 /// name what did at the site. A question that is still open is
 /// [`decide_reported`]'s.
 ///
-/// Outside the log under its ledger row, as
-/// [`choose`] is. The reading's sign, or that it did not decide, is not
+/// Outside the log under its ledger row, as a pick is ([`Pick`]), though
+/// it picks nothing. The reading's sign, or that it did not decide, is not
 /// handed out, so nothing can turn on it; an undecided one is quoted like
 /// any other. What the margin does carry is whether the symbolic tier
 /// proved it zero ([`MarginDiag::proven`]), which only a classification
@@ -3704,6 +3760,7 @@ pub fn replay_or_derive<R>(
 
 /// The mint scope of [`replay_or_derive`]'s check.
 #[cfg(any(test, feature = "read-pins-testing"))]
+// work-bound: unspendable — no loop: the name of a mint scope
 const PIN: u64 = u64::from_be_bytes(*b"read pin");
 
 /// The one body behind [`splice`] and [`splice_superseded`]: they differ
@@ -4284,6 +4341,10 @@ impl Real for Probe {
 impl Bounds for Probe {
     fn ends(self) -> Option<crate::Ends> {
         Bounds::ends(self.0)
+    }
+
+    fn on_value<H: crate::BracketHalf<Self>>(half: H) -> H::Out {
+        half.run()
     }
 }
 

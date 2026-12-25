@@ -343,6 +343,11 @@ fn unbuilt_end_is_matchable(end: UnbuiltEnd) -> &'static str {
             named::<VertexKey>(vertex);
             "curved_end_face"
         }
+        UnbuiltEnd::ObliqueEndFace { vertex, margin } => {
+            named::<VertexKey>(vertex);
+            named::<ClassifiedMargin>(margin);
+            "oblique_end_face"
+        }
         UnbuiltEnd::FootInsideAFace { vertex } => {
             named::<VertexKey>(vertex);
             "foot_inside_a_face"
@@ -1348,10 +1353,7 @@ fn the_authoring_ladder_runs_on_one_dependency() {
     .expect("profile validates");
     let built = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: real(0.5),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(real(0.5), ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("extrude");
@@ -1726,10 +1728,7 @@ fn a_boolean_result_validates_at_tier_3_prime() {
         let profile = validated(plane, vec![rect.into()], Tol::witness()).expect("slab profile");
         let body = extrude(
             &profile,
-            Extrusion::Distance {
-                depth: real(z.1 - z.0),
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(real(z.1 - z.0), ExtrudeSide::Along),
             Tol::witness(),
         )
         .expect("slab extrude");
@@ -2387,6 +2386,7 @@ fn box_doc(
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.5),
+            slide: pncad::document::straight(),
         },
     );
     let (doc, placement) = insert(doc, stood(body));
@@ -2614,6 +2614,7 @@ fn a_recorded_paths_chain_becomes_a_profile_program_node() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(8.0),
+            slide: pncad::document::straight(),
         },
     );
     let evaluated = doors_evaluate(&doc);
@@ -2769,6 +2770,7 @@ fn the_document_export_door_ships_the_multi_solid_product() {
         Node::Extrude {
             profile: p0.into(),
             distance: len(1.5),
+            slide: pncad::document::straight(),
         },
     );
     let (doc, p1) = insert(doc, square_at(1.0, 10.0));
@@ -2777,6 +2779,7 @@ fn the_document_export_door_ships_the_multi_solid_product() {
         Node::Extrude {
             profile: p1.into(),
             distance: len(1.0),
+            slide: pncad::document::straight(),
         },
     );
     let (doc, c0) = place(doc, b0);
@@ -2830,6 +2833,7 @@ fn the_document_export_door_refuses_an_empty_product() {
     let extrude = |profile: pncad::document::RecipeNodeId| Node::Extrude {
         profile: profile.into(),
         distance: len(1.0),
+        slide: pncad::document::straight(),
     };
     let (doc, _) = insert(doc, extrude(p0));
     let (doc, p1) = insert(doc, square_at(1.0, 10.0));
@@ -2874,6 +2878,7 @@ fn the_export_door_refuses_typed_not_vaguely() {
         Node::Extrude {
             profile: second_profile.into(),
             distance: len(1.0),
+            slide: pncad::document::straight(),
         },
     );
     let (doc, second_box) = placed_against(doc, first_box, second_box, [0.0, 0.0, sliver]);
@@ -2993,6 +2998,7 @@ fn plate_param_facade_only() -> (pncad::document::ProfileDoc, pncad::document::R
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.5),
+            slide: pncad::document::straight(),
         },
     );
     let (doc, tab_p) = insert(
@@ -3011,6 +3017,7 @@ fn plate_param_facade_only() -> (pncad::document::ProfileDoc, pncad::document::R
         Node::Extrude {
             profile: tab_p.into(),
             distance: len(0.25),
+            slide: pncad::document::straight(),
         },
     );
     // The tab is placed against the plate, inside its slab.
@@ -3254,6 +3261,7 @@ fn ws_doc_and_body(label: &str) -> (pncad::document::ProfileDoc, String, PartBod
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.5),
+            slide: pncad::document::straight(),
         },
     );
     let (doc, copy) = place(doc, body);
@@ -5874,6 +5882,7 @@ fn asm2a_row5b_stale_pin_refuses_through_the_real_store() {
             pncad::document::Node::Extrude {
                 profile: profile.into(),
                 distance: len(1.5),
+                slide: pncad::document::straight(),
             },
         );
         pncad::document::save(&doc, Tol::witness()).expect("saves")
@@ -5993,6 +6002,7 @@ fn a_part_recorded_at_another_epsilon_refuses_at_the_seam_before_any_radius_is_m
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.5),
+            slide: pncad::document::straight(),
         },
     );
     let (part, copy) = place(part, body);
@@ -6088,6 +6098,7 @@ fn a_parts_load_refusal_mentions_the_parts_nodes_in_the_parts_document() {
     let extrude = |profile: pncad::document::RecipeNodeId| Node::Extrude {
         profile: profile.into(),
         distance: len(1.5),
+        slide: pncad::document::straight(),
     };
     let (part, body) = insert(part, extrude(profile));
     let (part, other) = insert(part, extrude(profile));
@@ -8518,6 +8529,7 @@ mod the_hollowed_box_through_the_facade {
             Node::Extrude {
                 profile: profile.into(),
                 distance: super::len(1.0),
+                slide: pncad::document::straight(),
             },
         );
         let top = StableName {
@@ -8792,8 +8804,14 @@ fn a_lattice_built_loft_section_decides_no_consistency_check() {
     ];
     let constructed: Vec<Vec<ConstructedLoop<f64>>> = vec![vec![d_shape().into()]; 2];
     let asked = consistency_asked(|| {
-        pncad::sweep::loft_parameters(&constructed, &places, 1, tol)
-            .expect("the constructed sections skin");
+        pncad::sweep::loft_parameters(
+            &constructed,
+            &places,
+            &pncad::sweep::LoftMatch::InOrder,
+            1,
+            tol,
+        )
+        .expect("the constructed sections skin");
     });
     assert!(
         asked.is_empty(),
@@ -8801,7 +8819,8 @@ fn a_lattice_built_loft_section_decides_no_consistency_check() {
     );
     let tables: Vec<Vec<ProfileLoop<f64>>> = vec![vec![d_shape().into()]; 2];
     let asked = consistency_asked(|| {
-        pncad::sweep::loft_parameters(&tables, &places, 1, tol).expect("the tables skin");
+        pncad::sweep::loft_parameters(&tables, &places, &pncad::sweep::LoftMatch::InOrder, 1, tol)
+            .expect("the tables skin");
     });
     assert!(
         asked.contains(&Gate::ArcStartOnCarrier.erased()),
@@ -8826,6 +8845,7 @@ fn a_facade_slot_shares_an_unnamed_variable_only_once_it_is_named() {
         node: Box::new(Node::Extrude {
             profile: profile.into(),
             distance,
+            slide: pncad::document::straight(),
         }),
         fresh: Vec::new(),
     };
@@ -9257,10 +9277,14 @@ mod pattern_presets_are_recognised_as_themselves {
 #[test]
 fn a_clearance_reports_payloads_are_nameable_from_the_facade() {
     use pncad::analysis::{
-        CellBudget, CellFloor, CellReceipt, CertificateArm, ClearanceRefusal, DischargeWidths,
-        EngineRefusal, NearPart, SelectionRefusal, SharedCell, StrangerPart, TangentReading, Which,
+        BracketBudget, CellBudget, CellFloor, CellReceipt, CertificateArm, ClearanceRefusal,
+        DischargeWidths, EngineRefusal, NearPart, SelectionRefusal, SharedCell, StrangerPart,
+        TangentReading, Which,
     };
     fn budget(b: &CellBudget) -> String {
+        format!("{b:?}")
+    }
+    fn bracket(b: &BracketBudget) -> String {
         format!("{b:?}")
     }
     fn floor(f: &CellFloor) -> String {
@@ -9310,10 +9334,14 @@ fn a_clearance_reports_payloads_are_nameable_from_the_facade() {
                 EngineRefusal::Budget { stop: b, .. } => budget(b),
                 EngineRefusal::Floor { at, .. } => floor(at),
                 EngineRefusal::Uncertified {
-                    shared: c, arm: a, ..
+                    shared: c,
+                    arm: a,
+                    spent,
+                    ..
                 } => {
-                    format!("{} {}", shared(c), arm(a))
+                    format!("{} {} {spent:?}", shared(c), arm(a))
                 }
+                EngineRefusal::BracketBudget { stop, .. } => bracket(stop),
                 EngineRefusal::EmptyScope { side: w } => side(w).to_owned(),
                 EngineRefusal::TangentContact {
                     shared: c,
@@ -9438,6 +9466,7 @@ fn the_nominal_clearance_door_answers_a_buried_block_with_its_point() {
         Node::Extrude {
             profile: square.into(),
             distance: len(0.4),
+            slide: pncad::document::straight(),
         },
     );
     let body = doc.output(washer, 0).expect("the revolve's body");

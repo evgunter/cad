@@ -54,6 +54,7 @@ fn turned_disc_union() -> (ProfileDoc, [RecipeNodeId; 3]) {
     let disc = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(radius),
+        slide: editor_core::straight(),
     });
     let turned = r.in_world_by(
         disc,

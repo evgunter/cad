@@ -7801,10 +7801,10 @@ enum OnFace {
 
 /// **The margin a row quotes for a vertex the glue's record put on a
 /// face**: its offset `off`, read under the name that would have decided
-/// it, outside the log ([`geom_core::k_stats::quote`], ledger row F74).
+/// it, outside the log ([`geom_core::k_stats::quote`], ledger row F78).
 /// Nothing turns on it, an offset in band included.
 fn quoted<T: Decide>(name: VertexFaceRead, off: T, band: Band) -> MarginDiag {
-    geom_core::k_stats::quote(name, Margin::of(off), band, "F74")
+    geom_core::k_stats::quote(name, Margin::of(off), band, "F78")
 }
 
 /// **A vertex at `p` held on a face's surface** by `on`. The glue's record
@@ -12302,6 +12302,78 @@ mod junction_end_rows {
         let value = asked::<f64>();
         assert!(!value.is_empty(), "the rim's readings are recorded");
         assert_eq!(value, asked::<geom_core::Interval>(), "the same readings");
+    }
+
+    /// **An end is read at its own point**: the drum's seam ruling, whose
+    /// last vertex is on the top rim and whose first is a height below it,
+    /// against a ball about the rim's centre. It has a window past its last
+    /// end and holds no junction at its first. Red where the point read is
+    /// the other end's.
+    #[test]
+    fn an_open_edges_end_is_read_at_its_own_point() {
+        let drum =
+            crate::test_support_fixtures::seamed_drum::<f64>(1.0, 1.0, geom_core::Tol::witness());
+        let curve = |e: &crate::entity::Edge| match drum.get_curve_geom(e.curve) {
+            Some(crate::null::CurveGeom::Certified(c)) => (c.carrier().clone(), c.params()),
+            other => panic!("a certified edge: {other:?}"),
+        };
+        let (key, edge) = drum
+            .edges()
+            .find(|(_, e)| matches!(curve(e).0, geom::Curve3::Line(_)))
+            .map(|(k, e)| (k, e.clone()))
+            .expect("the seam");
+        let (carrier, span) = curve(&edge);
+        assert!(
+            carrier.eval(span.1).z == 1.0,
+            "the seam ends on the top rim"
+        );
+        let kind_at = |f: FaceKey| drum.proven_face(f).expect_described().kind();
+        let wall = drum.face_of_half_edge(edge.he_plus).expect("the wall");
+        let rim = rim(Point3::new(0.0, 0.0, 1.0), 1.0);
+        let cap = drum
+            .faces()
+            .map(|(f, _)| f)
+            .find(|&f| {
+                kind_at(f) == geom::SurfaceKind::Plane
+                    && matches!(
+                        drum.proven_face(f).expect_described(),
+                        geom::Surface::Plane { frame } if frame.origin().z == 1.0
+                    )
+            })
+            .expect("the top cap, bounded by the rim alone");
+        let ball = geom::Surface::Sphere {
+            frame: geom::Frame::new(rim.center(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let mut declared = super::super::GluedPairs::<f64>::default();
+        declared.verified.junction.insert(
+            (wall, cap),
+            super::super::JunctionCert {
+                kinds: (geom::SurfaceKind::Cylinder, geom::SurfaceKind::Sphere),
+                rim: Some(rim),
+                touch: crate::rim_wedge::Touch::of(
+                    rim,
+                    crate::rim_wedge::Stretch::Whole,
+                    Sign::Negative,
+                ),
+            },
+        );
+        let read = |end| {
+            junction_window(
+                (&drum, Operand::A, key, &edge),
+                (&drum, cap),
+                &ball,
+                &carrier,
+                span,
+                end,
+                &declared,
+                band(),
+            )
+        };
+        let last = read(SpanEnd::End);
+        assert!(matches!(last, Ok(Some(_))), "past the rim: {last:?}");
+        let first = read(SpanEnd::Start);
+        assert!(matches!(first, Ok(None)), "off the rim: {first:?}");
     }
 
     /// **A closed circle through the rim leaves it on both sides**: the

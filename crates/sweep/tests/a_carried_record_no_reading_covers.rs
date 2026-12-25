@@ -33,10 +33,7 @@ fn rod() -> AtRestBody<f64> {
         .unwrap();
     let body: Body<f64> = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 0.5,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(0.5, ExtrudeSide::Along),
         tol(),
     )
     .unwrap()

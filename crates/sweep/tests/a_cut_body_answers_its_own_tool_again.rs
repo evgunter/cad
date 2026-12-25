@@ -36,7 +36,7 @@ impl Rod {
             .validate(tol)
             .unwrap();
         let (depth, side) = (self.z.1 - self.z.0, ExtrudeSide::Along);
-        let rod = extrude(&p, Extrusion::Distance { depth, side }, tol).unwrap();
+        let rod = extrude(&p, Extrusion::straight(depth, side), tol).unwrap();
         finished("the rod", rod.body.into_body(), tol)
     }
 
