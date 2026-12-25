@@ -51,3 +51,22 @@ probe `r3_valuetie`, alike at 1e-6, 1e-9 and 1e-12):
   wins the fold and carries its own motion, −0.2: between the two sides
   and neither of them. Per-side `min` does not by itself settle this one,
   since the values are not equal.
+
+## Today's tangent at contact can have the wrong sign (2026-12-25, from SCALAR)
+
+Found by the review of PR 10940, alike on main before it and on its head.
+The sites are the ones the last *Done when* item but one names, but what
+they do today is worse than a kink's one side: it is a sign that neither
+side has.
+
+- **In a document:** a block and a prism ridge lying in its face, both
+  turned by 1/9. The gap's differences are +1 forward and +1 backward, and
+  `sensitivities` reports −1. Ten other turns read +1.
+- **At the link:** of 400 turned corners, 48 read −1 for a segment lying in
+  a face and moved off it at +1.
+- **The cause:** `Link::wedge`'s `|n·(q − c)|` is differentiated where
+  `n·(q − c)` is a rounding residue of about 1e-17, so the residue's sign
+  is the tangent's.
+
+A row for it has to turn the block: at the turns whose residue is positive
+or zero the answer comes out right.

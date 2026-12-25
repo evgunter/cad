@@ -570,7 +570,8 @@ fn through_a_tie_the_derivative_is_the_total_one() {
 /// **The least's value is the base scalar's bit for bit, a `−0` too, and
 /// its tangent its own**: segments whose least is `±0`, a tie and a piece
 /// alone, at `f64` and at `Dual` from the one reading. Red if a dual's
-/// value differs from `f64`'s in a bit.
+/// value differs from `f64`'s in a bit, or its tangent is not between the
+/// one-sided differences of `f64`'s value.
 #[test]
 fn a_least_keeps_its_values_bits_at_a_dual() {
     let b = band();
@@ -600,9 +601,16 @@ fn a_least_keeps_its_values_bits_at_a_dual() {
                     "{a:?}\u{2013}{c:?}, trough {trough}: {} at a dual, {plain} at f64",
                     moved.value
                 );
+                let step = |h: f64| {
+                    let to = |q| at(q) + d * h;
+                    let link = edge::<f64>(trough, 0.0);
+                    let next = link.lowest_on((to(a), to(c)), b).expect("reads");
+                    (next - plain) / h
+                };
+                let (fore, back) = (step(1e-6), step(-1e-6));
                 assert!(
-                    moved.deriv.is_finite(),
-                    "{a:?}\u{2013}{c:?}: {}",
+                    fore.min(back) - 1e-6 <= moved.deriv && moved.deriv <= fore.max(back) + 1e-6,
+                    "{a:?}\u{2013}{c:?}, trough {trough}: tangent {}, differences {fore} and {back}",
                     moved.deriv
                 );
                 zeros += usize::from(plain == 0.0);

@@ -56,7 +56,8 @@
 //! of magnitude about 1. Beside the signs, [`Link::lowest_on`] and
 //! [`Round::lowest_on`] branch on structure alone: a candidate that is
 //! not a bounded number is skipped (or, for a round carrier's enclosure,
-//! the whole segment stands in for it). `Round::reach_from_axis` reads a
+//! the whole segment stands in for it), and a dual reads no tangent for a
+//! candidate past the least. `Round::reach_from_axis` reads a
 //! point exactly on the axis as structure, by whether the scalar moves it.
 //! `link::tests::the_link_decides_only_through_its_doors` holds the signs
 //! to the doors by reading this file's source, the census's touch
@@ -4136,16 +4137,13 @@ impl<T: Decide> Link<T> {
     /// [`LinkRefusal::Unread`] where none of `q`'s own readings was.
     pub fn offset(&self, q: Point3<T>, band: Band) -> Result<T, LinkRefusal> {
         let rd = Reading::carried_out(band);
-        match self.reading(q, rd)? {
-            (d, Some(true)) => Ok(-d),
-            (d, _) => Ok(d),
-        }
+        self.reading(q, rd).map(|(d, held)| signed(d, held))
     }
 
     /// `q`'s distance from the boundary and whether the material holds
     /// it: `Some(true)` In, `Some(false)` Out or On, `None` where `q`
-    /// lies on a sector within the band (the distance then the reading
-    /// at the band's resolution, [`Link::offset`]).
+    /// lies on a sector within the band (the offset is then of either
+    /// sign, [`signed`]).
     fn reading(&self, q: Point3<T>, rd: Reading<T>) -> Result<(T, Option<bool>), LinkRefusal> {
         let d = self
             .distance(q, rd)
@@ -4153,7 +4151,7 @@ impl<T: Decide> Link<T> {
         match self.cone.reads_over(q, rd) {
             Some(Material::In) => Ok((d, Some(true))),
             Some(Material::Out | Material::On(_)) => Ok((d, Some(false))),
-            Some(Material::Boundary) | None if self.touches(q, rd) => Ok((either(d, -d), None)),
+            Some(Material::Boundary) | None if self.touches(q, rd) => Ok((d, None)),
             Some(Material::Boundary) | None => Err(self.refusal(q, rd)),
         }
     }
@@ -4219,37 +4217,41 @@ impl<T: Decide> Link<T> {
     /// signed distance from the ball's sphere; it refuses the
     /// segment only where no read candidate is that near.
     ///
-    /// **Its derivative.** The least is a found value, and its tangent is
-    /// the envelope's ([`geom::StoresFoot::found`]): that of the pieces
-    /// nearest it, each piece's offset differentiated with the least's own
-    /// root held fixed, weighted by values only. A root's own tangent never
-    /// reaches the least: it is the share's along the segment, which has no
-    /// bound at a double root. Only a dual reads for a tangent, and what it
-    /// decides there picks a tangent and moves no value and no refusal. One
-    /// piece nearest, or two at a double root, give the
-    /// envelope's. Two whose runs along the segment are decidedly opposite
-    /// (a kink) give `λ·b_i + (1 − λ)·b_j`, `λ = a_j / (a_j − a_i)` of their
-    /// runs `a` and own derivatives `b`: the tie's motion, bounded by the
-    /// pieces' own. A piece whose run the band does not sign, or at an end
-    /// one running into the segment, counts alone. Among several such
-    /// (`pick_admissible`), and among candidates tied in value, the
-    /// number is one side's derivative chosen by order in three cases (a
-    /// pair tied along the segment, candidates of equal value, a tie at
-    /// an end), and a value between the sides in a fourth (below). That
-    /// follows `min`/`max` keeping the first of a tie;
-    /// the `f64` tangent that carries both slopes, which Ev ratified on
-    /// #8890, makes each side's exact
-    /// (`work/atrest/an-f64-dual-tangent-carries-left-and-right-slopes.md`).
-    /// With four or more admissible the tangent is in the one-sided
-    /// derivatives' hull and bounded by the nearest pieces' own, but need
-    /// not be a side's (`pick_admissible`). A piece is nearest where its
-    /// carrier's foot is on the sphere of the candidate's distance and on
-    /// the piece; a ray in a nearest plane is that plane's, and an edge's
-    /// two rays are one line.
+    /// **Its derivative** is the envelope's ([`geom::StoresFoot::found`]).
+    /// Each candidate is read with its root along the segment held fixed,
+    /// since moving the root of a least moves the least at second order
+    /// only, and the least's tangent is the least candidate's: at a point
+    /// scalar the first listed of those tied, as `T::min` keeps the first,
+    /// and at an enclosure the hull of every one that can be the least.
+    /// Only a dual reads for a tangent, and what it decides there moves no
+    /// value and no refusal.
+    ///
+    /// What a candidate's own tangent is, `b` a nearest piece's offset
+    /// differentiated at the fixed root and `a` its run along the segment:
+    /// - one piece nearest, or two at a double root: `b`;
+    /// - two whose runs are decidedly opposite (a kink the segment
+    ///   crosses): `λ·b_i + (1 − λ)·b_j`, `λ = a_j / (a_j − a_i)`, the tie's
+    ///   own motion;
+    /// - a tie in which a piece's run is not decided, or at an end of the
+    ///   segment runs into it: that piece alone counts too, as `b`;
+    /// - of several that count so, the first listed ([`pick_admissible`]),
+    ///   which is one side's derivative where two or three count, and
+    ///   between the sides' where more do. The `f64` tangent that carries
+    ///   both slopes, which Ev ratified on #8890, makes each side's exact
+    ///   (`work/atrest/an-f64-dual-tangent-carries-left-and-right-slopes.md`);
+    /// - a candidate whose own side refused: the same, on the side it took;
+    /// - a root that is an enclosure of some width: that root's own
+    ///   tangent and the piece's, by the chain rule, since no one point of
+    ///   it can be held. It encloses the derivative, and at a double root
+    ///   it has no bound.
+    ///
+    /// A piece is nearest where its carrier's foot is on the sphere of the
+    /// candidate's distance and on the piece; a ray in a nearest plane is
+    /// that plane's, and an edge's two rays are one line.
     ///
     /// Its cost: a root for each pair of pieces, each root read once, and
-    /// the least's own candidate read against every piece for its nearest
-    /// ones. No row holds a timing, since one flakes; a link is read at
+    /// at a dual each candidate that can be the least read against every
+    /// piece for its nearest ones. No row holds a timing, since one flakes; a link is read at
     /// one cell, whose faces are few.
     ///
     /// # Errors
@@ -4531,11 +4533,11 @@ impl<T: Decide> Link<T> {
                 joined(Distance::apart(x, x0)),
                 joined(Distance::apart(x, x1)),
             );
-            let read: Vec<(T, T, Option<Sign>)> = nearest
+            let runs: Vec<(T, T, Option<Sign>)> = nearest
                 .iter()
                 .map(|&piece| own(piece, x, outside))
                 .collect();
-            for (i, &(oi, ai, si)) in read.iter().enumerate() {
+            for (i, &(oi, ai, si)) in runs.iter().enumerate() {
                 let alone = match si {
                     None | Some(Sign::Zero) => true,
                     Some(Sign::Positive) => start,
@@ -4544,17 +4546,17 @@ impl<T: Decide> Link<T> {
                 if alone && point_of(oi).is_some() {
                     out.push(found(v, oi));
                 }
-                for &(oj, aj, sj) in &read[i + 1..] {
+                for &(oj, aj, sj) in &runs[i + 1..] {
                     let opposite = matches!(
                         (si, sj),
                         (Some(Sign::Positive), Some(Sign::Negative))
                             | (Some(Sign::Negative), Some(Sign::Positive))
                     );
                     if opposite && [oi, oj, ai, aj].iter().all(|&w| point_of(w).is_some()) {
-                        // The pieces' share of the tie, fixed as the root is.
-                        let share = aj / (aj - ai);
-                        let [tie, _] = T::found([v, share].map(T::without_tangent), |[_, l]| {
-                            [oi * l + oj * (T::one() - l), share]
+                        // `λ`, held fixed as the root is.
+                        let lambda = aj / (aj - ai);
+                        let [tie, _] = T::found([v, lambda].map(T::without_tangent), |[_, l]| {
+                            [oi * l + oj * (T::one() - l), lambda]
                         });
                         out.push(tie);
                     }
@@ -4573,14 +4575,7 @@ impl<T: Decide> Link<T> {
             match self.reading(x, rd) {
                 Ok((d, held)) => {
                     let v = signed(d, held);
-                    read.push(Candidate {
-                        t,
-                        x,
-                        v,
-                        held,
-                        d,
-                        refused: false,
-                    });
+                    read.push(Candidate { t, x, v, held, d });
                 }
                 Err(why) => refused.push((
                     t,
@@ -4603,67 +4598,35 @@ impl<T: Decide> Link<T> {
                 return Err(why);
             }
             let v = signed(d, held);
-            read.push(Candidate {
-                t,
-                x,
-                v,
-                held,
-                d,
-                refused: true,
-            });
+            read.push(Candidate { t, x, v, held, d });
         }
-        let least = read
-            .iter()
-            .map(|c| c.v)
-            .reduce(T::min)
-            .ok_or(LinkRefusal::Unread(TouchUnread::Corrupt))?;
-        // A candidate's offset with its root held fixed.
-        let fixed = |c: &Candidate<T>| {
-            let [v, _] = T::found([c.v, c.t].map(T::without_tangent), |[_, t]| {
-                let x = on_segment(t);
-                let d = if c.refused {
-                    self.distance(x, rd)
-                } else {
-                    self.reading(x, rd).ok().map(|(d, _)| d)
+        let least = read.iter().map(|c| c.v).reduce(T::min);
+        // Whether `v` is past the least, so that its tangent is nobody's:
+        // structure, and a saving alone (`T::min` drops it either way).
+        let past = |v: T| least.is_some_and(|m| (v - m).structure_positive());
+        // A candidate's offset with its envelope tangent, its root `t`
+        // held fixed ("Its derivative", above).
+        let envelope = |c: &Candidate<T>, v: T, t: T| {
+            if point_of(t).is_none() || past(v) {
+                return c.v;
+            }
+            let x = on_segment(t);
+            pick_admissible(admissible(x, c.d, v, c.held != Some(true))).unwrap_or_else(|| {
+                let Some(d) = self.distance(x, rd) else {
+                    unreachable!("a link with no wedge refused at its first candidate")
                 };
-                [signed(d.unwrap_or(c.d), c.held), c.t]
-            });
-            v
+                signed(d, c.held)
+            })
         };
-        // The least's tangent, its value kept. At a point scalar it is its
-        // candidate's (the first whose value is the least's, the one
-        // `T::min` keeps): the pieces nearest it, picked among the
-        // admissible. Only that one is read for them. Elsewhere it is the
-        // least over the candidates, each point's root fixed.
-        let least_at = point_of(least);
-        let kept = read
-            .iter()
-            .find(|c| least_at.is_some() && point_of(c.v) == least_at)
-            .filter(|c| !c.refused && point_of(c.t).is_some());
-        let [least] = T::found([least.without_tangent()], |_| {
-            [match kept {
-                Some(c) => {
-                    let [tied, _] = T::found([c.v, c.t].map(T::without_tangent), |[v, t]| {
-                        let outside = c.held != Some(true);
-                        let read = admissible(on_segment(t), c.d, v, outside);
-                        [pick_admissible(read).unwrap_or_else(|| fixed(c)), c.t]
-                    });
-                    tied
-                }
-                None => read
-                    .iter()
-                    .map(|c| {
-                        if point_of(c.t).is_some() {
-                            fixed(c)
-                        } else {
-                            c.v
-                        }
-                    })
-                    .reduce(T::min)
-                    .unwrap_or(least),
-            }]
-        });
-        Ok(least)
+        read.iter()
+            .map(|c| {
+                let [v, _] = T::found([c.v, c.t].map(T::without_tangent), |[v, t]| {
+                    [envelope(c, v, t), c.t]
+                });
+                v
+            })
+            .reduce(T::min)
+            .ok_or(LinkRefusal::Unread(TouchUnread::Corrupt))
     }
 
     /// **`q`'s distance from the cone's boundary**: the least, over every
@@ -4797,18 +4760,21 @@ struct Candidate<T: Real> {
     x: Point3<T>,
     /// Its offset.
     v: T,
-    /// The side it is read on ([`Link::reading`]'s).
+    /// The side it is read on: its own ([`Link::reading`]), or where that
+    /// refused a nearer candidate's.
     held: Option<bool>,
     /// Its distance from the boundary.
     d: T,
-    /// Whether its own side refused, and `held` is a nearer candidate's.
-    refused: bool,
 }
 
 /// The distance `d` signed by the side it is read on ([`Link::reading`]'s):
-/// negative in the material.
-fn signed<T: Real>(d: T, held: Option<bool>) -> T {
-    if held == Some(true) { -d } else { d }
+/// negative in the material, and of either sign on a sector within the band.
+fn signed<T: Decide>(d: T, held: Option<bool>) -> T {
+    match held {
+        Some(true) => -d,
+        Some(false) => d,
+        None => either(d, -d),
+    }
 }
 
 /// A ray's line as [`Link::lowest_on`] reads it along a segment: its
