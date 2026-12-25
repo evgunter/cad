@@ -3668,14 +3668,16 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
 /// Two arms and two different recourses, which is why the word is
 /// worth a caller's branch: an `entity` subject is one carrier outside
 /// the certifiable inventory, and the repair is that carrier's —
-/// simplify it, or certify it through a supported lane. A `face_pair`
+/// simplify it, or certify it through a supported lane. A cell read for
+/// a pair is an `entity` too, since its carrier is what did not read; the
+/// message says what it was read against. A `face_pair`
 /// is a candidate CONTACT, and the repair is that pair's, not either
 /// face's: move the geometry so the two faces separate. The pair is
 /// unordered as a subject, so a caller resolving a refusal against its
 /// own records matches the pair either way round.
 pub fn census_subject_tag(subject: &CensusSubject) -> &'static str {
     match subject {
-        CensusSubject::Entity(_) => "entity",
+        CensusSubject::Entity(_) | CensusSubject::CellOfPair { .. } => "entity",
         CensusSubject::FacePair(_, _) => "face_pair",
     }
 }

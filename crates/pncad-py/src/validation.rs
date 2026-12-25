@@ -107,10 +107,13 @@ fn census_subject(err: &ValidationError) -> Option<&CensusSubject> {
     }
 }
 
-/// The entity a subject names, when the subject is one entity.
+/// The entity a subject names, when what did not read is one entity: the
+/// cell alone, or the cell of a pair it was read for.
 fn subject_entity(subject: &CensusSubject) -> Option<&EntityId> {
     match subject {
-        CensusSubject::Entity(entity) => Some(entity),
+        CensusSubject::Entity(entity) | CensusSubject::CellOfPair { cell: entity, .. } => {
+            Some(entity)
+        }
         CensusSubject::FacePair(_, _) => None,
     }
 }
