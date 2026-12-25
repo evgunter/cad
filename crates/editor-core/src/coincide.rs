@@ -2147,7 +2147,6 @@ fn plane<P: crate::program::ProfilePayload>(
             | PoseDef::Slide { .. }
             | PoseDef::Spin { .. }
             | PoseDef::Through { .. }
-            | PoseDef::Meet { .. }
             | PoseDef::FaceChart { .. }
             | PoseDef::Carried { .. },
         )

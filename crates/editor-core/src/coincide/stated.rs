@@ -167,7 +167,6 @@ fn spelled<P>(doc: &crate::doc::Doc<P>, pose: crate::VarId) -> Option<Spelled> {
         | PoseDef::Slide { .. }
         | PoseDef::Spin { .. }
         | PoseDef::Through { .. }
-        | PoseDef::Meet { .. }
         | PoseDef::Flip { .. }
         | PoseDef::FaceChart { .. }
         | PoseDef::Carried { .. } => return None,
@@ -708,7 +707,6 @@ pub(super) fn pose_at<P: crate::program::ProfilePayload>(
             | PoseDef::Slide { .. }
             | PoseDef::Spin { .. }
             | PoseDef::Through { .. }
-            | PoseDef::Meet { .. }
             | PoseDef::Flip { .. }
             | PoseDef::FaceChart { .. }
             | PoseDef::Carried { .. },
@@ -949,7 +947,6 @@ pub(crate) fn frame_z<P: crate::program::ProfilePayload>(
         | PoseDef::Cut { .. }
         | PoseDef::Pivot { .. }
         | PoseDef::PivotAt { .. }
-        | PoseDef::Meet { .. }
         | PoseDef::FaceChart { .. }
         | PoseDef::Carried { .. } => None,
     }
@@ -957,19 +954,20 @@ pub(crate) fn frame_z<P: crate::program::ProfilePayload>(
 
 /// **The line two planes meet in, by construction** (fork 288's claim
 /// rule): where one side is a spin of the other's plane about a line
-/// that is itself a meet of that plane, the spun plane holds the line
-/// (a spin keeps its axis), and so does the plane (a meet lies in each
-/// of its planes), so the two meet in it whatever the angle. The read
-/// of that line, or `None` where the sides are not of this shape. One
-/// plane is one construction ([`pose_at`], [`Key::plane`]), not one
-/// variable, so two reads of one face are one plane.
+/// that is itself the line of a cut of that plane or by it, the spun
+/// plane holds the line (a spin keeps its axis), and so does the plane (a
+/// cut's line lies in each of its planes), so the two meet in it whatever
+/// the angle. The read of that line, or `None` where the sides are not of
+/// this shape. One plane is one construction ([`pose_at`],
+/// [`Key::plane`]), not one variable, so two reads of one face are one
+/// plane.
 pub(crate) fn meet_by_construction<P: crate::program::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
     a: crate::pose::RoleRead<crate::VarId>,
     b: crate::pose::RoleRead<crate::VarId>,
     tol: geom_core::Tol,
 ) -> Option<crate::pose::RoleRead<crate::VarId>> {
-    use crate::pose::{PoseDef, RoleRead};
+    use crate::pose::{PoseDef, PoseRole, RoleRead};
     let def = |read: RoleRead<crate::VarId>| match doc.var(read.read).map(crate::Var::def) {
         Some(crate::var::VarDef::Pose(def)) if read.role.is_none() => Some(def),
         _ => None,
@@ -981,7 +979,8 @@ pub(crate) fn meet_by_construction<P: crate::program::ProfilePayload>(
         };
         let held = plane(held)?;
         (plane(*pose)? == held).then_some(())?;
-        let PoseDef::Meet { a: x, b: y } = def(*about)? else {
+        let line = (about.role == Some(PoseRole::Line)).then(|| def(RoleRead::plain(about.read)));
+        let PoseDef::Cut { pose: x, by: y } = line?? else {
             return None;
         };
         (plane(*x).as_ref() == Some(&held) || plane(*y).as_ref() == Some(&held)).then_some(*about)

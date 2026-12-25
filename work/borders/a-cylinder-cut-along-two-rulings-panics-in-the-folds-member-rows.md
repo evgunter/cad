@@ -40,7 +40,8 @@ edge in a face made of two member faces, and `in_member_space` took every such r
 for a carrier pair's, which only the pairwise judgement decides.
 
 A row that lays an edge on a cell is now read as one that lays a vertex on it
-already was: as it stands between two single member cells, and otherwise as the
-meeting of every member cell. Only a row between two faces made of several is a
-kernel bug still. Both tool orders name the shape alike, and each piece of the wall
-cites both grooves (`a_rods_wall_parted_along_two_rulings_is_named_in_either_order`).
+already was. Of a wall made of two halves it names the ones that hold the edge, as the
+pair's own judged row says, and where that row says all of it the step adds none. Only
+a row between two faces made of several is a kernel bug still. Every tool order names
+the shape alike, and each piece of the wall cites the grooves beside it
+(`a_tools_edge_on_a_rods_wall_is_in_the_half_that_holds_it`).
