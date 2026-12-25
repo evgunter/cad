@@ -10,8 +10,9 @@
 //! it reads the touch off [`carriers_meet`], and places the end in its arc by
 //! [`super::Parting::ends`].
 
-use geom_core::{Band, Decide};
+use geom_core::{Band, Decide, Margin};
 
+use super::pose::EdgePairPose;
 use super::{MeetRefusal, Meetings, Method, Span, meet, method, walk};
 
 /// **Whether two curves are proved to stand at an angle at the in-band pair
@@ -25,10 +26,16 @@ pub fn at_an_angle<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>, at: (T, T), band
     walk::crosses(a, b, at, band)
 }
 
-/// **How the carriers of two spans meet, whole**, about the in-band pair
-/// `(s, t)`: [`meet`] of a conic's whole turn, its seam across from the pair,
-/// and of a line as far as the conic reaches and clear of it. Neither has an
-/// end that meets, so a touch is on the list as one.
+/// **How the carriers of two spans meet about the in-band pair `(s, t)`**,
+/// past the spans' ends: [`meet`] of each carrier from the place before the
+/// pair where it stands clear of the other to the place after ([`window`]).
+/// Neither window has an end that meets, so a touch is on the list as one.
+///
+/// **What the carriers do elsewhere is not asked.** Two that pass in the
+/// band's gap a third of a turn away would refuse the whole of their meeting,
+/// and say nothing of the pair. Nothing is lost by the cut: the pair is in the
+/// band, and so is all of the stretch that a touch about it has, so the stretch
+/// ends inside the windows.
 ///
 /// A pair that the walk reads is met over the spans, where a spline ends. It
 /// says no touch, and a meeting at an end leaves open whether the two are
@@ -44,27 +51,61 @@ pub fn carriers_meet<T: geom::StoresFoot>(
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
     match method(a.carrier().kind(), b.carrier().kind()) {
         Method::Walk => meet(a, b, band),
-        Method::Closed(_) => meet(&whole(a, s, b, band), &whole(b, t, a, band), band),
+        Method::Closed(_) => meet(&window(a, s, b, band), &window(b, t, a, band), band),
     }
 }
 
-/// `span`'s carrier whole, about its parameter `at` ([`carriers_meet`]).
-fn whole<'a, T: Decide>(span: &Span<'a, T>, at: T, other: &Span<'_, T>, band: Band) -> Span<'a, T> {
+/// **`span`'s carrier about its parameter `at`, out to where it is clear of
+/// `other`'s** either way: past twice the escalation, which is where a touch's
+/// arc ends ([`super::Parting::ends`]). A conic that is nowhere clear one way
+/// within half a turn is taken whole, its seam across from `at`.
+///
+/// The places are found by doubling, so each is within twice the first clear
+/// one. They are proved clear ([`geom::Curve3::clearance`]), and a carrier whose
+/// box proves none is taken as far as the search goes.
+fn window<'a, T: Decide>(
+    span: &Span<'a, T>,
+    at: T,
+    other: &Span<'_, T>,
+    band: Band,
+) -> Span<'a, T> {
+    /// The most doublings: from a few bands to past any coordinate.
+    const DOUBLINGS: u32 = 80;
     let carrier = span.carrier();
-    if carrier.conic().is_some() {
-        return Span::new(carrier, (at - T::pi(), at + T::pi())).endless();
+    let round = carrier.conic().is_some();
+    let clear = crate::half_angle::clear_of_a_touch::<T>(band);
+    let first = clear / geom::carrier_speed::speed_sup(carrier).get();
+    let two = T::from_f64(2.0);
+    let out = |way: T| {
+        let mut run = first;
+        for _ in 0..DOUBLINGS {
+            if round
+                && geom_core::k_stats::proved(
+                    EdgePairPose::Clear,
+                    Margin::sign_of(run - T::pi()),
+                    "a carrier short of half a turn is read on",
+                )
+            {
+                return None;
+            }
+            let away = other.carrier().clearance(carrier.eval(at + way * run));
+            let room = away.map_or_else(|| -clear, |away| away - clear);
+            if geom_core::k_stats::proved(
+                EdgePairPose::Clear,
+                Margin::of(room),
+                "a place further out is read",
+            ) {
+                return Some(run);
+            }
+            run = run * two;
+        }
+        (!round).then_some(run)
+    };
+    let (back, on) = (out(-T::one()), out(T::one()));
+    match (back, on) {
+        (Some(back), Some(on)) => Span::new(carrier, (at - back, at + on)),
+        _ => Span::new(carrier, (at - T::pi(), at + T::pi())).endless(),
     }
-    // The pair is in the band of the conic, so no point of the conic is
-    // further from it than twice the larger semi-axis and the band: the ends
-    // are twice that away and more.
-    let wide = other.carrier().conic().map_or_else(T::zero, |k| {
-        let (a, b) = k.semi_axes();
-        a.abs().max(b.abs())
-    });
-    let four = T::from_f64(4.0);
-    let past = (wide + band.escalate_width().at::<T>()) * four;
-    let along = past / geom::carrier_speed::speed_sup(carrier).get();
-    Span::new(carrier, (at - along, at + along))
 }
 
 #[cfg(test)]
@@ -121,6 +162,40 @@ mod tests {
             let cross: Curve3<f64> = line([0.0, 1.0, 0.0], [1.0, 0.1, 0.0]);
             let (a, b) = (Span::new(&unit, (0.0, TAU)), Span::new(&cross, (0.0, 1.0)));
             assert!(at_an_angle(&a, &b, (0.5 * PI, 0.0), band));
+        }
+    }
+
+    /// **What the carriers do far from the pair is not asked.** A circle that
+    /// touches an ellipse of its own width at one tip, and passes the other
+    /// three bands off: whole, the two refuse for the far one, and about the
+    /// touch they are read. Red where either is met over its whole turn.
+    #[test]
+    fn a_near_miss_across_the_carriers_leaves_a_touch_read() {
+        for eps in [1e-9, 1e-6] {
+            let band = Band::new(eps, 10.0 * eps).unwrap();
+            let off = 1.5 * eps;
+            let round = circle([off, 0.0, 0.0], UP, 1.0 - off);
+            let long = Curve3::ellipse(
+                geom_core::Point3::new(0.0, 0.0, 0.0),
+                geom_core::Vec3::new(0.0, 0.0, 1.0),
+                geom_core::Size::fixture(1.0),
+                geom_core::Size::fixture(0.5),
+                geom_core::Vec3::new(1.0, 0.0, 0.0),
+            )
+            .unwrap();
+            let [a, b] = [&round, &long].map(|c| Span::new(c, (-0.3, 0.3)));
+            let turn = |c| Span::new(c, (-PI, PI)).endless();
+            assert!(meet(&turn(&round), &turn(&long), band).is_err());
+            for met in [
+                carriers_meet((&a, 0.0), (&b, 0.0), band),
+                carriers_meet((&b, 0.0), (&a, 0.0), band),
+            ] {
+                let met = met.unwrap().points;
+                assert!(
+                    matches!(met[..], [m] if matches!(m.kind, MeetingKind::Touch { .. })),
+                    "{met:?}"
+                );
+            }
         }
     }
 }

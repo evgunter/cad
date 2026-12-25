@@ -33,9 +33,10 @@ vertex, or a vertex on an edge:
 `validate`'s pinch reading (`TieReads::sector_holds`) is of one face's own
 corners at one vertex.
 
-**What a fix can use.** The census asks the whole carriers for the touch
-(`touch_arc::about`), and hands the order to
-`validate::wedge_holds_tied` (`census::ray_pair`). PR 10741 gives most of the
+**What a fix can use.** The census asks the carriers for the touch
+(`touch_arc::about`), and how each two edges leave the point
+(`census::Leaving::of`, `touch_arc::beside`). `ray_order::Pairs` puts the
+order of the four together, and reads no middle. PR 10741 gives most of the
 readers above another reading, `edge_side`, which walks out from the point to
 where the edge first stands clear. By its module text that answers such an
 arc wherever both edges run to clear. Where one ends inside the arc it

@@ -53,7 +53,6 @@ use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
 use crate::face_boundary::FaceBoundary;
 use crate::face_normal::NormalAtError;
 use crate::star::corner::{Holds, Leaving};
-use crate::straight_edge;
 use crate::touch_arc::{self, Course, Facing, TouchUnsaid};
 
 geom_core::decisions! {
@@ -689,9 +688,6 @@ fn piece_witness<T: geom_brep::ScalarLanes>(
     // Two edges on one curve touch over no arc: what an end left undecided
     // beside their run leaves open is a meeting at that end.
     let settled = met.settled || met.one_curve;
-    // No period: an arc that ran past an end of this edge would make the
-    // meeting one at that end, so a touch and `t` are on one turn.
-    let at = (course.at, None);
     let sides = [(x.0, x.1, half_edge(x.0, he)?.edge), (y.0, y.1, e)];
     // The two turned as read face one way ([`one_sense`]).
     let facing = if x_rev == y_rev {
@@ -700,13 +696,10 @@ fn piece_witness<T: geom_brep::ScalarLanes>(
         Facing::Opposite
     };
     let about = (normal_at(x, q, band)?, facing);
-    let whole = || {
-        let (curve, span) = straight_edge::carrier_read(y.0, e, boundary.edges[i].curve);
-        let near = geom::mid_param(span.0, span.1);
-        let at = Span::new(&curve, span).foot(q, near, band).seed();
-        touch_arc::about(&course, &Course { curve, span, at }, band)
-    };
-    touch_arc::reads(&met.kinds, settled, at, sides, about, whole, corners)
+    let on_y = Course::of_edge(y.0, e, q, band)
+        .ok_or(OverlapRefusal::Unread(OverlapUnread::UncertifiedEdge))?;
+    let met = (&met.kinds[..], settled);
+    touch_arc::reads(met, sides, [&course, &on_y], about, band, corners)
 }
 
 /// **Whether any of `corners` meets the piece** ([`piece_witness`]'s
@@ -798,6 +791,7 @@ fn edge_witness<T: geom_brep::ScalarLanes>(
                             curve: carrier.clone(),
                             span: (t0, t1),
                             at: t,
+                            stops: true,
                         },
                         q,
                     ),

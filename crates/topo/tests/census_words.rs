@@ -89,10 +89,7 @@ fn every_census_predicate_on_the_log_has_words() {
         CensusRead::EdgesParallel,
         CensusRead::EdgesSpan,
         CensusRead::OverlapCornerAfterLeaving,
-        CensusRead::OverlapCornerBeforeArriving,
         CensusRead::OverlapCornerStraddle,
-        CensusRead::OverlapCornerStraight,
-        CensusRead::OverlapCornerTurn,
         CensusRead::PierceLever,
     ]
     .map(|read| read.erased())

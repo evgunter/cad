@@ -4,7 +4,7 @@
 //! Two edges that touch stay in the band over an arc. The meeting gives one
 //! point of it, which is arbitrary, and the angle of the two tangents at any
 //! point of it says nothing of the faces. **So a point within the arc
-//! answers as the touch does** ([`says`]): the faces share material as the
+//! answers as the touch does** ([`about`]): the faces share material as the
 //! sides that the two edges run on say ([`shares`]), and no tangent is read.
 //!
 //! **An end that lies within the arc hides it.** Where one of the two edges
@@ -18,13 +18,14 @@
 //! [`about`] of each two edges that leave the point. The two faces may be of
 //! two bodies.
 
-use geom_brep::curve_pair::{Flank, Meeting, MeetingKind, Parting, Sense, Span};
-use geom_core::k_stats::proved;
+use geom_brep::curve_pair::{Flank, Meeting, MeetingKind, Parting, Span};
+use geom_core::k_stats::{decide, proved};
 use geom_core::period::Period;
-use geom_core::{Band, Decide, Margin, Real, Vec3};
+use geom_core::{Band, Decide, Indeterminate, Margin, NonzeroSign, Point3, Real, Sign, Vec3};
 
 use crate::body::Body;
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey};
+use crate::ray_order::{Leave, Pairs};
 
 geom_core::decisions! {
     /// What a touch of two edges says of their faces.
@@ -33,6 +34,13 @@ geom_core::decisions! {
         InArc,
         /// A face faces the way the plane of a touch on it is read about.
         Normal,
+        /// An edge that leaves a point in the arc of a touch stops in it.
+        StopsInArc,
+        /// Two edges that leave a point in the arc of a touch part while both
+        /// run.
+        Parts,
+        /// Two edges bend slowly enough that none turns far within the band.
+        BendsSlowly,
     }
 }
 
@@ -92,6 +100,65 @@ pub(crate) struct Course<T: Real> {
     pub(crate) curve: geom::Curve3<T>,
     pub(crate) span: (T, T),
     pub(crate) at: T,
+    /// Whether it stops at the span's ends, as an edge does. A line that two
+    /// faces touch along does not.
+    pub(crate) stops: bool,
+}
+
+impl<T: geom::StoresFoot> Course<T> {
+    /// The edge `e` by the point `q`, which is on it, read as
+    /// [`crate::straight_edge::carrier_read`] hands it. `None` for an edge with
+    /// no certified curve.
+    pub(crate) fn of_edge(body: &Body<T>, e: EdgeKey, q: Point3<T>, band: Band) -> Option<Self> {
+        let curve = body.edge(e)?.certified()?;
+        let (curve, span) = crate::straight_edge::carrier_read(body, e, curve);
+        let near = geom::mid_param(span.0, span.1);
+        let at = Span::new(&curve, span).foot(q, near, band).seed();
+        Some(Self {
+            curve,
+            span,
+            at,
+            stops: true,
+        })
+    }
+}
+
+impl<T: Decide> Course<T> {
+    /// Its carrier's direction at the point, and round it.
+    fn round(&self) -> (T, Option<Period<T>>) {
+        (self.at, self.curve.period())
+    }
+
+    /// The parameter where it ends, going the way its parameter rises
+    /// (`ahead`) or the other.
+    fn end(&self, ahead: bool) -> T {
+        if ahead { self.span.1 } else { self.span.0 }
+    }
+
+    /// How far its parameter runs from the point to `to`, going `ahead`.
+    fn run(&self, to: T, ahead: bool) -> T {
+        let (from, to) = if ahead { (self.at, to) } else { (to, self.at) };
+        self.curve
+            .period()
+            .map_or_else(|| to - from, |round| round.run_from(from, to))
+    }
+}
+
+/// **Whether two curves leave a point of both by directions that tell a touch
+/// from a right angle.** Within the arc of a touch the two have turned from each
+/// other by about `√(2zκ)`, `z` their gap at the point and `κ` how fast the two
+/// bend together. That is under twenty degrees where `κ` times the band's zero
+/// is under a sixteenth, as it is for any edge that bends no tighter than thirty
+/// times the zero. A tighter one can turn by a right angle and more within the
+/// band, and its direction says nothing until a touch is ruled out.
+pub(crate) fn bend_slowly<T: geom::StoresFoot>(a: &Course<T>, b: &Course<T>, band: Band) -> bool {
+    use geom::carrier_speed::curvature_hi;
+    let turn = (curvature_hi(&a.curve) + curvature_hi(&b.curve)) * band.zero_width().at::<T>();
+    proved(
+        TouchArcRead::BendsSlowly,
+        Margin::sign_of(T::from_f64(0.0625) - turn),
+        "the pair is asked for a touch whatever its directions are",
+    )
 }
 
 /// What two curves do about a point of both ([`about`]).
@@ -103,7 +170,7 @@ pub(crate) enum About<T: Real> {
     /// It is in the arc of this touch, which says the sides.
     Touch(Parting<T>),
     /// The two run along one curve there.
-    Along(Sense),
+    Along,
     /// No reading decided which.
     Undecided,
 }
@@ -130,7 +197,7 @@ pub(crate) fn about<T: geom::StoresFoot>(a: &Course<T>, b: &Course<T>, band: Ban
         let whole = carriers_meet((&sa, a.at), (&sb, b.at), band);
         let (points, settled) = match &whole {
             Ok(met) => match met.shared {
-                Some(sense) if met.shares_a_run() => return About::Along(sense),
+                Some(_) if met.shares_a_run() => return About::Along,
                 _ => (&met.points, met.undecided.is_none()),
             },
             Err(refused) => (&refused.found, false),
@@ -139,7 +206,7 @@ pub(crate) fn about<T: geom::StoresFoot>(a: &Course<T>, b: &Course<T>, band: Ban
         // that the walk does not say.
         let ended = |m: &Meeting<T>| matches!(m.kind, MeetingKind::AtEnd);
         let settled = settled && !points.iter().any(ended);
-        let at = [(a.at, a.curve.period()), (b.at, b.curve.period())];
+        let at = [a.round(), b.round()];
         match holding(points.iter().map(|m| m.kind), settled, &at) {
             Ok(Some(parting)) => About::Touch(parting),
             Ok(None) => About::Tangents,
@@ -151,58 +218,129 @@ pub(crate) fn about<T: geom::StoresFoot>(a: &Course<T>, b: &Course<T>, band: Ban
     })
 }
 
-/// **Whether two faces share material at a point of an edge of each**:
-/// as a touch of the two edges says, where the point is within its arc
-/// ([`says`], whose arguments these are), and otherwise as `corners` reads
-/// the faces' corners at the point. A touch that is none of the edges'
-/// meetings, as where one of them ends in its arc, is the carriers' to say:
-/// `whole` is what they do about the point ([`about`]).
+/// **Whether two edges that leave a point the same way, within the arc of the
+/// touch `parting`, part by more than the band while both run**. `ways` says which way each leaves its point, by its
+/// parameter.
+///
+/// The touch says which side of each the other runs on. That is all that it
+/// says, and an edge can stop before it means anything: what is between two
+/// edges that both end in the arc is thinner than the band all along.
+///
+/// **One distance answers, at the end of the edge that stops first.** The gap
+/// between the two, signed, is convex over the arc and no deeper at its least
+/// than the band's zero, whether they touch there, stand just short of it or
+/// cross a little, and at the point it is in the zero. So along a run it is
+/// past the zero only where it grows, and its greatest is in the zero exactly
+/// where the gap at the run's end is. Of two ends in the arc the one that comes first has the lesser gap,
+/// or both are in the zero, so the lesser gap answers and neither end has to
+/// be found first. An end is in the arc where its run from the point is proved
+/// shorter than the way out of it ([`Parting::ends`]); the two are clear there.
+/// **An edge that runs on past that has parted**, and its own end is not asked:
+/// it may come back to the other carrier at their next meeting.
 ///
 /// # Errors
 ///
-/// [`says`]'s and `corners`'s, and [`TouchUnsaid::Undecided`] where the
-/// carriers do not say.
-pub(crate) fn reads<T: Decide, E: From<TouchUnsaid>>(
-    met: &[MeetingKind<T>],
-    settled: bool,
-    at: (T, Option<Period<T>>),
-    sides: [Side<'_, T>; 2],
-    (axis, facing): (Vec3<T>, Facing),
-    whole: impl FnOnce() -> About<T>,
-    corners: impl FnOnce() -> Result<bool, E>,
-) -> Result<bool, E> {
-    if let Some(share) = says(met.iter().copied(), settled, at, sides, (axis, facing))? {
-        return Ok(share);
+/// The distance's escalation, or `None` where nothing says whether an end is in
+/// the arc.
+fn parts<T: geom::StoresFoot>(
+    parting: &Parting<T>,
+    [a, b]: [&Course<T>; 2],
+    ways: [bool; 2],
+    band: Band,
+) -> Result<bool, Option<Indeterminate>> {
+    let mut gap: Option<T> = None;
+    let of_each = [(parting, a, b), (&parting.swapped(), b, a)];
+    for ((parting, on, by), ahead) in of_each.into_iter().zip(ways) {
+        if !on.stops {
+            continue;
+        }
+        let [(before, _), (after, _)] = parting.ends;
+        let out = on.run(if ahead { after } else { before }, ahead);
+        let run = on.run(on.end(ahead), ahead);
+        let shown = |by: T| {
+            proved(
+                TouchArcRead::StopsInArc,
+                Margin::sign_of(by),
+                "the other way is asked",
+            )
+        };
+        if shown(run - out) {
+            continue;
+        }
+        if !shown(out - run) || !shown(parting.inside_first_by(on.at, on.curve.period())) {
+            return Err(None);
+        }
+        let end = on.curve.eval(on.end(ahead));
+        let other = Span::new(&by.curve, by.span);
+        let foot = by.curve.eval(other.foot(end, by.at, band).seed());
+        let off = (end - foot).norm();
+        gap = Some(gap.map_or(off, |least| least.min(off)));
     }
-    match whole() {
-        About::Touch(parting) => Ok(shares(sides, &parting, axis, facing)?),
-        About::Undecided => Err(TouchUnsaid::Undecided.into()),
-        About::Tangents | About::Along(_) => corners(),
-    }
+    let Some(gap) = gap else {
+        return Ok(true);
+    };
+    let sign = decide(TouchArcRead::Parts, Margin::of(gap), band);
+    Ok(sign.map_err(|why| Some(why.erased()))? == Sign::Positive)
 }
 
-/// **What the touches of two edges say of a point of the first**, a point
-/// read to lie on the second too, `at` its parameter on the first's carrier
-/// and that carrier's period: whether the two faces share material
-/// there. `None` where it is within no touch's arc, and the faces' corners at
-/// it can be read.
-///
-/// `met` is the two edges' meetings, the first edge first, and `settled`
-/// says that they are all of them. `axis` and `facing` are [`shares`]'s.
+/// **How the edge `b` leaves a point beside the edge `a`** about `axis`, each
+/// the way `ways` says by its parameter, the two leaving it alike by the touch
+/// `parting`, whose arc holds the point: on the side that the touch says, or
+/// along it where the two never part ([`parts`]).
 ///
 /// # Errors
 ///
-/// [`holding`]'s and [`shares`]'s.
-pub(crate) fn says<T: Decide>(
-    met: impl IntoIterator<Item = MeetingKind<T>>,
-    settled: bool,
-    at: (T, Option<Period<T>>),
+/// [`parts`]', and `None` where the touch is out of the plane about `axis`.
+pub(crate) fn beside<T: geom::StoresFoot>(
+    parting: &Parting<T>,
+    courses: [&Course<T>; 2],
+    ways: [bool; 2],
+    axis: Vec3<T>,
+    band: Band,
+) -> Result<Leave, Option<Indeterminate>> {
+    let along = faces_as(axis, parting.normal).ok_or(None)?;
+    if !parts(parting, courses, ways, band)? {
+        return Ok(Leave::Along);
+    }
+    let left = left_of(parting.of_first, ways[0] == along);
+    Ok(Leave::Beside(if left {
+        NonzeroSign::Positive
+    } else {
+        NonzeroSign::Negative
+    }))
+}
+
+/// **Whether two faces share material at a point of an edge of each**:
+/// as the touch whose arc holds the point says ([`shares`]), and where none
+/// does as `corners` reads the faces' corners at it.
+///
+/// `met` is the two edges' meetings as the reader's own pass found them, the
+/// first edge first, and `settled` says that they are all of them. A touch that
+/// is none of those, as where one edge ends in its arc, is the carriers' to
+/// say ([`about`]), and so is a point that the pass left open.
+///
+/// # Errors
+///
+/// `corners`'s and [`shares`]'s, and [`TouchUnsaid::Undecided`] where the
+/// carriers do not say either.
+pub(crate) fn reads<T: geom::StoresFoot, E: From<TouchUnsaid>>(
+    (met, settled): (&[MeetingKind<T>], bool),
     sides: [Side<'_, T>; 2],
+    courses: [&Course<T>; 2],
     (axis, facing): (Vec3<T>, Facing),
-) -> Result<Option<bool>, TouchUnsaid> {
-    holding(met, settled, &[at])?
-        .map(|parting| shares(sides, &parting, axis, facing))
-        .transpose()
+    band: Band,
+    corners: impl FnOnce() -> Result<bool, E>,
+) -> Result<bool, E> {
+    let [a, b] = courses;
+    let touch = |parting| Ok(shares(sides, &parting, courses, (axis, facing), band)?);
+    if let Ok(Some(parting)) = holding(met.iter().copied(), settled, &[a.round(), b.round()]) {
+        return touch(parting);
+    }
+    match about(a, b, band) {
+        About::Touch(parting) => touch(parting),
+        About::Undecided => Err(TouchUnsaid::Undecided.into()),
+        About::Tangents | About::Along => corners(),
+    }
 }
 
 /// **The touch whose arc holds a point of two edges**, `at` its parameter on
@@ -260,46 +398,53 @@ pub(crate) fn holding<T: Decide>(
     }
 }
 
-/// **Whether two faces share material about a touch of their edges**, read
-/// off which side of each edge the other runs on (`parting`), which the
-/// meeting decided. No length is measured and no point of the touch is
-/// read, so the answer is one at every size of the edges and wherever in
-/// its arc the touch was reported.
+/// **Whether two faces share material about a touch of their edges**, at a
+/// point inside both: as the four rays along the two edges order it
+/// ([`Pairs::corners_share`]), each two that leave one way beside each other as
+/// the touch says ([`beside`]).
 ///
-/// Each face fills one side of its own edge. The faces share material
-/// exactly where one edge runs in the other's face: the second on the first
-/// face's side of the first edge, or the first on the second face's side of
-/// the second. Two faces on one side of the edges are the one or the other,
-/// a kiss is neither, and two that overlap in a crescent either side of the
-/// touch are both. A face on both sides of its edge fills the whole plane.
+/// Each face fills one side of its own edge. Two on one side of the edges
+/// share, and a kiss does not. Two that would share a crescent either side of
+/// the touch do so only where an edge runs on out of the arc, one way or the
+/// other: within it the crescent is thinner than the band. A face on both
+/// sides of its edge fills the whole plane.
 ///
 /// `axis` is the first face's outward normal, and `facing` turns it to the
-/// second's. Each face lies to the left of its half-edges about its own. On a flat
-/// carrier it is the normal of the plane that the touch is read about, one way
-/// or the other ([`faces_as`]).
+/// second's. Each face lies to the left of its half-edges about its own.
 ///
 /// # Errors
 ///
-/// [`TouchUnsaid::Unbuilt`], as it says.
-pub(crate) fn shares<T: Decide>(
+/// [`TouchUnsaid::Unbuilt`] where the touch is out of the faces' tangent plane,
+/// or an edge does not bound its face, and [`TouchUnsaid::Undecided`] where how
+/// far the two part is in the band and it matters.
+pub(crate) fn shares<T: geom::StoresFoot>(
     [x, y]: [Side<'_, T>; 2],
     parting: &Parting<T>,
-    axis: Vec3<T>,
-    facing: Facing,
+    courses: [&Course<T>; 2],
+    (axis, facing): (Vec3<T>, Facing),
+    band: Band,
 ) -> Result<bool, TouchUnsaid> {
     let halves = |side| Halves::of(side).ok_or(TouchUnsaid::Unbuilt);
     let (half_x, half_y) = (halves(x)?, halves(y)?);
     if half_x == Halves::Both || half_y == Halves::Both {
         return Ok(true);
     }
-    let x_along = faces_as(axis, parting.normal).ok_or(TouchUnsaid::Unbuilt)?;
-    let y_along = x_along == (facing == Facing::Same);
-    // A face lies to the left of its half-edge about its own normal
-    // (`stands::inward`), and the plus half runs as the carrier does.
-    Ok(
-        left_of(parting.of_first, x_along == (half_x == Halves::Plus))
-            || left_of(parting.of_second, y_along == (half_y == Halves::Plus)),
-    )
+    faces_as(axis, parting.normal).ok_or(TouchUnsaid::Unbuilt)?;
+    // Each face's sweep starts along its own half-edge, and ends along the
+    // edge the other way (`stands::inward`), about the first's normal.
+    let from_x = half_x == Halves::Plus;
+    let from_y = (half_y == Halves::Plus) == (facing == Facing::Same);
+    let ways = [from_x, !from_x, from_y, !from_y];
+    Pairs::<4>::of(|i, j| match (i, j) {
+        (0, 1) | (2, 3) => Leave::Round(None),
+        _ if (ways[i] == ways[j]) == parting.alike() => {
+            let leave = beside(parting, courses, [ways[i], ways[j]], axis, band);
+            leave.unwrap_or(Leave::Unread)
+        }
+        _ => Leave::Round(None),
+    })
+    .corners_share()
+    .ok_or(TouchUnsaid::Undecided)
 }
 
 /// Whether a flank of a curve is to the left of a ray along it, `with`

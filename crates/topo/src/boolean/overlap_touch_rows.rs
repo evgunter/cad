@@ -135,7 +135,8 @@ fn other_side((body, face): &(Body<f64>, FaceKey)) -> (Body<f64>, FaceKey) {
 /// With a vertex of the lobe within the arc too, the touch's cut goes and its
 /// meeting is one at an end. The kiss is then unread for the lobe in band or
 /// the short edge, and never a witness. It is not unread for the middle beside
-/// the vertex: the two carriers say the touch there.
+/// the vertex: the two carriers say the touch there, and some of the poses
+/// have such a middle.
 ///
 /// Here at one pose that is red for each of the two, and one far off;
 /// [`a_touch_beside_an_unread_windows_end_is_no_witness_over_the_grid`] is
@@ -173,6 +174,7 @@ fn no_witness_beside_a_window(gaps: &[f64], poses: &[(Option<f64>, f64)]) {
         .find(|e| e.curve.carrier().is_curved())
         .unwrap();
     let span = Span::new(edge.curve.carrier(), edge.curve.params());
+    let mut beside_a_vertex = 0;
     for outer in [true, false] {
         let bend = if outer { 1.0 / r + 1.0 } else { 1.0 / r - 1.0 };
         let arc = (2.0 * 0.9 * eps / bend).sqrt();
@@ -220,6 +222,16 @@ fn no_witness_beside_a_window(gaps: &[f64], poses: &[(Option<f64>, f64)]) {
                         "{what}"
                     );
                 }
+                if outer && vertex.is_some() {
+                    // The disc's angle rises with the parameter, a radian a
+                    // length, and the arc is that long either side.
+                    let (t0, t1) = edge.curve.params();
+                    let mut cuts: Vec<f64> = located.cuts().into_iter().chain([t0, t1]).collect();
+                    cuts.sort_by(f64::total_cmp);
+                    beside_a_vertex += (cuts.windows(2))
+                        .filter(|w| (0.5 * (w[0] + w[1]) - touch).abs() < arc)
+                        .count();
+                }
                 let (back, fc) = other_side(&(body.clone(), fb));
                 for read in [
                     overlap((&disc, fa), (&body, fb), band),
@@ -242,4 +254,8 @@ fn no_witness_beside_a_window(gaps: &[f64], poses: &[(Option<f64>, f64)]) {
             }
         }
     }
+    assert!(
+        beside_a_vertex > 0,
+        "no piece's middle lay beside a vertex in the arc"
+    );
 }

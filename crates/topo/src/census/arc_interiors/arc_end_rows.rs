@@ -1,5 +1,5 @@
 //! **An edge that stops in a touch's arc, on curves of every closed kind**
-//! ([`ray_pair`]): two pieces of one plane whose boundaries touch, one
+//! ([`Leaving::of`]): two pieces of one plane whose boundaries touch, one
 //! stopping before the touch, at it or past it, asked as the witness search,
 //! the reading of pieces, the overlap's closure and the vertex passes ask.
 //! What the two share is the touch's to say, so no answer moves with where
@@ -33,7 +33,7 @@ fn point_of(body: &Body<f64>, v: VertexKey) -> Point3<f64> {
 /// Whether passes 1, 2 and 2′ answer for the vertex `v`, on an edge or a
 /// vertex of the other face, by `(fa, fb)`, a pair confirmed to touch, as
 /// [`pass_answers`] says it.
-fn vertex_pass_answers(
+pub(super) fn vertex_pass_answers(
     body: &Body<f64>,
     (fa, fb): (FaceKey, FaceKey),
     v: VertexKey,
@@ -430,8 +430,19 @@ fn a_crescent_is_shared_at_its_touch() {
 /// The face bounded by two arcs of circles about the plane's normal or against
 /// it, the second from where the first stops, and by the chord back, its
 /// material to their left. Made as [`add_piece`] makes its own.
-fn add_two_arcs(body: &mut Body<f64>, arcs: [(Curve3<f64>, (f64, f64)); 2]) -> FaceKey {
+pub(super) fn add_two_arcs(body: &mut Body<f64>, arcs: [(Curve3<f64>, (f64, f64)); 2]) -> FaceKey {
+    jointed(body, arcs).0
+}
+
+/// [`add_two_arcs`] at any scalar, with the vertex between the two.
+fn jointed<T: geom::StoresFoot + crate::props::AtRestPolicy>(
+    body: &mut Body<T>,
+    arcs: [(Curve3<T>, (T, T)); 2],
+) -> (FaceKey, VertexKey) {
     let (origin, n, u, _) = frame();
+    let f = T::from_f64;
+    let [n, u] = [n, u].map(|w| Vec3::new(f(w.x), f(w.y), f(w.z)));
+    let origin = Point3::new(f(origin.x), f(origin.y), f(origin.z));
     let tol = Tol::witness();
     let [from, joint] = [arcs[0].1.0, arcs[0].1.1].map(|t| arcs[0].0.eval(t));
     let to = arcs[1].0.eval(arcs[1].1.1);
@@ -468,7 +479,8 @@ fn add_two_arcs(body: &mut Body<f64>, arcs: [(Curve3<f64>, (f64, f64)); 2]) -> F
         sense: geom_brep::FaceSense::AGAINST,
     };
     let chord = EdgeCurveSpec::line_between(to, from);
-    body.mef(site, chord, on, tol).expect("the chord").face
+    let face = body.mef(site, chord, on, tol).expect("the chord").face;
+    (face, first.vertex)
 }
 
 /// The face between the unit circle and the one of radius `r` inside it that
@@ -698,6 +710,18 @@ fn a_corner_on_two_carriers_in_the_gap_is_unread() {
         &mut Vec::new(),
     );
     assert_eq!(read, Err(ConesUnread::Undecided));
+    // Nor are the corners asked in their place, as the overlap's pieces ask.
+    let edges = [fa, fb].map(|f| arc_of(&body, f));
+    let courses = edges.map(|e| touch_arc::Course::of_edge(&body, e, q, band()).unwrap());
+    let read = touch_arc::reads(
+        (&[], true),
+        [(&body, fa, edges[0]), (&body, fb, edges[1])],
+        [&courses[0], &courses[1]],
+        (axis, Facing::Same),
+        band(),
+        || -> Result<bool, touch_arc::TouchUnsaid> { unreachable!("the corners are not asked") },
+    );
+    assert_eq!(read, Err(touch_arc::TouchUnsaid::Undecided));
     // Asked of the second itself, the first's chord is inside it, whatever
     // the two arcs do.
     let read = cones_meet(
@@ -744,6 +768,7 @@ fn a_spline_by_a_touch_is_unread_at_an_end_in_its_arc() {
         curve: Curve3::Nurbs(std::sync::Arc::new(net)),
         span: (0.0, 1.0),
         at: 0.5,
+        stops: true,
     };
     let circle = Curve3::circle(c, n, geom_core::Size::fixture(1.0), u);
     // The parabola `y = x²` over the circle: they part as `3x²/2`.
@@ -754,11 +779,13 @@ fn a_spline_by_a_touch_is_unread_at_an_end_in_its_arc() {
                 curve: circle.clone(),
                 span,
                 at: 0.5 * PI - x,
+                stops: true,
             };
             let by = touch_arc::Course {
                 curve: spline.curve.clone(),
                 span: spline.span,
                 at: 0.5 + 0.5 * x,
+                stops: true,
             };
             for (a, b) in [(&ended, &by), (&by, &ended)] {
                 let said = touch_arc::about(a, b, band());
@@ -774,12 +801,528 @@ fn a_spline_by_a_touch_is_unread_at_an_end_in_its_arc() {
         curve: Curve3::line(top + v * 0.25, geom_core::UnitVec3::squared(u)),
         span: (-1.0, 0.5),
         at: 0.5,
+        stops: true,
     };
     let by = touch_arc::Course {
         curve: spline.curve.clone(),
         span: spline.span,
         at: 0.75,
+        stops: true,
     };
     let said = touch_arc::about(&line, &by, band());
     assert!(matches!(said, touch_arc::About::Tangents), "{said:?}");
+    // One curve by itself.
+    let said = touch_arc::about(&by, &by, band());
+    assert!(matches!(said, touch_arc::About::Along), "{said:?}");
+}
+
+/// **A line that two faces touch along does not stop**: a unit circle on it,
+/// and the stretch that stands for the line ending where the two are `5ε`
+/// apart, which is within their arc. The circle runs on until they are clear,
+/// and leaves on its own side. Red where the line is taken to end there, which
+/// leaves that unread.
+#[test]
+fn a_line_contact_does_not_stop_by_an_arc() {
+    let (c, n, u, v) = frame();
+    let short = (10.0 * Tol::witness().eps()).sqrt();
+    let line = touch_arc::Course {
+        curve: Curve3::line(c, UnitVec3::squared(u)),
+        span: (-short, short),
+        at: 0.0,
+        stops: false,
+    };
+    // Over the line, and the way that it runs.
+    let round = touch_arc::Course {
+        curve: Curve3::circle(c + v, n, geom_core::Size::fixture(1.0), -v),
+        span: (-1.0, 1.0),
+        at: 0.0,
+        stops: true,
+    };
+    let touch_arc::About::Touch(parting) = touch_arc::about(&line, &round, band()) else {
+        panic!("the two touch")
+    };
+    let said = touch_arc::beside(&parting, [&line, &round], [true; 2], n, band());
+    assert_eq!(said.unwrap(), Leave::Beside(NonzeroSign::Positive));
+}
+
+/// **Two straight edges are beside each other by how far they part while both
+/// run**: a face under a line, and one over a line that leaves the point below
+/// it, `off` ε at the end of a metre. Both a metre long, they share the wedge
+/// between once it is past the band, and are unread in it. Where either is a
+/// hundredth as long, the wedge is that much thinner. Red where one edge's
+/// reach alone is asked, and where a sign in the band is taken for a tie.
+#[test]
+fn two_straight_edges_part_by_the_shorter_of_them() {
+    let leaf = |th| Leaf { th, bend: 0.0 };
+    let (short, long) = (0.01, 1.0);
+    for (off, both, one) in [
+        (0.5, Some(false), Some(false)),
+        (5.0, None, Some(false)),
+        (50.0, Some(true), Some(false)),
+        (5000.0, Some(true), Some(true)),
+    ] {
+        let under = Shape::Corner(leaf(-0.5 * PI), leaf(0.0));
+        let over = Shape::Corner(leaf(-off * Tol::witness().eps()), leaf(0.5 * PI));
+        for (reach, want) in [
+            ([long; 2], both),
+            ([short, long], one),
+            ([long, short], one),
+        ] {
+            for said in shapes_meet([under, over], reach) {
+                assert_eq!(said.ok(), want, "{off} ε a metre, {reach:?}: {said:?}");
+            }
+        }
+    }
+}
+
+/// How an edge leaves a point of the plane: the angle from `u`, and how fast
+/// it bends to its left.
+#[derive(Clone, Copy, Debug)]
+struct Leaf {
+    th: f64,
+    bend: f64,
+}
+
+/// A corner swept counterclockwise from the first to the second, or the left
+/// of a curve that runs by its point as the one leaf does.
+#[derive(Clone, Copy, Debug)]
+enum Shape {
+    Corner(Leaf, Leaf),
+    By(Leaf),
+}
+
+/// The direction at the angle `th` from `u`.
+fn way(th: f64) -> Vec3<f64> {
+    let (_, _, u, v) = frame();
+    u * th.cos() + v * th.sin()
+}
+
+impl Leaf {
+    /// Its carrier run away from `q`, or towards it, with the span from
+    /// `before` short of `q` to `long` past it, or the other way about.
+    fn runs(
+        self,
+        q: Point3<f64>,
+        out: bool,
+        (before, long): (f64, f64),
+    ) -> (Curve3<f64>, (f64, f64)) {
+        let (_, n, ..) = frame();
+        let span = if out {
+            (-before, long)
+        } else {
+            (-long, before)
+        };
+        if self.bend == 0.0 {
+            let along = way(if out { self.th } else { self.th + PI });
+            return (Curve3::line(q, UnitVec3::squared(along)), span);
+        }
+        let r = 1.0 / self.bend.abs();
+        let center = q + way(self.th + 0.5 * PI) * (1.0 / self.bend);
+        let about = if (self.bend > 0.0) == out { n } else { -n };
+        let circle = Curve3::circle(center, about, geom_core::Size::fixture(r), q - center);
+        (circle, (span.0 / r, span.1 / r))
+    }
+}
+
+impl Shape {
+    /// The face with this shape at `q`, each of its edges `long`, and where on
+    /// its boundary `q` is.
+    fn add(self, body: &mut Body<f64>, q: Point3<f64>, long: f64) -> (FaceKey, FaceContainment) {
+        match self {
+            Self::Corner(from, to) => {
+                let arcs = [(to, false), (from, true)];
+                let (f, tip) = jointed(body, arcs.map(|(l, out)| l.runs(q, out, (0.0, long))));
+                (f, FaceContainment::OnVertex(tip))
+            }
+            Self::By(leaf) => {
+                let by = leaf.runs(q, true, (long, long));
+                let away = UnitVec3::squared(way(leaf.th + 0.5 * PI + 0.3));
+                let away = Curve3::line(by.0.eval(by.1.1), away);
+                let f = add_two_arcs(body, [by, (away, (0.0, long))]);
+                let e = (body.proven_face(f).edge_set().into_iter())
+                    .find(|&e| {
+                        let middle = body.proven_edge(e).certified().unwrap().mid_point();
+                        (middle - q).norm() < 1e-2 * Tol::witness().eps()
+                    })
+                    .unwrap();
+                (f, FaceContainment::OnEdge(e))
+            }
+        }
+    }
+}
+
+/// What the cones of two faces say of a point of both, either one first, the
+/// second read about its own normal.
+fn cones<T: geom::StoresFoot>(
+    body: &Body<T>,
+    [x, y]: [(FaceKey, FaceContainment); 2],
+    q: Point3<T>,
+) -> [Result<bool, ConesUnread>; 2] {
+    let geo = snapshot(body);
+    [[x, y], [y, x]].map(|pair| {
+        let axis = crate::face_normal::face_outward_normal(body, pair[0].0).unwrap();
+        let (at, errors) = ((q, Angles::Asked), &mut Vec::new());
+        cones_meet(
+            body,
+            &geo,
+            pair,
+            at,
+            axis.vec(),
+            Facing::Same,
+            band(),
+            errors,
+        )
+    })
+}
+
+/// [`cones`] of two shapes at one point, their edges `long`.
+fn shapes_meet([x, y]: [Shape; 2], long: [f64; 2]) -> [Result<bool, ConesUnread>; 2] {
+    let (c, _, _, v) = frame();
+    let q = c + v;
+    let mut body = Body::<f64>::new();
+    let pair = [x.add(&mut body, q, long[0]), y.add(&mut body, q, long[1])];
+    cones(&body, pair, q)
+}
+
+/// The corners of two faces that lie either side of two arcs that touch at
+/// their point and leave it one way: under the outer, and over the inner,
+/// which bends by one more.
+fn abutting() -> [[Leaf; 2]; 2] {
+    let leaf = |th, bend| Leaf { th, bend };
+    [
+        [leaf(-0.5 * PI, 0.0), leaf(0.0, -1.0)],
+        [leaf(0.0, -2.0), leaf(0.5 * PI, 0.0)],
+    ]
+}
+
+/// How far along them the two arcs of [`abutting`] stand `gap` ε apart.
+fn abut_at(gap: f64) -> f64 {
+    (2.0 * gap * Tol::witness().eps()).sqrt()
+}
+
+/// **Two faces that abut along edges in a touch's arc share what is between
+/// the edges only where one runs on out of it.** Each lies on its own side of
+/// two arcs that touch at the point and leave it one way, the one face under
+/// the outer arc and the other over the inner one. Where both edges stop
+/// with the arcs a half ε apart they share nothing, and thirty times as far
+/// apart they share the crescent. In between, in the band, it is unread. So it
+/// is where the one edge runs on and the other stops.
+///
+/// Red where the touch's side alone answers, and where how far apart the edges
+/// get is measured where they do not both run.
+#[test]
+fn two_faces_that_abut_in_a_touchs_arc_share_what_is_past_the_band() {
+    for (gap, want) in [(0.5, Some(false)), (5.0, None), (30.0, Some(true))] {
+        let x = abut_at(gap);
+        for long in [[x, x], [x, 3.0 * x], [3.0 * x, x]] {
+            for said in shapes_meet(abutting().map(|[a, b]| Shape::Corner(a, b)), long) {
+                assert_eq!(said.ok(), want, "{gap} ε apart, {long:?}: {said:?}");
+            }
+        }
+    }
+}
+
+/// **A horn off its extremum is read between its bounds, whichever way the
+/// other's edge leaves.** The horn's tip stands `0.9ε` along the arc from
+/// where its two circles come nearest, and a line by it leaves between their
+/// two tangents or outside, both ways as an edge that runs by does. Only its
+/// side that the horn runs on into is shared. Red where a pair that leaves
+/// opposite ways is read by its tangents, or by the touch.
+#[test]
+fn a_horn_off_its_extremum_is_read_against_an_edge_that_leaves_either_way() {
+    let (wide, thin) = (1.0, 2.5);
+    let x = (2.0 * 0.9 * Tol::witness().eps() / (thin - wide)).sqrt();
+    let bound = |bend: f64| Leaf {
+        th: bend * x,
+        bend: -bend,
+    };
+    // Over the thinner circle and under the wider, on from the tip.
+    let horn = Shape::Corner(bound(thin), bound(wide));
+    for m in [1.05, 1.2, 1.5, 1.8, 2.1, 2.2] {
+        for (turn, want) in [(0.0, false), (PI, true)] {
+            let line = Shape::By(Leaf {
+                th: m * x + turn,
+                bend: 0.0,
+            });
+            for said in shapes_meet([horn, line], [0.3; 2]) {
+                assert_eq!(said, Ok(want), "{m}, {turn}");
+            }
+        }
+    }
+}
+
+/// **A corner that is all but a horn, or a horn, shares what its order says**:
+/// two poses of a random survey, each a face whose edge runs by and a corner
+/// whose two bounds leave within a few arcs' angle of each other. Red where a
+/// pair whose tangents are in the band is left to them, or either pair of a
+/// corner's own bounds is.
+#[test]
+fn a_corner_that_is_all_but_a_horn_is_read_by_its_order() {
+    let leaf = |th, bend| Leaf { th, bend };
+    let bent = |bend: f64| (0.8 / bend).min(0.3);
+    let scale = (Tol::witness().eps() / 1e-9).sqrt();
+    for (edge, from, to, long) in [
+        // All round but the horn that opens under the edge's own side.
+        (
+            leaf(0.0, 0.0),
+            leaf(0.0, 0.0),
+            leaf(7.443e-6 * scale, -4.0537),
+            bent(4.0537),
+        ),
+        (leaf(PI, 0.0), leaf(0.0, 0.588), leaf(0.0, 0.0), 0.3),
+    ] {
+        for said in shapes_meet([Shape::By(edge), Shape::Corner(from, to)], [0.3, long]) {
+            assert_eq!(said, Ok(true), "{edge:?}, {from:?}, {to:?}");
+        }
+    }
+}
+
+/// Lenses by how many ε deep they are, whether one may be left unread, and
+/// whether it is shared: one in the band is no material, one past it is.
+const LENSES: [(f64, bool, bool); 6] = [
+    (0.5, true, false),
+    (15.0, true, true),
+    (30.0, true, true),
+    (50.0, true, true),
+    (100.0, false, true),
+    (1000.0, false, true),
+];
+
+/// **A lens between two curves whose edges both stop where they next meet is
+/// shared by how deep it is.** An ellipse and a circle inside it touch at a
+/// point and cross further on, `deep` ε apart between, and an edge of each
+/// runs from the one to the other. The gap at the edges' ends is nothing, and
+/// says nothing where they run out of the touch's arc on the way. Red where it
+/// is asked there.
+#[test]
+fn a_lens_whose_edges_stop_at_the_next_meeting_is_shared() {
+    let eps = Tol::witness().eps();
+    let (c, n, u, v) = frame();
+    let size = geom_core::Size::fixture;
+    // The ellipse of semi-axes 1 along `u` and `b` along `v`, and the circle
+    // that bends by `more` more at the top. `drop` is how far a curve is under
+    // the top at `x`, written so that it loses nothing by a small `x`.
+    let b = 0.8;
+    let drop = |a: f64, b: f64, x: f64| {
+        let at = (x / a).powi(2);
+        b * at / (1.0 + (1.0 - at).sqrt())
+    };
+    // Two that bend as nearly alike as a shallow one's do may be left unread
+    // by how they meet, so the deep one is of a size and not of a count of ε.
+    let shallow = LENSES.map(|(deep, _, want)| (deep * eps, true, want));
+    for (deep, open, want) in shallow.into_iter().chain([(1e-3, false, true)]) {
+        // They part by `more·x²/2 - 0.036·x⁴`.
+        let more = (deep * 16.0 * 0.036_f64).sqrt();
+        let r = 1.0 / (b + more);
+        let (mut near, mut far) = ((more / 0.14).sqrt(), (more / 0.04).sqrt());
+        for _ in 0..80 {
+            let middle = 0.5 * (near + far);
+            if drop(r, r, middle) > drop(1.0, b, middle) {
+                near = middle;
+            } else {
+                far = middle;
+            }
+        }
+        let (top, tall) = (c + v, 0.5 * near);
+        let mut body = Body::<f64>::new();
+        // Under the outer to the top, and over the inner from it.
+        let outer = Curve3::ellipse(top - v * b, n, size(1.0), size(b), u).unwrap();
+        let down = Curve3::line(top, UnitVec3::squared(-v));
+        let to_top = (outer, (near.acos(), 0.5 * PI));
+        let under = add_two_arcs(&mut body, [to_top, (down, (0.0, tall))]);
+        let inner = Curve3::circle(top - v * r, -n, size(r), v);
+        let turn = (near / r).asin();
+        let up = Curve3::line(inner.eval(turn), UnitVec3::squared(v));
+        let over = add_two_arcs(&mut body, [(inner, (0.0, turn)), (up, (0.0, tall))]);
+        let pair = [under, over].map(|f| (f, FaceContainment::OnVertex(vertex_at(&body, f, top))));
+        for said in cones(&body, pair, top) {
+            let unread = open && said.is_err();
+            assert!(unread || said == Ok(want), "{deep:e} deep: {said:?}");
+        }
+    }
+}
+
+/// **So is one between an arc and its chord**, which cross at both ends of it
+/// by a small angle ([`a_lens_whose_edges_stop_at_the_next_meeting_is_shared`]).
+#[test]
+fn a_lens_between_an_arc_and_its_chord_is_shared() {
+    let leaf = |th, bend| Leaf { th, bend };
+    for (deep, open, want) in LENSES {
+        let turn = (2.0 * deep * Tol::witness().eps()).sqrt();
+        let under = Shape::Corner(leaf(-0.5 * PI, 0.0), leaf(turn, -1.0));
+        let over = Shape::Corner(leaf(0.0, 0.0), leaf(0.5 * PI, 0.0));
+        for said in shapes_meet([under, over], [2.0 * turn, 2.0 * turn.sin()]) {
+            let unread = open && said.is_err();
+            assert!(unread || said == Ok(want), "{deep} ε deep: {said:?}");
+        }
+    }
+}
+
+/// **A corner of boxes answers as every member does**: the abutting faces
+/// ([`abutting`]) with each edge's two ends boxed, a hundredth of an ε either
+/// way. Apart where all members stop within the zero, shared where all part
+/// past the band, and unread where some stop in the zero and some do not. Red where a box is read by its middle.
+#[test]
+fn a_corner_of_boxes_answers_as_its_members() {
+    use geom_core::Interval;
+    use geom_core::scalar_map::Included as _;
+    let (c, _, _, v) = frame();
+    let q = c + v;
+    let about = |x: f64, by: f64| Interval::from_bounds(x - by, x + by);
+    for (gap, want) in [(0.5, Some(false)), (1.0, None), (30.0, Some(true))] {
+        let x = abut_at(gap);
+        let mut body = Body::<Interval>::new();
+        let pair = abutting().map(|[from, to]| {
+            let arcs = [(to, false), (from, true)].map(|(leaf, out)| {
+                let (curve, (t0, t1)) = leaf.runs(q, out, (0.0, x));
+                let boxed = |t: f64| about(t, 1e-2 * Tol::witness().eps());
+                (curve.included::<Interval>(), (boxed(t0), boxed(t1)))
+            });
+            let (f, tip) = jointed(&mut body, arcs);
+            (f, FaceContainment::OnVertex(tip))
+        });
+        let at = |x: f64| about(x, 0.0);
+        for said in cones(&body, pair, Point3::new(at(q.x), at(q.y), at(q.z))) {
+            assert_eq!(said.ok(), want, "{gap} ε apart: {said:?}");
+        }
+    }
+}
+
+/// **A line contact up to ε off a horn's tip is read as one through it**: a
+/// wall that rests on the plane along the line by the tip of a horn, `off` ε to
+/// either side, between the horn's two tangents there. It runs into the horn
+/// the way that the horn opens, and the wall is all round it. Red where the
+/// line is read by the angle that it stands at.
+#[test]
+fn a_line_contact_beside_a_horns_tip_enters_it() {
+    use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet, set_sheet_sense};
+    let (c, n, _, v) = frame();
+    let leaf = |th, bend| Leaf { th, bend };
+    for off in [-0.9, -0.4, 0.0, 0.4, 0.9] {
+        // Between a circle over the line and one under it, and between two
+        // under it.
+        for (horn, want) in [
+            (Shape::Corner(leaf(0.0, -1.0), leaf(0.0, 2.0)), true),
+            (Shape::Corner(leaf(0.0, -2.5), leaf(0.0, -1.0)), false),
+        ] {
+            let q = c + v;
+            let mut body = Body::<f64>::new();
+            let wall = CylFrame {
+                origin: q + v * (off * Tol::witness().eps()) - n * 0.5,
+                axis: way(0.0),
+                radius: 0.5,
+                u_ref: n,
+            };
+            let wall = cyl_wall_sheet(&mut body, wall, (-0.7, 0.7), (-1.0, 1.0), Tol::witness());
+            set_sheet_sense(&mut body, wall, geom_brep::FaceSense::ALONG, Tol::witness());
+            let (horn, at) = horn.add(&mut body, q, 0.3);
+            let FaceContainment::OnVertex(tip) = at else {
+                unreachable!("a corner's point is a vertex")
+            };
+            let geo = snapshot(&body);
+            for pair in [(wall, horn), (horn, wall)] {
+                let (cells, mut errors) =
+                    ((EntityId::Vertex(tip), EntityId::Face(wall)), Vec::new());
+                let spot = Spot::Corner(q);
+                let read = in_overlap_closure(&body, &geo, pair, cells, spot, band(), &mut errors);
+                assert_eq!(read, Some(want), "{off} ε off: {errors:?}");
+            }
+        }
+    }
+}
+
+/// **What the overlap's pass left open is asked of the carriers**: a kiss, at
+/// the touch and `0.9ε` along it, with no meeting on the pass's list and the
+/// list not known to be all. Red where the open list refuses by itself, and
+/// where the corners are asked.
+#[test]
+fn a_touch_that_the_pass_left_open_is_the_carriers_to_say() {
+    for (unit, small, arc) in small_by_unit() {
+        let mut body = Body::<f64>::new();
+        let faces = [unit, small].map(|side| side.add(&mut body, (None, None)));
+        let edges = [0, 1].map(|i| [unit, small][i].edge(&body, faces[i]));
+        let axis = crate::face_normal::face_outward_normal(&body, faces[0]).unwrap();
+        for x in [-arc, 0.0, arc] {
+            let q = unit.point(x);
+            let courses = edges.map(|e| touch_arc::Course::of_edge(&body, e, q, band()).unwrap());
+            let read = touch_arc::reads(
+                (&[], false),
+                [(&body, faces[0], edges[0]), (&body, faces[1], edges[1])],
+                [&courses[0], &courses[1]],
+                (axis.vec(), Facing::Same),
+                band(),
+                || -> Result<bool, touch_arc::TouchUnsaid> { unreachable!("not the corners") },
+            );
+            assert_eq!(read, Ok(small.below), "{small:?}, {x:e}");
+        }
+    }
+}
+
+/// **An edge that bends within the band and passes another in it leaves their
+/// point unread, whatever way it leaves**: an ellipse of `1342ε` by `34ε` that
+/// runs `3ε` through a line near its tip and back, where it has turned by more
+/// than a right angle. Red where the direction of so tight a bend is taken for
+/// an order.
+#[test]
+fn a_bend_within_the_band_says_nothing_by_its_direction() {
+    let (c, n, u, v) = frame();
+    let eps = Tol::witness().eps();
+    let (a, b) = (1342.0 * eps, 34.0 * eps);
+    let (sin, cos) = 0.02_f64.sin_cos();
+    let along = [a * cos, b * sin];
+    let normal = Vec3::new(cos / a, sin / b, 0.0).normalize();
+    let major = v * normal.x + u * normal.y;
+    let minor = n.cross(major);
+    let center = c + v * (3.0 * eps) - (major * along[0] + minor * along[1]);
+    let size = geom_core::Size::fixture;
+    let ellipse = Curve3::ellipse(center, n, size(a), size(b), major).unwrap();
+    // Over the line at `0.02`, and back under it by the far end.
+    let (mut over, mut under) = (0.02, 1.0);
+    for _ in 0..80 {
+        let middle: f64 = 0.5 * (over + under);
+        if (ellipse.eval(middle) - c).dot(v) > 0.0 {
+            over = middle;
+        } else {
+            under = middle;
+        }
+    }
+    let q = ellipse.eval(over);
+    let mut body = Body::<f64>::new();
+    let fa = add_piece(&mut body, c, 1.0, (0.0, PI));
+    let fb = add_piece_on(&mut body, ellipse, None, (-1.0, 1.9));
+    let pair = [
+        (fa, FaceContainment::OnEdge(chord_of(&body, fa))),
+        (fb, FaceContainment::OnEdge(arc_of(&body, fb))),
+    ];
+    for said in cones(&body, pair, q) {
+        assert_eq!(said, Err(ConesUnread::Undecided));
+    }
+}
+
+/// **An edge runs with itself, whatever curve it is on**: two corners that
+/// share a bound, which no reading of its curve is asked for. The edge here
+/// has none, so red where one is asked.
+#[test]
+fn an_edge_runs_with_itself() {
+    let body = Body::<f64>::new();
+    let u = Vec3::new(1.0, 0.0, 0.0);
+    let reach = geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(1.0));
+    let ray = |ahead: bool| Ray {
+        side: crate::validate::WedgeSide::along(
+            UnitVec3::squared(if ahead { u } else { -u }),
+            reach,
+        ),
+        runs: Runs::Edge(EdgeKey::default(), 0.5),
+        ahead,
+    };
+    let leaving = Leaving {
+        body: &body,
+        geo: &snapshot(&body),
+        axis: Vec3::new(0.0, 0.0, 1.0),
+        angles: Angles::Asked,
+        band: band(),
+        escalated: core::cell::Cell::default(),
+    };
+    assert_eq!(leaving.of(ray(true), ray(true)), Leave::Along);
+    assert_eq!(leaving.of(ray(true), ray(false)), Leave::Round(None));
 }

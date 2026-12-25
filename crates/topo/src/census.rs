@@ -339,7 +339,8 @@ use geom_core::k_stats::{
 use geom_core::ladder::{Aborts, Answering, Climb, Evidence, Refusal, Rung, climb, climb_evidence};
 use geom_core::one_line::on_one_line;
 use geom_core::{
-    Band, Bounds, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, Tol, Vec3,
+    Band, Bounds, Decide, Indeterminate, Margin, MarginDiag, NonzeroSign, Point3, Real, Sign, Tol,
+    Vec3,
 };
 
 use crate::body::Body;
@@ -354,6 +355,7 @@ use crate::face_balls::FaceBalls;
 use crate::face_normal::NormalAbort;
 use crate::geometry::PointKey;
 use crate::live::proven;
+use crate::ray_order::{Leave, Pairs};
 use crate::solid_contain::SolidContainment;
 use crate::sweep_trace::SweepPairs;
 use crate::touch_arc::{self, Facing, Halves, TouchUnsaid};
@@ -365,7 +367,7 @@ use crate::link::{
 use crate::link::{PieceAt, Sector, face_piece};
 use crate::validate::{
     CensusContact, CensusSubject, CensusUnsupportedCause, CrossingSideVerdict, StaleDeclaration,
-    Undecidable, ValidationError, decide,
+    Undecidable, ValidationError, decide, side_beside,
 };
 
 geom_core::decisions! {
@@ -463,28 +465,20 @@ geom_core::decisions! {
         ConfirmVertexFace,
         /// An edge a record names is on the face.
         ConfirmEdgeFace,
-        /// The direction leaves the first bound inward.
+        /// Which side of one edge another leaves their point on.
         OverlapCornerAfterLeaving,
-        /// The direction is short of the second bound.
-        OverlapCornerBeforeArriving,
-        /// The corner turns under or over a half turn.
-        OverlapCornerTurn,
-        /// A corner of no turn is straight, or a spike.
-        OverlapCornerStraight,
-        /// A side read at its arm's two bounds disagrees.
-        OverlapCornerStraddle,
-        /// A direction along a bound leaves it to one side.
-        OverlapCornerBend,
         /// That side read at its arm's two bounds disagrees.
-        OverlapCornerBendStraddle,
+        OverlapCornerStraddle,
         /// Two solids' boxes are apart.
         BackstopGap,
         /// One solid's box is within the other's.
         BackstopContainment,
         /// Two faces of one axis overlap along it.
         AlignedAxialOverlap,
-        /// Two edges leave a point the same way, or opposite ways.
-        RaysAlike,
+        /// Two edges leave a point within sixty degrees of each other.
+        RaysNear,
+        /// Which way round one edge leaves a point from another, far from it.
+        RaysRound,
     }
 }
 
@@ -2320,7 +2314,7 @@ fn verified_in_either_order(
 
 /// **One curve as it leaves a corner's point**: which way, levered at its
 /// reach, and what curve that is, for a reading that goes past the tangent
-/// ([`ray_pair`]).
+/// ([`Leaving::of`]).
 #[derive(Clone, Copy)]
 struct Ray<T: Real> {
     /// The direction, levered at the curve's own reach.
@@ -2355,12 +2349,18 @@ impl<T: Decide> Runs<T> {
             Self::Edge(e, at) => {
                 let curve = body.edge(e)?.certified()?;
                 let (curve, span) = crate::straight_edge::carrier_read(body, e, curve);
-                touch_arc::Course { curve, span, at }
+                touch_arc::Course {
+                    curve,
+                    span,
+                    at,
+                    stops: true,
+                }
             }
             Self::Line(q, dir) => touch_arc::Course {
                 curve: geom::Curve3::line(q, dir),
                 span: (-T::one(), T::one()),
                 at: T::zero(),
+                stops: false,
             },
         })
     }
@@ -2377,57 +2377,7 @@ struct Corner<T: Real> {
     to: Ray<T>,
 }
 
-/// What [`ray_pair`] said of a corner's two bounds and a third ray.
-type Tied = crate::validate::TiedPairs;
-
-impl<T: Decide> Corner<T> {
-    /// Whether the direction `d` leaves the corner's point strictly
-    /// into its material about `axis` ([`OVERLAP_CORNER`]'s reading), `tied`
-    /// what is known of the three past their tangents.
-    ///
-    /// **A bound that `d` touches answers for it alone**, where the two
-    /// bounds do not touch each other: `d` then stands beside that bound, on
-    /// the side the touch says, and the corner is open there or it is not.
-    /// The other bound is not asked. Their tangents part by up to an arc's
-    /// angle, so a turn near a half read against it could say either.
-    ///
-    /// # Errors
-    ///
-    /// [`ConesUnread::Escalated`] where a sign escalated (pushed), and
-    /// [`ConesUnread::Undecided`] where a pair may touch and no reading said.
-    fn holds(
-        self,
-        axis: Vec3<T>,
-        d: crate::validate::WedgeSide<T>,
-        tied: Tied,
-        band: Band,
-        errors: &mut Vec<ValidationError>,
-    ) -> Result<bool, ConesUnread> {
-        use crate::validate::RayPair::{Along, Ordered, Refused, Unread};
-        match (tied.turn, tied.after, tied.before) {
-            (Refused, _, _) | (_, Refused, _) | (_, _, Refused) => Err(ConesUnread::Undecided),
-            (Unread, Ordered(side), Unread) | (Unread, Unread, Ordered(side)) => {
-                Ok(side == Sign::Positive)
-            }
-            (Unread, Along, Unread) | (Unread, Unread, Along) => Ok(false),
-            _ => crate::validate::wedge_holds_tied(
-                &OVERLAP_CORNER,
-                axis,
-                self.from.side,
-                self.to.side,
-                d,
-                tied,
-                band,
-            )
-            .map_err(|cause| {
-                errors.push(ValidationError::CensusEscalated {
-                    cause: cause.erased(),
-                });
-                ConesUnread::Escalated
-            }),
-        }
-    }
-
+impl<T: Real> Corner<T> {
     /// The same material read about the opposite normal.
     fn reversed(self) -> Self {
         Self {
@@ -2435,193 +2385,158 @@ impl<T: Decide> Corner<T> {
             to: self.from,
         }
     }
+}
 
-    /// A direction strictly inside the corner, wherever its bounds
-    /// turn under a whole turn: `axis × (from̂ − tô)` is the bisector of
-    /// the counterclockwise sweep from `from` to `to`
-    /// ([`crate::validate::WedgeSide::middle`]).
+/// **How rays leave one point against each other**, read for one question
+/// ([`Self::of`]), with the first sign that escalated: it is the question's
+/// refusal where a pair that is not read matters.
+struct Leaving<'r, T: Real> {
+    body: &'r Body<T>,
+    geo: &'r Geo<T>,
+    /// The normal that the order is about.
+    axis: Vec3<T>,
+    angles: Angles,
+    band: Band,
+    escalated: core::cell::Cell<Option<Indeterminate>>,
+}
+
+impl<T: geom::StoresFoot> Leaving<'_, T> {
+    /// **How the ray `y` leaves the point against `x`.**
     ///
-    /// Two bounds that touch, `turn` the second beside the first, leave one
-    /// way, and that bisector is nothing: all round but the horn between them,
-    /// the opposite way is inside, and the horn itself holds no direction
-    /// apart from its bounds.
-    fn middle(
-        self,
-        axis: Vec3<T>,
-        turn: crate::validate::RayPair,
-    ) -> Option<crate::validate::WedgeSide<T>> {
-        use crate::validate::{RayPair, WedgeSide};
-        match turn {
-            RayPair::Ordered(Sign::Negative) => {
-                let from = self.from.side;
-                Some(WedgeSide::along_side(from.dir().reversed(), from.reach()?))
-            }
-            RayPair::Ordered(_) | RayPair::Refused => None,
-            RayPair::Unread | RayPair::TwoRays | RayPair::Along => {
-                WedgeSide::middle(self.from.side, self.to.side, axis)
-            }
-        }
-    }
-}
-
-/// **How `y` leaves a corner's point beside `x`**, past what their tangents
-/// say: which side of `x` it is on about `axis`, where the two leave the same
-/// way and the point is within the arc of a touch of their curves
-/// ([`touch_arc::about`]).
-///
-/// Two curves that touch stand in the band of each other over an arc, and the
-/// angle between their tangents within it runs from nothing to about `√(2zκ)`
-/// either way. So where the point is, in the arc, moves that angle's sign,
-/// and it says nothing of the faces. The touch says on which side of each
-/// curve the other runs, over the whole arc, and that is the side here.
-///
-/// [`RayPair::Unread`](crate::validate::RayPair::Unread) hands nothing, and
-/// the pair is read by its tangents: two lines, two that are proved at an
-/// angle or leave opposite ways, or a point out of every touch's arc.
-/// [`RayPair::Refused`](crate::validate::RayPair::Refused) where a touch may
-/// hold the point and none is read to, or the touch is out of the corner's
-/// plane.
-fn ray_pair<T: geom::StoresFoot>(
-    body: &Body<T>,
-    geo: &Geo<T>,
-    axis: Vec3<T>,
-    (x, y): (Ray<T>, Ray<T>),
-    band: Band,
-) -> crate::validate::RayPair {
-    use crate::validate::RayPair;
-    if let (Runs::Edge(ex, _), Runs::Edge(ey, _)) = (x.runs, y.runs)
-        && ex == ey
-    {
-        return if x.ahead == y.ahead {
-            RayPair::Along
-        } else {
-            RayPair::Unread
+    /// Two that leave sixty degrees apart or more are ordered by their
+    /// directions, which are far from a tie there, and two nearly opposite are
+    /// not ordered: what stands between them says that. Where one bends so
+    /// tightly that it turns that far within the band, a touch is ruled out
+    /// first ([`touch_arc::bend_slowly`]). Two that leave within sixty degrees
+    /// are ordered by what they do as they run:
+    ///
+    /// - one edge twice runs along itself;
+    /// - two lines, and two curves whose tangents are proved to say it, by the
+    ///   sign of the angle levered at the reach, the lesser of the two. It is
+    ///   how far apart the two get, and one in the zero is no parting;
+    /// - two within the arc of a touch, by the touch
+    ///   ([`touch_arc::beside`]). The angle between two curves that touch runs
+    ///   from nothing to about `√(2zκ)` either way over the arc, so where in it
+    ///   the point is moves that angle's sign, and it says nothing.
+    ///
+    /// [`Leave::Unread`] where a sign escalated, or no reading decided whether
+    /// a touch holds the point.
+    fn of(&self, x: Ray<T>, y: Ray<T>) -> Leave {
+        let (dx, dy) = (x.side.dir().get(), y.side.dir().get());
+        let past = |read: CensusRead, by: T| {
+            let past = Margin::sign_of(by - T::from_f64(0.5));
+            geom_core::k_stats::proved(read, past, "the next reading of the pair is asked")
         };
-    }
-    if x.runs.is_line(geo) && y.runs.is_line(geo) {
-        return RayPair::Unread;
-    }
-    let cosine = x.side.dir().get().dot(y.side.dir().get());
-    if geom_core::k_stats::proved(
-        CensusRead::RaysAlike,
-        Margin::sign_of(-cosine),
-        "the two are read as leaving the same way",
-    ) {
-        return RayPair::Unread;
-    }
-    let (Some(on_x), Some(on_y)) = (x.runs.course(body), y.runs.course(body)) else {
-        return RayPair::Refused;
-    };
-    match touch_arc::about(&on_x, &on_y, band) {
-        touch_arc::About::Tangents => RayPair::Unread,
-        touch_arc::About::Undecided => RayPair::Refused,
-        touch_arc::About::Along(sense) => {
-            if (x.ahead == y.ahead) == (sense == geom_brep::curve_pair::Sense::Same) {
-                RayPair::Along
+        let near = past(CensusRead::RaysNear, dx.dot(dy));
+        let round = || {
+            let turn = self.axis.normalize().dot(dx.cross(dy));
+            Leave::Round(if past(CensusRead::RaysRound, turn) {
+                Some(NonzeroSign::Positive)
+            } else if past(CensusRead::RaysRound, -turn) {
+                Some(NonzeroSign::Negative)
             } else {
-                RayPair::Unread
-            }
-        }
-        touch_arc::About::Touch(parting) => {
-            if (x.ahead == y.ahead) != parting.alike() {
-                return RayPair::Unread;
-            }
-            let Some(along) = touch_arc::faces_as(axis, parting.normal) else {
-                return RayPair::Refused;
-            };
-            RayPair::Ordered(if touch_arc::left_of(parting.of_first, x.ahead == along) {
-                Sign::Positive
-            } else {
-                Sign::Negative
+                None
             })
+        };
+        if let (Runs::Edge(ex, _), Runs::Edge(ey, _)) = (x.runs, y.runs)
+            && ex == ey
+        {
+            return if near { Leave::Along } else { round() };
+        }
+        // A sign that escalated, the first of them kept for the question.
+        let unread = |cause: Indeterminate| {
+            let first = self.escalated.take().unwrap_or(cause);
+            self.escalated.set(Some(first));
+            Leave::Unread
+        };
+        let by_tangents = || match side_beside(OVERLAP_SIDE, self.axis, x.side, y.side, self.band) {
+            Ok(Sign::Positive) => Leave::Beside(NonzeroSign::Positive),
+            Ok(Sign::Negative) => Leave::Beside(NonzeroSign::Negative),
+            Ok(Sign::Zero) => Leave::Along,
+            Err(cause) => unread(cause.erased()),
+        };
+        let lines = x.runs.is_line(self.geo) && y.runs.is_line(self.geo);
+        if lines || matches!(self.angles, Angles::Decided) {
+            return if near { by_tangents() } else { round() };
+        }
+        let (Some(on_x), Some(on_y)) = (x.runs.course(self.body), y.runs.course(self.body)) else {
+            return if near { Leave::Unread } else { Leave::Open };
+        };
+        if !near && touch_arc::bend_slowly(&on_x, &on_y, self.band) {
+            return round();
+        }
+        match touch_arc::about(&on_x, &on_y, self.band) {
+            touch_arc::About::Touch(parting) if (x.ahead == y.ahead) == parting.alike() => {
+                let ways = [x.ahead, y.ahead];
+                match touch_arc::beside(&parting, [&on_x, &on_y], ways, self.axis, self.band) {
+                    Ok(leave) => leave,
+                    Err(why) => why.map_or(Leave::Unread, unread),
+                }
+            }
+            // The two leave the touch opposite ways.
+            touch_arc::About::Touch(_) => Leave::Round(None),
+            touch_arc::About::Undecided if !near => Leave::Open,
+            _ if !near => round(),
+            touch_arc::About::Tangents => by_tangents(),
+            touch_arc::About::Along => Leave::Along,
+            touch_arc::About::Undecided => Leave::Unread,
         }
     }
-}
 
-/// `y` beside `x`, given `x` beside `y`.
-fn flipped(pair: crate::validate::RayPair) -> crate::validate::RayPair {
-    use crate::validate::RayPair;
-    match pair {
-        RayPair::Ordered(side) => RayPair::Ordered(side.flip()),
-        RayPair::Unread | RayPair::TwoRays | RayPair::Along | RayPair::Refused => pair,
+    /// Why a question over the pairs read has no answer, a sign that escalated
+    /// pushed.
+    fn unread(&self, errors: &mut Vec<ValidationError>) -> ConesUnread {
+        match self.escalated.take() {
+            Some(cause) => {
+                errors.push(ValidationError::CensusEscalated { cause });
+                ConesUnread::Escalated
+            }
+            None => ConesUnread::Undecided,
+        }
+    }
+
+    /// **Whether two corners about one normal share material**: where the
+    /// cyclic order of their four bounds has a gap that both cover
+    /// ([`Pairs::corners_share`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Self::unread`], where a pair that is not read matters, or a corner's
+    /// own two bounds run together.
+    fn corners_meet(
+        &self,
+        x: Corner<T>,
+        y: Corner<T>,
+        errors: &mut Vec<ValidationError>,
+    ) -> Result<bool, ConesUnread> {
+        let rays = [x.from, x.to, y.from, y.to];
+        let pairs = Pairs::<4>::of(|i, j| self.of(rays[i], rays[j]));
+        pairs.corners_share().ok_or_else(|| self.unread(errors))
+    }
+
+    /// **Whether the ray `d` leaves strictly into the corner `w`**
+    /// ([`Pairs::holds`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::corners_meet`].
+    fn holds(
+        &self,
+        w: Corner<T>,
+        d: Ray<T>,
+        errors: &mut Vec<ValidationError>,
+    ) -> Result<bool, ConesUnread> {
+        let rays = [w.from, w.to, d];
+        let pairs = Pairs::<3>::of(|i, j| self.of(rays[i], rays[j]));
+        pairs.holds().ok_or_else(|| self.unread(errors))
     }
 }
 
-/// Whether two corners about one `axis` share material: two arcs of a
-/// circle share an interior point exactly where one holds an end or a
-/// middle of the other ([`line_wedges`]' reading), each two bounds that
-/// touch read as `beside` says ([`ray_pair`]). It is a ladder over the probes
-/// ([`Answering::Any`]): one that does not read is the answer only where none
-/// holds.
-///
-/// **A middle is asked only where the bounds could be the same two.** Two
-/// arcs that share an interior point have a bound of one inside the other, or
-/// are one arc. Two bounds that touch are two bounds, one on a known side of
-/// the other, and so then are the arcs. A middle asked there could be wrong:
-/// in a thin corner it lies nearer a bound than the arc's tangents turn.
-///
-/// # Errors
-///
-/// [`Corner::holds`]'s.
-fn corners_meet<T: Decide>(
-    axis: Vec3<T>,
-    x: Corner<T>,
-    y: Corner<T>,
-    beside: impl Fn(Ray<T>, Ray<T>) -> crate::validate::RayPair,
-    band: Band,
-    errors: &mut Vec<ValidationError>,
-) -> Result<bool, ConesUnread> {
-    use crate::validate::RayPair::{Along, Ordered, Refused, Unread};
-    // Each of `y`'s bounds beside each of `x`'s.
-    let [from, to] = [x.from, x.to].map(|a| [y.from, y.to].map(|b| beside(a, b)));
-    let turns = [beside(x.from, x.to), beside(y.from, y.to)];
-    let tied = |turn, after, before| Tied {
-        turn,
-        after,
-        before,
-    };
-    let apart = |pair: &crate::validate::RayPair| matches!(pair, Ordered(_) | Refused);
-    let same = !from.iter().chain(&to).any(apart);
-    let middle = |corner: Corner<T>, turn| {
-        let middle = || corner.middle(axis, turn);
-        same.then(middle).flatten()
-    };
-    let probes = [
-        (
-            x,
-            Some(y.from.side),
-            tied(turns[0], from[0], flipped(to[0])),
-        ),
-        (x, Some(y.to.side), tied(turns[0], from[1], flipped(to[1]))),
-        (x, middle(y, turns[1]), tied(turns[0], Unread, Unread)),
-        (
-            y,
-            Some(x.from.side),
-            tied(turns[1], flipped(from[0]), from[1]),
-        ),
-        (y, Some(x.to.side), tied(turns[1], flipped(to[0]), to[1])),
-        (y, middle(x, turns[0]), tied(turns[1], Unread, Unread)),
-    ];
-    // One horn twice, which its bounds alone do not show.
-    if (from[0], to[1]) == (Along, Along) && matches!(turns[0], Ordered(_)) {
-        return Ok(true);
-    }
-    let probes = probes
-        .into_iter()
-        .filter_map(|(corner, probe, tied)| Some((corner, probe?, tied)));
-    // any-climb: pin — a_corner_on_two_carriers_in_the_gap_is_unread
-    match climb(Answering::Any, probes, |(corner, d, tied)| {
-        let holds = corner.holds(axis, d, tied, band, errors);
-        Rung::holds(holds, true, |&why| InteriorsUnread::from(why).refusal())
-    }) {
-        Climb::Answered { answer, .. } => answer,
-        Climb::Passed => Ok(false),
-        Climb::Undecided(why) => Err(why),
-    }
-}
-
-/// [`corners_meet`]'s predicate names.
-const OVERLAP_CORNER: crate::validate::WedgeNames<CensusRead> = crate::rows::OVERLAP_CORNER;
+/// [`Leaving::of`]'s names for a sign of two tangents, and for its straddle.
+const OVERLAP_SIDE: (CensusRead, CensusRead) = (
+    CensusRead::OverlapCornerAfterLeaving,
+    CensusRead::OverlapCornerStraddle,
+);
 
 /// A face's material about a point of its closure, in the plane
 /// tangent to it there.
@@ -2988,20 +2903,22 @@ fn in_overlap_closure<T: geom_brep::ScalarLanes>(
             // The line is levered at the corner's first bound's reach.
             // A ray out of the contact point itself.
             Cone::Corner(w) => {
-                let reach = w.from.side.reach().ok_or(ConesUnread::Unbuilt)?;
+                let reach = w.from.side.reach();
                 let dir = if ahead { line } else { line.reversed() };
                 let d = Ray {
                     side: crate::validate::WedgeSide::along_side(dir, reach.unplaced()),
                     runs: Runs::Line(q, line),
                     ahead,
                 };
-                let beside = |x, y| ray_pair(body, geo, axis, (x, y), band);
-                let tied = Tied {
-                    turn: beside(w.from, w.to),
-                    after: beside(w.from, d),
-                    before: beside(d, w.to),
+                let leaving = Leaving {
+                    body,
+                    geo,
+                    axis,
+                    angles: Angles::Asked,
+                    band,
+                    escalated: core::cell::Cell::default(),
                 };
-                w.holds(axis, d.side, tied, band, errors)
+                leaving.holds(w, d, errors)
             }
         };
         match (inside(x), inside(y)) {
@@ -3112,9 +3029,13 @@ fn materials_meet<T: geom::StoresFoot>(
         return cones(Angles::Asked);
     };
     match kind {
-        MeetingKind::Touch { parting } => touch_shares(body, pair, edges, &parting, axis, facing),
+        MeetingKind::Touch { parting } => {
+            let about = (axis, facing);
+            touch_shares(body, pair, edges, &parting, spot.point(), about, band)
+        }
         MeetingKind::Undecided => Err(ConesUnread::Undecided),
-        MeetingKind::Crossing | MeetingKind::Along => cones(Angles::Decided),
+        MeetingKind::Crossing => cones(Angles::Decided),
+        MeetingKind::Along => cones(Angles::Asked),
         MeetingKind::AtEnd => census_fault(
             format_args!("edges {edges:?}"),
             "a meeting on both edges' interiors reads at an end of one",
@@ -3131,29 +3052,33 @@ fn materials_meet<T: geom::StoresFoot>(
 ///
 /// [`ConesUnread::Unbuilt`] where the touch is not read, or a face was placed
 /// on another edge than the one that meets.
-fn touch_shares<T: Decide>(
+#[allow(clippy::too_many_arguments)] // `cones_meet`'s, with the edges
+fn touch_shares<T: geom::StoresFoot>(
     body: &Body<T>,
     [(x, at_x), (y, at_y)]: [(FaceKey, FaceContainment); 2],
     (ea, eb): (EdgeKey, EdgeKey),
     parting: &Parting<T>,
-    axis: Vec3<T>,
-    facing: Facing,
+    q: Point3<T>,
+    about: (Vec3<T>, Facing),
+    band: Band,
 ) -> Result<bool, ConesUnread> {
     if at_x != FaceContainment::OnEdge(ea) || at_y != FaceContainment::OnEdge(eb) {
         return Err(ConesUnread::Unbuilt);
     }
+    let course = |e| touch_arc::Course::of_edge(body, e, q, band).ok_or(ConesUnread::Unbuilt);
+    let (on_a, on_b) = (course(ea)?, course(eb)?);
     let sides = [(body, x, ea), (body, y, eb)];
-    touch_arc::shares(sides, parting, axis, facing).map_err(ConesUnread::from)
+    touch_arc::shares(sides, parting, [&on_a, &on_b], about, band).map_err(ConesUnread::from)
 }
 
 /// Whether the edges' tangents at a point are known to say how they run by it
 /// ([`cones_meet`]).
 #[derive(Clone, Copy, Debug)]
 enum Angles {
-    /// They are: a meeting there says that the two cross, or run together.
+    /// They are: a meeting there says that the two cross.
     Decided,
     /// They are not, and each pair that could touch is asked
-    /// ([`ray_pair`]): a vertex or any other point, which may lie anywhere in
+    /// ([`Leaving::of`]): a vertex or any other point, which may lie anywhere in
     /// a touch's arc.
     Asked,
 }
@@ -3184,12 +3109,12 @@ impl From<TouchUnsaid> for ConesUnread {
 /// closures on one carrier, placed `at` on each: `x`'s cone and `y`'s
 /// ([`face_cone`], in the plane tangent there) share an open sector.
 /// A whole plane on either side does; two corners are read by
-/// [`corners_meet`] about `axis`, `x`'s outward normal at `q`, `y`'s
+/// [`Leaving::corners_meet`] about `axis`, `x`'s outward normal at `q`, `y`'s
 /// read about it as `facing` says ([`Facing::read`]). On one carrier each face
 /// holds, near `q`, every direction strictly inside its cone, so a
 /// shared open sector is points of both interiors arbitrarily near `q`.
 /// Where no meeting says how the edges run by `q`, two of them that touch
-/// are read by their touch and not by their tangents ([`ray_pair`]).
+/// are read by their touch and not by their tangents ([`Leaving::of`]).
 /// An escalation is pushed.
 #[allow(clippy::too_many_arguments)] // the two faces, the point and its frame, the run's state
 fn cones_meet<T: geom::StoresFoot>(
@@ -3202,10 +3127,6 @@ fn cones_meet<T: geom::StoresFoot>(
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) -> Result<bool, ConesUnread> {
-    let beside = |x, y| match angles {
-        Angles::Asked => ray_pair(body, geo, axis, (x, y), band),
-        Angles::Decided => crate::validate::RayPair::Unread,
-    };
     let cones = (
         face_cone(body, geo, x, at_x, q, band),
         face_cone(body, geo, y, at_y, q, band),
@@ -3213,7 +3134,15 @@ fn cones_meet<T: geom::StoresFoot>(
     match cones {
         (Ok(Cone::Full), _) | (_, Ok(Cone::Full)) => Ok(true),
         (Ok(Cone::Corner(cx)), Ok(Cone::Corner(cy))) => {
-            corners_meet(axis, cx, facing.read(cy), beside, band, errors)
+            let leaving = Leaving {
+                body,
+                geo,
+                axis,
+                angles,
+                band,
+                escalated: core::cell::Cell::default(),
+            };
+            leaving.corners_meet(cx, facing.read(cy), errors)
         }
         (Err(Unread::Escalated(cause)), _) | (_, Err(Unread::Escalated(cause))) => {
             errors.push(ValidationError::CensusEscalated { cause });
@@ -16705,7 +16634,7 @@ enum PlanarProbe<'g, T: Real> {
 /// share interior**: some vertex of one lies strictly inside the other, two of
 /// their edges cross properly (two half-planes whose lines cross share a
 /// quadrant), or at a vertex of one on the other's boundary their cones
-/// share material ([`corners_meet`]). Where the interiors meet, a point
+/// share material ([`Leaving::corners_meet`]). Where the interiors meet, a point
 /// of the meeting's boundary is one of the three, so `Ok(false)` is a
 /// certificate that they do not.
 ///
@@ -19152,8 +19081,17 @@ mod tests {
                             CensusContact::EdgeEdgeCross { side: None, .. } => {
                                 "unrecorded edge-edge cross".to_string()
                             }
+                            CensusContact::VertexOnEdge { .. } => {
+                                "unrecorded vertex on an edge".to_string()
+                            }
+                            CensusContact::EdgeEdgeOverlap { .. } => {
+                                "unrecorded overlap of two edges".to_string()
+                            }
                             other => format!("unrecorded {other:?}"),
                         },
+                        ValidationError::CensusUndecidable { reason, .. } => {
+                            format!("undecidable: {reason:?}")
+                        }
                         ValidationError::SameSideInterference { .. } => {
                             "same-side interference".to_string()
                         }
@@ -19167,19 +19105,14 @@ mod tests {
                 let mut want: Vec<String> = [
                     ["escalated topo::ContainRead::Edge"; 4].as_slice(),
                     // Two of the solids' side edges overlap by `20ε`, `ε/2`
-                    // off each other's lines at the ends: a run, whose middle
-                    // is `10ε` from a corner of each.
-                    &["escalated topo::ContainRead::Vertex"],
-                    // The merge base reads a vertex-on-edge contact here,
-                    // the vertex standing in band off the edge: the edge's
-                    // halves now carry that offset as their gap, and the
-                    // side reads in band.
-                    &["escalated topo::CensusRead::OverlapCornerAfterLeaving"],
+                    // off each other's lines at the ends: the strip between is
+                    // inside the zero, so their two faces share nothing and
+                    // touch along it, each edge's end on the other.
+                    &["unrecorded overlap of two edges"],
+                    &["unrecorded vertex on an edge"; 2],
                     &["contact contradicted"],
-                    // The base's alike: the two faces share a strip
-                    // `2e-8` wide by at most `5e-10`, inside the band
-                    // (filed: `work/atrest/a-transverse-pairs-shared-strip-inside-the-band-reads-a-same-side-interference.md`).
-                    &["same-side interference"],
+                    // The two solids, while those findings stand.
+                    &["undecidable: MayOverlap"],
                     &["unrecorded edge-edge cross"],
                 ]
                 .concat()
@@ -28333,7 +28266,7 @@ pub(crate) mod arc_interiors {
             let as_asked = match said {
                 touch_arc::About::Touch(_) => touch,
                 touch_arc::About::Tangents => !touch,
-                touch_arc::About::Along(_) | touch_arc::About::Undecided => false,
+                touch_arc::About::Along | touch_arc::About::Undecided => false,
             };
             assert!(as_asked, "{off:e} off: {said:?}");
         }
@@ -29884,52 +29817,31 @@ mod parallel_reading_rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod on_vertex_corner_rows {
-    use geom_core::{Band, Point3, Vec3};
+    use geom_core::{Band, Point3, Sign, Vec3};
 
-    use super::{ConesUnread, Corner, Ray, Runs, Tied};
+    use super::OVERLAP_SIDE;
     use crate::star::corner::Leaving;
-    use crate::validate::WedgeSide;
+    use crate::validate::{WedgeSide, side_beside};
 
-    /// A corner of `+x` and `+y` reaching 1 at the origin; a direction
-    /// `1.25e-8` above `+x` at reach 1, past a band escalating at `1e-8`,
-    /// leaving another face's corner at a vertex `5e-9` off: held where
-    /// the two vertices are one point, escalated (pushed) where they are
-    /// `5e-9` apart, the gap leaving the sign in band. Red if
-    /// `WedgeSide::of` drops where its side's ray leaves.
+    /// A side along `+x` reaching 1 at the origin; a direction `1.25e-8`
+    /// above it at reach 1, past a band escalating at `1e-8`, leaving another
+    /// face's corner at a vertex `5e-9` off: to its left where the two
+    /// vertices are one point, escalated where they are `5e-9` apart, the gap
+    /// leaving the sign in band. Red if `WedgeSide::of` drops where its
+    /// side's ray leaves.
     #[test]
     fn a_direction_from_a_band_coincident_vertex_is_read_with_their_gap() {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let exact = geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(1.0));
         let side =
             |v: Vec3<f64>, at: Point3<f64>| WedgeSide::of(&Leaving::fixture_from(v, exact, at));
-        let origin = Point3::origin();
-        let ray = |v: Vec3<f64>| Ray {
-            side: side(v, origin),
-            runs: Runs::Line(origin, geom_core::UnitVec3::squared(v)),
-            ahead: true,
-        };
-        let corner = Corner {
-            from: ray(Vec3::new(1.0, 0.0, 0.0)),
-            to: ray(Vec3::new(0.0, 1.0, 0.0)),
-        };
+        let bound = side(Vec3::new(1.0, 0.0, 0.0), Point3::origin());
         let s = 1.25e-8_f64;
         let tilted = Vec3::new((1.0 - s * s).sqrt(), s, 0.0);
         let axis = Vec3::new(0.0, 0.0, 1.0);
-        let mut errors = Vec::new();
-        assert_eq!(
-            corner.holds(axis, side(tilted, origin), Tied::UNREAD, band, &mut errors),
-            Ok(true)
-        );
-        assert!(errors.is_empty());
-        let off = Point3::new(0.0, 5e-9, 0.0);
-        assert_eq!(
-            corner.holds(axis, side(tilted, off), Tied::UNREAD, band, &mut errors),
-            Err(ConesUnread::Escalated)
-        );
-        assert!(
-            matches!(errors[..], [crate::ValidationError::CensusEscalated { .. }]),
-            "{errors:?}"
-        );
+        let read = |at| side_beside(OVERLAP_SIDE, axis, bound, side(tilted, at), band);
+        assert_eq!(read(Point3::origin()).unwrap(), Sign::Positive);
+        assert!(read(Point3::new(0.0, 5e-9, 0.0)).is_err());
     }
 }
 
@@ -29973,10 +29885,7 @@ mod edge_halves_rows {
         // reads it as the wedge does).
         let len = (b - a).norm();
         let band = geom_core::Band::new(1e-9, 2e-9).unwrap();
-        let names = (
-            crate::rows::OVERLAP_CORNER.turn(),
-            crate::rows::OVERLAP_CORNER.straddle(),
-        );
+        let names = super::OVERLAP_SIDE;
         let x = 0.6e-9 / (0.25 * len);
         let read = |r: geom_brep::PlacedReach<f64>| {
             geom_brep::SideLength::from(r).decide_levered(

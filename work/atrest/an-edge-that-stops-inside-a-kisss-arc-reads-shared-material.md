@@ -79,11 +79,14 @@ in place of `touch_arc::says` once its list keeps those meetings.
 
 ## Closed
 
-Every corner that the census reads of two faces on one carrier asks each pair
-of its edges for the touch whose arc holds the point (`census::ray_pair`,
-`touch_arc::about`), and takes the side that the touch says. `AtEnd` does
-not carry the arc: a touch past an edge's end is no meeting of the spans at
-all, so the two carriers are met whole (`curve_pair::carriers_meet`).
+Two corners that the census reads share material where the order of their four
+edges round the point has a gap that both cover (`topo::ray_order`). Each two
+edges that leave nearly one way are ordered by what they do as they run
+(`census::Leaving::of`): the touch whose arc holds the point says the side
+(`touch_arc::about`), and two of which one ends before they are a band apart
+run together (`touch_arc::beside`). `AtEnd` does not carry the arc: a touch
+past an edge's end is no meeting of the spans at all, so the two carriers are
+met about the point (`curve_pair::carriers_meet`).
 
 The six poses, the same six for one circle inside the other, and both with
 each edge cut there, are
