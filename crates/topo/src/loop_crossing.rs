@@ -95,7 +95,9 @@ pub enum SelfMeetingUnread {
     /// lying in the band.
     Side(geom_brep::claim::edge::Unread),
     /// The two parts meet where the face has no sector to read: an edge
-    /// whose carrier is not certified.
+    /// whose carrier is not certified. Or they run within the band's zero of
+    /// each other on two curves, which no reading says the loop crosses along
+    /// or not.
     Unsided,
 }
 
@@ -341,7 +343,7 @@ impl<T: geom_brep::ScalarLanes> Arm<'_, '_, T> {
             Ok(met) => (met.points, met.shared),
             Err(refusal) => (refusal.found, refusal.shared),
         };
-        let run = shared.and_then(|sense| Some((sense, self.shared_run(a, b)?)));
+        let run = shared.and_then(|sense| Some((sense, self.shared_run(a.edge, b.edge)?)));
         if let Some((sense, on_run)) = run {
             // The face's half-disc lies on one side of each run as the
             // loop runs it.
@@ -368,11 +370,11 @@ impl<T: geom_brep::ScalarLanes> Arm<'_, '_, T> {
     /// their overlap that each go on past the other's end, it may read none
     /// ([`crate::census::line_overlap`]): the run's middle is then a meeting
     /// like any other.
-    fn shared_run(&self, a: &Read<'_, T>, b: &Read<'_, T>) -> Option<Point3<T>> {
-        if a.straight {
-            crate::census::line_overlap(self.body, a.edge, b.edge, self.band)
+    fn shared_run(&self, a: EdgeKey, b: EdgeKey) -> Option<Point3<T>> {
+        if crate::census::edge_is_line(self.body, a) {
+            crate::census::line_overlap(self.body, a, b, self.band)
         } else {
-            crate::census::curved_overlap(self.body, a.edge, b.edge, self.band).map(|met| met.point)
+            crate::census::curved_overlap(self.body, a, b, self.band).map(|met| met.point)
         }
     }
 
@@ -448,6 +450,7 @@ impl<T: geom_brep::ScalarLanes> Arm<'_, '_, T> {
         .map_err(|why| match why {
             SectorUnread::Escalated(diag) => Some(SelfMeetingUnread::Escalated(diag)),
             SectorUnread::Side(why) => Some(SelfMeetingUnread::Side(why)),
+            SectorUnread::Unsided => Some(SelfMeetingUnread::Unsided),
             SectorUnread::RefusedTie => None,
         })
     }
@@ -458,8 +461,14 @@ impl<T: geom_brep::ScalarLanes> Arm<'_, '_, T> {
     /// void twice, the face between: a hole's corner reaching the far side
     /// of its face), for either is a simple boundary drawn to a point and
     /// covers nothing twice. Any other two overlap past what one covering
-    /// allows. Two whose sides all lie along each other's bounds run along
-    /// two shared edges, which their pairs' runs read.
+    /// allows.
+    ///
+    /// **A side along a bound of the other** says nothing at one end of the
+    /// run of the two edges: a loop that comes to the run from one side and
+    /// leaves it to the other crosses, and lies apart at each end. Where the
+    /// census reads the two on one curve ([`Self::shared_run`]) their pair's
+    /// run says which ([`Self::pair`]). Two within the zero of each other on two curves have
+    /// no such reading, and refuse ([`SelfMeetingUnread::Unsided`]).
     ///
     /// # Errors
     ///
@@ -467,10 +476,15 @@ impl<T: geom_brep::ScalarLanes> Arm<'_, '_, T> {
     fn two_cross(&self, x: &Sector<T>, y: &Sector<T>) -> Result<bool, SectorUnread> {
         let overlap = |x: &Sector<T>, y: &Sector<T>| {
             any_true([(x, y), (y, x)].into_iter().flat_map(|(sector, other)| {
-                other
-                    .sides
-                    .iter()
-                    .map(|d| sector.holds(d, self.face, self.ties, self.band))
+                other.sides.iter().map(|d| {
+                    match sector.bound_beside(d, self.face, self.ties, self.band)? {
+                        Ok(inside) => Ok(inside),
+                        Err(bound) if bound == d.1 || self.shared_run(bound, d.1).is_some() => {
+                            Ok(false)
+                        }
+                        Err(_) => Err(SectorUnread::Unsided),
+                    }
+                })
             }))
         };
         match (overlap(x, y), overlap(&x.void(), &y.void())) {

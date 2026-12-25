@@ -724,13 +724,14 @@ fn an_end_enclosed_past_the_zero_leaves_by_its_harmonic() {
 }
 
 /// **A nearly closed arc whose far end stands in the band's gap off the
-/// surface refuses, from the end that meets it too**: the ends stand 15ε
-/// apart, so the crossing reading's one window, over the far end, holds the
-/// departure's own meeting as well, and nothing past that meeting is read.
-/// The arc stands a unit and more off the plane, so `On` would be false.
-/// Red where a window over the stretch's start leaves the stretch.
+/// surface leaves the end that meets it by a point known clear**: the ends
+/// stand 15ε apart, so the crossing reading's one window, over the far end,
+/// holds the departure's own meeting as well, and no stretch past that
+/// meeting is known to hold no other. The arc up to the known point is shown
+/// on its side or Zero, which needs no such stretch. The arc stands a unit
+/// and more off the plane, so `On` would be false.
 #[test]
-fn a_window_over_the_departures_start_leaves_nothing_read() {
+fn a_window_over_the_departures_start_leaves_by_a_known_point() {
     let plane = geom::Surface::Plane {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
     };
@@ -745,11 +746,5 @@ fn a_window_over_the_departures_start_leaves_nothing_read() {
     );
     let span = Span::new(&circle, (0.0, std::f64::consts::TAU - 15.0 * ZERO));
     let left = departure(ANY_READING, &span, SpanEnd::Start, &plane, band());
-    assert!(
-        matches!(
-            left,
-            Err(super::carrier_distance::DepartureRefusal::Cross(_))
-        ),
-        "{left:?}"
-    );
+    assert!(matches!(left, Ok(Leaves::Above)), "{left:?}");
 }

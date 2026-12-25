@@ -1020,3 +1020,15 @@ fn a_tight_rim_square_to_a_line_is_apart_by_its_radius() {
         assert!(read(9.9 * ZERO).is_err(), "{turn}");
     }
 }
+
+/// **A short edge square to a whole rim is apart from it by its own length**:
+/// the rim's first chord is nothing, and the edge is not halved with it.
+#[test]
+fn a_short_edge_square_to_a_whole_rim_is_apart_by_its_length() {
+    let rim = arc(std::f64::consts::FRAC_PI_2, 1.0, std::f64::consts::TAU);
+    let read = |length: f64| super::apart(&[line(0.0, length), rim.clone()], band());
+    for zeros in [10.2, 18.3, 1e3] {
+        assert!(matches!(read(zeros * ZERO), Ok(EdgeSide::Apart)), "{zeros}");
+    }
+    assert!(read(9.9 * ZERO).is_err());
+}

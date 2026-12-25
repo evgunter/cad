@@ -24,7 +24,9 @@
 //!   the band's zero of each other at each parameter*: together, on any
 //!   face.
 //! - *Tangents 60° or more apart*: [`EdgeSide::Apart`].
-//! - *Two edges in one plane square to the normal*: a walk
+//! - *Two straight edges in one plane square to the normal*: the end of the
+//!   part, since the gap between them changes at one rate.
+//! - *Any other two edges in one plane square to the normal*: a walk
 //!   out along the shorter edge, each piece's range of the signed distance
 //!   from the other edge bounded by its value and slope at the middle and
 //!   the two edges' curvature over the piece. What each edge stands off
@@ -517,8 +519,26 @@ pub fn edge_side<T: crate::ScalarLanes>(
         in_one_plane((part, against, told(roles)), n, face, band)
     });
     let shorter_first = roles;
+    // At a point scalar this is `planar`. An enclosure may show neither, and
+    // then the plane is decided.
+    let lines = values.iter().all(|e| e.carrier.as_line().is_some())
+        && (planar || !at_least(most_off, band.zero_width().at()));
     let whole = || -> Result<Walked<T::Value>, EdgeSideRefusal> {
-        let walked = if let Some((upto, most)) = stated {
+        let walked = if lines
+            && matches!(
+                decide(EdgeSideRead::Plane, Margin::of(most_off), band),
+                Ok(Sign::Zero)
+            ) {
+            two_lines(&Pair {
+                part: &values[roles.0],
+                against: &values[roles.1],
+                n: normal,
+                lift: lift_between(values.each_ref(), (normal, at), lifts)?,
+                told: told(roles),
+                clears: band.escalate_width().at(),
+                band,
+            })?
+        } else if let Some((upto, most)) = stated {
             let found = together(most, band)?;
             Walked::Read { upto, found }
         } else if let Some(read) = coplanar
@@ -774,8 +794,11 @@ fn foot_on<V: StoresFoot<Value = V>>(
 /// the other's run, or `s` where `θ − x` is past a right angle, less
 /// `(κs)²/24` of that. A run is a radius long at the most, or half as long
 /// again, whichever shows more: square to a line that is a circle's radius,
-/// to a hundredth. It is halved until that is decided past the band. Neither
-/// edge is read past its run, where it may come back.
+/// to a hundredth. It is halved until that is decided past the band: each
+/// edge from its whole length, and where that does not do, from where the
+/// longer is no longer than twice the shorter. A closed edge's whole chord is
+/// nothing, and halved with it a short edge is cut for no reason of its own.
+/// Neither edge is read past its run, where it may come back.
 fn apart<V: Decide>(edges: &[EdgeRun<V>; 2], band: Band) -> Result<EdgeSide<V>, EdgeSideRefusal> {
     let chord_to = |edge: &EdgeRun<V>, share: u64| {
         let end = edge.param(share);
@@ -788,31 +811,46 @@ fn apart<V: Decide>(edges: &[EdgeRun<V>; 2], band: Band) -> Result<EdgeSide<V>, 
     let sine = a.cross(b).norm();
     let past = band.escalate_width().at::<V>();
     let mut most = None;
-    for halving in 0..HALVINGS {
-        let [(a, bend), (b, other)] = edges.each_ref().map(|e| chord_to(e, SHARES >> halving));
-        for radii in [V::one(), V::one() + half()] {
-            // `min(chord, radii/bend)`, with no quotient by a zero bend.
-            let short = |chord: V, bend: V| radii * chord / radii.max(bend * chord);
-            let run = short(a, bend).min(short(b, other));
-            let x = (bend + other) * run * half();
-            let square = at_least(V::zero(), cosine * x.cos() + sine * x.sin());
-            let clear = if square {
-                run
-            } else {
-                run * (sine * x.cos() - cosine * x.sin())
-            };
-            let bent = (bend.max(other) * run).powi(2) / V::integer(24);
-            let clear = clear - clear * bent;
-            if !geom_core::is_finite_length(clear) {
-                continue;
+    let mut halve = |whole: [u64; 2]| {
+        for halving in 0..HALVINGS {
+            let [(a, bend), (b, other)] =
+                [0, 1].map(|k| chord_to(&edges[k], (whole[k] >> halving).max(1)));
+            for radii in [V::one(), V::one() + half()] {
+                // `min(chord, radii/bend)`, with no quotient by a zero bend.
+                let short = |chord: V, bend: V| radii * chord / radii.max(bend * chord);
+                let run = short(a, bend).min(short(b, other));
+                let x = (bend + other) * run * half();
+                let square = at_least(V::zero(), cosine * x.cos() + sine * x.sin());
+                let clear = if square {
+                    run
+                } else {
+                    run * (sine * x.cos() - cosine * x.sin())
+                };
+                let bent = (bend.max(other) * run).powi(2) / V::integer(24);
+                let clear = clear - clear * bent;
+                if !geom_core::is_finite_length(clear) {
+                    continue;
+                }
+                if most.is_none_or(|most| at_least(clear, most)) {
+                    most = Some(clear);
+                }
             }
-            if most.is_none_or(|most| at_least(clear, most)) {
-                most = Some(clear);
+            if most.is_some_and(|most| at_least(most, past)) {
+                return true;
             }
         }
-        if most.is_some_and(|most| at_least(most, past)) {
-            break;
-        }
+        false
+    };
+    if !halve([SHARES; 2]) {
+        let [first, second] = edges.each_ref().map(EdgeRun::length);
+        let twice = V::integer(2) * first.min(second);
+        halve(edges.each_ref().map(|edge| {
+            let mut share = SHARES;
+            while share > STATIONS && !at_least(twice, edge.cut(share).length()) {
+                share /= 2;
+            }
+            share
+        }));
     }
     let most = most.ok_or(Unread::NoRun)?;
     match decide(EdgeSideRead::Apart, Margin::of(most), band).map_err(in_band)? {
@@ -2042,6 +2080,60 @@ enum Walked<V> {
     Read { upto: u64, found: Option<Found<V>> },
     /// Its budget, with nothing decided.
     Spent,
+}
+
+/// **Two straight edges in one plane** (`crates/geom-core/README.md`,
+/// "*Two edges out of one point*"): the gap between them changes at one rate
+/// from their common point out, so the end of the part shows its side, and
+/// the part up to it is on that side or as far off the other way as the
+/// common point's own two places stand apart. Nothing is cut into pieces: an
+/// enclosure of the common point wider than the band would stop a walk at
+/// the point itself, where the caller has decided the two are one.
+fn two_lines<V: StoresFoot<Value = V>>(pair: &Pair<'_, V>) -> Result<Walked<V>, EdgeSideRefusal> {
+    let (part, against, band) = (pair.part, pair.against, pair.band);
+    let (from, (near, far)) = (against.start(), against.outward());
+    let along = against.heading(near);
+    let length = (against.carrier.eval(far) - from).dot(along);
+    let place = |share| part.carrier.eval(part.param(share)) - from;
+    let runs = |share| at_least(length, place(share).dot(along));
+    let upto = if runs(SHARES) {
+        SHARES
+    } else {
+        last_share((0, SHARES), runs)
+    };
+    if upto == 0 {
+        return Err(Unread::NoRun.into());
+    }
+    let off = |share| pair.n.dot(along.cross(place(share)));
+    let (start, end) = (off(0), off(upto));
+    let margin = Margin::of(end * pair.told.unit::<V>());
+    let stood = decide_reported(EdgeSideRead::StandsClear, margin, band).map_err(in_band)?;
+    let Some(stands) = stood.sign.nonzero() else {
+        let most = start.abs().max(end.abs()).max(pair.lift);
+        let found = together(most, band)?;
+        return Ok(Walked::Read { upto, found });
+    };
+    let side = match pair.told {
+        NonzeroSign::Positive => stands,
+        NonzeroSign::Negative => stands.flip(),
+    };
+    // An enclosure that reaches from its side to past the zero the other way
+    // shows nothing of the common point but what the caller decided of it.
+    let other_way = pair.other_way(start * side.unit::<V>());
+    if !at_least(start * side.unit::<V>(), V::zero())
+        && at_least(V::zero(), start * side.unit::<V>())
+    {
+        one_sided(other_way, band)?;
+    }
+    Ok(Walked::Read {
+        upto,
+        found: Some(Found {
+            stands: Stood::Beside(side),
+            at: part.param(upto),
+            floor: end.abs(),
+            margin: stood.margin,
+        }),
+    })
 }
 
 /// **The walk out along the edge read** (module docs). A side is open

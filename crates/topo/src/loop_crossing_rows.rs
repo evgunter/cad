@@ -545,18 +545,18 @@ fn a_run_that_tilts() {
 }
 
 /// **A run of two edges that each go on past the other's end, definitely
-/// tilted over their lengths, refuses by its corners.** Two jaws: the lower
+/// tilted over their lengths, is not read.** Two jaws: the lower
 /// one's top ends a thousand zeros inside the upper one's foot, half a zero
 /// under it, and the foot rises away at `1e-4`. The meeting reader answers the
 /// run by its middle, the census's overlap does not
 /// ([`crate::census::line_overlap`]), so the middle is read as a meeting of
-/// two half-discs. That adds no crossing: at either end of the run one edge
-/// goes on along the other with the same tilt, read over that edge's whole
-/// length, so the corner there reads what the half-discs read, asserted by
-/// a face that names a corner. The loop itself stands apart, and the refusal
+/// two half-discs. At either end of the run the corner's side runs along the
+/// other edge over the part where both run, within the zero of it, and the
+/// two are on no one line, so which way the loop leaves the run is not read.
+/// The loop itself stands apart, and the refusal
 /// is not owed (`work/restfront/a-loop-whose-edges-run-past-each-others-ends-in-band-refuses-as-crossing.md`).
 #[test]
-fn a_run_past_both_edges_ends_refuses_by_its_corners() {
+fn a_run_past_both_edges_ends_is_not_read() {
     let zero = Band::linear(tol()).unwrap().zero();
     let (inner, slope) = (3.0 + 1e3 * zero, 1e-4);
     let jaws = [
@@ -577,14 +577,10 @@ fn a_run_past_both_edges_ends_refuses_by_its_corners() {
         let to = |k: usize| (k + 10 - from) % 10;
         let (foot, top) = (Cell::Edge(e[to(4)]), Cell::Edge(e[to(8)]));
         let corners = [Cell::Vertex(v[to(5)]), Cell::Vertex(v[to(9)])];
-        crosses("the jaws", &body, &[foot, top, corners[0], corners[1]]);
-        let (words, _) = arm(&body);
-        assert!(
-            words.iter().any(|word| matches!(word,
-                ValidationError::LoopCrossesItself { parts, .. }
-                    if parts.iter().any(|part| corners.contains(part)))),
-            "a corner refuses, from corner {from}: {words:?}"
-        );
+        let among = [foot, top, corners[0], corners[1]];
+        undecided("the jaws", &body, &among, |why| {
+            matches!(why, SelfMeetingUnread::Unsided)
+        });
     }
 }
 
@@ -947,22 +943,38 @@ fn a_far_end_in_band_at_interval() {
     a_far_end_in_band::<Interval>("Interval");
 }
 
-/// **A side not read** refuses `Unsided`: a corner beside a spline on the
-/// interior of an edge, on another vertex there, and on another vertex of
-/// its own point key, where the corner arm is silent; and a spur's tip,
-/// whose two sides leave along one line.
+/// **A corner beside a spline is read as any other**: on the interior of an
+/// edge, on another vertex there, and on another vertex of its own point
+/// key. The spline leaves over the slab's top each time, a touch.
+#[test]
+fn a_corner_beside_a_spline() {
+    let (body, v, e) = splined_finger(false);
+    let on = CensusContact::VertexOnEdge {
+        vertex: v[1],
+        edge: e[4],
+    };
+    touches("on the slab's edge", &body, &[on]);
+    let (mut body, v, _) = splined_finger(true);
+    let [a, b] = [v[1], v[5]];
+    touches(
+        "on its vertex",
+        &body,
+        &[CensusContact::VertexVertex { a, b }],
+    );
+    one_key(&mut body, [a, b]);
+    touches("on one point key", &body, &[]);
+}
+
+/// **A side not read** refuses: a spur's tip, whose two sides leave along
+/// one line, so that its corner is nothing or the whole turn.
 #[test]
 fn a_side_not_read() {
-    let unsided = |why: &SelfMeetingUnread| matches!(why, SelfMeetingUnread::Unsided);
-    let (body, v, e) = splined_finger(false);
-    let among = [Cell::Vertex(v[1]), Cell::Edge(e[4])];
-    undecided("on the slab's edge", &body, &among, unsided);
-    let (mut body, v, _) = splined_finger(true);
-    let among = [v[1], v[5]].map(Cell::Vertex);
-    undecided("on its vertex", &body, &among, unsided);
-    one_key(&mut body, [v[1], v[5]]);
-    undecided("on one point key", &body, &among, unsided);
-
+    let unsided = |why: &SelfMeetingUnread| {
+        matches!(
+            why,
+            SelfMeetingUnread::Side(geom_brep::claim::edge::Unread::OneBound)
+        )
+    };
     let spur = [
         (0.0, 0.0),
         (8.0, 0.0),
@@ -1004,10 +1016,9 @@ fn tip_on_a_dome(a: f64, to: (f64, f64)) -> [(f64, f64); 10] {
 /// **A side leaving along the tangent of the edge its corner stands on**
 /// is placed by how the two curve apart there, whatever in-band angle it
 /// leaves at: the tip touches its dome, on both faces alike. Along the
-/// dome's own osculating circle the two curve alike, and how they part is
-/// undecided: `Tied`, on the face whose walk meets the tip's other side
-/// first; the other reads the two arcs first, and does not decide whether
-/// they meet again.
+/// dome's own osculating circle the corner is read too, by where the two
+/// stand clear. What refuses is that the two arcs' own reading does not
+/// decide whether they meet again beside their common point.
 #[test]
 fn a_side_along_the_tangent_it_stands_on() {
     let eps = tol().eps();
@@ -1030,20 +1041,9 @@ fn a_side_along_the_tangent_it_stands_on() {
     ];
     let (body, v, e) = sheet(&tip_on_a_dome(2.0, to), &arcs);
     let among = [Cell::Vertex(v[4]), Cell::Edge(e[7]), Cell::Edge(e[4])];
-    undecided("osculating", &body, &among, |_| true);
-    let words = arm(&body).0;
-    assert!(
-        words.iter().any(|word| {
-            matches!(
-                word,
-                ValidationError::LoopSelfMeetingUndecided {
-                    why: SelfMeetingUnread::Side(_),
-                    ..
-                }
-            )
-        }),
-        "osculating: {words:?}"
-    );
+    undecided("osculating", &body, &among, |why| {
+        matches!(why, SelfMeetingUnread::Escalated(_))
+    });
 }
 
 /// **Two sides tangent at one place are told apart one order down**: the tip
@@ -1051,10 +1051,7 @@ fn a_side_along_the_tangent_it_stands_on() {
 /// dome's tangent, straight over the dome (a touch) or on a tighter arc
 /// under it (a crossing).
 ///
-/// On one point key the corner arm reads both at first order and says
-/// nothing, of the crossing either
-/// (`work/restfront/the-corner-slice-arm-is-silent-on-cones-nurbs-faces-and-first-order-ties.md`).
-/// Red on that line is the arm reading it: assert the crossing there.
+/// On one point key the corner arm reads both, by the edges themselves.
 #[test]
 fn tangent_sides_at_two_vertices_of_one_place() {
     for (name, to, under) in [
@@ -1080,7 +1077,14 @@ fn tangent_sides_at_two_vertices_of_one_place() {
             let [a, b] = [v[4], v[8]];
             if one {
                 one_key(&mut body, [a, b]);
-                touches(&format!("{name}, on one key"), &body, &[]);
+                let (words, touched) = arm(&body);
+                assert_eq!(touched, vec![], "{name}, on one key");
+                let crossed = words
+                    .iter()
+                    .filter(|w| matches!(w, ValidationError::PinchCornerCrossed { .. }));
+                let faces = if under { 2 } else { 0 };
+                assert_eq!(crossed.count(), faces, "{name}, on one key: {words:?}");
+                assert_eq!(words.len(), faces, "{name}, on one key: {words:?}");
             } else if under {
                 crosses("under", &body, &[a, b].map(Cell::Vertex));
             } else {
@@ -1167,6 +1171,11 @@ fn the_census_finds_each_touch() {
 /// its own end, so the middle vertex may go unnamed. Its corner has both sides
 /// in the zero. The corners either side of it are named, and each has one: no
 /// reading tells which side of the top it lies, and neither face passes.
+///
+/// A loop that comes to the top along such arcs from over it and goes on
+/// under it crosses there, and each of its corners alone lies apart as the
+/// tip's do. It goes through the slab's top twice, along arcs both times, and
+/// neither face passes.
 #[test]
 fn a_tip_along_an_edge_refuses_by_its_outer_corners() {
     let zero = Band::linear(tol()).unwrap().zero();
@@ -1194,6 +1203,23 @@ fn a_tip_along_an_edge_refuses_by_its_outer_corners() {
             let (body, ..) = sheet(&outline, &arcs);
             let what = format!("arcs {long:e} long, bulging {first} and {second}");
             assert!(only_undecided(&body), "{what}: {:?}", arm(&body));
+
+            // Down through the top at 2.5, back up through it at 3.5.
+            let mut outline = tip_on_a_slab(0.0);
+            let run = |x: f64| [(x - long, 2.0), (x, 2.0), (x + long, 2.0)];
+            let [a, b] = [2.5, 3.5].map(run);
+            let through = a.into_iter().chain([(3.0, 1.0)]).chain(b);
+            outline.splice(4..5, through);
+            let arcs = [(4, 2.5), (5, 2.5), (8, 3.5), (9, 3.5)].map(|(edge, x)| {
+                let (over, side) = if edge % 4 == 0 {
+                    (first, -1.0)
+                } else {
+                    (second, 1.0)
+                };
+                arc(edge, x + side * long / 2.0, over)
+            });
+            let (body, ..) = sheet(&outline, &arcs);
+            assert!(only_undecided(&body), "through, {what}: {:?}", arm(&body));
         }
     }
 }
