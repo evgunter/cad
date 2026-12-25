@@ -1,9 +1,10 @@
 //! **A cut reads its tool as material** (`crates/topo/README.md`,
 //! `[topo.cut-material]`): `t − (p ⊔ q)` is computed as
-//! `t − (p ∪ q)`. Where the tool's solids rest on each other, the cut's
-//! door unites them on the face–face records between them, each record's
-//! meaning the union's given verdict, and the ordinary cut runs against
-//! that material ([`super::nary::cut_by_material`]).
+//! `t − (p ∪ q)`. Where the tool's solids rest on each other or overlap,
+//! the cut's door unites them, each face–face record between two of them
+//! the union's given verdict and each overlap judged by its own union, and
+//! the ordinary cut runs against that material
+//! ([`super::nary::cut_by_material`]).
 //!
 //! The cut's result is then stated in the tool's own terms, as a cut by
 //! the tool would state it: every operand-B cell its naming, rows,
@@ -14,7 +15,9 @@
 //! cut's B clone before the cut's own; an edge the union split is a hop
 //! to the edge it was split from. A record of the material cites the
 //! tool's record it carried. Nothing of the tool's meetings reaches the
-//! result: the union glued them, and the cut removes their material.
+//! result: the union glued them, and the cut removes their material. What
+//! the union took of a tool's face is a region the cut lost, as its own
+//! discards are ([`Lost`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -312,11 +315,11 @@ fn lost_after<T: AtRestPolicy>(
         .iter()
         .map(|&e| naming.joined_edge(e))
         .collect();
-    let start = |h| result.get_half_edge(h).map(|d| d.start);
     let mut between: BTreeMap<BTreeSet<VertexKey>, Vec<EdgeKey>> = BTreeMap::new();
-    for (e, edge) in result.edges() {
-        let ends = [edge.he_plus, edge.he_minus].into_iter().filter_map(start);
-        between.entry(ends.collect()).or_default().push(e);
+    for (e, _) in result.edges() {
+        if let Some((u, w)) = result.edge_vertices(e) {
+            between.entry(BTreeSet::from([u, w])).or_default().push(e);
+        }
     }
     let along = |&(u, w): &(VertexKey, VertexKey)| -> Result<Vec<EdgeKey>, BooleanError> {
         let (us, ws) = (settled(u)?, settled(w)?);
@@ -1367,15 +1370,15 @@ impl Through {
             body.split_parent(k)
                 .or_else(|| naming.killed_lineage.get(&k).copied())
         };
-        let start = |h| body.get_half_edge(h).map(|d| d.start);
         self.lost
             .iter()
             .filter_map(|region| {
                 let along = |k: EdgeKey| clone.get(&k).is_some_and(|e| region.along.contains(e));
                 let bordered: Vec<(VertexKey, VertexKey)> = body
                     .edges()
-                    .filter(|&(e, _)| lineage_hit(e, parent, along).is_some())
-                    .filter_map(|(_, d)| start(d.he_plus).zip(start(d.he_minus)))
+                    .map(|(e, _)| e)
+                    .filter(|&e| lineage_hit(e, parent, along).is_some())
+                    .filter_map(|e| body.edge_vertices(e))
                     .collect();
                 let died: Vec<Vec<EdgeKey>> = naming
                     .discards
@@ -1522,6 +1525,7 @@ mod tests {
         )
         .records;
         let (fused, _, through) = crate::boolean::nary::tool_material::<f64>(
+            &tool,
             &tool,
             &records.carried(),
             SweepStrategy::Realized,

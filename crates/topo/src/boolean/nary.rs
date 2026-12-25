@@ -1494,7 +1494,9 @@ impl<T: AtRestPolicy> ToolMaterial<T> {
 ///   ([`crate::SolidSeparation`]) or judged by its own union, which is one
 ///   solid where the two overlap and two where they do not. An overlap is
 ///   on no record of a finished body (`docs/DESIGN.md`,
-///   `[topology.tiers]`), so it is read here.
+///   `[topology.tiers]`), so it is read here, and only where it can reach
+///   the cut: a pair whose boxes and `target`'s share no point overlaps
+///   nowhere in `target`, which each of the two then cuts by itself.
 ///
 /// Every solid of the tool is a member, in the tool's solid order, and
 /// the fold ([`cut_by_material`]) unites each joined group, each step
@@ -1516,6 +1518,7 @@ impl<T: AtRestPolicy> ToolMaterial<T> {
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the pair judgements through the
 // boolean door (boolean_op_given); reads no bracket of its own
 fn tool_parts<T: Decide + Bounds + AtRestPolicy>(
+    target: &Body<T>,
     tool: &T::Finished,
     records: &OperandRecords,
     sweep: SweepStrategy,
@@ -1581,36 +1584,32 @@ fn tool_parts<T: Decide + Bounds + AtRestPolicy>(
         .iter()
         .map(|v| (v.a.min(v.b), v.a.max(v.b)))
         .collect();
-    let mut overlapping: BTreeSet<(usize, usize)> = BTreeSet::new();
+    // Each overlapping pair, with the union that joined it.
+    let mut overlapping: BTreeMap<(usize, usize), NaryStep<T>> = BTreeMap::new();
     if n > 1 {
         let separation = crate::SolidSeparation::of(tool, tol)?;
+        let about = crate::Separation::of(target, tol)?.hull();
+        let hulls: Vec<_> = solids.iter().map(|&s| separation.hull(s)).collect();
+        // Three boxes that meet two by two share a point.
+        let meet = |x: usize, y: &bvh::Aabb| hulls[x].is_none_or(|x| x.overlaps(y));
+        let reaches = |i: usize, j: usize| {
+            meet(i, &about) && meet(j, &about) && hulls[j].is_none_or(|j| meet(i, &j))
+        };
         let judged = (0..n)
             .flat_map(|i| (i + 1..n).map(move |j| (i, j)))
             .filter(|pair| !seated.contains(pair))
+            // The boxes prune which unions run, and their outcome is
+            // marked, as at the n-ary judgements ([`judged_pairs`]).
+            .filter(|&(i, j)| geom_core::k_stats::mark_outcome(HULLS_MEET, reaches(i, j)))
             .filter(|&(i, j)| separation.certify(solids[i], solids[j]).is_err());
         for (place, (i, j)) in judged.enumerate() {
-            let (a, b) = (member(i)?, member(j)?);
-            let judgement = boolean_op_given::<T>(
-                BooleanOp::Union,
-                &a,
-                &b,
-                &BooleanInputs::of(&a, &b),
-                (None, None),
-                sweep,
-                tol,
-            )
-            .map_err(|error| BooleanError::ToolFuseRefused {
-                why: Box::new(super::ToolFuseRefusal::Step(error)),
-            })?;
-            let BooleanResult::Body(united) = judgement else {
-                unreachable!("the union of two finished solids holds each");
-            };
+            let step = pair_union::<T>(&[member(i)?, member(j)?], sweep, tol)?;
             // Two solids that share material are one piece together, and
             // two that only touch stay two.
-            if united.body.solids().nth(1).is_some() {
+            if step.body.body.solids().nth(1).is_some() {
                 continue;
             }
-            overlapping.insert((i, j));
+            let united = &step.body;
             verdicts.extend(united.verdicts.iter().map(|verdict| PairVerdict {
                 a: i,
                 b: j,
@@ -1621,6 +1620,7 @@ fn tool_parts<T: Decide + Bounds + AtRestPolicy>(
                     row: verdict_row(&united.coincidences, verdict, (i, j)),
                 }),
             }));
+            overlapping.insert((i, j), step);
         }
     }
     if seated.is_empty() && overlapping.is_empty() {
@@ -1635,7 +1635,7 @@ fn tool_parts<T: Decide + Bounds + AtRestPolicy>(
         }
         k
     };
-    for &(i, j) in seated.iter().chain(&overlapping) {
+    for &(i, j) in seated.iter().chain(overlapping.keys()) {
         let (ra, rb) = (root(&group, i), root(&group, j));
         group[ra.max(rb)] = ra.min(rb);
     }
@@ -1645,7 +1645,7 @@ fn tool_parts<T: Decide + Bounds + AtRestPolicy>(
     // joins is spent: that union decides its solids' meetings itself. One
     // inside a group that seats alone join is a meeting inside the one
     // solid they become, which no verdict states, and refuses.
-    let decides: BTreeSet<usize> = overlapping.iter().map(|&(i, _)| roots[i]).collect();
+    let decides: BTreeSet<usize> = overlapping.keys().map(|&(i, _)| roots[i]).collect();
     let mut riding = OperandRecords::default();
     for (carried, pair) in between {
         match pair {
@@ -1669,6 +1669,12 @@ fn tool_parts<T: Decide + Bounds + AtRestPolicy>(
             }
             continue;
         }
+        // Two solids that overlap are one pair, and the union that judged it
+        // is their fold.
+        let folded = match places[..] {
+            [i, j] => overlapping.remove(&(i, j)),
+            _ => None,
+        };
         let local = |m: usize| places.iter().position(|&p| p == m);
         let verdicts = verdicts
             .iter()
@@ -1688,6 +1694,7 @@ fn tool_parts<T: Decide + Bounds + AtRestPolicy>(
                 .map(|&m| member(m))
                 .collect::<Result<_, _>>()?,
             verdicts,
+            folded,
         });
     }
     Ok(Some(ToolParts {
@@ -1713,11 +1720,13 @@ struct ToolParts<T: AtRestPolicy> {
 }
 
 /// **One group of a cut's tool's solids, joined**: its solids,
-/// each in the tool's keys, their own records, and the verdicts between
-/// them, by the members' places in the group.
+/// each in the tool's keys, their own records, the verdicts between them,
+/// by the members' places in the group, and the fold's one step where the
+/// group is a pair its judgement has united.
 struct GroupParts<T: AtRestPolicy> {
     members: Vec<T::Finished>,
     verdicts: Vec<PairVerdict<T>>,
+    folded: Option<NaryStep<T>>,
 }
 
 impl<T: AtRestPolicy> GroupParts<T> {
@@ -1730,9 +1739,55 @@ impl<T: AtRestPolicy> GroupParts<T> {
     }
 }
 
+/// **The union of a cut's tool's two solids `pair`**, as the one step of
+/// their fold.
+///
+/// # Errors
+///
+/// [`BooleanError::ToolFuseRefused`]: the union refused.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the n-ary fold through the boolean
+// door (boolean_op_given); reads no bracket of its own
+fn pair_union<T: Decide + Bounds + AtRestPolicy>(
+    pair: &[T::Finished; 2],
+    sweep: SweepStrategy,
+    tol: Tol,
+) -> Result<NaryStep<T>, BooleanError> {
+    let views = pair.each_ref().map(|body| NaryMember { body, rank: 0 });
+    let mut run = NaryRun {
+        judgements: Vec::new(),
+        steps: Vec::new(),
+        pairwise: false,
+        end: NaryEnd::Built,
+    };
+    let ended = run_members(
+        NaryOp::Union,
+        &views,
+        &Apart::default(),
+        None,
+        sweep,
+        tol,
+        &mut run,
+    );
+    match (ended, run.steps.pop()) {
+        (Ok(()), Some(step)) => Ok(step),
+        (
+            Err(NaryEnd::Refused(
+                NaryRefusal::Judgement { error, .. } | NaryRefusal::Hull { error, .. },
+            )),
+            _,
+        ) => Err(BooleanError::ToolFuseRefused {
+            why: Box::new(super::ToolFuseRefusal::Step(*error)),
+        }),
+        _ => Err(BooleanError::ClassificationInvariant {
+            what: "the union of two solids of a cut's tool ends other than built or refused \
+                   at its one step",
+        }),
+    }
+}
+
 /// **`b` as its material**: its parts united by the fold, read back to
-/// `b` ([`super::material::assembled`]); `None` where no two of `b`'s
-/// solids rest on each other or overlap.
+/// `b` ([`super::material::assembled`]), for a cut of `a`; `None` where no
+/// two of `b`'s solids rest on each other or overlap in it.
 ///
 /// # Errors
 ///
@@ -1740,13 +1795,14 @@ impl<T: AtRestPolicy> GroupParts<T> {
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the n-ary fold through the boolean
 // door (boolean_op_given); reads no bracket of its own
 pub(super) fn tool_material<T: Decide + Bounds + AtRestPolicy>(
+    a: &Body<T>,
     b: &T::Finished,
     records: &OperandRecords,
     sweep: SweepStrategy,
     tol: Tol,
 ) -> Result<Option<(T::Finished, OperandRecords, super::material::Through)>, BooleanError> {
     super::validate_carried(b, records, Operand::B)?;
-    let Some(parts) = tool_parts::<T>(b, records, sweep, tol)? else {
+    let Some(parts) = tool_parts::<T>(a, b, records, sweep, tol)? else {
         return Ok(None);
     };
     let ToolParts {
@@ -1756,7 +1812,16 @@ pub(super) fn tool_material<T: Decide + Bounds + AtRestPolicy>(
         riding,
     } = parts;
     let mut folded = Vec::with_capacity(groups.len());
-    for group in groups {
+    for mut group in groups {
+        if let Some(step) = group.folded.take() {
+            let material = ToolMaterial {
+                members: group.members,
+                steps: vec![step],
+            };
+            let through = super::material::Through::of(&material, records)?;
+            folded.push((material, through));
+            continue;
+        }
         let mut run = NaryRun {
             judgements: Vec::new(),
             steps: Vec::new(),
@@ -1828,7 +1893,8 @@ pub(super) fn cut_by_material<T: Decide + Bounds + AtRestPolicy>(
     sweep: SweepStrategy,
     tol: Tol,
 ) -> Result<Option<BooleanResult<T>>, BooleanError> {
-    let Some((fused, records_b, through)) = tool_material::<T>(b, &inputs.records_b, sweep, tol)?
+    let Some((fused, records_b, through)) =
+        tool_material::<T>(a, b, &inputs.records_b, sweep, tol)?
     else {
         return Ok(None);
     };
@@ -1953,6 +2019,7 @@ mod tests {
                 pose.label
             );
             let parts = tool_parts::<f64>(
+                &body,
                 &body,
                 &recorded.records.carried(),
                 SweepStrategy::Realized,

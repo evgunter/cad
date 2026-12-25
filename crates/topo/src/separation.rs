@@ -554,9 +554,9 @@ struct SolidBoxes<'b, T: geom_core::Real> {
 /// product ROOT — had no establishment at all, so a document whose
 /// roots denote overlapping solids gathered them into a product that
 /// counted the same material twice and said nothing. This is that
-/// layer's establishment. No production door reads it yet: its rows
-/// (`topo/tests/solid_separation.rs`, `sweep`'s
-/// `separation_reads_turned_directions`) are its only callers.
+/// layer's establishment, which no door of that layer reads yet. A cut
+/// reads it of its tool's solids, to judge for an overlap only those it
+/// does not certify apart (`boolean::nary`).
 #[derive(Debug, Clone)]
 pub struct SolidSeparation<'b, T: geom_core::Real> {
     /// The body, whose faces a pair the boxes do not part is read on.
@@ -643,6 +643,12 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> SolidSeparation<'b, T> {
     /// deterministic (D9).
     pub fn keys(&self) -> impl Iterator<Item = SolidKey> + '_ {
         self.solids.iter().map(|(k, _)| *k)
+    }
+
+    /// The conservative box of solid `a`, as [`Separation::hull`] is a
+    /// body's; `None` for a key this was not built over.
+    pub(crate) fn hull(&self, a: SolidKey) -> Option<Aabb> {
+        self.index.get(a).map(|&i| self.solids[i].1.hull)
     }
 
     /// Certifies that solids `a` and `b` cannot touch.
