@@ -60,3 +60,4 @@ Beside it, and of the same kind:
     and
     (-0.2291, -0.8413), (-0.4229, 0.3459), (0.1527, -0.4066), (1.13, 0.1458), (0.545, -0.8923), (1.3365, -1.3706), (0.2655, -1.3062), (0.5385, -2.8427), (-0.1699, -1.7798), (-0.9739, -2.093), (-0.5382, -1.2189), (-1.4712, -0.711);
     the corner (-0.5382, -1.2189) slides along x; cut at (-0.8984, -0.1615, 0.5) by the normal (2, 1, 0.7914).
+- 2026-12-25 — **the rounded pose does not reproduce it** (PR 10504). Rebuilt at topo's door from the numbers above (`extrude`, `take`, `split`; 4096 terms, degree 128, `SymRules::shipped`, `SymRetry::kept_atom`; ε 1e-9), the split answers with no reading open at ±2e-5, ±1e-5 and ±1.25e-6, on PR 10504 (`147a43d6ad`) and on main without it (`5c53033197`) alike. So it does not say whether that PR moves any of the 44: the pose with all its places, or the draw, is needed for that. The PR leaves the gap asked before the span, so nothing in it aims at them.
