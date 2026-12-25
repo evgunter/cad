@@ -5853,6 +5853,7 @@ mod tests {
                 at,
                 l(0.03, 0.0),
                 l(0.03, 0.02),
+                Some(Step::Tangent),
                 Some(Step::Fillet { radius: 1.0 }),
             ],
             // A blank row past the first refusal.
@@ -6714,13 +6715,13 @@ mod tests {
 
     /// **delta-5 review (claim 1): a move before a row shown as written
     /// that keeps what the whole path builds is not greyed.** `start at,
-    /// line to (30, 0) mm, fillet 4 mm, anchor side at (30, 10) mm`, then
+    /// line to (30, 0) mm, tangent, fillet 4 mm, anchor side at (30, 10) mm`, then
     /// `line to (30, 20) mm` shown as written. The whole path is refused
-    /// at the fillet (step 2): its arrival, which the written row ends,
+    /// at the fillet (step 3): its arrival, which the written row ends,
     /// starts past where the fillet would meet it. Moving the fillet a
-    /// place later leaves the path refused at step 2, building just as
+    /// place later leaves the path refused at step 3, building just as
     /// much (the rule offers it), yet the rows before the written one,
-    /// replayed open, build all four as they stand and the check greys
+    /// replayed open, build all five as they stand and the check greys
     /// the move.
     #[test]
     fn reviewer5_a_move_keeping_the_whole_paths_prefix_before_a_written_row_is_offered() {
@@ -6728,6 +6729,7 @@ mod tests {
         let rows: Vec<Option<Step<f64>>> = vec![
             Some(Step::At(Point2::new(0.0, 0.0))),
             Some(line_to(0.03, 0.0)),
+            Some(Step::Tangent),
             Some(Step::Fillet { radius: 0.004 }),
             Some(Step::At(Point2::new(0.03, 0.01))),
             Some(line_to(0.03, 0.02)),
@@ -6735,17 +6737,17 @@ mod tests {
         let whole: Vec<Step<f64>> = rows.iter().flatten().copied().collect();
         let (now, after) = (
             sketch::replayable_prefix(&whole, tol),
-            sketch::replayable_prefix(&moved(&rows, (2, 3)), tol),
+            sketch::replayable_prefix(&moved(&rows, (3, 4)), tol),
         );
         assert!(
             after >= now,
             "premise: the whole path builds {now} then {after}"
         );
-        let before = &rows[..4];
+        let before = &rows[..5];
         let open: Vec<Step<f64>> = before.iter().flatten().copied().collect();
         let got = super::move_refused(
             before,
-            (2, 3),
+            (3, 4),
             (
                 sketch::open_prefix(&open, tol).min(now),
                 sketch::open_prefix,

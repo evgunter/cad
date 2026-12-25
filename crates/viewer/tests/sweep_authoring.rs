@@ -707,7 +707,8 @@ fn one_press_bends_every_corner_that_an_arc_makes() {
             target: Target::Point(Point2::new(end[0], end[1])),
             b: libm::tan(left / 4.0),
         }),
-        Step::ContinueTo(Target::Point(Point2::new(
+        Step::Tangent,
+        Step::LineTo(Target::Point(Point2::new(
             end[0] + 0.05 * libm::cos(arrives),
             end[1] + 0.05 * libm::sin(arrives),
         ))),

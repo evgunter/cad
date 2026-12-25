@@ -6696,6 +6696,7 @@ mod tests {
     fn a_fused_step_refused_at_its_binder_draws_the_chain_before_it() {
         let mut steps = two_legs(0.0, 0.0);
         steps.extend([
+            Step::Tangent,
             Step::FilletArc {
                 radius: 0.001,
                 spec: ArcData::Radius {
@@ -6711,10 +6712,10 @@ mod tests {
         assert!(
             matches!(
                 &refused,
-                PreviewError::Geometry { step: 3, rendered, .. }
+                PreviewError::Geometry { step: 4, rendered, .. }
                     if rendered
                         .to_string()
-                        .starts_with("step 3's fillet, not resolved at step 5: ")
+                        .starts_with("step 4's fillet, not resolved at step 6: ")
             ),
             "the fillet refuses at its own step, raised by the binder that completes its \
              arrival: {refused}"
@@ -7072,10 +7073,13 @@ mod tests {
         let arrival = |spec| {
             after(
                 &leg,
-                &[Step::FilletArc {
-                    radius: 0.001,
-                    spec,
-                }],
+                &[
+                    Step::Tangent,
+                    Step::FilletArc {
+                        radius: 0.001,
+                        spec,
+                    },
+                ],
             )
         };
         let radius = arrival(super::fresh_arc(super::ArcMode::Radius));
@@ -7084,7 +7088,7 @@ mod tests {
         let either = "end the last step at \"Start (close)\", or make it \"close with the fillet\"";
         let heading = "make the last step \"head at angle\" or \"head toward\"";
         let with_fillet = "make the last step \"close with the fillet\"";
-        let filleted = after(&leg, &[Step::Fillet { radius: 0.001 }]);
+        let filleted = after(&leg, &[Step::Tangent, Step::Fillet { radius: 0.001 }]);
         let chains = [
             (TipState::PlainPoint, vec![start], at_start),
             (TipState::DirectedPoint, leg.to_vec(), at_start),
@@ -7771,7 +7775,7 @@ mod tests {
             ),
             (
                 "a pending fillet after lines",
-                vec![at, lt(0.03, 0.0), lt(0.03, 0.02), f],
+                vec![at, lt(0.03, 0.0), lt(0.03, 0.02), Step::Tangent, f],
             ),
         ];
         let off_segment = |m: [f64; 2], a: Point2<f64>, b: Point2<f64>| -> f64 {

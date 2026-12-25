@@ -2081,9 +2081,9 @@ fn a_step_that_stops_an_outline_strands_the_pieces_after_it() {
 
     let mut steps = square_steps();
     steps[1] = ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.0])));
-    steps.insert(2, ProgramStep::Fillet(len(0.25)));
+    steps.splice(2..2, [ProgramStep::Tangent, ProgramStep::Fillet(len(0.25))]);
     let mut keep = keep_all(&doc, profile);
-    keep[0].insert(2, None);
+    keep[0].splice(2..2, [None, None]);
     let stopped = accepted(&doc, profile, vec![LoopProgram::Chain(steps)], keep);
     assert_eq!(
         crate::fixture::without_anonymous(&stopped.maintenance),
@@ -2096,7 +2096,10 @@ fn a_step_that_stops_an_outline_strands_the_pieces_after_it() {
         "the side after the stop strands, and the one before it does not"
     );
 
-    let fillet = ids_of(&stopped.doc, profile)[0][2];
+    let (tangent, fillet) = {
+        let ids = &ids_of(&stopped.doc, profile)[0];
+        (ids[2], ids[3])
+    };
     let rounded = accepted(
         &stopped.doc,
         profile,
@@ -2116,6 +2119,7 @@ fn a_step_that_stops_an_outline_strands_the_pieces_after_it() {
         vec![vec![
             Some(ids[0]),
             Some(ids[1]),
+            Some(tangent),
             Some(fillet),
             None,
             Some(ids[2]),
