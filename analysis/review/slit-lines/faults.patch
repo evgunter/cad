@@ -1,0 +1,55 @@
+diff --git a/crates/topo/src/boolean/ops.rs b/crates/topo/src/boolean/ops.rs
+index e82bc2dfe2..5527c7883b 100644
+--- a/crates/topo/src/boolean/ops.rs
++++ b/crates/topo/src/boolean/ops.rs
+@@ -1661,6 +1661,7 @@ fn name_parted(
+             cone_splits.push(row)?;
+         }
+         vertex_merges.extend(&p.fused)?;
++        if p.divided.is_none() && rfault() == 100 { continue; }
+         let grafted = graft_faces.iter().find(|&&(_, r)| r == p.face);
+         let (operand, face) = match grafted {
+             Some(&(from, _)) => (Operand::B, from),
+@@ -1672,14 +1673,21 @@ fn name_parted(
+                 Operand::B => graft_faces.push((face, piece)),
+             }
+         }
++        let idle = p.divided.is_none();
++        let operand = match operand {
++            Operand::A if idle && rfault() == 1 => Operand::B,
++            Operand::B if idle && rfault() == 1 => Operand::A,
++            o => o,
++        };
++        if idle && rfault() == 2 && operand == Operand::B { continue; }
+         discards.push(super::DiscardRow {
+             operand,
+             face,
+             region: super::RegionCell::Line(p.kept),
+-            bordered: vec![super::LostStretch {
++            bordered: if idle && rfault() == 3 { vec![] } else { vec![super::LostStretch {
+                 edge: p.kept,
+                 ends: p.ends,
+-            }],
++            }] },
+             bordered_through: Vec::new(),
+             boundary_chains: Vec::new(),
+         });
+@@ -1690,7 +1698,7 @@ fn name_parted(
+ /// `body` as the partings left it, where there were any: the body the lines
+ /// they parted it along stand in ([`super::LostRegion`]).
+ fn parted_body<T: Real>(parted: &[super::slit::Parted], body: &Body<T>) -> Option<Arc<Body<T>>> {
+-    (!parted.is_empty()).then(|| Arc::new(body.clone()))
++    (if matches!(rfault(), 100 | 4) { parted.iter().any(|p| p.divided.is_some()) } else { !parted.is_empty() }).then(|| Arc::new(body.clone()))
+ }
+ 
+ /// The regions of `discards`, a containment fallback's, in the reduction's
+@@ -13973,3 +13981,9 @@ mod span_ending_rows {
+         }
+     }
+ }
++
++/// Review toggle: 100 is main's reading, others are planted faults.
++fn rfault() -> u32 {
++    static F: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
++    *F.get_or_init(|| std::env::var("RFAULT").ok().and_then(|f| f.parse().ok()).unwrap_or(0))
++}
