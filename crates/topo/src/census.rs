@@ -1894,7 +1894,7 @@ impl Declared {
                 ValidationError::UnrecordedContact { contact, .. } => {
                     match TouchSite::of(contact) {
                         Some(TouchSite::EdgeEdge(..)) | None => errors.push(finding),
-                        Some(site) => self.vouch(site),
+                        Some(_) => {}
                     }
                 }
                 ValidationError::CensusEscalated { .. }
