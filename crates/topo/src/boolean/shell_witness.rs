@@ -92,9 +92,9 @@ use super::CarrierUse;
 use super::{BooleanError, BooleanOp, Operand, ReductionContacts, SettledPair, SideCode};
 use crate::body::Body;
 use crate::entity::{FaceKey, ShellKey, VertexKey};
+use crate::face_boxes::Indexed;
 use crate::solid_contain::{
-    BodyMaterial, PointInSolidError, SolidContainment, SolidFaces, point_in_solid_faces,
-    point_in_solid_of,
+    PointInSolidError, SolidContainment, SolidFaces, point_in_solid_faces, point_in_solid_of,
 };
 use crate::stands::{LadderRefusal, Strict, Witness, ladder};
 use geom_core::ladder::Ranked;
@@ -115,8 +115,8 @@ impl From<LadderRefusal> for BooleanError {
 /// The side of `other` the cell complex `faces` of `body` lies on,
 /// read off its first decisive witness ([`crate::stands::ladder`]).
 /// `other` is the operand `other_operand` as its caller handed it in,
-/// read as given ([`BodyMaterial::as_given`]), its solids selected once
-/// for every witness.
+/// read as given, its solids selected once an operation
+/// ([`Indexed::material`]), whose every witness reads the faces near it.
 ///
 /// # Errors
 ///
@@ -128,15 +128,13 @@ impl From<LadderRefusal> for BooleanError {
 pub(super) fn complex_side<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     faces: &[FaceKey],
-    (other, other_operand): (&Body<T>, Operand),
+    (other, other_operand): (&Indexed<'_, T>, Operand),
     band: Band,
     tol: Tol,
 ) -> Result<Reading, BooleanError> {
-    let material = BodyMaterial::as_given(other);
     ladder(body, faces, band, |q| {
-        let read = material
-            .as_ref()
-            .map_err(Clone::clone)
+        let read = other
+            .material()
             .and_then(|material| material.place(q, band, tol));
         witnessed(read, |e| {
             matches!(e, PointInSolidError::InsideOut)
@@ -235,7 +233,7 @@ pub enum ShellOrientation {
 /// does not walk.
 pub(super) fn shell_verdict<T: Decide + crate::props::AtRestPolicy>(
     (body, shell, operand): (&Body<T>, ShellKey, Operand),
-    other: &Body<T>,
+    other: &Indexed<'_, T>,
     coincident: &[SettledPair],
     band: Band,
     tol: Tol,
@@ -361,18 +359,14 @@ pub(super) fn on_kept(op: BooleanOp, operand: Operand, verdict: CarrierUse) -> b
 pub(super) fn held_once<T: Decide + crate::props::AtRestPolicy>(
     op: BooleanOp,
     (body, verdicts, operand): (&Body<T>, &[Verdict], Operand),
-    other: &Body<T>,
+    other: &Indexed<'_, T>,
     band: Band,
     tol: Tol,
 ) -> Result<(), BooleanError> {
     if op != BooleanOp::Intersect || other.solids().nth(1).is_none() {
         return Ok(());
     }
-    let solids: Vec<_> = other
-        .solids()
-        .map(|(solid, _)| Ok((solid, SolidFaces::of(other, solid)?)))
-        .collect::<Result<_, PointInSolidError>>()
-        .map_err(BooleanError::Containment)?;
+    let material = other.material().map_err(BooleanError::Containment)?;
     for shell in kept_shells(op, operand, verdicts) {
         let faces = &body
             .get_shell(shell)
@@ -381,12 +375,12 @@ pub(super) fn held_once<T: Decide + crate::props::AtRestPolicy>(
             })?
             .faces;
         let mut holds = Vec::new();
-        for (solid, sel) in &solids {
+        for (solid, sel) in material.solids() {
             let read = ladder(body, faces, band, |q| {
                 witnessed(point_in_solid_faces(sel, q, band, tol), |_| None)
             })?;
             if !matches!(read, Reading::Side(SideCode::Out)) {
-                holds.push(*solid);
+                holds.push(solid);
             }
         }
         if let [first, second, ..] = holds[..] {

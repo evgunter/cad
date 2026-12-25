@@ -164,8 +164,9 @@ fn a_lofted_lens_blade_certifies_its_sign_and_its_number() {
         )
     });
     let enclosure = certificate.enclosure();
+    let enclosure_volume = enclosure.volume.expect("a certified volume");
     assert!(
-        enclosure.volume_lo > 0.0,
+        enclosure_volume.lo() > 0.0,
         "the admitted blade's volume enclosure is positive: {enclosure:?}"
     );
     // At ε = 1e-12 the resolution is a thousand times tighter and the
@@ -175,8 +176,8 @@ fn a_lofted_lens_blade_certifies_its_sign_and_its_number() {
     match measured.stop {
         topo::Stop::Met => {
             assert!(
-                enclosure.volume_lo <= measured.enclosure.volume
-                    && measured.enclosure.volume <= enclosure.volume_hi,
+                enclosure_volume.lo() <= measured.enclosure.volume
+                    && measured.enclosure.volume <= enclosure_volume.hi(),
                 "the blade's number {} sits in the gate's bracket {enclosure:?}",
                 measured.enclosure.volume
             );
@@ -221,8 +222,9 @@ fn a_round_tube_certifies_its_sign_while_its_number_is_open() {
     let certificate = topo::validate_geometric_certificate(&body, tol)
         .unwrap_or_else(|e| panic!("check 7 refuses the tube at ε = {:e}: {e:?}", tol.eps()));
     let enclosure = certificate.enclosure();
+    let enclosure_volume = enclosure.volume.expect("a certified volume");
     assert!(
-        enclosure.volume_lo > 0.0,
+        enclosure_volume.lo() > 0.0,
         "the admitted tube's volume enclosure is positive: {enclosure:?}"
     );
     let door = topo::mass_properties(&body, tol, resolution)
@@ -247,12 +249,14 @@ fn a_round_tube_certifies_its_sign_while_its_number_is_open() {
     // sign settled: strictly narrower than the gate's, so a tighter ε
     // never reads a wider answer.
     let b = continued.enclosure.enclosure();
+    let b_volume = b.volume.expect("a certified volume");
     assert!(
-        b.volume_lo > 0.0 && b.volume_hi - b.volume_lo < enclosure.volume_hi - enclosure.volume_lo,
+        b_volume.lo() > 0.0
+            && b_volume.hi() - b_volume.lo() < enclosure_volume.hi() - enclosure_volume.lo(),
         "the continuation's bracket [{}, {}] is narrower than the gate's [{}, {}]",
-        b.volume_lo,
-        b.volume_hi,
-        enclosure.volume_lo,
-        enclosure.volume_hi
+        b_volume.lo(),
+        b_volume.hi(),
+        enclosure_volume.lo(),
+        enclosure_volume.hi()
     );
 }

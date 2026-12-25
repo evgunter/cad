@@ -395,6 +395,8 @@ mod review_10171;
 mod review_10194;
 #[path = "review_10277_b_scenes.rs"]
 mod review_10277_b_scenes;
+#[path = "review_10879.rs"]
+mod review_10879;
 #[path = "review_9816.rs"]
 mod review_9816;
 #[path = "review_9816_delta.rs"]
@@ -970,6 +972,8 @@ mod a_finding_names_an_edit_it_checked;
 mod a_host_reports_as_many_findings_as_its_part;
 #[path = "a_keel_ring_names_its_two_edges.rs"]
 mod a_keel_ring_names_its_two_edges;
+#[path = "a_list_leaves_out_members.rs"]
+mod a_list_leaves_out_members;
 #[path = "a_mate_on_a_full_turn_bore_names.rs"]
 mod a_mate_on_a_full_turn_bore_names;
 #[path = "a_mirror_is_a_construction.rs"]
@@ -1181,6 +1185,8 @@ mod review_gather_records;
 #[path = "crossing_review_a.rs"]
 mod crossing_review_a;
 
+#[path = "a_block_clear_of_a_cube_certifies_whole.rs"]
+mod a_block_clear_of_a_cube_certifies_whole;
 #[path = "review_10701_b.rs"]
 mod review_10701_b;
 #[path = "review_10701_b_time.rs"]

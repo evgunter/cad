@@ -24,6 +24,7 @@ geom_core::decisions! {
 
 /// Pieces per trim edge at round 0, doubling per round: the composite
 /// rule of the cylinder lane and of the spiric lane.
+// work-bound: unspendable — every piece is read, and where the rounds start from turns on how many
 pub(in crate::props) const EDGE_INIT_PIECES: usize = 16;
 
 /// **The work one of the kernel's own questions may spend** (`docs/DESIGN.md`
@@ -40,6 +41,7 @@ pub(in crate::props) const EDGE_INIT_PIECES: usize = 16;
 ///
 /// **Where it sits: calibrated, not derived** (PR body). It is a backstop
 /// against a question that would not end, not a bound on a body.
+// work-bound: cap — the narrowest round is handed back, and a question that it does not settle ends undecided or refused
 pub const KERNEL_QUESTION_WORK: usize = 64_000_000;
 
 /// **The floor's share**, `2⁻¹⁰`: a lane is at its floor once the part
@@ -252,69 +254,25 @@ pub struct FaceCutBounds {
     pub area: Interval,
 }
 
-/// Funnel wrapper (the `props_*` idiom of [`crate::props::curved`]): margins
-/// are certification-substrate `f64` lengths decided at the caller's
-/// scalar ([`Margin::bound_of`]) so every lane (f64 / Probe / Interval)
-/// records identically.
-pub(super) fn classify_len_as<N: geom_core::decision::Names, T: Decide>(
-    name: N,
-    margin: Margin<f64>,
-    band: Band,
-    check: PropsCheck,
-) -> Result<Sign, PropsError> {
-    geom_core::k_stats::decide(name, Margin::<T>::bound_of(margin), band).map_err(|cause| {
-        PropsError::Escalated {
-            cause: N::erase(cause),
-            check,
-        }
-    })
-}
-
 /// **The face-extent gate**, asked of the enclosure a lane answers an
 /// accepting caller with: the area must be definitely positive, metered
 /// as the face's mean width `area/perimeter` — a length (the
 /// closed-form lanes' `FaceRead::Extent` lever, quadrature-shaped).
 ///
-/// **Two readings, under the one name.**
+/// One decision over the enclosure's two ends, met with `[0, ∞)` since an
+/// area is unsigned, at the lane's scalar. Both ends past the band is a
+/// face that measures; both in its zero is [`PropsError::DegenerateFace`];
+/// anything else escalates over the ends, which a lane whose later rounds
+/// narrow the area refines ([`Run::ask`]). An enclosure wholly below zero
+/// bounds no area, and is the kernel's own [`PropsError::Defect`].
 ///
-/// 1. **Does the lower bound clear the band?** `lo/perimeter` at the
-///    lane's scalar, as every lane has always asked. It is the only
-///    reading that passes a face, so a face that measures records
-///    exactly that one verdict.
-/// 2. **Where does the whole area lie?** Asked only when the first did
-///    not pass, of the enclosure met with `[0, ∞)` (an area is
-///    unsigned), at the interval scalar. It types the refusal: an upper
-///    bound in the band is [`PropsError::DegenerateFace`], and an
-///    enclosure that straddles the band escalates with its bounds, which
-///    a lane whose later rounds narrow the area refines ([`Run::ask`]).
-///    An enclosure wholly below zero bounds no area, and is the
-///    kernel's own [`PropsError::Defect`].
-///
-/// A refused ask therefore records twice. The first record's `Zero` or
-/// `Negative` is about the lower bound alone (a straddle's lower bound
-/// lies in or below the band), not the ask's outcome; the second record
-/// is the outcome.
-///
-/// The second reading cannot pass a face the first refused. Its lower
-/// end is `max(lo, 0)/perimeter` rounded down, which is at or below the
-/// first reading's `lo/perimeter` rounded to nearest wherever `lo` is
-/// at or above zero (and `0` below), so where it reads `Positive` the
-/// first already did. Its `Positive` arm is still sound on its own: the
-/// enclosure's every point is a positive width.
+/// The upper end rounds up. The lower rounds to nearest: that is the
+/// number a face that measures records.
 pub(in crate::props) fn face_extent<T: Decide>(
     area: Interval,
     perimeter: f64,
     band: Band,
 ) -> Result<(), PropsError> {
-    let lower = classify_len_as::<_, T>(
-        QuadRead::FaceExtent,
-        Margin::over_lever(lo_or_refuse(area), perimeter),
-        band,
-        PropsCheck::Extent,
-    );
-    if matches!(lower, Ok(Sign::Positive)) {
-        return Ok(());
-    }
     let (lo, hi) = (lo_or_refuse(area), hi_or_refuse(area));
     if hi < 0.0 {
         return Err(PropsError::Defect {
@@ -323,14 +281,16 @@ pub(in crate::props) fn face_extent<T: Decide>(
     }
     // A refused enclosure is read as it is, so its poison reaches the
     // decision rather than a clamp's zero.
-    let unsigned = if lo.is_nan() || hi.is_nan() {
-        area
+    let least = if lo < 0.0 { 0.0 } else { lo };
+    // An area with no upper end is wide, and no refused one.
+    let most = if hi == f64::INFINITY {
+        hi
     } else {
-        Interval::from_bounds(lo.max(0.0), hi)
+        hi_or_refuse(Interval::point(hi) / Interval::point(perimeter))
     };
     match geom_core::k_stats::decide(
         QuadRead::FaceExtent,
-        Margin::over_lever(unsigned, Interval::point(perimeter)),
+        Margin::<T>::between(least / perimeter, most),
         band,
     )
     .map_err(|cause| PropsError::Escalated {
@@ -338,7 +298,8 @@ pub(in crate::props) fn face_extent<T: Decide>(
         check: PropsCheck::Extent,
     })? {
         Sign::Positive => Ok(()),
-        Sign::Zero | Sign::Negative => Err(PropsError::DegenerateFace),
+        Sign::Zero => Err(PropsError::DegenerateFace),
+        Sign::Negative => unreachable!("a width between two ends that are never negative"),
     }
 }
 
@@ -827,6 +788,7 @@ pub(in crate::props) fn drive_rounds(
 }
 
 /// The mantissa bits a walk ranks a yield to ([`yield_rank`]).
+// work-bound: unspendable — no loop: the mantissa bits of a rank
 const YIELD_BITS: u32 = 3;
 
 /// **What refining a unit buys for its cost** (`[tolerance.measure]`:
@@ -1367,5 +1329,45 @@ mod tests {
             (accepted.end, accepted.round),
             (LaneEnd::Accepted(LaneStop::Floor), 2)
         );
+    }
+}
+
+#[cfg(test)]
+mod extent_in_the_sliver {
+    #![allow(clippy::unwrap_used, clippy::panic)]
+    use super::{face_extent, refinable};
+    use crate::props::PropsError;
+    use geom_core::{Band, Interval, Tol};
+
+    /// **An extent wholly in the band's sliver is sent back to no later
+    /// round**: every later enclosure of the area holds the one true area,
+    /// so none decides it ([`refinable`]'s doc). One that straddles the
+    /// band's edge is.
+    #[test]
+    fn an_extent_wholly_in_the_sliver_is_not_refined() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let (zero, escalate) = (band.zero(), band.escalate());
+        let mid = 0.5 * (zero + escalate);
+        let sent_back =
+            |lo: f64, hi: f64| match face_extent::<f64>(Interval::from_bounds(lo, hi), 1.0, band) {
+                Err(PropsError::Escalated { cause, .. }) => refinable(&cause),
+                other => panic!("[{lo:e}, {hi:e}]: {other:?}"),
+            };
+        assert!(sent_back(0.5 * zero, mid), "a straddle is refined");
+        assert!(!sent_back(mid, 1.1 * mid), "a sliver is not");
+    }
+
+    /// **An area with no upper end is decided by its lower one**: past the
+    /// band the face measures, and short of it a later round is asked.
+    #[test]
+    fn an_extent_with_no_upper_end_is_decided_by_its_lower_one() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let read =
+            |lo: f64| face_extent::<f64>(Interval::from_bounds(lo, f64::INFINITY), 1.0, band);
+        assert!(read(1.0).is_ok(), "{:?}", read(1.0));
+        let Err(PropsError::Escalated { cause, .. }) = read(0.0) else {
+            panic!("{:?}", read(0.0))
+        };
+        assert!(!cause.margin.is_invalid() && refinable(&cause), "{cause:?}");
     }
 }
