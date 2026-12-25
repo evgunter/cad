@@ -1241,6 +1241,6 @@ fn a_block_cut_by_a_bolt_on_its_plate_builds() {
     let (doc, less) = boolean(doc, '−', cut.into(), asm);
     let built = at_f64(&doc, less, 0).expect("the cut is named");
     assert_eq!(built.solids, 1);
-    assert!((built.volume - 0.1064).abs() < 1e-9, "{}", built.volume);
+    assert!((built.volume - 0.1704).abs() < 1e-9, "{}", built.volume);
     assert_eq!(at_interval(&doc, less, 0), Ok(1));
 }

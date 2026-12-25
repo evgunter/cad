@@ -6286,6 +6286,7 @@ mod tests {
         assert!(
             senses_at(RecipeNodeId::new(0, 9), &naming, other, &keys, &a, &b)
                 .unwrap()
+                .0
                 .is_empty()
         );
     }
