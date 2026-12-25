@@ -21,7 +21,9 @@ four operations, at each ε:
 | 1e6 | builds, apart | builds, apart | refuses |
 
 The refusal is `FallbackExtentUnsupported`, "tangent or near-tangent
-carriers and no crossing layer saw an event". At 3 ε that is right: the gap
+carriers and no crossing layer saw an event", or, from 30 ε at the two
+finer ε, `GermSectionUnbuilt`: the section's search runs out of its 200,000
+cells. At 3 ε that is right: the gap
 is in the band. From 30 ε the two are clear, and at 1.37e-12 they still
 refuse 1.4 µm apart. At 1 ε the pose is on the band's edge, and which side it
 reads is rounding (at 45° it builds at 1e-6).

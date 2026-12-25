@@ -197,8 +197,19 @@ fn builds_what_is_there_or_refuses_by_name(off: &[f64]) {
             (Ok(meet), Ok(BooleanResult::Body(less))) => (meet, less),
             (Err(a), Err(b)) => {
                 for e in [a, b] {
+                    // Either no crossing layer saw an event, or the
+                    // section's search ran out of the cells it may read.
                     assert!(
-                        matches!(e, BooleanError::FallbackExtentUnsupported { .. }),
+                        matches!(
+                            e,
+                            BooleanError::FallbackExtentUnsupported { .. }
+                                | BooleanError::GermSectionUnbuilt {
+                                    why: topo::SectionUnbuilt::Refused(
+                                        geom_brep::SectionError::Spent(_)
+                                    ),
+                                    ..
+                                }
+                        ),
                         "{what}: {e:?}"
                     );
                 }
