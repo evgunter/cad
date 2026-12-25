@@ -6500,9 +6500,22 @@ pub struct ReadEvaluation<T: topo::AtRestPolicy + Decide>(
     /// Its nodes those asked for and what they read; its order the
     /// document's.
     Evaluation<T>,
+    /// What the runs before it left that it was not asked for
+    /// ([`Self::remembering`]).
+    Option<Arc<underway::Unreached<T>>>,
 );
 
 impl<T: topo::AtRestPolicy + Decide> ReadEvaluation<T> {
+    /// **This run, which as a memo holds what `before` does beside its
+    /// own**: the next run may ask for nodes this one was not asked for
+    /// and an earlier one was. No reader sees them.
+    pub(crate) fn remembering(mut self, before: &dyn PriorRun<T>) -> Self {
+        self.1 = (before.left())
+            .unreached_by(&self.0.nodes, &self.0.parts)
+            .map(Arc::new);
+        self
+    }
+
     /// [`Evaluation::stand`].
     ///
     /// # Errors
@@ -6650,7 +6663,7 @@ where
         prior: Prior::run(left.as_ref()),
         ..Request::default()
     };
-    evaluate_at_descent(doc, request, cancel, opts, tol).map(ReadEvaluation)
+    evaluate_at_descent(doc, request, cancel, opts, tol).map(|ev| ReadEvaluation(ev, None))
 }
 
 /// **Whether an `f64` lane over the nominal takes the first pass's
