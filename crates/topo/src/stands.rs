@@ -907,9 +907,13 @@ mod rung_three_rows {
             geom_core::Size::fixture(0.2),
             Vec3::new(1.0, 0.0, 0.0),
         );
-        let spec = geom_brep::EdgeCurveSpec::arc_of_circle(circle, 0.0, core::f64::consts::TAU)
-            .unwrap()
-            .at_rest_in_chart(chart, false);
+        let spec = geom_brep::EdgeCurveSpec::arc_of_circle(
+            geom_brep::StatedCurve::new(circle),
+            0.0,
+            core::f64::consts::TAU,
+        )
+        .unwrap()
+        .at_rest_in_chart(chart, false);
         body.set_edge_curve(planted.edge, spec, tol).unwrap();
         // The planted disc's loop winds clockwise about the host's
         // normal; its sense turned, it winds counter-clockwise about its

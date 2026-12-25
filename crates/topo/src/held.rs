@@ -124,6 +124,14 @@ impl<T: Decide> Held<T> {
         self.at
     }
 
+    /// The point on the value channel, its premise kept.
+    pub(crate) fn value(self) -> Held<T::Value> {
+        Held {
+            at: self.at.map(T::without_tangent),
+            premise: self.premise,
+        }
+    }
+
     /// **The premise, checked where debug assertions are on**: the point's
     /// implicit residual against `surface`
     /// ([`geom_brep::implicit_residual`]), classified at `band` outside the

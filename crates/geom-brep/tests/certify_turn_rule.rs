@@ -69,7 +69,7 @@ impl Steep {
                 pair: self.pair,
                 selector: geom_brep::CurveSelector::Witness(e.eval(0.5 * (t0 + t1))),
             },
-            carrier: e.clone(),
+            carrier: geom_brep::StatedCurve::new(e.clone()),
             param_start: t0,
             param_end: t1,
         };
@@ -211,7 +211,9 @@ fn certification_agrees_with_the_old_winding_check() {
         Vec3::new(1.0, 0.0, 0.0),
     );
     let certify_circle = |(t0, t1): (f64, f64)| {
-        let spec = EdgeCurveSpec::arc_of_circle(circle.clone(), t0, t1).unwrap();
+        let spec =
+            EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(circle.clone()), t0, t1)
+                .unwrap();
         let (start, end) = (spec.carrier.eval(t0), spec.carrier.eval(t1));
         EdgeCurve::certify(
             spec,
@@ -305,7 +307,9 @@ fn the_stored_turn_is_the_edges_own_interval() {
         geom_core::Size::fixture(1.0),
         Vec3::new(1.0, 0.0, 0.0),
     );
-    let whole = EdgeCurveSpec::arc_of_circle(circle.clone(), 0.3, 0.3 + TAU).unwrap();
+    let whole =
+        EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(circle.clone()), 0.3, 0.3 + TAU)
+            .unwrap();
     let edges = [
         fixture.certify(0.2, 0.2 + HALF_PI, band).unwrap(),
         EdgeCurve::certify(
@@ -386,7 +390,9 @@ fn the_certified_readers_agree_with_the_reads_they_retired() {
         Vec3::new(1.0, 0.0, 0.0),
     );
     let certify = |(t0, t1): (f64, f64)| {
-        let spec = EdgeCurveSpec::arc_of_circle(circle.clone(), t0, t1).unwrap();
+        let spec =
+            EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(circle.clone()), t0, t1)
+                .unwrap();
         let (start, end) = (spec.carrier.eval(t0), spec.carrier.eval(t1));
         EdgeCurve::certify(
             spec,

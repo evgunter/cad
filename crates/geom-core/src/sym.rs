@@ -6008,9 +6008,13 @@ impl<T: Real> Real for Sym<T> {
         by: [Self; 3],
         apex: [Self; 3],
         k: [Self; 3],
-        half_angle: Self,
+        slope: Self,
     ) -> crate::ConeFoot<Self> {
-        Self::posed_cone_foot(at, by, apex, k, half_angle)
+        Self::posed_cone_foot(at, by, apex, k, slope)
+    }
+
+    fn slope_sin_cos(self) -> (Self, Self) {
+        self.posed_slope_sin_cos()
     }
 
     fn sphere_offset(at: [Self; 3], o: [Self; 3], r: Self) -> Self {
