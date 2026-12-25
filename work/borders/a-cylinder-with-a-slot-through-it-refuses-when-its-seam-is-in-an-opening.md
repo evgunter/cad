@@ -2,10 +2,12 @@
 id: a-cylinder-with-a-slot-through-it-refuses-when-its-seam-is-in-an-opening
 kind: issue
 title: A cylinder or a pipe with a slot cut straight through it refuses when its seam falls in one of the openings
-status: open
+status: closed
 priority: P0
 cost: M
 opened: 2026-12-25
+closed: 2026-12-25
+pr: 11206
 ---
 
 ## What a user meets
@@ -90,3 +92,7 @@ At `f64`, main `dd5bc9d18e`, from Rust: a ball of radius 1 (a half disc revolved
 ∩ and ∪ refuse with `RingHomingAmbiguous`. With the tube through the ball's centre they build, and with it
 0.3 off the plane of the seam. The tube lies in the seam's plane where it refuses, so the seam falls in
 an opening. That this is one fault with the cylinder's is inferred from the refusal and the seam.
+
+## Done
+
+PR 11206. Rows: `crates/sweep/tests/a_wall_drilled_through_its_seam.rs`.

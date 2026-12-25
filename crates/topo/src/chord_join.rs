@@ -127,6 +127,7 @@ use crate::loop_winding::wall::{NoClosedForm, WallClosing, unrolled};
 use crate::ring_path::RingPathRead;
 use geom::Conic;
 use geom_brep::{EdgeCurveSpec, StatedCurve};
+use geom_core::decision::Escalation;
 use geom_core::ladder::{Aborts, Refusal};
 use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
 use geom_core::{
@@ -4559,7 +4560,7 @@ impl<T: Decide> IslandReading<T> {
         body: &Body<T>,
         face: FaceKey,
         (carrier, arcs, arrives_on): (Carrier<T>, std::sync::Arc<[LoopArc<T>]>, usize),
-        (q, travel): (Point3<T>, Vec3<T>),
+        (q, travel): Arrival<T>,
         band: Band,
     ) -> Result<Result<Self, Indeterminate>, JoinError> {
         let view = body.face(face).ok_or_else(|| corrupt_face(face))?;
@@ -4619,14 +4620,14 @@ impl<T: Decide> IslandReading<T> {
         Self::arriving(body, face, (carrier, arcs.into(), on), at, band)
     }
 
-    /// The point of `he`'s edge at `share` of its span, its midpoint for
+    /// The point of `he`'s edge at `share` hundredths of its span, its midpoint for
     /// `None`, and the loop's direction of travel there; `None` for an edge
     /// with no certified curve.
     fn along(
         body: &Body<T>,
         he: HalfEdgeKey,
-        share: Option<f64>,
-    ) -> Result<Option<(Point3<T>, Vec3<T>)>, JoinError> {
+        share: Option<u32>,
+    ) -> Result<Option<Arrival<T>>, JoinError> {
         let h = body.get_half_edge(he).ok_or_else(|| corrupt_he(he))?;
         let edge = body.linked_edge(h.edge, EntityId::HalfEdge(he), "edge");
         let Some(curve) = edge.certified() else {
@@ -4641,7 +4642,7 @@ impl<T: Decide> IslandReading<T> {
         let (t, q) = match share {
             None => (geom::mid_param(t0, t1), curve.carrier().mid_point(t0, t1)),
             Some(share) => {
-                let t = t0 + (t1 - t0) * T::from_f64(share);
+                let t = T::station(t0, t1, share, 100_u32);
                 (t, curve.carrier().eval(t))
             }
         };
@@ -4832,12 +4833,13 @@ impl<T: Decide> IslandReading<T> {
 }
 
 /// **Where on an edge a path arrives when its midpoint says nothing**, as
-/// shares of the edge's span. A drawn hole is symmetric: from the middle of
+/// hundredths of the edge's span. A drawn hole is symmetric: from the middle of
 /// the opening across the axis, every path to the midpoint of a round hole's
 /// half grazes the hole's top or runs through its corners. These points lie on
 /// no symmetry of an edge, and neither is the other's mirror. Which they are
 /// changes no answer ([`paths_rung`]'s premise).
-const OFF_THE_MIDDLE: [f64; 2] = [0.3, 0.63];
+// work-bound: construction — where these places decide nothing, paths that turn on the way are asked, and then no side is said
+const OFF_THE_MIDDLE: [u32; 2] = [30, 63];
 
 /// The paths offered between two points ([`Carrier::paths`], or a
 /// detour's [`Carrier::detours`]), read by `read` as one rung of a
@@ -4945,6 +4947,7 @@ impl PathRefusal {
 
 /// One edge of a loop, as the loop runs it.
 struct Leg<T: Real> {
+    edge: EdgeKey,
     carrier: geom_brep::StatedCurve<T>,
     params: (T, T),
     forward: bool,
@@ -4965,52 +4968,54 @@ impl<T: Decide> Leg<T> {
     /// that is read here (**`RingPathRead::OneCurve`**). Two carriers of one
     /// statement are one curve; two lines are read at `other`'s ends, and two
     /// conics by [`geom::Conic::pairing_gap`].
-    fn along(&self, other: &Self, band: Band) -> Option<(T, T)> {
-        let signed = |run: T| if other.forward { run } else { -run };
-        let (t0, t1) = other.params;
-        let (gap, run) = match (self.carrier.curve(), other.carrier.curve()) {
-            (geom::Curve3::Line(line), geom::Curve3::Line(_)) => {
-                let (a, b) = other.ends();
-                let gap = line.distance(a).max(line.distance(b));
-                (gap, (b - a).dot(line.dir.get()))
-            }
-            (one, two) => match (one.conic(), two.conic()) {
-                (Some(c), Some(d)) => {
-                    let gap = if self.carrier.states_as(&other.carrier) {
-                        T::zero()
-                    } else {
-                        c.pairing_gap(d)
-                    };
-                    let turn = c.axis().dot(d.axis());
-                    let way = turn.select_le_zero(-T::one(), T::one());
-                    (gap, signed((t1 - t0) * way) * c.speed_hi())
-                }
-                _ => {
-                    let named = |t| self.carrier.param_of(&other.carrier, t);
-                    let (a, b) = (named(t0)?, named(t1)?);
-                    let (s0, s1) = self.params;
-                    let arc = geom_brep::extent::edge_arc_sup(one, s0, s1).length();
-                    (T::zero(), signed(b - a) * arc / (s1 - s0).abs())
-                }
-            },
+    fn along(&self, other: &Self, band: Band) -> Result<Option<(T, T)>, Indeterminate> {
+        let read = self.gap_and_run(other);
+        let Some((gap, run)) = read else {
+            return Ok(None);
         };
-        let apart = decide(RingPathRead::OneCurve, Margin::of(gap), band);
-        (apart != Ok(Sign::Positive)).then_some((gap, run))
+        let apart =
+            decide(RingPathRead::OneCurve, Margin::of(gap), band).map_err(Escalation::erased)?;
+        Ok((apart != Sign::Positive).then_some((gap, run)))
     }
 
-    /// Whether `p` is decided to stand farther than `width` from the leg
-    /// (**`RingPathRead::ClearOfThePiece`**), its distance read from below
-    /// ([`crate::cover::arc_nearest`]).
-    fn clear_of(&self, p: Point3<T>, width: T, band: Band) -> bool {
-        crate::cover::arc_nearest(self.carrier.curve(), self.params, p).is_some_and(|near| {
-            let clear = Margin::of(near - width);
-            decide(RingPathRead::ClearOfThePiece, clear, band) == Ok(Sign::Positive)
-        })
+    /// [`Self::along`]'s two lengths; `None` for a pair of kinds it does not
+    /// read as one curve.
+    fn gap_and_run(&self, other: &Self) -> Option<(T, T)> {
+        let signed = |run: T| if other.forward { run } else { -run };
+        let (t0, t1) = other.params;
+        let (one, two) = (self.carrier.curve(), other.carrier.curve());
+        if let (Some(line), Some(_)) = (one.as_line(), two.as_line()) {
+            let (a, b) = other.ends();
+            let gap = line.distance(a).max(line.distance(b));
+            return Some((gap, (b - a).dot(line.dir.get())));
+        }
+        if let (Some(c), Some(d)) = (one.conic(), two.conic()) {
+            let gap = if self.carrier.states_as(&other.carrier) {
+                T::zero()
+            } else {
+                c.pairing_gap(d)
+            };
+            let turn = c.axis().dot(d.axis());
+            let way = turn.select_le_zero(-T::one(), T::one());
+            return Some((gap, signed((t1 - t0) * way) * c.speed_hi()));
+        }
+        let named = |t| self.carrier.param_of(&other.carrier, t);
+        let (a, b) = (named(t0)?, named(t1)?);
+        let (s0, s1) = self.params;
+        let arc = geom_brep::extent::edge_arc_sup(one, s0, s1).length();
+        Some((T::zero(), signed(b - a) * arc / (s1 - s0).abs()))
+    }
+
+    /// How near the leg comes to `p`, from below; `None` where its arc has no
+    /// cover.
+    fn nearest(&self, p: Point3<T>) -> Option<T> {
+        // cover-reader: refuses — a looser cover comes nearer, so a ring clear of a piece of no width is not read as clear, and no side is said
+        crate::cover::arc_nearest(self.carrier.curve(), self.params, p)
     }
 }
 
-/// **A face whose outer loop runs back along itself**: its edges fall into
-/// curves along each of which the loop runs as far one way as the other. A
+/// **A face's outer loop, read for its width.** A loop is thin where its edges
+/// fall into curves along each of which it runs as far one way as the other. A
 /// chord minted on a copy of the edge beside it walls off such a piece, and
 /// so does one a hair from that edge, since the null edges at its ends have no
 /// length.
@@ -5019,81 +5024,142 @@ impl<T: Decide> Leg<T> {
 /// has one, its seam up and back. An edge the face has on both sides, clear of
 /// the others by more than the loop is wide, tells: a disc about its middle is
 /// the face's but for the edge, so the face is not what lies between.
-struct Thin<T: Real> {
-    legs: Vec<Leg<T>>,
-    /// How far any point of the loop's region can lie from its edges, where
-    /// the region is the one between them: how far apart the edges on one
-    /// curve lie, and what is left of the runs along it.
-    width: T,
-}
+struct LoopLegs<T: Real>(Vec<Leg<T>>);
 
-impl<T: Decide> Thin<T> {
-    /// `face`'s outer loop, where it is thin (**`RingPathRead::RunsBack`**:
-    /// its width is not decided past the band) and no edge it runs over twice
-    /// stands clear of the others; `None` for any other loop, and for one with
-    /// no edge that has a length.
-    fn of(body: &Body<T>, face: FaceKey, band: Band) -> Result<Option<Self>, JoinError> {
-        let mut legs: Vec<Leg<T>> = Vec::new();
-        let mut edges: Vec<EdgeKey> = Vec::new();
-        // The first leg along each curve, the farthest another lies from it,
-        // and the runs along it.
-        let mut curves: Vec<(usize, T, T)> = Vec::new();
-        for he in outer_cycle(body, face)?.unwrap_or_default() {
+impl<T: Decide> LoopLegs<T> {
+    /// The edges of `face`'s outer loop that have a length.
+    fn of(body: &Body<T>, face: FaceKey) -> Result<Self, JoinError> {
+        let cycle = outer_cycle(body, face)?.unwrap_or_default();
+        let legs = cycle.into_iter().map(|he| {
             let edge = body.get_half_edge(he).ok_or_else(|| corrupt_he(he))?.edge;
             let data = body.linked_edge(edge, EntityId::HalfEdge(he), "edge");
-            let Some(curve) = data.certified() else {
-                continue;
-            };
-            let leg = Leg {
+            Ok(data.certified().map(|curve| Leg {
+                edge,
                 carrier: curve.stored_carrier().clone(),
                 params: curve.params(),
                 forward: he == data.record().he_plus,
-            };
-            let place = curves.iter_mut().find_map(|curve| {
-                let on = legs[curve.0].along(&leg, band)?;
-                Some((curve, on))
-            });
+            }))
+        });
+        let legs = legs.filter_map(Result::transpose);
+        Ok(Self(legs.collect::<Result<_, JoinError>>()?))
+    }
+
+    /// **How far a point of the face can lie from its edges, where the face is
+    /// the piece between them**: how far apart the edges on one curve lie, and
+    /// what is left of the runs along it. `None` where the loop is not thin
+    /// (**`RingPathRead::RunsBack`**: that width is past the band), or an edge
+    /// on both sides of the face says it is not that piece
+    /// (**`RingPathRead::ClearOfThePiece`**).
+    fn sliver_width(&self, band: Band) -> Result<Option<T>, Indeterminate> {
+        // The first leg along each curve, the farthest another lies from it,
+        // and the runs along it.
+        let mut curves: Vec<(&Leg<T>, T, T)> = Vec::new();
+        for leg in &self.0 {
+            let mut place = None;
+            for (at, &(first, ..)) in curves.iter().enumerate() {
+                // question-mark: which — the curve that this edge runs along is the first that holds it, and one in band may be it
+                if let Some(on) = first.along(leg, band)? {
+                    place = Some((at, on));
+                    break;
+                }
+            }
             match place {
-                Some((curve, (gap, run))) => {
+                Some((at, (gap, run))) => {
+                    let curve = &mut curves[at];
                     curve.1 = curve.1.max(gap);
                     curve.2 = curve.2 + run;
                 }
                 None => {
-                    let Some((gap, run)) = leg.along(&leg, band) else {
+                    let Some((gap, run)) = leg.gap_and_run(leg) else {
                         return Ok(None);
                     };
-                    curves.push((legs.len(), gap, run));
+                    curves.push((leg, gap, run));
                 }
             }
-            legs.push(leg);
-            edges.push(edge);
         }
-        if legs.is_empty() {
+        if curves.is_empty() {
             return Ok(None);
         }
         let width = curves
             .iter()
             .fold(T::zero(), |width, &(_, gap, run)| width + gap + run.abs());
-        if decide(RingPathRead::RunsBack, Margin::of(width), band) == Ok(Sign::Positive) {
+        let wide =
+            decide(RingPathRead::RunsBack, Margin::of(width), band).map_err(Escalation::erased)?;
+        if wide == Sign::Positive {
             return Ok(None);
         }
-        let on_both_sides = edges.iter().zip(&legs).any(|(&edge, leg)| {
+        let twice = self.0.iter().enumerate().filter(|&(i, leg)| {
+            let again = |other: &Leg<T>| other.edge == leg.edge;
+            self.0[..i].iter().any(again)
+        });
+        let round = twice.filter_map(|(_, leg)| {
             let (t0, t1) = leg.params;
             let middle = leg.carrier.curve().mid_point(t0, t1);
-            let others = || edges.iter().zip(&legs).filter(|&(&other, _)| other != edge);
-            edges.iter().filter(|&&other| other == edge).count() == 2
-                && others().all(|(_, other)| other.clear_of(middle, width, band))
+            Self::nearest(self.0.iter().filter(|other| other.edge != leg.edge), middle)
         });
-        Ok((!on_both_sides).then_some(Self { legs, width }))
+        Ok(match round.reduce(Real::max) {
+            Some(clear) if Self::clear(clear, width, band)? == Sign::Positive => None,
+            _ => Some(width),
+        })
     }
 
-    /// Whether `p` is decided to stand farther from every edge than the loop
-    /// is wide.
-    fn clear_of(&self, p: Point3<T>, band: Band) -> bool {
-        self.legs
-            .iter()
-            .all(|leg| leg.clear_of(p, self.width, band))
+    /// How near `legs` come to `p`, from below; `None` for no leg, and where
+    /// one is not read.
+    fn nearest<'a>(legs: impl Iterator<Item = &'a Leg<T>>, p: Point3<T>) -> Option<T>
+    where
+        T: 'a,
+    {
+        let near: Option<Vec<T>> = legs.map(|leg| leg.nearest(p)).collect();
+        near?.into_iter().reduce(Real::min)
     }
+
+    /// Whether `near` is past `width` (**`RingPathRead::ClearOfThePiece`**).
+    fn clear(near: T, width: T, band: Band) -> Result<Sign, Indeterminate> {
+        decide(
+            RingPathRead::ClearOfThePiece,
+            Margin::of(near - width),
+            band,
+        )
+        .map_err(Escalation::erased)
+    }
+
+    /// **[`Sign::Positive`] where this loop is a piece of no width that a ring
+    /// through `points` is clear of**, and `rest`, the face that was left, is
+    /// not thin too; `None` where nothing is said.
+    fn holds_no_ring(
+        &self,
+        rest: &Self,
+        points: &[Point3<T>],
+        band: Band,
+    ) -> Result<Option<Sign>, Indeterminate> {
+        let Some(width) = self.sliver_width(band)? else {
+            return Ok(None);
+        };
+        if rest.sliver_width(band)?.is_some() {
+            return Ok(None);
+        }
+        let near = points
+            .iter()
+            .filter_map(|&p| Self::nearest(self.0.iter(), p));
+        let Some(near) = near.reduce(Real::max) else {
+            return Ok(None);
+        };
+        let clear = Self::clear(near, width, band)?;
+        Ok((clear == Sign::Positive).then_some(clear))
+    }
+}
+
+/// A point of an edge that a path arrives at, and the loop's direction of
+/// travel there.
+type Arrival<T> = (Point3<T>, Vec3<T>);
+
+/// The two ways [`path_ring_side`] reads a ring's side, in the order they are
+/// asked.
+enum SideReading {
+    /// The new piece has no width ([`LoopLegs::holds_no_ring`]).
+    Width,
+    /// The paths to its edges ([`side_by_paths`]).
+    Paths,
 }
 
 /// [`ring_side`] on a cylinder, a sphere, a cone, a torus or a spline
@@ -5112,7 +5178,7 @@ impl<T: Decide> Thin<T> {
 /// lie on `newf`'s, as a hole's half does whose wall seam runs through the
 /// hole, and then no point of it is outside.
 ///
-/// **A piece of no width holds no ring** ([`Thin`]), and is asked for first:
+/// **A piece of no width holds no ring** ([`LoopLegs`]), and is asked for first:
 /// every path to one of its edges arrives on the edge beside it too, and says
 /// nothing. A tool's side on a wall's seam walls one off, or a hair from it. A
 /// ring farther from its edges than it is wide is on `oldf`, where `oldf` is not
@@ -5145,22 +5211,57 @@ fn path_ring_side<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<RingSide, JoinError> {
     let points = loop_points(body, ring)?;
-    if let Some(piece) = Thin::of(body, newf, band)?
-        && Thin::of(body, oldf, band)?.is_none()
-        && points.iter().any(|&p| piece.clear_of(p, band))
-    {
-        return Ok(RingSide::Out);
+    let [new, old] = [LoopLegs::of(body, newf)?, LoopLegs::of(body, oldf)?];
+    // any-climb: pin — a_width_in_band_hands_the_side_to_the_paths
+    let side = climb(
+        Answering::Any,
+        [SideReading::Width, SideReading::Paths],
+        |reading| {
+            let read = match reading {
+                SideReading::Width => new
+                    .holds_no_ring(&old, &points, band)
+                    .map_err(PathRefusal::Band),
+                SideReading::Paths => match side_by_paths(body, newf, &points, band) {
+                    Ok(read) => read,
+                    Err(fault) => return Rung::Aborts(Err(fault)),
+                },
+            };
+            Rung::of_option(read.map(|side| side.map(Ok)), PathRefusal::rung)
+        },
+    )
+    .into_reading();
+    match side.map(Option::transpose) {
+        Ok(side) => Ok(match side? {
+            Some(Sign::Negative) => RingSide::In,
+            Some(_) => RingSide::Out,
+            None => RingSide::Undecided,
+        }),
+        Err(refusal) => Err(refusal.at(newf)),
     }
+}
+
+/// **A ring's side by the paths from its `points` to `newf`'s edges**
+/// ([`path_ring_side`]): [`Sign::Negative`] for inside.
+///
+/// # Errors
+///
+/// [`IslandReading::of_each_edge`]'s; the inner refusal is the ladder's.
+fn side_by_paths<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    newf: FaceKey,
+    points: &[Point3<T>],
+    band: Band,
+) -> Result<Result<Option<Sign>, PathRefusal>, JoinError> {
     let islands = IslandReading::of_each_edge(body, newf, band)?;
     let run = body.get_face(newf).ok_or_else(|| corrupt_face(newf))?.outer;
     let guides = edge_midpoints(body, &loop_edges(body, run)?)?;
     let rung = |reading| Rung::of_option(reading, PathRefusal::rung);
     let plain = islands.iter().map(|island| (island, false));
     let round = islands.iter().map(|island| (island, true));
-    let side = climb_paths(plain.chain(round), |(island, detours)| {
+    Ok(climb_paths(plain.chain(round), |(island, detours)| {
         let island = match island {
             Ok(island) => island,
-            Err(diag) if detours => return PathRefusal::Band(diag.clone()).rung(),
+            Err(diag) if detours => return PathRefusal::Band(*diag).rung(),
             Err(_) => return Rung::Passes,
         };
         let read = |paths| paths_rung(paths, |path| island.read(path, band));
@@ -5177,13 +5278,7 @@ fn path_ring_side<T: geom_brep::ScalarLanes>(
                 .map(|&p| island.carrier.paths((p, island.q), band));
             climb_paths(straight, read)
         })
-    });
-    match side {
-        Ok(Some(Sign::Negative)) => Ok(RingSide::In),
-        Ok(Some(_)) => Ok(RingSide::Out),
-        Ok(None) => Ok(RingSide::Undecided),
-        Err(refusal) => Err(refusal.at(newf)),
-    }
+    }))
 }
 
 /// **The chord of a section segment that is an edge of this solid**

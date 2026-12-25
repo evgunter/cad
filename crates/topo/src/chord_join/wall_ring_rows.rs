@@ -696,8 +696,61 @@ fn a_spline_bounded_wall_island_decides_its_bystanders() {
     assert_eq!(moved, [true, true, false, false], "each bystander's face");
 }
 
+/// **A width read in the escalation band leaves the side to the paths**: an
+/// island with two feet whose soles differ in height by an in-band hair, so
+/// whether they run along one circle is not decided. *Breaks if* a ladder
+/// stops at its first undecided reading.
+#[test]
+fn a_width_in_band_hands_the_side_to_the_paths() {
+    let mut body = Body::<f64>::new();
+    let frame = CylFrame::canonical(1.0);
+    let face = cyl_wall_sheet(&mut body, frame, (0.2, 1.4), (0.0, 1.0), tol());
+    let cyl = body.get_face(face).unwrap().surface;
+    let hair = (band().zero() * band().escalate()).sqrt();
+    let island = ring_at(&mut body, face, at(0.5, 0.7), &[]);
+    let corners = [
+        (0.5, 0.3),
+        (0.6, 0.3),
+        (0.6, 0.5),
+        (0.9, 0.5),
+        (0.9, 0.3 + hair),
+        (1.0, 0.3 + hair),
+        (1.0, 0.7),
+    ];
+    let (mut site, mut from, mut first) = (MevSite::Lone { r#loop: island }, (0.5, 0.7), None);
+    for to in corners {
+        let made = if from.0 == to.0 {
+            body.mev_line(site, at(to.0, to.1), tol()).unwrap()
+        } else {
+            let rim = rim_arc(&mut body, cyl, to.1, (from.0, to.0));
+            body.mev(site, at(to.0, to.1), rim, tol()).unwrap()
+        };
+        first.get_or_insert(made.he_plus);
+        let he = made.he_minus;
+        (site, from) = (MevSite::Fan { he1: he, he2: he }, to);
+    }
+    let MevSite::Fan { he1: last, .. } = site else {
+        panic!("the walk made edges");
+    };
+    let site = MefSite::Chords {
+        he1: first.unwrap(),
+        he2: last,
+    };
+    let lid = rim_arc(&mut body, cyl, 0.7, (0.5, 1.0));
+    let run = body
+        .mef(site, lid, FaceSurface::Inherit, tol())
+        .unwrap()
+        .face;
+    let legs = LoopLegs::of(&body, run).unwrap();
+    assert!(legs.sliver_width(band()).is_err(), "the feet are in band");
+    for (u, v, want) in [(0.55, 0.42, RingSide::In), (0.75, 0.4, RingSide::Out)] {
+        let ring = ring_at(&mut body, face, at(u, v), &[]);
+        assert_eq!(wall_side(&body, (face, run), ring).unwrap(), want);
+    }
+}
+
 /// **A piece whose edges run back along one another holds no ring**
-/// ([`Thin`]): a strut up a ruling, and a chord straight back down it. A ring
+/// ([`LoopLegs`]): a strut up a ruling, and a chord straight back down it. A ring
 /// clear of it stays, and one on it is not decided. Where the piece that was
 /// left is as thin, either may be the sliver, and nothing is said. *Breaks if*
 /// it is asked by a path to its edges: each lies on the other.

@@ -2,10 +2,12 @@
 id: a-revolved-pipe-with-a-round-cross-hole-on-its-seam-refuses-undecided
 kind: issue
 title: A revolved pipe refuses a round hole through both walls along its sketch plane: where a section runs across a face is undecided
-status: open
+status: closed
 priority: P0
 cost: M
 opened: 2026-12-25
+closed: 2026-12-25
+pr: 11206
 ---
 
 ## What a user meets
@@ -46,3 +48,7 @@ corner of it, and a path has to arrive off the middles too (PR 11206).
 
 The pipe builds at every radius of the table, with one volume wherever the
 seam stands, in each member order.
+
+## Done
+
+PR 11206. Rows: `crates/sweep/tests/a_wall_drilled_through_its_seam.rs`.
