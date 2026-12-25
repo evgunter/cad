@@ -5,7 +5,9 @@ should a profile that is part straight and part curved.
 
 ## Order
 
-Units 1 to 4 share no output, so they start together.
+Units 1 and 2 are on main (PRs 10667, 10694), and so are 3's walls
+(PR 10577). `wrap`, 3's other half, is on `loftmatch/wrap`; 4 is PR 10888;
+5 is on `loftmatch/match-row`.
 
 1. `a-loft-between-a-rectangle-and-a-circle-refuses` (P0, H). The match
    as a required field, with `in_order` and `struts`.

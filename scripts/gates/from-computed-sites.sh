@@ -280,6 +280,7 @@ FROM_PLACE_STEPS=(
   crates/geom-brep/src/pair_section/ruling.rs:half_width
   crates/geom-brep/src/pcurve_cache/spline_incidence.rs:read_about
   crates/geom-brep/src/pcurve_cache/spline_incidence.rs:split_at
+  crates/sweep/src/blend/reach.rs:box_corner
   crates/topo/src/chart_region.rs:witness_place
   crates/topo/src/cover.rs:whole
   crates/topo/src/pcurves_rings.rs:window_half
@@ -294,7 +295,7 @@ FROM_COMPUTED_FOUND_STEPS=(
   crates/geom-brep/src/carrier_image.rs:point
   crates/geom-brep/src/dihedral_side.rs:at_place
   crates/topo/src/spline_trim.rs:refined
-  crates/topo/src/spline_trim/side.rs:at_place
+  crates/topo/src/spline_trim/side.rs:at_a_searched_point
   crates/topo/src/ring_path/spline_wall.rs:at_place
 )
 

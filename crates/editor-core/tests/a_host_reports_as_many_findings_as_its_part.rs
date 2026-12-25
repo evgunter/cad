@@ -78,6 +78,7 @@ fn block(
         Node::Extrude {
             profile: profile.into(),
             distance: len(height),
+            slide: editor_core::straight(),
         },
     );
     let (doc, copy) = put(doc, fixture::stood(body));

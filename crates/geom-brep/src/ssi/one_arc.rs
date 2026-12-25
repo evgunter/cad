@@ -130,13 +130,6 @@ pub(crate) const EXIT_DEPTH: usize = 40;
 /// ([`super::four`]) reads it on neither piece, and stops.
 pub(crate) const EXIT_CUT: f64 = 0.5 - 1.0 / 128.0;
 
-/// How wide across an edge the strip is that an edge piece's derivative
-/// is read over, as a fraction of the piece's length. A choice: small
-/// enough that the derivative's variation across the strip stays below
-/// the slack a band-thin `φ` along the edge leaves, and the strip is
-/// never under two ulps of the edge's coordinate.
-pub(crate) const EXIT_STRIP: f64 = 1.0 / 1_073_741_824.0;
-
 /// **The pieces one box's one-arc proof may read**, across all of its
 /// edge or face walks, in either lane (ℝ³ here, ℝ⁴ in [`super::four`]):
 /// one wall they share. It is not [`geom_core::bisect::PIECE_BUDGET`],
@@ -281,18 +274,7 @@ fn edge_runs<'p, T: CertifiedBounds>(
     let sign_at = |s: f64| sign(phi_over(boxes, partner, piece(s, s)));
     let mut out = Vec::new();
     let walked = bisect_within([(a, b, 0)], pieces, |(s, t, depth)| {
-        // The derivative over a strip across the edge: of positive width,
-        // since a net is cut only to a rectangle that has one and a strip
-        // of none would read the whole span cell's, and thin beside the
-        // piece, since the derivative along the edge varies across it and
-        // a wide strip would read that variation into the slope.
-        let w = (t - s) * EXIT_STRIP;
-        let across = ((c - w).min(c.next_down()), (c + w).max(c.next_up()));
-        let (r0, r1, r2, r3) = if along_u {
-            (s, t, across.0, across.1)
-        } else {
-            (across.0, across.1, s, t)
-        };
+        let (r0, r1, r2, r3) = piece(s, t);
         let slope = partner.partial(boxes, UvWindow::new(r0, r1, r2, r3), along_u);
         // `[m − h, m + h]` holds `[s, t]`: `h` is the larger half,
         // rounded up.

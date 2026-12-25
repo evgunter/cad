@@ -710,7 +710,7 @@ test_utils::f6_variants! {
     /// an arm added to the enum stops this compiling until it is here.
     const NODE_ERROR_KIND: NodeErrorKind = [
         Expr, Profile, RepeatedProfile, ProfileReplay, ProfileLaneReplay, Trace, Extrude, Revolve, Tube, Split, ContactCarry, Blend,
-        Boolean, Transform, Mirror, Motion, Skin, Loft, PathSweep, MissingInput, UnresolvedRead, AxisPiece, SelectResolve,
+        Boolean, Transform, Mirror, Motion, Skin, Loft, PathSweep, MissingInput, UnresolvedRead, AxisPiece, LoftStrut, SelectResolve,
         ToleranceConflict, ParamBox, Seed, RecordRefused, RecordMispaired, WrongOperand, EmptyOperand,
         NotFinished, PastSessionBox, UnfinishedLeaf, MemberOutOfRange, MemberRefused, TwoBinders,
         YieldsNothing,
@@ -733,6 +733,7 @@ mod kernel {
     use profile::ProfileError;
     use sweep::ExtrudeError;
     use sweep::LoftError;
+    use sweep::MatchError;
     use sweep::ProfileRefusal;
     use sweep::RevolveError;
     use sweep::SegmentError;
@@ -783,9 +784,17 @@ mod kernel {
     }
 
     test_utils::f6_variants! {
+        /// `MatchError`'s arms, for the `Skin/Match/` rows.
+        pub(super) const MATCH_ERROR: MatchError = [
+            LoopCounts, VertexCounts, VertexWithoutStrut, EndCount, NoSuchLoop, NoSuchEnd,
+            EndNotWithin, EndUndecided, StrutTwice, WallsUndecided, EndsUndecided, StrutsCross,
+        ];
+    }
+
+    test_utils::f6_variants! {
         /// `SkinError`'s arms, for the `Skin/` rows.
         pub(super) const SKIN_ERROR: SkinError = [
-            TooFewSections, SectionShapeMismatch, PlacementCount, NotCompatible, Section, Profile, DomainNotUnit,
+            TooFewSections, Match, StrutsShareASlab, CornerRimDegree, PlacementCount, NotCompatible, Section, Profile, DomainNotUnit,
             NoParameterStep, BadDegree, PathTangentVanishes,
             PathStationsCoincide, PathFoldsBack, PathRollAlongTangent, PathUndecided,
             StationNotFinite, Band,
@@ -814,7 +823,7 @@ mod kernel {
             SectionRim, SectionNotFinite, PlacementNotFinite, ReversedStacking, DegenerateStacking,
             PinnedCorner, CornerEscalated, JointEscalated, SectionsTouch,
             ClearanceUndecided, ClearanceFault, FarSectionNotForward, FarStackingEscalated,
-            StackingEscalated, NotFinished,
+            StackingEscalated, NotFinished, CornerRimFlat,
         ];
     }
 
@@ -1038,6 +1047,7 @@ const ROSTERS: &[(&str, &[&str])] = {
         ("RevolveError", REVOLVE_ERROR.identifiers()),
         ("TubeError", TUBE_ERROR.identifiers()),
         ("SkinError", SKIN_ERROR.identifiers()),
+        ("MatchError", MATCH_ERROR.identifiers()),
         ("ProfileRefusal", PROFILE_REFUSAL.identifiers()),
         ("SegmentError", SEGMENT_ERROR.identifiers()),
         ("LoftError", LOFT_ERROR.identifiers()),
@@ -1184,8 +1194,10 @@ fn forward(kind: &NodeErrorKind) -> Forward {
                         S::Invalid(_) | S::Empty => {}
                     }
                 }
+                E::Match(source) => levels.push(level("MatchError", source)),
                 E::TooFewSections { .. }
-                | E::SectionShapeMismatch { .. }
+                | E::StrutsShareASlab { .. }
+                | E::CornerRimDegree { .. }
                 | E::PlacementCount { .. }
                 | E::NotCompatible { .. }
                 | E::DomainNotUnit { .. }
@@ -1288,6 +1300,7 @@ fn forward(kind: &NodeErrorKind) -> Forward {
         NodeErrorKind::MissingInput { .. }
         | NodeErrorKind::UnresolvedRead { .. }
         | NodeErrorKind::AxisPiece { .. }
+        | NodeErrorKind::LoftStrut { .. }
         | NodeErrorKind::ToleranceConflict { .. }
         | NodeErrorKind::RecordRefused
         | NodeErrorKind::RecordMispaired(_)
@@ -2079,6 +2092,30 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
             NodeErrorKind::UnresolvedRead {
                 slot: editor_core::OperandSlot::Selection,
                 var: editor_core::VarId::new(0, tagged(4)),
+            },
+        ),
+        row(
+            "LoftStrut",
+            NodeErrorKind::LoftStrut {
+                strut: 1,
+                fault: editor_core::StrutFault::NotDrawn {
+                    section: 1,
+                    profile: RecipeNodeId::new(0, tagged(2)),
+                    piece: editor_core::DrawnPiece {
+                        step: editor_core::StepId::new(0, 8),
+                        role: profile::PieceRole::Leg,
+                        member: Vec::new(),
+                    },
+                },
+            },
+        ),
+        row(
+            "LoftStrut(loops)",
+            NodeErrorKind::LoftStrut {
+                strut: 1,
+                fault: editor_core::StrutFault::LoopsApart {
+                    profiles: [1, 2].map(|n| RecipeNodeId::new(0, tagged(n))),
+                },
             },
         ),
         row(
@@ -3916,81 +3953,167 @@ fn offset_fit_routes() -> Vec<(String, NodeErrorKind)> {
     rows
 }
 
+/// Three profiles' worth of drawn sides: an outer loop of four and a
+/// hole of two, profile `n`'s side `k` the leg of a step of its own.
+fn drawn(n: u64) -> editor_core::ProfilePieces {
+    use editor_core::{ProfileEdgeRef, StepId};
+    let edges: Vec<Vec<ProfileEdgeRef>> = [4, 2]
+        .iter()
+        .zip(1u64..)
+        .map(|(&sides, l)| {
+            (0..sides)
+                .map(|k| ProfileEdgeRef::Piece {
+                    step: StepId::new(0, tagged(100 * n + 10 * l + k)),
+                    role: profile::PieceRole::Leg,
+                    member: Vec::new(),
+                })
+                .collect()
+        })
+        .collect();
+    editor_core::ProfilePieces {
+        vertices: edges
+            .iter()
+            .map(|loop_| loop_.iter().map(ProfileEdgeRef::start).collect())
+            .collect(),
+        reversed: vec![false; edges.len()],
+        edges,
+    }
+}
+
 /// A loft's skin refusal over three profiles.
 fn skinned(error: sweep::SkinError) -> NodeErrorKind {
     NodeErrorKind::Skin {
         error: Box::new(error),
-        sections: (1..=3).map(|n| RecipeNodeId::new(0, tagged(n))).collect(),
+        sections: (1..=3)
+            .map(|n| editor_core::SkinSection {
+                profile: RecipeNodeId::new(0, tagged(n)),
+                pieces: drawn(n),
+            })
+            .collect(),
     }
 }
 
 fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
-    use sweep::LoopForm as F;
-    use sweep::{SectionMismatch::Vertices, SkinError as E};
-    let outline = |vertices, form, number| sweep::LoopOutline {
-        // The two loops of a pair, by their numbers.
-        section: if number == Some(1) { 0 } else { 2 },
-        vertices,
-        form,
-        number,
-    };
-    let mismatched = |mismatch| E::SectionShapeMismatch {
-        section: 2,
-        mismatch,
-    };
+    use payloads::diag;
+    use sweep::{MatchError as M, SkinError as E};
+    let tried = |name, refusal| (name, E::Match(refusal));
     vec![
         ("TooFewSections", E::TooFewSections { have: 1, need: 2 }),
-        (
-            "SectionShapeMismatch",
-            mismatched(Vertices {
+        tried(
+            "Match/LoopCounts",
+            M::LoopCounts {
+                section: 2,
+                first: 2,
+                this: 1,
+            },
+        ),
+        tried(
+            "Match/VertexCounts",
+            M::VertexCounts {
                 loop_index: 1,
-                first: outline(4, F::Path, Some(1)),
-                this: outline(9, F::Path, Some(2)),
-            }),
+                counts: [(0, 2), (2, 9)],
+            },
+        ),
+        tried(
+            "Match/VertexWithoutStrut",
+            M::VertexWithoutStrut {
+                section: 2,
+                loop_index: 0,
+                vertex: 3,
+            },
+        ),
+        tried(
+            "Match/EndCount",
+            M::EndCount {
+                strut: 1,
+                ends: 1,
+                sections: 3,
+            },
+        ),
+        tried(
+            "Match/NoSuchLoop",
+            M::NoSuchLoop {
+                strut: 1,
+                loop_index: 2,
+                loops: 1,
+            },
+        ),
+        tried(
+            "Match/NoSuchEnd",
+            M::NoSuchEnd {
+                strut: 1,
+                section: 2,
+                loop_index: 0,
+                named: 7,
+                sides: 4,
+            },
+        ),
+        tried(
+            "Match/EndUndecided",
+            M::EndUndecided {
+                strut: 1,
+                section: 2,
+                loop_index: 0,
+                side: 3,
+                source: diag(),
+            },
+        ),
+        tried(
+            "Match/EndsUndecided",
+            M::EndsUndecided {
+                struts: [1, 2],
+                section: 2,
+                loop_index: 0,
+                source: diag(),
+            },
+        ),
+        tried(
+            "Match/EndNotWithin",
+            M::EndNotWithin {
+                strut: 1,
+                section: 2,
+                loop_index: 0,
+                side: 3,
+            },
+        ),
+        tried("Match/StrutTwice", M::StrutTwice { struts: [1, 2] }),
+        tried(
+            "Match/WallsUndecided",
+            M::WallsUndecided {
+                loop_index: 0,
+                one_point: None,
+            },
+        ),
+        tried(
+            "Match/WallsUndecided(one vertex)",
+            M::WallsUndecided {
+                loop_index: 0,
+                one_point: Some(1),
+            },
+        ),
+        tried(
+            "Match/StrutsCross",
+            M::StrutsCross {
+                struts: [1, 2],
+                section: 2,
+                loop_index: 0,
+            },
         ),
         (
-            "SectionShapeMismatch(kernel)",
-            mismatched(Vertices {
+            "StrutsShareASlab",
+            E::StrutsShareASlab {
                 loop_index: 1,
-                first: outline(4, F::Unsaid, Some(1)),
-                this: outline(9, F::Unsaid, Some(2)),
-            }),
+                wall: 12,
+                slab: 10,
+            },
         ),
         (
-            "SectionShapeMismatch(circle)",
-            mismatched(Vertices {
+            "CornerRimDegree",
+            E::CornerRimDegree {
                 loop_index: 1,
-                first: outline(4, F::Rectangle, Some(1)),
-                this: outline(2, F::Circle, Some(2)),
-            }),
-        ),
-        (
-            "SectionShapeMismatch(circle first)",
-            mismatched(Vertices {
-                loop_index: 1,
-                first: outline(2, F::Circle, Some(1)),
-                this: outline(4, F::Path, Some(2)),
-            }),
-        ),
-        (
-            "SectionShapeMismatch(split)",
-            mismatched(Vertices {
-                loop_index: 1,
-                first: outline(4, F::Path, Some(1)),
-                this: outline(7, F::SplitCircle, Some(2)),
-            }),
-        ),
-        (
-            "SectionShapeMismatch(rectangle)",
-            mismatched(Vertices {
-                loop_index: 1,
-                first: outline(4, F::Rectangle, Some(1)),
-                this: outline(8, F::Path, Some(2)),
-            }),
-        ),
-        (
-            "SectionShapeMismatch(loops)",
-            mismatched(sweep::SectionMismatch::Loops { first: 2, this: 1 }),
+                wall: 12,
+                section: 10,
+            },
         ),
         (
             "PlacementCount",
@@ -4170,6 +4293,14 @@ fn loft() -> Vec<(String, NodeErrorKind)> {
                 at: sweep::PinnedSite::Segment(12),
                 slab: 10,
                 moving: 11,
+            },
+        ),
+        (
+            "CornerRimFlat",
+            E::CornerRimFlat {
+                loop_index: 1,
+                wall: 12,
+                slab: 10,
             },
         ),
         (
@@ -6572,6 +6703,7 @@ fn part_products() -> Vec<(String, NodeErrorKind)> {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
         );
         // The product reads the placement's copy, and the placement
@@ -6822,6 +6954,7 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
                         b: other,
                         shared: topo::clearance::SharedCell::Edge(topo::EdgeKey::default()),
                         arm: topo::clearance::CertificateArm::Departure,
+                        spent: None,
                     },
                 },
             ),
@@ -7045,6 +7178,7 @@ fn draft() -> Vec<(String, NodeErrorKind)> {
                         b: other,
                         shared: topo::clearance::SharedCell::Edge(edge),
                         arm: topo::clearance::CertificateArm::Departure,
+                        spent: None,
                     },
                 },
             ),

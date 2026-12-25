@@ -39,6 +39,7 @@ fn block(r: &mut Recorder, (x0, x1): (f64, f64), (y0, y1): (f64, f64), h: f64) -
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(h),
+        slide: editor_core::straight(),
     })
 }
 
