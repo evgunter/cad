@@ -80,7 +80,8 @@ needed a bound for each verdict (`link::ChordReach`,
 over a narrow post read as a crossing where the two overlap within the band.
 
 - `crates/sweep/tests/a_ruled_edge_in_another_solids_face.rs`: a cylinder
-  and a cone, seam in the top and off it, sunk, barely sunk, at rest, and
+  and a cone, seam in the top, sunk at every turn from just past the band
+  to the whole rod, and off it, dipping within the band, at rest, and
   against a narrow post, at `f64` and `Interval`.
 - `editor-core`'s `intent_s5_c_quietable::a_rod_whose_seam_alone_meets_the_top_is_quietable`:
   a `Gap` quiets that overlap, the seam in the top or off it.
