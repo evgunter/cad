@@ -2162,11 +2162,10 @@ fn turn_reach<T: Decide + Bounds>(
                     },
                 });
             }
-            short.push(half_space(turn.foot, seam.down, pv));
-            let deep = seam.ends[0].depth.max(seam.ends[1].depth);
             // No deeper than the bands go: under them a ball's surface comes
             // round again.
-            short.push(half_space(pv + down.get() * deep, down.get(), pv));
+            short.push(half_space(turn.foot, seam.down, pv));
+            let deep = seam.ends[0].depth.max(seam.ends[1].depth);
             (seam.past().powi(2) + deep.powi(2)).sqrt()
         }
         None => {
