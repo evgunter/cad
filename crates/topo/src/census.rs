@@ -431,6 +431,10 @@ geom_core::decisions! {
         EdgesSpanStraddle,
         /// Two cuts along an edge stand apart.
         SpanGap,
+        /// A face holds a run of an edge a record places in it.
+        CellHeld,
+        /// Which side of a face's boundary such a run is on.
+        CellSide,
         /// Which of two points comes first along a curved edge.
         ArcCutOrder,
         /// A piece of a curved edge has a length.
@@ -6752,10 +6756,8 @@ struct Overlap<T: Real> {
 /// ([`edge_crossings`]).
 const EF_CROSS_CONIC: crate::rows::ConicRows<CensusRead> = crate::rows::EF_CROSS_CONIC;
 
-/// The cells of edge `e` lying in face `f`'s interior: the edge cut at
-/// every face vertex on its interior ([`on_edge_interior_reading`]) and
-/// at every crossing of the face's
-/// boundary ([`boundary_crossings`]), each cell whose midpoint the face
+/// The cells of edge `e` lying in face `f`'s interior: of the pieces the
+/// face's boundary cuts it into ([`ef_cuts`]), each whose midpoint the face
 /// holds `In` — the overlap [`ef_overlap_lane`] reports, and the points
 /// the touch analysis reads it at.
 ///
@@ -6771,48 +6773,12 @@ fn ef_overlap_cells<T: geom_brep::ScalarLanes>(
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) -> Overlap<T> {
+    let (cuts, unread) = ef_cuts(body, e, f, geo, band, errors);
     let mut out = Overlap {
         cells: Vec::new(),
-        unread: false,
+        unread,
     };
-    let end = |s| Cut {
-        s,
-        at: CutAt::Vertex,
-    };
-    let mut cuts: Vec<Cut<T>> = vec![end(T::zero()), end(e.len)];
-    for &w in &f.boundary {
-        let Some(&pw) = geo.vmap.get(&w) else {
-            continue;
-        };
-        // A vertex on the interior cuts it there; at an end it is that
-        // end's own cut, and off the segment it cuts nothing.
-        match on_edge_interior_reading(pw, e, band, errors) {
-            Some(Some((s, _))) => cuts.push(end(s)),
-            Some(None) => {}
-            None => out.unread = true,
-        }
-    }
-    let Some(crossings) = boundary_crossings(body, e, f, band, errors) else {
-        out.unread = true;
-        return out;
-    };
-    cuts.extend(crossings);
-    // Insertion sort through the trilean comparator (tiny lists); an
-    // escalated comparison aborts this pair's lane (already reported).
-    // Coincident cuts are ordered by what sits there
-    // ([`CutAt::rank`]), so which one bounds the cell on either side is
-    // a function of the cuts, never of the order they were found in.
-    if !order_cuts(
-        &mut cuts,
-        |c| c.s,
-        |a, b| a.at.rank() > b.at.rank(),
-        band,
-        errors,
-    ) {
-        out.unread = true;
-        return out;
-    }
-    for pair in cuts.windows(2) {
+    for pair in cuts.unwrap_or_default().windows(2) {
         let (lo, hi) = (pair[0], pair[1]);
         // The sort decided each adjacent pair's order on this same
         // difference, so this reads `Zero` (an empty cell) or `Positive`;
@@ -6840,6 +6806,58 @@ fn ef_overlap_cells<T: geom_brep::ScalarLanes>(
         out.cells.push(Cell { lo, hi, mid });
     }
     out
+}
+
+/// **The cuts of edge `e` against face `f`, in order along it**: its two
+/// ends, every face vertex on its interior ([`on_edge_interior_reading`])
+/// and every crossing of the face's boundary ([`boundary_crossings`]). With
+/// them, whether a reading refused (pushed): one of a vertex leaves the
+/// other cuts, any other leaves `None`.
+fn ef_cuts<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    e: &EdgeGeo<T>,
+    f: &FaceGeo<T>,
+    geo: &Geo<T>,
+    band: Band,
+    errors: &mut Vec<ValidationError>,
+) -> (Option<Vec<Cut<T>>>, bool) {
+    let mut unread = false;
+    let end = |s| Cut {
+        s,
+        at: CutAt::Vertex,
+    };
+    let mut cuts: Vec<Cut<T>> = vec![end(T::zero()), end(e.len)];
+    for &w in &f.boundary {
+        let Some(&pw) = geo.vmap.get(&w) else {
+            continue;
+        };
+        // A vertex on the interior cuts it there; at an end it is that
+        // end's own cut, and off the segment it cuts nothing.
+        match on_edge_interior_reading(pw, e, band, errors) {
+            Some(Some((s, _))) => cuts.push(end(s)),
+            Some(None) => {}
+            None => unread = true,
+        }
+    }
+    let Some(crossings) = boundary_crossings(body, e, f, band, errors) else {
+        return (None, true);
+    };
+    cuts.extend(crossings);
+    // Insertion sort through the trilean comparator (tiny lists); an
+    // escalated comparison aborts this pair's lane (already reported).
+    // Coincident cuts are ordered by what sits there
+    // ([`CutAt::rank`]), so which one bounds the cell on either side is
+    // a function of the cuts, never of the order they were found in.
+    if !order_cuts(
+        &mut cuts,
+        |c| c.s,
+        |a, b| a.at.rank() > b.at.rank(),
+        band,
+        errors,
+    ) {
+        return (None, true);
+    }
+    (Some(cuts), unread)
 }
 
 /// Every point strictly inside `e`'s span where `f`'s boundary crosses
@@ -14659,10 +14677,15 @@ fn conventional_vertices<T: Real>(geo: &Geo<T>, edge: EdgeKey) -> Vec<VertexKey>
 /// One edge–face record's witness, read from the two cells' carriers:
 /// both cells live and their interiors meeting.
 ///
-/// - **A straight edge in a plane** is confirmed by reconstruction: both
-///   its ends on the face's plane, and a cell of its span inside the
+/// - **A straight edge and a planar face** are confirmed by
+///   reconstruction, over what of the edge lies on the face's plane
+///   ([`on_plane`]). An edge on it whole has a cell of its span inside the
 ///   face's region ([`ef_overlap_cells`], the overlap pass 4 reports,
-///   whose bounds that pass reads).
+///   whose bounds that pass reads). One that lies on it over a run alone,
+///   and leaves it at a slight angle, has a stretch of that run inside the
+///   face ([`runs_in_plane_face`]): the boundary parts such an edge in two
+///   where it leaves the face, the piece in the face is what a record
+///   states, and the merge stage makes the two one edge again.
 /// - **A straight edge on a cylinder or a cone** is confirmed along its
 ///   own line ([`confirm_line_in_curved_face`]).
 /// - **An edge whose wall a face–face record beside this one holds
@@ -14698,28 +14721,28 @@ fn confirm_edge_face<T: crate::props::AtRestPolicy>(
     let line = geo.line_edge(edge);
     let plane = planar_face(geo, face);
     if let (Some(e), Some(f)) = (line, plane) {
-        for p in [e.p0, e.p1] {
-            match signed_is_zero_as(
-                CensusRead::ConfirmEdgeFace,
-                Margin::of(geom::plane_offset(f.origin, f.normal, p)),
-                band,
-                errors,
-            ) {
-                Some(true) => {}
-                Some(false) => {
-                    errors.push(stale);
+        let runs = match on_plane(e, f, band, errors) {
+            None => return,
+            Some(OnPlane::Whole) => {
+                let before = errors.len();
+                let cells = ef_overlap_cells(body, e, f, geo, band, errors).cells;
+                if errors.len() > before && cells.is_empty() {
                     return;
                 }
-                None => return,
+                cells.iter().map(|c| (c.lo.s, c.hi.s)).collect()
             }
-        }
-        let before = errors.len();
-        let cells = ef_overlap_cells(body, e, f, geo, band, errors).cells;
-        if cells.is_empty() && errors.len() == before {
+            Some(OnPlane::Run(run)) => match runs_in_plane_face(body, (e, run), f, geo, band) {
+                Ok(runs) => runs,
+                Err(refused) => {
+                    errors.extend(refused);
+                    return;
+                }
+            },
+            Some(OnPlane::Nowhere) => Vec::new(),
+        };
+        if runs.is_empty() {
             errors.push(stale);
-        }
-        if reading == Reading::Sides {
-            let runs: Vec<_> = cells.iter().map(|c| (c.lo.s, c.hi.s)).collect();
+        } else if reading == Reading::Sides {
             errors.extend(run_sides(body, geo, e, face, &runs, band));
         }
         return;
@@ -14759,6 +14782,207 @@ fn confirm_edge_face<T: crate::props::AtRestPolicy>(
     };
     if read == point::Read::Stale {
         errors.push(stale);
+    }
+}
+
+/// Where a line edge lies on a plane ([`on_plane`]).
+enum OnPlane<T> {
+    /// From end to end.
+    Whole,
+    /// Between these two lengths from its start.
+    Run((T, T)),
+    /// At no length of it.
+    Nowhere,
+}
+
+/// **Where line edge `e` lies on `f`'s plane**, within the band's zero: its
+/// offset is affine, so both ends on the plane put it there whole, both
+/// decided off on one side nowhere, and any other pair of ends on the one
+/// run whose offsets the zero holds. `None` where an end is in band
+/// (pushed).
+fn on_plane<T: Decide>(
+    e: &EdgeGeo<T>,
+    f: &FaceGeo<T>,
+    band: Band,
+    errors: &mut Vec<ValidationError>,
+) -> Option<OnPlane<T>> {
+    let off = [e.p0, e.p1].map(|p| geom::plane_offset(f.origin, f.normal, p));
+    let mut sides = [Sign::Zero; 2];
+    for (side, &off) in sides.iter_mut().zip(&off) {
+        match decide(CensusRead::ConfirmEdgeFace, Margin::of(off), band) {
+            Ok(read) => *side = read,
+            Err(cause) => {
+                errors.push(ValidationError::CensusEscalated {
+                    cause: cause.erased(),
+                });
+                return None;
+            }
+        }
+    }
+    // Where the offset reaches the zero on `side`.
+    let at = |side| {
+        let zero = T::from_f64(band.zero());
+        let level = if side == Sign::Negative { -zero } else { zero };
+        e.len * ((level - off[0]) / (off[1] - off[0]))
+    };
+    Some(match sides {
+        [Sign::Zero, Sign::Zero] => OnPlane::Whole,
+        [a, b] if a == b => OnPlane::Nowhere,
+        [Sign::Zero, b] => OnPlane::Run((T::zero(), at(b))),
+        [a, Sign::Zero] => OnPlane::Run((at(a), e.len)),
+        [a, b] => OnPlane::Run((at(a), at(b))),
+    })
+}
+
+/// **The runs of line edge `e` inside planar face `f`, of `on`, the one run
+/// of it on `f`'s plane** ([`on_plane`]): what of `on` lies in each cell the
+/// face's boundary cuts the edge into ([`ef_cuts`]), where it has a length
+/// and the face holds it ([`cell_held`]).
+///
+/// One run found shows the two interiors meet, whatever a cell beside it
+/// left in band: where `on` ends is the band's, so it can stop anywhere
+/// past the boundary.
+///
+/// # Errors
+///
+/// What the readings refused with, where they found no run.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, superseded: one run found answers for the cells beside it that did not decide"
+)]
+fn runs_in_plane_face<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    (e, on): (&EdgeGeo<T>, (T, T)),
+    f: &FaceGeo<T>,
+    geo: &Geo<T>,
+    band: Band,
+) -> Result<Vec<(T, T)>, Vec<ValidationError>> {
+    let mut refused = Vec::new();
+    let Some(cuts) = ef_cuts(body, e, f, geo, band, &mut refused).0 else {
+        return Err(refused);
+    };
+    let mut runs = Vec::new();
+    for pair in cuts.windows(2) {
+        let run = (pair[0].s.max(on.0), pair[1].s.min(on.1));
+        let (held, log) = geom_core::k_stats::detached(|| {
+            match decide(CensusRead::SpanGap, Margin::of(run.1 - run.0), band) {
+                Ok(Sign::Positive) => cell_held(body, e, f, [pair[0], pair[1]], run, band),
+                Ok(Sign::Zero | Sign::Negative) => Ok(false),
+                Err(cause) => Err(vec![ValidationError::CensusEscalated {
+                    cause: cause.erased(),
+                }]),
+            }
+        });
+        match held {
+            Ok(held) => {
+                geom_core::k_stats::splice(log);
+                runs.extend(held.then_some(run));
+            }
+            Err(unread) => {
+                geom_core::k_stats::splice_superseded(log);
+                refused.extend(unread);
+            }
+        }
+    }
+    if runs.is_empty() && !refused.is_empty() {
+        Err(refused)
+    } else {
+        Ok(runs)
+    }
+}
+
+/// **Whether planar face `f` holds `run`, a stretch of line edge `e` between
+/// two consecutive cuts of it** ([`ef_cuts`]), one question of the reader
+/// door (`CensusRead::CellHeld`). No boundary of the face crosses it, so
+/// whatever places one point of it answers: its middle, else an end of it
+/// strictly inside the face, else the way it leaves a boundary edge crossing
+/// it at a cut ([`leaves_inward`]). Where the face is so narrow about it
+/// that its middle is in the band of a side, only the last can.
+///
+/// # Errors
+///
+/// The middle's refusal, where nothing answers.
+fn cell_held<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    e: &EdgeGeo<T>,
+    f: &FaceGeo<T>,
+    [lo, hi]: [Cut<T>; 2],
+    run: (T, T),
+    band: Band,
+) -> Result<bool, Vec<ValidationError>> {
+    enum Reading<T> {
+        Middle,
+        End(T),
+        Leaves(Cut<T>, T),
+    }
+    let readings = [
+        Reading::Middle,
+        Reading::End(run.0),
+        Reading::End(run.1),
+        Reading::Leaves(lo, run.1),
+        Reading::Leaves(hi, run.0),
+    ];
+    let read = geom_core::k_stats::read_in_turn(CensusRead::CellHeld, readings, |reading| {
+        let mut unread = Vec::new();
+        let mut inside = |s| {
+            let p = e.p0 + e.dir.get() * s;
+            contain(body, f.plane(), p, band, &mut unread).map(|at| at == FaceContainment::In)
+        };
+        let held = match reading {
+            Reading::Middle => inside(geom::mid_param(run.0, run.1)),
+            // On the boundary, or in its band, an end says nothing.
+            Reading::End(s) => inside(s).filter(|&held| held),
+            Reading::Leaves(cut, to) => leaves_inward(body, e, f, cut, to, band),
+        };
+        let sign = |held| if held { Sign::Positive } else { Sign::Negative };
+        Ok::<_, core::convert::Infallible>(held.map(sign).ok_or(Ended {
+            ending: AttemptEnd::Unread,
+            report: unread,
+        }))
+    });
+    match read {
+        Ok(Ok(sign)) => Ok(sign == Sign::Positive),
+        Ok(Err(unanswered)) => {
+            let first = unanswered.into_attempts().into_iter().next();
+            Err(first.map_or_else(Vec::new, |(_, middle)| middle))
+        }
+        Err(never) => match never {},
+    }
+}
+
+/// **Whether line edge `e`, on its way from `cut` to the length `to` along
+/// it, leaves the boundary edge crossing it at `cut` into the face**: the
+/// side of that edge's line its point at `to` stands on, no boundary
+/// crossing between. The face lies left of its boundary, seen against its
+/// outward normal. `None` where the side is in band, where the cut is no
+/// straight edge's crossing, or where the face runs along that edge on both
+/// sides.
+fn leaves_inward<T: Decide>(
+    body: &Body<T>,
+    e: &EdgeGeo<T>,
+    f: &FaceGeo<T>,
+    cut: Cut<T>,
+    to: T,
+    band: Band,
+) -> Option<bool> {
+    let CutAt::Crossing(key) = cut.at else {
+        return None;
+    };
+    let normal = crate::face_normal::face_outward_normal(body, f.key)?;
+    let edges = body.proven_face(f.key).edges();
+    let mut sides = edges.iter().filter(|g| g.edge == key);
+    let (Some(side), None) = (sides.next(), sides.next()) else {
+        return None;
+    };
+    let [from, on] = side
+        .ends
+        .map(|v| body.resolve_vertex_point(v, crate::live::Proven));
+    let left = normal.vec().cross((on - from).normalize());
+    let run = e.dir.get() * (to - cut.s);
+    match decide(CensusRead::CellSide, Margin::of(left.dot(run)), band) {
+        Ok(Sign::Positive) => Some(true),
+        Ok(Sign::Negative) => Some(false),
+        Ok(Sign::Zero) | Err(_) => None,
     }
 }
 

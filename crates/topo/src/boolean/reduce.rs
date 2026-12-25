@@ -2190,7 +2190,8 @@ struct InFace {
 /// within the band of its own end, where it leaves a corner of the face
 /// into the face ([`held_at_corners`]); failing that, where its midpoint
 /// is inside ([`contfp_decided`]; on a curved face
-/// [`crate::contain::placement_on_carrier`]). A piece along the face's boundary is a touch of
+/// [`crate::contain::placement_on_carrier`]); and where the midpoint is in
+/// the band of the face's boundary, at the corners again. A piece along the face's boundary is a touch of
 /// two edges, which the classification records. Each record cites the
 /// records that placed the piece's own two ends on the face
 /// ([`ContactAcc::placed_on`]): it states no point a second time.
@@ -2260,19 +2261,26 @@ fn settle_in_face<T: crate::props::AtRestPolicy>(
                 }
             };
             let mid = p0.mid(p1);
-            // A midpoint within the band of the piece's own end is no
-            // witness (the guard compares it with the end, where the
-            // refusing read compares it with the face's corner, up to a
-            // zero band away): such a piece reads where it leaves a
-            // corner.
-            let at_corners = || {
-                if plane.is_none() || !beside_its_end(mid, p0, band) {
+            // Where the piece leaves a corner of the face.
+            let corners = || {
+                if plane.is_none() {
                     return Ok(None);
                 }
                 let (Some(c0), Some(c1)) = (corner(w0), corner(w1)) else {
                     return Ok(None);
                 };
                 held_at_corners(y, lie.face, [(c0, p0, p1), (c1, p1, p0)], band)
+            };
+            // A midpoint within the band of the piece's own end is no
+            // witness (the guard compares it with the end, where the
+            // refusing read compares it with the face's corner, up to a
+            // zero band away): such a piece reads at its corners first.
+            let at_corners = || {
+                if beside_its_end(mid, p0, band) {
+                    corners()
+                } else {
+                    Ok(None)
+                }
             };
             let at_midpoint = || -> Result<bool, BooleanError> {
                 let refused = |e| esc(e, lie.x_is.other(), lie.face);
@@ -2292,7 +2300,13 @@ fn settle_in_face<T: crate::props::AtRestPolicy>(
             let held = [w0, w1]
                 .into_iter()
                 .any(|w| contacts.rests_in(lie.x_is, w, lie.face))
-                || piece_held(at_corners, at_midpoint)?;
+                || piece_held(at_corners, at_midpoint, corners)?;
+            eprintln!(
+                "DBG settle {:?} piece {piece:?} {p0:?} {p1:?} face {:?} held {held} rests {:?}",
+                lie.x_is,
+                lie.face,
+                [w0, w1].map(|w| contacts.rests_in(lie.x_is, w, lie.face))
+            );
             if !held {
                 continue;
             }
@@ -2329,9 +2343,11 @@ fn beside_its_end<T: Decide>(mid: Point3<T>, end: Point3<T>, band: Band) -> bool
 
 /// **Whether a face holds a piece lying in it** ([`settle_in_face`]), one
 /// question of the reader door (`PieceHeldRead::Held`): the corners the
-/// piece leaves, then, where they say nothing, its midpoint. A box can
-/// leave a corner undecided that its members read, so the record holds the
-/// answer and not which of the two gave it.
+/// piece leaves where its midpoint is in the band of its end, then, where
+/// they say nothing, its midpoint, then the corners of any piece: one
+/// longer than the band crosses a face so narrow there that its midpoint is
+/// in the band of a side. A box can leave a corner undecided that its
+/// members read, so the record holds the answer and not which gave it.
 ///
 /// # Errors
 ///
@@ -2339,14 +2355,20 @@ fn beside_its_end<T: Decide>(mid: Point3<T>, end: Point3<T>, band: Band) -> bool
 fn piece_held(
     at_corners: impl FnOnce() -> Result<Option<bool>, BooleanError>,
     at_midpoint: impl FnOnce() -> Result<bool, BooleanError>,
+    corners: impl FnOnce() -> Result<Option<bool>, BooleanError>,
 ) -> Result<bool, BooleanError> {
-    enum Reading<C, M> {
+    enum Reading<C, M, D> {
         Corners(C),
         Midpoint(M),
+        Across(D),
     }
     let read = geom_core::k_stats::read_in_turn_with(
         PieceHeldRead::Held,
-        [Reading::Corners(at_corners), Reading::Midpoint(at_midpoint)],
+        [
+            Reading::Corners(at_corners),
+            Reading::Midpoint(at_midpoint),
+            Reading::Across(corners),
+        ],
         |reading, _| match reading {
             Reading::Corners(read) => {
                 let held = geom_core::k_stats::step(
@@ -2365,15 +2387,22 @@ fn piece_held(
                 ending: AttemptEnd::Unread,
                 report: Some(refusal),
             })),
+            Reading::Across(read) => Ok(read()?.map(Answered::bare).ok_or(Ended {
+                ending: AttemptEnd::Unread,
+                report: None,
+            })),
         },
     )?;
     match read {
         Ok(held) => Ok(held.answer),
-        // reader_door: refusal — neither reading answered: the midpoint's refusal is handed on
-        Err(unanswered) => match unanswered.into_attempts().pop() {
-            Some((_, Some(refusal))) => Err(refusal),
-            _ => unreachable!("the midpoint ends with its refusal, and is read last"),
-        },
+        // reader_door: refusal — no reading answered: the midpoint's refusal is handed on
+        Err(unanswered) => {
+            let mut reports = unanswered.into_attempts().into_iter();
+            match reports.find_map(|(_, report)| report) {
+                Some(refusal) => Err(refusal),
+                None => unreachable!("the midpoint ends with its refusal"),
+            }
+        }
     }
 }
 
@@ -2403,15 +2432,15 @@ fn curved_midpoint<T: geom_brep::ScalarLanes>(
 
 /// **Whether `face` holds a line piece lying in its plane, read where
 /// the piece leaves a corner of the face** ([`settle_in_face`], for a
-/// piece whose midpoint lies within the band of its own end). Each end
+/// piece whose midpoint lies within the band of its own end, and one whose
+/// midpoint the face does not place). Each end
 /// `(corner, at, to)` tied to a corner of the face reads the corner's
 /// shape at its two boundary chords ([`sector_shape`], the one home of
 /// a corner's convex, reflex and straight rungs and of their metering
 /// arm), then the piece's germ `to − at` against it
 /// ([`germ_in_corner`]). The sweep split the piece at every crossing of
 /// the face's boundary it decided, so one germ speaks for its whole
-/// interior; the germ is read over the whole piece, where its midpoint
-/// lies within the band of an end. A germ along a boundary chord is not
+/// interior; the germ is read over the whole piece. A germ along a boundary chord is not
 /// held: the piece is a touch of two edges, which the classification
 /// records.
 ///

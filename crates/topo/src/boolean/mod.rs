@@ -969,6 +969,9 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::BoundEnd => "whether a point on an edge of the body lies at one of its ends",
             R::BoundVertex => "whether a vertex of a face lies at a point on an edge of the body",
             R::SpanGap => "whether two cuts along an edge of the body lie apart",
+            R::CellHeld | R::CellSide => {
+                "whether a face holds a run of an edge a contact record places in it"
+            }
             R::ArcCutOrder => "the order of two points along a curved edge",
             R::ArcPiece => "whether a piece of a curved edge between two cuts has any length",
             R::CrossChord => "whether a boundary edge of a face has any length",
