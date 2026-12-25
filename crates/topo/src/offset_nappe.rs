@@ -245,11 +245,11 @@ fn read_group_nappe<T: Decide>(
         |&face| match face_nappe(body, face, band) {
             Ok(here) => Rung::Answers(Ok((face, here))),
             Err(e) => match e.refusal() {
-                Ok(Refusal::Margin(cause)) if !cause.in_band() => Rung::Aborts(Err(e)),
+                Ok(Refusal::Margin(cause)) if !cause.in_band() && !geom_core::test_support::fault("nappe") => Rung::Aborts(Err(e)),
                 _ => Rung::refused(e, ReplaceFaceError::refusal, Err),
             },
         },
-        |a, b| matches!((a, b), (Ok((_, x)), Ok((_, y))) if x == y),
+        |a, b| geom_core::test_support::fault("nappe_first") || matches!((a, b), (Ok((_, x)), Ok((_, y))) if x == y),
     );
     match climbed {
         Ok(Climb::Answered { answer, .. }) => answer.map(|(_, nappe)| nappe),

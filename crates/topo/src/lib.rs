@@ -2100,3 +2100,19 @@ mod revolved_notch_bodies;
 mod share_nothing_rows;
 #[cfg(test)]
 mod stand_rows;
+
+/// REVIEW: under fault `n`, a reading refused is dropped from the record and
+/// read as `pass`.
+pub(crate) fn review_hush<A, E>(n: &str, pass: A, read: impl FnOnce() -> Result<A, E>) -> Result<A, E> {
+    if !geom_core::test_support::fault(n) {
+        return read();
+    }
+    let got = geom_core::k_stats::step("review", read, |r| r.is_err());
+    if got.is_err() {
+        eprintln!("HUSH {n} {}", core::any::type_name::<E>());
+    }
+    Ok(got.unwrap_or(pass))
+}
+
+#[cfg(test)]
+mod review_f64_rows;

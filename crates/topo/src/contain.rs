@@ -713,12 +713,13 @@ pub(crate) fn loop_circle<T: Decide>(
     let one = climb_every(
         ContainRead::OneCircle,
         carriers.iter().enumerate().filter(|&(k, _)| k != at),
-        |(_, carrier)| match carrier {
+        |(k, carrier)| match carrier {
             Some(geom::Curve3::Circle(arc)) => {
+                let k_first = k != carriers.len() - 1;
                 let d = (arc.frame().origin() - c0).norm()
                     + (arc.radius() - r0).abs()
                     + arc.axis().cross(a0).norm() * r0;
-                decide(ContainRead::DiscCarrier, Margin::of(d), band).map(|sign| sign == Sign::Zero)
+                { let _ = k_first; crate::review_hush("circle", true, || decide(ContainRead::DiscCarrier, Margin::of(d), band).map(|sign| sign == Sign::Zero)) }
             }
             // A line, a non-circular conic, a spiric or a spline, or null
             // scaffolding (which tier 2 refuses upstream): not one

@@ -380,3 +380,152 @@ fn a_charts_nappe_records_what_every_member_records() {
     tally.holds("group_nappe", 200);
     assert_eq!(said.len(), 3, "{said:?}");
 }
+
+/// REVIEW ROWS.
+mod review {
+    use super::*;
+
+    fn many(n: usize) -> usize {
+        n * std::env::var("MULT").ok().and_then(|m| m.parse().ok()).unwrap_or(1)
+    }
+
+    /// A drum's whole boundary, about its rim, wall and caps.
+    #[test]
+    fn review_a_drums_boundary_pass() {
+        fn read<T: Decide + AtRestPolicy>(p: T, b: &Body<T>, [r, u, z]: [Off; 3]) -> Option<String> {
+            let (r, u, z) = (off(p, r), off(p, u), off(p, z));
+            crate::point_in_solid(b, Point3::new(r * u.cos(), r * u.sin(), z), band(), Tol::witness())
+                .ok()
+                .map(|at| format!("{at:?}"))
+        }
+        let f = fixtures::seamed_drum::<f64>(1.5, 1.0, Tol::witness());
+        let i = fixtures::seamed_drum::<geom_core::Interval>(1.5, 1.0, Tol::witness());
+        let (tally, said) = restated_trials(
+            (0x7777_0001, many(1_500)),
+            (f, i),
+            |draw| {
+                let u = draw.pick(&[0.0, 0.7, 2.0]);
+                [
+                    if draw.pick(&[true, false]) { (1.5, 0.0, 0.0) } else { moved(draw, 1.5) },
+                    moved(draw, u),
+                    { let z = draw.pick(&[0.0, 0.5, 1.0]); if draw.pick(&[true, false]) { (z, 0.0, 0.0) } else { moved(draw, z) } },
+                ]
+            },
+            read,
+            read,
+        );
+        eprintln!("drum: {said:?} {tally:?}");
+        tally.holds("drum", 100);
+    }
+
+    /// A brick whose width is the parameter: its points, carriers and planes.
+    #[test]
+    fn review_a_moving_bricks_boundary_pass() {
+        fn read<T: Decide + AtRestPolicy>(p: T, b: &Body<T>, (w, q): (Off, [Off; 3])) -> Option<String> {
+            let mut b = b.clone();
+            let w = off(p, w);
+            fixtures::restate_geometry(&mut b, |_, x| if x.lo() == 2.5 && x.hi() == 2.5 { w } else { x });
+            let [x, y, z] = q.map(|c| off(p, c));
+            crate::point_in_solid(&b, Point3::new(x, y, z), band(), Tol::witness())
+                .ok()
+                .map(|at| format!("{at:?}"))
+        }
+        let unit = (0.0, 1.0);
+        let f = fixtures::brick::<f64>((0.0, 2.5), unit, unit, Tol::witness());
+        let i = fixtures::brick::<geom_core::Interval>((0.0, 2.5), unit, unit, Tol::witness());
+        let (tally, said) = restated_trials(
+            (0x7777_0002, many(3_000)),
+            (f, i),
+            |draw| {
+                let q = [2.5, 1.0, 1.0].map(|w: f64| {
+                    let at = draw.pick(&[0.0, 0.4 * w, w, w]);
+                    if draw.pick(&[true, false]) { (at, 0.0, 0.0) } else { moved(draw, at) }
+                });
+                (moved(draw, 2.5), q)
+            },
+            read,
+            read,
+        );
+        eprintln!("moving brick: {said:?} {tally:?}");
+        tally.holds("moving brick", 100);
+    }
+
+    /// An escalation beside an answer that is no `ringed_by`.
+    #[test]
+    fn review_an_escalation_stands_beside_a_solids_answer() {
+        let unit = (0.0, 1.0);
+        let f = fixtures::brick::<f64>(unit, unit, unit, Tol::witness());
+        let eps = Tol::witness().eps();
+        for q in [[5.0 * eps, 2.0, 0.5], [1.0 + 5.0 * eps, 2.0, 0.5], [0.5, 2.0, 5.0 * eps]] {
+            let b = geom_core::k_stats::Bracket::open();
+            let at = crate::point_in_solid(&f, Point3::new(q[0], q[1], q[2]), band(), Tol::witness());
+            let log = b.finish();
+            eprintln!("REVIEW beside: {q:?} {at:?} verdicts {:?} escalations {:?}", log.verdicts, log.escalations.len());
+        }
+    }
+
+    /// A station that is no number, at `f64`: base kept it, the head aborts.
+    #[test]
+    fn review_a_poisoned_face_beside_a_decided_one() {
+        let (body, walls) = cones::<f64>();
+        for bad in [f64::NAN, f64::INFINITY] {
+            let b = restated(body.clone(), (Stored::Point, 1.0), &[1.0, 1.0, bad, bad]);
+            eprintln!("REVIEW poison {bad}: {:?}", crate::group_nappe(&b, &walls, band()));
+        }
+    }
+
+    /// The solid's pre-pass alone, with no ray after it to refuse.
+    #[test]
+    fn review_a_solids_pre_pass_alone() {
+        fn read<T: Decide + AtRestPolicy>(p: T, b: &Body<T>, q: [Off; 3]) -> Option<&'static str> {
+            let [x, y, z] = q.map(|c| off(p, c));
+            crate::solid_contain::review_before_rays(b, Point3::new(x, y, z), band(), Tol::witness())
+        }
+        let unit = (0.0, 1.0);
+        let f = fixtures::brick::<f64>(unit, unit, unit, Tol::witness());
+        let i = fixtures::brick::<geom_core::Interval>(unit, unit, unit, Tol::witness());
+        let (tally, said) = restated_trials(
+            (0x7777_0003, 6_000),
+            (f, i),
+            |draw| [(); 3].map(|()| {
+                let at = draw.pick(&[0.0, 0.4, 1.0]);
+                if draw.pick(&[true, false]) { (at, 0.0, 0.0) } else { moved(draw, at) }
+            }),
+            read,
+            read,
+        );
+        eprintln!("pre-pass alone: {said:?} {tally:?}");
+        tally.holds("pre-pass alone", 500);
+    }
+
+    /// A wall's edges alone, with no path after them to refuse.
+    #[test]
+    fn review_a_walls_edges_alone() {
+        use crate::region::Region as _;
+        fn wall<T: Decide + AtRestPolicy>() -> (Body<T>, crate::FaceKey) {
+            let mut body = Body::<T>::new();
+            let frame = CylFrame::canonical(1.0);
+            let face = fixtures::cyl_wall_sheet(&mut body, frame, (0.0, 1.5), (0.0, 1.0), Tol::witness());
+            (body, face)
+        }
+        fn read<T: Decide + geom_brep::ScalarLanes>(p: T, (body, face): &(Body<T>, crate::FaceKey), (u, z): (Off, Off)) -> Option<bool> {
+            let u = off(p, u);
+            let at = Point3::new(u.cos(), u.sin(), off(p, z));
+            crate::ruled_region::ruled_face_region(body, *face).unwrap().unwrap()
+                .on_boundary(crate::ruled_region::RuledRegionRead::OnBoundary, at, band()).ok()
+        }
+        let (tally, said) = restated_trials(
+            (0x7777_0004, 4_000),
+            (wall::<f64>(), wall::<geom_core::Interval>()),
+            |draw| {
+                let u = draw.pick(&[0.0, 0.7, 1.5]);
+                let z = draw.pick(&[0.0, 0.5, 1.0]);
+                (moved(draw, u), moved(draw, z))
+            },
+            read,
+            read,
+        );
+        eprintln!("edges alone: {said:?} {tally:?}");
+        tally.holds("edges alone", 500);
+    }
+}

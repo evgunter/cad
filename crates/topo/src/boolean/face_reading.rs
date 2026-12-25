@@ -953,12 +953,12 @@ fn ball_clear_at<T: Decide, S: Decide>(
     climb_every(
         FaceReadingRead::BallClear,
         f.boundary(),
-        |member| match member {
+        |member| geom_core::k_stats::step("review", || match member {
             BoundaryMember::Isolated { point, .. } => {
                 Ok(gap_clears((at(point) - foot).norm(), radius, band))
             }
             BoundaryMember::Edge { edge, .. } => clear_of(edge.key()),
-        },
+        }, |_| geom_core::test_support::fault("ball")),
         BooleanError::refusal,
     )
 }

@@ -53,6 +53,8 @@ pub struct Tally {
     /// Of the refused, the ones whose middle member, the witness, leaves the
     /// box's record: they certify.
     pub certified_past_a_refusal: usize,
+    /// REVIEW: a member answers with an escalation left.
+    pub member_escalated: usize,
     /// The first of each, to read.
     pub shown: Vec<String>,
 }
@@ -96,10 +98,30 @@ pub fn trial<O: PartialEq + core::fmt::Debug>(
     tally.answered += 1;
     let (mut parted, mut wrong, mut refused, mut first) = (false, false, false, None);
     let mut witnessed = false;
-    for k in -4..=4 {
+    // REVIEW: DENSE adds the places where a reading c + k p turns: c and the
+    // band's edges each from the draw's own set.
+    let mut at: Vec<(i32, f64)> = (-4..=4).map(|k| (k, half * f64::from(k) / 4.0)).collect();
+    if std::env::var("DENSE").is_ok() {
+        let eps = crate::Tol::witness().eps();
+        let mut n = 100;
+        for c in [0.0, 0.3 * eps, 5.0 * eps, 30.0 * eps, 1e-3] {
+            for e in [0.0, 0.5 * eps, 0.999 * eps, 1.001 * eps, 5.0 * eps, 9.99 * eps, 10.01 * eps, 20.0 * eps] {
+                for (s, t) in [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
+                    let p: f64 = s * c + t * e;
+                    if p.abs() <= half {
+                        at.push((n, p));
+                        n += 1;
+                    }
+                }
+            }
+        }
+    }
+    let mut esc = false;
+    for (k, p) in at {
         let bracket = Bracket::open();
-        let one = member(half * f64::from(k) / 4.0);
+        let one = member(p);
         let own = bracket.finish();
+        esc |= one.is_some() && !own.escalations.is_empty();
         witnessed |= k == 0 && one.as_ref() == Some(&got) && own.verdicts == log.verdicts;
         refused |= one.is_none();
         wrong |= one.as_ref().is_some_and(|one| *one != got);
@@ -113,6 +135,7 @@ pub fn trial<O: PartialEq + core::fmt::Debug>(
             ));
         }
     }
+    tally.member_escalated += usize::from(esc);
     if tally.shown.len() < 3 {
         tally.shown.extend(first);
     }

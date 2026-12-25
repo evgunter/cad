@@ -3031,15 +3031,16 @@ fn read_sides_turn<T: Decide>(
     let mut meets = false;
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let back = climb(Answering::Any, sides, |side| {
-        let turn = turn_of(body, read, side, band);
+        let turn = crate::review_hush("turn", Turn::Once, || turn_of(body, read, side, band));
         meets |= matches!(turn, Ok(Turn::MeetsAxis));
         let back = turn.map(|turn| turn == Turn::Back);
         Rung::holds(back, (), |unread: &TurnUnread| Ok(unread.refusal()))
     });
     match back {
         Climb::Answered { answer, .. } => answer.map(|()| Turn::Back),
-        Climb::Passed if meets => Ok(Turn::MeetsAxis),
+        Climb::Passed if meets && !geom_core::test_support::fault("turn_meets") => Ok(Turn::MeetsAxis),
         Climb::Passed => Ok(Turn::Once),
+        Climb::Undecided(_) if geom_core::test_support::fault("turn") => Ok(Turn::Once),
         Climb::Undecided(unread) => Err(unread),
     }
 }
@@ -3151,9 +3152,9 @@ fn meets_axis<T: Decide>(levers: &[T], band: Band) -> Result<bool, Indeterminate
         ShellRead::MeetsAxis,
         levers,
         |&lever| {
-            decide(ShellRead::ChartLever, Margin::of(lever), band)
+            crate::review_hush("axis", false, || decide(ShellRead::ChartLever, Margin::of(lever), band)
                 .map(|sign| sign != Sign::Positive)
-                .map_err(Escalation::erased)
+                .map_err(Escalation::erased))
         },
         |cause| Ok(Refusal::Margin(*cause)),
     )

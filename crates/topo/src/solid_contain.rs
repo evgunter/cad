@@ -1913,8 +1913,16 @@ pub fn point_in_solid_faces<T: Decide + crate::props::AtRestPolicy>(
         |_| AttemptEnd::Unread,
     )?;
     match before.answer {
-        BeforeRays::On => return Ok(SolidContainment::OnBoundary),
+        BeforeRays::On => {
+            let left: usize = built.iter().map(|b| b.recorded().escalations.len()).sum();
+            assert!(left == 0 || !geom_core::test_support::fault("probe"), "REVIEW: {left} escalations of building let go");
+            if geom_core::test_support::fault("built_kept") {
+                built.into_iter().for_each(splice);
+            }
+            return Ok(SolidContainment::OnBoundary);
+        }
         BeforeRays::Settled(side) => return Ok(side.into()),
+        BeforeRays::Off if geom_core::test_support::fault("built_lost") => {}
         BeforeRays::Off => built.into_iter().for_each(splice),
     }
 
@@ -1989,6 +1997,9 @@ fn pre_pass<T: Decide + crate::props::AtRestPolicy>(
     let climbed = climb(Answering::Any, faces, |&face| {
         let (geo, run) = detached(|| face_geo(body, face, &sel.charts, band));
         if geo.is_ok() {
+            if geom_core::test_support::fault("built_count") {
+                eprintln!("REVIEW built {} {}", run.recorded().verdicts.len(), run.recorded().escalations.len());
+            }
             built.push(run);
         } else {
             splice(run);
@@ -2021,7 +2032,7 @@ fn pre_pass<T: Decide + crate::props::AtRestPolicy>(
         };
         geos.push((face, geo));
         Rung::holds(
-            face_holds(body, face, &geos[geos.len() - 1].1, q, band),
+            crate::review_hush("solid", false, || face_holds(body, face, &geos[geos.len() - 1].1, q, band)),
             BeforeRays::On,
             PointInSolidError::refusal,
         )
@@ -7348,5 +7359,27 @@ mod boxed_query_rows {
             [1.0, 1.0, 1.0],
             0xdddd_eeee_ffff_1111,
         );
+    }
+}
+
+/// REVIEW: the pre-pass alone, no ray after it.
+#[cfg(test)]
+pub(crate) fn review_before_rays<T: Decide + crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    q: Point3<T>,
+    band: Band,
+    tol: Tol,
+) -> Option<&'static str> {
+    let sel = SolidFaces::of_body(body).ok()?;
+    let (mut geos, mut built) = (Vec::new(), Vec::new());
+    let got = ask(
+        SolidPointRead::Boundary,
+        || pre_pass(&sel, q, (&mut geos, &mut built), band, tol).map(Answered::<BeforeRays, ()>::bare),
+        |_| AttemptEnd::Unread,
+    );
+    match got.ok()?.answer {
+        BeforeRays::On => Some("on"),
+        BeforeRays::Off => Some("off"),
+        BeforeRays::Settled(_) => Some("settled"),
     }
 }

@@ -189,7 +189,7 @@ pub(super) fn off_face<T: geom_brep::ScalarLanes + Bounds>(
             let Some((foot, radius)) = ball((a, b)) else {
                 return Ok(false);
             };
-            cluster_off_face(y, (face, surface), span, (a, b), (foot, radius, rho), band)
+            crate::review_hush("off_face", true, || cluster_off_face(y, (face, surface), span, (a, b), (foot, radius, rho), band))
         },
         BooleanError::refusal,
     )

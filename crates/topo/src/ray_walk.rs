@@ -696,10 +696,10 @@ where
 pub(crate) fn any_segment(
     question: impl geom_core::decision::Names,
     n: usize,
-    holds: impl FnMut(usize) -> Result<bool, Indeterminate>,
+    mut holds: impl FnMut(usize) -> Result<bool, Indeterminate>,
 ) -> Result<bool, Indeterminate> {
     // any-climb: pin — a_segment_holding_the_point_answers_past_one_in_band
-    climb_any(question, 0..n, holds, |cause| Ok(Refusal::Margin(*cause)))
+    climb_any(question, 0..n, |i| crate::review_hush("polygon", false, || holds(i)), |cause| Ok(Refusal::Margin(*cause)))
 }
 
 /// Is `q` within the band of the closed segment `[a, b]`? One step of

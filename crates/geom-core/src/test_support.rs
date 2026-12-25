@@ -2,6 +2,11 @@
 
 pub mod members;
 
+/// REVIEW: the planted fault `n` is on.
+pub fn fault(n: &str) -> bool {
+    std::env::var("FAULT").is_ok_and(|f| f == n)
+}
+
 use crate::k_stats::Kept;
 use crate::{
     Affine3, Band, Decide, ErrorTextReading, Indeterminate, MarginDiag, Real, RigidMotion, Tol,

@@ -290,7 +290,7 @@ pub(crate) fn rim_exists<T: Decide>(
     climb_any(
         RimWedgeRead::RimExists,
         rim_pairs(a, fa, b, fb),
-        |(ra, rb)| same_circle(ra, rb, band).map(|one| one.is_some()),
+        |(ra, rb)| crate::review_hush("rim", false, || same_circle(ra, rb, band).map(|one| one.is_some())),
         |cause| Ok(Refusal::Margin(cause.erased())),
     )
 }

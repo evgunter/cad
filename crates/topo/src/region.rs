@@ -1051,7 +1051,7 @@ pub(crate) trait Region<T: Decide> {
         geom_core::ladder::climb_any(
             question,
             self.edges(),
-            |edge| self.on_edge(edge, p, band),
+            |edge| crate::review_hush("region", false, || self.on_edge(edge, p, band)),
             RegionRefusal::refusal,
         )
     }

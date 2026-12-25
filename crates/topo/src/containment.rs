@@ -1926,9 +1926,12 @@ fn certify_plane<T: Decide>(
     let in_plane = geom_core::k_stats::ask(
         LoopRead::InPlane,
         || {
-            let read = read_identity(data.iter().map(|&(name, m, _)| (name, m)), band);
+            let read = geom_core::k_stats::step("review", || read_identity(data.iter().map(|&(name, m, _)| (name, m)), band), |r| geom_core::test_support::fault("plane") && matches!(r, IdentityLadder::Undecided(_)));
             if let IdentityLadder::Apart { at, .. } = read {
                 off_by = Some(data[at].2);
+            }
+            if geom_core::test_support::fault("plane") && matches!(read, IdentityLadder::Undecided(_)) {
+                return Ok(Answered::<bool, ()>::bare(true));
             }
             read.holds()
                 .map(Answered::<bool, ()>::bare)

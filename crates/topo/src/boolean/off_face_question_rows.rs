@@ -98,7 +98,7 @@ fn an_edges_touches_off_a_face_record_what_every_member_records() {
     let mut draw = Draw(0x1050_6002);
     let mut tally = Tally::default();
     let mut said = std::collections::BTreeMap::new();
-    for _ in 0..400 {
+    for _ in 0..400 * std::env::var("MULT").ok().and_then(|m| m.parse::<usize>().ok()).unwrap_or(1) {
         // A touch, or a chord whose two crossings stand either side of the
         // touch: one of them about the trim, the other in the face or off it.
         let out = draw.pick(&[1.0, 0.98]);
@@ -110,7 +110,7 @@ fn an_edges_touches_off_a_face_record_what_every_member_records() {
             moved(&mut draw, z),
             moved(&mut draw, out),
         ];
-        let half = draw.pick(&[0.1, 0.6, 3.0, 10.0, 1e3]) * Tol::witness().eps();
+        let half = (if std::env::var("WIDE").is_ok() { draw.pick(&[1e2, 1e4, 1e5, 1e6]) } else { draw.pick(&[0.1, 0.6, 3.0, 10.0, 1e3]) }) * Tol::witness().eps();
         trial(
             &mut tally,
             half,

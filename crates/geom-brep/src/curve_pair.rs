@@ -874,6 +874,10 @@ pub(crate) fn ringed_by<T: Decide>(
                     // Its distances stand beside the answer, on no leaf that
                     // certifies.
                     Ring::Open(open) => {
+                        if geom_core::test_support::fault("ringed") {
+                            open.passed();
+                            return Ok(geom_core::k_stats::Answered::bare(false));
+                        }
                         let _ = open.stands();
                         true
                     }

@@ -3070,7 +3070,11 @@ fn sector_overlap<T: geom_brep::ScalarLanes>(
     let (sa, sb) = (a.sector, b.sector);
     // One question: which pairs of bounds tied is the route to it.
     geom_core::k_stats::asked_bare(SectorPairRead::Overlap, || {
-        match bounds_overlap(sa, sb, band)? {
+        let read = match bounds_overlap(sa, sb, band) {
+            Err(_) if geom_core::test_support::fault("overlap") => return Ok(false),
+            read => read?,
+        };
+        match read {
             BoundsOverlap::Overlap => Ok(true),
             BoundsOverlap::Touch => Ok(false),
             BoundsOverlap::Tied(_)
@@ -3078,6 +3082,7 @@ fn sector_overlap<T: geom_brep::ScalarLanes>(
             {
                 Ok(false)
             }
+            BoundsOverlap::Tied(_) if geom_core::test_support::fault("overlap_tied") => Ok(false),
             BoundsOverlap::Tied(pairs) => crescent(a, b, &pairs, contacts, band),
         }
     })
@@ -3145,7 +3150,7 @@ fn bounds_overlap<T: geom_brep::ScalarLanes>(
     let (b_start, b_end) = ((b.start, b.start_reach), (b.end, b.end_reach));
     // any-climb: pin — coplanar_sectors_overlap_past_a_bound_read_in_band
     let climbed = climb(Answering::Any, 0..readings.len() + 2, |k| {
-        let held = match readings.get(k) {
+        let held = crate::review_hush("overlap", false, || match readings.get(k) {
             Some(&(s, bound, pairs)) => within_curve_signs(s, bound, band).map(|reads| {
                 if reads.iter().all(|&(side, _)| side != Sign::Negative) {
                     for (read, pair) in reads.iter().zip(pairs) {
@@ -3165,7 +3170,7 @@ fn bounds_overlap<T: geom_brep::ScalarLanes>(
                 &|| along(a_start, b_end) as Result<bool, BooleanError>,
                 &|| along(a_end, b_start),
             ]),
-        };
+        });
         Rung::holds(held, (), BooleanError::refusal)
     });
     match climbed {
@@ -3302,7 +3307,7 @@ fn crescent<T: Decide>(
     climb_any(
         SectorPairRead::CrescentOpens,
         pairs,
-        pair,
+        |p| crate::review_hush("crescent", false, || pair(p)),
         BooleanError::refusal,
     )
 }
