@@ -13349,3 +13349,175 @@ fn a_thin_tube_turned_off_its_stored_pose_is_embedded() {
     row::<Interval>("Interval", &mut wrong);
     assert!(wrong.is_empty(), "each tube reads as pinned: {wrong:#?}");
 }
+
+// ------------------------------------------- a loft cut across its seams
+
+/// The loft of the straight-sided `sections`, one per height, at
+/// `v_degree`, cut by the plane through `(0, 0, at)` leaning `lean` off
+/// level toward `x`: the half below and the half above.
+fn cut_loft(
+    sections: &[Vec<ProfileLoop<f64>>],
+    heights: &[f64],
+    v_degree: usize,
+    (at, lean): (f64, f64),
+) -> [(&'static str, topo::AtRestBody<f64>); 2] {
+    let places: Vec<_> = heights
+        .iter()
+        .map(|&h| SketchPlane::xy_at(Point3::new(0.0, 0.0, h)))
+        .collect();
+    let loft = sweep::loft_body::<f64>(
+        sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        v_degree,
+        tol(),
+    )
+    .expect("the sections loft")
+    .body;
+    // A brick wider than the sections of every loft cut here.
+    let r = 8.0 * heights.iter().copied().fold(0.0, f64::max);
+    let under = sweep::test_support::brick::<f64>((-r, r), (-r, r), (-r, 0.0), tol());
+    let place = geom_core::Affine3::translation(geom_core::Vec3::new(0.0, 0.0, at))
+        * geom_core::Affine3::rotation_about_axis(
+            Point3::origin(),
+            geom_core::Vec3::new(0.0, 1.0, 0.0),
+            lean,
+        );
+    let under = topo::transform_rigid(&under, &geom_core::test_support::rigid(&place, tol()))
+        .expect("the brick moves");
+    let under = sweep::test_support::finished("the brick", under, tol());
+    [
+        ("below", built(topo::intersect(&loft, &under, tol()))),
+        ("above", built(topo::subtract(&loft, &under, tol()))),
+    ]
+}
+
+/// The four-cornered loop through `r` at the angles `turn + π/4 + kπ/2`,
+/// its sides straight, or arcs of the circle of radius `r`.
+fn four_corners(r: f64, turn: f64, round: bool) -> ProfileLoop<f64> {
+    use core::f64::consts::{FRAC_PI_2, FRAC_PI_4};
+    let bulge = if round { (FRAC_PI_4 / 2.0).tan() } else { 0.0 };
+    profile::test_support::bulge_loop(
+        (0..4)
+            .map(|k| {
+                let a = turn + FRAC_PI_4 + f64::from(k) * FRAC_PI_2;
+                (Point2::new(r * a.cos(), r * a.sin()), bulge)
+            })
+            .collect(),
+    )
+}
+
+/// **A wedge-0 kiss between two spline walls holds at a corner the cut
+/// makes**: the loft of
+/// [`a_lofted_wedge_0_kiss_holds_by_the_quadric_between_its_walls`], its
+/// [`lune`]'s sections equal, cut across the kiss level and leaning. The
+/// quadric between the two walls reads each in its chart's own coordinates,
+/// and beside the kiss's new end each wall is read at a corner. Every pair of
+/// spline walls that meet is asked alone, in the part of each cut whose cells
+/// first hold that end at a corner, and one whole body is.
+///
+/// Red if a wall is presented there as the wedge alone (`injective.rs`'s
+/// `Presented::on_its_edge`), which is no rectangle of the chart: the two
+/// walls refuse `SecondOrder` across the kiss. Red with no wedge too: two
+/// walls refuse `Departure` across each other seam.
+#[test]
+fn a_lofted_kiss_cut_across_holds_by_the_quadric_at_its_end() {
+    let sections = [vec![lune()], vec![lune()]];
+    let mut wrong = Vec::new();
+    for (at, lean, part, whole) in [
+        (0.4, 0.0, "above", true),
+        (0.3, 0.1, "above", false),
+        (0.6, 0.0, "below", false),
+        (0.7, 0.2, "below", false),
+    ] {
+        let what = format!("cut at {at} leaning {lean}, {part}");
+        let (_, body) = cut_loft(&sections, &[0.0, 1.0], 1, (at, lean))
+            .into_iter()
+            .find(|(name, _)| *name == part)
+            .expect("the part is built");
+        let pairs = adjacent(&body, false);
+        assert_eq!(pairs.len(), 5, "{what}: the walls' seams");
+        for (a, b) in pairs {
+            let report = pair_report(&body, a, b, BUDGET);
+            println!("[kiss] {what}: {:?} {:?}", report.verdict, report.receipt);
+            if !matches!(report.verdict, BoundVerdict::Holds) {
+                wrong.push(format!("{what}, {a:?} {b:?}: {:?}", report.verdict));
+            }
+        }
+        if whole {
+            let report = embedding(&body);
+            println!("[kiss] {what}: {:?} {:?}", report.verdict, report.receipt);
+            if !matches!(report.verdict, topo::clearance::Embedding::Embedded) {
+                wrong.push(format!("{what}: {:?}", report.verdict));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Each of `bodies` is embedded, as built and moved half a metre.
+fn cut_lofts_are_embedded(bodies: impl IntoIterator<Item = (String, topo::AtRestBody<f64>)>) {
+    let half_metre = geom_core::test_support::rigid(
+        &geom_core::Affine3::translation(geom_core::Vec3::new(0.5, 0.0, 0.0)),
+        tol(),
+    );
+    let mut wrong = Vec::new();
+    for (what, body) in bodies {
+        let moved = topo::transform_rigid(&body, &half_metre).expect("it moves");
+        for (pose, posed) in [("as built", &*body), ("half a metre out", &moved)] {
+            let report = embedding(posed);
+            println!(
+                "[cut loft] {what}, {pose}: {:?} {:?}",
+                report.verdict, report.receipt
+            );
+            if !matches!(report.verdict, topo::clearance::Embedding::Embedded) {
+                wrong.push(format!("{what}, {pose}: {:?}", report.verdict));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// **A loft cut across its seams is embedded**, 20 mm high: a square to a
+/// circle at degree 1, cut level and by a plane leaning 0.3 rad. Two spline
+/// walls meet at each seam, a straight edge that the cut ends, and a wall
+/// has no carrier and a straight edge gives no plane, so the seam's graph is
+/// the one separator the two have. In a cell that holds the seam's end each
+/// wall is read by the seam's side stopped there (`injective.rs`'s
+/// `wedge_on_edge`). Red if that side runs on past the end, where the graph
+/// is not read: the two walls refuse `Departure` across the seam.
+#[test]
+fn a_ruled_loft_cut_across_its_seams_is_embedded() {
+    let z = 0.02;
+    let sections = [
+        vec![four_corners(z / core::f64::consts::SQRT_2, 0.0, false)],
+        vec![four_corners(0.4 * z, 0.0, true)],
+    ];
+    cut_lofts_are_embedded(
+        [("level", 0.6 * z, 0.0), ("leaning", 0.5 * z, 0.3)]
+            .into_iter()
+            .flat_map(|(what, at, lean)| {
+                cut_loft(&sections, &[0.0, z], 1, (at, lean))
+                    .map(|(part, body)| (format!("{what}, {part}"), body))
+            }),
+    );
+}
+
+/// **The same of a loft of degree 2 with straight sides**, a square flared
+/// and drawn in again, cut level. It is turned half a radian about its axis:
+/// in line with the cut's chart its cap's corners are read by no run
+/// (`work/embedcorner/a-corner-of-two-spline-edges-square-to-the-chart-is-read-by-no-run.md`).
+#[test]
+fn a_flared_loft_cut_across_its_seams_is_embedded() {
+    let z = 0.02;
+    let square = |r: f64| vec![four_corners(r * z * core::f64::consts::SQRT_2, 0.5, false)];
+    cut_lofts_are_embedded(
+        cut_loft(
+            &[square(0.5), square(0.6875), square(0.5)],
+            &[0.0, 0.5 * z, z],
+            2,
+            (0.6 * z, 0.0),
+        )
+        .map(|(part, body)| (part.to_owned(), body)),
+    );
+}

@@ -112,7 +112,7 @@ fn window<'a, T: Decide>(
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
-mod tests {
+mod whole_rows {
     use core::f64::consts::{PI, TAU};
 
     use geom::Curve3;
