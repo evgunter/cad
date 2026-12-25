@@ -435,6 +435,8 @@ mod two_caps_flush_on_one_plane;
 #[path = "rv_matehead_probes.rs"]
 mod rv_matehead_probes;
 
+#[path = "a_cut_whose_seam_pairs_draw_equal_certifies_over_a_box.rs"]
+mod a_cut_whose_seam_pairs_draw_equal_certifies_over_a_box;
 #[path = "a_body_cut_twice_certifies_over_its_box.rs"]
 mod a_body_cut_twice_certifies_over_its_box;
 #[path = "a_boxed_rectangle_certifies_over_its_box.rs"]
