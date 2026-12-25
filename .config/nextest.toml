@@ -4467,6 +4467,10 @@ failure-output = "immediate-final"
 #     14 s  sweep::all a_rim_notch_in_a_lofted_wall_holds_its_volume::a_notch_in_a_loft_of_one_full_circle_holds_its_volume
 #     22 s  sweep::all a_rim_notch_in_a_lofted_wall_holds_its_volume::a_notch_in_a_loft_of_two_half_circles_holds_its_volume
 #    0.29 s  profile::all ellipse_to::an_accepted_end_is_within_the_band (a hosted runner, alone)
+# A touch that an arc's end owns, restated by a join (this box, dev,
+# beside other builds, one at a time):
+#   1.42 s  sweep::all point_touch_records::a_join_hands_the_touch_on_f64
+#   2.75 s  sweep::all point_touch_records::a_join_hands_the_touch_on_interval
 # A trim's corner a rounding off its chart, on each side of two charts, and the
 # cut loft whose wall lost its area so (local, alone):
 #    4.6 s  geom-brep props::quad::trimmed::tests::a_corner_a_rounding_off_the_chart_is_held_to_it
@@ -4535,6 +4539,7 @@ not (
   (binary_id(sweep::all) & test(=review_copy_out_differential::a_smooth_junction_loft_copies_out_at_dual64)) |
   (binary_id(sweep::all) & test(=germs_along_a_spline_edge::the_join_along_spline_arcs_leaves_what_it_leaves_along_circles)) |
   (binary_id(sweep::all) & test(=a_ball_on_a_round_lofts_axis_is_inside_it::a_ball_on_a_round_lofts_axis_is_inside_it)) |
+  (binary_id(sweep::all) & (test(=point_touch_records::a_join_hands_the_touch_on_f64) | test(=point_touch_records::a_join_hands_the_touch_on_interval))) |
   (binary_id(sweep::all) & (test(=a_cut_loft_unites_again::a_ray_touching_a_cut_walls_carrier_counts_the_wall_it_crosses) | test(=germs_along_a_spline_edge::two_halves_unite_along_the_ellipse_they_share))) |
   (binary_id(topo) & test(=boolean::join::join_ends_rows::ends_within_the_band_of_each_other_are_not_paired)) |
   (binary_id(topo) & test(=spline_region::rows::a_ball_that_reaches_a_spline_face_is_not_clear_of_it)) |

@@ -2,9 +2,11 @@
 id: main-slow-sweep-rows-take-many-times-as-long-as-at-1b4a15c672
 kind: issue
 title: Main: several of sweep's slow rows take many times as long at 0c655141f8 as at 1b4a15c672, a saddle's cut 23 s then and past 25 minutes now
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
+closed: 2026-12-25
+refs: [the-check-behind-a-held-reading-makes-slow-boolean-rows-many-times-slower, 10503, 11182]
 cost: M
 ---
 
@@ -43,3 +45,31 @@ Not bisected. Nine merges between the two touch `crates/geom-brep/src/ssi` or
 
 **Done when** the merge is found, and each row takes about what it did or the
 work that it now does is shown to be owed.
+
+## Closed (2026-12-25): a test build's own check, mended by PR 11182
+
+This was no cost of the kernel's, and a duplicate of
+`work/attempts/the-check-behind-a-held-reading-makes-slow-boolean-rows-many-times-slower.md`.
+PR 10503 brought a check that a test build alone makes, which derived each held
+reading again at every use. Three of the rows (the saddle, `germ_coplanar_conic`
+and the rod grazing the bulge) took 17, 25 and 47 s at that merge's parent. At the
+merge the first two ran past 150 s, and the third failed after 93 s. With the
+check off, main `0c655141f8` took 16, 19 and 44 s.
+
+PR 11182 checks each held reading once. The seven rows since, the check on, with
+main at `419a623821`, one at a time but with other builds beside some of them:
+
+| Row | Then | Now |
+|---|---|---|
+| the saddle | 23 s | 39 s |
+| the rod near the cone's base rim | 79 s | 57 s, and red |
+| the corner bar | 132 s | 169 s |
+| the lens beside the rod's seam | 204 s | 266 s |
+| the torus crossing the rim | 229 s | 273 s |
+| `germ_coplanar_conic` | 28 s | 40 s |
+| the rod grazing the bulge | 61 s | 59 s |
+
+Six pass. The red one is PR 10890's, and the slowdown hid it:
+`main-red-the-rod-by-a-cones-base-rim-refuses-at-a-minted-edges-start`. So "No row
+answers otherwise than it did", above, was wrong of that row, which had not
+finished when it was written.
