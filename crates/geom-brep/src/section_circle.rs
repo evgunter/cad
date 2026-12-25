@@ -248,10 +248,9 @@ pub fn crossing_section_circles<T: Real>(a: &Surface<T>, b: &Surface<T>) -> Vec<
         _ => return Vec::new(),
     };
     match *other {
-        Surface::Cone { frame, half_angle } => {
-            let (sin, cos) = half_angle.get().sin_cos();
+        Surface::Cone { frame, slope } => {
             vec![on_the_axis(&bend, &frame, |station| {
-                station.abs() * sin / cos
+                station.abs() * slope.get()
             })]
         }
         Surface::Sphere { frame, radius } => balls(&bend, frame.origin(), radius.get()).to_vec(),
@@ -450,7 +449,7 @@ mod tests {
         let to_apex = axis.normalize() * (width / half_angle.tan());
         Surface::Cone {
             frame: frame(at - to_apex, axis),
-            half_angle: geom::HalfAngle::fixture(half_angle.abs()),
+            slope: geom::ConeSlope::fixture_half_angle(half_angle.abs()),
         }
     }
 

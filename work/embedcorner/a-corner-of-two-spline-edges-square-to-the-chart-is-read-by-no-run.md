@@ -61,7 +61,8 @@ there (`stays_behind`), but a straight spline is not taken as a line.
 or 0.78 rad, the draft of the plate less `P` builds, and the level cut's cap is
 no longer the first to refuse: both edges then advance along one axis, and the run
 reads the corner. A loft in line with its plate is the usual one. Both turned
-bodies still refuse at rest, on
+bodies, and the plate with `P` united, are `Embedded` at rest since PR 10808,
+which closed
 `embedsmooth/a-spline-walls-side-an-ulp-past-its-seams-end-is-read-under-no-graph`.
 
 **Traced before, on a spline face**:

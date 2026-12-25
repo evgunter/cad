@@ -13,7 +13,7 @@
 //!   band's zero. At an enclosure scalar the admitted value is one number
 //!   for the whole family. The door hands the admitted value back with
 //!   the enclosure's length along the carrier for its reach
-//!   (`geom_core::solved::Reach`); an enclosure with no finite bound
+//!   (`geom_core::solved::CandidateBound`); an enclosure with no finite bound
 //!   admits nothing. What the check admits, by the searched door:
 //!
 //!   - **the ring composite**: a parameter inside the bracket its walk
@@ -82,7 +82,7 @@
 //!   dual, whose tangent is `−J⁻¹·∂R/∂p` over the chart's cell.
 
 use geom::{Curve3, Surface};
-use geom_core::solved::{Reach, Unadmitted};
+use geom_core::solved::{CandidateBound, Unadmitted};
 use geom_core::{Band, Decide, Dual, Interval, Point3, Sym};
 
 use super::carrier_distance::Between;
@@ -345,7 +345,8 @@ pub fn stored_beside<T: StoresCrossing + geom::StoresFoot>(
 /// **What bounds a stored crossing's other candidates, as its door left
 /// it** ([`StoresCrossing::store`]), for a reader that decides where it
 /// stands.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(any(test, feature = "test-support"), derive(PartialEq))]
 pub enum Candidates {
     /// None: a root in closed form, the model's own parameter, read at
     /// the band.
@@ -353,7 +354,7 @@ pub enum Candidates {
     /// A searched root a check admitted: every candidate that check admits
     /// has its point within this reach of the stored one's
     /// (`geom_core::solved::decide_admit`).
-    Within(Reach),
+    Within(CandidateBound),
 }
 
 /// **A crossing as a body stores it** ([`Place::stored`]): the parameter,
@@ -438,7 +439,7 @@ impl<T: Decide> Stored<T> {
         });
         // Only which point is the end leaves the trial, so nothing that its
         // dropped record names does.
-        let found = geom_core::k_stats::trial(&[PART_TRIAL], || {
+        let found = geom_core::k_stats::trial(&[PART_TRIAL], "F77", || {
             asked.each_ref().map(|points| {
                 points.iter().rposition(|&s| {
                     super::carrier_distance::off(surface, span.carrier().eval(s), band)

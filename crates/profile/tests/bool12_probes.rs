@@ -8,7 +8,7 @@
 //! to the TARGET, and these rows pin what that buys and what it costs:
 //!
 //! - the canonical D-shape closes in BOTH directions, one rotation per
-//!   straight closer (`continue_to` where the closing leg also
+//!   straight closer (`.tangent().line_to` where the closing leg also
 //!   continues its own run, `line_to` where it departs a corner);
 //! - the stadium closes on the tangent member, and its seam joint
 //!   carries the declared flag the verify layer re-checks;
@@ -71,8 +71,8 @@ fn d_shape_forward(closer: Closer) -> Result<ClosedLoop<f64>, PathError<f64>> {
         .line_to(Point2::new(0.0, -1.0), t)
         .unwrap();
     match closer {
-        Closer::Declared => p.continue_to(Start.arrives_tangent(), t),
-        Closer::Undeclared => p.continue_to(Start, t),
+        Closer::Declared => p.tangent().line_to(Start.arrives_tangent(), t),
+        Closer::Undeclared => p.tangent().line_to(Start, t),
         Closer::UndeclaredLineTo => p.line_to(Start, t),
     }
 }
@@ -82,7 +82,7 @@ fn d_shape_forward(closer: Closer) -> Result<ClosedLoop<f64>, PathError<f64>> {
 /// arc back up, and the closing leg departing the arc's end at a CORNER
 /// while arriving straight into the entry's first side. This rotation
 /// declares the arrival ONLY — there is no departure to declare — and it
-/// is why the arrival declaration cannot be folded into `continue_to`.
+/// is why the arrival declaration cannot be folded into `.tangent()`.
 fn d_shape_reverse(closer: Closer) -> Result<ClosedLoop<f64>, PathError<f64>> {
     let t = Tol::witness();
     let p = Open
@@ -91,7 +91,8 @@ fn d_shape_reverse(closer: Closer) -> Result<ClosedLoop<f64>, PathError<f64>> {
         .unwrap()
         .line(1.0, t)
         .unwrap()
-        .continue_to(Point2::new(0.0, -2.0), t)
+        .tangent()
+        .line_to(Point2::new(0.0, -2.0), t)
         .unwrap()
         .arc_to(
             Bulge {
@@ -141,7 +142,7 @@ fn the_d_shape_closes_with_the_declared_straight_arrival() {
 
 #[test]
 fn the_undeclared_d_shape_seams_keep_refusing() {
-    // FORWARD, `continue_to(Start)`: the departure is declared, so the
+    // FORWARD, `.tangent().line_to(Start)`: the departure is declared, so the
     // classification reaches the SEAM and refuses there.
     assert!(
         matches!(
@@ -319,8 +320,18 @@ fn a_both_ends_tangent_seam_no_arc_can_serve_names_the_fillet() {
         "{refused:?}"
     );
     let msg = refused.unwrap_err().to_string();
-    assert!(msg.contains("fillet(r)"), "{msg}");
-    assert!(msg.contains("arrives_tangent"), "{msg}");
+    assert!(msg.contains("\"fillet corner\" (`fillet`)"), "{msg}");
+    assert!(msg.contains("`arrives_tangent`"), "{msg}");
+    // The seam fillet, followed: a heading to the entry's line, rounded.
+    Open.at(Point2::new(0.0, 0.0))
+        .angle(0.0, t)
+        .and_then(|tip| tip.line(2.0, t))
+        .and_then(|tip| tip.turn(FRAC_PI_2, t))
+        .and_then(|tip| tip.line(1.0, t))
+        .and_then(|tip| tip.toward(-3.0, -1.0, t))
+        .and_then(|tip| tip.fillet(0.05, t))
+        .and_then(|tip| tip.to(Start, t))
+        .expect("the seam fillet closes tangent at both its ends");
 }
 
 // ------------------------------------------------------------------
@@ -486,7 +497,8 @@ fn a_reversed_declared_arrival_is_a_cusp() {
         .unwrap()
         .line(2.0, t)
         .unwrap()
-        .continue_to(Start.arrives_tangent(), t);
+        .tangent()
+        .line_to(Start.arrives_tangent(), t);
     assert!(
         matches!(refused, Err(PathError::JunctionCusp { .. })),
         "{refused:?}"
@@ -562,7 +574,7 @@ fn a_sharp_arc_seam_that_arrives_tangent_refuses_as_a_seam() {
 fn every_zero_turn_joint_is_a_tangent_joint() {
     let t = Tol::witness();
     // The D-shape: the seam joint (0) declared by the target, the
-    // interior subdivision (3) declared by `continue_to`.
+    // interior subdivision (3) declared by `.tangent()`.
     let straight = pinned_constructed(d_shape_forward(Closer::Declared).unwrap());
     assert_eq!(straight.constructed_joints(), &[0, 3]);
     validate_ok(&straight.clone().into_loop());
