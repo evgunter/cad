@@ -216,14 +216,15 @@ fn a_row_that_is_gone_leaves_its_list() {
     holds(&session, 4.0, "two members, two copies");
 }
 
-/// **A group that lists a row, or all but one, takes in what a feature made
-/// of one member, and no copy that it did not list.** Red if the whole
-/// family comes in with it.
+/// **A group that lists a row, or a family less a row or a member, takes in
+/// what a feature made of one member, and no copy that it did not list.** Red
+/// if the whole family comes in with it.
 #[test]
 fn a_group_with_a_row_takes_in_one_members_shell() {
     type Entries = fn(RecipeNodeId) -> Vec<Spell<Formula>>;
     let tol = Tol::witness();
-    let cases: [(&str, Entries, f64); 3] = [
+    let cases: [(&str, Entries, f64); 4] = [
+        ("less a member", |g| vec![cells(g, &[], &[&[0, 0]])], 4.0),
         ("a row", |g| vec![cells(g, &[1], &[])], 1.0),
         ("less a row", |g| vec![cells(g, &[], &[&[0]])], 3.0),
         (
@@ -261,6 +262,7 @@ fn a_group_with_a_row_takes_in_one_members_shell() {
         let more = match what {
             "a row" => 1.0,
             "less a row" => 2.0,
+            "less a member" => 3.0,
             _ => 0.0,
         };
         holds(
