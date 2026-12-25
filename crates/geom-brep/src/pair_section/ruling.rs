@@ -1327,10 +1327,10 @@ impl<T: Decide> RuledCone<T> {
     /// `n·w = 0` gives `e·ŵ⊥ = k = tan α·(a·w)/|w⊥|`, `w⊥` the part of `w`
     /// square to the axis, and `e = k·ŵ⊥ ± √(1 − k²)·(a × ŵ⊥)`.
     ///
-    /// - **It keeps its digits where the axes are nearly parallel**: every
-    ///   direction in the plane stands `α` or more off the axis, so `w⊥`
-    ///   does not vanish. The partner's own condition on `n·b` would divide
-    ///   by the square of the sine between the two axes.
+    /// - **It divides by no angle between the two axes**: every direction in
+    ///   the plane stands `α` or more off the axis, so `w⊥` does not vanish.
+    ///   The partner's own condition on `n·b` would divide by the square of
+    ///   the sine between them.
     /// - **Off tangency, within the band**, the plane is still the ruled
     ///   cone's own, so the crossing stands on that cone and misses the
     ///   partner by their gap. Against a cylinder it is the ruling whose
@@ -1384,9 +1384,15 @@ impl<T: Decide> RuledCone<T> {
     /// at the ruling angle `phi`, read on the crossing's own ruling
     /// ([`Self::crossing_azimuth`]). The point is where that ruling meets
     /// the partner's in the shared tangent plane, `n` its normal:
-    /// `t = −n·(u × d)/n·(v × d)`, which loses digits as the reciprocal of
-    /// the angle between the two rulings, where the double root `−p₁/2p₂`
-    /// loses them as its square.
+    /// `t = −n·(u × d)/n·(v × d)`.
+    ///
+    /// **Two cones on nearly parallel axes lose digits** as the inverse
+    /// square of the angle `ω` between their rulings, about `1e-17/ω²` of
+    /// their size: the line through the apexes comes within `ω` of a ruling,
+    /// where the azimuth's root is steep, and the two rulings meet at `ω`.
+    /// What is lost slides the point along both surfaces and moves it off
+    /// neither. The double root `−p₁/2p₂` loses them at the same rate, some
+    /// twenty times as many.
     ///
     /// # Errors
     ///
