@@ -3802,3 +3802,9 @@ build and takes ten seconds.
 - **PR 11058** (P0) goes the same way: main in, clippy, the changed rows, the body. `sweep`'s whole set follows. A wrong answer on main weighs more than a set that has little left to find: the change has been reviewed whole and `topo`'s set is in.
 - **PR 11072** has main in at `26b74356780`, the doc conflict resolved as asked. It waits for its own `topo` and `sweep` sets.
 - **The rest whose area is not read** (P0): arm 1's rows are brought to the new finding. A cap pair at rest is the planar arm's one finding, where the proximity arm called it undecided. No pair is left without either.
+
+### 2026-12-25 12:30Z: PR 11080 is on main, and what PR 11058 costs is counted (SCALAR orchestrator)
+
+- **PR 11080 merged at 12:29Z** (`e5d7f4d32c7`): a loop's view is cut at its own ends, in the scalar, and no view reaches `Real::from_computed`. Main was merged in after the fast sets had run. On the merged head clippy is clean and the 135 periodic rows of `geom` pass at 1e-6 and 1.37e-12. Its lane runs the slow rows that ask a view, the doc gate, the gates and, last, the four fast sets on main.
+- Of the places where a dual reaches `from_computed`, two are left: the ruling sweep's pick (PR 11077) and the witness (the unit after it).
+- **PR 11058 refuses more than its body said.** With the old gate and the new over its tables, 685 pairs that were rightly said to share an area refuse as `SeamBranch`; the body had 36. Accepted: those answers came from the reading that also gives the wrong `Empty`, and were right only where the two drawings happened to overlap. In `topo`'s fast set the gate refuses nothing new. The table goes on CHARTTAIL's row, which would win them back by comparing copies a period apart. The same look is owed over `sweep`'s rows before the merge.
