@@ -19,7 +19,6 @@ test_utils::gated_to!["crates/geom-brep/src/pcurve_cache.rs"];
 
 use geom::{Curve3, Surface};
 use geom_brep::{PcurveCache, chart_pcurve};
-use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Interval, Point3, Real, Vec3};
 
 const FLAT: f64 = 1.55;

@@ -991,9 +991,9 @@ enum Moved {
 }
 
 /// Check 4 at `Sym<Interval>` on `carrier`'s projected row on the unit
-/// cylinder, moved by a parameter over `[lo, hi]` as `moved` says: the check's answer (the envelope that its
-/// record holds, where it passes), its envelope decisions
-/// (sign) and its escalations.
+/// cylinder, moved by a parameter over `[lo, hi]` as `moved` says: the
+/// check's answer (the envelope that its record holds, where it passes),
+/// its envelope decisions (sign) and its escalations.
 #[allow(clippy::type_complexity)]
 fn moved_pair(
     moved: Moved,
