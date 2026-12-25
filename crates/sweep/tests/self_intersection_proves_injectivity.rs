@@ -155,10 +155,7 @@ fn axis_y<T: Real>() -> RevolveAxis<T> {
 /// The extrusion to the signed offset `d` along the sketch normal, at `T`.
 fn to_offset<T: Real>(d: f64) -> Extrusion<T> {
     match crate::common::to_offset(d) {
-        Extrusion::Distance { depth, side } => Extrusion::Distance {
-            depth: T::from_f64(depth),
-            side,
-        },
+        Extrusion::Distance { depth, side, .. } => Extrusion::straight(T::from_f64(depth), side),
         other => panic!("an offset is a distance: {other:?}"),
     }
 }
@@ -576,8 +573,14 @@ fn carvetail<T: Scalar>() -> sweep::Lofted<T, Body<T>> {
         ]),
     ];
     let places = [0.0, 1.0].map(|z| plane_at(&SketchPlane::xy_at(Point3::new(0.0, 0.0, z))));
-    sweep::test_support::loft_body_construction::<T>(&sections, &places, 1, tol())
-        .expect("the carvetail lofts")
+    sweep::test_support::loft_body_construction::<T>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol(),
+    )
+    .expect("the carvetail lofts")
 }
 
 /// The [`carvetail`] body's fixture facts ([`sheet`]): tier 3 refuses
@@ -985,16 +988,9 @@ fn a_box_family_holds_at_sym_interval() {
         );
         let profile = validated::<S>(&quad([(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (0.0, 1.0)]));
         let body = Body::clone(
-            &extrude(
-                &profile,
-                Extrusion::Distance {
-                    depth: h,
-                    side: ExtrudeSide::Along,
-                },
-                tol(),
-            )
-            .expect("the family extrudes")
-            .body,
+            &extrude(&profile, Extrusion::straight(h, ExtrudeSide::Along), tol())
+                .expect("the family extrudes")
+                .body,
         );
         let report = injective(&body, None, BUDGET);
         assert_holds("the box at h = 1 ± 1e-2", &report, &body);
@@ -1037,9 +1033,15 @@ fn an_embedded_triangle_loft_holds() {
         };
         let sections = [tri(1.0, 0.0), tri(0.6, 0.3)];
         let places = [0.0, 1.0].map(|z| plane_at(&SketchPlane::xy_at(Point3::new(0.0, 0.0, z))));
-        sweep::test_support::loft_body_construction::<T>(&sections, &places, 1, tol())
-            .expect("the triangles loft")
-            .body
+        sweep::test_support::loft_body_construction::<T>(
+            &sections,
+            &places,
+            &sweep::LoftMatch::InOrder,
+            1,
+            tol(),
+        )
+        .expect("the triangles loft")
+        .body
     }
     holds_at_both("the triangle loft", loft::<f64>(), loft::<Interval>());
 }
@@ -1105,9 +1107,15 @@ fn a_declared_wedge_0_kiss_holds_by_the_second_order_arm() {
 fn a_lofted_wedge_0_kiss_holds_by_the_quadric_between_its_walls() {
     let loft = |top: SketchPlane<f64>| {
         let sections = [vec![lune()], vec![lune()]];
-        sweep::loft_body::<f64>(&sections, &[SketchPlane::xy(), top], 1, tol())
-            .expect("the lune lofts")
-            .body
+        sweep::loft_body::<f64>(
+            &sections,
+            &[SketchPlane::xy(), top],
+            &sweep::LoftMatch::InOrder,
+            1,
+            tol(),
+        )
+        .expect("the lune lofts")
+        .body
     };
     let up = SketchPlane::xy_at(Point3::new(0.0, 0.0, 1.0));
     let turned = SketchPlane::from_frame(geom_core::test_support::rigid(
@@ -1127,6 +1135,7 @@ fn a_lofted_wedge_0_kiss_holds_by_the_quadric_between_its_walls() {
     let interval = sweep::test_support::loft_body_construction::<Interval>(
         &[lifted(&[lune()]), lifted(&[lune()])],
         &[SketchPlane::xy(), up].map(|p| plane_at(&p)),
+        &sweep::LoftMatch::InOrder,
         1,
         tol(),
     );
@@ -1862,10 +1871,7 @@ fn a_cut_rod_and_a_right_angle_stub_are_embedded_in_every_pose() {
         let lp = profile::circle(Point2::new(0.0, 0.0), 1.0, t).unwrap();
         let plane = SketchPlane::xy_at(Point3::new(0.0, 0.0, 0.5));
         let profile = Profile::new(plane, vec![lp.into()]).validate(t).unwrap();
-        let depth = Extrusion::Distance {
-            depth: 1.5,
-            side: sweep::ExtrudeSide::Along,
-        };
+        let depth = Extrusion::straight(1.5, sweep::ExtrudeSide::Along);
         let body = extrude(&profile, depth, t).unwrap().body;
         spin(
             &spin(&body, z, phi),
@@ -7403,9 +7409,15 @@ fn a_twisted_loft_holds_along_its_seams_at_both_scalars() {
         top.rotate_left(1);
         let sections = lift_sections::<T>(&[quad(PRISM_SQUARE), quad(PRISM_TRAPEZOID), quad(top)]);
         let places = lift_places::<T>(&stacked_at(&[0.0, 1.0, 2.0]), tol());
-        sweep::test_support::loft_body_construction::<T>(&sections, &places, 2, tol())
-            .expect("the twisted sections loft")
-            .body
+        sweep::test_support::loft_body_construction::<T>(
+            &sections,
+            &places,
+            &sweep::LoftMatch::InOrder,
+            2,
+            tol(),
+        )
+        .expect("the twisted sections loft")
+        .body
     }
     /// Each seam's receipt and depth, every one holding, nothing
     /// refused, well under the depth budget.
@@ -12703,11 +12715,16 @@ fn moved_vase(k: f64, raise: f64) -> Body<f64> {
         .iter()
         .map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, k * z + raise)))
         .collect::<Vec<_>>();
-    let mut body =
-        sweep::loft_body::<f64>(&[circle(1.0), circle(1.3), circle(1.0)], &places, 2, tol())
-            .expect("the vase lofts")
-            .body
-            .into_body();
+    let mut body = sweep::loft_body::<f64>(
+        &[circle(1.0), circle(1.3), circle(1.0)],
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        tol(),
+    )
+    .expect("the vase lofts")
+    .body
+    .into_body();
     let (cap, d) = body
         .faces()
         .find_map(|(f, _)| match body.face_surface(f) {
@@ -12793,17 +12810,10 @@ fn tilted_band<T: Scalar + geom_core::Certifies>(w: f64) -> topo::AtRestBody<T> 
         .validate(tol())
         .unwrap();
     let side = ExtrudeSide::Along;
-    let rod = extrude(
-        &disc,
-        Extrusion::Distance {
-            depth: at(2.0),
-            side,
-        },
-        tol(),
-    )
-    .unwrap()
-    .body
-    .into_body();
+    let rod = extrude(&disc, Extrusion::straight(at(2.0), side), tol())
+        .unwrap()
+        .body
+        .into_body();
     let rod = finished("the rod", rod, tol());
     let (nx, nz) = (0.5_f64.sin(), 0.5_f64.cos());
     let cut = |d: f64| {
@@ -13001,10 +13011,7 @@ fn thin_rod(r: f64) -> Body<f64> {
     let profile = Profile::new(SketchPlane::xy(), vec![lp.into()])
         .validate(tol())
         .unwrap();
-    let depth = Extrusion::Distance {
-        depth: 1.0,
-        side: sweep::ExtrudeSide::Along,
-    };
+    let depth = Extrusion::straight(1.0, sweep::ExtrudeSide::Along);
     extrude(&profile, depth, tol()).unwrap().body.into_body()
 }
 
@@ -13193,10 +13200,7 @@ fn thin_rod_at<T: Scalar>(r: f64) -> topo::AtRestBody<T> {
     let profile = Profile::new(SketchPlane::xy(), vec![disc.into()])
         .validate(tol())
         .unwrap();
-    let depth = Extrusion::Distance {
-        depth: T::one(),
-        side: sweep::ExtrudeSide::Along,
-    };
+    let depth = Extrusion::straight(T::one(), sweep::ExtrudeSide::Along);
     let rod = extrude(&profile, depth, tol()).unwrap().body.into_body();
     finished("the rod", rod, tol())
 }
