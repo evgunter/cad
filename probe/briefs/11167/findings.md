@@ -32,7 +32,7 @@
 
 ## MINOR
 
-**M1. No row reads a ring's own edges.** DEMONSTRATED, sure. With the ring's own middles left out (`noown`), all three unit rows and all four sweep rows pass. The code is live and matters: in 60 `inset` documents, 6 operations then refuse and 38 fall back to `uncut`. All five drawn-from documents in the rows are lone vertices. A frame with its corners inside the sides of another's hole, on a plate, is a witness.
+**M1. No row reads a ring's own edges.** DEMONSTRATED, sure. With the ring's own middles left out (`noown`), all three unit rows and all four sweep rows pass. The code is live and matters: in 60 `inset` documents, 6 operations then refuse and 33 fall back to `uncut`. All five drawn-from documents in the rows are lone vertices. A frame with its corners inside the sides of another's hole, on a plate, is a witness.
 
 **M2. The sibling reader has the same gap and an open row, and the PR names neither.** The row is `work/tang/a-chorded-ring-on-the-run-at-every-vertex-has-no-homing-reading.md`. It says `chord_join::ring_side` reads vertices only, and its Candidate is "Read a chord edge's midpoint after the vertices", which this PR builds privately in `fate.rs`. The body reports no sweep (implementer-discipline §5). The gap and the row: sure, by inspection. The row also says no body has been built that reaches it. `inset` gives `RingHomingAmbiguous` on 2,790 operations, the same number on both heads. I did not check which of the row's shapes they are, so treat `inset/0` as a candidate witness (likely).
 
@@ -87,3 +87,5 @@ Exercised: Q1, Q2, Q3, Q4, Q5, Q7, Q8. **The first two matter most.**
 - **Not read in full:** ERROR-DESIGN's E6 (searched only) and `point_in_face`'s walk.
 
 Probes are on `review/fate-cut` (`probe/review-11167/README.md`). With no switch set, that tree gives the head's output on `inset 0 60`. Nothing was posted on GitHub.
+
+(Corrected by the reviewer at 18:30Z: 33, not 38, fall back under `noown`. How to run `inset` again: `probe/review-11167/README.md` on `review/fate-cut`.)
