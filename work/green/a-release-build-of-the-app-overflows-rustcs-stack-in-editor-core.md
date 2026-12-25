@@ -47,3 +47,5 @@ last run seen, 2026-12-24 06:51 UTC on `d2f6c0e86`, passed.
 merge that brought it are named here, and something red says so the next
 time: a scheduled job that builds the native app in release would do, since
 a build takes about half an hour.
+
+**64 MB does not help either**: `RUST_MIN_STACK=67108864 cargo build -j 2 --release -p viewer --features app --example drive` ends in the same overflow in LLVM (2026-12-24, on `doors/a-pattern-of-a-pattern` with main of that evening merged in).
