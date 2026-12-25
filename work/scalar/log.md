@@ -3322,3 +3322,11 @@ PR 10972's own runs are all green at its frozen head, so only its review is out.
   is the same on both sides of that merge. Eight of our merges stand in the
   window, so the bisection is run here.
 - PR 10923 has nothing in front of it now.
+
+### 2026-12-25 06:51Z: PR 11033 merged, the Python census red since PR 10920 (SCALAR orchestrator)
+
+Another program filed it on our board. `Mass`, `MassProperties::closed` and
+`::quadrature` are listed as a different shape: a float has no tangent to
+keep apart. A lesson for the briefs: whoever adds a public name or a field to
+a type the façade curates runs `test_binding_census.py`, which needs no
+build and takes ten seconds.

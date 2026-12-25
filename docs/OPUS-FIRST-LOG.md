@@ -32,3 +32,8 @@ Rule 10's lines for single-reviewed units.
   took out (mended by PR 11015). The review raised neither. It had listed
   the slow rows as not run, and did not name the tools outside the
   workspace.
+- **2026-12-25, PR 10920** (SCALAR, M). It added `topo::Mass` and two sums
+  of `MassProperties` to the façade and left `pncad-py`'s binding census
+  (`crates/pncad-py/tests/test_binding_census.py`) red, two tests of
+  fourteen, until PR 11033. The review did not raise it; it listed the
+  Python suite as not run. Another program saw it within the hour.
