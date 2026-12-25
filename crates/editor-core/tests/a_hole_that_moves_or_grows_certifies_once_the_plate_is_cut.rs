@@ -10,6 +10,13 @@
 //!   corners, `(1,1)`, `(2,1)`, `(2,2)` or `(1,2)`, the points tried first;
 //! - a round hole grows, and the vertices of its rim are read as on its
 //!   wall at a member and left undecided over the box.
+//!
+//! A pocket in the shape of the corner that a round leaves, two square sides
+//! and an arc, asks it of the plate's face over the pocket, which lies on the
+//! tool: no point of it reads a side, so the search for one has to be shown
+//! ended. No centroid of three corners and no chord's middle is inside such a
+//! face, so it comes to the lines in from the sides, and each side's runs
+//! along the other's at every member.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -53,9 +60,8 @@ fn extruded(r: &mut Recorder, loops: Vec<LoopProgram<Formula>>, depth: f64) -> R
     })
 }
 
-/// The 3 × 3 × 1 plate with `hole`, its lower half cut off, over
-/// `s = 0 ± HALF`.
-fn cut_plate(hole: LoopProgram<Formula>) -> ProfileDoc {
+/// A document whose one parameter is `s = 0 ± HALF`.
+fn over_s() -> Recorder {
     let mut r = Recorder::new();
     r.push(DocEdit::DeclareVar {
         name: VarName::from_static("s"),
@@ -69,6 +75,12 @@ fn cut_plate(hole: LoopProgram<Formula>) -> ProfileDoc {
             }),
         }),
     });
+    r
+}
+
+/// The 3 × 3 × 1 plate with `hole`, its lower half cut off.
+fn cut_plate(hole: LoopProgram<Formula>) -> ProfileDoc {
+    let mut r = over_s();
     let plate = extruded(&mut r, vec![square(0.0, 3.0), hole], 1.0);
     let slab = extruded(&mut r, vec![square(-10.0, 10.0)], 0.5);
     let slab = r.against(
@@ -81,6 +93,72 @@ fn cut_plate(hole: LoopProgram<Formula>) -> ProfileDoc {
         tool: slab.into(),
     });
     r.doc
+}
+
+/// The plate with a pocket in its bottom: the square `[1, 2]²`, moved by `s`,
+/// less a disc about its corner `(1, 1)` so near the far
+/// corner that the centroid of the three corners left is inside the disc.
+fn pocketed_plate() -> ProfileDoc {
+    let mut r = over_s();
+    let plate = extruded(&mut r, vec![square(0.0, 3.0)], 1.0);
+    let corner = LoopProgram::polygon_expr([
+        [slid(1.0), len(1.0)],
+        [slid(2.0), len(1.0)],
+        [slid(2.0), len(2.0)],
+        [slid(1.0), len(2.0)],
+    ]);
+    let corner = extruded(&mut r, vec![corner], 0.5);
+    let disc = LoopProgram::Circle {
+        centre: [slid(1.0), len(1.0)],
+        radius: len(1.005),
+    };
+    let disc = extruded(&mut r, vec![disc], 2.0);
+    let below = editor_core::Frame::translation([0.0, 0.0, -0.5]);
+    let disc = r.against(corner, disc, &below);
+    let tool = r.insert(Node::Subtract {
+        from: corner.into(),
+        tool: disc.into(),
+    });
+    let flush = editor_core::Frame::translation([0.0, 0.0, 0.0]);
+    let tool = r.against(plate, tool, &flush);
+    r.insert(Node::Subtract {
+        from: plate.into(),
+        tool: tool.into(),
+    });
+    r.doc
+}
+
+/// Drives `doc` and asserts that its box certifies whole.
+fn certifies_whole(what: &str, doc: &ProfileDoc) {
+    let analyzed = analyzed_box(doc, &AnalysisPolicy::default());
+    let verdict = drive(
+        doc,
+        &analyzed,
+        &DriveConfig {
+            max_leaves: 4,
+            ..DriveConfig::default()
+        },
+        &editor_core::Stop::default(),
+        Tol::witness(),
+    )
+    .expect("the drive runs");
+    let reasons: Vec<String> = verdict
+        .refused()
+        .iter()
+        .map(|leaf| format!("{:?}", leaf.reason).chars().take(300).collect())
+        .collect();
+    assert!(
+        reasons.is_empty() && verdict.receipt().certified == 1,
+        "{what}: {:?}, refused {reasons:?}",
+        verdict.receipt()
+    );
+}
+
+/// Red where a line that runs along another side is read by the quotient
+/// alone: the leaf splits without end.
+#[test]
+fn a_moved_pocket_in_the_corner_a_round_leaves_certifies_whole() {
+    certifies_whole("the corner a round leaves", &pocketed_plate());
 }
 
 #[test]
@@ -106,28 +184,6 @@ fn a_plate_whose_hole_moves_or_grows_certifies_whole_once_cut() {
             },
         ),
     ] {
-        let doc = cut_plate(hole);
-        let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
-        let verdict = drive(
-            &doc,
-            &analyzed,
-            &DriveConfig {
-                max_leaves: 4,
-                ..DriveConfig::default()
-            },
-            &editor_core::Stop::default(),
-            Tol::witness(),
-        )
-        .expect("the drive runs");
-        let reasons: Vec<String> = verdict
-            .refused()
-            .iter()
-            .map(|leaf| format!("{:?}", leaf.reason).chars().take(300).collect())
-            .collect();
-        assert!(
-            reasons.is_empty() && verdict.receipt().certified == 1,
-            "{what}: {:?}, refused {reasons:?}",
-            verdict.receipt()
-        );
+        certifies_whole(what, &cut_plate(hole));
     }
 }

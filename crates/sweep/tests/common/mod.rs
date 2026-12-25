@@ -172,6 +172,10 @@ pub mod census;
 /// corpus cuts against. Body authoring, so it routes here.
 pub mod operands;
 
+/// Two bars at rest across each other whose seat holds an arc, and the
+/// prism they are made of. Body authoring, so it routes here.
+pub mod arc_seats;
+
 /// The `Surface::Approx` surgery vocabulary — the pulled-back base,
 /// the fixtures the OFF-C rows convert, and the surface + carrier +
 /// pcurve surgery itself. Body authoring, so it routes here.
