@@ -1283,7 +1283,9 @@ impl Parts {
         let cut = |whole: (f64, f64), kept: (f64, f64)| (whole != kept).then_some((whole, kept));
         let cuts = (cut(span.u, part.u), cut(span.v, part.v));
         let (Some(u), Some(v)) = span.whole.cut_pieces(cuts, (true, true), (1, 1)) else {
-            unreachable!("a cut refuses on its grids' shape alone, and these were formed")
+            // A cut refuses on its grids' shape alone, and both numerators
+            // were raised to one bidegree over one `W²`.
+            unreachable!("a cut refused grids that formed at one shape")
         };
         let ([u], [v]) = (&u[..], &v[..]) else {
             unreachable!("a cell read whole is one piece")
