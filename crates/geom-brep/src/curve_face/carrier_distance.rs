@@ -1522,14 +1522,14 @@ pub fn departure<N: geom_core::Names, T: crate::ScalarLanes>(
     match super::cross::unrested(span, surface, band) {
         Ok(crossings) if matches!(crossings.pose, super::Pose::Lies(_)) => Ok(Leaves::On),
         Ok(crossings) => {
-            let met = departed(name, span, from, surface, crossings.meetings, &[], band)?;
-            Ok(match met {
-                Past::Short(leaves) | Past::Over { answer: leaves, .. } => leaves,
-            })
+            let none: &[core::convert::Infallible] = &[];
+            match departed(name, span, from, surface, crossings.meetings, none, band)? {
+                Past::Short(leaves) => Ok(leaves),
+                Past::Over { window, .. } => match window {},
+            }
         }
-        Err(refusal) => refusal.past(|meetings, windows| {
-            departed(name, span, from, surface, meetings, &windows, band)
-        }),
+        Err(refusal) => refusal
+            .past(|meetings, windows| departed(name, span, from, surface, meetings, windows, band)),
     }
 }
 
@@ -1537,15 +1537,20 @@ pub fn departure<N: geom_core::Names, T: crate::ScalarLanes>(
 /// `windows` it could not read, none where it answered. The meetings are exact
 /// outside the windows: the stretch is read up to the nearest window, and
 /// refused only where the end's own meeting is not among them.
-fn departed<N: geom_core::Names, T: crate::ScalarLanes>(
+fn departed<N, T, W>(
     name: N,
     span: &crate::curve_pair::Span<'_, T>,
     from: crate::curve_pair::SpanEnd,
     surface: &geom::Surface<T>,
     meetings: Vec<super::Meeting<T>>,
-    windows: &[super::Undecided<T, super::CrossWhy>],
+    windows: &[W],
     band: Band,
-) -> Result<super::cross::Past<Leaves>, DepartureRefusal<N::Escalation>> {
+) -> Result<super::cross::Past<Leaves, W>, DepartureRefusal<N::Escalation>>
+where
+    N: geom_core::Names,
+    T: crate::ScalarLanes,
+    W: super::cross::Unread<T>,
+{
     use super::OnSpan;
     use super::cross::Past;
     use crate::curve_pair::SpanEnd;
@@ -1605,30 +1610,38 @@ fn departed<N: geom_core::Names, T: crate::ScalarLanes>(
     let own = at_the_seam || held.iter().any(|&(_, _, own)| own);
     if !own && let Some(first) = windows.first() {
         // A fault is read past by no reader.
-        if let Some(fault) = windows.iter().find(|w| w.why.fault().is_some()) {
+        if let Some(fault) = windows
+            .iter()
+            .map(W::window)
+            .find(|w| w.why.fault().is_some())
+        {
             return Err(DepartureRefusal::Cross(fault.why));
         }
-        let (carrier, end_point) = (
-            span.carrier().value_view(),
-            span.carrier().value_view().eval(end),
-        );
+        // Read along the span and not by the points: a curve that comes back past
+        // its own vertex has points beside this end that are not at it. A closed
+        // edge's window at its other end alone is not at this one either: `cross`
+        // holds each window to the span with its near side the band's escalation
+        // or more from the far end (`held_to`).
+        let fastest = geom_core::SupSpeed::new(span.speed_sup().get().without_tangent());
         let at_end = windows.iter().position(|w| {
-            let near = if forward { w.window.0 } else { w.window.1 }.without_tangent();
+            let (lo, hi) = w.window().window;
+            let near = if forward { lo } else { hi }.without_tangent();
+            let along = if forward { near - end } else { end - near };
             matches!(
                 decide(
                     WallRead::WindowAtEnd,
-                    Margin::of((carrier.eval(near) - end_point).norm()),
+                    Margin::metered_sup(along, fastest),
                     band
                 ),
-                Ok(Sign::Zero)
+                Ok(Sign::Zero | Sign::Negative)
             )
         });
         let Some(k) = at_end else {
-            return Err(DepartureRefusal::Cross(first.why));
+            return Err(DepartureRefusal::Cross(first.window().why));
         };
         // Only the window at the end says what may hold the end's meeting.
         let touch = matches!(
-            windows[k].why,
+            windows[k].window().why,
             super::CrossWhy::Method {
                 fault: MeetFault::Touch(_)
                     | MeetFault::Unsettled(crate::roots::Unsettled::Tangency),
@@ -1636,9 +1649,9 @@ fn departed<N: geom_core::Names, T: crate::ScalarLanes>(
             }
         );
         if !touch {
-            return Err(DepartureRefusal::Cross(windows[k].why));
+            return Err(DepartureRefusal::Cross(windows[k].window().why));
         }
-        let (lo, hi) = windows[k].window;
+        let (lo, hi) = windows[k].window().window;
         over = Some(k);
         start = if forward { hi } else { lo }.without_tangent();
     }
@@ -1651,7 +1664,9 @@ fn departed<N: geom_core::Names, T: crate::ScalarLanes>(
         .next();
     let ahead = || {
         let ahead = windows.iter().enumerate();
-        ahead.filter(|&(k, _)| over != Some(k)).map(|(_, w)| w)
+        ahead
+            .filter(|&(k, _)| over != Some(k))
+            .map(|(_, w)| w.window())
     };
     let ends_free = next.is_none() && ahead().next().is_none();
     let nearer = |a: T::Value, b: T::Value| if forward { a.min(b) } else { a.max(b) };
@@ -1675,9 +1690,9 @@ fn departed<N: geom_core::Names, T: crate::ScalarLanes>(
     let past = |answer, side| {
         Ok(match over {
             None => Past::Short(answer),
-            Some(window) => Past::Over {
+            Some(k) => Past::Over {
                 answer,
-                window,
+                window: windows[k],
                 to: side,
             },
         })
@@ -1835,6 +1850,66 @@ mod end_window_rows {
                 unreachable!("{end:?} is met, and stops short of the window");
             };
             assert_eq!(got, side, "from {end:?}");
+        }
+    }
+
+    /// **A window beside an end's point is not at the end unless it is there along
+    /// the span.** Two spans that come back to their start: a circle's whole turn,
+    /// with a touch at the far end alone, and a loop of a spline that passes
+    /// through its own start, with a touch where it does. Red where a window is
+    /// placed by its point: the stretch would start past it, on another side of
+    /// the vertex.
+    #[test]
+    fn a_window_beside_the_ends_point_is_not_the_ends() {
+        use geom_core::spline::{KnotVector, Knots};
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let wall = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, Tol::witness()),
+        };
+        let circle = Curve3::circle(
+            Point3::new(3.0, 0.0, 0.0),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        // Straight pieces from `(3, 0)` round a triangle and through it again.
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 1.0, 2.0, 3.0, 4.0, 4.0], 1).unwrap();
+        let points = [[3.0, 0.0], [4.0, 0.0], [4.0, 1.0], [3.0, 0.0], [2.0, 0.0]];
+        let net = geom::NurbsCurve3::new(
+            Knots::from(knots),
+            points.map(|[x, y]| Point3::new(x, y, 0.0)).to_vec(),
+            vec![1.0; 5],
+        );
+        let spline = Curve3::Nurbs(std::sync::Arc::new(net.unwrap()));
+        let turn = core::f64::consts::TAU;
+        for (curve, stop, again) in [
+            (&circle, turn, (turn - 1e-10, turn)),
+            (&spline, 4.0, (3.0, 3.1)),
+        ] {
+            let span = Span::new(curve, (0.0, stop));
+            let gap = curve.eval(again.0) - curve.eval(0.0);
+            assert!(gap.norm() < band.zero(), "it comes back to its start");
+            let read = |window| {
+                let window = Undecided {
+                    window,
+                    why: CrossWhy::Method {
+                        door: Door::ConicQuadric,
+                        fault: MeetFault::Unsettled(Unsettled::Tangency),
+                    },
+                };
+                departed(
+                    CrossRead::Apart,
+                    &span,
+                    SpanEnd::Start,
+                    &wall,
+                    Vec::new(),
+                    &[window],
+                    band,
+                )
+            };
+            assert!(matches!(read(again), Err(DepartureRefusal::Cross(_))));
+            assert!(read((0.0, 0.1)).is_ok(), "one at the start is stepped over");
         }
     }
 }

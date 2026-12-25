@@ -1390,21 +1390,17 @@ impl<T: Real> Unrested<T> {
     /// `read`'s.
     pub(super) fn past<R, E>(
         self,
-        read: impl FnOnce(Vec<Meeting<T>>, Vec<Undecided<T, CrossWhy>>) -> Result<Past<R>, E>,
+        read: impl FnOnce(Vec<Meeting<T>>, &[Seen<T>]) -> Result<Past<R, Seen<T>>, E>,
     ) -> Result<R, E> {
-        let seen = self.windows.iter().map(|w| w.window).collect();
-        match read(self.found, seen) {
+        let seen: Vec<_> = self.windows.into_iter().map(Seen).collect();
+        match read(self.found, &seen) {
             Ok(Past::Short(answer)) => Ok(answer),
             Ok(Past::Over { answer, window, to }) => {
-                for (at, standing) in self.windows.into_iter().enumerate() {
-                    if at == window {
-                        standing.left.stepped_over(to);
-                    }
-                }
+                window.0.left.stepped_over(to);
                 Ok(answer)
             }
             Err(why) => {
-                for standing in self.windows {
+                for Seen(standing) in seen {
                     standing.left.rests();
                 }
                 Err(why)
@@ -1413,9 +1409,41 @@ impl<T: Real> Unrested<T> {
     }
 }
 
+/// **A refusal's window as a reader past it sees it** ([`Unrested::past`]): where
+/// it lies and why, and what it holds out of reach. A reader makes none, so the
+/// one that it says it stepped over is one that it was shown.
+#[derive(Clone, Copy)]
+pub(super) struct Seen<T: Real>(Standing<T>);
+
+/// A stretch that a crossing reading could not read. `Infallible` is the one of a
+/// reading that answered, which has none.
+pub(super) trait Unread<T: Real>: Copy {
+    /// Where it lies, and why.
+    fn window(&self) -> &Undecided<T, CrossWhy>;
+}
+
+impl<T: Real> Unread<T> for Seen<T> {
+    fn window(&self) -> &Undecided<T, CrossWhy> {
+        &self.0.window
+    }
+}
+
+impl<T: Real> Unread<T> for core::convert::Infallible {
+    fn window(&self) -> &Undecided<T, CrossWhy> {
+        match *self {}
+    }
+}
+
+#[cfg(test)]
+impl<T: Real> Unread<T> for Undecided<T, CrossWhy> {
+    fn window(&self) -> &Undecided<T, CrossWhy> {
+        self
+    }
+}
+
 /// **An answer read past a refusal's windows** ([`Unrested::past`]), by what
 /// the reader did with them.
-pub(super) enum Past<R> {
+pub(super) enum Past<R, W> {
     /// It stopped short of every window: their meetings are past what it read, at
     /// every member, and it rests on none.
     Short(R),
@@ -1424,8 +1452,8 @@ pub(super) enum Past<R> {
     /// where the window keeps to the side answered ([`Left::stepped_over`]).
     Over {
         answer: R,
-        /// The window, by its place among the refusal's.
-        window: usize,
+        /// The window.
+        window: W,
         /// The side of the surface answered, `None` where it is no side.
         to: Option<Sign>,
     },
@@ -2124,9 +2152,12 @@ pub(super) fn finish_tracked<T: Decide>(
             .map(|(w, _)| w.window.why)
             .find(|why| why.fault().is_some())
             .unwrap_or(windows[0].0.window.why);
-        let left = windows
+        // The one window over them all takes in whatever lies between them.
+        let first = windows[0].0.left;
+        let left = windows[1..]
             .iter()
-            .fold(Left::on_the_record(), |left, (w, _)| left.then(w.left));
+            .fold(first, |left, (w, _)| left.then(w.left));
+        let left = left.crossed();
         return Err((
             Unrested {
                 found: Vec::new(),
@@ -3180,7 +3211,7 @@ mod standing_rows {
                 assert_eq!(windows.len(), 1);
                 Ok(Past::Over {
                     answer: (),
-                    window: 0,
+                    window: windows[0],
                     to: Some(above),
                 })
             });

@@ -768,7 +768,7 @@ impl Left {
     }
 
     /// What a refusal rests on, and no side.
-    pub(crate) const fn open(open: Wanting) -> Self {
+    pub(crate) fn open(open: Wanting) -> Self {
         Self { open, side: None }
     }
 
@@ -781,7 +781,7 @@ impl Left {
     }
 
     /// The window with a meeting taken in: it keeps to no side.
-    pub(crate) const fn crossed(self) -> Self {
+    pub(crate) fn crossed(self) -> Self {
         Self::open(self.open)
     }
 
@@ -789,9 +789,15 @@ impl Left {
     #[cfg(test)]
     pub(crate) const fn keeping(self, side: Sign) -> Self {
         Self {
-            open: self.open,
             side: Some(side),
+            ..self
         }
+    }
+
+    /// The side the curve keeps to in the window.
+    #[cfg(test)]
+    pub(crate) const fn keeps_to(&self) -> Option<Sign> {
+        self.side
     }
 
     /// The first reading that a refusal rests on, still off the record.
@@ -833,6 +839,18 @@ impl<T> UnsettledPiece<T> {
     pub(crate) fn left(self) -> Left {
         self.left
     }
+}
+
+/// `F` read to be positive on `side`.
+fn facing<F: core::ops::Neg<Output = F>>(side: Sign, f: F) -> F {
+    if side == Sign::Positive { f } else { -f }
+}
+
+/// **The least that `F`, [`facing`] a side, bends over a piece**: its second
+/// derivative at the middle, `bend` or more, less the most that it moves over the
+/// piece. A lower bound where it is positive, the one place it is read.
+fn least_bend<T: Real>(bend: T, piece: &Taylor<T>) -> T {
+    bend - piece.bend_drift
 }
 
 /// A piece of [`subdivision`]'s walk: its two ends with the residual's sign
@@ -1204,18 +1222,29 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
         if sl != sr {
             return None;
         }
-        let oriented = |x: Rounded<T>| if sl == Sign::Positive { x } else { -x };
-        let jet = match read {
-            Some(read) => read(m).map(Rounded::exact),
-            None => taylor(m),
+        // `G`, the size of its slope and its bend at the middle, on the jet as
+        // the door reads it.
+        let (value, slope, bend, piece) = match read {
+            Some(read) => {
+                let jet = read(m);
+                let piece = Taylor::of_values(jet, fourth, half);
+                (facing(sl, jet[0]), jet[1].abs(), facing(sl, jet[2]), piece)
+            }
+            None => {
+                let jet = taylor(m);
+                let piece = Taylor::over(jet, fourth, half);
+                let value = facing(sl, jet[0]).lower_end();
+                let bend = facing(sl, jet[2]).toward_zero();
+                (value, jet[1].magnitude(), bend, piece)
+            }
         };
-        let curve = oriented(jet[2]).toward_zero() - Taylor::over(jet, fourth, half).bend_drift;
+        let curve = least_bend(bend, &piece);
         if !geom_core::k_stats::prove_one_sided(rows.side(), Margin::of(curve), ROUTE)
             .shows_positive()
         {
             return None;
         }
-        let least = oriented(jet[0]).lower_end() - jet[1].magnitude().powi(2) / (two * curve);
+        let least = value - slope.powi(2) / (two * curve);
         match decide(rows.side(), Margin::of(least / f_per_metre), band) {
             Ok(Sign::Zero | Sign::Positive) => Some(sl),
             Ok(Sign::Negative) | Err(_) => None,
@@ -1383,11 +1412,9 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
             && sl == sr
         {
             // `G = ±F`, positive at the piece's ends.
-            let oriented = |r: Rounded<T>| if sl == Sign::Positive { r } else { -r };
+            let oriented = |r: Rounded<T>| facing(sl, r);
             let exactly = |x: T| geom_core::k_stats::prove(touch.convex(), Margin::of(x)).ok();
-            // A lower bound on `G″` over the piece where it is positive,
-            // the one place it is read.
-            let curve = oriented(taylor(m)[2]).toward_zero() - piece.bend_drift;
+            let curve = least_bend(oriented(taylor(m)[2]).toward_zero(), &piece);
             // Locates `θ*` and bounds nothing: the spread charges `F′`'s
             // bound, and the end signs are proved past it below.
             let slope = |t: T| oriented(taylor(t)[1]).value;
@@ -1479,8 +1506,11 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
             (Step::Stop((located, why)), true) => {
                 let middle = l + (r - l) / two;
                 let moved = middle - reported(middle);
-                // A root's slack is about a crossing, and keeps to no side.
-                let (side, level) = match located {
+                // A root's slack is about a crossing, and keeps to no side. A side
+                // left undecided leaves nothing: where nothing on the way to the
+                // piece is open, every member cut in the same places and refused
+                // the same piece, and steps over it to the same side.
+                let (side, _undecided) = match located {
                     Some(_) => (None, Wanting::default()),
                     None => Wanting::reading(ROUTE, || one_side(ends)),
                 };
@@ -1488,10 +1518,7 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
                     window: located.map_or((l - moved, r - moved), |w| w.ends()),
                     why,
                     located,
-                    left: Left {
-                        open: open.then(level),
-                        side,
-                    },
+                    left: Left { open, side },
                 });
                 Step::Settled
             }

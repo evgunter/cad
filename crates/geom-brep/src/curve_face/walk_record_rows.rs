@@ -201,17 +201,22 @@ fn a_box_of_crossings_is_left_open() {
     }
 }
 
-/// What a window of [`touching`]'s walk holds: why it was refused, and the
-/// first reading it went without.
-type Held = (RootRefusal, Option<geom_core::Indeterminate>);
+/// What a window of [`touching`]'s walk holds: why it was refused, the first
+/// reading it went without, and the side that the curve keeps to in it.
+type Held = (
+    RootRefusal,
+    Option<geom_core::Indeterminate>,
+    Option<geom_core::Sign>,
+);
 
 /// **The walk of `1 − cos k(θ − at)`, which touches zero `k` times a turn**,
-/// read past what it refuses, on the residual that a row states. The windows,
-/// in the walk's order, and the record.
-fn touching(
-    k: f64,
-    at: f64,
+/// read past what it refuses at `band`, on the residual that a row states, with
+/// `fourth` for the bound on its fourth derivative, `k⁴` or more. The windows, in
+/// the walk's order, and the record.
+fn touching_at(
+    (k, at, fourth): (f64, f64, f64),
     residual: &dyn Fn(f64) -> f64,
+    band: Band,
 ) -> (Result<Vec<Held>, RootRefusal>, Recorded) {
     let jet = |t: f64| {
         let (s, c) = (k * (t - at)).sin_cos();
@@ -220,7 +225,7 @@ fn touching(
     let local = Local {
         at: LocalJet::Charged(&jet),
         fourth: Fourth::Everywhere {
-            bound: k.powi(4),
+            bound: fourth,
             per_metre: None,
         },
         degree: 2,
@@ -240,15 +245,44 @@ fn touching(
         &frame,
         crate::rows::CONIC_QUADRIC_LADDER.verify(),
         None,
-        band(),
+        band,
     );
     let log = log.finish();
     let held = |walk: ReadPast<f64>| {
-        let held = walk.refused.into_iter();
-        held.map(|piece| (piece.why, piece.left().undecided()))
+        let held = walk
+            .refused
+            .into_iter()
+            .map(|piece| (piece.why, piece.left()));
+        held.map(|(why, left)| (why, left.undecided(), left.keeps_to()))
             .collect()
     };
     (got.map(held), log)
+}
+
+/// [`touching_at`] the witness band, the fourth derivative bounded as it is.
+fn touching(
+    k: f64,
+    at: f64,
+    residual: &dyn Fn(f64) -> f64,
+) -> (Result<Vec<Held>, RootRefusal>, Recorded) {
+    touching_at((k, at, k.powi(4)), residual, band())
+}
+
+/// **A window keeps to a side only as far as the curve's bend is known in it.**
+/// The curve touches from above. Its fourth derivative bounded as it is, the
+/// window shows it; bounded so loosely that the bend may turn within the piece,
+/// it shows none. Red where the bend at the piece's middle is taken for the
+/// least over the piece.
+#[test]
+fn a_window_shows_no_side_where_the_bend_may_turn() {
+    let band = Band::new(1e-9, 1e-8).unwrap();
+    let at = 1.3;
+    for (fourth, side) in [(1.0, Some(geom_core::Sign::Positive)), (1e9, None)] {
+        let (got, _) = touching_at((1.0, at, fourth), &|t| 1.0 - (t - at).cos(), band);
+        let held = got.unwrap();
+        assert_eq!(held.len(), 1, "{held:?}");
+        assert_eq!(held[0].2, side, "bounded by {fourth:e}");
+    }
 }
 
 /// A length in the band's gap.
@@ -277,7 +311,7 @@ fn a_window_holds_what_the_wider_pieces_went_without() {
             off => 1.0 - off.cos(),
         };
         let (got, log) = touching(1.0, at, &residual);
-        let [(why, open)] = got.unwrap()[..] else {
+        let [(why, open, _)] = got.unwrap()[..] else {
             panic!("one window at {at}")
         };
         assert_eq!(open.is_some(), met.get(), "at {at}: {why:?}");
@@ -294,7 +328,7 @@ fn a_window_holds_what_the_wider_pieces_went_without() {
 /// **A window holds nothing of another's.** Two touches half a turn apart,
 /// the residual in the gap about the first and zero about the second: no box
 /// splits the second's reading. Red where each window holds all that the walk
-/// left undecided.
+/// left undecided, or what the reading of its own side did.
 #[test]
 fn a_window_holds_nothing_of_another() {
     let at = 1.3;
@@ -309,7 +343,7 @@ fn a_window_holds_nothing_of_another() {
     let (got, _) = touching(2.0, at, &residual);
     let held = got.unwrap();
     assert_eq!(held.len(), 2, "{held:?}");
-    for (why, open) in held {
+    for (why, open, _) in held {
         let gap = matches!(why, RootRefusal::Touch(_));
         assert_eq!(open.is_some(), gap, "{why:?}");
     }
