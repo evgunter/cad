@@ -169,6 +169,20 @@ pub fn section_report(
         .collect())
 }
 
+/// The face pairs that a boolean of `a` and `b` reads for glue, for
+/// sections, for point touches and for nodes, in that order, each
+/// through its door's own search.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards to the box reads and
+// reads no bracket of its own
+pub fn doors_pairs<T: crate::props::AtRestPolicy + geom_core::Bounds>(
+    a: &Body<T>,
+    b: &Body<T>,
+    band: geom_core::Band,
+) -> [Vec<(crate::FaceKey, crate::FaceKey)>; 4] {
+    let [a, b] = [a, b].map(|body| crate::face_boxes::Indexed::fresh(body, band));
+    super::glue::doors_pairs(&a, &b)
+}
+
 /// The no-crossings path's certificates on `a` × `b` — the sphere
 /// extent scan, then the section pass — as that path runs them over
 /// `op`'s glue door and reduction, whatever the crossing layer

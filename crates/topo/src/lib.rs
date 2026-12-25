@@ -1133,10 +1133,10 @@ pub mod test_support {
 
     pub use crate::boolean::levers::{
         GraftBridge, JoinedOperands, boolean_join_refusal, boolean_segment_sites,
-        boolean_through_the_join, face_describes, grafted_reverted_unrefused, maximal_faces_gate,
-        no_crossings_certificates, no_crossings_section_report, no_event_section_report,
-        ops_under_test, section_report, section_verdict, take_graft_bridges,
-        with_vertex_pairs_reversed,
+        boolean_through_the_join, doors_pairs, face_describes, grafted_reverted_unrefused,
+        maximal_faces_gate, no_crossings_certificates, no_crossings_section_report,
+        no_event_section_report, ops_under_test, section_report, section_verdict,
+        take_graft_bridges, with_vertex_pairs_reversed,
     };
     pub use crate::splitting::levers::{
         split_carrier_gate, split_reduce_unfinished, split_through_the_join,
@@ -1787,20 +1787,6 @@ pub mod test_support {
         crate::face_boxes::searched_both_ways(a, b, keep, band)
     }
     pub use crate::face_boxes::Searched;
-
-    /// The face pairs that a boolean of `a` and `b` reads for glue, for
-    /// sections, for point touches and for nodes, in that order, each
-    /// through its door's own search.
-    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards to the box reads and
-    // reads no bracket of its own
-    pub fn doors_pairs<T: crate::props::AtRestPolicy + geom_core::Bounds>(
-        a: &Body<T>,
-        b: &Body<T>,
-        band: geom_core::Band,
-    ) -> [Vec<(crate::FaceKey, crate::FaceKey)>; 4] {
-        let [a, b] = [a, b].map(|body| crate::face_boxes::Indexed::fresh(body, band));
-        crate::boolean::doors_pairs(&a, &b)
-    }
 
     /// How far each solid of `body` reaches about `q`, as check 7 sizes
     /// its rays, as text and twice: off every face's cover read for it, and

@@ -700,7 +700,7 @@ fn sectioned<T: geom_brep::ScalarLanes>(
 /// through the door's own search: the glue door, the section door, the
 /// point touches and the nodes.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn doors_pairs<T: geom_brep::ScalarLanes>(
+pub(super) fn doors_pairs<T: geom_brep::ScalarLanes>(
     a: &Indexed<'_, T>,
     b: &Indexed<'_, T>,
 ) -> [Vec<(FaceKey, FaceKey)>; 4] {

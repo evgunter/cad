@@ -298,6 +298,7 @@ impl<T: geom_brep::ScalarLanes + Bounds> BodyBoxes<T> {
                 .ok_or_else(|| faces.faces.first().copied().unwrap_or_default()),
         };
         Self {
+            // cover-reader: two-sided — the hull of a body's covers is an operand's half of the operation's region (`BodyBoxes::region`, which states what the region levers): a longer one decides sooner, a shorter one misses section points
             extent: crate::cover::hull_extent(&covers),
             faces,
             covers,
