@@ -2358,6 +2358,7 @@ impl CensusEscalation {
                     | Region::MissingCache { .. }
                     | Region::ArmUnbounded { .. }
                     | Region::SeamBranch
+                    | Region::LoopWinds { .. }
                     | Region::PeriodFold
                     | Region::CarrierTilt
                     | Region::TouchingBoundary
@@ -3442,6 +3443,10 @@ pub(crate) mod standing_tests {
         (
             "CensusUnsupported/ChartRegion/SeamBranch",
             "a seam branch the chart region does not read",
+        ),
+        (
+            "CensusUnsupported/ChartRegion/LoopWinds",
+            "a loop that runs round its surface, which bounds no region of the chart",
         ),
         (
             "WitnessCellCapExceeded",

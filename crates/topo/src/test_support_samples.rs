@@ -221,6 +221,10 @@ fn chart_region_errors() -> Vec<ChartRegionError> {
         },
         ChartRegionError::ArmUnbounded { chart: "sphere" },
         ChartRegionError::SeamBranch,
+        ChartRegionError::LoopWinds {
+            face,
+            r#loop: LoopKey::default(),
+        },
         ChartRegionError::PeriodFold,
         ChartRegionError::CarrierTilt,
         ChartRegionError::TouchingBoundary,

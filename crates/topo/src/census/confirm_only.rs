@@ -249,6 +249,7 @@ fn reading(finding: &ValidationError) -> Reading {
                 | Region::MissingCache { .. }
                 | Region::ArmUnbounded { .. }
                 | Region::SeamBranch
+                | Region::LoopWinds { .. }
                 | Region::PeriodFold
                 | Region::DegenerateLoop { .. }
                 // A face with no outline is a skeleton, not a body at

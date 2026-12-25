@@ -5263,6 +5263,11 @@ fn classify_chart_region(
             "Recourse: turn one part a little about its axis, so the seam falls away from \
              the contact",
         ),
+        ChartRegionError::LoopWinds { .. } => (
+            "a face's boundary runs round its surface, so it bounds no region of the \
+             unrolled chart",
+            geom_core::KERNEL_LIMIT_RECOURSE,
+        ),
         ChartRegionError::ArmUnbounded { .. } => (
             "a face reaches a pole, apex or fold of its surface",
             "Recourse: keep the contact clear of the surface's pole, apex or fold",

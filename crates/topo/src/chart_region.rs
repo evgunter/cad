@@ -144,6 +144,11 @@
 //! [`ChartRegionError::SeamBranch`] — branch normalization is a
 //! possible later rung, not this unit's.
 //!
+//! A loop that itself runs round the surface (a rim of a wall with no
+//! seam) closes on no branch: its image is an open chain, which bounds no
+//! region of the chart, and it refuses [`ChartRegionError::LoopWinds`]
+//! before any polygon of it is read.
+//!
 //! # Determinism and decision honesty (D9, Q1)
 //!
 //! Every schedule here is fixed: loop walks in cycle order (face A
@@ -395,6 +400,17 @@ pub enum ChartRegionError {
         /// The loop.
         r#loop: LoopKey,
     },
+    /// A loop runs round the surface: its lift ends a whole period from
+    /// where it starts ([`crate::pcurves::Lift::winding`]), so its chart
+    /// image is an open chain and bounds no region of the chart. A rim of a
+    /// wall with no seam is one. A limit: no reading of a region between
+    /// such loops is built.
+    LoopWinds {
+        /// The face whose loop winds.
+        face: FaceKey,
+        /// The loop.
+        r#loop: LoopKey,
+    },
     /// A face's outer loop is one point, or a loop of it is not drawn
     /// yet: the face has no outline, so no region to read ([`crate::NoOutline`]).
     NoOutline(crate::NoOutline),
@@ -522,6 +538,7 @@ impl ray_walk::AttemptRefusal for ChartRegionError {
             | Self::ChartDivergence { .. }
             | Self::NonPlanarTrim { .. }
             | Self::SeamBranch
+            | Self::LoopWinds { .. }
             | Self::WitnessSegmentCapExceeded { .. }
             | Self::NoOutline(_)
             | Self::MissingCache { .. }
@@ -550,8 +567,8 @@ impl ChartRegionError {
     ///   where its read is at a pose (a band-decided zero).
     /// - A limit (row 2: a reading not built, or a bound on the work):
     ///   [`Self::ChartDivergence`], [`Self::NonPlanarTrim`],
-    ///   [`Self::ArmUnbounded`], [`Self::SeamBranch`] and both witness
-    ///   caps.
+    ///   [`Self::ArmUnbounded`], [`Self::SeamBranch`], [`Self::LoopWinds`]
+    ///   and both witness caps.
     /// - A limit (row 1(b): a precision limit the model controls, which no
     ///   tolerance moves; its lever is the model's scale):
     ///   [`Self::EdgeScale`] (an edge length no ordinary number holds).
@@ -588,6 +605,7 @@ impl ChartRegionError {
             | Self::NonPlanarTrim { .. }
             | Self::ArmUnbounded { .. }
             | Self::SeamBranch
+            | Self::LoopWinds { .. }
             | Self::WitnessSegmentCapExceeded { .. }
             | Self::WitnessCellCapExceeded { .. }
             | Self::EdgeScale => Ok(Refusal::Limit),
@@ -668,6 +686,12 @@ impl ChartRegionError {
                  representation (branch normalization is a later rung). Re-seat the \
                  trims so both loops fall inside one branch, or split the pair at \
                  the seam and ask about each half"
+            ),
+            Self::LoopWinds { face, r#loop } => write!(
+                f,
+                "chart-region: loop {loop} of face {face} runs round the surface, so it \
+                 bounds no region of the unrolled chart. {}",
+                geom_core::KERNEL_LIMIT_RECOURSE
             ),
             Self::PeriodFold => write!(
                 f,
@@ -2960,6 +2984,12 @@ fn loop_uv_polygon<T: Decide + Bounds>(
         ChartRead::Minted => crate::pcurves::lift_of_halves(body, &cycle),
         ChartRead::WorldCarrier => None,
     };
+    // A loop that winds is an open chain in the chart. Joined end to start
+    // it is a polygon of no region, and every reading below asks a region.
+    let winding = lifted.as_ref().and_then(|(lift, _)| lift.winding());
+    if winding.is_some_and(|winding| !winding.is_zero()) {
+        return Err(ChartRegionError::LoopWinds { face, r#loop: lk });
+    }
     for (i, he) in cycle.into_iter().enumerate() {
         let he_data = body.get_half_edge(he).ok_or(ChartRegionError::Corrupt)?;
         let edge = body.linked_edge(he_data.edge, crate::entity::EntityId::HalfEdge(he), "edge");
@@ -4599,6 +4629,10 @@ mod tests {
             },
             ChartRegionErrorKind::ArmUnbounded => ChartRegionError::ArmUnbounded { chart: "cone" },
             ChartRegionErrorKind::SeamBranch => ChartRegionError::SeamBranch,
+            ChartRegionErrorKind::LoopWinds => ChartRegionError::LoopWinds {
+                face: FaceKey::default(),
+                r#loop: LoopKey::default(),
+            },
             ChartRegionErrorKind::PeriodFold => ChartRegionError::PeriodFold,
             ChartRegionErrorKind::CarrierTilt => ChartRegionError::CarrierTilt,
             ChartRegionErrorKind::TouchingBoundary => ChartRegionError::TouchingBoundary,
@@ -4667,6 +4701,7 @@ mod tests {
                 | ChartRegionErrorKind::NonPlanarTrim
                 | ChartRegionErrorKind::ArmUnbounded
                 | ChartRegionErrorKind::SeamBranch
+                | ChartRegionErrorKind::LoopWinds
                 | ChartRegionErrorKind::WitnessSegmentCapExceeded
                 | ChartRegionErrorKind::WitnessCellCapExceeded
                 | ChartRegionErrorKind::EdgeScale
