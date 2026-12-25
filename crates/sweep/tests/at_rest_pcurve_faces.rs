@@ -372,10 +372,12 @@ fn a_tilted_parallel_strut_refuses_its_certificate() {
 
 /// Whether certification refused a row as a lifted copy: its whole
 /// period read as its azimuth's offset (C4: a row is its placed image).
+/// That offset is a bound on the residual, so the refusal is undecided at
+/// the azimuth's term and never a shown miss.
 fn is_a_lifted_copy(row: &Result<PcurveCache<f64>, geom_brep::PcurveCertifyError>) -> bool {
     matches!(
         row,
-        Err(geom_brep::PcurveCertifyError::ResidualExceeded {
+        Err(geom_brep::PcurveCertifyError::Escalated {
             check: geom_brep::PcurveCheck::EnvelopeTerm(geom_brep::EnvelopeTerm::FidelityU),
             ..
         })

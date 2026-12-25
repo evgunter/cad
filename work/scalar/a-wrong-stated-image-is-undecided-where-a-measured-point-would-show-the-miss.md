@@ -29,4 +29,19 @@ miss: `a_loop_moved_a_whole_period_is_no_rows`
 (`crates/topo/tests/at_rest_pcurve_rows.rs`),
 `a_pole_end_stated_off_the_pole_refuses` and
 `a_projected_row_off_its_deck_refuses`
-(`crates/topo/tests/m6_3_chart_completion.rs`).
+(`crates/topo/tests/m6_3_chart_completion.rs`),
+`a_row_restated_a_whole_period_over_is_no_row` and
+`a_loop_moved_a_period_over_is_no_rows`
+(`crates/sweep/tests/at_rest_pcurve_faces.rs`), and
+`a_tampered_branch_is_refused_at_rest`
+(`crates/sweep/tests/m5_pr6_pcurves.rs`).
+
+## What a caller at `f64` reads
+
+No leaf is split there. The refusal says that the check escalated, with
+the ends `[0, bound]`, and ends "Recourse: loosen the tolerance, …"
+(`KERNEL_LIMIT_RECOURSE`), as `Unsized::Bound`
+(`crates/geom-brep/src/recourse.rs`) does on every arm that can be read.
+No tolerance helps a row that is a period over. The ending was the same
+when the refusal was `ResidualExceeded`, since `PcurveCheck::routing`
+sends every envelope term there; a shown miss would not take it.

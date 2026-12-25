@@ -350,12 +350,12 @@ fn a_tampered_branch_is_refused_at_rest() {
     // A cache is built only through certification, and the shifted
     // pcurve is a lifted copy of the row, not its placed image (C4), so
     // certification refuses it at check 4, the whole period read as the
-    // azimuth's offset: the tamper cannot be put into a body at all.
+    // azimuth's offset (a bound, so undecided): the tamper cannot be put into a body at all.
     let tampered = topo::PcurveCache::certify(shifted, t0, t1, &carrier, &surface, band);
     assert!(
         matches!(
             tampered,
-            Err(geom_brep::PcurveCertifyError::ResidualExceeded {
+            Err(geom_brep::PcurveCertifyError::Escalated {
                 check: geom_brep::PcurveCheck::EnvelopeTerm(geom_brep::EnvelopeTerm::FidelityU),
                 ..
             })
