@@ -688,3 +688,7 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 2026-12-25, 22:06Z
 
 - **PR 11234 is reviewed: not mergeable as it is**, 3 MAJOR, 3 MINOR, 7 NOTE, with red rows for each MAJOR on `attempts/review-one-sided-door` (the report is there too). The door held under attack and nothing is worse than on main. Two claims do not hold: the walk that it mends still certifies over members that refuse, on a spline whose span ends about a knot and through `offset_derive`'s `nearer`; and `end_root`'s window, called a proof, certifies in 24 of 24 purpose-made boxes over a member that refuses. Main has all three. Every bad member refuses and none answers otherwise. A fix pass, then a second review of what it changes.
+
+2026-12-25, 22:12Z
+
+- **PR 11125 is reviewed: approve with fixes**, no MAJOR, 6 MINOR. Main's ladders run beside the five questions differ in 0 of 1.1 million calls. The known gap at `blocked` has a second fault of its kind, and can certify if asked alone, but not past `choose_starts`, by the reviewer's argument and 13,411 boxes: its row goes to P3 if the lane finds the argument good. The fix pass is small; the orchestrator reads it and merges, without a second review.
