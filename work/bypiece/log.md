@@ -78,3 +78,12 @@
   record and the merge.
 - **PR 11130** (`boolean_by_solid`, the target's side) is built, stacked on
   11074. It gets its two reviews once it stands on 11074's fixes.
+
+## 2026-12-25, 15:55Z: tiers of the two PRs to come
+
+- **PR 11151** (the blend answers only for what it made): letter **H**,
+  tier **dual**. It turns refusals into bodies, and an overlap that it
+  fails to say is silent.
+- **PR 11130** (`boolean_by_solid`): letter **H**, tier **dual**. Every
+  Boolean of an assembly goes through what it decides, and a wrong pairing
+  of solids is a wrong body.
