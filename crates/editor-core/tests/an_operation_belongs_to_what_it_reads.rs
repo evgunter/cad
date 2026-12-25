@@ -582,7 +582,7 @@ fn an_undo_to_a_run_over_its_budget_runs_nothing() {
         };
         assert_eq!(shown.0 == Some(Halted::Canceled), canceled);
         assert!(shown.1 > 0);
-        assert!(halts(0.875, &CancelToken::new(), &tight).1 > 0);
+        whole(&deep(&doc, slow, 0.875), &kept, RunOf::Committed);
         let undone = halts(0.75, &CancelToken::new(), &tight).1;
         assert_eq!(undone > 0, canceled, "{undone} run again");
     }
