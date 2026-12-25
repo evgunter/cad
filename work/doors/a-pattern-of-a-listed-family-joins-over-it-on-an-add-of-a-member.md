@@ -2,8 +2,10 @@
 id: a-pattern-of-a-listed-family-joins-over-it-on-an-add-of-a-member
 kind: issue
 title: An add of a member that the product shows already puts a pattern of its family over it
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-25
+pr: 11262
 priority: P1
 cost: E
 ---

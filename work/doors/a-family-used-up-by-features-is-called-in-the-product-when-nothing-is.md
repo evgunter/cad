@@ -2,8 +2,10 @@
 id: a-family-used-up-by-features-is-called-in-the-product-when-nothing-is
 kind: issue
 title: A family that features have used up is refused as in the product already, when the product shows nothing of it
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-25
+pr: 11262
 priority: P1
 cost: E
 ---

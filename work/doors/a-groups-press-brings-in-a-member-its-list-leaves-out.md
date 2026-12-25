@@ -2,8 +2,10 @@
 id: a-groups-press-brings-in-a-member-its-list-leaves-out
 kind: issue
 title: Adding to the product brings in a member that the group's list leaves out, once a feature takes another member
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-25
+pr: 11262
 priority: P2
 cost: E
 ---

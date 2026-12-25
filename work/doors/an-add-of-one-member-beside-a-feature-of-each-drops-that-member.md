@@ -2,8 +2,10 @@
 id: an-add-of-one-member-beside-a-feature-of-each-drops-that-member
 kind: issue
 title: An add of one member of a group's family brings in its shell and not the member, where a shell of each was made
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-25
+pr: 11262
 priority: P1
 cost: M
 ---
