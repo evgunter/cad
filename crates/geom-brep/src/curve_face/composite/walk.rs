@@ -1403,11 +1403,6 @@ impl geom_core::scalar_map::HoldsNoScalar for Closing {}
 /// crossing's place ([`root_lever`]) and its slope's verdict
 /// ([`slope_levers`]).
 fn posed<T: crate::ScalarLanes>(lever: T) -> bool {
-    // An enclosure's proved sign holds its own rounding: the pose
-    // governs only rounded signs.
-    if !T::ROUNDED {
-        return true;
-    }
     let room = T::lit(geom_core::lit!(geom_core::tolerance::SESSION_BOX_EXTENT)) - lever;
     matches!(
         prove(CompositeRead::Posed, Margin::sign_of(room)),
