@@ -3737,6 +3737,7 @@ failure-output = "immediate-final"
 #   0.46 s  viewer::all one_mate::rv_small_and_far_bodies_are_offered_the_pivot
 #   1.9 s  viewer::all one_mate::two_pairs_of_faces_become_a_flag_and_a_third_a_frame
 #   4.1 s  viewer::all one_mate::two_tubes_picked_by_their_walls_are_offered_the_pivot
+#   0.25 s  editor-core::all intent_s3_a_poses::a_meets_representative_moves_no_readers_outcome
 #   20 s  editor-core::all flag_and_pivot_structural::a_bolt_mated_by_a_cut_pivot_is_proven_only_where_its_numbers_are_one
 #   55 s  editor-core::all flag_and_pivot_structural::a_block_in_a_corner_by_a_cut_frame_is_a_finding_at_two_faces
 #   40 s  editor-core::all flag_and_pivot_structural::a_bolt_pivot_mated_to_its_hole_is_seated_and_fitted_by_it
@@ -4719,6 +4720,7 @@ not (
   (binary_id(viewer::all) & test(=one_mate::rv_small_and_far_bodies_are_offered_the_pivot)) |
   (binary_id(viewer::all) & test(=one_mate::two_pairs_of_faces_become_a_flag_and_a_third_a_frame)) |
   (binary_id(viewer::all) & test(=one_mate::two_tubes_picked_by_their_walls_are_offered_the_pivot)) |
+  (binary_id(editor-core::all) & test(=intent_s3_a_poses::a_meets_representative_moves_no_readers_outcome)) |
   (binary_id(editor-core::all) & test(=flag_and_pivot_structural::a_bolt_mated_by_a_cut_pivot_is_proven_only_where_its_numbers_are_one)) |
   (binary_id(editor-core::all) & test(=flag_and_pivot_structural::a_block_in_a_corner_by_a_cut_frame_is_a_finding_at_two_faces)) |
   (binary_id(editor-core::all) & test(=flag_and_pivot_structural::a_bolt_pivot_mated_to_its_hole_is_seated_and_fitted_by_it)) |
