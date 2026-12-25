@@ -361,3 +361,8 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 2026-12-25, 02:07Z
 
 - **PR 10525's fix pass read and accepted by the orchestrator (80919d6491).** It lands after PR 10503 and PR 10504, on one merge of main, whose resolution is read again: 10504 changes how a line edge's distance is asked.
+
+2026-12-25, 02:18Z
+
+- **P0, a wrong body at `f64` on main, found by the link lane**: `B − (P1 ⊔ P2)`, with the pieces overlapping and `B` inside one of them, returns `B` whole. Overlapping pieces of an assembly are a valid operand (`[topology.tiers]`). Filed on BYPIECE, which nobody holds; that lane traces and cures it ahead of PR 10855.
+- The orchestrator's reading of it beside PR 10855's M1: in both, a vertex belongs to two solids of one operand, and its cone is read by parity as one boundary. Parity is right for one embedded boundary only. Asked solid by solid, the class is right, and PR 10855's premise holds again.
