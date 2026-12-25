@@ -3497,3 +3497,18 @@ build and takes ten seconds.
   the rest of a torus it takes the hole. That would be a third cause of a wrong
   `Empty`. PR 11058's reviewer runs the table. Unit 5 has the sense in hand and
   takes the mend; as it stood it would have called such a face inside-out.
+
+### 2026-12-25 09:52Z: PR 11066 is in review (SCALAR orchestrator)
+
+- **PR 11066** frozen at `4e136560f48`, PR 10923 merged in. My question found
+  something: a gap of 2.5e-9 within a reach of 3e-8 was refused as
+  "[-2.75e-8, 3.25e-8]", a distance below zero. The new door
+  `Margin::within` says it from zero up. One full review, by an agent here
+  (`briefs/review-a-margin-less-a-bound.md`); the claim that matters is that no
+  reader took a definite "off" that is now undecided as leave to go on.
+- **Its second PR** (the seven sites that make a margin from `Held` numbers) is
+  started on top. `Margin::lower_bound` is the door for five of them. Two wait
+  for counts: `bound_side::read`, whose `Zero` on a bound is a tie that
+  `descend` reads, and `sectors::cut_ray`, which names a ray by the side that
+  the bound does not show.
+- **PR 11058**'s lane has confirmed that it is on the fix pass.
