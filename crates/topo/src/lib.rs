@@ -1701,23 +1701,15 @@ pub mod test_support {
     ///
     /// # Errors
     ///
-    /// The census's own findings for the read, as above.
+    /// The census's own findings for the read, as above, on the face
+    /// against itself: a point is no cell.
     pub fn face_holds<T: geom_brep::ScalarLanes>(
         body: &Body<T>,
         face: crate::FaceKey,
         p: geom_core::Point3<T>,
         band: geom_core::Band,
     ) -> Result<Option<crate::FaceContainment>, Vec<crate::ValidationError>> {
-        let mut errors = Vec::new();
-        crate::census::face_holds(
-            body,
-            face,
-            p,
-            band,
-            crate::census::CensusRead::ConfirmVertexFace,
-            &mut errors,
-        )
-        .ok_or(errors)
+        crate::census::face_holds_point(body, face, p, band)
     }
 
     /// [`crate::point_in_solid`] over `body` read as given, asked twice:
