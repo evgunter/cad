@@ -799,8 +799,8 @@ fn swept_along(
     };
     let across = faces.get(heading.face).and_then(axis_in_sketch)?;
     // Unsourced lever: the pair's reach (`carrier_pair_arm`), read as its
-    // upper end. The margin takes it as a bound, so a sine that is zero as a
-    // polynomial is proved so whatever the reach's own form.
+    // upper end. The margin takes it as a bound: a discharge below rests on
+    // the component being zero as a polynomial, times any number.
     let arm = geom_core::Lever::unsourced(geom_core::interval::certified_hi(arm.length()));
     let zero = |component: Lane| {
         geom_core::k_stats::decide_reported(

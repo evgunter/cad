@@ -1152,7 +1152,7 @@ impl<T: Decide> PierceLever<T> {
     pub(super) fn within(self, reach: T) -> ChargeLever<T> {
         match self {
             Self::Everywhere(lever) => ChargeLever::Read(lever),
-            Self::Within(arm) => ChargeLever::bound(arm),
+            Self::Within(arm) => ChargeLever::Bound(arm),
             Self::ConeAt(rho) => ChargeLever::Read((rho - reach).max(rho * T::from_f64(2.0 / 3.0))),
         }
     }
@@ -2102,7 +2102,7 @@ fn charged_side<T: Decide>(
     let datum = FaceDatum {
         reference: geom_brep::ReferenceNormal::of_germ(n, leaving(bound).1),
         bend: FaceBend::Plane,
-        lever: Some(ChargeLever::Read(lever)),
+        lever: Some(ChargeLever::Formed(lever)),
     };
     match crate::bound_side::read(dir, reach, datum, Reading::plain(band))
         .map_err(|fault| bound_refusal(fault, band))?
@@ -3572,7 +3572,7 @@ fn cut_ray<T: Decide>(
         let charge = Held::read(arm.length()) / charge_lever(other, arm.length())?.held();
         let off = k_stats::decide_reported(
             SectorPairRead::CutOnRay,
-            Margin::held_levered(charge - Held::read(sine.without_tangent()), arm.held()),
+            Margin::held_levered(charge - Held::read(sine.without_tangent()), arm.held_read()),
             band,
         )?;
         if off.sign == Sign::Negative {
@@ -7148,7 +7148,7 @@ mod tests {
         };
         let read = |lever: PierceLever<f64>, reach: f64| match lever.within(reach) {
             ChargeLever::Read(lever) => lever,
-            ChargeLever::Bound(arm) => panic!("an analytic carrier's lever is read: {arm:?}"),
+            bound => panic!("an analytic carrier's lever is read: {bound:?}"),
         };
         let lever = PierceLever::of(&cone, p);
         let within = read(lever, reach);

@@ -242,7 +242,7 @@ pub(crate) fn chart_arm_or_poison<T: Real>(
     reach: Lever<T>,
 ) -> Lever<geom_core::Held<T>> {
     chart_curvature_arm(lane, chart, p, reach).map_or_else(
-        || Lever::curvature_radius(poison()).held(),
+        || Lever::curvature_radius(poison()).held_read(),
         Lever::held_bound,
     )
 }

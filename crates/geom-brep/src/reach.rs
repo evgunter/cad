@@ -39,7 +39,7 @@
 
 use geom_core::decision::Names;
 use geom_core::scalar_map::MapScalar as _;
-use geom_core::{Band, Decide, Decided, Held, Lever, Margin, Real, Sign, SizedPass};
+use geom_core::{Band, Decide, Decided, Lever, Margin, Real, Sign, SizedPass};
 
 geom_core::decisions! {
     /// What sets a reading's reach.
@@ -163,14 +163,6 @@ impl<'r, T: Real> ReachBounds<'r, T> {
     #[must_use]
     pub(crate) fn below(self) -> Lever<T> {
         self.cap.map_or(self.points, |cap| self.points.min(cap))
-    }
-
-    /// [`Self::below`] folded with `arms` too, any of which may be a bound.
-    #[must_use]
-    pub(crate) fn below_with(self, arms: [Lever<Held<T>>; 2]) -> Lever<Held<T>> {
-        let [a, b] = arms;
-        let cap = self.cap.map_or(a, |cap| cap.held().min(a)).min(b);
-        self.points.held().min(cap)
     }
 }
 

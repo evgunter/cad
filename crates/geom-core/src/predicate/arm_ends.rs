@@ -12,7 +12,7 @@ use crate::real::Real;
 /// longest. A bound answers only on the side that it bounds, so a definite
 /// sign is claimed at the least arm and a `Zero` at the longest
 /// ([`Margin::levered_between`]). An arm that is one number for the run has
-/// equal ends, and decides as that number does.
+/// equal ends: no split of the box moves it.
 #[derive(Debug, Clone, Copy)]
 pub struct ArmEnds {
     least: Lever<f64>,
@@ -75,17 +75,24 @@ impl MarginTerms for BoundEnds {}
 impl sealed::Sealed for BoundEnds {
     /// The sign on which both ends agree. The margin runs one way in the
     /// bound, so its two ends hold every member's. Where they do not agree
-    /// the decision is undecided over the hull of the two, and final only
-    /// where every member's margin lies in one sliver.
+    /// the decision is undecided over the hull of the two.
+    ///
+    /// **A refusal is final only where no split of the box can change it.**
+    /// A split narrows the ends as well as the reading, so that is where
+    /// every member's margin lies in one sliver: each end's refusal is
+    /// final, and both are on one side of zero. Equal ends are one number,
+    /// which no split moves, so a refusal there is final where the
+    /// reading's own is at that number. (An [`Allowance`] knows one end of
+    /// its bound, and a smaller box may have a smaller one.)
     fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<Decided, Indeterminate> {
         let Self { lo, hi, term } = self;
-        let at = |bound: f64| Allowance(term(bound));
+        let at = |bound: f64| Allowance(term(bound)).apply(reading).sign_within(against);
         // One number, or ends that bound nothing.
         let ordered = lo <= hi;
         if !ordered || lo.to_bits() == hi.to_bits() {
-            return at(if ordered { hi } else { f64::NAN }).sign_of(reading, against);
+            return at(if ordered { hi } else { f64::NAN });
         }
-        let ends = [lo, hi].map(|bound| at(bound).apply(reading).sign_within(against));
+        let ends = [lo, hi].map(at);
         if let [Ok(a), Ok(b)] = &ends
             && a.sign == b.sign
         {
@@ -200,23 +207,36 @@ mod tests {
         );
     }
 
-    /// **Equal ends are the one number's own margin**, its refusals and
-    /// their finality with it, and ends the wrong way round or poisoned
-    /// decide nothing.
+    /// **Equal ends are the one number's own margin**, its refusals with
+    /// it, and those final: every member has that number, so a split moves
+    /// the reading alone. At an allowance, which cannot say that its bound
+    /// is every member's, the same scaled margin stays open. Ends the wrong
+    /// way round or poisoned decide nothing.
     #[test]
     fn equal_ends_are_one_number_and_disordered_ends_are_none() {
         for x in [1.0, 1e-10, 5e-9, -5e-9] {
             let arm = fixture_lever(1.0);
             let x = Interval::from_f64(x);
-            assert_eq!(
-                read(Margin::levered_between(x, arm.into())),
-                read(Margin::levered_at(x, arm))
-            );
-            assert_eq!(
-                read(Margin::of(x).less_between(1e-9, 1e-9)),
-                read(Margin::of(x).less(1e-9))
-            );
+            let at_one = |x: Interval| read(Margin::of(x));
+            assert_eq!(read(Margin::levered_between(x, arm.into())), at_one(x));
+            assert_eq!(read(Margin::of(x).less_between(0.0, 0.0)), at_one(x));
         }
+        let sliver = Interval::from_f64(5e-9);
+        let refused = |m| read(m).unwrap_err().terminal_sliver;
+        assert!(refused(Margin::levered_between(
+            sliver,
+            fixture_lever(1.0).into()
+        )));
+        assert!(
+            !read(Margin::levered_at(sliver, fixture_lever(1.0)))
+                .unwrap_err()
+                .terminal_sliver
+        );
+        let straddling = Interval::from_bounds(5e-9, 5e-8);
+        assert!(!refused(Margin::levered_between(
+            straddling,
+            fixture_lever(1.0).into()
+        )));
         for (lo, hi) in [(2.0, 1.0), (f64::NAN, 1.0), (1.0, f64::NAN)] {
             let got = read(Margin::levered_between(1.0, between(lo, hi))).unwrap_err();
             assert_eq!(got.margin, MarginDiag::INVALID);

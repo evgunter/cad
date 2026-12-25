@@ -396,7 +396,7 @@ impl<'r, T: Real> LazyArm<'r, T> {
 
     /// The arm `arm`, a reading, with nothing left to read.
     pub(crate) fn known(arm: Lever<T>) -> Self {
-        Self::Known(arm.held())
+        Self::Known(arm.held_read())
     }
 
     /// The arm, read now if it has not been.
@@ -1251,7 +1251,7 @@ impl<T: Real> CrossingArm<'_, T> {
             Self::Unread => None,
             Self::Folded(arm, fold) => {
                 let arm = arm.get()?;
-                Some(fold.map_or(arm, |f| arm.min(f.held())))
+                Some(fold.map_or(arm, |f| arm.min(f.held_read())))
             }
         }
     }
@@ -1477,7 +1477,7 @@ fn factor_touch<T: Decide>(
 
 /// A factor's bound off zero with `sign`, levered at its crossing arm: a
 /// bound over the piece, which every door that decides it marks as one
-/// ([`Margin::<_, geom_core::HeldTerms>::hull_bound`]).
+/// ([`Margin::hull_bound`]).
 ///
 /// # Errors
 ///
@@ -5055,7 +5055,7 @@ mod tests {
         span: (f64, f64),
         arm: Option<f64>,
     ) -> (Result<Contact<T>, Indeterminate>, Vec<Indeterminate>) {
-        let arm = arm.map(|a| geom_core::test_support::fixture_lever(c::<T>(a)).held());
+        let arm = arm.map(|a| geom_core::test_support::fixture_lever(c::<T>(a)).held_read());
         let (cell, get) = (core::cell::OnceCell::new(), || arm);
         let bracket = geom_core::k_stats::Bracket::open();
         let got = contact_over(

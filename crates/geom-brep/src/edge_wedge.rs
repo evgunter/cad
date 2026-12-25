@@ -354,7 +354,8 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
     /// own points ([`implicit_turn`]). `None` where the face is a spline
     /// face and the walk has no reader, the face no image, or the span's
     /// image no box or no bound, or where an analytic face's kind bounds
-    /// no turn. A spline face's is a bound; an analytic face's is read at `T`.
+    /// no turn. A bound either way: a spline face's is a
+    /// reader's `f64`, an analytic face's is formed at `T`.
     fn face_turn(
         &self,
         face: crate::SideFace<'a, T>,
@@ -364,7 +365,8 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
         band: Band,
     ) -> Option<Held<T>> {
         let Some(chart) = face.surface.spline_chart() else {
-            return implicit_turn(face.surface, span.ends[0].point(), length, band).map(Held::read);
+            return implicit_turn(face.surface, span.ends[0].point(), length, band)
+                .map(Held::bound_read);
         };
         let (image, reader) = (image?, self.reader?);
         // The image runs in the chart's cover, and the chart's cells are its
@@ -1020,20 +1022,22 @@ impl<T: Decide> WedgeWalk<'_, T> {
         let points = reach.below();
         [self.plus.surface, self.minus.surface]
             .into_iter()
-            .try_fold(points.held(), |arm, surface| match surface.spline_chart() {
-                None => Some(arm),
-                Some(chart) => self
-                    .arm_reader
-                    .and_then(|read| {
-                        crate::curvature_arm::chart_arm_over(
-                            read,
-                            chart,
-                            self.carrier,
-                            self.span,
-                            points,
-                        )
-                    })
-                    .map(|below| arm.min(below.held_bound())),
+            .try_fold(points.held_read(), |arm, surface| {
+                match surface.spline_chart() {
+                    None => Some(arm),
+                    Some(chart) => self
+                        .arm_reader
+                        .and_then(|read| {
+                            crate::curvature_arm::chart_arm_over(
+                                read,
+                                chart,
+                                self.carrier,
+                                self.span,
+                                points,
+                            )
+                        })
+                        .map(|below| arm.min(below.held_bound())),
+                }
             })
     }
 
@@ -1169,7 +1173,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
                 };
                 match crate::dihedral::decide_positive(
                     WedgeChartRead::Span,
-                    Margin::held_levered(Held::read(carried) - turn, arm.below().held()),
+                    Margin::held_levered(Held::read(carried) - turn, arm.below().held_read()),
                     band,
                 ) {
                     Ok(()) => Rung::Answers(()),
@@ -3172,6 +3176,112 @@ mod tests {
         );
         assert!(a.is_some(), "the spline rim certifies a crease");
         assert_eq!(a, b, "and its twin's");
+    }
+
+    /// The walk of [`spline_cylinder`]'s own edge at the floor, over
+    /// enclosures, its lane read: what `read` makes of it.
+    fn over_the_spline_cylinder<R>(
+        read: impl FnOnce(&WedgeWalk<'_, geom_core::Interval>) -> R,
+    ) -> R {
+        type I = geom_core::Interval;
+        let i = I::from_f64;
+        let wall = spline_cylinder().fixture_at(geom_core::lift::Stated(i));
+        let floor = plane(Vec3::unit_z()).fixture_at(geom_core::lift::Stated(i));
+        let edge = line(-1.0, 1.0).fixture_at(geom_core::lift::Stated(i));
+        let row = crate::Pcurve::iso_row(i(0.0), (i(0.0), i(1.0)), (i(0.0), i(2.0)));
+        let side = |surface| crate::SideFace {
+            surface,
+            sense: crate::FaceSense::ALONG,
+        };
+        let walk = WedgeWalk::along_edge(side(&wall), side(&floor), &edge, i(0.0), i(2.0))
+            .on_rows(Some(row), None)
+            .bounded_by(Some(crate::NurbsLane::<I>::certified()));
+        read(&walk)
+    }
+
+    /// A length in the band: decided neither zero nor off it.
+    fn in_band() -> f64 {
+        let b = band();
+        (b.zero() * b.escalate()).sqrt()
+    }
+
+    /// `margin`'s refusal: whether it lies in the band, and whether it is
+    /// final.
+    fn refused_in_band<T: Decide, A: geom_core::MarginTerms>(margin: Margin<T, A>) -> (bool, bool) {
+        let e = geom_core::k_stats::decide_reported(WedgeChartRead::Span, margin, band())
+            .expect_err("the margin lies in the band")
+            .erased();
+        (e.in_band(), e.terminal_sliver)
+    }
+
+    /// **A crossing's refusal is final only where its arm is read**: the
+    /// spline cylinder's arm over the walk is the reader's bound, shorter
+    /// than a reach of 10 m, which a smaller box may lengthen, so a sine
+    /// in band there stays open; at the reach alone, a reading, the same
+    /// margin is final. Red where the bound is taken for a reading.
+    #[test]
+    fn a_crossing_arm_off_a_chart_leaves_its_refusal_open() {
+        type I = geom_core::Interval;
+        let i = I::from_f64;
+        let (bounded, at) = over_the_spline_cylinder(|walk| {
+            let reach = crate::ReachBounds::exact(fixture_lever(i(10.0)));
+            let arm = walk.crossing_arm(reach).expect("the chart's arm is read");
+            let at = arm.length().ends().expect("a number").lo();
+            assert!(at < 2.0, "the premise, the chart's arm the shorter: {at}");
+            let sine = Held::read(i(in_band() / at));
+            (refused_in_band(Margin::held_levered(sine, arm)), at)
+        });
+        assert_eq!(bounded, (true, false), "at the chart's bound: open");
+        let read = fixture_lever(i(at)).held_read();
+        let sine = Held::read(i(in_band() / at));
+        assert_eq!(
+            refused_in_band(Margin::held_levered(sine, read)),
+            (true, true),
+            "at a reading of the same length: final"
+        );
+    }
+
+    /// **What a face's turn is taken from is final only where the turn is
+    /// read**, and it never is: a spline face's is its reader's bound, an
+    /// analytic face's a bound formed at the scalar. A cosine that stands
+    /// off the turn by a length in band stays open beside either, where
+    /// the same length read is final. Red where either bound is taken for
+    /// a reading.
+    #[test]
+    fn a_faces_turn_leaves_its_refusal_open() {
+        type I = geom_core::Interval;
+        let i = I::from_f64;
+        let ball = Surface::Sphere {
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        }
+        .fixture_at(geom_core::lift::Stated(i));
+        over_the_spline_cylinder(|walk| {
+            let span = &walk.spans()[1];
+            let read = (*crate::CellResolution::LADDER.last().unwrap(), i(0.25));
+            let ball = crate::SideFace {
+                surface: &ball,
+                sense: crate::FaceSense::ALONG,
+            };
+            for (face, image) in [(walk.plus, walk.images[0].as_ref()), (ball, None)] {
+                let turn = walk
+                    .face_turn(face, image, span, read, band())
+                    .expect("a bound");
+                let at = turn.ends().expect("a number").hi();
+                // Scaled so that the turn's own width is no part of it.
+                let scaled = |turn: Held<I>| Margin::held(turn * Held::read(i(in_band() / at)));
+                assert_eq!(
+                    refused_in_band(scaled(turn)),
+                    (true, false),
+                    "a bound: open"
+                );
+                assert_eq!(
+                    refused_in_band(scaled(Held::read(i(at)))),
+                    (true, true),
+                    "read: final"
+                );
+            }
+        });
     }
 
     /// The wall `(u, v, v·f(u) + c·v²)` over `u, v ∈ [0, 1]` on the floor

@@ -25,6 +25,23 @@ fn read<T: Decide, A: MarginTerms>(m: Margin<T, A>) -> Result<Decided, Indetermi
     k_stats::decide_reported(HeldAsked::HeldRows, m, band()).map_err(|e| e.erased())
 }
 
+fn budget() -> SymBudget {
+    SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    }
+}
+
+/// A parameter over `[0, 1]`.
+fn over_the_unit_box() -> Sym<Interval> {
+    Sym::param_over(
+        crate::sym::ParamSymbol::new(test_utils::symbol_id("held_rows_box")),
+        Interval::from_bounds(0.0, 1.0),
+        0.0,
+        1.0,
+    )
+}
+
 /// A formula with every operation of [`Arithmetic`] in it.
 fn formula<S: Arithmetic>(x: S, y: S, b: S) -> S {
     let folded = Arithmetic::min(x, b) + Arithmetic::max(y, b);
@@ -63,6 +80,28 @@ fn a_dual_enters_at_its_value() {
     assert_eq!(value, -0.25);
 }
 
+/// **The ends of a held number at `Sym` are the read door's**: a length
+/// that is one number at every member reads through its expression, a
+/// bound with it, as the door reads the scalar's own spelling, and
+/// narrower than its interval, two wide. Poison has none. Red where the
+/// ends skip the door.
+#[test]
+fn the_ends_at_sym_are_the_read_doors() {
+    use crate::CertifiedEnclosure as _;
+    let ((), _) = with_session(budget(), || {
+        type S = Sym<Interval>;
+        let x = over_the_unit_box();
+        let settled = (x + S::from_f64(0.25)) - x;
+        let ends = (Held::<S>::read(settled) - Held::bound(0.125))
+            .ends()
+            .unwrap();
+        let (lo, hi) = (settled - S::from_f64(0.125)).door_bracket().unwrap();
+        assert_eq!((ends.lo(), ends.hi()), (lo, hi));
+        assert!(lo <= 0.125 && 0.125 <= hi && hi - lo < 1e-9, "{lo} {hi}");
+        assert!(Held::<S>::bound(f64::NAN).ends().is_none());
+    });
+}
+
 /// **A refusal is final exactly where no bound went in**, whichever
 /// operand it was and whatever it was combined by, through each door. The
 /// first of each is the ordinary margin's own refusal.
@@ -79,6 +118,11 @@ fn a_refusal_is_final_only_where_no_bound_went_in() {
         (held(r(5e-9)), true, "a reading"),
         (held(r(3e-9) + r(2e-9)), true, "two readings"),
         (held(b(5e-9)), false, "a bound"),
+        (
+            held(H::bound_read(Interval::from_f64(5e-9))),
+            false,
+            "a bound formed at the scalar",
+        ),
         (held(r(3e-9) + b(2e-9)), false, "a sum's right"),
         (held(b(3e-9) + r(2e-9)), false, "a sum's left"),
         (held(r(8e-9) - b(3e-9)), false, "a difference"),
@@ -91,7 +135,7 @@ fn a_refusal_is_final_only_where_no_bound_went_in() {
         (held(Arithmetic::powi(b(5e-9), 1)), false, "a power"),
         (held(Arithmetic::sqrt(b(2.5e-17))), false, "a root"),
         (
-            read(Margin::held_levered(r(5e-9), arm.held())).unwrap_err(),
+            read(Margin::held_levered(r(5e-9), arm.held_read())).unwrap_err(),
             true,
             "a read arm",
         ),
@@ -105,7 +149,7 @@ fn a_refusal_is_final_only_where_no_bound_went_in() {
             "a bound arm",
         ),
         (
-            read(Margin::held_levered(b(5e-9), arm.held()).hull_bound()).unwrap_err(),
+            read(Margin::held_levered(b(5e-9), arm.held_read()).hull_bound()).unwrap_err(),
             false,
             "a bound over a stretch",
         ),
@@ -114,7 +158,7 @@ fn a_refusal_is_final_only_where_no_bound_went_in() {
         assert!(crate::ladder::in_band(&got), "{what} is in the band");
     }
     assert_eq!(
-        read(Margin::held_levered(r(5e-9), arm.held()).hull_bound())
+        read(Margin::held_levered(r(5e-9), arm.held_read()).hull_bound())
             .unwrap_err()
             .terminal_sliver,
         read(Margin::levered(Interval::from_f64(5e-9), arm).hull_bound())
@@ -131,18 +175,9 @@ fn a_refusal_is_final_only_where_no_bound_went_in() {
 /// [`Held::bound`] enters by another door.
 #[test]
 fn over_a_box_a_bound_is_read_at_its_number() {
-    let budget = SymBudget {
-        max_terms: 4096,
-        max_degree: 128,
-    };
-    let ((), _) = with_session(budget, || {
+    let ((), _) = with_session(budget(), || {
         type S = Sym<Interval>;
-        let x = S::param_over(
-            crate::sym::ParamSymbol::new(test_utils::symbol_id("held_rows_box")),
-            Interval::from_bounds(0.0, 1.0),
-            0.0,
-            1.0,
-        );
+        let x = over_the_unit_box();
         // `0.25` at every member, its interval two wide.
         let settled = (x + S::from_f64(0.25)) - x;
         let two = S::from_f64(2.0);

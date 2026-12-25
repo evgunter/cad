@@ -648,7 +648,7 @@ pub(crate) mod metric {
         d: Distance<T>,
         r: Reading<T>,
     ) -> Result<Decided, Refusal<N::Escalation>> {
-        settle_charge(name, Charge(Held::read(d.0)), r)
+        settle_held(name, Held::read(d.0), r)
     }
 
     /// [`settle_reported`] of a curvature charge.
@@ -657,14 +657,25 @@ pub(crate) mod metric {
         d: Charge<T>,
         r: Reading<T>,
     ) -> Result<Decided, Refusal<N::Escalation>> {
-        let got = decided_as(name, d.0, r.band).map_err(Refusal::InBand)?;
+        settle_held(name, d.0, r)
+    }
+
+    /// The length `d` decided by the band and moved by the slack: the one
+    /// body of [`settle_reported`] and [`settle_charge`], whose arguments
+    /// say what the length is.
+    fn settle_held<N: geom_core::decision::Names, T: Decide>(
+        name: N,
+        d: Held<T>,
+        r: Reading<T>,
+    ) -> Result<Decided, Refusal<N::Escalation>> {
+        let got = decided_as(name, d, r.band).map_err(Refusal::InBand)?;
         let Some(slack) = r.slack.map(Held::read) else {
             return Ok(got);
         };
         let (moved, away) = match got.sign {
             Sign::Zero => return Ok(got),
-            Sign::Positive => (d.0 - slack, d.0 + slack),
-            Sign::Negative => (d.0 + slack, d.0 - slack),
+            Sign::Positive => (d - slack, d + slack),
+            Sign::Negative => (d + slack, d - slack),
         };
         match decided_as(name, moved, r.band) {
             Ok(m) if m.sign == got.sign => Ok(got),
@@ -7419,8 +7430,7 @@ mod tests {
     ///   `Distance(`, and those are the module's only functions returning
     ///   a `Distance`. So a product or a lever has no way to become one,
     ///   not even through an eighth constructor. A `Charge` is built in
-    ///   two: its `of`, and `settle_reported`, which decides a distance
-    ///   as one;
+    ///   its `of` alone;
     ///
     /// - structure (`is_poison(`, `is_bounded(`, `point_value(`,
     ///   `plain_constant(`, `enclosure_hull(`, `structure_nonzero(`) is read
@@ -7795,12 +7805,10 @@ mod tests {
                 module.matches("Charge(").count(),
                 door.matches("Charge(crate::bound_side::sagitta_charge(")
                     .count(),
-                door.matches("settle_charge(name, Charge(Held::read(d.0)), r)")
-                    .count(),
             ],
             // The struct's own declaration spells `Charge<T: Real>(`.
-            [2, 1, 1],
-            "a `Charge` is the sagitta charge, or a `Distance` decided as one"
+            [1, 1],
+            "a `Charge` is the sagitta charge"
         );
         // No constructor of a cone of directions takes a free vector or a
         // free weight beside its named object: the directions come as

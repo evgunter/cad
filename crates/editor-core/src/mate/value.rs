@@ -330,8 +330,9 @@ fn nearest<T: SolveScalar>(
 /// whose chord from the pole is the longest any orientation gives, over
 /// the same `lever`, refuses its conditioning
 /// ([`RigidMotion::least_turn`]: `2·arm/|n + d|` against the run's rounding
-/// reach, on its enclosure). Where it does, past the reach or straddling
-/// it, the refusal is the lever's, not the pole band's (`[placement.values]`:
+/// reach, on its enclosure). An `IllConditioned` answer there holds for
+/// every member of the box, being read at the least arm. Where it refuses,
+/// past the reach or straddling it, the refusal is the lever's, not the pole band's (`[placement.values]`:
 /// that band is about one pole, and its recourse is an orientation to
 /// write, which here would refuse too).
 fn past_rounding_reach<T: SolveScalar>(

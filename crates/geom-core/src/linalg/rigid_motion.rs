@@ -2795,7 +2795,8 @@ pub enum TurnError {
     /// decided past the run's rounding reach: its answer is not
     /// determined at ε by its inputs (`[placement.values]`).
     IllConditioned {
-        /// The lever, read as a number for the report.
+        /// The lever, read as a number for the report: a pair opposed to
+        /// the last digit has a chord of zero, whose lever is infinite.
         lever: f64,
         /// The run's rounding reach ([`Tol::rounding_reach`]).
         reach: f64,

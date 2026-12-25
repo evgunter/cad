@@ -186,6 +186,19 @@ impl<T: Real> Held<T> {
         }
     }
 
+    /// **A bound formed at `T`**, from the box's own geometry (a carrier's
+    /// curvature bound over a run): [`Self::read`]'s number, marked as the
+    /// bound it is. Over a box it may be read wider than at any member, as
+    /// a run's window takes in more of a spline there, so a smaller box may
+    /// tighten it.
+    #[must_use]
+    pub fn bound_read(x: T) -> Self {
+        Self {
+            bounded: true,
+            ..Self::read(x)
+        }
+    }
+
     /// The operation `op` on two of them, a bound where either is.
     fn with(self, other: Self, op: impl FnOnce(T::Value, T::Value) -> T::Value) -> Self {
         Self {
