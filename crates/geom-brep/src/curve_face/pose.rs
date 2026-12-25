@@ -674,10 +674,10 @@ fn off_the_plane<T: Decide>(
 
 /// **Whether a conic's run stands clear of a plane** ([`off_the_surface`]):
 /// how far the lower or the higher of its heights over the plane stands from
-/// it, read over the run alone ([`geom::Conic::extent_along`]). The rest of
-/// the turn is no part of it: a circle that grazes the plane or crosses it
-/// off the run leaves the run clear. `None` for a line, whose run the arm
-/// reads by its two ends.
+/// it, by the run's own cover ([`geom::cover::Cover::range_along`], a conic
+/// arc's own range). The rest of the turn is no part of it: a circle that grazes
+/// the plane or crosses it off the run leaves the run clear. `None` for a line,
+/// whose run the arm reads by its two ends.
 fn arc_off_the_plane<T: Decide>(
     span: &Span<'_, T>,
     surface: &geom::Surface<T>,
@@ -687,9 +687,11 @@ fn arc_off_the_plane<T: Decide>(
         return None;
     };
     let (t0, t1) = span.params();
-    let window = geom::curves::boxes::ArcWindow::new(t0, t1);
-    let conic = span.carrier().conic()?;
-    let (low, high) = conic.extent_along(&window, frame.origin(), frame.axis());
+    span.carrier().conic()?;
+    let (low, high) = span
+        .carrier()
+        .cover_over(geom::cover::ParamWindow::new(t0, t1))?
+        .range_along(frame.origin(), frame.axis());
     Some(stands_off(low.max(-high), band))
 }
 

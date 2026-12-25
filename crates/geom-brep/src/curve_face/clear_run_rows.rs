@@ -610,6 +610,196 @@ fn a_box_and_its_members_say_alike_of_an_arc_beside_a_plane() {
     assert!(answered > 100, "boxes answered: {answered}");
 }
 
+/// A run of a conic and a plane, as drawn: the conic's centre, axis, seam and
+/// semi-axes, the run, and the plane's normal and height from the centre.
+#[derive(Clone, Copy, Debug)]
+struct ArcAndPlane {
+    centre: [f64; 3],
+    axis: Vec3<f64>,
+    seam: Vec3<f64>,
+    semi: (f64, f64),
+    run: (f64, f64),
+    normal: Vec3<f64>,
+    offset: f64,
+}
+
+impl ArcAndPlane {
+    /// A circle or an ellipse of any pose and size, its plane leaning any way
+    /// to the face's or nearly along it, over a run that is short, long, a whole
+    /// turn, or holds the seam. The face stands beside the run's lowest or
+    /// highest point: by some `Kε`, or by up to metres.
+    fn draw(rng: &mut test_utils::fuzz::Rng) -> Self {
+        let any = |rng: &mut test_utils::fuzz::Rng| {
+            let [x, y, z] = [0, 1, 2].map(|_| rng.range(-1.0, 1.0));
+            Vec3::new(x, y, z + 1.5).normalize()
+        };
+        let axis = any(rng);
+        let seam = {
+            let v = any(rng).cross(axis);
+            if v.norm() < 1e-2 {
+                axis.orthonormal_basis().0
+            } else {
+                v.normalize()
+            }
+        };
+        let size = rng.log_uniform(1e-2, 30.0);
+        let semi = match rng.below(2) {
+            0 => (size, size),
+            _ => (size, size * rng.log_uniform(0.05, 20.0)),
+        };
+        let turn = core::f64::consts::TAU;
+        let from = rng.range(-turn, turn);
+        let run = match rng.below(4) {
+            0 => rng.log_uniform(1e-5, 0.1),
+            1 | 2 => rng.range(0.1, turn),
+            _ => turn,
+        };
+        let normal = match rng.below(3) {
+            0 => (axis + seam * rng.log_uniform(1e-9, 1e-1)).normalize(),
+            _ => any(rng),
+        };
+        let mut drawn = Self {
+            centre: [0, 1, 2].map(|_| rng.range(-20.0, 20.0)),
+            axis,
+            seam,
+            semi,
+            run: (from, from + run),
+            normal,
+            offset: 0.0,
+        };
+        let (low, high) = drawn.heights(normal, 0.0);
+        let by = match rng.below(2) {
+            0 => band().escalate() * rng.range(-1.0, 4.0),
+            _ => rng.log_uniform(1e-7, 1.0) * [1.0, -0.3][rng.below(2)],
+        };
+        drawn.offset = [low - by, high + by][rng.below(2)];
+        drawn
+    }
+
+    /// The run's least and greatest height over the plane of the unit `normal`
+    /// that is `offset` from the centre: at its ends, wherever it holds the
+    /// height's crest or trough, and at points between.
+    fn heights(&self, normal: Vec3<f64>, offset: f64) -> (f64, f64) {
+        let across = self.axis.cross(self.seam);
+        let (p, q) = (
+            normal.dot(self.seam) * self.semi.0,
+            normal.dot(across) * self.semi.1,
+        );
+        let (t0, t1) = self.run;
+        let crest = q.atan2(p);
+        let turns = (-6..=6).map(|k| crest + core::f64::consts::PI * f64::from(k));
+        let between = (0..=64).map(|i| t0 + (t1 - t0) * f64::from(i) / 64.0);
+        turns
+            .filter(|t| (t0..=t1).contains(t))
+            .chain(between)
+            .map(|t| p * t.cos() + q * t.sin() - offset)
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), h| {
+                (lo.min(h), hi.max(h))
+            })
+    }
+
+    /// The run read against the plane moved by `moved` along its normal, which
+    /// leans by `lean` toward the seam.
+    fn read<T: crate::ScalarLanes>(&self, moved: T, lean: T) -> Said<T> {
+        let k = T::from_f64;
+        let v = |v: Vec3<f64>| Vec3::new(k(v.x), k(v.y), k(v.z));
+        let [x, y, z] = self.centre.map(k);
+        let centre = Point3::new(x, y, z);
+        let carrier = Curve3::ellipse(
+            centre,
+            v(self.axis),
+            geom_core::Size::fixture(k(self.semi.0)),
+            geom_core::Size::fixture(k(self.semi.1)),
+            v(self.seam),
+        )
+        .unwrap();
+        let normal = v(self.normal) + v(self.seam) * lean;
+        let normal = normal * (T::one() / normal.norm());
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(
+                centre + normal * (k(self.offset) + moved),
+                normal,
+                v(self.normal.orthonormal_basis().0),
+            ),
+        };
+        read((&carrier, (k(self.run.0), k(self.run.1))), &plane)
+    }
+
+    /// How far the run stands off the plane moved and leaned so, zero or less
+    /// where it reaches it.
+    fn stands_off(&self, moved: f64, lean: f64) -> f64 {
+        let normal = (self.normal + self.seam * lean).normalize();
+        let (low, high) = self.heights(normal, self.offset + moved);
+        low.max(-high)
+    }
+}
+
+/// **A conic's run read clear of a plane is farther off than the zero, and one
+/// that stands well off is read clear**: circles and ellipses against planes
+/// that lean any way or nearly lie along them ([`ArcAndPlane::draw`]), and boxes
+/// of the plane's height and lean about each. A box read clear has every member
+/// clear, with its record. Red where the run's own crest and trough are left out
+/// of its heights, and only its ends are read.
+#[test]
+fn a_conics_run_read_clear_of_any_plane_is_farther_off_than_the_zero() {
+    let band = band();
+    let mut rng = test_utils::fuzz::start("clear-run-any-arc-any-plane");
+    let (mut clear, mut other, mut boxed) = (0, 0, 0);
+    for _ in 0..test_utils::fuzz::scaled(3000) {
+        let drawn = ArcAndPlane::draw(&mut rng);
+        let apart = |said: &Result<Crossings<f64>, CrossRefusal<f64>>| matches!(said, Ok(found) if matches!(found.pose, Pose::Apart));
+        let said = drawn.read(0.0, 0.0);
+        let off = drawn.stands_off(0.0, 0.0);
+        if apart(&said.got) {
+            clear += 1;
+            assert!(
+                off > band.zero(),
+                "{drawn:?} stands {off:e} off\n{}",
+                test_utils::fuzz::replay()
+            );
+        } else {
+            other += 1;
+        }
+        if off > 2.0 * band.escalate() {
+            assert!(
+                said.clear_alone(),
+                "{drawn:?} stands {off:e} off: {:?} {:?}\n{}",
+                said.got,
+                said.record,
+                test_utils::fuzz::replay()
+            );
+        }
+        let [height, lean] = [0, 1].map(|_| match rng.below(3) {
+            0 => 0.0,
+            _ => rng.log_uniform(1e-10, 1e-2),
+        });
+        let whole = drawn.read(at(-height, height), at(-lean, lean));
+        if !whole.clear_alone() {
+            continue;
+        }
+        boxed += 1;
+        for part in [
+            [0.0, 0.0],
+            [1.0, 1.0],
+            [-1.0, 1.0],
+            [1.0, -1.0],
+            [-1.0, -1.0],
+        ] {
+            let (moved, leans) = (height * part[0], lean * part[1]);
+            let off = drawn.stands_off(moved, leans);
+            assert!(
+                off > band.zero() && drawn.read(moved, leans).clear_alone(),
+                "{drawn:?} moved {moved:e}, leaning {leans:e}, stands {off:e} off\n{}",
+                test_utils::fuzz::replay()
+            );
+        }
+    }
+    assert!(
+        clear > 300 && other > 300 && boxed > 300,
+        "{clear} clear, {other} not, {boxed} boxes"
+    );
+}
+
 /// A line that touches the unit wall or nearly: its `x`, the half-width that is
 /// known to, and [`near_a_touch`]'s pose, the run across the axis from a few
 /// `Kε` to metres, the touch before it, on it or past it.
