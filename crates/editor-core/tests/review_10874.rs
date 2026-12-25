@@ -346,8 +346,9 @@ fn drive_of(
 /// are wrong alike, so the counts are held near numbers written here: with
 /// the gate counted in the counting as well, the first leaf of the union's
 /// drive counts some 2,700 symbolic and 4,300 numeric decisions more, and
-/// with a gate that no taker enters, as many fewer. A kernel change that adds
-/// or drops a decision moves them by a few, which a twentieth leaves room for.
+/// with a gate that no taker enters, 890 and 1,477 fewer. A kernel change
+/// that adds or drops a decision moves them by a few, which a twentieth
+/// leaves room for.
 #[test]
 fn a_drives_leaves_count_a_gate_once_per_taker() {
     use editor_core::drive::MemoDial;
