@@ -84,7 +84,7 @@ struct Common<T> {
 
 /// **How far along, in metres, a place could be off**: a charge formed at `T`
 /// and a foot's own reach, an `f64` bound. One of them is zero at each place.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Off<T> {
     charge: T,
     reach: f64,
@@ -191,11 +191,15 @@ fn end_along<T: StoresFoot>(
     band: Band,
 ) -> Result<(T, Off<T>), MeetFault> {
     let q = of.carrier().eval(t);
-    if let Nearest::At(t) = on.carrier().nearest(q, near) {
-        return Ok((t, Off::none()));
-    }
     let k = conic_of(on.carrier())?;
     let azimuth = k.azimuth(q).near(near);
+    match on.carrier().nearest(q, near) {
+        Nearest::At(t) => return Ok((t, Off::none())),
+        // The angle about a circle's centre is the nearest point's, however
+        // wide it is read.
+        Nearest::Every { .. } => return Ok((azimuth, Off::none())),
+        Nearest::Unread => {}
+    }
     // A pose holds only a band: the session box stands for the run's `R`.
     let reach = geom_core::tolerance::SESSION_BOX_EXTENT;
     Ok(
@@ -306,6 +310,30 @@ mod rows {
     use geom_core::test_support::RawEnds as _;
     use geom_core::{Band, Interval, Point3, Size, Vec3};
 
+    /// Where the point at `t` of an ellipse moved `off` along its minor axis
+    /// lies on the one not moved.
+    fn place<T: geom::StoresFoot>(
+        t: T,
+        (long, short): (f64, f64),
+        off: f64,
+        band: Band,
+    ) -> (T, Off<T>) {
+        let k = T::from_f64;
+        let on = |y: f64| {
+            let (up, along) = (
+                Vec3::new(k(0.0), k(0.0), k(1.0)),
+                Vec3::new(k(1.0), k(0.0), k(0.0)),
+            );
+            let frame = geom::Frame::new(Point3::new(k(0.0), k(y), k(0.0)), up, along);
+            let [a, b] = [long, short].map(|x| Size::fixture(k(x)));
+            geom::Curve3::Ellipse(geom::Ellipse::new(frame, a, b))
+        };
+        let (one, other) = (on(0.0), on(off));
+        let whole = (k(0.0), k(3.0));
+        let spans = (&Span::new(&one, whole), &Span::new(&other, whole));
+        end_along(spans, (t, t), band).unwrap()
+    }
+
     /// **Where no foot is admitted, a point's place is charged for the gap of
     /// the two carriers**: on an ellipse `15` by `0.5` and the same one moved
     /// `1e-3` along its minor axis, a point over a box has no foot, and its
@@ -313,37 +341,44 @@ mod rows {
     /// them, and is nothing where the two are one curve. Red without it.
     #[test]
     fn an_azimuth_is_charged_for_the_two_carriers_gap() {
-        fn place<T: geom::StoresFoot>(t: T, off: f64) -> (T, T) {
-            let k = T::from_f64;
-            let on = |y: f64| {
-                let (up, along) = (
-                    Vec3::new(k(0.0), k(0.0), k(1.0)),
-                    Vec3::new(k(1.0), k(0.0), k(0.0)),
-                );
-                let frame = geom::Frame::new(Point3::new(k(0.0), k(y), k(0.0)), up, along);
-                let [a, b] = [15.0, 0.5].map(|x| Size::fixture(k(x)));
-                geom::Curve3::Ellipse(geom::Ellipse::new(frame, a, b))
-            };
-            let (one, other) = (on(0.0), on(off));
-            let whole = (k(0.0), k(3.0));
-            let spans = (&Span::new(&one, whole), &Span::new(&other, whole));
-            let (t, off) = end_along(spans, (t, t), Band::new(1e-9, 1e-8).unwrap()).unwrap();
-            (t, off.charge)
-        }
+        let band = Band::new(1e-9, 1e-8).unwrap();
         let (lo, hi) = (1.0 - 1e-6, 1.0 + 1e-6);
         for off in [1e-3, -1e-3] {
-            let (t, charge) = place(Interval::from_bounds(lo, hi), off);
+            let (t, Off { charge, .. }) =
+                place(Interval::from_bounds(lo, hi), (15.0, 0.5), off, band);
             for member in [lo, 1.0, hi] {
                 let apart = [t.lo(), t.hi()]
-                    .map(|t| (place(member, off).0 - t).abs())
+                    .map(|t| (place(member, (15.0, 0.5), off, band).0 - t).abs())
                     .into_iter()
                     .fold(f64::INFINITY, f64::min);
                 assert!(apart > 1e-4, "the azimuth is no foot: {apart}");
                 assert!(apart * 15.0 < charge.lo(), "{apart} against {charge:?}");
             }
         }
-        let (_, charge) = place(Interval::from_bounds(lo, hi), 0.0);
+        let (_, Off { charge, .. }) = place(Interval::from_bounds(lo, hi), (15.0, 0.5), 0.0, band);
         assert!(charge.hi() < 1e-12, "{charge:?}");
+    }
+
+    /// **A foot found over a box is one place, and its reach holds every
+    /// member's**: on an ellipse `1.5` by `0.5` and the same one moved `0.6 ε`,
+    /// a point boxed by `ε` along it has members' nearest points `0.8 ε` from
+    /// the place handed on. Red where the reach is dropped.
+    #[test]
+    fn a_foots_reach_holds_every_members_nearest_point() {
+        for eps in [1e-9, 1e-6, 1.37e-12] {
+            let band = Band::new(eps, 10.0 * eps).unwrap();
+            let (lo, hi) = (1.0 - eps / 1.5, 1.0 + eps / 1.5);
+            let read = |t| place(t, (1.5, 0.5), 0.6 * eps, band);
+            let boxed = Interval::from_bounds(lo, hi);
+            let (t, off) = place(boxed, (1.5, 0.5), 0.6 * eps, band);
+            let speed = (1.5 * 1.0_f64.sin()).hypot(0.5 * 1.0_f64.cos());
+            for member in [lo, hi] {
+                let foot = read(member).0;
+                let apart = speed * (foot - t.hi()).max(t.lo() - foot);
+                assert!(apart > 0.8 * eps, "{apart:e} at {eps:e}");
+                assert!(apart < off.reach, "{apart:e} against {off:?}");
+            }
+        }
     }
 
     /// **How far an end could be off is taken from the length below and added
