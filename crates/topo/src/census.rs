@@ -2137,6 +2137,32 @@ impl Declared {
         self.ee.contains(&(a, b))
     }
 
+    /// **Whether the records state that vertex `v` meets face `f` or its
+    /// boundary, where `v` is**: `v` bounds `f`, or is recorded on `f`, on an
+    /// edge of it or on a vertex of it, or shares its point with one. A record
+    /// of `v`'s closed edge says where that edge meets a cell and not that `v`
+    /// is there, so one of a boundary cell is no answer here
+    /// ([`Declared::at_conventional`]).
+    ///
+    /// It is the one reading of a curve touch's end at a vertex, of an edge in
+    /// a face ([`ef_bound_backed`]) and of two faces along a line
+    /// ([`touch_ends::confirm_touch_ends`]).
+    fn vertex_on<T: Real>(&self, body: &Body<T>, geo: &Geo<T>, v: VertexKey, f: FaceKey) -> bool {
+        use crate::live::BoundaryMember;
+        self.states(body, geo, EntityId::Vertex(v), EntityId::Face(f))
+            || body.proven_face(f).boundary().any(|member| match member {
+                BoundaryMember::Isolated { vertex, .. } => self.one_vertex(geo, v, vertex),
+                BoundaryMember::Edge { half, edge, .. } => {
+                    self.ve_recorded(v, edge.key()) || self.one_vertex(geo, v, half.start)
+                }
+            })
+    }
+
+    /// Whether `v` and `w` are on one point, or recorded as meeting.
+    fn one_vertex<T: Real>(&self, geo: &Geo<T>, v: VertexKey, w: VertexKey) -> bool {
+        geo.same_point(v, w) || self.vv.contains(&(v, w))
+    }
+
     /// **Whether the records state that cells `x` and `y` meet**: one of the
     /// two themselves, or, of a conventional vertex, of its closed edge
     /// ([`Declared::at_conventional`]). Cells that are one, or a vertex and a
@@ -2149,9 +2175,7 @@ impl Declared {
     fn states<T: Real>(&self, body: &Body<T>, geo: &Geo<T>, x: EntityId, y: EntityId) -> bool {
         use EntityId::{Edge, Face, Vertex};
         let of = |x, y| match (x, y) {
-            (Vertex(v), Vertex(w)) => {
-                geo.same_point(v, w) || self.vv.contains(&(v, w)) || self.at_conventional(geo, v, y)
-            }
+            (Vertex(v), Vertex(w)) => self.one_vertex(geo, v, w) || self.at_conventional(geo, v, y),
             (Vertex(v), Edge(e)) => self.ve_recorded(v, e) || self.at_conventional(geo, v, y),
             (Vertex(v), Face(f)) => self.vf.contains(&(v, f)),
             (Edge(e), Edge(g)) => self.ee_recorded(e, g),
@@ -5218,18 +5242,11 @@ fn ef_bound_backed<T: geom_brep::ScalarLanes>(
         errors.extend(refused);
         return backed;
     };
-    let end = EntityId::Vertex(ve);
-    if states(end, EntityId::Face(f))
-        || body
-            .proven_face(f)
-            .edges()
-            .iter()
-            .any(|g| states(end, EntityId::Edge(g.edge)))
-    {
+    if declared.vertex_on(body, geo, ve, f) {
         return true;
     }
     let backed = any_boundary_vertex_at(boundary, geo, q, band, errors, |w| {
-        states(end, EntityId::Vertex(w))
+        states(EntityId::Vertex(ve), EntityId::Vertex(w))
     }) || confined(ve, EntityId::Face(f), &[f]);
     errors.extend(refused);
     backed
@@ -11075,6 +11092,11 @@ fn reading_unread(
         let face = faces[i];
         let mut found = PairFindings::of(pair.0, pair.1);
         match why {
+            // No door places a point in this trim, so whether the touch lies
+            // in the face is as unread as where it ends. The record is held
+            // whole on its citation, as a touch no lane certifies is (C3),
+            // and the body's bar says so: a refusal would be of a body that
+            // nothing was read against.
             crate::line_runs::FaceUnread::Trim => refuse(
                 &mut found,
                 face,
@@ -16296,10 +16318,14 @@ pub(crate) type TouchingFaces = BTreeSet<(FaceKey, FaceKey)>;
 enum Among<'r> {
     /// Every record its body holds. They bound a curve touch's ends.
     Records(&'r Declared),
-    /// For a pair asked alone ([`RecordConfirm::meets`]), the face pairs
-    /// recorded as touching. A curve touch's ends are not asked for: the
-    /// other records are not placed yet, and the gate that reads the
-    /// finished list asks ([`confirm_records`]).
+    /// The face pairs recorded as touching, for a caller that asks only
+    /// whether a record's touch is there and not whether it is bounded. A
+    /// carry asks it of one pair while the other records are not placed yet
+    /// ([`RecordConfirm::meets`]). The census asks it of each face–face record
+    /// to learn which pairs answer for the touches in them
+    /// ([`Declared::confirm`]): an end with no record is that record's own
+    /// finding, from [`confirm_records`], and not a second one of every touch
+    /// that the pair holds.
     Faces(&'r TouchingFaces),
 }
 
@@ -31682,6 +31708,59 @@ mod lone_vertex_rows {
             }
         }
         assert_eq!(read, 4, "two caps and the wall's two rims, one vertex each");
+    }
+
+    /// **An edge through a closed rim's conventional vertex is bounded there
+    /// by the two edges' record**: the vertex has no identity of its own, so
+    /// an operation records the rim's meeting and not the vertex's. A brick
+    /// stands on a drum's top cap, one edge of its foot running out of the
+    /// cap through that vertex.
+    ///
+    /// Mutant: an edge's bound asked of the vertex's own record alone, red.
+    #[test]
+    fn an_edge_through_a_rims_conventional_vertex_is_bounded_by_the_rims_record() {
+        let tol = Tol::witness();
+        let mut body = crate::test_support_fixtures::seamless_drum::<f64>(1.0, 2.0, tol);
+        let brick = crate::test_support::brick((0.5, 1.5), (0.0, 1.0), (2.0, 3.0), tol);
+        crate::instance::graft_disjoint(&mut body, &brick).unwrap();
+        let geo = super::snapshot(&body);
+        let band = geom_core::Band::linear(tol).unwrap();
+        let foot = |e: &&super::EdgeGeo<f64>| {
+            [e.p0, e.p0 + e.dir.get() * e.len]
+                .iter()
+                .all(|p| p.y == 0.0 && p.z == 2.0)
+        };
+        let e = geo.edges.iter().find(foot).expect("the foot's edge");
+        let (&rim_vertex, &rim) = geo
+            .conventional
+            .iter()
+            .find(|&(v, _)| geo.vmap[v].z == 2.0)
+            .expect("the top rim");
+        let cap = body
+            .faces()
+            .map(|(f, _)| f)
+            .find(|&f| {
+                let mut on = body.unchecked_face_vertices(body.get_face(f).unwrap());
+                on.all(|v| v == rim_vertex)
+            })
+            .expect("the top cap");
+        let boundary = std::collections::BTreeSet::from([rim_vertex]);
+        let bounded = |records: &crate::ContactRecords| {
+            let declared = super::Declared::index(&geo, records);
+            let mut errors = super::PairFindings::stand_in();
+            let cut = super::Cut {
+                s: 0.5,
+                at: super::CutAt::Vertex,
+            };
+            let on = (cap, &boundary);
+            let backed =
+                super::ef_bound_backed(&body, e, on, cut, &geo, &declared, band, &mut errors);
+            assert!(errors.is_empty(), "{errors:?}");
+            backed
+        };
+        assert!(!bounded(&crate::ContactRecords::default()));
+        let met = [(crate::Cell::Edge(e.key), crate::Cell::Edge(rim))];
+        assert!(bounded(&crate::test_support::records(&body, met)));
     }
 
     /// **A lone-vertex loop is skipped away from the point and refused at

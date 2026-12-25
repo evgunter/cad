@@ -239,14 +239,21 @@ of touch it is follows from the two cells.
   that the operation used. A record of the touch at each end bounds it,
   unless it closes. An end with none is `UnrecordedContact`.
 
-  Two faces that touch along a line or a circle may share several pieces
-  of it, and each piece has its own ends. An end is where the curve meets
-  the boundary of one of the faces, so a hole's corner on the curve is one.
-  A face's own seam across it is not. The records state an end where they name a
-  cell of each face there, or where an edge there stays in the band of the
-  other face as far as its own end and that end is recorded: an end's
-  record stands for all of its stretch (C4). An end whose place reads in
-  the band refuses undecided.
+  How the ends of two faces' touch along a line or a circle are read
+  today: the two may share several pieces of the curve, and each piece
+  has its own ends. An end is where the curve meets the boundary of one
+  of the faces, so a hole's corner on the curve is one, and a face's own
+  seam across it is not. The records state an end where they name a cell
+  of each face there. They also state it where an edge there runs on to
+  a recorded meeting with the other face, or a vertex there is recorded
+  on that face's boundary, and every point of the edge from the end to
+  that meeting is certified in the zero band of the other face. No point
+  between the two is off the face, so they are one meeting. A record
+  names cells and not places: an edge that crosses the curve twice has
+  one record with the other face, which bounds both ends. Where the band
+  leaves open which cells stand at an end, it is bounded if the records
+  state it whichever they are, and refuses undecided if that turns on
+  it.
 
   A straight edge in a plane, a cylinder or a cone is read in closed
   form: the whole edge is on the surface, and a piece of it is inside

@@ -976,8 +976,9 @@ fn faces_beside(
 /// through `region`: two minted edges by its one reading of the pair
 /// ([`crate::census::RecordConfirm::edges_meet`]), which says whether
 /// they meet nowhere, along a run, or at one point, the last a minted
-/// meeting ([`Landing::minted`]); every other pair by its confirm of a
-/// record of it. The sides hold disjoint keys. A conventional vertex
+/// meeting ([`Landing::minted`]), and where they meet nowhere a cut's two
+/// section edges by their ends ([`ends_at_rest`]); every other pair by its
+/// confirm of a record of it. The sides hold disjoint keys. A conventional vertex
 /// reads as its closed edge.
 ///
 /// Each pair is read beside the face pairs that `rows` say touch in the
@@ -1162,6 +1163,25 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
                                     .edges_meet(x, y)
                                     .map_err(|_: EdgesUnread| unread_pair())?;
                                 match read.meeting {
+                                    // Their interiors do not meet, so where
+                                    // they touch an end of one rests on the
+                                    // other: a corner the cut made, which is
+                                    // no image of either face.
+                                    EdgesMeeting::Nowhere if lineage.on_the_cut().is_some() => {
+                                        for pair in ends_at_rest(body, confirm, [x, y], &beside[s])
+                                        {
+                                            landed = true;
+                                            out.push(Landing {
+                                                row: k,
+                                                side: s,
+                                                at: pair.cells(),
+                                                pair,
+                                                minted: true,
+                                                meeting: None,
+                                            });
+                                        }
+                                        continue;
+                                    }
                                     EdgesMeeting::Nowhere => continue,
                                     // A landing names the pair of edges, so
                                     // it stands for every run they share.
@@ -1297,6 +1317,39 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
         }
     }
     Ok(out)
+}
+
+/// **Where an end of one of two edges rests on the other**, their interiors
+/// meeting nowhere: each end of one inside the other, and each end of one on
+/// an end of the other, by the confirm a record of the pair is read by
+/// ([`crate::census::RecordConfirm::meets`]). Two edges that share a vertex
+/// meet there with no record, and a closed edge has no end.
+///
+/// An end the confirm cannot decide is left out, as nothing says the two
+/// touch there. Where that is an end of a touch, the gate that reads the
+/// side's records refuses it.
+fn ends_at_rest<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    confirm: &crate::census::RecordConfirm<'_, T>,
+    edges: [EdgeKey; 2],
+    beside: &crate::census::TouchingFaces,
+) -> Vec<Contact> {
+    let ends = edges.map(|e| {
+        let (from, to) = crate::query::edge_ends(body, e);
+        if from == to { vec![] } else { vec![from, to] }
+    });
+    let mut pairs = Vec::new();
+    for (i, on) in [(0, edges[1]), (1, edges[0])] {
+        pairs.extend(ends[i].iter().map(|&v| [Cell::Vertex(v), Cell::Edge(on)]));
+    }
+    for &v in &ends[0] {
+        pairs.extend(ends[1].iter().map(|&w| [Cell::Vertex(v), Cell::Vertex(w)]));
+    }
+    pairs
+        .into_iter()
+        .filter_map(|[a, b]| Contact::new(body, a, b).ok())
+        .filter(|&pair| matches!(confirm.meets(pair, beside), Ok(true)))
+        .collect()
 }
 
 /// Whether `cell`, an image `body` holds, reaches the cut by a decision
