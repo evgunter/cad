@@ -6630,6 +6630,82 @@ mod tests {
         assert_eq!(columns(&counts), [1, 0, 1]);
     }
 
+    /// **A stop counts where no node froze, and where a memo answers for
+    /// it.** `sin(atan X) = X·cos(atan X)`, and at `X = c³·x` the bound
+    /// stops rule D's root of `1 + X²`: the sine and the cosine stay atoms,
+    /// no node freezes, and the difference is no zero form. The second
+    /// margin spells `X` the other way about: its nodes are new, `atan X`
+    /// is one form, and the closed forms' memo answers for the refusal.
+    /// Reds with a ring attempt asked only of a form that holds a frozen
+    /// node, and at the second margin with the memo keeping silent.
+    #[test]
+    fn a_stop_that_froze_nothing_is_asked_at_the_wider_ring() {
+        let ((), counts) = with_session_retry(budget(), SymRules::shipped(), ring(1024), || {
+            let c = Sym::<f64>::from_f64(1.0 / 3.0);
+            let (x, cubed) = (p("x", 0.5), c * c * c);
+            for big in [x * cubed, cubed * x] {
+                let (sin, cos) = big.atan().sin_cos();
+                let m = sin - big * cos;
+                assert!(decides_zero(m));
+                SESSION.with(|s| {
+                    let s = s.borrow();
+                    let sess = s.as_ref().unwrap();
+                    let first = sess.first_form(false, m.node()).unwrap();
+                    assert!(!first.is_zero(), "the first form is no zero");
+                    let frozen = any_indet(sess, &first, |i| {
+                        sess.node_of(SymId(i)).is_some_and(|n| n.op != SymOp::Param)
+                    });
+                    assert!(!frozen, "nor does it hold a frozen node");
+                });
+            }
+        });
+        assert_eq!(columns(&counts), [2, 0, 2]);
+    }
+
+    /// **A form taken from the first attempt keeps its size, whatever the
+    /// wider ring's own terms are**: it is built and paid for, and equal
+    /// to what that ring would build. The bound is on what the attempt
+    /// itself builds: a sum over the taken form past it freezes, and a
+    /// product that the wider ring makes zero does not.
+    #[test]
+    fn a_form_taken_from_the_first_attempt_keeps_its_terms() {
+        let few = SymBudget {
+            max_terms: 64,
+            max_degree: 128,
+        };
+        let ((), counts) = with_session_retry(few, SymRules::shipped(), ring(512), || {
+            let big = (1..=20)
+                .map(|k| p(&format!("x{k}"), 0.5))
+                .reduce(|a, b| a + b)
+                .unwrap();
+            assert!(decides_zero(two_spellings_past_the_ring() * big));
+            let sum = two_spellings_past_the_ring() + big;
+            let _ = discharge_in(sum.node(), Path::Decision);
+            SESSION.with(|s| {
+                let s = s.borrow();
+                let sess = s.as_ref().unwrap();
+                let own = attempt_budget(sess.budget, 512).max_terms;
+                let wide = &sess.node.node_forms.retries[0].early;
+                let taken = &wide[&big.node()];
+                assert!(Arc::ptr_eq(
+                    taken,
+                    &sess.first_form(false, big.node()).unwrap()
+                ));
+                assert!(
+                    taken.num.terms().len() > own,
+                    "20 terms where 16 may be built"
+                );
+                let built = &wide[&sum.node()];
+                assert_eq!(
+                    **built,
+                    Form::poly(Poly::indet(sum.node().bits())),
+                    "frozen"
+                );
+            });
+        });
+        assert_eq!((counts.symbolic, counts.retried), (1, 1));
+    }
+
     /// **An attempt's dearest product costs what the first attempt's
     /// does**: four times the width is a sixteenth of the terms. The
     /// first attempt and every kept-atom attempt run at the session's

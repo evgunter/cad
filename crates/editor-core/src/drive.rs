@@ -424,7 +424,10 @@ pub const DEFAULT_SYM_MAX_DEGREE: u32 = 128;
 /// link's twelve — at 4.50× the nominal replay on the bracket against
 /// the kept-atom ladder's 1.47×. At 1024 bits it recovers thirteen more
 /// on the bracket than the kept atom does, 19 in all, at 11.57×.
-pub const DEFAULT_SYM_RETRY: geom_core::SymRetry = geom_core::SymRetry::kept_atom();
+pub const DEFAULT_SYM_RETRY: geom_core::SymRetry = geom_core::SymRetry {
+    bits: Some(1024),
+    ..geom_core::SymRetry::kept_atom()
+};
 
 impl SymbolicDials {
     /// **The pair with the expression read by nothing**: a zero term

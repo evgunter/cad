@@ -19,7 +19,7 @@
 //!   asked. Red with the edge's line drawn along the planes' direction.
 //!
 //! Turned off the axes by an angle that the document holds, the two blocks
-//! certify the same way. *Not yet*: at some angles the leaning wall reads as
+//! certify the same way, and by a typed sine and cosine. *Not yet*: at some angles the leaning wall reads as
 //! parallel to another at the nominal alone
 //! (`work/boxfinish/faces-parallel-at-the-nominal-alone-leave-every-leaf-that-holds-it-open.md`),
 //! and with rounded coordinates a corner stands a rounding off its line
@@ -171,17 +171,21 @@ fn a_flush_union_certifies_over_a_side_moving_along_both_its_edges() {
     certifies(profile, (2.3, 1e-3), ((0.675, 1.8), (0.7, 1.7)));
 }
 
-/// `points` turned about the origin by 0.3 rad, as formulas of the angle.
-fn turned(points: Vec<[Formula; 2]>) -> Vec<[Formula; 2]> {
+/// A turn of 0.3 rad as its sine and cosine, formulas of the angle.
+fn by_the_angle() -> [Formula; 2] {
     let angle = Formula::angle_in(0.3, quantity::RAD).unwrap();
-    let (sin, cos) = (Formula::sin(angle.clone()), Formula::cos(angle));
+    [Formula::sin(angle.clone()), Formula::cos(angle)].map(Result::unwrap)
+}
+
+/// `points` turned about the origin, as formulas of the turn's sine and
+/// cosine.
+fn turned([sin, cos]: &[Formula; 2], points: Vec<[Formula; 2]>) -> Vec<[Formula; 2]> {
     let times = |k: &Formula, of: &Formula| Formula::mul(k.clone(), of.clone()).unwrap();
-    let (sin, cos) = (sin.unwrap(), cos.unwrap());
     let turn = |[x, y]: [Formula; 2]| {
-        let across = Formula::sub(times(&cos, &x), times(&sin, &y)).unwrap();
+        let across = Formula::sub(times(cos, &x), times(sin, &y)).unwrap();
         [
             across,
-            Formula::add(times(&sin, &x), times(&cos, &y)).unwrap(),
+            Formula::add(times(sin, &x), times(cos, &y)).unwrap(),
         ]
     };
     points.into_iter().map(turn).collect()
@@ -198,14 +202,37 @@ fn a_turned_flush_union_certifies_over_the_same_moves() {
     let flush_off = [(0.675, 0.7), (1.8, 0.7), (1.8, 1.7), (0.675, 1.7)];
     let corners = (0..4).map(|i| (square, vec![i], flush));
     for (outer, moved, flush) in corners.chain([(off, vec![1, 2], flush_off)]) {
-        let doc = with_corner(outer[moved[0]].0);
-        let (doc, a) = extruded(doc, turned(rectangle(outer, &moved)), 1.0);
-        let (doc, b) = extruded(doc, turned(rectangle(flush, &[])), 1.0);
-        let (doc, b) = against(doc, a, b, &Frame::translation([0.0; 3]), Tol::witness());
-        let members = Bodies::spelled(vec![a.into(), b.into()]);
-        let (doc, union) = insert(doc, Node::Union { members });
-        holds_one_record(&format!("corners {moved:?} moving"), &doc, union, 1e-3);
+        turned_pair_certifies(&by_the_angle(), outer, &moved, flush);
     }
+}
+
+/// The blocks on `outer` and `flush`, both under `turn`, united: one record
+/// over `outer`'s corners `moved`, sliding along x before the turn.
+fn turned_pair_certifies(
+    turn: &[Formula; 2],
+    outer: [(f64, f64); 4],
+    moved: &[usize],
+    flush: [(f64, f64); 4],
+) {
+    let doc = with_corner(outer[moved[0]].0);
+    let (doc, a) = extruded(doc, turned(turn, rectangle(outer, moved)), 1.0);
+    let (doc, b) = extruded(doc, turned(turn, rectangle(flush, &[])), 1.0);
+    let (doc, b) = against(doc, a, b, &Frame::translation([0.0; 3]), Tol::witness());
+    let members = Bodies::spelled(vec![a.into(), b.into()]);
+    let (doc, union) = insert(doc, Node::Union { members });
+    holds_one_record(&format!("corners {moved:?} moving"), &doc, union, 1e-3);
+}
+
+/// **The far side certifies with the turn's sine and cosine typed as numbers
+/// too.** Their products do not fit the symbolic tier's 256-bit ring, and the
+/// drive's ladder asks a wider one. Red with no ring attempt in it.
+#[test]
+fn a_flush_union_turned_by_a_typed_sine_certifies_over_its_far_side() {
+    let turn =
+        [0.295_520_206_661_339_55, 0.955_336_489_125_606].map(|k| Formula::scalar(k).unwrap());
+    let outer = [(0.3, 0.7), (2.3, 0.7), (2.3, 1.7), (0.3, 1.7)];
+    let flush = [(0.675, 0.7), (1.8, 0.7), (1.8, 1.7), (0.675, 1.7)];
+    turned_pair_certifies(&turn, outer, &[1, 2], flush);
 }
 
 /// **One side of a block slides in its own direction beside a still block that
