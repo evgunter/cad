@@ -52,3 +52,8 @@ Rule 10's lines for single-reviewed units.
   least ε or at both, until PR 11082: a length written once stood beside ε,
   and the kernel was right in all three. The first review listed every ε but
   1e-9 as not run. The second did not say which it had run.
+- **2026-12-25, PR 10970** (SCALAR, M). Check 6 began to say that it had
+  not read a spline face's side (`SplineSideUnread`), and one `sweep` row
+  that compares a body's whole list of findings, `offc_r1_probes`' stranded
+  spline cap, was red on main from its merge until PR 11058. The review did
+  not raise it; it listed the changed `sweep` rows as not run.

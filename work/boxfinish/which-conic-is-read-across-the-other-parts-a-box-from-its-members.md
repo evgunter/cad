@@ -29,8 +29,9 @@ upright rod with a half ball on it does not show it.
 **The pair is cured.** Two conics across planes are one question
 (`curve_pair::by_either_way`), whose record is where they meet and neither reading's own
 margins. The 60 frames agree, also with the pick turned over
-(`curve_pair::either_way_rows`). `EdgePairPose::PlaneApart`, which stayed open beside an
-answer in 227 of 20,000 drawn pairs, goes with an answer now and stays with a refusal.
+(`curve_pair::either_way_rows`). `EdgePairPose::PlaneApart` stays open beside an answer
+in 227 of 20,000 drawn pairs, as before: a member whose planes are not read apart goes on
+to readings of its own, and nothing shows that none of them refuses.
 
 **A document certifies by it.** The rod with a bell below, driven with this cure and PR 11083
 merged, certifies in one leaf at `h` of 1e-10, 1e-8 and 1e-6: 4,888 verdicts alike in both

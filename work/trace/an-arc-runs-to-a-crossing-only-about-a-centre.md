@@ -13,7 +13,7 @@ Found by INTENT stage 6 PR C's review (`work/intent/a-sketch-continues-tangent-t
 
 `editor_core::trace::resolve_chain` (`crates/editor-core/src/trace.rs:295`)
 lowers three forms that run from the pen:
-- a straight leg (`line_to`, `continue_to`) to a crossing or to a written `x` or `y` (`:388`);
+- a straight leg (`line_to`) to a crossing or to a written `x` or `y` (`:388`);
 - an arc about a written centre (`arc_to(Center)`) to a crossing.
 
 Every other verb with a trace target refuses `NotARun` (`:423`): a tangent arc, an arc onto, a fillet's spec, a bulge or via arc. An arc to a written coordinate refuses too.

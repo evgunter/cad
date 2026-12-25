@@ -344,10 +344,7 @@ fn lifted(pair: [Flat; 2]) -> [Said; 2] {
 /// an ellipse: it reads their planes' tilt and height, whose rounding
 /// there is past the band's zero.
 fn tilt_unread() -> [Said; 2] {
-    [
-        Err(CarrierRead::Straddle.key()),
-        Err(CarrierRead::Gap.key()),
-    ]
+    [Err(CarrierRead::Gap.key()), Err(CarrierRead::Gap.key())]
 }
 
 /// **A crossing is a crossing, where the certified walk has it.** `lift` is
@@ -1116,7 +1113,7 @@ fn a_root_one_of_whose_places_is_wrong_is_refused() {
         let posed = super::pose::closed(
             arm,
             (&a, &b),
-            (Coplanarity::Given, &super::Way::alone()),
+            (Coplanarity::Given, &super::Way::new(false)),
             (&[], &[]),
             band(),
         );

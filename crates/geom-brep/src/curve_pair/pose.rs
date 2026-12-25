@@ -167,9 +167,8 @@
 //!   meetings in one order, so which is taken is off the log
 //!   (`EdgePairPose::Across`, `k_stats::steer`, ledger row
 //!   F33, at [`Band::least`]), and a tie or an undecided difference
-//!   reads the first. Their own margins differ, so the log holds the
-//!   meetings alone, and where the one picked refuses the other is read
-//!   (`curve_pair::by_either_way`). **What is order-free**: the route (apart, level,
+//!   reads the first. What the log holds of the
+//!   two is `curve_pair::by_either_way`'s to say. **What is order-free**: the route (apart, level,
 //!   across, escalation) depends only on the pair, and across planes
 //!   the harmonic read is the same in either order wherever the choice
 //!   decides. In one plane the arms below parametrize the first conic
@@ -181,7 +180,8 @@
 //!   circle, `L = [a·û, b·v̂]`, and the constants' gap plus `‖L₁ − L₂Q‖`
 //!   for the best rotation `Q`, its rounding charged, bounds how far a
 //!   point of either lies from the other, a tilt out of the plane
-//!   included. Read zero is [`Pose::Coincident`], and so is a gap proven
+//!   included. Read zero is [`Pose::Coincident`], whose run is read by its
+//!   length (`super::arcs_run`), and so is a gap proven
 //!   zero, which no charge is added to (two arcs of one circle over a box
 //!   on its radius). Past it:
 //!   - **two circles**: their centres' distance `d`
@@ -669,7 +669,14 @@
 //! ([`super::polish::pair_held`]; an endless span holds nothing), as the
 //! walk's is, from the crossing and its foot each put on the turn about
 //! its span's middle ([`Span::branch`]), so a hold clamps a parameter
-//! into its own span and not a turn away from it. The window is the
+//! into its own span and not a turn away from it. **A whole turn holds
+//! nothing either** ([`Span::search_run`]): its seam is where its two ends
+//! meet, and the crossing can stand across it from the start. The start is
+//! where one conic meets the other's plane, off the crossing by the way the
+//! two pass each other over the sine of the planes' angle, so beside the
+//! seam it can land on the wrong side, and a polish held there would end at
+//! the seam, off the crossing. The pair found is named on each span's own turn
+//! ([`Span::found_at`]). The window is the
 //! region about the crossing on the spans. A pair of it within the
 //! band's escalation `e` has its first point within `ℓ` of the crossing
 //! along the first carrier, so within `ℓ` of it in metres, and its second
@@ -1165,8 +1172,11 @@ geom_core::decisions! {
         Gap,
         /// The two spans stand apart, from where each can lie.
         SpanClear,
-        /// Two lines lie beside each other over a length.
+        /// Two lines, or two arcs of one conic, lie beside each other over
+        /// a length.
         Overlap,
+        /// Two arcs of one conic share a run.
+        ArcsRun,
         /// The two run alike or opposite.
         Sense,
         /// A conic swings through the other's plane.
@@ -1337,6 +1347,20 @@ pub enum WindowSpans {
     MayPass,
 }
 
+/// How a run of two spans of one curve is shown ([`Pose::Coincident`]). Two
+/// lines' length is read in the pose ([`Pose::Run`]) and two arcs' after it,
+/// because lines overlap once and the arcs' length across a joint rests on
+/// which of their ends have met.
+#[derive(Clone, Debug)]
+pub enum RunShown<T: geom_core::Real> {
+    /// Two conics: by the length they lie along each other
+    /// ([`super::arcs_run`]).
+    ByLength,
+    /// Two lines whose overlap is not decided past the band: by a point
+    /// inside both, one of these ([`Span::witness_params`]).
+    ByWitness(Vec<Candidate<T>>),
+}
+
 /// The pose of two spans' carriers (module docs).
 #[derive(Clone, Debug)]
 pub enum Pose<T: geom_core::Real> {
@@ -1353,14 +1377,12 @@ pub enum Pose<T: geom_core::Real> {
         /// other line.
         margin: MarginDiag,
     },
-    /// One curve within the band over the spans. `witnesses` are points of
-    /// the carrier that a positive-length overlap of the spans holds one
-    /// of ([`Span::witness_params`]).
+    /// One curve within the band over the spans.
     Coincident {
         /// How the two parameters run.
         sense: Sense,
-        /// The overlap's candidate points.
-        witnesses: Vec<Candidate<T>>,
+        /// How a run of the two is shown.
+        shown: RunShown<T>,
     },
     /// Definitely apart, no point meeting: a line from the other over every
     /// place they can meet (the router's), two lines all along their overlap,
@@ -1420,7 +1442,7 @@ pub fn pose<T: geom::StoresFoot>(
             closed(
                 arm,
                 (a, b),
-                (Coplanarity::Read, &Way::alone()),
+                (Coplanarity::Read, &Way::new(false)),
                 (&[], &ends),
                 band,
             )
@@ -1441,43 +1463,22 @@ pub(super) enum Coplanarity {
 }
 
 /// **One way of reading a pair's pose**: which of two conics is read across
-/// the other's plane, the one the pick names or the other, and what the
-/// reading passed on its road ([`super::by_either_way`]). A pair that is
-/// never read across the other's plane reads alike by both.
+/// the other's plane ([`super::by_either_way`]). A pair that is never read
+/// across the other's plane reads alike by both.
+#[must_use]
 pub(super) struct Way {
-    by: By,
+    /// Whether it is the conic that the pick passes.
+    other: bool,
+    /// Whether the reading came to the pick, which says whether the two ways
+    /// differ.
     reached: core::cell::Cell<bool>,
-    /// The tests passed ([`Self::passes`]), each with why no answer rests on
-    /// it; `None` where no question waits for them.
-    passed: Option<core::cell::RefCell<Vec<(geom_core::k_stats::Detached, &'static str)>>>,
-}
-
-/// Which conic a [`Way`] reads across.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum By {
-    /// The pick's.
-    Pick,
-    /// The one the pick passes.
-    Other,
 }
 
 impl Way {
-    /// The pick's way, read for itself: what it passes stays on the record.
-    pub(super) fn alone() -> Self {
-        Self {
-            by: By::Pick,
-            reached: core::cell::Cell::new(false),
-            passed: None,
-        }
-    }
-
-    /// The way of a question's attempt, the pick's or the `other`.
-    pub(super) fn asked(other: bool) -> Self {
-        Self {
-            by: if other { By::Other } else { By::Pick },
-            passed: Some(core::cell::RefCell::default()),
-            ..Self::alone()
-        }
+    /// The pick's way, or the `other`.
+    pub(super) fn new(other: bool) -> Self {
+        let reached = core::cell::Cell::new(false);
+        Self { other, reached }
     }
 
     /// Whether the reading came to the pick.
@@ -1489,38 +1490,7 @@ impl Way {
     /// names it.
     fn takes(&self, second: bool) -> bool {
         self.reached.set(true);
-        match self.by {
-            By::Pick => second,
-            By::Other => !second,
-        }
-    }
-
-    /// **A test that would have answered and did not**, `record` what it
-    /// left: shown, it says what the longer reading behind it says too
-    /// (`why`), so nothing in the question's answer rests on its doubt. Where
-    /// the question is refused it could have answered, and its doubt stands
-    /// ([`Self::settle`]).
-    fn passes(&self, record: geom_core::k_stats::Detached, why: &'static str) {
-        match &self.passed {
-            Some(passed) => passed.borrow_mut().push((record, why)),
-            None => geom_core::k_stats::splice(record),
-        }
-    }
-
-    /// The tests passed, settled with the question: superseded where the
-    /// reading `answers`, and on the record where it does not.
-    pub(super) fn settle(self, answers: bool) {
-        for (record, why) in self
-            .passed
-            .into_iter()
-            .flat_map(|passed| passed.into_inner())
-        {
-            if answers {
-                geom_core::k_stats::supersede(record, why);
-            } else {
-                geom_core::k_stats::splice(record);
-            }
-        }
+        second != self.other
     }
 }
 
@@ -1584,9 +1554,12 @@ fn swapped<T: geom_core::Real>(pose: Pose<T>) -> Pose<T> {
             at: flip(at),
             margin,
         },
-        Pose::Coincident { sense, witnesses } => Pose::Coincident {
+        Pose::Coincident { sense, shown } => Pose::Coincident {
             sense,
-            witnesses: witnesses.into_iter().map(flip).collect(),
+            shown: match shown {
+                RunShown::ByLength => RunShown::ByLength,
+                RunShown::ByWitness(cs) => RunShown::ByWitness(cs.into_iter().map(flip).collect()),
+            },
         },
         Pose::Tangent(c) => Pose::Tangent(flip(c)),
         Pose::Generic(cs) => Pose::Generic(cs.into_iter().map(flip).collect()),
@@ -1621,7 +1594,7 @@ fn line_ends<T: Decide>(s: &Span<'_, T>) -> Result<Ends<T>, MeetFault> {
 }
 
 /// A conic carrier's frame.
-fn conic_of<T: Decide>(c: &Curve3<T>) -> Result<&dyn Conic<T>, MeetFault> {
+pub(super) fn conic_of<T: Decide>(c: &Curve3<T>) -> Result<&dyn Conic<T>, MeetFault> {
     c.conic().ok_or(MeetFault::Desync)
 }
 
@@ -1652,7 +1625,7 @@ fn clearance<T: Decide>(c: &Curve3<T>, q: Point3<T>) -> T {
 /// `q`'s foot on `s`'s carrier ([`Curve3::foot`]) seeded at the span's
 /// middle, as a seed ([`geom::Foot::seed`]): a candidate the pose reads
 /// on, not a certified parameter.
-fn foot<T: geom::StoresFoot>(s: &Span<'_, T>, q: Point3<T>, band: Band) -> T {
+pub(super) fn foot<T: geom::StoresFoot>(s: &Span<'_, T>, q: Point3<T>, band: Band) -> T {
     let (t0, t1) = s.params();
     s.carrier().foot(q, geom::mid_param(t0, t1), band).seed()
 }
@@ -1725,21 +1698,21 @@ fn definite_as<N: geom_core::decision::Names, T: Decide>(
     })
 }
 
-/// The witnesses of a coincident pair ([`Span::witness_params`] on each
-/// span), each placed on the carrier of the span it came from and given
-/// its foot on the other by `foot_a`/`foot_b`.
+/// The witnesses of two spans of one line ([`Span::witness_params`] on each
+/// span), each placed on the line of the span it came from and given its
+/// foot on the other.
 fn witnesses<T: Decide>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
-    foot_a: &impl Fn(Point3<T>) -> T,
-    foot_b: &impl Fn(Point3<T>) -> T,
+    (la, lb): (&geom::Line<T>, &geom::Line<T>),
     band: Band,
 ) -> Vec<Candidate<T>> {
+    let (foot_a, foot_b) = (|q| la.param(q), |q| lb.param(q));
     let ends = |s: &Span<'_, T>, foot: &dyn Fn(Point3<T>) -> T| {
         s.ends().map(|(_, q)| foot(q)).collect::<Vec<_>>()
     };
     let mut out = Vec::new();
-    for ta in a.witness_params(ends(b, foot_a), band) {
+    for ta in a.witness_params(ends(b, &foot_a), band) {
         let point = a.carrier().eval(ta);
         out.push(Candidate {
             point,
@@ -1749,7 +1722,7 @@ fn witnesses<T: Decide>(
             root: Root::Own,
         });
     }
-    for tb in b.witness_params(ends(a, foot_b), band) {
+    for tb in b.witness_params(ends(a, &foot_b), band) {
         let point = b.carrier().eval(tb);
         out.push(Candidate {
             point,
@@ -1904,7 +1877,7 @@ impl<T: Decide> Side<'_, T> {
 /// vertex's parameter ([`geom::MajorFrame::phase`]) modulo a half turn
 /// and greatest nearest a quarter turn from it, each its extreme overall
 /// where the parameters reach it.
-fn speeds_within<T: Decide>(k: &dyn Conic<T>, t: T, rho: T) -> (T, T) {
+pub(super) fn speeds_within<T: Decide>(k: &dyn Conic<T>, t: T, rho: T) -> (T, T) {
     let half = T::pi() / T::from_f64(2.0);
     let major = k.major_frame().phase;
     let minor = (half - major).select_le_zero(major - half, major + half);
@@ -1968,7 +1941,6 @@ impl<T: geom::StoresFoot> Polish<'_, T> {
         let two = T::from_f64(2.0);
         let e = band.escalate_width().at::<T>();
         let region = (self.reach + e) * two;
-        let hold = |span: &Span<'_, T>| span.ended().then(|| span.params());
         // The start on the turn about each span's middle, so a hold
         // clamps a parameter to its own span, not a turn away from it.
         let (s0, t0) = (self.span_a.branch(s0), self.span_b.branch(t0));
@@ -1984,11 +1956,12 @@ impl<T: geom::StoresFoot> Polish<'_, T> {
         {
             return Ok(None);
         }
+        let (run_a, run_b) = (self.span_a.search_run(band), self.span_b.search_run(band));
         let [s, t] = super::tangent::placed(super::tangent::closest_pair(
             (self.span_a, self.span_b),
             (s0, t0),
             |_| true,
-            (hold(self.span_a), hold(self.span_b)),
+            (run_a, run_b),
         ));
         let ((p, da), (q, db)) = (self.a.ders(s), self.b.ders(t));
         // Every pair of the window within the escalation has its first
@@ -2055,10 +2028,12 @@ impl<T: geom::StoresFoot> Polish<'_, T> {
             spans: WindowSpans::Held,
             ..bound
         };
+        // Named on each span's own turn, which the travel above is not
+        // measured on: a pair found past a whole turn's seam is a turn off it.
         Ok(Some(Candidate {
             point: p,
-            ta: s,
-            tb: t,
+            ta: self.span_a.found_at(s, run_a),
+            tb: self.span_b.found_at(t, run_b),
             bound: Some(bound),
             root: Root::Crossing,
         }))
@@ -2656,7 +2631,7 @@ fn line_line<T: Decide>(
     let one_curve = || {
         Ok(Pose::Coincident {
             sense: sense(u1.get().dot(u2.get()), arm, band)?,
-            witnesses: witnesses(a, b, &|q| la.param(q), &|q| lb.param(q), band),
+            shown: RunShown::ByWitness(witnesses(a, b, (&la, &lb), band)),
         })
     };
     // Asked beside an answer that stands without it, so only a yes is kept.
@@ -2995,34 +2970,31 @@ fn line_beside_conic<T: geom::StoresFoot>(
     })
 }
 
-/// A reading taken with its record held apart, for its caller to splice
-/// or to drop.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, a-pose-that-asks-whether-the-found-meetings-are-all-leaves-which-road-answered-on-the-record: each reading's record goes back where the reading answers and is dropped where another is taken in its place"
-)]
-fn apart_from_the_log<R>(read: impl FnOnce() -> R) -> (R, geom_core::k_stats::Detached) {
-    geom_core::k_stats::detached(read)
-}
-
 /// **A reading tried before a longer one that answers without it**,
 /// whether it reads `answer`: its record spliced where it does, and
 /// dropped whole where it does not, its verdict too, so an abandoned
-/// reading leaves nothing on the log beside the longer one's. The symbolic
-/// tier's counts of the abandoned reading stay on the node: `detached`
+/// reading leaves nothing on the log beside the longer one's. **So a caller
+/// owes the longer reading**: one that answers on `false` alone, with nothing
+/// read after it, answers off the record (ledger row F84). The symbolic
+/// tier's counts of the abandoned reading stay on the node: `sealed`
 /// frames the log alone, as `k_stats::trial` does not.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: a road that does not answer leaves the longer one's record alone (ledger row F84); one that answers is spliced whole"
+)]
 pub(super) fn first_road<R: PartialEq>(
     answer: R,
     read: impl FnOnce() -> Result<R, geom_core::Indeterminate>,
 ) -> bool {
-    let (got, record) = apart_from_the_log(read);
+    let got = geom_core::k_stats::sealed(read);
     // An undecided `got` is read as no answer here, a comparison of a bound
     // name that `scripts/gates/reader-door-catches.sh` does not see.
-    let answers = got == Ok(answer);
-    if answers {
-        geom_core::k_stats::splice(record);
+    if *got.look() == Ok(answer) {
+        let _answer = got.splice();
+        return true;
     }
-    answers
+    let _abandoned = got.dropped_under("F84");
+    false
 }
 
 /// **Whether a root past an end of either span leaves what the spans hold of
@@ -3382,6 +3354,10 @@ pub(super) fn spans_apart<T: geom::StoresFoot>(
 
 /// Two conics, `a` the one parametrized in one plane (module docs). Where
 /// one plane is `Given`, neither's height over the other's is read.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: the one-curve reading of a pair that is parted, or not in one plane, is not what answers (ledger row F84); where it does, it is spliced whole"
+)]
 fn conic_conic<T: geom::StoresFoot>(
     (a, b): (&Span<'_, T>, &Span<'_, T>),
     coplanar: Coplanar,
@@ -3395,15 +3371,16 @@ fn conic_conic<T: geom::StoresFoot>(
     // The one-curve reading, taken before the stage and held off the log:
     // the stage leaves a pair it decides, and it is the answer of the arms
     // in one plane alone, which put its record back.
-    let one_look = || apart_from_the_log(|| one_curve(&ka, &kb, band));
+    let one_look = || geom_core::k_stats::sealed(|| one_curve(&ka, &kb, band));
     let cleared = |one: &OneLook| {
         known.is_empty()
-            && !matches!(one.0, Ok(true))
+            && !matches!(one.look(), Ok(true))
             && spans_apart((a, ka.axis()), (b, kb.axis()), feet, band)
     };
     if planes == Coplanarity::Given {
         let one = one_look();
         if cleared(&one) {
+            let _not_asked = one.dropped_under("F84");
             return Ok(Pose::Apart);
         }
         let flat = (coplanar, T::zero(), arm);
@@ -3419,19 +3396,13 @@ fn conic_conic<T: geom::StoresFoot>(
     // The one reading of a conic's height against the other's plane:
     // clear of it all round is apart, whatever the swing reads.
     for h in sides {
-        let (read, record) =
-            apart_from_the_log(|| all_on_one_side(EdgePairPose::PlaneApart, (h.lo, h.hi), band));
-        if read == Ok(true) {
-            geom_core::k_stats::splice(record);
+        if all_on_one_side(EdgePairPose::PlaneApart, (h.lo, h.hi), band) == Ok(true) {
             return Ok(Pose::Apart);
         }
-        way.passes(
-            record,
-            "a member whose planes are apart meets nowhere, and so says any answer true of it",
-        );
     }
     let one = one_look();
     if cleared(&one) {
+        let _not_asked = one.dropped_under("F84");
         return Ok(Pose::Apart);
     }
     // Both swings are read before either is acted on, so the route does
@@ -3452,6 +3423,8 @@ fn conic_conic<T: geom::StoresFoot>(
         slant = Some(slant.map_or(level, |other| other.max(level)));
     }
     let Some(slant) = slant else {
+        // Not in one plane, so not one curve.
+        let _not_asked = one.dropped_under("F84");
         for read in swings {
             read.map_err(geom_core::decision::Escalation::erased)?;
         }
@@ -3465,9 +3438,8 @@ fn conic_conic<T: geom::StoresFoot>(
         // Which conic to read across the other's plane steers the search
         // (ledger row F33): each reading decides or escalates on its own
         // rows, the window certifies a tangent pair's touch either way, and
-        // both list the meetings in one order ([`across_other`]). The
-        // question they answer records the meetings and neither's rows
-        // ([`super::by_either_way`]). **At a tie
+        // both list the meetings in one order ([`across_other`]), being one
+        // question ([`super::by_either_way`]). **At a tie
         // the first is read**: the difference is antisymmetric bit for bit,
         // so at `f64` only an exact zero reads by argument order.
         let across_b = match steer(EdgePairPose::Across, Margin::of(by_b), "F33") {
@@ -3476,10 +3448,10 @@ fn conic_conic<T: geom::StoresFoot>(
         };
         if way.takes(across_b) {
             let flipped: Vec<_> = known.iter().copied().map(flip).collect();
-            let read = transverse((b, &kb, &ka, a), &hb, (arm, way), &flipped, band);
+            let read = transverse((b, &kb, &ka, a), &hb, arm, &flipped, band);
             return Ok(across_other(read?));
         }
-        return transverse((a, &ka, &kb, b), &ha, (arm, way), known, band);
+        return transverse((a, &ka, &kb, b), &ha, arm, known, band);
     };
     conics_in_one_plane((a, b), (&ka, &kb), (coplanar, slant, arm), one, known, band)
 }
@@ -3505,8 +3477,8 @@ fn across_other<T: Decide>(pose: Pose<T>) -> Pose<T> {
     }
 }
 
-/// The one-curve reading ([`one_curve`]), its record held apart.
-type OneLook = (Result<bool, MeetFault>, geom_core::k_stats::Detached);
+/// The one-curve reading ([`one_curve`]), sealed with its record.
+type OneLook = geom_core::k_stats::Sealed<Result<bool, MeetFault>>;
 
 /// **Two conics in one plane** (module docs), to within `slant`: one
 /// curve, or their roots by the arm of their kinds. `arm` levers the
@@ -3516,18 +3488,16 @@ fn conics_in_one_plane<T: geom::StoresFoot>(
     (a, b): (&Span<'_, T>, &Span<'_, T>),
     (ka, kb): (&dyn Conic<T>, &dyn Conic<T>),
     (coplanar, slant, arm): (Coplanar, T, Lever<T>),
-    (one, record): OneLook,
+    one: OneLook,
     known: &[Candidate<T>],
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
-    geom_core::k_stats::splice(record);
-    if one? {
-        let (foot_a, foot_b) = (|q| foot(a, q, band), |q| foot(b, q, band));
+    if one.splice()? {
         return Ok(Pose::Coincident {
             // Which way each runs is its axis alone: a semi-axis is a `Size`,
             // positive at every member, so it turns nothing.
             sense: sense(ka.axis_unit().get().dot(kb.axis_unit().get()), arm, band)?,
-            witnesses: witnesses(a, b, &foot_a, &foot_b, band),
+            shown: RunShown::ByLength,
         });
     }
     // Two circles' or ellipses' roots, crossings or touches in one plane.
@@ -3612,7 +3582,7 @@ pub(super) fn one_curve_gap<T: Decide>(e: &dyn Conic<T>, f: &dyn Conic<T>) -> T 
 fn transverse<T: geom::StoresFoot>(
     (a, ka, kb, b): (&Span<'_, T>, &dyn Conic<T>, &dyn Conic<T>, &Span<'_, T>),
     h: &Over<T>,
-    (lever, way): (Lever<T>, &Way),
+    lever: Lever<T>,
     known: &[Candidate<T>],
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
@@ -3633,7 +3603,7 @@ fn transverse<T: geom::StoresFoot>(
         .collect();
     let near = |theta: T| {
         let arc = band_arc(&h.h, h.level, theta, band);
-        if window.answers((theta - arc, theta + arc), &joints, way, band) {
+        if window.answers((theta - arc, theta + arc), &joints, band) {
             return Ok(None);
         }
         let q = ka.point_at(theta);
@@ -5015,8 +4985,7 @@ mod root_rows {
         let ball = |c: &Curve3<f64>| crate::ExtentBall::of_covered(c.cover().as_ref().ok());
         let arm = ball(&upright).lever().max(ball(&flat).lever());
         let band = Band::linear(Tol::witness()).unwrap();
-        let read =
-            transverse((&a, &ka, &kb, &b), &height, (arm, &Way::alone()), &[], band).unwrap();
+        let read = transverse((&a, &ka, &kb, &b), &height, arm, &[], band).unwrap();
         let Pose::Tangent(c) = read else {
             panic!("a double root of the height: {read:?}")
         };
@@ -5060,7 +5029,7 @@ mod root_rows {
         closed(
             Arm::LineConic,
             (&l, &k),
-            (Coplanarity::Read, &Way::alone()),
+            (Coplanarity::Read, &Way::new(false)),
             (&known, &end_candidates(&l, &k, band)),
             band,
         )
