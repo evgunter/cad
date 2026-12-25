@@ -1361,9 +1361,6 @@ mod tests {
         )
     }
 
-    /// One pair has one spelling whichever order it is given in, and
-    /// its kind reads off the canonical order. Red if the constructor
-    /// keeps the given order.
     /// A cell with no cover is not read as apart: the gate's separation
     /// reading ([`crate::census::decided_apart`]) grants only what a
     /// cover proves, so a record on such a cell goes on to the lanes. A
@@ -1426,6 +1423,9 @@ mod tests {
         );
     }
 
+    /// One pair has one spelling whichever order it is given in, and
+    /// its kind reads off the canonical order. Red if the constructor
+    /// keeps the given order.
     #[test]
     fn a_pair_is_canonical_in_either_order() {
         let p = prism();

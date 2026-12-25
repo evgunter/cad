@@ -126,6 +126,9 @@ geom_core::decisions! {
         EndOff,
         /// Two meetings are one.
         Same,
+        /// A point is in the ring of a meeting already found, asked of
+        /// every such meeting together.
+        Ringed,
         /// The gap where a window was opened is zero.
         Window,
         /// A window at a contact holds it.
@@ -888,13 +891,28 @@ pub(crate) fn ringed_by<T: Decide>(
     point: Point3<T>,
     band: Band,
 ) -> bool {
-    match ring(found, point, band) {
-        Ring::Out => false,
-        Ring::In(_) => true,
-        Ring::Open(open) => {
-            let _ = open.stands();
-            true
-        }
+    // `ask`, since the meetings are used up as they are read.
+    let read = geom_core::k_stats::ask(
+        MeetRead::Ringed,
+        || {
+            Ok::<_, core::convert::Infallible>(geom_core::k_stats::Answered::<bool, ()>::bare(
+                match ring(found, point, band) {
+                    Ring::Out => false,
+                    Ring::In(_) => true,
+                    // Its distances stand beside the answer, on no leaf that
+                    // certifies.
+                    Ring::Open(open) => {
+                        let _ = open.stands();
+                        true
+                    }
+                },
+            ))
+        },
+        |never| match *never {},
+    );
+    match read {
+        Ok(ringed) => ringed.answer,
+        Err(never) => match never {},
     }
 }
 
@@ -1956,6 +1974,8 @@ mod placed_rows;
 #[cfg(test)]
 mod plane_rows;
 #[cfg(test)]
+mod ringed_question_rows;
+#[cfg(test)]
 mod router_question_rows;
 #[cfg(test)]
 mod section_side_oracle_rows;
@@ -1973,3 +1993,5 @@ mod thin_far_rows;
 mod touch_spread_rows;
 #[cfg(test)]
 mod two_arc_rows;
+#[cfg(test)]
+mod two_projections_rows;

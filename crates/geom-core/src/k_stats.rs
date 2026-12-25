@@ -1408,6 +1408,38 @@ pub fn unlogged_but_escalations<R>(
     out
 }
 
+/// **What a run left undecided**, held by [`undecided_in`] for the readings
+/// that later rest on what the run made.
+#[derive(Clone, Debug)]
+pub struct Undecided(Vec<Escalation>);
+
+impl Undecided {
+    /// Records the escalations in the scope open now, in the order they
+    /// were made. Any number of readings may rest on one run, each in a
+    /// scope of its own, so each records them.
+    pub fn stand(&self) {
+        relog(&Recorded {
+            verdicts: Vec::new(),
+            escalations: self.0.clone(),
+            marks: Vec::new(),
+        });
+    }
+}
+
+/// **A run whose value outlives the scope it is read in**: `work`'s value,
+/// and what it left undecided where it left anything. The run records as it
+/// would by itself. A cache that hands the value to a second reading has it
+/// record the rest too ([`Undecided::stand`]): the first reading's scope may
+/// have been set aside, and the escalations with it.
+pub fn undecided_in<R>(work: impl FnOnce() -> R) -> (R, Option<Undecided>) {
+    let scope = Bracket::open();
+    let out = work();
+    let recorded = scope.finish();
+    relog(&recorded);
+    let left = recorded.escalations;
+    (out, (!left.is_empty()).then_some(Undecided(left)))
+}
+
 /// **One check named for the recorder and NOT logged**: [`unlogged`]
 /// around a single classification. Its sites are a ruled decision that
 /// is not part of what a certificate states, such as `geom_brep`'s
