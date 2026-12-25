@@ -1736,7 +1736,7 @@ fn near_side_reach() {
                     let Some(b) = caught(|| {
                         prism_on(
                             sketch_from_axes(o, up.cross(al), up, tol()),
-                            corners::<f64>(&[(-l, -rho), (r, -rho), (r, 0.0), (-l, 0.0)]),
+                            corners::<f64>(&[(-l, -3.0 * rho), (r, -3.0 * rho), (r, 0.0), (-l, 0.0)]),
                             0.5,
                             tol(),
                         )
@@ -1760,6 +1760,112 @@ fn near_side_reach() {
                     }
                 }
                 println!("rho {rho} pi - {off} near side {side}: undecided up to {worst:e} (Kz {kz:e})");
+            }
+        }
+    }
+}
+
+/// A sunk rod turned well off the tangent, its seam near the top's end: what
+/// each reach says, and what the census does.
+#[test]
+fn a_turned_rod_near_the_end() {
+    let rho = 0.2;
+    let rod = revolved_about_y_at(
+        corners::<f64>(&[(0.0, 0.0), (rho, 0.0), (rho, 1.0), (0.0, 1.0)]),
+        Revolution::Full,
+        tol(),
+    );
+    for turn in [PI, PI - 0.1, PI - 1.0, PI / 2.0, 1.0, 0.3] {
+        for w in [1e-2, 5e-3, 3e-3, 1e-3, 1e-4] {
+            for (l, r) in [(w, 0.6), (0.6, w)] {
+                let turn: f64 = turn;
+                let (radial, round) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, -1.0));
+                let o = Point3::origin() + radial * rho + Vec3::new(0.0, 0.25, 0.0);
+                let up = round * turn.sin() - radial * turn.cos();
+                let al = Vec3::new(0.0, 1.0, 0.0);
+                let b = prism_on(
+                    sketch_from_axes(o, up.cross(al), up, tol()),
+                    corners::<f64>(&[(-l, -0.6), (r, -0.6), (r, 0.0), (-l, 0.0)]),
+                    0.5,
+                    tol(),
+                );
+                let m = graft(&b, &rod);
+                let hits: Vec<_> = found(&m)
+                    .iter()
+                    .filter(|e| {
+                        matches!(
+                            e,
+                            ValidationError::TouchInterference { .. }
+                                | ValidationError::InstanceInterference { .. }
+                                | ValidationError::UnrecordedContact {
+                                    contact: CensusContact::EdgeFacePierce { .. },
+                                    ..
+                                }
+                        )
+                    })
+                    .map(|e| format!("{e:?}").chars().take(24).collect::<String>())
+                    .collect();
+                println!(
+                    "turn {turn:.3} left {l:e} right {r:e}: {:?}; census {}",
+                    topo::test_support::review_touches(&m, tol())
+                        .into_iter()
+                        .map(|t| (t.1, t.2))
+                        .collect::<Vec<_>>(),
+                    if hits.is_empty() { "UNDECIDED".into() } else { format!("{hits:?}") }
+                );
+            }
+        }
+    }
+}
+
+/// A rod sunk through a thin plate, its seam in the middle of the plate's
+/// wide-enough edge face: the face is short along the seam alone.
+#[test]
+fn a_sunk_rod_in_a_thin_plate() {
+    let rho = 0.2;
+    let rod = revolved_about_y_at(
+        corners::<f64>(&[(0.0, 0.0), (rho, 0.0), (rho, 1.0), (0.0, 1.0)]),
+        Revolution::Full,
+        tol(),
+    );
+    for turn in [PI, PI - 0.1, PI / 2.0, 0.3] {
+        for w in [2e-2, 1e-2, 7e-3, 5e-3, 2e-3, 1e-3, 1e-4] {
+            for (l, r) in [(0.6, 0.6)] {
+                let turn: f64 = turn;
+                let (radial, round) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, -1.0));
+                let o = Point3::origin() + radial * rho + Vec3::new(0.0, 0.25, 0.0);
+                let up = round * turn.sin() - radial * turn.cos();
+                let al = Vec3::new(0.0, 1.0, 0.0);
+                let b = prism_on(
+                    sketch_from_axes(o, up.cross(al), up, tol()),
+                    corners::<f64>(&[(-l, -0.6), (r, -0.6), (r, 0.0), (-l, 0.0)]),
+                    w,
+                    tol(),
+                );
+                let m = graft(&b, &rod);
+                let hits: Vec<_> = found(&m)
+                    .iter()
+                    .filter(|e| {
+                        matches!(
+                            e,
+                            ValidationError::TouchInterference { .. }
+                                | ValidationError::InstanceInterference { .. }
+                                | ValidationError::UnrecordedContact {
+                                    contact: CensusContact::EdgeFacePierce { .. },
+                                    ..
+                                }
+                        )
+                    })
+                    .map(|e| format!("{e:?}").chars().take(24).collect::<String>())
+                    .collect();
+                println!(
+                    "turn {turn:.3} plate {w:e} thick: {:?}; census {}",
+                    topo::test_support::review_touches(&m, tol())
+                        .into_iter()
+                        .map(|t| (t.1, t.2))
+                        .collect::<Vec<_>>(),
+                    if hits.is_empty() { "UNDECIDED".into() } else { format!("{hits:?}") }
+                );
             }
         }
     }
