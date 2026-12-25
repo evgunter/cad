@@ -652,8 +652,11 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
     // each the hull of its faces' covers, within the band's sweep
     // tolerance ([`crate::cover::meet_within`]), which holds every section
     // point the operation can use; none where their boxes do not
-    // overlap, so that no face pair does. Each face's cover once: every
-    // face's for the region, the served faces' boxes for the pairs.
+    // overlap, so that no face pair does. It is the region a pair with no
+    // region of its own is read over; each surface pair the door reads is
+    // read over where its own faces' covers meet ([`pair_domains`]). Each
+    // face's cover once: every face's for the region and the pairs'
+    // regions, the served faces' boxes for the pairs.
     let pad = boxes::sweep_pad(band);
     let covered = |body: &Body<T>| -> Vec<(FaceKey, crate::cover::FaceCovered<T>)> {
         // cover-reader: two-sided — every face's cover is boxed and the operands' hulls meet within the band as the operation's region, which bounds the section's trace and levers its pose decisions (parallel or coaxial on Zero, transverse on nonzero, both read): Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner; a narrower region misses section points

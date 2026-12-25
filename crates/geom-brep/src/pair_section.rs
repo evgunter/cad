@@ -5,8 +5,10 @@
 //!
 //! # The value
 //!
-//! [`pair_section`] reads two surfaces, over the operation's region and
-//! with the march door where the caller holds them, and answers either
+//! [`pair_section`] reads two surfaces, over a region its caller hands
+//! (the operation's ball, or, through [`pair_section_over`], the cover of
+//! where the pair's own faces can share, C3) and with the march door
+//! where the caller holds them, and answers either
 //! the section ([`SectionRead::Built`]) or that the pair is read
 //! elsewhere ([`SectionRead::Elsewhere`], with the door that reads it,
 //! [`ClosedDoor`], which lists a coaxial cone pair's circles and two
@@ -83,7 +85,7 @@
 //! sphere, a cylinder or another ring torus, [`torus`], against a cone
 //! off its axis, [`cone_torus`], and against a plane in every pose,
 //! [`plane_torus`]), two cylinders ([`cylinders`]),
-//! which have no bounded side and are read over the operation's region,
+//! which have no bounded side and are read over the region,
 //! and the closed-form conic pairs ([`conic_pairs`]): plane × sphere and
 //! sphere × sphere, read over a sphere's ball, and plane × cylinder, read
 //! over the region; and, through the march door, a plane,
@@ -1688,9 +1690,9 @@ pub enum SectionRead<T: Real> {
 /// ([`SectionError::NoMarch`]), and with one, the pass's and the whole
 /// reading's refusals, mapped by name ([`spline_implicit`]).
 ///
-/// `region` is the operation's (C5): the ball about the overlap of the
-/// two operands' boxes, padded, which holds every section point the
-/// operation can use. A pair with no bounded side (two cylinders, a
+/// `region` is a ball holding every section point the reader can use:
+/// the operation's (C5), the ball about the overlap of the two operands'
+/// covers, padded, or a reader's own. A pair with no bounded side (two cylinders, a
 /// plane and a cylinder) is read over it; a pair with a sphere or a
 /// torus side is read over that side's own ball and does not read it.
 /// A reader that holds the region the pair's own faces can share
@@ -2013,7 +2015,7 @@ pub fn builds(a: SurfaceKind, b: SurfaceKind) -> bool {
 /// enclosure, and the roster is read from there rather than kept here:
 /// a kind gains the region the day it gains its enclosure, and not
 /// before (a spindle sheet, enclosed by neither, is traced by neither).
-/// Only such a pair is read over the operation's region; a chart side's
+/// Only such a pair is read over a region (C3); a chart side's
 /// knot rectangle bounds the pair, and the region never cuts it.
 #[must_use]
 pub fn traced_in_r3(a: SurfaceKind, b: SurfaceKind) -> bool {

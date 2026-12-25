@@ -43,8 +43,11 @@
 //! march's, is ever marched. The table is read
 //! through a [`SectionReader`], which takes the operation's one band and
 //! one region at its making, so every pair is classified and carried at
-//! that band, and every pair traced in ℝ³ over that region
-//! ([`SectionTable::region_for`]). An
+//! that band. A pair traced in ℝ³ is read over the region its own faces
+//! can share (C3), which the glue door builds and hands it as a cover
+//! ([`SectionReader::read`], `glue::section_door`), and over the
+//! operation's region only where it has none ([`SectionTable::region_for`],
+//! which the readers of a pair the table does not hold read too). An
 //! empty table (`Default`) is a reduction that read no section: a
 //! sweep-only door's.
 
@@ -341,9 +344,12 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
         }
     }
 
-    /// **The region a pair of `sa` and `sb` is read over** (C3, C5): the
-    /// operation's, for a pair traced in ℝ³
-    /// ([`geom_brep::pair_section::traced_in_r3`]), and none otherwise.
+    /// **The operation's region, for a pair of `sa` and `sb`** (C5): the
+    /// ball where the operands' covers meet, for a pair traced in ℝ³
+    /// ([`geom_brep::pair_section::traced_in_r3`]), and none otherwise. A
+    /// pair the door read with its own region is read over that
+    /// ([`SectionReader::read`]); this one serves a pair with none, and
+    /// the readers of a pair the table does not hold.
     pub(crate) fn region_for(
         &self,
         sa: &geom::Surface<T>,
