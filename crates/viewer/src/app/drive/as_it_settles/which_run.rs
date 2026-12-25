@@ -702,7 +702,11 @@ fn a_draft_changed_while_it_is_worked_out_keeps_its_rows() {
     };
     assert_eq!(rows(&bench), 3, "the premise");
     let edited = bench.driver.app.tools.edited_node().expect("the frame");
-    bench.paced.hold(Some(edited));
+    // While a run is part-way the draft is judged beside the store, so the
+    // frame it moves is for the next run to work out.
+    bench.paced.hold(Some(bench.cut));
+    bench.heights(15.0);
+    bench.until_held();
     // Nothing here waits for the app to settle, which it does not while the
     // run is held. The first field is the offset of a mate with nothing
     // picked, which changes no document.
@@ -732,8 +736,94 @@ fn a_draft_changed_while_it_is_worked_out_keeps_its_rows() {
         }]);
         if value != "4 m" {
             bench.until_held();
+            let run = bench.driver.session().landed_run().expect("a run");
+            assert!(run.owed(edited).is_some(), "the premise");
         }
         let shown = (rows(&bench), bench.says(value));
         assert_eq!(shown, (3, true), "{value}: {}", bench.driver.dump());
     }
+}
+
+/// **An act tried on the first part of a run is pressed for nothing after the
+/// last**: both are of one document. The act has a placed plate copy its
+/// rounded one, and the copy and the cut that reads it are worked out for it.
+///
+/// *Red if* a later part of a run lets go of what was tried on an earlier.
+#[test]
+fn an_act_tried_on_part_of_a_run_is_pressed_for_nothing_after_its_last() {
+    let mut bench = Bench::at_rest();
+    let [placed, _] = bench.inputs;
+    let session = &mut bench.driver.app.session;
+    let mut round = |target: RecipeNodeId, at: usize| {
+        let ev = session.evaluation().expect("landed");
+        let lateral = |name: &pncad::prelude::StableName| {
+            matches!(
+                name.path.as_slice(),
+                [pncad::select::RoleSeg::LateralEdge(_)]
+            )
+        };
+        let mut edges = pncad::select::all_edges(ev, target);
+        edges.retain(lateral);
+        let made = session.perform(SessionOp::AddFillet {
+            target,
+            radius: len(0.001),
+            selection: vec![edges[at].clone()],
+        });
+        assert!(made.refusal.is_none(), "{:?}", made.refusal);
+        made.made.expect("a fillet")
+    };
+    let _ = round(placed, 0);
+    let onto = round(bench.plate, 1);
+    let doc = session.committed_doc().clone();
+    let (doc, late) = block_of(&doc, [0.0, 0.1], [0.01, 0.01, 0.01]);
+    let source = doc.copied_read(placed).expect("its source");
+    let begun = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let log = std::sync::Arc::clone(&begun);
+    let begun = || std::mem::take(&mut *begun.lock().expect("unpoisoned"));
+    let _ = bench.reopened(doc.clone());
+    bench.driver.app.session = DocSession::new(doc, Tol::witness(), Box::new(bench.paced.clone()))
+        .with_kept(pncad::document::KeptResults::rehearsing(move |node| {
+            log.lock().expect("unpoisoned").push(node);
+        }));
+    bench.driver.app.document_replaced();
+    bench.driver.settle().expect("settles");
+
+    bench.paced.hold(Some(late));
+    bench.ops(vec![SessionOp::SetSlot {
+        node: late,
+        slot: SlotId::Distance,
+        value: crate::props::SlotValue::Continuous(0.012),
+    }]);
+    bench.until_held();
+    let run = bench.driver.session().landed_run().expect("a run");
+    assert!(run.owed(late).is_some(), "the premise: it is part of a run");
+    begun();
+    let act = SessionOp::RepointPlacements {
+        source,
+        onto: onto.into(),
+    };
+    let refused = bench.driver.session().creation_refusal(&act);
+    assert!(refused.is_none(), "{refused:?}");
+    let tried = begun();
+    for node in [placed, bench.cut] {
+        assert!(tried.contains(&node), "the premise: {tried:?}");
+    }
+
+    bench.paced.hold(None);
+    bench.driver.settle().expect("settles");
+    begun();
+    let pressed = bench.driver.app.session.perform(act);
+    assert!(pressed.refusal.is_none(), "{:?}", pressed.refusal);
+    let again = begun();
+    // The fillet's own pick moves with the act; these read none.
+    for node in [placed, bench.cut] {
+        assert!(!again.contains(&node), "worked out at the press: {again:?}");
+    }
+    bench.driver.settle().expect("settles");
+    let ran = bench.driver.session().evaluation().expect("landed");
+    assert!(
+        ran.recomputed <= 1,
+        "the fillet at most: {}",
+        ran.recomputed
+    );
 }
