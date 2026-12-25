@@ -1,5 +1,5 @@
-//! **A kept rung in band under a bound, at the at-rest gate** (review of
-//! PR 11053), and a box it leaves open: a block whose top is a spline sheet that runs on past it, and
+//! **A kept rung in band under a bound, at the at-rest gate**, and a box it
+//! leaves open: a block whose top is a spline sheet that runs on past it, and
 //! a cavity that moves with the box, one of whose corners stands past the
 //! block's wall `x = 1` in the sheet's own plane. The corner's way to the
 //! top's trim is read as an `f64` bound, which shrinks with the box, so it
@@ -161,7 +161,7 @@ fn topo_sliver(source: &geom_core::Indeterminate) -> bool {
 /// some thousands of readings all over the band, so one of them stands across
 /// an edge of it and the ladder is open.
 #[test]
-fn review_a_box_by_a_spline_tops_trim_is_not_open_at_every_width() {
+fn a_box_by_a_spline_tops_trim_is_not_open_at_every_width() {
     let eps = Tol::witness().eps();
     let corner = Corner {
         out: 20.0 * eps,
@@ -220,7 +220,7 @@ fn sheared<T: Decide + AtRestPolicy>(p: T, low: f64, high: f64, up: bool) -> Bod
 /// the corner's that is in band throughout: the driver then refuses the leaf
 /// as a terminal sliver, though each half of it certifies.
 #[test]
-fn review_a_box_open_beside_a_corner_in_band_throughout_is_left_to_split() {
+fn a_box_open_beside_a_corner_in_band_throughout_is_left_to_split() {
     use geom_core::Interval;
     let (eps, k) = (Tol::witness().eps(), Tol::witness().k());
     let half = 0.01 * eps;

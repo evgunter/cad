@@ -3614,6 +3614,15 @@ impl Detached {
         &self.recorded
     }
 
+    /// Every escalation of the run as one that a smaller box may decide
+    /// ([`Indeterminate::a_split_may_decide`]): the run is one of several
+    /// that a question rests on, and another of them may turn.
+    pub(crate) fn a_split_may_decide(&mut self) {
+        for left in &mut self.recorded.escalations {
+            left.source = left.source.a_split_may_decide();
+        }
+    }
+
     /// The margin samples this run recorded, in decision order.
     #[cfg(feature = "probe")]
     #[must_use]

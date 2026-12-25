@@ -62,8 +62,8 @@ gate() {
   # The ladder's entry points (`gate_ladder_entry_points`, the one list):
   # one that takes an `Answering` supersedes kept rungs only under `Any`,
   # so its sites are the `Answering::Any` it is called with; one that
-  # takes none (`climb_agreeing`, `climb_differing`) supersedes them on
-  # every answer, so each call of it is a site.
+  # takes none (`climb_agreeing`, `climb_differing`) may supersede one on
+  # any answer, so each call of it is a site.
   gate_ladder_entry_points
   local unanswered
   unanswered=$(GATE_ENTRIES="$GATE_LADDER_ENTRY_POINTS" python3 - "$HOME_FILE" <<'PY'
@@ -78,7 +78,7 @@ print("|".join(out))
 PY
 )
   local site='Answering::Any\b'
-  [ -n "$unanswered" ] && site="$site|(^|[^A-Za-z_0-9:]|::)($unanswered)(::<[^(]*>)?[[:space:]]*\("
+  [ -n "$unanswered" ] && site="$site|(^|[^A-Za-z_0-9:]|::)($unanswered)(::<[^;{]*>)?[[:space:]]*\("
   local lines=$GATE_VIEW_FILE.any-lines sites=$GATE_VIEW_FILE.any-sites list=$GATE_VIEW_FILE.any-files
   printf '%s\n' "${files[@]}" > "$list"
   gate_rust_code --skip-cfg-test "${files[@]}" > "$lines"
