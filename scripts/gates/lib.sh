@@ -149,7 +149,9 @@ gate_row_index() {
 # the file name, so the same id under another program is the row meant.
 gate_row_faults() {
   local index
-  index=$(gate_row_index)
+  # `|| return`: a caller runs this in a command substitution, where `set
+  # -e` is off, and with no index every open row would read as missing.
+  index=$(gate_row_index) || return
   CLOSED="$1" awk -F'\t' '
     NR == FNR { st[$1] = $2; kd[$1] = $3; n = split($1, p, "/"); id = p[n]; at[id] = at[id] (at[id] ? " " : "") $1; next }
     $0 == "" { next }

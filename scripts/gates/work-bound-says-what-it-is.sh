@@ -97,7 +97,8 @@ WORK = r"(?:\w+::)*(?:Cap|Budget)"
 CONST = re.compile(
     r"\bconst\s+(\w+)\s*:\s*(&?\s*(?:'static\s+)?\[\s*" + INT + r"\s*(?:;[^\]]*)?\]|" + INT + "|" + WORK + r")\s*=(?!=)")
 TEST_ONLY = re.compile(r"#\[cfg\(test\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?\Z")
-NUMBER = r"\d[\d_]*(?:[iu](?:8|16|32|64|128|size))?"
+DIGITS = r"(?:0x[\da-fA-F_]+|\d[\d_]*)(?:[iu](?:8|16|32|64|128|size))?"
+NUMBER = r"\(?\s*" + DIGITS + r"(?:\s*(?:<<|[-+*/])\s*" + DIGITS + r")*\s*\)?"
 REPEAT = re.compile(r"\bfor\s+_\w*\s+in\s+\(?\s*[^{;]*?\.\.=?\s*" + NUMBER + r"\s*(?:\)[^{;]*)?\{")
 
 
@@ -222,6 +223,10 @@ REPEATS=(
   'fn f() {\n    for _ in 0..=8_usize {\n        g();\n    }\n}'
   'fn f() {\n    for _step in 1..64 { g(); }\n}'
   'fn f() {\n    for _ in (0..64).rev() { g(); }\n}'
+  'fn f() {\n    for _ in 0..(64) { g(); }\n}'
+  'fn f() {\n    for _ in 0..8 * 4 { g(); }\n}'
+  'fn f() {\n    for _ in 0..1 << 6 { g(); }\n}'
+  'fn f() {\n    for _ in 0..0x40 { g(); }\n}'
 )
 
 plant_near_misses() {
