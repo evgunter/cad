@@ -135,7 +135,9 @@ fn inside_the_band() -> f64 {
 /// wrong — but a differential row that took it at face value would be
 /// measuring the projection, not the two steppers. So: a fixed coarse
 /// parameter scan picks the seed, Newton refines from there, and the
-/// scan's own minimum is kept as the fallback bound.
+/// scan's own minimum is kept as the fallback bound. Where that seed is an
+/// end of the domain Newton runs from the other end as well, since the foot
+/// may lie on either side of a closed carrier's seam.
 fn distance_to_carrier(carrier: &NurbsCurve3<f64>, p: Point3<f64>) -> f64 {
     let (t0, t1) = carrier.domain();
     let n = 8 * carrier.control().len();
@@ -148,10 +150,15 @@ fn distance_to_carrier(carrier: &NurbsCurve3<f64>, p: Point3<f64>) -> f64 {
             best = (t, d);
         }
     }
-    match carrier.project_from_seed(p, best.0).best {
-        Some(pr) => pr.distance.min(best.1),
-        None => best.1,
-    }
+    let seeds = if best.0 <= t0 || best.0 >= t1 {
+        vec![t0, t1]
+    } else {
+        vec![best.0]
+    };
+    seeds
+        .into_iter()
+        .filter_map(|t| carrier.project_from_seed(p, t).best)
+        .fold(best.1, |least, foot| least.min(foot.distance))
 }
 
 // ---------------------------------------------------------------------
