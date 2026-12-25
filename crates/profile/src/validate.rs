@@ -3426,7 +3426,7 @@ mod ellipse_containment_tests {
 
 /// **A pair's question** ([`judge_pair`]).
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod pair_question_rows {
     use super::*;
     use geom_core::Interval;
