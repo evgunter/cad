@@ -1205,9 +1205,12 @@ pub enum UnbuiltEnd {
         margin: ClassifiedMargin,
     },
     /// Two bands turn at a vertex, one of them about a circular rim, and
-    /// the curve they meet along is not certified at this tolerance. The
-    /// bands cross in two curves that touch where the trims cross, and the
-    /// two are told apart least where the bands are about to come apart.
+    /// they cross there too close to tangent for the curve that they meet
+    /// along to be certified at this tolerance: the two edges are nearly
+    /// tangent at the vertex, or the bands are about to come apart at this
+    /// size, or the tolerance is coarse. Where the trims cross the two bands
+    /// touch, at any angle of the edges, and that angle is how fast they
+    /// part from there.
     SeamUnread {
         /// The vertex the two bands turn at.
         vertex: VertexKey,
@@ -1349,8 +1352,8 @@ impl fmt::Display for UnbuiltEnd {
                     .told_in(Notation::CANONICAL)
             ),
             Self::SeamUnread { .. } => f.write_str(
-                "the curve where the bands of two edges meet at a corner cannot be certified at \
-                 this tolerance, as where the two bands are about to come apart",
+                "the bands of two edges that meet at a corner cross there too close to tangent \
+                 for the curve that they meet along to be certified at this tolerance",
             ),
             Self::WallsLeanApart { margin, .. } => write!(
                 f,
@@ -1533,9 +1536,10 @@ pub const FILLET3_KNIFE_END_RECOURSE: &str = "leave that cusp or slit out of the
 pub const FILLET3_SPINE_RECOURSE: &str =
     "reduce the fillet radius below the spine's own curvature radius";
 /// The recourse for a chain that is not G1 where a curved link meets
-/// another — the one junction predicate 4 still refuses, a definite
-/// turn between two plane–plane links being two chain ends instead —
-/// and for an in-band reading at any junction. Held to it by
+/// another at a definite turn that no plan builds — the two round
+/// opposite ways, or the face they share is curved, any other definite
+/// turn being two chain ends instead — and for an in-band reading at any
+/// junction. Held to it by
 /// `blend_recourse_followability::the_chain_recourse_is_followed_by_a_tangent_continuous_chain`,
 /// which follows it to a whole smooth rim that carves.
 pub const FILLET3_CHAIN_RECOURSE: &str = "supply a connected chain that is tangent-continuous \
@@ -1604,11 +1608,14 @@ pub const OBLIQUE_END_FACE_RECOURSE: &str = "end the round edge at a flat face t
 /// `band_round_turn::the_bands_come_apart_at_the_size_the_refusal_names`.
 pub const BANDS_APART_RECOURSE: &str = "use a smaller size, so the two bands still meet on the \
      face they share";
-/// The recourse of [`UnbuiltEnd::SeamUnread`]: the bands cross at a wider
-/// angle, the smaller they are. Held to it by
-/// `band_round_turn::just_below_the_limit_the_seam_builds_or_says_it_is_unread`.
-pub const SEAM_UNREAD_RECOURSE: &str = "use a smaller size, so the two bands meet more squarely \
-     at the corner";
+/// The recourse of [`UnbuiltEnd::SeamUnread`]: the bands cross at the
+/// angle of their trims, which is the edges' own at size zero and closes
+/// toward the largest size. Held to it by
+/// `band_round_turn::just_below_the_limit_the_seam_builds_or_says_it_is_unread`
+/// and `band_round_turn::a_corner_nearly_tangent_builds_or_says_so`.
+pub const SEAM_UNREAD_RECOURSE: &str = "make the two edges tangent at the corner, or turn them \
+     more sharply there; where they turn sharply already, use a smaller size or a tighter \
+     tolerance";
 /// The recourse of [`UnbuiltEnd::WallsLeanApart`] and the lever of
 /// `BlendDecision::TurnWallsLean`: walls at one angle to the shared face
 /// end both bands at one point of the edge between them. Held to it by
@@ -2663,16 +2670,14 @@ impl ClearanceFit {
 
     /// **The band end that refuses the least size tried, where none
     /// built and that end's own recourse is what helps**: every tag but
-    /// [`UnbuiltEnd::FeetCross`], [`UnbuiltEnd::BandsApart`] and
-    /// [`UnbuiltEnd::SeamUnread`], whose recourse is the size's.
+    /// [`UnbuiltEnd::FeetCross`] and [`UnbuiltEnd::BandsApart`], whose
+    /// recourse is the size's.
     #[must_use]
     pub fn end_unbuilt(&self) -> Option<UnbuiltEnd> {
         self.search.as_ref()?.end().filter(|end| {
             !matches!(
                 end,
-                UnbuiltEnd::FeetCross { .. }
-                    | UnbuiltEnd::BandsApart { .. }
-                    | UnbuiltEnd::SeamUnread { .. }
+                UnbuiltEnd::FeetCross { .. } | UnbuiltEnd::BandsApart { .. }
             )
         })
     }

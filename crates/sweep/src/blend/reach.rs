@@ -47,7 +47,8 @@
 //!   near band ends in the far strip's plane instead ([`MixedCut`]).
 //! - A circular link is taken over the whole turn, or, where its arc
 //!   runs between two ends, over the arc's own window ([`ArcWindow`]),
-//!   closed at a cut-off by the end face's plane. Every other bound is
+//!   closed at a cut-off by the end face's plane, and at a turn also by
+//!   the other band's support. Every other bound is
 //!   a function of its meridian sheet; a support off the band's axis is
 //!   read about it with its departure as slack.
 //! - A fillet corner patch at a trivalent vertex `v` of three requested
@@ -1990,7 +1991,7 @@ fn circular_reach<T: Decide + Bounds>(
         if let Some(pieces) = super::surgery::arc_wedges(&c, (t0, t1)) {
             let last = pieces.len().saturating_sub(1);
             for (k, piece) in pieces.into_iter().enumerate() {
-                let mut wedge = Vec::with_capacity(2);
+                let mut wedge = Vec::with_capacity(4);
                 let mut caps = Vec::new();
                 let ends = [(k == 0).then_some(from), (k == last).then_some(to)];
                 for ((o, into), end) in piece.sides.into_iter().zip(ends) {
@@ -1998,13 +1999,17 @@ fn circular_reach<T: Decide + Bounds>(
                         Some(v) => arc_cap(body, link, (arc.cut, arc.turns), v, piece.mid)?,
                         None => None,
                     };
-                    wedge.push(match cap {
-                        Some((face, bound)) => {
-                            caps.push(face);
-                            bound
-                        }
-                        None => half_space(o, into, piece.mid),
-                    });
+                    // The wall it turns onto bounds nothing round the far
+                    // side of the circle, so the arc's own end is kept
+                    // beside it: ahead of that the band's material is the
+                    // other band's, or past the turn (`past_turn_reach`).
+                    if cap.is_none() || end.is_some_and(|v| arc.turns.contains(&v)) {
+                        wedge.push(half_space(o, into, piece.mid));
+                    }
+                    if let Some((face, bound)) = cap {
+                        caps.push(face);
+                        wedge.push(bound);
+                    }
                 }
                 wedges.push((wedge, caps));
             }

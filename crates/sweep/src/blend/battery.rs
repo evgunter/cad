@@ -2819,7 +2819,9 @@ fn apart_before_it_folds<T: Decide + Bounds>(
 ///   length that says so ([`Seam::overlaps`]). Each is affine in the size,
 ///   the trims standing off their rims in proportion to it, so where one
 ///   does not pass, the size at which it would is known, and the refusal
-///   names it.
+///   names it. The rims have to cross by the same lengths first, or the
+///   corner is as good as tangent, which no size changes
+///   ([`UnbuiltEnd::SeamUnread`]).
 /// - **The bands have to end at one point** (`BlendDecision::TurnWallsLean`),
 ///   which walls at one angle to the shared face give: the same section
 ///   under both rims. Then the point lies on both walls, so on the third
@@ -2828,7 +2830,8 @@ fn apart_before_it_folds<T: Decide + Bounds>(
 /// # Errors
 ///
 /// [`BlendError::UnbuiltEnd`] ([`UnbuiltEnd::BandsApart`],
-/// [`UnbuiltEnd::WallsLeanApart`]); [`BlendError::Escalated`] in band;
+/// [`UnbuiltEnd::SeamUnread`], [`UnbuiltEnd::WallsLeanApart`]);
+/// [`BlendError::Escalated`] in band;
 /// [`BlendError::BodyNotIntact`] when the vertex makes no trihedron of the
 /// links or a face does not read.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
@@ -2891,8 +2894,16 @@ fn round_turn_at<T: Decide + Bounds, B: Banded<T>>(
     // as itself.
     let closes =
         |trim: T, rim: T| certified_lo(size * rim / (rim - trim)) * (1.0 + 8.0 * f64::EPSILON);
-    for (&trim, _) in trims.iter().zip(&rims) {
-        let decision = BlendDecision::TurnTrims;
+    let decision = BlendDecision::TurnTrims;
+    // Rims that do not cross definitely are as good as tangent, at every size.
+    for &rim in &rims {
+        if !classify_reported(site, decision, Margin::of(rim), band)
+            .is_ok_and(|decided| decided.sign == Sign::Positive)
+        {
+            return Err(unbuilt_end(UnbuiltEnd::SeamUnread { vertex }));
+        }
+    }
+    for &trim in &trims {
         let decided = classify_reported(site, decision, Margin::of(trim), band)?;
         if decided.sign != Sign::Positive {
             let below = trims

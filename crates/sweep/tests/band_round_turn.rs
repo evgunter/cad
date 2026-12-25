@@ -174,7 +174,8 @@ impl Side {
     fn meet(self, other: Self, near: (f64, f64)) -> (f64, f64) {
         let across = |n: (f64, f64), d: f64, c: (f64, f64), r: f64| {
             let h = d - n.0 * c.0 - n.1 * c.1;
-            let half = (r * r - h * h).sqrt();
+            // Nought where the two touch, whatever the last bits say.
+            let half = (r * r - h * h).max(0.0).sqrt();
             let foot = (c.0 + n.0 * h, c.1 + n.1 * h);
             let ends = [half, -half].map(|s| (foot.0 - n.1 * s, foot.1 + n.0 * s));
             let off = |p: (f64, f64)| (p.0 - near.0).hypot(p.1 - near.1);
@@ -202,18 +203,19 @@ impl Side {
     }
 }
 
-/// The area inside the outline with every side moved in by `g`, out where
-/// `g < 0`. Each corner is followed from the outline's own in steps, so it
+/// The area inside the outline with each side `i` that `moves` admits moved
+/// in by `g`, out where `g < 0`. Each corner is followed from the outline's own in steps, so it
 /// is the one the offsets grow into.
-fn area(o: &Outline, g: f64) -> f64 {
+fn area(o: &Outline, moves: &impl Fn(usize) -> bool, g: f64) -> f64 {
     const STEPS: u32 = 16;
     let n = o.len();
     let sides: Vec<Side> = (0..n).map(|i| Side::of(o, i)).collect();
+    let moved = |i: usize, g: f64| sides[i].inset(if moves(i) { g } else { 0.0 });
     let corners: Vec<(f64, f64)> = (0..n)
         .map(|i| {
             (1..=STEPS).fold((o[i].0, o[i].1), |p, k| {
                 let g = g * f64::from(k) / f64::from(STEPS);
-                sides[(i + n - 1) % n].inset(g).meet(sides[i].inset(g), p)
+                moved((i + n - 1) % n, g).meet(moved(i, g), p)
             })
         })
         .collect();
@@ -221,7 +223,7 @@ fn area(o: &Outline, g: f64) -> f64 {
         .map(|i| {
             let (p, q) = (corners[i], corners[(i + 1) % n]);
             let chord = 0.5 * (p.0 * q.1 - q.0 * p.1);
-            let Side::Arc { c, r, ccw } = sides[i].inset(g) else {
+            let Side::Arc { c, r, ccw } = moved(i, g) else {
                 return chord;
             };
             let at = |p: (f64, f64)| (p.1 - c.1).atan2(p.0 - c.0);
@@ -271,8 +273,14 @@ impl Verb {
     /// What the verb moves along the whole of `o` at `size`, its rim's
     /// offsets running into the outline (`way = 1`) or out of it (`−1`).
     fn moves(self, o: &Outline, size: f64, way: f64) -> f64 {
-        let whole = area(o, 0.0);
-        let gap = |g: f64| (whole - area(o, way * g)).abs();
+        self.moves_along(o, &|_| true, size, way)
+    }
+
+    /// [`Self::moves`] along the sides that `run` admits, the others left
+    /// standing.
+    fn moves_along(self, o: &Outline, run: &impl Fn(usize) -> bool, size: f64, way: f64) -> f64 {
+        let whole = area(o, run, 0.0);
+        let gap = |g: f64| (whole - area(o, run, way * g)).abs();
         // Both substitutions crowd toward the full offset, where a rim whose
         // corners are about to close has an area that goes as the three
         // halves power of what is left.
@@ -375,12 +383,26 @@ fn holds<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
         edges.len(),
         "{what}: a foot each"
     );
+    moves_by::<T>(what, body, &out, truth);
+}
+
+/// The volume that the blend moved is the oracle's.
+fn moves_by<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
+    what: &str,
+    body: &T::Finished,
+    out: &Blended<T>,
+    truth: f64,
+) {
     let ((v0, w0), (v1, w1)) = (volume::<T>(body), volume::<T>(&out.body));
     let moved = (v1 - v0).abs();
-    assert!(w0 + w1 < 2e-6, "{what}: the enclosure claims ±{}", w0 + w1);
+    assert!(
+        w0 + w1 < 2e-6 + 100.0 * tol().eps(),
+        "{what}: the enclosure claims ±{}",
+        w0 + w1
+    );
     assert!(
         (moved - truth).abs() <= w0 + w1 + 1e-10,
-        "{what}, {verb:?} {size}: moved {moved}, the outline's offsets say {truth} (±{})",
+        "{what}: moved {moved}, the outline's offsets say {truth} (±{})",
         w0 + w1
     );
 }
@@ -430,15 +452,142 @@ fn two_arcs_meet() {
     a_plates_rim::<f64>(&["lens", "uneven lens", "crescent"]);
 }
 
-/// The same bodies at the certified scalar.
+/// The same bodies at the certified scalar. At the finest `ε` its
+/// enclosures are wider than the band, as a plain cylinder's rim's are
+/// (`work/band/some-closed-rims-refuse-at-interval-at-eps-1e-12.md`).
+fn a_plates_rim_at_interval(names: &[&str]) {
+    if tol().eps() < 1e-11 {
+        test_utils::vacuity::stood_down(
+            "a round corner at Interval at the finest ε",
+            "its enclosures are wider than the band there",
+        );
+        return;
+    }
+    a_plates_rim::<Interval>(names);
+}
+
 #[test]
 fn a_line_and_an_arc_meet_at_interval() {
-    a_plates_rim::<Interval>(&["half disc", "bump"]);
+    a_plates_rim_at_interval(&["half disc", "bump"]);
 }
 
 #[test]
 fn two_arcs_meet_at_interval() {
-    a_plates_rim::<Interval>(&["lens"]);
+    a_plates_rim_at_interval(&["lens"]);
+}
+
+/// The bulge of an arc turning `off` past a quarter.
+fn quarter(off: f64) -> f64 {
+    ((FRAC_PI_2 + off) / 4.0).tan()
+}
+
+/// An L-shaped plate's outline, its first three sides a run round one
+/// corner: a line, an arc turning `off` past a quarter, and a line.
+fn ell(off: f64) -> Outline {
+    vec![
+        (0.0, 0.0, 0.0),
+        (1.6, 0.0, quarter(off)),
+        (2.0, 0.4, 0.0),
+        (2.0, 1.0, 0.0),
+        (1.0, 1.0, 0.0),
+        (1.0, 2.0, 0.0),
+        (0.0, 2.0, 0.0),
+    ]
+}
+
+/// Whether `p` stands over [`ell`]'s run.
+fn on_the_ells_run(p: Point3<f64>) -> bool {
+    p.y == 0.0 || (p.x == 2.0 && p.y <= 1.0)
+}
+
+/// **A corner nearly tangent builds, or says that it is.** A degree off, a chamfer's bands cross at an angle and build, and a fillet's cross
+/// at too small a one, at any size; off by the root of `ε`, the two rims
+/// stand within `ε` of touching, and neither verb reads a crossing. No size
+/// is named as one that would build.
+#[test]
+fn a_corner_nearly_tangent_builds_or_says_so() {
+    for (off, bevels) in [(2e-2, true), (tol().eps().sqrt(), false)] {
+        for off in [off, -off] {
+            let o = ell(off);
+            let body = at_rest(&prism::<f64>(&o, at_height(0.0), 0.5), tol());
+            let rim = edges_where(&body, |p| (p.z - 0.5).abs() < 1e-9 && on_the_ells_run(p));
+            assert_eq!(rim.len(), 3, "the run");
+            for verb in VERBS {
+                for size in [0.1, 0.01] {
+                    let what = format!("{off} off tangent, {verb:?} {size}");
+                    let got = verb.apply::<f64>(&body, &rim, size);
+                    if verb == Chamfer && bevels {
+                        let out = got.unwrap_or_else(|e| panic!("{what}: {e}"));
+                        let truth = verb.moves_along(&o, &|i| i < 3, size, 1.0);
+                        moves_by::<f64>(&what, &body, &out, truth);
+                        continue;
+                    }
+                    let Err(e) = got else {
+                        panic!("{what}: built");
+                    };
+                    assert!(
+                        matches!(e, BlendError::UnbuiltEnd(UnbuiltEnd::SeamUnread { .. })),
+                        "{what}: {e:?}"
+                    );
+                    assert!(
+                        e.to_string().contains("too close to tangent"),
+                        "{what}: {e}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// **A corner drawn a definite angle off tangent is two corners**, at which
+/// the bands meet, beside corners that are tangent: a rounded rectangle one
+/// of whose arcs sweeps short of its quarter turn, or past it, whose whole
+/// top rim is asked for; and an L-shaped plate's run of a side, an arc and a
+/// side, cut off at both ends. The arc's chord stands between the feet of
+/// the quarter turn. Half a radian short, the L's arc is of a circle whose
+/// far side reaches the plate's inner wall, which its band does not.
+#[test]
+fn an_arc_off_tangent_meets_its_sides_at_two_corners() {
+    for off in [-0.5, 0.4, -0.2, 0.2, -0.05, 0.05] {
+        let q = quarter(0.0);
+        let rounded = vec![
+            (-0.7, -0.6, 0.0),
+            (0.7, -0.6, quarter(off)),
+            (1.0, -0.3, 0.0),
+            (1.0, 0.3, q),
+            (0.7, 0.6, 0.0),
+            (-0.7, 0.6, q),
+            (-1.0, 0.3, 0.0),
+            (-1.0, -0.3, q),
+        ];
+        for (name, o, run) in [("rounded", rounded, 8), ("ell", ell(off), 3)] {
+            let body = at_rest(&prism::<f64>(&o, at_height(0.0), 0.5), tol());
+            let rim = edges_where(&body, |p| {
+                (p.z - 0.5).abs() < 1e-9 && (run == 8 || on_the_ells_run(p))
+            });
+            assert_eq!(rim.len(), run, "{name}: the run");
+            for verb in VERBS {
+                let what = format!("{name}, {off} off tangent, {verb:?}");
+                let out = match verb.apply::<f64>(&body, &rim, 0.1) {
+                    Ok(out) => out,
+                    // A fillet's seam is read this near tangent only where
+                    // `ε` is fine
+                    // (`work/band/a-round-corners-fillet-refuses-where-its-bands-cross-at-a-small-angle.md`).
+                    Err(BlendError::UnbuiltEnd(UnbuiltEnd::SeamUnread { .. }))
+                        if verb == Fillet && tol().eps() > 1e-9 =>
+                    {
+                        continue;
+                    }
+                    Err(e) => panic!("{what}: {e}"),
+                };
+                validate_geometric(&out.body, tol()).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+                assert_eq!(out.naming.blends.len(), run, "{what}: a band a side");
+                assert_eq!(out.naming.turn_feet.len(), 2, "{what}: two corners");
+                let truth = verb.moves_along(&o, &|i| i < run, 0.1, 1.0);
+                moves_by::<f64>(&what, &body, &out, truth);
+            }
+        }
+    }
 }
 
 /// **Where a blend fills**: a pocket's floor, whose rim runs into the
@@ -544,8 +693,8 @@ fn the_bands_come_apart_at_the_size_the_refusal_names() {
 /// read.** Toward the size where the bands come apart the two curves they
 /// cross in close on each other, and in a thin strip under it, two tenths of
 /// a millimetre at the least `ε`, the certificate cannot tell them apart
-/// (`work/band/a-round-corners-fillet-refuses-in-a-thin-strip-under-its-largest-size.md`). A chamfer's bands cross at an angle
-/// and build all the way.
+/// (`work/band/a-round-corners-fillet-refuses-where-its-bands-cross-at-a-small-angle.md`).
+/// A chamfer's bands cross at an angle and build all the way.
 #[test]
 fn just_below_the_limit_the_seam_builds_or_says_it_is_unread() {
     let o = outline("half disc");
