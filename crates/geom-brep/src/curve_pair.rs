@@ -1522,14 +1522,17 @@ impl<T: Decide> Found<T> {
     /// every member**, `point` a polished pair's in it and `strays` how far from
     /// it a member's can lie ([`WindowBound::strays`]). A box's search ends at
     /// one place, and its member's at another as far off as the gap over the
-    /// sine. Where nothing bounds that, the ring is the point's.
+    /// sine; where nothing bounds that, the ring is open. A distance that is one
+    /// value is every member's, whose pair this is.
     fn holds(&self, at: usize, point: Point3<T>, strays: T, band: Band) -> FarEdge {
-        let strays = if geom_core::is_finite_length(strays) {
-            strays
+        let own = (self.points[at].point - point).norm();
+        let distance = if own.point_value().is_none() {
+            own.enclosure_hull(own + strays)
+        } else if geom_core::is_finite_length(strays) {
+            own + strays
         } else {
-            T::zero()
+            own
         };
-        let distance = (self.points[at].point - point).norm() + strays;
         far_edge(MeetRead::Same, geom_core::Margin::of(distance), band)
     }
 
