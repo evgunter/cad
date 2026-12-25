@@ -188,6 +188,52 @@ fn poison() {
     }
 }
 
+/// The moving channel barely moves where the image runs: the first column is
+/// `len` metres, the second one metre, so the sup says that it moves.
+fn still() {
+    for len in [0.0, 1e-15, 1e-12, 0.5e-9, 2e-9, 1e-8, 1e-6] {
+        for back in [false, true] {
+            let k = || KnotVector::unit_segment(core::num::NonZeroUsize::MIN);
+            let p = Point3::new;
+            let net = |c: Vec<_>| NurbsSurface::new(k(), k(), c, vec![1.0; 4]).unwrap();
+            let s = net(vec![
+                p(0.0, 0.0, 0.0),
+                p(0.0, 0.0, len),
+                p(1.0, 0.0, 0.0),
+                p(1.0, 0.0, 1.0),
+            ]);
+            let mut c = vec![p(0.0, 0.0, 0.0), p(0.0, 0.0, len)];
+            if back {
+                c.reverse();
+            }
+            let carrier = geom::NurbsCurve3::new(k(), c, vec![1.0; 2]).unwrap();
+            for wrong in [false, true] {
+                let (at0, rate) = if back == wrong {
+                    (0.0, 1.0)
+                } else {
+                    (1.0, -1.0)
+                };
+                let got = PcurveCache::certify(
+                    Pcurve::IsoLine {
+                        line: ChartLine::column(0.0),
+                        at0,
+                        rate,
+                    },
+                    0.0,
+                    1.0,
+                    &Curve3::Nurbs(Arc::new(carrier.clone())),
+                    &Surface::Nurbs(Arc::new(s.clone())),
+                    band(),
+                );
+                println!(
+                    "len {len:e} back {back} wrong sense {wrong}: {}",
+                    show(&got)
+                );
+            }
+        }
+    }
+}
+
 fn section<T: Decide>(b: T, turn: T, scale: T) -> Vec<ProfileLoop<T>> {
     let (s, c) = (turn.sin(), turn.cos());
     let p = |x: f64, y: f64| {
@@ -258,13 +304,7 @@ fn solids() {
     let _ = brick::<f64>;
     let sec = |b: f64, t: f64| section::<f64>(b, t, 1.0);
     let mut bodies = Vec::new();
-    for (b0, b1, t) in [
-        (0.4, 0.3, 0.0),
-        (1.0, 0.9, 0.0),
-        (0.3, -0.2, 0.0),
-        (0.2, 0.2, 0.4),
-        (0.0, 0.0, 0.3),
-    ] {
+    for (b0, b1, t) in [(0.0, 0.0, 0.3)] {
         let places = [
             SketchPlane::xy(),
             SketchPlane::xy_at(Point3::new(0.0, 0.0, 1.0)),
@@ -321,6 +361,24 @@ fn main() {
     match a[1].as_str() {
         "boxes" => boxes(),
         "poison" => poison(),
+        "still" => still(),
+        "work" => {
+            geom_core::sym::profile::start_profile();
+            let (out, _) = with_session(BUDGET, || {
+                type S = Sym<f64>;
+                loft::<S>(
+                    S::param(ParamSymbol::new(0xb22), 3.0),
+                    S::from_f64(2.9),
+                    None,
+                    S::from_f64(1.0),
+                    S::from_f64(1.0),
+                )
+            });
+            println!(
+                "{out}: {} operations on rationals",
+                geom_core::sym::profile::take_profile().rat_ops
+            );
+        }
         "solids" => solids(),
         // lane b0 b1 turn half which
         "loft" => {
