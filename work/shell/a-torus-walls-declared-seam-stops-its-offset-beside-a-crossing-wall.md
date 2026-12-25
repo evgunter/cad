@@ -25,8 +25,30 @@ a torus re-derives through the march
 (`replace_face::pose_reach_rows::an_edge_on_a_marched_section_continues_on_the_moved_one`).
 A ring alone shells, through the axial door, which re-authors the record.
 
-## What a fix has to decide
+## Decided
 
-Whether the per-chart door re-authors a declared arc on a torus as the axial
-door's `reauthor` does (concentric, by the tube's change of radius), or demotes
-the record to the chart image that the edge's locus already is.
+The per-chart door draws the record again, by the axial door's `reauthor`, which
+now has one home in `crates/topo/src/offset_restate.rs`. The record is the
+source of truth for the edge and an offset carries it (`docs/PCURVE-UNIFY-DESIGN.md`,
+U2 and Q3), so dropping it would retire that clause.
+
+The records in the way are the ring's two circles of latitude, each a sketch
+point turned about the axis (`MappedSource::RevolvedPoint`). An offset moves the
+point in its sketch and leaves the axis. Behind the refusal there was nothing
+else: the four bodies shell with it gone. Two more families had the same
+refusal, and shell or move now: a bent rod (`path_sweep`), and an elbow, whose
+records also end elsewhere when its cap moves.
+
+Rows: `crates/sweep/tests/shell_pipe_tee.rs`. The volume does not see a record,
+so they read each one against its edge's carrier and faces
+(`records_run_their_edges`).
+
+## What the per-chart door still refuses
+
+- A sketch arc whose edge's ends move along it. The one body found with such
+  records is a lofted cylinder, whose end rims do not reach the arm: its walls'
+  own offset stops first.
+- A sketch segment, or a swept point's strut, on an edge whose transport is no
+  rigid shift.
+
+No body built today reaches either as a whole offset, so neither is lifted.

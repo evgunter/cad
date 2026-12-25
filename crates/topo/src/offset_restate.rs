@@ -8,14 +8,17 @@
 //! edge is the key it wears and whether its chart moves
 //! ([`chart_moves`]). A declaration is 3-space sketch data and travels
 //! with the edge: [`carried_record`] where the door transports the
-//! edge, [`reauthor`] where it reads the edge between solved corners.
+//! edge, [`record_between`] where the per-chart door moves an edge's ends
+//! along its carrier, and [`reauthor`], which both draw with, where the
+//! axial door reads the edge between solved corners.
+
+// census-origin: crates/topo/src/offset_axial.rs (the record drawn again
+// between moved ends, which the per-chart door shares)
 
 use geom::Curve3;
 use geom_brep::{EdgeAuthority, EdgeDescription, EdgeDescriptionSpec, MappedCurve};
 use geom_core::k_stats::decide;
-use geom_core::{
-    Affine3, Arc2, Band, Decide, InfSpeed, Margin, Point3, Real, Sign, UnitVec3, Vec3,
-};
+use geom_core::{Affine3, Band, Decide, Margin, Point3, Real, Sign, UnitVec3, Vec3};
 
 use crate::entity::EdgeKey;
 use crate::geometry::SurfaceKey;
@@ -26,8 +29,6 @@ geom_core::decisions! {
     pub enum OffsetRestateRead {
         /// The distance asked for is not zero.
         ChartMotion,
-        /// An edge keeps the turn it had.
-        KeepTurn,
         /// A segment's start is on its sketch plane.
         ReauthorSegmentStart,
         /// A segment's end is on its sketch plane.
@@ -412,40 +413,8 @@ pub(crate) fn reauthor<T: Decide>(
                         return Err(refuse("a sketch ellipse arc, whose offset is no ellipse"));
                     }
                     geom_brep::SketchSegment::Arc { arc: was, .. } => {
-                        let Curve3::Circle(circle) = carrier else {
-                            return Err(refuse(
-                                "a sketch arc with no moved circle to be redrawn about",
-                            ));
-                        };
-                        let radius = circle.radius();
-                        #[expect(
-                            clippy::disallowed_methods,
-                            reason = "a reporter into a centre-form format: a sketch arc written back is an `Arc2` about its centre"
-                        )]
-                        let centre = flat(circle.centre().coordinates());
-                        #[expect(
-                            clippy::disallowed_methods,
-                            reason = "a decision on the circle's stored centre (the turn the arc keeps, `keep_turn`), owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
-                        )]
-                        let about = flat(circle.frame().origin());
-                        let (u, v) = (a - about, b - about);
                         let covered = range.span().map_or(was.sweep, |span| was.sweep * span);
-                        geom_brep::SketchSegment::Arc {
-                            a,
-                            b,
-                            arc: Arc2 {
-                                // atan2: turn — the angle between two directions, atan2(cross, dot)
-                                centre,
-                                radius,
-                                sweep: keep_turn(
-                                    covered,
-                                    u.perp_dot(v).atan2(u.dot(v)),
-                                    InfSpeed::new(radius),
-                                    edge,
-                                    band,
-                                )?,
-                            },
-                        }
+                        crate::offset_axial::arc_about(carrier, flat, (a, b), covered, edge, band)?
                     }
                 },
                 place,
@@ -621,71 +590,13 @@ fn azimuth_turn_as<N: geom_core::decision::Names, T: Decide>(
     }
 }
 
-/// **The turn-keeping rule**: a re-read sweep `read` of a periodic
-/// carrier, taken the whole number of turns from it that lands nearest
-/// the `old` sweep it replaces — the moved edge keeps the old one's
-/// side of every cut. Shared by [`forward_window`] and an arc's
-/// re-authored sweep in [`reauthor`].
-///
-/// The number of turns is decided as structure
-/// ([`geom_brep::Period::decide`]): sign decisions at the half-turn
-/// marks of `read − old`, metered at `rate` ([`Margin::metered`]), so
-/// it is a literal at every scalar, and [`forward_window`]'s
-/// `OffsetAxialRead::EdgeTurn` reads `kept − read` as the constant it is. A mark decided either way admits
-/// a turn, so the rate is the carrier's speed FLOOR ([`param_speeds`]'
-/// rule for a decision whose sign admits); an arc's re-authored sweep
-/// meters at its circle's radius.
-///
-/// **Why a miss refuses rather than reading both branches** (as
-/// `chart_region`'s fold and `solid_contain`'s torus walk do): the two
-/// branches astride a mark keep two forward spans a whole turn apart,
-/// two different moved edges, so no answer is shared to keep.
-///
-/// # Errors
-///
-/// - [`ReplaceFaceError::Escalated`] where a mark is in band.
-/// - [`ReplaceFaceError::CarrierLaneUnsupported`] where a mark decides Zero.
-///   A mark decides Zero where
-///   `read` sits half a turn from `old`, and everywhere on a carrier
-///   whose slowest speed is under the band per half turn: there no turn
-///   is told from the next.
-pub(crate) fn keep_turn<T: Decide>(
-    old: T,
-    read: T,
-    rate: InfSpeed<T>,
-    edge: EdgeKey,
-    band: Band,
-) -> Result<T, ReplaceFaceError<T>> {
-    let (gap, period) = (read - old, geom_brep::Period::angle());
-    match period
-        .decide(
-            OffsetRestateRead::KeepTurn,
-            gap,
-            |g| Margin::metered(g, rate),
-            band,
-        )
-        .map_err(|stop| stop.miss)
-    {
-        Ok(k) => Ok(old + (gap - period.times(k))),
-        Err(geom_brep::BranchMiss::Undecided(source)) => {
-            Err(ReplaceFaceError::Escalated { source })
-        }
-        Err(geom_brep::BranchMiss::OnMark(_)) => Err(ReplaceFaceError::CarrierLaneUnsupported {
-            edge,
-            what: "a moved edge's re-read sweep cannot be told a turn of its carrier from the \
-                       old one: it sits half a turn out, or the carrier is too slow for half a \
-                       turn to clear the band",
-        }),
-    }
-}
-
 /// **A record re-authored** ([`reauthor`]) and its translated twin.
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod reauthor_rows {
     use super::*;
-    use geom_core::Interval;
     use geom_core::test_support::RawEnds as _;
+    use geom_core::{Arc2, Interval};
 
     /// A revolve rim at `at` over a whole turn — the placed point
     /// `at + (2, 2, 0)`, one metre off a `+z` axis through `at + (1, 2, 0)`

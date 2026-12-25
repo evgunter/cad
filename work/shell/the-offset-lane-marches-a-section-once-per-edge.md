@@ -22,3 +22,10 @@ takes over a minute to move in a dev build
 A fix reads the pair's section once per move, over a ball that holds every edge on
 the pair, and gives each edge its component. One ball for all of them also cuts
 fewer loops, so fewer cuts can land in the band (`region_widths`).
+
+A ring (radii 20 and 5 mm) with a rod of 2.5 mm through it has two loops of four
+edges on the pair, marched eight times: 8.9 s to shell in release beside 1.7 s for
+its union (ε 1e-9, this box). Of 431 stack samples inside `topo::shell_open`, 358
+(83%) are in `derive_edge`'s `section_of`, 319 of them in `march_over_the_ball`, and
+273 of the whole run's 589 in the tube certificate's `probe_tube_analytic`
+(`geom_brep::ssi::certify`).
