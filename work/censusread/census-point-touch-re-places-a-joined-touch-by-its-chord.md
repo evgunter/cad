@@ -47,6 +47,18 @@ already read them by the rule. It asks for the vertex–face contact where the
 end is over the face, and for the edge–edge one where the end is past the
 face's edge. Either alone completes the record, and it never asks for the
 edge–face one. That record was confirmed all the same, wherever the touch
-itself lay inside the face. Rows: `crates/sweep/tests/point_touch_records.rs`,
-`a_touch_joined_to_an_edges_end_is_the_end_vertexs` and
-`a_touch_whose_run_passes_over_the_faces_edge_is_that_edges`.
+itself lay inside the face.
+
+**Which operations wrote it.** A union, where its output join dissolved a
+vertex that touched a face and the joined arc's own end was within ε of that
+face: the carry put the vertex's record on the arc by lineage and read
+nothing, though the end's own record was there. The carry now reads a touch
+that a join or a merge restated on a larger cell, and lands it on the cells
+that own it, for every operation that states a lineage
+(`crates/topo/src/boolean/records.rs`, `landings`) and for the boolean's
+vertex groups (`ops.rs`, `carry_rows`). A subtraction and an intersection
+that cut the arc inside its run confirmed it on main too. They read the
+pieces, and lose it now that the reading is right. The vertex's record stays
+in each case.
+
+Rows: `crates/sweep/tests/point_touch_records.rs`.

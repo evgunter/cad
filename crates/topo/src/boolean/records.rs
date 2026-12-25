@@ -633,9 +633,10 @@ impl ContactRecords {
     /// made of each input cell. Each record citing this list's record
     /// ([`Backing::Carried`]) lands as [`landings`] places it: on its
     /// cells' images by lineage, unread, where the op held both cells
-    /// whole, and otherwise on every pair drawn from
-    /// its two cells' images whose interiors meet, read by the census's
-    /// own record confirm at `band` through `region` (the chart-region
+    /// whole (a touch that a join or a merge restated on a larger cell is
+    /// read, and lands on the cells that own it), and otherwise on every
+    /// pair drawn from its two cells' images whose interiors meet, read by
+    /// the census's own record confirm at `band` through `region` (the chart-region
     /// door the census's doors take, [`crate::RegionLane`]; without it a
     /// face–face pair is unread). Nothing else of the result is
     /// searched.
@@ -861,6 +862,10 @@ pub(crate) struct Landing<T: Real> {
     pub(crate) at: [Cell; 2],
     /// The pair, in canonical order.
     pub(crate) pair: Contact,
+    /// Whether the pair is no two images of the record's cells, but the
+    /// cells that own its touch by the end rule ([`landings`]): `at` is then
+    /// the pair's cells in its own order, on cells no lineage row names.
+    pub(crate) owned: bool,
     /// Whether the two are cells the op minted, one on each of the
     /// record's cells, meeting at a point (D1): only a cut that made
     /// both, or an op that decides the meeting at its door, backs one.
@@ -873,13 +878,25 @@ pub(crate) struct Landing<T: Real> {
 }
 
 /// One image a side holds of a record cell ([`landings`]): the cell a
-/// record lands on, a conventional vertex read as its closed edge,
-/// whether the op minted it, and whether it is a point.
+/// record lands on, a conventional vertex read as its closed edge, the
+/// image itself, whether the op minted it, and whether it is a point.
 #[derive(Clone, Copy)]
 struct Held {
     cell: Cell,
+    image: Cell,
     minted: bool,
     point: bool,
+}
+
+/// Whether `image` is a larger cell that took `cell` in, by dimension: an
+/// edge a vertex, or a face an edge or a vertex.
+pub(super) fn took_in(image: Cell, cell: Cell) -> bool {
+    let dimension = |c: Cell| match c {
+        Cell::Vertex(_) => 0,
+        Cell::Edge(_) => 1,
+        Cell::Face(_) => 2,
+    };
+    dimension(image) > dimension(cell)
 }
 
 /// Each side's census confirm, and the removed members' body's, each
@@ -887,6 +904,18 @@ struct Held {
 pub(crate) struct Confirms<'b, T: crate::props::AtRestPolicy> {
     sides: Vec<Option<crate::census::RecordConfirm<'b, T>>>,
     removed: Option<crate::census::RecordConfirm<'b, T>>,
+}
+
+impl<'b, T: crate::props::AtRestPolicy> Confirms<'b, T> {
+    /// Side `side`'s confirm, `body`'s.
+    pub(super) fn of(
+        &mut self,
+        side: usize,
+        body: &'b Body<T>,
+        (band, region): (geom_core::Band, Option<T::RegionLane>),
+    ) -> &crate::census::RecordConfirm<'b, T> {
+        self.sides[side].get_or_insert_with(|| crate::census::RecordConfirm::of(body, band, region))
+    }
 }
 
 impl<T: crate::props::AtRestPolicy> Confirms<'_, T> {
@@ -969,9 +998,9 @@ fn faces_beside(
 /// `lineage` that a side holds. Where the lineage held both cells
 /// whole, and every image holds its cell's geometry where the op
 /// handed its input's over ([`crate::Lineage::from_source`]), every such
-/// pair that is not structure is a landing, unread: each image is on
-/// its cell's carrier and holds its old interior, and the record was
-/// read where it was minted. Otherwise the pairs are the ones whose
+/// pair that is not structure is a landing, unread but for a restated
+/// touch (below): each image is on its cell's carrier and holds its old
+/// interior, and the record was read where it was minted. Otherwise the pairs are the ones whose
 /// interiors meet, read by the census's own record confirm at `band`
 /// through `region`: two minted edges by its one reading of the pair
 /// ([`crate::census::RecordConfirm::edges_meet`]), which says whether
@@ -979,6 +1008,20 @@ fn faces_beside(
 /// meeting ([`Landing::minted`]); every other pair by its confirm of a
 /// record of it. The sides hold disjoint keys. A conventional vertex
 /// reads as its closed edge.
+///
+/// **A touch restated on an edge or a face that took in the record's cell**
+/// (a join's edge the vertex it dissolved, a merge's face an edge) is the
+/// one kind a lineage does not place: the point it was read at is inside the
+/// image, but which cell of the image's closure owns the touch is the end
+/// rule's (`crates/geom-brep/README.md` C5), and the image's end can be
+/// within ε of the other cell all the way from it. So such a pair with an
+/// edge in it, of two edges or an edge and a face, is read. Where its
+/// record is stale, the row lands on the pairs that hold the touch
+/// ([`crate::census::RecordConfirm::held_at_an_end`], [`Landing::owned`]).
+/// Where no end holds it, or the reading does not decide, a row whose cells
+/// were held whole lands as the lineage puts it, and the gate, which reads
+/// every record beside the others, answers for it. An edge that a join
+/// lengthens keeps its own touches: the joined edge's ends are no nearer.
 ///
 /// Each pair is read beside the face pairs that `rows` say touch in the
 /// same body ([`faces_beside`]), since an edge that ends a line touch is
@@ -1014,7 +1057,8 @@ fn faces_beside(
 ///
 /// # Errors
 ///
-/// [`CarryRefusal::Unread`] for a pair the confirm cannot read, two
+/// [`CarryRefusal::Unread`] for a pair the confirm cannot read, a
+/// restated touch that an end owns with no cell read to hold it, two
 /// minted edges whose meeting names no one point among them, and for
 /// a removed member with no `removed` body to read it in; for a
 /// row that lands nowhere and is not consumed, [`CarryRefusal::Stale`]
@@ -1092,6 +1136,7 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
                 for &c in images[i].iter().filter(|&&c| c.held_by(body)) {
                     let is_minted = minted[i].contains(&c);
                     let point = matches!(c, Cell::Vertex(_));
+                    let image = c;
                     let c = conventional_edge(body, c);
                     match at.iter_mut().find(|h| h.cell == c) {
                         Some(h) => {
@@ -1100,6 +1145,7 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
                         }
                         None => at.push(Held {
                             cell: c,
+                            image,
                             minted: is_minted,
                             point,
                         }),
@@ -1114,12 +1160,14 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
             }
             for &Held {
                 cell: a,
+                image: a_image,
                 minted: a_minted,
                 point: a_point,
             } in &held[0]
             {
                 for &Held {
                     cell: b,
+                    image: b_image,
                     minted: b_minted,
                     point: b_point,
                 } in &held[1]
@@ -1146,6 +1194,30 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
                     };
                     let both_minted = a_minted && b_minted;
                     let mut meeting = None;
+                    let restated =
+                        !both_minted && (took_in(a_image, cells[0]) || took_in(b_image, cells[1]));
+                    if restated {
+                        let confirm = confirm.get_or_insert_with(|| {
+                            crate::census::RecordConfirm::of(body, band, region)
+                        });
+                        if let Some(held) = confirm
+                            .held_at_an_end(pair, &beside[s])
+                            .map_err(|_| unread_pair())?
+                        {
+                            read = true;
+                            landed |= !held.is_empty();
+                            out.extend(held.into_iter().map(|pair| Landing {
+                                row: k,
+                                side: s,
+                                at: pair.cells(),
+                                pair,
+                                owned: true,
+                                minted: false,
+                                meeting: None,
+                            }));
+                            continue;
+                        }
+                    }
                     if !unread {
                         read = true;
                         let confirm = confirm.get_or_insert_with(|| {
@@ -1187,6 +1259,7 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
                         side: s,
                         at: [a, b],
                         pair,
+                        owned: false,
                         minted: at_a_point && both_minted,
                         meeting,
                     });

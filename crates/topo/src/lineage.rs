@@ -136,7 +136,9 @@ pub enum LineageError {
 /// **One op's lineage** (D1): the [`Fate`] of each input cell it
 /// touched, read through the joins it ended with. A cell no row names
 /// is held by itself. The carry lands a record on held cells unread, relying on each image being on its input
-/// cell's carrier and holding its old interior; an op that writes new
+/// cell's carrier and holding its old interior, except that a point touch
+/// on an edge or a face that took in the record's cell is read, since that
+/// edge's end may own it; an op that writes new
 /// geometry under kept keys hands its input's geometry over
 /// ([`Self::from_source`]), and the carry then reads every image that
 /// does not hold its cell's geometry. Where the result does not hold a

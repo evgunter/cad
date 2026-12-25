@@ -33,7 +33,7 @@ use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Vec3};
 use super::curved::{self, decided_as};
 use super::{CensusSubject, CensusUnsupportedCause, FaceContainment, ValidationError};
 use crate::body::Body;
-use crate::entity::{EdgeKey, EntityId, FaceKey};
+use crate::entity::{EdgeKey, EntityId, FaceKey, VertexKey};
 
 geom_core::decisions! {
     /// Whether two curved faces touch at a point.
@@ -513,6 +513,33 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
         },
         errors,
     )
+}
+
+/// **The end vertex that owns the touch of `edge` and `face`'s carrier**
+/// (C5's end rule): the end the crossing reading puts the pose's one touch
+/// at, by its chord or by a run on the surface. `None` where the touch is
+/// strictly inside the edge, or the two do not touch, or the reading
+/// refuses. The run is read on the carrier, with no reading of the face's
+/// trim: which cell of `face` holds the end is the caller's to ask.
+pub(super) fn touch_end<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    face: FaceKey,
+    band: Band,
+) -> Option<VertexKey> {
+    use geom_brep::curve_face::{Pose, cross};
+    use geom_brep::curve_pair::SpanEnd;
+    let span = curved::edge_span(body, edge, band)?;
+    let surface = body.face(face)?.surface().ok()?;
+    let found = cross(&span.span(), surface, band).ok()?;
+    let Pose::Tangent(_) = found.pose else {
+        return None;
+    };
+    let (start, stop) = crate::query::edge_ends(body, edge);
+    found.meetings.first()?.on_span.end().map(|end| match end {
+        SpanEnd::Start => start,
+        SpanEnd::Stop => stop,
+    })
 }
 
 /// **One edge–face record read off a tangency decision** (C7): `wall`, a

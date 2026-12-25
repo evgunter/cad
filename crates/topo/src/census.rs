@@ -15735,6 +15735,95 @@ impl<'b, T: crate::props::AtRestPolicy> RecordConfirm<'b, T> {
         read_of(errors)
     }
 
+    /// **The pairs that hold the touch of `pair`, two edges or an edge and
+    /// a face that an op restated a record on, where that record reads
+    /// stale** (C5's end rule). A
+    /// touch that an end of the edge owns is the end vertex's with the cell
+    /// of the other's closure the end stands on. Where the end stands on
+    /// none of them, the run from the touch to it passes over the face's
+    /// boundary, and the touch is the edge's with the boundary's cells that
+    /// it meets. Every pair answered is one a record of is confirmed.
+    ///
+    /// `None` where the record is `pair`'s to hold, as far as the ends say:
+    /// it is confirmed, its reading does not decide, or it is stale and no
+    /// end owns the touch. `Some` of no pair where an end owns it and no
+    /// record of these cells is confirmed. Two edges have one touch at
+    /// either's end, and each end within the band of the other edge is
+    /// answered, the owner among them.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::meets`], where no pair is confirmed and one is not read.
+    pub(crate) fn held_at_an_end(
+        &self,
+        pair: crate::Contact,
+        faces: &TouchingFaces,
+    ) -> Result<Option<Vec<crate::Contact>>, ValidationError> {
+        use crate::Cell;
+        let confirmed = |pairs: Vec<(Cell, Cell)>| {
+            let mut met: Vec<crate::Contact> = Vec::new();
+            let mut unread = None;
+            for (x, y) in pairs {
+                let Ok(pair) = crate::Contact::new(self.body, x, y) else {
+                    continue;
+                };
+                match self.meets(pair, faces) {
+                    Ok(true) if !met.contains(&pair) => met.push(pair),
+                    Ok(_) => {}
+                    Err(e) => unread = unread.or(Some(e)),
+                }
+            }
+            match unread {
+                Some(e) if met.is_empty() => Err(e),
+                _ => Ok(met),
+            }
+        };
+        let ends = |e: EdgeKey| {
+            let (start, stop) = crate::query::edge_ends(self.body, e);
+            [start, stop].map(Cell::Vertex)
+        };
+        let cells = pair.cells();
+        if !cells.iter().any(|c| matches!(c, Cell::Edge(_)))
+            || cells.iter().any(|c| matches!(c, Cell::Vertex(_)))
+            || self.meets(pair, faces) != Ok(false)
+        {
+            return Ok(None);
+        }
+        match cells {
+            [Cell::Edge(edge), Cell::Face(face)] | [Cell::Face(face), Cell::Edge(edge)] => {
+                let Some(end) = point::touch_end(self.body, edge, face, self.band) else {
+                    return Ok(None);
+                };
+                let boundary = self.body.proven_face(face).edges();
+                let boundary: Vec<Cell> = boundary
+                    .into_iter()
+                    .map(|member| Cell::Edge(member.edge))
+                    .chain(face_vertices(self.body, face).into_iter().map(Cell::Vertex))
+                    .collect();
+                let on = |x: Cell| boundary.iter().map(move |&y| (x, y));
+                let mut at_end = vec![(Cell::Vertex(end), Cell::Face(face))];
+                at_end.extend(on(Cell::Vertex(end)));
+                let met = confirmed(at_end)?;
+                if met.is_empty() {
+                    confirmed(on(Cell::Edge(edge)).collect()).map(Some)
+                } else {
+                    Ok(Some(met))
+                }
+            }
+            [Cell::Edge(a), Cell::Edge(b)] => {
+                let mut pairs = Vec::new();
+                for x in ends(a) {
+                    pairs.push((x, Cell::Edge(b)));
+                    pairs.extend(ends(b).map(|y| (x, y)));
+                }
+                pairs.extend(ends(b).map(|y| (Cell::Edge(a), y)));
+                let met = confirmed(pairs)?;
+                Ok((!met.is_empty()).then_some(met))
+            }
+            _ => Ok(None),
+        }
+    }
+
     /// [`Self::meets`] of `edge` and `face`, for a row that asks it.
     ///
     /// # Errors
