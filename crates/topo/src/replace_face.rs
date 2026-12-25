@@ -8774,7 +8774,9 @@ mod spline_corner {
     /// 9200's delta review, against the plane `z = 0`, a quadratic touching
     /// it, one 10ε below a touch (two real roots the band does not part),
     /// and one 5ε off it along its length. The crossing table reads each in
-    /// the band (`geom_brep::CompositeRead::PastTheBand`): on a derived section it
+    /// the band, the first two between their ends
+    /// (`geom_brep::CompositeRead::PastTheBand`) and the level one at its end
+    /// (`geom_brep::CompositeRead::RootOn`): on a derived section it
     /// contributes no root; elsewhere the corner refuses naming its vertex
     /// (`CornerSection`, so the shell door names its face), and the
     /// refusal reads as a margin question.
@@ -8797,9 +8799,12 @@ mod spline_corner {
                     tol,
                 )
             };
-            let in_band = |d: &geom_core::Indeterminate| {
-                d.predicate == Some(geom_brep::CompositeRead::PastTheBand.erased())
+            let read = if name == "off-5eps" {
+                geom_brep::CompositeRead::RootOn
+            } else {
+                geom_brep::CompositeRead::PastTheBand
             };
+            let in_band = |d: &geom_core::Indeterminate| d.predicate == Some(read.erased());
             assert!(
                 matches!(corner(true), Ok(Err(CornerVerdict::Undecided { source })) if in_band(&source)),
                 "{name}: a derived section passes it over: {:?}",
