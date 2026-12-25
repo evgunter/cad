@@ -221,10 +221,12 @@ pub const SSI_TUBE_RADIUS_MAX: f64 = 1.0 / 8.0;
 /// How many halvings the ladder tries before giving up. The last rung
 /// is `SSI_TUBE_RADIUS_MAX · 2^−(SSI_TUBE_RUNGS−1)` of the extent.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// It is part of the construction, and no factor may reach it
+/// (`docs/DESIGN.md` `[failure]`):
 /// a ladder that spends them gives way to another layout of the tube or a
 /// finer grade at a node, and in the boundary pass to another reading of a
 /// side's stretch (`super::boundary`).
+// work-bound: construction — another layout of the tube, a finer grade or another reading of a side's stretch is taken
 pub const SSI_TUBE_RUNGS: usize = 20;
 
 /// The absolute floor on the tube radius, as a multiple of ε: below
@@ -269,6 +271,7 @@ pub(crate) fn tube_ladder(extent: f64, band: Band) -> impl Iterator<Item = f64> 
 /// refinement they schedule is made inside the certificate, so it is
 /// held as homogeneous enclosures in the ring (C6: [`refined_net`],
 /// `CurveCertData::with_breaks`).
+// work-bound: unspendable — every span is read, and the tube and the hulls turn on how many
 pub const SSI_CERT_SPANS: usize = 32;
 
 /// **How a chart tube's chain is laid over its pcurve's spans**
@@ -1179,11 +1182,13 @@ impl Halved {
 /// same four ci profiles: 94 calls, all deciding on their first hull (89
 /// cleared, 5 on a break's value), the largest costing 4080 parts.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// It is part of the construction, and no factor may reach it
+/// (`docs/DESIGN.md` `[failure]`):
 /// a limb refused on a bound that spent it is refitted on more samples
 /// ([`super::refine`]), and an open branch's cubic is marched in its place
 /// ([`super::ends`]). So the bound picks which carrier is certified, and a
 /// certificate at rest is asked under the same one.
+// work-bound: construction — the carrier is refitted on more samples, or its branch marched in its place
 pub const SSI_HULL_WORK: usize = 4096;
 
 /// The most breaks limb 2's rounds add to its composite in all. A
@@ -1196,10 +1201,12 @@ pub const SSI_HULL_WORK: usize = 4096;
 /// [`SSI_HULL_WORK`]'s figures): this many clear every m = 64 row and
 /// are spent on m = 1024, and on the steepest m = 256 rows at 1e-6.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// It is part of the construction, and no factor may reach it
+/// (`docs/DESIGN.md` `[failure]`):
 /// a limb refused with these spent is refitted, or its branch marched, as
 /// one that spent [`SSI_HULL_WORK`] is, so the number picks which carrier
 /// is certified.
+// work-bound: construction — as `SSI_HULL_WORK`: a refitted carrier or a marched branch
 pub const SSI_HULL_CUTS: usize = 1024;
 
 /// Where a hull limb's subdivision stopped.
@@ -1693,9 +1700,9 @@ pub(crate) fn chart_domain_limb<T: Decide>(
 /// The halvings [`image_escape`] cuts a piece by while its enclosure
 /// leaves the rectangle.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// an escape read past the band refuses the carrier's image, and the branch is
+/// An escape read past the band refuses the carrier's image, and the branch is
 /// refitted on more samples, or marched where the candidate was the Hermite's.
+// work-bound: construction — the branch is refitted on more samples, or marched in the candidate's place
 const ESCAPE_ROUNDS: usize = 16;
 
 /// A piece of an image whose enclosure leaves the rectangle: its
@@ -1880,18 +1887,18 @@ impl SpanRows {
 /// sixteenth of it, so sixteen a box lets every box of a chain be cut
 /// that far, and the bound grows with the chain.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// a rung whose cover spends it is not proved, and the climb goes on to a
+/// A rung whose cover spends it is not proved, and the climb goes on to a
 /// narrower tube, so it picks the tube that a certificate records.
+// work-bound: construction — the climb goes on to a narrower tube, which the certificate records
 const COVER_PER_BOX: usize = 16;
 
 /// The least the cover's work bound is, in boxes halved: a short chain
 /// follows one near-tangent box down as far as a long one does.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// a short chain that spends it leaves its rung unproved, and the climb
+/// A short chain that spends it leaves its rung unproved, and the climb
 /// goes on to a narrower tube, so it picks the tube that a certificate
 /// records.
+// work-bound: construction — the climb goes on to a narrower tube, which the certificate records
 const COVER_FLOOR: usize = 1 << 11;
 
 /// **Why limb 3 stopped halving a rung's cover short of a graph**
@@ -2906,9 +2913,9 @@ fn span_hulls<T: geom_core::CertifiedBounds>(
 /// a few for each of the twenty or so times an end span is halved to
 /// reach a box at the finest band the kernel runs, with room.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// a rung that spends them is not read, and the tube's next rung is the one
+/// A rung that spends them is not read, and the tube's next rung is the one
 /// that a branch then stores.
+// work-bound: construction — the tube's next rung is the one that a branch stores
 const NODE_END_HALVINGS: usize = 128;
 
 /// `span`'s two halves at its parameter's midpoint, the one nearer the
@@ -3259,6 +3266,7 @@ fn probe_tube_chart<'p, T: Decide + Bounds + CertifiedEnclosure>(
 /// choice (C6's `f64` lane): the one-arc proof walks every box's eight
 /// faces, so its cost grows with the count, and a box over several
 /// spans proves the same theorem over a wider region.
+// work-bound: unspendable — no loop: divides a chain into runs, and the boxes that the proof walks turn on it
 pub(crate) const PAIR_TUBE_BOXES: usize = 16;
 
 /// **The two-chart tube's chain**: each box the product of the two
