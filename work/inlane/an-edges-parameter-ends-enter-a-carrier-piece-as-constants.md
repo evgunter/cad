@@ -87,3 +87,7 @@ together, in one change:
 4. a cut less whole turns has the bits of today's `s0 - shift` where the
    period's turns are exact. The interpolated loops' period is 1. Whether
    any view of another period moves a bit is not measured.
+
+**2026-12-25:** SCALAR takes `restated` as a row of its own,
+[a-loops-restated-view-states-its-ends-through-from-computed](../scalar/a-loops-restated-view-states-its-ends-through-from-computed.md).
+The other sites stay here.
