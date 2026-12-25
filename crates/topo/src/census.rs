@@ -15182,8 +15182,8 @@ fn run_in_plane_face<T: geom_brep::ScalarLanes>(
 /// # Errors
 ///
 /// The readings in band: of a cell's end against the plane, on the material's
-/// side, where the face holds the cell, and of whether it does. An edge that
-/// crosses a side within the band beneath the plane refuses so.
+/// side, where the face holds the cell, and of whether it does. (An edge that
+/// crosses a side in band beneath the plane has refused at the cuts.)
 fn dives_in<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     e: &EdgeGeo<T>,

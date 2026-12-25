@@ -1207,9 +1207,9 @@ fn a_record_of_an_edge_that_dives_in_beside_a_side_is_refused() {
 /// in band, or stale. A ridge that ends over the top in band beneath it is
 /// refused in band.
 ///
-/// Red where the depth at which the edge crosses the side isn't asked, or is
-/// asked of a cell that reaches past the place where the edge is decided off
-/// the plane.
+/// Red where the edge is read on past the place where it is decided off the
+/// plane: the middle of what is beneath stands for the ridge that leaves
+/// beneath, and is past the side.
 #[test]
 fn a_record_of_an_edge_in_band_beneath_its_face_is_refused_in_band() {
     use crate::ValidationError as Finding;
