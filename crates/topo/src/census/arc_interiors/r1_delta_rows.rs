@@ -985,3 +985,180 @@ fn r1_the_dropped_checks() {
         println!("T {k} {n}");
     }
 }
+
+
+/// `touch_arc::shares`' four rays over the same poses, each edge running both
+/// ways from the point: its answer as `parts` stands, its answer with the
+/// dropped `inside_first_by` check, and the answer by distances.
+#[test]
+fn r1_shares_without_the_check() {
+    use crate::ray_order::{Leave, Pairs};
+    let get = |name: &str, or: f64| std::env::var(name).map_or(or, |s| s.parse().unwrap());
+    let (n, seed, tight) = (get("R1_N", 3000.0) as usize, get("R1_SEED", 1.0) as u64, get("R1_TIGHT", 3.0));
+    let (e, slack) = (eps(), get("R1_SLACK", 0.95));
+    let mut rng = Rng(0x0DD_BA11 ^ (seed * 7717));
+    let mut table = BTreeMap::<String, usize>::new();
+    let mut shown = 0;
+    let stub = get("R1_STUB", 0.0) > 0.0;
+    // The two poses whose one pair reads `Along` where it parts.
+    let k = e / 1e-9;
+    let known = [
+        (Oval { c: [-1.3839621168373929e-6 * k, -4.7651527260968233e-7 * k], turn: 3.4680496231319164, a: 1.4747535875903548e-6 * k, b: 6.153333953226534e-8 * k }, 3.230777357075664, false,
+         Oval { c: [0.0, -3.0681833229006078e-6 * k], turn: 5.805365563855215, a: 3.0679585732163924e-6 * k, b: 3.0679585732163924e-6 * k }, 2.0467931809635656, false, [2.1326169135782003, 5.5702898545894906]),
+        (Oval { c: [0.0, 9.758568542621657e-6 * k], turn: -2.9454089059933226, a: 9.758568542621657e-6 * k, b: 9.758568542621657e-6 * k }, 1.3752071049214245, true,
+         Oval { c: [-3.656404008937317e-6 * k, 7.872315313476677e-7 * k], turn: -0.20959609644054258, a: 3.7601932756641952e-6 * k, b: 8.314154649749722e-8 * k }, -0.0879145094763721, true, [5.82254745091887, 1.8483390660159407]),
+    ];
+    for nth in 0..n {
+        let mut placed = |rng: &mut Rng, up: f64| {
+            let a = if rng.f() < 0.6 { rng.log(tight * e, 1e5 * e) } else { rng.log(1e3 * e, 1.0) };
+            let bare = match rng.of(5) {
+                0 | 1 => Oval { c: [0.0; 2], turn: 0.0, a, b: a },
+                _ => Oval { c: [0.0; 2], turn: 0.0, a, b: a * rng.log(0.02, 0.98) },
+            };
+            let t = if rng.f() < 0.4 { [0.0, PI][rng.of(2)] + 0.3 * (2.0 * rng.f() - 1.0) } else { 2.0 * PI * rng.f() };
+            let (c, d) = (bare.curve(), bare.curve().deriv(t));
+            let back = rng.f() < 0.5;
+            let turn = if back { PI } else { 0.0 } - d.y.atan2(d.x);
+            let p = c.eval(t);
+            let (s, k) = turn.sin_cos();
+            (Oval { c: [-(p.x * k - p.y * s), up - (p.x * s + p.y * k)], turn, ..bare }, t, !back)
+        };
+        let up = e * (2.0 * rng.f() - 1.0);
+        let ((one, ta, fa), (two, tb, _)) = (placed(&mut rng, 0.0), placed(&mut rng, up));
+        let (ca, cb) = (one.curve(), two.curve());
+        // The point: some way along the first where the two are in the zero.
+        let kink = one.b.powi(2) / one.a;
+        let reach = (4.0 * e * kink.min(two.b.powi(2) / two.a)).sqrt() / ca.deriv(ta).norm();
+        let s0 = ta + reach * 3.0 * (2.0 * rng.f() - 1.0);
+        let q = ca.eval(s0);
+        let (gap0, t0) = two.left(q);
+        if gap0.abs() > slack * e || (cb.eval(t0) - q).norm() > 1.1 * slack * e {
+            continue;
+        }
+        let t0 = tb + wrap(t0 - tb);
+        // Leaving `q` within a right angle of one another.
+        let wb_same = ca.deriv(s0).dot(cb.deriv(t0)) > 0.0;
+        let ways = [fa, if wb_same { fa } else { !fa }];
+        // Out along each, where it stands thirty bands off and then comes back.
+        let stop = |rng: &mut Rng, c: &Curve3<f64>, other: Oval, from: f64, ahead: bool| {
+            let sign = if ahead { 1.0 } else { -1.0 };
+            let (mut out, mut last) = (None::<f64>, 0.0);
+            let back = rng.f() < 0.7;
+            let top = 1.9 * PI;
+            if back {
+                for i in 1..=1500 {
+                    let u = top * (f64::from(i) / 1500.0).powi(2);
+                    let off = other.left(c.eval(from + sign * u)).0;
+                    if out.is_none() && off.abs() > 30.0 * e {
+                        out = Some(off.signum());
+                    }
+                    if out.is_some_and(|s| s != off.signum()) {
+                        let (mut lo, mut hi) = (last, u);
+                        for _ in 0..70 {
+                            let m = 0.5 * (lo + hi);
+                            if Some(other.left(c.eval(from + sign * m)).0.signum()) == out { lo = m } else { hi = m }
+                        }
+                        return (lo, true);
+                    }
+                    last = u;
+                }
+            }
+            (rng.log(1e-3, 1.0).min(top), false)
+        };
+        let fb = ways[1];
+        let mut ra = [stop(&mut rng, &ca, two, s0, false).0, stop(&mut rng, &ca, two, s0, true).0];
+        let mut rb = [stop(&mut rng, &cb, one, t0, false).0, stop(&mut rng, &cb, one, t0, true).0];
+        if stub {
+            // One way out of the point both edges stop short.
+            let side = rng.f() < 0.5;
+            for (r, o, w) in [(&mut ra, one, if side { fa } else { !fa }), (&mut rb, two, if side { fb } else { !fb })] {
+                r[usize::from(w)] = rng.log(0.02, 4.0) * e / o.curve().deriv(if o.a == one.a { s0 } else { t0 }).norm();
+            }
+        }
+        let (mut one, mut two, mut s0, mut t0, mut fa, mut fb) = (one, two, s0, t0, fa, fb);
+        if get("R1_KNOWN", 0.0) > 0.0 {
+            let (o, s, f, w, t, g, runs) = known[nth % 2];
+            (one, s0, fa, two, t0, fb) = (o, s, f, w, t, g);
+            let away = |rng: &mut Rng, o: Oval, at: f64| rng.log(0.02, 4.0) * e / o.curve().deriv(at).norm();
+            ra[usize::from(fa)] = runs[0];
+            rb[usize::from(fb)] = runs[1];
+            ra[usize::from(!fa)] = away(&mut rng, one, s0);
+            rb[usize::from(!fb)] = away(&mut rng, two, t0);
+        }
+        let (ca, cb) = (one.curve(), two.curve());
+        if ra[0] + ra[1] > 1.98 * PI || rb[0] + rb[1] > 1.98 * PI { continue; }
+        let course = |curve: &Curve3<f64>, at: f64, r: [f64; 2]| touch_arc::Course { curve: curve.clone(), span: (at - r[0], at + r[1]), at, stops: true };
+        let (a, b) = (course(&ca, s0, ra), course(&cb, t0, rb));
+        let touch_arc::About::Touch(parting) = touch_arc::about(&a, &b, band()) else { continue };
+        if parting.alike() != (fa == fb) { continue; }
+        let on_a = parting.inside_first_by(a.at, a.curve.period()) > 0.0;
+        let on_b = parting.swapped().inside_first_by(b.at, b.curve.period()) > 0.0;
+        let ahead = |r: f64, w: bool| if w { r } else { -r };
+        let truth = |w: [bool; 2]| -> Option<Leave> {
+            let (ra, rb) = (ra[usize::from(w[0])], rb[usize::from(w[1])]);
+            let (mut la, mut lb) = (0.0, 0.0);
+            for i in 1..=400 {
+                let f = f64::from(i) / 400.0;
+                la += ca.deriv(s0 + ahead(ra * f, w[0])).norm() * ra / 400.0;
+                lb += cb.deriv(t0 + ahead(rb * f, w[1])).norm() * rb / 400.0;
+            }
+            let (mut u, mut run, mut most) = (0.0, 0.0, 0.0f64);
+            while run < la.min(lb) {
+                let du = (0.02 * u).max(0.05 * e / one.a).min(0.01);
+                run += ca.deriv(s0 + ahead(u, w[0])).norm() * du;
+                u += du;
+                let by = -two.left(ca.eval(s0 + ahead(u.min(ra), w[0]))).0 * if w[1] { 1.0 } else { -1.0 };
+                most = most.max(by.abs());
+                if by.abs() > 10.5 * e {
+                    return Some(Leave::Beside(if by > 0.0 { NonzeroSign::Positive } else { NonzeroSign::Negative }));
+                }
+            }
+            (most < 0.9 * e).then_some(Leave::Along)
+        };
+        // Whether the dropped check would have refused this pair.
+        let refused = |w: [bool; 2]| {
+            let of = [(parting, &a, on_a, w[0]), (parting.swapped(), &b, on_b, w[1])];
+            of.into_iter().any(|(p, on, inside, w)| {
+                let period = on.curve.period().unwrap();
+                let run = |to: f64| if w { period.run_from(on.at, to) } else { period.run_from(to, on.at) };
+                let out = run(if w { p.ends[1].0 } else { p.ends[0].0 });
+                let len = run(if w { on.span.1 } else { on.span.0 });
+                len <= out && !inside
+            })
+        };
+        let slow = touch_arc::bend_slowly(&a, &b, band());
+        for from in [[true, true], [true, false]] {
+            let ways = [from[0], !from[0], from[1], !from[1]];
+            let share = |leave: &dyn Fn([bool; 2]) -> Leave| {
+                Pairs::<4>::of(|i, j| match (i, j) {
+                    (0, 1) | (2, 3) => Leave::Round(None),
+                    _ if (ways[i] == ways[j]) == parting.alike() => leave([ways[i], ways[j]]),
+                    _ => Leave::Round(None),
+                })
+                .corners_share()
+            };
+            let z = Vec3::new(0.0, 0.0, 1.0);
+            let new = |w: [bool; 2]| touch_arc::beside(&parting, [&a, &b], w, z, band()).unwrap_or(Leave::Unread);
+            let now = share(&new);
+            let old = share(&|w| if refused(w) { Leave::Unread } else { new(w) });
+            let gap = std::cell::Cell::new(false);
+            let want = share(&|w| truth(w).unwrap_or_else(|| { gap.set(true); Leave::Unread }));
+            let grade = |got: Option<bool>| match (got, want) {
+                (None, _) => "unread",
+                _ if gap.get() || want.is_none() => "unscored",
+                (g, w) if g == w => "right",
+                _ => "WRONG",
+            };
+            let key = format!("{} {} now {} with the check {}", if slow { "slow " } else { "tight" }, if on_a && on_b { "in on both" } else { "IN ON ONE " }, grade(now), grade(old));
+            if grade(now) == "WRONG" && grade(old) != "WRONG" && shown < 3 {
+                shown += 1;
+                let least = [one, two].map(|o| o.b.min(o.a).powi(2) / o.a.max(o.b) / e);
+                println!("CAUGHT {key} got {now:?} want {want:?} from {from:?} least radii {least:.2?} eps\n   {one:?} at {s0} runs {ra:?}\n   {two:?} at {t0} runs {rb:?}\n   ends {:?}", parting.ends);
+            }
+            *table.entry(key).or_default() += 1;
+        }
+    }
+    for (k, n) in table {
+        println!("S {k} {n}");
+    }
+}
