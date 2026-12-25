@@ -31,6 +31,7 @@
 test_utils::gated_to![
     "crates/topo/src/census.rs",
     "crates/topo/src/census/curved.rs",
+    "crates/geom-brep/src/curve_face/carrier_distance.rs",
     "crates/geom-brep/src/curve_pair.rs",
     "crates/geom-brep/src/curve_pair/pose.rs",
     "crates/geom-brep/src/curve_pair/span.rs",
@@ -253,9 +254,9 @@ fn falsify(label: &str, count: usize, wrong: bool, mut pair: impl FnMut(&mut Rng
 }
 
 /// **Two segments crossing strictly inside both spans never read
-/// apart**, to the chain; to the table, where no end rests within the zero
-/// of the other line. An end that does takes the crossing with it: the two
-/// are one meeting, and it is the end's (C5).
+/// apart**, where no end rests within the zero of the other line. An end that
+/// does takes the crossing with it: the two are one meeting, and it is the
+/// end's (C5).
 #[test]
 fn crossings_strictly_inside_both_spans_never_read_apart() {
     falsify("census_segment_crossings", 500, false, |r, eps| {
@@ -281,15 +282,13 @@ fn crossings_strictly_inside_both_spans_never_read_apart() {
             .map(|([from, to], len)| from.min(to) * len * phi.sin())
             .into_iter()
             .fold(f64::INFINITY, f64::min);
-        let readers = if off > 2.0 * eps {
-            BOTH
-        } else {
-            &[Reader::Chain]
-        };
+        if off <= 2.0 * eps {
+            return Built::Dropped;
+        }
         Built::Pair(
             ea,
             eb,
-            readers,
+            BOTH,
             format!("φ {phi:e} la {la:e} lb {lb:e} sa {sa:e} sb {sb:e}"),
         )
     });
@@ -358,6 +357,263 @@ fn crossings_past_an_end_never_read_as_meeting() {
             format!("φ {phi:e} o {o:e} la {la:e} lb {lb:e} sb {sb:e}"),
         )
     });
+}
+
+/// What a reader says of two segments' interiors.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Said {
+    Cross,
+    Run,
+    Apart,
+    Undecided,
+}
+
+/// [`meets`], a crossing told from a run.
+fn says<T: geom::StoresFoot>(
+    reader: Reader,
+    (a0, a1): (V, V),
+    (b0, b1): (V, V),
+    band: Band,
+) -> Said {
+    let p = |v: V| Point3::new(v[0], v[1], v[2]).map(T::from_f64);
+    let (a, b) = (segment((p(a0), p(a1))), segment((p(b0), p(b1))));
+    let mut errors = Vec::new();
+    let run = match reader {
+        Reader::Chain => ee_meeting(&a, &b, band, &mut errors)
+            .map(|met| met.map(|met| matches!(met, Meeting::Overlap(..)))),
+        Reader::Table => curved::segments_meeting(&Body::new(), &a, &b, band, &mut errors)
+            .map(|met| met.map(|met| met.overlap)),
+    };
+    match run {
+        Some(Some(false)) => Said::Cross,
+        Some(Some(true)) => Said::Run,
+        Some(None) => Said::Apart,
+        None => Said::Undecided,
+    }
+}
+
+/// The chain at `f64` and at [`Interval`], and the table at each.
+fn four_say(a: (V, V), b: (V, V), band: Band) -> [Said; 4] {
+    [
+        says::<f64>(Reader::Chain, a, b, band),
+        says::<Interval>(Reader::Chain, a, b, band),
+        says::<f64>(Reader::Table, a, b, band),
+        says::<Interval>(Reader::Table, a, b, band),
+    ]
+}
+
+/// **Where two segments stand, in exact arithmetic**: how far each end lies
+/// from the other segment, how far apart the two pass, both in metres, and
+/// whether their lines come closest inside both.
+struct Stands {
+    ends: [f64; 4],
+    apart: f64,
+    inside: bool,
+}
+
+impl Stands {
+    fn of(a: (V, V), b: (V, V)) -> Self {
+        let zero = BigInt::from(0);
+        let len = |sq: &BigInt, d: &BigInt| ratio(sq, &(d << 2148)).sqrt();
+        let off = |p: V, (q0, q1): (V, V)| {
+            let (d, e) = (big_sub(q1, q0), big_sub(p, q0));
+            let (along, dd) = (big_dot(&e, &d), big_dot(&d, &d));
+            if along <= zero {
+                len(&big_dot(&e, &e), &BigInt::from(1))
+            } else if along >= dd {
+                let e = big_sub(p, q1);
+                len(&big_dot(&e, &e), &BigInt::from(1))
+            } else {
+                let c = big_cross(&e, &d);
+                len(&big_dot(&c, &c), &dd)
+            }
+        };
+        let ends = [off(a.0, b), off(a.1, b), off(b.0, a), off(b.1, a)];
+        let exact = Exact::of(a, b);
+        let inside = exact.nn > zero && exact.fractions().iter().flatten().all(|&t| t > 0.0);
+        let least = ends.into_iter().fold(f64::INFINITY, f64::min);
+        Self {
+            ends,
+            apart: if inside {
+                least.min(exact.gap())
+            } else {
+                least
+            },
+            inside,
+        }
+    }
+
+    fn nearest_end(&self) -> f64 {
+        self.ends.into_iter().fold(f64::INFINITY, f64::min)
+    }
+
+    /// Why `read` is wrong of these two segments, or not: a crossing with an
+    /// end within `ε` of the other segment, whose touch it is, or of two that
+    /// pass past `ε`; none where they cross with every end past `Kε`; or a
+    /// run with no two ends to bound it. `slack` is how near an edge of the
+    /// band a distance settles nothing.
+    fn refutes(&self, read: &Said, eps: f64, slack: f64) -> Option<&'static str> {
+        let near = self.nearest_end();
+        match read {
+            Said::Cross if near < eps - slack => Some("a crossing at an end"),
+            Said::Cross if !self.inside || self.apart > eps + slack => {
+                Some("a crossing of two apart")
+            }
+            Said::Apart if self.inside && self.apart < eps - slack && near > K * eps + slack => {
+                Some("no crossing where they cross")
+            }
+            Said::Run if self.ends.iter().filter(|&&d| d < eps + slack).count() < 2 => {
+                Some("a run with no two ends to bound it")
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether a distance between the two is in the band's gap or beside it,
+    /// so that an undecided reading of them says something.
+    fn in_the_gap(&self, eps: f64) -> bool {
+        self.ends
+            .into_iter()
+            .chain([self.apart])
+            .any(|d| d > 0.99 * eps && d < 1.5 * K * eps)
+    }
+}
+
+/// One pair as [`the_ends_places_decide_a_crossing_across_the_box`] draws it:
+/// `b` starts a drawn share along it off `a`, square to both or in their
+/// plane, at an angle down to three bands over the shorter length, every end
+/// rounded where it lies, up to `far` out.
+fn a_pair_far_out(r: &mut Rng, eps: f64, far: f64) -> ((V, V), (V, V)) {
+    let x = [0, 1, 2].map(|_| r.range(-far, far));
+    let a = unit(r);
+    let la = r.log_uniform(1e-3, 1.0);
+    let lb = r.log_uniform(1e-3, 1.0);
+    let phi = r.log_uniform(3.0 * K * eps / la.min(lb), 1.0);
+    let b = turned(r, a, phi);
+    let up = cross(a, b).map(|v| v / phi.sin());
+    let sb = r.range(0.0, 1.0) * lb;
+    // `a`'s start against `b`'s line: on it, about the band, or anywhere.
+    let sa = match (r.unit() * 4.0) as u32 {
+        0 => 0.0,
+        1 => r.range(-3.0, 3.0) * K * eps / phi.sin(),
+        2 => r.range(-3.0, 3.0) * K * eps,
+        _ => r.range(-0.5, 1.5) * la,
+    };
+    let g = if r.unit() < 0.7 {
+        0.0
+    } else {
+        r.log_uniform(1e-2, 1e2) * eps
+    };
+    let xb = add(x, up, g);
+    (
+        (add(x, a, -sa), add(x, a, la - sa)),
+        (add(xb, b, -sb), add(xb, b, lb - sb)),
+    )
+}
+
+/// Whether the closed form's place says that the two cross: every reach past
+/// `Kε`, and the gap in the zero, off [`ee_lines_closest`]'s enclosures.
+fn place_says(a: (V, V), b: (V, V), eps: f64) -> bool {
+    let p = |v: V| Point3::new(v[0], v[1], v[2]);
+    let seg = |(from, to): (V, V)| segment((p(from), p(to)));
+    let read = ee_lines_closest(&seg(a), &seg(b));
+    let inside = read.reach.iter().flatten().all(|&[lo, _]| lo > K * eps);
+    inside && read.gap[1] <= eps
+}
+
+/// **Whether two edges cross is decided from their ends' places, wherever
+/// they stand and however small their angle.** Pairs up to 900 m out and down
+/// to three bands of tilt over the shorter one, touching at an end, near one,
+/// or neither, against the distances of the stored ends in exact arithmetic
+/// ([`Stands`]). Neither reader calls a touch a crossing, nor misses one, at
+/// either scalar; and the chain leaves a pair undecided only where a distance
+/// between the two is in the band.
+#[test]
+fn the_ends_places_decide_a_crossing_across_the_box() {
+    let label = "census_segment_places";
+    let mut r = test_utils::fuzz::start(label);
+    let mut bad = Vec::new();
+    for (eps, far) in [
+        (1e-6, 900.0),
+        (1e-9, 30.0),
+        (1e-9, 900.0),
+        (1e-12, 1.0),
+        (1e-12, 30.0),
+        (1e-12, 900.0),
+    ] {
+        let band = Band::new(eps, K * eps).unwrap();
+        // The rounding of a point read off a carrier `far` out.
+        let slack = 1e-2 * eps + 8.0 * f64::EPSILON * far;
+        // Per reader and scalar: crossings, runs, none, undecided.
+        let mut said = [[0usize; 4]; 4];
+        for _ in 0..test_utils::fuzz::scaled(150) {
+            let (ea, eb) = a_pair_far_out(&mut r, eps, far);
+            let stands = Stands::of(ea, eb);
+            for (p, q) in [(ea, eb), (eb, ea)] {
+                for (k, read) in four_say(p, q, band).into_iter().enumerate() {
+                    said[k][read as usize] += 1;
+                    let idle = k < 2 && read == Said::Undecided && !stands.in_the_gap(eps);
+                    let why = stands
+                        .refutes(&read, eps, slack)
+                        .or(idle.then_some("undecided with nothing in the band"));
+                    if let Some(why) = why {
+                        bad.push(format!("{k} ε {eps:e} far {far}: {why}: a {p:?}, b {q:?}"));
+                    }
+                }
+            }
+        }
+        println!(
+            "[fuzz] {label} at ε {eps:e}, {far} m out: [cross, run, none, undecided] by the \
+             chain at f64 and Interval, and the table: {said:?}"
+        );
+        for chain in &said[..2] {
+            let [cross, _, none, undecided] = *chain;
+            assert!(
+                cross > 0 && none > 0 && undecided < cross + none,
+                "{label} at ε {eps:e}, {far} m out: too few settled: {said:?}"
+            );
+        }
+    }
+    assert!(
+        bad.is_empty(),
+        "{label}: {} wrong; {}:\n{}",
+        bad.len(),
+        test_utils::fuzz::replay(),
+        bad[..bad.len().min(8)].join("\n")
+    );
+}
+
+/// **A T contact is no crossing**: `a` starts on `b`'s interior, to its
+/// coordinates' rounding, which over the sine of their angle puts the lines'
+/// closest point past `Kε` inside `a`. By [`ee_lines_closest`] in the first
+/// five, asserted, and by the table's candidate in the others. Red where the
+/// place of the closest point answers, and at the others where the run from
+/// it to the end is read on a plane through both lines.
+#[test]
+fn a_t_contact_at_a_small_angle_is_no_crossing() {
+    #[rustfmt::skip]
+    let pairs: [(f64, (V, V), (V, V)); 7] = [
+        (1e-9, ([503.87739484656026, -658.5847163455471, 743.7376405381068], [503.31210238371966, -659.0453430677045, 743.3475265873207]), ([504.1684239279191, -658.347571873152, 743.9384826824482], [503.8043016522087, -658.6442761906637, 743.6871981774266])),
+        (1e-9, ([581.6650681761931, 655.5905459352433, 459.84864145567764], [581.7727207508267, 656.112203148739, 459.4885914772115]), ([581.6551591674107, 655.5425303951631, 459.88178205808634], [581.6726243188109, 655.6271603208683, 459.8233699957627])),
+        (1e-12, ([0.9384660867529598, 0.8583265678575037, 0.7627570708659155], [0.9367466918686981, 0.859087119092452, 0.7620379190738504]), ([0.9391270586274053, 0.8580341943706422, 0.7630335287574317], [0.9369656616602854, 0.8589902640495507, 0.7621295035313044])),
+        (1e-12, ([50.79653221341053, -51.28663446475872, 89.85538698969565], [50.82262619496438, -51.266375092905946, 89.86825101134217]), ([50.79542659387614, -51.28749284382987, 89.85484190425343], [50.79763018413882, -51.285782024055045, 89.8559283041726])),
+        (1e-12, ([-750.0802423532859, 867.4925420673285, 458.59018844539463], [-750.4460774655633, 867.4416220406558, 458.1023575771398]), ([-750.0645406252765, 867.4947288339532, 458.6111289187191], [-750.0910008219596, 867.4910437443277, 458.5758405069933])),
+        (1e-12, ([-0.09967849437455624, -0.6342883415717596, 0.40891919485891765], [-0.12829037106237706, -0.6439432571384256, 0.39900179859899876]), ([-0.08990795455761214, -0.6309913282911912, 0.412305841421294], [-0.10279082512490736, -0.63533857994238, 0.407840404491739])),
+        (1e-12, ([-0.9878331027553754, 0.6974973155081073, -0.23272243709604276], [-0.9905902650328327, 0.6958052716965684, -0.2312241955731448]), ([-0.9853260970852921, 0.699035840723172, -0.23408474361297796], [-0.9917589797033014, 0.6950880426661259, -0.23058911613284463])),
+    ];
+    for (i, (eps, a, b)) in pairs.into_iter().enumerate() {
+        let band = Band::new(eps, K * eps).unwrap();
+        let stands = Stands::of(a, b);
+        assert!(stands.nearest_end() < 0.7 * eps, "pair {i}: an end touches");
+        if i < 5 {
+            assert!(place_says(a, b, eps), "pair {i}: the place says a crossing");
+        }
+        for (p, q) in [(a, b), (b, a)] {
+            let [chain, chain_boxed, table, table_boxed] = four_say(p, q, band);
+            assert_eq!([chain, chain_boxed, table], [Said::Apart; 3], "pair {i}");
+            assert_ne!(table_boxed, Said::Cross, "pair {i}");
+        }
+    }
 }
 
 /// **The closed form's enclosures hold the real values**: for two
@@ -516,54 +772,41 @@ fn each_readings_error_stays_inside_its_charge_far_from_the_unit_box() {
     }
 }
 
-/// **A reach whose enclosure straddles the band is never read as
-/// interior**: two nearly parallel segments
-/// whose lines cross `2Kε` before `a`'s start, `b`'s far end beside
-/// `a`'s far end (so the gap's enclosure is tight and reads Zero),
-/// while `a`'s start stands half a metre from both of `b`'s ends (so
-/// its reach's enclosure straddles the band). The crossing is outside
-/// `a`'s span: a definite yes is wrong; an escalation is right.
+/// **An end within the zero of the other's line takes the crossing**, on
+/// whichever side of it the lines cross and however far along: two segments
+/// at a small angle whose lines cross `2Kε` before `a`'s start, or `2Kε`
+/// inside it, each a place along `a` that the start's own cannot tell from
+/// the start. Red where the place is what answers.
 #[test]
-fn a_span_straddle_past_an_end_is_never_a_crossing() {
+fn a_crossing_beside_an_end_in_the_zero_is_the_ends() {
     let eps = 1e-12;
     let band = Band::new(eps, K * eps).unwrap();
     let x = [0.3, 0.2, 0.1];
     let a = [1.0, 0.0, 0.0];
     for phi in [1e-5, 2e-5, 4e-5] {
-        let b = [phi.cos(), phi.sin(), 0.0];
-        let o = 2.0 * K * eps;
-        let ea = (add(x, a, o), add(x, a, o + 1.0));
-        let eb = (add(x, b, -0.5), add(x, b, o + 1.0));
-        let exact = Exact::of(ea, eb);
-        assert!(
-            exact.fractions()[0][0] < 0.0,
-            "φ {phi:e}: the crossing is before a's start"
-        );
-        for (p, q) in [(ea, eb), (eb, ea)] {
-            let f = meets::<f64>(Reader::Chain, p, q, band);
-            let iv = meets::<Interval>(Reader::Chain, p, q, band);
-            assert_ne!(
-                f,
-                Some(true),
-                "φ {phi:e}: f64 read a crossing past a's start"
-            );
-            assert_ne!(
-                iv,
-                Some(true),
-                "φ {phi:e}: Interval read a crossing past a's start"
-            );
+        for o in [2.0 * K * eps, -2.0 * K * eps] {
+            let b = [phi.cos(), phi.sin(), 0.0];
+            let ea = (add(x, a, o), add(x, a, o + 1.0));
+            let eb = (add(x, b, -0.5), add(x, b, o + 1.0));
+            let inside = Exact::of(ea, eb).fractions()[0][0] > 0.0;
+            assert_eq!(inside, o < 0.0, "φ {phi:e} o {o:e}: which side it crosses");
+            for (p, q) in [(ea, eb), (eb, ea)] {
+                let read = (
+                    meets::<f64>(Reader::Chain, p, q, band),
+                    meets::<Interval>(Reader::Chain, p, q, band),
+                );
+                assert_eq!(read, (Some(false), Some(false)), "φ {phi:e} o {o:e}");
+            }
         }
     }
 }
 
 /// **A crossing beside two near ends is decided from them**: two
 /// segments at φ crossing `t` before both their ends, `a` starting a
-/// metre back and `b` a centimetre back. Read from either start, or
-/// from `a`'s start to `b`'s end, the gap carries about
-/// `rounding_charge(1 m)/sin φ`, over ε = 1e-12 and under `Kε` at every
-/// φ here (8.9e-12 to 1.8e-12), so it escalates; read from the ends,
-/// `t·φ` apart, it carries next to nothing. Only the intersection of
-/// every reading decides it.
+/// metre back and `b` a centimetre back. Each near end stands `t·φ` off the
+/// other's line, twenty bands at the least φ here. The place of the crossing,
+/// read off the far starts, carries a rounding over `sin φ` that the band
+/// does not hold at every φ. Red where it is what answers.
 #[test]
 fn a_crossing_beside_two_near_ends_is_decided_from_them() {
     let eps = 1e-12;
@@ -604,14 +847,13 @@ fn a_crossing_beside_two_near_ends_is_decided_from_them() {
     );
 }
 
-/// **Lines apart by a gap their enclosure straddles never read as
-/// meeting**: two nearly parallel segments crossing in plan inside
-/// both spans, their lines `2Kε` apart, every end at least half a metre
-/// from every other. Each reading of the gap carries over `2Kε` of
-/// charge, so `lo` reads Zero and `hi` Positive: the gap straddles, and
-/// the pair escalates. A Zero there is a crossing that is not there.
+/// **Lines two bands apart are read apart at a small angle**: two nearly
+/// parallel segments crossing in plan inside both spans, their lines `2Kε`
+/// apart, every end at least half a metre from every other. Red where the
+/// gap is read as a quotient by the angle's sine, whose rounding is over
+/// `2Kε` here.
 #[test]
-fn a_gap_straddle_on_lines_apart_escalates() {
+fn lines_two_bands_apart_are_read_apart_at_a_small_angle() {
     let eps = 1e-12;
     let band = Band::new(eps, K * eps).unwrap();
     let x = [0.3, 0.2, 0.1];
@@ -638,8 +880,8 @@ fn a_gap_straddle_on_lines_apart_escalates() {
             );
             assert_eq!(
                 (f, iv),
-                (None, None),
-                "φ {phi:e}: the gap's straddle escalates at both scalars"
+                (Some(false), Some(false)),
+                "φ {phi:e}: apart at both scalars"
             );
         }
     }

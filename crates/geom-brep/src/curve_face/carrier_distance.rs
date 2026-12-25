@@ -1016,15 +1016,24 @@ pub fn departure_from_curve<N: geom_core::Names, T: crate::ScalarLanes>(
 /// `other`** (a line or a circle):
 /// the end rule's run for two curves (`curve_pair::meet`).
 ///
-/// A point's distance from a curve has no bounded second derivative at
-/// the curve, so it is read as two distances that have one: from a plane
-/// `P` holding `other` and the run, and, within `P`, from `other`'s
-/// extrusion square to `P` (a plane through a line, the cylinder over a
-/// circle, whose reach is its radius). A point within `ζ/√2` of each lies
-/// within `ζ` of the curve, so each is certified ([`run_on_plane`],
+/// **Of two lines the run is read at its two ends** (`EndRunRead::Run`), a
+/// line's distance from a line being convex. The root's offset is the end's
+/// and the run's length by the directions' turn. So a root placed over a
+/// small angle, off by a vertex's rounding over the angle's sine, is off the
+/// other line by that rounding alone, and no plane is named through two
+/// directions whose cross vanishes with the angle. Two so near parallel
+/// that the turn is within the zero (`EndRunRead::Plane`) are not certified:
+/// whether they run together is the pose's.
+///
+/// Off any other pair, a point's distance from a curve has no bounded second
+/// derivative at the curve, so it is read as two distances that have one:
+/// from a plane `P` holding `other` and the run, and, within `P`, from
+/// `other`'s extrusion square to `P` (a plane through a line, the cylinder
+/// over a circle, whose reach is its radius). A point within `ζ/√2` of each
+/// lies within `ζ` of the curve, so each is certified ([`run_on_plane`],
 /// [`run_on`]'s reading in [`JOIN_BUDGET`] pieces) on the
 /// band narrowed by `√2`. `P` is a circle's own plane; for a line, the
-/// plane through it and a line run's direction, or a conic run's plane.
+/// plane through it square to a conic run's.
 /// `false` on any other curve, and where the band cannot be narrowed.
 pub fn run_on_curve<T: Decide>(
     carrier: &geom::Curve3<T>,
@@ -1049,17 +1058,28 @@ pub fn run_on_curve<T: Decide>(
         return false;
     };
     let d = line.dir.get();
-    // `P`'s normal, square to the line: across the two lines, or a conic
-    // run's own plane normal with its part along the line taken off.
-    let n = match (carrier.as_line(), carrier.conic()) {
-        (Some(own), _) => d.cross(own.dir.get()),
-        (None, Some(conic)) => {
-            let axis = conic.axis_unit().get();
-            axis - d * axis.dot(d)
+    if let Some(own) = carrier.as_line() {
+        let square = |w: Vec3<T>| d.cross(w.cross(d));
+        let turn = square(own.dir.get());
+        if !matches!(
+            decide(EndRunRead::Plane, Margin::of(turn.norm()), band),
+            Ok(Sign::Positive)
+        ) {
+            return false;
         }
-        (None, None) => return false,
+        let end = square(carrier.eval(run.end) - line.origin);
+        let root = end + turn * (run.root - run.end);
+        let most = end.norm().max(root.norm());
+        return recorded_run(|| run_piece_within(most, band), |within| *within);
+    }
+    // `P`'s normal, square to the line: a conic run's own plane normal with
+    // its part along the line taken off.
+    let Some(conic) = carrier.conic() else {
+        return false;
     };
-    // A line run parallel to the line names no plane: not certified.
+    let axis = conic.axis_unit().get();
+    let n = axis - d * axis.dot(d);
+    // A conic square to the line names no plane: not certified.
     if !matches!(
         decide(EndRunRead::Plane, Margin::of(n.norm()), band),
         Ok(Sign::Positive)

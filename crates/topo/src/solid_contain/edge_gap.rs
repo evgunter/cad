@@ -105,11 +105,6 @@ impl Reach {
     /// So over a box the edge is passed where the lower bound is past the
     /// band at every member, and met where the upper is within it at every
     /// one.
-    ///
-    /// The census reads the same enclosure by `census::enclosure_reading`,
-    /// which this cannot be built on: an upper bound in the band's gap is
-    /// undecided there, since it asks whether two edges are at most ε apart,
-    /// and met here, and its refusal does not say which bound refused.
     pub(super) fn between(
         lower: Result<Decided, Indeterminate>,
         upper: impl FnOnce() -> Result<Decided, Indeterminate>,

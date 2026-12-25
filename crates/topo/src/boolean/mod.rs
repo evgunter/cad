@@ -974,12 +974,15 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
                 "how far an end of an edge of the body lies off the plane of a face of it"
             }
             R::EdgeFaceSide => "which side of a face's plane an end of an edge lies on",
-            R::EdgesGap | R::EdgesGapStraddle => {
+            R::EdgesCross => "whether two straight edges of the body cross clear of their ends",
+            R::EdgesGap => {
                 "how far apart two straight edges of the body pass where they come closest"
             }
-            R::EdgesSpan | R::EdgesSpanStraddle => {
-                "whether the point where two straight edges of the body come closest lies inside \
-             both"
+            R::EdgesSpan => {
+                "how far an end of a straight edge of the body stands from the line of another"
+            }
+            R::EdgesBeside => {
+                "whether a straight edge of the body lies beyond an end of another along it"
             }
             R::BoundEnd => "whether a point on an edge of the body lies at one of its ends",
             R::BoundVertex => "whether a vertex of a face lies at a point on an edge of the body",

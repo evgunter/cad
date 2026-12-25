@@ -98,3 +98,16 @@ Not done, and what this row now asks:
   readings still read the carriers' stored origins;
 - a row that counts the `curve_carrier_gap` escalations of the scan
   above away.
+
+## 2026-12-25: one side was decided wrongly, and is not now (`censusread/small-sine`)
+
+The scan above drew no end resting on the other span. Of a T contact, 6,000 a
+line at ε = 1e-12, `meet` answered a crossing beside the end's touch on about
+300 at `f64`, from a metre out: the misplaced crossing was not joined to the
+end, because the run between them was read on a plane through both lines
+(`run_on_curve`). Read at the run's two ends it is 0 of 6,000.
+
+Left, over boxes: at `Interval` and ε = 1e-12, 1,418 of those 6,000 are
+undecided at 1 m out, and of pairs in general position at angles past 1e-3,
+with no distance between the two in the band, 91 of 6,000 at 1 m and 149 at
+900 m. The chain, which places nothing, leaves none.
