@@ -367,8 +367,6 @@ where
 /// Whether the place `at` is certainly in the material
 /// `reach` adds, and in `solid` as the request leaves it. A place on the
 /// solid's boundary has its material beside it, nearer than the place is deep.
-// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
-// meter, deciding only the meter's own question
 fn within<T: Decide + topo::AtRestPolicy>(
     body: &Body<T>,
     solid: SolidKey,
