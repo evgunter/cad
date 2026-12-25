@@ -213,9 +213,11 @@ section is how it is met today (`src/eval/crew.rs`).
 - **A run that cannot be split is walked serially**: one in a symbolic
   session or under a shape report, whose decisions belong to one thread.
 
-`evaluate_seen` shows the caller the run in progress (`Underway`) each
-time a node starts or settles. In it a node is settled, running, waiting
-for a node that it names, queued, or stopped.
+`evaluate_seen` keeps the run in progress (`Underway`) where another
+thread can look at it (`RunWatch`). In it a node is settled, running,
+waiting for a node that it names, queued, or stopped. A run that is
+watched pays for the looks taken, a copy of its list of results for each,
+and nothing for a step after which nobody looked.
 
 A door that reads a few nodes is handed those alone (`Underway::reads`),
 as soon as they have settled. Asked for a node past them, it refuses with
