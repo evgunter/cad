@@ -17,3 +17,11 @@
   ball over a box of its height, width or bore, against four members. Slow at
   a height of 0.3: stop it by a timeout.
 - `directions.py <a.m>...`: refusals and shared records, both ways, of `<a.m>` (main) against `<a.h>`.
+- Families added for the fix pass: `wlong` (five to seven wedges, each from a
+  corner of its own, then the slab) and `bored` (a bored prism against a ball
+  or a cylinder). Seeds used: `wlong 0 2500`, `bored 0 400`, `wedge 5000 7000`,
+  `chain 5000 5900`, `grid 5000 5400`, `comb`/`nest 5000 5250`, `bores 5000 5150`.
+  - `wlong 1400 1401`, `/sl Union`: refuses by a fate cut's end.
+- `new_refusals.py <a.m>...`: what `<a.m>` builds and `<a.h>` refuses.
+- `REVIEW_VOL=<tag>` prints volumes; `REVIEW_FULL=<end of tag>` the body with
+  the operand faces each face holds; `holdings_share.py` checks those by area.

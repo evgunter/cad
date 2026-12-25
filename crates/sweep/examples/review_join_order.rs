@@ -142,6 +142,10 @@ fn op(o: BooleanOp, a: &B, b: &B, tag: &str, out: &mut String, orders: usize, r:
                 eprintln!("RECORDS {on:#?}");
             }
             let (cells, counts) = s.rsplit_once(" [").unwrap();
+            if std::env::var("REVIEW_VOL").is_ok_and(|t| t.split(',').any(|t| tag == t)) {
+                let v = topo::mass_properties(&bb.body, tol(), fx::pinned_resolution(tol())).map(|m| m.enclosure.volume);
+                eprintln!("VOL {tag} {o:?} {v:?} edges {} vertices {} solids {} rings {}", bb.body.edges().count(), bb.body.vertices().count(), bb.body.solids().count(), bb.body.faces().map(|f| f.1.rings.len()).sum::<usize>());
+            }
             format!("BODY {:08x}/{:08x} n{} f{} r{}", hash(cells) >> 32, hash(counts) >> 32, bb.body.faces().map(|f| f.1.surface).collect::<std::collections::BTreeSet<_>>().len(), bb.body.faces().count(), bb.body.faces().map(|f| f.1.rings.len()).sum::<usize>())
         }
     };
@@ -370,6 +374,40 @@ fn doc(fam: &str, seed: u64, orders: usize) -> String {
             for o in OPS {
                 go(o, &a, &b, "ab", &mut out);
                 go(o, &b, &a, "ba", &mut out);
+            }
+        }
+        // Five to seven wedges, each written from a corner of its own.
+        "wlong" => {
+            let n = 5 + r.k(3);
+            let mut ws = Vec::new();
+            for _ in 0..n {
+                let a = 45.0 * r.k(8) as f64;
+                let b = a + r.of(&[45.0, 45.0, 90.0]);
+                let (q1, q2) = (r.u(0.25, 0.85), r.u(0.25, 0.85));
+                let x0 = 0.5 + r.k(12) as f64 / 8.0;
+                ws.push((a, b, q1, q2, (x0, x0 + 0.125 * (1 + r.k(11)) as f64)));
+            }
+            let rots: Vec<usize> = (0..n).map(|_| r.k(3)).collect();
+            wedges(&ws, &rots, &(0..n).collect::<Vec<_>>(), &t(""), &mut out, orders, &mut R(seed));
+        }
+        // A bored prism against a ball or a cylinder, across the seam.
+        "bored" => {
+            let round = if seed % 3 == 0 { st::disc_of_arcs(2, 1.0, 2.0, tol()) } else { st::ball_poled_z(1.0, Vec3::new(0.0, 0.0, 1.0), tol()) };
+            let Some(round) = fin(round) else { return out };
+            let (y0, z0, n, h) = (r.of(&[0.0, 0.05, -0.1, 0.0]), r.of(&[1.0, 0.7, 1.3]), 3 + r.k(4), r.of(&[0.15, 0.2, 0.3]));
+            let ring = |h: f64, a: f64, turn: usize| {
+                let mut p: Vec<_> = (0..n).map(|j| { let t = a + core::f64::consts::TAU * j as f64 / n as f64; (y0 + h * t.cos(), z0 + h * t.sin()) }).collect();
+                p.rotate_left(turn);
+                p
+            };
+            let a = r.u(0.0, 1.0);
+            let (i, j) = (r.k(n), r.k(n));
+            let far = (r.of(&[0.0, -2.0, 0.3]), 2.0);
+            let (Some(o), Some(c)) = (along_x(&ring(h, a, i), far), along_x(&ring(0.5 * h, a, j), (-3.0, 3.0))) else { return out };
+            let Some(tube) = go(BooleanOp::Subtract, &o, &c, "tube", &mut out) else { return out };
+            for o in OPS {
+                go(o, &tube, &round, "tb", &mut out);
+                go(o, &round, &tube, "bt", &mut out);
             }
         }
         // Small prisms through a round wall: islands, islands in islands,
