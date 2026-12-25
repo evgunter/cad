@@ -79,6 +79,8 @@ mod a_third_corner_is_read_from_any_start;
 mod arc_fillet;
 #[path = "arc_leg_full_turn.rs"]
 mod arc_leg_full_turn;
+#[path = "arc_modes_at_directed.rs"]
+mod arc_modes_at_directed;
 #[path = "arc_onto.rs"]
 mod arc_onto;
 #[path = "arc_read_back_sweep.rs"]

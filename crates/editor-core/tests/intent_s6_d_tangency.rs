@@ -378,6 +378,48 @@ fn a_leg_aimed_at_written_data_is_unproven() {
     }
 }
 
+/// **An arc whose own data fix its departure is aimed too**, by its
+/// bulge, a point on it or its centre: each lies along the trace's tangent
+/// at today's radius alone, and the replay checks no more. The same
+/// arc drawn by its end leaves along the tangent, and is proven.
+#[test]
+fn an_arc_aimed_at_written_data_is_unproven() {
+    let drawn = |arc: ProgramArcData<Formula>| {
+        let steps = boss_steps().into_iter().map(|s| match s {
+            ProgramStep::LineTo(ProgramTarget::AtX(_)) => ProgramStep::ArcTo(arc.clone()),
+            s => s,
+        });
+        on_the_cylinder(off_the_wall, steps.collect())
+    };
+    // A sixth of the unit circle about `(0, RADIUS + 1)`, from its foot.
+    let sweep = core::f64::consts::FRAC_PI_3;
+    let up = RADIUS + 1.0;
+    let at = |turned: f64| len2([turned.sin(), up - turned.cos()]);
+    let target = ProgramTarget::Point(at(sweep));
+    let along = drawn(ProgramArcData::End {
+        target: target.clone(),
+    });
+    assert!(proven(&along), "by its end: {along:?}");
+    for arc in [
+        ProgramArcData::Bulge {
+            target: target.clone(),
+            b: scl((sweep / 4.0).tan()),
+        },
+        ProgramArcData::Via {
+            q: at(sweep / 2.0),
+            target: target.clone(),
+        },
+        ProgramArcData::Center {
+            c: len2([0.0, up]),
+            winding: profile::ArcSweep::Ccw,
+            target,
+        },
+    ] {
+        let proof = drawn(arc.clone());
+        assert!(unproven(&proof), "{arc:?}: {proof:?}");
+    }
+}
+
 /// **The pose row**: the frame's `z` read off the bottom rim. No
 /// statement the door reads makes the rim's axis the wall's, so the
 /// first rung leaves the heading; the replay reads the wall's axis along
