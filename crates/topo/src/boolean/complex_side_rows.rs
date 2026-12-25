@@ -9,12 +9,11 @@ use super::{Reading, complex_side};
 use crate::body::Body;
 use crate::boolean::Operand;
 use crate::entity::FaceKey;
-use crate::euler::FaceSurface;
 use crate::face_boxes::Indexed;
-use crate::test_support_fixtures::{brick, plant_disc_face, prism_ops, prism_z};
+use crate::test_support_fixtures::{brick, prism_ops};
 use geom_core::k_stats::Bracket;
 use geom_core::test_support::members::{Draw, Off, Tally, off, trial};
-use geom_core::{Band, Interval, ParamSymbol, Point3, Sym, SymBudget, Tol, Vec3};
+use geom_core::{Band, Interval, ParamSymbol, Point3, Sym, SymBudget, Tol};
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
@@ -117,60 +116,79 @@ fn a_brick_beside_a_brick_records_what_every_member_records() {
     tally.holds("complex_side, beside", 100);
 }
 
-const SQUARE: [(f64, f64); 4] = [(0.0, 0.0), (3.0, 0.0), (3.0, 3.0), (0.0, 3.0)];
+/// The square `[0, 3]²` with a slot let in from its top, `[2, 2.5] × [1, 3]`.
+const SLOTTED: [(f64, f64); 8] = [
+    (0.0, 0.0),
+    (3.0, 0.0),
+    (3.0, 3.0),
+    (2.5, 3.0),
+    (2.5, 1.0),
+    (2.0, 1.0),
+    (2.0, 3.0),
+    (0.0, 3.0),
+];
 
-/// A section: the prism `[0, 3]² × [0, 0.5]` with a disc of radius 0.5
-/// about `(x, 1.6)` marked off its top, read by the top less the disc
-/// against the prism `[0, 3]² × [-1, 1]`, on whose walls the top's outer
-/// loop lies.
-fn section<T: crate::props::AtRestPolicy + geom_core::Decide>(x: T) -> (Body<T>, Vec<FaceKey>) {
-    let tol = Tol::witness();
-    let c = T::from_f64;
-    let prism = prism_z::<T>(&SQUARE, 0.0, 0.5, tol);
-    let (mut body, top) = (prism.body, prism.top_face);
-    let first = body.proven_face(top).edges()[0].half;
-    let center = Point3::new(x, c(1.6), c(0.5));
-    let disc = plant_disc_face(&mut body, first, center, c(0.5), tol);
-    // The planted circle is scaffolding, which the in-face walk does not
-    // read; at rest it is described in the top's chart.
-    let chart = body.get_face(top).unwrap().surface;
-    let circle = geom::Curve3::circle(
-        center,
-        Vec3::new(c(0.0), c(0.0), c(1.0)),
-        geom_core::Size::fixture(c(0.5)),
-        Vec3::new(c(1.0), c(0.0), c(0.0)),
-    );
-    let spec = geom_brep::EdgeCurveSpec::arc_of_circle(circle, c(0.0), T::tau())
-        .unwrap()
-        .at_rest_in_chart(chart, false);
-    body.set_edge_curve(disc.edge, spec, tol).unwrap();
-    let fd = body.get_face(disc.face).unwrap().clone();
-    let surface = body.get_surface(fd.surface).unwrap().clone();
-    body.set_face_surface_unvouched_for_tests(
-        disc.face,
-        FaceSurface::New {
-            surface,
-            sense: !fd.sense,
+/// The prism over [`SLOTTED`] from its corner `first` on, its slot moved by
+/// `x` along the top, spanning `z`, and its top face.
+fn slotted<T: crate::props::AtRestPolicy + geom_core::Decide>(
+    x: T,
+    first: usize,
+    z: (f64, f64),
+) -> (Body<T>, FaceKey) {
+    let mut profile = SLOTTED;
+    profile.rotate_left(first);
+    let mut body = Body::<T>::new();
+    let ops = prism_ops(
+        &mut body,
+        &profile,
+        z,
+        |along, y, z| {
+            let slot = along == 2.0 || along == 2.5;
+            let along = T::from_f64(along) + if slot { x } else { T::zero() };
+            Point3::new(along, T::from_f64(y), T::from_f64(z))
         },
-    )
-    .unwrap();
+        crate::test_support_fixtures::FaceGeometry::Certified,
+        Tol::witness(),
+    );
+    (body, ops.seed.face)
+}
+
+/// A section of the slotted prism, read by its cut face alone: every vertex
+/// and edge of it lies on the prism, so its side is read at a point inside.
+fn section<T: crate::props::AtRestPolicy + geom_core::Decide>(
+    x: T,
+    first: usize,
+) -> (Body<T>, Vec<FaceKey>) {
+    let (body, top) = slotted(x, first, (0.0, 0.5));
     (body, vec![top])
 }
 
-/// **The points tried for a face's interior are on no record**: the disc's
-/// rim passes the first centroid tried, `(1, 2)`, on it, in band of it or
+/// **The points tried for a face's interior are on no record**: the corner
+/// of the slot stands by the first of them, `(2, 1)`, the centroid of the
+/// square's corners `(0, 0)`, `(3, 0)`, `(3, 3)`, on it, in band of it or
 /// off it, so a box and its members read the face at different points.
 #[test]
 fn a_section_read_inside_records_what_every_member_records() {
     let tol = Tol::witness();
-    let other = prism_z::<f64>(&SQUARE, -1.0, 1.0, tol).body;
+    // The corner the profile starts at for the face to be walked from
+    // `(0, 0)`.
+    let first = (0..SLOTTED.len())
+        .find(|&first| {
+            let (body, top) = slotted(0.0, first, (0.0, 0.5));
+            let [from, to] = body.proven_face(top).edges()[0]
+                .ends
+                .map(|v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap());
+            from.equals_exactly(Point3::new(0.0, 0.0, 0.5))
+                && to.equals_exactly(Point3::new(3.0, 0.0, 0.5))
+        })
+        .expect("the walk starts at every corner in turn");
     let mut draw = Draw(0x1225_0002);
     let mut tally = Tally::default();
     for _ in 0..80 {
         let half = draw.half(tol);
-        // Kept clear of the walls: `far` stops at a millimetre.
+        // Within the square: `far` stops at a millimetre.
         let x = (
-            1.3,
+            0.0,
             draw.near(tol).clamp(-1e-3, 1e-3),
             draw.pick(&[0.0, 1.0, -1.0]),
         );
@@ -179,10 +197,14 @@ fn a_section_read_inside_records_what_every_member_records() {
             (half, tol),
             |_| {
                 over(half, |p| {
-                    side!(section(off(p, x)), prism_z(&SQUARE, -1.0, 1.0, tol).body)
+                    let x = off(p, x);
+                    side!(section(x, first), slotted(x, first, (-1.0, 1.0)).0)
                 })
             },
-            |p| side!(section(off(p, x)), &other),
+            |p| {
+                let x = off(p, x);
+                side!(section(x, first), slotted(x, first, (-1.0, 1.0)).0)
+            },
             || format!("{x:?} ±{half:e}"),
         );
     }
