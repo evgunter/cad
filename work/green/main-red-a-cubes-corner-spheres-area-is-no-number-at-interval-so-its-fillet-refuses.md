@@ -28,7 +28,9 @@ refuses, so nothing wrong is built. The row's `f64` bodies come before this
 one in the test and pass.
 
 A lead, and not a finding: the last change seen at that read is `03a9dfd53f`
-(2026-12-24, "A sphere face's areas are read about their own loops").
+(2026-12-24, "A sphere face's areas are read about their own loops"). It came
+to main with PR 10193 (NEARPOINT), merged 2026-12-25 09:49Z, so main as of
+that merge's first parent is the commit to try.
 
 Not traced: which merge turned it, what makes the area no number, and whether
 a fillet of fewer edges or another radius meets it.
