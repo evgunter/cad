@@ -17,7 +17,7 @@
 //! A reader that asks a point of one face's edge whether the other face
 //! shares material there reads the touches first, and the corners at the
 //! point only where it is within no touch's arc. The overlap door's pieces
-//! ([`crate::boolean::overlap()`]) ask [`reads`], which does both. The
+//! ([`crate::boolean::region_meeting`]) ask [`reads`], which does both. The
 //! census's probes ask [`says`] and read their own corners. *Not yet*: their
 //! list of meetings leaves out those at an end, so a middle beside one is
 //! still read by its tangents

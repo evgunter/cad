@@ -2550,10 +2550,7 @@ Flagged, NOT fixed here (dispositions):
   `witness_premises_rows::a_flip_on_a_body_with_a_round_hole_is_refused_named`
   certifies no leaf short of its crossing, on 104 such escalations,
   `curve_carrier_piece_clear_by` and `curve_pair_walk_held_end`, all
-  from meetings that returned `Ok`). *Not yet* superseded: the order of two
-  meetings that a box leaves open (`MeetRead::Order`), since the answer is
-  read off neighbours in it
-  (`work/boxfinish/two-meetings-in-an-order-a-box-leaves-open-are-asked-apart-between-the-wrong-neighbours.md`).
+  from meetings that returned `Ok`).
 
   **A run beside an end left undecided answers one question of two.**
   That the two share a run is decided whichever way the end is read.
