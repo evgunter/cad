@@ -755,3 +755,120 @@ fn an_arc_through_a_face_and_out_over_its_trim_edge_is_split_at_both_crossings()
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+/// A bar of triangular `section`, its first corner the ridge: from `start`
+/// along `e`, `length` long. The section's first axis is level, and its second
+/// is square to it and to the ridge.
+fn bar(start: Vec3<f64>, e: Vec3<f64>, section: [(f64, f64); 3], length: f64) -> Body<f64> {
+    use crate::test_support_fixtures as fixtures;
+    let level = Vec3::new(0.0, 0.0, 1.0).cross(e).normalize();
+    let up = e.cross(level);
+    let mut body = Body::<f64>::new();
+    fixtures::prism_ops(
+        &mut body,
+        &section,
+        (0.0, length),
+        |u, v, w| Point3::origin() + (start + level * u + up * v + e * w),
+        fixtures::FaceGeometry::Certified,
+        Tol::witness(),
+    );
+    fixtures::describe_as_intersections(&mut body, Tol::witness());
+    body
+}
+
+/// The volume of `got`, zero where it is empty; its refusal as it stands.
+fn held(
+    got: Result<crate::BooleanResult<f64>, crate::BooleanError>,
+) -> Result<f64, crate::BooleanError> {
+    Ok(got?.body().map_or(0.0, |got| {
+        let to = crate::test_support::resolution(1e-6);
+        let read = crate::mass_properties(&got.body, Tol::witness(), to).unwrap();
+        read.met().unwrap().volume
+    }))
+}
+
+/// **A bar whose ridge rests in band on a brick's face and leaves over its
+/// side unites with the brick**: the bar stands over the face. Its ridge
+/// starts `50ε` inside the side `x = 0`, half a zero band over the face or
+/// under it, and its line crosses the face's plane as far past the side. The
+/// two bodies meet in the band alone, so the union holds both volumes.
+///
+/// Red where the short piece of the ridge between its start and the side is
+/// recorded as lying in the face and no contact of the result witnesses the
+/// record: `ResultInvalid`, a `StaleContactDeclaration`.
+#[test]
+fn a_ridge_resting_on_a_face_beside_its_side_unites_with_the_brick() {
+    let (tol, zero) = (Tol::witness(), band().zero());
+    for high in [0.5, -0.5] {
+        let bar = bar(
+            Vec3::new(50.0 * zero, 0.5, 1.0 + high * zero),
+            Vec3::new(-1.0, 0.0, -0.01 * high).normalize(),
+            [(0.0, 0.0), (0.1, 0.15), (-0.1, 0.15)],
+            0.3,
+        );
+        let brick = crate::test_support_fixtures::brick((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let [bar, brick] =
+            [bar, brick].map(|b| crate::finish(crate::Built::of(b), tol).expect("finished"));
+        let union = held(crate::union(&bar, &brick, tol));
+        assert!(
+            union.as_ref().is_ok_and(|v| (v - 1.0045).abs() < 1e-5),
+            "{high}: {union:?}"
+        );
+    }
+}
+
+/// **A body that the split at the face's boundary builds**: a bar's ridge
+/// starts half a zero band under a wedge's top, outside its side, and passes
+/// over that side about where its line crosses the top's plane, on into the
+/// wedge. The three operations hold what clipping the two convex bodies by
+/// half-spaces gives, computed apart from the kernel.
+/// At ε 1e-6 the bar's
+/// sectors read in the gap, and an operation may refuse so.
+///
+/// Red where no joined run is read against the boundary: the operations refuse
+/// in the band's gap (`Coincidence(VertexOnFace)`).
+#[test]
+fn a_ridge_passing_over_a_side_beside_its_crossing_builds_by_the_split() {
+    let (tol, zero) = (Tol::witness(), band().zero());
+    let (heading, at) = (1.49_f64, |turn: f64, r: f64| {
+        (r * turn.cos(), r * turn.sin())
+    });
+    let ahead = Vec3::new(heading.cos(), heading.sin(), 0.0);
+    let aside = Vec3::new(-heading.sin(), heading.cos(), 0.0);
+    let start = ahead * -80.0 * zero + aside * 53.3 * zero;
+    let bar = bar(
+        start + Vec3::new(0.0, 0.0, 0.5 - 0.5 * zero),
+        (ahead + Vec3::new(0.0, 0.0, 0.5 / 98.1)).normalize(),
+        [(0.0, 0.0), at(-1.11, 0.2), at(-1.11 + 1.79, 0.2)],
+        0.31,
+    );
+    let wedge = [(0.0, 0.0), at(0.84, 0.6), at(0.84 + 1.85, 0.6)];
+    let wedge = prism_z::<f64>(&wedge, -0.5, 0.5, tol).body;
+    let [bar, wedge] =
+        [bar, wedge].map(|b| crate::finish(crate::Built::of(b), tol).expect("finished"));
+    let (ours, theirs, common) = (0.006_051_640, 0.173_029_537, 0.003_205_541);
+    for (what, got, owed) in [
+        (
+            "the union",
+            crate::union(&bar, &wedge, tol),
+            ours + theirs - common,
+        ),
+        (
+            "the bar less the wedge",
+            crate::subtract(&bar, &wedge, tol),
+            ours - common,
+        ),
+        (
+            "the common part",
+            crate::intersect(&bar, &wedge, tol),
+            common,
+        ),
+    ] {
+        let got = held(got);
+        let in_band = matches!(got, Err(crate::BooleanError::Escalated { .. }));
+        assert!(
+            zero > 1e-7 && in_band || got.as_ref().is_ok_and(|v| (v - owed).abs() < 1e-5),
+            "{what}: {got:?}, not {owed}"
+        );
+    }
+}

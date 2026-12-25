@@ -1,0 +1,316 @@
+diff --git a/crates/sweep/tests/a_block_edge_ending_at_a_cones_wall_beside_its_rim.rs b/crates/sweep/tests/a_block_edge_ending_at_a_cones_wall_beside_its_rim.rs
+index 7dfb17059..489a70d7e 100644
+--- a/crates/sweep/tests/a_block_edge_ending_at_a_cones_wall_beside_its_rim.rs
++++ b/crates/sweep/tests/a_block_edge_ending_at_a_cones_wall_beside_its_rim.rs
+@@ -291,3 +291,124 @@ fn a_rim_between_the_crossing_and_the_edges_end_is_met() {
+         }
+     }
+ }
++// Appended to `crates/sweep/tests/a_block_edge_ending_at_a_cones_wall_beside_its_rim.rs` to run (README.md here).
++/// `lean` below zero: the box `[0, 1] x [0, 1] x [-1, 1]`, its wall `x = 1`.
++fn battery(lean: f64) {
++    let tol = Tol::witness();
++    std::thread::scope(|scope| {
++        let mut poses = Vec::new();
++        for sine in [1e-2, 1e-3] {
++            for over in [0.5, -0.5] {
++                for past in [-1.5, 0.5, 1.0, 2.0, 6.0] {
++                    for turn in 0..4 {
++                        poses.push(Stand { lean: lean.max(0.0), past, sine, yaw: 0.0, over, turn });
++                    }
++                }
++            }
++        }
++        for chunk in poses.chunks(20).map(<[Stand]>::to_vec) {
++            scope.spawn(move || {
++                for at in chunk {
++                    let flat = lean < 0.0;
++                    let (u, v, d, end) = placed(at);
++                    let [mut a, b] = operands(at, tol);
++                    if flat {
++                        let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
++                            .map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec();
++                        a = finished("the box", prism_at(square, -1.0, 2.0, tol), tol);
++                    }
++                    const N: u32 = 24;
++                    let mut lap = 0.0;
++                    if flat {
++                        for (i, j) in (0..N).flat_map(|i| (0..N).map(move |j| (i, j))) {
++                            let mid = |i: u32| SIDE * (f64::from(i) + 0.5) / f64::from(N);
++                            let p = end + u * mid(i) + v * mid(j);
++                            let (mut lo, mut hi) = (-LENGTH, 0.0f64);
++                            for (q, r, l, h) in [(p.x, d.x, 0.0, 1.0), (p.y, d.y, 0.0, 1.0), (p.z, d.z, -1.0, 1.0)] {
++                                if r.abs() < 1e-14 { if q < l || q > h { hi = lo; } continue; }
++                                let (s, t) = ((l - q) / r, (h - q) / r);
++                                lo = lo.max(s.min(t)); hi = hi.min(s.max(t));
++                            }
++                            lap += (hi - lo).max(0.0);
++                        }
++                        lap *= (SIDE / f64::from(N)).powi(2);
++                    } else {
++                        lap = overlap(at);
++                    }
++                    let r = radius(at.lean, 1.0);
++                    let va = if flat { 2.0 } else { core::f64::consts::PI / 3.0 * (1.0 + r + r * r) };
++                    let vb = SIDE * SIDE * LENGTH;
++                    let owed = [va + vb - lap, va - lap, vb - lap, lap];
++                    let ops: [(&str, Result<BooleanResult<f64>, BooleanError>); 4] = [
++                        ("A+B", topo::union(&a, &b, tol)), ("A-B", topo::subtract(&a, &b, tol)),
++                        ("B-A", topo::subtract(&b, &a, tol)), ("A.B", topo::intersect(&a, &b, tol)),
++                    ];
++                    for ((op, got), owed) in ops.into_iter().zip(owed) {
++                        let said = match got {
++                            Ok(BooleanResult::Empty) => (0.0 - owed).to_string(),
++                            Ok(BooleanResult::Body(got)) => match topo::mass_properties(&got.body, tol, topo::test_support::resolution(1e-6)).map(|m| m.met().map(|m| m.volume)) {
++                                Ok(Ok(v)) => if (v - owed).abs() < 3e-4 { "right".to_owned() } else { format!("WRONG {}", v - owed) },
++                                other => format!("NOVOLUME {other:?}"),
++                            },
++                            Err(e) => format!("refused {}", format!("{e:?}").chars().take(400).collect::<String>()),
++                        };
++                        println!("BAT {lean} {} {} {} {} {op}: {said}", at.sine, at.over, at.past, at.turn);
++                    }
++                }
++            });
++        }
++    });
++}
++#[test] fn battery_box() { battery(-1.0) }
++#[test] fn battery_wall() { battery(0.0) }
++#[test] fn battery_cone() { battery(0.2) }
++#[test] fn battery_steep() { battery(0.7) }
++
++/// The block's edge over the wall's seam: `seam` radians turns it from the end.
++fn seam_battery(lean: f64) {
++    let tol = Tol::witness();
++    let zero = Band::linear(tol).unwrap().zero();
++    std::thread::scope(|scope| {
++        let mut poses = Vec::new();
++        for sine in [1e-2, 1e-3] {
++            for over in [0.5, -0.5] {
++                for yaw in [0.3, -0.3, 1.2] {
++                    for part in [0.5, 1.0, 1.4, 4.0] {
++                        for turn in 0..4 {
++                            poses.push((Stand { lean, past: -400.0 , sine, yaw, over, turn }, part));
++                        }
++                    }
++                }
++            }
++        }
++        for chunk in poses.chunks(24).map(<[_]>::to_vec) {
++            scope.spawn(move || {
++                for (at, part) in chunk {
++                    let (_, _, d, end) = placed(at);
++                    let run = 0.5 * zero / at.sine;
++                    let q = end - d * (part * run);
++                    let corners = |of: &[(f64, f64)]| of.iter().map(|&(x, y)| (Point2::new(x, y), 0.0)).collect::<Vec<_>>();
++                    let wall = corners(&[(0.0, 0.0), (1.0, 0.0), (radius(at.lean, 1.0), 1.0), (0.0, 1.0)]);
++                    let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), (-q.z).atan2(q.x));
++                    let [_, b] = operands(at, tol);
++                    let a = finished("the frustum", topo::transform_rigid(&revolved_about_y(wall, Revolution::Full, tol), &geom_core::test_support::rigid(&turn, tol)).unwrap(), tol);
++                    let owed = owed(at);
++                    let ops = [("A+B", topo::union(&a, &b, tol)), ("A-B", topo::subtract(&a, &b, tol)), ("B-A", topo::subtract(&b, &a, tol)), ("A.B", topo::intersect(&a, &b, tol))];
++                    for ((op, got), owed) in ops.into_iter().zip(owed) {
++                        let said = match got {
++                            Ok(BooleanResult::Empty) => (0.0 - owed).to_string(),
++                            Ok(BooleanResult::Body(got)) => match topo::mass_properties(&got.body, tol, topo::test_support::resolution(1e-6)).map(|m| m.met().map(|m| m.volume)) {
++                                Ok(Ok(v)) => if (v - owed).abs() < 3e-4 { "right".to_owned() } else { format!("WRONG {}", v - owed) },
++                                other => format!("NOVOLUME {other:?}"),
++                            },
++                            Err(e) => format!("refused {}", format!("{e:?}").chars().take(400).collect::<String>()),
++                        };
++                        println!("BAT s{lean} {}/{} {} {part} {} {op}: {said}", at.sine, at.yaw, at.over, at.turn);
++                    }
++                }
++            });
++        }
++    });
++}
++#[test] fn seambat_wall() { seam_battery(0.0) }
++#[test] fn seambat_cone() { seam_battery(0.2) }
+diff --git a/crates/topo/src/boolean/face_reading.rs b/crates/topo/src/boolean/face_reading.rs
+index e518eb7b1..51d268ef5 100644
+--- a/crates/topo/src/boolean/face_reading.rs
++++ b/crates/topo/src/boolean/face_reading.rs
+@@ -511,9 +511,10 @@ fn on_the_run<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
+     (end, run): (SpanEnd, (T::Value, T::Value)),
+     band: Band,
+ ) -> Result<OnTheTrim<T>, BooleanError> {
++    if rv_mut(1) { return Ok(OnTheTrim::Apart); }
+     let from = Stored::at_end(span, end);
+     decided_past(|| {
+-        let past = |s| past_the_run(span.carrier(), run, s, band);
++        let past = |s| !rv_mut(10) && past_the_run(span.carrier(), run, s, band);
+         let part = from.part_about(span, surface, band);
+         let Some(beside) = Beside::of(y, (face_is, face), surface, (span, &from, part), band)?
+         else {
+@@ -522,37 +523,37 @@ fn on_the_run<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
+         let mut found = beside.places(past)?;
+         let mut unread = None;
+         if beside.unread(past).is_some() {
+-            let run = to_the_root(span.carrier(), from.at(), part, past, band);
++            let run = if rv_mut(6) { part } else { to_the_root(span.carrier(), from.at(), part, past, band) };
+             let on_run = Beside::of(y, (face_is, face), surface, (span, &from, run), band)?;
+             if let Some(on_run) = on_run {
+                 let again = on_run.places(past)?;
+                 found.places.extend(again.places);
+                 found.stretch = found.stretch.or(again.stretch);
+                 unread = on_run.unread(past);
+-                if unread.is_some() {
++                if unread.is_some() && !rv_mut(8) {
+                     on_run.search(past, &mut found);
+                 }
+             }
+         }
+         let from_end = |a: &OnMember<T>| (a.t - from.at()).abs();
+-        let nearest = found.places.iter().position(|a| {
++        let nearest = if rv_mut(2) { found.places.len().checked_sub(1) } else { None }.or_else(|| found.places.iter().position(|a| {
+             found
+                 .places
+                 .iter()
+                 .all(|b| !a.apart_from(b, band) || before(from_end(a), from_end(b)))
+-        });
++        }));
+         match nearest {
+             None if !found.places.is_empty() => {
+                 Ok(OnTheTrim::Unread(TrimWhy::Unread(TrimUnread::TwoPlaces)))
+             }
+             Some(i) => {
+                 let place = found.places.swap_remove(i);
+-                match beside.unread_to(place.t)? {
++                match if rv_mut(3) { None } else { beside.unread_to(place.t)? } {
+                     Some(why) => Ok(OnTheTrim::Unread(boundary_why(why))),
+                     None => beside.stored(place),
+                 }
+             }
+-            None => Ok(match (found.stretch, unread) {
++            None => Ok(match (found.stretch.filter(|_| !rv_mut(9)), unread) {
+                 (Some(diag), _) => OnTheTrim::Unread(stretch_why(diag)),
+                 (None, Some(why)) => OnTheTrim::Unread(boundary_why(why)),
+                 (None, None) => OnTheTrim::Apart,
+@@ -617,6 +618,7 @@ fn past_the_run<T: Decide>(
+             band,
+         )
+     };
++    if rv_mut(4) { return before(t, lo) || before(hi, t); }
+     before(t, lo) && apart(lo) || before(hi, t) && apart(hi)
+ }
+ 
+@@ -879,6 +881,14 @@ impl<'a, T: geom_brep::ScalarLanes + StoresCrossing + Bounds> Beside<'a, T> {
+             &Span::new(self.span.carrier(), to),
+             self.band,
+         )?;
++        if rv_mut(90) {
++            let m = |x: T| x.without_tangent();
++            println!("TRACE t={:?} from={:?} part={:?}", m(t), m(self.from.at()), (m(self.part.params().0), m(self.part.params().1)));
++            for u in self.located.undecided() { println!("TRACE whole undecided {u:?}"); }
++            for u in self.located.meetings() { println!("TRACE whole meeting {u:?}"); }
++            for u in read.undecided() { println!("TRACE to undecided {u:?}"); }
++            for u in read.meetings() { println!("TRACE to meeting {u:?}"); }
++        }
+         Ok(read.undecided().first().map(|u| u.why))
+     }
+ 
+@@ -1225,3 +1235,9 @@ pub(super) fn ball_clear_of_boundary<T: Decide + Bounds>(
+ #[cfg(test)]
+ #[path = "face_reading_rows.rs"]
+ mod face_reading_rows;
++
++/// Review mutants, by number in `RV_MUT`.
++pub(super) fn rv_mut(n: u32) -> bool {
++    static M: std::sync::OnceLock<Vec<u32>> = std::sync::OnceLock::new();
++    M.get_or_init(|| std::env::var("RV_MUT").unwrap_or_default().split(',').filter_map(|s| s.parse().ok()).collect()).contains(&n)
++}
+diff --git a/crates/topo/src/boolean/planar_lane_rows.rs b/crates/topo/src/boolean/planar_lane_rows.rs
+index 68975b5af..42347aad7 100644
+--- a/crates/topo/src/boolean/planar_lane_rows.rs
++++ b/crates/topo/src/boolean/planar_lane_rows.rs
+@@ -755,3 +755,51 @@ fn an_arc_through_a_face_and_out_over_its_trim_edge_is_split_at_both_crossings()
+     }
+     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+ }
++
++/// **A bar whose ridge rests in band on a brick's face and leaves over its
++/// side unites with the brick**: the bar stands over the face, its ridge
++/// starting half a zero band over it `50ε` inside the side `x = 0`, and its
++/// line crossing the face's plane as far past that side. The two meet in the
++/// band alone, so the union holds both volumes, and the brick less the bar is
++/// the brick.
++///
++/// Red where the short piece of the ridge between its start and the side is
++/// recorded as lying in the face and no contact of the result witnesses it
++/// (`ResultInvalid`, a stale contact declaration).
++#[test]
++fn a_ridge_resting_on_a_face_beside_its_side_unites_with_the_brick() {
++    use crate::test_support_fixtures as fixtures;
++    let (tol, zero) = (Tol::witness(), band().zero());
++    for high in [0.5, -0.5] {
++        let e = Vec3::new(-1.0, 0.0, -0.01 * high).normalize();
++        let side = Vec3::new(0.0, 1.0, 0.0);
++        let up = side.cross(e) * -1.0;
++        let up = if up.z < 0.0 { up * -1.0 } else { up };
++        let start = Vec3::new(50.0 * zero, 0.5, 1.0 + high * zero);
++        // A right-handed frame, so that the prism is not turned inside out.
++        let across = up.cross(e);
++        let mut bar = Body::<f64>::new();
++        fixtures::prism_ops(
++            &mut bar,
++            &[(0.0, 0.0), (0.1, 0.15), (-0.1, 0.15)],
++            (0.0, 0.3),
++            |u, v, w| Point3::origin() + (start + across * u + up * v + e * w),
++            fixtures::FaceGeometry::Certified,
++            tol,
++        );
++        fixtures::describe_as_intersections(&mut bar, tol);
++        let brick = fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
++        let [bar, brick] =
++            [bar, brick].map(|b| crate::finish(crate::Built::of(b), tol).expect("finished"));
++        let volume = |what, got: Result<crate::BooleanResult<f64>, crate::BooleanError>| {
++            let got = got.unwrap_or_else(|e| panic!("{high}, {what}: {e:?}"));
++            let to = crate::test_support::resolution(1e-6);
++            let read = crate::mass_properties(&got.body().expect(what).body, tol, to).unwrap();
++            read.met().unwrap().volume
++        };
++        let less = volume("the brick less the bar", crate::subtract(&brick, &bar, tol));
++        assert!((less - 1.0).abs() < 1e-5, "{high}: {less}");
++        let union = volume("the union", crate::union(&bar, &brick, tol));
++        assert!((union - 1.0045).abs() < 1e-5, "{high}: {union}");
++    }
++}
+diff --git a/crates/topo/src/boolean/reduce.rs b/crates/topo/src/boolean/reduce.rs
+index fc92df6be..d4359e704 100644
+--- a/crates/topo/src/boolean/reduce.rs
++++ b/crates/topo/src/boolean/reduce.rs
+@@ -1587,6 +1587,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
+                 )?;
+                 match verdict {
+                     SpanVerdict::Pierce { t, p, at } if straddle => {
++                        if crossed == 0 { println!("RVSTRADDLE crossed=0"); }
+                         if let Some(tr) = trace.as_deref_mut() {
+                             tr.accept_last();
+                         }
+@@ -1624,7 +1625,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
+                             (x, tips, x_is, edge_key, &edge),
+                             (y, face),
+                             (t, p, at),
+-                            j,
++                            if super::face_reading::rv_mut(5) { j + 1 } else { j },
+                             (&lying_in, declared),
+                             contacts,
+                             band,
+@@ -4594,7 +4595,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
+                     lying_on(&arc, y, contacts)?.ok_or_else(frontier)
+                 }
+                 // The face's boundary, met on an end's run.
+-                SpanVerdict::Pierce { t, p, at } if !matches!(at, StandsOn::In(_)) => {
++                SpanVerdict::Pierce { t, p, at } if !matches!(at, StandsOn::In(_)) && !super::face_reading::rv_mut(11) => {
+                     Ok(CurvedEvent::Pierce {
+                         t,
+                         p,
+@@ -13360,3 +13361,7 @@ mod crossing_review_a;
+ #[cfg(test)]
+ #[path = "piece_held_rows.rs"]
+ mod piece_held_rows;
++
++#[cfg(test)]
++#[path = "rv2.rs"]
++mod rv2;
