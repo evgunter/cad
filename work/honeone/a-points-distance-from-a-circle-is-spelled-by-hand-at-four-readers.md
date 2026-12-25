@@ -2,12 +2,13 @@
 id: a-points-distance-from-a-circle-is-spelled-by-hand-at-four-readers
 kind: issue
 title: Four readers spell a point's distance from a circle by hand beside Curve3::clearance and Curve3::on_carrier
-status: dispatched
+status: review
 opened: 2026-12-25
 priority: P1
 cost: M
 refs: [point-to-carrier-distance-is-spelled-seven-times]
 branch: honeone/circle-distance
+pr: 11006
 ---
 
 
