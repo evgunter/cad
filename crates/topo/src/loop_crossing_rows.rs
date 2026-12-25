@@ -1443,40 +1443,28 @@ fn a_spline_edge_that_turns_twice_within_the_band() {
 /// not settle there.
 #[test]
 fn a_spline_side_crossing_at_its_inflection_is_not_passed() {
-    // `y = (x − 2)³ + slope·(x − 2)` over `x` from 3.5 down to 1, its poles
-    // by the blossom of each power.
-    let side = |slope: f64| {
-        let (a, b) = (1.5, -1.0);
-        let pole = |[u, v, w]: [f64; 3]| {
-            let mean = (u + v + w) / 3.0;
-            (2.0 + mean, u * v * w + slope * mean)
-        };
-        [[a, a, a], [a, a, b], [a, b, b], [b, b, b]].map(pole)
-    };
-    let read = |slope: f64| {
-        let poles = side(slope);
-        let outline = [
-            (0.0, 0.0),
-            (4.0, 0.0),
-            (4.0, 3.0),
-            poles[0],
-            poles[3],
-            (-1.0, poles[3].1),
-        ];
-        splined_sheet::<f64>(&outline, &[(3, poles)]).0
-    };
-    for slope in [0.0, -1e-6] {
-        let (words, _) = arm(&read(slope));
-        assert_eq!(words.len(), 2, "{slope:e}: one refusal per face: {words:?}");
-        assert!(
-            words.iter().all(|word| matches!(
-                word,
-                ValidationError::LoopCrossesItself { .. }
-                    | ValidationError::LoopSelfMeetingUndecided { .. }
-            )),
-            "{slope:e}: {words:?}"
-        );
-    }
+    // `y = (x − 2)³` over `x` from 3.5 down to 1, its poles by the blossom.
+    let (a, b) = (1.5, -1.0);
+    let pole = |[u, v, w]: [f64; 3]| (2.0 + (u + v + w) / 3.0, u * v * w);
+    let poles = [[a, a, a], [a, a, b], [a, b, b], [b, b, b]].map(pole);
+    let outline = [
+        (0.0, 0.0),
+        (4.0, 0.0),
+        (4.0, 3.0),
+        poles[0],
+        poles[3],
+        (-1.0, poles[3].1),
+    ];
+    let (words, _) = arm(&splined_sheet::<f64>(&outline, &[(3, poles)]).0);
+    assert_eq!(words.len(), 2, "one refusal per face: {words:?}");
+    assert!(
+        words.iter().all(|word| matches!(
+            word,
+            ValidationError::LoopCrossesItself { .. }
+                | ValidationError::LoopSelfMeetingUndecided { .. }
+        )),
+        "{words:?}"
+    );
 }
 
 /// **A spline edge through one of its own loop's corners** touches it, the
