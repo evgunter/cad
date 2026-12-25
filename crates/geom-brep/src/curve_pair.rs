@@ -87,8 +87,38 @@
 //! - **A ring open to a found crossing** by a second one, which would make it
 //!   none: it stands (`Found::passes`).
 //!
-//! The list is argued and not proved whole, and `answer_rows` draws boxes
-//! beside the turns of an answer against it.
+//! **A search's output is a place, and no enclosure of its members'
+//! outputs**: a box's foot, seed or polished pair need not hold the place that
+//! a member's search ends at. So each "no" read at one has to hold at any
+//! place:
+//!
+//! - **Off a carrier** rests on a lower bound on the distance from the whole
+//!   of it (`Curve3::clear_of`), and on no foot.
+//! - **Past a span's end** rests on a closed form, on a line and a circle, and
+//!   elsewhere on the span cleared piece by piece (`Span::past_by`).
+//! - **No meeting in a window** rests on the floor there and on the curves'
+//!   bounds over the window, which hold about any pair of it (`window_off`).
+//! - **No run between two meetings** rests on some point between them off the
+//!   other span, and any point there will do (`stretches`). So does **no way
+//!   back into the band** (`walk`'s `leaves`), which refuses where it finds
+//!   none.
+//! - **Two spans apart along a direction** rests on the direction's own
+//!   projections, whichever feet it was drawn through.
+//! - **A touch's sides** rest on the way each conic runs at the touch's
+//!   point, read there and at no foot of it (`pose`'s `run_beside`).
+//! - **A place with no answer** (a root past an end not shown, a witness not
+//!   found, a kind undecided) sends the pair to a longer reading, or says
+//!   only that nothing was read.
+//!
+//! **One does not hold at any place.** A polished pair in the ring of a
+//! meeting already found is taken for that meeting, unread, so a polish that
+//! strays there from another meeting loses it, over a box and at a member
+//! alike. Only the bound on a polish's step keeps it near its pieces. *Not
+//! yet*: `work/cpair/a-polished-pair-in-a-found-meetings-ring-is-dropped-unread.md`.
+//!
+//! Both lists are argued and not proved whole. `answer_rows` draws boxes
+//! beside the turns of an answer against the first, and polished places at
+//! random against the second.
 //!
 //! **The walk is the closed forms' differential test oracle** (the rows),
 //! never a runtime fallback.

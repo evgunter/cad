@@ -3678,6 +3678,17 @@ fn coplanar_circles<T: Decide>(
     })
 }
 
+/// **The way `k` runs at `p`, a point on it within the band**, as a direction
+/// of no particular length: a quarter turn about its axis from its level's
+/// gradient there. Read off the point and not off a foot of it, since a foot is
+/// a place that a search found, and the way round at another place can be the
+/// other way.
+fn run_beside<T: Decide>(k: &dyn Conic<T>, p: Point3<T>) -> Vec3<T> {
+    let (_, (gx, gy)) = k.level_at(p);
+    let (u, v) = k.plane_basis();
+    v * gx - u * gy
+}
+
 /// **A touch at the first conic's angle `theta`**, the first on the second's
 /// side `of_second`, the two clear at the first's angles `ends`
 /// ([`Parting`]), each place paired with its foot on the second as `place`
@@ -3695,7 +3706,7 @@ fn contact<T: Decide>(
         (c.ta, c.tb)
     };
     let c = place(theta, Root::Unread);
-    let runs = (ka.derivative_at(c.ta), kb.derivative_at(c.tb));
+    let runs = (ka.derivative_at(theta), run_beside(kb, ka.point_at(theta)));
     let parting = Parting::read(kb.axis(), of_second, runs, ends.map(at));
     Candidate {
         root: parting.map_or(Root::Unread, Root::Contact),
@@ -4386,6 +4397,47 @@ fn harmonic_roots<T: Decide>(
 
 #[cfg(test)]
 mod far_rows;
+
+#[cfg(test)]
+mod touch_side_rows {
+    use super::*;
+
+    /// **The sides of a touch are the touch's, wherever the second conic's
+    /// foot lies**: an ellipse touched at its tip from outside runs the other
+    /// way there, and one round it the same way. Red where the second's
+    /// direction is read at the foot, which is a place that a search found.
+    #[test]
+    fn a_touchs_sides_rest_on_no_foot() {
+        let ellipse = |x: f64, a: f64, b: f64| {
+            geom::Ellipse::new(
+                geom::Frame::new(Point3::new(x, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+                geom_core::Size::fixture(a),
+                geom_core::Size::fixture(b),
+            )
+        };
+        let first = ellipse(0.0, 1.0, 0.5);
+        for (label, second, of_second, alike) in [
+            ("outside", ellipse(3.0, 2.0, 0.7), Flank::Right, false),
+            ("round it", ellipse(-1.0, 2.0, 1.7), Flank::Left, true),
+        ] {
+            for foot in [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0] {
+                let place = |theta: f64, root| Candidate {
+                    point: first.point_at(theta),
+                    ta: theta,
+                    tb: foot,
+                    bound: None,
+                    root,
+                };
+                let c = contact((&first, &second), 0.0, of_second, [-0.1, 0.1], &place);
+                let Root::Contact(parting) = c.root else {
+                    unreachable!("{label}: no box, so the way round reads")
+                };
+                assert_eq!(parting.alike(), alike, "{label}, the foot at {foot}");
+                assert_eq!(parting.of_second, of_second, "{label}");
+            }
+        }
+    }
+}
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]

@@ -7,6 +7,7 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 test_utils::gated_to![
+    "crates/geom-brep/src/curve_pair/polish.rs",
     "crates/geom-brep/src/curve_pair.rs",
     "crates/geom-brep/src/curve_pair/pose.rs",
     "crates/geom-brep/src/curve_pair/span.rs",
@@ -28,6 +29,7 @@ use test_utils::fuzz;
 
 use super::{
     Candidate, Found, Hit, MeetAnswer, Meeting, MeetingKind, Meetings, Root, Span, SpanEnd, meet,
+    polish,
 };
 
 type Boxed = Sym<Interval>;
@@ -437,7 +439,7 @@ fn a_box_answers_as_its_members_beside_a_turn() {
         )
     }
     let mut rng = fuzz::start("a_box_answers_as_its_members_beside_a_turn");
-    for draw in 0..fuzz::scaled(6) {
+    for draw in 0..fuzz::scaled(40) {
         let kind = rng.below(4);
         let size = rng.log_uniform(0.1, 2.0);
         let sign = |r: &mut fuzz::Rng| if r.below(2) == 0 { 1.0 } else { -1.0 };
@@ -519,4 +521,66 @@ fn a_box_answers_as_its_members_beside_a_turn() {
             );
         }
     }
+}
+
+/// **No answer of a line and a conic rests on where a polish lands**: read
+/// again with every held polish at a place drawn at random, a pair says what
+/// it said or refuses. A box's polish and its member's end at two places, so
+/// an answer that turned on one would part from the other in silence. Two
+/// splines can lose a meeting so (`super::joint_rows`).
+#[test]
+fn a_wild_polish_leaves_a_closed_forms_answer_or_a_refusal() {
+    let mut rng = fuzz::start("a_wild_polish_leaves_a_closed_forms_answer_or_a_refusal");
+    let (mut same, mut refused) = (0, 0);
+    for draw in 0..fuzz::scaled(50) {
+        let (r, squash) = (rng.log_uniform(0.1, 2.0), rng.range(0.2, 1.0));
+        let conic = match rng.below(2) {
+            0 => circle([0.0, r, 0.0], r),
+            _ => ellipse([0.0, r * squash, 0.0], r, r * squash),
+        };
+        let off = [0.0, rng.range(-15.0, 15.0) * Z, rng.log_uniform(1e-6, 1e-2)][rng.below(3)];
+        let lift = [0.0, rng.range(-15.0, 15.0) * Z][rng.below(2)];
+        let turn = [0.0, rng.log_uniform(1e-6, 1e-2), rng.range(-1.5, 1.5)][rng.below(3)];
+        let slant = [0.0, rng.log_uniform(1e-9, 1e-4), rng.range(-1.5, 1.5)][rng.below(3)];
+        let (s, c) = (f64::sin(turn), f64::cos(turn));
+        let (rise, level) = (f64::sin(slant), f64::cos(slant));
+        let own = Curve3::line(
+            Point3::new(0.0, off, lift),
+            UnitVec3::squared(Vec3::new(c * level, s * level, rise)),
+        );
+        let (from, to) = (rng.range(0.0, 1.5), rng.range(0.0, 1.5));
+        let (back, on) = (rng.range(0.1, 3.0), rng.range(0.1, 3.0));
+        let (a, b) = (
+            Span::new(&own, (-from, to)),
+            Span::new(&conic, (-FRAC_PI_2 - back, -FRAC_PI_2 + on)),
+        );
+        let ways = if rng.below(2) == 0 {
+            (&a, &b)
+        } else {
+            (&b, &a)
+        };
+        let first = said(ways.0, ways.1);
+        if first.answer.is_none() || first.open > 0 {
+            continue;
+        }
+        for _ in 0..3 {
+            let seed = rng.next_u64();
+            let wild = polish::wild::during(seed, || said(ways.0, ways.1));
+            if wild.answer.is_none() || wild.open > 0 {
+                refused += 1;
+                continue;
+            }
+            same += 1;
+            assert_eq!(
+                wild.answer,
+                first.answer,
+                "draw {draw}: {own:?} against {conic:?}; {}",
+                fuzz::replay()
+            );
+        }
+    }
+    assert!(
+        same > 0 && refused > 0,
+        "{same} said again, {refused} refused"
+    );
 }
