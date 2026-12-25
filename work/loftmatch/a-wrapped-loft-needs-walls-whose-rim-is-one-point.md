@@ -6,7 +6,7 @@ status: dispatched
 opened: 2026-12-22
 priority: P1
 cost: H
-branch: loftmatch/point-rim
+branch: loftmatch/wrap
 ---
 
 
@@ -25,19 +25,18 @@ The second and third have a rim that is one point. Both build
 (`crates/sweep/README.md`, "A wall that comes to a corner"), from the
 match `struts` with two ends at one point.
 
+`wrap` is built for convex outlines in parallel planes
+(`crates/sweep/README.md`, "What `wrap` decides").
+
 ## Owed
 
-- `wrap` itself: each loop cut at the direction of every section's sides.
-  Whether two sides are parallel is decided under the band, and
-  undecided refuses. An outline that is not convex refuses, naming the
-  section and offering `in_order` or `struts`.
-- Sections in planes that are not parallel refuse at first. The rule's
-  statement already covers them.
 - The Loft tool's match row owes the choice: "Wrap", between "In order"
   and "Match points", with "join the sides that face the same way" beside
   it, and filled in where it builds and "In order" does not. It is a
   variant of `MatchChoice` and a second trial in `MatchDraft::stands`
   (`crates/viewer/src/loftmatch.rs`).
+- Sections in planes that are not parallel refuse (`NotParallel`). The
+  rule's statement already covers them.
 
 ## What the walls refuse with three or more sections
 
@@ -48,21 +47,19 @@ match `struts` with two ends at one point.
   points, and a corner has no weights of its own, so this waits on
   `work/lathe/a-lofts-refined-arc-sub-walls-crease-between-their-sections.md`.
   Between polygons no weight enters, so those could build before it.
-- **At v-degree 1, two struts that join the same two points across one
-  slab and part in another** (`SkinError::StrutsShareASlab`). It can be
-  told what is right: one edge there, and no wall. It is not built,
-  because that edge would be both struts, and so would need one name for
-  two. `wrap` meets it where two sections have parallel sides and a third
-  does not, a square to a square to a circle.
+- **At v-degree 1, two listed struts that are one edge across a slab and
+  end part way along a side of it** (`SkinError::StrutsShareASlab`). The
+  edge would need one name for two struts. Where both ends are vertices it
+  is built, and `wrap` always names it.
 
-## To settle in the build
+## Holes
 
-- Holes. Each hole wraps the same way, but two holes that differ in size
-  and place can wrap to a wall that leaves the outer one, or crosses
-  another hole's. Nothing refuses it: the loft has no check that its walls
-  keep clear of each other, and
-  `work/lathe/self-overlapping-spines-build-and-validate.md` parks the
-  one that would.
+Two holes that change places refuse at v-degree 1 (`HolesCross`). A hole
+cannot leave the outer loop there: each slice is the blend
+`(1 - t)·A + t·B`, and a blend of outlines that hold two others holds
+theirs. At v-degree 2 or more neither is checked, and under `in_order` and
+`struts` never
+(`work/lathe/self-overlapping-spines-build-and-validate.md`).
 
 The designers' worked numbers are on PR 9154. For a 20 × 10 rectangle to
 a centred circle: 4 triangles and 4 cone pieces, the struts at 0°, 90°,
