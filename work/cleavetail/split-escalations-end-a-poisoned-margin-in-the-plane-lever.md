@@ -134,3 +134,8 @@ This one is rendering-neutral:
 - Moved to HONEWORD (`work/honeword/`) by `git mv`, id and body unchanged: whose charter is split and boolean refusal text, payloads and endings. CLEAVE measured 270.5 budget points against 30 and split on its priority seam (Ev, in chat, 2026-10-26).
 
 Moved from HONEWORD to CLEAVETAIL on 2026-11-20, by `git mv`, when HONEWORD merged into CLEAVETAIL: HONEWORD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CLEAVETAIL carries.
+
+- 2026-12-23: `rules::wall_graze` and `wall_bend_order2` are gone, so its two
+  bullets above are answered: a face beside an edge with no corner is read by
+  a claim over its region, and one not on its neighbours' side refuses by
+  how it stands (`SectorReading`).

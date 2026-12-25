@@ -319,3 +319,42 @@ Under this gate, curved faces of two solids within reach read
 on it. Once E closes, re-measure the split's sides at three ε with the
 slow set before building the gate, counting also the record-less pinch
 operands that the 2026-12-15 section adds.
+
+## Evidence: ordinary bodies cut through a rim vertex (2026-12-24, LEVER `lever/split-face`)
+
+A scan, not kept: 21 bodies (a countersunk plate, plates bored or
+countersunk at a slant, a boss on a plate, upright and tilted), each cut
+through a vertex of a round wall by the wall's tangent plane there and by
+that plane turned `2ε` to 1 rad, 3120 cuts at each ε. `split` lands 1270,
+1214 and 1232 of them at ε 1e-9, 1e-6 and 1e-12. **Tier 3 passes every
+half. Tier 3′ (`validate_pseudomanifold` on the half's own records)
+refuses a half of 90, 66 and 54**, and none as unsound: every finding is
+a census that did not decide. The merge base reads the same cuts the
+same way. Halves by finding:
+
+| finding | 1e-9 | 1e-6 | 1e-12 |
+|---|---|---|---|
+| `CensusUndecidable` `MayOverlap` alone | 36 | 48 | 36 |
+| `CensusUnsupported` on `curve_pair_pose_basin` alone | 12 | 12 | 12 |
+| `CensusEscalated` alone (`pc_axis_plane_parallel`, `curve_carrier_straddle`, `curve_pair_pose_one_curve`) | 24 | 6 | 6 |
+| an escalation beside one of the first two | 36 | 0 | 0 |
+
+- **The plainest: a boss on a plate.** A plate 4 × 1 × 4 with a round boss
+  of radius 0.5 and height 1 on its top, cut through the point `(0.5, 1, 0)`
+  of the boss's foot by the plane with normal `(cos 1, sin 1, 0)`, 1 rad off
+  the boss's wall. The half that normal points to is two solids, the
+  plate's corner and the boss's top, volume 3.42 of the body's 16.79. They
+  meet at that one point, where the foot's tangent lies in the plane. Its
+  finding is `MayOverlap`, the class of
+  `work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`,
+  at 0.01 and 0.3 rad too. At 1e-9 all 48 halves with that finding are two
+  solids. The split keeps no record of the point, so a census that decides
+  the pair may still owe one; that is not measured.
+- **One solid, in one piece: a countersunk plate.** A disc of radius 2 and
+  height 1, bored 0.3 and countersunk at 45° from height 0.7 up, cut
+  through the vertex `(0.3, 0.7, 0)` by the cone's tangent plane there
+  turned `20ε` over the radius along the ruling. The half on the hole's
+  axis's side, volume 6.40 of 12.17, refuses `CensusUnsupported` on two
+  edges, at every ε. At `100ε` both halves pass. This is
+  `work/splitdoor/tier-3-prime-cannot-settle-a-ruling-against-an-ellipse-it-ends-at-on-a-needle-cone.md`'s
+  finding on a cone that is no needle.

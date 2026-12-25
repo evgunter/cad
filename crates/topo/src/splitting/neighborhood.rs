@@ -161,8 +161,7 @@ pub(crate) fn bound_side<T: Decide, E>(
 
 /// [`bound_side`], and whether an `On` is a descent that read nothing
 /// past its tie ([`Descent::Unresolved`]) rather than one that rides the
-/// plane: rule (b) reads such a divider as main's first order left it,
-/// by its wall.
+/// plane: rule (b) sends such a divider by the claim over its face.
 fn bound_reading<T: Decide, E>(
     body: &Body<T>,
     bound: &Bound<T>,
@@ -295,12 +294,27 @@ pub(super) fn classify<T: geom_brep::ScalarLanes>(
                     EntryFault::Unread(why) => refuse(why.into()),
                 }
             })?;
+        // Every crossing is a vertex by now, so an edge that leaves on one
+        // side ends there or on the plane.
+        if bound.real() && class != PlaneSide::On {
+            let end = body.proven_half_edge_end(bound.he);
+            if far(end)? == class.opposite() {
+                return Err(refuse(SectorReading::EdgeEndsAcross { far: end }));
+            }
+        }
         classes.push(class);
         unresolved.push(tie);
     }
     let in_plane: Vec<bool> = classes.iter().map(|&c| c == PlaneSide::On).collect();
-    let readings = rules::apply_rule_a(body, plane, &star, (&mut classes, claims), band)?;
-    rules::apply_rule_b(body, &star, (&mut classes, &unresolved), &readings, band)?;
+    let read = classes.clone();
+    let faces = rules::apply_rule_a(body, plane, &star, (&mut classes, claims), band)?;
+    rules::apply_rule_b(
+        body,
+        &star,
+        (&mut classes, &unresolved),
+        (&faces, &read),
+        band,
+    )?;
     Ok(Classified {
         star,
         classes,

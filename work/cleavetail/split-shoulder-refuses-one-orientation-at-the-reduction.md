@@ -2,10 +2,11 @@
 id: split-shoulder-refuses-one-orientation-at-the-reduction
 kind: issue
 title: A split tangent to a rounded shoulder cuts under one plane orientation and refuses ConsecutiveOnSectors under the other
-status: open
+status: closed
 opened: 2026-09-28
 priority: P3
 cost: M
+closed: 2026-12-24
 ---
 
 
@@ -39,3 +40,10 @@ orientation it leaves two consecutive ON entries at the ruling vertex,
 and rule (b) does not handle that.
 
 Moved from HONESPLIT to CLEAVETAIL on 2026-11-20, by `git mv`, when HONESPLIT merged into CLEAVETAIL: HONESPLIT held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CLEAVETAIL carries.
+
+Closed 2026-12-24: it no longer happens. The cut lands under both normals
+with the two sides swapped, at ε 1e-6, 1e-9 and 1e-12, on
+`oneround/ev-definite-sign` and with PR 10639 alike; which change fixed it
+was not traced. `tangent_sector_osculation` is gone. Pinned by
+`a_split_tangent_to_a_rounded_shoulder_swaps_with_its_normal`
+(`crates/sweep/tests/wedge_end_doors.rs`).

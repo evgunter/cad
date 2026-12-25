@@ -274,11 +274,30 @@ fn shoulder(h: f64) -> topo::AtRestBody<f64> {
 }
 
 /// `y = 1`, tangent to the shoulder's wall along its vertex ruling,
-/// normal `−y`. Normal `+y` refuses earlier, at the reduction
-/// (`ConsecutiveOnSectors`), for a reason of its own:
-/// `work/cleavetail/split-shoulder-refuses-one-orientation-at-the-reduction.md`.
+/// normal `s · y`.
+fn shoulder_cut_under(s: f64) -> topo::SplitPlane<f64> {
+    topo::test_support::split_plane(Point3::new(0.0, 1.0, 0.0), Vec3::new(0.0, s, 0.0), tol())
+}
+
+/// [`shoulder_cut_under`] normal `−y`.
 fn shoulder_cut() -> topo::SplitPlane<f64> {
-    topo::test_support::split_plane(Point3::new(0.0, 1.0, 0.0), Vec3::new(0.0, -1.0, 0.0), tol())
+    shoulder_cut_under(-1.0)
+}
+
+/// **The shoulder's cut does not depend on the plane's normal**: under
+/// `+y` it gives the two pieces it gives under `−y`, swapped.
+#[test]
+fn a_split_tangent_to_a_rounded_shoulder_swaps_with_its_normal() {
+    let below = 2.0 + std::f64::consts::FRAC_PI_4;
+    for (s, want) in [(1.0, [2.0, below]), (-1.0, [below, 2.0])] {
+        let halves = topo::split(&shoulder(1.0), &shoulder_cut_under(s), tol())
+            .unwrap_or_else(|e| panic!("normal {s}·y: {e:?}"));
+        for (part, want) in [&halves.above, &halves.below].into_iter().zip(want) {
+            let part = part.body().expect("two pieces");
+            let v = topo::test_support::pinned_volume("a piece", part, tol()).volume;
+            assert!((v - want).abs() <= 1e-9, "normal {s}·y: {v} against {want}");
+        }
+    }
 }
 
 /// **The tangent ruling stores what the must-carry rule demands, at

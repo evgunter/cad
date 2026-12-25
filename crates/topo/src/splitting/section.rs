@@ -166,9 +166,9 @@ pub enum SectionError<T: Real> {
     Split(SplitError),
     /// The plane is tangent to a curved wall that bends away from its
     /// material ([`KnifeEdge`]): the wall touches the section along a
-    /// line, a contact of zero width that a region list cannot state.
-    /// The split refuses the same contact as the knife edge it would
-    /// mint.
+    /// line, a contact of zero width that a region list cannot state
+    /// yet. The split refuses the same contact as the knife edge it cannot
+    /// build yet.
     KnifeEdge(KnifeEdge),
     /// Whether a section polygon is an outline or a hole cannot be
     /// read: which way it turns is not read (`unread`), or (`None`) it
@@ -212,8 +212,8 @@ impl<T: Real> SectionError<T> {
             Self::KnifeEdge(_) => write!(
                 f,
                 "the section plane is tangent to a curved face from inside the material, so \
-                 the face only touches the section along a line. Recourse: move the section \
-                 plane off the tangency"
+                 the face only touches the section along a line, and a section cannot hold one \
+                 yet. Recourse: move the section plane off the tangency"
             ),
             Self::WindingUndecided {
                 unread: Some(unread),

@@ -152,8 +152,8 @@ Read against origin/main `2f10bc9a4d` (2026-10-09). Read-only lane.
 | 25 | `splitting/containment.rs:1989` | `point_in_arc_loop_boundary_disagreement` | This walk's row and the caller's disagree | P(c) | `Escalation::Decided` |
 | 26 | `splitting/rules.rs:197` | `split_sector_extent` | The face extent (a magnitude) decided **Zero**: a collapsed face | **D** | `SliverSector` ending "too close to call … move the split plane". It is a hand mint that `the-indeterminate-seal` needs gone |
 | 27 | `rules.rs:319` | `enters_material` | `Tangent` after the parallelism gate | P(c) | `SliverSector` ending is not a defect ending. The seal needs it gone too |
-| 28 | `rules.rs:488` | `wall_bend_order2` | `Exits` or `Tangent` where rule (a) read "enters" | P(c) | Same |
-| 29 | `rules.rs:500` | `wall_bend_order2` | Sectors disagree | P(c) | Same |
+| 28 | `rules.rs:488` | (retired) | `Exits` or `Tangent` where rule (a) read "enters" | P(c) | Retired (PR 10639): the reading `wall_bend_order2` is gone |
+| 29 | `rules.rs:500` | (retired) | Sectors disagree | P(c) | Retired (PR 10639), with row 28 |
 | 30 | `geom-brep/src/curve_face/plane_crossing.rs` (`conic_plane_candidates`) | `plane_crossing_graze_side` | `decide` gives `Zero`. This is reachable at K ≤ 2 according to its own comment | **D** | → `BellyGraze`. `decide_nonzero` keeps the tag |
 | 31 | `census.rs:2583` | `material_wedge_side` | `classify_dihedral` gives a definite **Transverse** after the edge screen | P(c) | `CensusEscalated` → `too_close` poison arm "check the inputs, then declare/move". The declare arm is not followable for a contradiction. On CLEAVE's parked row |
 | 32 | `sphere_region.rs:384` | (retired) | `CircleRoots::CountDisagrees` | P(c) | Retired (PR 4607): the variant is gone; the first-harmonic doors answer `FirstHarmonicRoots` |
