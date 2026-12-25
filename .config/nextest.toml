@@ -290,6 +290,7 @@ failure-output = "immediate-final"
 #    0.5 s  sweep::all a_loft_wall_runs_from_a_side_to_a_corner::a_holes_wall_runs_to_a_corner
 #   0.45 s  sweep::all a_loft_wall_runs_from_a_side_to_a_corner::what_no_wall_can_be_built_on_refuses
 #   18.6 s  editor-core::all a_documents_loft_holds_its_match::struts_that_share_a_point_build_the_convex_hull
+#   0.86 s  editor-core names::emit_sweep::tests::a_loft_whose_walls_come_to_corners_is_named_whole
 # The coincidence door proved over a tangent boss, and the index worker raced
 # until a request overtakes its build (this box, opt 1, alone):
 #   1.19 s  viewer::all checks_at_rest::review_checks_settle_after_the_edit_that_overtook_them_is_cancelled
@@ -4567,6 +4568,7 @@ not (
   (binary_id(sweep) & test(=strut::tests::the_order_found_is_the_one_that_fits_of_all_of_them)) |
   (binary_id(sweep::all) & (test(=a_loft_wall_runs_from_a_side_to_a_corner::a_rectangle_to_a_circle_is_their_convex_hull) | test(=a_loft_wall_runs_from_a_side_to_a_corner::several_walls_meet_at_one_vertex) | test(=a_loft_wall_runs_from_a_side_to_a_corner::the_match_an_undecided_order_asks_for_builds) | test(=a_loft_wall_runs_from_a_side_to_a_corner::a_wall_comes_to_a_point_within_a_side) | test(=a_loft_wall_runs_from_a_side_to_a_corner::a_corners_wall_is_the_cone_over_its_arc) | test(=a_loft_wall_runs_from_a_side_to_a_corner::a_wall_comes_to_a_corner_at_every_scalar) | test(=a_loft_wall_runs_from_a_side_to_a_corner::an_interior_section_gives_a_corner_to_both_slabs) | test(=a_loft_wall_runs_from_a_side_to_a_corner::a_wide_arc_runs_to_one_corner_in_its_sub_arcs) | test(=a_loft_wall_runs_from_a_side_to_a_corner::a_holes_wall_runs_to_a_corner) | test(=a_loft_wall_runs_from_a_side_to_a_corner::what_no_wall_can_be_built_on_refuses))) |
   (binary_id(editor-core::all) & test(=a_documents_loft_holds_its_match::struts_that_share_a_point_build_the_convex_hull)) |
+  (binary_id(editor-core) & test(=names::emit_sweep::tests::a_loft_whose_walls_come_to_corners_is_named_whole)) |
   (binary_id(geom-brep) & (test(=patch_bound::tests::the_rational_cells_tile_each_span_at_the_second_orders_count) | test(=props::quad::trimmed::tests::q2_an_arc_trim_pads_its_lunes_and_the_pad_is_second_order) | test(=ssi::enclose::tests::the_derivative_box_dominates_the_dense_sampled_true_derivative))) |
   (binary_id(geom-brep::all) & (test(=m5_pr7_ssi::a_straight_branch_is_one_hermite_span_at_any_length) | test(=m5_pr7_ssi::shape_iii_bit_replay) | test(=m5_pr7_ssi::the_floor_clamped_chart_run_refuses_typed_with_a_banked_tube_set) | test(=offb_r1_probes::r1_a_slid_fit_s_tau_limb_never_under_reports) | test(=offb_r1_probes::r1_certify_offset_on_a_rational_fit_never_under_reports) | test(=pcurve_general::a_curved_carriers_image_bowed_between_samples_refuses_at_the_hull_at_every_scalar))) |
   (binary_id(geom-brep::all) & (test(=pcurve_conic::cylinder_chart_pcurve_reads_the_carriers_chart_coordinates))) |
