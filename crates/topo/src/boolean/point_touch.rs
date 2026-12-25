@@ -242,7 +242,7 @@ fn clearance(radius: f64, band: Band) -> Option<Band> {
 fn placed<T: geom_brep::ScalarLanes>(
     (a, fa): (&Body<T>, FaceKey),
     (b, fb): (&Body<T>, FaceKey),
-    (at, sphere): (Point3<T>, Option<Operand>),
+    (at, sphere): (Point3<T::Value>, Option<Operand>),
     radius: f64,
     band: Band,
 ) -> Result<Option<Where>, BooleanError> {
@@ -331,7 +331,10 @@ pub(super) fn touch_of<T: geom_brep::ScalarLanes>(
         };
         return Ok((read, None));
     };
-    let point = (read.form.at(), read.form.sphere_on_plane());
+    let point = (
+        read.form.at().map(T::without_tangent),
+        read.form.sphere_on_plane(),
+    );
     let at = placed(
         (a, fa),
         (b, fb),
@@ -366,7 +369,10 @@ pub(super) fn given<T: geom_brep::ScalarLanes>(
     let (sb, sense_b) = super::glued_face(b, fb, Operand::B)?;
     match read((&sa, sense_a), (&sb, sense_b)) {
         Some(read) => {
-            let point = (read.form.at(), read.form.sphere_on_plane());
+            let point = (
+                read.form.at().map(T::without_tangent),
+                read.form.sphere_on_plane(),
+            );
             placed(
                 (a, fa),
                 (b, fb),

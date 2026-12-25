@@ -2,10 +2,12 @@
 id: an-edge-that-stops-inside-a-kisss-arc-reads-shared-material
 kind: issue
 title: An edge that stops inside a kiss's arc reads as shared material, and the contact is dropped
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
 priority: P0
 cost: H
+branch: atrest/corner-in-a-touchs-arc
 ---
 
 Asked by OVOID's orchestrator on `ovoid/meeting-kind`, and shown there by a
@@ -74,3 +76,28 @@ refuses beside such an end (`touch_arc::reads`), and the census can ask that
 in place of `touch_arc::says` once its list keeps those meetings.
 
 **Done when**, too, `meets_at` at that middle does not read shared.
+
+## Closed
+
+Two corners that the census reads share material where the order of their four
+edges round the point has a gap that both cover (`topo::ray_order`). Each two
+edges that leave nearly one way are ordered by what they do as they run
+(`census::Leaving::of`): the touch whose arc holds the point says the side
+(`touch_arc::about`), and two of which one ends before they are a band apart
+run together (`touch_arc::beside`). `AtEnd` does not carry the arc: a touch
+past an edge's end is no meeting of the spans at all, so the two carriers are
+met about the point (`curve_pair::carriers_meet`).
+
+The six poses, the same six for one circle inside the other, and both with
+each edge cut there, are
+`an_edge_that_stops_in_a_touchs_arc_answers_as_the_touch`. Lines and ellipses
+are `an_end_in_an_arc_answers_as_the_touch_on_every_closed_kind`. The same
+defect was in the reading of a line contact, and is mended with it.
+The middle beside a split is
+`a_middle_beside_a_split_in_the_arc_answers_as_the_touch`, and the overlap
+door answers there too.
+
+Left:
+
+- `work/cpair/an-ellipse-that-stops-in-a-kisss-arc-refuses-on-its-stretch.md`
+- `work/lever/a-corner-in-a-touchs-arc-is-read-by-tangents-outside-the-census.md`

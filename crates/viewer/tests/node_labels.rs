@@ -1280,7 +1280,7 @@ fn the_checks_window_speaks_from_the_landed_document() {
     let rows = viewer::frame::check_rows(
         report,
         session.landed_pair().expect("landed"),
-        session.current(),
+        session.whole_run(),
     );
     let row = rows
         .iter()

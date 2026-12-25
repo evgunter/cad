@@ -201,17 +201,24 @@ pub struct LaneRun {
     /// The part of the last round's flux width a later round removes
     /// (the rule's remainder): what refining the face further buys.
     pub removable: f64,
-    /// The face's area as the lane holds it across calls, for a lane
-    /// whose area is per-face state (the trimmed lane): what a caller
-    /// resuming the face hands back. `None` for every other lane.
-    pub held: Option<HeldArea>,
+    /// What the lane holds of the face across calls, for a lane whose area
+    /// is per-face state (the trimmed lane): what a caller resuming the
+    /// face, its numbers unmoved, hands back. `None` for every other lane.
+    pub held: Option<HeldFace>,
 }
 
-/// **A face's area as its lane holds it across calls**: refined only
-/// until the decision it serves settles, then reused by every later
-/// call on the face, whatever round it enters at.
+/// **What a lane holds of a face across calls**: its area, refined only
+/// until the decision it serves settles, and the flux along its straight
+/// sides, each then reused by every later call on the face, whatever round
+/// it enters at.
+///
+/// **It is of the face's own numbers**, the control points and the images it
+/// was read from. A face whose points move, under a rigid motion as under any
+/// other, is another face to it, since the points it then stores are rounded
+/// anew, by more than what is held here is wide: its caller drops this, and
+/// owes [`Self::entry`] when it next reads the face.
 #[derive(Clone, Copy, Debug)]
-pub struct HeldArea {
+pub struct HeldFace {
     /// The area enclosure.
     pub area: Interval,
     /// An upper bound on the face's boundary length (m) read with it:
@@ -231,6 +238,13 @@ pub struct HeldArea {
     /// Whether the area was read off the chart's density, which the next
     /// level then reads first.
     pub(super) off_density: bool,
+    /// The flux along the trim's straight chords, where every one of them was
+    /// read along itself, once for every round: a call that is handed it
+    /// back reads none again.
+    pub(super) rims: Option<Interval>,
+    /// The work that a call handed none of this spends to read it, over the
+    /// calls that read it.
+    pub entry: usize,
 }
 
 impl LaneRun {
@@ -312,7 +326,7 @@ pub(in crate::props) enum AreaRounds {
     /// No later round of the call narrows the area, so a straddle stands
     /// at once. On the patch, rational and cell lanes the area rule does
     /// not depend on the round, so that is the lane's floor. The trimmed
-    /// lane's area is the face's own ([`HeldArea`]), refined on entry
+    /// lane's area is the face's own ([`HeldFace`]), refined on entry
     /// until its decision settles, a finer polygon stops paying, or the
     /// budget ends, and held across windows: a straddle there is at that
     /// climb's end.
@@ -387,7 +401,7 @@ pub(in crate::props) struct Run<'c> {
     entry: usize,
     /// The face's held area ([`Run::hold`]) and what the next call's
     /// entry reads of it.
-    held: Option<(HeldArea, usize)>,
+    held: Option<(HeldFace, usize)>,
     narrowest: Option<(usize, FaceCutBounds)>,
     removable: f64,
     /// The extent escalation of the last round [`Run::ask`] sent back to
@@ -431,12 +445,14 @@ impl<'c> Run<'c> {
         self.work.admits(work)
     }
 
-    /// **The face's area as the call leaves it** ([`HeldArea`]), which
+    /// **What the call leaves held of the face** ([`HeldFace`]), its entry
+    /// that of the calls before with this call's own added, which
     /// the call answers with, and `next_entry`, what a caller resuming
     /// the face spends reading it again: nothing once it is settled.
     /// It replaces the call's own entry in [`LaneRun::next_cost`].
-    pub(in crate::props) fn hold(&mut self, held: HeldArea, next_entry: usize) {
-        self.held = Some((held, next_entry));
+    pub(in crate::props) fn hold(&mut self, held: HeldFace, next_entry: usize) {
+        let entry = held.entry.saturating_add(self.entry);
+        self.held = Some((HeldFace { entry, ..held }, next_entry));
     }
 
     /// The round the call starts at.

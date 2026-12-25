@@ -466,7 +466,7 @@ fn downward([x, y]: [f64; 2], r: f64, turn: f64) -> Step<f64> {
 fn bend_offered(session: &mut DocSession, sweep: RecipeNodeId) -> Option<viewer::recourse::Commit> {
     use viewer::recourse::{Failure, Offer, offers};
     let offered = session.tried_out(|session| {
-        let current = session.current().expect("landed");
+        let current = session.whole_run().expect("landed");
         let ran = current.node(sweep).expect("the sweep's own failure");
         offers(Failure::Run(ran)).drawn
     });
