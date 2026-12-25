@@ -2473,3 +2473,7 @@ mod tests {
         assert!(got.is_ok(), "a touch refuses: {got:?}");
     }
 }
+
+#[cfg(test)]
+#[path = "measure_review_probes.rs"]
+mod review_probes;

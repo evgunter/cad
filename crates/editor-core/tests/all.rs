@@ -1160,6 +1160,8 @@ mod member_read_shapes;
 mod review_binders_a;
 #[path = "review_datum_b.rs"]
 mod review_datum_b;
+#[path = "review_measure_arm_probes.rs"]
+mod review_measure_arm_probes;
 #[path = "review_named_span_rows.rs"]
 mod review_named_span_rows;
 #[path = "review_s5b_r2_probes.rs"]
