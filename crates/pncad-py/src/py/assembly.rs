@@ -325,6 +325,7 @@ pub(crate) struct CarriedInterference {
     finding: InterferenceFinding,
     route: d::Route,
     pin: d::ContentPin,
+    read: d::VarId,
 }
 
 impl CarriedInterference {
@@ -333,12 +334,21 @@ impl CarriedInterference {
             finding: InterferenceFinding::carried(py, &row.finding)?,
             route: row.route.clone(),
             pin: row.pin,
+            read: row.read,
         })
     }
 }
 
 #[pymethods]
 impl CarriedInterference {
+    /// The body of `of` whose census found it, by its read there: a
+    /// `⊔`'s output, in whatever space it is, or what the product slot
+    /// reads. A variable of `of`, not of this document.
+    #[getter]
+    fn census(&self) -> Var {
+        Var(self.read, None)
+    }
+
     /// The part's own finding, its copies variables of `of`.
     #[getter]
     fn finding(&self) -> InterferenceFinding {
@@ -387,6 +397,14 @@ pub(crate) struct CarriedAtRestFinding(d::CarriedAtRestFinding, SpokenFrom);
 
 #[pymethods]
 impl CarriedAtRestFinding {
+    /// The body of `of` whose census found it, by its read there: a
+    /// `⊔`'s output, in whatever space it is, or what the product slot
+    /// reads. A variable of `of`, not of this document.
+    #[getter]
+    fn census(&self) -> Var {
+        Var(self.0.read, None)
+    }
+
     /// The part's own evidence, said as the part holds its nodes.
     #[getter]
     fn finding(&self) -> AtRestEvidence {

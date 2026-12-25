@@ -346,7 +346,7 @@ impl<S: Decide<Value = S>> Trim<S> {
     }
 
     /// The meter over a window round `at`, the widest of [`Trim::windows`]
-    /// that has arms.
+    /// that has arms; why the widest is said there.
     fn meter_about(&self, cells: &[Patch<S>], at: Rect, band: Band) -> Option<Meter> {
         let q = self.principal(at);
         let ((du, dv), (su, sv)) = (self.domain.size(), q.size());

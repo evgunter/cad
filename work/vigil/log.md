@@ -83,3 +83,12 @@ document holds a datum, P3 M (a node kind no corpus row reads).
 - **Taken as the day's test improvement:** `the-corrupt-input-job-builds-topo-twice-at-release-to-run-a-few-tests` (P2). On a pull request the job builds at opt-level 0: 991 to 317 seconds on one box, the same 49 tests. Letter **S**. The orchestrator's own work, so outside the reviewer experiment. Tier **single review, FULL**: the change is ten lines, but it changes the profile that a pull request is tested at.
   Review (PR 10182): approve with fixes, all taken; five doc comments denied the nightly's copy, which is now the only optimized one. Hosted, 13.8 to 3.8 minutes.
 - **For CIW and GREEN:** `.config/nextest.toml` lists `a_box_answers_as_its_members_or_escalates` twice on main, which reds the slow-set check of every PR that runs a test job. PR 10190 (CIW) mends it.
+
+## 2026-12-24: the daily check, 18:23Z
+
+- **Correction to the entries above:** the latency figures of 12-23 (10.1 minutes) and the alarm's green on 12-24 (5.5) counted draft PRs' runs, which run nothing. Runs that did work took 42.6 minutes at the median in the first of those days and 28.3 in the second. The three P0 rows stay open, and PR 10839 mends the alarm.
+- **Nightly 51517239357** (main `b5f71c32d3`): night 2 of 3 for the two P1 rows; every leg whole, none near its budget. Its tag push was refused again, so the last night is read from the Actions API instead (PR 10839).
+- **Taken:** the lint job's gates step (`the-lint-jobs-gates-step-is-back-at-three-minutes`, letter **M**, tier **single, FULL**: it changes the readers most gates share), and the mesh budget job, with the alarm and the tag in PR 10839 (letter **S**, tier **single, FULL**: an alarm that reads wrong is worse than none).
+- CIW is `active`; its open P1 and unbanded rows are its orchestrator's. GREEN is `active` and holds the main reds.
+  Reviews (both approve with fixes, all taken). Hosted: the mesh budget job 7.8 to 2.4 minutes (482 tests), the gates step 235 to 100 seconds (one run each, against the day's medians).
+- **Main's reds in those runs:** three slow rows and the tour's impeller, filed on GREEN (`main-red-three-slow-fast-set-rows-and-the-impellers-digest-on-12-24`). The slow set named a renamed `editor-core` row, which reds `test (app)`; main has the new name since.
