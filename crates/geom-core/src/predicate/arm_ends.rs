@@ -1,11 +1,8 @@
 //! **An arm read over a box, by its two ends** (the crate README, "Levers
-//! and extents", DL5.2): [`ArmEnds`], and the margins a decision reads at
+//! and extents", DL5.2): [`ArmEnds`], and the margin a decision reads at
 //! both.
 
-use super::{
-    Against, Allowance, Decide, Decided, Indeterminate, Lever, Margin, MarginDiag, MarginTerms,
-    Sign, Term, sealed,
-};
+use super::{EndTerm, Lever, Margin, TwoEnds};
 use crate::real::Real;
 
 /// **A lever arm over a box**: the least arm of any member, and the
@@ -53,107 +50,17 @@ impl ArmEnds {
     }
 }
 
-impl From<Lever<f64>> for ArmEnds {
-    /// One number for every member.
-    fn from(arm: Lever<f64>) -> Self {
-        Self::new(arm, arm)
-    }
-}
-
-/// **The two ends of the bound in a margin**
-/// ([`Margin::levered_between`], [`Margin::less_between`]).
-#[derive(Debug, Clone, Copy)]
-pub struct BoundEnds {
-    lo: f64,
-    hi: f64,
-    /// What each end does to the reading.
-    term: fn(f64) -> Term,
-}
-
-impl MarginTerms for BoundEnds {}
-
-impl sealed::Sealed for BoundEnds {
-    /// The sign on which both ends agree. The margin runs one way in the
-    /// bound, so its two ends hold every member's. Where they do not agree
-    /// the decision is undecided over the hull of the two.
-    ///
-    /// **A refusal is final only where no split of the box can change it.**
-    /// A split narrows the ends as well as the reading, so that is where
-    /// every member's margin lies in one sliver: each end's refusal is
-    /// final, and both are on one side of zero. Equal ends are one number,
-    /// which no split moves, so a refusal there is final where the
-    /// reading's own is at that number. (An [`Allowance`] knows one end of
-    /// its bound, and a smaller box may have a smaller one.)
-    fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<Decided, Indeterminate> {
-        let Self { lo, hi, term } = self;
-        let at = |bound: f64| Allowance(term(bound)).apply(reading).sign_within(against);
-        // One number, or ends that bound nothing.
-        let ordered = lo <= hi;
-        if !ordered || lo.to_bits() == hi.to_bits() {
-            return at(if ordered { hi } else { f64::NAN });
-        }
-        let ends = [lo, hi].map(at);
-        if let [Ok(a), Ok(b)] = &ends
-            && a.sign == b.sign
-        {
-            // What the agreed sign rests on: a `Zero` on the farther of the
-            // two from zero, proven where both are, and a definite sign on
-            // the nearer.
-            let farther = a.margin.worst(b.margin);
-            return Ok(match a.sign {
-                Sign::Zero => Decided {
-                    sign: Sign::Zero,
-                    margin: farther,
-                },
-                Sign::Positive | Sign::Negative if farther == a.margin => *b,
-                Sign::Positive | Sign::Negative => *a,
-            });
-        }
-        let margin = |end: &Result<Decided, Indeterminate>| match end {
-            Ok(d) => d.margin,
-            Err(e) => e.margin,
-        };
-        let hull = margin(&ends[0])
-            .hull(margin(&ends[1]))
-            .unwrap_or(MarginDiag::INVALID);
-        let in_one_sliver = ends
-            .iter()
-            .all(|end| matches!(end, Err(e) if e.terminal_sliver))
-            && !hull.holds_zero();
-        Err(Indeterminate {
-            margin: hull,
-            band: against.band(),
-            predicate: None,
-            terminal_sliver: in_one_sliver,
-        })
-    }
-}
-
 impl<T: Real> Margin<T> {
     /// Door: [`Margin::levered_at`] at **an arm read over a box**:
     /// `x · arm`, decided where the least and the longest arm give one
     /// sign.
-    pub fn levered_between(x: T, arm: ArmEnds) -> Margin<T, BoundEnds> {
+    pub fn levered_between(x: T, arm: ArmEnds) -> Margin<T, TwoEnds> {
         Margin {
             reading: x,
-            terms: BoundEnds {
+            terms: TwoEnds(EndTerm::Scale {
                 lo: arm.least.0,
                 hi: arm.longest.0,
-                term: Term::Scale,
-            },
-        }
-    }
-
-    /// **This margin less a quantity between two `f64` bounds**: decided
-    /// where the reading less either bound gives one sign.
-    pub fn less_between(self, lo: f64, hi: f64) -> Margin<T, BoundEnds> {
-        Margin {
-            reading: self.reading,
-            terms: BoundEnds {
-                lo,
-                hi,
-                term: Term::Less,
-            },
+            }),
         }
     }
 }
@@ -165,6 +72,7 @@ mod tests {
     use crate::interval::Interval;
     use crate::k_stats;
     use crate::predicate::Band;
+    use crate::predicate::{Decide, Decided, Indeterminate, MarginDiag, MarginTerms, Sign};
     use crate::test_support::fixture_lever;
 
     crate::decisions! {
@@ -183,6 +91,11 @@ mod tests {
         ArmEnds::new(fixture_lever(lo), fixture_lever(hi))
     }
 
+    /// Two ends as a point scalar's refusal holds them.
+    fn at_a_point(lo: f64, hi: f64) -> MarginDiag {
+        MarginDiag::enclosure(lo, hi).ends_held_at(crate::Witness::Inexact)
+    }
+
     /// **Two ends answer the sign that both show**: a definite one is read
     /// at the end nearer zero, a `Zero` at the farther, and ends that part
     /// are undecided over both, whichever door formed the margin.
@@ -197,14 +110,11 @@ mod tests {
             assert_eq!((got.sign, got.margin), (sign, MarginDiag::value(rests_on)));
         }
         let parted = read(Margin::levered_between(1e-9, between(0.5, 100.0))).unwrap_err();
-        assert_eq!(parted.margin, MarginDiag::enclosure(5e-10, 1e-9 * 100.0));
+        assert_eq!(parted.margin, at_a_point(5e-10, 1e-9 * 100.0));
         let less = |x: f64| read(Margin::of(x).less_between(1.0, 2.0));
         assert_eq!(less(5.0).unwrap().margin, MarginDiag::value(3.0));
         assert_eq!(less(0.0).unwrap().margin, MarginDiag::value(-1.0));
-        assert_eq!(
-            less(1.5).unwrap_err().margin,
-            MarginDiag::enclosure(-0.5, 0.5)
-        );
+        assert_eq!(less(1.5).unwrap_err().margin, at_a_point(-0.5, 0.5));
     }
 
     /// **Equal ends are the one number's own margin**, its refusals with

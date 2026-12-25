@@ -150,7 +150,7 @@ use geom_core::{
 use crate::certify::CertCheck;
 use crate::certify::{CERT_SAMPLES, sample_param};
 use crate::dihedral::{decide_positive, decide_reported};
-use geom_core::k_stats::straddle;
+use geom_core::k_stats::{Miss, decide_miss, straddle};
 
 use super::enclose::{
     Box3, ChartMargin, ChartPhi, Clearance, NurbsBoxes, UvWindow, chart_transverse_margin,
@@ -653,16 +653,16 @@ fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
         worst = worst.max(floor);
         let decided =
             crate::within_band::MissMeter::<T>::decide(SectionLimbRead::OnLocus, floor, band);
-        if locatable(&decided) {
+        if miss_locatable(&decided) {
             at.spans.push(RefusedSpan { lo: t, hi: t });
             if let Ok(read) = read.get_or_insert_with(reader) {
                 at.spans.extend(read.uncleared.iter().copied());
             }
         }
-        limb_verdict(
+        miss_verdict(
             SsiLimb::OnLocus,
             decided.map_err(Escalation::erased),
-            || RefusedResidual::Floor(floor),
+            floor,
             at,
         )?;
     }
@@ -676,27 +676,22 @@ fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     let sup = match read.offset {
         Offset::Bound(sup, _) => sup,
         Offset::Miss { floor, bound } => {
-            let decided = decide_reported(arm.value, Margin::<T>::bound(floor), band);
+            let decided = decide_miss(arm.value, Margin::<T>::floor(floor), band);
             at.spans.extend(read.uncleared.iter().copied());
-            limb_verdict(
+            miss_verdict(
                 arm.value_limb,
                 decided.map_err(Escalation::erased),
-                || RefusedResidual::Floor(floor),
+                floor,
                 at,
             )?;
             bound.map_err(offset_refusal)?
         }
     };
-    let decided = decide_reported(arm.sup, Margin::<T>::bound(sup), band);
+    let decided = decide_reported(arm.sup, Margin::<T>::at_most(sup), band);
     if locatable(&decided) {
         at.spans.extend(read.uncleared.iter().copied());
     }
-    limb_verdict(
-        arm.sup_limb,
-        decided.map_err(Escalation::erased),
-        || RefusedResidual::Over(upper),
-        at,
-    )?;
+    bound_verdict(arm.sup_limb, decided.map_err(Escalation::erased), upper, at)?;
     Ok((worst, sup))
 }
 
@@ -1035,6 +1030,52 @@ fn limb_verdict(
             }
             Err(SsiError::CertificateEscalated { limb, cause })
         }
+    }
+}
+
+/// A limb's verdict on a floor under its residual: the refusal that a shown
+/// miss is ([`RefusedResidual::Floor`]), and none where the floor shows none.
+fn miss_verdict(
+    limb: SsiLimb,
+    decided: Result<Miss, Indeterminate>,
+    floor: f64,
+    at: &mut Refused,
+) -> Result<(), SsiError> {
+    let decided = match decided {
+        Ok(Miss::NotShown) => return Ok(()),
+        Ok(Miss::Shown(margin)) => Ok(Decided {
+            sign: Sign::Positive,
+            margin,
+        }),
+        Err(cause) => Err(cause),
+    };
+    limb_verdict(limb, decided, || RefusedResidual::Floor(floor), at)
+}
+
+/// A limb's verdict on an upper bound on its residual
+/// ([`Margin::at_most`]), which shows no miss: `Ok` where it is zero to
+/// tolerance, and otherwise undecided. Past the band, what refinement
+/// drives down is the bound ([`RefusedResidual::Over`]).
+fn bound_verdict(
+    limb: SsiLimb,
+    decided: Result<Decided, Indeterminate>,
+    bound: f64,
+    at: &mut Refused,
+) -> Result<(), SsiError> {
+    let past = matches!(&decided, Err(cause) if cause.edge_reach().above);
+    let verdict = limb_verdict(limb, decided, || RefusedResidual::Over(bound), at);
+    if past && let Some(refusal) = at.refusal.as_mut() {
+        refusal.residual = RefusedResidual::Over(bound);
+    }
+    verdict
+}
+
+/// Whether a floor's answer is a refusal refinement can locate, as
+/// [`locatable`] says of a limb's residual.
+fn miss_locatable<D: Decision>(decided: &Result<Miss, Escalation<D>>) -> bool {
+    match decided {
+        Ok(miss) => matches!(miss, Miss::Shown(_)),
+        Err(cause) => !cause.source().margin.is_invalid(),
     }
 }
 
@@ -1435,7 +1476,7 @@ pub(crate) fn off_wall(distance: f64, band: Band) -> Option<SsiError> {
 /// Limb 2's verdict on where [`subdivide`] stopped, and its bound: the
 /// bound or the break's value, each decided at `arm`'s predicate.
 /// The bounds are `f64`s, decided at the caller's scalar as bounds
-/// ([`Margin::bound`]).
+/// ([`Margin::at_most`], [`Margin::floor`]).
 pub(crate) fn hull_limb<T: Decide>(
     arm: &HullArm,
     stopped: Subdivided,
@@ -1446,13 +1487,13 @@ pub(crate) fn hull_limb<T: Decide>(
     let hull = match stopped {
         Subdivided::Bound(hull, _) => hull,
         Subdivided::Value { hull, at: t, floor } => {
-            let decided = decide_reported(arm.value, Margin::<T>::bound(floor), band);
+            let decided = decide_miss(arm.value, Margin::<T>::floor(floor), band);
             at.spans.push(RefusedSpan { lo: t, hi: t });
             hull.uncleared(band, &mut at.spans);
-            limb_verdict(
+            miss_verdict(
                 arm.value_limb,
                 decided.map_err(Escalation::erased),
-                || RefusedResidual::Floor(floor),
+                floor,
                 at,
             )?;
             hull
@@ -1465,16 +1506,11 @@ pub(crate) fn hull_limb<T: Decide>(
             Interval::from_bounds(hull.sup, hull.sup) + Interval::from_bounds(reach, reach),
         )
     };
-    let decided = decide_reported(arm.sup, Margin::<T>::bound(bound), band);
+    let decided = decide_reported(arm.sup, Margin::<T>::at_most(bound), band);
     if locatable(&decided) {
         hull.uncleared(band, &mut at.spans);
     }
-    limb_verdict(
-        arm.sup_limb,
-        decided.map_err(Escalation::erased),
-        || RefusedResidual::Over(bound),
-        at,
-    )?;
+    bound_verdict(arm.sup_limb, decided.map_err(Escalation::erased), bound, at)?;
     Ok(bound)
 }
 
@@ -1651,8 +1687,8 @@ pub(crate) fn past_the_seams<T: Decide + Bounds + CertifiedEnclosure>(
 ///
 /// # Errors
 ///
-/// [`SsiError::CertificateLimb`] for an escape past the band, and its
-/// escalation for one in it.
+/// [`SsiError::CertificateEscalated`] for an escape that is not zero to
+/// tolerance: the bound does not show that the image leaves the rectangle.
 pub(crate) fn chart_domain_limb<T: Decide>(
     escape: &ChartEscape,
     arm: &HullArm,
@@ -1665,7 +1701,7 @@ pub(crate) fn chart_domain_limb<T: Decide>(
     }
     let decided = decide_reported(
         SectionLimbRead::ChartDomain,
-        Margin::<T>::bound(reach),
+        Margin::<T>::at_most(reach),
         band,
     );
     if locatable(&decided) {
@@ -1676,17 +1712,13 @@ pub(crate) fn chart_domain_limb<T: Decide>(
                 .map(|e| RefusedSpan { lo: e.lo, hi: e.hi }),
         );
     }
-    limb_verdict(
-        arm.sup_limb,
-        decided.map_err(Escalation::erased),
-        || RefusedResidual::Over(reach),
-        at,
-    )
-    .inspect_err(|_| {
-        if let Some(refusal) = at.refusal.as_mut() {
-            refusal.rectangle = true;
-        }
-    })?;
+    bound_verdict(arm.sup_limb, decided.map_err(Escalation::erased), reach, at).inspect_err(
+        |_| {
+            if let Some(refusal) = at.refusal.as_mut() {
+                refusal.rectangle = true;
+            }
+        },
+    )?;
     Ok(reach)
 }
 
@@ -5366,7 +5398,7 @@ fn tube_transversality<T: Decide>(
         if x.is_infinite() {
             decide_reported(
                 SectionLimbRead::TubeTransversalityStraddleEnd,
-                Margin::<f64>::bound(x),
+                Margin::<f64>::of(x),
                 band,
             )
         } else {
@@ -8626,7 +8658,7 @@ mod tests {
         let err = chart_domain_limb::<f64>(&escape, &CHART_HULL, band, &mut at)
             .expect_err("an escape past the band refuses");
         assert!(
-            matches!(err, SsiError::CertificateLimb { .. }),
+            matches!(&err, SsiError::CertificateEscalated { cause, .. } if cause.edge_reach().above),
             "past the band: {err:?}"
         );
         assert!(
@@ -8771,7 +8803,7 @@ mod tests {
         ]);
         let (read, at) = hold_to_rectangle(&both, (0.0, 1.0), &tube);
         assert!(
-            matches!(read, Err(SsiError::CertificateLimb { .. })),
+            matches!(&read, Err(SsiError::CertificateEscalated { cause, .. }) if cause.edge_reach().above),
             "the open channel's escape refuses: {read:?}"
         );
         assert!(at.refusal.is_some(), "the refusal is recorded");
@@ -8962,14 +8994,12 @@ mod tests {
             );
             let held = match &got {
                 Err(SsiError::CertificateEscalated { limb, cause }) => {
+                    let ends = MarginDiag::diagnostic_f64_for_error_text(cause.margin);
                     *limb == SsiLimb::HullSupChart
                         && cause.predicate
                             == Some(crate::ssi::certify::SectionLimbRead::ChartDomain.erased())
-                }
-                Err(SsiError::CertificateLimb { limb, margin }) => {
-                    let reach = MarginDiag::diagnostic_f64_for_error_text(*margin);
-                    *limb == SsiLimb::HullSupChart
-                        && matches!(reach, ErrorTextReading::Value(r) if r >= d && r < 1.01 * d)
+                        && matches!(ends, ErrorTextReading::Enclosure { hi, .. }
+                            if hi >= d && hi < 1.01 * d)
                 }
                 _ => false,
             };
@@ -8986,8 +9016,8 @@ mod tests {
 
     /// **Limb 2's bound escalates at `Interval` with its margin as an
     /// enclosure** (4553's second review, MINOR-B): in band, the
-    /// escalation names the arm's bound predicate and carries the bound
-    /// as an `Interval`, both ends the bound's own bits, and the error
+    /// escalation names the arm's bound predicate and carries the two ends
+    /// of what the bound shows, zero and the bound's own bits, and the error
     /// text renders an enclosure. Red if the margin is flattened to one
     /// `f64` (`Margin::of(hull.sup)`), which reads and renders as a
     /// value. Driven at `hull_limb` itself: on the analytic pair the
@@ -9034,8 +9064,8 @@ mod tests {
             };
             assert_eq!(
                 (lo.to_bits(), hi.to_bits()),
-                (sup.to_bits(), sup.to_bits()),
-                "{}: the escalation must carry the bound's own ends",
+                (0.0_f64.to_bits(), sup.to_bits()),
+                "{}: the escalation must carry the bound's two ends",
                 arm.sup.erased()
             );
             let shown = err.to_string();

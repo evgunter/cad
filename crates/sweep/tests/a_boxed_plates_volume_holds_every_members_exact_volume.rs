@@ -61,17 +61,10 @@ fn plate(r: Boxed, d: Boxed, tol: Tol) -> Reading {
     let profile = ConstructedProfile::new(SketchPlane::xy(), loops)
         .validate(tol)
         .map_err(|e| format!("validate: {e:?}"))?;
-    let body = extrude(
-        &profile,
-        Extrusion::Distance {
-            depth: d,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .map_err(|e| format!("extrude: {e:?}"))?
-    .body
-    .into_body();
+    let body = extrude(&profile, Extrusion::straight(d, ExtrudeSide::Along), tol)
+        .map_err(|e| format!("extrude: {e:?}"))?
+        .body
+        .into_body();
     volume_role_door_reading(&body, tol).map_err(|e| format!("volume: {e:?}"))
 }
 

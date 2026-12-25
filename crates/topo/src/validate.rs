@@ -4090,9 +4090,6 @@ pub(crate) fn classify_certify(
         CertifyError::StatedImageMissed { .. } => {
             "the chart image it states does not follow its carrier"
         }
-        CertifyError::StatedImageUnsettled => {
-            geom_core::undecided!("whether the chart image it states follows it")
-        }
         CertifyError::PendingSurface { .. } => geom_brep::PENDING_SURFACE,
         CertifyError::ChartImageUnavailable { .. }
         | CertifyError::UnresolvedSurface { .. }
@@ -4323,7 +4320,6 @@ pub(crate) fn classify_certify(
             | CertifyError::SessionBoxUncovered { .. }
             | CertifyError::ChartImageUnavailable { .. }
             | CertifyError::StatedImageMissed { .. }
-            | CertifyError::StatedImageUnsettled
             | CertifyError::ImageSpent { .. }
             | CertifyError::NoGeneralLane { .. }
             | CertifyError::Incidence(_)
@@ -10236,10 +10232,11 @@ pub(crate) fn tier3_local_checks_marked<
                     // Outside. Or unplaced: a face no door reads, no path
                     // settled, or the door's own boundary reading placing
                     // the point within the zero band of an arc. That last
-                    // is the distance `place_on_boundary` read off the
-                    // boundary first, past the band's far edge, so it is
-                    // reachable only through the two readings' rounding,
-                    // which the band's gap is far wider than.
+                    // is a distance that `place_on_boundary` read first and
+                    // past the band's far edge, off every corner and every
+                    // edge at every member of a box, so only the two
+                    // readings' rounding reaches it, which the band's gap is
+                    // far wider than.
                     Ok(None) if sheet_apex => {
                         use geom_brep::chart_singularity::Unread;
                         match crate::one_region::sheet_apex_side(body, face, point, band) {
@@ -16833,10 +16830,7 @@ mod tests {
                     check: PcurveCheck::Envelope,
                     sample: 0,
                 }),
-                format!(
-                    "the check's certified bound on how far the stored boundary strays from the \
-                     face exceeds the tolerance. {KERNEL_LIMIT_RECOURSE}"
-                ),
+                format!("the stored boundary does not match the face. {DEFECT}"),
             ),
             (
                 "pcurve envelope term, definite",
@@ -16844,10 +16838,7 @@ mod tests {
                     check: PcurveCheck::EnvelopeTerm(geom_brep::EnvelopeTerm::Radius),
                     sample: 0,
                 }),
-                format!(
-                    "the check's certified bound on how far the stored boundary strays from the \
-                     face exceeds the tolerance. {KERNEL_LIMIT_RECOURSE}"
-                ),
+                format!("the stored boundary does not match the face. {DEFECT}"),
             ),
             (
                 "pcurve fitted hull sup, definite",
@@ -23304,7 +23295,7 @@ mod offset_fit_door_rows {
             door.fit_spec(base.clone(), 0.05 * k, tol, allowance)
         };
         assert!(fitted(1).is_err_and(|e| e.capped().is_some()));
-        let spec = fitted(2).expect("twice the cap is enough");
+        let (spec, _) = fitted(2).expect("twice the cap is enough");
         let at = geom::OffsetClassification {
             tolerance: 2.0 * tol.eps(),
             band: Band::linear(tol).unwrap(),

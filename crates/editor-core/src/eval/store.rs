@@ -392,9 +392,10 @@ impl<T: topo::AtRestPolicy + Decide> Duplicate<'_, T> {
     /// debug build and where the claim holder has published by now: the
     /// kernel-bug check for "the key is the proof", run where the
     /// schedule could have shown a difference. Compared: the keys, the
-    /// verdict rows, escalations and marks a value logged, a refusal's
-    /// kind and escalations, and the record (`geom_core::sym::NodeRecord`'s
-    /// equality, by content). A refusal's kind is compared as it prints:
+    /// verdict rows, escalations and marks a value logged and the work
+    /// factor it needed, a refusal's kind and escalations, and the record
+    /// (`geom_core::sym::NodeRecord`'s equality, by content). A refusal's
+    /// kind is compared as it prints:
     /// `NodeErrorKind` carries the kernel's error types unaltered, and
     /// none of them is `PartialEq`. The geometry is the keys' to vouch
     /// for and is not compared.
@@ -413,6 +414,7 @@ impl<T: topo::AtRestPolicy + Decide> Duplicate<'_, T> {
                     && a.escalations == b.escalations
                     && a.marks == b.marks
                     && a.sym == b.sym
+                    && a.need == b.need
             }
             (NodeResult::Failed(a), NodeResult::Failed(b)) => {
                 a.keys == b.keys

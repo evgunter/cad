@@ -34,4 +34,16 @@ unknown factor, so the first bullet's premise does not hold at this site,
 and it takes the allowance. Not read: the rows of `coincidence_door` that
 a 280 s run did not reach.
 
-What is left here is the hull of two bounds, `edge_nurbs::identity_bracket`.
+Main has re-written the components since, and this measured the older form.
+
+## The two hulls are done, 2026-12-25
+
+Limb 2 and the tangent touch decide on `Margin::free_identity(lo, hi,
+identity)` (`crates/geom-core/src/predicate.rs`): two `f64` bounds and the
+identity, whose hull is formed inside the door and decided as one number,
+as `edge_nurbs::identity_bracket` was. That function is gone, and
+`TouchMargin::Scalar` holds the margin, so no caller holds the hull as a
+`T`.
+
+Left here: `swept_along` (`crates/editor-core/src/coincide/replay.rs`), whose
+lever is a constant power of two that the proof needs as a literal.

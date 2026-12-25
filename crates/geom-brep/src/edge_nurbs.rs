@@ -95,6 +95,7 @@ use crate::ssi::certify::SectionLimbRead;
 use geom::{Curve3, NurbsCurve2, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
 use geom_core::decision::Escalation;
+use geom_core::k_stats::{Miss, decide_miss};
 use geom_core::solved::NetLift;
 use geom_core::spline::{KnotVector, SpanLocate, SplineError};
 use geom_core::{
@@ -2682,10 +2683,10 @@ pub(crate) fn tangent_witness_limb<T: Decide + Bounds + geom_core::CertifiedEncl
 /// both operands share ([`crate::pcurve_cache::touch_enclosure`]). Its
 /// caller decides it at ε.
 ///
-/// At an enclosure scalar the enclosure is hulled into `T` and carries,
+/// At an enclosure scalar the margin is the enclosure's two ends and carries,
 /// as its symbolic identity, the carrier's residual against both
 /// operands with its parameter free ([`free_residual`],
-/// [`identity_bracket`]): at `Sym` a carrier that lies on both surfaces
+/// [`geom_core::Margin::between_with_identity`]): at `Sym` a carrier that lies on both surfaces
 /// for every member of the box decides `Zero` there, as limb 2 decides
 /// each distance, where the enclosure reads each operand's data through
 /// its bracket alone. At a point scalar the enclosure is the margin.
@@ -2714,7 +2715,7 @@ pub(crate) fn tangent_touch_limb<T: Decide + Bounds + geom_core::CertifiedEnclos
         geom_core::Witness::Exact => {
             let surfaces = [operands[0].0, operands[1].0];
             let (lo, hi) = touch.ends().map_or((f64::NAN, f64::NAN), Ends::pair);
-            TouchMargin::Scalar(identity_bracket(lo, hi, |free| {
+            TouchMargin::Scalar(geom_core::Margin::between_with_identity(lo, hi, |free| {
                 free_residual(carrier, params, &surfaces, free)
             }))
         }
@@ -2729,13 +2730,11 @@ pub(crate) fn tangent_touch_limb<T: Decide + Bounds + geom_core::CertifiedEnclos
 pub enum TouchMargin<T> {
     /// A point scalar's: the certified enclosure, decided as itself.
     Enclosure(geom_core::Interval),
-    /// An enclosure scalar's: the enclosure hulled into `T`. Its number
-    /// is that enclosure, not its node's value: at `Sym` its node is an
-    /// identity about the operands (the carrier on both of them, its
+    /// An enclosure scalar's: the enclosure's two ends, carrying at `Sym`
+    /// an identity about the operands (the carrier on both of them, its
     /// parameter free, [`free_residual`]), which the tier may decide
-    /// `Zero` where the number does not. A consumer decides it
-    /// ([`TouchMargin::decide`]) and reads nothing else off it.
-    Scalar(T),
+    /// `Zero` where the ends do not.
+    Scalar(geom_core::Margin<T, geom_core::TwoEnds>),
 }
 
 impl<T: Decide> TouchMargin<T> {
@@ -2755,9 +2754,7 @@ impl<T: Decide> TouchMargin<T> {
             Self::Enclosure(i) => {
                 geom_core::k_stats::decide_reported(name, geom_core::Margin::of(i), band)
             }
-            Self::Scalar(t) => {
-                geom_core::k_stats::decide_reported(name, geom_core::Margin::of(t), band)
-            }
+            Self::Scalar(t) => geom_core::k_stats::decide_reported(name, t, band),
         }
     }
 }
@@ -2805,10 +2802,10 @@ pub(crate) fn limb2<T: Decide>(
         }
         (_, Offset::Bound(bound, stop)) => upper_bound::<T>(kind, bound, read.size, stop, band),
         // The rounds stopped on a break whose floor lies past the band's
-        // zero (`Hull::past`), so the measured miss never decides Zero
-        // and the upper bound is never reached.
+        // zero (`Hull::past`), so it shows a miss or lies in the band, and
+        // the upper bound is never reached.
         (_, Offset::Miss { floor, .. }) => measured_miss::<T>(kind, floor, band).and_then(|()| {
-            unreachable!("a break's floor past the band's zero is never decided Zero")
+            unreachable!("a break's floor past the band's zero never leaves the miss unshown")
         }),
     }
 }
@@ -2841,8 +2838,8 @@ fn limb2_enclosure_as<T: Decide>(
     } else {
         (SectionLimbRead::HullSup, Rung3Limb::HullSup)
     };
-    let enclosure = identity_bracket(floor, upper, identity);
-    match crate::dihedral::decide_reported(predicate, geom_core::Margin::of(enclosure), band) {
+    let distance = geom_core::Margin::between_with_identity(floor, upper, identity);
+    match crate::dihedral::decide_reported(predicate, distance, band) {
         Ok(Decided {
             sign: Sign::Zero,
             margin,
@@ -2858,19 +2855,6 @@ fn limb2_enclosure_as<T: Decide>(
             cause: cause.erased(),
         }),
     }
-}
-
-/// **A bracket of two bounds carrying a free identity**: `[lo, hi]` in
-/// `T`, its node at `Sym` the identity `identity` builds over a free
-/// parameter ([`Decide::free_identity`]). The one spelling of limb 2's
-/// and the touch's margin ([`limb2_enclosure_as`],
-/// [`tangent_touch_limb`]), and the door's one call.
-fn identity_bracket<T: Decide>(lo: f64, hi: f64, identity: impl FnOnce(&dyn Fn(T) -> T) -> T) -> T {
-    // from_computed: owed(a-bound-a-sym-identity-is-proved-over-has-no-allowance-spelling) — identity_bracket:
-    //   a bound hulled into T
-    T::from_computed(lo)
-        .enclosure_hull(T::from_computed(hi))
-        .free_identity(identity)
 }
 
 /// **Limb 2's and the touch's symbolic identity** ([`limb2_enclosure_as`],
@@ -2974,21 +2958,19 @@ pub(crate) fn end_undecided<T: Decide>(
 }
 
 /// Limb 2's measured miss at a break: a certified floor on the
-/// carrier's distance from the operand, decided zero against the band.
+/// carrier's distance from the operand, asked whether it shows a miss.
 fn measured_miss<T: Decide>(
     operand: geom::SurfaceKind,
     floor: f64,
     band: Band,
 ) -> Result<(), AnalyticRung3Refusal> {
-    match crate::dihedral::decide_reported(
+    match decide_miss(
         SectionLimbRead::HullValue,
-        geom_core::Margin::<T>::bound(floor),
+        geom_core::Margin::<T>::floor(floor),
         band,
     ) {
-        Ok(Decided {
-            sign: Sign::Zero, ..
-        }) => Ok(()),
-        Ok(Decided { margin, .. }) => Err(AnalyticRung3Refusal::Limb { operand, margin }),
+        Ok(Miss::NotShown) => Ok(()),
+        Ok(Miss::Shown(margin)) => Err(AnalyticRung3Refusal::Limb { operand, margin }),
         Err(cause) => Err(AnalyticRung3Refusal::Escalated {
             operand: Some(operand),
             limb: Rung3Limb::HullValue,
@@ -3009,26 +2991,20 @@ fn upper_bound<T: Decide>(
     stop: BoundStop,
     band: Band,
 ) -> Result<MarginDiag, AnalyticRung3Refusal> {
-    let limit = |margin| AnalyticRung3Refusal::KernelLimit {
+    crate::dihedral::decide_reported(
+        SectionLimbRead::HullSup,
+        geom_core::Margin::<T>::at_most(bound),
+        band,
+    )
+    .map(|zero| zero.margin)
+    .map_err(|cause| AnalyticRung3Refusal::KernelLimit {
         operand,
         bound,
-        margin,
+        margin: cause.source().margin,
         stop,
         width: size.width,
         extent: size.extent,
-    };
-    match crate::dihedral::decide_reported(
-        SectionLimbRead::HullSup,
-        geom_core::Margin::<T>::bound(bound),
-        band,
-    ) {
-        Ok(Decided {
-            sign: Sign::Zero,
-            margin,
-        }) => Ok(margin),
-        Ok(Decided { margin, .. }) => Err(limit(margin)),
-        Err(cause) => Err(limit(cause.source().margin)),
-    }
+    })
 }
 
 /// The piece of the carrier the tube reads: the carrier over `[lo, hi]`
@@ -4050,12 +4026,12 @@ mod tests {
                     origin: Point3::new(k(0.0), at_line.0, at_line.1),
                     dir: geom_core::UnitVec3::exact_x(),
                 });
-                let bare = identity_bracket(-2.0, 2.0, |free| {
+                let bare = geom_core::Margin::between_with_identity(-2.0, 2.0, |free| {
                     free_residual(&line, (k(0.0), k(1.0)), &[&y0, &z0], free)
                 });
                 let bare = crate::dihedral::decide_reported(
                     geom_core::test_support::StandIn::Reading,
-                    geom_core::Margin::of(bare),
+                    bare,
                     band,
                 )
                 .map(|d| d.sign);
@@ -4067,7 +4043,7 @@ mod tests {
                     |touch| match touch {
                         TouchMargin::Scalar(margin) => crate::dihedral::decide_reported(
                             geom_core::test_support::StandIn::Reading,
-                            geom_core::Margin::of(margin),
+                            margin,
                             band,
                         )
                         .map(|d| d.sign),
@@ -4083,6 +4059,42 @@ mod tests {
                 if roots_in_the_line { "line" } else { "planes" }
             );
         }
+    }
+
+    /// **An identity is told apart from two ends that are zero**
+    /// ([`geom_core::Margin::between_with_identity`]): the identity's `Zero` is
+    /// proved and stands over ends that decide nothing, and ends that are
+    /// zero prove none where the identity is no zero.
+    #[test]
+    fn an_identity_is_told_apart_from_a_bare_zero_of_the_ends() {
+        use geom_core::{Interval, Sym, SymBudget, SymRules};
+        type S = Sym<Interval>;
+        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 8,
+        };
+        let (told, _) = geom_core::sym::with_session_rules(budget, SymRules::shipped(), || {
+            let x = S::from_f64(0.3);
+            let decide = |(lo, hi): (f64, f64), identity: S| {
+                crate::dihedral::decide_reported(
+                    geom_core::test_support::StandIn::Reading,
+                    geom_core::Margin::between_with_identity(lo, hi, |_| identity),
+                    band,
+                )
+                .ok()
+                .map(|d| (d.sign, d.margin.proven()))
+            };
+            [
+                decide((-1.0, 1.0), x - x),
+                decide((-1.0, 1.0), x),
+                decide((0.0, 0.0), x),
+            ]
+        });
+        assert_eq!(
+            told,
+            [Some((Sign::Zero, true)), None, Some((Sign::Zero, false))]
+        );
     }
 
     /// **A silent tube is carried whole and ends as the SSI door ends
