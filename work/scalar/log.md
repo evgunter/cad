@@ -3264,3 +3264,23 @@ PR 10972's own runs are all green at its frozen head, so only its review is out.
 - **`a-margin-less-a-bound-…`**: two of the pairs that I had approved as one
   decision stay pairs. They take zero or positive as one answer, and one
   decision over both ends would refuse corners that pass today.
+
+### 2026-12-25 05:36Z: PRs 10940, 11004, 10934 and 10970 are read and accepted; each waits for its last checks (SCALAR orchestrator)
+
+- **PR 10940** (`c1449f7d251`): `Link::lowest_on` is one fold over candidates that
+  each go through `StoresFoot::found`. A dual pays 192 more decisions a call in
+  the mean, which is kept. At contact a `Dual<Interval>` tangent often misses
+  `Dual<f64>`'s, on main as well (42 of 2,235 segments): it goes on ATREST's
+  row.
+- **PR 11004** (`fb5af61eaf3`) grew: `revalue_corpus` counts an entry with no sign
+  as an escalation, and a bound beside a measurement that answers is none. Each
+  entry now holds whether its decision was answered.
+- **PR 10934** (`36f94b743d`): `Held::ends` is bounded on `CertifiedEnclosure`
+  alone, as the gate asks. The merge with PR 10920 is made here.
+- **PR 10970** (`84422ddf2fd`): the cap on the pieces of a spline face's edges now
+  charges a cut and not an edge, so a face is not refused for its size.
+- **After PR 10920**: main at `50629b0ae7b` type-checks with no warning, and both
+  documents of the coaxial row hold the `f64` volume in the interval one, to
+  1e-9. The first run of `sweep`, `editor-core` and `verbs` here was killed for
+  memory before a test ran; `editor-core`, `verbs`, `mesh` and `step-import` run
+  again on this commit, and `sweep` at the lane.
