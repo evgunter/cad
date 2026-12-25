@@ -2,12 +2,13 @@
 id: continue-to-and-the-bare-leg-end-rows-retire
 kind: unit
 title: continue_to and the bare leg-end rows of line, fillet, fillet_arc and the fused Radius retire: every caller writes .tangent(), the corpus re-blesses
-status: parked
+status: dispatched
 opened: 2026-11-22
 priority: P1
 cost: H
 parent: tangent-arc-to-needs-an-explicit-tangent-where-line-takes-the-directed-point
-blocked_on: [a-tangent-tip-is-its-own-state-and-line-to-is-checked-from-it]
+blocked_on: []
+branch: smooth/retire-continue-to
 ---
 
 

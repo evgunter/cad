@@ -156,10 +156,8 @@ fn the_all_tangent_stadium_lifts_at_the_constructed_seam() {
 }
 
 /// **A tangent joint whose leaving segment closes the loop straight.**
-/// After `.tangent()` the only straight verb is `.line(len)`, which
-/// never closes — so this was a wall. It is not a wall: the straight
-/// leg off a tangent joint IS `continue_to`, which constructs its own
-/// joint and does close.
+/// The lift writes it as `continue_to`, which constructs its own joint
+/// and closes: `.tangent().line_to(target)` in one step.
 #[test]
 fn a_tangent_joint_closing_straight_lifts_as_the_continuation() {
     let source = stadium();
