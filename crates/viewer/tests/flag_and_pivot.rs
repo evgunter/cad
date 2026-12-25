@@ -269,13 +269,18 @@ impl Scene {
     /// The bundle written straight to the document, with zero for each
     /// freedom `mate` leaves.
     fn write(&mut self, mate: Mate<Formula>) {
+        self.write_with(mate, Vec::new());
+    }
+
+    /// [`Self::write`], with `values` for the freedoms they name.
+    fn write_with(&mut self, mate: Mate<Formula>, values: Vec<(Coord<Operand>, Formula)>) {
         let doc = self.session.committed_doc();
         let tool = self.editor();
         let op = SessionOp::SetBundle {
             placement: self.copies[RIGHT],
             base: tool.door().expect("open").base.clone(),
             target: tool.target().expect("open").clone(),
-            constraints: Placed::of(doc, vec![mate], Vec::new()).bundle().to_vec(),
+            constraints: Placed::of(doc, vec![mate], values).bundle().to_vec(),
         };
         let outcome = self.session.perform(op);
         assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
@@ -739,60 +744,89 @@ fn a_mate_of_either_kind_is_loaded_and_written_unchanged() {
     written_again_unchanged(&mut scene, "a rim");
 }
 
-/// **The axis two planes meet in is a cut's line, and is said as that**: an
-/// axis mate that reads one on each side opens, says so, and is written
-/// again unchanged.
+/// **A mate that reads a role of a pose says the role**: the line of a cut or
+/// of a flag, its plane, the axis or the point of a pivot. Each opens, and is
+/// written again unchanged.
 ///
-/// *Red if* the side is said as the flag the cut makes.
+/// *Red if* a side is said as the whole pose, or one case alone is told.
 #[test]
-fn a_cuts_line_mated_as_an_axis_is_said_as_its_line() {
-    let mut scene = Scene::blocks();
-    let line = |body: usize, dir| {
-        let doc = scene.session.committed_doc();
-        let read = match body {
-            RIGHT => {
-                let copied = viewer::world::copy_source(doc, scene.copies[body], 0);
-                Operand::Var(copied.expect("a source").var)
-            }
-            _ => Operand::Node(scene.copies[body]),
-        };
-        let plane = |dir| {
-            let face = Operand::select(read.clone(), vec![scene.face_named(body, dir)]);
-            RoleRead::plain(Operand::Pose(Box::new(PoseDef::Plane { face })))
-        };
-        let cut = PoseDef::Cut {
-            pose: plane(dir),
-            by: plane(FRONT),
-        };
-        RoleRead::through(Operand::Pose(Box::new(cut)), PoseRole::Line)
+fn a_side_that_reads_a_role_says_the_role() {
+    let through = |of: RoleRead<Operand>, role| RoleRead::through(of.read, role);
+    let cut = |scene: &Scene, body: usize, dir| {
+        posed(PoseDef::Cut {
+            pose: scene.plane(body, dir),
+            by: scene.plane(body, FRONT),
+        })
     };
-    let mate = Mate {
-        on: line(RIGHT, DOWN),
-        to: line(LEFT, UP),
-        sensed: Some(Sensed {
+    let pivot = |scene: &Scene, body: usize, dir, z| {
+        posed(PoseDef::PivotAt {
+            face: scene.read(body, scene.face_named(body, dir)),
+            vertex: scene.read(
+                body,
+                scene.corner_named(body, [-SIDE[body] / 2.0, -SIDE[body] / 2.0, z]),
+            ),
+        })
+    };
+    type Whole<'a> = &'a dyn Fn(&Scene, usize, [f64; 3], f64) -> RoleRead<Operand>;
+    let cut: Whole<'_> = &|s, body, dir, _| cut(s, body, dir);
+    let flag: Whole<'_> = &|s, body, dir, z| s.flag(body, dir, z);
+    let pivot: Whole<'_> = &pivot;
+    for (whole, role, kind, words) in [
+        (cut, PoseRole::Line, VarKind::Axis, "the line of "),
+        (cut, PoseRole::Plane, VarKind::Plane, "the plane of "),
+        (
+            flag,
+            PoseRole::Line,
+            VarKind::Axis,
+            "the line of the flag of ",
+        ),
+        (
+            flag,
+            PoseRole::Plane,
+            VarKind::Plane,
+            "the plane of the flag of ",
+        ),
+        (
+            pivot,
+            PoseRole::Axis,
+            VarKind::Axis,
+            "the axis of the pivot of ",
+        ),
+        (
+            pivot,
+            PoseRole::Point,
+            VarKind::Point,
+            "the point of the pivot of ",
+        ),
+    ] {
+        let mut scene = Scene::blocks();
+        let on = through(whole(&scene, RIGHT, DOWN, 0.0), role);
+        let to = through(whole(&scene, LEFT, UP, TOP), role);
+        let sensed = (kind != VarKind::Point).then_some(Sensed {
             sense: MateSense::Opposed,
             orient: pncad::document::Orientation::IDENTITY,
-        }),
-    };
-    scene.write(mate);
-    let tool = scene.editor();
-    assert_eq!(tool.rows()[0].kind(), VarKind::Axis);
-    let (doc, ev) = scene.session.landed_pair().expect("landed");
-    let proposal = tool
-        .proposal(doc, ev, scene.session.tol())
-        .expect("a bundle");
-    assert_eq!(proposal.bundle, scene.bundle(), "as it was loaded");
-    let seats = tool.seats(0, pncad::document::Speaker::of(doc));
-    assert_eq!(seats.len(), 2, "{seats:?}");
-    for seat in seats {
-        let viewer::placement::SeatHolds::This(said, _) = &seat.holds else {
-            panic!("it reads something: {seat:?}")
+        });
+        let values = match role {
+            PoseRole::Axis => vec![(Coord::slide(pncad::document::TargetAxis::Z), len(0.0))],
+            _ => Vec::new(),
         };
-        let said = said.to_string();
-        assert!(
-            said.starts_with("the line of ") && said.contains(" cut by "),
-            "{said}"
-        );
+        scene.write_with(Mate { on, to, sensed }, values);
+        let tool = scene.editor();
+        assert_eq!(tool.rows()[0].kind(), kind, "{words}");
+        let (doc, ev) = scene.session.landed_pair().expect("landed");
+        let proposal = tool
+            .proposal(doc, ev, scene.session.tol())
+            .expect("a bundle");
+        assert_eq!(proposal.bundle, scene.bundle(), "{words}: as it was loaded");
+        let seats = tool.seats(0, pncad::document::Speaker::of(doc));
+        assert_eq!(seats.len(), 2, "{seats:?}");
+        for seat in seats {
+            let viewer::placement::SeatHolds::This(said, _) = &seat.holds else {
+                panic!("it reads something: {seat:?}")
+            };
+            let said = said.to_string();
+            assert!(said.starts_with(words), "{said}, not {words}");
+        }
     }
 }
 
@@ -1120,6 +1154,31 @@ impl Scene {
         })
     }
 
+    /// **`tool`'s draft landed, and where the copy then stands**, by an
+    /// evaluation alone: no contact is checked, which for round parts in
+    /// contact costs seconds. The session is left unread.
+    fn lands_unchecked(&mut self, tool: &mut PlacementEditor) -> Affine3<f64> {
+        let session = &self.session;
+        let op = tool.offer_proposed(
+            |tool| session.placement_proposal(tool),
+            |op| session.bundle_door(op),
+        );
+        let op = op.unwrap_or_else(|| panic!("it lands: {:?}", tool.pending()));
+        let outcome = self.session.perform(op);
+        assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+        let doc = self.session.committed_doc();
+        let ev = editor_core::test_support::evaluate::<f64>(
+            doc,
+            None,
+            &pncad::document::CancelToken::new(),
+            &pncad::document::EvalOptions::default(),
+            self.session.tol(),
+        );
+        pncad::document::SolvedPoses::of(doc, &ev)
+            .relative_map(self.copies[RIGHT])
+            .expect("the copy stands")
+    }
+
     /// Where the block's foot and head stand.
     fn feet(&self) -> [[f64; 3]; 2] {
         [0.0, MATING_HEIGHT[RIGHT]].map(|z| self.at([0.0, -HALF, z]))
@@ -1200,8 +1259,13 @@ fn a_seat_picked_again_keeps_the_sense_wherever_its_flip_is() {
                 vec![scene.front_edge(body, z), far.into()]
             };
             scene.give(&mut tool, picks);
-            scene.lands(&mut tool);
-            let stands = scene.feet();
+            assert_eq!(tool.rows()[0].flip(), turned, "{said}: it keeps it");
+            let map = scene.lands_unchecked(&mut tool);
+            let stands = [0.0, MATING_HEIGHT[RIGHT]].map(|z| {
+                let at = Point3::new(MATING_AT[RIGHT], -HALF, z);
+                let at = map.transform_point(at);
+                [at.x, at.y, at.z]
+            });
             for (at, was) in stands.into_iter().zip(stood) {
                 assert!(
                     near(at, was),
@@ -1351,16 +1415,16 @@ fn a_rim_opens_with_its_face_against_the_others() {
                 .z;
             let picks = vec![scene.edge(RIGHT, foot), scene.edge(LEFT, top)];
             let mut tool = scene.picked(VarKind::Pivot, picks);
-            scene.lands(&mut tool);
-            for z in [0.0, MATING_HEIGHT[RIGHT]] {
-                let at = scene.at([0.0, 0.0, z]);
-                assert!(near(at, [0.0, 0.0, TOP + z]), "{on_bore} {to_bore}: {at:?}");
-            }
-            let mut tool = scene.editor();
             tool.set_offset(0, Some(len(0.002)));
-            scene.lands(&mut tool);
-            let at = scene.at([0.0; 3]);
-            assert!(near(at, [0.0, 0.0, TOP + 0.002 * up]), "{up}: {at:?}");
+            let map = scene.lands_unchecked(&mut tool);
+            for z in [0.0, MATING_HEIGHT[RIGHT]] {
+                let at = map.transform_point(Point3::new(MATING_AT[RIGHT], 0.0, z));
+                let want = [0.0, 0.0, TOP + z + 0.002 * up];
+                assert!(
+                    near([at.x, at.y, at.z], want),
+                    "{on_bore} {to_bore}: {at:?}, not {want:?}"
+                );
+            }
             ran.push(up > 0.0);
         }
     }
@@ -1379,6 +1443,8 @@ fn a_bolt_seats_head_up_whichever_way_its_axis_runs() {
     const THICK: f64 = 0.01;
     const SEAT: f64 = 0.005;
     const TIP: f64 = 0.025;
+    // The bolt is drawn clear of the plate.
+    const ASIDE: f64 = 0.05;
     let tol = Tol::witness();
     for down in [false, true] {
         let doc = pncad::document::Doc::empty_derived("bolt", tol);
@@ -1399,14 +1465,16 @@ fn a_bolt_seats_head_up_whichever_way_its_axis_runs() {
         let (doc, plate) = viewer::test_support::inserted(&doc, plate, tol);
         let (doc, under) = viewer::test_support::placed(&doc, plate, tol);
         // The head at the foot of the drawing, the shank up from it.
-        let half = Node::Profile(crate::fixture::desc(vec![vec![
+        let outline = [
             (0.0, 0.0),
             (0.008, 0.0),
             (0.008, SEAT),
             (HOLE, SEAT),
             (HOLE, TIP),
             (0.0, TIP),
-        ]]));
+        ];
+        let outline = outline.map(|(x, y)| (ASIDE + x, y)).to_vec();
+        let half = Node::Profile(crate::fixture::desc(vec![outline]));
         let (doc, drawn) = viewer::test_support::inserted(&doc, half, tol);
         let quarter = Formula::turn_over(4).expect("a turn");
         let toward = if down {
@@ -1415,7 +1483,7 @@ fn a_bolt_seats_head_up_whichever_way_its_axis_runs() {
             quarter
         };
         let whole = Formula::turn_over(1).expect("a turn");
-        let turned = crate::fixture::revolve_about(drawn, (0.0, 0.0), toward, whole);
+        let turned = crate::fixture::revolve_about(drawn, (ASIDE, 0.0), toward, whole);
         let (doc, bolt) = viewer::test_support::inserted(&doc, turned, tol);
         let (doc, copy) = viewer::test_support::placed_read(&doc, Operand::output(bolt, 0), tol);
         let mut session = DocSession::inline(doc, tol);
@@ -1448,10 +1516,10 @@ fn a_bolt_seats_head_up_whichever_way_its_axis_runs() {
                 .expect("a rim there");
             scene.edge(body, name)
         };
-        let picks = vec![rim(RIGHT, [0.0, SEAT, 0.0]), rim(LEFT, [0.0, 0.0, THICK])];
+        let picks = vec![rim(RIGHT, [ASIDE, SEAT, 0.0]), rim(LEFT, [0.0, 0.0, THICK])];
         let mut tool = scene.picked(VarKind::Pivot, picks);
-        scene.lands(&mut tool);
-        let up = |y: f64| scene.stands().transform_point(Point3::new(0.0, y, 0.0)).z;
+        let map = scene.lands_unchecked(&mut tool);
+        let up = |y: f64| map.transform_point(Point3::new(ASIDE, y, 0.0)).z;
         let stands = [up(0.0), up(SEAT), up(TIP)];
         for (at, want) in stands.iter().zip([THICK + SEAT, THICK, THICK + SEAT - TIP]) {
             assert!((at - want).abs() < 1e-9, "axis down {down}: {stands:?}");

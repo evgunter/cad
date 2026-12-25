@@ -549,6 +549,8 @@ impl MateReading {
             (ReadPose::Axis, None) => Some(Gives::Axis),
             (ReadPose::Point, None) => Some(Gives::Point),
             (ReadPose::Pivot, None) => Some(Gives::Pivot),
+            (ReadPose::Pivot, Some(pose::PoseRole::Axis)) => Some(Gives::Axis),
+            (ReadPose::Pivot, Some(pose::PoseRole::Point)) => Some(Gives::Point),
             (ReadPose::Line, None) => None,
             (ReadPose::Plane, Some(pose::PoseRole::Normal))
             | (ReadPose::Axis, Some(pose::PoseRole::Direction)) => Some(Gives::Direction),
@@ -2150,6 +2152,8 @@ pub enum SeatReads {
     Var(VarId),
     /// A pose built of other reads.
     Built(Built, Vec<SeatReads>),
+    /// This role of what the read reads: a flag's line, a frame's plane.
+    Role(pose::PoseRole, Box<SeatReads>),
     /// A read the panel has no words for.
     Unsaid,
 }
@@ -2163,8 +2167,6 @@ pub enum Built {
     Flag,
     /// `Cut`: a pose cut by a plane.
     Cut,
-    /// A `Cut` read through its line: the axis its two planes meet in.
-    CutLine,
     /// `PivotAt`: the pivot of a face at its vertex.
     PivotAt,
     /// `Meet`: the axis two planes meet in.
@@ -2211,7 +2213,7 @@ impl SeatReads {
         match read {
             Operand::Var(var) => match (doc.defined_by(*var), doc.written_operand(*var)) {
                 (Some((node, _)), _) => Self::Node(node, role),
-                (None, Operand::Var(var)) => Self::Var(var),
+                (None, Operand::Var(var)) => Self::Var(var).through(role),
                 (None, written) => Self::read(doc, &written, pose, role, on),
             },
             Operand::Node(node) | Operand::Output { node, .. } => Self::Node(*node, role),
@@ -2238,7 +2240,11 @@ impl SeatReads {
                     Self::read(doc, read, Some(ReadPose::Point), role, on)
                 }
                 pose::PoseDef::Pivot { of: read } => {
-                    Self::read(doc, read, Some(ReadPose::Pivot), role, on)
+                    let rim = Self::read(doc, read, Some(ReadPose::Pivot), role, on);
+                    match role {
+                        Some(role) => Self::Role(role, Box::new(rim)),
+                        None => rim,
+                    }
                 }
                 pose::PoseDef::Flag { face, edge } => {
                     let part = |read, pose| Self::read(doc, read, Some(pose), None, on);
@@ -2251,20 +2257,19 @@ impl SeatReads {
                     Self::Built(Built::PivotAt, parts).through(role)
                 }
                 pose::PoseDef::Cut { pose, by } => {
-                    let built = match role {
-                        Some(pose::PoseRole::Line) => Built::CutLine,
-                        _ => Built::Cut,
-                    };
-                    Self::Built(built, vec![part(pose), part(by)]).through(role)
+                    Self::Built(Built::Cut, vec![part(pose), part(by)]).through(role)
                 }
-                pose::PoseDef::Through { axis, point } if role.is_none() => {
-                    Self::Built(Built::Through, vec![part(axis), part(point)])
+                pose::PoseDef::Through { axis, point } => {
+                    Self::Built(Built::Through, vec![part(axis), part(point)]).through(role)
                 }
-                pose::PoseDef::Through { axis, point } => built(Built::Through, axis, Some(point)),
-                pose::PoseDef::Meet { a, b } => built(Built::Meet, a, Some(b)),
-                pose::PoseDef::Slide { pose, along, .. } => built(Built::Slid, pose, Some(along)),
-                pose::PoseDef::Spin { pose, about, .. } => built(Built::Spun, pose, Some(about)),
-                pose::PoseDef::Flip { pose } => built(Built::Turned, pose, None),
+                pose::PoseDef::Meet { a, b } => built(Built::Meet, a, Some(b)).through(role),
+                pose::PoseDef::Slide { pose, along, .. } => {
+                    built(Built::Slid, pose, Some(along)).through(role)
+                }
+                pose::PoseDef::Spin { pose, about, .. } => {
+                    built(Built::Spun, pose, Some(about)).through(role)
+                }
+                pose::PoseDef::Flip { pose } => built(Built::Turned, pose, None).through(role),
                 _ => Self::Unsaid,
             },
             Operand::Name(_) | Operand::Pick { .. } | Operand::Source(_) | Operand::Pose2(_) => {
@@ -2273,10 +2278,13 @@ impl SeatReads {
         }
     }
 
-    /// The read through `role`: of a role, its parts give nothing of their
-    /// own.
+    /// The read through `role`: said as that role of it, and its parts then
+    /// give nothing of their own.
     fn through(self, role: Option<pose::PoseRole>) -> Self {
-        if role.is_some() { self.ungiven() } else { self }
+        match role {
+            Some(role) => Self::Role(role, Box::new(self.ungiven())),
+            None => self,
+        }
     }
 
     /// The read as a part of a pose that takes nothing of it alone.
@@ -2287,6 +2295,7 @@ impl SeatReads {
             Self::Built(built, parts) => {
                 Self::Built(built, parts.into_iter().map(Self::ungiven).collect())
             }
+            Self::Role(role, of) => Self::Role(role, Box::new(of.ungiven())),
             Self::Var(_) | Self::Unsaid => self,
         }
     }
@@ -2332,6 +2341,7 @@ impl SeatReads {
                     _ => {}
                 }
             }
+            Self::Role(_, of) => of.pairs(role, out),
             Self::Entities(_, SeatOn::Read(_) | SeatOn::Unsaid, _)
             | Self::Var(_)
             | Self::Unsaid => {}
@@ -2342,7 +2352,7 @@ impl SeatReads {
     /// selection's entities as [`crate::nodes::entities_said`] says them (as
     /// picks where the body is known), a node and a variable by the
     /// speaker, a built pose by what it is built of, a built part in
-    /// parentheses.
+    /// parentheses, and a role of any of them as that role of it.
     #[must_use]
     pub fn said(&self, by: Speaker<'_>) -> Sentence {
         match self {
@@ -2358,7 +2368,7 @@ impl SeatReads {
             Self::Var(var) => by.read(*var),
             Self::Built(built, parts) => {
                 let part = |at: usize| match parts.get(at) {
-                    Some(nested @ Self::Built(..)) => {
+                    Some(nested @ (Self::Built(..) | Self::Role(..))) => {
                         let mut wrapped = Sentence::from("(");
                         wrapped.append(nested.said(by));
                         wrapped.append(Sentence::from(")"));
@@ -2381,10 +2391,7 @@ impl SeatReads {
                         said.append(Sentence::from(" along "));
                         said.append(part(1));
                     }
-                    Built::Cut | Built::CutLine => {
-                        if *built == Built::CutLine {
-                            said.append(Sentence::from("the line of "));
-                        }
+                    Built::Cut => {
                         said.append(part(0));
                         said.append(Sentence::from(" cut by "));
                         said.append(part(1));
@@ -2416,6 +2423,11 @@ impl SeatReads {
                         said.append(Sentence::from(" turned over"));
                     }
                 }
+                said
+            }
+            Self::Role(role, of) => {
+                let mut said = Sentence::from(format!("the {} of ", role.label()));
+                said.append(of.said(by));
                 said
             }
             Self::Unsaid => Sentence::from("as written"),
