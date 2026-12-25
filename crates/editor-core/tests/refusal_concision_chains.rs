@@ -5494,6 +5494,17 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
+            "NoCornerOfPair(the incoming side's own point)",
+            P::NoCornerOfPair {
+                radius: gl(0.312_345_678),
+                corners: vec![CornerRefusal {
+                    at: Point2::new(-1.234_567, 0.987_654),
+                    reason: CornerReason::PointOffTrimmedRun,
+                }],
+                radius_lever_of: None,
+            },
+        ),
+        (
             "NoCornerOfPair(both windows)",
             P::NoCornerOfPair {
                 radius: gl(0.312_345_678),
