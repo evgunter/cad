@@ -188,8 +188,6 @@ mod a_line_contact_fuses_its_caps_whatever_rings_they_hold;
 mod a_line_edges_carrier_ends_at_its_vertices;
 #[path = "a_loft_computes_its_walls_in_t.rs"]
 mod a_loft_computes_its_walls_in_t;
-#[path = "a_loft_says_what_its_sections_differ_in.rs"]
-mod a_loft_says_what_its_sections_differ_in;
 #[path = "a_lofted_cylinder_less_a_ball_holds_its_volume.rs"]
 mod a_lofted_cylinder_less_a_ball_holds_its_volume;
 #[path = "a_lofted_lens_blade_certifies_its_sign.rs"]
@@ -200,6 +198,8 @@ mod a_lofts_arc_junction_is_one_row_of_both_walls;
 mod a_lofts_chart_ends_read_as_placed;
 #[path = "a_lofts_finish_is_logged_alike_at_every_scalar.rs"]
 mod a_lofts_finish_is_logged_alike_at_every_scalar;
+#[path = "a_lofts_match_decides_its_walls.rs"]
+mod a_lofts_match_decides_its_walls;
 #[path = "a_lofts_wall_clipped_or_cut_twice_has_a_volume.rs"]
 mod a_lofts_wall_clipped_or_cut_twice_has_a_volume;
 #[path = "a_long_bound_beside_a_short_arm.rs"]
@@ -208,6 +208,8 @@ mod a_long_bound_beside_a_short_arm;
 mod a_long_cylinder_grazed_about_its_seam_ends_on_the_joins_invariant;
 #[path = "a_lune_on_a_cap_reads_at_its_width.rs"]
 mod a_lune_on_a_cap_reads_at_its_width;
+#[path = "a_matched_wall_follows_its_sections.rs"]
+mod a_matched_wall_follows_its_sections;
 #[path = "a_minted_vertex_on_a_curved_face.rs"]
 mod a_minted_vertex_on_a_curved_face;
 #[path = "a_mirrored_loft_placement_is_no_sketch_plane.rs"]
@@ -827,6 +829,8 @@ mod blend_dual_tangent;
 mod blend_margin_payload_interval;
 #[path = "blend_operand_gate.rs"]
 mod blend_operand_gate;
+#[path = "blend_partial_revolve_rims.rs"]
+mod blend_partial_revolve_rims;
 #[path = "blend_seam_split_rim.rs"]
 mod blend_seam_split_rim;
 #[path = "blend_tworims.rs"]
@@ -1099,6 +1103,8 @@ mod review_must_carry_rule_r1_probes;
 mod review_must_carry_rule_r2_probes;
 #[path = "review_pr12_probes.rs"]
 mod review_pr12_probes;
+#[path = "review_reach_on_values.rs"]
+mod review_reach_on_values;
 #[path = "review_recourse_roster_r2_probes.rs"]
 mod review_recourse_roster_r2_probes;
 #[path = "review_s11_adv.rs"]
@@ -1824,6 +1830,8 @@ mod a_rest_on_a_cut_in_piece_lands_on_it;
 mod a_rod_through_a_lofted_wall;
 #[path = "a_rods_wall_at_a_node_is_read_as_a_notch.rs"]
 mod a_rods_wall_at_a_node_is_read_as_a_notch;
+#[path = "a_slid_extrude_is_its_prism.rs"]
+mod a_slid_extrude_is_its_prism;
 #[path = "a_station_frame_is_minted_to_its_floor.rs"]
 mod a_station_frame_is_minted_to_its_floor;
 #[path = "band_mixed_chain_across_a_cut.rs"]
@@ -1838,6 +1846,12 @@ mod completion_keeps_what_a_face_stores;
 mod completion_refuses_a_stale_row;
 #[path = "separation_reads_turned_directions.rs"]
 mod separation_reads_turned_directions;
+#[path = "shell_drafted_cup.rs"]
+mod shell_drafted_cup;
+#[path = "shell_measured_common.rs"]
+mod shell_measured_common;
+#[path = "shell_part_rounded_prism.rs"]
+mod shell_part_rounded_prism;
 #[path = "shell_rounded_box.rs"]
 mod shell_rounded_box;
 #[path = "the_walk_cuts_where_its_cells_read.rs"]

@@ -291,7 +291,11 @@ fn step(
             insert(rectangle([0.0, 0.0], 0.01, 0.01)).and_then(|doc| {
                 let profile = (*doc.ids().last()?).into();
                 let distance = len(0.01);
-                let made = Node::Extrude { profile, distance };
+                let made = Node::Extrude {
+                    profile,
+                    distance,
+                    slide: pncad::document::straight(),
+                };
                 Some(try_inserted(&doc, made, tol).ok()?.0)
             }),
         ),
@@ -563,6 +567,7 @@ fn an_operand_is_no_first_reader() {
     let made = Node::Extrude {
         profile: profile.into(),
         distance,
+        slide: pncad::document::straight(),
     };
     let (doc, extrude) = put(&doc, made);
     let read = doc.outputs(profile)[0];
