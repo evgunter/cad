@@ -843,3 +843,13 @@ moved since and conflicts in five files; that merge goes with the fix pass.
   open question is the file's own wider band. Tell IMPORTGATE at the merge.
 - Red on main at 06016897caa by the lane's runs, with rows not looked for:
   five slow at 1e-9 and two at 1e-6 (the PR body names them).
+
+## 2026-12-25, 04:00Z: 10556 changes the answer of one split
+
+Of the seven slow rows red on PR 10556, three are red on main, and three were
+fixed on main since the branch's last merge. The seventh is the branch's:
+`the_cuts_that_refuse_do_so_by_name`, where a plane through a notch's inner
+corner on a lofted wall refused `ConeCornerUnread` and now splits. The lane
+finds out why and whether the halves are right before the merge. The lane
+had run the slow rows of the files that it touched, and a reader further off
+moved: what a shared door's change reaches is its callers' slow rows too.
