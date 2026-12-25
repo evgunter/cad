@@ -473,7 +473,9 @@ fn over_a_box_each_term_reads_its_bound_at_its_number() {
         }
         // A value found by iteration is still an unknown: the read declines.
         assert_eq!(
-            verdict_of(Margin::of(settled(0.25) - Sym::<f64>::from_computed(0.125))),
+            verdict_of(Margin::of(
+                settled(0.25) - Sym::<Interval>::from_computed(0.125)
+            )),
             "undecided(terminal false)",
             "an iterate subtracted"
         );
@@ -522,7 +524,7 @@ fn a_bound_that_loosens_with_the_box_is_refined_where_every_sixteenth_decides() 
     let unknown = with_session(budget(), || {
         let past = 1e-8;
         verdict_of(Margin::of(
-            settled(1.31e-8) - Sym::<f64>::from_computed(past),
+            settled(1.31e-8) - Sym::<Interval>::from_computed(past),
         ))
     })
     .0;
@@ -636,7 +638,11 @@ fn a_bound_at_its_number_decides_as_its_unknown_did_or_where_it_did_not() {
             let (x, y) = (p("mix_x", x0, wx), p("mix_y", y0, wy));
             let r = reading(shape, x, y, Sym::from_f64(c));
             (
-                verdict_of(Margin::of(combine(term, r, Sym::<f64>::from_computed(b)))),
+                verdict_of(Margin::of(combine(
+                    term,
+                    r,
+                    Sym::<Interval>::from_computed(b),
+                ))),
                 door(term, r, b),
             )
         })

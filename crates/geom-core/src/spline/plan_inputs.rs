@@ -1153,8 +1153,8 @@ mod tests {
     /// value channel bit for bit.
     fn one_unknown_per_entered_value<T>(label: &str)
     where
-        T: Real<Value = T>,
-        crate::Sym<T>: SpanLocate,
+        T: Real,
+        crate::Sym<T>: SpanLocate + Real<Value = crate::Sym<T>>,
     {
         use crate::Sym;
         let knots =
