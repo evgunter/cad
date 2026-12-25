@@ -92,6 +92,7 @@ use crate::carrier_image::WallFoot;
 use crate::pcurve_cache::IsoImageRead;
 use crate::pcurve_cache::Pcurve;
 use crate::ssi::certify::SectionLimbRead;
+use crate::{ChartAxis, ChartLine};
 use geom::{Curve3, NurbsCurve2, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
 use geom_core::decision::Escalation;
@@ -1913,15 +1914,88 @@ pub fn probe_pick<T: Decide>(
     band: Band,
     candidates: impl IntoIterator<Item = Pcurve<T>>,
 ) -> Result<Option<Pcurve<T>>, Indeterminate> {
+    first_within(
+        what,
+        candidates,
+        band,
+        probe_miss(carrier, (t0, span), surface),
+    )
+}
+
+/// [`probe_pick`]'s reading of a candidate: the largest of its three
+/// misses.
+pub(crate) fn probe_miss<T: Decide>(
+    carrier: &Curve3<T>,
+    (t0, span): (T, T),
+    surface: &Surface<T>,
+) -> impl Fn(&Pcurve<T>) -> geom_core::Margin<T> {
     let at = [t0, t0 + span * T::from_f64(0.25), t0 + span].map(|t| (t, carrier.eval(t)));
-    first_within(what, candidates, band, |cand| {
+    move |cand| {
         let miss = |&(t, point): &(T, Point3<T>)| {
             let uv = cand.eval(t);
             point.distance(surface.eval(uv.x, uv.y))
         };
         let [start, quarter, end] = at.each_ref().map(miss);
         geom_core::Margin::of(quarter.max(start).max(end))
-    })
+    }
+}
+
+/// **An iso line that measured chart feet place**: a proposal, as a
+/// fitted image is, its feet the `f64` the inversion found
+/// ([`crate::FittedLane::chart_foot`]) until its row's certificate admits
+/// it ([`crate::FittedLaneOf::admit_line`]). What the description or the
+/// chart states of it is in `T`.
+#[derive(Clone, Copy, Debug)]
+pub enum MeasuredLine<T> {
+    /// The column at the start's foot, under a stated moving map.
+    Column {
+        /// The start's foot.
+        foot: Point2<f64>,
+        /// The moving coordinate at the parameter zero.
+        at0: T,
+        /// The moving coordinate's rate.
+        rate: T,
+    },
+    /// A line whose moving map the two ends' feet measure.
+    Through {
+        /// The start's foot and the end's.
+        feet: [Point2<f64>; 2],
+        /// The coordinate the line holds.
+        axis: ChartAxis,
+        /// The value it is held at: a boundary of the chart, or `None`
+        /// for the start's foot's own.
+        held: Option<T>,
+    },
+}
+
+impl<T: Real> MeasuredLine<T> {
+    /// The iso image over the edge's interval `params`, the feet through
+    /// the net entry's `lift`.
+    pub(crate) fn entered(
+        &self,
+        params: (T, T),
+        lift: &geom_core::solved::NetLift<'_, T>,
+    ) -> Pcurve<T> {
+        match *self {
+            Self::Column { foot, at0, rate } => Pcurve::IsoLine {
+                line: ChartLine::column(lift.enter(foot.x)),
+                at0,
+                rate,
+            },
+            Self::Through { feet, axis, held } => {
+                let [from, to] = feet.map(|foot| match axis {
+                    ChartAxis::U => (foot.x, foot.y),
+                    ChartAxis::V => (foot.y, foot.x),
+                });
+                let map = (lift.enter(from.1), lift.enter(to.1));
+                let at = held.unwrap_or_else(|| lift.enter(from.0));
+                match axis {
+                    ChartAxis::U => Pcurve::iso_column(at, map, params),
+                    ChartAxis::V => Pcurve::iso_row(at, map, params),
+                }
+            }
+        }
+    }
 }
 
 /// **The first candidate whose margin decides Zero**, in order: the
@@ -3740,6 +3814,7 @@ where
 /// at ([`wall_grid`]). A **structure** choice (never a decision), the
 /// surface-side twin of `ssi::certify`'s `SSI_CERT_SPANS` for the
 /// carrier.
+// work-bound: unspendable — every cell is read, and how wide the tube reads the wall turns on how many
 pub const PXN_WALL_SPANS: usize = 16;
 
 /// The grid points [`wall_grid`] inserts along one of the wall's
@@ -3789,6 +3864,7 @@ pub(crate) fn wall_grid<T: geom_core::CertifiedBounds>(wall: &NurbsSurface<T>) -
 /// A **superset** of the certificate's [`CERT_SAMPLES`] schedule
 /// (`CERT_SAMPLES − 1` divides `PXN_FIT_SAMPLES − 1`), so the sweep sees
 /// every certificate sample and more.
+// work-bound: unspendable — every sample is read, and what a dip between them can hide turns on how many
 pub const PXN_FIT_SAMPLES: u32 = 33;
 
 /// `|n̂ × m̂|` — the sine of the angle between the plane's exact unit

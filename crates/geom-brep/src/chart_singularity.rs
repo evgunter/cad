@@ -1033,8 +1033,10 @@ fn below<T: Decide>(a: T, b: T) -> bool {
 }
 
 /// The spans a sampled carrier starts from.
+// work-bound: unspendable — every span is read, and the cuts made from them turn on how many
 const SAMPLED_SPANS: u32 = 64;
 /// The bisections one carrier's refinement may make.
+// work-bound: unsettled — import and a sheet's apex refuse, and a pole at rest is passed without a word (work/restfront/a-sampled-edge-the-chart-singularity-reading-cannot-settle-is-exempt)
 const SAMPLED_CUTS: Cap = Cap::new(
     &Counted {
         name: "sampled_carrier_cuts",
@@ -1042,8 +1044,9 @@ const SAMPLED_CUTS: Cap = Cap::new(
     },
     1 << 14,
 );
-/// The depth past which a span is read at its samples: a floor, and no
-/// cap, since its parameter step is then below every carrier's resolution.
+/// The depth past which a span is read at its samples: its
+/// parameter step is then below every carrier's resolution.
+// work-bound: floor — a span this deep is below the carrier's resolution, and is read at its samples
 const SAMPLED_DEPTH: u32 = 60;
 
 /// **A sampled carrier's point nearest `x`**, certified by the
@@ -1281,8 +1284,11 @@ impl<T: Real> LoopWalk<T> {
 
 /// The samples one edge starts from, the bound on a refined walk's
 /// samples, and the depth past which a step is not bisected.
+// work-bound: unspendable — every sample is read, and the steps that are bisected turn on how many
 const WALK_SAMPLES: u32 = 16;
+// work-bound: cap — the loop is left unread, which import refuses, and so does a sheet's apex at rest
 const WALK_BUDGET: usize = 1 << 15;
+// work-bound: cap — the loop is left unread, which import refuses, and so does a sheet's apex at rest
 const WALK_DEPTH: u32 = 50;
 
 /// One sample of a loop's walk: its carrier parameter, its point, its
@@ -2098,11 +2104,14 @@ mod corner_rows {
         Band::linear(Tol::witness()).unwrap()
     }
 
+    /// Where a point lies on the loops, or what is left unread.
+    type Place<T> = Result<Option<Lies<T>>, Unread<T>>;
+
     /// Where the origin lies on a right-angled triangle whose corner stands
     /// at `(p, 0)`, its two legs a unit long and leaving it away from the
     /// origin, the corner itself listed last (`2`); and how often a corner
     /// is read on the log, and whether anything is left open there.
-    fn placed<T: StoresFoot>(p: T) -> (Result<Option<Lies<T>>, Unread<T>>, usize, bool) {
+    fn placed<T: StoresFoot>(p: T) -> (Place<T>, usize, bool) {
         let (o, h) = (T::zero(), T::from_f64(core::f64::consts::FRAC_1_SQRT_2));
         let at = |x: T, y: T| Point3::new(p + x, y, o);
         let (c, d, b) = (at(h, h), at(h, -h), at(o, o));
