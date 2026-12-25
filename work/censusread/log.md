@@ -35,3 +35,9 @@
   which a body put together by hand reaches.
 - 2026-12-24 (from BOXFINISH): `a-census-edge-face-pair-leaves-its-attempts-under-each-sign-of-an-undecided-residual-on-the-record` moves to BOXFINISH and is dispatched there with `the-census-leaves-an-undecided-height-on-the-record-of-a-pair-that-holds-nothing` (P1): `pair_edge_face` owns its attempts and records its answer once. A lane that touches `read_undecided` or `EfPair::on_signs` in `census.rs` meets that branch.
 - 2026-12-25 — **Taken up.** The slate is one P0 and seven P1 rows, 27 of 30 points. The account's limit on cloud sessions refused a start of ATTEMPTS's at 04:11Z, so every lane runs on this session's machine: 4 cores, 15 GB, one cargo slot. **Tiers:** `edge-direction-error` is dual, letter H (a wrong verdict passes a body that crosses itself, and a bound that is safe for a rest is unsafe for a crossing). `small-sine` is dual, letter H (it re-poses the crossing read that every edge pair takes). The rest are single, full: each changes a verdict, which reading alone does not establish. No row is a design fork: `[topology.tiers]` and C2 already have the gate read the sides at every tie, and C3 already bounds a curve touch at each end, so those rows owe the build. A lane that finds a fork stops and says so. (CENSUSREAD orchestrator)
+- 2026-12-25 (`censusread/edge-direction-error`): the P0
+  `a-self-touch-whose-edges-leave-off-the-tangent-plane-is-called-a-crossing` is
+  closed. The branch starts from EMBEDGATE's unmerged
+  `embedgate/a-shared-edge-lies-on-its-two-faces`, merged in whole: it read a
+  spline edge's direction off two faces that cross, and left the cone less the
+  rod undecided. That branch has nothing left to land.

@@ -1,16 +1,18 @@
 ---
 id: a-self-touch-whose-edges-leave-off-the-tangent-plane-is-called-a-crossing
 kind: issue
-title: Tier 3′ leaves a solid that only touches itself undecided where its spline edges run between faces that share a tangent plane (cone less rod)
-status: open
+title: Tier 3′ passes a body that crosses itself, and calls one that only touches itself a crossing, where a spline edge's end slope is off its true direction
+status: closed
 opened: 2026-12-24
-priority: P1
+closed: 2026-12-25
+branch: censusread/edge-direction-error
+priority: P0
 cost: M
 ---
 
-**It was P0 (2026-12-24)**: a whole body that crosses itself passed tier 3′. That
-is fixed, with the false `Crossing` between faces that cross. What is left is a
-valid body refused as undecided: "What is left" below.
+**P0 (2026-12-24): a whole body that crosses itself passes tier 3′**, on code
+that is main's for this reading. See "A body that passes" below. The false
+`Crossing` that this row was filed for is the same defect the other way round.
 
 Found on the at-rest gate by its speed lane and traced by EMBEDGATE,
 2026-12-24, on plain main `21523eaf21`, default ε. A wrong verdict, not a
@@ -148,26 +150,34 @@ arching, at three slopes and in two poses.
   1e-9 and 1e-6 all refuse. That is this one shape of tool, and says nothing of
   another verb.
 
-## What is fixed
+## Closed (2026-12-25)
 
-A spline edge's direction is read off its two faces, with a bound on its error,
-and every reading charges that error, a zero's included
-(`crates/topo/src/link/README.md`, "A spline edge's direction"). The sagging
-pocket is a crossing and the arching one passes, whatever the slope.
+An edge's direction at a point is its two faces', with a bound on its error, and
+one ray holds it for every reading (`crates/topo/src/link/README.md`, "A spline
+edge's direction" and "An edge lies on its faces").
 
-## What is left
+- **The direction and its error** (`census::ground`). Two faces that cross give
+  their planes' line, off by `2κρ/sin θ` at most, `ρ` from what the point is
+  measured to stand off the two. Two that are tangent there (the cone and the
+  rod) give the line on which the gap between them is zero to second order, off
+  within their one plane by an amount that the same distances bound. No
+  constant is fitted to a measured slope.
+- **An edge lies on its faces by its key.** The ray is held to its face's plane
+  and names its edge (`link::Dir`, `EdgeWay`). `rest::first_order`, the pairing
+  in `second_order` and `rest::sectors_material` all read that ray.
+- **A reading that the error could change is undecided**, zeros too.
 
-The body at the top, the cone less the rod, is a touch of faces that share a
-tangent plane, and those do not say which way their edge runs. It was called a
-crossing and is now undecided. To pass, its edges' direction and bend have to
-come from the two faces' second order, and its shared edges have to be taken as
-lying on both faces by structure.
+The cone less the rod passes tier 3′ with the op's own records
+(`a_cone_less_the_rod_only_touches_itself`, in the rod's file above), and the
+sagging keel never does (`census::fitted_slope_rows`). The tables above are rows:
+`link::lens_rows::a_lens_between_fitted_edges_is_read_as_one_between_its_curves`
+and `link::tangent_rows::a_reading_the_error_could_change_is_undecided`. Two
+sheets that share an edge and cross never rest
+(`link::tangent_rows::two_sheets_that_share_an_edge_and_cross_never_rest`).
 
-## Done when
-
-- The body at the top passes tier 3′.
-- A shared edge is taken as lying on both its faces because it is their edge,
-  not because its ray reads there. Changing `first_order` alone is not enough:
-  the lens pairing and `sectors_material` read the same rays.
-- Two sheets that share an edge and do cross still do not rest
-  (`link::tangent_rows::two_sheets_that_share_an_edge_and_cross_never_rest`).
+What still reads a spline's slope elsewhere has its own rows:
+`a-declared-pairs-cone-at-a-touch-turns-on-a-splines-fitted-slope` here,
+`embedgate/edge-in-corner-drops-an-edge-on-its-fitted-slope`,
+`restfront/the-tie-check-calls-two-edges-apart-on-a-splines-fitted-slope`,
+`splitdoor/the-crease-side-of-a-corner-is-picked-by-a-splines-fitted-slope` and
+`splitdoor/a-boolean-or-split-corner-turns-on-a-splines-fitted-slope`.
