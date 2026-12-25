@@ -1814,7 +1814,8 @@ pub(crate) fn name_boolean<T: geom_brep::ScalarLanes>(
                  naming's discards (`topo::Holdings::of_records`)"
             )
         };
-        Ok(fs.iter().map(|&m| side(m)).collect())
+        // Each lost face is of one operand, whose face holds it whole.
+        Ok((fs.iter().map(|&m| side(m)).collect(), BTreeMap::new()))
     })?;
     // A wall is cited by the base name of the face across it, as a seam
     // side is (N3).
