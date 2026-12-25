@@ -1382,9 +1382,9 @@ fn the_advice_of_each_refused_flip_keeps_the_copy() {
 
 /// **A side that is a flip already, of a flag's plane read through its
 /// role, is said in a pair**: turned over again it is that plane, and no
-/// flip of a flip, which the door does not take. Written in place or held
-/// by a name, held or read for the rest, the copy stands as by the plain
-/// faces.
+/// flip of a flip, which the door does not take. Held or read for the rest,
+/// the copy stands as by the plain faces. Where a variable holds the flip
+/// the one mate has no such spelling, and the refusal says so.
 #[test]
 fn a_side_turned_over_twice_is_the_side() {
     let (doc, base, stood) = stood_base(empty("cut_twice"));
@@ -1411,7 +1411,31 @@ fn a_side_turned_over_twice_is_the_side() {
     let bundle = doc.node(other).and_then(|node| node.bundle());
     let held = bundle.expect("a bundle").iter().find_map(|c| c.mate());
     let held = Operand::Var(held.expect("its mate").to.read);
-    for to in [top(), twice, held] {
+    for pair in [true, false] {
+        let rest = Mating::from(fixture::opposed(bottom(), held.clone()));
+        let level = Mating::from(level.clone());
+        let (a, b) = if pair {
+            (&rest, &level)
+        } else {
+            (&level, &rest)
+        };
+        let refused = said_as_one(&doc, a, b).expect_err("no spelling");
+        assert!(
+            matches!(
+                refused,
+                NoFinerMate::Unwritten {
+                    side: editor_core::MateSide::To
+                }
+            ),
+            "{refused:?}"
+        );
+        assert!(
+            refused
+                .to_string()
+                .contains("no pose that a document stores")
+        );
+    }
+    for to in [top(), twice] {
         let rest = fixture::opposed(bottom(), to);
         for pair in [[&rest, &level], [&level, &rest]] {
             let [a, b] = pair.map(|m| Mating::from(m.clone()));

@@ -696,19 +696,19 @@ fn a_bolt_pivot_mated_to_its_hole_is_seated_and_fitted_by_it() {
     }
 }
 
-/// **A bolt mated by its underside cut by its axis is seated in the hole, and
-/// both its rows are findings**: a cut pivot states nothing of the faces it
-/// is cut from, so neither the seat nor the fit is proven, whether the
-/// numbers under them are one or typed twice
-/// (`work/msolve/a-cut-pivot-and-a-cut-frame-state-nothing-of-their-faces.md`).
+/// **A bolt mated by its underside cut by its axis is judged as one mated by
+/// its rim**: its seat and its fit are proven where the numbers under them
+/// are one, and a radius typed twice leaves the fit a finding. A height
+/// typed twice leaves both: the cut reads a plane that is one only while the
+/// two are equal, where the rim reads a circle at every value.
 #[test]
-fn a_bolt_mated_by_a_cut_pivot_is_a_finding_at_its_seat_and_its_fit() {
+fn a_bolt_mated_by_a_cut_pivot_is_proven_only_where_its_numbers_are_one() {
     let length = editor_core::Dimension::Length;
     let (doc, r) = named(empty("structural_cut_bolt"), "r", length, 0.5);
     let (doc, grip) = named(doc, "grip", length, 0.0);
-    for bore in [r.clone(), len(0.5)] {
-        let (doc, plate) = plate(doc.clone(), &bore);
-        let (doc, bolt) = bolt(doc, &r, [grip.clone(), grip.clone()]);
+    let fitted = |bore: &Formula, under: [Formula; 2]| {
+        let (doc, plate) = plate(doc.clone(), bore);
+        let (doc, bolt) = bolt(doc, &r, under);
         let (doc, stood) = copy_of(doc, plate);
         let (doc, copy) = copy_of(doc, bolt);
         let cells = Cells::of(&doc, bolt);
@@ -721,9 +721,41 @@ fn a_bolt_mated_by_a_cut_pivot_is_a_finding_at_its_seat_and_its_fit() {
             cut(plane(body, face), fixture::axis(along))
         };
         let poses = [cut_by(bolt, &under, shaft), cut_by(stood, &top, mouth)];
-        let left = "SameOpposite unproven";
-        assert_eq!(bolted_up(doc, [copy, stood], poses, 0.2), [left]);
-    }
+        bolted_up(doc, [copy, stood], poses, 0.2)
+    };
+    let flat = || [grip.clone(), grip.clone()];
+    let (seat, fit) = ("SameOpposite MarginIdentity", "SameOpposite CarrierVerdict");
+    let left = "SameOpposite unproven";
+    assert_eq!(fitted(&r, flat()), [fit, seat]);
+    assert_eq!(fitted(&len(0.5), flat()), [seat, left], "two radii");
+    let typed = [grip.clone(), len(0.0)];
+    assert_eq!(fitted(&r, typed), [left], "two heights");
+}
+
+/// **A block put in a corner by a cut frame is a finding at each of its
+/// three pairs of faces**, the base turned in the world: a cut frame states
+/// nothing of the faces it is cut from
+/// (`work/msolve/a-cut-frame-states-nothing-of-its-faces.md`).
+#[test]
+fn a_block_in_a_corner_by_a_cut_frame_is_a_finding_at_each_face() {
+    let (doc, base) = prism(empty("structural_cut_corner"), &BASE, 1.0);
+    let (doc, stood) = stood(doc, base);
+    let (doc, body, copy) = block(doc);
+    let (over, under) = (Cells::of(&doc, body), Cells::of(&doc, base));
+    let own = |at, n| plane(body, &over.face(at, n));
+    let far = |at, n| plane(stood, &under.face(at, n));
+    let on = cut(own([0.0; 3], DOWN), own([0.0; 3], [-1.0, 0.0, 0.0]));
+    let to = cut(
+        fixture::flip(far([4.0, 1.0, 0.0], [0.0, 1.0, 0.0])),
+        fixture::flip(far([1.0, 1.0, 0.0], ALONG)),
+    );
+    let front = (own([0.0; 3], FRONT), far(UP, UP));
+    let mate = fixture::mate(cut(on, front.0), cut(to, front.1));
+    let (doc, _) = fixture::mated(doc, copy, mate, &[]);
+    let mut rows = glued(&doc, stood, copy);
+    rows.sort();
+    let (rests, level) = ("SameOpposite unproven", "SameOriented unproven");
+    assert_eq!(rows, [rests, rests, level]);
 }
 
 /// **A pivot mate states the plane across its axis at its point, and nothing

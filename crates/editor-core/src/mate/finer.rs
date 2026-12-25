@@ -483,26 +483,16 @@ impl Asked {
     }
 }
 
-/// What `side` turns over, where it is a flip read plainly, written in
-/// place or held by a variable.
-fn flipped_read(doc: &ProfileDoc, side: &RoleRead<Operand>) -> Option<RoleRead<Operand>> {
-    if side.role.is_some() {
-        return None;
-    }
-    let var = match &side.read {
-        Operand::Pose(def) => match &**def {
-            PoseDef::Flip { pose } => return Some(pose.clone()),
-            _ => return None,
+/// What `side` turns over, where it is a flip written in place and read
+/// plainly. A flip that a variable holds is read by that variable alone:
+/// what it turns over may be a pose that no other may read
+/// ([`NoFinerMate::Unwritten`]).
+fn flipped_read(side: &RoleRead<Operand>) -> Option<RoleRead<Operand>> {
+    match (&side.read, side.role) {
+        (Operand::Pose(def), None) => match &**def {
+            PoseDef::Flip { pose } => Some(pose.clone()),
+            _ => None,
         },
-        Operand::Var(var) => *var,
-        Operand::Name(name) => doc.var_named(name.as_str())?,
-        _ => return None,
-    };
-    match doc.var(var)?.def().pose()? {
-        PoseDef::Flip { pose } => Some(RoleRead {
-            read: Operand::Var(pose.read),
-            role: pose.role,
-        }),
         _ => None,
     }
 }
@@ -525,7 +515,7 @@ fn said_together(doc: &ProfileDoc, held: &Mating, by: &Mating) -> Option<Mating>
         if mate.sensed.is_none_or(|s| s.sense == MateSense::Same) {
             return mate.to.clone();
         }
-        flipped_read(doc, &mate.to).unwrap_or_else(|| {
+        flipped_read(&mate.to).unwrap_or_else(|| {
             RoleRead::plain(Operand::Pose(Box::new(PoseDef::Flip {
                 pose: mate.to.clone(),
             })))
