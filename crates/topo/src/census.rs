@@ -11093,6 +11093,8 @@ mod face_pair;
 pub(crate) use face_pair::faces_apart;
 #[cfg(test)]
 mod depth_gap_fuzz;
+#[cfg(test)]
+mod review_rows;
 mod in_plane;
 #[cfg(test)]
 mod link_fuzz;

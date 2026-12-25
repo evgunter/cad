@@ -16,13 +16,13 @@ use crate::{Curve3, Frame};
 /// The data every kind is built from, at any scalar: a frame, sizes, a
 /// window of each angle, one of heights, and points, all about `c`.
 #[derive(Clone)]
-struct Datum {
-    c: Point3<f64>,
-    axis: Vec3<f64>,
-    u: Vec3<f64>,
+pub(super) struct Datum {
+    pub(super) c: Point3<f64>,
+    pub(super) axis: Vec3<f64>,
+    pub(super) u: Vec3<f64>,
     major: f64,
     minor: f64,
-    half_angle: f64,
+    pub(super) half_angle: f64,
     turn: (f64, f64),
     tilt: (f64, f64),
     heights: (f64, f64),
@@ -30,7 +30,7 @@ struct Datum {
 }
 
 impl Datum {
-    fn drawn(rng: &mut Rng) -> Self {
+    pub(super) fn drawn(rng: &mut Rng) -> Self {
         let axis = unit(rng);
         let window = |rng: &mut Rng| {
             let lo = rng.range(0.0, TAU);
@@ -52,7 +52,7 @@ impl Datum {
     }
 
     /// The same datum `by` away.
-    fn moved(&self, by: Vec3<f64>) -> Self {
+    pub(super) fn moved(&self, by: Vec3<f64>) -> Self {
         Self {
             c: self.c + by,
             points: self.points.iter().map(|&p| p + by).collect(),
@@ -62,7 +62,7 @@ impl Datum {
 
     /// The curves the arc kinds are read off: an ellipse held at its
     /// centre, one held on its arc, and a spline.
-    fn curves(&self) -> [Curve3<f64>; 3] {
+    pub(super) fn curves(&self) -> [Curve3<f64>; 3] {
         let size = |x: f64| Size::new(x).unwrap();
         let semi = (size(self.major), size(self.minor));
         let knots =
@@ -82,7 +82,7 @@ impl Datum {
     }
 
     /// Every kind of cover, by name, in one order at any scalar.
-    fn covers<T: SpanLocate + geom_core::Decide>(
+    pub(super) fn covers<T: SpanLocate + geom_core::Decide>(
         &self,
         at: fn(f64) -> T,
         curves: &[Curve3<T>; 3],
@@ -142,7 +142,7 @@ impl Datum {
 
     /// Points of each kind's region in [`Self::covers`]' order, each an
     /// enclosure of the exact point of the data.
-    fn samples(&self, curves: &[Curve3<Interval>; 3]) -> Vec<Vec<Point3<Interval>>> {
+    pub(super) fn samples(&self, curves: &[Curve3<Interval>; 3]) -> Vec<Vec<Point3<Interval>>> {
         const N: usize = 10;
         let c = ipt(self.c);
         let (a, u) = (ivec(self.axis), ivec(self.u));
@@ -233,7 +233,7 @@ impl Datum {
 }
 
 /// `c` at `Interval`, as stated.
-fn lifted(c: &Curve3<f64>) -> Curve3<Interval> {
+pub(super) fn lifted(c: &Curve3<f64>) -> Curve3<Interval> {
     c.fixture_at(geom_core::lift::Stated(Interval::from_f64))
 }
 

@@ -2634,6 +2634,7 @@ pub(crate) mod gauge_rows;
 mod held_arc_rows;
 mod held_arc_sweep;
 mod range_from_rows;
+mod review_cone_rows;
 mod whole_span_rows;
 
 /// **A crest beside the anchor of a far arc-held ellipse reads at the

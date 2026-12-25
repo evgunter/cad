@@ -394,6 +394,81 @@ pub fn seamless_cone_band_on(
     (body, seed.face)
 }
 
+/// Review probe: [`seamless_cone_band_on`], the cone's own apex `off` from the
+/// rims'.
+pub fn review_cone_band_off(
+    off: f64,
+    (apex, k): (f64, f64),
+    z0: f64,
+    z1: f64,
+    tol: Tol,
+) -> (Body<f64>, FaceKey) {
+    let mut body = Body::<f64>::new();
+    let seed = body
+        .mvfs(
+            Point3::new(k * (z0 - apex), 0.0, z0),
+            geom_brep::FaceSense::ALONG,
+        )
+        .unwrap();
+    let cone = body
+        .set_face_surface(
+            seed.face,
+            FaceSurface::New {
+                surface: Surface::Cone {
+                    frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+                        Point3::new(0.0, 0.0, apex + off),
+                        geom_core::UnitVec3::held(Vec3::unit_z()),
+                        Vec3::unit_x(),
+                    )),
+                    half_angle: geom::HalfAngle::fixture(geom_core::Real::atan(k)),
+                },
+                sense: geom_brep::FaceSense::ALONG,
+            },
+        )
+        .unwrap();
+    let (bottom, bottom_plane) =
+        cone_rim(&mut body, cone, (apex, k), z0, Vec3::new(0.0, 0.0, -1.0));
+    let cap_b = body
+        .mef(
+            MefSite::Lone {
+                r#loop: seed.r#loop,
+            },
+            bottom,
+            FaceSurface::Shared {
+                key: bottom_plane,
+                sense: geom_brep::FaceSense::ALONG,
+            },
+            tol,
+        )
+        .unwrap();
+    let strut = body
+        .mev_line(
+            MevSite::Fan {
+                he1: cap_b.he_plus,
+                he2: cap_b.he_plus,
+            },
+            Point3::new(k * (z1 - apex), 0.0, z1),
+            tol,
+        )
+        .unwrap();
+    let (top, top_plane) = cone_rim(&mut body, cone, (apex, k), z1, Vec3::unit_z());
+    body.mef(
+        MefSite::Chords {
+            he1: strut.he_minus,
+            he2: strut.he_minus,
+        },
+        top,
+        FaceSurface::Shared {
+            key: top_plane,
+            sense: geom_brep::FaceSense::ALONG,
+        },
+        tol,
+    )
+    .unwrap();
+    body.kemr(strut.he_plus, strut.he_minus).unwrap();
+    (body, seed.face)
+}
+
 /// **A sphere cap**: the face on the unit sphere about the origin
 /// (axis `+z`) bounded by its one circle at height `z`, two half-circle
 /// edges with no seam, built as [`cone_cap`] builds its cap: the rim
