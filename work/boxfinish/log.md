@@ -6616,3 +6616,16 @@ rounded copy stands an ulp past the mark. The PR's readers name a point once by 
 **Class: "it keeps `near`'s bits" was claimed of the function and has to be asked of the site, where the
 argument is itself `near`'s answer.** Two merges of ours this week use `near` on names (10884, 10993):
 the lane is to say whether either names a point twice.
+
+### 2026-12-25 06:45Z — PR 11020 in main; a run of knots can read a wrong class
+
+- **PR 11020** (tests and tracker, my own read): two rows that pinned a loss PR 10682 had cured, and the
+  count floor of the spans-apart search, which failed on its draw. **Class: a cure leaves the pins of
+  what it cured red at the ε that nobody ran.** A lane that cures a loss searches for the pins by the
+  refusal's name and not by the row's.
+- **PR 10925**, found by its own lane while the reviewer re-reads it: a run of knots within the band of
+  each other keeps the exception that lays both walls' curves on one place, and a moved wall then reads
+  *Mixed* or *Crossings* where the truth is a touch. By reading, main does the same. The cure turns the
+  wrong class into none: such a stretch stands only where the pieces on both sides read as it does.
+- `a-junction-with-a-torus-or-on-part-of-a-rim-…` is dispatched, beside the lane that has the rule's
+  readings.
