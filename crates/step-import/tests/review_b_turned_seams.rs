@@ -831,3 +831,38 @@ fn rb_a_fold_beside_a_walls_point_is_refused() {
     }
     done();
 }
+
+/// What the refusals beside a pinch say.
+#[test]
+fn rb_words_beside_a_pinch() {
+    for phase in [-1e-6, -1e-7, 90.0 + 1e-5] {
+        let (s, places) = sweep::test_support::rectangle_to_split_circle(phase);
+        match loft_body::<f64>(&s, &places, &LoftMatch::InOrder, 1, Tol::witness()) {
+            Ok(_) => println!("[words] {phase:e}: builds"),
+            Err(e) => println!("[words] {phase:e}: {e}"),
+        }
+    }
+    // The step again, ten and a hundred times as large.
+    for size in [1.0, 10.0, 50.0] {
+        let by = 9e-4;
+        let grown = |s: &[P]| -> Vec<P> { s.iter().map(|p| [p[0] * size, p[1] * size]).collect() };
+        let foot = grown(&[[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [-3.0, 2.0], [0.0, -1.0]]);
+        let head = grown(&[[1.0, 1.0], [-1.0, 1.0 - 2.0 * by], [-2.0, 0.0], [1.0, -1.0]]);
+        let ends: [(usize, &[usize]); 2] = [(5, &[0, 1, 2, 3, 4]), (4, &[0, 0, 1, 2, 3])];
+        let built = loft_body::<f64>(
+            &[vec![polygon(&foot)], vec![polygon(&head)]],
+            &stacked_at(&[0.0, size]),
+            &sweep::test_support::vertex_struts(&[&ends]),
+            1,
+            Tol::witness(),
+        );
+        println!(
+            "[words] step size {size}: {}",
+            built.map_or_else(
+                |e| format!("{e}"),
+                |b| format!("BUILT census {}", census(&b))
+            )
+        );
+    }
+    done();
+}
