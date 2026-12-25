@@ -1,0 +1,13 @@
+# Unit: the lowest point on a link holds its root still by type (`Link::lowest_on`)
+
+Row: `work/scalar/places-held-at-t-re-enter-through-from-computed.md`; its parent (P1) is `from-computed-claims-a-zero-tangent-at-a-dual.md`. Common brief: `briefs/implementer-common.md`. Rule: `crates/geom-core/README.md` DL5.1 to DL5.3. Branch `scalar/the-lowest-point-on-a-link-holds-its-root-still` from PR 10875's head (`7d0e6e64f13`), which edits the same function; you merge its fix pass when it lands. Letter M, tier SINGLE.
+
+**What is there.** `Link::lowest_on` (`crates/topo/src/link.rs`, from line 4256; its doc's "Its derivative" says why) finds the lowest offset of a segment from a link among candidates that are closed-form roots. `still` drops a root's tangent, so that each near piece's offset there moves by the piece's own derivative and no more, and `grafted` puts one piece's tangent on the candidate's value: `base − (still_w − w)`. `still` enters its number through `from_computed`, at a scalar that may be a dual, whose tangent is then read. It is no place and no found number: it is a value held fixed on purpose.
+
+**What it could be.** `geom::StoresFoot::carried(found, step)` is that shape: `step` is called with `found` held fixed, its value is dropped, and its tangent becomes `found`'s. `still` and `grafted` would both go. Letting the root move with its own tangent instead is worse: at a double root that tangent has no bound.
+
+**What closes the mark is a type.** `from_computed` leaves the dual by type at the end, so no line of this function may call it where `T` can be a dual.
+
+**The risk, first.** At `Sym` the graft is part of the expression today, and a candidate's root is an opaque number. Without them the offset may become an expression of the root, which can prove more, prove something else, or be much larger. **Before you change the function**, take the counts on the base: what `lowest_on` leaves at `Sym` (opaque numbers and size) for a cone, a ridge, a block's corner and a segment through an apex, and the symbolic rows that read it (`link.rs`'s own, `editor-core`'s `eval/measure.rs` clearances, and the `revalue` rows). Then the same after. If a decision moves, stop and tell me which, and whether the new one is right.
+
+**Also:** the callers of `lowest_on` that gain the `StoresFoot` bound (count them before you thread it: if it runs past the crate's public door, tell me); at a dual the oracle rows (`link/cone_oracle.rs`, `link/oracle_rows.rs`) already difference the tangents, at an enclosure too; at `f64`, nothing, to the bit, `−0` included (`grafted`'s doc says where that bites); and what a run of this costs at `f64`, since every clearance reads it.
