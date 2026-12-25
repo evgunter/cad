@@ -469,6 +469,16 @@ fn swept(session: &mut DocSession, dice: &mut Dice, rounds: usize, tally: &mut T
     }
 }
 
+/// A union or an intersection with its picks in reverse; `None` for a cut.
+fn reversed(spec: &BooleanSpec) -> Option<BooleanSpec> {
+    let turned = |members: &[pncad::document::BodyRead<_>]| members.iter().rev().cloned().collect();
+    match spec {
+        BooleanSpec::Union(members) => Some(BooleanSpec::Union(turned(members))),
+        BooleanSpec::Intersect(members) => Some(BooleanSpec::Intersect(turned(members))),
+        BooleanSpec::Subtract { .. } => None,
+    }
+}
+
 /// Combines of two and three random picks, each space asked of the press
 /// itself.
 fn combined(session: &mut DocSession, dice: &mut Dice, rounds: usize, tally: &mut Tally) {
@@ -522,13 +532,36 @@ fn combined(session: &mut DocSession, dice: &mut Dice, rounds: usize, tally: &mu
                 };
                 let press = pressed(session, op);
                 tally.judged("combine", &format!("{spec:?}"), None, press);
-                let first = landed.first().copied();
+                let turned = reversed(&spec);
+                let first = match turned {
+                    // A cut stands in the first space that lands. So does a
+                    // body made of one body alone, which has no other.
+                    None => landed.first().copied(),
+                    // A union's or an intersection's does not turn on the
+                    // picks, and is one that lands.
+                    Some(_) => into.filter(|space| landed.contains(space)),
+                };
                 tally.later += usize::from(first.is_some() && first != homes.first().copied());
                 if into.is_some() && into != first {
                     tally.passed_over += 1;
                     tally.faults.push(format!(
                         "combine {spec:?} into {into:?}, first that lands {first:?} of {landed:?}"
                     ));
+                }
+                if let Some(turned) = turned {
+                    let other = session.combine_offer(&turned).op.ok();
+                    let other = other.map(|op| match op {
+                        SessionOp::AddBoolean { relates, .. } => {
+                            relates.first().map(Relation::into_space)
+                        }
+                        _ => None,
+                    });
+                    if other != Some(into) {
+                        tally.passed_over += 1;
+                        tally.faults.push(format!(
+                            "combine {spec:?} into {into:?}, picked in reverse {other:?}"
+                        ));
+                    }
                 }
             }
             Err(why) => {

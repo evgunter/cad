@@ -1013,7 +1013,7 @@ pub enum SessionOp {
     ///
     /// **The result takes the operands' place where they were seen**
     /// (A10; Ev, PR 6353): the `⊔` operands and the product slot reading
-    /// the first operand something reads so, in the spec's order, read
+    /// one of its operands, which one [`crate::lists::Plan`] says, read
     /// the boolean instead, and every other operand's `⊔` seats are
     /// dropped, in the same action. That takeover writes no placement: a
     /// combine of copies picked in the viewport reads the copies, which it hides
@@ -1024,8 +1024,8 @@ pub enum SessionOp {
     ///
     /// **Operands in two spaces are related by a placement** (D10), and
     /// the op carries each one it writes ([`super::Relation`]), in the
-    /// one action: an operand nothing places is placed into the first's
-    /// space by the identity bundle, and a copy or a family is moved
+    /// one action, into the space where the boolean stands: an operand
+    /// nothing places is placed there by the identity bundle, and a copy or a family is moved
     /// there, its values as written. `relates` is what the pressing
     /// control names, so the door writes no other: an operand standing in
     /// another space that no relation carried brings in refuses

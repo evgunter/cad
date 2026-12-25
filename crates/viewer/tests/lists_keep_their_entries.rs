@@ -3801,14 +3801,15 @@ fn an_operand_listed_itself_gives_its_place_before_one_in_a_shell() {
     assert!(near(one_way, other), "{one_way}, {other}");
 }
 
-/// **Of two places, the one that can be written**, in either order: `b`
-/// stands in `l`, which cuts `a` and is shown beside, and `c` alone. The
-/// result goes on cutting in `b`'s place; in `c`'s, `b` would leave the cut.
-/// Red if one order is refused.
+/// **Of two places, the one that can be written**, in either order, though
+/// the other's body was made first: `b` stands in `l`, which cuts `a` and is
+/// shown beside, and `c` alone. The result goes on cutting in `b`'s place; in
+/// `c`'s, `b` would leave the cut. Red if one order is refused, or if only the
+/// place of the body made first is tried.
 #[test]
 fn a_place_that_can_be_written_comes_before_one_that_cannot() {
     let tol = Tol::witness();
-    let (doc, [a, b, c, d]) = four();
+    let (doc, [c, a, b, d]) = four();
     let (doc, l) = listing(&doc, Bodies::Spelled(vec![one(b), one(d)]));
     let minus = Node::Subtract {
         from: BodyRead::plain(Operand::Node(a)),
@@ -3818,13 +3819,181 @@ fn a_place_that_can_be_written_comes_before_one_that_cannot() {
     let (doc, top) = listing(&doc, Bodies::Spelled(vec![one(x), one(l), one(c)]));
     let (doc, copy) = placed(&doc, top, [0.0; 3]);
     let mut session = making(&doc, copy.into());
-    let before = product_volume(&session, "the premise");
-    for of in [[b, c], [c, b]] {
+    let [one_way, other] = [[b, c], [c, b]].map(|of| {
         let (read, made, shown) = tried(&mut session, joined(&of), [l, top]);
         assert_eq!(read, [vec![made, d], vec![x, l]], "{of:?}");
-        // `c` meets neither, so it only moves from the one list to the other.
-        assert!(near(shown, before), "{of:?}: {before} to {shown}");
+        shown
+    });
+    assert!(near(one_way, other), "{one_way}, {other}");
+}
+
+/// Boxes in spaces of their own, each a size, a place and which space, made
+/// in this order.
+fn in_spaces<const N: usize>(
+    boxes: [([f64; 3], [f64; 3], usize); N],
+) -> (Doc<ProfileProgram>, [RecipeNodeId; N], Vec<VarId>) {
+    let tol = Tol::witness();
+    let mut session = common::inline_without_door(Doc::empty_derived("spaces", tol), tol);
+    let count = boxes.iter().map(|(_, _, space)| space + 1).max();
+    let spaces: Vec<VarId> = (0..count.unwrap_or(0))
+        .map(|_| {
+            let home = common::xy_box_in(&mut session, D);
+            session.committed_doc().node_space(home).expect("a space")
+        })
+        .collect();
+    let made = boxes.map(|(size, at, space)| {
+        let made = common::xy_box_in(&mut session, size);
+        let place = Node::place(
+            BodyRead::plain(Operand::Node(made)),
+            Operand::Var(spaces[space]),
+            pncad::document::stand().bundle(),
+        );
+        let (doc, copy) = common::inserted(session.committed_doc(), place, tol);
+        let doc = drawn::pinned(doc, copy, &drawn::translated(at));
+        session = common::inline_without_door(doc, tol);
+        copy
+    });
+    (session.committed_doc().clone(), made, spaces)
+}
+
+/// The space of what `spec` makes, and what the product then holds.
+fn space_of(session: &mut DocSession, spec: BooleanSpec) -> (Option<VarId>, f64) {
+    let op = combine(session, spec);
+    let out = session.perform(op);
+    assert!(out.refusal.is_none(), "{:?}", out.refusal);
+    session.pump();
+    let made = out.made.expect("a result");
+    let space = session.committed_doc().node_space(made);
+    let shown = product_volume(session, "combined");
+    assert!(session.perform(SessionOp::Undo).refusal.is_none());
+    session.pump();
+    (space, shown)
+}
+
+/// **The space is part of the place**: `b`, made first, stands in a placed
+/// list of one space, and `a` in one of another that a cut there reads too.
+/// `a` cannot leave its space, so in either order the result takes `a`'s
+/// place, and `b` comes to it. A third operand in a third space changes
+/// nothing. Red if the place is chosen before the space, so that `b`'s is
+/// asked for in both.
+#[test]
+fn a_result_stands_in_the_space_of_a_place_that_its_operands_can_come_to() {
+    let tol = Tol::witness();
+    let (doc, [b, a, k, d, e], spaces) = in_spaces([
+        (B, [0.0; 3], 1),
+        (A, [0.0; 3], 0),
+        (D, [0.0, 0.2, 0.0], 0),
+        (D, [0.0, 0.1, 0.0], 1),
+        (D, [0.0, 0.4, 0.0], 2),
+    ]);
+    let minus = Node::Subtract {
+        from: BodyRead::plain(Operand::Node(k)),
+        tool: Bodies::Spelled(vec![one(a)]),
+    };
+    let (doc, x) = common::inserted(&doc, minus, tol);
+    let (doc, l1) = listing(&doc, Bodies::Spelled(vec![one(a), one(x)]));
+    let (doc, l2) = listing(&doc, Bodies::Spelled(vec![one(b), one(d)]));
+    let (doc, c1) = placed(&doc, l1, [0.0; 3]);
+    let (doc, c2) = placed(&doc, l2, [0.3, 0.0, 0.0]);
+    let (doc, top) = listing(&doc, Bodies::Spelled(vec![one(c1), one(c2)]));
+    for orders in [
+        vec![vec![a, b], vec![b, a]],
+        vec![vec![a, b, e], vec![e, b, a], vec![b, e, a]],
+    ] {
+        let mut held = Vec::new();
+        for of in orders {
+            // Each order asks a session of its own: an offer is kept.
+            let mut session = making(&doc, top.into());
+            let (read, made, shown) = tried(&mut session, joined(&of), [l1, l2]);
+            assert_eq!(read, [vec![made, x], vec![d]], "{of:?}");
+            let (space, _) = space_of(&mut session, joined(&of));
+            assert_eq!(space, Some(spaces[0]), "{of:?}");
+            held.push(shown);
+        }
+        assert!(held.iter().all(|&shown| near(shown, held[0])), "{held:?}");
     }
+}
+
+/// **Two bodies that no list shows come together in the space of the one made
+/// first**, whichever is picked first. Red if the first pick says it.
+#[test]
+fn two_bodies_in_no_list_meet_in_the_space_of_the_one_made_first() {
+    let (doc, [b, a, d], spaces) =
+        in_spaces([(B, [0.0; 3], 1), (A, [0.0; 3], 0), (D, [0.0, 0.1, 0.0], 0)]);
+    let (doc, copy) = placed(&doc, d, [0.0; 3]);
+    for of in [[a, b], [b, a]] {
+        let mut session = making(&doc, copy.into());
+        let (space, _) = space_of(&mut session, joined(&of));
+        assert_eq!(space, Some(spaces[1]), "{of:?}");
+    }
+}
+
+/// **Where no space will do, the refusal is one**: each of `a` and `b` is read
+/// by a cut in its own space, so neither can leave it. Both orders are refused
+/// for the one made first. Red if the first pick says which.
+#[test]
+fn two_bodies_that_cannot_meet_are_refused_alike_in_both_orders() {
+    let tol = Tol::witness();
+    let (doc, [b, a, k, d], _) = in_spaces([
+        (B, [0.0; 3], 1),
+        (A, [0.0; 3], 0),
+        (D, [0.0, 0.2, 0.0], 0),
+        (D, [0.0, 0.1, 0.0], 1),
+    ]);
+    let held_by_a_cut = |doc: &Doc<ProfileProgram>, from: RecipeNodeId, tool: RecipeNodeId| {
+        let minus = Node::Subtract {
+            from: BodyRead::plain(Operand::Node(from)),
+            tool: Bodies::Spelled(vec![one(tool)]),
+        };
+        let (doc, x) = common::inserted(doc, minus, tol);
+        let (doc, list) = listing(&doc, Bodies::Spelled(vec![one(tool), one(x)]));
+        placed(&doc, list, [0.0; 3])
+    };
+    let (doc, c1) = held_by_a_cut(&doc, k, a);
+    let (doc, c2) = held_by_a_cut(&doc, d, b);
+    let (doc, top) = listing(&doc, Bodies::Spelled(vec![one(c1), one(c2)]));
+    let [one_way, other] = [[a, b], [b, a]].map(|of| {
+        let session = making(&doc, top.into());
+        let offer = session.combine_offer(&joined(&of));
+        format!("{:?}", offer.op.expect_err("nowhere to meet"))
+    });
+    assert_eq!(one_way, other);
+}
+
+/// **A pattern picked whole takes the place that a member of it can give**: a
+/// list of member 1 alone cuts a body that the product shows, beside the
+/// pattern. The result stands for member 1 there and goes on cutting, as it
+/// does where each member is picked. Red if the members are told apart by the
+/// lists of the product alone, so that member 0 answers for all.
+#[test]
+fn a_pattern_picked_whole_gives_the_place_of_a_member_that_can() {
+    let tol = Tol::witness();
+    let stage = stage();
+    let (family, b, d) = (stage.family, stage.b, stage.beside);
+    let (doc, l) = listing(
+        &stage.doc,
+        Bodies::Spelled(vec![Spell::One(member(family, 1))]),
+    );
+    let minus = Node::Subtract {
+        from: BodyRead::plain(Operand::Node(d)),
+        tool: Bodies::Spelled(vec![one(l)]),
+    };
+    let (doc, x) = common::inserted(&doc, minus, tol);
+    let (doc, top) = listing(&doc, Bodies::Spelled(vec![all(family), one(x)]));
+    let whole = |of: [RecipeNodeId; 2]| joined(&of);
+    let each = (0..3).map(|at| member(family, at)).chain([b.into()]);
+    let mut held = Vec::new();
+    for spec in [
+        whole([family, b]),
+        whole([b, family]),
+        BooleanSpec::Union(each.collect()),
+    ] {
+        let mut session = making(&doc, top.into());
+        let (read, made, shown) = tried(&mut session, spec, [l]);
+        assert_eq!(read, [vec![made]]);
+        held.push(shown);
+    }
+    assert!(held.iter().all(|&shown| near(shown, held[0])), "{held:?}");
 }
 
 /// **A cut stands where the body cut stood**, however the product shows it,

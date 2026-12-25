@@ -1827,10 +1827,15 @@ when it goes, nothing is said, unless a person has moved the part since.
       shows. Where the product is empty, each body that nothing reads counts
       as shown.
     - Of several shown alike, one whose place can be written, by the rules
-      below; then one that stands in every list that another does and in
-      more, so that the fewest copies lose a body; and then the one made
-      first in the document. Where none can be written, the press is refused
-      for the one made first.
+      below and in its space; then one that stands in every list that
+      another does and in more; and otherwise the one made first in the
+      document. Where none can be written, the press is refused for the one
+      made first.
+    - A list holds only bodies of its own space, so a result stands in the
+      space of the body whose place it takes, and the others come there. Of
+      two bodies that no list shows, that is the space of the one made
+      first, if the other can go to it, and else the other's. A cut stands
+      in the space of the body cut, if its tools can come there.
     - The product shows what its value holds, through a feature of a list as
       well; what an intersection shares, or a cut takes away again, it does
       not hold.
