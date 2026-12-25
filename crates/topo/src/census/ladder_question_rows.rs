@@ -22,11 +22,18 @@ fn band() -> Band {
 /// that is where a [`narrow`] one has a reading that turns.
 fn moved(draw: &mut Draw, at: f64) -> Off {
     let eps = Tol::witness().eps();
-    let by = [0.0, 0.0, 0.0, 0.3, 0.95, 1.05, 5.0, 9.8, 10.2, 30.0].map(|n| n * eps);
+    let by = [0.0, 0.0, 0.0, 0.3, 0.97, 1.03, 5.0, 9.95, 10.05, 30.0].map(|n| n * eps);
     let near = draw.pick(&by);
     let by = draw.pick(&[near, near, near, 1e-3]);
     let sign = draw.pick(&[-1.0, 1.0]);
     (at, sign * by, draw.pick(&[0.0, 0.0, 1.0, -1.0]))
+}
+
+/// `at`, moved to an edge of the band and through it with the parameter: how
+/// deep two abutting faces reach into each other turns over the box.
+fn turning(draw: &mut Draw, at: f64) -> Off {
+    let by = draw.pick(&[-10.05, -9.95, -1.03, -0.97, 0.97, 1.03, 9.95, 10.05]);
+    (at, by * Tol::witness().eps(), draw.pick(&[-1.0, 1.0]))
 }
 
 /// Half a box's width, over which a body is built.
@@ -216,7 +223,7 @@ fn an_edge_that_overlaps_a_line_records_what_every_member_records() {
         |p, others| read(p, others),
         |p, others| read(p, others),
     );
-    tally.holds("line_holds_another_edge", 500);
+    tally.holds("line_holds_another_edge", 800);
 }
 
 #[test]
@@ -260,7 +267,9 @@ fn two_boundaries_that_share_a_run_record_what_every_member_records() {
         |p, sides| read(p, sides),
         |p, sides| read(p, sides),
     );
-    tally.holds("shared_edge_run", 250);
+    // Whether a point is on a span reads one end undecided and the other
+    // past it, at a member a rounding from the band's edge.
+    tally.holds_beside("shared_edge_run", 600);
 }
 
 #[test]
@@ -356,6 +365,12 @@ impl Shape {
 /// A block near the unit one: beside it, at its corner, over a part of it, or
 /// across it.
 fn block(draw: &mut Draw) -> Shape {
+    if draw.pick(&[true, false]) {
+        // Along the unit one's side `x = 1`, over a part of it or past it.
+        let still = |at: f64| (at, 0.0, 0.0);
+        let (low, high) = draw.pick(&[(0.25, 0.75), (-0.5, 0.5), (-1.0, 2.0), (0.0, 1.0)]);
+        return Shape::Block([turning(draw, 1.0), still(low)], [still(2.0), still(high)]);
+    }
     let run = |draw: &mut Draw| {
         let from = draw.pick(&[-1.0, -0.5, 0.0, 0.25, 1.0]);
         [from, from + draw.pick(&[0.5, 1.0, 2.0])].map(|x| moved(draw, x))
@@ -391,6 +406,11 @@ fn blocks(draw: &mut Draw) -> Pair {
 /// A half disc against a block or another, or two blocks.
 fn halves(draw: &mut Draw) -> Pair {
     let half = |draw: &mut Draw| {
+        if draw.pick(&[true, false]) {
+            // Its chord along the unit block's side `y = 1`.
+            let along = draw.pick(&[-0.5, 0.5, 1.5]);
+            return Shape::Half([(along, 0.0, 0.0), turning(draw, 1.0)], true);
+        }
         let at = [
             draw.pick(&[-1.0, 0.0, 0.5, 2.0]),
             draw.pick(&[-1.0, 0.0, 1.0]),
@@ -421,7 +441,7 @@ fn two_flat_faces_interiors_record_what_every_member_records() {
         |p, pair| read(p, pair),
         |p, pair| read(p, pair),
     );
-    tally.holds("planar_interiors_meet", 150);
+    tally.holds("planar_interiors_meet", 180);
 }
 
 #[test]
@@ -438,7 +458,8 @@ fn a_place_two_faces_meet_at_records_what_every_member_records() {
         |p, pair| read(p, pair),
         |p, pair| read(p, pair),
     );
-    tally.holds("meeting_witness", 120);
+    // A corner with a side outside one bound, whatever the other reads.
+    tally.holds_beside("meeting_witness", 100);
 }
 
 #[test]
@@ -453,11 +474,22 @@ fn a_place_two_faces_rest_at_records_what_every_member_records() {
         }};
     }
     let tally = run(
-        ("place rests", 0x1125_3006, 800),
+        ("place rests", 0x1125_3006, 1_600),
         narrow,
-        halves,
+        // A strip along a side holds no point certified in both, so half the
+        // poses are a copy of the unit block, every side of it at an edge of
+        // the band about its own.
+        |draw| {
+            if draw.pick(&[true, false]) {
+                return halves(draw);
+            }
+            let low = [turning(draw, 0.0), turning(draw, 0.0)];
+            let high = [turning(draw, 1.0), turning(draw, 1.0)];
+            let facing = draw.pick(&[Facing::Same, Facing::Opposite]);
+            ([UNIT, Shape::Block(low, high)], facing)
+        },
         |p: Interval, pair: &Pair| read!(p, pair),
         |p: f64, pair: &Pair| read!(p, pair),
     );
-    tally.holds("rest_place", 120);
+    tally.holds_beside("rest_place", 100);
 }
