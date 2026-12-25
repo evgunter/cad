@@ -7,3 +7,6 @@ directory out, or beside main, and point `Cargo.toml` at the tree to read.
   An arc set thousands of turns away (a wide band) is past the oracle's copies and prints FALSE-RUN.
 - `boxes <eps> <seed> <seconds> <circ|ell>`: boxes against their members' answers and records. POINT-OUT is the point's
   enclosure wider than an arc, and not a member's own point outside it.
+- `boxes2 <eps> <seed> <seconds> <ival|sym> <ell|circ|wide>`: carriers apart within the band, moved, resized or turned, over a box.
+- `seam`: one pair turned by the box at `f64`, `Interval` and `Sym<Interval>`; at ±0.3 the `Interval` box names a run no member has.
+- `symscan <seed> <seconds>`: the same over `Sym<Interval>`, arcs apart at both ends.

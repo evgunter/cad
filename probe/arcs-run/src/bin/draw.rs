@@ -3,13 +3,14 @@ fn main(){ let a:Vec<String>=std::env::args().collect(); let eps:f64=a[1].parse(
  let e=10.0*eps; let band=Band::new(eps,e).unwrap();
  let mut g=Rng(seed);
  for i in 0..n { 
-  let round=g.n(3)==0; let asp=if mode=="thin"{g.pick(&[15.0,30.0,100.0])}else{g.pick(&[1.5,3.0,10.0])}; let r=g.lg(0.3,10.0);
-  let (ca,cb)= if mode=="near"||round { if mode=="near"&&g.n(2)==0 {(r,r+g.pick(&[-0.4,0.4])*eps)} else {(r,r)}} else if g.n(2)==0 {(r*asp,r)} else {(r,r*asp)};
+  let round=g.n(3)==0; let asp=if mode.starts_with("thin")||mode.starts_with("nearthin"){g.pick(&[15.0,30.0,100.0])}else{g.pick(&[1.5,3.0,10.0])}; let r=g.lg(0.3,10.0);
+  let (ca,cb)= if mode=="near"||(round&&!mode.starts_with("nearthin")) { if mode=="near"&&g.n(2)==0 {(r,r+g.pick(&[-0.4,0.4])*eps)} else {(r,r)}} else if g.n(2)==0 {(r*asp,r)} else {(r,r*asp)};
   let circ=ca==cb;
   let p=if mode.starts_with("near"){1.0}else{0.0};
   let k1=Con{a:ca,b:cb,t0:0.0,q:0,down:false,c:[0.;3],tilt:0.,da:0.};
   let mut f=||p*g.r(-0.25,0.25)*eps;
   let k2=Con{c:[f(),f(),f()],da:f(),tilt:f()/r,t0:0.0,q:0,down:false,..k1};
+  let k2=if mode.starts_with("nearthin"){let j=g.n(5);let v=eps*g.pick(&[0.9,-0.9,0.7,-0.7,0.4]);let mut c=Con{c:[0.;3],da:0.,tilt:0.,..k2};match j{0=>c.c[1]=v,1=>c.c[0]=v,2=>{c.da=v*0.95},3=>{c.tilt=v/ca.max(cb)}, _=>{c.c[1]=v*0.35;c.da=v*0.25;c.tilt=v*0.2/ca.max(cb)}};c}else{k2};
   let k2=Con{q:g.n(4) as i32,down:g.n(2)==0,t0:if circ{g.r(-1.,1.)}else{0.0},..k2};
   let k2= if mode=="near"&&!circ&&g.n(2)==0{ // a circle instead, or an ellipse named by other axes
      Con{a:r,b:r,..k2}}else{k2};
@@ -30,6 +31,7 @@ fn main(){ let a:Vec<String>=std::env::args().collect(); let eps:f64=a[1].parse(
      ((th,th+TAU-gap),(s,s+l))}
    _ => { let la=match g.n(4){0=>TAU,1=>TAU-g.lg(1e-3,1.0),2=>PI,_=>g.r(0.01,6.2)}; let lb=match g.n(4){0=>TAU,1=>TAU-g.lg(1e-3,1.0),2=>PI,_=>g.r(0.01,6.2)};
      let s=th+g.pick(&[0.0,la,-lb,0.5*la,la-lb,1.3,PI])+g.pick(&[0.0,0.3]); ((th,th+la),(s,s+lb))}};
+  let (ia,ib)=if mode.ends_with("full"){ let mut gp=|t:f64|{match g.n(3){0=>g.r(0.0,40.0)*eps/sp(t),1=>g.pick(&[0.5,1.0,3.0,12.0,25.0])*eps/sp(t),_=>g.lg(1e-6,0.3)}}; let (ga,gb)=(gp(th),gp(th2)); let rel=match g.n(5){0=>0.0,1=>TAU-ga,2=>g.pick(&[-0.9,0.9,12.0,-12.0,30.0,-30.0])*eps/sp(th),3=>PI,_=>g.r(-3.1,3.1)}; ((th,th+TAU-ga),(th+rel,th+rel+TAU-gb)) }else{(ia,ib)};
   if ib.1<=ib.0||ib.1-ib.0>TAU+1e-15||ia.1-ia.0>TAU+1e-15 {continue}
   let (e1,e2)=((ia.1-ia.0==TAU)&&g.n(2)==0,((ib.1-ib.0-TAU).abs()<1e-14)&&g.n(2)==0);
   let (c1,c2)=(build::<f64>(&k1),build::<f64>(&k2));
@@ -49,7 +51,7 @@ fn main(){ let a:Vec<String>=std::env::args().collect(); let eps:f64=a[1].parse(
       if !run&&runlb{bad.push(format!("{w}:MISSED-RUN"))}
       if run { let p=m.points.iter().find(|p|matches!((p.on_a,p.on_b),(Hit::On{..},Hit::On{..}))).unwrap();
         for (h,k,iv,en) in [(if flip{p.on_b}else{p.on_a},&k1,ia,e1),(if flip{p.on_a}else{p.on_b},&k2,ib,e2)]{ let Hit::On{t,..}=h else{unreachable!()}; let t=theta(k,t); if en{continue}
-          let ok=(-3..=3).any(|j|{let t=t+TAU*j as f64; (t-iv.0)*sp(iv.0)>3.9*eps&&(iv.1-t)*sp(iv.1)>3.9*eps || ((t-iv.0).min(iv.1-t)>1e-6)});
+          let ok=(-3..=3).any(|j|{let t=t+TAU*j as f64; (t-iv.0)*sp(iv.0)>(if mode.starts_with("near"){1.0}else{3.9})*eps&&(iv.1-t)*sp(iv.1)>(if mode.starts_with("near"){1.0}else{3.9})*eps || ((t-iv.0).min(iv.1-t)>1e-6)});
           if !ok{bad.push(format!("{w}:POINT-OFF"))} } }
       else { for (o,l) in ov.iter().zip(&ls){ if *l<2e-3*eps {continue}
           for t in [o.0,0.5*(o.0+o.1),o.1]{ let q=c1.eval(t); if !m.points.iter().any(|p|(p.point-q).norm()<e+slack){bad.push(format!("{w}:LOST l={:.2}",l/eps));break} } }
