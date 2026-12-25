@@ -585,7 +585,7 @@ fn approach<T: geom::StoresFoot>(
             own: None,
         });
     }
-    let own = search.held(near + search.turned(near));
+    let own = search.held(near + search.turned(near), near);
     own.structure_ends()
         .map(|_| Approach {
             near,
@@ -619,14 +619,15 @@ impl<T: geom::StoresFoot> Search<'_, T> {
         self.ray.foot(self.span.carrier().eval(t))
     }
 
-    /// `t` within the span: a tangent runs on past the edge's ends, and the
-    /// edge does not.
-    fn held(&self, t: T) -> T {
+    /// `to`, stepped to from `from`, and no farther past the span's ends than
+    /// `from` is: a tangent runs on past them, and the edge does not. A
+    /// crossing near the carrier past an end is read where it stands.
+    fn held(&self, to: T, from: T) -> T {
         if self.span.span().ended() {
             let (t0, t1) = self.span.span().params();
-            t.max(t0).min(t1)
+            to.max(t0.min(from)).min(t1.max(from))
         } else {
-            t
+            to
         }
     }
 
@@ -694,7 +695,7 @@ impl<T: geom::StoresFoot> Search<'_, T> {
         let mut near = self.foot(seed, self.span.middle()).ok_or(begun)?;
         for _ in 0..PLACES {
             let (s, gap) = self.stands(near);
-            if let Some(next) = Self::place(self.held(near + self.tangent(near).0)) {
+            if let Some(next) = Self::place(self.held(near + self.tangent(near).0, near)) {
                 let (at, nearer) = self.stands(next);
                 if self.within((at, s), 1.0) {
                     return Ok((if nearer < gap { next } else { near }, false));
