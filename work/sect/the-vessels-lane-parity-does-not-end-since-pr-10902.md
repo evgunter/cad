@@ -2,10 +2,11 @@
 id: the-vessels-lane-parity-does-not-end-since-pr-10902
 kind: issue
 title: The vessel's lane parity and its zero-width replay do not end since PR 10902's clearance question
-status: open
+status: closed
 opened: 2026-12-25
 priority: P2
 cost: M
+closed: 2026-12-25
 ---
 
 
@@ -43,3 +44,10 @@ follow), so that both rows end in about the time they took before PR 10902.
 
     cargo nextest run -p editor-core --profile ci --ignore-default-filter \
       -E 'test(/the_lanes_record_alike_at_the_nominal_interval::vessel$/)'
+
+## Closed (2026-12-25)
+
+SECT's own PR 11078 (`sect/clearance-ends`) fixed it while this row was
+being filed: the clearance is now decided as a bound and asks for no proof.
+GREEN's row `main-red-the-vessels-lane-parity-does-not-end-since-a-path-reads-each-edge-clear`
+was closed by that PR.

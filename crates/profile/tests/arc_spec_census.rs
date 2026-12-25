@@ -38,7 +38,6 @@ fn sample_step(verb: Verb) -> Option<Step<f64>> {
         Verb::Turn => Step::Turn(0.5),
         Verb::Line => Step::Line(2.0),
         Verb::LineTo => Step::LineTo(Target::Point(p)),
-        Verb::ContinueTo => Step::ContinueTo(Target::Point(p)),
         Verb::EllipseTo => Step::EllipseTo {
             c: p,
             along: Vec2::new(1.0, 0.0),
@@ -200,6 +199,103 @@ fn every_prefix_reaches_its_state() {
         };
         let steps = [prefix(TipState::DirectedPoint), way_in].concat();
         assert_eq!(reached(&steps, &format!("the way into {state:?}")), state);
+    }
+}
+
+/// **A verb that takes a bearing has no row at a leg end**: `.tangent()`
+/// is what writes a leg end's own bearing, so each of these is one step
+/// after it, or after a director, and has one spelling.
+#[test]
+fn no_verb_that_takes_a_bearing_has_a_row_at_a_leg_end() {
+    for verb in [Verb::Line, Verb::Fillet, Verb::FilletArc] {
+        assert!(
+            !verb.states().contains(&TipState::DirectedPoint),
+            "{verb:?}"
+        );
+        assert!(
+            verb.states().contains(&TipState::DirectedIncoming),
+            "{verb:?}"
+        );
+    }
+    for verb in [Verb::ArcFillet, Verb::ArcFilletArc] {
+        let incoming = |state| arc_specs_at(verb, state)[0];
+        let leg_end = incoming(TipState::DirectedPoint);
+        let after_tangent = incoming(TipState::DirectedIncoming);
+        for mode in [
+            ArcMode::Radius,
+            ArcMode::Sweep,
+            ArcMode::ArcLen,
+            ArcMode::End,
+        ] {
+            assert!(
+                !leg_end.forms().iter().any(|&(m, _)| m == mode),
+                "{verb:?} {mode:?} off a leg end"
+            );
+            assert!(
+                after_tangent.forms().iter().any(|&(m, _)| m == mode),
+                "{verb:?} {mode:?} after `.tangent()`"
+            );
+        }
+    }
+}
+
+/// **A record's bearing-taking step at a leg end is refused at that
+/// step**, as one the state does not take, in a sentence that lists
+/// what it takes and names the step that gives a direction; with
+/// `Tangent` before it, it replays.
+#[test]
+fn a_bearing_taking_step_off_a_leg_end_is_refused_at_that_step() {
+    let radius = spec(ArcMode::Radius, None);
+    let leg_end = prefix(TipState::DirectedPoint);
+    let arc_to = |mode| Step::ArcTo(spec(mode, None));
+    for step in [
+        Step::ArcTo(ArcData::End {
+            target: Target::Point(Point2::new(3.0, 4.0)),
+        }),
+        arc_to(ArcMode::Sweep),
+        arc_to(ArcMode::ArcLen),
+        Step::Line(1.0),
+        Step::Fillet { radius: 1.0 },
+        Step::FilletArc {
+            radius: 1.0,
+            spec: radius,
+        },
+        Step::ArcFillet {
+            spec: radius,
+            radius: 1.0,
+        },
+        Step::ArcFilletArc {
+            spec: radius,
+            radius: 1.0,
+            spec2: radius,
+        },
+    ] {
+        let bare = [leg_end.clone(), vec![step]].concat();
+        let refused = replay(&bare, Tol::witness()).expect_err("no row");
+        assert!(
+            matches!(
+                refused.kind,
+                ReplayErrorKind::Transition {
+                    state: TipState::DirectedPoint,
+                    verb: Some(verb),
+                } if verb == step.verb()
+            ),
+            "{refused:?}"
+        );
+        assert_eq!(refused.step(), leg_end.len(), "{refused}");
+        // A fused verb has a row there, so its refusal lists the specs
+        // that row takes.
+        let no_row = matches!(step.verb(), Verb::Line | Verb::Fillet | Verb::FilletArc);
+        let named: &[&str] = if no_row {
+            &["Tangent"]
+        } else {
+            &["first continue smoothly (`tangent`)", "Center(Point"]
+        };
+        for named in named {
+            assert!(refused.to_string().contains(named), "{refused}");
+        }
+        let declared = [leg_end.clone(), vec![Step::Tangent, step]].concat();
+        reached(&declared, "the step after `Tangent`");
     }
 }
 

@@ -138,11 +138,24 @@
 //! # Seam branches
 //!
 //! A periodic chart's loops are minted on a pinned branch. A pair
-//! whose loops cannot sit inside ONE period-wide azimuth window has no
-//! common-branch region representation ([`geom_brep::ChartWindow::hull`]
+//! whose loops cannot sit inside ONE period-wide window of each channel
+//! the chart closes in (an azimuth, a torus's minor angle, a closed
+//! spline's knot domain) has no common-branch region representation ([`geom_brep::ChartWindow::hull`]
 //! is branchless min/max), and refuses
 //! [`ChartRegionError::SeamBranch`] — branch normalization is a
 //! possible later rung, not this unit's.
+//!
+//! A loop that itself runs round the surface (a rim of a wall with no
+//! seam) closes on no branch: its image is an open chain, which bounds no
+//! region of the chart, and it refuses [`ChartRegionError::LoopWinds`]
+//! before any polygon of it is read.
+//!
+//! On a **closed surface** (a torus, a spline closed both ways, a sphere, a
+//! spindle's sheet) a loop that closes in the chart parts the surface into
+//! what its polygon bounds and the rest, and a face may be either: its
+//! sense says which. A face that lies outside its outer loop's polygon is sound,
+//! whether it is all the rest or ends at rings, and the pair refuses
+//! [`ChartRegionError::RestOfSurface`].
 //!
 //! # Determinism and decision honesty (D9, Q1)
 //!
@@ -159,6 +172,7 @@
 //! that sign. The in-band residue escalates typed.
 
 use geom::Surface;
+use geom_brep::ChartWindow;
 use geom_brep::outline_apart::{self, Interiors, Middle};
 use geom_brep::ssi::ChartAxis;
 use geom_core::interval::certified_lo;
@@ -166,7 +180,7 @@ use geom_core::k_stats::{AttemptEnd, Ended, Magnitude, decide_magnitude, read_in
 use geom_core::period::{Exact, Extent, NotForward, Period, TurnRows};
 use geom_core::{
     Band, Bounds, CertifiedBounds, Decide, Ends, Indeterminate, InfSpeed, Margin, Point2, Real,
-    Sign, Vec2, is_underflowed_length,
+    Sign, SupSpeed, Vec2, is_underflowed_length,
 };
 
 use crate::body::Body;
@@ -178,6 +192,8 @@ use crate::validate::{decide, decide_nonzero, decide_positive};
 geom_core::decisions! {
     /// Where a chart point lies against a face's loops.
     pub enum ChartRegionRead {
+        /// A point is on a polygon, asked of every edge together.
+        OnBoundary,
         /// Whether a point off the polygon's boundary is inside it,
         /// whichever ray read it.
         PointRead,
@@ -284,6 +300,19 @@ pub enum ChartOverlap {
     Empty,
 }
 
+/// **Which seam a [`ChartRegionError::SeamBranch`] pair is drawn across**:
+/// the channel of its chart that closes. Turning a part about its axis
+/// moves the first and neither of the others.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SeamChannel {
+    /// The angle about the surface's own axis.
+    AboutAxis,
+    /// The angle round a torus's tube.
+    RoundTube,
+    /// A spline's parameter, over its knot domain.
+    Spline,
+}
+
 /// Typed refusal/escalation of [`chart_region_overlap`] (closed enum,
 /// D3 style: every arm names its recourse).
 ///
@@ -357,10 +386,13 @@ pub enum ChartRegionError {
         /// The chart kind that refused.
         chart: &'static str,
     },
-    /// The pair's loops do not fit one period-wide azimuth window on
-    /// a periodic chart — no common-branch region representation
+    /// The pair's loops do not fit one period-wide window of a channel
+    /// the chart closes in — no common-branch region representation
     /// exists (module docs).
-    SeamBranch,
+    SeamBranch {
+        /// The channel whose seam the pair is drawn across.
+        seam: SeamChannel,
+    },
     /// The whole-period fold that carries one cylinder description's
     /// chart window onto the other's names no branch: the two windows'
     /// midpoints sit ON a half-period mark and the pair's answers on the
@@ -395,13 +427,35 @@ pub enum ChartRegionError {
         /// The loop.
         r#loop: LoopKey,
     },
+    /// A face on a closed surface lies outside what its outer loop bounds in
+    /// the chart: the loop runs against the face's sense, so its polygon is
+    /// what the face leaves out. The face is the rest of the surface, or as
+    /// much of it as its rings leave. A limit: no reading of a region without
+    /// that polygon is built.
+    RestOfSurface {
+        /// The face.
+        face: FaceKey,
+    },
+    /// A loop runs round the surface: its lift ends a whole period from
+    /// where it starts ([`crate::pcurves::Lift::winding`]), so its chart
+    /// image is an open chain and bounds no region of the chart. A rim of a
+    /// wall with no seam is one. A limit: no reading of a region between
+    /// such loops is built.
+    LoopWinds {
+        /// The face whose loop winds.
+        face: FaceKey,
+        /// The loop.
+        r#loop: LoopKey,
+    },
     /// A face's outer loop is one point, or a loop of it is not drawn
     /// yet: the face has no outline, so no region to read ([`crate::NoOutline`]).
     NoOutline(crate::NoOutline),
     /// A loop's chart image has fewer than three straight segments, so it
     /// is no polygon the area test reads. Mixed: a loop collapsed in its
-    /// structure beside one a periodic chart's wrap closes in one or two
-    /// iso-lines, a reading not built.
+    /// structure beside a sound one of two meridians that meet at a
+    /// sphere's poles, where a side of the chart closes the image and no
+    /// edge does, a reading not built. A loop that winds is
+    /// [`Self::LoopWinds`], however few segments it has.
     ShortLoop {
         /// The face whose loop is short.
         face: FaceKey,
@@ -521,7 +575,9 @@ impl ray_walk::AttemptRefusal for ChartRegionError {
             | Self::TrimOffFace { .. }
             | Self::ChartDivergence { .. }
             | Self::NonPlanarTrim { .. }
-            | Self::SeamBranch
+            | Self::SeamBranch { .. }
+            | Self::LoopWinds { .. }
+            | Self::RestOfSurface { .. }
             | Self::WitnessSegmentCapExceeded { .. }
             | Self::NoOutline(_)
             | Self::MissingCache { .. }
@@ -550,8 +606,8 @@ impl ChartRegionError {
     ///   where its read is at a pose (a band-decided zero).
     /// - A limit (row 2: a reading not built, or a bound on the work):
     ///   [`Self::ChartDivergence`], [`Self::NonPlanarTrim`],
-    ///   [`Self::ArmUnbounded`], [`Self::SeamBranch`] and both witness
-    ///   caps.
+    ///   [`Self::ArmUnbounded`], [`Self::SeamBranch`], [`Self::LoopWinds`],
+    ///   [`Self::RestOfSurface`] and both witness caps.
     /// - A limit (row 1(b): a precision limit the model controls, which no
     ///   tolerance moves; its lever is the model's scale):
     ///   [`Self::EdgeScale`] (an edge length no ordinary number holds).
@@ -562,8 +618,8 @@ impl ChartRegionError {
     ///   [`Self::TrimOffFace`] where its read is a decided miss (a trim
     ///   its own plane contradicts, row 4 at a build); and
     ///   [`Self::ShortLoop`], which mixes classes (a loop collapsed in its
-    ///   structure beside a periodic wrap not built), since a ladder must
-    ///   never read past what may be a fault.
+    ///   structure beside a lune from pole to pole, a reading not built),
+    ///   since a ladder must never read past what may be a fault.
     /// - By its cause: [`Self::FaceUncovered`]
     ///   ([`crate::cover::FaceUncovered::refusal`]).
     ///
@@ -587,7 +643,9 @@ impl ChartRegionError {
             Self::ChartDivergence { .. }
             | Self::NonPlanarTrim { .. }
             | Self::ArmUnbounded { .. }
-            | Self::SeamBranch
+            | Self::SeamBranch { .. }
+            | Self::LoopWinds { .. }
+            | Self::RestOfSurface { .. }
             | Self::WitnessSegmentCapExceeded { .. }
             | Self::WitnessCellCapExceeded { .. }
             | Self::EdgeScale => Ok(Refusal::Limit),
@@ -661,13 +719,24 @@ impl ChartRegionError {
                  degeneracy (a pole, an apex, a fold), or read the pair on a chart that \
                  has one"
             ),
-            Self::SeamBranch => write!(
+            Self::SeamBranch { .. } => write!(
                 f,
-                "chart-region: the pair's loops do not fit one period-wide azimuth \
-                 window — different periodic branches have no common region \
+                "chart-region: the pair's loops do not fit one period-wide window \
+                 of the chart — different periodic branches have no common region \
                  representation (branch normalization is a later rung). Re-seat the \
                  trims so both loops fall inside one branch, or split the pair at \
                  the seam and ask about each half"
+            ),
+            Self::RestOfSurface { face } => write!(
+                f,
+                "chart-region: face {face}, on a closed surface, lies outside what its \
+                 outer loop bounds, which no reading of a region is built for yet"
+            ),
+            Self::LoopWinds { face, r#loop } => write!(
+                f,
+                "chart-region: loop {loop} of face {face} runs round the surface, so it \
+                 bounds no region of the unrolled chart. {}",
+                geom_core::NOT_YET_ENDING
             ),
             Self::PeriodFold => write!(
                 f,
@@ -1392,7 +1461,7 @@ fn overlap_of_uv<T: Decide + Bounds>(
     // extraction gate let an empty polygon through, which is a kernel
     // bug and not a shape any input can present; it is announced, not
     // laundered into a typed refusal that would read as a bad body.
-    let Some((v_lo, v_hi)) = v_window(uv_a, uv_b) else {
+    let Some(window) = pair_window(uv_a, uv_b) else {
         unreachable!(
             "chart-region: both faces' UV loops are empty, but \
              `loop_uv_polygon` refuses `ShortLoop` below three \
@@ -1400,14 +1469,14 @@ fn overlap_of_uv<T: Decide + Bounds>(
              empty polygon cannot reach the arm stage"
         )
     };
-    let (arm_u, arm_v) = certified_arms(surface, v_lo, v_hi, band)?;
+    let (arm_u, arm_v) = certified_arms(surface, window.v_min, window.v_max, band)?;
 
-    // 4. Seam-branch gate (periodic charts).
-    seam_gate(surface, uv_a, uv_b, band)?;
+    // 4. Seam-branch gate, in every channel the chart closes in.
+    let closed_surface = seam_gate(surface, uv_a, uv_b, band)?;
 
     // 5. Chart-space machinery on metred coordinates.
-    let a = ScaledFace::build(body_a, face_a, uv_a, arm_u, arm_v, band)?;
-    let b = ScaledFace::build(body_b, face_b, uv_b, arm_u, arm_v, band)?;
+    let a = ScaledFace::build(body_a, face_a, uv_a, (arm_u, arm_v), closed_surface, band)?;
+    let b = ScaledFace::build(body_b, face_b, uv_b, (arm_u, arm_v), closed_surface, band)?;
     let same_face = core::ptr::eq(body_a, body_b) && face_a == face_b;
     shared_area(&a, &b, same_face, witness, band)
 }
@@ -2473,6 +2542,7 @@ enum WitnessOutcome {
 /// undecidably thin and would be a statement about the geometry that
 /// nothing measured. A fat, decidable overlap over this cap is the
 /// case that separates them: it is refused with zero probes issued.
+// work-bound: unsettled — a rest that the region door cannot read is recorded by the touches of its cells and by no face pair; every other reader refuses (work/scalar/a-rest-whose-area-is-not-read-finishes-with-no-finding)
 pub const WITNESS_SEGMENT_CAP: usize = 128;
 
 /// The most cell centres [`decomposition_witness`] probes. Within
@@ -2482,6 +2552,7 @@ pub const WITNESS_SEGMENT_CAP: usize = 128;
 /// many and meets another cell, and refuses
 /// [`ChartRegionError::WitnessCellCapExceeded`]. It is reachable inside
 /// the segment cap ([`WITNESS_SEGMENT_CAP`]'s doc has the witness).
+// work-bound: unsettled — as `WITNESS_SEGMENT_CAP`: the touches of a rest's cells are recorded, and no face pair (work/scalar/a-rest-whose-area-is-not-read-finishes-with-no-finding)
 pub const WITNESS_CELL_CAP: usize = 4096;
 
 /// **The completion of the witness schedule**: the cell centres of the
@@ -2960,6 +3031,14 @@ fn loop_uv_polygon<T: Decide + Bounds>(
         ChartRead::Minted => crate::pcurves::lift_of_halves(body, &cycle),
         ChartRead::WorldCarrier => None,
     };
+    // A loop that winds is an open chain in the chart. Joined end to start
+    // it is a polygon of no region, and every reading below asks a region.
+    if lifted
+        .as_ref()
+        .is_some_and(|(lift, _)| !lift.closes_in_chart())
+    {
+        return Err(ChartRegionError::LoopWinds { face, r#loop: lk });
+    }
     for (i, he) in cycle.into_iter().enumerate() {
         let he_data = body.get_half_edge(he).ok_or(ChartRegionError::Corrupt)?;
         let edge = body.linked_edge(he_data.edge, crate::entity::EntityId::HalfEdge(he), "edge");
@@ -3197,11 +3276,11 @@ fn certified_arms<T: Decide + Bounds>(
                 minor_radius,
             )
         }
-        Surface::Cone { half_angle, .. } => {
+        Surface::Cone { slope, .. } => {
             // Branch-free `min |v|` over the window, zero exactly when
             // the window straddles the apex.
             let v_inf = v_lo.max(T::zero() - v_hi).max(T::zero());
-            (gate(v_inf * half_angle.sin(), "cone")?, T::one())
+            (gate(v_inf * slope.sin(), "cone")?, T::one())
         }
         Surface::Nurbs(_) | Surface::Approx(_) => {
             let chart = if matches!(*surface, Surface::Nurbs(_)) {
@@ -3337,52 +3416,120 @@ fn arm_values<T: geom_core::Real, E>(
     arms.map(|(u, v)| (u.get(), v.get()))
 }
 
-/// The `v` reach of a pair's extracted loops — the window the
-/// window-dependent arms of [`certified_arms`] are read over. Every
-/// vertex of both faces is inside it by construction, so an arm that
-/// lower-bounds the stretch across it lower-bounds it everywhere
-/// either region lives.
+/// The chart window of a pair's extracted loops: the one the arms of
+/// [`certified_arms`] and of [`seam_gate`] are read over. Every vertex of
+/// both faces is inside it by construction, so an arm that bounds the
+/// stretch across it bounds it everywhere either region lives. `None`
+/// where no loop has a vertex.
 // bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
-fn v_window<T: Decide + Bounds>(a: &FaceUv<T>, b: &FaceUv<T>) -> Option<(T, T)> {
-    let mut reach: Option<(T, T)> = None;
-    for face in [a, b] {
-        for poly in face.polygons() {
-            for p in poly {
-                reach = Some(match reach {
-                    None => (p.y, p.y),
-                    Some((lo, hi)) => (lo.min(p.y), hi.max(p.y)),
-                });
-            }
-        }
-    }
-    reach
+fn pair_window<T: Decide + Bounds>(a: &FaceUv<T>, b: &FaceUv<T>) -> Option<ChartWindow<T>> {
+    let mut points = [a, b].into_iter().flat_map(FaceUv::polygons).flatten();
+    let at = |p: &Point2<T>| ChartWindow {
+        u_min: p.x,
+        u_max: p.x,
+        v_min: p.y,
+        v_max: p.y,
+    };
+    let first = at(points.next()?);
+    Some(points.fold(first, |window, p| window.hull(at(p))))
 }
 
-/// The seam-branch gate: on a periodic chart, EVERY extracted vertex
-/// of both faces must fit one closed period-wide azimuth window
-/// (span ≤ τ admits the exact full-wrap wall; a definite excess means
-/// the loops sit on different pinned branches): the span's hull against
-/// one turn at the azimuth arm, the turn rule ([`Period::turn`]).
+/// **Each channel the chart closes in, with its period**, `[u, v]`, `None`
+/// where a channel is open: what [`seam_gate`] asks, matched exhaustively
+/// so a new kind says here where it wraps before it compiles.
+///
+/// A sphere's latitude and a spindle sheet's minor angle are angles whose
+/// domains do not wrap (`crate::chart::Chart::v_domain_wraps`), and
+/// [`certified_arms`] refuses a window that leaves them. A spline's
+/// channel is closed over its knot domain **unless it is decided open**
+/// ([`geom_brep::spline_net_opens`]): to take a closed channel as open is
+/// what would read a shared region as apart.
+fn wrapping_periods<T: Decide>(
+    surface: &Surface<T>,
+    band: Band,
+) -> [Option<(SeamChannel, Period<T>)>; 2] {
+    let about_axis = || Some((SeamChannel::AboutAxis, Period::angle()));
+    let net = match *surface {
+        Surface::Plane { .. } => return [None, None],
+        Surface::Cylinder { .. }
+        | Surface::Cone { .. }
+        | Surface::Sphere { .. }
+        | Surface::Spindle { .. } => return [about_axis(), None],
+        Surface::Torus { .. } => {
+            return [
+                about_axis(),
+                Some((SeamChannel::RoundTube, Period::angle())),
+            ];
+        }
+        Surface::Nurbs(ref net) => &**net,
+        Surface::Approx(ref approx) => approx.fit(),
+    };
+    [
+        (ChartAxis::U, net.knot_values_u().domain()),
+        (ChartAxis::V, net.knot_values_v().domain()),
+    ]
+    .map(|(channel, (lo, hi))| {
+        (!geom_brep::spline_net_opens(net, channel, band))
+            .then(|| (SeamChannel::Spline, Period::of_domain(lo, hi)))
+    })
+}
+
+/// **The seam-branch gate**: in every channel the chart closes in
+/// ([`wrapping_periods`]), every extracted vertex of both faces must fit
+/// one closed period-wide window. The polygons are compared where they are
+/// drawn, so two loops of one region drawn a period apart would read
+/// apart; inside one window no two points of the chart but its two ends
+/// are one point of the surface. A hull of exactly a period is the full
+/// wall and passes; one definitely over it refuses.
+///
+/// **The hull's excess is metred by the greatest arm over the pair's own
+/// window** ([`geom_brep::chart_sup_arms_at`]), the opposite side from
+/// [`certified_arms`]: what lets a pair through is an excess read as
+/// nothing, and an excess under ε at the greatest arm is under ε
+/// everywhere in the window, where one under ε at the least arm may be a
+/// shared strip metres wide further out. The arms are a cylinder's radius;
+/// a cone's `sin α` at the window's greatest `|v|`; a sphere's radius; a
+/// torus's and a spindle sheet's `R + r`, and `r` round a torus's tube; a
+/// spline's greatest stretch over its whole chart.
+///
+/// Answers whether the surface is closed, which [`ScaledFace::build`] asks:
+/// it closes in both channels, or in one with a point at each end of the
+/// other. A spline of the second shape has no certified arm and refuses
+/// before this gate.
 // bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn seam_gate<T: Decide + Bounds>(
     surface: &Surface<T>,
     a: &FaceUv<T>,
     b: &FaceUv<T>,
     band: Band,
-) -> Result<(), ChartRegionError> {
-    let Surface::Cylinder { radius, .. } = *surface else {
-        return Ok(()); // plane charts do not wrap; other kinds refused at the arm gate
-    };
-    let loops = [a, b].into_iter().flat_map(FaceUv::polygons);
-    let Some(span) = Extent::hull(loops.flatten().map(|p| p.x)) else {
+) -> Result<bool, ChartRegionError> {
+    let periods = wrapping_periods(surface, band);
+    if periods.iter().all(Option::is_none) {
+        return Ok(false);
+    }
+    // A sphere's and a spindle sheet's other channel ends at two points.
+    let closed_surface = periods.iter().all(Option::is_some)
+        || matches!(surface, Surface::Sphere { .. } | Surface::Spindle { .. });
+    let Some(window) = pair_window(a, b) else {
         return Err(ChartRegionError::Corrupt);
     };
-    // Over a turn: no common branch. A whole turn (the exact full-wrap
-    // wall pair) and a short one proceed.
-    if seam_span_over(span, radius.get(), band)? {
-        return Err(ChartRegionError::SeamBranch);
+    let (arm_u, arm_v) = geom_brep::chart_sup_arms_at(surface, &window);
+    let spans = [
+        (Extent::between(window.u_min, window.u_max), arm_u),
+        (Extent::between(window.v_min, window.v_max), arm_v),
+    ];
+    // The second channel first: where the pair is over in both, a turn about
+    // the axis would not be enough, so the refusal names the other seam.
+    for (closed, (span, arm)) in periods.into_iter().zip(spans).rev() {
+        // Over a turn: no common branch. A whole turn (the exact full-wrap
+        // wall pair) and a short one proceed.
+        if let Some((seam, period)) = closed
+            && seam_span_over(period, span, arm, band)?
+        {
+            return Err(ChartRegionError::SeamBranch { seam });
+        }
     }
-    Ok(())
+    Ok(closed_surface)
 }
 
 /// Whether a rectangle's azimuth span is a whole turn at `radius`
@@ -3398,16 +3545,18 @@ pub(crate) fn cyl_wrap_whole<T: Decide>(
         .map_err(|undecided| ChartRegionError::Escalated(undecided.diag.erased()))
 }
 
-/// Whether a face pair's azimuth hull is definitely over one turn at
-/// `radius` (`ChartRegionRead::SeamSpan`, the turn rule).
+/// Whether a face pair's hull in a channel is definitely over one
+/// `period` of it, its excess metred by the channel's greatest `arm`
+/// (`ChartRegionRead::SeamSpan`, the turn rule).
 pub(crate) fn seam_span_over<T: Decide>(
+    period: Period<T>,
     span: Extent<T>,
-    radius: T,
+    arm: SupSpeed<T>,
     band: Band,
 ) -> Result<bool, ChartRegionError> {
     let rows = TurnRows::exact(ChartRegionRead::SeamSpan);
-    Period::angle()
-        .not_over(rows, span, Exact::new(radius), band)
+    period
+        .not_over(rows, span, Exact::new(arm.get()), band)
         .map(|not_over| !not_over)
         .map_err(|undecided| ChartRegionError::Escalated(undecided.diag.erased()))
 }
@@ -3442,14 +3591,33 @@ struct ScaledFace<T: Decide> {
     rings: Vec<(T, T)>,
 }
 
+/// A loop's metred polygon, turned counterclockwise.
+struct TurnedLoop<T: Decide> {
+    poly: Vec<Point2<T>>,
+    /// `2A`, positive.
+    twice_area: T,
+    perimeter: T,
+    /// Whether the loop ran counterclockwise before it was turned.
+    ran_ccw: bool,
+}
+
 // bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 impl<T: Decide + Bounds> ScaledFace<T> {
+    /// `uv` metred by its arms, each loop turned counterclockwise.
+    ///
+    /// **Which side of its outer loop the face is on is asked on a closed
+    /// surface alone**, where both sides are regions. The face is what the
+    /// polygon bounds only if the loop runs as the face's sense has it:
+    /// counterclockwise about the chart normal for a face along it.
+    /// Otherwise it is the rest ([`ChartRegionError::RestOfSurface`]). A
+    /// loop whose turn does not decide has refused by then. On an open
+    /// surface the other side has no end, so no face is it.
     fn build(
         body: &Body<T>,
         face: FaceKey,
         uv: &FaceUv<T>,
-        arm_u: InfSpeed<T>,
-        arm_v: InfSpeed<T>,
+        (arm_u, arm_v): (InfSpeed<T>, InfSpeed<T>),
+        closed_surface: bool,
         band: Band,
     ) -> Result<Self, ChartRegionError> {
         let face_data = body.get_face(face).ok_or(ChartRegionError::Corrupt)?;
@@ -3461,34 +3629,46 @@ impl<T: Decide + Bounds> ScaledFace<T> {
         // Orientation trilean per loop. Margin: `over_lever(2A, P)` is
         // the loop's signed mean width in metres (m²/m) — the sign IS
         // the winding; a Zero loop bounds no decidable region.
-        let orient = |mut poly: Vec<Point2<T>>,
-                      lk: LoopKey|
-         -> Result<(Vec<Point2<T>>, T, T), ChartRegionError> {
-            let (twice_area, perimeter) = loop_measures(&poly);
-            match decide(
-                ChartRegionRead::Orientation,
-                Margin::over_lever(twice_area, perimeter),
-                band,
-            ) {
-                Ok(Sign::Positive) => Ok((poly, twice_area, perimeter)),
-                Ok(Sign::Negative) => {
-                    poly.reverse();
-                    Ok((poly, T::zero() - twice_area, perimeter))
+        let orient =
+            |mut poly: Vec<Point2<T>>, lk: LoopKey| -> Result<TurnedLoop<T>, ChartRegionError> {
+                let (twice_area, perimeter) = loop_measures(&poly);
+                match decide(
+                    ChartRegionRead::Orientation,
+                    Margin::over_lever(twice_area, perimeter),
+                    band,
+                ) {
+                    Ok(Sign::Positive) => Ok(TurnedLoop {
+                        poly,
+                        twice_area,
+                        perimeter,
+                        ran_ccw: true,
+                    }),
+                    Ok(Sign::Negative) => {
+                        poly.reverse();
+                        Ok(TurnedLoop {
+                            poly,
+                            twice_area: T::zero() - twice_area,
+                            perimeter,
+                            ran_ccw: false,
+                        })
+                    }
+                    Ok(Sign::Zero) => Err(ChartRegionError::DegenerateLoop { face, r#loop: lk }),
+                    Err(diag) => Err(ChartRegionError::Escalated(diag.erased())),
                 }
-                Ok(Sign::Zero) => Err(ChartRegionError::DegenerateLoop { face, r#loop: lk }),
-                Err(diag) => Err(ChartRegionError::Escalated(diag.erased())),
-            }
-        };
-        let (outer, outer_2a, outer_p) = orient(scale(&uv.outer), face_data.outer)?;
+            };
+        let outer = orient(scale(&uv.outer), face_data.outer)?;
+        if closed_surface && outer.ran_ccw != (face_data.sense == geom_brep::FaceSense::ALONG) {
+            return Err(ChartRegionError::RestOfSurface { face });
+        }
         let mut rings = Vec::with_capacity(uv.rings.len());
         for (poly, &rk) in uv.rings.iter().zip(&face_data.rings) {
-            let (_, ring_2a, ring_p) = orient(scale(poly), rk)?;
-            rings.push((ring_2a, ring_p));
+            let ring = orient(scale(poly), rk)?;
+            rings.push((ring.twice_area, ring.perimeter));
         }
         Ok(Self {
-            outer,
-            outer_2a,
-            outer_p,
+            outer: outer.poly,
+            outer_2a: outer.twice_area,
+            outer_p: outer.perimeter,
             rings,
         })
     }
@@ -3563,14 +3743,10 @@ fn matched_area<T: Decide>(
     let mut unsettled = None;
     for i in 0..n {
         let apart = (a.outer[i] - b.outer[(i + shift) % n]).norm();
-        let (read, recording) = geom_core::k_stats::detached(|| {
+        let read = geom_core::k_stats::sealed(|| {
             decide_magnitude(ChartRegionRead::Match, Margin::of(apart), band)
-        });
-        if read.is_ok() {
-            geom_core::k_stats::splice(recording);
-        } else {
-            geom_core::k_stats::splice_superseded(recording);
-        }
+        })
+        .splice_where(Result::is_ok);
         match read {
             Ok(Magnitude::Zero) => gap = gap.max(apart),
             Ok(Magnitude::Positive) => {
@@ -3675,7 +3851,7 @@ fn point_in_polygon<T: Decide>(
 ) -> Result<PolyContainment, ChartRegionError> {
     let escalate = ChartRegionError::Escalated;
 
-    if ray_walk::on_boundary(poly, q, &ROWS, band).map_err(escalate)? {
+    if ray_walk::on_boundary(ChartRegionRead::OnBoundary, poly, q, &ROWS, band).map_err(escalate)? {
         return Ok(PolyContainment::OnBoundary);
     }
     let side = ray_walk::walk(
@@ -4598,7 +4774,16 @@ mod tests {
                 half_edge: HalfEdgeKey::default(),
             },
             ChartRegionErrorKind::ArmUnbounded => ChartRegionError::ArmUnbounded { chart: "cone" },
-            ChartRegionErrorKind::SeamBranch => ChartRegionError::SeamBranch,
+            ChartRegionErrorKind::SeamBranch => ChartRegionError::SeamBranch {
+                seam: SeamChannel::AboutAxis,
+            },
+            ChartRegionErrorKind::RestOfSurface => ChartRegionError::RestOfSurface {
+                face: FaceKey::default(),
+            },
+            ChartRegionErrorKind::LoopWinds => ChartRegionError::LoopWinds {
+                face: FaceKey::default(),
+                r#loop: LoopKey::default(),
+            },
             ChartRegionErrorKind::PeriodFold => ChartRegionError::PeriodFold,
             ChartRegionErrorKind::CarrierTilt => ChartRegionError::CarrierTilt,
             ChartRegionErrorKind::TouchingBoundary => ChartRegionError::TouchingBoundary,
@@ -4667,6 +4852,8 @@ mod tests {
                 | ChartRegionErrorKind::NonPlanarTrim
                 | ChartRegionErrorKind::ArmUnbounded
                 | ChartRegionErrorKind::SeamBranch
+                | ChartRegionErrorKind::LoopWinds
+                | ChartRegionErrorKind::RestOfSurface
                 | ChartRegionErrorKind::WitnessSegmentCapExceeded
                 | ChartRegionErrorKind::WitnessCellCapExceeded
                 | ChartRegionErrorKind::EdgeScale
@@ -4858,6 +5045,11 @@ mod tests {
             // by the carrier and not by a clause of its own.
             if matches!(arm, ChartRegionError::Escalated(_)) {
                 assert!(msg.contains(geom_core::COINCIDENCE_RECOURSE), "{msg}");
+                continue;
+            }
+            // A reading not built has no act to name, and says so.
+            if matches!(arm, ChartRegionError::LoopWinds { .. }) {
+                assert!(msg.ends_with(geom_core::NOT_YET_ENDING), "{msg}");
                 continue;
             }
             let lower = msg.to_lowercase();
@@ -5597,7 +5789,7 @@ mod tests {
         let a = uv(rect(0.0, 0.0, 1.0, 1.0), vec![]);
         let b = uv(rect(tau + 0.1, 0.0, tau + 1.0, 1.0), vec![]);
         match seam_gate(&s, &a, &b, band()) {
-            Err(ChartRegionError::SeamBranch) => {}
+            Err(ChartRegionError::SeamBranch { .. }) => {}
             other => panic!("branch-divergent pair must refuse, got {other:?}"),
         }
         // Same branch: passes.
@@ -6221,7 +6413,7 @@ mod tests {
             }
             seam_gate(&cyl_surface(1e-3), &a, &b, band()).unwrap();
             match seam_gate(&cyl_surface(1e6), &a, &b, band()) {
-                Err(ChartRegionError::SeamBranch) => {}
+                Err(ChartRegionError::SeamBranch { .. }) => {}
                 other => panic!("definite seam excess must refuse, got {other:?}"),
             }
         }
@@ -6409,7 +6601,8 @@ mod tests {
 mod inf_arms {
     use super::tests::{band, rect, sheet, uv, xy_plane};
     use super::{
-        ChartOverlap, ChartRegionError, arm_values, certified_arms, overlap_of_uv, v_window,
+        ChartOverlap, ChartRegionError, SeamChannel, arm_values, certified_arms, overlap_of_uv,
+        pair_window, seam_gate,
     };
     use crate::body::Body;
     use crate::euler::FaceSurface;
@@ -6436,7 +6629,7 @@ mod inf_arms {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(half_angle),
+            slope: geom::ConeSlope::fixture_half_angle(half_angle),
         }
     }
 
@@ -6500,6 +6693,176 @@ mod inf_arms {
             )
             .unwrap(),
         ))
+    }
+
+    /// A triangular ring of triangular section as a degree-1 net on
+    /// `[0, 1]²`, closed in both channels.
+    fn closed_both_ways() -> Surface<f64> {
+        let third = 1.0 / 3.0;
+        let round = KnotVector::clamped(vec![0.0, 0.0, third, 2.0 * third, 1.0, 1.0], 1).unwrap();
+        let ring = [(1.0, 0.0), (-0.5, 0.8), (-0.5, -0.8), (1.0, 0.0)];
+        let control: Vec<_> = ring
+            .iter()
+            .flat_map(|&(x, y)| ring.map(|(c, z)| Point3::new(x * (4.0 + c), y * (4.0 + c), z)))
+            .collect();
+        let weights = vec![1.0; control.len()];
+        let knots =
+            || geom_core::spline::Knots::from(round.clone()).fixture_at(geom_core::Real::from_f64);
+        Surface::Nurbs(Arc::new(
+            NurbsSurface::new(knots(), knots(), control, weights).unwrap(),
+        ))
+    }
+
+    /// A triangular tube as a degree-1 net on `[0, 1]²`, closed in `u`
+    /// where `round_u` and in `v` otherwise, open in the other channel.
+    fn closed_net(round_u: bool) -> Surface<f64> {
+        let third = 1.0 / 3.0;
+        let round = KnotVector::clamped(vec![0.0, 0.0, third, 2.0 * third, 1.0, 1.0], 1).unwrap();
+        let along = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let ring = [(1.0, 0.0), (-0.5, 0.8), (-0.5, -0.8), (1.0, 0.0)];
+        let at = |(x, y): (f64, f64), z: f64| Point3::new(x, y, z);
+        let (ku, kv, control) = if round_u {
+            let net = ring
+                .iter()
+                .flat_map(|&c| [at(c, 0.0), at(c, 1.0)])
+                .collect();
+            (round, along, net)
+        } else {
+            let net = [0.0, 1.0]
+                .iter()
+                .flat_map(|&z| ring.map(|c| at(c, z)))
+                .collect();
+            (along, round, net)
+        };
+        let lift =
+            |k: KnotVector| geom_core::spline::Knots::from(k).fixture_at(geom_core::Real::from_f64);
+        Surface::Nurbs(Arc::new(
+            NurbsSurface::new(lift(ku), lift(kv), control, vec![1.0; 8]).unwrap(),
+        ))
+    }
+
+    /// **The seam gate asks every channel its chart closes in, and no
+    /// other.** One region drawn twice, its second copy one period on in
+    /// the channel, spans more than the period and refuses; a hull of the
+    /// period itself passes; the same excess in an open channel is a
+    /// longer wall and passes. The refusal names the channel. Red for a
+    /// kind whose arm of [`super::wrapping_periods`] calls the channel open
+    /// (the copies then go on, and read apart) or an open one closed.
+    #[test]
+    fn a_pair_drawn_a_period_apart_refuses_in_every_channel_that_closes() {
+        let tau = core::f64::consts::TAU;
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let spindle = Surface::Spindle {
+            frame,
+            sheet: geom::SpindleSheet::fixture(0.5, 2.0, geom_core::Tol::witness()),
+        };
+        let cylinder = Surface::Cylinder {
+            frame,
+            radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
+        };
+        // Each kind, the channels it closes in, and whether that leaves it no
+        // end: a closed surface.
+        let kinds = [
+            ("plane", xy_plane(), [None, None], false),
+            (
+                "cylinder",
+                cylinder,
+                [Some((tau, SeamChannel::AboutAxis)), None],
+                false,
+            ),
+            (
+                "cone",
+                cone(0.5),
+                [Some((tau, SeamChannel::AboutAxis)), None],
+                false,
+            ),
+            // The second channel of these two is an angle that does not
+            // wrap: a window past its ends is the arm gate's to refuse.
+            (
+                "sphere",
+                sphere(2.0),
+                [Some((tau, SeamChannel::AboutAxis)), None],
+                true,
+            ),
+            (
+                "spindle",
+                spindle,
+                [Some((tau, SeamChannel::AboutAxis)), None],
+                true,
+            ),
+            (
+                "torus",
+                torus(3.0, 1.0),
+                [
+                    Some((tau, SeamChannel::AboutAxis)),
+                    Some((tau, SeamChannel::RoundTube)),
+                ],
+                true,
+            ),
+            (
+                "a net closed in u",
+                closed_net(true),
+                [Some((1.0, SeamChannel::Spline)), None],
+                false,
+            ),
+            (
+                "a net closed in v",
+                closed_net(false),
+                [None, Some((1.0, SeamChannel::Spline))],
+                false,
+            ),
+            (
+                "a net closed both ways",
+                closed_both_ways(),
+                [Some((1.0, SeamChannel::Spline)); 2],
+                true,
+            ),
+            ("an open net", flat_chart(2.0, 3.0), [None, None], false),
+        ];
+        for (name, surface, periods, closed_surface) in kinds {
+            for (channel, closed) in periods.into_iter().enumerate() {
+                let p = closed.map_or(tau, |(period, _)| period);
+                let over = |lo: f64, hi: f64| {
+                    let r = if channel == 0 {
+                        rect(lo, 0.2, hi, 0.4)
+                    } else {
+                        rect(0.2, lo, 0.4, hi)
+                    };
+                    uv(r, vec![])
+                };
+                let (here, next) = (over(0.1 * p, 0.4 * p), over(1.1 * p, 1.4 * p));
+                for (a, b) in [(&here, &next), (&next, &here)] {
+                    let read = seam_gate(&surface, a, b, band());
+                    let want = closed.map_or(Ok(closed_surface), |(_, seam)| {
+                        Err(ChartRegionError::SeamBranch { seam })
+                    });
+                    assert_eq!(read, want, "{name}, channel {channel}, a period apart");
+                }
+                assert_eq!(
+                    seam_gate(&surface, &over(0.0, p), &here, band()),
+                    Ok(closed_surface),
+                    "{name}, channel {channel}, one period, and whether it is a closed surface"
+                );
+            }
+        }
+    }
+
+    /// **The excess is metred where the window is widest.** On a cone a
+    /// hull over a turn by `1e-9` is a strip `5e-12` wide at `v = 0.01`
+    /// and `5e-6` at `v = 1e4`: the pair spans both and refuses. Red if the
+    /// gate meters by the least arm, which reads the excess as nothing.
+    #[test]
+    fn an_excess_is_metred_at_the_greatest_arm_of_the_pairs_window() {
+        let tau = core::f64::consts::TAU;
+        let near = uv(rect(0.0, 0.01, 1.0, 1.0), vec![]);
+        let far = uv(rect(tau - 1.0, 0.01, tau + 1e-9, 1e4), vec![]);
+        let read = seam_gate(&cone(0.5), &near, &far, band());
+        assert!(
+            matches!(read, Err(ChartRegionError::SeamBranch { .. })),
+            "{read:?}"
+        );
+        let short = uv(rect(tau - 1.0, 0.01, tau + 1e-9, 1.0), vec![]);
+        seam_gate(&cone(0.5), &near, &short, band()).unwrap();
     }
 
     /// **A sphere window that used to refuse now certifies.** Over
@@ -6826,7 +7189,8 @@ mod inf_arms {
         let uv_a = uv(rect(1.40, -0.30, 1.60, -0.10), vec![]);
         let uv_b = uv(rect(1.45, -0.25, 1.65, -0.05), vec![]);
         // The honest window is the v reach [-0.30, -0.05].
-        let (v_lo, v_hi) = v_window(&uv_a, &uv_b).unwrap();
+        let window = pair_window(&uv_a, &uv_b).unwrap();
+        let (v_lo, v_hi) = (window.v_min, window.v_max);
         assert_eq!((v_lo, v_hi), (-0.30, -0.05), "the SECOND channel");
         let (arm_u, arm_v) = arm_values(certified_arms(&s, v_lo, v_hi, band())).unwrap();
         assert!((arm_u - 2.0 * 0.30_f64.cos()).abs() < 1e-15);

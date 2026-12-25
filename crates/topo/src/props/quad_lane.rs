@@ -97,7 +97,7 @@ fn chan<T: Decide + Bounds + CertifiedEnclosure>(
 /// lifted point for point (a walk, which does no arithmetic),
 /// carried by `−centre` ([`translated_surface`], [`LoopEdge::carried`]),
 /// and handed to the same closed form the face walk runs
-/// (`super::closed_form_of`), whose flux about the moved origin is the
+/// (`super::carried_closed_form`), whose flux about the moved origin is the
 /// face's flux about `centre`. A plane is taken about `centre` directly
 /// ([`planar_face_about`]), and so is a cylinder, a torus or a spindle sheet
 /// ([`geom_brep::props::curved_face_about`]).
@@ -167,15 +167,8 @@ pub(super) fn closed_form<T: Decide + geom_core::CertifiedBounds>(
     {
         return Ok((read?, true));
     }
-    match moved_by(&surface, &loops, centre) {
-        Some((surface, moved_loops)) => {
-            let moved_held: Vec<Point3<Interval>> =
-                held.iter().map(|&p| moved_point(p, centre)).collect();
-            Ok((
-                super::closed_form_of(&surface, &moved_loops, &moved_held, sense, band)?,
-                true,
-            ))
-        }
+    match super::carried_closed_form(&surface, &loops, &held, sense, band, centre) {
+        Some(read) => Ok((read?, true)),
         None => {
             let about_origin = super::closed_form_of(&surface, &loops, &held, sense, band)?;
             about_centre(about_origin.flux, about_origin.area, Point3::origin())
@@ -272,10 +265,10 @@ pub(super) fn translated_surface<T: Decide>(
         },
         Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
         } => Surface::Cone {
             frame: carrier_frame.with_origin(shift(carrier_frame.origin())),
-            half_angle,
+            slope,
         },
         Surface::Sphere {
             frame: carrier_frame,
@@ -570,7 +563,7 @@ pub(super) fn cut_face_rounds<T: Decide + Bounds + CertifiedEnclosure>(
     band: Band,
     _tol: Tol,
     window: RoundWindow,
-    held: Option<quad::HeldArea>,
+    held: Option<quad::HeldFace>,
     centre: Option<Point3<Interval>>,
     resolution: Option<f64>,
 ) -> Result<LaneRun, PropsError> {
@@ -656,7 +649,7 @@ fn cut_face_lane<T: Decide + Bounds + CertifiedEnclosure>(
     sense: geom_brep::FaceSense,
     loops: &[super::FlatLoop<T>],
     band: Band,
-    (window, held): (RoundWindow, Option<quad::HeldArea>),
+    (window, held): (RoundWindow, Option<quad::HeldFace>),
     centre: Option<Point3<Interval>>,
     accept: &mut Accept<'_>,
 ) -> Result<LaneRun, PropsError> {
@@ -833,10 +826,10 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
                 });
             };
             let (t0, t1) = cache.params();
-            let env = iv(cache.certificate().envelope);
+            let env = Interval::point(cache.certificate().envelope);
             let le = certified_edge(le);
             let carrier_length = length_bound(&le)?;
-            ribbon = ribbon + Interval::point(env.mag()) * Interval::point(carrier_length);
+            ribbon = ribbon + env * Interval::point(carrier_length);
             // The lane reads a harmonic image channel by channel, and a
             // projected one through its carrier in the chart's frame. A
             // fitted or focal-section image has neither on an analytic
@@ -1067,12 +1060,10 @@ fn rim_face<T: Decide + geom_core::CertifiedBounds>(
                 centre,
             )?
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let edges: Vec<&[LoopEdge<T>]> = loops.iter().map(|(e, _)| e.as_slice()).collect();
             geom_brep::props::require_cone_cap(
-                (frame.origin(), frame.axis_unit(), half_angle.get()),
+                (frame.origin(), frame.axis_unit(), *slope),
                 &edges,
                 band,
             )?;
@@ -1084,8 +1075,7 @@ fn rim_face<T: Decide + geom_core::CertifiedBounds>(
             let apex = Point3::new(iv(apex.x), iv(apex.y), iv(apex.z));
             let axis = geom_core::Vec3::new(iv(axis.x), iv(axis.y), iv(axis.z));
             let axis = axis / (axis.x.sqr() + axis.y.sqr() + axis.z.sqr()).sqrt();
-            let (sin_a, _) =
-                geom_brep::implicit::cone_sin_cos(half_angle.get(), Interval::from_certified);
+            let (sin_a, _) = geom_brep::implicit::cone_sin_cos(*slope, Interval::from_certified);
             let face = cap_about(&loops, apex, apex - centre)?;
             return spiric::cone_cap_rounds::<T>(&face, (rv(axis), sin_a), band, window, accept);
         }
@@ -1254,7 +1244,7 @@ fn nurbs_face<T: Decide + Bounds + CertifiedEnclosure>(
     payload: &geom::NurbsSurface<T>,
     loops: &[super::FlatLoop<T>],
     band: Band,
-    (window, held): (RoundWindow, Option<quad::HeldArea>),
+    (window, held): (RoundWindow, Option<quad::HeldFace>),
     centre: Option<Point3<Interval>>,
     accept: &mut Accept<'_>,
 ) -> Result<LaneRun, PropsError> {
@@ -1400,7 +1390,7 @@ fn rectangle_patch<T: Decide + Bounds + CertifiedEnclosure>(
         // Metric boundary length bound + the map-residual defect.
         let (t0, t1) = cache.params();
         let len = carrier_metric_length(&le.carrier, t0, t1)?;
-        let envelope = Interval::from_certified(cache.certificate().envelope).mag();
+        let envelope = cache.certificate().envelope;
         perimeter += len;
         boundary_defect += len * envelope;
         envelopes.insert(*he, envelope);
@@ -1984,12 +1974,12 @@ fn carrier_metric_length<T: Decide + Bounds + CertifiedEnclosure>(
 /// envelope, a fit's as a stated net's. A fit's envelope bounds how far
 /// another admissible fit could lie from it (DL5.2), so the chord reads
 /// for every one.
-fn chord_envelope<T: geom_core::CertifiedEnclosure>(cache: &geom_brep::PcurveCache<T>) -> T {
+fn chord_envelope<T: geom_core::CertifiedEnclosure>(cache: &geom_brep::PcurveCache<T>) -> f64 {
     #[cfg(test)]
     if matches!(cache.pcurve(), Pcurve::Fitted(_))
         && crate::fit_mutants::quad_fit_envelope_dropped()
     {
-        return T::zero();
+        return 0.0;
     }
     cache.certificate().envelope
 }
@@ -2014,7 +2004,7 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
     payload: &geom::NurbsSurface<T>,
     loops: &[super::FlatLoop<T>],
     band: Band,
-    (window, held): (RoundWindow, Option<quad::HeldArea>),
+    (window, held): (RoundWindow, Option<quad::HeldFace>),
     centre: Option<Point3<Interval>>,
     accept: &mut Accept<'_>,
 ) -> Result<LaneRun, PropsError> {
@@ -2266,7 +2256,7 @@ fn loop_chords<T: Decide + Bounds + CertifiedEnclosure>(
             b,
             piece,
             forward: le.forward,
-            env: ring(chord_envelope(cache)),
+            env: Interval::point(chord_envelope(cache)),
         });
     }
     // **A joint is one shared vertex, or a step along a collapsed side.**
@@ -2877,8 +2867,8 @@ mod tests {
             }
         }
 
-        /// A cone as its apex, axis and half-angle.
-        type Cone = (Point3<f64>, geom_core::UnitVec3<f64>, f64);
+        /// A cone as its apex, axis and slope.
+        type Cone = (Point3<f64>, geom_core::UnitVec3<f64>, geom::ConeSlope<f64>);
 
         /// The cone `x² + y² = z²` (apex at the origin, `α = π/4`) and a
         /// cap on it: the parabola the plane `z = x + 2` cuts, `P(t) =
@@ -2887,9 +2877,13 @@ mod tests {
         /// `(0, 2, 2)` to `(−2, 0, 2)`, and the generator back to
         /// `(−1, 0, 1)`.
         fn parabola_cap(mid: Point3<f64>) -> (Cone, Vec<LoopEdge<f64>>) {
-            use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI};
+            use core::f64::consts::{FRAC_PI_2, PI};
             let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
-            let cone = (frame.origin(), frame.axis_unit(), FRAC_PI_4);
+            let cone = (
+                frame.origin(),
+                frame.axis_unit(),
+                geom::ConeSlope::fixture(1.0),
+            );
             let (a, b, c) = (
                 Point3::new(-1.0, 0.0, 1.0),
                 Point3::new(0.0, 2.0, 2.0),
