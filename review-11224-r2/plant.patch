@@ -1,0 +1,166 @@
+diff --git a/crates/geom-brep/src/lib.rs b/crates/geom-brep/src/lib.rs
+index 57b8341c7..b4b373173 100644
+--- a/crates/geom-brep/src/lib.rs
++++ b/crates/geom-brep/src/lib.rs
+@@ -429,3 +429,10 @@ pub use within_band::WithinBandRead;
+ pub use within_band::{
+     BandReading, BandRefusal, Reader, ScalarLanes, ValueLanes, distance_within, edge_operand,
+ };
++
++/// REVIEW PLANT: which planted fault runs (`FAULT=<n>`).
++#[must_use]
++pub fn planted(n: u32) -> bool {
++    static F: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
++    *F.get_or_init(|| std::env::var("FAULT").ok().and_then(|v| v.parse().ok()).unwrap_or(0)) == n
++}
+diff --git a/crates/geom-brep/src/pair_section/winds.rs b/crates/geom-brep/src/pair_section/winds.rs
+index f314fbc07..a3ec55769 100644
+--- a/crates/geom-brep/src/pair_section/winds.rs
++++ b/crates/geom-brep/src/pair_section/winds.rs
+@@ -303,12 +303,16 @@ impl Channel {
+             return false;
+         };
+         !parts.is_empty()
+-            && parts.iter().all(|b| {
++            && (crate::planted(12) || crate::planted(13) && parts.iter().any(|b| {
++                let [p, q] = in_plane(&frame, Vec3::new(b.x, b.y, b.z));
++                (p * lift(x) + q * lift(y)).ends().is_some_and(|s| s.lo() > 0.0)
++            }) || parts.iter().all(|b| {
+                 let [p, q] = in_plane(&frame, Vec3::new(b.x, b.y, b.z));
+                 (p * lift(x) + q * lift(y))
+                     .ends()
+                     .is_some_and(|s| s.lo() > 0.0)
+-            })
++            }))
++            && !crate::planted(14)
+     }
+ }
+ 
+diff --git a/crates/geom-brep/src/ssi/certify.rs b/crates/geom-brep/src/ssi/certify.rs
+index 54b11d291..1ed6fda7a 100644
+--- a/crates/geom-brep/src/ssi/certify.rs
++++ b/crates/geom-brep/src/ssi/certify.rs
+@@ -1913,7 +1913,8 @@ impl SpanRows {
+         let cartesian =
+             |channel: &[Interval]| dehomogenize(&restrict_segment(channel, self.span, part), &w);
+         let (x, y, z) = (cartesian(x)?, cartesian(y)?, cartesian(z)?);
+-        let mut points = x.iter().zip(&y).zip(&z).map(|((x, y), z)| Box3 {
++        let short = usize::from(crate::planted(10));
++        let mut points = x.iter().take(x.len() - short).zip(&y).zip(&z).map(|((x, y), z)| Box3 {
+             x: *x,
+             y: *y,
+             z: *z,
+@@ -2119,7 +2120,7 @@ impl<'a, T: Decide + Bounds + CertifiedEnclosure> CoverBase<'a, T> {
+             let rows = SpanRows { span, rows };
+             // The span's own piece: the window's hull takes in the control
+             // points of the spans beside it, a quintic's two on each side.
+-            let raw = rows.part(span).unwrap_or(raw);
++            let raw = if crate::planted(9) { raw } else { rows.part(span).unwrap_or(raw) };
+             out.links.push(out.link(raw, span, out.spans.len()));
+             out.spans.push(rows);
+         }
+@@ -2134,6 +2135,7 @@ impl<'a, T: Decide + Bounds + CertifiedEnclosure> CoverBase<'a, T> {
+     /// is stored on. A link whose parts
+     /// do not read stays whole.
+     fn shortened(mut self, nodes: CubeHalves) -> Self {
++        if crate::planted(11) { return self; }
+         let whole = self.links.iter().map(|l| l.raw).reduce(Box3::hull);
+         let longest = NARROW_LINK * whole.map_or(f64::NAN, Box3::width);
+         let last = self.links.len().saturating_sub(1);
+diff --git a/crates/geom-brep/src/ssi/ends.rs b/crates/geom-brep/src/ssi/ends.rs
+index 23b75ff3c..3d698b85e 100644
+--- a/crates/geom-brep/src/ssi/ends.rs
++++ b/crates/geom-brep/src/ssi/ends.rs
+@@ -1144,12 +1144,13 @@ pub(crate) fn node_grades(
+                 .min_by(|a, b| off(a).total_cmp(&off(b))),
+         );
+     }
++    if crate::planted(5) { return Vec::new(); }
+     add.sort_by(f64::total_cmp);
+     add.dedup();
+     add.retain(|t| !breaks.contains(t));
+     nearest.dedup();
+     for t in nearest {
+-        add.extend(core::iter::repeat_n(t, degree.saturating_sub(3)));
++        add.extend(core::iter::repeat_n(t, if crate::planted(6) { 0 } else { degree.saturating_sub(3) }));
+     }
+     add.retain(|&t| t0 < t && t < t1);
+     add.sort_by(f64::total_cmp);
+diff --git a/crates/geom-brep/src/ssi/fit.rs b/crates/geom-brep/src/ssi/fit.rs
+index 4505a7e73..0fd9833e9 100644
+--- a/crates/geom-brep/src/ssi/fit.rs
++++ b/crates/geom-brep/src/ssi/fit.rs
+@@ -128,7 +128,7 @@ impl Followed {
+     /// [`Followed::of`], from the samples' points.
+     fn through_samples(points: Vec<Point3<f64>>, end: BranchEnd) -> Result<Self, SsiError> {
+         let closed = end == BranchEnd::Closed;
+-        let place = place_of(&points);
++        let place = if crate::planted(4) { Vec3::new(0.0, 0.0, 0.0) } else { place_of(&points) };
+         let points: Vec<_> = points.into_iter().map(|p| p - place).collect();
+         let chords = NurbsCurve3::<f64>::chord_parameters(&points)?;
+         let first = dense(&points, &chords, closed)?;
+@@ -263,6 +263,7 @@ impl Followed {
+     fn misses(&self, carrier: &NurbsCurve3<f64>) -> impl Iterator<Item = f64> {
+         self.samples.iter().map(|s| {
+             let off = carrier.eval(s.t) - s.at;
++            if crate::planted(2) { return off.dot(s.along).abs() / s.along.norm(); }
+             off.cross(s.along).norm() / s.along.norm()
+         })
+     }
+@@ -297,7 +298,7 @@ impl Followed {
+                     let falls = miss > eps || miss <= MISS_FALL * before;
+                     let end = self.cut[0] && span[0] <= 0.0 || self.cut[1] && span[1] >= 1.0;
+                     let halve = to - from > 1
+-                        && (end && span[1] - span[0] > CUT_SPAN || miss > FIT_MISS * eps && falls);
++                        && (end && !crate::planted(3) && span[1] - span[0] > CUT_SPAN || miss > if crate::planted(1) { 100.0 * eps } else { FIT_MISS * eps } && falls);
+                     (miss, halve)
+                 })
+                 .collect();
+diff --git a/crates/geom-brep/src/ssi/refine.rs b/crates/geom-brep/src/ssi/refine.rs
+index 8d7c7be77..2ea575431 100644
+--- a/crates/geom-brep/src/ssi/refine.rs
++++ b/crates/geom-brep/src/ssi/refine.rs
+@@ -350,6 +350,7 @@ where
+ /// whose crossing is decided zero is the surfaces' own
+ /// ([`SsiError::TubeStraddles`]).
+ fn undecided_tube(error: &SsiError) -> bool {
++    if crate::planted(7) { return false; }
+     matches!(
+         error,
+         SsiError::CertificateEscalated {
+@@ -401,7 +402,7 @@ where
+     let meets = |lo: f64, hi: f64| {
+         refused
+             .iter()
+-            .any(|r| (r.lo < hi && lo < r.hi) || (r.lo == r.hi && lo <= r.lo && r.lo <= hi))
++            .any(|r| crate::planted(8) || (r.lo < hi && lo < r.hi) || (r.lo == r.hi && lo <= r.lo && r.lo <= hi))
+     };
+     // Each refused span's gaps, where it is short of them.
+     let short: Vec<Option<core::ops::Range<usize>>> = breaks
+diff --git a/crates/topo/src/boolean/ops/interior_cuts.rs b/crates/topo/src/boolean/ops/interior_cuts.rs
+index 4dc13e40e..016dbbf1f 100644
+--- a/crates/topo/src/boolean/ops/interior_cuts.rs
++++ b/crates/topo/src/boolean/ops/interior_cuts.rs
+@@ -273,7 +273,7 @@ fn loop_cut_in<T: Decide + AtRestPolicy>(
+     let supports = knots.iter().zip(knots.iter().skip(order));
+     let toward = (net.control().iter().zip(supports))
+         .fold(geom_core::Vec3::zero(), |acc, (&q, (&from, &to))| {
+-            acc + (q - center) * (to - from)
++            acc + (q - center) * if geom_brep::planted(18) { T::one() } else { to - from }
+         });
+     Ok(Some(SphereCutIn {
+         operand,
+diff --git a/crates/topo/src/injective.rs b/crates/topo/src/injective.rs
+index caac659af..6d2d086b2 100644
+--- a/crates/topo/src/injective.rs
++++ b/crates/topo/src/injective.rs
+@@ -28689,7 +28689,8 @@ fn graph_pieces<'a>(
+     // The carrier stands off each face's image by up to the band, which the
+     // edge's rows were certified within, so an image's box can miss points
+     // of the edge that lie on the face's curve in it.
+-    let off = Interval::from_bounds(-band.zero(), band.zero());
++    let z = if geom_brep::planted(15) { 0.0 } else if geom_brep::planted(16) { 1e3 * band.zero() } else { band.zero() };
++    let off = Interval::from_bounds(-z, z);
+     let reach = |p: &Presented<'_>| {
+         let b = p.whole();
+         Point3::new(b.x + off, b.y + off, b.z + off)

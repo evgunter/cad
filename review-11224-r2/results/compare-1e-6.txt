@@ -1,0 +1,133 @@
+8.AB LoftCyl Torus(1.3549054328795964, 0.3816058392184787) neartan d=3.3e-4 tilt=7.2e-3 in=false None None
+   STATE
+   main ERR Escalated { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -0.21307361787167658, hi: 0.01323563328884856, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), t
+   head ERR Escalated { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -0.16172866163300037, hi: 0.0063325589890633836, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }),
+8.BA LoftCyl Torus(1.3549054328795964, 0.3816058392184787) neartan d=3.3e-4 tilt=7.2e-3 in=false None None
+   STATE
+   main ERR Escalated { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -0.21307361787167658, hi: 0.01323563328884856, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), t
+   head ERR Escalated { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -0.16172866163300037, hi: 0.0063325589890633836, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }),
+8.I LoftCyl Torus(1.3549054328795964, 0.3816058392184787) neartan d=3.3e-4 tilt=7.2e-3 in=false None None
+   STATE
+   main ERR Escalated { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -0.21307361787167658, hi: 0.01323563328884856, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), t
+   head ERR Escalated { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -0.16172866163300037, hi: 0.0063325589890633836, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }),
+8.U LoftCyl Torus(1.3549054328795964, 0.3816058392184787) neartan d=3.3e-4 tilt=7.2e-3 in=false None None
+   STATE
+   main ERR Escalated { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -0.21307361787167658, hi: 0.01323563328884856, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), t
+   head ERR Escalated { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -0.16172866163300037, hi: 0.0063325589890633836, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }),
+9.AB Cone(0.3226919167460855, 1.8831000447517623) Cyl(0.5225127686689746, 1.6249333756190558) neartan d=6.2e-3 tilt None spans=120/217
+   STATE
+   main ERR GermSectionUnbuilt { a_face: FaceKey(2v1), a_kind: Cone, b_face: FaceKey(3v1), b_kind: Cylinder, why: Carry(March(TubeProbeSilent { rungs: 16, refused: 16 })) }
+   head OK f=5 e=5 v=4 unmarked=0/5
+9.BA Cone(0.3226919167460855, 1.8831000447517623) Cyl(0.5225127686689746, 1.6249333756190558) neartan d=6.2e-3 tilt None spans=120/217
+   STATE
+   main ERR GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Cylinder, b_face: FaceKey(2v1), b_kind: Cone, why: Carry(March(TubeProbeSilent { rungs: 16, refused: 16 })) }
+   head OK f=5 e=9 v=6 unmarked=0/9
+9.I Cone(0.3226919167460855, 1.8831000447517623) Cyl(0.5225127686689746, 1.6249333756190558) neartan d=6.2e-3 tilt None spans=120/217
+   STATE
+   main ERR GermSectionUnbuilt { a_face: FaceKey(2v1), a_kind: Cone, b_face: FaceKey(3v1), b_kind: Cylinder, why: Carry(March(TubeProbeSilent { rungs: 16, refused: 16 })) }
+   head OK f=4 e=6 v=4 unmarked=0/6
+9.U Cone(0.3226919167460855, 1.8831000447517623) Cyl(0.5225127686689746, 1.6249333756190558) neartan d=6.2e-3 tilt None spans=120/217
+   STATE
+   main ERR GermSectionUnbuilt { a_face: FaceKey(2v1), a_kind: Cone, b_face: FaceKey(3v1), b_kind: Cylinder, why: Carry(March(TubeProbeSilent { rungs: 16, refused: 16 })) }
+   head OK f=6 e=8 v=6 unmarked=0/8
+20.AB Twist Torus(0.5956533115675984, 0.012323828168728646) slim None spans=60/446
+   STATE
+   main ERR GraftRecertify(AnalyticRung3(Escalated { operand: None, limb: Tube, cause: Indeterminate { margin: MarginDiag(Value(2.7927666483866844e-6, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-6, escalate: 9
+   head OK f=10 e=24 v=16 unmarked=0/24
+22.I Ball(0.809678971536018) Torus(0.6937423249577888, 0.16905609651258677) neartan d=2.3e-2 tilt=7.9e-4 in=true None spans=95/95
+   STATE
+   main ERR Euler(DescriptionUncertified { edge: Keyed(EdgeKey(16v1)), error: PeriodicView(Span { asked: (-0.6840151638083611, 0.3159848361916389), window: (0.0, 2.0) }) })
+   head OK f=2 e=1 v=1 unmarked=0/1
+23.I Cyl(0.5533725177942627, 1.0377473990778086) Cyl(0.12009543767179102, 1.8928021894409366)  spans=176/176 spans=136/136
+   stop[2] ('floor', 0.011557908443309, 1.33e-06, 0.514053, 0.25) -> ('met', 0.011557908590688, 8.2e-07, 0.514053, 0.24)
+25.AB LoftCyl Cone(0.02887438433687153, 1.6321614378070142) slim None None
+   STATE
+   main ERR GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Nurbs, b_face: FaceKey(2v1), b_kind: Cone, why: Carry(Winds(Unseparated)) }
+   head ERR GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Nurbs, b_face: FaceKey(2v1), b_kind: Cone, why: Carry(Winds(Unordered)) }
+25.BA LoftCyl Cone(0.02887438433687153, 1.6321614378070142) slim None None
+   STATE
+   main ERR GermSectionUnbuilt { a_face: FaceKey(2v1), a_kind: Cone, b_face: FaceKey(3v1), b_kind: Nurbs, why: Carry(Winds(Unseparated)) }
+   head ERR GermSectionUnbuilt { a_face: FaceKey(2v1), a_kind: Cone, b_face: FaceKey(3v1), b_kind: Nurbs, why: Carry(Winds(Unordered)) }
+25.I LoftCyl Cone(0.02887438433687153, 1.6321614378070142) slim None None
+   STATE
+   main ERR GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Nurbs, b_face: FaceKey(2v1), b_kind: Cone, why: Carry(Winds(Unseparated)) }
+   head ERR GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Nurbs, b_face: FaceKey(2v1), b_kind: Cone, why: Carry(Winds(Unordered)) }
+25.U LoftCyl Cone(0.02887438433687153, 1.6321614378070142) slim None None
+   STATE
+   main ERR GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Nurbs, b_face: FaceKey(2v1), b_kind: Cone, why: Carry(Winds(Unseparated)) }
+   head ERR GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Nurbs, b_face: FaceKey(2v1), b_kind: Cone, why: Carry(Winds(Unordered)) }
+30.AB Torus(1.1838041451450487, 0.3379184521999713) Cyl(0.47695655790815084, 1.4836133528641187) far None None
+   STATE
+   main ERR GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Cylinder, why: Carry(March(CellBudget { budget: 200000 })) }
+   head ERR CurvedPairUnsupported { op: Some(Subtract), site: InteriorLoopGuard, operand: A, face: FaceKey(4v1), kind: Torus, other_face: FaceKey(3v1), other_kind: Cylinder }
+30.BA Torus(1.1838041451450487, 0.3379184521999713) Cyl(0.47695655790815084, 1.4836133528641187) far None None
+   STATE
+   main ERR GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Cylinder, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+   head ERR CurvedPairUnsupported { op: Some(Subtract), site: InteriorLoopGuard, operand: A, face: FaceKey(3v1), kind: Cylinder, other_face: FaceKey(4v1), other_kind: Torus }
+30.I Torus(1.1838041451450487, 0.3379184521999713) Cyl(0.47695655790815084, 1.4836133528641187) far None None
+   STATE
+   main ERR GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Cylinder, why: Carry(March(CellBudget { budget: 200000 })) }
+   head ERR CurvedPairUnsupported { op: Some(Intersect), site: InteriorLoopGuard, operand: A, face: FaceKey(4v1), kind: Torus, other_face: FaceKey(3v1), other_kind: Cylinder }
+30.U Torus(1.1838041451450487, 0.3379184521999713) Cyl(0.47695655790815084, 1.4836133528641187) far None None
+   STATE
+   main ERR GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Cylinder, why: Carry(March(CellBudget { budget: 200000 })) }
+   head ERR CurvedPairUnsupported { op: Some(Union), site: InteriorLoopGuard, operand: A, face: FaceKey(4v1), kind: Torus, other_face: FaceKey(3v1), other_kind: Cylinder }
+51.AB LoftCyl Cyl(0.005731730397077244, 0.8408577154371556) slim spans=69/73 None
+   STATE
+   main OK f=7 e=15 v=10 unmarked=0/15
+   head ERR Escalated { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -0.05691318496138783, hi: 7.292642414036675, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), ter
+51.BA LoftCyl Cyl(0.005731730397077244, 0.8408577154371556) slim spans=69/69 None
+   STATE
+   main OK f=6 e=6 v=4 unmarked=0/6
+   head ERR Escalated { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -0.05691318496138783, hi: 7.292642414036675, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), ter
+51.I LoftCyl Cyl(0.005731730397077244, 0.8408577154371556) slim spans=69/69 None
+   STATE
+   main OK f=3 e=3 v=2 unmarked=0/3
+   head ERR Escalated { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -0.05691318496138783, hi: 7.292642414036675, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), ter
+51.U LoftCyl Cyl(0.005731730397077244, 0.8408577154371556) slim spans=69/73 None
+   STATE
+   main OK f=10 e=18 v=12 unmarked=0/18
+   head ERR Escalated { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -0.05691318496138783, hi: 7.292642414036675, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), ter
+57.AB Barrel Cone(0.02850431344370178, 1.3483174672169076) slim None spans=67/71
+   STATE
+   main ERR GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Nurbs, b_face: FaceKey(2v1), b_kind: Cone, why: Carry(Winds(Unseparated)) }
+   head OK f=7 e=14 v=10 unmarked=0/14
+57.BA Barrel Cone(0.02850431344370178, 1.3483174672169076) slim None spans=67/67
+   STATE
+   main ERR GermSectionUnbuilt { a_face: FaceKey(2v1), a_kind: Cone, b_face: FaceKey(4v1), b_kind: Nurbs, why: Carry(Winds(Unseparated)) }
+   head OK f=3 e=3 v=2 unmarked=0/3
+57.I Barrel Cone(0.02850431344370178, 1.3483174672169076) slim None spans=67/67
+   STATE
+   main ERR GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Nurbs, b_face: FaceKey(2v1), b_kind: Cone, why: Carry(Winds(Unseparated)) }
+   head OK f=2 e=2 v=2 unmarked=0/2
+57.U Barrel Cone(0.02850431344370178, 1.3483174672169076) slim None spans=67/71
+   STATE
+   main ERR GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Nurbs, b_face: FaceKey(2v1), b_kind: Cone, why: Carry(Winds(Unseparated)) }
+   head OK f=8 e=15 v=10 unmarked=0/15
+60.AB Barrel Torus(1.0190608259214184, 0.014239067089080074) slim spans=86/346 None
+   STATE
+   main OK f=8 e=18 v=12 unmarked=0/18
+   head ERR GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Nurbs, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(Winds(Unseparated)) }
+60.BA Barrel Torus(1.0190608259214184, 0.014239067089080074) slim spans=86/342 None
+   STATE
+   main OK f=4 e=6 v=4 unmarked=0/6
+   head ERR GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Nurbs, why: Carry(Winds(Unseparated)) }
+60.I Barrel Torus(1.0190608259214184, 0.014239067089080074) slim spans=86/342 None
+   STATE
+   main OK f=4 e=6 v=4 unmarked=0/6
+   head ERR GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Nurbs, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(Winds(Unseparated)) }
+60.U Barrel Torus(1.0190608259214184, 0.014239067089080074) slim spans=86/346 None
+   STATE
+   main OK f=8 e=18 v=12 unmarked=0/18
+   head ERR GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Nurbs, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(Winds(Unseparated)) }
+240 compared 209 clean; sum main 800.42 head 1022.59
+8.98 42.BA 0.6 5.2 Barrel Cone(0.40988028983978, 1.188815174922015) 
+8.95 42.U 0.6 5.1 Barrel Cone(0.40988028983978, 1.188815174922015) 
+8.93 42.I 0.6 5.2 Barrel Cone(0.40988028983978, 1.188815174922015) 
+8.91 42.AB 0.6 5.1 Barrel Cone(0.40988028983978, 1.188815174922015) 
+7.56 2.BA 3.9 29.6 Barrel Cyl(0.046843188421280775, 1.5388062257089998) slim
+6.60 2.AB 3.5 23.2 Barrel Cyl(0.046843188421280775, 1.5388062257089998) slim
+6.38 40.I 0.7 4.2 LoftCyl Ball(0.030945861471110215) slim
+6.16 40.AB 0.7 4.2 LoftCyl Ball(0.030945861471110215) slim
+5.39 15.U 0.8 4.6 Twist Ball(0.457115488643477) neartan d=1.1e-2 tilt=5.6e-5 in=false
+4.88 51.U 2.0 9.6 LoftCyl Cyl(0.005731730397077244, 0.8408577154371556) slim

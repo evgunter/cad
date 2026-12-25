@@ -1,0 +1,132 @@
+4.AB Barrel Ball(0.6498895617474583)  spans=563/1219 spans=83/175
+   stop[1] ('wall', 5.023295802235273, 6.45e-07, 20.883743, 11.66) -> ('met', 5.023295802197151, 5.06e-07, 20.883744, 7.36)
+4.U Barrel Ball(0.6498895617474583)  spans=563/1219 spans=83/175
+   stop[1] ('wall', 6.173056062957869, 6.45e-07, 20.369748, 11.28) -> ('met', 6.173056062919746, 5.06e-07, 20.369748, 5.96)
+5.BA Barrel Ball(0.48862476072991745) far spans=785/1570 spans=88/176
+   stop[0] ('wall', 0.293186887928642, 4.5e-06, 2.653803, 12.36) -> ('met', 0.293186833816115, 1.01e-06, 2.653798, 4.94)
+11.BA Barrel Cyl(0.40193564982264696, 1.6287364133787936)  spans=1040/1040 spans=158/158
+   stop[0] ('wall', 1.501763471504797, 5.39e-06, 9.128576, 8.46) -> ('met', 1.50176333295312, 1.22e-06, 9.128586, 9.81)
+20.AB Twist Torus(0.5956533115675984, 0.012323828168728646) slim None spans=126/968
+   STATE
+   main ERR GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Nurbs, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(Winds(Unseparated)) }
+   head OK f=10 e=24 v=16 unmarked=0/24
+20.BA Twist Torus(0.5956533115675984, 0.012323828168728646) slim None spans=126/964
+   STATE
+   main ERR GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Torus, b_face: FaceKey(4v1), b_kind: Nurbs, why: Carry(Winds(Unseparated)) }
+   head OK f=8 e=12 v=8 unmarked=0/12
+20.I Twist Torus(0.5956533115675984, 0.012323828168728646) slim None spans=126/964
+   STATE
+   main ERR GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Nurbs, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(Winds(Unseparated)) }
+   head OK f=8 e=12 v=8 unmarked=0/12
+20.U Twist Torus(0.5956533115675984, 0.012323828168728646) slim None spans=126/968
+   STATE
+   main ERR GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Nurbs, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(Winds(Unseparated)) }
+   head OK f=10 e=24 v=16 unmarked=0/24
+23.I Cyl(0.5533725177942627, 1.0377473990778086) Cyl(0.12009543767179102, 1.8928021894409366)  spans=970/970 None
+   STATE
+   main OK f=2 e=1 v=1 unmarked=0/1
+   head ERR Euler(DescriptionUncertified { edge: Keyed(EdgeKey(9v3)), error: PeriodicView(Span { asked: (-0.5680236121177527, 0.4319763878822474), window: (0.0, 2.0) }) })
+29.I Barrel Ball(0.7716820877984161)  spans=794/1159 spans=94/162
+   stop[0] ('wall', 0.724296078273118, 2.11e-06, 4.352694, 10.04) -> ('met', 0.724296078272643, 1.9e-06, 4.352663, 5.72)
+29.U Barrel Ball(0.7716820877984161)  spans=794/1162 spans=94/165
+   stop[1] ('wall', 6.992584731660738, 1.75e-06, 22.569467, 10.51) -> ('met', 6.992584718716, 5.74e-07, 22.569498, 8.83)
+30.AB Torus(1.1838041451450487, 0.3379184521999713) Cyl(0.47695655790815084, 1.4836133528641187) far None None
+   STATE
+   main ERR CurvedPairUnsupported { op: Some(Subtract), site: InteriorLoopGuard, operand: A, face: FaceKey(4v1), kind: Torus, other_face: FaceKey(3v1), other_kind: Cylinder }
+   head ERR GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Cylinder, why: Carry(March(CellBudget { budget: 200000 })) }
+30.BA Torus(1.1838041451450487, 0.3379184521999713) Cyl(0.47695655790815084, 1.4836133528641187) far None None
+   STATE
+   main ERR CurvedPairUnsupported { op: Some(Subtract), site: InteriorLoopGuard, operand: A, face: FaceKey(3v1), kind: Cylinder, other_face: FaceKey(4v1), other_kind: Torus }
+   head ERR GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Cylinder, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+30.I Torus(1.1838041451450487, 0.3379184521999713) Cyl(0.47695655790815084, 1.4836133528641187) far None None
+   STATE
+   main ERR CurvedPairUnsupported { op: Some(Intersect), site: InteriorLoopGuard, operand: A, face: FaceKey(4v1), kind: Torus, other_face: FaceKey(3v1), other_kind: Cylinder }
+   head ERR GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Cylinder, why: Carry(March(CellBudget { budget: 200000 })) }
+30.U Torus(1.1838041451450487, 0.3379184521999713) Cyl(0.47695655790815084, 1.4836133528641187) far None None
+   STATE
+   main ERR CurvedPairUnsupported { op: Some(Union), site: InteriorLoopGuard, operand: A, face: FaceKey(4v1), kind: Torus, other_face: FaceKey(3v1), other_kind: Cylinder }
+   head ERR GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Cylinder, why: Carry(March(CellBudget { budget: 200000 })) }
+31.U Barrel Cone(1.1979629550830724, 2.0799558532048508)  spans=764/980 spans=118/162
+   stop[1] ('wall', 8.456427447418383, 9.03e-07, 29.1198, 6.94) -> ('met', 8.456427447418212, 8.11e-07, 29.119814, 7.06)
+33.I Twist Cone(0.7163718030170866, 1.3617913538218176)  spans=481/1217 spans=79/203
+   slowread[0] 2.77 -> 6.11
+33.U Twist Cone(0.7163718030170866, 1.3617913538218176)  spans=481/1220 spans=79/206
+   slowread[1] 4.64 -> 10.11
+42.AB Barrel Cone(0.40988028983978, 1.188815174922015)  spans=922/926 spans=162/166
+   stop[1] ('wall', 5.712151650546105, 6.42e-07, 19.625481, 9.1) -> ('met', 5.712151650549227, 5.78e-07, 19.625564, 10.17)
+42.U Barrel Cone(0.40988028983978, 1.188815174922015)  spans=922/1848 spans=162/328
+   stop[1] ('wall', 5.921301247124473, 6.42e-07, 20.397512, 11.03) -> ('met', 5.921301247127571, 5.78e-07, 20.397513, 11.12)
+45.AB LoftCyl Ball(0.25962658826686696)  spans=814/818 spans=82/86
+   slowread[1] 1.44 -> 3.42
+45.BA LoftCyl Ball(0.25962658826686696)  spans=814/1628 spans=82/164
+   slowread[2] 1.03 -> 2.7
+50.BA Barrel Ball(0.2134178955894746)  spans=936/936 spans=102/102
+   stop[0] ('wall', 0.022210053657536, 2.35e-07, 0.463078, 10.75) -> ('met', 0.022210053657109, 2.12e-07, 0.463251, 4.31)
+55.I Barrel Cone(0.7425232331588231, 1.7848502983228325) far spans=461/1587 spans=79/272
+   stop[0] ('wall', 0.618284114335299, 2.36e-06, 4.489658, 8.51) -> ('met', 0.618284114335039, 2.12e-06, 4.48966, 8.79)
+57.AB Barrel Cone(0.02850431344370178, 1.3483174672169076) slim None spans=143/147
+   STATE
+   main ERR GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Nurbs, b_face: FaceKey(2v1), b_kind: Cone, why: Carry(Winds(Unseparated)) }
+   head OK f=7 e=14 v=10 unmarked=0/14
+57.BA Barrel Cone(0.02850431344370178, 1.3483174672169076) slim None spans=143/143
+   STATE
+   main ERR GermSectionUnbuilt { a_face: FaceKey(2v1), a_kind: Cone, b_face: FaceKey(4v1), b_kind: Nurbs, why: Carry(Winds(Unseparated)) }
+   head OK f=3 e=3 v=2 unmarked=0/3
+57.I Barrel Cone(0.02850431344370178, 1.3483174672169076) slim None spans=143/143
+   STATE
+   main ERR GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Nurbs, b_face: FaceKey(2v1), b_kind: Cone, why: Carry(Winds(Unseparated)) }
+   head OK f=2 e=2 v=2 unmarked=0/2
+57.U Barrel Cone(0.02850431344370178, 1.3483174672169076) slim None spans=143/147
+   STATE
+   main ERR GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Nurbs, b_face: FaceKey(2v1), b_kind: Cone, why: Carry(Winds(Unseparated)) }
+   head OK f=8 e=15 v=10 unmarked=0/15
+60.BA Barrel Torus(1.0190608259214184, 0.014239067089080074) slim spans=484/1924 spans=91/358
+   stop[1] ('wall', 0.002966660037401, 1.34e-08, 0.418497, 6.74) -> ('met', 0.002966660037411, 1.21e-08, 0.418497, 9.02)
+66.BA Barrel Ball(0.051561666011814715) slim spans=622/622 spans=64/64
+   slowread[2] 5.09 -> 11.32
+66.I Barrel Ball(0.051561666011814715) slim spans=622/622 spans=64/64
+   stop[0] ('wall', 0.000108524910284, 6.63e-09, 0.015063, 8.21) -> ('met', 0.000108524910284, 5.97e-09, 0.015063, 11.41)
+67.AB Ball(0.473925189022643) Torus(0.7526026000800784, 0.1195114283606317)  None None
+   STATE
+   main ERR Escalated { decision: Sphere(CutIn), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -0.0002095854724096513, hi: 0.022920939477968208, tag: None, zero: ZeroWord(0), open: false, at_a_point: true }), terminal_sli
+   head ERR Escalated { decision: Sphere(CutIn), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -0.000969738048883173, hi: 0.00053810917151971, tag: None, zero: ZeroWord(0), open: false, at_a_point: true }), terminal_slive
+67.BA Ball(0.473925189022643) Torus(0.7526026000800784, 0.1195114283606317)  None None
+   STATE
+   main ERR Escalated { decision: Sphere(CutIn), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -0.0002095854724096513, hi: 0.022920939477968208, tag: None, zero: ZeroWord(0), open: false, at_a_point: true }), terminal_sli
+   head ERR Escalated { decision: Sphere(CutIn), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -0.000969738048883173, hi: 0.00053810917151971, tag: None, zero: ZeroWord(0), open: false, at_a_point: true }), terminal_slive
+67.I Ball(0.473925189022643) Torus(0.7526026000800784, 0.1195114283606317)  None None
+   STATE
+   main ERR Escalated { decision: Sphere(CutIn), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -0.0002095854724096513, hi: 0.022920939477968208, tag: None, zero: ZeroWord(0), open: false, at_a_point: true }), terminal_sli
+   head ERR Escalated { decision: Sphere(CutIn), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -0.000969738048883173, hi: 0.00053810917151971, tag: None, zero: ZeroWord(0), open: false, at_a_point: true }), terminal_slive
+67.U Ball(0.473925189022643) Torus(0.7526026000800784, 0.1195114283606317)  None None
+   STATE
+   main ERR Escalated { decision: Sphere(CutIn), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -0.0002095854724096513, hi: 0.022920939477968208, tag: None, zero: ZeroWord(0), open: false, at_a_point: true }), terminal_sli
+   head ERR Escalated { decision: Sphere(CutIn), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -0.000969738048883173, hi: 0.00053810917151971, tag: None, zero: ZeroWord(0), open: false, at_a_point: true }), terminal_slive
+68.AB Barrel Torus(0.6195251745402319, 0.2564730662710286)  spans=965/5799 spans=161/839
+   slowread[0] 3.16 -> 7.7
+68.BA Barrel Torus(0.6195251745402319, 0.2564730662710286)  spans=965/5795 spans=158/832
+   slowread[1] 5.93 -> 13.13
+   slowread[2] 5.69 -> 16.39
+68.I Barrel Torus(0.6195251745402319, 0.2564730662710286)  spans=965/5795 spans=161/835
+   slowread[2] 4.8 -> 12.09
+68.U Barrel Torus(0.6195251745402319, 0.2564730662710286)  spans=965/5799 spans=161/839
+   slowread[0] 2.34 -> 6.61
+   slowread[1] 4.08 -> 9.53
+70.I Twist Cone(0.04434384262826567, 1.418723879017123) slim spans=506/911 spans=507/571
+   slowread[0] 5.74 -> 17.78
+   slowread[1] 5.86 -> 15.0
+   slowread[2] 6.26 -> 14.5
+70.U Twist Cone(0.04434384262826567, 1.418723879017123) slim spans=506/915 spans=507/575
+   slowread[1] 2.15 -> 6.07
+   stop[2] ('wall', 4.002372297498851, 3.29e-08, 16.24635, 5.65) -> ('met', 4.002372297498708, 3.21e-08, 16.246354, 16.28)
+280 compared 239 clean; sum main 1315.74 head 935.14
+5.30 70.AB 4.9 26.1 Twist Cone(0.04434384262826567, 1.418723879017123) slim
+4.95 70.U 5.0 24.6 Twist Cone(0.04434384262826567, 1.418723879017123) slim
+4.24 70.I 6.3 26.6 Twist Cone(0.04434384262826567, 1.418723879017123) slim
+3.85 70.BA 4.6 17.8 Twist Cone(0.04434384262826567, 1.418723879017123) slim
+2.97 35.I 0.4 1.1 LoftCyl Ball(0.675499945019522) neartan d=8.4e-4 tilt=1.9e-4 in=false
+2.53 69.I 1.3 3.2 LoftCyl Ball(0.5232336822272412) 
+2.43 57.I 1.1 2.6 Barrel Cone(0.02850431344370178, 1.3483174672169076) slim
+2.38 57.AB 1.1 2.7 Barrel Cone(0.02850431344370178, 1.3483174672169076) slim
+2.27 2.U 2.5 5.6 Barrel Cyl(0.046843188421280775, 1.5388062257089998) slim
+2.26 20.AB 2.4 5.5 Twist Torus(0.5956533115675984, 0.012323828168728646) slim

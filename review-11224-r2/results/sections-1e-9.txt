@@ -1,0 +1,1860 @@
+head.cs.1e-9.near.1	1	0.178	OK n=1 cells=3795 r=1.58e-2/b=89/s=89/tv=1.4e-1/h=1.1e-11
+head.cs.1e-9.near.1	2	0.209	OK n=1 cells=2411 r=4.04e-2/b=130/s=130/tv=3.7e-2/h=1.4e-11
+head.cs.1e-9.near.1	3	0.254	OK n=1 cells=12043 r=1.19e-2/b=132/s=132/tv=4.2e-2/h=1.1e-11
+head.cs.1e-9.near.1	4	0.626	OK n=1 cells=16413 r=4.14e-2/b=249/s=249/tv=8.6e-3/h=1.3e-11
+head.cs.1e-9.near.1	5	0.864	OK n=1 cells=124675 r=3.56e-3/b=151/s=151/tv=2.4e-2/h=1.2e-11
+head.cs.1e-9.near.1	6	0.228	OK n=1 cells=4203 r=4.60e-2/b=134/s=134/tv=7.1e-2/h=1.8e-11
+head.cs.1e-9.near.1	7	1.580	OK n=2 cells=71827 r=7.13e-3/b=260/s=260/tv=2.9e-2/h=8.5e-11 r=7.13e-3/b=262/s=262/tv=2.9e-2/h=3.8e-11
+head.cs.1e-9.near.1	8	0.435	OK n=1 cells=14221 r=1.68e-2/b=140/s=140/tv=1.9e-2/h=1.3e-11
+head.cs.1e-9.near.1	9	0.287	OK n=1 cells=4707 r=1.63e-2/b=131/s=131/tv=1.0e-1/h=1.1e-11
+head.cs.1e-9.near.1	10	0.134	OK n=1 cells=875 r=2.51e-2/b=74/s=74/tv=3.3e-1/h=2.3e-11
+head.cs.1e-9.near.1	11	0.509	OK n=1 cells=42109 r=2.15e-3/b=94/s=94/tv=6.5e-3/h=1.1e-11
+head.cs.1e-9.near.1	12	1.268	ERR CellBudget { budget: 200000 }
+head.cs.1e-9.near.1	13	1.211	ERR CellBudget { budget: 200000 }
+head.cs.1e-9.near.1	14	0.289	OK n=1 cells=9165 r=1.59e-2/b=117/s=117/tv=6.7e-3/h=1.1e-11
+head.cs.1e-9.near.1	15	0.226	OK n=1 cells=3323 r=3.50e-2/b=125/s=125/tv=1.8e-1/h=2.4e-11
+head.cs.1e-9.near.1	16	0.320	OK n=1 cells=8619 r=2.52e-2/b=137/s=137/tv=1.6e-1/h=1.1e-11
+head.cs.1e-9.near.1	17	4.062	ERR CellBudget { budget: 200000 }
+head.cs.1e-9.near.1	18	0.361	OK n=1 cells=18027 r=6.94e-3/b=104/s=104/tv=5.0e-2/h=1.3e-11
+head.cs.1e-9.near.1	19	0.207	OK n=1 cells=1687 r=1.76e-2/b=99/s=99/tv=1.3e-1/h=2.0e-11
+head.cs.1e-9.near.1	20	1.680	OK n=1 cells=150939 r=6.52e-3/b=167/s=167/tv=1.8e-2/h=1.2e-11
+head.cs.1e-9.near.1	21	0.188	OK n=1 cells=4201 r=2.03e-2/b=105/s=105/tv=2.5e-1/h=1.2e-11
+head.cs.1e-9.near.1	22	2.180	ERR CellBudget { budget: 200000 }
+head.cs.1e-9.near.1	23	0.400	OK n=1 cells=31395 r=5.59e-3/b=147/s=147/tv=1.2e-2/h=1.1e-11
+head.cs.1e-9.near.1	24	1.553	ERR CellBudget { budget: 200000 }
+head.cs.1e-9.near.1	25	1.792	ERR CellBudget { budget: 200000 }
+head.cs.1e-9.near.26	26	3.804	ERR CellBudget { budget: 200000 }
+head.cs.1e-9.near.26	27	0.240	OK n=1 cells=1687 r=4.17e-2/b=125/s=125/tv=1.4e-1/h=1.2e-11
+head.cs.1e-9.near.26	28	0.077	OK n=1 cells=1383 r=1.16e-2/b=64/s=64/tv=2.2e-1/h=1.5e-11
+head.cs.1e-9.near.26	29	0.181	OK n=1 cells=14991 r=2.32e-3/b=79/s=79/tv=9.3e-3/h=1.1e-11
+head.cs.1e-9.near.26	30	1.664	ERR CellBudget { budget: 200000 }
+head.cs.1e-9.near.26	31	0.292	OK n=1 cells=15799 r=2.56e-2/b=144/s=144/tv=7.0e-2/h=1.1e-11
+head.cs.1e-9.near.26	32	0.546	OK n=2 cells=19187 r=3.93e-2/b=160/s=160/tv=1.7e-2/h=6.1e-11 r=3.93e-2/b=161/s=161/tv=1.7e-2/h=6.1e-11
+head.cs.1e-9.near.26	33	0.337	OK n=1 cells=9637 r=3.49e-2/b=178/s=178/tv=3.0e-2/h=1.6e-11
+head.cs.1e-9.near.26	34	0.141	OK n=1 cells=4471 r=5.57e-3/b=94/s=94/tv=4.6e-2/h=1.1e-11
+head.cs.1e-9.near.26	35	0.134	OK n=1 cells=4255 r=2.03e-2/b=94/s=94/tv=5.8e-2/h=1.1e-11
+head.cs.1e-9.near.26	36	0.262	OK n=1 cells=9279 r=2.04e-2/b=148/s=148/tv=4.4e-2/h=1.3e-11
+head.cs.1e-9.near.26	37	2.275	ERR CellBudget { budget: 200000 }
+head.cs.1e-9.near.26	38	0.179	OK n=1 cells=2145 r=4.25e-2/b=131/s=131/tv=2.2e-1/h=2.0e-11
+head.cs.1e-9.near.26	39	2.002	ERR CellBudget { budget: 200000 }
+head.cs.1e-9.near.26	40	0.168	OK n=1 cells=10365 r=7.74e-3/b=96/s=96/tv=5.4e-2/h=1.1e-11
+head.cs.1e-9.near.26	41	1.179	OK n=1 cells=142239 r=7.67e-3/b=200/s=200/tv=1.2e-2/h=1.2e-11
+head.cs.1e-9.near.26	42	0.144	OK n=1 cells=5771 r=8.40e-3/b=97/s=97/tv=4.7e-2/h=1.1e-11
+head.cs.1e-9.near.26	43	0.716	OK n=1 cells=69989 r=5.13e-3/b=187/s=187/tv=4.9e-3/h=1.2e-11
+head.cs.1e-9.near.26	44	0.277	OK n=1 cells=10467 r=2.01e-2/b=152/s=152/tv=9.6e-3/h=1.3e-11
+head.cs.1e-9.near.26	45	0.408	OK n=1 cells=10865 r=4.57e-2/b=242/s=242/tv=1.1e-1/h=2.0e-11
+head.cs.1e-9.near.26	46	0.132	OK n=1 cells=8237 r=7.42e-3/b=87/s=87/tv=1.1e-1/h=1.0e-11
+head.cs.1e-9.near.26	47	0.145	OK n=1 cells=10375 r=4.28e-3/b=76/s=76/tv=1.9e-2/h=1.1e-11
+head.cs.1e-9.near.26	48	0.214	OK n=1 cells=1597 r=5.07e-2/b=143/s=143/tv=8.0e-2/h=5.6e-11
+head.cs.1e-9.near.26	49	0.182	OK n=1 cells=3945 r=4.32e-2/b=129/s=129/tv=1.7e-1/h=2.2e-11
+head.cs.1e-9.near.26	50	0.502	OK n=1 cells=76937 r=1.88e-3/b=72/s=72/tv=6.4e-3/h=1.1e-11
+head.cs.1e-9.near.51	51	0.200	OK n=1 cells=6313 r=7.57e-3/b=98/s=98/tv=6.9e-2/h=1.3e-11
+head.cs.1e-9.near.51	52	1.238	ERR CellBudget { budget: 200000 }
+head.cs.1e-9.near.51	53	1.258	ERR CellBudget { budget: 200000 }
+head.cs.1e-9.near.51	54	0.538	OK n=1 cells=13465 r=3.38e-2/b=339/s=339/tv=1.2e-1/h=2.6e-11
+head.cs.1e-9.near.51	55	0.300	OK n=1 cells=14419 r=1.61e-2/b=142/s=142/tv=1.1e-2/h=1.1e-11
+head.cs.1e-9.near.51	56	0.379	OK n=1 cells=8621 r=3.13e-2/b=185/s=185/tv=3.7e-2/h=1.9e-11
+head.cs.1e-9.near.51	57	0.231	OK n=1 cells=4249 r=3.45e-2/b=134/s=134/tv=3.6e-2/h=1.8e-11
+head.cs.1e-9.near.51	58	0.284	OK n=1 cells=5555 r=4.62e-2/b=170/s=170/tv=1.7e-1/h=3.6e-11
+head.cs.1e-9.near.51	59	0.089	OK n=1 cells=953 r=3.36e-2/b=86/s=86/tv=4.5e-1/h=2.6e-11
+head.cs.1e-9.near.51	60	0.650	OK n=2 cells=54101 r=4.42e-2/b=82/s=82/tv=1.0e-1/h=6.9e-11 r=4.42e-2/b=81/s=81/tv=1.0e-1/h=6.9e-11
+head.cs.1e-9.near.51	61	0.633	OK n=1 cells=84681 r=4.97e-3/b=113/s=113/tv=1.7e-2/h=1.2e-11
+head.cs.1e-9.near.51	62	0.234	OK n=1 cells=23247 r=3.93e-3/b=115/s=115/tv=4.0e-2/h=1.1e-11
+head.cs.1e-9.near.51	63	0.749	OK n=2 cells=72655 r=1.51e-2/b=111/s=111/tv=6.3e-2/h=5.9e-11 r=1.51e-2/b=110/s=110/tv=6.3e-2/h=6.0e-11
+head.cs.1e-9.near.51	64	0.571	OK n=1 cells=54771 r=1.11e-2/b=186/s=186/tv=3.6e-2/h=1.1e-11
+head.cs.1e-9.near.51	65	0.098	OK n=1 cells=857 r=3.34e-2/b=86/s=86/tv=4.0e-2/h=9.7e-12
+head.cs.1e-9.near.51	66	0.181	OK n=1 cells=2319 r=3.68e-2/b=123/s=123/tv=4.4e-2/h=1.1e-11
+head.cs.1e-9.near.51	67	0.113	OK n=1 cells=1575 r=3.08e-2/b=91/s=91/tv=2.3e-1/h=2.2e-11
+head.cs.1e-9.near.51	68	0.230	OK n=1 cells=5805 r=4.64e-2/b=131/s=131/tv=3.5e-2/h=2.0e-11
+head.cs.1e-9.near.51	69	0.136	OK n=1 cells=1007 r=6.83e-2/b=108/s=108/tv=3.0e-2/h=3.1e-11
+head.cs.1e-9.near.51	70	0.119	OK n=1 cells=2893 r=3.45e-2/b=135/s=135/tv=5.4e-2/h=1.2e-11
+head.cs.1e-9.near.51	71	0.394	OK n=1 cells=37367 r=1.09e-2/b=136/s=136/tv=4.5e-2/h=1.1e-11
+head.cs.1e-9.near.51	72	0.135	OK n=1 cells=2133 r=1.68e-2/b=108/s=108/tv=1.7e-1/h=1.2e-11
+head.cs.1e-9.near.51	73	0.250	OK n=1 cells=6081 r=4.13e-2/b=147/s=147/tv=1.5e-1/h=4.6e-11
+head.cs.1e-9.near.51	74	0.121	OK n=1 cells=1831 r=1.63e-2/b=94/s=94/tv=1.0e-1/h=1.1e-11
+head.cs.1e-9.near.51	75	1.727	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.gen.1	1	0.225	OK n=1 cells=10697 r=6.10e-3/b=119/s=119/tv=2.0e-1/h=7.1e-11
+head.ct.1e-9.gen.1	2	0.470	OK n=2 cells=12703 r=1.36e-2/b=152/s=152/tv=5.3e-1/h=5.0e-11 r=1.36e-2/b=141/s=141/tv=5.0e-1/h=5.2e-11
+head.ct.1e-9.gen.1	3	0.203	OK n=1 cells=8351 r=7.70e-3/b=138/s=138/tv=1.3e-1/h=6.6e-11
+head.ct.1e-9.gen.1	4	0.473	OK n=1 cells=15213 r=9.95e-3/b=244/s=244/tv=2.3e-1/h=9.3e-11
+head.ct.1e-9.gen.1	5	0.548	OK n=2 cells=11515 r=9.12e-3/b=159/s=159/tv=2.0e-1/h=7.1e-11 r=9.12e-3/b=134/s=134/tv=3.1e-1/h=6.7e-11
+head.ct.1e-9.gen.1	6	0.500	OK n=2 cells=8301 r=2.64e-2/b=138/s=138/tv=6.8e-2/h=6.2e-11 r=2.64e-2/b=126/s=126/tv=2.5e-2/h=6.2e-11
+head.ct.1e-9.gen.1	7	0.330	OK n=1 cells=18511 r=3.10e-3/b=109/s=109/tv=1.2e-3/h=1.7e-11
+head.ct.1e-9.gen.1	8	0.518	OK n=1 cells=11269 r=2.03e-2/b=313/s=313/tv=2.5e-1/h=6.6e-11
+head.ct.1e-9.gen.1	9	0.242	OK n=1 cells=5163 r=2.11e-2/b=135/s=135/tv=1.7e-1/h=5.0e-11
+head.ct.1e-9.gen.1	10	1.248	OK n=2 cells=70361 r=2.57e-3/b=203/s=203/tv=6.6e-2/h=6.5e-11 r=2.57e-3/b=362/s=362/tv=5.7e-2/h=1.1e-10
+head.ct.1e-9.gen.1	11	0.349	OK n=1 cells=7715 r=6.61e-3/b=168/s=168/tv=4.4e-2/h=4.0e-11
+head.ct.1e-9.gen.1	12	1.449	OK n=1 cells=54075 r=7.90e-3/b=684/s=684/tv=1.9e-1/h=1.0e-10
+head.ct.1e-9.gen.1	13	0.381	OK n=1 cells=7265 r=2.53e-2/b=241/s=241/tv=2.3e-1/h=6.2e-11
+head.ct.1e-9.gen.1	14	0.367	OK n=1 cells=12095 r=2.08e-2/b=307/s=307/tv=7.3e-3/h=6.0e-11
+head.ct.1e-9.gen.1	15	0.781	OK n=3 cells=30781 r=2.70e-3/b=178/s=178/tv=1.0e-1/h=5.6e-11 r=1.08e-2/b=137/s=137/tv=4.1e-2/h=6.8e-11 r=1.08e-2/b=101/s=101/tv=1.3e-1/h=6.0e-11
+head.ct.1e-9.gen.1	16	1.194	OK n=3 cells=64903 r=7.47e-3/b=159/s=159/tv=3.2e-2/h=6.9e-11 r=2.99e-2/b=137/s=137/tv=1.5e-1/h=4.2e-11 r=2.99e-2/b=152/s=152/tv=4.0e-1/h=4.5e-11
+head.ct.1e-9.gen.1	17	0.471	OK n=2 cells=8301 r=1.78e-2/b=139/s=139/tv=9.1e-2/h=7.1e-11 r=1.78e-2/b=124/s=124/tv=2.3e-1/h=6.2e-11
+head.ct.1e-9.gen.1	18	0.906	OK n=1 cells=17395 r=1.89e-2/b=564/s=564/tv=1.3e-1/h=8.4e-11
+head.ct.1e-9.gen.1	19	0.374	OK n=1 cells=9247 r=6.53e-3/b=242/s=242/tv=2.4e-1/h=8.4e-11
+head.ct.1e-9.gen.1	20	0.298	OK n=1 cells=9265 r=1.44e-2/b=170/s=170/tv=6.0e-1/h=5.4e-11
+head.ct.1e-9.gen.1	21	0.236	OK n=1 cells=4835 r=2.97e-2/b=164/s=164/tv=1.8e-1/h=6.6e-11
+head.ct.1e-9.gen.1	22	0.487	OK n=1 cells=12651 r=2.20e-2/b=290/s=290/tv=2.6e-1/h=6.8e-11
+head.ct.1e-9.gen.1	23	1.786	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.gen.1	24	0.511	OK n=1 cells=12913 r=1.55e-2/b=280/s=280/tv=5.8e-2/h=7.9e-11
+head.ct.1e-9.gen.1	25	0.265	OK n=1 cells=7083 r=2.40e-2/b=199/s=199/tv=6.3e-2/h=8.4e-11
+head.ct.1e-9.gen.1	26	0.340	OK n=2 cells=9973 r=9.22e-3/b=141/s=141/tv=2.3e-1/h=6.7e-11 r=1.84e-2/b=91/s=91/tv=9.2e-3/h=6.3e-11
+head.ct.1e-9.gen.1	27	0.799	OK n=1 cells=33153 r=7.26e-3/b=426/s=426/tv=1.6e-1/h=6.0e-11
+head.ct.1e-9.gen.1	28	0.592	OK n=1 cells=58925 r=1.24e-3/b=108/s=108/tv=5.3e-2/h=1.4e-11
+head.ct.1e-9.gen.1	29	0.402	OK n=1 cells=14419 r=3.84e-3/b=219/s=219/tv=2.0e-1/h=9.2e-11
+head.ct.1e-9.gen.1	30	0.622	OK n=1 cells=23599 r=9.35e-3/b=331/s=331/tv=2.6e-1/h=6.0e-11
+head.ct.1e-9.gen.1	31	0.321	OK n=1 cells=6413 r=2.96e-2/b=292/s=292/tv=2.0e-1/h=3.1e-11
+head.ct.1e-9.gen.1	32	0.790	OK n=1 cells=26461 r=8.36e-3/b=344/s=344/tv=2.2e-1/h=8.1e-11
+head.ct.1e-9.gen.1	33	0.236	OK n=1 cells=7209 r=1.81e-2/b=206/s=206/tv=5.4e-2/h=9.0e-11
+head.ct.1e-9.gen.1	34	0.220	OK n=1 cells=4459 r=9.36e-3/b=143/s=143/tv=1.9e-1/h=6.9e-11
+head.ct.1e-9.gen.1	35	0.507	OK n=1 cells=14189 r=1.53e-2/b=297/s=297/tv=4.8e-1/h=7.4e-11
+head.ct.1e-9.gen.1	36	0.709	OK n=1 cells=28023 r=1.27e-2/b=444/s=444/tv=2.1e-1/h=1.1e-10
+head.ct.1e-9.gen.1	37	0.873	OK n=1 cells=46125 r=4.51e-3/b=387/s=387/tv=9.4e-2/h=7.6e-11
+head.ct.1e-9.gen.1	38	0.712	OK n=3 cells=19811 r=1.36e-2/b=145/s=145/tv=5.2e-1/h=4.8e-11 r=1.36e-2/b=156/s=156/tv=4.2e-1/h=4.3e-11 r=1.36e-2/b=171/s=171/tv=5.6e-1/h=5.8e-11
+head.ct.1e-9.gen.1	39	0.265	OK n=1 cells=12533 r=9.33e-3/b=193/s=193/tv=1.6e-1/h=1.1e-10
+head.ct.1e-9.gen.1	40	0.256	OK n=1 cells=6649 r=1.16e-2/b=165/s=165/tv=3.9e-1/h=6.2e-11
+head.ct.1e-9.gen.121	121	0.330	OK n=1 cells=5117 r=2.35e-2/b=173/s=173/tv=3.9e-1/h=6.0e-11
+head.ct.1e-9.gen.121	122	0.244	OK n=1 cells=7079 r=1.18e-2/b=152/s=152/tv=2.9e-1/h=6.1e-11
+head.ct.1e-9.gen.121	123	0.576	OK n=2 cells=22011 r=6.16e-3/b=193/s=193/tv=2.2e-1/h=5.6e-11 r=1.23e-2/b=166/s=166/tv=7.5e-2/h=3.3e-11
+head.ct.1e-9.gen.121	124	0.312	OK n=1 cells=10205 r=6.80e-3/b=179/s=179/tv=2.9e-1/h=6.5e-11
+head.ct.1e-9.gen.121	125	1.738	OK n=2 cells=177597 r=1.70e-3/b=351/s=351/tv=5.5e-2/h=9.1e-11 r=6.81e-3/b=154/s=154/tv=1.0e-1/h=7.1e-11
+head.ct.1e-9.gen.121	126	0.770	OK n=3 cells=33097 r=3.08e-3/b=218/s=218/tv=2.0e-1/h=6.4e-11 r=6.15e-3/b=143/s=143/tv=3.0e-1/h=6.8e-11 r=1.23e-2/b=97/s=97/tv=2.7e-1/h=6.0e-11
+head.ct.1e-9.gen.121	127	0.808	OK n=2 cells=22025 r=8.87e-3/b=146/s=146/tv=2.2e-1/h=3.0e-11 r=8.87e-3/b=238/s=238/tv=1.4e-1/h=1.0e-10
+head.ct.1e-9.gen.121	128	1.038	OK n=2 cells=30801 r=4.68e-3/b=162/s=162/tv=1.4e-1/h=6.7e-11 r=4.68e-3/b=226/s=226/tv=1.4e-2/h=1.0e-10
+head.ct.1e-9.gen.121	129	0.453	OK n=1 cells=8903 r=2.60e-2/b=242/s=242/tv=1.3e-1/h=6.7e-11
+head.ct.1e-9.gen.121	130	0.205	OK n=1 cells=5887 r=1.33e-2/b=177/s=177/tv=1.0e-1/h=6.6e-11
+head.ct.1e-9.gen.121	131	0.464	OK n=1 cells=11737 r=7.08e-3/b=208/s=208/tv=1.2e-2/h=7.4e-11
+head.ct.1e-9.gen.121	132	0.793	OK n=2 cells=24703 r=5.63e-3/b=187/s=187/tv=1.5e-1/h=4.6e-11 r=1.13e-2/b=173/s=173/tv=9.4e-2/h=6.0e-11
+head.ct.1e-9.gen.121	133	0.564	OK n=2 cells=9237 r=1.56e-2/b=144/s=144/tv=5.2e-2/h=2.8e-11 r=1.56e-2/b=142/s=142/tv=1.2e-1/h=7.4e-11
+head.ct.1e-9.gen.121	134	1.232	OK n=2 cells=27665 r=6.57e-3/b=307/s=307/tv=2.1e-1/h=7.0e-11 r=1.31e-2/b=283/s=283/tv=6.5e-2/h=4.6e-11
+head.ct.1e-9.gen.121	135	1.434	OK n=2 cells=49345 r=3.39e-3/b=186/s=186/tv=1.1e-1/h=4.3e-11 r=1.36e-2/b=301/s=301/tv=2.1e-1/h=7.3e-11
+head.ct.1e-9.gen.121	136	0.693	OK n=1 cells=16411 r=1.30e-2/b=246/s=246/tv=2.6e-2/h=6.3e-11
+head.ct.1e-9.gen.121	137	0.370	OK n=1 cells=9261 r=5.71e-3/b=165/s=165/tv=3.8e-1/h=6.3e-11
+head.ct.1e-9.gen.121	138	0.943	OK n=2 cells=15091 r=3.01e-2/b=132/s=132/tv=5.0e-1/h=3.9e-11 r=3.01e-2/b=327/s=327/tv=2.3e-1/h=1.0e-10
+head.ct.1e-9.gen.121	139	0.768	OK n=1 cells=15755 r=1.09e-2/b=365/s=365/tv=6.1e-2/h=9.9e-11
+head.ct.1e-9.gen.121	140	0.782	OK n=2 cells=11059 r=1.03e-2/b=148/s=148/tv=3.7e-1/h=5.3e-11 r=2.07e-2/b=172/s=172/tv=1.1e-1/h=7.5e-11
+head.ct.1e-9.gen.121	141	0.542	OK n=1 cells=11261 r=1.46e-2/b=249/s=249/tv=1.3e-1/h=7.0e-11
+head.ct.1e-9.gen.121	142	0.349	OK n=1 cells=5937 r=1.91e-2/b=169/s=169/tv=1.8e-1/h=6.1e-11
+head.ct.1e-9.gen.121	143	0.438	OK n=2 cells=11249 r=8.91e-3/b=106/s=106/tv=2.3e-1/h=6.1e-11 r=1.78e-2/b=104/s=104/tv=5.4e-2/h=7.0e-11
+head.ct.1e-9.gen.121	144	1.228	OK n=3 cells=43125 r=7.24e-3/b=182/s=182/tv=2.5e-2/h=4.2e-11 r=7.24e-3/b=204/s=204/tv=9.5e-3/h=5.4e-11 r=7.24e-3/b=162/s=162/tv=2.2e-1/h=5.6e-11
+head.ct.1e-9.gen.121	145	0.935	OK n=1 cells=34635 r=1.26e-2/b=458/s=458/tv=1.2e-1/h=8.1e-11
+head.ct.1e-9.gen.121	146	0.439	OK n=1 cells=9029 r=1.89e-2/b=281/s=281/tv=2.6e-1/h=9.5e-11
+head.ct.1e-9.gen.121	147	0.323	OK n=1 cells=8641 r=1.14e-2/b=199/s=199/tv=3.4e-1/h=6.9e-11
+head.ct.1e-9.gen.121	148	0.903	OK n=2 cells=40613 r=2.56e-3/b=249/s=249/tv=6.0e-2/h=9.9e-11 r=2.56e-3/b=251/s=251/tv=6.3e-2/h=1.0e-10
+head.ct.1e-9.gen.121	149	0.284	OK n=1 cells=11413 r=6.65e-3/b=151/s=151/tv=4.2e-2/h=2.7e-11
+head.ct.1e-9.gen.121	150	0.484	OK n=1 cells=9215 r=6.11e-3/b=199/s=199/tv=1.2e-1/h=5.5e-11
+head.ct.1e-9.gen.121	151	0.362	OK n=1 cells=17227 r=3.37e-3/b=146/s=146/tv=1.1e-1/h=3.5e-11
+head.ct.1e-9.gen.121	152	0.338	OK n=1 cells=6473 r=2.79e-2/b=222/s=222/tv=3.1e-1/h=8.5e-11
+head.ct.1e-9.gen.121	153	0.786	OK n=1 cells=22399 r=9.33e-3/b=420/s=420/tv=1.3e-1/h=6.2e-11
+head.ct.1e-9.gen.121	154	0.287	OK n=1 cells=8727 r=1.35e-2/b=188/s=188/tv=3.0e-1/h=8.8e-11
+head.ct.1e-9.gen.121	155	0.296	OK n=1 cells=6795 r=1.78e-2/b=156/s=156/tv=2.3e-1/h=6.7e-11
+head.ct.1e-9.gen.121	156	1.307	OK n=3 cells=53557 r=3.24e-3/b=418/s=418/tv=6.9e-2/h=5.9e-11 r=3.24e-3/b=225/s=225/tv=1.7e-1/h=7.4e-11 r=1.30e-2/b=107/s=107/tv=5.0e-1/h=6.0e-11
+head.ct.1e-9.gen.121	157	0.768	OK n=2 cells=21509 r=1.02e-2/b=338/s=338/tv=2.0e-1/h=6.9e-11 r=1.02e-2/b=137/s=137/tv=1.5e-1/h=5.5e-11
+head.ct.1e-9.gen.121	158	0.345	OK n=1 cells=11137 r=1.34e-2/b=223/s=223/tv=3.2e-1/h=5.2e-11
+head.ct.1e-9.gen.121	159	0.426	OK n=1 cells=12367 r=8.35e-3/b=284/s=284/tv=3.0e-2/h=9.9e-11
+head.ct.1e-9.gen.121	160	0.459	OK n=2 cells=12733 r=6.36e-3/b=152/s=152/tv=2.1e-1/h=7.4e-11 r=1.27e-2/b=149/s=149/tv=9.2e-2/h=5.9e-11
+head.ct.1e-9.gen.41	41	1.625	OK n=2 cells=90415 r=4.10e-3/b=280/s=280/tv=3.6e-2/h=6.3e-11 r=8.20e-3/b=190/s=190/tv=2.9e-2/h=7.2e-11
+head.ct.1e-9.gen.41	42	0.425	OK n=2 cells=10341 r=7.00e-3/b=143/s=143/tv=2.8e-1/h=6.9e-11 r=1.40e-2/b=171/s=171/tv=2.5e-1/h=6.5e-11
+head.ct.1e-9.gen.41	43	0.261	OK n=1 cells=4611 r=1.28e-2/b=147/s=147/tv=1.7e-2/h=6.6e-11
+head.ct.1e-9.gen.41	44	0.541	OK n=2 cells=17635 r=1.24e-2/b=191/s=191/tv=1.9e-1/h=6.0e-11 r=2.47e-2/b=192/s=192/tv=1.7e-1/h=5.3e-11
+head.ct.1e-9.gen.41	45	0.272	OK n=1 cells=6511 r=2.14e-2/b=170/s=170/tv=1.2e-1/h=3.7e-11
+head.ct.1e-9.gen.41	46	0.521	OK n=2 cells=24365 r=5.83e-3/b=117/s=117/tv=4.3e-1/h=6.4e-11 r=5.83e-3/b=256/s=256/tv=3.7e-2/h=9.8e-11
+head.ct.1e-9.gen.41	47	0.381	OK n=2 cells=9107 r=1.46e-2/b=162/s=162/tv=3.3e-1/h=4.0e-11 r=1.46e-2/b=118/s=118/tv=3.5e-1/h=7.0e-11
+head.ct.1e-9.gen.41	48	0.317	OK n=1 cells=8171 r=1.53e-2/b=228/s=228/tv=6.2e-2/h=6.7e-11
+head.ct.1e-9.gen.41	49	0.181	OK n=1 cells=7195 r=1.33e-2/b=229/s=229/tv=6.0e-1/h=6.0e-11
+head.ct.1e-9.gen.41	50	0.252	OK n=1 cells=7747 r=1.27e-2/b=225/s=225/tv=3.6e-1/h=7.7e-11
+head.ct.1e-9.gen.41	51	0.262	OK n=1 cells=3443 r=2.49e-2/b=165/s=165/tv=1.3e-2/h=6.2e-11
+head.ct.1e-9.gen.41	52	0.141	OK n=2 cells=5283 r=1.14e-2/b=94/s=94/tv=4.7e-1/h=6.2e-11 r=1.14e-2/b=91/s=91/tv=3.6e-1/h=5.7e-11
+head.ct.1e-9.gen.41	53	0.352	OK n=1 cells=10617 r=1.42e-2/b=227/s=227/tv=2.9e-1/h=5.3e-11
+head.ct.1e-9.gen.41	54	1.840	OK n=2 cells=123477 r=2.00e-3/b=391/s=391/tv=2.2e-2/h=8.3e-11 r=2.00e-3/b=202/s=202/tv=9.8e-2/h=6.8e-11
+head.ct.1e-9.gen.41	55	0.822	OK n=1 cells=35389 r=5.02e-3/b=410/s=410/tv=1.7e-1/h=7.1e-11
+head.ct.1e-9.gen.41	56	0.632	OK n=1 cells=24207 r=8.32e-3/b=317/s=317/tv=2.2e-1/h=1.1e-10
+head.ct.1e-9.gen.41	57	0.250	OK n=1 cells=5931 r=2.07e-2/b=137/s=137/tv=8.8e-4/h=5.9e-11
+head.ct.1e-9.gen.41	58	1.210	OK n=2 cells=44705 r=1.23e-2/b=458/s=458/tv=2.1e-1/h=1.0e-10 r=1.23e-2/b=192/s=192/tv=2.3e-1/h=3.8e-11
+head.ct.1e-9.gen.41	59	0.266	OK n=1 cells=12435 r=6.43e-3/b=154/s=154/tv=2.0e-1/h=4.0e-11
+head.ct.1e-9.gen.41	60	0.393	OK n=1 cells=5587 r=3.95e-2/b=213/s=213/tv=1.0e-2/h=7.2e-11
+head.ct.1e-9.gen.41	61	1.025	OK n=2 cells=18727 r=2.57e-2/b=445/s=445/tv=8.8e-2/h=7.3e-11 r=2.57e-2/b=153/s=153/tv=1.2e-1/h=4.9e-11
+head.ct.1e-9.gen.41	62	0.384	OK n=1 cells=10407 r=1.27e-2/b=274/s=274/tv=9.5e-2/h=5.4e-11
+head.ct.1e-9.gen.41	63	0.792	OK n=2 cells=26103 r=7.47e-3/b=193/s=193/tv=2.3e-1/h=6.4e-11 r=7.47e-3/b=171/s=171/tv=1.2e-1/h=5.9e-11
+head.ct.1e-9.gen.41	64	0.280	OK n=1 cells=8651 r=1.24e-2/b=174/s=174/tv=6.3e-1/h=6.6e-11
+head.ct.1e-9.gen.41	65	0.580	OK n=2 cells=20209 r=3.19e-3/b=125/s=125/tv=1.2e-1/h=6.7e-11 r=6.38e-3/b=219/s=219/tv=1.4e-1/h=6.3e-11
+head.ct.1e-9.gen.41	66	0.484	OK n=2 cells=11241 r=1.26e-2/b=158/s=158/tv=1.4e-1/h=7.2e-11 r=1.26e-2/b=161/s=161/tv=4.1e-1/h=5.5e-11
+head.ct.1e-9.gen.41	67	0.599	OK n=2 cells=15933 r=5.81e-3/b=159/s=159/tv=2.6e-1/h=6.2e-11 r=1.16e-2/b=158/s=158/tv=5.7e-2/h=9.3e-11
+head.ct.1e-9.gen.41	68	0.407	OK n=2 cells=9491 r=1.28e-2/b=129/s=129/tv=4.8e-1/h=6.3e-11 r=1.28e-2/b=108/s=108/tv=6.5e-1/h=5.3e-11
+head.ct.1e-9.gen.41	69	2.564	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.gen.41	70	0.335	OK n=2 cells=7003 r=1.10e-2/b=98/s=98/tv=5.3e-1/h=6.7e-11 r=1.10e-2/b=101/s=101/tv=4.0e-1/h=6.2e-11
+head.ct.1e-9.gen.41	71	0.448	OK n=1 cells=24419 r=6.79e-3/b=150/s=150/tv=1.1e-2/h=3.9e-11
+head.ct.1e-9.gen.41	72	0.696	OK n=2 cells=56383 r=1.51e-3/b=145/s=145/tv=1.5e-2/h=1.3e-11 r=3.03e-3/b=136/s=136/tv=8.3e-2/h=3.8e-11
+head.ct.1e-9.gen.41	73	0.634	OK n=1 cells=32905 r=5.71e-3/b=316/s=316/tv=2.1e-1/h=5.3e-11
+head.ct.1e-9.gen.41	74	0.443	OK n=1 cells=20857 r=6.27e-3/b=250/s=250/tv=5.5e-2/h=2.7e-11
+head.ct.1e-9.gen.41	75	0.404	OK n=1 cells=11253 r=1.76e-2/b=224/s=224/tv=1.2e-1/h=6.2e-11
+head.ct.1e-9.gen.41	76	0.236	OK n=1 cells=4733 r=1.47e-2/b=185/s=185/tv=5.1e-1/h=6.6e-11
+head.ct.1e-9.gen.41	77	1.799	OK n=2 cells=132969 r=9.99e-4/b=253/s=253/tv=3.7e-2/h=6.1e-11 r=2.00e-3/b=265/s=265/tv=1.5e-3/h=5.8e-11
+head.ct.1e-9.gen.41	78	1.103	OK n=1 cells=65367 r=3.82e-3/b=299/s=299/tv=2.6e-2/h=6.8e-11
+head.ct.1e-9.gen.41	79	0.252	OK n=1 cells=7005 r=3.98e-3/b=136/s=136/tv=1.5e-1/h=4.7e-11
+head.ct.1e-9.gen.41	80	1.099	OK n=3 cells=27545 r=5.52e-3/b=212/s=212/tv=1.2e-1/h=8.1e-11 r=1.10e-2/b=138/s=138/tv=3.9e-2/h=6.2e-11 r=2.21e-2/b=117/s=117/tv=3.2e-1/h=6.0e-11
+head.ct.1e-9.gen.81	81	0.954	OK n=3 cells=42657 r=2.54e-3/b=244/s=244/tv=5.8e-2/h=1.1e-10 r=5.09e-3/b=126/s=126/tv=2.8e-1/h=6.3e-11 r=1.02e-2/b=67/s=67/tv=3.4e-1/h=4.6e-11
+head.ct.1e-9.gen.81	82	0.342	OK n=1 cells=4763 r=2.40e-2/b=253/s=253/tv=7.2e-1/h=2.5e-11
+head.ct.1e-9.gen.81	83	0.712	OK n=1 cells=13799 r=1.30e-2/b=273/s=269/tv=2.9e-3/h=7.3e-11
+head.ct.1e-9.gen.81	84	0.579	OK n=1 cells=18527 r=1.11e-2/b=307/s=307/tv=3.3e-1/h=6.5e-11
+head.ct.1e-9.gen.81	85	0.416	OK n=1 cells=19769 r=2.82e-3/b=217/s=217/tv=2.3e-1/h=9.1e-11
+head.ct.1e-9.gen.81	86	0.382	OK n=1 cells=8513 r=2.03e-2/b=229/s=229/tv=7.8e-2/h=7.4e-11
+head.ct.1e-9.gen.81	87	0.442	OK n=1 cells=14989 r=6.47e-3/b=248/s=248/tv=1.5e-1/h=8.4e-11
+head.ct.1e-9.gen.81	88	0.329	OK n=1 cells=12415 r=5.91e-3/b=199/s=199/tv=2.5e-1/h=6.1e-11
+head.ct.1e-9.gen.81	89	0.347	OK n=1 cells=5761 r=2.04e-2/b=220/s=220/tv=6.4e-2/h=6.1e-11
+head.ct.1e-9.gen.81	90	0.280	OK n=1 cells=5301 r=1.74e-2/b=208/s=208/tv=5.0e-1/h=7.7e-11
+head.ct.1e-9.gen.81	91	0.718	OK n=1 cells=26959 r=8.33e-3/b=325/s=325/tv=2.5e-2/h=1.0e-10
+head.ct.1e-9.gen.81	92	2.121	OK n=1 cells=146191 r=3.28e-3/b=486/s=486/tv=4.6e-2/h=6.7e-11
+head.ct.1e-9.gen.81	93	1.116	OK n=2 cells=32281 r=1.16e-2/b=391/s=391/tv=2.7e-1/h=8.8e-11 r=2.32e-2/b=217/s=217/tv=1.5e-1/h=8.5e-11
+head.ct.1e-9.gen.81	94	1.303	OK n=3 cells=29749 r=7.17e-3/b=170/s=170/tv=9.6e-2/h=3.2e-11 r=7.17e-3/b=213/s=213/tv=7.8e-2/h=5.4e-11 r=2.87e-2/b=272/s=272/tv=4.5e-1/h=5.8e-11
+head.ct.1e-9.gen.81	95	0.793	OK n=2 cells=17605 r=7.85e-3/b=163/s=163/tv=5.1e-1/h=6.6e-11 r=7.85e-3/b=252/s=252/tv=3.8e-1/h=8.7e-11
+head.ct.1e-9.gen.81	96	1.263	OK n=2 cells=29261 r=1.39e-2/b=352/s=352/tv=1.8e-1/h=5.7e-11 r=1.39e-2/b=264/s=264/tv=1.7e-1/h=7.0e-11
+head.ct.1e-9.gen.81	97	1.296	OK n=1 cells=44157 r=7.27e-3/b=423/s=423/tv=7.1e-2/h=7.2e-11
+head.ct.1e-9.gen.81	98	0.502	OK n=1 cells=20791 r=6.74e-3/b=211/s=211/tv=4.2e-1/h=7.4e-11
+head.ct.1e-9.gen.81	99	0.539	OK n=1 cells=23795 r=4.93e-3/b=285/s=285/tv=1.2e-1/h=5.7e-11
+head.ct.1e-9.gen.81	100	1.162	OK n=2 cells=33495 r=1.15e-2/b=455/s=455/tv=9.5e-2/h=1.0e-10 r=1.15e-2/b=182/s=182/tv=6.1e-2/h=6.8e-11
+head.ct.1e-9.gen.81	101	0.665	OK n=2 cells=13179 r=1.27e-2/b=179/s=179/tv=4.4e-1/h=7.1e-11 r=2.54e-2/b=257/s=257/tv=2.1e-1/h=7.8e-11
+head.ct.1e-9.gen.81	102	0.336	OK n=1 cells=6627 r=2.72e-2/b=210/s=210/tv=3.9e-1/h=7.9e-11
+head.ct.1e-9.gen.81	103	0.355	OK n=2 cells=6991 r=1.79e-2/b=125/s=125/tv=4.6e-2/h=6.6e-11 r=1.79e-2/b=119/s=119/tv=3.9e-1/h=5.9e-11
+head.ct.1e-9.gen.81	104	0.280	OK n=1 cells=5957 r=2.13e-2/b=191/s=191/tv=4.1e-1/h=1.1e-10
+head.ct.1e-9.gen.81	105	1.793	OK n=1 cells=76303 r=6.92e-3/b=449/s=449/tv=5.1e-2/h=1.0e-10
+head.ct.1e-9.gen.81	106	1.073	OK n=1 cells=22083 r=1.25e-2/b=409/s=409/tv=2.5e-1/h=8.9e-11
+head.ct.1e-9.gen.81	107	0.559	OK n=1 cells=8857 r=8.40e-3/b=213/s=213/tv=1.7e-2/h=6.5e-11
+head.ct.1e-9.gen.81	108	0.275	OK n=1 cells=8717 r=1.46e-2/b=128/s=128/tv=1.8e-1/h=3.7e-11
+head.ct.1e-9.gen.81	109	0.390	OK n=1 cells=12111 r=6.44e-3/b=227/s=227/tv=1.2e-1/h=6.1e-11
+head.ct.1e-9.gen.81	110	0.389	OK n=1 cells=11949 r=7.53e-3/b=215/s=215/tv=2.5e-2/h=5.3e-11
+head.ct.1e-9.gen.81	111	0.375	OK n=2 cells=7099 r=1.42e-2/b=136/s=136/tv=1.2e-1/h=6.4e-11 r=1.42e-2/b=143/s=143/tv=6.4e-2/h=5.0e-11
+head.ct.1e-9.gen.81	112	0.201	OK n=1 cells=3485 r=1.19e-2/b=143/s=143/tv=3.0e-2/h=6.4e-11
+head.ct.1e-9.gen.81	113	1.139	OK n=2 cells=75207 r=3.31e-3/b=382/s=382/tv=1.0e-1/h=8.6e-11 r=1.33e-2/b=124/s=124/tv=2.6e-1/h=6.6e-11
+head.ct.1e-9.gen.81	114	0.478	OK n=1 cells=14679 r=8.95e-3/b=292/s=292/tv=1.5e-1/h=6.7e-11
+head.ct.1e-9.gen.81	115	0.375	OK n=2 cells=10029 r=1.17e-2/b=128/s=128/tv=4.5e-1/h=6.4e-11 r=1.17e-2/b=126/s=126/tv=5.7e-1/h=5.7e-11
+head.ct.1e-9.gen.81	116	0.796	OK n=2 cells=19935 r=1.84e-2/b=224/s=224/tv=2.0e-1/h=8.2e-11 r=1.84e-2/b=215/s=215/tv=2.7e-1/h=7.0e-11
+head.ct.1e-9.gen.81	117	1.624	OK n=1 cells=117405 r=3.22e-3/b=498/s=498/tv=1.3e-2/h=8.4e-11
+head.ct.1e-9.gen.81	118	0.425	OK n=1 cells=11867 r=6.75e-3/b=215/s=215/tv=1.1e-1/h=7.4e-11
+head.ct.1e-9.gen.81	119	0.536	OK n=1 cells=9135 r=1.05e-2/b=250/s=250/tv=2.3e-1/h=7.7e-11
+head.ct.1e-9.gen.81	120	0.951	OK n=1 cells=24765 r=8.47e-3/b=349/s=349/tv=9.0e-2/h=1.1e-10
+head.ct.1e-9.near.1	1	4.354	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.1	2	3.348	OK n=4 cells=30483 r=6.80e-3/b=288/s=288/tv=1.3e-1/h=9.9e-11 r=1.36e-2/b=285/s=285/tv=7.2e-2/h=1.2e-10 r=2.72e-2/b=146/s=146/tv=1.8e-1/h=3.5e-11 r=2.72e-2/b=142/s=142/tv=1.2e-1/h=3.6e-11
+head.ct.1e-9.near.1	3	2.925	OK n=2 cells=51139 r=3.85e-3/b=187/s=187/tv=1.9e-2/h=5.9e-11 r=7.70e-3/b=164/s=164/tv=1.8e-2/h=5.1e-11
+head.ct.1e-9.near.1	4	8.545	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.1	5	3.264	OK n=2 cells=81481 r=2.28e-3/b=247/s=247/tv=2.1e-2/h=1.0e-10 r=2.28e-3/b=294/s=294/tv=1.1e-2/h=7.8e-11
+head.ct.1e-9.near.1	6	3.897	OK n=2 cells=106703 r=1.65e-3/b=265/s=265/tv=3.9e-2/h=2.4e-10 r=6.59e-3/b=213/s=213/tv=5.2e-3/h=5.6e-11
+head.ct.1e-9.near.1	7	6.227	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.1	8	4.271	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.1	9	0.342	OK n=0 cells=13451 
+head.ct.1e-9.near.1	10	0.993	OK n=1 cells=11035 r=1.03e-2/b=232/s=232/tv=3.2e-1/h=7.1e-11
+head.ct.1e-9.near.1	11	0.780	OK n=1 cells=23461 r=1.65e-3/b=120/s=120/tv=7.9e-2/h=5.8e-11
+head.ct.1e-9.near.1	12	6.526	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.1	13	5.165	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.1	14	2.037	OK n=2 cells=44645 r=5.20e-3/b=142/s=142/tv=6.5e-2/h=5.1e-11 r=1.04e-2/b=318/s=318/tv=2.1e-1/h=5.5e-11
+head.ct.1e-9.near.1	15	1.703	OK n=1 cells=41317 r=2.70e-3/b=359/s=359/tv=1.1e-1/h=9.2e-11
+head.ct.1e-9.near.1	16	1.809	OK n=2 cells=42279 r=7.47e-3/b=253/s=253/tv=7.2e-2/h=5.3e-11 r=7.47e-3/b=232/s=232/tv=9.5e-3/h=5.7e-11
+head.ct.1e-9.near.1	17	4.077	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.1	18	2.713	OK n=2 cells=106133 r=2.36e-3/b=238/s=238/tv=6.0e-2/h=9.2e-11 r=2.36e-3/b=460/s=460/tv=5.1e-2/h=7.3e-11
+head.ct.1e-9.near.1	19	2.167	OK n=2 cells=93805 r=8.16e-4/b=259/s=259/tv=3.0e-2/h=1.0e-10 r=1.63e-3/b=255/s=255/tv=1.5e-2/h=9.2e-11
+head.ct.1e-9.near.1	20	1.294	OK n=2 cells=37789 r=7.19e-3/b=231/s=231/tv=1.4e-1/h=6.4e-11 r=7.19e-3/b=204/s=204/tv=4.9e-2/h=5.4e-11
+head.ct.1e-9.near.1	21	2.371	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.1	22	3.995	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.1	23	3.571	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.1	24	3.965	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.1	25	3.880	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.1	26	0.078	OK n=0 cells=3249 
+head.ct.1e-9.near.1	27	3.279	OK n=2 cells=165897 r=3.63e-3/b=225/s=225/tv=2.8e-2/h=5.4e-11 r=3.63e-3/b=271/s=271/tv=3.2e-2/h=6.0e-11
+head.ct.1e-9.near.1	28	1.377	OK n=2 cells=68903 r=2.48e-3/b=337/s=337/tv=2.3e-3/h=9.2e-11 r=9.94e-3/b=102/s=102/tv=2.3e-1/h=6.1e-11
+head.ct.1e-9.near.1	29	3.532	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.1	30	0.760	OK n=1 cells=15977 r=9.35e-3/b=323/s=323/tv=6.0e-2/h=1.1e-10
+head.ct.1e-9.near.1	31	4.492	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.1	32	1.789	OK n=2 cells=68425 r=8.36e-3/b=143/s=143/tv=6.2e-2/h=5.9e-11 r=8.36e-3/b=144/s=144/tv=6.2e-2/h=2.9e-11
+head.ct.1e-9.near.1	33	2.280	OK n=2 cells=108831 r=2.27e-3/b=216/s=216/tv=3.2e-2/h=9.4e-11 r=2.27e-3/b=261/s=261/tv=3.4e-2/h=6.7e-11
+head.ct.1e-9.near.1	34	0.395	OK n=1 cells=11495 r=4.68e-3/b=140/s=140/tv=2.6e-2/h=3.8e-11
+head.ct.1e-9.near.1	35	0.276	OK n=0 cells=20837 
+head.ct.1e-9.near.1	36	3.678	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.1	37	2.729	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.1	38	2.074	OK n=1 cells=83015 r=3.40e-3/b=453/s=452/tv=3.1e-3/h=6.4e-11
+head.ct.1e-9.near.1	39	2.599	OK n=1 cells=129179 r=2.33e-3/b=421/s=421/tv=2.2e-2/h=7.2e-11
+head.ct.1e-9.near.1	40	0.589	OK n=1 cells=28517 r=2.89e-3/b=124/s=124/tv=5.5e-2/h=4.9e-11
+head.ct.1e-9.near.41	41	8.315	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.41	42	1.536	OK n=2 cells=25389 r=7.00e-3/b=265/s=265/tv=1.0e-2/h=8.6e-11 r=1.40e-2/b=132/s=132/tv=2.8e-1/h=7.5e-11
+head.ct.1e-9.near.41	43	5.688	OK n=1 cells=123345 r=1.60e-3/b=705/s=705/tv=3.3e-3/h=7.1e-11
+head.ct.1e-9.near.41	44	2.058	OK n=1 cells=79649 r=3.09e-3/b=127/s=127/tv=4.9e-2/h=1.6e-11
+head.ct.1e-9.near.41	45	0.144	OK n=0 cells=4427 
+head.ct.1e-9.near.41	46	0.181	OK n=0 cells=6415 
+head.ct.1e-9.near.41	47	5.761	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.41	48	4.748	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.41	49	7.108	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.41	50	0.920	OK n=0 cells=39681 
+head.ct.1e-9.near.41	51	5.873	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.41	52	6.278	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.41	53	5.609	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.41	54	6.261	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.41	55	3.959	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.41	56	4.260	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.41	57	0.425	OK n=1 cells=19017 r=5.17e-3/b=94/s=94/tv=5.3e-2/h=4.6e-11
+head.ct.1e-9.near.41	58	2.388	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.41	59	2.161	OK n=2 cells=102993 r=3.22e-3/b=270/s=270/tv=5.3e-2/h=1.0e-10 r=3.22e-3/b=204/s=204/tv=7.7e-2/h=7.5e-11
+head.ct.1e-9.near.41	60	0.612	OK n=1 cells=35959 r=4.94e-3/b=158/s=158/tv=2.3e-2/h=1.9e-11
+head.ct.1e-9.near.41	61	2.522	OK n=2 cells=105901 r=3.21e-3/b=264/s=264/tv=1.3e-2/h=9.1e-11 r=3.21e-3/b=267/s=267/tv=1.4e-2/h=9.6e-11
+head.ct.1e-9.near.41	62	3.723	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.41	63	0.883	OK n=2 cells=18473 r=7.47e-3/b=163/s=163/tv=1.2e-1/h=5.6e-11 r=7.47e-3/b=143/s=143/tv=3.8e-2/h=7.2e-11
+head.ct.1e-9.near.41	64	3.150	OK n=2 cells=185661 r=1.55e-3/b=270/s=270/tv=3.3e-2/h=1.2e-10 r=1.55e-3/b=264/s=264/tv=3.3e-2/h=5.8e-11
+head.ct.1e-9.near.41	65	2.546	OK n=1 cells=141921 r=1.60e-3/b=471/s=447/tv=3.5e-3/h=1.0e-10
+head.ct.1e-9.near.41	66	0.056	OK n=0 cells=2965 
+head.ct.1e-9.near.41	67	0.864	OK n=1 cells=51639 r=1.45e-3/b=107/s=107/tv=9.7e-2/h=2.7e-11
+head.ct.1e-9.near.41	68	2.240	OK n=1 cells=112281 r=3.21e-3/b=421/s=421/tv=4.6e-2/h=8.1e-11
+head.ct.1e-9.near.41	69	1.950	OK n=1 cells=88137 r=2.72e-3/b=405/s=405/tv=1.7e-2/h=9.2e-11
+head.ct.1e-9.near.41	70	0.132	OK n=0 cells=5943 
+head.ct.1e-9.near.41	71	2.419	OK n=1 cells=116099 r=3.39e-3/b=503/s=503/tv=1.4e-2/h=9.2e-11
+head.ct.1e-9.near.41	72	2.421	OK n=3 cells=111369 r=1.51e-3/b=222/s=222/tv=9.2e-2/h=7.4e-11 r=3.03e-3/b=176/s=176/tv=1.6e-1/h=5.8e-11 r=6.06e-3/b=144/s=144/tv=2.8e-1/h=7.1e-11
+head.ct.1e-9.near.41	73	1.508	OK n=3 cells=45627 r=2.85e-3/b=227/s=227/tv=5.8e-2/h=4.3e-11 r=1.14e-2/b=176/s=176/tv=1.7e-1/h=6.3e-11 r=2.28e-2/b=105/s=105/tv=1.7e-1/h=5.6e-11
+head.ct.1e-9.near.41	74	3.807	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.41	75	4.901	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.41	76	3.192	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.41	77	0.109	OK n=0 cells=5689 
+head.ct.1e-9.near.41	78	3.843	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.41	79	0.025	OK n=0 cells=1771 
+head.ct.1e-9.near.41	80	3.016	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.81	81	0.462	OK n=1 cells=17907 r=2.54e-3/b=136/s=136/tv=1.2e-1/h=2.6e-11
+head.ct.1e-9.near.81	82	0.204	OK n=0 cells=14053 
+head.ct.1e-9.near.81	83	0.797	OK n=1 cells=43523 r=3.24e-3/b=170/s=170/tv=3.3e-3/h=1.2e-11
+head.ct.1e-9.near.81	84	3.591	OK n=2 cells=184631 r=2.78e-3/b=284/s=284/tv=9.4e-3/h=6.5e-11 r=2.78e-3/b=255/s=255/tv=3.7e-2/h=6.4e-11
+head.ct.1e-9.near.81	85	4.210	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.81	86	5.000	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.81	87	0.511	OK n=1 cells=22507 r=3.23e-3/b=144/s=144/tv=2.0e-3/h=1.8e-11
+head.ct.1e-9.near.81	88	3.861	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.81	89	0.514	OK n=1 cells=14997 r=5.11e-3/b=193/s=193/tv=1.6e-1/h=3.6e-11
+head.ct.1e-9.near.81	90	3.702	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.81	91	0.975	OK n=1 cells=62295 r=2.08e-3/b=109/s=109/tv=6.0e-2/h=1.3e-11
+head.ct.1e-9.near.81	92	4.421	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.81	93	4.211	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.81	94	0.803	OK n=2 cells=12529 r=1.43e-2/b=184/s=184/tv=5.7e-2/h=6.2e-11 r=1.43e-2/b=191/s=191/tv=1.0e-1/h=1.1e-10
+head.ct.1e-9.near.81	95	2.517	OK n=1 cells=134767 r=1.96e-3/b=496/s=496/tv=2.8e-2/h=1.1e-10
+head.ct.1e-9.near.81	96	2.512	OK n=1 cells=180453 r=1.74e-3/b=172/s=172/tv=4.7e-2/h=1.1e-11
+head.ct.1e-9.near.81	97	1.290	OK n=2 cells=55267 r=3.63e-3/b=222/s=222/tv=1.4e-1/h=8.6e-11 r=3.63e-3/b=197/s=197/tv=1.1e-1/h=4.6e-11
+head.ct.1e-9.near.81	98	3.702	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.81	99	4.271	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.81	100	4.247	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.81	101	2.704	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.81	102	4.797	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.81	103	2.601	OK n=2 cells=120171 r=2.24e-3/b=234/s=234/tv=5.1e-3/h=9.3e-11 r=2.24e-3/b=259/s=259/tv=2.6e-3/h=8.7e-11
+head.ct.1e-9.near.81	104	1.543	OK n=1 cells=57445 r=5.32e-3/b=411/s=411/tv=3.1e-2/h=1.1e-10
+head.ct.1e-9.near.81	105	2.280	OK n=2 cells=45023 r=1.38e-2/b=436/s=436/tv=4.0e-4/h=7.4e-11 r=1.38e-2/b=385/s=385/tv=2.4e-1/h=5.9e-11
+head.ct.1e-9.near.81	106	1.256	OK n=2 cells=30039 r=6.23e-3/b=248/s=248/tv=1.8e-1/h=5.8e-11 r=1.25e-2/b=215/s=215/tv=3.6e-2/h=7.8e-11
+head.ct.1e-9.near.81	107	1.199	OK n=2 cells=40737 r=2.10e-3/b=162/s=162/tv=6.6e-2/h=5.4e-11 r=2.10e-3/b=160/s=160/tv=1.1e-1/h=4.8e-11
+head.ct.1e-9.near.81	108	3.944	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.81	109	1.752	OK n=2 cells=65331 r=1.61e-3/b=298/s=298/tv=6.9e-2/h=8.8e-11 r=6.44e-3/b=144/s=144/tv=2.3e-2/h=7.4e-11
+head.ct.1e-9.near.81	110	1.645	OK n=3 cells=45909 r=3.77e-3/b=125/s=125/tv=1.1e-2/h=2.3e-11 r=7.53e-3/b=199/s=199/tv=1.7e-2/h=8.6e-11 r=7.53e-3/b=209/s=209/tv=5.9e-2/h=9.5e-11
+head.ct.1e-9.near.81	111	4.013	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.81	112	0.993	OK n=1 cells=58677 r=7.41e-4/b=156/s=156/tv=7.7e-2/h=1.6e-11
+head.ct.1e-9.near.81	113	3.639	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.81	114	4.202	ERR CellBudget { budget: 200000 }
+head.ct.1e-9.near.81	115	0.154	OK n=0 cells=9121 
+head.ct.1e-9.near.81	116	1.381	OK n=1 cells=46421 r=4.59e-3/b=403/s=403/tv=2.9e-2/h=1.0e-10
+head.ct.1e-9.near.81	117	0.980	OK n=1 cells=25821 r=6.44e-3/b=381/s=381/tv=1.3e-1/h=1.1e-10
+head.ct.1e-9.near.81	118	0.818	OK n=1 cells=22405 r=3.38e-3/b=260/s=260/tv=2.1e-1/h=6.7e-11
+head.ct.1e-9.near.81	119	0.792	OK n=2 cells=15097 r=5.23e-3/b=106/s=106/tv=6.1e-2/h=6.3e-11 r=1.05e-2/b=175/s=175/tv=2.8e-1/h=7.5e-11
+head.ct.1e-9.near.81	120	3.008	OK n=1 cells=141025 r=2.12e-3/b=481/s=481/tv=6.4e-2/h=9.5e-11
+head.kt.1e-9.gen.1	1	0.811	OK n=3 cells=26629 r=1.22e-2/b=159/s=159/tv=1.6e-1/h=5.0e-11 r=1.22e-2/b=164/s=164/tv=2.4e-1/h=5.8e-10 r=1.22e-2/b=175/s=175/tv=5.8e-2/h=4.9e-11
+head.kt.1e-9.gen.1	2	0.757	OK n=1 cells=38125 r=6.80e-3/b=425/s=425/tv=1.1e-1/h=6.6e-11
+head.kt.1e-9.gen.1	3	0.262	OK n=1 cells=8925 r=7.70e-3/b=136/s=136/tv=1.0e-1/h=6.5e-11
+head.kt.1e-9.gen.1	4	0.563	OK n=1 cells=16869 r=1.99e-2/b=277/s=277/tv=3.0e-2/h=8.5e-11
+head.kt.1e-9.gen.1	5	0.474	OK n=2 cells=13295 r=9.12e-3/b=159/s=159/tv=4.4e-2/h=7.1e-11 r=9.12e-3/b=133/s=133/tv=2.0e-1/h=5.9e-11
+head.kt.1e-9.gen.1	6	1.819	OK n=3 cells=107057 r=1.65e-3/b=139/s=139/tv=8.2e-2/h=5.6e-11 r=3.29e-3/b=178/s=174/tv=1.2e-4/h=1.0e-10 r=3.29e-3/b=175/s=175/tv=1.8e-1/h=6.5e-11
+head.kt.1e-9.gen.1	7	0.469	OK n=1 cells=39899 r=1.55e-3/b=115/s=115/tv=5.6e-2/h=1.4e-11
+head.kt.1e-9.gen.1	8	0.961	OK n=2 cells=18483 r=2.03e-2/b=261/s=261/tv=3.5e-1/h=8.5e-11 r=2.03e-2/b=134/s=134/tv=3.6e-1/h=5.7e-11
+head.kt.1e-9.gen.1	9	0.615	OK n=1 cells=10727 r=2.11e-2/b=222/s=222/tv=2.0e-1/h=1.1e-10
+head.kt.1e-9.gen.1	10	1.429	OK n=2 cells=49693 r=1.03e-2/b=218/s=218/tv=2.0e-1/h=5.2e-11 r=1.03e-2/b=206/s=206/tv=6.1e-2/h=9.7e-11
+head.kt.1e-9.gen.1	11	0.424	OK n=1 cells=14257 r=3.30e-3/b=174/s=174/tv=2.1e-1/h=1.0e-10
+head.kt.1e-9.gen.1	12	1.423	OK n=3 cells=63113 r=7.90e-3/b=209/s=209/tv=5.2e-3/h=2.2e-11 r=7.90e-3/b=201/s=201/tv=2.3e-1/h=5.0e-11 r=7.90e-3/b=211/s=211/tv=2.4e-1/h=7.0e-11
+head.kt.1e-9.gen.1	13	0.632	OK n=1 cells=13279 r=2.53e-2/b=299/s=299/tv=9.2e-2/h=7.3e-11
+head.kt.1e-9.gen.1	14	0.736	OK n=2 cells=16379 r=2.08e-2/b=268/s=268/tv=4.4e-1/h=6.9e-11 r=2.08e-2/b=187/s=187/tv=3.0e-1/h=7.1e-11
+head.kt.1e-9.gen.1	15	1.179	OK n=3 cells=48317 r=2.70e-3/b=326/s=326/tv=8.7e-2/h=6.8e-11 r=5.40e-3/b=156/s=156/tv=3.4e-1/h=6.2e-11 r=1.08e-2/b=122/s=122/tv=6.1e-2/h=7.6e-11
+head.kt.1e-9.gen.1	16	1.019	OK n=3 cells=46717 r=9.34e-4/b=90/s=90/tv=1.1e-1/h=7.6e-11 r=7.47e-3/b=169/s=165/tv=3.5e-2/h=5.8e-11 r=2.99e-2/b=99/s=99/tv=6.8e-1/h=6.2e-11
+head.kt.1e-9.gen.1	17	0.409	OK n=2 cells=9049 r=1.78e-2/b=118/s=118/tv=1.3e-1/h=5.7e-11 r=1.78e-2/b=128/s=128/tv=1.0e-1/h=6.4e-11
+head.kt.1e-9.gen.1	18	1.193	OK n=3 cells=33273 r=9.44e-3/b=189/s=189/tv=4.1e-2/h=8.6e-11 r=9.44e-3/b=248/s=248/tv=3.7e-1/h=8.6e-11 r=1.89e-2/b=148/s=148/tv=2.7e-1/h=6.0e-11
+head.kt.1e-9.gen.1	19	0.265	OK n=2 cells=4021 r=1.31e-2/b=64/s=64/tv=1.6e-1/h=1.8e-11 r=1.31e-2/b=64/s=64/tv=2.0e-1/h=1.8e-11
+head.kt.1e-9.gen.1	20	0.454	OK n=1 cells=12025 r=1.44e-2/b=198/s=198/tv=2.8e-1/h=7.3e-11
+head.kt.1e-9.gen.1	21	0.449	OK n=1 cells=15343 r=1.48e-2/b=257/s=257/tv=5.3e-1/h=8.4e-11
+head.kt.1e-9.gen.1	22	0.462	OK n=2 cells=8133 r=2.20e-2/b=144/s=144/tv=4.0e-1/h=5.6e-11 r=4.40e-2/b=125/s=125/tv=1.9e-2/h=6.3e-11
+head.kt.1e-9.gen.1	23	2.663	ERR CellBudget { budget: 200000 }
+head.kt.1e-9.gen.1	24	1.488	OK n=1 cells=77989 r=3.87e-3/b=447/s=447/tv=1.8e-2/h=6.9e-11
+head.kt.1e-9.gen.1	25	0.320	OK n=1 cells=8625 r=2.40e-2/b=201/s=201/tv=5.8e-2/h=6.6e-11
+head.kt.1e-9.gen.1	26	0.963	OK n=2 cells=38569 r=4.61e-3/b=260/s=260/tv=4.6e-2/h=5.9e-11 r=4.61e-3/b=161/s=161/tv=2.0e-2/h=4.5e-11
+head.kt.1e-9.gen.1	27	0.906	OK n=2 cells=39051 r=1.81e-3/b=147/s=147/tv=3.4e-1/h=8.3e-11 r=3.63e-3/b=253/s=253/tv=1.1e-1/h=6.0e-11
+head.kt.1e-9.gen.1	28	2.170	OK n=2 cells=137155 r=2.48e-3/b=266/s=266/tv=2.8e-2/h=8.2e-11 r=4.97e-3/b=279/s=279/tv=8.8e-3/h=1.0e-10
+head.kt.1e-9.gen.1	29	0.460	OK n=1 cells=12361 r=7.68e-3/b=177/s=177/tv=1.5e-1/h=5.4e-11
+head.kt.1e-9.gen.1	30	0.823	OK n=1 cells=23447 r=9.35e-3/b=341/s=341/tv=1.6e-1/h=7.0e-11
+head.kt.1e-9.gen.1	31	1.041	OK n=3 cells=17705 r=2.96e-2/b=294/s=294/tv=2.8e-1/h=9.3e-11 r=2.96e-2/b=119/s=119/tv=4.8e-1/h=6.3e-11 r=2.96e-2/b=118/s=118/tv=5.2e-1/h=4.9e-11
+head.kt.1e-9.gen.1	32	1.054	OK n=1 cells=46793 r=4.18e-3/b=382/s=382/tv=7.7e-2/h=8.3e-11
+head.kt.1e-9.gen.1	33	0.385	OK n=1 cells=7147 r=1.81e-2/b=211/s=211/tv=2.9e-1/h=9.8e-11
+head.kt.1e-9.gen.1	34	0.277	OK n=1 cells=8199 r=9.36e-3/b=128/s=128/tv=3.6e-1/h=2.6e-11
+head.kt.1e-9.gen.1	35	0.553	OK n=1 cells=17857 r=1.53e-2/b=255/s=255/tv=3.6e-1/h=7.6e-11
+head.kt.1e-9.gen.1	36	0.864	OK n=1 cells=19565 r=1.27e-2/b=343/s=343/tv=2.9e-1/h=1.0e-10
+head.kt.1e-9.gen.1	37	0.617	OK n=2 cells=9221 r=1.80e-2/b=109/s=109/tv=2.4e-1/h=6.6e-11 r=1.80e-2/b=122/s=122/tv=3.0e-1/h=6.6e-11
+head.kt.1e-9.gen.1	38	0.988	OK n=3 cells=13929 r=1.36e-2/b=153/s=153/tv=6.0e-2/h=6.0e-11 r=2.72e-2/b=126/s=126/tv=5.8e-1/h=3.1e-11 r=2.72e-2/b=134/s=134/tv=1.6e-1/h=4.5e-11
+head.kt.1e-9.gen.1	39	0.336	OK n=1 cells=8221 r=9.33e-3/b=143/s=143/tv=2.3e-1/h=6.8e-11
+head.kt.1e-9.gen.1	40	0.533	OK n=2 cells=12459 r=1.16e-2/b=120/s=120/tv=4.1e-1/h=5.7e-11 r=1.16e-2/b=153/s=153/tv=7.9e-2/h=5.6e-11
+head.kt.1e-9.gen.121	121	0.347	OK n=1 cells=6219 r=2.35e-2/b=178/s=178/tv=1.3e-1/h=7.3e-11
+head.kt.1e-9.gen.121	122	0.250	OK n=1 cells=7217 r=1.18e-2/b=145/s=145/tv=2.4e-1/h=5.3e-11
+head.kt.1e-9.gen.121	123	0.373	OK n=2 cells=7823 r=2.47e-2/b=82/s=82/tv=6.4e-1/h=5.7e-11 r=2.47e-2/b=137/s=137/tv=2.8e-1/h=6.1e-11
+head.kt.1e-9.gen.121	124	0.323	OK n=1 cells=12007 r=6.80e-3/b=192/s=192/tv=2.5e-1/h=1.1e-10
+head.kt.1e-9.gen.121	125	0.643	OK n=2 cells=24011 r=6.81e-3/b=162/s=162/tv=1.1e-1/h=4.7e-11 r=6.81e-3/b=188/s=188/tv=8.6e-2/h=9.1e-11
+head.kt.1e-9.gen.121	126	0.283	OK n=2 cells=6641 r=1.23e-2/b=103/s=103/tv=2.4e-1/h=6.1e-11 r=2.46e-2/b=71/s=71/tv=1.2e-2/h=5.6e-11
+head.kt.1e-9.gen.121	127	0.661	OK n=1 cells=22243 r=8.87e-3/b=248/s=248/tv=1.0e-1/h=8.3e-11
+head.kt.1e-9.gen.121	128	0.540	OK n=2 cells=15325 r=9.35e-3/b=107/s=107/tv=2.6e-1/h=5.9e-11 r=9.35e-3/b=154/s=154/tv=8.2e-2/h=6.1e-11
+head.kt.1e-9.gen.121	129	0.561	OK n=1 cells=8821 r=2.60e-2/b=249/s=249/tv=1.4e-1/h=6.6e-11
+head.kt.1e-9.gen.121	130	0.856	OK n=3 cells=24223 r=6.67e-3/b=271/s=271/tv=3.0e-1/h=7.5e-11 r=1.33e-2/b=66/s=66/tv=6.0e-1/h=5.0e-11 r=1.33e-2/b=77/s=77/tv=6.7e-1/h=6.0e-11
+head.kt.1e-9.gen.121	131	0.432	OK n=1 cells=19127 r=3.54e-3/b=210/s=210/tv=1.7e-1/h=1.0e-10
+head.kt.1e-9.gen.121	132	1.431	OK n=3 cells=53955 r=2.82e-3/b=130/s=130/tv=1.7e-1/h=7.7e-11 r=5.63e-3/b=381/s=381/tv=6.0e-2/h=8.9e-11 r=2.25e-2/b=171/s=171/tv=5.0e-2/h=9.4e-11
+head.kt.1e-9.gen.121	133	0.603	OK n=2 cells=18967 r=7.78e-3/b=149/s=149/tv=7.9e-2/h=5.5e-11 r=7.78e-3/b=145/s=145/tv=1.1e-1/h=8.4e-11
+head.kt.1e-9.gen.121	134	1.358	OK n=2 cells=82331 r=3.29e-3/b=293/s=293/tv=7.8e-2/h=8.4e-11 r=3.29e-3/b=313/s=313/tv=9.8e-2/h=9.0e-11
+head.kt.1e-9.gen.121	135	1.358	OK n=3 cells=51299 r=3.39e-3/b=199/s=199/tv=5.2e-2/h=3.8e-11 r=6.78e-3/b=155/s=155/tv=1.2e-1/h=6.8e-11 r=6.78e-3/b=82/s=82/tv=3.7e-1/h=7.6e-11
+head.kt.1e-9.gen.121	136	0.733	OK n=2 cells=26939 r=6.52e-3/b=190/s=190/tv=2.0e-1/h=6.7e-11 r=1.30e-2/b=187/s=187/tv=7.3e-2/h=6.1e-11
+head.kt.1e-9.gen.121	137	0.608	OK n=2 cells=20197 r=5.71e-3/b=182/s=182/tv=2.1e-1/h=9.5e-11 r=1.14e-2/b=143/s=143/tv=1.9e-1/h=7.3e-11
+head.kt.1e-9.gen.121	138	0.863	OK n=2 cells=22499 r=1.50e-2/b=211/s=211/tv=1.4e-1/h=8.2e-11 r=3.01e-2/b=258/s=258/tv=1.4e-1/h=6.5e-11
+head.kt.1e-9.gen.121	139	0.561	OK n=1 cells=16071 r=1.09e-2/b=314/s=314/tv=4.8e-2/h=6.8e-11
+head.kt.1e-9.gen.121	140	0.481	OK n=2 cells=10519 r=2.07e-2/b=158/s=158/tv=1.5e-1/h=7.2e-11 r=2.07e-2/b=107/s=107/tv=1.9e-1/h=5.7e-11
+head.kt.1e-9.gen.121	141	0.768	OK n=3 cells=19825 r=1.46e-2/b=236/s=236/tv=2.6e-1/h=6.3e-11 r=2.91e-2/b=135/s=135/tv=5.7e-1/h=7.8e-11 r=2.91e-2/b=107/s=107/tv=5.7e-1/h=6.6e-11
+head.kt.1e-9.gen.121	142	0.754	OK n=3 cells=20531 r=9.55e-3/b=165/s=165/tv=2.8e-1/h=8.5e-11 r=9.55e-3/b=132/s=132/tv=1.7e-1/h=5.6e-11 r=1.91e-2/b=138/s=138/tv=7.0e-2/h=6.5e-11
+head.kt.1e-9.gen.121	143	0.851	OK n=4 cells=18517 r=8.91e-3/b=104/s=104/tv=4.2e-1/h=7.5e-11 r=8.91e-3/b=124/s=124/tv=1.7e-1/h=7.1e-11 r=1.78e-2/b=104/s=104/tv=8.3e-2/h=7.3e-11 r=1.78e-2/b=125/s=125/tv=4.8e-3/h=6.6e-11
+head.kt.1e-9.gen.121	144	0.579	OK n=1 cells=22135 r=7.24e-3/b=261/s=261/tv=4.8e-2/h=9.1e-11
+head.kt.1e-9.gen.121	145	1.045	OK n=2 cells=30775 r=1.26e-2/b=189/s=189/tv=2.2e-1/h=7.1e-11 r=1.26e-2/b=327/s=327/tv=2.5e-1/h=7.5e-11
+head.kt.1e-9.gen.121	146	0.571	OK n=1 cells=11985 r=1.89e-2/b=262/s=262/tv=1.9e-1/h=9.8e-11
+head.kt.1e-9.gen.121	147	0.388	OK n=1 cells=9469 r=1.14e-2/b=194/s=194/tv=2.7e-1/h=7.3e-11
+head.kt.1e-9.gen.121	148	0.679	OK n=2 cells=19867 r=1.02e-2/b=159/s=159/tv=2.5e-1/h=5.8e-11 r=2.05e-2/b=165/s=165/tv=2.8e-1/h=5.1e-11
+head.kt.1e-9.gen.121	149	0.759	OK n=3 cells=24411 r=6.65e-3/b=203/s=203/tv=8.5e-2/h=3.6e-11 r=1.33e-2/b=126/s=126/tv=1.1e-1/h=7.3e-11 r=2.66e-2/b=100/s=100/tv=1.5e-1/h=6.2e-11
+head.kt.1e-9.gen.121	150	0.441	OK n=2 cells=11607 r=1.22e-2/b=118/s=118/tv=4.3e-1/h=6.5e-11 r=1.22e-2/b=146/s=146/tv=2.8e-1/h=5.6e-11
+head.kt.1e-9.gen.121	151	0.300	OK n=1 cells=11687 r=6.73e-3/b=185/s=185/tv=1.0e-1/h=6.2e-11
+head.kt.1e-9.gen.121	152	0.363	OK n=1 cells=7613 r=2.79e-2/b=233/s=233/tv=9.9e-2/h=7.5e-11
+head.kt.1e-9.gen.121	153	2.723	OK n=3 cells=154945 r=2.33e-3/b=328/s=328/tv=2.5e-2/h=8.9e-11 r=4.66e-3/b=309/s=309/tv=1.7e-3/h=6.9e-11 r=1.87e-2/b=220/s=220/tv=4.2e-1/h=7.6e-11
+head.kt.1e-9.gen.121	154	0.352	OK n=1 cells=10875 r=1.35e-2/b=194/s=194/tv=3.1e-1/h=6.1e-11
+head.kt.1e-9.gen.121	155	0.273	OK n=1 cells=7385 r=1.78e-2/b=162/s=162/tv=2.3e-1/h=8.4e-11
+head.kt.1e-9.gen.121	156	0.763	OK n=2 cells=30519 r=6.49e-3/b=205/s=205/tv=1.4e-1/h=9.0e-11 r=1.30e-2/b=168/s=168/tv=2.2e-2/h=5.0e-11
+head.kt.1e-9.gen.121	157	0.278	OK n=2 cells=5909 r=2.03e-2/b=93/s=93/tv=5.7e-1/h=6.0e-11 r=2.03e-2/b=87/s=87/tv=5.2e-1/h=6.6e-11
+head.kt.1e-9.gen.121	158	0.386	OK n=1 cells=13215 r=1.34e-2/b=222/s=222/tv=1.9e-1/h=9.7e-11
+head.kt.1e-9.gen.121	159	0.462	OK n=1 cells=15229 r=8.35e-3/b=245/s=245/tv=1.6e-1/h=6.6e-11
+head.kt.1e-9.gen.121	160	0.488	OK n=2 cells=13599 r=6.36e-3/b=162/s=162/tv=2.4e-1/h=5.7e-11 r=1.27e-2/b=150/s=150/tv=2.8e-1/h=5.7e-11
+head.kt.1e-9.gen.41	41	0.483	OK n=2 cells=10725 r=1.64e-2/b=145/s=145/tv=3.3e-1/h=6.8e-11 r=1.64e-2/b=119/s=119/tv=3.2e-1/h=6.9e-11
+head.kt.1e-9.gen.41	42	0.603	OK n=2 cells=19323 r=7.00e-3/b=141/s=141/tv=3.0e-1/h=5.8e-11 r=1.40e-2/b=201/s=201/tv=2.7e-1/h=7.0e-11
+head.kt.1e-9.gen.41	43	0.269	OK n=1 cells=8619 r=6.41e-3/b=135/s=135/tv=2.3e-1/h=6.7e-11
+head.kt.1e-9.gen.41	44	0.780	OK n=1 cells=27961 r=6.18e-3/b=359/s=359/tv=2.5e-1/h=6.6e-11
+head.kt.1e-9.gen.41	45	0.312	OK n=1 cells=6711 r=2.14e-2/b=168/s=168/tv=1.3e-1/h=6.3e-11
+head.kt.1e-9.gen.41	46	0.424	OK n=1 cells=15837 r=5.83e-3/b=195/s=195/tv=1.6e-3/h=8.3e-11
+head.kt.1e-9.gen.41	47	0.617	OK n=1 cells=18589 r=1.46e-2/b=365/s=365/tv=3.0e-1/h=1.1e-10
+head.kt.1e-9.gen.41	48	0.267	OK n=1 cells=8705 r=1.53e-2/b=199/s=199/tv=1.1e-1/h=5.4e-11
+head.kt.1e-9.gen.41	49	0.814	OK n=3 cells=17493 r=1.33e-2/b=110/s=110/tv=3.8e-1/h=6.6e-11 r=1.33e-2/b=117/s=117/tv=3.6e-1/h=5.9e-11 r=1.33e-2/b=224/s=224/tv=5.7e-1/h=7.2e-11
+head.kt.1e-9.gen.41	50	0.447	OK n=2 cells=9601 r=2.54e-2/b=142/s=142/tv=4.0e-1/h=6.0e-11 r=2.54e-2/b=112/s=112/tv=5.4e-1/h=6.1e-11
+head.kt.1e-9.gen.41	51	0.269	OK n=1 cells=10989 r=6.23e-3/b=191/s=191/tv=3.6e-1/h=8.9e-11
+head.kt.1e-9.gen.41	52	0.227	OK n=2 cells=5753 r=1.14e-2/b=64/s=64/tv=5.5e-1/h=4.5e-11 r=1.14e-2/b=64/s=64/tv=4.6e-1/h=3.8e-11
+head.kt.1e-9.gen.41	53	0.386	OK n=1 cells=11017 r=1.42e-2/b=252/s=252/tv=2.6e-2/h=1.1e-10
+head.kt.1e-9.gen.41	54	0.856	OK n=1 cells=52059 r=2.00e-3/b=300/s=300/tv=7.2e-2/h=7.5e-11
+head.kt.1e-9.gen.41	55	2.461	OK n=1 cells=137361 r=2.51e-3/b=606/s=606/tv=1.6e-2/h=7.4e-11
+head.kt.1e-9.gen.41	56	0.512	OK n=2 cells=12065 r=1.66e-2/b=145/s=145/tv=1.6e-1/h=6.8e-11 r=1.66e-2/b=121/s=121/tv=2.2e-1/h=6.8e-11
+head.kt.1e-9.gen.41	57	0.712	OK n=3 cells=12771 r=2.07e-2/b=106/s=106/tv=4.9e-1/h=7.4e-11 r=2.07e-2/b=167/s=167/tv=1.3e-1/h=6.2e-11 r=4.14e-2/b=97/s=97/tv=1.6e-1/h=5.5e-11
+head.kt.1e-9.gen.41	58	0.698	OK n=1 cells=21291 r=1.23e-2/b=325/s=325/tv=1.6e-1/h=6.5e-11
+head.kt.1e-9.gen.41	59	0.937	OK n=3 cells=32617 r=6.43e-3/b=141/s=141/tv=2.5e-1/h=6.5e-11 r=6.43e-3/b=194/s=194/tv=3.1e-1/h=5.7e-11 r=2.57e-2/b=125/s=125/tv=4.6e-1/h=6.8e-11
+head.kt.1e-9.gen.41	60	2.984	OK n=2 cells=187295 r=3.09e-4/b=346/s=346/tv=5.9e-2/h=9.8e-11 r=3.09e-4/b=335/s=335/tv=1.1e-1/h=1.0e-10
+head.kt.1e-9.gen.41	61	1.455	OK n=3 cells=55545 r=3.21e-3/b=212/s=212/tv=6.7e-1/h=7.5e-11 r=3.21e-3/b=286/s=286/tv=6.0e-1/h=9.8e-11 r=2.57e-2/b=120/s=120/tv=2.6e-1/h=6.1e-11
+head.kt.1e-9.gen.41	62	0.608	OK n=1 cells=19021 r=1.27e-2/b=290/s=290/tv=3.4e-1/h=1.2e-10
+head.kt.1e-9.gen.41	63	0.884	OK n=2 cells=22801 r=7.47e-3/b=117/s=117/tv=2.8e-1/h=5.9e-11 r=7.47e-3/b=233/s=233/tv=1.6e-2/h=7.8e-11
+head.kt.1e-9.gen.41	64	0.373	OK n=1 cells=9423 r=1.24e-2/b=183/s=183/tv=5.2e-1/h=6.2e-11
+head.kt.1e-9.gen.41	65	4.028	ERR CellBudget { budget: 200000 }
+head.kt.1e-9.gen.41	66	1.133	OK n=1 cells=41405 r=6.28e-3/b=461/s=461/tv=8.0e-2/h=8.7e-11
+head.kt.1e-9.gen.41	67	0.551	OK n=2 cells=11013 r=1.16e-2/b=131/s=131/tv=2.8e-1/h=5.4e-11 r=1.16e-2/b=145/s=145/tv=8.7e-2/h=7.2e-11
+head.kt.1e-9.gen.41	68	0.439	OK n=2 cells=9151 r=1.28e-2/b=118/s=118/tv=4.6e-1/h=6.4e-11 r=2.57e-2/b=97/s=97/tv=1.1e-1/h=6.3e-11
+head.kt.1e-9.gen.41	69	1.060	OK n=3 cells=48487 r=2.72e-3/b=107/s=107/tv=3.8e-1/h=6.3e-11 r=2.72e-3/b=161/s=161/tv=6.4e-2/h=5.3e-11 r=1.09e-2/b=165/s=165/tv=1.7e-1/h=6.8e-11
+head.kt.1e-9.gen.41	70	0.387	OK n=2 cells=8975 r=1.10e-2/b=84/s=84/tv=4.2e-1/h=6.3e-11 r=1.10e-2/b=107/s=107/tv=2.0e-1/h=6.3e-11
+head.kt.1e-9.gen.41	71	2.556	OK n=1 cells=156117 r=3.39e-3/b=553/s=553/tv=2.9e-2/h=4.4e-11
+head.kt.1e-9.gen.41	72	2.265	OK n=2 cells=157013 r=1.51e-3/b=351/s=351/tv=6.2e-2/h=8.7e-11 r=1.51e-3/b=270/s=270/tv=1.8e-2/h=9.8e-11
+head.kt.1e-9.gen.41	73	0.487	OK n=2 cells=10531 r=1.14e-2/b=118/s=118/tv=4.8e-1/h=6.8e-11 r=1.14e-2/b=143/s=143/tv=3.2e-1/h=7.1e-11
+head.kt.1e-9.gen.41	74	0.944	OK n=2 cells=40201 r=6.27e-3/b=199/s=199/tv=1.1e-1/h=2.4e-11 r=2.51e-2/b=243/s=243/tv=3.8e-1/h=6.3e-11
+head.kt.1e-9.gen.41	75	0.538	OK n=1 cells=13637 r=1.76e-2/b=263/s=263/tv=1.3e-2/h=7.0e-11
+head.kt.1e-9.gen.41	76	0.682	OK n=3 cells=12801 r=2.95e-2/b=93/s=93/tv=7.2e-1/h=6.2e-11 r=2.95e-2/b=213/s=213/tv=2.0e-1/h=6.6e-11 r=2.95e-2/b=122/s=122/tv=2.8e-1/h=7.0e-11
+head.kt.1e-9.gen.41	77	0.790	OK n=1 cells=40247 r=4.00e-3/b=410/s=410/tv=2.0e-2/h=9.4e-11
+head.kt.1e-9.gen.41	78	2.010	OK n=1 cells=134159 r=1.91e-3/b=441/s=438/tv=2.3e-3/h=7.0e-11
+head.kt.1e-9.gen.41	79	0.337	OK n=1 cells=9343 r=7.96e-3/b=195/s=195/tv=1.3e-1/h=6.0e-11
+head.kt.1e-9.gen.41	80	1.488	OK n=2 cells=70013 r=2.76e-3/b=424/s=424/tv=6.4e-2/h=6.7e-11 r=2.21e-2/b=128/s=128/tv=6.8e-2/h=5.6e-11
+head.kt.1e-9.gen.81	81	0.543	OK n=1 cells=30767 r=2.54e-3/b=212/s=212/tv=1.7e-1/h=5.5e-11
+head.kt.1e-9.gen.81	82	0.418	OK n=2 cells=8239 r=2.40e-2/b=133/s=133/tv=6.1e-1/h=6.3e-11 r=4.79e-2/b=132/s=132/tv=3.1e-3/h=5.5e-11
+head.kt.1e-9.gen.81	83	0.528	OK n=1 cells=14605 r=1.30e-2/b=274/s=267/tv=1.2e-2/h=5.7e-11
+head.kt.1e-9.gen.81	84	0.679	OK n=1 cells=21747 r=1.11e-2/b=318/s=318/tv=1.8e-1/h=7.9e-11
+head.kt.1e-9.gen.81	85	0.505	OK n=1 cells=22713 r=2.82e-3/b=235/s=235/tv=2.3e-1/h=1.3e-10
+head.kt.1e-9.gen.81	86	0.403	OK n=1 cells=8917 r=2.03e-2/b=203/s=203/tv=3.4e-1/h=7.2e-11
+head.kt.1e-9.gen.81	87	0.449	OK n=1 cells=15763 r=6.47e-3/b=265/s=265/tv=1.5e-1/h=8.0e-11
+head.kt.1e-9.gen.81	88	0.917	OK n=2 cells=27071 r=1.18e-2/b=308/s=308/tv=2.3e-1/h=8.6e-11 r=2.37e-2/b=184/s=184/tv=3.1e-1/h=5.7e-11
+head.kt.1e-9.gen.81	89	0.241	OK n=1 cells=7309 r=5.11e-3/b=147/s=147/tv=4.1e-1/h=7.8e-11
+head.kt.1e-9.gen.81	90	0.580	OK n=2 cells=11949 r=1.74e-2/b=164/s=164/tv=8.4e-2/h=1.1e-10 r=3.49e-2/b=180/s=180/tv=1.2e-1/h=1.4e-10
+head.kt.1e-9.gen.81	91	0.927	OK n=2 cells=51519 r=8.33e-3/b=126/s=126/tv=5.0e-2/h=4.1e-11 r=8.33e-3/b=141/s=141/tv=6.8e-2/h=7.6e-11
+head.kt.1e-9.gen.81	92	2.407	ERR CellBudget { budget: 200000 }
+head.kt.1e-9.gen.81	93	0.601	OK n=1 cells=10817 r=2.32e-2/b=360/s=360/tv=1.7e-1/h=9.5e-11
+head.kt.1e-9.gen.81	94	0.986	OK n=3 cells=25107 r=1.43e-2/b=160/s=160/tv=3.4e-1/h=6.4e-11 r=1.43e-2/b=133/s=133/tv=5.3e-1/h=6.6e-11 r=2.87e-2/b=274/s=274/tv=7.8e-3/h=7.0e-11
+head.kt.1e-9.gen.81	95	1.048	OK n=3 cells=24701 r=1.57e-2/b=168/s=168/tv=4.4e-1/h=6.2e-11 r=1.57e-2/b=312/s=312/tv=4.9e-1/h=6.1e-11 r=3.14e-2/b=147/s=147/tv=3.2e-1/h=4.8e-11
+head.kt.1e-9.gen.81	96	0.711	OK n=2 cells=24103 r=1.39e-2/b=188/s=188/tv=8.8e-2/h=5.0e-11 r=1.39e-2/b=198/s=198/tv=5.5e-2/h=8.1e-11
+head.kt.1e-9.gen.81	97	0.621	OK n=2 cells=18477 r=1.45e-2/b=112/s=112/tv=6.4e-1/h=5.4e-11 r=1.45e-2/b=210/s=210/tv=3.4e-1/h=7.9e-11
+head.kt.1e-9.gen.81	98	0.708	OK n=3 cells=24153 r=6.74e-3/b=138/s=138/tv=2.7e-1/h=7.5e-11 r=6.74e-3/b=158/s=158/tv=2.4e-1/h=5.9e-11 r=1.35e-2/b=129/s=129/tv=1.3e-1/h=6.9e-11
+head.kt.1e-9.gen.81	99	0.656	OK n=1 cells=14297 r=9.86e-3/b=261/s=261/tv=1.1e-2/h=8.8e-11
+head.kt.1e-9.gen.81	100	0.703	OK n=1 cells=16467 r=1.15e-2/b=246/s=246/tv=2.6e-1/h=6.5e-11
+head.kt.1e-9.gen.81	101	1.119	OK n=1 cells=24819 r=1.27e-2/b=394/s=394/tv=4.2e-1/h=8.8e-11
+head.kt.1e-9.gen.81	102	1.447	OK n=2 cells=36183 r=1.36e-2/b=264/s=264/tv=5.0e-1/h=8.3e-11 r=1.36e-2/b=319/s=319/tv=4.4e-1/h=1.0e-10
+head.kt.1e-9.gen.81	103	0.821	OK n=2 cells=25071 r=8.94e-3/b=134/s=134/tv=2.1e-1/h=6.7e-11 r=8.94e-3/b=305/s=305/tv=4.2e-2/h=8.2e-11
+head.kt.1e-9.gen.81	104	0.671	OK n=2 cells=18809 r=1.06e-2/b=195/s=195/tv=2.3e-1/h=7.2e-11 r=2.13e-2/b=189/s=189/tv=4.6e-1/h=8.1e-11
+head.kt.1e-9.gen.81	105	3.031	ERR CellBudget { budget: 200000 }
+head.kt.1e-9.gen.81	106	0.534	OK n=1 cells=18763 r=1.25e-2/b=229/s=229/tv=1.8e-1/h=7.9e-11
+head.kt.1e-9.gen.81	107	1.488	OK n=2 cells=87937 r=1.05e-3/b=260/s=260/tv=4.9e-2/h=8.3e-11 r=2.10e-3/b=391/s=391/tv=2.1e-2/h=8.5e-11
+head.kt.1e-9.gen.81	108	0.583	OK n=2 cells=15195 r=1.46e-2/b=200/s=200/tv=3.9e-1/h=1.0e-10 r=2.93e-2/b=129/s=129/tv=5.0e-1/h=5.5e-11
+head.kt.1e-9.gen.81	109	0.413	OK n=1 cells=13889 r=6.44e-3/b=224/s=224/tv=9.9e-2/h=6.7e-11
+head.kt.1e-9.gen.81	110	0.272	OK n=1 cells=12865 r=7.53e-3/b=203/s=203/tv=6.8e-2/h=6.2e-11
+head.kt.1e-9.gen.81	111	0.524	OK n=2 cells=15779 r=7.09e-3/b=144/s=144/tv=3.9e-1/h=7.0e-11 r=1.42e-2/b=171/s=171/tv=1.8e-1/h=5.2e-11
+head.kt.1e-9.gen.81	112	0.270	OK n=4 cells=11849 r=1.19e-2/b=64/s=64/tv=5.0e-1/h=4.2e-11 r=1.19e-2/b=64/s=64/tv=6.3e-1/h=3.5e-11 r=1.19e-2/b=68/s=68/tv=4.8e-1/h=5.8e-11 r=1.19e-2/b=78/s=78/tv=3.5e-1/h=6.6e-11
+head.kt.1e-9.gen.81	113	1.604	OK n=2 cells=94225 r=3.31e-3/b=412/s=412/tv=1.2e-1/h=8.4e-11 r=1.33e-2/b=175/s=175/tv=5.5e-1/h=8.9e-11
+head.kt.1e-9.gen.81	114	0.424	OK n=2 cells=13019 r=4.47e-3/b=158/s=158/tv=6.8e-2/h=6.5e-11 r=8.95e-3/b=79/s=79/tv=9.2e-2/h=5.8e-11
+head.kt.1e-9.gen.81	115	0.499	OK n=2 cells=12713 r=1.17e-2/b=125/s=125/tv=4.3e-1/h=6.3e-11 r=1.17e-2/b=147/s=147/tv=2.4e-1/h=7.9e-11
+head.kt.1e-9.gen.81	116	1.181	OK n=1 cells=79701 r=2.30e-3/b=339/s=339/tv=1.3e-2/h=1.3e-10
+head.kt.1e-9.gen.81	117	1.536	OK n=1 cells=108603 r=3.22e-3/b=470/s=470/tv=3.9e-2/h=9.5e-11
+head.kt.1e-9.gen.81	118	1.147	OK n=2 cells=48013 r=3.38e-3/b=222/s=217/tv=1.7e-4/h=8.2e-11 r=3.38e-3/b=170/s=167/tv=6.4e-3/h=5.4e-11
+head.kt.1e-9.gen.81	119	1.723	OK n=1 cells=145115 r=1.31e-3/b=444/s=444/tv=4.6e-2/h=9.0e-11
+head.kt.1e-9.gen.81	120	0.836	OK n=1 cells=26997 r=8.47e-3/b=381/s=381/tv=5.5e-2/h=1.2e-10
+head.kt.1e-9.near.1	1	2.980	OK n=1 cells=153411 r=3.05e-3/b=167/s=167/tv=7.5e-3/h=1.1e-11
+head.kt.1e-9.near.1	2	2.078	OK n=4 cells=33179 r=8.50e-4/b=64/s=64/tv=4.8e-1/h=2.9e-11 r=6.80e-3/b=260/s=260/tv=1.1e-1/h=6.6e-11 r=6.80e-3/b=260/s=260/tv=5.1e-2/h=1.0e-10 r=2.72e-2/b=127/s=127/tv=2.4e-1/h=4.0e-11
+head.kt.1e-9.near.1	3	0.962	OK n=1 cells=24123 r=7.70e-3/b=272/s=272/tv=2.5e-2/h=9.5e-11
+head.kt.1e-9.near.1	4	4.654	ERR CellBudget { budget: 200000 }
+head.kt.1e-9.near.1	5	3.452	OK n=1 cells=114771 r=2.28e-3/b=633/s=633/tv=1.1e-2/h=9.1e-11
+head.kt.1e-9.near.1	6	2.732	OK n=2 cells=118943 r=1.65e-3/b=280/s=280/tv=4.9e-2/h=6.9e-11 r=3.29e-3/b=262/s=262/tv=6.7e-2/h=9.7e-11
+head.kt.1e-9.near.1	7	2.866	ERR CellBudget { budget: 200000 }
+head.kt.1e-9.near.1	8	2.390	ERR CellBudget { budget: 200000 }
+head.kt.1e-9.near.1	9	0.212	OK n=0 cells=15253 
+head.kt.1e-9.near.1	10	0.726	OK n=2 cells=15951 r=1.03e-2/b=123/s=123/tv=1.5e-1/h=6.3e-11 r=2.06e-2/b=130/s=130/tv=5.3e-2/h=4.9e-11
+head.kt.1e-9.near.1	11	0.679	OK n=1 cells=48143 r=1.65e-3/b=144/s=144/tv=4.3e-2/h=2.4e-11
+head.kt.1e-9.near.1	12	4.833	ERR CellBudget { budget: 200000 }
+head.kt.1e-9.near.1	13	2.198	OK n=1 cells=122687 r=3.16e-3/b=318/s=318/tv=7.1e-2/h=2.3e-11
+head.kt.1e-9.near.1	14	2.419	OK n=2 cells=97939 r=5.20e-3/b=179/s=179/tv=4.9e-2/h=6.3e-11 r=5.20e-3/b=236/s=236/tv=4.1e-2/h=1.1e-10
+head.kt.1e-9.near.1	15	2.058	OK n=2 cells=60319 r=2.70e-3/b=380/s=380/tv=1.2e-1/h=9.4e-11 r=1.08e-2/b=243/s=243/tv=1.3e-1/h=8.4e-11
+head.kt.1e-9.near.1	16	1.831	OK n=2 cells=88647 r=3.74e-3/b=316/s=316/tv=1.4e-1/h=9.6e-11 r=3.74e-3/b=315/s=315/tv=1.3e-1/h=7.0e-11
+head.kt.1e-9.near.1	17	3.021	ERR CellBudget { budget: 200000 }
+head.kt.1e-9.near.1	18	4.511	ERR CellBudget { budget: 200000 }
+head.kt.1e-9.near.1	19	1.184	OK n=2 cells=25449 r=3.26e-3/b=220/s=220/tv=2.5e-2/h=9.3e-11 r=3.26e-3/b=234/s=234/tv=4.9e-2/h=9.3e-10
+head.kt.1e-9.near.1	20	0.789	OK n=1 cells=17579 r=1.44e-2/b=244/s=244/tv=1.7e-3/h=7.5e-11
+head.kt.1e-9.near.1	21	4.216	ERR CellBudget { budget: 200000 }
+head.kt.1e-9.near.1	22	5.266	ERR CellBudget { budget: 200000 }
+head.kt.1e-9.near.1	23	3.527	ERR CellBudget { budget: 200000 }
+head.kt.1e-9.near.1	24	0.253	OK n=0 cells=18813 
+head.kt.1e-9.near.1	25	4.457	ERR CellBudget { budget: 200000 }
+head.kt.1e-9.near.26	26	0.114	OK n=0 cells=4595 
+head.kt.1e-9.near.26	27	3.021	OK n=2 cells=137827 r=3.63e-3/b=262/s=262/tv=3.4e-2/h=1.1e-10 r=3.63e-3/b=276/s=276/tv=4.4e-2/h=7.7e-11
+head.kt.1e-9.near.26	28	3.005	OK n=3 cells=121103 r=2.48e-3/b=260/s=260/tv=4.6e-2/h=8.7e-11 r=4.97e-3/b=228/s=228/tv=9.2e-3/h=4.5e-11 r=9.94e-3/b=133/s=133/tv=3.2e-1/h=6.5e-11
+head.kt.1e-9.near.26	29	4.218	ERR CellBudget { budget: 200000 }
+head.kt.1e-9.near.26	30	0.887	OK n=1 cells=19455 r=9.35e-3/b=281/s=281/tv=1.3e-1/h=8.6e-11
+head.kt.1e-9.near.26	31	6.641	ERR CellBudget { budget: 200000 }
+head.kt.1e-9.near.26	32	2.561	OK n=1 cells=174019 r=2.09e-3/b=270/s=270/tv=3.9e-2/h=1.3e-11
+head.kt.1e-9.near.26	33	2.403	OK n=2 cells=115607 r=2.27e-3/b=240/s=240/tv=1.4e-2/h=1.0e-10 r=2.27e-3/b=282/s=282/tv=3.1e-2/h=8.6e-11
+head.kt.1e-9.near.26	34	0.648	OK n=1 cells=29927 r=4.68e-3/b=143/s=143/tv=7.3e-2/h=4.3e-11
+head.kt.1e-9.near.26	35	0.302	OK n=0 cells=21791 
+head.kt.1e-9.near.26	36	4.424	ERR CellBudget { budget: 200000 }
+head.kt.1e-9.near.26	37	2.691	ERR CellBudget { budget: 200000 }
+head.kt.1e-9.near.26	38	2.818	OK n=1 cells=142835 r=1.70e-3/b=426/s=426/tv=6.2e-2/h=7.8e-11
+head.kt.1e-9.near.26	39	2.979	OK n=1 cells=138903 r=2.33e-3/b=446/s=446/tv=2.2e-2/h=9.5e-11
+head.kt.1e-9.near.26	40	1.287	OK n=1 cells=73255 r=1.45e-3/b=170/s=170/tv=7.5e-2/h=2.5e-11
+head.kt.1e-9.near.26	41	0.513	OK n=0 cells=31783 
+head.kt.1e-9.near.26	42	4.660	ERR CellBudget { budget: 200000 }
+head.kt.1e-9.near.26	43	2.097	OK n=1 cells=146875 r=1.60e-3/b=401/s=401/tv=2.1e-3/h=9.8e-11
+head.kt.1e-9.near.26	44	2.444	OK n=2 cells=143113 r=3.09e-3/b=140/s=140/tv=4.2e-2/h=1.3e-11 r=1.24e-2/b=274/s=274/tv=8.8e-2/h=7.2e-11
+head.kt.1e-9.near.26	45	0.090	OK n=0 cells=4659 
+head.kt.1e-9.near.26	46	0.158	OK n=0 cells=10929 
+head.kt.1e-9.near.26	47	5.186	ERR CellBudget { budget: 200000 }
+head.kt.1e-9.near.26	48	2.648	ERR CellBudget { budget: 200000 }
+head.kt.1e-9.near.26	49	6.475	ERR CellBudget { budget: 200000 }
+head.kt.1e-9.near.26	50	1.374	OK n=1 cells=68557 r=1.27e-2/b=233/s=233/tv=1.2e-1/h=6.6e-11
+head.kt.1e-9.near.51	51	3.987	ERR CellBudget { budget: 200000 }
+head.kt.1e-9.near.51	52	3.251	ERR CellBudget { budget: 200000 }
+head.kt.1e-9.near.51	53	2.828	ERR CellBudget { budget: 200000 }
+head.kt.1e-9.near.51	54	3.589	ERR CellBudget { budget: 200000 }
+head.kt.1e-9.near.51	55	2.634	ERR CellBudget { budget: 200000 }
+head.kt.1e-9.near.51	56	2.617	ERR CellBudget { budget: 200000 }
+head.kt.1e-9.near.51	57	1.143	OK n=2 cells=51797 r=5.17e-3/b=154/s=154/tv=5.2e-2/h=3.0e-11 r=1.03e-2/b=349/s=349/tv=1.6e-1/h=9.2e-11
+head.kt.1e-9.near.51	58	1.904	ERR CellBudget { budget: 200000 }
+head.kt.1e-9.near.51	59	2.733	ERR CellBudget { budget: 200000 }
+head.kt.1e-9.near.51	60	0.583	OK n=1 cells=50423 r=2.47e-3/b=138/s=138/tv=5.6e-2/h=3.6e-11
+head.kt.1e-9.near.51	61	2.014	OK n=2 cells=191895 r=1.61e-3/b=257/s=257/tv=5.1e-2/h=7.9e-11 r=1.61e-3/b=273/s=273/tv=5.0e-2/h=9.2e-11
+head.kt.1e-9.near.51	62	1.962	ERR CellBudget { budget: 200000 }
+head.kt.1e-9.near.51	63	0.331	OK n=1 cells=35611 r=3.74e-3/b=245/s=245/tv=5.4e-2/h=9.7e-11
+head.kt.1e-9.near.51	64	1.538	ERR CellBudget { budget: 200000 }
+head.kt.1e-9.near.51	65	1.124	ERR CellBudget { budget: 200000 }
+head.kt.1e-9.near.51	66	0.173	OK n=2 cells=8427 r=2.51e-2/b=98/s=98/tv=2.3e-1/h=6.4e-11 r=2.51e-2/b=96/s=96/tv=3.0e-1/h=6.3e-11
+head.kt.1e-9.near.51	67	0.442	OK n=1 cells=46815 r=5.81e-3/b=387/s=387/tv=4.3e-2/h=8.9e-11
+head.kt.1e-9.near.51	68	0.516	OK n=1 cells=64579 r=3.21e-3/b=391/s=391/tv=4.0e-3/h=5.4e-11
+head.kt.1e-9.near.51	69	0.957	OK n=2 cells=105671 r=2.72e-3/b=299/s=299/tv=5.8e-2/h=8.8e-11 r=5.45e-3/b=261/s=261/tv=3.9e-2/h=8.1e-11
+head.kt.1e-9.near.51	70	0.052	OK n=0 cells=6923 
+head.kt.1e-9.near.51	71	0.962	OK n=1 cells=127865 r=3.39e-3/b=420/s=420/tv=6.6e-2/h=8.4e-11
+head.kt.1e-9.near.51	72	0.541	OK n=2 cells=55411 r=3.03e-3/b=348/s=348/tv=6.2e-3/h=1.0e-10 r=6.06e-3/b=160/s=160/tv=1.8e-1/h=7.2e-11
+head.kt.1e-9.near.51	73	0.906	OK n=1 cells=138939 r=1.43e-3/b=325/s=325/tv=4.2e-2/h=9.2e-11
+head.kt.1e-9.near.51	74	0.987	ERR CellBudget { budget: 200000 }
+head.kt.1e-9.near.51	75	0.051	OK n=0 cells=6825 
+head.st.1e-9.gen.1	1	0.077	OK n=1 cells=2799 r=1.22e-2/b=102/s=102/tv=2.6e-1/h=1.8e-11
+head.st.1e-9.gen.1	2	0.285	OK n=1 cells=10235 r=1.36e-2/b=231/s=231/tv=1.3e-1/h=7.0e-11
+head.st.1e-9.gen.1	3	0.151	OK n=1 cells=4573 r=7.70e-3/b=105/s=105/tv=2.1e-1/h=2.6e-11
+head.st.1e-9.gen.1	4	0.193	OK n=1 cells=2567 r=3.98e-2/b=144/s=144/tv=1.4e-1/h=6.5e-11
+head.st.1e-9.gen.1	5	0.209	OK n=1 cells=3299 r=1.82e-2/b=155/s=155/tv=9.0e-3/h=6.2e-11
+head.st.1e-9.gen.1	6	0.322	OK n=2 cells=7291 r=1.32e-2/b=104/s=104/tv=2.2e-1/h=7.1e-11 r=2.64e-2/b=104/s=104/tv=1.7e-1/h=6.6e-11
+head.st.1e-9.gen.1	7	0.288	OK n=1 cells=16289 r=3.10e-3/b=110/s=110/tv=1.4e-2/h=9.7e-12
+head.st.1e-9.gen.1	8	0.186	OK n=1 cells=3545 r=2.03e-2/b=141/s=141/tv=3.7e-1/h=5.4e-11
+head.st.1e-9.gen.1	9	0.173	OK n=1 cells=2717 r=2.11e-2/b=119/s=119/tv=2.8e-1/h=3.7e-11
+head.st.1e-9.gen.1	10	0.115	OK n=1 cells=1389 r=2.06e-2/b=92/s=92/tv=1.8e-1/h=4.3e-11
+head.st.1e-9.gen.1	11	0.128	OK n=1 cells=3109 r=6.61e-3/b=105/s=105/tv=3.3e-1/h=6.9e-11
+head.st.1e-9.gen.1	12	0.432	OK n=1 cells=22247 r=7.90e-3/b=187/s=187/tv=2.0e-1/h=5.7e-11
+head.st.1e-9.gen.1	13	0.163	OK n=1 cells=1133 r=5.06e-2/b=128/s=128/tv=2.5e-2/h=7.9e-12
+head.st.1e-9.gen.1	14	0.077	OK n=1 cells=3987 r=2.08e-2/b=144/s=144/tv=4.2e-1/h=7.2e-11
+head.st.1e-9.gen.1	15	0.553	OK n=2 cells=34655 r=2.70e-3/b=232/s=232/tv=7.6e-2/h=5.6e-11 r=5.40e-3/b=230/s=230/tv=4.7e-2/h=6.7e-11
+head.st.1e-9.gen.1	16	0.464	OK n=2 cells=33137 r=7.47e-3/b=151/s=151/tv=1.7e-1/h=5.5e-11 r=1.49e-2/b=152/s=152/tv=2.0e-1/h=5.6e-11
+head.st.1e-9.gen.1	17	0.350	OK n=2 cells=18777 r=4.44e-3/b=140/s=140/tv=1.6e-1/h=5.3e-11 r=8.88e-3/b=134/s=134/tv=2.0e-2/h=5.1e-11
+head.st.1e-9.gen.1	18	0.184	OK n=1 cells=4281 r=1.89e-2/b=169/s=169/tv=2.4e-2/h=6.9e-11
+head.st.1e-9.gen.1	19	0.206	OK n=1 cells=7445 r=6.53e-3/b=192/s=192/tv=1.6e-2/h=7.0e-11
+head.st.1e-9.gen.1	20	0.162	OK n=1 cells=3405 r=2.88e-2/b=161/s=161/tv=1.7e-1/h=6.6e-11
+head.st.1e-9.gen.1	21	0.139	OK n=1 cells=2147 r=2.97e-2/b=128/s=128/tv=4.9e-1/h=2.8e-11
+head.st.1e-9.gen.1	22	0.350	OK n=1 cells=8649 r=2.20e-2/b=259/s=259/tv=3.9e-1/h=6.4e-11
+head.st.1e-9.gen.1	23	0.602	OK n=1 cells=86067 r=9.52e-4/b=148/s=148/tv=6.5e-3/h=1.1e-11
+head.st.1e-9.gen.1	24	0.113	OK n=1 cells=3043 r=1.55e-2/b=116/s=116/tv=2.8e-1/h=6.0e-11
+head.st.1e-9.gen.1	25	0.171	OK n=1 cells=3839 r=2.40e-2/b=169/s=169/tv=2.9e-1/h=6.3e-11
+head.st.1e-9.gen.1	26	0.195	OK n=2 cells=7375 r=9.22e-3/b=67/s=67/tv=4.7e-1/h=5.5e-11 r=9.22e-3/b=67/s=67/tv=4.8e-1/h=5.5e-11
+head.st.1e-9.gen.1	27	0.139	OK n=1 cells=5255 r=1.45e-2/b=133/s=133/tv=6.0e-2/h=5.3e-11
+head.st.1e-9.gen.1	28	0.136	OK n=1 cells=13239 r=2.48e-3/b=89/s=89/tv=4.2e-2/h=1.0e-11
+head.st.1e-9.gen.1	29	0.088	OK n=1 cells=2319 r=7.68e-3/b=80/s=80/tv=9.8e-2/h=2.1e-11
+head.st.1e-9.gen.1	30	0.285	OK n=1 cells=8351 r=1.87e-2/b=232/s=232/tv=2.1e-2/h=6.7e-11
+head.st.1e-9.gen.1	31	0.213	OK n=1 cells=5353 r=2.96e-2/b=199/s=199/tv=4.2e-2/h=6.8e-11
+head.st.1e-9.gen.1	32	0.413	OK n=2 cells=22085 r=8.36e-3/b=110/s=110/tv=1.8e-1/h=5.6e-11 r=1.67e-2/b=128/s=128/tv=7.3e-2/h=2.0e-11
+head.st.1e-9.gen.1	33	0.171	OK n=1 cells=4007 r=1.81e-2/b=162/s=162/tv=2.7e-1/h=5.7e-11
+head.st.1e-9.gen.1	34	0.071	OK n=1 cells=1819 r=9.36e-3/b=76/s=76/tv=3.5e-1/h=2.8e-11
+head.st.1e-9.gen.1	35	0.121	OK n=1 cells=2235 r=3.05e-2/b=134/s=134/tv=7.3e-1/h=4.1e-11
+head.st.1e-9.gen.1	36	0.225	OK n=1 cells=7867 r=1.27e-2/b=198/s=198/tv=5.8e-2/h=4.2e-11
+head.st.1e-9.gen.1	37	0.157	OK n=1 cells=4729 r=1.80e-2/b=141/s=141/tv=5.4e-1/h=6.2e-11
+head.st.1e-9.gen.1	38	0.244	OK n=2 cells=9121 r=1.36e-2/b=91/s=91/tv=3.6e-1/h=6.7e-11 r=1.36e-2/b=91/s=91/tv=3.6e-1/h=6.8e-11
+head.st.1e-9.gen.1	39	0.173	OK n=1 cells=5117 r=1.87e-2/b=156/s=156/tv=1.7e-1/h=5.6e-11
+head.st.1e-9.gen.1	40	0.137	OK n=1 cells=3425 r=1.16e-2/b=151/s=151/tv=4.1e-1/h=6.2e-11
+head.st.1e-9.gen.121	121	0.142	OK n=1 cells=2853 r=2.35e-2/b=150/s=150/tv=1.5e-1/h=6.5e-11
+head.st.1e-9.gen.121	122	0.127	OK n=1 cells=2211 r=2.36e-2/b=120/s=120/tv=1.2e-1/h=4.6e-11
+head.st.1e-9.gen.121	123	0.265	OK n=1 cells=11331 r=1.23e-2/b=225/s=225/tv=2.7e-1/h=6.7e-11
+head.st.1e-9.gen.121	124	0.134	OK n=1 cells=3419 r=1.36e-2/b=128/s=128/tv=2.8e-1/h=5.5e-11
+head.st.1e-9.gen.121	125	0.312	OK n=2 cells=17407 r=6.81e-3/b=131/s=131/tv=8.9e-2/h=6.6e-11 r=6.81e-3/b=131/s=131/tv=1.0e-1/h=6.2e-11
+head.st.1e-9.gen.121	126	0.188	OK n=2 cells=5033 r=1.23e-2/b=81/s=81/tv=2.5e-1/h=6.0e-11 r=1.23e-2/b=79/s=79/tv=2.3e-1/h=6.6e-11
+head.st.1e-9.gen.121	127	0.263	OK n=2 cells=12561 r=8.87e-3/b=85/s=85/tv=7.5e-2/h=6.5e-11 r=8.87e-3/b=88/s=88/tv=1.3e-1/h=5.7e-11
+head.st.1e-9.gen.121	128	0.176	OK n=1 cells=5747 r=9.35e-3/b=162/s=162/tv=7.6e-2/h=6.3e-11
+head.st.1e-9.gen.121	129	0.270	OK n=1 cells=6647 r=2.60e-2/b=233/s=233/tv=2.9e-1/h=6.5e-11
+head.st.1e-9.gen.121	130	0.135	OK n=1 cells=2457 r=1.33e-2/b=143/s=143/tv=6.0e-1/h=5.5e-11
+head.st.1e-9.gen.121	131	0.244	OK n=1 cells=8339 r=7.08e-3/b=170/s=170/tv=2.0e-1/h=8.3e-11
+head.st.1e-9.gen.121	132	0.328	OK n=1 cells=15255 r=1.13e-2/b=258/s=258/tv=2.9e-2/h=6.2e-11
+head.st.1e-9.gen.121	133	0.394	OK n=1 cells=18157 r=7.78e-3/b=275/s=275/tv=3.3e-2/h=5.9e-11
+head.st.1e-9.gen.121	134	0.198	OK n=1 cells=6087 r=1.31e-2/b=175/s=175/tv=1.2e-1/h=6.8e-11
+head.st.1e-9.gen.121	135	0.183	OK n=1 cells=14205 r=6.78e-3/b=136/s=136/tv=8.1e-2/h=4.1e-11
+head.st.1e-9.gen.121	136	0.267	OK n=1 cells=11313 r=1.30e-2/b=224/s=224/tv=3.3e-2/h=4.3e-11
+head.st.1e-9.gen.121	137	0.175	OK n=1 cells=7151 r=5.71e-3/b=165/s=165/tv=3.7e-1/h=4.5e-11
+head.st.1e-9.gen.121	138	0.192	OK n=1 cells=4607 r=3.01e-2/b=181/s=181/tv=3.6e-1/h=7.9e-11
+head.st.1e-9.gen.121	139	0.214	OK n=1 cells=7073 r=1.09e-2/b=177/s=177/tv=4.8e-2/h=6.4e-11
+head.st.1e-9.gen.121	140	0.099	OK n=1 cells=1651 r=2.07e-2/b=114/s=114/tv=2.9e-1/h=4.0e-11
+head.st.1e-9.gen.121	141	0.126	OK n=1 cells=2161 r=2.91e-2/b=114/s=114/tv=1.4e-1/h=5.0e-11
+head.st.1e-9.gen.121	142	0.129	OK n=1 cells=2737 r=1.91e-2/b=128/s=128/tv=3.6e-1/h=3.9e-11
+head.st.1e-9.gen.121	143	0.247	OK n=2 cells=9719 r=8.91e-3/b=99/s=99/tv=3.7e-1/h=6.4e-11 r=8.91e-3/b=99/s=99/tv=2.0e-1/h=6.6e-11
+head.st.1e-9.gen.121	144	0.556	OK n=2 cells=51397 r=3.62e-3/b=125/s=125/tv=2.2e-3/h=5.6e-11 r=3.62e-3/b=127/s=127/tv=1.4e-2/h=5.7e-11
+head.st.1e-9.gen.121	145	0.476	OK n=1 cells=10519 r=2.52e-2/b=284/s=284/tv=5.5e-2/h=6.2e-11
+head.st.1e-9.gen.121	146	0.228	OK n=1 cells=6093 r=1.89e-2/b=186/s=186/tv=3.7e-1/h=6.5e-11
+head.st.1e-9.gen.121	147	0.110	OK n=1 cells=4335 r=1.14e-2/b=129/s=129/tv=2.7e-1/h=5.8e-11
+head.st.1e-9.gen.121	148	0.049	OK n=1 cells=1571 r=2.05e-2/b=113/s=113/tv=5.8e-1/h=5.4e-11
+head.st.1e-9.gen.121	149	0.083	OK n=1 cells=2579 r=1.33e-2/b=99/s=99/tv=8.5e-2/h=2.2e-11
+head.st.1e-9.gen.121	150	0.059	OK n=1 cells=1215 r=1.22e-2/b=88/s=88/tv=4.3e-1/h=5.5e-11
+head.st.1e-9.gen.121	151	0.089	OK n=1 cells=4493 r=6.73e-3/b=98/s=98/tv=1.1e-1/h=2.0e-11
+head.st.1e-9.gen.121	152	0.118	OK n=1 cells=2899 r=2.79e-2/b=147/s=147/tv=4.8e-1/h=5.7e-11
+head.st.1e-9.gen.121	153	0.160	OK n=1 cells=6259 r=1.87e-2/b=186/s=186/tv=1.7e-2/h=5.2e-11
+head.st.1e-9.gen.121	154	0.145	OK n=1 cells=2545 r=2.69e-2/b=129/s=129/tv=3.6e-1/h=4.2e-11
+head.st.1e-9.gen.121	155	0.071	OK n=1 cells=4207 r=1.78e-2/b=135/s=135/tv=3.1e-1/h=4.7e-11
+head.st.1e-9.gen.121	156	0.069	OK n=1 cells=5031 r=6.49e-3/b=93/s=93/tv=8.0e-2/h=1.4e-11
+head.st.1e-9.gen.121	157	0.083	OK n=1 cells=1365 r=2.03e-2/b=109/s=109/tv=4.7e-1/h=6.0e-11
+head.st.1e-9.gen.121	158	0.149	OK n=1 cells=3105 r=2.68e-2/b=147/s=147/tv=6.6e-2/h=6.8e-11
+head.st.1e-9.gen.121	159	0.164	OK n=1 cells=2661 r=1.67e-2/b=125/s=125/tv=2.0e-1/h=6.4e-11
+head.st.1e-9.gen.121	160	0.406	OK n=2 cells=17995 r=6.36e-3/b=155/s=155/tv=2.1e-1/h=6.1e-11 r=6.36e-3/b=158/s=158/tv=1.0e-1/h=6.1e-11
+head.st.1e-9.gen.41	41	0.093	OK n=1 cells=2547 r=3.28e-2/b=138/s=138/tv=4.1e-3/h=7.8e-11
+head.st.1e-9.gen.41	42	0.048	OK n=1 cells=2015 r=1.40e-2/b=101/s=101/tv=1.7e-2/h=2.1e-11
+head.st.1e-9.gen.41	43	0.062	OK n=1 cells=2617 r=1.28e-2/b=109/s=109/tv=5.2e-2/h=3.9e-11
+head.st.1e-9.gen.41	44	0.234	OK n=2 cells=17617 r=1.24e-2/b=77/s=77/tv=1.6e-2/h=5.9e-11 r=2.47e-2/b=77/s=77/tv=2.3e-1/h=5.9e-11
+head.st.1e-9.gen.41	45	0.153	OK n=1 cells=1975 r=4.28e-2/b=117/s=117/tv=7.3e-2/h=4.2e-11
+head.st.1e-9.gen.41	46	0.089	OK n=1 cells=4071 r=5.83e-3/b=121/s=121/tv=7.9e-2/h=5.7e-11
+head.st.1e-9.gen.41	47	0.090	OK n=1 cells=1061 r=2.91e-2/b=108/s=108/tv=4.1e-1/h=6.8e-11
+head.st.1e-9.gen.41	48	0.076	OK n=1 cells=2853 r=1.53e-2/b=112/s=112/tv=1.1e-1/h=5.2e-11
+head.st.1e-9.gen.41	49	0.102	OK n=1 cells=3361 r=2.67e-2/b=187/s=187/tv=1.1e-1/h=6.4e-11
+head.st.1e-9.gen.41	50	0.082	OK n=1 cells=1041 r=2.54e-2/b=80/s=80/tv=5.4e-1/h=5.2e-11
+head.st.1e-9.gen.41	51	0.112	OK n=1 cells=1195 r=2.49e-2/b=106/s=106/tv=2.7e-1/h=4.8e-11
+head.st.1e-9.gen.41	52	0.068	OK n=2 cells=4263 r=1.14e-2/b=64/s=64/tv=5.0e-1/h=3.8e-11 r=1.14e-2/b=64/s=64/tv=3.5e-1/h=3.8e-11
+head.st.1e-9.gen.41	53	0.110	OK n=1 cells=1211 r=5.69e-2/b=128/s=128/tv=8.8e-2/h=2.8e-11
+head.st.1e-9.gen.41	54	0.637	OK n=1 cells=41589 r=4.00e-3/b=376/s=376/tv=2.0e-2/h=1.2e-10
+head.st.1e-9.gen.41	55	0.199	OK n=1 cells=4135 r=2.01e-2/b=177/s=177/tv=2.0e-1/h=5.8e-11
+head.st.1e-9.gen.41	56	0.327	OK n=1 cells=20405 r=8.32e-3/b=219/s=219/tv=1.3e-1/h=4.6e-11
+head.st.1e-9.gen.41	57	0.112	OK n=1 cells=2957 r=2.07e-2/b=112/s=112/tv=1.9e-1/h=4.8e-11
+head.st.1e-9.gen.41	58	0.385	OK n=1 cells=6563 r=2.45e-2/b=211/s=211/tv=1.9e-1/h=5.2e-11
+head.st.1e-9.gen.41	59	0.138	OK n=1 cells=3775 r=1.29e-2/b=94/s=94/tv=6.7e-2/h=1.7e-11
+head.st.1e-9.gen.41	60	0.200	OK n=1 cells=2605 r=3.95e-2/b=131/s=131/tv=6.2e-2/h=7.0e-11
+head.st.1e-9.gen.41	61	0.294	OK n=1 cells=4625 r=2.57e-2/b=199/s=199/tv=2.7e-1/h=6.5e-11
+head.st.1e-9.gen.41	62	0.107	OK n=1 cells=1187 r=2.54e-2/b=91/s=91/tv=5.5e-1/h=7.4e-11
+head.st.1e-9.gen.41	63	0.635	OK n=2 cells=17435 r=1.49e-2/b=116/s=99/tv=6.3e-3/h=6.7e-11 r=1.49e-2/b=104/s=100/tv=2.2e-2/h=5.4e-11
+head.st.1e-9.gen.41	64	0.226	OK n=1 cells=3687 r=2.48e-2/b=170/s=170/tv=6.7e-2/h=7.8e-11
+head.st.1e-9.gen.41	65	0.267	OK n=1 cells=7593 r=6.38e-3/b=200/s=200/tv=1.1e-1/h=4.7e-11
+head.st.1e-9.gen.41	66	0.168	OK n=1 cells=3771 r=1.26e-2/b=142/s=142/tv=2.6e-1/h=7.3e-11
+head.st.1e-9.gen.41	67	0.201	OK n=2 cells=11285 r=5.81e-3/b=81/s=81/tv=2.7e-1/h=5.8e-11 r=5.81e-3/b=81/s=81/tv=2.7e-1/h=5.1e-11
+head.st.1e-9.gen.41	68	0.321	OK n=2 cells=10513 r=1.28e-2/b=147/s=147/tv=6.0e-2/h=5.6e-11 r=1.28e-2/b=149/s=149/tv=1.8e-3/h=6.9e-11
+head.st.1e-9.gen.41	69	1.054	OK n=1 cells=110207 r=2.72e-3/b=416/s=416/tv=2.5e-2/h=6.8e-11
+head.st.1e-9.gen.41	70	0.144	OK n=2 cells=4927 r=1.10e-2/b=63/s=63/tv=5.5e-1/h=5.4e-11 r=1.10e-2/b=62/s=62/tv=3.2e-1/h=4.6e-11
+head.st.1e-9.gen.41	71	0.262	OK n=1 cells=20655 r=6.79e-3/b=178/s=178/tv=2.7e-3/h=1.5e-11
+head.st.1e-9.gen.41	72	0.211	OK n=1 cells=26571 r=1.51e-3/b=114/s=114/tv=5.4e-2/h=1.2e-11
+head.st.1e-9.gen.41	73	0.281	OK n=1 cells=11093 r=1.14e-2/b=243/s=243/tv=1.7e-1/h=6.1e-11
+head.st.1e-9.gen.41	74	0.121	OK n=1 cells=9319 r=6.27e-3/b=93/s=93/tv=9.3e-2/h=1.2e-11
+head.st.1e-9.gen.41	75	0.175	OK n=1 cells=5773 r=1.76e-2/b=156/s=156/tv=2.2e-1/h=5.8e-11
+head.st.1e-9.gen.41	76	0.119	OK n=1 cells=1221 r=2.95e-2/b=120/s=120/tv=5.4e-1/h=6.8e-11
+head.st.1e-9.gen.41	77	0.297	OK n=1 cells=42451 r=2.00e-3/b=176/s=176/tv=6.1e-2/h=2.8e-11
+head.st.1e-9.gen.41	78	0.511	OK n=2 cells=42565 r=7.64e-3/b=115/s=106/tv=3.2e-3/h=6.3e-11 r=7.64e-3/b=95/s=95/tv=5.7e-3/h=5.3e-11
+head.st.1e-9.gen.41	79	0.086	OK n=1 cells=1519 r=7.96e-3/b=94/s=94/tv=3.3e-1/h=3.9e-11
+head.st.1e-9.gen.41	80	0.231	OK n=1 cells=10149 r=1.10e-2/b=247/s=247/tv=1.2e-1/h=5.6e-11
+head.st.1e-9.gen.81	81	1.277	OK n=2 cells=136129 r=1.27e-3/b=279/s=279/tv=3.1e-2/h=9.4e-11 r=1.27e-3/b=288/s=288/tv=2.8e-2/h=1.1e-10
+head.st.1e-9.gen.81	82	0.158	OK n=1 cells=3767 r=2.40e-2/b=147/s=147/tv=5.5e-1/h=4.3e-11
+head.st.1e-9.gen.81	83	0.115	OK n=1 cells=4485 r=1.30e-2/b=153/s=153/tv=1.3e-1/h=5.8e-11
+head.st.1e-9.gen.81	84	0.262	OK n=1 cells=5571 r=2.23e-2/b=213/s=213/tv=1.5e-1/h=5.8e-11
+head.st.1e-9.gen.81	85	0.163	OK n=1 cells=9021 r=5.63e-3/b=161/s=161/tv=2.0e-2/h=4.4e-11
+head.st.1e-9.gen.81	86	0.142	OK n=1 cells=2811 r=2.03e-2/b=135/s=135/tv=4.5e-1/h=5.3e-11
+head.st.1e-9.gen.81	87	0.208	OK n=1 cells=8961 r=6.47e-3/b=198/s=198/tv=2.0e-1/h=8.6e-11
+head.st.1e-9.gen.81	88	0.075	OK n=1 cells=931 r=2.37e-2/b=81/s=81/tv=4.8e-1/h=4.7e-11
+head.st.1e-9.gen.81	89	0.187	OK n=1 cells=3663 r=2.04e-2/b=178/s=178/tv=2.2e-1/h=6.4e-11
+head.st.1e-9.gen.81	90	0.153	OK n=1 cells=2485 r=3.49e-2/b=135/s=135/tv=2.7e-2/h=5.0e-11
+head.st.1e-9.gen.81	91	0.169	OK n=1 cells=8325 r=8.33e-3/b=130/s=130/tv=2.1e-1/h=4.9e-11
+head.st.1e-9.gen.81	92	0.580	OK n=1 cells=49259 r=6.56e-3/b=281/s=281/tv=6.2e-3/h=2.7e-11
+head.st.1e-9.gen.81	93	0.294	OK n=1 cells=4483 r=4.64e-2/b=240/s=240/tv=2.6e-3/h=6.3e-11
+head.st.1e-9.gen.81	94	0.113	OK n=1 cells=1871 r=2.87e-2/b=127/s=127/tv=8.0e-1/h=4.8e-11
+head.st.1e-9.gen.81	95	0.085	OK n=1 cells=641 r=3.14e-2/b=78/s=78/tv=6.6e-2/h=5.1e-11
+head.st.1e-9.gen.81	96	0.226	OK n=1 cells=4611 r=2.78e-2/b=196/s=196/tv=3.9e-2/h=6.1e-11
+head.st.1e-9.gen.81	97	0.167	OK n=1 cells=2809 r=2.91e-2/b=172/s=172/tv=4.4e-1/h=5.8e-11
+head.st.1e-9.gen.81	98	0.217	OK n=1 cells=6933 r=1.35e-2/b=213/s=213/tv=4.0e-2/h=6.2e-11
+head.st.1e-9.gen.81	99	0.168	OK n=1 cells=3453 r=1.97e-2/b=150/s=150/tv=2.8e-1/h=6.8e-11
+head.st.1e-9.gen.81	100	0.273	OK n=1 cells=6735 r=2.30e-2/b=245/s=245/tv=9.3e-3/h=5.6e-11
+head.st.1e-9.gen.81	101	0.161	OK n=1 cells=2843 r=2.54e-2/b=162/s=162/tv=4.5e-1/h=6.3e-11
+head.st.1e-9.gen.81	102	0.175	OK n=1 cells=3945 r=2.72e-2/b=174/s=174/tv=4.7e-1/h=5.7e-11
+head.st.1e-9.gen.81	103	0.226	OK n=2 cells=6159 r=1.79e-2/b=93/s=93/tv=2.4e-2/h=5.2e-11 r=1.79e-2/b=93/s=93/tv=1.5e-1/h=5.6e-11
+head.st.1e-9.gen.81	104	0.147	OK n=1 cells=3827 r=2.13e-2/b=145/s=145/tv=5.5e-1/h=5.8e-11
+head.st.1e-9.gen.81	105	0.530	OK n=1 cells=40965 r=6.92e-3/b=337/s=337/tv=1.1e-1/h=5.7e-11
+head.st.1e-9.gen.81	106	0.150	OK n=1 cells=2729 r=2.49e-2/b=146/s=146/tv=4.5e-1/h=3.4e-11
+head.st.1e-9.gen.81	107	0.150	OK n=1 cells=4921 r=8.40e-3/b=165/s=165/tv=1.5e-1/h=5.5e-11
+head.st.1e-9.gen.81	108	0.065	OK n=1 cells=4013 r=1.46e-2/b=132/s=132/tv=4.6e-1/h=6.5e-11
+head.st.1e-9.gen.81	109	0.178	OK n=1 cells=4193 r=1.29e-2/b=146/s=146/tv=7.8e-2/h=5.6e-11
+head.st.1e-9.gen.81	110	0.169	OK n=1 cells=5863 r=7.53e-3/b=143/s=143/tv=3.1e-1/h=7.7e-11
+head.st.1e-9.gen.81	111	0.102	OK n=1 cells=2365 r=1.42e-2/b=100/s=100/tv=1.9e-1/h=2.5e-11
+head.st.1e-9.gen.81	112	0.105	OK n=1 cells=1289 r=1.19e-2/b=113/s=113/tv=4.1e-1/h=6.5e-11
+head.st.1e-9.gen.81	113	0.112	OK n=1 cells=5719 r=6.63e-3/b=97/s=97/tv=1.3e-1/h=1.4e-11
+head.st.1e-9.gen.81	114	0.185	OK n=1 cells=8467 r=8.95e-3/b=148/s=148/tv=7.2e-2/h=5.3e-11
+head.st.1e-9.gen.81	115	0.282	OK n=2 cells=15025 r=5.84e-3/b=120/s=120/tv=2.5e-1/h=6.6e-11 r=5.84e-3/b=118/s=118/tv=1.8e-1/h=6.6e-11
+head.st.1e-9.gen.81	116	0.310	OK n=2 cells=14021 r=1.84e-2/b=81/s=81/tv=2.1e-1/h=5.5e-11 r=1.84e-2/b=81/s=81/tv=2.2e-1/h=5.9e-11
+head.st.1e-9.gen.81	117	0.539	OK n=1 cells=29887 r=6.44e-3/b=380/s=380/tv=7.2e-2/h=6.3e-11
+head.st.1e-9.gen.81	118	0.134	OK n=1 cells=4227 r=6.75e-3/b=137/s=137/tv=2.0e-1/h=5.6e-11
+head.st.1e-9.gen.81	119	0.184	OK n=1 cells=5455 r=1.05e-2/b=186/s=186/tv=2.3e-1/h=6.2e-11
+head.st.1e-9.gen.81	120	0.409	OK n=1 cells=18949 r=8.47e-3/b=268/s=268/tv=1.0e-1/h=1.1e-10
+head.st.1e-9.near.1	1	0.671	OK n=1 cells=76051 r=1.52e-3/b=97/s=97/tv=4.7e-2/h=1.2e-11
+head.st.1e-9.near.1	2	0.268	OK n=1 cells=12445 r=6.80e-3/b=155/s=155/tv=4.7e-2/h=2.5e-11
+head.st.1e-9.near.1	3	0.749	OK n=2 cells=48303 r=3.85e-3/b=102/s=93/tv=3.5e-3/h=6.9e-11 r=3.85e-3/b=93/s=93/tv=4.9e-4/h=7.1e-11
+head.st.1e-9.near.1	4	3.092	ERR CellBudget { budget: 200000 }
+head.st.1e-9.near.1	5	0.537	OK n=1 cells=42135 r=2.28e-3/b=140/s=140/tv=1.3e-2/h=1.1e-11
+head.st.1e-9.near.1	6	0.559	OK n=2 cells=12095 r=1.32e-2/b=148/s=148/tv=1.5e-1/h=6.1e-11 r=1.32e-2/b=150/s=150/tv=4.8e-2/h=6.5e-11
+head.st.1e-9.near.1	7	1.956	ERR CellBudget { budget: 200000 }
+head.st.1e-9.near.1	8	1.054	OK n=0 cells=129879 
+head.st.1e-9.near.1	9	0.108	OK n=0 cells=8589 
+head.st.1e-9.near.1	10	0.012	OK n=0 cells=597 
+head.st.1e-9.near.1	11	0.234	OK n=1 cells=6465 r=3.30e-3/b=95/s=95/tv=8.9e-2/h=2.4e-11
+head.st.1e-9.near.1	12	2.326	ERR CellBudget { budget: 200000 }
+head.st.1e-9.near.1	13	0.957	OK n=1 cells=95601 r=3.16e-3/b=160/s=160/tv=5.2e-2/h=2.9e-11
+head.st.1e-9.near.1	14	0.225	OK n=1 cells=7873 r=1.04e-2/b=138/s=138/tv=8.1e-2/h=6.6e-11
+head.st.1e-9.near.1	15	0.559	OK n=1 cells=28721 r=2.70e-3/b=263/s=263/tv=1.2e-1/h=5.9e-11
+head.st.1e-9.near.1	16	0.916	OK n=2 cells=58033 r=7.47e-3/b=169/s=169/tv=9.0e-2/h=6.4e-11 r=7.47e-3/b=167/s=167/tv=2.2e-2/h=6.1e-11
+head.st.1e-9.near.1	17	3.593	ERR CellBudget { budget: 200000 }
+head.st.1e-9.near.1	18	0.470	OK n=1 cells=27163 r=4.72e-3/b=190/s=190/tv=2.1e-2/h=2.2e-11
+head.st.1e-9.near.1	19	0.024	OK n=0 cells=3011 
+head.st.1e-9.near.1	20	0.820	OK n=2 cells=27283 r=7.19e-3/b=189/s=189/tv=9.6e-2/h=5.7e-11 r=1.44e-2/b=185/s=185/tv=5.0e-3/h=6.3e-11
+head.st.1e-9.near.1	21	1.928	ERR CellBudget { budget: 200000 }
+head.st.1e-9.near.1	22	3.871	ERR CellBudget { budget: 200000 }
+head.st.1e-9.near.1	23	3.469	ERR CellBudget { budget: 200000 }
+head.st.1e-9.near.1	24	3.538	ERR CellBudget { budget: 200000 }
+head.st.1e-9.near.1	25	3.955	ERR CellBudget { budget: 200000 }
+head.st.1e-9.near.1	26	0.045	OK n=0 cells=1649 
+head.st.1e-9.near.1	27	1.361	OK n=2 cells=64951 r=7.26e-3/b=100/s=100/tv=9.3e-3/h=4.9e-11 r=7.26e-3/b=102/s=102/tv=7.5e-2/h=4.9e-11
+head.st.1e-9.near.1	28	0.265	OK n=1 cells=6245 r=4.97e-3/b=104/s=104/tv=3.4e-2/h=1.3e-11
+head.st.1e-9.near.1	29	2.126	ERR CellBudget { budget: 200000 }
+head.st.1e-9.near.1	30	0.519	OK n=1 cells=14527 r=9.35e-3/b=275/s=275/tv=1.7e-2/h=7.9e-11
+head.st.1e-9.near.1	31	1.352	ERR CellBudget { budget: 200000 }
+head.st.1e-9.near.1	32	1.178	OK n=2 cells=66533 r=8.36e-3/b=125/s=118/tv=3.4e-3/h=6.6e-11 r=8.36e-3/b=116/s=116/tv=6.3e-2/h=6.1e-11
+head.st.1e-9.near.1	33	0.810	OK n=2 cells=37249 r=4.54e-3/b=168/s=168/tv=2.1e-2/h=6.0e-11 r=4.54e-3/b=177/s=177/tv=4.9e-2/h=6.1e-11
+head.st.1e-9.near.1	34	0.147	OK n=1 cells=1963 r=9.36e-3/b=79/s=79/tv=2.2e-1/h=2.3e-11
+head.st.1e-9.near.1	35	0.093	OK n=0 cells=11669 
+head.st.1e-9.near.1	36	2.490	ERR CellBudget { budget: 200000 }
+head.st.1e-9.near.1	37	1.816	ERR CellBudget { budget: 200000 }
+head.st.1e-9.near.1	38	2.386	ERR CellBudget { budget: 200000 }
+head.st.1e-9.near.1	39	0.960	OK n=1 cells=87109 r=2.33e-3/b=227/s=227/tv=3.8e-2/h=3.0e-11
+head.st.1e-9.near.1	40	0.332	OK n=1 cells=21053 r=2.89e-3/b=136/s=136/tv=6.6e-2/h=1.8e-11
+head.st.1e-9.near.41	41	3.224	ERR CellBudget { budget: 200000 }
+head.st.1e-9.near.41	42	0.024	OK n=0 cells=2375 
+head.st.1e-9.near.41	43	2.385	ERR CellBudget { budget: 200000 }
+head.st.1e-9.near.41	44	0.359	OK n=1 cells=22463 r=6.18e-3/b=133/s=133/tv=4.3e-2/h=1.6e-11
+head.st.1e-9.near.41	45	0.035	OK n=0 cells=2657 
+head.st.1e-9.near.41	46	0.027	OK n=0 cells=3603 
+head.st.1e-9.near.41	47	1.812	ERR CellBudget { budget: 200000 }
+head.st.1e-9.near.41	48	2.426	ERR CellBudget { budget: 200000 }
+head.st.1e-9.near.41	49	4.240	ERR CellBudget { budget: 200000 }
+head.st.1e-9.near.41	50	0.145	OK n=0 cells=13881 
+head.st.1e-9.near.41	51	0.071	OK n=0 cells=5233 
+head.st.1e-9.near.41	52	4.970	ERR CellBudget { budget: 200000 }
+head.st.1e-9.near.41	53	5.693	ERR CellBudget { budget: 200000 }
+head.st.1e-9.near.41	54	4.120	ERR CellBudget { budget: 200000 }
+head.st.1e-9.near.41	55	3.310	ERR CellBudget { budget: 200000 }
+head.st.1e-9.near.41	56	3.080	ERR CellBudget { budget: 200000 }
+head.st.1e-9.near.41	57	0.241	OK n=1 cells=15023 r=5.17e-3/b=111/s=111/tv=8.4e-2/h=1.4e-11
+head.st.1e-9.near.41	58	1.148	OK n=0 cells=136125 
+head.st.1e-9.near.41	59	0.060	OK n=0 cells=5385 
+head.st.1e-9.near.41	60	0.346	OK n=1 cells=10617 r=9.87e-3/b=124/s=124/tv=7.5e-3/h=1.3e-11
+head.st.1e-9.near.41	61	1.963	OK n=2 cells=151613 r=3.21e-3/b=144/s=144/tv=4.4e-2/h=5.1e-11 r=3.21e-3/b=143/s=143/tv=4.7e-2/h=5.1e-11
+head.st.1e-9.near.41	62	2.039	ERR CellBudget { budget: 200000 }
+head.st.1e-9.near.41	63	0.794	OK n=2 cells=22765 r=3.74e-3/b=150/s=150/tv=1.1e-1/h=5.2e-11 r=7.47e-3/b=152/s=152/tv=5.7e-2/h=5.9e-11
+head.st.1e-9.near.41	64	2.791	ERR CellBudget { budget: 200000 }
+head.st.1e-9.near.41	65	1.180	OK n=1 cells=66169 r=1.60e-3/b=315/s=315/tv=2.3e-2/h=6.7e-11
+head.st.1e-9.near.41	66	0.026	OK n=0 cells=1133 
+head.st.1e-9.near.41	67	0.426	OK n=1 cells=19825 r=2.91e-3/b=133/s=133/tv=2.4e-2/h=1.9e-11
+head.st.1e-9.near.41	68	2.006	OK n=1 cells=122663 r=3.21e-3/b=406/s=406/tv=3.7e-2/h=5.2e-11
+head.st.1e-9.near.41	69	0.075	OK n=0 cells=5185 
+head.st.1e-9.near.41	70	0.034	OK n=0 cells=2213 
+head.st.1e-9.near.41	71	2.409	OK n=1 cells=128707 r=3.39e-3/b=457/s=457/tv=3.2e-3/h=6.1e-11
+head.st.1e-9.near.41	72	0.677	OK n=2 cells=13847 r=6.06e-3/b=115/s=115/tv=4.4e-2/h=6.3e-11 r=6.06e-3/b=115/s=115/tv=1.6e-1/h=6.1e-11
+head.st.1e-9.near.41	73	0.463	OK n=1 cells=14219 r=5.71e-3/b=206/s=206/tv=1.7e-2/h=3.4e-11
+head.st.1e-9.near.41	74	0.098	OK n=0 cells=10853 
+head.st.1e-9.near.41	75	1.661	OK n=2 cells=81495 r=4.40e-3/b=185/s=185/tv=3.3e-2/h=5.7e-11 r=8.79e-3/b=181/s=181/tv=3.8e-2/h=4.8e-11
+head.st.1e-9.near.41	76	0.049	OK n=0 cells=6509 
+head.st.1e-9.near.41	77	0.034	OK n=0 cells=2513 
+head.st.1e-9.near.41	78	2.462	ERR CellBudget { budget: 200000 }
+head.st.1e-9.near.41	79	0.016	OK n=0 cells=885 
+head.st.1e-9.near.41	80	0.247	OK n=0 cells=25837 
+head.tt.1e-9.gen.1	1	0.377	OK n=1 cells=13625 r=6.10e-3/b=148/s=148/tv=8.0e-2/h=2.5e-11
+head.tt.1e-9.gen.1	2	1.208	OK n=2 cells=39647 r=6.80e-3/b=336/s=336/tv=2.3e-1/h=9.1e-11 r=6.80e-3/b=177/s=177/tv=1.3e-1/h=5.2e-11
+head.tt.1e-9.gen.1	3	0.387	OK n=1 cells=15517 r=3.85e-3/b=138/s=138/tv=3.0e-2/h=6.5e-11
+head.tt.1e-9.gen.1	4	0.640	OK n=1 cells=24807 r=4.97e-3/b=251/s=251/tv=1.7e-1/h=8.2e-11
+head.tt.1e-9.gen.1	5	0.379	OK n=1 cells=13971 r=4.56e-3/b=143/s=143/tv=2.5e-1/h=6.2e-11
+head.tt.1e-9.gen.1	6	0.630	OK n=1 cells=21233 r=6.59e-3/b=282/s=282/tv=9.1e-2/h=6.6e-11
+head.tt.1e-9.gen.1	7	0.546	OK n=1 cells=35911 r=1.55e-3/b=129/s=129/tv=6.5e-3/h=1.3e-11
+head.tt.1e-9.gen.1	8	0.573	OK n=1 cells=16111 r=1.01e-2/b=243/s=243/tv=3.5e-1/h=7.8e-11
+head.tt.1e-9.gen.1	9	0.571	OK n=1 cells=17445 r=5.27e-3/b=194/s=184/tv=1.5e-2/h=5.5e-11
+head.tt.1e-9.gen.1	10	1.065	OK n=3 cells=42123 r=2.57e-3/b=139/s=139/tv=5.5e-2/h=6.2e-11 r=5.15e-3/b=146/s=146/tv=2.2e-1/h=5.2e-11 r=1.03e-2/b=124/s=124/tv=1.4e-1/h=5.9e-11
+head.tt.1e-9.gen.1	11	0.424	OK n=1 cells=15139 r=3.30e-3/b=162/s=162/tv=1.6e-1/h=5.2e-11
+head.tt.1e-9.gen.1	12	1.049	OK n=1 cells=50923 r=3.95e-3/b=401/s=401/tv=5.7e-2/h=8.4e-11
+head.tt.1e-9.gen.1	13	0.389	OK n=1 cells=15123 r=6.33e-3/b=159/s=159/tv=4.0e-1/h=5.9e-11
+head.tt.1e-9.gen.1	14	0.726	OK n=2 cells=27981 r=5.20e-3/b=123/s=123/tv=3.5e-1/h=6.3e-11 r=5.20e-3/b=146/s=146/tv=2.4e-1/h=4.7e-11
+head.tt.1e-9.gen.1	15	1.118	OK n=2 cells=40881 r=2.70e-3/b=257/s=257/tv=3.1e-1/h=7.3e-11 r=5.40e-3/b=198/s=198/tv=7.9e-2/h=6.3e-11
+head.tt.1e-9.gen.1	16	3.284	ERR CellBudget { budget: 200000 }
+head.tt.1e-9.gen.1	17	0.422	OK n=1 cells=12053 r=8.88e-3/b=219/s=219/tv=3.1e-1/h=5.9e-11
+head.tt.1e-9.gen.1	18	1.076	OK n=2 cells=42989 r=2.36e-3/b=208/s=208/tv=2.8e-1/h=1.1e-10 r=4.72e-3/b=184/s=182/tv=3.0e-2/h=8.4e-11
+head.tt.1e-9.gen.1	19	0.811	OK n=2 cells=21365 r=6.53e-3/b=234/s=234/tv=9.1e-3/h=6.4e-11 r=6.53e-3/b=114/s=114/tv=3.0e-1/h=6.5e-11
+head.tt.1e-9.gen.1	20	0.416	OK n=1 cells=14583 r=7.19e-3/b=176/s=176/tv=3.6e-1/h=5.6e-11
+head.tt.1e-9.gen.1	21	0.403	OK n=1 cells=15155 r=7.42e-3/b=177/s=177/tv=3.1e-1/h=8.7e-11
+head.tt.1e-9.gen.1	22	1.171	OK n=2 cells=69565 r=2.75e-3/b=240/s=240/tv=3.6e-2/h=6.4e-11 r=5.50e-3/b=149/s=149/tv=3.5e-1/h=6.0e-11
+head.tt.1e-9.gen.1	23	1.424	OK n=1 cells=159021 r=4.76e-4/b=119/s=119/tv=4.5e-4/h=1.1e-11
+head.tt.1e-9.gen.1	24	0.565	OK n=1 cells=26255 r=1.93e-3/b=201/s=201/tv=2.2e-1/h=1.0e-10
+head.tt.1e-9.gen.1	25	0.345	OK n=1 cells=9121 r=1.20e-2/b=165/s=165/tv=5.5e-2/h=7.1e-11
+head.tt.1e-9.gen.1	26	1.344	OK n=2 cells=36693 r=2.31e-3/b=140/s=140/tv=1.9e-1/h=5.0e-11 r=4.61e-3/b=204/s=204/tv=1.3e-1/h=7.1e-11
+head.tt.1e-9.gen.1	27	0.487	OK n=1 cells=19329 r=3.63e-3/b=110/s=110/tv=4.3e-2/h=5.3e-11
+head.tt.1e-9.gen.1	28	2.195	OK n=1 cells=125031 r=6.21e-4/b=228/s=228/tv=2.7e-2/h=1.5e-11
+head.tt.1e-9.gen.1	29	0.441	OK n=1 cells=13591 r=3.84e-3/b=103/s=99/tv=1.3e-3/h=3.0e-11
+head.tt.1e-9.gen.1	30	1.116	OK n=2 cells=35479 r=4.67e-3/b=141/s=141/tv=1.3e-1/h=6.3e-11 r=4.67e-3/b=198/s=198/tv=5.0e-2/h=6.5e-11
+head.tt.1e-9.gen.1	31	1.433	OK n=3 cells=39657 r=3.70e-3/b=152/s=152/tv=1.3e-1/h=9.8e-11 r=3.70e-3/b=124/s=124/tv=4.8e-1/h=8.4e-11 r=3.70e-3/b=181/s=181/tv=1.6e-2/h=4.3e-11
+head.tt.1e-9.gen.1	32	1.727	OK n=2 cells=57575 r=4.18e-3/b=232/s=232/tv=3.1e-2/h=6.7e-11 r=4.18e-3/b=462/s=462/tv=8.9e-2/h=9.1e-11
+head.tt.1e-9.gen.1	33	0.467	OK n=2 cells=19183 r=4.54e-3/b=118/s=118/tv=1.9e-1/h=6.7e-11 r=4.54e-3/b=117/s=117/tv=2.0e-2/h=6.3e-11
+head.tt.1e-9.gen.1	34	0.329	OK n=1 cells=11595 r=4.68e-3/b=147/s=147/tv=1.9e-1/h=4.3e-11
+head.tt.1e-9.gen.1	35	0.931	OK n=2 cells=36925 r=3.82e-3/b=166/s=166/tv=1.9e-1/h=5.8e-11 r=7.63e-3/b=144/s=144/tv=3.2e-1/h=5.4e-11
+head.tt.1e-9.gen.1	36	0.404	OK n=1 cells=18507 r=3.17e-3/b=140/s=140/tv=2.4e-1/h=5.9e-11
+head.tt.1e-9.gen.1	37	0.452	OK n=1 cells=15801 r=4.51e-3/b=179/s=179/tv=5.3e-2/h=8.9e-11
+head.tt.1e-9.gen.1	38	1.974	OK n=3 cells=63119 r=3.40e-3/b=179/s=179/tv=2.5e-1/h=5.0e-11 r=3.40e-3/b=342/s=342/tv=3.1e-3/h=5.6e-11 r=6.80e-3/b=157/s=157/tv=1.7e-1/h=3.6e-11
+head.tt.1e-9.gen.1	39	0.502	OK n=1 cells=13911 r=9.33e-3/b=186/s=186/tv=5.8e-3/h=5.7e-11
+head.tt.1e-9.gen.1	40	1.339	OK n=2 cells=56179 r=2.89e-3/b=211/s=211/tv=7.8e-2/h=5.3e-11 r=2.89e-3/b=161/s=159/tv=2.7e-3/h=5.9e-11
+head.tt.1e-9.gen.41	41	0.487	OK n=1 cells=12847 r=8.20e-3/b=184/s=184/tv=3.2e-2/h=7.0e-11
+head.tt.1e-9.gen.41	42	0.524	OK n=1 cells=16673 r=7.00e-3/b=212/s=212/tv=1.6e-1/h=3.6e-11
+head.tt.1e-9.gen.41	43	0.267	OK n=1 cells=12041 r=3.20e-3/b=132/s=132/tv=1.9e-1/h=5.3e-11
+head.tt.1e-9.gen.41	44	2.118	OK n=1 cells=118725 r=1.55e-3/b=526/s=526/tv=9.0e-2/h=9.2e-11
+head.tt.1e-9.gen.41	45	0.308	OK n=1 cells=10649 r=5.35e-3/b=140/s=140/tv=8.2e-2/h=1.1e-10
+head.tt.1e-9.gen.41	46	0.302	OK n=1 cells=13577 r=2.91e-3/b=138/s=138/tv=1.9e-1/h=4.2e-11
+head.tt.1e-9.gen.41	47	0.810	OK n=1 cells=34399 r=3.64e-3/b=273/s=273/tv=7.2e-2/h=7.1e-11
+head.tt.1e-9.gen.41	48	0.306	OK n=1 cells=12303 r=3.83e-3/b=111/s=111/tv=9.2e-2/h=6.2e-11
+head.tt.1e-9.gen.41	49	0.674	OK n=1 cells=23877 r=3.33e-3/b=242/s=242/tv=8.9e-2/h=6.2e-11
+head.tt.1e-9.gen.41	50	1.439	OK n=2 cells=41187 r=3.18e-3/b=279/s=279/tv=2.9e-1/h=7.1e-11 r=6.36e-3/b=147/s=147/tv=4.0e-1/h=6.8e-11
+head.tt.1e-9.gen.41	51	1.349	OK n=1 cells=34199 r=6.23e-3/b=288/s=277/tv=2.1e-2/h=8.9e-11
+head.tt.1e-9.gen.41	52	1.352	OK n=1 cells=26509 r=5.69e-3/b=477/s=477/tv=3.1e-2/h=1.1e-10
+head.tt.1e-9.gen.41	53	0.456	OK n=1 cells=9785 r=7.12e-3/b=156/s=156/tv=6.1e-1/h=6.2e-11
+head.tt.1e-9.gen.41	54	3.518	OK n=1 cells=136827 r=9.99e-4/b=457/s=450/tv=9.6e-4/h=7.1e-11
+head.tt.1e-9.gen.41	55	1.086	OK n=2 cells=13039 r=5.02e-3/b=124/s=124/tv=4.3e-1/h=6.2e-11 r=1.00e-2/b=129/s=129/tv=1.6e-1/h=3.5e-11
+head.tt.1e-9.gen.41	56	2.670	OK n=2 cells=58607 r=2.08e-3/b=236/s=236/tv=9.8e-2/h=5.7e-11 r=4.16e-3/b=185/s=185/tv=4.7e-2/h=5.3e-11
+head.tt.1e-9.gen.41	57	0.695	OK n=1 cells=11029 r=1.03e-2/b=165/s=165/tv=4.5e-2/h=6.1e-11
+head.tt.1e-9.gen.41	58	1.460	OK n=2 cells=57933 r=3.06e-3/b=245/s=245/tv=1.3e-2/h=8.5e-11 r=3.06e-3/b=174/s=174/tv=1.7e-1/h=5.2e-11
+head.tt.1e-9.gen.41	59	0.595	OK n=1 cells=36003 r=1.61e-3/b=134/s=134/tv=2.6e-2/h=1.9e-11
+head.tt.1e-9.gen.41	60	0.465	OK n=1 cells=14093 r=4.94e-3/b=218/s=218/tv=3.9e-1/h=6.7e-11
+head.tt.1e-9.gen.41	61	0.947	OK n=2 cells=25673 r=6.42e-3/b=205/s=205/tv=2.0e-2/h=8.9e-11 r=6.42e-3/b=123/s=123/tv=2.7e-1/h=6.3e-11
+head.tt.1e-9.gen.41	62	0.454	OK n=2 cells=11769 r=6.35e-3/b=85/s=85/tv=4.6e-1/h=6.7e-11 r=6.35e-3/b=111/s=111/tv=4.2e-1/h=5.9e-11
+head.tt.1e-9.gen.41	63	1.541	OK n=2 cells=46697 r=3.74e-3/b=269/s=269/tv=1.4e-1/h=6.8e-11 r=3.74e-3/b=278/s=278/tv=2.5e-1/h=6.5e-11
+head.tt.1e-9.gen.41	64	0.599	OK n=1 cells=19099 r=6.20e-3/b=194/s=194/tv=4.3e-1/h=7.0e-11
+head.tt.1e-9.gen.41	65	0.776	OK n=1 cells=28709 r=3.19e-3/b=259/s=259/tv=1.3e-1/h=8.6e-11
+head.tt.1e-9.gen.41	66	0.451	OK n=1 cells=13419 r=6.28e-3/b=207/s=207/tv=2.0e-1/h=9.6e-11
+head.tt.1e-9.gen.41	67	0.987	OK n=2 cells=33357 r=2.91e-3/b=193/s=193/tv=1.3e-1/h=6.1e-11 r=2.91e-3/b=160/s=160/tv=1.5e-1/h=4.3e-11
+head.tt.1e-9.gen.41	68	0.572	OK n=2 cells=17907 r=3.21e-3/b=116/s=116/tv=4.3e-1/h=6.4e-11 r=3.21e-3/b=121/s=121/tv=4.5e-1/h=5.5e-11
+head.tt.1e-9.gen.41	69	3.459	ERR CellBudget { budget: 200000 }
+head.tt.1e-9.gen.41	70	0.947	OK n=2 cells=22449 r=5.52e-3/b=167/s=167/tv=4.6e-1/h=6.4e-11 r=5.52e-3/b=194/s=194/tv=1.2e-1/h=6.9e-11
+head.tt.1e-9.gen.41	71	1.721	OK n=1 cells=106663 r=1.70e-3/b=319/s=319/tv=1.6e-2/h=2.6e-11
+head.tt.1e-9.gen.41	72	0.512	OK n=1 cells=23095 r=1.51e-3/b=150/s=150/tv=4.5e-2/h=1.0e-11
+head.tt.1e-9.gen.41	73	0.841	OK n=1 cells=37689 r=1.43e-3/b=271/s=271/tv=1.3e-1/h=8.1e-11
+head.tt.1e-9.gen.41	74	0.528	OK n=1 cells=34003 r=3.13e-3/b=82/s=82/tv=2.1e-2/h=2.3e-11
+head.tt.1e-9.gen.41	75	0.567	OK n=1 cells=20925 r=4.40e-3/b=205/s=205/tv=2.1e-1/h=6.3e-11
+head.tt.1e-9.gen.41	76	1.230	OK n=1 cells=36579 r=7.37e-3/b=569/s=569/tv=6.9e-2/h=7.8e-11
+head.tt.1e-9.gen.41	77	1.806	OK n=2 cells=75715 r=9.99e-4/b=207/s=207/tv=5.6e-2/h=8.9e-11 r=2.00e-3/b=214/s=214/tv=3.2e-2/h=3.6e-11
+head.tt.1e-9.gen.41	78	3.191	OK n=1 cells=92149 r=1.91e-3/b=477/s=477/tv=1.0e-1/h=6.9e-11
+head.tt.1e-9.gen.41	79	0.414	OK n=1 cells=12335 r=3.98e-3/b=145/s=145/tv=2.2e-1/h=7.2e-11
+head.tt.1e-9.gen.41	80	0.762	OK n=1 cells=20963 r=5.52e-3/b=253/s=253/tv=3.0e-1/h=7.3e-11
+main.cs.1e-9.near.1	1	0.703	OK n=1 cells=3889 r=1.58e-2/b=631/s=631/tv=1.5e-1/h=1.1e-11
+main.cs.1e-9.near.1	2	1.024	OK n=1 cells=2413 r=4.04e-2/b=712/s=712/tv=4.2e-2/h=1.8e-11
+main.cs.1e-9.near.1	3	1.020	OK n=1 cells=12077 r=1.19e-2/b=583/s=583/tv=4.4e-2/h=1.1e-11
+main.cs.1e-9.near.1	4	1.696	OK n=1 cells=16333 r=4.14e-2/b=881/s=881/tv=1.3e-2/h=1.1e-11
+main.cs.1e-9.near.1	5	0.784	OK n=1 cells=39999 r=7.13e-3/b=451/s=451/tv=8.9e-4/h=1.1e-11
+main.cs.1e-9.near.1	6	0.745	OK n=1 cells=4225 r=4.60e-2/b=788/s=788/tv=7.9e-2/h=1.1e-11
+main.cs.1e-9.near.1	7	2.432	OK n=2 cells=68055 r=7.13e-3/b=1049/s=1049/tv=2.9e-2/h=6.2e-11 r=7.13e-3/b=1049/s=1049/tv=2.9e-2/h=6.2e-11
+main.cs.1e-9.near.1	8	1.063	OK n=1 cells=14241 r=1.68e-2/b=594/s=594/tv=2.1e-2/h=1.1e-11
+main.cs.1e-9.near.1	9	0.584	OK n=1 cells=4739 r=1.63e-2/b=640/s=640/tv=1.0e-1/h=1.4e-11
+main.cs.1e-9.near.1	10	0.406	OK n=1 cells=903 r=2.51e-2/b=724/s=724/tv=3.7e-1/h=4.9e-12
+main.cs.1e-9.near.1	11	0.590	OK n=1 cells=41713 r=2.15e-3/b=348/s=348/tv=7.1e-3/h=1.1e-11
+main.cs.1e-9.near.1	12	1.695	ERR CellBudget { budget: 200000 }
+main.cs.1e-9.near.1	13	1.646	ERR CellBudget { budget: 200000 }
+main.cs.1e-9.near.1	14	0.634	OK n=1 cells=9217 r=1.59e-2/b=559/s=559/tv=8.2e-3/h=1.5e-11
+main.cs.1e-9.near.1	15	0.598	OK n=1 cells=3321 r=3.50e-2/b=795/s=795/tv=1.8e-1/h=1.1e-11
+main.cs.1e-9.near.1	16	0.597	OK n=1 cells=8653 r=2.52e-2/b=735/s=735/tv=1.6e-1/h=1.2e-11
+main.cs.1e-9.near.1	17	6.811	ERR CellBudget { budget: 200000 }
+main.cs.1e-9.near.1	18	0.566	OK n=1 cells=18067 r=6.94e-3/b=516/s=516/tv=5.1e-2/h=1.1e-11
+main.cs.1e-9.near.1	19	0.479	OK n=1 cells=1715 r=1.76e-2/b=673/s=673/tv=1.4e-1/h=2.0e-11
+main.cs.1e-9.near.1	20	1.547	OK n=1 cells=149571 r=6.52e-3/b=487/s=487/tv=1.8e-2/h=1.1e-11
+main.cs.1e-9.near.1	21	0.614	OK n=1 cells=1715 r=4.05e-2/b=709/s=709/tv=1.7e-2/h=1.1e-11
+main.cs.1e-9.near.1	22	2.073	ERR CellBudget { budget: 200000 }
+main.cs.1e-9.near.1	23	0.648	OK n=1 cells=31113 r=5.59e-3/b=451/s=451/tv=1.2e-2/h=1.1e-11
+main.cs.1e-9.near.1	24	1.834	ERR CellBudget { budget: 200000 }
+main.cs.1e-9.near.1	25	2.969	ERR CellBudget { budget: 200000 }
+main.cs.1e-9.near.26	26	5.802	ERR CellBudget { budget: 200000 }
+main.cs.1e-9.near.26	27	0.614	OK n=1 cells=1703 r=4.17e-2/b=748/s=748/tv=1.5e-1/h=1.1e-11
+main.cs.1e-9.near.26	28	0.336	OK n=1 cells=1417 r=1.16e-2/b=599/s=599/tv=2.4e-1/h=2.1e-11
+main.cs.1e-9.near.26	29	0.396	OK n=1 cells=14931 r=2.32e-3/b=351/s=351/tv=1.0e-2/h=1.1e-11
+main.cs.1e-9.near.26	30	2.841	ERR CellBudget { budget: 200000 }
+main.cs.1e-9.near.26	31	0.756	OK n=1 cells=15939 r=2.56e-2/b=688/s=688/tv=7.3e-2/h=1.1e-11
+main.cs.1e-9.near.26	32	1.847	OK n=2 cells=19425 r=3.93e-2/b=1205/s=1205/tv=1.9e-2/h=7.2e-11 r=3.93e-2/b=1205/s=1205/tv=1.9e-2/h=6.1e-11
+main.cs.1e-9.near.26	33	0.944	OK n=1 cells=9639 r=3.49e-2/b=796/s=796/tv=3.3e-2/h=1.1e-11
+main.cs.1e-9.near.26	34	0.359	OK n=1 cells=4447 r=5.57e-3/b=458/s=458/tv=5.1e-2/h=1.1e-11
+main.cs.1e-9.near.26	35	0.479	OK n=1 cells=4297 r=2.03e-2/b=623/s=623/tv=7.0e-2/h=1.3e-11
+main.cs.1e-9.near.26	36	0.627	OK n=1 cells=9239 r=2.04e-2/b=620/s=620/tv=4.6e-2/h=1.1e-11
+main.cs.1e-9.near.26	37	6.330	ERR CellBudget { budget: 200000 }
+main.cs.1e-9.near.26	38	0.649	OK n=1 cells=2179 r=4.25e-2/b=805/s=805/tv=2.3e-1/h=1.1e-11
+main.cs.1e-9.near.26	39	4.760	ERR CellBudget { budget: 200000 }
+main.cs.1e-9.near.26	40	0.480	OK n=1 cells=10447 r=7.74e-3/b=513/s=513/tv=5.7e-2/h=1.1e-11
+main.cs.1e-9.near.26	41	1.759	OK n=1 cells=140185 r=7.67e-3/b=536/s=536/tv=1.2e-2/h=1.1e-11
+main.cs.1e-9.near.26	42	0.397	OK n=1 cells=5787 r=8.40e-3/b=500/s=500/tv=5.4e-2/h=1.1e-11
+main.cs.1e-9.near.26	43	1.146	OK n=1 cells=68891 r=5.13e-3/b=451/s=451/tv=4.9e-3/h=1.1e-11
+main.cs.1e-9.near.26	44	1.057	OK n=1 cells=10447 r=2.01e-2/b=601/s=601/tv=1.2e-2/h=1.1e-11
+main.cs.1e-9.near.26	45	1.287	OK n=1 cells=10837 r=4.57e-2/b=1066/s=1066/tv=1.1e-1/h=1.2e-11
+main.cs.1e-9.near.26	46	0.479	OK n=1 cells=2979 r=1.48e-2/b=545/s=545/tv=3.1e-3/h=1.1e-11
+main.cs.1e-9.near.26	47	0.384	OK n=1 cells=10391 r=4.28e-3/b=404/s=404/tv=2.1e-2/h=1.1e-11
+main.cs.1e-9.near.26	48	0.855	OK n=1 cells=1613 r=5.07e-2/b=897/s=897/tv=9.4e-2/h=3.2e-11
+main.cs.1e-9.near.26	49	0.695	OK n=1 cells=3945 r=4.32e-2/b=802/s=802/tv=1.8e-1/h=1.1e-11
+main.cs.1e-9.near.26	50	0.799	OK n=1 cells=77089 r=1.88e-3/b=338/s=338/tv=9.3e-3/h=1.1e-11
+main.cs.1e-9.near.51	51	0.371	OK n=1 cells=6317 r=7.57e-3/b=507/s=507/tv=7.5e-2/h=1.1e-11
+main.cs.1e-9.near.51	52	1.874	ERR CellBudget { budget: 200000 }
+main.cs.1e-9.near.51	53	3.162	ERR CellBudget { budget: 200000 }
+main.cs.1e-9.near.51	54	1.642	OK n=1 cells=13493 r=3.38e-2/b=2050/s=2050/tv=1.2e-1/h=9.5e-11
+main.cs.1e-9.near.51	55	0.675	OK n=1 cells=14399 r=1.61e-2/b=575/s=575/tv=1.2e-2/h=1.1e-11
+main.cs.1e-9.near.51	56	1.006	OK n=1 cells=8641 r=3.13e-2/b=803/s=803/tv=4.0e-2/h=1.1e-11
+main.cs.1e-9.near.51	57	0.708	OK n=1 cells=4249 r=3.45e-2/b=723/s=723/tv=4.1e-2/h=1.1e-11
+main.cs.1e-9.near.51	58	0.794	OK n=1 cells=5527 r=4.62e-2/b=868/s=868/tv=1.7e-1/h=1.1e-11
+main.cs.1e-9.near.51	59	0.442	OK n=1 cells=975 r=3.36e-2/b=804/s=804/tv=4.9e-1/h=1.0e-11
+main.cs.1e-9.near.51	60	3.213	OK n=2 cells=55649 r=4.42e-2/b=1255/s=1255/tv=1.1e-1/h=4.8e-11 r=4.42e-2/b=1255/s=1255/tv=1.1e-1/h=4.8e-11
+main.cs.1e-9.near.51	61	1.513	OK n=1 cells=84915 r=4.97e-3/b=450/s=450/tv=1.9e-2/h=1.1e-11
+main.cs.1e-9.near.51	62	0.727	OK n=1 cells=23039 r=3.93e-3/b=439/s=439/tv=4.3e-2/h=1.1e-11
+main.cs.1e-9.near.51	63	2.835	OK n=2 cells=74615 r=1.51e-2/b=1115/s=1115/tv=6.4e-2/h=1.0e-11 r=1.51e-2/b=1115/s=1115/tv=6.4e-2/h=1.0e-11
+main.cs.1e-9.near.51	64	0.899	OK n=1 cells=54391 r=1.11e-2/b=578/s=578/tv=3.7e-2/h=1.1e-11
+main.cs.1e-9.near.51	65	1.015	OK n=1 cells=865 r=3.34e-2/b=670/s=670/tv=5.8e-2/h=1.2e-11
+main.cs.1e-9.near.51	66	0.983	OK n=1 cells=2325 r=3.68e-2/b=715/s=715/tv=5.0e-2/h=1.1e-11
+main.cs.1e-9.near.51	67	0.826	OK n=1 cells=1583 r=3.08e-2/b=737/s=737/tv=2.6e-1/h=9.1e-12
+main.cs.1e-9.near.51	68	1.400	OK n=1 cells=5847 r=4.64e-2/b=775/s=775/tv=4.2e-2/h=1.1e-11
+main.cs.1e-9.near.51	69	1.211	OK n=1 cells=1023 r=6.83e-2/b=850/s=850/tv=4.3e-2/h=1.7e-11
+main.cs.1e-9.near.51	70	1.095	OK n=1 cells=2911 r=3.45e-2/b=713/s=713/tv=5.9e-2/h=1.2e-11
+main.cs.1e-9.near.51	71	1.200	OK n=1 cells=37489 r=1.09e-2/b=565/s=565/tv=4.7e-2/h=1.1e-11
+main.cs.1e-9.near.51	72	0.980	OK n=1 cells=937 r=3.37e-2/b=660/s=660/tv=8.6e-3/h=1.7e-11
+main.cs.1e-9.near.51	73	1.176	OK n=1 cells=6123 r=4.13e-2/b=841/s=841/tv=1.6e-1/h=4.3e-11
+main.cs.1e-9.near.51	74	0.467	OK n=1 cells=1847 r=1.63e-2/b=601/s=601/tv=1.1e-1/h=1.1e-11
+main.cs.1e-9.near.51	75	2.351	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.gen.1	1	0.676	OK n=1 cells=10993 r=6.10e-3/b=777/s=777/tv=2.1e-1/h=3.0e-11
+main.ct.1e-9.gen.1	2	1.518	OK n=2 cells=11075 r=1.36e-2/b=1047/s=1047/tv=5.6e-1/h=1.0e-11 r=2.72e-2/b=1045/s=1045/tv=7.2e-2/h=1.0e-11
+main.ct.1e-9.gen.1	3	0.607	OK n=1 cells=8507 r=7.70e-3/b=880/s=880/tv=1.6e-1/h=1.2e-11
+main.ct.1e-9.gen.1	4	0.972	OK n=1 cells=10117 r=1.99e-2/b=1659/s=1659/tv=1.3e-2/h=1.3e-10
+main.ct.1e-9.gen.1	5	1.206	OK n=2 cells=11565 r=9.12e-3/b=910/s=910/tv=2.3e-1/h=5.1e-11 r=9.12e-3/b=901/s=901/tv=3.4e-1/h=1.7e-11
+main.ct.1e-9.gen.1	6	1.416	OK n=2 cells=8393 r=2.64e-2/b=968/s=968/tv=1.5e-1/h=2.2e-11 r=2.64e-2/b=943/s=943/tv=1.1e-1/h=4.4e-11
+main.ct.1e-9.gen.1	7	0.642	OK n=1 cells=18625 r=3.10e-3/b=564/s=564/tv=9.1e-3/h=1.1e-11
+main.ct.1e-9.gen.1	8	1.371	OK n=1 cells=11467 r=2.03e-2/b=1949/s=1949/tv=3.5e-1/h=1.3e-10
+main.ct.1e-9.gen.1	9	0.819	OK n=1 cells=5235 r=2.11e-2/b=1058/s=1058/tv=2.6e-1/h=1.3e-10
+main.ct.1e-9.gen.1	10	2.302	OK n=2 cells=66791 r=2.57e-3/b=922/s=922/tv=7.0e-2/h=1.3e-10 r=2.57e-3/b=1523/s=1523/tv=6.4e-2/h=3.2e-10
+main.ct.1e-9.gen.1	11	0.718	OK n=1 cells=7677 r=6.61e-3/b=835/s=835/tv=7.4e-2/h=7.6e-11
+main.ct.1e-9.gen.1	12	3.731	OK n=1 cells=54439 r=7.90e-3/b=3987/s=3987/tv=2.6e-1/h=1.4e-10
+main.ct.1e-9.gen.1	13	1.200	OK n=1 cells=7317 r=2.53e-2/b=1575/s=1575/tv=2.6e-1/h=1.6e-11
+main.ct.1e-9.gen.1	14	1.431	OK n=1 cells=12139 r=2.08e-2/b=1915/s=1915/tv=7.8e-2/h=1.5e-10
+main.ct.1e-9.gen.1	15	1.970	OK n=3 cells=30415 r=2.70e-3/b=767/s=767/tv=1.2e-1/h=4.3e-11 r=1.08e-2/b=810/s=810/tv=5.9e-2/h=2.6e-11 r=1.08e-2/b=792/s=792/tv=2.0e-1/h=2.1e-11
+main.ct.1e-9.gen.1	16	3.693	OK n=3 cells=66107 r=7.47e-3/b=1015/s=1015/tv=6.7e-2/h=1.5e-11 r=2.99e-2/b=1126/s=1126/tv=2.7e-1/h=2.1e-11 r=2.99e-2/b=1138/s=1138/tv=4.6e-1/h=1.0e-11
+main.ct.1e-9.gen.1	17	1.312	OK n=2 cells=8365 r=1.78e-2/b=929/s=929/tv=1.2e-1/h=3.0e-11 r=1.78e-2/b=916/s=916/tv=3.0e-1/h=6.8e-11
+main.ct.1e-9.gen.1	18	2.512	OK n=1 cells=17481 r=1.89e-2/b=3345/s=3345/tv=1.4e-1/h=1.2e-10
+main.ct.1e-9.gen.1	19	1.048	OK n=1 cells=9389 r=6.53e-3/b=1562/s=1562/tv=2.7e-1/h=5.5e-11
+main.ct.1e-9.gen.1	20	0.991	OK n=1 cells=6375 r=2.88e-2/b=1246/s=1246/tv=8.3e-2/h=2.5e-10
+main.ct.1e-9.gen.1	21	0.795	OK n=1 cells=4899 r=2.97e-2/b=1275/s=1275/tv=3.5e-1/h=9.5e-12
+main.ct.1e-9.gen.1	22	1.333	OK n=1 cells=12827 r=2.20e-2/b=2218/s=2218/tv=3.1e-1/h=1.8e-11
+main.ct.1e-9.gen.1	23	2.732	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.gen.1	24	2.234	OK n=1 cells=13225 r=1.55e-2/b=2143/s=2143/tv=1.5e-1/h=2.9e-11
+main.ct.1e-9.gen.1	25	0.910	OK n=1 cells=7173 r=2.40e-2/b=1296/s=1296/tv=9.3e-2/h=1.3e-10
+main.ct.1e-9.gen.1	26	1.300	OK n=2 cells=10105 r=9.22e-3/b=869/s=869/tv=2.6e-1/h=3.7e-11 r=1.84e-2/b=828/s=828/tv=1.4e-1/h=3.7e-11
+main.ct.1e-9.gen.1	27	1.850	OK n=1 cells=33405 r=7.26e-3/b=2398/s=2398/tv=1.7e-1/h=1.2e-10
+main.ct.1e-9.gen.1	28	0.907	OK n=1 cells=59107 r=1.24e-3/b=537/s=537/tv=6.1e-2/h=1.1e-11
+main.ct.1e-9.gen.1	29	0.875	OK n=1 cells=9305 r=7.68e-3/b=952/s=952/tv=1.2e-2/h=1.3e-10
+main.ct.1e-9.gen.1	30	1.614	OK n=1 cells=23945 r=9.35e-3/b=2144/s=2144/tv=3.4e-1/h=1.0e-10
+main.ct.1e-9.gen.1	31	1.205	OK n=1 cells=6389 r=2.96e-2/b=2039/s=2039/tv=2.2e-1/h=3.9e-11
+main.ct.1e-9.gen.1	32	2.200	OK n=1 cells=17283 r=1.67e-2/b=2261/s=2261/tv=4.6e-2/h=1.4e-10
+main.ct.1e-9.gen.1	33	1.410	OK n=1 cells=7277 r=1.81e-2/b=1280/s=1280/tv=1.1e-1/h=1.5e-10
+main.ct.1e-9.gen.1	34	0.904	OK n=1 cells=4527 r=9.36e-3/b=867/s=867/tv=2.1e-1/h=1.0e-10
+main.ct.1e-9.gen.1	35	2.068	OK n=1 cells=14339 r=1.53e-2/b=1882/s=1882/tv=5.6e-1/h=2.1e-11
+main.ct.1e-9.gen.1	36	3.385	OK n=1 cells=28137 r=1.27e-2/b=2611/s=2611/tv=2.6e-1/h=1.5e-10
+main.ct.1e-9.gen.1	37	1.984	OK n=1 cells=45839 r=4.51e-3/b=2183/s=2183/tv=1.0e-1/h=1.4e-10
+main.ct.1e-9.gen.1	38	2.823	OK n=3 cells=17307 r=1.36e-2/b=1001/s=1001/tv=5.5e-1/h=1.8e-11 r=1.36e-2/b=1003/s=1003/tv=5.4e-1/h=4.3e-11 r=2.72e-2/b=1276/s=1276/tv=2.4e-2/h=6.3e-11
+main.ct.1e-9.gen.1	39	0.936	OK n=1 cells=12679 r=9.33e-3/b=1239/s=1239/tv=1.9e-1/h=1.2e-10
+main.ct.1e-9.gen.1	40	1.077	OK n=1 cells=6683 r=1.16e-2/b=1151/s=1151/tv=4.3e-1/h=1.3e-11
+main.ct.1e-9.gen.121	121	0.984	OK n=1 cells=5113 r=2.35e-2/b=1187/s=1187/tv=4.4e-1/h=9.4e-11
+main.ct.1e-9.gen.121	122	0.670	OK n=1 cells=7167 r=1.18e-2/b=968/s=968/tv=3.3e-1/h=1.9e-11
+main.ct.1e-9.gen.121	123	1.825	OK n=2 cells=21969 r=6.16e-3/b=1087/s=1087/tv=2.3e-1/h=8.7e-11 r=1.23e-2/b=1062/s=1062/tv=1.1e-1/h=1.4e-11
+main.ct.1e-9.gen.121	124	1.038	OK n=1 cells=6825 r=1.36e-2/b=1124/s=1124/tv=5.1e-2/h=1.3e-10
+main.ct.1e-9.gen.121	125	4.396	OK n=2 cells=100603 r=3.41e-3/b=1433/s=1427/tv=9.7e-4/h=1.3e-10 r=6.81e-3/b=933/s=933/tv=1.4e-1/h=3.4e-11
+main.ct.1e-9.gen.121	126	2.323	OK n=3 cells=24435 r=6.15e-3/b=815/s=815/tv=3.2e-1/h=3.1e-11 r=6.15e-3/b=915/s=915/tv=2.2e-2/h=6.2e-11 r=1.23e-2/b=789/s=789/tv=3.4e-1/h=1.3e-11
+main.ct.1e-9.gen.121	127	2.191	OK n=2 cells=22413 r=8.87e-3/b=1019/s=1019/tv=2.5e-1/h=2.6e-11 r=8.87e-3/b=1507/s=1507/tv=1.7e-1/h=1.2e-10
+main.ct.1e-9.gen.121	128	1.769	OK n=2 cells=30453 r=4.68e-3/b=952/s=952/tv=1.7e-1/h=2.3e-11 r=4.68e-3/b=1060/s=1060/tv=3.4e-2/h=1.2e-10
+main.ct.1e-9.gen.121	129	1.328	OK n=1 cells=8987 r=2.60e-2/b=2019/s=2019/tv=1.9e-1/h=8.5e-11
+main.ct.1e-9.gen.121	130	0.796	OK n=1 cells=5893 r=1.33e-2/b=1211/s=1211/tv=1.9e-1/h=5.1e-11
+main.ct.1e-9.gen.121	131	0.900	OK n=1 cells=11811 r=7.08e-3/b=1257/s=1257/tv=4.9e-2/h=1.2e-10
+main.ct.1e-9.gen.121	132	1.767	OK n=2 cells=24865 r=5.63e-3/b=1114/s=1114/tv=1.7e-1/h=3.1e-11 r=1.13e-2/b=1107/s=1107/tv=1.0e-1/h=2.9e-11
+main.ct.1e-9.gen.121	133	1.511	OK n=2 cells=9417 r=1.56e-2/b=989/s=989/tv=1.1e-1/h=1.0e-11 r=1.56e-2/b=996/s=996/tv=1.3e-1/h=8.7e-11
+main.ct.1e-9.gen.121	134	2.982	OK n=2 cells=27829 r=6.57e-3/b=1817/s=1817/tv=2.4e-1/h=3.8e-11 r=1.31e-2/b=1711/s=1711/tv=1.6e-1/h=3.3e-11
+main.ct.1e-9.gen.121	135	2.618	OK n=2 cells=48427 r=3.39e-3/b=856/s=856/tv=1.2e-1/h=3.0e-11 r=1.36e-2/b=1725/s=1725/tv=2.3e-1/h=1.2e-10
+main.ct.1e-9.gen.121	136	1.268	OK n=1 cells=16697 r=1.30e-2/b=1572/s=1572/tv=4.0e-2/h=2.1e-11
+main.ct.1e-9.gen.121	137	0.869	OK n=1 cells=6287 r=1.14e-2/b=1072/s=1072/tv=3.6e-2/h=1.4e-11
+main.ct.1e-9.gen.121	138	2.265	OK n=2 cells=15223 r=3.01e-2/b=1098/s=1098/tv=6.1e-1/h=1.1e-11 r=3.01e-2/b=2033/s=2033/tv=3.4e-1/h=1.3e-10
+main.ct.1e-9.gen.121	139	2.117	OK n=1 cells=15747 r=1.09e-2/b=1935/s=1935/tv=9.8e-2/h=1.9e-10
+main.ct.1e-9.gen.121	140	2.900	OK n=2 cells=11209 r=1.03e-2/b=1043/s=1043/tv=4.0e-1/h=6.6e-11 r=2.07e-2/b=1258/s=1258/tv=1.5e-1/h=1.2e-10
+main.ct.1e-9.gen.121	141	1.337	OK n=1 cells=11287 r=1.46e-2/b=1343/s=1343/tv=1.5e-1/h=1.6e-10
+main.ct.1e-9.gen.121	142	1.237	OK n=1 cells=5997 r=1.91e-2/b=1251/s=1251/tv=2.9e-1/h=2.7e-11
+main.ct.1e-9.gen.121	143	1.474	OK n=2 cells=11379 r=8.91e-3/b=859/s=859/tv=3.1e-1/h=3.1e-11 r=1.78e-2/b=848/s=848/tv=1.2e-1/h=1.0e-11
+main.ct.1e-9.gen.121	144	3.077	OK n=3 cells=40299 r=7.24e-3/b=1044/s=1044/tv=3.6e-2/h=3.6e-11 r=7.24e-3/b=1160/s=1160/tv=2.3e-2/h=1.2e-10 r=1.45e-2/b=1015/s=1015/tv=5.4e-3/h=5.8e-11
+main.ct.1e-9.gen.121	145	3.377	OK n=1 cells=35353 r=1.26e-2/b=3119/s=3119/tv=1.3e-1/h=1.4e-10
+main.ct.1e-9.gen.121	146	1.614	OK n=1 cells=9103 r=1.89e-2/b=1724/s=1724/tv=3.0e-1/h=1.4e-10
+main.ct.1e-9.gen.121	147	0.924	OK n=1 cells=5881 r=2.28e-2/b=1135/s=1135/tv=3.1e-2/h=1.1e-10
+main.ct.1e-9.gen.121	148	1.680	OK n=2 cells=38155 r=2.56e-3/b=1052/s=1052/tv=6.0e-2/h=1.4e-10 r=2.56e-3/b=1054/s=1054/tv=6.3e-2/h=1.4e-10
+main.ct.1e-9.gen.121	149	0.699	OK n=1 cells=11415 r=6.65e-3/b=713/s=713/tv=5.9e-2/h=1.7e-11
+main.ct.1e-9.gen.121	150	0.733	OK n=1 cells=9149 r=6.11e-3/b=918/s=918/tv=1.5e-1/h=3.1e-11
+main.ct.1e-9.gen.121	151	0.641	OK n=1 cells=17101 r=3.37e-3/b=717/s=717/tv=1.5e-1/h=1.0e-11
+main.ct.1e-9.gen.121	152	0.988	OK n=1 cells=6505 r=2.79e-2/b=1394/s=1394/tv=3.5e-1/h=1.3e-10
+main.ct.1e-9.gen.121	153	1.904	OK n=1 cells=22265 r=9.33e-3/b=2354/s=2354/tv=1.3e-1/h=8.5e-11
+main.ct.1e-9.gen.121	154	0.733	OK n=1 cells=8715 r=1.35e-2/b=1039/s=1039/tv=3.5e-1/h=5.9e-11
+main.ct.1e-9.gen.121	155	0.819	OK n=1 cells=6885 r=1.78e-2/b=1162/s=1162/tv=2.8e-1/h=1.1e-10
+main.ct.1e-9.gen.121	156	3.069	OK n=3 cells=50913 r=3.24e-3/b=1581/s=1581/tv=1.1e-1/h=1.4e-10 r=3.24e-3/b=866/s=866/tv=1.8e-1/h=5.3e-10 r=1.30e-2/b=797/s=797/tv=5.4e-1/h=6.9e-11
+main.ct.1e-9.gen.121	157	2.455	OK n=2 cells=21701 r=1.02e-2/b=2035/s=2035/tv=2.4e-1/h=1.2e-10 r=1.02e-2/b=944/s=944/tv=2.2e-1/h=2.6e-11
+main.ct.1e-9.gen.121	158	1.039	OK n=1 cells=11091 r=1.34e-2/b=1131/s=1131/tv=3.5e-1/h=1.2e-10
+main.ct.1e-9.gen.121	159	1.065	OK n=1 cells=12399 r=8.35e-3/b=1500/s=1500/tv=4.0e-2/h=1.3e-10
+main.ct.1e-9.gen.121	160	1.411	OK n=2 cells=12727 r=6.36e-3/b=894/s=894/tv=2.5e-1/h=3.3e-11 r=1.27e-2/b=892/s=892/tv=9.7e-2/h=1.6e-11
+main.ct.1e-9.gen.41	41	3.231	OK n=2 cells=91719 r=4.10e-3/b=1730/s=1730/tv=4.4e-2/h=4.8e-11 r=8.20e-3/b=1208/s=1208/tv=6.6e-2/h=1.4e-11
+main.ct.1e-9.gen.41	42	1.224	OK n=2 cells=10439 r=7.00e-3/b=864/s=864/tv=3.1e-1/h=1.0e-11 r=1.40e-2/b=1132/s=1132/tv=3.1e-1/h=4.9e-11
+main.ct.1e-9.gen.41	43	0.820	OK n=1 cells=4635 r=1.28e-2/b=891/s=891/tv=3.8e-2/h=7.4e-11
+main.ct.1e-9.gen.41	44	1.782	OK n=2 cells=17875 r=1.24e-2/b=1243/s=1243/tv=2.4e-1/h=2.1e-11 r=2.47e-2/b=1246/s=1246/tv=2.0e-1/h=3.2e-11
+main.ct.1e-9.gen.41	45	0.895	OK n=1 cells=6533 r=2.14e-2/b=1064/s=1064/tv=1.6e-1/h=5.9e-11
+main.ct.1e-9.gen.41	46	1.850	OK n=2 cells=22349 r=5.83e-3/b=1247/s=1247/tv=8.0e-2/h=1.6e-10 r=1.17e-2/b=770/s=770/tv=4.4e-2/h=1.1e-11
+main.ct.1e-9.gen.41	47	1.498	OK n=2 cells=9213 r=1.46e-2/b=929/s=929/tv=3.6e-1/h=3.8e-11 r=1.46e-2/b=890/s=890/tv=4.2e-1/h=1.0e-11
+main.ct.1e-9.gen.41	48	0.915	OK n=1 cells=8231 r=1.53e-2/b=1323/s=1323/tv=1.3e-1/h=1.3e-10
+main.ct.1e-9.gen.41	49	0.800	OK n=1 cells=7225 r=1.33e-2/b=1316/s=1316/tv=6.8e-1/h=5.7e-11
+main.ct.1e-9.gen.41	50	0.866	OK n=1 cells=7781 r=1.27e-2/b=1365/s=1365/tv=5.1e-1/h=2.2e-11
+main.ct.1e-9.gen.41	51	0.904	OK n=1 cells=3465 r=2.49e-2/b=1205/s=1205/tv=6.4e-2/h=7.0e-11
+main.ct.1e-9.gen.41	52	1.081	OK n=2 cells=5381 r=1.14e-2/b=755/s=755/tv=5.8e-1/h=3.8e-11 r=1.14e-2/b=754/s=754/tv=4.8e-1/h=7.5e-11
+main.ct.1e-9.gen.41	53	0.684	OK n=1 cells=10495 r=1.42e-2/b=1067/s=1067/tv=3.1e-1/h=5.3e-11
+main.ct.1e-9.gen.41	54	3.356	OK n=2 cells=110069 r=2.00e-3/b=1392/s=1392/tv=2.2e-2/h=1.2e-10 r=4.00e-3/b=816/s=816/tv=4.8e-3/h=1.0e-10
+main.ct.1e-9.gen.41	55	2.078	OK n=1 cells=22731 r=1.00e-2/b=2448/s=2448/tv=1.8e-2/h=7.2e-11
+main.ct.1e-9.gen.41	56	1.559	OK n=1 cells=24635 r=8.32e-3/b=1971/s=1971/tv=2.6e-1/h=1.6e-10
+main.ct.1e-9.gen.41	57	0.857	OK n=1 cells=5993 r=2.07e-2/b=1004/s=1004/tv=1.3e-1/h=2.3e-10
+main.ct.1e-9.gen.41	58	3.248	OK n=2 cells=45297 r=1.23e-2/b=2866/s=2866/tv=2.4e-1/h=1.5e-10 r=1.23e-2/b=1230/s=1230/tv=2.4e-1/h=3.2e-11
+main.ct.1e-9.gen.41	59	0.635	OK n=1 cells=12515 r=6.43e-3/b=837/s=837/tv=2.2e-1/h=9.7e-11
+main.ct.1e-9.gen.41	60	1.313	OK n=1 cells=5665 r=3.95e-2/b=1415/s=1415/tv=1.6e-1/h=1.4e-10
+main.ct.1e-9.gen.41	61	3.666	OK n=2 cells=18879 r=2.57e-2/b=2662/s=2662/tv=1.7e-1/h=1.3e-10 r=2.57e-2/b=1125/s=1125/tv=1.6e-1/h=3.9e-11
+main.ct.1e-9.gen.41	62	0.949	OK n=1 cells=10249 r=1.27e-2/b=1180/s=1180/tv=1.1e-1/h=1.3e-10
+main.ct.1e-9.gen.41	63	2.361	OK n=2 cells=22247 r=7.47e-3/b=1032/s=1032/tv=1.6e-1/h=1.2e-10 r=1.49e-2/b=1270/s=1270/tv=5.2e-2/h=1.1e-10
+main.ct.1e-9.gen.41	64	0.964	OK n=1 cells=5965 r=2.48e-2/b=1253/s=1253/tv=9.5e-2/h=3.1e-11
+main.ct.1e-9.gen.41	65	1.602	OK n=2 cells=20333 r=3.19e-3/b=692/s=692/tv=2.0e-1/h=7.5e-11 r=6.38e-3/b=1304/s=1304/tv=2.0e-1/h=3.4e-11
+main.ct.1e-9.gen.41	66	1.327	OK n=2 cells=11399 r=1.26e-2/b=1025/s=1025/tv=1.9e-1/h=1.7e-11 r=1.26e-2/b=1082/s=1082/tv=4.5e-1/h=3.7e-11
+main.ct.1e-9.gen.41	67	1.417	OK n=2 cells=15963 r=5.81e-3/b=871/s=871/tv=3.6e-1/h=1.4e-10 r=1.16e-2/b=874/s=874/tv=8.0e-2/h=4.1e-11
+main.ct.1e-9.gen.41	68	1.428	OK n=2 cells=8425 r=1.28e-2/b=895/s=895/tv=5.2e-1/h=3.5e-11 r=2.57e-2/b=878/s=878/tv=8.2e-2/h=1.6e-11
+main.ct.1e-9.gen.41	69	4.939	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.gen.41	70	1.727	OK n=2 cells=6419 r=1.10e-2/b=784/s=784/tv=5.1e-1/h=1.0e-11 r=2.21e-2/b=782/s=782/tv=3.1e-2/h=7.0e-11
+main.ct.1e-9.gen.41	71	1.282	OK n=1 cells=24447 r=6.79e-3/b=817/s=817/tv=2.8e-2/h=1.0e-10
+main.ct.1e-9.gen.41	72	1.944	OK n=2 cells=55575 r=1.51e-3/b=527/s=527/tv=1.5e-2/h=1.1e-11 r=3.03e-3/b=690/s=690/tv=1.0e-1/h=1.1e-11
+main.ct.1e-9.gen.41	73	2.075	OK n=1 cells=19327 r=1.14e-2/b=1744/s=1744/tv=1.1e-3/h=1.4e-11
+main.ct.1e-9.gen.41	74	0.963	OK n=1 cells=20349 r=6.27e-3/b=809/s=809/tv=5.8e-2/h=4.1e-11
+main.ct.1e-9.gen.41	75	1.460	OK n=1 cells=11501 r=1.76e-2/b=1753/s=1753/tv=1.7e-1/h=1.3e-10
+main.ct.1e-9.gen.41	76	0.774	OK n=1 cells=4817 r=1.47e-2/b=1339/s=1339/tv=5.7e-1/h=2.6e-11
+main.ct.1e-9.gen.41	77	3.215	OK n=2 cells=123223 r=9.99e-4/b=1101/s=1101/tv=3.8e-2/h=1.1e-10 r=2.00e-3/b=1166/s=1166/tv=2.6e-3/h=1.1e-10
+main.ct.1e-9.gen.41	78	2.175	OK n=1 cells=66281 r=3.82e-3/b=1823/s=1823/tv=4.9e-2/h=1.1e-10
+main.ct.1e-9.gen.41	79	0.545	OK n=1 cells=7035 r=3.98e-3/b=704/s=704/tv=1.7e-1/h=1.3e-11
+main.ct.1e-9.gen.41	80	2.349	OK n=3 cells=27503 r=5.52e-3/b=1055/s=1055/tv=1.7e-1/h=1.2e-10 r=1.10e-2/b=884/s=884/tv=7.6e-2/h=7.7e-12 r=2.21e-2/b=861/s=861/tv=3.7e-1/h=2.8e-11
+main.ct.1e-9.gen.81	81	2.366	OK n=3 cells=41607 r=2.54e-3/b=1004/s=1004/tv=7.6e-2/h=2.5e-10 r=5.09e-3/b=762/s=762/tv=3.1e-1/h=2.2e-11 r=1.02e-2/b=724/s=724/tv=4.6e-1/h=3.7e-11
+main.ct.1e-9.gen.81	82	0.908	OK n=1 cells=2979 r=4.79e-2/b=1684/s=1684/tv=7.3e-2/h=1.3e-11
+main.ct.1e-9.gen.81	83	1.247	OK n=1 cells=13629 r=1.30e-2/b=1317/s=1317/tv=1.2e-1/h=1.3e-10
+main.ct.1e-9.gen.81	84	1.734	OK n=1 cells=11749 r=2.23e-2/b=1963/s=1963/tv=6.8e-3/h=6.9e-11
+main.ct.1e-9.gen.81	85	0.772	OK n=1 cells=19099 r=2.82e-3/b=882/s=882/tv=2.4e-1/h=4.0e-10
+main.ct.1e-9.gen.81	86	1.073	OK n=1 cells=8509 r=2.03e-2/b=1339/s=1339/tv=1.2e-1/h=1.3e-10
+main.ct.1e-9.gen.81	87	1.144	OK n=1 cells=15071 r=6.47e-3/b=1427/s=1427/tv=1.8e-1/h=1.0e-10
+main.ct.1e-9.gen.81	88	0.746	OK n=1 cells=12493 r=5.91e-3/b=1130/s=1130/tv=2.8e-1/h=1.0e-10
+main.ct.1e-9.gen.81	89	0.932	OK n=1 cells=5763 r=2.04e-2/b=1318/s=1318/tv=7.9e-2/h=9.1e-11
+main.ct.1e-9.gen.81	90	1.019	OK n=1 cells=3439 r=3.49e-2/b=1453/s=1453/tv=1.8e-1/h=7.5e-11
+main.ct.1e-9.gen.81	91	1.478	OK n=1 cells=27159 r=8.33e-3/b=1943/s=1943/tv=1.2e-1/h=3.2e-10
+main.ct.1e-9.gen.81	92	4.830	OK n=1 cells=146193 r=3.28e-3/b=2742/s=2742/tv=8.1e-2/h=5.9e-11
+main.ct.1e-9.gen.81	93	3.478	OK n=2 cells=32727 r=1.16e-2/b=2549/s=2549/tv=3.0e-1/h=2.3e-10 r=2.32e-2/b=1243/s=1243/tv=1.7e-1/h=1.5e-10
+main.ct.1e-9.gen.81	94	3.718	OK n=3 cells=29867 r=7.17e-3/b=1095/s=1095/tv=1.2e-1/h=4.1e-11 r=7.17e-3/b=1165/s=1165/tv=1.0e-1/h=4.7e-11 r=2.87e-2/b=1756/s=1756/tv=4.7e-1/h=8.0e-11
+main.ct.1e-9.gen.81	95	1.802	OK n=2 cells=15241 r=7.85e-3/b=1484/s=1484/tv=4.6e-1/h=8.9e-11 r=1.57e-2/b=1023/s=1023/tv=2.6e-2/h=1.9e-10
+main.ct.1e-9.gen.81	96	3.174	OK n=2 cells=29439 r=1.39e-2/b=2057/s=2057/tv=2.8e-1/h=3.9e-11 r=1.39e-2/b=1657/s=1657/tv=1.8e-1/h=4.5e-10
+main.ct.1e-9.gen.81	97	2.249	OK n=1 cells=44215 r=7.27e-3/b=2260/s=2260/tv=8.5e-2/h=1.2e-10
+main.ct.1e-9.gen.81	98	1.028	OK n=1 cells=20899 r=6.74e-3/b=1248/s=1248/tv=4.7e-1/h=1.2e-10
+main.ct.1e-9.gen.81	99	1.108	OK n=1 cells=14995 r=9.86e-3/b=1433/s=1433/tv=1.3e-3/h=1.1e-10
+main.ct.1e-9.gen.81	100	2.928	OK n=2 cells=33555 r=1.15e-2/b=2486/s=2486/tv=1.4e-1/h=8.7e-10 r=1.15e-2/b=1004/s=1004/tv=9.8e-2/h=7.3e-11
+main.ct.1e-9.gen.81	101	2.844	OK n=2 cells=10897 r=2.54e-2/b=1260/s=1260/tv=1.7e-2/h=1.6e-11 r=2.54e-2/b=1675/s=1675/tv=2.9e-1/h=1.7e-11
+main.ct.1e-9.gen.81	102	1.024	OK n=1 cells=6639 r=2.72e-2/b=1322/s=1322/tv=4.6e-1/h=6.9e-11
+main.ct.1e-9.gen.81	103	1.393	OK n=2 cells=7041 r=1.79e-2/b=932/s=932/tv=1.3e-1/h=1.0e-11 r=1.79e-2/b=924/s=924/tv=4.5e-1/h=4.9e-11
+main.ct.1e-9.gen.81	104	0.802	OK n=1 cells=6033 r=2.13e-2/b=1342/s=1342/tv=4.8e-1/h=1.2e-10
+main.ct.1e-9.gen.81	105	3.223	OK n=1 cells=75757 r=6.92e-3/b=2661/s=2661/tv=6.8e-2/h=1.6e-10
+main.ct.1e-9.gen.81	106	1.924	OK n=1 cells=22209 r=1.25e-2/b=2417/s=2417/tv=3.4e-1/h=1.2e-10
+main.ct.1e-9.gen.81	107	1.164	OK n=1 cells=8875 r=8.40e-3/b=1245/s=1245/tv=1.3e-1/h=1.1e-10
+main.ct.1e-9.gen.81	108	0.831	OK n=1 cells=8891 r=1.46e-2/b=1010/s=1010/tv=2.7e-1/h=9.1e-11
+main.ct.1e-9.gen.81	109	0.982	OK n=1 cells=12131 r=6.44e-3/b=1256/s=1256/tv=1.5e-1/h=1.3e-10
+main.ct.1e-9.gen.81	110	0.855	OK n=1 cells=11993 r=7.53e-3/b=1166/s=1166/tv=3.3e-2/h=1.3e-10
+main.ct.1e-9.gen.81	111	1.272	OK n=2 cells=7147 r=1.42e-2/b=894/s=894/tv=1.3e-1/h=2.9e-11 r=1.42e-2/b=905/s=905/tv=7.8e-2/h=1.7e-11
+main.ct.1e-9.gen.81	112	0.757	OK n=1 cells=3509 r=1.19e-2/b=1048/s=1048/tv=1.5e-1/h=1.5e-11
+main.ct.1e-9.gen.81	113	2.883	OK n=2 cells=70209 r=3.31e-3/b=1566/s=1566/tv=6.3e-2/h=4.9e-10 r=1.33e-2/b=887/s=887/tv=3.5e-1/h=1.1e-11
+main.ct.1e-9.gen.81	114	1.235	OK n=1 cells=14705 r=8.95e-3/b=1707/s=1707/tv=1.6e-1/h=1.1e-10
+main.ct.1e-9.gen.81	115	1.278	OK n=2 cells=8945 r=1.17e-2/b=889/s=889/tv=5.3e-1/h=1.0e-11 r=2.34e-2/b=883/s=883/tv=7.7e-2/h=1.0e-11
+main.ct.1e-9.gen.81	116	2.384	OK n=2 cells=20153 r=1.84e-2/b=1412/s=1412/tv=3.5e-1/h=1.3e-10 r=1.84e-2/b=1393/s=1393/tv=3.6e-1/h=1.3e-10
+main.ct.1e-9.gen.81	117	3.358	OK n=1 cells=108419 r=3.22e-3/b=2076/s=2076/tv=1.5e-2/h=1.1e-10
+main.ct.1e-9.gen.81	118	1.350	OK n=1 cells=11863 r=6.75e-3/b=1235/s=1235/tv=1.4e-1/h=1.3e-10
+main.ct.1e-9.gen.81	119	1.423	OK n=1 cells=9157 r=1.05e-2/b=1519/s=1519/tv=3.4e-1/h=1.3e-11
+main.ct.1e-9.gen.81	120	2.229	OK n=1 cells=25049 r=8.47e-3/b=2128/s=2128/tv=1.1e-1/h=1.4e-10
+main.ct.1e-9.near.1	1	6.707	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.1	2	10.287	OK n=4 cells=30197 r=6.80e-3/b=1199/s=1199/tv=1.3e-1/h=1.2e-10 r=1.36e-2/b=1186/s=1186/tv=7.3e-2/h=1.2e-10 r=2.72e-2/b=1055/s=1055/tv=2.1e-1/h=5.5e-11 r=2.72e-2/b=1045/s=1045/tv=2.3e-1/h=1.2e-11
+main.ct.1e-9.near.1	3	6.571	OK n=2 cells=51281 r=3.85e-3/b=1114/s=1114/tv=3.6e-2/h=1.8e-11 r=7.70e-3/b=1083/s=1083/tv=5.2e-2/h=1.7e-11
+main.ct.1e-9.near.1	4	14.769	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.1	5	4.821	OK n=2 cells=77927 r=2.28e-3/b=817/s=817/tv=2.5e-2/h=1.3e-10 r=2.28e-3/b=1160/s=1160/tv=1.1e-2/h=1.8e-10
+main.ct.1e-9.near.1	6	5.528	OK n=2 cells=96053 r=1.65e-3/b=1057/s=1057/tv=4.4e-2/h=4.4e-10 r=6.59e-3/b=991/s=991/tv=2.5e-2/h=1.2e-10
+main.ct.1e-9.near.1	7	4.004	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.1	8	2.936	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.1	9	0.340	OK n=0 cells=13451 
+main.ct.1e-9.near.1	10	2.363	OK n=1 cells=11087 r=1.03e-2/b=1393/s=1393/tv=4.6e-1/h=1.2e-10
+main.ct.1e-9.near.1	11	1.116	OK n=1 cells=23483 r=1.65e-3/b=608/s=608/tv=8.8e-2/h=2.1e-11
+main.ct.1e-9.near.1	12	9.651	OK n=3 cells=188243 r=1.98e-3/b=1346/s=1346/tv=2.1e-2/h=1.4e-10 r=1.98e-3/b=1269/s=1269/tv=1.9e-2/h=1.4e-10 r=1.58e-2/b=1793/s=1793/tv=2.1e-1/h=5.1e-11
+main.ct.1e-9.near.1	13	6.533	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.1	14	4.015	OK n=2 cells=45195 r=5.20e-3/b=892/s=892/tv=8.8e-2/h=1.1e-11 r=1.04e-2/b=2054/s=2054/tv=2.3e-1/h=1.2e-10
+main.ct.1e-9.near.1	15	2.116	OK n=1 cells=39923 r=2.70e-3/b=1525/s=1525/tv=1.4e-1/h=1.3e-10
+main.ct.1e-9.near.1	16	2.893	OK n=2 cells=41271 r=7.47e-3/b=1261/s=1261/tv=7.5e-2/h=3.7e-11 r=7.47e-3/b=1255/s=1255/tv=9.6e-3/h=2.8e-11
+main.ct.1e-9.near.1	17	5.609	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.1	18	5.310	OK n=2 cells=101761 r=2.36e-3/b=1117/s=1117/tv=6.0e-2/h=1.4e-10 r=2.36e-3/b=2236/s=2236/tv=5.7e-2/h=1.3e-10
+main.ct.1e-9.near.1	19	3.321	OK n=2 cells=86033 r=8.16e-4/b=921/s=921/tv=3.1e-2/h=1.2e-10 r=1.63e-3/b=922/s=922/tv=1.5e-2/h=1.1e-10
+main.ct.1e-9.near.1	20	2.988	OK n=2 cells=37421 r=7.19e-3/b=1192/s=1192/tv=1.4e-1/h=3.7e-11 r=7.19e-3/b=1166/s=1166/tv=7.2e-2/h=2.6e-11
+main.ct.1e-9.near.1	21	2.313	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.1	22	6.716	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.1	23	5.890	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.1	24	6.855	OK n=1 cells=191371 r=1.93e-3/b=2683/s=2683/tv=4.2e-3/h=5.0e-10
+main.ct.1e-9.near.1	25	6.314	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.1	26	0.071	OK n=0 cells=3249 
+main.ct.1e-9.near.1	27	8.165	OK n=2 cells=163841 r=3.63e-3/b=1248/s=1248/tv=5.7e-2/h=4.0e-11 r=3.63e-3/b=1443/s=1443/tv=4.5e-2/h=1.1e-10
+main.ct.1e-9.near.1	28	3.904	OK n=2 cells=62911 r=2.48e-3/b=1427/s=1427/tv=1.4e-3/h=1.3e-10 r=9.94e-3/b=787/s=787/tv=2.9e-1/h=1.0e-11
+main.ct.1e-9.near.1	29	5.593	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.1	30	1.829	OK n=1 cells=15923 r=9.35e-3/b=1816/s=1816/tv=8.7e-2/h=1.3e-10
+main.ct.1e-9.near.1	31	8.528	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.1	32	4.605	OK n=2 cells=70681 r=8.36e-3/b=1251/s=1251/tv=9.9e-2/h=2.6e-11 r=8.36e-3/b=1252/s=1252/tv=1.2e-1/h=5.5e-11
+main.ct.1e-9.near.1	33	4.276	OK n=2 cells=102189 r=2.27e-3/b=986/s=986/tv=3.5e-2/h=1.2e-10 r=2.27e-3/b=1197/s=1197/tv=3.9e-2/h=1.1e-10
+main.ct.1e-9.near.1	34	0.879	OK n=1 cells=11485 r=4.68e-3/b=711/s=711/tv=4.5e-2/h=1.2e-11
+main.ct.1e-9.near.1	35	0.276	OK n=0 cells=20837 
+main.ct.1e-9.near.1	36	5.779	OK n=1 cells=176675 r=1.58e-3/b=2020/s=2020/tv=4.4e-2/h=1.5e-10
+main.ct.1e-9.near.1	37	3.361	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.1	38	3.834	OK n=1 cells=78717 r=3.40e-3/b=2086/s=2086/tv=1.7e-2/h=8.5e-11
+main.ct.1e-9.near.1	39	4.601	OK n=1 cells=121949 r=2.33e-3/b=2075/s=2075/tv=2.3e-2/h=1.2e-10
+main.ct.1e-9.near.1	40	1.121	OK n=1 cells=28645 r=2.89e-3/b=651/s=651/tv=8.4e-2/h=4.5e-11
+main.ct.1e-9.near.41	41	14.460	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.41	42	4.906	OK n=2 cells=25153 r=7.00e-3/b=1047/s=1047/tv=2.2e-2/h=1.5e-10 r=1.40e-2/b=921/s=921/tv=3.5e-1/h=5.5e-11
+main.ct.1e-9.near.41	43	9.299	OK n=1 cells=115305 r=1.60e-3/b=2946/s=2946/tv=1.3e-2/h=1.5e-10
+main.ct.1e-9.near.41	44	3.284	OK n=1 cells=79811 r=3.09e-3/b=645/s=645/tv=6.3e-2/h=1.1e-11
+main.ct.1e-9.near.41	45	0.167	OK n=0 cells=4427 
+main.ct.1e-9.near.41	46	0.172	OK n=0 cells=6415 
+main.ct.1e-9.near.41	47	8.645	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.41	48	3.961	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.41	49	8.848	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.41	50	0.310	OK n=0 cells=39681 
+main.ct.1e-9.near.41	51	9.193	OK n=3 cells=189703 r=1.56e-3/b=1009/s=1009/tv=2.4e-2/h=1.5e-10 r=1.56e-3/b=1032/s=1032/tv=1.4e-2/h=9.0e-11 r=1.25e-2/b=914/s=914/tv=1.3e-1/h=2.3e-11
+main.ct.1e-9.near.41	52	8.190	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.41	53	6.914	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.41	54	7.746	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.41	55	6.102	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.41	56	9.357	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.41	57	0.948	OK n=1 cells=19765 r=5.17e-3/b=741/s=741/tv=1.1e-1/h=1.1e-11
+main.ct.1e-9.near.41	58	2.353	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.41	59	4.185	OK n=2 cells=100581 r=3.22e-3/b=1217/s=1217/tv=6.9e-2/h=1.5e-10 r=3.22e-3/b=1051/s=1051/tv=1.0e-1/h=1.5e-10
+main.ct.1e-9.near.41	60	1.119	OK n=1 cells=35799 r=4.94e-3/b=708/s=708/tv=2.7e-2/h=1.1e-11
+main.ct.1e-9.near.41	61	4.011	OK n=2 cells=99623 r=3.21e-3/b=1173/s=1173/tv=1.4e-2/h=1.1e-10 r=3.21e-3/b=1183/s=1183/tv=1.5e-2/h=1.2e-10
+main.ct.1e-9.near.41	62	5.031	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.41	63	2.285	OK n=2 cells=18549 r=7.47e-3/b=933/s=933/tv=1.4e-1/h=4.5e-11 r=7.47e-3/b=918/s=918/tv=7.3e-2/h=4.1e-11
+main.ct.1e-9.near.41	64	4.881	OK n=2 cells=169343 r=1.55e-3/b=960/s=960/tv=3.4e-2/h=1.2e-10 r=1.55e-3/b=958/s=958/tv=3.5e-2/h=1.0e-10
+main.ct.1e-9.near.41	65	4.445	OK n=1 cells=137819 r=1.60e-3/b=1970/s=1858/tv=2.3e-4/h=1.5e-10
+main.ct.1e-9.near.41	66	0.068	OK n=0 cells=2965 
+main.ct.1e-9.near.41	67	1.142	OK n=1 cells=28355 r=2.91e-3/b=588/s=588/tv=2.2e-3/h=1.1e-11
+main.ct.1e-9.near.41	68	4.184	OK n=1 cells=102991 r=3.21e-3/b=1866/s=1866/tv=5.0e-2/h=9.5e-11
+main.ct.1e-9.near.41	69	4.004	OK n=1 cells=84409 r=2.72e-3/b=1880/s=1880/tv=2.0e-2/h=2.1e-10
+main.ct.1e-9.near.41	70	0.132	OK n=0 cells=5943 
+main.ct.1e-9.near.41	71	4.339	OK n=1 cells=108791 r=3.39e-3/b=2212/s=2212/tv=2.2e-2/h=1.3e-10
+main.ct.1e-9.near.41	72	4.367	OK n=3 cells=71327 r=3.03e-3/b=930/s=930/tv=1.5e-2/h=1.2e-10 r=3.03e-3/b=902/s=902/tv=1.8e-1/h=3.5e-11 r=6.06e-3/b=879/s=879/tv=3.2e-1/h=1.5e-10
+main.ct.1e-9.near.41	73	3.392	OK n=3 cells=44177 r=2.85e-3/b=741/s=741/tv=6.1e-2/h=5.3e-11 r=1.14e-2/b=860/s=860/tv=1.8e-1/h=3.8e-11 r=2.28e-2/b=836/s=836/tv=2.4e-1/h=1.1e-11
+main.ct.1e-9.near.41	74	6.061	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.41	75	8.667	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.41	76	3.754	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.41	77	0.120	OK n=0 cells=5689 
+main.ct.1e-9.near.41	78	6.767	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.41	79	0.045	OK n=0 cells=1771 
+main.ct.1e-9.near.41	80	3.471	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.81	81	0.859	OK n=1 cells=17779 r=2.54e-3/b=605/s=605/tv=1.2e-1/h=1.1e-11
+main.ct.1e-9.near.81	82	0.184	OK n=0 cells=14053 
+main.ct.1e-9.near.81	83	1.325	OK n=1 cells=42617 r=3.24e-3/b=524/s=524/tv=4.9e-3/h=1.1e-11
+main.ct.1e-9.near.81	84	6.857	OK n=2 cells=176863 r=2.78e-3/b=1406/s=1406/tv=8.9e-3/h=7.0e-11 r=2.78e-3/b=1257/s=1257/tv=4.6e-2/h=7.2e-11
+main.ct.1e-9.near.81	85	7.557	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.81	86	10.944	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.81	87	1.139	OK n=1 cells=22311 r=3.23e-3/b=648/s=648/tv=1.1e-2/h=1.6e-10
+main.ct.1e-9.near.81	88	6.241	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.81	89	1.009	OK n=1 cells=14667 r=5.11e-3/b=780/s=780/tv=1.7e-1/h=3.4e-11
+main.ct.1e-9.near.81	90	5.463	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.81	91	1.510	OK n=1 cells=63465 r=2.08e-3/b=629/s=629/tv=7.1e-2/h=1.2e-11
+main.ct.1e-9.near.81	92	9.920	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.81	93	7.465	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.81	94	2.397	OK n=2 cells=12549 r=1.43e-2/b=1118/s=1118/tv=6.9e-2/h=8.7e-11 r=1.43e-2/b=1133/s=1133/tv=1.2e-1/h=1.5e-10
+main.ct.1e-9.near.81	95	3.905	OK n=1 cells=118419 r=1.96e-3/b=1619/s=1619/tv=3.5e-2/h=1.5e-10
+main.ct.1e-9.near.81	96	3.163	OK n=1 cells=176199 r=1.74e-3/b=606/s=606/tv=4.9e-2/h=1.1e-11
+main.ct.1e-9.near.81	97	3.012	OK n=2 cells=54767 r=3.63e-3/b=1124/s=1124/tv=1.5e-1/h=1.0e-10 r=3.63e-3/b=1109/s=1109/tv=1.2e-1/h=2.6e-11
+main.ct.1e-9.near.81	98	6.828	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.81	99	8.492	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.81	100	9.806	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.81	101	5.051	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.81	102	10.493	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.81	103	5.425	OK n=2 cells=113627 r=2.24e-3/b=953/s=953/tv=1.2e-2/h=1.2e-10 r=2.24e-3/b=1041/s=1041/tv=3.8e-3/h=1.6e-10
+main.ct.1e-9.near.81	104	3.426	OK n=1 cells=57581 r=5.32e-3/b=2454/s=2454/tv=5.4e-2/h=1.5e-10
+main.ct.1e-9.near.81	105	6.540	OK n=2 cells=44949 r=1.38e-2/b=2279/s=2279/tv=2.9e-2/h=5.0e-11 r=1.38e-2/b=2230/s=2230/tv=2.6e-1/h=5.1e-11
+main.ct.1e-9.near.81	106	3.838	OK n=2 cells=29953 r=6.23e-3/b=1239/s=1239/tv=1.9e-1/h=1.5e-10 r=1.25e-2/b=1151/s=1151/tv=5.0e-2/h=1.3e-10
+main.ct.1e-9.near.81	107	4.583	OK n=2 cells=39995 r=2.10e-3/b=782/s=782/tv=7.4e-2/h=4.9e-11 r=2.10e-3/b=781/s=781/tv=1.1e-1/h=3.1e-11
+main.ct.1e-9.near.81	108	12.563	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.81	109	5.395	OK n=2 cells=41661 r=3.22e-3/b=1529/s=1529/tv=9.2e-3/h=1.2e-10 r=6.44e-3/b=851/s=851/tv=4.5e-2/h=3.1e-11
+main.ct.1e-9.near.81	110	4.895	OK n=3 cells=45995 r=3.77e-3/b=646/s=646/tv=1.4e-2/h=1.1e-11 r=7.53e-3/b=897/s=897/tv=1.8e-2/h=1.2e-10 r=7.53e-3/b=902/s=902/tv=6.0e-2/h=1.2e-10
+main.ct.1e-9.near.81	111	7.926	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.81	112	1.830	OK n=1 cells=54625 r=7.41e-4/b=525/s=525/tv=7.9e-2/h=1.1e-11
+main.ct.1e-9.near.81	113	8.686	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.81	114	8.338	ERR CellBudget { budget: 200000 }
+main.ct.1e-9.near.81	115	0.156	OK n=0 cells=9121 
+main.ct.1e-9.near.81	116	2.782	OK n=1 cells=45599 r=4.59e-3/b=2021/s=2021/tv=4.3e-2/h=1.3e-10
+main.ct.1e-9.near.81	117	2.272	OK n=1 cells=25509 r=6.44e-3/b=2033/s=2033/tv=1.3e-1/h=1.4e-10
+main.ct.1e-9.near.81	118	1.768	OK n=1 cells=14917 r=6.75e-3/b=1604/s=1604/tv=1.8e-2/h=7.1e-11
+main.ct.1e-9.near.81	119	2.319	OK n=2 cells=15351 r=5.23e-3/b=705/s=705/tv=1.0e-1/h=1.6e-11 r=1.05e-2/b=1229/s=1229/tv=3.4e-1/h=1.5e-11
+main.ct.1e-9.near.81	120	3.754	OK n=1 cells=82733 r=4.23e-3/b=2700/s=2700/tv=8.2e-3/h=1.5e-10
+main.kt.1e-9.gen.1	1	3.162	OK n=3 cells=26853 r=1.22e-2/b=1006/s=1006/tv=1.7e-1/h=2.4e-11 r=1.22e-2/b=1004/s=1004/tv=2.5e-1/h=9.5e-10 r=1.22e-2/b=1026/s=1026/tv=9.0e-2/h=1.3e-10
+main.kt.1e-9.gen.1	2	1.929	OK n=1 cells=38015 r=6.80e-3/b=2274/s=2274/tv=1.5e-1/h=1.2e-10
+main.kt.1e-9.gen.1	3	0.704	OK n=1 cells=9003 r=7.70e-3/b=887/s=887/tv=1.6e-1/h=3.4e-11
+main.kt.1e-9.gen.1	4	1.584	OK n=1 cells=17169 r=1.99e-2/b=1797/s=1797/tv=6.8e-2/h=1.3e-10
+main.kt.1e-9.gen.1	5	1.345	OK n=2 cells=13373 r=9.12e-3/b=913/s=913/tv=1.4e-1/h=5.3e-11 r=9.12e-3/b=899/s=899/tv=2.7e-1/h=8.6e-11
+main.kt.1e-9.gen.1	6	3.553	OK n=3 cells=96763 r=1.65e-3/b=649/s=649/tv=1.2e-1/h=3.5e-11 r=3.29e-3/b=1064/s=1064/tv=5.3e-2/h=1.2e-10 r=6.59e-3/b=975/s=975/tv=2.3e-2/h=5.0e-11
+main.kt.1e-9.gen.1	7	0.725	OK n=1 cells=21249 r=3.10e-3/b=568/s=568/tv=5.2e-3/h=2.1e-11
+main.kt.1e-9.gen.1	8	2.280	OK n=2 cells=18843 r=2.03e-2/b=1593/s=1593/tv=3.9e-1/h=1.0e-10 r=2.03e-2/b=1071/s=1071/tv=4.4e-1/h=1.1e-11
+main.kt.1e-9.gen.1	9	1.140	OK n=1 cells=10809 r=2.11e-2/b=1405/s=1405/tv=2.4e-1/h=1.2e-10
+main.kt.1e-9.gen.1	10	2.571	OK n=2 cells=50637 r=1.03e-2/b=1375/s=1375/tv=2.3e-1/h=1.3e-10 r=1.03e-2/b=1204/s=1204/tv=1.3e-1/h=1.3e-10
+main.kt.1e-9.gen.1	11	0.707	OK n=1 cells=14105 r=3.30e-3/b=881/s=881/tv=2.5e-1/h=1.2e-10
+main.kt.1e-9.gen.1	12	3.546	OK n=3 cells=63081 r=7.90e-3/b=819/s=819/tv=1.1e-2/h=2.7e-11 r=7.90e-3/b=1196/s=1196/tv=2.6e-1/h=1.5e-11 r=7.90e-3/b=1295/s=1295/tv=3.2e-1/h=1.2e-10
+main.kt.1e-9.gen.1	13	1.700	OK n=1 cells=13427 r=2.53e-2/b=1894/s=1894/tv=1.1e-1/h=1.2e-10
+main.kt.1e-9.gen.1	14	2.378	OK n=2 cells=16593 r=2.08e-2/b=1742/s=1742/tv=4.9e-1/h=1.3e-10 r=2.08e-2/b=1354/s=1354/tv=3.5e-1/h=1.0e-10
+main.kt.1e-9.gen.1	15	2.995	OK n=3 cells=46677 r=2.70e-3/b=1510/s=1510/tv=9.5e-2/h=1.3e-10 r=5.40e-3/b=817/s=817/tv=3.7e-1/h=3.7e-11 r=1.08e-2/b=807/s=807/tv=1.3e-1/h=1.0e-11
+main.kt.1e-9.gen.1	16	2.557	OK n=3 cells=47005 r=9.34e-4/b=436/s=436/tv=1.3e-1/h=1.0e-11 r=7.47e-3/b=1159/s=1159/tv=1.1e-1/h=2.6e-11 r=2.99e-2/b=1062/s=1062/tv=9.4e-1/h=1.8e-12
+main.kt.1e-9.gen.1	17	1.403	OK n=2 cells=9145 r=1.78e-2/b=913/s=913/tv=1.7e-1/h=5.3e-11 r=1.78e-2/b=913/s=913/tv=1.7e-1/h=6.4e-11
+main.kt.1e-9.gen.1	18	3.872	OK n=3 cells=34177 r=9.44e-3/b=1233/s=1233/tv=7.9e-2/h=1.3e-10 r=9.44e-3/b=1701/s=1701/tv=4.2e-1/h=1.3e-10 r=1.89e-2/b=1177/s=1177/tv=3.0e-1/h=2.5e-10
+main.kt.1e-9.gen.1	19	1.015	OK n=2 cells=4087 r=1.31e-2/b=768/s=768/tv=2.5e-1/h=3.8e-11 r=1.31e-2/b=768/s=768/tv=3.0e-1/h=3.4e-11
+main.kt.1e-9.gen.1	20	1.169	OK n=1 cells=12119 r=1.44e-2/b=1277/s=1277/tv=3.1e-1/h=1.0e-10
+main.kt.1e-9.gen.1	21	1.440	OK n=1 cells=9967 r=2.97e-2/b=1654/s=1654/tv=5.1e-2/h=1.2e-10
+main.kt.1e-9.gen.1	22	1.793	OK n=2 cells=8237 r=2.20e-2/b=1082/s=1082/tv=4.8e-1/h=2.1e-11 r=4.40e-2/b=1052/s=1052/tv=1.3e-1/h=1.1e-11
+main.kt.1e-9.gen.1	23	4.093	ERR CellBudget { budget: 200000 }
+main.kt.1e-9.gen.1	24	2.780	OK n=1 cells=78839 r=3.87e-3/b=2466/s=2466/tv=2.9e-2/h=1.3e-10
+main.kt.1e-9.gen.1	25	1.057	OK n=1 cells=8725 r=2.40e-2/b=1312/s=1312/tv=1.3e-1/h=1.2e-10
+main.kt.1e-9.gen.1	26	2.125	OK n=2 cells=38265 r=4.61e-3/b=1296/s=1296/tv=5.8e-2/h=1.1e-10 r=4.61e-3/b=892/s=892/tv=3.1e-2/h=2.9e-11
+main.kt.1e-9.gen.1	27	2.177	OK n=2 cells=38335 r=1.81e-3/b=705/s=705/tv=4.0e-1/h=9.8e-11 r=3.63e-3/b=1064/s=1064/tv=1.4e-1/h=1.5e-10
+main.kt.1e-9.gen.1	28	3.797	OK n=2 cells=131597 r=2.48e-3/b=1196/s=1196/tv=2.7e-2/h=1.2e-10 r=4.97e-3/b=1247/s=1247/tv=1.1e-2/h=1.2e-10
+main.kt.1e-9.gen.1	29	0.981	OK n=1 cells=12487 r=7.68e-3/b=1013/s=1013/tv=1.9e-1/h=1.2e-10
+main.kt.1e-9.gen.1	30	1.597	OK n=1 cells=23983 r=9.35e-3/b=2197/s=2197/tv=3.3e-1/h=1.0e-10
+main.kt.1e-9.gen.1	31	3.101	OK n=3 cells=17865 r=2.96e-2/b=1939/s=1939/tv=3.0e-1/h=1.7e-10 r=2.96e-2/b=1091/s=1091/tv=5.6e-1/h=1.3e-11 r=2.96e-2/b=1089/s=1089/tv=6.5e-1/h=1.7e-11
+main.kt.1e-9.gen.1	32	2.165	OK n=1 cells=46961 r=4.18e-3/b=2174/s=2174/tv=1.0e-1/h=1.3e-10
+main.kt.1e-9.gen.1	33	0.993	OK n=1 cells=7207 r=1.81e-2/b=1295/s=1295/tv=3.5e-1/h=1.5e-10
+main.kt.1e-9.gen.1	34	0.983	OK n=1 cells=8277 r=9.36e-3/b=935/s=935/tv=4.1e-1/h=3.0e-11
+main.kt.1e-9.gen.1	35	1.923	OK n=1 cells=12163 r=3.05e-2/b=1467/s=1467/tv=4.9e-2/h=1.5e-10
+main.kt.1e-9.gen.1	36	1.488	OK n=1 cells=19321 r=1.27e-2/b=1703/s=1703/tv=3.1e-1/h=1.5e-10
+main.kt.1e-9.gen.1	37	1.299	OK n=2 cells=9479 r=1.80e-2/b=1023/s=1023/tv=3.2e-1/h=3.3e-11 r=1.80e-2/b=1023/s=1023/tv=3.8e-1/h=2.3e-11
+main.kt.1e-9.gen.1	38	2.056	OK n=3 cells=14139 r=1.36e-2/b=964/s=964/tv=1.2e-1/h=2.4e-11 r=2.72e-2/b=968/s=968/tv=6.5e-1/h=1.8e-11 r=2.72e-2/b=982/s=982/tv=2.9e-1/h=4.8e-11
+main.kt.1e-9.gen.1	39	0.782	OK n=1 cells=8265 r=9.33e-3/b=996/s=996/tv=2.7e-1/h=1.7e-11
+main.kt.1e-9.gen.1	40	1.382	OK n=2 cells=12579 r=1.16e-2/b=856/s=856/tv=4.8e-1/h=1.6e-11 r=1.16e-2/b=896/s=896/tv=1.3e-1/h=4.2e-11
+main.kt.1e-9.gen.121	121	1.089	OK n=1 cells=6307 r=2.35e-2/b=1197/s=1197/tv=2.0e-1/h=8.6e-11
+main.kt.1e-9.gen.121	122	0.742	OK n=1 cells=7303 r=1.18e-2/b=968/s=968/tv=2.8e-1/h=2.5e-11
+main.kt.1e-9.gen.121	123	1.384	OK n=2 cells=7353 r=2.47e-2/b=979/s=979/tv=3.9e-1/h=8.6e-11 r=4.93e-2/b=950/s=950/tv=6.2e-2/h=2.3e-12
+main.kt.1e-9.gen.121	124	0.844	OK n=1 cells=8309 r=1.36e-2/b=1186/s=1186/tv=5.4e-2/h=1.7e-10
+main.kt.1e-9.gen.121	125	1.863	OK n=2 cells=23991 r=6.81e-3/b=926/s=926/tv=1.3e-1/h=4.0e-11 r=6.81e-3/b=996/s=996/tv=1.2e-1/h=1.2e-10
+main.kt.1e-9.gen.121	126	0.986	OK n=2 cells=6695 r=1.23e-2/b=789/s=789/tv=3.1e-1/h=1.0e-11 r=2.46e-2/b=777/s=777/tv=1.4e-1/h=3.5e-11
+main.kt.1e-9.gen.121	127	1.346	OK n=1 cells=22405 r=8.87e-3/b=1434/s=1434/tv=1.2e-1/h=1.3e-10
+main.kt.1e-9.gen.121	128	1.477	OK n=2 cells=15511 r=9.35e-3/b=847/s=847/tv=3.3e-1/h=2.7e-11 r=9.35e-3/b=935/s=935/tv=1.3e-1/h=5.2e-10
+main.kt.1e-9.gen.121	129	1.406	OK n=1 cells=8931 r=2.60e-2/b=1844/s=1844/tv=1.9e-1/h=4.0e-11
+main.kt.1e-9.gen.121	130	2.352	OK n=3 cells=23441 r=6.67e-3/b=1309/s=1309/tv=3.9e-1/h=1.3e-10 r=1.33e-2/b=801/s=801/tv=7.6e-1/h=6.8e-11 r=2.67e-2/b=805/s=805/tv=6.5e-2/h=1.0e-11
+main.kt.1e-9.gen.121	131	0.907	OK n=1 cells=12699 r=7.08e-3/b=1255/s=1255/tv=9.0e-3/h=1.2e-10
+main.kt.1e-9.gen.121	132	3.900	OK n=3 cells=53839 r=2.82e-3/b=788/s=788/tv=1.8e-1/h=2.0e-11 r=5.63e-3/b=1890/s=1890/tv=7.4e-2/h=1.5e-10 r=2.25e-2/b=1053/s=1053/tv=8.7e-2/h=1.3e-10
+main.kt.1e-9.gen.121	133	1.785	OK n=2 cells=19169 r=7.78e-3/b=1038/s=1038/tv=1.1e-1/h=4.0e-11 r=7.78e-3/b=1023/s=1023/tv=1.5e-1/h=1.2e-11
+main.kt.1e-9.gen.121	134	2.671	OK n=2 cells=77783 r=3.29e-3/b=1086/s=1086/tv=8.1e-2/h=1.2e-10 r=3.29e-3/b=1192/s=1192/tv=1.0e-1/h=2.8e-10
+main.kt.1e-9.gen.121	135	2.693	OK n=3 cells=50093 r=3.39e-3/b=843/s=843/tv=6.1e-2/h=4.8e-11 r=6.78e-3/b=847/s=847/tv=1.5e-1/h=4.8e-11 r=6.78e-3/b=698/s=698/tv=4.7e-1/h=2.1e-11
+main.kt.1e-9.gen.121	136	1.931	OK n=2 cells=26829 r=6.52e-3/b=1069/s=1069/tv=2.2e-1/h=4.5e-11 r=1.30e-2/b=1050/s=1050/tv=9.1e-2/h=4.0e-11
+main.kt.1e-9.gen.121	137	1.543	OK n=2 cells=20139 r=5.71e-3/b=934/s=934/tv=2.2e-1/h=1.3e-10 r=1.14e-2/b=828/s=828/tv=2.3e-1/h=3.5e-11
+main.kt.1e-9.gen.121	138	2.241	OK n=2 cells=22759 r=1.50e-2/b=1248/s=1248/tv=1.8e-1/h=1.2e-10 r=3.01e-2/b=1859/s=1859/tv=4.1e-1/h=4.4e-10
+main.kt.1e-9.gen.121	139	1.432	OK n=1 cells=16063 r=1.09e-2/b=1737/s=1737/tv=6.9e-2/h=1.2e-10
+main.kt.1e-9.gen.121	140	1.625	OK n=2 cells=10669 r=2.07e-2/b=1033/s=1033/tv=2.4e-1/h=7.8e-11 r=2.07e-2/b=979/s=979/tv=2.9e-1/h=4.3e-11
+main.kt.1e-9.gen.121	141	2.501	OK n=3 cells=20175 r=1.46e-2/b=1335/s=1335/tv=2.8e-1/h=1.3e-10 r=2.91e-2/b=1111/s=1111/tv=6.4e-1/h=3.8e-11 r=2.91e-2/b=1076/s=1076/tv=6.9e-1/h=2.6e-11
+main.kt.1e-9.gen.121	142	2.304	OK n=3 cells=20959 r=9.55e-3/b=1080/s=1080/tv=3.3e-1/h=1.2e-10 r=9.55e-3/b=949/s=949/tv=2.0e-1/h=1.1e-10 r=1.91e-2/b=947/s=947/tv=9.5e-2/h=1.7e-11
+main.kt.1e-9.gen.121	143	3.091	OK n=4 cells=17023 r=8.91e-3/b=859/s=859/tv=2.0e-1/h=1.7e-11 r=1.78e-2/b=850/s=850/tv=1.5e-1/h=3.0e-11 r=1.78e-2/b=859/s=859/tv=2.5e-2/h=3.0e-11 r=1.78e-2/b=848/s=848/tv=2.8e-2/h=6.1e-11
+main.kt.1e-9.gen.121	144	1.391	OK n=1 cells=22643 r=7.24e-3/b=1679/s=1679/tv=7.2e-2/h=1.3e-10
+main.kt.1e-9.gen.121	145	2.557	OK n=2 cells=31025 r=1.26e-2/b=1149/s=1149/tv=2.4e-1/h=1.3e-10 r=1.26e-2/b=1930/s=1930/tv=2.7e-1/h=1.5e-10
+main.kt.1e-9.gen.121	146	1.369	OK n=1 cells=12113 r=1.89e-2/b=1799/s=1799/tv=1.9e-1/h=1.5e-10
+main.kt.1e-9.gen.121	147	0.798	OK n=1 cells=9483 r=1.14e-2/b=1121/s=1121/tv=2.9e-1/h=1.2e-10
+main.kt.1e-9.gen.121	148	1.976	OK n=2 cells=15759 r=2.05e-2/b=1146/s=1146/tv=2.1e-2/h=3.3e-10 r=2.05e-2/b=1157/s=1157/tv=3.2e-1/h=6.6e-11
+main.kt.1e-9.gen.121	149	2.295	OK n=3 cells=24393 r=6.65e-3/b=764/s=764/tv=9.8e-2/h=4.1e-11 r=1.33e-2/b=907/s=907/tv=1.8e-1/h=2.1e-11 r=2.66e-2/b=880/s=880/tv=2.1e-1/h=1.8e-11
+main.kt.1e-9.gen.121	150	1.404	OK n=2 cells=11785 r=1.22e-2/b=859/s=859/tv=5.0e-1/h=2.9e-11 r=1.22e-2/b=868/s=868/tv=3.3e-1/h=1.1e-10
+main.kt.1e-9.gen.121	151	0.648	OK n=1 cells=11597 r=6.73e-3/b=838/s=838/tv=1.2e-1/h=7.3e-11
+main.kt.1e-9.gen.121	152	1.037	OK n=1 cells=7669 r=2.79e-2/b=1407/s=1407/tv=1.6e-1/h=1.4e-10
+main.kt.1e-9.gen.121	153	7.247	OK n=3 cells=145945 r=2.33e-3/b=1297/s=1297/tv=2.9e-2/h=1.2e-10 r=4.66e-3/b=1244/s=1244/tv=2.6e-3/h=1.2e-10 r=1.87e-2/b=1390/s=1390/tv=4.8e-1/h=1.3e-10
+main.kt.1e-9.gen.121	154	0.833	OK n=1 cells=10911 r=1.35e-2/b=1085/s=1085/tv=3.4e-1/h=1.2e-10
+main.kt.1e-9.gen.121	155	0.773	OK n=1 cells=7505 r=1.78e-2/b=1225/s=1225/tv=2.9e-1/h=1.3e-10
+main.kt.1e-9.gen.121	156	1.836	OK n=2 cells=30709 r=6.49e-3/b=1199/s=1199/tv=1.6e-1/h=1.6e-10 r=1.30e-2/b=1084/s=1084/tv=7.8e-2/h=3.9e-11
+main.kt.1e-9.gen.121	157	1.931	OK n=2 cells=4049 r=4.06e-2/b=976/s=976/tv=1.7e-1/h=2.2e-11 r=4.06e-2/b=975/s=975/tv=5.7e-2/h=3.6e-11
+main.kt.1e-9.gen.121	158	1.128	OK n=1 cells=13119 r=1.34e-2/b=1207/s=1207/tv=2.2e-1/h=1.2e-10
+main.kt.1e-9.gen.121	159	1.228	OK n=1 cells=15355 r=8.35e-3/b=1394/s=1394/tv=1.7e-1/h=1.2e-10
+main.kt.1e-9.gen.121	160	1.364	OK n=2 cells=13667 r=6.36e-3/b=862/s=862/tv=2.6e-1/h=3.3e-11 r=1.27e-2/b=858/s=858/tv=3.0e-1/h=2.2e-11
+main.kt.1e-9.gen.41	41	2.171	OK n=2 cells=11019 r=1.64e-2/b=1054/s=1054/tv=3.8e-1/h=4.2e-11 r=1.64e-2/b=1045/s=1045/tv=3.8e-1/h=6.9e-11
+main.kt.1e-9.gen.41	42	2.106	OK n=2 cells=19561 r=7.00e-3/b=927/s=927/tv=3.4e-1/h=1.0e-11 r=1.40e-2/b=1344/s=1344/tv=3.1e-1/h=6.8e-11
+main.kt.1e-9.gen.41	43	0.764	OK n=1 cells=5861 r=1.28e-2/b=897/s=897/tv=4.1e-2/h=1.3e-10
+main.kt.1e-9.gen.41	44	1.735	OK n=1 cells=18193 r=1.24e-2/b=2162/s=2162/tv=1.5e-2/h=1.1e-10
+main.kt.1e-9.gen.41	45	0.923	OK n=1 cells=6735 r=2.14e-2/b=1067/s=1067/tv=1.7e-1/h=1.7e-11
+main.kt.1e-9.gen.41	46	0.916	OK n=1 cells=15839 r=5.83e-3/b=1012/s=1012/tv=4.6e-2/h=1.5e-10
+main.kt.1e-9.gen.41	47	1.485	OK n=1 cells=18543 r=1.46e-2/b=2015/s=2015/tv=3.3e-1/h=1.3e-10
+main.kt.1e-9.gen.41	48	1.059	OK n=1 cells=8823 r=1.53e-2/b=1347/s=1347/tv=2.0e-1/h=1.2e-10
+main.kt.1e-9.gen.41	49	2.436	OK n=3 cells=17603 r=1.33e-2/b=864/s=864/tv=4.4e-1/h=4.6e-11 r=1.33e-2/b=867/s=867/tv=4.7e-1/h=1.6e-11 r=1.33e-2/b=1288/s=1288/tv=6.2e-1/h=6.2e-10
+main.kt.1e-9.gen.41	50	1.662	OK n=2 cells=8445 r=2.54e-2/b=1121/s=1121/tv=4.5e-1/h=1.0e-11 r=5.09e-2/b=1083/s=1083/tv=7.0e-2/h=4.5e-11
+main.kt.1e-9.gen.41	51	0.987	OK n=1 cells=11111 r=6.23e-3/b=1196/s=1196/tv=4.3e-1/h=1.3e-10
+main.kt.1e-9.gen.41	52	1.082	OK n=2 cells=5881 r=1.14e-2/b=747/s=747/tv=6.7e-1/h=3.5e-11 r=1.14e-2/b=747/s=747/tv=5.7e-1/h=1.4e-11
+main.kt.1e-9.gen.41	53	1.045	OK n=1 cells=10871 r=1.42e-2/b=1120/s=1120/tv=5.2e-2/h=1.5e-10
+main.kt.1e-9.gen.41	54	1.413	OK n=1 cells=49615 r=2.00e-3/b=1152/s=1152/tv=8.6e-2/h=1.2e-10
+main.kt.1e-9.gen.41	55	4.668	OK n=1 cells=136207 r=2.51e-3/b=2895/s=2895/tv=1.5e-2/h=1.2e-10
+main.kt.1e-9.gen.41	56	1.614	OK n=2 cells=12449 r=1.66e-2/b=1141/s=1141/tv=2.9e-1/h=2.3e-11 r=1.66e-2/b=1084/s=1084/tv=3.4e-1/h=1.4e-11
+main.kt.1e-9.gen.41	57	2.893	OK n=3 cells=11749 r=2.07e-2/b=1194/s=1194/tv=2.5e-1/h=1.4e-10 r=4.14e-2/b=1033/s=1033/tv=2.6e-1/h=1.0e-11 r=4.14e-2/b=1039/s=1039/tv=1.1e-2/h=9.4e-11
+main.kt.1e-9.gen.41	58	2.106	OK n=1 cells=21695 r=1.23e-2/b=2336/s=2336/tv=2.8e-1/h=2.5e-11
+main.kt.1e-9.gen.41	59	2.646	OK n=3 cells=27627 r=6.43e-3/b=1170/s=1170/tv=3.6e-1/h=1.2e-10 r=1.29e-2/b=865/s=865/tv=1.1e-3/h=2.5e-11 r=2.57e-2/b=1090/s=1090/tv=5.8e-1/h=6.6e-11
+main.kt.1e-9.gen.41	60	4.743	OK n=2 cells=158283 r=3.09e-4/b=1160/s=1160/tv=7.0e-2/h=1.4e-10 r=3.09e-4/b=1127/s=1127/tv=1.3e-1/h=2.7e-10
+main.kt.1e-9.gen.41	61	4.600	OK n=3 cells=57027 r=3.21e-3/b=1242/s=1242/tv=7.3e-1/h=1.5e-10 r=3.21e-3/b=1586/s=1586/tv=6.5e-1/h=1.4e-10 r=2.57e-2/b=1045/s=1045/tv=3.3e-1/h=3.1e-11
+main.kt.1e-9.gen.41	62	1.455	OK n=1 cells=19499 r=1.27e-2/b=1879/s=1879/tv=4.0e-1/h=1.7e-10
+main.kt.1e-9.gen.41	63	2.020	OK n=2 cells=21325 r=7.47e-3/b=1424/s=1424/tv=8.3e-2/h=1.6e-10 r=1.49e-2/b=898/s=898/tv=4.7e-2/h=1.1e-11
+main.kt.1e-9.gen.41	64	0.936	OK n=1 cells=9541 r=1.24e-2/b=1249/s=1249/tv=6.2e-1/h=3.7e-11
+main.kt.1e-9.gen.41	65	5.294	ERR CellBudget { budget: 200000 }
+main.kt.1e-9.gen.41	66	2.164	OK n=1 cells=41557 r=6.28e-3/b=2590/s=2590/tv=9.5e-2/h=1.2e-10
+main.kt.1e-9.gen.41	67	1.330	OK n=2 cells=11043 r=1.16e-2/b=842/s=842/tv=3.0e-1/h=1.7e-11 r=1.16e-2/b=846/s=846/tv=1.1e-1/h=2.8e-11
+main.kt.1e-9.gen.41	68	1.514	OK n=2 cells=9261 r=1.28e-2/b=891/s=891/tv=5.4e-1/h=4.0e-11 r=2.57e-2/b=870/s=870/tv=1.9e-1/h=2.0e-11
+main.kt.1e-9.gen.41	69	2.655	OK n=3 cells=46117 r=2.72e-3/b=791/s=791/tv=7.9e-2/h=3.8e-11 r=5.45e-3/b=658/s=658/tv=5.2e-2/h=1.8e-11 r=1.09e-2/b=1048/s=1048/tv=2.8e-1/h=3.5e-11
+main.kt.1e-9.gen.41	70	1.278	OK n=2 cells=9087 r=1.10e-2/b=778/s=778/tv=5.5e-1/h=1.1e-11 r=1.10e-2/b=798/s=798/tv=2.9e-1/h=1.1e-11
+main.kt.1e-9.gen.41	71	4.714	OK n=1 cells=154609 r=3.39e-3/b=2972/s=2972/tv=4.4e-2/h=1.1e-10
+main.kt.1e-9.gen.41	72	2.866	OK n=2 cells=139827 r=1.51e-3/b=923/s=923/tv=6.0e-2/h=1.2e-10 r=1.51e-3/b=672/s=672/tv=2.2e-2/h=1.2e-10
+main.kt.1e-9.gen.41	73	1.318	OK n=2 cells=10629 r=1.14e-2/b=842/s=842/tv=5.3e-1/h=3.2e-11 r=1.14e-2/b=863/s=863/tv=3.4e-1/h=1.2e-10
+main.kt.1e-9.gen.41	74	2.054	OK n=2 cells=39865 r=6.27e-3/b=871/s=871/tv=1.2e-1/h=1.7e-11 r=2.51e-2/b=1492/s=1492/tv=4.2e-1/h=1.4e-10
+main.kt.1e-9.gen.41	75	1.464	OK n=1 cells=13885 r=1.76e-2/b=1930/s=1930/tv=1.8e-1/h=1.3e-10
+main.kt.1e-9.gen.41	76	2.799	OK n=3 cells=12323 r=2.95e-2/b=1488/s=1488/tv=3.0e-1/h=3.6e-11 r=2.95e-2/b=1009/s=1009/tv=3.7e-1/h=2.9e-11 r=5.90e-2/b=994/s=994/tv=2.3e-2/h=2.6e-12
+main.kt.1e-9.gen.41	77	1.958	OK n=1 cells=38545 r=4.00e-3/b=1814/s=1814/tv=2.1e-2/h=1.1e-10
+main.kt.1e-9.gen.41	78	4.488	OK n=1 cells=132291 r=1.91e-3/b=2552/s=2544/tv=1.9e-3/h=1.5e-10
+main.kt.1e-9.gen.41	79	0.854	OK n=1 cells=9379 r=7.96e-3/b=1081/s=1081/tv=1.4e-1/h=1.2e-10
+main.kt.1e-9.gen.41	80	3.276	OK n=2 cells=68899 r=2.76e-3/b=2025/s=2025/tv=8.7e-2/h=1.3e-10 r=2.21e-2/b=872/s=872/tv=1.6e-1/h=1.0e-11
+main.kt.1e-9.gen.81	81	0.992	OK n=1 cells=30063 r=2.54e-3/b=938/s=938/tv=1.9e-1/h=1.3e-10
+main.kt.1e-9.gen.81	82	1.899	OK n=2 cells=6315 r=4.79e-2/b=1119/s=1119/tv=1.1e-1/h=1.1e-11 r=4.79e-2/b=1128/s=1128/tv=9.1e-2/h=3.0e-11
+main.kt.1e-9.gen.81	83	1.400	OK n=1 cells=14491 r=1.30e-2/b=1326/s=1326/tv=1.1e-1/h=1.3e-10
+main.kt.1e-9.gen.81	84	2.129	OK n=1 cells=21889 r=1.11e-2/b=1962/s=1962/tv=2.5e-1/h=1.5e-10
+main.kt.1e-9.gen.81	85	0.979	OK n=1 cells=21931 r=2.82e-3/b=932/s=932/tv=2.3e-1/h=1.2e-10
+main.kt.1e-9.gen.81	86	1.192	OK n=1 cells=8927 r=2.03e-2/b=1348/s=1348/tv=4.1e-1/h=1.2e-10
+main.kt.1e-9.gen.81	87	1.702	OK n=1 cells=15877 r=6.47e-3/b=1480/s=1480/tv=1.5e-1/h=1.3e-10
+main.kt.1e-9.gen.81	88	3.206	OK n=2 cells=27313 r=1.18e-2/b=1995/s=1995/tv=2.5e-1/h=1.2e-10 r=2.37e-2/b=1280/s=1280/tv=3.7e-1/h=1.0e-10
+main.kt.1e-9.gen.81	89	0.704	OK n=1 cells=7449 r=5.11e-3/b=978/s=978/tv=4.7e-1/h=4.7e-11
+main.kt.1e-9.gen.81	90	2.006	OK n=2 cells=12181 r=1.74e-2/b=1130/s=1130/tv=1.3e-1/h=1.3e-10 r=3.49e-2/b=1378/s=1378/tv=2.4e-1/h=1.6e-10
+main.kt.1e-9.gen.81	91	2.367	OK n=2 cells=52853 r=8.33e-3/b=940/s=940/tv=8.8e-2/h=1.1e-11 r=8.33e-3/b=1035/s=1035/tv=1.6e-1/h=1.8e-11
+main.kt.1e-9.gen.81	92	3.795	ERR CellBudget { budget: 200000 }
+main.kt.1e-9.gen.81	93	1.427	OK n=1 cells=10853 r=2.32e-2/b=2112/s=2112/tv=1.8e-1/h=1.2e-10
+main.kt.1e-9.gen.81	94	3.297	OK n=3 cells=23777 r=1.43e-2/b=1178/s=1178/tv=4.0e-1/h=1.2e-10 r=2.87e-2/b=1684/s=1684/tv=8.1e-2/h=1.5e-10 r=2.87e-2/b=978/s=978/tv=5.5e-2/h=1.1e-11
+main.kt.1e-9.gen.81	95	3.575	OK n=3 cells=25107 r=1.57e-2/b=1198/s=1198/tv=5.0e-1/h=1.0e-10 r=1.57e-2/b=2180/s=2180/tv=5.4e-1/h=2.0e-11 r=3.14e-2/b=1172/s=1172/tv=3.6e-1/h=1.1e-11
+main.kt.1e-9.gen.81	96	1.818	OK n=2 cells=24421 r=1.39e-2/b=1147/s=1147/tv=1.2e-1/h=1.2e-10 r=1.39e-2/b=1215/s=1215/tv=9.4e-2/h=1.2e-10
+main.kt.1e-9.gen.81	97	1.834	OK n=2 cells=16695 r=1.45e-2/b=1274/s=1274/tv=3.9e-1/h=1.0e-10 r=2.91e-2/b=994/s=994/tv=1.3e-1/h=4.0e-11
+main.kt.1e-9.gen.81	98	2.066	OK n=3 cells=24367 r=6.74e-3/b=851/s=851/tv=3.3e-1/h=3.0e-11 r=6.74e-3/b=940/s=940/tv=3.0e-1/h=1.8e-11 r=1.35e-2/b=848/s=848/tv=1.7e-1/h=2.3e-11
+main.kt.1e-9.gen.81	99	1.141	OK n=1 cells=14289 r=9.86e-3/b=1356/s=1356/tv=3.0e-2/h=1.3e-10
+main.kt.1e-9.gen.81	100	1.370	OK n=1 cells=16711 r=1.15e-2/b=1718/s=1718/tv=4.5e-1/h=1.2e-10
+main.kt.1e-9.gen.81	101	2.544	OK n=1 cells=25235 r=1.27e-2/b=2596/s=2596/tv=4.6e-1/h=1.2e-10
+main.kt.1e-9.gen.81	102	3.052	OK n=2 cells=31507 r=1.36e-2/b=1991/s=1991/tv=4.5e-1/h=1.3e-10 r=2.72e-2/b=1577/s=1577/tv=1.3e-2/h=1.5e-10
+main.kt.1e-9.gen.81	103	2.350	OK n=2 cells=25213 r=8.94e-3/b=954/s=954/tv=3.0e-1/h=2.4e-11 r=8.94e-3/b=1884/s=1884/tv=1.6e-1/h=1.5e-10
+main.kt.1e-9.gen.81	104	1.881	OK n=2 cells=19109 r=1.06e-2/b=1265/s=1265/tv=2.6e-1/h=1.3e-10 r=2.13e-2/b=1321/s=1321/tv=5.4e-1/h=1.3e-10
+main.kt.1e-9.gen.81	105	5.951	ERR CellBudget { budget: 200000 }
+main.kt.1e-9.gen.81	106	1.190	OK n=1 cells=18861 r=1.25e-2/b=1333/s=1333/tv=2.1e-1/h=1.2e-10
+main.kt.1e-9.gen.81	107	2.762	OK n=2 cells=80725 r=1.05e-3/b=879/s=879/tv=5.6e-2/h=1.3e-10 r=2.10e-3/b=1281/s=1281/tv=2.4e-2/h=1.2e-10
+main.kt.1e-9.gen.81	108	1.594	OK n=2 cells=15283 r=1.46e-2/b=1253/s=1253/tv=4.8e-1/h=2.1e-10 r=2.93e-2/b=1109/s=1109/tv=5.3e-1/h=1.1e-11
+main.kt.1e-9.gen.81	109	0.928	OK n=1 cells=13965 r=6.44e-3/b=1270/s=1270/tv=1.2e-1/h=1.3e-10
+main.kt.1e-9.gen.81	110	1.009	OK n=1 cells=12955 r=7.53e-3/b=1201/s=1201/tv=9.6e-2/h=1.2e-10
+main.kt.1e-9.gen.81	111	1.839	OK n=2 cells=15977 r=7.09e-3/b=974/s=974/tv=4.1e-1/h=1.1e-11 r=1.42e-2/b=1198/s=1198/tv=2.2e-1/h=4.7e-11
+main.kt.1e-9.gen.81	112	2.349	OK n=4 cells=11513 r=1.19e-2/b=772/s=772/tv=6.3e-1/h=7.0e-12 r=1.19e-2/b=773/s=773/tv=6.3e-1/h=1.9e-12 r=1.19e-2/b=775/s=775/tv=5.2e-1/h=1.4e-11 r=2.37e-2/b=770/s=770/tv=3.7e-2/h=3.4e-11
+main.kt.1e-9.gen.81	113	3.944	OK n=2 cells=91789 r=3.31e-3/b=2273/s=2273/tv=1.2e-1/h=1.4e-10 r=1.33e-2/b=1199/s=1199/tv=5.9e-1/h=1.3e-10
+main.kt.1e-9.gen.81	114	1.310	OK n=2 cells=12961 r=4.47e-3/b=792/s=792/tv=9.7e-2/h=9.8e-11 r=8.95e-3/b=712/s=712/tv=2.3e-1/h=1.0e-10
+main.kt.1e-9.gen.81	115	1.496	OK n=2 cells=12923 r=1.17e-2/b=884/s=884/tv=5.3e-1/h=1.1e-11 r=1.17e-2/b=893/s=893/tv=2.8e-1/h=4.4e-10
+main.kt.1e-9.gen.81	116	2.680	OK n=1 cells=79657 r=2.30e-3/b=2064/s=2064/tv=5.8e-2/h=1.5e-10
+main.kt.1e-9.gen.81	117	2.469	OK n=1 cells=99769 r=3.22e-3/b=1937/s=1937/tv=4.1e-2/h=1.1e-10
+main.kt.1e-9.gen.81	118	2.381	OK n=2 cells=48515 r=3.38e-3/b=1237/s=1213/tv=2.7e-4/h=1.2e-10 r=3.38e-3/b=983/s=983/tv=3.0e-2/h=1.1e-11
+main.kt.1e-9.gen.81	119	3.058	OK n=1 cells=135449 r=1.31e-3/b=1598/s=1598/tv=4.7e-2/h=1.1e-10
+main.kt.1e-9.gen.81	120	1.959	OK n=1 cells=27285 r=8.47e-3/b=2196/s=2196/tv=7.5e-2/h=1.4e-10
+main.kt.1e-9.near.1	1	3.421	OK n=1 cells=150679 r=3.05e-3/b=571/s=571/tv=9.5e-3/h=1.1e-11
+main.kt.1e-9.near.1	2	7.100	OK n=4 cells=32705 r=8.50e-4/b=419/s=419/tv=5.7e-1/h=1.6e-11 r=6.80e-3/b=951/s=951/tv=1.1e-1/h=9.6e-11 r=6.80e-3/b=1131/s=1131/tv=5.3e-2/h=3.2e-10 r=2.72e-2/b=1004/s=1004/tv=3.5e-1/h=6.1e-11
+main.kt.1e-9.near.1	3	2.965	OK n=1 cells=24197 r=7.70e-3/b=1491/s=1491/tv=3.4e-2/h=1.2e-10
+main.kt.1e-9.near.1	4	9.186	ERR CellBudget { budget: 200000 }
+main.kt.1e-9.near.1	5	5.375	OK n=1 cells=110209 r=2.28e-3/b=2798/s=2798/tv=9.7e-3/h=1.2e-10
+main.kt.1e-9.near.1	6	5.196	OK n=2 cells=108317 r=1.65e-3/b=1096/s=1096/tv=4.7e-2/h=1.1e-10 r=3.29e-3/b=1109/s=1109/tv=7.1e-2/h=1.2e-10
+main.kt.1e-9.near.1	7	3.794	ERR CellBudget { budget: 200000 }
+main.kt.1e-9.near.1	8	2.188	ERR CellBudget { budget: 200000 }
+main.kt.1e-9.near.1	9	0.234	OK n=0 cells=15253 
+main.kt.1e-9.near.1	10	2.510	OK n=2 cells=16073 r=1.03e-2/b=824/s=824/tv=2.1e-1/h=2.2e-11 r=2.06e-2/b=1053/s=1053/tv=1.9e-1/h=2.2e-11
+main.kt.1e-9.near.1	11	1.367	OK n=1 cells=47397 r=1.65e-3/b=637/s=637/tv=5.5e-2/h=6.1e-11
+main.kt.1e-9.near.1	12	10.336	ERR CellBudget { budget: 200000 }
+main.kt.1e-9.near.1	13	2.837	OK n=1 cells=112645 r=3.16e-3/b=958/s=958/tv=7.1e-2/h=2.6e-11
+main.kt.1e-9.near.1	14	5.184	OK n=2 cells=97793 r=5.20e-3/b=1287/s=1287/tv=5.1e-2/h=1.3e-10 r=5.20e-3/b=1432/s=1432/tv=1.0e-1/h=2.6e-10
+main.kt.1e-9.near.1	15	5.088	OK n=2 cells=57461 r=2.70e-3/b=1598/s=1598/tv=4.0e-2/h=1.3e-10 r=1.08e-2/b=1239/s=1239/tv=1.5e-1/h=1.3e-10
+main.kt.1e-9.near.1	16	4.902	OK n=2 cells=84649 r=3.74e-3/b=1344/s=1344/tv=1.5e-1/h=1.5e-10 r=3.74e-3/b=1327/s=1327/tv=1.4e-1/h=4.6e-11
+main.kt.1e-9.near.1	17	3.409	ERR CellBudget { budget: 200000 }
+main.kt.1e-9.near.1	18	9.058	ERR CellBudget { budget: 200000 }
+main.kt.1e-9.near.1	19	2.284	OK n=2 cells=24307 r=3.26e-3/b=822/s=822/tv=2.4e-2/h=1.2e-10 r=3.26e-3/b=842/s=842/tv=4.9e-2/h=1.1e-10
+main.kt.1e-9.near.1	20	1.133	OK n=1 cells=17471 r=1.44e-2/b=1055/s=1055/tv=6.4e-3/h=1.0e-10
+main.kt.1e-9.near.1	21	5.234	ERR CellBudget { budget: 200000 }
+main.kt.1e-9.near.1	22	8.609	ERR CellBudget { budget: 200000 }
+main.kt.1e-9.near.1	23	3.817	ERR CellBudget { budget: 200000 }
+main.kt.1e-9.near.1	24	0.100	OK n=0 cells=18813 
+main.kt.1e-9.near.1	25	3.520	ERR CellBudget { budget: 200000 }
+main.kt.1e-9.near.26	26	0.234	OK n=0 cells=4595 
+main.kt.1e-9.near.26	27	8.258	OK n=2 cells=131321 r=3.63e-3/b=1096/s=1096/tv=4.2e-2/h=1.2e-10 r=3.63e-3/b=1273/s=1273/tv=5.4e-2/h=1.5e-10
+main.kt.1e-9.near.26	28	7.039	OK n=3 cells=115241 r=2.48e-3/b=1221/s=1221/tv=5.4e-2/h=1.0e-10 r=4.97e-3/b=1080/s=1080/tv=1.5e-2/h=1.0e-10 r=9.94e-3/b=880/s=880/tv=3.4e-1/h=1.7e-11
+main.kt.1e-9.near.26	29	5.749	ERR CellBudget { budget: 200000 }
+main.kt.1e-9.near.26	30	2.122	OK n=1 cells=19523 r=9.35e-3/b=1735/s=1735/tv=1.5e-1/h=1.2e-10
+main.kt.1e-9.near.26	31	12.094	ERR CellBudget { budget: 200000 }
+main.kt.1e-9.near.26	32	3.331	OK n=1 cells=160923 r=2.09e-3/b=772/s=772/tv=4.0e-2/h=1.5e-11
+main.kt.1e-9.near.26	33	4.648	OK n=2 cells=108699 r=2.27e-3/b=1000/s=1000/tv=1.8e-2/h=1.1e-10 r=2.27e-3/b=1233/s=1233/tv=3.4e-2/h=1.1e-10
+main.kt.1e-9.near.26	34	1.368	OK n=1 cells=29993 r=4.68e-3/b=782/s=782/tv=8.8e-2/h=1.4e-11
+main.kt.1e-9.near.26	35	0.147	OK n=0 cells=21791 
+main.kt.1e-9.near.26	36	9.904	ERR CellBudget { budget: 200000 }
+main.kt.1e-9.near.26	37	2.928	ERR CellBudget { budget: 200000 }
+main.kt.1e-9.near.26	38	5.444	OK n=1 cells=132405 r=1.70e-3/b=2099/s=2099/tv=7.7e-2/h=1.2e-10
+main.kt.1e-9.near.26	39	4.962	OK n=1 cells=131719 r=2.33e-3/b=2210/s=2210/tv=2.5e-2/h=1.4e-10
+main.kt.1e-9.near.26	40	1.215	OK n=1 cells=40387 r=2.89e-3/b=685/s=685/tv=2.9e-4/h=1.4e-10
+main.kt.1e-9.near.26	41	0.454	OK n=0 cells=31783 
+main.kt.1e-9.near.26	42	8.570	ERR CellBudget { budget: 200000 }
+main.kt.1e-9.near.26	43	3.737	OK n=1 cells=136531 r=1.60e-3/b=1909/s=1909/tv=6.4e-3/h=1.2e-10
+main.kt.1e-9.near.26	44	3.914	OK n=2 cells=144105 r=3.09e-3/b=667/s=667/tv=5.4e-2/h=1.1e-11 r=1.24e-2/b=1824/s=1824/tv=1.2e-1/h=1.2e-10
+main.kt.1e-9.near.26	45	0.069	OK n=0 cells=4659 
+main.kt.1e-9.near.26	46	0.151	OK n=0 cells=10929 
+main.kt.1e-9.near.26	47	6.655	ERR CellBudget { budget: 200000 }
+main.kt.1e-9.near.26	48	1.800	ERR CellBudget { budget: 200000 }
+main.kt.1e-9.near.26	49	6.211	ERR CellBudget { budget: 200000 }
+main.kt.1e-9.near.26	50	1.570	OK n=1 cells=68617 r=1.27e-2/b=1266/s=1266/tv=1.4e-1/h=1.4e-10
+main.kt.1e-9.near.51	51	7.027	ERR CellBudget { budget: 200000 }
+main.kt.1e-9.near.51	52	8.327	ERR CellBudget { budget: 200000 }
+main.kt.1e-9.near.51	53	4.849	ERR CellBudget { budget: 200000 }
+main.kt.1e-9.near.51	54	5.835	ERR CellBudget { budget: 200000 }
+main.kt.1e-9.near.51	55	5.451	ERR CellBudget { budget: 200000 }
+main.kt.1e-9.near.51	56	3.951	ERR CellBudget { budget: 200000 }
+main.kt.1e-9.near.51	57	2.631	OK n=2 cells=51423 r=5.17e-3/b=821/s=821/tv=7.2e-2/h=3.5e-11 r=1.03e-2/b=2038/s=2038/tv=1.7e-1/h=1.2e-10
+main.kt.1e-9.near.51	58	4.060	ERR CellBudget { budget: 200000 }
+main.kt.1e-9.near.51	59	3.207	ERR CellBudget { budget: 200000 }
+main.kt.1e-9.near.51	60	0.462	OK n=1 cells=50801 r=2.47e-3/b=687/s=687/tv=6.1e-2/h=1.1e-11
+main.kt.1e-9.near.51	61	1.987	OK n=2 cells=169851 r=1.61e-3/b=1158/s=1158/tv=5.2e-2/h=1.3e-10 r=1.61e-3/b=1122/s=1122/tv=5.2e-2/h=1.8e-10
+main.kt.1e-9.near.51	62	3.476	ERR CellBudget { budget: 200000 }
+main.kt.1e-9.near.51	63	0.594	OK n=1 cells=34949 r=3.74e-3/b=1079/s=1079/tv=6.9e-2/h=1.2e-10
+main.kt.1e-9.near.51	64	3.230	ERR CellBudget { budget: 200000 }
+main.kt.1e-9.near.51	65	1.412	ERR CellBudget { budget: 200000 }
+main.kt.1e-9.near.51	66	0.662	OK n=2 cells=8495 r=2.51e-2/b=884/s=884/tv=3.0e-1/h=2.3e-11 r=2.51e-2/b=887/s=887/tv=3.6e-1/h=1.1e-11
+main.kt.1e-9.near.51	67	0.811	OK n=1 cells=44859 r=5.81e-3/b=1542/s=1542/tv=2.6e-2/h=1.1e-10
+main.kt.1e-9.near.51	68	0.943	OK n=1 cells=60977 r=3.21e-3/b=1865/s=1865/tv=1.6e-2/h=8.0e-11
+main.kt.1e-9.near.51	69	1.331	OK n=2 cells=68983 r=5.45e-3/b=1068/s=1068/tv=4.2e-2/h=1.1e-10 r=5.45e-3/b=1294/s=1294/tv=2.9e-3/h=1.2e-10
+main.kt.1e-9.near.51	70	0.052	OK n=0 cells=6923 
+main.kt.1e-9.near.51	71	1.392	OK n=1 cells=117925 r=3.39e-3/b=1960/s=1960/tv=8.3e-2/h=1.2e-10
+main.kt.1e-9.near.51	72	0.977	OK n=2 cells=52665 r=3.03e-3/b=1116/s=1116/tv=6.5e-3/h=1.2e-10 r=6.06e-3/b=867/s=867/tv=2.1e-1/h=1.3e-10
+main.kt.1e-9.near.51	73	0.943	OK n=1 cells=128657 r=1.43e-3/b=854/s=854/tv=4.4e-2/h=1.2e-10
+main.kt.1e-9.near.51	74	1.267	ERR CellBudget { budget: 200000 }
+main.kt.1e-9.near.51	75	0.050	OK n=0 cells=6825 
+main.st.1e-9.gen.1	1	0.373	OK n=1 cells=2791 r=1.22e-2/b=717/s=717/tv=2.8e-1/h=2.3e-11
+main.st.1e-9.gen.1	2	0.814	OK n=1 cells=10519 r=1.36e-2/b=1681/s=1681/tv=2.1e-1/h=1.0e-11
+main.st.1e-9.gen.1	3	0.327	OK n=1 cells=4643 r=7.70e-3/b=767/s=767/tv=2.5e-1/h=1.1e-11
+main.st.1e-9.gen.1	4	0.653	OK n=1 cells=2653 r=3.98e-2/b=1246/s=1246/tv=2.5e-1/h=2.4e-11
+main.st.1e-9.gen.1	5	0.503	OK n=1 cells=3361 r=1.82e-2/b=1042/s=1042/tv=5.7e-2/h=7.6e-11
+main.st.1e-9.gen.1	6	1.006	OK n=2 cells=7449 r=1.32e-2/b=930/s=930/tv=3.2e-1/h=1.0e-11 r=2.64e-2/b=930/s=930/tv=2.4e-1/h=1.0e-11
+main.st.1e-9.gen.1	7	0.371	OK n=1 cells=16273 r=3.10e-3/b=539/s=539/tv=2.1e-2/h=2.1e-11
+main.st.1e-9.gen.1	8	0.467	OK n=1 cells=3641 r=2.03e-2/b=1084/s=1084/tv=4.0e-1/h=1.4e-11
+main.st.1e-9.gen.1	9	0.425	OK n=1 cells=2747 r=2.11e-2/b=937/s=937/tv=3.4e-1/h=8.0e-11
+main.st.1e-9.gen.1	10	0.439	OK n=1 cells=1425 r=2.06e-2/b=809/s=809/tv=2.1e-1/h=1.3e-11
+main.st.1e-9.gen.1	11	0.524	OK n=1 cells=1917 r=1.32e-2/b=768/s=768/tv=8.5e-2/h=8.8e-12
+main.st.1e-9.gen.1	12	0.743	OK n=1 cells=23075 r=7.90e-3/b=1247/s=1247/tv=2.6e-1/h=2.3e-11
+main.st.1e-9.gen.1	13	0.572	OK n=1 cells=1135 r=5.06e-2/b=980/s=980/tv=8.2e-2/h=4.1e-11
+main.st.1e-9.gen.1	14	0.530	OK n=1 cells=4093 r=2.08e-2/b=1160/s=1160/tv=5.0e-1/h=2.7e-11
+main.st.1e-9.gen.1	15	1.011	OK n=2 cells=32573 r=2.70e-3/b=872/s=872/tv=7.8e-2/h=4.0e-11 r=5.40e-3/b=872/s=872/tv=4.7e-2/h=4.0e-11
+main.st.1e-9.gen.1	16	1.481	OK n=2 cells=19469 r=1.49e-2/b=1131/s=1131/tv=1.5e-2/h=3.8e-11 r=2.99e-2/b=1131/s=1131/tv=1.3e-2/h=4.8e-11
+main.st.1e-9.gen.1	17	0.961	OK n=2 cells=14109 r=8.88e-3/b=920/s=920/tv=5.6e-2/h=5.0e-11 r=8.88e-3/b=920/s=920/tv=2.5e-2/h=2.6e-10
+main.st.1e-9.gen.1	18	0.645	OK n=1 cells=4327 r=1.89e-2/b=1120/s=1120/tv=4.0e-2/h=6.9e-11
+main.st.1e-9.gen.1	19	0.662	OK n=1 cells=7543 r=6.53e-3/b=1285/s=1285/tv=5.1e-2/h=6.0e-12
+main.st.1e-9.gen.1	20	0.545	OK n=1 cells=3445 r=2.88e-2/b=1082/s=1082/tv=2.3e-1/h=5.6e-11
+main.st.1e-9.gen.1	21	0.584	OK n=1 cells=2147 r=2.97e-2/b=981/s=981/tv=5.7e-1/h=5.7e-12
+main.st.1e-9.gen.1	22	0.903	OK n=1 cells=8745 r=2.20e-2/b=1885/s=1885/tv=4.8e-1/h=1.1e-10
+main.st.1e-9.gen.1	23	0.738	OK n=1 cells=83767 r=9.52e-4/b=361/s=361/tv=6.9e-3/h=1.1e-11
+main.st.1e-9.gen.1	24	0.429	OK n=1 cells=3159 r=1.55e-2/b=1020/s=1020/tv=4.5e-1/h=1.3e-11
+main.st.1e-9.gen.1	25	0.465	OK n=1 cells=3891 r=2.40e-2/b=1121/s=1121/tv=3.6e-1/h=3.3e-11
+main.st.1e-9.gen.1	26	1.062	OK n=2 cells=5127 r=1.84e-2/b=824/s=824/tv=1.3e-1/h=1.3e-11 r=1.84e-2/b=824/s=824/tv=1.6e-1/h=1.4e-11
+main.st.1e-9.gen.1	27	0.449	OK n=1 cells=5291 r=1.45e-2/b=802/s=802/tv=7.4e-2/h=1.5e-11
+main.st.1e-9.gen.1	28	0.298	OK n=1 cells=13199 r=2.48e-3/b=439/s=439/tv=5.0e-2/h=1.1e-11
+main.st.1e-9.gen.1	29	0.321	OK n=1 cells=2329 r=7.68e-3/b=606/s=606/tv=1.3e-1/h=1.6e-11
+main.st.1e-9.gen.1	30	0.983	OK n=1 cells=8453 r=1.87e-2/b=1656/s=1656/tv=6.4e-2/h=2.3e-11
+main.st.1e-9.gen.1	31	0.860	OK n=1 cells=5471 r=2.96e-2/b=1632/s=1632/tv=1.1e-1/h=6.3e-11
+main.st.1e-9.gen.1	32	1.339	OK n=2 cells=18175 r=1.67e-2/b=1234/s=1234/tv=1.9e-1/h=2.1e-11 r=1.67e-2/b=1093/s=1093/tv=4.2e-2/h=7.4e-12
+main.st.1e-9.gen.1	33	0.645	OK n=1 cells=4091 r=1.81e-2/b=1173/s=1173/tv=3.4e-1/h=3.0e-11
+main.st.1e-9.gen.1	34	0.560	OK n=1 cells=1001 r=1.87e-2/b=685/s=685/tv=2.0e-2/h=4.3e-12
+main.st.1e-9.gen.1	35	0.761	OK n=1 cells=2279 r=3.05e-2/b=1160/s=1160/tv=7.9e-1/h=4.8e-11
+main.st.1e-9.gen.1	36	0.855	OK n=1 cells=7857 r=1.27e-2/b=958/s=958/tv=6.5e-2/h=9.2e-11
+main.st.1e-9.gen.1	37	0.944	OK n=1 cells=3175 r=3.60e-2/b=1197/s=1197/tv=6.6e-2/h=3.7e-11
+main.st.1e-9.gen.1	38	1.449	OK n=2 cells=9473 r=1.36e-2/b=958/s=958/tv=5.3e-1/h=6.1e-12 r=1.36e-2/b=958/s=958/tv=5.3e-1/h=9.9e-12
+main.st.1e-9.gen.1	39	0.786	OK n=1 cells=5133 r=1.87e-2/b=1131/s=1131/tv=2.2e-1/h=6.2e-11
+main.st.1e-9.gen.1	40	0.593	OK n=1 cells=3489 r=1.16e-2/b=979/s=979/tv=4.3e-1/h=5.3e-11
+main.st.1e-9.gen.121	121	0.553	OK n=1 cells=2881 r=2.35e-2/b=1004/s=1004/tv=2.1e-1/h=3.4e-11
+main.st.1e-9.gen.121	122	0.513	OK n=1 cells=2245 r=2.36e-2/b=877/s=877/tv=1.6e-1/h=2.6e-11
+main.st.1e-9.gen.121	123	0.846	OK n=1 cells=11639 r=1.23e-2/b=1696/s=1696/tv=3.6e-1/h=1.9e-11
+main.st.1e-9.gen.121	124	0.538	OK n=1 cells=3485 r=1.36e-2/b=971/s=971/tv=3.5e-1/h=4.5e-11
+main.st.1e-9.gen.121	125	0.983	OK n=2 cells=17831 r=6.81e-3/b=904/s=904/tv=1.4e-1/h=6.1e-11 r=6.81e-3/b=904/s=904/tv=1.5e-1/h=6.9e-11
+main.st.1e-9.gen.121	126	0.816	OK n=2 cells=5137 r=1.23e-2/b=782/s=782/tv=4.1e-1/h=1.0e-11 r=1.23e-2/b=782/s=782/tv=3.7e-1/h=1.0e-11
+main.st.1e-9.gen.121	127	1.260	OK n=2 cells=10935 r=8.87e-3/b=936/s=936/tv=2.6e-1/h=3.6e-11 r=1.77e-2/b=936/s=936/tv=2.4e-2/h=3.6e-11
+main.st.1e-9.gen.121	128	0.637	OK n=1 cells=5867 r=9.35e-3/b=1286/s=1286/tv=1.2e-1/h=5.1e-11
+main.st.1e-9.gen.121	129	0.835	OK n=1 cells=6703 r=2.60e-2/b=1712/s=1712/tv=3.2e-1/h=1.8e-11
+main.st.1e-9.gen.121	130	0.478	OK n=1 cells=2487 r=1.33e-2/b=965/s=965/tv=6.4e-1/h=2.2e-11
+main.st.1e-9.gen.121	131	0.516	OK n=1 cells=8455 r=7.08e-3/b=1132/s=1132/tv=2.6e-1/h=1.2e-10
+main.st.1e-9.gen.121	132	0.963	OK n=1 cells=15515 r=1.13e-2/b=1759/s=1759/tv=5.5e-2/h=2.7e-11
+main.st.1e-9.gen.121	133	1.217	OK n=1 cells=18343 r=7.78e-3/b=1839/s=1839/tv=3.6e-2/h=2.8e-11
+main.st.1e-9.gen.121	134	0.716	OK n=1 cells=6269 r=1.31e-2/b=1419/s=1419/tv=1.7e-1/h=5.0e-11
+main.st.1e-9.gen.121	135	0.406	OK n=1 cells=14273 r=6.78e-3/b=738/s=738/tv=9.3e-2/h=1.5e-11
+main.st.1e-9.gen.121	136	0.704	OK n=1 cells=11287 r=1.30e-2/b=1169/s=1169/tv=4.3e-2/h=2.2e-11
+main.st.1e-9.gen.121	137	0.525	OK n=1 cells=4437 r=1.14e-2/b=960/s=960/tv=2.2e-2/h=1.7e-11
+main.st.1e-9.gen.121	138	0.691	OK n=1 cells=4691 r=3.01e-2/b=1447/s=1447/tv=4.6e-1/h=6.9e-11
+main.st.1e-9.gen.121	139	0.666	OK n=1 cells=7209 r=1.09e-2/b=1237/s=1237/tv=8.3e-2/h=1.1e-11
+main.st.1e-9.gen.121	140	0.395	OK n=1 cells=1663 r=2.07e-2/b=877/s=877/tv=3.5e-1/h=2.9e-11
+main.st.1e-9.gen.121	141	0.447	OK n=1 cells=2177 r=2.91e-2/b=957/s=957/tv=2.4e-1/h=3.9e-11
+main.st.1e-9.gen.121	142	0.449	OK n=1 cells=2773 r=1.91e-2/b=1036/s=1036/tv=4.3e-1/h=1.7e-10
+main.st.1e-9.gen.121	143	0.946	OK n=2 cells=8311 r=8.91e-3/b=848/s=848/tv=2.8e-1/h=8.4e-11 r=1.78e-2/b=848/s=848/tv=6.5e-2/h=5.0e-11
+main.st.1e-9.gen.121	144	1.420	OK n=2 cells=52771 r=3.62e-3/b=964/s=964/tv=3.2e-2/h=1.8e-11 r=3.62e-3/b=964/s=964/tv=4.1e-2/h=1.8e-11
+main.st.1e-9.gen.121	145	1.114	OK n=1 cells=10665 r=2.52e-2/b=1966/s=1966/tv=6.9e-2/h=6.5e-11
+main.st.1e-9.gen.121	146	0.756	OK n=1 cells=6235 r=1.89e-2/b=1489/s=1489/tv=5.0e-1/h=2.5e-11
+main.st.1e-9.gen.121	147	0.362	OK n=1 cells=4389 r=1.14e-2/b=845/s=845/tv=3.3e-1/h=1.3e-11
+main.st.1e-9.gen.121	148	0.494	OK n=1 cells=949 r=4.09e-2/b=969/s=969/tv=5.8e-2/h=1.4e-11
+main.st.1e-9.gen.121	149	0.376	OK n=1 cells=2581 r=1.33e-2/b=683/s=683/tv=1.1e-1/h=2.0e-11
+main.st.1e-9.gen.121	150	0.321	OK n=1 cells=1225 r=1.22e-2/b=728/s=728/tv=5.1e-1/h=3.6e-11
+main.st.1e-9.gen.121	151	0.323	OK n=1 cells=4541 r=6.73e-3/b=658/s=658/tv=1.5e-1/h=3.0e-11
+main.st.1e-9.gen.121	152	0.482	OK n=1 cells=2949 r=2.79e-2/b=1061/s=1061/tv=5.2e-1/h=4.6e-11
+main.st.1e-9.gen.121	153	0.777	OK n=1 cells=6407 r=1.87e-2/b=1318/s=1318/tv=3.1e-2/h=7.5e-11
+main.st.1e-9.gen.121	154	0.551	OK n=1 cells=2575 r=2.69e-2/b=911/s=911/tv=3.9e-1/h=2.6e-11
+main.st.1e-9.gen.121	155	0.531	OK n=1 cells=4285 r=1.78e-2/b=1043/s=1043/tv=3.9e-1/h=4.4e-11
+main.st.1e-9.gen.121	156	0.349	OK n=1 cells=5093 r=6.49e-3/b=602/s=602/tv=9.5e-2/h=1.0e-11
+main.st.1e-9.gen.121	157	0.507	OK n=1 cells=807 r=4.06e-2/b=916/s=916/tv=1.5e-2/h=7.6e-11
+main.st.1e-9.gen.121	158	0.517	OK n=1 cells=3119 r=2.68e-2/b=984/s=984/tv=1.4e-1/h=2.2e-11
+main.st.1e-9.gen.121	159	0.569	OK n=1 cells=2695 r=1.67e-2/b=1021/s=1021/tv=2.7e-1/h=1.2e-11
+main.st.1e-9.gen.121	160	1.069	OK n=2 cells=18157 r=6.36e-3/b=883/s=883/tv=2.2e-1/h=1.9e-11 r=6.36e-3/b=883/s=883/tv=1.1e-1/h=5.2e-11
+main.st.1e-9.gen.41	41	0.892	OK n=1 cells=2589 r=3.28e-2/b=1135/s=1135/tv=1.2e-1/h=2.1e-11
+main.st.1e-9.gen.41	42	0.480	OK n=1 cells=2035 r=1.40e-2/b=686/s=686/tv=4.5e-2/h=2.9e-11
+main.st.1e-9.gen.41	43	0.581	OK n=1 cells=2613 r=1.28e-2/b=794/s=794/tv=9.2e-2/h=1.3e-11
+main.st.1e-9.gen.41	44	1.518	OK n=2 cells=19029 r=1.24e-2/b=1073/s=1073/tv=2.7e-1/h=6.5e-11 r=2.47e-2/b=1073/s=1073/tv=3.5e-1/h=6.5e-11
+main.st.1e-9.gen.41	45	0.566	OK n=1 cells=1973 r=4.28e-2/b=979/s=979/tv=1.2e-1/h=2.4e-11
+main.st.1e-9.gen.41	46	0.378	OK n=1 cells=4147 r=5.83e-3/b=686/s=686/tv=1.0e-1/h=2.3e-11
+main.st.1e-9.gen.41	47	0.379	OK n=1 cells=1951 r=1.46e-2/b=902/s=902/tv=1.1e0/h=3.7e-11
+main.st.1e-9.gen.41	48	0.386	OK n=1 cells=2889 r=1.53e-2/b=882/s=882/tv=1.8e-1/h=1.8e-11
+main.st.1e-9.gen.41	49	0.697	OK n=1 cells=3369 r=2.67e-2/b=1187/s=1187/tv=1.4e-1/h=3.6e-11
+main.st.1e-9.gen.41	50	0.391	OK n=1 cells=1061 r=2.54e-2/b=848/s=848/tv=6.3e-1/h=2.2e-11
+main.st.1e-9.gen.41	51	0.372	OK n=1 cells=1215 r=2.49e-2/b=858/s=858/tv=3.2e-1/h=6.7e-12
+main.st.1e-9.gen.41	52	0.655	OK n=2 cells=4421 r=1.14e-2/b=746/s=746/tv=6.1e-1/h=4.0e-11 r=1.14e-2/b=746/s=746/tv=4.8e-1/h=4.0e-11
+main.st.1e-9.gen.41	53	0.664	OK n=1 cells=1231 r=5.69e-2/b=1003/s=1003/tv=1.3e-1/h=8.9e-12
+main.st.1e-9.gen.41	54	1.316	OK n=1 cells=41587 r=4.00e-3/b=1828/s=1828/tv=1.2e-1/h=1.3e-10
+main.st.1e-9.gen.41	55	0.646	OK n=1 cells=4217 r=2.01e-2/b=1381/s=1381/tv=2.6e-1/h=1.0e-11
+main.st.1e-9.gen.41	56	0.825	OK n=1 cells=21035 r=8.32e-3/b=1500/s=1500/tv=1.6e-1/h=3.4e-11
+main.st.1e-9.gen.41	57	0.464	OK n=1 cells=2987 r=2.07e-2/b=928/s=928/tv=2.6e-1/h=1.6e-10
+main.st.1e-9.gen.41	58	1.077	OK n=1 cells=6767 r=2.45e-2/b=1640/s=1640/tv=2.5e-1/h=2.8e-11
+main.st.1e-9.gen.41	59	0.390	OK n=1 cells=3789 r=1.29e-2/b=667/s=667/tv=8.0e-2/h=1.1e-11
+main.st.1e-9.gen.41	60	0.619	OK n=1 cells=2625 r=3.95e-2/b=1166/s=1166/tv=1.9e-1/h=4.1e-11
+main.st.1e-9.gen.41	61	0.721	OK n=1 cells=4699 r=2.57e-2/b=1515/s=1515/tv=3.4e-1/h=4.1e-11
+main.st.1e-9.gen.41	62	0.348	OK n=1 cells=1231 r=2.54e-2/b=899/s=899/tv=6.8e-1/h=4.8e-11
+main.st.1e-9.gen.41	63	1.391	OK n=2 cells=17901 r=1.49e-2/b=1105/s=1105/tv=5.2e-2/h=6.1e-12 r=1.49e-2/b=1117/s=1117/tv=1.3e-1/h=1.3e-11
+main.st.1e-9.gen.41	64	0.550	OK n=1 cells=3715 r=2.48e-2/b=1151/s=1151/tv=1.5e-1/h=2.8e-11
+main.st.1e-9.gen.41	65	0.625	OK n=1 cells=7705 r=6.38e-3/b=1185/s=1185/tv=2.6e-1/h=1.1e-11
+main.st.1e-9.gen.41	66	0.402	OK n=1 cells=3799 r=1.26e-2/b=889/s=889/tv=3.0e-1/h=1.8e-11
+main.st.1e-9.gen.41	67	0.910	OK n=2 cells=6897 r=1.16e-2/b=816/s=816/tv=1.7e-2/h=8.5e-11 r=1.16e-2/b=816/s=816/tv=2.3e-3/h=8.6e-11
+main.st.1e-9.gen.41	68	1.156	OK n=2 cells=10555 r=1.28e-2/b=898/s=898/tv=9.1e-2/h=3.1e-11 r=1.28e-2/b=898/s=898/tv=2.9e-2/h=3.1e-11
+main.st.1e-9.gen.41	69	2.262	OK n=1 cells=106479 r=2.72e-3/b=2100/s=2100/tv=2.6e-2/h=4.2e-11
+main.st.1e-9.gen.41	70	0.830	OK n=2 cells=4437 r=1.10e-2/b=771/s=771/tv=4.9e-1/h=1.8e-11 r=2.21e-2/b=771/s=771/tv=9.7e-2/h=1.7e-11
+main.st.1e-9.gen.41	71	0.620	OK n=1 cells=20453 r=6.79e-3/b=733/s=733/tv=5.5e-3/h=2.2e-10
+main.st.1e-9.gen.41	72	0.376	OK n=1 cells=26559 r=1.51e-3/b=509/s=509/tv=5.7e-2/h=1.1e-11
+main.st.1e-9.gen.41	73	0.852	OK n=1 cells=11241 r=1.14e-2/b=1492/s=1492/tv=3.9e-1/h=4.1e-11
+main.st.1e-9.gen.41	74	0.450	OK n=1 cells=9471 r=6.27e-3/b=600/s=600/tv=1.0e-1/h=1.1e-11
+main.st.1e-9.gen.41	75	0.852	OK n=1 cells=5905 r=1.76e-2/b=1216/s=1216/tv=2.7e-1/h=3.5e-11
+main.st.1e-9.gen.41	76	0.491	OK n=1 cells=1229 r=2.95e-2/b=960/s=960/tv=5.9e-1/h=1.6e-11
+main.st.1e-9.gen.41	77	0.589	OK n=1 cells=41551 r=2.00e-3/b=696/s=696/tv=6.1e-2/h=4.6e-11
+main.st.1e-9.gen.41	78	1.671	OK n=2 cells=45127 r=7.64e-3/b=1211/s=1211/tv=1.4e-1/h=3.0e-11 r=7.64e-3/b=1071/s=1071/tv=1.2e-1/h=2.3e-11
+main.st.1e-9.gen.41	79	0.529	OK n=1 cells=785 r=1.59e-2/b=636/s=636/tv=3.6e-2/h=1.6e-11
+main.st.1e-9.gen.41	80	0.816	OK n=1 cells=10291 r=1.10e-2/b=1543/s=1543/tv=1.9e-1/h=4.0e-11
+main.st.1e-9.gen.81	81	1.748	OK n=2 cells=119059 r=1.27e-3/b=842/s=842/tv=3.2e-2/h=1.2e-10 r=1.27e-3/b=842/s=842/tv=2.9e-2/h=1.2e-10
+main.st.1e-9.gen.81	82	0.647	OK n=1 cells=2347 r=4.79e-2/b=1253/s=1253/tv=5.4e-2/h=4.6e-11
+main.st.1e-9.gen.81	83	0.410	OK n=1 cells=4483 r=1.30e-2/b=865/s=865/tv=1.7e-1/h=4.2e-11
+main.st.1e-9.gen.81	84	0.848	OK n=1 cells=5681 r=2.23e-2/b=1568/s=1568/tv=1.9e-1/h=4.2e-11
+main.st.1e-9.gen.81	85	0.437	OK n=1 cells=8893 r=5.63e-3/b=730/s=730/tv=2.7e-2/h=4.8e-11
+main.st.1e-9.gen.81	86	0.468	OK n=1 cells=2861 r=2.03e-2/b=981/s=981/tv=5.0e-1/h=1.8e-11
+main.st.1e-9.gen.81	87	0.585	OK n=1 cells=9021 r=6.47e-3/b=1253/s=1253/tv=2.6e-1/h=1.2e-10
+main.st.1e-9.gen.81	88	0.358	OK n=1 cells=957 r=2.37e-2/b=823/s=823/tv=5.7e-1/h=9.9e-12
+main.st.1e-9.gen.81	89	0.562	OK n=1 cells=3663 r=2.04e-2/b=1145/s=1145/tv=3.4e-1/h=2.7e-11
+main.st.1e-9.gen.81	90	0.650	OK n=1 cells=2541 r=3.49e-2/b=1154/s=1154/tv=1.8e-1/h=3.3e-11
+main.st.1e-9.gen.81	91	0.438	OK n=1 cells=8587 r=8.33e-3/b=926/s=926/tv=2.3e-1/h=4.3e-11
+main.st.1e-9.gen.81	92	1.572	OK n=1 cells=50289 r=6.56e-3/b=1567/s=1567/tv=1.6e-2/h=1.3e-11
+main.st.1e-9.gen.81	93	1.181	OK n=1 cells=4537 r=4.64e-2/b=1849/s=1849/tv=3.4e-2/h=4.4e-11
+main.st.1e-9.gen.81	94	0.593	OK n=1 cells=1089 r=5.74e-2/b=1093/s=1093/tv=4.1e-2/h=6.8e-12
+main.st.1e-9.gen.81	95	0.413	OK n=1 cells=645 r=3.14e-2/b=801/s=801/tv=1.9e-1/h=2.1e-12
+main.st.1e-9.gen.81	96	0.882	OK n=1 cells=4759 r=2.78e-2/b=1477/s=1477/tv=2.1e-1/h=1.5e-11
+main.st.1e-9.gen.81	97	0.599	OK n=1 cells=2869 r=2.91e-2/b=1302/s=1302/tv=5.3e-1/h=4.4e-12
+main.st.1e-9.gen.81	98	0.578	OK n=1 cells=6985 r=1.35e-2/b=1196/s=1196/tv=8.9e-2/h=2.4e-10
+main.st.1e-9.gen.81	99	0.564	OK n=1 cells=3501 r=1.97e-2/b=1052/s=1052/tv=3.7e-1/h=2.0e-11
+main.st.1e-9.gen.81	100	0.850	OK n=1 cells=6827 r=2.30e-2/b=1628/s=1628/tv=2.1e-1/h=8.5e-11
+main.st.1e-9.gen.81	101	0.672	OK n=1 cells=2891 r=2.54e-2/b=1263/s=1263/tv=5.7e-1/h=1.5e-11
+main.st.1e-9.gen.81	102	0.598	OK n=1 cells=3985 r=2.72e-2/b=1219/s=1219/tv=5.4e-1/h=2.2e-11
+main.st.1e-9.gen.81	103	0.975	OK n=2 cells=6353 r=1.79e-2/b=910/s=910/tv=1.8e-1/h=3.6e-11 r=1.79e-2/b=910/s=910/tv=3.2e-1/h=4.6e-11
+main.st.1e-9.gen.81	104	0.494	OK n=1 cells=3849 r=2.13e-2/b=1128/s=1128/tv=5.8e-1/h=4.2e-11
+main.st.1e-9.gen.81	105	1.498	OK n=1 cells=40745 r=6.92e-3/b=2132/s=2132/tv=1.2e-1/h=3.7e-11
+main.st.1e-9.gen.81	106	0.599	OK n=1 cells=2741 r=2.49e-2/b=1150/s=1150/tv=5.3e-1/h=4.7e-11
+main.st.1e-9.gen.81	107	0.613	OK n=1 cells=4927 r=8.40e-3/b=1047/s=1047/tv=3.4e-1/h=9.7e-11
+main.st.1e-9.gen.81	108	0.567	OK n=1 cells=2231 r=2.93e-2/b=913/s=913/tv=3.4e-2/h=4.1e-11
+main.st.1e-9.gen.81	109	0.807	OK n=1 cells=4263 r=1.29e-2/b=1064/s=1064/tv=1.2e-1/h=3.4e-11
+main.st.1e-9.gen.81	110	0.666	OK n=1 cells=3713 r=1.51e-2/b=890/s=890/tv=4.8e-2/h=6.7e-11
+main.st.1e-9.gen.81	111	0.351	OK n=1 cells=2387 r=1.42e-2/b=754/s=754/tv=2.6e-1/h=1.0e-11
+main.st.1e-9.gen.81	112	0.376	OK n=1 cells=1319 r=1.19e-2/b=795/s=795/tv=4.7e-1/h=5.7e-12
+main.st.1e-9.gen.81	113	0.340	OK n=1 cells=5799 r=6.63e-3/b=624/s=624/tv=1.5e-1/h=1.1e-11
+main.st.1e-9.gen.81	114	0.449	OK n=1 cells=8559 r=8.95e-3/b=851/s=851/tv=9.1e-2/h=2.1e-11
+main.st.1e-9.gen.81	115	0.932	OK n=2 cells=15415 r=5.84e-3/b=878/s=878/tv=2.8e-1/h=1.3e-11 r=5.84e-3/b=878/s=878/tv=2.7e-1/h=1.5e-11
+main.st.1e-9.gen.81	116	1.262	OK n=2 cells=14537 r=1.84e-2/b=1124/s=1124/tv=3.6e-1/h=2.8e-11 r=1.84e-2/b=1127/s=1127/tv=3.6e-1/h=4.7e-11
+main.st.1e-9.gen.81	117	1.198	OK n=1 cells=29531 r=6.44e-3/b=1977/s=1977/tv=7.3e-2/h=6.4e-11
+main.st.1e-9.gen.81	118	0.389	OK n=1 cells=4239 r=6.75e-3/b=853/s=853/tv=2.4e-1/h=2.1e-11
+main.st.1e-9.gen.81	119	0.607	OK n=1 cells=5561 r=1.05e-2/b=1319/s=1319/tv=3.6e-1/h=1.0e-11
+main.st.1e-9.gen.81	120	1.065	OK n=1 cells=19509 r=8.47e-3/b=1823/s=1823/tv=1.3e-1/h=1.4e-10
+main.st.1e-9.near.1	1	0.707	OK n=1 cells=30777 r=3.05e-3/b=429/s=429/tv=2.2e-3/h=1.1e-11
+main.st.1e-9.near.1	2	0.650	OK n=1 cells=12381 r=6.80e-3/b=712/s=712/tv=5.4e-2/h=5.8e-11
+main.st.1e-9.near.1	3	2.350	OK n=2 cells=53067 r=3.85e-3/b=938/s=938/tv=5.0e-2/h=7.6e-12 r=3.85e-3/b=938/s=938/tv=7.1e-2/h=7.1e-12
+main.st.1e-9.near.1	4	6.008	ERR CellBudget { budget: 200000 }
+main.st.1e-9.near.1	5	0.709	OK n=1 cells=41461 r=2.28e-3/b=493/s=493/tv=1.3e-2/h=1.1e-11
+main.st.1e-9.near.1	6	1.593	OK n=2 cells=12185 r=1.32e-2/b=957/s=957/tv=1.8e-1/h=2.3e-11 r=1.32e-2/b=957/s=957/tv=8.0e-2/h=2.3e-11
+main.st.1e-9.near.1	7	2.144	ERR CellBudget { budget: 200000 }
+main.st.1e-9.near.1	8	0.905	OK n=0 cells=129879 
+main.st.1e-9.near.1	9	0.082	OK n=0 cells=8589 
+main.st.1e-9.near.1	10	0.011	OK n=0 cells=597 
+main.st.1e-9.near.1	11	0.458	OK n=1 cells=6567 r=3.30e-3/b=578/s=578/tv=1.0e-1/h=1.8e-11
+main.st.1e-9.near.1	12	2.924	ERR CellBudget { budget: 200000 }
+main.st.1e-9.near.1	13	1.467	OK n=1 cells=95595 r=3.16e-3/b=727/s=727/tv=5.9e-2/h=1.1e-11
+main.st.1e-9.near.1	14	0.644	OK n=1 cells=7885 r=1.04e-2/b=823/s=823/tv=9.7e-2/h=2.5e-11
+main.st.1e-9.near.1	15	1.385	OK n=1 cells=28425 r=2.70e-3/b=1450/s=1450/tv=1.4e-1/h=7.7e-11
+main.st.1e-9.near.1	16	2.627	OK n=2 cells=58425 r=7.47e-3/b=1153/s=1153/tv=1.0e-1/h=1.3e-11 r=7.47e-3/b=1153/s=1153/tv=3.2e-2/h=3.0e-11
+main.st.1e-9.near.1	17	6.402	ERR CellBudget { budget: 200000 }
+main.st.1e-9.near.1	18	0.851	OK n=1 cells=26863 r=4.72e-3/b=770/s=770/tv=2.9e-2/h=1.2e-11
+main.st.1e-9.near.1	19	0.036	OK n=0 cells=3011 
+main.st.1e-9.near.1	20	2.215	OK n=2 cells=27321 r=7.19e-3/b=1102/s=1102/tv=1.1e-1/h=1.1e-11 r=1.44e-2/b=1102/s=1102/tv=1.2e-2/h=1.1e-11
+main.st.1e-9.near.1	21	1.376	ERR CellBudget { budget: 200000 }
+main.st.1e-9.near.1	22	5.486	ERR CellBudget { budget: 200000 }
+main.st.1e-9.near.1	23	4.071	OK n=1 cells=185113 r=9.52e-4/b=1567/s=1567/tv=9.3e-3/h=6.8e-11
+main.st.1e-9.near.1	24	3.392	ERR CellBudget { budget: 200000 }
+main.st.1e-9.near.1	25	5.469	ERR CellBudget { budget: 200000 }
+main.st.1e-9.near.1	26	0.024	OK n=0 cells=1649 
+main.st.1e-9.near.1	27	2.485	OK n=2 cells=68823 r=7.26e-3/b=1044/s=1044/tv=9.5e-2/h=1.7e-11 r=7.26e-3/b=1044/s=1044/tv=9.6e-2/h=1.6e-11
+main.st.1e-9.near.1	28	0.449	OK n=1 cells=6365 r=4.97e-3/b=540/s=540/tv=3.9e-2/h=1.1e-11
+main.st.1e-9.near.1	29	2.143	ERR CellBudget { budget: 200000 }
+main.st.1e-9.near.1	30	1.217	OK n=1 cells=14535 r=9.35e-3/b=1739/s=1739/tv=4.3e-2/h=1.3e-10
+main.st.1e-9.near.1	31	1.093	ERR CellBudget { budget: 200000 }
+main.st.1e-9.near.1	32	4.359	OK n=2 cells=69489 r=8.36e-3/b=1192/s=1192/tv=3.4e-2/h=2.4e-11 r=8.36e-3/b=1249/s=1249/tv=1.1e-1/h=2.3e-11
+main.st.1e-9.near.1	33	3.362	OK n=2 cells=36749 r=4.54e-3/b=952/s=952/tv=3.3e-2/h=6.7e-11 r=4.54e-3/b=952/s=952/tv=5.8e-2/h=6.7e-11
+main.st.1e-9.near.1	34	0.688	OK n=1 cells=1997 r=9.36e-3/b=650/s=650/tv=2.6e-1/h=3.8e-11
+main.st.1e-9.near.1	35	0.148	OK n=0 cells=11669 
+main.st.1e-9.near.1	36	6.369	OK n=1 cells=184897 r=1.58e-3/b=1998/s=1998/tv=4.7e-2/h=1.2e-10
+main.st.1e-9.near.1	37	3.132	ERR CellBudget { budget: 200000 }
+main.st.1e-9.near.1	38	7.211	OK n=1 cells=194179 r=1.70e-3/b=2028/s=2028/tv=5.2e-2/h=8.4e-11
+main.st.1e-9.near.1	39	1.946	OK n=1 cells=82419 r=2.33e-3/b=685/s=685/tv=3.7e-2/h=3.3e-11
+main.st.1e-9.near.1	40	0.895	OK n=1 cells=20883 r=2.89e-3/b=570/s=570/tv=6.9e-2/h=1.1e-11
+main.st.1e-9.near.41	41	5.990	ERR CellBudget { budget: 200000 }
+main.st.1e-9.near.41	42	0.023	OK n=0 cells=2375 
+main.st.1e-9.near.41	43	5.540	ERR CellBudget { budget: 200000 }
+main.st.1e-9.near.41	44	1.088	OK n=1 cells=22559 r=6.18e-3/b=617/s=617/tv=4.4e-2/h=1.1e-11
+main.st.1e-9.near.41	45	0.045	OK n=0 cells=2657 
+main.st.1e-9.near.41	46	0.054	OK n=0 cells=3603 
+main.st.1e-9.near.41	47	3.126	ERR CellBudget { budget: 200000 }
+main.st.1e-9.near.41	48	2.834	ERR CellBudget { budget: 200000 }
+main.st.1e-9.near.41	49	4.502	OK n=2 cells=121959 r=1.67e-3/b=906/s=906/tv=2.6e-3/h=1.1e-10 r=1.67e-3/b=906/s=906/tv=3.7e-3/h=1.1e-10
+main.st.1e-9.near.41	50	0.163	OK n=0 cells=13881 
+main.st.1e-9.near.41	51	0.062	OK n=0 cells=5233 
+main.st.1e-9.near.41	52	5.965	ERR CellBudget { budget: 200000 }
+main.st.1e-9.near.41	53	8.160	ERR CellBudget { budget: 200000 }
+main.st.1e-9.near.41	54	6.398	ERR CellBudget { budget: 200000 }
+main.st.1e-9.near.41	55	6.309	ERR CellBudget { budget: 200000 }
+main.st.1e-9.near.41	56	8.244	ERR CellBudget { budget: 200000 }
+main.st.1e-9.near.41	57	0.676	OK n=1 cells=15349 r=5.17e-3/b=667/s=667/tv=9.8e-2/h=1.1e-11
+main.st.1e-9.near.41	58	1.115	OK n=0 cells=136125 
+main.st.1e-9.near.41	59	0.068	OK n=0 cells=5385 
+main.st.1e-9.near.41	60	0.767	OK n=1 cells=10651 r=9.87e-3/b=683/s=683/tv=1.7e-2/h=1.2e-11
+main.st.1e-9.near.41	61	4.499	OK n=2 cells=151589 r=3.21e-3/b=1044/s=1044/tv=4.8e-2/h=5.9e-11 r=3.21e-3/b=1044/s=1044/tv=5.0e-2/h=2.5e-11
+main.st.1e-9.near.41	62	2.556	ERR CellBudget { budget: 200000 }
+main.st.1e-9.near.41	63	1.966	OK n=2 cells=17597 r=7.47e-3/b=940/s=940/tv=8.1e-3/h=4.6e-11 r=7.47e-3/b=940/s=940/tv=8.5e-2/h=4.9e-11
+main.st.1e-9.near.41	64	5.984	OK n=2 cells=192081 r=1.55e-3/b=940/s=940/tv=4.1e-2/h=1.1e-10 r=1.55e-3/b=940/s=940/tv=4.2e-2/h=1.1e-10
+main.st.1e-9.near.41	65	2.387	OK n=1 cells=61973 r=1.60e-3/b=1449/s=1449/tv=3.0e-2/h=5.6e-11
+main.st.1e-9.near.41	66	0.017	OK n=0 cells=1133 
+main.st.1e-9.near.41	67	0.782	OK n=1 cells=19711 r=2.91e-3/b=563/s=563/tv=2.8e-2/h=1.1e-11
+main.st.1e-9.near.41	68	3.697	OK n=1 cells=112585 r=3.21e-3/b=1820/s=1820/tv=4.2e-2/h=1.2e-10
+main.st.1e-9.near.41	69	0.060	OK n=0 cells=5185 
+main.st.1e-9.near.41	70	0.026	OK n=0 cells=2213 
+main.st.1e-9.near.41	71	3.320	OK n=1 cells=123041 r=3.39e-3/b=2098/s=2098/tv=8.4e-3/h=6.6e-11
+main.st.1e-9.near.41	72	1.224	OK n=2 cells=14289 r=6.06e-3/b=848/s=848/tv=1.4e-1/h=5.2e-11 r=6.06e-3/b=848/s=848/tv=1.9e-1/h=5.8e-11
+main.st.1e-9.near.41	73	0.615	OK n=1 cells=13997 r=5.71e-3/b=720/s=720/tv=2.3e-2/h=3.8e-11
+main.st.1e-9.near.41	74	0.081	OK n=0 cells=10853 
+main.st.1e-9.near.41	75	3.343	OK n=2 cells=82285 r=4.40e-3/b=1198/s=1198/tv=4.7e-2/h=2.0e-11 r=8.79e-3/b=1198/s=1198/tv=5.8e-2/h=1.9e-11
+main.st.1e-9.near.41	76	0.049	OK n=0 cells=6509 
+main.st.1e-9.near.41	77	0.034	OK n=0 cells=2513 
+main.st.1e-9.near.41	78	2.134	ERR CellBudget { budget: 200000 }
+main.st.1e-9.near.41	79	0.012	OK n=0 cells=885 
+main.st.1e-9.near.41	80	0.192	OK n=0 cells=25837 
+main.tt.1e-9.gen.1	1	0.663	OK n=1 cells=13681 r=6.10e-3/b=822/s=822/tv=1.3e-1/h=1.9e-11
+main.tt.1e-9.gen.1	2	3.029	OK n=2 cells=39881 r=6.80e-3/b=2197/s=2197/tv=3.3e-1/h=1.2e-10 r=6.80e-3/b=1024/s=1024/tv=1.9e-1/h=3.9e-11
+main.tt.1e-9.gen.1	3	0.751	OK n=1 cells=15517 r=3.85e-3/b=761/s=761/tv=6.5e-2/h=5.9e-11
+main.tt.1e-9.gen.1	4	1.516	OK n=1 cells=24977 r=4.97e-3/b=1521/s=1521/tv=2.6e-1/h=1.2e-10
+main.tt.1e-9.gen.1	5	0.835	OK n=1 cells=14063 r=4.56e-3/b=918/s=918/tv=2.9e-1/h=2.0e-11
+main.tt.1e-9.gen.1	6	1.664	OK n=1 cells=21365 r=6.59e-3/b=1850/s=1850/tv=1.9e-1/h=2.6e-11
+main.tt.1e-9.gen.1	7	0.840	OK n=1 cells=35605 r=1.55e-3/b=516/s=516/tv=1.7e-2/h=1.1e-11
+main.tt.1e-9.gen.1	8	1.448	OK n=1 cells=16169 r=1.01e-2/b=1637/s=1637/tv=4.9e-1/h=1.3e-10
+main.tt.1e-9.gen.1	9	1.185	OK n=1 cells=17243 r=5.27e-3/b=997/s=994/tv=4.1e-3/h=1.2e-10
+main.tt.1e-9.gen.1	10	2.842	OK n=3 cells=42569 r=2.57e-3/b=772/s=772/tv=8.4e-2/h=5.5e-11 r=5.15e-3/b=858/s=858/tv=2.6e-1/h=2.6e-11 r=1.03e-2/b=843/s=843/tv=2.2e-1/h=2.0e-11
+main.tt.1e-9.gen.1	11	1.026	OK n=1 cells=15287 r=3.30e-3/b=1002/s=1002/tv=2.8e-1/h=1.8e-11
+main.tt.1e-9.gen.1	12	2.256	OK n=1 cells=50983 r=3.95e-3/b=2119/s=2119/tv=8.1e-2/h=1.0e-10
+main.tt.1e-9.gen.1	13	0.931	OK n=1 cells=15495 r=6.33e-3/b=1100/s=1100/tv=5.2e-1/h=1.3e-10
+main.tt.1e-9.gen.1	14	1.896	OK n=2 cells=20255 r=1.04e-2/b=936/s=936/tv=1.6e-1/h=2.9e-11 r=1.04e-2/b=1020/s=1020/tv=1.1e-2/h=2.2e-11
+main.tt.1e-9.gen.1	15	2.629	OK n=2 cells=41089 r=2.70e-3/b=1418/s=1418/tv=3.3e-1/h=1.9e-10 r=5.40e-3/b=1182/s=1182/tv=1.2e-1/h=8.8e-11
+main.tt.1e-9.gen.1	16	5.406	ERR CellBudget { budget: 200000 }
+main.tt.1e-9.gen.1	17	1.018	OK n=1 cells=12077 r=8.88e-3/b=1210/s=1210/tv=3.3e-1/h=3.6e-11
+main.tt.1e-9.gen.1	18	2.290	OK n=2 cells=35569 r=4.72e-3/b=1155/s=1155/tv=1.3e-1/h=1.3e-10 r=4.72e-3/b=1086/s=1086/tv=1.6e-1/h=1.2e-10
+main.tt.1e-9.gen.1	19	2.189	OK n=2 cells=20417 r=6.53e-3/b=1393/s=1393/tv=2.5e-2/h=1.1e-10 r=1.31e-2/b=791/s=791/tv=3.3e-2/h=3.6e-11
+main.tt.1e-9.gen.1	20	0.638	OK n=1 cells=14687 r=7.19e-3/b=1032/s=1032/tv=4.3e-1/h=1.3e-10
+main.tt.1e-9.gen.1	21	0.866	OK n=1 cells=15217 r=7.42e-3/b=1115/s=1115/tv=4.4e-1/h=1.3e-10
+main.tt.1e-9.gen.1	22	3.248	OK n=2 cells=66849 r=2.75e-3/b=1460/s=1460/tv=1.1e-1/h=1.0e-10 r=1.10e-2/b=1003/s=1003/tv=4.4e-2/h=1.1e-11
+main.tt.1e-9.gen.1	23	1.903	OK n=1 cells=154619 r=4.76e-4/b=356/s=356/tv=3.0e-3/h=1.1e-11
+main.tt.1e-9.gen.1	24	0.959	OK n=1 cells=18519 r=3.87e-3/b=1088/s=1088/tv=3.6e-2/h=1.3e-10
+main.tt.1e-9.gen.1	25	0.980	OK n=1 cells=9239 r=1.20e-2/b=1137/s=1137/tv=1.6e-1/h=4.8e-11
+main.tt.1e-9.gen.1	26	2.262	OK n=2 cells=37101 r=2.31e-3/b=883/s=883/tv=2.4e-1/h=2.7e-11 r=4.61e-3/b=1131/s=1131/tv=1.5e-1/h=1.1e-10
+main.tt.1e-9.gen.1	27	0.884	OK n=1 cells=19821 r=3.63e-3/b=749/s=749/tv=1.2e-1/h=1.2e-11
+main.tt.1e-9.gen.1	28	1.631	OK n=1 cells=112149 r=6.21e-4/b=533/s=533/tv=3.2e-2/h=1.6e-11
+main.tt.1e-9.gen.1	29	0.803	OK n=1 cells=13815 r=3.84e-3/b=704/s=704/tv=1.0e-1/h=5.7e-11
+main.tt.1e-9.gen.1	30	2.407	OK n=2 cells=35601 r=4.67e-3/b=936/s=936/tv=1.6e-1/h=1.4e-11 r=4.67e-3/b=1149/s=1149/tv=7.0e-2/h=3.9e-11
+main.tt.1e-9.gen.1	31	2.394	OK n=3 cells=37017 r=3.70e-3/b=821/s=821/tv=2.0e-1/h=1.2e-10 r=3.70e-3/b=863/s=863/tv=1.1e-1/h=1.3e-10 r=7.39e-3/b=786/s=786/tv=1.5e-1/h=8.8e-11
+main.tt.1e-9.gen.1	32	4.044	OK n=2 cells=57339 r=4.18e-3/b=1323/s=1323/tv=3.9e-2/h=1.2e-10 r=4.18e-3/b=2166/s=2166/tv=1.1e-1/h=1.3e-10
+main.tt.1e-9.gen.1	33	2.139	OK n=2 cells=19265 r=4.54e-3/b=774/s=774/tv=3.9e-1/h=4.7e-11 r=4.54e-3/b=794/s=794/tv=2.6e-1/h=7.2e-12
+main.tt.1e-9.gen.1	34	1.028	OK n=1 cells=11663 r=4.68e-3/b=806/s=806/tv=2.4e-1/h=6.7e-11
+main.tt.1e-9.gen.1	35	3.147	OK n=2 cells=30323 r=7.63e-3/b=1113/s=1113/tv=6.6e-2/h=7.1e-12 r=7.63e-3/b=1022/s=1022/tv=4.9e-1/h=1.0e-10
+main.tt.1e-9.gen.1	36	1.473	OK n=1 cells=18739 r=3.17e-3/b=825/s=825/tv=2.9e-1/h=1.4e-11
+main.tt.1e-9.gen.1	37	0.856	OK n=1 cells=15859 r=4.51e-3/b=983/s=983/tv=7.8e-2/h=1.3e-10
+main.tt.1e-9.gen.1	38	3.977	OK n=3 cells=57279 r=3.40e-3/b=1657/s=1657/tv=6.2e-2/h=1.2e-10 r=6.80e-3/b=919/s=919/tv=3.1e-1/h=9.6e-11 r=6.80e-3/b=956/s=956/tv=1.7e-2/h=2.7e-11
+main.tt.1e-9.gen.1	39	1.522	OK n=1 cells=14005 r=9.33e-3/b=1107/s=1107/tv=6.9e-2/h=1.2e-10
+main.tt.1e-9.gen.1	40	3.363	OK n=2 cells=55683 r=2.89e-3/b=915/s=915/tv=1.2e-1/h=6.2e-11 r=2.89e-3/b=912/s=912/tv=6.6e-2/h=4.1e-10
+main.tt.1e-9.gen.41	41	1.228	OK n=1 cells=12987 r=8.20e-3/b=1178/s=1178/tv=1.2e-1/h=4.2e-11
+main.tt.1e-9.gen.41	42	1.111	OK n=1 cells=16403 r=7.00e-3/b=928/s=928/tv=1.9e-1/h=6.8e-11
+main.tt.1e-9.gen.41	43	1.046	OK n=1 cells=12193 r=3.20e-3/b=800/s=800/tv=2.3e-1/h=1.8e-10
+main.tt.1e-9.gen.41	44	4.055	OK n=1 cells=113657 r=1.55e-3/b=2486/s=2486/tv=1.2e-1/h=1.2e-10
+main.tt.1e-9.gen.41	45	0.915	OK n=1 cells=10835 r=5.35e-3/b=868/s=868/tv=1.5e-1/h=1.3e-10
+main.tt.1e-9.gen.41	46	0.716	OK n=1 cells=13565 r=2.91e-3/b=721/s=721/tv=2.3e-1/h=1.9e-11
+main.tt.1e-9.gen.41	47	1.824	OK n=1 cells=34897 r=3.64e-3/b=1703/s=1703/tv=2.1e-1/h=1.2e-10
+main.tt.1e-9.gen.41	48	1.029	OK n=1 cells=12533 r=3.83e-3/b=782/s=782/tv=1.7e-1/h=4.5e-11
+main.tt.1e-9.gen.41	49	1.307	OK n=1 cells=23713 r=3.33e-3/b=1246/s=1246/tv=4.1e-1/h=7.0e-11
+main.tt.1e-9.gen.41	50	3.558	OK n=2 cells=32643 r=6.36e-3/b=1595/s=1595/tv=1.3e-2/h=3.1e-10 r=6.36e-3/b=903/s=903/tv=4.4e-1/h=7.6e-11
+main.tt.1e-9.gen.41	51	2.373	OK n=1 cells=34585 r=6.23e-3/b=1634/s=1634/tv=2.8e-1/h=1.3e-10
+main.tt.1e-9.gen.41	52	2.602	OK n=1 cells=26465 r=5.69e-3/b=2661/s=2661/tv=1.5e-1/h=1.3e-10
+main.tt.1e-9.gen.41	53	0.887	OK n=1 cells=7307 r=1.42e-2/b=1118/s=1118/tv=1.1e-1/h=8.5e-11
+main.tt.1e-9.gen.41	54	3.952	OK n=1 cells=133187 r=9.99e-4/b=2099/s=2099/tv=2.9e-2/h=1.2e-10
+main.tt.1e-9.gen.41	55	1.887	OK n=2 cells=11313 r=1.00e-2/b=802/s=802/tv=4.4e-2/h=5.4e-11 r=1.00e-2/b=833/s=833/tv=2.1e-1/h=3.2e-11
+main.tt.1e-9.gen.41	56	3.756	OK n=2 cells=59363 r=2.08e-3/b=1337/s=1337/tv=1.2e-1/h=6.8e-11 r=4.16e-3/b=1051/s=1051/tv=6.8e-2/h=2.3e-11
+main.tt.1e-9.gen.41	57	1.275	OK n=1 cells=11055 r=1.03e-2/b=955/s=955/tv=1.3e-1/h=9.7e-10
+main.tt.1e-9.gen.41	58	3.924	OK n=2 cells=58867 r=3.06e-3/b=1480/s=1480/tv=3.9e-2/h=1.0e-10 r=3.06e-3/b=926/s=926/tv=2.1e-1/h=4.4e-11
+main.tt.1e-9.gen.41	59	1.261	OK n=1 cells=35613 r=1.61e-3/b=603/s=603/tv=4.7e-2/h=1.1e-11
+main.tt.1e-9.gen.41	60	1.515	OK n=1 cells=10361 r=9.87e-3/b=1291/s=1291/tv=6.3e-2/h=4.8e-10
+main.tt.1e-9.gen.41	61	2.553	OK n=2 cells=25699 r=6.42e-3/b=1119/s=1119/tv=5.5e-2/h=1.0e-10 r=6.42e-3/b=856/s=856/tv=4.0e-1/h=1.1e-11
+main.tt.1e-9.gen.41	62	2.310	OK n=2 cells=12029 r=6.35e-3/b=760/s=760/tv=6.8e-1/h=1.0e-11 r=6.35e-3/b=768/s=768/tv=6.5e-1/h=1.4e-11
+main.tt.1e-9.gen.41	63	4.274	OK n=2 cells=41659 r=3.74e-3/b=1750/s=1750/tv=2.4e-1/h=4.5e-11 r=7.47e-3/b=1714/s=1714/tv=2.2e-2/h=7.4e-11
+main.tt.1e-9.gen.41	64	1.198	OK n=1 cells=19235 r=6.20e-3/b=1156/s=1156/tv=4.9e-1/h=1.0e-10
+main.tt.1e-9.gen.41	65	1.358	OK n=1 cells=27451 r=3.19e-3/b=1132/s=1132/tv=2.7e-1/h=1.0e-10
+main.tt.1e-9.gen.41	66	0.893	OK n=1 cells=13301 r=6.28e-3/b=963/s=963/tv=2.3e-1/h=1.2e-10
+main.tt.1e-9.gen.41	67	2.144	OK n=2 cells=33461 r=2.91e-3/b=970/s=970/tv=2.0e-1/h=7.3e-11 r=2.91e-3/b=928/s=928/tv=2.3e-1/h=1.9e-11
+main.tt.1e-9.gen.41	68	1.454	OK n=2 cells=16049 r=3.21e-3/b=757/s=757/tv=5.7e-1/h=1.2e-11 r=6.42e-3/b=739/s=739/tv=4.2e-2/h=1.8e-11
+main.tt.1e-9.gen.41	69	6.040	ERR CellBudget { budget: 200000 }
+main.tt.1e-9.gen.41	70	2.572	OK n=2 cells=22577 r=5.52e-3/b=1125/s=1125/tv=5.0e-1/h=1.3e-11 r=5.52e-3/b=1259/s=1259/tv=3.6e-1/h=6.9e-12
+main.tt.1e-9.gen.41	71	2.061	OK n=1 cells=96041 r=1.70e-3/b=748/s=748/tv=1.6e-2/h=3.3e-11
+main.tt.1e-9.gen.41	72	0.806	OK n=1 cells=22673 r=1.51e-3/b=500/s=500/tv=5.2e-2/h=1.1e-11
+main.tt.1e-9.gen.41	73	1.335	OK n=1 cells=36099 r=1.43e-3/b=1049/s=1049/tv=1.5e-1/h=1.2e-10
+main.tt.1e-9.gen.41	74	1.162	OK n=1 cells=35321 r=3.13e-3/b=647/s=647/tv=7.2e-2/h=1.1e-11
+main.tt.1e-9.gen.41	75	1.267	OK n=1 cells=21213 r=4.40e-3/b=1241/s=1241/tv=2.4e-1/h=5.6e-11
+main.tt.1e-9.gen.41	76	2.231	OK n=1 cells=36923 r=7.37e-3/b=3455/s=3455/tv=8.5e-2/h=1.2e-10
+main.tt.1e-9.gen.41	77	2.280	OK n=2 cells=72975 r=9.99e-4/b=1044/s=1044/tv=6.1e-2/h=1.2e-10 r=2.00e-3/b=1031/s=1031/tv=3.6e-2/h=1.1e-10
+main.tt.1e-9.gen.41	78	2.880	OK n=1 cells=65955 r=3.82e-3/b=2883/s=2883/tv=7.6e-2/h=1.1e-10
+main.tt.1e-9.gen.41	79	0.530	OK n=1 cells=12419 r=3.98e-3/b=838/s=838/tv=2.7e-1/h=7.3e-11
+main.tt.1e-9.gen.41	80	1.015	OK n=1 cells=21083 r=5.52e-3/b=1584/s=1584/tv=3.9e-1/h=2.2e-11
+main.tt.1e-9.gen.81	81	1.661	OK n=1 cells=16465 r=5.09e-3/b=1349/s=1349/tv=1.3e-1/h=9.9e-12
+main.tt.1e-9.gen.81	82	3.494	OK n=1 cells=48423 r=5.99e-3/b=2576/s=2576/tv=1.5e-1/h=2.6e-11
+main.tt.1e-9.gen.81	83	1.157	OK n=1 cells=9131 r=6.48e-3/b=779/s=779/tv=2.1e-1/h=1.9e-11
+main.tt.1e-9.gen.81	84	3.021	OK n=2 cells=16889 r=1.11e-2/b=1146/s=1146/tv=2.8e-1/h=4.3e-11 r=1.11e-2/b=1047/s=1047/tv=1.7e-1/h=1.6e-11
+main.tt.1e-9.gen.81	85	1.086	OK n=1 cells=17299 r=2.82e-3/b=697/s=697/tv=1.0e-1/h=3.8e-11
+main.tt.1e-9.gen.81	86	1.124	OK n=1 cells=10337 r=5.07e-3/b=876/s=876/tv=3.6e-1/h=2.5e-11
+main.tt.1e-9.gen.81	87	3.277	OK n=1 cells=21733 r=6.47e-3/b=1693/s=1693/tv=1.2e-1/h=6.0e-11
+main.tt.1e-9.gen.81	88	2.072	OK n=1 cells=9287 r=1.18e-2/b=1114/s=1114/tv=3.7e-1/h=4.5e-11
+main.tt.1e-9.gen.81	89	1.294	OK n=1 cells=16345 r=5.11e-3/b=1137/s=1137/tv=3.9e-1/h=5.9e-11
+main.tt.1e-9.gen.81	90	1.521	OK n=1 cells=11947 r=8.72e-3/b=1265/s=1265/tv=1.7e-1/h=1.2e-10
+main.tt.1e-9.gen.81	91	6.453	OK n=3 cells=64707 r=4.16e-3/b=1769/s=1769/tv=1.2e-1/h=1.2e-10 r=4.16e-3/b=1001/s=1001/tv=1.1e-1/h=2.9e-11 r=4.16e-3/b=1003/s=1003/tv=1.3e-1/h=1.4e-10
+main.tt.1e-9.gen.81	92	8.061	ERR CellBudget { budget: 200000 }
+main.tt.1e-9.gen.81	93	4.631	OK n=2 cells=39029 r=5.80e-3/b=1150/s=1150/tv=2.9e-1/h=5.7e-11 r=5.80e-3/b=1824/s=1824/tv=1.6e-1/h=1.2e-10
+main.tt.1e-9.gen.81	94	3.121	OK n=1 cells=39375 r=3.59e-3/b=1977/s=1977/tv=1.9e-1/h=1.8e-10
+main.tt.1e-9.gen.81	95	3.201	OK n=2 cells=41789 r=7.85e-3/b=1991/s=1991/tv=2.4e-1/h=1.3e-10 r=7.85e-3/b=1096/s=1096/tv=3.0e-1/h=2.3e-11
+main.tt.1e-9.gen.81	96	2.475	OK n=1 cells=37893 r=3.48e-3/b=1846/s=1799/tv=1.6e-3/h=1.0e-10
+main.tt.1e-9.gen.81	97	1.164	OK n=2 cells=15633 r=7.27e-3/b=788/s=788/tv=1.9e-1/h=1.1e-11 r=7.27e-3/b=790/s=790/tv=2.1e-2/h=9.8e-11
+main.tt.1e-9.gen.81	98	1.045	OK n=1 cells=26001 r=6.74e-3/b=1235/s=1235/tv=1.4e-1/h=7.7e-10
+main.tt.1e-9.gen.81	99	0.977	OK n=1 cells=10967 r=9.86e-3/b=1111/s=1111/tv=1.0e-1/h=6.0e-11
+main.tt.1e-9.gen.81	100	1.151	OK n=1 cells=21301 r=1.15e-2/b=1759/s=1759/tv=1.0e-1/h=1.4e-10
+main.tt.1e-9.gen.81	101	0.939	OK n=2 cells=28447 r=3.17e-3/b=1111/s=1111/tv=3.7e-1/h=1.2e-10 r=6.34e-3/b=784/s=784/tv=1.6e-1/h=2.0e-11
+main.tt.1e-9.gen.81	102	0.633	OK n=1 cells=13169 r=1.36e-2/b=1245/s=1245/tv=1.6e-1/h=1.4e-10
+main.tt.1e-9.gen.81	103	0.685	OK n=1 cells=20849 r=4.47e-3/b=1598/s=1598/tv=1.9e-1/h=7.6e-11
+main.tt.1e-9.gen.81	104	0.466	OK n=1 cells=13907 r=5.32e-3/b=1148/s=1148/tv=2.5e-1/h=1.2e-10
+main.tt.1e-9.gen.81	105	1.252	OK n=2 cells=53953 r=3.46e-3/b=1111/s=1111/tv=1.3e-1/h=3.9e-11 r=3.46e-3/b=1188/s=1188/tv=6.7e-2/h=4.3e-11
+main.tt.1e-9.gen.81	106	1.795	OK n=2 cells=74679 r=3.12e-3/b=1998/s=1998/tv=8.3e-2/h=1.2e-10 r=3.12e-3/b=1137/s=1137/tv=8.8e-2/h=1.2e-10
+main.tt.1e-9.gen.81	107	0.670	OK n=1 cells=24469 r=4.20e-3/b=1275/s=1275/tv=3.4e-1/h=1.8e-10
+main.tt.1e-9.gen.81	108	0.582	OK n=1 cells=18799 r=7.31e-3/b=1054/s=1054/tv=6.7e-2/h=1.0e-10
+main.tt.1e-9.gen.81	109	0.699	OK n=1 cells=17033 r=6.44e-3/b=1207/s=1207/tv=7.9e-2/h=1.3e-10
+main.tt.1e-9.gen.81	110	0.420	OK n=1 cells=13047 r=3.77e-3/b=775/s=775/tv=5.4e-3/h=5.1e-11
+main.tt.1e-9.gen.81	111	2.486	OK n=2 cells=140563 r=1.77e-3/b=1862/s=1862/tv=5.4e-3/h=1.2e-10 r=1.42e-2/b=940/s=940/tv=5.6e-2/h=1.1e-11
+main.tt.1e-9.gen.81	112	0.753	OK n=2 cells=10505 r=1.19e-2/b=822/s=822/tv=4.3e-2/h=1.5e-11 r=1.19e-2/b=778/s=778/tv=3.4e-1/h=8.2e-11
+main.tt.1e-9.gen.81	113	0.539	OK n=1 cells=35045 r=3.31e-3/b=795/s=795/tv=1.3e-1/h=1.2e-11
+main.tt.1e-9.gen.81	114	0.456	OK n=1 cells=22769 r=4.47e-3/b=776/s=776/tv=5.7e-2/h=1.1e-11
+main.tt.1e-9.gen.81	115	0.872	OK n=1 cells=31939 r=2.92e-3/b=1737/s=1737/tv=1.2e-3/h=5.2e-11
+main.tt.1e-9.gen.81	116	1.744	OK n=3 cells=64099 r=2.30e-3/b=1021/s=1021/tv=7.6e-2/h=1.2e-10 r=2.30e-3/b=894/s=894/tv=1.8e-1/h=4.5e-10 r=4.59e-3/b=1025/s=1025/tv=4.0e-3/h=2.7e-10
+main.tt.1e-9.gen.81	117	1.209	OK n=2 cells=47505 r=3.22e-3/b=1146/s=1146/tv=4.6e-2/h=6.3e-11 r=3.22e-3/b=1143/s=1143/tv=1.0e-1/h=5.8e-11
+main.tt.1e-9.gen.81	118	0.892	OK n=1 cells=38875 r=3.38e-3/b=1673/s=1673/tv=3.3e-3/h=1.0e-10
+main.tt.1e-9.gen.81	119	1.227	OK n=1 cells=69005 r=2.62e-3/b=1732/s=1732/tv=8.4e-2/h=1.0e-10
+main.tt.1e-9.gen.81	120	1.101	OK n=2 cells=36495 r=4.23e-3/b=981/s=981/tv=1.2e-1/h=2.3e-11 r=4.23e-3/b=1096/s=1096/tv=2.0e-2/h=1.1e-10
