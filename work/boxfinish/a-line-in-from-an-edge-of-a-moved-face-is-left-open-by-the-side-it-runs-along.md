@@ -2,10 +2,13 @@
 id: a-line-in-from-an-edge-of-a-moved-face-is-left-open-by-the-side-it-runs-along
 kind: issue
 title: A line in from an edge of a moved face is left open by the side it runs along
-status: open
+status: closed
 opened: 2026-12-25
 priority: P2
 cost: E
+branch: boxfinish/the-corner-a-round-leaves-certifies
+pr: 11228
+closed: 2026-12-25
 ---
 
 `stands::across_edges` proposes points inside a face from where the line in from
@@ -28,9 +31,9 @@ search comes to these lines certifies at no box.
 
 **Which faces come to them.** Only those with no centroid of three consecutive
 corners and no middle of two certified inside. A face with straight sides alone
-always has a diagonal inside it, whose middle serves unless it is in band. So it is a face with a curved side: the corner
-that a round of radius `r` leaves, two sides square to each other and an arc
-bulging to their corner, has all four such points outside or on its boundary,
+always has a diagonal inside it, whose middle serves unless it is in band. So it
+is a face with a curved side: the corner that a round of radius `r` leaves,
+two sides square to each other and an arc bulging to their corner, has all four such points outside or on its boundary,
 and its two sides run along each other's lines in.
 
 **Measured, 2026-12-25, at 479aef104e.** The square `[1, 2]²` less a disc of
@@ -44,9 +47,9 @@ radius 1.005 about `(1, 1)`, extruded 0.5 and cut out of the bottom of a
 | both, the tool the whole square | 1 |
 
 At radius 1.02 the three corners' centroid is inside the face and answers first,
-and each document certifies. The same corner drawn as an arc of a sketch and
-moved stops earlier, in the extrude (`DescriptionUncertified`, a stalled
-`AnalyticRung3` on the cylinder).
+and each document certifies. That corner drawn as a bulge arc of
+a sketch and moved stops earlier, in the extrude (`DescriptionUncertified`, a
+stalled `AnalyticRung3` on the cylinder).
 
 **The cure**: the sine is asked by itself, before the meeting that divides by it
 and at every scalar, since a rule that only a box applied could pass a line that
