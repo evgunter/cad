@@ -647,7 +647,9 @@ mod tests {
         let small = [[1.0, 0.0], [0.0, 1.0], [-1.0, -1.0]].map(|p| p.map(|x| x * band.zero()));
         assert_eq!(read(small, 1.0, 0), ChainSideStop::Within);
         let ending = [beside[1], beside[0], beside[2]];
-        assert_eq!(read(ending, 1.0, 0), ChainSideStop::Within);
+        for first in [beside, ending] {
+            assert_eq!(read(first, 1.0, 0), ChainSideStop::Within);
+        }
 
         let spent = |stop| match stop {
             ChainSideStop::Work(ran_out) => (ran_out.cap().name(), ran_out.allowed()),

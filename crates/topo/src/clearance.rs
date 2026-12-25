@@ -16300,25 +16300,38 @@ mod bracket_rows {
         }
     }
 
-    /// **The least pair at the depth budget holds the bracket.** The same
-    /// two faces, set `0.3` along `y`, at depths that leave a level of pairs
-    /// of several lower bounds, each stopped there: the lower end is the
-    /// least of them, so the depth is what is said. Red where any other of
-    /// them is asked whether it holds the lower end.
+    /// **The least pair at the depth budget holds the bracket.** A brick's
+    /// far face and one leaning off it, from `0.4·K·ε` at one end to
+    /// `0.8·K·ε` at the other, set `0.3` along, each cell halved once: the
+    /// pairs the depth budget stops have lower bounds of their own, and the
+    /// bracket's lower end is the least of them. Red where another of them is
+    /// asked whether it holds the lower end.
     #[test]
     fn the_least_pair_at_the_depth_budget_holds_the_bracket() {
-        for max_cell_depth in 1..=4 {
-            let got = bracket_at(
-                0.5 * band().escalate(),
-                0.3,
-                budgets(max_cell_depth, DEFAULT_MAX_BRACKET_PAIRS),
-            );
-            let depth = BracketBudget::Depth { max_cell_depth };
-            assert!(
-                matches!(got, Least::Undecided(stop, _) if stop == depth),
-                "at depth {max_cell_depth}: {got:?}"
-            );
-        }
+        let k = band().escalate();
+        let (a, [_, _, far]) = brick(0.0, 0.0);
+        let b = prism_z::<f64>(
+            &[
+                (1.0 + 0.4 * k, 0.3),
+                (2.0, 0.3),
+                (2.0, 1.3),
+                (1.0 + 0.8 * k, 1.3),
+            ],
+            0.0,
+            1.0,
+            Tol::witness(),
+        );
+        let (wa, wb) = (
+            window_of_face(&a, far),
+            window_of_face(&b.body, b.side_faces[3]),
+        );
+        let once = budgets(1, DEFAULT_MAX_BRACKET_PAIRS);
+        let got = read(&wa.of[0], &wb.of[0], once);
+        let depth = BracketBudget::Depth { max_cell_depth: 1 };
+        assert!(
+            matches!(got, Least::Undecided(stop, _) if stop == depth),
+            "{got:?}"
+        );
     }
 
     /// **A face against itself is never apart.** The bracket's lower end
