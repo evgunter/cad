@@ -2,6 +2,8 @@
 //! edge stores as its reading begins and ends at the edge's vertices, tangent
 //! and all, inside the loop's two turns and whole turns off.
 
+#![allow(clippy::unwrap_used, clippy::panic)]
+
 use std::sync::Arc;
 
 use geom::{Curve3, Frame, PeriodicNurbs3, Surface};

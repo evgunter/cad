@@ -1854,19 +1854,19 @@ mod tests {
 
     /// **A clamped view's cuts are not arguments of the curve it
     /// states.** Knot insertion changes no point of the loop, so a view
-    /// cut at ends that stand still carries the loop's own derivative at every parameter
-    /// in the span, its two ends included: the view at a dual parameter
-    /// reads the loop's dual point there, and the central difference of
-    /// the `f64` loops either side. At an end that is an edge whose end
-    /// parameter carries a tangent, a trim that moves: read there with
-    /// that tangent, the view gives the loop's point and its motion along
-    /// the trim, though it was asked for at a constant, so its own end
-    /// knot stands still (asserted). That holds inside the two-turn
-    /// opening and whole turns on, where the knots and the period carry no
-    /// tangent, as a loop's do (it is built at `f64`).
-    /// Red where a cut's rounding or its moved knots reach the view's
-    /// points or their tangents, and where the view read at its own end
-    /// with a moving parameter loses the motion.
+    /// cut at ends that stand still carries the loop's own derivative
+    /// at every parameter in the span, its two ends included: the view
+    /// at a dual parameter reads the loop's dual point there, and the
+    /// central difference of the `f64` loops either side. At an end
+    /// that is an edge whose end parameter carries a tangent, a trim
+    /// that moves: read there with that tangent, the view gives the
+    /// loop's point and its motion along the trim, though it was asked
+    /// for at a constant, so its own end knot stands still (asserted).
+    /// That holds inside the two-turn opening and whole turns on, where
+    /// the knots and the period carry no tangent, as a loop's do (it is
+    /// built at `f64`). Red where a cut's rounding or its moved knots
+    /// reach the view's points or their tangents, and where the view
+    /// read at its own end with a moving parameter loses the motion.
     #[test]
     fn at_a_dual_a_clamped_view_reads_the_loops_derivative_wherever_it_is_cut() {
         use geom_core::Dual64;

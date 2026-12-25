@@ -1,14 +1,21 @@
 ---
-id: an-edge-re-anchored-or-offset-stores-the-view-of-its-loop-and-not-the-loop
+id: a-flat-cut-across-a-joint-of-two-rods-cannot-be-moved-outward
 kind: issue
-title: An edge that a face move carries unchanged or translates stores the clamped view of its loop, and not the loop
+title: A flat cut across a joint of two rods cannot be moved outward, since a face move reads a loop edge on its old interval and stores that
 status: open
 opened: 2026-12-25
-priority: P2
+priority: P1
+refs: [replace-face-writes-a-loop-edges-reading-back-as-its-stored-carrier]
 ---
 
 Found by SCALAR's `scalar/a-views-ends-are-the-loops` while it asked who
 stores the end of a loop's view.
+
+Join two rods at a right angle, cut the joint flat, and push the flat face out
+by a centimetre: the kernel refuses, at every size of the move, though the
+curve of the joint goes on past the cut (measured below). Pushed in, the face
+moves, and the edge then stores only the stretch that it had, so a later push
+back out past it refuses too.
 
 An edge on a closed spline loop stores the whole loop (`Curve3::Periodic`),
 and its readers read the loop's clamped view over the edge's own interval.
@@ -53,4 +60,17 @@ both ends of the rim's arc along the loop (`f64`, ε = 1e-9, both halves).
 | inward 0.01, 0.05, 0.15, 0.3 | accepted; `finish` passes; the edge stores the net on its old interval |
 
 After an inward move the arc is within 1.1e-11 of both walls at 401 samples.
-The other sites were read and not run, and no scalar but `f64` was tried.
+The push back out after an inward move was read off the stored interval and not
+run. Nor were the other sites, `replace_faces_offset` on more than one face, a
+move that carries the end past a whole turn, or any scalar but `f64`.
+
+## What a fix meets
+
+SECTARMS' `replace-face-writes-a-loop-edges-reading-back-as-its-stored-carrier`
+found `replace_face`'s site in November and says why it was not switched in
+place: the plan's readers (`read_ends`, `plan_reanchors`, `solve_corners`) take
+a spline's foot on `Curve3::Nurbs`, and refuse `NurbsLaneUnsupported` on a
+`Curve3::Periodic`. So the plan has to keep the loop and its span while its
+readers read a view, and for an outward move that view has to be wider than the
+edge. It also names what storing the net costs besides: `edge_join::crease_at`
+reads its clamped ends as creases. A fix here closes that row.
