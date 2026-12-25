@@ -1102,11 +1102,9 @@ fn c1_partial_lists() {
         let (doc, l) = list(&doc, entries);
         let doc = slot(&doc, l);
         let mut s = session(&doc);
-        println!("\n   said {:?}", s.copies_written_out(&f.into()));
         let Some(g) = whole(&mut s, row(f, Y, 2, 0.04), &format!("C1 {what}")) else {
             continue;
         };
-        println!("   said of the grid {:?}", s.copies_written_out(&g.into()));
         whole(
             &mut s,
             row(g, Z, 2, 0.05),
@@ -1130,7 +1128,6 @@ fn c2_counts_after() {
         };
         let (doc, l) = list(&doc, entries);
         let mut s = session(&slot(&doc, l));
-        println!("\n   {what}: said {:?}", s.copies_written_out(&f.into()));
         let g = whole(&mut s, row(f, Y, 2, 0.04), "C2").expect("lands");
         let k = common::var_of(s.committed_doc(), "k2");
         for n in [3, 1] {
@@ -1299,28 +1296,6 @@ fn c4_unite_first() {
                 );
                 whole(&mut s, row(u, Y, 2, 0.04), "C4   the union patterned");
             }
-        }
-    }
-}
-
-/// What the sentence before the press costs, as the pane asks it each frame.
-#[test]
-fn c5_each_frame() {
-    for n in [3, 50, 200, 400] {
-        let (s, _, f) = a_row([0.0; 3], n, 0.05);
-        let written: Vec<Entry> = (0..n - 1).map(|i| m(f, &[i])).collect();
-        let others: Vec<Entry> = vec![without(f, &[&[0]])];
-        for (what, entries) in [("written out", written), ("less one", others)] {
-            let (doc, l) = list(s.committed_doc(), entries);
-            let mut s = session(&slot(&doc, l));
-            let time = |f: &mut dyn FnMut()| {
-                let at = std::time::Instant::now();
-                f();
-                at.elapsed().as_secs_f64() * 1e3
-            };
-            let says = time(&mut || drop(s.copies_written_out(&f.into())));
-            let press = time(&mut || drop(s.perform(row(f, Y, 5, 0.04))));
-            println!("   {n} {what}: said in {says:.2} ms, pressed in {press:.1} ms");
         }
     }
 }
