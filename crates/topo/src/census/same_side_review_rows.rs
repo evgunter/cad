@@ -643,6 +643,50 @@ fn a_match_decided_apart_hides_no_reading_after_it() {
     }
 }
 
+/// **Two tops in band of one plane, facing one way, are ordered so**: two
+/// blocks whose tops lie three zeros apart, over half of each other, overlap,
+/// and in both orders. Red where the in-band pair is handed over as facing
+/// each other: the second top then refuses as inside-out, and the pair is left
+/// undecided.
+#[test]
+fn two_tops_in_band_of_one_plane_are_ordered_as_facing_one_way() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).expect("the witness band");
+    let mut body = Body::<f64>::new();
+    let mut top = |(x0, x1): (f64, f64), (y0, y1): (f64, f64), z| {
+        let profile = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)];
+        let geometry = FaceGeometry::Certified;
+        prism_ops(&mut body, &profile, z, Point3::new, geometry, tol)
+            .seed
+            .face
+    };
+    let one = top((0.0, 1.0), (0.0, 1.0), (0.0, 1.0));
+    let two = top((0.5, 1.5), (0.25, 0.75), (0.5, 1.0 + 3.0 * band.zero()));
+    let geo = snapshot(&body);
+    let lane = lane_of(&body).expect("a region door");
+    let mut balls = FaceBalls::of(&body, band);
+    for (a, b) in [(one, two), (two, one)] {
+        let DoorOne::Undecided(err) = door_one(&mut balls, a, b) else {
+            panic!("two planes three zeros apart are in band")
+        };
+        let face = |key| planar_face(&geo, key).expect("a prism's top is planar");
+        let said = std::cell::RefCell::new(Vec::new());
+        let read = undecided_carriers(
+            &body,
+            &geo,
+            |x: &FaceGeo<f64>, y: &FaceGeo<f64>, premise| {
+                let read = lane.declared_overlap(&body, x.key, &body, y.key, premise, band);
+                said.borrow_mut().push(format!("{read:?}"));
+                read
+            },
+            (face(a), face(b)),
+            err,
+            band,
+        );
+        assert!(matches!(read, UndecidedCarriers::Overlap(_)), "{said:?}");
+    }
+}
+
 /// **Which reading said whether two faces share interior is on no
 /// record.** Two aligned tops that share the unit square, read as one
 /// question of five region doors: one that answers in the pair's order, one

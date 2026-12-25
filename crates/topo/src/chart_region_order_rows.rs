@@ -5,7 +5,7 @@
 
 use geom::Surface;
 use geom_brep::FaceSense;
-use geom_core::{Band, InfSpeed, Point2, Point3, Tol, Vec3};
+use geom_core::{Band, InfSpeed, Interval, Point2, Point3, Real as _, Tol, Vec3};
 
 use super::{
     ChartOverlap, ChartRegionError, ChartRegionRead, LoopSides, ScaledFace, overlap_of_regions,
@@ -298,6 +298,48 @@ fn on_a_closed_surface_an_outline_that_shows_no_order_is_refused() {
     ] {
         assert_eq!(block(FaceSense::ALONG, sides), Ok(true));
         assert_eq!(block(FaceSense::AGAINST, sides), Err(against));
+    }
+}
+
+/// **On a closed surface an outline whose order is undecided over a box is
+/// refused**: a strip one to five ε high shows its order at one end of the box
+/// and none at the other, so it may be the sliver or all but the sliver. A face
+/// that lies elsewhere is not called apart from it, under either sense, since
+/// all but the sliver holds that face. On an open surface, where the strip is
+/// the sliver, the same pair is apart. Red where the undecided reading is
+/// dropped on both.
+#[test]
+fn on_a_closed_surface_an_order_undecided_over_a_box_is_refused() {
+    let zero = band().zero();
+    let whole = Interval::from_f64;
+    let metre = || (InfSpeed::new(whole(1.0)), InfSpeed::new(whole(1.0)));
+    let build = |v: [Interval; 2], sense, sides| {
+        let at = |u: f64, v| Point2::new(whole(u), v);
+        let uv = super::FaceUv {
+            outer: vec![at(0.0, v[0]), at(1.0, v[0]), at(1.0, v[1]), at(0.0, v[1])],
+            rings: Vec::new(),
+            first_row: Some(0),
+            sense,
+        };
+        ScaledFace::build(FaceKey::default(), &uv, metre(), sides, band())
+    };
+    let strip = [whole(0.0), Interval::from_bounds(zero, 5.0 * zero)];
+    let elsewhere = [whole(1.0), whole(2.0)];
+    for sense in [FaceSense::ALONG, FaceSense::AGAINST] {
+        for sides in [LoopSides::Inside, LoopSides::InsideAndRest] {
+            let block = build(elsewhere, FaceSense::ALONG, sides).unwrap();
+            let read = build(strip, sense, sides)
+                .and_then(|strip| overlap_of_regions(&strip, &block, false, band()));
+            let at = format!("{sense:?}, {sides:?}: {read:?}");
+            match sides {
+                LoopSides::Inside => assert_eq!(read, Ok(ChartOverlap::Empty), "{at}"),
+                LoopSides::InsideAndRest => assert!(
+                    matches!(&read, Err(ChartRegionError::Escalated(diag))
+                        if diag.predicate == Some(crate::LoopTurnRead::Area.erased())),
+                    "{at}"
+                ),
+            }
+        }
     }
 }
 
