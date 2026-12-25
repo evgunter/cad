@@ -148,13 +148,13 @@ fn a_box_that_needs_the_finest_cells_records_as_its_member() {
     let least = band().escalate() / (coarse * finest).sqrt();
     let member = 2.0 * band().escalate() / coarse;
     let near = read(member, [0.0; 2], crate::NurbsLane::<f64>::certified());
-    assert_eq!(near.bounded[0], 0, "the member stops: {near:?}");
+    assert_eq!(near.arms, 0, "the member stops: {near:?}");
     let boxed = read(
         Interval::from_bounds(least, 2.0 * member),
         [0.0; 2],
         crate::NurbsLane::certified(),
     );
-    assert_eq!(boxed.bounded[0], 1, "the box goes on: {boxed:?}");
+    assert_eq!(boxed.arms, 1, "the box goes on: {boxed:?}");
     assert!(near.class.is_some());
     assert_eq!(
         (near.class, near.record, near.escalations),
@@ -163,62 +163,67 @@ fn a_box_that_needs_the_finest_cells_records_as_its_member() {
 }
 
 /// **A box and its members record one crossing alike, whichever arm each
-/// stops at.** Drawn: the plane's tilt known to a bracket, and the wall
-/// turning along the edge, so that the sine is about the size the span
-/// cells' arm decides, of either sign, and in half the draws closes at one
-/// end. Where the box reads a crossing, each member reads the same one over
-/// the same record.
+/// stops at.** Drawn about the sine that the span cells' arm just decides,
+/// of either sign, the plane's tilt known to a bracket: along the wall that
+/// does not turn, from the sine the finest arm decides up, and along walls
+/// whose sine closes at one end or the other. Where the box reads a
+/// crossing, each member reads the same one over the same record.
 #[test]
 fn a_box_and_its_members_record_a_crossing_alike_at_either_arm() {
     let mut rng = test_utils::fuzz::start("rational_arm_rungs");
-    let [coarse, _] = arms();
-    let sized = |rng: &mut test_utils::fuzz::Rng, lo: f64, hi: f64| {
-        band().escalate() * rng.log_uniform(lo, hi)
-    };
-    let mut tally = [0_u32; 4];
-    for _ in 0..test_utils::fuzz::scaled(120) {
-        let sign = if rng.range(0.0, 1.0) < 0.5 { -1.0 } else { 1.0 };
-        let far = sign * sized(&mut rng, 0.1, 30.0) / coarse;
-        let near = if rng.range(0.0, 1.0) < 0.5 {
-            0.0
-        } else {
-            sign * sized(&mut rng, 0.1, 30.0) / coarse
-        };
-        let steeper = if rng.range(0.0, 1.0) < 0.5 {
-            [near, far]
-        } else {
-            [far, near]
-        };
-        let tilt = rng.range(-1.0, 1.0) * band().zero();
-        let half = sized(&mut rng, 1e-3, 3.0);
-        let boxed = read(
-            Interval::from_bounds(tilt - half, tilt + half),
-            steeper,
-            crate::NurbsLane::certified(),
-        );
-        if boxed.class.is_none() || boxed.escalations > 0 {
-            tally[0] += 1;
-            continue;
-        }
-        for along in [-1.0, 0.0, 1.0, rng.range(-1.0, 1.0)] {
-            let member = read(
-                tilt + along * half,
-                steeper,
-                crate::NurbsLane::<f64>::certified(),
-            );
-            assert_eq!(
-                (member.class, &member.record, member.escalations),
-                (boxed.class, &boxed.record, boxed.escalations),
-                "sines {steeper:?} less {tilt} within {half}, the member at {along}: \
-                 {member:?} against {boxed:?}\n{}",
-                test_utils::fuzz::replay()
-            );
-            let parted = usize::from(member.arms != boxed.arms);
-            let closing = usize::from(near == 0.0);
-            tally[1] += 1;
-            tally[2] += u32::try_from(parted).unwrap();
-            tally[3] += u32::try_from(parted * closing).unwrap();
+    let [coarse, finest] = arms();
+    let (zero, escalate) = (band().zero(), band().escalate());
+    let decides = escalate / coarse;
+    let (mut undecided, mut members, mut parted) = (0, [0; 2], [0; 2]);
+    for _ in 0..test_utils::fuzz::scaled(1) {
+        let mut slope = || decides * rng.range(0.95, 1.05);
+        let walls = [[0.0; 2], [0.0, slope()], [-slope(), 0.0]];
+        for steeper in walls {
+            let closes = steeper != [0.0; 2];
+            for _ in 0..40 {
+                let (tilt, half) = if closes {
+                    // The end's sine stays about the zero band.
+                    (
+                        rng.range(-0.8, 0.8) * zero,
+                        zero * rng.log_uniform(1e-2, 1.0),
+                    )
+                } else {
+                    let least = rng.range(0.9 * escalate / finest, 1.1 * decides);
+                    let half = decides * rng.log_uniform(1e-2, 1.0);
+                    let sign = if rng.below(2) == 0 { -1.0 } else { 1.0 };
+                    (sign * (least + half), half)
+                };
+                let boxed = read(
+                    Interval::from_bounds(tilt - half, tilt + half),
+                    steeper,
+                    crate::NurbsLane::certified(),
+                );
+                if boxed.class.is_none() || boxed.escalations > 0 {
+                    undecided += 1;
+                    continue;
+                }
+                for along in [-1.0, 0.0, 1.0, rng.range(-1.0, 1.0)] {
+                    let member = read(
+                        tilt + along * half,
+                        steeper,
+                        crate::NurbsLane::<f64>::certified(),
+                    );
+                    assert_eq!(
+                        (member.class, &member.record, member.escalations),
+                        (boxed.class, &boxed.record, boxed.escalations),
+                        "steeper by {steeper:?}, tilted {tilt} within {half}, the member at \
+                         {along}: {member:?} against {boxed:?}\n{}",
+                        test_utils::fuzz::replay()
+                    );
+                    let k = usize::from(closes);
+                    members[k] += 1;
+                    parted[k] += u32::from(member.arms != boxed.arms);
+                }
+            }
         }
     }
-    println!("undecided boxes, members read, on another arm, at a closing end: {tally:?}");
+    println!(
+        "{undecided} boxes undecided; members read [across, closing]: {members:?}, of them on \
+         another arm than their box: {parted:?}"
+    );
 }
