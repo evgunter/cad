@@ -1,7 +1,7 @@
 ---
 id: a-cut-frame-states-nothing-of-its-faces
 kind: issue
-title: a cut frame states nothing of the faces it is cut from, so a block put in a corner by one is a finding at each of its three faces
+title: a cut frame states nothing of the faces it is cut from, so a block put in a corner by one is a finding at two of its three faces
 status: open
 opened: 2026-12-25
 priority: P2
@@ -16,8 +16,10 @@ a mate of two states that the two poses are one, and nothing of a face.
 **What a person sees.**
 
 - A block put in a corner by three pairs of faces, as one mate of two cut
-  frames, is a finding at each of the three
-  (`flag_and_pivot_structural::a_block_in_a_corner_by_a_cut_frame_is_a_finding_at_each_face`).
+  frames, is a finding at the second and the third. The first, which the
+  frame holds whole, is proven by its carriers on a base that stands square
+  (`flag_and_pivot_structural::a_block_in_a_corner_by_a_cut_frame_is_a_finding_at_two_faces`).
+  On a base turned by two typed spins the check at rest left all three.
   They are loud, and true at every number.
 - A bolt mated by its underside cut by its axis is proven, by its carriers,
   where the numbers under the seat and the fit are one, as by its rims. Where

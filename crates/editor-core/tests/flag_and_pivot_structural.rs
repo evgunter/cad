@@ -732,14 +732,14 @@ fn a_bolt_mated_by_a_cut_pivot_is_proven_only_where_its_numbers_are_one() {
     assert_eq!(fitted(&r, typed), [left], "two heights");
 }
 
-/// **A block put in a corner by a cut frame is a finding at each of its
-/// three pairs of faces**, the base turned in the world: a cut frame states
-/// nothing of the faces it is cut from
+/// **A block put in a corner by a cut frame is a finding at two of its three
+/// pairs of faces**: the one the frame holds whole is proven by its carriers,
+/// and a cut frame states nothing of the other two it is cut from
 /// (`work/msolve/a-cut-frame-states-nothing-of-its-faces.md`).
 #[test]
-fn a_block_in_a_corner_by_a_cut_frame_is_a_finding_at_each_face() {
+fn a_block_in_a_corner_by_a_cut_frame_is_a_finding_at_two_faces() {
     let (doc, base) = prism(empty("structural_cut_corner"), &BASE, 1.0);
-    let (doc, stood) = stood(doc, base);
+    let (doc, stood) = copy_of(doc, base);
     let (doc, body, copy) = block(doc);
     let (over, under) = (Cells::of(&doc, body), Cells::of(&doc, base));
     let own = |at, n| plane(body, &over.face(at, n));
@@ -755,7 +755,7 @@ fn a_block_in_a_corner_by_a_cut_frame_is_a_finding_at_each_face() {
     let mut rows = glued(&doc, stood, copy);
     rows.sort();
     let (rests, level) = ("SameOpposite unproven", "SameOriented unproven");
-    assert_eq!(rows, [rests, rests, level]);
+    assert_eq!(rows, ["SameOpposite CarrierVerdict", rests, level]);
 }
 
 /// **A pivot mate states the plane across its axis at its point, and nothing

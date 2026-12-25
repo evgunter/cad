@@ -3693,6 +3693,12 @@ failure-output = "immediate-final"
 #   0.65 s  editor-core::all a_cut_makes_a_finer_pose::a_bolt_asked_to_face_both_ways_is_told_so
 #   0.46 s  editor-core::all a_cut_makes_a_finer_pose::a_pivot_keeps_the_held_mates_orientation
 #   0.37 s  editor-core::all a_cut_makes_a_finer_pose::a_line_read_unflipped_stands_the_copy_where_main_did
+#   3 s  editor-core::all a_cut_makes_a_finer_pose::a_side_turned_over_twice_is_the_side
+#   2.1 s  editor-core::all a_cut_makes_a_finer_pose::a_moved_flags_line_is_enclosed_as_closely_as_the_line_moved
+#   1.6 s  editor-core::all a_cut_makes_a_finer_pose::the_advice_of_each_refused_flip_keeps_the_copy
+#   0.25 s  editor-core::all a_cut_makes_a_finer_pose::a_flip_once_uncounted_refuses_inside_a_carried_pose
+#   20 s  editor-core::all flag_and_pivot_structural::a_bolt_mated_by_a_cut_pivot_is_proven_only_where_its_numbers_are_one
+#   55 s  editor-core::all flag_and_pivot_structural::a_block_in_a_corner_by_a_cut_frame_is_a_finding_at_two_faces
 #   40 s  editor-core::all flag_and_pivot_structural::a_bolt_pivot_mated_to_its_hole_is_seated_and_fitted_by_it
 #   2.7 s  editor-core::all flag_and_pivot_structural::a_drafted_wall_is_no_part_of_the_seat
 #   2 s  editor-core::all flag_and_pivot_structural::a_flags_plane_mated_alone_makes_no_two_flags_one
@@ -4619,6 +4625,12 @@ not (
   (binary_id(editor-core::all) & test(=a_cut_makes_a_finer_pose::a_bolt_asked_to_face_both_ways_is_told_so)) |
   (binary_id(editor-core::all) & test(=a_cut_makes_a_finer_pose::a_pivot_keeps_the_held_mates_orientation)) |
   (binary_id(editor-core::all) & test(=a_cut_makes_a_finer_pose::a_line_read_unflipped_stands_the_copy_where_main_did)) |
+  (binary_id(editor-core::all) & test(=a_cut_makes_a_finer_pose::a_side_turned_over_twice_is_the_side)) |
+  (binary_id(editor-core::all) & test(=a_cut_makes_a_finer_pose::a_moved_flags_line_is_enclosed_as_closely_as_the_line_moved)) |
+  (binary_id(editor-core::all) & test(=a_cut_makes_a_finer_pose::the_advice_of_each_refused_flip_keeps_the_copy)) |
+  (binary_id(editor-core::all) & test(=a_cut_makes_a_finer_pose::a_flip_once_uncounted_refuses_inside_a_carried_pose)) |
+  (binary_id(editor-core::all) & test(=flag_and_pivot_structural::a_bolt_mated_by_a_cut_pivot_is_proven_only_where_its_numbers_are_one)) |
+  (binary_id(editor-core::all) & test(=flag_and_pivot_structural::a_block_in_a_corner_by_a_cut_frame_is_a_finding_at_two_faces)) |
   (binary_id(editor-core::all) & test(=flag_and_pivot_structural::a_bolt_pivot_mated_to_its_hole_is_seated_and_fitted_by_it)) |
   (binary_id(editor-core::all) & test(=flag_and_pivot_structural::a_drafted_wall_is_no_part_of_the_seat)) |
   (binary_id(editor-core::all) & test(=flag_and_pivot_structural::a_flags_plane_mated_alone_makes_no_two_flags_one)) |
