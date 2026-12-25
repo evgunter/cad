@@ -29,6 +29,14 @@ Blocks, `[x] × [y] × [z]`:
 - Read: `a:x=2` as well, in 20 of the 40 member orders run, silently. The orders that
   are right are those in which no step lost `b`'s and `d`'s parts together.
 
+## A second cause
+
+The same, but `d = [5,9] × [0,3] × [0,2]`, so that it overlaps `c` under `a`. The parts
+of `b` and `d` still stand apart, 1 now, and the right names are the same. Main names
+all 60 orders run wrong. Here 28 of the 60 cite `a:x=2` too many: 16 by the cause
+above, and 12 because two *different* regions are taken to touch. `d`'s region shares
+area with one that `b` and `c` held between them, but only where `c` held it.
+
 ## Why
 
 `Obstacles::plane_walls` (`crates/editor-core/src/names/borders.rs`) counts a discard
@@ -38,7 +46,8 @@ part in several pieces should be several.
 
 Whether two parts touch is read off their outlines (`topo::HeldPart::touches`), which
 do not show one part that lies inside the other. Between two regions that case is
-taken for a touch wherever the regions share area (`Obstacles::touch`). Within one
+taken for a touch wherever the regions share area, whoever's area it is
+(`Obstacles::touch`), which is the second cause. Within one
 region that would always hold, so the cure needs the question answered: a point of one
 part's outline read against the face that holds the other, which the fold has at the
 step and the end pass does not.
