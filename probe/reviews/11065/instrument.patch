@@ -1,0 +1,31 @@
+diff --git a/crates/topo/src/boolean/edge_join.rs b/crates/topo/src/boolean/edge_join.rs
+index 99eeccd4937..f0dca054a7d 100644
+--- a/crates/topo/src/boolean/edge_join.rs
++++ b/crates/topo/src/boolean/edge_join.rs
+@@ -1902,6 +1902,26 @@ fn joined_spec<T: geom_brep::ScalarLanes>(
+         }
+         None => kp.carried(&gp),
+     };
++    if std::env::var_os("REV_PROBE").is_some() {
++        geom_core::k_stats::detached(|| {
++            let g = gp.carrier();
++            let at = (gp.at_w, gp.at_far);
++            let stated = carrier.states_as(g);
++            let by_statement = carried_far(carrier, kp.at_w, backward, g, at);
++            let by_bits = carried_by_bits(carrier, kp.at_w, backward, g, at);
++            let walked = kp
++                .walk(&gp, band)
++                .and_then(|f| f.last().and_then(|l| l.on(band).ok().flatten()))
++                .and_then(|on| short_of_a_turn(carrier, (t0, t1), backward, (on.t, on.reach), far, band));
++            let miss = |t: Option<T>| t.map(|t| (carrier.eval(t) - far).norm());
++            eprintln!(
++                "JOIN|{:?}|closed={}|stated={stated}|run_on={}|S={by_statement:?}|B={by_bits:?}|W={walked:?}|mS={:?}|mB={:?}|mW={:?}|tw={:?}|gw={:?}",
++                carrier.kind(), join.closed, join.run_on.is_some(),
++                miss(by_statement), miss(by_bits), miss(walked), kp.at_w,
++                carrier.param_of(g, gp.at_w),
++            );
++        });
++    }
+     // A closed join on a periodic carrier runs once round, so its far end
+     // is a whole period on, by the carrier's own period (`Curve3::period`;
+     // at `Interval`, τ's enclosure), even where `gone` is on the very
