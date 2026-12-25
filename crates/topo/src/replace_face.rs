@@ -5104,7 +5104,7 @@ fn jointly(a: Option<MarginDiag>, b: Option<MarginDiag>) -> Option<MarginDiag> {
 /// Where no surface gives a root along any edge, the corner is where its
 /// edges cross each other ([`edge_crossings`]).
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
-fn solve_corners<T: geom::StoresFoot>(
+fn solve_corners<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     plans: &[EdgePlan<T>],
     boundary: &[EdgeKey],
@@ -5541,7 +5541,7 @@ struct EdgeCrossing<T: Real> {
 /// surface the lane does not root (a spline) leaves a corner here too, and
 /// refuses it unless an edge that crosses lies on it. A pair that does not
 /// cross adds nothing, nor does a spline edge.
-fn edge_crossings<T: Decide>(
+fn edge_crossings<T: geom_brep::ScalarLanes>(
     incident: &[Incident<T>],
     band: Band,
 ) -> Result<Vec<EdgeCrossing<T>>, Indeterminate> {

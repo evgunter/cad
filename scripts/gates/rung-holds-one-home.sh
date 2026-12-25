@@ -90,18 +90,17 @@ gate() {
   for f in "${GATE_PRODUCTION_FILES[@]}"; do
     [ "$f" = "$HOME_FILE" ] || files+=("$f")
   done
-  local view hits
-  view=$(gate_rust_code --skip-cfg-test --statements "${files[@]}")
-  local lines
-  lines=$(gate_rust_code --skip-cfg-test "${files[@]}")
+  local hits view=$GATE_VIEW_FILE.view lines=$GATE_VIEW_FILE.lines
+  gate_rust_code --skip-cfg-test --statements "${files[@]}" > "$view"
+  gate_rust_code --skip-cfg-test "${files[@]}" > "$lines"
   # One scan per shape, not one alternation: a back reference counts its
   # groups from the start of the whole pattern.
   hits=$(
     local re
     for re in "$HOLDS_RE" "$REFUSED_RE" "$REFUSED_PATH_RE" "$REFUSED_MATCH_RE"; do
-      printf '%s\n' "$view" | gate_grep -E "$re"
+      gate_grep -E "$re" < "$view"
     done
-    printf '%s\n' "$lines" | gate_grep -E "$TABLE_RE"
+    gate_grep -E "$TABLE_RE" < "$lines"
   )
   if [ -n "$hits" ]; then
     printf '%s\n' "$hits"

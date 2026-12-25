@@ -45,10 +45,7 @@ fn turned_round(theta: f64) -> AtRestBody<f64> {
     .unwrap();
     let body = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 4.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(4.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()

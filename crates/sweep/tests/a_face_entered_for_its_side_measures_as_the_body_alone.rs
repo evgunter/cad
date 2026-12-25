@@ -61,10 +61,7 @@ fn a_hollowed_ends_sphere_face_measures_as_the_body_alone() {
     let profile = Profile::new(SketchPlane::xy(), vec![circle.into()])
         .validate(tol)
         .unwrap();
-    let depth = Extrusion::Distance {
-        depth: 2.0 * s,
-        side: ExtrudeSide::Along,
-    };
+    let depth = Extrusion::straight(2.0 * s, ExtrudeSide::Along);
     let rod = extrude(&profile, depth, tol).unwrap().body.into_body();
     let rod = finished("the rod", rod, tol);
     let pole = Vec3::new(0.0, 0.0, 1.0);

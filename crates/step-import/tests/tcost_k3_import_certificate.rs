@@ -65,6 +65,7 @@ fn arc_prism(s: f64) -> topo::Body<f64> {
     sweep::loft_body::<f64>(
         &[arc_section(s), arc_section(s), arc_section(s)],
         &places,
+        &sweep::LoftMatch::InOrder,
         2,
         Tol::witness(),
     )
