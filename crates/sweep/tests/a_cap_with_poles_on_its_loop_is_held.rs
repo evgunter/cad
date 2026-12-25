@@ -63,7 +63,7 @@ fn halves(at: Vec3<f64>, lean: f64) -> [Body<f64>; 2] {
     let half_space = finished("the half space", half_space, tol);
     let half = |out: BooleanResult<f64>| match out {
         BooleanResult::Body(out) => Body::clone(&out.body),
-        BooleanResult::Empty(_) => panic!("a half is empty"),
+        BooleanResult::Empty => panic!("a half is empty"),
     };
     [
         half(topo::intersect(&ball, &half_space, tol).unwrap()),
