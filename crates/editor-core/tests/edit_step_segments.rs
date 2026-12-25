@@ -1214,10 +1214,7 @@ fn claim(j: usize, step: &Step<f64>) -> Claim {
         | Step::Turn(_) => Claim::Binds,
         Step::Fillet { .. } => Claim::Rounds,
         Step::Line(len) => Claim::Straight(*len),
-        Step::LineTo(t)
-        | Step::ContinueTo(t)
-        | Step::EllipseTo { target: t, .. }
-        | Step::ArcOnto(t) => of_target(t),
+        Step::LineTo(t) | Step::EllipseTo { target: t, .. } | Step::ArcOnto(t) => of_target(t),
         Step::ArcTo(spec) => of_spec(spec),
         Step::FarEndTo(p) => Claim::EndsAt(*p),
         Step::CloseTo => Claim::Closes,
@@ -2755,6 +2752,7 @@ fn keyed_but_never_attached() -> ProfileDoc {
             dy: fixture::scl(1.0),
         },
         ProgramStep::Line(len(1.0)),
+        ProgramStep::Tangent,
         ProgramStep::ArcFillet {
             spec: ProgramArcData::Radius {
                 r: len(2.0),
@@ -2790,8 +2788,7 @@ fn keyed_but_never_attached() -> ProfileDoc {
 /// the whole of `ProgramStep::Fillet`'s case rather than to one shape
 /// of it. `Fillet` exists only inside `LoopProgram::Chain` — the
 /// carrier forms hold no steps — and the loop's closer is refused in
-/// the tip state a bare fillet leaves behind, in both of its
-/// spellings.
+/// the tip state a bare fillet leaves behind.
 ///
 /// **Scope: `ProgramStep::Fillet` and nothing else.** A fillet arc
 /// CAN be a loop's closing segment — the fused arrival verbs close
@@ -2819,10 +2816,8 @@ fn a_fillet_cannot_be_a_loops_closing_corner() {
             closer,
         ])
     };
-    for closer in [
-        ProgramStep::LineTo(ProgramTarget::Start),
-        ProgramStep::ContinueTo(ProgramTarget::Start),
-    ] {
+    {
+        let closer = ProgramStep::LineTo(ProgramTarget::Start);
         let doc = ProfileDoc::empty_derived("segment-radii-closing-fillet", tol());
         let (doc, id) = insert(
             doc,
@@ -3133,6 +3128,7 @@ fn rotated_fillet_prism(id: &str, s: f64) -> (fixture::Swept, Formula) {
             dy: fixture::scl(0.0),
         },
         ProgramStep::Line(len(2.0)),
+        ProgramStep::Tangent,
         ProgramStep::Fillet(radius.clone()),
         ProgramStep::Toward {
             dx: fixture::scl(0.0),
@@ -3364,6 +3360,7 @@ fn a_fillet_arcs_two_radii_each_reach_their_own_wall() {
         ProgramStep::At(len2([0.0, 0.0])),
         ProgramStep::Angle(fixture::ang(0.0)),
         ProgramStep::Line(len(4.0)),
+        ProgramStep::Tangent,
         ProgramStep::FilletArc {
             radius: fillet.clone(),
             spec: ProgramArcData::Radius {

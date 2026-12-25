@@ -170,7 +170,8 @@ fn arrangements() -> Vec<(&'static str, Vec<Step<f64>>)> {
             vec![
                 Step::At(p(0.0, 0.0)),
                 lt(10.0, 0.0),
-                Step::ContinueTo(Target::Point(p(20.0, 0.0))),
+                Step::Tangent,
+                Step::LineTo(Target::Point(p(20.0, 0.0))),
                 lt(20.0, 10.0),
                 Step::LineTo(Target::Start),
             ],
@@ -249,6 +250,7 @@ fn the_close_settles_the_seam_and_retrims_the_first_piece() {
         lt(10.0, 0.0),
         lt(10.0, 10.0),
         lt(5.0, 5.0),
+        Step::Tangent,
         Step::Fillet { radius: 1.0 },
         Step::CloseTo,
     ];

@@ -6320,6 +6320,7 @@ mod tests {
             Step::ArcTo(ArcData::End {
                 target: pt(0.040, 0.025),
             }),
+            Step::Tangent,
             Step::Line(0.020),
             Step::Tangent,
             Step::ArcTo(ArcData::End {
@@ -6471,6 +6472,7 @@ mod tests {
             line_to(0.0, 0.0),
             line_to(0.02, 0.0),
             line_to(0.02, 0.02),
+            Step::Tangent,
             Step::Fillet { radius: 0.004 },
             Step::At(Point2::new(0.01, 0.05)),
         ];

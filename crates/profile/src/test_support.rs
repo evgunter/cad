@@ -390,6 +390,7 @@ pub fn arc_verb_loop<T: crate::ArcCarrierScalar>(
                 .unwrap()
                 .line(l(1.0), t)
                 .unwrap()
+                .tangent()
                 .arc_fillet(
                     crate::Radius {
                         r: q,

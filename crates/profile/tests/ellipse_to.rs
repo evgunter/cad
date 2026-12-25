@@ -1239,6 +1239,7 @@ fn an_open_fillet_takes_no_ellipse() {
     let steps = [
         Step::At(O),
         Step::LineTo(Target::Point(p(4.0, 0.0))),
+        Step::Tangent,
         Step::Fillet { radius: 0.5 },
         Step::At(p(5.0, 3.0)),
         Step::EllipseTo {
@@ -1336,7 +1337,7 @@ fn a_slot_with_elliptic_ends() {
         .ellipse_to(ends(low, p(2.0, 0.0)), tol())
         .and_then(|t| t.tangent().line(5.0, tol()))
         .and_then(|t| t.tangent().ellipse_to(ends(high, p(-2.0, 5.0)), tol()))
-        .and_then(|t| t.continue_to(Start.arrives_tangent(), tol()))
+        .and_then(|t| t.tangent().line_to(Start.arrives_tangent(), tol()))
         .unwrap_or_else(|e| panic!("at a corner: {e}"));
     assert_eq!(at_a_corner.loop_.constructed_joints(), [0, 1, 2, 3]);
     unbuilt_pair(&at_a_corner.loop_, "the slot");
@@ -1346,7 +1347,7 @@ fn a_slot_with_elliptic_ends() {
         .and_then(|t| t.tangent().ellipse_to(ends(high, p(-2.0, 5.0)), tol()))
         .and_then(|t| t.tangent().line(5.0, tol()))
         .and_then(|t| t.tangent().ellipse_to(ends(low, p(2.0, 0.0)), tol()))
-        .and_then(|t| t.continue_to(Start.arrives_tangent(), tol()))
+        .and_then(|t| t.tangent().line_to(Start.arrives_tangent(), tol()))
         .unwrap_or_else(|e| panic!("on a wall: {e}"));
     assert_eq!(on_a_wall.loop_.constructed_joints(), [0, 1, 2, 3, 4]);
     unbuilt_pair(&on_a_wall.loop_, "the slot seamed on a wall");
@@ -1390,7 +1391,7 @@ fn a_vessel_with_two_heads() {
         .ellipse_to(oval(p(0.0, 5.0), axes, ArcSweep::Ccw, p(0.0, 6.0)), tol())
         .and_then(|t| t.line_to(p(0.0, -1.0), tol()))
         .and_then(|t| t.ellipse_to(oval(O, axes, ArcSweep::Ccw, p(2.0, 0.0)), tol()))
-        .and_then(|t| t.continue_to(Start.arrives_tangent(), tol()))
+        .and_then(|t| t.tangent().line_to(Start.arrives_tangent(), tol()))
         .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(lp.loop_.constructed_joints(), [0, 3]);
     unbuilt_pair(&lp.loop_, "two heads");

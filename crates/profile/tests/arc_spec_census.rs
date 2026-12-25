@@ -38,7 +38,6 @@ fn sample_step(verb: Verb) -> Option<Step<f64>> {
         Verb::Turn => Step::Turn(0.5),
         Verb::Line => Step::Line(2.0),
         Verb::LineTo => Step::LineTo(Target::Point(p)),
-        Verb::ContinueTo => Step::ContinueTo(Target::Point(p)),
         Verb::EllipseTo => Step::EllipseTo {
             c: p,
             along: Vec2::new(1.0, 0.0),

@@ -1900,6 +1900,7 @@ fn via_start_close_and_the_arc_incoming_seam() {
         .unwrap()
         .line(3.0, Tol::witness())
         .unwrap()
+        .tangent()
         .fillet_arc(
             0.25,
             Via {
@@ -2042,6 +2043,7 @@ fn straight_continuation_inherits_the_tangent_bitwise() {
         .unwrap()
         .line(2.0, Tol::witness())
         .unwrap()
+        .tangent()
         .line(2.0, Tol::witness())
         .unwrap()
         .line_to(Point2::new(-4.0, 3.0), Tol::witness())
@@ -2182,7 +2184,7 @@ fn continuation_off_an_arc_is_a_constructed_tangency() {
 ///   (now an ordinary `JunctionTurnWithinTolerance`): `line_to(Start)` computed
 ///   a direction and found it collinear, and reading intent off that is
 ///   the inference the ladder refuses. DECLARED, it closes —
-///   `continue_to(Start)` takes the departing point's own ray and
+///   `.tangent().line_to(Start)` takes the departing point's own ray and
 ///   checks `Start` against it. This half of the wall is over.
 /// - **Rotation 2 — seam at the SUBDIVISION vertex.** The closer
 ///   departs the corner asserted below, and the junction in band is the
@@ -2239,6 +2241,7 @@ fn the_seam_wall_ends_at_the_departure_and_stands_at_the_seam() {
             .unwrap()
             .line(half(from, to), t)
             .unwrap()
+            .tangent()
             .line(half(from, to), t)
             .unwrap()
     };
@@ -2252,6 +2255,7 @@ fn the_seam_wall_ends_at_the_departure_and_stands_at_the_seam() {
             .unwrap()
             .line(half(right, ridge), t)
             .unwrap()
+            .tangent()
             .line(half(right, ridge), t)
             .unwrap();
         side(side(first, ridge, left), left, keel)
@@ -2266,7 +2270,8 @@ fn the_seam_wall_ends_at_the_departure_and_stands_at_the_seam() {
     ));
     let closed = pinned_constructed(
         at_m3()
-            .continue_to(Start, t)
+            .tangent()
+            .line_to(Start, t)
             .expect("the declared closer ends the run that crosses the seam"),
     );
     assert_eq!(closed.vertices().len(), 8);
@@ -2299,7 +2304,7 @@ fn the_seam_wall_ends_at_the_departure_and_stands_at_the_seam() {
     // subdivisions on one side, which strict alternation forbids;
     // `bool11_probes` builds one and pins `site: Seam` from this verb.)
     assert!(matches!(
-        back_at_keel().continue_to(Start, t),
+        back_at_keel().tangent().line_to(Start, t),
         Err(PathError::ContinuationTargetOffRay { .. })
     ));
     // THE FLIP. The declaration the seam wanted rides the ARRIVAL, not
@@ -2386,8 +2391,10 @@ fn r2_probe_arc_continuations_never_pass_validate() {
             t,
         )
         .unwrap()
+        .tangent()
         .line(0.5, t)
         .unwrap()
+        .tangent()
         .line(0.5, t)
         .unwrap()
         .line_to(Start, t)
@@ -2434,6 +2441,7 @@ fn r2_probe_lily_seam_third_spellings_all_refuse() {
             .unwrap()
             .line(half(from, to), t)
             .unwrap()
+            .tangent()
             .line(half(from, to), t)
             .unwrap()
     };
@@ -2445,6 +2453,7 @@ fn r2_probe_lily_seam_third_spellings_all_refuse() {
             .unwrap()
             .line(half(right, ridge), t)
             .unwrap()
+            .tangent()
             .line(half(right, ridge), t)
             .unwrap();
         side(side(first, ridge, left), left, keel)
@@ -2476,6 +2485,7 @@ fn r2_probe_lily_seam_third_spellings_all_refuse() {
         .unwrap()
         .line(half(right, keel), t)
         .unwrap()
+        .tangent()
         .line(half(right, keel), t)
         .unwrap();
     let rev_at_last_mid = side(side(rev_first, keel, left), left, ridge)
@@ -2512,8 +2522,10 @@ fn r2_probe_bitwise_inheritance_is_transitive() {
         .unwrap()
         .line(0.7, t)
         .unwrap()
+        .tangent()
         .line(0.7, t)
         .unwrap()
+        .tangent()
         .line(0.7, t)
         .unwrap()
         .line_to(Point2::new(-5.0, 1.0), t)

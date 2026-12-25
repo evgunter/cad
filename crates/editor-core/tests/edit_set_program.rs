@@ -1763,6 +1763,7 @@ fn two_pieces_on_one_carrier_are_one_wall_named_by_both() {
             dy: scl(0.0),
         },
         ProgramStep::Line(len(1.0)),
+        ProgramStep::Tangent,
         ProgramStep::Fillet(len(0.3)),
         ProgramStep::Toward {
             dx: scl(0.0),
@@ -1829,6 +1830,7 @@ fn corner_at(filleted: bool, o: (f64, f64), s: f64, r: f64) -> LoopProgram<Formu
     if filleted {
         steps.extend([
             ProgramStep::Line(len(s)),
+            ProgramStep::Tangent,
             ProgramStep::Fillet(len(s * r)),
             toward(0.0, 1.0),
             ProgramStep::At(p(2.0, r)),
@@ -2101,6 +2103,7 @@ fn a_step_that_stops_an_outline_strands_the_pieces_after_it() {
         vec![LoopProgram::Chain(vec![
             ProgramStep::At(len2([0.0, 0.0])),
             ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.0]))),
+            ProgramStep::Tangent,
             ProgramStep::Fillet(len(0.25)),
             ProgramStep::Toward {
                 dx: scl(0.0),
@@ -2865,6 +2868,7 @@ fn fillet_moved(rise: f64) -> (Vec<LoopProgram<Formula>>, Vec<LoopProgram<Formul
                 dy: scl(1.0),
             },
             ProgramStep::Line(len(rise)),
+            ProgramStep::Tangent,
             ProgramStep::Fillet(len(0.5)),
             ProgramStep::Toward {
                 dx: scl(-1.0),

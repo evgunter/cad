@@ -228,7 +228,6 @@ fn chain_steps() -> Vec<ProgramStep<Formula>> {
         ProgramStep::Cusp,
         ProgramStep::Turn(ang(0.1)),
         ProgramStep::Line(len(1.0)),
-        ProgramStep::ContinueTo(point(2.0, 0.0)),
     ];
     // Every target form, once each, on the verb that takes one. This
     // is the FORM side of the corpus and it is generated from
@@ -332,7 +331,8 @@ fn traced_steps() -> Vec<ProgramStep<Formula>> {
             sense: TraceSense::With,
         },
         ProgramStep::LineTo(ProgramTarget::AtX(len(3.0))),
-        ProgramStep::ContinueTo(ProgramTarget::AtY(len(4.0))),
+        ProgramStep::Tangent,
+        ProgramStep::LineTo(ProgramTarget::AtY(len(4.0))),
         ProgramStep::ArcTo(ProgramArcData::Center {
             c: len2([1.0, 4.0]),
             winding: profile::ArcSweep::Cw,
@@ -473,7 +473,6 @@ fn step_members<S: std::fmt::Debug>(step: &ProgramStep<S>) -> StepMembers {
             (vec![spec_entry(spec), spec_entry(spec2)], vec![])
         }
         ProgramStep::LineTo(target)
-        | ProgramStep::ContinueTo(target)
         | ProgramStep::EllipseTo { target, .. }
         | ProgramStep::ArcOnto(target) => (vec![], vec![variant_name(&format!("{target:?}"))]),
         ProgramStep::At(_)
@@ -603,9 +602,8 @@ fn every_table_verb_is_a_document_program() {
     assert!(
         missing.is_empty(),
         "the document step vocabulary is short of the transition table: {missing:?} — \
-         spell them in `ProgramStep`. There is no exception list: the one entry this \
-         census ever carried (`ContinueTo`, waiting on a format change) landed with the \
-         seam's declared arrival, and an empty escape hatch is a hatch that will be used"
+         spell them in `ProgramStep`. There is no exception list: an empty \
+         escape hatch is a hatch that will be used"
     );
 }
 
@@ -686,7 +684,6 @@ fn every_target_form_is_a_document_program() {
     .flat_map(|loop_| loop_.iter())
     .flat_map(|step| match step {
         profile::Step::LineTo(t)
-        | profile::Step::ContinueTo(t)
         | profile::Step::EllipseTo { target: t, .. }
         | profile::Step::ArcOnto(t) => vec![t.kind()],
         profile::Step::ArcTo(spec)
@@ -801,7 +798,6 @@ fn every_arc_mode_is_a_document_program() {
         | profile::Step::Turn(_)
         | profile::Step::Line(_)
         | profile::Step::LineTo(_)
-        | profile::Step::ContinueTo(_)
         | profile::Step::EllipseTo { .. }
         | profile::Step::ArcOnto(_)
         | profile::Step::Fillet { .. }
@@ -1379,10 +1375,9 @@ fn field_named(step: &profile::Step<f64>, arg: StepArg) -> Option<f64> {
         (S::Angle(v), A::AngleVal) | (S::Turn(v), A::TurnVal) | (S::Line(v), A::Length) => Some(*v),
         (S::Toward { dx, .. }, A::DirX) => Some(*dx),
         (S::Toward { dy, .. }, A::DirY) => Some(*dy),
-        (
-            S::LineTo(t) | S::ContinueTo(t) | S::EllipseTo { target: t, .. },
-            A::TargetX | A::TargetY,
-        ) => target(t, arg == A::TargetX),
+        (S::LineTo(t) | S::EllipseTo { target: t, .. }, A::TargetX | A::TargetY) => {
+            target(t, arg == A::TargetX)
+        }
         (S::EllipseTo { c, .. }, A::CenterX) => Some(c.x),
         (S::EllipseTo { c, .. }, A::CenterY) => Some(c.y),
         (S::EllipseTo { along, .. }, A::DirX) => Some(along.x),
@@ -1603,7 +1598,6 @@ const PERSISTED_SPELLING: &[&str] = &[
     "ArcTo",
     "At",
     "CloseTo",
-    "ContinueTo",
     "Cusp",
     "FarEndTo",
     "Fillet",

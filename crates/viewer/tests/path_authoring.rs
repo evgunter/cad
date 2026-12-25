@@ -499,12 +499,12 @@ fn every_verbs_starting_step_names_that_verb() {
 /// it held a copy of the kernel's step rather than the step itself.
 ///
 /// A square whose left side is cut at its midpoint and continued with
-/// `continue_to`, and whose entry sits mid-way along the bottom side,
+/// `.tangent().line_to`, and whose entry sits mid-way along the bottom side,
 /// so the closing leg arrives continuing the side the entry leaves
 /// along: a TANGENT seam, which is refused unless the target declares
 /// it.
 #[test]
-fn continue_to_and_the_declared_arrival_author_through_the_door() {
+fn a_declared_continuation_and_the_declared_arrival_author_through_the_door() {
     let tol = Tol::witness();
     let steps = vec![
         Step::At(Point2::new(0.005, 0.0)),
@@ -512,7 +512,8 @@ fn continue_to_and_the_declared_arrival_author_through_the_door() {
         Step::LineTo(Target::Point(Point2::new(0.01, 0.01))),
         Step::LineTo(Target::Point(Point2::new(0.0, 0.01))),
         Step::LineTo(Target::Point(Point2::new(0.0, 0.005))),
-        Step::ContinueTo(Target::Point(Point2::new(0.0, 0.0))),
+        Step::Tangent,
+        Step::LineTo(Target::Point(Point2::new(0.0, 0.0))),
         Step::LineTo(Target::StartArriving),
     ];
     let drawn = preview(SketchPlane::xy(), std::slice::from_ref(&steps), tol, CHORD)
@@ -525,7 +526,7 @@ fn continue_to_and_the_declared_arrival_author_through_the_door() {
     // carried by the loop it cut short, which draws every step before
     // the refused close.
     let mut undeclared = steps.clone();
-    undeclared[6] = Step::LineTo(Target::Start);
+    undeclared[7] = Step::LineTo(Target::Start);
     let cut = preview(SketchPlane::xy(), &[undeclared], tol, CHORD)
         .expect("the steps before an undeclared seam still draw");
     let refusal = cut.loops[0]
@@ -535,7 +536,7 @@ fn continue_to_and_the_declared_arrival_author_through_the_door() {
     assert!(
         matches!(
             refusal,
-            PreviewError::Geometry { step: 6, rendered, .. } if rendered.to_string().contains("arrives_tangent")
+            PreviewError::Geometry { step: 7, rendered, .. } if rendered.to_string().contains("arrives_tangent")
         ),
         "{refusal}",
     );
@@ -544,7 +545,7 @@ fn continue_to_and_the_declared_arrival_author_through_the_door() {
         .iter()
         .map(|&at| cut.loops[0].points[at])
         .collect();
-    // Through the `continue_to`: the drawn tip is where the refused
+    // Through the continuation: the drawn tip is where the refused
     // close leaves from.
     assert_eq!(
         before,

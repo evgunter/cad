@@ -3312,9 +3312,10 @@ mod tests {
             let mut steps = vec![
                 Step::At(Point2::new(0.0, 0.0)),
                 line_to(0.04, 0.0),
+                Step::Tangent,
                 Step::Fillet { radius },
             ];
-            crate::pane::headless::painted_after_clicking_in(&[(GLYPH_HANDLE, 2)], |ui| {
+            crate::pane::headless::painted_after_clicking_in(&[(GLYPH_HANDLE, 3)], |ui| {
                 let _ = path_steps_ui(
                     ui,
                     "probe",
@@ -6471,23 +6472,25 @@ mod tests {
     }
 
     /// **A repair whose rows end on a refusal only the written row
-    /// settles is offered.** `start at, line to (30, 20) mm, cusp, line
-    /// 10 mm`, then `line to (30, 0) mm` written: the open replay of the
-    /// four rows refuses the cusp's leg, doubling back over the leg
-    /// before it, at their end, and the written row takes it off again.
-    /// Swapping `line 10 mm` and the cusp the other way round is the
-    /// list, refused at the written row (4), its repair building 6. The
-    /// open end's refusal is not counted, so the repair is not greyed.
+    /// settles is offered.** `start at, line to (30, 0) mm, cusp, line
+    /// 10 mm, line to (20, 20) mm`, then `line to (20, 30) mm` written:
+    /// the list is refused at the written row (5), which runs straight on
+    /// from the row before it. Moving that row up before the cusp repairs
+    /// it, building 7, though the open replay of the five moved rows
+    /// refuses the cusp's leg, doubling back over the leg before it, at
+    /// their end, and the written row takes it off again. The open end's
+    /// refusal is not counted, so the repair is not greyed.
     #[test]
     fn a_repair_ending_on_a_refusal_the_written_row_settles_is_offered() {
         let tol = Tol::witness();
         let p = Point2::new;
         let rows: Vec<Option<Step<f64>>> = [
             Step::At(p(0.0, 0.0)),
-            line_to(0.03, 0.02),
-            Step::Line(0.01),
-            Step::Cusp,
             line_to(0.03, 0.0),
+            Step::Cusp,
+            Step::Line(0.01),
+            line_to(0.02, 0.02),
+            line_to(0.02, 0.03),
             Step::Angle(core::f64::consts::FRAC_PI_2),
         ]
         .into_iter()
@@ -6495,17 +6498,17 @@ mod tests {
         .collect();
         let whole: Vec<Step<f64>> = rows.iter().flatten().copied().collect();
         let whole_now = sketch::replayable_prefix(&whole, tol);
-        let after = sketch::replayable_prefix(&moved(&rows, (2, 3)), tol);
+        let after = sketch::replayable_prefix(&moved(&rows, (4, 2)), tol);
         assert_eq!(
             (whole_now, after),
-            (4, 6),
+            (5, 7),
             "premise: the move repairs the path"
         );
-        let before = &rows[..4];
+        let before = &rows[..5];
         let open: Vec<Step<f64>> = before.iter().flatten().copied().collect();
         let now = sketch::open_prefix(&open, tol).min(whole_now);
         assert_eq!(
-            super::move_refused(before, (2, 3), (now, sketch::open_prefix), tol),
+            super::move_refused(before, (4, 2), (now, sketch::open_prefix), tol),
             None,
             "the repair is offered"
         );
@@ -6514,9 +6517,9 @@ mod tests {
     /// **A move ending the rows before a written one on a leg doubling
     /// back is let through, in the README's open-end class.** `start at,
     /// line to (0, 20) mm, line to (30, 20) mm, line to (0, 0) mm, line
-    /// to (0, 20) mm`, then `line 10 mm` written. Moving the second row a
+    /// to (0, 20) mm`, then `tangent` and `line 10 mm` written. Moving the second row a
     /// place later leaves the last row before the written one doubling
-    /// straight back over the leg before it: the whole path builds 7,
+    /// straight back over the leg before it: the whole path builds 9,
     /// then 4. The open replay raises that refusal at its last row,
     /// where it cannot tell it from one the written row would settle,
     /// so the move is offered, and its break is that class's: the row
@@ -6530,7 +6533,9 @@ mod tests {
             line_to(0.03, 0.02),
             line_to(0.0, 0.0),
             line_to(0.0, 0.02),
+            Step::Tangent,
             Step::Line(0.01),
+            Step::Tangent,
             Step::Fillet { radius: 0.004 },
         ]
         .into_iter()
@@ -6544,7 +6549,7 @@ mod tests {
         );
         assert_eq!(
             (whole_now, after),
-            (7, 4),
+            (9, 4),
             "premise: the move breaks the path at 4"
         );
         let w = 5;

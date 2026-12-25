@@ -103,7 +103,8 @@ fn a_station_joining_or_splitting_a_run_offers_across_it() {
     let joined = vec![
         ProgramStep::At(len2([0.0, 0.0])),
         ProgramStep::LineTo(to(1.0, 0.0)),
-        ProgramStep::ContinueTo(to(2.0, 0.0)),
+        ProgramStep::Tangent,
+        ProgramStep::LineTo(to(2.0, 0.0)),
         ProgramStep::LineTo(to(2.0, 2.0)),
         ProgramStep::LineTo(to(0.0, 2.0)),
         ProgramStep::LineTo(ProgramTarget::Start),
@@ -163,7 +164,8 @@ fn run_names_agree_across_scalar_types() {
             vec![
                 ProgramStep::At(len2([0.0, 0.0])),
                 ProgramStep::LineTo(to(1.0, 0.7)),
-                ProgramStep::ContinueTo(to(2.0, 1.4)),
+                ProgramStep::Tangent,
+                ProgramStep::LineTo(to(2.0, 1.4)),
                 ProgramStep::LineTo(to(0.5, 3.0)),
                 ProgramStep::LineTo(ProgramTarget::Start),
             ],
@@ -174,7 +176,8 @@ fn run_names_agree_across_scalar_types() {
             vec![
                 ProgramStep::At(len2([0.0, 0.0])),
                 ProgramStep::LineTo(to(0.7, 0.0)),
-                ProgramStep::ContinueTo(to(2.0, 0.0)),
+                ProgramStep::Tangent,
+                ProgramStep::LineTo(to(2.0, 0.0)),
                 ProgramStep::LineTo(to(2.0, 2.0)),
                 ProgramStep::LineTo(to(0.0, 2.0)),
                 ProgramStep::LineTo(ProgramTarget::Start),
@@ -258,7 +261,8 @@ fn a_union_offers_its_members_run_wall_across_a_station() {
     let joined = vec![
         ProgramStep::At(len2([0.0, 0.0])),
         ProgramStep::LineTo(to(1.0, 0.0)),
-        ProgramStep::ContinueTo(to(2.0, 0.0)),
+        ProgramStep::Tangent,
+        ProgramStep::LineTo(to(2.0, 0.0)),
         ProgramStep::LineTo(to(2.0, 2.0)),
         ProgramStep::LineTo(to(0.0, 2.0)),
         ProgramStep::LineTo(ProgramTarget::Start),

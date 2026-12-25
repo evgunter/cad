@@ -76,7 +76,6 @@ fn arc_modes(program: &[Step<f64>]) -> Vec<ArcMode> {
             | Step::Turn(_)
             | Step::Line(_)
             | Step::LineTo(_)
-            | Step::ContinueTo(_)
             | Step::EllipseTo { .. }
             | Step::ArcOnto(_)
             | Step::Fillet { .. }
@@ -186,6 +185,7 @@ fn the_fused_family_records_and_replays_bit_identically() {
             Tol::witness(),
         )
         .unwrap()
+        .tangent()
         .fillet(0.2, Tol::witness())
         .unwrap()
         .at(Point2::new(4.0, 3.0), Tol::witness())
@@ -202,6 +202,7 @@ fn the_fused_family_records_and_replays_bit_identically() {
             Tol::witness(),
         )
         .unwrap()
+        .tangent()
         .arc_fillet(
             Radius {
                 r: 3.0,
@@ -267,6 +268,7 @@ fn the_mid_chain_radius_row_records_and_replays() {
             Tol::witness(),
         )
         .unwrap()
+        .tangent()
         .arc_fillet(
             Radius {
                 r: 3.0,
@@ -1072,8 +1074,8 @@ fn a_lattice_refusal_names_the_table_coordinate_it_could_not_walk() {
     assert_eq!(
         unclosed.to_string(),
         "step 2: the program ends at tip state DirectedPoint without closing the loop. \
-         Recourse: continue with Angle, Toward, Tangent, Cusp, Turn, Line, LineTo, ContinueTo, ArcTo, EllipseTo, ArcOnto, Fillet, \
-         FilletArc, ArcFillet or ArcFilletArc"
+         Recourse: continue with Angle, Toward, Tangent, Cusp, Turn, LineTo, ArcTo, EllipseTo, ArcOnto, \
+         ArcFillet or ArcFilletArc"
     );
 }
 
@@ -1196,6 +1198,7 @@ fn a_fillet_arc_is_credited_to_the_step_that_binds_its_radius() {
             Tol::witness(),
         )
         .unwrap()
+        .tangent()
         .fillet(0.2, Tol::witness())
         .unwrap()
         .at(Point2::new(4.0, 3.0), Tol::witness())
@@ -1212,6 +1215,7 @@ fn a_fillet_arc_is_credited_to_the_step_that_binds_its_radius() {
             Tol::witness(),
         )
         .unwrap()
+        .tangent()
         .arc_fillet(
             Radius {
                 r: 3.0,
@@ -1567,6 +1571,7 @@ fn a_radius_bearing_leg_records_its_own_step_at_every_position() {
             Tol::witness(),
         )
         .unwrap()
+        .tangent()
         .line(1.0, Tol::witness())
         .unwrap()
         .tangent()
@@ -1579,6 +1584,7 @@ fn a_radius_bearing_leg_records_its_own_step_at_every_position() {
             Tol::witness(),
         )
         .unwrap()
+        .tangent()
         .line(1.0, Tol::witness())
         .unwrap()
         .tangent()
@@ -1823,6 +1829,7 @@ fn a_leg_a_run_continues_keeps_its_own_segment() {
         .unwrap()
         .line(1.0, t)
         .unwrap()
+        .tangent()
         .fillet(0.3, t)
         .unwrap()
         .toward(0.0, 1.0, t)

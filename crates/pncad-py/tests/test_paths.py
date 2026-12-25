@@ -293,7 +293,7 @@ class TestTheLatticeWalks(unittest.TestCase):
             Open.at((5.05 * m, -1.6 * m))
             .toward(2.1, 0.8)
             .fillet_arc(0.5 * m, Center((7 * m, 0 * m), ArcSweep.Ccw, (8.5 * m, 0 * m)))
-            .arc_fillet(Radius(1.5 * m, ArcSide.Left), 0.5 * m)
+            .tangent().arc_fillet(Radius(1.5 * m, ArcSide.Left), 0.5 * m)
             .at((4.05 * m, 1.35 * m))
             .toward(-4.1, 0.3)
             .line(1 * m)

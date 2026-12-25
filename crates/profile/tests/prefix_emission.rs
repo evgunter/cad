@@ -353,6 +353,7 @@ fn rounded(far_end: Point2<f64>) -> Vec<Step<f64>> {
         Step::At(Point2::new(0.0, 0.0)),
         Step::Angle(0.0),
         Step::Line(2.0),
+        Step::Tangent,
         Step::Fillet { radius: 0.5 },
         Step::Toward { dx: 0.0, dy: 1.0 },
         Step::FarEndTo(far_end),

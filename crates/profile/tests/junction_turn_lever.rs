@@ -162,6 +162,7 @@ fn rows(k: f64, tol: Tol) -> Vec<Row> {
             .at(Point2::new(0.0, 0.0))
             .line_to(Point2::new(lever, 0.0), tol)
             .expect("a first leg of k·ε authors")
+            .tangent()
             .line(1.0, tol)
             .expect("the first side runs on along +x")
             .line_to(Point2::new(1.0 + lever, -2.0), tol)
@@ -327,7 +328,7 @@ fn a_near_zero_turn_on_a_long_leg_is_refused_with_a_recourse_that_fits() {
     assert_names_its_factors("junction", turn, &shown, [sin_turn, 1.0, 1.0], 1e-9);
     assert!(
         shown.contains("if smooth, declare it: .tangent()")
-            && shown.contains("or, to continue straight, .continue_to(p) or line(len)"),
+            && shown.contains("or, to continue straight, .tangent().line_to(p) or line(len)"),
         "the smooth joint's declarations are offered: {shown}"
     );
     leg.line(1.0, tol)

@@ -200,8 +200,8 @@ fn straight_joint_at_start(eps0: f64) -> Door {
         .and_then(|p| p.line_to(Point2::new(-2.0, 0.9 * eps0), t))
         .and_then(|p| p.angle(0.0, t))
         .and_then(|p| p.line(1.0, t))
-        .and_then(|p| p.continue_to(Point2::new(-0.5, 0.9 * eps0), t))
-        .and_then(|p| p.continue_to(Start.arrives_tangent(), t));
+        .and_then(|p| p.tangent().line_to(Point2::new(-0.5, 0.9 * eps0), t))
+        .and_then(|p| p.tangent().line_to(Start.arrives_tangent(), t));
     match closed {
         Ok(closed) => match crate::common::profile(vec![crate::common::pinned(closed)]).validate(t)
         {
@@ -362,7 +362,7 @@ const DRIVEN: &[Driven] = &[
                 Open.at(Point2::new(0.0, 0.0))
                     .angle(0.0, tol())
                     .and_then(|p| p.line(1.0, tol()))
-                    .and_then(|p| p.continue_to(Point2::new(2.0, 1.5 * e), tol())),
+                    .and_then(|p| p.tangent().line_to(Point2::new(2.0, 1.5 * e), tol())),
             )
         },
     },

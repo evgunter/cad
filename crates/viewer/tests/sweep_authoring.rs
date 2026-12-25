@@ -43,7 +43,8 @@ fn bend(last: f64) -> Vec<Step<f64>> {
         Step::ArcTo(ArcData::End {
             target: Target::Point(Point2::new(0.06, 0.03)),
         }),
-        Step::ContinueTo(Target::Point(Point2::new(0.06, 0.03 + last))),
+        Step::Tangent,
+        Step::LineTo(Target::Point(Point2::new(0.06, 0.03 + last))),
     ]
 }
 

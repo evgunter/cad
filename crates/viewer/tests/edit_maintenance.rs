@@ -437,6 +437,7 @@ fn corner(filleted: bool) -> LoopProgram<Formula> {
     if filleted {
         steps.extend([
             ProgramStep::Line(common::len(1.0)),
+            ProgramStep::Tangent,
             ProgramStep::Fillet(common::len(0.5)),
             toward(0.0, 1.0),
             ProgramStep::At(common::len2([2.0, 0.5])),
