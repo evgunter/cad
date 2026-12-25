@@ -368,6 +368,25 @@ fn narrow<T: geom::StoresFoot>(
 /// placed, and is carried to the ray's closest approach by alternate
 /// feet, over the edge's span ([`geom_brep::curve_pair::Span::foot`]) and
 /// on the ray, which the point-on-span reading reads ([`geom_brep::curve_pair::Span::read`]).
+///
+/// **What it leaves on the record.**
+/// - **Clear**: nothing, whichever reading showed it. Each shows it over a
+///   box only where it does at every member, and a member may be cleared
+///   by the first where its box needs the second. A reading left undecided
+///   beside it stays.
+/// - **Met**: one verdict, whichever reading showed it ([`met`]), since a
+///   box can be read by the gap at the foot where a member is on the
+///   carrier. The carrier's escalation goes where the gap answers past it.
+///   No reading of the span's ends goes with it:
+///   [`geom_brep::curve_pair::SpanRefusal::Carrier`] says that the place is
+///   read inside, and it is so read only where each end's chord and side
+///   are decided. An end's reading is an answer of its own, and keeps the
+///   span's verdicts.
+/// - **Anything else**: the span's record, whole.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, superseded: the span's run, where the answer rests on none of it, else spliced whole"
+)]
 fn passes<T: geom::StoresFoot>(
     span: &crate::census::EdgeSpan<T>,
     ray: &geom::Ray<T>,
@@ -407,12 +426,30 @@ fn passes<T: geom::StoresFoot>(
     }
     let s = ray.param(r);
     use geom_brep::curve_pair::{Reading, SpanRefusal};
-    match span.span().read(r, near, band) {
-        Ok(Reading::On { .. }) => Passes::Inside(s, Ok(Gap::ON_CARRIER)),
+    let (read, run) = geom_core::k_stats::detached(|| span.span().read(r, near, band));
+    let passes = match read {
+        Ok(Reading::On { .. }) => {
+            return Passes::Inside(
+                s,
+                Ok(met(Gap::ON_CARRIER, || {
+                    geom_core::k_stats::splice(run);
+                })),
+            );
+        }
         // Off the carrier, or past the span clear of both ends, whatever
         // the carrier read there: no reading of the carrier puts the point
         // on the edge.
-        Ok(Reading::Off) => Passes::Clear,
+        Ok(Reading::Off) => {
+            let settled = run.recorded().escalations.is_empty();
+            return step(
+                "off the span at every member, as the carrier's own clearance shows it",
+                || {
+                    geom_core::k_stats::splice(run);
+                    Passes::Clear
+                },
+                |_| settled,
+            );
+        }
         // In band of an end, or undecided against one, whatever the
         // carrier read: the ray passes within reach of its vertex, a
         // graze, which refuses the ray rather than answering it.
@@ -422,17 +459,56 @@ fn passes<T: geom::StoresFoot>(
         Err(SpanRefusal::Carrier(refused)) => match refused.escalation() {
             Ok(refused) => {
                 let gap = Margin::of(span.span().foot(r, near, band).gap());
-                let upper =
+                let (upper, bound) = geom_core::k_stats::detached(|| {
                     geom_core::k_stats::decide_past_reported(geom::CarrierRead::Gap, gap, band)
-                        .map_err(geom_core::Escalation::erased);
+                        .map_err(geom_core::Escalation::erased)
+                });
                 match Reach::between(Err(refused), || upper, |_, _| refused) {
-                    Reach::Within(gap) => Passes::Inside(s, Ok(gap)),
-                    Reach::Unplaced(diag) => Passes::Inside(s, Err(diag)),
+                    Reach::Within(gap) => {
+                        return Passes::Inside(
+                            s,
+                            Ok(met(gap, || {
+                                geom_core::k_stats::supersede(
+                                    run,
+                                    "met on the gap at the foot, whatever the carrier's sign",
+                                );
+                                geom_core::k_stats::splice(bound);
+                            })),
+                        );
+                    }
+                    Reach::Unplaced(diag) => {
+                        geom_core::k_stats::splice(run);
+                        geom_core::k_stats::splice(bound);
+                        return Passes::Inside(s, Err(diag));
+                    }
                     Reach::Past => unreachable!("a lower bound that refused shows nothing passed"),
                 }
             }
             Err(_) => Passes::Unwalked,
         },
+    };
+    geom_core::k_stats::splice(run);
+    passes
+}
+
+/// **An edge met, asked as one question** under the gap's row: `readings`
+/// puts back what the answer rests on, whose verdicts are the question's
+/// route and go with it. An escalation put back stays beside the answer.
+fn met(gap: Gap, readings: impl FnOnce()) -> Gap {
+    use geom_core::k_stats::{AttemptEnd, ask};
+    let asked = ask(
+        geom::CarrierRead::Gap,
+        || {
+            readings();
+            Ok::<_, core::convert::Infallible>(gap.answered())
+        },
+        |never| -> AttemptEnd { match *never {} },
+    );
+    match asked {
+        Ok(answered) => answered
+            .value
+            .unwrap_or_else(|| unreachable!("a met edge carries its gap")),
+        Err(never) => match never {},
     }
 }
 
@@ -642,6 +718,210 @@ mod straddle_rows {
                 );
             }
         }
+    }
+
+    /// **What each answer leaves on the record**: a passage met on the gap
+    /// at the foot, the gap's verdict and no escalation; one clear at the
+    /// closest approach and not at the seed, nothing, as one clear at the
+    /// seed; one in the band of an end, the span's reading. At `f64`, a
+    /// line's span, whose two bounds agree. Red where the carrier's
+    /// escalation stays beside a met edge, where a clear one says which
+    /// reading cleared it, and where an end's reading goes with either.
+    #[test]
+    fn a_met_edge_and_a_clear_one_leave_no_route() {
+        let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
+        let along = geom::Curve3::Line(geom::Line {
+            origin: Point3::origin(),
+            dir: geom::stated_direction(Vec3::unit_x()),
+        });
+        let span = EdgeSpan::of(along, (-1.0, 1.0));
+        // Across the span `off` above it and `x` along it, seeded `aside`
+        // short of the closest approach.
+        let read = |x: f64, off: f64, aside: f64| {
+            let near = Point3::new(x, 0.0, off * ZERO);
+            let ray = geom::Ray::new(
+                near - Vec3::unit_y(),
+                geom::stated_direction(Vec3::unit_y()),
+            );
+            let seed = near - Vec3::unit_y() * (aside * ZERO);
+            let frame = geom_core::k_stats::Bracket::open();
+            let passes = passes(&span, &ray, seed, band);
+            let left = frame.finish();
+            (passes, left.verdicts.len(), left.escalations.len())
+        };
+        assert!(matches!(
+            read(0.0, 5.0, 0.0),
+            (Passes::Inside(_, Ok(_)), 1, 0)
+        ));
+        assert!(matches!(
+            read(0.0, 0.5, 0.0),
+            (Passes::Inside(_, Ok(_)), 1, 0)
+        ));
+        assert!(matches!(read(0.0, 20.0, 0.0), (Passes::Clear, 0, 0)));
+        assert!(matches!(
+            read(1.0 + 20.0 * ZERO, 5.0, 0.0),
+            (Passes::Clear, 0, 0)
+        ));
+        assert!(matches!(read(1.0, 0.5, 0.0), (Passes::End(_), 2, 0)));
+        assert!(matches!(read(1.0, 5.0, 0.0), (Passes::End(_), 0, 1)));
+    }
+
+    /// What [`passes`] answers, and the whole of what it leaves.
+    #[derive(Clone, Debug, PartialEq)]
+    enum Said {
+        Met,
+        Unplaced,
+        End,
+        Unwalked,
+        Clear,
+    }
+
+    /// The edge about `(1, 0, 0)` along `y`, a line or a unit circle's arc,
+    /// and a ray along `z` past it at `off` outside it, `y` along it, read
+    /// from `aside` short of the closest approach.
+    fn beside<T: geom::StoresFoot>(
+        round: bool,
+        [off, y, aside]: [T; 3],
+        band: Band,
+    ) -> (Said, geom_core::k_stats::Recorded) {
+        let one = T::from_f64(1.0);
+        let carrier = if round {
+            geom::Curve3::Circle(geom::Circle::new(
+                geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                geom_core::Size::fixture(one),
+            ))
+        } else {
+            geom::Curve3::Line(geom::Line {
+                origin: Point3::new(one, T::zero(), T::zero()),
+                dir: geom_core::UnitVec3::exact_y(),
+            })
+        };
+        let span = EdgeSpan::of(carrier, (-one, one));
+        let at = one + off;
+        let seed = if round {
+            Point3::new(at * y.cos(), at * y.sin(), aside)
+        } else {
+            Point3::new(at, y, aside)
+        };
+        let ray = geom::Ray::new(seed - Vec3::unit_z(), geom_core::UnitVec3::exact_z());
+        let frame = geom_core::k_stats::Bracket::open();
+        let said = match passes(&span, &ray, seed, band) {
+            Passes::Inside(_, Ok(_)) => Said::Met,
+            Passes::Inside(_, Err(_)) => Said::Unplaced,
+            Passes::End(_) => Said::End,
+            Passes::Unwalked => Said::Unwalked,
+            Passes::Clear => Said::Clear,
+        };
+        (said, frame.finish())
+    }
+
+    /// **A box reads what its members read, answer and record**, where it
+    /// meets the edge or passes it clear and leaves nothing undecided. Each
+    /// box ends at a distance where the `f64` answer or its record turns,
+    /// found by bisecting, or at ε, where the distance's sign turns and
+    /// neither does; or it holds one. It reaches 0.1 ε to 6 ε to either
+    /// side, over the distance alone. Red where an edge met on the
+    /// gap at the foot and one the ray is on record two things, and where a
+    /// clear one says which reading cleared it.
+    #[test]
+    fn a_box_about_a_turn_holds_its_members_whole() {
+        use geom_core::{Interval, Real};
+        /// What a box ends short of a turn by, in ε: over its rounding.
+        const INSET: f64 = 1e-4;
+        let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
+        for round in [false, true] {
+            let at = |k: f64| beside::<f64>(round, [k * ZERO, 0.3, 0.0], band);
+            let mut turns = Vec::new();
+            for i in 0..80 {
+                let (mut lo, mut hi) = (f64::from(i) * 0.25, f64::from(i + 1) * 0.25);
+                if at(lo) == at(hi) {
+                    continue;
+                }
+                let first = at(lo);
+                for _ in 0..60 {
+                    let mid = 0.5 * (lo + hi);
+                    if at(mid) == first { lo = mid } else { hi = mid }
+                }
+                turns.push((lo, hi));
+            }
+            assert_eq!(turns.len(), 1, "round {round}: one turn, at K·ε: {turns:?}");
+            // The sign of the distance turns here, and no answer shows it.
+            turns.push((1.0, 1.0));
+            let (mut met, mut clear) = (0, 0);
+            for (below, above) in turns {
+                for w in [0.1, 0.7, 2.0, 6.0] {
+                    for (lo, hi) in [
+                        (below - w, below - INSET),
+                        (above + INSET, above + w),
+                        (below - w, above + w),
+                    ] {
+                        let (lo, hi) = (lo.max(0.0), hi);
+                        let off = Interval::from_bounds(lo * ZERO, hi * ZERO);
+                        let point = Interval::from_f64;
+                        let (said, left) = beside(round, [off, point(0.3), point(0.0)], band);
+                        if !left.escalations.is_empty() || !matches!(said, Said::Met | Said::Clear)
+                        {
+                            continue;
+                        }
+                        met += usize::from(said == Said::Met);
+                        clear += usize::from(said == Said::Clear);
+                        for g in [0.0, 1.0, 0.5, 0.07, 0.31, 0.77, 0.93] {
+                            let k = lo + g * (hi - lo);
+                            assert_eq!(
+                                at(k),
+                                (said.clone(), left.clone()),
+                                "round {round}, {lo} ε to {hi} ε at {k} ε"
+                            );
+                        }
+                    }
+                }
+            }
+            assert!(
+                met > 0 && clear > 0,
+                "round {round}: {met} met, {clear} clear"
+            );
+        }
+    }
+
+    /// **An edge read as met is within the band of the ray wherever the
+    /// search for the closest approach began**: seeds drawn along the ray to
+    /// the band's width short of it, places drawn along the edge, past both
+    /// its ends and about one, distances drawn about the band. The distance is
+    /// the closed form's, to the edge and not to its carrier. Red where the
+    /// gap is read at a foot past the edge's end.
+    #[test]
+    fn an_edge_met_from_a_drawn_seed_is_within_the_band() {
+        let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
+        let mut x = 0x9E37_79B9_7F4A_7C15_u64;
+        let mut draw = |lo: f64, hi: f64| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            lo + (hi - lo) * ((x >> 11) as f64 / (1_u64 << 53) as f64)
+        };
+        let mut met = 0;
+        for i in 0..4000 {
+            let round = i % 2 == 0;
+            let k = draw(0.0, 20.0);
+            // Along the edge, or about its end, some bands either side.
+            let y = if i % 4 < 2 {
+                draw(-1.2, 1.2)
+            } else {
+                1.0 + draw(-20.0, 20.0) * ZERO
+            };
+            let aside = draw(-10.0, 10.0) * ZERO;
+            let (said, _) = beside(round, [k * ZERO, y, aside], band);
+            let over = (y.abs() - 1.0).max(0.0);
+            let distance = (k * ZERO).hypot(over);
+            if said == Said::Met {
+                met += 1;
+                assert!(
+                    distance <= band.escalate() * (1.0 + 1e-6),
+                    "round {round}: {k} ε off, {y} along, {aside:e} short: {distance:e}"
+                );
+            }
+        }
+        assert!(met > 200, "{met} met");
     }
 
     /// **An unplaced passage takes part in the fold as a met one does.**

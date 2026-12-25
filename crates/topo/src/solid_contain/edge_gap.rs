@@ -49,10 +49,11 @@ pub(super) struct Gap(Option<InBandSign>);
 /// either, putting an open one on the record ([`Gap::mark`]).
 impl Value for Gap {}
 
-/// What [`Reach::of_line`]'s question answers: which side of the band's
+/// What the question of an edge's distance answers ([`Reach::of_line`],
+/// and a curved edge's, `curved_edges::met`): which side of the band's
 /// edge, as [`geom_core::k_stats::decide_past`] records it.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Placed {
+pub(super) enum Placed {
     Past,
     Within,
 }
@@ -83,6 +84,12 @@ impl Gap {
 
     /// The gap of a point its carrier's reading decided on it.
     pub(super) const ON_CARRIER: Self = Self(None);
+
+    /// The gap as the answer of a question of the reader door: an edge met,
+    /// the gap beside it.
+    pub(super) const fn answered(self) -> Answered<Placed, Self> {
+        Answered::with(Placed::Within, self)
+    }
 
     /// Whether the gap is decided Zero.
     pub(super) fn is_zero(&self) -> bool {
@@ -199,7 +206,7 @@ impl Reach {
                 }
                 match reach {
                     Self::Past => Ok(Answered::bare(Placed::Past)),
-                    Self::Within(gap) => Ok(Answered::with(Placed::Within, gap)),
+                    Self::Within(gap) => Ok(gap.answered()),
                     Self::Unplaced(diag) => Err(diag),
                 }
             },
