@@ -188,6 +188,34 @@ fn boss_on_plate() -> ProfileDoc {
     r.doc
 }
 
+/// A 3×3×0.8 plate and a wedge against its side `x = 0`, whose sharp edge
+/// lies in that face: the edge's two ends rest in the face, and no two
+/// faces do.
+fn wedge_against_plate() -> ProfileDoc {
+    let mut r = Recorder::new();
+    for (outline, z, height) in [
+        (
+            vec![(0.0, 0.0), (3.0, 0.0), (3.0, 3.0), (0.0, 3.0)],
+            0.0,
+            0.8,
+        ),
+        (vec![(0.0, 1.5), (-1.0, 2.0), (-1.0, 1.0)], 0.2, 0.4),
+    ] {
+        let profile = r.insert(Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::polygon(outline).unwrap()],
+            ids: Vec::new(),
+            on: None,
+        }));
+        let body = r.insert(Node::Extrude {
+            profile: profile.into(),
+            distance: len(height),
+            slide: editor_core::straight(),
+        });
+        r.in_world(body, &editor_core::Frame::translation([0.0, 0.0, z]));
+    }
+    r.doc
+}
+
 /// Two unit-radius cylinders (z ∈ [0, 1]) whose walls are tangent
 /// along the line x = 1: curved × curved, touching at a curved seat.
 fn tangent_cylinders() -> ProfileDoc {
@@ -371,10 +399,10 @@ fn the_forty_and_hundred_sixty_fin_heat_sinks_are_bit_equal_superset_and_ordered
 /// superset pin MUST report the loss (`m5_pr8_bvh_diff`'s pin 3).
 #[test]
 fn planted_degradation_is_caught() {
-    let doc = boss_on_plate();
+    let doc = wedge_against_plate();
     let tol = Tol::witness();
     let ev = eval::<f64>(&doc);
-    let product = product_recorded(&doc, &ev, tol).expect("the boss gathers");
+    let product = product_recorded(&doc, &ev, tol).expect("the wedge gathers");
     let records = carried_records(&product);
     let (_, ideal) = census_traces(
         &product.body,
@@ -388,7 +416,7 @@ fn planted_degradation_is_caught() {
         .vf
         .accepted()
         .first()
-        .expect("the boss's arc joints rest in the plate's top face")
+        .expect("the wedge's sharp edge ends in the plate's side")
     else {
         panic!("a vf pair names a face");
     };
