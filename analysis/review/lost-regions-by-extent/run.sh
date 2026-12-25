@@ -25,3 +25,4 @@ i=0; for mode in u mix i fl d; do i=$((i+1))
   python3 "$here/gen.py" $((30+i)) ${N:-60} $mode "$work/$mode"; sweep $mode 24 oracle
 done
 for f in keels line pair curved; do cp "$here/shapes/$f.txt" "$work/"; sweep $f 24; done
+for f in merged intersects arena; do cp "$here/shapes/$f".{txt,oracle} "$work/"; sweep $f 120 oracle; done

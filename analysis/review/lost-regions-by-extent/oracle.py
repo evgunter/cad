@@ -46,20 +46,38 @@ def manifold(vox):
             return not s
         if not conn(occ) or not conn({(a,b,c) for a in(0,1) for b in(0,1) for c in(0,1)}-set(occ)): return False
     return True
+CROSS=[0]
+PLAN=None  # (a,b,c,d): (x,y)->(a x+b y, c x+d y)
+def tmap(x,y,z):
+    if PLAN is None: return (x,y,z)
+    a,b,c,d=PLAN; return (a*x+b*y,c*x+d*y,z)
+def plab(ax,c):
+    if PLAN is None or ax==2: return f"{'xyz'[ax]}={c:.3f}"
+    import math
+    p=[tmap(*(c if i==ax else t if i==1-ax else 0 for i in range(3))) for t in (0,1)]
+    dx,dy=p[1][0]-p[0][0],p[1][1]-p[0][1]; n=math.hypot(dx,dy); nx,ny=-dy/n,dx/n; d=nx*p[0][0]+ny*p[0][1]
+    if abs(abs(nx)-1)<1e-9: return f"x={p[0][0]:.3f}"
+    if abs(abs(ny)-1)<1e-9: return f"y={p[0][1]:.3f}"
+    if nx<0: nx,ny,d=-nx,-ny,-d
+    return "s[%.3f %.3f %.3f]"%(nx+0.0,ny+0.0,d+0.0)
 def table(members,e):
     V={k:boxvox(b) for k,b in members.items()}
     r=node(e,V)
     if r is None: return None
     rows=[]
     for (k,q),n in r[1]:
-        ax,sg,c=k; lo=[0]*3; hi=[0]*3; lo[ax]=hi[ax]=c
-        for j,i in enumerate(AX[ax]): lo[i]=min(s[j] for s in q); hi[i]=max(s[j] for s in q)+1
-        rows.append("  [%d %d %d..%d %d %d] %s"%(*lo,*hi,'+'.join(n)))
+        ax,sg,c=k; i,j=AX[ax]; pts=[]
+        for u,v in q:
+            for du in (0,1):
+                for dv in (0,1):
+                    t=[0]*3; t[ax]=c; t[i]=u+du; t[j]=v+dv; pts.append(tmap(*t))
+        f=lambda v:(lambda r:'%g'%(r+0.0))(round(v,2))
+        rows.append("  [%s %s %s..%s %s %s] %s"%(*(f(min(p[k] for p in pts)) for k in range(3)),*(f(max(p[k] for p in pts)) for k in range(3)),'+'.join(n)))
     return sorted(rows)
 def node(e,V):
     """(voxels, [((plane,squares),[constituent names])]) of a recipe node: each op reads its direct operands."""
     if isinstance(e,str):
-        return V[e],[((k,q),[f"{e}:{'xyz'[k[0]]}={k[2]:.3f}"]) for k,cs in faces(V[e]).items() for q in cs]
+        return V[e],[((k,q),[f"{e}:{plab(k[0],k[2])}"]) for k,cs in faces(V[e]).items() for q in cs]
     op,*k=e
     if op=='D' and len(k)>2: return node(('D',('D',*k[:-1]),k[-1]),V)
     r=[node(x,V) for x in k]
@@ -69,7 +87,7 @@ def node(e,V):
     if not body or not manifold(body): return None
     mf=[]; nm=[]
     for i,(_,fs) in enumerate(r):
-        sg=-1 if op=='D' and i else 1
+        sg=-1 if op in 'DM' and i else 1
         for (kk,q),n in fs: mf.append((i,(kk[0],sg*kk[1],kk[2]),q)); nm.append(n)
     F=faces(body); pieces=[(k,q) for k,cs in F.items() for q in cs]
     holds=[[i for i,(m,k2,rr) in enumerate(mf) if k2==k and rr&q] for k,q in pieces]
@@ -96,8 +114,13 @@ def node(e,V):
                 for d in((1,0),(-1,0),(0,1),(0,-1)):
                     n=(a+d[0],b+d[1])
                     if n in of: met[of[n]].append((p,across(body,k,(a,b),d,where)))
-        for l in met.values():
+        for ob,l in met.items():
             if len({p for p,_ in l})>=2:
+                for p in ps:
+                    for a,b in pieces[p][1]:
+                        for d in((1,0),(-1,0),(0,1),(0,-1)):
+                            nn=(a+d[0],b+d[1])
+                            if of.get(nn)==ob and not any((a,b) in mf[i][2] and nn in mf[i][2] for i in range(len(mf)) if root(i)==g): CROSS[0]+=1
                 for p,w in l: walls[p].add(w)
     out=[]
     for p in range(len(pieces)):

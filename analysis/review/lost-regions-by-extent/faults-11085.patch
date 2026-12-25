@@ -1,0 +1,102 @@
+diff --git a/crates/editor-core/Cargo.toml b/crates/editor-core/Cargo.toml
+index 20f0b66cd0e..d60e29277c9 100644
+--- a/crates/editor-core/Cargo.toml
++++ b/crates/editor-core/Cargo.toml
+@@ -192,3 +192,7 @@ geom-core = { path = "../geom-core", features = [
+ [[test]]
+ name = "all"
+ path = "tests/all.rs"
++
++[[test]]
++name = "zz_probe"
++path = "tests/zz_probe.rs"
+diff --git a/crates/editor-core/src/names/borders.rs b/crates/editor-core/src/names/borders.rs
+index 5c653891add..8f5aafdcc75 100644
+--- a/crates/editor-core/src/names/borders.rs
++++ b/crates/editor-core/src/names/borders.rs
+@@ -224,7 +224,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
+             (topo::OperandKeys::Absent, topo::OperandKeys::Direct) => {
+                 *self = Self {
+                     records: self.records,
+-                    arena: self.records + 1,
++                    arena: if topo::zz_fault(1) { 0 } else { self.records + 1 },
+                     shared: std::mem::take(&mut self.shared),
+                     ..Self::new()
+                 };
+@@ -314,6 +314,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
+                 topo::OperandKeys::Absent => None,
+             };
+             for (g, f) in carved {
++                if topo::zz_fault(7) { break; }
+                 if let Some((g, f)) = in_result(g).zip(in_result(f)) {
+                     note_split(&mut self.split_from, g, f);
+                 }
+@@ -420,14 +421,16 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
+             .collect();
+         let [on_a, on_b] = chords;
+         for (chord, edge) in on_a {
++            if topo::zz_fault(5) { break; }
+             self.alongside.entry(chord).or_default().push(edge);
+         }
+         for &(dead, kept) in &naming.zipped_edges {
++            if topo::zz_fault(4) { break; }
+             self.alongside.entry(kept).or_default().push(dead);
+         }
+         let joined = self.records + 1;
+         for (own, &e) in &grafted {
+-            let lines = [Some(own), on_b.get(own)].into_iter().flatten();
++            let lines = [Some(own), on_b.get(own).filter(|_| !topo::zz_fault(9))].into_iter().flatten();
+             let lines = lines.map(|&k| Line::Member(joined, k));
+             self.grafted_lines.entry(e).or_default().extend(lines);
+         }
+@@ -548,7 +551,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
+                 topo::Operand::A => self.lines_of(body, own, Some(&chords[0])),
+                 topo::Operand::B => {
+                     let up = |e: &EdgeKey| {
+-                        let along = chords[1].get(e).copied();
++                        let along = chords[1].get(e).copied().filter(|_| !topo::zz_fault(6));
+                         along.or_else(|| body.split_parent(*e))
+                     };
+                     std::iter::successors(Some(own), up)
+@@ -559,7 +562,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
+             lines.extend(seams(own));
+             RegionSide {
+                 own,
+-                forward: Some(stored != region.region().turned()),
++                forward: Some(stored != (region.region().turned() && !topo::zz_fault(8))),
+                 lines,
+             }
+         };
+@@ -721,7 +724,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
+                 let mut lines = self.lines_of(body, edge, None);
+                 let shared = lines.iter().filter_map(|l| self.shared.get(l)).flatten();
+                 let shared: Vec<Line> = shared.copied().collect();
+-                lines.extend(shared);
++                if !topo::zz_fault(3) { lines.extend(shared); }
+                 let mut beside: BTreeMap<usize, bool> = BTreeMap::new();
+                 for (line, along) in lines.iter().filter_map(|l| Some((l, sides.get(l)?))) {
+                     for &(i, side) in along {
+@@ -1131,7 +1134,7 @@ fn runs_beside<T: Decide>(
+         EdgeCarrier::Straight(edge) => {
+             Ok(edge.runs_beside_as(&own, read, band)?.is_some_and(|alike| {
+                 side.forward
+-                    .is_none_or(|theirs| alike != (forward == theirs))
++                    .is_none_or(|theirs| topo::zz_fault(2) || alike != (forward == theirs))
+             }))
+         }
+         EdgeCarrier::Curved(edge) if seam => edge.runs_beside_as(&own, read, band),
+diff --git a/crates/topo/src/lib.rs b/crates/topo/src/lib.rs
+index a80385bf3fc..19ae9e24a8a 100644
+--- a/crates/topo/src/lib.rs
++++ b/crates/topo/src/lib.rs
+@@ -2194,3 +2194,10 @@ mod revolved_notch_bodies;
+ mod share_nothing_rows;
+ #[cfg(test)]
+ mod stand_rows;
++
++/// Review probe: whether planted fault `n` is on (`FAULT=n`).
++#[must_use]
++pub fn zz_fault(n: u32) -> bool {
++    static F: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
++    *F.get_or_init(|| std::env::var("FAULT").ok().and_then(|f| f.parse().ok()).unwrap_or(0)) == n
++}

@@ -23,3 +23,19 @@ side. The first build takes about 20 minutes a side and 7 GB of memory.
 
 `genkeel.py <seed> <n> <out>` and `shapes/settle.txt` are from the review of
 PR 11034: grooves whose tips meet at points, along lines and crosswise.
+
+## PR 11085
+
+- `genrim.py <seed> <n> <out> <u|i|d|m|mix>[s]`: members on a coarse grid, so
+  that edges share lines; keeps only shapes where some border has no single
+  member on both sides. `s` shears and turns the plan.
+- `shapes/merged.txt`: five blocks each, where a wall is cited that divides
+  nothing, by member order; right in more orders on `da1eed6f3` than on
+  `401c5db1f`. `shapes/intersects.txt`: two tables by order on `401c5db1f`.
+  `shapes/arena.txt`: wrong as written once `arena` is left at 0 (fault 1).
+  Each has its right tables in a `.oracle` beside it.
+- `land.py <name>:<eps>...`: whether a name of one run sits on another piece in
+  the other's table of the same order (`<name>.base.<eps>.out`, `.head.`).
+- `faults-11085.patch`: planted faults 1 to 9, against `401c5db1f`.
+
+`./run.sh 401c5db1f da1eed6f3` sweeps these files too.
