@@ -1842,6 +1842,8 @@ mod a_rods_wall_at_a_node_is_read_as_a_notch;
 mod a_slid_extrude_is_its_prism;
 #[path = "a_station_frame_is_minted_to_its_floor.rs"]
 mod a_station_frame_is_minted_to_its_floor;
+#[path = "a_wrap_is_held_to_a_minkowski_oracle.rs"]
+mod a_wrap_is_held_to_a_minkowski_oracle;
 #[path = "band_mixed_chain_across_a_cut.rs"]
 mod band_mixed_chain_across_a_cut;
 #[path = "check_1_reads_no_frame_on_a_turned_disc.rs"]
@@ -1868,5 +1870,3 @@ mod the_walk_cuts_where_its_cells_read;
 mod two_curved_rims_tangent_at_a_vertex_alone;
 #[path = "walls_of_one_solid_that_cross.rs"]
 mod walls_of_one_solid_that_cross;
-#[path = "a_wrap_is_held_to_a_minkowski_oracle.rs"]
-mod a_wrap_is_held_to_a_minkowski_oracle;
