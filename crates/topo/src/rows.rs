@@ -265,7 +265,6 @@ pub(crate) struct RayRows<N> {
     order: N,
     vertex: N,
     edge: N,
-    edge_straddle: N,
     edge_span: N,
     winding: N,
     represents: N,
@@ -313,12 +312,6 @@ impl<N: Copy> RayRows<N> {
     #[must_use]
     pub(crate) const fn edge(&self) -> N {
         self.edge
-    }
-
-    /// The `edge_straddle` row.
-    #[must_use]
-    pub(crate) const fn edge_straddle(&self) -> N {
-        self.edge_straddle
     }
 
     /// The `edge_span` row.
@@ -724,7 +717,6 @@ pub(crate) const SCHEDULE_RAY: RayRows<SolidPointRead> = RayRows {
     order: SolidPointRead::Order,
     vertex: SolidPointRead::Vertex,
     edge: SolidPointRead::Edge,
-    edge_straddle: SolidPointRead::EdgeStraddle,
     edge_span: SolidPointRead::EdgeSpan,
     winding: SolidPointRead::Winding,
     represents: SolidPointRead::MetEdgeRepresents,
@@ -740,7 +732,6 @@ pub(crate) const AIMED_RAY: RayRows<SideAtInfinityRead> = RayRows {
     order: SideAtInfinityRead::Order,
     vertex: SideAtInfinityRead::Vertex,
     edge: SideAtInfinityRead::Edge,
-    edge_straddle: SideAtInfinityRead::EdgeStraddle,
     edge_span: SideAtInfinityRead::EdgeSpan,
     winding: SideAtInfinityRead::Winding,
     represents: SideAtInfinityRead::MetEdgeRepresents,

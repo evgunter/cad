@@ -1,0 +1,30 @@
+---
+id: main-red-the-square-wall-fuzzer-runs-out-of-gap-cells-on-a-pipe-along-the-cores-tangent
+kind: issue
+title: Main red on one seed: section_cert's square-wall fuzzer, a pipe along the core's tangent runs out of gap_cells
+status: open
+opened: 2026-12-25
+priority: P2
+cost: E
+---
+
+
+`boolean::section_cert::square_search::the_square_wall_arm_agrees_with_the_traced_section`
+(`crates/topo/src/boolean/section_cert/square_search.rs`, slow set) draws its
+poses at random, and failed with 6 mismatches in the hosted slow set of PR 10504
+(job 159966915916), whose diff touches nothing that it calls:
+
+```
+CAD_FUZZ_SEED=0xc0ee5b4e3bb0959f CAD_FUZZ_EFFORT=1
+a pipe along the core's tangent: R 7.255628861189837, r 4.969784112361432,
+(e, z0, rc) (7.255628798729158, -0.000000008969969859310899, 4.969784112361432),
+tilt 0: not classified: Spent(RanOut { … name: "gap_cells", … size: 16384 …, spent: 16384 })
+```
+
+The other two poses are of the same family, with `R` 2.80 and 0.064. In each the
+pipe's radius is the tube's to a few 1e-9 and its axis lies as near the core's
+tangent, and the answer is a typed refusal for the budget, in both orders. Not
+replayed on main alone.
+
+**Done** when such a pose is classified, or the row takes the typed refusal
+there as an answer and says why.
