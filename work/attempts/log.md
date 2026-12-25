@@ -692,3 +692,7 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 2026-12-25, 22:12Z
 
 - **PR 11125 is reviewed: approve with fixes**, no MAJOR, 6 MINOR. Main's ladders run beside the five questions differ in 0 of 1.1 million calls. The known gap at `blocked` has a second fault of its kind, and can certify if asked alone, but not past `choose_starts`, by the reviewer's argument and 13,411 boxes: its row goes to P3 if the lane finds the argument good. The fix pass is small; the orchestrator reads it and merges, without a second review.
+
+2026-12-25, 23:06Z (from BOXFINISH)
+
+- **A plain cut panics on main in a debug build since PR 11053**: a rod less a round pin across it, at `climb_agreeing`'s assertion that a point run leaves no reading over a box. Filed here as `a-rod-less-a-cross-pin-panics-in-debug-where-a-ring-path-search-leaves-a-box-reading` (P0 until it is known what a build without debug assertions answers; BOXFINISH's lane is asked for that and for the reading's name). BOXFINISH does not cure it unless this program asks it to.
