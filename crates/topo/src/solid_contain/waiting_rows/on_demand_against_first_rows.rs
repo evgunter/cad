@@ -446,12 +446,20 @@ fn read_members<T: Decide + crate::props::AtRestPolicy>(
         for member in members {
             t.beside[k] += 1;
             match one_way(member, ray, schedule, first, band) {
-                Ok(side) => t.otherwise[k] += usize::from(Ok(side) != boxed),
+                Ok(side) => {
+                    t.otherwise[k] += usize::from(Ok(side) != boxed);
+                    if Ok(side) != boxed {
+                        t.shown.insert(
+                            0,
+                            format!("first {first}, {ray:?}, box {boxed:?}: {side:?}"),
+                        );
+                    }
+                }
                 Err(why) => {
                     t.refused[k] += 1;
                     if t.shown.len() < 4 {
                         t.shown
-                            .push(format!("first {first}, box {boxed:?}: {why:?}"));
+                            .push(format!("first {first}, {ray:?}, box {boxed:?}: {why:?}"));
                     }
                 }
             }
@@ -552,4 +560,160 @@ fn a_side_read_over_a_box_is_every_members() {
             fuzz::replay()
         );
     }
+}
+
+/// An L a few ε thick, 12 to 40, and a box of its stations a few ε wide.
+fn thin_plate(rng: &mut Rng, eps: f64) -> (Stations<f64>, Stations<f64>) {
+    let mut middles = MIDDLE;
+    let tall = [12.0, 14.0, 25.0, 40.0][rng.below(4)];
+    middles[4] = tall * eps;
+    let mut half = core::array::from_fn(|_| [0.0, 1.0, 4.0, 8.0][rng.below(4)] * eps);
+    // Every member's side edges stand past the band.
+    half[4] = half[4].min((tall - 11.0) * eps);
+    (middles, half)
+}
+
+/// A point 0 to 14 ε either way off a corner of the L, and a direction out of
+/// it, at a slight angle to a side's normal.
+fn past_a_corner(rng: &mut Rng, [w, v, e, d, h]: Stations<f64>, eps: f64) -> [[f64; 3]; 2] {
+    let ring = [[0.0, 0.0], [w, 0.0], [w, e], [v, e], [v, d], [0.0, d]];
+    let corner = ring[rng.below(6)];
+    let quarter = rng.below(4) as f64 * core::f64::consts::FRAC_PI_2;
+    let lean = [0.0, 1e-3, 0.17, 0.17][rng.below(4)];
+    let about = quarter + lean * rng.range(-1.0, 1.0);
+    let up = lean * rng.range(-1.0, 1.0);
+    let ray = Vec3::new(about.cos(), about.sin(), up).normalize();
+    let mut off = || [2.0, 5.0, 9.0, 14.0][rng.below(4)] * rng.range(-1.0, 1.0) * eps;
+    let at = [corner[0] + off(), corner[1] + off(), off()];
+    let z = if rng.below(2) == 0 { h } else { 0.0 };
+    [[at[0], at[1], at[2] + z], [ray.x, ray.y, ray.z]]
+}
+
+/// **A box is not read past a corner that stops the ray at a member**: a ray
+/// that leaves a plate 25 ε thick beside its inner corner, over stations 1 to
+/// 8 ε wide. At some members the corner is in band of the ray, before the
+/// count turns, so the box must not answer with nothing left open. A pose of
+/// the draw below, whose mutant reds this row too.
+#[test]
+fn a_box_is_not_read_past_a_corner_that_stops_a_member() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let eps = band.zero();
+    let level: Turn = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    let mut middles = MIDDLE;
+    middles[4] = 25.0 * eps;
+    let half = [8.0, 4.0, 4.0, 1.0, 1.0].map(|k: f64| k * eps);
+    let at = [
+        0.4 - 1.466_537_7 * eps,
+        1.2 - 8.409_618 * eps,
+        18.410_829_3 * eps,
+    ];
+    let d = [
+        0.999_999_709_503_419_1,
+        -0.000_528_415_011_234_688_4,
+        0.000_549_336_557_329_950_4,
+    ];
+    let ray = (at, d, -8.0);
+    let stopped = (0..32u32).filter(|k| {
+        let of =
+            core::array::from_fn(|i| middles[i] + if k >> i & 1 == 0 { half[i] } else { -half[i] });
+        one_way(&ell(of, level, tol), ray, false, false, band).is_err()
+    });
+    assert!(stopped.count() > 0, "no member stops");
+    boxes(middles, half, |stations| {
+        let frame = Bracket::open();
+        let read = one_way(&ell(stations, level, tol), ray, false, false, band);
+        let left = frame.finish().escalations;
+        assert!(read.is_err() || !left.is_empty(), "{read:?}");
+    });
+}
+
+/// **One ray by a corner of a thin plate, read over a box, is every
+/// member's**: no member beside a box that answers with nothing open
+/// refuses, or reads another side.
+///
+/// Red where an edge's end waits where the ray passes the edge, and not as
+/// near as the crossings a member stands the edge for: the box's count then
+/// turns before a corner that a member's comes to.
+#[test]
+fn a_ray_by_a_thin_plates_corner_over_a_box_is_every_members() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let eps = band.zero();
+    let level: Turn = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    let mut rng = fuzz::start("on demand, a thin plate's corners");
+    let mut t = Tally::default();
+    for _ in 0..fuzz::scaled(25) {
+        let (middles, half) = thin_plate(&mut rng, eps);
+        boxes(middles, half, |stations| {
+            let body = ell(stations, level, tol);
+            let members: Vec<_> = (0..5)
+                .map(|_| ell(member(&mut rng, middles, half), level, tol))
+                .collect();
+            for _ in 0..40 {
+                let [at, d] = past_a_corner(&mut rng, middles, eps);
+                read_members(&mut t, &body, &members, ((at, d, -8.0), false), band);
+            }
+        });
+    }
+    println!("{t:?}");
+    assert!(t.beside[0] >= 150, "{t:?} {}", fuzz::replay());
+    assert_eq!(
+        (t.otherwise, t.refused),
+        ([0; 2], [0; 2]),
+        "{t:?} {}",
+        fuzz::replay()
+    );
+}
+
+/// **The whole walk by a corner of a thin plate, over a box, is every
+/// member's**, the plate turned so that the schedule's first ray passes the
+/// corner. A member whose first ray is set aside may still answer by a later
+/// one, so this is weaker than the row above, and it is what a leaf claims.
+/// A member leaves its box's record too: the walk's holds one side, and
+/// nothing of a ray.
+#[test]
+fn a_point_by_a_thin_plate_over_a_box_is_every_members() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let eps = band.zero();
+    let mut rng = fuzz::start("on demand, points by a thin plate");
+    let (mut clean, mut refuse, mut other, mut parted) = (0, 0, 0, 0);
+    let mut shown = Vec::new();
+    for _ in 0..fuzz::scaled(60) {
+        let (middles, half) = thin_plate(&mut rng, eps);
+        let [at, d] = past_a_corner(&mut rng, middles, eps);
+        // `d` goes to the schedule's first direction, `x`.
+        let k = Vec3::new(d[0], d[1], d[2]);
+        let u = k.cross(Vec3::new(0.0, 0.0, 1.0)).normalize();
+        let w = k.cross(u);
+        let turn: Turn = [[k.x, k.y, k.z], [u.x, u.y, u.z], [w.x, w.y, w.z]];
+        let at = turned(turn, at);
+        let q = [at[0] - [1e-3, 0.3, 2.5][rng.below(3)], at[1], at[2]];
+        boxes(middles, half, |stations| {
+            let (side, log) = asked(&ell(stations, turn, tol), q, band);
+            if side.is_err() || !log.escalations.is_empty() {
+                return;
+            }
+            clean += 1;
+            for _ in 0..5 {
+                let one = ell(member(&mut rng, middles, half), turn, tol);
+                let (own, own_log) = asked(&one, q, band);
+                parted += usize::from(own == side && own_log.verdicts != log.verdicts);
+                refuse += usize::from(own.is_err());
+                other += usize::from(own.is_ok() && own != side);
+                if own != side && shown.len() < 4 {
+                    shown.push(format!("{side:?}, a member {own:?}, {middles:?} {half:?}"));
+                }
+            }
+        });
+    }
+    println!("{clean} clean, {refuse} refuse, {other} otherwise, {parted} parted {shown:?}");
+    assert!(clean >= 10, "{clean} clean {}", fuzz::replay());
+    assert_eq!(
+        (refuse, other, parted),
+        (0, 0, 0),
+        "{shown:?} {}",
+        fuzz::replay()
+    );
 }
