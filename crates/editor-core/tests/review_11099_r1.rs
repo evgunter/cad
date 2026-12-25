@@ -818,3 +818,136 @@ fn r1_the_findings_of_a_seat_on_a_rounded_plate() {
         }
     }
 }
+
+// ---- the re-read: the deleted guard ----
+
+/// Each pair of faces of `cells` (by its owner) that lies on one plane today,
+/// asked of the door: every one it proves is one plane at other numbers too.
+/// `cells` gives the cell a row names and the face to look at for it.
+fn no_false_proof(doc: &ProfileDoc, cells: &[(u8, NamedCell, (RecipeNodeId, editor_core::StableName))]) -> [usize; 2] {
+    let see = |doc: &ProfileDoc| {
+        let ev = fixture::run(doc, &EvalOptions::default());
+        assert_eq!(crate::corpus::failures(&ev), Vec::<String>::new());
+        cells.iter().map(|(_, _, (n, f))| desc(&ev, &placed(&ev, *n).unwrap(), *n, f).unwrap()).collect::<Vec<_>>()
+    };
+    let here = see(doc);
+    let there: Vec<_> = (1..=3u64).map(|k| see(&moved(doc.clone(), k * 977, 0.05))).collect();
+    let mut n = [0; 2];
+    for i in 0..cells.len() {
+        for j in i + 1..cells.len() {
+            if cells[i].0 == cells[j].0 { continue }
+            let Some(relation) = lie(&here[i], &here[j]) else { continue };
+            let NamedCell::Entity { input, .. } = &cells[i].1 else { unreachable!() };
+            let row = editor_core::NamedCoincidence {
+                cells: vec![cells[i].1.clone(), cells[j].1.clone()],
+                relation,
+                site: topo::DecisionSite::CensusAtRest,
+                margin: geom_core::MarginDiag::value(0.0),
+                discharge: topo::Discharge::of(geom_core::MarginDiag::value(0.0)),
+                origin: editor_core::coincide::RowOrigin::Node,
+            };
+            let at = doc.pick(*input).map_or(*input, |_| *input);
+            let node = doc.operation_of(at).unwrap();
+            let said = proof_words(&proof(doc, node, &row));
+            let left = said.starts_with("unproven");
+            n[usize::from(left)] += 1;
+            let holds = there.iter().all(|t| lie(&t[i], &t[j]) == Some(relation));
+            eprintln!("  {}-{} {relation:?} {said} elsewhere: {holds}", cells[i].0, cells[j].0);
+            assert!(left || holds, "a false proof: {:?}", row.cells);
+        }
+    }
+    n
+}
+
+/// **Pieces**: two copies of one gathered pair, each mated by a flag of one
+/// or the other part of it, the parts level by a typed nothing. Every pair of
+/// cells, read in the whole copies and in their pieces.
+#[test]
+fn r1_no_piece_is_proven_by_a_number() {
+    for flags in [[0, 0], [0, 1], [1, 1]] {
+        let (doc, base) = bx(empty("r1_pieces"), [9.0, 4.0, 1.0]);
+        let (doc, near) = bx(doc, [1.0, 1.5, 0.5]);
+        let (doc, far) = fixture::copy_of(doc, near, vec![(Coord::slide(TargetAxis::X), len(2.0)), (Coord::slide(TargetAxis::Y), len(0.0)), (Coord::slide(TargetAxis::Z), len(0.0))]);
+        let members = editor_core::Bodies::spelled(vec![Operand::output(near, 0).into(), Operand::output(far, 0).into()]);
+        let (doc, both) = fixture::insert(doc, Node::Assemble { members });
+        let (cb, cn) = (Cells::of(&doc, base), Cells::of(&doc, near));
+        let parts = [near, far];
+        let vars = parts.map(|p| doc.output(p, 0).unwrap());
+        let whole = |part: usize, name: &editor_core::StableName| editor_core::StableName {
+            kind: name.kind,
+            node: both,
+            path: vec![editor_core::RoleSeg::From { read: vars[part], of: name.clone().into() }],
+        };
+        let (mut doc, s) = copy_of(doc, base);
+        let to = flag(s, &cb.face([0.0, 0.0, 1.0], UP), &cb.edge([0.0, 0.0, 1.0], ALONG));
+        let mut cells = Vec::new();
+        for (who, part) in flags.into_iter().enumerate() {
+            let (d, c) = copy_of(doc, both);
+            let on = flag(both, &whole(part, &cn.face([0.0; 3], DOWN)), &whole(part, &cn.edge([0.0; 3], ALONG)));
+            doc = fixture::mated(d, c, fixture::mate(on, fixture::flip(to.clone())), &[(Coord::Slide(None), len(who as f64 * 4.0))]).0;
+            for (k, p) in parts.into_iter().enumerate() {
+                let pick = Operand::pick(Operand::Node(c), vec![vars[k]]);
+                let (d, _) = fixture::insert(doc, fixture::stood(editor_core::BodyRead::plain(pick)));
+                doc = d;
+                let var = *doc.vars().keys().find(|v| doc.pick_path(**v).is_some_and(|(copy, path)| Some(copy) == doc.output(c, 0) && path == [vars[k]])).expect("the pick");
+                for (at, n) in [([0.0; 3], [0.0, -1.0, 0.0]), ([0.0, 1.5, 0.0], [0.0, 1.0, 0.0])] {
+                    let name = cn.face(at, n);
+                    let _ = p;
+                    let seen = (c, whole(k, &name));
+                    cells.push((who as u8, NamedCell::Entity { input: var, name }, seen.clone()));
+                    cells.push((who as u8, NamedCell::Entity { input: doc.output(c, 0).unwrap(), name: seen.1.clone() }, seen));
+                }
+            }
+        }
+        eprintln!("flags {flags:?}: proven, left {:?}", no_false_proof(&doc, &cells));
+    }
+}
+
+/// **Members**: two copies, each of a member of one row, each mated by the
+/// flag of a member, its own or the other, the row level by a typed step of
+/// nothing.
+#[test]
+fn r1_no_member_is_proven_by_a_number() {
+    for [a, b] in [[0i64, 1], [1, 1], [1, 0]] {
+        let (doc, base) = bx(empty("r1_members"), [9.0, 4.0, 1.0]);
+        let (doc, raw) = bx(doc, [1.0, 1.5, 0.5]);
+        let (cb, cr) = (Cells::of(&doc, base), Cells::of(&doc, raw));
+        let (doc, k) = fixture::index(doc, "row", 2);
+        let step = |by: f64| Formula::mul(fixture::scalar_of(k), len(by)).unwrap();
+        let (doc, row) = fixture::family_of(doc, raw, vec![(Coord::slide(TargetAxis::X), step(2.0)), (Coord::slide(TargetAxis::Y), step(0.0))]);
+        let (mut doc, s) = copy_of(doc, base);
+        let to = flag(s, &cb.face([0.0, 0.0, 1.0], UP), &cb.edge([0.0, 0.0, 1.0], ALONG));
+        let mut copies = Vec::new();
+        for (who, by) in [(0i64, a), (1, b)] {
+            let read = |name: &editor_core::StableName| Operand::select(editor_core::BodyRead::indexed(row, vec![Formula::count(by)]), vec![name.clone()]);
+            let on = crate::flag_and_pivot_mates::pose(editor_core::pose::PoseDef::Flag { face: read(&cr.face([0.0; 3], DOWN)), edge: read(&cr.edge([0.0; 3], ALONG)) });
+            let (d, c) = fixture::member(doc, row, who);
+            doc = fixture::mated(d, c, fixture::mate(on, fixture::flip(to.clone())), &[(Coord::Slide(None), len(who as f64 * 4.0))]).0;
+            copies.push(c);
+        }
+        copies.push(s);
+        let ev = fixture::run(&doc, &EvalOptions::default());
+        let mut cells = Vec::new();
+        for (who, &c) in copies.iter().enumerate() {
+            for name in editor_core::all_faces(&ev, c) {
+                cells.push((who as u8, NamedCell::Entity { input: doc.output(c, 0).unwrap(), name: name.clone() }, (c, name)));
+            }
+        }
+        eprintln!("members by {a} and {b}: proven, left {:?}", no_false_proof(&doc, &cells));
+    }
+}
+
+/// The two cones of one revolve, both keyed by its `axis` output: whether
+/// their own axes run one way, as a pivot read off each says.
+#[test]
+fn r1_two_cones_of_one_revolve() {
+    let to = |x: f64, y: f64| editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([len(x), len(y)]));
+    let steps = vec![editor_core::ProgramStep::At([len(0.0), len(0.0)]), to(1.0, 1.0), to(0.0, 2.0), editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Start)];
+    let program = ProfileProgram { loops: vec![LoopProgram::Chain(steps)], ids: Vec::new(), on: None };
+    let (doc, profile) = fixture::insert(empty("r1_cones"), Node::Profile(program));
+    let (doc, top) = fixture::insert(doc, fixture::revolve_about(profile, (0.0, 0.0), fixture::along_y(), Formula::turn_over(1).unwrap()));
+    let ev = fixture::run(&doc, &EvalOptions::default());
+    for f in editor_core::all_faces(&ev, top) {
+        eprintln!("{:?} axis {:?}", f.path, editor_core::face_frame(&ev, top, &f).map(|p| p.axis));
+    }
+}

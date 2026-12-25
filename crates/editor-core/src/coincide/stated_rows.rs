@@ -599,8 +599,8 @@ const SEEDS: core::ops::Range<u64> = 57..61;
 #[test]
 fn every_statement_holds_at_any_numbers() {
     let mut met = Met::default();
-    for seed in SEEDS {
-        println!("seed {seed}");
+    let n = |k: &str, d: u64| std::env::var(k).ok().and_then(|s| s.parse().ok()).unwrap_or(d);
+    for seed in n("SR_FROM", SEEDS.start)..n("SR_TO", SEEDS.end) {
         look(seed, &mut met);
     }
     println!(
