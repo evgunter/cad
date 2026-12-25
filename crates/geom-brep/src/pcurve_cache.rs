@@ -9488,10 +9488,7 @@ pub(crate) trait HeldEnds: Copy {
 }
 
 #[cfg(test)]
-impl<T: Real> HeldEnds for Held<T>
-where
-    T::Value: CertifiedEnclosure,
-{
+impl<T: CertifiedEnclosure> HeldEnds for Held<T> {
     fn lo(self) -> f64 {
         self.ends().map_or(f64::NAN, geom_core::Ends::lo)
     }

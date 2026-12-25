@@ -93,7 +93,7 @@ fn a_between_samples_net_corruption_is_refused_at_the_envelope() {
     assert!(
         matches!(
             err,
-            PcurveCertifyError::Escalated {
+            PcurveCertifyError::ResidualExceeded {
                 check: PcurveCheck::EnvelopeTerm(EnvelopeTerm::Fidelity),
                 ..
             }

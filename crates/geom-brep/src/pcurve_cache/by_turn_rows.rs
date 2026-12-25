@@ -1092,7 +1092,12 @@ fn a_term_reads_how_far_its_carrier_stands_off_the_chart() {
 /// the pair is measured.
 #[test]
 fn a_floor_below_zero_is_open_for_every_carrier_kind() {
-    fn rows<T: geom_core::Certifies + geom_core::CertifiedBounds>(at: fn(f64) -> T) {
+    // bounds: certify-half — 2026-12-03 (PR 8100), the certify half: a test row's generic caller of
+    // projected_envelope with the fitted lane in hand; it reads no bracket
+    fn rows<T: geom_core::Certifies + geom_core::CertifiedEnclosure>(
+        at: fn(f64) -> T,
+        lane: crate::FittedLane<T>,
+    ) {
         let band = Band::new(1e-3, 1e-2).unwrap();
         let tilt = 0.4_f64;
         let circle = |up: f64| {
@@ -1135,7 +1140,7 @@ fn a_floor_below_zero_is_open_for_every_carrier_kind() {
                 &lift(&carrier),
                 &s,
                 band,
-                Some(crate::FittedLane::certified()),
+                Some(lane),
                 Parts::ByTurn,
             )
             .map(|_| ());
@@ -1150,8 +1155,11 @@ fn a_floor_below_zero_is_open_for_every_carrier_kind() {
             );
         }
     }
-    rows::<f64>(|x| x);
-    rows::<geom_core::Interval>(geom_core::Interval::from_f64);
+    rows::<f64>(|x| x, crate::FittedLane::certified());
+    rows(
+        geom_core::Interval::from_f64,
+        crate::FittedLane::certified(),
+    );
 }
 
 /// How a pair is moved by a parameter over its box ([`moved_pair`]).
