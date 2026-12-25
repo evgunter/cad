@@ -3668,47 +3668,14 @@ mod tests {
             MustCarryVerdict::Transverse.description::<f64>(pair, witness),
             Err(MustCarryRefusal::Refuted)
         ));
-        let stations = MixedStations::Class {
-            transverse: 3,
-            smooth: 4,
+        let stations = MixedStations::Sign {
+            convex: 3,
+            concave: 4,
         };
         assert!(matches!(
             MustCarryVerdict::Mixed(stations).description::<f64>(pair, witness),
             Err(MustCarryRefusal::Mixed(s)) if s == stations
         ));
-    }
-
-    /// **The class bracket over a station row**, as an enumeration: a
-    /// row of one class reads none, and a row that changes names the
-    /// first neighbouring pair that disagrees, as schedule samples, each
-    /// in its role whichever way the row turns.
-    #[test]
-    fn mixed_stations_name_the_first_disagreeing_neighbours() {
-        let (t, s) = (true, false);
-        let mixed = |transverse, smooth| Some(MixedStations::Class { transverse, smooth });
-        let rows: [(&[bool], Option<MixedStations>); 6] = [
-            (&[s, s, s, s], None),
-            (&[t, t, t, t], None),
-            (&[t, s, s, s], mixed(1, 2)),
-            (&[s, s, s, t], mixed(4, 3)),
-            (&[s, t, s, t], mixed(2, 1)),
-            (&[t, t, s, t], mixed(2, 3)),
-        ];
-        for (row, want) in rows {
-            let reads: Vec<_> = (1_u32..).zip(row.iter().copied()).collect();
-            assert_eq!(MixedStations::class(&reads), want, "{row:?}");
-        }
-        let text = MixedStations::Class {
-            transverse: 2,
-            smooth: 3,
-        }
-        .to_string();
-        assert!(
-            text.contains("sample 2")
-                && text.contains("sample 3")
-                && text.ends_with("too near to classify"),
-            "a mixed reading names both stations, and leaves the recourse to its decision: {text}"
-        );
     }
 
     /// **The shared chain answers each verdict with the caller's own

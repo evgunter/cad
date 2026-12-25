@@ -1021,18 +1021,23 @@ fn dipping_at(ys: f64, c: f64, delta: f64) -> (Pair, Curve3<f64>, [Pcurve<f64>; 
     (Pair::of(pair.wall(0).clone(), upright), line, images)
 }
 
-/// **A crossing whose least bound lies in the band escalates; it is not a
-/// definite zero.** The walls dip to an angle of about `3 ε` at
-/// `y* = 0.19`, between the transversality samples, where every sample
-/// reads them clear of the band. The reader's pieces there read the sine
-/// neither clear of the band nor inside its zero, with no sign change:
-/// that tells no tangency from a crossing too shallow to read, so it
-/// escalates.
+/// **A crossing that dips into the band, or to a touch, is a crossing**
+/// (C7): the walls dip to an angle of about `3 ε`, or `0.3 ε`, at
+/// `y* = 0.19`, between the transversality samples, and nowhere lean to the
+/// other side by more than ε. A dip that leans `3 ε` past level is undecided
+/// over the row, and one of `30 ε` turns it.
 #[test]
-fn a_crossing_bounded_in_the_band_with_no_turn_escalates() {
+fn a_crossing_that_dips_into_the_band_is_one() {
     let e = eps();
-    let (pair, line, images) = dipping_at(0.19, 2e6 * e, 3.0 * e);
-    let got = pair.certify(shared(&pair, images), &line, (0.0, 1.0));
+    let certify = |delta: f64| {
+        let (pair, line, images) = dipping_at(0.19, 2e6 * e, delta * e);
+        pair.certify(shared(&pair, images), &line, (0.0, 1.0))
+    };
+    for delta in [3.0, 0.3, 0.0, -0.3] {
+        let got = certify(delta);
+        assert!(got.is_ok(), "a dip to {delta} ε: {got:?}");
+    }
+    let got = certify(-3.0);
     assert!(
         matches!(
             got,
@@ -1042,28 +1047,12 @@ fn a_crossing_bounded_in_the_band_with_no_turn_escalates() {
                 ..
             })
         ),
-        "a dip into the band between samples escalates at no sample: {got:?}"
+        "a dip leaning 3 ε between samples escalates at no sample: {got:?}"
     );
-}
-
-/// **A crossing that dips inside the band's zero touches there.** The
-/// same walls dipping to about `0.3 ε`: the reader's piece at the dip
-/// reads the sine within the band's zero, a touch, beside pieces that
-/// cross, so the contact turns inside the row and it refuses, at no
-/// sample.
-#[test]
-fn a_crossing_that_dips_inside_the_bands_zero_turns() {
-    let e = eps();
-    let (pair, line, images) = dipping_at(0.19, 2e6 * e, 0.3 * e);
-    let got = pair.certify(shared(&pair, images), &line, (0.0, 1.0));
+    let got = certify(-30.0);
     assert!(
-        matches!(
-            got,
-            Err(CertifyError::ContactTurns {
-                turn: geom_brep::MixedStations::Turn { sign: false, .. }
-            })
-        ),
-        "a touch inside a crossing row turns: {got:?}"
+        matches!(got, Err(CertifyError::ContactTurns { .. })),
+        "a dip leaning 30 ε turns the row: {got:?}"
     );
 }
 

@@ -198,8 +198,15 @@ fn read_stated<T: Decide + Debug>(pair: [&Rim; 2], ends: (T, T), r: T) -> (Strin
             .unwrap()
             .unwrap()
     });
-    let got = net_pieces(&edge, &rows[0], Partner::Row(&rows[1]), span, band())
-        .and_then(|cover| decide_cover(cover, arms, None, band()));
+    let got = net_pieces(
+        &edge,
+        &rows[0],
+        Partner::Row(&rows[1]),
+        span,
+        Asked::Contact,
+        band(),
+    )
+    .and_then(|cover| decide_cover(cover, arms, None, band()));
     said(got, &bracket.finish())
 }
 
@@ -716,7 +723,15 @@ fn a_map_that_turns_back_reads_no_class() {
         let rows = [stated_row(&wall, ends, 1.0), stated_row(&later, ends, 1.0)];
         let carrier = unit(1.0);
         let edge = EdgeSpans::of(&carrier, ends).unwrap();
-        let pieces = net_pieces(&edge, &rows[0], Partner::Row(&rows[1]), ends, band()).unwrap();
+        let pieces = net_pieces(
+            &edge,
+            &rows[0],
+            Partner::Row(&rows[1]),
+            ends,
+            Asked::Contact,
+            band(),
+        )
+        .unwrap();
         let pairings: Vec<_> = pieces.iter().filter(|p| p.open.is_some()).collect();
         assert!(!pairings.is_empty(), "the joints' order is open");
         let read = pairings
@@ -742,7 +757,14 @@ fn a_short_arcs_run_is_its_length() {
     let carrier = unit(r);
     let edge = EdgeSpans::of(&carrier, (0.0, angle)).unwrap();
     let [one, other] = walls.map(|wall| stated_row(&wall, (0.0, angle), r));
-    let got = net_pieces(&edge, &one, Partner::Row(&other), (0.0, angle), band())
-        .and_then(|cover| decide_cover(cover, unit_arms(), None, band()));
+    let got = net_pieces(
+        &edge,
+        &one,
+        Partner::Row(&other),
+        (0.0, angle),
+        Asked::Contact,
+        band(),
+    )
+    .and_then(|cover| decide_cover(cover, unit_arms(), None, band()));
     assert!(matches!(got, Ok(Contact::Crossing(_))), "{got:?}");
 }
