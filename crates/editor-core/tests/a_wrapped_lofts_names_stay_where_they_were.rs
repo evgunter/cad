@@ -30,7 +30,7 @@ fn profile(doc: ProfileDoc, loops: Loops) -> (ProfileDoc, RecipeNodeId) {
     )
 }
 
-fn stacked(doc: ProfileDoc, of: &[RecipeNodeId], v_degree: u32) -> (ProfileDoc, RecipeNodeId) {
+fn stacked(doc: ProfileDoc, of: &[RecipeNodeId], v_degree: i64) -> (ProfileDoc, RecipeNodeId) {
     let then = of[1..]
         .iter()
         .enumerate()
@@ -231,4 +231,81 @@ fn holes_that_change_places_at_v_degree_two() {
         ev.node_error(loft).is_some(),
         "two holes run through each other and the loft builds"
     );
+}
+
+/// **A square, a square and a circle evaluates from a document**: a
+/// bottle's body and its shoulder, both ways up. Two struts are one edge
+/// between the squares and part on the way to the circle.
+#[test]
+fn a_bottles_shoulder_evaluates_from_a_document() {
+    for upside_down in [false, true] {
+        let (doc, a) = profile(empty("wrap-bottle"), vec![turned(9.0, 0.0)]);
+        let (doc, b) = profile(doc, vec![turned(8.0, 0.0)]);
+        let round = LoopProgram::circle(0.0, 0.0, 2.0).unwrap();
+        let (doc, c) = profile(doc, vec![round]);
+        let mut of = [a, b, c];
+        if upside_down {
+            of.reverse();
+        }
+        let (doc, loft) = stacked(doc, &of, 1);
+        assert!(whole(&doc, loft).is_some(), "upside down: {upside_down}");
+    }
+}
+
+/// **The same of an author's own struts**, at vertices alone: a square, a
+/// square and a pentagon, whose first side runs down to one corner.
+#[test]
+fn listed_struts_that_are_one_edge_in_a_slab_evaluate_from_a_document() {
+    use editor_core::{DrawnPiece, LoftStrut, LoftStrutEnd, PieceRole};
+    let ring = |n: u32, r: f64| LoopProgram::circle_split(0.0, 0.0, r, n, 0.02).unwrap();
+    for upside_down in [false, true] {
+        let (doc, a) = profile(empty("wrap-listed"), vec![ring(4, 3.0)]);
+        let (doc, b) = profile(doc, vec![ring(4, 3.0)]);
+        let (doc, c) = profile(doc, vec![ring(5, 2.0)]);
+        let mut of = vec![
+            (a, [0, 1, 2, 2, 3]),
+            (b, [0, 1, 2, 2, 3]),
+            (c, [0, 1, 2, 3, 4]),
+        ];
+        if upside_down {
+            of.reverse();
+        }
+        let struts = (0..5)
+            .map(|k| LoftStrut {
+                id: None,
+                ends: of
+                    .iter()
+                    .map(|(p, at)| LoftStrutEnd::Vertex {
+                        piece: DrawnPiece {
+                            step: ids(&doc, *p)[0][0].unwrap(),
+                            role: PieceRole::Piece(at[k]),
+                            member: Vec::new(),
+                        },
+                    })
+                    .collect(),
+            })
+            .collect();
+        let (doc, loft) = insert(
+            doc,
+            Node::Loft {
+                first: of[0].0.into(),
+                first_id: None,
+                then: of[1..]
+                    .iter()
+                    .enumerate()
+                    .map(|(i, (p, _))| LoftSection {
+                        id: None,
+                        profile: (*p).into(),
+                        station: vec![StationMove::Slide {
+                            along: Axis3::Z,
+                            by: len(5.0 * (i as f64 + 1.0)),
+                        }],
+                    })
+                    .collect(),
+                matching: LoftMatch::Struts(struts),
+                v_degree: Formula::count(1),
+            },
+        );
+        assert!(whole(&doc, loft).is_some(), "upside down: {upside_down}");
+    }
 }
