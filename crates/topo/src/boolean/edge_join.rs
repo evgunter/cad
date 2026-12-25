@@ -2564,7 +2564,7 @@ mod carry {
         let net = geom::NurbsCurve3::new(kv, net, vec![1.0; 4]).unwrap();
         let kept = StatedCurve::new(Curve3::Nurbs(Arc::new(net)));
         assert_eq!(kept.ders1(0.0).1.norm(), 0.0, "no speed at the vertex");
-        assert!(kept.eval(1.0).distance(kept.eval(0.0)) == 0.0);
+        assert!(kept.eval(1.0).equals_exactly(kept.eval(0.0)), "a loop back");
         assert!(kept.eval(0.66).distance(kept.eval(0.0)) > 0.6, "a loop");
         let gone = (1.0, 0.5);
         assert_eq!(asked(&kept, 0.0, false, &kept.clone(), gone), Ok(None));
