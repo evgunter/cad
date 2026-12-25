@@ -122,6 +122,12 @@ fn digest(rows: &[(&'static str, editor_core::Resolution)]) -> u64 {
 /// id minted at or after it. Every row keeps its shape: a spelling
 /// change.
 ///
+/// **Re-pinned for a cut that passes on its body's names** (N1): the
+/// ambiguous row's fragment borders a wall of the plate, which the cut
+/// spelled `From { read, of }` and now spells as the plate does. No other
+/// row holds a name of a cut, and every row keeps its shape: a spelling
+/// change.
+///
 /// **Re-pinned for a Boolean's searches naming what stands** (a pair read
 /// clear leaves nothing on a node's record): the flip-vanish row's union
 /// parts at the edge that meets a face in one run alone

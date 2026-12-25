@@ -101,7 +101,7 @@ pub mod stopped_foot;
 /// The seal of the lane traits (`NurbsLaneOf`, `SplineFootOf`,
 /// `FittedLaneOf`, `OffsetFitLaneOf`, `SsiLaneOf`): each is implemented
 /// by its lane and by [`geom_core::NoLane`], and by nothing else; and
-/// of the per-scalar trait ([`ScalarLanes`]), implemented by the
+/// of the per-scalar trait ([`ValueLanes`]), implemented by the
 /// kernel's scalars and by nothing else.
 mod lane_seal {
     pub trait Sealed {}
@@ -164,6 +164,7 @@ pub(crate) mod shape_operator;
 pub mod shared_run;
 pub mod span_height;
 pub mod ssi;
+pub mod stated_curve;
 pub mod tangent;
 pub mod variety;
 pub mod within_band;
@@ -257,10 +258,10 @@ pub use extent::{
     AnchorPlace, BoundaryStations, Bounded, EdgeLocus, EdgeReach, ExtentBall, Forgets, LeverBounds,
     LeverSide, NearRun, PlacedReach, Reach, RunEdge, RunFrom, RunPart, SideLength, SpanGap,
     SpanPiece, Spread, anchored_at, centre_line, cover_diameter, decide_at_lever,
-    decide_at_lever_off, decide_at_levers, edge_coordinate_along_below, edge_extent_inf,
-    edge_extent_sup, edge_reach_bounds, edges_extent_inf, oval_clearance, points_diameter,
-    points_lever_from, settle_at_bounds, settle_at_sides, span_gap_from_below, span_pieced,
-    span_pieces, span_reach_bounds, surface_anchored_at,
+    decide_at_lever_off, edge_coordinate_along_below, edge_extent_inf, edge_extent_sup,
+    edge_reach_bounds, edges_extent_inf, oval_clearance, points_diameter, points_lever_from,
+    settle_at_bounds, settle_at_sides, span_gap_from_below, span_pieced, span_pieces,
+    span_reach_bounds, surface_anchored_at,
 };
 pub use face_sense::FaceSense;
 pub use fitted_lane::{FITTED_DOOR_HOLDERS, FittedLane, FittedLaneOf};
@@ -366,6 +367,7 @@ pub use pcurve_cache::{
     incidence_ended_unwitnessed, iso_arc_skew, iso_arc_spans, minted_refusal, read_edge_incidence,
     read_edge_incidence_held, read_incidence, read_point_incidence, read_point_incidence_held,
     reads_singular_ends, ruling_miss, span_piece, spline_net_closes, spline_net_opens,
+    stretch_ends,
 };
 pub use pcurve_cache::{
     ChartClass, ChartClosure, ChartIncidence, ClosedBoundRead, EnvelopeRead, FocalSectionRead,
@@ -417,6 +419,7 @@ pub use ssi::{BoundaryRead, MarchRead, PairTangency, PartnerZeroRead, SectionLim
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 pub use ssi::{charted_nurbs_mints, implicit_pair_marches};
+pub use stated_curve::{Restated, StatedCurve};
 pub use tangent::TangentRead;
 pub use tangent::{
     SampledSeparation, TangentJet, TangentSpanBounds, curve_touch_kappa, tangent_certificate_lane,
@@ -424,5 +427,5 @@ pub use tangent::{
 };
 pub use within_band::WithinBandRead;
 pub use within_band::{
-    BandReading, BandRefusal, Reader, ScalarLanes, distance_within, edge_operand,
+    BandReading, BandRefusal, Reader, ScalarLanes, ValueLanes, distance_within, edge_operand,
 };

@@ -51,3 +51,7 @@ when it builds five again.
 
 Bisected locally (GREEN, lane B), first-parent merges from `f66c6a7e28` to
 `7f0c81b154`.
+
+**2026-12-25 (BOXFINISH):** it builds on main `77cf03df235` at 1e-6: the row runs green under its pin, which
+fails it for that (`near_tangent_pierce_poses::the_edge_and_twin_witnesses_build`, "and it passed"). Which merge
+brought it back was not looked for. The pin can come out.

@@ -92,7 +92,7 @@ fn read<T: crate::props::AtRestPolicy>(
             aligned_area(body, &geo, read, fa, fb, band).is_err()
         })
         .collect();
-    let found = planar_face_pairs(body, &geo, band, Some(lane), cands);
+    let found = planar_face_pairs(body, &geo, band, Some(lane), &cands.whole());
     Read {
         undecided,
         found,
@@ -418,7 +418,7 @@ fn a_brick_clear_by_more_than_the_band_reads_no_overlap_at_every_gap() {
                 // Read, not merely unnamed: the arm records no unread area.
                 let geo = snapshot(&body);
                 let cands = Candidates::build(&body, &geo, band, CensusStrategy::Realized, None);
-                let found = planar_face_pairs(&body, &geo, band, lane, &cands);
+                let found = planar_face_pairs(&body, &geo, band, lane, &cands.whole());
                 assert!(
                     !found
                         .unread

@@ -346,12 +346,18 @@ class ValidationFinding:
     reading one never raises `AttributeError`:
 
     - `subject_kind` — what a census refusal is ABOUT: `"entity"` (one
-      carrier outside the certifiable inventory) or `"face_pair"` (a
-      candidate contact). Two different repairs: simplify or certify
-      the carrier, versus move the geometry so the two faces separate.
-    - `entity_kind` — that entity's kind (`"face"`, `"edge"`,
-      `"vertex"`, `"loop"`, `"half_edge"`, `"shell"`, `"solid"`);
-      `None` for a `"face_pair"`, whose two sides are faces.
+      carrier outside the certifiable inventory), `"cell_of_pair"` (one
+      carrier again, read to decide a pair) or `"face_pair"` (a
+      candidate contact). The repair is to simplify or certify the
+      carrier, or to move the geometry so the pair separates.
+    - `entity_kind` — the kind of the entity that did not read (`"face"`,
+      `"edge"`, `"vertex"`, `"loop"`, `"half_edge"`, `"shell"`,
+      `"solid"`); `None` for a `"face_pair"`.
+    - `pair_kinds` — the kinds of the two cells of the pair the census
+      was deciding, on each arm that names one it could not decide
+      (`"census_escalated"`, `"census_undecidable"`, and the
+      `"cell_of_pair"` and `"face_pair"` subjects). The two are
+      unordered.
     - `contact_kind` — which coincidence the tier-3′ census found
       (`"vertex_on_face"`, `"edge_edge_cross"`, `"edge_face_pierce"`,
       …). The branch that matters: an `edge_face_pierce` is
@@ -391,6 +397,8 @@ class ValidationFinding:
     def subject_kind(self) -> Optional[str]: ...
     @property
     def entity_kind(self) -> Optional[str]: ...
+    @property
+    def pair_kinds(self) -> Optional[tuple[str, str]]: ...
     @property
     def contact_kind(self) -> Optional[str]: ...
     @property
@@ -1628,10 +1636,6 @@ _Pt: TypeAlias = tuple[Length, Length]
 # incoming-side set (a fused verb's incoming ends at its own anchor, so
 # `Start` is not one of them).
 _PointLeg: TypeAlias = Bulge[_Pt] | Via[_Pt] | Center[_Pt]
-# A DIRECTED-POINT tip's fused-incoming set: the self-aiming trio
-# plus `Radius` — arc extension (carrier derived from the tip's own
-# position and tangent; the incoming side's anchor is the tip).
-_LegEndIncoming: TypeAlias = Bulge[_Pt] | Via[_Pt] | Center[_Pt] | Radius
 _BulgeClose: TypeAlias = Bulge[StartToken] | Bulge[ArrivesTangentToken]
 _PointClose: TypeAlias = (
     _BulgeClose
@@ -1847,19 +1851,6 @@ class PathDirectedPoint:
     def tangent(self) -> PathDirected: ...
     def cusp(self) -> PathDirected: ...
     def turn(self, delta: Angle) -> PathDirected: ...
-    def fillet(self, radius: Length) -> PathOpen: ...
-    @overload
-    def fillet_arc(self, radius: Length, spec: Center[_Pt]) -> PathDirectedPoint: ...
-    @overload
-    def fillet_arc(self, radius: Length, spec: _ArrivalClose) -> ClosedLoop: ...
-    @overload
-    def fillet_arc(self, radius: Length, spec: Radius) -> PathRadiusArrival: ...
-    @overload
-    def fillet_arc(self, radius: Length, spec: Via[_Pt]) -> PathViaArrival: ...
-    @overload
-    def fillet_arc(
-        self, radius: Length, spec: Via[StartToken]
-    ) -> PathViaArrivalStart: ...
     @overload
     def line_to(self, target: tuple[Length, Length]) -> PathDirectedPoint: ...
     @overload
@@ -1880,26 +1871,26 @@ class PathDirectedPoint:
     def arc_onto(self, target: StartToken) -> PathArcOntoStart: ...
     @overload
     def arc_onto(self, target: ArrivesTangentToken) -> ClosedLoop: ...
-    def arc_fillet(self, spec: _LegEndIncoming, radius: Length) -> PathOpen: ...
+    def arc_fillet(self, spec: _PointLeg, radius: Length) -> PathOpen: ...
     @overload
     def arc_fillet_arc(
-        self, spec: _LegEndIncoming, radius: Length, spec2: Center[_Pt]
+        self, spec: _PointLeg, radius: Length, spec2: Center[_Pt]
     ) -> PathDirectedPoint: ...
     @overload
     def arc_fillet_arc(
-        self, spec: _LegEndIncoming, radius: Length, spec2: _ArrivalClose
+        self, spec: _PointLeg, radius: Length, spec2: _ArrivalClose
     ) -> ClosedLoop: ...
     @overload
     def arc_fillet_arc(
-        self, spec: _LegEndIncoming, radius: Length, spec2: Radius
+        self, spec: _PointLeg, radius: Length, spec2: Radius
     ) -> PathRadiusArrival: ...
     @overload
     def arc_fillet_arc(
-        self, spec: _LegEndIncoming, radius: Length, spec2: Via[_Pt]
+        self, spec: _PointLeg, radius: Length, spec2: Via[_Pt]
     ) -> PathViaArrival: ...
     @overload
     def arc_fillet_arc(
-        self, spec: _LegEndIncoming, radius: Length, spec2: Via[StartToken]
+        self, spec: _PointLeg, radius: Length, spec2: Via[StartToken]
     ) -> PathViaArrivalStart: ...
     def end(self) -> OpenPath:
         """End the path here, OPEN: the chain as it stands, its last leg
@@ -2069,11 +2060,8 @@ class Chain:
     def line_to(self, target: _ChainTarget) -> Chain:
         """A straight leg to a point `(x, y)` or to `Start`, either of
         which must lie along a director written before it; or, along a
-        director, to a `TraceTarget`."""
-
-    def continue_to(self, target: _ChainTarget) -> Chain:
-        """The straight continuation of the previous piece, to a point,
-        `Start` or a `TraceTarget`."""
+        director, to a `TraceTarget`. `tangent().line_to(target)` runs
+        straight on from the previous piece."""
 
     def arc_about(
         self, centre: tuple[_LengthArg, _LengthArg], winding: ArcSweep, target: _ChainTarget
@@ -2222,14 +2210,27 @@ class IndexedRead:
     takes one; reading a node that is not a family refuses
     `slot_var_kind` at `Doc.insert`, and an index outside the family
     refuses `member_out_of_range` at `evaluate`. The index is a
-    structural slot of the reading node (slot word `index`)."""
+    structural slot of the reading node (slot word `index`).
 
+    Fewer counts than the family has indices name a row of it, `g[i]`
+    of a grid, which a list takes as `g[i].less()`."""
+
+    def less(self, *keys: _CountArg | tuple[_CountArg, ...]) -> SplicedRead:
+        """The row this read names, as one entry of a list, less the
+        members at `keys`, each written as the family's own key:
+        `g[1].less((1, 0))`."""
     def __repr__(self) -> str: ...
 
 class SplicedRead:
     """A family as one entry of a list: `xs.less(k)` is every member of
     the family `xs` but the one at `k`, in index order, each keeping its
-    own index and names. A grid's key is a tuple, `xs.less((i, j))`.
+    own index and names. A grid's key is a tuple, `g.less((i, j))`.
+    A shorter key is a prefix, outermost index first, and names every
+    member under it: `g.less(i)` leaves a whole row out, and
+    `g[i].less()` is one row and no other. Both follow the inner count.
+    A key of one member names no row (`g[i, j].less()` refuses
+    `spliced_member`: write `g[i, j]`), and a row left out of itself lists
+    nothing (`left_out_row`).
     Every list seat takes one, alone or beside other reads:
     `Doc.assemble([bosses.less(3), result])` shows the result in place
     of boss 3, and members a larger count adds join the list. A key
@@ -2301,6 +2302,15 @@ class LoftMatch:
     def in_order() -> LoftMatch:
         """Each vertex to the vertex of the same place in every section's
         loop, in the order drawn."""
+    @staticmethod
+    def wrap() -> LoftMatch:
+        """The points where the sections face the same way: a straight side
+        meets a parallel side or a point, and a corner fans over what faces
+        as it does. It reads no order the sections are drawn in. Every
+        outline is convex and every section parallel to the first, or the
+        loft refuses at `evaluate`. A wall that comes to a corner needs
+        v-degree 1. At v-degree 1 two holes that would meet refuse, and at
+        2 or more nothing checks that holes keep clear."""
     @staticmethod
     def struts(
         struts: Sequence[tuple[Sequence[LoftStrutEnd], StrutId | None]],
@@ -5801,8 +5811,9 @@ class SegTag:
     LoftSeam: Final[SegTag]
     LoftSectionEdge: Final[SegTag]
     LoftSectionVertex: Final[SegTag]
-    PastStrut: Final[SegTag]
     AtStrut: Final[SegTag]
+    Between: Final[SegTag]
+    AtFacing: Final[SegTag]
     SubArc: Final[SegTag]
     SubArcJoint: Final[SegTag]
     Leg: Final[SegTag]
@@ -5845,15 +5856,17 @@ class SegTag:
     Member: Final[SegTag]
     HostFoot: Final[SegTag]
     ConventionalVertex: Final[SegTag]
+    Copy: Final[SegTag]
 
 class OpGroup:
     """The op group a role segment belongs to (`SegPat.group`).
 
-    `Shared` groups `OutputBody` and `From`, an entity carried in
-    through a read: a union's, intersect's or subtract's operand
-    entities, a blend's surviving supports, a shell's outer walls. The
-    tag names the shape, and which op carried it is the minting node's
-    business. `Shell` groups the hollowing verb's cavity twins and rims
+    `Shared` groups `OutputBody`; `From`, an entity carried in through
+    a read (a union's or intersect's operand entities, a subtract's
+    tools'); `ConventionalVertex`; and `Copy`, a placed part's entity.
+    What a subtract, a blend or a shell keeps of its body has the name
+    that it had there. The tag names the shape, and which op carried it
+    is the minting node's business. `Shell` groups the hollowing verb's cavity twins and rims
     (`Inner`, `Rim`, `HoleRim`), and `Repetition` a family's `Member`.
     """
 
@@ -6091,15 +6104,15 @@ def meridian_vertex(end: MeridianEnd, node: NodeId, piece: Piece) -> str:
     vertex (`MeridianEnd.Seam`) on a full one. A vertex."""
 
 def carried(node: NodeId, read: Var, inner: str) -> str:
-    """The name a survivor of `node` takes: the name `inner` it had in
-    the table of `read` — the target read `node` takes its body in
-    through, `Doc.output(target, 0)` — wrapped: the single-operand
-    pass-through a blend's shrunk support or a shell's outer wall wears
-    one op later.
+    """The name an entity takes at `node`, an operation that gathers
+    bodies (a union, an intersection, an assemble, or a cut for its
+    tools): the name `inner` it had in the table of `read`, the read that
+    `node` takes its body in through, wrapped. What a cut, a blend or a
+    shell keeps of the body it changes keeps its name, unwrapped.
 
-    `inner` is a name text like any other, and the kind is its own: a
-    survivor is the same entity carried through one op, so the wrapper
-    renames it without re-kinding it. Text that is not a name at all
+    `inner` is a name text like any other, and the kind is its own: it
+    is the same entity, so the wrapper renames it without re-kinding
+    it. Text that is not a name at all
     raises `ValueError`."""
 
 # --- values -----------------------------------------------------------

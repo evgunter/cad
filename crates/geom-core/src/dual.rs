@@ -872,14 +872,11 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         Self::still(T::from_f64(x))
     }
 
-    /// `T`'s computed value with a ZERO tangent. That is not the
-    /// derivative of whatever computed it, which no dual lane holds once
-    /// a value has left it: a dual consumer reading a tangent through a
-    /// computed value reads zero there. The value channel is `T`'s, so a
-    /// `Dual<Sym<_>>` would still carry its unknown.
-    fn from_computed(x: f64) -> Self {
+    /// `T`'s computed value, and no dual: nothing says how the number
+    /// moves, so there is no tangent to give it.
+    fn from_computed(x: f64) -> Self::Value {
         // from_computed: scalar — Dual's impl forwards to its base scalar's
-        Self::still(T::from_computed(x))
+        T::from_computed(x)
     }
 
     /// `T`'s place with a ZERO tangent: a place is one number for the
@@ -1007,23 +1004,37 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         by: [Self; 3],
         apex: [Self; 3],
         k: [Self; 3],
-        half_angle: Self,
+        slope: Self,
     ) -> crate::ConeFoot<Self> {
-        let plain = crate::real::plain_cone_foot(at, by, apex, k, half_angle);
+        let plain = crate::real::plain_cone_foot(at, by, apex, k, slope);
         let value = |p: [Self; 3]| p.map(|x| x.value);
-        let posed = T::cone_foot(
-            value(at),
-            value(by),
-            value(apex),
-            value(k),
-            half_angle.value,
-        );
+        let posed = T::cone_foot(value(at), value(by), value(apex), value(k), slope.value);
         let read = |value: T, plain: Self| Self { value, ..plain };
         crate::ConeFoot {
             radial: core::array::from_fn(|i| read(posed.radial[i], plain.radial[i])),
             height: read(posed.height, plain.height),
             offset: read(posed.offset, plain.offset),
         }
+    }
+
+    /// `(s, c)` of the value, `T`'s ([`Real::slope_sin_cos`]), with the
+    /// angle's derivatives `c³·k'` and `−s·c²·k'`: products, where the
+    /// plain formulas' chain rule differences two numbers near one on a
+    /// flat cone and keeps no digit of `c³`.
+    fn slope_sin_cos(self) -> (Self, Self) {
+        let (sin, cos) = self.value.slope_sin_cos();
+        let square = cos.powi(2);
+        let (up, down) = (square * cos, T::zero() - sin * square);
+        (
+            Self {
+                value: sin,
+                deriv: self.deriv.map(|k| up * k),
+            },
+            Self {
+                value: cos,
+                deriv: self.deriv.map(|k| down * k),
+            },
+        )
     }
 
     /// The value `T`'s ([`Real::sphere_offset`]); the derivative the
@@ -1495,6 +1506,11 @@ where
     T: Decide + KinkJacobian,
     D: Tangent<T>,
 {
+    /// The value channel's: how far a candidate lies has no tangent.
+    fn reach_over(self) -> crate::solved::Reach {
+        self.value.reach_over()
+    }
+
     fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
         self.value.sign_within(against)
     }
@@ -1572,11 +1588,11 @@ impl<T: Copy, D: Copy> crate::sym::LaneBox for Dual<T, D> {
 /// and this impl does not change that: every C9 certification door is bounded by it
 /// and stays uninstantiable at a dual. What opens is the bracket half —
 /// boxes, pruning, the `f64` margin payloads a typed refusal reports,
-/// and picks among constructions (DL5.1, the crate README's "Reading a
-/// bracket where nothing certifies"). A bracket's `f64` that comes back
-/// as a `T` is the case with a condition on it (DL5.2):
-/// `geom::projection_policy::mid` is where that condition currently
-/// fails, and is issue **#874**.
+/// and picks among constructions (DL5.1, the crate README). A bracket's
+/// `f64` that comes back as a `T` is the case with a condition on it
+/// (DL5.2). `geom::projection_policy::mid` would fail it at a dual (issue
+/// **#874**), and its doors are bounded [`crate::CertifiedBounds`], which
+/// no dual meets.
 /// One `Decide + Bounds` door *grants* without that guard
 /// (`topo::separation`, sound at a dual by delegation); the scope rule in
 /// `real.rs` is the home for that, and its DL5 delegation rule is the

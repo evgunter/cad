@@ -259,7 +259,8 @@ fn a_unions_slide_sweep_names_the_search_its_runs_part_at() {
         let doc2 = crate::resolve_group_membership::moved(doc.clone(), &bar, [to, 0.0, 0.0]);
         let ev2 = run(&doc2, Some(&ev1));
         let now = ev2.table_at(union).expect("the union evaluates");
-        let gone: Vec<&StableName> = minted.iter().filter(|n| now.lookup(n).is_none()).collect();
+        // An edge left in one piece is still what its name denotes.
+        let gone: Vec<&StableName> = minted.iter().filter(|n| now.denotes(n).is_none()).collect();
         assert!(
             !gone.is_empty(),
             "x {to:+}: some name the union minted vanishes"
@@ -428,7 +429,7 @@ fn a_withdrawn_bar_names_where_its_cuts_runs_part() {
     let doc2 = slide(&s, 0, 5.0);
     let ev2 = run(&doc2, Some(&ev1));
     assert!(border_pieces(&ev2, s.cut).is_empty(), "the cap is whole");
-    let res = crate::fixture::resolve_with_prior_at_mint(
+    let res = crate::fixture::resolve_with_prior_in(
         RunCtx {
             doc: &doc2,
             eval: &ev2,
@@ -437,6 +438,7 @@ fn a_withdrawn_bar_names_where_its_cuts_runs_part() {
             doc: &s.doc,
             eval: &ev1,
         },
+        s.cut,
         &frags[0],
     );
     assert!(
@@ -459,7 +461,7 @@ fn parted_at_the_cut(
     name: &StableName,
     case: &str,
 ) {
-    let res = crate::fixture::resolve_with_prior_at_mint(
+    let res = crate::fixture::resolve_with_prior_in(
         RunCtx {
             doc: doc2,
             eval: ev2,
@@ -468,6 +470,7 @@ fn parted_at_the_cut(
             doc: &s.doc,
             eval: ev1,
         },
+        s.cut,
         name,
     );
     assert!(
@@ -497,7 +500,7 @@ fn a_collapsed_borders_group_is_diagnosed_group_resized_and_offers_the_survivor(
         parted_at_the_cut(&s, (&doc2, &ev2), &ev1, &frags[0], "y = {to}");
         let (ev1, ev2) = (fixture::silent(ev1), fixture::silent(ev2));
         assert!(border_pieces(&ev2, s.cut).is_empty(), "y = {to}");
-        let res = crate::fixture::resolve_with_prior_at_mint(
+        let res = crate::fixture::resolve_with_prior_in(
             RunCtx {
                 doc: &doc2,
                 eval: &ev2,
@@ -506,6 +509,7 @@ fn a_collapsed_borders_group_is_diagnosed_group_resized_and_offers_the_survivor(
                 doc: &s.doc,
                 eval: &ev1,
             },
+            s.cut,
             &frags[0],
         );
         assert_eq!(
@@ -544,7 +548,7 @@ fn a_collapsed_edge_piece_group_at_the_cut_is_diagnosed_group_resized() {
         let Some(Node::Subtract { from: plate, .. }) = s.doc.node(s.cut) else {
             panic!("the cut is a subtract")
         };
-        let plate = plate.read;
+        let plate = s.doc.operation_of(plate.read).expect("the plate");
         let pieces: Vec<StableName> = ev1
             .table_at(s.cut)
             .expect("the cut evaluates")
@@ -552,10 +556,8 @@ fn a_collapsed_edge_piece_group_at_the_cut_is_diagnosed_group_resized() {
             .filter_map(|(n, e)| {
                 // The plate's rim pieces: the bar's own edges are lone
                 // pieces whose ends the slide moves.
-                let hit = matches!(
-                    n.path.first(),
-                    Some(RoleSeg::From { read, .. }) if *read == plate
-                ) && matches!(n.path.last(), Some(RoleSeg::Fragment(Qualifier::Ends(_))));
+                let hit = n.node == plate
+                    && matches!(n.path.last(), Some(RoleSeg::Fragment(Qualifier::Ends(_))));
                 (hit && matches!(e, Entry::Unique(_))).then(|| n.clone())
             })
             .collect();
@@ -587,7 +589,7 @@ fn a_collapsed_edge_piece_group_at_the_cut_is_diagnosed_group_resized() {
             .collect();
         assert!(!gone.is_empty(), "y = {to}: some edge piece vanishes");
         for name in gone {
-            let res = crate::fixture::resolve_with_prior_at_mint(
+            let res = crate::fixture::resolve_with_prior_in(
                 RunCtx {
                     doc: &doc2,
                     eval: &ev2,
@@ -596,6 +598,7 @@ fn a_collapsed_edge_piece_group_at_the_cut_is_diagnosed_group_resized() {
                     doc: &s.doc,
                     eval: &ev1,
                 },
+                s.cut,
                 name,
             );
             assert_eq!(

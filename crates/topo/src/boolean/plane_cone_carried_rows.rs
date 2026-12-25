@@ -243,7 +243,7 @@ fn cone_placed(at: Placed) -> geom::Surface<f64> {
     let axis = at.vec(Vec3::unit_z());
     geom::Surface::Cone {
         frame: geom::Frame::new(at.point(Point3::origin()), axis, at.vec(Vec3::unit_x())),
-        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
     }
 }
 

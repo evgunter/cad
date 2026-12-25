@@ -1237,7 +1237,7 @@ mod crossing_rows {
         let axis = axis.normalize();
         geom::Surface::Cone {
             frame: geom::Frame::new(apex, axis, axis.orthonormal_basis().0),
-            half_angle: geom::HalfAngle::fixture(alpha),
+            slope: geom::ConeSlope::fixture_half_angle(alpha),
         }
     }
 
@@ -1517,11 +1517,11 @@ mod apex_rows {
         let apex = Point3::new(0.0, 0.0, 0.0);
         let cone = geom::Surface::Cone {
             frame: geom::Frame::new(apex, Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(0.4),
+            slope: geom::ConeSlope::fixture_half_angle(0.4),
         };
         let through = geom::Surface::Cone {
             frame: geom::Frame::new(apex, Vec3::unit_x(), Vec3::unit_y()),
-            half_angle: geom::HalfAngle::fixture(0.3),
+            slope: geom::ConeSlope::fixture_half_angle(0.3),
         };
         let ball = geom::Surface::Sphere {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, -0.4), Vec3::unit_z(), Vec3::unit_x()),

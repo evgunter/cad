@@ -85,6 +85,9 @@ node ids.
   product. A copy marks its source's names as its own (names README,
   N1), so a selection names a part's face by the part's own name under
   the instance's mark.
+  *Not yet:* the first cut, blend or shell of the instance's copy writes
+  the mark, and the copy itself holds the part's names bare
+  (`work/perf/an-instance-marks-the-names-of-its-own-copy.md`).
 - The world's space is minted with every document, and `Node::Space`
   mints others. Only a placement's target reads a space.
 - A reader of one piece of a copy reads a pick (`VarDef::Pick {
@@ -404,7 +407,8 @@ as one copy, and its own censuses decided its insides.
 
 - Its records ride with its product and cite the part. Nothing is
   verified again, and what a host census finds inside one arrival is
-  discarded.
+  discarded. Every finding about a pair names its two cells, an
+  escalation included, so the discard places it by them.
 - Its interferences, could-not-look findings and unproven rows ride too,
   from its product and from every other `⊔` it holds, in whatever space.
   Each has its route. An interference and a could-not-look finding have
@@ -420,14 +424,10 @@ as one copy, and its own censuses decided its insides.
   `Gap` quiets none, since a finding belongs to the door that decided
   it. A loud unproven row still takes the host's severity.
 
-*Not yet:*
-
-- a finding that names no pair of solids cannot be placed inside an
-  arrival, so the host reports it beside the part's
-  (`work/censusread/an-escalated-census-finding-names-no-pair.md`);
-- a cut or a union of an instance's copy censuses the part's pieces
-  again, and reports what it finds between them beside the part's own row
-  (`work/atrest/a-cut-of-an-instances-copy-reports-its-census-row-in-the-parts-reads.md`).
+*Not yet:* a cut or a union of an instance's copy censuses the part's
+pieces again, and reports what it finds between them beside the part's own
+row
+(`work/atrest/a-cut-of-an-instances-copy-reports-its-census-row-in-the-parts-reads.md`).
 
 ## The document store (AQ1)
 

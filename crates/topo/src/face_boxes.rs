@@ -517,7 +517,7 @@ impl<T: Real> HeldBoxes<T> {
 /// not stand for a reading an operation takes as a choice
 /// ([`geom_core::k_stats::Replayable::here`]), so the boxes are read as
 /// the finish's caller reads. The verdicts and marks of that reading are off
-/// the finish's record (ledger row F79): the finish decides nothing by them,
+/// the finish's record (ledger row F94): the finish decides nothing by them,
 /// and the operation that asks the finished body for its boxes logs them
 /// there. What it left undecided stands on every reading of the boxes
 /// ([`Finishing::boxes`]), as it does where a query reads the covers itself.
@@ -556,13 +556,13 @@ impl<T: Real> Finishing<'_, T> {
     /// `body`'s boxes at `band`, the finish's own body and band.
     #[expect(
         clippy::disallowed_methods,
-        reason = "reader door, dropped (ledger row F79): the finish decides nothing by its boxes, whose verdicts and marks the operation that reads them off the finished body logs; what their making left undecided stands on each reading here"
+        reason = "reader door, dropped (ledger row F94): the finish decides nothing by its boxes, whose verdicts and marks the operation that reads them off the finished body logs; what their making left undecided stands on each reading here"
     )]
     pub(crate) fn boxes(&self, body: &Body<T>, band: Band) -> &BodyBoxes<T> {
         use geom_core::k_stats::{undecided_in, unlogged};
         let (boxes, undecided) = self.made.get_or_init(|| {
             let read = || undecided_in(|| self.held.get(body, band, self.reads));
-            self.caller.run(|| unlogged("F79", read))
+            self.caller.run(|| unlogged("F94", read))
         });
         // The reading that made them may have been set aside, and its
         // escalations with it.
@@ -734,7 +734,7 @@ mod tests {
 
     /// **What a finish's boxes left undecided is on the record of every
     /// reading of them**, the first set aside or not, and their verdicts on
-    /// none (ledger row F79).
+    /// none (ledger row F94).
     #[test]
     fn a_finishs_boxes_leave_their_escalations_and_no_verdict() {
         use geom_core::k_stats::Bracket;
