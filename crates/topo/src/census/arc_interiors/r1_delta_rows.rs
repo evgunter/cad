@@ -1162,3 +1162,67 @@ fn r1_shares_without_the_check() {
         println!("S {k} {n}");
     }
 }
+
+/// One pair at a time: what the reader says of two boxed directions is true of
+/// each member's angle, and each member's own reading.
+#[test]
+fn r1_each_boxed_pair_says_what_its_members_do() {
+    use crate::ray_order::Leave;
+    use geom_core::{Interval, NonzeroSign::Positive};
+    fn ask<T: geom::StoresFoot>(ds: [Vec3<T>; 2]) -> Leave {
+        let (body, zero) = (Body::<T>::new(), T::zero());
+        let geo = snapshot(&body);
+        let o = Point3::new(zero, zero, zero);
+        let one = geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(T::one()));
+        let ray = |d: Vec3<T>| Ray {
+            side: crate::validate::WedgeSide::of(&crate::star::corner::Leaving::fixture_from(d, one, o)),
+            runs: Runs::Line(o, geom_core::UnitVec3::squared(d)),
+            ahead: true,
+        };
+        let reader = RayReader { body: &body, geo: &geo, axis: Vec3::new(zero, zero, T::one()), angles: Angles::Asked, band: Band::linear(Tol::witness()).unwrap(), escalated: core::cell::Cell::default() };
+        reader.of(ray(ds[0]), ray(ds[1]))
+    }
+    // The angles a reading claims, by its own words.
+    let says = |l: Leave, a: f64| {
+        let on = |w| if w == Positive { a } else { -a };
+        match l {
+            Leave::Along => a.abs() < 1e-6,
+            Leave::Beside(w) => on(w) > 0.0 && on(w) < 60.0 + 1e-6,
+            Leave::Round(Some(w)) => on(w) > 60.0 - 1e-6 && on(w) < 150.0 + 1e-6,
+            Leave::Round(None) => a.abs() > 143.13,
+            Leave::Half(w) => on(w) > 60.0 - 1e-6,
+            Leave::Across => a.abs() > 120.0 - 1e-6,
+            Leave::Wide(w) => on(w) > 30.0 - 1e-6 && on(w) < 150.0 + 1e-6,
+            Leave::Unread => a.abs() < 60.0 + 1e-6,
+            Leave::Open => true,
+        }
+    };
+    let mut rng = Rng(0x2468_ACE1);
+    let mut table = BTreeMap::<String, [usize; 2]>::new();
+    for _ in 0..60_000 {
+        let most = [0.0, 1e-3, 0.02, 0.05, 0.1, 0.2, 0.3][rng.of(7)];
+        let x = 2.0 * PI * rng.f();
+        let by = [60.0f64, 120.0, 143.1301, 150.0, 180.0, 360.0 * rng.f()][rng.of(6)].to_radians() * if rng.f() < 0.5 { 1.0 } else { -1.0 };
+        let th = [x, x + by + 2.0 * most * (2.0 * rng.f() - 1.0)];
+        let w = [most, most * [1.0, 0.3, 0.0][rng.of(3)]];
+        let said = ask(core::array::from_fn(|i| {
+            let iv = |v: f64| Interval::from_bounds(v - w[i], v + w[i]);
+            Vec3::new(iv(th[i].cos()), iv(th[i].sin()), Interval::from_f64(0.0))
+        }));
+        let mut bad = false;
+        for k in 0..40 {
+            let m: [Vec3<f64>; 2] = core::array::from_fn(|j| {
+                let mut by = || w[j] * if k % 2 == 0 { if rng.f() < 0.5 { -1.0 } else { 1.0 } } else { 2.0 * rng.f() - 1.0 };
+                Vec3::new(th[j].cos() + by(), th[j].sin() + by(), 0.0)
+            });
+            let a = wrap(m[1].y.atan2(m[1].x) - m[0].y.atan2(m[0].x)).to_degrees();
+            let own = ask(m);
+            bad |= !says(said, a) || !says(own, a) || matches!(own, Leave::Half(_) | Leave::Across | Leave::Open);
+        }
+        let one = table.entry(format!("{said:?}")).or_default();
+        one[usize::from(bad)] += 1;
+    }
+    for (k, [ok, bad]) in table {
+        println!("P {k} true {ok} FALSE {bad}");
+    }
+}
