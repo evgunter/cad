@@ -5142,8 +5142,8 @@ impl CubeEnd {
 ///   how far a node is looked for, and measure nothing. The node is a cone
 ///   operand's apex where the partner's value there is decided zero in
 ///   metres (`SectionLimbRead::ApexOnPartner`): the apex lies on both
-///   surfaces. Or, of two quadrics one of them a cone, it is the pair's one
-///   tangency in the cube of that reach about the end, on the partner and a
+///   surfaces. Or, of two surfaces the tangency system reads, one of them a
+///   cone or a torus, it is the pair's one tangency in the cube of that reach about the end, on the partner and a
 ///   node ([`super::crossing::tangency_in`], `PartnerZeroRead::On`): a
 ///   crossing tangency, the Krawczyk zero of the pair's tangency system,
 ///   read at the farthest of the box it is contracted to. The box counts
@@ -5243,8 +5243,10 @@ fn cube_ends<T: Decide + Bounds + CertifiedEnclosure>(
             )
         })
     };
-    let crossings = [s1, s2].iter().all(|s| super::crossing::is_quadric(*s))
-        && [s1, s2].iter().any(|s| matches!(s, Surface::Cone { .. }));
+    let crossings = [s1, s2].iter().all(|s| super::crossing::has_form(*s))
+        && [s1, s2]
+            .iter()
+            .any(|s| matches!(s, Surface::Cone { .. } | Surface::Torus { .. }));
     let crossing = |cube: Box3| super::crossing::tangency_in(s1, s2, cube, band);
     core::array::from_fn(|k| {
         let Some((link, end)) = base.end(k) else {
@@ -5282,9 +5284,10 @@ fn cube_ends<T: Decide + Bounds + CertifiedEnclosure>(
                     }
                     Reading::Node(_)
                     | Reading::Touch
-                    | Reading::Refused(
-                        R::NotQuadric | R::NoGradient | R::NoTangency | R::OffPartner,
-                    ) => return CubeEnd::Arc,
+                    | Reading::Refused(R::NoForm | R::NoGradient | R::NoTangency | R::OffPartner) =>
+                    {
+                        return CubeEnd::Arc;
+                    }
                 }
             }
         };
