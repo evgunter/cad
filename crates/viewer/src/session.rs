@@ -7940,15 +7940,18 @@ impl DocSession {
         }
     }
 
-    /// **The gate one placement's input asks**: one body, which is what a
-    /// `Place` reads. A family is refused as several
-    /// ([`Refusal::SeveralBodies`]), and anything else as a body seat
-    /// refuses, naming the body it wanted.
-    fn require_placeable(&self, read: &Operand) -> Result<(), Refusal> {
+    /// **The gate one placement's input asks**: one body, or one member of
+    /// a family, which is what a `Place` reads. A family read whole is
+    /// refused as several ([`Refusal::SeveralBodies`]), and anything else as
+    /// a body seat refuses, naming the body it wanted.
+    fn require_placeable(&self, read: &pncad::document::BodyRead<Formula>) -> Result<(), Refusal> {
         let doc = self.committed_doc();
-        match several_bodies(doc, read) {
+        if read.is_indexed() {
+            return required_read(doc, &read.read, NodeKindWanted::Instances);
+        }
+        match several_bodies(doc, &read.read) {
             Some(refusal) => Err(refusal),
-            None => required_read(doc, read, NodeKindWanted::Body),
+            None => required_read(doc, &read.read, NodeKindWanted::Body),
         }
     }
 
@@ -8532,10 +8535,16 @@ impl DocSession {
                 copy: doc.spoken(node),
             });
         }
+        // Asked of the body itself, since the one source that reads a
+        // family may be of one member of it.
+        self.require_placeable(&body.clone().into())?;
         let source = self.source_to_place(&body)?;
         let placed = match source {
-            Some(source) => Operand::Var(doc.through_sources(source).read),
-            None => body.clone(),
+            Some(source) => {
+                let through = doc.through_sources(source);
+                member_at(Operand::Var(through.read), &through.at)
+            }
+            None => body.clone().into(),
         };
         self.require_placeable(&placed)?;
         if let (Some(source), Some(_)) = (source, &name)
@@ -8545,7 +8554,7 @@ impl DocSession {
                 source: doc.spoken_var(source),
             });
         }
-        let takeover = Takeover::of(doc, [&placed.into()], Makes::Joined);
+        let takeover = Takeover::of(doc, [&placed], Makes::Joined);
         takeover.stranded_pick(doc)?;
         Ok(taking_over(takeover, move |run| {
             let read = match source {
@@ -8825,7 +8834,8 @@ impl DocSession {
         if crate::world::place_asks(doc, &body.read) != crate::world::PlaceAsks::Nothing {
             return;
         }
-        let tried = self.require_placeable(&body.read).and_then(|()| {
+        let read = body.read.clone().into();
+        let tried = self.require_placeable(&read).and_then(|()| {
             let mut run = Recording::start(doc, self.tol);
             let copy = place_in(&mut run, &body.read, into)
                 .map_err(|error| Refusal::Edit(Box::new(error.respoken(doc))))?;

@@ -759,6 +759,50 @@ fn a_placement_of_changed_copies_says_what_it_takes() {
     session_insert(&mut session, place(union));
 }
 
+/// **A source of one member is one body**: placed, its copy takes that
+/// member's place in the product, and the others stay. The pattern itself is
+/// refused, though that source is the one source that reads it. Red if the
+/// source is refused as several, or if the others leave the product.
+#[test]
+fn a_source_of_one_member_is_placed_alone() {
+    let tol = Tol::witness();
+    for changed in [false, true] {
+        let (session, family, volume) = if changed {
+            let (session, made, _, volume) = each_changed(Each::Cut);
+            (session, made, volume)
+        } else {
+            let (session, _, family) = a_row();
+            (showing(session.committed_doc(), family), family, 4.0)
+        };
+        let member = viewer::combine::member_read(family, &[1]);
+        let first = Node::place(
+            BodyRead::plain(Operand::source(member)),
+            Operand::Var(VarId::WORLD),
+            pncad::document::stand().bundle(),
+        );
+        let (doc, first) = common::inserted(session.committed_doc(), first, tol);
+        let source = doc.copied_read(first).expect("a source");
+        let mut session = common::inline_without_door(doc, tol);
+        session.pump();
+        let place = |body| SessionOp::Place {
+            body,
+            target: Operand::Var(VarId::WORLD),
+            name: Some(VarName::new("m").expect("a name")),
+        };
+        let before = session.committed_doc().clone();
+        assert!(session.perform(place(family.into())).refusal.is_some());
+        assert!(session.committed_doc().bit_eq(&before));
+        let copy = common::placed_by(&mut session, place(Operand::Var(source)));
+        session.pump();
+        let got = product_volume(&session, "placed");
+        assert!(near(got, 3.0 * volume), "changed {changed}: {got}");
+        let doc = session.committed_doc();
+        let entries = viewer::lists::of_the_product(doc);
+        let copy = doc.output(copy, 0).expect("a copy");
+        assert!(entries.iter().any(|entry| entry.var() == copy));
+    }
+}
+
 /// **Changed copies in a space of their own come into the product**, all of
 /// them or the one clicked, as a pattern's do. Red if the door says to unite
 /// them.
