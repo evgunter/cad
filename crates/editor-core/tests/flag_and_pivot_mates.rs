@@ -1657,3 +1657,6 @@ fn each_definition_is_saved_and_loaded() {
     };
     assert_eq!(solved(&doc), solved(&loaded));
 }
+
+#[path = "review_10782_r1.rs"]
+mod review_10782_r1;
