@@ -872,14 +872,11 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         Self::still(T::from_f64(x))
     }
 
-    /// `T`'s computed value with a ZERO tangent. That is not the
-    /// derivative of whatever computed it, which no dual lane holds once
-    /// a value has left it: a dual consumer reading a tangent through a
-    /// computed value reads zero there. The value channel is `T`'s, so a
-    /// `Dual<Sym<_>>` would still carry its unknown.
-    fn from_computed(x: f64) -> Self {
+    /// `T`'s computed value, and no dual: nothing says how the number
+    /// moves, so there is no tangent to give it.
+    fn from_computed(x: f64) -> Self::Value {
         // from_computed: scalar — Dual's impl forwards to its base scalar's
-        Self::still(T::from_computed(x))
+        T::from_computed(x)
     }
 
     /// `T`'s place with a ZERO tangent: a place is one number for the

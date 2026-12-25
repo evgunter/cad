@@ -79,23 +79,16 @@ certificate refuses passes to the next, and in the end to the general
 image. `computed_foot` is gone. The door is bounded `Certifies`, and a
 dual has no fitted lane.
 
-## What is left, by mark (2026-12-24, `scalar/the-last-numbers-with-no-tangent`)
+## What is left, by mark
 
-`scripts/gates/from-computed-sites.sh` counts 74 sites, 65 of them owed,
-under 47 markers. The three columns are the markers, the owner, and the
-source lines that a dual reaches by type (next section).
+`scripts/gates/from-computed-sites.sh` counts the sites and names the marks.
+Those still owed are reached by no dual, so each keeps its own row and none
+holds this one open:
 
-| Marker (work item) | Markers | Who has it | Reached |
-|---|---|---|---|
-| `lever-arms-read-as-f64-bounds-still-enter-lever-t` | 9 | branch `scalar/held-is-arithmetic-over-a-bound` | 6 |
-| `a-bound-a-sym-identity-is-proved-over-has-no-allowance-spelling` | 1 | branch `scalar/a-bound-answers-the-side-it-bounds` | 2 |
-| `projected-hull-bounds-are-operands-of-t-arithmetic` | 6 | the unit after those two | 7 |
-| `volume-bracket-ends-are-t-fields-built-from-f64-bounds` | 3 | the unit after those two | 4 |
-| `places-held-at-t-re-enter-through-from-computed` | 14 | PR 10875 and its second; 10875 as it stands leaves `pair_held`, `pair_section`'s `witness` and one of `Link::lowest_on` | 8 |
-| `project-seed-evaluates-at-computed-places-under-a-bound-that-admits-a-dual` | 3 | PR 10875 | 3 |
-| `a-place-read-inside-a-reading-held-at-t-needs-the-reading-on-the-value-channel` | 7 | PR 10875 takes `interior_witness` and `Ring::side`; the second has `ruling`'s two and `blend/reach.rs`' three | 7 |
-| `f64-data-left-lifted-when-the-built-at-t-unit-closed` | 3 | PR 10817 takes `middle_normal`; `spline_trim`'s other two stay with the item | 0 |
-| `an-edges-parameter-ends-enter-a-carrier-piece-as-constants` | 1 | INLANE: `restated`, whose fix is its row's | 1 |
+| Marker (work item) | Sites | Why no dual reaches it |
+|---|---|---|
+| `f64-data-left-lifted-when-the-built-at-t-unit-closed` | `spline_trim`'s `Patch::surface` and `bezier_cells` | the scalar is its own `Real::Value` |
+| `a-measured-chart-window-is-widened-at-t-by-an-f64-bound` | `RowAllowance::measured` | bounded `Certifies` |
 
 ## `from_computed` off the dual by type, drafted (2026-12-24)
 
@@ -126,3 +119,19 @@ answer before the method can go:
 What the draft did not see: a call spelled at a concrete scalar, the
 `viewer` crate and the demos (neither spells `from_computed`), and
 `from_place` and `from_f64`, which it left alone.
+
+## Off the dual by type (`scalar/from-computed-leaves-the-dual`)
+
+`Real::from_computed` answers at `Real::Value`, the scalar without its tangent.
+Where a scalar is its own `Value` that is the scalar itself, so a call there
+reads as before. At a dual it is the base number: a caller open to a dual that
+takes the answer for a `T` does not compile (a `compile_fail` on the method).
+
+Two other forms were weighed. A `where Self: Real<Value = Self>` on the method
+leaves the dual's impl to write a body that nothing may call. A trait that only
+a scalar with no tangent has would be named at every caller, beside the
+`Value = T` that each already writes to say the same.
+
+What the type does not hold, the gate still does: at a scalar with no tangent a
+caller can take the number for data, so each call carries its mark. `from_place`
+claims a zero tangent by rule (a place moves with nothing) and is not in this.

@@ -220,7 +220,7 @@ from_f64_sites() {
       # (`fn from_f64(x: f64) -> Self`, which no free function can be).
       # The view holds no braces, so where an impl ends is not read.
       if (t ~ /(^|[^A-Za-z0-9_])impl([ \t]|<)/) under = (t ~ /Real[ \t]+for[ \t]/)
-      if (t ~ /(^|[^A-Za-z0-9_])fn[ \t]/) imp = (under && t ~ /^[ \t]*fn[ \t]+(from_f64|from_computed)[ \t]*[(][a-z_]+:[ \t]*f64[)][ \t]*->[ \t]*Self[ \t]*$/) ? "real-impl" : "-"
+      if (t ~ /(^|[^A-Za-z0-9_])fn[ \t]/) imp = (under && t ~ /^[ \t]*fn[ \t]+(from_f64|from_computed)[ \t]*[(][a-z_]+:[ \t]*f64[)][ \t]*->[ \t]*Self(::Value)?[ \t]*$/) ? "real-impl" : "-"
       if (match(t, /(^|[^A-Za-z0-9_])fn[ \t]+[A-Za-z_][A-Za-z0-9_]*/)) {
         decl = substr(t, RSTART, RLENGTH); head = substr(t, 1, RSTART)
         sub(/^.*fn[ \t]+/, "", decl); fn = decl

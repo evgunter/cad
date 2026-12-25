@@ -115,10 +115,15 @@ fn ends_decide_as(at: f64, ends: &str, reading: &str, what: &str) {
 
 /// One scalar's rows: for each margin, allowance and door, the new
 /// spelling's verdict against the lifted one's. `at` builds the reading
-/// at the scalar; `zero` is a reading that is zero as a form (at `Sym`,
-/// `x − x`), so a product's proof is pinned too.
-fn rows<T: Decide>(label: &str, at: impl Fn(f64) -> T, zero: impl Fn() -> T) {
-    let lifted = |x: f64| T::from_computed(x);
+/// at the scalar; `lifted` enters a bound there, as an unknown that
+/// nothing is proved over; `zero` is a reading that is zero as a form (at
+/// `Sym`, `x − x`), so a product's proof is pinned too.
+fn rows<T: Decide>(
+    label: &str,
+    at: impl Fn(f64) -> T,
+    lifted: impl Fn(f64) -> T,
+    zero: impl Fn() -> T,
+) {
     for target in margins() {
         for (scale, less) in allowances() {
             // The reading whose margin lands at `target` (to rounding).
@@ -212,12 +217,17 @@ fn rows<T: Decide>(label: &str, at: impl Fn(f64) -> T, zero: impl Fn() -> T) {
 
 #[test]
 fn an_allowance_decides_as_the_lifted_spelling_did_at_f64() {
-    rows::<f64>("f64", |x| x, || 0.0);
+    rows::<f64>("f64", |x| x, |x| x, || 0.0);
 }
 
 #[test]
 fn an_allowance_decides_as_the_lifted_spelling_did_at_interval() {
-    rows::<Interval>("interval point", Interval::from_computed, Interval::zero);
+    rows::<Interval>(
+        "interval point",
+        Interval::from_computed,
+        Interval::from_computed,
+        Interval::zero,
+    );
     // A reading wide enough to straddle an edge: the allowance widens
     // it exactly as the lifted operand's interval arithmetic did.
     rows::<Interval>(
@@ -226,13 +236,20 @@ fn an_allowance_decides_as_the_lifted_spelling_did_at_interval() {
             let w = 0.25 * ZERO;
             Interval::from_bounds(x - w, x + w)
         },
+        Interval::from_computed,
         Interval::zero,
     );
 }
 
 #[test]
 fn an_allowance_decides_as_the_lifted_spelling_did_at_a_dual() {
-    rows::<Dual<f64>>("dual", |x| Dual::new(x, 1.0), || Dual::new(0.0, 1.0));
+    // A bound is one number for the whole run, so it stands still.
+    rows::<Dual<f64>>(
+        "dual",
+        |x| Dual::new(x, 1.0),
+        Dual::constant,
+        || Dual::new(0.0, 1.0),
+    );
 }
 
 fn budget() -> SymBudget {
@@ -245,7 +262,7 @@ fn budget() -> SymBudget {
 #[test]
 fn an_allowance_decides_as_the_lifted_spelling_did_at_sym() {
     let ((), _) = with_session(budget(), || {
-        rows::<Sym<f64>>("sym", Sym::from_computed, || {
+        rows::<Sym<f64>>("sym", Sym::from_computed, Sym::from_computed, || {
             let x = Sym::<f64>::from_f64(0.3);
             x - x
         });

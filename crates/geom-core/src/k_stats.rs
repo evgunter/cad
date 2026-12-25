@@ -4498,7 +4498,7 @@ impl Real for Probe {
         Self(x)
     }
 
-    fn from_computed(x: f64) -> Self {
+    fn from_computed(x: f64) -> Self::Value {
         Self(x)
     }
 

@@ -725,7 +725,28 @@ pub trait Real:
     /// only reads at (a foot, an iterate). The calls the rule does not
     /// yet allow are owed, each listed with the work item that retires it
     /// (`scripts/gates/from-computed-sites.sh`).
-    fn from_computed(x: f64) -> Self;
+    ///
+    /// **It answers at [`Real::Value`], the scalar without its tangent.**
+    /// The number has left the computation that moved it, so nothing says
+    /// how it moves, and a zero tangent would say that it does not. So no
+    /// dual comes out of here: at a dual the answer is the base scalar's,
+    /// a number to read at. Code at a scalar that carries no tangent
+    /// (`T: Real<Value = T>`, or [`Certifies`]) gets its own `T`; code open
+    /// to a dual that takes the answer for a `T` does not compile:
+    ///
+    /// ```
+    /// fn still<T: geom_core::Real<Value = T>>(x: f64) -> T {
+    ///     T::from_computed(x)
+    /// }
+    /// still::<f64>(0.5);
+    /// ```
+    ///
+    /// ```compile_fail,E0308
+    /// fn moves<T: geom_core::Real>(x: f64) -> T {
+    ///     T::from_computed(x)
+    /// }
+    /// ```
+    fn from_computed(x: f64) -> Self::Value;
 
     /// Embeds a **place**: an `f64` the code chose to evaluate at (DL5.2),
     /// one number for the whole run. Its value is [`Real::from_f64`]'s,
@@ -3592,7 +3613,7 @@ impl Real for f64 {
         x
     }
 
-    fn from_computed(x: f64) -> Self {
+    fn from_computed(x: f64) -> Self::Value {
         x
     }
 

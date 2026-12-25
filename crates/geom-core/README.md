@@ -150,8 +150,12 @@ answers for every member or refuses. Where no one number serves the
 family, the site refuses. A parameter solved in closed form is itself an
 enclosure of each member's root, held in `T`.
 
-`Real::from_computed` has three callers: these doors, a scalar's own
-impl, and the private step of an evaluator handed a solved place. *Not
+**A number that has left the computation it came from claims nothing of
+how it moves.** So it enters no scalar that carries a tangent: today
+`Real::from_computed` answers at `Real::Value`, the base number at a
+dual, and code open to a dual that takes the answer for a `T` does not
+compile. It has three callers: these doors, a scalar's own impl, and the
+private step of an evaluator handed a solved place. *Not
 yet everywhere:* `scripts/gates/from-computed-sites.sh` lists the calls
 still owed.
 
