@@ -25,9 +25,9 @@ times the face's area. At `Interval` the moved coordinates are no longer
 stated points, so `Real::axis_foot` and its like read their plain
 enclosures, as wide as the datum is far.
 
-A plane is not exposed, since its offset is read before the move
-(`props::plane_offset`), and neither is a torus or a spindle sheet, which
-are read with their record as stored (`props::curved_face_about`).
+A plane is not exposed, and neither is a torus or a spindle sheet: they
+are read with their record as stored (`props::planar_face_about`,
+`props::curved_face_about`).
 
 ## Cure
 
