@@ -2,11 +2,13 @@
 id: a-faces-interior-witness-is-searched-for-on-the-record-so-a-hole-sliding-under-a-tried-point-refuses-the-leaf
 kind: issue
 title: A face's interior witness is searched for on the record, so a hole that slides under a tried point refuses the leaf
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
 branch: boxfinish/a-square-hole-that-slides-certifies-once-cut
+pr: 11155
+closed: 2026-12-25
 ---
 
 
@@ -51,3 +53,7 @@ route: the same reader and the same cure as
 `a-section-loops-side-leaves-the-witnesses-it-passed-on-the-record-so-a-round-hole-that-grows-parts`.
 
 **Done** when the document certifies whole.
+
+## Closed
+
+PR 11155. `shell_witness::complex_side` is one question, and the document certifies in one leaf at `h` = 1e-3 (`crates/editor-core/tests/a_hole_that_moves_or_grows_certifies_once_the_plate_is_cut.rs`).

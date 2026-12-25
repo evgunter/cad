@@ -2,10 +2,13 @@
 id: a-section-loops-side-leaves-the-witnesses-it-passed-on-the-record-so-a-round-hole-that-grows-parts
 kind: issue
 title: A section loop's side leaves each witness it passed on the record, so a plate with a round hole that grows is refused as parted once it is cut
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
+branch: boxfinish/a-square-hole-that-slides-certifies-once-cut
+pr: 11155
+closed: 2026-12-25
 ---
 
 
@@ -36,3 +39,7 @@ same reader on another draw (2026-12-24). It is not on that row's second branch 
 distance as the zero it is would certify this document and leave the class.
 
 **Done when** both documents certify at `h` = 1e-3 in one leaf, and a row draws boxes for the reader and reads every member.
+
+## Closed
+
+PR 11155. `shell_witness::complex_side` is one question, and the document certifies in one leaf at `h` = 1e-3 (`crates/editor-core/tests/a_hole_that_moves_or_grows_certifies_once_the_plate_is_cut.rs`).

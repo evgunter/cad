@@ -237,8 +237,9 @@ register lowers as each goes. (BOXFINISH reader-door lane)
   on the boundary, which its callers go on from. With a witness left
   undecided and none that reads a side it stands unanswered. The points tried
   for a face's interior are superseded with it (`stands::PointRead`). Rows:
-  `boolean/complex_side_rows.rs`. Left as they are: `stands::witness_insides`,
-  the ladder's other reader, and `ladder_agreeing`, whose search for a point
+  `boolean/complex_side_rows.rs`. `stands::witness_insides`, the
+  ladder's other reader, shares that search and still records its route. Left
+  as it is: `ladder_agreeing`, whose search for a point
   keeps what it left undecided, since that ladder checks the premise. A face
   none of whose points certifies, with one undecided, still leaves that
   escalation where a later face answers, so such a leaf splits. (BOXFINISH)
