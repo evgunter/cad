@@ -2,13 +2,14 @@
 id: the-default-ladder-has-no-wider-ring-to-try
 kind: issue
 title: The drive's default retry ladder has no wider ring to try, so an identity over a typed sine and cosine freezes at 256 bits where 384 prove it in the same time
-status: open
+status: dispatched
 opened: 2026-12-25
-priority: P2
+priority: P1
 cost: M
+branch: boxfinish/the-default-ladder-has-no-wider-ring-to-try
 ---
 
-Found by BOXFINISH, on main `99853dd0702` at ε 1e-9. The document: two flush
+Found on main `99853dd0702` at ε 1e-9. The document: two flush
 blocks a metre high, `[0.3, 2.3] × [0.7, 1.7]` and `[0.675, 1.8] × [0.7, 1.7]`,
 each profile turned about the origin with its sine `0.29552020666133955` and
 cosine `0.955336489125606` typed as numbers and each coordinate written

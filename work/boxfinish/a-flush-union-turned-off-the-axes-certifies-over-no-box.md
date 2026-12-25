@@ -71,6 +71,6 @@ five moves. Three causes are left, each with its row:
   table that does not certify in one leaf but the last line's:
   `faces-parallel-at-the-nominal-alone-leave-every-leaf-that-holds-it-open`.
 - **The symbolic tier's 256-bit cap**, for the far side under a typed sine and
-  cosine: `the-default-ladder-has-no-wider-ring-to-try`, in `work/sym`.
+  cosine: `the-default-ladder-has-no-wider-ring-to-try`.
 - **Rounded coordinates**, the last line:
   `a-corner-typed-in-rounded-coordinates-reads-off-its-line-by-the-square-of-the-box`.
