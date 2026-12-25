@@ -1159,6 +1159,16 @@ impl Driven {
         self.doc.var_named(name).expect("declared")
     }
 
+    /// The placements over a box, at the symbolic lane.
+    fn held(&self, over: &EvalOptions) -> [[geom_core::Interval; 12]; 4] {
+        let dials = editor_core::drive::SymbolicDials::default();
+        let run = || {
+            lane::<geom_core::Sym<geom_core::Interval>>(&self.doc, self.copies, over)
+                .map(|at| at.map(|c| c.value()))
+        };
+        geom_core::sym::with_session_retry(dials.budget(), dials.rules, dials.retry, run).0
+    }
+
     /// The document with each variable set.
     fn at(&self, values: [f64; 3]) -> ProfileDoc {
         ["q", "s", "t"]
@@ -1186,10 +1196,14 @@ fn a_flag_and_a_pivot_mate_carry_a_turning_targets_tangent() {
             (Coord::spin(TargetAxis::Y), q),
         ]
     });
-    for q in [0.0, 0.37] {
+    for (q, moved) in [(0.0, ["q", "s"]), (0.37, ["q", "t"])] {
         let nominal = [q, 0.8, 0.4];
         let doc = driven.at(nominal);
-        for (i, name) in ["q", "s", "t"].into_iter().enumerate() {
+        for name in moved {
+            let i = ["q", "s", "t"]
+                .iter()
+                .position(|n| *n == name)
+                .expect("a name");
             let [lo, hi] = [-1e-6, 1e-6].map(|by| {
                 let mut at = nominal;
                 at[i] += by;
@@ -1241,12 +1255,7 @@ fn a_flag_and_a_pivot_mate_enclose_each_member_of_a_box() {
         ))),
         ..EvalOptions::default()
     };
-    let dials = editor_core::drive::SymbolicDials::default();
-    let (held, _) =
-        geom_core::sym::with_session_retry(dials.budget(), dials.rules, dials.retry, || {
-            lane::<geom_core::Sym<geom_core::Interval>>(&driven.doc, driven.copies, &boxed)
-                .map(|at| at.map(|c| c.value()))
-        });
+    let held = driven.held(&boxed);
     for by in [
         [-1.0, -1.0, 1.0],
         [-1.0, 1.0, -1.0],
@@ -1263,6 +1272,31 @@ fn a_flag_and_a_pivot_mate_enclose_each_member_of_a_box() {
                 );
             }
         }
+    }
+}
+
+/// **A copy slid along an axis of the space stands there at its slide
+/// alone**, with none of what a box of the target adds.
+#[test]
+fn a_flags_slide_along_an_axis_reads_no_box_of_its_target() {
+    let driven = Driven::new(editor_core::Dimension::Length, |q| {
+        vec![(Coord::slide(TargetAxis::X), q)]
+    });
+    let varying = editor_core::BoxAxis::Varying { lo: -0.1, hi: 0.1 };
+    let boxed = EvalOptions {
+        param_box: Some(std::sync::Arc::new(editor_core::ParamBox::from_axes(
+            std::collections::BTreeMap::from([(driven.var("q"), varying)]),
+        ))),
+        ..EvalOptions::default()
+    };
+    let held = driven.held(&boxed);
+    for (kind, at) in held.iter().enumerate().take(3) {
+        assert_eq!(
+            (at[9].lo(), at[9].hi()),
+            (0.8, 0.8),
+            "copy {kind}: {:?}",
+            &at[9..]
+        );
     }
 }
 
@@ -1557,10 +1591,12 @@ fn each_role_is_saved_and_loaded() {
             sensed: None,
         },
     ];
-    let placed = [copy, lid, ball];
+    let along_it = (Coord::SLIDE, len(0.2));
+    let across = [TargetAxis::X, TargetAxis::Y].map(|a| (Coord::slide(a), len(0.3)));
+    let slides = [vec![along_it.clone()], across.to_vec(), Vec::new()];
     let mut doc = doc;
-    for (at, mate) in placed.into_iter().zip(mates) {
-        doc = fixture::mated(doc, at, mate, &[]).0;
+    for ((at, mate), slides) in [copy, lid, ball].into_iter().zip(mates).zip(slides) {
+        doc = fixture::mated(doc, at, mate, &slides).0;
     }
     let (next, along) = copy_of(doc, body);
     let edge = over.edge([0.0, 0.0, 0.5], [1.0, 0.0, 0.0]);
@@ -1569,7 +1605,7 @@ fn each_role_is_saved_and_loaded() {
         to: to_flag(PoseRole::Line),
         sensed,
     };
-    let (doc, _) = fixture::mated(next, along, line, &[]);
+    let (doc, _) = fixture::mated(next, along, line, &[along_it]);
     let text = editor_core::persist::save(&doc, Tol::witness()).expect("saves");
     let loaded = editor_core::persist::load(&text, Tol::witness()).expect("loads");
     assert_eq!(

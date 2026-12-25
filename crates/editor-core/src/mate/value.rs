@@ -1799,11 +1799,9 @@ impl<T: geom_core::Real> FlagSlide<T> {
         }
     }
 
-    /// The copy slid by `by` along `run`, a direction of the line.
-    fn slid(&self, run: UnitVec3<T>, by: T) -> Result<RigidMotion<T>, NodeErrorKind> {
-        self.seat
-            .standing_at(self.seat.origin() + run.get() * by)
-            .map_err(NodeErrorKind::Motion)
+    /// The copy in its seat's turn, its origin at `at`.
+    fn stood(&self, at: Point3<T>) -> Result<RigidMotion<T>, NodeErrorKind> {
+        self.seat.standing_at(at).map_err(NodeErrorKind::Motion)
     }
 
     /// How far along `line` the point `p` stands from the target space's
@@ -1815,7 +1813,8 @@ impl<T: geom_core::Real> FlagSlide<T> {
     /// **The copy seated with the point of its line nearest `stood` at
     /// that point's foot on the target's line**: where a gesture puts it.
     pub(crate) fn seated_by(&self, stood: Point3<T>) -> Result<RigidMotion<T>, NodeErrorKind> {
-        self.slid(self.line, Self::number(self.line, stood))
+        let by = Self::number(self.line, stood);
+        self.stood(self.seat.origin() + self.line.get() * by)
     }
 }
 
@@ -1848,7 +1847,18 @@ impl<T: SolveScalar> FlagSlide<T> {
             (Some(_), None) => unreachable!("a read direction is decided in the fold's band"),
             (None, _) => self.line,
         };
-        self.slid(run, slide.by)
+        // The seat's origin has no part along the line, and over a box of
+        // the target a lane reads that nothing as wide as the box. Along
+        // an axis of the space it is left out, so the copy stands at its
+        // slide there.
+        let read = self.seat.origin() - Point3::origin() + run.get() * slide.by;
+        let stood = super::solve::on_an_axis(run.get()).map_or(read, |axis| {
+            let (t, a) = (self.seat.origin(), axis.get());
+            let part = |t: T, a: T| if a.exactly_zero() { t } else { a * slide.by };
+            let exact = Vec3::new(part(t.x, a.x), part(t.y, a.y), part(t.z, a.z));
+            super::solve::read_exactly(exact, || read)
+        });
+        self.stood(Point3::origin() + stood)
     }
 }
 
@@ -3582,6 +3592,37 @@ mod tests {
             }
         }
         assert_eq!((cases, off_axis), (120, 120));
+    }
+
+    /// **A flag's slide along an axis moves as its line turns off it**:
+    /// the line at `x` exactly, turning at a half, slid by two. *Breaks
+    /// if* the axis is taken as the constant it is at the point.
+    #[test]
+    fn a_flags_slide_along_an_axis_moves_as_its_line_turns() {
+        use geom_core::test_support::RawEnds as _;
+        use geom_core::{DualInterval, Interval, Real, RigidMotion};
+        let at = |v: f64, by: f64| {
+            let [v, by] = [v, by].map(Interval::from_f64);
+            DualInterval::new(v, by)
+        };
+        let still = at(0.0, 0.0);
+        let slide = super::FlagSlide {
+            seat: RigidMotion::identity(),
+            line: UnitVec3::checked(Vec3::new(at(1.0, 0.0), at(0.0, 0.5), still)),
+        };
+        let by = ReadValue {
+            value: MateRef::new(RecipeNodeId::WORLD, ConstraintId(crate::MintId::new(1, 1))),
+            coord: Coord::SLIDE,
+            by: at(2.0, 3.0),
+            turns: None,
+            line: None,
+        };
+        let stood = slide.settle(&[by], None).expect("a finite slide").origin();
+        let of = |x: DualInterval| [x.value.lo(), x.value.hi(), x.deriv.lo(), x.deriv.hi()];
+        assert_eq!(
+            [stood.x, stood.y, stood.z].map(of),
+            [[2.0, 2.0, 3.0, 3.0], [0.0, 0.0, 1.0, 1.0], [0.0; 4]]
+        );
     }
 
     /// **A symbol over a dual keeps the tangent of what is read exactly**:
