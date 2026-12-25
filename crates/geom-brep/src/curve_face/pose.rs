@@ -689,7 +689,9 @@ fn arc_off_the_plane<T: Decide>(
     let (t0, t1) = span.params();
     let window = geom::curves::boxes::ArcWindow::new(t0, t1);
     let conic = span.carrier().conic()?;
-    let (low, high) = conic.extent_along(&window, frame.origin(), frame.axis());
+    let _ = window;
+    let h = |t: T| (conic.point_at(t) - frame.origin()).dot(frame.axis());
+    let (low, high) = (h(t0).min(h(t1)), h(t0).max(h(t1)));
     Some(stands_off(low.max(-high), band))
 }
 
