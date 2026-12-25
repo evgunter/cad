@@ -1041,27 +1041,27 @@ pub(crate) fn corners_bent(
     let driven = |(_, formula): &(_, Formula)| formula.literal_or_zero().is_none();
     // The step and the arc of each corner's leaving leg, `None` for one that
     // stays.
-    let corners: Vec<(usize, Option<(usize, pncad::geom_core::Arc2<f64>)>)> = (chain
-        .joints()
-        .enumerate())
-    .zip(chain.legs().skip(1))
-    .skip(after)
-    .filter(|((_, joint), _)| matches!(joint.kind, pncad::profile::JointKind::Corner { .. }))
-    .map(|((before, _), leg)| {
-        let step = owners.get(before + 1).copied();
-        let arc = step.filter(|&at| {
-            steps[at].verb() == Verb::ArcTo
-                && tip_state_at(&steps, at, tol) == Some(TipState::DirectedPoint)
-                && !held[at].args().iter().any(driven)
-        });
-        let bent = match leg.segment {
-            pncad::profile::ConstructedSegment::Arc { arc: drawn, .. } => arc.map(|at| (at, drawn)),
-            _ => None,
-        };
-        (before + 1, bent)
-    })
-    .collect();
-    let bent: Vec<(usize, usize, pncad::geom_core::Arc2<f64>)> = (corners.iter())
+    let corners: Vec<_> = (chain.joints().enumerate())
+        .zip(chain.legs().skip(1))
+        .skip(after)
+        .filter(|((_, joint), _)| matches!(joint.kind, pncad::profile::JointKind::Corner { .. }))
+        .map(|((before, _), leg)| {
+            let step = owners.get(before + 1).copied();
+            let arc = step.filter(|&at| {
+                steps[at].verb() == Verb::ArcTo
+                    && tip_state_at(&steps, at, tol) == Some(TipState::DirectedPoint)
+                    && !held[at].args().iter().any(driven)
+            });
+            let bent = match leg.segment {
+                pncad::profile::ConstructedSegment::Arc { arc: drawn, .. } => {
+                    arc.map(|at| (at, drawn))
+                }
+                _ => None,
+            };
+            (before + 1, bent)
+        })
+        .collect();
+    let bent: Vec<_> = (corners.iter())
         .filter_map(|&(leg, arc)| arc.map(|(at, drawn)| (leg, at, drawn)))
         .collect();
     if bent.first()?.0 != after + 1 {
