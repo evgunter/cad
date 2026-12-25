@@ -36,7 +36,8 @@ Not only the read-back. These sentences of `PathError`'s `Tell`
 (`crates/profile/src/path.rs`) tell a person to write a method, and reach
 the pane, the checks list and a reader's failure alike: the junction and
 seam turns at tolerance (`JUNCTION_TURN_LEVER`, `SEAM_TURN_RECOURSE`:
-"declare it: .tangent()", ".continue_to(p) or line(len)"), the undeclared
+"declare .tangent() in place of the director", ".tangent().line(len) or
+.tangent().arc_to(End { p })"), the undeclared
 cusp ("`cusp`"), a seam arrival off its direction
 ("Start.arrives_tangent()"), a continuation off its line
 (".turn(delta)/.angle(theta)"), carriers that touch, an arc off a bound
@@ -52,7 +53,8 @@ the same.
 ## A path sweep's recourse too (2026-12-24, `doors/author-a-sweep`)
 
 Done in PR 10516: the corner of a sweep (`PathSweepRefusal::Corner`), and a
-`continue straight to` that misses its line, whose recourse named
+straight side declared to go on along its line that misses it (`line to`
+after `continue smoothly`, then one verb), whose recourse named
 `line_to` after a turn, where no surface takes it. Both say the menu's
 phrases now. Not done: the sentences of the list above. The undeclared
 cusp's also spoke to a path of "the loop's authoring origin"; it is now
