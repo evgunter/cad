@@ -2,10 +2,12 @@
 id: a-bound-a-sym-identity-is-proved-over-has-no-allowance-spelling
 kind: issue
 title: Two bounds keep a T because their Sym proof needs a shape no allowance door spells, a constant factor and a hull of two bounds
-status: open
+status: closed
 opened: 2026-11-20
 priority: P2
 cost: M
+closed: 2026-12-25
+pr: 10934
 ---
 
 Found building `a-bound-to-decide-against-never-becomes-a-t` (DL5.2, `crates/geom-core/README.md`). Restated after that unit's fix pass. DL5.2's letter answers both sites ("never becomes a `T`"). What is open is a door that reproduces their proof.
@@ -55,3 +57,8 @@ as `edge_nurbs::identity_bracket` was. That function is gone, and
 
 `swept_along` (`crates/editor-core/src/coincide/replay.rs`) is done too: its
 lever is `Margin::levered_at`, as measured above.
+
+## Closed by PR 10934
+
+Neither bound keeps a `T`: the two hulls are `Margin::free_identity`'s, and
+`swept_along` levers at its reach through `Margin::levered_at`.
