@@ -2245,6 +2245,49 @@ mod tests {
         assert!((m.point - Point3::origin()).norm() < 1e-12, "{m:?}");
     }
 
+    /// **A found meeting stands for no pair that has one point at it**
+    /// ([`Found::answers_for`]): a line met at its start, and a second line
+    /// across it `9e-3` on. A polish of the pieces about that crossing which
+    /// ends at the first's start and the second's stop is a gap of `9e-3`, with
+    /// its first point in the found meeting's ring; the window bounds a reach,
+    /// so the pair strays by no reading of [`strayed`]. The crossing is met or
+    /// the pair refuses. Red on a ring asked about the first point alone, which
+    /// answers one meeting.
+    #[test]
+    fn a_found_meeting_stands_for_no_pair_with_one_point_at_it() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let line = |x: f64, d: [f64; 2]| {
+            let u = geom_core::UnitVec3::squared(Vec3::new(d[0], d[1], 0.0));
+            Curve3::line(Point3::new(x, 0.0, 0.0), u)
+        };
+        let (along, at_start) = (line(0.0, [1.0, 0.0]), line(0.0, [0.0, 1.0]));
+        let across = line(9e-3, [0.1, 1.0]);
+        let a = Span::new(&along, (0.0, 1.0));
+        let first = Span::new(&at_start, (0.0, 1.0));
+        let b = Span::new(&across, (-1.0, 1e-3));
+        let piece = |mid: f64| Piece {
+            a: mid - 1e-7,
+            b: mid + 1e-7,
+            depth: 0,
+        };
+        let ra = Read::of(&a);
+        for (polished, meets) in [([9e-3, 0.0], true), ([0.0, 1e-3], false)] {
+            let mut found = crate::curve_pair::Found::default();
+            let start = Piece {
+                a: 0.0,
+                b: 1e-7,
+                depth: 0,
+            };
+            let met = (&Read::of(&first), start);
+            assert!(read_polished(&mut found, (&ra, start), met, [0.0, 0.0], band).is_ok());
+            assert_eq!(found.points.len(), 1);
+            let pieces = ((&ra, piece(9e-3)), (&Read::of(&b), piece(0.0)));
+            assert!(read_polished(&mut found, pieces.0, pieces.1, polished, band).is_ok());
+            let said = found.finish(&a, &b, None, band).map(|m| m.points.len());
+            assert_eq!(said.ok(), meets.then_some(2), "polished to {polished:?}");
+        }
+    }
+
     /// **A pair stands for its pieces whatever its curves do on its other
     /// side** ([`strayed`]): a polyline that turns a corner `2e-6` past the
     /// pair, and a line that leaves it at a sine of `2e-5`. The pieces lie
