@@ -5970,12 +5970,12 @@ fn loop_roles(
     };
     // Regions that lie on the other boundary name no side, and refused no
     // witness.
-    let kept = |x: Reading| match x {
-        Reading::Side(SideCode::On) => Err(Default::default()),
+    let sided = |x: Reading| match x {
+        Reading::Side(SideCode::On) => Err(Box::<crate::stands::Tally>::default()),
         Reading::Side(s) => Ok(s),
-        Reading::Undecided(t) => Err(t.kept),
+        Reading::Undecided(t) => Err(t),
     };
-    match (kept(o), kept(r)) {
+    match (sided(o), sided(r)) {
         (Ok(o), Ok(r)) if o == r => Err(BooleanError::from(JoinError::SectionLoopMixed { face })),
         (Ok(o), _) => Ok(in_first(o, outer, ring)),
         (Err(_), Ok(r)) => Ok(in_first(r, ring, outer)),
@@ -5983,7 +5983,7 @@ fn loop_roles(
         // a cap reached and a limit are named, an in-band reading is not
         // (it is about one point), so both of those and an empty one read
         // undecided.
-        (Err(o), Err(r)) => Err(match geom_core::ladder::Evidence::then(o, r).ranked() {
+        (Err(o), Err(r)) => Err(match o.kept.then(r.kept).ranked() {
             geom_core::ladder::Ranked::Capped(e) | geom_core::ladder::Ranked::Blocked(e) => {
                 BooleanError::Containment(e)
             }
