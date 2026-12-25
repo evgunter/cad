@@ -56,7 +56,28 @@ that pass.
 
 **The scaled doors** (`levered_at`, `bound_levered`, `metered_bound`), by
 reading: each caller claims the side that its arm or gap shows. An arm over
-a box that decides both ways takes its two ends (`Margin::levered_between`).
+a box that decides both ways takes its two ends (`Margin::levered_between`),
+and so does a spline chart's sup stretch (`Margin::metered_sup_between`, PR
+11061).
+
+**A sup stretch bounds a parameter's metres from above at one member too**,
+so there a `Zero` is shown and a definite sign says only that the bound is
+past the band. Two ends cure the box and not this. The sites that act on the
+definite sign, by reading:
+
+| Decision | Taken as |
+|---|---|
+| `IsoImageRead::Domain` (three sites), `Boundary` at an arc rim's knots | the image is off its chart or its pattern: a definite refusal |
+| `IsoImageRead::Boundary` at a side (`side_of`) | not on the side: an interior column's lane, or an arc rim's refusal |
+| `IsoRow::AtDomainEnd` | an interior parameter: a definite refusal |
+| `PcurveJointRead::Continuity`, `FitGap` | a gap: a definite refusal |
+| `PcurveJointRead::SideEnd` | the joint's end is off the collapsed side, so its gap is asked |
+| `PcurveJointRead::PoleJoint`, `VStretch` | the net's channel moves a point, so its branches are asked |
+| `IsoImageRead::AxisU`, `AxisV`, `SeamSense` | the image moves, and which way |
+
+None is a false pass: each refuses, or asks a question more. `AxisU`,
+`AxisV` and `SeamSense` divide by a rate that a nonzero product does show,
+and an envelope formed at either sense is a bound.
 
 ## A margin made from `Held` numbers
 

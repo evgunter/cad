@@ -1368,13 +1368,14 @@ impl Allowance {
 pub struct HullBound(());
 
 mod arm_ends;
-pub use arm_ends::ArmEnds;
+pub use arm_ends::{ArmEnds, SupSpeedEnds};
 mod held;
 pub use held::{Arithmetic, Held, HeldHullBound, HeldLowerBound, HeldTerms};
 
 /// **The two ends of one quantity, of which a decision holds bounds**
 /// ([`Margin::at_most`], [`Margin::at_least`], [`Margin::between`],
-/// [`Margin::less_between`], [`Margin::levered_between`]). A bound answers
+/// [`Margin::less_between`], [`Margin::levered_between`],
+/// [`Margin::metered_sup_between`]). A bound answers
 /// only on the side that it bounds, so the answer is the sign on which both
 /// ends agree. Where they do not agree the decision is undecided over the
 /// ends
