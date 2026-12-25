@@ -535,7 +535,8 @@ wrong; the docs.
 - On a closed surface a turn that does not decide may be a sliver's or all but
   a sliver's. Read on, the second could be called `Empty` against a face that
   lies in it, so it refuses: `DegenerateLoop`, kept from main for this one
-  case. On an open surface nothing asks it.
+  case. On an open surface nothing asks it. (The orchestrator agreed. Its
+  recourse stays main's: a new one is Ev's to agree to.)
 
 **Not done.**
 

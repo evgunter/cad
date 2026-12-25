@@ -416,7 +416,8 @@ pub enum ChartRegionError {
     /// run, or outlines that meet where the walk cannot clip and no
     /// witness is found. On a cylinder, two bands that share a rim.
     TouchingBoundary,
-    /// A face's stored sense disagrees with its boundary: its outer loop's
+    /// On an open surface, a face's stored sense disagrees with its boundary:
+    /// its outer loop's
     /// chart polygon runs the other way round from the one the sense
     /// states, by more than a movement of its points by ε can turn over. A
     /// body tier 3's check 6 accepts holds no such face.
@@ -424,10 +425,10 @@ pub enum ChartRegionError {
         /// The face.
         face: FaceKey,
     },
-    /// On a closed surface, where both sides of a loop are regions, the
-    /// area a face's outer loop bounds in the chart does not show which way
-    /// the loop runs, so nor whether the face is the sliver inside it or all
-    /// but that sliver. In band: a tighter ε may show it.
+    /// Which side of its outer loop a face on a closed surface is cannot be
+    /// told: both sides are regions, and the loop's area in the chart does
+    /// not show which way it runs. The face is a sliver, or all but that
+    /// sliver. In band: a tighter ε may show it.
     DegenerateLoop {
         /// The face.
         face: FaceKey,
@@ -786,7 +787,8 @@ impl ChartRegionError {
             Self::DegenerateLoop { face } => write!(
                 f,
                 "chart-region: the outer loop of face {face} has no definite chart \
-                 orientation (degenerate polygon at this ε). Repair the loop so its \
+                 orientation (degenerate polygon at this ε), so which side of it is the \
+                 face cannot be told on this closed surface. Repair the loop so its \
                  chart image encloses area — collapsed or collinear runs are the \
                  usual cause — or drop its rows for the finish to derive again"
             ),

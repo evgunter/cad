@@ -58,7 +58,8 @@ fn arc(
 /// An interval of a chart parameter.
 type Span = (f64, f64);
 
-/// The edges of a [`closed`] surface along its chart's rows and columns.
+/// The edges of a [`closed`] surface, or of a cylinder, along its chart's rows
+/// and columns.
 struct Net {
     surface: Surface<f64>,
     out: f64,
@@ -72,17 +73,39 @@ impl Net {
         }
     }
 
+    /// The cylinder of `RADIUS` about z, which is open along it.
+    fn cylinder() -> Self {
+        Self {
+            surface: Surface::Cylinder {
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                radius: geom::Radius::fixture(RADIUS, tol()),
+            },
+            out: 0.0,
+        }
+    }
+
+    fn is_cylinder(&self) -> bool {
+        matches!(self.surface, Surface::Cylinder { .. })
+    }
+
     fn at(&self, u: f64, v: f64) -> Point3<f64> {
         self.surface.eval(u, v)
     }
 
     fn row(&self, v: f64, a: f64, b: f64) -> EdgeCurveSpec<f64> {
-        let centre = Point3::new(0.0, 0.0, RADIUS * v.sin());
-        let radius = self.out + RADIUS * v.cos();
+        let (height, radius) = if self.is_cylinder() {
+            (v, RADIUS)
+        } else {
+            (RADIUS * v.sin(), self.out + RADIUS * v.cos())
+        };
+        let centre = Point3::new(0.0, 0.0, height);
         arc(centre, Vec3::unit_z(), radius, Vec3::unit_x(), a, b)
     }
 
     fn column(&self, u: f64, a: f64, b: f64) -> EdgeCurveSpec<f64> {
+        if self.is_cylinder() {
+            return EdgeCurveSpec::line_between(self.at(u, a), self.at(u, b));
+        }
         let r = Vec3::new(u.cos(), u.sin(), 0.0);
         let centre = Point3::origin() + r * self.out;
         arc(centre, r.cross(Vec3::unit_z()), RADIUS, r, a, b)
@@ -144,7 +167,12 @@ fn cut_open(
 
 /// [`cut_open`], its chart images minted.
 fn cut(out: f64, (u, v): (Span, Span), sense: FaceSense) -> (Body<f64>, FaceKey, FaceKey) {
-    let (mut body, patch, rest, _) = cut_open(&Net::new(out), u, v, sense);
+    cut_of(&Net::new(out), (u, v), sense)
+}
+
+/// [`cut`], of the surface of `net`.
+fn cut_of(net: &Net, (u, v): (Span, Span), sense: FaceSense) -> (Body<f64>, FaceKey, FaceKey) {
+    let (mut body, patch, rest, _) = cut_open(net, u, v, sense);
     topo::mint_pcurves(&mut body, tol()).unwrap();
     (body, patch, rest)
 }
@@ -305,4 +333,52 @@ fn a_patch_whose_outer_loop_is_its_holes_is_refused() {
             assert!(is_the_rest(&got), "{got:?}");
         }
     }
+}
+
+/// **A strip a few ε wide is refused on a closed surface**, as the sliver
+/// inside its loop and as all but that sliver, in both orders and against a
+/// face elsewhere and one across it: nothing there says which of the two it
+/// is. On a cylinder, where the other side is no region, the same strip is
+/// read: apart from a face elsewhere, and undecided over one it crosses.
+#[test]
+fn a_strip_too_thin_to_tell_its_sides_is_refused_on_a_closed_surface() {
+    // Its mean width is half its height, inside what ε can turn over.
+    let height = 3.0 * band().zero() / RADIUS;
+    let elsewhere = ((3.4, 4.2), (0.3, 0.9));
+    let across = ((1.7, 2.2), (0.3, 0.9));
+    for sense in [FaceSense::ALONG, FaceSense::AGAINST] {
+        for out in [2.0, 0.0] {
+            let (strip, sliver, all_but) = cut(out, ((1.4, 2.6), (0.6, 0.6 + height)), sense);
+            for at in [elsewhere, across] {
+                let (body, patch, rest) = cut(out, at, sense);
+                let other = if sense == FaceSense::ALONG {
+                    patch
+                } else {
+                    rest
+                };
+                for face in [sliver, all_but] {
+                    let undecided = Err(ChartRegionError::DegenerateLoop { face });
+                    let pose = format!("{out} out, {sense:?}, at {at:?}");
+                    let one = chart_region_overlap(&strip, face, &body, other, band());
+                    assert_eq!(one, undecided, "{pose}");
+                    let two = chart_region_overlap(&body, other, &strip, face, band());
+                    assert_eq!(two, undecided, "{pose}, swapped");
+                }
+            }
+        }
+    }
+    let net = Net::cylinder();
+    let height = 3.0 * band().zero();
+    let (strip, sliver, _) = cut_of(&net, ((1.4, 2.6), (0.6, 0.6 + height)), FaceSense::ALONG);
+    let on = |at| {
+        let (body, patch, _) = cut_of(&net, at, FaceSense::ALONG);
+        read((&strip, sliver), (&body, patch))
+    };
+    assert_eq!(on(elsewhere), Ok(ChartOverlap::Empty));
+    let over = on(across);
+    assert!(
+        matches!(&over, Err(ChartRegionError::Escalated(diag))
+            if diag.predicate == Some(topo::ChartRegionRead::Area.erased())),
+        "{over:?}"
+    );
 }
