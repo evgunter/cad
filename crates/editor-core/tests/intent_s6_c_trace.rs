@@ -15,8 +15,8 @@ use crate::fixture::{self, len, len2, scl};
 use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, DrawnOn, EvalOptions, Evaluation, Formula,
-    FreeVar, LoopProgram, Node, NodeErrorKind, Operand, ProfileDoc, ProfileProgram, ProgramStep,
-    ProgramTarget, RecipeNodeId, StableName, TraceCrossing, TracePassage, TraceSense,
+    FreeVar, LoopProgram, Node, NodeErrorKind, Operand, ProfileDoc, ProfileProgram, ProgramArcData,
+    ProgramStep, ProgramTarget, RecipeNodeId, StableName, TraceCrossing, TracePassage, TraceSense,
     TraceStepFault, UnitSym, ValuePayload, VarDecl, VarName, all_faces, face_carrier_kind,
 };
 use geom::SurfaceKind;
@@ -85,6 +85,7 @@ pub(crate) fn cylinder(radius: f64, width: Option<f64>) -> (ProfileDoc, RecipeNo
         Node::Extrude {
             profile: disc.into(),
             distance: len(HEIGHT),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -174,6 +175,7 @@ pub(crate) fn boss_on(
         Node::Extrude {
             profile: footprint.into(),
             distance: len(BOSS_H),
+            slide: editor_core::straight(),
         },
     );
     Scene {
@@ -893,9 +895,11 @@ fn a_pen_step_out_of_order_refuses_when_evaluated() {
             closing(vec![
                 at(),
                 toward(0.0, 1.0),
-                ProgramStep::TangentArcTo(ProgramTarget::OnTrace {
-                    face: 0,
-                    crossing: TraceCrossing::first(TracePassage::Leave),
+                ProgramStep::ArcTo(ProgramArcData::End {
+                    target: ProgramTarget::OnTrace {
+                        face: 0,
+                        crossing: TraceCrossing::first(TracePassage::Leave),
+                    },
                 }),
             ]),
             2,
@@ -1285,6 +1289,7 @@ fn a_line_past_a_cones_apex_finds_no_crossing() {
         Node::Extrude {
             profile: above.into(),
             distance: len(0.125),
+            slide: editor_core::straight(),
         },
     );
     let ev = eval(&doc);
@@ -1344,6 +1349,7 @@ fn a_boss_typed_by_value_stays_when_the_radius_moves() {
         Node::Extrude {
             profile: footprint.into(),
             distance: len(BOSS_H),
+            slide: editor_core::straight(),
         },
     );
     let (doc, _) = fixture::step(
@@ -1366,6 +1372,7 @@ fn swept_max(doc: ProfileDoc, profile: RecipeNodeId, axis: usize) -> f64 {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.125),
+            slide: editor_core::straight(),
         },
     );
     let ev = eval(&doc);
@@ -1409,6 +1416,7 @@ fn an_arc_about_a_centre_runs_onto_the_trace() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.125),
+            slide: editor_core::straight(),
         },
     );
     let ev = eval(&doc);

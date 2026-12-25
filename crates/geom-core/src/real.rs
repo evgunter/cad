@@ -3312,6 +3312,7 @@ pub const LESS_SIN_SERIES_BELOW: f64 = 2.0;
 
 /// The last `k` of the series' kept terms `x^(2k+3)/(2k+3)!`, so the
 /// last power kept is `x²³`.
+// work-bound: unspendable — every term is summed, and the result's bits are this many terms'
 const LESS_SIN_LAST_TERM: u16 = 10;
 
 /// The series of `x − sin x` through `x²³`, for `|x| ≤`

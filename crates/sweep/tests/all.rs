@@ -116,12 +116,16 @@ mod a_cone_on_a_torus_meridian_in_every_order;
 mod a_cone_with_a_ball_or_a_cone_in_every_order;
 #[path = "a_conical_ended_football_revolves.rs"]
 mod a_conical_ended_football_revolves;
+#[path = "a_contact_is_placed_by_every_point_it_holds.rs"]
+mod a_contact_is_placed_by_every_point_it_holds;
 #[path = "a_continuation_spends_its_budget_past_the_gates_rounds.rs"]
 mod a_continuation_spends_its_budget_past_the_gates_rounds;
 #[path = "a_corner_between_ellipse_arcs_is_held.rs"]
 mod a_corner_between_ellipse_arcs_is_held;
 #[path = "a_corner_cut_on_a_far_wall_reads_its_sections_width.rs"]
 mod a_corner_cut_on_a_far_wall_reads_its_sections_width;
+#[path = "a_corner_walls_slices_stay_simple.rs"]
+mod a_corner_walls_slices_stay_simple;
 #[path = "a_covered_curve_touching_twice.rs"]
 mod a_covered_curve_touching_twice;
 #[path = "a_crossings_path_cut_in_is_made_only_where_its_closing_is_total.rs"]
@@ -188,6 +192,8 @@ mod a_line_contact_fuses_its_caps_whatever_rings_they_hold;
 mod a_line_edges_carrier_ends_at_its_vertices;
 #[path = "a_loft_computes_its_walls_in_t.rs"]
 mod a_loft_computes_its_walls_in_t;
+#[path = "a_loft_wall_runs_from_a_side_to_a_corner.rs"]
+mod a_loft_wall_runs_from_a_side_to_a_corner;
 #[path = "a_lofted_cylinder_less_a_ball_holds_its_volume.rs"]
 mod a_lofted_cylinder_less_a_ball_holds_its_volume;
 #[path = "a_lofted_lens_blade_certifies_its_sign.rs"]
@@ -256,6 +262,8 @@ mod a_plane_through_a_cones_apex;
 mod a_plane_through_a_pole_cuts_a_cap;
 #[path = "a_point_past_a_spline_solids_reach.rs"]
 mod a_point_past_a_spline_solids_reach;
+#[path = "a_points_side_reads_what_is_near.rs"]
+mod a_points_side_reads_what_is_near;
 #[path = "a_pole_and_an_apex_join_nothing.rs"]
 mod a_pole_and_an_apex_join_nothing;
 #[path = "a_profile_of_lines_extrudes_along_any_lean.rs"]
@@ -1830,6 +1838,8 @@ mod a_rest_on_a_cut_in_piece_lands_on_it;
 mod a_rod_through_a_lofted_wall;
 #[path = "a_rods_wall_at_a_node_is_read_as_a_notch.rs"]
 mod a_rods_wall_at_a_node_is_read_as_a_notch;
+#[path = "a_slid_extrude_is_its_prism.rs"]
+mod a_slid_extrude_is_its_prism;
 #[path = "a_station_frame_is_minted_to_its_floor.rs"]
 mod a_station_frame_is_minted_to_its_floor;
 #[path = "band_mixed_chain_across_a_cut.rs"]
@@ -1844,6 +1854,12 @@ mod completion_keeps_what_a_face_stores;
 mod completion_refuses_a_stale_row;
 #[path = "separation_reads_turned_directions.rs"]
 mod separation_reads_turned_directions;
+#[path = "shell_drafted_cup.rs"]
+mod shell_drafted_cup;
+#[path = "shell_measured_common.rs"]
+mod shell_measured_common;
+#[path = "shell_part_rounded_prism.rs"]
+mod shell_part_rounded_prism;
 #[path = "shell_rounded_box.rs"]
 mod shell_rounded_box;
 #[path = "the_walk_cuts_where_its_cells_read.rs"]

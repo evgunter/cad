@@ -1395,7 +1395,6 @@ fn closing_row(shown: &[StepRow]) -> Option<(usize, Step<f64>)> {
     let closed = match last {
         Step::LineTo(end) if on_start(end) => Step::LineTo(Target::Start),
         Step::ContinueTo(end) if on_start(end) => Step::ContinueTo(Target::Start),
-        Step::TangentArcTo(end) if on_start(end) => Step::TangentArcTo(Target::Start),
         Step::ArcOnto(end) if on_start(end) => Step::ArcOnto(Target::Start),
         Step::ArcTo(ArcData::End { target }) if on_start(target) => Step::ArcTo(ArcData::End {
             target: Target::Start,
@@ -1592,7 +1591,8 @@ impl StepRow {
 /// **`Add step` makes the chain's next step** ([`next_step`]): the last
 /// step's verb again, else a line, where the tip takes it, its numbers
 /// placed as a picked verb's are; its first number takes the keyboard.
-/// Where neither verb can follow, it adds a row with no verb.
+/// Where neither verb can follow, it adds a row with no verb. A path has
+/// [`ADD_BEND`] beside it, two steps in one edit.
 ///
 /// **Insert adds a row with no verb yet**, and picking its verb makes
 /// it a step whose numbers are placed where the row stands
@@ -1947,6 +1947,15 @@ pub(crate) fn step_rows_ui(
         .last()
         .is_some_and(StepRow::is_blank)
         .then_some(STEP_WAITS_FOR_A_VERB);
+    let tip = (viewed.len() == steps_held)
+        .then(|| tips.last().copied().flatten())
+        .flatten();
+    let no_bend = waits.map(str::to_owned).or_else(|| match tip {
+        None => Some(NO_END_TO_BEND.to_owned()),
+        Some(tip) => {
+            (sketch::admits_at(Some(tip), Verb::Tangent).err()).map(|_| ADD_A_LEG_FIRST.to_owned())
+        }
+    });
     let foot = super::hold::block(ui, (salt, "foot"), |ui| {
         own_row(ui, (salt, "foot"), |ui| {
             // `Clear` first and never missing, so that neither a chain that
@@ -1958,20 +1967,22 @@ pub(crate) fn step_rows_ui(
                 });
                 let added = open
                     && crate::widgets::gated_button(ui, egui::Button::new(ADD_STEP), waits, None);
-                (cleared, added)
+                let bent = read == ReadAs::Path
+                    && crate::widgets::gated_button(
+                        ui,
+                        egui::Button::new(ADD_BEND),
+                        no_bend.as_deref(),
+                        Some(ADD_BEND_HOVER),
+                    );
+                (cleared, added, bent)
             })
             .inner
         })
     });
     let foot = match foot {
-        (true, _) => Some(RowEdit::Clear),
-        (false, true) => {
-            let step = (viewed.len() == steps_held)
-                .then(|| {
-                    let tip = tips.last().copied().flatten();
-                    next_step((&viewed, read), tip, within, args.next_notation(), tol)
-                })
-                .flatten();
+        (true, ..) => Some(RowEdit::Clear),
+        (false, true, _) => {
+            let step = next_step((&viewed, read), tip, within, args.next_notation(), tol);
             Some(match step {
                 Some(step) => {
                     if edit.is_none() {
@@ -1983,7 +1994,15 @@ pub(crate) fn step_rows_ui(
                 None => RowEdit::Blank(steps.len()),
             })
         }
-        (false, false) => None,
+        (false, false, true) => {
+            // The arc's radius takes the keyboard.
+            if edit.is_none() {
+                rows.focus = Some(steps_held + 1);
+            }
+            let bend = sketch::bend(&viewed, within, args.next_notation(), tol);
+            Some(RowEdit::Append(bend.to_vec()))
+        }
+        (false, false, false) => None,
     };
     edit.or(foot)
 }
@@ -2324,6 +2343,22 @@ struct RowDrag {
 
 /// The button that adds a chain's next step, under its last row.
 pub(crate) const ADD_STEP: &str = "Add step";
+
+/// The button that adds a path's bend, under its last row
+/// ([`sketch::bend`]): live where the path ends at the end of a leg.
+pub(crate) const ADD_BEND: &str = "Add bend";
+
+/// What [`ADD_BEND`] says on hover.
+const ADD_BEND_HOVER: &str = "goes on smoothly from the last leg into an arc of a quarter turn";
+
+/// Why [`ADD_BEND`] is not live where the path does not end at the end of
+/// a leg.
+const ADD_A_LEG_FIRST: &str = "add a leg first";
+
+/// Why [`ADD_BEND`] is not live where the rows do not say where the path
+/// ends.
+const NO_END_TO_BEND: &str = "a step above is refused, or runs against a trace, so where the path \
+     ends is not known here";
 
 /// Why [`ADD_STEP`] is not live under a row with no verb.
 const STEP_WAITS_FOR_A_VERB: &str = "pick the last row's verb first";
@@ -2748,7 +2783,7 @@ mod tests {
     use eframe::egui;
     use pncad::document::{Doc, Node, ProfileProgram};
     use pncad::geom_core::{Point2, Tol};
-    use pncad::profile::{PathErrorKind, SketchPlane, Step, Target, TipState, Verb};
+    use pncad::profile::{ArcData, PathErrorKind, SketchPlane, Step, Target, TipState, Verb};
 
     use super::preview_verdict;
     use crate::app::GLYPH_HANDLE;
@@ -3690,6 +3725,7 @@ mod tests {
             Node::Extrude {
                 profile: profile.into(),
                 distance: crate::test_support::len(0.01),
+                slide: pncad::document::straight(),
             },
             tol,
         );
@@ -4474,6 +4510,7 @@ mod tests {
             Node::Extrude {
                 profile: profile.into(),
                 distance: crate::test_support::len(0.01),
+                slide: pncad::document::straight(),
             },
             tol,
         );
@@ -6217,7 +6254,11 @@ mod tests {
             Step::Fillet { .. } => Step::Fillet { radius: HUGE },
             Step::LineTo(Target::Point(_)) => Step::LineTo(Target::Point(far)),
             Step::ContinueTo(Target::Point(_)) => Step::ContinueTo(Target::Point(far)),
-            Step::TangentArcTo(Target::Point(_)) => Step::TangentArcTo(Target::Point(far)),
+            Step::ArcTo(ArcData::End {
+                target: Target::Point(_),
+            }) => Step::ArcTo(ArcData::End {
+                target: Target::Point(far),
+            }),
             Step::ArcOnto(Target::Point(_)) => Step::ArcOnto(Target::Point(far)),
             Step::EllipseTo { winding, .. } => Step::EllipseTo {
                 c: far,
@@ -6268,7 +6309,9 @@ mod tests {
             Step::LineTo(Target::Start),
             Step::LineTo(Target::StartArriving),
             Step::ContinueTo(Target::Start),
-            Step::TangentArcTo(Target::Start),
+            Step::ArcTo(ArcData::End {
+                target: Target::Start,
+            }),
             Step::ArcOnto(Target::Start),
             Step::ArcTo(ArcData::Bulge {
                 target: Target::Start,
@@ -6533,7 +6576,9 @@ mod tests {
         let mut pool = pool();
         pool.extend([
             Some(Step::ContinueTo(Target::Point(p(0.05, 0.0)))),
-            Some(Step::TangentArcTo(Target::Point(p(0.0, 0.03)))),
+            Some(Step::ArcTo(ArcData::End {
+                target: Target::Point(p(0.0, 0.03)),
+            })),
             Some(Step::Toward { dx: 0.0, dy: 1.0 }),
             Some(Step::At(p(0.0, 0.02))),
             Some(Step::Line(0.002)),
