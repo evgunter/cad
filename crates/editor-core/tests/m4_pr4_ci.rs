@@ -143,8 +143,9 @@ fn digest(rows: &[(&'static str, editor_core::Resolution)]) -> u64 {
 /// and was 21: the glue door's and the point touches' six marks each are
 /// one each, and the section door's search, which no face entered, marks
 /// that it ran. The entries about the parting are the same in both runs.
-/// Nothing else in a row moved.
-const DIAGNOSIS_DIGEST: u64 = 0x8b67_505b_a6c0_c6cc;
+/// Nothing else in a row moved: with `step` put back the digest is the
+/// one before.
+const DIAGNOSIS_DIGEST: u64 = 0xea95_4048_e2e2_4d3f;
 
 #[test]
 fn diagnosis_corpus_is_golden() {
