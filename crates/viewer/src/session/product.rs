@@ -736,7 +736,9 @@ impl Bench {
         .into_evaluation();
         // failure-read: admitted — a loft tried and drawn nowhere: its own failure, said by the
         // match row that offers it.
-        let refused = match (ran.node_error(node), ran.usable(node)) {
+        let failed = ran.node_error(node);
+        // standing-read: admitted — what the run just tried says of the loft, which no tree draws.
+        let refused = match (failed, ran.usable(node)) {
             (Some(error), _) => Some(Refused::Failed(
                 Box::new(error.failure(&doc, Speaker::of(&doc).within(&ran))),
                 Blames::of(&error.kind),

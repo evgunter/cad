@@ -3473,13 +3473,13 @@ mod loft_match {
     #![allow(clippy::expect_used, clippy::panic)]
 
     use eframe::egui;
-    use pncad::document::{LoftMatch, LoftStrutEnd, Node, RecipeNodeId};
+    use pncad::document::{Formula, LoftMatch, LoftStrutEnd, LoopProgram, Node, RecipeNodeId};
     use pncad::geom_core::{Notation, Point2, Point3, Real, Tol};
-    use pncad::profile::{ArcData, Step, Target};
+    use pncad::profile::{Step, Target};
 
     use super::Driver;
     use crate::loftmatch::MatchChoice;
-    use crate::session::{Selection, SessionOp};
+    use crate::session::SessionOp;
 
     /// A corner on the ring of radius 8 mm, `degrees` round it.
     fn ring(degrees: f64) -> [f64; 2] {
@@ -3487,39 +3487,26 @@ mod loft_match {
         [0.008 * Real::cos(turn), 0.008 * Real::sin(turn)]
     }
 
-    /// Where the ring starts, which the loft to it builds from.
-    const STARTS: f64 = -135.0;
-
-    fn rectangle(w: f64, h: f64) -> Vec<Step<f64>> {
+    fn rectangle(w: f64, h: f64) -> LoopProgram<Formula> {
         let to = |x: f64, y: f64| Step::LineTo(Target::Point(Point2::new(x, y)));
-        vec![
+        let steps = [
             Step::At(Point2::new(-w / 2.0, -h / 2.0)),
             to(w / 2.0, -h / 2.0),
             to(w / 2.0, h / 2.0),
             to(-w / 2.0, h / 2.0),
             Step::LineTo(Target::Start),
-        ]
+        ];
+        crate::sketch::path_program(&steps, Notation::CANONICAL, &|_, _| None).expect("lowers")
     }
 
-    /// The ring as two arcs, its joints at [`STARTS`] and across.
-    fn circle() -> Vec<Step<f64>> {
-        let at = |degrees| Point2::from_array(ring(degrees));
-        vec![
-            Step::At(at(STARTS)),
-            Step::ArcTo(ArcData::Via {
-                q: at(STARTS + 90.0),
-                target: Target::Point(at(STARTS + 180.0)),
-            }),
-            Step::ArcTo(ArcData::Via {
-                q: at(STARTS + 270.0),
-                target: Target::Start,
-            }),
-        ]
+    /// The ring, whose two joints are on the x axis.
+    fn circle() -> LoopProgram<Formula> {
+        LoopProgram::circle(0.0, 0.0, 0.008).expect("a circle")
     }
 
     /// The app with the loft tool open on `profiles`, picked in order, and
     /// the picture framed on them.
-    fn picking(profiles: &[Vec<Step<f64>>]) -> (Driver, Vec<RecipeNodeId>) {
+    fn picking(profiles: &[LoopProgram<Formula>]) -> (Driver, Vec<RecipeNodeId>) {
         static RUN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let prefs = std::env::temp_dir().join(format!(
             "loft-match-{}-{}",
@@ -3528,28 +3515,24 @@ mod loft_match {
         ));
         let mut driver = Driver::start(prefs, Tol::witness()).expect("starts");
         driver.resize(egui::vec2(1280.0, 800.0));
-        for steps in profiles {
-            let program = crate::sketch::path_program(steps, Notation::CANONICAL, &|_, _| None)
-                .expect("lowers");
+        for program in profiles {
             driver.app.perform_batch(vec![SessionOp::AddProfile {
-                loops: vec![program],
+                loops: vec![program.clone()],
             }]);
         }
         driver.settle().expect("settles");
         driver.click("Zoom to fit", 0).expect("framed");
         let made = driver.session().doc().ids();
         driver.app.tools.open(crate::tools::ToolKind::Loft);
-        for &node in &made {
-            pick(&mut driver, node);
+        for at in 0..made.len() {
+            pick(&mut driver, "Profile", at);
         }
         (driver, made)
     }
 
-    /// `node` picked as the recipe graph picks it.
-    fn pick(driver: &mut Driver, node: RecipeNodeId) {
-        driver
-            .app
-            .perform_batch(vec![SessionOp::Select(Selection::Node(node))]);
+    /// The `nth` box of the recipe graph named `name`, pressed.
+    fn pick(driver: &mut Driver, name: &str, nth: usize) {
+        driver.click(name, nth).expect("in the graph");
         driver.settle().expect("settles");
     }
 
@@ -3596,6 +3579,7 @@ mod loft_match {
 
     fn builds(driver: &Driver) -> bool {
         let evaluation = driver.session().evaluation().expect("a run");
+        // standing-read: admitted — a test asks only whether the loft built
         evaluation.usable(loft(driver)).is_ok()
     }
 
@@ -3612,17 +3596,14 @@ mod loft_match {
             [0.02, 0.015],
             [-0.02, 0.015],
         ];
-        // The joints are at two corners' own angles, so those corners go to
-        // points a little on along the ring, and the joints to the sides.
-        let on = [-160.0, -20.0, 20.0, 160.0];
-        for (corner, on) in corners.into_iter().zip(on) {
+        for (corner, on) in corners.into_iter().zip([-135.0, -45.0, 45.0, 135.0]) {
             point(driver, corner, 0.0);
             point(driver, ring(on), UP);
         }
-        point(driver, [-0.01, -0.015], 0.0);
-        point(driver, ring(STARTS), UP);
-        point(driver, [0.01, 0.015], 0.0);
-        point(driver, ring(STARTS + 180.0), UP);
+        for side in [1.0, -1.0] {
+            point(driver, [0.02 * side, 0.0], 0.0);
+            point(driver, [0.008 * side, 0.0], UP);
+        }
     }
 
     /// **The item's own loft**: a rectangle and a circle do not match in
@@ -3763,7 +3744,7 @@ mod loft_match {
             (made, nodes)
         );
 
-        pick(&mut driver, made);
+        pick(&mut driver, "Loft 1", 0);
         click(&mut driver, crate::pane::loft::EDIT_MATCH);
         point(&mut driver, [0.0, -0.015], 0.0);
         point(&mut driver, [0.0, -0.01], UP);
@@ -3789,21 +3770,20 @@ mod loft_match {
     /// drops the stranded struts unsaid, or commits them again.
     #[test]
     fn a_stranded_strut_is_shown_and_answered_in_the_row() {
-        let (mut driver, profiles) = picking(&[rectangle(0.04, 0.03), rectangle(0.02, 0.02)]);
+        let (mut driver, _) = picking(&[rectangle(0.04, 0.03), rectangle(0.02, 0.02)]);
         click(&mut driver, "Match points");
         for [x, y] in [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]] {
             point(&mut driver, [0.02 * x, 0.015 * y], 0.0);
             point(&mut driver, [0.01 * x, 0.01 * y], UP);
         }
         click(&mut driver, "Commit loft");
-        let made = loft(&driver);
-        pick(&mut driver, profiles[0]);
+        pick(&mut driver, "Profile", 0);
         click(&mut driver, "Remove loop");
         click(&mut driver, "Add rectangle loop");
         assert!(!builds(&driver), "the first section's pieces are new");
         let stranded = written(&driver);
 
-        pick(&mut driver, made);
+        pick(&mut driver, "Loft 1", 0);
         click(&mut driver, crate::pane::loft::EDIT_MATCH);
         let shown = driver.dump();
         assert_eq!(shown.matches("no longer has").count(), 4, "{shown}");

@@ -567,8 +567,8 @@ changes the rule above.
 | `pane` | the pane bodies' parent |
 | `pane::create` | the create pane |
 | `pane::graph` | the Recipe graph pane |
-| `pane::loft` | the loft tool's panel, its sections and struts in the picture, and a loft's match row |
 | `pane::hold` | what arrives or leaves in the property pane moves no row under the pointer |
+| `pane::loft` | the loft tool's panel, its sections and struts in the picture, and a loft's match row |
 | `pane::profile` | the profile editor |
 | `pane::properties` | the property pane |
 | `pane::status` | a node's status section: the one place where a failure is said in words |

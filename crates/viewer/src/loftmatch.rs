@@ -23,7 +23,9 @@ use pncad::geom_core::{Point3, RigidMotion};
 
 use crate::camera::Camera;
 use crate::input::ViewportSize;
-use crate::pickindex::{EDGE_PICK_RADIUS_PX, SEAT_VERTEX_PICK_RADIUS_PX, segment_distance_px};
+use crate::pickindex::{
+    EDGE_PICK_RADIUS_PX, SEAT_VERTEX_PICK_RADIUS_PX, ray_segment_closest, segment_distance_px,
+};
 use crate::vocab::vocabulary;
 
 vocabulary! {
@@ -477,8 +479,9 @@ pub struct Point {
 /// The steps a point along a side is rounded to, in hundredths of the
 /// side, the coarsest first: the finest that is still
 /// [`EDGE_PICK_RADIUS_PX`] on screen is taken, so that a click lands on a
-/// round part and any other round part is a click away.
-const STEPS: [u32; 5] = [25, 10, 5, 2, 1];
+/// round part. Each is a whole number of the next, so a middle and a
+/// quarter are there at every zoom.
+const STEPS: [u32; 3] = [25, 5, 1];
 
 /// `t` of the way along a side `px` long on screen, in hundredths, on the
 /// step [`STEPS`] gives, and never at an end: a vertex is picked as one.
@@ -493,12 +496,17 @@ fn hundredths(t: f64, px: f64) -> u32 {
     at.clamp(1, last) * step
 }
 
+/// How far apart two pixels are.
+fn apart(a: [f64; 2], b: [f64; 2]) -> f64 {
+    ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt()
+}
+
 /// **The point under the cursor**, of the sections where the loft stands
 /// them: a vertex within [`SEAT_VERTEX_PICK_RADIUS_PX`], narrowed on a
 /// short side to a third of it so that its middle stays pickable, else a
 /// point along the side within [`EDGE_PICK_RADIUS_PX`]. A section that is
-/// `wanting` a point is meant before one that is not, since sections drawn
-/// alike lie on one another seen along the loft.
+/// `wanting` a point is meant before one that is not, a vertex of it
+/// included, since the sections lie on one another in the picture.
 #[must_use]
 pub fn under(
     sections: &[Vec<Side>],
@@ -512,7 +520,7 @@ pub fn under(
         let ndc = projector.project(point).ok()??;
         viewport.cursor_of([ndc[0], ndc[1]])
     };
-    // Ranked: a vertex, a section with room, the nearer.
+    // Ranked: a section with room, a vertex, the nearer.
     let mut best: Option<((bool, bool, f64), Point)> = None;
     let mut offer = |rank: (bool, bool, f64), point: Point| {
         let nearer = |held: &(bool, bool, f64)| {
@@ -535,10 +543,7 @@ pub fn under(
                 continue;
             };
             let lengths: Vec<f64> = (pixels.windows(2))
-                .map(|pair| {
-                    let [dx, dy] = [pair[1][0] - pair[0][0], pair[1][1] - pair[0][1]];
-                    (dx * dx + dy * dy).sqrt()
-                })
+                .map(|pair| apart(pair[0], pair[1]))
                 .collect();
             let whole: f64 = lengths.iter().sum();
             let reach = SEAT_VERTEX_PICK_RADIUS_PX.min((whole / 3.0).max(EDGE_PICK_RADIUS_PX));
@@ -549,24 +554,32 @@ pub fn under(
                     let end = LoftStrutEnd::Vertex {
                         piece: vertex.clone(),
                     };
-                    offer((true, wants, distance), Point { section, end });
+                    offer((wants, true, distance), Point { section, end });
                 }
             }
             let Some(piece) = side.piece.as_ref().filter(|_| whole > 0.0) else {
                 continue;
             };
+            // Measured along the side itself, which the picture foreshortens.
+            let chords: Vec<f64> = (side.points.windows(2))
+                .map(|pair| (pair[1] - pair[0]).norm())
+                .collect();
+            let long: f64 = chords.iter().sum();
             let mut before = 0.0;
-            for (pair, length) in pixels.windows(2).zip(&lengths) {
+            for ((pair, ends), chord) in
+                (pixels.windows(2).zip(side.points.windows(2))).zip(&chords)
+            {
                 let (distance, near) = segment_distance_px(cursor, pair[0], pair[1]);
-                if distance <= EDGE_PICK_RADIUS_PX {
-                    let [dx, dy] = [near[0] - pair[0][0], near[1] - pair[0][1]];
-                    let t = (before + (dx * dx + dy * dy).sqrt()) / whole;
-                    let at = hundredths(t, whole);
+                if distance <= EDGE_PICK_RADIUS_PX
+                    && let Ok(ray) = camera.ray_through(near, viewport)
+                {
+                    let (s, _) = ray_segment_closest(&ray, ends[0], ends[1]);
+                    let at = hundredths((before + s * chord) / long, whole);
                     let at = if side.reversed { 100 - at } else { at };
                     let end = along(piece.clone(), at);
-                    offer((false, wants, distance), Point { section, end });
+                    offer((wants, false, distance), Point { section, end });
                 }
-                before += length;
+                before += chord;
             }
         }
     }
