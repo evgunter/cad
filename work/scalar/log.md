@@ -2895,3 +2895,7 @@ The review found two slow reds outside its PR. `pncad`'s `the_topo_layer_is_whol
 PR 10875: no wrong answer that the change brings in; two reds, both mended at the branch head before the review came. One verdict at a dual moves for the better (a segment sliding through a ball's centre answers with rate 0 where main refused, and main read wrong rates beside it), which the body had not said. Fix brief `briefs/fix-a-place-enters-as-a-place.md`; reviewer archived. PR 10894's reach reads the same as main's at `f64`, `Interval`, `Sym<f64>` and `Dual64`, 225 readings.
 
 The first bound unit pushed its doors (`955268649ac`): `at_most`, `at_least`, `between`, `less_between`, `floor` with `decide_miss`, and `upper_bound` for a bound that is still held in `T`, which goes when check 4's envelope is an `f64`. The volume's lane and check 4's were told. PR 10892's three unexplained slow reds are main's: the counts on GREEN's row.
+
+## 2026-12-25 00:49Z: PR 10905 in review
+
+`a-search-hands-out-what-it-found` opened as **PR 10905**, frozen at `4ea3e538200` on PR 10875's head `7d0e6e64f13`: the closest-pair search runs on `T::Value`, and `StoresFoot::found` replaces `carried` at all eight callers. Single full review (created 00:49Z), brief `briefs/review-a-search-hands-out-what-it-found.md`. Not shown yet by the lane: that nothing moves at `f64`, `Interval` and `Sym`; the review is asked for it too.
