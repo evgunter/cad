@@ -78,17 +78,19 @@
 //! clamped view that ends at each of its vertices, but the loop it is a
 //! span of runs on through them with simple knots only, so a periodic
 //! stored carrier has no crease anywhere in its loop and its vertices
-//! join as a circle's do. A spline that
-//! ends at the vertex beside a line or a circle on the same locus is
-//! the edge the join kills. Where both carriers crease there, as two
+//! join as a circle's do. A clamped spline beside a line or a circle on
+//! the same locus is the edge the join kills, whether it ends at the
+//! vertex or, as a section's chord does, runs on through it: the joined
+//! edge is the curve that is exact and that runs on to any far end. Where both carriers crease there, as two
 //! spline pieces meeting at a knot of full multiplicity do, the vertex
 //! is never joined, whatever arm their faces take: every face chart and
 //! edge carrier is C¹ by its knot structure strictly inside its cell
 //! (Ev's PR 5913 ruling), so it is the vertex the knot structure puts
 //! there. Whether an end lies on a crease is two parameters compared
 //! exactly ([`crease_read`]). It is decided as a crease or as none, which
-//! picks the kept edge ([`kept_edge`]: the edge with none, the second
-//! where neither has one, no join where both have one). An enclosure of
+//! picks the kept edge ([`kept_edge`]: the edge with none, no join where
+//! both have one, and where neither has one the edge that is no clamped
+//! spline, the second where that does not part them). An enclosure of
 //! the parameter that straddles a crease is undecided. A vertex otherwise
 //! joinable is then neither joined nor left: it refuses typed, as every
 //! reading in the band does ([`JoinUndecided`], [`JoinReading::Crease`]),
@@ -711,17 +713,28 @@ enum Kept {
 }
 
 /// **Which edge a join keeps, by the two edges' decided creases at the
-/// vertex** (module docs): the edge whose carrier has no crease there,
-/// the second where neither has one, and `None` where both have one, the
-/// vertex the knot structure puts there. The two readings are decided:
-/// an undecided one never reaches here, since it is the join's undecided
-/// reading ([`JoinReading::Crease`]).
-fn kept_edge(first: Crease, second: Crease) -> Option<Kept> {
+/// vertex and whether each runs on a clamped spline** (module docs): the
+/// edge whose carrier has no crease there, and `None` where both have one,
+/// the vertex the knot structure puts there. Where neither has one, a
+/// clamped spline is kept beside another alone, the second of the two. The
+/// two readings are decided: an undecided one never reaches here, since it
+/// is the join's undecided reading ([`JoinReading::Crease`]).
+fn kept_edge(
+    (first, first_net): (Crease, bool),
+    (second, second_net): (Crease, bool),
+) -> Option<Kept> {
     match (first, second) {
         (Crease::Decided, Crease::Decided) => None,
         (Crease::No, Crease::Decided) => Some(Kept::First),
+        (Crease::No, Crease::No) if second_net && !first_net => Some(Kept::First),
         (Crease::Decided | Crease::No, Crease::No) => Some(Kept::Second),
     }
+}
+
+/// Whether `e` runs on a clamped spline.
+fn on_a_net<T: Decide>(e: crate::live::EdgeView<'_, T>) -> bool {
+    e.certified()
+        .is_some_and(|c| matches!(c.stored_carrier(), geom::Curve3::Nurbs(_)))
 }
 
 /// `w`'s join, if `w` is joinable (module docs). The half-edges in
@@ -766,7 +779,10 @@ fn joinable<T: crate::props::AtRestPolicy>(
     };
     let creases = (crease(e1, *h1), crease(e2, *h2));
     let (h1, h2, e1, e2) = match &creases {
-        (Ok(c1), Ok(c2)) => match kept_edge(*c1, *c2) {
+        (Ok(c1), Ok(c2)) => match kept_edge(
+            (*c1, on_a_net(link(e1, *h1))),
+            (*c2, on_a_net(link(e2, *h2))),
+        ) {
             None => return Ok(None),
             Some(Kept::First) => (h2, h1, e2, e1),
             Some(Kept::Second) => (h1, h2, e1, e2),
@@ -1078,7 +1094,7 @@ impl<'b, T: Decide> Piece<'b, T> {
     }
 
     /// `other` walked onto this carrier from `w` ([`walk`]).
-    fn walk(&self, other: &Piece<'_, T>, band: Band) -> Option<Vec<Station<'b, T>>>
+    fn walk(&self, other: &Piece<'_, T>, band: Band) -> Vec<Station<'b, T>>
     where
         T: geom::StoresFoot,
     {
@@ -1101,9 +1117,9 @@ impl<'b, T: Decide> Piece<'b, T> {
 /// follows the arc rather than settling on a nearer local minimum a long
 /// arc away. The one walk both the join's reading ([`one_carrier`]) and the
 /// joined edge's far parameter ([`joined_spec`]) take. The feet are places
-/// to read ([`Station::on`]), which certify nothing. `None` on a clamped
-/// spline, whose run on past its domain no foot reads
-/// (work/splice/a-spline-join-beside-another-carrier-has-no-far-parameter).
+/// to read ([`Station::on`]), which certify nothing. A clamped spline ends
+/// with its domain, so a station past its end is footed at that end and
+/// reads off it.
 fn walk<'c, T: geom::StoresFoot>(
     carrier: &'c geom::Curve3<T>,
     tw: T,
@@ -1111,10 +1127,7 @@ fn walk<'c, T: geom::StoresFoot>(
     (gw, gx): (T, T),
     far: geom_core::Point3<T>,
     band: Band,
-) -> Option<Vec<Station<'c, T>>> {
-    if matches!(carrier, geom::Curve3::Nurbs(_)) {
-        return None;
-    }
+) -> Vec<Station<'c, T>> {
     let period = carrier.period();
     let mut from = tw;
     let mut feet = Vec::new();
@@ -1128,7 +1141,7 @@ fn walk<'c, T: geom::StoresFoot>(
         from = period.map_or(foot.seed(), |p| p.near(foot.seed(), from));
         feet.push(Station { foot, place: from });
     }
-    Some(feet)
+    feet
 }
 
 /// A station of one edge as a [`walk`] found it on another's carrier: its
@@ -1223,7 +1236,9 @@ enum OneCarrier<T> {
     /// vertex; the Zero is the most any station misses by.
     On { far: T, zero: geom_core::MarginDiag },
     /// A clamped spline on either side, not the other's carrier by
-    /// content: no run on is read ([`Piece::walk`]).
+    /// content. A station read off a spline can lie past the spline's end,
+    /// so that reading does not say that the two edges are two loci
+    /// (work/splice/a-spline-join-beside-another-carrier-has-no-far-parameter).
     Unread,
     /// A station read definitely off, or an edge that does not run on
     /// past the vertex.
@@ -1254,9 +1269,13 @@ fn one_carrier<T: geom::StoresFoot>(
     if let (Some(far), Some(_)) = (kept.carried(gone), gone.carried(kept)) {
         return Ok(OneCarrier::Same(far));
     }
-    let (Some(onto_kept), Some(onto_gone)) = (kept.walk(gone, band), gone.walk(kept, band)) else {
+    if [kept, gone]
+        .iter()
+        .any(|p| matches!(p.carrier(), geom::Curve3::Nurbs(_)))
+    {
         return Ok(OneCarrier::Unread);
-    };
+    }
+    let (onto_kept, onto_gone) = (kept.walk(gone, band), gone.walk(kept, band));
     // Off on either is the answer, whatever the other leaves undecided.
     let kept_read = runs_on(kept, &onto_kept, band);
     if matches!(kept_read, Ok(None)) {
@@ -1428,8 +1447,9 @@ pub enum JoinRefusal {
     /// A regularity or chart-class reading at a vertex landed in the
     /// band ([`BooleanError::JoinUndecided`]).
     Undecided(JoinUndecided),
-    /// The joined edge's carrier has no period (a closed join) or no
-    /// parameter inverse (a spline) to run it on
+    /// The joined edge's carrier has no period (a closed join), or no
+    /// reading of the other edge's far end (a spline that ends before it),
+    /// to run it on
     /// ([`BooleanError::JoinCarrierUnsupported`]).
     CarrierUnsupported {
         /// The carrier's kind.
@@ -1853,9 +1873,7 @@ fn joined_spec<T: geom_brep::ScalarLanes>(
                     carrier: carrier.kind(),
                     closed: false,
                 };
-                let Some(feet) = kp.walk(&gp, band) else {
-                    return Err(unsupported);
-                };
+                let feet = kp.walk(&gp, band);
                 // The parameter is stored, so it is one the carrier's
                 // reading certifies, never a foot's place alone.
                 let Some(last) = feet.last() else {
@@ -2017,10 +2035,26 @@ mod crease {
         assert!(crease_read(at(0.49, 0.51), creases()).is_err());
         assert_eq!(crease_read(0.5, knots), Ok(Crease::Decided));
         assert_eq!(crease_read(0.5 + 1e-15, knots), Ok(Crease::No));
-        assert_eq!(kept_edge(Crease::Decided, Crease::Decided), None);
-        assert_eq!(kept_edge(Crease::No, Crease::Decided), Some(Kept::First));
-        assert_eq!(kept_edge(Crease::Decided, Crease::No), Some(Kept::Second));
-        assert_eq!(kept_edge(Crease::No, Crease::No), Some(Kept::Second));
+        let (ends, runs_on, exact) = (
+            (Crease::Decided, true),
+            (Crease::No, true),
+            (Crease::No, false),
+        );
+        for (first, second, kept) in [
+            (ends, ends, None),
+            (runs_on, ends, Some(Kept::First)),
+            (ends, runs_on, Some(Kept::Second)),
+            (runs_on, runs_on, Some(Kept::Second)),
+            (exact, runs_on, Some(Kept::First)),
+            (runs_on, exact, Some(Kept::Second)),
+            (exact, exact, Some(Kept::Second)),
+        ] {
+            assert_eq!(
+                kept_edge(first, second),
+                kept,
+                "{first:?} beside {second:?}"
+            );
+        }
     }
 
     /// A hemisphere capped by its equator's disc: the sphere face and the
@@ -2348,42 +2382,34 @@ mod carry {
     /// (ledger row F39, the premise `carried_far` is read unlogged on):
     /// where `gone` lies on `kept`'s very carrier, the parameter
     /// [`walk`] reads `gone`'s far point at is `gx` up to rounding,
-    /// on either side, wherever it reads one. A carrier it reads none on
-    /// is listed, and the carry is then the only spelling.
+    /// on either side, within the domain of a carrier that ends.
     #[test]
     fn the_carried_far_parameter_is_the_one_the_carrier_reads() {
-        let mut unread = Vec::new();
         for (kind, kept, _) in carriers() {
             for (tw, (g0, g1)) in [(0.4, (0.4, 0.7)), (0.4, (0.4, 0.2)), (1.1, (1.1, 2.9))] {
+                if kind == "nurbs" && g1 > 1.0 {
+                    continue;
+                }
                 let backward = g1 < g0;
                 let Some(gx) = carried_far(&kept, tw, backward, &kept, (g0, g1)) else {
                     panic!("{kind}: [{g0}, {g1}] on the kept carrier carries");
                 };
                 let far = kept.eval(gx);
-                match walk(
+                let feet = walk(
                     &kept,
                     tw,
                     &kept,
                     (g0, g1),
                     far,
                     geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
-                )
-                .and_then(|f| f.last().map(|station| station.place))
-                {
-                    Some(read) => assert!(
-                        (read - gx).abs() <= 1e-12 * (1.0 + gx.abs()),
-                        "{kind}: from {tw} to {gx}, the carrier reads {read}"
-                    ),
-                    None => unread.push(kind),
-                }
+                );
+                let read = feet.last().unwrap().place;
+                assert!(
+                    (read - gx).abs() <= 1e-12 * (1.0 + gx.abs()),
+                    "{kind}: from {tw} to {gx}, the carrier reads {read}"
+                );
             }
         }
-        unread.dedup();
-        assert_eq!(
-            unread,
-            ["nurbs"],
-            "the carriers no reading off the carrier serves"
-        );
     }
 
     /// **A station is past `at` only where every candidate it stands for

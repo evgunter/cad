@@ -1,7 +1,7 @@
 ---
 id: a-spline-join-beside-another-carrier-has-no-far-parameter
 kind: issue
-title: A join keeping a spline edge beside a piece on another carrier of its locus refuses JoinCarrierUnsupported: no far parameter carries over and a spline has no inverse
+title: A join that keeps a spline refuses JoinCarrierUnsupported where that spline ends before the other edge does, and an OnPair one wherever the two nets differ
 status: open
 opened: 2026-11-03
 priority: P2
@@ -50,3 +50,27 @@ joinable.
 A parameter on the kept spline for the killed piece's far end: a
 certified foot on the spline (a projection with its interval), or the
 two pieces restated as one spline. P2 until a producer reaches it.
+
+## 2026-12-25: the public boolean reaches it, and most of it is built
+
+PR 10717 (and PR 10303 before it, off spline walls) made every section
+chord its section's whole curve, so a chord no longer ends at a site and
+"Reach" above no longer holds. Two joins refused through the public boolean
+that built before (`crates/sweep/tests/a_vertex_beside_a_lofted_wall_joins.rs`):
+
+- a chord beside a cap's line, where the chord was kept. The join keeps the
+  closed form now (`edge_join::kept_edge`);
+- two chords of one section whose nets part in the last bit, the plane being
+  reached from two operations. The far end is read as a foot on the kept net
+  now (`edge_join::walk`).
+
+What is left refuses typed, and no public boolean was seen to reach it:
+
+- the kept spline ends before the other edge's far end, the other spline
+  running on over the kept edge or not. The pick between two that both run
+  on through the vertex is arena order, so where one reaches and the other
+  does not the answer hangs on it;
+- a closed join of two splines whose nets differ;
+- an `OnPair` edge beside another with a spline between them
+  (`edge_join::one_carrier`), whose readings would have to tell a station
+  past a spline's end from one off its curve.

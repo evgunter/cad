@@ -1988,15 +1988,12 @@ Flagged, NOT fixed here (dispositions):
   `tw`, then of the far point near that). What keeps it off the logged
   doors is that **both outcomes name one parameter**: on the carrier
   `gone` lies on, the reading off the carrier returns `gx` up to
-  rounding, wherever it reads one (a NURBS carrier it does not read,
-  and there the carry is the only spelling). Pinned by
+  rounding, on a clamped spline within its domain, which `gone` lies in.
+  Pinned by
   `edge_join::carry::the_carried_far_parameter_is_the_one_the_carrier_reads`
-  on a line, circle, ellipse and spiric, forward and backward, at three
-  pieces each. F31's shape: a renaming between spellings of one value.
-  On a NURBS carrier the tie or negative arm of an open join takes
-  `read_far`, which is `None` there, so the join ends in
-  `JoinCarrierUnsupported` (a closed join on NURBS ends there by its own
-  arm); that arm is unreachable short of a zero-length `gone` piece.
+  on a line, circle, ellipse, spiric and spline, forward and backward. F31's shape: a renaming between spellings of one value.
+  A closed join on a spline that does not carry ends in
+  `JoinCarrierUnsupported` by its own arm.
 
   **Kind: spelling.** Both name the far end's one parameter on the
   carrier. It is asked of plain constants alone, so no box wider than a
