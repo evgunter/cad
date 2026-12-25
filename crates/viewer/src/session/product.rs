@@ -30,7 +30,10 @@ use crate::evalseam::{Trial, TrialRequest, TrialService};
 use crate::generation::{Moment, RunMemo, Settled, Waits};
 use crate::group::{self, Group, InWorld, NoOnePress, Replaced, Rewrite};
 use crate::lists::{self, Entry};
-use crate::recourse::{Answered, Answers, BodyAsked, Found, ProductAct, Question};
+use crate::recourse::{
+    Answered, Answers, Bend, BendAsked, BendLeaves, BodyAsked, Found, ProductAct, Question,
+    bend_label,
+};
 use crate::world::{self, RunStanding};
 
 /// **An act staged on a scratch document**, not yet recorded.
@@ -40,13 +43,13 @@ pub(super) struct Staged {
     seed: Option<crate::evalseam::Seed>,
 }
 
-/// Whether `kind` refuses a path sweep past the corner after leg `corner`
-/// of its path, at a later corner or an arc later than the one there.
-fn refused_past(kind: &NodeErrorKind, corner: usize) -> bool {
+/// Where along its path a sweep is refused, as the drawn leg: the arc that
+/// bends too tightly, or the leg that a corner leads into.
+fn refused_leg(kind: &NodeErrorKind) -> Option<usize> {
     match kind {
-        NodeErrorKind::PathSweep(PathSweepRefusal::Corner { after, .. }) => *after > corner,
-        NodeErrorKind::PathSweep(PathSweepRefusal::Bend { leg, .. }) => *leg > corner + 1,
-        _ => false,
+        NodeErrorKind::PathSweep(PathSweepRefusal::Corner { after, .. }) => Some(after + 1),
+        NodeErrorKind::PathSweep(PathSweepRefusal::Bend { leg, .. }) => Some(*leg),
+        _ => None,
     }
 }
 
@@ -374,6 +377,15 @@ pub(super) struct Press<'a> {
     cancel: &'a CancelToken,
 }
 
+/// **What an act tried on a [`Bench`] left** ([`Bench::tried`]).
+struct Tried {
+    doc: Doc<ProfileProgram>,
+    after: Evaluation<f64>,
+    now: Faults,
+    /// The failures the act raised.
+    raised: crate::placement::Raised,
+}
+
 impl Bench {
     /// **An act a failure offers, staged** on a scratch copy of the
     /// committed document and recorded nowhere: `None` where it writes
@@ -681,6 +693,7 @@ impl Bench {
                 let does = self.does(&asked.0, asked.1, press);
                 Answered::Act(asked, does)
             }
+            Question::Bend(asked) => Answered::Bend(asked, self.bend(asked, press)),
         }
     }
 
@@ -741,39 +754,53 @@ impl Bench {
         Ok(staged)
     }
 
-    /// `op` staged, evaluated from the landed run, and the failures of
-    /// the two compared: each node's own, the product's, and the bodies
-    /// nothing uses.
+    /// `op` staged and evaluated from the landed run: the document, its run,
+    /// and the failures there and before it, each node's own, the product's,
+    /// and the bodies nothing uses. `None` where it does not land.
     ///
     /// # Errors
     ///
     /// Why it could not be tried, so that nothing is known of what it
     /// leaves: the history cannot hold the document, or its run left a
     /// node owed.
+    fn tried(&self, op: &SessionOp, press: Press<'_>) -> Result<Option<Tried>, Refusal> {
+        let (Some(ran), Ok(Some(staged))) = (&self.evaluation, self.staged(op, press)) else {
+            return Ok(None);
+        };
+        let doc = staged.recorded.doc;
+        let judged = (&self.options, press.cancel);
+        let after =
+            super::run_as_committed(&doc, Some(ran), judged, self.tol)?.map_err(super::stopped)?;
+        let was = Faults::landed(&self.doc, ran, self.gather);
+        let now = Faults::of(&doc, &after, self.tol);
+        let raised = now.raised_since(&was);
+        Ok(Some(Tried {
+            doc,
+            after,
+            now,
+            raised,
+        }))
+    }
+
+    /// Whether `op` answers `answers` and raises no other failure.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::tried`]'s.
     fn leaves_clear(
         &self,
         answers: Answers,
         op: &SessionOp,
         press: Press<'_>,
     ) -> Result<bool, Refusal> {
-        let (Some(ran), Ok(Some(staged))) = (&self.evaluation, self.staged(op, press)) else {
+        let Some(tried) = self.tried(op, press)? else {
             return Ok(false);
         };
-        let doc = &staged.recorded.doc;
-        let judged = (&self.options, press.cancel);
-        let after =
-            super::run_as_committed(doc, Some(ran), judged, self.tol)?.map_err(super::stopped)?;
-        let was = Faults::landed(&self.doc, ran, self.gather);
-        let now = Faults::of(doc, &after, self.tol);
-        let raised = now.raised_since(&was);
+        let Tried {
+            doc, now, raised, ..
+        } = &tried;
         Ok(match answers {
             Answers::Node(node) => raised.is_empty() && !now.nodes.contains(&node),
-            Answers::Corner(sweep, corner) => {
-                // failure-read: admitted — judges what a trial leaves refused by its kind, and draws
-                // no words of it
-                let left = after.node_error(sweep);
-                raised.is_empty() && left.is_some_and(|error| refused_past(&error.kind, corner))
-            }
             Answers::Unused(node) => raised.is_empty() && !now.unused.contains(&node),
             Answers::Probe => raised.is_empty(),
             // The product makes a body, or fails on a node that had
@@ -787,6 +814,71 @@ impl Bench {
                         || (now.product_reads_a_failure() && world::strays(doc).is_empty() && !own))
             }
         })
+    }
+
+    /// **What a press bends at a swept path's refused corner**: every arc
+    /// from it on that leaves a leg at a corner ([`crate::sketch::corner_arcs`]),
+    /// as drawn. Where the sweep then finds one too tight, that one is
+    /// widened, and where it is wide already, it and those after it keep the
+    /// steps they are written in. Where the press raises another failure, or
+    /// one that names no place on the path, the last arc does. So each try
+    /// widens one or drops one, and a later arc that nothing helps takes no
+    /// bend from those before it. An arc that keeps its step keeps the point
+    /// it ends at, and its shape changes where its start has moved. `None`
+    /// where the first cannot be bent.
+    fn bend(&self, (sweep, after, notation): BendAsked, press: Press<'_>) -> Option<Bend> {
+        let ran = self.evaluation.as_deref()?;
+        let corner = (sweep, after);
+        let arcs = crate::sketch::corner_arcs(&self.doc, ran, corner, notation, self.tol)?;
+        // One for each arc that the try bends: the first of them, by its length.
+        let mut wide = vec![false; arcs.arcs.len()];
+        while !wide.is_empty() {
+            let op = arcs.bent(&wide)?;
+            let tried = self.tried(&op, press).ok()??;
+            if !tried.raised.is_empty() {
+                wide.pop();
+                continue;
+            }
+            // failure-read: admitted — judges what a trial leaves refused by its place, and draws no
+            // words of it
+            let left = tried.after.node_error(sweep);
+            let leaves = match left.map(|error| refused_leg(&error.kind)) {
+                None => None,
+                Some(None) => {
+                    wide.pop();
+                    continue;
+                }
+                Some(Some(leg)) => {
+                    let ours = (arcs.arcs.iter().take(wide.len())).position(|arc| arc.leg == leg);
+                    match ours {
+                        Some(at) if arcs.arcs[at].widens() && !wide[at] => {
+                            wide[at] = true;
+                            continue;
+                        }
+                        Some(at) => {
+                            wide.truncate(at);
+                            continue;
+                        }
+                        None => {
+                            let was = (leg.checked_sub(1)).is_some_and(|after| {
+                                crate::sketch::refused_at_corner(&self.doc, ran, (sweep, after))
+                            });
+                            Some(if was {
+                                BendLeaves::Corner
+                            } else {
+                                BendLeaves::Leg(leg)
+                            })
+                        }
+                    }
+                }
+            };
+            let wider = wide.iter().filter(|wide| **wide).count();
+            return Some(Bend {
+                label: bend_label(wide.len(), (wider, &arcs.wide()), leaves),
+                op,
+            });
+        }
+        None
     }
 
     /// Why `placement`'s copy has no space of its own to go to, and the
@@ -1072,6 +1164,7 @@ impl DocSession {
                     Answered::OwnSpace(copy, held) => self.own_spaces.keep(moment, copy, held),
                     Answered::IntoWorld(said) => self.into_world.keep(moment, (), said),
                     Answered::Act(asked, does) => self.asked.keep(moment, asked, does),
+                    Answered::Bend(asked, bend) => self.bends.keep(moment, asked, bend),
                 }
             }
             self.unanswered().since(moment).out.clear();
@@ -1238,6 +1331,26 @@ impl Current<'_> {
     /// offer asks it.
     pub(crate) fn product_act(self, node: RecipeNodeId) -> Settled<Option<ProductAct>> {
         self.session.door_said((node, None), false)
+    }
+
+    /// **What a press bends at `corner`**, a sweep and the drawn leg before
+    /// its refused corner ([`Bench::bend`]); no answer until its trial has
+    /// given one.
+    pub(crate) fn bend(
+        self,
+        (sweep, after): (RecipeNodeId, usize),
+    ) -> Settled<Option<Option<Bend>>> {
+        let asked = (sweep, after, self.session.notation());
+        let memo = &self.session.bends;
+        (self.session).trial_of(memo, &asked, || Question::Bend(asked), false)
+    }
+
+    /// Whether the arc at `corner` is one that a bend can take the place of
+    /// ([`crate::sketch::corner_arcs`]).
+    pub(crate) fn bends_there(self, corner: (RecipeNodeId, usize)) -> bool {
+        let (notation, tol) = (self.session.notation(), self.session.tol());
+        crate::sketch::corner_arcs(self.doc(), &self.run.evaluation, corner, notation, tol)
+            .is_some()
     }
 
     /// The control that brings the product into the world, or the steps in
