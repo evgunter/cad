@@ -8222,10 +8222,17 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     // every kind, so a new one is placed there or does not
                     // compile.
                     other if section_pass_takes(other) => {}
+                    // No arm of the section pass takes an elliptic
+                    // cylinder against a sphere, and faces certified apart
+                    // from it pose no escape through it, as through a
+                    // plane. The walk skips a pair of kinds with no arm
+                    // where the shared proof parts it.
+                    geom::Surface::EllipticCylinder { .. } if faces()?.is_empty() => {}
                     // Neither the scan nor the section pass has a section
                     // for the rest: an approximated face (the pair-scoped
                     // operand gate refuses it by kind before this scan
-                    // runs) and a spindle.
+                    // runs), a spindle, and an elliptic cylinder that the
+                    // sphere's faces are not shown clear of.
                     _ => {
                         // REACH FIRST, kind second. This arm asks
                         // whether the ball can escape past THIS face;

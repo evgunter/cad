@@ -158,8 +158,9 @@ Between two solids, the census asks of each pair of faces in reach:
 
 - unless a touch it found already says that they meet, whether a
   direction or a depth separates them (`separating.rs`,
-  `census::depth_gap`), or, for two planar faces, a reading in the plane
-  of one of them (`census::in_plane`);
+  `census::depth_gap`), or, where one is an elliptic wall, a gap all round
+  its axis (`census::elliptic_gap`), or, for two planar faces, a reading
+  in the plane of one of them (`census::in_plane`);
 - and where they do meet, which side of the meeting each solid is on.
   The meeting has to read as rest.
 
