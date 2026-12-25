@@ -131,6 +131,8 @@ mod error_display;
 mod eval_seam;
 #[path = "face_offset.rs"]
 mod face_offset;
+#[path = "flag_and_pivot.rs"]
+mod flag_and_pivot;
 #[path = "focus_highlight.rs"]
 mod focus_highlight;
 #[path = "frame_policy.rs"]

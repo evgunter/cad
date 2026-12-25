@@ -1160,6 +1160,7 @@ pub(crate) fn mate_offset_row(
         pncad::document::pose::PoseRole::Normal => {
             "how far `to` stands off along its face's outward normal"
         }
+        pncad::document::pose::PoseRole::Axis => "how far `to` stands off along its axis",
         _ => "how far `to` slides along its frame's z, its edge's line",
     };
     let none = Formula::zero(Dimension::Length);

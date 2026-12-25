@@ -1937,11 +1937,11 @@ mod composed {
             }
         }
         if let (Some(editor), Some(landed)) = (editor, session.landed_pair()) {
-            let legs = |pair: &marks::Paired, gives| {
+            let legs = |pair: &marks::Paired, gives: &marks::Gives| {
                 marks::given(index, display, landed.1, session.tol(), &pair.what, gives)
             };
             for pair in &pairs {
-                if let Some(gives) = pair.gives {
+                if let Some(gives) = &pair.gives {
                     edges.given[pair.role as usize].extend(legs(pair, gives));
                 }
             }
@@ -1951,7 +1951,7 @@ mod composed {
                 .and_then(|over| editor.offered(Some(landed), over))
                 && !pairs.contains(&pair)
             {
-                edges.offered[pair.role as usize] = match pair.gives {
+                edges.offered[pair.role as usize] = match &pair.gives {
                     Some(gives) => legs(&pair, gives),
                     None => marks::drawn_legs(index, display, &pair.what),
                 };
@@ -2081,8 +2081,10 @@ pub(crate) fn asked_corners(
 ) -> Vec<crate::session::VertexSelection> {
     match (on_screen, tools.placement()) {
         (Some(index), Some(editor)) => {
-            let mut asked = editor.point_candidates(session.doc(), index.drawn_corners(display));
-            if let Some(eval) = session.evaluation() {
+            let eval = session.evaluation();
+            let corners = index.drawn_corners(display);
+            let mut asked = editor.point_candidates(session.doc(), eval, corners);
+            if let Some(eval) = eval {
                 for rim in editor.rims_without_a_point() {
                     asked.extend(index.rim_joints(eval, &rim));
                 }

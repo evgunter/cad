@@ -29740,7 +29740,7 @@ mod properties_pane_tests {
                         let taken: Vec<_> = editor(&mut driven)
                             .pairs(0)
                             .iter()
-                            .map(|pair| pair.gives)
+                            .map(|pair| pair.gives.clone())
                             .collect();
                         let said = format!("{kind}, frame {frame}, {landed}");
                         assert_eq!(taken, vec![gives; want.1], "{said}");
@@ -30774,10 +30774,10 @@ mod properties_pane_tests {
                             let kind =
                                 pncad::select::face_carrier_kind(eval, var, &name).expect("a kind");
                             let corners = index.patch_corners(id, &display);
-                            let axis = give(face.clone().into(), Gives::Axis);
-                            let plane = give(face.clone().into(), Gives::Plane);
-                            let point = give(face.clone().into(), Gives::Point);
-                            let direction = give(face.clone().into(), Gives::Direction);
+                            let axis = give(face.clone().into(), &Gives::Axis);
+                            let plane = give(face.clone().into(), &Gives::Plane);
+                            let point = give(face.clone().into(), &Gives::Point);
+                            let direction = give(face.clone().into(), &Gives::Direction);
                             tally += 1;
                             let mut fault = |said: String| {
                                 bad.push(format!("{node:?}/{body} {kind:?}: {said}"))
@@ -30884,7 +30884,7 @@ mod properties_pane_tests {
                             body,
                         };
                         let line = index.edge_polyline_for(id, &display);
-                        let axis = give(pick.clone().into(), Gives::Axis);
+                        let axis = give(pick.clone().into(), &Gives::Axis);
                         tally += 1;
                         if axis.is_empty() {
                             continue;
@@ -31023,7 +31023,7 @@ mod properties_pane_tests {
                     let display = driven.app.display_view();
                     let eval = driven.app.session.evaluation().expect("landed");
                     let legs =
-                        crate::marks::given(index, &display, eval, witness(), &pair.what, gives);
+                        crate::marks::given(index, &display, eval, witness(), &pair.what, &gives);
                     // An axis is its line first, a plane its normal last.
                     let line = match kind {
                         VarKind::Axis => legs.first_chunk(),
@@ -31257,7 +31257,8 @@ mod properties_pane_tests {
                     node,
                     body: 0,
                 };
-                let asked = tool.point_candidates(doc, [corner(rider), corner(copy)].into_iter());
+                let asked =
+                    tool.point_candidates(doc, None, [corner(rider), corner(copy)].into_iter());
                 assert_eq!(asked, [corner(copy)], "the rider's corner is not asked for");
                 let over = Hovered::Vertex(corner(rider));
                 assert_eq!(tool.offered(landed, &over), None);
@@ -31498,7 +31499,7 @@ mod properties_pane_tests {
                         .on(),
                     );
                     let legs =
-                        crate::marks::given(index, &display, eval, witness(), &what, Gives::Plane);
+                        crate::marks::given(index, &display, eval, witness(), &what, &Gives::Plane);
                     let [round @ .., _, _] = legs.as_slice() else {
                         continue;
                     };
@@ -31633,7 +31634,7 @@ mod properties_pane_tests {
                         eval,
                         witness(),
                         &what_read,
-                        Gives::Plane,
+                        &Gives::Plane,
                     );
                     let (round, [centre, _]) = crate::test_support::drawn_plane(&legs)
                         .unwrap_or_else(|| panic!("{what}: a circle"));
@@ -32266,7 +32267,7 @@ mod properties_pane_tests {
                             Hovered::Outline(_) => {}
                         }
                         let lit = after.active().map_or_else(Vec::new, |at| after.pairs(at));
-                        let legs = |pair: &crate::marks::Paired| match pair.gives {
+                        let legs = |pair: &crate::marks::Paired| match &pair.gives {
                             Some(gives) => crate::marks::given(
                                 index,
                                 &display,

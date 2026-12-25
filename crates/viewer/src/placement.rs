@@ -60,8 +60,8 @@
 //! no part of the placement yet, it is left out of the bundle, so the
 //! rest of the draft — a typed value — commits without it. A loaded
 //! mate whose pick was lost is never left out: its empty seat holds the
-//! draft ([`PlacementError::SeatEmpty`]). A plane's or
-//! a frame's row also holds an **offset** ([`PlacementEditor::set_offset`]): a
+//! draft ([`PlacementError::SeatEmpty`]). A plane's, a
+//! flag's, a pivot's or a frame's row also holds an **offset** ([`PlacementEditor::set_offset`]): a
 //! length, a number or a formula, its `to` slid by along the outward
 //! normal of the face it is read off, a frame's `z` ([`offset_side`]) — the standoff DESIGN `[placement.mates]` makes a
 //! construction on the target, never a value, so the copy follows the
@@ -98,7 +98,13 @@
 //! kind names its seats ([`MateSeat`]): one for a plane, an axis, a point
 //! or a direction, read off one entity ([`MateReading::of`]); two for a
 //! frame, an axis seat an edge fills and a point seat a vertex fills,
-//! written [`pose::PoseDef::Through`]. A pick on a placement's copy
+//! written [`pose::PoseDef::Through`]; two for a flag, a plane seat a flat
+//! face fills and a line seat an edge of it or a second flat face does,
+//! written [`pose::PoseDef::Flag`] or [`pose::PoseDef::Cut`]; and for a
+//! pivot a rim alone, or a flat face and one of its corners, written
+//! [`pose::PoseDef::Pivot`] or [`pose::PoseDef::PivotAt`]. Of a flag's two
+//! faces the first given is the plane; a face picked on a side that has
+//! both starts it again. A pick on a placement's copy
 //! authors `on` as the entity of the shape the placement copies
 //! ([`crate::world::copy_source`]); a pick on an instance as its own
 //! output's; a pick on a member of an instance is read through A11's
@@ -161,24 +167,29 @@ use crate::vocab::partial_mirror;
 /// **The kinds a mate's picks are read as**, with their labels: a plane
 /// off a face, an axis off a face's carrier or an edge's line, a point
 /// off a vertex or a carrier's or a circle's centre, a direction off a
-/// face's normal or an edge's line, and a frame through an edge's axis
-/// and a vertex. Two planes rest, two axes are coaxial, two points are a
-/// ball, two directions are parallel, two frames coincide.
+/// face's normal or an edge's line, a flag off a flat face and one of its
+/// edges or a second flat face, a pivot off a rim, or off a flat face and
+/// one of its corners, and a frame through an edge's axis and a vertex.
+/// Two planes rest, two axes are coaxial, two points are a ball, two
+/// directions are parallel, two flags rest with a line of each on one
+/// line, two pivots are coaxial at one height, two frames coincide.
 ///
 /// **Deliberately partial**: the `partial_mirror!` invocation below
 /// forces every [`VarKind`] variant to be offered here or named as
 /// deliberately absent, with the reason.
-pub const MATE_KINDS: [(VarKind, &str); 5] = [
+pub const MATE_KINDS: [(VarKind, &str); 7] = [
     (VarKind::Plane, "plane"),
     (VarKind::Axis, "axis"),
     (VarKind::Point, "point"),
     (VarKind::Direction, "direction"),
+    (VarKind::Flag, "flag"),
+    (VarKind::Pivot, "pivot"),
     (VarKind::Frame, "frame"),
 ];
 
 partial_mirror! {
     VarKind, labelled MATE_KINDS,
-    offered [Plane, Axis, Point, Direction, Frame],
+    offered [Plane, Axis, Point, Direction, Flag, Pivot, Frame],
     absent [
         Length => "a number, never a pose",
         Angle => "a number, never a pose",
@@ -194,8 +205,6 @@ partial_mirror! {
         Vertex => "a pick, which the pose is read off",
         Faces => "a reference, never a pose",
         Edges => "a reference, never a pose",
-        Pivot => "no pick yet: a rim, a cone, or a face then its vertex",
-        Flag => "no pick yet: a face then its edge",
         Space => "a placement's target, never a pose: a mate reads geometry",
     ],
 }
@@ -330,7 +339,9 @@ impl From<VertexSelection> for MatePick {
 /// definition its one read sits in, and the role a direction is read
 /// through. A plane, an axis and a point are the pose itself; a
 /// direction is a face's plane read through its normal, or a round
-/// face's or an edge's axis read through its direction.
+/// face's or an edge's axis read through its direction. A flag's and a
+/// pivot's two reads are each read as the pose the entity gives alone
+/// ([`composed`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MateReading {
     /// The pose the pick is read as.
@@ -340,8 +351,8 @@ pub struct MateReading {
     pub role: Option<pose::PoseRole>,
 }
 
-/// **A pose read off one entity**: the three pose definitions whose
-/// one read is a pick.
+/// **A pose read off one entity**: the pose definitions whose one read is
+/// a pick, and a flag's line, read beside its face.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReadPose {
     /// A face's plane ([`pose::PoseDef::Plane`]).
@@ -351,15 +362,24 @@ pub enum ReadPose {
     /// A vertex, or a carrier's or a circle's centre
     /// ([`pose::PoseDef::Point`]).
     Point,
+    /// A circle's, a cone's or a ring's axis with the point on it
+    /// ([`pose::PoseDef::Pivot`]).
+    Pivot,
+    /// A straight edge as the line of the flag of the face beside it
+    /// ([`pose::PoseDef::Flag`]).
+    Line,
 }
 
 impl ReadPose {
-    /// The kind of the pose it reads.
+    /// The kind of the pose it reads, whose carriers it is read off
+    /// ([`pose::Carrier::has`]).
     fn kind(self) -> VarKind {
         match self {
             Self::Plane => VarKind::Plane,
             Self::Axis => VarKind::Axis,
             Self::Point => VarKind::Point,
+            Self::Pivot => VarKind::Pivot,
+            Self::Line => VarKind::Flag,
         }
     }
 }
@@ -402,15 +422,24 @@ impl Clicked {
         Some(Self::entity(pick, landed))
     }
 
-    /// **How a mate of `kind` reads it**: the seat a click on it fills, and
-    /// what that takes of it; `None` where the kind does not read it.
-    fn read_as(&self, kind: VarKind) -> Option<(MateSeat, Option<Gives>)> {
+    /// **How a mate of `kind` reads it**: the seat a click on it fills on
+    /// `side`, what the row it goes to holds there, or on a side given
+    /// nothing, and what that takes of it; `None` where the kind does not
+    /// read it.
+    fn read_as(
+        &self,
+        kind: VarKind,
+        side: Option<MateSideView<'_>>,
+    ) -> Option<(MateSeat, Option<Gives>)> {
         match self {
             Self::Datum(_) => {
                 datum_role(kind).map(|through| (MateSeat::One, through.map(Gives::Role)))
             }
-            Self::Entity(_, shape) => {
-                let seat = MateSeat::filled_by(kind, shape.entity);
+            Self::Entity(pick, shape) => {
+                let seat = side.map_or_else(
+                    || MateSeat::filled_by(kind, shape.entity),
+                    |side| side.takes(pick),
+                );
                 shape.reading(kind, seat).map(|how| (seat, how.gives()))
             }
         }
@@ -428,7 +457,7 @@ impl Clicked {
         chosen
             .into_iter()
             .chain(own.iter().copied())
-            .find(|&kind| self.read_as(kind).is_some())
+            .find(|&kind| self.read_as(kind, None).is_some())
             .or(chosen)
             .unwrap_or(VarKind::Plane)
     }
@@ -459,8 +488,8 @@ impl MateReading {
     /// `kind`**, `None` where none reads it. Whether a pose's read
     /// admits the entity is the kernel's seat
     /// ([`SlotKind::selection_kind`] of the pose's own read), never a
-    /// table here; a frame's axis seat takes an edge and its point seat
-    /// a vertex.
+    /// table here; a frame's axis seat takes an edge, its point seat and a
+    /// pivot's a vertex, and a flag's line seat an edge or a second face.
     #[must_use]
     pub fn of(kind: VarKind, seat: MateSeat, entity: EntityKind) -> Option<Self> {
         Self::admitted(kind, seat, entity).first().copied()
@@ -481,9 +510,17 @@ impl MateReading {
             (VarKind::Frame, MateSeat::Axis) if entity == EntityKind::Edge => {
                 &[reading(ReadPose::Axis, None)]
             }
-            (VarKind::Frame, MateSeat::Point) if entity == EntityKind::Vertex => {
+            (VarKind::Frame | VarKind::Pivot, MateSeat::Point) if entity == EntityKind::Vertex => {
                 &[reading(ReadPose::Point, None)]
             }
+            (VarKind::Flag, MateSeat::Line) if entity == EntityKind::Edge => {
+                &[reading(ReadPose::Line, None)]
+            }
+            (VarKind::Flag, MateSeat::Plane | MateSeat::Line) => &[reading(ReadPose::Plane, None)],
+            (VarKind::Pivot, MateSeat::Axis) => &[
+                reading(ReadPose::Plane, None),
+                reading(ReadPose::Pivot, None),
+            ],
             _ => &[],
         };
         candidates
@@ -497,18 +534,22 @@ impl MateReading {
     fn def(self, read: Operand) -> pose::PoseDef<Operand, Formula> {
         match self.pose {
             ReadPose::Plane => pose::PoseDef::Plane { face: read },
-            ReadPose::Axis => pose::PoseDef::Axis { of: read },
+            ReadPose::Axis | ReadPose::Line => pose::PoseDef::Axis { of: read },
             ReadPose::Point => pose::PoseDef::Point { of: read },
+            ReadPose::Pivot => pose::PoseDef::Pivot { of: read },
         }
     }
 
     /// What the reading takes of the entity; `None` for a role its pose
-    /// does not offer.
+    /// does not offer, and for a flag's line, which only the face beside it
+    /// gives a direction ([`Gives::Beside`]).
     fn gives(self) -> Option<Gives> {
         match (self.pose, self.role) {
             (ReadPose::Plane, None) => Some(Gives::Plane),
             (ReadPose::Axis, None) => Some(Gives::Axis),
             (ReadPose::Point, None) => Some(Gives::Point),
+            (ReadPose::Pivot, None) => Some(Gives::Pivot),
+            (ReadPose::Line, None) => None,
             (ReadPose::Plane, Some(pose::PoseRole::Normal))
             | (ReadPose::Axis, Some(pose::PoseRole::Direction)) => Some(Gives::Direction),
             (_, Some(_)) => None,
@@ -519,7 +560,7 @@ impl MateReading {
     fn seat(self) -> SlotKind {
         match self.def(Operand::Var(VarId::WORLD)).reads().first() {
             Some(&(_, _, _, seat)) => seat,
-            None => unreachable!("a plane, an axis and a point each read one entity"),
+            None => unreachable!("each of these poses reads one entity"),
         }
     }
 
@@ -531,6 +572,112 @@ impl MateReading {
             role: self.role,
         }
     }
+}
+
+/// **The entity a pose read off one entity reads**, `None` for a pose
+/// read any other way.
+fn entity_read(side: &RoleRead<Operand>) -> Option<&Operand> {
+    let Operand::Pose(def) = &side.read else {
+        return None;
+    };
+    match &**def {
+        pose::PoseDef::Plane { face: read }
+        | pose::PoseDef::Axis { of: read }
+        | pose::PoseDef::Point { of: read }
+        | pose::PoseDef::Pivot { of: read } => Some(read),
+        _ => None,
+    }
+}
+
+/// **The side of a mate of `kind` its seats' `reads` make**, in the order
+/// of its seats: the one read itself, or, of two, a frame through an axis
+/// and a point, a flag off a face and its edge or of a plane cut by a
+/// second, and a pivot off a face and its corner. The inverse is
+/// [`parts_of`].
+fn composed(kind: VarKind, reads: Vec<RoleRead<Operand>>) -> RoleRead<Operand> {
+    let entity = |read: &RoleRead<Operand>| {
+        entity_read(read).cloned().unwrap_or_else(|| {
+            unreachable!("a flag's and a pivot's seats each read one entity ([`parts_of`])")
+        })
+    };
+    let mut reads = reads.into_iter();
+    let (first, second) = match (reads.next(), reads.next(), reads.next()) {
+        (Some(one), None, None) => return one,
+        (Some(first), Some(second), None) => (first, second),
+        _ => unreachable!("a side reads one pick a seat, of one or two seats"),
+    };
+    let def = match kind {
+        VarKind::Flag if reads_a_plane(&second) => pose::PoseDef::Cut {
+            pose: first,
+            by: second,
+        },
+        VarKind::Flag => pose::PoseDef::Flag {
+            face: entity(&first),
+            edge: entity(&second),
+        },
+        VarKind::Pivot => pose::PoseDef::PivotAt {
+            face: entity(&first),
+            vertex: entity(&second),
+        },
+        _ => pose::PoseDef::Through {
+            axis: first,
+            point: second,
+        },
+    };
+    RoleRead::plain(Operand::Pose(Box::new(def)))
+}
+
+/// Whether `side` is a face read as its plane.
+fn reads_a_plane(side: &RoleRead<Operand>) -> bool {
+    side.role.is_none()
+        && matches!(&side.read, Operand::Pose(def) if matches!(**def, pose::PoseDef::Plane { .. }))
+}
+
+/// **What each seat of a side built as `def` reads**, where `def` is the
+/// editor's own form for a kind of more than one seat ([`composed`]);
+/// `None` for any other.
+fn parts_of(
+    doc: &Doc<ProfileProgram>,
+    def: &pose::PoseDef<Operand, Formula>,
+) -> Option<Vec<(RoleRead<Operand>, MateSeat)>> {
+    let read = |def| RoleRead::plain(Operand::Pose(Box::new(def)));
+    let plane = |face: &Operand| read(pose::PoseDef::Plane { face: face.clone() });
+    Some(match def {
+        pose::PoseDef::Through { axis, point } => vec![
+            (axis.clone(), MateSeat::Axis),
+            (point.clone(), MateSeat::Point),
+        ],
+        pose::PoseDef::Flag { face, edge } => vec![
+            (plane(face), MateSeat::Plane),
+            (
+                read(pose::PoseDef::Axis { of: edge.clone() }),
+                MateSeat::Line,
+            ),
+        ],
+        pose::PoseDef::Cut { pose: cut, by } => {
+            let written = |side: &RoleRead<Operand>| RoleRead {
+                read: written_side(doc, &side.read),
+                role: side.role,
+            };
+            let (cut, by) = (written(cut), written(by));
+            if !reads_a_plane(&cut) || !reads_a_plane(&by) {
+                return None;
+            }
+            vec![(cut, MateSeat::Plane), (by, MateSeat::Line)]
+        }
+        pose::PoseDef::Pivot { of } => vec![(
+            read(pose::PoseDef::Pivot { of: of.clone() }),
+            MateSeat::Axis,
+        )],
+        pose::PoseDef::PivotAt { face, vertex } => vec![
+            (plane(face), MateSeat::Axis),
+            (
+                read(pose::PoseDef::Point { of: vertex.clone() }),
+                MateSeat::Point,
+            ),
+        ],
+        _ => return None,
+    })
 }
 
 /// `pose` turned round: its [`pose::PoseDef::Flip`].
@@ -557,7 +704,7 @@ fn toggled(side: Operand) -> Operand {
 
 /// **A datum's own side of a mate of `kind`** (D10 `[placement.datums]`):
 /// its frame's xy plane, z axis or origin, or the frame itself; `None`
-/// for a direction, which its frame offers no role of.
+/// for a direction, a flag or a pivot, which its frame offers no role of.
 fn datum_side(datum: RecipeNodeId, kind: VarKind) -> Option<RoleRead<Operand>> {
     let own = Operand::Output {
         node: datum,
@@ -572,7 +719,8 @@ fn datum_side(datum: RecipeNodeId, kind: VarKind) -> Option<RoleRead<Operand>> {
 /// **The role of a datum's frame a mate of `kind` reads** — the one map
 /// from a row's kind to a datum's side: a plane its xy plane, an axis
 /// its z axis, a point its origin, a frame the frame itself (`Some(None)`);
-/// `None` for a direction, which its frame offers no role of.
+/// `None` for a direction, a flag or a pivot, which its frame offers no
+/// role of.
 fn datum_role(kind: VarKind) -> Option<Option<pose::PoseRole>> {
     match kind {
         VarKind::Plane => Some(Some(pose::PoseRole::Xy)),
@@ -603,9 +751,9 @@ fn turned_over(side: RoleRead<Operand>) -> RoleRead<Operand> {
 }
 
 /// **The role a mate of `kind`'s far side is slid along by its
-/// offset**: a plane's normal, a frame's `z`; `None` for a kind whose
-/// far side no slide along its own direction moves in a way its
-/// equation reads — an axis slid along itself is the same axis, and a
+/// offset**: a plane's normal, a flag's plane's, a pivot's axis, a
+/// frame's `z`; `None` for a kind whose far side no slide along its own
+/// direction moves in a way its equation reads — an axis slid along itself is the same axis, and a
 /// point and a direction have no direction of their own to stand off
 /// along. A number the kind's own equation fixes is a construction on
 /// the target, never a value (DESIGN `[placement.mates]`), so this is
@@ -613,10 +761,30 @@ fn turned_over(side: RoleRead<Operand>) -> RoleRead<Operand> {
 #[must_use]
 pub fn offset_role(kind: VarKind) -> Option<pose::PoseRole> {
     match kind {
-        VarKind::Plane => Some(pose::PoseRole::Normal),
+        VarKind::Plane | VarKind::Flag => Some(pose::PoseRole::Normal),
+        VarKind::Pivot => Some(pose::PoseRole::Axis),
         VarKind::Frame => Some(pose::PoseRole::Z),
         _ => None,
     }
+}
+
+/// **The direction `role` of `face`** ([`face_pose`]) a side read off it is
+/// stood off along: a flag has no normal of its own, and is stood off along
+/// its plane's.
+fn outward(face: &Operand, role: pose::PoseRole) -> RoleRead<Operand> {
+    if let (Operand::Pose(def), pose::PoseRole::Normal) = (face, role) {
+        match &**def {
+            pose::PoseDef::Flag { face, .. } => {
+                return RoleRead::through(plane_of(face.clone()), role);
+            }
+            pose::PoseDef::Cut {
+                pose: RoleRead { read, role: None },
+                ..
+            } => return RoleRead::through(read.clone(), role),
+            _ => {}
+        }
+    }
+    RoleRead::through(face.clone(), role)
 }
 
 /// **`side` stood off by `by`**: one slide ([`pose::PoseDef::Slide`])
@@ -702,10 +870,10 @@ pub fn read_offset(
 
 /// `pose` slid `by` along the outward `role` of the pose it is read off.
 fn slid(pose: Operand, role: pose::PoseRole, by: Formula) -> Operand {
-    let face = face_pose(&pose).clone();
+    let along = outward(face_pose(&pose), role);
     Operand::Pose(Box::new(pose::PoseDef::Slide {
         pose: pose::RoleRead::plain(pose),
-        along: pose::RoleRead::through(face, role),
+        along,
         by,
     }))
 }
@@ -744,15 +912,9 @@ pub fn side_offset(side: &Operand, role: pose::PoseRole) -> (Operand, Option<For
         Operand::Pose(def) => match &**def {
             pose::PoseDef::Slide {
                 pose: pose::RoleRead { read, role: None },
-                along:
-                    pose::RoleRead {
-                        read: along,
-                        role: Some(along_role),
-                    },
+                along,
                 by,
-            } if *along_role == role && along == face_pose(read) => {
-                Some((read.clone(), by.clone()))
-            }
+            } if *along == outward(face_pose(read), role) => Some((read.clone(), by.clone())),
             _ => None,
         },
         _ => None,
@@ -806,10 +968,12 @@ pub fn reads(kind: VarKind) -> Vec<EntityKind> {
 /// kind with no sense (a point, [`pose::PoseAdmits::Sensed`]).
 ///
 /// A plane opens `opposed`, two faces resting together, and `flush`
-/// lays them level, normals the same way. An axis, a pivot and a
-/// direction open `same`, the two running one way, and a flag or a frame opens `same`, its axes
-/// on the target's: turned, an edge mated to an edge would stand its
-/// copy upside down.
+/// lays them level, normals the same way; so does a flag, whose faces
+/// would else stand one part inside the other. An axis, a pivot and a
+/// direction open `same`, the two running one way, but a pivot read off a
+/// face on each side, which rests the two ([`MateRow::flip`]); and a frame
+/// opens `same`, its axes on the target's: turned, an edge mated to an
+/// edge would stand its copy upside down.
 #[must_use]
 pub fn senses(kind: VarKind) -> Option<[(&'static str, bool); 2]> {
     if !pose::PoseAdmits::Sensed.kinds().contains(&kind) {
@@ -817,8 +981,11 @@ pub fn senses(kind: VarKind) -> Option<[(&'static str, bool); 2]> {
     }
     let (same, opposed) = (MateSense::Same, MateSense::Opposed);
     Some(match kind {
-        VarKind::Plane => [(opposed.said_of(kind), true), (same.said_of(kind), false)],
-        VarKind::Flag | VarKind::Frame => [("same", false), ("turned over", true)],
+        VarKind::Plane | VarKind::Flag => [
+            (opposed.said_of(VarKind::Plane), true),
+            (same.said_of(VarKind::Plane), false),
+        ],
+        VarKind::Frame => [("same", false), ("turned over", true)],
         _ => [(same.said_of(kind), false), (opposed.said_of(kind), true)],
     })
 }
@@ -827,14 +994,12 @@ pub fn senses(kind: VarKind) -> Option<[(&'static str, bool); 2]> {
 /// its radio's hover.
 pub(crate) fn sense_does(kind: VarKind, turned: bool) -> &'static str {
     match (kind, turned) {
-        (VarKind::Plane, true) => "Rests one face against the other: for parts that touch.",
-        (VarKind::Plane, false) => "Lays the two faces level, facing the same way.",
-        (VarKind::Flag | VarKind::Frame, false) => {
-            "Stands the copy the same way up as what it is mated to."
+        (VarKind::Plane | VarKind::Flag, true) => {
+            "Rests one face against the other: for parts that touch."
         }
-        (VarKind::Flag | VarKind::Frame, true) => {
-            "Turns the copy upside down against what it is mated to."
-        }
+        (VarKind::Plane | VarKind::Flag, false) => "Lays the two faces level, facing the same way.",
+        (VarKind::Frame, false) => "Stands the copy the same way up as what it is mated to.",
+        (VarKind::Frame, true) => "Turns the copy upside down against what it is mated to.",
         (_, false) => "Points the two the same way.",
         (_, true) => "Points the two opposite ways, which turns the copy end for end.",
     }
@@ -866,47 +1031,61 @@ pub(crate) fn said_entities(kinds: &[EntityKind]) -> String {
 }
 
 /// **A seat of a mate's side**: the one entity a plane, an axis, a
-/// point or a direction is read off, or one of the two a frame is read
-/// through.
+/// point or a direction is read off, or one of the two a flag, a pivot or
+/// a frame is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MateSeat {
     /// The one seat of a one-pick kind.
     One,
-    /// A frame's axis: an edge.
+    /// A frame's axis: an edge. A pivot's: a flat face, whose normal it
+    /// is, or a rim, a cone or a ring, which gives its point too.
     Axis,
-    /// A frame's point: a vertex.
+    /// A frame's or a pivot's point: a vertex.
     Point,
+    /// A flag's plane: a flat face.
+    Plane,
+    /// A flag's line: an edge of that face, or a second flat face, which
+    /// cuts it there.
+    Line,
 }
 
 impl MateSeat {
-    /// The seats a side of a mate of `kind` has.
+    /// The seats a side of a mate of `kind` has. A pivot's side whose axis
+    /// gives its point too has that one alone ([`MateSideView::seats`]).
     #[must_use]
     pub fn of(kind: VarKind) -> &'static [Self] {
         match kind {
-            VarKind::Frame => &[Self::Axis, Self::Point],
+            VarKind::Frame | VarKind::Pivot => &[Self::Axis, Self::Point],
+            VarKind::Flag => &[Self::Plane, Self::Line],
             _ => &[Self::One],
         }
     }
 
-    /// The seat a pick of `entity` fills on a side of a mate of `kind`:
-    /// a frame's point for a vertex, its axis for anything else; the
-    /// one seat otherwise.
+    /// The seat a pick of `entity` fills on a side of a mate of `kind`
+    /// given nothing yet: a frame's or a pivot's point for a vertex, its
+    /// axis for anything else; a flag's plane for a face, its line for
+    /// anything else; the one seat otherwise.
     #[must_use]
     pub fn filled_by(kind: VarKind, entity: EntityKind) -> Self {
         match (kind, entity) {
-            (VarKind::Frame, EntityKind::Vertex) => Self::Point,
-            (VarKind::Frame, _) => Self::Axis,
+            (VarKind::Frame | VarKind::Pivot, EntityKind::Vertex) => Self::Point,
+            (VarKind::Frame | VarKind::Pivot, _) => Self::Axis,
+            (VarKind::Flag, EntityKind::Face) => Self::Plane,
+            (VarKind::Flag, _) => Self::Line,
             _ => Self::One,
         }
     }
 
-    /// The seat's word: `axis`, `point`, or none for the one seat.
+    /// The seat's word: `axis`, `point`, `plane`, `line`, or none for the
+    /// one seat.
     #[must_use]
     pub fn name(self) -> Option<&'static str> {
         match self {
             Self::One => None,
             Self::Axis => Some("axis"),
             Self::Point => Some("point"),
+            Self::Plane => Some("plane"),
+            Self::Line => Some("line"),
         }
     }
 }
@@ -942,6 +1121,9 @@ pub enum SeatHolds {
 /// readings there read of it ([`MateReading::admitted`]), a point's
 /// corner first.
 fn seat_asks(kind: VarKind, seat: MateSeat) -> String {
+    if seat == MateSeat::Line {
+        return "pick an edge of it, or a second flat face to set level".to_owned();
+    }
     let asks = |entity| {
         let poses: Vec<ReadPose> = MateReading::admitted(kind, seat, entity)
             .into_iter()
@@ -949,15 +1131,19 @@ fn seat_asks(kind: VarKind, seat: MateSeat) -> String {
             .collect();
         match (entity, poses.as_slice()) {
             (_, []) | (EntityKind::Body, _) => None,
+            (EntityKind::Vertex, _) if kind == VarKind::Pivot => Some("a corner of it"),
             (EntityKind::Vertex, _) if seat == MateSeat::Point => {
                 Some("a corner, or the joint on a round rim")
             }
             (EntityKind::Vertex, _) => Some("a corner"),
-            (EntityKind::Edge, [ReadPose::Point]) => Some("a round edge"),
+            (EntityKind::Edge, [ReadPose::Point | ReadPose::Pivot]) => Some("a round edge"),
             (EntityKind::Edge, _) => Some("an edge"),
             (EntityKind::Face, [ReadPose::Point]) => Some("a face with a centre"),
             (EntityKind::Face, [ReadPose::Axis]) => Some("a round face"),
             (EntityKind::Face, [ReadPose::Plane]) => Some("a flat face"),
+            (EntityKind::Face, [ReadPose::Plane, ReadPose::Pivot]) => {
+                Some("a flat, conical or ring-shaped face")
+            }
             (EntityKind::Face, _) => Some("a face"),
         }
     };
@@ -988,6 +1174,15 @@ pub fn kind_does(kind: VarKind) -> Option<&'static str> {
         VarKind::Direction => {
             "two directions lined up: the part still slides anywhere and turns about them"
         }
+        VarKind::Flag => {
+            "two faces together with a line of each on one line, as a block flush with a plate's edge: \
+             the part still slides along that line. Pick each part's face, then an edge of it, or a \
+             second face to set level with the other part's"
+        }
+        VarKind::Pivot => {
+            "same axis, and a point on it together, as a bolt in its hole: the part still turns \
+             about it. Pick each part's rim, or a flat face and then a corner of it"
+        }
         VarKind::Frame => {
             "same axis, and a point off it, as two tubes butted end to end: pick each end's rim, then a \
              corner of it, or the joint on a round one. Nothing is left to move; where the two face the same way, turn it over"
@@ -1000,7 +1195,7 @@ pub fn kind_does(kind: VarKind) -> Option<&'static str> {
 /// a point the second, any other read the first.
 fn seat_pair(kind: VarKind, seat: MateSeat) -> PairRole {
     match (kind, seat) {
-        (_, MateSeat::Point) | (VarKind::Point, _) => PairRole::Second,
+        (_, MateSeat::Point | MateSeat::Line) | (VarKind::Point, _) => PairRole::Second,
         _ => PairRole::First,
     }
 }
@@ -1054,8 +1249,9 @@ pub enum MateSideDraft {
 /// **One entity a side was given**.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SeatHold {
-    /// A pick.
-    Picked(HeldPick<MatePick>),
+    /// A pick, and the kind and the seat it was given at: under another
+    /// kind it is seated by what it is ([`MateSeat::filled_by`]).
+    Picked(HeldPick<MatePick>, (VarKind, MateSeat)),
     /// A seat as the bundle wrote it: the read it sits in the side with,
     /// what that reads, and the kind and the seat it was written at,
     /// where it is read as written.
@@ -1067,7 +1263,7 @@ impl SeatHold {
     /// over anything else.
     fn entity(&self) -> Option<EntityKind> {
         match self {
-            Self::Picked(held) => Some(held.pick().entity()),
+            Self::Picked(held, _) => Some(held.pick().entity()),
             Self::Written(_, SeatReads::Entities(names, ..), _) => match &names[..] {
                 [name] => self.written_entity().map(|_| name.kind),
                 _ => None,
@@ -1079,17 +1275,20 @@ impl SeatHold {
     /// The read naming the entity of a seat as written, inside the pose
     /// it is read as.
     fn written_entity(&self) -> Option<&Operand> {
-        let Self::Written(read, ..) = self else {
-            return None;
-        };
-        let Operand::Pose(def) = &read.read else {
-            return None;
-        };
-        match &**def {
-            pose::PoseDef::Plane { face: read }
-            | pose::PoseDef::Axis { of: read }
-            | pose::PoseDef::Point { of: read } => Some(read),
-            _ => None,
+        match self {
+            Self::Written(read, ..) => entity_read(read),
+            Self::Picked(..) => None,
+        }
+    }
+
+    /// The seat of a mate of `kind` it is at: the one it was given at in a
+    /// mate of that kind, else the one its entity fills.
+    fn seat_in(&self, kind: VarKind, entity: EntityKind) -> MateSeat {
+        let (Self::Picked(_, (of, seat)) | Self::Written(.., (of, seat))) = self;
+        if *of == kind {
+            *seat
+        } else {
+            MateSeat::filled_by(kind, entity)
         }
     }
 
@@ -1103,8 +1302,8 @@ impl SeatHold {
         side: MateSide,
     ) -> Option<(Option<SitedRef>, Operand)> {
         match (self, side) {
-            (Self::Picked(held), MateSide::On) => on_read(doc, ev, held.pick()),
-            (Self::Picked(held), MateSide::To) => to_read(doc, ev, held.pick()),
+            (Self::Picked(held, _), MateSide::On) => on_read(doc, ev, held.pick()),
+            (Self::Picked(held, _), MateSide::To) => to_read(doc, ev, held.pick()),
             (Self::Written(..), _) => {
                 return self.written_entity().map(|read| (None, read.clone()));
             }
@@ -1115,7 +1314,7 @@ impl SeatHold {
     /// Whether the two were given the same entity, the same way.
     fn same(&self, other: &Self) -> bool {
         match (self, other) {
-            (Self::Picked(a), Self::Picked(b)) => a.pick() == b.pick(),
+            (Self::Picked(a, _), Self::Picked(b, _)) => a.pick() == b.pick(),
             (Self::Written(a, ..), Self::Written(b, ..)) => a == b,
             _ => false,
         }
@@ -1331,8 +1530,71 @@ impl<'r> MateSideView<'r> {
             entity: held.entity()?,
             carrier: self.carriers.of(held),
         };
-        let seat = MateSeat::filled_by(self.kind, shape.entity);
+        let seat = held.seat_in(self.kind, shape.entity);
         shape.reading(self.kind, seat).map(|how| (seat, how))
+    }
+
+    /// **The seats the side has**: its kind's ([`MateSeat::of`]), but a
+    /// pivot's point where what its axis is read off gives that too.
+    #[must_use]
+    pub fn seats(self) -> &'static [MateSeat] {
+        match self.pivot_axis() {
+            Some(ReadPose::Pivot) => &[MateSeat::Axis],
+            _ => MateSeat::of(self.kind),
+        }
+    }
+
+    /// What a pivot's axis seat reads: a flat face's plane, for its normal,
+    /// or a whole pivot. `None` for another kind, an empty seat and a side
+    /// as written in no form of the editor's.
+    fn pivot_axis(self) -> Option<ReadPose> {
+        if self.kind != VarKind::Pivot {
+            return None;
+        }
+        match self.filled(MateSeat::Axis)? {
+            (_, HowRead::As(reading)) => Some(reading.pose),
+            (SeatHold::Written(read, ..), HowRead::AsWritten) if reads_a_plane(read) => {
+                Some(ReadPose::Plane)
+            }
+            (_, HowRead::AsWritten) => Some(ReadPose::Pivot),
+            (_, HowRead::Unknown) => None,
+        }
+    }
+
+    /// **The seat a click on `pick` fills**: the one its entity does
+    /// ([`MateSeat::filled_by`]), but a flag's line for a second face,
+    /// where the plane is held and the line is not.
+    fn takes(self, pick: &MatePick) -> MateSeat {
+        let own = MateSeat::filled_by(self.kind, pick.entity());
+        let again = self
+            .pick(MateSeat::Plane)
+            .is_some_and(|held| held.pick() == pick);
+        if own == MateSeat::Plane
+            && !again
+            && self.filled(MateSeat::Plane).is_some()
+            && self.filled(MateSeat::Line).is_none()
+        {
+            MateSeat::Line
+        } else {
+            own
+        }
+    }
+
+    /// **What of the side stays as `seat` is filled**: what its other seats
+    /// hold. A flag's line goes with the face it was given beside, and a
+    /// rim that stands for a whole pivot with the corner picked in its
+    /// place.
+    fn kept_beside(self, seat: MateSeat) -> Vec<SeatHold> {
+        let starts_over = (seat == MateSeat::Plane && self.filled(seat).is_some())
+            || !self.seats().contains(&seat);
+        if starts_over {
+            return Vec::new();
+        }
+        self.seats()
+            .iter()
+            .filter(|&&other| other != seat)
+            .filter_map(|&other| self.seat(other).cloned())
+            .collect()
     }
 
     /// **What fills `seat`, and how it is read**: the last given of what
@@ -1357,7 +1619,7 @@ impl<'r> MateSideView<'r> {
     #[must_use]
     pub fn pick(self, seat: MateSeat) -> Option<&'r HeldPick<MatePick>> {
         match self.seat(seat)? {
-            SeatHold::Picked(held) => Some(held),
+            SeatHold::Picked(held, _) => Some(held),
             SeatHold::Written(..) => None,
         }
     }
@@ -1386,12 +1648,11 @@ impl<'r> MateSideView<'r> {
             .iter()
             .filter(|held| self.reading(held).is_none())
             .filter_map(|held| match held.entity() {
-                Some(entity) => empty(MateSeat::filled_by(self.kind, entity)).then(|| {
-                    LetGo::Unread(Shape {
-                        entity,
-                        carrier: self.carriers.of(held),
-                    })
-                }),
+                Some(entity) => {
+                    let seat = held.seat_in(self.kind, entity);
+                    let carrier = self.carriers.of(held);
+                    empty(seat).then_some(LetGo::Unread(Shape { entity, carrier }, seat))
+                }
                 None => MateSeat::of(self.kind)
                     .iter()
                     .all(|&seat| empty(seat))
@@ -1406,7 +1667,7 @@ impl<'r> MateSideView<'r> {
         if self.is_written() || (self.datum().is_some() && datum_role(self.kind).is_some()) {
             return Vec::new();
         }
-        MateSeat::of(self.kind)
+        self.seats()
             .iter()
             .copied()
             .filter(|&seat| self.filled(seat).is_none())
@@ -1438,7 +1699,7 @@ impl<'r> MateSideView<'r> {
         match self.given {
             MateSideDraft::Written { read, .. } => doc.operand_space(&read.read),
             MateSideDraft::Given(holds) => match holds.first()? {
-                SeatHold::Picked(held) => doc.operand_space(&read(held.pick())?),
+                SeatHold::Picked(held, _) => doc.operand_space(&read(held.pick())?),
                 SeatHold::Written(written, ..) => doc.operand_space(&written.read),
             },
             MateSideDraft::Datum(datum, _) => doc.node_space(*datum),
@@ -1451,8 +1712,8 @@ impl<'r> MateSideView<'r> {
 /// [`PlacementEditor::let_go`] says it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum LetGo {
-    /// An entity no seat of the kind reads.
-    Unread(Shape),
+    /// An entity the seat it is at does not read.
+    Unread(Shape, MateSeat),
     /// A datum, whose frame has no role of the kind.
     Datum,
     /// A read the bundle wrote that is no one entity the editor can read
@@ -1502,7 +1763,8 @@ impl Shape {
             },
             pose::Carrier::Curve(kind) => match kind {
                 C::Line => "straight",
-                C::Circle | C::Ellipse => "round",
+                C::Circle => "round",
+                C::Ellipse => "elliptical",
                 C::Spiric | C::Nurbs | C::Periodic => "freeform",
             },
         });
@@ -1592,7 +1854,7 @@ fn said_let_go(kind: VarKind, waiting: &[(MateSide, Vec<LetGo>)]) -> String {
     let word = kind.to_string();
     let article = article(&word);
     let said = |let_go: &LetGo| match let_go {
-        LetGo::Unread(shape) => Some(shape.said()),
+        LetGo::Unread(shape, _) => Some(shape.said()),
         LetGo::Datum => Some("datum".to_owned()),
         LetGo::AsWritten => None,
     };
@@ -1699,6 +1961,12 @@ pub enum SeatReads {
 pub enum Built {
     /// `Through`: the frame through an axis and a point.
     Through,
+    /// `Flag`: the flag of a face along its edge.
+    Flag,
+    /// `Cut`: a pose cut by a plane.
+    Cut,
+    /// `PivotAt`: the pivot of a face at its vertex.
+    PivotAt,
     /// `Meet`: the axis two planes meet in.
     Meet,
     /// `Slide`: a pose slid along a direction.
@@ -1769,6 +2037,22 @@ impl SeatReads {
                 pose::PoseDef::Point { of: read } => {
                     Self::read(doc, read, Some(ReadPose::Point), role, on)
                 }
+                pose::PoseDef::Pivot { of: read } => {
+                    Self::read(doc, read, Some(ReadPose::Pivot), role, on)
+                }
+                pose::PoseDef::Flag { face, edge } => {
+                    let part = |read, pose| Self::read(doc, read, Some(pose), None, on);
+                    let parts = vec![part(face, ReadPose::Plane), part(edge, ReadPose::Line)];
+                    Self::Built(Built::Flag, parts).through(role)
+                }
+                pose::PoseDef::PivotAt { face, vertex } => {
+                    let part = |read, pose| Self::read(doc, read, Some(pose), None, on);
+                    let parts = vec![part(face, ReadPose::Plane), part(vertex, ReadPose::Point)];
+                    Self::Built(Built::PivotAt, parts).through(role)
+                }
+                pose::PoseDef::Cut { pose, by } => {
+                    Self::Built(Built::Cut, vec![part(pose), part(by)]).through(role)
+                }
                 pose::PoseDef::Through { axis, point } if role.is_none() => {
                     Self::Built(Built::Through, vec![part(axis), part(point)])
                 }
@@ -1783,6 +2067,12 @@ impl SeatReads {
                 Self::Unsaid
             }
         }
+    }
+
+    /// The read through `role`: of a role, its parts give nothing of their
+    /// own.
+    fn through(self, role: Option<pose::PoseRole>) -> Self {
+        if role.is_some() { self.ungiven() } else { self }
     }
 
     /// The read as a part of a pose that takes nothing of it alone.
@@ -1806,7 +2096,7 @@ impl SeatReads {
                 out.extend(names.iter().map(|name| Paired {
                     role,
                     what: Referent::Entity(name.clone(), *on),
-                    gives: *gives,
+                    gives: gives.clone(),
                 }));
             }
             Self::Node(node, through) => out.push(Paired {
@@ -1815,12 +2105,23 @@ impl SeatReads {
                 gives: through.map(Gives::Role),
             }),
             Self::Built(built, parts) => {
+                let from = out.len();
                 for (at, part) in parts.iter().enumerate() {
                     let role = match (built, at) {
-                        (Built::Through, 1) => PairRole::Second,
+                        (Built::Through | Built::Flag | Built::Cut | Built::PivotAt, 1) => {
+                            PairRole::Second
+                        }
                         _ => role,
                     };
                     part.pairs(role, out);
+                }
+                let kind = match built {
+                    Built::Flag | Built::Cut => VarKind::Flag,
+                    Built::PivotAt => VarKind::Pivot,
+                    _ => return,
+                };
+                if let [first, second] = &mut out[from..] {
+                    second.beside(kind, first);
                 }
             }
             Self::Entities(_, SeatOn::Read(_) | SeatOn::Unsaid, _)
@@ -1866,6 +2167,23 @@ impl SeatReads {
                         said.append(Sentence::from(" and "));
                         said.append(part(1));
                     }
+                    Built::Flag => {
+                        said.append(Sentence::from("the flag of "));
+                        said.append(part(0));
+                        said.append(Sentence::from(" along "));
+                        said.append(part(1));
+                    }
+                    Built::Cut => {
+                        said.append(part(0));
+                        said.append(Sentence::from(" cut by "));
+                        said.append(part(1));
+                    }
+                    Built::PivotAt => {
+                        said.append(Sentence::from("the pivot of "));
+                        said.append(part(0));
+                        said.append(Sentence::from(" at "));
+                        said.append(part(1));
+                    }
                     Built::Meet => {
                         said.append(Sentence::from("the line "));
                         said.append(part(0));
@@ -1904,8 +2222,8 @@ impl WrittenReads {
     /// **A side as written, read seat by seat**: `side` with the
     /// editor's offset already taken off and, for a kind whose sense is a
     /// flip on a side, that plain flip taken off too, is one seat's read
-    /// for a one-seat kind, and a frame's two where it is a plain
-    /// `Through`; any other form is read whole.
+    /// for a one-seat kind, and each seat's where it is the editor's own
+    /// form for a kind of two ([`parts_of`]); any other form is read whole.
     fn seats(
         doc: &Doc<ProfileProgram>,
         kind: VarKind,
@@ -1929,14 +2247,11 @@ impl WrittenReads {
             let reads = SeatReads::of(doc, &read, on);
             SeatHold::Written(read, reads, (kind, seat))
         };
-        let through = |read: &Operand| match (side.role, read) {
-            (None, Operand::Pose(def)) => match &**def {
-                pose::PoseDef::Through { axis, point } => Some(vec![
-                    seat(axis, MateSeat::Axis),
-                    seat(point, MateSeat::Point),
-                ]),
-                _ => None,
-            },
+        let parts = |read: &Operand| match (side.role, read) {
+            (None, Operand::Pose(def)) => {
+                let parts = parts_of(doc, def)?;
+                Some(parts.iter().map(|(read, at)| seat(read, *at)).collect())
+            }
             _ => None,
         };
         let split = match MateSeat::of(kind) {
@@ -1947,7 +2262,7 @@ impl WrittenReads {
                 },
                 *one,
             )]),
-            [_, _] => through(&unturned),
+            [_, _] => parts(&unturned),
             _ => None,
         };
         split.map_or_else(|| Self::whole(doc, side, on), Self::Seats)
@@ -1991,7 +2306,7 @@ impl MateSideDraft {
             Self::Empty | Self::Written { .. } | Self::Datum(..) => &[],
         };
         holds.iter().filter_map(|held| match held {
-            SeatHold::Picked(pick) => Some(pick),
+            SeatHold::Picked(pick, _) => Some(pick),
             SeatHold::Written(..) => None,
         })
     }
@@ -2002,7 +2317,7 @@ impl MateSideDraft {
             Self::Empty | Self::Written { .. } | Self::Datum(..) => &mut [],
         };
         holds.iter_mut().filter_map(|held| match held {
-            SeatHold::Picked(pick) => Some(pick),
+            SeatHold::Picked(pick, _) => Some(pick),
             SeatHold::Written(..) => None,
         })
     }
@@ -2185,14 +2500,24 @@ impl MateRow {
 
     /// **Whether the row turns `to` round**: the sense given, or, while
     /// none was, the one it opened in, its kind's own where the mates
-    /// before it say nothing of it; never for a kind with no sense.
+    /// before it say nothing of it, and, of a pivot, `opposed` where each
+    /// side is read off a flat face, whose outward normals would else stand
+    /// one part inside the other; never for a kind with no sense.
     #[must_use]
     pub fn flip(&self) -> bool {
         senses(self.kind).is_some()
             && self
                 .flip
                 .or(self.opens)
-                .unwrap_or_else(|| !self.datum && opens_turned(self.kind))
+                .unwrap_or_else(|| !self.datum && (opens_turned(self.kind) || self.faces_meet()))
+    }
+
+    /// Whether the row is a pivot each side of which is read off a flat
+    /// face.
+    fn faces_meet(&self) -> bool {
+        [MateSide::On, MateSide::To]
+            .into_iter()
+            .all(|side| self.side(side).pivot_axis() == Some(ReadPose::Plane))
     }
 
     /// How far the row's `to` stands off along its own direction, `None`
@@ -2237,14 +2562,10 @@ impl MateRow {
     /// **`held` given to `side`**: beside what the side's other seats
     /// hold, and in place of everything else it was given.
     fn give(&mut self, side: MateSide, held: HeldPick<MatePick>) {
-        let seat = MateSeat::filled_by(self.kind, held.pick().entity());
         let view = self.side(side);
-        let mut holds: Vec<SeatHold> = MateSeat::of(self.kind)
-            .iter()
-            .filter(|&&other| other != seat)
-            .filter_map(|&other| view.seat(other).cloned())
-            .collect();
-        holds.push(SeatHold::Picked(held));
+        let seat = view.takes(held.pick());
+        let mut holds = view.kept_beside(seat);
+        holds.push(SeatHold::Picked(held, (self.kind, seat)));
         self.seat(side, MateSideDraft::Given(holds));
     }
 
@@ -2311,9 +2632,7 @@ impl MateRow {
                 let unread = side.unread();
                 side.empty_seats().into_iter().any(|seat| {
                     !unread.iter().any(|unread| match unread {
-                        LetGo::Unread(shape) => {
-                            MateSeat::filled_by(self.kind, shape.entity) == seat
-                        }
+                        LetGo::Unread(_, at) => *at == seat,
                         LetGo::Datum | LetGo::AsWritten => true,
                     })
                 })
@@ -2813,10 +3132,12 @@ pub enum PlacementError {
         row: usize,
     },
     /// A datum's mate of a kind its frame offers no role of (a
-    /// direction).
+    /// direction, a flag or a pivot).
     DatumKind {
         /// The row, 0-based.
         row: usize,
+        /// The row's kind.
+        kind: VarKind,
     },
 }
 
@@ -2917,9 +3238,9 @@ impl core::fmt::Display for PlacementError {
                 "mate {}'s kind does not resolve; remove it or pick it again",
                 row + 1
             ),
-            Self::DatumKind { row } => write!(
+            Self::DatumKind { row, kind } => write!(
                 f,
-                "mate {} is a direction, and a datum's mate reads its plane, its axis, its \
+                "mate {} is a {kind}, and a datum's mate reads its plane, its axis, its \
                  origin or its frame",
                 row + 1
             ),
@@ -4372,10 +4693,34 @@ impl PlacementEditor {
     /// what each seat of each side reads, in the seat's role.
     #[must_use]
     pub fn pairs(&self, row: usize) -> Vec<Paired> {
-        self.seat_reads(row)
+        self.seat_lights(row)
             .into_iter()
-            .flat_map(|(_, seat, read)| self.lights(row, seat, &read))
+            .flat_map(|(.., lights)| lights)
             .collect()
+    }
+
+    /// **What each seat of row `row` reads, and what the picture lights for
+    /// it** ([`Self::seat_reads`]): the second of a flag's or a pivot's two
+    /// drawn as the pose it makes beside the first ([`Paired::beside`]).
+    #[allow(clippy::type_complexity)]
+    fn seat_lights(
+        &self,
+        row: usize,
+    ) -> Vec<(MateSide, Option<MateSeat>, SeatRead<'_>, Vec<Paired>)> {
+        let Some(kind) = self.rows().get(row).map(MateRow::kind) else {
+            return Vec::new();
+        };
+        let mut out: Vec<(MateSide, Option<MateSeat>, SeatRead<'_>, Vec<Paired>)> = Vec::new();
+        for (side, seat, read) in self.seat_reads(row) {
+            let mut lights = self.lights(row, seat, &read);
+            if let (Some((of, Some(_), _, first)), [second]) = (out.last(), &mut lights[..])
+                && let ([first], true) = (first.as_slice(), *of == side && seat.is_some())
+            {
+                second.beside(kind, first);
+            }
+            out.push((side, seat, read, lights));
+        }
+        out
     }
 
     /// **What the cursor may pick**: with a placement open and no row
@@ -4428,7 +4773,14 @@ impl PlacementEditor {
         }
         let row = draft.active.and_then(|at| Some((at, draft.rows.get(at)?)));
         let kind = row.map_or_else(|| clicked.starts(self.chosen), |(_, row)| row.kind());
-        let Some((seat, gives)) = clicked.read_as(kind) else {
+        let side = match (&clicked, landed) {
+            (Clicked::Entity(pick, _), Some((doc, _))) if self.is_on_copy(doc, pick) => {
+                MateSide::On
+            }
+            _ => MateSide::To,
+        };
+        let holds = row.map(|(_, row)| row.side(side));
+        let Some((seat, gives)) = clicked.read_as(kind, holds) else {
             let word = MATE_KINDS
                 .iter()
                 .find(|(of, _)| *of == kind)
@@ -4449,22 +4801,35 @@ impl PlacementEditor {
                 asks.join("; ")
             )));
         };
-        Some(Offered::Seats(Paired {
+        let mut pair = Paired {
             role: seat_pair(kind, seat),
             what: clicked.referent(),
             gives,
-        }))
+        };
+        // Drawn as it will be once seated, beside what the side holds.
+        let reads = row.map_or_else(Vec::new, |(at, _)| self.seat_lights(at));
+        let held = reads.iter().find_map(|(of, at, _, lights)| {
+            let first = MateSeat::of(kind).first().copied();
+            (*of == side && *at == first && first != Some(seat)).then_some(lights.as_slice())
+        });
+        if let Some([first]) = held {
+            pair.beside(kind, first);
+        }
+        Some(Offered::Seats(pair))
     }
 
     /// **The drawn vertices the focused row's empty point seats could
     /// take**: of `vertices`, those on a side with a seat that holds
     /// nothing and reads a vertex ([`MateReading::of`]), and none that
-    /// can be no far side ([`Self::no_far_side`]). None while no
+    /// can be no far side ([`Self::no_far_side`]); beside a pivot's face,
+    /// that face's own corners alone, as `ev`, the evaluation they are
+    /// drawn from, has them. None while no
     /// row is focused, or while a pick chooses the target.
     #[must_use]
     pub fn point_candidates(
         &self,
         doc: &Doc<ProfileProgram>,
+        ev: Option<&Evaluation<f64>>,
         vertices: impl Iterator<Item = VertexSelection>,
     ) -> Vec<VertexSelection> {
         let Some((draft, row)) = self
@@ -4487,15 +4852,53 @@ impl PlacementEditor {
             return Vec::new();
         }
         let moves = self.moves_with_the_copy(doc);
+        let faces = [MateSide::On, MateSide::To].map(|side| self.pivot_corners(side, ev?));
+        let of_its_face = |face: &Option<(DrawnBody, Vec<StableName>)>,
+                           vertex: &VertexSelection| {
+            face.as_ref()
+                .is_none_or(|(on, corners)| *on == vertex.on() && corners.contains(&vertex.name))
+        };
         vertices
             .filter(|vertex| {
+                let [on_face, to_face] = &faces;
                 if self.is_on_copy(doc, &MatePick::from(vertex.clone())) {
-                    on
+                    on && of_its_face(on_face, vertex)
                 } else {
-                    to && !moves.contains(&vertex.node)
+                    to && !moves.contains(&vertex.node) && of_its_face(to_face, vertex)
                 }
             })
             .collect()
+    }
+
+    /// The drawn body of the flat face the focused row's `side` reads a
+    /// pivot's axis off, and that face's corners in `ev`; `None` where it
+    /// reads none, or the face has none there.
+    fn pivot_corners(
+        &self,
+        side: MateSide,
+        ev: &Evaluation<f64>,
+    ) -> Option<(DrawnBody, Vec<StableName>)> {
+        let at = self.active()?;
+        let axis = self.rows()[at].side(side).pivot_axis();
+        axis.filter(|&axis| axis == ReadPose::Plane)?;
+        let lights = self.seat_lights(at).into_iter().find_map(|read| {
+            let (of, seat, _, lights) = read;
+            ((of, seat) == (side, Some(MateSeat::Axis))).then_some(lights)
+        })?;
+        let [
+            Paired {
+                what: Referent::Entity(face, on),
+                ..
+            },
+        ] = &lights[..]
+        else {
+            return None;
+        };
+        let boundary =
+            pncad::select::boundary_corners(ev, crate::marks::named_at(ev, *on)?, &[], face)
+                .ok()?;
+        let corners = boundary.into_iter().flat_map(|edge| edge.ends);
+        Some((*on, corners.map(|(name, _)| name).collect()))
     }
 
     /// **The edges the focused row's sides have for an axis while their
@@ -4693,8 +5096,9 @@ impl PlacementEditor {
                 return None;
             };
             let row = self.rows().get(at)?;
-            for &seat in MateSeat::of(row.kind()) {
-                let SeatHold::Picked(held) = row.side(MateSide::To).seat(seat)? else {
+            let to = row.side(MateSide::To);
+            for &seat in to.seats() {
+                let SeatHold::Picked(held, _) = to.seat(seat)? else {
                     return None;
                 };
                 let Ok(Opening::Place(read, _)) = door_picked(doc, held.pick(), Purpose::Siding)
@@ -5675,9 +6079,9 @@ impl PlacementEditor {
             .iter()
             .find(|(of, _)| *of == kind)
             .map(|&(_, word)| word);
-        self.seat_reads(row)
+        self.seat_lights(row)
             .into_iter()
-            .map(|(side, seat, read)| {
+            .map(|(side, seat, read, lights)| {
                 let said = match &read {
                     SeatRead::Nothing => None,
                     SeatRead::OwnFrame => Some(Sentence::from(datum_side_said(kind))),
@@ -5685,7 +6089,8 @@ impl PlacementEditor {
                     SeatRead::Picked(pick, _) => Some(Said(*pick, by).sentence()),
                     SeatRead::Written(reads, _) => Some(reads.said(by)),
                 };
-                let lights = self.lights(row, seat, &read);
+                // A rim that is a whole pivot is said as one.
+                let whole = self.rows()[row].side(side).seats().len() == 1;
                 let mut on: Vec<RecipeNodeId> = lights
                     .iter()
                     .filter_map(|pair| match &pair.what {
@@ -5696,7 +6101,7 @@ impl PlacementEditor {
                 on.dedup();
                 SeatSaid {
                     side,
-                    word: seat.and_then(|seat| seat.name().or(kind_word)),
+                    word: seat.and_then(|seat| seat.name().filter(|_| !whole).or(kind_word)),
                     body: match on.as_slice() {
                         &[node] => Some(sentence!(by.node(node))),
                         _ => None,
@@ -5741,9 +6146,9 @@ impl PlacementEditor {
                 out.push((side, None, SeatRead::Written(whole, HowRead::AsWritten)));
                 continue;
             }
-            for &seat in MateSeat::of(mate.kind) {
+            for &seat in drafted.seats() {
                 let read = match drafted.filled(seat) {
-                    Some((SeatHold::Picked(pick), how)) => SeatRead::Picked(pick, how),
+                    Some((SeatHold::Picked(pick, _), how)) => SeatRead::Picked(pick, how),
                     Some((SeatHold::Written(_, reads, _), how)) => SeatRead::Written(reads, how),
                     None => SeatRead::Nothing,
                 };
@@ -5895,10 +6300,21 @@ impl PlacementEditor {
                     .picks()
                     .filter(|held| !resolves(&resolution(held.pick())))
                     .map(|held| {
-                        let seat = MateSeat::filled_by(row.kind, held.pick().entity());
-                        let stood_in = view
-                            .pick(seat)
-                            .is_some_and(|seated| seated.pick() != held.pick());
+                        let entity = held.pick().entity();
+                        let seat = view
+                            .given()
+                            .entities()
+                            .iter()
+                            .find(|given| {
+                                matches!(given, SeatHold::Picked(pick, _) if pick.pick() == held.pick())
+                            })
+                            .map_or(MateSeat::filled_by(row.kind, entity), |given| {
+                                given.seat_in(row.kind, entity)
+                            });
+                        let stood_in = !view.seats().contains(&seat)
+                            || view
+                                .pick(seat)
+                                .is_some_and(|seated| seated.pick() != held.pick());
                         (held.clone(), (!stood_in).then_some(seat))
                     })
                     .collect();
@@ -5907,7 +6323,7 @@ impl PlacementEditor {
                 }
                 if let MateSideDraft::Given(holds) = row.side_mut(side) {
                     holds.retain(|held| match held {
-                        SeatHold::Picked(held) => {
+                        SeatHold::Picked(held, _) => {
                             !lost.iter().any(|(lost, _)| lost.pick() == held.pick())
                         }
                         SeatHold::Written(..) => true,
@@ -6022,8 +6438,10 @@ impl PlacementEditor {
                         node: crate::nodes::Named::spoken(doc, said),
                     });
                 }
-                let read =
-                    datum_side(datum, row.kind).ok_or(PlacementError::DatumKind { row: at })?;
+                let read = datum_side(datum, row.kind).ok_or(PlacementError::DatumKind {
+                    row: at,
+                    kind: row.kind,
+                })?;
                 // The offset first, along the datum's own normal axis,
                 // then a frame turned over: the offset runs out of the
                 // datum whatever sense the row reads it in.
@@ -6041,21 +6459,20 @@ impl PlacementEditor {
             if side == MateSide::On && datum {
                 return datum_side(placement, row.kind)
                     .map(|own| (own, Vec::new()))
-                    .ok_or(PlacementError::DatumKind { row: at });
+                    .ok_or(PlacementError::DatumKind {
+                        row: at,
+                        kind: row.kind,
+                    });
             }
             let flip = side == MateSide::To && row.flip() && !holds_sense(row.kind);
             let mut reads = Vec::new();
             let mut sites = Vec::new();
             let unread = drafted.unread();
-            for &seat in MateSeat::of(row.kind) {
+            for &seat in drafted.seats() {
                 let Some((held, how)) = drafted.filled(seat) else {
                     // What was given for the seat, and is not read at it.
                     let given = unread.iter().rev().find_map(|unread| match unread {
-                        LetGo::Unread(shape)
-                            if MateSeat::filled_by(row.kind, shape.entity) == seat =>
-                        {
-                            Some(*shape)
-                        }
+                        LetGo::Unread(shape, at) if *at == seat => Some(*shape),
                         _ => None,
                     });
                     return Err(match given {
@@ -6081,7 +6498,7 @@ impl PlacementEditor {
                     (_, HowRead::As(reading)) => Some(reading),
                     (_, HowRead::Unknown | HowRead::AsWritten) => None,
                 };
-                if let SeatHold::Picked(held) = held
+                if let SeatHold::Picked(held, _) = held
                     && doc.node(held.pick().node()).is_none()
                 {
                     return Err(PlacementError::PickGone {
@@ -6094,7 +6511,7 @@ impl PlacementEditor {
                 }
                 let (site, read) = match (held.read_by(doc, ev, side), held) {
                     (Some(read), _) => read,
-                    (None, SeatHold::Picked(held)) => {
+                    (None, SeatHold::Picked(held, _)) => {
                         return Err(PlacementError::MemberUnread {
                             side,
                             node: crate::nodes::Named::spoken(
@@ -6120,15 +6537,8 @@ impl PlacementEditor {
                 sites.extend(site);
                 reads.push(reading.side(read));
             }
-            let mut reads = reads.into_iter();
-            let read = match (reads.next(), reads.next(), reads.next()) {
-                (Some(axis), Some(point), None) => {
-                    let through = Operand::Pose(Box::new(pose::PoseDef::Through { axis, point }));
-                    RoleRead::plain(if flip { turned(through) } else { through })
-                }
-                (Some(one), None, None) => one,
-                _ => unreachable!("a side reads one pick a seat, of one or two seats"),
-            };
+            let read = composed(row.kind, reads);
+            let read = if flip { turned_over(read) } else { read };
             let read = match (side, row.offset(), offset_role(row.kind)) {
                 (MateSide::To, Some(by), Some(role)) => offset_read(read, role, by.clone()),
                 _ => read,
@@ -6805,7 +7215,9 @@ mod side_tests {
             let centred = [S::Cone, S::Sphere, S::Torus, S::Spindle]
                 .map(face)
                 .contains(&shape);
-            let round = [C::Circle, C::Ellipse].map(edge).contains(&shape);
+            let ringed = turned && shape != face(S::Cylinder);
+            let circle = shape == edge(C::Circle);
+            let round = circle || shape == edge(C::Ellipse);
             let lined = round || shape == edge(C::Line) || shape == EDGE;
             let flat = shape == face(S::Plane);
             let as_role = |pose, role| Some(HowRead::As(MateReading { pose, role }));
@@ -6820,12 +7232,25 @@ mod side_tests {
                 VarKind::Direction if shape == FACE => Some(HowRead::Unknown),
                 VarKind::Direction if flat => as_role(ReadPose::Plane, Some(normal)),
                 VarKind::Direction if turned || lined => as_role(ReadPose::Axis, Some(direction)),
+                VarKind::Flag if flat || shape == FACE => as_role(ReadPose::Plane, None),
+                VarKind::Flag if [edge(C::Line), EDGE].contains(&shape) => {
+                    as_role(ReadPose::Line, None)
+                }
+                VarKind::Pivot if shape == FACE => Some(HowRead::Unknown),
+                VarKind::Pivot if flat => as_role(ReadPose::Plane, None),
+                VarKind::Pivot if ringed || circle || shape == EDGE => {
+                    as_role(ReadPose::Pivot, None)
+                }
                 VarKind::Frame if lined => as_role(ReadPose::Axis, None),
-                VarKind::Frame if shape == VERTEX => as_role(ReadPose::Point, None),
+                VarKind::Frame | VarKind::Pivot if shape == VERTEX => {
+                    as_role(ReadPose::Point, None)
+                }
                 VarKind::Plane
                 | VarKind::Axis
                 | VarKind::Point
                 | VarKind::Direction
+                | VarKind::Flag
+                | VarKind::Pivot
                 | VarKind::Frame => None,
                 other => panic!("no mate is {other}"),
             }
@@ -6836,15 +7261,22 @@ mod side_tests {
             match kind {
                 VarKind::Plane => "a flat face",
                 VarKind::Axis => {
-                    "a cylindrical, conical or ring-shaped face, or a straight or round edge"
+                    "a cylindrical, conical or ring-shaped face, or a straight, round or \
+                     elliptical edge"
                 }
                 VarKind::Point => {
-                    "a conical, spherical or ring-shaped face, or a round edge, or a vertex"
+                    "a conical, spherical or ring-shaped face, or a round or elliptical edge, or a \
+                     vertex"
                 }
                 VarKind::Direction => {
-                    "a flat, cylindrical, conical or ring-shaped face, or a straight or round edge"
+                    "a flat, cylindrical, conical or ring-shaped face, or a straight, round or \
+                     elliptical edge"
                 }
-                VarKind::Frame => "a straight or round edge, and a vertex",
+                VarKind::Flag => "a flat face, and a flat face, or a straight edge",
+                VarKind::Pivot => {
+                    "a flat, conical or ring-shaped face, or a round edge, and a vertex"
+                }
+                VarKind::Frame => "a straight, round or elliptical edge, and a vertex",
                 other => panic!("no mate is {other}"),
             }
         }
@@ -6862,7 +7294,8 @@ mod side_tests {
                 Some(Surface(S::Torus | S::Spindle)) => ("ring-shaped face", "ring-shaped faces"),
                 Some(Surface(S::Nurbs | S::Approx)) => ("freeform face", "freeform faces"),
                 Some(Curve(C::Line)) => ("straight edge", "straight edges"),
-                Some(Curve(C::Circle | C::Ellipse)) => ("round edge", "round edges"),
+                Some(Curve(C::Circle)) => ("round edge", "round edges"),
+                Some(Curve(C::Ellipse)) => ("elliptical edge", "elliptical edges"),
                 Some(Curve(C::Spiric | C::Nurbs | C::Periodic)) => {
                     ("freeform edge", "freeform edges")
                 }
@@ -6910,7 +7343,7 @@ mod side_tests {
                 EntityKind::Edge => MatePick::Edge(EdgeSelection { name, node, body }),
                 _ => MatePick::Vertex(VertexSelection { name, node, body }),
             };
-            SeatHold::Picked(HeldPick::new(doc, pick))
+            SeatHold::Picked(HeldPick::new(doc, pick), (kind, seat))
         }
 
         /// The side given `held`, and the carriers of its entities.
@@ -6954,12 +7387,14 @@ mod side_tests {
         fn unread(kind: VarKind, held: &Held) -> Option<Vec<(&'static str, &'static str)>> {
             match held {
                 Held::Nothing => None,
-                Held::Datum => (kind == VarKind::Direction).then(|| vec![("datum", "datums")]),
+                Held::Datum => [VarKind::Direction, VarKind::Flag, VarKind::Pivot]
+                    .contains(&kind)
+                    .then(|| vec![("datum", "datums")]),
                 Held::Built => Some(Vec::new()),
                 Held::Shapes(shapes) => {
                     let read = |shape: &Shape| reads(kind, *shape).is_some();
-                    let frame = kind == VarKind::Frame;
-                    if shapes.iter().all(read) || (!frame && shapes.iter().any(read)) {
+                    let beside = [VarKind::Frame, VarKind::Pivot].contains(&kind);
+                    if shapes.iter().all(read) || (!beside && shapes.iter().any(read)) {
                         return None;
                     }
                     let unread = shapes.iter().filter(|&shape| !read(shape));
@@ -7055,15 +7490,25 @@ mod side_tests {
                                 let Referent::Entity(name, _) = &pair.what else {
                                     continue;
                                 };
-                                let takes = match (kind, name.kind) {
-                                    (VarKind::Plane, _) => Gives::Plane,
-                                    (VarKind::Direction, _) => Gives::Direction,
+                                let takes: &[Option<Gives>] = match (kind, name.kind) {
+                                    // The line is drawn beside its face.
+                                    (VarKind::Flag, EntityKind::Edge) => &[None],
+                                    (VarKind::Plane | VarKind::Flag, _) => &[Some(Gives::Plane)],
+                                    (VarKind::Direction, _) => &[Some(Gives::Direction)],
+                                    // A flat face, a round one, and one not
+                                    // known to be either.
+                                    (VarKind::Pivot, EntityKind::Face) => &[
+                                        Some(Gives::Plane),
+                                        Some(Gives::Pivot),
+                                        Some(Gives::Direction),
+                                    ],
+                                    (VarKind::Pivot, EntityKind::Edge) => &[Some(Gives::Pivot)],
                                     (VarKind::Axis, _) | (VarKind::Frame, EntityKind::Edge) => {
-                                        Gives::Axis
+                                        &[Some(Gives::Axis)]
                                     }
-                                    _ => Gives::Point,
+                                    _ => &[Some(Gives::Point)],
                                 };
-                                assert_eq!(pair.gives, Some(takes), "{cell}");
+                                assert!(takes.contains(&pair.gives), "{cell}: {:?}", pair.gives);
                                 drawn += 1;
                             }
                             // Its seats are empty where what it was
@@ -7077,8 +7522,22 @@ mod side_tests {
                                             && matches!(seat.holds, SeatHolds::Nothing(_))
                                     })
                                     .count();
+                                // A rim, a cone or a ring is a pivot whole.
+                                let whole = |shape: &Shape| {
+                                    let how = reads(VarKind::Pivot, *shape);
+                                    matches!(
+                                        how,
+                                        Some(HowRead::As(MateReading {
+                                            pose: ReadPose::Pivot,
+                                            ..
+                                        }))
+                                    )
+                                };
+                                let alone = kind == VarKind::Pivot
+                                    && matches!(held, Held::Shapes(of) if of.iter().any(whole));
                                 let empty = MateSeat::of(kind)
                                     .iter()
+                                    .filter(|_| !alone)
                                     .filter(|&&seat| match held {
                                         Held::Nothing | Held::Built => true,
                                         Held::Datum => unread(kind, held).is_some(),

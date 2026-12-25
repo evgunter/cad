@@ -339,6 +339,39 @@ pub fn entity_pose<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     Ok(crate::eval::entity_pose(body, ent.key, kind, tol))
 }
 
+/// **Which flag or pivot does the flat face I selected give with the
+/// entity beside it?** — what a pose definition reading the two evaluates
+/// to, by the evaluator's own read, in the first one's space: a flag off a
+/// face and its edge ([`crate::pose::PoseDef::Flag`]) or off two faces, the
+/// first cut by the second ([`crate::pose::PoseDef::Cut`]), and a pivot off
+/// a face and its vertex ([`crate::pose::PoseDef::PivotAt`]). `Ok(None)`
+/// where no definition of `kind` reads two such entities.
+///
+/// As [`entity_pose`], what an authoring surface shows of a pick before it
+/// is written. The two are entities of one space, as for
+/// [`entity_measure`].
+///
+/// # Errors
+///
+/// The outer refusal is a name's, as [`entity_pose`]'s, the first's before
+/// the second's. The inner one is what the definition would fail with: a
+/// curved face ([`crate::pose::PoseReadFault::NotPlanar`]), an edge or a
+/// vertex that is none of the face's
+/// ([`crate::pose::PoseReadFault::NotOfTheFace`]), or two parallel planes
+/// ([`crate::NodeErrorKind::PoseDegenerate`]).
+#[allow(clippy::type_complexity)]
+pub fn entity_pose_beside<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
+    ev: &Evaluation<T>,
+    [(face, face_name), (beside, beside_name)]: [(crate::At, &StableName); 2],
+    kind: crate::VarKind,
+    tol: geom_core::Tol,
+) -> Result<Result<Option<crate::pose::PoseValue<T>>, crate::NodeErrorKind>, InterrogateError> {
+    let (framed, face) = entity_in(ev, face, face_name)?;
+    let (other, cell) = entity_in(ev, beside, beside_name)?;
+    let cells = [(framed, face.key), (other, cell.key)];
+    Ok(crate::eval::entity_pose_beside(cells, kind, tol))
+}
+
 /// **What does `measure` read between the two entities I selected?** —
 /// the number a [`crate::Node::Measure`] over them evaluates to, by the
 /// evaluator's own read at the same tolerance, in the order given.

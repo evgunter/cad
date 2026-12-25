@@ -58,7 +58,8 @@ use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, EntityKind, EvalOptions, InterrogateError, Node, Operand, OperandSlot, ProfileDoc,
     RecipeNodeId, RoleSeg, StableName, VarKind, all_edges, all_faces, all_vertices, denotation,
-    edge_carrier_kind, edge_frame, entity_pose, face_carrier_kind, face_frame, vertex_position,
+    edge_carrier_kind, edge_frame, entity_pose, entity_pose_beside, face_carrier_kind, face_frame,
+    vertex_position,
 };
 use geom_core::Tol;
 
@@ -363,6 +364,121 @@ fn entity_pose_is_the_pose_a_definition_reads() {
     };
     assert_eq!(format!("{:?}", line.dir()), format!("{dir:?}"));
     assert!(answer(block, &corner, VarKind::Direction).is_none());
+}
+
+/// **`entity_pose_beside` answers with the pose the definition reading the
+/// two evaluates to**, for each face of a box beside each of its edges, its
+/// corners and its other faces, and refuses where that definition does.
+///
+/// Red if the door reads the pair by a rule of its own: a flag's line run
+/// the other way or its side taken off the wrong half-edge, a cut's other
+/// side kept, a pivot's normal facing into the solid.
+#[test]
+fn entity_pose_beside_is_the_pose_a_definition_of_two_reads() {
+    let (doc, block) = box_doc();
+    let tol = Tol::witness();
+    let named = eval(&doc);
+    let face = all_faces(&named, block)[0].clone();
+    let beside = [
+        (all_edges(&named, block), VarKind::Flag),
+        (all_faces(&named, block), VarKind::Flag),
+        (all_vertices(&named, block), VarKind::Pivot),
+    ];
+    let of = |name: &StableName| Operand::select(Operand::output(block, 0), vec![name.clone()]);
+    let plane = |name: &StableName| {
+        RoleRead::plain(Operand::Pose(Box::new(PoseDef::Plane { face: of(name) })))
+    };
+    let (mut read, mut refused) = (0, 0);
+    for (names, kind) in beside {
+        for name in names {
+            let gives = entity_pose_beside(
+                &named,
+                [(block.into(), &face), (block.into(), &name)],
+                kind,
+                tol,
+            )
+            .expect("both names read");
+            let (def, role) = match name.kind {
+                EntityKind::Edge => (
+                    PoseDef::Flag {
+                        face: of(&face),
+                        edge: of(&name),
+                    },
+                    PoseRole::Plane,
+                ),
+                EntityKind::Face => (
+                    PoseDef::Cut {
+                        pose: plane(&face),
+                        by: plane(&name),
+                    },
+                    PoseRole::Plane,
+                ),
+                _ => (
+                    PoseDef::PivotAt {
+                        face: of(&face),
+                        vertex: of(&name),
+                    },
+                    PoseRole::Axis,
+                ),
+            };
+            // Bound where an operation reads it: a split's plane, or the
+            // axis of the frame one is read off.
+            let pose = RoleRead::through(Operand::Pose(Box::new(def)), role);
+            let tool = if role == PoseRole::Plane {
+                pose
+            } else {
+                let other = all_vertices(&named, block)
+                    .into_iter()
+                    .map(|at| (vertex_position(&named, block, &at).expect("a corner"), at))
+                    .max_by(|(a, _), (b, _)| {
+                        let here = vertex_position(&named, block, &name).expect("a corner");
+                        (*a - here).norm().total_cmp(&(*b - here).norm())
+                    })
+                    .expect("eight corners")
+                    .1;
+                let through = PoseDef::Through {
+                    axis: pose,
+                    point: RoleRead::plain(fixture::point_of(of(&other))),
+                };
+                RoleRead::through(Operand::Pose(Box::new(through)), PoseRole::Xy)
+            };
+            let target = Operand::output(block, 0).into();
+            let (with, _) = fixture::insert(doc.clone(), Node::Split { target, tool });
+            let ev = eval(&with);
+            let var = with
+                .vars()
+                .iter()
+                .find(|(_, held)| held.kind() == kind)
+                .map(|(&id, _)| id)
+                .expect("the pose is bound");
+            let slot = OperandSlot::Tool;
+            let want = editor_core::eval::bound_pose(&with, &ev, slot, RoleRead::plain(var), tol);
+            match (gives, want) {
+                (Ok(got), Ok(want)) => {
+                    assert_eq!(format!("{got:?}"), format!("{:?}", Some(want)), "{name:?}");
+                    read += 1;
+                }
+                (Err(got), Err(want)) => {
+                    assert_eq!(got.to_string(), want.to_string(), "{name:?}");
+                    refused += 1;
+                }
+                (got, want) => panic!("{name:?}: {got:?}, and the definition {want:?}"),
+            }
+        }
+    }
+    // A face has four edges, four faces across them and four corners; the
+    // rest are not of it, or do not cross it.
+    assert_eq!((read, refused), (12, 14));
+    let none = entity_pose_beside(
+        &named,
+        [(block.into(), &face), (block.into(), &face)],
+        VarKind::Pivot,
+        tol,
+    );
+    assert!(
+        matches!(none, Ok(Ok(None))),
+        "two faces are no pivot: {none:?}"
+    );
 }
 
 /// The symmetric U cutter's N2 tie, evaluated once: the subtract node,

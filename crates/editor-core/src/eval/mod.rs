@@ -50,7 +50,9 @@ pub(crate) use wire::Arrivals;
 pub(crate) use wire::DECISION_WORDS;
 pub use wire::EvalRead;
 pub(crate) use wire::no_body;
-pub(crate) use wire::pose::{entity_pose, read_directly_off, read_off_cell, read_pose};
+pub(crate) use wire::pose::{
+    entity_pose, entity_pose_beside, read_directly_off, read_off_cell, read_pose,
+};
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use wire::projected_table;
 
