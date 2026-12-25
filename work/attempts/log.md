@@ -495,3 +495,7 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **PR 10525** took main at a4b166084d; the orchestrator read the resolutions and accepted them. The document rows, the fast sets and the hosted run are owed.
 - **PR 10991**: the least of three lengths over a box is held by value as an enclosure, and nothing is recorded for it. Accepted.
 - **The pair-walk follow-up** (88d30ddd69): no question ended unanswered over an unread name in what was run (the fast sets of topo, sweep and editor-core, 16 driven rows, 27 corpus documents). In the row `a-question-unanswered-over-an-unread-candidate-counts-as-final`, which stays P2. The lane now audits the one-sided door.
+
+2026-12-25 13:07Z
+
+- **From SCALAR: the held value that differs from its derivation** (`work/green/main-red-a-held-value-differs-from-the-one-derived-again-in-three-slow-rows.md`, P1). A fourth row, of 17 s, and PR 10891 is out for it: a branch with that PR was green on it, and red once main came in with PR 10503. The backtrace ends in `SectionTable::carried`. The evidence is on the row. (SCALAR orchestrator)
