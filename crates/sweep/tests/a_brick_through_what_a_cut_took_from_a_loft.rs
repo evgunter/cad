@@ -191,11 +191,10 @@ impl Shape {
 /// The width a volume is read at (mean boundary displacement, m), at every
 /// `ε`: one asked for in `ε` reads a volume to `1e-2` m³ where `ε` is a
 /// micron.
-const READ_AT: f64 = 1e-6;
+const READ_AT: f64 = 1e-7;
 
-/// The most a union's volume reads off its integral (m³): what the rows
-/// show is up to `3.5e-6`, at every `ε`, inside the reading's own pad of up
-/// to `1.5e-5`.
+/// The most a union's volume may read off its integral (m³). What it reads
+/// off shrinks with the width it is read at.
 const OFF_BY: f64 = 4e-6;
 
 /// `united` is `shape`: the volume its integral has, within [`OFF_BY`], and
