@@ -492,7 +492,7 @@ pub enum SsiError {
         /// axis that comes nearest its face, in metres.
         depth: f64,
     },
-    /// The Krawczyk operator proved no crossing tangency of the cone
+    /// The Krawczyk operator proved no crossing tangency of the
     /// pair alone, a node of the section the sweep listed, in any cube
     /// about the point the section lists it at, from the march's cube
     /// down to the band's seed reach ([`crossing::tangency_in`]), and read
@@ -507,7 +507,7 @@ pub enum SsiError {
         /// What the narrowest cube read, at the band's seed reach.
         reading: CrossingRefusal,
     },
-    /// The Krawczyk operator proved the one tangency of the cone pair in
+    /// The Krawczyk operator proved the one tangency of the pair in
     /// a cube about a point the section lists a crossing tangency at a
     /// touch ([`crossing::tangency_in`]): the section's sweep decided the
     /// surfaces' form there indefinite, the operator definite, and the two
@@ -4295,10 +4295,10 @@ pub(crate) fn march_cone_ruled(
 /// partner and a node, in a cube about `listed`
 /// ([`crossing::tangency_in`]): `half` first, then each half of the last
 /// down to [`node::NODE_END_SEED`] escalations of the band, the reach a
-/// certificate seeds its own reading at. The sweep lists the point at a
-/// ruling angle it decided in band, so the zero's own point, which the
-/// certificate reads again about the carrier's end, is the one the
-/// march's arcs end at, in a cube of half-width `half` about it.
+/// certificate seeds its own reading at. The listed point is a closed
+/// form that no box claims alone, so the arcs end at the zero's own
+/// point, which the certificate reads again about the carrier's end, in a
+/// cube of half-width `half` about it.
 ///
 /// # Errors
 ///

@@ -1267,15 +1267,16 @@ pub struct SectionComponent<T: Real> {
     /// nothing here: its node-joined set, the connected component,
     /// claims it ([`PairSection::node_sets`]).
     pub winds: [bool; 2],
-    /// One point of it, where the arm names one: in closed form, or a
-    /// spline section's wall point with a point of the component
-    /// bracketed near it ([`spline_implicit`]). A place on the component,
-    /// so at the value scalar: its readers ask which side of a face, or
-    /// which branch, it lies on.
+    /// One point of it, where the arm names one: in closed form; the
+    /// meeting of a ruling that the ruling sweep chose, over a box one of
+    /// each member; or a spline section's wall point with a point of the
+    /// component bracketed near it ([`spline_implicit`]). A place on the
+    /// component, so at the value scalar: its readers ask which side of a
+    /// face, or which branch, it lies on.
     pub witness: Option<Point3<T::Value>>,
     /// **How far the witness may stand from the component**, in metres:
-    /// zero for a closed form, the bracket's bound for a spline
-    /// section's.
+    /// zero for a closed form and for a chosen ruling's meeting, the
+    /// bracket's bound for a spline section's.
     pub pad: f64,
     /// Its carrier.
     pub carrier: ClassCarrier<T>,
@@ -3931,7 +3932,7 @@ fn pad_and_reach(
 ///
 /// A desync where no piece holds the witness, though the pieces tile
 /// the span; [`CarryRefusal::TubeUnread`] where every piece holding it
-/// reads some box unread.
+/// reads some box unread or has none.
 fn witness_reach(
     witness: Point3<geom_core::Interval>,
     holding: &[&[crate::ssi::enclose::Box3]],
@@ -3943,14 +3944,14 @@ fn witness_reach(
     };
     let reach = holding
         .iter()
+        .filter(|boxes| !boxes.is_empty())
         .map(|boxes| {
             boxes
                 .iter()
                 .map(|&b| farthest(b, witness))
-                .fold(
-                    0.0f64,
-                    |acc, r| if r.is_finite() { acc.max(r) } else { f64::NAN },
-                )
+                // `f64::max` drops a NaN, so an unread box reads infinite.
+                .map(|r| if r.is_finite() { r } else { f64::INFINITY })
+                .fold(0.0f64, f64::max)
         })
         .filter(|r| r.is_finite())
         .fold(f64::INFINITY, f64::min);
@@ -4498,7 +4499,9 @@ pub struct CarriedComponent<T: Real> {
 
 /// **A march's branches as the carry matches them**, a geometry over a
 /// scalar ([`geom_core::OverScalar`]): what says which branch a point lies
-/// on. The projection holds no certificate, which no match reads.
+/// on. The projection holds no certificate, which no match reads. It runs only
+/// where a scalar with a tangent holds branches, and none does today: a
+/// dual's carry refuses before it marches any.
 struct Branches;
 
 impl geom_core::OverScalar for Branches {

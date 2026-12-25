@@ -7,7 +7,7 @@
 
 use geom_core::{Band, Decide, Dual64, Point3, Vec3};
 
-use super::{Form, RuledCone, RulingRead};
+use super::{Form, FormKind, RuledCone, RulingRead};
 use crate::{ExtentBall, SectionError};
 
 /// The ruled cone's partner.
@@ -63,9 +63,7 @@ fn pair<T: Decide>(pair: Pair, p: T) -> (RuledCone<T>, Point3<T>, f64) {
                 kappa: T::one(),
                 beta: T::zero() - T::one(),
                 gamma: T::zero() - r.powi(2),
-                radius: Some(r),
-                cos: None,
-                sphere: None,
+                kind: FormKind::Cylinder(r),
                 slack: T::zero(),
             }
         }
@@ -75,9 +73,7 @@ fn pair<T: Decide>(pair: Pair, p: T) -> (RuledCone<T>, Point3<T>, f64) {
             kappa: T::zero() - cos2.powi(2),
             beta: T::one(),
             gamma: T::zero(),
-            radius: None,
-            cos: Some(cos2),
-            sphere: None,
+            kind: FormKind::Cone(cos2),
             slack: T::zero(),
         },
     };
@@ -159,9 +155,9 @@ fn a_crossings_tangent_is_its_surfaces_motion() {
     }
 }
 
-/// **Two cones on nearly parallel axes lose digits along the two
-/// surfaces**, as the inverse square of the angle between their rulings,
-/// and none off either.
+/// **Two cones whose rulings meet at a small angle have a crossing whose
+/// error runs along the two surfaces**, growing as the inverse square of
+/// that angle, and not off either.
 #[test]
 fn near_parallel_axes_slide_the_crossing_along_both_cones() {
     for between in [1e-1, 1e-2, 1e-3, 1e-4] {
@@ -194,10 +190,11 @@ fn misses(ruled: &RuledCone<f64>, q: Point3<f64>) -> (f64, f64) {
     let (up, out) = split(q - ruled.apex, ruled.axis);
     let own = out * ruled.sc.1 - up * ruled.sc.0;
     let (up, out) = split(q - ruled.partner.at, ruled.partner.d);
-    let partner = ruled.partner.cos.map_or_else(
-        || out - ruled.partner.radius.unwrap(),
-        |cos| out * cos - up * (1.0 - cos * cos).sqrt(),
-    );
+    let partner = match ruled.partner.kind {
+        FormKind::Cylinder(r) => out - r,
+        FormKind::Cone(cos) => out * cos - up * (1.0 - cos * cos).sqrt(),
+        FormKind::Sphere(_) => panic!("no sphere is swept to a crossing"),
+    };
     (own, partner)
 }
 
@@ -230,7 +227,7 @@ fn a_found_angle_between_the_two_rulings_refuses() {
     assert!(
         matches!(
             refused,
-            Err(SectionError::Unordered { predicate }) if predicate == RulingRead::CrossingRuling.erased()
+            Err(SectionError::Unordered { predicate }) if predicate == RulingRead::TangencyRuling.erased()
         ),
         "{refused:?}"
     );
@@ -238,7 +235,7 @@ fn a_found_angle_between_the_two_rulings_refuses() {
     assert!(
         matches!(
             &refused,
-            Err(SectionError::Escalated(why)) if why.predicate == Some(RulingRead::CrossingRuling.erased())
+            Err(SectionError::Escalated(why)) if why.predicate == Some(RulingRead::TangencyRuling.erased())
         ),
         "{refused:?}"
     );

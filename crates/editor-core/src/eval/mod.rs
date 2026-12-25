@@ -4078,9 +4078,9 @@ impl crate::spoken::Say for NodeErrorKind {
             }
             Self::PoseRead { pose, fault } => write!(
                 f,
-                "{} {pose} read off geometry found none: {fault}. Recourse: read it off \
-                 geometry whose carrier has one",
-                crate::sentence::article(&pose.to_string())
+                "{} {pose} read off geometry found none: {fault}. Recourse: {}",
+                crate::sentence::article(&pose.to_string()),
+                fault.recourse()
             ),
             Self::PoseDegenerate { construction } => say!(f, Said(&construction, by)),
             Self::PoseScalar { var: _, source } => say!(
@@ -5091,9 +5091,10 @@ pub struct Rehearsal {
 #[cfg(any(test, feature = "test-support"))]
 impl core::fmt::Debug for Rehearsal {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let Self { draw, before } = self;
         f.debug_struct("Rehearsal")
-            .field("draw", &self.draw)
-            .field("before", &self.before.is_some())
+            .field("draw", draw)
+            .field("before", &before.is_some())
             .finish()
     }
 }
@@ -6665,7 +6666,8 @@ where
 /// it.** A run may begin while an earlier one of the document still goes. It
 /// takes what that one made; it waits for what that one is making, and
 /// starts none of it again; and of each node at most two versions run at
-/// once, the newest beside one that it replaced. So a caller cancels the
+/// once for the document's runs, the newest beside one that it replaced
+/// (trials are not counted, [`RunOf::Trial`]). So a caller cancels the
 /// run it no longer wants and begins the next at once, on another thread:
 /// the operations that the first had running finish, and what they make is
 /// kept.
@@ -9109,7 +9111,10 @@ where
         node,
         &crate::param_source::definitions_of(doc),
         &|var| doc.selection(var),
-        &|var| doc.pick(doc.through_sources(var).read),
+        &|var| {
+            doc.pick_path(doc.through_sources(var).read)
+                .map(|(_, path)| path)
+        },
         &slot_values,
         &nominal_values,
         input.payload(),
@@ -9468,7 +9473,9 @@ mod tag {
         /// `z` lie), each read's role and tree in field order, then each scalar's value and its
         /// nominal under [`slot`]'s `NOMINAL`; `SOURCE` for a source of a
         /// member ([`crate::VarDef::Source`]), its number of indices and
-        /// each index's value; `LINE` for a line of a profile, and its
+        /// each index's value, or for a read of a picked piece
+        /// ([`crate::VarDef::Pick`]) no indices, its path's length and
+        /// the path; `LINE` for a line of a profile, and its
         /// arm ([`line_arm`]).
         pose {
             READ = 1,
@@ -9502,6 +9509,10 @@ mod tag {
             SLIDE = 11,
             SPIN = 12,
             FACE_CHART = 13,
+            FLAG = 14,
+            CUT = 15,
+            PIVOT = 16,
+            PIVOT_AT = 17,
         }
         /// The role a pose read reads through
         /// ([`crate::pose::PoseRole`]), a plain read's included.
@@ -9516,6 +9527,10 @@ mod tag {
             ZX = 8,
             NORMAL = 9,
             DIRECTION = 10,
+            PIVOT_AXIS = 11,
+            PIVOT_POINT = 12,
+            FLAG_PLANE = 13,
+            FLAG_LINE = 14,
         }
         /// A union's or an intersect's argument form: a family read
         /// whole, or reads spelled.
@@ -9857,7 +9872,7 @@ fn content_key<'d, T>(
     node: &crate::node::Node<ProfileProgram>,
     defs: crate::param_source::Definitions<'_, '_>,
     selections: &dyn Fn(crate::VarId) -> Option<&'d crate::var::Select>,
-    picks: &dyn Fn(crate::VarId) -> Option<&'d crate::var::Pick>,
+    picks: &dyn Fn(crate::VarId) -> Option<Vec<crate::VarId>>,
     slot_values: &slots::SlotValues<T>,
     nominal_values: &slots::SlotValues<f64>,
     payload_values: Option<&Payload<T>>,
@@ -10513,19 +10528,21 @@ where
             }
         }
     }
-    let picked: Vec<(usize, &crate::var::Pick)> = node
+    // A pick of a pick reads by its whole path ([`Doc::pick_path`]): the
+    // inner pick can move where the outer one's own steps do not.
+    let picked: Vec<(usize, Vec<crate::VarId>)> = node
         .body_reads()
         .into_iter()
         .enumerate()
-        .filter_map(|(place, (_, read))| picks(read.read).map(|pick| (place, pick)))
+        .filter_map(|(place, (_, read))| picks(read.read).map(|path| (place, path)))
         .collect();
     if !picked.is_empty() {
         h.write_tag(tag::pick::READS);
         h.write_u64(picked.len() as u64);
-        for (place, pick) in picked {
+        for (place, path) in picked {
             h.write_u64(place as u64);
-            h.write_u64(pick.of.len() as u64);
-            for step in &pick.of {
+            h.write_u64(path.len() as u64);
+            for step in &path {
                 h.write_id(step.0);
             }
         }

@@ -86,7 +86,7 @@ use geom_core::scalar_map::MapScalar as _;
 use geom_core::{Band, Decide, Decided, Margin, MarginDiag, Point3, Real, Sign, Vec3};
 
 use super::cylinders::RegionPlacement;
-use super::ruling::{self, End, Form, RuledCone, RulingRead, Swept};
+use super::ruling::{self, End, Form, FormKind, RuledCone, RulingRead, Swept};
 use super::{
     ClassCarrier, Coincident, ComponentEnds, ComponentShape, Components, NoCarrier, NodeEnd,
     NodeEnds, NodeLine, PairPose, PairSection, PairSide, RaySense, SectionComponent,
@@ -360,10 +360,10 @@ fn ruled<T: Real>(cone: Carrier<T>, partner: Form<T>, region: ExtentBall<T>) -> 
 fn normal_at<T: Real>(ruled: &RuledCone<T>) -> Vec3<T> {
     let Form { at, d, .. } = ruled.partner;
     let w = ruled.apex - at;
-    match (ruled.partner.sphere_radius(), ruled.partner_cos()) {
-        (Some(_), _) => w.normalize(),
-        (None, None) => (w - d * w.dot(d)).normalize(),
-        (None, Some(cos)) => (w * cos.powi(2) - d * d.dot(w)).normalize(),
+    match ruled.partner.kind {
+        FormKind::Sphere(_) => w.normalize(),
+        FormKind::Cylinder(_) => (w - d * w.dot(d)).normalize(),
+        FormKind::Cone(cos) => (w * cos.powi(2) - d * d.dot(w)).normalize(),
     }
 }
 
@@ -943,23 +943,16 @@ impl<T: Decide> ConeRuledPose<T> {
 }
 
 impl<T: Real> RuledCone<T> {
-    /// The partner cone's `cos α`, `None` for a cylinder.
-    fn partner_cos(&self) -> Option<T> {
-        self.partner.cone_cos()
-    }
-
     /// **The partner's residual at `p`, in metres**: its distance from
     /// the cylinder's axis less the radius, or its signed distance from
     /// the partner's double cone ([`crate::cone_elevation`]).
     fn partner_residual(&self, p: Point3<T>) -> T {
         let Form { at, d, .. } = self.partner;
-        if let Some(r) = self.partner.sphere_radius() {
-            return (p - at).norm() - r;
-        }
-        match (self.partner.radius(), self.partner_cos()) {
+        match self.partner.kind {
+            FormKind::Sphere(r) => (p - at).norm() - r,
             // `d` is the partner line's own unit direction, as `Form`
             // took it ([`Form::cylinder`]): checked, its bits kept.
-            (Some(r), _) => {
+            FormKind::Cylinder(r) => {
                 geom::Line {
                     origin: at,
                     dir: geom_core::UnitVec3::checked(d),
@@ -967,12 +960,11 @@ impl<T: Real> RuledCone<T> {
                 .distance(p)
                     - r
             }
-            (None, Some(cos)) => {
+            FormKind::Cone(cos) => {
                 let sin = (T::one() - cos.powi(2)).max(T::zero()).sqrt();
                 let (h, rho) = ((p - at).dot(d), ((p - at) - d * (p - at).dot(d)).norm());
                 crate::implicit::cone_offset(rho, h.abs(), sin, cos)
             }
-            (None, None) => unreachable!("a cone's partner is a cylinder, a cone or a sphere"),
         }
     }
 }
@@ -1004,7 +996,7 @@ enum SphereTangency<T: Real> {
 ///
 /// [`SectionError::Escalated`] where the sweep escalates, or a
 /// crossing's ruling, turn or side is in band
-/// ([`RulingRead::CrossingRuling`], [`crossing_turn`],
+/// ([`RulingRead::TangencyRuling`], [`crossing_turn`],
 /// [`crossing_side`]); [`SectionError::Unordered`] where one is decided
 /// `Zero`; and [`SectionError::Unaccounted`] where its readings
 /// disagree or the passes through the apex are not the stance's.
@@ -1090,7 +1082,8 @@ pub(crate) fn cone_ruled<T: Decide>(
             // verdict follows `held` too, while its node is the sweep's
             // to list, on the arcs that reach it.
             for t in &swept.touches {
-                let reached = held(t.at);
+                let at = pose.ruled.double_root(t.phi, band)?.point.projected();
+                let reached = held(at);
                 decided.extend(super::where_reached(
                     Some(ZeroVerdict {
                         decision: SectionDecision::Tangency(RulingRead::Tangency.erased()),
@@ -1099,7 +1092,7 @@ pub(crate) fn cone_ruled<T: Decide>(
                     reached,
                 ));
                 if reached && !t.crossing {
-                    listed.push(point(t.at, NoCarrier::Tangent));
+                    listed.push(point(at, NoCarrier::Tangent));
                 }
             }
             unclaimed = swept.unclaimed;
@@ -1145,7 +1138,7 @@ pub(crate) fn cone_ruled<T: Decide>(
         _ => region.lever_from(pose.ruled.partner.at),
     };
     let lever = pose.ruled.lever.min(partner_arm);
-    let nodes = Nodes::read(&pose, &arcs, found, lever, band)?;
+    let nodes = Nodes::read(&pose, arcs.iter(), found, lever, band)?;
     for arc in &arcs {
         let Some([from, to]) = arc.ends else {
             listed.push(SectionComponent::witnessed(
@@ -1232,9 +1225,9 @@ struct Nodes<T: Real> {
 impl<T: Decide> Nodes<T> {
     /// The nodes `arcs` end at: one per crossing angle they pass, or the
     /// apex where they pass it.
-    fn read(
+    fn read<'a>(
         pose: &ConeRuledPose<T>,
-        arcs: &[Swept<T::Value>],
+        arcs: impl Iterator<Item = &'a Swept<T::Value>>,
         found: Found<T>,
         lever: geom_core::Lever<T>,
         band: Band,
@@ -1245,7 +1238,6 @@ impl<T: Decide> Nodes<T> {
             found,
         };
         let passes = arcs
-            .iter()
             .flat_map(|a| a.ends.into_iter().flatten())
             .filter_map(|e| match e {
                 End::Node(pass) => Some(pass.phi),

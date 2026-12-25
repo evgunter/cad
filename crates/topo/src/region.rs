@@ -1177,24 +1177,26 @@ pub(crate) trait Region<T: Decide> {
     /// the paths never answer it.
     ///
     /// Any edge holding `p` answers, whatever an earlier edge read
-    /// ([`geom_core::ladder::climb`], [`geom_core::ladder::Answering::Any`]):
-    /// an edge read in band is kept by its standing
-    /// ([`RegionRefusal::refusal`]), refusing only where no edge holds `p`.
+    /// ([`geom_core::ladder::climb_any`]). An edge read in band is kept by
+    /// its standing ([`RegionRefusal::refusal`]), and refuses only where no
+    /// edge holds `p`. The record holds the answer alone, under `question`.
     ///
     /// # Errors
     ///
     /// The kept refusal the ladder ranks first, or an edge's abort.
-    fn on_boundary(&self, p: Point3<T>, band: Band) -> Result<bool, RegionRefusal> {
-        use geom_core::ladder::{Answering, Climb, Rung, climb};
+    fn on_boundary(
+        &self,
+        question: impl geom_core::decision::Names,
+        p: Point3<T>,
+        band: Band,
+    ) -> Result<bool, RegionRefusal> {
         // any-climb: pin — an_edge_holding_the_point_answers_past_one_in_band
-        let on = climb(Answering::Any, self.edges(), |edge| {
-            Rung::holds(self.on_edge(edge, p, band), (), RegionRefusal::refusal)
-        });
-        match on {
-            Climb::Answered { answer, .. } => answer.map(|()| true),
-            Climb::Passed => Ok(false),
-            Climb::Undecided(e) => Err(e),
-        }
+        geom_core::ladder::climb_any(
+            question,
+            self.edges(),
+            |edge| self.on_edge(edge, p, band),
+            RegionRefusal::refusal,
+        )
     }
 }
 
@@ -1653,7 +1655,7 @@ pub(crate) fn read_path<T: geom_brep::ScalarLanes, D: Paths<T>>(
             };
             let then = then()?;
             let there = at.map(T::without_tangent);
-            if then.course.values().passes(there, D::AT, band) && clear(&first) && clear(&then) {
+            if then.course.values().passes(there, band) && clear(&first) && clear(&then) {
                 Ok(side == Strict::In)
             } else {
                 Err(RayFault::Unread)
@@ -1957,22 +1959,23 @@ impl<T: Decide> Places<T> {
     }
 }
 
-impl<T: Decide> Places<T> {
-    /// **Whether the whole circle or line is decided to pass `y`**, on the
-    /// row `at`: `y` is within the band's zero of it. `false` where that is
-    /// not decided.
-    fn passes<N: geom_core::Names>(&self, y: Point3<T>, at: N, band: Band) -> bool {
-        let off = match self {
-            Self::Round(circle) => {
-                let axis = axis_of(circle);
-                let (height, from_axis) = axis.height_and_distance(y);
-                ((from_axis - circle.radius()).powi(2) + height.powi(2)).sqrt()
-            }
-            Self::Line(line) => line.distance(y),
+impl<T: geom::StoresFoot> Places<T> {
+    /// **Whether the whole circle or line is decided to pass `y`**: `y` is
+    /// on it ([`geom::Curve3::on_carrier`]). `false` where that is not
+    /// decided, the reading superseded ([`decided_clear`]).
+    fn passes(&self, y: Point3<T>, band: Band) -> bool {
+        let carrier = match self {
+            Self::Round(circle) => geom::Curve3::Circle(*circle),
+            Self::Line(line) => geom::Curve3::Line(*line),
         };
-        decided_as(off, Sign::Zero, at, band)
+        decided_clear(|| {
+            let on = carrier.on_carrier(y, T::zero(), band);
+            matches!(on, Ok(geom::OnCarrier::On { .. }))
+        })
     }
+}
 
+impl<T: Decide> Places<T> {
     /// **How far the region `cover` stands from the leg along this course**,
     /// from below: from the whole circle, whatever `end` the leg has, or
     /// from the line, from the leg's start on and up to `end`.
@@ -2521,6 +2524,43 @@ mod tests {
 
     const AT: geom_core::test_support::StandIn = geom_core::test_support::StandIn::Reading;
 
+    /// **A whole circle or line passes a point where its distance from it,
+    /// spelled by hand, is decided zero**: a height and a radial defect
+    /// about a slanted circle, and the part of an offset square to a line.
+    #[test]
+    fn a_leg_passes_a_point_as_its_distance_spelled_by_hand_does() {
+        let band = b();
+        let axis = Vec3::new(0.3, -0.5, 0.8).normalize();
+        let u = axis.cross(Vec3::unit_x()).normalize();
+        let out = u * 0.7_f64.cos() + axis.cross(u) * 0.7_f64.sin();
+        for r in [1e-2, 1.0, 1e2] {
+            let o = Point3::new(0.3 * r, -0.2 * r, 0.7 * r);
+            let circle =
+                geom::Circle::new(geom::Frame::new(o, axis, u), geom_core::Size::fixture(r));
+            let line = geom::Line {
+                origin: o + axis * r,
+                dir: geom_core::UnitVec3::squared(out),
+            };
+            for lean in [0.0_f64, 0.8, core::f64::consts::FRAC_PI_2] {
+                for (zeros, passes) in [(0.0, true), (0.5, true), (5.0, false), (40.0, false)] {
+                    let by = zeros * band.zero();
+                    let at = format!("r {r}, lean {lean}, {zeros} zeros off");
+                    let y = o + out * r + (out * lean.cos() + axis * lean.sin()) * by;
+                    let height = (y - o).dot(axis);
+                    let radial = ((y - o) - axis * height).norm() - r;
+                    assert_eq!(height.hypot(radial) <= band.zero(), passes, "{at}");
+                    assert_eq!(Places::Round(circle).passes(y, band), passes, "{at}");
+                    let aside = out.cross(axis) * lean.cos() + axis * lean.sin();
+                    let y = line.origin + out * r + aside * by;
+                    let w = y - line.origin;
+                    let off = (w - out * w.dot(out)).norm();
+                    assert_eq!(off <= band.zero(), passes, "a line: {at}");
+                    assert_eq!(Places::Line(line).passes(y, band), passes, "a line: {at}");
+                }
+            }
+        }
+    }
+
     /// **What pairs as a slit** ([`mark_slits`]): two edges of one cycle,
     /// one carrier and one span, run opposite ways. Run the same way, on
     /// another cycle, over another span, or on a carrier stated otherwise
@@ -3057,7 +3097,10 @@ mod tests {
                 Ok(true)
             }
         };
-        assert_eq!(two(kept_then_on).on_boundary(p, b()), Ok(true));
+        assert_eq!(
+            two(kept_then_on).on_boundary(geom_core::test_support::StandIn::Reading, p, b()),
+            Ok(true)
+        );
         let abort_then_on: fn(usize) -> _ = |i| {
             if i == 0 {
                 Err(RegionRefusal::WoundPastPeriod)
@@ -3066,12 +3109,12 @@ mod tests {
             }
         };
         assert_eq!(
-            two(abort_then_on).on_boundary(p, b()),
+            two(abort_then_on).on_boundary(geom_core::test_support::StandIn::Reading, p, b()),
             Err(RegionRefusal::WoundPastPeriod)
         );
         let both_kept: fn(usize) -> _ = |_| Err(RegionRefusal::Escalated(in_band()));
         assert!(matches!(
-            two(both_kept).on_boundary(p, b()),
+            two(both_kept).on_boundary(geom_core::test_support::StandIn::Reading, p, b()),
             Err(RegionRefusal::Escalated(_))
         ));
     }

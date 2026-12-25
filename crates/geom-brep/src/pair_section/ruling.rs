@@ -178,9 +178,9 @@ geom_core::decisions! {
         /// Which way a crossing's second line turns from its first: their
         /// sine (`crossing_turn`).
         CrossingTurn,
-        /// Which of a crossing's two closed-form rulings the sweep found
-        /// ([`RuledCone::crossing_azimuth`]).
-        CrossingRuling,
+        /// Which of a tangency's two closed-form rulings the sweep found
+        /// ([`RuledCone::tangency_azimuth`]).
+        TangencyRuling,
         /// Which way an apex's second ruling turns from its first, by the
         /// sign of their sine (`cones::turned`).
         ApexTurn,
@@ -237,6 +237,11 @@ pub(crate) struct Iv<T> {
 impl<T: Real> Iv<T> {
     pub(crate) fn point(x: T) -> Self {
         Self { lo: x, hi: x }
+    }
+
+    /// The enclosure's centre: a selection, not a bound.
+    fn mid(self) -> T {
+        geom::mid_param(self.lo, self.hi)
     }
 
     fn of(a: T, b: T) -> Self {
@@ -496,9 +501,7 @@ impl<T: Real> V3<T> {
 
     /// The enclosure's centre: a selection, not a bound.
     pub(crate) fn mid(self) -> Point3<T> {
-        let half = T::from_f64(0.5);
-        let mid = |i: Iv<T>| (i.lo + i.hi) * half;
-        Point3::new(mid(self.x), mid(self.y), mid(self.z))
+        Point3::new(self.x.mid(), self.y.mid(), self.z.mid())
     }
 }
 
@@ -539,13 +542,14 @@ impl<T: Real<Value = T>> Cell<T> {
 
 impl<T: Real> Cell<T> {
     /// The cell `[lo, hi]` whose ends entered as `ends`: the cosine and
-    /// sine read at its ends, widened to `±1` where the cell holds a turning point of either, a turning
-    /// point on a cut held by both cells. A cell's ends and each turning
-    /// point's constant are compared exactly. A cell whose ends lie on one
-    /// side of a constant is monotone up to the true turning point, which
-    /// the constant misses by at most half an ulp, so its ends bound the
-    /// cosine and sine: where the true point lies between an end and the
-    /// constant, that end's own value is the extreme to its rounding.
+    /// sine read at its ends, widened to `±1` where the cell holds a
+    /// turning point of either, a turning point on a cut held by both
+    /// cells. A cell's ends and each turning point's constant are compared
+    /// exactly. A cell whose ends lie on one side of a constant is monotone
+    /// up to the true turning point, which the constant misses by at most
+    /// half an ulp, so its ends bound the cosine and sine: where the true
+    /// point lies between an end and the constant, that end's own value is
+    /// the extreme to its rounding.
     fn between([lo, hi]: [f64; 2], ends: [T; 2]) -> Self {
         use core::f64::consts::{FRAC_PI_2, PI, TAU};
         let [(sa, ca), (sb, cb)] = ends.map(T::sin_cos);
@@ -880,20 +884,27 @@ impl<T: Real> Ruled<T> for RuledCylinderSphere<T> {
 /// one in all three, which the clearance ceiling reads.
 #[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub(crate) struct Form<T: Real> {
+    pub(crate) kind: FormKind<T>,
     pub(crate) at: Point3<T>,
     pub(crate) d: Vec3<T>,
     kappa: T,
     beta: T,
     gamma: T,
-    /// The cylinder's radius, whose clearance is read exactly.
-    radius: Option<T>,
-    /// The partner cone's `cos α`.
-    cos: Option<T>,
-    /// The sphere's radius, whose clearance is read exactly.
-    sphere: Option<T>,
     /// How far `P` may stand off the point it names, in metres: its own
     /// rounding where it was computed (a foot on the axis).
     slack: T,
+}
+
+/// **Which partner a [`Form`] states**, with the number its own readings
+/// take.
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
+pub(crate) enum FormKind<T: Real> {
+    /// A cylinder, its radius: a ruling's clearance is read exactly.
+    Cylinder(T),
+    /// A double cone, the cosine of its half-angle.
+    Cone(T),
+    /// A sphere, its radius: a ruling's clearance is read exactly.
+    Sphere(T),
 }
 
 impl<T: Real> Form<T> {
@@ -905,9 +916,7 @@ impl<T: Real> Form<T> {
             kappa: T::one(),
             beta: T::zero() - T::one(),
             gamma: T::zero() - r.powi(2),
-            radius: Some(r),
-            cos: None,
-            sphere: None,
+            kind: FormKind::Cylinder(r),
             slack: T::zero(),
         }
     }
@@ -921,9 +930,7 @@ impl<T: Real> Form<T> {
             kappa: T::zero() - cos.powi(2),
             beta: T::one(),
             gamma: T::zero(),
-            radius: None,
-            cos: Some(cos),
-            sphere: None,
+            kind: FormKind::Cone(cos),
             slack: T::zero(),
         }
     }
@@ -937,9 +944,7 @@ impl<T: Real> Form<T> {
             kappa: T::one(),
             beta: T::zero(),
             gamma: T::zero() - r.powi(2),
-            radius: None,
-            cos: None,
-            sphere: Some(r),
+            kind: FormKind::Sphere(r),
             slack: T::zero(),
         }
     }
@@ -947,21 +952,6 @@ impl<T: Real> Form<T> {
     /// The form with `P` read within `slack` of the point it names.
     pub(crate) fn with_slack(self, slack: T) -> Self {
         Self { slack, ..self }
-    }
-
-    /// The cylinder's radius, `None` for a cone.
-    pub(crate) fn radius(&self) -> Option<T> {
-        self.radius
-    }
-
-    /// The cone's `cos α`, `None` for a cylinder or a sphere.
-    pub(crate) fn cone_cos(&self) -> Option<T> {
-        self.cos
-    }
-
-    /// The sphere's radius, `None` for a cylinder or a cone.
-    pub(crate) fn sphere_radius(&self) -> Option<T> {
-        self.sphere
     }
 }
 
@@ -1018,6 +1008,15 @@ struct Quadratic<T: Real> {
     de: Iv<T>,
 }
 
+/// A ruling's `p₂` and `p₁` and their slopes along the angle, with no
+/// charge for their rounding.
+struct Coefficients<T: Real> {
+    p2: Iv<T>,
+    p1: Iv<T>,
+    dp2: Iv<T>,
+    dp1: Iv<T>,
+}
+
 impl<T: Real> RuledCone<T> {
     /// `v` over the cell.
     pub(crate) fn dir(&self, cell: &Cell<T>) -> V3<T> {
@@ -1068,6 +1067,22 @@ impl<T: Real> RuledCone<T> {
         )
     }
 
+    /// The coefficients along the ruling `v`, turning at `turn`.
+    fn coefficients(&self, v: V3<T>, turn: V3<T>) -> Coefficients<T> {
+        let Form { d, kappa, beta, .. } = self.partner;
+        let u = self.u();
+        let two = T::from_f64(2.0);
+        let (dv, uv) = (v.toward(d), v.toward(u));
+        let (ddv, duv) = (turn.toward(d), turn.toward(u));
+        let du = d.dot(u);
+        Coefficients {
+            p2: dv.square().scale(beta).shift(kappa),
+            p1: uv.scale(two * kappa).plus(dv.scale(two * beta * du)),
+            dp2: dv.times(ddv).scale(two * beta),
+            dp1: duv.scale(two * kappa).plus(ddv.scale(two * beta * du)),
+        }
+    }
+
     fn quadratic(&self, cell: &Cell<T>) -> Quadratic<T> {
         let Form {
             d,
@@ -1078,22 +1093,13 @@ impl<T: Real> RuledCone<T> {
         } = self.partner;
         let u = self.u();
         let two = T::from_f64(2.0);
-        let (v, w) = (self.dir(cell), self.turn(cell));
-        let (dv, uv) = (v.toward(d), v.toward(u));
-        let (ddv, duv) = (w.toward(d), w.toward(u));
-        let du = d.dot(u);
         let (c2, c1, c0, ce) = self.charges();
-        let p2 = dv.square().scale(beta).shift(kappa).widen(c2);
-        let p1 = uv
-            .scale(two * kappa)
-            .plus(dv.scale(two * beta * du))
-            .widen(c1);
-        let p0 = Iv::point(kappa * u.norm_squared() + beta * du.powi(2) + gamma).widen(c0);
-        let dp2 = dv.times(ddv).scale(two * beta).widen(c2);
-        let dp1 = duv
-            .scale(two * kappa)
-            .plus(ddv.scale(two * beta * du))
-            .widen(c1);
+        let along = self.coefficients(self.dir(cell), self.turn(cell));
+        let p2 = along.p2.widen(c2);
+        let p1 = along.p1.widen(c1);
+        let p0 = Iv::point(kappa * u.norm_squared() + beta * d.dot(u).powi(2) + gamma).widen(c0);
+        let dp2 = along.dp2.widen(c2);
+        let dp1 = along.dp1.widen(c1);
         let minus_four = T::from_f64(-4.0);
         let e = p1.square().plus(p2.times(p0).scale(minus_four)).widen(ce);
         let de = p1
@@ -1219,16 +1225,16 @@ impl<T: Real> Ruled<T> for RuledCone<T> {
     }
 
     fn discriminant(&self, cell: &Cell<T>) -> Iv<T> {
-        if let Some(r) = self.partner.sphere {
-            let (delta, _) = self.centre_distance(cell);
-            return delta.from(r);
-        }
-        match self.partner.radius {
-            Some(r) => {
+        match self.partner.kind {
+            FormKind::Sphere(r) => {
+                let (delta, _) = self.centre_distance(cell);
+                delta.from(r)
+            }
+            FormKind::Cylinder(r) => {
                 let (delta, _) = self.axis_distance(cell);
                 delta.from(r)
             }
-            None => {
+            FormKind::Cone(_) => {
                 let q = self.quadratic(cell);
                 q.e.scale(T::one() / (T::from_f64(16.0) * self.reach()))
             }
@@ -1236,16 +1242,16 @@ impl<T: Real> Ruled<T> for RuledCone<T> {
     }
 
     fn discriminant_slope(&self, cell: &Cell<T>) -> Iv<T> {
-        if self.partner.sphere.is_some() {
-            let (_, slope) = self.centre_distance(cell);
-            return slope.neg();
-        }
-        match self.partner.radius {
-            Some(_) => {
+        match self.partner.kind {
+            FormKind::Sphere(_) => {
+                let (_, slope) = self.centre_distance(cell);
+                slope.neg()
+            }
+            FormKind::Cylinder(_) => {
                 let (_, slope) = self.axis_distance(cell);
                 slope.neg()
             }
-            None => {
+            FormKind::Cone(_) => {
                 let q = self.quadratic(cell);
                 q.de.scale(T::one() / (T::from_f64(16.0) * self.reach()))
             }
@@ -1292,10 +1298,10 @@ impl<T: Real> Ruled<T> for RuledCone<T> {
     where
         T: Real<Value = T>,
     {
-        self.partner
-            .sphere
-            .is_none()
-            .then(|| self.form_ceiling(cell))
+        match self.partner.kind {
+            FormKind::Cylinder(_) | FormKind::Cone(_) => Some(self.form_ceiling(cell)),
+            FormKind::Sphere(_) => None,
+        }
     }
 }
 
@@ -1347,8 +1353,9 @@ impl<T: Real<Value = T>> RuledCone<T> {
 }
 
 impl<T: Decide> RuledCone<T> {
-    /// **The ruling a crossing tangency lies on**, its azimuth `e` (unit,
-    /// square to the axis) in closed form. The two surfaces share a tangent
+    /// **The ruling a tangency lies on**, from inside (a crossing) or from
+    /// outside (a touch) alike: its azimuth `e` (unit, square to the axis)
+    /// in closed form. The two surfaces share a tangent
     /// plane there, which holds a direction `w` the partner states: a
     /// cylinder's axis direction, or the line through the two apexes of a
     /// cone pair. The plane's normal is `n = cos α·e − sin α·a`, so
@@ -1360,16 +1367,20 @@ impl<T: Decide> RuledCone<T> {
     ///   The partner's own condition on `n·b` would divide by the square of
     ///   the sine between them.
     /// - **Off tangency, within the band**, the plane is still the ruled
-    ///   cone's own, so the crossing stands on that cone and misses the
+    ///   cone's own, so the point stands on that cone and misses the
     ///   partner by their gap. Against a cylinder it is the ruling whose
     ///   distance from the axis is critical, tangent or not: the common
     ///   perpendicular is then square to the ruling, to its turn and to the
     ///   cylinder's axis.
+    /// - **Two cones whose rulings meet at a small angle `ω`** have their
+    ///   tangency with an error that grows as `ω⁻²`: `w` then comes within
+    ///   `ω` of a ruling, where the root is steep. The error slides the
+    ///   point along both surfaces and moves it off neither.
     ///
     /// `phi`, the angle the sweep found, picks the sign and nothing else,
-    /// decided at the rulings' lever (`RulingRead::CrossingRuling`), since
-    /// the crossing's point rests on it. The two azimuths meet only where
-    /// `w` is itself a ruling: a cylinder along it has no crossing, and a
+    /// decided at the rulings' lever (`RulingRead::TangencyRuling`), since
+    /// the tangency's point rests on it. The two azimuths meet only where
+    /// `w` is itself a ruling: a cylinder along it is tangent along the whole ruling, and a
     /// partner's apex on it is decided before the sweep
     /// (`ConeDecision::PartnerApexOnCone`).
     ///
@@ -1378,14 +1389,15 @@ impl<T: Decide> RuledCone<T> {
     /// [`SectionError::Escalated`] where the sign is in band, and
     /// [`SectionError::Unordered`] where it is decided `Zero`: the found
     /// ruling tells neither from the other.
-    fn crossing_azimuth(&self, phi: f64, band: Band) -> Result<Vec3<T>, SectionError> {
+    fn tangency_azimuth(&self, phi: f64, band: Band) -> Result<Vec3<T>, SectionError> {
         let ((sin, cos), a) = (self.sc, self.axis);
-        // A sphere's tangencies are decided by its pose, and none is swept
-        // to a crossing ([`Ruled::ceiling`]).
-        let w = if self.partner.cos.is_some() {
-            self.u()
-        } else {
-            self.partner.d
+        let w = match self.partner.kind {
+            FormKind::Cylinder(_) => self.partner.d,
+            FormKind::Cone(_) => self.u(),
+            FormKind::Sphere(_) => unreachable!(
+                "a sphere's tangencies are decided at its pose: its ceiling is none, so no \
+                 sweep of it finds a tangency"
+            ),
         };
         let (perp, across) = super::square_part(w, a);
         let along = perp / across;
@@ -1397,63 +1409,79 @@ impl<T: Decide> RuledCone<T> {
         let values = self.projected();
         let found = values.dir(&Cell::at(phi)).mid() - Point3::origin();
         let picks = Margin::levered(side.projected().dot(found), values.lever);
-        let off = match decide(RulingRead::CrossingRuling, picks, band)
+        let off = match decide(RulingRead::TangencyRuling, picks, band)
             .map_err(SectionError::undecided)?
         {
             Sign::Positive => off,
             Sign::Negative => T::zero() - off,
             Sign::Zero => {
                 return Err(SectionError::Unordered {
-                    predicate: RulingRead::CrossingRuling.erased(),
+                    predicate: RulingRead::TangencyRuling.erased(),
                 });
             }
         };
         Ok(along * k + side * off)
     }
 
-    /// **The chart of a crossing tangency** ([`Crossing`]) the sweep found
-    /// at the ruling angle `phi`, read on the crossing's own ruling
-    /// ([`Self::crossing_azimuth`]). The point is where that ruling meets
-    /// the partner's in the shared tangent plane, `n` its normal:
-    /// `t = −n·(u × d)/n·(v × d)`.
+    /// **The point of a tangency** the sweep found at the ruling angle
+    /// `phi`, a touch or a crossing, on the tangency's own ruling
+    /// ([`Self::tangency_azimuth`]): where the partner's form is extreme
+    /// along it, its double root `t = −p₁/2p₂`.
     ///
-    /// **Two cones on nearly parallel axes lose digits** as the inverse
-    /// square of the angle `ω` between their rulings, about `1e-17/ω²` of
-    /// their size: the line through the apexes comes within `ω` of a ruling,
-    /// where the azimuth's root is steep, and the two rulings meet at `ω`.
-    /// What is lost slides the point along both surfaces and moves it off
-    /// neither. The double root `−p₁/2p₂` loses them at the same rate, some
-    /// twenty times as many.
+    /// The found angle says which tangency and not where: over a box each
+    /// member has its own ruling, and at one fixed angle most members have
+    /// no meeting at all. So nothing about a tangency is read there.
     ///
     /// # Errors
     ///
-    /// [`Self::crossing_azimuth`]'s.
+    /// [`Self::tangency_azimuth`]'s.
+    pub(crate) fn double_root(&self, phi: f64, band: Band) -> Result<DoubleRoot<T>, SectionError> {
+        let ((sin, cos), axis) = (self.sc, self.axis);
+        let e = self.tangency_azimuth(phi, band)?;
+        let v = axis * cos + e * sin;
+        let dv = axis.cross(e) * sin;
+        let along = self.coefficients(V3::of(v), V3::of(dv));
+        let [p2, p1, dp2, dp1] = [along.p2, along.p1, along.dp2, along.dp1].map(Iv::mid);
+        let t = T::zero() - p1 / (T::from_f64(2.0) * p2);
+        Ok(DoubleRoot {
+            point: self.apex + v * t,
+            v,
+            dv,
+            t,
+            p2,
+            slopes: [dp2, dp1],
+        })
+    }
+
+    /// **The chart of a crossing tangency** ([`Crossing`]) the sweep found
+    /// at the ruling angle `phi`, about its [`Self::double_root`]. A touch
+    /// has none: its two slopes are not real.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::double_root`]'s.
     pub(crate) fn crossing(&self, phi: f64, band: Band) -> Result<Crossing<T>, SectionError> {
         let Form {
             at, d, kappa, beta, ..
         } = self.partner;
-        let ((sin, cos), axis) = (self.sc, self.axis);
-        let e = self.crossing_azimuth(phi, band)?;
-        let v = axis * cos + e * sin;
-        let dv = axis.cross(e) * sin;
-        let ddv = axis * cos - v;
-        let plane = e * cos - axis * sin;
+        let DoubleRoot {
+            point,
+            v,
+            dv,
+            t,
+            p2,
+            slopes: [dp2, dp1],
+        } = self.double_root(phi, band)?;
+        let ddv = self.axis * self.sc.1 - v;
         let u = self.u();
         let two = T::from_f64(2.0);
-        let (du, dvv) = (d.dot(u), d.dot(v));
-        let (dvd, dvdd) = (d.dot(dv), d.dot(ddv));
-        // The quadratic's leading coefficient and the two slopes, and the
-        // two curvatures.
-        let p2 = kappa + beta * dvv.powi(2);
-        let dp2 = two * beta * dvv * dvd;
-        let dp1 = two * (kappa * u.dot(dv) + beta * du * dvd);
+        // The two curvatures along the angle.
+        let (dvv, dvd, dvdd) = (d.dot(v), d.dot(dv), d.dot(ddv));
         let ddp2 = two * beta * (dvd.powi(2) + dvv * dvdd);
-        let ddp1 = two * (kappa * u.dot(ddv) + beta * du * dvdd);
-        let t = T::zero() - plane.dot(u.cross(d)) / plane.dot(v.cross(d));
+        let ddp1 = two * (kappa * u.dot(ddv) + beta * d.dot(u) * dvdd);
         let (a, b, c) = (ddp2 * t.powi(2) + ddp1 * t, two * dp2 * t + dp1, two * p2);
         let root = (b.powi(2) - a * c).max(T::zero()).sqrt();
         let slopes = [(root - b) / c, (T::zero() - root - b) / c];
-        let point = self.apex + v * t;
         let w = point - at;
         let gradient = (w * kappa + d * (beta * d.dot(w))) * two;
         Ok(Crossing {
@@ -1473,6 +1501,21 @@ impl<T: Decide> RuledCone<T> {
             outward: kappa.unit_sign(),
         })
     }
+}
+
+/// **A tangency's point on the ruling it lies on**
+/// ([`RuledCone::double_root`]): `v` the unit ruling, `dv` its turn along
+/// the angle, `t` the distance from the apex along `v`.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct DoubleRoot<T: Real> {
+    pub(crate) point: Point3<T>,
+    v: Vec3<T>,
+    dv: Vec3<T>,
+    t: T,
+    /// The partner's form's leading coefficient along `v`.
+    p2: T,
+    /// The slopes of `p₂` and `p₁` along the angle.
+    slopes: [T; 2],
 }
 
 /// **A crossing tangency's chart** ([`RuledCone::crossing`]): the partner's
@@ -1614,10 +1657,12 @@ pub(crate) struct Pass {
 /// `Zero` tangency whose section still has carriers).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Touch<T: Real> {
-    /// The ruling's double meeting at the core's middle.
-    pub(crate) at: Point3<T>,
-    /// The ruling, the core's middle angle.
-    phi: f64,
+    /// The core's middle, the angle it was found at.
+    pub(crate) phi: f64,
+    /// The ruling's double meeting there. It places the tangency among the
+    /// sweep's own cells; the section's point of it is
+    /// [`RuledCone::double_root`].
+    at: Point3<T>,
     /// A minimum: the section's arcs cross there.
     pub(crate) crossing: bool,
     /// The ceiling's `Zero` margin.
@@ -2456,12 +2501,15 @@ impl<'a, T: Decide<Value = T>, R: Ruled<T>> Sweeper<'a, T, R> {
             Ok(geom_core::Decided {
                 sign: Sign::Zero,
                 margin,
-            }) => Ok(Some(Touch {
-                at: self.chosen(geom::mid_param(a, b), Sheet::Plus),
-                phi: geom::mid_param(a, b),
-                crossing,
-                margin,
-            })),
+            }) => {
+                let phi = geom::mid_param(a, b);
+                Ok(Some(Touch {
+                    phi,
+                    at: self.chosen(phi, Sheet::Plus).at,
+                    crossing,
+                    margin,
+                }))
+            }
             Ok(_) => Ok(None),
             Err(diag) => Err(SweepRefusal::Escalated(diag.erased())),
         }
