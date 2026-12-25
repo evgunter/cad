@@ -1493,7 +1493,8 @@ impl Carrier {
     /// carrier**: a plane off a planar face; an axis off a carrier of
     /// revolution other than a sphere, or off a line's or a centred
     /// curve's; a point off a carrier with one centre or apex; a pivot
-    /// off one whose symmetry is the spin about its axis alone. The one
+    /// off one whose symmetry is the spin about its axis alone; a flag off
+    /// a planar face beside another or beside a straight edge. The one
     /// table a pose's read refuses by ([`PoseReadFault`]).
     #[must_use]
     pub fn has(self, kind: crate::VarKind) -> bool {
@@ -1515,6 +1516,7 @@ impl Carrier {
                 self,
                 Self::Surface(S::Cone | S::Torus | S::Spindle) | Self::Curve(C::Circle)
             ),
+            K::Flag => matches!(self, Self::Surface(S::Plane) | Self::Curve(C::Line)),
             _ => false,
         }
     }
