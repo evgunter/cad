@@ -78,6 +78,7 @@ use geom_core::k_stats::{OneSided, Wanting, decide, one_sided, prove_one_sided};
 use geom_core::work::{Allowed, Cap, Counted};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
+use crate::curve_pair::SpanEnd;
 use crate::pcurve_cache::projected::{Locus, Meters};
 
 geom_core::decisions! {
@@ -96,15 +97,6 @@ geom_core::decisions! {
         /// The edge's circle is the rim it ends on.
         RimCarrier,
     }
-}
-
-/// Which end of the span the root sits at.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SpanEnd {
-    /// The span's first parameter.
-    Start,
-    /// Its last.
-    End,
 }
 
 /// The window the door certified past the end: the carrier's parameter
@@ -262,7 +254,7 @@ pub(super) fn local<T: Decide>(
 ) -> Option<Local<T>> {
     let (t_end, t_other, toward) = match end {
         SpanEnd::Start => (t0, t1, T::one()),
-        SpanEnd::End => (t1, t0, -T::one()),
+        SpanEnd::Stop => (t1, t0, -T::one()),
     };
     let span = (t1 - t0).abs();
     match carrier {
@@ -296,7 +288,7 @@ pub(super) fn local<T: Decide>(
             // The nearer of the two ends, each read off the end alone.
             let ran_to = match end {
                 SpanEnd::Start => t_other.min(t_end + quarter),
-                SpanEnd::End => t_other.max(t_end - quarter),
+                SpanEnd::Stop => t_other.max(t_end - quarter),
             };
             let two = T::from_f64(2.0);
             let w = Powers(vec![T::one(), T::zero(), T::one()]);
@@ -417,7 +409,7 @@ pub fn end_window<T: Decide>(
     let _ = found.clear.rests();
     let (far, t_other) = match end {
         SpanEnd::Start => (crate::curve_pair::SpanEnd::Stop, span.1),
-        SpanEnd::End => (crate::curve_pair::SpanEnd::Start, span.0),
+        SpanEnd::Stop => (crate::curve_pair::SpanEnd::Start, span.0),
     };
     let whole_span = crate::curve_pair::Span::new(carrier, span);
     let left = if found.halved {
@@ -622,7 +614,7 @@ mod rows {
     /// a double root: the junction's contact, and its curvature apart.
     #[test]
     fn a_ruling_ending_on_the_rim_is_a_double_root() {
-        let w = end_window(&ruling(0.0), (0.0, 2.0), SpanEnd::End, &bend(), band())
+        let w = end_window(&ruling(0.0), (0.0, 2.0), SpanEnd::Stop, &bend(), band())
             .expect("a window past the rim end");
         assert_eq!(w.order, 2, "the junction's double root");
         assert!(
@@ -637,7 +629,7 @@ mod rows {
     /// so the root is the root doors' to find and place.
     #[test]
     fn a_long_rulings_second_root_lies_past_the_window() {
-        let w = end_window(&ruling(0.0), (-2.0, 2.0), SpanEnd::End, &bend(), band())
+        let w = end_window(&ruling(0.0), (-2.0, 2.0), SpanEnd::Stop, &bend(), band())
             .expect("a window past the rim end");
         let second = 2.0 - 12.0_f64.sqrt();
         assert_eq!(w.order, 2);
@@ -658,7 +650,7 @@ mod rows {
         let w = end_window(
             &ruling(core::f64::consts::FRAC_PI_2),
             (0.0, 2.0),
-            SpanEnd::End,
+            SpanEnd::Stop,
             &bend(),
             band(),
         )
@@ -677,7 +669,7 @@ mod rows {
         let got = end_window(
             &ruling(core::f64::consts::FRAC_PI_2 - delta),
             (0.0, 2.0),
-            SpanEnd::End,
+            SpanEnd::Stop,
             &bend(),
             b,
         );
@@ -907,7 +899,7 @@ mod rows {
             ring: geom::RingTorus::fixture(r + rest, r, Tol::witness()),
         };
         let log = geom_core::k_stats::Bracket::open();
-        let read = end_window(&ruling, (0.0, length), SpanEnd::End, &elbow, b);
+        let read = end_window(&ruling, (0.0, length), SpanEnd::Stop, &elbow, b);
         let log = log.finish();
         let Err(EndRootRefusal::Spread(Some(diag))) = read else {
             panic!("the spread refuses on an undecided reading: {read:?}");
@@ -928,7 +920,7 @@ mod rows {
         let b = Band::linear_at(Tol::witness(), 1e-9).unwrap();
         let c = ruling(core::f64::consts::FRAC_PI_2 - 1e-9_f64.sqrt() / 3.0);
         let log = geom_core::k_stats::Bracket::open();
-        let w = end_window(&c, (0.0, 2.0), SpanEnd::End, &bend(), b).expect("a window");
+        let w = end_window(&c, (0.0, 2.0), SpanEnd::Stop, &bend(), b).expect("a window");
         let log = log.finish();
         assert!(w.order == 2 && w.pivot == 4, "{w:?}");
         assert!(log.escalations.is_empty(), "{:?}", log.escalations);
@@ -981,7 +973,7 @@ mod rows {
             origin: Point3::new(0.0, 0.0, 1.0),
             dir: geom_core::UnitVec3::exact_x(),
         });
-        let w = end_window(&line, (0.0, 1.0), SpanEnd::End, &pipe(), band())
+        let w = end_window(&line, (0.0, 1.0), SpanEnd::Stop, &pipe(), band())
             .expect("a window past the end");
         assert_eq!(w.order, 1, "{w:?}");
     }
@@ -991,7 +983,7 @@ mod rows {
     /// width at its power over the run `L = 2`. The coefficients are the
     /// door's own; the charges are this solve's.
     fn spread_at_pivot(c: &Curve3<f64>, b: Band, p: usize) -> f64 {
-        let local = local(c, (0.0, 2.0), SpanEnd::End).unwrap();
+        let local = local(c, (0.0, 2.0), SpanEnd::Stop).unwrap();
         let (n, g) = composite(&bend(), &local).unwrap();
         let charge = |s: f64| -> f64 {
             (0..p)
@@ -1019,7 +1011,7 @@ mod rows {
         let b = Band::linear_at(Tol::witness(), 1e-9).unwrap();
         for (delta, order) in [(0.0, 4), (1e-9_f64.sqrt() / 3.0, 2)] {
             let c = ruling(core::f64::consts::FRAC_PI_2 - delta);
-            let w = end_window(&c, (0.0, 2.0), SpanEnd::End, &bend(), b).expect("a window");
+            let w = end_window(&c, (0.0, 2.0), SpanEnd::Stop, &bend(), b).expect("a window");
             assert!(
                 w.order == order && w.pivot == 4,
                 "δ {delta:e}: the quartic's pivot: {w:?}"
@@ -1073,7 +1065,7 @@ mod rows {
                 let w = end_window(
                     &ruling(core::f64::consts::FRAC_PI_2 - delta),
                     (0.0, 2.0),
-                    SpanEnd::End,
+                    SpanEnd::Stop,
                     &bend(),
                     b,
                 )
