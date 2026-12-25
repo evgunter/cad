@@ -7,7 +7,7 @@ use common::session_insert;
 use pncad::document::{Doc, RecipeNodeId, ValuePayload};
 use pncad::geom_core::{Point2, Tol};
 use pncad::profile::{ArcData, Step, Target};
-use viewer::recourse::{BEND_HERE, Failure, Offer, offers};
+use viewer::recourse::{Failure, Offer, offers};
 use viewer::session::{DocSession, SessionOp};
 
 fn at(x: f64, y: f64) -> Point2<f64> {
@@ -140,14 +140,17 @@ fn all_of(
                 .map(|ran| offers(Failure::Run(ran)).drawn)
         });
         let commit = offered.into_iter().flatten().find_map(|offer| match offer {
-            Offer::Commit(commit) if commit.label.starts_with(BEND_HERE) => Some(*commit),
+            Offer::Commit(commit) if commit.label.starts_with("bend ") => Some(*commit),
             _ => None,
         });
         let Some(commit) = commit else {
             println!("   {press}: NO OFFER");
             return;
         };
-        println!("   {press}: OFFER {:?}", commit.label);
+        println!(
+            "   {press}: OFFER {:?} hover {:?}",
+            commit.label, commit.hover
+        );
         let out = s.perform(commit.op);
         assert!(out.refusal.is_none(), "{:?}", out.refusal);
         s.pump();
@@ -235,4 +238,104 @@ fn what_the_offer_makes_of_a_drawn_arc() {
         ]);
         all_of("premise: that left corner alone", &straight, None, -0.01);
     }
+}
+
+/// Steps of arcs `(off, r, turn)`, each leaving the leg before it at a
+/// corner of `off` degrees and followed by a straight of 60 mm; the end
+/// and heading reached.
+fn chained(arcs: &[(f64, f64, f64)]) -> (Vec<Step<f64>>, [f64; 2], f64) {
+    let mut steps = vec![Step::At(at(0.0, 0.0)), line(0.06, 0.0)];
+    let (mut from, mut h) = ([0.06, 0.0], 0.0_f64);
+    for &(off, r, turn) in arcs {
+        let (a, end) = arc(from, h + off, r, turn);
+        h += off + turn;
+        from = [
+            end[0] + 0.06 * libm::cos(h.to_radians()),
+            end[1] + 0.06 * libm::sin(h.to_radians()),
+        ];
+        steps.extend([a, Step::Tangent, Step::Line(0.06)]);
+    }
+    (steps, from, h)
+}
+
+#[test]
+fn what_one_press_makes_of_several() {
+    let of = |what: &str, arcs: &[(f64, f64, f64)], side: f64| {
+        all_of(what, &chained(arcs).0, None, side);
+    };
+    let l = 20.0;
+    of("30 30 30", &[(l, 0.03, 30.0); 3], 0.0);
+    of(
+        "4 8 3 tight, one 30",
+        &[
+            (l, 0.004, 40.0),
+            (l, 0.008, 40.0),
+            (l, 0.03, 40.0),
+            (l, 0.003, 40.0),
+        ],
+        0.0,
+    );
+    of(
+        "all three too tight, reach 20: 20 mm is no help",
+        &[(l, 0.03, 30.0), (l, 0.004, 30.0)],
+        0.03,
+    );
+    // The section to the path's right: a right turn needs radius, a left
+    // turn needs none.
+    of(
+        "left 6 and right 12, section 5..15 right",
+        &[(-l, 0.012, -40.0), (l, 0.006, 40.0)],
+        -0.01,
+    );
+    of("right 12 alone", &[(-l, 0.012, -40.0)], -0.01);
+    of(
+        "right 30, then left 30 which is clear",
+        &[(-l, 0.03, -40.0), (l, 0.03, 40.0)],
+        -0.01,
+    );
+    of("premise: left 30 alone is clear", &[(l, 0.03, 40.0)], -0.01);
+    // The first alone can be bent; 20 mm is no help to the second.
+    of(
+        "left 50 and left 4, section 15..25 left",
+        &[(l, 0.05, 40.0), (l, 0.004, 40.0)],
+        0.02,
+    );
+    of("left 50 alone, that section", &[(l, 0.05, 40.0)], 0.02);
+    // Two arcs and a turn.
+    let (mut steps, ..) = chained(&[(l, 0.03, 40.0); 2]);
+    steps.extend([Step::Turn(0.5), Step::Line(0.05)]);
+    all_of("two arcs, then a turn", &steps, None, 0.0);
+    // A clear turn and a line the press makes a refused corner of.
+    let (mut steps, from, h) = chained(&[(-l, 0.03, -30.0)]);
+    let on = |from: [f64; 2], h: f64, d: f64| {
+        [
+            from[0] + d * libm::cos(h.to_radians()),
+            from[1] + d * libm::sin(h.to_radians()),
+        ]
+    };
+    let mid = on(from, h + 40.0, 0.06);
+    let to = on(mid, h + 45.0, 0.04);
+    steps.extend([line(mid[0], mid[1]), line(to[0], to[1])]);
+    all_of("right arc, then two clear left lines", &steps, None, -0.01);
+    // Arcs with line-to points between, all lines drawn as tangent.
+    for sign in [1.0, -1.0] {
+        let mut steps = vec![Step::At(at(0.0, 0.0)), line(0.1, 0.0)];
+        let (mut from, mut h) = ([0.1, 0.0], 0.0);
+        for _ in 0..2 {
+            let (a, end) = arc(from, h + sign * 10.0, 0.03, sign * 40.0);
+            h += sign * 50.0;
+            from = on(end, h, 0.1);
+            steps.extend([a, line(from[0], from[1])]);
+        }
+        all_of("arcs with typed points between", &steps, None, 0.0);
+    }
+    // An arc on from an arc.
+    let (a, e) = arc([0.06, 0.0], 20.0, 0.03, 40.0);
+    let (b, _) = arc(e, 90.0, 0.03, 40.0);
+    all_of(
+        "arc straight on from an arc",
+        &[Step::At(at(0.0, 0.0)), line(0.06, 0.0), a, b],
+        None,
+        0.0,
+    );
 }
