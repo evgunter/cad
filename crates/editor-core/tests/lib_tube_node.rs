@@ -222,7 +222,7 @@ fn the_tube_slots_carry_their_dimensions_and_labels() {
         (SlotId::TubeWindowEnd, Dimension::Angle, "tube window end"),
     ] {
         assert_eq!(slot.dimension(), Some(dim), "{label}");
-        assert_eq!(slot.label(), label);
+        assert_eq!(slot.label(profile::ReadAs::Loops), label);
         assert!(!slot.is_structural(), "{label} is a continuous parameter");
     }
 }

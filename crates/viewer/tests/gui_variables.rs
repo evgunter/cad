@@ -26,6 +26,7 @@ fn two_extrudes() -> (DocSession, RecipeNodeId, RecipeNodeId, VarId, VarId) {
     let extrude = |distance: f64| Node::Extrude {
         profile: profile.into(),
         distance: common::len(distance),
+        slide: pncad::document::straight(),
     };
     let (doc, a) = common::inserted(&doc, extrude(0.008), tol);
     let (doc, b) = common::inserted(&doc, extrude(0.010), tol);
@@ -690,6 +691,7 @@ fn a_spins_angle_is_offered_only_free_values() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.01),
+            slide: pncad::document::straight(),
         },
         tol,
     );

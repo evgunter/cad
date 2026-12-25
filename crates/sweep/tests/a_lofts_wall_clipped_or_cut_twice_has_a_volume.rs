@@ -151,8 +151,14 @@ impl Loft {
         let sections: Vec<Section> = self.radii.iter().enumerate().map(station).collect();
         #[allow(clippy::cast_precision_loss)]
         let heights: Vec<f64> = (0..self.radii.len()).map(|i| i as f64).collect();
-        let loft = sweep::loft_body::<f64>(&sections, &stacked_at(&heights), 2, tol())
-            .expect("the loft builds");
+        let loft = sweep::loft_body::<f64>(
+            &sections,
+            &stacked_at(&heights),
+            &sweep::LoftMatch::InOrder,
+            2,
+            tol(),
+        )
+        .expect("the loft builds");
         finished("the loft", loft.body.into_body(), tol())
     }
 
