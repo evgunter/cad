@@ -3197,6 +3197,7 @@ fn off_the_rim<T: Decide + crate::props::AtRestPolicy>(
         Ok(LocusMeetings::Unread) => Rung::InBand(()),
         Err(fault) => Rung::Aborts(Err(fault)),
     };
+    // any-climb: pin — a_face_whose_side_is_unread_leaves_the_edge_to_the_other
     let side = match climb_agreeing(
         rims,
         clear_of,
@@ -12625,7 +12626,8 @@ mod junction_end_rows {
 
     /// **Either of an edge's two faces says that it meets the rim alone**: a
     /// brick's upright that stands on a half ball's rim, one of its faces on a
-    /// side of the ball that is read and the other's unread, either way round.
+    /// side of the ball that is read and the other's unread, or with a rim in
+    /// band of the foot, either way round.
     /// Its foot is recorded and its top is no event. Two faces on opposite
     /// sides are a broken invariant. Red where the face that is unread refuses
     /// the edge, and where the first face alone is asked.
@@ -12687,10 +12689,11 @@ mod junction_end_rows {
         let (key, edge) = upright(brick);
         let faces = [edge.he_plus, edge.he_minus].map(|he| brick.face_of_half_edge(he).unwrap());
         let (u, v) = edge_ends(brick, key).unwrap();
-        let read = |covers: [CoverSide; 2]| {
-            let rim = rim(Point3::origin(), 1.0);
+        // Each face's side of the ball, and how far its rim is raised off the foot.
+        let read = |covers: [(CoverSide, f64); 2]| {
             let mut declared = super::super::GluedPairs::<f64>::default();
-            for (face, cover) in faces.into_iter().zip(covers) {
+            for (face, (cover, raised)) in faces.into_iter().zip(covers) {
+                let rim = rim(Point3::new(0.0, 0.0, raised), 1.0);
                 let cert = super::super::JunctionCert {
                     kinds: (geom::SurfaceKind::Cylinder, geom::SurfaceKind::Sphere),
                     rim: Some(super::super::JunctionRim {
@@ -12718,13 +12721,16 @@ mod junction_end_rows {
             );
             (event, contacts)
         };
-        let (out, within) = (
-            CoverSide::Off(Sign::Positive),
-            CoverSide::Off(Sign::Negative),
-        );
+        let out = (CoverSide::Off(Sign::Positive), 0.0);
+        let within = (CoverSide::Off(Sign::Negative), 0.0);
+        let unread = (CoverSide::Unread, 0.0);
+        // In band of the foot: neither on the rim nor off it.
+        let astride = (CoverSide::Off(Sign::Positive), 3.0 * band().zero());
         for covers in [
-            [out, CoverSide::Unread],
-            [CoverSide::Unread, out],
+            [out, unread],
+            [unread, out],
+            [out, astride],
+            [astride, out],
             [out, out],
         ] {
             let (event, contacts) = read(covers);

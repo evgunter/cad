@@ -4008,6 +4008,7 @@ fn leaves_a_rim<T: geom_brep::ScalarLanes>(
         .rims
         .iter()
         .filter(|beside| beside.face == partner.who);
+    // any-climb: pin — either_face_of_an_edge_says_where_it_leaves_a_rim
     match climb_agreeing(
         rims,
         |beside| leaves_the_rim(s, which, other, (beside.rim, beside.side), band),
