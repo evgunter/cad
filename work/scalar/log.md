@@ -3411,3 +3411,21 @@ build and takes ten seconds.
 - **PR 11000** has no answer yet, and nothing waits on it.
 - **The nightly** `51731502766`: each red job has a row, or is mended since. Its
   full suites still run.
+
+### 2026-12-25 08:54Z: PR 10977 is merged; PR 10923's last parts are read (SCALAR orchestrator)
+
+- **PR 10977** (`5a4d708e275`, 08:46Z): every integer constant of `topo` says
+  what happens when it is spent. Clippy, the format and all gates pass on the
+  merged tree. The doc check failed on main's own dead link in
+  `editor-core`, which PR 11055 mended while I was at it. Not run after the
+  merge: `topo`'s slow set.
+- **PR 10923**: I read the two parts that no review had seen, the
+  reconciliation with PR 10933's three verdicts and the two calls in
+  `edge_gap.rs`. Both are right. LATHE's note holds: the wall's stretch, which
+  meters the iso envelopes' slacks, is a bound formed at `T`, so the two sites
+  enter by `Held::bound_read` and say so. No verdict reads that mark. It merges
+  on its full run.
+- **The nightly** `51731502766`: five of ten full shards are in. No red in them
+  is new and ours. Six that no row names are on GREEN's slate
+  (`main-red-six-slow-sweep-rows-no-row-holds-at-977a256b55`); in one, a pose
+  that refused now builds a body that nobody has read.
