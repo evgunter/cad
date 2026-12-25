@@ -961,8 +961,32 @@ pub fn frame_on_in(
     crate::moved_frame(base, &spins.chain(slides).collect::<Vec<_>>())
 }
 
+/// A plane [`plane_on`] reads, its flip taken off, and whether it had one.
+fn looking_out(
+    plane: crate::pose::RoleRead<crate::Operand>,
+) -> (crate::pose::RoleRead<crate::Operand>, bool) {
+    use crate::pose::{PoseDef, RoleRead};
+    let crate::Operand::Pose(def) = &plane.read else {
+        return (plane, false);
+    };
+    match &**def {
+        PoseDef::Flip { pose } => (pose.clone(), true),
+        PoseDef::Slide { pose, along, by } => {
+            let (pose, turned) = looking_out(pose.clone());
+            let slid = PoseDef::Slide {
+                pose,
+                along: along.clone(),
+                by: by.clone(),
+            };
+            let read = crate::Operand::Pose(Box::new(slid));
+            (RoleRead::plain(read), turned)
+        }
+        _ => (plane, false),
+    }
+}
+
 /// **The axis through `origin` along `dir`, read off two faces of
-/// `body`** (both in `body`'s own coordinates): the meet of the planes
+/// `body`** (both in `body`'s own coordinates): the line of the planes
 /// through `origin` across `dir` along the two coordinate axes it is
 /// not ([`plane_on`]), so a coordinate axis of the body is written
 /// with no turn. A pattern's axis or an axis target where a test
@@ -980,7 +1004,7 @@ pub fn axis_on(
     dir: [f64; 3],
     tol: geom_core::Tol,
 ) -> crate::pose::RoleRead<crate::Operand> {
-    use crate::pose::{PoseDef, RoleRead};
+    use crate::pose::{PoseDef, PoseRole, RoleRead};
     let body = body.into();
     // The two coordinate axes across `dir`, in the order whose cross
     // product is `dir`.
@@ -990,9 +1014,14 @@ pub fn axis_on(
         [0.0, y, 0.0] if y != 0.0 => ([0.0, 0.0, 1.0], [y.signum(), 0.0, 0.0]),
         _ => panic!("{dir:?} is a coordinate axis"),
     };
-    let a = plane_on(doc, body.clone(), origin, a, tol);
-    let b = plane_on(doc, body, origin, b, tol);
-    RoleRead::plain(crate::Operand::Pose(Box::new(PoseDef::Meet { a, b })))
+    // Each plane as its face looks out, and the cut's two the other way
+    // round where that turned one of them: no flip is left for a mate's
+    // sense to be said twice by.
+    let (a, a_turned) = looking_out(plane_on(doc, body.clone(), origin, a, tol));
+    let (b, b_turned) = looking_out(plane_on(doc, body, origin, b, tol));
+    let (pose, by) = if a_turned == b_turned { (a, b) } else { (b, a) };
+    let cut = PoseDef::Cut { pose, by };
+    RoleRead::through(crate::Operand::Pose(Box::new(cut)), PoseRole::Line)
 }
 
 // --- recipes ---------------------------------------------------------

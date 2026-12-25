@@ -903,6 +903,7 @@ fn mate_faults() -> Vec<(&'static str, MateFault)> {
             MateFault::Overconstrained {
                 placement: n(7),
                 constraints: vec![c(8), c(9)],
+                finer: None,
                 free: 0,
             },
         ),
