@@ -3127,3 +3127,9 @@ Nothing of ours is reviewed in this container now: PRs 10970 and 10972 have sess
 ## 2026-12-25 04:08Z: PR 10920's `editor-core` slow set is in
 
 102 of 106 at its reviewed head, and the four reds are main's: three rows of the tilted cut, and `two_copies_on_one_axis_glue_their_walls_on_one_axis`. That last one stops before the width check that the PR changes, so the lane runs the check on its two documents alone. The `revalue` rows of GREEN's 12-24 row are green on main since PRs 10841 and 10900; the row says so now.
+
+## 2026-12-25 04:09Z: PR 10977's caps read to their last reader
+
+Its lane went over the 46 again and seven were no caps. Two readers in `topo` take an answer where a cap left them none, both by reading and with no input known: `boolean/glue.rs` puts two faces that nothing shows apart on one record, and `opposed_area` in `census.rs` drops the region door's refusal, so a rest is recorded by the touches of its cells. They have a new row, `a-reached-cap-picks-whether-two-faces-are-glued-and-how-a-rest-is-recorded`. I asked for `unsettled` on that row for the five constants, so that the gate asks again when it closes; for P2, unless the pick gives a wrong body; and for the reader that decides at a cover's longer lever, which may be the bound fork's case.
+
+PR 10972's Python suite passes at its frozen head: 1,150 tests, 2 skipped.
