@@ -3236,6 +3236,20 @@ Flagged, NOT fixed here (dispositions):
   `a_box_that_reaches_a_faces_box_records_as_its_point` and
   `a_boundary_answer_is_recorded_and_a_refused_pass_keeps_its_escalations`.
 
+- **F79** (added by BOXFINISH's ray walk) `topo/src/ray_walk.rs`
+  `Crossings::closest`: which crossing of a ray is asked whether it is the
+  closest, by the order of two crossings' places along the ray, a length in
+  metres. A tie keeps the crossing already held.
+
+  **Kind: search.** The crossing it names is then decided closer than every
+  other one, on the record, and a ray where one of those orders is not
+  decided answers nothing. Two crossings that are one point, met by two
+  ways, tie at every member; logged, their order would stand open beside an
+  answer that neither of them is.
+
+  **Carried as `k_stats::steer(.., "F79")`**, at `Band::least()`. Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
+
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
 2026-08 tree and had already rotted at #877's merge base; #877 moved

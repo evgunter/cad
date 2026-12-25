@@ -419,11 +419,11 @@ impl<T: Decide, H> Crossings<T, H> {
         // EVERY other crossing, a tie or a reversal with it a graze and an undecided pair with it
         // the ray's in-band refusal. The set rule asks less: it reads every pair, and a tie or an
         // undecided pair between two crossings both beaten would end the door's read, where here it
-        // is never read as one. The scan only names a candidate; the pass below certifies it
-        // against every other.
+        // is never read as one. The scan only names a candidate, off the record (F79); the pass
+        // below certifies it against every other.
         let mut best = 0;
         for k in 1..self.ahead.len() {
-            let gap = Margin::of(self.ahead[k].0 - self.ahead[best].0).hull_bound();
+            let gap = Margin::of(self.ahead[k].0 - self.ahead[best].0);
             if geom_core::k_stats::steer(order, gap, "F79") == geom_core::k_stats::Pick::Negative {
                 best = k;
             }
