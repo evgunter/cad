@@ -5,7 +5,7 @@ title: An edge's refusal at import can stand before a decided one, or offer no Î
 status: open
 opened: 2026-12-25
 priority: P3
-cost: S
+cost: E
 ---
 
 Found by reading, in the review of PR 10897, and not on a file. Three places
