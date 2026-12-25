@@ -650,3 +650,8 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **PR 11018's draw is replaced**: with the rule let loose the old one saw nothing, so its zeros stood for nothing. The new one counts along whole rays, and sees a planted fault in 9,284 of 56,161; the final code has none wrong.
 - **PR 10991** gave wrong classes at an ellipse, a wall with a top cut askew, a spline edge and two slits' tips too, most of it as on main; the one means cures them. It freezes next.
 - **Open readings on a cut loft**, counted by reader: every one that stays belongs to an edge's end placed on the spline face, whose normal is read later. The plan changes with it: the middle may go where the reader's lever charges the turn between two feet.
+
+2026-12-25, 20:49Z
+
+- **The two red `review_band_rays` rows are PR 10525's**, by bisection. On six poses a box reads a ray clear with its middle's own record where a member sets the ray aside at a vertex in band: a wrong certificate at the level of one ray. No wrong side is known, and the whole question is still to be asked there. Likely cause: an edge whose end is undecided waits at the near bound of the ray's passage by the edge, where a met edge's span reaches further back, out to its faces' carriers. The cure comes as a PR of its own with one full review; PR 10525 stays in.
+- **Ladders group 3** (`census.rs`): its table of sites is read and approved, five plain ones first. Group 2 (PR 11125) has moved up onto PR 11053's head and runs its suites before its freeze.
