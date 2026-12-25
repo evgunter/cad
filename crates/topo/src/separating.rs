@@ -606,7 +606,7 @@ mod tests {
                 apart(
                     (&brick, Item::Face(x)),
                     (&other, Item::Face(y)),
-                    &[],
+                    &world_axes(),
                     pad,
                     band,
                 )
