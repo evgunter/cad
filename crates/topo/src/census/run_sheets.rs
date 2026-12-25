@@ -197,12 +197,9 @@ impl Edge {
     /// As [`keep_apart`]'s, but the proof's.
     fn of<T: CertifiedBounds>(body: &Body<T>, edge: EdgeKey) -> Result<Self, TouchUnread> {
         let sides = crate::readback::edge_sides(body, edge).map_err(|_| TouchUnread::Corrupt)?;
-        let record = body.edges.get(edge).ok_or(TouchUnread::Corrupt)?;
-        let curve = body
-            .get_curve_geom(record.curve)
-            .ok_or(TouchUnread::Corrupt)?;
         let unreadable = TouchUnread::Curved(CurvedUnread::Unreadable);
-        let curve = curve.certified().ok_or(unreadable)?;
+        let view = body.edge(edge).ok_or(TouchUnread::Corrupt)?;
+        let (record, curve) = (view.record(), view.certified().ok_or(unreadable)?);
         let (t0, t1) = curve.params();
         let (Some(first), Some(last)) = (t0.ends(), t1.ends()) else {
             return Err(unreadable);
