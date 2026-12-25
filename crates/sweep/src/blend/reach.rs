@@ -21,6 +21,11 @@
 //! wins, then a bound, so the request reads wholly inside only when
 //! every face and end-face cycle not clear does.
 //!
+//! The meter is in two halves. The reaches are built at the request's
+//! scalar ([`band_reach`]); every face is then read against them, and the
+//! verdict formed, on its value channel ([`read_cells`]), since what comes
+//! back is a selection.
+//!
 //! # The region
 //!
 //! Each reach is an intersection of closed sets `{g ≤ 0}`, every `g`
@@ -40,8 +45,10 @@
 //!   and is cut off by that same plane down to the third edge, so its
 //!   material still ends there and the cap holds. At a mixed turn the
 //!   near band ends in the far strip's plane instead ([`MixedCut`]).
-//! - A circular link is taken over the whole turn, every bound a
-//!   function of its meridian sheet; a support off the band's axis is
+//! - A circular link is taken over the whole turn, or, where its arc
+//!   runs between two ends, over the arc's own window ([`ArcWindow`]),
+//!   closed at a cut-off by the end face's plane. Every other bound is
+//!   a function of its meridian sheet; a support off the band's axis is
 //!   read about it with its departure as slack.
 //! - A fillet corner patch at a trivalent vertex `v` of three requested
 //!   links over planes, its ball centred at `C`: the three supports,
@@ -70,7 +77,7 @@
 //! refuses some features the overrun clears
 //! (`work/band/a-turns-overrun-meters-the-whole-cut-off-sliver.md`).
 //! A face at another link's end bounds nothing here and is metered like
-//! any other; a circular link's window has no ends. A support of
+//! any other. A support of
 //! another chain of the request is metered by what survives that
 //! chain's band: a cell inside the strip the band replaces is clear.
 //! The other band's surface is metered too, except a concave band's
@@ -95,6 +102,7 @@
 
 use geom_core::UnitVec3;
 use geom_core::interval::{certified_hi, certified_lo};
+use geom_core::scalar_map::MapScalar;
 use geom_core::work::{Allowed, Cap, Counted, Counter, RanOut};
 use std::collections::{BTreeMap, VecDeque};
 
@@ -111,7 +119,7 @@ use super::battery::{
     SupportPairs, carrier_of, classified, face_clearance_margin, junction_pairs, measured, outward,
 };
 use super::build::corner_missed;
-use super::chain::{Chain, ContactLink, Link, LinkSite, Meet};
+use super::chain::{Chain, ChainClosure, ContactLink, Link, LinkSite, Meet};
 use super::open::planar::{MixedGeometry, MixedLink, mixed_corner_geometry};
 use super::surgery::{disagrees, loop_walk, surface_missed, unresolved, unwalked};
 use super::{BlendDecision, BlendError, BlendKind, BlendSite, carrier_frame_refused, classify};
@@ -122,6 +130,7 @@ use super::{BlendDecision, BlendError, BlendKind, BlendSite, carrier_frame_refus
 /// reach's bound alone over cells that did not clear, which is below
 /// `escalate`, so no value of it can pass a face, only decide how far a
 /// clear one is chased before it is refused ([`BlendError::ReachSpent`]).
+// work-bound: cap — refuses as `BlendError::ReachSpent`, where no other reading clears the face; the size that builds in its place, which the refusal states, turns on it too
 const CELL_BUDGET: Cap = Cap::new(
     &Counted {
         name: "blend_reach_cells",
@@ -178,6 +187,7 @@ type Open<'a> = Box<dyn FnOnce() -> Option<RanOut> + 'a>;
 /// How many pieces [`leads_to_floor`] opens. It decides only which of two
 /// words a refused walk ends on: a floor not found in so many is told as
 /// the cap that ran out, which it did.
+// work-bound: cap — the refusal it is asked for stands, told as the cap's
 const FLOOR_READS: usize = 1024;
 
 /// **What a walk reads a piece as.** A walk and its look for a floor read
@@ -253,6 +263,7 @@ fn leads_to_floor<T: Bounds, P>(
 /// material or out of it, or of an end-face edge inside the sliver or
 /// out of it. Each witness is decided where it is read, so the count
 /// decides only how readily a crossing is told from a bound.
+// work-bound: unspendable — every place is read, and whether a witness is met turns on how many
 pub(in crate::blend) const EDGE_SAMPLES: u32 = 9;
 
 /// **Whether a reading is certainly positive, by `escalate`**: the one
@@ -404,7 +415,7 @@ const SETTLED: TestSite = TestSite::new(
 type Rect<T> = [T; 4];
 
 /// A 1-Lipschitz function of the meridian-sheet coordinates `(ρ, z)`.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 enum SheetFn<T: Real> {
     /// `α·ρ + β·z + γ`, with `α² + β² = 1`.
     Line { alpha: T, beta: T, gamma: T },
@@ -539,7 +550,7 @@ enum Role {
 type Tagged<T> = (Role, Bound<T>);
 
 /// One 1-Lipschitz bound `g`; the reach is `{g ≤ 0}` over all of them.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, geom_core::MapScalar)]
 enum Bound<T: Real> {
     /// `g = n·x − d`, `n` unit.
     Affine { n: Vec3<T>, d: T },
@@ -604,17 +615,28 @@ struct Cell<T: Real> {
     lever: T,
 }
 
-impl<T: Real> Cell<T> {
-    /// `lo` and `hi` are box arithmetic's output, so each corner
-    /// coordinate enters as one computed value ([`Real::from_computed`]).
+/// **The step from a box's corner to the scalar**, at a scalar that
+/// carries no tangent: a place ([`Real::from_place`]; `geom-core`'s
+/// README, DL5.2). Whatever is read over a box is a bound over every point
+/// of it, and the boxes a verdict rests on cover the face or the edge
+/// wherever they are cut, so where a corner stands moves how tight a bound
+/// is and never what it bounds. The zero-size cells of [`leads_to_floor`]
+/// cover nothing: they pick which of two refusals is named, and no more.
+fn box_corner<T: Real<Value = T>>(v: [f64; 3]) -> Point3<T> {
+    let [x, y, z] = v;
+    Point3::new(T::from_place(x), T::from_place(y), T::from_place(z))
+}
+
+/// [`Cell::new`], handed to a walk that only reads brackets. Every caller
+/// hands that one function. It is a parameter so that the walk's bound stays
+/// the bracket's alone, which is what its `sole-bounds` marker argues from:
+/// calling [`Cell::new`] there would bound the walk by `Real<Value = T>` too.
+type CellAt<T> = fn([f64; 3], [f64; 3]) -> Cell<T>;
+
+impl<T: Real<Value = T>> Cell<T> {
+    /// The cell between the corners `lo` and `hi` ([`box_corner`]).
     fn new(lo: [f64; 3], hi: [f64; 3]) -> Self {
-        let p = |v: [f64; 3]| {
-            // from_computed: owed(a-place-read-inside-a-reading-held-at-t-needs-the-reading-on-the-value-channel) — new:
-            //   a cell corner read at T
-            let [x, y, z] = v.map(T::from_computed);
-            Point3::new(x, y, z)
-        };
-        let (lo, hi) = (p(lo), p(hi));
+        let (lo, hi) = (box_corner(lo), box_corner(hi));
         let half = (hi - lo) / T::from_f64(2.0);
         Self {
             lo,
@@ -624,7 +646,9 @@ impl<T: Real> Cell<T> {
             lever: half.norm(),
         }
     }
+}
 
+impl<T: Real> Cell<T> {
     /// How far a unit-normal affine function varies from the centre.
     fn spread(&self, n: Vec3<T>) -> T {
         n.x.abs() * self.half.x + n.y.abs() * self.half.y + n.z.abs() * self.half.z
@@ -1051,6 +1075,72 @@ struct StripCore<T: Real> {
     along: Option<Bound<T>>,
 }
 
+impl<T: Real> Stretch<T> {
+    /// This reach on the value channel, where its cells are read.
+    fn projected(&self) -> Stretch<T::Value> {
+        let Self {
+            bounds,
+            core,
+            lo,
+            hi,
+            chain,
+            sheet,
+            sides,
+            surface,
+            replaces,
+            confine,
+            chains,
+            skip,
+            width,
+            spine,
+            strips,
+        } = self;
+        Stretch {
+            bounds: bounds
+                .iter()
+                .map(|(role, b)| (*role, b.projected()))
+                .collect(),
+            core: core.projected(),
+            lo: lo.projected(),
+            hi: hi.projected(),
+            chain: *chain,
+            sheet: sheet.projected(),
+            sides: sides.clone(),
+            surface: surface.projected(),
+            replaces: replaces
+                .iter()
+                .map(|(face, b)| (*face, b.projected()))
+                .collect(),
+            confine: confine.projected(),
+            chains: chains.clone(),
+            skip: skip.clone(),
+            width: width.projected(),
+            spine: spine.as_ref().map(|(edge, tau)| (*edge, tau.projected())),
+            strips: strips.iter().map(StripCore::projected).collect(),
+        }
+    }
+}
+
+impl<T: Real> StripCore<T> {
+    /// This core on the value channel ([`Stretch::projected`]).
+    fn projected(&self) -> StripCore<T::Value> {
+        let Self {
+            support,
+            normal,
+            bounds,
+            convex,
+            along,
+        } = self;
+        StripCore {
+            support: *support,
+            normal: normal.projected(),
+            bounds: bounds.projected(),
+            convex: *convex,
+            along: along.projected(),
+        }
+    }
+}
+
 /// The outward normal of `face` at `p`, or the body's refusal.
 fn normal_at<T: Decide>(
     body: &Body<T>,
@@ -1075,6 +1165,19 @@ fn surface_key<T: Decide>(body: &Body<T>, face: FaceKey) -> Result<SurfaceKey, B
 fn point_of<T: Decide>(body: &Body<T>, v: VertexKey) -> Result<Point3<T>, BlendError> {
     super::surgery::point_of(body, v)
         .ok_or_else(|| unresolved(EntityId::Vertex(v), "a chain vertex's point"))
+}
+
+fn point_value<T: Decide>(body: &Body<T>, v: VertexKey) -> Result<Point3<T::Value>, BlendError> {
+    Ok(point_of(body, v)?.map(Real::without_tangent))
+}
+
+/// A carrier and its range.
+type Ranged<T> = (Curve3<T>, T, T);
+
+/// An edge's carrier and its range, on the value channel.
+fn carrier_value<T: Decide>(body: &Body<T>, edge: EdgeKey) -> Result<Ranged<T::Value>, BlendError> {
+    let (c, t0, t1) = carrier_of(body, edge)?;
+    Ok((c.projected(), t0.without_tangent(), t1.without_tangent()))
 }
 
 fn faces_at<T: Decide>(body: &Body<T>, v: VertexKey) -> Result<Vec<FaceKey>, BlendError> {
@@ -1663,22 +1766,61 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
     })
 }
 
-/// **The reach of one link about a circular spine**, over the whole
-/// turn, every bound a function of the torus's own meridian sheet — or,
-/// for an arc between two sections, one reach per piece of the arc, each
-/// over its own wedge ([`super::surgery::arc_pieces`]), whose union is
-/// the arc's window.
+/// **How far round a circular link's reach goes**: over the whole turn,
+/// or over its arc's own window, whose ends at the vertices of `cut` are
+/// the plane faces its band is cut off at.
+#[derive(Clone, Copy)]
+struct ArcWindow<'a> {
+    windowed: bool,
+    cut: &'a [VertexKey],
+}
+
+/// **The plane face a circular link's band is cut off at** at the vertex
+/// `v` of `cut`, and its half-space bound on the side of `mid`; `None`
+/// where the band is not cut off there.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
+fn arc_cap<T: Decide + Bounds>(
+    body: &Body<T>,
+    link: &Link<T>,
+    cut: &[VertexKey],
+    v: VertexKey,
+    mid: Point3<T>,
+) -> Result<Option<(FaceKey, Bound<T>)>, BlendError> {
+    if !cut.contains(&v) {
+        return Ok(None);
+    }
+    let cap = faces_at(body, v)?
+        .into_iter()
+        .find(|&f| f != link.face_a && f != link.face_b)
+        .ok_or_else(|| disagrees(EntityId::Vertex(v), "a cut-off's end face"))?;
+    let Surface::Plane { frame, .. } = surface_of(body, cap)? else {
+        return Err(BlendError::SurgeryInvariant {
+            at: EntityId::Face(cap),
+            detail: "a band about a circular rim is cut off at a curved face, which the \
+                     battery refuses (END_FACE_CURVED) before the reach is read",
+        });
+    };
+    Ok(Some((cap, half_space(frame.origin(), frame.axis(), mid))))
+}
+
+/// **The reach of one link about a circular spine**, over the whole
+/// turn, every bound a function of the torus's own meridian sheet — or,
+/// for a link read over its own arc ([`ArcWindow`]), one reach per piece
+/// of the arc, each over its own wedge
+/// ([`super::surgery::arc_wedges`]), whose union is the arc's window.
+///
+/// Where the arc is cut off, the wedge ends in the end face's own plane,
+/// and that piece skips the face: the face lies on the piece's boundary.
+/// Another piece meters it, since the plane runs on past the axis and may
+/// pass through that piece's wedge.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question
 fn circular_reach<T: Decide + Bounds>(
     body: &Body<T>,
     link: &Link<T>,
     st: &Station<T>,
-    (request, sections): (&[VertexKey], &[VertexKey]),
+    (request, arc): (&[VertexKey], ArcWindow<'_>),
     chain: usize,
     band: Band,
 ) -> Result<Vec<Stretch<T>>, BlendError> {
@@ -1798,31 +1940,45 @@ fn circular_reach<T: Decide + Bounds>(
             bounds.push((Role::Band, in_sheet(line.scaled(-sign(at)), T::zero())));
         }
     }
-    // An arc running between two sections of a mixed chain is taken over
-    // its own window: one wedge per piece of it, each the half-spaces
-    // through the axis behind the piece's start and ahead of its end, on
-    // the side of its middle, which hold the band's material and its
-    // strips there. An arc whose pieces do not read certainly under a
-    // half turn keeps the whole circle.
-    let mut wedges: Vec<Vec<Bound<T>>> = Vec::new();
-    if sections.contains(&link.start()) && sections.contains(&link.end()) {
+    // A windowed arc is taken over its own window: one wedge per piece of
+    // it, each the half-spaces through the axis behind the piece's start
+    // and ahead of its end, on the side of its middle, which hold the
+    // band's material and its strips there. An arc whose pieces do not
+    // read certainly under a half turn keeps the whole circle.
+    let mut wedges: Vec<(Vec<Bound<T>>, Vec<FaceKey>)> = Vec::new();
+    if arc.windowed {
         let (c, t0, t1) = carrier_of(body, link.edge())?;
-        if let (Some(circle), Some(pieces)) = (c.as_circle(), super::surgery::arc_pieces(t0, t1)) {
-            let o = circle.frame().origin();
-            for (ta, tb) in pieces {
-                let mid = c.eval(geom::mid_param(ta, tb));
-                wedges.push(vec![
-                    half_space(o, c.deriv(ta), mid),
-                    half_space(o, c.deriv(tb), mid),
-                ]);
+        let (from, to) = body
+            .edge_vertices(link.edge())
+            .ok_or_else(|| unresolved(EntityId::Edge(link.edge()), "a circular link's edge"))?;
+        if let Some(pieces) = super::surgery::arc_wedges(&c, (t0, t1)) {
+            let last = pieces.len().saturating_sub(1);
+            for (k, piece) in pieces.into_iter().enumerate() {
+                let mut wedge = Vec::with_capacity(2);
+                let mut caps = Vec::new();
+                let ends = [(k == 0).then_some(from), (k == last).then_some(to)];
+                for ((o, into), end) in piece.sides.into_iter().zip(ends) {
+                    let cap = match end {
+                        Some(v) => arc_cap(body, link, arc.cut, v, piece.mid)?,
+                        None => None,
+                    };
+                    wedge.push(match cap {
+                        Some((face, bound)) => {
+                            caps.push(face);
+                            bound
+                        }
+                        None => half_space(o, into, piece.mid),
+                    });
+                }
+                wedges.push((wedge, caps));
             }
         }
     }
     if wedges.is_empty() {
-        wedges.push(Vec::new());
+        wedges.push((Vec::new(), Vec::new()));
     }
     let mut stretches = Vec::with_capacity(wedges.len());
-    for wedge in wedges {
+    for (wedge, caps) in wedges {
         let mut bounds = bounds.clone();
         bounds.extend(wedge.iter().map(|b| (Role::Other, b.clone())));
         // Per support, the disk of the chord about the rim in the meridian
@@ -1869,7 +2025,7 @@ fn circular_reach<T: Decide + Bounds>(
             replaces,
             confine: None,
             chains: vec![chain],
-            skip: Vec::new(),
+            skip: caps,
             width: reach,
             spine: None,
             strips: Vec::new(),
@@ -2485,7 +2641,7 @@ fn box_middle(&(lo, hi): &Corners) -> Corners {
 /// (module docs): positive certifies the face clear of it.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
-fn face_bound<'a, T: Decide + Bounds>(
+fn face_bound<'a, T: Decide<Value = T> + Bounds>(
     reach: &'a Stretch<T>,
     surface: &'a Surface<T>,
     bounds: Corners,
@@ -2547,6 +2703,7 @@ fn halves(lo: [f64; 3], hi: [f64; 3]) -> [Corners; 2] {
 // certified ends the walk uncertified, so the face reads as a bound. Only a walk whose every cell
 // is certain reads inside, and its depth is classified at the funnel
 fn inside_bound<'a, T: Bounds>(
+    cell_at: CellAt<T>,
     core: &'a [Bound<T>],
     surface: &'a Surface<T>,
     bounds: Corners,
@@ -2557,8 +2714,8 @@ fn inside_bound<'a, T: Bounds>(
     if core.is_empty() || bounds.0.iter().chain(&bounds.1).any(|x| x.is_nan()) {
         return Err(refused());
     }
-    let read = |&(lo, hi): &Corners| {
-        let cell = Cell::<T>::new(lo, hi);
+    let read = move |&(lo, hi): &Corners| {
+        let cell = cell_at(lo, hi);
         let inner = core
             .iter()
             .map(|b| b.high_strict(&cell))
@@ -2664,14 +2821,13 @@ fn rect_halves<T: Bounds>([r0, r1, z0, z1]: Rect<T>) -> [Rect<T>; 2] {
 /// **The least cell bound of one face against a circular reach, in the
 /// reach's meridian sheet** (module docs): the face's surface read about
 /// the reach's axis with its slack, over the sheet rectangle of the
-/// face's box met with its cover's image ([`sheet_clip`]). `None` where
+/// face's box met with `image`, its cover's ([`sheet_clip`]). `None` where
 /// the surface has no sheet form or a bound of the reach is not a sheet
 /// bound.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
-fn face_bound_in_sheet<'a, T: geom_brep::ScalarLanes + Bounds>(
-    body: &Body<T>,
-    face: Option<FaceKey>,
+fn face_bound_in_sheet<'a, T: Decide<Value = T> + Bounds>(
+    image: &dyn Fn() -> Option<Rect<T>>,
     reach: &'a Stretch<T>,
     surface: &Surface<T>,
     (lo, hi): Corners,
@@ -2682,7 +2838,7 @@ fn face_bound_in_sheet<'a, T: geom_brep::ScalarLanes + Bounds>(
     let (f, slack) = sheet_fn(surface, axis, (reach.lo, reach.hi))?;
     let mut rect = sheet_box(axis, &Cell::<T>::new(lo, hi));
     // The face's image, where it has a cover.
-    if let Some([r0, r1, z0, z1]) = face.and_then(|face| sheet_clip(body, face, axis, band)) {
+    if let Some([r0, r1, z0, z1]) = image() {
         rect = [
             rect[0].max(r0),
             rect[1].min(r1),
@@ -2732,6 +2888,13 @@ fn face_bound_in_sheet<'a, T: geom_brep::ScalarLanes + Bounds>(
     Some(clearance(rect, RECT_FINE, rect_middle, read, cells, band))
 }
 
+/// One of a [`Bound`]'s readings at a point.
+type BoundRead<T> = fn(&Bound<T>, Point3<T>) -> T;
+
+/// The least strict and the most plain bound of a face's boundary places
+/// ([`boundary_reading`]).
+type BoundaryRead<T> = (T, T);
+
 /// **A face's boundary read against a reach's core**, at
 /// [`EDGE_SAMPLES`] places along each boundary edge, ends included:
 /// the least strict bound ([`Bound::at_strict`]) of a place — negative,
@@ -2741,19 +2904,20 @@ fn face_bound_in_sheet<'a, T: geom_brep::ScalarLanes + Bounds>(
 fn boundary_reading<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
-    core: &[Bound<T>],
-) -> Result<Option<(T, T)>, BlendError> {
+    core: &[Bound<T::Value>],
+) -> Result<Option<BoundaryRead<T::Value>>, BlendError> {
     let f = body
         .face(face)
         .ok_or_else(|| unresolved(EntityId::Face(face), "a face the band reach reads"))?;
-    let most = |x: Point3<T>, g: fn(&Bound<T>, Point3<T>) -> T| {
+    let most = |x: Point3<T::Value>, g: BoundRead<T::Value>| {
         core.iter()
             .map(|b| g(b, x))
             .reduce(|m, g| m.max(g))
-            .unwrap_or_else(T::zero)
+            .unwrap_or_else(T::Value::zero)
     };
-    let mut reading: Option<(T, T)> = None;
+    let mut reading: Option<BoundaryRead<T::Value>> = None;
     let mut fold = |x: Point3<T>| {
+        let x = x.map(Real::without_tangent);
         let (inner, outer) = (most(x, Bound::at_strict), most(x, Bound::at));
         reading = Some(reading.map_or((inner, outer), |(i, o)| (i.min(inner), o.max(outer))));
     };
@@ -2793,7 +2957,7 @@ fn boundary_reading<T: Decide>(
 /// unit normal.
 struct Prism<'a, T: Real> {
     tau: Vec3<T>,
-    rings: &'a [TakenRing<T>],
+    rings: &'a [(TakenRing, T)],
     convex: bool,
     in_core: &'a CurveDepth<'a, T>,
     strip: Option<(&'a CurveDepth<'a, T>, Option<Vec3<T>>)>,
@@ -2891,6 +3055,7 @@ fn inside_or_stop<T>(
 /// ([`curve_in_core`]), to certify it and then to tighten its depth: a
 /// cost ceiling, as [`CELL_BUDGET`] is, which decides only how far an
 /// edge is chased.
+// work-bound: cap — refuses as `BlendError::ReachSpent`, or the depth stands looser; the size that builds in its place turns on it too
 const EDGE_PIECES: Cap = Cap::new(
     &Counted {
         name: "blend_reach_edge_pieces",
@@ -2938,6 +3103,7 @@ fn certify<K: Ord, T: Real>(all: &mut BTreeMap<K, T>, k: K, deep: T) {
 // which piece to halve and when to stop, a cost choice: every piece it leaves holds a bound that
 // already certified it
 fn curve_in_core<T: Bounds>(
+    cell_at: CellAt<T>,
     speed: T,
     eval: &dyn Fn(T) -> Point3<T>,
     (t0, t1): (T, T),
@@ -2954,7 +3120,7 @@ fn curve_in_core<T: Bounds>(
         let mid = (a + b) * half;
         let m = eval(mid);
         let r = certified_hi(speed * (b - a).abs() * half);
-        let cell = Cell::<T>::new(
+        let cell = cell_at(
             [m.x, m.y, m.z].map(|x| certified_lo(x) - r),
             [m.x, m.y, m.z].map(|x| certified_hi(x) + r),
         );
@@ -3082,11 +3248,11 @@ fn curve_in_core<T: Bounds>(
 fn prism_inside<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
-    surface: &Surface<T>,
+    surface: &Surface<T::Value>,
     (flo, fhi): ([f64; 3], [f64; 3]),
-    prism: &Prism<'_, T>,
+    prism: &Prism<'_, T::Value>,
     by_boundary: bool,
-) -> Result<Depth<T>, NoDepth> {
+) -> Result<Depth<T::Value>, NoDepth> {
     let Prism {
         tau,
         rings,
@@ -3100,10 +3266,12 @@ fn prism_inside<T: Decide>(
     let nu = strip.and_then(|(_, nu)| nu);
     // How far a line or ruling strays per unit of its length, from its
     // misalignment with `τ` and with `ν`.
-    let charge = |off_tau: T, off_nu: &dyn Fn(Vec3<T>) -> T| {
-        nu.map_or(off_tau, |nu| off_tau.min(T::from_f64(2.0) * off_nu(nu)))
+    let charge = |off_tau: T::Value, off_nu: &dyn Fn(Vec3<T::Value>) -> T::Value| {
+        nu.map_or(off_tau, |nu| {
+            off_tau.min(T::Value::from_f64(2.0) * off_nu(nu))
+        })
     };
-    let stray = |a: Vec3<T>| {
+    let stray = |a: Vec3<T::Value>| {
         let a = a.normalize();
         charge(a.cross(tau).norm(), &|nu| a.cross(nu).norm())
     };
@@ -3125,19 +3293,19 @@ fn prism_inside<T: Decide>(
     };
     let mut edges = BTreeMap::new();
     let mut vertices = BTreeMap::new();
-    let with = |all: Option<Depth<T>>, depth| Some(all.map_or(depth, |all| all.and(depth)));
-    let mut least: Option<Depth<T>> = None;
-    for r in rings {
+    let with = |all: Option<Depth<T::Value>>, depth| Some(all.map_or(depth, |all| all.and(depth)));
+    let mut least: Option<Depth<T::Value>> = None;
+    for (r, ring_depth) in rings {
         let Some(walk) = loop_walk(body, r.ring) else {
             return Err(Stop::Unread.into());
         };
         match (r.on, strip) {
             (RingOn::Cap { .. }, None) => {
-                let Surface::Plane { frame, .. } = surface_of(body, r.face)? else {
+                let Surface::Plane { frame, .. } = surface_of(body, r.face)?.projected() else {
                     return Err(Stop::Unread.into());
                 };
                 let normal = frame.axis();
-                let deep = (T::zero() - r.depth) * normal.normalize().dot(tau).abs();
+                let deep = (T::Value::zero() - *ring_depth) * normal.normalize().dot(tau).abs();
                 least = with(least, Depth::settled(deep));
                 for (_, start, edge) in walk {
                     certify(&mut edges, edge, deep);
@@ -3149,7 +3317,7 @@ fn prism_inside<T: Decide>(
                     let w = body
                         .half_edge_end(he)
                         .ok_or_else(|| unresolved(EntityId::HalfEdge(he), "a ring edge's end"))?;
-                    let carrier = carrier_of(body, edge)?;
+                    let carrier = carrier_value(body, edge)?;
                     let depth = edge_in_core(body, &carrier, [u, w], beside, &mut vertices)?;
                     least = with(least, depth);
                     certify(&mut edges, edge, depth.deep);
@@ -3178,7 +3346,7 @@ fn prism_inside<T: Decide>(
             let w = body
                 .half_edge_end(he)
                 .ok_or_else(|| unresolved(EntityId::HalfEdge(he), "a face edge's end"))?;
-            let carrier = carrier_of(body, edge)?;
+            let carrier = carrier_value(body, edge)?;
             if let Some(geom::Line { dir, .. }) = carrier.0.as_line() {
                 lines.push((carrier, u, w, dir));
                 continue;
@@ -3190,7 +3358,8 @@ fn prism_inside<T: Decide>(
     // A line between two certified vertices takes the slack; any other
     // is read in the core, its ends certified with it, or waits for its
     // ends.
-    let certified = |v: &BTreeMap<VertexKey, T>, u, w| v.get(&u).copied().zip(v.get(&w).copied());
+    let certified =
+        |v: &BTreeMap<VertexKey, T::Value>, u, w| v.get(&u).copied().zip(v.get(&w).copied());
     let mut pending = Vec::new();
     for (carrier, u, w, dir) in lines {
         if certified(&vertices, u, w).is_some() {
@@ -3205,13 +3374,13 @@ fn prism_inside<T: Decide>(
             Err(refused) => return Err(refused),
         }
     }
-    let mut slack = T::zero();
+    let mut slack = T::Value::zero();
     for (u, w, dir, stop) in pending {
         let Some((du, dw)) = certified(&vertices, u, w) else {
             return Err(stop.into());
         };
         least.deep = least.deep.min(du).min(dw);
-        let run = (point_of(body, w)? - point_of(body, u)?).norm();
+        let run = (point_value(body, w)? - point_value(body, u)?).norm();
         slack = slack.max(run * stray(dir.get()));
     }
     if convex {
@@ -3220,13 +3389,7 @@ fn prism_inside<T: Decide>(
     let Some(tilt) = ruled else {
         return Ok(least.less(slack));
     };
-    let corner = |v: [f64; 3]| {
-        // from_computed: owed(a-place-read-inside-a-reading-held-at-t-needs-the-reading-on-the-value-channel) — prism_inside:
-        //   a cell corner read at T
-        let [x, y, z] = v.map(T::from_computed);
-        Point3::new(x, y, z)
-    };
-    let diagonal = (corner(fhi) - corner(flo)).norm();
+    let diagonal = (box_corner::<T::Value>(fhi) - box_corner(flo)).norm();
     Ok(least.less(slack).less(diagonal * tilt))
 }
 
@@ -3238,15 +3401,15 @@ fn prism_inside<T: Decide>(
 /// certified.
 fn edge_in_core<T: Decide>(
     body: &Body<T>,
-    (c, t0, t1): &(Curve3<T>, T, T),
+    (c, t0, t1): &(Curve3<T::Value>, T::Value, T::Value),
     ends: [VertexKey; 2],
-    in_core: &CurveDepth<'_, T>,
-    vertices: &mut BTreeMap<VertexKey, T>,
-) -> Result<Depth<T>, NoDepth> {
+    in_core: &CurveDepth<'_, T::Value>,
+    vertices: &mut BTreeMap<VertexKey, T::Value>,
+) -> Result<Depth<T::Value>, NoDepth> {
     let depth = in_core(c, (*t0, *t1))?;
     let (a, b) = (c.eval(*t0), c.eval(*t1));
     for v in ends {
-        let p = point_of(body, v)?;
+        let p = point_value(body, v)?;
         certify(vertices, v, depth.deep - (p - a).norm().min((p - b).norm()));
     }
     Ok(depth)
@@ -3277,11 +3440,12 @@ fn edge_in_core<T: Decide>(
 /// ([`prism_inside`]) or a face inside a straight band's exact core:
 /// only when every inside reading is one does the request build
 /// ([`Consumed`]); otherwise it refuses `WhollyInside`.
-pub(crate) struct Unclear<T> {
+pub(crate) struct Unclear<T: Real> {
     ask: Ask,
     bound: Option<(T, BlendError)>,
     inside: Option<(T, BlendError)>,
-    rings: Vec<TakenRing<T>>,
+    /// Each cycle taken, with its depth.
+    rings: Vec<(TakenRing, T)>,
     faces: Vec<(FaceKey, EdgeKey)>,
     unconsumed: bool,
 }
@@ -3302,15 +3466,14 @@ pub(crate) enum Ask {
 
 /// **A cycle a straight band takes, read wholly inside the face it lies
 /// on's part of the band's region**: the crease whose band removes or
-/// buries it, that face, the cycle, its depth (negative; its size a
-/// lower bound on the cycle's distance from that part's boundary in the
-/// face's plane), and where it lies ([`RingOn`]).
+/// buries it, that face, the cycle, and where it lies ([`RingOn`]). Its
+/// depth is read beside it ([`Unclear::taken_ring`]) and ends with the
+/// verdict.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct TakenRing<T> {
+pub(crate) struct TakenRing {
     pub(crate) crease: EdgeKey,
     pub(crate) face: FaceKey,
     pub(crate) ring: LoopKey,
-    pub(crate) depth: T,
     pub(crate) on: RingOn,
 }
 
@@ -3328,9 +3491,10 @@ pub(crate) enum RingOn {
 /// taken ([`TakenRing`]) and the faces read wholly inside the material
 /// a straight band removes or fills, each with the crease of every band it was read
 /// inside, and the refusal they would owe were the carve not to take
-/// them ([`BlendError::WhollyInside`], the shallowest).
-pub(crate) struct Consumed<T> {
-    pub(crate) rings: Vec<TakenRing<T>>,
+/// them ([`BlendError::WhollyInside`], the shallowest). A selection: it
+/// holds no number.
+pub(crate) struct Consumed {
+    pub(crate) rings: Vec<TakenRing>,
     /// Each face and a crease whose band's material it was read in.
     pub(crate) read: Vec<(FaceKey, EdgeKey)>,
     pub(crate) refusal: BlendError,
@@ -3393,6 +3557,26 @@ fn displaces<T: Bounds>(
             _ => false,
         },
         o => o == better,
+    }
+}
+
+impl<T: Real> Unclear<T> {
+    /// These readings on the value channel: which refusal is named and
+    /// what is consumed are selections, read off the values.
+    fn projected(self) -> Unclear<T::Value> {
+        let value = |(margin, refusal): (T, BlendError)| (margin.without_tangent(), refusal);
+        Unclear {
+            ask: self.ask,
+            bound: self.bound.map(value),
+            inside: self.inside.map(value),
+            rings: self
+                .rings
+                .into_iter()
+                .map(|(ring, depth)| (ring, depth.without_tangent()))
+                .collect(),
+            faces: self.faces,
+            unconsumed: self.unconsumed,
+        }
     }
 }
 
@@ -3461,10 +3645,11 @@ impl<T: Bounds> Unclear<T> {
 
     /// A cycle certified wholly inside a straight band's cap sliver or
     /// support strip, which the carve consumes with the feature it
-    /// bounds.
-    pub(crate) fn taken_ring(&mut self, ring: TakenRing<T>, refusal: BlendError) {
-        self.rings.push(ring);
-        self.deepen(ring.depth, refusal);
+    /// bounds: `depth` is negative, its size a lower bound on the cycle's
+    /// distance from that part's boundary in the face's plane.
+    pub(crate) fn taken_ring(&mut self, ring: TakenRing, depth: T, refusal: BlendError) {
+        self.rings.push((ring, depth));
+        self.deepen(depth, refusal);
     }
 
     /// A face certified wholly inside the prism the band of `crease`
@@ -3477,8 +3662,8 @@ impl<T: Bounds> Unclear<T> {
         self.deepen(depth, refusal);
     }
 
-    /// The cycles taken so far.
-    fn taken(&self) -> &[TakenRing<T>] {
+    /// The cycles taken so far, each with its depth.
+    fn taken(&self) -> &[(TakenRing, T)] {
         &self.rings
     }
 
@@ -3501,7 +3686,7 @@ impl<T: Bounds> Unclear<T> {
     /// # Errors
     ///
     /// That refusal.
-    pub(crate) fn verdict(self) -> Result<Option<Consumed<T>>, BlendError> {
+    pub(crate) fn verdict(self) -> Result<Option<Consumed>, BlendError> {
         if let Some((_, refusal)) = self.bound {
             return Err(refusal);
         }
@@ -3509,7 +3694,7 @@ impl<T: Bounds> Unclear<T> {
             None => Ok(None),
             Some((_, refusal)) if self.unconsumed => Err(refusal),
             Some((_, refusal)) => Ok(Some(Consumed {
-                rings: self.rings,
+                rings: self.rings.into_iter().map(|(ring, _)| ring).collect(),
                 read: self.faces,
                 refusal,
             })),
@@ -3562,8 +3747,8 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
     ball: Size<T>,
     kind: BlendKind,
     band: Band,
-    mut unclear: Unclear<T>,
-) -> Result<Option<Consumed<T>>, BlendError> {
+    unclear: Unclear<T>,
+) -> Result<Option<Consumed>, BlendError> {
     let all: Vec<(usize, &Link<T>)> = chains
         .iter()
         .enumerate()
@@ -3600,8 +3785,8 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
     let taken: Vec<LoopKey> = unclear
         .taken()
         .iter()
-        .filter(|r| r.on == RingOn::Strip)
-        .map(|r| r.ring)
+        .filter(|(r, _)| r.on == RingOn::Strip)
+        .map(|(r, _)| r.ring)
         .collect();
     let supports: Vec<Vec<FaceKey>> = chains
         .iter()
@@ -3612,7 +3797,20 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
         let (carrier, t0, t1) = carrier_of(body, link.edge())?;
         let st = station(*link, carrier.eval(geom::mid_param(t0, t1)))?;
         let pieces = if link.arm.is_coaxial() {
-            circular_reach(body, link, &st, (&ends_all, &sections), *ci, band)?
+            // An open chain's link and a mixed rim's arc between two
+            // sections go round their own arcs; a rim on one support pair
+            // is one band over the whole turn.
+            let arc = match chains[*ci].closure {
+                ChainClosure::Open { head, tail } => ArcWindow {
+                    windowed: true,
+                    cut: &[head, tail],
+                },
+                ChainClosure::Closed => ArcWindow {
+                    windowed: sections.contains(&link.start()) && sections.contains(&link.end()),
+                    cut: &[],
+                },
+            };
+            circular_reach(body, link, &st, (&ends_all, arc), *ci, band)?
         } else {
             let ends_at = [link.start(), link.end()].map(|v| WindowEnd::Vertex {
                 v,
@@ -3666,6 +3864,62 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
         }
     }
     let boxes = FaceBoxes::of(body, band);
+    let request = (chains, contacts);
+    T::on_value(CellReadings {
+        body,
+        request,
+        reaches,
+        boxes,
+        unclear,
+        band,
+    })
+}
+
+/// **What is left once the reaches are built**: reading them over cells,
+/// which ends in selections (clear, crossing or inside, and which cycles
+/// and faces are consumed). So it runs on the value channel, where a
+/// cell's corners are places ([`box_corner`]).
+struct CellReadings<'a, T: Real> {
+    body: &'a Body<T>,
+    request: (&'a [Chain<T>], &'a [[ContactLink<T>; 2]]),
+    reaches: Vec<Stretch<T>>,
+    boxes: FaceBoxes,
+    unclear: Unclear<T>,
+    band: Band,
+}
+
+impl<T: geom_brep::ScalarLanes> geom_core::BracketHalf<T::Value> for CellReadings<'_, T> {
+    type Out = Result<Option<Consumed>, BlendError>;
+
+    fn run(self) -> Self::Out
+    where
+        T::Value: Bounds,
+    {
+        read_cells(self)
+    }
+}
+
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question, on the value channel of `band_reach`'s scalar
+fn read_cells<T: geom_brep::ScalarLanes>(
+    cells: CellReadings<'_, T>,
+) -> Result<Option<Consumed>, BlendError>
+where
+    T::Value: Bounds,
+{
+    let CellReadings {
+        body,
+        request: (chains, contacts),
+        reaches,
+        boxes,
+        unclear,
+        band,
+    } = cells;
+    // A face's cover is read off the body, so its sheet axis stays the
+    // body's.
+    let sheets: Vec<Option<geom::Line<T>>> = reaches.iter().map(|r| r.sheet).collect();
+    let reaches: Vec<Stretch<T::Value>> = reaches.iter().map(Stretch::projected).collect();
+    let mut unclear = unclear.projected();
     // Two chains that share a vertex meet there in a corner or a turn,
     // which the corner predicate and the surgery judge: their bands
     // touch by construction.
@@ -3686,8 +3940,9 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
         .collect();
     let meet = |a: usize, b: usize| ends[a].iter().any(|v| ends[b].contains(v));
     let decision = BlendDecision::FaceClearance;
-    let classify_bound = |bound: T| classify(BlendSite::Chain, decision, Margin::of(bound), band);
-    for reach in &reaches {
+    let classify_bound =
+        |bound: T::Value| classify(BlendSite::Chain, decision, Margin::of(bound), band);
+    for (reach, &sheet) in reaches.iter().zip(&sheets) {
         if unclear.settled() {
             break;
         }
@@ -3712,27 +3967,27 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
             {
                 continue;
             }
-            let surface = surface_of(body, face)?;
+            let surface = surface_of(body, face)?.projected();
             // A support of another chain of the request is replaced
             // between that chain's edge and its trimline by that chain's
             // band (whose own surface is metered below): what survives is
             // the face outside that band's reach, so a cell that lies in it
             // whole is clear.
-            let others: Vec<&[Bound<T>]> = reaches
+            let others: Vec<&[Bound<T::Value>]> = reaches
                 .iter()
                 .filter(|r| r.chains.iter().all(|c| !reach.chains.contains(c)))
                 .flat_map(|r| r.replaces.iter())
                 .filter(|(f, _)| *f == face)
                 .map(|(_, b)| b.as_slice())
                 .collect();
-            let replaced = |cell: &Cell<T>| {
+            let replaced = |cell: &Cell<T::Value>| {
                 others
                     .iter()
                     .filter_map(|b| b.iter().map(|b| b.high(cell)).reduce(|m, g| m.max(g)))
                     .map(|h| -h)
                     .reduce(|m, g| m.max(g))
             };
-            let replaced_in_sheet = |rect: Rect<T>| {
+            let replaced_in_sheet = |rect: Rect<T::Value>| {
                 reach.sheet?;
                 others
                     .iter()
@@ -3742,7 +3997,7 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                                 let mine = same_frame(b.frame()?, reach.sheet?);
                                 if mine { b.high_in_sheet(rect) } else { None }
                             })
-                            .collect::<Option<Vec<T>>>()?
+                            .collect::<Option<Vec<T::Value>>>()?
                             .into_iter()
                             .reduce(|m, g| m.max(g))
                     })
@@ -3751,8 +4006,9 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
             };
             let bounds = clipped(fbox);
             let clear = metered(
-                body,
-                Some(face),
+                &|| {
+                    sheet_clip(body, face, sheet?, band).map(|clip| clip.map(Real::without_tangent))
+                },
                 reach,
                 &surface,
                 bounds,
@@ -3781,7 +4037,7 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
             let supports_a_band = reaches
                 .iter()
                 .any(|r| r.replaces.iter().any(|(f, _)| *f == face));
-            let exacts: Vec<&Stretch<T>> = if supports_a_band {
+            let exacts: Vec<&Stretch<T::Value>> = if supports_a_band {
                 Vec::new()
             } else {
                 reaches
@@ -3806,7 +4062,7 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
             }
             let inside = exacts.iter().find_map(|exact| {
                 let cells = Allowed::fixed(CELL_BUDGET);
-                match inside_bound(&exact.core, &surface, fbox, cells, band) {
+                match inside_bound(Cell::new, &exact.core, &surface, fbox, cells, band) {
                     Ok(deep) => Some((exact, deep)),
                     Err(cap) => {
                         open.push(cap);
@@ -3832,11 +4088,11 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
             // the cycles its caps' meter read inside the sliver, or through
             // those the strip meter read inside one support's strip.
             if let Some((edge, tau)) = reach.spine.filter(|_| !supports_a_band) {
-                let mine = |on: &dyn Fn(RingOn) -> bool| -> Vec<TakenRing<T>> {
+                let mine = |on: &dyn Fn(RingOn) -> bool| -> Vec<(TakenRing, T::Value)> {
                     unclear
                         .taken()
                         .iter()
-                        .filter(|r| r.crease == edge && on(r.on))
+                        .filter(|(r, _)| r.crease == edge && on(r.on))
                         .copied()
                         .collect()
                 };
@@ -3845,13 +4101,15 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                 // of `S⊥` (projection along `τ`), so `S⊥` is convex
                 // exactly when that slice is; a ring read through the
                 // exact triangle certifies it for its cap.
-                let convex = caps.iter().all(|r| r.on == RingOn::Cap { convex: true });
-                let depth_in = |core: &[Bound<T>], c: &Curve3<T>, span| {
+                let convex = caps
+                    .iter()
+                    .all(|(r, _)| r.on == RingOn::Cap { convex: true });
+                let depth_in = |core: &[Bound<T::Value>], c: &Curve3<T::Value>, span| {
                     let speed = geom::carrier_speed::speed_sup(c).get();
                     let pieces = Allowed::fixed(EDGE_PIECES);
-                    curve_in_core(speed, &|t| c.eval(t), span, core, pieces, band)
+                    curve_in_core(Cell::new, speed, &|t| c.eval(t), span, core, pieces, band)
                 };
-                let in_core = |c: &Curve3<T>, span| depth_in(&reach.core, c, span);
+                let in_core = |c: &Curve3<T::Value>, span| depth_in(&reach.core, c, span);
                 let by_boundary = match &surface {
                     Surface::Plane { frame, .. } => {
                         let normal = frame.axis();
@@ -3875,25 +4133,19 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                 ))?];
                 for strip in &reach.strips {
                     let rings = mine(&|on| on == RingOn::Strip);
-                    let rings: Vec<TakenRing<T>> = rings
+                    let rings: Vec<_> = rings
                         .into_iter()
-                        .filter(|r| r.face == strip.support)
+                        .filter(|(r, _)| r.face == strip.support)
                         .collect();
-                    let in_beside = |c: &Curve3<T>, span| depth_in(&strip.bounds, c, span);
-                    let corner = |v: [f64; 3]| {
-                        // from_computed: owed(a-place-read-inside-a-reading-held-at-t-needs-the-reading-on-the-value-channel) — band_reach:
-                        //   a cell corner read at T
-                        let [x, y, z] = v.map(T::from_computed);
-                        Point3::new(x, y, z)
-                    };
-                    let (lo, hi) = (corner(fbox.0), corner(fbox.1));
+                    let in_beside = |c: &Curve3<T::Value>, span| depth_in(&strip.bounds, c, span);
+                    let (lo, hi) = (box_corner(fbox.0), box_corner(fbox.1));
                     let nu = strip
                         .along
                         .as_ref()
                         .filter(|h| {
                             sure(
                                 STRIP_CORNER,
-                                T::zero() - corner_max(lo, hi, |x| h.at(x)),
+                                T::Value::zero() - corner_max(lo, hi, |x| h.at(x)),
                                 band,
                             )
                         })
@@ -3934,7 +4186,7 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                         }
                     });
                 if let Some(excess) = deepest {
-                    let deep = T::zero() - excess;
+                    let deep = T::Value::zero() - excess;
                     let sign = classify_bound(deep)?;
                     unclear.prism_face(
                         face,
@@ -3965,7 +4217,7 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
         // concave reach (its faces' surviving parts above, its own band
         // surface here, the other way round).
         let removes = convexity_of(reach.chain) == Convexity::Convex;
-        let apart = |r: &Stretch<T>| {
+        let apart = |r: &Stretch<T::Value>| {
             r.chains
                 .iter()
                 .all(|x| reach.chains.iter().all(|y| x != y && !meet(*x, *y)))
@@ -3983,7 +4235,7 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                 continue;
             }
             let banded = |role: &Role| *role != Role::Band;
-            let confining: Vec<&Bound<T>> = match &other.confine {
+            let confining: Vec<&Bound<T::Value>> = match &other.confine {
                 Some(c) => c.iter().collect(),
                 None => other
                     .bounds
@@ -3992,26 +4244,25 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                     .map(|(_, b)| b)
                     .collect(),
             };
-            let off_patch = |cell: &Cell<T>| {
+            let off_patch = |cell: &Cell<T::Value>| {
                 confining
                     .iter()
                     .map(|b| b.low(cell))
                     .reduce(|m, g| m.max(g))
             };
-            let off_patch_in_sheet = |rect: Rect<T>| {
+            let off_patch_in_sheet = |rect: Rect<T::Value>| {
                 if !same_sheet(other, reach) {
                     return None;
                 }
                 confining
                     .iter()
                     .map(|b| b.low_in_sheet(rect))
-                    .collect::<Option<Vec<T>>>()?
+                    .collect::<Option<Vec<T::Value>>>()?
                     .into_iter()
                     .reduce(|m, g| m.max(g))
             };
             let clear = metered(
-                body,
-                None,
+                &|| None,
                 reach,
                 &other.surface,
                 clipped((olo, ohi)),
@@ -4130,16 +4381,17 @@ fn either<'a, T: Real>(a: Cleared<'a, T>, b: Cleared<'a, T>) -> Cleared<'a, T> {
 /// sheet, its slack wider than the band, would spend the whole budget.
 /// The second path runs only where the first does not certify. `extra`
 /// and `extra_in_sheet` are further clearing reads (a lower bound that,
-/// positive, says the cell holds no point to meter).
+/// positive, says the cell holds no point to meter), and `image` the
+/// face's own in the reach's sheet ([`sheet_clip`]), `None` where it has
+/// none.
 ///
 /// Either path clears the face alone, so the clearance is left open by a
 /// cap where either was: one at its floor says nothing of the other.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
 #[allow(clippy::too_many_arguments)]
-fn metered<'a, T: geom_brep::ScalarLanes + Bounds>(
-    body: &Body<T>,
-    face: Option<FaceKey>,
+fn metered<'a, T: Decide<Value = T> + Bounds>(
+    image: &dyn Fn() -> Option<Rect<T>>,
     reach: &'a Stretch<T>,
     surface: &'a Surface<T>,
     bounds: Corners,
@@ -4147,7 +4399,7 @@ fn metered<'a, T: geom_brep::ScalarLanes + Bounds>(
     extra_in_sheet: &'a dyn Fn(Rect<T>) -> Option<T>,
     band: Band,
 ) -> Cleared<'a, T> {
-    let sheet = || face_bound_in_sheet(body, face, reach, surface, bounds, extra_in_sheet, band);
+    let sheet = || face_bound_in_sheet(image, reach, surface, bounds, extra_in_sheet, band);
     let space = || face_bound(reach, surface, bounds, extra, band);
     let certified = |m: &Cleared<T>| sure(METERED, m.bound, band);
     let coaxial = reach
@@ -5301,6 +5553,7 @@ mod tests {
         let pieces = super::Allowed::fixed(super::EDGE_PIECES);
         assert_eq!(
             super::curve_in_core(
+                super::Cell::new,
                 1.0,
                 &|t| circle.eval(t),
                 (0.0, tau),
@@ -5313,6 +5566,7 @@ mod tests {
             "a circle a hair out of the core at its seam is not certified"
         );
         let deep = super::curve_in_core(
+            super::Cell::new,
             1.0,
             &|t| circle.eval(t),
             (0.0, tau),
@@ -5552,6 +5806,7 @@ mod tests {
         }];
         let read = |x: f64, length: f64, size: usize| {
             super::curve_in_core(
+                super::Cell::new,
                 1.0,
                 &|t| Point3::new(x, t, 0.0),
                 (0.0, length),
@@ -5602,7 +5857,15 @@ mod tests {
                 ),
             };
             let bounds = ([x, -half, -half], [x, half, half]);
-            super::inside_bound(&core, &face, bounds, allowed(size), band()).map_err(left_open)
+            super::inside_bound(
+                super::Cell::new,
+                &core,
+                &face,
+                bounds,
+                allowed(size),
+                band(),
+            )
+            .map_err(left_open)
         };
         let off = 1.0 + 1.5 * e;
         assert_eq!(stop(1.0 + 10.0 * e, 0.5, 256), Err(Some(256)), "the cap");

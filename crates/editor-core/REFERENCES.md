@@ -148,7 +148,8 @@ tool, one deletion would break up to twenty fillets.
   new list. It refuses a member that is not live, a cycle, and a family
   written as one member. A loft's sections may be re-pointed by it, but
   are added, dropped and reordered by `SetLoftSections`, since each
-  after the first carries a station.
+  after the first carries a station. The same edit writes the loft's
+  match, since each strut of one ends once on every section.
 - **What follows the list's order says so.** The order is the author's
   statement. It decides which description a glue keeps (the first
   listed; a subtract keeps `from`'s) and which member a refused fold
@@ -267,8 +268,10 @@ could; and `crates/profile` has no word for an authored step.
   only the direction, so a segment keeps its number or is reflected (`s
   ↦ n − 1 − s`).
 - **A canonical segment is a position, not a name**, and the same anchor
-  pairs each with the piece whose name it has. A loft pairs position `k`
-  of every section into one wall, named by the pieces it joined.
+  pairs each with the piece whose name it has. A loft's match says which
+  point of each section a strut joins; `in_order` takes vertex `k` of
+  every section, which is a position. A wall is named by the pieces it
+  lies on.
 - **The anchor is checked** against canonicalization's own record of the
   reversal. A disagreement is the evaluation contradicting itself, and
   asserts. A record that is absent or misshapen refuses.
