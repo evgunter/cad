@@ -102,7 +102,7 @@ band.
 With 1 to 3 lifted, 20 crossing poses build under union, intersect and
 subtract at 1e-9, the six reported ones among them. Eleven intersections
 agree with a sampled volume to within its spread (at most 3e-4 of the
-volume). `two_crossing_lofts_build.rs` pins eight poses against closed forms
+volume). `two_crossing_lofts_build.rs` pins seven poses against closed forms
 and quadratures.
 
 Two walls that share a side or a corner **and** cross elsewhere still refuse
