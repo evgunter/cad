@@ -378,3 +378,24 @@ fn a_short_boundary_edge() {
         }
     }
 }
+
+/// **A corner on record is not a clear pair where its height is in the
+/// gap**: a vertex over the inside of the cube's top, its contact with the
+/// top recorded. Red where a recorded corner reads clear.
+#[test]
+fn a_recorded_corner_in_the_gap_is_still_undecided() {
+    let prism = prism_z::<f64>(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)], 0.0, 1.0, Tol::witness());
+    let geo = snapshot(&prism.body);
+    let top = geo.faces.iter().find(|f| f.key == prism.top_face).unwrap();
+    let mut declared = Declared::index(&geo, &Default::default());
+    let v = VertexKey::default();
+    declared.vf.insert((v, top.key));
+    let at = Point3::new(0.5, 0.5, 1.0 + 5.0 * EPS);
+    let mut errors = Vec::new();
+    let (read, log) = k_stats::detached(|| {
+        pair_vertex_face(&prism.body, &geo, &declared, band(), (v, at), top, &mut errors)
+    });
+    assert!(errors.is_empty(), "the premise, on record: {errors:?}");
+    assert_eq!(read, CandidateRead::Unread);
+    assert_eq!(log.recorded().escalations.len(), 1);
+}
