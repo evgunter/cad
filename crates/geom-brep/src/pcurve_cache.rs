@@ -11749,6 +11749,7 @@ fn run_iso_arc_checks<T: Decide>(
     surface: &Surface<T>,
     band: Band,
 ) -> Result<PcurveVerdict<T>, PcurveCertifyError> {
+    println!("CERT {} span {t0:?}..{t1:?} line {line:?} carrier {carrier:?} pole {:?}", geom_core::k_stats::TRACE.load(std::sync::atomic::Ordering::SeqCst), surface.spline_chart().map(|c| (c.control()[0], c.control()[c.control().len() - 1])));
     // ---- Check 1: the certified lane. ----
     // The iso lane is the SPLINE chart's — an approximating surface's
     // fit is one, on the same `(u, v)`, so it enters here rather than
