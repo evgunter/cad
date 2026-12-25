@@ -523,7 +523,7 @@ fn a_match_offered_between_two_of_three_sections_builds() {
 /// has its value's own bracket and no derivative.
 #[test]
 fn a_turns_vertex_moves_with_the_corner_it_comes_from() {
-    use geom_core::{Decide, Dual64, Real};
+    use geom_core::{Decide, Dual64};
     let c = 0.83;
     let h = 1.0 / (2.0 - c);
     fn case<T: topo::AtRestPolicy + Decide>(c: T, what: &str) -> Vec<Vec<geom_core::Point3<T>>> {
