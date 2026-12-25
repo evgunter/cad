@@ -79,28 +79,10 @@ bodies), the faces besides the torus's whose side is not read:
 spindle sheets are read as encoding none. The 94 are not sorted yet into
 lunes and caps.
 
-## Check 7's rule for a negative volume is pinned by no row found
+## Moved to rows of their own
 
-Check 7 refuses a volume that is definitely negative even where the rays read
-the body upright (`plus_v_errors`, `crates/topo/src/validate.rs`). It is there
-for a face wound against its sense whose side check 6 does not read. With that
-refusal taken out, `topo`'s fast set was green (6657 rows at `dc72b7e179a`),
-and so are the rows that expect `NegativeVolume` of a lone torus face with its
-bit turned and of a donut inside out
-(`crates/sweep/tests/a_torus_is_claimed_once.rs`): the rays refuse both.
-
-Twelve bodies with their curved faces wound against their senses were tried
-for one that the rule alone refuses, and none was. A cylinder or a cone face
-whose side is not read is what is left to try.
-
-## A torus face too thin to have a side is left out of the count
-
-`torus_region_cover` leaves out a face whose area lies within a mean width's band
-of a whole number of tori. It claims next to nothing, or all but a sliver of the
-torus, and its area does not say which. Beside two faces that read, the first is
-a sound body's sliver, and the second an overlap that nothing reports. Refusing
-the one would refuse the other. No body of the second kind is known. The sliver's
-bit is then read by nothing but its edges (check 4).
+- `check-7s-negative-volume-at-the-walk-is-pinned-by-no-row`
+- `a-torus-face-too-thin-to-have-a-side-has-its-bit-held-by-its-edges-alone`
 
 ## What reads them now (2026-12-25)
 
@@ -127,9 +109,9 @@ two circles that each pass one pole, is two regions under the wrong bit.
 
 Left as it is:
 
-- **One loop alone that passes both poles, one of them more than once**,
-  refuses as unread where the seam region does not read it
-  (`CurvedSideWhy::BothPoles`). A ball less a cap at each pole, the two joined
+- **One loop alone that passes both poles and is not shown to pass each once**
+  (one of them twice, or a corner in a pole's band) refuses as unread where the
+  seam region does not read it (`CurvedSideWhy::BothPoles`). A ball less a cap at each pole, the two joined
   by a meridian, is one, and its region reads it. The sectors of the face at a
   pole would tell the side, but a loop that touches itself there can have one
   sector in another.
