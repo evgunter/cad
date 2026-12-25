@@ -2907,6 +2907,9 @@ failure-output = "immediate-final"
 #    2.5 s  topo torus_region::leg_over_edge_rows::a_station_beside_a_spiric_arc_off_its_torus_reads_no_wrong_side
 #    2.1 s  topo torus_region::leg_over_edge_rows::a_villarceau_strip_off_its_torus_reads_no_wrong_side
 #    0.69 s  topo torus_region::leg_over_edge_rows::a_leg_by_an_edges_end_reads_no_wrong_side
+#    2.7  s  topo torus_region::off_leg_rows::faces_cut_by_a_plane_read_no_wrong_side
+#    0.39 s  topo torus_region::off_leg_rows::an_edge_ending_tangent_to_a_legs_mirror_sets_no_path_aside
+#    0.27 s  topo torus_region::off_leg_rows::an_edge_ending_tangent_to_the_leg_still_counts
 #    0.73 s  geom-brep curve_pair::stand_rows::a_meetings_reach_holds_the_edges_own_crossing
 # Rows of the modules above that stood at the bar before them (hosted,
 # alone, scaled to the median runner):
@@ -4228,6 +4231,7 @@ not (
   (binary_id(topo) & test(=torus_region::leg_over_edge_rows::a_leg_by_an_edges_end_reads_no_wrong_side)) |
   (binary_id(topo) & test(=torus_region::leg_over_edge_rows::a_station_beside_a_spiric_arc_off_its_torus_reads_no_wrong_side)) |
   (binary_id(topo) & test(=torus_region::leg_over_edge_rows::a_villarceau_strip_off_its_torus_reads_no_wrong_side)) |
+  (binary_id(topo) & (test(=torus_region::off_leg_rows::faces_cut_by_a_plane_read_no_wrong_side) | test(=torus_region::off_leg_rows::an_edge_ending_tangent_to_a_legs_mirror_sets_no_path_aside) | test(=torus_region::off_leg_rows::an_edge_ending_tangent_to_the_leg_still_counts))) |
   (binary_id(topo) & test(=torus_region::tests::a_patch_bounded_by_spline_edges_reads_its_side)) |
   (binary_id(topo) & (test(=spline_region::rows::a_face_across_a_closed_charts_seam_reads_its_region_and_its_hole) | test(=spline_region::rows::the_ring_door_moves_a_spline_faces_rings_into_its_outer_loops_region) | test(=spline_region::rows::a_placeholder_at_each_joint_across_a_closed_charts_seam_reads_as_the_bare_face))) |
   (binary_id(topo) & test(=torus_region::tests::a_spline_patch_reaching_a_crest_reads_no_wrong_side)) |
