@@ -1405,6 +1405,54 @@ fn an_undecided_witness_refuses_no_run_that_another_finds() {
     });
 }
 
+/// **A member's pair can leave the ring where the box's holds both its
+/// points** ([`super::Found::answers_for`]): a line that ends on a flat ellipse
+/// and leans on it by 2.4e-3, slid across by a twelfth of the zero. The box's own
+/// pair is a gap of less than that from the meeting at the end, and the members
+/// of its lower part refuse. Red where a box's pair is not charged for how far a
+/// member's can lie.
+#[test]
+fn a_box_is_open_where_its_own_pair_is_in_the_ring_and_a_members_is_not() {
+    fn read<T: StoresFoot>(p: T, flip: bool) -> (Option<usize>, usize) {
+        let k = T::from_f64;
+        let (major, minor) = (
+            0.048964186422999406,
+            0.048964186422999406 * 0.003033330841413024,
+        );
+        let (foot, turn, tilt) = (
+            1.9886839961525633_f64,
+            -0.0024354207688456427_f64,
+            0.0006925895101925965_f64,
+        );
+        let round = ellipse(major, minor);
+        let (tx, ty) = (-0.9999990928986955, -0.0013469230810255629);
+        let ((s, c), (up, flat)) = (turn.sin_cos(), tilt.sin_cos());
+        let lean = Vec3::new((tx * c - ty * s) * flat, (tx * s + ty * c) * flat, up);
+        let at = Point3::new(k(major * foot.cos()), k(minor * foot.sin()) + p, k(0.0));
+        let own = Curve3::line(
+            at,
+            UnitVec3::squared(Vec3::new(k(lean.x), k(lean.y), k(lean.z))),
+        );
+        let round = Span::new(&round, (k(1.0946250749269288), k(3.0485954451665656)));
+        let own = Span::new(&own, (k(-6.47658845371482e-10), k(0.0388670688213117)));
+        let bracket = Bracket::open();
+        let met = if flip {
+            meet(&own, &round, band())
+        } else {
+            meet(&round, &own, band())
+        };
+        let met = met.ok().map(|m| m.points.len());
+        (met, bracket.finish().escalations.len())
+    }
+    let half = 0.08 * Z;
+    for flip in [false, true] {
+        assert_eq!(read(-half, flip).0, None, "the lower members refuse");
+        assert_eq!(read(half, flip).0, Some(1), "the upper ones answer");
+        let (met, open) = over_a_box(0.0, half, |p| read(p, flip));
+        assert!(met.is_none() || open > 0, "flip {flip}: {met:?} in silence");
+    }
+}
+
 /// **Which scalars hold one member** ([`super::one_member`]).
 #[test]
 fn a_box_is_not_one_member_at_any_scalar_that_holds_one() {
