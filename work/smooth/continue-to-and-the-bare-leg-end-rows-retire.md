@@ -7,7 +7,7 @@ opened: 2026-11-22
 priority: P1
 cost: H
 parent: tangent-arc-to-needs-an-explicit-tangent-where-line-takes-the-directed-point
-blocked_on: [a-tangent-tip-is-its-own-state-and-line-to-is-checked-from-it, tangent-arc-to-retires-into-arc-to-end]
+blocked_on: [a-tangent-tip-is-its-own-state-and-line-to-is-checked-from-it]
 ---
 
 
