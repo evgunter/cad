@@ -20,7 +20,7 @@ fn band() -> Band {
 }
 
 /// The side of `other` that `faces` of `body` lie on; `None` undecided.
-fn side<T: crate::props::AtRestPolicy + geom_core::Decide>(
+fn side<T: crate::props::AtRestPolicy + geom_core::Decide + geom_core::Bounds>(
     body: &Body<T>,
     faces: &[FaceKey],
     other: &Body<T>,
@@ -35,7 +35,7 @@ fn side<T: crate::props::AtRestPolicy + geom_core::Decide>(
 
 /// A unit brick, and a small one whose left face stands at `x`, by the
 /// first's side `x = 1` or off it.
-fn beside<T: crate::props::AtRestPolicy + geom_core::Decide>(
+fn beside<T: crate::props::AtRestPolicy + geom_core::Decide + geom_core::Bounds>(
     x: T,
     whole: bool,
     other: &Body<T>,
@@ -102,7 +102,7 @@ const SQUARE: [(f64, f64); 4] = [(0.0, 0.0), (3.0, 0.0), (3.0, 3.0), (0.0, 3.0)]
 /// about `(x, 1.6)` marked off its top, read by the top less the disc
 /// against the prism `[0, 3]² × [-1, 1]`, on whose walls the top's outer
 /// loop lies.
-fn section<T: crate::props::AtRestPolicy + geom_core::Decide>(
+fn section<T: crate::props::AtRestPolicy + geom_core::Decide + geom_core::Bounds>(
     x: T,
     other: &Body<T>,
 ) -> Option<SideCode> {
