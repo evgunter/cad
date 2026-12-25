@@ -824,3 +824,33 @@ header what it cannot see.
   (a floor), `FLOOR_READS` (a cap), and two of the three counts of `min_norm.rs`
   (construction: a direction; the third is never spent). `PIECE_BUDGET` is a cap in `curve_pair/span.rs`
   too: spent there, it widens the stretch that a refusal leaves undecided.
+
+## Unit 7 (built 2026-12-24)
+
+An evaluation reports the least work factor at which every answer it holds
+would have been given: `Evaluation::work_need`, `Stand::need` for one node,
+and `needed_work_factor()` in Python.
+
+- **The need goes back beside the answer** (`geom_core::WorkNeed`), as the
+  allowance came down: `Allowed::need` at the question, `StagedMove` and
+  `Shelled` through `topo`, `VerbOut` through the verbs, and `NodeValue` at
+  the node. A question that takes the factor later states its need where it
+  answers and joins it (`WorkNeed::and`) to what its door already returns.
+- **A node's need is its own operation's**, and none of what it reads. An
+  instance's is what its part's whole run needed, since the instance holds
+  that run's findings as well as its product. So it says too much for a node
+  that no finding was read off, and never too little. What a cap refused in the
+  part is still silent at the instance:
+  `work/scalar/a-parts-findings-fall-silent-where-a-cap-refused-what-they-are-read-off.md`.
+- **It is of answers alone**: a refused node adds nothing.
+- For the offset fit it is a function of the input: no round reads the
+  allowance, and no grid loses samples, so the last grid is the largest.
+- **One factor below the need the question is refused, but not always as a
+  reached cap**: where the last round before it was idle the refusal is the
+  kernel's limit, with the cap as its payload (unit 1's `IdleAtWall`).
+- **A quick shell that needs 2**, for later rows: a loft with one bowed wall,
+  cut down to a block whose other walls are planes, so no two fitted walls
+  meet. It is refused at 1 in 2 s and builds at 2 in 8 s, optimized.
+
+For unit 8: if a cap is shared, a question's spend no longer says the least
+factor that answers it by itself. The need is then the pool's to state.

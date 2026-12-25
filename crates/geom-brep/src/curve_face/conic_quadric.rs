@@ -398,7 +398,7 @@ pub(super) fn conic_quadric_method<T: Decide>(
             ConicQuadricRead::FirstRootSlack,
             band,
         ) {
-            Ok(found) => Walked::found(match found {
+            Ok(found) => Walked::closed(match found {
                 Roots::Certified(found) => found.roots().to_vec(),
                 Roots::Miss | Roots::On(_) => Vec::new(),
             }),
@@ -654,7 +654,7 @@ pub(super) fn through_the_apex<T: Decide>(
             apex,
             band,
         ) {
-            Ok(found) => Walked::found(match found {
+            Ok(found) => Walked::closed(match found {
                 Roots::Certified(found) => found.roots().to_vec(),
                 Roots::Miss | Roots::On(_) => Vec::new(),
             }),

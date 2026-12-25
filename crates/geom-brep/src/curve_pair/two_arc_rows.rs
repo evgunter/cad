@@ -13,7 +13,10 @@ use geom_core::{
 };
 use test_utils::fuzz;
 
-use super::{EdgePairPose, Hit, MeetFault, MeetRefusal, Meetings, Span, SpanEnd, SpanRead, meet};
+use super::{
+    EdgePairPose, Hit, MeetFault, MeetRefusal, Meetings, PairWindowRead, Span, SpanEnd, SpanRead,
+    meet,
+};
 
 fn band() -> Band {
     Band::new(1e-9, 1e-8).unwrap()
@@ -564,4 +567,48 @@ fn a_length_on_an_ellipse_is_bounded_all_along_it() {
             assert_ne!(run, Some(!past), "{length} long at {at}: {met:?}");
         }
     }
+}
+
+/// **Two arcs that cross each other's plane leave nothing open.** Half a
+/// meridian of a unit ball runs into the ball's rim at its end. Each circle
+/// reaches a metre to either side of the other's plane, two decided ends, so
+/// "is it all on one side" is answered, and with no. Red where the two ends
+/// are recorded as a straddle of the band. Over an enclosure, red too where
+/// the window about the crossing keeps the readings that a halved piece
+/// settled, or says that it does not hold.
+#[test]
+fn arcs_across_each_others_plane_leave_nothing_open() {
+    fn hold<T: StoresFoot>(lane: &str) {
+        let k = T::from_f64;
+        let v = |x: f64, y: f64, z: f64| Vec3::new(k(x), k(y), k(z));
+        let unit = || Size::fixture(k(1.0));
+        let at = Point3::new(k(0.0), k(0.0), k(0.0));
+        let rim = Curve3::circle(at, v(0.0, 0.0, 1.0), unit(), v(1.0, 0.0, 0.0));
+        let meridian = Curve3::circle(at, v(0.0, -1.0, 0.0), unit(), v(1.0, 0.0, 0.0));
+        let whole = Span::new(&rim, (k(0.0), k(TAU)));
+        let quarter = Span::new(&meridian, (k(0.0), k(PI / 2.0)));
+        for (what, a, b) in [
+            ("rim first", &whole, &quarter),
+            ("rim last", &quarter, &whole),
+        ] {
+            let bracket = geom_core::k_stats::Bracket::open();
+            let met = meet(a, b, band()).unwrap_or_else(|e| panic!("{what}, {lane}: {e:?}"));
+            let record = bracket.finish();
+            let open = record.escalations;
+            let held: Vec<_> = (record.verdicts.iter())
+                .filter(|v| v.predicate == PairWindowRead::HoldsOnly.erased())
+                .map(|v| v.sign)
+                .collect();
+            assert!(!held.is_empty(), "{what}, {lane}: the window is asked");
+            assert!(
+                held.iter().all(|&sign| sign == Sign::Positive),
+                "{what}, {lane}: it holds nothing but the found end: {held:?}"
+            );
+            assert!(met.shared.is_none(), "{what}, {lane}: no run");
+            assert!(!met.points.is_empty(), "{what}, {lane}: they meet");
+            assert!(open.is_empty(), "{what}, {lane}: {open:?}");
+        }
+    }
+    hold::<f64>("f64");
+    hold::<Interval>("Interval");
 }
