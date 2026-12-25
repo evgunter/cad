@@ -2,8 +2,10 @@
 id: main-red-a-barrel-bossed-at-its-rim-refuses-its-spline-join
 kind: issue
 title: Main red (slow set): a barrel bossed at its rim refuses to shave back, at the join of a spline edge
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-25
+pr: 11095
 priority: P1
 ---
 
@@ -24,3 +26,11 @@ subtraction that takes it off again that refuses. Not bisected.
 `work/splice/joining-a-spline-carrier-is-unbuilt.md` holds the refusal; no
 row holds this test. To find out: which merge made the join meet a spline
 edge here, and whether the row should be pinned at the refusal.
+
+## Closed (PR 11095, 2026-12-25)
+
+PR 10717 made it. Since then a section's chord on a spline wall stores its
+section's whole curve, so it no longer ends at the vertex, reads no crease
+there, and was kept beside the cap's line, whose far end no spline read. The
+join keeps the line now (`edge_join::kept_edge`). The row stays pinned at the
+barrel coming back, and holds it to its volume.

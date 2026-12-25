@@ -5534,9 +5534,9 @@ pub enum BooleanError {
     /// restates the kept edge over both edges' span on its own carrier
     /// (`edge_join::joined_spec` says where the far parameter comes
     /// from). Every rung missed: the killed edge is on another carrier,
-    /// and this one has no period, or no parameter inverse there (a
-    /// spline), so the join refuses rather than leave the vertex
-    /// standing
+    /// and this one has no period, or reads no parameter at that edge's
+    /// far end (a spline that ends before it), so the join refuses rather
+    /// than leave the vertex standing
     /// (`work/splice/a-spline-join-beside-another-carrier-has-no-far-parameter`).
     ///
     /// A limit: a join on the carrier not built (row 2).
@@ -5546,7 +5546,7 @@ pub enum BooleanError {
         /// Its carrier's kind.
         carrier: geom::CurveKind,
         /// Whether the join closes (it wants a period) or runs on (it
-        /// wants a parameter inverse).
+        /// wants the far end's parameter).
         closed: bool,
     },
     /// **A record the op carries, or found, could not be placed on the
