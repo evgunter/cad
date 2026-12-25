@@ -105,7 +105,12 @@ The top at `z = 2` is left in `[5,6]×[0,2]`, held by `p` and `b`, and
 lies across `x = 6` from the second piece and borders the first along `y = 2`. So
 the second piece should cite `p`'s wall `x = 6` as well.
 
-Some subtracts miss a wall the same way, where the tool rests on the top and
-overhangs a notch; no shape of theirs is written down here yet.
+**A subtract whose tool rests on the top and overhangs a notch.** `D(p, U(b, c))`:
+- `p` = `[0,5]×[0,6]×[0,2]` with the notch `[1,4]×[4,6]` open;
+- `b` = `[1,9]×[4,5]×[2,4]` and `c` = `[2,5]×[1,4]×[1,3]`.
 
-Both shapes are to be pinned with the two above.
+The piece of the top at `z = 2` that holds the origin should cite `c`'s walls
+`x = 2` and `y = 1` and `p`'s `x = 1` and `y = 4`. It misses `x = 1`, along which
+`b`'s bottom is lost over the notch.
+
+The three shapes are to be pinned with the two above.

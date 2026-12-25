@@ -131,7 +131,7 @@ geom_core::decisions! {
 impl super::refusal_routes::OneQuestion for crate::rim_wedge::TouchExtentRead {
     fn question(self) -> BooleanDecision {
         match self {
-            Self::InExtent => BooleanDecision::JunctionEndOnRim,
+            Self::AtStop | Self::InExtent => BooleanDecision::JunctionEndOnRim,
         }
     }
 }
@@ -2848,14 +2848,18 @@ fn touch_inside<T: Decide + Bounds + crate::props::AtRestPolicy>(
     };
     let span = geom_brep::curve_pair::Span::new(curve.carrier(), (t0, t1));
     for stretch in stretches {
-        let ends = [holds(stretch, t0)?, holds(stretch, t1)?];
-        let mut held = (0..2).any(|i| on[i] && ends[i]);
-        for &(t, _) in &touches {
-            held |= holds(stretch, t)?;
+        // Asked only where an end or a meeting can account for the stretch:
+        // a stretch may stop at the very end it is asked about, whose order
+        // no enclosure tells.
+        let mut held = false;
+        if account {
+            let ends = [holds(stretch, t0)?, holds(stretch, t1)?];
+            held = (0..2).any(|i| on[i] && ends[i]);
+            for &(t, _) in &touches {
+                held |= holds(stretch, t)?;
+            }
         }
-        if !(held && account)
-            && !super::face_reading::window_off_face(y, face, surface, &span, stretch, band)?
-        {
+        if !held && !super::face_reading::window_off_face(y, face, surface, &span, stretch, band)? {
             return Err(frontier());
         }
     }
@@ -3404,9 +3408,7 @@ fn junction_end_held<T: Decide>(
     match geom_core::k_stats::decide(JunctionRead::OnRim, Margin::of(off), band)
         .map_err(JunctionEndUnsettled::asked)?
     {
-        Sign::Zero => touch
-            .holds(rim, p, band)
-            .map_err(JunctionEndUnsettled::asked),
+        Sign::Zero => touch.holds(p, band).map_err(JunctionEndUnsettled::asked),
         Sign::Positive | Sign::Negative => Ok(crate::rim_wedge::OnTouch::Off),
     }
 }
@@ -3910,39 +3912,37 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
             // coincident pair reach the one-sided cover rung whatever
             // its pose reads of the stored carriers.
             let on_carrier = on_declared_shared_carrier(x, x_is, edge, face, declared);
+            // The covered arc's one crossing reading, which both rungs below
+            // read.
+            let crossed = (covered && !on_carrier).then(|| {
+                let span = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params());
+                geom_brep::curve_face::cross(&span, &surface, band)
+            });
             // **A covered arc lying on a carrier its parents are all
             // decided distinct from is an ON event first**, the
             // uncovered `(Zero, Zero)` arm's `LiesOn` lane: a seam's
             // rim lies on the partner's carrier, and the cover must not
             // pre-empt the lane that places it: the cover's zero
             // posture below reads ends and an interior, not the arc
-            // lying on the carrier.
-            if covered && !on_carrier {
-                let (t0, t1) = curve.params();
-                if let Ok(SpanVerdict::LiesOn) = wall_crossing(
-                    y,
+            // lying on the carrier. The pose alone says it lies there, and
+            // the face's trim is not asked.
+            if let Some(Ok(geom_brep::curve_face::Crossings {
+                pose: geom_brep::curve_face::Pose::Lies(_),
+                ..
+            })) = &crossed
+                && parents_distinct_from(x, edge, y, face, band)
+            {
+                let arc = ArcOnCarrier {
+                    x,
+                    x_is,
+                    edge_key,
+                    ends: ends_of_a_lying_curve([(u, pu), (v, pv)]),
                     face,
-                    x_is.other(),
-                    &surface,
-                    curve.carrier(),
-                    t0,
-                    t1,
+                    side: VertexFaceRead::Covered,
                     band,
-                    &escalate,
-                ) && parents_distinct_from(x, edge, y, face, band)
-                {
-                    let arc = ArcOnCarrier {
-                        x,
-                        x_is,
-                        edge_key,
-                        ends: ends_of_a_lying_curve([(u, pu), (v, pv)]),
-                        face,
-                        side: VertexFaceRead::Covered,
-                        band,
-                        tol,
-                    };
-                    return lying_on(&arc, y, contacts)?.ok_or_else(frontier);
-                }
+                    tol,
+                };
+                return lying_on(&arc, y, contacts)?.ok_or_else(frontier);
             }
             // **The covered arc's posture, read off its crossing
             // reading** ([`covered_posture`]): clear is no event; the
@@ -3965,10 +3965,6 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
             // typed. So a near miss never builds a different body; where
             // nothing settles it, it refuses where a miss would build
             // (`work/germ/a-covered-near-miss-no-vertex-splits-refuses-where-a-miss-builds.md`).
-            let crossed = (covered && !on_carrier).then(|| {
-                let span = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params());
-                geom_brep::curve_face::cross(&span, &surface, band)
-            });
             let clearance = if on_carrier {
                 Some(Ok(Sign::Zero))
             } else if let Some(answer) = &crossed {
@@ -11832,7 +11828,6 @@ mod junction_end_rows {
                 frame: geom::Frame::new(rim.center(), Vec3::unit_z(), Vec3::unit_x()),
                 radius: geom::Radius::fixture(T::one(), geom_core::Tol::witness()),
             };
-            let turn = geom::conic_period::<T>().length();
             let pair = (wall, wall);
             let mut declared = super::super::GluedPairs::<T>::default();
             declared.verified.junction.insert(
@@ -11840,7 +11835,11 @@ mod junction_end_rows {
                 super::super::JunctionCert {
                     kinds: (geom::SurfaceKind::Cylinder, geom::SurfaceKind::Sphere),
                     rim: Some(rim),
-                    touch: crate::rim_wedge::Touch::of(vec![(T::zero(), turn, Sign::Positive)]),
+                    touch: crate::rim_wedge::Touch::of(
+                        rim,
+                        crate::rim_wedge::Stretch::Whole,
+                        Sign::Positive,
+                    ),
                 },
             );
             let log = geom_core::k_stats::Bracket::open();
@@ -12200,7 +12199,7 @@ mod junction_end_rows {
         use crate::rim_wedge::OnTouch;
         let b = band();
         let r = rim(Point3::new(0.0, 0.0, 2.0), 1.0);
-        let all = crate::rim_wedge::Touch::of(vec![(0.0, core::f64::consts::TAU, Sign::Positive)]);
+        let all = crate::rim_wedge::Touch::of(r, crate::rim_wedge::Stretch::Whole, Sign::Positive);
         assert_eq!(
             junction_end_held(r, &all, Point3::new(1.0, 0.0, 2.0), b),
             Ok(OnTouch::Inside {
@@ -12230,12 +12229,12 @@ mod junction_end_rows {
     /// no side.
     #[test]
     fn an_end_is_read_only_on_the_glued_stretch() {
-        use crate::rim_wedge::{OnTouch, Touch};
+        use crate::rim_wedge::{OnTouch, Stretch, Touch};
         use core::f64::consts::{FRAC_PI_2, PI};
         let b = band();
         let r = rim(Point3::new(0.0, 0.0, 0.0), 1.0);
         let at = |phi: f64| Point3::new(phi.cos(), phi.sin(), 0.0);
-        let quarter = Touch::of(vec![(0.0, FRAC_PI_2, Sign::Negative)]);
+        let quarter = Touch::between(r, &[(0.0, FRAC_PI_2, Sign::Negative)]);
         let read = |t: &Touch<f64>, phi| junction_end_held(r, t, at(phi), b);
         let on = |stops| {
             Ok(OnTouch::Inside {
@@ -12248,25 +12247,31 @@ mod junction_end_rows {
         assert_eq!(read(&quarter, FRAC_PI_2), on(true), "where it stops");
         assert_eq!(read(&quarter, 2.0), Ok(OnTouch::Off), "past it");
         assert_eq!(read(&quarter, -0.5), Ok(OnTouch::Off), "before it");
-        let two = Touch::of(vec![
-            (0.0, FRAC_PI_2, Sign::Negative),
-            (FRAC_PI_2, PI, Sign::Negative),
-        ]);
+        let two = Touch::between(
+            r,
+            &[
+                (0.0, FRAC_PI_2, Sign::Negative),
+                (FRAC_PI_2, PI, Sign::Negative),
+            ],
+        );
         assert_eq!(
             read(&two, FRAC_PI_2),
             on(false),
             "handed on to the next stretch"
         );
-        let opposed = Touch::of(vec![
-            (0.0, FRAC_PI_2, Sign::Negative),
-            (FRAC_PI_2, PI, Sign::Positive),
-        ]);
+        let opposed = Touch::between(
+            r,
+            &[
+                (0.0, FRAC_PI_2, Sign::Negative),
+                (FRAC_PI_2, PI, Sign::Positive),
+            ],
+        );
         assert_eq!(
             read(&opposed, FRAC_PI_2),
             Ok(OnTouch::Opposed),
             "two stretches ridden opposite ways"
         );
-        let point = Touch::of(vec![(1.0, 1.0, Sign::Negative)]);
+        let point = Touch::of(r, Stretch::Point(at(1.0)), Sign::Negative);
         assert_eq!(read(&point, 1.0), on(true), "a touch at a point");
         assert_eq!(read(&point, 1.5), Ok(OnTouch::Off), "beside it");
     }

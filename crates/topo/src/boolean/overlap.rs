@@ -21,8 +21,10 @@
 //! it lies in the other's. Outside every window, a piece lying along the
 //! other face's boundary is a witness where the two faces lie on one
 //! side of it, read as the boolean's fate cuts read a direction against
-//! a corner (`fate::corner_holds`). A piece a window reaches may hold a
-//! cut no reading placed, so only strictly inside is a witness there.
+//! a corner (`fate::corner_holds`), or, where its middle is within the
+//! arc of a touch, by the touch ([`crate::touch_arc`]). A piece a window
+//! reaches may hold a cut no reading placed, so only strictly inside is a
+//! witness there.
 //!
 //! With no witness the regions share no area. Whether they touch is read on
 //! the way: every meeting of one's boundary with the other's is a point of
@@ -49,9 +51,8 @@
 
 use std::sync::Arc;
 
-use geom_brep::curve_face::BoundaryRefusal;
-use geom_brep::curve_pair::MeetKind;
-use geom_brep::curve_pair::Span;
+use geom_brep::curve_face::{BoundaryRefusal, Located};
+use geom_brep::curve_pair::{MeetKind, Span};
 use geom_core::ladder::{Evidence, climb_any};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
@@ -60,8 +61,10 @@ use super::fate::{corner_holds, departure};
 use crate::body::Body;
 use crate::contain::{CurvedPlacement, FaceContainment, placement_on_carrier};
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
+use crate::face_boundary::FaceBoundary;
 use crate::face_normal::NormalAtError;
 use crate::star::corner::{Holds, Leaving};
+use crate::touch_arc::{self, Facing, TouchUnsaid};
 
 geom_core::decisions! {
     /// How two faces on one carrier overlap.
@@ -151,6 +154,11 @@ pub enum OverlapUnread {
     /// Two corner bounds leave along one ray with no bend to part them.
     /// A limit.
     AlongOneRay,
+    /// A piece's middle may lie within the arc of a touch, and no touch is
+    /// decided to hold it. In band: a narrower band may decide it.
+    TouchUndecided,
+    /// A touch out of the faces' own plane holds a piece's middle. A limit.
+    TouchOffPlane,
     /// A row says the face holds an accumulation face lying elsewhere. A
     /// limit.
     HeldElsewhere,
@@ -178,8 +186,10 @@ impl OverlapUnread {
             | Self::UncertifiedBound
             | Self::UnplacedParameter
             | Self::AlongOneRay
+            | Self::TouchOffPlane
             | Self::HeldElsewhere
             | Self::HeldCarrierUnread => Ok(Refusal::Limit),
+            Self::TouchUndecided => Ok(Refusal::InBand),
         }
     }
 
@@ -201,6 +211,10 @@ impl OverlapUnread {
             Self::UnplacedParameter => "a boundary edge whose carrier places no parameter",
             Self::TornBoundary => "a boundary record past a resolved face that does not resolve",
             Self::AlongOneRay => "two corner bounds leave along one ray with no bend to part them",
+            Self::TouchUndecided => {
+                "whether an edge touches the other face's boundary where the two run together"
+            }
+            Self::TouchOffPlane => "two edges that touch out of their faces' own plane",
             Self::HeldElsewhere => "a row says the face holds an accumulation face lying elsewhere",
             Self::HeldCarrierUnread => {
                 "an accumulation face a row says the face holds, on a carrier not read"
@@ -744,16 +758,32 @@ fn corners_meet<T: Decide>(
     Ok(false)
 }
 
+impl From<TouchUnsaid> for OverlapRefusal {
+    fn from(why: TouchUnsaid) -> Self {
+        Self::Unread(match why {
+            TouchUnsaid::Undecided => OverlapUnread::TouchUndecided,
+            TouchUnsaid::Unbuilt => OverlapUnread::TouchOffPlane,
+        })
+    }
+}
+
 /// **How the piece of `x`'s boundary half-edge `he` about `q` meets
-/// `y`**, where `q` is a point inside the piece that no cut of `y`'s
-/// boundary reaches: by where `q` lies in `y`, and, where it lies on
+/// `y`**, where `q` is a point inside the piece, at `t`, that no cut of
+/// `y`'s boundary reaches: by where `q` lies in `y`, and, where it lies on
 /// `y`'s boundary and both are faces, by whether the two are on one side
-/// of it. What is decided goes into `least` before a refusal does.
+/// of it. Inside an edge of `y`, that is read by the two edges' touch or by
+/// the corners at `q` ([`touch_arc::reads`]). `boundary` is `y`'s, and
+/// `located` how `he`'s edge was read against it. What is decided goes into
+/// `least` before a refusal does.
+///
+/// The two share a length of an edge only where the edges are one curve:
+/// within a touch's arc a point reads on both, and they meet at the touch.
 fn piece_meets<T: geom_brep::ScalarLanes>(
     x: CarrierRegion<'_, T>,
     he: HalfEdgeKey,
     y: CarrierRegion<'_, T>,
-    q: Point3<T>,
+    (boundary, located): (&FaceBoundary<'_, T>, &Located<T>),
+    (t, q): (T, Point3<T>),
     band: Band,
     least: &mut RegionMeets,
 ) -> Result<(), OverlapRefusal> {
@@ -764,26 +794,59 @@ fn piece_meets<T: geom_brep::ScalarLanes>(
     };
     let at = place(y, q, band)?;
     let mut raise = |to: RegionMeets| *least = to.max(*least);
+    let along = match at {
+        FaceContainment::OnEdge(e) => {
+            let i = (boundary.edges.iter().position(|b| b.key == e))
+                .ok_or(OverlapRefusal::Unread(OverlapUnread::TornBoundary))?;
+            Some((e, located.with_edge(i)))
+        }
+        _ => None,
+    };
     let Some((x, x_turned)) = x.sided() else {
-        raise(match at {
-            FaceContainment::Out => RegionMeets::Apart,
-            _ => RegionMeets::Edges,
+        raise(match (at, &along) {
+            (FaceContainment::Out, _) => RegionMeets::Apart,
+            (FaceContainment::In, _) => RegionMeets::Edges,
+            (_, Some((_, met))) if met.one_curve => RegionMeets::Edges,
+            _ => RegionMeets::Points,
         });
         return Ok(());
     };
-    raise(match at {
-        FaceContainment::Out => RegionMeets::Apart,
-        FaceContainment::OnVertex(_) => RegionMeets::Points,
-        FaceContainment::OnEdge(_) => RegionMeets::Edges,
-        FaceContainment::In => RegionMeets::Area,
+    raise(match (at, &along) {
+        (FaceContainment::Out, _) => RegionMeets::Apart,
+        (FaceContainment::In, _) => RegionMeets::Area,
+        (_, Some((_, met))) if met.one_curve => RegionMeets::Edges,
+        _ => RegionMeets::Points,
     });
-    let ys = corners_at(y, at, q)?;
-    if ys.is_empty() {
-        return Ok(());
-    }
-    let n = turned(normal_at(x, q, band)?, x_turned);
-    let mine = as_read(half_plane(x.0, he, q)?, x_turned);
-    if any_corner_meets(ys, |cy| corners_meet(mine, as_read(cy, y_turned), n, band))? {
+    let corners = || {
+        let ys = corners_at(y, at, q)?;
+        if ys.is_empty() {
+            return Ok(false);
+        }
+        let n = turned(normal_at(x, q, band)?, x_turned);
+        let mine = as_read(half_plane(x.0, he, q)?, x_turned);
+        any_corner_meets(ys, |cy| corners_meet(mine, as_read(cy, y_turned), n, band))
+    };
+    let share = match along {
+        None => corners()?,
+        Some((e, met)) => {
+            // Two edges on one curve touch over no arc: what an end left
+            // undecided beside their run leaves open is a meeting at that end.
+            let settled = met.settled || met.one_curve;
+            // No period: an arc that ran past an end of this edge would make
+            // the meeting one at that end, so a touch and `t` are on one turn.
+            let at = (t, None);
+            let sides = [(x.0, x.1, half_edge(x.0, he)?.edge), (y.0, y.1, e)];
+            // The two turned as read face one way ([`one_sense`]).
+            let facing = if x_turned == y_turned {
+                Facing::Same
+            } else {
+                Facing::Opposite
+            };
+            let about = (normal_at(x, q, band)?, facing);
+            touch_arc::reads(&met.kinds, settled, at, sides, about, corners)?
+        }
+    };
+    if share {
         raise(RegionMeets::Area);
     }
     Ok(())
@@ -791,8 +854,8 @@ fn piece_meets<T: geom_brep::ScalarLanes>(
 
 /// **Whether any of `corners` meets the piece** ([`piece_meets`]'s
 /// ladder, each corner read by `meets`; [`climb_any`]): every corner
-/// meeting the piece says the same "a witness", so a corner read in band refuses only where no later one
-/// meets it, each refusal kept by its standing
+/// meeting the piece says the same "a witness", so a corner read in band
+/// refuses only where no later one meets it, each refusal kept by its standing
 /// ([`OverlapRefusal::refusal`]).
 fn any_corner_meets<C>(
     corners: impl IntoIterator<Item = C>,
@@ -864,7 +927,8 @@ fn read_boundary<T: geom_brep::ScalarLanes>(
             continue;
         }
         for w in cuts.windows(2) {
-            let q = carrier.eval(geom::mid_param(w[0], w[1]));
+            let t = geom::mid_param(w[0], w[1]);
+            let q = carrier.eval(t);
             let undecided = located.undecided_over(&span, (w[0], w[1]), band);
             let read = match (&undecided, y.sided()) {
                 // A piece a member's window reaches is a witness only
@@ -883,7 +947,7 @@ fn read_boundary<T: geom_brep::ScalarLanes>(
                     Err(r) => Err(r),
                 },
                 (Some(u), None) => Err(OverlapRefusal::Meeting(u.why)),
-                (None, _) => piece_meets(x, he, y, q, band, least),
+                (None, _) => piece_meets(x, he, y, (&boundary, &located), (t, q), band, least),
             };
             if *least == RegionMeets::Area {
                 return Ok(());
