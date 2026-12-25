@@ -21,7 +21,7 @@ the arrival builders, `Start`, `circle`,
 `Node.polygon`;
 one loop or a list of them, drawn on the profile's own xy. Arcs — sharp legs
 and the fillet family alike — are authored by SPEC MODE (`Bulge`,
-`Via`, `Center`, `Radius`, `Sweep`, `ArcLen`); an ellipse's arc is
+`Via`, `Center`, `Radius`, `Sweep`, `ArcLen`, `End`); an ellipse's arc is
 `ellipse_to(Stretched(...))`.
 
 Selection is materialize-then-store: the `Evaluation.all_*` doors
@@ -676,6 +676,7 @@ class StepImportError(PncadError):
     `unbanded_uncertainty`,
     `malformed_real`, `topology`,
     `assembly`, `adoption`, `not_yet_supported`, `build_escalated`,
+    `build_spent`,
     `wall_column_structure`, `recognition_ambiguous`,
     `join`, `singularity_undecided`, `singularity_side_undecided`,
     `singularity_meet_unread`, `interpretation`, `placement`,
@@ -712,7 +713,7 @@ class PathError(PncadError):
     since a carrier pair derives up to two and most refusals list only
     one of them — nearest the bracketing anchors first, with `reason`
     one of `behind_incoming_ray`, `behind_arrival_anchor`,
-    `offset_carriers_disjoint`, `no_corner_side_candidate`,
+    `point_off_trimmed_run`, `offset_carriers_disjoint`, `no_corner_side_candidate`,
     `anchor_outside_trimmed_extent`, `encloses_leg_carrier`,
     `coincides_with_leg_carrier` or `near_half_turn`. It is
     `None` on every refusal that names no corner."""
@@ -724,8 +725,8 @@ class SelectRefusal(PncadError):
     """`Evaluation.select_where` could not answer — the Rust door's
     own typed refusal, crossing under its own name.
 
-    `reason` is `in_band`, `tied_disagrees`, `unreadable`,
-    `frame_refused` (a candidate's body could not be read into the
+    `reason` is `in_band`, `tied_disagrees`, `unreadable`, `lean_unread`
+    (a face whose lean nothing bounds), `frame_refused` (a candidate's body could not be read into the
     frame of the plane it is measured from), `not_a_plane`,
     `face_unresolved`, `not_a_length`, `bad_value`,
     `band`, `family` (`select` or `select_where` asked of a family
@@ -1606,12 +1607,18 @@ class ArcLen:
 
     def __init__(self, r: Length, side: ArcSide, len: Length) -> None: ...
 
+class End(Generic[_T]):
+    """`End(p)` — the arc leaving along the bound direction and ending
+    at `p`: radius, side and extent are DERIVED."""
+
+    def __init__(self, p: _T) -> None: ...
+
 _Pt: TypeAlias = tuple[Length, Length]
-# The endpoint-full modes at an interior target, at `Start`, and the
+# The self-aiming modes at an interior target, at `Start`, and the
 # incoming-side set (a fused verb's incoming ends at its own anchor, so
 # `Start` is not one of them).
 _PointLeg: TypeAlias = Bulge[_Pt] | Via[_Pt] | Center[_Pt]
-# A DIRECTED-POINT tip's fused-incoming set: the endpoint-full trio
+# A DIRECTED-POINT tip's fused-incoming set: the self-aiming trio
 # plus `Radius` — arc extension (carrier derived from the tip's own
 # position and tangent; the incoming side's anchor is the tip).
 _LegEndIncoming: TypeAlias = Bulge[_Pt] | Via[_Pt] | Center[_Pt] | Radius
@@ -1629,6 +1636,9 @@ _ArrivalClose: TypeAlias = (
     Center[StartToken] | Center[ArrivesTangentToken] | Via[ArrivesTangentToken]
 )
 _Tangent: TypeAlias = Sweep | ArcLen
+# A DIRECTED tip's fused-incoming set: `End` runs on past its point, and
+# `Radius` is the circle tangent to the bound direction at the tip.
+_DirectedIncoming: TypeAlias = _Tangent | End[_Pt] | Radius
 
 class Open:
     """The entry: nothing bound. A token, not a value you construct."""
@@ -1909,27 +1919,32 @@ class PathDirected:
     def fillet_arc(
         self, radius: Length, spec: Via[StartToken]
     ) -> PathViaArrivalStart: ...
-    def arc_to(self, spec: _Tangent) -> PathDirectedPoint: ...
-    def arc_fillet(self, spec: _Tangent, radius: Length) -> PathOpen: ...
+    @overload
+    def arc_to(self, spec: _Tangent | End[_Pt]) -> PathDirectedPoint: ...
+    @overload
+    def arc_to(
+        self, spec: End[StartToken] | End[ArrivesTangentToken]
+    ) -> ClosedLoop: ...
+    def arc_fillet(self, spec: _DirectedIncoming, radius: Length) -> PathOpen: ...
     @overload
     def arc_fillet_arc(
-        self, spec: _Tangent, radius: Length, spec2: Center[_Pt]
+        self, spec: _DirectedIncoming, radius: Length, spec2: Center[_Pt]
     ) -> PathDirectedPoint: ...
     @overload
     def arc_fillet_arc(
-        self, spec: _Tangent, radius: Length, spec2: _ArrivalClose
+        self, spec: _DirectedIncoming, radius: Length, spec2: _ArrivalClose
     ) -> ClosedLoop: ...
     @overload
     def arc_fillet_arc(
-        self, spec: _Tangent, radius: Length, spec2: Radius
+        self, spec: _DirectedIncoming, radius: Length, spec2: Radius
     ) -> PathRadiusArrival: ...
     @overload
     def arc_fillet_arc(
-        self, spec: _Tangent, radius: Length, spec2: Via[_Pt]
+        self, spec: _DirectedIncoming, radius: Length, spec2: Via[_Pt]
     ) -> PathViaArrival: ...
     @overload
     def arc_fillet_arc(
-        self, spec: _Tangent, radius: Length, spec2: Via[StartToken]
+        self, spec: _DirectedIncoming, radius: Length, spec2: Via[StartToken]
     ) -> PathViaArrivalStart: ...
     @overload
     def tangent_arc_to(self, target: tuple[Length, Length]) -> PathDirectedPoint: ...
@@ -1950,7 +1965,9 @@ def circle(centre: tuple[_LengthArg, _LengthArg], radius: _LengthArg) -> ClosedL
     among its arguments it is drawn when the document evaluates it, at
     the values its variables hold then, so a radius that reads a
     parameter follows every edit of it; `Node.profile` checks each
-    argument against its slot."""
+    argument against its slot. It is drawn as two half turns
+    counterclockwise: `Role.piece(0)` from `(r, 0)` off the centre over
+    the top to `(-r, 0)`, and `Role.piece(1)` back under it."""
 def circle_split(
     centre: tuple[_LengthArg, _LengthArg],
     radius: _LengthArg,
@@ -1958,8 +1975,10 @@ def circle_split(
     phase: _AngleArg,
 ) -> ClosedLoop:
     """The circle as `n` arcs of equal sweep, the first vertex at
-    `phase` from x. Its arguments are read as `circle`'s are; `n` is
-    structural, a plain integer."""
+    `phase` from x: `Role.piece(0)` starts there and runs
+    counterclockwise, and each piece after it starts where the last
+    ended. Its arguments are read as `circle`'s are; `n` is structural, a
+    plain integer."""
 def ellipse(
     centre: tuple[_LengthArg, _LengthArg],
     along: tuple[_ScalarArg, _ScalarArg],
@@ -2471,14 +2490,27 @@ class Node:
         arrive at `evaluate` as `EvaluationError` `kind` `path_sweep`,
         `place` naming the leg or corner."""
     @staticmethod
-    def extrude(profile: _Operand, distance: _LengthArg) -> Node:
-        """Extrude a profile along its own z by a signed depth.
+    def extrude(
+        profile: _Operand,
+        distance: _LengthArg,
+        slide: tuple[_LengthArg, _LengthArg] | None = None,
+    ) -> Node:
+        """Extrude a profile by a signed depth, straight or leaning.
 
         `distance` mints a LITERAL in the node's `distance` slot, a
         signed depth. The body lies in the profile's coordinates,
         between its xy and `distance` along z: a `+` depth is a boss up
         z, a `-` depth a pocket's tool down it. A depth that is zero,
         or that the band cannot sign, is refused at `evaluate`.
+
+        `slide` is how far the far end stands sideways of the profile
+        along the profile's x and along its y, the node's `slide_x` and
+        `slide_y` slots; left out, the extrude is straight. The depth
+        stays the distance between the two end planes. A lean by an
+        angle is a formula, `depth * tan(lean)`. A leaning extrude
+        takes a profile of straight segments only: one holding an arc is
+        refused at `evaluate`.
+
         `DocEdit.set_param(node, "distance", expr)` moves the depth,
         and makes it a named, editable number: a literal is a new
         document per value, a parameter reference is one
@@ -2563,9 +2595,11 @@ class Node:
         set FREEZES at authoring time. `distance` is the SETBACK along
         each support, not a radius. An empty selection refuses at the
         insert (`EditError` `selection_shape`, `name_count`); an
-        unresolvable name, or an edge whose supports are neither both
-        planes nor a whole rim of a cylinder on a plane square to its
-        axis, refuses typed at `evaluate`. `distance` mints a literal in the node's
+        unresolvable name refuses typed at `evaluate`, and so does an
+        edge that is neither between two planes nor where a cylinder
+        meets a plane square to its axis: a whole rim, an arc of one
+        between flat faces through its axis, or the arcs of a rounded
+        outline. `distance` mints a literal in the node's
         `chamfer_distance` slot, moved by `DocEdit.set_param`; the
         selection is repaired by `DocEdit.rebind`.
         """
@@ -2587,6 +2621,9 @@ class Node:
         a literal in the node's `shell_thickness` slot, moved by
         `DocEdit.set_param`; a designation that has come to denote the
         wrong face is repaired by `DocEdit.rebind`.
+
+        A wall that has no exact offset is fitted, and `evaluate`'s
+        `work_factor=` multiplies the two caps of that fit.
         """
 
     @staticmethod
@@ -3775,10 +3812,13 @@ class NotDecided:
     def reason(self) -> str:
         """Why the side is undecided at its frontier: `"unfinished"`
         (the search still had work here when it stopped), `"stalled"`
-        (halvings past the proof's last move decided nothing), or the
-        driver's own reason for the frontier interval: `"budget"`,
-        `"sliver_terminal"`, `"reads_no_variable"` (the deciding node
-        does not read the field, so no halving settles it), `"parted"`
+        (halvings past the proof's last move decided nothing), `"budget"`
+        (the search's own bound on halving a side, `max_depth`), or the
+        driver's own reason for the frontier interval:
+        `"resolution"` (the interval has no midpoint on the float grid,
+        so no budget moves it), `"sliver_terminal"`,
+        `"reads_no_variable"` (the deciding node does not read the
+        field, so no halving settles it), `"parted"`
         (the replay's decisions part from the current build's with none
         answered the other way), `"flip_crossing"` (a flip at the current
         value: never a difference), `"bifurcation"` or `"infeasible"`."""
@@ -3792,9 +3832,8 @@ class NotDecided:
         `"stalled"`."""
     @property
     def budget(self) -> Optional[str]:
-        """Which bound a `"budget"` ran out of — `"depth"` (the
-        halvings one side may take) or `"resolution"` (the float grid)
-        — and `None` for another reason."""
+        """Which bound a `"budget"` ran out of, `"depth"` (the
+        halvings one side may take), and `None` for another reason."""
     @property
     def predicate(self) -> Optional[str]:
         """The predicate a `"sliver_terminal"` could not decide."""
@@ -3802,7 +3841,7 @@ class NotDecided:
     def more_time_helps(self) -> bool:
         """Whether more replays can change this side's answer: only
         `"unfinished"` answers yes. A larger `max_depth` can move a
-        `"depth"` floor; more replays cannot."""
+        `"depth"` budget; more replays cannot."""
 
 class RangeSide:
     """One side of a certified range.
@@ -4220,7 +4259,8 @@ class DocEdit:
         same kernel checks: `slot_var_kind` for a section that is not a
         profile, `slot_dimension_mismatch` for a station move of the
         wrong dimension, `loft_shape` (`fault`: `too_few_sections`,
-        `empty_station`, `strut_ends`, `strut_piece`). A station or degree its values make degenerate
+        `empty_station`, `strut_ends`, `strut_piece`,
+        `strut_undrawn`). A station or degree its values make degenerate
         is admitted and refused at evaluation. A node that is not a
         loft refuses `set_loft_sections_on_non_loft`.
 
@@ -5806,6 +5846,19 @@ class Cmp:
     Greater: Final[Cmp]
     Less: Final[Cmp]
 
+class Lean:
+    """How a face leans against `GeomPred.face_lean`'s pull, by the normal
+    pointing out of the material. Every face it reads is exactly one:
+    `With` the pull and nowhere against it (a drafted wall, the cap the
+    pull is named by), `Against` it and nowhere with it (an undercut
+    wall, the cap at the other end), `Parallel` to it (an undrafted
+    wall), or `Both` in different parts (a rod lying across the pull)."""
+
+    With: Final[Lean]
+    Against: Final[Lean]
+    Parallel: Final[Lean]
+    Both: Final[Lean]
+
 class SegPat:
     """A pattern over ONE role segment: which variant, which side,
     what its sub-name arguments look like."""
@@ -5863,9 +5916,9 @@ class GeomPred:
 
     The atoms split EXACT/DECIDED and the split is typed, not
     flattened: the three kind atoms read the carrier's enum tag —
-    total, cannot refuse — while `plane_distance` is a real length
-    comparison through the margin funnel, whose in-band candidates
-    refuse as `SelectRefusal` rather than being silently included or
+    total, cannot refuse — while `plane_distance` and `face_lean` are
+    real length comparisons through the margin funnel, whose in-band
+    candidates refuse as `SelectRefusal` rather than being silently included or
     dropped."""
 
     @staticmethod
@@ -5903,6 +5956,32 @@ class GeomPred:
         `SelectRefusal` (`not_a_length`) at `select_where`. Nor is
         there a document to read a name against, so a formula that
         writes one refuses here: `EvalError`, `unlowered_name`."""
+
+    @staticmethod
+    def face_lean(pull: str, leans: Lean | list[Lean]) -> GeomPred:
+        """DECIDED: how the face leans against a pull direction is one of
+        these leans. A list is a set, and an empty list matches nothing:
+        `Lean.Parallel` is the walls still to draft,
+        `[Lean.Against, Lean.Both]` every face that leans back anywhere
+        (the undercuts, and the cap away from the pull), and
+        `[Lean.With, Lean.Parallel]` all that a half drawn off along the
+        pull releases.
+
+        The pull is the way the planar face `pull` faces: its outward
+        normal, so the rule moves with the body. `pull` is named as
+        `plane_distance`'s `face` is, and refuses as it does. The
+        opposite pull is asked for by the opposite `Lean`s.
+
+        A face leans one way where one of its steepest lines moves more
+        than ε sideways as it leans that way: on a planar wall, the sine
+        of its lean times its longest such line. The whole face answers,
+        never its surface past its edges. It refuses `SelectRefusal`
+        wherever the answer could change whether the face is in the set:
+        `in_band` between ε and K·ε, and on a face whose run is
+        bounded too loosely to say, though its lean may not be in doubt;
+        `lean_unread` on a spline or a spindle face. Putting `surface_kind` ahead of this atom
+        leaves the faces of the other kinds out of the answer, so look at
+        them by themselves."""
 
 
 # Minting a revolve's role name: the four doors that ANSWER a name
@@ -6067,6 +6146,10 @@ class Body:
         """Volume and area enclosures of a FINISHED body under
         `question`, and why the measurement stopped.
 
+        Both are sums over the body's solids: material or a wall that two
+        solids share counts in both, and `run_checks` reports an overlap.
+        The measure of the merged material is the union's.
+
         The measurement reads a body that passes tier 3, so this IS
         `validate_geometric_measured(question)`: the gate runs, and its
         own certified quadrature, continued under `question`, is the
@@ -6192,9 +6275,13 @@ class StructureNormalization:
     it: `coaxial`, `tangent` or `axis_normal`; `face` the surface
     record's entity id), `vertex_built`'s, how far the build moved a
     vertex from its printed point, whose `face` is then the
-    `VERTEX_POINT`'s entity id, and `carrier_built`'s, how far the printed
-    carrier stands off the one the build constructed, whose `face` is the
-    `EDGE_CURVE`'s), each `None` on the other arms —
+    `VERTEX_POINT`'s entity id, and `carrier_built`'s, how far apart the
+    printed carrier and the built edge stand, whose `face` is the
+    `EDGE_CURVE`'s: a bound on how far the printed one stands off the
+    built, or a distance the built edge is proved to run off the printed,
+    whichever is more, so it says no direction; the bound may overstate
+    by up to the file's uncertainty, or the run's tolerance where that is
+    more), each `None` on the other arms —
     present on every row, so a read never raises and a caller never has
     to branch on `kind` first. On `placement_re_minted`, `face` is the
     transformation's entity id, the row naming no face."""
@@ -6936,9 +7023,9 @@ class Evaluation:
 
         Raises `SelectRefusal`, typed, where the Rust door refuses:
         exact atoms are total, but a decided atom's in-band margin, a
-        tied name whose candidates disagree, or an unreadable
-        candidate refuse rather than silently including or dropping
-        anything."""
+        tied name whose candidates disagree, an unreadable candidate, or
+        a face whose lean nothing bounds refuse rather than silently
+        including or dropping anything."""
     def face_frame(self, node: NodeId | Var | IndexedRead, name: str) -> Pose:
         """Where the named face SITS — its carrier's frame, as of THIS
         evaluation. The forward twin of the materializers: they hand
@@ -7082,6 +7169,28 @@ class Evaluation:
         part count 1; a part that instantiates a part counts here too.
         Zero without a resolver: nothing crosses. Zero, too, when every
         instance was a memo hit: a reused node never asks."""
+    def needed_work_factor(self, node: Optional[NodeId] = None) -> int:
+        """The least `evaluate(work_factor=)` at which every answer this
+        run holds would have been given, 1 for almost every document.
+        The document records no factor, so this is what to open it at
+        again.
+
+        It is of answers alone: a node that refused adds nothing, and
+        `EvaluationError.capped` says whether a larger factor may answer
+        it. So it depends on the run's own factor, since a larger one may
+        answer more, and on a `prior`, whose answers this run keeps
+        whatever factor they were made at.
+
+        With `node` it is that node's own, and none of what the node
+        reads. While the node has a value it depends on neither. An
+        instance's is what its part's whole run needed, since the
+        instance holds that run's findings too, so it depends on what the
+        part's run answered. A node with no value raises
+        `EvaluationError`, as `value` does.
+
+        Below the need some answer is refused, and that refusal may name
+        no factor: its `capped` is `None` where the search had stopped
+        narrowing in its last round."""
     @property
     def canceled(self) -> bool:
         """Whether this run was CANCELED. The kernel's other stop,
@@ -7219,10 +7328,11 @@ def evaluate(
     has a value, not which. So `prior` may be a run at any factor. What
     it answered is kept, and what it refused is asked again under this
     run's factor. The document does not record the factor, so a saved
-    document that needed 4 needs it stated again. A whole number out of
+    document that needed 4 needs it stated again:
+    `Evaluation.needed_work_factor` says what a run needed. An operation
+    that the factor reaches says so (`Node.shell`). A whole number out of
     range, `0` and `-1` among them, raises `ValueError`, and anything
-    that is no whole number raises `TypeError`, `True` included. Today the caps it reaches are the two of the offset
-    surface's fit, which `shell` runs on a wall that has no exact offset.
+    that is no whole number raises `TypeError`, `True` included.
 
     THE GIL IS RELEASED for the kernel run, which is what makes the
     token reachable rather than decorative: the flag is set by another
@@ -7760,6 +7870,13 @@ class Maintenance:
     evaluation until `DocEdit.set_param(node, "axis_line", ...)` writes
     another line.
 
+    A `stranded_strut` names, on `node`, a loft whose match ends a strut
+    on a piece the edit took: it dropped the piece's step, deleted its
+    profile, or kept the step and left it drawing no such piece. There is
+    one for each strut end. The end is never pointed at another piece, and
+    the node refuses `loft_strut` at evaluation until
+    `DocEdit.set_loft_sections` writes the match again.
+
     A `stranded_space` names, on `node`, a node an edit left reading
     two spaces — a re-target of a placement that moved a body it reads
     into another space. The edit is legal, and the node refuses
@@ -7788,7 +7905,7 @@ class Maintenance:
 
     @property
     def variant(self) -> str:
-        """`strand`, `stranded_read`, `stranded_axis`,
+        """`strand`, `stranded_read`, `stranded_axis`, `stranded_strut`,
         `stranded_selection`, `stranded_space`, `product_outside_world`, `stranded_appearance`,
         `value_dropped`, `value_remeasured`, `anonymous_var_removed`,
         `yield_removed` or `bound_dropped`."""
@@ -7868,6 +7985,11 @@ class CarriedInterference:
     The finding is the part's: its copies are variables of `of`, which
     this document does not hold, so their `Var` handles carry no kind."""
 
+    @property
+    def census(self) -> Var:
+        """The body of `of` whose census found it, by its read there: a
+        `⊔`'s output, in whatever space it is, or what the product slot
+        reads. A variable of `of`, not of this document."""
     @property
     def finding(self) -> InterferenceFinding: ...
     @property
@@ -7986,6 +8108,11 @@ class CarriedAtRestFinding:
     the route it arrived by: `AtRestEvidence.carried`, loud and never
     refusing. Each part row is reported once."""
 
+    @property
+    def census(self) -> Var:
+        """The body of `of` whose census found it, by its read there: a
+        `⊔`'s output, in whatever space it is, or what the product slot
+        reads. A variable of `of`, not of this document."""
     @property
     def finding(self) -> AtRestEvidence:
         """The part's own evidence, said as the part holds its nodes."""
@@ -8568,10 +8695,11 @@ class CheckFinding:
     builds, attributed as `(body, member)` — the earliest operation
     that leaves a body in more pieces than the document states — a node
     of the document (`node` alone) — the node that decided an unproven
-    coincidence — two copies the at-rest census found touching with no
-    mate between them (`copies`), or the body a census at rest was
-    taken over (`census`: a `⊔`'s output, or the body the product slot
-    reads), which every `AtRest` finding is about, or a named variable
+    coincidence, or the instance a part's finding came through — two
+    copies the at-rest census found touching with no mate between them
+    (`copies`), or the body a census at rest was taken over (`census`: a
+    `⊔`'s output, or the body the product slot reads), which each
+    `AtRest` finding of this document's own is about, or a named variable
     nothing uses (`var`). Whichever it is not answers `None`.
 
     A REPORT about geometry, not a verdict on the program: holding one
@@ -8597,8 +8725,8 @@ class CheckFinding:
     @property
     def node(self) -> NodeId | None:
         """The node the finding is about: the operation whose body is in
-        pieces, or the one that decided a coincidence. `None` for any
-        other subject."""
+        pieces, the one that decided a coincidence, or the instance a
+        part's finding came through. `None` for any other subject."""
     @property
     def census(self) -> Var | None:
         """The body a census at rest was taken over, by the read it is

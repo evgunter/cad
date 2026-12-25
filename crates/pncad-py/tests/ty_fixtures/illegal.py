@@ -29,6 +29,7 @@ from pncad import (
     DocEdit,
     DocRef,
     EditError,
+    End,
     PersistError,
     StlError,
     EntityKind,
@@ -53,6 +54,7 @@ from pncad import (
     SegPat,
     SegTag,
     Selector,
+    Radius,
     Start,
     Stretched,
     Piece,
@@ -206,6 +208,11 @@ GeomPred.plane_distance("a face", ">", Formula.length_in(1, m))  # ty: error
 # The face is opaque name TEXT, never the `NodeId` of a body.
 GeomPred.plane_distance(solid, Cmp.Approx, Formula.length_in(1, m))  # ty: error
 
+# A lean is the vocabulary's value, not its spelling or a comparison.
+GeomPred.face_lean("a face", "Against")  # ty: error
+GeomPred.face_lean("a face", Cmp.Less)  # ty: error
+GeomPred.face_lean("a face", [Cmp.Less])  # ty: error
+
 # A selector unions NAME patterns; a segment pattern is not one, and
 # `tag`/`group`/`side` take their own vocabularies.
 Selector.of(SegPat.any())  # ty: error
@@ -226,6 +233,17 @@ NamePat.any().kind = EntityKind.Edge  # ty: error
 # they are not among the modes a bare point admits: the pair is a
 # missing row of the matrix, not a refusal.
 Open.at((0 * mm, 0 * mm)).arc_to(Sweep(1 * mm, ArcSide.Left, 90 * deg))  # ty: error
+
+# `End` takes the bound direction, so a bare point does not admit it,
+# and it is no arrival mode; a leg end carries on with `.tangent()`.
+Open.at((0 * mm, 0 * mm)).arc_to(End((5 * mm, 5 * mm)))  # ty: error
+Open.at((0 * mm, 0 * mm)).line_to((5 * mm, 0 * mm)).arc_to(End((5 * mm, 5 * mm)))  # ty: error
+Open.at((0 * mm, 0 * mm)).toward(1.0, 0.0).fillet_arc(1 * mm, End((5 * mm, 5 * mm)))  # ty: error
+
+# A fused verb's incoming side ends at a point of its own, so its `End`
+# has no closing target; and `Radius` names no end for a sharp leg.
+Open.at((0 * mm, 0 * mm)).toward(1.0, 0.0).arc_fillet(End(Start), 1 * mm)  # ty: error
+Open.at((0 * mm, 0 * mm)).toward(1.0, 0.0).arc_to(Radius(5 * mm, ArcSide.Left))  # ty: error
 
 # An ellipse's arc is a leg of its own and no arc spec, so no `arc_to`
 # and no fillet takes one.

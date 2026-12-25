@@ -139,6 +139,9 @@ pub use editor_core::{Answered, Moved, TakeOverOutcome, Taken, TakenOver, take_o
 // field is an
 // `Operand` read, written at an `OperandSlot` (a `SlotId::Operand`)
 // that admits a `SlotKind`; `DocEdit::SetParam` writes a `SlotValue`.
+// `straight` is the slide of an extrude that does not lean, and
+// `extrude_translation` where an extrude's far end stands, however its
+// depth and slant were written.
 // A placement copies one source; a read of one member of a `⊔` (an
 // instance's copy of a part's product, say) is a pick of it. A
 // placement's constraints are addressed by their `ConstraintId`.
@@ -150,6 +153,7 @@ pub use editor_core::{
     Axis3, Binders, Bodies, BodyRead, ConstraintId, InputFault, ListFault, LoftMatch, LoftSection,
     LoftStrut, LoftStrutEnd, MintId, Node, Operand, OperandSlot, OutputPort, PortKind,
     RecipeNodeId, SlotDimension, SlotId, SlotKind, Spell, StationMove, TubeWindow,
+    extrude_translation, straight,
 };
 // The line of its profile a revolve turns about (`Operand::Pose2`): along
 // a straight piece, or the x or y axis moved, its numbers addressed by
@@ -325,6 +329,8 @@ pub use editor_core::DocParamField;
 // is no `Evaluation`: it is `Underway`, in which a node has its result or
 // is `Owed` it, and `Halted` says what stopped it. `PriorRun` is what
 // `evaluate` takes results over from: either of the two.
+// `evaluate_seen` keeps the `Underway` in a `RunWatch`, to be looked at
+// from another thread as the run goes.
 // `Stand`/`NodeValue` complete
 // the result vocabulary: `Evaluation::stand`, `Evaluation::stands` and
 // `Evaluation::node_error` answer in these types, so failed and
@@ -392,15 +398,16 @@ pub use editor_core::{
     DEFAULT_MEMBER_BUDGET, DirectionRefusal, EvalCounters, EvalOptions, Evaluation, Failure,
     FailureLever, FamilyBodies, FamilyPlace, FamilyResult, Framed, Halted, Held, HeldVersion,
     Mispaired, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal, NodeStanding, NodeValue,
-    NotStanding, Owed, PathPlace, PathSweepRefusal, PoseValue, PriorRefusal, PriorRun, SkinSection,
-    SplitSide, Stand, StoodBy, Stop, Stopped, StrutFault, Underway, ValuePayload, WrittenUnits,
-    evaluate, failure_notation,
+    NotStanding, Owed, PathPlace, PathSweepRefusal, PoseValue, PriorRefusal, PriorRun, RunWatch,
+    SkinSection, SplitSide, Stand, StoodBy, Stop, Stopped, StrutFault, Underway, ValuePayload,
+    WrittenUnits, evaluate, evaluate_seen, failure_notation,
 };
 // `WorkAllowance` is `EvalOptions::allowance`'s type, and `Capped` what
 // `NodeErrorKind::capped` answers: a run that ran out at one allowance
-// and the one that asks again are both stated with these.
+// and the one that asks again are both stated with these. `WorkNeed` is
+// what `Evaluation::work_need` answers.
 pub use editor_core::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
-pub use geom_core::{WorkAllowance, descent::Capped};
+pub use geom_core::{WorkAllowance, WorkNeed, descent::Capped};
 // What a failed profile wrote, kept beside its refusal (`Evaluation::written`).
 pub use editor_core::{WrittenLoop, WrittenLoops, WrittenPlace};
 // `ComputingTwist` is `EvalOptions::computing_twist`'s type, the second

@@ -44,8 +44,10 @@ from pncad import (
     ChecksConfig,
     ChecksReport,
     Cmp,
+    Lean,
     ContentPin,
     CurveKind,
+    End,
     CheckFinding,
     Maintenance,
     FreeVar,
@@ -57,6 +59,7 @@ from pncad import (
     Doc,
     DocEdit,
     EditError,
+    PathDirectedPoint,
     PersistError,
     StlError,
     DocRef,
@@ -114,6 +117,9 @@ from pncad import (
     Severity,
     Chain,
     Orientation,
+    ArcSide,
+    PathOpen,
+    Radius,
     Start,
     Stretched,
     AuthoredStep,
@@ -241,6 +247,14 @@ upright: NodeId = doc.insert(
         Formula.length_in(2, m),
     )
 )
+# An extrude leans by its far end's two slides, each a length or a formula.
+leaning: NodeId = doc.insert(
+    Node.extrude(
+        doc.insert(Node.polygon([(0 * m, 0 * m), (1 * m, 0 * m), (1 * m, 1 * m)])),
+        2 * m,
+        slide=(0.5 * m, Formula.length_in(1, m)),
+    )
+)
 stood: NodeId = doc.place(
     upright, doc.world, Placed.unmated([MateValue(Coord.spin("y"), Formula.turn_over(4))])
 )
@@ -259,6 +273,13 @@ turned: NodeId = doc.insert(
 # A plane-distance rule: a face of the selected body, named by its
 # text, and a stated length off it.
 near_here: GeomPred = GeomPred.plane_distance(evaluate(doc).all_faces(upright)[0], Cmp.Less, Formula.length_in(1, m))
+
+# A lean rule: a planar face of the selected body for the pull, and which
+# way to lean.
+undrafted: GeomPred = GeomPred.face_lean(evaluate(doc).all_faces(upright)[0], Lean.Parallel)
+undercut: GeomPred = GeomPred.face_lean(
+    evaluate(doc).all_faces(upright)[0], [Lean.Against, Lean.Both]
+)
 
 # A three-section loft: the first section and each later one with its
 # station, a chain of moves in the first section's own axes; the
@@ -498,6 +519,19 @@ declared_stadium: ClosedLoop = (
     .tangent()
     .tangent_arc_to(Start.arrives_tangent())
 )
+ended: PathDirectedPoint = (
+    Open.at((0 * m, 0 * m)).angle(0 * deg).arc_to(End((1 * m, 1 * m)))
+)
+ended_shut: ClosedLoop = ended.tangent().arc_to(End(Start))
+ended_declared: ClosedLoop = ended.tangent().arc_to(End(Start.arrives_tangent()))
+_directed = Open.at((0 * m, 0 * m)).angle(0 * deg)
+rounded_end: PathOpen = _directed.arc_fillet(End((1 * m, 1 * m)), 0.1 * m)
+rounded_radius: PathOpen = _directed.arc_fillet(Radius(1 * m, ArcSide.Left), 0.1 * m)
+rounded_arrival: PathDirectedPoint = _directed.arc_fillet_arc(
+    End((1 * m, 1 * m)),
+    0.1 * m,
+    Center((-1 * m, 0.5 * m), ArcSweep.Ccw, (-1 * m, 2.5 * m)),
+)
 
 # LIB-PYPU: the group boolean and its placement vocabulary. Lengths
 # and angles are typed; the count is a plain int (the structural-slot
@@ -594,6 +628,7 @@ both: Evaluation = evaluate(doc, resolver=store, prior=memoized)
 reused_nodes: int = both.reused
 recomputed_nodes: int = both.recomputed
 crossings: int = both.part_evaluations
+needed_factor: int = both.needed_work_factor()
 
 # LIB-G18b: the assembly authoring vocabulary. A reference becomes an
 # instance, a bundle of constraints places each copy, a mate says how

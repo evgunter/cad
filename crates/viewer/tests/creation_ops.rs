@@ -1185,7 +1185,7 @@ fn the_product_is_what_the_author_adds_to_it() {
             .count()
     };
     assert_eq!(assembles(doc), 1, "one `⊔`, the product's");
-    let bodies = viewer::world::product_without(doc, big);
+    let bodies = vec![pncad::document::Operand::Var(small)];
     let outcome = session.perform(SessionOp::SetProduct { bodies });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     let doc = session.committed_doc();
@@ -2420,6 +2420,7 @@ fn a_revolves_axis_is_drawn_where_a_copy_stands_its_profile() {
         Node::Extrude {
             profile: section.into(),
             distance: len(0.01),
+            slide: pncad::document::straight(),
         },
         tol,
     );

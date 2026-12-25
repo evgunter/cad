@@ -314,7 +314,7 @@ pub enum StepArg {
     PointX,
     /// That point's y.
     PointY,
-    /// A leg target's x (`line_to`, `arc_to`'s endpoint-full modes,
+    /// A leg target's x (`line_to`, `arc_to`'s modes with an endpoint,
     /// `ellipse_to`, `tangent_arc_to`, `arc_onto` — the `Point` target
     /// form).
     TargetX,
@@ -556,6 +556,10 @@ impl StepArg {
 pub enum SlotId {
     /// An extrude's distance (Length).
     Distance,
+    /// How far an extrude's far end stands sideways of its profile along
+    /// one of the profile's own axes (Length), `0` along both for a
+    /// straight extrude.
+    Slide(crate::SketchAxis),
     /// A fillet's constant blend radius (Length).
     Radius,
     /// A chamfer's setback along both supports (Length). Named apart
@@ -765,6 +769,7 @@ impl SlotId {
     pub fn dimension(self) -> Option<Dimension> {
         Some(match self {
             Self::Distance
+            | Self::Slide(_)
             | Self::Radius
             | Self::ChamferDistance
             | Self::ShellThickness
@@ -803,7 +808,7 @@ impl SlotId {
     /// holding any slot of a node asks [`crate::Doc::slot_dimension`].
     pub fn expr_dimension(self) -> Dimension {
         self.dimension()
-            .unwrap_or_else(|| unreachable!("{self} is a slot whose address fixes no dimension"))
+            .unwrap_or_else(|| unreachable!("{self:?} is a slot whose address fixes no dimension"))
     }
 
     /// **Spec D6's slot rule over ONE address and one candidate
@@ -818,12 +823,14 @@ impl SlotId {
     /// pair rather than a node.
     pub(crate) fn dimension_fault<L: crate::expr::LeafSet>(
         self,
+        read: profile::ReadAs,
         expr: &crate::expr::ExprTree<L>,
     ) -> Option<SlotDimensionFault> {
         // A lone `0` stands at every slot's dimension (VR6).
         let refused = self != Self::Bound && self.dimension() != Some(expr.dim());
         (refused && !expr.is_zero()).then(|| SlotDimensionFault {
             slot: self,
+            read,
             expected: self.kind(),
             found: expr.dim(),
         })
@@ -844,9 +851,15 @@ impl SlotId {
     /// slot reads as its address plus its role. A panel that spelled these
     /// itself would be a second naming of the vocabulary, drifting from
     /// it silently.
-    pub fn label(self) -> String {
+    ///
+    /// A step's argument is said as one of a program read as `read`: a
+    /// path's by its step alone. [`Node::slot_label`] says it as its node
+    /// does.
+    pub fn label(self, read: profile::ReadAs) -> String {
         match self {
             Self::Distance => "distance".to_owned(),
+            Self::Slide(crate::SketchAxis::X) => "slide x".to_owned(),
+            Self::Slide(crate::SketchAxis::Y) => "slide y".to_owned(),
             Self::Radius => "radius".to_owned(),
             Self::ChamferDistance => "chamfer distance".to_owned(),
             Self::ShellThickness => "shell thickness".to_owned(),
@@ -866,7 +879,7 @@ impl SlotId {
                 format!("{} index {}", seat.label(), crate::operand::ordinal(k))
             }
             Self::Profile { loop_, step, arg } => {
-                format!("loop {loop_} step {step} · {}", arg.label())
+                format!("{} · {}", read.step_at(loop_, step), arg.label())
             }
             Self::StationSlide { section, step } => station_move("slide", section, step),
             Self::StationSpin { section, step } => station_move("spin", section, step),
@@ -898,12 +911,6 @@ impl SlotId {
             Self::Operand(seat) => seat.agree(one, many),
             _ => one,
         }
-    }
-}
-
-impl core::fmt::Display for SlotId {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.write_str(&self.label())
     }
 }
 
@@ -1152,7 +1159,9 @@ pub struct LoftStrut<S = crate::VarId> {
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "snake_case")]
 pub enum LoftStrutEnd<S = crate::VarId> {
-    /// The vertex, or the station, where `piece` starts.
+    /// The vertex, or the station, where `piece` starts. An edit that puts
+    /// a corner inside the piece leaves the end where the piece that keeps
+    /// the name starts.
     Vertex {
         /// The piece.
         piece: DrawnPiece,
@@ -1740,6 +1749,8 @@ impl core::fmt::Display for ListFault {
 pub(crate) struct SlotDimensionFault {
     /// The offending slot.
     pub slot: SlotId,
+    /// What the node's steps are read as, which the slot is said by.
+    pub read: profile::ReadAs,
     /// The kind the address fixes: a scalar slot's dimension, or an
     /// operand's kind, which no expression has.
     pub expected: crate::SlotKind,
@@ -1751,6 +1762,7 @@ impl core::fmt::Display for SlotDimensionFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let Self {
             slot,
+            read,
             expected,
             found,
         } = self;
@@ -1758,14 +1770,14 @@ impl core::fmt::Display for SlotDimensionFault {
             crate::SlotKind::Is(kind) if let Some(dim) = kind.dimension() => write!(
                 f,
                 "slot {} needs {} {dim} expression, got {} {found}",
-                slot.label(),
+                slot.label(*read),
                 dim.article(),
                 found.article()
             ),
             _ => write!(
                 f,
                 "slot {} reads {expected}, not {} {found} expression",
-                slot.label(),
+                slot.label(*read),
                 found.article()
             ),
         }
@@ -1820,7 +1832,13 @@ pub enum Node<P, S: Slot = crate::VarId> {
     /// boss, its start cap the profile's plane and its end cap `d` up
     /// `z`; a `−` depth is a pocket's tool, the sweep of `|d|` whose
     /// start cap sits `d` along `z` and whose end cap is the profile's
-    /// plane.
+    /// plane. The end off the profile's plane stands `slide` sideways of
+    /// the profile, on either side of it, so the extrude leans; the
+    /// slide moves neither end plane.
+    ///
+    /// The depth and the slide are the form its author wrote, and every
+    /// reader takes the translation they come to
+    /// ([`crate::extrude_translation`]), never the two slots.
     Extrude {
         /// The profile node extruded.
         profile: S::Read,
@@ -1828,6 +1846,10 @@ pub enum Node<P, S: Slot = crate::VarId> {
         /// that is zero, or that the band cannot sign, refuses
         /// (`sweep::Extrusion::Distance`).
         distance: S,
+        /// How far the far end stands sideways of the profile along the
+        /// profile's x and its y — Length, [`SlotId::Slide`]`(X | Y)`:
+        /// [`straight`] for an extrude along the profile's normal.
+        slide: [S; 2],
     },
     /// Revolve an upstream profile about an axis in its own plane.
     ///
@@ -2438,7 +2460,12 @@ macro_rules! node_rows {
             Node::Extrude {
                 profile: _,
                 distance,
-            } => $out.push((S::Distance, distance)),
+                slide,
+            } => {
+                $out.push((S::Distance, distance));
+                let axes = [crate::SketchAxis::X, crate::SketchAxis::Y];
+                $out.extend(axes.map(S::Slide).into_iter().zip(slide));
+            }
             Node::Fillet {
                 radius,
                 selection: _,
@@ -2574,11 +2601,22 @@ impl<P: crate::program::SlotPayload<S>, S: Slot> Node<P, S> {
         self.rows().into_iter().map(|(slot, _)| slot).collect()
     }
 
+    /// **What this node's steps are read as**, `None` for a node that is
+    /// written in none: the one place that says which nodes are.
+    pub fn read_as(&self) -> Option<profile::ReadAs> {
+        match self {
+            Node::Profile(_) => Some(profile::ReadAs::Loops),
+            Node::Path(_) => Some(profile::ReadAs::Path),
+            _ => None,
+        }
+    }
+
     /// **A slot's name on this node**: [`SlotId::label`], except where
     /// the address does not carry what a person calls it: a value's
     /// number is named by the freedom it sets
     /// ([`crate::mate::Coord::value_label`]), and a loft station's by
-    /// its move ([`station_label`]).
+    /// its move ([`station_label`]). A path's step is of no loop
+    /// ([`SlotId::label`]).
     pub fn slot_label(&self, slot: SlotId) -> String {
         if let (
             SlotId::StationSlide { section, step } | SlotId::StationSpin { section, step },
@@ -2596,7 +2634,7 @@ impl<P: crate::program::SlotPayload<S>, S: Slot> Node<P, S> {
         ) = (slot, self)
             && bounds.shape() != crate::measure::BoundShape::Within
         {
-            return SlotId::Bound.label();
+            return SlotId::Bound.label(profile::ReadAs::default());
         }
         let value = match slot {
             SlotId::ValueSlide { constraint } | SlotId::ValueSpin { constraint } => {
@@ -2608,7 +2646,8 @@ impl<P: crate::program::SlotPayload<S>, S: Slot> Node<P, S> {
             }
             _ => None,
         };
-        value.map_or_else(|| slot.label(), |value| value.coord.value_label())
+        let read = self.read_as().unwrap_or_default();
+        value.map_or_else(|| slot.label(read), |value| value.coord.value_label())
     }
 
     /// The expression in a named slot, `None` if this node type does
@@ -2704,6 +2743,7 @@ impl<P> Node<P> {
             Node::Extrude {
                 profile,
                 distance: _,
+                slide: _,
             } => vec![(O::Profile, *profile)],
             Node::Revolve {
                 profile,
@@ -2820,6 +2860,7 @@ impl<P> Node<P> {
             Node::Extrude {
                 profile,
                 distance: _,
+                slide: _,
             } => vec![(O::Profile, profile)],
             Node::Revolve {
                 profile,
@@ -3050,7 +3091,7 @@ where
     pub(crate) fn formula_dimension_fault(&self) -> Option<SlotDimensionFault> {
         self.rows()
             .into_iter()
-            .find_map(|(slot, expr)| slot.dimension_fault(expr))
+            .find_map(|(slot, expr)| slot.dimension_fault(self.read_as().unwrap_or_default(), expr))
     }
 }
 
@@ -3301,6 +3342,17 @@ impl<P, S: Slot> Node<P, S> {
     }
 }
 
+/// **The slide of a straight extrude** ([`Node::Extrude`]): the constant
+/// `0` along each of the profile's axes, the far end standing square over
+/// the profile.
+#[must_use]
+pub fn straight() -> [crate::Formula; 2] {
+    [
+        crate::Formula::zero(Dimension::Length),
+        crate::Formula::zero(Dimension::Length),
+    ]
+}
+
 impl<P, S: Slot> Node<P, S> {
     /// **This node in another slot form** — the one conversion between
     /// the authored and the stored node: every slot and every payload
@@ -3328,9 +3380,14 @@ impl<P, S: Slot> Node<P, S> {
         Ok(match self {
             Node::Profile(p) => Node::Profile(payload(p, f, read)?),
             Node::Path(p) => Node::Path(payload(p, f, read)?),
-            Node::Extrude { profile, distance } => Node::Extrude {
+            Node::Extrude {
+                profile,
+                distance,
+                slide,
+            } => Node::Extrude {
                 profile: read(O::Profile, profile)?,
                 distance: f(distance)?,
+                slide: map_array(slide, f)?,
             },
             Node::Revolve {
                 profile,

@@ -349,9 +349,9 @@ impl ClassUnheld {
 type Read<T> = (EntityId, ClassReading, T);
 
 /// Whether `a` is a worse reading than `b`: unread, then definite, then
-/// in band; within a standing, the one whose size is larger, a
-/// heuristic's choice of which cell to name (ledger row F50), the
-/// earlier kept at a tie.
+/// in band; within a standing, the one whose size is larger, off the log
+/// (ledger row F50): the class refuses whichever is named, and each reads
+/// as it is said to. The earlier is kept at a tie.
 fn worse<T: Decide>(a: &Read<T>, b: &Read<T>) -> bool {
     let rank = |r: &ClassReading| match *r {
         ClassReading::Unread(_) => 3,
@@ -362,7 +362,7 @@ fn worse<T: Decide>(a: &Read<T>, b: &Read<T>) -> bool {
     ra > rb
         || (ra == rb
             && ra < 3
-            && geom_core::k_stats::choose(
+            && geom_core::k_stats::steer(
                 OneRecordRead::WorstCell,
                 geom_core::Margin::of(a.2 - b.2),
                 "F50",
@@ -423,8 +423,8 @@ fn worse<T: Decide>(a: &Read<T>, b: &Read<T>) -> bool {
 ///   under a map that faces the charts as `agree` says
 ///   ([`geom_brep::one_net::surfaces_part`]), named by the face. No
 ///   residual reads a cell against a spline, so **where it is** is bounded
-///   by this and what each cell was from its own record, once the kept
-///   record is chosen ([`spline_cells_hold`]).
+///   by the certificates, once the kept record is chosen
+///   ([`spline_cells_hold`]).
 ///
 /// A pair of two kinds, a kind with no bound, or a face whose ball does
 /// not read, reads nothing and the class does not act
@@ -600,16 +600,25 @@ fn spline_gap<T: Decide>(
 }
 
 /// **Every cell of `faces` against the spline record `kept`**, by what the
-/// body's certificates hold (the rule of [`worst_cell`]'s two splines): a
-/// cell stands no farther from the kept surface than the two surfaces stand
-/// apart plus what it was from its own.
+/// body's certificates hold (the rule of [`worst_cell`]'s two splines).
 ///
-/// - A certified edge was within what its certificate measured and bounded
-///   ([`geom_brep::Certificate`]) where its description names the face's
-///   record, and within its row's on this face ([`crate::PcurveCache`])
-///   otherwise. An edge with neither reads nothing.
+/// - A certified edge whose description names the kept record, by `key`
+///   where the faces' body holds it, stands from it within what its own
+///   certificate measured and bounded ([`geom_brep::Certificate`]). Any
+///   other stands no farther than the two surfaces stand apart plus what it
+///   was from its face's: within its certificate's where its description
+///   names the face's record, and within its row's on this face
+///   ([`crate::PcurveCache`]) otherwise. An edge with none of these reads
+///   nothing.
 /// - A vertex was within that of one of the face's edges at it and how far
 ///   it stands from the edge's end there.
+///
+/// A key names one surface for as long as the body holds it: nothing
+/// restates a live key's surface as another. A certificate is over its
+/// edge's whole stored interval, since every door that writes an interval
+/// certifies the edge on it. So what a certificate says of the kept key
+/// holds of `kept`, over the edge as it stands. A key of another body names
+/// nothing here, so [`mint_across`] gives none.
 ///
 /// The certificates are a certifying scalar's alone, so this is a certify
 /// half (`geom-core` README, DL5.3): the kept record is chosen before it
@@ -621,13 +630,20 @@ fn spline_gap<T: Decide>(
 fn spline_cells_hold<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     faces: &BTreeSet<FaceKey>,
-    kept: &geom::Surface<T>,
+    (key, kept): (Option<SurfaceKey>, &geom::Surface<T>),
     agree: bool,
     band: Band,
 ) -> Result<(), Read<T>> {
+    debug_assert!(
+        key.is_none_or(|key| body
+            .get_surface(key)
+            .is_ok_and(|own| core::ptr::eq(own, kept))),
+        "the kept record's key names its surface in the faces' body"
+    );
     T::certified(SplineCells {
         body,
         faces,
+        key,
         kept,
         agree,
         band,
@@ -639,6 +655,8 @@ fn spline_cells_hold<T: geom_brep::ScalarLanes>(
 struct SplineCells<'a, T: Real> {
     body: &'a Body<T>,
     faces: &'a BTreeSet<FaceKey>,
+    /// The kept record's key, where `body` holds it.
+    key: Option<SurfaceKey>,
     kept: &'a geom::Surface<T>,
     agree: bool,
     band: Band,
@@ -657,6 +675,7 @@ impl<T: geom_brep::ScalarLanes> geom_core::CertifyHalf<T> for SplineCells<'_, T>
         let Self {
             body,
             faces,
+            key,
             kept,
             agree,
             band,
@@ -687,13 +706,17 @@ impl<T: geom_brep::ScalarLanes> geom_core::CertifyHalf<T> for SplineCells<'_, T>
                 };
                 let certificate = T::held(curve.certificate());
                 let named = crate::attach::Named::of_description(curve.description());
-                // The two numbers a certificate holds, each decided: the
-                // greater is within where both are.
-                let (was, limb) = if named.keys().any(|k| k == record) {
-                    (certificate.max_residual, certificate.limb_sup)
+                let certified = (certificate.max_residual, certificate.limb_sup);
+                // How far the surface it was read against stands from the
+                // kept one, and the two numbers its certificate holds,
+                // each decided: the greater is within where both are.
+                let (gap, (was, limb)) = if named.keys().any(|k| Some(k) == key) {
+                    (T::zero(), certified)
+                } else if named.keys().any(|k| k == record) {
+                    (gap, certified)
                 } else if let Some(row) = body.pcurve(he) {
                     let (sampled, between) = row.certificate().limbs();
-                    (sampled.max(between), 0.0)
+                    (gap, (sampled.max(between), 0.0))
                 } else {
                     return unread(EntityId::Edge(edge), ClassUnread::EdgeUnread);
                 };
@@ -891,7 +914,7 @@ pub(crate) fn mint<T: geom_brep::ScalarLanes>(
         spline_cells_hold(
             body,
             &wearing(body, w),
-            described(body, kept),
+            (Some(kept.record), described(body, kept)),
             agree(w, kept),
             band,
         )
@@ -1076,17 +1099,22 @@ pub(crate) fn mint_across<T: geom_brep::ScalarLanes>(
     let (kb, kept) = &class[k];
     for (b, w) in (class.iter()).filter(|(b, w)| (b, w.record) != (kb, kept.record)) {
         let (body, surface) = (bodies[*b], described(bodies[*kb], kept));
-        spline_cells_hold(body, &wearing(body, w), surface, agree(w, kept), band).map_err(
-            |(cell, reading, _)| ClassUnheldAcross {
-                kept: *kb,
-                member: *b,
-                refusal: ClassUnheld {
-                    kept: kept.face,
-                    cell,
-                    reading,
-                },
+        spline_cells_hold(
+            body,
+            &wearing(body, w),
+            (None, surface),
+            agree(w, kept),
+            band,
+        )
+        .map_err(|(cell, reading, _)| ClassUnheldAcross {
+            kept: *kb,
+            member: *b,
+            refusal: ClassUnheld {
+                kept: kept.face,
+                cell,
+                reading,
             },
-        )?;
+        })?;
     }
     Ok(Some(Across {
         kept: (*kb, kept.record),

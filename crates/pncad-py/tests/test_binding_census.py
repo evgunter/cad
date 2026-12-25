@@ -732,6 +732,8 @@ BOUND_AS = {
     # value, `EvaluationError.capped`.
     "WorkAllowance": "evaluate",
     "Capped": "ReachedCap",
+    # What an answer needed of that, as the factor to state.
+    "WorkNeed": "Evaluation.needed_work_factor",
     # How a run a door ran stopped: a Python evaluation records its own
     # as `Evaluation.canceled` / `Evaluation.exhausted`, and a door that
     # refuses as stopped crosses it as its refusal's `"stopped"` (or
@@ -1329,6 +1331,8 @@ BOUND_AS = {
     # THE "PLACE PART" GESTURE: the identity bundle — `Doc.place` with
     # no constraints.
     "stand": "Doc.place",
+    # A straight extrude's slide: `Node.extrude` with no `slide`.
+    "straight": "Node.extrude",
     # A profile drawn on a face, one recorded action answering the
     # profile: `OnFace`'s orientation, spin, slides and traced faces are
     # its keyword arguments, and the outcome is the document it leaves
@@ -2008,10 +2012,10 @@ FAMILIES: dict[str, str] = {
 #:   which holds names and never keys.
 #: - *Selector plumbing the audit already ruled on.* `TagPat` and
 #:   `Side` are Rust constructor plumbing covered by `SegPat.tag` /
-#:   `SegPat.group` / `SegPat.side`, and `CurveKindSet` and
-#:   `SurfaceKindSet` cross as
-#:   `kind | list[kind]` arguments to `GeomPred.curve_kind` and
-#:   `GeomPred.surface_kind`. That is the "deliberately NOT bound,
+#:   `SegPat.group` / `SegPat.side`, and `CurveKindSet`,
+#:   `SurfaceKindSet` and `LeanSet` cross as
+#:   `kind | list[kind]` arguments to `GeomPred.curve_kind`,
+#:   `GeomPred.surface_kind` and `GeomPred.face_lean`. That is the "deliberately NOT bound,
 #:   stated" clause of the audit's G13 row, restated here so the
 #:   census does not re-open it.
 #: - *Refusal payloads flattened to a tag.* Python's exceptions carry
@@ -2825,7 +2829,12 @@ NOT_BOUND = {
     # types, and Python one class: `Evaluation.canceled` and
     # `Evaluation.exhausted` are `Halted`'s two arms, and a method that
     # reads a node the run owes raises `node_not_evaluated`, which is
-    # `Owed`'s one arm and, with a standing's own, `NotStanding`'s.
+    # `Owed`'s arm for a run that stopped and, with a standing's own,
+    # `NotStanding`'s. The other arms are of a run that goes on, which
+    # `evaluate_seen` keeps in a `RunWatch` and Python never holds:
+    # `evaluate` answers at the run's end, and every answer is there.
+    "evaluate_seen": SHAPE,
+    "RunWatch": SHAPE,
     "Underway": SHAPE,
     "Halted": SHAPE,
     "Owed": SHAPE,
@@ -2836,6 +2845,8 @@ NOT_BOUND = {
     "FaceKey": SHAPE,
     "ImportOptions": SHAPE,
     "InterrogateError": SHAPE,
+    "LeanSet": SHAPE,
+    "LeanUnread": SHAPE,
     "LineTarget": SHAPE,
     # `continue_to`'s target trait, absorbed into the verb exactly as
     # `LineTarget` and `TangentArcTarget` are — and the verb itself is
@@ -3070,6 +3081,9 @@ NOT_BOUND = {
     "chart_on_face": INTERIOR,
     "nearest_to_face": INTERIOR,
     "FaceUnread": INTERIOR,
+    # Where an extrude's far end stands from its profile, which the
+    # viewer draws a leaning extrude's line along: Python reads the body.
+    "extrude_translation": INTERIOR,
     "v2": SHAPE,
     "v3": SHAPE,
     "write_step": SHAPE,
@@ -3251,6 +3265,8 @@ NOT_BOUND = {
     # name from parts: a run wall's name is the opaque text `select`
     # answers, and the one-piece run is what `band(node, piece)` spells.
     "PieceRun": SHAPE,
+    # What one section gives a loft wall: a part of `RoleSeg::LoftWall`.
+    "LoftRim": SHAPE,
     # The pick index's memo across pictures (PERF-5): a cache handle
     # the viewer's index worker owns, threaded through
     # `NodePick::build_with`. Python reaches the pick vocabulary through
@@ -3938,9 +3954,12 @@ NOT_BOUND = {
     # (`Verdict.refusal`, `needs_certifying_lane`) and its sentence.
     "EngineRefusal": SHAPE,
     "SelectionRefusal": SHAPE,
+    "BracketBudget": SHAPE,
     "CellBudget": SHAPE,
+    "CellFloor": SHAPE,
     "NearPart": SHAPE,
     "StrangerPart": SHAPE,
+    "TangentReading": SHAPE,
     "SharedCell": SHAPE,
     "CertificateArm": SHAPE,
     "Which": SHAPE,
@@ -4104,7 +4123,9 @@ MEMBERS_BOUND_AS = {
     # carried coincidence's from the part's document it holds.
     "CarriedAtRestFinding::route": "CarriedAtRestFinding.of",
     "CarriedAtRestFinding::held": "CarriedAtRestFinding.finding",
+    "CarriedAtRestFinding::read": "CarriedAtRestFinding.census",
     "CarriedInterference::route": "CarriedInterference.of",
+    "CarriedInterference::read": "CarriedInterference.census",
     "CarriedCoincidence::route": "CarriedCoincidence.of",
     "CarriedCoincidence::doc": "CarriedCoincidence.finding",
     # A carried overlap's bodies are said from the part's document too,
@@ -4131,6 +4152,7 @@ MEMBERS_BOUND_AS = {
     "SelectRefusal::InBand": "SelectRefusal.reason",
     "SelectRefusal::TiedDisagrees": "SelectRefusal.reason",
     "SelectRefusal::Unreadable": "SelectRefusal.reason",
+    "SelectRefusal::LeanUnread": "SelectRefusal.reason",
     "SelectRefusal::NotAPlane": "SelectRefusal.reason",
     "SelectRefusal::FaceUnresolved": "SelectRefusal.reason",
     "SelectRefusal::NotALength": "SelectRefusal.reason",
@@ -4175,6 +4197,9 @@ MEMBERS_BOUND_AS = {
     "ValidationError::TangentNotIntrinsic": "ValidationFinding.variant",
     "ValidationError::LaminaWedge": "ValidationFinding.variant",
     "ValidationError::LoopRoleInverted": "ValidationFinding.variant",
+    "ValidationError::LoopTurnUndecided": "ValidationFinding.variant",
+    "ValidationError::LoopTurnUncertified": "ValidationFinding.variant",
+    "ValidationError::LoopEnclosesNothing": "ValidationFinding.variant",
     "ValidationError::CurvedSenseInverted": "ValidationFinding.variant",
     "ValidationError::SeamRegionOvercovered": "ValidationFinding.variant",
     "ValidationError::SeamRegionCoverUnresolved": "ValidationFinding.variant",
@@ -4421,6 +4446,7 @@ MEMBERS_NOT_BOUND = {
     "Center::c": SHAPE,
     "Center::winding": SHAPE,
     "Center::p": SHAPE,
+    "End::p": SHAPE,
     "Radius::r": SHAPE,
     "Radius::side": SHAPE,
     "Sweep::r": SHAPE,

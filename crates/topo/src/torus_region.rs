@@ -90,7 +90,9 @@
 //! Past that, every reading is about one path ([`crate::ray_walk`]): a
 //! closest crossing at a vertex, a tie with the closest crossing, a
 //! crossing at the path's start or within the band of its corner, a
-//! tangency of a leg with an edge, a root or a component in band, or a
+//! tangency of a leg with an edge (not of an edge with another curve that
+//! what it is read across cuts from the torus, [`region::meetings`]), a
+//! root or a component in band, or a
 //! leg running along an edge grazes; a path that meets no edge gives nothing to read; and the next
 //! is tried.
 //!
@@ -109,7 +111,8 @@
 //! - `TorusRegionRead::Component`: which of the two curves that a plane,
 //!   or the sphere square to the torus along a parallel leg, cuts from the
 //!   torus a root lies on, an edge's offset from a leg's plane it is
-//!   parallel to, and a parallel's distance from a parallel leg, less the band.
+//!   parallel to, and a parallel's distance from a parallel leg, on the band
+//!   padded by its own top.
 //! - `geom_brep::OnSurfaceRead::LegClear`: how far a leg's nearer extreme
 //!   stands from an edge's plane past what the edge stands off the
 //!   torus. `geom_brep::OnSurfaceRead::EndClear`: a crossing's distance from
@@ -583,6 +586,11 @@ mod leg_over_edge_rows;
 #[allow(clippy::unwrap_used, clippy::panic)]
 #[path = "crest_leg_rows.rs"]
 mod crest_leg_rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+#[path = "off_leg_rows.rs"]
+mod off_leg_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]

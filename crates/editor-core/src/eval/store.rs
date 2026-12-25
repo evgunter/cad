@@ -93,10 +93,11 @@ use geom_core::predicate::Decide;
 /// `carries`** (what a node's inputs carry, a family's as its members',
 /// or what its own value carries): not where any carries
 /// a door's census or pieces (`Carry::touches_census`). A census runs
-/// once, where its first reader asks for it, and logs and counts in
-/// that reader (`product::Census`), so a door served to one leaf with
-/// its census run by another's reader would hand this leaf's reader a
-/// verdict it did not decide
+/// where its first reader asks for it. Its log is every reader's
+/// (`product::Census`), and its symbolic record *Not yet*: that is its
+/// first reader's alone, so a door served to one leaf with its census
+/// run by another's reader would leave this leaf's reader a record
+/// without it
 /// (`work/borders/a-doors-census-logs-its-decisions-in-whichever-reader-runs-it-first`).
 /// So the door and every reader of it are built in every leaf, as with
 /// no store.
@@ -391,9 +392,10 @@ impl<T: topo::AtRestPolicy + Decide> Duplicate<'_, T> {
     /// debug build and where the claim holder has published by now: the
     /// kernel-bug check for "the key is the proof", run where the
     /// schedule could have shown a difference. Compared: the keys, the
-    /// verdict rows, escalations and marks a value logged, a refusal's
-    /// kind and escalations, and the record (`geom_core::sym::NodeRecord`'s
-    /// equality, by content). A refusal's kind is compared as it prints:
+    /// verdict rows, escalations and marks a value logged and the work
+    /// factor it needed, a refusal's kind and escalations, and the record
+    /// (`geom_core::sym::NodeRecord`'s equality, by content). A refusal's
+    /// kind is compared as it prints:
     /// `NodeErrorKind` carries the kernel's error types unaltered, and
     /// none of them is `PartialEq`. The geometry is the keys' to vouch
     /// for and is not compared.
@@ -412,6 +414,7 @@ impl<T: topo::AtRestPolicy + Decide> Duplicate<'_, T> {
                     && a.escalations == b.escalations
                     && a.marks == b.marks
                     && a.sym == b.sym
+                    && a.need == b.need
             }
             (NodeResult::Failed(a), NodeResult::Failed(b)) => {
                 a.keys == b.keys

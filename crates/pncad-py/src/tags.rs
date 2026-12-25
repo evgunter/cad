@@ -123,7 +123,7 @@ use pncad::document::{
     InlineError, InterfaceCrossing, LeverRefusal, LineMove, LoftFault, Maintenance, MateFault,
     MetaVersionError, NoChartWhy, NodeErrorClass, NodeErrorKind, NodeStanding, Owed, ParseError,
     PersistError, PinRefusal, ProductReadFault, ProgramRefusal, ReachRefusal, RecordedProgramError,
-    ResolveFault, SectionIdFault, SlotId, SnapshotError, SplitError, StepHandleRefusal,
+    ResolveFault, SectionIdFault, SketchAxis, SlotId, SnapshotError, SplitError, StepHandleRefusal,
     StepIdFault, StrutFault, StrutIdFault, TargetAxis, Unlocalized, UpdateError,
 };
 use pncad::document::{LabelFault, PathFault, PathPlace, PathSweepRefusal};
@@ -237,6 +237,7 @@ pub fn corner_reason_tag(reason: &CornerReason) -> &'static str {
             CornerWindow::BehindIncomingRay => "behind_incoming_ray",
             CornerWindow::BehindArrivalAnchor => "behind_arrival_anchor",
         },
+        CornerReason::PointOffTrimmedRun => "point_off_trimmed_run",
         // The constructor door's own vocabulary rides through rather
         // than being flattened: "the radius is too large for this
         // corner" and "every tangent circle touches a leg past this
@@ -311,6 +312,7 @@ pub fn select_refusal_tag(err: &pncad::select::SelectRefusal) -> &'static str {
     match err {
         R::InBand { .. } => "in_band",
         R::TiedDisagrees { .. } => "tied_disagrees",
+        R::LeanUnread { .. } => "lean_unread",
         R::Unreadable { .. } => "unreadable",
         R::Frame { .. } => "frame_refused",
         R::NotAPlane { .. } => "not_a_plane",
@@ -512,6 +514,10 @@ pub fn slot_id_tag(slot: &SlotId) -> &'static str {
             LineMove::Spin => "axis_spin",
         },
         SlotId::Distance => "distance",
+        SlotId::Slide(axis) => match axis {
+            SketchAxis::X => "slide_x",
+            SketchAxis::Y => "slide_y",
+        },
         SlotId::Radius => "radius",
         SlotId::ChamferDistance => "chamfer_distance",
         SlotId::ShellThickness => "shell_thickness",
@@ -864,6 +870,7 @@ pub fn unproven_tag(reason: &Unproven) -> &'static str {
     match reason {
         Unproven::Unfinished { .. } => "unfinished",
         Unproven::Stalled { .. } => "stalled",
+        Unproven::Depth { .. } => "budget",
         Unproven::Floor(reason) => refusal_reason_tag(reason),
     }
 }
@@ -889,16 +896,16 @@ pub fn refusal_reason_tag(reason: &RefusalReason) -> &'static str {
         RefusalReason::Infeasible => "infeasible",
         RefusalReason::ReadsNoVariable(_) => "reads_no_variable",
         RefusalReason::Budget { .. } => "budget",
+        RefusalReason::Resolution(_) => "resolution",
     }
 }
 
-/// The stable tag for the bound that stopped a refinement
+/// The stable tag for the budget that stopped a refinement
 /// (`NotDecided.budget`).
 pub fn budget_kind_tag(kind: &BudgetKind) -> &'static str {
     match kind {
         BudgetKind::Depth { .. } => "depth",
         BudgetKind::Leaves { .. } => "leaves",
-        BudgetKind::Resolution => "resolution",
     }
 }
 
@@ -1643,6 +1650,7 @@ pub fn blend_error_tag(err: &BlendError) -> &'static str {
         BlendError::RadiusHeadroom { .. } => "radius_headroom",
         BlendError::FaceClearanceUncertified { .. } => "face_clearance_uncertified",
         BlendError::FaceClearance { .. } => "face_clearance",
+        BlendError::ReachSpent { .. } => "reach_spent",
         BlendError::KnifeEdge { .. } => "knife_edge",
         BlendError::BallDoesNotFit { .. } => "ball_does_not_fit",
         BlendError::SpineIrregular { .. } => "spine_irregular",
@@ -1657,6 +1665,7 @@ pub fn blend_error_tag(err: &BlendError) -> &'static str {
         // The tag Python already reads; a contact named twice raises it too.
         BlendError::Repeated { .. } => "repeated_edge",
         BlendError::ContactUnbuilt { .. } => "contact_unbuilt",
+        BlendError::CapTurnUnread { .. } => "cap_turn_unread",
         BlendError::Size { .. } => "size",
         BlendError::ComputedSize { .. } => "computed_size",
         BlendError::UnsupportedChain { .. } => "unsupported_chain",
@@ -1683,6 +1692,7 @@ pub fn unbuilt_end_tag(end: UnbuiltEnd) -> &'static str {
         UnbuiltEnd::Seam { .. } => "unbuilt_end_seam",
         UnbuiltEnd::Indeterminate { .. } => "unbuilt_end_indeterminate",
         UnbuiltEnd::CurvedEndFace { .. } => "unbuilt_end_curved_end_face",
+        UnbuiltEnd::ObliqueEndFace { .. } => "unbuilt_end_oblique_end_face",
         UnbuiltEnd::FootInsideAFace { .. } => "unbuilt_end_foot_inside_a_face",
         UnbuiltEnd::FeetCross { .. } => "unbuilt_end_feet_cross",
         UnbuiltEnd::RunOut { .. } => "unbuilt_end_run_out",
@@ -1915,6 +1925,7 @@ pub fn loft_fault_tag(fault: &LoftFault) -> &'static str {
         LoftFault::EmptyStation { .. } => "empty_station",
         LoftFault::StrutEnds { .. } => "strut_ends",
         LoftFault::StrutPiece { .. } => "strut_piece",
+        LoftFault::StrutUndrawn { .. } => "strut_undrawn",
     }
 }
 
@@ -1955,6 +1966,7 @@ pub fn path_sweep_refusal_tag(err: &PathSweepRefusal) -> &'static str {
         PathSweepRefusal::Cusp { .. } => "cusp",
         PathSweepRefusal::EllipseLeg { .. } => "ellipse_leg",
         PathSweepRefusal::Corner { .. } => "corner",
+        PathSweepRefusal::Bend { .. } => "bend",
         PathSweepRefusal::Build { source, .. } => path_sweep_error_tag(source),
     }
 }
@@ -2158,7 +2170,6 @@ pub fn shell_error_tag(err: &ShellError<f64>) -> &'static str {
         ShellError::OpenFacesExhaustShell { .. } => "open_faces_exhaust_shell",
         ShellError::OpenFacesDisconnect { .. } => "open_faces_disconnect",
         ShellError::OpenFaceChartPartial { .. } => "open_face_chart_partial",
-        ShellError::Lift { .. } => "lift",
         ShellError::Insert { .. } => "insert",
         ShellError::OpenFaceRimNotExpressible { .. } => "open_face_rim_not_expressible",
         ShellError::Rim { .. } => "rim",
@@ -2587,6 +2598,7 @@ pub fn step_import_error_tag(err: &StepImportError) -> &'static str {
         StepImportError::C0KnotUnsplit { .. } => "c0_knot_unsplit",
         StepImportError::NotYetSupported { .. } => "not_yet_supported",
         StepImportError::BuildEscalated { .. } => "build_escalated",
+        StepImportError::BuildSpent { .. } => "build_spent",
         StepImportError::TierInvalid { .. } => "tier_invalid",
     }
 }
@@ -2712,6 +2724,7 @@ pub fn export_error_tag(err: &pncad::export::ExportError) -> &'static str {
     match err {
         E::Standing(standing) => match standing {
             NodeStanding::NotInDocument { .. } => "unknown_node",
+            NodeStanding::NotAsked { .. } => "node_not_evaluated",
             NodeStanding::Failed { .. } => "node_failed",
             NodeStanding::Poisoned { .. } => "poisoned",
             // A family of anything but bodies exports no body.
@@ -3139,11 +3152,15 @@ pub fn eval_reason_tag(reason: EvalReason) -> &'static str {
         EvalReason::Standing(standing) => match standing {
             NodeStanding::NotInDocument { .. } => "unknown_node",
             NodeStanding::Poisoned { .. } => "poisoned",
-            NodeStanding::Members { .. } | NodeStanding::Failed { .. } => {
-                node_standing_tag(&standing)
-            }
+            NodeStanding::NotAsked { .. }
+            | NodeStanding::Members { .. }
+            | NodeStanding::Failed { .. } => node_standing_tag(&standing),
         },
-        EvalReason::Owed(Owed::Stopped) => "node_not_evaluated",
+        // One word, whatever the run was doing: Python is handed a run at
+        // its end, where a node that is owed was stopped before.
+        EvalReason::Owed(Owed::Running | Owed::Waiting { .. } | Owed::Queued | Owed::Stopped) => {
+            "node_not_evaluated"
+        }
     }
 }
 
@@ -3195,12 +3212,14 @@ pub fn hit_test_error_tag(err: &HitTestError) -> &'static str {
 /// standing onto them; the evaluation door reads this map except for
 /// its own `unknown_node` and `poisoned` ([`eval_reason_tag`]).
 ///
-/// `node_not_evaluated` is an id not in the document here. A run that
+/// `node_not_evaluated` is an id not in the document here, or a node that
+/// a run of some nodes alone was not asked for. A run that
 /// stopped before the node is refused before any of these doors, by the
 /// evaluation door and under the same word ([`eval_reason_tag`]).
 pub fn node_standing_tag(standing: &NodeStanding) -> &'static str {
     match standing {
         NodeStanding::NotInDocument { .. } => "node_not_evaluated",
+        NodeStanding::NotAsked { .. } => "node_not_evaluated",
         NodeStanding::Members { .. } => "node_members",
         NodeStanding::Failed { .. } => "node_failed",
         NodeStanding::Poisoned { .. } => "node_poisoned",
@@ -3357,6 +3376,7 @@ pub fn resolve_indeterminate_tag(cause: &ResolveIndeterminate) -> &'static str {
         NodeStanding::Poisoned { .. } => "target_poisoned",
         NodeStanding::Members { .. } => "target_members",
         NodeStanding::NotInDocument { .. } => "target_not_evaluated",
+        NodeStanding::NotAsked { .. } => "target_not_evaluated",
     }
 }
 
@@ -3364,7 +3384,9 @@ pub fn resolve_indeterminate_tag(cause: &ResolveIndeterminate) -> &'static str {
 /// reached the node, and re-evaluating is the whole of the recourse.
 pub fn resolve_owed_tag(owed: Owed) -> &'static str {
     match owed {
-        Owed::Stopped => "target_not_evaluated",
+        Owed::Running | Owed::Waiting { .. } | Owed::Queued | Owed::Stopped => {
+            "target_not_evaluated"
+        }
     }
 }
 
@@ -3525,6 +3547,9 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         ValidationError::TangentNotIntrinsic { .. } => "tangent_not_intrinsic",
         ValidationError::LaminaWedge { .. } => "lamina_wedge",
         ValidationError::LoopRoleInverted { .. } => "loop_role_inverted",
+        ValidationError::LoopTurnUndecided { .. } => "loop_turn_undecided",
+        ValidationError::LoopTurnUncertified { .. } => "loop_turn_uncertified",
+        ValidationError::LoopEnclosesNothing { .. } => "loop_encloses_nothing",
         ValidationError::CurvedSenseInverted { .. } => "curved_sense_inverted",
         ValidationError::SeamRegionOvercovered { .. } => "seam_region_overcovered",
         ValidationError::SeamRegionCoverUnresolved { .. } => "seam_region_cover_unresolved",

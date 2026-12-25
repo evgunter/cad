@@ -232,6 +232,7 @@ pub fn parametric_plate(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId, RecipeN
                 scl(2.0),
             )
             .expect("length / scalar is a length"),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -255,6 +256,7 @@ pub fn broken_document(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId, RecipeNo
         Node::Extrude {
             profile: profile.into(),
             distance: Formula::div(len(0.008), scl(0.0)).expect("length / scalar is a length"),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -1729,4 +1731,29 @@ pub fn revolve_about_a_side(d: &mut viewer::app::drive::Driver) {
         })
         .unwrap_or_else(|| panic!("a side to turn about: {lines:?}"));
     revolve_about(d, &side.line);
+}
+
+/// **How many times the product's value holds each body**, by node and
+/// place ([`viewer::world::made_of`]): going on from each node that
+/// `through` admits, one in two placed lists is there twice.
+pub fn times_in_the_product(
+    doc: &Doc<ProfileProgram>,
+    through: impl Fn(RecipeNodeId) -> bool,
+) -> std::collections::BTreeMap<(RecipeNodeId, u32), usize> {
+    let mut times = std::collections::BTreeMap::new();
+    let entries = viewer::lists::of_the_product(doc).into_iter();
+    let mut next: Vec<viewer::world::ReadBody> = entries
+        .filter_map(|entry| viewer::lists::shows(doc, RecipeNodeId::WORLD, &entry.reads))
+        .collect();
+    while let Some(read) = next.pop() {
+        let count = viewer::world::members_of(doc, read.node).map_or(1, |members| members.len());
+        let bodies = 0..u32::try_from(2 * count).expect("a small family");
+        for body in bodies.filter(|&body| read.covers.covers(body)) {
+            *times.entry((read.node, body)).or_default() += 1;
+        }
+        if through(read.node) {
+            next.extend(viewer::world::made_of(doc, read.node));
+        }
+    }
+    times
 }

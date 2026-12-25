@@ -8,7 +8,7 @@
 
 use crate::aabb::{Aabb, Axis};
 use crate::ray::{Ray, RayCandidate};
-use geom_core::k_stats::QuerySite;
+use geom_core::k_stats::{QuerySite, SearchSite};
 
 /// The fixed leaf-size constant (C10: named, fixed, not tuned): a
 /// range of at most this many items becomes a leaf.
@@ -154,6 +154,44 @@ impl Bvh {
     /// verdict log can tell which query handed them on. Every query
     /// below takes one alike.
     pub fn overlapping(&self, site: QuerySite, query: &Aabb) -> Vec<usize> {
+        let out = self.hits(query);
+        geom_core::k_stats::mark_candidates(site, out.iter().copied());
+        out
+    }
+
+    /// [`Self::overlapping`] for a **search**: a caller that asks of each
+    /// candidate whether it stands, and reads each through
+    /// [`geom_core::k_stats::read_candidate`] under the same `site`. The
+    /// query marks that it ran ([`geom_core::k_stats::mark_search`]) and no
+    /// candidate: which ones it hands on depends on the boxes' widths, and
+    /// the record's list is the ones not found clear.
+    pub fn searched(&self, site: SearchSite, query: &Aabb) -> Vec<usize> {
+        geom_core::k_stats::mark_search(site);
+        self.hits(query)
+    }
+
+    /// [`Self::overlapping`] for a tree whose items each stand for a group
+    /// of the caller's own members, the item's box holding every member's:
+    /// `members` names the ones of a hit group the caller hands on, in the
+    /// caller's indices, and those are the candidates answered and marked.
+    /// The groups are not. `members` may leave out only a member whose own
+    /// box misses `query` ([`Aabb::overlaps`]), so that the answer is the
+    /// superset the crate promises. Groups come in ascending input order,
+    /// so the answer is ascending where the members of each group are and
+    /// the groups are consecutive.
+    pub fn overlapping_members<I: IntoIterator<Item = usize>>(
+        &self,
+        site: QuerySite,
+        query: &Aabb,
+        members: impl FnMut(usize) -> I,
+    ) -> Vec<usize> {
+        let out: Vec<usize> = self.hits(query).into_iter().flat_map(members).collect();
+        geom_core::k_stats::mark_candidates(site, out.iter().copied());
+        out
+    }
+
+    /// The indices whose item box overlaps `query`, ascending.
+    fn hits(&self, query: &Aabb) -> Vec<usize> {
         let mut out = Vec::new();
         // Explicit stack, fixed order (right pushed first, left
         // visited first); order is irrelevant to the sorted result but
@@ -190,7 +228,6 @@ impl Bvh {
         // Each item lives in exactly one leaf, so this is a
         // permutation sort, never a dedup.
         out.sort_unstable();
-        geom_core::k_stats::mark_candidates(site, out.iter().copied());
         out
     }
 

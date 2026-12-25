@@ -68,10 +68,7 @@ fn slab(d: f64, l: f64) -> Result<topo::Body<f64>, sweep::ExtrudeError> {
         .unwrap();
     sweep::extrude(
         &profile,
-        sweep::Extrusion::Distance {
-            depth: 2.0 * l,
-            side: ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(2.0 * l, ExtrudeSide::Along),
         Tol::witness(),
     )
     .map(|r| r.body.into_body())

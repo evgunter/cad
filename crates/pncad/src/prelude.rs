@@ -195,7 +195,7 @@ pub use ::profile::{
 // program form) and the
 // §2c spec modes the one `arc_to(spec)` leg and the fused fillet
 // family dispatch through (`Bulge`/`Via`/`Center`/`Radius`/`Sweep`/
-// `ArcLen` + the `ArcSide` bit), with the states an arc arrival can
+// `ArcLen`/`End` + the `ArcSide` bit), with the states an arc arrival can
 // leave the chain in.
 // `ClosedLoop` and `circle_split` belong to this group because a
 // closing verb RETURNS a `ClosedLoop`, so a prelude user could hold
@@ -207,9 +207,9 @@ pub use ::profile::{
 // `rectangle` are the other complete-loop forms, beside them.
 pub use ::profile::{
     ArcLen, ArcSide, ArrivesTangent, Bulge, Center, ClosedLoop, ContinueTarget, CornerReason,
-    CornerRefusal, CornerWindow, LineTarget, OntoTarget, Open, OpenPath, PartialPath, PathError,
-    PathNoCornerReason, Radius, Start, Sweep, TangentArcTarget, Via, circle, circle_split, ellipse,
-    rectangle,
+    CornerRefusal, CornerWindow, End, LineTarget, OntoTarget, Open, OpenPath, PartialPath,
+    PathError, PathNoCornerReason, Radius, Start, Sweep, TangentArcTarget, Via, circle,
+    circle_split, ellipse, rectangle,
 };
 // **The profile refusals' own payload vocabulary**, carried beside
 // the refusals for the reason the blend four ride in group 3: a
@@ -778,13 +778,13 @@ pub use editor_core::{NameTextError, StableName};
 // module docs carry the worked examples).
 pub use crate::select::{
     CONTACT_RECOURSE, CapEnd, Cmp, ContactFinding, ContactPair, ContactReach, ContactRefusal,
-    CurveKind, CurveKindSet, Denotation, EntityKind, GeomPred, GlueClass, InterrogateError,
-    MeridianEnd, NameOrigin, NamePat, NameRef, NameTable, OpGroup, PieceRole, PieceRun, Pose,
-    ProfileEdgeRef, ProfileVertexRef, ReadbackError, RimSupport, RolePath, RoleSeg, RunLine,
-    SectionCircle, SegPat, SegTag, SelectRefusal, SelectionRead, Selector, Sense, Side, SplitHalf,
-    StepId, SurfaceKindSet, TagPat, all_bodies, all_edges, all_faces, all_vertices, attribute,
-    denotation, edge_carrier_kind, edge_frame, edge_name, face_carrier_kind, face_frame, face_name,
-    select, select_where, vertex_position,
+    CurveKind, CurveKindSet, Denotation, EntityKind, GeomPred, GlueClass, InterrogateError, Lean,
+    LeanSet, LeanUnread, MeridianEnd, NameOrigin, NamePat, NameRef, NameTable, OpGroup, PieceRole,
+    PieceRun, Pose, ProfileEdgeRef, ProfileVertexRef, ReadbackError, RimSupport, RolePath, RoleSeg,
+    RunLine, SectionCircle, SegPat, SegTag, SelectRefusal, SelectionRead, Selector, Sense, Side,
+    SplitHalf, StepId, SurfaceKindSet, TagPat, all_bodies, all_edges, all_faces, all_vertices,
+    attribute, denotation, edge_carrier_kind, edge_frame, edge_name, face_carrier_kind, face_frame,
+    face_name, select, select_where, vertex_position,
 };
 // The KERNEL query seat (`topo::query`): the same selection
 // vocabulary as a pure function of a `Body`, for the caller who holds

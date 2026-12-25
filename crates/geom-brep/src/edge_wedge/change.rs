@@ -8,7 +8,7 @@ use geom_core::{Band, Lever, Margin};
 
 use super::{WedgeEscalation, WedgeRung, WedgeWalk};
 use crate::contact::{
-    ChangeThere, Contact, ContactArms, ContactRead, LazyArm, changes_over, contact_over, place_at,
+    ChangeThere, Contact, ContactArms, ContactRead, LazyArm, changes_over, contact_along, place_at,
 };
 use crate::dihedral::{decide_magnitude, smooth_pairing};
 use crate::enters::OutwardNormal;
@@ -73,22 +73,26 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
         reach: crate::ReachBounds<'_, T>,
         band: Band,
     ) -> Option<Result<Vec<Change<T>>, WedgeEscalation>> {
-        let image = |k: usize| {
-            self.images[k]
-                .as_ref()
-                .and_then(super::SideImage::on_carrier)
-        };
+        let image = |k: usize| self.images[k].as_ref().and_then(super::SideImage::on_edge);
         let faces = [
             (self.plus.surface, image(0)),
             (self.minus.surface, image(1)),
         ];
-        let values = faces
-            .map(|(surface, image)| (surface.projected(), image.and_then(MapScalar::projected)));
+        let values = faces.map(|(surface, image)| {
+            let image =
+                image.and_then(|image| Some((image, MapScalar::projected(image.pcurve())?)));
+            (surface.projected(), image)
+        });
         let carrier = self.carrier.projected();
         let span = (self.span.0.without_tangent(), self.span.1.without_tangent());
-        let read_at = values
-            .each_ref()
-            .map(|(surface, image)| (surface, image.as_ref()));
+        let read_at = values.each_ref().map(|(surface, image)| {
+            (
+                surface,
+                image
+                    .as_ref()
+                    .map(|(image, values)| image.on_values(values)),
+            )
+        });
         let extent = reach.below().projected();
         let arms = |arm| ContactArms {
             crossing: LazyArm::known(arm),
@@ -103,7 +107,7 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
             });
         let one_way = folded.is_some_and(|arm| {
             matches!(
-                contact_over(read_at, &carrier, span, arms(arm), band),
+                contact_along(read_at, &carrier, span, arms(arm), band),
                 Some(Ok(Contact::Crossing(_) | Contact::Touching))
             )
         });
@@ -117,7 +121,7 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
                 .iter()
                 .map(|change| {
                     let kind = self.stand(change, extent, band)?;
-                    let t = place_at(faces, self.span, change.place, band)
+                    let t = place_at(faces, self.carrier, self.span, change.place, band)
                         .unwrap_or_else(|| {
                             unreachable!(
                                 "the cover at a scalar is its value channel's, cut for cut"

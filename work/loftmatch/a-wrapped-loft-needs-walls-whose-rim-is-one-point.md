@@ -37,11 +37,12 @@ match `struts` with two ends at one point.
 ## What the walls refuse with three or more sections
 
 - **At v-degree 2 or more, any wall with a corner for a rim**
-  (`SkinError::CornerRimDegree`). A smooth wall through every section
-  depends on the weights its sections' curves are written in, which is
-  LATHE's open question on PR 10406, and a corner has none of its own.
-  Between polygons no weight enters, so those could build before it is
-  answered.
+  (`SkinError::CornerRimDegree`). The wall meant is known
+  (`crates/sweep/README.md`, "What a loft's wall is"): a corner is one
+  point at every `u`. The kernel still interpolates weighted control
+  points, and a corner has no weights of its own, so this waits on
+  `work/lathe/a-lofts-refined-arc-sub-walls-crease-between-their-sections.md`.
+  Between polygons no weight enters, so those could build before it.
 - **At v-degree 1, two struts that join the same two points across one
   slab and part in another** (`SkinError::StrutsShareASlab`). It can be
   told what is right: one edge there, and no wall. It is not built,

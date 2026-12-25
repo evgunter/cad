@@ -1383,7 +1383,7 @@ fn said_by(
 /// and no defining node `an unnamed space`, a variable read with no
 /// document to say it [`UNNAMED_VARIABLE`], the read a name's carry came
 /// through `a read`, a profile step, loft section or loft strut no document
-/// places `a profile step`, `a loft section` or `a loft strut not in this
+/// places `a step`, `a loft section` or `a loft strut not in this
 /// document`, a variable
 /// called by a noun `an unnamed <noun>`, and an id given as an aside
 /// nothing at all. Its
@@ -1399,7 +1399,7 @@ pub fn by_tag_text(tagged: &pncad::document::ByTag) -> String {
         }
         pncad::document::ByTag::Carry(_) => "a read".to_owned(),
         pncad::document::ByTag::Aside(_) => String::new(),
-        pncad::document::ByTag::Step(_) => "a profile step not in this document".to_owned(),
+        pncad::document::ByTag::Step(_) => "a step not in this document".to_owned(),
         pncad::document::ByTag::Section(_) => "a loft section not in this document".to_owned(),
         pncad::document::ByTag::Strut(_) => "a loft strut not in this document".to_owned(),
         pncad::document::ByTag::Var(noun, _) => format!("an unnamed {noun}"),
@@ -2479,7 +2479,9 @@ fn standing(id: RecipeNodeId, evaluation: Option<&Evaluation<f64>>) -> Standing<
     match ev.usable(id) {
         // A family evaluated once per member ran, as a value did.
         Ok(_) | Err(NodeStanding::Members { .. }) => Standing::Ok,
-        Err(NodeStanding::NotInDocument { .. }) => Standing::Unevaluated,
+        Err(NodeStanding::NotInDocument { .. } | NodeStanding::NotAsked { .. }) => {
+            Standing::Unevaluated
+        }
         Err(NodeStanding::Failed { node }) => {
             // failure-read: admitted — the reading itself: builds the row's status from the run and
             // asks which node a failure is
@@ -2659,7 +2661,9 @@ pub fn standing_as_drawn(standing: NodeStanding, evaluation: &Evaluation<f64>) -
                 None => standing,
             }
         }
-        NodeStanding::NotInDocument { .. } | NodeStanding::Members { .. } => standing,
+        NodeStanding::NotInDocument { .. }
+        | NodeStanding::NotAsked { .. }
+        | NodeStanding::Members { .. } => standing,
     }
 }
 

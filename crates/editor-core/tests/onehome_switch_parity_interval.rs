@@ -51,6 +51,7 @@ fn prism(r: &mut Recorder, lp: LoopProgram<editor_core::Formula>) -> RecipeNodeI
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: param("depth"),
+        slide: editor_core::straight(),
     })
 }
 
@@ -117,6 +118,33 @@ fn a_slab_placed_then_unioned_certifies_in_one_leaf() {
         });
         assert_eq!(certified(&r.doc), 1, "half {half}");
     }
+}
+
+/// **Copies assembled, then taken**: the slab and two copies of it, set
+/// apart, as one `⊔` under a union. The `⊔`'s census reads the slab's own
+/// pairs once at `f64` and at every copy at the box scalars, off the log
+/// at both (`docs/predicate-dimension-audit.md` F69), so the two lanes
+/// log the take alike.
+///
+/// *Breaks if* the census reads an arrival's own pairs on the log.
+#[test]
+fn a_slab_and_its_copies_assembled_then_taken_certify_in_one_leaf() {
+    let half = 1e-6;
+    let mut r = Recorder::new();
+    depth(&mut r, half);
+    let slab = prism(&mut r, unit_square());
+    let mut members = vec![slab.into()];
+    for x in [3.0, 6.0] {
+        let by = editor_core::Formula::literal(x, Dimension::Length).expect("a length");
+        members.push(crate::m10_5_clearance_interval::translated(&mut r, slab, by).into());
+    }
+    let row = r.insert(Node::Assemble {
+        members: Bodies::spelled(members),
+    });
+    r.insert(Node::Union {
+        members: Bodies::spelled(vec![row.into()]),
+    });
+    assert_eq!(certified(&r.doc), 1, "half {half}");
 }
 
 /// **A boxed loft's placements finish at the connectedness walk's take.**
@@ -264,6 +292,7 @@ fn a_union_of_a_block_and_a_boxed_loft_evaluates() {
         Node::Extrude {
             profile: block.into(),
             distance: crate::fixture::len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, block_copy) = editor_core::test_support::in_world(

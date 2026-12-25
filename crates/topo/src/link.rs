@@ -4447,9 +4447,9 @@ impl<T: Decide> Link<T> {
         // A point scalar reads a candidate as the point it is; an
         // enclosure keeps every point it stands for.
         let point_of = |t: T| t.point_value();
-        // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — Link::lowest_on,
-        //   Round::lowest_on: a closed-form root at T read down to its point and re-entered (a
-        //   place, decided on; reached by a dual)
+        // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — Link::lowest_on: a
+        //   closed-form root held still, so a piece's offset there carries the piece's own
+        //   derivative and no more; its reader reads the tangent, so it is no place
         let still = |t: T| point_of(t).map(T::from_computed);
         let flip = |sign: Option<Sign>| match sign {
             Some(Sign::Positive) => Some(Sign::Negative),
@@ -4988,17 +4988,15 @@ impl<T: Decide> Round<T> {
         let (w, u) = (self.across(self.off_centre(x0)), self.across(e));
         let ends = self.offset(x0)?.min(self.offset(x1)?);
         let t = -w.dot(u) / u.dot(u);
-        // Where the least is, is structure: a point scalar reads it as
-        // the point it is, a smooth stationary point, so its derivative
-        // is the offset's there (the envelope's); an enclosure with no
-        // bounded least reads every point of the segment.
+        // The least's place is a closed form and keeps its tangent: at
+        // a smooth stationary point it adds nothing to the offset's own
+        // derivative, and held to an end it is the end's constant. An
+        // enclosure with no bounded least reads every point of the
+        // segment.
         let t = if t.is_poison() || !t.is_bounded() {
             T::zero().enclosure_hull(T::one())
         } else {
-            // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — Link::lowest_on,
-            //   Round::lowest_on: a closed-form root at T read down to its point and re-entered (a
-            //   place, decided on; reached by a dual)
-            t.point_value().map_or(t, T::from_computed)
+            t
         };
         if t.is_poison() {
             return Ok(ends);
@@ -5941,7 +5939,8 @@ pub(crate) mod rest {
 
     /// **A tangent link whose lenses and lunes one order down are read**
     /// ([`super::second_order::lenses`]) over its remainder: its other
-    /// sectors, each sector a lune's wedge ends inside cut short there (a
+    /// sectors, each sector a lune's wedge ends inside cut short there (both
+    /// of the pair, where each runs on past the other's edge; a
     /// whole plane less the wedge of a sheet tangent to it along a line),
     /// and its horns but the lunes' caps, each lens or lune cut out of the
     /// remainder's material (a void) or added to it (a sliver). The link
@@ -5972,8 +5971,8 @@ pub(crate) mod rest {
                 sector: sectors[k].clone(),
                 face: link.faces[k].clone(),
             })
-            .chain(lenses.iter().filter_map(|w| {
-                w.rest.as_ref().map(|f| super::FaceSector {
+            .chain(lenses.iter().flat_map(|w| {
+                w.rest.iter().map(|f| super::FaceSector {
                     sector: f.sector.clone(),
                     face: f.face.clone(),
                 })
@@ -6003,7 +6002,13 @@ pub(crate) mod rest {
         let mut notes = Notes::default();
         for w in lenses {
             let ([i, j], (a, b)) = (w.pair, w.wedge);
-            let s = &sectors[w.own];
+            // The wedge as a sector of the one sheet that turns with it.
+            let s = &super::Sector {
+                outward: sectors[j].outward,
+                apex: sectors[j].apex,
+                wedges: vec![w.wedge],
+                closed: false,
+            };
             let others: Vec<usize> = (0..sectors.len()).filter(|&k| k != i && k != j).collect();
             if crosses_in_ball(link, &others, &rays, (a, b), rd, &mut notes) {
                 return TouchVerdict::Crossing;
@@ -6036,7 +6041,7 @@ pub(crate) mod rest {
                 others
                     .iter()
                     .map(|&k| &sectors[k])
-                    .chain(w.rest.as_ref().map(|f| &f.sector))
+                    .chain(w.rest.iter().map(|f| &f.sector))
                     .any(|t| on_sector(&link.cone, t, r, rd) != Some(false))
             });
             if reaches || crowded {
@@ -7388,15 +7393,15 @@ mod tests {
     ///
     /// - structure (`is_poison(`, `is_bounded(`, `point_value(`,
     ///   `plain_constant(`, `enclosure_hull(`, `structure_nonzero(`) is read
-    ///   only at fifteen named call sites, each
+    ///   only at fourteen named call sites, each
     ///   occurring once: four in `Link::lowest_on` (a candidate that is no
     ///   bounded number is skipped; a candidate's location, the least's
     ///   own candidate, its value and the tangent grafted onto it, and a
     ///   pair's runs read as points, through one `point_of`; a band
-    ///   joining two points of a point segment), four in
-    ///   `Round::lowest_on` (the same skip and location, the whole segment
-    ///   standing in where an enclosure has no bounded least, and a point
-    ///   scalar then reading its ends), two in `Round::reach_from_axis`
+    ///   joining two points of a point segment), three in
+    ///   `Round::lowest_on` (the same skip, the whole segment standing in
+    ///   where an enclosure has no bounded least, and a point scalar then
+    ///   reading its ends), two in `Round::reach_from_axis`
     ///   (a point exactly on the axis, and whether the scalar moves it),
     ///   two in `either` (a hull where the scalar holds one), one in
     ///   `Distance::clearance` (a segment whose length may be zero), and
@@ -7579,7 +7584,6 @@ mod tests {
                 "let t = if t.is_poison() || !t.is_bounded() {",
             ),
             (&round_lowest, "T::zero().enclosure_hull(T::one())"),
-            (&round_lowest, "t.point_value().map_or(t, T::from_computed)"),
             (&round_lowest, "if t.is_poison() {"),
             (
                 &reach_from_axis,

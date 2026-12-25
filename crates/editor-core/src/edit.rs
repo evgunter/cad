@@ -1355,14 +1355,20 @@ fn zero_at_its_slots<P: Clone + crate::program::SlotPayload<Formula>>(
 /// # Errors
 ///
 /// [`EditError::SlotDimensionMismatch`].
-pub fn slot_admits(slot: SlotId, formula: &Formula) -> Result<(), EditError> {
-    match slot.dimension_fault(formula) {
+pub fn slot_admits(
+    slot: SlotId,
+    read: profile::ReadAs,
+    formula: &Formula,
+) -> Result<(), EditError> {
+    match slot.dimension_fault(read, formula) {
         Some(SlotDimensionFault {
             slot,
+            read,
             expected,
             found,
         }) => Err(EditError::SlotDimensionMismatch {
             slot,
+            read,
             expected,
             found,
         }),
@@ -1572,7 +1578,7 @@ fn mint_pose2<P: crate::program::ProfilePayload>(
         let slot = SlotId::AxisLine(at);
         let mut formula = formula.clone();
         zero_at(Some(at.dimension()), &mut formula);
-        slot_admits(slot, &formula)?;
+        slot_admits(slot, profile::ReadAs::default(), &formula)?;
         let var = lowering
             .slot(doc, &formula)
             .map_err(|fault| fault.at(doc, spoken(), ExprSite::Slot(slot)))?;
@@ -2812,6 +2818,18 @@ pub enum LoftFault {
         /// The section, in skin order.
         section: usize,
     },
+    /// A strut ends on a piece that its section's profile does not draw.
+    /// Only the edit that writes the end is refused: an edit of the
+    /// profile can leave a loft so, which it reports
+    /// ([`Maintenance::StrandedStrut`]), so a file may hold one.
+    StrutUndrawn {
+        /// The strut's place in the match's list.
+        strut: usize,
+        /// The section, in skin order.
+        section: usize,
+        /// The piece.
+        piece: crate::DrawnPiece,
+    },
 }
 
 impl LoftFault {
@@ -2847,6 +2865,23 @@ impl LoftFault {
                     if *ends == 1 { "end" } else { "ends" }
                 )
             ),
+            Self::StrutUndrawn {
+                strut,
+                section,
+                piece,
+            } => say!(
+                f,
+                format_args!(
+                    "on section {}, strut {} of ",
+                    geom_core::ordinal(*section),
+                    geom_core::ordinal(*strut)
+                ),
+                node,
+                format_args!(
+                    " ends at {}, which that section's profile does not draw",
+                    crate::names::words::role_np(piece.role)
+                )
+            ),
             Self::StrutPiece { strut, section } => say!(
                 f,
                 format_args!(
@@ -2872,6 +2907,7 @@ impl LoftFault {
                 "write the sections and the match together, each strut's end on a piece of the \
                  profile its section reads"
             }
+            Self::StrutUndrawn { .. } => "end the strut on a piece that the profile draws",
         }
     }
 }
@@ -3214,6 +3250,8 @@ pub enum EditError {
     SlotDimensionMismatch {
         /// The slot.
         slot: SlotId,
+        /// What its node's steps are read as, which it is said by.
+        read: profile::ReadAs,
         /// What the slot takes: its dimension's kind, or an operand's
         /// kind, which no expression has.
         expected: crate::SlotKind,
@@ -3225,11 +3263,15 @@ pub enum EditError {
     StructuralSlotNeedsStructuralEdit {
         /// The structural slot.
         slot: SlotId,
+        /// What its node's steps are read as, which it is said by.
+        read: profile::ReadAs,
     },
     /// `SetStructuralParam` aimed at a continuous slot.
     NotStructuralSlot {
         /// The continuous slot.
         slot: SlotId,
+        /// What its node's steps are read as, which it is said by.
+        read: profile::ReadAs,
     },
     /// A SLOT expression the edit writes reads a name the document
     /// does not hold. First of the six variable-read arms at this door,
@@ -4542,11 +4584,12 @@ impl EditError {
             | Self::AppearanceBodyNotARead { name: _, body: _ }
             | Self::SlotDimensionMismatch {
                 slot: _,
+                read: _,
                 expected: _,
                 found: _,
             }
-            | Self::StructuralSlotNeedsStructuralEdit { slot: _ }
-            | Self::NotStructuralSlot { slot: _ }
+            | Self::StructuralSlotNeedsStructuralEdit { slot: _, read: _ }
+            | Self::NotStructuralSlot { slot: _, read: _ }
             | Self::UnknownVar { var: _, door: _ }
             | Self::FreshUnheld {
                 index: _,
@@ -4747,9 +4790,11 @@ impl EditError {
                 )
             }
             Self::PoseShape { slot, fault, .. } => {
+                // A seat, which is no step's argument.
+                let seat_said = slot.label(profile::ReadAs::default());
                 say!(
                     f,
-                    format_args!("the pose defined at {slot} is not one a document stores: "),
+                    format_args!("the pose defined at {seat_said} is not one a document stores: "),
                     Said(fault, by)
                 )?;
                 let kinds = "read a frame through its axes, origin or planes, a plane through its \
@@ -4775,6 +4820,7 @@ impl EditError {
                 found,
                 expected,
             } => {
+                let seat_said = by.slot(node.id(), *slot);
                 match slot {
                     SlotId::Operand(seat) => match seat.selection_entry(*at) {
                         Some(entry) => say!(
@@ -4787,7 +4833,7 @@ impl EditError {
                             f,
                             format_args!("name {at} of "),
                             by.mention(node),
-                            format_args!("'s {slot} is "),
+                            format_args!("'s {seat_said} is "),
                             Said(&name, by)
                         )?,
                     },
@@ -4795,7 +4841,7 @@ impl EditError {
                         f,
                         format_args!("name {at} of "),
                         by.mention(node),
-                        format_args!("'s {slot} is "),
+                        format_args!("'s {seat_said} is "),
                         Said(&name, by)
                     )?,
                 }
@@ -4817,10 +4863,11 @@ impl EditError {
                 )
             }
             Self::PickPath { node, slot, at } => {
+                let seat_said = by.slot(node.id(), *slot);
                 say!(
                     f,
                     PicksNoPiece {
-                        read: sentence!(by.mention(node), format_args!("'s {slot}")),
+                        read: sentence!(by.mention(node), format_args!("'s {seat_said}")),
                         picks: slot.agree("picks", "pick"),
                         at: *at,
                     }
@@ -4834,11 +4881,12 @@ impl EditError {
                 )
             }
             Self::SelectionShape { node, slot, fault } => {
+                let seat_said = by.slot(node.id(), *slot);
                 say!(
                     f,
                     by.mention(node),
                     format_args!(
-                        "'s {slot} {} not a selection a document stores: {fault}",
+                        "'s {seat_said} {} not a selection a document stores: {fault}",
                         slot.agree("is", "are")
                     )
                 )?;
@@ -4858,10 +4906,11 @@ impl EditError {
                 }
             }
             Self::OperandUnresolved { node, slot, read } => {
+                let seat_said = by.slot(node.id(), *slot);
                 say!(
                     f,
                     by.mention(node),
-                    format_args!("'s {slot} {} ", slot.agree("reads", "read")),
+                    format_args!("'s {seat_said} {} ", slot.agree("reads", "read")),
                     by.operand(read),
                     ", which is not a variable of this document"
                 )?;
@@ -4871,10 +4920,11 @@ impl EditError {
                 )
             }
             Self::SourceBodyGone { node, slot, source } => {
+                let seat_said = by.slot(node.id(), *slot);
                 say!(
                     f,
                     by.mention(node),
-                    format_args!("'s {slot} {} ", slot.agree("reads", "read")),
+                    format_args!("'s {seat_said} {} ", slot.agree("reads", "read")),
                     by.var(source),
                     ", a source whose body is no longer in this document"
                 )?;
@@ -4885,12 +4935,14 @@ impl EditError {
                 )
             }
             Self::AmbiguousOutput { input, slot, ports } => {
+                // A seat, which is no step's argument.
+                let seat_said = slot.label(profile::ReadAs::default());
                 say!(
                     f,
                     by.mention(input),
                     format_args!(
                         " defines {} outputs ({}), so naming it alone does not say which its \
-                     {slot} {}",
+                     {seat_said} {}",
                         ports.len(),
                         ports.join(", "),
                         slot.agree("reads", "read")
@@ -4898,14 +4950,22 @@ impl EditError {
                 )?;
                 tail.recourse(
                     f,
-                    format_args!("name the port the {slot} {}", slot.agree("reads", "read")),
+                    format_args!(
+                        "name the port the {seat_said} {}",
+                        slot.agree("reads", "read")
+                    ),
                 )
             }
             Self::DefinesNothing { input, slot } => {
+                // A seat, which is no step's argument.
+                let seat_said = slot.label(profile::ReadAs::default());
                 say!(
                     f,
                     by.mention(input),
-                    format_args!(" defines nothing {}{slot} could read", slot.agree("a ", ""))
+                    format_args!(
+                        " defines nothing {}{seat_said} could read",
+                        slot.agree("a ", "")
+                    )
                 )?;
                 tail.recourse(f, format_args!("read an operation that defines a value"))
             }
@@ -4913,7 +4973,7 @@ impl EditError {
                 say!(
                     f,
                     by.mention(id),
-                    format_args!(" has no slot {}", slot.label())
+                    format_args!(" has no slot {}", by.slot(id.id(), *slot))
                 )?;
                 tail.recourse(f, format_args!("edit a slot this node has"))
             }
@@ -4922,6 +4982,7 @@ impl EditError {
             // clause and nothing more.
             Self::SlotDimensionMismatch {
                 slot,
+                read,
                 expected,
                 found,
             } => {
@@ -4930,6 +4991,7 @@ impl EditError {
                     "{}",
                     SlotDimensionFault {
                         slot: *slot,
+                        read: *read,
                         expected: *expected,
                         found: *found
                     }
@@ -4944,21 +5006,25 @@ impl EditError {
                     other => tail.recourse(f, format_args!("write it as {other}")),
                 }
             }
-            Self::StructuralSlotNeedsStructuralEdit { slot } => {
+            Self::StructuralSlotNeedsStructuralEdit { slot, read } => {
                 write!(
                     f,
                     "slot {} holds a whole number, so a continuous edit cannot set it",
-                    slot.label()
+                    slot.label(*read)
                 )?;
                 tail.recourse(f, format_args!("set it with a structural edit"))
             }
-            Self::NotStructuralSlot { slot } => {
+            Self::NotStructuralSlot { slot, read } => {
                 match slot {
                     // A bound may be a count, and still shapes nothing.
                     SlotId::Bound => {
                         f.write_str("a bound shapes nothing, so a structural edit cannot set it")
                     }
-                    _ => write!(f, "slot {} is continuous, not a whole number", slot.label()),
+                    _ => write!(
+                        f,
+                        "slot {} is continuous, not a whole number",
+                        slot.label(*read)
+                    ),
                 }?;
                 tail.recourse(f, format_args!("set it with a continuous edit"))
             }
@@ -6288,8 +6354,8 @@ pub enum Maintenance {
     },
     /// **A loft this edit left with a strut that ends nowhere on one of
     /// its sections**: `node`'s match ends the strut at `piece`, and the
-    /// edit dropped the piece's step or deleted the profile holding it.
-    /// The end is never pointed at another piece: evaluation refuses
+    /// edit dropped the piece's step, deleted the profile holding it, or
+    /// kept the step and left it drawing no such piece. The end is never pointed at another piece: evaluation refuses
     /// `node` as [`crate::NodeErrorKind::LoftStrut`] until an edit writes
     /// the match again ([`DocEdit::SetLoftSections`]).
     StrandedStrut {
@@ -6299,8 +6365,8 @@ pub enum Maintenance {
         strut: usize,
         /// The section it ends on, in skin order.
         section: usize,
-        /// The profile that held the piece's step, spoken from the
-        /// document the edit entered.
+        /// The profile that drew the piece, spoken from the document the
+        /// edit entered.
         of: SpokenNode,
         /// The piece.
         piece: crate::DrawnPiece,
@@ -6687,8 +6753,8 @@ impl crate::Say for Maintenance {
                 f,
                 by.mention(node),
                 format_args!(
-                    "'s axis runs along a {} that this edit took from ",
-                    piece.role
+                    "'s axis runs along {}, which this edit took from ",
+                    crate::names::words::role_np(piece.role)
                 ),
                 by.mention(of),
                 ", so ",
@@ -6705,10 +6771,10 @@ impl crate::Say for Maintenance {
                 f,
                 by.mention(node),
                 format_args!(
-                    "'s strut {} ends on section {} at a {} that this edit took from ",
+                    "'s strut {} ends on section {} at {}, which this edit took from ",
                     geom_core::ordinal(*strut),
                     geom_core::ordinal(*section),
-                    piece.role
+                    crate::names::words::role_np(piece.role)
                 ),
                 by.mention(of),
                 ", so ",
@@ -7369,11 +7435,10 @@ pub struct Applied<P> {
 ///   again takes the strand back, and a name that denoted something
 ///   only between two edits of the action strands nothing.
 /// - A [`Maintenance::StrandedAxis`] survives when its revolve is live
-///   at the end, still turns about the piece, and no profile holds the
-///   piece's step.
+///   at the end, still turns about the piece, and no profile draws it.
 /// - A [`Maintenance::StrandedStrut`] survives when its loft is live at
 ///   the end, its match still ends a strut on that section at the piece,
-///   and no profile holds the piece's step.
+///   and no profile draws it.
 /// - A [`Maintenance::StrandedRead`] survives when its reader is live at
 ///   the end and its operand still reads the removed output: a later
 ///   edit that deleted the reader or re-pointed the operand took it
@@ -7426,7 +7491,7 @@ impl MaintenanceNet {
                     end.appearance_of(body.id(), name.name()).is_some()
                 }
                 Maintenance::StrandedAxis { node, piece, .. } => {
-                    end.profile_of_step(piece.step).is_none()
+                    end.profile_drawing(piece).is_none()
                         && end
                             .node(node.id())
                             .and_then(|reader| end.axis_line(reader))
@@ -7438,7 +7503,7 @@ impl MaintenanceNet {
                     piece,
                     ..
                 } => {
-                    end.profile_of_step(piece.step).is_none()
+                    end.profile_drawing(piece).is_none()
                         && end
                             .node(node.id())
                             .and_then(Node::loft_match)
@@ -8342,10 +8407,11 @@ fn check_payload_refs<P: crate::program::ProfilePayload>(
 /// **A loft's shape as written**: fewer than two sections
 /// ([`LoftFault::TooFewSections`]), a section after the first with no
 /// station ([`LoftFault::EmptyStation`]), a strut without one end a
-/// section ([`LoftFault::StrutEnds`]), or one that ends on a piece no
-/// edit of its section's profile gives it ([`LoftFault::StrutPiece`]). A
-/// piece whose step a reshaping dropped, or that a kept step no longer
-/// draws, is evaluation's ([`crate::StrutFault::NotDrawn`]). No value moves
+/// section ([`LoftFault::StrutEnds`]), or one that ends on a piece of
+/// another profile than its section's ([`LoftFault::StrutPiece`]). A
+/// piece whose step a reshaping dropped, or that its step does not draw,
+/// is evaluation's ([`crate::StrutFault::NotDrawn`]), and the edit that
+/// writes the second is refused ([`undrawn_strut`]). No value moves
 /// it, so the load door asks it of a snapshot
 /// (`SnapshotError::LoftShape`) as the edit doors ask it of what they
 /// write; a station or degree a value makes degenerate is evaluation's
@@ -8418,7 +8484,8 @@ enum Writes {
 /// - its payload's names and read sites live ([`check_payload_refs`]),
 ///   where the door writes the payload (`writes`);
 /// - DM5 and the list floor ([`check_node_inputs`]);
-/// - a loft's sections ([`loft_structure_fault`]);
+/// - a loft's sections ([`loft_structure_fault`]) and the pieces its
+///   struts end on ([`undrawn_strut`]);
 /// - the world, which no edit writes;
 /// - the variable every slot and payload expression reads, a measure's
 ///   reference indices, and an assertion's bound against the dimension
@@ -8446,7 +8513,9 @@ fn check_written_node<P: crate::program::ProfilePayload>(
     // Asked of the written document: a read this edit minted (a source
     // or a selection written in place) is held there.
     check_node_inputs(new, id, node)?;
-    if let Some(fault) = loft_structure_fault(new, node) {
+    if let Some(fault) =
+        loft_structure_fault(new, node).or_else(|| undrawn_strut(new, node, doc.nodes.get(&id)))
+    {
         return Err(EditError::LoftShape {
             node: spoken(),
             fault,
@@ -8563,9 +8632,25 @@ fn check_lines<P: crate::program::ProfilePayload>(
     })
 }
 
-/// **Every revolve the edit left turning about a piece no profile holds**
-/// ([`Maintenance::StrandedAxis`]), in document order: its step was
-/// dropped, or the profile holding it deleted.
+/// **The profile an edit took `piece` from**: the one that drew it
+/// before, where none draws it now. The edit dropped the piece's step,
+/// deleted the profile, or kept the step and left it drawing no such
+/// piece.
+fn taken_from<P: crate::program::ProfilePayload>(
+    before: &Doc<P>,
+    new: &Doc<P>,
+    piece: &crate::DrawnPiece,
+) -> Option<SpokenNode> {
+    if new.profile_drawing(piece).is_some() {
+        return None;
+    }
+    before.profile_drawing(piece).map(|was| before.spoken(was))
+}
+
+/// **Every revolve the edit left turning about a piece no profile draws**
+/// ([`Maintenance::StrandedAxis`]), in document order. An edit that keeps
+/// the piece's step and stops drawing the piece is refused
+/// ([`check_lines`]) and so reports none.
 fn stranded_axes<P: crate::program::ProfilePayload>(
     before: &Doc<P>,
     new: &Doc<P>,
@@ -8574,51 +8659,75 @@ fn stranded_axes<P: crate::program::ProfilePayload>(
         .iter()
         .filter_map(|(&id, node)| {
             let piece = new.axis_line(node)?.1.piece()?;
-            let was = before.profile_of_step(piece.step)?;
-            new.profile_of_step(piece.step)
-                .is_none()
-                .then(|| Maintenance::StrandedAxis {
-                    node: before.spoken(id),
-                    of: before.spoken(was),
-                    piece: piece.clone(),
-                })
+            Some(Maintenance::StrandedAxis {
+                node: before.spoken(id),
+                of: taken_from(before, new, piece)?,
+                piece: piece.clone(),
+            })
         })
         .collect()
 }
 
-/// **Every strut end the edit left on a piece no profile holds**
-/// ([`Maintenance::StrandedStrut`]), in document order, as
-/// [`stranded_axes`].
+/// **Every strut end the edit left on a piece no profile draws**
+/// ([`Maintenance::StrandedStrut`]), in document order.
 fn stranded_struts<P: crate::program::ProfilePayload>(
     before: &Doc<P>,
     new: &Doc<P>,
 ) -> Vec<Maintenance> {
     let mut out = Vec::new();
     for (&id, node) in new.nodes.iter() {
-        for (strut, listed) in node
-            .loft_match()
-            .iter()
-            .flat_map(|m| m.struts())
-            .enumerate()
-        {
-            for (section, end) in listed.ends.iter().enumerate() {
-                let piece = end.piece();
-                let Some(was) = before.profile_of_step(piece.step) else {
-                    continue;
-                };
-                if new.profile_of_step(piece.step).is_none() {
-                    out.push(Maintenance::StrandedStrut {
-                        node: before.spoken(id),
-                        strut,
-                        section,
-                        of: before.spoken(was),
-                        piece: piece.clone(),
-                    });
-                }
+        for (strut, section, end) in strut_ends(node) {
+            let piece = end.piece();
+            if let Some(of) = taken_from(before, new, piece) {
+                out.push(Maintenance::StrandedStrut {
+                    node: before.spoken(id),
+                    strut,
+                    section,
+                    of,
+                    piece: piece.clone(),
+                });
             }
         }
     }
     out
+}
+
+/// Every strut end of a loft's match, with its strut's place in the list
+/// and its section; none for any other node.
+fn strut_ends<P>(
+    node: &Node<P>,
+) -> impl Iterator<Item = (usize, usize, &crate::LoftStrutEnd<VarId>)> {
+    let struts = node.loft_match().map_or(&[][..], crate::LoftMatch::struts);
+    struts.iter().enumerate().flat_map(|(strut, listed)| {
+        let ends = listed.ends.iter().enumerate();
+        ends.map(move |(section, end)| (strut, section, end))
+    })
+}
+
+/// **A strut end that `node` writes on a piece its profile does not
+/// draw** ([`LoftFault::StrutUndrawn`]), `held` being the node as it
+/// stood: an end on a piece that the loft already ended a strut on was not
+/// written here, so a loft that an edit of a profile stranded takes every
+/// other edit still.
+fn undrawn_strut<P: crate::program::ProfilePayload>(
+    doc: &Doc<P>,
+    node: &Node<P>,
+    held: Option<&Node<P>>,
+) -> Option<LoftFault> {
+    strut_ends(node).find_map(|(strut, section, end)| {
+        let piece = end.piece();
+        let astray = doc.profile_of_step(piece.step).is_some()
+            && doc.profile_drawing(piece).is_none()
+            && !held
+                .into_iter()
+                .flat_map(strut_ends)
+                .any(|(_, _, was)| was.piece() == piece);
+        astray.then(|| LoftFault::StrutUndrawn {
+            strut,
+            section,
+            piece: piece.clone(),
+        })
+    })
 }
 
 /// **The slot door's common half on an operand** (DM6: no edit infers
@@ -10090,12 +10199,14 @@ fn lower_authored<P: crate::program::ProfilePayload>(
     let node = lower_node(new, &lowering, authored, spoken)?;
     if let Some(SlotDimensionFault {
         slot,
+        read,
         expected,
         found,
     }) = authored.formula_dimension_fault()
     {
         return Err(EditError::SlotDimensionMismatch {
             slot,
+            read,
             expected,
             found,
         });
@@ -10810,8 +10921,9 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                 None => Lowering::start(new, fresh)?,
             };
             let loops = lower_loops(new, &lowering, doc.spoken(*node), loops)?;
+            let read = doc.node(*node).and_then(Node::read_as).unwrap_or_default();
             for &(slot, formula) in &rows {
-                slot_admits(slot, formula)?;
+                slot_admits(slot, read, formula)?;
             }
             // The ids FIRST: ids the door could not honour make the
             // program's own fault below moot, and the caller mends the field named
@@ -10905,7 +11017,10 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
             fresh,
         } => {
             if slot.is_structural() {
-                return Err(EditError::StructuralSlotNeedsStructuralEdit { slot: *slot });
+                return Err(EditError::StructuralSlotNeedsStructuralEdit {
+                    slot: *slot,
+                    read: doc.node(*node).and_then(Node::read_as).unwrap_or_default(),
+                });
             }
             let formula = match (slot, value) {
                 (SlotId::Operand(operand), SlotValue::Read(read)) => {
@@ -10963,7 +11078,10 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
             fresh,
         } => {
             if !slot.is_structural() {
-                return Err(EditError::NotStructuralSlot { slot: *slot });
+                return Err(EditError::NotStructuralSlot {
+                    slot: *slot,
+                    read: doc.node(*node).and_then(Node::read_as).unwrap_or_default(),
+                });
             }
             let fresh = set_slot(new, doc, *node, *slot, expr, fresh)?;
             EditRecord {
@@ -11901,7 +12019,7 @@ fn lower_index<P>(
     let mut formula = formula.clone();
     zero_at(slot.dimension(), &mut formula);
     let formula = &formula;
-    slot_admits(slot, formula)?;
+    slot_admits(slot, profile::ReadAs::default(), formula)?;
     let var = Lowering::none()
         .slot(new, formula)
         .map_err(|fault| fault.at(new, spoken.clone(), ExprSite::Slot(slot)))?;
@@ -11962,7 +12080,8 @@ fn set_slot<P: Clone + crate::program::ProfilePayload>(
     // rule the node-wide walk asks, of a formula the node does not
     // hold yet. A value claim's bound is held to its value instead
     // (E10), in the words the insert refuses it with.
-    slot_admits(slot, formula)?;
+    let read = before.node(id).and_then(Node::read_as).unwrap_or_default();
+    slot_admits(slot, read, formula)?;
     // Where nothing says what the slot takes, the formula does.
     let dim = takes.unwrap_or(formula.dim());
     if let Some(AssertionBoundFault { measured, bound }) =

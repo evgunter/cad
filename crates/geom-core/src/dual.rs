@@ -361,6 +361,7 @@ impl<T: KinkJacobian> sealed::Sealed<T> for T {}
 
 /// One slot: the derivative is a `T`.
 impl<T: KinkJacobian> Tangent<T> for T {
+    // work-bound: unspendable — no loop: how many tangents a number carries
     const SLOTS: usize = 1;
 
     fn splat(x: T) -> Self {
@@ -420,6 +421,7 @@ impl<T: KinkJacobian, const K: usize> Tangent<T> for Slots<T, K>
 where
     SlotCount<K>: CompiledSlotCount,
 {
+    // work-bound: unspendable — no loop: how many tangents a number carries
     const SLOTS: usize = K;
 
     fn splat(x: T) -> Self {
@@ -952,6 +954,30 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
             value: T::difference_dot(q.map(|x| x.value), o.map(|x| x.value), n.map(|x| x.value)),
             ..plain
         }
+    }
+
+    /// The value `T`'s ([`Real::nearest_rotation`]); the derivative
+    /// `m`'s: `m` is a rotation at every value of its inputs, so its
+    /// derivative is already tangent to the rotations, and the step owes it
+    /// nothing.
+    fn nearest_rotation(m: [[Self; 3]; 3]) -> [[Self; 3]; 3] {
+        let value = T::nearest_rotation(m.map(|c| c.map(|x| x.value)));
+        core::array::from_fn(|c| {
+            core::array::from_fn(|r| Self {
+                value: value[c][r],
+                ..m[c][r]
+            })
+        })
+    }
+
+    /// The value `T`'s ([`Real::nearest_unit`]); the derivative `v`'s,
+    /// which is square to a `v` unit at every value of its inputs.
+    fn nearest_unit(v: [Self; 3]) -> [Self; 3] {
+        let value = T::nearest_unit(v.map(|x| x.value));
+        core::array::from_fn(|r| Self {
+            value: value[r],
+            ..v[r]
+        })
     }
 
     /// The value `T`'s ([`Real::axis_foot`]); the derivative the plain
@@ -1568,11 +1594,15 @@ impl<T: Copy, D: Copy> crate::sym::LaneBox for Dual<T, D> {
 // directly; the gate's KNOWN GAP 2 sanctions this exact spelling
 impl<T, D> Bounds for Dual<T, D>
 where
-    Self: crate::spline::SpanLocate,
+    Self: crate::spline::SpanLocate<Value = T>,
     T: Bounds,
 {
     fn ends(self) -> Option<crate::Ends> {
         self.value.ends()
+    }
+
+    fn on_value<H: crate::BracketHalf<Self::Value>>(half: H) -> H::Out {
+        half.run()
     }
 }
 

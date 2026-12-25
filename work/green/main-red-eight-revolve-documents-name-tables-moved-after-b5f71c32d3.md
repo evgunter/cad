@@ -2,8 +2,9 @@
 id: main-red-eight-revolve-documents-name-tables-moved-after-b5f71c32d3
 kind: issue
 title: Main red: lib_g16_corpus_name_digests reads eight corpus documents with a revolve at new name tables since the nightly of 2026-12-24 (b5f71c32d3)
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-25
 priority: P1
 cost: E
 ---
@@ -60,3 +61,10 @@ values, and two more slow-set rows red that passed on the same nightly:
 Compare one document's names before and after the merge. If they differ
 only in the places of nodes, re-take the eight pins, and the other two
 rows with them.
+
+## Closed (2026-12-25)
+
+`bd28810d26` re-took the rows that a revolve's own line moved, which is
+the cause suspected above. Run on `loftmatch/point-rim` with main at
+`ec1128c116`: the eight documents, the persisted text and the words digest
+all read at main's pins.

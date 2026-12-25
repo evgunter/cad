@@ -46,7 +46,10 @@
 //!
 //! - Off the partner, the ruling sweep reads both sheets ([`ruling::sweep`]),
 //!   a double root of its discriminant decided a tangency on the rulings'
-//!   clearance ceiling.
+//!   clearance ceiling, which stands among the verdicts only where the
+//!   region is not decided clear of it (`where_reached`): an
+//!   isolated touch's point listed there, a crossing's node where the
+//!   arcs that reach it are.
 //! - On it (`Zero`, a coincidence of the apex with the partner), the
 //!   cone's own quadratic form read on the partner's tangent plane there
 //!   decides the apex: indefinite, a **node** whose lines are the two
@@ -89,6 +92,7 @@ use super::{
     SectionDecision, SectionNode, ZeroVerdict, node_joined,
 };
 use crate::ExtentBall;
+use crate::aperture::decided_open;
 use crate::intersect::SectionError;
 
 geom_core::decisions! {
@@ -280,7 +284,9 @@ pub const CONES_PARALLEL: &str = "two cones of one aperture on parallel axes mee
 struct Carrier<T: Real> {
     apex: Point3<T>,
     axis: Vec3<T>,
-    /// The cone's own seam, squared to its axis.
+    /// The axis as the frame holds it, a witness.
+    axis_unit: geom_core::UnitVec3<T>,
+    /// The cone's own seam, square to its axis by its frame.
     seam: Vec3<T>,
     sc: (T, T),
 }
@@ -295,7 +301,7 @@ fn read_across<T: Decide>(
 ) -> Result<Decided, SectionError> {
     decide_across_reported([decision, decision.floor()], datum, swing, band)
         .map(|(sign, margin)| Decided { sign, margin })
-        .map_err(|e| SectionError::Escalated(e.erased()))
+        .map_err(SectionError::undecided)
 }
 
 /// `Ok` where the margin decides, the predicate named.
@@ -304,7 +310,7 @@ fn read<T: Decide>(
     margin: Margin<T>,
     band: Band,
 ) -> Result<Decided, SectionError> {
-    decide_reported(decision, margin, band).map_err(|e| SectionError::Escalated(e.erased()))
+    decide_reported(decision, margin, band).map_err(SectionError::undecided)
 }
 
 /// **A cone's convention**, its half-angle strictly inside a right angle,
@@ -318,33 +324,17 @@ fn carrier<T: Decide>(
         return Ok(None);
     };
     let apex = frame.origin();
-    let lever = region.lever_from(apex);
-    let sc = half_angle.sin_cos();
-    for (decision, value, at_edge, outside) in [
-        (
-            ConeDecision::ApertureSin,
-            sc.0,
-            "the cone's half-angle is zero within the tolerance",
-            "the cone's half-angle is negative, outside its convention 0 < α < π/2",
-        ),
-        (
-            ConeDecision::ApertureCos,
-            sc.1,
-            "the cone's half-angle is a right angle within the tolerance",
-            "the cone's half-angle is past a right angle, outside its convention 0 < α < π/2",
-        ),
-    ] {
-        match read(decision, Margin::levered(value, lever), band)?.sign {
-            Sign::Positive => {}
-            Sign::Zero => return Err(SectionError::ConeAtTheBand { what: at_edge }),
-            Sign::Negative => return Err(SectionError::DegenerateOperand { what: outside }),
-        }
-    }
-    let square = frame.square();
+    let sc = decided_open(
+        [ConeDecision::ApertureSin, ConeDecision::ApertureCos],
+        half_angle,
+        region.lever_from(apex),
+        band,
+    )?;
     Ok(Some(Carrier {
         apex,
-        axis: square.axis,
-        seam: square.u_ref,
+        axis: frame.axis(),
+        axis_unit: frame.axis_unit(),
+        seam: frame.u_ref(),
         sc,
     }))
 }
@@ -469,8 +459,8 @@ impl<T: Decide> ConeRuledPose<T> {
     ///
     /// # Errors
     ///
-    /// [`SectionError::ConeAtTheBand`] or [`SectionError::DegenerateOperand`]
-    /// for an operand outside its convention;
+    /// [`SectionError::ConeAtTheBand`] for a cone at an end of its
+    /// convention;
     /// [`SectionError::Pinched`] for a generator along the cylinder's
     /// axis, both cones' apexes on the other, or a degenerate form at the
     /// apex; [`SectionError::Escalated`] for a question in the band.
@@ -780,8 +770,8 @@ impl<T: Decide> ConeRuledPose<T> {
             Form::cone(
                 geom::Line {
                     origin: c.apex,
-                    // `Frame::square`'s axis, a normalization: checked.
-                    dir: geom_core::UnitVec3::checked(c.axis),
+                    // The cone's frame axis, its witness.
+                    dir: c.axis_unit,
                 },
                 c.sc.1,
             )
@@ -1086,12 +1076,21 @@ pub(crate) fn cone_ruled<T: Decide>(
         }
         ConeStance::Sheets => {
             let swept = ruling::sweep_about(&pose.ruled, region, band, about)?;
+            // A touch the region is decided clear of lies past every face
+            // the operation holds: neither its point nor its tangency is
+            // the section's. That holds for a crossing touch as well: its
+            // verdict follows `held` too, while its node is the sweep's
+            // to list, on the arcs that reach it.
             for t in &swept.touches {
-                decided.push(ZeroVerdict {
-                    decision: SectionDecision::Tangency(RulingRead::Tangency.erased()),
-                    margin: t.margin,
-                });
-                if !t.crossing && held(t.at) {
+                let reached = held(t.at);
+                decided.extend(super::where_reached(
+                    Some(ZeroVerdict {
+                        decision: SectionDecision::Tangency(RulingRead::Tangency.erased()),
+                        margin: t.margin,
+                    }),
+                    reached,
+                ));
+                if reached && !t.crossing {
                     listed.push(point(t.at, NoCarrier::Tangent));
                 }
             }
@@ -1279,13 +1278,10 @@ impl<T: Decide> Nodes<T> {
             }
             Found::Apex { normal, rulings } => {
                 if passes.count() > 0 {
-                    let (flip, l1) = turned(rulings, normal, band);
-                    let (a, c) = (pose.ruled.axis, pose.ruled.sc.1);
-                    let w = rulings[0] + l1;
-                    let inside = a.dot(w).powi(2) - c.powi(2) * w.norm_squared();
-                    // The apex is the pierce's, not the node pass's (`topo` `NodePair::mints`).
-                    // NO-DECISION: a label for the apex's sectors, which no reader decides on.
-                    let above = above_where(inside.sign_within(band), pose.ruled_side());
+                    let (flip, l1) = turned(rulings, normal)?;
+                    // The apex is the pierce's, not the node pass's (`topo` `NodePair::mints`),
+                    // and no surface is above there (`SectionNode::above`).
+                    let above = pose.ruled_side();
                     out.listed.push(SectionNode {
                         point: pose.ruled.apex,
                         normal,
@@ -1343,27 +1339,15 @@ impl<T: Decide> Nodes<T> {
                     let (x, y) = (v - r.axis * r.axis.dot(v), l - r.axis * r.axis.dot(l));
                     x.dot(y) / (x.norm() * y.norm())
                 };
-                // NO-DECISION: the nearer of two rulings by azimuth, a selection between them.
-                let second = (azimuth(rulings[1]) - azimuth(rulings[0])).sign_within(band);
-                let k = usize::from(matches!(
-                    second,
-                    Ok(Decided {
-                        sign: Sign::Positive,
-                        ..
-                    })
-                ));
-                let nappe = (witness - r.apex).dot(r.axis);
-                // NO-DECISION: the nappe of a point the sweep decided on the arc, off the apex.
-                let up = match nappe.sign_within(band) {
-                    Ok(Decided {
-                        sign: Sign::Positive,
-                        ..
-                    }) => true,
-                    Ok(Decided {
-                        sign: Sign::Negative,
-                        ..
-                    }) => false,
-                    _ => return Err(unread("an arc's witness reads on neither nappe")),
+                let nearer = azimuth(rulings[1]) - azimuth(rulings[0]);
+                let k = usize::from(told(RulingRead::ApexRuling, Margin::sign_of(nearer))?);
+                let nappe = Margin::of((witness - r.apex).dot(r.axis));
+                let up = match geom_core::k_stats::decide(RulingRead::ApexNappe, nappe, band)
+                    .map_err(SectionError::undecided)?
+                {
+                    Sign::Positive => true,
+                    Sign::Negative => false,
+                    Sign::Zero => return Err(unread("an arc's witness reads on neither nappe")),
                 };
                 (0, k, up)
             }
@@ -1390,21 +1374,39 @@ impl<T: Decide> Nodes<T> {
 
 /// `lines[1]` turned counterclockwise from `lines[0]` about `normal` by
 /// less than a half turn: whether that reversed it, and the line.
+///
+/// # Errors
+///
+/// [`told`]'s, where a box does not say which way the two turn: its members
+/// would name the second line's rays apart.
 pub(super) fn turned<T: Decide>(
     lines: [Vec3<T>; 2],
     normal: Vec3<T>,
-    band: Band,
-) -> (bool, Vec3<T>) {
-    // NO-DECISION: an orientation of two lines the pose read apart, a selection.
-    let turn = lines[0].cross(lines[1]).dot(normal).sign_within(band);
-    let flip = matches!(
-        turn,
-        Ok(Decided {
-            sign: Sign::Negative,
-            ..
-        })
-    );
-    (flip, if flip { -lines[1] } else { lines[1] })
+) -> Result<(bool, Vec3<T>), SectionError> {
+    let turn = lines[0].cross(lines[1]).dot(normal);
+    let flip = !told(RulingRead::ApexTurn, Margin::sign_of(turn))?;
+    Ok((flip, if flip { -lines[1] } else { lines[1] }))
+}
+
+/// **Which of two an apex's reading takes**, on the sign of `margin` alone:
+/// whether it is positive. The two are no two spellings of one thing, so it
+/// is decided on the log.
+///
+/// # Errors
+///
+/// [`SectionError::Escalated`] where the sign is not told, and
+/// [`SectionError::Unordered`] where it is zero.
+fn told<T: Decide, A: geom_core::MarginTerms>(
+    row: RulingRead,
+    margin: Margin<T, A>,
+) -> Result<bool, SectionError> {
+    match geom_core::k_stats::prove(row, margin).map_err(SectionError::undecided)? {
+        Sign::Positive => Ok(true),
+        Sign::Negative => Ok(false),
+        Sign::Zero => Err(SectionError::Unordered {
+            predicate: row.erased(),
+        }),
+    }
 }
 
 /// **A crossing's two lines in their turn** ([`SectionNode::lines`]):
@@ -1427,7 +1429,7 @@ fn crossing_turn<T: Decide>(
 ) -> Result<(bool, Vec3<T>), SectionError> {
     let sine = lines[0].cross(lines[1]).dot(normal);
     match geom_core::k_stats::decide(RulingRead::CrossingTurn, Margin::levered(sine, lever), band)
-        .map_err(|e| SectionError::Escalated(e.erased()))?
+        .map_err(SectionError::undecided)?
     {
         Sign::Positive => Ok((false, lines[1])),
         Sign::Negative => Ok((true, -lines[1])),
@@ -1486,28 +1488,13 @@ fn crossing_side<T: Decide>(
         Margin::sagitta(bend.curvature(), lever),
         band,
     )
-    .map_err(|e| SectionError::Escalated(e.erased()))?
+    .map_err(SectionError::undecided)?
     {
         Sign::Positive => Ok(cone),
         Sign::Negative => Ok(cone.other()),
         Sign::Zero => Err(SectionError::Unordered {
             predicate: RulingRead::CrossingSide.erased(),
         }),
-    }
-}
-
-/// **`above` at a node** ([`SectionNode::above`]): `cone` where the
-/// reading on sector 0 is positive, the partner otherwise.
-pub(super) fn above_where(
-    read: Result<Decided, geom_core::Indeterminate>,
-    cone: PairSide,
-) -> PairSide {
-    match read {
-        Ok(Decided {
-            sign: Sign::Positive,
-            ..
-        }) => cone,
-        _ => cone.other(),
     }
 }
 

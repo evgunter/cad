@@ -631,6 +631,7 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
         Node::Extrude {
             profile: nid(1).into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
         Node::Revolve {
             profile: nid(1).into(),
@@ -849,7 +850,7 @@ fn every_node_kinds_slots_are_all_readable() {
             let Some(expr) = node.expr(slot) else {
                 panic!(
                     "{node:?} names the slot {} and `expr` does not answer for it",
-                    slot.label()
+                    slot.label(profile::ReadAs::Loops)
                 )
             };
             // A bound's address fixes none: its claim does (E10).
@@ -864,7 +865,7 @@ fn every_node_kinds_slots_are_all_readable() {
                 Some(expr.dim()),
                 expected,
                 "{node:?}'s {} carries another dimension than its address or its claim fixes",
-                slot.label()
+                slot.label(profile::ReadAs::Loops)
             );
         }
     }
@@ -909,7 +910,7 @@ fn every_node_kinds_expr_mut_writes_the_field_expr_reads() {
             let Some(target) = written.expr_mut(slot) else {
                 panic!(
                     "{node:?} names the slot {} and `expr_mut` does not answer for it",
-                    slot.label()
+                    slot.label(profile::ReadAs::Loops)
                 )
             };
             *target = sentinel.clone();
@@ -917,15 +918,15 @@ fn every_node_kinds_expr_mut_writes_the_field_expr_reads() {
                 written.expr(slot),
                 Some(&sentinel),
                 "{node:?}: a write to {} through `expr_mut` is not what `expr` reads there",
-                slot.label()
+                slot.label(profile::ReadAs::Loops)
             );
             for &other in slots.iter().filter(|&&other| other != slot) {
                 assert_eq!(
                     written.expr(other),
                     node.expr(other),
                     "{node:?}: a write to {} through `expr_mut` moved {}",
-                    slot.label(),
-                    other.label()
+                    slot.label(profile::ReadAs::Loops),
+                    other.label(profile::ReadAs::Loops)
                 );
             }
         }
@@ -935,7 +936,7 @@ fn every_node_kinds_expr_mut_writes_the_field_expr_reads() {
                 probe.expr_mut(slot).is_some(),
                 node.expr(slot).is_some(),
                 "{node:?}: `expr_mut` and `expr` disagree on whether {} is carried",
-                slot.label()
+                slot.label(profile::ReadAs::Loops)
             );
         }
     }
@@ -1034,14 +1035,14 @@ fn every_node_shapes_slot_table_is_pinned() {
                 tagged.expr(slot),
                 Some(tag),
                 "{node:?}: {} does not read back the tag written through it",
-                slot.label()
+                slot.label(profile::ReadAs::Loops)
             );
             let rendered = format!("{tag:?}");
             assert_eq!(
                 fields.matches(&rendered).count(),
                 1,
                 "{node:?}: the tag written through {} is not in exactly one field",
-                slot.label()
+                slot.label(profile::ReadAs::Loops)
             );
             fields = fields.replace(&rendered, &format!("#{i}"));
         }

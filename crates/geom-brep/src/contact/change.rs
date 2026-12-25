@@ -24,8 +24,8 @@ use geom::{Curve3, Surface};
 use geom_core::{Band, Decide, Indeterminate, NonzeroSign, Real, Vec3};
 
 use super::{
-    Along, BVec, Bern, ContactArms, ContactRead, DEPTH, Directions, Piece, PieceRead, explore,
-    spline_cover,
+    Along, BVec, Bern, ContactArms, ContactRead, DEPTH, Directions, EdgeImage, Piece, PieceRead,
+    explore, spline_cover,
 };
 
 /// How many times a bracket is halved: a place within `2^-40` of its knot
@@ -63,20 +63,6 @@ pub(crate) struct ChangeThere<T: Real> {
     pub(crate) faces: [NormalThere<T>; 2],
 }
 
-impl<T: Real> Bern<T> {
-    /// The polynomial's value at `x`.
-    fn at(&self, x: T) -> T {
-        let mut c = self.0.clone();
-        while c.len() > 1 {
-            for i in 0..c.len() - 1 {
-                c[i] = c[i] + (c[i + 1] - c[i]) * x;
-            }
-            c.pop();
-        }
-        c[0]
-    }
-}
-
 fn vec_at<T: Real>(v: &BVec<T>, x: T) -> Vec3<T> {
     Vec3::new(v[0].at(x), v[1].at(x), v[2].at(x))
 }
@@ -91,7 +77,7 @@ fn vec_at<T: Real>(v: &BVec<T>, x: T) -> Vec3<T> {
 /// no single place: the sine jumps between two pieces, or passes through
 /// zero too flat for its slope to say where.
 pub(crate) fn changes_over<T: Decide>(
-    faces: [(&Surface<T>, Option<&crate::Pcurve<T>>); 2],
+    faces: [(&Surface<T>, Option<EdgeImage<'_, T>>); 2],
     carrier: &Curve3<T>,
     span: (T, T),
     arms: ContactArms<T>,
@@ -100,7 +86,7 @@ pub(crate) fn changes_over<T: Decide>(
     if super::conic_reaches([faces[0].0, faces[1].0], carrier) {
         return None;
     }
-    let cover = spline_cover(faces, span, band)?;
+    let cover = spline_cover(faces, carrier, span, band)?;
     Some(cover.and_then(|cover| changes_of(cover, arms, band)))
 }
 
@@ -143,7 +129,7 @@ fn place<T: Decide>(
     let whole = 1_u64 << DEPTH;
     first_cuts
         .iter()
-        .filter(|cut| (from.0..=to.0).contains(&cut.origin))
+        .filter(|cut| !cut.open && (from.0..=to.0).contains(&cut.origin))
         .find_map(|cut| {
             let lo = if cut.origin == from.0 { from.1 } else { 0 };
             let hi = if cut.origin == to.0 { to.1 } else { whole };
@@ -219,12 +205,13 @@ fn root<T: Decide>(sine: &Bern<T>, sign: NonzeroSign, (lo, hi): (u64, u64)) -> O
 ///
 /// The cover's own escalation.
 pub(crate) fn place_at<T: Decide>(
-    faces: [(&Surface<T>, Option<&crate::Pcurve<T>>); 2],
+    faces: [(&Surface<T>, Option<EdgeImage<'_, T>>); 2],
+    carrier: &Curve3<T>,
     span: (T, T),
     place: ChangePlace,
     band: Band,
 ) -> Option<Result<T, Indeterminate>> {
-    let cover = match spline_cover(faces, span, band)? {
+    let cover = match spline_cover(faces, carrier, span, band)? {
         Ok(cover) => cover,
         Err(cause) => return Some(Err(cause)),
     };
@@ -237,17 +224,16 @@ impl<T: Decide> Directions<T> {
     /// The two faces at `x` of the first cut.
     fn at(&self, x: T) -> [NormalThere<T>; 2] {
         let along = vec_at(&self.tangent, x).norm();
-        let weight = self.weight.at(x);
         self.normals.each_ref().map(|normal| match normal {
             &Along::Plane([x, y, z]) => NormalThere {
                 normal: Vec3::new(x, y, z),
                 run: None,
             },
-            Along::Chart(normal) => {
+            Along::Chart(normal, weight) => {
                 let normal = vec_at(normal, x);
                 NormalThere {
                     normal: normal.normalize(),
-                    run: Some(normal.norm() / along / weight.powi(2)),
+                    run: Some(normal.norm() / along / weight.at(x).powi(2)),
                 }
             }
         })
@@ -294,17 +280,24 @@ mod tests {
             geom::NurbsCurve3::new(along(), row.map(point).to_vec(), vec![T::one(); 3]).unwrap(),
         ));
         let span = (T::zero(), c(2.0));
-        let image = crate::Pcurve::iso_row(T::zero(), span, span);
+        let band = Band::linear(Tol::witness()).unwrap();
+        let held = [&plus, &minus].map(|wall| {
+            let image = crate::Pcurve::iso_row(T::zero(), span, span);
+            crate::PcurveCache::certify(image, span.0, span.1, &carrier, wall, band).unwrap()
+        });
         let arm = geom_core::test_support::fixture_lever(T::one());
         changes_over(
-            [(&plus, Some(&image)), (&minus, Some(&image))],
+            [
+                (&plus, Some(EdgeImage::held(&held[0]))),
+                (&minus, Some(EdgeImage::held(&held[1]))),
+            ],
             &carrier,
             span,
             ContactArms {
                 crossing: super::super::LazyArm::known(arm),
                 touching: crate::ReachBounds::exact(arm),
             },
-            Band::linear(Tol::witness()).unwrap(),
+            band,
         )
         .expect("one row of both walls")
     }

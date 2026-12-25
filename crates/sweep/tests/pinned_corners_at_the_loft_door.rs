@@ -260,7 +260,7 @@ fn a_corner_in_band_escalates_naming_it() {
             );
             let msg = e.render(geom_brep::recourse::Reading::Build);
             assert!(
-                msg.contains("whether loft sections 1 and 2 hold corner 0 of loop 0 at one point"),
+                msg.contains("whether loft sections 1 and 2 hold the strut that starts wall 0 of loop 0 at one point"),
                 "{msg}"
             );
         }

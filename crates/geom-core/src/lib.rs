@@ -22,6 +22,7 @@ extern crate self as geom_core;
 pub mod arc;
 pub mod bisect;
 pub mod bit_identity;
+pub mod bracket_half;
 pub mod canonical_form;
 pub mod certify_half;
 pub mod constant;
@@ -75,6 +76,7 @@ pub const GOLDEN_ANGLE: f64 = 2.399_963_229_728_653;
 pub const GOLDEN_SECTION: f64 = 0.618_033_988_749_895;
 
 pub use arc::{Arc2, ArcSweep, Circles, Circles2, CirclesAt, Ellipse2};
+pub use bracket_half::BracketHalf;
 pub use certify_half::CertifyHalf;
 pub use constant::{Constant, Integer, Lit, Natural, Share};
 pub use decision::{Decision, Escalation, Handed, Names, Predicate};
@@ -88,8 +90,8 @@ pub use k_stats::{MarginSample, Probe, SampleOutcome};
 pub use linalg::{
     Affine3, Angle, FrameError, FrameInput, LeastTurn, LengthOutOfFormat, LeveredUnitError, Mat3,
     MotionPart, Negated, NoDirection, OrthoAxis, OrthonormalizeError, PlaneUnitTarget, Point2,
-    Point3, RigidCheck, RigidMotion, RigidMotionError, TurnError, Turns, UnitDirection, UnitVec2,
-    UnitVec3, UnitVec3Error, Vec2, Vec3, decide_unit_direction, not_rigid_reading,
+    Point3, Reflection, RigidCheck, RigidMotion, RigidMotionError, TurnError, Turns, UnitDirection,
+    UnitVec2, UnitVec3, UnitVec3Error, Vec2, Vec3, decide_unit_direction, not_rigid_reading,
 };
 pub use line2::{Line2, LineMeet};
 pub use param::{bracket_mid, mid_param};
@@ -128,4 +130,4 @@ pub use tolerance::{
     ToleranceReport,
 };
 pub use value_view::{OverScalar, ValueView};
-pub use work::WorkAllowance;
+pub use work::{WorkAllowance, WorkNeed};

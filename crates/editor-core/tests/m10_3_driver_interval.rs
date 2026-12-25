@@ -124,6 +124,7 @@ pub(crate) fn slab(nominal: f64, half: f64) -> ProfileDoc {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: param("depth"),
+        slide: editor_core::straight(),
     });
     r.doc
 }
@@ -175,6 +176,7 @@ pub(crate) fn notch_with(nominal: f64, dist: Distribution, height: Formula) -> P
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     r.doc
 }
@@ -222,6 +224,7 @@ fn two_param_plate(radius: Distribution, depth: Distribution) -> ProfileDoc {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: param("depth"),
+        slide: editor_core::straight(),
     });
     r.doc
 }
@@ -260,6 +263,7 @@ pub(crate) fn sliver_axis() -> ProfileDoc {
     let block = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let top = fixture::plane_on(&r.doc, block, [0.0, 0.0, 1.0], [0.0, 0.0, 1.0]);
     let edge = fixture::axis_on(&r.doc, block, [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
@@ -1144,7 +1148,7 @@ fn a_planted_flip_refuses_flip_crossing_and_names_what_flipped() {
         .flat_map(|e| e.turns())
         .filter_map(|t| match t {
             Turn::Verdict { flip, .. } => Some((flip.predicate, flip.from, flip.to)),
-            Turn::Structure(_) => None,
+            Turn::Pair { .. } | Turn::Structure(_) => None,
         })
         .collect();
     assert!(
@@ -1195,6 +1199,7 @@ fn riser(nominal: f64, half: f64) -> ProfileDoc {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     r.doc
 }
@@ -1323,7 +1328,7 @@ fn an_undecided_axis_sign_reaches_the_driver_as_a_cue_to_bisect() {
             .turns()
             .map(|t| match t {
                 Turn::Verdict { flip, .. } => (flip.predicate, flip.from, flip.to),
-                Turn::Structure(_) => panic!("a structure turn: {t:?}"),
+                Turn::Pair { .. } | Turn::Structure(_) => panic!("no verdict's turn: {t:?}"),
             })
             .collect();
         assert_eq!(

@@ -1747,7 +1747,7 @@ mod drive_review_unclosed {
         driver
             .app
             .drafts
-            .profile_edit
+            .steps_edit
             .as_mut()
             .expect("editing")
             .edit_row(0, row, Notation::CANONICAL)
@@ -2490,7 +2490,7 @@ mod axis_pick_review {
         fn cancel(&mut self) {
             self.inner.cancel();
         }
-        fn poll(&mut self) -> Option<crate::evalseam::EvalDone> {
+        fn poll(&mut self) -> Option<crate::evalseam::EvalSeen> {
             self.open
                 .load(Ordering::SeqCst)
                 .then(|| self.inner.poll())
@@ -2630,7 +2630,7 @@ mod axis_pick_review {
         let ids = (0..steps.len())
             .map(|at| keep.contains(&at).then(|| program.ids[0][at]))
             .collect();
-        SessionOp::EditProfile {
+        SessionOp::EditSteps {
             node,
             base: crate::sketch::written_program(doc, program),
             loops: vec![lowered(steps)],
@@ -2809,6 +2809,243 @@ mod axis_pick_review {
         driver.settle().expect("settles");
         assert!(revolves(&driver).is_empty(), "{said:?}");
         assert!(driver.app.tools.axis().is_some(), "still asking");
+    }
+
+    /// **An extrude pressed while a run is awaited is as deep as its
+    /// profile asks**, the profile's own last change included: 5 mm for a
+    /// 20 mm side, and not the 3 mm of the 10 mm before it, nor the
+    /// centimetre of a profile that draws nothing. Where another change is
+    /// the one awaited it is as deep as before. Red if the depth is read
+    /// off a run that has the profile otherwise, or only off a run of the
+    /// document as it stands.
+    #[test]
+    fn an_extrude_pressed_while_a_run_is_awaited_is_as_deep_as_its_profile_asks() {
+        let side = |x: f64| polygon(&[[0.0, 0.0], [x, 0.0], [x, 0.004], [0.0, 0.004]]);
+        for (now, want) in [(0.02, 0.005), (0.01, 0.003)] {
+            let (mut driver, gate) = started(&[side(0.01)]);
+            let node = profile(&driver);
+            driver.select(node).expect("selected");
+            driver.settle().expect("settles");
+            gate.store(false, Ordering::SeqCst);
+            let op = if now == 0.01 {
+                SessionOp::DeclareVar {
+                    name: pncad::document::VarName::from_static("width"),
+                    value: pncad::document::FreeVar::continuous(
+                        pncad::document::Dimension::Length,
+                        0.01,
+                    ),
+                }
+            } else {
+                edited(&driver, node, &side(now), &[0, 1, 2, 3, 4])
+            };
+            driver.app.perform_batch(vec![op]);
+            driver.step(Vec::new());
+            let at = driver.find("Extrude", 0).expect("the button");
+            press_held(&mut driver, at);
+            assert!(driver.session().busy(), "the premise: its run is held");
+            let doc = driver.session().committed_doc();
+            let made = (doc.ids().into_iter())
+                .find(|&id| matches!(doc.node(id), Some(Node::Extrude { .. })))
+                .expect("the press makes it");
+            let depth = crate::props::slot_literal(doc, made, SlotId::Distance);
+            assert_eq!(depth.ok(), Some(want), "a side of {now}");
+            gate.store(true, Ordering::SeqCst);
+            driver.settle().expect("settles");
+        }
+    }
+
+    /// **A frame that changed nothing compares no profile** between the
+    /// landed document and the committed one, which is long for a
+    /// many-sided one: none is compared at rest, and one once while the run
+    /// of another change is awaited.
+    ///
+    /// *Red if* the Extrude button's reason asks for the comparison in
+    /// every frame.
+    #[test]
+    fn a_frame_that_changed_nothing_compares_no_profile() {
+        let (mut driver, gate) = started(&[polygon(&[
+            [0.0, 0.0],
+            [0.02, 0.0],
+            [0.02, 0.02],
+            [0.0, 0.02],
+        ])]);
+        driver.select(profile(&driver)).expect("selected");
+        driver.settle().expect("settles");
+        let compared = |driver: &mut Driver| {
+            let count = || crate::axispick::COMPARED.with(core::cell::Cell::get);
+            let before = count();
+            for _ in 0..5 {
+                driver.step(Vec::new());
+            }
+            assert!(driver.find("Extrude", 0).is_ok(), "the premise");
+            count() - before
+        };
+        assert_eq!(compared(&mut driver), 0, "at rest");
+        gate.store(false, Ordering::SeqCst);
+        driver.app.perform_batch(vec![SessionOp::DeclareVar {
+            name: pncad::document::VarName::from_static("width"),
+            value: pncad::document::FreeVar::continuous(pncad::document::Dimension::Length, 0.01),
+        }]);
+        let first = compared(&mut driver);
+        assert!(driver.session().busy(), "the premise: its run is held");
+        assert_eq!((first, compared(&mut driver)), (1, 0), "awaited");
+        gate.store(true, Ordering::SeqCst);
+        driver.settle().expect("settles");
+    }
+
+    /// **A profile that lost its frame is extruded at no depth**: the body
+    /// that it is drawn on fails, so the button says that the profile has
+    /// no size to go by, and a press makes nothing.
+    ///
+    /// *Red if* the press makes an extrude a centimetre deep, unsaid.
+    #[test]
+    fn a_profile_whose_frame_fails_is_extruded_at_no_depth() {
+        let square = polygon(&[[0.0, 0.0], [0.02, 0.0], [0.02, 0.02], [0.0, 0.02]]);
+        let (mut driver, _) = started(&[square]);
+        let (body, on_face) = drawn_on_a_body(&mut driver);
+        driver.app.perform_batch(vec![SessionOp::SetSlotExpression {
+            node: body,
+            slot: SlotId::Distance,
+            text: "0 mm".to_owned(),
+        }]);
+        driver.settle().expect("settles");
+        let run = driver.session().evaluation().expect("a run");
+        assert!(run.value(on_face).is_none(), "the premise");
+        let at = driver.find("Extrude", 0).expect("the button");
+        press_held(&mut driver, at);
+        assert_eq!(extrudes(&driver), [body], "nothing is made");
+        driver.rest_at(at);
+        let said = crate::session::NoLines::NoValue.said();
+        assert!(driver.shows(&said), "{}", driver.dump());
+    }
+
+    /// **A size asked of a profile that has none is refused**, worked out
+    /// in the frame too, while its run is awaited.
+    ///
+    /// *Red if* the reader is told that there is a value with no extent.
+    #[test]
+    fn a_profile_with_no_value_is_not_read() {
+        let square = polygon(&[[0.0, 0.0], [0.1, 0.0], [0.1, 0.1], [0.0, 0.1]]);
+        let crossed = polygon(&[[0.0, 0.0], [0.1, 0.1], [0.1, 0.0], [0.0, 0.1]]);
+        let (mut driver, gate) = started(&[square]);
+        let node = profile(&driver);
+        gate.store(false, Ordering::SeqCst);
+        let op = edited(&driver, node, &crossed, &[0, 1, 2, 3, 4]);
+        driver.app.perform_batch(vec![op]);
+        driver.step(Vec::new());
+        let read = |driver: &Driver| driver.session().read_profile(node, |_| ());
+        let held = read(&driver);
+        assert!(driver.session().busy(), "the premise");
+        gate.store(true, Ordering::SeqCst);
+        driver.settle().expect("settles");
+        let none = Err(crate::session::NoLines::NoValue);
+        assert_eq!((held, read(&driver)), (none.clone(), none));
+    }
+
+    /// **An extrude pressed on a profile that its last change left without
+    /// a value goes in at no depth of its own making**: held or landed, the
+    /// button is closed or the depth is the profile's. Red if the press
+    /// makes an extrude a centimetre deep, unsaid.
+    #[test]
+    fn an_extrude_of_a_profile_without_a_value_is_no_centimetre_deep() {
+        let square = polygon(&[[0.0, 0.0], [0.1, 0.0], [0.1, 0.1], [0.0, 0.1]]);
+        let crossed = polygon(&[[0.0, 0.0], [0.1, 0.1], [0.1, 0.0], [0.0, 0.1]]);
+        let mut open = square.clone();
+        open.pop();
+        let depth = |bad: &[Step<f64>], held: bool| {
+            let (mut driver, gate) = started(core::slice::from_ref(&square));
+            let node = profile(&driver);
+            driver.select(node).expect("selected");
+            driver.settle().expect("settles");
+            gate.store(!held, Ordering::SeqCst);
+            let op = edited(&driver, node, bad, &[0, 1, 2, 3]);
+            driver.app.perform_batch(vec![op]);
+            driver.step(Vec::new());
+            if !held {
+                driver.settle().expect("settles");
+            }
+            assert_eq!(driver.session().busy(), held, "the premise");
+            let at = driver.find("Extrude", 0).expect("the button");
+            press_held(&mut driver, at);
+            let doc = driver.session().committed_doc();
+            let made = (doc.ids().into_iter())
+                .find(|&id| matches!(doc.node(id), Some(Node::Extrude { .. })));
+            let depth = made.map(|id| crate::props::slot_literal(doc, id, SlotId::Distance).ok());
+            gate.store(true, Ordering::SeqCst);
+            depth
+        };
+        let made = [&crossed, &open].map(|bad| (depth(bad, true), depth(bad, false)));
+        let none = (None, None);
+        assert_eq!(made, [none, none], "(held, landed) of crossed and unclosed");
+    }
+
+    /// The extrudes of the document.
+    fn extrudes(driver: &Driver) -> Vec<RecipeNodeId> {
+        let doc = driver.session().committed_doc();
+        (doc.ids().into_iter())
+            .filter(|&id| matches!(doc.node(id), Some(Node::Extrude { .. })))
+            .collect()
+    }
+
+    /// The document's profile extruded, and a 4 mm square drawn on its top,
+    /// selected and settled: the body and the square.
+    fn drawn_on_a_body(driver: &mut Driver) -> (RecipeNodeId, RecipeNodeId) {
+        driver.select(profile(driver)).expect("selected");
+        click(driver, "Extrude");
+        let body = extrudes(driver)[0];
+        let face = crate::session::FaceSelection {
+            name: pncad::prelude::StableName {
+                kind: pncad::prelude::EntityKind::Face,
+                node: body,
+                path: vec![pncad::prelude::RoleSeg::Cap(pncad::prelude::CapEnd::End)],
+            },
+            node: body,
+            body: 0,
+        };
+        driver.app.perform_batch(vec![SessionOp::DrawOnFace {
+            face,
+            traced: Vec::new(),
+            chains: vec![crate::test_support::rectangle_chain(
+                [0.001, 0.001],
+                0.004,
+                0.004,
+            )],
+        }]);
+        let doc = driver.session().committed_doc();
+        let on_face = (doc.ids().into_iter())
+            .rfind(|&id| matches!(doc.node(id), Some(Node::Profile(_))))
+            .expect("the profile drawn");
+        driver.select(on_face).expect("selected");
+        driver.settle().expect("settles");
+        (body, on_face)
+    }
+
+    /// **An extrude of a changed profile on a body waits for the run**,
+    /// and says so: its size would take working the body out in the frame.
+    /// Red if the press goes in at a depth read off nothing, or the button
+    /// is greyed without its reason.
+    #[test]
+    fn an_extrude_of_a_changed_profile_on_a_body_says_that_it_waits() {
+        let square = |x: f64| polygon(&[[0.0, 0.0], [x, 0.0], [x, x], [0.0, x]]);
+        let (mut driver, gate) = started(&[square(0.02)]);
+        let (body, on_face) = drawn_on_a_body(&mut driver);
+
+        gate.store(false, Ordering::SeqCst);
+        let op = edited(&driver, on_face, &square(0.008), &[0, 1, 2, 3, 4]);
+        driver.app.perform_batch(vec![op]);
+        driver.step(Vec::new());
+        let at = driver.find("Extrude", 0).expect("the button");
+        press_held(&mut driver, at);
+        assert_eq!(extrudes(&driver), [body], "nothing is made");
+        driver.rest_at(at);
+        assert!(
+            driver.shows(crate::generation::Waits::Run.words()),
+            "{}",
+            driver.dump()
+        );
+        gate.store(true, Ordering::SeqCst);
+        driver.settle().expect("settles");
+        assert_eq!(driver.session().profile_unread(on_face), None);
     }
 
     /// **Nor about one the edit moved the profile across.**

@@ -1020,6 +1020,10 @@ impl<P: ProfilePayload> HoldsNodes for Doc<P> {
                         profile: *node,
                         loop_,
                         row,
+                        whole_circle: payload
+                            .loops()
+                            .and_then(|loops| loops.get(loop_))
+                            .is_some_and(crate::LoopProgram::draws_a_circle),
                     })
                 })
         })
@@ -1114,6 +1118,9 @@ pub(crate) struct StepAt {
     profile: RecipeNodeId,
     loop_: usize,
     row: usize,
+    /// Whether the loop is written as a circle
+    /// ([`crate::LoopProgram::draws_a_circle`]).
+    whole_circle: bool,
 }
 
 impl StepAt {
@@ -1125,6 +1132,12 @@ impl StepAt {
     /// The loop it is a step of, as the profile numbers it.
     pub(crate) fn loop_(self) -> usize {
         self.loop_
+    }
+
+    /// Whether that loop is written as one circle, which no vertex of it
+    /// shows, and not as a circle its author split.
+    pub(crate) fn whole_circle(self) -> bool {
+        self.whole_circle
     }
 }
 
@@ -1881,11 +1894,12 @@ impl<'a> Speaker<'a> {
 
     /// **The slot `slot` of the node `node`, called what its row is**
     /// ([`Node::slot_label`]), where this speaker holds the node; by its
-    /// address alone ([`SlotId::label`]) where it does not.
+    /// address alone ([`SlotId::label`]), as a profile's, where it does
+    /// not.
     pub(crate) fn slot(self, node: RecipeNodeId, slot: SlotId) -> String {
         (self.doc.and_then(|doc| doc.slot_label(node, slot)))
             .or_else(|| self.kept?.slot_label(node, slot))
-            .unwrap_or_else(|| slot.label())
+            .unwrap_or_else(|| slot.label(profile::ReadAs::Loops))
     }
 
     /// [`Self::slot`] of the node the enclosing sentence is about
@@ -1893,7 +1907,7 @@ impl<'a> Speaker<'a> {
     pub(crate) fn slot_here(self, slot: SlotId) -> String {
         match self.subject {
             Some(node) => self.slot(node, slot),
-            None => slot.label(),
+            None => slot.label(profile::ReadAs::Loops),
         }
     }
 

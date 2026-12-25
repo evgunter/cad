@@ -118,6 +118,7 @@ fn box_doc(
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.5),
+            slide: pncad::document::straight(),
         },
     );
     let (doc, placement) = insert(doc, stood(body));
@@ -1203,6 +1204,7 @@ fn resolution_status_tags_are_stable() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: pncad::document::straight(),
         },
     );
 
@@ -1290,7 +1292,7 @@ fn select_refusal_tags_are_stable() {
     use crate::tags::select_refusal_tag;
     use pncad::document::{Dimension, RecipeNodeId};
     use pncad::geom_core::{BandError, BandField};
-    use pncad::select::{EntityKind, InterrogateError, SelectRefusal};
+    use pncad::select::{EntityKind, InterrogateError, LeanUnread, SelectRefusal};
 
     let name = Box::new(pncad::prelude::StableName {
         kind: EntityKind::Edge,
@@ -1307,10 +1309,17 @@ fn select_refusal_tags_are_stable() {
     );
     assert_eq!(
         select_refusal_tag(&SelectRefusal::Unreadable {
-            name,
+            name: name.clone(),
             error: InterrogateError::NoSuchName,
         }),
         "unreadable"
+    );
+    assert_eq!(
+        select_refusal_tag(&SelectRefusal::LeanUnread {
+            name,
+            error: LeanUnread::Kind(pncad::prelude::SurfaceKind::Nurbs),
+        }),
+        "lean_unread"
     );
     assert_eq!(
         select_refusal_tag(&SelectRefusal::NotAPlane {
@@ -2745,18 +2754,21 @@ fn every_edit_arm_projects_the_payload_it_carries() {
             slot: SlotId::Distance,
             expected: pncad::document::SlotKind::Is(pncad::document::VarKind::Length),
             found: Dimension::Angle,
+            read: pncad::profile::ReadAs::Loops,
         },
         &["slot", "expected", "found"],
     );
     carries(
         &E::StructuralSlotNeedsStructuralEdit {
             slot: SlotId::VDegree,
+            read: pncad::profile::ReadAs::Loops,
         },
         &["slot"],
     );
     carries(
         &E::NotStructuralSlot {
             slot: SlotId::Radius,
+            read: pncad::profile::ReadAs::Loops,
         },
         &["slot"],
     );
@@ -2775,6 +2787,7 @@ fn every_edit_arm_projects_the_payload_it_carries() {
         slot: SlotId::AxisLine(pncad::document::LineMove::SlideY),
         expected: pncad::document::SlotKind::Is(pncad::document::VarKind::Length),
         found: Dimension::Count,
+        read: pncad::profile::ReadAs::Loops,
     };
     let payload = edit_payload(&mismatch);
     assert_eq!(payload.slot, Some("axis_slide_y"));

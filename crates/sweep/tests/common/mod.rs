@@ -317,6 +317,9 @@ pub mod touch_union;
 /// The 7–15 Gauss–Kronrod panel the volume oracles integrate with.
 pub mod quadrature;
 
+/// What a rod or a second donut in general pose adds to a donut, read
+/// line by line: a truth that reads no kernel code.
+pub mod donut_lines;
 /// The volume of a boolean of the donut and a straight rod, sliced along
 /// the donut's axis: a truth that reads no kernel code.
 pub mod donut_slices;
@@ -668,10 +671,7 @@ pub fn tilted_cut_upper() -> Body<f64> {
         .expect("the disc profile validates");
     let cylinder = sweep::extrude::<f64>(
         &disc,
-        sweep::Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the cylinder extrudes")
@@ -784,10 +784,7 @@ pub fn bulged_extrusion() -> Body<f64> {
         .expect("the profile validates");
     sweep::extrude::<f64>(
         &prof,
-        sweep::Extrusion::Distance {
-            depth: 2.0,
-            side: ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(2.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("extrude")
@@ -934,14 +931,14 @@ pub fn stacked(z: &[f64], s: f64) -> Vec<SketchPlane<f64>> {
 /// at the door, which takes the pair. What a suite drives a door WITH,
 /// so it routes here.
 pub fn to_offset(d: f64) -> sweep::Extrusion<f64> {
-    sweep::Extrusion::Distance {
-        depth: d.abs(),
-        side: if d < 0.0 {
+    sweep::Extrusion::straight(
+        d.abs(),
+        if d < 0.0 {
             sweep::ExtrudeSide::Against
         } else {
             sweep::ExtrudeSide::Along
         },
-    }
+    )
 }
 
 /// **The session box's recourse** where the body or its cover reaches

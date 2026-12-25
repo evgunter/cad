@@ -273,10 +273,7 @@ fn tilted_halves_of(r: f64) -> (topo::AtRestBody<f64>, topo::AtRestBody<f64>) {
     .expect("the disc validates");
     let cylinder = extrude(
         &disc,
-        Extrusion::Distance {
-            depth: H,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(H, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the disc extrudes")
@@ -403,9 +400,11 @@ const GOLDEN: &[(&str, [u64; 2])] = &[
         "corner_pinned_through_three",
         [0xaaf6_85ab_7476_fc55, 0xac62_5795_58e1_3fb5],
     ),
+    // Re-taken after PR 9031 tightened the mint invariant: positions within
+    // one rounding (1.1e-16 m), counts and triangles the same, check_mesh passes.
     (
         "swept_elbow",
-        [0xca97_2f70_8e56_d5a9, 0xe8f8_263b_c340_6dd9],
+        [0x26f1_f31d_d645_1400, 0x0c4a_153d_b0c6_ff05],
     ),
     (
         "filleted_hole_three_arcs",

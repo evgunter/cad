@@ -148,7 +148,7 @@ fn verdicts(kind: Partner, short: f64) -> Vec<String> {
     let a = finished("the partner", a, tol());
     let b = crest(p, n);
     let is = |body: &Body<f64>, face, kind| body.face_surface(face).unwrap().kind() == kind;
-    topo::test_support::no_event_section_report(&a, &b, tol())
+    topo::test_support::no_event_section_report(&a, &b, &[], tol())
         .expect("the section pass reads every pair")
         .into_iter()
         .filter(|(fa, fb, _)| is(&a, *fa, kind.surface()) && is(&b, *fb, SurfaceKind::Nurbs))
@@ -225,10 +225,7 @@ fn post(y: f64) -> topo::AtRestBody<f64> {
     let profile = profile::Profile::new(profile::SketchPlane::<f64>::xy(), circle)
         .validate(tol())
         .unwrap();
-    let along = sweep::Extrusion::Distance {
-        depth: 1.0,
-        side: sweep::ExtrudeSide::Along,
-    };
+    let along = sweep::Extrusion::straight(1.0, sweep::ExtrudeSide::Along);
     finished(
         "the post",
         sweep::extrude(&profile, along, tol()).unwrap().body,
@@ -267,7 +264,7 @@ fn volume(body: &topo::AtRestBody<f64>) -> f64 {
 /// Whether every pair of `a`'s walls on a surface of `kind` and a lofted
 /// one clears.
 fn walls_clear(a: &topo::AtRestBody<f64>, kind: SurfaceKind, b: &topo::AtRestBody<f64>) -> bool {
-    topo::test_support::no_event_section_report(a, b, tol())
+    topo::test_support::no_event_section_report(a, b, &[], tol())
         .unwrap()
         .iter()
         .filter(|(f, g, _)| {
