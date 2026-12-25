@@ -45,6 +45,19 @@ at ε and at 2 ε, the three of least reach (a disc of two arcs, a full turn, an
 arc past a half turn) at 5 ε too, and the three of greatest at 0.3 ε: 120 of
 644 bodies in all. At 1e-6 four profiles do, each at one of 0.3 ε and ε: 24.
 
+**The window reaches a little past the band.** PR 10812's short check asked
+about 3 000 bodies at each ε, of twelve shapes, leaned from 0.1 to 3e4 ε. Read
+by the file's equal semi-axes, 9 of them at 1e-9 and 11 at 1.37e-12 refuse at
+a rise past 10 ε and import where one semi-axis is moved by one unit in the
+last place. All but one are a bored rounded rectangle (corners of radius 1 and
+0.05) whose large arcs rise by 11.5 to 18.5 ε: not ambiguous there, but
+`TierInvalid` on `CensusUnsupported`, "the meeting reading of two edges did not
+settle". The other is an arc of radius 144 m that rises by 68 ε at 1.37e-12
+(`Adoption`). So "4 and more" in the table holds of the obround and not of
+every shape. At 1e-6 the ambiguity reaches further than the table says for
+arcs of radius 89 m and more. No import answered wrongly, and every upright
+body imports.
+
 The refusal is typed, and by the catalogue's own rule: a relation read in
 the band is the file's ambiguity. What is odd is that the kernel's own
 export states it.
