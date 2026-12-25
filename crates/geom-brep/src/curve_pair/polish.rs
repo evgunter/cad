@@ -289,7 +289,7 @@ impl<T: Decide> Along<T> {
         }
         let left = self.left(gap, curvature, span);
         let sign = prove(PolishRead::Placed, Margin::of(left))?;
-        Ok((sign == Sign::Positive).then(|| self.within(left)))
+        Ok((sign == Sign::Positive).then(|| self.bounded_by(left)))
     }
 
     /// [`Self::beside`] as a length, asked of the search and not of the pair, so
@@ -304,7 +304,7 @@ impl<T: Decide> Along<T> {
         let why = "the ring of a found meeting is open";
         let placed = geom_core::k_stats::prove_one_sided(PolishRead::Placed, Margin::of(left), why);
         if placed.shows_positive() {
-            self.within(left)
+            self.bounded_by(left)
         } else {
             unbounded
         }
@@ -316,7 +316,7 @@ impl<T: Decide> Along<T> {
     }
 
     /// The bound of [`Self::beside`], its divisor `left` positive.
-    fn within(&self, left: T) -> T {
+    fn bounded_by(&self, left: T) -> T {
         self.slack * T::from_f64(2.0).sqrt() * self.g / left
     }
 
