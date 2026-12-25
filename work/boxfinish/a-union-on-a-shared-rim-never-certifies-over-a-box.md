@@ -7,7 +7,7 @@ opened: 2026-12-24
 priority: P1
 cost: M
 closed: 2026-12-25
-pr: @@PR@@
+pr: 11148
 ---
 
 **Measured**, on main `802d4c8a8a` and on the branch that files this, alike. A rod of
@@ -152,7 +152,7 @@ in the slow set.
 
 ## Closed
 
-By PR @@PR@@. The document certifies: at a half-width of 1e-10 to 1e-6 in one leaf, at 1e-4 in
+By PR 11148. The document certifies: at a half-width of 1e-10 to 1e-6 in one leaf, at 1e-4 in
 two, at 1e-3 in sixteen (ε 1e-9). The 136 readings that the box left open were a ray's: it
 met the rim at the point where the rim closes on itself, twice, both times farther than the
 crossing that it answered by. A path that answers now keeps nothing that those windows left
