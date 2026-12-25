@@ -1099,12 +1099,14 @@ fn name_split_edges_vertices<T: Decide>(
     // A divided parent is collected across BOTH sides first: a
     // kept-key first child looks like an intact operand edge in ITS
     // side alone. FRESH children only: an edge the target table already
-    // names is the target's own entity, not a product of THIS split.
+    // names is the target's own entity, not a product of THIS split. A
+    // child that a half's merge or join killed divided it as well.
+    let fresh = |e: EdgeKey| target_table.name_of(&ent(0, EntityKey::Edge(e))).is_none();
     let divided_edges: BTreeSet<EdgeKey> = sides
         .iter()
         .flat_map(|sb| sb.body.edges().map(|(e, _)| e))
         .filter(|&e| {
-            target_table.name_of(&ent(0, EntityKey::Edge(e))).is_none()
+            fresh(e)
                 && sides.iter().any(|sb| {
                     matches!(
                         sb.body.edge_provenance_of(e),
@@ -1113,6 +1115,11 @@ fn name_split_edges_vertices<T: Decide>(
                 })
         })
         .map(|e| root_of[&e])
+        .chain(
+            (naming.joined_lineage.keys().copied())
+                .filter(|&gone| fresh(gone))
+                .map(|gone| chase_split_lineage(sides, target_table, &naming.joined_lineage, gone)),
+        )
         .collect();
     let joined = split_joined_readings(
         node,

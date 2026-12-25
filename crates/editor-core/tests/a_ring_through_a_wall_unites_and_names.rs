@@ -615,16 +615,46 @@ fn a_slotted_stack_is_split_on_a_slant() {
     let at = axes_at([0.0, 0.0, 2.2], [1.0, 0.0, -1.0], [0.0, 1.0, 0.0]);
     let (doc, split) = split_at(doc, slotted, &at);
     let ev = run(&doc, split);
-    // Above, the top and three walls of the slot; below, the foot, the
-    // slot's floor and the same three walls. Each half has the collars' one
-    // wall too, which is `Merged` and so no piece of one face, and the cut.
-    for (half, whole) in [
-        (editor_core::SplitHalf::Above, 4),
-        (editor_core::SplitHalf::Below, 5),
+    // Above, the top, the slot's three sides, the collars' two walls glued
+    // into one, which is `Merged` and so no piece of one face, and the cut.
+    // Below, the lower wall still goes round and is glued to nothing: it,
+    // the upper wall either side of the slot, the foot, the slot's floor and
+    // its three sides, and the cut.
+    for (half, faces) in [
+        (editor_core::SplitHalf::Above, (4, 2)),
+        (editor_core::SplitHalf::Below, (8, 1)),
     ] {
         let (kept, fresh) = stacks_faces(crate::fixture::half(&ev, split, half), slotted);
-        assert_eq!((kept.len(), fresh), (whole, 2), "{half:?}: {kept:?}");
+        assert_eq!((kept.len(), fresh), faces, "{half:?}: {kept:?}");
     }
+}
+
+/// **A seam cut in two is named as a piece, though the glue takes its other
+/// piece**: the plane crosses the upper collar's seam. Below, the wall is cut
+/// open and the seam's lower end goes; above, the rest of it is a piece of
+/// the stack's edge and not the edge. *Breaks if* only the edges that both
+/// halves still hold say what the split divided.
+#[test]
+fn a_seam_whose_other_piece_is_glued_away_is_named_as_a_piece() {
+    let doc = ProfileDoc::empty_derived("a_seam_cut", Tol::witness());
+    let (doc, stack) = collars(doc, [90.0, 0.0]);
+    let at = axes_at([0.0, 0.0, 2.2], [1.0, 0.0, 0.0], [0.0, 1.0, 1.0]);
+    let (doc, split) = split_at(doc, stack, &at);
+    let ev = run(&doc, split);
+    let seams = |half| {
+        let edges = crate::fixture::half(&ev, split, half).iter();
+        let of = |name: &StableName| format!("{name:?}").contains("Meridian(");
+        let (mut whole, mut pieces) = (0, 0);
+        for (name, _) in edges.filter(|(name, _)| name.kind == EntityKind::Edge) {
+            match name.path.first() {
+                Some(RoleSeg::SplitFragment { parent }) => pieces += usize::from(of(parent)),
+                Some(RoleSeg::From { .. }) => whole += usize::from(of(name)),
+                _ => {}
+            }
+        }
+        (whole, pieces)
+    };
+    assert_eq!(seams(editor_core::SplitHalf::Above), (0, 1), "above");
 }
 
 /// **A split leaves its half the faces that the same cut by a subtract
