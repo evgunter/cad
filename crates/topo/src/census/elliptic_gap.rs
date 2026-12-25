@@ -95,6 +95,11 @@ const SLABS: Cap = Cap::new(
     256,
 );
 
+/// The longest section of a wall that is made, in lengths of its face along
+/// the wall's axis ([`Wall::section`]): one longer than the face cuts nothing
+/// of a whole turn off it, and a few leaves room for a part of one.
+const FACES_LONG: f64 = 4.0;
+
 /// What a gap is read with: the band, both faces' pads, and the undecided
 /// readings that a pair left unparted rests on.
 struct Reader<T> {
@@ -408,7 +413,7 @@ impl<T: Decide> Wall<T> {
     /// a face on it whose cover is `face`.
     ///
     /// `None` where the section is not shown to be shorter along the axis than
-    /// four of its face, by more than the band: as the plane turns to run along
+    /// [`FACES_LONG`] of its face, by more than the band: as the plane turns to run along
     /// the wall the section grows without end, and one longer than the face
     /// narrows nothing of a whole turn. That is decided on the two lengths
     /// before either is divided by the cosine `m·axis`, so that the margin is a
@@ -429,7 +434,7 @@ impl<T: Decide> Wall<T> {
             self.semi.1 * m.dot(self.frame.v_ref()),
         );
         let rise = (rise_u.powi(2) + rise_v.powi(2)).sqrt();
-        let most = (hi - lo) * T::from_f64(2.0) * m.dot(axis).abs();
+        let most = (hi - lo) * T::from_f64(FACES_LONG / 2.0) * m.dot(axis).abs();
         let shown = reader.read(EllipticGapRead::Shorter, most - rise);
         if !shown.shows_positive() {
             return None;
@@ -572,4 +577,69 @@ pub(super) fn apart_from_a_wall<T: Decide>(
     }
     let _ = reader.wanting.rests();
     false
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod section_rows {
+    use super::*;
+    use geom_core::{Interval, Tol};
+
+    /// How far a section of the wall runs along its axis, where one is made:
+    /// a wall of semi-axes 2 and 1 whose face is 1.5 long, cut by a plane
+    /// whose normal is square to the axis but for `cos`, toward `turn`.
+    fn made<T: Decide>((cos, sin): (f64, f64), turn: f64) -> Option<T> {
+        let t = T::from_f64;
+        let frame = Frame::new(
+            Point3::origin(),
+            Vec3::unit_z(),
+            Vec3::new(t(1.0), t(0.0), t(0.0)),
+        );
+        let wall = Wall {
+            frame,
+            semi: (t(2.0), t(1.0)),
+            chord: None,
+        };
+        let up = |z| Point3::new(t(0.0), t(0.0), t(z));
+        let face = Cover::segment(up(0.0), up(1.5)).unwrap();
+        let m = Vec3::new(t(sin * turn.cos()), t(sin * turn.sin()), t(cos));
+        let reader = Reader::new(Band::linear(Tol::witness()).unwrap());
+        let rim = wall.section((Point3::origin(), m), t(0.0), &face, &reader)?;
+        let [a, b] = rim.half.map(|h| h.z);
+        Some((a.powi(2) + b.powi(2)).sqrt() * t(2.0))
+    }
+
+    /// **A section is made up to four of its face long along the axis, and no
+    /// longer**: at 0.999 of that it is as long as its closed form, and past
+    /// it, within the band of it, along the axis or a rounding off that, there
+    /// is none.
+    ///
+    /// Mutants: the length allowed greater or less; the length compared after
+    /// the division by the cosine.
+    #[test]
+    fn a_section_is_made_up_to_four_of_its_face_long() {
+        let eps = Tol::witness().eps();
+        for turn in [0.0_f64, 0.4, 1.5, 3.0] {
+            // The rise across the wall over the sine: the half length is this
+            // times the tangent.
+            let across = (2.0 * turn.cos()).hypot(turn.sin());
+            let at = |long: f64| {
+                let tan = 0.5 * long / across;
+                let cos = (1.0 + tan * tan).sqrt().recip();
+                (cos, tan * cos)
+            };
+            for share in [0.0, 0.3, 0.999] {
+                let long = share * 4.0 * 1.5;
+                let got = made::<f64>(at(long), turn).unwrap();
+                assert!((got - long).abs() < 1e-12, "{turn}: {got}, {long}");
+                assert!(made::<Interval>(at(long), turn).is_some(), "{turn}, {long}");
+            }
+            let edge = at(4.0 * 1.5 - 0.1 * eps);
+            let rounding = (6e-17, 1.0);
+            for past in [at(1.001 * 4.0 * 1.5), at(1e9), edge, (0.0, 1.0), rounding] {
+                assert!(made::<f64>(past, turn).is_none(), "{turn}: {past:?}");
+                assert!(made::<Interval>(past, turn).is_none(), "{turn}: {past:?}");
+            }
+        }
+    }
 }

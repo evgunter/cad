@@ -341,7 +341,11 @@ fn oracle(x: &Face, y: &Face) -> Option<f64> {
 }
 
 fn parted<T: Decide>(x: &Face, y: &Face) -> bool {
-    let band = Band::linear(Tol::witness()).unwrap();
+    parted_at::<T>(x, y, Band::linear(Tol::witness()).unwrap())
+}
+
+/// [`parted`] at a band of the row's own.
+fn parted_at<T: Decide>(x: &Face, y: &Face, band: Band) -> bool {
     let ((sx, cx), (sy, cy)) = (x.read::<T>(), y.read::<T>());
     let is = |a, b| apart_from_a_wall(a, b, band);
     let read = is((&sx, &cx), (&sy, &cy));
@@ -652,6 +656,43 @@ fn a_level_rod_is_parted_only_where_it_stands_off() {
                 what()
             );
         }
+    }
+}
+
+/// **A rod that touches a wall is not parted from it however little it is
+/// turned out of level**: about the normal at its touch, by 2e-10 to 1e-6 of a
+/// radian, so the touch stays and the cosine that a section is
+/// divided by is as small and no rounding.
+///
+/// It is read at a tight band whatever the run's, for the pads there are
+/// least over the rounding of a long section.
+///
+/// Mutant: a section made up to `4e9` of its face's lengths parts one in some
+/// hundreds, which the row's own effort mostly meets. The bound itself is
+/// pinned beside the section, `a_section_is_made_up_to_four_of_its_face_long`.
+#[test]
+fn a_rod_a_little_out_of_level_is_not_parted_from_the_wall_it_touches() {
+    let mut r = test_utils::fuzz::start("a rod a little out of level");
+    let band = Band::new(1.37e-12, 1.37e-11).unwrap();
+    for i in 0..test_utils::fuzz::scaled(600) {
+        let mut wall = Face::draw(&mut r, false);
+        wall.run.1 = wall.run.0 + r.range(1.5, 3.0);
+        let t = r.range(0.0, TAU);
+        let mut rod = rod(&mut r, &wall, t, 0.0);
+        let [n, across, along] = rod.pose.axes;
+        let by = r.log_uniform(2e-10, 1e-6) * if i % 2 == 0 { 1.0 } else { -1.0 };
+        rod.pose.axes = [
+            n,
+            across * by.cos() - along * by.sin(),
+            along * by.cos() + across * by.sin(),
+        ];
+        let pose = Pose::draw(&mut r);
+        let (wall, rod) = (wall.moved(pose), rod.moved(pose));
+        assert!(
+            !parted_at::<f64>(&wall, &rod, band),
+            "{by:e} out of level at {t}: {wall:?} {rod:?}; {}",
+            test_utils::fuzz::replay()
+        );
     }
 }
 
