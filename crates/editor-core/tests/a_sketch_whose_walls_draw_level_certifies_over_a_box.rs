@@ -5,13 +5,13 @@
 //! which moves the coordinates written with a `true`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::fixture::{insert, len, step};
+use crate::fixture::{insert, len, scl, step};
 use crate::m10_3_driver_interval::uniform;
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::drive::{DriveConfig, ParamBoxVerdict, drive};
 use editor_core::{
     CancelToken, Dimension, DocEdit, EvalOptions, Formula, FreeVar, LoopProgram, Node, ProfileDoc,
-    ProfileProgram, UnitSym, VarName,
+    ProfileProgram, ProgramStep, ProgramTarget, UnitSym, VarName,
 };
 use geom_core::Tol;
 
@@ -134,7 +134,28 @@ fn a_sketch_whose_walls_draw_level_certifies_whole() {
             (s(x), k(y + 0.5)),
         ])
     };
-    let sketches: [(&str, Vec<LoopProgram<Formula>>); 6] = [
+    // A slot between `x = s` and `x = 2 + s`, its ends half circles.
+    let point = |x: C, y: f64| ProgramTarget::Point([at(x), len(y)]);
+    let toward = |dx, dy| ProgramStep::Toward {
+        dx: scl(dx),
+        dy: scl(dy),
+    };
+    let slot = LoopProgram::Chain(vec![
+        ProgramStep::At([at(s(1.0)), len(0.5)]),
+        toward(1.0, 0.0),
+        ProgramStep::Line(len(2.5)),
+        ProgramStep::Tangent,
+        ProgramStep::TangentArcTo(point(s(3.5), 1.5)),
+        ProgramStep::Tangent,
+        ProgramStep::Line(len(2.5)),
+        ProgramStep::Tangent,
+        ProgramStep::TangentArcTo(ProgramTarget::StartArriving),
+    ]);
+    let sketches: [(&str, Vec<LoopProgram<Formula>>); 7] = [
+        (
+            "a slot whose end draws level with a wall",
+            vec![notched(), slot],
+        ),
         ("an L's inner wall at 1", vec![ell(1.0)]),
         ("an L's inner wall at 1.2", vec![ell(1.2)]),
         (
@@ -188,8 +209,8 @@ fn a_sketch_whose_walls_draw_level_certifies_whole() {
     }
 }
 
-/// **Walls that share no corner and touch at the box's low end refuse
-/// there**: the wall of a slit slides until it stands on the other's, and
+/// **Walls that share no corner and touch at the box's low end, or cross
+/// inside it, refuse there**: the wall of a slit slides until it stands on the other's, and
 /// a hole's side until it stands on the outline's. The box is split, no
 /// certified leaf reaches the touch, and the members at the middle and the
 /// high end build.
@@ -197,18 +218,21 @@ fn a_sketch_whose_walls_draw_level_certifies_whole() {
 fn walls_that_touch_at_one_end_of_the_box_refuse_there() {
     // The second is wide against the band at every tolerance.
     for half in [1e-3, 100.0 * Tol::witness().eps()] {
-        let slit = walls([
-            (k(0.0), k(0.0)),
-            (k(3.0), k(0.0)),
-            (k(3.0), k(3.0)),
-            (s(1.0 + half), k(3.0)),
-            (s(1.0 + half), k(2.0)),
-            (k(2.0), k(2.0)),
-            (k(2.0), k(1.0)),
-            (k(1.0), k(1.0)),
-            (k(1.0), k(3.0)),
-            (k(0.0), k(3.0)),
-        ]);
+        // Its walls stand `gap` apart at the nominal.
+        let slit = |gap: f64| {
+            walls([
+                (k(0.0), k(0.0)),
+                (k(3.0), k(0.0)),
+                (k(3.0), k(3.0)),
+                (s(1.0 + gap), k(3.0)),
+                (s(1.0 + gap), k(2.0)),
+                (k(2.0), k(2.0)),
+                (k(2.0), k(1.0)),
+                (k(1.0), k(1.0)),
+                (k(1.0), k(3.0)),
+                (k(0.0), k(3.0)),
+            ])
+        };
         let hole = walls([
             (s(half), k(1.0)),
             (s(1.0), k(1.0)),
@@ -216,10 +240,14 @@ fn walls_that_touch_at_one_end_of_the_box_refuse_there() {
             (s(half), k(1.5)),
         ]);
         for (name, loops) in [
-            ("a slit that closes", vec![slit]),
+            ("a slit that closes", vec![slit(half)]),
+            (
+                "a slit whose walls cross inside the box",
+                vec![slit(half / 4.0)],
+            ),
             ("a hole at the side", vec![notched(), hole]),
         ] {
-            assert!(!builds(&loops, -half), "{name}, ±{half:e}: the touch");
+            assert!(!builds(&loops, -half), "{name}, ±{half:e}: the low end");
             assert!(builds(&loops, 0.0) && builds(&loops, half), "{name}");
             let verdict = driven(&loops, half);
             let receipt = verdict.receipt();

@@ -2681,8 +2681,10 @@ pub(crate) fn judge_pair<T: Decide>(
     }
 }
 
-/// [`judge_pair`]'s readings: the first contact of the pair that is not a
-/// corner they share (`ends`).
+/// [`judge_pair`]'s readings: how the pair meets away from a corner it
+/// shares (`ends`). Where it meets in several places, a crossing names it
+/// before a tangency and that before a touch, so the answer does not follow
+/// from which segment is named first.
 fn meeting<T: Decide>(
     (s1, s2): (&Seg<T>, &Seg<T>),
     ends: &[seg::SharedEnds],
@@ -2696,30 +2698,32 @@ fn meeting<T: Decide>(
         PairOutcome::Overlap => return Ok(Meeting::Overlap),
         PairOutcome::Contacts(contacts) => contacts,
     };
-    for contact in contacts {
-        match contact.kind {
-            CKind::Crossing => return Ok(Meeting::Crossing),
-            CKind::Tangency => return Ok(Meeting::Tangency),
-            CKind::SharedVertex => {}
-            CKind::Touch => {
-                let mut discounted = false;
-                for v in ends.iter().map(|e| e.point(s1)) {
-                    // question-mark: hand-rolled — work/standing/two-searches-return-a-band-refusal-ahead-of-a-later-answer
-                    match seg::coincident(Gate::ContactAtSharedVertex, contact.point, v, band)
-                        .map_err(PairRefusal::Escalated)?
-                    {
-                        Sign::Zero => {
-                            discounted = true;
-                            break;
-                        }
-                        Sign::Positive | Sign::Negative => {}
-                    }
-                }
-                if !discounted {
-                    return Ok(Meeting::Touch);
-                }
+    let any = |kind| contacts.iter().any(|c| c.kind == kind);
+    if any(CKind::Crossing) {
+        return Ok(Meeting::Crossing);
+    }
+    if any(CKind::Tangency) {
+        return Ok(Meeting::Tangency);
+    }
+    let at_a_shared_corner = |point: Point2<T>| -> Result<bool, Escalation> {
+        for v in ends.iter().map(|e| e.point(s1)) {
+            // question-mark: hand-rolled — work/standing/two-searches-return-a-band-refusal-ahead-of-a-later-answer
+            if seg::coincident(Gate::ContactAtSharedVertex, point, v, band)? == Sign::Zero {
+                return Ok(true);
             }
         }
+        Ok(false)
+    };
+    let touches: Vec<Result<bool, Escalation>> = contacts
+        .iter()
+        .filter(|c| c.kind == CKind::Touch)
+        .map(|c| at_a_shared_corner(c.point))
+        .collect();
+    if touches.iter().any(|t| matches!(t, Ok(false))) {
+        return Ok(Meeting::Touch);
+    }
+    for touch in touches {
+        touch.map_err(PairRefusal::Escalated)?;
     }
     Ok(Meeting::Clear)
 }
