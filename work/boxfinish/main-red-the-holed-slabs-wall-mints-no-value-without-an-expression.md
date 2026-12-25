@@ -13,7 +13,7 @@ PR 10346's merge `d87b4626929` turned it: the row passes at `40ab61d2453` and fa
 
 If so, no answer is wrong and the row is left with nothing to hold: it needs a body that still mints such a value, so that its two mutants (a name counted over the whole replay, and a node with no scope of its own) are red again.
 
-## 2026-12-25 (GREEN, lane B, PR <n>)
+## 2026-12-25 (GREEN, lane B, PR 11220)
 
 Confirmed by GREEN's bisect over main's first-parent merges between the 12-24 nightly
 (`b5f71c32d3`, green) and the 12-25 one (`977a256b55`, red), editor-core's `all` at opt-level 1

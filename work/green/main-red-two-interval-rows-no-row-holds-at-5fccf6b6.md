@@ -17,7 +17,7 @@ Found by LATHE's document-slides lane (PR 10389), 2026-12-24, in `editor-core`'s
 
 Wanted: whether each new reading is right, then the pin or the code.
 
-## 2026-12-25 (GREEN, lane B, PR <n>)
+## 2026-12-25 (GREEN, lane B, PR 11220)
 
 Both bisected over main's first-parent merges between the 12-24 nightly (`b5f71c32d3`) and the
 12-25 one (`977a256b55`), editor-core's `all` at opt-level 1 with CI's opt-level-0 test-crate
