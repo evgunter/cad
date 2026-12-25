@@ -819,10 +819,7 @@ fn lattice_slab<T: Decide + topo::AtRestPolicy + geom_core::PlaneUnitTarget>(
     .expect("the lattice outline lifts onto the scalar");
     sweep::extrude(
         &pf,
-        sweep::Extrusion::Distance {
-            depth: T::from_f64(h),
-            side: sweep::ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(T::from_f64(h), sweep::ExtrudeSide::Along),
         tol(),
     )
     .expect("the lattice outline extrudes")

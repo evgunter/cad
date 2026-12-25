@@ -1032,6 +1032,7 @@ pub fn clipped_cylinder(tol: geom_core::Tol) -> (ProfileDoc, [RecipeNodeId; 2]) 
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: crate::straight(),
         },
     );
     let tool = plane_on_frame(&doc, ext, [0.0, 0.2, 0.0], [0.0, 1.0, -1.0], tol);
@@ -1959,6 +1960,7 @@ pub fn measured_slab(seed: &str, depth: f64, tol: geom_core::Tol) -> MeasuredSla
                     crate::VarName::from_static("depth"),
                     crate::Dimension::Length,
                 ),
+                slide: crate::straight(),
             }),
             fresh: Vec::new(),
         },

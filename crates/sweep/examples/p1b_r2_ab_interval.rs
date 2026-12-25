@@ -38,10 +38,7 @@ fn main() {
         .expect("the square validates");
     let blank: Body<Interval> = extrude(
         &vp,
-        Extrusion::Distance {
-            depth: i(l),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(i(l), ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the square extrudes")
