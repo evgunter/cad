@@ -730,7 +730,8 @@ pub trait Real:
     /// The number has left the computation that moved it, so nothing says
     /// how it moves, and a zero tangent would say that it does not. So no
     /// dual comes out of here: at a dual the answer is the base scalar's,
-    /// a number to read at. Code at a scalar that carries no tangent
+    /// a number to read at, and a door that has found the tangent of the
+    /// equation solved adds it itself. Code at a scalar that carries no tangent
     /// (`T: Real<Value = T>`, or [`Certifies`]) gets its own `T`; code open
     /// to a dual that takes the answer for a `T` does not compile:
     ///

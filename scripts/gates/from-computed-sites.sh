@@ -241,8 +241,9 @@ from_computed_sites() {
       # none). A `fn` named for the embed of a scalar (`from_computed`,
       # `from_place`) is that embed only as the method of an impl of
       # `Real` (`fn NAME(x: f64) -> Self`, or `-> Self::Value` where the
-      # embed leaves the tangent off, which no free function can be); any other is read as `NAME!free`. The view holds no braces,
-      # so where an impl ends is not read.
+      # embed leaves the tangent off, which no free function can be); any
+      # other is read as `NAME!free`. The view holds no braces, so where
+      # an impl ends is not read.
       if (GR_FILE != file) { file = GR_FILE; fn = "-"; vis = "-"; under = 0 }
       if (t ~ /^[ \t]*(#!?\[|macro_rules!|(pub([ \t]*[(][^)]*[)])?[ \t]+)?(static|const|struct|enum|impl|trait|mod|type|use|unsafe[ \t]+impl)([ \t<]|$))/ && t !~ /(^|[^A-Za-z0-9_])fn[ \t]/) { fn = "-"; vis = "-" }
       if (t ~ /(^|[^A-Za-z0-9_])impl([ \t]|<)/) under = (t ~ /Real[ \t]+for[ \t]/)
