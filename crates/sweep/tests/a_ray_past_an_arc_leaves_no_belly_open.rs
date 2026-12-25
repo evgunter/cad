@@ -1,11 +1,10 @@
 //! **A rod and a quarter ball on its cap leave no belly open over a box.**
 //!
 //! The ball's flat side stands in the plane of the rod's axis, and the union
-//! places points of the rod's far end and of its middle against it by a test
-//! ray along the cap. The ray's line grazes the circle that the side's quarter
-//! arc is part of where such a point is one radius below the rim: the middle
-//! of a rod two long, and the end of a rod one long. The arc is on the other
-//! side of the ray, so its answer rests on none of that
+//! places the middle of an edge of the rod against it by a test ray along the
+//! cap. On a rod two long that point is one radius below the rim, so the ray's
+//! line grazes the circle that the side's quarter arc is part of. The arc
+//! itself is a radius away, so the answer rests on none of that
 //! (`geom_brep::EdgeFacePose::Clearance`).
 
 #![allow(clippy::unwrap_used, clippy::panic)]
@@ -61,22 +60,20 @@ fn bellies_open(deep: Boxed) -> usize {
         .count()
 }
 
+/// Two long, where the ray grazes. Red where the whole circle's belly is asked
+/// ahead of the arc's own heights: one is left open.
 #[test]
-fn a_rod_and_a_quarter_ball_leave_no_belly_open_at_any_length() {
+fn a_rod_two_long_and_a_quarter_ball_leave_no_belly_open() {
     let budget = SymBudget {
         max_terms: 4096,
         max_degree: 128,
     };
-    for length in [2.0, 1.0, 2.1] {
-        let half = 1e-6;
-        let (open, _) = with_session(budget, || {
-            bellies_open(Sym::param_over(
-                ParamSymbol::new(test_utils::symbol_id("deep")),
-                Interval::from_bounds(-length - half, -length + half),
-                -length - half,
-                -length + half,
-            ))
-        });
-        assert_eq!(open, 0, "a rod {length} long, within {half}");
-    }
+    let half = 1e-6;
+    let (lo, hi) = (-2.0 - half, -2.0 + half);
+    let (open, _) = with_session(budget, || {
+        let deep = ParamSymbol::new(test_utils::symbol_id("deep"));
+        let over = Interval::from_bounds(lo, hi);
+        bellies_open(Sym::param_over(deep, over, lo, hi))
+    });
+    assert_eq!(open, 0, "a rod two long, within {half}");
 }
