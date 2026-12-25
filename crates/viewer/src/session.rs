@@ -6363,7 +6363,7 @@ impl DocSession {
     /// **What a pattern of the family `read` brings into a list that shows
     /// some of its members alone**, said before the press; `None` where no
     /// list does.
-    pub(crate) fn copies_written_out(&self, read: &Operand) -> Option<String> {
+    pub fn copies_written_out(&self, read: &Operand) -> Option<String> {
         let doc = self.committed_doc();
         let read = as_body(doc, read.clone());
         family_binder(doc, &read)?;

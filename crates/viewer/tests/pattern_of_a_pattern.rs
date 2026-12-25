@@ -222,7 +222,7 @@ fn what_reads_the_inner_family_stays() {
     };
     let doc = session.committed_doc().clone();
     let (doc, one) = common::inserted(&doc, union(vec![Spell::One(member(1))]), tol);
-    let whole = Spell::All(BodyRead::plain(Operand::Node(family)));
+    let whole = Spell::all(BodyRead::plain(Operand::Node(family)));
     let (doc, all) = common::inserted(&doc, union(vec![whole]), tol);
     let (doc, copied) = common::inserted(&doc, common::world_place(all.into()), tol);
     let shell = Node::shell(member(2), len(0.002), vec![cap(CapEnd::End)]);
@@ -279,7 +279,7 @@ fn the_grid_takes_the_place_of_the_row() {
         let (session, _, family) = a_row();
         let doc = session.committed_doc().clone();
         let (doc, shown) = if grouped {
-            let members = Bodies::Spelled(vec![Spell::All(BodyRead::plain(Operand::Node(family)))]);
+            let members = Bodies::Spelled(vec![Spell::all(BodyRead::plain(Operand::Node(family)))]);
             let (doc, list) = common::inserted(&doc, Node::Assemble { members }, tol);
             common::inserted(&doc, common::world_place(list.into()), tol)
         } else {
@@ -378,7 +378,7 @@ fn both_patterns_read_one_count() {
     let error = error.expect("the grid reads a member that the row has not");
     assert!(error.contains("has no member at [2]"), "{error}");
     // The panel says which variable brings them together, and at what.
-    let offers = session.node_rows();
+    let offers = session.tried_out(DocSession::node_rows);
     let offers = &common::row_of(&offers, grid).offers;
     let [viewer::recourse::Offer::Commit(offer)] = &offers[..] else {
         panic!("one press: {offers:?}")
@@ -497,7 +497,7 @@ fn a_pattern_of_each_copy_cut_says_what_it_takes() {
     let (doc, union) = common::inserted(
         session.committed_doc(),
         Node::Union {
-            members: Bodies::Spelled(vec![Spell::All(BodyRead::plain(Operand::from(images)))]),
+            members: Bodies::Spelled(vec![Spell::all(BodyRead::plain(Operand::from(images)))]),
         },
         Tol::witness(),
     );
@@ -599,7 +599,7 @@ fn a_grid_brings_a_list_the_copies_of_what_it_held() {
             ("in a placed copy", placed, copy),
         ];
         for (way, doc, product) in ways {
-            let what = format!("{what}, {way}");
+            let (case, what) = (what, format!("{what}, {way}"));
             let product = pncad::document::DocEdit::SetProduct {
                 product: Some(product.into()),
             };
@@ -607,6 +607,9 @@ fn a_grid_brings_a_list_the_copies_of_what_it_held() {
             let mut session = common::inline_without_door(doc.doc, tol);
             session.pump();
             let before = session.committed_doc().clone();
+            let said = session.copies_written_out(&family.into());
+            let some = !matches!(case, "the row" | "the row less one, and its shell");
+            assert_eq!(said.is_some(), some, "{what}: said {said:?}");
             let stood = product_volume(&session, &what);
             assert!(near(stood, was), "{what}: the premise, {stood} not {was}");
             session_insert(&mut session, row(family, TargetAxis::Y, 2, ALONG_Y));
