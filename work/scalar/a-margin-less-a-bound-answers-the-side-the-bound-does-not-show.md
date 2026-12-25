@@ -93,6 +93,12 @@ show, by reading:
 | `sectors::cut_ray` | off the line | Zero or past it, as "along the line": **this one goes on**, and names the ray |
 | `link::metric::settle_held` | past the slack | nothing: a sign is kept only where the distance less the slack keeps it, and two ends decided apart refuse as `Refusal::Slack`. Main's caller since PR 11007; stays on `HeldTerms`, whose answers either way it uses |
 
+**`vtxfac::faces_holding_pierce` stood in this table and did no wrong**: the
+lever of its charge is always read (`PierceLever::of`, never a spline chart's
+certified arm), so no bound goes in and every sign is an answer. It asks
+`Margin::lower_bound` all the same, since the charge's type (`Held`) admits a
+bound and the site has to say what one would mean.
+
 ## A computed floor answers one side, 2026-12-25
 
 The same fault stood in check 4's floors and levers, which are readings
