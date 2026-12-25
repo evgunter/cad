@@ -2,8 +2,8 @@
 
 **Verdict: NOT-MERGEABLE-AS-IS.** The design holds and the ordinary bodies are right, but (1) a wall can be
 built through another part of the body in silence, (2) a plain box panics when four faces are opened, and
-(3) several ordinary bodies that open on main refuse here and are not in "What is lost", a slanted cut of an
-extruded round bar first among them.
+(3) several ordinary bodies that open on main refuse here, and some uses are gone, that "What is lost" does not
+name, a slanted cut of an extruded round bar first among them.
 
 Probes: `crates/step-import/tests/r2/` on `shell/review-10930-r2` (`main.rs` oracle and survey, `targets.rs`
 aimed bodies, `uses.rs` uses, `mutants.patch`). The oracle reads the operand only: a point is in a kept
@@ -61,6 +61,14 @@ The PR names two lost shapes. Each below opens on main and refuses here (DEMONST
 README's *Not yet* does cover the curved joint in general words. The PR body and the tracker row do not say that a box with
 one bowed side is in it.
 
+### MAJOR 5. An opened body with a leaning wall loses uses that it had, unlisted
+DEMONSTRATED, `uses`: the same bodies opened at the same face on both sides, 88 uses compared, 15 work on main and refuse here. Sure.
+- **Shelling again**: all 8 bodies with a leaning or slanted mouth lost it (P1, P2, P3, S4, C0, C2, C3, C4). "A corner where 5 (or 4) planes meet has no
+  offset point", or an undecided margin of 1.5e-9 m.
+- **STEP read back**: a cup of a cone cut at 1° (S4), and a block with a drafted round boss (H3: "length 7.96e-15 m lies in the
+  band"). The PR lists only a patch over a rounded corner (P2, P3 here).
+- **A plane cut**: H3, twice, since its new cone end is met in a hyperbola; S4 once.
+
 ### MINOR
 1. **A small step beside a patch refuses with a kernel's sentence.** Where a flat end and a cylinder's patch end reach the
    joint at nearly one height, the straight strut and the patch's curved strut seem to cross, and the step's face is wound
@@ -75,9 +83,6 @@ one bowed side is in it.
 4. **Python's `Node.shell` still documents the old rim** (`pncad-py/src/py/doc.rs:3499`): "re-authored as annular RIMS", "a plane chart's
    members merge onto it", "a dome's cap keeps every face as a branch of a seamed band, each named for its own designation". None is true now, and it is the
    text a user reads. BY-INSPECTION, sure.
-5. **A cup with a leaning wall cannot be shelled again** ("a corner where 5 planes meet has no offset point"), from the step's
-   corner. DEMONSTRATED (`uses`: P1, C4). Not listed; SHELLAGAIN
-
 ### NOTE
 - `band`: a flat wall leaning by 0.3–0.9 ε over t mostly gives "2 ends, 2 struts", not the one flat `Rim`; 1.1–9 ε escalates and
   11 ε and more gives steps. The body's "one that reads zero gives the flat end" holds for circles; for flat walls `one_surface` levers the angle over
@@ -97,8 +102,8 @@ one bowed side is in it.
    Three heights at one corner refuse.
 5. **Holds** for flat walls from all four starting vertices and at 14 leans.
 6. **Holds**: 8 patches on cylinders and cones, 205 points each, are within 2.7e-17 m of depth v·t and a foot on the cut; none turned. (Shape 0, the two-arc bar, refuses: MAJOR 3.)
-7. **Holds in the main**: 13 bodies × mesh, move, STEP, shell again, two booleans with volume identities, two cuts. Each works or refuses, typed. STEP over a
-   rounded leaning corner refuses as listed. MINOR 5 is not listed.
+7. **Fell on the list**: 13 bodies × mesh, move, STEP, shell again, two booleans with volume identities, two cuts. Each works or refuses, typed. But 15 of
+   88 uses are lost against main, only the STEP ones of P2 and P3 listed (MAJOR 5).
 8. **Fell**: MAJOR 3 and 4. Same random survey on both: 2,178 openings in the wide run, 667 open on both, 286 only here, **64 only on main**. Volumes agree to 1e-6 in 280 of the
    first 634 compared; the largest differences are leaning walls and are right by the oracle.
 9. **Holds** for the edits tried (thinner, lean in, lean out, both, order of designation, a hole): names follow or go. `HoleRim` in a stored name: by inspection the format's unknown-variant refusal; not run.
