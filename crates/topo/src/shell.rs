@@ -377,7 +377,7 @@ use geom_core::ladder::{
 };
 use geom_core::{
     Band, BandError, Decide, Indeterminate, KERNEL_DEFECT_ENDING, Margin, NOT_YET_ENDING, Real,
-    Sign, Tol, WorkAllowance,
+    Sign, Tol, WorkAllowance, WorkNeed,
 };
 use slotmap::SecondaryMap;
 
@@ -1247,6 +1247,9 @@ pub struct Shelled<T: crate::props::AtRestPolicy> {
     pub body: T::Finished,
     /// The mint-time naming facts of the construction that built it.
     pub naming: ShellNaming,
+    /// The least work factor at which the shell would have been built
+    /// ([`WorkNeed`]).
+    pub need: WorkNeed,
 }
 
 impl<T: crate::props::AtRestPolicy> Shelled<T> {
@@ -1955,6 +1958,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     // by dropping it.
     let mut cavity_body = body.clone();
     let mut cavity = cavity_body.begin_surgery();
+    let mut need = WorkNeed::ONE;
     // **Every solid moves SIMULTANEOUSLY**: every chart at once, each
     // edge the section of its two moved surfaces and each corner a root
     // of the moved surfaces meeting it (`offset_surfaces_together`).
@@ -2012,14 +2016,16 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                 band,
                 tol,
                 false,
-            ),
+            )
+            .map(crate::replace_face::StagedMove::asking_nothing_of_the_factor),
             OffsetDoor::Planar => crate::offset_together::offset_planes_together_staged(
                 &mut cavity,
                 &moves,
                 band,
                 tol,
                 false,
-            ),
+            )
+            .map(crate::replace_face::StagedMove::asking_nothing_of_the_factor),
             OffsetDoor::General => crate::offset_general::offset_surfaces_together_staged(
                 &mut cavity,
                 &moves,
@@ -2029,10 +2035,11 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                 false,
             ),
         };
-        outcome.map_err(|error| ShellError::Face {
+        let moved = outcome.map_err(|error| ShellError::Face {
             face: offending_face(&cavity, &error).unwrap_or(fallback),
             error: Box::new(error),
         })?;
+        need = need.and(moved.need);
     }
 
     // The questions below read the cavity's stored rows on its curved
@@ -2558,7 +2565,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         .map_err(|refusal| ShellError::Carry { refusal })?;
     let body = T::finish(crate::Built::of(out_body).recording(carried), tol)
         .map_err(|findings| ShellError::NotValid { findings })?;
-    Ok(Shelled { body, naming })
+    Ok(Shelled { body, naming, need })
 }
 
 /// **Every key the record names is rooted, and every retired key is

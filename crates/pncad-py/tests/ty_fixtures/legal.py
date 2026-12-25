@@ -628,6 +628,7 @@ both: Evaluation = evaluate(doc, resolver=store, prior=memoized)
 reused_nodes: int = both.reused
 recomputed_nodes: int = both.recomputed
 crossings: int = both.part_evaluations
+needed_factor: int = both.needed_work_factor()
 
 # LIB-G18b: the assembly authoring vocabulary. A reference becomes an
 # instance, a bundle of constraints places each copy, a mate says how
