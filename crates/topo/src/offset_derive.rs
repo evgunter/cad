@@ -3690,15 +3690,15 @@ mod rational_carriers {
     }
 
     /// **What the walk does not pass is no reading of it**: the curve touches
-    /// the moved plane at `0.2`, behind the corner at `0.5`, and crosses it at
+    /// the moved plane at `0.2`, behind the corner at `0.7`, and crosses it at
     /// `0.8`, ahead. The same curve asked for its root nearest the corner does
     /// not know which it is.
     #[test]
     fn a_touch_behind_the_corner_is_not_on_its_walk() {
         let (old, new) = (level(0.0), level(1.0));
-        let curve = std::sync::Arc::new(cubic_height(1.0 / 0.027, [0.2, 0.2, 0.8], 1.0));
+        let curve = std::sync::Arc::new(cubic_height(40.0, [0.2, 0.2, 0.8], 1.0));
         let along = super::Sought::Along(super::Travel {
-            from: 0.5,
+            from: 0.7,
             way: geom::ParamSide::Above,
             old: &old,
             outward: false,
