@@ -257,7 +257,7 @@ type Pcurves = (Option<NurbsCurve2<f64>>, Option<NurbsCurve2<f64>>);
 /// write-back rule). Every carrier a section certifies passes here after
 /// its last change of control points (the fit, a node's grading, the
 /// Hermite candidate, a side's known row), and a loop by
-/// [`Fitted::on_grid`]; a carrier already on the grid is returned as it is.
+/// [`super::Fitted::on_grid`]; a carrier already on the grid is returned as it is.
 ///
 /// # Errors
 ///
