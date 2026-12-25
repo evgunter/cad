@@ -346,3 +346,8 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 2026-12-25, 01:48Z
 
 - **PR 10504's red fixture is explained and cured (583d092148), and accepted on the orchestrator's read.** It was main's, since PR 10731: a line edge's lower bound, loose over a box, left an escalation beside an answer that the upper bound had settled, so no leaf there certified. The two bounds are one question now. Its fast sets run again; then the dual row, and the merge.
+
+2026-12-25, 01:55Z
+
+- **PR 10855's review: APPROVE-WITH-FIXES, and the orchestrator holds the merge.** Its premise, that every reference of a cone reads one class, is false where corners overlap by less than ε and the probing edge is long: the overlap is read at the probe's distance, where it is a wedge. No false certificate was found (908 boxes), but the record would no longer show it.
+- **The same is a wrong answer at `f64` on main, through public doors**: two glued blocks, one leaning 0.3 ε into the other, accepted at rest, against a pyramid with edges 30 long: `union` and `subtract` name three edges `In` that are `Out`. The lane first finds out whether a body comes out wrong, which decides between P0 and P1, and then cures it at the reader.
