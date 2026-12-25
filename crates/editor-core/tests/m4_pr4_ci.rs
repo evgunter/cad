@@ -127,7 +127,7 @@ fn digest(rows: &[(&'static str, editor_core::Resolution)]) -> u64 {
 /// parts at the edge that meets a face in one run alone
 /// (`bool_reduce_edge_faces`), and no longer at the first box query that
 /// handed on another candidate. Every row keeps its shape.
-const DIAGNOSIS_DIGEST: u64 = 0xfd41_46c9_53a3_323f;
+const DIAGNOSIS_DIGEST: u64 = 0x31a3_2a04_48fd_0052;
 
 #[test]
 fn diagnosis_corpus_is_golden() {
