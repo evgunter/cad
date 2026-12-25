@@ -7262,7 +7262,7 @@ impl<T: Decide> PcurveCache<T> {
                 .map(RowAdmitted::<T>)
                 .map_err(|refusal| match refusal.decided() {
                     Decision::Check(_, RefusedArm::Undecided(cause))
-                    | Decision::SsiUndecided(_, cause) => Rung::kept(cause.clone()),
+                    | Decision::SsiUndecided(_, cause) => Rung::kept(*cause),
                     _ => Rung::Passes,
                 })
             };
