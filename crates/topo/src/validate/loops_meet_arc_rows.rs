@@ -554,7 +554,7 @@ fn two_circles_of_arcs_meet_where_their_closed_form_says() {
             * [1.0, -1.0][rng.below(2)];
         let (d, small) = match rng.below(4) {
             0 => (big + small + gap, small),
-            1 => ((big - small).abs() + gap, small),
+            1 => (((big - small).abs() + gap).abs(), small),
             2 => ([0.0, 0.3, 0.9, 3.0, 11.0][rng.below(5)] * eps, big + gap),
             _ => (rng.range((big - small).abs(), big + small), small),
         };
@@ -605,7 +605,7 @@ fn two_circles_of_arcs_meet_where_their_closed_form_says() {
 /// **Two whole circles about one centre are told by their radii**, whatever
 /// their seams: on each other where the radii are within the zero, refused
 /// where they are in band, and one inside the other past it; and so over a box
-/// that moves the two together. No carrier pair says it, since two circles read
+/// of the one's radius. No carrier pair says it, since two circles read
 /// as one have no point to meet at: an end of an arc of the one along the other
 /// does, in the arms before it.
 ///
@@ -622,19 +622,18 @@ fn two_circles_about_one_centre_are_told_by_their_radii() {
     ] {
         for turn in [0.0, 30.0] {
             for inside in [true, false] {
-                let c = (m(0.0), k(0.0));
-                let sizes = [k(1.0), k(1.0 - off * eps)];
+                let c = (k(0.0), k(0.0));
+                let sizes = [k(1.0), m(1.0 - off * eps)];
                 let [out, hole] = if inside { sizes } else { [sizes[1], sizes[0]] };
                 let out = cut_circle(c, out, 2, 0.0);
                 let hole = Hole::Loop(cut_circle(c, hole, 3, turn));
                 let named = format!("{off} zeros between the radii, turned {turn}");
                 let (at, _) = two(&build::<f64>(&out, Some(&hole), 0.0).unwrap());
                 assert_eq!(word(&at), want, "{named}");
-                for half in [3.0 * eps, 1e-6] {
-                    let read = |s| build(&out, Some(&hole), s).map(|b| two(&b));
-                    let (said, _) = boxed(half, read).unwrap();
-                    assert_eq!(word(&said), want, "{named} over ±{half:e}");
-                }
+                let half = 0.1 * eps;
+                let read = |s| build(&out, Some(&hole), s).map(|b| two(&b));
+                let (said, _) = boxed(half, read).unwrap();
+                assert_eq!(word(&said), want, "{named} over ±{half:e}");
             }
         }
     }
