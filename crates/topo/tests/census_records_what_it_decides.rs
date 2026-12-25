@@ -516,6 +516,31 @@ fn a_head_round_a_shank<T: Scalar>() {
     }
 }
 
+/// **An overlap's own shadow is not recorded.** Two prisms with one corner
+/// line between them, their wedges there overlapping: the corners meet at
+/// points and along the line, each a coincidence the census finds, and
+/// beside each the materials overlap. Level, and one lifted. Red where
+/// every touch beside an overlap is taken for a rest.
+#[test]
+fn a_corner_line_inside_an_overlap_is_not_recorded() {
+    for lift in [0.0, 0.25] {
+        let prism = |ring: &[(f64, f64)], z: f64| {
+            common::prism_z::<f64>(ring, z, z + 1.0, Tol::witness()).body
+        };
+        let mut body = prism(&[(0.0, 0.0), (-0.4, -2.0), (2.0, 1.0)], 0.0);
+        let other = prism(&[(0.0, 0.0), (-2.0, 1.0), (0.4, -2.0)], lift);
+        topo::graft_disjoint_all_keyed(&mut body, &other).unwrap();
+        let bare = census(&body)(&ContactRecords::default());
+        assert!(
+            bare.iter().any(|f| topo::census_contact_row(f).is_some()),
+            "the premise: the census finds a coincidence there: {bare:?}"
+        );
+        let (recorded, _) = at_rest(&body);
+        assert!(says_an_overlap(&body, &recorded), "{:?}", recorded.findings);
+        assert!(recorded.rows.is_empty(), "{:?}", recorded.rows);
+    }
+}
+
 /// The face each of a row's two cells is, `None` where one is not a face.
 fn faces_of(row: &topo::OwnRow) -> Option<[topo::FaceKey; 2]> {
     let face = |cell: topo::Cell| match cell {
