@@ -35,6 +35,5 @@ bisected.
 ## Closed by PR 11269 (2026-12-25)
 
 The first three and the last pass there, and `pin-cites-an-open-row` passed on
-main already (`9e4c0fc6a0e`). The rest readers came with PR 11129, whose merge
-also took back what PR 11106 had done for three of them; `off_surface.rs` came
-with PR 11161.
+main already (`9e4c0fc6a0e`). Both files came with PR 11129, whose merge also
+took back what PR 11106 had done for three of the rest readers.
