@@ -173,7 +173,7 @@ fn a_pair_that_escalates_and_finds_nothing_is_not_clear() {
     let cell = EntityId::Vertex(body.vertices().next().unwrap().0);
     let noted = |gap: f64| {
         let mut reads = PairReads::noting();
-        let found = reads.pair(cell, (VERTEX_VERTEX, [0, 1]), |_, _| {
+        let found = reads.pair((cell, cell), (VERTEX_VERTEX, [0, 1]), |_, _| {
             let _ = decide(CensusRead::VertexVertex, Margin::of(gap), band());
             CandidateRead::Clear
         });
