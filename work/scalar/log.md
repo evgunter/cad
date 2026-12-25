@@ -3706,8 +3706,9 @@ build and takes ten seconds.
 ### 2026-12-25 11:17Z: the rows red off the default ε are mended (SCALAR orchestrator)
 
 - **PR 11082 is merged** (`2453a5c3d31`), on my own read, since it changes
-  tests alone. Three main-red rows are closed. Four siblings, red at 1e-6 and on
-  no row, are mended with them. In each the row was wrong and the kernel was right.
+  tests alone. Nine tests are mended: the four that were asked for, and five more
+  that were red at 1e-6 and on no row. Three main-red rows are closed. In each
+  the test was wrong and the kernel was right.
 - **The two pole rows were no pole.** At the least ε the pole certifies, and the
   turn refuses for its conditioning: the lever `2·arm/chord` has to stay within
   a reach that goes with ε, and the rows' arms did not.
