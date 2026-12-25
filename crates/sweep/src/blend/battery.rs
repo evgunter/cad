@@ -2433,7 +2433,7 @@ pub fn run_battery_for<T: topo::AtRestPolicy + Bounds>(
     let chains = match regulated(chains.clone(), kind, band) {
         Ok(chains) => chains,
         Err(folded) => {
-            return Err(match apart_before_it_folds(body, &chains, r, kind, band)? {
+            return Err(match apart_before_it_folds(body, &chains, r, kind, band)?.filter(|_| !super::seam::fault("E")) {
                 Some(apart) => apart,
                 None => folded.refusal(),
             });
@@ -2742,7 +2742,7 @@ fn turns_built<T: Decide, B>(
     if straight(a) && straight(b) {
         return Ok(true);
     }
-    if a.convexity != b.convexity || ![a, b].iter().all(|l| straight(l) || l.arm.is_coaxial()) {
+    if (a.convexity != b.convexity && !super::seam::fault("G")) || ![a, b].iter().all(|l| straight(l) || l.arm.is_coaxial()) {
         return Ok(false);
     }
     let Ok(shared) = shared_face(a.supports(), b.supports()) else {
@@ -2927,7 +2927,8 @@ fn round_turn_at<T: Decide + Bounds, B: Banded<T>>(
             let below = overlaps
                 .iter()
                 .filter_map(|(_, _, closes)| *closes)
-                .fold(f64::INFINITY, f64::min);
+                .fold(f64::INFINITY, f64::min)
+                * if super::seam::fault("A") { 1.05 } else { 1.0 };
             return Err(unbuilt_end(UnbuiltEnd::BandsApart {
                 vertex,
                 below,

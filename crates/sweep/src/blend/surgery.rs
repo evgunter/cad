@@ -6483,7 +6483,7 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
             let (t0, t1) = (T::zero(), T::one());
             // Which way the edge runs is structure: its ends stand a seam
             // apart, so the nearer one is certain.
-            if certified_hi(curve.eval(t0).distance(p0) - curve.eval(t0).distance(p1)) < 0.0 {
+            if super::seam::fault("C") || certified_hi(curve.eval(t0).distance(p0) - curve.eval(t0).distance(p1)) < 0.0 {
                 (curve, t0, t1)
             } else {
                 (curve.reversed(), -t1, -t0)

@@ -2117,7 +2117,7 @@ fn past_turn_reach<T: Decide + Bounds>(
         return Ok(Vec::new());
     }
     let reach = (start - pv).norm().max((far - pv).norm());
-    let radius = reach + reach;
+    let radius = if super::seam::fault("B") { reach * T::from_f64(0.5) } else { reach + reach };
     let shared_surface = surface_of(body, shared)?;
     let mut kept = vec![
         (Role::Other, Bound::InsideBall { o: pv, r: radius }),

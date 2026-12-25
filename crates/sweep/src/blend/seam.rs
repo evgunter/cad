@@ -25,6 +25,11 @@ use geom_core::{Bounds, Decide, Point3, Real, Share, Vec3};
 
 use super::arms::TrimShape;
 
+/// Review probe: whether the planted fault `n` is on.
+pub(super) fn fault(n: &str) -> bool {
+    std::env::var("FAULT").is_ok_and(|f| f == n)
+}
+
 /// One rim of the shared face, by its band's trim there and how the band
 /// moves back out from it.
 #[derive(Clone, Copy, Debug)]
@@ -454,6 +459,7 @@ impl<T: Decide + Bounds> Seam<T> {
             .into_iter()
             .flat_map(|count| [(count, false), (count, true)]);
         for (count, crowded) in tries {
+            let crowded = crowded && !fault("H");
             let knots = geom::curves::fit::uniform_averaged_knots::<T>(count, SEAM_DEGREE).ok()?;
             let last = T::integer(count - 1);
             let params: Vec<T> = (0..count).map(|i| T::integer(i) / last).collect();
@@ -478,7 +484,7 @@ impl<T: Decide + Bounds> Seam<T> {
             let close = (1..count).all(|i| {
                 let t = (T::integer(2 * i) - T::one()) / (last * T::from_f64(2.0));
                 geom_core::interval::certified_lo(fit.eval(t).distance(point(t, crowded)))
-                    <= SEAM_SHARE * eps
+                    <= SEAM_SHARE * eps * if fault("D") { 1e4 } else { 1.0 }
             });
             if close {
                 let grades: Vec<f64> = (1..=SEAM_GRADES)
