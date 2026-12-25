@@ -291,7 +291,8 @@ impl<T: geom_core::Certifies> FittedLane<T> {
     ///
     /// # Errors
     ///
-    /// The first in-band candidate's [`Indeterminate`] where none holds.
+    /// The first in-band candidate's [`geom_core::Indeterminate`] where
+    /// none holds.
     pub fn admit_line(
         self,
         what: impl geom_core::Names,
