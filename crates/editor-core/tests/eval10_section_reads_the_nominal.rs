@@ -54,18 +54,29 @@ fn loft_doc(nominal: f64) -> (ProfileDoc, RecipeNodeId) {
 /// `[0, p] × [0, 1]`, the upper the unit square. Every value is a line
 /// endpoint, so at `Interval` with no box the sections are points.
 pub(crate) fn square_loft_doc(nominal: f64) -> (ProfileDoc, RecipeNodeId) {
+    slanted_loft_doc(nominal, 0.0)
+}
+
+/// [`square_loft_doc`] with each section's top side rising by `slant` a
+/// metre, from `(0, 1)`: at a slant of zero, the same steps.
+pub(crate) fn slanted_loft_doc(nominal: f64, slant: f64) -> (ProfileDoc, RecipeNodeId) {
+    let top = |w: &Formula| {
+        if slant == 0.0 {
+            return fixture::len(1.0);
+        }
+        let rise = Formula::mul(fixture::scl(slant), w.clone()).expect("a length");
+        Formula::add(fixture::len(1.0), rise).expect("two lengths")
+    };
     let rect = |w: Formula| {
-        let at = |x: Formula, y: f64| {
-            editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([
-                x,
-                fixture::len(y),
-            ]))
+        let high = top(&w);
+        let at = |x: Formula, y: Formula| {
+            editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([x, y]))
         };
         LoopProgram::Chain(vec![
             editor_core::ProgramStep::At([fixture::len(0.0), fixture::len(0.0)]),
-            at(w.clone(), 0.0),
-            at(w, 1.0),
-            at(fixture::len(0.0), 1.0),
+            at(w.clone(), fixture::len(0.0)),
+            at(w, high),
+            at(fixture::len(0.0), fixture::len(1.0)),
             editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Start),
         ])
     };

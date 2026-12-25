@@ -2,10 +2,11 @@
 id: a-straight-spline-against-a-line-exhausts-the-walk-at-interval
 kind: issue
 title: curve_pair::meet refuses Exhausted at Interval where a straight cubic crosses a line, at every sine, where f64 reads one meeting
-status: open
+status: closed
 opened: 2026-12-22
 priority: P2
 cost: M
+closed: 2026-12-25
 ---
 
 
@@ -45,3 +46,9 @@ searches for beside each edge (`face_reading::on_the_trim`). The two
 scalars still do not read alike in the band's gap: there `f64` refuses
 with the margin it read, and `Interval` refuses as unread
 (`face_reading_rows::an_interval_crossing_is_read_against_the_trim_or_refused_as_unread`).
+
+## Closed (2026-12-25)
+
+Cured by the unit of `main-red-a-boxed-lofts-two-copies-escalate-four-contacts-the-nominal-does-not`:
+a meeting already found answers for its own stretch (`curve_pair::walk`, "A found meeting answers for its stretch"). The walk halved the pieces about the meeting until its budget was spent. The poses of the table
+that are straight and at `Interval` meet once, by `answered_rows::a_straight_spline_meets_a_line_once_at_interval`.

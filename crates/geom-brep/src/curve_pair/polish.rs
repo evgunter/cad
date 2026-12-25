@@ -193,6 +193,15 @@ impl<T: Decide> Along<T> {
         self.g
     }
 
+    /// The same reading of a pair whose gap is known to be at most `most`:
+    /// the slack is a part of the gap, so it is no more.
+    pub(super) fn within(self, most: T) -> Self {
+        Self {
+            slack: self.slack.min(most),
+            ..self
+        }
+    }
+
     /// The slack and the escalation `e` together: the most the along term
     /// may read at a pair in the band.
     pub(super) fn excess(&self, e: T) -> T {

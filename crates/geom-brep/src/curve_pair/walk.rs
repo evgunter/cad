@@ -56,8 +56,9 @@
 //! `PairWalkRead::Basin`, or its move not proved), a pair held at an end of
 //! each span reads the one-sided window (`PairWalkRead::BasinHeld`,
 //! [`window`]); where neither bounds a reach the window is undecided and the
-//! Off escalates. Every piece the walk does not clear ends at such a pair, so
-//! no meeting is left unread; an escalated clearing keeps its piece. Every
+//! Off escalates. Every piece the walk does not clear ends at such a pair, or is
+//! answered for by a meeting already found (below), so no meeting is left
+//! unread; an escalated clearing keeps its piece. Every
 //! point read is read under the reader's stretch rule (the parent module's
 //! docs). A walk past [`geom_core::bisect::PIECE_BUDGET`] refuses typed
 //! ([`Unsettled::Exhausted`]).
@@ -66,6 +67,59 @@
 //! ([`crosses`]) may be any point of a touch's arc, so it is answered only
 //! where its closest pair is proved within the band of it ([`placed`]), on
 //! every way out of the meeting (`Found::placed`).
+//!
+//! # A found meeting answers for its stretch
+//!
+//! A piece pair is settled by a meeting already found where that meeting's
+//! window over the two pieces bounds a reach and the bend over it is at most
+//! `e/4` ([`Answers`]): every pair of the pieces within the band's
+//! escalation `e` is then in one stretch with the meeting, and a stretch
+//! with one meeting is that meeting (C5). Nothing is polished, so nothing
+//! rests on where a parameter as wide as a box puts a point.
+//!
+//! Let `(s, t)` be the meeting's parameters, `w` the gap there, `|w| < e`,
+//! and `(α, β)` the arcs from them to a pair of the pieces within `e`,
+//! `m = max(|α|, |β|)`. The window (`pose`'s module docs, "The gap's lower
+//! bound") holds every pair of the pieces and every pair between them and
+//! the meeting. Its basin leaves `σ = g − K·span > K·span`, its move puts
+//! `m ≤ m₋`, and `b = K·m₋²/2` is the bend.
+//!
+//! - **The gap is known, and not measured again.** A meeting is a point read
+//!   within the zero of each span. A point read at a span's end is within the
+//!   zero of the end as the span names it, which is within the zero of its
+//!   carrier's own ([`Span::joined`]), so the two carriers' points at `s` and
+//!   `t` are at most three zeros apart. Measured at `s` and `t` over a box
+//!   the gap is as wide as a parameter there is.
+//! - **The way there is a stretch.** Let `D(τ)` be the difference of the two
+//!   points at `(τα, τβ)`, `τ ∈ [0, 1]`. It is `L(τ) + r(τ)`, `L` affine and
+//!   `|r| ≤ b`, so `|L|` is at most `max(|w|, e + b)` and
+//!   `|D| ≤ e + 2b ≤ 3e/2 = P` all the way.
+//! - `D′` is `uα − vβ` turned by at most `K·m²`, so
+//!   `|D′| ≥ (g − K·m)·m ≥ σ·m`, and `|D″| ≤ K·m²`. So `|D|²/2` has a second
+//!   derivative of at least `|D′|² − |D|·|D″| ≥ m²(σ² − K·P)`.
+//! - `m₋ ≥ e/σ`, so `b ≤ e/4` gives `K ≤ σ²/(2e)`, and `K·P ≤ 3σ²/4 < σ²`.
+//!   So `|D|` is convex enough to be no greater on the way than at the
+//!   greater of its two ends: within `e` for a pair within `e`, and within
+//!   the band's zero for a pair within it. Such a pair is on the meeting's
+//!   own stretch, and one within the zero is the meeting again.
+//! - **It leaves neither span**, since both of its ends are on both. The
+//!   meeting is at each span's end or inside it, a point past an end being no
+//!   meeting, and the pieces are cut from the spans. A span is an interval of
+//!   its parameter, so it holds every parameter between. On a closed carrier
+//!   the meeting may be named a turn from the piece, and the way between them
+//!   is then all the way round: a closed curve turns by `2π` at least, so
+//!   `K·span` is past `g/2` there and no basin is proved. A curve that comes
+//!   back to the point that it left is the same.
+//!
+//! No end is asked for: any found meeting answers, a witness or a pair the
+//! walk itself polished as well as an end. One held at an end of each span
+//! reads one-sided where the two-sided window bounds no reach, as a polished
+//! pair does ([`window`]), and the argument is the same with `g` its own.
+//!
+//! **Nothing of it is on the record.** Which pieces a meeting answers for
+//! turns on how wide the pieces and the box are, and which meeting is asked
+//! first on the order they were found in, and the answer turns on neither:
+//! each settles only what is its own stretch.
 //!
 //! # The reach and the run, past a span
 //!
@@ -116,7 +170,8 @@ use crate::curve_pair::span::SpanRead;
 use geom::{Curve3, CurveKind, OnCarrier, ParamSide, PieceStep};
 use geom_core::bisect::{Step, bisect};
 use geom_core::k_stats::{
-    Answer, Answered, AttemptEnd, Pick, Says, choose, decide, decide_reported, proved, straddle,
+    Answer, Answered, AttemptEnd, Pick, Says, choose, decide, decide_reported, prove, proved,
+    straddle,
 };
 use geom_core::{Band, Decide, Margin, MarginDiag, Point3, Sign, SupSpeed, Vec3};
 
@@ -170,6 +225,9 @@ geom_core::decisions! {
         ReturnApart,
         /// A piece is wider than the walk stops at.
         Piece,
+        /// The curves bend too little over a found meeting's window for a
+        /// pair there to be off its stretch.
+        Answered,
     }
 }
 
@@ -635,15 +693,40 @@ fn window<T: Decide>(
     (rb, pb, t): (&Read<'_, '_, T>, Piece<T>, T),
     band: Band,
 ) -> super::WindowBound<T> {
+    let span = run_to((ra, pa, s), (rb, pb, t));
+    window_over((ra, s), (rb, t), (span, None), band)
+}
+
+/// How far the pieces run, in metres along their carriers, from the
+/// parameters `s` and `t`: the span of a window about that pair.
+fn run_to<T: Decide>(
+    (ra, pa, s): (&Read<'_, '_, T>, Piece<T>, T),
+    (rb, pb, t): (&Read<'_, '_, T>, Piece<T>, T),
+) -> T {
     let run = |r: &Read<'_, '_, T>, p: Piece<T>, u: T| {
         Margin::metered_sup(u - p.mid(), r.hi()).value().abs() + p.reach(r.hi())
     };
-    let span = run(ra, pa, s).max(run(rb, pb, t));
+    run(ra, pa, s).max(run(rb, pb, t))
+}
+
+/// The window about the pair `(s, t)` of every pair of the spans within
+/// `span` metres of it ([`window`]), whose gap is known to be at most
+/// `known` where that is given.
+fn window_over<T: Decide>(
+    (ra, s): (&Read<'_, '_, T>, T),
+    (rb, t): (&Read<'_, '_, T>, T),
+    (span, known): (T, Option<T>),
+    band: Band,
+) -> super::WindowBound<T> {
     let e = band.escalate_width().at::<T>();
     let pair = PairAt::of((ra, s), (rb, t));
+    let capped = |along: super::polish::Along<T>| match known {
+        Some(most) => along.within(most),
+        None => along,
+    };
     let two = super::polish::bound(
         (PairWalkRead::Basin, None),
-        pair.along(),
+        capped(pair.along()),
         pair.curvature(span),
         (e, span),
     );
@@ -668,12 +751,79 @@ fn window<T: Decide>(
             + rb.curvature_near(t, span, Arcs::Toward(side_b));
         super::polish::bound(
             (PairWalkRead::BasinHeld, None),
-            super::polish::Along::one_sided(into(ra, s, side_a), into(rb, t, side_b)),
+            capped(super::polish::Along::one_sided(
+                into(ra, s, side_a),
+                into(rb, t, side_b),
+            )),
             curvature,
             (e, span),
         )
     };
     super::polish::two_or_one_sided(two, one).unwrap_or_else(super::polish::undecided)
+}
+
+/// **How far a found meeting answers for the two spans about it** (module
+/// docs, "A found meeting answers for its stretch"), learned as the walk
+/// asks.
+///
+/// What is asked of its window turns on the pieces through one length, how
+/// far they run from it, and is the harder to prove the longer that is. So a
+/// run no longer than one proved is answered, and one no shorter than one
+/// that was not is not asked again. The runs are kept by their brackets'
+/// upper ends: a proof over an enclosure holds at its greatest value.
+#[derive(Clone, Copy, Default)]
+struct Answers {
+    /// The longest run proved.
+    proved: Option<f64>,
+    /// The shortest run not proved.
+    failed: Option<f64>,
+}
+
+impl Answers {
+    /// Whether the meeting at `(s, t)` answers for the pieces `pa` and `pb`:
+    /// its window over them bounds a reach, and over that reach the carriers
+    /// bend by at most a quarter of the band's escalation
+    /// (`PairWalkRead::Answered`), as its own gap is, at most three of the
+    /// band's zeros (module docs). `false` where
+    /// that is not proved, which says nothing.
+    fn answer<T: Decide>(
+        &mut self,
+        (ra, pa, s): (&Read<'_, '_, T>, Piece<T>, T),
+        (rb, pb, t): (&Read<'_, '_, T>, Piece<T>, T),
+        band: Band,
+    ) -> bool {
+        let span = run_to((ra, pa, s), (rb, pb, t));
+        let Some((_, run)) = span.structure_ends().map(geom_core::Ends::pair) else {
+            return false;
+        };
+        if self.proved.is_some_and(|most| run <= most) {
+            return true;
+        }
+        if self.failed.is_some_and(|least| run >= least) {
+            return false;
+        }
+        let shown = geom_core::k_stats::step(
+            "a search's prune: what it settles is the stretch of a meeting already on the \
+             answer, and which pieces it settles is the route",
+            || {
+                let known = band.zero_width().at::<T>() * T::from_f64(3.0);
+                let bound = window_over((ra, s), (rb, t), (span, Some(known)), band);
+                if !geom_core::is_finite_length(bound.reach) {
+                    return false;
+                }
+                let most = (bound.bend * T::from_f64(4.0)).max(known);
+                let room = Margin::of(band.escalate_width().at::<T>() - most);
+                matches!(prove(PairWalkRead::Answered, room), Ok(Sign::Positive))
+            },
+            |_| true,
+        );
+        if shown {
+            self.proved = Some(run);
+        } else {
+            self.failed = Some(run);
+        }
+        shown
+    }
 }
 
 /// **How far past their own turning two curves stand at an angle at the
@@ -1619,10 +1769,19 @@ fn walked<T: geom::StoresFoot>(
         );
     }
     let floor = Some(floor(&ra, &rb, band));
+    let mut answers: Vec<Answers> = Vec::new();
     let walk = bisect(
         [(Piece::whole(a.params()), Piece::whole(b.params()))],
         |(pa, pb)| -> Step<(Piece<T>, Piece<T>), core::convert::Infallible> {
             if pieces_apart((&ra, pa), (&rb, pb), band) {
+                return Step::Settled;
+            }
+            // A meeting found since is asked from here on.
+            answers.resize(found.points.len(), Answers::default());
+            if (found.points.iter().zip(&mut answers)).any(|(m, answers)| {
+                let (s, t) = (a.at(m.on_a), b.at(m.on_b));
+                answers.answer((&ra, pa, s), (&rb, pb, t), band)
+            }) {
                 return Step::Settled;
             }
             // A piece's size, to stop at and to polish within, is metered by the
