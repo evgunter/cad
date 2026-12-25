@@ -135,6 +135,8 @@ mod a_zero_width_replay_of_the_slowest_witnesses_records_alike_interval;
 mod a_zero_width_replay_records_alike_with_the_read_door_open_or_shut_interval;
 #[path = "aligned_overlap_quiets.rs"]
 mod aligned_overlap_quiets;
+#[path = "an_evaluation_reports_the_factor_it_needed.rs"]
+mod an_evaluation_reports_the_factor_it_needed;
 #[path = "asm1_identity_pins.rs"]
 mod asm1_identity_pins;
 #[path = "asm2a_instantiate.rs"]
@@ -1149,6 +1151,8 @@ mod vessel_cavity_interval;
 
 #[path = "a_claim_is_in_doubt_only_past_its_bound_interval.rs"]
 mod a_claim_is_in_doubt_only_past_its_bound_interval;
+#[path = "a_leaning_extrude.rs"]
+mod a_leaning_extrude;
 #[path = "a_pick_is_placed_by_every_copy_it_stands_in.rs"]
 mod a_pick_is_placed_by_every_copy_it_stands_in;
 #[path = "a_read_through_a_pick_reaches_its_copy_however_spelled.rs"]

@@ -1388,6 +1388,7 @@ fn rv_small_and_far_bodies_are_offered_the_frame() {
                 pncad::document::Node::Extrude {
                     profile: profile.into(),
                     distance: len(heights[i]),
+                    slide: pncad::document::straight(),
                 },
                 tol,
             );
@@ -1673,6 +1674,7 @@ fn a_chamfered_end_picked_by_its_wall_is_offered_the_frame() {
         let extrude = Node::Extrude {
             profile: profile.into(),
             distance: len(MATING_HEIGHT[body]),
+            slide: pncad::document::straight(),
         };
         let (with, tube) = inserted(&with, extrude, tol);
         if body == RIGHT {
