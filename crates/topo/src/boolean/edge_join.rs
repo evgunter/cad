@@ -1145,7 +1145,7 @@ struct StationOn<T> {
     t: T,
     /// How far along, in metres, another candidate could lie
     /// ([`geom::OnCarrier::On`]).
-    reach: Option<f64>,
+    reach: Option<geom_core::solved::Reach>,
     zero: geom_core::MarginDiag,
 }
 
@@ -1197,11 +1197,13 @@ fn past<T: Decide>(
     };
     let least = geom::carrier_speed::speed_inf_between(carrier, at, station.t);
     let arc = || Margin::metered(beyond, least);
-    let nearest = decide_reported(row, arc().less(reach), band).map_err(Escalation::erased)?;
+    let nearest =
+        decide_reported(row, arc().less_reach(reach), band).map_err(Escalation::erased)?;
     if nearest.sign == Sign::Positive {
         return Ok(true);
     }
-    let farthest = decide_reported(row, arc().less(-reach), band).map_err(Escalation::erased)?;
+    let farthest =
+        decide_reported(row, arc().plus_reach(reach), band).map_err(Escalation::erased)?;
     Err(match (nearest.sign, farthest.sign) {
         (_, Sign::Negative) => return Ok(false),
         (Sign::Zero, Sign::Zero) => {

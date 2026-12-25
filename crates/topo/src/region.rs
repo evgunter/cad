@@ -38,7 +38,7 @@
 use geom_brep::curve_pair::on_surface::{
     Charted, FamilyRefusal, MeetRefusal, MeetingReach, Met, OnSurface, Reached, Shape, SurfaceCurve,
 };
-use geom_core::solved::{Unreached, decide_reaching_signed};
+use geom_core::solved::{Reach, Unreached, decide_reaching_signed};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point2, Point3, Sign, Vec3};
 
 use crate::Uncrossable;
@@ -466,7 +466,7 @@ pub(crate) fn meetings<T: geom_brep::ScalarLanes, D: Legs<T>>(
     let on_leg = |section, y: Point3<T>, reach: Option<T>| -> Result<bool, Fault> {
         on_section(
             curve
-                .section_side_as(section, y, reach, D::COMPONENT, band)
+                .section_side_as(section, y, reach.map(Reach::of), D::COMPONENT, band)
                 .map_err(reached)?,
         )
     };
@@ -1178,6 +1178,7 @@ impl<T: Decide, C: Placing<T>> Leg<T, C> {
         let Some(end) = self.end else {
             return Ok(true);
         };
+        let image = image.map(Reach::of);
         // At an open end `Zero` and `Negative` answer alike, off the leg:
         // where the far bound reads either, so does every place, whatever
         // the near bound reads. The read is the door's own far bound
@@ -1187,7 +1188,7 @@ impl<T: Decide, C: Placing<T>> Leg<T, C> {
             && matches!(
                 decide(
                     geom_core::Handed(end.row),
-                    Margin::of(end.place - s + image),
+                    Margin::of(end.place - s).plus_reach(image),
                     band
                 ),
                 Ok(Sign::Zero | Sign::Negative)
@@ -1682,7 +1683,9 @@ impl<T: Decide> Places<T> {
         at: N,
         band: Band,
     ) -> Result<Option<Spread<T>>, Fault> {
-        let decide = |value, reach| decide_reaching_signed(at, value, reach, band).map_err(reached);
+        let decide = |value, reach: Option<T>| {
+            decide_reaching_signed(at, value, reach.map(Reach::of), band).map_err(reached)
+        };
         match self {
             Self::Round(circle) => {
                 let radius = circle.radius();

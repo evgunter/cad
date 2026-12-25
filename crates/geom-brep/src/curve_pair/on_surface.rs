@@ -53,7 +53,7 @@ use std::borrow::Cow;
 use geom::{Azimuth, ChartAngle, ChartArm, ChartChannels, ChartInverse, Circle, Curve3, Frame};
 use geom_core::UnitVec3;
 use geom_core::k_stats::{Pick, choose, decide, decide_positive};
-use geom_core::solved::{Unreached, decide_reaching_signed};
+use geom_core::solved::{Reach, Unreached, decide_reaching_signed};
 use geom_core::{
     Band, Decide, Indeterminate, Margin, Point2, Point3, Real, RigidMotion, Sign, Vec3,
 };
@@ -197,7 +197,7 @@ impl<T: Decide> Section<T> {
     fn of_its_own<N: geom_core::decision::Names>(
         &self,
         y: Point3<T>,
-        reach: Option<T>,
+        reach: Option<Reach>,
         row: N,
         band: Band,
     ) -> Result<Sign, Unreached> {
@@ -1297,7 +1297,7 @@ impl<T: Decide> SurfaceCurve<T> {
     pub fn section_of<N: geom_core::decision::Names>(
         &self,
         y: Point3<T>,
-        reach: Option<T>,
+        reach: Option<Reach>,
         row: N,
         band: Band,
     ) -> Result<Sign, Unreached> {
@@ -1316,7 +1316,7 @@ impl<T: Decide> SurfaceCurve<T> {
         &self,
         section: Section<T>,
         y: Point3<T>,
-        reach: Option<T>,
+        reach: Option<Reach>,
         row: N,
         band: Band,
     ) -> Result<Sign, Unreached> {
@@ -1440,7 +1440,9 @@ pub struct Reached<V: Real> {
 }
 
 /// **How far from its point a meeting could stand** ([`Reached`]), by what
-/// it is measured along.
+/// it is measured along: a length at the scalar while a construction still
+/// works on it (another run added, its image on a leg), and a
+/// [`Reach`] where a reading takes it ([`Reach::of`]).
 #[derive(Clone, Copy, Debug)]
 pub enum MeetingReach<V: Real> {
     /// Metres along the curve met, the point on it, either way: a curve
@@ -2040,9 +2042,12 @@ impl<'a, T: Decide> OnSurface<'a, T> {
             let edges = self.own_section(curve);
             let mut out = Vec::new();
             for m in meetings {
-                let section_at = |point, reach| match &square {
-                    Some(square) => curve.section_side_as(square.section, point, reach, row, band),
-                    None => edges.of_its_own(point, reach, row, band),
+                let section_at = |point, reach: Option<T>| match &square {
+                    Some(square) => {
+                        let reach = reach.map(Reach::of);
+                        curve.section_side_as(square.section, point, reach, row, band)
+                    }
+                    None => edges.of_its_own(point, reach.map(Reach::of), row, band),
                 };
                 // A joined end's meeting is at the end's own point, which is
                 // the span's; any other is read at its point for every point
@@ -2193,10 +2198,12 @@ impl<'a, T: Decide> OnSurface<'a, T> {
                 let d = (t - end).abs();
                 d.min((turn - d).abs())
             };
-            let clear = round(t0).min(round(t1)) - T::pi() * reach / arm.get();
+            let clear = round(t0).min(round(t1));
+            // The parameter the reach moves, metered as the clearance is.
+            let moved = Reach::of(sup.to_meters(T::pi() * reach / arm.get()));
             decide_positive(
                 OnSurfaceRead::EndClear,
-                Margin::metered_sup(clear, sup),
+                Margin::metered_sup(clear, sup).less_reach(moved),
                 band,
             )
             .map_err(|e| MeetRefusal::Place(e.erased()))?;

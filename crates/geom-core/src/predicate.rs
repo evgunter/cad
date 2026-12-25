@@ -1156,11 +1156,13 @@ pub struct Margin<T, A = ()> {
 /// an arm holds in the direction it decides (one no shorter than a member's
 /// settles that member's zero, and only one no longer settles its sign).
 ///
-/// **Whether a refusal under it is final** is read for a bound that shrinks
-/// with the box ([`Allowance::no_smaller_bound_decides`]). *Not yet*
-/// for one that can grow on a smaller box, an enclosure's lower end or a
-/// position: a leaf is refused there that a split could decide
-/// (`work/boxfinish/a-leaf-is-refused-as-final-where-a-split-could-decide-it.md`).
+/// **And which way the bound goes on a smaller box**, which says whether a
+/// refusal under it can be final. One that shrinks there toward zero (a
+/// pad, a supremum, a reach) goes in by [`Margin::less`] or a reach's own
+/// doors, and [`Allowance::no_smaller_bound_decides`] reads it. One that may
+/// move either way (an enclosure's lower end, a position, a number a
+/// certificate drew) goes in by [`Margin::less_unsettled`], under which no
+/// refusal is final.
 #[derive(Debug, Clone, Copy)]
 pub struct Allowance(Term);
 
@@ -1169,6 +1171,8 @@ pub struct Allowance(Term);
 enum Term {
     /// `reading − bound`.
     Less(f64),
+    /// `reading − bound`, the bound one a smaller box may move either way.
+    LessUnsettled(f64),
     /// `max(reading − bound, 0)`: a lower bound on a distance, which a
     /// bound that lowers it past zero leaves saying nothing.
     LessFloored(f64),
@@ -1209,7 +1213,7 @@ impl Allowance {
     fn apply<T: crate::real::Real>(self, reading: T) -> T {
         let lift = |b| T::from_bound(HeldBound(b));
         match self.0 {
-            Term::Less(b) => reading - lift(b),
+            Term::Less(b) | Term::LessUnsettled(b) => reading - lift(b),
             Term::LessFloored(b) => (reading - lift(b)).max(T::zero()),
             Term::Scale(s) => reading * lift(s),
             Term::Bound(b) => lift(b),
@@ -1519,9 +1523,47 @@ impl<T: crate::real::Real> Margin<T> {
 
     /// **This margin less an `f64` bound**: `self − less`, the bound
     /// carried as the margin's [`Allowance`] (a rounding pad, a
-    /// supremum; negative where one is added).
+    /// supremum; negative where one is added). The bound shrinks toward
+    /// zero with the box; one that may not is [`Margin::less_unsettled`]'s.
     pub fn less(self, less: f64) -> Margin<T, Allowance> {
         Self::with(self.reading, Term::Less(less))
+    }
+
+    /// **This margin less an `f64` bound that a smaller box may move
+    /// either way**: `self − less`, decided as [`Margin::less`] decides it,
+    /// and never final, since the bound over a piece of the box may be the
+    /// one that decides.
+    ///
+    /// **Its caller owes it** wherever the bound is not one that shrinks
+    /// toward zero with the box: an enclosure's lower end or a position
+    /// (both can grow), or a number whose way on a smaller box is not
+    /// known.
+    pub fn less_unsettled(self, less: f64) -> Margin<T, Allowance> {
+        Self::with(self.reading, Term::LessUnsettled(less))
+    }
+
+    /// **This margin at the nearest candidate**: `self − reach`
+    /// ([`Reach`](crate::solved::Reach)).
+    pub fn less_reach(self, reach: crate::solved::Reach) -> Margin<T, Allowance> {
+        self.less(reach.get())
+    }
+
+    /// **This margin at the farthest candidate**: `self + reach`.
+    pub fn plus_reach(self, reach: crate::solved::Reach) -> Margin<T, Allowance> {
+        self.less(-reach.get())
+    }
+
+    /// [`Margin::less_reach`] of a distance, floored at zero as
+    /// [`Margin::less_floored`] floors one.
+    pub fn less_reach_floored(self, reach: crate::solved::Reach) -> Margin<T, Allowance> {
+        self.less_floored(reach.get())
+    }
+
+    /// **The room a window leaves at the farthest candidate**:
+    /// `self + room − reach`, `room` an `f64` bound the reach is spent out
+    /// of. The two are summed as bounds, rounded against the room.
+    pub fn less_reach_in(self, room: f64, reach: crate::solved::Reach) -> Margin<T, Allowance> {
+        self.less(crate::interval::add_up(reach.get(), -room))
     }
 
     /// **A floor less an `f64` bound**: `max(self − less, 0)`, for a
@@ -4284,6 +4326,15 @@ pub trait Decide: SpanLocate {
         self.sign_within(against)
     }
 
+    /// **This value, a length, as the reach it states over the box**
+    /// ([`Reach::of`](crate::solved::Reach::of)): its upper end, and no
+    /// number where it does not certify or is no length. A bound read for
+    /// a margin's term, which no caller gets the number of.
+    ///
+    /// Every scalar states its own, so there is no default to fall into:
+    /// an end read off the wrong channel would bound nothing.
+    fn reach_over(self) -> crate::solved::Reach;
+
     /// **The certified enclosure this value would be classified on**,
     /// for the shape report's use only ([`crate::sym::report`]'s
     /// `DecisionShape::enclosure`). `None` at every scalar that has no
@@ -4378,6 +4429,11 @@ pub trait Decide: SpanLocate {
 /// code that must not branch on values (Q1); this impl is precisely the
 /// place where comparisons are turned into certified decisions.
 impl Decide for f64 {
+    /// The number itself, which is every member there is.
+    fn reach_over(self) -> crate::solved::Reach {
+        crate::solved::Reach::metres(self)
+    }
+
     fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
         let against = against.into();
         let band = against.band;

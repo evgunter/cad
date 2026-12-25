@@ -634,11 +634,17 @@ pub(crate) mod metric {
         let Some(slack) = r.slack else {
             return Ok(got);
         };
+        // How far the slack may move the distance shrinks with the box, so a
+        // reading it moves into the band is one a split could decide.
+        let slack = geom_core::solved::Reach::of(slack);
+        let (less, more) = (margin(d.0).less_reach(slack), margin(d.0).plus_reach(slack));
         let (moved, away) = match got.sign {
             Sign::Zero => return Ok(got),
-            Sign::Positive => (d.0 - slack, d.0 + slack),
-            Sign::Negative => (d.0 + slack, d.0 - slack),
+            Sign::Positive => (less, more),
+            Sign::Negative => (more, less),
         };
+        let decided_as =
+            |name, margin, band| geom_core::k_stats::decide_reported(name, margin, band);
         match decided_as(name, moved, r.band) {
             Ok(m) if m.sign == got.sign => Ok(got),
             // `moved` decided, so the slack is readable; `away` is the

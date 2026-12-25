@@ -701,9 +701,8 @@ pub(super) fn height_against_tube<T: Decide>(
     common_side(heights, |end| {
         decide(
             InteriorCutRead::LoopHeight,
-            // A position, and no bound that shrinks with the box
-            // (`geom_core::Allowance`).
-            Margin::of(height).less(end),
+            // A position, which a smaller box may move either way.
+            Margin::of(height).less_unsettled(end),
             band,
         )
     })

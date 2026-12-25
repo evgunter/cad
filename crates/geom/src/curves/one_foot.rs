@@ -49,7 +49,7 @@
 //! nonzero (`FootRead::LiftSlope`). No tangent is set to zero.
 
 use geom_core::k_stats::{detached, prove, splice, splice_superseded};
-use geom_core::solved::{Checked, Reach, Unadmitted, decide_admit};
+use geom_core::solved::{Admission, Checked, Unadmitted, decide_admit};
 use geom_core::{Band, Decide, Dual, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
 geom_core::decisions! {
@@ -226,8 +226,8 @@ impl geom_core::solved::Encloses for Enclosed {
         self.bracket
     }
 
-    fn length(&self) -> f64 {
-        self.reach
+    fn length(&self) -> Option<f64> {
+        Some(self.reach)
     }
 }
 
@@ -835,8 +835,9 @@ pub enum Settled<T> {
     Admitted {
         /// The parameter.
         t: T,
-        /// How far along another admissible candidate's point could lie.
-        along: f64,
+        /// How far along another admissible candidate's point could lie,
+        /// `None` where the check admits no other.
+        along: Option<geom_core::solved::Reach>,
     },
     /// The held interval's end.
     End(HeldEnd),
@@ -952,7 +953,7 @@ pub trait StoresFoot: Decide + sealed::Sealed {
         jet: Jet<'_, Self>,
         base: Jet<'_, Self::Value>,
         band: Band,
-    ) -> Result<(Self, Reach), FootRefusal>;
+    ) -> Result<(Self, Admission), FootRefusal>;
 
     /// **`found` with the tangents of the equations it solves**, each value
     /// bit for bit: `step` reads a step to the solution from `found` held
@@ -987,7 +988,7 @@ pub fn admit<T: geom_core::Certifies>(
     q: Point3<T>,
     jet: Jet<'_, T>,
     band: Band,
-) -> Result<(T, Reach), FootRefusal> {
+) -> Result<(T, Admission), FootRefusal> {
     decide_admit(FootRead::On, found.candidate, found, band, |t: T| {
         let (c, d1, _) = jet(t);
         let (g, speed) = along(q, (c, d1));
@@ -1012,7 +1013,7 @@ impl StoresFoot for f64 {
         jet: Jet<'_, Self>,
         _base: Jet<'_, Self>,
         band: Band,
-    ) -> Result<(Self, Reach), FootRefusal> {
+    ) -> Result<(Self, Admission), FootRefusal> {
         admit(found, q, jet, band)
     }
 }
@@ -1026,7 +1027,7 @@ impl StoresFoot for geom_core::Interval {
         jet: Jet<'_, Self>,
         _base: Jet<'_, Self>,
         band: Band,
-    ) -> Result<(Self, Reach), FootRefusal> {
+    ) -> Result<(Self, Admission), FootRefusal> {
         admit(found, q, jet, band)
     }
 }
@@ -1042,7 +1043,7 @@ impl StoresFoot for geom_core::Probe {
         jet: Jet<'_, Self>,
         _base: Jet<'_, Self>,
         band: Band,
-    ) -> Result<(Self, Reach), FootRefusal> {
+    ) -> Result<(Self, Admission), FootRefusal> {
         admit(found, q, jet, band)
     }
 }
@@ -1059,7 +1060,7 @@ where
         jet: Jet<'_, Self>,
         _base: Jet<'_, Self>,
         band: Band,
-    ) -> Result<(Self, Reach), FootRefusal> {
+    ) -> Result<(Self, Admission), FootRefusal> {
         admit(found, q, jet, band)
     }
 }
@@ -1078,7 +1079,7 @@ where
         jet: Jet<'_, Self>,
         base: Jet<'_, B>,
         band: Band,
-    ) -> Result<(Self, Reach), FootRefusal> {
+    ) -> Result<(Self, Admission), FootRefusal> {
         let qv = Point3::new(q.x.value, q.y.value, q.z.value);
         let (value, reach) = B::store_foot(found, qv, base, base, band)?;
         // `g` at the value held fixed: its tangent is `∂g/∂p`, per slot.

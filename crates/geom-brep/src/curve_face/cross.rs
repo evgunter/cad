@@ -14,6 +14,7 @@
 //! ([`merged_tracked`]), and no found meeting lies in one.
 
 use geom_core::k_stats::decide;
+use geom_core::solved::Reach;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign};
 
 use super::carrier_distance::{Run, RunReading};
@@ -130,14 +131,15 @@ pub enum Place<T: Real> {
 ///   `f64` a float step or a few for a steep crossing, about twice the
 ///   band over the sine for a ring composite's shallow one (its band
 ///   bracket), at an enclosure scalar as far as the members' roots
-///   spread;
+///   spread; `None` where the bracket is one parameter the model
+///   holds, a span end the composite reads as the meeting;
 /// - `over` is the bracket's parameters, which hold every candidate.
 ///
 /// Each term is computed at the scalar: real numbers at `f64` (DESIGN
 /// `[simple.conditioned]`), enclosures at `Interval`.
 #[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub struct Along<T> {
-    arc: T,
+    arc: Option<T>,
     over: (T, T),
 }
 
@@ -156,7 +158,7 @@ pub(super) enum EveryCandidate {
 impl<T: Real> Along<T> {
     /// A bracket stated whole: the carrier's length `arc` over the
     /// parameters `over`, which hold every candidate.
-    pub(super) fn whole(arc: T, over: (T, T)) -> Self {
+    pub(super) fn whole(arc: Option<T>, over: (T, T)) -> Self {
         Self {
             arc,
             over: super::ascending(over),
@@ -206,7 +208,12 @@ impl<T: Real> Held<T> {
     pub(crate) fn reach(&self) -> T {
         match self {
             Self::Composite(bracket) => bracket.reach(),
-            Self::Bisected(_) | Self::Advance(_) | Self::Located(_) => self.along().arc,
+            Self::Bisected(bracket) => bracket.length(),
+            Self::Located(located) => located.length(),
+            Self::Advance(advance) => {
+                let (lo, hi) = advance.ends();
+                hi - lo
+            }
         }
     }
 
@@ -214,11 +221,8 @@ impl<T: Real> Held<T> {
     pub(super) fn along(&self) -> Along<T> {
         match self {
             Self::Composite(bracket) => Along::whole(bracket.length(), bracket.ends()),
-            Self::Bisected(bracket) => Along::whole(bracket.length(), bracket.ends()),
-            Self::Located(located) => Along::whole(located.length(), located.ends()),
-            Self::Advance(advance) => {
-                let (lo, hi) = advance.ends();
-                Along::whole(hi - lo, (lo, hi))
+            Self::Bisected(_) | Self::Located(_) | Self::Advance(_) => {
+                Along::whole(Some(self.reach()), self.ends())
             }
         }
     }
@@ -229,7 +233,7 @@ impl<T: Decide> Along<T> {
     /// parameters `over`.
     #[cfg(test)]
     pub(super) fn stated(arc: T, over: (T, T)) -> Self {
-        Self::whole(arc, over)
+        Self::whole(Some(arc), over)
     }
 
     /// The parameters that hold every candidate, ascending.
@@ -240,7 +244,10 @@ impl<T: Decide> Along<T> {
     /// Two roots' reaches, for a reading between their points.
     fn with(self, other: Self) -> Self {
         Self {
-            arc: self.arc + other.arc,
+            arc: match (self.arc, other.arc) {
+                (Some(a), Some(b)) => Some(a + b),
+                (one, None) | (None, one) => one,
+            },
             over: (self.over.0.min(other.over.0), self.over.1.max(other.over.1)),
         }
     }
@@ -251,7 +258,8 @@ impl<T: Decide> Along<T> {
     /// [`geom_core::solved::decide_reaching`] decides a reach in metres. A candidate's
     /// chord is at least `chord − r` and at most `chord + r`: every
     /// candidate is past the band where `chord − r` is decided past it,
-    /// and within its zero where `chord + r` is decided so.
+    /// and within its zero where `chord + r` is decided so. With no reach
+    /// the chord is read once.
     ///
     /// # Errors
     ///
@@ -262,32 +270,38 @@ impl<T: Decide> Along<T> {
         chord: geom_core::Vec3<T>,
         band: Band,
     ) -> Result<EveryCandidate, N::Escalation> {
-        let (chord, reach) = (chord.norm(), self.arc);
-        let nearest = (chord - reach).max(T::zero());
-        if decide(row, Margin::of(nearest), band)? == Sign::Positive {
+        let chord = Margin::norm3(chord);
+        let Some(reach) = self.arc.map(Reach::of) else {
+            return Ok(match decide(row, chord, band)? {
+                Sign::Zero => EveryCandidate::Within,
+                Sign::Positive | Sign::Negative => EveryCandidate::Apart,
+            });
+        };
+        if decide(row, chord.less_reach_floored(reach), band)? == Sign::Positive {
             return Ok(EveryCandidate::Apart);
         }
-        Ok(match decide(row, Margin::of(chord + reach), band)? {
+        Ok(match decide(row, chord.plus_reach(reach), band)? {
             Sign::Zero => EveryCandidate::Within,
             Sign::Positive | Sign::Negative => EveryCandidate::Neither,
         })
     }
 }
 
-// sole-bounds: payload — `metres` reads a searched crossing's reach along its carrier, `arc + zero
-// · lever`, each term at its bracket's upper end, into the f64 a reader moves a band by
-// (`solved::Reach`) and stops; nothing branches on it here. A poisoned term is a NaN, which the
+// sole-bounds: payload — `metres` reads a searched crossing's reach along its carrier at its
+// bracket's upper end, into the f64 its storing door bounds the other candidates by
+// (`solved::Admission`) and stops; nothing branches on it here. A poisoned one is a NaN, which the
 // storing door refuses (`Unadmitted::Unbounded`)
 impl<T: geom_core::Bounds> Along<T> {
     /// **The reach in metres**, an upper bound read off the scalar's
-    /// bracket for a reader that decides against a band moved by it
-    /// (`geom_core::solved::Reach`): `arc` at its bracket's upper end,
+    /// bracket for the door that stores the root
+    /// (`geom_core::solved::Encloses`): `arc` at its bracket's upper end,
     /// rounded up a step where it is not zero, so the `f64` bounds the arc
-    /// at every scalar. NaN where it does not certify, which bounds nothing.
+    /// at every scalar. NaN where it does not certify, which bounds
+    /// nothing, and `None` where no other candidate stands along it.
     #[must_use]
-    pub fn metres(self) -> f64 {
-        let arc = self.arc.ends().map_or(f64::NAN, geom_core::Ends::hi);
-        if arc > 0.0 { arc.next_up() } else { arc }
+    pub fn metres(self) -> Option<f64> {
+        let arc = self.arc?.ends().map_or(f64::NAN, geom_core::Ends::hi);
+        Some(if arc > 0.0 { arc.next_up() } else { arc })
     }
 }
 
@@ -297,7 +311,7 @@ impl<T: geom_core::Bounds> Along<T> {
 /// the carrier's length over them ([`Held::along`], the one place each
 /// mint's reach is derived). A crossing's bracket encloses the model's
 /// root. A span end the ring composite reads as the meeting is the end
-/// itself, of length zero: the end rule names it the meeting, its point
+/// itself, with no length: the end rule names it the meeting, its point
 /// within the band's zero of the face across, so the door admits that one
 /// parameter and no other. The run and the arc the end stands for say
 /// where the crossing may lie, not what may be stored.
@@ -310,7 +324,7 @@ impl<T: geom_core::CertifiedBounds> geom_core::solved::Encloses for Held<T> {
         )
     }
 
-    fn length(&self) -> f64 {
+    fn length(&self) -> Option<f64> {
         self.along().metres()
     }
 }
@@ -2235,7 +2249,7 @@ pub(super) fn place_past<T: Decide>(
     for (index, (root, past_end)) in found.chain(past_ends).enumerate() {
         let t = on_copy(root, mid);
         let stated = match past_end {
-            Some((l, _)) => Some(Along::whole(l.length(), l.ends())),
+            Some((l, _)) => Some(Along::whole(Some(l.length()), l.ends())),
             None => reaches.get(index).copied(),
         };
         let placed = match past_end {

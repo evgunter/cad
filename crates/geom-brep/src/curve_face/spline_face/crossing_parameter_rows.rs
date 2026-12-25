@@ -140,7 +140,7 @@ fn settle_answers_one_way_or_refuses_on_the_boxes_that_hold_one_meeting() {
     assert!(
         got.len() == 1
             && got[0].t.to_bits() == T_STAR.to_bits()
-            && got[0].reach.along() >= 2.0 * ZERO,
+            && geom_core::test_support::metres_of(got[0].reach.along()) >= 2.0 * ZERO,
         "the narrow box about the true meeting is reported with its length: {got:?}"
     );
     for t in [early, at_end, in_gap] {
@@ -273,7 +273,8 @@ fn at_f64_the_walks_box_is_far_narrower_than_the_band() {
         );
         let placed = settle(&line, &chart, &iso, band()).unwrap();
         assert!(
-            placed.len() == 1 && placed[0].reach.along() < 1e-2 * ZERO,
+            placed.len() == 1
+                && geom_core::test_support::metres_of(placed[0].reach.along()) < 1e-2 * ZERO,
             "size {size}: the meeting's reach is its box's length: {placed:?}"
         );
     }
@@ -330,7 +331,8 @@ fn at_interval_the_leaf_places_its_meeting_as_its_witness_does_or_refuses() {
         "both report against the far end: {of_witness:?} {of_leaf:?}"
     );
     assert!(
-        of_witness[0].reach.along() < 1e-2 * ZERO && of_leaf[0].reach.along() >= hi - lo,
+        geom_core::test_support::metres_of(of_witness[0].reach.along()) < 1e-2 * ZERO
+            && geom_core::test_support::metres_of(of_leaf[0].reach.along()) >= hi - lo,
         "the leaf's reach is its box's length: {of_witness:?} {of_leaf:?}"
     );
     let near = middle + 15.0 * ZERO;

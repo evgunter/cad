@@ -4228,6 +4228,10 @@ impl crate::spline::SpanLocate for Probe {
 
 #[cfg(feature = "probe")]
 impl Decide for Probe {
+    fn reach_over(self) -> crate::solved::Reach {
+        self.0.reach_over()
+    }
+
     fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
         let against = against.into();
         let outcome = self.0.sign_within(against);

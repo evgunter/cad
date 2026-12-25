@@ -991,6 +991,19 @@ impl<T: Decide> Sym<T> {
 ///
 /// Everything else is `T::sign_within` verbatim.
 impl<T: Decide> Decide for Sym<T> {
+    /// The upper end of the value's expression over the box, by the read
+    /// door (E12); the number's own where the value does not move or the
+    /// door gives none.
+    fn reach_over(self) -> crate::solved::Reach {
+        self.over_its_box()
+            .and_then(|over| super::read::bracket(self.node(), over))
+            .and_then(crate::Bounds::ends)
+            .map_or_else(
+                || self.own_number().reach_over(),
+                |ends| crate::solved::Reach::metres(ends.hi()),
+            )
+    }
+
     fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
         self.decide_noted(super::Asks::Value, against.into())
     }
