@@ -101,7 +101,7 @@ pub mod stopped_foot;
 /// The seal of the lane traits (`NurbsLaneOf`, `SplineFootOf`,
 /// `FittedLaneOf`, `OffsetFitLaneOf`, `SsiLaneOf`): each is implemented
 /// by its lane and by [`geom_core::NoLane`], and by nothing else; and
-/// of the per-scalar trait ([`ScalarLanes`]), implemented by the
+/// of the per-scalar trait ([`ValueLanes`]), implemented by the
 /// kernel's scalars and by nothing else.
 mod lane_seal {
     pub trait Sealed {}
@@ -427,5 +427,5 @@ pub use tangent::{
 };
 pub use within_band::WithinBandRead;
 pub use within_band::{
-    BandReading, BandRefusal, Reader, ScalarLanes, distance_within, edge_operand,
+    BandReading, BandRefusal, Reader, ScalarLanes, ValueLanes, distance_within, edge_operand,
 };

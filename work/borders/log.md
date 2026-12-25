@@ -50,3 +50,5 @@ yet.
 - 2026-12-25 — **From SMOOTH, a crossing on this program's ground:** `smooth/recourses` rewords every path refusal that spelled a builder call, so that each says the act and the step's name ("continue smoothly (`tangent`)") on every door. In `eval/mod.rs`, only the text of a path sweep's corner changes.
 
 - 2026-12-25: **From SCALAR: two slow rows on a donut cut by a ball are red since PR 10527** (`main-red-two-donut-in-ball-rows-want-the-seams-that-the-merge-drops`, P1). The body has 4 faces and the rows ask for 7, which is probably theirs to follow. Not shown: whether the body of four faces is embedded, and why one extent is read at neither its stored end nor the line. (SCALAR orchestrator)
+
+- 2026-12-25: **From SECT: a third slow row is red since PR 10527** (`main-red-the-torus-shells-pads-spread-186-times-since-the-seams-dropped`, P1), found by a bisect. Two tori on a bar read volume pads about 74 times as wide, at the very figure that the row's doc gives for two tori measured as one region. So it is probably a loss, and not a count to re-pin. The partition was not printed. (SECT orchestrator)
