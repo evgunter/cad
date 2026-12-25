@@ -16,7 +16,7 @@ Found by AUTH-13 (`author/geometry-close`, PR 3579), by running probes through `
 
 A chain whose last leg lands on its start and is then closed by `line_to Start` has a closing leg of no length. `replay` refuses it `PathError::SeamTangent` (`crates/profile/src/path.rs`, the `SeamTangent` arm), whose sentence says the seam "arrives tangent to the entry's first side … and nothing declared it" and offers "DECLARE the joint on the target with Start.arrives_tangent()". The leg does not arrive at all, and the recourse is refused in turn. Measured, each from a tip on the start:
 
-| chain before the close | `line_to Start` | `line_to (Start.arrives_tangent())` | `continue_to Start` |
+| chain before the close | `line_to Start` | `line_to (Start.arrives_tangent())` | `tangent`, `line_to Start` |
 |---|---|---|---|
 | `at (0,0), line_to (0.01,0), line_to (0.01,0.01), line_to (0,0)` | `SeamTangent { margin: 0 }` | `SeamArrivalLeverTooShort { arm: 0 }` | `NonpositiveLeg { length: 0 }` |
 | `at (0,0), toward (1,0), line 0.01`, then `turn π/2, line 0.01` three times | `SeamTangent { margin: 1.7e-18 }` | `SeamArrivalLeverTooShort { arm: 2.5e-18 }` | `NonpositiveLeg { length: 1.7e-18 }` |

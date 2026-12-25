@@ -441,6 +441,8 @@ mod tangent_gap_hull_reads_the_signed_separation;
 mod tangent_witness_reads_limb_2;
 #[path = "the_cone_poses_read_elsewhere_are_listed_through_their_door.rs"]
 mod the_cone_poses_read_elsewhere_are_listed_through_their_door;
+#[path = "the_reading_of_an_edge_on_a_loop_ends_at_its_vertices.rs"]
+mod the_reading_of_an_edge_on_a_loop_ends_at_its_vertices;
 #[path = "tori_coincide.rs"]
 mod tori_coincide;
 #[path = "torus_chart_guards.rs"]
