@@ -3589,3 +3589,18 @@ build and takes ten seconds.
   `replace_face` take `carrier()`, the view, as the new edge's stored carrier,
   where `stored_carrier()` says that it is the one a restatement carries on. The
   edge then forgets that it lies on a loop.
+
+### 2026-12-25 10:15Z: the third cause is real, and two mends have an order (SCALAR orchestrator)
+
+- **PR 11058's fix pass is in** (`175d14e5763`), and I have read the seam gate:
+  every channel that a chart closes in is asked, and the excess is metred where
+  the pair's window is widest. The lane reads no wrong `Empty` in the reviewer's
+  tables and in 432 rings in their cavities. The reviewer runs them itself now.
+- **The third cause.** A torus face that is the rest round one loop is read as
+  the patch inside it: `Empty` for 178 of 178 patches elsewhere, and
+  `PositiveArea` for 200 of 202 inside the hole, the first wrong area seen from
+  this door. No finished body has such a face today, because check 6 refuses it
+  as inside-out, which is wrong too. Its row is
+  `the-region-door-reads-the-rest-of-a-torus-as-its-hole`, P1.
+- **The order**: unit 5 mends the door, and then the torus's cover census may
+  land, since that is what lets such a face through check 6.
