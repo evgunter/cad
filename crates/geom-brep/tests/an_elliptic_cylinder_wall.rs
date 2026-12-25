@@ -742,6 +742,42 @@ fn an_enclosure_holds_the_distance_from_the_wall_anywhere() {
     }
 }
 
+/// **A point far from a slender wall is on the side that it is**, though the
+/// wall point found for it may be far from the nearest: its distance is over
+/// the least to a dense sampling of the section, and never under it.
+///
+/// Mutant: the distance along the found point's normal, everywhere.
+#[test]
+fn a_point_far_from_the_wall_is_on_its_own_side() {
+    use geom_brep::curve_face::carrier_distance::foot;
+    let f = frame::<f64>();
+    let mut facing = 0;
+    for (a, b) in [(1.5, 1.0), (5.76, 1.0), (20.0, 1.0), (0.05, 1.0)] {
+        let w = wall::<f64>(a, b);
+        for i in 0..60 {
+            for j in 0..60 {
+                let (x, y) = (
+                    0.1 * a.max(b) * (f64::from(i) - 29.5),
+                    0.1 * a.max(b) * (f64::from(j) - 29.5),
+                );
+                let q = f.origin() + f.u_ref() * x + f.v_ref() * y;
+                let (dist, at, n) = foot(&w, q).expect("a foot");
+                let out = (x / a).powi(2) + (y / b).powi(2) > 1.0;
+                let near = (0..720)
+                    .map(|k| w.eval(f64::from(k) * TAU / 720.0, 0.0).distance(q))
+                    .fold(f64::INFINITY, f64::min);
+                // The sampling misses the nearest by less than its step.
+                let step = a.max(b) * TAU / 720.0;
+                let what = format!("{a} : {b} at ({x}, {y}): {dist}, {near}");
+                assert_eq!(dist > 0.0, out, "{what}");
+                assert!(dist.abs() >= near - step, "{what}");
+                facing += usize::from(((q - at).dot(n) > 0.0) != out);
+            }
+        }
+    }
+    assert!(facing > 50, "{facing} found points whose normal faces away");
+}
+
 /// **A piece of a line that crosses the wall is not read as clear of it**, from
 /// its middle deep inside, where the distance that `foot` finds is up to the
 /// ratio of the semi-axes over the distance; and what is under the distance is

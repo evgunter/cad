@@ -162,7 +162,7 @@ const NEAREST_MOVES: usize = 4;
 /// is the distance to rounding for a point no deeper inside than
 /// [`found_within`], and for one as near outside. Farther off either way it is
 /// the distance from a wall point that may not be the nearest, over the
-/// distance and never under it.
+/// distance and never under it, on the side that the point is.
 ///
 /// On the axis no ray names a side, so the wall point and the normal are
 /// poison. The distance is there the floor, which is the shorter semi-axis,
@@ -218,7 +218,11 @@ pub(crate) fn nearest<T: Decide>(
     let dist = if !held.is_poison() {
         held
     } else if off_axis {
-        dx * n + dy * m
+        // Past the depth that the wall point is found to, its normal may face
+        // away from the point: the side is the wall form's, and the wall
+        // point says how far.
+        let past = dx.powi(2) + dy.powi(2) - found_within(section).powi(2);
+        past.select_le_zero(dx * n + dy * m, signed(far))
     } else {
         signed(floor)
     };
