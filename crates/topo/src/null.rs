@@ -35,8 +35,9 @@
 //!
 //! A joint, a self-loop and a withheld edge carry no side attribute.
 //! Certification, and the session box with it, is never asked of any of
-//! the four while it stands. The first three have no locus, so nothing is
-//! decided on a region no body occupies. A withheld edge has one
+//! the four while it stands. A null edge and a joint have no locus, and a
+//! self-loop awaiting its curve has none stated yet, so nothing is decided
+//! on a region no body occupies. A withheld edge has one
 //! ([`CurveGeom::stands_at_no_locus`] tells it apart), so no reader takes
 //! it for a point: it is certified where it rests, or is gone.
 //!
@@ -241,8 +242,10 @@ impl<T: Real> CurveGeom<T> {
 
     /// **What an edge on this entry is to a boundary that runs along
     /// it** ([`EdgeExtent`]), `one_point` whether its two ends sit on one
-    /// point: the predicate read by [`crate::live`]'s classification
-    /// of a loop and by [`is_placeholder`].
+    /// point: read by [`crate::live`]'s classification of a loop and by
+    /// [`is_placeholder`]. [`Self::stands_at_no_locus`] asks another
+    /// question, whether an edge has a curve anywhere, for a kill or a
+    /// carry that would otherwise move one.
     pub(crate) fn extent(&self, one_point: impl FnOnce() -> bool) -> EdgeExtent {
         match self {
             Self::Certified(_) => EdgeExtent::Extent,
@@ -264,8 +267,9 @@ impl<T: Real> CurveGeom<T> {
         matches!(self, Self::NoCarrier(_))
     }
 
-    /// Whether this entry has no carrier because its edge has no locus: a
-    /// null edge, a null joint, or a self-loop not described yet. Not a
+    /// Whether this entry has no carrier because no curve is stated for its
+    /// edge: a null edge or a null joint, which have no locus, or a
+    /// self-loop, whose locus is not described yet. Not a
     /// withheld edge, whose curve the merge holds: a reader that takes an
     /// edge with no carrier for a point asks this.
     pub(crate) fn stands_at_no_locus(&self) -> bool {
@@ -282,8 +286,8 @@ impl<T: Real> CurveGeom<T> {
 pub(crate) enum EdgeExtent {
     /// It goes somewhere: a carrier, a withheld edge, or a null edge or
     /// joint whose ends have parted. A parted null edge or joint is a gap in
-    /// the boundary. A withheld edge is not, so a reader that takes a gap
-    /// for its chord is not to run while the merge withholds one.
+    /// the boundary, which a winding reads as its chord. A withheld edge is
+    /// not, and [`crate::loop_winding`] refuses it.
     Extent,
     /// A null edge or a null joint whose two ends sit on one point: a
     /// zero-length copy of a vertex.

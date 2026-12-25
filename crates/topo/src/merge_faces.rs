@@ -2166,6 +2166,21 @@ fn root(parent: &mut [usize], mut i: usize) -> usize {
     i
 }
 
+/// Why a stage of runs is not adopted.
+struct StageRefused {
+    /// The run whose own surgery refused, by its place in the stage, or
+    /// `None` where what refused was read over every run of it.
+    run: Option<usize>,
+    reason: Box<MergeCoplanarError>,
+}
+
+impl StageRefused {
+    fn of(run: Option<usize>, reason: MergeCoplanarError) -> Self {
+        let reason = Box::new(reason);
+        Self { run, reason }
+    }
+}
+
 /// A curved run as its trial takes it: the survivor and the faces it
 /// absorbs.
 struct StagedRun {
@@ -2769,11 +2784,9 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                     let mut adopted = false;
                     while !stage.is_empty() {
                         let mut trial = (*surgery).clone();
-                        // The run whose own surgery refused, where one did.
-                        let mut which = None;
                         let staged = {
                             let mut scope = trial.begin_surgery();
-                            let merged: Result<Vec<_>, _> = stage
+                            let merged: Result<Vec<_>, StageRefused> = stage
                                 .iter()
                                 .enumerate()
                                 .map(|(k, run)| {
@@ -2782,17 +2795,21 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                                     scope.rechart_survivor(run.rep, description);
                                     scope
                                         .merge_group(run.rep, &run.rest, run.kind, tol)
-                                        .inspect_err(|_| which = Some(k))
+                                        .map_err(|reason| StageRefused::of(Some(k), reason))
                                 })
                                 .collect();
                             merged.and_then(|merged| {
-                                settle(&mut scope, withheld.clone())?;
+                                settle(&mut scope, withheld.clone())
+                                    .map_err(|reason| StageRefused::of(None, reason))?;
                                 #[cfg(test)]
                                 tear_before_a_shared_gate(&mut scope, &stage);
                                 scope
                                     .close_gated("merge_coplanar_faces")
                                     .map(|()| merged)
-                                    .map_err(|errors| MergeCoplanarError::GroupNotClosed { errors })
+                                    .map_err(|errors| {
+                                        let reason = MergeCoplanarError::GroupNotClosed { errors };
+                                        StageRefused::of(None, reason)
+                                    })
                             })
                         };
                         match staged {
@@ -2802,14 +2819,15 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                                 adopted = true;
                                 break;
                             }
-                            Err(reason) => {
+                            Err(StageRefused { run, reason }) => {
+                                let reason = *reason;
                                 // An arena fault is not this group's
                                 // failure to be recorded; it reports the
                                 // body, so it refuses here too.
                                 if !GroupRegime::RecordsASkip.records(&reason) {
                                     return Err(reason);
                                 }
-                                let skipped = match which {
+                                let skipped = match run {
                                     Some(k) => vec![stage.remove(k)],
                                     None => core::mem::take(&mut stage),
                                 };
