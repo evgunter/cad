@@ -64,6 +64,8 @@ mod dual_copies;
 mod fixture;
 mod probe_support;
 
+#[path = "a_recorded_point_is_read_for_sides.rs"]
+mod a_recorded_point_is_read_for_sides;
 #[path = "a_band_cut_at_its_hole_alone.rs"]
 mod a_band_cut_at_its_hole_alone;
 #[path = "a_bending_carrier_on_a_spline_wall_takes_the_general_lane.rs"]

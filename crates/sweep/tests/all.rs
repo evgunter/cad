@@ -58,6 +58,8 @@ mod reversal_contract;
 mod revolve_common;
 mod seam_region_common;
 
+#[path = "a_recorded_point_touch_is_read_for_sides.rs"]
+mod a_recorded_point_touch_is_read_for_sides;
 #[path = "a_ball_and_rod_boolean_reads_what_its_doors_keep.rs"]
 mod a_ball_and_rod_boolean_reads_what_its_doors_keep;
 #[path = "a_ball_beside_a_lemon_unites.rs"]
