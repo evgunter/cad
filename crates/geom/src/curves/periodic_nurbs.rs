@@ -1241,6 +1241,32 @@ mod tests {
         }
     }
 
+    /// **A view of a loop is polynomial**, its weights one, where its start
+    /// lies a rounding below the loop's base knot too: at `f64` and at a dual
+    /// whose end moves, on the loop and on it run back. Red where a weight is
+    /// blended at a ratio a rounding under zero, whose two parts do not sum
+    /// to one.
+    #[test]
+    fn a_view_that_starts_a_rounding_below_the_base_knot_keeps_unit_weights() {
+        use geom_core::Dual64;
+        for points in 7..40 {
+            let c = loop_at(points, (0.0, 1.0));
+            for start in [0.3 - 0.1 * 3.0, -(2.0_f64.powi(-55)), -1e-17] {
+                assert!(start < 0.0, "{start:e}");
+                for c in [c.reversed(), c.clone()] {
+                    let (a, b) = c.oriented_span((start, 0.61));
+                    let view = c.clamped_view((a, b)).unwrap();
+                    assert_eq!(view.constant_weight(), Some(1.0), "{points}: [{a:e}, {b}]");
+                    let dual = c.fixture_at(Dual64::constant);
+                    let view = dual
+                        .clamped_view((Dual64::new(a, 0.7), Dual64::new(b, -0.4)))
+                        .unwrap();
+                    assert_eq!(view.constant_weight(), Some(1.0), "{points}: [{a:e}, {b}]");
+                }
+            }
+        }
+    }
+
     /// A whole turn from a knot's second-turn copy reads: the knot's
     /// restated value is the view's own end, so the view is cut there.
     #[test]
