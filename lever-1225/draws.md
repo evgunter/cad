@@ -39,3 +39,7 @@ Round 4 sent: one text to sign (`shallow-legs/round-4-prompt.md`), A's of round 
 A, round 4: signs, with a sentence added (a trace leg is asked for what its own path adds; an Interval run of the document accounts for the rest); asks that the class be measured on the crate with stage 2 in place before the PR. Harness 318,516. By message, cumulative: {'claude-opus-5-6'} {'input_tokens': 80, 'cache_creation_input_tokens': 944643, 'cache_read_input_tokens': 7431155, 'output_tokens': 70552} 2026-12-25T20:23:00.368Z 2026-12-25T21:09:33.963Z
 
 B, round 4: signs, with one sentence changed; the enclosure stage before double-double. Harness 360,072 (A at its last report 325,957). By message, cumulative: {'claude-opus-5-6'} {'input_tokens': 78, 'cache_creation_input_tokens': 1156307, 'cache_read_input_tokens': 8014607, 'output_tokens': 71516} 2026-12-25T20:23:00.368Z 2026-12-25T21:09:39.039Z
+
+C, round 4: signs, with the poses marked as today's means. All three agree. Harness 281,550. By message, cumulative: {'claude-fable-5-2'} {'input_tokens': 128, 'cache_creation_input_tokens': 1005478, 'cache_read_input_tokens': 10143621, 'output_tokens': 97916} 2026-12-25T20:23:00.368Z 2026-12-25T21:09:45.233Z
+
+The `[ev]` PR waits until stages 1 and 2 stand on the crate and the refused class is measured there with every drawing of the three designers, at 1e-9 and at a fine eps.
