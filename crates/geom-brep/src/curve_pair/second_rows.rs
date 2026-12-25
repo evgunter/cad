@@ -193,7 +193,7 @@ fn draw(n: u64, fam: usize, z: f64) -> Case {
         } else {
             let x = Vec3::new(1.0, 0.0, 0.0);
             Curve3::Spiric {
-                frame: geom::Frame::new(at, Vec3::new(0.0, 0.0, 1.0), x),
+                frame: geom::Frame::new(at, Vec3::new(0.0, 1.0, 0.0), x),
                 ring: geom::RingTorus::fixture(rad, rad * r.range(0.2, 0.6), geom_core::Tol::witness()),
                 offset: rad * r.range(0.1, 0.3),
             }
@@ -370,12 +370,16 @@ fn second_draws() {
                 let (p, q) = if turned { (&b, &a) } else { (&a, &b) };
                 let clock = std::time::Instant::now();
                 let seed = n.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ (fam as u64) << 3 ^ u64::from(turned);
-                let (met, log) = walk::answer_log::during(|| {
-                    if wild {
-                        polish::wild::during(seed, || meet(p, q, band))
-                    } else {
-                        meet(p, q, band)
-                    }
+                let ((met, stops), log) = walk::answer_log::during(|| {
+                    let mut met = None;
+                    let stops = walk::stops_during(|| {
+                        met = Some(if wild {
+                            polish::wild::during(seed, || meet(p, q, band))
+                        } else {
+                            meet(p, q, band)
+                        });
+                    });
+                    (met.unwrap(), stops)
                 });
                 spent += clock.elapsed().as_secs_f64();
                 let st = |m: &Meeting<f64>| {
@@ -394,6 +398,29 @@ fn second_draws() {
                         if inside(pb, t) && inside(xs, x) && !c.joined(t, at.1, 1.02 * e) {
                             *tally.entry(format!("fam {fam} RULE SETTLED A ROOT")).or_default() += 1;
                             println!("RULE {id} root {t:?} meeting {at:?} pieces {pa:?} {pb:?}");
+                        }
+                    }
+                }
+                // Stops whose pieces hold a root and whose polish went elsewhere.
+                for &t in roots.iter().filter(|_| c.kind_a != 2) {
+                    let x = c.off(t).1;
+                    let (mut held, mut strayed) = (0, 0);
+                    for &(pa, pb, at) in &stops {
+                        let (pa, pb, at) = if turned { (pb, pa, (at.1, at.0)) } else { (pa, pb, at) };
+                        let inside = |(l, h): (f64, f64), v: f64| (l.min(h)..=l.max(h)).contains(&v);
+                        if inside(pb, t) && inside((c.x_at(pa.0), c.x_at(pa.1)), x) {
+                            held += 1;
+                            if !c.joined(t, at.1, 1.02 * e) && (c.b.0.eval(at.1) - c.b.0.eval(t)).norm() > 1.02 * e {
+                                strayed += 1;
+                            }
+                        }
+                    }
+                    if strayed > 0 {
+                        let whole = if strayed == held { "every" } else { "some" };
+                        let said = if met.is_ok() { "answered" } else { "refused" };
+                        *tally.entry(format!("fam {fam} stray: {whole} stop on a root, {said}")).or_default() += 1;
+                        if strayed == held {
+                            println!("STRAY {id} root {t:?} held {held}, {said}");
                         }
                     }
                 }
@@ -497,4 +524,175 @@ fn second_show() {
     let (a, b) = (Span::new(&c.a.0, c.a.1), Span::new(&c.b.0, c.b.1));
     let b = if c.endless { b.endless() } else { b };
     println!("{:?}\n{:?}", meet(&a, &b, band), meet(&b, &a, band));
+}
+
+/// The knots of a clamped net at the scalar.
+fn kn<T: geom::StoresFoot>(d: usize, inner: &[f64]) -> geom_core::spline::Knots<T> {
+    let mut k = vec![0.0; d + 1];
+    k.extend(inner);
+    k.extend(vec![1.0; d + 1]);
+    geom_core::spline::Knots::from(KnotVector::clamped(k, d).unwrap()).fixture_at(T::from_f64)
+}
+fn net<T: geom::StoresFoot>(d: usize, inner: &[f64], pts: Vec<(T, T)>) -> Curve3<T> {
+    let n = pts.len();
+    let pts = pts.into_iter().map(|(x, y)| Point3::new(x, y, T::zero())).collect();
+    Curve3::Nurbs(Arc::new(NurbsCurve3::new(kn(d, inner), pts, vec![T::one(); n]).unwrap()))
+}
+/// `y = c·(x − r)(x − r2)` or `y = c·(x − r)` over `x0..x1`, its middle
+/// control `m` of the way along in `x` (straight only).
+fn poly<T: geom::StoresFoot>(c: T, (r, r2): (T, Option<T>), x0: f64, x1: f64) -> Curve3<T> {
+    let f = T::from_f64;
+    let (x0, x1) = (f(x0), f(x1));
+    match r2 {
+        None => {
+            let at = |x: T| (x, c * (x - r));
+            net(2, &[], vec![at(x0), at(x0 + (x1 - x0) * f(0.45)), at(x1)])
+        }
+        Some(r2) => {
+            // The blossom of the quadratic at the three pairs.
+            let y = |u: T, v: T| c * (u * v - (r + r2) * (u + v) * f(0.5) + r * r2);
+            let mid = (x0 + x1) * f(0.5);
+            net(2, &[], vec![(x0, y(x0, x0)), (mid, y(x0, x1)), (x1, y(x1, x1))])
+        }
+    }
+}
+
+const SHAPES: usize = 7;
+
+/// A pair that `p` moves, and its answer in both orders: each meeting's place.
+fn boxed<T: geom::StoresFoot>(p: T, shape: usize, k: [f64; 4], z: f64) -> [Result<Vec<String>, String>; 2] {
+    let f = T::from_f64;
+    let o = T::zero();
+    let slope = k[0];
+    let x_axis = |from: T| {
+        Curve3::line(
+            Point3::new(from, o, o),
+            UnitVec3::squared(Vec3::new(T::one(), o, o)),
+        )
+    };
+    let band = Band::new(z, 10.0 * z).unwrap();
+    let (a, oa, b): (Curve3<T>, (T, T), Curve3<T>) = match shape {
+        // The spline's height moves, a witness beside the crossing.
+        0 => (x_axis(f(-0.3)), (o, f(0.6 + 0.1 * k[1])), poly(f(slope), (p / f(slope), None), -0.2, 0.31)),
+        // The line's start moves about the crossing.
+        1 => (x_axis(p), (o, f(0.4)), poly(f(slope), (o, None), -0.2, 0.31)),
+        // Two crossings, `p` from each other.
+        2 => (x_axis(f(-0.3)), (o, f(0.7)), poly(f(slope * 3.0), (f(0.01 * k[2]), Some(f(0.01 * k[2]) + p)), -0.2, 0.31)),
+        // A corner, and a crossing `p` on.
+        3 => (x_axis(o), (o, f(0.4)), poly(f(slope * 3.0), (o, Some(p)), 0.0, 0.31)),
+        // The same, the other's bend moving.
+        4 => (x_axis(o), (o, f(0.4)), net(3, &[], vec![(o, o), (f(0.1), p), (f(0.2), f(-0.1 * k[1])), (f(0.3), f(0.1 * k[2]))])),
+        // The line's own length moves past a crossing.
+        5 => (x_axis(f(-0.3)), (o, f(0.3) + p), poly(f(slope), (o, None), -0.2, 0.31)),
+        // It comes back beside the corner.
+        _ => (x_axis(o), (o, f(0.4)), net(3, &[0.5], vec![(o, o), (f(0.1), f(0.1 * slope)), (f(0.2), f(0.1 * k[1])), (f(0.05), f(-0.1 * k[1])), (p, o)])),
+    };
+    let sa = Span::new(&a, oa);
+    let sb = Span::new(&b, (o, T::one()));
+    let h = |h: super::Hit<T>| match h {
+        super::Hit::End(super::SpanEnd::Start) => 'S',
+        super::Hit::End(super::SpanEnd::Stop) => 'E',
+        super::Hit::On { .. } => 'o',
+    };
+    [false, true].map(|turned| {
+        let met = if turned { meet(&sb, &sa, band) } else { meet(&sa, &sb, band) };
+        met.map(|m| {
+            let mut v: Vec<_> = m
+                .points
+                .iter()
+                .map(|m| {
+                    let (u, w) = if turned { (m.on_b, m.on_a) } else { (m.on_a, m.on_b) };
+                    let k = match m.kind {
+                        MeetingKind::Crossing => 'x',
+                        MeetingKind::Touch { .. } => 't',
+                        MeetingKind::AtEnd => 'e',
+                        _ => 'u',
+                    };
+                    format!("{}{}{k}", h(u), h(w))
+                })
+                .collect();
+            v.sort();
+            v
+        })
+        .map_err(|e| format!("{:?}", e.fault).chars().take(60).collect())
+    })
+}
+
+#[test]
+#[ignore = "a review probe"]
+fn second_boxes() {
+    use geom_core::Interval;
+    use geom_core::sym::{ParamSymbol, Sym, SymBudget, SymRules, with_session_rules};
+    let z = var("P2_Z", 1e-9);
+    let mut tally = BTreeMap::<String, usize>::new();
+    let clock = std::time::Instant::now();
+    for n in var("P2_FROM", 0.0) as u64..var("P2_TO", 40.0) as u64 {
+        for shape in 0..SHAPES {
+            if clock.elapsed().as_secs_f64() > var("P2_SECS", 55.0) {
+                continue;
+            }
+            let mut r = seeded(n, 100 + shape as u64);
+            let k = [r.log_uniform(1e-3, 1.0), r.range(0.0, 1.0), r.range(-1.0, 1.0), r.unit()];
+            let at = |r: &mut Rng, lo: f64, hi: f64| {
+                let v = r.log_uniform(lo, hi);
+                if r.below(2) == 0 { -v } else { v }
+            };
+            let p0 = match shape {
+                0 => z * r.range(-2.0, 2.0),
+                1 | 5 => at(&mut r, 0.1 * z, 1e3 * z / k[0]),
+                2 | 3 => r.log_uniform(1.0 * z, 0.2),
+                4 => at(&mut r, 1e-5, 0.1),
+                _ => at(&mut r, 0.1 * z, 1e-2),
+            };
+            let half = match r.below(3) {
+                0 => p0.abs() * r.log_uniform(1e-6, 0.95),
+                1 => z * r.log_uniform(1e-3, 3.0),
+                _ => r.log_uniform(1e-12, 1e-2).min(if shape == 5 { 0.2 } else { 1e-2 }),
+            };
+            let (lo, hi) = (p0 - half, p0 + half);
+            let members: Vec<_> = (0..17)
+                .map(|i| (lo + (hi - lo) * i as f64 / 16.0).clamp(lo, hi))
+                .map(|p| (p, boxed(p, shape, k, z)))
+                .collect();
+            let budget = SymBudget { max_terms: 4096, max_degree: 128 };
+            let p = Interval::from_bounds(lo, hi);
+            let sym = with_session_rules(budget, SymRules::shipped(), || {
+                boxed(Sym::param_over(ParamSymbol::new(1), p, lo, hi), shape, k, z)
+            })
+            .0;
+            let bare = boxed(p, shape, k, z);
+            for (what, got) in [("sym", sym), ("interval", bare)] {
+                for turned in 0..2 {
+                    let said = match &got[turned] {
+                        Err(_) if members.iter().all(|m| m.1[turned].is_ok()) => "refuses, every member answers",
+                        Err(_) => "refuses, a member too",
+                        Ok(v) => {
+                            let bad = members.iter().find(|m| match &m.1[turned] {
+                                Ok(w) => w != v,
+                                Err(_) => true,
+                            });
+                            if let Some((p, m)) = bad {
+                                let kinds = |v: &Vec<String>| v.iter().map(|s| s[..2].to_string()).collect::<Vec<_>>();
+                                let only_kind = matches!(&m[turned], Ok(w) if kinds(w) == kinds(v));
+                                println!("BOX {what} shape {shape} n {n} turned {turned} k {k:?} p0 {p0:?} half {half:?}: box {v:?}, member {p:?} {:?}", m[turned]);
+                                if m[turned].is_err() {
+                                    "ANSWERS, A MEMBER REFUSES"
+                                } else if only_kind {
+                                    "ANSWERS, A MEMBER'S KIND DIFFERS"
+                                } else {
+                                    "ANSWERS, A MEMBER DIFFERS"
+                                }
+                            } else {
+                                "answers as its members"
+                            }
+                        }
+                    };
+                    *tally.entry(format!("{what} shape {shape} {said}")).or_default() += 1;
+                }
+            }
+        }
+    }
+    for (k, v) in tally {
+        println!("TALLY {k}: {v}");
+    }
 }

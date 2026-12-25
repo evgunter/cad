@@ -1171,6 +1171,12 @@ fn read_polished<T: geom::StoresFoot>(
     found.read_pair(ra.span, rb.span, candidate, (on_a, on_b), band);
 }
 
+/// Review probe: `f`'s stops.
+#[cfg(test)]
+pub(super) fn stops_during(f: impl FnOnce()) -> Vec<((f64, f64), (f64, f64), (f64, f64))> {
+    stop_log::during(f)
+}
+
 /// Review probe: the pieces that a found meeting answered for.
 #[cfg(test)]
 pub(super) mod answer_log {
