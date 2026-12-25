@@ -995,3 +995,26 @@ fn a_pin_on_a_plate_cut_and_hollowed_says_the_rest_once() {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+/// Case 56 of `a_split_of_two_random_blocks` at seed 31337: what record is it?
+#[test]
+fn an_overlapping_side_that_holds_a_record() {
+    let (a, b) = (
+        ([0.5, 0.5, 0.0], [1.5, 2.0, 2.5]),
+        ([1.0, 1.0, 2.0], [2.0, 2.5, 2.5]),
+    );
+    let (doc, ids) = crate::a_door_reads_what_it_made::stood("two blocks", &[a, b]);
+    let (doc, asm) = assemble(doc, vec![ids[0].into(), ids[1].into()]);
+    println!("⊔ {:?}", said(&doc, asm, 0));
+    let (doc, cut) = split(doc, asm.into(), ids[0], [1.0, 1.0, 2.0], [1.0, 2.0, -1.0]);
+    let ev = crate::blocks::run(&doc);
+    for (node, side) in [(asm, 0), (cut, 0), (cut, 1)] {
+        let body = ev.value(node).unwrap().payload.output_body(u32::from(side));
+        let body = body.unwrap().holding().finished(Tol::witness()).unwrap();
+        println!("side {side}: {:?}", held(&ev, node, side));
+        println!("{:#?}", topo::FinishedBody::records(&*body));
+        for (k, v) in body.vertices() {
+            println!("  {k:?} {v:?}");
+        }
+    }
+}
