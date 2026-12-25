@@ -1634,10 +1634,55 @@ fn a_result_does_not_cut_what_it_is_made_of() {
         let (doc, copy) = placed(&doc, top, [0.0; 3]);
         let session = making(&doc, copy.into());
         for spec in [joined(&[a, c]), joined(&[c, a]), cut(c, a)] {
-            held(&session, spec, what, |why| *why == Listed::CutsItself);
+            held(
+                &session,
+                spec,
+                what,
+                |why| matches!(why, Listed::ShapesItself(cut) if cut.id() == x),
+            );
+        }
+        // The drill cut by the plate, which the product lists itself or
+        // holds in the cut alone: the result goes in the drill's place.
+        let (doc, beside) = listing(&doc, Bodies::Spelled(vec![one(x), one(a)]));
+        for shown in [x, beside] {
+            let (doc, copy) = placed(&doc, shown, [0.0; 3]);
+            held(
+                &making(&doc, copy.into()),
+                cut(b, a),
+                what,
+                |why| matches!(why, Listed::ShapesItself(cut) if cut.id() == x),
+            );
         }
         // Two drills are one drill.
         assert!(session.combine_offer(&joined(&[b, c])).op.is_ok(), "{what}");
+        // The same, with that cut or intersection the drill of another.
+        let (doc, block) = {
+            let mut session = common::inline_without_door(doc.clone(), tol);
+            let raw = common::xy_box_in(&mut session, [0.1, 0.1, 0.05]);
+            (session.committed_doc().clone(), raw)
+        };
+        let space = doc.node_space(a).expect("a space");
+        let block = Node::place(
+            BodyRead::plain(Operand::Node(block)),
+            Operand::Var(space),
+            pncad::document::stand().bundle(),
+        );
+        let (doc, block) = common::inserted(&doc, block, tol);
+        let outer = Node::Subtract {
+            from: BodyRead::plain(Operand::Node(block)),
+            tool: Bodies::Spelled(vec![one(x)]),
+        };
+        let (doc, outer) = common::inserted(&doc, outer, tol);
+        let (doc, copy) = placed(&doc, outer, [0.0; 3]);
+        let session = making(&doc, copy.into());
+        for spec in [joined(&[c, a]), cut(c, a)] {
+            held(
+                &session,
+                spec,
+                what,
+                |why| matches!(why, Listed::ShapesItself(cut) if cut.id() == x),
+            );
+        }
     }
 }
 

@@ -859,11 +859,14 @@ tiers".
   exists just where no such movement reverses the turn. Where neither
   reads, the reading refuses and says why: two edges that such a movement
   could bring together, no point found clear of the edges, or a loop that
-  crosses itself. It does not ask how thin the loop is: the finished
-  body's pairs are asked that ([topology.census]). *Not yet:* the search
-  misses such a point in some thin loops, which are then refused
+  crosses itself. A loop on a cylinder's wall is read the same way on the
+  wall unrolled, laid out so much narrower round the axis that no such
+  movement carries a point farther there than it goes in space. The reading
+  does not ask how thin the loop is: the finished body's pairs are asked
+  that ([topology.census]). *Not yet:* the search misses such a point in
+  some thin loops, which are then refused
   (`work/scalar/the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge.md`),
-  and on a curved face's chart the turn is read off the loop's mean width
+  and on a spline face's chart the turn is read off the loop's mean width
   (`work/scalar/a-mean-width-or-thickness-is-not-a-distance-margin.md`).
 
 **Validity tiers.** `[topology.tiers]` Each tier is what a body at it
@@ -1338,7 +1341,7 @@ people state the same thing in more than one natural way, the recipe may
 hold a family of forms for it: one enum whose variants each keep exactly
 the numbers the person wrote, all lowering through one reading that
 every consumer goes through. A sketch arc is the pattern: `arc_to` takes
-a `Bulge`, `Via` (through a point), `Center`, `Sweep` or `ArcLen` spec,
+a `Bulge`, `Via` (through a point), `Center`, `Sweep`, `ArcLen` or `End` spec,
 the program stores the spec as written, and each lowers to the one
 `Segment::Arc` (carrier and sweep) that every reader of a profile reads
 (PATHS-DESIGN). That is how an exact authored value and a single
@@ -1607,9 +1610,10 @@ finding of its own.
 **Repetition is written.** A document repeats only inside a **binder**
 `{k in D: …}`, a scope in the recipe. Its domain `D` is a range `0..N`,
 `N` any `Count` expression, or a family's own keys (`k in holes`), and
-its index `k` is a `Count` over that domain. A binder may bind several
-indices, `{i in 0..R, j in 0..C(i): …}`. It **yields** names, each a
-**family** of its kind (a `Bodies` is the family of `Body`), flat and
+its index `k` is a `Count` over that domain. *Not yet*: a domain of a
+family's keys (`work/refs/a-binder-cannot-range-over-a-familys-keys.md`).
+A binder may bind several indices, `{i in 0..R, j in 0..C(i): …}`. It
+**yields** names, each a **family** of its kind (a `Bodies` is the family of `Body`), flat and
 keyed by the tuple of indices, outermost first. Inside a binder a step
 repeats exactly when it reads `k`, directly or through another
 definition. No node holds a template, and there is no pattern operation.
@@ -2405,11 +2409,16 @@ these. `editor-core` ships all of them, except where a *Not yet* says
 otherwise.
 
 - **Incremental recompute**: evaluation is memoized per node on content
-  and naming keys and scheduled in deterministic parallel levels, so an
-  edit recomputes only what is downstream of it. Tessellation is
-  memoized per face the same way (`crates/mesh/src/memo.rs`). *Not yet:*
+  and naming keys, so an edit recomputes only what is downstream of it.
+  Tessellation is memoized per face the same way
+  (`crates/mesh/src/memo.rs`). *Not yet:*
   a resident cache (the memo is the prior `Evaluation` the caller hands
   back; `work/doctail/evaluation-has-no-resident-cache.md`).
+- **A cheap result does not wait for a slow one**, and no result, record
+  or refusal depends on what finished first. Today a node starts once
+  everything it reads has its result, and is handed out as it settles
+  (`evaluate_seen`); what each recorded is put together in the document's
+  order (`crates/editor-core/README.md`, "The schedule").
 - **Picking**: tessellation carries source-`Face` and source-`Edge`
   keys, and one service turns a ray into a `StableName`
   (`editor_core::resolve::pick::pick_face`). Each target is read under
@@ -2421,7 +2430,7 @@ otherwise.
   and a refusal listing them otherwise. Nothing else decides a pick.
 - **Cancelation**: a run can be stopped, and one that stopped is never
   taken for an evaluation of the document. It stops by a `CancelToken`,
-  read between nodes, levels and family members, or by exhausting its
+  read between nodes and family members, or by exhausting its
   member budget. Either way it returns the run in progress, a type of its
   own (`Underway`), in which each node is settled or says why it is owed,
   and a family stopped part-way holds no result. The budget counts index

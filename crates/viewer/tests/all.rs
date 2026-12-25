@@ -185,6 +185,8 @@ mod named_source;
 mod narrow_window;
 #[path = "one_mate.rs"]
 mod one_mate;
+#[path = "pattern_of_a_pattern.rs"]
+mod pattern_of_a_pattern;
 #[path = "placement_editor.rs"]
 mod placement_editor;
 #[path = "range_reading.rs"]
@@ -362,6 +364,8 @@ mod story_authoring;
 mod story_parametric;
 #[path = "subtract_tool_seat.rs"]
 mod subtract_tool_seat;
+#[path = "sweep_authoring.rs"]
+mod sweep_authoring;
 #[path = "takeovers.rs"]
 mod takeovers;
 #[path = "theme.rs"]

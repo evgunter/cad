@@ -28,7 +28,11 @@ far a facet's farthest corner stands off its neighbour's plane:
 | countersink, radius 3 to 2 mm over 1 mm, 100 facets | 8.4ε | imports | refuses |
 | countersink, radius 4 to 2.6 mm over 1 mm, 100 facets | 9.2ε | imports | refuses |
 
-At ε = 1e-9 these sizes import on both; the same shapes scaled to ε refuse.
+At ε = 1e-9 these sizes import on both where the file states 1e-9; the same
+shapes scaled to ε refuse. **Import reads at the coarser of ε and the
+uncertainty that the file states**, so a file that states 1e-5 m has its
+100-facet cone refused on main too, at the default ε (`Unheld`, measured by
+a designer's scratch importer on main).
 The far corner is about `r · (2π/n)² · cos(slope)`, and the gap is wherever
 that lies between ε and Kε.
 
@@ -64,3 +68,11 @@ Probes: `lever/main-merge-review` (`574820fcf5`),
   `a_shallow_roof_on_a_narrow_bar_is_built`.
 - PR 7948's branch refused all of these before the merge too, the imports
   with another word.
+
+**Operations refuse too** (a designer's probe at ε = 1e-6): a cone of 240
+facets and radius 20 mm imports on both trees. Cut square to its axis, the
+tip kept, main cuts it at a tip radius of 10, 2 and 1.4 mm. The branch
+refuses all three, the first two in band and the last as `ClassUnheld`. On
+main the export of the 1.4 mm tip does not import again (`Unheld`), against
+`[tolerance.boundary]`. So the refusal has no lower end: below ε the
+neighbours chain into one set and no record holds it.

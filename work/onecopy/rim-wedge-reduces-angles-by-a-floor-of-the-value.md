@@ -2,10 +2,10 @@
 id: rim-wedge-reduces-angles-by-a-floor-of-the-value
 kind: issue
 title: rim_wedge reduces its rim angles into [0, τ) by τ·floor(θ/τ), a whole-period integer read off a value (C4)
-status: dispatched
+status: closed
 opened: 2026-11-10
 priority: P3
-branch: boxfinish/a-rims-cuts-have-an-order
+closed: 2026-12-24
 ---
 
 Found closing `a-turn-is-still-spelled-outside-its-carriers-period`. That row takes rim_wedge's τ from the rim's period, but leaves its reductions as they are.
@@ -30,3 +30,11 @@ Since PR 6788, rim_wedge's τ is `geom::conic_period`'s, which at `Interval` is 
 ## Taken by BOXFINISH (2026-12-24)
 
 No union on a shared rim certifies over a box, because a cut at the rim's own seam reads its angle as anywhere in a whole turn. The unit that cures it reads a rim's angles from one of its cuts and drops the four floors, so it closes this row too. It stacks on PR 10733, which has taken the closed forms out of `rim_wedge`.
+
+## Closed (2026-12-24, `boxfinish/a-rims-cuts-have-an-order`)
+
+The four floors are gone, and no period door took their place: nothing is brought into a
+window. The rim is read round from one of its own cuts. A cut decided at that one is at
+the zero by that decision, and any other has its angle on the branch about half a turn
+from it (`geom::Azimuth::about`), whose cut is at the zero. A ride is kept by the cuts it
+starts and stops at, so its end needs no reduction either.
