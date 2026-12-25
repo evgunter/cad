@@ -20,7 +20,7 @@ test_utils::gated_to![
 
 use core::f64::consts::TAU;
 
-use geom::cover::{Around, Cover, CoverSpan};
+use geom::cover::{Around, Cover, CoverSpan, ParamWindow};
 use geom::{Frame, SectionAxes, Surface};
 use geom_core::{Band, Decide, Interval, Point3, Tol, Vec3};
 use test_utils::fuzz::Rng;
@@ -35,6 +35,61 @@ const CLEAR: f64 = 0.02;
 /// The rulings drawn on a wall.
 const RULINGS: u32 = 96;
 
+/// A rigid motion, by the images of the origin and the axes.
+#[derive(Clone, Copy, Debug)]
+struct Pose {
+    at: Point3<f64>,
+    axes: [Vec3<f64>; 3],
+}
+
+impl Pose {
+    const STILL: Self = Self {
+        at: Point3::new(0.0, 0.0, 0.0),
+        axes: [
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+        ],
+    };
+
+    fn draw(r: &mut Rng) -> Self {
+        let mut dir = || loop {
+            let v = Vec3::new(r.range(-1.0, 1.0), r.range(-1.0, 1.0), r.range(-1.0, 1.0));
+            if (0.1..1.0).contains(&v.norm()) {
+                break v.normalize();
+            }
+        };
+        let (z, x) = (dir(), dir());
+        let x = x.cross(z).normalize();
+        Self {
+            at: Point3::origin() + dir() * 3.0,
+            axes: [x, z.cross(x), z],
+        }
+    }
+
+    fn vector(&self, v: Vec3<f64>) -> Vec3<f64> {
+        self.axes[0] * v.x + self.axes[1] * v.y + self.axes[2] * v.z
+    }
+
+    fn point(&self, p: Point3<f64>) -> Point3<f64> {
+        self.at + self.vector(p - Point3::origin())
+    }
+
+    fn back(&self, p: Point3<f64>) -> Point3<f64> {
+        let v = p - self.at;
+        let [x, y, z] = self.axes.map(|a| v.dot(a));
+        Point3::new(x, y, z)
+    }
+
+    /// This motion, then `next`.
+    fn then(self, next: Self) -> Self {
+        Self {
+            at: next.point(self.at),
+            axes: self.axes.map(|a| next.vector(a)),
+        }
+    }
+}
+
 /// A wall whose section square to its axis is `semi.0` by `semi.1`, its axis
 /// through `at` in `z = 0` and moved by `lean` for each unit it rises, from
 /// one height to another.
@@ -44,6 +99,10 @@ struct Face {
     lean: (f64, f64),
     semi: (f64, f64),
     run: (f64, f64),
+    /// The part of the turn that is the face's, by the section's angle.
+    turn: (f64, f64),
+    /// Where it all stands.
+    pose: Pose,
 }
 
 impl Face {
@@ -59,7 +118,41 @@ impl Face {
             lean: (steep * turn.cos(), steep * turn.sin()),
             semi: (a, b),
             run: (lo, lo + r.log_uniform(0.2, 3.0)),
+            turn: (0.0, TAU),
+            pose: Pose::STILL,
         }
+    }
+
+    /// The same wall over a part of its turn.
+    fn part(self, r: &mut Rng) -> Self {
+        let from = r.range(0.0, TAU);
+        Self {
+            turn: (from, from + r.range(0.3, 5.5)),
+            ..self
+        }
+    }
+
+    fn moved(self, by: Pose) -> Self {
+        Self {
+            pose: self.pose.then(by),
+            ..self
+        }
+    }
+
+    fn whole(&self) -> bool {
+        self.turn.1 - self.turn.0 >= TAU
+    }
+
+    /// Whether the face's turn holds the section's angle of a point of its
+    /// wall `(cos, sin)`.
+    fn holds(&self, (c, s): (f64, f64)) -> bool {
+        (s.atan2(c) - self.turn.0).rem_euclid(TAU) <= self.turn.1 - self.turn.0
+    }
+
+    /// `n + 1` angles over the turn, both ends among them.
+    fn angles(&self, n: u32) -> impl Iterator<Item = f64> + use<> {
+        let (a, b) = self.turn;
+        (0..=n).map(move |i| a + (b - a) * f64::from(i) / f64::from(n))
     }
 
     fn axes(&self) -> [Vec3<f64>; 3] {
@@ -81,17 +174,17 @@ impl Face {
 
     fn rulings(&self) -> Vec<[Point3<f64>; 2]> {
         let [u, v, _] = self.axes();
-        (0..RULINGS)
-            .map(|i| {
-                let t = TAU * f64::from(i) / f64::from(RULINGS);
+        self.angles(RULINGS)
+            .map(|t| {
                 let foot = u * (self.semi.0 * t.cos()) + v * (self.semi.1 * t.sin());
-                [self.run.0, self.run.1].map(|z| self.up(foot, z))
+                [self.run.0, self.run.1].map(|z| self.pose.point(self.up(foot, z)))
             })
             .collect()
     }
 
     /// Whether the segment crosses this face.
-    fn crossed(&self, [p, q]: [Point3<f64>; 2]) -> bool {
+    fn crossed(&self, ends: [Point3<f64>; 2]) -> bool {
+        let [p, q] = ends.map(|p| self.pose.back(p));
         let [u, v, _] = self.axes();
         let flat = |w: Vec3<f64>| (w.dot(u) / self.semi.0, w.dot(v) / self.semi.1);
         let ((px, py), (dx, dy)) = (flat(p - self.origin()), flat(q - p));
@@ -99,43 +192,48 @@ impl Face {
         let root = (b * b - a * (px * px + py * py - 1.0)).sqrt();
         [(-b - root) / a, (-b + root) / a].into_iter().any(|t| {
             let z = p.z + (q.z - p.z) * t;
-            (0.0..=1.0).contains(&t) && self.run.0 <= z && z <= self.run.1
+            let on = (px + dx * t, py + dy * t);
+            (0.0..=1.0).contains(&t) && self.run.0 <= z && z <= self.run.1 && self.holds(on)
         })
     }
 
-    /// Whether this face's section at `z` stands on both sides of `other`'s
-    /// wall.
+    /// Whether this face's section at `z` crosses `other`'s.
     fn astride(&self, other: &Self, z: f64) -> bool {
         let [u, v, _] = self.axes();
         let [p, q, _] = other.axes();
-        let sides = (0..8 * RULINGS).map(|i| {
-            let t = TAU * f64::from(i) / f64::from(8 * RULINGS);
+        let at = |t: f64| {
             let foot = u * (self.semi.0 * t.cos()) + v * (self.semi.1 * t.sin());
-            let off = self.up(foot, z) - other.origin();
-            (off.dot(p) / other.semi.0).hypot(off.dot(q) / other.semi.1) > 1.0
-        });
-        let out = sides.filter(|&out| out).count();
-        0 < out && out < 8 * RULINGS as usize
+            let there = other.pose.back(self.pose.point(self.up(foot, z)));
+            let off = there - other.origin();
+            let on = (off.dot(p) / other.semi.0, off.dot(q) / other.semi.1);
+            (on, there.z)
+        };
+        let seen: Vec<_> = self.angles(8 * RULINGS).map(at).collect();
+        seen.windows(2).any(|w| {
+            let out = |((x, y), _): ((f64, f64), f64)| x.hypot(y) > 1.0;
+            let within = |z: f64| other.run.0 <= z && z <= other.run.1;
+            out(w[0]) != out(w[1]) && other.holds(w[0].0) && within(w[0].1) && within(w[1].1)
+        })
     }
 
     /// The rim at `z` as its centre, and its principal halves by their
-    /// directions and lengths.
-    fn rim(&self, z: f64) -> (Point3<f64>, Vec3<f64>, (f64, f64)) {
+    /// directions and lengths, and the section's angle of the first.
+    fn rim(&self, z: f64) -> (Point3<f64>, Vec3<f64>, (f64, f64), f64) {
         let [u, v, _] = self.axes();
         let flat = |w: Vec3<f64>| self.up(w, z) - self.up(Vec3::new(0.0, 0.0, 0.0), z);
         let (p, q) = (flat(u * self.semi.0), flat(v * self.semi.1));
         let t = 0.5 * (2.0 * p.dot(q)).atan2(p.dot(p) - q.dot(q));
         let (major, minor) = (p * t.cos() + q * t.sin(), q * t.cos() - p * t.sin());
         let centre = self.up(Vec3::new(0.0, 0.0, 0.0), z);
-        (centre, major, (major.norm(), minor.norm()))
+        (centre, major, (major.norm(), minor.norm()), t)
     }
 
     /// The face as the gap reads it: its carrier, and the hull of its rims,
     /// and their axis.
     fn read<T: Decide>(&self) -> (Surface<T>, Read<T>) {
-        let point = |p: Point3<f64>| p.map(T::from_f64);
-        let vector = |w: Vec3<f64>| w.map(T::from_f64);
-        let [u, _, axis] = self.axes();
+        let point = |p: Point3<f64>| self.pose.point(p).map(T::from_f64);
+        let vector = |w: Vec3<f64>| self.pose.vector(w).map(T::from_f64);
+        let [u, v, axis] = self.axes();
         let frame = Frame::new(point(self.origin()), vector(axis), vector(u));
         let section = SectionAxes::fixture_at(self.semi.0, self.semi.1, Tol::witness());
         let surface = if self.semi.0 == self.semi.1 {
@@ -147,10 +245,16 @@ impl Face {
             Surface::EllipticCylinder { frame, section }
         };
         let rim = |z| {
-            let (centre, major, (a, b)) = self.rim(z);
+            let (centre, major, (a, b), t) = self.rim(z);
             let up = Vec3::new(0.0, 0.0, 1.0);
             let at = Frame::new(point(centre), vector(up), vector(major.normalize()));
-            Cover::arc(&at, (T::from_f64(a), T::from_f64(b)), CoverSpan::Whole).unwrap()
+            let span = if self.whole() {
+                CoverSpan::Whole
+            } else {
+                let [lo, hi] = [self.turn.0, self.turn.1].map(|x| T::from_f64(x - t));
+                CoverSpan::Window(ParamWindow::new(lo, hi))
+            };
+            Cover::arc(&at, (T::from_f64(a), T::from_f64(b)), span).unwrap()
         };
         let start = point(self.up(Vec3::new(0.0, 0.0, 0.0), self.run.0));
         let up = Frame::new(
@@ -158,12 +262,21 @@ impl Face {
             vector(Vec3::new(0.0, 0.0, 1.0)),
             vector(Vec3::new(1.0, 0.0, 0.0)),
         );
+        let end = |t: f64| {
+            let foot = u * (self.semi.0 * t.cos()) + v * (self.semi.1 * t.sin());
+            point(self.up(foot, self.run.0))
+        };
+        let ends = if self.whole() {
+            (start, start)
+        } else {
+            (end(self.turn.0), end(self.turn.1))
+        };
         let read = Read {
             cover: rim(self.run.0).hull(rim(self.run.1)).convex(),
             segments: Vec::new(),
             depths: vec![Proposed {
                 depth: Around::Line(up.axis_line()),
-                source: Source::Arc(start, start),
+                source: Source::Arc(ends.0, ends.1),
             }],
         };
         (surface, read)
@@ -192,10 +305,14 @@ fn between([p, q]: [Point3<f64>; 2], [r, s]: [Point3<f64>; 2]) -> f64 {
 /// far apart.
 fn oracle(x: &Face, y: &Face) -> Option<f64> {
     let (of_x, of_y) = (x.rulings(), y.rulings());
-    let shared = (x.run.0.max(y.run.0), x.run.1.min(y.run.1));
+    let astride = |a: &Face, b: &Face| {
+        let (lo, hi) = a.run;
+        (0..=8).any(|i| a.astride(b, lo + (hi - lo) * f64::from(i) / 8.0))
+    };
     let meet = of_x.iter().any(|&l| y.crossed(l))
         || of_y.iter().any(|&l| x.crossed(l))
-        || (0..=8).any(|i| x.astride(y, shared.0 + (shared.1 - shared.0) * f64::from(i) / 8.0));
+        || astride(x, y)
+        || astride(y, x);
     let gaps = of_x
         .iter()
         .flat_map(|&l| of_y.iter().map(move |&m| between(l, m)));
@@ -215,6 +332,66 @@ fn parted<T: Decide>(x: &Face, y: &Face) -> bool {
     read
 }
 
+/// How many of `n` drawn pairs whose elliptic face is part of a turn, and the
+/// partner too where `both`, are clear by the oracle, and the clear ones left.
+fn parts<T: Decide>(label: &str, n: usize, both: bool) -> (usize, Vec<(f64, Face, Face)>) {
+    let mut r = test_utils::fuzz::start(label);
+    let (mut met, mut clear, mut left) = (0, 0, Vec::new());
+    for i in 0..n {
+        let x = Face::draw(&mut r, false).part(&mut r);
+        let mut y = Face::draw(&mut r, i % 3 != 0);
+        if both {
+            y = y.part(&mut r);
+        }
+        if x.run.0 >= y.run.1 || y.run.0 >= x.run.1 {
+            continue;
+        }
+        let by = Pose::draw(&mut r);
+        let (x, y) = (x.moved(by), y.moved(by));
+        let apart = parted::<T>(&x, &y);
+        match oracle(&x, &y) {
+            None => {
+                met += 1;
+                assert!(!apart, "{x:?} {y:?} meet; {}", test_utils::fuzz::replay());
+            }
+            Some(gap) if gap > CLEAR => {
+                clear += 1;
+                if !apart {
+                    left.push((gap, x, y));
+                }
+            }
+            Some(_) => {}
+        }
+    }
+    left.sort_by(|a, b| b.0.total_cmp(&a.0));
+    assert!(met * 20 > n && clear * 5 > n, "{met} met, {clear} clear");
+    (clear, left)
+}
+
+/// **A wall that is part of a turn is parted from a whole one as it stands**,
+/// at both scalars, and from another part of a turn but for the few that hook
+/// into each other, each through the other's gap.
+///
+/// Mutants, each red: the partner read whole and not past the chord; the
+/// chord's other side taken; the wall's own arc read as its whole section.
+#[test]
+fn a_part_of_a_turn_is_parted_as_it_stands() {
+    let n = test_utils::fuzz::scaled(600);
+    let none = |(clear, left): (usize, Vec<(f64, Face, Face)>)| {
+        let first = &left[..left.len().min(3)];
+        let replay = test_utils::fuzz::replay();
+        assert!(
+            left.is_empty(),
+            "{} of {clear} left: {first:#?}; {replay}",
+            left.len()
+        );
+    };
+    none(parts::<f64>("part of a turn", n, false));
+    none(parts::<Interval>("part of a turn, boxed", n / 5, false));
+    let (clear, left) = parts::<f64>("parts of two turns", 2 * n, true);
+    assert!(left.len() * 50 < clear, "{} of {clear} left", left.len());
+}
+
 /// Draws `n` pairs and holds each to the oracle at `T`.
 fn hold<T: Decide>(label: &str, n: usize) {
     let mut r = test_utils::fuzz::start(label);
@@ -229,6 +406,8 @@ fn hold<T: Decide>(label: &str, n: usize) {
                 break y;
             }
         };
+        let by = Pose::draw(&mut r);
+        let (x, y) = (x.moved(by), y.moved(by));
         let apart = parted::<T>(&x, &y);
         match oracle(&x, &y) {
             None => {
@@ -274,6 +453,8 @@ fn beside(gap: f64) -> (Face, [(&'static str, Face); 3]) {
         lean: (0.7, -0.4),
         semi: (1.0, 0.8),
         run: (0.0, 2.0),
+        turn: (0.0, TAU),
+        pose: Pose::STILL,
     };
     let moved = |far: f64, r: f64| {
         // Along the wall's `u`, down its axis to `z = 0`.
@@ -360,6 +541,79 @@ fn a_pin_that_pokes_out_on_one_side_is_not_inside() {
                 ..wall
             };
             assert_eq!(parted::<f64>(&wall, &pin), inside, "{t} by {gap}");
+        }
+    }
+}
+
+/// **A level rod beside a leaned wall, square to its normal**, `gap` off it
+/// where the wall's angle is `t`: in the wall where that is under zero. The
+/// rod's axis runs in the wall's rim planes, so no plane square to a rim cuts
+/// the rod in a section.
+fn rod(r: &mut Rng, wall: &Face, t: f64, gap: f64) -> Face {
+    let [u, v, _] = wall.axes();
+    let radius = r.range(0.2, 0.8);
+    let n = (u * (t.cos() / wall.semi.0) + v * (t.sin() / wall.semi.1)).normalize();
+    let foot = u * (wall.semi.0 * t.cos()) + v * (wall.semi.1 * t.sin());
+    let (lo, hi) = wall.run;
+    let touch = wall.up(foot, lo + (hi - lo) * r.range(0.4, 0.6));
+    let along = Vec3::new(0.0, 0.0, 1.0).cross(n).normalize();
+    Face {
+        at: (0.0, 0.0),
+        lean: (0.0, 0.0),
+        semi: (radius, radius),
+        run: (-r.range(1.0, 2.0), r.range(1.0, 2.0)),
+        turn: (0.0, TAU),
+        pose: Pose {
+            at: touch + n * (radius + gap),
+            axes: [n, along.cross(n), along],
+        },
+    }
+}
+
+/// **A rod that is let into a wall or touches it is never parted from it, and
+/// one that stands off it is**, however the pair is turned.
+///
+/// On the world's own axes the cosine that a section is divided by is zero
+/// here, and turned it is a rounding of it, which made a section of 1e16 whose
+/// rounding was taken for a bound.
+///
+/// Mutant, red: a section's charge left out with its length unread.
+#[test]
+fn a_level_rod_is_parted_only_where_it_stands_off() {
+    let mut r = test_utils::fuzz::start("a level rod");
+    let zero = Tol::witness().eps();
+    for i in 0..test_utils::fuzz::scaled(500) {
+        let mut wall = Face::draw(&mut r, false);
+        wall.run.1 = wall.run.0 + r.range(1.5, 3.0);
+        let t = if i % 2 == 0 {
+            // The normal at an odd eighth or sixteenth of a turn.
+            let at = TAU * (2.0 * f64::from(u32::try_from(r.below(8)).unwrap()) + 1.0) / 16.0;
+            (at.sin() * wall.semi.1).atan2(at.cos() * wall.semi.0)
+        } else {
+            r.range(0.0, TAU)
+        };
+        let gap = [-r.range(0.005, 0.08), 0.0, -zero, zero, CLEAR][i % 5];
+        let by = if i % 10 < 2 {
+            Pose::STILL
+        } else {
+            Pose::draw(&mut r)
+        };
+        let rod = rod(&mut r, &wall, t, gap).moved(by);
+        let wall = wall.moved(by);
+        let what = || {
+            format!(
+                "{gap:e} at {t}: {wall:?} {rod:?}; {}",
+                test_utils::fuzz::replay()
+            )
+        };
+        assert_eq!(parted::<f64>(&wall, &rod), gap == CLEAR, "{}", what());
+        if i % 10 == 3 {
+            assert_eq!(
+                parted::<Interval>(&wall, &rod),
+                gap == CLEAR,
+                "boxed, {}",
+                what()
+            );
         }
     }
 }

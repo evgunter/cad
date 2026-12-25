@@ -161,6 +161,14 @@ impl<T: geom_core::Real> Read<T> {
         })
     }
 
+    /// The two ends of that circle's or ellipse's arc.
+    pub(super) fn rim_ends(&self) -> Option<(Point3<T>, Point3<T>)> {
+        self.depths.iter().find_map(|p| match p.source {
+            Source::Arc(p, q) => Some((p, q)),
+            Source::Cover => None,
+        })
+    }
+
     /// The depths the face's cover proposes ([`Source::Cover`]).
     fn cover_sites(&self) -> Vec<Around<T>> {
         self.depths

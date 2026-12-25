@@ -2,8 +2,9 @@
 id: an-obrounds-end-arc-clear-of-a-round-base-refuses-where-the-base-crosses-its-flats
 kind: issue
 title: A pin in a leaned slot refuses where it stands across the chord of the slot's end arc, though it touches nothing
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-25
 priority: P1
 cost: M
 ---
@@ -30,13 +31,19 @@ elliptic face may meet the other's cylinder face, and the recourse is to reshape
 the parts or to move the elliptic face clear of the other solid. The two are
 clear already, so the recourse sends the user the wrong way.
 
-**Why.** `crates/topo/src/census/elliptic_gap.rs` cuts the two faces into slabs
-along a rim, and in a slab reads each by its convex hull. An end arc's hull
-holds its chord. A pin across the chord is neither inside the end arc's whole
-ellipse nor off the hull, at any height. What is missing is that the face lies on
-one side of its chord: only the part of the partner on that side has to be
-inside the wall. A cut of the arc's turn into pieces is the other way, and more
-of them.
+**Why it did.** `crates/topo/src/census/elliptic_gap.rs` read each face by its
+convex hull, and an end arc's hull holds its chord. A pin across the chord is
+neither inside the arc's whole ellipse nor off the hull, at any height.
+
+**What it reads now.** A face that is part of a turn lies on one side of its
+chord, on a plane that runs along the rulings. So only the partner's part on that
+side has to be inside the wall, and only the wall's part there has to be missed.
+The flat sides are faces of their own, each with the pin a pair of its own: a pin
+through a flat side is cut there, and one that meets the arc as well refuses.
+
+*Not yet*: two walls that are both parts of a turn and hook into each other, each
+through the other's gap. That is under 1 % of the clear pairs of such walls in
+`elliptic_gap_fuzz`, and no part that people make is known to do it.
 
 ## Done when
 

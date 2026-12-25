@@ -15,10 +15,11 @@ use crate::a_box_and_a_leaned_wall_combine_as_their_twins::{
 use crate::a_plane_splits_a_leaned_wall::{LEAN, tol, volume};
 use crate::an_arc_extrudes_along_any_lean::profile;
 use ::profile::SketchPlane;
-use geom_core::{Decide, Interval, Point2, Point3, RigidMotion, UnitVec3, Vec3};
+use geom_core::test_support::rigid;
+use geom_core::{Affine3, Decide, Interval, Mat3, Point2, Point3, RigidMotion, UnitVec3, Vec3};
 use sweep::test_support::shear::twins;
 use sweep::test_support::{ball_poled_z, finished, revolved_about_y};
-use topo::{AtRestBody, AtRestPolicy, BooleanResult};
+use topo::{AtRestBody, AtRestPolicy, BooleanError, BooleanResult};
 
 type Loop = Vec<(f64, f64, f64)>;
 
@@ -165,6 +166,171 @@ fn a_ball_a_cone_and_a_ring_clear_of_a_leaned_wall_combine() {
         let got = four(what, body, tool);
         same(what, got[1].volume, (shared, 0.0));
         adds_up(what, &got, volume(what, body), volume(what, tool));
+    }
+}
+
+/// An obround of half-length 1.5 and end radius 0.5.
+fn obround() -> Loop {
+    vec![
+        (-1.0, -0.5, 0.0),
+        (1.0, -0.5, 1.0),
+        (1.0, 0.5, 0.0),
+        (-1.0, 0.5, 1.0),
+    ]
+}
+
+/// The lean of a slot along its length: its end arc moves over a pin, and its
+/// flat sides stay at `y = ±0.5`.
+const ALONG: [f64; 3] = [0.1, 0.0, 1.0];
+
+/// **A pin slides the whole length of a leaned slot**, though in places it
+/// stands across the chord of the slot's end arc, where it is neither inside
+/// the arc's whole wall nor off the face's hull. A ball there too, and the
+/// obround post on a disc that ends between the chord and the arc.
+///
+/// Mutant: the partner read whole and not past the chord
+/// (`elliptic_gap::Wall::past`).
+#[test]
+fn a_pin_slides_the_length_of_a_leaned_slot() {
+    let slot = solid::<f64>(&[slab(), obround()], 0.0, ALONG);
+    let whole = volume("the slab", &slot);
+    let apart = |what: &str, body: &AtRestBody<f64>, of: (f64, f64), tool: &AtRestBody<f64>| {
+        let got = four(what, body, tool);
+        same(what, got[1].volume, (0.0, 0.0));
+        adds_up(what, &got, of, volume(what, tool));
+    };
+    for r in [0.2, 0.35, 0.45] {
+        // From the middle to a hundredth short of the end arc at its foot.
+        for x in [0.0, 0.5, 0.7, 0.75, 0.9, 1.49 - r] {
+            let pin = solid::<f64>(&[disc(x, 0.0, r)], 0.2, [0.0, 0.0, 0.6]);
+            apart(&format!("a pin of {r} at {x}"), &slot, whole, &pin);
+        }
+    }
+    let at = Vec3::new(0.8, 0.0, 0.5);
+    let ball = finished("the ball", ball_poled_z(0.35, at, tol()), tol());
+    apart("a ball", &slot, whole, &ball);
+    let post = solid::<f64>(&[obround()], 0.0, ALONG);
+    let under = solid::<f64>(&[disc(0.0, 0.0, 1.05)], -0.5, [0.0, 0.0, 0.5]);
+    apart("a disc under", &post, volume("the post", &post), &under);
+}
+
+/// **A pin at the slot's end arc is told by where it stands**: clear of it by
+/// a millionth it combines; on it, or across it by a thousandth, it refuses.
+/// Through a flat side short of the arc it is cut there, and through the side
+/// so near its end that it meets the arc too it refuses.
+#[test]
+fn a_pin_that_meets_the_slots_end_arc_is_not_let_by() {
+    let slot = solid::<f64>(&[slab(), obround()], 0.0, ALONG);
+    let pin = |x: f64, y: f64| solid::<f64>(&[disc(x, y, 0.35)], 0.0, [0.0, 0.0, 1.0]);
+    // Nearest at the slot's foot, where the arc's centre is at x = 1.
+    for (gap, builds) in [(1e-3, true), (1e-6, true), (0.0, false), (-1e-3, false)] {
+        for op in 0..OPS.len() {
+            let got = combine(op, &slot, &pin(1.15 - gap, 0.0));
+            let gate = matches!(got, Err(BooleanError::CurvedPairUnsupported { .. }));
+            assert_eq!(got.is_ok(), builds, "{gap}, {}: {got:?}", OPS[op]);
+            assert_eq!(gate, !builds, "{gap}, {}: {got:?}", OPS[op]);
+        }
+    }
+    let what = "through the flat side";
+    let through = pin(0.6, 0.3);
+    let got = four(what, &slot, &through);
+    let (r, d): (f64, f64) = (0.35, 0.2);
+    let segment = r * r * (d / r).acos() - d * (r * r - d * d).sqrt();
+    same(what, got[1].volume, (segment, 0.0));
+    adds_up(what, &got, volume(what, &slot), volume(what, &through));
+    for op in 0..OPS.len() {
+        let got = combine(op, &slot, &pin(0.75, 0.3));
+        assert!(
+            matches!(got, Err(BooleanError::CurvedPairUnsupported { .. })),
+            "through the side and the arc, {}: {got:?}",
+            OPS[op]
+        );
+    }
+}
+
+/// **A level rod let into a leaned post is never let by as clear of it**,
+/// however the two are turned: here by 0.0577, where the rod's planes run along
+/// the wall's axis but for a rounding. Clear of the wall it
+/// combines at the same attitudes, and on it it refuses.
+///
+/// Mutant: a section's charge left out with its length unread
+/// (`elliptic_gap::Wall::section`), which answers an empty meet.
+#[test]
+fn a_level_rod_let_into_a_leaned_post_is_not_let_by() {
+    const V: [f64; 3] = [
+        -1.3953549723952794,
+        -0.31755388595743567,
+        1.2869130605979624,
+    ];
+    const R: f64 = 0.5316285314050073;
+    let from = Vec3::new(0.9058886748248258, -0.2693789074323186, 1.2654173444441306);
+    let along = Vec3::new(-0.7021203879489923, 0.7120582566239623, 0.0);
+    let into = [
+        Vec3::new(0.41600194252250544, 0.8941969330452606, 0.16539113866816338),
+        Vec3::new(
+            -0.9017087929597385,
+            0.429169379824915,
+            -0.052296234279240676,
+        ),
+        Vec3::new(
+            -0.11774394471306564,
+            -0.12737930896793018,
+            0.9848405328428858,
+        ),
+    ];
+    let motion = |z: Vec3<f64>, x: Vec3<f64>, at: Vec3<f64>| {
+        let z = z.normalize();
+        let x = (x - z * z.dot(x)).normalize();
+        let axes = Mat3::from_cols(x, z.cross(x), z);
+        rigid(&Affine3::from_parts(axes, at), tol())
+    };
+    let turned = motion(into[2], into[0], Vec3::new(0.0, 0.0, 0.0));
+    let moved = |what: &str, body: &AtRestBody<f64>, by: &RigidMotion<f64>| {
+        finished(what, topo::transform_rigid(body, by).unwrap(), tol())
+    };
+    let post = solid::<f64>(&[disc(0.0, 0.0, 1.0)], 0.0, V);
+    let rod = solid::<f64>(&[disc(0.0, 0.0, R)], 0.0, [0.0, 0.0, 2.7564509301315603]);
+    // Out of the wall: square to the rod and to the post's axis.
+    let out = along.cross(Vec3::new(V[0], V[1], V[2])).normalize();
+    let out = if out.dot(from) > 0.0 { out } else { -out };
+    let up = Vec3::new(0.0, 0.0, 1.0);
+    let laid = |gap: f64| {
+        moved(
+            "the rod",
+            &rod,
+            &motion(along, up, from + out * (gap + 0.0577)),
+        )
+    };
+    let [inside, on, clear] = [-0.0577, 0.0, 0.01].map(laid);
+    let mut r = test_utils::fuzz::start("a level rod in a post");
+    let mut some = || Vec3::new(r.range(-1.0, 1.0), r.range(-1.0, 1.0), r.range(-1.0, 1.0));
+    // The reviewer's attitude, and more: which last places the cosine is left
+    // with is the attitude's.
+    let attitudes: Vec<_> = core::iter::once(turned)
+        .chain(
+            (0..test_utils::fuzz::scaled(120))
+                .map(|_| motion(some(), some(), Vec3::new(0.0, 0.0, 0.0))),
+        )
+        .collect();
+    for (i, turned) in attitudes.iter().enumerate() {
+        let post = moved("the post", &post, turned);
+        for (what, rod, builds) in [
+            ("in", &inside, false),
+            ("on", &on, false),
+            ("off", &clear, true),
+        ] {
+            let rod = moved("the rod", rod, turned);
+            // All four at the first, and at the rest the meet, which came out
+            // empty.
+            let ops = if i == 0 { 0..OPS.len() } else { 1..2 };
+            for op in ops {
+                let got = combine(op, &post, &rod);
+                let what = format!("{what} at {turned:?}, {}: {got:?}", OPS[op]);
+                assert_eq!(got.is_ok(), builds, "{what}");
+                let gate = matches!(got, Err(BooleanError::CurvedPairUnsupported { .. }));
+                assert_eq!(gate, !builds, "{what}");
+            }
+        }
     }
 }
 
