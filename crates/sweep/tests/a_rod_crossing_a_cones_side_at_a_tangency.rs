@@ -21,7 +21,7 @@
 //! ([`meet_volume`], the midpoint rule over the partner's shadow, its
 //! error read as the gap to the same rule at half the rings), and the
 //! ops' volumes follow by inclusion–exclusion. A body that builds passes
-//! tier 3, measures within its pad and four times that error of the
+//! tier 3 and, with the op's own records, tier 3′, measures within its pad and four times that error of the
 //! oracle, and answers `point_in_solid` as the operands' depths do. The
 //! points are off the common tangent plane about the node, in each of the
 //! four parts round it (in `K` alone, the partner alone, both, neither),
@@ -675,6 +675,9 @@ fn in_orders(
                         .body;
                     topo::validate_geometric(body, tol)
                         .unwrap_or_else(|e| panic!("{label}: tier 3: {e:?}"));
+                    let contacts = res.body().expect("material").contacts();
+                    topo::validate_pseudomanifold(body, contacts, tol)
+                        .unwrap_or_else(|e| panic!("{label}: tier 3′: {e:?}"));
                     let (v, pad) = measure(&label, body);
                     println!(
                         "[oracle] {label}: V = {v} ± {pad:e}, the chords give {v_want} ± \
@@ -803,6 +806,25 @@ fn a_rod_near_the_generator_builds_in_every_order() {
         &|_, _| escalates_at_the_finest(tol),
         tol,
     );
+}
+
+/// **`K` less the rod only touches itself at the node, and passes with the
+/// op's own records** (tier 3′). Two slivers of it meet there, one each way
+/// between the two walls' curves, whose direction no wall's tangent plane
+/// tells: the two walls are tangent. Every other op is held to the same in
+/// [`in_orders`].
+///
+/// Red where a sliver's edges are read off their own faces by their splines'
+/// end slopes, some `4e-6` off (a false `BoundaryCrossesItself`), and where a
+/// spline edge between tangent faces has no direction (undecided).
+#[test]
+fn a_cone_less_the_rod_only_touches_itself() {
+    let tol = Tol::witness();
+    let pose = rod_pose(0.0, None, tol);
+    let built = topo::subtract(&pose.k.0, &pose.other.0, tol).expect("the op builds");
+    let built = built.body().expect("material");
+    let read = topo::validate_pseudomanifold(&built.body, built.contacts(), tol);
+    assert!(read.is_ok(), "{read:?}");
 }
 
 /// **The rod along `z` and `K`, both moved off every frame (an oblique

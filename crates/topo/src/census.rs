@@ -11136,6 +11136,8 @@ mod same_side_undecided;
 #[cfg(test)]
 mod segment_fuzz;
 #[cfg(test)]
+mod fitted_slope_rows;
+#[cfg(test)]
 mod self_touch;
 #[cfg(test)]
 mod self_touch_curved;
