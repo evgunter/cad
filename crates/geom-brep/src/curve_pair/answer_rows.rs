@@ -313,6 +313,35 @@ fn whether_two_spans_apart_are_one_curve_is_left_open_over_a_box() {
     }
 }
 
+/// **Two lines whose overlap a box leaves undecided are left open where a
+/// member shares a run**: a short span inside a long one, whose start is boxed
+/// wider than the short one is long. Every end is read, so the box answers:
+/// the lines alike all along, with their ends listed, and the lines that part,
+/// with the one meeting that the short span's run joins to its end. A member
+/// reads the run. Red where the overlap's reading goes with the route.
+#[test]
+fn an_overlap_that_may_hold_a_run_is_left_open() {
+    for (turn, stop, half) in [(0.0, 6e-8, 5.5e-7), (-1.07e-7, 2.6e-6, 9.1e-6)] {
+        fn long<T: StoresFoot>(start: T, turn: f64, stop: f64) -> Said {
+            let k = T::from_f64;
+            let own = line([k(0.0); 3], k(turn));
+            let other = line([k(0.0); 3], k(0.0));
+            said(
+                &Span::new(&own, (start, k(0.06))),
+                &Span::new(&other, (k(-stop), k(0.0))),
+            )
+        }
+        let member = long(-0.72, turn, stop);
+        let boxed = over_a_box(-0.72, half, |p| long(p, turn, stop));
+        assert_eq!(member.open, 0, "{turn}: the member answers");
+        assert!(boxed.answer != member.answer, "{turn}: another way");
+        assert!(
+            boxed.answer.is_none() || boxed.open > 0,
+            "{turn}: {boxed:?}"
+        );
+    }
+}
+
 /// **A part past a run that is none at some member is left open**: one spline,
 /// a span starting where the other does or up to twice the zero short of it.
 /// The cut's place is undecided and is on no log: the part's own pieces, read

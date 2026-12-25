@@ -1132,6 +1132,8 @@ geom_core::decisions! {
     /// How two edges' carriers stand to each other: apart, on one curve,
     /// touching or crossing.
     pub enum EdgePairPose {
+        /// Two lines part too fast to share a run past the band.
+        NoRun,
         /// The two stand apart at their nearest.
         Closest,
         /// The two carriers are parallel.
@@ -2271,8 +2273,26 @@ fn beside<T: Decide>(
     band: Band,
 ) -> Beside {
     let length = Margin::of(at.extent() - noise);
+    let (overlap, record) = geom_core::k_stats::detached(|| {
+        decide(EdgePairPose::Overlap, length, band).map_err(geom_core::Escalation::erased)
+    });
+    // Undecided, a member's may be past the band, and there the two share a
+    // run where they are within the zero of each other at both its ends. The
+    // answer says whether they do, and no reading after this one asks. Lines
+    // that part by more than twice the zero over the escalation share none.
+    let may_run = || {
+        let [zero, far] = [band.zero_width(), band.escalate_width()].map(|w| w.at::<T>());
+        let spare = Margin::of(rate.abs() * far - zero - zero);
+        let why = "an overlap that may hold a run is left open";
+        !geom_core::k_stats::prove_one_sided(EdgePairPose::NoRun, spare, why).shows_positive()
+    };
+    if BandEdge::Far.parts(overlap).is_err() && may_run() {
+        geom_core::k_stats::splice(record);
+    } else {
+        geom_core::k_stats::splice_superseded(record);
+    }
     let (read, record) = geom_core::k_stats::detached(|| {
-        if decide(EdgePairPose::Overlap, length, band) != Ok(Sign::Positive) {
+        if overlap != Ok(Sign::Positive) {
             return Ok(if end_to_end {
                 Beside::Ends
             } else {
