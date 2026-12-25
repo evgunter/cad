@@ -489,77 +489,84 @@ fn beside_a_wall(
     (both, (edge, wall))
 }
 
-/// **A record that a curved face holds an edge is read over the stretch of the
-/// edge on the face's surface, and what the edge does past it is asked too**, on
-/// a cylinder and on a cone:
+/// **A curved face holds an edge between two cuts of it that the edge is on the
+/// surface from the one to the other**, a cut being the face's boundary or the
+/// edge's own end, on a cylinder and on a cone:
 ///
-/// - it comes from outside and ends half a zero band beneath the wall: held;
-/// - it goes on beneath the wall, a centimetre and more: not held, though it is
-///   on the wall for as long;
-/// - it leaves over the bottom rim before it goes beneath: held;
-/// - it goes on beneath past the wall's own seam, which stands before its
-///   crossing: held short of the seam, for the parting to divide it there, and
-///   refused in a finished body, which holds none such;
+/// - from the wall's seam to the edge's end, half a zero band beneath the wall:
+///   held;
+/// - from the seam to the bottom rim, whether the edge comes from outside or from
+///   the wall's material: held;
+/// - with no seam there, an edge that comes to the wall over the face touches it,
+///   at its end or as it leaves over the rim: not held, though it is on the wall
+///   for as long;
+/// - nor one that goes on beneath the wall;
+/// - an edge that comes from the wall's material on the seam's other side goes in
+///   there: a finished body, which the parting has divided, refuses its record;
 /// - it ends in the band's gap beneath the wall: refused in band.
 ///
 /// Near the least ε a cone's crossing may not be read at all, and the record is
 /// then refused typed.
 ///
-/// Red, the first, where only a whole edge on the surface is held; the second
-/// where the stretch alone answers; and the finished body where the stretch
-/// short of the seam speaks for what is past it.
+/// Red, the first two, where only a whole edge on the surface is held; the third
+/// where being on the surface for a length is enough; and the finished body where
+/// the held stretch speaks for the rest.
 #[test]
 fn a_wall_holds_an_edge_over_a_stretch_unless_the_edge_goes_in() {
     let tol = Tol::witness();
     let zero = Band::linear(tol).unwrap().zero();
     for lean in [0.0, 0.2] {
-        let at = |past, over: f64, sine| Stand {
+        let at = |past, over: f64| Stand {
             lean,
             past,
-            sine,
+            sine: 1e-2,
             yaw: 0.3,
             over,
             turn: 3,
         };
-        let high = |over| at(-0.3 * 1e-2 / (0.5 * zero), over, 1e-2);
-        let away = 0.9;
+        let high = |over| at(-0.3 * 1e-2 / (0.5 * zero), over);
         let unread = |e: &topo::ValidationError| {
             matches!(e, topo::ValidationError::CensusUnsupported { .. })
                 && lean > 0.0
                 && tol.eps() < 1e-10
         };
-        let answers = |got: Result<bool, Box<topo::ValidationError>>, want: bool, what: &str| {
-            assert!(
-                got.as_ref().ok() == Some(&want) || got.as_ref().is_err_and(|e| unread(e)),
-                "{what}: {got:?}"
-            );
-        };
         let read = |at, on| {
             let (body, pair) = beside_a_wall(at, on, tol);
             topo::test_support::edge_face_record_confirms(&body, pair, &[], tol).map_err(Box::new)
         };
-        answers(
-            read(high(-0.5), (0.0, away)),
-            true,
-            &format!("{lean}: it rests"),
-        );
-        answers(
-            read(high(-0.5), (0.05, away)),
-            false,
-            &format!("{lean}: it goes in"),
-        );
-        answers(
-            read(at(0.0, -0.5, 1e-2), (0.05, away)),
-            true,
-            &format!("{lean}: over the rim"),
-        );
-        let before = 100.0 * zero * 0.3_f64.sin();
-        answers(
-            read(high(-0.5), (0.05, before)),
-            true,
-            &format!("{lean}: past the seam"),
-        );
-        let (body, (edge, wall)) = beside_a_wall(high(-0.5), (0.05, before), tol);
+        // The seam: 100 zeros short of the edge's end along it, or far off.
+        let (before, away) = (100.0 * zero * 0.3_f64.sin(), 0.9);
+        for (what, stand, on, want) in [
+            ("from the seam to its end", high(-0.5), (0.0, before), true),
+            (
+                "from the seam over the rim",
+                at(0.0, -0.5),
+                (0.05, before),
+                true,
+            ),
+            ("the same from inside", at(0.0, 0.5), (0.05, before), true),
+            ("touching at its end", high(-0.5), (0.0, away), false),
+            (
+                "touching as it leaves over the rim",
+                at(0.0, -0.5),
+                (0.05, away),
+                false,
+            ),
+            ("going beneath", high(-0.5), (0.05, away), false),
+            (
+                "going beneath past the seam",
+                high(-0.5),
+                (0.05, before),
+                false,
+            ),
+        ] {
+            let got = read(stand, on);
+            assert!(
+                got.as_ref().ok() == Some(&want) || got.as_ref().is_err_and(|e| unread(e)),
+                "{lean}, {what}: {got:?}"
+            );
+        }
+        let (body, (edge, wall)) = beside_a_wall(at(0.0, 0.5), (0.05, before), tol);
         let record = topo::Contact::new(&body, topo::Cell::Edge(edge), topo::Cell::Face(wall));
         let record = topo::Cited::new(record.unwrap(), topo::Cites::decided(0));
         let built = topo::Built::of(body).recording([record].into_iter().collect());
@@ -569,9 +576,9 @@ fn a_wall_holds_an_edge_over_a_stretch_unless_the_edge_goes_in() {
         };
         assert!(
             refused.as_slice().iter().any(|f| stale(f) || unread(f)),
-            "{lean}: past the seam, finished: {refused:?}"
+            "{lean}: from inside, finished: {refused:?}"
         );
-        let band = read(high(-5.0), (0.0, away));
+        let band = read(high(-5.0), (0.0, before));
         assert!(
             matches!(&band, Err(e) if unread(e) || matches!(**e, topo::ValidationError::CensusEscalated { .. })),
             "{lean}: in band beneath: {band:?}"
