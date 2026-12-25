@@ -25,9 +25,11 @@ the bound's departure, the second to the crossing reading.
 carrier touches the partner's along the rim and is on one closed side of it everywhere else, and
 that side was read before the ladder. The edge is on both faces, so on both carriers. A member
 that decided the open rung for the other side would have one edge on both sides of one surface,
-which is a broken invariant and no second answer. So the side is the deciding face's at every
-member, and the open rung says nothing against it. `side_of_all` (`crates/topo/src/boolean/mod.rs`)
-had this case, and PR 11240 gives its certificate as the reason.
+which is a broken invariant and no second answer. The one exception is an edge no longer than
+about `√(4εR)`, `1/R` the two carriers' relative curvature across the rim: that one can lie within
+`ε` of the partner all along, and either side is then true of it within `ε`. So the side is the
+deciding face's at every member, and the open rung says nothing against it. `side_of_all`
+(`crates/topo/src/boolean/mod.rs`) had this case, and PR 11240 gives its certificate as the reason.
 
 **What that does not close.** Where neither face decides, the reader goes on to another reading,
 which is
