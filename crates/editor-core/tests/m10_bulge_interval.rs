@@ -88,8 +88,7 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 /// - `pcurve_chart_azimuth_frame` 6/0/0/14 -> 12/0/0/26,
 ///   `geom_brep::ChartClass::Orientation` 0/0/0/6 -> 0/0/0/12 and
 ///   `geom_brep::ChartClass::RadialMoving` 8/0/0/6 -> 14/0/0/12: check 4
-///   re-derives each row's image (on the chart's orthonormal twin,
-///   which on these literal frames is the frame itself), so the
+///   re-derives each row's image (on the stored chart), so the
 ///   derivation's decisions are taken twice.
 /// - `geom_brep::EnvelopeRead::MapResidual` 0/0/28/98 -> 0/0/18/0: on a harmonic row the
 ///   schedule is check 4's cross-check, run on the witness lane and not
@@ -233,8 +232,8 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 /// takes the mated direction back through the target body's motion, so
 /// the chart decides one direction fewer (`topo::PoseQueryRead::UnitNorm` 0/5 -> 0/4).
 /// Nothing else moved. `profile::Gate::SegmentGap` is the tab profile's own
-/// validation, over its line pairs that share no vertex (a pair that
-/// shares one is not read; `profile::seg`'s `line_line`).
+/// validation, the screen of its line pairs that share no vertex
+/// (`profile::seg`'s `line_line`): counted here, and on no record.
 ///
 /// **Every mint reads incidence first** (D3): as on the boss,
 /// `geom_brep::ChartIncidence::Cylinder` 16/4 and `geom_brep::ChartIncidence::Line`
@@ -280,6 +279,18 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 /// line × arc joints among them, whose shared vertex is still read
 /// (`profile/an-adjacent-pairs-shared-vertex-is-recomputed-as-a-root`).
 /// Nothing else moved.
+///
+/// **An extrude holds two slides**, so each extrude of a profile that
+/// holds an arc is asked whether it leans: `ExtrusionRead::Obliquity`
+/// 2/0, proved, a straight extrude's slides being the constant zero.
+///
+/// **A pair's screens come first** (`profile::seg`'s `line_arc`): each line
+/// × arc pair asks whether the carriers miss, then whether either keeps clear
+/// of the other's carrier, before it asks how the carriers meet, so a pair
+/// that is not clear reads the miss twice. `profile::Gate::ChordSide` 2/12 ->
+/// 2/19, `profile::Gate::CarrierLineCircle` 0/3 -> 0/5, and
+/// `profile::Gate::CircleExtremePastArc` and
+/// `profile::Gate::CircleFootPastSegment` 0/2, new.
 const D_TAB_AT_THE_NOMINAL: &[(geom_core::Predicate, [u64; 2])] = &[
     (profile::Gate::ArcApexIdentity.erased(), [0, 1]),
     (profile::Gate::ArcDiameterClearance.erased(), [0, 6]),
@@ -293,11 +304,13 @@ const D_TAB_AT_THE_NOMINAL: &[(geom_core::Predicate, [u64; 2])] = &[
     (profile::Gate::CarrierCirclesIdentity.erased(), [3, 0]),
     (geom_brep::CertifyRead::EndpointEnd.erased(), [36, 0]),
     (geom_brep::CertifyRead::EndpointStart.erased(), [36, 0]),
-    (profile::Gate::CarrierLineCircle.erased(), [0, 3]),
+    (profile::Gate::CarrierLineCircle.erased(), [0, 5]),
     (geom_brep::CertifyRead::OnSurface1.erased(), [126, 18]),
     (geom_brep::CertifyRead::OnSurface2.erased(), [126, 18]),
     (geom_brep::PoseRead::AxesParallel.erased(), [1, 0]),
-    (profile::Gate::ChordSide.erased(), [2, 12]),
+    (profile::Gate::ChordSide.erased(), [2, 19]),
+    (profile::Gate::CircleExtremePastArc.erased(), [0, 2]),
+    (profile::Gate::CircleFootPastSegment.erased(), [0, 2]),
     // Two of the four were theorems through the registered rim; the
     // rim is not registered, and the D-tab's bulge outruns the
     // coefficient ring, so the gap reads them numerically.
@@ -311,6 +324,7 @@ const D_TAB_AT_THE_NOMINAL: &[(geom_core::Predicate, [u64; 2])] = &[
     (geom_brep::WedgeRead::Sign.erased(), [0, 112]),
     (geom_brep::WedgeRead::Wedge.erased(), [0, 224]),
     (sweep::ExtrusionRead::NormalComponent.erased(), [0, 2]),
+    (sweep::ExtrusionRead::Obliquity.erased(), [2, 0]),
     (geom_brep::IntervalSpan::Forward.erased(), [0, 36]),
     (geom_brep::IntervalSpan::Winding.erased(), [0, 12]),
     (geom_core::LeastTurn::Conditioning.erased(), [0, 1]),
@@ -333,10 +347,10 @@ const D_TAB_AT_THE_NOMINAL: &[(geom_core::Predicate, [u64; 2])] = &[
     (geom_brep::EnvelopeRead::MapResidual.erased(), [18, 0]),
     // The direction mint asks each of its three straight sides' chords
     // whether a component is zero as an expression (no decision) and
-    // reads the other's sign (audit row F43); the bulge's sign signs
-    // its radials.
+    // reads the other's sign (audit row F43); the bulge's sign, which
+    // is the way its arc turns, is decided on the log.
     (profile::Gate::SegmentDirectionAxis.erased(), [0, 3]),
-    (profile::Gate::SegmentDirectionSign.erased(), [0, 1]),
+    (profile::Gate::PathArcBulge.erased(), [0, 1]),
     (profile::Gate::SegmentGap.erased(), [0, 2]),
     (profile::Gate::SegmentStraightness.erased(), [6, 6]),
     // The d-tab's placement asks the session box of where it stands
@@ -344,6 +358,7 @@ const D_TAB_AT_THE_NOMINAL: &[(geom_core::Predicate, [u64; 2])] = &[
     // it, its measure does not), one numeric decision; and each edge's
     // certification asks it of the edge first, 36 more.
     (geom_brep::SessionBoxRead::Reach.erased(), [0, 37]),
+    (geom_brep::SessionBoxRead::StoredReach.erased(), [0, 46]),
     (sweep::CosurfaceRead::SideCylinders.erased(), [2, 0]),
     (sweep::CosurfaceRead::SidePlanes.erased(), [0, 2]),
     // The radius witness's mint (`geom::Radius::of`, GERM's PR 7998):
@@ -531,6 +546,10 @@ const D_TAB_AT_THE_NOMINAL: &[(geom_core::Predicate, [u64; 2])] = &[
 /// nominal: this copy's mated directions agree, and their identity turn
 /// decides its pole verdict and its conditioning like any other pair,
 /// `MateRead::ChartPole` 0/1 and `least_turn_conditioning` 0/1.
+///
+/// **An extrude holds two slides**, so each extrude of a profile that
+/// holds an arc is asked whether it leans: `ExtrusionRead::Obliquity`
+/// 2/0, proved, a straight extrude's slides being the constant zero.
 #[test]
 fn m10_bulge_the_bosss_split_at_the_nominal() {
     let tol = Tol::witness();
@@ -541,12 +560,15 @@ fn m10_bulge_the_bosss_split_at_the_nominal() {
         &[
             (profile::Gate::ArcApexIdentity.erased(), [0, 1]),
             (profile::Gate::ArcDiameterClearance.erased(), [0, 6]),
+            // The screens of its line × arc pair (the d-tab's table says how).
             (profile::Gate::ArcSpan.erased(), [6, 0]),
+            (profile::Gate::CircleExtremePastArc.erased(), [0, 1]),
+            (profile::Gate::CircleFootPastSegment.erased(), [0, 1]),
             (editor_core::AssertionRead::Bound.erased(), [0, 1]),
             (profile::Gate::CarrierCirclesIdentity.erased(), [3, 0]),
             (geom_brep::CertifyRead::EndpointEnd.erased(), [24, 0]),
             (geom_brep::CertifyRead::EndpointStart.erased(), [24, 0]),
-            (profile::Gate::CarrierLineCircle.erased(), [0, 1]),
+            (profile::Gate::CarrierLineCircle.erased(), [0, 2]),
             (geom_brep::CertifyRead::MappedSource.erased(), [126, 0]),
             (geom_brep::CertifyRead::OnSurface1.erased(), [90, 0]),
             (geom_brep::CertifyRead::OnSurface2.erased(), [90, 0]),
@@ -559,6 +581,7 @@ fn m10_bulge_the_bosss_split_at_the_nominal() {
             (geom_brep::WedgeRead::Sign.erased(), [0, 70]),
             (geom_brep::WedgeRead::Wedge.erased(), [0, 140]),
             (sweep::ExtrusionRead::NormalComponent.erased(), [0, 2]),
+            (sweep::ExtrusionRead::Obliquity.erased(), [2, 0]),
             (geom_brep::IntervalSpan::Forward.erased(), [0, 24]),
             (geom_brep::IntervalSpan::Winding.erased(), [0, 12]),
             (geom_core::LeastTurn::Conditioning.erased(), [0, 1]),
@@ -581,9 +604,9 @@ fn m10_bulge_the_bosss_split_at_the_nominal() {
             (geom_brep::EnvelopeRead::MapResidual.erased(), [18, 0]),
             // The direction mint reads the sign of its one straight
             // side's chord along its axis (audit row F43), and the
-            // bulge's sign signs its radials.
+            // bulge's sign, the way its arc turns, is decided.
             (profile::Gate::SegmentDirectionAxis.erased(), [0, 1]),
-            (profile::Gate::SegmentDirectionSign.erased(), [0, 1]),
+            (profile::Gate::PathArcBulge.erased(), [0, 1]),
             (profile::Gate::SegmentStraightness.erased(), [2, 6]),
             // The boss's placement asks the session box of where it
             // stands (`topo::session_box_at`, PR 7088: the door that
@@ -591,6 +614,7 @@ fn m10_bulge_the_bosss_split_at_the_nominal() {
             // decision; and each edge's certification asks it of the
             // edge first, 24 more.
             (geom_brep::SessionBoxRead::Reach.erased(), [0, 25]),
+            (geom_brep::SessionBoxRead::StoredReach.erased(), [0, 34]),
             (sweep::CosurfaceRead::SideCylinders.erased(), [2, 0]),
             // The radius witness's mint (`geom::Radius::of`, GERM's PR 7998):
             // the extrude mints each curved wall's radius through it

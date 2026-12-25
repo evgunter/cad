@@ -140,12 +140,10 @@ fn off_surface(p: Point3<f64>, s: &Surface<f64>) -> f64 {
             let (origin, axis) = (frame.origin(), frame.axis());
             (about(p, origin, axis).1 - Dd::of(radius.get())).hi().abs()
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis());
             let (h, rho) = about(p, apex, axis);
-            let (sin, cos) = half_angle.sin_cos();
+            let (sin, cos) = slope.sin_cos();
             (rho * Dd::of(cos) - h * Dd::of(sin)).hi().abs()
         }
         _ => unreachable!("a cylinder or a cone"),
@@ -341,7 +339,7 @@ fn moved(map: &Affine3<f64>, s: &Surface<f64>) -> Surface<f64> {
         }
         Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
         } => {
             let (apex, axis, u_ref) = (
                 carrier_frame.origin(),
@@ -350,7 +348,7 @@ fn moved(map: &Affine3<f64>, s: &Surface<f64>) -> Surface<f64> {
             );
             Surface::Cone {
                 frame: geom::Frame::new(p(apex), v(axis), v(u_ref)),
-                half_angle,
+                slope,
             }
         }
         _ => unreachable!("a plane, a cylinder or a cone"),
@@ -361,7 +359,7 @@ fn moved(map: &Affine3<f64>, s: &Surface<f64>) -> Surface<f64> {
 
 /// The predicate the rod's subtract stops on: the departure reading of a
 /// bound's side of the box face.
-const SECTOR_SIDE: geom_core::Predicate = geom_brep::WallRead::Departure.erased();
+const SECTOR_SIDE: geom_core::Predicate = topo::SectorPairRead::FaceDeparture.erased();
 
 /// The site label of a rod row: its scale and the tilt's index in the
 /// row's sines.
@@ -369,30 +367,41 @@ fn rod_site(frame: &str, r: f64, k: usize) -> String {
     format!("{frame}r {r:e}, tilt {k}")
 }
 
+/// The margin a rod row's site refuses with at `4·escalate`, in units of
+/// the band's `zero`.
+const AT_FOUR: f64 = 1.244;
+/// The same at `6·escalate`.
+const AT_SIX: f64 = 1.865;
+
 /// A rod-minus-box row held at its stop on every ε row: it reads
 /// every site and stops on the list of sites whose subtract escalates on
 /// [`SECTOR_SIDE`] in band, the sites where `r·sin θ` is `4·escalate`
 /// or `6·escalate`
 /// (`work/splice/a-near-square-rod-minus-a-box-refuses-its-departure-in-band-since-8579.md`).
-/// `refusing` names each such site with the first two digits of its
-/// margin in units of the band's `zero`. The departure reads the
+/// `refusing` names each such site with its margin in units of the band's
+/// `zero`, the run's ε; the row pins the first two digits the margin prints
+/// with at the row's `zero`, which at the least ε are not the multiple's
+/// own. The departure reads the
 /// stretch's middle, not its far end: that end stands in the band's gap
 /// and owes a meeting (C5's end rule), so it is no free end and its
 /// window stops the stretch an escalation short of it. The middle reads
 /// a little under a quarter of the far end's `≈ -5` and `≈ -7.5` on the
-/// parabola the span leaves by: `1.2` and `1.8`.
-fn pinned_rod_row(what: &str, sites: usize, refusing: &[(String, &str)], row: fn()) {
+/// parabola the span leaves by: [`AT_FOUR`] and [`AT_SIX`].
+fn pinned_rod_row(what: &str, sites: usize, refusing: &[(String, f64)], row: fn()) {
     let band = format!(" in {:?}", band());
     let mut says = vec![format!(
         "{} of {sites} sites refuse in band",
         refusing.len()
     )];
-    says.extend(refusing.iter().map(|(site, d)| format!("{site}: -{d}")));
+    says.extend(refusing.iter().map(|(site, m)| {
+        let printed = format!("{:e}", m * tol().eps());
+        format!("{site}: -{}", &printed[..3])
+    }));
     says.push(band);
     let says: Vec<&str> = says.iter().map(String::as_str).collect();
     test_utils::pinned_red::row(
         tol().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         what,
         &says,
         row,
@@ -525,7 +534,9 @@ fn a_near_square_rod_minus_a_box_builds() {
     pinned_rod_row(
         "the near-square rod minus a box",
         SCALES.len() * 3,
-        &SCALES.map(|r| (rod_site("", r, 0), "1.2")),
+        // At the least ε the 100 m rod's rounding takes a part in 250 off its
+        // margin, which prints `-1.698e-12` beside the others' `-1.704e-12`.
+        &SCALES.map(|r| (rod_site("", r, 0), if r == 1e2 { 1.239 } else { AT_FOUR })),
         a_near_square_rod_minus_a_box_builds_row,
     );
 }
@@ -615,7 +626,7 @@ fn frustum(scale: f64) -> Frustum {
                 Vec3::new(0.0, -1.0, 0.0),
                 Vec3::unit_x(),
             ),
-            half_angle: geom::HalfAngle::fixture(alpha),
+            slope: geom::ConeSlope::fixture(0.5_f64),
         },
         r0,
         r1,
@@ -966,12 +977,14 @@ fn a_turned_near_square_rod_minus_a_box_builds() {
         &TURNED_SCALES
             .into_iter()
             .flat_map(|r| {
-                let tilt0 = (r, 0) != EDGE_SITE;
-                tilt0
-                    .then(|| (rod_site("turned, ", r, 0), "1.8"))
-                    .into_iter()
-                    .chain([(rod_site("turned, ", r, 5), "1.2")])
+                // At the least ε the turned 100 m rod's fifth tilt builds.
+                let least = test_utils::eps_row(tol().eps()) == "least";
+                [
+                    ((r, 0) != EDGE_SITE).then(|| (rod_site("turned, ", r, 0), AT_SIX)),
+                    (!(least && r == 1e2)).then(|| (rod_site("turned, ", r, 5), AT_FOUR)),
+                ]
             })
+            .flatten()
             .collect::<Vec<_>>(),
         a_turned_near_square_rod_minus_a_box_builds_row,
     );

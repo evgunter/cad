@@ -48,7 +48,13 @@ fn revolved(inner: f64, outer: f64, h: f64) -> Body<f64> {
 }
 
 fn shelled(what: &str, body: Body<f64>, t: f64) -> AtRestBody<f64> {
-    let s = topo::shell(&finished(what, body, tol()), t, tol()).expect("the shell builds");
+    let s = topo::shell(
+        &finished(what, body, tol()),
+        t,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the shell builds");
     finished(what, s.body, tol())
 }
 
@@ -552,10 +558,7 @@ fn prism(shape: &[((f64, f64), f64)], phi: f64, by: (f64, f64), z0: f64, h: f64)
     let p = profile::Profile::new(plane, vec![lp])
         .validate(tol())
         .unwrap();
-    let along = sweep::Extrusion::Distance {
-        depth: h,
-        side: sweep::ExtrudeSide::Along,
-    };
+    let along = sweep::Extrusion::straight(h, sweep::ExtrudeSide::Along);
     sweep::extrude(&p, along, tol()).unwrap().body.into_body()
 }
 
@@ -1221,4 +1224,94 @@ fn a_cube_on_its_corner_inside_a_plates_top_refuses() {
             "{what}: a lowest face against the top: {errs:?}"
         );
     }
+}
+
+/// **An escalation leaves undecided the two solids whose cells it names,
+/// and no other pair.** A plate, a block standing on its top, and a cube
+/// turned onto a corner `3z` over the top (`z` the band's zero threshold),
+/// clear of the block. Whether the cube's corner and the plate's top touch
+/// is in band, and each escalation says so of a cell of the cube and one
+/// of the plate. The block rests on the plate, a touch read decidedly:
+/// nothing the census leaves undecided names a cell of the block, or the
+/// block. Nor is the cube's own pair refused beside its escalation: the
+/// gate parts the two solids, and an escalation is no meeting on record.
+/// Red where an escalation is taken for any pair's, which leaves the block
+/// against the plate unexamined, or for a meeting of its own.
+#[test]
+fn an_escalation_leaves_only_its_own_pair_undecided() {
+    let t = tol();
+    let brick = sweep::test_support::brick::<f64>;
+    let mut cube = brick((0.0, 0.2), (0.0, 0.2), (0.0, 0.2), t);
+    for axis in [
+        geom_core::UnitVec3::exact_x(),
+        geom_core::UnitVec3::exact_y(),
+    ] {
+        let turn = RigidMotion::turned(
+            geom_core::Point3::new(0.0, 0.0, 0.0),
+            axis,
+            geom_core::Turns::new(1, 10).unwrap(),
+        );
+        cube = topo::transform_rigid(&cube, &turn).unwrap();
+    }
+    let low = cube
+        .vertex_points()
+        .map(|(_, p)| p)
+        .min_by(|p, q| p.z.total_cmp(&q.z))
+        .unwrap();
+    let by = Vec3::new(1.5 - low.x, 0.5 - low.y, 1.0 + 3.0 * band().zero() - low.z);
+    let cube = topo::transform_rigid(&cube, &RigidMotion::translation(by).unwrap()).unwrap();
+    let mut out = brick((0.0, 2.0), (0.0, 1.0), (0.0, 1.0), t);
+    let block = brick((0.2, 0.6), (0.2, 0.6), (1.0, 1.5), t);
+    for part in [&block, &cube] {
+        topo::graft_disjoint(&mut out, part).expect("grafts");
+    }
+    let body = finished("the plate, the block and the cube", out, t);
+    let solids: Vec<_> = body.solids().map(|(s, _)| s).collect();
+    let [plate, block, cube] = solids[..] else {
+        panic!("three solids: {solids:?}")
+    };
+    let errs = census(&body).expect_err("the corner is in the top's band");
+    let solids_of =
+        |a, b| [a, b].map(|e| topo::census_entity_solid(&body, e).expect("a cell of a solid"));
+    let escalated: Vec<_> = errs
+        .iter()
+        .filter_map(|e| match e {
+            ValidationError::CensusEscalated { a, b, .. } => Some(solids_of(*a, *b)),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        !escalated.is_empty()
+            && escalated
+                .iter()
+                .all(|p| p.contains(&plate) && p.contains(&cube)),
+        "each escalation is of the plate and the cube: {errs:?}"
+    );
+    let on_the_block: Vec<_> = errs
+        .iter()
+        .filter(|e| match e {
+            ValidationError::CensusUndecidable { a, b, .. } => solids_of(*a, *b).contains(&block),
+            _ => false,
+        })
+        .collect();
+    assert!(
+        on_the_block.is_empty(),
+        "the block is read: {on_the_block:?}"
+    );
+    let solids_refused: Vec<_> = errs
+        .iter()
+        .filter(|e| {
+            matches!(
+                e,
+                ValidationError::CensusUndecidable {
+                    a: EntityId::Solid(_),
+                    ..
+                }
+            )
+        })
+        .collect();
+    assert!(
+        solids_refused.is_empty(),
+        "the gate parts the cube and the plate: {solids_refused:?}"
+    );
 }

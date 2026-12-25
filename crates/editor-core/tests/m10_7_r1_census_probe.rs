@@ -24,10 +24,10 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, EvalOptions, Formula, FreeVar, LoopProgram,
     Node, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, UnitSym, VarName,
-    evaluate,
 };
 use fixture::{Recorder, len, scl};
 use geom_core::Tol;
@@ -81,6 +81,7 @@ fn split_rectangle(half: f64) -> (ProfileDoc, RecipeNodeId) {
     r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     (r.doc, profile)
 }
@@ -122,7 +123,7 @@ fn split_at_point(
 /// Two collinear consecutive walls are the one profile on which
 /// `sweep::CosurfaceRead::SidePlanes` is a true identity. Spelled with `LineTo`,
 /// the junction refuses as `JunctionTurnWithinTolerance` at evaluation; the declared
-/// spelling, `ContinueTo`, builds them, and
+/// spelling, `Tangent` then `LineTo`, builds them, and
 /// `m10_7_r2_probes_interval::r2_collinear_walls_should_discharge_side_planes_cosurface`
 /// measures the tier there. If the `LineTo` spelling ever builds, this
 /// row reds.

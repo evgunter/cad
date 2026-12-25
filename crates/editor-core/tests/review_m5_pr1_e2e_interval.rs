@@ -34,9 +34,8 @@
 
 use crate::fixture;
 
-use editor_core::{
-    BooleanValue, CancelToken, EvalOptions, Node, ProfileDoc, ValuePayload, evaluate,
-};
+use editor_core::test_support::evaluate;
+use editor_core::{BooleanValue, CancelToken, EvalOptions, Node, ProfileDoc, ValuePayload};
 use fixture::{insert, len, on_frame};
 use geom_core::Tol;
 use geom_core::predicate::{Band, Decide, Indeterminate, MarginDiag};
@@ -60,6 +59,7 @@ fn rotated_cutter_boolean_at_interval_certifies_end_to_end() {
         Node::Extrude {
             profile: cube_p.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     // A second, ROTATED cutter well inside the cube: rotation angle 0.5 rad
@@ -82,6 +82,7 @@ fn rotated_cutter_boolean_at_interval_certifies_end_to_end() {
         Node::Extrude {
             profile: cut_p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let at = editor_core::Frame::rotate_then_translate(
@@ -128,7 +129,7 @@ fn rotated_cutter_boolean_at_interval_certifies_end_to_end() {
     .expect("the measured body")
     .met()
     .expect("the measured body")
-    .volume;
+    .volume_bracket();
     // Interior rotated cuboid 0.5 x 0.5 x 1.0 => volume exactly 8 - 0.25.
     let oracle = 8.0 - 0.25;
     assert!(
@@ -211,6 +212,7 @@ fn a_degenerate_document_refuses_typed_end_to_end() {
         Node::Extrude {
             profile: prof.into(),
             distance: len(0.0),
+            slide: editor_core::straight(),
         },
     );
     let ev = evaluate::<Interval>(
@@ -228,8 +230,7 @@ fn a_degenerate_document_refuses_typed_end_to_end() {
     assert!(
         !matches!(
             ev.usable(degenerate),
-            Err(editor_core::NodeStanding::NotEvaluated { .. }
-                | editor_core::NodeStanding::NotInDocument { .. })
+            Err(editor_core::NodeStanding::NotInDocument { .. })
         ),
         "the refusal must be recorded against the node, not silently absent"
     );

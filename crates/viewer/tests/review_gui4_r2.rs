@@ -33,7 +33,8 @@
 use crate::common;
 
 use common::asm;
-use pncad::document::{CancelToken, EvalOptions, Frame, PartResolver, evaluate};
+use editor_core::test_support::evaluate;
+use pncad::document::{CancelToken, EvalOptions, Frame, PartResolver};
 use pncad::geom_core::Tol;
 use pncad::workspace::Workspace;
 use viewer::display::AdmissionFault;
@@ -546,7 +547,7 @@ fn the_threaded_seam_resolves_the_assembly_too() {
     let mut session = DocSession::new(
         pncad::document::Doc::empty_derived("r2-threaded-boot", tol),
         tol,
-        Box::new(viewer::ThreadEvaluator::spawn().expect("the worker spawns")),
+        Box::new(viewer::ThreadEvaluator::new()),
     );
     let outcome = session.perform(SessionOp::Open(bench.asm_path.clone()));
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);

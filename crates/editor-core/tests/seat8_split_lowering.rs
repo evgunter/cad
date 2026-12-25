@@ -147,33 +147,23 @@ fn a_split_document_read_by_port_round_trips_byte_identical() {
 /// pin holds it still so the next move reds, and says nothing about the
 /// body being right.
 ///
-/// **Pinned, unjudged**: `cut_cylinder` and `kitchen_sink`, which moved
-/// when conic radii became minted sizes, on
-/// `work/germ/the-seat-digests-of-four-documents-moved-at-8072-and-are-pinned-unjudged.md`;
-/// `kitchen_sink`'s earlier pin was blessed without that move, on
-/// `work/formwords/kitchen-sinks-pin-from-7938-was-blessed-without-8072s-move-and-is-pinned-unjudged.md`.
-/// Both moved again at PR 9108, judged right: it renamed the type of an
-/// edge's `turn` from `CertifiedTurn` to `SpanTurn`, a type name
-/// `fixture::digest::canonical` keeps, and no stored value or cell
-/// moved, on
-/// `work/boxfinish/the-seat-digests-of-four-documents-moved-at-9108-and-are-pinned-unjudged.md`.
-/// `cut_cylinder` moved once more at PR 9159, on
-/// `work/conic/cut-cylinders-seat-digest-moved-again-at-9159-and-is-pinned-unjudged.md`,
-/// and at PR 9006, on
-/// `work/oneround/the-seat-digests-of-die-chamfer-and-cut-cylinder-moved-at-9006-and-are-pinned-unjudged.md`.
-/// `part_select` is judged.
+/// Each document of
+/// [`the_split_documents_evaluate_to_their_committed_digests`]:
+/// - `part_select` and `kitchen_sink`: judged;
+/// - `cut_cylinder`: pinned, unjudged, on the rows
+///   `seat7_sweep_lowering`'s list gives for it.
 #[test]
 fn the_split_documents_evaluate_to_their_committed_digests() {
     let mut moved: Vec<String> = Vec::new();
     for (name, want) in [
-        // This and `kitchen_sink`: pinned unjudged (the doc's `Pinned, unjudged` paragraph).
-        ("cut_cylinder", 0xf03d_a07d_3174_c8c9_u64),
+        // Pinned unjudged (the doc's list).
+        ("cut_cylinder", 0xc719_d5fa_b17f_e4a7_u64),
         // Re-cut: PR 7471's along-edge chord keeps the edge's own description, so the cut box's rim lines name the surface record their edges carried in.
         // Re-pinned: a family is fed `fixture::digest`'s word `family`, where
         // its `Instances` value fed `instances` (every per-member node is
         // `Stand::Family`); fed `instances` instead, the old pin holds.
-        ("part_select", 0x543d_2465_e40b_2739),
-        ("kitchen_sink", 0x839c_73b9_6345_e555),
+        ("part_select", 0x8606_960e_df75_64be),
+        ("kitchen_sink", 0xa19a_725f_8f6c_5499),
     ] {
         assert!(SPLIT_DOCUMENTS.contains(&name));
         let doc = corpus::documents()
@@ -228,6 +218,7 @@ fn cube_split_at(z: f64) -> (Recorder, RecipeNodeId) {
     let cube = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let tool = crate::fixture::plane_on(&r.doc, cube, [0.0, 0.0, z], [0.0, 0.0, 1.0]);
     let split = r.insert(Node::Split {
@@ -338,7 +329,7 @@ fn a_split_with_an_empty_side_evaluates_to_its_committed_digest() {
     let got = digest(&ev);
     println!("seat8 empty_side: {got:#018x}");
     assert_eq!(
-        got, 0x7b5c_023e_2261_485f,
+        got, 0xd5ba_2f8d_4f08_f473,
         "the empty-side evaluation moved — side token, body or name table"
     );
 }

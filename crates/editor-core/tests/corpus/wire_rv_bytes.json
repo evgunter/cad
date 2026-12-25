@@ -261,10 +261,11 @@
           "LineTo": "Start"
         },
         {
-          "ContinueTo": "Start"
-        },
-        {
-          "TangentArcTo": "Start"
+          "ArcTo": {
+            "End": {
+              "target": "Start"
+            }
+          }
         },
         {
           "ArcOnto": "Start"
@@ -273,10 +274,11 @@
           "LineTo": "StartArriving"
         },
         {
-          "ContinueTo": "StartArriving"
-        },
-        {
-          "TangentArcTo": "StartArriving"
+          "ArcTo": {
+            "End": {
+              "target": "StartArriving"
+            }
+          }
         },
         {
           "ArcOnto": "StartArriving"
@@ -302,43 +304,27 @@
           }
         },
         {
-          "ContinueTo": {
-            "Point": [
-              {
-                "Quantity": {
-                  "value": 3.0,
-                  "dim": "Length",
-                  "unit": "m"
-                }
-              },
-              {
-                "Quantity": {
-                  "value": 0.0,
-                  "dim": "Length",
-                  "unit": "m"
-                }
+          "ArcTo": {
+            "End": {
+              "target": {
+                "Point": [
+                  {
+                    "Quantity": {
+                      "value": 3.0,
+                      "dim": "Length",
+                      "unit": "m"
+                    }
+                  },
+                  {
+                    "Quantity": {
+                      "value": 0.0,
+                      "dim": "Length",
+                      "unit": "m"
+                    }
+                  }
+                ]
               }
-            ]
-          }
-        },
-        {
-          "TangentArcTo": {
-            "Point": [
-              {
-                "Quantity": {
-                  "value": 3.0,
-                  "dim": "Length",
-                  "unit": "m"
-                }
-              },
-              {
-                "Quantity": {
-                  "value": 0.0,
-                  "dim": "Length",
-                  "unit": "m"
-                }
-              }
-            ]
+            }
           }
         },
         {
@@ -1598,6 +1584,66 @@
         },
         {
           "ArcTo": {
+            "End": {
+              "target": "Start"
+            }
+          }
+        },
+        {
+          "FilletArc": {
+            "radius": {
+              "Quantity": {
+                "value": 0.3,
+                "dim": "Length",
+                "unit": "m"
+              }
+            },
+            "spec": {
+              "End": {
+                "target": "Start"
+              }
+            }
+          }
+        },
+        {
+          "ArcFillet": {
+            "spec": {
+              "End": {
+                "target": "Start"
+              }
+            },
+            "radius": {
+              "Quantity": {
+                "value": 0.4,
+                "dim": "Length",
+                "unit": "m"
+              }
+            }
+          }
+        },
+        {
+          "ArcFilletArc": {
+            "spec": {
+              "End": {
+                "target": "Start"
+              }
+            },
+            "radius": {
+              "Quantity": {
+                "value": 0.5,
+                "dim": "Length",
+                "unit": "m"
+              }
+            },
+            "spec2": {
+              "End": {
+                "target": "Start"
+              }
+            }
+          }
+        },
+        {
+          "ArcTo": {
             "Bulge": {
               "target": "StartArriving",
               "b": {
@@ -2116,6 +2162,66 @@
                   }
                 ],
                 "winding": "Cw",
+                "target": "StartArriving"
+              }
+            }
+          }
+        },
+        {
+          "ArcTo": {
+            "End": {
+              "target": "StartArriving"
+            }
+          }
+        },
+        {
+          "FilletArc": {
+            "radius": {
+              "Quantity": {
+                "value": 0.3,
+                "dim": "Length",
+                "unit": "m"
+              }
+            },
+            "spec": {
+              "End": {
+                "target": "StartArriving"
+              }
+            }
+          }
+        },
+        {
+          "ArcFillet": {
+            "spec": {
+              "End": {
+                "target": "StartArriving"
+              }
+            },
+            "radius": {
+              "Quantity": {
+                "value": 0.4,
+                "dim": "Length",
+                "unit": "m"
+              }
+            }
+          }
+        },
+        {
+          "ArcFilletArc": {
+            "spec": {
+              "End": {
+                "target": "StartArriving"
+              }
+            },
+            "radius": {
+              "Quantity": {
+                "value": 0.5,
+                "dim": "Length",
+                "unit": "m"
+              }
+            },
+            "spec2": {
+              "End": {
                 "target": "StartArriving"
               }
             }
@@ -2985,6 +3091,258 @@
               }
             }
           }
+        },
+        {
+          "ArcTo": {
+            "End": {
+              "target": {
+                "Point": [
+                  {
+                    "Quantity": {
+                      "value": 2.0,
+                      "dim": "Length",
+                      "unit": "m"
+                    }
+                  },
+                  {
+                    "Quantity": {
+                      "value": 1.0,
+                      "dim": "Length",
+                      "unit": "m"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "FilletArc": {
+            "radius": {
+              "Quantity": {
+                "value": 0.3,
+                "dim": "Length",
+                "unit": "m"
+              }
+            },
+            "spec": {
+              "End": {
+                "target": {
+                  "Point": [
+                    {
+                      "Quantity": {
+                        "value": 2.0,
+                        "dim": "Length",
+                        "unit": "m"
+                      }
+                    },
+                    {
+                      "Quantity": {
+                        "value": 1.0,
+                        "dim": "Length",
+                        "unit": "m"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "ArcFillet": {
+            "spec": {
+              "End": {
+                "target": {
+                  "Point": [
+                    {
+                      "Quantity": {
+                        "value": 2.0,
+                        "dim": "Length",
+                        "unit": "m"
+                      }
+                    },
+                    {
+                      "Quantity": {
+                        "value": 1.0,
+                        "dim": "Length",
+                        "unit": "m"
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "radius": {
+              "Quantity": {
+                "value": 0.4,
+                "dim": "Length",
+                "unit": "m"
+              }
+            }
+          }
+        },
+        {
+          "ArcFilletArc": {
+            "spec": {
+              "End": {
+                "target": {
+                  "Point": [
+                    {
+                      "Quantity": {
+                        "value": 2.0,
+                        "dim": "Length",
+                        "unit": "m"
+                      }
+                    },
+                    {
+                      "Quantity": {
+                        "value": 1.0,
+                        "dim": "Length",
+                        "unit": "m"
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "radius": {
+              "Quantity": {
+                "value": 0.5,
+                "dim": "Length",
+                "unit": "m"
+              }
+            },
+            "spec2": {
+              "End": {
+                "target": {
+                  "Point": [
+                    {
+                      "Quantity": {
+                        "value": 2.0,
+                        "dim": "Length",
+                        "unit": "m"
+                      }
+                    },
+                    {
+                      "Quantity": {
+                        "value": 1.0,
+                        "dim": "Length",
+                        "unit": "m"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "EllipseTo": {
+            "c": [
+              {
+                "Quantity": {
+                  "value": 5.0,
+                  "dim": "Length",
+                  "unit": "m"
+                }
+              },
+              {
+                "Quantity": {
+                  "value": 2.0,
+                  "dim": "Length",
+                  "unit": "m"
+                }
+              }
+            ],
+            "along": [
+              {
+                "Quantity": {
+                  "value": 0.0,
+                  "dim": "Scalar",
+                  "unit": ""
+                }
+              },
+              {
+                "Quantity": {
+                  "value": 1.0,
+                  "dim": "Scalar",
+                  "unit": ""
+                }
+              }
+            ],
+            "factor": {
+              "Quantity": {
+                "value": 1.6,
+                "dim": "Scalar",
+                "unit": ""
+              }
+            },
+            "winding": "Ccw",
+            "target": "Start"
+          }
+        },
+        {
+          "EllipseTo": {
+            "c": [
+              {
+                "Quantity": {
+                  "value": 5.0,
+                  "dim": "Length",
+                  "unit": "m"
+                }
+              },
+              {
+                "Quantity": {
+                  "value": 2.0,
+                  "dim": "Length",
+                  "unit": "m"
+                }
+              }
+            ],
+            "along": [
+              {
+                "Quantity": {
+                  "value": 0.0,
+                  "dim": "Scalar",
+                  "unit": ""
+                }
+              },
+              {
+                "Quantity": {
+                  "value": 1.0,
+                  "dim": "Scalar",
+                  "unit": ""
+                }
+              }
+            ],
+            "factor": {
+              "Quantity": {
+                "value": 1.6,
+                "dim": "Scalar",
+                "unit": ""
+              }
+            },
+            "winding": "Cw",
+            "target": {
+              "Point": [
+                {
+                  "Quantity": {
+                    "value": 5.0,
+                    "dim": "Length",
+                    "unit": "m"
+                  }
+                },
+                {
+                  "Quantity": {
+                    "value": 1.0,
+                    "dim": "Length",
+                    "unit": "m"
+                  }
+                }
+              ]
+            }
+          }
         }
       ]
     },
@@ -3046,6 +3404,56 @@
             "value": 0.2,
             "dim": "Angle",
             "unit": "rad"
+          }
+        }
+      }
+    },
+    {
+      "Ellipse": {
+        "centre": [
+          {
+            "Quantity": {
+              "value": 3.0,
+              "dim": "Length",
+              "unit": "m"
+            }
+          },
+          {
+            "Quantity": {
+              "value": 3.0,
+              "dim": "Length",
+              "unit": "m"
+            }
+          }
+        ],
+        "along": [
+          {
+            "Quantity": {
+              "value": 3.0,
+              "dim": "Scalar",
+              "unit": ""
+            }
+          },
+          {
+            "Quantity": {
+              "value": 4.0,
+              "dim": "Scalar",
+              "unit": ""
+            }
+          }
+        ],
+        "a": {
+          "Quantity": {
+            "value": 0.25,
+            "dim": "Length",
+            "unit": "m"
+          }
+        },
+        "b": {
+          "Quantity": {
+            "value": 0.75,
+            "dim": "Length",
+            "unit": "m"
           }
         }
       }

@@ -16,9 +16,8 @@ use editor_core::analysis::{AnalysisPolicy, BoxAxis, ParamBox, analyzed_box};
 use editor_core::drive::{
     DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS, DriveConfig, ParamBoxVerdict, drive,
 };
-use editor_core::{
-    CancelToken, EvalOptions, Evaluation, NodeStanding, ProfileDoc, Stand, evaluate,
-};
+use editor_core::test_support::evaluate;
+use editor_core::{CancelToken, EvalOptions, Evaluation, NodeStanding, ProfileDoc, Stand};
 use geom_core::sym::{DriveMemo, with_session_memo_retry};
 use geom_core::{Interval, Sym, SymBudget, SymCounts, SymRetry, SymRules, Tol};
 
@@ -451,6 +450,7 @@ fn cylinder(label: &str, tol: Tol) -> ProfileDoc {
         Node::Extrude {
             profile: profile.into(),
             distance: crate::fixture::len(1.0),
+            slide: editor_core::straight(),
         },
     );
     crate::fixture::place(doc, body).0
@@ -641,6 +641,7 @@ fn family_of_cylinders(tol: Tol) -> (ProfileDoc, editor_core::RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance,
+            slide: editor_core::straight(),
         },
     );
     // The binder yields the extrude: a binder that yields nothing is
@@ -1034,6 +1035,7 @@ fn a_leaf_served_its_values_counts_its_products_gather() {
         Node::Extrude {
             profile: profile.into(),
             distance: crate::fixture::len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, copy) = crate::fixture::insert(doc, crate::fixture::stood(body));

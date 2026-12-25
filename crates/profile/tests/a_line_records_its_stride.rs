@@ -70,6 +70,7 @@ fn stride<T: Real>(k: SegmentKind<T>) -> Stride<T> {
     match k {
         SegmentKind::Line { stride } => stride,
         SegmentKind::Arc { .. } => panic!("a line"),
+        SegmentKind::Ellipse { .. } => profile::test_support::no_ellipse_arc(),
     }
 }
 
@@ -93,6 +94,7 @@ fn a_stated_side_holds_the_length_it_was_given() {
             .unwrap()
             .line(first, tol())
             .unwrap()
+            .tangent()
             .line(more, tol())
             .unwrap()
             .line_to(Point2::new(lit(3.0), lit(0.0)), tol())

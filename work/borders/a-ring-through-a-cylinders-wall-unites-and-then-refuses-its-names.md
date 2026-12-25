@@ -80,6 +80,25 @@ chart has no singular point.
   the ratified rule makes it (`names/README.md`, "Flush edges"). It
   matters where the merge still leaves such an edge (below).
 
+Gluing more brought four readings into reach that had to follow it: a
+joined set that one tied name covers whole is no tie (two stacked collars,
+their seams turned apart, cut across the joint); a joined edge on a spline
+is read off the join's record (a ring cut flat, a hole across the seam); a
+part closed round a hole glues, its outline read off the face's own lift;
+and a split leaves the wrap flag for its merge to read, and keeps the
+birth of a crossing that a join kills in one half.
+
+**One group is held back.** Where gluing would leave a torus cap as one
+face inside one closed walk of edges that nothing else meets, the merge
+skips it (`Body::held_cap`), because a second cut round such a cap finds no
+edge to cross and refuses. A ring cut flat across its seam therefore keeps
+the pieces it has on main. The hold-back goes with
+`work/secttorus/a-cut-round-a-torus-cap-crosses-no-edge-and-refuses.md`.
+
+**What it costs in names.** Two pieces of one face that one curved face
+divides, and meets on both sides, can now share a name:
+`two-pieces-one-curved-face-divides-tie-though-a-members-own-wall-tells-them-apart`.
+
 Naming the leftover edge alone would have given a body whose two handle
 faces were each a tie of two, so that a pick on the handle was
 `Ambiguous`.
@@ -88,13 +107,14 @@ faces were each a tie of two, so that a pick on the handle was
 
 | Shape | Now |
 |---|---|
-| a wrap edge left between two pieces of one band, its run skipped for the period (the witness; a ring or a hollow ring against one block or two, its seam outside them) | glued by the merge |
-| the same, a hole across the seam leaving two stretches of it between the same two pieces | stays, named as pieces of the member's edge |
+| a wrap edge left between two pieces of one band on a cylinder or a torus, its run skipped for the period: the witness; a ring or a hollow ring against one block or two, its seam outside them; a ring cut open with a hole or a bead across its seam; two stacked collars of one radius with a block through one of them, as three members of one union | glued by the merge |
+| the same on a cone, whose runs the merge does not glue in part | stays, named as pieces of the member's edge, in some member orders only (`a-union-of-two-cone-collars-and-a-post-depends-on-member-order`) |
 
-Each was measured refusing on main `e7a217b47b` and building on the
-branch, in both member orders. Not reached on either: a collar cut open by
-a block, and two stacked collars of one radius with a block through the
-upper one, which build and are named.
+The first line was measured refusing on main and building on the branch.
+Every pose tried there in all its member orders is named alike in them.
+Three stacked cylinders and a post are not of that line, and do depend on
+the order, as they do on main
+(`work/topo/a-unions-stacked-coaxial-walls-finish-as-one-face-or-two-by-member-order.md`).
 
 No other shape was found. The pieces of one parent meet along an edge of
 the finished body only where a member had an edge, and a member edge

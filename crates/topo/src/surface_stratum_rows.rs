@@ -31,7 +31,7 @@ use geom_brep::{CurveSelector, EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, Su
 use geom_core::{Band, Interval, Point3, Tol, Vec3};
 
 use crate::cell_region::margin_rows::set_side;
-use crate::cell_region::{CellRegion, Near, NearPiece, Reach, cell_region, lift_boundary};
+use crate::cell_region::{CellRegion, NearPiece, cell_region, lift_boundary};
 use crate::clearance::{
     Within, head_least, head_level, head_on, head_pieces_of, piece_farthest_from_carrier,
     piece_off_plane,
@@ -197,7 +197,7 @@ impl Patch {
             },
             Kind::Cone(a) => Surface::Cone {
                 frame,
-                half_angle: geom::HalfAngle::fixture(f(a)),
+                slope: geom::ConeSlope::fixture_half_angle(f(a)),
             },
             Kind::Cylinder(r) => Surface::Cylinder {
                 frame,
@@ -378,7 +378,12 @@ impl Side {
         let (n, t0, t1) = if t0 < t1 { (n, t0, t1) } else { (-n, -t0, -t1) };
         EdgeCurveSpec {
             description,
-            carrier: Curve3::circle(c.map(f), n.map(f), geom_core::Size::fixture(f(r)), u.map(f)),
+            carrier: geom_brep::StatedCurve::new(Curve3::circle(
+                c.map(f),
+                n.map(f),
+                geom_core::Size::fixture(f(r)),
+                u.map(f),
+            )),
             param_start: f(t0),
             param_end: f(t1),
         }
@@ -679,10 +684,7 @@ fn placed<
         body,
         face,
         (stored, &surface, &lift_boundary(body, face, band())),
-        &Near {
-            piece,
-            reach: Reach::of(within),
-        },
+        (&piece, within),
         uv,
         band(),
     )

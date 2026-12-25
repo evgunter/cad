@@ -67,9 +67,10 @@
 //!   the overlap (`separating`, reaches along directions that
 //!   turn with the operands) parts the pair.
 //! - the glue door (`boolean::glue`) only PRUNES: a face pair whose
-//!   boxes clear is never asked, and whether two faces lie on one
-//!   carrier is decided by the carrier ladder through `Decide`, so a
-//!   bigger box costs exact work there and decides nothing.
+//!   boxes clear is never asked. Whether two faces lie on one carrier is
+//!   decided by the carrier ladder, and whether two that do meet each other
+//!   by `census::one_carrier`, both through `Decide`. So a bigger box costs
+//!   exact work there and decides nothing.
 //! - `separation` GRANTS on non-overlap — `Ok(())` IS the
 //!   disjointness certificate — so a bigger box refuses a placement
 //!   pair that is genuinely separated.
@@ -280,7 +281,7 @@ use crate::entity::{EdgeKey, FaceKey};
 /// against the sweep's accept conditions in `reduce`):
 ///
 /// - an event point classifies ON the face plane / boundary only
-///   within `band.zero()` (`ReduceRead::VertexFaceSide`, `contfp`'s
+///   within `band.zero()` (`VertexFaceRead`, `contfp`'s
 ///   `bool_contact_*` sites) — one `zero` for the point-to-face gap;
 /// - vertices sit on their carriers only up to attachment-time
 ///   certification (`Certificate::max_residual` and `limb_sup` ≤ ε, the same run
@@ -620,7 +621,7 @@ pub(crate) mod tests {
                 pair: SurfacePair::new(plane, cyl),
                 selector: geom_brep::CurveSelector::Witness(witness),
             },
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start,
             param_end,
         };
@@ -811,7 +812,7 @@ pub(crate) mod tests {
                         pair: SurfacePair::new(wall, plane),
                         selector: geom_brep::CurveSelector::Witness(on((u0 + u1) * 0.5, z)),
                     },
-                    carrier,
+                    carrier: geom_brep::StatedCurve::new(carrier),
                     param_start: t0,
                     param_end: t1,
                 },
@@ -1586,7 +1587,7 @@ pub(crate) mod tests {
             },
             Surface::Cone {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                half_angle: geom::HalfAngle::fixture(0.5),
+                slope: geom::ConeSlope::fixture_half_angle(0.5),
             },
             Surface::Torus {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
@@ -1792,7 +1793,7 @@ pub(crate) mod tests {
                     pair: SurfacePair::new(torus, plane),
                     selector: geom_brep::CurveSelector::Witness(on((u0 + u1) * 0.5, v)),
                 },
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: t0,
                 param_end: t1,
             }
@@ -1843,7 +1844,7 @@ pub(crate) mod tests {
             };
             EdgeCurveSpec {
                 description,
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: t0,
                 param_end: t1,
             }
@@ -1938,7 +1939,7 @@ pub(crate) mod tests {
         let (mut body, face) = revolved_wall(&|z| z * alpha.tan(), u0, u1, z0, z1);
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(alpha),
+            slope: geom::ConeSlope::fixture_half_angle(alpha),
         };
         relabel(&mut body, face, cone);
         // The cone arm reads the wall's stored lift.
@@ -2075,7 +2076,7 @@ pub(crate) mod tests {
 
     /// The window of a torus face's outer-loop rectangle, folded with no
     /// reading of its side: `face_box` reaches the same fold
-    /// ([`face_window_steps`], [`periodic_chart_window`]) through
+    /// ([`face_window_steps`], [`window_over`]) through
     /// `bounded_chart_window`.
     fn read_window(
         body: &Body<f64>,
@@ -2083,7 +2084,7 @@ pub(crate) mod tests {
         major: f64,
         minor: f64,
     ) -> Option<(geom::cover::ParamWindow<f64>, geom::cover::ParamWindow<f64>)> {
-        periodic_chart_window(
+        window_over(
             &face_window_steps(body, face),
             ChartChannels::ring(major, minor),
             band_allowance(),
@@ -2129,7 +2130,7 @@ pub(crate) mod tests {
         );
         let steps = face_window_steps(&body, face);
         let ring = ChartChannels::ring(major, minor);
-        let (hu, hv) = periodic_chart_window(&steps, ring, RowAllowance::none())
+        let (hu, hv) = window_over(&steps, ring, RowAllowance::none())
             .and_then(|w| w.rectangle())
             .expect("the wall's hull");
         let (u, v) = read_window(&body, face, major, minor).expect("the wall windows");
@@ -2215,7 +2216,12 @@ pub(crate) mod tests {
                         pair: SurfacePair::new(torus, pk),
                         selector: geom_brep::CurveSelector::Witness(on(u, core::f64::consts::PI)),
                     },
-                    carrier: Curve3::circle(spine, ax, geom_core::Size::fixture(minor), e(u)),
+                    carrier: geom_brep::StatedCurve::new(Curve3::circle(
+                        spine,
+                        ax,
+                        geom_core::Size::fixture(minor),
+                        e(u),
+                    )),
                     param_start: 0.0,
                     param_end: core::f64::consts::TAU,
                 },
@@ -2244,7 +2250,12 @@ pub(crate) mod tests {
                 pair: SurfacePair::new(torus, eq_plane),
                 selector: geom_brep::CurveSelector::Witness(on((u0 + u1) * 0.5, 0.0)),
             },
-            carrier: Curve3::circle(center, axis, geom_core::Size::fixture(major + minor), u_ref),
+            carrier: geom_brep::StatedCurve::new(Curve3::circle(
+                center,
+                axis,
+                geom_core::Size::fixture(major + minor),
+                u_ref,
+            )),
             param_start: u0,
             param_end: u1,
         };
@@ -2312,7 +2323,7 @@ pub(crate) mod tests {
             // them one at a time, on real caches.
             let steps = face_window_steps(&body, face);
             assert!(
-                periodic_chart_window(
+                window_over(
                     &[steps[0].clone()],
                     ChartChannels::ring(major, minor),
                     band_allowance()
@@ -2325,7 +2336,7 @@ pub(crate) mod tests {
                 torus_wall(center, axis, u_ref, major, minor, (0.3, 1.9), (-0.7, 0.8));
             let ok = face_window_steps(&wall, wall_face);
             assert!(
-                periodic_chart_window(
+                window_over(
                     &[ok[0].clone()],
                     ChartChannels::ring(major, minor),
                     band_allowance()
@@ -2334,7 +2345,7 @@ pub(crate) mod tests {
                 "that same wall windows as ONE loop"
             );
             assert!(
-                periodic_chart_window(
+                window_over(
                     &[ok[0].clone(), ok[0].clone()],
                     ChartChannels::ring(major, minor),
                     band_allowance()
@@ -3129,8 +3140,9 @@ pub(crate) mod tests {
 
     /// **An edge's cover holds its end vertices where they stand off its
     /// carrier.** A vertex sits on its edge's carrier only to the edge's
-    /// certification residual, so the edge's region is the carrier's
-    /// cover over its span hulled with its two ends ([`edge_cover_of`]).
+    /// certification residual, so a straight edge's region is the segment
+    /// between its two ends, and a curved one's its carrier's cover over its
+    /// span hulled with them ([`edge_cover_of`]).
     /// Here the ends of a unit segment and of a quarter circle stand
     /// `3e-11` off their carriers, across their plane: the box read off
     /// the edge's cover holds both, where the carrier's cover alone
@@ -3815,7 +3827,13 @@ pub(crate) mod tests {
             let slab = Cover::slab(origin, unit, r, ParamWindow::new(0.0, 0.0)).unwrap();
             // The cone's axis point at `h = r` is `r·cos t` up, read to
             // an ulp of `r`.
-            let cone = Cover::frustum(origin, unit, 1.0, ParamWindow::new(r, r)).unwrap();
+            let cone = Cover::frustum(
+                origin,
+                unit,
+                geom::ConeSlope::fixture(1.0),
+                ParamWindow::new(r, r),
+            )
+            .unwrap();
             let frame = geom::Frame::new(origin, tilted, u_ref);
             let tube = Cover::tube(&frame, r, 0.0).unwrap();
             let patch = Cover::patch(&frame, (r, 0.0), CoverSpan::Whole, CoverSpan::Whole).unwrap();
@@ -4157,7 +4175,7 @@ pub(crate) mod sphere_rect_rows {
                     pair: geom_brep::SurfacePair::new(sphere, plane),
                     selector: geom_brep::CurveSelector::Witness(witness),
                 },
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: t0,
                 param_end: t1,
             }
@@ -4324,7 +4342,7 @@ pub(crate) mod sphere_rect_rows {
                     pair: geom_brep::SurfacePair::new(sphere, plane),
                     selector: geom_brep::CurveSelector::Witness(witness),
                 },
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: t0,
                 param_end: t1,
             }
@@ -4461,7 +4479,7 @@ pub(crate) mod sphere_rect_rows {
                     pair: geom_brep::SurfacePair::new(sphere, plane),
                     selector: geom_brep::CurveSelector::Witness(carrier.mid_point(-half, half)),
                 },
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: -half,
                 param_end: half,
             }
@@ -4671,7 +4689,7 @@ pub(crate) mod sphere_rect_rows {
                         pair: geom_brep::SurfacePair::new(sphere, plane),
                         selector: geom_brep::CurveSelector::Witness(witness),
                     },
-                    carrier,
+                    carrier: geom_brep::StatedCurve::new(carrier),
                     param_start: t0,
                     param_end: t1,
                 }
@@ -5031,7 +5049,7 @@ pub(crate) mod sphere_rect_rows {
         // (`work/pcert/a-km-sphere-zones-pcurve-envelope-escalates-its-radius-term-at-1e-12.md`).
         test_utils::pinned_red::row(
             geom_core::Tol::witness().eps(),
-            &[1e-12],
+            &[test_utils::least_eps()],
             "a_zone_axis_near_a_box_row_keeps_its_radial_share",
             &[
                 geom_brep::EnvelopeRead::Envelope.key(),

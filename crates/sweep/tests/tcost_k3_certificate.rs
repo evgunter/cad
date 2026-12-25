@@ -108,6 +108,7 @@ fn arc_prism(s: f64) -> Body<f64> {
     loft_body::<f64>(
         &[arc_section(s), arc_section(s)],
         &stacked(&[0.0, 1.0], s),
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )
@@ -232,12 +233,24 @@ fn exhausting_lofts(what: &str, unit: f64, got: &Result<Body<f64>, sweep::LoftEr
 /// the box; its cover, the net, does not, and no point of it is past, so
 /// the box refuses it as a limit
 /// (`work/boxes/a-spline-faces-cover-is-its-whole-control-net.md`). Its
-/// size is fixed, so the arm is the same at every ε row. *Breaks if* the
-/// box reads a spline face's net as points of it (then past the box) or
-/// admits a cover past it.
+/// size is fixed, so the arm is the same at every ε row but the least:
+/// there the session-box door reads a carrier's stored extent against the
+/// box itself, and the prism's arcs of radius 900 m, centred 636 m up,
+/// reach 1,536 m, so an arc's certification refuses first, by its centre.
+/// *Breaks if* the box reads a spline face's net as points of it (then
+/// past the box) or admits a cover past it.
 #[test]
 fn the_exhausting_prism_whose_net_alone_is_past_the_box_refuses_as_a_limit() {
     let s = crate::common::FAR_END / EXHAUSTING_REACH * EXHAUSTING;
+    let tol = Tol::witness();
+    if tol.eps() <= test_utils::least_eps() {
+        let got = try_arc_prism_at(s, 0.0).map(|_| ());
+        assert!(
+            format!("{got:?}").contains("PastRoundingReach { past: PastReach { what: Centre"),
+            "the least ε: an arc's centre is refused by its extent: {got:?}"
+        );
+        return;
+    }
     crate::common::refused_as_a_session_box_limit(
         "the exhausting prism, crest at the far end",
         EXHAUSTING_NET_REACH / EXHAUSTING * s,
@@ -269,6 +282,7 @@ fn try_arc_prism_at(s: f64, dx: f64) -> Result<Body<f64>, sweep::LoftError> {
     loft_body::<f64>(
         &[arc_section(s), arc_section(s)],
         &[0.0, 1.0].map(|h| SketchPlane::xy_at(Point3::new(dx * s, 0.0, h * s))),
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )
@@ -634,6 +648,7 @@ fn a_multi_solid_certificate_split_across_rounds_continues_to_the_measurement() 
             )
         });
         let gated_bracket = gated.enclosure();
+        let gated_bracket_volume = gated_bracket.volume.expect("a certified volume");
         let mut continued = None;
         let refine = quad_rounds(|| {
             continued = Some(gated.measure(resolution()));
@@ -672,14 +687,15 @@ fn a_multi_solid_certificate_split_across_rounds_continues_to_the_measurement() 
                     "ROUND SPLIT {label}: only the exhausting pair may stop short: {measured:?}"
                 );
                 let bracket = continued.enclosure.enclosure();
+                let bracket_volume = bracket.volume.expect("a certified volume");
                 // In either order the continuation resumes: the gate
                 // stops each face where the sign settles, so the
                 // continuation runs the exhausting wall on to its
                 // budget.
                 {
                     let (before, after) = (
-                        gated_bracket.volume_hi - gated_bracket.volume_lo,
-                        bracket.volume_hi - bracket.volume_lo,
+                        gated_bracket_volume.hi() - gated_bracket_volume.lo(),
+                        bracket_volume.hi() - bracket_volume.lo(),
                     );
                     assert!(
                         after < before,
@@ -690,24 +706,24 @@ fn a_multi_solid_certificate_split_across_rounds_continues_to_the_measurement() 
                     // Both are sound brackets of the one volume, so
                     // they meet.
                     assert!(
-                        bracket.volume_lo.max(gated_bracket.volume_lo)
-                            <= bracket.volume_hi.min(gated_bracket.volume_hi),
+                        bracket_volume.lo().max(gated_bracket_volume.lo())
+                            <= bracket_volume.hi().min(gated_bracket_volume.hi()),
                         "CONTINUATION BRACKET {label}: [{}, {}] and the certificate's \
                          [{}, {}] are disjoint, so one of them does not hold the volume",
-                        bracket.volume_lo,
-                        bracket.volume_hi,
-                        gated_bracket.volume_lo,
-                        gated_bracket.volume_hi,
+                        bracket_volume.lo(),
+                        bracket_volume.hi(),
+                        gated_bracket_volume.lo(),
+                        gated_bracket_volume.hi(),
                     );
                     // And the narrower one holds the closed form: two
                     // arc prisms, translation leaving each volume alone.
                     let truth = arc_prism_volume(FINE * unit) + arc_prism_volume(EXHAUSTING * unit);
                     assert!(
-                        bracket.volume_lo <= truth && truth <= bracket.volume_hi,
+                        bracket_volume.lo() <= truth && truth <= bracket_volume.hi(),
                         "CONTINUATION BRACKET {label}: the closed-form volume {truth} lies \
                          outside the bracket [{}, {}]",
-                        bracket.volume_lo,
-                        bracket.volume_hi,
+                        bracket_volume.lo(),
+                        bracket_volume.hi(),
                     );
                 }
             }

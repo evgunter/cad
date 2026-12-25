@@ -1015,9 +1015,9 @@ mod recertify_door_tests {
                 pair: SurfacePair::new(s1, s2),
                 selector: geom_brep::CurveSelector::Witness(p0.lerp(p1, 0.5)),
             },
-            carrier: Curve3::Nurbs(Arc::new(
+            carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(Arc::new(
                 NurbsCurve3::new(kv, vec![p0, p1], vec![1.0, 1.0]).unwrap(),
-            )),
+            ))),
             param_start: 0.0,
             param_end: 1.0,
         };
@@ -1171,6 +1171,56 @@ mod placed_rows {
         same_bridge(&source, &placed_keys, &today_keys);
         assert!(!today_log.verdicts.is_empty(), "the move logs its box ask");
         assert_eq!(placed_log, today_log, "and the two logs are one");
+    }
+
+    /// **A graft of many arrivals sweeps tier 1 once, however many it
+    /// takes** ([`crate::Assembling`]): the sweeps from the first arrival
+    /// to the close (`validate::TIER1_DERIVATIONS`) are one more than the
+    /// arrivals' own moves run, at three arrivals as at six, the aggregate
+    /// is what grafting them one door at a time makes, to the bit, and it
+    /// comes back with no scope open. Red for a graft that sweeps as each
+    /// arrival joins, and for a close that sweeps nothing.
+    #[test]
+    fn a_graft_of_many_arrivals_sweeps_tier_1_once() {
+        let sweeps = || crate::validate::TIER1_DERIVATIONS.with(core::cell::Cell::get);
+        let tol = Tol::witness();
+        let (source, _) = placed_source(tol);
+        let finished = crate::finish(crate::Built::of(source), tol).unwrap();
+        for arrivals in [3_u8, 6] {
+            let motions: Vec<_> = (0..arrivals)
+                .map(|i| geom_core::Vec3::new(2.0 * f64::from(i), 0.0, 0.0))
+                .map(|by| geom_core::RigidMotion::translation(by).unwrap())
+                .collect();
+            let before = sweeps();
+            let mut apart = crate::Assembled::<f64>::new();
+            for &motion in &motions {
+                apart.graft_finished(&finished, Some(motion), tol).unwrap();
+            }
+            let one_by_one = sweeps() - before;
+            let before = sweeps();
+            let mut together = crate::Assembling::<f64>::new();
+            for &motion in &motions {
+                together
+                    .graft_finished(&finished, Some(motion), tol)
+                    .unwrap();
+            }
+            let grafting = sweeps() - before;
+            let together = together.close();
+            let closing = sweeps() - before - grafting;
+            // Each door grafted through alone sweeps at its own end, so
+            // what a move runs is what is left of them.
+            let moves = one_by_one - usize::from(arrivals);
+            let scalpel = cfg!(feature = "per-op-postcondition");
+            let each = if scalpel { usize::from(arrivals) } else { 0 };
+            assert_eq!(grafting, moves + each, "{arrivals} arrivals grafted");
+            assert_eq!(closing, 1, "{arrivals} arrivals closed");
+            assert_eq!(
+                deep_snapshot(together.body()),
+                deep_snapshot(apart.body()),
+                "{arrivals} arrivals"
+            );
+            assert_eq!(together.body().open_surgery_scopes(), 0);
+        }
     }
 
     /// **A placed leaf's ask is held off the log at `f64`**, as the

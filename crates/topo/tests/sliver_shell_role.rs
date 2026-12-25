@@ -135,18 +135,20 @@ fn a_near_tangent_wedge_tens_of_bands_thick_reads_outer() {
     }
 }
 
-/// **The in-band twin builds**: at `d = 1e-11` (pose `a3`) the wedge's
-/// `V/A` is less than a band, but it is `2d` thick at its far end, twenty
-/// bands at ε = 1e-12, and a ray aimed at one of its faces reads its
+/// **The in-band twin builds**: at `d = 10ε` of the least ε (pose `a3`;
+/// `1e-11` when it was sized at ε = 1e-12, scaled with the least ε) the
+/// wedge's `V/A` is less than a band, but it is `2d` thick at its far
+/// end, twenty bands, and a ray aimed at one of its faces reads its
 /// role there (D10, Booleans: thinness is judged by pairs). The ∩ builds,
 /// the wedge a solid of its own beside the bulk.
 #[test]
 fn a_near_tangent_wedge_whose_volume_is_in_band_reads_its_role_off_a_ray() {
     let tol = Tol::witness();
-    if stood_down_above(1e-12, tol) {
+    if stood_down_above(test_utils::least_eps(), tol) {
         return;
     }
-    let meet = notch307_meet(3, 1e-11, tol).unwrap_or_else(|e| panic!("the ∩ builds, got {e:?}"));
+    let d = 10.0 * test_utils::least_eps();
+    let meet = notch307_meet(3, d, tol).unwrap_or_else(|e| panic!("the ∩ builds, got {e:?}"));
     let meet = meet.body().expect("the ∩ is not empty");
     assert_eq!(
         shells_per_solid(meet),
@@ -472,8 +474,8 @@ fn a_thin_wall_refuses_on_a_pair_below_k_eps_and_builds_above_it() {
                     .err()
                     .unwrap_or_default();
                 let on_k_eps = |e: &ValidationError| {
-                    matches!(e, ValidationError::CensusEscalated { cause }
-                        if matches!(cause.decided(), Some(topo::CensusRead::EdgesParallel | topo::CensusRead::EdgesLineGap | topo::CensusRead::EdgesOverlap | topo::CensusRead::EdgesGap | topo::CensusRead::EdgesGapStraddle | topo::CensusRead::EdgesSpan | topo::CensusRead::EdgesSpanStraddle | topo::CensusRead::EdgeEdgeOverlapCharged))
+                    matches!(e, ValidationError::CensusEscalated { cause, .. }
+                        if matches!(cause.decided(), Some(topo::CensusRead::EdgesParallel | topo::CensusRead::EdgesLineGap | topo::CensusRead::EdgesOverlap | topo::CensusRead::EdgesGap | topo::CensusRead::EdgesGapStraddle | topo::CensusRead::EdgesSpan | topo::CensusRead::EdgesSpanStraddle))
                             && cause.margin.diagnostic_f64_for_error_text().value()
                                 .is_some_and(|m| (m.abs() - k_eps).abs() < 1e-9 * k_eps))
                 };

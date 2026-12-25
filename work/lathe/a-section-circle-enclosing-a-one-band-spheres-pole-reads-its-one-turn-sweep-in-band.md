@@ -27,6 +27,14 @@ Pcurves { Certify { error: Escalated { check: AzimuthPeriod,
 At ε 1e-9 and 1e-6 it builds, and at 1e-12 δ = 0, 1e-5 and 3e-4 build;
 base builds every δ at every ε.
 
+**Since then the least ε moved.** The admission floor became a distance
+budget at the box's diagonal (PR 9580), and the least ε the suite runs is
+1.37e-12 (`.config/least-eps`); 1e-12 is no longer admitted. Its escalate
+edge is 1.37e-11, and there δ = 1e-5 is read `1.249e-11` short of its one
+turn and refuses as well, on main at that ε too. The row pins δ = 1e-5,
+and `the_section_nearest_a_pole_splits_at_the_poles_joint` pins the same
+refusal and stands down there. The question below is unchanged.
+
 ## Cause, measured
 
 At `δ = 1e-4` the radical circle encloses the first ball's south pole.

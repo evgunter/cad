@@ -83,6 +83,7 @@ fn teapot_cup(tol: Tol) -> Body<f64> {
         1.0 / 128.0,
         &chart,
         tol,
+        geom_core::WorkAllowance::ONE,
     )
     .expect("the cup opens")
     .body

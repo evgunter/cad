@@ -83,6 +83,7 @@ fn prism(doc: ProfileDoc, cx: f64, distance: Formula) -> (ProfileDoc, RecipeNode
         Node::Extrude {
             profile: profile.into(),
             distance,
+            slide: editor_core::straight(),
         },
     )
 }
@@ -105,7 +106,7 @@ fn next(k: VarId) -> Formula {
 }
 
 fn evaluate<T: OwnRecord>(doc: &ProfileDoc, prior: Option<&Evaluation<T>>) -> Evaluation<T> {
-    editor_core::evaluate(
+    editor_core::test_support::evaluate(
         doc,
         prior,
         &CancelToken::new(),
@@ -331,7 +332,7 @@ fn a_member_reading_a_family_whole_is_rebuilt_when_any_member_moves() {
         doc,
         Node::Assemble {
             members: Bodies::Spelled(vec![
-                editor_core::Spell::All(BodyRead::plain(tall)),
+                editor_core::Spell::all(BodyRead::plain(tall)),
                 editor_core::Spell::One(BodyRead::indexed(tall, vec![var(k)])),
             ]),
         },

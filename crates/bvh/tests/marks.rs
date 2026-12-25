@@ -11,7 +11,7 @@ test_utils::gated_to!["crates/bvh/src/", "crates/geom-core/src/k_stats.rs"];
 
 use bvh::Bvh;
 use bvh::test_support::boxed;
-use geom_core::k_stats::{Bracket, MarkItem, QuerySite};
+use geom_core::k_stats::{Bracket, MarkItem, QuerySite, SearchSite};
 
 const NEAR: QuerySite = QuerySite::new("bvh_test_near", "the boxes near the origin");
 const FAR: QuerySite = QuerySite::new("bvh_test_far", "the boxes far from the origin");
@@ -44,4 +44,46 @@ fn a_query_marks_the_candidates_it_hands_on_then_its_end() {
         "each candidate handed on, then each query's end, under its caller's site"
     );
     assert!(log.verdicts.is_empty(), "a query decides nothing");
+}
+
+/// **A search marks that it ran and no candidate**: the record's list of
+/// one is the candidates that stand.
+#[test]
+fn a_search_marks_no_candidate_it_hands_on() {
+    const NEAR: SearchSite = SearchSite::new("bvh_test_search", "the boxes near the origin");
+    let tree = Bvh::build(&[boxed([0.0; 3], [1.0; 3]), boxed([5.0; 3], [6.0; 3])]);
+    let bracket = Bracket::open();
+    assert_eq!(tree.searched(NEAR, &boxed([0.8; 3], [0.9; 3])), [0]);
+    let marks = bracket.finish().marks;
+    let marks: Vec<_> = marks.iter().map(|m| (m.site, m.item)).collect();
+    assert_eq!(marks, [(NEAR.site(), MarkItem::Searched)]);
+}
+
+/// **A tree of groups marks the members it hands on, not the groups**: two
+/// groups of three members each, the first group's box met by a region that
+/// meets one of its members, the second's not met.
+#[test]
+fn a_tree_of_groups_marks_the_members_it_hands_on() {
+    let members: Vec<_> = [0.0, 1.0, 2.0, 10.0, 11.0, 12.0]
+        .map(|x| boxed([x, 0.0, 0.0], [x, 0.0, 0.0]))
+        .to_vec();
+    let tree = Bvh::build(&[
+        boxed([0.0; 3], [2.0, 0.0, 0.0]),
+        boxed([10.0, 0.0, 0.0], [12.0, 0.0, 0.0]),
+    ]);
+    let region = boxed([0.5, -1.0, -1.0], [1.5, 1.0, 1.0]);
+    let bracket = Bracket::open();
+    let handed = tree.overlapping_members(NEAR, &region, |g| {
+        (3 * g..3 * g + 3).filter(|&k| members[k].overlaps(&region))
+    });
+    let marks = bracket.finish().marks;
+    assert_eq!(handed, [1]);
+    let marks: Vec<_> = marks.iter().map(|m| (m.site, m.item)).collect();
+    assert_eq!(
+        marks,
+        [
+            (NEAR.site(), MarkItem::Candidate(1)),
+            (NEAR.site(), MarkItem::End),
+        ]
+    );
 }

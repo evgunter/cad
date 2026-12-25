@@ -28,10 +28,11 @@ use crate::corpus;
 
 use test_utils::fuzz;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     AnalysisPolicy, CancelToken, DEFAULT_QUANTILE_MASS, Dimension, Distribution, DocEdit,
     DocumentId, EvalOptions, FreeVar, MeasureUnavailable, OffsetInterval, ProfileDoc, VarName,
-    analyzed_box, apply, box_mass, evaluate, tail_mass,
+    analyzed_box, apply, box_mass, tail_mass,
 };
 use geom_core::Tol;
 
@@ -466,15 +467,12 @@ fn the_var_env_is_blind_to_annotations_even_after_a_round_trip() {
         .expect("applies")
         .doc
     };
-    assert_eq!(
-        plain.var_env::<f64>().bindings,
-        annotated.var_env::<f64>().bindings
-    );
+    assert_eq!(plain.var_env::<f64>(), annotated.var_env::<f64>());
     let text = editor_core::save(&annotated, Tol::witness()).expect("saves");
     let back = editor_core::load(&text, Tol::witness()).expect("loads");
     assert_eq!(
-        plain.var_env::<f64>().bindings,
-        back.var_env::<f64>().bindings,
+        plain.var_env::<f64>(),
+        back.var_env::<f64>(),
         "the annotation survives the file, the environment never sees it"
     );
 }

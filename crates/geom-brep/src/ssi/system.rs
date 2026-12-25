@@ -96,6 +96,15 @@ pub(crate) trait LocalSystem<const M: usize, const N: usize> {
 pub(crate) trait SectionSystem<const M: usize, const N: usize>:
     LocalSystem<M, N> + TransversalityData<N>
 {
+    /// **The anchor the operands were read about by their door**
+    /// ([`super::pose::Anchor`]): the world's own where the door read
+    /// them in place. A carrier fitted on this system is put on the
+    /// world's grid about it before anything certifies it, so the world
+    /// carrier the door writes back is the one certified.
+    fn grid(&self) -> super::pose::Anchor {
+        super::pose::Anchor::WORLD
+    }
+
     /// The refusal of a branch whose certified tube does not hold the
     /// settled seed `x` it was traced through.
     fn seed_outside_tube(&self, x: [f64; N]) -> SsiError;
@@ -189,6 +198,26 @@ pub(crate) struct ImplicitChartR2<'a> {
     pub partner: &'a Surface<f64>,
     /// The chart side.
     pub wall: &'a NurbsSurface<f64>,
+    /// The pair read about an anchor of their own
+    /// ([`super::pose::Anchor`]): every residual and derivative the march
+    /// reads is read on these; only [`LocalSystem::point`] reads the
+    /// world wall, whose point the march emits.
+    posed: (Surface<f64>, NurbsSurface<f64>),
+    /// The anchor its door read it about ([`SectionSystem::grid`]).
+    pub grid: super::pose::Anchor,
+}
+
+impl<'a> ImplicitChartR2<'a> {
+    /// The trace of `partner` and `wall`, read about their anchor.
+    pub(crate) fn new(partner: &'a Surface<f64>, wall: &'a NurbsSurface<f64>) -> Self {
+        let anchor = super::pose::Anchor::of_net(&[wall], partner.frame().map(|f| f.origin()));
+        Self {
+            partner,
+            wall,
+            posed: (anchor.partner(partner), anchor.wall(wall)),
+            grid: super::pose::Anchor::WORLD,
+        }
+    }
 }
 
 impl ImplicitChartR2<'_> {
@@ -201,23 +230,23 @@ impl ImplicitChartR2<'_> {
 impl LocalSystem<1, 2> for ImplicitChartR2<'_> {
     fn residual(&self, x: &[f64; 2]) -> [f64; 1] {
         [crate::implicit::implicit_residual(
-            self.partner,
-            self.wall.eval(x[0], x[1]),
+            &self.posed.0,
+            self.posed.1.eval(x[0], x[1]),
         )]
     }
 
     fn jacobian(&self, x: &[f64; 2]) -> [[f64; 2]; 1] {
-        let j = self.wall.ders3(x[0], x[1]);
-        let g = crate::implicit::implicit_gradient(self.partner, j.jet.point);
+        let j = self.posed.1.ders3(x[0], x[1]);
+        let g = crate::implicit::implicit_gradient(&self.posed.0, j.jet.point);
         [[g.dot(j.jet.du), g.dot(j.jet.dv)]]
     }
 
     /// `−d²/ds² f(S(x + s·d₁))`: the wall's image of the chart line is
     /// the space path `p + s·S′ + s²/2·S″` to second order.
     fn rhs2(&self, x: &[f64; 2], d1: &[f64; 2]) -> [f64; 1] {
-        let j = self.wall.ders3(x[0], x[1]);
+        let j = self.posed.1.ders3(x[0], x[1]);
         let (v1, v2) = (Self::along(&j, d1), chart_d2(&j, d1[0], d1[1]));
-        [-implicit_path_jet(self.partner, j.jet.point, v1, v2).d2()]
+        [-implicit_path_jet(&self.posed.0, j.jet.point, v1, v2).d2()]
     }
 
     /// `−d³/ds³ f(S(x + s·d₁ + s²/2·d₂))`: the space path's third
@@ -225,12 +254,12 @@ impl LocalSystem<1, 2> for ImplicitChartR2<'_> {
     /// none), which the series along the quadratic path leaves out and
     /// `∇f` reads.
     fn rhs3(&self, x: &[f64; 2], d1: &[f64; 2], d2: &[f64; 2]) -> [f64; 1] {
-        let j = self.wall.ders3(x[0], x[1]);
+        let j = self.posed.1.ders3(x[0], x[1]);
         let v1 = Self::along(&j, d1);
         let v2 = Self::along(&j, d2) + chart_d2(&j, d1[0], d1[1]);
         let v3 = chart_d3(&j, d1[0], d1[1], d2[0], d2[1]);
-        let g = crate::implicit::implicit_gradient(self.partner, j.jet.point);
-        [-(implicit_path_jet(self.partner, j.jet.point, v1, v2).d3() + g.dot(v3))]
+        let g = crate::implicit::implicit_gradient(&self.posed.0, j.jet.point);
+        [-(implicit_path_jet(&self.posed.0, j.jet.point, v1, v2).d3() + g.dot(v3))]
     }
 
     fn point(&self, x: &[f64; 2]) -> Point3<f64> {
@@ -238,12 +267,12 @@ impl LocalSystem<1, 2> for ImplicitChartR2<'_> {
     }
 
     fn coordinate_scale(&self, x: &[f64; 2]) -> [f64; 2] {
-        let j = self.wall.ders3(x[0], x[1]);
+        let j = self.posed.1.ders3(x[0], x[1]);
         [j.jet.du.norm(), j.jet.dv.norm()]
     }
 
     fn tangent_speed(&self, x: &[f64; 2], d: &[f64; 2]) -> f64 {
-        let j = self.wall.ders3(x[0], x[1]);
+        let j = self.posed.1.ders3(x[0], x[1]);
         Self::along(&j, d).norm()
     }
 
@@ -254,7 +283,7 @@ impl LocalSystem<1, 2> for ImplicitChartR2<'_> {
         d2: &[f64; 2],
         d3: &[f64; 2],
     ) -> [Vec3<f64>; 3] {
-        let j = self.wall.ders3(x[0], x[1]);
+        let j = self.posed.1.ders3(x[0], x[1]);
         [
             Self::along(&j, d1),
             Self::along(&j, d2) + chart_d2(&j, d1[0], d1[1]),
@@ -267,15 +296,19 @@ impl SectionSystem<1, 2> for ImplicitChartR2<'_> {
     fn seed_outside_tube(&self, x: [f64; 2]) -> SsiError {
         SsiError::SeedOutsideChartTube { state: x }
     }
+
+    fn grid(&self) -> super::pose::Anchor {
+        self.grid
+    }
 }
 
 impl TransversalityData<2> for ImplicitChartR2<'_> {
     fn normals(&self, x: &[f64; 2]) -> super::march::NormalPair {
-        implicit_chart_normals(self.partner, &self.wall.ders3(x[0], x[1]).jet)
+        implicit_chart_normals(&self.posed.0, &self.posed.1.ders3(x[0], x[1]).jet)
     }
 
     fn max_curvature(&self, x: &[f64; 2]) -> f64 {
-        implicit_chart_curvature(self.partner, &self.wall.ders3(x[0], x[1]).jet)
+        implicit_chart_curvature(&self.posed.0, &self.posed.1.ders3(x[0], x[1]).jet)
     }
 }
 
@@ -313,6 +346,7 @@ pub(crate) fn implicit_chart_curvature<T: Real>(
 /// chart is adding an arm, per C12.1's per-arm retirement rule; there is
 /// deliberately no `Surface`-wide constructor that would silently admit
 /// a chart whose third-order data nobody has written.
+#[derive(Clone, Copy)]
 pub(crate) enum Chart<'a> {
     /// A NURBS surface on its own knot domain.
     Nurbs(&'a NurbsSurface<f64>),
@@ -323,13 +357,6 @@ impl Chart<'_> {
     pub(crate) fn eval(&self, u: f64, v: f64) -> Point3<f64> {
         match self {
             Self::Nurbs(n) => n.eval(u, v),
-        }
-    }
-
-    /// The third-order jet at `(u, v)` — all partials with `k + l ≤ 3`.
-    pub(crate) fn jet3(&self, u: f64, v: f64) -> SurfaceJet3<f64> {
-        match self {
-            Self::Nurbs(n) => n.ders3(u, v),
         }
     }
 }
@@ -358,23 +385,54 @@ fn chart_d3(j: &SurfaceJet3<f64>, a: f64, b: f64, p: f64, q: f64) -> Vec3<f64> {
 /// state is `(u₁, v₁, u₂, v₂)` and the system is `G₁ − G₂ = 0`.
 pub(crate) struct ParametricPairR4<'a> {
     /// The first chart — the **carrier-primary** one: `point()` reads
-    /// the 3-D curve off this chart, and `(u₁, v₁)` is its pcurve.
+    /// the 3-D curve off this chart, and `(u₁, v₁)` is its pcurve; the
+    /// second's pcurve is `(u₂, v₂)`.
     pub a: Chart<'a>,
-    /// The second chart; `(u₂, v₂)` is its pcurve.
-    pub b: Chart<'a>,
+    /// The two charts read about one anchor of their own
+    /// ([`super::pose::Anchor`]): every residual and derivative the march
+    /// reads is read on these; only [`LocalSystem::point`] reads chart
+    /// `a` in the world, whose point the march emits.
+    posed: [NurbsSurface<f64>; 2],
+    /// The anchor its door read the pair about, whose world grid each
+    /// fitted carrier is put on ([`SectionSystem::grid`]); the world's
+    /// own for a pair its door read as it stands.
+    pub grid: super::pose::Anchor,
+}
+
+impl<'a> ParametricPairR4<'a> {
+    /// The trace of `a` and `b`, read about their anchor.
+    pub(crate) fn new(a: Chart<'a>, b: Chart<'a>) -> Self {
+        let (Chart::Nurbs(na), Chart::Nurbs(nb)) = (a, b);
+        let anchor = super::pose::Anchor::of_net(&[na, nb], None);
+        Self {
+            a,
+            posed: [anchor.wall(na), anchor.wall(nb)],
+            grid: super::pose::Anchor::WORLD,
+        }
+    }
+
+    /// Chart `a`'s jet, read about the anchor.
+    fn ja(&self, u: f64, v: f64) -> SurfaceJet3<f64> {
+        self.posed[0].ders3(u, v)
+    }
+
+    /// Chart `b`'s jet, read about the anchor.
+    fn jb(&self, u: f64, v: f64) -> SurfaceJet3<f64> {
+        self.posed[1].ders3(u, v)
+    }
 }
 
 impl LocalSystem<3, 4> for ParametricPairR4<'_> {
     fn residual(&self, x: &[f64; 4]) -> [f64; 3] {
-        let pa = self.a.eval(x[0], x[1]);
-        let pb = self.b.eval(x[2], x[3]);
+        let pa = self.posed[0].eval(x[0], x[1]);
+        let pb = self.posed[1].eval(x[2], x[3]);
         let d = pa - pb;
         d.to_array()
     }
 
     fn jacobian(&self, x: &[f64; 4]) -> [[f64; 4]; 3] {
-        let ja = self.a.jet3(x[0], x[1]);
-        let jb = self.b.jet3(x[2], x[3]);
+        let ja = self.ja(x[0], x[1]);
+        let jb = self.jb(x[2], x[3]);
         let (au, av) = (ja.jet.du, ja.jet.dv);
         let (bu, bv) = (jb.jet.du, jb.jet.dv);
         [
@@ -385,15 +443,15 @@ impl LocalSystem<3, 4> for ParametricPairR4<'_> {
     }
 
     fn rhs2(&self, x: &[f64; 4], d1: &[f64; 4]) -> [f64; 3] {
-        let ja = self.a.jet3(x[0], x[1]);
-        let jb = self.b.jet3(x[2], x[3]);
+        let ja = self.ja(x[0], x[1]);
+        let jb = self.jb(x[2], x[3]);
         let s = chart_d2(&ja, d1[0], d1[1]) - chart_d2(&jb, d1[2], d1[3]);
         (-s).to_array()
     }
 
     fn rhs3(&self, x: &[f64; 4], d1: &[f64; 4], d2: &[f64; 4]) -> [f64; 3] {
-        let ja = self.a.jet3(x[0], x[1]);
-        let jb = self.b.jet3(x[2], x[3]);
+        let ja = self.ja(x[0], x[1]);
+        let jb = self.jb(x[2], x[3]);
         let s =
             chart_d3(&ja, d1[0], d1[1], d2[0], d2[1]) - chart_d3(&jb, d1[2], d1[3], d2[2], d2[3]);
         (-s).to_array()
@@ -410,8 +468,8 @@ impl LocalSystem<3, 4> for ParametricPairR4<'_> {
         // speed yields a zero scale, which makes the margin that uses
         // it collapse and the predicate refuse — the honest behavior at
         // a chart singularity.
-        let ja = self.a.jet3(x[0], x[1]);
-        let jb = self.b.jet3(x[2], x[3]);
+        let ja = self.ja(x[0], x[1]);
+        let jb = self.jb(x[2], x[3]);
         [
             ja.jet.du.norm(),
             ja.jet.dv.norm(),
@@ -423,7 +481,7 @@ impl LocalSystem<3, 4> for ParametricPairR4<'_> {
     fn tangent_speed(&self, x: &[f64; 4], d: &[f64; 4]) -> f64 {
         // Carrier-primary: the 3-D curve is chart A's image, so its
         // velocity is the one that converts state steps to meters.
-        let ja = self.a.jet3(x[0], x[1]);
+        let ja = self.ja(x[0], x[1]);
         (ja.jet.du * d[0] + ja.jet.dv * d[1]).norm()
     }
 
@@ -436,7 +494,7 @@ impl LocalSystem<3, 4> for ParametricPairR4<'_> {
     ) -> [Vec3<f64>; 3] {
         // Carrier-primary, as `tangent_speed`: only chart A's coordinates
         // move the 3-D point, so chart B's bending never reaches it.
-        let ja = self.a.jet3(x[0], x[1]);
+        let ja = self.ja(x[0], x[1]);
         let along = |d: &[f64; 4]| ja.jet.du * d[0] + ja.jet.dv * d[1];
         [
             along(d1),
@@ -468,17 +526,21 @@ impl SectionSystem<3, 4> for ParametricPairR4<'_> {
     fn seed_outside_tube(&self, x: [f64; 4]) -> SsiError {
         SsiError::SeedOutsideTube { state: x }
     }
+
+    fn grid(&self) -> super::pose::Anchor {
+        self.grid
+    }
 }
 
 impl TransversalityData<4> for ParametricPairR4<'_> {
     fn normals(&self, x: &[f64; 4]) -> super::march::NormalPair {
-        let ja = self.a.jet3(x[0], x[1]);
-        let jb = self.b.jet3(x[2], x[3]);
+        let ja = self.ja(x[0], x[1]);
+        let jb = self.jb(x[2], x[3]);
         (ja.jet.du.cross(ja.jet.dv), jb.jet.du.cross(jb.jet.dv))
     }
 
     fn max_curvature(&self, x: &[f64; 4]) -> f64 {
-        let [a, b] = [self.a.jet3(x[0], x[1]), self.b.jet3(x[2], x[3])]
+        let [a, b] = [self.ja(x[0], x[1]), self.jb(x[2], x[3])]
             .map(|j| crate::shape_operator::max_principal_curvature(&j.jet));
         Real::max(a, b)
     }
@@ -589,7 +651,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(alpha),
+            slope: geom::ConeSlope::fixture_half_angle(alpha),
         };
         let plane = Surface::Plane {
             frame: geom::Frame::new(
@@ -635,33 +697,19 @@ mod tests {
         let healthy = bilinear();
         let poisoned = bilinear_weighted(f64::from_bits(1));
         let x = [0.5, 0.5, 0.5, 0.5];
-        let both = ParametricPairR4 {
-            a: Chart::Nurbs(&healthy),
-            b: Chart::Nurbs(&healthy),
-        };
+        let both = ParametricPairR4::new(Chart::Nurbs(&healthy), Chart::Nurbs(&healthy));
         let kappa = both.max_curvature(&x);
         assert!(
             (kappa - 0.4).abs() <= 1e-12,
             "the healthy chart's curvature: {kappa:e}"
         );
         assert!(
-            Chart::Nurbs(&poisoned)
-                .jet3(0.5, 0.5)
-                .jet
-                .duu
-                .norm()
-                .is_nan(),
+            poisoned.ders3(0.5, 0.5).jet.duu.norm().is_nan(),
             "FIXTURE: an underflowing weight poisons the second derivative"
         );
         for sys in [
-            ParametricPairR4 {
-                a: Chart::Nurbs(&poisoned),
-                b: Chart::Nurbs(&healthy),
-            },
-            ParametricPairR4 {
-                a: Chart::Nurbs(&healthy),
-                b: Chart::Nurbs(&poisoned),
-            },
+            ParametricPairR4::new(Chart::Nurbs(&poisoned), Chart::Nurbs(&healthy)),
+            ParametricPairR4::new(Chart::Nurbs(&healthy), Chart::Nurbs(&poisoned)),
         ] {
             let kappa = sys.max_curvature(&x);
             assert!(
@@ -722,29 +770,20 @@ mod tests {
         for u in at {
             for v in at {
                 let x = [u, v, u, v];
-                let jet = Chart::Nurbs(&flat).jet3(u, v).jet;
+                let jet = flat.ders3(u, v).jet;
                 assert!(
                     parameter_line_radius(&jet) < 1e3,
                     "FIXTURE: the flat wall's parameter lines bend at ({u}, {v})"
                 );
-                let kappa = ParametricPairR4 {
-                    a: Chart::Nurbs(&flat),
-                    b: Chart::Nurbs(&flat),
-                }
-                .max_curvature(&x);
+                let kappa = ParametricPairR4::new(Chart::Nurbs(&flat), Chart::Nurbs(&flat))
+                    .max_curvature(&x);
                 assert_eq!(kappa, 0.0, "the flat wall at ({u}, {v}): {kappa:e}");
                 for (k, cylinder) in cylinders.iter().enumerate() {
-                    let jet = Chart::Nurbs(cylinder).jet3(u, v).jet;
+                    let jet = cylinder.ders3(u, v).jet;
                     chart_reads_r[k] &= (parameter_line_radius(&jet) - r).abs() <= 1e-2 * r;
                     for sys in [
-                        ParametricPairR4 {
-                            a: Chart::Nurbs(cylinder),
-                            b: Chart::Nurbs(&flat),
-                        },
-                        ParametricPairR4 {
-                            a: Chart::Nurbs(&flat),
-                            b: Chart::Nurbs(cylinder),
-                        },
+                        ParametricPairR4::new(Chart::Nurbs(cylinder), Chart::Nurbs(&flat)),
+                        ParametricPairR4::new(Chart::Nurbs(&flat), Chart::Nurbs(cylinder)),
                     ] {
                         let kappa = sys.max_curvature(&x);
                         assert!(
@@ -791,10 +830,7 @@ mod tests {
             let plane = Surface::Plane {
                 frame: geom::Frame::new(p(0.0, 0.0, 0.0), du.cross(Vec3::new(0.0, 0.0, 1.0)), du),
             };
-            let sys = ImplicitChartR2 {
-                partner: &plane,
-                wall,
-            };
+            let sys = ImplicitChartR2::new(&plane, wall);
             match decide_transversality(&sys, &[0.0, 0.5], 0.0, 1.0, band) {
                 Err(SsiError::TransversalityBand {
                     lever: got, arm: a, ..
@@ -847,10 +883,7 @@ mod tests {
     #[test]
     fn r4_jacobian_columns_are_the_two_charts_partials() {
         let (n, m) = (bilinear(), bilinear_weighted(1.7));
-        let sys = ParametricPairR4 {
-            a: Chart::Nurbs(&n),
-            b: Chart::Nurbs(&m),
-        };
+        let sys = ParametricPairR4::new(Chart::Nurbs(&n), Chart::Nurbs(&m));
         let x = [0.3, 0.4, 0.5, 0.5];
         let j = sys.jacobian(&x);
         let na = n.ders(0.3, 0.4);
@@ -864,10 +897,7 @@ mod tests {
     #[test]
     fn r4_taylor_rhs_reproduces_the_composite_derivatives() {
         let (n, m) = (bilinear(), bilinear_weighted(1.7));
-        let sys = ParametricPairR4 {
-            a: Chart::Nurbs(&m),
-            b: Chart::Nurbs(&n),
-        };
+        let sys = ParametricPairR4::new(Chart::Nurbs(&m), Chart::Nurbs(&n));
         let x = [0.3, 0.4, 0.45, 0.55];
         let d1 = [0.2, -0.3, 0.15, 0.25];
         let d2 = [0.05, 0.1, -0.08, 0.02];
@@ -949,10 +979,7 @@ mod tests {
         let d2 = [0.12, 0.2];
         let h = 1.0e-3;
         for partner in &partners {
-            let sys = ImplicitChartR2 {
-                partner,
-                wall: &wall,
-            };
+            let sys = ImplicitChartR2::new(partner, &wall);
             let f_at = |t: f64, d2: [f64; 2]| {
                 let q = [
                     x[0] + t * d1[0] + 0.5 * t * t * d2[0],
@@ -995,6 +1022,101 @@ mod tests {
                 chain.abs() > 1e-2,
                 "FIXTURE: the wall's chain term is live: {chain:e}"
             );
+        }
+    }
+
+    /// A bicubic wall: a gently bent square of side `side` placed at `at`.
+    fn placed_wall(at: Point3<f64>, side: f64) -> NurbsSurface<f64> {
+        let k = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+        let mut control = Vec::new();
+        for i in 0..4 {
+            for j in 0..4 {
+                let (x, y) = (f64::from(i) / 3.0, f64::from(j) / 3.0);
+                let z = 0.1 * (x - 0.5) * (y - 0.3);
+                control.push(at + Vec3::new(x * side, y * side, z * side));
+            }
+        }
+        NurbsSurface::new(k.clone(), k, control, vec![1.0; 16]).unwrap()
+    }
+
+    /// Whether the `f64` value `v` stands within `floor` of both ends of
+    /// the certified enclosure `e`.
+    fn fits(v: f64, e: geom_core::Interval, floor: f64) -> bool {
+        use geom_core::test_support::RawEnds;
+        e.is_certified() && (v - e.lo()).abs() <= floor && (v - e.hi()).abs() <= floor
+    }
+
+    /// **The march's residual chains fit the admission floor**
+    /// ([`geom_core::tolerance::ADMISSION_FLOOR`], read per family). The 1×2 lane's residual, a plane's
+    /// height of the wall's point, and the ℝ⁴ lane's, the difference of
+    /// two walls' points, each read at `f64` as the march reads it and at
+    /// `Interval` by the same generic formula on the world operands, with
+    /// the inputs a diagonal of the session box apart (the plane's origin,
+    /// or the second wall, at one corner, the wall at the other), where no
+    /// anchor re-poses them, and with both near one far corner, where the
+    /// anchor does. Every `f64` value stands within the floor of both ends
+    /// of its enclosure.
+    #[test]
+    fn the_marchs_residual_chains_fit_the_admission_floor() {
+        use geom_core::Interval;
+        use geom_core::interval::certification::Certification;
+        let floor = geom_core::tolerance::ADMISSION_FLOOR;
+        let b = geom_core::tolerance::SESSION_BOX_EXTENT;
+        let lift = |w: &NurbsSurface<f64>| w.fixture_at(Interval::point);
+        let states = [[0.13, 0.71], [0.5, 0.5], [0.97, 0.02], [0.33, 0.66]];
+        let n = Vec3::new(1.0, 2.0, 2.0) / 3.0;
+        let u = Vec3::new(2.0, -1.0, 0.0) / 5.0_f64.sqrt();
+        for (far, near) in [
+            (
+                Point3::new(b - 1.0, b - 1.0, b - 1.0),
+                Point3::new(-b, -b, -b),
+            ),
+            (
+                Point3::new(900.0, 700.0, 520.0),
+                Point3::new(900.5, 700.25, 520.75),
+            ),
+        ] {
+            let wall = placed_wall(far, 1.0);
+            let plane = Surface::Plane {
+                frame: geom::Frame::new(near, n, u),
+            };
+            let sys = ImplicitChartR2::new(&plane, &wall);
+            let stored = plane.frame().expect("a plane has a frame");
+            let (wi, oi, ni) = (
+                lift(&wall),
+                stored.origin().map(Interval::point),
+                stored.axis().map(Interval::point),
+            );
+            for x in states {
+                let v = sys.residual(&x)[0];
+                let e = geom::plane_offset(
+                    oi,
+                    ni,
+                    wi.eval(Interval::point(x[0]), Interval::point(x[1])),
+                );
+                assert!(
+                    fits(v, e, floor),
+                    "1×2 at {far:?}, {x:?}: {v:e} against {e:?}, floor {floor:e}"
+                );
+            }
+            let other = placed_wall(near, 1.3);
+            let pair = ParametricPairR4::new(Chart::Nurbs(&wall), Chart::Nurbs(&other));
+            let oi = lift(&other);
+            for (a, c) in states.iter().zip(states.iter().rev()) {
+                let x = [a[0], a[1], c[0], c[1]];
+                let v = pair.residual(&x);
+                let pa = wi.eval(Interval::point(x[0]), Interval::point(x[1]));
+                let pb = oi.eval(Interval::point(x[2]), Interval::point(x[3]));
+                let e = (pa - pb).to_array();
+                for k in 0..3 {
+                    assert!(
+                        fits(v[k], e[k], floor),
+                        "ℝ⁴ at {far:?}, {x:?}, axis {k}: {:e} against {:?}",
+                        v[k],
+                        e[k]
+                    );
+                }
+            }
         }
     }
 }

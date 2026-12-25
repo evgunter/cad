@@ -24,7 +24,7 @@
 //! 1. **The exactness table** (`EXACTNESS` / `NO-B-SPLINE` /
 //!    `NO-POLY-LOOP` / `APEX` / `FRAME`) — every `Surface`/`Curve3`
 //!    variant that a body at rest carries emits its native entity, with
-//!    the kernel's stored fields reproduced bit-exactly, and a body
+//!    the kernel's stored fields reproduced exactly, and a body
 //!    emits `B_SPLINE_*` records exactly when its KERNEL geometry is
 //!    NURBS (since M6-3 `loft_prism` genuinely is; every analytic kind
 //!    still refuses the rational-quadratic road, never approximated).
@@ -164,7 +164,8 @@ fn top_args(args: &str) -> Vec<String> {
 
 /// Parses a Part 21 real back to f64 — the round-trip the float
 /// printer promises (`real.rs`): the token parses to the IDENTICAL
-/// bits, so every comparison below can be `==` and not a tolerance.
+/// bits, or to `0.0` for a `-0.0`, so every comparison below can be `==`
+/// and not a tolerance.
 fn real(token: &str) -> f64 {
     token.parse().expect("Part 21 real")
 }
@@ -559,7 +560,7 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
                     assert_eq!(x, u_ref.to_array(), "FRAME: {name} cylinder u_ref");
                     assert_eq!(real(&a[2]), radius.get(), "FRAME: {name} cylinder radius");
                 }
-                Surface::Cone { frame, half_angle } => {
+                Surface::Cone { frame, slope } => {
                     let (apex, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                     assert_eq!(kw, "CONICAL_SURFACE", "FRAME: {name}");
                     let (l, z, x) = place(&recs);
@@ -569,7 +570,7 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
                     assert_eq!(real(&a[2]), 0.0, "FRAME: {name} cone radius at the apex");
                     assert_eq!(
                         real(&a[3]),
-                        half_angle.get(),
+                        slope.half_angle(),
                         "FRAME: {name} cone semi-angle"
                     );
                 }

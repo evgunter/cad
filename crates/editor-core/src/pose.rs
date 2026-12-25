@@ -23,17 +23,24 @@ use geom_core::{Decide, Real};
 use crate::mate::{PoseSymmetry, Subgroup};
 
 geom_core::decisions! {
-    /// **What a selector decides of a pose** (SELECT-DESIGN §1).
+    /// **What a selector decides** (SELECT-DESIGN §1).
     pub enum SelectionRead {
         /// Which side of the stated distance from the pose the point
         /// lies ([`pose_distance_sign`]). Its comparand is a genuine
         /// length (the distance minus the stated value), so it goes
         /// through the plain [`Margin::of`] door.
         PlaneDistance,
+        /// Whether a face leans one way against a pull direction: how
+        /// far it runs sideways leaning that way
+        /// ([`topo::query::face_lean`]), a length.
+        FaceLean,
+        /// The two bounds of [`Self::FaceLean`]'s length deciding apart.
+        FaceLeanStraddle,
     }
 }
 
-/// **An evaluated pose**, one arm per pose kind (D10's five).
+/// **An evaluated pose**, one arm per pose kind (D10
+/// `[variables.poses]`).
 #[derive(Debug, Clone)]
 pub enum PoseValue<T: Real> {
     /// A point.
@@ -60,6 +67,18 @@ pub enum PoseValue<T: Real> {
         /// along `normal` (Length).
         offset: T,
     },
+    /// A pivot: an axis with a point on it, known up to spin about the
+    /// axis.
+    Pivot {
+        /// The point.
+        point: Point3<T>,
+        /// The axis's direction.
+        dir: UnitVec3<T>,
+    },
+    /// A flag: a plane, a line in it and the side of the line its face
+    /// lies on, known up to slide along the line, so it holds its line's
+    /// foot ([`FlagLine`]), and no reader sees a slide along it.
+    Flag(FlagLine<T>),
     /// **A frame**: origin plus a right-handed orthonormal pair of
     /// in-plane directions, so the surface and the spin about its
     /// normal are pinned. The payload is the frame witness: `u` and `v`
@@ -127,17 +146,94 @@ impl<T: Real> AxisLine<T> {
     }
 }
 
-impl<T: Real> PoseValue<T> {
-    /// **A direction, an axis or a plane with its sense reversed**: the
-    /// direction negated, the axis's line reversed, the plane's normal
-    /// and offset negated — the one spelling a `Flip` of such a pose and
-    /// a mate's `Opposed` sense ([`crate::mate::MateSense::mated`]) read.
-    /// A point, which has no sense, and a frame, whose flip is a
-    /// half-turn of its own, come back as they are, in `Err`.
+/// **A flag's plane, line and side**, held as a frame whose origin is
+/// the line's foot, the line's point nearest its space's origin: `u`
+/// runs along the line, `v` lies in the plane across it, towards the
+/// face, and `w` is the plane's normal. So the line runs with the face
+/// on its left, seen from the normal's side, as a face's boundary does.
+/// The field is private, so every foot is the one [`Self::through`]
+/// projects.
+#[derive(Debug, Clone, Copy)]
+pub struct FlagLine<T: Real> {
+    at: RigidMotion<T>,
+}
+
+impl<T: Real> FlagLine<T> {
+    /// **The flag `at` gives**: its line through `at`'s origin along
+    /// `u`, its side `v`, its normal `w`.
     ///
     /// # Errors
     ///
-    /// The pose itself, where it is a point or a frame.
+    /// [`geom_core::RigidMotionError::NonFinite`] where the line's foot
+    /// is not finite.
+    pub fn through(at: RigidMotion<T>) -> Result<Self, geom_core::RigidMotionError> {
+        let line = AxisLine::through(at.origin(), at.u());
+        Ok(Self {
+            at: at.standing_at(line.foot())?,
+        })
+    }
+
+    /// The flag as a frame standing on its line's foot.
+    #[must_use]
+    pub fn frame(&self) -> RigidMotion<T> {
+        self.at
+    }
+
+    /// Its line, running with the face on its left.
+    #[must_use]
+    pub fn line(&self) -> AxisLine<T> {
+        AxisLine {
+            foot: self.at.origin(),
+            dir: self.at.u(),
+        }
+    }
+
+    /// **The direction its line runs in with every flip along its
+    /// definition undone**, `against` where they reverse it
+    /// ([`crate::mate::flipped`]): what a slide along it is measured in.
+    pub(crate) fn own_line(&self, against: bool) -> UnitVec3<T> {
+        let dir = self.line().dir();
+        if against { -dir } else { dir }
+    }
+
+    /// Its plane's normal.
+    #[must_use]
+    pub fn normal(&self) -> UnitVec3<T> {
+        self.at.w()
+    }
+
+    /// The direction across its line, in its plane, that its face lies
+    /// on.
+    #[must_use]
+    pub fn side(&self) -> UnitVec3<T> {
+        self.at.v()
+    }
+
+    /// **The flag turned over, its side kept** (D10
+    /// `[placement.mates]`): the half-turn about the line in its plane
+    /// perpendicular to its own.
+    #[must_use]
+    pub fn flipped(self) -> Self {
+        let at = self
+            .at
+            .with_signed_axes((0, true), (1, false))
+            .unwrap_or_else(|| unreachable!("a frame's x and y are two axes"));
+        Self { at }
+    }
+}
+
+impl<T: Real> PoseValue<T> {
+    /// **A direction, an axis, a pivot or a plane with its sense
+    /// reversed**: the direction negated, the axis's line reversed, a
+    /// pivot's axis reversed about its point, the plane's normal and
+    /// offset negated — the one spelling a `Flip` of such a pose and
+    /// a mate's `Opposed` sense ([`crate::mate::MateSense::mated`]) read.
+    /// A point, which has no sense, and a flag or a frame, whose flip is
+    /// a half-turn of its own, come back as they are, in `Err`.
+    ///
+    /// # Errors
+    ///
+    /// The pose itself, where it is a point, a flag or a frame.
     pub fn sense_reversed(self) -> Result<Self, Self> {
         match self {
             Self::Direction { dir } => Ok(Self::Direction { dir: -dir }),
@@ -146,7 +242,8 @@ impl<T: Real> PoseValue<T> {
                 normal: -normal,
                 offset: -offset,
             }),
-            other @ (Self::Point { .. } | Self::Frame(_)) => Err(other),
+            Self::Pivot { point, dir } => Ok(Self::Pivot { point, dir: -dir }),
+            other @ (Self::Point { .. } | Self::Flag(_) | Self::Frame(_)) => Err(other),
         }
     }
 
@@ -173,7 +270,11 @@ impl<T: Real> PoseValue<T> {
         match self {
             Self::Direction { dir } => Some(*dir),
             Self::Axis(line) => Some(line.dir),
-            Self::Point { .. } | Self::Plane { .. } | Self::Frame(_) => None,
+            Self::Point { .. }
+            | Self::Plane { .. }
+            | Self::Pivot { .. }
+            | Self::Flag(_)
+            | Self::Frame(_) => None,
         }
     }
 
@@ -191,6 +292,8 @@ impl<T: Real> PoseValue<T> {
             Self::Direction { .. } => crate::VarKind::Direction,
             Self::Axis(_) => crate::VarKind::Axis,
             Self::Plane { .. } => crate::VarKind::Plane,
+            Self::Pivot { .. } => crate::VarKind::Pivot,
+            Self::Flag(_) => crate::VarKind::Flag,
             Self::Frame(_) => crate::VarKind::Frame,
         }
     }
@@ -199,6 +302,7 @@ impl<T: Real> PoseValue<T> {
 /// A pose is known up to its kind's subgroup: a point up to rotation
 /// about it, a direction up to translation and spin about it, an axis
 /// up to slide and spin along it, a plane up to in-plane motion, a
+/// pivot up to spin about its axis, a flag up to slide along its line, a
 /// frame up to nothing.
 impl<T: Real> PoseSymmetry<T> for PoseValue<T> {
     fn symmetry(&self) -> Subgroup<T> {
@@ -210,15 +314,23 @@ impl<T: Real> PoseSymmetry<T> for PoseValue<T> {
                 direction: line.dir,
             },
             Self::Plane { normal, .. } => Subgroup::Planar { normal },
+            Self::Pivot { point, dir } => Subgroup::Revolute {
+                point,
+                direction: dir,
+            },
+            Self::Flag(flag) => Subgroup::Prismatic {
+                direction: flag.line().dir(),
+            },
             Self::Frame(_) => Subgroup::Trivial,
         }
     }
 }
 
-/// The distance of `p` from a pose: SIGNED along a plane's or a
-/// frame's normal (unit by construction, so the dot product is already
-/// a length), UNSIGNED to an axis or a point. A frame answers as the
-/// plane it lies in. `None` for a direction, which has no position.
+/// The distance of `p` from a pose: SIGNED along a plane's, a flag's or
+/// a frame's normal (unit by construction, so the dot product is already
+/// a length), UNSIGNED to an axis or a point. A flag and a frame answer
+/// as the plane they lie in, a pivot as its point. `None` for a
+/// direction, which has no position.
 ///
 /// Arithmetic only: deciding what the distance means is
 /// [`pose_distance_sign`]'s.
@@ -228,6 +340,8 @@ pub fn pose_distance<T: Real>(pose: &PoseValue<T>, p: Point3<T>) -> Option<T> {
         PoseValue::Plane { normal, offset } => (p - Point3::origin()).dot(normal.get()) - *offset,
         PoseValue::Axis(line) => line.line().distance(p),
         PoseValue::Point { position } => (p - *position).norm(),
+        PoseValue::Pivot { point, .. } => (p - *point).norm(),
+        PoseValue::Flag(flag) => (p - flag.line().foot()).dot(flag.normal().get()),
         PoseValue::Frame(f) => (p - f.origin()).dot(f.w().get()),
         PoseValue::Direction { .. } => return None,
     })
@@ -297,10 +411,53 @@ pub enum PoseDef<R = crate::VarId, S = crate::VarId> {
         /// The face, edge or vertex.
         of: R,
     },
+    /// **A flag read off a face and one of its edges**: the face's plane
+    /// with its outward normal, the edge's line, and the side of it the
+    /// face lies on, read off which way the edge bounds the face. Refuses
+    /// typed: a face on a curved carrier, an edge on one, an edge that
+    /// does not bound the face, and an edge the face lies on both sides
+    /// of.
+    Flag {
+        /// The face, a `Face` read of a planar face.
+        face: R,
+        /// The edge, an `Edge` read of a straight edge of that face.
+        edge: R,
+    },
+    /// **A pose cut by a plane**: a plane cut by a plane is a flag, the
+    /// first plane whole, the line the two meet in, and the side of it
+    /// that lies behind the cutting plane, where the material of a face
+    /// read as that plane is. So a cut by a plane flipped keeps the other
+    /// side, and a cut of a plane flipped is the flag flipped
+    /// ([`Self::sensed_through`]). The two need share no edge. Parallel planes refuse typed at
+    /// evaluation.
+    Cut {
+        /// The plane cut, a `Plane` read.
+        pose: RoleRead<R>,
+        /// The plane it is cut by, a `Plane` read, whose sense says the
+        /// side.
+        by: RoleRead<R>,
+    },
+    /// **A pivot read off geometry**: a circular edge's axis and centre,
+    /// a cone's axis and apex, a torus's axis and centre. Any other
+    /// carrier refuses typed.
+    Pivot {
+        /// The face or edge.
+        of: R,
+    },
+    /// **A pivot read off a face and one of its vertices**: the axis
+    /// through the vertex along the face's outward normal. Refuses
+    /// typed: a face on a curved carrier, and a vertex that does not
+    /// bound the face.
+    PivotAt {
+        /// The face, a `Face` read of a planar face.
+        face: R,
+        /// The vertex, a `Vertex` read of a vertex of that face.
+        vertex: R,
+    },
     /// **A pose slid** along a direction by a length: a point, an axis,
-    /// a plane or a frame moved, its kind kept. A direction has no
-    /// position to slide, so its slide is no variant. A chain is
-    /// nesting, in the order the author wrote it.
+    /// a plane, a pivot, a flag or a frame moved, its kind kept. A
+    /// direction has no position to slide, so its slide is no variant. A
+    /// chain is nesting, in the order the author wrote it.
     Slide {
         /// The pose slid.
         pose: RoleRead<R>,
@@ -338,12 +495,14 @@ pub enum PoseDef<R = crate::VarId, S = crate::VarId> {
         /// The second plane.
         b: RoleRead<R>,
     },
-    /// **The opposite sense** of a direction, axis, plane or frame (a
-    /// frame turned a half-turn about its `x`). A flip of a flip is the
-    /// pose itself: the edit door normalises one whose inner flip reads
-    /// plainly to that pose, and refuses one whose inner flip reads
-    /// through a role (the pose read through the role is the one
-    /// spelling), so a document never stores one
+    /// **The opposite sense** of a direction, axis, plane, pivot, flag
+    /// or frame (a frame turned a half-turn about its `x`, a flag about
+    /// the line in its plane perpendicular to its own, so its side is
+    /// kept). A flip of a flip is the pose itself: the edit door
+    /// normalises one whose inner flip reads plainly to that pose, and
+    /// refuses one whose inner flip reads through a role (the pose read
+    /// through the role is the one spelling), so a document never stores
+    /// one
     /// ([`PoseFault::DoubleFlip`] at the load door).
     Flip {
         /// The pose flipped.
@@ -393,7 +552,7 @@ pub enum PoseDef<R = crate::VarId, S = crate::VarId> {
 /// "a finer value is read through its projection, and the role it is
 /// read through is part of the read"): a frame's x, y or z axis, its
 /// origin or one of its coordinate planes; a plane's normal; an axis's
-/// direction.
+/// direction; a pivot's axis or point; a flag's plane or line.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
 )]
@@ -416,11 +575,19 @@ pub enum PoseRole {
     Normal,
     /// An axis's direction.
     Direction,
+    /// A pivot's axis.
+    Axis,
+    /// A pivot's point.
+    Point,
+    /// A flag's plane.
+    Plane,
+    /// A flag's line, an axis running with the flag's side on its left.
+    Line,
 }
 
 impl PoseRole {
     /// Every role, in the order a reader lists them.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 13] = [
         Self::X,
         Self::Y,
         Self::Z,
@@ -430,6 +597,10 @@ impl PoseRole {
         Self::Zx,
         Self::Normal,
         Self::Direction,
+        Self::Axis,
+        Self::Point,
+        Self::Plane,
+        Self::Line,
     ];
 
     /// The kind of pose that offers this role.
@@ -440,6 +611,8 @@ impl PoseRole {
             Self::X | Self::Y | Self::Z | Self::Origin | Self::Xy | Self::Yz | Self::Zx => K::Frame,
             Self::Normal => K::Plane,
             Self::Direction => K::Axis,
+            Self::Axis | Self::Point => K::Pivot,
+            Self::Plane | Self::Line => K::Flag,
         }
     }
 
@@ -448,9 +621,9 @@ impl PoseRole {
     pub fn kind(self) -> crate::VarKind {
         use crate::VarKind as K;
         match self {
-            Self::X | Self::Y | Self::Z => K::Axis,
-            Self::Origin => K::Point,
-            Self::Xy | Self::Yz | Self::Zx => K::Plane,
+            Self::X | Self::Y | Self::Z | Self::Axis | Self::Line => K::Axis,
+            Self::Origin | Self::Point => K::Point,
+            Self::Xy | Self::Yz | Self::Zx | Self::Plane => K::Plane,
             Self::Normal | Self::Direction => K::Direction,
         }
     }
@@ -468,6 +641,10 @@ impl PoseRole {
             Self::Zx => "zx plane",
             Self::Normal => "normal",
             Self::Direction => "direction",
+            Self::Axis => "axis",
+            Self::Point => "point",
+            Self::Plane => "plane",
+            Self::Line => "line",
         }
     }
 
@@ -481,7 +658,16 @@ impl PoseRole {
             Self::Xy => Some(Self::Z),
             Self::Yz => Some(Self::X),
             Self::Zx => Some(Self::Y),
-            Self::X | Self::Y | Self::Z | Self::Origin | Self::Normal | Self::Direction => None,
+            Self::X
+            | Self::Y
+            | Self::Z
+            | Self::Origin
+            | Self::Normal
+            | Self::Direction
+            | Self::Axis
+            | Self::Point
+            | Self::Plane
+            | Self::Line => None,
         }
     }
 
@@ -503,6 +689,12 @@ impl PoseRole {
                 PoseValue::Direction { dir: *dir }
             }
             (PoseValue::Axis(line), Self::Direction) => PoseValue::Direction { dir: line.dir },
+            (PoseValue::Pivot { point, dir }, Self::Axis) => PoseValue::axis_through(*point, *dir),
+            (PoseValue::Pivot { point, .. }, Self::Point) => PoseValue::Point { position: *point },
+            (PoseValue::Flag(flag), Self::Plane) => {
+                PoseValue::plane_through(flag.line().foot(), flag.normal())
+            }
+            (PoseValue::Flag(flag), Self::Line) => PoseValue::Axis(flag.line()),
             _ => return None,
         })
     }
@@ -588,11 +780,13 @@ impl<R> RoleRead<R> {
 impl<R> RoleRead<R> {
     /// **Whether a flip of the pose read reverses what this read reads**
     /// (D10 `[placement.mates]`): read plainly, or through a plane's
-    /// normal or an axis's direction, a flip reverses the pose. A
-    /// frame's flip is a half-turn about its own x, so it reverses the
-    /// frame's y and z axes and its xy and zx planes, and keeps its x
-    /// axis and yz plane. `None` for a frame's origin, a point with no
-    /// sense. The one rule [`crate::mate::flipped`], a sensed mate's side
+    /// normal, an axis's direction or a pivot's axis, a flip reverses
+    /// the pose. A flag's flip keeps its side, so it reverses its plane
+    /// and its line. A frame's flip is a half-turn about its own x, so it
+    /// reverses the frame's y and z axes and its xy and zx planes, and
+    /// keeps its x axis and yz plane. `None` for a frame's origin or a
+    /// pivot's point, a point with no sense. The one rule
+    /// [`crate::mate::flipped`], a sensed mate's side
     /// ([`crate::mate::reversed_side`]) and the mate's equated poses read.
     #[must_use]
     pub fn flip_reverses(&self) -> Option<bool> {
@@ -604,10 +798,13 @@ impl<R> RoleRead<R> {
                 | PoseRole::Y
                 | PoseRole::Z
                 | PoseRole::Xy
-                | PoseRole::Zx,
+                | PoseRole::Zx
+                | PoseRole::Axis
+                | PoseRole::Plane
+                | PoseRole::Line,
             ) => Some(true),
             Some(PoseRole::X | PoseRole::Yz) => Some(false),
-            Some(PoseRole::Origin) => None,
+            Some(PoseRole::Origin | PoseRole::Point) => None,
         }
     }
 
@@ -616,8 +813,8 @@ impl<R> RoleRead<R> {
     /// (a slide, spin, flip or carriage of it), what `self` reads is
     /// `kept`'s read through `kept`'s own role, or, where `kept` is read
     /// plainly, through `self`'s. A role read of a role read is a plane's
-    /// normal or an axis's direction of a frame's plane or axis, whose
-    /// sense is that plane's or axis's.
+    /// normal or an axis's direction of a frame's, a flag's or a pivot's
+    /// plane or axis, whose sense is that plane's or axis's.
     #[must_use]
     pub fn through_kept<S: Clone>(&self, kept: &RoleRead<S>) -> RoleRead<S> {
         RoleRead {
@@ -728,8 +925,12 @@ impl<'de, R: serde::Deserialize<'de>> serde::Deserialize<'de> for RoleRead<R> {
 /// **Which read of a pose definition** an error or a walk addresses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum PoseRead {
-    /// [`PoseDef::Plane`]'s face.
+    /// The face of a definition read off a face.
     Face,
+    /// [`PoseDef::Flag`]'s edge.
+    Edge,
+    /// [`PoseDef::PivotAt`]'s vertex.
+    Vertex,
     /// The geometry a read off geometry reads.
     Of,
     /// [`PoseDef::Through`]'s axis.
@@ -740,8 +941,10 @@ pub enum PoseRead {
     A,
     /// [`PoseDef::Meet`]'s second plane.
     B,
-    /// What a move, a flip or a carried pose moves.
+    /// What a move, a flip or a carried pose moves, and a cut cuts.
     Pose,
+    /// [`PoseDef::Cut`]'s cutting plane.
+    By,
     /// [`PoseDef::Slide`]'s direction.
     Along,
     /// [`PoseDef::Spin`]'s axis.
@@ -756,12 +959,15 @@ impl PoseRead {
     pub fn label(self) -> &'static str {
         match self {
             Self::Face => "face",
+            Self::Edge => "edge",
+            Self::Vertex => "vertex",
             Self::Of => "source",
             Self::Axis => "axis",
             Self::Point => "point",
             Self::A => "first plane",
             Self::B => "second plane",
             Self::Pose => "pose",
+            Self::By => "cutting plane",
             Self::Along => "direction",
             Self::About => "axis",
             Self::Copy => "copy",
@@ -803,18 +1009,17 @@ impl PoseSlot {
 /// **The kinds a pose read admits beyond one** ([`crate::SlotKind::Pose`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum PoseAdmits {
-    /// A face or an edge: what an axis is read off.
+    /// A face or an edge: what an axis or a pivot is read off.
     Carrier,
     /// A face, an edge or a vertex: what a point is read off.
     Centre,
-    /// A direction, an axis, a plane or a frame: what has a sense, so
-    /// what a flip reads. A frame's is the half-turn about its x; a
-    /// mate's sense ([`crate::mate::Sensed`]) is held by a plane, an axis
-    /// or a direction mate alone ([`crate::mate::holds_sense`]), a frame
-    /// turned over being a flip on its side.
+    /// Every pose but a point: what has a sense, so what a flip reads. A
+    /// frame's is the half-turn about its x, a flag's the one that keeps
+    /// its side; a mate's sense ([`crate::mate::Sensed`]) is held by a
+    /// mate fixing one direction alone ([`crate::mate::holds_sense`]), a
+    /// flag or a frame turned over being a flip on its side.
     Sensed,
-    /// A point, an axis, a plane or a frame: what has a position to
-    /// slide.
+    /// Every pose but a direction: what has a position to slide.
     Slid,
     /// A direction or an axis: what a slide is along.
     Heading,
@@ -830,10 +1035,18 @@ impl PoseAdmits {
         match self {
             Self::Carrier => &[K::Face, K::Edge],
             Self::Centre => &[K::Face, K::Edge, K::Vertex],
-            Self::Sensed => &[K::Direction, K::Axis, K::Plane, K::Frame],
-            Self::Slid => &[K::Point, K::Axis, K::Plane, K::Frame],
+            Self::Sensed => &[K::Direction, K::Axis, K::Plane, K::Pivot, K::Flag, K::Frame],
+            Self::Slid => &[K::Point, K::Axis, K::Plane, K::Pivot, K::Flag, K::Frame],
             Self::Heading => &[K::Direction, K::Axis],
-            Self::Any => &[K::Point, K::Direction, K::Axis, K::Plane, K::Frame],
+            Self::Any => &[
+                K::Point,
+                K::Direction,
+                K::Axis,
+                K::Plane,
+                K::Pivot,
+                K::Flag,
+                K::Frame,
+            ],
         }
     }
 }
@@ -961,8 +1174,8 @@ impl crate::Say for PoseFault {
             } if *found != role.of() => write!(
                 f,
                 "its {} reads {} {found} through its {role}, which only {} {} offers (a frame \
-                 its axes, origin and planes; a plane its normal; an axis its direction); \
-                 {expected} is read there",
+                 its axes, origin and planes; a plane its normal; an axis its direction; a \
+                 pivot its axis and point; a flag its plane and line); {expected} is read there",
                 read.label(),
                 crate::sentence::article(&found.to_string()),
                 crate::sentence::article(&role.of().to_string()),
@@ -1001,6 +1214,8 @@ impl<R, S> PoseDef<R, S> {
         Some(match self {
             Self::Plane { .. } => K::Plane,
             Self::Axis { .. } | Self::Meet { .. } => K::Axis,
+            Self::Flag { .. } | Self::Cut { .. } => K::Flag,
+            Self::Pivot { .. } | Self::PivotAt { .. } => K::Pivot,
             Self::Point { .. } => K::Point,
             Self::Through { .. } | Self::FaceChart { .. } => K::Frame,
             Self::Slide { .. } | Self::Spin { .. } | Self::Flip { .. } | Self::Carried { .. } => {
@@ -1021,9 +1236,32 @@ impl<R, S> PoseDef<R, S> {
             Self::Plane { .. }
             | Self::Axis { .. }
             | Self::Point { .. }
+            | Self::Flag { .. }
+            | Self::Cut { .. }
+            | Self::Pivot { .. }
+            | Self::PivotAt { .. }
             | Self::Through { .. }
             | Self::Meet { .. }
             | Self::FaceChart { .. } => None,
+        }
+    }
+
+    /// **The read whose flips turn over what `read` reads of this
+    /// definition** (D10 `[placement.mates]`): the read a move, a flip or
+    /// a carried pose keeps, under `read`'s role
+    /// ([`RoleRead::through_kept`]), and the plane a cut cuts, which its
+    /// flag holds whole, so that turned over in the cut it turns the
+    /// flag over. A cut's other plane says only which side is kept. `None`
+    /// for a definition read off geometry or built from more than one
+    /// pose.
+    #[must_use]
+    pub fn sensed_through(&self, read: &RoleRead<R>) -> Option<RoleRead<R>>
+    where
+        R: Clone,
+    {
+        match self {
+            Self::Cut { pose, .. } => Some(pose.clone()),
+            _ => self.kept().map(|kept| read.through_kept(kept)),
         }
     }
 
@@ -1044,6 +1282,19 @@ impl<R, S> PoseDef<R, S> {
             Self::Plane { face } => vec![(PoseRead::Face, face, None, Is(K::Face))],
             Self::Axis { of } => vec![(PoseRead::Of, of, None, Pose(PoseAdmits::Carrier))],
             Self::Point { of } => vec![(PoseRead::Of, of, None, Pose(PoseAdmits::Centre))],
+            Self::Flag { face, edge } => vec![
+                (PoseRead::Face, face, None, Is(K::Face)),
+                (PoseRead::Edge, edge, None, Is(K::Edge)),
+            ],
+            Self::Cut { pose, by } => vec![
+                at(PoseRead::Pose, pose, Is(K::Plane)),
+                at(PoseRead::By, by, Is(K::Plane)),
+            ],
+            Self::Pivot { of } => vec![(PoseRead::Of, of, None, Pose(PoseAdmits::Carrier))],
+            Self::PivotAt { face, vertex } => vec![
+                (PoseRead::Face, face, None, Is(K::Face)),
+                (PoseRead::Vertex, vertex, None, Is(K::Vertex)),
+            ],
             Self::Slide { pose, along, .. } => vec![
                 at(PoseRead::Pose, pose, Pose(PoseAdmits::Slid)),
                 at(PoseRead::Along, along, Pose(PoseAdmits::Heading)),
@@ -1087,6 +1338,10 @@ impl<R, S> PoseDef<R, S> {
             Self::Plane { .. }
             | Self::Axis { .. }
             | Self::Point { .. }
+            | Self::Flag { .. }
+            | Self::Cut { .. }
+            | Self::Pivot { .. }
+            | Self::PivotAt { .. }
             | Self::Through { .. }
             | Self::Meet { .. }
             | Self::Flip { .. }
@@ -1123,6 +1378,21 @@ impl<R, S> PoseDef<R, S> {
             },
             Self::Point { of } => PoseDef::Point {
                 of: read(PoseRead::Of, of)?,
+            },
+            Self::Flag { face, edge } => PoseDef::Flag {
+                face: read(PoseRead::Face, face)?,
+                edge: read(PoseRead::Edge, edge)?,
+            },
+            Self::Cut { pose, by } => PoseDef::Cut {
+                pose: at(read, PoseRead::Pose, pose)?,
+                by: at(read, PoseRead::By, by)?,
+            },
+            Self::Pivot { of } => PoseDef::Pivot {
+                of: read(PoseRead::Of, of)?,
+            },
+            Self::PivotAt { face, vertex } => PoseDef::PivotAt {
+                face: read(PoseRead::Face, face)?,
+                vertex: read(PoseRead::Vertex, vertex)?,
             },
             Self::Slide { pose, along, by } => PoseDef::Slide {
                 pose: at(read, PoseRead::Pose, pose)?,
@@ -1222,7 +1492,9 @@ impl Carrier {
     /// **Whether a pose of `kind` is read off an entity on this
     /// carrier**: a plane off a planar face; an axis off a carrier of
     /// revolution other than a sphere, or off a line's or a centred
-    /// curve's; a point off a carrier with one centre or apex. The one
+    /// curve's; a point off a carrier with one centre or apex; a pivot
+    /// off one whose symmetry is the spin about its axis alone; a flag off
+    /// a planar face beside another or beside a straight edge. The one
     /// table a pose's read refuses by ([`PoseReadFault`]).
     #[must_use]
     pub fn has(self, kind: crate::VarKind) -> bool {
@@ -1240,6 +1512,11 @@ impl Carrier {
                 Self::Surface(S::Sphere | S::Torus | S::Spindle | S::Cone)
                     | Self::Curve(C::Circle | C::Ellipse)
             ),
+            K::Pivot => matches!(
+                self,
+                Self::Surface(S::Cone | S::Torus | S::Spindle) | Self::Curve(C::Circle)
+            ),
+            K::Flag => matches!(self, Self::Surface(S::Plane) | Self::Curve(C::Line)),
             _ => false,
         }
     }
@@ -1275,11 +1552,60 @@ pub enum PoseReadFault {
         /// The carrier found.
         carrier: Carrier,
     },
+    /// The carrier's symmetry is no spin about one axis through one
+    /// point: a plane, a sphere, a cylinder, a straight edge, an ellipse.
+    NoPivot {
+        /// The carrier found.
+        carrier: Carrier,
+    },
+    /// A flag's edge lies on a curved carrier.
+    NotStraight {
+        /// The carrier the edge has.
+        carrier: geom::CurveKind,
+    },
+    /// A flag's edge, or a pivot's vertex, does not bound the face it is
+    /// read with: it is another face's, or another body's.
+    NotOfTheFace {
+        /// The read that does not bound it.
+        read: PoseRead,
+    },
+    /// A flag's face lies on both sides of its edge.
+    BothSides,
     /// The entity resolved to a key its body could not read back.
     Readback {
         /// The kernel's refusal, unaltered.
         error: topo::readback::ReadbackError,
     },
+}
+
+impl PoseReadFault {
+    /// **What an author does about it**, as the refusal's sentence ends:
+    /// a cell that does not bound the face is answered by one that does,
+    /// and any other by geometry whose carrier has the pose.
+    #[must_use]
+    pub fn recourse(&self) -> &'static str {
+        match self {
+            Self::NotOfTheFace {
+                read: PoseRead::Vertex,
+            } => "read a vertex of that face, off the same body the face is read off",
+            Self::NotOfTheFace { .. } => {
+                "read an edge of that face, off the same body the face is read off, or cut the \
+                 face's plane by another face's"
+            }
+            Self::BothSides => {
+                "read an edge with the face on one side of it alone, or cut the face's plane by \
+                 a plane through this one"
+            }
+            Self::NotStraight { .. } => {
+                "read a straight edge of the face, or cut the face's plane by another face's"
+            }
+            Self::NotPlanar { .. }
+            | Self::NoAxis { .. }
+            | Self::NoCentre { .. }
+            | Self::NoPivot { .. }
+            | Self::Readback { .. } => "read it off geometry whose carrier has one",
+        }
+    }
 }
 
 impl core::fmt::Display for PoseReadFault {
@@ -1292,6 +1618,20 @@ impl core::fmt::Display for PoseReadFault {
             ),
             Self::NoAxis { carrier } => write!(f, "{carrier} carrier has no axis"),
             Self::NoCentre { carrier } => write!(f, "{carrier} carrier has no centre"),
+            Self::NoPivot { carrier } => write!(
+                f,
+                "{carrier} carrier has no one point on one axis (a circular edge, a cone and a \
+                 torus do)"
+            ),
+            Self::NotStraight { carrier } => write!(
+                f,
+                "the edge lies on {} carrier, not a line",
+                Carrier::Curve(*carrier)
+            ),
+            Self::NotOfTheFace { read } => {
+                write!(f, "the {} does not bound the face", read.label())
+            }
+            Self::BothSides => f.write_str("the face lies on both sides of the edge"),
             Self::Readback { error } => {
                 write!(
                     f,
@@ -1310,6 +1650,8 @@ pub enum PoseConstruction {
     Through,
     /// [`PoseDef::Meet`]: the planes are parallel.
     Meet,
+    /// [`PoseDef::Cut`]: the planes are parallel.
+    Cut,
     /// A value's chart: a direction its least turn carries that the
     /// band cannot mint as a unit.
     Chart,
@@ -1351,6 +1693,10 @@ impl crate::Say for PoseConstruction {
             Self::Meet => {
                 "the planes are parallel, so they meet in no line. Recourse: read two planes \
                  that cross"
+            }
+            Self::Cut => {
+                "the planes are parallel, so neither cuts the other. Recourse: cut the plane by \
+                 one that crosses it"
             }
             Self::Chart => {
                 "a value's chart cannot mint the direction its least turn carries as a unit. \

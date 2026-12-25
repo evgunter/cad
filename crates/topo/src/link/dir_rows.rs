@@ -42,8 +42,8 @@ fn a_directions_extent_is_its_sum_over_its_spread_at_each_bound() {
             );
         }
     };
-    let a = Dir::on_face(unit(1.0, 0.0, 0.0), between(1.0, 2.0));
-    let b = Dir::on_face(unit(0.0, 1.0, 0.0), between(3.0, 5.0));
+    let a = Dir::at(unit(1.0, 0.0, 0.0), between(1.0, 2.0));
+    let b = Dir::at(unit(0.0, 1.0, 0.0), between(3.0, 5.0));
     let c = Dir::at(unit(0.0, 0.0, 1.0), LeverBounds::Exact(fixture_lever(0.5)));
     agree(a, "a ray between two bounds");
     agree(c, "a ray at an exact reach");
@@ -58,6 +58,52 @@ fn a_directions_extent_is_its_sum_over_its_spread_at_each_bound() {
         "a drawn direction drawn again",
     );
     agree(Dir::drawn(b, 2.0, a, -0.1).unwrap(), "a negative weight");
+}
+
+/// **A direction drawn with one ray's weight at zero is the other ray's**,
+/// at the other's extent, whether the weight is the value zero or an
+/// enclosure about it, and whether the ray that is left is known exactly or
+/// between two bounds: a chord met at its end. Red where a weight about zero
+/// has no extent, or where a zero weight makes its own ray's reach exact.
+#[test]
+fn a_direction_drawn_at_a_weight_about_zero_has_an_extent_in_both_lanes() {
+    use geom_core::{Interval, test_support::RawEnds as _};
+    fn drawn<T: geom_core::Decide>(w: T, exact: bool) -> Option<LeverBounds<T>> {
+        let at = |x: f64, y: f64, reach| {
+            Dir::at(
+                UnitVec3::squared(Vec3::new(T::from_f64(x), T::from_f64(y), T::zero())),
+                reach,
+            )
+        };
+        let lever = |x: f64| fixture_lever(T::from_f64(x));
+        let between = |below, above| LeverBounds::Between {
+            below: lever(below),
+            above: lever(above),
+        };
+        let left = if exact {
+            LeverBounds::Exact(lever(3.0))
+        } else {
+            between(3.0, 5.0)
+        };
+        let (a, b) = (at(1.0, 0.0, left), at(0.0, 1.0, between(1.0, 2.0)));
+        Dir::drawn(a, T::one(), b, w).map(Dir::arm)
+    }
+    for (exact, below, above) in [(true, 3.0, 3.0), (false, 3.0, 5.0)] {
+        let value = drawn(0.0_f64, exact).expect("the first ray's extent");
+        assert!(
+            !value.is_exact() && value.below().length() == below && value.above().length() == above,
+            "{value:?}"
+        );
+        let boxed =
+            drawn(Interval::from_bounds(-1e-16, 1e-16), exact).expect("the same extent over a box");
+        assert!(!boxed.is_exact(), "known as at the value: {boxed:?}");
+        for (bound, at) in [
+            (boxed.below().length(), below),
+            (boxed.above().length(), above),
+        ] {
+            assert!(bound.lo() <= at && at <= bound.hi(), "{bound:?}");
+        }
+    }
 }
 
 /// **A direction's side of a plane is read at both bounds of its arm,

@@ -38,7 +38,7 @@
 //! and how many.
 
 use geom::Surface;
-use geom_core::{Band, Decide, Indeterminate, Margin, Point3};
+use geom_core::{Band, Decide, Margin, Point3};
 
 use geom_core::ladder::read_identity;
 
@@ -119,7 +119,7 @@ impl<'s, T: Decide> Variety<'s, T> {
         points: &[Point3<T>],
         site: N,
         band: Band,
-    ) -> Result<Piece, Indeterminate> {
+    ) -> Result<Piece, N::Escalation> {
         let residuals = points.iter().map(|&q| {
             (
                 site,
@@ -174,7 +174,7 @@ mod rows {
             },
             Surface::Cone {
                 frame: geom::Frame::new(o, z, x),
-                half_angle: geom::HalfAngle::fixture(0.5),
+                slope: geom::ConeSlope::fixture_half_angle(0.5),
             },
             torus(2.0, 1.0),
         ];

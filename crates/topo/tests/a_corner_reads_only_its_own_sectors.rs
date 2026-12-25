@@ -150,9 +150,10 @@ fn assert_corner_crossing(
 
 /// The generic and hinged corner poses and the needle pose, at two tilts
 /// scaled to the run's band, through every op in both orders: each the
-/// corner's crossing refusal on the arm's tilt, but the tilted needle swept
-/// first, which refuses on its far long edge's run first
-/// ([`assert_the_far_edges_run_refused`]).
+/// corner's crossing refusal on the arm's tilt. The tilted needle swept
+/// first is one of them though its far long edge ends in band of `B`'s top
+/// off the face and stays in band past `B`'s `60°` edge: no reading of that
+/// edge refuses first.
 ///
 /// Above ε 1e-7 the two tool poses meet the tool's own fixture first:
 /// its short edge `c` leans `1e-4` m off the block's corner, and its long
@@ -185,38 +186,10 @@ fn an_unglued_pair_parallel_at_the_arm_refuses_on_the_arms_tilt() {
             let margin = theta / (1.0 + theta * theta).sqrt() * ARM;
             for (op, out) in six(&bodies, tol) {
                 let label = format!("needle, tilt {tilt:?}, span {span:?}, θ = {k}ε, {op}");
-                if tilt == (0.6, -0.8) && op.starts_with('A') {
-                    assert_the_far_edges_run_refused(&label, &out);
-                } else {
-                    assert_corner_crossing(&label, &out, margin, band);
-                }
+                assert_corner_crossing(&label, &out, margin, band);
             }
         }
     }
-}
-
-/// Asserts `out` is the typed frontier on `A`'s far long edge against
-/// `B`'s top: the tilted needle swept first. That edge, at `y = 1` mm,
-/// ends within the band of `B`'s top off its face and stays in band past
-/// the `60°` edge into it, crossing the plane a millimetre along inside
-/// the face. The crossing is the end's (C5's end rule), and `B`'s
-/// boundary cuts the run between it and the end: the event is the
-/// boundary's meeting, which the face reading does not place, and it
-/// refuses ahead of the corner.
-fn assert_the_far_edges_run_refused(
-    label: &str,
-    out: &Result<topo::BooleanResult<f64>, BooleanError>,
-) {
-    assert!(
-        matches!(
-            out,
-            Err(BooleanError::CurvedPierceUnsupported {
-                operand: topo::Operand::A,
-                ..
-            })
-        ),
-        "{label}: the typed frontier on the far edge's run: {out:?}"
-    );
 }
 
 /// Asserts `out` is the tool pose's edge contact read in band
@@ -274,6 +247,65 @@ fn hinged_corner_six_runs() {
         "hinged_corner_six_runs",
         &six_at_the_design_tilt(HINGED_ALONG_B),
     );
+}
+
+/// The document door's pair budget
+/// (`editor_core::clearance::DEFAULT_MAX_CELL_PAIRS`).
+const PAIRS: usize = 65_536;
+
+/// Whether every body the generic corner's six runs build at the design
+/// tilt is embedded, at the tolerance this process runs at.
+fn six_embedded_at_the_design_tilt() -> Outcome {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).expect("the band");
+    let budgets = topo::clearance::Budgets {
+        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: PAIRS,
+    };
+    for (what, out) in six(&corner_pose(1e-7, 0.0, tol), tol) {
+        let built = match out {
+            Ok(topo::BooleanResult::Body(built)) => built,
+            Ok(topo::BooleanResult::Empty) => panic!("{what} is no empty body"),
+            Err(e) => panic!("{what} builds under the offer: {e:?}"),
+        };
+        let body = &built.body;
+        let geometric = topo::geometric(body, tol).expect("tier 3 passes");
+        let faces = body.faces().map(|(k, _)| k).collect();
+        let verdict = topo::clearance::embedded(&geometric, faces, band, budgets).verdict;
+        if !matches!(verdict, topo::clearance::Embedding::Embedded) {
+            return Outcome::Refused {
+                key: what.to_owned(),
+                defect: false,
+                text: format!("{verdict:?}"),
+            };
+        }
+    }
+    Outcome::Pass
+}
+
+#[test]
+#[ignore = "a child row: the_corners_bodies_are_embedded_just_under_its_offer runs it"]
+fn generic_corner_six_embedded() {
+    report(
+        "generic_corner_six_embedded",
+        &six_embedded_at_the_design_tilt(),
+    );
+}
+
+/// **The corner's bodies are embedded at the tolerance they build at.** Just
+/// under the offer, two faces `1e-7` rad apart meet at a vertex alone beside
+/// a 1 mm edge: a cell that holds the vertex and not the edge's end is
+/// under a millimetre, and the cells beside it are nearer than the band to
+/// the other face, however small. Red where such a cell is not asked on
+/// cells grown to the vertex (`injective::to_vertex`).
+#[test]
+fn the_corners_bodies_are_embedded_just_under_its_offer() {
+    let module = module_path!()
+        .split_once("::")
+        .map_or(module_path!(), |(_, m)| m);
+    let under = test_utils::offer::BELOW * 1e-7 * ARM / geom_core::tolerance::DEFAULT_K;
+    let got = run(&format!("{module}::generic_corner_six_embedded"), under);
+    assert!(matches!(got, Outcome::Pass), "at {under:e}: {got:?}");
 }
 
 /// **The corner's offer executes.** At the design tolerance (1e-9) the

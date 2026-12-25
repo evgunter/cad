@@ -55,6 +55,7 @@ fn chain<T: ArcCarrierScalar>(
         .unwrap()
         .line(T::from_f64(leg), t)
         .unwrap()
+        .tangent()
         .fillet(T::from_f64(0.25), t)
         .unwrap()
         .angle(a(q), t)
@@ -70,6 +71,7 @@ fn chain<T: ArcCarrierScalar>(
     if seam {
         two.line(T::from_f64(1.0), t)
             .unwrap()
+            .tangent()
             .fillet(T::from_f64(0.25), t)
             .unwrap()
             .angle(a(3.0 * q), t)
@@ -102,7 +104,7 @@ fn lines<T: Real>(lp: &ConstructedLoop<T>) -> Vec<LineEnds<T>> {
             ConstructedSegment::Line { stride } => {
                 Some((k, v[k], v[(k + 1) % n], stride.end_from(v[k])))
             }
-            ConstructedSegment::Arc { .. } => None,
+            ConstructedSegment::Arc { .. } | ConstructedSegment::Ellipse { .. } => None,
         })
         .collect()
 }

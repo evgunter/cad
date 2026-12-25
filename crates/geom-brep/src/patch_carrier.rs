@@ -225,12 +225,10 @@ mod tests {
                 let center = frame.origin();
                 ((p - center).norm() - radius.get()).abs()
             }
-            Surface::Cone {
-                frame, half_angle, ..
-            } => {
+            Surface::Cone { frame, slope, .. } => {
                 let (apex, axis) = (frame.origin(), frame.axis());
                 let (rho, h) = rho_h(p, apex, axis);
-                let (s, c) = half_angle.sin_cos();
+                let (s, c) = slope.sin_cos();
                 // The two generator rays of the meridian half-plane.
                 let ray = |dir: (f64, f64)| {
                     let t = rho * dir.0 + h * dir.1;
@@ -288,7 +286,7 @@ mod tests {
         let (axis, u_ref) = y_axis();
         Surface::Cone {
             frame: geom::Frame::new(apex, axis, u_ref),
-            half_angle: geom::HalfAngle::fixture(half_angle),
+            slope: geom::ConeSlope::fixture_half_angle(half_angle),
         }
     }
 
@@ -448,14 +446,16 @@ mod tests {
         assert!(exact < 1e-14, "the exact twin: {exact:e}");
     }
 
-    /// **The double cone's reading beats the nappe's where the lever is
-    /// small**: a flat patch just above the apex of a cone of half-angle
-    /// 80°, so its cells' generator lever `ρ cos α + z sin α` is small
-    /// against `|f|`, and the apex root `√|f|` is the tighter bound. Both
-    /// hold against the true distance; the door's is strictly the lesser.
+    /// **The double cone's reading beats the nappe's behind the apex**: a
+    /// flat patch just below the apex of a cone of half-angle 80°, so its
+    /// cells' generator lever `ρ cos α + z sin α` is small against `|f|`,
+    /// and `√|f|` is the tighter bound on the double cone's distance,
+    /// where the nappe's adds the patch's depth behind the apex's plane.
+    /// The door's holds against the true distance and is strictly the
+    /// lesser.
     #[test]
-    fn the_double_cones_reading_beats_the_nappes_near_the_apex() {
-        let patch = flat((0.1, 0.2), (0.0, 0.1), -0.999);
+    fn the_double_cones_reading_beats_the_nappes_behind_the_apex() {
+        let patch = flat((0.1, 0.2), (0.0, 0.1), -1.001);
         let surface = cone(80.0_f64.to_radians(), Point3::new(0.0, -1.0, 0.0));
         let double = distance_sup_on(&patch, &surface, Locus::Carrier);
         let nappe = distance_sup_on(

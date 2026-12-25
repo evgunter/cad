@@ -16,9 +16,9 @@ Found by the LATHE interior-loop lane (2026-11-23, PR 7440).
 
 `merge_faces`' `merge_group` closes a curved run through its same-face
 edges only where the survivor's carrier is simply connected (a sphere, a
-spindle sheet): no closed curve on it winds, so a same-loop duplicate
-that is no spur is a bridge and goes by `kemr`, the run's wrap edges
-kept as its seam. On any other curved carrier every same-face
+spindle sheet, a spline chart whose net is decided open both ways): no
+closed curve on it winds, so a same-loop duplicate that is no spur is a
+bridge and goes by `kemr`, the run's wrap edges kept as its seam. On any other curved carrier every same-face
 duplicate the absorption leaves still skips `PeriodClosure`, the wrap
 edges included, because there a same-face edge may be the cut that
 keeps the face's period open:
@@ -58,14 +58,12 @@ still skipped (`Body::wrap_parts` in `crates/topo/src/merge_faces.rs`,
 branch `borders/ring-through-a-wall`). So is a run there whose faces only
 meet round a vertex. A cone keeps both skips, because a free end on one may
 be its apex. What this row asks is untouched: two whole
-bands across a shared rim. One case beside it is left too: where a hole
-crosses the seam, the two pieces share two stretches of it, gluing across
-one leaves the other with one face on both sides, and the part is skipped
-for its period although no closed curve through the two winds. It is named,
-so it costs an unneeded cut and no refusal
+bands across a shared rim. A hole across the seam is no obstacle: the two
+stretches of seam go and its rim is a hole of the one face
 (`crates/editor-core/tests/a_ring_through_a_wall_unites_and_names.rs`).
 
 The rim that stays costs a name too, measured on main `e7a217b47b`: two
 collars of radius 1 and height 1 stacked, their seams half a turn apart,
 united with a block through the upper one, keep the shared rim as two arcs
-between the same two seam vertices, and the two are a tie.
+between the same two seam vertices, and the two are a tie. Once a cut opens
+one of the collars the arcs join, and the edge has the name alone.

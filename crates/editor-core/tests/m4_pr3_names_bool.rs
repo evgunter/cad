@@ -11,9 +11,10 @@
 
 use crate::fixture;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, EntityKind, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId,
-    RoleSeg, StableName, evaluate, names::Entry, names::Qualifier,
+    RoleSeg, StableName, names::Entry, names::Qualifier,
 };
 use fixture::{insert, len, minted, on_frame, out, table};
 use geom_core::Tol;
@@ -54,6 +55,7 @@ fn block(
         Node::Extrude {
             profile: p.into(),
             distance: len(dz),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -321,6 +323,7 @@ fn symmetric_u_cutter_fragments_tie_and_naming_stays_total() {
         Node::Extrude {
             profile: p.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, b) = fixture::slid(doc, a, b, [0.0, 0.0, 1.0]);

@@ -15,10 +15,12 @@ from pncad import (
     monte_carlo,
     sample_offset,
     ArcSide,
+    ArcSweep,
     ChecksConfig,
     Severity,
     Bulge,
     CancelToken,
+    Center,
     Cmp,
     CurveKind,
     Distribution,
@@ -28,6 +30,7 @@ from pncad import (
     DocEdit,
     DocRef,
     EditError,
+    End,
     PersistError,
     StlError,
     EntityKind,
@@ -41,6 +44,7 @@ from pncad import (
     GeomPred,
     NamePat,
     CapEnd,
+    LoftMatch,
     Node,
     NodeId,
     NodePick,
@@ -51,7 +55,9 @@ from pncad import (
     SegPat,
     SegTag,
     Selector,
+    Radius,
     Start,
+    Stretched,
     Piece,
     SurfaceKind,
     TubeWindow,
@@ -130,12 +136,15 @@ Node.extrude(solid, 1.0)  # ty: error
 
 # `v_degree` is a Count: a count slot takes an `int` (Q9), and a float
 # is not one.
-Node.loft(solid, [], 2.5)  # ty: error
+Node.loft(solid, [], LoftMatch.in_order(), 2.5)  # ty: error
+
+# A loft's match is written, and no call assumes one.
+Node.loft(solid, [], v_degree=2)  # ty: error
 
 # A loft section's station is a chain of `StationMove`s, not a
 # coordinate triple, and a slide's axis is one of the first section's
 # own three, named.
-Node.loft(solid, [(solid, (0 * m, 0 * m, 1 * m))], 2)  # ty: error
+Node.loft(solid, [(solid, (0 * m, 0 * m, 1 * m))], LoftMatch.in_order(), 2)  # ty: error
 StationMove.slide("w", 1 * m)  # ty: error
 StationMove.spin("z", 1 * m)  # ty: error
 
@@ -159,6 +168,13 @@ Node.chamfer(solid, Formula.length_in(1, m), [solid])  # ty: error
 # The shell's wall is a `Formula` too, and its open list is names as text.
 Node.shell(solid, 1.0, [])  # ty: error
 Node.shell(solid, Formula.length_in(0.01, m), [solid])  # ty: error
+
+# A draft's angle is an angle, its walls are names, and its pull is a
+# pose, not a triple.
+level = PoseDef.plane(solid, "a face")
+Node.draft(solid, [], level, level, 1.0)  # ty: error
+Node.draft(solid, [solid], level, level, 1 * rad)  # ty: error
+Node.draft(solid, [], level, (0.0, 0.0, 1.0), 1 * rad)  # ty: error
 
 # A tube's radii are `Formula`s, its window is a `TubeWindow` and never a
 # pair of raw angles, and the hollow kind's WALL IS REQUIRED — the
@@ -193,6 +209,11 @@ GeomPred.plane_distance("a face", ">", Formula.length_in(1, m))  # ty: error
 # The face is opaque name TEXT, never the `NodeId` of a body.
 GeomPred.plane_distance(solid, Cmp.Approx, Formula.length_in(1, m))  # ty: error
 
+# A lean is the vocabulary's value, not its spelling or a comparison.
+GeomPred.face_lean("a face", "Against")  # ty: error
+GeomPred.face_lean("a face", Cmp.Less)  # ty: error
+GeomPred.face_lean("a face", [Cmp.Less])  # ty: error
+
 # A selector unions NAME patterns; a segment pattern is not one, and
 # `tag`/`group`/`side` take their own vocabularies.
 Selector.of(SegPat.any())  # ty: error
@@ -213,6 +234,30 @@ NamePat.any().kind = EntityKind.Edge  # ty: error
 # they are not among the modes a bare point admits: the pair is a
 # missing row of the matrix, not a refusal.
 Open.at((0 * mm, 0 * mm)).arc_to(Sweep(1 * mm, ArcSide.Left, 90 * deg))  # ty: error
+
+# `End` takes the bound direction, so a bare point does not admit it,
+# and it is no arrival mode; a leg end carries on with `.tangent()`.
+Open.at((0 * mm, 0 * mm)).arc_to(End((5 * mm, 5 * mm)))  # ty: error
+Open.at((0 * mm, 0 * mm)).line_to((5 * mm, 0 * mm)).arc_to(End((5 * mm, 5 * mm)))  # ty: error
+Open.at((0 * mm, 0 * mm)).toward(1.0, 0.0).fillet_arc(1 * mm, End((5 * mm, 5 * mm)))  # ty: error
+
+# A fused verb's incoming side ends at a point of its own, so its `End`
+# has no closing target; and `Radius` names no end for a sharp leg.
+Open.at((0 * mm, 0 * mm)).toward(1.0, 0.0).arc_fillet(End(Start), 1 * mm)  # ty: error
+Open.at((0 * mm, 0 * mm)).toward(1.0, 0.0).arc_to(Radius(5 * mm, ArcSide.Left))  # ty: error
+
+# An ellipse's arc is a leg of its own and no arc spec, so no `arc_to`
+# and no fillet takes one.
+_ellipse = Stretched((0 * mm, 0 * mm), (1.0, 0.0), 2.0, ArcSweep.Ccw, (0 * mm, 5 * mm))
+Open.at((10 * mm, 0 * mm)).arc_to(_ellipse)  # ty: error
+
+# A verb that takes a bearing follows the step that writes one: off a
+# leg's end that is `.tangent()`.
+_leg_end = Open.at((0 * mm, 0 * mm)).line_to((5 * mm, 0 * mm))
+_leg_end.line(1 * mm)  # ty: error
+_leg_end.fillet(1 * mm)  # ty: error
+_leg_end.fillet_arc(1 * mm, Center((5 * mm, 5 * mm), ArcSweep.Ccw, (9 * mm, 5 * mm)))  # ty: error
+_leg_end.arc_fillet(Radius(5 * mm, ArcSide.Left), 1 * mm)  # ty: error
 
 # `Bulge` is chord-relative, so it is not an ARRIVAL mode: an arrival
 # has no chord yet.

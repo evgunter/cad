@@ -18,16 +18,47 @@ use crate::common;
 
 use common::{brick, finished};
 use geom_core::Tol;
+use geom_core::k_stats::{Bracket, Mark, Verdict};
 use topo::{
     AtRestBody, Body, BooleanOp, BooleanResult, PlantedDegradation, SweepStrategy, boolean_op_with,
     sweep_traces, sweep_traces_with_pad,
 };
 
+/// A bridge, one deep along `y`: two feet on `z = 0`, over `x` in `[0, 1]`
+/// and `[2, 3]`, and a deck across them from `z = 1` to `2`.
+fn bridge() -> Body<f64> {
+    use topo::test_support::{FaceGeometry, describe_as_intersections, prism_ops};
+    let outline = [
+        (0.0, 0.0),
+        (1.0, 0.0),
+        (1.0, 1.0),
+        (2.0, 1.0),
+        (2.0, 0.0),
+        (3.0, 0.0),
+        (3.0, 2.0),
+        (0.0, 2.0),
+    ];
+    let (tol, mut body) = (Tol::witness(), Body::new());
+    let at = |x: f64, z: f64, y: f64| geom_core::Point3::new(x, 1.0 - y, z);
+    prism_ops(
+        &mut body,
+        &outline,
+        (0.0, 1.0),
+        at,
+        FaceGeometry::Certified,
+        tol,
+    );
+    describe_as_intersections(&mut body, tol);
+    body
+}
+
 /// The demo-body scenarios: (name, A, B) brick pairs from the M3
 /// acceptance heritage — crossing, flush-stacked, corner kiss,
-/// disjoint, nested.
+/// disjoint, nested; and a brick through one foot of a bridge, flush with
+/// both: its floor's edges are split at one foot, and the vertices and the
+/// pieces read against the other, which lies on their plane and holds none.
 fn scenarios() -> Vec<(&'static str, AtRestBody<f64>, AtRestBody<f64>)> {
-    let rows: [(&'static str, Body<f64>, Body<f64>); 6] = [
+    let rows: [(&'static str, Body<f64>, Body<f64>); 7] = [
         (
             "crossing bricks",
             brick((0.0, 4.0), (0.0, 2.0), (0.0, 2.0), Tol::witness()),
@@ -57,6 +88,11 @@ fn scenarios() -> Vec<(&'static str, AtRestBody<f64>, AtRestBody<f64>)> {
             "skew edge cross",
             brick((0.0, 2.0), (0.0, 2.0), (0.0, 2.0), Tol::witness()),
             brick((1.0, 3.0), (1.0, 3.0), (-0.5, 2.5), Tol::witness()),
+        ),
+        (
+            "one foot of a bridge",
+            brick((-1.0, 0.5), (0.25, 0.75), (0.0, 0.5), Tol::witness()),
+            bridge(),
         ),
     ];
     let tol = Tol::witness();
@@ -110,13 +146,37 @@ fn disjoint_bodies_are_pruned() {
     assert!(i_ab.examined().len() + i_ba.examined().len() > 0);
 }
 
+/// A boolean run, and what its record holds a leaf of a drive to: its
+/// decisions, and the candidates its searches left standing.
+type Recorded = (
+    Result<BooleanResult<f64>, topo::BooleanError>,
+    (Vec<Verdict>, Vec<Mark>),
+);
+
+fn recorded(
+    op: BooleanOp,
+    a: &AtRestBody<f64>,
+    b: &AtRestBody<f64>,
+    strategy: SweepStrategy,
+) -> Recorded {
+    let bracket = Bracket::open();
+    let out = boolean_op_with(op, a, b, strategy, Tol::witness());
+    let mut record = bracket.finish();
+    record.marks.retain(|m| m.candidate().is_some());
+    (out, (record.verdicts, record.marks))
+}
+
 /// Pin 2: full boolean results bit-equal through either strategy —
 /// same bodies, same bytes (`Debug` form, the D9 pin), for every op
 /// and scenario, declared flush contacts included. Split per the fix
 /// pass (item 4): known-good rows must be `Ok` and their PAYLOADS
 /// byte-equal — a both-`Err` row can no longer pass silently; the
 /// explicitly-listed expected refusals must be `Err` on BOTH sides
-/// with byte-equal refusals.
+/// with byte-equal refusals. **The records are equal too**: the
+/// idealized sweep reads every pair the tree passes by, and reads each
+/// clear, so neither it nor a wide leaf's boxes leave a decision the
+/// realized sweep lacks. Red where a clear pair is kept, or where a pair
+/// the sweep builds from is called clear.
 #[test]
 fn results_bit_equal_realized_vs_idealized() {
     // Typed refusals, listed by hand and re-derived if a scenario
@@ -130,8 +190,13 @@ fn results_bit_equal_realized_vs_idealized() {
     ];
     for (name, a, b) in scenarios() {
         for op in [BooleanOp::Union, BooleanOp::Intersect, BooleanOp::Subtract] {
-            let real = boolean_op_with(op, &a, &b, SweepStrategy::Realized, Tol::witness());
-            let ideal = boolean_op_with(op, &a, &b, SweepStrategy::Idealized, Tol::witness());
+            let (real, kept) = recorded(op, &a, &b, SweepStrategy::Realized);
+            let (ideal, kept_ideal) = recorded(op, &a, &b, SweepStrategy::Idealized);
+            assert_eq!(
+                kept, kept_ideal,
+                "{name} / {op:?}: a pair the boxes pass by left its decisions where the \
+                 sweep read it"
+            );
             let refusal_row = expected_refusals.contains(&(name, op));
             match (&real, &ideal) {
                 (Ok(r), Ok(i)) => {
@@ -364,7 +429,7 @@ fn grazing_infinite_plane_divergence_is_exactly_as_documented() {
         if k > 1.0 && k < tol.k {
             let err = idealized.expect_err("in-band grazing margin must escalate idealized");
             assert!(
-                format!("{err:?}").contains(topo::ReduceRead::VertexFaceSide.key()),
+                format!("{err:?}").contains(topo::VertexFaceRead::Plane.key()),
                 "k = {k}: the escalation is the grazing side test, got {err:?}"
             );
         } else {
@@ -405,7 +470,7 @@ fn grazing_infinite_plane_divergence_is_exactly_as_documented() {
                 );
                 let ie = ideal.expect_err("in-band idealized refuses at the sweep");
                 assert!(
-                    format!("{ie:?}").contains(topo::ReduceRead::VertexFaceSide.key()),
+                    format!("{ie:?}").contains(topo::VertexFaceRead::Plane.key()),
                     "k = {k} / {op:?}: idealized refusal site, got {ie:?}"
                 );
             } else {

@@ -13,8 +13,8 @@
 >
 > **Retired whole (PR 9734).** The frame lane is gone: no germ reads a
 > section loop's axis, a turn, a half-turn or `nearer_along`. A germ
-> along a conic edge is ordered by its foot on the edge's closed conic
-> (`boolean::join`'s `edge_facing`), a one-site loop's antipode is the
+> along an edge is matched with the germ at the edge's other end
+> (`boolean::join`'s `ends_facing`), a one-site loop's antipode is the
 > conic's point half a period on from its site's foot (`EdgeLoop::antipode`,
 > no centre read), and a straight pair is proven by
 > `pair_section_straight_at` (was `pair_section_frame_at`), which
@@ -394,7 +394,7 @@ bodies, measured in §0.1:
   lane needs a segment whose two germs lie on one ring of the face,
   which only an island's closing segment has, and every op stops at its
   first segment's chord. Read in-crate, the lane would refuse: the
-  torus face took `RingFace::Wall`, and `chart_island_winding` reads
+  torus face took `RingFace::Wall`, and `chart_island_region` reads
   only a cylinder's chart (`RingIslandUnread { Torus }`). A chart
   winding on the torus would need closed-form chart integrals of every
   edge image, spiric ones included. The closure built instead is the

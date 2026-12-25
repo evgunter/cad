@@ -155,6 +155,7 @@ fn straddling_assertion() -> (ProfileDoc, RecipeNodeId) {
     let solid = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(2.0),
+        slide: editor_core::straight(),
     });
     // A copy of the block slid along its own x by `place`.
     let placed = r.against(solid, solid, &editor_core::Frame::IDENTITY);
@@ -210,7 +211,7 @@ fn the_certifying_filter_changes_a_pre_m10_6_documents_drive() {
     let (doc, assertion) = straddling_assertion();
     // The drive's own witness, under its own options.
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
-    let witness: editor_core::Evaluation<f64> = editor_core::evaluate(
+    let witness: editor_core::Evaluation<f64> = editor_core::test_support::evaluate(
         &doc,
         None,
         &editor_core::CancelToken::new(),
@@ -301,6 +302,7 @@ fn pins(d: f64, r: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         r_.insert(Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         })
     };
     let a = pin(0.0);
@@ -411,6 +413,7 @@ fn notched_pair(bounds: editor_core::ClearanceBounds<Formula>) -> (ProfileDoc, R
     let c = r.insert(Node::Extrude {
         profile: c_profile.into(),
         distance: len(2.0),
+        slide: editor_core::straight(),
     });
     let block_profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
@@ -423,6 +426,7 @@ fn notched_pair(bounds: editor_core::ClearanceBounds<Formula>) -> (ProfileDoc, R
     let block = r.insert(Node::Extrude {
         profile: block_profile.into(),
         distance: len(2.0),
+        slide: editor_core::straight(),
     });
     let block = r.against(c, block, &editor_core::Frame::IDENTITY);
     let assertion = r.insert(Node::clearance(

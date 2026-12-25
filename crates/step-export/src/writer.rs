@@ -83,7 +83,7 @@ fn refs(ids: &[u64]) -> String {
 /// The run-length encoding itself is `KnotVector::knot_runs`, which
 /// cuts on **exact f64 equality** — knots are structure, and structure
 /// identity is bitwise-value identity, never a tolerance question. So
-/// the pair round-trips to the identical flat vector, and no ε enters
+/// the pair round-trips to an equal flat vector, and no ε enters
 /// this path. What is left here is formatting: the separators and the
 /// `fmt_real` refusal, which is why this walks the runs rather than
 /// collecting them.
@@ -243,9 +243,9 @@ impl<'a> Writer<'a> {
         Ok(self.emit(&format!("CARTESIAN_POINT('', ({x}, {y}, {z}))")))
     }
 
-    /// `DIRECTION` from a kernel vector, emitted as stored. The writer
-    /// translates; it does not repair, so a direction is never
-    /// renormalized here.
+    /// `DIRECTION` from a kernel vector, each component the stored value
+    /// ([`fmt_real`]). The writer translates; it does not repair, so a
+    /// direction is never renormalized here.
     fn direction(&mut self, v: Vec3<f64>, context: &'static str) -> Result<u64, StepExportError> {
         let (x, y, z) = (
             fmt_real(v.x, context)?,
@@ -818,12 +818,13 @@ impl<'a> Writer<'a> {
             // no pcurves and no trim parameters, so only the surface
             // LOCUS crosses the wire, and the locus is identical.
             // (When pcurves land, the cos α factor is the thing to
-            // carry.) `semi_angle` is the kernel `half_angle`
-            // verbatim, both in (0, π/2) radians.
-            Surface::Cone { half_angle, .. } => {
+            // carry.) `semi_angle` is the angle of the kernel's slope, in
+            // radians: a file's own angle comes back to within a rounding
+            // or two of itself.
+            Surface::Cone { slope, .. } => {
                 let placement =
                     self.axis2_placement(&frame()?, ["cone apex", "cone axis", "cone u_ref"])?;
-                let angle = fmt_real(half_angle.get(), "cone half-angle")?;
+                let angle = fmt_real(slope.half_angle(), "cone half-angle")?;
                 self.emit(&format!("CONICAL_SURFACE('', #{placement}, 0.0, {angle})"))
             }
             // `spherical_surface`: S(u, v) = centre + radius·(cos v·

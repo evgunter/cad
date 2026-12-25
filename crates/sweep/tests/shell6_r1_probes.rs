@@ -160,6 +160,7 @@ fn r1_e2e_hollow_both_frustums_from_the_consumers_seat() {
             &finished("the operand", body.clone(), Tol::witness()),
             T,
             Tol::witness(),
+            geom_core::WorkAllowance::ONE,
         )
         .unwrap_or_else(|e| {
             panic!(
@@ -191,6 +192,7 @@ fn r1_e2e_hollow_both_frustums_from_the_consumers_seat() {
                 &finished("the operand", body.clone(), Tol::witness()),
                 t,
                 Tol::witness(),
+                geom_core::WorkAllowance::ONE,
             ) {
                 Ok(s) => println!(
                     "[r1] {what} t={t}: shell BUILT, cavity {} (closed form {})",
@@ -207,7 +209,13 @@ fn r1_e2e_hollow_both_frustums_from_the_consumers_seat() {
         // The per-chart door on the same faces, both signs.
         for d in [-T, T] {
             let mut work = body.clone();
-            let got = topo::replace_faces_offset(&mut work, &group, d, Tol::witness());
+            let got = topo::replace_faces_offset(
+                &mut work,
+                &group,
+                d,
+                Tol::witness(),
+                geom_core::WorkAllowance::ONE,
+            );
             match &got {
                 Ok(_) => println!(
                     "[r1] {what} per-chart d={d}: BUILT, volume {}",
@@ -232,11 +240,23 @@ fn r1_e2e_hollow_both_frustums_from_the_consumers_seat() {
             "{what}: a full revolve's cone wall is one face"
         );
         let mut single = body.clone();
-        topo::replace_face_offset(&mut single, group[0], -T, Tol::witness())
-            .unwrap_or_else(|e| panic!("{what}: the one wall face offsets: {}", name(&e)));
+        topo::replace_face_offset(
+            &mut single,
+            group[0],
+            -T,
+            Tol::witness(),
+            geom_core::WorkAllowance::ONE,
+        )
+        .unwrap_or_else(|e| panic!("{what}: the one wall face offsets: {}", name(&e)));
         let mut chart = body.clone();
-        topo::replace_faces_offset(&mut chart, &group, -T, Tol::witness())
-            .expect("the per-chart door builds");
+        topo::replace_faces_offset(
+            &mut chart,
+            &group,
+            -T,
+            Tol::witness(),
+            geom_core::WorkAllowance::ONE,
+        )
+        .expect("the per-chart door builds");
         assert_eq!(
             volume(&single).to_bits(),
             volume(&chart).to_bits(),
@@ -250,7 +270,7 @@ fn r1_e2e_hollow_both_frustums_from_the_consumers_seat() {
 fn reanchor_cone(body: &mut Body<f64>, group: &[FaceKey], apex_y: f64) -> Surface<f64> {
     let Surface::Cone {
         frame: carrier_frame,
-        half_angle,
+        slope,
         ..
     } = cone_of(body, group[0])
     else {
@@ -259,7 +279,7 @@ fn reanchor_cone(body: &mut Body<f64>, group: &[FaceKey], apex_y: f64) -> Surfac
     let (axis, u_ref) = (carrier_frame.axis(), carrier_frame.u_ref());
     let surface = Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, apex_y, 0.0), axis, u_ref),
-        half_angle,
+        slope,
     };
     let key = body
         .set_face_surface(
@@ -451,7 +471,13 @@ fn r1_per_chart_cone_offset_reachability_attack() {
         println!("[r1] {what}: faces {kinds:?}");
         for (d, chosen) in [(d_door, true), (-d_door, false)] {
             let mut work = body.clone();
-            let got = topo::replace_faces_offset(&mut work, &group, d, Tol::witness());
+            let got = topo::replace_faces_offset(
+                &mut work,
+                &group,
+                d,
+                Tol::witness(),
+                geom_core::WorkAllowance::ONE,
+            );
             match &got {
                 Ok(_) => {
                     let v1 = volume(&work);

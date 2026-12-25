@@ -200,7 +200,13 @@ fn the_per_chart_door_restates_a_rim_in_the_caps_chart_as_the_section() {
         .collect();
     for d in [-1.0 / 64.0, 1.0 / 64.0] {
         let mut moved = body.clone();
-        let got = replace_faces_offset(&mut moved, &faces, d, Tol::witness());
+        let got = replace_faces_offset(
+            &mut moved,
+            &faces,
+            d,
+            Tol::witness(),
+            geom_core::WorkAllowance::ONE,
+        );
         assert!(got.is_ok(), "the wall's offset by {d}: {got:?}");
         let valid = topo::test_support::validate_completed(&moved, Tol::witness());
         assert!(
@@ -233,7 +239,13 @@ fn the_per_chart_door_restates_a_declared_edge_as_the_section() {
         .map(|(k, _)| k)
         .collect();
     let d = 1.0 / 64.0;
-    let got = replace_faces_offset(&mut body, &faces, d, Tol::witness());
+    let got = replace_faces_offset(
+        &mut body,
+        &faces,
+        d,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    );
     assert!(got.is_ok(), "the top's offset: {got:?}");
     let minted = body.get_face(faces[0]).unwrap().surface;
     assert_the_declared_edge_is_the_section(&body, edge, minted, side);
@@ -484,9 +496,9 @@ fn cube_with_a_spline_seam_on_the_top(bow: f64) -> (Body<f64>, EdgeKey, SurfaceK
             wrap: false,
             declared: None,
         },
-        carrier: Curve3::Nurbs(Arc::new(
+        carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(Arc::new(
             NurbsCurve3::new(knots(), control, vec![1.0; 3]).unwrap(),
-        )),
+        ))),
         param_start: 0.0,
         param_end: 1.0,
     };

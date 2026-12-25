@@ -58,9 +58,18 @@ fn vertex_at(body: &Body<f64>, p: Point3<f64>) -> VertexKey {
 /// The body, through the Euler doors (module docs), as construction
 /// state.
 fn notched_cone_built() -> Body<f64> {
+    notched_cone_tipped(0.0).unwrap()
+}
+
+/// The body with its slit's tip `past` metres past the apex along the
+/// slit's ruling, on the cone's other nappe, and what refused it: the
+/// first line edge its door does not certify as the section of its two
+/// faces' surfaces.
+fn notched_cone_tipped(past: f64) -> Result<Body<f64>, topo::EulerOpError> {
     let t = tol();
     let line = |a: Point3<f64>, b: Point3<f64>| EdgeCurveSpec::line_between(a, b);
-    let a = Point3::new(0.0, 0.0, 0.0);
+    let down = past * core::f64::consts::FRAC_1_SQRT_2;
+    let a = Point3::new(0.0, -down, -down);
     let p = Point3::new(0.0, 1.0, 1.0);
     let (q1, q2) = (Point3::new(0.1, 0.3, 0.6), Point3::new(-0.1, 0.3, 0.6));
     let mut b = Body::<f64>::new();
@@ -148,7 +157,12 @@ fn notched_cone_built() -> Body<f64> {
     let base = b
         .mef(
             MefSite::Chords { he1: h, he2: h },
-            EdgeCurveSpec::arc_of_circle(rim, 0.0, core::f64::consts::TAU).unwrap(),
+            EdgeCurveSpec::arc_of_circle(
+                geom_brep::StatedCurve::new(rim),
+                0.0,
+                core::f64::consts::TAU,
+            )
+            .unwrap(),
             FaceSurface::Inherit,
             t,
         )
@@ -162,8 +176,12 @@ fn notched_cone_built() -> Body<f64> {
         f0,
         FaceSurface::New {
             surface: Surface::Cone {
-                frame: geom::Frame::new(a, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
-                half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+                frame: geom::Frame::new(
+                    Point3::origin(),
+                    Vec3::new(0.0, 0.0, 1.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                ),
+                slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
             },
             sense: geom_brep::FaceSense::ALONG,
         },
@@ -203,7 +221,12 @@ fn notched_cone_built() -> Body<f64> {
             geom_core::Size::fixture(1.0),
             Vec3::new(0.0, 1.0, 0.0),
         );
-        let mut spec = EdgeCurveSpec::arc_of_circle(carrier, 0.0, core::f64::consts::TAU).unwrap();
+        let mut spec = EdgeCurveSpec::arc_of_circle(
+            geom_brep::StatedCurve::new(carrier),
+            0.0,
+            core::f64::consts::TAU,
+        )
+        .unwrap();
         spec.description = geom_brep::EdgeDescriptionSpec::Intersection {
             pair: geom_brep::SurfacePair::new(s1, s2),
             selector: geom_brep::CurveSelector::Witness(Point3::new(0.0, -1.0, 1.0)),
@@ -233,10 +256,10 @@ fn notched_cone_built() -> Body<f64> {
             pair: geom_brep::SurfacePair::new(s1, s2),
             selector: geom_brep::CurveSelector::Witness(witness),
         };
-        b.set_edge_curve(edge, spec, t).unwrap();
+        b.set_edge_curve(edge, spec, t)?;
     }
     topo::mint_pcurves(&mut b, t).unwrap();
-    b
+    Ok(b)
 }
 
 /// The slit's two edges, the two line edges from the rim's vertex to the
@@ -635,5 +658,43 @@ fn a_boolean_through_the_apex_at_the_slits_tip_builds() {
                 other => panic!("{what}: {other:?}"),
             }
         }
+    }
+}
+
+/// **An edge that runs past its cone's apex is on the face only within ε
+/// of it**: the slit's tip past the apex along its own ruling, on the
+/// double cone everywhere and on the wall's other nappe there, at `past` ε
+/// from the wall. Within ε the body builds and passes tier 3. Past it the
+/// slit's edge is refused against the wall, by the tip's distance from it.
+///
+/// Red where a part behind the apex is read from the double cone: the edge
+/// is certified at every one of these.
+#[test]
+fn a_slit_tip_past_the_apex_is_on_the_wall_only_within_eps() {
+    use geom_brep::{AnalyticRung3Refusal, CertifyError};
+    let eps = geom_core::Band::linear(tol()).unwrap().zero();
+    for past in [0.5, 0.9] {
+        let body = notched_cone_tipped(past * eps)
+            .unwrap_or_else(|e| panic!("{past} ε past, the edge certifies: {e:?}"));
+        validate_geometric(&body, tol())
+            .unwrap_or_else(|e| panic!("{past} ε past, the body passes: {e:?}"));
+    }
+    for past in [1.1, 2.0, 35.0, 1e3] {
+        let refused = notched_cone_tipped(past * eps).map(|_| ());
+        let Err(topo::EulerOpError::DescriptionUncertified {
+            error:
+                CertifyError::AnalyticRung3(AnalyticRung3Refusal::KernelLimit {
+                    operand, bound, ..
+                }),
+            ..
+        }) = refused
+        else {
+            panic!("{past} ε past, limb 2 refuses the edge: {refused:?}");
+        };
+        assert_eq!(operand, geom::SurfaceKind::Cone, "{past} ε past");
+        assert!(
+            bound >= past * eps * (1.0 - 1e-6) && bound <= 2.0 * past * eps,
+            "{past} ε past, told as {bound:e}"
+        );
     }
 }

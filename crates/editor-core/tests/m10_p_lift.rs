@@ -25,9 +25,8 @@
 
 use crate::corpus;
 
-use editor_core::{
-    CancelToken, EvalOptions, Node, Stand, ValuePayload, evaluate, expr::ParamValue,
-};
+use editor_core::test_support::evaluate;
+use editor_core::{CancelToken, EvalOptions, Node, Stand, ValuePayload, expr::ParamValue};
 use geom_core::Tol;
 use profile::ValidatedProfile;
 
@@ -56,7 +55,8 @@ fn the_f64_lane_is_the_second_pass_bit_for_bit() {
     let mut profiles = 0usize;
     for doc in corpus::documents() {
         let skipped = evaluate::<f64>(&doc.doc, None, &CancelToken::new(), &opts, tol);
-        let ran = editor_core::eval::evaluate_running_pass_two::<f64>(&doc.doc, &opts, tol);
+        let ran = editor_core::eval::evaluate_running_pass_two::<f64>(&doc.doc, &opts, tol)
+            .expect("nothing stops the run");
         for (id, result) in skipped.stands() {
             let second = ran.stand(id);
             // A family: its logs, and each member's served profile form,
@@ -189,9 +189,10 @@ fn under_a_degenerate_offset_box_the_f64_lane_runs_the_second_pass() {
         tol,
     ));
     let served = form_of(&evaluate(&doc.doc, None, &CancelToken::new(), &boxed, tol));
-    let ran = form_of(&editor_core::eval::evaluate_running_pass_two(
-        &doc.doc, &boxed, tol,
-    ));
+    let ran = form_of(
+        &editor_core::eval::evaluate_running_pass_two(&doc.doc, &boxed, tol)
+            .expect("nothing stops the run"),
+    );
     assert_ne!(served.0, nominal.0, "the offset moves the profile");
     assert_eq!(served, ran, "the boxed profile is the second pass's");
 }
@@ -224,18 +225,18 @@ fn a_dual_seed_on_a_profile_parameter_now_carries_a_tangent() {
     }
     // Pass 2: the same program at Dual, seeded on the hole radius.
     let mut env = doc.doc.var_env::<Dual64>();
-    let seeded = env
-        .bindings
-        .iter_mut()
-        .filter_map(|(_, v)| match v {
-            ParamValue::Continuous { value, .. } => Some(value),
+    let seeds: Vec<_> = env
+        .values()
+        .filter_map(|(var, bound)| match *bound {
+            ParamValue::Continuous { dim, value } => Some((var, dim, value)),
             ParamValue::Count(_) => None,
         })
-        .map(|value| {
-            *value = Dual64::variable(value.value);
-        })
-        .count();
-    assert!(seeded > 0, "the plate is parameterized");
+        .collect();
+    assert!(!seeds.is_empty(), "the plate is parameterized");
+    for (var, dim, value) in seeds {
+        let value = Dual64::variable(value.value);
+        env.bind(var, ParamValue::Continuous { dim, value });
+    }
     let resolved = program.resolve(&env).expect("resolves at Dual").loops;
     let mut seen_tangent = false;
     for (li, steps) in resolved.iter().enumerate() {
@@ -296,11 +297,12 @@ fn a_wide_interval_binding_aborts_typed_rather_than_certifying() {
         .doc
         .var_named(corpus::plate_param::HOLE_R)
         .expect("the plate declares its hole radius");
-    let Some(ParamValue::Continuous { value, .. }) = env.bindings.get_mut(&hole_r) else {
+    let Ok(&ParamValue::Continuous { dim, .. }) = env.binding(hole_r) else {
         panic!("the plate's hole radius is a continuous parameter named hole_r")
     };
     // A box from a hair above zero to an order of magnitude up.
-    *value = Interval::from_bounds(1e-4, 1.0);
+    let value = Interval::from_bounds(1e-4, 1.0);
+    env.bind(hole_r, ParamValue::Continuous { dim, value });
     let resolved = program.resolve(&env).expect("resolves at Interval").loops;
     // The whole second pass, both halves — which is where the wall
     // actually is for THIS document. The plate's loops are a rectangle

@@ -7,7 +7,7 @@
 use geom_core::test_support::RawEnds as _;
 use geom_core::test_support::{box_holds_a_unit as holds_a_unit, unit_gram_sign as gram_sign};
 use geom_core::{Interval, Point2, Tol};
-use profile::{ConstructedProfile, Open, SegmentKind, SketchPlane, Start, ValidatedProfile};
+use profile::{ConstructedProfile, End, Open, SegmentKind, SketchPlane, Start, ValidatedProfile};
 
 /// Two oblique hops with a tangent arc between them.
 fn oblique() -> ValidatedProfile<f64> {
@@ -17,7 +17,12 @@ fn oblique() -> ValidatedProfile<f64> {
         .line_to(Point2::new(3.0, 1.0), tol)
         .unwrap()
         .tangent()
-        .tangent_arc_to(Point2::new(2.0, 3.0), tol)
+        .arc_to(
+            End {
+                p: Point2::new(2.0, 3.0),
+            },
+            tol,
+        )
         .unwrap()
         .line_to(Start, tol)
         .unwrap();
@@ -38,6 +43,7 @@ fn a_lifted_direction_holds_a_unit_vector() {
             gram_sign(d.x, d.y) != 0.0
         }
         SegmentKind::Arc { .. } => false,
+        SegmentKind::Ellipse { .. } => profile::test_support::no_ellipse_arc(),
     });
     assert!(
         rounded,
@@ -50,6 +56,7 @@ fn a_lifted_direction_holds_a_unit_vector() {
         let dirs = match s.kind {
             SegmentKind::Line { stride } => vec![stride.director().get()],
             SegmentKind::Arc { radials, .. } => radials.iter().map(|r| r.get()).collect(),
+            SegmentKind::Ellipse { .. } => profile::test_support::no_ellipse_arc(),
         };
         for d in dirs {
             assert!(

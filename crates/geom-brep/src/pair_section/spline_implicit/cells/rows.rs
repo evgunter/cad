@@ -67,7 +67,9 @@ fn rects(arcs: &[Listed<'_>]) -> Vec<crate::ssi::exhaust::UvRect> {
 
 /// The arc's component, carried.
 fn carried(arc: &Listed<'_>, b: &SsiBranch) -> CarriedComponent<f64> {
-    cells(arc).carried(b, open()).expect("the arc carries")
+    cells(arc)
+        .carried(b, open(), true)
+        .expect("the arc carries")
 }
 
 /// Asserts the chart probe proves each hand-built branch's tube at the
@@ -234,7 +236,7 @@ fn cells_stand_apart_exactly_where_no_site_is_read_in_both() {
         let carrier = geom::Curve3::line(pt(0.0, mid(1), mid(2)), geom_core::UnitVec3::exact_x());
         CarriedComponent {
             witness: carrier.eval(0.5),
-            carrier,
+            carrier: crate::StatedCurve::new(carrier),
             span: (0.0, 1.0),
             shape: open(),
             certificate: None,
@@ -689,7 +691,7 @@ fn a_window_that_holds_no_cell_is_a_desync() {
     let arc = Enclosure::first(&b, &net, partner, [None, None], band()).expect("the tube reads");
     assert!(arc.cells.is_empty(), "the rod's form clears every cell");
     assert!(
-        matches!(arc.carried(&b, open()), Err(CarryError::Desync(_))),
+        matches!(arc.carried(&b, open(), true), Err(CarryError::Desync(_))),
         "an arc with a window of no cells is a desync"
     );
 }

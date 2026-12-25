@@ -2,8 +2,7 @@
 id: a-circles-closed-foot-leaves-a-second-order-remainder-in-its-gap-over-a-box
 kind: issue
 title: A circle's closed foot goes through atan2 and back, so over a box a point on the circle reads its gap a second-order remainder off zero
-status: parked
-blocked_on: [a-re-chart-keeps-a-restated-edges-rows-by-same-value-so-the-symbolic-scalar-drops-them]
+status: open
 opened: 2026-12-23
 priority: P1
 cost: M
@@ -64,10 +63,7 @@ declines that case, and changed no outcome on any document below.
 
 **What it cures and what is left.** For the disc at 0.7 rad, containment and
 `EndpointEnd` both pass at ±1e-4, ±1e-3 and ±1e-2, and it still certifies at no
-width tried. What refuses next is `RuledRegionRead::Component`, in the ray test
-that places a vertex on the other disc's wall. It reads the window of a crossing
-that was left unplaced just before: the root against the edge's end,
-`SpanRead::EndSide`, `±8.1e-5` at ±1e-3. For a rim in quarters at 0.3 rad
+width tried. What refuses next is below. For a rim in quarters at 0.3 rad
 `EndpointEnd` itself still reads the box squared, `[0, 1.0e-6]` at ±1e-3. Why the
 fold does not reach that one was not read.
 
@@ -94,5 +90,48 @@ the direction. The rest are chart phases and the crests and roots of harmonics.
 `atan2` folds (`rule_d_folds_nothing_at_any_other_argument`,
 `r2_rule_d_folds_nothing_past_its_caps_or_at_other_shapes`).
 
-**Parked** until it finishes a document, behind
-`work/topo/a-re-chart-keeps-a-restated-edges-rows-by-same-value-so-the-symbolic-scalar-drops-them`.
+**The re-chart no longer stands in front of it** (2026-12-24): `work/topo/a-re-chart-keeps-a-restated-edges-rows-by-same-value-so-the-symbolic-scalar-drops-them`
+is closed, and the disc holds the `f64` record over ±1e-6 without this rule. The rule
+still finishes no document by itself, nor with the two cures of the table below beside it.
+
+**What refuses once the rule is on** (2026-12-24). Discs of height 1 on one of
+radius 1, one variable boxed, union and intersection at ±1e-4, ±1e-3 and ±1e-2:
+
+| pose | rule alone, main `265e7a7d604` | and one witness for a shared run (PR 10757) | and the window's clip (`work/boxfinish/a-window-held-to-a-span-answers-the-hull-of-its-two-ends-over-a-box`) |
+|---|---|---|---|
+| stacked halves, 0.7 rad | `MeetRead::Same`, two rims' meetings, `[0, 3.0e-6]` at ±1e-3 | `RuledRegionRead::Component`, a ray walk no path of which answers | the intersection builds with 666 to 680 readings open; the union is refused at its finish, `ChartLoopRead::LoopWhole` |
+| stacked halves, 1.9 rad | `SpanRead::EndChord`, the same place, `[0, 1.8e-6]` at ±1e-3 | the same | the same two |
+| stacked quarters, 0.3 rad | `EndpointEnd`, as above | not run to its end | refused with no walk asked |
+| overlapping halves turned | `CurvedPierceUnsupported`, as on main at ±1e-6: a limit, not a margin | not run to its end | refused with no walk asked |
+| half off centre, slid | this row's gap still, which the rule does not fold there; not traced | not run to its end | refused with no walk asked |
+
+What is left of the stacked halves' union is
+`work/boxfinish/a-rims-sweep-is-read-back-against-its-ends-so-over-a-box-its-whole-turn-stays-open`.
+Without the rule no leaf
+is lost there: main `cc38bd4eac3`, 77 runs over ten poses or parts of them, 30 of
+which refuse on this row's gap.
+
+**Which readings the intersection leaves open** (measured 2026-12-25, the two
+stacked halves' intersections, the rule on, the spin boxed; the scratch tree
+stands on a main of 2026-12-24, and the rule is in no build). At `f64` none is
+open, of 10,689 and 10,694 decisions. Over a box both poses leave 666 open at
+±1e-4 and 680 at ±1e-3 and ±1e-2, of about 11,600:
+
+| reading | open |
+|---|---|
+| `WindowRead::Gap` | 400 |
+| `EndRunRead::Off` | 96 |
+| `SpanRead::EndChord` | 96 |
+| `RuledRegionRead::At` | 32 |
+| `WallRead::WindowAtEnd` | 24 |
+| `EdgeFacePose::Noise` | 16 |
+| `SeparatingRead::Gap` | 2 at ±1e-4, 16 at the wider two |
+
+The first on the log is `SeparatingRead::Gap` at 0.7 rad, `[-1.5e-7, 1.1e-8]` at
+±1e-4, and `SpanRead::EndChord` at 1.9 rad, `[0, 6.2e-7]`; then `EndRunRead::Off`
+and `EndChord` by turns in both. Those first few grow with the square of the
+width, a hundredfold for ten. None was traced to its cause.
+
+## The distance is read too (2026-12-25, `honeone/circle-distance`)
+
+`Curve3::on_carrier` now decides On off `Curve3::clearance` where the foot's gap is an undecided enclosure that reaches the zero and the foot is the nearest point. The table's last two cases read on through it (a point rolling by its angle, and by its root, about a circle of radius 0.5, ±1e-4 and ±1e-2). The first does not: with the radius boxed and the point at angle 0.7, both are undecided. The composition above, and `EndpointEnd`'s reading, are as they were.

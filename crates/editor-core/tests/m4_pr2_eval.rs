@@ -9,9 +9,11 @@
 
 use crate::fixture;
 
+use editor_core::Halted;
+use editor_core::test_support::{evaluate, evaluate_to_a_stop};
 use editor_core::{
-    BooleanValue, CancelToken, EvalOptions, EvalOutcome, Evaluation, NodeStanding, ProfileDoc,
-    SlotId, ValuePayload, evaluate,
+    BooleanValue, CancelToken, EvalOptions, Evaluation, NodeStanding, ProfileDoc, SlotId,
+    ValuePayload,
 };
 use fixture::{die, len};
 use geom_core::Tol;
@@ -169,6 +171,7 @@ fn a_parameter_driven_depth_builds_on_the_side_its_sign_says() {
     let block = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: Formula::named(h.clone(), Dimension::Length),
+        slide: editor_core::straight(),
     });
     let heights = |doc: &ProfileDoc| {
         let ev = run(doc, None, false);
@@ -228,7 +231,6 @@ fn poisoning_hits_descendants_only_and_is_walkable() {
         .unwrap()
         .doc;
     let ev = run(&broken, None, false);
-    assert_eq!(ev.outcome, EvalOutcome::Completed);
 
     // The root cause: Failed with (node, slot) context, unaltered.
     match crate::fixture::own_failure(&ev, d.pz_extrude) {
@@ -276,27 +278,27 @@ fn cancelation_returns_a_typed_partial_result() {
     let cancel = CancelToken::new();
     cancel.cancel();
     let opts = EvalOptions::default();
-    let ev = evaluate::<f64>(&d.doc, None, &cancel, &opts, Tol::witness());
-    assert_eq!(ev.outcome, EvalOutcome::Canceled);
-    assert!(ev.stands().next().is_none()); // canceled before the first node
-    assert_eq!(ev.order.len(), 56); // order is data, not schedule
-    assert_eq!(ev.epoch, opts.epoch); // the identity token round-trips
+    let run = evaluate_to_a_stop::<f64>(&d.doc, None, &cancel, &opts, Tol::witness());
+    assert_eq!(run.halted(), Some(Halted::Canceled));
+    assert!(run.stands().next().is_none()); // canceled before the first node
+    assert_eq!(run.order().len(), 56); // order is data, not schedule
+    assert_eq!(run.epoch(), opts.epoch); // the identity token round-trips
 
     // Distinct evaluations carry distinct minted epochs (GQ2's
     // stale-result discrimination hook).
     let opts2 = EvalOptions::default();
     assert_ne!(opts.epoch, opts2.epoch);
 
-    // A canceled evaluation is a legal (empty) memo: a fresh run from
+    // A canceled run is a legal (empty) memo: a fresh run from
     // it completes and computes everything.
-    let full = evaluate::<f64>(
+    let full = editor_core::evaluate::<f64>(
         &d.doc,
-        Some(&ev),
+        Some(&run),
         &CancelToken::new(),
         &opts2,
         Tol::witness(),
-    );
-    assert_eq!(full.outcome, EvalOutcome::Completed);
+    )
+    .expect("nothing stops the run");
     assert_eq!((full.recomputed, full.reused), (56, 0));
 }
 
@@ -317,6 +319,7 @@ fn disjoint_subtract_to_empty_is_a_typed_success() {
         Node::Extrude {
             profile: small_p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, big_p) = fixture::on_frame(
@@ -331,6 +334,7 @@ fn disjoint_subtract_to_empty_is_a_typed_success() {
         Node::Extrude {
             profile: big_p.into(),
             distance: len(3.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, big) = fixture::slid(doc, small, big, [0.0, 0.0, -1.0]);
@@ -378,6 +382,7 @@ fn split_evaluates_both_parts_role_tagged() {
         Node::Extrude {
             profile: prof.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     // The tool: the plane z = 0.5 read off the cube, its normal +z

@@ -7,10 +7,11 @@
 
 use crate::fixture;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, DocEdit, EditError, EntityKind, EvalOptions, Evaluation, Node, ProfileDoc,
     RecipeNodeId, Resolution, RoleSeg, RunCtx, StableName, appearance::Attr, appearance::Rgba8,
-    evaluate, resolve::Diagnosis, witness::BifurcationKind, witness::BranchCertification,
+    resolve::Diagnosis, witness::BifurcationKind, witness::BranchCertification,
     witness::BranchMarginEvidence, witness::Implicated, witness::WitnessAge,
     witness::WitnessBifurcation, witness::WitnessDatum,
 };
@@ -44,6 +45,7 @@ fn block(
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     (doc, p, e)

@@ -33,6 +33,17 @@ use super::residual::{ImplicitForm, Turns};
 
 /// The most times a box `K` does not fit is cut to `K ∩ X` and read
 /// again (D9, a fixed rule).
+///
+/// Each route that spends it with the zero proved alone goes on from the box
+/// it has:
+/// - the regularity sweep takes nothing from the box ([`Isolated::Unsettled`]):
+///   it halves the cell, and the point is placed from a smaller one;
+/// - a point asked for by itself ([`decide`]) is placed at the centre of the
+///   box the last round leaves, where that box decides it, and the carriers
+///   that end there with it;
+/// - a node at a side ([`located`]) and a tangency of two analytic surfaces
+///   ([`super::crossing`]) are read over that box as it stands.
+// work-bound: construction — the point is placed from the box reached, or from a smaller cell's
 pub(crate) const KRAWCZYK_ROUNDS: u32 = 12;
 
 /// The wall's chart as the node reading reads it: its jet over a closed
@@ -620,6 +631,7 @@ pub(crate) const NODE_END_SEED: f64 = 4.0;
 /// 1e-12, which runs past 900 s there as it does at eight parts, so
 /// whether the parts earn their reads is
 /// `work/sectarms/the-node-boxs-hessian-splits-no-longer-earn-their-reads`.
+// work-bound: unspendable — every part is read, and how wide the second derivatives are turns on how many
 pub(crate) const NODE_BOX_SPLITS: u32 = 8;
 
 /// **Whether every point of `node` stands within ε of every point of

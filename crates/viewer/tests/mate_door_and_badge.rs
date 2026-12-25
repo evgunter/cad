@@ -103,7 +103,8 @@ fn the_mate_door_commits_through_undo_redo_and_saves() {
 /// counts it rather than report the product clear.
 #[test]
 fn the_at_rest_badge_checks_a_space_of_its_own() {
-    use pncad::document::{CancelToken, EvalOptions, evaluate, load, save};
+    use editor_core::test_support::evaluate;
+    use pncad::document::{CancelToken, EvalOptions, load, save};
     let tol = Tol::witness();
     let bench = asm::bench("r2badge", tol);
     let text = std::fs::read_to_string(&bench.asm_path).unwrap();
@@ -209,6 +210,7 @@ fn plate_and_bolt(tol: Tol) -> Doc<ProfileProgram> {
         Node::Extrude {
             profile: plate_profile.into(),
             distance: common::len(0.01),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -218,6 +220,7 @@ fn plate_and_bolt(tol: Tol) -> Doc<ProfileProgram> {
         Node::Extrude {
             profile: bolt_profile.into(),
             distance: common::len(0.04),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -263,6 +266,7 @@ fn blocks(mut doc: Doc<ProfileProgram>, xs: &[f64], y: f64, tol: Tol) -> Doc<Pro
             Node::Extrude {
                 profile: profile.into(),
                 distance: common::len(0.01),
+                slide: pncad::document::straight(),
             },
             tol,
         );

@@ -194,6 +194,17 @@ class TestTheVerbVocabulary(unittest.TestCase):
         self.assertEqual(len({one, same, MeasurePrimitive.angle(a, b)}), 2)
         self.assertEqual(repr(one), "MeasurePrimitive.distance(…)")
 
+    def test_one_read_spelled_two_ways_is_one_key(self):
+        """A read at no index is the plain read, so the two spellings
+        are equal and must hash alike."""
+        a, b = two_faces()
+        node, name = a
+        plain = MeasurePrimitive.distance(a, b)
+        indexed = MeasurePrimitive.distance((node[()], name), b)
+        self.assertEqual(plain, indexed)
+        self.assertEqual(hash(plain), hash(indexed))
+        self.assertEqual(len({plain, indexed}), 1)
+
     def test_a_name_that_is_not_a_name_refuses_at_the_constructor(self):
         (node, _), _ = two_faces()
         with self.assertRaises(ValueError):

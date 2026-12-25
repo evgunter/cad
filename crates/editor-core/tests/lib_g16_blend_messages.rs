@@ -27,7 +27,8 @@
 use crate::fixture;
 use editor_core::AuthoredNode;
 
-use editor_core::{CancelToken, EvalOptions, Node, ProfileDoc, RecipeNodeId, evaluate};
+use editor_core::test_support::evaluate;
+use editor_core::{CancelToken, EvalOptions, Node, ProfileDoc, RecipeNodeId};
 use geom_core::Tol;
 
 fn cube_doc() -> (ProfileDoc, RecipeNodeId) {
@@ -44,6 +45,7 @@ fn cube_doc() -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: fixture::len(1.0),
+            slide: editor_core::straight(),
         },
     );
     (doc, cube)
@@ -113,7 +115,7 @@ fn the_fillets_selection_refusal_is_byte_frozen_and_the_op_row_prefix_pinned() {
         "resolve",
         "this fillet's edge 0 no longer resolves in this evaluation: the recorded reference \
              disagrees with the recipe as it stands on the derivation path (Extrude {cube}'s \
-             payload differs). Recourse: rebind it",
+             definition differs). Recourse: rebind it",
     )];
     let (_, cube) = cube_doc();
     let cube = test_utils::refusal::tag(cube.0.digest());

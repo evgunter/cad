@@ -91,17 +91,31 @@ fn certify<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     s1: Surface<T>,
     s2: Surface<T>,
 ) -> Result<EdgeCurve<T>, CertifyError> {
+    let (d0, d1) = carrier.domain();
+    let at = carrier.eval(T::from_f64(0.5 * (d0 + d1)));
+    certify_as(carrier, [s1, s2], |[k1, k2]| {
+        EdgeDescriptionSpec::Intersection {
+            pair: SurfacePair::new(k1, k2),
+            selector: geom_brep::CurveSelector::Witness(at),
+        }
+    })
+}
+
+/// `EdgeCurve::certify` of `carrier` under the description `describe`
+/// makes of the keys of `surfaces`.
+fn certify_as<T: geom_core::Certifies + geom_core::CertifiedBounds>(
+    carrier: &NurbsCurve3<T>,
+    surfaces: [Surface<T>; 2],
+    describe: impl FnOnce([SurfaceKey; 2]) -> EdgeDescriptionSpec<T>,
+) -> Result<EdgeCurve<T>, CertifyError> {
     let c = Curve3::Nurbs(Arc::new(carrier.clone()));
     let (d0, d1) = carrier.domain();
     let (t0, t1) = (T::from_f64(d0), T::from_f64(d1));
     let mut arena: SlotMap<SurfaceKey, Surface<T>> = SlotMap::with_key();
-    let (k1, k2) = (arena.insert(s1), arena.insert(s2));
+    let keys = surfaces.map(|s| arena.insert(s));
     let spec = EdgeCurveSpec {
-        description: EdgeDescriptionSpec::Intersection {
-            pair: SurfacePair::new(k1, k2),
-            selector: geom_brep::CurveSelector::Witness(c.eval(T::from_f64(0.5 * (d0 + d1)))),
-        },
-        carrier: c.clone(),
+        description: describe(keys),
+        carrier: geom_brep::StatedCurve::new(c.clone()),
         param_start: t0,
         param_end: t1,
     };
@@ -114,6 +128,108 @@ fn certify<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         band(),
         NurbsLane::certified(),
     )
+}
+
+/// [`bulged`] in its plane, each sub-arc's middle control moved out from
+/// the axis by the factor `1 + h`: on the plane `z = 0` throughout, on the
+/// cylinder at every knot, and about `h/2` off it between.
+fn bulged_outward(n: usize, h: f64) -> NurbsCurve3<f64> {
+    // A sub-arc's ends are on the unit circle and its middle control is
+    // outside it.
+    bulged(n, 0.0).map_points(|p| {
+        let middle = p.x.hypot(p.y) > 1.0 + 1e-6;
+        let k = if middle { 1.0 + h } else { 1.0 };
+        Point3::new(p.x * k, p.y * k, p.z)
+    })
+}
+
+/// **A spline carrier on two analytic surfaces certifies as their pair
+/// ([`EdgeDescriptionSpec::OnPair`]), bounded on each between the
+/// samples.** On both surfaces at every sample, a carrier that leaves
+/// either of them between two refuses, on the surface it leaves; at `f64`
+/// and at `Interval`.
+#[test]
+fn a_spline_is_on_a_pair_where_it_is_on_both_surfaces_over_the_span() {
+    use geom::SurfaceKind::{Cylinder, Plane};
+    fn on_pair<T: Real>([k1, k2]: [SurfaceKey; 2]) -> EdgeDescriptionSpec<T> {
+        EdgeDescriptionSpec::on_pair(SurfacePair::new(k1, k2))
+    }
+    let h = 2e-3;
+    for (what, carrier, leaves) in [
+        ("on both", bulged(16, 0.0), None),
+        ("off the plane", bulged(16, h), Some(Plane)),
+        ("off the cylinder", bulged_outward(16, h), Some(Cylinder)),
+    ] {
+        for k in 0..=8 {
+            let p = carrier.eval(f64::from(k) / 8.0);
+            assert!(
+                p.z.abs() < 1e-15 && (p.x.hypot(p.y) - 1.0).abs() < 1e-14,
+                "{what}: sample {k} is on both"
+            );
+        }
+        let at_f64 = certify_as(&carrier, [plane(), cylinder_z()], on_pair).map(|_| ());
+        let at_iv = certify_as(&lift(&carrier), [plane(), cylinder_z()], on_pair).map(|_| ());
+        for (scalar, got) in [("f64", at_f64), ("Interval", at_iv)] {
+            let refused = match &got {
+                Ok(()) => None,
+                Err(CertifyError::Incidence(off)) => off.kinds().map(|(surface, _)| surface),
+                Err(e) => panic!("{what} at {scalar}: {e:?}"),
+            };
+            assert_eq!(refused, leaves, "{what} at {scalar}: {got:?}");
+        }
+    }
+}
+
+/// **A spline lying in a face's plane certifies on that plane's chart
+/// alone, no image stated, run either way**: how a fate cut and a merge
+/// restate an edge.
+#[test]
+fn a_spline_certifies_on_a_planes_chart_with_no_stated_image_run_either_way() {
+    let forward = bulged(16, 0.0);
+    for (what, carrier) in [("run back", forward.reversed()), ("forward", forward)] {
+        let on_chart = certify_as(&carrier, [plane(), cylinder_z()], |[k, _]| {
+            EdgeDescriptionSpec::chart(k)
+        });
+        assert!(on_chart.is_ok(), "{what}: {on_chart:?}");
+    }
+}
+
+/// **The certificate records how far a spline may stand from the surfaces
+/// its description names** (`Certificate::limb_sup`): one bulging off the
+/// plane, or off the cylinder, within the zero band between the samples has
+/// at least its greatest distance recorded, as a pair of the two and as the
+/// one chart it leaves.
+#[test]
+fn a_splines_distance_between_the_samples_is_the_certificates_limb() {
+    let h = 0.8 * band().zero();
+    let over_the_span = |far: &dyn Fn(Point3<f64>) -> f64, c: &NurbsCurve3<f64>| {
+        (0..=512)
+            .map(|k| far(c.eval(f64::from(k) / 512.0)).abs())
+            .fold(0.0, f64::max)
+    };
+    let off_plane = |p: Point3<f64>| p.z;
+    let off_wall = |p: Point3<f64>| p.x.hypot(p.y) - 1.0;
+    let recorded = |c: &NurbsCurve3<f64>, chart: Option<usize>| {
+        let certified = certify_as(c, [plane(), cylinder_z()], |keys| match chart {
+            Some(k) => EdgeDescriptionSpec::chart(keys[k]),
+            None => EdgeDescriptionSpec::on_pair(SurfacePair::new(keys[0], keys[1])),
+        });
+        certified.unwrap().certificate().limb_sup
+    };
+    let (up, out) = (bulged(16, h), bulged_outward(16, h));
+    for (carrier, leaves, dense) in [
+        (&up, 0, over_the_span(&off_plane, &up)),
+        (&out, 1, over_the_span(&off_wall, &out)),
+    ] {
+        assert!(dense > 0.25 * h, "{leaves}: it leaves by {dense:e}");
+        for chart in [None, Some(leaves)] {
+            let limb = recorded(carrier, chart);
+            assert!(
+                limb >= dense && limb <= band().zero(),
+                "off {leaves}, on {chart:?}: {limb:e} against {dense:e}"
+            );
+        }
+    }
 }
 
 /// The import door's words on a measured miss of a fitted carrier that
@@ -239,7 +355,7 @@ fn a_schedule_defect_refuses_as_itself() {
             pair: SurfacePair::new(k1, k2),
             selector: geom_brep::CurveSelector::Witness(c.eval(0.5)),
         },
-        carrier: c.clone(),
+        carrier: geom_brep::StatedCurve::new(c.clone()),
         param_start: t0,
         param_end: t1,
     };
@@ -290,7 +406,7 @@ fn rest_re_derives_an_analytic_rung3_edges_certificate() {
             pair: SurfacePair::new(k1, k2),
             selector: geom_brep::CurveSelector::Witness(c.eval(0.5)),
         },
-        carrier: c.clone(),
+        carrier: geom_brep::StatedCurve::new(c.clone()),
         param_start: 0.0,
         param_end: 1.0,
     };
@@ -420,7 +536,7 @@ fn certify_over(
             pair: SurfacePair::new(k1, k2),
             selector: geom_brep::CurveSelector::Witness(c.eval(0.5 * (t0 + t1))),
         },
-        carrier: c.clone(),
+        carrier: geom_brep::StatedCurve::new(c.clone()),
         param_start: t0,
         param_end: t1,
     };
@@ -583,7 +699,8 @@ fn waved_between_the_breaks(a: f64) -> NurbsCurve3<f64> {
         }
         c = next;
     }
-    let choose = |n: u32, k: u32| geom_core::spline::pieces::binomial(n as usize, k as usize);
+    let choose =
+        |n: u32, k: u32| geom_core::spline::pieces::binomial_rounded(n as usize, k as usize);
     let ctl: Vec<_> = (0..=9u32)
         .map(|i| {
             let z = (0..=i)
@@ -673,7 +790,7 @@ fn a_cones_section_retires_the_tube_and_a_torus_operand_certifies() {
     };
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, -1.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
     };
     let got = certify(&carrier, plane(), cone).map(|_| ());
     assert_eq!(got, Ok(()), "the plane×cone section retires the tube");
@@ -732,7 +849,7 @@ fn certify_kept(
             pair: SurfacePair::new(k1, k2),
             selector: geom_brep::CurveSelector::Witness(c.eval(0.5 * (t0 + t1))),
         },
-        carrier: c.clone(),
+        carrier: geom_brep::StatedCurve::new(c.clone()),
         param_start: t0,
         param_end: t1,
     };
@@ -849,7 +966,7 @@ fn a_mapped_edges_locus_is_derived_again_where_the_map_moved_it() {
     let moved_carrier = Curve3::Nurbs(Arc::new(moved_net.clone()));
     let (d0, d1) = moved_net.domain();
     let moved = edge.carried(
-        moved_carrier.clone(),
+        geom_brep::StatedCurve::new(moved_carrier.clone()),
         1.0,
         geom_brep::EdgeDescription::Intersection {
             pair: edge.description().pair().expect("an intersection's pair"),
@@ -959,7 +1076,7 @@ fn attach_reaching<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             pair: SurfacePair::new(k1, k2),
             selector: geom_brep::CurveSelector::Witness(carrier.mid_point(t0, t1)),
         },
-        carrier: carrier.clone(),
+        carrier: geom_brep::StatedCurve::new(carrier.clone()),
         param_start: t0,
         param_end: t1,
     };
@@ -977,7 +1094,8 @@ fn attach_reaching<T: geom_core::Certifies + geom_core::CertifiedBounds>(
 
 /// **A split child reads its parent's certificate, and the two scalars
 /// record it alike**: the flat quarter split beside a joint, and a
-/// millionth of its span from its end. Each child is
+/// millionth of its span from its end, or `20 ε` of it where that is
+/// more, so that the short child is an edge at every ε. Each child is
 /// attached with its parent's certificate, reads it once and derives
 /// nothing, at `f64` and over a box, and holds the proof of the whole. Its
 /// frame holds, in one run, every decision the limbs record over the
@@ -989,7 +1107,11 @@ fn a_split_child_reads_its_parents_proof_and_records_alike_at_both_scalars() {
     use geom_brep::Certified;
     use geom_brep::locus_certificate::counts;
     use geom_core::k_stats::{Bracket, Recorded};
-    fn children<T: geom_core::Certifies + geom_core::CertifiedBounds>() -> Vec<Recorded> {
+    // The quarter is 1.57 m long, so the piece is over 30 ε.
+    let short_share = (20.0 * geom_core::Tol::witness().eps()).max(1e-6);
+    fn children<T: geom_core::Certifies + geom_core::CertifiedBounds>(
+        short_share: f64,
+    ) -> Vec<Recorded> {
         let t = T::from_f64;
         let carrier = Curve3::Nurbs(Arc::new(bulged(8, 0.0).fixture_at(t)));
         let on = || (cylinder_z::<T>(), plane::<T>());
@@ -1002,7 +1124,7 @@ fn a_split_child_reads_its_parents_proof_and_records_alike_at_both_scalars() {
         let proof = bracket.finish();
         assert!(!proof.verdicts.is_empty(), "the limbs record decisions");
         let mut frames = Vec::new();
-        for at in [0.3751, 1.0 - 1e-6] {
+        for at in [0.3751, 1.0 - short_share] {
             for piece in [(0.0, at), (at, 1.0)] {
                 let bracket = Bracket::open();
                 let before = counts::of(Certified::Locus);
@@ -1038,7 +1160,10 @@ fn a_split_child_reads_its_parents_proof_and_records_alike_at_both_scalars() {
         }
         frames
     }
-    let (value, boxed) = (children::<f64>(), children::<Interval>());
+    let (value, boxed) = (
+        children::<f64>(short_share),
+        children::<Interval>(short_share),
+    );
     for (k, (v, b)) in value.iter().zip(&boxed).enumerate() {
         assert_eq!(v, b, "child {k} records alike at the two scalars");
     }
@@ -1161,7 +1286,7 @@ fn door_then_rest<T: geom_core::Decide>(
             pair: SurfacePair::new(k1, k2),
             selector: geom_brep::CurveSelector::Witness(c.eval(T::from_f64(0.5 * (d0 + d1)))),
         },
-        carrier: c.clone(),
+        carrier: geom_brep::StatedCurve::new(c.clone()),
         param_start: t0,
         param_end: t1,
     };

@@ -24,9 +24,10 @@ use pncad::document::Formula;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use editor_core::test_support::evaluate;
 use pncad::document::{
     CancelToken, Coord, DocRef, DocumentId, EvalOptions, Evaluation, Frame, Node, ProfileDoc,
-    RecipeNodeId, TargetAxis, evaluate,
+    RecipeNodeId, TargetAxis,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
@@ -86,6 +87,7 @@ pub fn box_part(label: &str, width: f64, depth: f64, height: f64, tol: Tol) -> P
         Node::Extrude {
             profile: profile.into(),
             distance: len(height),
+            slide: pncad::document::straight(),
         },
         tol,
     );

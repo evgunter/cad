@@ -9,10 +9,11 @@
 
 use crate::fixture;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     AttrKind, CancelToken, Dimension, DocEdit, EntityKind, EvalOptions, ExprPath, Formula, FreeVar,
     Node, PersistError, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, SlotId, StableName,
-    VarName, appearance::Attr, appearance::Rgba8, apply, evaluate, load, meta::MetaValue, save,
+    VarName, appearance::Attr, appearance::Rgba8, apply, load, meta::MetaValue, save,
     witness::BranchCertification, witness::WitnessDatum,
 };
 use fixture::{desc, insert, len, on_frame};
@@ -32,6 +33,7 @@ fn small() -> (ProfileDoc, String) {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let doc = apply(
@@ -290,6 +292,7 @@ fn attack_all_fourteen_edit_variants_round_trip() {
             node: Box::new(Node::Extrude {
                 profile: p0.into(),
                 distance: Formula::named(VarName::from_static("d"), Dimension::Length),
+                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         },
@@ -309,6 +312,7 @@ fn attack_all_fourteen_edit_variants_round_trip() {
             node: Box::new(Node::Extrude {
                 profile: p1.into(),
                 distance: len(1.5),
+                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         },

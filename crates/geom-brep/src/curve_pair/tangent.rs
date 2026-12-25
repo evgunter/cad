@@ -1,10 +1,10 @@
 //! **The tangent a meeting is handed out with** ([`Meeting`]).
 //!
-//! On the way to a meeting a tangent can be lost: a polish re-enters its
-//! iterate as a point (`super::polish`), and a subdivision's root and a
-//! walk's witness are constants. So it is read here, from the equations the
-//! meeting solves, at parameters held fixed ([`geom::StoresFoot::carried`]).
-//! No value moves, and a scalar with no tangent reads nothing.
+//! A meeting's place is found on the value channel, or by a subdivision
+//! or a walk whose witness is a constant, so it has no tangent of its own
+//! ([`placed`]). The tangent is read here, from the equations the meeting
+//! solves, at parameters held fixed ([`geom::StoresFoot::found`]). No value
+//! moves, and a scalar with no tangent reads nothing.
 //!
 //! **Which equations** is the candidate's [`Root`], said by the reading that
 //! found it. With `w` the vector from the first curve's point to the
@@ -56,18 +56,21 @@
 //! nothing refuses** (E9; DUAL-DESIGN DL6, its last line): a derivative
 //! decides nothing, and most readers of a meeting never read it.
 
-use geom_core::{Band, Decide, Point3, Vec3};
+use geom_core::{Band, Decide, Point3, Real, Vec3};
 
-use super::{Hit, Meeting, Root, Span};
+use super::polish::Hold;
+use super::{Hit, Meeting, Parting, Root, Span};
 
-/// The meeting at `point`, its places `on_a` and `on_b`, with the tangents
-/// of what it solves (module docs).
+/// The meeting at `point`, its places `on_a` and `on_b`, with the kind its
+/// candidate says (`super::kind`) and the tangents of what it solves
+/// (module docs).
 pub(super) fn meeting<T: geom::StoresFoot>(
     (a, b): (&Span<'_, T>, &Span<'_, T>),
     root: Root<T>,
     (point, on_a, on_b): (Point3<T>, Hit<T>, Hit<T>),
     band: Band,
 ) -> Meeting<T> {
+    let kind = super::kind::of((a, b), root, (on_a, on_b), band);
     let inside = |[s, t]: [T; 2], [margin_a, margin_b]: [geom_core::MarginDiag; 2]| {
         (
             Hit::On {
@@ -81,9 +84,15 @@ pub(super) fn meeting<T: geom::StoresFoot>(
         )
     };
     let (on_a, on_b) = match (root, on_a, on_b) {
-        (Root::Own, ..) | (_, Hit::End(_), Hit::End(_)) => {
-            return Meeting { point, on_a, on_b };
+        (Root::Own, ..) => {
+            return Meeting {
+                point,
+                on_a,
+                on_b,
+                kind,
+            };
         }
+        (_, Hit::End(_), Hit::End(_)) => (on_a, on_b),
         (_, Hit::On { t, margin }, Hit::End(end)) => {
             let t = beside_a_point(a, t, b.carrier().eval(b.at(Hit::End(end))));
             (Hit::On { t, margin }, on_b)
@@ -92,46 +101,84 @@ pub(super) fn meeting<T: geom::StoresFoot>(
             let t = beside_a_point(b, t, a.carrier().eval(a.at(Hit::End(end))));
             (on_a, Hit::On { t, margin })
         }
-        (Root::Contact(n), Hit::On { t: s, margin }, Hit::On { t, margin: m }) => {
-            let step = |[s, t]: [T; 2]| contact(a, b, (s, t), n);
-            inside(T::carried([s, t], step), [margin, m])
-        }
-        (Root::Crossing, Hit::On { t: s, margin }, Hit::On { t, margin: m }) => {
-            let step = |[s, t]: [T; 2]| crossing(a, b, (s, t)).0;
-            inside(T::carried([s, t], step), [margin, m])
-        }
-        (Root::Unread, Hit::On { t: s, margin }, Hit::On { t, margin: m }) => {
-            let step = |[s, t]: [T; 2]| at_an_angle((a, b), (s, t), (s, t), band);
-            inside(T::carried([s, t], step), [margin, m])
-        }
-        (Root::Beside, Hit::On { t: s, margin }, Hit::On { t, margin: m }) => {
-            let step = |[s, t]: [T; 2]| at_an_angle((a, b), (s, t), polished(a, b, (s, t)), band);
-            inside(T::carried([s, t], step), [margin, m])
+        (_, Hit::On { t: s, margin }, Hit::On { t, margin: m }) => {
+            let step = |[s, t]: [T; 2]| match root {
+                Root::Contact(Parting { normal: n, .. }) => contact(a, b, (s, t), n),
+                Root::Crossing => crossing(a, b, (s, t)).0,
+                Root::Unread => {
+                    at_an_angle((a, b), (s, t), [s, t].map(Real::without_tangent), band)
+                }
+                Root::Beside => at_an_angle((a, b), (s, t), polished(a, b, (s, t)), band),
+                Root::Own => unreachable!("answered above, as it moves"),
+            };
+            inside(
+                T::found([s, t].map(Real::without_tangent), step),
+                [margin, m],
+            )
         }
     };
     // The point is the first curve's there, so it moves as that does.
-    let [x, y, z] = T::carried([point.x, point.y, point.z], |_| {
-        let p = a.carrier().eval(a.at(on_a));
-        [p.x, p.y, p.z]
-    });
+    let [x, y, z] = T::found(
+        [point.x, point.y, point.z].map(Real::without_tangent),
+        |_| {
+            let p = a.carrier().eval(a.at(on_a));
+            [p.x, p.y, p.z]
+        },
+    );
     Meeting {
         point: Point3::new(x, y, z),
         on_a,
         on_b,
+        kind,
     }
 }
 
-/// `t` with the tangent of the span's foot of `q`. The divisor is the
-/// squared speed less the gap's part along the curve's bend, positive where
-/// the curve's radius there is past the gap; a curve that small beside its
-/// own centre has no foot to follow, and its tangent is not real.
+/// `t` with the tangent of the span's foot of `q`
+/// ([`geom::one_foot::foot_step`]).
 fn beside_a_point<T: geom::StoresFoot>(span: &Span<'_, T>, t: T, q: Point3<T>) -> T {
-    let [t] = T::carried([t], |[t]| {
-        let (p, d) = span.carrier().ders1(t);
-        let w = q - p;
-        [w.dot(d) / (d.dot(d) - w.dot(span.carrier().deriv2(t)))]
-    });
+    let [t] = T::found([t.without_tangent()], |[t]| [foot_step(span, t, q)]);
     t
+}
+
+/// The Newton step of the foot of `q` from `t`.
+pub(crate) fn foot_step<T: Decide>(span: &Span<'_, T>, t: T, q: Point3<T>) -> T {
+    let (p, d) = span.carrier().ders1(t);
+    geom::one_foot::foot_step(q, (p, d, span.carrier().deriv2(t)))
+}
+
+/// **The closest pair of two spans' carriers from `from`**, held to the
+/// runs `hold` names and stepped where `keep` accepts the metres
+/// ([`super::polish::pair_held`]): a selection on the value channel, which
+/// need not have converged. A reader that stores one of its parameters
+/// gives it the tangent of the equation it stores it for.
+pub(super) fn closest_pair<T: Decide>(
+    (a, b): (&Span<'_, T>, &Span<'_, T>),
+    from: (T, T),
+    keep: impl Fn(T::Value) -> bool,
+    hold: (Hold<T>, Hold<T>),
+) -> [T::Value; 2] {
+    let value = |x: T| x.without_tangent();
+    let held = |hold: Hold<T>| hold.map(|(lo, hi)| (value(lo), value(hi)));
+    let (on_a, on_b) = (a.carrier().value_view(), b.carrier().value_view());
+    let (s, t) = super::polish::pair_held(
+        |s| on_a.ders1(s),
+        |t| on_b.ders1(t),
+        (value(from.0), value(from.1)),
+        keep,
+        (held(hold.0), held(hold.1)),
+    );
+    [s, t]
+}
+
+/// **A searched pair as places to read at**, at the scalar the curves are
+/// built at: a [`Candidate`](super::Candidate)'s parameters until its meeting
+/// is kept, and [`Span::beside`]'s until the one that is stored goes through
+/// [`crate::curve_face::stored_beside`]. Nothing has said yet what they
+/// solve, so what is read at them has a tangent that is not real, and never
+/// a zero that a reader could take for one.
+#[must_use]
+pub fn placed<T: geom::StoresFoot>(pair: [T::Value; 2]) -> [T; 2] {
+    T::found(pair, |_| [geom_core::poison(); 2])
 }
 
 /// The Newton step of the closest pair's two equations from `(s, t)`,
@@ -154,24 +201,18 @@ fn crossing<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>, (s, t): (T, T)) -> ([T;
 fn at_an_angle<T: geom::StoresFoot>(
     (a, b): (&Span<'_, T>, &Span<'_, T>),
     held: (T, T),
-    at: (T, T),
+    at: [T::Value; 2],
     band: Band,
 ) -> [T; 2] {
     let angle = super::walk::angle_past_turning(a, b, held, band);
     let apart = angle.min(crossing(a, b, held).1);
-    T::carried([at.0, at.1], |[s, t]| crossing(a, b, (s, t)).0)
+    T::found(at, |[s, t]| crossing(a, b, (s, t)).0)
         .map(|x| apart.select_le_zero(geom_core::poison(), x))
 }
 
 /// The root the walk's witness `(s, t)` stands beside.
-fn polished<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>, from: (T, T)) -> (T, T) {
-    super::polish::pair_held(
-        |s| a.carrier().ders1(s),
-        |t| b.carrier().ders1(t),
-        from,
-        |_| true,
-        (None, None),
-    )
+fn polished<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>, from: (T, T)) -> [T::Value; 2] {
+    closest_pair((a, b), from, |_| true, (None, None))
 }
 
 /// The Newton step of the contact's two equations from `(s, t)`, in the

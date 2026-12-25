@@ -9,11 +9,12 @@
 
 use crate::fixture::{self, len};
 use editor_core::names::EntityKey;
+use editor_core::test_support::evaluate;
 use editor_core::{
     Bodies, CancelToken, CapEnd, EditError, EntityKind, EvalOptions, Evaluation, Formula,
     LoopProgram, NamedCell, NamedCoincidence, Node, NodeErrorKind, Operand, OperandSlot,
     ProfileDoc, ProfileProgram, Proof, RecipeNodeId, RoleSeg, Rung, SlotKind, StableName, VarKind,
-    coincide, evaluate, names::Entry,
+    coincide, names::Entry,
 };
 use geom_core::Tol;
 use topo::Body;
@@ -52,6 +53,7 @@ fn plate() -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(0.5),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -269,6 +271,7 @@ fn a_mirror_plane_off_another_construction_refuses_at_the_door() {
         Node::Extrude {
             profile,
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (space_a, space_b) = (fixture::space(&doc, plate), fixture::space(&doc, other));
@@ -312,6 +315,7 @@ fn a_re_target_strands_a_mirror_and_it_refuses_at_evaluation() {
         Node::Extrude {
             profile: other.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, block) = fixture::on_frame(
@@ -326,6 +330,7 @@ fn a_re_target_strands_a_mirror_and_it_refuses_at_evaluation() {
         Node::Extrude {
             profile: block.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, copy) = fixture::stood_in(doc, block, plate);
@@ -664,6 +669,7 @@ fn c_shape() -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(0.5),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -828,6 +834,7 @@ fn extruded_profile(profile: ProfileProgram<Formula>) -> (ProfileDoc, RecipeNode
         Node::Extrude {
             profile: p.into(),
             distance: len(0.5),
+            slide: editor_core::straight(),
         },
     )
 }

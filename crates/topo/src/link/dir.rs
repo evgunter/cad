@@ -14,7 +14,7 @@ use super::*;
 /// sum `Σ(wᵢ / lᵢ)` bounded from both sides, both linear in the weights,
 /// so drawing among drawn directions needs no list of rays. A half or
 /// whole tangent plane's directions are read at the face's reach
-/// ([`Dir::on_face`]); a corner past half a turn reads its turned rays at
+/// ([`Dir::at`]); a corner past half a turn reads its turned rays at
 /// the lesser of its bounds ([`Dir::corner_turned`]). It holds no point but
 /// a line edge's far vertex, which one reader takes (`rest::on_carrier`);
 /// every reading of it is decided at both bounds of its reaches together
@@ -33,7 +33,7 @@ pub(crate) struct Dir<T: Real> {
     spread: geom_brep::Spread<T>,
     /// The far side along `v`, from both sides: positive by construction
     /// ([`geom_brep::Spread::far_side`]). It is `|v| / spread` at each
-    /// bound, written by the two places a `Dir` is made: [`Dir::one`]
+    /// bound, written by the two places a `Dir` is made: [`Dir::at`]
     /// (a ray's reach itself, not re-divided) and [`Dir::drawn`]. Held
     /// beside the spread so a ray's extent is its reach exactly; the row
     /// `dir_rows::a_directions_extent_is_its_sum_over_its_spread_at_each_bound`
@@ -130,8 +130,13 @@ impl<T: Decide> Leaves<T> {
 }
 
 impl<T: Decide> Dir<T> {
-    /// The unit `u` at `reach`: a ray of weight 1, its far side its reach.
-    fn one(u: UnitVec3<T>, reach: geom_brep::LeverBounds<T>) -> Self {
+    /// **The unit `u` over `reach`**, a ray of weight one, its far side its
+    /// reach. The caller owes the extent the reading of it runs over, from
+    /// below and from above: a face's reach from the point for a direction of
+    /// its tangent plane, a curved edge's own to its end that way, the
+    /// lobes' least for a nappe's ruling, or the extent of the ray it is read
+    /// against.
+    pub(crate) fn at(u: UnitVec3<T>, reach: geom_brep::LeverBounds<T>) -> Self {
         Self {
             v: u.get(),
             spread: geom_brep::Spread::of_reach(reach),
@@ -169,7 +174,7 @@ impl<T: Decide> Dir<T> {
     /// lying along it from `at`. `boolean::sectors::line_fans` parts one solid's
     /// half-planes by the other's edge so.
     pub(crate) fn moved(self, from: Point3<T>, at: Point3<T>) -> Self {
-        Self::one(self.unit(), self.extent.widened((from - at).norm()))
+        Self::at(self.unit(), self.extent.widened((from - at).norm()))
     }
 
     /// **This direction's extent, used by one leaving where `x` does**:
@@ -190,7 +195,7 @@ impl<T: Decide> Dir<T> {
     pub(super) fn at_extent(self, extent: geom_brep::LeverBounds<T>) -> Self {
         Self {
             leaves: self.leaves,
-            ..Self::one(self.unit(), extent)
+            ..Self::at(self.unit(), extent)
         }
     }
 
@@ -202,37 +207,33 @@ impl<T: Decide> Dir<T> {
                 crate::star::Behind::LineEdge { far, .. } => Some(far),
                 crate::star::Behind::CurvedEdge { .. } => None,
             },
-            ..Self::one(d.dir(), d.reach().outside_the_arm())
+            ..Self::at(d.dir(), d.reach().outside_the_arm())
         }
     }
 
     /// **A Boolean sector's bound leaving the vertex along `dir`**, as its
     /// support stands behind it (`boolean::sectors::BoolSector`): a line
-    /// edge's chord at its exact reach, its far vertex held, its unit the
-    /// chord's own (`dir` is the chord's direction, read off the same two
-    /// points); a curved edge's tangent at its reach from the vertex, from
-    /// below and from above; a divider over the extent the walk drew it
-    /// in (`star::walk::Divider`). Refuses with why for a divider that has
-    /// none ([`crate::bound_side::NoReach`]).
+    /// edge at its exact reach, its far vertex held; a curved edge at its
+    /// reach from the vertex, from below and from above; a divider over the
+    /// extent the walk drew it in (`star::walk::Divider`). Refuses with why
+    /// for a divider that has none ([`crate::bound_side::NoReach`]).
     pub(crate) fn of_bound(
         dir: Vec3<T>,
         support: crate::bound_side::BoundSupport<T>,
     ) -> Result<Self, crate::bound_side::NoReach> {
         use crate::bound_side::BoundSupport;
         Ok(match support {
-            BoundSupport::Chord { base, far } => Self {
+            BoundSupport::Chord { far, .. } => Self {
                 far: Some(far),
-                ..Self::one(
-                    UnitVec3::chord(far - base).0,
+                ..Self::at(
+                    UnitVec3::held(dir),
                     geom_brep::LeverBounds::Exact(support.lever()),
                 )
             },
-            BoundSupport::Conic { reach, .. } => Self::one(UnitVec3::squared(dir), reach),
-            BoundSupport::Bisector { reach, .. } => {
-                Self::one(UnitVec3::squared(dir), reach.over()?)
-            }
+            BoundSupport::Conic { reach, .. } => Self::at(UnitVec3::squared(dir), reach),
+            BoundSupport::Bisector { reach, .. } => Self::at(UnitVec3::squared(dir), reach.over()?),
             BoundSupport::Extent(l) => {
-                Self::one(UnitVec3::squared(dir), geom_brep::LeverBounds::Exact(l))
+                Self::at(UnitVec3::squared(dir), geom_brep::LeverBounds::Exact(l))
             }
         })
     }
@@ -246,27 +247,15 @@ impl<T: Decide> Dir<T> {
     pub(crate) fn opposite(self) -> Self {
         Self {
             leaves: self.leaves,
-            ..Self::one(self.unit().reversed(), self.extent)
+            ..Self::at(self.unit().reversed(), self.extent)
         }
-    }
-
-    /// **A direction of a face's half or whole tangent plane**, read at
-    /// the face's reach from the point, its far side in every direction.
-    pub(crate) fn on_face(u: UnitVec3<T>, face_reach: geom_brep::LeverBounds<T>) -> Self {
-        Self::one(u, face_reach)
-    }
-
-    /// **A nappe's ruling at the lobes' least reach** (`rest::at_apex`):
-    /// what its circle of rulings is drawn among.
-    pub(crate) fn ruling(u: UnitVec3<T>, reach: geom_brep::LeverBounds<T>) -> Self {
-        Self::one(u, reach)
     }
 
     /// **A corner's turned ray past half a turn** (`corner_fan`): the unit
     /// `u` at the lesser of the corner's two bounds' extents. Its open
     /// point is filed (`a-reflex-corners-turned-rays-read-at-the-lesser-bound`).
     pub(crate) fn corner_turned(u: UnitVec3<T>, d0: Self, d1: Self) -> Self {
-        Self::one(u, d0.extent.min(d1.extent))
+        Self::at(u, d0.extent.min(d1.extent))
     }
 
     /// **A horn cycle's ray** (`second_order::thorns`): the unit `u` at the
@@ -280,27 +269,19 @@ impl<T: Decide> Dir<T> {
             .into_iter()
             .map(|d| d.extent)
             .fold(first.extent, geom_brep::LeverBounds::min);
-        Self::one(u, extent)
-    }
-
-    /// **The unit `u` carried to an extent another direction or a wedge
-    /// holds**: an axis read at the ray it is read against
-    /// (`rest::on_carrier`).
-    pub(crate) fn carried_to(u: UnitVec3<T>, extent: geom_brep::LeverBounds<T>) -> Self {
-        Self::one(u, extent)
+        Self::at(u, extent)
     }
 
     /// **The weighted sum `a·wa + b·wb` of two directions' rays**, read
-    /// over the far side of the wedge they span ([`Dir`]). A weight's sign
-    /// picks which bound of each reach bounds the sum from which side
-    /// ([`geom_brep::Spread::weighted`]). `None` where the result has no
-    /// extent: a weight whose sign is not one for every value it stands
-    /// for, a sum `Σ(wᵢ / lᵢ)` that can vanish or change sign (a point
-    /// extrapolated past an end), or rays that cancel. Every reader but
+    /// over the far side of the wedge they span ([`Dir`]), each weight of
+    /// either sign or zero ([`geom_brep::Spread::weighted`]). `None` where
+    /// the result has no extent ([`geom_brep::Spread::far_side`]): a sum
+    /// `Σ(wᵢ / lᵢ)` that can vanish or change sign (a point extrapolated
+    /// past an end), or rays that cancel. Every reader but
     /// [`super::picture::Picture::meet_to_clear`] draws with weights of one
     /// sign that do not all vanish, where it is never `None`.
     pub(crate) fn drawn(a: Self, wa: T, b: Self, wb: T) -> Option<Self> {
-        let spread = a.spread.weighted(wa)?.plus(b.spread.weighted(wb)?);
+        let spread = a.spread.weighted(wa).plus(b.spread.weighted(wb));
         let v = a.v * wa + b.v * wb;
         let extent = spread.far_side(v.norm())?;
         Some(Self {
@@ -344,8 +325,21 @@ impl<T: Decide> Dir<T> {
         self.extent
     }
 
+    /// **The ray from the cone's point `base` to a line edge's vertex `far`**,
+    /// one way along an edge the point lies inside, `far` held: its unit and
+    /// its reach are the chord's own, both from the two points and neither the
+    /// caller's to state. `None` where the chord has no reach.
+    pub(crate) fn to_far(base: Point3<T>, far: Point3<T>) -> Option<Self> {
+        use crate::bound_side::BoundSupport;
+        Self::of_bound(
+            UnitVec3::chord(far - base).0.get(),
+            BoundSupport::Chord { base, far },
+        )
+        .ok()
+    }
+
     /// **This ray as a line edge runs along it to its vertex `far`**: an
-    /// edge that holds the cone's point inside it ([`Dir::on_face`]) leaves
+    /// edge that holds the cone's point inside it ([`Dir::at`]) leaves
     /// it both ways, each to its own vertex.
     pub(super) fn to_vertex(self, far: Point3<T>) -> Self {
         Self {
@@ -362,17 +356,11 @@ impl<T: Decide> Dir<T> {
         self.far
     }
 
-    /// A direction stated with its extent, for a row.
-    #[cfg(test)]
-    pub(crate) fn at(u: UnitVec3<T>, arm: geom_brep::LeverBounds<T>) -> Self {
-        Self::one(u, arm)
-    }
-
     /// **A row's direction stated at its length**: the unit along `v`
     /// at the extent `|v|`, exact, as a row hand-states a departure.
     #[cfg(test)]
     pub(crate) fn row(v: Vec3<T>) -> Self {
-        Self::one(
+        Self::at(
             UnitVec3::squared(v),
             geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(v.norm())),
         )

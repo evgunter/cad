@@ -33,22 +33,22 @@
 //!   to its vertex's stored point by a straight segment — with exact
 //!   per-carrier closed forms ([line and circular-arc][mod@self#boundary-closed-forms]),
 //!   summed about a point near the face: a plane's about the least corner
-//!   of its vertices' box, a cylinder's about its anchor's lever, the
-//!   other curved kinds' about their surface's datum. It is
+//!   of its vertices' box, a curved face's about its anchor's lever. It is
 //!   automatically signed by the stored loop orientation (outward CCW,
 //!   D1), so no orientation data is needed for this term.
 //! - `∮_f (p − a)·n dA` is the **shape term**. A plane's is minus the
 //!   anchor's offset from its record times the projected area
-//!   ([`planar_face`]). A cylinder's is read at its anchor: the curvature
-//!   term and the anchor's offset term (`curved::cylinder_shape`). The
-//!   other curved kinds' are read against their surface's datum,
-//!   `∮_f (p − c_f)·n dA + (c_f − a)·A⃗_f`, with `c_f` the cone's apex,
-//!   or the sphere's or torus's centre: `s_f·K_f` against the chart
-//!   normal, 0 for cones (generators through the apex), `radius·Area_f`
-//!   for spheres, and an elementary trig form for tori.
-//!   `s_f = ±1` records whether the face's outward normal is the chart
-//!   normal or its negation, recovered from stored boundary data
-//!   (below).
+//!   ([`planar_face`]). A cylinder's, a cone's and a sphere's are read
+//!   at their anchor: the curvature term and the anchor's offset term
+//!   (`curved::cylinder_shape`, `cone_shape`, `curved::sphere_face`). A
+//!   torus's is read loop by loop, each about a point of the torus beside
+//!   one of its own: the curvature term there and that point's offset from
+//!   the anchor (`curved::torus_loop`). A sphere face as wide as its
+//!   radius is read against its centre `c_f`,
+//!   `∮_f (p − c_f)·n dA + (c_f − a)·A⃗_f`: `s_f·K_f` against the chart
+//!   normal, `radius·Area_f`. `s_f = ±1` records whether the face's
+//!   outward normal is the chart normal or its negation, recovered from
+//!   stored boundary data (below).
 //!
 //! **Where the orientation lives after M5 S10.** `topo::Face` now
 //! carries an explicit `sense` bit, but this module remains almost
@@ -57,20 +57,23 @@
 //! interior-left rule already ties to the *outward* normal; `revert`
 //! reverses loops and flips `sense` in the same step, so feeding the
 //! bit into a winding-derived term would negate the volume twice. The
-//! bit enters only on the sphere, whose Gauss–Bonnet area reads its
-//! arcs' curvature against the outward normal and whose radial term
-//! `s_f` IS the bit (`curved::sphere_face`). There the boundary's own
+//! bit enters only on the sphere, whose area is signed by it, whose
+//! Gauss–Bonnet reading takes its arcs' curvature against the outward
+//! normal and whose radial term `s_f` IS the bit
+//! (`curved::sphere_face`). There the boundary's own
 //! reading of the side (`curved::sphere_loop_side`) is held against
 //! the bit before it is used, and a contradiction refuses; elsewhere
 //! the *agreement* of the two encodings is a tier-3 obligation (check
 //! 6), not this module's.
 //!
-//! Areas of curved faces: a cylinder's and a torus's from the chart
-//! Jacobian over the region their loops bound (`−∮ v du` on the
-//! cylinder, every loop included); a cone's `|axis·A⃗|/sin α`; a
-//! sphere's Gauss–Bonnet's over its circle arcs, holes included; a
-//! planar face's `‖A⃗_f‖` (rings subtract automatically via their
-//! stored opposite orientation).
+//! Areas of curved faces: a cylinder's, a cone's and a torus's from the
+//! chart Jacobian over the region their loops bound (`−∮ v du` on the
+//! cylinder, `−∮ ½v²·sin α du` on the cone, every loop included); a
+//! sphere's its outer region's less its holes', each from the curvature
+//! term and `A⃗` at its own loop's anchor, or by Gauss–Bonnet over its
+//! circle arcs where the loop is as wide as the radius; a planar face's
+//! `‖A⃗_f‖` (rings subtract automatically via their stored opposite
+//! orientation).
 //!
 //! # Boundary closed forms
 //!
@@ -136,8 +139,10 @@
 //! (`SphereFaceRead::LoopClosed`). The vector area reads the loop-local vertex
 //! **tags** ([`LoopEdge`]) only to find each vertex's stored point.
 
+mod bernstein;
 mod bracket;
 mod closure;
+mod cone_shape;
 mod curved;
 mod loop_area;
 pub mod quad;
@@ -156,7 +161,7 @@ pub use curved::SphereFaceRead;
 pub use curved::TorusFaceRead;
 use geom::Curve3;
 use geom_core::spline::SpanLocate;
-use geom_core::{Indeterminate, Point3, Real, SizedPass, Vec3};
+use geom_core::{Decide, Indeterminate, Margin, Point3, Real, Sign, SizedPass, Vec3, k_stats};
 pub use quad::QuadRead;
 
 use crate::recourse::{RefusedArm, RefusedSide, SizedDecision, Unsized};
@@ -165,9 +170,10 @@ pub use bracket::exact_point;
 pub use curved::{
     ClosedSurface, MaterialSign, SeamCover, SeamLoops, boundary_material_sign,
     boundary_material_sign_holding, boundary_material_sign_loops, closed_surface,
-    cone_face_closed_form, curved_face, curved_face_holding, curved_face_loops,
+    cone_face_contribution, curved_face, curved_face_about, curved_face_holding, curved_face_loops,
     iso_rectangle_sides, require_cone_cap, require_iso_rectangle, require_one_chart_branch,
-    seam_loops, sphere_region_cover, sphere_region_material_sign, strip_area, whole_surface,
+    seam_loops, sphere_face_at_offset, sphere_offset, sphere_region_cover,
+    sphere_region_material_sign, strip_area, whole_surface,
 };
 pub(crate) use curved::{PoleLeft, sphere_pole_left};
 pub use loop_area::{
@@ -299,7 +305,7 @@ impl<T: Real> VertexPoints<T> {
     /// The same table with every point moved by `f`, at this scalar: a
     /// carry, not a crossing. It takes any map of a point to a point at
     /// the same scalar; its one caller moves the table by a translation
-    /// (`topo`'s quadrature lane, `moved_point`).
+    /// ([`LoopEdge::carried`]).
     #[must_use]
     pub fn moved(&self, f: impl Fn(Point3<T>) -> Point3<T>) -> Self {
         VertexPoints(self.0.iter().map(|&p| f(p)).collect())
@@ -376,6 +382,40 @@ impl<T: Real> LoopEdge<T> {
         Self {
             lifted: Some(lifted),
             ..self
+        }
+    }
+}
+
+impl<T: Real> LoopEdge<T> {
+    /// **The edge carried by `−by`**, so a closed form read on it is read
+    /// about `by`: its carrier's centre or origin moved, a spline's
+    /// control net moved point for point (its net is stored Euclidean, so
+    /// a translation is the curve's image), and its loop's vertex points
+    /// with it.
+    #[must_use]
+    pub fn carried(&self, by: Point3<T>) -> Self {
+        let shift = |p: Point3<T>| Point3::origin() + (p - by);
+        let back = -(by - Point3::origin());
+        let carrier = match self.carrier.clone() {
+            Curve3::Line(geom::Line { origin, dir }) => Curve3::line(shift(origin), dir),
+            Curve3::Circle(c) => Curve3::Circle(c.placed(|f| f.translated(back))),
+            Curve3::Ellipse(e) => Curve3::Ellipse(e.translated(back)),
+            Curve3::Spiric {
+                frame,
+                ring,
+                offset,
+            } => Curve3::Spiric {
+                frame: frame.with_origin(shift(frame.origin())),
+                ring,
+                offset,
+            },
+            Curve3::Nurbs(n) => Curve3::Nurbs(std::sync::Arc::new(n.map_points(shift))),
+            Curve3::Periodic(n) => Curve3::Periodic(std::sync::Arc::new(n.map_points(shift))),
+        };
+        Self {
+            carrier,
+            vertices: self.vertices.as_ref().map(|v| v.moved(shift)),
+            ..self.clone()
         }
     }
 }
@@ -616,7 +656,7 @@ pub enum PropsError {
         /// Which premise failed (the predicate's name).
         what: &'static str,
     },
-    /// A cone face (`curved::cone_face_closed_form`) fails a premise of
+    /// A cone face (`curved::cone_face_contribution`) fails a premise of
     /// its vector-area closed form: a loop that sweeps past a turn
     /// through the apex, that meets itself at a vertex off the apex,
     /// whose lobes at the apex cover it other than once, or a ring that
@@ -691,10 +731,10 @@ pub enum PropsError {
     /// Standing ([`Self::refusal`]): row 1(a), an invalid input: aborts.
     RingWoundWithFace,
     /// **A loop does not close on its periodic chart**
-    /// (`ChartLoopRead::JunctionOpen`): at one junction the edge after
-    /// starts definitely farther from where the edge before ends than
-    /// the junction's stated slack allows, once whole periods are taken
-    /// off. Stored data that is wrong: consecutive edges of a loop meet
+    /// (`ChartLoopRead::JunctionClosed`, decided positive): at one junction
+    /// the edge after starts definitely farther from where the edge before
+    /// ends than the junction's stated slack allows, once whole periods are
+    /// taken off. Stored data that is wrong: consecutive edges of a loop meet
     /// at their shared vertex. Every lane on a cylinder or torus chart
     /// decides it the one way (`closure::require_junction_closed`).
     ///
@@ -812,6 +852,12 @@ pub enum PropsError {
         /// Which structural expectation failed, with its blocker.
         what: &'static str,
     },
+    /// A rational spline face whose degrees and knot spans ask more time
+    /// than the quadrature spends ([`crate::patch_bound::TooCostly`]). No
+    /// table ends here and no bound fails: the lane would answer, late.
+    ///
+    /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
+    WallCostly(crate::patch_bound::TooCostly),
 }
 
 /// **What a props decision was deciding** — the closed type a refusal's
@@ -925,7 +971,8 @@ impl PropsError {
             Self::Unimplemented
             | Self::NotIsoRectangle { .. }
             | Self::NotOneChartBranch { .. }
-            | Self::QuadratureUnsupported { .. } => Ok(geom_core::ladder::Refusal::Limit),
+            | Self::QuadratureUnsupported { .. }
+            | Self::WallCostly(_) => Ok(geom_core::ladder::Refusal::Limit),
             Self::NappeSpanning
             | Self::HolesExceedFace
             | Self::SenseContradicted
@@ -1073,6 +1120,9 @@ impl PropsError {
                     at.map(|at| check.ending(RefusedArm::Undecided(cause), at)),
                 )
             ),
+            Self::WallCostly(costly) => {
+                write!(f, "{costly} to measure. Recourse: {}", costly.recourse())
+            }
             Self::QuadratureUnsupported { what } => write!(
                 f,
                 "a quadrature input is outside the certified inventory ({what}). Recourse: \
@@ -1180,6 +1230,42 @@ pub fn anchor_points<T: SpanLocate>(edges: &[LoopEdge<T>]) -> Vec<Point3<T>> {
             None => Some(e.traversal_start()),
         })
         .collect()
+}
+
+geom_core::decisions! {
+    /// How two stored points are put in order.
+    pub enum PointOrder {
+        /// By their coordinates in turn ([`first_by_coordinates`]).
+        Coordinate,
+    }
+}
+
+/// **Whether `p` comes before `q` by its coordinates in turn**: the
+/// lesser x, or, at equal x, the lesser y, or, at equal y, the lesser z;
+/// `false` where the two are one point, and `None` where an enclosure
+/// leaves a coordinate's order open. Decided on the least band
+/// ([`geom_core::Band::least`]), the home of an exact order, so at `f64` it is the
+/// exact order and answers for every pair; it asks the same question of
+/// `q` and `p` whichever is passed first. It picks which of two stored
+/// points to read about, each as sound, so it is read off the log (ledger
+/// row F73 in `docs/predicate-dimension-audit.md`).
+#[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F73): which of two stored points to read about, each as sound, and an open order is handed back as `None`"
+)]
+pub fn first_by_coordinates<T: Decide>(p: Point3<T>, q: Point3<T>) -> Option<bool> {
+    k_stats::unlogged("F73", || {
+        for d in [p.x - q.x, p.y - q.y, p.z - q.z] {
+            match k_stats::prove(PointOrder::Coordinate, Margin::sign_of(d))? {
+                Sign::Negative => return Ok(true),
+                Sign::Positive => return Ok(false),
+                Sign::Zero => {}
+            }
+        }
+        Ok::<_, geom_core::Escalation<PointOrder>>(false)
+    })
+    .ok()
 }
 
 /// The flux and area of a **planar** face from its loops (outer +

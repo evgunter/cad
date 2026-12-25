@@ -1,7 +1,8 @@
 //! The extrude operation: a validated profile swept into a closed solid
-//! along an extrusion vector `w` the direction gates hold to its sketch
-//! plane's normal — exactly on the `Distance` door, within a tilt of
-//! `1/K` on the `Vector` door (M2 PR 4).
+//! along an extrusion vector `w`: the sketch plane's normal exactly on
+//! a depth that does not slide, and otherwise a vector out of the plane that
+//! leans as far as the profile lets it
+//! ([`Extrusion::Vector`]).
 //!
 //! Algorithm (Mäntylä §12.3's translational sweep, re-derived under our
 //! counterclockwise convention — see the crate docs for the direction
@@ -116,7 +117,7 @@ use topo::{Body, EdgeKey, EulerOpError, FaceKey, ShellKey, SolidKey};
 
 use crate::swept;
 use crate::swept::{
-    CapEnd, Collapsed, CosurfaceRows, Placing, SweptChord, Unit3, cap_plane, decide,
+    CapEnd, Collapsed, CosurfaceRows, Placing, SweptChord, SweptKind, Unit3, cap_plane, decide,
     face_surface_key, placed_segment_spec, sketch_direction,
 };
 
@@ -128,29 +129,62 @@ const SIDE_COSURFACE: CosurfaceRows = crate::swept::SIDE_COSURFACE;
 /// How far (and which way) to extrude — the operation's second input.
 #[derive(Clone, Copy, Debug)]
 pub enum Extrusion<T: Real> {
-    /// An explicit extrusion vector in world meters. The two direction
-    /// gates admit it when its in-plane component is definitely zero
-    /// (at most ε) AND its normal component is definitely nonzero (at
-    /// least `K·ε`) — which is a bound on the tilt, `1/K`, not
-    /// parallelism: an admitted vector may part from the sketch
-    /// normal, by more at a smaller K. A definite in-plane component
-    /// is [`ExtrudeError::ObliqueExtrusion`] (oblique extrusion is
-    /// deferred past M2, crate docs); a sliver-normal one is
-    /// [`ExtrudeError::DegenerateExtrusion`]; either in the band is
+    /// An explicit extrusion vector in world meters, out of the sketch
+    /// plane.
+    ///
+    /// **A profile of lines leans freely; one that holds an arc does not
+    /// lean.** Where every segment of every loop is a line, each wall is
+    /// the plane holding its segment and the vector, and each cap stays
+    /// parallel to the sketch plane, so the volume is the region's area
+    /// times the vector's normal component. Where any loop holds an arc
+    /// the in-plane component must be definitely zero (at most ε), which
+    /// bounds the tilt by `1/K`: a definite one is
+    /// [`ExtrudeError::ObliqueExtrusion`], one in the band
     /// [`ExtrudeError::ExtrusionEscalated`].
+    ///
+    /// The normal component must be definitely nonzero (at least `K·ε`)
+    /// for either: a vector in the sketch plane is
+    /// [`ExtrudeError::DegenerateExtrusion`], one in the band
+    /// [`ExtrudeError::ExtrusionEscalated`].
+    ///
+    /// The shallower a vector is against the plane, the closer its walls
+    /// stand. A corner whose walls close refuses at its join
+    /// ([`ExtrudeError::SliverJoin`]); walls that share no corner are the
+    /// finish's to read ([`ExtrudeError::NotFinished`]).
     Vector(Vec3<T>),
-    /// A depth along one side of the sketch plane (meters): the
-    /// extrusion vector is `n · depth` along [`ExtrudeSide::Along`] and
-    /// `−n · depth` against it, `n = u × v`. A size is positive and its
-    /// direction has one home, `side`: a depth that is not definitely
-    /// positive refuses — [`ExtrudeError::DegenerateExtrusion`] near
-    /// zero, [`ExtrudeError::NegativeDepth`] below it.
+    /// A depth along one side of the sketch plane, and how far the far end
+    /// stands sideways of the profile along each of the plane's own axes
+    /// (meters): the extrusion vector is `±n · depth + u · slide.x +
+    /// v · slide.y`, `n = u × v`, along `+n` for [`ExtrudeSide::Along`].
+    /// [`Extrusion::straight`] is the one that does not lean.
+    ///
+    /// The depth is the distance between the end planes at any slide. A
+    /// size is positive and its direction has one home, `side`: a depth
+    /// that is not definitely positive refuses —
+    /// [`ExtrudeError::DegenerateExtrusion`] near zero,
+    /// [`ExtrudeError::NegativeDepth`] below it. The slide leans the walls
+    /// as [`Extrusion::Vector`]'s in-plane part does, and refuses an arc
+    /// as that one does.
     Distance {
-        /// How far the profile is swept.
+        /// The distance between the end planes.
         depth: T,
         /// Which side of the sketch plane it is swept toward.
         side: ExtrudeSide,
+        /// The far end's offset along the sketch plane's `u` and `v`.
+        slide: Vec2<T>,
     },
+}
+
+impl<T: Real> Extrusion<T> {
+    /// **An extrusion straight along the sketch plane's normal**, or
+    /// against it: a depth whose far end does not slide.
+    pub fn straight(depth: T, side: ExtrudeSide) -> Self {
+        Self::Distance {
+            depth,
+            side,
+            slide: Vec2::new(T::zero(), T::zero()),
+        }
+    }
 }
 
 /// **Which side of its sketch plane an extrude goes toward**, against
@@ -353,6 +387,16 @@ pub enum ExtrudeError {
     },
     /// The profile has no loops: the empty region sweeps nothing.
     EmptyProfile,
+    /// A segment is an ellipse arc, whose elliptic cylinder wall is not
+    /// built yet
+    /// (`work/splinewall/extrude-loft-and-sweep-mint-the-wall-of-an-ellipse-or-spline-segment.md`):
+    /// the profile may be valid.
+    EllipseUnbuilt {
+        /// Canonical index of the loop.
+        loop_index: usize,
+        /// Canonical index of the segment.
+        segment_index: usize,
+    },
     /// The extrusion is definitely degenerate: the vector's normal
     /// component (or the depth) is coincident with zero at tolerance —
     /// an in-plane vector or a sliver-thin extrusion.
@@ -370,10 +414,11 @@ pub enum ExtrudeError {
         /// at the interval lane), for the sentence only.
         depth: geom_core::MarginDiag,
     },
-    /// The extrusion vector has a definite in-plane component: oblique
-    /// extrusion is deferred past M2 (under shear, arc segments sweep
-    /// elliptic cylinders, which the D3 surface set does not carry) and
-    /// refused rather than approximated.
+    /// The vector leans further than the profile lets it
+    /// ([`Extrusion::Vector`]): an arc swept along a lean is an elliptic
+    /// cylinder, *not yet* built
+    /// (`work/lathe/an-extrusion-along-a-tilted-direction-refuses.md`)
+    /// and refused rather than approximated.
     ObliqueExtrusion,
     /// The extrusion-vector classification escalated: the normal or
     /// in-plane component landed in the sliver band or was poisoned
@@ -403,7 +448,9 @@ pub enum ExtrudeError {
     /// certifiable as neither a corner nor a smooth join (D2's ratified
     /// text — a conventional description is not an escape hatch from
     /// ill-conditioned geometry), or, past the class, a corner's sign or
-    /// a smooth join's pairing, bend or end (its `escalation`'s rung).
+    /// a smooth join's pairing, bend or end (its `escalation`'s rung). A
+    /// corner definite in the sketch reads so under a vector shallow
+    /// enough against its plane.
     SliverJoin {
         /// Canonical index of the loop.
         loop_index: usize,
@@ -424,7 +471,8 @@ pub enum ExtrudeError {
     /// times the cap–wall dihedral's sine is the extrusion's height,
     /// which the direction gate decides past `K·ε`
     /// (`review_fillet_h6_r1_probes` and `review_blend_k_rk_probes`
-    /// pin the worst admitted tilt on the shortest admitted rim). Kept
+    /// pin a tilt of `1/K` at the least height the gate passes, on the
+    /// shortest rim the profile does). Kept
     /// or retired by `work/hone/the-arms-the-faces-lever-left-without-a-row.md`.
     SliverRim {
         /// Canonical index of the loop.
@@ -496,10 +544,19 @@ impl ExtrudeError {
                 )
             }
             Self::EmptyProfile => f.write_str(crate::EMPTY_PROFILE),
+            Self::EllipseUnbuilt {
+                loop_index,
+                segment_index,
+            } => write!(
+                f,
+                "profile loop {loop_index} segment {segment_index} {}",
+                swept::ELLIPSE_UNBUILT
+            ),
             Self::DegenerateExtrusion => write!(
                 f,
-                "the extrusion has no definite length across the sketch plane (it is \
-                 in-plane or sliver-thin). {}",
+                "the extrusion has no definite depth: how far it goes along the sketch plane's \
+                 normal is zero or sliver-thin, and a slide along the plane adds nothing to it. \
+                 {}",
                 geom_core::MOVE_RECOURSE
             ),
             Self::NegativeDepth { side, depth } => write!(
@@ -511,15 +568,22 @@ impl ExtrudeError {
                 side.flipped().noun()
             ),
             Self::ObliqueExtrusion => f.write_str(
-                "the extrusion leans definitely off the sketch plane's normal, and an \
-                 oblique extrusion is not supported (arcs would sweep elliptic cylinders). \
-                 Recourse: extrude along the plane's normal",
+                "the extrusion leans definitely off the sketch plane's normal, and a leaning \
+                 extrusion takes a profile of straight segments only: this one holds an arc, \
+                 which would sweep an elliptic cylinder. Recourse: extrude along the plane's \
+                 normal, with a slide of 0 along both axes, or draw the profile in straight \
+                 segments",
             ),
             Self::ExtrusionEscalated { source } => write!(
                 f,
                 "{}",
                 source.undecided(
-                    "whether the extrusion leaves the sketch plane",
+                    if source.predicate == Some(ExtrusionRead::Obliquity.erased()) {
+                        "whether the extrusion's slide leans it off the sketch plane's normal, \
+                         as only a profile of straight segments may,"
+                    } else {
+                        "whether the extrusion leaves the sketch plane"
+                    },
                     source.ending(geom_core::COINCIDENCE_RECOURSE),
                 )
             ),
@@ -632,15 +696,22 @@ pub(crate) struct WallSeg<T: Real> {
 /// [`wall_sense_of`], read off the CANONICAL segment the traversal
 /// records, so the bit is the same whichever direction the loop is
 /// swept.
-pub(crate) fn wall_segments<T: Real>(lp: &ValidatedLoop<T>, reverse: bool) -> Vec<WallSeg<T>> {
+///
+/// # Errors
+///
+/// [`swept::EllipseUnbuilt`], of an ellipse arc of the loop.
+pub(crate) fn wall_segments<T: Real>(
+    lp: &ValidatedLoop<T>,
+    reverse: bool,
+) -> Result<Vec<WallSeg<T>>, swept::EllipseUnbuilt> {
     let canonical = lp.segments();
-    swept::swept_segments(lp, reverse)
+    Ok(swept::swept_segments(lp, reverse)?
         .into_iter()
         .map(|chord| WallSeg {
             wall_sense: wall_sense_of(&canonical[chord.canonical_segment]),
             chord,
         })
-        .collect()
+        .collect())
 }
 
 /// The wall sense of one CANONICAL segment ([`WallSeg::wall_sense`]):
@@ -649,11 +720,12 @@ pub(crate) fn wall_segments<T: Real>(lp: &ValidatedLoop<T>, reverse: bool) -> Ve
 /// `true` exactly when the material is on the far side of the carrier
 /// from the chord — which is [`swept::centre_on_material_side`], the
 /// same rule and the same body revolve's arc walls use. Line walls are
-/// outward by construction.
+/// outward by construction. The rule asks only which side of the chord
+/// the centre is on, so it is an ellipse arc's too.
 fn wall_sense_of<T: Real>(s: &profile::ValidatedSegment<T>) -> geom_brep::FaceSense {
     match s.kind {
         SegmentKind::Line { .. } => geom_brep::FaceSense::ALONG,
-        SegmentKind::Arc { turn, .. } => {
+        SegmentKind::Arc { turn, .. } | SegmentKind::Ellipse { turn, .. } => {
             geom_brep::FaceSense::of_same_sense(swept::centre_on_material_side(turn))
         }
     }
@@ -681,50 +753,22 @@ impl<T: Real> SweptChord<T> for WallSeg<T> {
 }
 
 /// **Which way an extrusion runs, decided once** from what the user
-/// wrote: a depth runs along ± the sketch normal, a vector along that
-/// signed normal leaned by its in-plane part. Every direction the door
-/// stores that the sweep sets (a strut's, a line wall's normal) is read
-/// from here, never from points the sweep placed.
+/// wrote: along the sketch normal, or against it, leaned by its part in
+/// the sketch plane. Every direction the door stores that the sweep sets
+/// (a strut's, a line wall's normal) is read from here, never from points
+/// the sweep placed.
 #[derive(Clone, Copy, Debug)]
-enum Course<T: Real> {
-    /// [`Extrusion::Distance`]: along the sketch normal, or against it.
-    Normal {
-        /// Against the normal ([`ExtrudeSide::Against`]).
-        reversed: bool,
-    },
-    /// [`Extrusion::Vector`]: along the signed sketch normal leaned by
-    /// `lean`.
-    Vector {
-        /// The vector's unit direction: the signed normal plus `lean`,
-        /// normalized once.
-        dir: Unit3<T>,
-        /// The vector's in-plane part per unit of its travel along the
-        /// signed normal, a ratio the two gates hold under `1/K`: zero
-        /// for a vector normal to the sketch, whose direction and walls
-        /// are then the sketch frame's.
-        lean: Vec3<T>,
-        /// `dir` points against the sketch normal.
-        reversed: bool,
-    },
-}
-
-impl<T: Real> Course<T> {
-    /// Whether the sweep runs against the sketch normal, which reverses
-    /// the swept traversal ([`Extruded::reversed`]).
-    fn reversed(self) -> bool {
-        match self {
-            Self::Normal { reversed } | Self::Vector { reversed, .. } => reversed,
-        }
-    }
-
-    /// The sweep's unit direction, `normal` the sketch plane's.
-    fn dir(self, normal: Unit3<T>) -> Unit3<T> {
-        match self {
-            Self::Normal { reversed: false } => normal,
-            Self::Normal { reversed: true } => normal.reversed(),
-            Self::Vector { dir, .. } => dir,
-        }
-    }
+struct Course<T: Real> {
+    /// The sweep's unit direction.
+    dir: Unit3<T>,
+    /// The sweep's in-plane part per unit of its travel along the signed
+    /// normal: unbounded for an all-line profile, under `1/K` for one that
+    /// holds an arc, and zero for a sweep along the normal, whose
+    /// direction and walls are then the sketch frame's.
+    lean: Vec3<T>,
+    /// `dir` points against the sketch normal, which reverses the swept
+    /// traversal ([`Extruded::reversed`]).
+    reversed: bool,
 }
 
 /// The extrusion: its vector, the vector's length, and its course. A
@@ -762,16 +806,6 @@ impl<T: Real> SweepContext<T> {
             tol,
         }
     }
-
-    /// The sketch plane's normal, the frame's third axis.
-    fn normal(self) -> Unit3<T> {
-        Unit3::from_frame(self.place.w())
-    }
-
-    /// The sweep's unit direction ([`Course::dir`] off the sketch normal).
-    fn dir(self) -> Unit3<T> {
-        self.sweep.course.dir(self.normal())
-    }
 }
 
 /// A strut-edge spec: `ExtrudedPoint` description, straight-line
@@ -796,7 +830,7 @@ fn extruded_strut_spec<T: Real>(
                 vec: ctx.sweep.w,
             },
         )),
-        carrier: Curve3::line(q_bottom, ctx.dir().unit()),
+        carrier: geom_brep::StatedCurve::new(Curve3::line(q_bottom, ctx.sweep.course.dir.unit())),
         param_start: T::zero(),
         param_end: ctx.sweep.length,
     }
@@ -809,7 +843,7 @@ geom_core::decisions! {
         /// sweep.
         NormalComponent,
         /// The vector's part in the sketch plane, zero for a normal
-        /// extrusion.
+        /// extrusion: asked only of a profile that holds an arc.
         Obliquity,
     }
 }
@@ -821,36 +855,84 @@ fn extrusion_escalated(escalation: Escalation<ExtrusionRead>) -> ExtrudeError {
     }
 }
 
-/// **A depth along one side of a sketch plane, decided**
-/// ([`Extrusion::Distance`]): the extrusion vector along `normal`'s side,
-/// its length the depth decided positive, and its course.
+/// **A depth is a size**: `depth`, decided positive.
 ///
 /// # Errors
 ///
 /// [`ExtrudeError::DegenerateExtrusion`] near zero,
 /// [`ExtrudeError::NegativeDepth`] below it, and
 /// [`ExtrudeError::ExtrusionEscalated`] in band.
-fn depth_sweep<T: Decide>(
-    depth: T,
-    side: ExtrudeSide,
-    normal: Vec3<T>,
-    band: Band,
-) -> Result<(Vec3<T>, T, Course<T>), ExtrudeError> {
+fn depth_is_a_size<T: Decide>(depth: T, side: ExtrudeSide, band: Band) -> Result<(), ExtrudeError> {
     let decided = swept::decide_reported(ExtrusionRead::NormalComponent, Margin::of(depth), band)
         .map_err(extrusion_escalated)?;
-    match (decided.sign, side) {
-        (Sign::Zero, _) => Err(ExtrudeError::DegenerateExtrusion),
-        (Sign::Negative, _) => Err(ExtrudeError::NegativeDepth {
+    match decided.sign {
+        Sign::Positive => Ok(()),
+        Sign::Zero => Err(ExtrudeError::DegenerateExtrusion),
+        Sign::Negative => Err(ExtrudeError::NegativeDepth {
             side,
             depth: decided.margin,
         }),
-        (Sign::Positive, ExtrudeSide::Along) => {
-            Ok((normal * depth, depth, Course::Normal { reversed: false }))
-        }
-        (Sign::Positive, ExtrudeSide::Against) => {
-            Ok((normal * (-depth), depth, Course::Normal { reversed: true }))
-        }
     }
+}
+
+/// **A sweep that rises `rise` along the signed normal of `place` and
+/// moves `across` along its `u` and `v`**: its length and its course.
+/// The rise is decided positive, and is the one length divided by, only
+/// to lean the direction.
+fn leaned<T: Real>(
+    place: RigidMotion<T>,
+    rise: T,
+    across: Vec2<T>,
+    reversed: bool,
+) -> (T, Course<T>) {
+    let normal = place.w().get();
+    let axis = if reversed { -normal } else { normal };
+    let lean = place.u().get() * (across.x / rise) + place.v().get() * (across.y / rise);
+    (
+        rise * (T::one() + lean.dot(lean)).sqrt(),
+        Course {
+            dir: Unit3::normalized(axis + lean),
+            lean,
+            reversed,
+        },
+    )
+}
+
+/// **A profile that holds an arc sweeps along its normal alone**: its
+/// wall is a cylinder only there, so `across`, the sweep's part in the
+/// sketch plane, is decided zero. A line's wall is the plane holding the
+/// line and the vector at any lean, the shallowest included, so an
+/// all-line profile decides nothing here.
+///
+/// # Errors
+///
+/// [`ExtrudeError::ObliqueExtrusion`] for a definite part, and
+/// [`ExtrudeError::ExtrusionEscalated`] in band.
+fn arcs_stand_upright<T: Decide>(
+    profile: &ValidatedProfile<T>,
+    across: Vec2<T>,
+    band: Band,
+) -> Result<(), ExtrudeError> {
+    if sweeps_planes_alone(profile) {
+        return Ok(());
+    }
+    match decide(ExtrusionRead::Obliquity, Margin::norm2(across), band)
+        .map_err(extrusion_escalated)?
+    {
+        Sign::Zero => Ok(()),
+        Sign::Positive | Sign::Negative => Err(ExtrudeError::ObliqueExtrusion),
+    }
+}
+
+/// Whether every segment of the profile, holes included, is a line, so
+/// that every wall is a plane whichever way the sweep leans. Structure,
+/// read off the segments' kinds.
+fn sweeps_planes_alone<T: Real>(profile: &ValidatedProfile<T>) -> bool {
+    profile
+        .loops()
+        .iter()
+        .flat_map(ValidatedLoop::segments)
+        .all(|s| matches!(s.kind, SegmentKind::Line { .. }))
 }
 
 /// **Each loop's swept traversal with its wall runs collapsed** to one
@@ -860,6 +942,7 @@ fn depth_sweep<T: Decide>(
 ///
 /// # Errors
 ///
+/// [`ExtrudeError::EllipseUnbuilt`] of a loop with an ellipse arc, and
 /// [`ExtrudeError::CosurfaceEscalated`] at a joint whose cosurface
 /// verdict lands in band.
 pub(crate) fn loop_runs<T: Decide>(
@@ -869,7 +952,13 @@ pub(crate) fn loop_runs<T: Decide>(
 ) -> Result<Vec<Collapsed<WallSeg<T>>>, ExtrudeError> {
     let mut runs = Vec::with_capacity(profile.loops().len());
     for (li, lp) in profile.loops().iter().enumerate() {
-        let segs = wall_segments(lp, reverse);
+        let segs =
+            wall_segments(lp, reverse).map_err(|swept::EllipseUnbuilt { segment_index }| {
+                ExtrudeError::EllipseUnbuilt {
+                    loop_index: li,
+                    segment_index,
+                }
+            })?;
         if profile::validate::is_full_turn(&segs) {
             runs.push(Collapsed::whole(segs[0]));
             continue;
@@ -901,15 +990,21 @@ impl<T: Decide> LineLeg<T> {
     ///
     /// # Errors
     ///
-    /// [`depth_sweep`]'s, for a length that is not definitely positive.
+    /// [`depth_is_a_size`]'s, for a length that is not definitely positive.
     pub(crate) fn new(
         place: RigidMotion<T>,
         length: T,
         band: Band,
         tol: Tol,
     ) -> Result<Self, ExtrudeError> {
-        let normal = Unit3::from_frame(place.w()).get();
-        let (w, length, course) = depth_sweep(length, ExtrudeSide::Along, normal, band)?;
+        depth_is_a_size(length, ExtrudeSide::Along, band)?;
+        let dir = Unit3::from_frame(place.w());
+        let w = dir.get() * length;
+        let course = Course {
+            dir,
+            lean: Vec3::zero(),
+            reversed: false,
+        };
         Ok(Self(SweepContext::new(
             place,
             Sweep { w, length, course },
@@ -1013,10 +1108,9 @@ fn mint_loop<T: Decide + topo::AtRestPolicy>(
 //
 // The must-carry arm: no admitted input is known to reach a smooth rim
 // (kept or retired by
-// `work/hone/the-arms-the-faces-lever-left-without-a-row.md`). The
-// direction gates admit a tilt of `w` off the sketch normal of up to
-// `1/K`; a LINE leg's wall is the plane through the quad swept along
-// `w`, so it leans against the cap's `±n` by that tilt, and the wedge is
+// `work/hone/the-arms-the-faces-lever-left-without-a-row.md`). A LINE
+// leg's wall is the plane through the quad swept along `w`, so it leans
+// against the cap's `±n` by `w`'s tilt, however far, and the wedge is
 // levered at the faces' extent, at least the wall's distance to its far
 // rim, whose product with the dihedral's sine is the extrusion's height,
 // past `K·ε`. An ARC leg's wall is a cylinder whose axis is `±n` on both
@@ -1059,8 +1153,9 @@ fn rim_refused(
 ///
 /// # Errors
 ///
-/// [`ExtrudeError`] — closed and typed: degenerate/oblique/sliver
-/// extrusion vectors, sliver dihedrals at joins, escalated cosurface
+/// [`ExtrudeError`] — closed and typed: degenerate or sliver extrusion
+/// vectors, a leaning one where the profile holds an arc, sliver
+/// dihedrals at joins, escalated cosurface
 /// decisions, and every operator/certification
 /// refusal (D4 ¶2 reports surface inside
 /// [`EulerOpError::DescriptionUncertified`]).
@@ -1087,7 +1182,15 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
 
     // ---- Direction classification (crate docs; named predicates). ----
     let (w, length, course) = match extrusion {
-        Extrusion::Distance { depth, side } => depth_sweep(depth, side, normal, band)?,
+        Extrusion::Distance { depth, side, slide } => {
+            depth_is_a_size(depth, side, band)?;
+            arcs_stand_upright(profile, slide, band)?;
+            let reversed = side == ExtrudeSide::Against;
+            let (length, course) = leaned(place, depth, slide, reversed);
+            let rise = normal * if reversed { -depth } else { depth };
+            let across = place.u().get() * slide.x + place.v().get() * slide.y;
+            (rise + across, length, course)
+        }
         Extrusion::Vector(v) => {
             let nc = v.dot(normal);
             let sign = decide(ExtrusionRead::NormalComponent, Margin::of(nc), band)
@@ -1097,13 +1200,12 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
                 Sign::Positive => false,
                 Sign::Negative => true,
             };
-            // In-plane component: must be coincident with zero (normal
-            // extrusion only at M2 — crate docs). It is read as the
-            // vector's sketch coordinates, so no part of `v` along the
-            // normal is subtracted back out of it, and a coordinate its
-            // expression proves zero is spelled zero: over a box the
-            // products of a boxed rise with the frame's components cancel
-            // in the expression and not in the value. The Zeros such a
+            // In-plane component: read as the vector's sketch
+            // coordinates, so no part of `v` along the normal is
+            // subtracted back out of it, and a coordinate its expression
+            // proves zero is spelled zero: over a box the products of a
+            // boxed rise with the frame's components cancel in the
+            // expression and not in the value. The Zeros such a
             // coordinate rested on are the vector's and the frame's, and
             // `lean` still reads both.
             let (su, sv) = (place.u().get(), place.v().get());
@@ -1112,36 +1214,14 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
                 None => c,
             };
             let (a, b) = (spelled(v.dot(su)), spelled(v.dot(sv)));
-            match decide(
-                ExtrusionRead::Obliquity,
-                Margin::norm2(Vec2::new(a, b)),
-                band,
-            )
-            .map_err(extrusion_escalated)?
-            {
-                Sign::Zero => {}
-                Sign::Positive | Sign::Negative => return Err(ExtrudeError::ObliqueExtrusion),
-            }
-            // The travel along the signed normal, decided positive above:
-            // the one length divided by, and only to lean the direction.
-            let (rise, axis) = if reverse {
-                (-nc, -normal)
-            } else {
-                (nc, normal)
-            };
-            let lean = su * (a / rise) + sv * (b / rise);
-            (
-                v,
-                rise * (T::one() + lean.dot(lean)).sqrt(),
-                Course::Vector {
-                    dir: Unit3::normalized(axis + lean),
-                    lean,
-                    reversed: reverse,
-                },
-            )
+            arcs_stand_upright(profile, Vec2::new(a, b), band)?;
+            // The travel along the signed normal, decided positive above.
+            let rise = if reverse { -nc } else { nc };
+            let (length, course) = leaned(place, rise, Vec2::new(a, b), reverse);
+            (v, length, course)
         }
     };
-    let reverse = course.reversed();
+    let reverse = course.reversed;
     let sweep = Sweep { w, length, course };
     let ctx = SweepContext::new(place, sweep, band, tol);
 
@@ -1372,7 +1452,10 @@ fn sweep_full_turn<T: Decide + topo::AtRestPolicy>(
                 vec: Vec3::zero() - ctx.sweep.w,
             },
         )),
-        carrier: Curve3::line(far, ctx.dir().reversed().unit()),
+        carrier: geom_brep::StatedCurve::new(Curve3::line(
+            far,
+            ctx.sweep.course.dir.reversed().unit(),
+        )),
         param_start: T::zero(),
         param_end: ctx.sweep.length,
     };
@@ -1475,7 +1558,7 @@ fn side_surface<T: Decide>(
         // their own so the normal is the right normal the course signs:
         // rigid by construction, so nothing is re-squared. A vector's
         // lean then tilts it about the segment's direction.
-        SegmentKind::Line { stride } => {
+        SweptKind::Line { stride } => {
             let length = stride.length();
             let along = place.direction(stride.director());
             let half = T::from_f64(0.5);
@@ -1488,33 +1571,27 @@ fn side_surface<T: Decide>(
             // itself: `u` the direction, `w` its left normal placed (the
             // course's), `v` the station's normal reversed. Either way
             // `u` is the direction and `v` the signed sketch normal.
-            let wall = if course.reversed() {
+            let wall = if course.reversed {
                 permuted(place.frame_onto(stride.director()), (0, false), (2, true))
             } else {
                 let turned = place.frame_onto(swept::sketch_right_normal(stride));
                 permuted(turned, (1, false), (2, false))
             };
-            let wall = match course {
-                Course::Normal { .. } => wall,
-                // Writing the wall frame's axes `(d, m, r)`: `d` the
-                // segment's direction, `m` the signed sketch normal, `r`
-                // the wall's normal. The extrusion runs along
-                // `m + lean`, which the wall holds once `m` turns about
-                // `d` toward `m + (lean · r)·r`: so the frame cycled onto
-                // `(m, r, d)` is spun toward `(1, lean · r)` and cycled
-                // back. A zero lean spins by nothing, and the wall is the
-                // depth arm's.
-                Course::Vector { lean, .. } => {
-                    let about_d = permuted(wall, (1, false), (2, false));
-                    let tilt = lean.dot(about_d.v().get());
-                    let spun = about_d.spun_toward(Vec2::new(T::one(), tilt));
-                    permuted(spun, (2, false), (0, false))
-                }
-            };
+            // Writing the wall frame's axes `(d, m, r)`: `d` the segment's
+            // direction, `m` the signed sketch normal, `r` the wall's
+            // normal. The extrusion runs along `m + lean`, which the wall
+            // holds once `m` turns about `d` toward `m + (lean · r)·r`: so
+            // the frame cycled onto `(m, r, d)` is spun toward
+            // `(1, lean · r)` and cycled back. A zero lean spins by
+            // nothing.
+            let about_d = permuted(wall, (1, false), (2, false));
+            let tilt = course.lean.dot(about_d.v().get());
+            let spun = about_d.spun_toward(Vec2::new(T::one(), tilt));
+            let wall = permuted(spun, (2, false), (0, false));
             let frame = geom::Frame::of_motion(&wall.with_origin(origin));
             Surface::Plane { frame }
         }
-        SegmentKind::Arc { arc, turn, .. } => {
+        SweptKind::Arc { arc, turn, .. } => {
             // The carrier axis line is the arc's centre extruded:
             // `place · (centre, 0)` — the same computation the rim
             // carrier makes, so cylinder and BOTTOM rim circle agree
@@ -1564,14 +1641,18 @@ mod tests {
     #[test]
     fn an_extrude_escalation_ends_by_its_decisions_kind() {
         use crate::swept::undecided_fixtures::{LEVER, SIZED, expected, readings};
-        for name in [
-            ExtrusionRead::NormalComponent.erased(),
-            ExtrusionRead::Obliquity.erased(),
-        ] {
-            for (source, text) in readings(name).into_iter().zip(expected(
+        for (name, question) in [
+            (
+                ExtrusionRead::NormalComponent.erased(),
                 "whether the extrusion leaves the sketch plane",
-                SIZED,
-            )) {
+            ),
+            (
+                ExtrusionRead::Obliquity.erased(),
+                "whether the extrusion's slide leans it off the sketch plane's normal, as only a \
+                 profile of straight segments may,",
+            ),
+        ] {
+            for (source, text) in readings(name).into_iter().zip(expected(question, SIZED)) {
                 assert_eq!(
                     ExtrudeError::ExtrusionEscalated { source }
                         .render(geom_brep::recourse::Reading::Build),

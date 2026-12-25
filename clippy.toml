@@ -31,13 +31,14 @@ disallowed-methods = [
     # `#[expect(clippy::disallowed_methods, reason = "reader door, <class>: <why>")]`.
     # Classes: `home` (the funnel's or the ladder's own), `whole` (the run
     # is spliced whole: nothing caught), `superseded` (a ladder's kept rung,
-    # work/boxfinish/a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node.md),
+    # work/attempts/a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node.md),
     # `dropped` (a reading outside the log, its ledger row argued),
     # `refusal`, `assertion`, or an open work/ row's id.
     { path = "geom_core::k_stats::check_unlogged", reason = "a check whose outcome is NOT logged: say at the site why the census must not see it (its ledger row), and what is done with its Err" },
     { path = "geom_core::k_stats::unlogged", reason = "readings whose outcomes are NOT logged: say at the site why the census must not see them (their ledger row)" },
     { path = "geom_core::k_stats::unlogged_but_escalations", reason = "a scope whose verdicts are NOT logged and whose escalations reach the node only where it refused: say at the site why its route stays off the log (its ledger row) and why a decision's escalations may go" },
     { path = "geom_core::k_stats::detached", reason = "a run held as a value: say at the site whether its recording is spliced whole, superseded or dropped, and why" },
+    { path = "geom_core::k_stats::sealed", reason = "a run sealed with its recording: say at the site whether it is spliced whole, superseded or dropped, and why" },
     { path = "profile::gate::check_unlogged", reason = "the profile crate's unlogged door under a gate's name: say at the site why the census must not see it (its ledger row)" },
     { path = "geom_core::k_stats::map_detached", reason = "runs held as values: say at the site whether their recordings are spliced whole, superseded or dropped, and why" },
     { path = "geom_core::Sym::value", reason = "a box value's interval without its expression: a sign over a box is read through the read door (Sym's sign_within); each use names its class and why it reads no sign" },

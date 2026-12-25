@@ -35,35 +35,51 @@ pub enum OrderFault {
         n: usize,
     },
     /// A seam classified on a chain whose closing leg is its first
-    /// ([`PathError::UnderdeterminedLeg`]).
+    /// ([`PathError::ClosesWithNothingDrawn`]).
     NoFirstLeg,
-    /// An arc closing at the start from the entry itself, no leg drawn
-    /// before it: its chord is the zero one
-    /// ([`PathError::DegenerateArcChord`]).
-    ClosesOnItsEntry,
+    /// A curved leg closing at the start from the entry itself, no leg
+    /// drawn before it: its chord is the zero one, said in the words of
+    /// its own curve ([`PathError::DegenerateArcChord`],
+    /// [`PathError::DegenerateEllipseChord`]).
+    ClosesOnItsEntry(Closer),
+}
+
+/// Which curve closes a chain at its start.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Closer {
+    /// A circle's arc.
+    Arc,
+    /// An ellipse's.
+    Ellipse,
 }
 
 /// The sites [`OrderFault::ArcLegOnOpenFillet`] names.
 pub(crate) mod site {
     /// `arc_to` from the arrival anchor to a point.
-    pub(crate) const ARC_TO: &str = "an arc arrival is authored WITH the fillet that trims it — \
-        fillet_arc(r, spec) / arc_fillet_arc(spec, r, spec2) — not by an arc LEG from an \
-        already-positioned arrival point";
+    pub(crate) const ARC_TO: &str = "an arc arrival is authored with the fillet that trims it, \
+        by \"fillet corner onto arc\" (`fillet_arc`) or \"arc, fillet corner, arc\" \
+        (`arc_fillet_arc`), and not by an arc from an already-positioned arrival point";
     /// `arc_to` from the arrival anchor to the start.
-    pub(crate) const ARC_TO_START: &str = "an arc arrival that CLOSES is authored with the \
-        fillet that trims it — fillet_arc(r, Center { c, winding, p: Start }) — not by an arc \
-        LEG from an already-positioned arrival point";
+    pub(crate) const ARC_TO_START: &str = "an arc arrival that closes is authored with the \
+        fillet that trims it, by \"fillet corner onto arc\" (`fillet_arc`) with the arc by \
+        its centre and ending at Start, and not by an arc from an already-positioned arrival point";
+    /// `ellipse_to` from the arrival anchor.
+    pub(crate) const ELLIPSE_TO: &str = "an ellipse leg cannot leave a fillet's arrival anchor: \
+        a fillet arrives along a line or a circle, and no fillet takes an ellipse. Recourse: end \
+        the straight arrival at the point, by \"head at angle\" (`angle`) and then \"end fillet \
+        side at\" (`to`), then draw the ellipse leg";
     /// A fused verb's incoming arc from the arrival anchor.
     pub(crate) const ARC_FILLET: &str = "an arc incoming to a second fillet from a fillet's \
         arrival anchor would claim that arrival a second time — author the first fillet's \
-        arrival arc with it (fillet_arc(r, spec) / arc_fillet_arc(spec, r, spec2)), or end its \
-        straight arrival at the point with the far-end anchor and depart tangent \
-        (.angle(θ).to(p).tangent()) before the next fillet";
+        arrival arc with it, by \"fillet corner onto arc\" (`fillet_arc`) or \"arc, fillet \
+        corner, arc\" (`arc_fillet_arc`), or end its straight arrival at the point, by \"head at \
+        angle\" (`angle`) and then \"end fillet side at\" (`to`), and continue smoothly (`tangent`) before the next \
+        fillet";
     /// `arc_onto` from the arrival anchor.
     pub(crate) const ARC_ONTO: &str = "an arc that arrives along a direction from a fillet's \
-        arrival anchor is the fillet's ARC ARRIVAL — fillet_arc(r, spec) / \
-        arc_fillet_arc(spec, r, spec2) — not an arc_onto leg from an already-positioned arrival \
-        point";
+        arrival anchor is the fillet's own arc arrival, by \"fillet corner onto arc\" \
+        (`fillet_arc`) or \"arc, fillet corner, arc\" (`arc_fillet_arc`), and not an \"arc onto\" (`arc_onto`) from an \
+        already-positioned arrival point";
 }
 
 impl OrderFault {
@@ -99,10 +115,11 @@ impl<T: Real> From<OrderFault> for PathError<T> {
             OrderFault::FarEndAnchorWithoutFillet => PathError::FarEndAnchorWithoutFillet,
             OrderFault::SeamRetrimsArcFirstSide => PathError::SeamRetrimsArcFirstSide,
             OrderFault::CircleSplitCount { n } => PathError::CircleSplitCount { n },
-            OrderFault::NoFirstLeg => PathError::UnderdeterminedLeg {
-                site: "a seam junction on a chain with no first leg",
+            OrderFault::NoFirstLeg => PathError::ClosesWithNothingDrawn,
+            OrderFault::ClosesOnItsEntry(Closer::Arc) => PathError::DegenerateArcChord {
+                chord: super::length(T::zero()),
             },
-            OrderFault::ClosesOnItsEntry => PathError::DegenerateArcChord {
+            OrderFault::ClosesOnItsEntry(Closer::Ellipse) => PathError::DegenerateEllipseChord {
                 chord: super::length(T::zero()),
             },
         }
@@ -121,10 +138,10 @@ pub(crate) fn arc_leg_leaves_no_open_fillet(
     Ok(())
 }
 
-/// An arc leg (`arc_to`, `tangent_arc_to`, a fused verb's incoming
-/// arc) may not leave a point a binder pair put on a fillet's straight
-/// arrival: the chain's head is the fillet's tangent point, and no step
-/// draws the straight run from there to the point.
+/// An arc leg (`arc_to`, `ellipse_to`, a fused verb's incoming arc) may
+/// not leave a point a binder pair put on a fillet's straight arrival:
+/// the chain's head is the fillet's tangent point, and no step draws the
+/// straight run from there to the point.
 ///
 /// Interim, retiring when Ev rules on `[ev]` PR 8631
 /// (`work/repeat/a-plain-fillet-might-give-way-to-fused-fillet-verbs.md`):
@@ -163,12 +180,15 @@ pub(crate) fn seam_reads_a_first_leg(drawn: bool) -> Result<(), OrderFault> {
     Ok(())
 }
 
-/// An arc closing at the start spans a chord from the tip to the
+/// A curve closing at the start spans a chord from the tip to the
 /// entry, so a leg must be drawn before it: with none, the tip is the
 /// entry and the chord is the zero one at every value.
-pub(crate) fn a_closing_arc_leaves_its_entry(drawn: bool) -> Result<(), OrderFault> {
+pub(crate) fn a_closing_curve_leaves_its_entry(
+    closer: Closer,
+    drawn: bool,
+) -> Result<(), OrderFault> {
     if !drawn {
-        return Err(OrderFault::ClosesOnItsEntry);
+        return Err(OrderFault::ClosesOnItsEntry(closer));
     }
     Ok(())
 }

@@ -107,3 +107,8 @@ None runs past the wall's seam. Of the same wall without the bulge, the five
 rims tried all certify, [0.05, 0.95] and [0.1, 0.95] among them. At ε 1e-9
 [0.05, 0.95] certifies on both. The cause wasn't traced further than the
 limb.
+
+(SPLICE, 2026-12-25) At ε 1.37e-12 the straight wall's [0.05, 0.95] rim does
+not certify either: `barrel_solid(&straight_barrel(), (0.05, 0.95), ..)`
+refuses `DescriptionUncertified { NoGeneralLane { gap: Envelope } }`, and
+(0.15, 0.85) builds.

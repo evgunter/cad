@@ -220,7 +220,9 @@ fn on_a_key_of_its_own(
     surface: geom::Surface<f64>,
 ) -> topo::SurfaceKey {
     let charts = vec![Rechart::new(surface, face, geom_brep::FaceSense::ALONG)];
-    let specs = body.carried_redescriptions(&charts).unwrap();
+    let specs = topo::construction::Redescription::keeping_curves(
+        body.carried_redescriptions(&charts).unwrap(),
+    );
     // Lifts RechartUnvouched: the generators between sectors name the key the neighbours keep, on a curved chart whose residuals no door reads; the sectors on keys of their own are the row.
     let [key] = body
         .lifting_rechart_refusals_for_tests(|body| {
@@ -350,10 +352,7 @@ fn d_prism_with_split_keys() -> (
         .unwrap();
     let built = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();
@@ -711,7 +710,7 @@ fn halved(
         },
         geom_brep::EdgeCurveSpec {
             description: geom_brep::EdgeDescriptionSpec::chart(key),
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: t0,
             param_end: t1,
         },

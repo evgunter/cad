@@ -146,6 +146,17 @@ impl<'r, T: Real> ReachBounds<'r, T> {
         Self { cap, ..self }
     }
 
+    /// The greater of two folds of one reach, as [`Self::least`] is the
+    /// lesser: no longer capped where either is not. It is the side a Zero
+    /// over both is decided at: a reading that is a Zero at the greater
+    /// lever is one at each, where the lesser would let a fold with the
+    /// longer lever stand off zero unread.
+    #[must_use]
+    pub(crate) fn greatest(self, other: Self) -> Self {
+        let cap = self.cap.zip(other.cap).map(|(a, b)| a.max(b));
+        Self { cap, ..self }
+    }
+
     /// The bound from below: the points' reach, folded. The length a
     /// gate that passes only a definite sign is levered at
     /// ([`gate_at_reach`]), and the one a refusal quotes.
@@ -223,16 +234,16 @@ impl<T: Decide> ReachBounds<'_, T> {
         // An undecided reading reads the cover, and the nearer of the two
         // bounds from above stands: it decides nothing, so its escalation
         // is not logged as a cause; its verdicts are.
-        let (binds, log) = geom_core::k_stats::detached(|| {
+        let binds = geom_core::k_stats::sealed(|| {
             geom_core::k_stats::decide_reported(
                 ReachRead::FoldBinds,
                 Margin::of(self.points.length() - cap.length()),
                 band,
             )
-        });
+        })
         // This verdict is the answer's only record: a splice that dropped
         // it would let two runs answer differently unseen.
-        geom_core::k_stats::splice_superseded(log);
+        .superseded();
         if matches!(
             binds,
             Ok(Decided {
@@ -309,15 +320,24 @@ impl<T: Real> Levered<T> {
 
     /// The margin at `lever`, not yet marked a bound where it is one
     /// ([`Levered::decide`] marks it).
-    fn at(self, lever: Lever<T>) -> Margin<T> {
+    pub(crate) fn at(self, lever: Lever<T>) -> Margin<T> {
         match self.order {
             Order::First => Margin::levered(self.coefficient, lever),
             Order::Second => Margin::sagitta(self.coefficient, lever),
         }
     }
 
-    /// The reading decided at `lever` under `name`.
-    fn decide<N: Names>(
+    /// The reading decided at the one length `lever`, under `name`. It is
+    /// the whole answer where the lever is known exactly. Where the lever
+    /// is one end of an enclosure it answers for that end alone, and its
+    /// caller decides at both ends and serves only their agreement, as
+    /// `topo`'s contact table does over the faces' run. A reach is
+    /// neither, and is decided through [`decide_at_reach`].
+    ///
+    /// # Errors
+    ///
+    /// The reading's escalation.
+    pub fn decide<N: Names>(
         self,
         name: N,
         lever: Lever<T>,
@@ -545,6 +565,36 @@ mod reach_rows {
             "a definite sign at the bound from below"
         );
         assert_eq!(above.1.get(), 0, "no cover is read for a definite sign");
+    }
+
+    /// **The greater of two folds holds each of them**: two caps give the
+    /// greater, and a fold with none gives none, whichever comes first. A
+    /// reading that is a Zero at the shorter cap alone is refused there.
+    /// Red where the lesser is taken, which serves it.
+    #[test]
+    fn the_greater_of_two_folds_is_no_shorter_than_either() {
+        let (reach, short, long) = (
+            ReachBounds::exact(fixture_lever(1e3)),
+            fixture_lever(1.0),
+            fixture_lever(1e2),
+        );
+        let (a, b) = (reach.folded(short), reach.folded(long));
+        for (x, y, held) in [(a, b, 1e2), (b, a, 1e2), (a, reach, 1e3), (reach, a, 1e3)] {
+            let both = x.greatest(y);
+            assert_eq!(both.below().length(), held, "from below");
+            let above = both.above(band()).expect("the reach is exact");
+            assert_eq!(above.length(), held, "from above");
+        }
+        let read =
+            |reach| decide_at_reach(DIHEDRAL_WEDGE_ROWS, Levered::first(small()), reach, band());
+        assert!(
+            read(a).is_ok_and(|d| d.sign == Sign::Zero),
+            "at the shorter"
+        );
+        assert!(
+            !read(a.greatest(reach)).is_ok_and(|d| d.sign == Sign::Zero),
+            "at both"
+        );
     }
 
     #[test]

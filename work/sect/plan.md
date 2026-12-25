@@ -53,17 +53,14 @@ certificate read by its support, with its decisions replayed (Ev's ruling
 PR 7182, built in PR 7193).
 
 **Left at P1: the ball × cylinder latency** (target ~0.5 s per operation).
+Measured on 2026-12-24 with every SECT lever in: 2.2 to 2.9 s an
+operation, and no repeated work of any size left. The rows still open
+elsewhere (SSIARITH's one-arc walk and narrow rung) cannot reach the
+target alone, so
 `a-ball-and-cylinder-boolean-costs-seconds-per-op-in-an-optimized-build`
-is parked on every stage over a tenth of the operation that has a row,
-and was measured again on 2026-12-23: about eight times slower than on
-11-21, most of it two regressions that SCALAR and EMBEDSMOOTH fix. The
-projected certificate is at two fifths of its cost (PR 10138). Here: an
-edge resting on the certificate of the curve it is cut from (the rule is
-PR 10000's, building), and the splines that an operation builds more than
-once
-(`a-boolean-builds-one-spline-again-and-computes-its-meters-again`).
-Elsewhere: LATHE's side reading and SSIARITH's
-one-arc walk and narrow rung.
+is a design question now. A chord on a spline wall stores its section
+component's whole curve and reads its proof, as every other chord does
+(PR 10717).
 
 ## The slate
 

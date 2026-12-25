@@ -22,7 +22,7 @@ pub(crate) fn evaluate(
     prior: Option<&Evaluation<f64>>,
     parallel: bool,
 ) -> Evaluation<f64> {
-    editor_core::evaluate(
+    editor_core::test_support::evaluate(
         doc,
         prior,
         &CancelToken::new(),
@@ -48,6 +48,7 @@ pub(crate) fn block(doc: ProfileDoc, half: f64, height: Formula) -> (ProfileDoc,
         Node::Extrude {
             profile: profile.into(),
             distance: height,
+            slide: editor_core::straight(),
         },
     )
 }

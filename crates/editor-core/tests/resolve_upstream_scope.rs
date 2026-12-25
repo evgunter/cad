@@ -10,11 +10,11 @@ use crate::resolve_group_membership::Placed;
 
 use std::collections::BTreeSet;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, DocEdit, EntityKind, EvalOptions, Evaluation, NameTable, Node, ProfileDoc,
-    RecipeNodeId, Resolution, ResolveError, RoleSeg, RunCtx, SlotId, StableName, evaluate,
-    names::Entry, names::Qualifier, resolve::Diagnosis, resolve::RecipeEditRef,
-    resolve::UpstreamCause,
+    RecipeNodeId, Resolution, ResolveError, RoleSeg, RunCtx, SlotId, StableName, names::Entry,
+    names::Qualifier, resolve::Diagnosis, resolve::RecipeEditRef, resolve::UpstreamCause,
 };
 use fixture::{insert, len, step};
 use geom_core::Sign;
@@ -52,6 +52,7 @@ fn block(
         Node::Extrude {
             profile: p.into(),
             distance: len(dz),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -209,12 +210,12 @@ fn a_flip_at_a_node_the_name_does_not_depend_on_is_not_its_cause() {
             continue;
         }
         vanished += 1;
-        // The first cut's own runs part where its box query hands on
-        // other candidates, and that is named at the first cut.
+        // The first cut's own runs differ first at an edge that meets a
+        // face in one run alone, and that is named at the first cut.
         assert!(
             matches!(
                 diagnosis((&doc2, &ev2), (&doc, &ev1), name),
-                Diagnosis::Parted { node, site, .. } if node == cut1 && site.name == "bool_glue_pairs"
+                Diagnosis::Parted { node, site, .. } if node == cut1 && site.name == "bool_reduce_edge_faces"
             ),
             "{name:?}"
         );
@@ -275,7 +276,7 @@ fn a_flip_upstream_of_the_minting_node_is_reported_as_upstream() {
     assert!(!pieces.is_empty(), "some rim piece vanishes");
     for name in &pieces {
         assert!(
-            editor_core::resolve::derivation_nodes(name).contains(&cutter),
+            editor_core::test_support::derivation_nodes(name).contains(&cutter),
             "{name:?}'s ends cite the cutter"
         );
         let Diagnosis::PredicateFlip {
@@ -303,7 +304,7 @@ fn a_flip_upstream_of_the_minting_node_is_reported_as_upstream() {
     let (before, after, name) = collapsing_group(&doc, cut);
     let prior = two_node_eval(&doc, (cutter, vec![verdict(Sign::Negative)]), (cut, before));
     let now = two_node_eval(&doc2, (cutter, vec![verdict(Sign::Positive)]), (cut, after));
-    assert!(!editor_core::resolve::derivation_nodes(&name).contains(&cutter));
+    assert!(!editor_core::test_support::derivation_nodes(&name).contains(&cutter));
     assert_eq!(
         diagnosis((&doc2, &now), (&doc, &prior), &name),
         Diagnosis::Upstream {
@@ -530,7 +531,7 @@ fn a_recipe_edit_upstream_is_reported_as_upstream() {
     let (before, after, name) = collapsing_group(&doc, cut);
     let prior = hand_eval(&doc, vec![], (cut, before));
     let now = hand_eval(&doc2, vec![], (cut, after));
-    assert!(!editor_core::resolve::derivation_nodes(&name).contains(&u));
+    assert!(!editor_core::test_support::derivation_nodes(&name).contains(&u));
     assert_eq!(
         diagnosis((&doc2, &now), (&doc, &prior), &name),
         Diagnosis::Upstream {

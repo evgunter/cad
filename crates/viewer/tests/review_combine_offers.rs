@@ -637,7 +637,7 @@ fn a_rows_step_waits_for_the_run_pending_or_cancelled() {
     let measured = session.step_clear_of(&read).expect("landed");
     let waits = |session: &DocSession| {
         let refused = session.step_clear_of(&read).expect_err("no run");
-        assert_eq!(refused.to_string(), viewer::generation::Waits::Run.words());
+        assert_eq!(refused.to_string(), viewer::nodes::Waits::RUN);
     };
     common::xy_box_in(&mut session, BOX);
     waits(&session);
@@ -917,7 +917,9 @@ mod driven {
                     &["Body 1", "Near 1"],
                     &["Body 1", "Far 1"],
                 ),
-                ("Pattern tool…", "Commit pattern", &["Body 1"], &["Row 1"]),
+                ("Pattern tool…", "Commit pattern", &["Body 1"], &[]),
+                // The tool says more over a pattern, under the commit.
+                ("Pattern tool…", "Commit pattern", &["Row 1"], &[]),
                 (
                     "Projection tool…",
                     "Commit projection",

@@ -14,10 +14,11 @@
 use std::sync::Arc;
 
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula, FreeVar,
     LoopProgram, Node, OwnRecord, ProfileDoc, ProfileProgram, RecipeNodeId, SlotId, SlotValue,
-    UnitSym, VarDecl, VarName, eval::ContentKey, eval::EvalScalar, eval::NamingKey, evaluate,
+    UnitSym, VarDecl, VarName, eval::ContentKey, eval::EvalScalar, eval::NamingKey,
 };
 use geom_core::{Interval, Sym, SymBudget, Tol};
 
@@ -71,6 +72,7 @@ fn slab_by_a() -> (ProfileDoc, RecipeNodeId) {
     let extrude = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: reads("a"),
+        slide: editor_core::straight(),
     });
     (r.doc, extrude)
 }
@@ -289,6 +291,7 @@ fn holed_slab() -> ProfileDoc {
     r.insert(Node::Extrude {
         profile: profile.into(),
         distance: reads("a"),
+        slide: editor_core::straight(),
     });
     r.doc
 }

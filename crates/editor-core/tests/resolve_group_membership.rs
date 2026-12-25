@@ -29,9 +29,10 @@
 
 use crate::fixture;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, DocEdit, EntityKind, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId,
-    Resolution, ResolveError, RoleSeg, RunCtx, SlotId, StableName, evaluate, names::Entry,
+    Resolution, ResolveError, RoleSeg, RunCtx, SlotId, StableName, names::Entry,
     resolve::Diagnosis, resolve::GroupCutters,
 };
 use fixture::{insert, len, prism, silent, step};
@@ -267,7 +268,7 @@ fn vanished(
 
 /// **What the real runs answer**, before a row reads them `silent`:
 /// every fragment `pick` selects that vanished at `node` is named where
-/// the node's runs part, at the query `site`.
+/// the node's runs part, at the search `site`.
 fn parted_on_the_real_runs(
     now: (&ProfileDoc, &Evaluation<f64>),
     prior: (&ProfileDoc, &Evaluation<f64>),
@@ -333,7 +334,7 @@ fn two_tied_parents_each_cut_in_two_are_two_groups_of_two() {
         (&doc2, &ev2),
         (&doc, &ev1),
         cut,
-        "bool_glue_pairs",
+        "bool_reduce_edge_faces",
         |_, e| matches!(e, Entry::Tied(c) if c.len() == 2),
     );
     let (ev1, ev2) = (silent(ev1), silent(ev2));
@@ -401,7 +402,7 @@ fn a_tied_parents_seam_group_counts_its_own_pieces() {
         (&doc2, &ev2),
         (&doc, &ev1),
         cut,
-        "bool_glue_pairs",
+        "bool_reduce_edge_faces",
         |n, _| n.kind == EntityKind::Edge,
     );
     let (ev1, ev2) = (silent(ev1), silent(ev2));
@@ -1304,6 +1305,7 @@ fn the_pieces_of_one_line_from_two_parents_are_one_group() {
         Node::Extrude {
             profile: u_profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, cutter) = crate::fixture::slid(doc, bar, cutter, [0.0, 0.0, 0.5]);

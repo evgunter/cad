@@ -1,8 +1,8 @@
-//! **Which parts of a face's boundary do not meet what it shares with
-//! another, and a bracket of their distance** (`docs/DESIGN.md`
-//! `[topology.tiers]`): beside what two faces share, each part of either
-//! face's boundary that does not meet it (an edge with no vertex on a
-//! shared cell, a vertex off it) is asked its distance to the other face.
+//! **What of a face's boundary is asked its distance to another face it
+//! shares a cell with** (`docs/DESIGN.md` `[topology.tiers]`), by key:
+//! each part that does not meet what they share (an edge with no vertex on
+//! a shared cell, a vertex off it; [`Keyed::parts_beside`]), and each
+//! unshared edge that does, whose rest is asked ([`Keyed::rests_beside`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -42,6 +42,7 @@ use crate::entity::{EdgeKey, VertexKey};
 /// `(V + E + WITNESS_CELLS) · (1.5 · RUN_CUTS + 2 · (V' + E') · NEAR_CUTS)`,
 /// and
 /// a region ask per cell for its bound by its foot besides.
+// work-bound: cap — refuses as `EngineRefusal::BracketBudget`
 pub(crate) const RUN_CUTS: u32 = 4096;
 
 /// One edge of a face's boundary, by key: its end vertices and its
@@ -106,13 +107,6 @@ pub(crate) enum PartAt<'k, T: geom_core::Real> {
 /// **An unshared edge that meets what two faces share**
 /// ([`Keyed::rests_beside`]): its key, the edge over its span, and
 /// whether its start and its end lie on what they share.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "read by the rest ask, wired beside the part ask in a follow-up"
-    )
-)]
 #[derive(Clone, Debug)]
 pub(crate) struct Rest<'k, T: geom_core::Real> {
     pub(crate) key: EdgeKey,
@@ -162,13 +156,6 @@ impl<T: SpanLocate> Keyed<T> {
     /// by key, each over its span with which of its ends (the curve's
     /// start, then its end) lies on what they share. An edge with no
     /// geometry is left out: its locus is its vertex, which is shared.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "read by the rest ask, wired beside the part ask in a follow-up"
-        )
-    )]
     pub(crate) fn rests_beside(&self, other: &Self) -> Vec<Rest<'_, T>> {
         let met = self.met(other);
         self.edges
