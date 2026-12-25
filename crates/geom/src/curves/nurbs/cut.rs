@@ -95,6 +95,9 @@ pub(super) struct Net<T: Real, P> {
     pub(super) weights: Vec<T>,
 }
 
+/// A net's knots, poles and weights, as a curve's door takes them.
+pub(super) type Parts<T, P> = (Knots<T>, Vec<P>, Vec<T>);
+
 /// Where an end lies in a net's knots, and what is to be inserted there.
 struct Insertion<T> {
     end: End,
@@ -358,7 +361,7 @@ impl<T: SpanLocate, P: Pole<T>> Net<T, P> {
     }
 
     /// This net's knots, poles and weights, the knots validated.
-    pub(super) fn parts(self) -> Result<(Knots<T>, Vec<P>, Vec<T>), KnotAlgebraError> {
+    pub(super) fn parts(self) -> Result<Parts<T, P>, KnotAlgebraError> {
         let runs = self
             .runs
             .into_iter()

@@ -1448,8 +1448,9 @@ mod tests {
     /// multiplicity ([`NurbsCurve3::insert_knot`]), and the knots, poles
     /// and weights parted there.
     fn parted<T: SpanLocate>(net: &NurbsCurve3<T>, u: f64) -> [NurbsCurve3<T>; 2] {
-        let have = net.knots_f64_interim().multiplicity_of(u);
-        let missing = PERIODIC_DEGREE - have.map_or(0, |(m, _)| m);
+        let mut held = net.knot_values().runs();
+        let have = held.find(|(k, _)| k.point_value() == Some(u));
+        let missing = PERIODIC_DEGREE - have.map_or(0, |(_, m)| m);
         let full = if missing > 0 {
             net.insert_knot(u, missing).unwrap()
         } else {
