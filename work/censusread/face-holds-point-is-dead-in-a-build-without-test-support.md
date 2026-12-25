@@ -2,9 +2,11 @@
 id: face-holds-point-is-dead-in-a-build-without-test-support
 kind: issue
 title: Clippy for wasm fails: topo's face_holds_point has no caller without test-support
-status: open
+status: closed
 opened: 2026-12-25
 priority: P2
+closed: 2026-12-25
+pr: 11158
 ---
 
 
@@ -29,3 +31,7 @@ build of `topo` without the feature warns.
 (`topo-warns-on-a-plain-build-since-the-volume-readings-lever-is-read-by-tests-alone`).
 
 Found while linting the merge of main into PR 10950.
+
+## Closed (2026-12-25)
+
+The function has the `cfg` of its caller (PR 11158), and the command above passes.
