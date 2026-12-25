@@ -6161,6 +6161,10 @@ fn turned_over<T: Decide>(plan: &EdgePlan<T>, band: Band) -> Result<bool, Replac
 /// It says which face a refusal is about, and decides nothing: `None`
 /// where neither face reads so, where one has a seam or fewer than three
 /// corners and so no ring to read, and where a reading is in the band.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, refusal: the edge's run is decided, and this names the face it leaves no width"
+)]
 pub(crate) fn used_up<T: Decide>(
     body: &Body<T>,
     edge: EdgeKey,
@@ -6195,16 +6199,21 @@ pub(crate) fn used_up<T: Decide>(
             .fold(T::zero(), |sum, (p, q)| sum + p.distance(*q));
         let (was, is) = (round(&before), round(&after));
         let area = was.norm();
-        let width = |name, twice: T| decide(name, Margin::of(twice / length), band).ok();
-        (width(ReplaceFaceRead::FaceWidth, area)? == Sign::Positive).then_some(())?;
-        let sign = width(ReplaceFaceRead::MovedFaceWidth, is.dot(was) / area)?;
-        Some(sign != Sign::Positive)
+        let width = |name, twice: T| decide(name, Margin::of(twice / length), band);
+        let widths = geom_core::k_stats::unlogged("topo::ReplaceFaceRead::MovedFaceWidth", || {
+            Ok::<_, geom_core::decision::Escalation<ReplaceFaceRead>>((
+                width(ReplaceFaceRead::FaceWidth, area)?,
+                width(ReplaceFaceRead::MovedFaceWidth, is.dot(was) / area)?,
+            ))
+        });
+        Some(matches!(
+            widths,
+            Ok((Sign::Positive, Sign::Zero | Sign::Negative))
+        ))
     };
-    let face = geom_core::k_stats::step(
-        "the refusal stands on the edge's own run, and this says only which face it names",
-        || [a, b].into_iter().find(|&face| turned(face) == Some(true)),
-        |_| true,
-    )?;
+    let face = [a, b]
+        .into_iter()
+        .find(|&face| turned(face) == Some(true))?;
     let (start, end) = crate::query::edge_ends(body, edge);
     let point = |v| body.point_of(v, proven(&body.vertices, v, EntityId::Vertex));
     Some(UsedUp {
