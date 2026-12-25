@@ -686,8 +686,9 @@ fn sym_9_the_brackets_leaf_needs_no_rung() {
 /// holds an arc is asked whether it leans (`ExtrusionRead::Obliquity`),
 /// and a straight one's constant slides prove that it does not.
 /// Each of its extrudes then finishes at its own node at this scalar:
-/// `[1460, 2268, 0, 4]` -> `[2992, 5817, 0, 4]` at the default budget.
+/// `[1460, 2268, 0, 4]` -> `[2992, 5817, 0, 4]` at the default budget,
+/// and `[1458, 2270, 0, 20]` -> `[2990, 5819, 0, 52]` at [`LADDER_TERMS`].
 const BRACKET_LEAF: [(usize, [u64; 4]); 2] = [
     (DEFAULT_SYM_MAX_TERMS, [2992, 5817, 0, 4]),
-    (LADDER_TERMS, [1458, 2270, 0, 20]),
+    (LADDER_TERMS, [2990, 5819, 0, 52]),
 ];
