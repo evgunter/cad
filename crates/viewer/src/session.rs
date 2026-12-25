@@ -1499,6 +1499,12 @@ impl LandedRun {
         (landed, self.settled)
     }
 
+    /// What is drawn of a node with no result here.
+    #[cfg(test)]
+    pub(crate) fn last_drawn(&self) -> &crate::pickindex::LastDrawn {
+        &self.last
+    }
+
     /// Which landing of its generation this is ([`DocSession::land`]).
     pub fn part(&self) -> u32 {
         self.part
@@ -1555,7 +1561,7 @@ impl LandedRun {
     /// where it is awaited and there is no such body.
     fn draws_instance(&self, id: RecipeNodeId) -> Option<bool> {
         if self.owed(id).is_some() {
-            return (!self.last.of_node(id).is_empty()).then_some(true);
+            return self.last.pictures(id).then_some(true);
         }
         // failure-read: admitted — asks whether the instance failed, never what it says
         Some(nodes::own_error(id, &self.evaluation).is_none())
@@ -3696,7 +3702,9 @@ impl DocSession {
     pub fn pump(&mut self) -> Vec<Landing> {
         let before = (self.derived.landed.clone(), self.derived.whole.clone());
         let mut landings = Vec::new();
-        while let Some(seen) = self.eval.poll() {
+        let mut older = Vec::new();
+        while let Some(mut seen) = self.eval.poll() {
+            older.append(&mut seen.older);
             landings.push(self.land(seen));
             // A run on its way may have a newer state at once, and that is
             // the next frame's.
@@ -3709,6 +3717,7 @@ impl DocSession {
             }
         }
         self.land_part_way();
+        landings.extend(older.into_iter().map(|seen| self.land(seen)));
         let stands = match (&before.0, &self.derived.landed) {
             (Some(before), Some(landed)) => Arc::ptr_eq(before, landed),
             (before, landed) => before.is_none() && landed.is_none(),
@@ -4048,12 +4057,29 @@ impl DocSession {
             Some(_) => landed.had.get(&id).cloned(),
             None => (landed.doc.node(id).is_some()).then(|| Arc::clone(&landed.evaluation)),
         };
-        Arc::new(
-            (run.order().iter())
-                .filter(|&&id| run.owed(id).is_some())
-                .filter_map(|&id| Some((id, had(id)?)))
-                .collect(),
-        )
+        of_each_owed(run, had)
+    }
+
+    /// **What runs before `run`, `generation`'s, finished of each node that it
+    /// has no result for yet**: the newest there is, landed or not, and none
+    /// of a document that the person has left ([`Self::forward_from`]).
+    fn finished_before(
+        &self,
+        generation: Generation,
+        run: &pncad::document::Underway<f64>,
+    ) -> crate::pickindex::Finished {
+        let Some(landed) = &self.derived.landed else {
+            return Arc::default();
+        };
+        let finished = |id: RecipeNodeId| {
+            let own = (landed.generation < generation && landed.owed(id).is_none())
+                .then(|| (landed.generation, &landed.evaluation))
+                .filter(|(_, evaluation)| has_a_body(evaluation, id));
+            own.map(|(of, evaluation)| (of, Arc::clone(evaluation)))
+                .or_else(|| landed.last.finished().get(&id).cloned())
+                .filter(|(of, _)| *of >= self.forward_from)
+        };
+        of_each_owed(run, finished)
     }
 
     /// **What was said last of each node that `run` has no result for yet**:
@@ -4087,12 +4113,7 @@ impl DocSession {
             landed.answer(&mut row);
             Some(row)
         };
-        Arc::new(
-            (run.order().iter())
-                .filter(|&&id| run.owed(id).is_some())
-                .filter_map(|&id| Some((id, said(id)?)))
-                .collect(),
-        )
+        of_each_owed(run, said)
     }
 
     /// **What `evaluation` of `doc` lands as**, having got to `reach`, `last`
@@ -4194,7 +4215,9 @@ impl DocSession {
             self.derived.names = Names::Abstain;
         }
         let last = match &reach {
-            Reach::OnItsWay(_) | Reach::Overtaken(_) => last.while_it_goes_on(),
+            Reach::OnItsWay(run) | Reach::Overtaken(run) => {
+                (last.while_it_goes_on()).with_finished(self.finished_before(generation, run))
+            }
             // Nothing works out what a stopped run has no result for: its
             // place is its inputs'.
             Reach::Stopped(_) | Reach::Whole | Reach::OvertakenWhole => {
@@ -4212,9 +4235,10 @@ impl DocSession {
     /// that takes longer than its steps is drawn by these alone.
     ///
     /// One of a document that the person has left
-    /// ([`Self::forward_from`]), or that has a node deleted since, or older
-    /// than what is landed, is
-    /// [`Landing::Stale`], and so is any where runs are shown whole.
+    /// ([`Self::forward_from`]), or that has a node deleted since, is
+    /// [`Landing::Stale`], and so is any where runs are shown whole. One older
+    /// than what is landed fills in what that has not got to
+    /// ([`Self::fill_in`]).
     fn land_overtaken(&mut self, done: crate::evalseam::EvalSeen) -> Landing {
         let landed = self.landed_generation();
         let Word::Last(run) = done.word else {
@@ -4223,17 +4247,58 @@ impl DocSession {
         };
         if self.shows_part_way.is_none()
             || done.generation < self.forward_from
-            || landed.is_some_and(|landed| done.generation < landed)
             || (done.doc.ids().iter()).any(|&node| self.doc().node(node).is_none())
         {
             self.retired.let_go(run);
             return Landing::Stale;
+        }
+        if landed.is_some_and(|landed| done.generation < landed) {
+            return self.fill_in(done.generation, run);
         }
         self.on_its_way = Some(OnItsWay {
             generation: done.generation,
             doc: done.doc,
             run,
         });
+        Landing::Overtaken
+    }
+
+    /// **Hands the picture what `run`, older than the landed one, finished of
+    /// the nodes which that has no result for yet**, each where nothing newer
+    /// is there. The landed run stays the one that is: what acts, and what is
+    /// picked, reads no older one.
+    fn fill_in(&mut self, generation: Generation, run: crate::evalseam::Ran) -> Landing {
+        let Some(landed) = self.derived.landed.clone().filter(|run| run.goes_on()) else {
+            self.retired.let_go(run);
+            return Landing::Stale;
+        };
+        let evaluation = match run {
+            Ok(evaluation) => evaluation,
+            Err(run) => Arc::new(run.reads_settled().into_evaluation()),
+        };
+        let mut finished = Arc::clone(landed.last.finished());
+        let mut news = false;
+        for id in landed.owes() {
+            let newer = |of: Generation| of >= generation;
+            if finished.get(&id).is_some_and(|(of, _)| newer(*of))
+                || landed.last.run_of(id).is_some_and(newer)
+                || !has_a_body(&evaluation, id)
+            {
+                continue;
+            }
+            Arc::make_mut(&mut finished).insert(id, (generation, Arc::clone(&evaluation)));
+            news = true;
+        }
+        self.retired.let_go(evaluation);
+        if !news {
+            return Landing::Stale;
+        }
+        let last = landed.last.clone().with_finished(finished);
+        let mut fuller = (*landed).clone();
+        fuller.standing = last.standing(&landed.doc, &landed.evaluation);
+        fuller.last = last;
+        fuller.part = self.next_part(landed.generation);
+        self.stand(fuller);
         Landing::Overtaken
     }
 
@@ -7090,10 +7155,10 @@ impl DocSession {
         output: PatternOutputChoice,
     ) -> Result<Creating, Refusal> {
         let input = as_body(self.committed_doc(), input);
-        self.require_placeable(&input)?;
+        repeatable(self.committed_doc(), &input)?;
         let doc = self.committed_doc();
         let target = self.home_space(&input)?;
-        // A pattern of a pattern places each member of it, `{i in 0..N, k
+        // A pattern of a family places each member of it, `{i in 0..N, k
         // in 0..M: place(xs[i])}`, in a binder of its own
         // ([`combine::KeyBinder`]).
         let combine::KeyBinder {
@@ -7387,14 +7452,13 @@ impl DocSession {
     ///
     /// # Errors
     ///
-    /// [`Refusal::WrongNodeKind`] for a read that is no body,
-    /// [`Refusal::SeveralBodies`] for a family that is no pattern's copies,
-    /// and [`Refusal::StepClear`] where the run landed is not the committed
+    /// [`Refusal::WrongNodeKind`] for a read that is no body, and
+    /// [`Refusal::StepClear`] where the run landed is not the committed
     /// document's ([`Self::whole_run`]) or the body has no width to
     /// measure.
     pub fn step_clear_of(&self, input: &Operand) -> Result<f64, Arc<Refusal>> {
         let input = as_body(self.committed_doc(), input.clone());
-        self.require_placeable(&input).map_err(Arc::new)?;
+        repeatable(self.committed_doc(), &input).map_err(Arc::new)?;
         let read = crate::world::read_output(self.committed_doc(), &input);
         let (doc, eval) = self
             .run_for(read.map(|(node, _)| node))
@@ -7995,13 +8059,19 @@ impl DocSession {
         }
     }
 
-    /// **The gate a placer's input asks**: a body, or a placement's
-    /// copies ([`moves_copies`]) — a pattern of an instance places its
-    /// copies, which the kernel's placer seat admits
-    /// (`SlotKind::Placeable`). Anything else is refused as a body seat
-    /// refuses, naming the body it wanted.
-    fn require_placeable(&self, read: &Operand) -> Result<(), Refusal> {
-        placeable(self.committed_doc(), read)
+    /// **The gate one placement's input asks**: one body, or one member of
+    /// a family, which is what a `Place` reads. A family read whole is
+    /// refused as several ([`Refusal::SeveralBodies`]), and anything else as
+    /// a body seat refuses, naming the body it wanted.
+    fn require_placeable(&self, read: &pncad::document::BodyRead<Formula>) -> Result<(), Refusal> {
+        let doc = self.committed_doc();
+        if read.is_indexed() {
+            return required_read(doc, &read.read, NodeKindWanted::Instances);
+        }
+        match several_bodies(doc, &read.read) {
+            Some(refusal) => Err(refusal),
+            None => required_read(doc, &read.read, NodeKindWanted::Body),
+        }
     }
 
     /// The node-kind gate every creation seat shares: the named node
@@ -8584,10 +8654,16 @@ impl DocSession {
                 copy: doc.spoken(node),
             });
         }
+        // Asked of the body itself, since the one source that reads a
+        // family may be of one member of it.
+        self.require_placeable(&body.clone().into())?;
         let source = self.source_to_place(&body)?;
         let placed = match source {
-            Some(source) => Operand::Var(doc.through_sources(source).read),
-            None => body.clone(),
+            Some(source) => {
+                let through = doc.through_sources(source);
+                member_at(Operand::Var(through.read), &through.at)
+            }
+            None => body.clone().into(),
         };
         self.require_placeable(&placed)?;
         if let (Some(source), Some(_)) = (source, &name)
@@ -8597,7 +8673,7 @@ impl DocSession {
                 source: doc.spoken_var(source),
             });
         }
-        let takeover = Takeover::of(doc, [&placed.into()], Makes::Joined, None);
+        let takeover = Takeover::of(doc, [&placed], Makes::Joined, None);
         takeover.stranded_pick(doc)?;
         Ok(taking_over(takeover, move |run| {
             let read = match source {
@@ -8877,7 +8953,8 @@ impl DocSession {
         if crate::world::place_asks(doc, &body.read) != crate::world::PlaceAsks::Nothing {
             return;
         }
-        let tried = self.require_placeable(&body.read).and_then(|()| {
+        let read = body.read.clone().into();
+        let tried = self.require_placeable(&read).and_then(|()| {
             let mut run = Recording::start(doc, self.tol);
             let copy = place_in(&mut run, &body.read, into)
                 .map_err(|error| Refusal::Edit(Box::new(error.respoken(doc))))?;
@@ -9432,6 +9509,20 @@ impl DocSession {
             ),
         });
     }
+}
+
+/// `of` each node that `run` has no result for yet.
+fn of_each_owed<T>(
+    run: &pncad::document::Underway<f64>,
+    of: impl Fn(RecipeNodeId) -> Option<T>,
+) -> Arc<std::collections::BTreeMap<RecipeNodeId, T>> {
+    let owed = (run.order().iter()).filter(|&&id| run.owed(id).is_some());
+    Arc::new(owed.filter_map(|&id| Some((id, of(id)?))).collect())
+}
+
+/// Whether `run` finished a body of `node`, for a picture to draw.
+fn has_a_body(run: &Evaluation<f64>, node: RecipeNodeId) -> bool {
+    !pncad::select::NodePick::bodies(run, node).is_empty()
 }
 
 /// **The one `SetProgram` [`SessionOp::EditSteps`] commits**, or
@@ -10844,7 +10935,7 @@ pub struct SketchTrace {
 /// **Why a face's trace could not be shown** ([`DocSession::sketch_trace`]).
 #[derive(Debug, Clone)]
 pub enum SketchTraceFault {
-    /// Nothing has landed to read the trace against.
+    /// No run that names can be read against has landed, as while one goes on.
     Unevaluated,
     /// The trace's own refusal: the plane misses the face, the carrier
     /// has no closed form, or a read refused (the face drawn on is no
@@ -10864,7 +10955,7 @@ impl pncad::document::Say for SketchTraceFault {
     ) -> core::fmt::Result {
         use pncad::document::{Said, say};
         match self {
-            Self::Unevaluated => say!(out, "the document has not been evaluated yet"),
+            Self::Unevaluated => say!(out, crate::nodes::Waits::RUN),
             Self::Trace(e) => say!(out, Said(&**e, by)),
             Self::Picked(refusal) => say!(out, refusal.said(by, None)),
             Self::Stopped(stopped) => say!(out, Refusal::Stopped(*stopped).said(by, None)),
@@ -11120,18 +11211,23 @@ fn space_evaluation<'a>(derived: &'a Derived, history: &History) -> Option<&'a E
     (*run.doc == *committed || *run.doc == *shown).then(|| run.evaluation.as_ref())
 }
 
-/// [`DocSession::require_placeable`], in `doc`.
-fn placeable(doc: &Doc<ProfileProgram>, read: &Operand) -> Result<(), Refusal> {
-    let copies =
-        crate::world::read_output(doc, read).is_some_and(|(node, _)| moves_copies(doc, node));
-    let family = admits_read(doc, read, NodeKindWanted::Instances);
-    match crate::world::read_output(doc, read) {
-        _ if copies && family => Ok(()),
-        Some((node, _)) if family => Err(Refusal::SeveralBodies {
-            node: doc.spoken(node),
-        }),
-        _ => required_read(doc, read, NodeKindWanted::Body),
+/// The refusal of a family where one body is read; `None` where `read` reads
+/// none.
+fn several_bodies(doc: &Doc<ProfileProgram>, read: &Operand) -> Option<Refusal> {
+    let (node, _) = crate::world::read_output(doc, read)?;
+    admits_read(doc, read, NodeKindWanted::Instances).then(|| Refusal::SeveralBodies {
+        node: doc.spoken(node),
+    })
+}
+
+/// **The gate of what reads a family member by member**, as a pattern of it
+/// and the product's door do: one body, or any family, whatever made its
+/// members, since each is read by its keys ([`family_binder`]).
+fn repeatable(doc: &Doc<ProfileProgram>, read: &Operand) -> Result<(), Refusal> {
+    if family_binder(doc, read).is_some() {
+        return Ok(());
     }
+    required_read(doc, read, NodeKindWanted::Body)
 }
 
 /// **Whether `node`'s value is a placement's copy**: a placement or
