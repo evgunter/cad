@@ -1375,9 +1375,17 @@ const TANGENT_SECTOR_ORDER2: geom_brep::EntersRead = geom_brep::EntersRead::Sect
 pub(crate) struct BoundCarriers<T: geom_core::Real, W> {
     /// The start bound's curve out of the base vertex: its edge, or a
     /// divider's section of its face; `None` where it has neither.
-    pub start: Option<BoundCurve<T, W>>,
+    pub start: Option<BoundCurve<T>>,
     /// The end bound's curve.
-    pub end: Option<BoundCurve<T, W>>,
+    pub end: Option<BoundCurve<T>>,
+    /// The partner vertex's faces the start bound is on by the glue's
+    /// record: those the glue door decided one carrier with a face the
+    /// bound lies on. An edge lies on the two faces it bounds, and a
+    /// divider on the one it is drawn in. Empty where nothing is glued, and
+    /// where the sectors were built against no partner vertex.
+    pub start_on: Vec<W>,
+    /// Those the end bound is on.
+    pub end_on: Vec<W>,
     /// The face's carrier, where the face has a tangent plane at the
     /// vertex.
     pub face: Option<geom::Surface<T>>,
@@ -1385,7 +1393,7 @@ pub(crate) struct BoundCarriers<T: geom_core::Real, W> {
     /// charged at; `None` for any other carrier.
     pub arm: Option<ChartLever<T, W>>,
     /// The face, by the name `W` that its arm refuses under and the
-    /// partner's edges hold it by ([`BoundCurve::recorded`]).
+    /// partner's bounds hold it by ([`BoundCarriers::start_on`]).
     pub who: W,
     /// The base vertex's point.
     pub at: Point3<T>,
@@ -1489,9 +1497,9 @@ impl<T: geom_core::Real, W> ChartLever<T, W> {
 }
 
 /// **A curve out of a vertex, as its departure is read**: its carrier,
-/// its parameters, and the end at the vertex. `W` names a face.
+/// its parameters, and the end at the vertex.
 #[derive(Clone, Debug)]
-pub(crate) struct BoundCurve<T: geom_core::Real, W> {
+pub(crate) struct BoundCurve<T: geom_core::Real> {
     /// The carrier.
     pub carrier: geom::Curve3<T>,
     /// Its parameters.
@@ -1499,18 +1507,6 @@ pub(crate) struct BoundCurve<T: geom_core::Real, W> {
     /// The end at the vertex: `Start` where the bound's half-edge walks
     /// `t₀ → t₁`.
     pub from: geom_brep::curve_pair::SpanEnd,
-    /// The partner vertex's faces it is on by the glue's record: those the
-    /// glue door decided one carrier with a face the edge bounds. Empty
-    /// where nothing is glued, where the sectors were built against no
-    /// partner vertex, and on a divider, which is no edge.
-    pub recorded: Vec<W>,
-}
-
-impl<T: geom_core::Real, W: PartialEq> BoundCurve<T, W> {
-    /// Whether the glue's record puts the edge on `face`.
-    pub(crate) fn recorded_on(&self, face: &W) -> bool {
-        self.recorded.contains(face)
-    }
 }
 
 #[cfg(test)]
