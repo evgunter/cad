@@ -4,7 +4,8 @@
 #![allow(clippy::expect_used)]
 
 use super::{
-    Checked, Unadmitted, Unreached, decide_admit, decide_reaching, decide_reaching_signed,
+    Checked, Unadmitted, Unreached, decide_admit, decide_lengthened, decide_reaching,
+    decide_reaching_signed,
 };
 use crate::test_support::RawEnds as _;
 use crate::test_support::{Stated, enclosure};
@@ -152,6 +153,30 @@ fn a_distance_is_decided_for_every_candidate_within_the_reach() {
         matches!(near, Err(d) if d.predicate == Some(SolvedAsked::SolvedRow.erased())),
         "past the band at the point, in its gap at the nearest candidate: {near:?}"
     );
+}
+
+/// **A distance lengthened by a reach is past the band only where the
+/// nearest candidate is**, with one record for the one question: a reading
+/// whose far end alone is past is undecided, and with no reach it is read
+/// at its point. Red where the far end's sign is the answer.
+#[test]
+fn a_lengthened_distance_is_past_only_at_the_nearest_candidate() {
+    let (zero, escalate) = (band().zero(), band().escalate());
+    let read = |length: f64, reach: Option<f64>| {
+        let (got, run) = crate::k_stats::detached(|| {
+            decide_lengthened(SolvedAsked::SolvedRow, Margin::of(length), reach, band())
+                .map(|d| d.sign)
+                .map_err(|e| e.erased())
+        });
+        let r = run.recorded();
+        assert_eq!(r.verdicts.len() + r.escalations.len(), 1, "one record");
+        got
+    };
+    assert_eq!(read(0.25 * zero, Some(0.5 * zero)), Ok(Sign::Zero));
+    assert_eq!(read(3.0 * escalate, Some(escalate)), Ok(Sign::Positive));
+    assert!(read(0.25 * zero, Some(2.0 * escalate)).is_err());
+    assert!(read(1.5 * escalate, Some(escalate)).is_err());
+    assert_eq!(read(1.5 * escalate, None), Ok(Sign::Positive));
 }
 
 /// **A signed length is decided where both bounds agree**: a sign at

@@ -149,12 +149,13 @@ mod refusal_side {
             ClassReading::Definite(margin) => margin,
             ClassReading::Unread(why) => panic!("unread {why:?}"),
         };
-        margin
-            .diagnostic_f64_for_error_text()
-            .value()
-            .unwrap()
-            .abs()
-            / eps()
+        let most = match margin.diagnostic_f64_for_error_text() {
+            geom_core::ErrorTextReading::Value(at) => at.abs(),
+            // A bound's two ends: how far off the cell can be.
+            geom_core::ErrorTextReading::Enclosure { lo, hi } => lo.abs().max(hi.abs()),
+            geom_core::ErrorTextReading::Invalid => panic!("a poisoned margin"),
+        };
+        most / eps()
     }
 
     /// One face `face` read against `kept` through the mint: the class
@@ -963,6 +964,27 @@ mod refusal_side {
         let refusal = offered(&body, wall, kept).expect_err("the vertex may stand 1.2ε off");
         assert_eq!(refusal.cell, crate::EntityId::Vertex(v), "{refusal}");
         assert!((off(&refusal) - 1.2).abs() < 1e-6, "{refusal}");
+    }
+
+    /// **A cell's bound past the band is undecided, never off**: the nets
+    /// stand 0.6ε apart and one vertex is moved 30ε off the ends that meet
+    /// it, so the triangle's sum says how far from the record it can be and
+    /// not how far it is. Red where the bound's far side is an answer.
+    #[test]
+    fn a_vertex_whose_bound_is_past_the_band_is_not_said_to_be_off() {
+        let (mut body, wall, kept) = wall_on_nets(0.0, 0.6 * eps());
+        let v = body.face(wall).unwrap().boundary().next().unwrap().vertex();
+        let point = body.get_vertex(v).unwrap().point;
+        body.points.get_mut(point).unwrap().y += 30.0 * eps();
+        let refusal = offered(&body, wall, kept).expect_err("nothing shows the vertex on it");
+        assert_eq!(refusal.cell, crate::EntityId::Vertex(v), "{refusal}");
+        assert!(
+            matches!(refusal.reading, ClassReading::InBand(diag) if !diag.in_band()),
+            "{refusal}"
+        );
+        assert!((off(&refusal) - 30.6).abs() < 1e-6, "{refusal}");
+        let said = refusal.to_string();
+        assert!(said.contains("is not shown to stand on it"), "{said}");
     }
 
     /// Every edge of `wall` with the key `of` gives for each its

@@ -129,11 +129,6 @@ fn rows<T: Decide>(label: &str, at: impl Fn(f64) -> T, zero: impl Fn() -> T) {
                 &verdict_of(Margin::of(at(r) - lifted(less))),
                 &format!("less, {what}"),
             );
-            decides_as(
-                &verdict_of(Margin::of(at(r)).less_floored(less)),
-                &verdict_of(Margin::of((at(r) - lifted(less)).max(T::zero()))),
-                &format!("less_floored, {what}"),
-            );
             let r = target / scale;
             decides_as(
                 &verdict_of(Margin::levered_at(at(r), fixture_lever(scale))),
@@ -166,11 +161,6 @@ fn rows<T: Decide>(label: &str, at: impl Fn(f64) -> T, zero: impl Fn() -> T) {
             &verdict_of(Margin::of(zero()).less(b)),
             &verdict_of(Margin::of(zero() - lifted(b))),
             &format!("less, {what}"),
-        );
-        decides_as(
-            &verdict_of(Margin::of(zero()).less_floored(b)),
-            &verdict_of(Margin::of((zero() - lifted(b)).max(T::zero()))),
-            &format!("less_floored, {what}"),
         );
         decides_as(
             &verdict_of(Margin::levered_at(zero(), fixture_lever(b))),
@@ -406,7 +396,7 @@ fn settled(c: f64) -> Sym<Interval> {
 }
 
 /// **Over a box each term reads its bound at its number**: a reading that
-/// is one length at every member decides by it, under all four terms, in
+/// is one length at every member decides by it, under every term, in
 /// each direction, and is proved zero under none. Red where a bound is an
 /// unknown to the read door (every case but the bound alone escalates), or
 /// a number to the identity test (a zero is proved).
@@ -414,7 +404,6 @@ fn settled(c: f64) -> Sym<Interval> {
 fn over_a_box_each_term_reads_its_bound_at_its_number() {
     let ((), _) = with_session(budget(), || {
         let less = |c, b| verdict_of(Margin::of(settled(c)).less(b));
-        let floored = |c, b| verdict_of(Margin::of(settled(c)).less_floored(b));
         let scaled = |c, s| verdict_of(Margin::levered_at(settled(c), fixture_lever(s)));
         let by_bound = |b, c| verdict_of(Margin::bound_levered(b, fixture_lever(settled(c))));
         let bound = |b| verdict_of(Margin::<Sym<Interval>>::between(b, b));
@@ -428,8 +417,6 @@ fn over_a_box_each_term_reads_its_bound_at_its_number() {
             (less(0.125, 0.25), neg, "less: a reading short of it"),
             (less(0.25, 0.25), zero, "less: a reading at it"),
             (less(0.25, -0.125), pos, "less: a bound added"),
-            (floored(0.25, 0.125), pos, "floored: past its bound"),
-            (floored(0.125, 0.25), zero, "floored: short of it"),
             (scaled(0.25, 0.5), pos, "scale: a length"),
             (scaled(-0.25, 0.5), neg, "scale: a negative one"),
             (scaled(2f64.powi(-32), 0.5), zero, "scale: one in the zero"),
@@ -443,7 +430,6 @@ fn over_a_box_each_term_reads_its_bound_at_its_number() {
         }
         for got in [
             less(0.25, f64::NAN),
-            floored(0.25, f64::NAN),
             scaled(0.25, f64::NAN),
             bound(f64::NAN),
         ] {
@@ -515,7 +501,7 @@ fn a_bound_that_loosens_with_the_box_is_refined_where_every_sixteenth_decides() 
 
 /// **Entering a bound at its number decides what the lifted unknown
 /// decided, alike**: random readings over two moving parameters, straight,
-/// cancelling and bent, under all four terms and bounds of every size, an
+/// cancelling and bent, under every term and bounds of every size, an
 /// infinite, a NaN and a signed zero among them. Where the unknown's
 /// spelling decided, the door decides the same sign; where the door
 /// decides and the spelling did not, every sampled member lies on the side
@@ -542,16 +528,14 @@ fn a_bound_at_its_number_decides_as_its_unknown_did_or_where_it_did_not() {
     fn combine<T: Real>(term: u64, r: T, b: T) -> T {
         match term {
             0 => r - b,
-            1 => (r - b).max(T::zero()),
-            2 => r * b,
+            1 => r * b,
             _ => b,
         }
     }
     fn door<T: Decide>(term: u64, r: T, b: f64) -> String {
         match term {
             0 => verdict_of(Margin::of(r).less(b)),
-            1 => verdict_of(Margin::of(r).less_floored(b)),
-            2 => verdict_of(Margin::levered_at(r, fixture_lever(b))),
+            1 => verdict_of(Margin::levered_at(r, fixture_lever(b))),
             _ => verdict_of(Margin::<T>::between(b, b)),
         }
     }
@@ -564,7 +548,7 @@ fn a_bound_at_its_number_decides_as_its_unknown_did_or_where_it_did_not() {
             let m = 10f64.powi((mix(s) % 11) as i32 - 10) * (0.5 + u(s));
             if mix(s).is_multiple_of(2) { m } else { -m }
         };
-        let (shape, term) = (mix(&mut state) % 6, mix(&mut state) % 4);
+        let (shape, term) = (mix(&mut state) % 6, mix(&mut state) % 3);
         let c = size(&mut state);
         let b = match mix(&mut state) % 16 {
             0 => 0.0,
@@ -581,7 +565,7 @@ fn a_bound_at_its_number_decides_as_its_unknown_did_or_where_it_did_not() {
         let (wx, wy) = (size(&mut state).abs(), size(&mut state).abs());
         // At f64 and a bare interval: one word.
         let same = |new: &str, old: &str, what: &str| {
-            if term == 3 {
+            if term == 2 {
                 ends_decide_as(b, new, old, what);
             } else {
                 decides_as(new, old, what);
@@ -686,11 +670,6 @@ fn a_bounds_refusal_is_terminal_only_where_every_smaller_bound_is_in_band() {
             verdict_of(Margin::of(at(-5e-9)).less(-1e-8)),
             false,
             "less: across the zero from it",
-        ),
-        (
-            verdict_of(Margin::of(at(5e-9)).less_floored(2e-9)),
-            true,
-            "floored: in band at zero too",
         ),
         (
             verdict_of(Margin::levered_at(at(5e-9), fixture_lever(1.0))),
@@ -1003,6 +982,50 @@ fn an_upper_bound_in_t_keeps_its_zero_and_shows_no_miss() {
         let x = Sym::<f64>::from_f64(0.3);
         assert_eq!(word(read(x - x)), "Zero proven true");
     });
+}
+
+/// **A bound held in two parts bounds from above only**: the two together
+/// are the upper end, so a sum in the zero is zero, and one past the band
+/// is undecided over nothing and it. Red where the `f64` part is dropped,
+/// or decides the far side.
+#[test]
+fn a_bound_in_two_parts_shows_zero_and_never_a_miss() {
+    fn rows<T: Decide>(at: impl Fn(f64) -> T) {
+        let read = |x: f64, more: f64| {
+            k_stats::decide_reported(
+                AllowanceAsked::AllowanceRows,
+                Margin::of(at(x)).upper_bound_with(more),
+                band(),
+            )
+            .map_err(|e| e.erased())
+        };
+        assert_eq!(word(read(1e-10, 2e-10)), IS_ZERO);
+        let past = read(1e-10, 1.0).unwrap_err();
+        assert_eq!(past.margin.ends(), Some((0.0, 1e-10 + 1.0)));
+        assert!(!past.terminal_sliver, "{past:?}");
+        assert_eq!(word(read(1e-10, f64::NAN)), "invalid");
+    }
+    rows::<f64>(|x| x);
+    rows::<Interval>(Interval::from_f64);
+}
+
+/// **A `Zero` over two ends rests on the farther from zero**, whichever it
+/// is, so the margin it reports is the most the quantity can be. Red where
+/// it reports the nearer.
+#[test]
+fn a_zero_over_two_ends_reports_the_farther() {
+    for (reading, want) in [(3e-10, 5e-10), (-3e-10, -5e-10)] {
+        let read = k_stats::decide_reported(
+            AllowanceAsked::AllowanceRows,
+            Margin::of(reading).less_between(-2e-10, 2e-10),
+            band(),
+        )
+        .map_err(|e| e.erased())
+        .expect("both ends are in the zero");
+        assert_eq!(read.sign, Sign::Zero);
+        let got = read.margin.diagnostic_f64_for_error_text().value().unwrap();
+        assert!((got - want).abs() < 1e-24, "{got:e}, not {want:e}");
+    }
 }
 
 /// **A floor shows a miss past the band and nothing short of it**: a zero

@@ -278,8 +278,11 @@ impl core::fmt::Display for ClassUnheld {
             reading,
         } = self;
         let against = match reading {
-            ClassReading::InBand(diag) => {
+            ClassReading::InBand(diag) if diag.in_band() => {
                 format!("stands in band of it (margin {:e})", diag.margin)
+            }
+            ClassReading::InBand(diag) => {
+                format!("is not shown to stand on it (margin {:e})", diag.margin)
             }
             ClassReading::Definite(margin) => {
                 format!("stands definitely off it (margin {margin:e})")
@@ -720,11 +723,15 @@ impl<T: geom_brep::ScalarLanes> geom_core::CertifyHalf<T> for SplineCells<'_, T>
                 } else {
                     return unread(EntityId::Edge(edge), ClassUnread::EdgeUnread);
                 };
+                // Each a sum of distances by the triangle inequality, so a
+                // bound from above: it shows a cell within the band and
+                // never one off its record.
                 let mut within = |cell, more: T| {
-                    let margin = geom_core::Margin::of(gap + more + was);
-                    worst.read(OneRecordRead::CellOnRecord, cell, margin, gap + more + was);
-                    let margin = geom_core::Margin::of(gap + more).less(-limb);
-                    worst.read(OneRecordRead::CellOnRecord, cell, margin, gap + more);
+                    let (measured, stored) = (gap + more + was, gap + more);
+                    let margin = geom_core::Margin::of(measured).upper_bound();
+                    worst.read(OneRecordRead::CellOnRecord, cell, margin, measured);
+                    let margin = geom_core::Margin::of(stored).upper_bound_with(limb);
+                    worst.read(OneRecordRead::CellOnRecord, cell, margin, stored);
                 };
                 within(EntityId::Edge(edge), T::zero());
                 let (ends, (t0, t1)) = (crate::query::edge_ends(body, edge), curve.params());
