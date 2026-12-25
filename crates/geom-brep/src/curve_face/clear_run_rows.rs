@@ -163,6 +163,39 @@ fn a_spiric_clear_of_a_plane_says_that_alone_however_it_leans() {
     }
 }
 
+/// **A ray clear of a wall misses it and leaves nothing open**: a box of
+/// rays along the axis at the nominal and at no other member, half a metre
+/// off the wall. The same box about the wall itself keeps its question. Red
+/// where the drift that the miss does not rest on stays open.
+#[test]
+fn a_ray_clear_of_a_wall_leaves_no_drift_open() {
+    use crate::curve_face::line_quadric::{WallRoots, line_wall_roots};
+    let half = 1e-5;
+    let cast = |x: f64| {
+        let start = Point3::new(at(x, x), Interval::zero(), Interval::zero());
+        let along = Vec3::new(at(-half, half), Interval::zero(), Interval::one());
+        let line = |origin, dir| geom::Line {
+            origin,
+            dir: geom_core::UnitVec3::squared(dir),
+        };
+        let bracket = geom_core::k_stats::Bracket::open();
+        let got = line_wall_roots(
+            line(start, along),
+            line(Point3::origin(), Vec3::unit_z()),
+            Interval::one(),
+            Interval::one(),
+            band(),
+        );
+        (got, bracket.finish().escalations.is_empty())
+    };
+    for x in [1.5, 0.5] {
+        let (got, closed) = cast(x);
+        assert!(matches!(got, Ok(WallRoots::Miss)) && closed, "{x}: {got:?}");
+    }
+    let (got, closed) = cast(1.0);
+    assert!(got.is_err() && !closed, "about the wall: {got:?}");
+}
+
 /// **A run that meets the face, or that its drift alone decides, keeps its
 /// question open.** Lines against the wall: one that crosses it has one
 /// meeting and says nothing of a clearance; one with an end in the band's gap

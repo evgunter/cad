@@ -294,7 +294,9 @@ pub enum WallRoots<T> {
 ///   line's own parameter over which the caller reads roots. Their
 ///   product is how far the line drifts off its distance from the axis
 ///   over that run. Zero ⇒ it drifts less than the band, so the residual
-///   is constant there and no root lands in the run.
+///   is constant there and no root lands in the run. A run whose drift is
+///   in the gap and that stands clear of the wall however it drifts is a
+///   miss, and leaves nothing open.
 /// - **`EdgeFacePose::Disc`**: the discriminant over `|d⊥|²` is
 ///   the squared half-chord in the plane across the axis, `r² − p²` for
 ///   a line passing `p` from it, and over `2r` it is the depth the line
