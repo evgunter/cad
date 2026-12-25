@@ -41,6 +41,7 @@ struct Sheet<'a, T: Real> {
 
 /// How often the stretch the sense is read over is halved before the edge
 /// is left undecided.
+// work-bound: cap — the edge has no direction, and the touch is left open as `CurvedUnread::Unreadable`
 const HALVINGS: i32 = 64;
 
 impl<'a, T: Decide> Sheet<'a, T> {
