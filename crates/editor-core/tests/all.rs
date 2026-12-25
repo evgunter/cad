@@ -395,6 +395,8 @@ mod review_10171;
 mod review_10194;
 #[path = "review_10277_b_scenes.rs"]
 mod review_10277_b_scenes;
+#[path = "review_10874.rs"]
+mod review_10874;
 #[path = "review_10879.rs"]
 mod review_10879;
 #[path = "review_9816.rs"]
