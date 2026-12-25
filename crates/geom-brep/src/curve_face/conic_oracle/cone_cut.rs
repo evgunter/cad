@@ -179,7 +179,9 @@ impl ConeCut {
                 return f64::INFINITY;
             }
         }
-        for _ in 0..200 {
+        // work-bound: unspendable — every halving is made, and where the start is placed turns on how many
+        const START_HALVINGS: u32 = 200;
+        for _ in 0..START_HALVINGS {
             let m = 0.5 * (inn + out);
             if self.at(sign * m).is_some() {
                 inn = m;
@@ -309,7 +311,9 @@ impl ConeCut {
                     if a > b {
                         continue;
                     }
-                    for _ in 0..80 {
+                    // work-bound: unspendable — every step is taken, and how near the least distance the middle comes turns on how many
+                    const THIRDS: u32 = 80;
+                    for _ in 0..THIRDS {
                         let (m1, m2) = (a + (b - a) / 3.0, b - (b - a) / 3.0);
                         if self.from(p, sign * m1) < self.from(p, sign * m2) {
                             b = m2;
