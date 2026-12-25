@@ -5,3 +5,4 @@
 - Units on this branch: small-sine; edge-direction-error to come.
 - R1 report in: served by Opus 5.6 (checked in its transcript), 282,280 tokens, 52 tool uses, 4,871,856 ms, dispatch to report.
 - R2 report in: served by Fable 5.2 (checked in its transcript), 351,873 tokens, 94 tool uses, 6,823,116 ms, dispatch to report.
+- Blind coder: a fresh Opus 5.6 agent, given A.md, B.md and rule 6 alone. Every MAJOR bilateral; tally A 0, B 0.
