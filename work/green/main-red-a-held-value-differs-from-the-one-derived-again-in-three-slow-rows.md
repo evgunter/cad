@@ -102,9 +102,3 @@ compared on another body.
 
 **Left to run** with PR 11105 in: the viewer rows, the two `editor-core` rows,
 and the rows that cut a donut with a Boolean.
-
-## 65 rows in one slow run, before PR 11105 (2026-12-25, BOXFINISH)
-
-PR 11110's hosted slow run at 1e-9 (run 51784263476, at `a3fcdb16557`, which
-does not hold PR 11105) was stopped by its runner after 2,149 of 24,158 rows. 65 of those
-failed with this panic: 43 in `editor-core` and 22 in `sweep`. Not run yet with PR 11105 in.
