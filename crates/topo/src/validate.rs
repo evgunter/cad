@@ -1789,8 +1789,14 @@ pub enum ValidationError {
     ///   where its bit is flipped it describes the complement, which
     ///   holds a pole that is no vertex of it or bounds another valid
     ///   body (check 7 reads an inside-out one);
-    /// * a face the rotational lane does not read either (a torus face
-    ///   no closed form parses, a refusal or an escalation of the lane).
+    /// * a torus face no closed form parses: its loops encode no side, since
+    ///   the rest of the torus is as good a face. What its bit can get wrong
+    ///   is that it overlaps its neighbours, which the cover census refuses
+    ///   ([`Self::SeamRegionOvercovered`]). Two regions of one torus that
+    ///   share no edge are not counted together
+    ///   (`work/scalar/two-regions-of-one-surface-that-share-no-edge-are-not-counted-together.md`);
+    /// * a face the rotational lane does not read either (a refusal or an
+    ///   escalation of the lane).
     ///   A cylinder or sphere face whose trims no closed form parses (a
     ///   section curve, an ellipse) is otherwise read through the lane;
     /// * a spline face whose loops encode no side: they wind one channel of
@@ -1822,11 +1828,16 @@ pub enum ValidationError {
         /// Why.
         why: crate::SplineSideWhy,
     },
-    /// Tier 3, check 6 — **a sphere seam region's faces overlap**: under
-    /// their sense bits its members claim the region `times` times
-    /// (`times ≥ 2`; `geom_brep::props::sphere_region_cover`, the cover
-    /// census). It reads every seam region of two faces or more, whatever
-    /// its members' own boundaries encode, and the family it refuses is
+    /// Tier 3, check 6 — **a sphere's or a torus's seam region's faces
+    /// overlap**: under their sense bits its members claim the region
+    /// `times` times (`times ≥ 2`; the cover census,
+    /// `geom_brep::props::sphere_region_cover` and
+    /// `geom_brep::props::quad::torus_region_cover`). It reads every seam
+    /// region of two faces or more, whatever its members' own boundaries
+    /// encode. On a torus it is what reads the faces' bits: no loop of one
+    /// says its side, and members that all carry the wrong bit claim the
+    /// region once for each of them, or once fewer where nothing bounds it.
+    /// On a sphere the family it refuses is
     /// `geom_brep::props::SeamCover::Over`'s: a cover of the sphere twice
     /// over, however its faces are cut; a region whose members all carry
     /// the wrong bit, `times = Σ χ_f − χ_R + 1`, among them a both-poles
@@ -1841,11 +1852,13 @@ pub enum ValidationError {
         /// How many times its members claim it (`≥ 2`).
         times: usize,
     },
-    /// Tier 3, check 6 — **a sphere seam region's cover census is
-    /// unresolved**: it lies within the band of a half-sphere threshold
-    /// (`geom_brep::props::SeamCover::Unresolved`). No region whose loops
-    /// read reaches it, by the slack `geom_brep::props::sphere_region_cover`
-    /// states; it is the census's loud end. Nothing else reads whether the
+    /// Tier 3, check 6 — **a sphere's or a torus's seam region's cover
+    /// census is unresolved** (`geom_brep::props::SeamCover::Unresolved`).
+    /// On a sphere it lies within the band of a half-sphere threshold, which
+    /// no region whose loops read reaches, by the slack
+    /// `geom_brep::props::sphere_region_cover` states. On a torus the faces
+    /// or the gap that would tell the side are too thin to have one
+    /// (`geom_brep::props::quad::torus_region_cover`). Nothing else reads whether the
     /// region's faces overlap, so it refuses rather than pass a cover it
     /// cannot certify (escalate, never guess).
     SeamRegionCoverUnresolved {
@@ -5884,12 +5897,13 @@ impl ValidationError {
             ),
             Self::SeamRegionOvercovered { times, .. } => write!(
                 f,
-                "the faces of one sphere overlap: together they cover their region {times} \
-                 times{defect}"
+                "the faces of one sphere or torus overlap: together they cover their region \
+                 {times} times{defect}"
             ),
             Self::SeamRegionCoverUnresolved { .. } => write!(
                 f,
-                "whether the faces of one sphere overlap cannot be decided at this tolerance. \
+                "whether the faces of one sphere or torus overlap cannot be decided at this \
+                 tolerance. \
                  Recourse: validate at a finer tolerance"
             ),
             Self::ChartSingularityNotAVertex { point, lies, .. } => {
@@ -7630,7 +7644,10 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///     a ring that meets its outer loop, or another ring, at a point no
 ///     vertex carries is not seen;
 ///   - the curved arm's documented residuals: the rimless sphere band;
-///     NURBS faces; a torus face no closed form parses; a cylinder or
+///     NURBS faces; two seam regions of one torus that share no edge,
+///     which the cover census does not count together
+///     (`work/scalar/two-regions-of-one-surface-that-share-no-edge-are-not-counted-together.md`);
+///     a cylinder or
 ///     sphere face whose trims no closed form parses where the
 ///     rotational lane refuses or escalates its side too (elsewhere the
 ///     lane reads it: `step-export`'s `m6_6_sense_gate` rows on the
@@ -9927,8 +9944,7 @@ pub(crate) fn tier3_local_checks_marked<
     // instead through the rotational quadrature lane's Green form
     // (`quad_lane::material_sign`): its signed chart area on the
     // cylinder, and on the sphere that area with the poles its wrap tips
-    // hold; it is exempt only where the lane refuses or escalates too,
-    // and on a torus, which the lane does not read for a side
+    // hold; it is exempt only where the lane refuses or escalates too
     // (`step-export`'s `m6_6_sense_gate` rows pin the ellipse-trimmed
     // walls). A one-loop sphere
     // face with both poles on its loop encodes no side alone
@@ -9944,9 +9960,14 @@ pub(crate) fn tier3_local_checks_marked<
     // at such a tip holds a pole under either sense, and is exempt: the
     // chart-singularity arm below refuses it.
     // ------------------------------------------------------------------
-    // Every seam region of a sphere, read once: the cover census here,
-    // the pole read below for a member whose own boundary encodes no side.
-    let mut regions = crate::props::read_seam_regions(body, body.faces.keys(), band);
+    // Every seam region of a sphere or a torus, read once: the cover
+    // census here, and on a sphere the pole read below for a member whose
+    // own boundary encodes no side. No loop of a torus's face encodes one,
+    // so the census is what reads its bits. Where a torus's census refuses,
+    // the lane does not take an edge, which the volume needs too: check 7
+    // reports it (`VolumeUncomputable`).
+    let lane = <T as crate::props::AtRestPolicy>::quad_lane();
+    let mut regions = crate::props::read_seam_regions(body, body.faces.keys(), band, lane, None);
     // Each sphere, cone and spindle face's loops as this arm flattens
     // them, and each spline face's with a collapsed side, kept for the
     // chart-singularity arm below. A sphere or cone
@@ -9958,7 +9979,8 @@ pub(crate) fn tier3_local_checks_marked<
     // whose loops do not flatten is.
     let mut flattened: SecondaryMap<FaceKey, FlatLoops<T>> = SecondaryMap::new();
     let mut unflattened: Vec<FaceKey> = Vec::new();
-    for region in &regions {
+    for region in &mut regions {
+        entered.keep(core::mem::take(&mut region.entered));
         if let (Some(&face), Some(cover)) = (region.members.first(), region.cover.clone()) {
             errors.extend(census_finding(face, cover));
         }
@@ -10051,7 +10073,13 @@ pub(crate) fn tier3_local_checks_marked<
             if flat.is_empty() && matches!(surface, Surface::Sphere { .. }) {
                 return None;
             }
-            let lane = <T as crate::props::AtRestPolicy>::quad_lane()?;
+            // A torus is closed both ways and has no singular point, so
+            // its loops bound a face on either side: they encode none, and
+            // the cover census above is what reads its faces' bits.
+            if matches!(surface, Surface::Torus { .. }) {
+                return None;
+            }
+            let lane = lane?;
             let side = entered.side(face_key, |body| {
                 crate::props::QuadLaneOf::material_sign(lane, body, surface, &flat, &held, band)
             });

@@ -2409,6 +2409,46 @@ pub(super) fn material_sign<T: Decide + geom_core::CertifiedBounds>(
     }
 }
 
+/// **The cover census of a torus's seam region**
+/// ([`quad::torus_region_cover`]) over the chart images its members'
+/// fluxes are read from, and each member as it was entered to read it.
+///
+/// # Errors
+///
+/// [`PropsError::QuadratureUnsupported`] on any other kind, and for a member
+/// whose loops do not flatten; the lane's own refusals. Whatever refuses
+/// here of a member the closed form does not read refuses its flux too.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
+pub(super) fn torus_cover<T: Decide + geom_core::CertifiedBounds>(
+    body: &Body<T>,
+    surface: &Surface<T>,
+    members: &[(crate::entity::FaceKey, bool)],
+    bounded: bool,
+    band: Band,
+) -> super::TorusCover<T> {
+    let entered: Vec<(crate::entity::FaceKey, super::EnteredFace<T>)> = members
+        .iter()
+        .map(|&(key, _)| {
+            let loops = super::flat_loops(body.proven_face(key)).map_err(|_| {
+                PropsError::QuadratureUnsupported {
+                    what: "a torus's cover census over a face whose loops do not flatten",
+                }
+            })?;
+            let (face, area) = rotational_face(body, chart_of(surface)?, &loops)?;
+            let entered = quad::EnteredFaceQ::enter(face)?;
+            Ok((key, super::EnteredFace { entered, area }))
+        })
+        .collect::<Result<_, PropsError>>()?;
+    let read: Vec<(bool, &quad::EnteredFaceQ)> = members
+        .iter()
+        .zip(&entered)
+        .map(|(&(_, sense), (_, face))| (sense, &face.entered))
+        .collect();
+    let cover = quad::torus_region_cover::<T>(&read, bounded, band)?;
+    Ok((cover, entered))
+}
+
 /// Which of `chart`'s poles, north first, are among `held`, the wrap
 /// tips of a face of `loops`: neither off the sphere. `None` where a
 /// loop passes a pole, or an incidence is in band.
@@ -3293,6 +3333,7 @@ mod tests {
                 faces.iter().copied(),
                 band,
                 Some(crate::props::QuadLane::certified()),
+                None,
             );
             decide_faces_serially(&faces, |&f| {
                 face_flux(

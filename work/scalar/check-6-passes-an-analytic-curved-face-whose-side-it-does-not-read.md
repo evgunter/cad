@@ -35,67 +35,46 @@ refuses as well (`LoopTurnUndecided`), so the analytic kinds are the last.
 `work/topo/check-7-trusts-a-ray-through-a-face-check-6-left-undecided-where-the-walk-does-not-settle.md`
 is the same gap seen from check 7.
 
-## A torus face passes wound against its sense, and the body finishes
+## The torus is read by a count, not face by face
 
-Measured 2026-12-25 at `9b37f8498b0`, ε 1e-9. A torus (major 1.5, minor 0.5,
-about `y`) less the half space `x ≥ 0.5`, cut by `topo::subtract`: two torus
-faces with spiric edges and two caps. `Body::revert`, then each torus face's
-sense turned back (`Body::flipped_face_sense_for_tests`), so those two faces'
-loops lie against their senses and every other face is sound.
+A torus face's loops encode no side: the chart is closed both ways and has
+no singular point, so the rest of the torus is as good a face. A small piece
+off a donut with one torus face, turned, *is* the rest of the donut, to the
+last digits of its volume. So there is nothing to refuse for a torus face
+whose side is not read, and what is left of this row is the cylinder, the
+cone and the sphere.
 
-`topo::finish` takes it. No check has a finding, and it measures as a body:
+What a turned pair of torus faces has wrong is an overlap, and check 6 and
+the measurement count it (`geom_brep::props::quad::torus_region_cover`,
+`crates/geom-brep/README.md`, C12). Before, a torus (major 1.5, minor 0.5)
+less the half space `x ≥ 0.5`, its two torus faces turned, passed
+`topo::finish` at volume 10.3009, twice the torus's 7.4022 less the piece's
+4.5035; so did a donut with a round rod's hole through its tube. No kernel
+door is known to make one, and no STEP file that was tried does.
 
-| body | volume | area |
-|---|---|---|
-| the piece, as cut | 4.5035 | 19.699 |
-| the same, its torus faces wound against their senses | 10.3009 | 42.874 |
-| the whole torus | 7.4022 | 29.609 |
+Two regions of one torus that share no edge are not counted together:
+`two-regions-of-one-surface-that-share-no-edge-are-not-counted-together`.
 
-The second volume is twice the torus's less the piece's: each torus face is
-read as the rest of the torus, so the two overlap. `point_in_solid` answers
-`In` in the part that was cut away. Cut at `x ≥ 1.2`, with one cap, the same:
-8.8189 where the piece is 5.9855. A cut turned 0.3 rad about `z` passes the gate as
-well, not measured.
+## What is left, by the survey
 
-**No other check stands behind it.** Check 7 reads the volume positive, so its
-refusal of a negative one says nothing.
+Over the fast sets of `topo`, `sweep`, `editor-core` and `step-import`
+(2026-12-25, `2d4c40d2985`, ε 1e-9; 9678 distinct face states of sound
+bodies), the faces besides the torus's whose side is not read:
 
-**P1** for this body: the at-rest gate vouches for a solid that is not one. P0
-if a door that a user can reach makes it.
-
-**What could make one.** No kernel door is known to, and no STEP file tried
-does (2026-12-25, `2d4c40d2985`, ε 1e-9). Each file below imports as cut, at
-its right volume. Each was then turned in the text two ways: the torus face's
-`same_sense` alone, and its bounds with every other face's sense and bounds,
-which is the body above. At least one of the two has a positive volume. All
-were refused, by three different readings:
-
-| the torus face | refused by |
+| faces | why |
 |---|---|
-| one bound, no seam in it (the ring cut at `x ≥ 1.2`, half rings) | the importer (`chart::outside_the_ring`, `step-import`) |
-| one bound with its seam in it (a ring cut at 1.7 and at 1.9) | `PinchCornerCrossed`, with `LaminaWedge` or `CycleOffFaceSide` |
-| an outer bound and a hole, no seam (spliced from two exports) | `CycleOffFaceSide` alone |
+| 12 cylinder | the closed form refuses the ellipse, and the lane's mean width is in band (3e-9 to 8.4e-9 m) |
+| 5 cone | the closed form does not read a hyperbola, and a cone has no lane |
+| 2 sphere | one loop with a cusp, one whose turn at a pole is in band |
 
-The importer asks a torus face's turn against its sense only where the face
-has one bound without a seam; the other two rest on the at-rest gate. The slab
-between two ovals was tried by its `same_sense` alone. A cylinder cut by an
-ellipse, the control, is refused by check 6.
+94 sphere faces whose seam region encodes no side, 468 whole spheres and 62
+spindle sheets are read as encoding none. The 94 are not sorted yet into
+lunes and caps.
 
-Not tried: the cut at `x ≥ 0.5`, whose spiric edge the exporter refuses
-(`spiric: export tolerance not met`); and a bound whose chart image the
-importer does not read, or that winds a period, which `outside_the_ring` lets
-pass by its doc.
-
-## Check 7's rule for a negative volume is pinned by no row found
+## Check 7's rule for a negative volume
 
 Check 7 refuses a volume that is definitely negative even where the rays read
-the body upright (`plus_v_errors`, `crates/topo/src/validate.rs`). It is there
-for a face wound against its sense whose side check 6 does not read, which is
-this row's case. With that refusal taken out, `topo`'s fast set is green (6657
-rows at `dc72b7e179a`). `topo`'s slow rows and `sweep` were not run so.
-
-Twelve bodies were tried for one that it alone refuses, each with its curved
-faces wound against their senses: three cuts of a torus, two of a ball, an
-oblique cut of a cylinder, and `sweep::test_support`'s dome, lentil, lantern,
-spool, bowl and domed cavity. Check 6 refuses all but the torus's, whose
-volume is positive.
+the body upright (`plus_v_errors`, `crates/topo/src/validate.rs`). Its rows
+are a lone torus face with its bit turned and a donut inside out
+(`crates/sweep/tests/a_torus_is_claimed_once.rs`): neither has a side to
+read, and a count of one says nothing of them.

@@ -58,6 +58,11 @@ geom_core::decisions! {
         SheetApexJunction,
         /// Which way a loop turns as it passes an apex.
         SheetApexTurn,
+        /// Which side of a whole count of tori a seam region's face's
+        /// area lies.
+        ClaimSide,
+        /// How many times a seam region's faces cover the torus.
+        RegionCover,
     }
 }
 

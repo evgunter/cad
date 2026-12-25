@@ -1030,6 +1030,17 @@ without one. From this:
 The reading of a pole within the band, and the arithmetic of the count,
 are with the code (`topo/src/props/curved.rs`, `chart_singularity.rs`).
 
+**No loop of a torus's face says its side.** A ring torus is closed both
+ways and has no singular point, so whatever its loops, the rest of the
+torus is as good a face as the one that they bound, and a sense bit turned
+round names it. Such a face is not refused for a side that is not read.
+What a body can have wrong is an overlap, so the rule is the sphere's: a
+region of faces joined across shared edges is claimed exactly once. Each
+face claims its own area, between nothing and the whole torus, and faces
+that lie beside each other claim no more than the whole of it between them.
+The count, and what a face too thin to have a side does to it, are with the
+code (`src/props/quad/rotational/torus_cover.rs`).
+
 ### A face's measure, read at the face `[geom-brep.face-anchored]`
 
 **A face's measure is read from the face alone** (DESIGN

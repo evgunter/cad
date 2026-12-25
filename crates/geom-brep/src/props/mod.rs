@@ -690,9 +690,9 @@ pub enum PropsError {
     ///
     /// Standing ([`Self::refusal`]): row 1(a), an invalid input: aborts.
     SenseInverted,
-    /// **A sphere seam region's faces overlap**: under their sense bits,
-    /// its members claim the region `times` times over (`times ≥ 2`,
-    /// [`sphere_region_cover`]). Tier 3's check 6 refuses the same region
+    /// **A sphere's or a torus's seam region's faces overlap**: under
+    /// their sense bits, its members claim the region `times` times over
+    /// (`times ≥ 2`, [`sphere_region_cover`], [`quad::torus_region_cover`]). Tier 3's check 6 refuses the same region
     /// (`ValidationError::SeamRegionOvercovered`).
     ///
     /// Standing ([`Self::refusal`]): row 1(a), an invalid input: aborts.
@@ -700,15 +700,16 @@ pub enum PropsError {
         /// How many times over the members claim the region.
         times: usize,
     },
-    /// **A sphere seam region's cover census is undecided**: in the band
-    /// of a half-sphere threshold, or below its floor of no cover
-    /// ([`SeamCover::Unresolved`]). Tier 3's check 6 refuses the same
+    /// **A sphere's or a torus's seam region's cover census is undecided**:
+    /// on a sphere in the band of a half-sphere threshold, or below its
+    /// floor of no cover; on a torus where faces or a gap too thin to have
+    /// a side would tell it ([`SeamCover::Unresolved`]). Tier 3's check 6 refuses the same
     /// (`ValidationError::SeamRegionCoverUnresolved`).
     ///
     /// Standing ([`Self::refusal`]): a payload that mixes classes: aborts until it is split.
     SeamRegionCoverUnresolved,
-    /// **Two faces of one sphere meet with their material on one side of
-    /// their seam**: their sense bits disagree across a shared edge, a
+    /// **Two faces of one sphere or torus meet with their material on one
+    /// side of their seam**: their sense bits disagree across a shared edge, a
     /// lamina there. It is the finding tier 3's check 4 names
     /// (`ValidationError::LaminaWedge`), read here off the seam region
     /// ([`SeamCover::MixedSense`]), since the measurement door runs no
@@ -1045,16 +1046,17 @@ impl PropsError {
             ),
             Self::SeamRegionOvercovered { times } => write!(
                 f,
-                "the faces of one sphere overlap: together they cover their region {times} \
-                 times{defect}"
+                "the faces of one sphere or torus overlap: together they cover their region \
+                 {times} times{defect}"
             ),
             Self::SeamRegionCoverUnresolved => f.write_str(
-                "whether the faces of one sphere overlap cannot be decided at this tolerance. \
+                "whether the faces of one sphere or torus overlap cannot be decided at this \
+                 tolerance. \
                  Recourse: measure at a finer tolerance",
             ),
             Self::SeamRegionSensesDisagree => write!(
                 f,
-                "two faces of one sphere meet with their material on the same side of the edge \
+                "two faces of one sphere or torus meet with their material on the same side of the edge \
                  between them, so the body is a sheet there{defect}"
             ),
             Self::SenseContradicted => write!(
