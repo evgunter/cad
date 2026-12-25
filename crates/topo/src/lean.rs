@@ -70,7 +70,7 @@ const RIM: usize = 16;
 /// How many balls of clearance a ruling is followed through each way. A cap:
 /// the farthest that any of them reached is kept, so more only raise the bound
 /// from below.
-// work-bound: cap — the farthest reached stands, and the bound can only be lower
+// work-bound: cap — the farthest reached stands, and a lower bound can only leave the selection in band, which refuses
 const BALLS: u32 = 8;
 
 /// **A face's run one way** (the module's "The run"), in metres, bounded

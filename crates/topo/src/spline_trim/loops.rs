@@ -36,7 +36,7 @@ use crate::validate::decide;
 /// How many pairs of pieces, or of runs of them, one pair of loops may
 /// have read. A cap: loops that spend it are not shown apart, which
 /// refuses ([`LoopsApart::decided`]).
-// work-bound: cap — the loops are not shown apart, which refuses
+// work-bound: cap — the loops are not shown apart: tier 3 refuses as `ValidationError::LoopsNotShownApart`, and the volume refuses
 const PAIR_VISITS: usize = 1 << 16;
 
 /// What a window's arms cost in those pairs, one reading over the chart's

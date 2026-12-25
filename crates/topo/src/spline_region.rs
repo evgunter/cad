@@ -74,11 +74,11 @@ geom_core::decisions! {
 /// bands across. Either stop, and [`CELL_VISITS`], leaves the reading
 /// unsettled with no word of which: its callers hold one `None` for a
 /// reading that stopped on no decision in band.
-// work-bound: cap — the cell stays open, and the placement is left unsettled
+// work-bound: construction — two faces on one carrier that are not shown apart are glued as if they met (`one_carrier::stand`); every other reader refuses
 const CELL_DEPTH: usize = 48;
 
 /// The kept cells one reading may visit ([`Caps`]).
-// work-bound: cap — the placement is left unsettled
+// work-bound: construction — as `CELL_DEPTH`: two faces not shown apart are glued; every other reader refuses
 const CELL_VISITS: usize = 1 << 13;
 
 /// The work one reading may do before it stands unsettled: bounds on
@@ -418,7 +418,7 @@ fn carrier_walk<T: Decide<Value = T>>(
 }
 
 /// The cells [`none_within`] may visit before it proves nothing.
-// work-bound: cap — nothing is proved, and the point or the ray is refused as its own reading states
+// work-bound: cap — nothing is proved: a point in a solid refuses as its own reading states, and a ray is left to another ray
 const BALL_VISITS: usize = 1 << 10;
 
 /// **Whether a spline face holds no point within `r` of `c`, nor within

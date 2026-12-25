@@ -722,7 +722,7 @@ fn span_witness<T: Decide + crate::props::AtRestPolicy>(
 /// How many times [`tangent_table`] halves its schedule's step before a
 /// span bound refuses: sixty-four spans to each of the nine-sample
 /// schedule's, the sag down by 4096.
-// work-bound: cap — the sag is left unsettled, and the tangency refuses as `TangentVerdict` states it
+// work-bound: cap — the sag is left unsettled: a boolean refuses as `BooleanError::TangencyUnsupported`, and the census as `ContactRefusal::NotCertifiable`
 pub const REFINE_HALVINGS: u32 = 6;
 
 /// Why a pass of the table did not settle.
