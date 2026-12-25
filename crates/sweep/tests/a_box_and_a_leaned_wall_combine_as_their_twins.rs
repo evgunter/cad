@@ -907,3 +907,34 @@ fn a_leaned_post_combines_at_the_enclosure_scalar() {
     }
     assert!(undecided.len() <= 32, "undecided: {undecided:#?}");
 }
+
+/// Review of PR 10976: a profile whose two arcs are of two circles and meet at
+/// a corner, against this file's own tools and its own oracle. Red: a cap's
+/// arc beside the neighbouring elliptic wall is `CarrierUnread`
+/// (`slit::conic_or_line_on`), and the operation refuses where the upright
+/// twin builds.
+#[test]
+fn review_a_leaned_lens_combines_as_its_twin() {
+    const LENS: Bulges = &[(0.8, 0.0, 0.4), (-0.8, 0.0, 0.6)];
+    const LUNE: Bulges = &[(1.0, 0.0, 1.0), (-1.0, 0.0, -0.4)];
+    let mut lost = Vec::new();
+    let mut built = 0;
+    for (name, section) in [("the lens", LENS), ("the lune", LUNE)] {
+        let [leaned, upright] = both::<f64>(&[section], LEAN);
+        let (x, y, _) = section[0];
+        for (what, planes) in tools(LEAN, (x, y)) {
+            let t = tool(&planes, LEAN);
+            let sheared = tool(&Shear::uprighting(LEAN).planes(&planes), LEAN);
+            for (op, op_name) in OPS.iter().enumerate() {
+                if combine(op, &upright, &sheared).is_err() {
+                    continue;
+                }
+                match combine(op, &leaned, &t) {
+                    Ok(_) => built += 1,
+                    Err(why) => lost.push(format!("{name}, {what}, {op_name}: {why:?}")),
+                }
+            }
+        }
+    }
+    assert!(lost.is_empty(), "{built} build and {} refuse: {lost:#?}", lost.len());
+}

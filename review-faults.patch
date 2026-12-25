@@ -1,0 +1,216 @@
+diff --git a/crates/geom-brep/src/elliptic_wall.rs b/crates/geom-brep/src/elliptic_wall.rs
+index ba01443b..89a1e3d9 100644
+--- a/crates/geom-brep/src/elliptic_wall.rs
++++ b/crates/geom-brep/src/elliptic_wall.rs
+@@ -105,7 +105,7 @@ pub fn bend_radius_about<T: Real>(frame: &Frame<T>, section: SectionAxes<T>, p:
+     let here = T::one() / crate::implicit_max_normal_curvature(&wall, p);
+     let (long, short) = (section.greatest(), section.least());
+     let k = long / short - short / long;
+-    (here / (T::one() + k * T::from_f64(core::f64::consts::FRAC_PI_4))).max(section.sharpest())
++    (here / (T::one() + k * T::from_f64(core::f64::consts::FRAC_PI_4))).max(section.sharpest()) * T::from_f64(if (std::env::var("RF").is_ok_and(|x| x == "lever")) { 1e4 } else { 1.0 })
+ }
+ 
+ /// **The wall's point about `length` round the section from its point `p`,
+@@ -211,6 +211,8 @@ pub(crate) fn nearest<T: Decide>(
+     } else {
+         signed(floor)
+     };
++    let dist = if (std::env::var("RF").is_ok_and(|x| x == "footsign")) { -dist } else { dist };
++    if std::env::var("AUDIT").is_ok() { audit(a, b, x, y, dist); }
+     (dist, foot, frame.u_ref() * n + frame.v_ref() * m)
+ }
+ 
+@@ -729,3 +731,17 @@ impl<T: Decide> RoundWall<T> {
+         .ok()
+     }
+ }
++
++fn audit<T: Decide>(a: T, b: T, x: T, y: T, d: T) {
++    let num = |t: T| -> f64 { format!("{t:?}").parse().unwrap_or(f64::NAN) };
++    let (a, b, x, y, d) = (num(a), num(b), num(x).abs(), num(y).abs(), num(d));
++    if !(a.is_finite() && x.is_finite() && d.is_finite()) { return; }
++    let (a, b, x, y) = if a >= b { (a, b, x, y) } else { (b, a, y, x) };
++    let (mut lo, mut hi) = (-b * b + b * y, -b * b + (a * x).hypot(b * y));
++    for _ in 0..200 { let t = 0.5 * (lo + hi); if (a * x / (t + a * a)).powi(2) + (b * y / (t + b * b)).powi(2) > 1.0 { lo = t } else { hi = t } }
++    let t = 0.5 * (lo + hi);
++    let (px, py) = (a * a * x / (t + a * a), b * b * y / (t + b * b));
++    let truth = (x - px).hypot(y - py);
++    let over = d.abs() - truth;
++    if over > 1e-9 * (1.0 + a) { eprintln!("AUDIT foot over by {over:e}: a={a} b={b} at ({x},{y}) dist {d} true {truth} caller {}", std::backtrace::Backtrace::force_capture().to_string().lines().filter(|l| l.contains("topo::") || l.contains("geom_brep::")).skip(2).take(6).map(|l| l.trim().chars().take(90).collect::<String>()).collect::<Vec<_>>().join(" < ")); }
++}
+diff --git a/crates/topo/src/boolean/carrier_pair/verdict.rs b/crates/topo/src/boolean/carrier_pair/verdict.rs
+index 428d8e9b..15fda282 100644
+--- a/crates/topo/src/boolean/carrier_pair/verdict.rs
++++ b/crates/topo/src/boolean/carrier_pair/verdict.rs
+@@ -421,7 +421,7 @@ pub(super) fn read<T: ScalarLanes>(
+     over: Over<'_, '_, T>,
+     band: Band,
+ ) -> Result<Result<PairVerdict<T>, CarrierEqError>, PairUnread> {
+-    if plane_and_elliptic((a, fa), (b, fb)) {
++    if !(std::env::var("RF").is_ok_and(|x| x == "verdict")) && plane_and_elliptic((a, fa), (b, fb)) {
+         return Ok(Ok(PairVerdict::TwoKinds));
+     }
+     let splines = spline_surfaces((a, fa), (b, fb));
+diff --git a/crates/topo/src/boolean/carrier_touch_rows.rs b/crates/topo/src/boolean/carrier_touch_rows.rs
+index 90a5389c..051fe73a 100644
+--- a/crates/topo/src/boolean/carrier_touch_rows.rs
++++ b/crates/topo/src/boolean/carrier_touch_rows.rs
+@@ -1614,3 +1614,31 @@ fn a_span_crossing_the_edge_reads_each_side_and_the_meeting_apart() {
+         assert_eq!(run.at(t), want, "at {t:e}, the stretch {s:?}");
+     }
+ }
++
++/// Review of PR 10976: `off_face` over a window that runs through an
++/// elliptic wall 20 : 1 across its middle. The line crosses the wall twice,
++/// at `y = ±1`, so no window over both crossings may read clear of it. The
++/// foot that four moves find from near the axis is the far end's, `a` away,
++/// and the walk takes that length for the distance.
++#[test]
++fn review_a_wide_window_through_a_slender_wall_is_not_clear_of_it() {
++    let wall = Surface::EllipticCylinder {
++        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
++        section: geom::SectionAxes::fixture(20.0, 1.0, Tol::witness()),
++    };
++    let line = |x: f64| {
++        Curve3::line(
++            Point3::new(x, -1.5, 0.5),
++            geom::stated_direction(Vec3::unit_y()),
++        )
++    };
++    for x in [0.0, 0.27, 2.0, 5.0, 12.0] {
++        let c = line(x);
++        let got = clusters(&wall, &c, rates(&c), reach(&wall).unwrap(), (0.0, 3.0), band());
++        eprintln!("x = {x}: {got:?}");
++        assert!(
++            !matches!(got.as_deref(), Some([])),
++            "x = {x}: a line through the wall twice localizes to no cluster"
++        );
++    }
++}
+diff --git a/crates/topo/src/boolean/join.rs b/crates/topo/src/boolean/join.rs
+index d680fc27..4a71d83c 100644
+--- a/crates/topo/src/boolean/join.rs
++++ b/crates/topo/src/boolean/join.rs
+@@ -1108,10 +1108,9 @@ fn one_site_segments<T: crate::props::AtRestPolicy>(
+             Some(_) => {
+                 if let Some((x, f)) = pierced {
+                     let body = if x == Operand::A { &red.a } else { &red.b };
+-                    if matches!(
++                    if (!(std::env::var("RF").is_ok_and(|x| x == "siteseg")) && keyed_surface(body, f).1.kind() == geom::SurfaceKind::EllipticCylinder) || matches!(
+                         keyed_surface(body, f).1.kind(),
+                         geom::SurfaceKind::Cylinder
+-                            | geom::SurfaceKind::EllipticCylinder
+                             | geom::SurfaceKind::Cone
+                             | geom::SurfaceKind::Torus
+                     ) {
+diff --git a/crates/topo/src/boolean/reduce.rs b/crates/topo/src/boolean/reduce.rs
+index 0f795989..a9cc3af7 100644
+--- a/crates/topo/src/boolean/reduce.rs
++++ b/crates/topo/src/boolean/reduce.rs
+@@ -703,7 +703,7 @@ pub(super) fn boolean_arm_exists(kind: geom::SurfaceKind, other: geom::SurfaceKi
+     use geom::SurfaceKind as K;
+     match kind {
+         K::Plane | K::Cylinder | K::Sphere | K::Torus | K::Cone | K::Nurbs => true,
+-        K::EllipticCylinder => other == K::Plane,
++        K::EllipticCylinder => other == K::Plane || (std::env::var("RF").is_ok_and(|x| x == "roster")),
+         K::Spheroid | K::Spindle | K::Approx => false,
+     }
+ }
+@@ -4235,7 +4235,9 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
+     // stretch, and an end on the carrier is in that stretch and stands for
+     // it. No other pair has this.
+     let line_touch_inside = |y: &Body<T>, on| {
+-        if matches!(
++        let skip = (std::env::var("RF").is_ok_and(|x| x == "touchin")) && surface.kind() == geom::SurfaceKind::EllipticCylinder;
++        if surface.kind() == geom::SurfaceKind::EllipticCylinder { REACHED_TOUCH.fetch_add(1, std::sync::atomic::Ordering::Relaxed); if skip { eprintln!("REACHED touchin"); } }
++        if !skip && matches!(
+             surface,
+             geom::Surface::Cylinder { .. }
+                 | geom::Surface::EllipticCylinder { .. }
+@@ -12942,3 +12944,5 @@ mod crossing_review_a;
+ #[cfg(test)]
+ #[path = "piece_held_rows.rs"]
+ mod piece_held_rows;
++
++static REACHED_TOUCH: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+diff --git a/crates/topo/src/boolean/sectors.rs b/crates/topo/src/boolean/sectors.rs
+index 44bd6f0a..5cc0495a 100644
+--- a/crates/topo/src/boolean/sectors.rs
++++ b/crates/topo/src/boolean/sectors.rs
+@@ -1588,7 +1588,11 @@ pub(super) fn tangent_relative_side<T: Decide>(
+         (at_near, at_far) if at_near == at_far => Ok(SideRead::Side(at_near)),
+         // The run is known between its ends alone, and the sagitta shows at
+         // the one and not at the other.
+-        (SideCode::On, _) | (_, SideCode::On) => Err(BooleanError::TangencyUnsupported),
++        (SideCode::On, _) | (_, SideCode::On) => {
++            if std::env::var("AUDIT").is_ok() || std::env::var("RF").is_ok() { eprintln!("STRADDLE {:?} {:?}", sector_surface.kind(), other_surface.kind()); }
++            if std::env::var("RF").is_ok_and(|x| x == "oldtangent") { return Err(BooleanError::ClassificationInvariant { what: "a tangent sector bound's side reads apart at the two ends of the faces' run" }); }
++            Err(BooleanError::TangencyUnsupported)
++        }
+         _ => Err(BooleanError::ClassificationInvariant {
+             what: "a tangent sector bound's side reads apart at the two ends of the faces' run",
+         }),
+@@ -4106,9 +4110,11 @@ pub(super) fn departure_code<T: geom_brep::ScalarLanes>(
+         geom_brep::curve_pair::SpanEnd::Start => edge.params.0,
+         geom_brep::curve_pair::SpanEnd::Stop => edge.params.1,
+     });
++    if (std::env::var("RF").is_ok_and(|x| x == "depcode")) && surface.kind() == geom::SurfaceKind::EllipticCylinder { eprintln!("REACHED depcode"); return Ok(None); }
+     let Some((_, _, along)) = foot(surface, at) else {
+         return Ok(None);
+     };
++    let along = if std::env::var("RF").is_ok_and(|x| x == "depflip") && surface.kind() == geom::SurfaceKind::EllipticCylinder { -along } else { along };
+     let sense = decide(
+         SectorPairRead::DepartureSense,
+         Margin::of(
+diff --git a/crates/topo/src/boolean/slit.rs b/crates/topo/src/boolean/slit.rs
+index 2337bfdd..bb785767 100644
+--- a/crates/topo/src/boolean/slit.rs
++++ b/crates/topo/src/boolean/slit.rs
+@@ -3129,7 +3129,7 @@ fn bend_across<T: Decide>(
+             let out = geom_brep::implicit_gradient(surface, p);
+             let around = out.cross(t).normalize();
+             let bend = geom_brep::implicit_hessian_form(surface, p, around);
+-            return Some(out * (-bend / out.dot(out)));
++            return Some(out * ((if (std::env::var("RF").is_ok_and(|x| x == "bendsign")) { bend } else { -bend }) / out.dot(out)));
+         }
+         _ => return None,
+     };
+diff --git a/crates/topo/src/chord_join.rs b/crates/topo/src/chord_join.rs
+index 8b48c905..51d92b3d 100644
+--- a/crates/topo/src/chord_join.rs
++++ b/crates/topo/src/chord_join.rs
+@@ -4369,7 +4369,7 @@ impl<'a, T: Decide> RingWall<'a, T> {
+     /// `None` for a surface the lane reads no path on ([`Carrier::of`]).
+     fn of(surface: &'a geom::Surface<T>) -> Option<Self> {
+         let shrunk = match surface {
+-            geom::Surface::EllipticCylinder { .. } => geom_brep::RoundWall::shrunk(surface),
++            geom::Surface::EllipticCylinder { .. } => if (std::env::var("RF").is_ok_and(|x| x == "ringlong")) { geom_brep::RoundWall::of(surface) } else { geom_brep::RoundWall::shrunk(surface) },
+             _ => None,
+         };
+         let surface = shrunk.map_or(Cow::Borrowed(surface), |wall| Cow::Owned(wall.cylinder()));
+diff --git a/crates/topo/src/face_normal.rs b/crates/topo/src/face_normal.rs
+index 7de20838..99ebcd1b 100644
+--- a/crates/topo/src/face_normal.rs
++++ b/crates/topo/src/face_normal.rs
+@@ -699,7 +699,7 @@ pub(crate) fn face_outward_normal_at_foot<T: Decide>(
+             let unread = FootNormalError::Unread;
+             let (dist, foot, _) =
+                 geom_brep::curve_face::carrier_distance::foot(surface, p).ok_or(unread)?;
+-            let short = Margin::of(section.sharpest() + dist);
++            let short = Margin::of(section.sharpest() + if (std::env::var("RF").is_ok_and(|x| x == "noreach")) { dist.abs() + section.greatest() } else { dist });
+             return match decide(FaceNormalRead::OffLocus, short, band) {
+                 Ok(Sign::Positive) => Ok(Some(surface_outward_normal(surface, foot, f.sense()))),
+                 _ => Err(FootNormalError::NoFoot { band }),
+diff --git a/crates/topo/src/link.rs b/crates/topo/src/link.rs
+index fb195c23..d1477183 100644
+--- a/crates/topo/src/link.rs
++++ b/crates/topo/src/link.rs
+@@ -3881,7 +3881,7 @@ impl<T: Decide> FaceSector<T> {
+         let bend = -radial;
+         let q = match face.surface {
+             geom::Surface::EllipticCylinder { frame, section } => {
+-                geom_brep::round_section(&frame, section, p, (around, lever))
++                geom_brep::round_section(&frame, section, p, (if (std::env::var("RF").is_ok_and(|x| x == "chordback")) { -around } else { around }, lever))
+             }
+             // The parallel circle's point at chord `lever` from `p`: it rises
+             // `lever²/2ρ` toward the axis, read off `p` rather than the axis.
