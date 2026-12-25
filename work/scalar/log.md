@@ -3714,3 +3714,14 @@ build and takes ten seconds.
   `MateFault::Backwards` names both refusals, which hid it.
 - **For a brief:** a fixture's length that goes with ε has two ends. At 1e-6 a
   unit of 5e8 ε is 500 m, and the third unit is past the session box.
+
+### 2026-12-25 11:18Z: an edge's end past its stored view refuses (SCALAR orchestrator)
+
+- **Asked of PR 11080's lane, and measured**: an end that slides past the
+  interval of a stored view is refused (`ReanchorPastCarrierEnd`), and never read
+  off the view's last polynomial. So it is no wrong answer. The pose is a rod
+  joined to a thicker one, cut flat, with the flat moved outward: 1 cm to 30 cm
+  all refuse, and the loop has curve there. An inward move is accepted and stores
+  the clamped net, so the edge has lost its loop.
+- **SHELL's row goes to P1**, from P2: an ordinary edit that no size of move
+  passes.
