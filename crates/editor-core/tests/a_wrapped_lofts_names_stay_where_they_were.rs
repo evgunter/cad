@@ -85,6 +85,32 @@ fn turned(r: f64, angle: f64) -> LoopProgram<Formula> {
     LoopProgram::polygon([at(0.0), at(1.0), at(2.0), at(3.0)]).unwrap()
 }
 
+/// A square of side 8 turned by `angle`, its corners rounded by 2.
+fn turned_rounded(angle: f64) -> LoopProgram<Formula> {
+    use editor_core::{ProgramStep as S, ProgramTarget as T};
+    let at = |x: f64, y: f64| {
+        let (s, c) = angle.sin_cos();
+        [len(c * x - s * y), len(s * x + c * y)]
+    };
+    let mut steps = vec![S::At(at(-2.0, -4.0)), S::LineTo(T::Point(at(2.0, -4.0)))];
+    for (k, to) in [(4.0, -2.0), (2.0, 4.0), (-4.0, 2.0)]
+        .into_iter()
+        .enumerate()
+    {
+        if k > 0 {
+            steps.extend([S::Tangent, S::Line(len(4.0))]);
+        }
+        steps.extend([S::Tangent, S::TangentArcTo(T::Point(at(to.0, to.1)))]);
+    }
+    steps.extend([
+        S::Tangent,
+        S::Line(len(4.0)),
+        S::Tangent,
+        S::TangentArcTo(T::StartArriving),
+    ]);
+    LoopProgram::Chain(steps)
+}
+
 /// The range of angles about the axis that each edge and face of `loft`
 /// spans at height `z`, for one that reaches there along more than a
 /// point.
@@ -128,9 +154,11 @@ fn shared([a, b]: [f64; 2], [c, d]: [f64; 2]) -> f64 {
 
 /// **An edit that turns one section's side past another's gives no name
 /// that was there to a wall that stands elsewhere.** Two turned squares
-/// over a cylinder: the first is turned from 11° behind the second to 11°
-/// past it. The cylinder does not move, so a name that is in both bodies
-/// has to say one place on it.
+/// under a circle: the first is turned from 11° behind the second to 11°
+/// past it. The second and the circle do not move, so a name on the
+/// circle that is in both bodies has to say one place on it. The corners
+/// are rounded, so that no slab gives two struts one edge and a slab above
+/// parts them.
 #[test]
 fn a_name_is_not_given_to_another_part_when_directions_pass() {
     names_stay_put("past", 0.7);
@@ -144,15 +172,14 @@ fn a_name_is_not_given_to_another_part_when_directions_meet() {
 }
 
 fn names_stay_put(what: &str, angle: f64) {
-    let circle = |r: f64| LoopProgram::circle_split(0.0, 0.0, r, 3, 0.05).unwrap();
-    let (doc, a) = profile(empty("wrap-pass"), vec![turned(9.0, 0.3)]);
-    let (doc, b) = profile(doc, vec![turned(8.0, 0.5)]);
-    let (doc, c) = profile(doc, vec![circle(3.0)]);
-    let (doc, d) = profile(doc, vec![circle(3.0)]);
-    let (doc, loft) = stacked(doc, &[c, d, a, b], 1);
-    let before = spans(&doc, loft, 0.0);
+    let round = LoopProgram::circle_split(0.0, 0.0, 3.0, 3, 0.05).unwrap();
+    let (doc, a) = profile(empty("wrap-pass"), vec![turned_rounded(0.3)]);
+    let (doc, b) = profile(doc, vec![turned_rounded(0.5)]);
+    let (doc, c) = profile(doc, vec![round]);
+    let (doc, loft) = stacked(doc, &[a, b, c], 1);
+    let before = spans(&doc, loft, 10.0);
+    let after = spans(&redrawn(&doc, a, vec![turned_rounded(angle)]), loft, 10.0);
     let mut moved = Vec::new();
-    let after = spans(&redrawn(&doc, a, vec![turned(9.0, angle)]), loft, 0.0);
     for (name, was) in &before {
         if let Some(is) = after.get(name)
             && shared(*was, *is) < 1e-6
