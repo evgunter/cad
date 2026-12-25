@@ -239,10 +239,12 @@ fn reading(finding: &ValidationError) -> Reading {
                 // A face with no surface yet: a body mid-construction,
                 // which tier 3 has refused before any record is read.
                 | Region::PendingFace { .. }
-                // The region door's limits on a shape or a size. No
-                // recorded pair reaches one in any suite, so none is
-                // classed as a missing lane: each refuses until a body
-                // a door builds shows it holding a true record.
+                // The region door's limits on a shape or a size: none is
+                // classed as a missing lane, so each refuses. A true
+                // record reaches two of them, `LoopWinds` (a pad on a
+                // wall with no seam) and `SeamBranch` (a ring in its
+                // cavity), in `sweep`'s
+                // `a_loop_round_its_wall_bounds_no_chart_region`.
                 | Region::ChartDivergence { .. }
                 | Region::NonPlanarTrim { .. }
                 | Region::TrimOffFace { .. }

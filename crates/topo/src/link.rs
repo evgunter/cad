@@ -1040,6 +1040,11 @@ pub enum TouchUnread {
 pub enum CurvedUnread {
     /// A curved face or edge the planar reading does not reach, as
     /// [`TouchUnread::Curved`] lists it, where no cause below is named.
+    ///
+    /// The cross-solid backstop's finding of this cause is what kept a body
+    /// from passing where the chart region read two walls in contact as
+    /// apart (`work/scalar/a-pair-on-a-wall-with-no-seam-is-read-apart-by-the-polygon-of-an-open-loop.md`):
+    /// building the reading takes that net away.
     #[default]
     Unreadable,
     /// A corner face has no tangent plane at the vertex: a cone's apex, or

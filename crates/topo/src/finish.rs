@@ -3375,6 +3375,7 @@ pub(crate) mod standing_tests {
             "CarrierTilt",
             "a declaration whose carriers are decided apart",
         ),
+        ("ShortLoop", "a loop collapsed in its structure"),
     ];
 
     /// **Payloads that mix classes, not split yet**: they abort until a
@@ -3384,10 +3385,6 @@ pub(crate) mod standing_tests {
         (
             "CensusUndecidable",
             "may-overlap carries its cause in its words alone",
-        ),
-        (
-            "ShortLoop",
-            "a collapsed loop beside a periodic wrap not built",
         ),
         (
             "MergeUndecidedAtRest/Pcurve",
