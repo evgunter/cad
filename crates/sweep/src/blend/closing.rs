@@ -309,9 +309,9 @@ impl<T: Decide + Bounds> Sides<T> {
                 let [SeamRim::Line { dir, .. }, SeamRim::Line { out, .. }] = rims else {
                     return None;
                 };
-                // Two sides that run alike never cross.
-                let slope = dir.dot(out);
-                if certified_lo(slope) <= 0.0 && certified_hi(slope) >= 0.0 {
+                // Two sides that run alike never cross, and two that all but do
+                // cross past the end of either.
+                if certified_lo(dir.dot(out).abs()) <= self.band.zero() {
                     return None;
                 }
                 vec![crossing_point(rims, w, self.normal, vertex)]
