@@ -23,3 +23,12 @@ readouts' rulings and the close.
 ## Later escapes, single reviews
 
 Rule 10's lines for single-reviewed units.
+
+- **2026-12-25, PR 10933** (SCALAR, M). It left two readers of what it
+  changed behind, and both were red on main within the day: a slow row
+  that counts the margins one decision keeps
+  (`a_dropped_first_reading_leaves_no_decision_at_sym`, mended by PR
+  11004), and `tools/k-lint`'s roster, which looked for a wrapper that it
+  took out (mended by PR 11015). The review raised neither. It had listed
+  the slow rows as not run, and did not name the tools outside the
+  workspace.
