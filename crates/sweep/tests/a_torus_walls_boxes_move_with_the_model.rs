@@ -13,7 +13,7 @@ use geom_core::test_support::fixture;
 use geom_core::{Band, Dual64, Point3, Tol, Vec3};
 use sweep::test_support::tube_frame;
 use sweep::{TubeWindow, tube_along_arc};
-use topo::{AtRestPolicy, Body, LeafBody as _};
+use topo::{AtRestPolicy, Body, FinishedBody as _};
 
 /// An elbow at the model's parameter `s`: both ends of its arc, both its
 /// radii move with it.

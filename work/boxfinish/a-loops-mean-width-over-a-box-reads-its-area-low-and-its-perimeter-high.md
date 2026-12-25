@@ -4,7 +4,7 @@ kind: issue
 title: Over a box a planar loop's winding divides its area's low end by its perimeter's high end, so a slab's walls decide only from (1 + depth_hi)·10ε
 status: closed
 opened: 2026-12-22
-closed: 2026-12-25
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -30,7 +30,7 @@ ceiling at `(1 + d_hi)·10ε`; it goes back to `10ε` when this closes.
 **A fix, not designed:** read the quotient monotonically in the box's variables, or decide `2A − 10ε·P`,
 which reads each quantity once.
 
-**2026-12-25, closed.** PR 10435 reads which way a planar loop turns off its
+**2026-12-24, closed.** PR 10435 reads which way a planar loop turns off its
 area against `ε·P`, and then off a point that it winds round
 (`crates/topo/src/loop_winding/turn.rs`), and no longer divides the two. On the
 switch's deletion, with that PR in it, the one-leaf width on the unit slab
