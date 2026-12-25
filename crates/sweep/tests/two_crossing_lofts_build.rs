@@ -139,7 +139,7 @@ fn every_op_builds(
         );
         // A resolution is a mean displacement of the boundary, so it
         // bounds the volume's half-width by itself times the area.
-        let asked = topo::test_support::pinned_len(t) * measured.area;
+        let asked = topo::test_support::pinned_len(t) * measured.surface_area;
         let least = t.eps() <= test_utils::least_eps();
         assert!(
             stop == topo::Stop::Met || (least && stop == topo::Stop::Wall),
