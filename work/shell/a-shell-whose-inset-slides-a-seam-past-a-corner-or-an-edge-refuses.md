@@ -2,10 +2,11 @@
 id: a-shell-whose-inset-slides-a-seam-past-a-corner-or-an-edge-refuses
 kind: issue
 title: a tee or a cross-drilled rod does not shell where the inset slides a pipe's seam past another seam, off the loop, or into a hole
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
 cost: H
+branch: shell/seam-slides
 ---
 
 Found by `shell/marched-moved-edge`; the last two by its review.
