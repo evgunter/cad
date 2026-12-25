@@ -2,9 +2,11 @@
 id: a-right-body-stays-faded-in-a-drag-of-another
 kind: issue
 title: A body that is right again stays faded while another is dragged
-status: open
+status: closed
 opened: 2026-12-25
 priority: P3
+closed: 2026-12-25
+pr: 11194
 ---
 
 
