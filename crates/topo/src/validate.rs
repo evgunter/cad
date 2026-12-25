@@ -1739,8 +1739,8 @@ pub enum ValidationError {
     /// material side its own boundary encodes, or, for a sphere face
     /// whose own boundary encodes none, its seam region's — the
     /// [`Self::LoopRoleInverted`] sibling for the curved kinds (cylinder,
-    /// cone, sphere, torus, and a spline chart: `Nurbs`, or `Approx`
-    /// through its fit). The face's two orientation
+    /// cone, sphere, spindle sheet, and a spline chart: `Nurbs`, or `Approx`
+    /// through its fit; a ring torus's loops encode no side). The face's two orientation
     /// encodings are the S10 `sense` bit and the stored loop traversal
     /// (interior-left), read per kind off the quantity its flux
     /// integrates (`geom_brep::props::boundary_material_sign_holding`:
@@ -1750,10 +1750,10 @@ pub enum ValidationError {
     /// the loops' winding round a point clear of every edge,
     /// `crate::spline_trim::chart_side`); a face where the two disagree
     /// is INSIDE-OUT at that face. Tier 3 refuses it here,
-    /// per face: on every kind but the sphere the flux is
+    /// per face: on each of these but the sphere the flux is
     /// traversal-derived, so a lone `sense` flip there is BIT-IDENTICAL
     /// in volume (executed truth table, M6-6 substrate — washer walls,
-    /// cone laterals, torus bands all certified green before this arm),
+    /// cone laterals certified green before this arm),
     /// and on a sphere face bounded by circles the closed form's flux
     /// refuses the same face (`PropsError::SenseContradicted`). A
     /// cylinder or sphere face trimmed by a curve no closed form parses
@@ -1810,8 +1810,7 @@ pub enum ValidationError {
     ///   where its bit is flipped it describes the complement, which
     ///   holds a pole that is no vertex of it or bounds another valid
     ///   body (check 7 reads an inside-out one);
-    /// * a torus face no closed form parses: its loops encode no side, since
-    ///   the rest of the torus is as good a face. What its bit can get wrong
+    /// * a face of a ring torus: its loops encode no side, since the rest of the torus is as good a face. What its bit can get wrong
     ///   is that it overlaps its neighbours, which the cover census refuses
     ///   ([`Self::SeamRegionOvercovered`]). Two regions of one torus that
     ///   share no edge are not counted together
@@ -1879,8 +1878,9 @@ pub enum ValidationError {
     /// no region whose loops read reaches, by the slack
     /// `geom_brep::props::sphere_region_cover` states. On a torus the faces
     /// or the gap that would tell the side are too thin to have one
-    /// (`geom_brep::props::quad::torus_region_cover`). Nothing else reads whether the
-    /// region's faces overlap, so it refuses rather than pass a cover it
+    /// (`geom_brep::props::quad::torus_region_cover`): a sound body whose region
+    /// is one large face beside one sliver is refused so. Nothing else reads
+    /// whether the region's faces overlap, so it refuses rather than pass a cover it
     /// cannot certify (escalate, never guess).
     SeamRegionCoverUnresolved {
         /// The member the region was first read from.
@@ -9990,8 +9990,8 @@ pub(crate) fn tier3_local_checks_marked<
     // encodings must agree — but the boundary's encoding is read the
     // way the flux lanes read it:
     // `geom_brep::props::boundary_material_sign_holding` reads every
-    // loop, per kind: the chart Green form's sign on a cylinder or
-    // torus (`geom_brep::FaceRead::AreaSide`), the axial vector area's on a
+    // loop, per kind: the chart Green form's sign on a cylinder or a
+    // spindle sheet (`geom_brep::FaceRead::AreaSide`), the axial vector area's on a
     // cone (`geom_brep::ConeFaceRead::AreaSide`), and on a sphere the side of its
     // loops with positive area with holes (`geom_brep::SphereFaceRead::FaceArea`) or,
     // without, the side of the loop holding the face's own singular
@@ -10001,9 +10001,9 @@ pub(crate) fn tier3_local_checks_marked<
     // ±1s, genuinely combinatorial.
     //
     // Fires BEFORE check 7, which cannot see this defect on the
-    // traversal-derived kinds: a lone sense flip on a cylinder, cone
-    // or torus face leaves the volume BIT-IDENTICAL (M6-6 substrate
-    // truth table), and a whole-body-inverted washer/cone/donut even
+    // traversal-derived kinds: a lone sense flip on a cylinder or cone
+    // face leaves the volume BIT-IDENTICAL (M6-6 substrate
+    // truth table), and a whole-body-inverted washer or cone even
     // keeps its POSITIVE volume (this arm refuses their walls; the
     // planar arm above, their arc-bounded caps).
     //

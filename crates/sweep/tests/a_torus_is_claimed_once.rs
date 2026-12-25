@@ -6,13 +6,21 @@
 //! refused by that count, at tier 3 and at the measurement's door alike.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom::Surface;
+use std::f64::consts::PI;
+
+use geom::{Curve3, Frame, RingTorus, Surface};
 use geom_brep::props::PropsError;
-use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
+use geom_brep::{EdgeCurveSpec, FaceSense};
+use geom_core::{Affine3, Point2, Point3, Size, Tol, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::test_support::{finished, revolved_about_y, rigid_places};
 use sweep::{ExtrudeSide, Extrusion, Revolution, extrude};
+use topo::construction::{Construct, FaceSurface, MefSite, MevSite};
 use topo::{Body, FaceKey, ValidationError};
+
+/// The donut's radii.
+const MAJOR: f64 = 1.5;
+const MINOR: f64 = 0.5;
 
 /// The donut `R = 1.5`, `r = 0.5` about `y`.
 fn donut(tol: Tol) -> Body<f64> {
@@ -183,6 +191,125 @@ fn a_lone_torus_face_turned_is_the_rest_of_the_donut() {
     let bit = small
         .flipped_face_sense_for_tests(torus_faces(&small)[0], tol)
         .unwrap();
+    let found = topo::validate_geometric(&bit, tol).unwrap_err();
+    assert!(
+        matches!(found.as_slice(), [ValidationError::NegativeVolume { .. }]),
+        "{found:?}"
+    );
+}
+
+/// The donut with a notch in its top, made by hand, and its torus face: one
+/// face whose one loop is the notch's rim, four arcs. The notch lies between
+/// the azimuths `u` and above the tube angles `v0` and `π − v0`.
+fn notched(u: (f64, f64), v0: f64, tol: Tol) -> (Body<f64>, FaceKey) {
+    let v1 = PI - v0;
+    let torus = Surface::Torus {
+        frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        ring: RingTorus::fixture(MAJOR, MINOR, tol),
+    };
+    let at = |u: f64, v: f64| torus.eval(u, v);
+    let radial = |u: f64| Vec3::new(u.cos(), u.sin(), 0.0);
+    let arc = |centre, axis: Vec3<f64>, radius, from, (a, b): (f64, f64)| {
+        let s = (b - a).signum();
+        let circle = Curve3::circle(centre, axis * s, Size::fixture(radius), from);
+        EdgeCurveSpec::arc_of_circle(circle, s * a, s * b).unwrap()
+    };
+    let parallel = |v: f64, span| {
+        let centre = Point3::new(0.0, 0.0, MINOR * v.sin());
+        let radius = MAJOR + MINOR * v.cos();
+        arc(centre, Vec3::unit_z(), radius, Vec3::unit_x(), span)
+    };
+    let meridian = |u: f64, span| {
+        let r = radial(u);
+        arc(
+            Point3::origin() + r * MAJOR,
+            r.cross(Vec3::unit_z()),
+            MINOR,
+            r,
+            span,
+        )
+    };
+    // The rim, which parts the torus into the notch's patch and the rest.
+    let mut b = Body::<f64>::new();
+    let seed = b.mvfs(at(u.0, v0), FaceSense::ALONG).unwrap();
+    let whole = FaceSurface::New {
+        surface: torus.clone(),
+        sense: FaceSense::ALONG,
+    };
+    b.set_face_surface(seed.face, whole).unwrap();
+    let lone = MevSite::Lone {
+        r#loop: seed.r#loop,
+    };
+    let e1 = b.mev(lone, at(u.1, v0), parallel(v0, u), tol).unwrap();
+    let fan = |he| MevSite::Fan { he1: he, he2: he };
+    let e2 = b
+        .mev(fan(e1.he_minus), at(u.1, v1), meridian(u.1, (v0, v1)), tol)
+        .unwrap();
+    let e3 = b
+        .mev(fan(e2.he_minus), at(u.0, v1), parallel(v1, (u.1, u.0)), tol)
+        .unwrap();
+    let chord = |b: &mut Body<f64>, he1, he2, curve| {
+        b.mef(
+            MefSite::Chords { he1, he2 },
+            curve,
+            FaceSurface::Inherit,
+            tol,
+        )
+        .unwrap()
+    };
+    let e4 = chord(&mut b, e3.he_minus, e1.he_plus, meridian(u.0, (v1, v0)));
+    // The patch, parted into the notch's three planes.
+    let line = |u| EdgeCurveSpec::line_between(at(u, v0), at(u, v1));
+    let near = EdgeCurveSpec::line_between(at(u.0, v1), at(u.0, v0));
+    let near = chord(&mut b, e4.he_plus, e1.he_plus, near).face;
+    let far = chord(&mut b, e2.he_plus, e3.he_plus, line(u.1)).face;
+    let along = |u: f64| Vec3::unit_z().cross(radial(u));
+    for (face, origin, normal, x) in [
+        (near, at(u.0, v0), along(u.0), radial(u.0)),
+        (far, at(u.1, v0), -along(u.1), radial(u.1)),
+        (seed.face, at(u.0, v0), Vec3::unit_z(), Vec3::unit_x()),
+    ] {
+        let surface = Surface::Plane {
+            frame: Frame::new(origin, normal, x),
+        };
+        let plane = FaceSurface::New {
+            surface,
+            sense: FaceSense::ALONG,
+        };
+        b.set_face_surface_unvouched_for_tests(face, plane).unwrap();
+    }
+    let edges: Vec<_> = b.edges().map(|(e, _)| e).collect();
+    for e in edges {
+        b.describe_at_rest(e, tol).unwrap();
+    }
+    topo::mint_pcurves(&mut b, tol).unwrap();
+    (b, e4.face)
+}
+
+/// **A torus face that is the rest round a loop of arcs is sound**, and
+/// measures as the rest: the donut less its notch, a segment of the tube
+/// carried round the axis. Red where the loop is read as the side of its
+/// disc.
+#[test]
+fn a_notched_donuts_torus_face_is_the_rest_round_its_rim() {
+    let tol = Tol::witness();
+    let (u, v0) = ((0.4, 1.3), 0.9);
+    let (body, face) = notched(u, v0, tol);
+    assert_eq!(torus_faces(&body), [face]);
+    assert_eq!(topo::validate_geometric(&body, tol), Ok(()));
+    let segment = MINOR.powi(2) * (PI - 2.0 * v0 - (2.0 * v0).sin()) / 2.0;
+    let whole = 2.0 * PI.powi(2) * MAJOR * MINOR.powi(2);
+    let want = whole - segment * MAJOR * (u.1 - u.0);
+    let got = volume("the notched donut", &body, tol);
+    assert!((got - want).abs() < 1e-9, "{got} is {want}");
+    // With the material on the other side of every face, it is the plug that
+    // fills the notch: no census can refuse a region of one face, and there
+    // is nothing to refuse.
+    let plug = segment * MAJOR * (u.1 - u.0);
+    let got = volume("the plug", &turned(&body, tol), tol);
+    assert!((got - plug).abs() < 1e-9, "{got} is {plug}");
+    // Its bit alone puts the material outside.
+    let bit = body.flipped_face_sense_for_tests(face, tol).unwrap();
     let found = topo::validate_geometric(&bit, tol).unwrap_err();
     assert!(
         matches!(found.as_slice(), [ValidationError::NegativeVolume { .. }]),

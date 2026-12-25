@@ -100,7 +100,15 @@ pub fn torus_cover_by_count(senses: &[bool], bounded: bool) -> Option<SeamCover>
 /// uncovered. Fewer than two that read say nothing.
 ///
 /// [`SeamCover::Unresolved`] is therefore a region whose thin faces, or
-/// whose thin gap, are what would tell its side.
+/// whose thin gap, are what would tell its side. **A sound body is refused
+/// for it**: one large face beside one sliver claims a torus and next to
+/// nothing under either bit, and no area tells the two apart.
+///
+/// **Loops that wind both channels** are read by the same form, and no body
+/// has one today: the plane that touches a donut in two places, whose
+/// section is two such circles, is refused by the Booleans
+/// (`GermSectionUnbuilt`, for a section whose carry is not minted at a
+/// tangency). Whoever builds that section owes a row here.
 ///
 /// # Errors
 ///

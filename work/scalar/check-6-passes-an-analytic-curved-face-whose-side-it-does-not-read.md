@@ -85,15 +85,19 @@ Twelve bodies with their curved faces wound against their senses were tried
 for one that the rule alone refuses, and none was. A cylinder or a cone face
 whose side is not read is what is left to try.
 
-## A sound torus face is refused too (2026-12-25)
+## A sound torus face was refused too
 
 PR 11058's reviewer built a donut with a notch by hand: its torus face is the
-rest of the torus round the notch's four-sided rim. Check 6 refuses it as
-`CurvedSenseInverted`, taking the loop as the side of its disc. The same in 120
-of 120 random four-sided holes and 60 of 60 L-shaped ones. The spiric loops of
-the section above have no closed form, so those faces pass unread; a loop of
-arcs has one, and it reads a side that the loop does not state.
+rest of the torus round the notch's four-sided rim. Check 6 refused it as
+`CurvedSenseInverted`, in 120 of 120 random four-sided holes and 60 of 60
+L-shaped ones, because a loop of arcs has a closed form and that took the loop
+as the side of its disc. The volume's closed form took it so as well.
 
-So the census's PR also takes the torus's non-winding loops off that reading.
+No torus face's loops are asked for a side now
+(`geom_brep::props::boundary_material_sign_loops`), and the closed form reads
+the face by its bit, as the lane does (`torus_face`). The notched donut is a
+row of `a_torus_is_claimed_once.rs`. The mesher still refuses such a face
+(`the-mesher-refuses-a-torus-face-that-is-the-rest-round-a-loop`).
+
 `the-region-door-reads-the-rest-of-a-torus-as-its-hole` goes first, since such a
 face then reaches that door.
