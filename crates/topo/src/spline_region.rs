@@ -476,3 +476,7 @@ pub(crate) fn none_within<T: Decide<Value = T>>(
 #[cfg(test)]
 #[path = "spline_region_rows.rs"]
 pub(crate) mod rows;
+
+#[cfg(test)]
+#[path = "spline_region_member_rows.rs"]
+mod member_rows;

@@ -269,6 +269,17 @@ impl<T: Decide<Value = T>> Patch<T> {
     /// since its centre already stands for every point of it. NaN where a
     /// point has no value, which leaves the cell a leaf.
     pub(crate) fn extent(&self) -> f64 {
+        if std::env::var_os("DR_ENDS").is_some() {
+            let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+            for p in self.points() {
+                for (k, x) in [p.x, p.y, p.z].into_iter().enumerate() {
+                    let Some(e) = x.structure_ends() else { return f64::NAN };
+                    lo[k] = lo[k].min(e.lo());
+                    hi[k] = hi[k].max(e.hi());
+                }
+            }
+            return (0..3).map(|k| (hi[k] - lo[k]).powi(2)).sum::<f64>().sqrt();
+        }
         let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
         for p in self.points() {
             for (k, x) in [p.x, p.y, p.z].into_iter().enumerate() {
