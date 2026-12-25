@@ -2420,7 +2420,6 @@ test_utils::f6_variants! {
         SharedRim,
         ChordOffRim,
         MemberEdgeTied,
-        ClosedCarrierUnread,
         CarrierUnplaced,
         PartnerUnread,
         UnsupportedCrossingSenses,
@@ -2428,6 +2427,7 @@ test_utils::f6_variants! {
         UnsupportedJoin,
         UnsupportedUnionName,
         HoldingsUnread,
+        LostRegionsUnread,
         WayInZeroBand,
         JoinedPieceOffRoot,
         BandVerdictsDisagree,
@@ -2712,13 +2712,6 @@ fn naming_error_display_names_its_content_not_its_struct() {
             vec!["two pieces of face", "operand node 00000000001d"],
         ),
         (
-            NamingError::ClosedCarrierUnread {
-                edge: topo::EdgeKey::default(),
-                carrier: geom::CurveKind::Nurbs,
-            },
-            vec!["closed on its", "no period"],
-        ),
-        (
             NamingError::CarrierUnplaced {
                 edge: topo::EdgeKey::default(),
                 carrier: geom::CurveKind::Nurbs,
@@ -2784,6 +2777,14 @@ fn naming_error_display_names_its_content_not_its_struct() {
                 "which member faces a region the boolean discarded holds area of",
                 "could not be read",
                 "a region no step cut",
+            ],
+        ),
+        (
+            NamingError::LostRegionsUnread(topo::OverlapRefusal::OppositeSenses),
+            vec![
+                "whether two regions the boolean discarded from one face touch",
+                "could not be read",
+                "the two faces face opposite ways",
             ],
         ),
         (

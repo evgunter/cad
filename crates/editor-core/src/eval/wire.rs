@@ -35,6 +35,7 @@ use topo::splitting::SplitPart;
 use super::anchor::{self, PieceLines, ProfilePre, ProfileValue};
 use super::slots::{self, SlotValues};
 use super::{BooleanValue, NodeErrorKind, PoseValue, SplitSide, Stand, ValuePayload};
+use crate::mate::reach::Reached;
 use crate::mate::solve::distance_from;
 use crate::names::{self, NameTable, SplitHalf};
 use crate::node::{Axis3, Node, RecipeNodeId, SlotId};
@@ -318,6 +319,9 @@ pub(crate) struct OpEnv<'a, T: topo::AtRestPolicy + Decide> {
     /// `None` where the run asks for none
     /// ([`super::EvalOptions::remedies`]).
     pub remedies: Option<&'a super::CancelToken>,
+    /// Whether no op runs: a node that no memo holds is told so
+    /// ([`super::Unsettled::Works`]).
+    pub looks: bool,
     pub parts: &'a super::parts::Reached<T>,
     /// The environments profile geometry is elaborated over.
     pub lane: LaneEnv<'a, T>,
@@ -960,7 +964,7 @@ fn carries_datums<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     doc: &crate::doc::Doc<ProfileProgram>,
     results: &View<'_, T>,
     read: crate::pose::RoleRead<crate::VarId>,
-    reach: impl Fn(geom_core::linalg::Point3<T>) -> Result<f64, crate::mate::LeverRefusal>,
+    reach: impl Fn(geom_core::linalg::Point3<T>) -> Result<Reached, crate::mate::LeverRefusal>,
     twice: bool,
     tol: Tol,
 ) -> Result<(), NodeErrorKind> {
@@ -1024,7 +1028,7 @@ fn copy_reach<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     at: RecipeNodeId,
     about: geom_core::linalg::Point3<T>,
     band: Band,
-) -> Result<f64, crate::mate::LeverRefusal> {
+) -> Result<Reached, crate::mate::LeverRefusal> {
     match stands {
         Stand::Value(value) => payload_reach(&value.payload, at, about, band),
         // A family reaches as far as its farthest member.
@@ -1033,7 +1037,7 @@ fn copy_reach<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
             .members
             .iter()
             .map(|(_, member)| payload_reach(&member.payload, at, about, band))
-            .try_fold(0.0_f64, |held, r| r.map(|r| held.max(r))),
+            .try_fold(Reached::NOWHERE, |held, r| r.map(|r| held.max(r))),
     }
 }
 
@@ -1061,14 +1065,16 @@ fn payload_reach<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     at: RecipeNodeId,
     about: geom_core::linalg::Point3<T>,
     band: Band,
-) -> Result<f64, crate::mate::LeverRefusal> {
+) -> Result<Reached, crate::mate::LeverRefusal> {
     let farthest = |bodies: &mut dyn Iterator<Item = &super::Framed<T>>| {
         bodies
             .map(|body| body_reach(body, at, about, band))
-            .try_fold(0.0_f64, |held, r| r.map(|r| held.max(r)))
+            .try_fold(Reached::NOWHERE, |held, r| r.map(|r| held.max(r)))
     };
     if let Some(body) = payload.one_body() {
-        return body.map_or(Ok(0.0), |body| body_reach(body, at, about, band));
+        return body.map_or(Ok(Reached::NOWHERE), |body| {
+            body_reach(body, at, about, band)
+        });
     }
     match payload {
         ValuePayload::Split { above, below } => farthest(
@@ -1077,7 +1083,7 @@ fn payload_reach<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
                 SplitSide::Empty => None,
             }),
         ),
-        _ => Ok(0.0),
+        _ => Ok(Reached::NOWHERE),
     }
 }
 
@@ -1088,7 +1094,7 @@ fn body_reach<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     at: RecipeNodeId,
     about: geom_core::linalg::Point3<T>,
     band: Band,
-) -> Result<f64, crate::mate::LeverRefusal> {
+) -> Result<Reached, crate::mate::LeverRefusal> {
     body.point_in_body(about)
         .map_err(|_| crate::mate::ReachRefusal::NoFiniteBound)
         .and_then(|about| {
@@ -1276,7 +1282,7 @@ where
             .iter()
             .filter_map(|v| v.line)
             .map(|line| distance_from(&PoseValue::Axis(line), about))
-            .fold(0.0_f64, f64::max)
+            .fold(Reached::NOWHERE, Reached::max)
     };
     // The chart of the one mate fixing a direction, read only where a
     // value is charted on it: a copy's decided over its reach; a datum's
@@ -1367,7 +1373,7 @@ enum FoldAs {
     /// decided over its fold's arm, and those of the datums its reads
     /// hold over its reach about each datum's origin, where its motion
     /// stands it.
-    Carries(Result<f64, crate::mate::LeverRefusal>),
+    Carries(Result<Reached, crate::mate::LeverRefusal>),
     /// A datum, which carries nothing: its turn minted over the session
     /// box, its chart and those of the datums it reads passed on.
     Datum,
@@ -2354,7 +2360,9 @@ impl StepsRefused {
         let (frame, _aside) = geom_core::k_stats::detached(|| match on {
             None => Some(None),
             Some(on) => {
-                let carried = on.carrying(Ok(written_reach(&loops)), tol).ok()?;
+                let carried = on
+                    .carrying(Ok(Reached::exactly(written_reach(&loops))), tol)
+                    .ok()?;
                 Some(Some(at_f64(carried.map())?))
             }
         });
@@ -3804,7 +3812,7 @@ fn wire_measure<'r, T: Decide + topo::AtRestPolicy + crate::mate::SolveScalar>(
             poses
                 .into_iter()
                 .map(|pose| distance_from(pose, about))
-                .fold(0.0_f64, f64::max)
+                .fold(Reached::NOWHERE, Reached::max)
         };
         let point = cell_stands
             .iter()
@@ -4968,6 +4976,21 @@ struct Member<T: topo::AtRestPolicy + Decide> {
 }
 
 impl<T: Decide + topo::AtRestPolicy> MemberRead<T> {
+    /// `whole` at `place`, met piece by piece where the node
+    /// `distributes` over it. The one read of it serves both: a door's
+    /// census is asked for once, and is on the node's log once.
+    fn whole(whole: distribute::Operand<T>, place: u32, distributes: bool) -> Self {
+        Self {
+            read: whole.read,
+            place,
+            node: whole.node,
+            framed: whole.body.clone(),
+            table: Arc::clone(&whole.table),
+            carry: whole.carry.clone(),
+            pieces: distributes.then(|| Arc::new(whole)),
+        }
+    }
+
     /// **This member taken** as the Boolean takes it
     /// ([`super::Held::finished`]), in its own frame: the fold places it
     /// in its computing frame and the n-ary door moves it there
@@ -5063,21 +5086,8 @@ fn wire_subtract<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             )
         }
         Err(tools) => {
-            let pieces = match from.carry.pieces {
-                Some(_) => Some(Arc::new(distribute::Operand::read(
-                    results, from_at, from_read, doc, tol,
-                )?)),
-                None => None,
-            };
-            let first = MemberRead {
-                read: from.read,
-                place: 0,
-                node: from.node,
-                framed: from.body.clone(),
-                table: Arc::clone(&from.table),
-                carry: from.carry.clone(),
-                pieces,
-            };
+            let distributes = from.carry.pieces.is_some();
+            let first = MemberRead::whole(from, 0, distributes);
             // The kept body is place 0, so each tool's place is one on.
             let tools = tools.into_iter().map(|tool| MemberRead {
                 place: tool.place + 1,
@@ -5174,6 +5184,7 @@ fn subtract_from<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                 naming,
                 verdicts: _,
                 holdings,
+                lost,
             } = out.record;
             // The names, against each operand where the result stands:
             // the pass compares the result's geometry with theirs.
@@ -5184,6 +5195,7 @@ fn subtract_from<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                     &out.body,
                     &naming,
                     &holdings,
+                    &lost,
                     &names::OperandCtx {
                         node: from.node,
                         read: from.read,
@@ -5246,6 +5258,34 @@ enum FoldRow {
     Restates(Vec<usize>),
     /// The step decided it, in member space ([`in_member_space`]).
     Decided(crate::coincide::NamedCoincidence),
+    /// Two pieces of one member's line read as one line
+    /// ([`joins_one_line`]): structure, and no coincidence.
+    Structure,
+}
+
+/// Whether the fold row `row` joined two edges of one line: every member
+/// cell that one lies along, the other lies along too. An earlier step cut
+/// a member's edge, or the line that several members' edges share, and the
+/// join takes the cut away. In member space the row would say that the line
+/// runs on itself, which is one construction read twice, as the kernel says
+/// of two pieces of one input edge.
+///
+/// Two edges that share a member cell and each lie along another besides
+/// are not such a row: it says that those others are one line.
+fn joins_one_line(row: &crate::coincide::NamedCoincidence) -> bool {
+    use crate::coincide::NamedCell;
+    if row.site != topo::DecisionSite::CarrierJoin {
+        return false;
+    }
+    let mut on = row.cells.iter().map(|cell| match cell {
+        NamedCell::Entity { name, .. } => names::member_cells(name),
+        _ => Vec::new(),
+    });
+    let (Some(a), Some(b)) = (on.next(), on.next()) else {
+        return false;
+    };
+    let within = |a: &[_], b: &[_]| a.iter().all(|cell| b.contains(cell));
+    !a.is_empty() && !b.is_empty() && (within(&a, &b) || within(&b, &a))
 }
 
 /// Whether `a` and `b` make one statement: one relation between one
@@ -5392,6 +5432,15 @@ fn in_member_space(
             }
             _ => meet(vec![p, x]),
         },
+        // A join of two lines, neither within the other and one of them
+        // made of several: every member cell that lies along the joined
+        // edge.
+        topo::Relation::SameOriented
+            if row.site == topo::DecisionSite::CarrierJoin
+                && (single(&p).is_none() || single(&x).is_none()) =>
+        {
+            meet(vec![p, x])
+        }
         // Any other `OnCarrier` is a carrier pair's (a sphere's centre
         // on a cylinder's axis, `CoaxialSphere`), which a fold step does
         // not decide: it runs with the pairwise judgement's verdicts
@@ -5602,21 +5651,9 @@ fn member_reads<T: Decide + topo::AtRestPolicy>(
                     met_empty = true;
                     continue;
                 }
-                let pieces = match op {
-                    BooleanOp::Intersect if value.carry.pieces.is_some() => Some(Arc::new(
-                        distribute::Operand::read(results, at, read, doc, tol)?,
-                    )),
-                    _ => None,
-                };
-                members.push(MemberRead {
-                    read,
-                    place,
-                    node: at,
-                    framed: read_body(results, at)?,
-                    table: read_table(value),
-                    carry: value.carry.kept(doc, tol),
-                    pieces,
-                });
+                let whole = distribute::Operand::read(results, at, read, doc, tol)?;
+                let distributes = op == BooleanOp::Intersect && whole.carry.pieces.is_some();
+                members.push(MemberRead::whole(whole, place, distributes));
             }
         }
     }
@@ -6012,6 +6049,10 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                     .map_err(NodeErrorKind::Naming)?;
                 let [named] = <[_; 1]>::try_from(named)
                     .unwrap_or_else(|_| unreachable!("one row names one row"));
+                if joins_one_line(&named) {
+                    fold_rows.push(FoldRow::Structure);
+                    continue;
+                }
                 #[cfg(any(test, feature = "test-support"))]
                 let as_named = named.clone();
                 let spelled = in_member_space(named, own_read, members[joined].place)
@@ -6088,6 +6129,7 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             &out.body,
             naming,
             &out.holdings,
+            &out.lost,
             &names::OperandCtx {
                 node: id,
                 read: names::FOLD_A,
@@ -6103,7 +6145,7 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             tol,
         )
         .map_err(NodeErrorKind::Naming)?;
-        fold.step(naming, &out.body, &stepped.holdings)
+        fold.step(naming, &out.lost, &out.body, &stepped.holdings)
             .map_err(NodeErrorKind::Naming)?;
         acc_table = emitted.table;
         step_groups.push(emitted.groups);
@@ -6167,6 +6209,7 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             .into_iter()
             .map(|row| match row {
                 FoldRow::Restates(judged) => judged,
+                FoldRow::Structure => Vec::new(),
                 // A fold row the judgement already states is that row: a
                 // record citing it cites the judged decision and its
                 // margin, not the step's (which can differ in its last
@@ -7228,7 +7271,7 @@ mod written_loops_tests {
 mod union_row_tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use super::{in_member_space, judged_at, member_ranks, refused_at};
+    use super::{in_member_space, joins_one_line, judged_at, member_ranks, refused_at};
     use crate::coincide::{NamedCell, NamedCoincidence, RowOrigin};
     use crate::names::{CapEnd, EntityKind, RoleSeg, Sense, StableName};
     use crate::{RecipeNodeId, VarId};
@@ -7418,6 +7461,44 @@ mod union_row_tests {
             in_own(merged),
         );
         let _ = in_member_space(pair, own, 3);
+    }
+
+    /// **A join of a line with itself is structure, and a join of two
+    /// lines is a row though a member lies along both**: a line merged from
+    /// members 1 and 2 against member 1's own edge states nothing, and
+    /// against one merged from 1 and 3 it says that all three edges are one
+    /// line.
+    #[test]
+    fn a_join_is_structure_only_where_one_line_holds_the_other() {
+        let union = RecipeNodeId::new(0, 9);
+        let own = VarId::new(1, 9);
+        let edge = |m: u64| from(union, m, member(m, EntityKind::Edge, CapEnd::Start));
+        let merged = |ms: [u64; 2]| {
+            let of = ms.map(edge).to_vec();
+            name(EntityKind::Edge, union, vec![RoleSeg::Merged(of)])
+        };
+        let joined = |a: StableName, b: StableName| {
+            let [a, b] = [a, b].map(|name| NamedCell::Entity { input: own, name });
+            NamedCoincidence {
+                relation: topo::Relation::SameOriented,
+                site: topo::DecisionSite::CarrierJoin,
+                ..row(a, b)
+            }
+        };
+        assert!(joins_one_line(&joined(edge(1), edge(1))));
+        assert!(joins_one_line(&joined(merged([1, 2]), edge(1))));
+        assert!(joins_one_line(&joined(edge(2), merged([1, 2]))));
+        assert!(!joins_one_line(&joined(edge(1), edge(2))));
+        let two = joined(merged([1, 2]), merged([1, 3]));
+        assert!(!joins_one_line(&two));
+        let Ok(spelled) = in_member_space(two, own, 3) else {
+            panic!("two lines joined are a row")
+        };
+        let cells = [1, 2, 3].map(|m| NamedCell::Entity {
+            input: VarId::new(1, m),
+            name: member(m, EntityKind::Edge, CapEnd::Start),
+        });
+        assert_eq!(spelled.cells, cells);
     }
 
     /// **One pair's two rows are two statements** (DM4: a coincidence

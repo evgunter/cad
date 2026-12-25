@@ -109,7 +109,7 @@ use crate::pcurve_cache::projected::Meters;
 use std::sync::Arc;
 
 use geom::{NurbsCurve3, Surface};
-use geom_core::bisect::{Budget, PIECE_BUDGET, Step, bisect_within};
+use geom_core::bisect::{Budget, Step, bisect_within};
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{OneSided, Wanting, decide, one_sided, prove};
 use geom_core::work::{Allowed, Cap, Counted};
@@ -124,8 +124,8 @@ use crate::piece::Side;
 use crate::roots::{Unsettled, touch_or_tangency};
 use geom_core::ladder::{Answering, Rung, climb};
 
-/// What the walk of a span counts: [`PIECE_BUDGET`] past
-/// those it starts from is its cap.
+/// What the walk of a span counts: [`Budget::past`] those it starts from
+/// is its cap.
 const RING_PIECES: Counted = Counted {
     name: "ring_pieces",
     unit: "pieces of a spline's span",
@@ -495,10 +495,7 @@ fn read<T: crate::ScalarLanes>(
     // piece is settled on its own closed interval, so the meetings
     // outside the windows are exactly the ones found.
     let mut windows: Vec<((T, T), CompositeRefusal)> = Vec::new();
-    let cap = Allowed::fixed(Cap::new(
-        &RING_PIECES,
-        PIECE_BUDGET.saturating_add(pieces.len()),
-    ));
+    let cap = Allowed::fixed(Cap::new(&RING_PIECES, Budget::past(pieces.len()).left()));
     let mut budget = Budget::new(cap.limit());
     let walked = bisect_within(pieces, &mut budget, |piece: Piece<T>| {
         // Whether the piece before is open at this piece's start. One this

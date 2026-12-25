@@ -309,6 +309,41 @@ fn a_right_turn_bends_away_from_the_heading() {
     );
 }
 
+/// **A path sweep never leaves a turn unsaid**: a half-tolerance arc
+/// turning an eighth, between legs declared smooth, is refused where the
+/// path is written, and the sweep of it with it.
+#[test]
+fn an_arc_within_tolerance_turns_no_sweep() {
+    let doc = ProfileDoc::empty_derived("a_document_sweeps_along_its_path", Tol::witness());
+    let (doc, profile) = square(doc, -1.25);
+    let (doc, sweep) = swept(
+        doc,
+        profile,
+        vec![
+            ProgramStep::Line(len(4.0)),
+            ProgramStep::Tangent,
+            ProgramStep::ArcTo(editor_core::ProgramArcData::Bulge {
+                target: ProgramTarget::Point(len2([4.0, 0.5 * Tol::witness().eps()])),
+                b: scl((FRAC_PI_2 / 4.0).tan()),
+            }),
+            ProgramStep::Tangent,
+            ProgramStep::Line(len(3.0)),
+        ],
+    );
+    let (ev, ok) = result_of(&doc, sweep);
+    assert!(!ok, "the sweep has no path: {:?}", ev.stand(sweep));
+    let refused: Vec<String> = ev
+        .order
+        .iter()
+        .filter_map(|id| crate::fixture::own_failure(&ev, *id))
+        .map(|e| format!("{:?}", e.kind))
+        .collect();
+    assert!(
+        matches!(&refused[..], [path] if path.contains("DegenerateArcChord")),
+        "the path alone refuses, at its arc: {refused:?}"
+    );
+}
+
 /// **An ellipse arc in the path refuses, naming its leg**: the chain
 /// sweep turns a section about one axis, and an ellipse has none.
 #[test]

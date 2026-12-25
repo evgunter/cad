@@ -736,7 +736,7 @@ fn witness_window(b: &SsiBranch) -> Option<((f64, f64), UvRect)> {
 /// The most doublings [`bracket`] takes. It is not what ends a search:
 /// each doubling's ends are checked inside the window and the wall's
 /// rectangle first, and a segment that leaves either is no bracket, so
-/// the doublings stop once the segment outgrows the window. The cap
+/// the doublings stop once the segment outgrows the window. This
 /// only bounds the loop should a step stay finite and inside forever.
 // work-bound: unspendable — the segment leaves the window first
 const BRACKET_DOUBLINGS: u32 = 64;

@@ -328,8 +328,9 @@ A member edge that such a set lists keeps its own name, qualified by its
 ends, for any stretch outside the set: they are different cells.
 
 **An edge made by a closing join** is read the same way in every other
-operation. A subtract reads it along the carrier. A split, a shell and a
-blend read it off the join's record (`join_names.rs`), each saying only
+operation. A subtract reads it along the carrier, and off the join's
+record on a spline, which places no point. A split, a shell and a blend
+read it off that record (`join_names.rs`), each saying only
 which input edge a covered edge is the image of. A whole edge keeps its
 name, a part is a piece, and several are their `Merged` set. A split's
 joined chords stay a chord of the face they cross, and a chord joined to
@@ -350,14 +351,26 @@ it: what is read from one is the same whichever member came first. So
 every member order names alike, and an edit renames only the faces whose
 own holdings or walls changed.
 
-*Not yet*: at a union, which walls a piece cites can still turn on
-member order, silently. It happens where an edge that a wall ran along
-was joined to another
-(`work/borders/borders-records-a-join-twice-and-reads-lineage-three-ways.md`),
-where a third member covers the place that two lost regions meet
-(`work/borders/two-lost-regions-that-meet-under-a-third-member-are-two-obstacles.md`),
-and where a piece arrives after the region beside it was lost
-(`work/borders/a-piece-that-arrives-after-the-region-beside-it-was-lost-misses-its-wall.md`).
+*Not yet*: a piece can still miss a wall, or cite one too many, silently,
+and mostly in some member orders only. It happens
+
+- on a carrier that is no plane, and at a corner held as several vertices.
+  There lost regions are one obstacle by the edges and vertices that the
+  fold's steps left in common, and not, as on a plane, by whether the
+  regions themselves meet
+  (`work/borders/off-a-plane-lost-regions-are-linked-by-the-cells-they-share.md`);
+- on any carrier, where a piece's edge lies along one operand's rim and the
+  region lost across it was the other operand's, so that no step saw the two
+  side by side. The wall there is missed, and in some poses in every order
+  (`work/borders/a-piece-that-arrives-after-the-region-beside-it-was-lost-misses-its-wall.md`);
+- where several tools together divide a face along a line, each touching the
+  face there without taking area from it. Only the cut that completes the
+  division records the line, so the pieces cite that tool's walls alone, and
+  the tools' order decides which tool that is
+  (`work/borders/a-face-divided-along-a-line-by-several-parts-cites-the-last-ones-walls-only.md`);
+- where tops a fraction of ε apart stand under a leaning wall, since the
+  finished body itself then differs by member order
+  (`work/borders/near-coplanar-tops-under-a-shallow-wall-refuse-their-names-in-some-orders.md`).
 
 **A conventional vertex.** A closed edge needs a vertex somewhere, and
 where is the kernel's convention (`crates/topo/README.md`, maximal
