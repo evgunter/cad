@@ -10272,10 +10272,14 @@ mod properties_pane_tests {
                         pncad::profile::Step::At(p(0.020, 0.015)),
                         pncad::profile::Step::LineTo(pt(0.040, 0.015)),
                         pncad::profile::Step::Tangent,
-                        pncad::profile::Step::TangentArcTo(pt(0.040, 0.025)),
+                        pncad::profile::Step::ArcTo(pncad::profile::ArcData::End {
+                            target: pt(0.040, 0.025),
+                        }),
                         pncad::profile::Step::Line(0.020),
                         pncad::profile::Step::Tangent,
-                        pncad::profile::Step::TangentArcTo(pncad::profile::Target::StartArriving),
+                        pncad::profile::Step::ArcTo(pncad::profile::ArcData::End {
+                            target: pncad::profile::Target::StartArriving,
+                        }),
                     ],
                     None,
                     crate::props::Notation::CANONICAL,

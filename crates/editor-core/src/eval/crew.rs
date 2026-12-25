@@ -42,6 +42,7 @@
 use std::collections::BTreeSet;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::thread::ThreadId;
 
 use geom_core::k_stats::Spawner;
 
@@ -241,6 +242,9 @@ impl Board {
 struct Desk {
     board: Mutex<Board>,
     bell: Condvar,
+    /// The thread that is telling the account of a step, which has the board:
+    /// what it is telling may [wake](Wake) this desk, by a cancel.
+    telling: Mutex<Option<ThreadId>>,
 }
 
 impl Desk {
@@ -249,12 +253,21 @@ impl Desk {
     fn board(&self) -> MutexGuard<'_, Board> {
         self.board.lock().unwrap_or_else(PoisonError::into_inner)
     }
+
+    fn telling(&self) -> MutexGuard<'_, Option<ThreadId>> {
+        self.telling.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 }
 
-/// A seat that waits asks again whether the run is stopped.
+/// A seat that waits asks again whether the run is stopped. The board is
+/// taken first, so that no seat is between asking and waiting; a wake from
+/// inside what is being told has it already.
 impl Wake for Desk {
     fn wake(&self) {
-        drop(self.board());
+        let mine = *self.telling() == Some(std::thread::current().id());
+        if !mine {
+            drop(self.board());
+        }
         self.bell.notify_all();
     }
 }
@@ -301,6 +314,32 @@ impl Seated<'_> {
             desk: Arc::clone(self.desk),
             step: self.step,
         })
+    }
+}
+
+/// The account, while this thread tells it ([`Desk::telling`]).
+struct Telling<'c, A> {
+    account: MutexGuard<'c, A>,
+    desk: &'c Desk,
+}
+
+impl<A> Drop for Telling<'_, A> {
+    fn drop(&mut self) {
+        *self.desk.telling() = None;
+    }
+}
+
+impl<A> std::ops::Deref for Telling<'_, A> {
+    type Target = A;
+
+    fn deref(&self) -> &A {
+        &self.account
+    }
+}
+
+impl<A> std::ops::DerefMut for Telling<'_, A> {
+    fn deref_mut(&mut self) -> &mut A {
+        &mut self.account
     }
 }
 
@@ -378,6 +417,7 @@ where
             panicked: Ok(()),
         }),
         bell: Condvar::new(),
+        telling: Mutex::new(None),
     });
     stops(Arc::clone(&desk) as Arc<dyn Wake>);
     let crew = Crew {
@@ -409,8 +449,13 @@ where
     S: Fn() -> bool + Sync,
 {
     /// The account, under the board's lock.
-    fn account(&self, _: &mut MutexGuard<'_, Board>) -> MutexGuard<'_, A> {
-        self.account.lock().unwrap_or_else(PoisonError::into_inner)
+    fn account(&self, _: &mut MutexGuard<'_, Board>) -> Telling<'_, A> {
+        let account = self.account.lock().unwrap_or_else(PoisonError::into_inner);
+        *self.desk.telling() = Some(std::thread::current().id());
+        Telling {
+            account,
+            desk: &self.desk,
+        }
     }
 
     /// No further step works but what follows: the pools that nothing runs in
