@@ -105,11 +105,10 @@ fn chase_edge_to_table<T: Decide>(
 }
 
 /// [`chase_edge_until`] over a split's two halves, to the first key `table`
-/// names. The halves are
-/// carved from one scratch arena, so a key resolves in whichever half
-/// kept the entity and only there (`SplitNaming`), and so does its
-/// `SplitEdge` record: each hop reads the record from the half holding
-/// that key. An operand edge the plane crosses twice has its middle
+/// names. The halves are carved from one scratch arena, so a key resolves
+/// in whichever half kept the entity and only there (`SplitNaming`), and
+/// so does its `SplitEdge` record: each hop reads the record from the half
+/// holding that key. An operand edge the plane crosses twice has its middle
 /// piece on one side and the outer two on the other, so an outer
 /// piece's lineage can run through a key its own half does not hold.
 ///
@@ -6034,9 +6033,8 @@ mod tests {
     }
 
     /// **A B edge that died before the graft is read back to B**, as one
-    /// that crossed is. *Breaks if* the dead key
-    /// is on no row: it then reads as A's, and a rim joined from pieces of
-    /// B's is no edge of B's.
+    /// that crossed is. *Breaks if* the dead key is on no row: it then reads
+    /// as A's, and a rim joined from pieces of B's is no edge of B's.
     #[test]
     fn a_key_dead_on_arrival_is_the_grafted_operands() {
         let [cut, crossed, dead, live, a] =
