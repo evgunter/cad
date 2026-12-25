@@ -115,6 +115,10 @@ pub(crate) fn arc_mode_meaning(mode: ArcMode) -> &'static str {
             "By its radius, which way it bends and its length along the curve: where it ends \
              follows."
         }
+        ArcMode::End => {
+            "By where it ends alone: it leaves along the path's direction, and how it bends \
+             follows."
+        }
     }
 }
 
