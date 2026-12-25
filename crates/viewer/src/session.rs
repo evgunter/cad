@@ -3664,6 +3664,7 @@ impl DocSession {
                 break;
             }
         }
+crate::app::lane_mark("p.poll+land");
         self.land_part_way();
         let stands = match (&before.0, &self.derived.landed) {
             (Some(before), Some(landed)) => Arc::ptr_eq(before, landed),
@@ -3672,7 +3673,9 @@ impl DocSession {
         if !stands {
             self.retired.let_go(before);
         }
+crate::app::lane_mark("p.part");
         self.judge_selection();
+crate::app::lane_mark("p.judge");
         // The checks before the door, whose job they hand on.
         self.settle_checks();
         while let Some(done) = self.door.poll() {
@@ -3685,7 +3688,9 @@ impl DocSession {
         if let Some(report) = self.ranger.poll() {
             self.take_range(report);
         }
+crate::app::lane_mark("p.settle");
         self.try_acts();
+crate::app::lane_mark("p.trials");
         landings
     }
 
@@ -4157,8 +4162,11 @@ impl DocSession {
                 crate::pickindex::LastDrawn::default()
             }
         };
+crate::app::lane_mark("p.part.eval");
         let landed = self.lands_as((generation, &doc, &evaluation), reach, last);
+crate::app::lane_mark("p.part.lands_as");
         self.stand(landed);
+crate::app::lane_mark("p.part.drop");
         self.measure_inserts();
     }
 

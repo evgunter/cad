@@ -1771,19 +1771,23 @@ impl ViewerApp {
         // The landed run's checks are settled before a newer one lands in
         // its place: its picture may be drawn after that.
         self.session.settle_checks();
+lane_mark("before-sync");
         let before = self.session.landed_run().cloned();
         // Each result is shown as it comes, the last body drawn of a node
         // standing in its place until then. A part is priced before the next
         // one lands: an answer about a landing that is gone prices nothing.
         self.session
-            .show_part_way((!self.fit.busy()).then(|| self.drawn.last().clone()));
+            .show_part_way((!self.fit.busy() && std::env::var_os("LANE_WHOLE").is_none()).then(|| self.drawn.last().clone()));
         self.session.pump();
+lane_mark("pump");
         if let Some(before) = before
             && self.session.landed_generation() != Some(before.generation())
         {
             self.drawn.replaced(&self.session, before);
         }
+lane_mark("replaced");
         self.drawn.follow(self.session.landed_run());
+lane_mark("follow");
         // What the landings' prunes withdrew (DI5: a placement that pins
         // a free-moved space takes effect when its solve lands), said as
         // an operation's withdrawals are.
@@ -1794,6 +1798,7 @@ impl ViewerApp {
         self.notices
             .extend(unrestored.iter().flat_map(frame::layout_notices));
         self.survive_tools();
+lane_mark("follow+tools");
         // **The budget picks the δ a document opens at**, once, before
         // anything is built at the δ in force — so the un-budgeted
         // build is never paid for, only avoided. `scene::fit_delta`
@@ -1817,6 +1822,7 @@ impl ViewerApp {
         // the user types in the meantime disarms it
         // ([`ViewerApp::set_delta`]), so it stays a default.
         self.price_the_landing();
+lane_mark("price");
         // **The index seam answers here.** A build that finished is
         // installed or refused now, before the currency check below
         // reads the cache — so an index that landed for the picture on
@@ -1827,6 +1833,7 @@ impl ViewerApp {
         // produces, once per δ changed mid-build). A copy the index
         // could not draw is not a refusal: the index draws the rest and
         // holds the copy's reason (`PickIndex::undrawn`).
+lane_mark("picks-pump-pre");
         for landing in self.picks.pump() {
             match landing {
                 pickcache::IndexLanding::Built => {}
@@ -1871,12 +1878,14 @@ impl ViewerApp {
         // The picture of an earlier part of the same run is of the document
         // as it stands, and stays while the next part is priced.
         let settled = (!self.fit.busy()).then_some(self.delta);
+lane_mark("picks-pump");
         let step = match settled {
             None if self.picks.asks_of(self.session.landed_generation()) => {
                 pickcache::CacheStep::Indexing
             }
             _ => self.picks.sync(self.session.index_inputs(), settled),
         };
+lane_mark("picks-sync");
         match step {
             pickcache::CacheStep::Held => {
                 // The index's badge says it; a scene fault about the
@@ -1891,11 +1900,13 @@ impl ViewerApp {
             | pickcache::CacheStep::Current => {}
         }
         let index = self.index_to_draw();
+lane_mark("index_to_draw");
         let picks = &self.picks;
         self.drawn
             .draw(index, self.session.landed_run(), |run| picks.builds(run));
         self.drawn
             .await_nodes(self.session.landed_run(), self.session.generation());
+lane_mark("draw+await_nodes");
         self.session.mark_awaited(self.drawn.marked().clone());
         if let Some(index) = self.drawn.index() {
             let retired = frame::awaited_status(self.status.as_ref(), |node| {
@@ -1905,6 +1916,7 @@ impl ViewerApp {
             frame::deliver(&mut Vec::new(), &mut self.status, retired);
         }
         let waiting = self.drawn.waiting();
+lane_mark("draw+await");
         // The scene is a function of (index, display state, focus): a
         // display or selection change over a current index still owes
         // exactly one rebuild.
@@ -1958,6 +1970,7 @@ impl ViewerApp {
             return;
         }
         let (stands, from) = self.followed_in(index, &view);
+lane_mark("focus+site");
         // The first picture of a part just added: the landed run's index
         // holds it where its frame puts it, and an earlier one may not have
         // it yet.
@@ -1975,8 +1988,10 @@ impl ViewerApp {
         } else {
             Vec::new()
         };
+lane_mark("added");
         match index.scene_marked(&view, &focus, &site, &waiting) {
             Ok(mesh) => {
+lane_mark("SCENE");
                 self.scene_of = Some(index.key());
                 self.scene_display = Some(display_revision);
                 self.scene_focus = focus;
@@ -1984,6 +1999,7 @@ impl ViewerApp {
                 self.scene_waiting = waiting;
                 self.scene_placing = placing;
                 self.scene = Arc::new(mesh);
+lane_mark("swap-scene");
                 self.follow_the_edited(stands, from);
                 self.pending_added.extend(added);
                 self.revision = self.revision.wrapping_add(1);
@@ -35934,4 +35950,13 @@ mod lead_tests {
             Some(crate::drafts::VariableOffer { name, asked: None })
         );
     }
+}
+thread_local! { pub(crate) static LANE: std::cell::RefCell<(Option<std::time::Instant>, Vec<(&'static str, f64)>)> = const { std::cell::RefCell::new((None, Vec::new())) }; }
+pub(crate) fn lane_mark(name: &'static str) {
+    LANE.with(|l| { let mut l = l.borrow_mut(); let now = std::time::Instant::now();
+        if let Some(was) = l.0 { l.1.push((name, (now - was).as_secs_f64() * 1e3)); } l.0 = Some(now); });
+}
+#[cfg(test)]
+pub(crate) fn lane_threaded(s: crate::session::DocSession, ctx: &egui::Context) -> crate::session::DocSession {
+    s.with_checker(checker(ctx).unwrap()).with_door(prover().unwrap()).with_certifier(certifier().unwrap()).with_ranger(ranger().unwrap()).with_trials(trier().unwrap())
 }

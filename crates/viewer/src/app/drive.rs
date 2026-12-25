@@ -3461,3 +3461,5 @@ mod axis_pick_review {
 
 #[cfg(test)]
 mod as_it_settles;
+#[cfg(test)]
+mod lane_probe;
