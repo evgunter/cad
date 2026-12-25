@@ -1331,7 +1331,7 @@ struct RectanglePatch {
 impl RectanglePatch {
     /// The patch net the rectangle lane reads: `payload`'s knots and
     /// weights over this control net.
-    fn net<'p, T: Decide + geom_core::CertifiedBounds>(
+    fn net<'p, T: geom_core::CertifiedBounds>(
         &'p self,
         payload: &'p geom::NurbsSurface<T>,
     ) -> Result<PatchNet<'p>, PropsError> {

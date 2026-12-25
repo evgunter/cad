@@ -180,9 +180,11 @@ pub(crate) fn certified_coords<T: CertifiedBounds, P: ControlPoint<T>>(
 /// that is a number is that point, and any other its own bracket, crossed
 /// as a control point is ([`certified_coords`]).
 pub(crate) fn certified_weights<T: CertifiedBounds>(weights: &[T]) -> Vec<Interval> {
-    use geom_core::interval::certification::Certification as _;
     let point = |w: T| w.ends().and_then(geom_core::Ends::point);
-    let certified = |w: T| point(w).map_or_else(|| Interval::from_certified(w), Interval::point);
+    let certified = |w: T| {
+        let held = || Interval::from_certified(w);
+        point(w).map_or_else(held, |w| Interval::from_bounds(w, w))
+    };
     weights.iter().copied().map(certified).collect()
 }
 

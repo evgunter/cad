@@ -11,7 +11,6 @@
 
 use crate::Bounds as _;
 use crate::interval::Interval;
-use crate::interval::certification::Certification as _;
 
 /// `w · 2^k`, applied as two halves so that a `k` past the exponent
 /// range — a subnormal carried to one, say — still scales. Exact
@@ -60,7 +59,10 @@ pub fn unit_scaled(weights: &[Interval]) -> Vec<Interval> {
     let Some((_, scaled)) = points.and_then(|w| unit_scale_exact(&w)) else {
         return weights.to_vec();
     };
-    scaled.into_iter().map(Interval::point).collect()
+    scaled
+        .into_iter()
+        .map(|w| Interval::from_bounds(w, w))
+        .collect()
 }
 
 #[cfg(test)]
