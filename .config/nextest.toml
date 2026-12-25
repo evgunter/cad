@@ -966,7 +966,6 @@ failure-output = "immediate-final"
 # the hosted runner):
 #    1.4 to 7 s  geom-core::all one_axis_weight_oracle::a_cells_first_partials_hold_the_exact_quotient_at_each_shape_of_weight (by its draw)
 #    5 s  geom-brep props::quad::trimmed::tests::a_columns_gathered_reads_are_the_bits_of_each_read_alone
-#    1.00 s  geom-core::all m5_pr7b_tensor_compose::a_bicubic_bicubic_composition_completes_within_the_budget
 #    1.00 s  geom-core::all m5_pr7b_tensor_compose::a_bicubic_bicubic_composition_completes
 # The told number's sweeps over the whole format in every notation, each
 # spelling decided in exact arithmetic, and the unit door's sweep of every
