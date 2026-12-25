@@ -38,3 +38,15 @@ counts the composite walk among the walks that still log theirs. The door is `k_
 
 **Done** when these documents leave nothing open at `f64`. Their boxes then refuse for reasons of their
 own, which BOXFINISH holds.
+
+## Measured on the region walk (2026-12-25)
+
+`spline_region::carrier_walk`, over a box since
+`a-spline-walls-cells-have-no-size-over-a-box`, at ε 1e-9:
+
+- **A point read in or out carries the walk's prunes**: at `f64`, on two
+  walls, 189 and 521 escalations beside `In`, and 114 and 128 beside `Out`.
+  Beside `Off` there are at most 5. So a leaf can rest on `Off` alone.
+- **The record counts the cells**: of 286 boxes that answered with nothing
+  open, 15 had a member with other verdicts, all on a curved rational wall,
+  and 2 a member with an escalation. Every member answered as its box.
