@@ -160,8 +160,8 @@ impl From<LadderRefusal> for BooleanError {
 /// no witness found a side rests on every one of them: with one refused,
 /// which a member may decide, the question stands unanswered with its
 /// escalation; and where the search for a face's point left something
-/// undecided, the answer is given with that escalation beside it, which no
-/// leaf certifies on ([`crate::stands::Route::Dropped`]).
+/// undecided, the answer is given with that beside it, an escalation or a
+/// candidate left unread ([`crate::stands::Route::Dropped`]).
 ///
 /// `other` is the operand `other_operand` as its caller handed it in,
 /// read as given ([`crate::solid_contain::operand_faces`]) and selected
