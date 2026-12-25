@@ -7117,3 +7117,14 @@ differ in whose finality speaks. That is the lane's next PR.
 - **PR 11155** (which side of a solid a piece lies on is one question) is in review: a plate whose square hole slides, or
   whose round hole grows or moves, certifies in one leaf once it is cut. The claim to break is its premise, that no piece
   that gets there crosses the other solid at any member.
+
+## 2026-12-25, ~16:10Z — a join's order is no question, and a skip that only width causes
+
+- **PR 11156** (a join takes its pairs in list order where the matching cannot depend on it) is read and in review. An L,
+  a T, a U, a step and a cross whose walls draw equal certify in one leaf once they are cut. At `f64` every such join now
+  runs in another order than on main, so the claim that counts is that nothing which main builds refuses now. Asked of the
+  lane: main's own answer beside the 5,428 random operations.
+- **PR 11155 waits for a fix that its own question brought up**: `stands::across_edges` passes over a point silently where a
+  length is not finite. At a point that says "parallel"; over a box it may say only "wide". A box is then offered no witness
+  where a member is, and could answer "on the boundary" with nothing left open. The class: a test for finiteness or poison
+  that turns into a skip, in a search over a box.
