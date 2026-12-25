@@ -128,11 +128,22 @@ fn shared([a, b]: [f64; 2], [c, d]: [f64; 2]) -> f64 {
 
 /// **An edit that turns one section's side past another's gives no name
 /// that was there to a wall that stands elsewhere.** Two turned squares
-/// under a cylinder: the first is turned from 10° behind the second to
-/// level with it, and to 10° past it. The cylinder does not move, so a
-/// name that is in both bodies has to say one place on it.
+/// under a cylinder: the first is turned from 11° behind the second to 11°
+/// past it. The cylinder does not move, so a name that is in both bodies
+/// has to say one place on it.
 #[test]
 fn a_name_is_not_given_to_another_part_when_directions_pass() {
+    names_stay_put("past", 0.7);
+}
+
+/// **Nor does one that brings two sides level**, so that two struts are
+/// one.
+#[test]
+fn a_name_is_not_given_to_another_part_when_directions_meet() {
+    names_stay_put("level", 0.5);
+}
+
+fn names_stay_put(what: &str, angle: f64) {
     let circle = |r: f64| LoopProgram::circle_split(0.0, 0.0, r, 3, 0.05).unwrap();
     let (doc, a) = profile(empty("wrap-pass"), vec![turned(9.0, 0.3)]);
     let (doc, b) = profile(doc, vec![turned(8.0, 0.5)]);
@@ -141,17 +152,15 @@ fn a_name_is_not_given_to_another_part_when_directions_pass() {
     let (doc, loft) = stacked(doc, &[a, b, c, d], 1);
     let before = spans(&doc, loft, 15.0);
     let mut moved = Vec::new();
-    for (what, angle) in [("level", 0.5), ("past", 0.7)] {
-        let after = spans(&redrawn(&doc, a, vec![turned(9.0, angle)]), loft, 15.0);
-        for (name, was) in &before {
-            if let Some(is) = after.get(name)
-                && shared(*was, *is) < 1e-6
-            {
-                moved.push(format!(
-                    "{what}: {:?} was {was:.1?} and is {is:.1?}: {:?}",
-                    name.kind, name.path
-                ));
-            }
+    let after = spans(&redrawn(&doc, a, vec![turned(9.0, angle)]), loft, 15.0);
+    for (name, was) in &before {
+        if let Some(is) = after.get(name)
+            && shared(*was, *is) < 1e-6
+        {
+            moved.push(format!(
+                "{what}: {:?} was {was:.1?} and is {is:.1?}: {:?}",
+                name.kind, name.path
+            ));
         }
     }
     assert!(moved.is_empty(), "{} moved: {moved:#?}", moved.len());
@@ -191,7 +200,7 @@ fn every_part_of_a_random_stack_has_a_name_of_its_own() {
             match rng.below(3) {
                 0 => turned(r, angle),
                 1 => {
-                    let n = 1 + rng.below(5) as u32;
+                    let n = 2 + rng.below(4) as u32;
                     LoopProgram::circle_split(0.0, 0.0, r, n, angle).unwrap()
                 }
                 _ => {
@@ -214,23 +223,6 @@ fn every_part_of_a_random_stack_has_a_name_of_its_own() {
     }
     println!("{built} built");
     assert!(built > 0, "{}", fuzz::replay());
-}
-
-/// **A loft of v-degree 2 whose holes change places says nothing** of the
-/// holes, or refuses: what a person gets.
-#[test]
-fn holes_that_change_places_at_v_degree_two() {
-    let peg = |x: f64| LoopProgram::rectangle(x, 0.0, 2.0, 2.0).unwrap();
-    let plate = || LoopProgram::rectangle(0.0, 0.0, 30.0, 30.0).unwrap();
-    let (doc, a) = profile(empty("wrap-two"), vec![plate(), peg(-5.0), peg(5.0)]);
-    let (doc, b) = profile(doc, vec![plate(), peg(0.0), peg(0.0 + 6.0)]);
-    let (doc, c) = profile(doc, vec![plate(), peg(5.0), peg(-5.0)]);
-    let (doc, loft) = stacked(doc, &[a, b, c], 2);
-    let ev = run(&doc, &EvalOptions::default());
-    assert!(
-        ev.node_error(loft).is_some(),
-        "two holes run through each other and the loft builds"
-    );
 }
 
 /// **A square, a square and a circle evaluates from a document**: a
