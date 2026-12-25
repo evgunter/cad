@@ -273,10 +273,7 @@ fn tilted_halves_of(r: f64) -> (topo::AtRestBody<f64>, topo::AtRestBody<f64>) {
     .expect("the disc validates");
     let cylinder = extrude(
         &disc,
-        Extrusion::Distance {
-            depth: H,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(H, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the disc extrudes")
@@ -320,6 +317,7 @@ pub(crate) mod nurbs_bodies {
         sweep::loft_body::<f64>(
             &vec![pinned_square(); ms.len()],
             &rigid_places(ms, tol),
+            &sweep::LoftMatch::InOrder,
             v_degree,
             tol,
         )

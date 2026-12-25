@@ -65,8 +65,9 @@
 //!   trim circle's radius ([`BlendError::ComputedSize`]).
 
 use geom::Surface;
+use geom::cover::{Core, Cover};
 use geom::{Curve3, EllipseInvalid};
-use geom_brep::{Convexity, SurfaceSide};
+use geom_brep::{Convexity, ExtentBall, SurfaceSide};
 use geom_core::UnitVec3;
 use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::{
@@ -77,11 +78,13 @@ use topo::{Body, EdgeKey, EntityId, FaceKey, SolidKey, SurfaceKey, VertexKey};
 
 use super::arms::{
     ArmRecord, BallSection, BandRecord, Banded, BlendArm, Branch, Meridian, RegularSpine,
-    Regulated, Ruling, Spine, SupportTrace, TrimRecord, TrimShape, Unminted, Unregulated,
-    chamfer_feet, chamfer_frustum, chamfer_setback_point, chamfer_strip, inward_unit, line_meet,
-    offset_room, plane_plane_blend, plane_sphere_blend, plane_sphere_room, refused_at,
+    Regulated, RimStation, Ruling, Spine, SupportTrace, TrimRecord, TrimShape, Unminted,
+    Unregulated, chamfer_feet, chamfer_frustum, chamfer_setback_point, chamfer_strip, inward_unit,
+    line_meet, offset_room, plane_plane_blend, plane_sphere_blend, plane_sphere_room, refused_at,
 };
-use super::band_end::{BandEnd, EndSection, MixedVertex, Overrun, Turn, TurnMeet, TurnRunOut};
+use super::band_end::{
+    BandEnd, CutOffs, EndSection, MixedVertex, Overrun, Turn, TurnMeet, TurnRunOut,
+};
 use super::build::fan_at;
 use super::chain::{
     Chain, ChainClosure, ContactLink, EdgeSite, Link, LinkAt, LinkSite, Meet, break_at_turns,
@@ -219,6 +222,7 @@ pub(crate) fn classified<T: Bounds>(
 /// The number of samples, ends included, the chain predicates take
 /// along each link: the certification schedule's, so the battery and
 /// the certificate look at the same places.
+// work-bound: unspendable — every sample is read, and which chains the predicates refuse turns on how many
 pub const CHAIN_SAMPLES: u32 = geom_brep::CERT_SAMPLES;
 
 /// The sense bit a blend face on a chain of this convexity mints with —
@@ -476,13 +480,12 @@ pub struct BatteryVerdict<T: Real> {
     /// The open-chain ends predicate 6 cut off ([`BandEnd::CutOff`]) —
     /// every end of every RULED link, and
     /// every plane–plane end where the request names the link's edge
-    /// alone — each with the section its end face cuts, sorted by
-    /// vertex and deduplicated. The open bands' plans read a link's
+    /// alone — each with the section its end face cuts. The open bands' plans read a link's
     /// cut-off ends and their kinds off this list rather than
     /// re-deciding them;
     /// an end missing from it is a verdict the body disagrees with. The
     /// corners the patch carves are not listed ([`corner_at`]).
-    pub end_faces: Vec<(VertexKey, EndSection<T>)>,
+    pub end_faces: CutOffs<T>,
     /// The junctions predicate 4 decided tangent, so one band runs
     /// through each: a [`topo::Relation::Tangent`] row between the two
     /// links' edges, in walk order.
@@ -2479,7 +2482,7 @@ pub fn run_battery_for<T: topo::AtRestPolicy + Bounds>(
     // --- 6. corner configuration at every OPEN chain's two ends. Each
     // end is judged beside the link that reaches it and against the
     // request, whose count of the vertex's edges decides the end.
-    let mut end_faces = Vec::new();
+    let mut end_faces = CutOffs::none();
     let mut turns: Vec<Turn<T>> = Vec::new();
     let mut mixed: Vec<MixedVertex> = Vec::new();
     for chain in &chains {
@@ -2487,7 +2490,7 @@ pub fn run_battery_for<T: topo::AtRestPolicy + Bounds>(
             let last = chain.rest().last().unwrap_or(chain.first());
             for (v, link) in [(head, chain.first()), (tail, last)] {
                 match corner_at(body, v, link, (&blended, &turns), size, band, kind)? {
-                    Some(BandEnd::CutOff(section)) => end_faces.push((v, section)),
+                    Some(BandEnd::CutOff(section)) => end_faces.push(link.edge(), v, section),
                     // Both chains a turn ends reach it; it is one turn,
                     // decided once.
                     Some(BandEnd::Turn(turn)) if !turns.iter().any(|t| t.vertex == v) => {
@@ -2504,8 +2507,6 @@ pub fn run_battery_for<T: topo::AtRestPolicy + Bounds>(
     for link in contacts.iter().flatten() {
         contact_caps_square(body, link, band)?;
     }
-    end_faces.sort_by_key(|(v, _)| *v);
-    end_faces.dedup_by_key(|(v, _)| *v);
     turns.sort_by_key(|t| t.vertex);
     mixed.sort_by_key(|m| m.vertex);
 
@@ -2948,10 +2949,7 @@ pub(crate) fn turn_reading<T: Decide, B: Banded<T>>(
 /// the band is a circle, or oblique, so it is an ellipse?
 ///
 /// Margin: the cap normal's **departure** from the ruling, `|n̂ × τ̂|`
-/// in METERS at the link's own lever arm — [`Link::arm_len`], the
-/// extent [`super::arms::Ruling::lever`] already meters the
-/// shared-ruling hypothesis at, so the two decisions about one link's
-/// ruling are levered alike. `Sign::Zero` is the circle; a definite
+/// in METERS at `lever` ([`cap_lever`]). `Sign::Zero` is the circle; a definite
 /// departure is the ellipse; an in-band reading escalates
 /// (two-tolerance, D4 ¶1 addendum). Nothing here reads a sampled
 /// normal: the cap plane's normal is the stored surface's, the ruling
@@ -3029,6 +3027,17 @@ pub fn cap_transverse<T: Decide + Bounds>(
                 })
         }
     }
+}
+
+/// **The arm an end face's tilt off square is levered at**: the longer
+/// of the link's own extent ([`Link::arm_len`], which
+/// [`super::arms::Ruling::lever`] meters the shared-ruling hypothesis at)
+/// and the ball's radius. The volume reads the circle this decides
+/// against the band's cylinder at the circle's radius, so on an edge
+/// shorter than the ball is wide the edge's extent would call square a
+/// circle the finished body then does not decide.
+fn cap_lever<T: Real, B>(link: &Link<T, B>, radius: T) -> Lever<T> {
+    link.arm_len.max(corner_arm(radius))
 }
 
 /// [`cap_transverse`]'s decision, on the cross product `tilt` of the
@@ -3286,8 +3295,10 @@ fn point_at<T: Decide>(body: &Body<T>, vertex: VertexKey) -> Result<Point3<T>, B
 
 /// Predicate 6 at one termination vertex, beside the link that reaches
 /// it and against the `requested` edges: the [`BandEnd`] it classified,
-/// or `None` at a curved link's end, which is judged as a corner alone
-/// and left to its open-chain door. A RULED link's end must be a plane
+/// or `None` at the end of a band about a circular rim whose vertex
+/// another requested edge shares, which is judged as a corner alone and
+/// left to its open-chain door. Such a rim requested alone is cut off by
+/// a plane end face square to it ([`revolved_section`]). A RULED link's end must be a plane
 /// cap, cut off in the section [`cap_transverse`] picks — and where that
 /// is the ellipse, the cap's three face normals independent
 /// ([`corner_independence`]). A plane–plane link's end is a trivalent
@@ -3372,7 +3383,7 @@ fn corner_at<T: topo::AtRestPolicy + Bounds, B: Banded<T>>(
             ));
         };
         let axis = frame.axis();
-        let section = cap_transverse(vertex, normal, axis, radius, link.arm_len, band)?;
+        let section = cap_transverse(vertex, normal, axis, radius, cap_lever(link, radius), band)?;
         if let EndSection::Ellipse(_) = section {
             let p = point_at(body, vertex)?;
             let mut normals = [Vec3::new(T::zero(), T::zero(), T::zero()); 3];
@@ -3432,16 +3443,17 @@ fn corner_at<T: topo::AtRestPolicy + Bounds, B: Banded<T>>(
         }
     }
     // Between planes, how many of the three edges the request names
-    // decides the end; the link's own edge is one of them. Any other
-    // band's end is judged as a corner alone, and the open-chain door
-    // says what it builds.
+    // decides the end; the link's own edge is one of them. A band about
+    // a circular rim is built at the cut-off alone, and any other of its
+    // ends is judged as a corner, whose open-chain door refuses it.
     let plane_plane = link.arm.is_plane_plane();
+    let coaxial = link.arm.is_coaxial();
     let named = edges.iter().filter(|e| requested.contains(e)).count();
     // One: the cut-off. Its end face's SHAPE is the end's own fact, read
     // before the neighbours are resolved as links — a curved end face's
     // rims need not have an arm, and the refusal is the end's, not a
     // neighbour's.
-    let end_normal = if plane_plane && named == 1 {
+    let end_normal = if (plane_plane || coaxial) && named == 1 {
         // `None` only at a non-manifold vertex or a stale key
         // (`cap_incidence`).
         let Some((_, _, end)) = cap_incidence(body, vertex, link.edge(), link.face_a, link.face_b)
@@ -3462,6 +3474,11 @@ fn corner_at<T: topo::AtRestPolicy + Bounds, B: Banded<T>>(
     } else {
         None
     };
+    if let Some(normal) = end_normal.filter(|_| coaxial) {
+        let p = point_at(body, vertex)?;
+        return revolved_section((vertex, p), link, normal, kind, band)
+            .map(|section| Some(BandEnd::CutOff(section)));
+    }
     let mut convex = 0usize;
     let mut normals = [Vec3::new(T::zero(), T::zero(), T::zero()); 3];
     let mut faces: Vec<FaceKey> = Vec::new();
@@ -3538,7 +3555,7 @@ fn corner_at<T: topo::AtRestPolicy + Bounds, B: Banded<T>>(
                     miss,
                 )
             })?;
-            mixed_corner_square(vertex, odd, &resolved, e_normal, band)?;
+            mixed_corner_square(vertex, odd, &resolved, (e_normal, radius), band)?;
             corner_independence(vertex, normals, radius, band)?;
             if named == 3 {
                 mixed = Some(MixedVertex { vertex, pair });
@@ -3621,7 +3638,7 @@ fn mixed_corner_square<T: Decide>(
     vertex: VertexKey,
     odd: &Link<T, ArmRecord<T>>,
     links: &[Link<T, ArmRecord<T>>],
-    e_normal: Vec3<T>,
+    (e_normal, radius): (Vec3<T>, T),
     band: Band,
 ) -> Result<(), BlendError> {
     if !links.iter().all(|l| l.arm.is_plane_plane()) {
@@ -3643,7 +3660,7 @@ fn mixed_corner_square<T: Decide>(
         ));
     };
     let tilt = spine.dir.get().normalize().cross(e_normal.normalize());
-    let decided = cap_departure(vertex, tilt, odd.arm_len, band)?;
+    let decided = cap_departure(vertex, tilt, cap_lever(odd, radius), band)?;
     match decided.sign {
         Sign::Zero => Ok(()),
         Sign::Positive | Sign::Negative => Err(BlendError::ObliqueMixedCorner {
@@ -3743,8 +3760,73 @@ fn cut_off_section<T: Decide + Bounds, B: Banded<T>>(
                 ));
             };
             let axis = frame.axis();
-            cap_transverse(vertex, normal, axis, radius, link.arm_len, band)
+            cap_transverse(vertex, normal, axis, radius, cap_lever(link, radius), band)
         }
+    }
+}
+
+/// **The section of a band about a circular rim by its plane end
+/// face**, of normal `normal`, at the rim's end `p`: the plane square to
+/// the rim there holds the rim's axis, so it cuts a torus in the ball's
+/// own circle and a frustum in a generator. Any other plane cuts neither
+/// in a curve this end holds, and refuses.
+///
+/// The tilt turns the plane about `p`, so it is levered at the farthest
+/// the section stands from `p`, the ball's far side or a frustum's farther
+/// foot, and at no less than the section's own width.
+///
+/// # Errors
+///
+/// [`BlendError::UnbuiltEnd`] ([`UnbuiltEnd::ObliqueEndFace`]) where the
+/// plane is definitely not square to the rim; [`BlendError::Escalated`]
+/// on an in-band tilt; [`BlendError::SurgeryInvariant`] where the link's
+/// band is about no axis.
+fn revolved_section<T: Decide, B: Banded<T>>(
+    (vertex, p): (VertexKey, Point3<T>),
+    link: &Link<T, B>,
+    normal: Vec3<T>,
+    kind: BlendKind,
+    band: Band,
+) -> Result<EndSection<T>, BlendError> {
+    let Some(RimStation { tangent, ball }) = RimStation::of(&link.band(), p) else {
+        return Err(invariant_broken(
+            EntityId::Edge(link.edge()),
+            "a band about a circular rim is neither a torus nor a frustum",
+        ));
+    };
+    // Both read exactly. The chord's length counts too: its generator holds
+    // one foot and misses the other by the tilt over that length. A circle
+    // is never wider than its far side stands from `p`. A section with no
+    // cover reads a poison lever, which escalates.
+    let section = match ball {
+        Some(ball) => Cover::circle(Core {
+            axis: geom::Line {
+                origin: ball.centre,
+                dir: ball.normal,
+            },
+            radius: ball.radius,
+        }),
+        None => {
+            let (a, b) = link.blend.trims(true);
+            Cover::segment(
+                chamfer_setback_point(&a.curve, p),
+                chamfer_setback_point(&b.curve, p),
+            )
+        }
+    };
+    let section = section.as_ref();
+    let from_the_end = ExtentBall::of_cover_from(section, p).lever();
+    let lever = from_the_end.max(ExtentBall::of_covered(section).diameter());
+    let departure = cap_departure(vertex, tangent.get().cross(normal.normalize()), lever, band)?;
+    match departure.sign {
+        Sign::Zero => Ok(match kind {
+            BlendKind::Fillet => EndSection::Circle(departure.margin),
+            BlendKind::Chamfer => EndSection::Chord,
+        }),
+        Sign::Positive | Sign::Negative => Err(unbuilt_end(UnbuiltEnd::ObliqueEndFace {
+            vertex,
+            margin: ClassifiedMargin::of(BlendDecision::CapTransverse.predicate(), departure, band),
+        })),
     }
 }
 
