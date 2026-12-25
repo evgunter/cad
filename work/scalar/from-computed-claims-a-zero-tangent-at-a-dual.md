@@ -1,13 +1,14 @@
 ---
 id: from-computed-claims-a-zero-tangent-at-a-dual
 kind: issue
-title: "Real::from_computed returned tangent zero at a dual: what a solved value is, and the units that take every other re-entry off it"
-status: open
+title: Real::from_computed returned tangent zero at a dual: what a solved value is, and the units that take every other re-entry off it
+status: closed
 opened: 2026-11-19
 priority: P1
 cost: H
 refs: [dl5-has-no-arm-for-a-selection-whose-result-is-the-payload, census-rows-whose-bracket-read-re-enters-the-scalar-are-filed-as-payload-or-selection]
-design: true
+closed: 2026-12-25
+pr: 11126
 ---
 
 Filed by the SCALAR orchestrator, 2026-11-19; restated 2026-11-20 on Ev's ruling on PR 7155.
@@ -141,3 +142,13 @@ claims a zero tangent by rule (a place moves with nothing) and is not in this.
 no type stops it: `scripts/gates/from-f64-allowlist.sh` marks each site, and
 those owed are on `from-f64-sites-the-split-left-on-the-bare-door` and
 `an-edges-parameter-ends-enter-a-carrier-piece-as-constants`.
+
+## Closed by PR 11126 (2026-12-25)
+
+`Real::from_computed` answers at `Real::Value`, so no call can hand a dual a
+zero tangent by it. The six marks still owed keep their own rows (the table
+above), and no dual reaches one. Of what "Also found" lists,
+`ExtentBall::of_overlap` is gone, `SplineWall`'s feet closed with PR 8148, and
+the two brackets are on
+`census-rows-whose-bracket-read-re-enters-the-scalar-are-filed-as-payload-or-selection`.
+The way in through `from_f64` is on the two rows named in the section before.
