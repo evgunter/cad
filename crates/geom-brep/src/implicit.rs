@@ -293,10 +293,19 @@ pub(crate) fn elliptic_distance_floor<T: Real>(
     section: geom::SectionAxes<T>,
     p: Point3<T>,
 ) -> T {
-    let two = T::from_f64(2.0);
     let form = StretchedForm::elliptic(frame, section, p);
-    let (off, g2) = (form.g.abs(), form.grad.norm_squared());
-    two * off / (g2.sqrt() + (g2 + two * off / section.least().powi(2)).sqrt())
+    elliptic_reach(
+        T::from_f64(2.0) * form.g.abs(),
+        form.grad.norm_squared(),
+        section.least(),
+    )
+}
+
+/// [`elliptic_distance_floor`]'s bound off `2|G|`, `|g|²` and the shorter
+/// semi-axis: it rises with the first and falls with the second, so a lower
+/// bound on the one and an upper bound on the other bound it from below.
+pub(crate) fn elliptic_reach<T: Real>(twice: T, slope2: T, least: T) -> T {
+    twice / (slope2.sqrt() + (slope2 + twice / least.powi(2)).sqrt())
 }
 
 /// The linearized implicit residual of `p` against `s`, in meters (the

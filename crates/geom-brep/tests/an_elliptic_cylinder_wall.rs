@@ -431,7 +431,7 @@ fn a_line_meets_the_wall_where_its_quadratic_does() {
 }
 
 /// **The doors with no reading of the kind say so**: both route tables but
-/// a line's row, the offset, and the edge certificate of a spline.
+/// a line's row and a conic's, the offset, and the edge certificate of a spline.
 #[test]
 fn the_unbuilt_doors_refuse_the_kind() {
     for other in SurfaceKind::ALL {
@@ -448,7 +448,11 @@ fn the_unbuilt_doors_refuse_the_kind() {
     }
     for curve in CurveKind::ALL {
         let route = geom_brep::curve_face::route(curve, SurfaceKind::EllipticCylinder);
-        assert_eq!(route.implemented, curve == CurveKind::Line, "{curve:?}");
+        let read = matches!(
+            curve,
+            CurveKind::Line | CurveKind::Circle | CurveKind::Ellipse
+        );
+        assert_eq!(route.implemented, read, "{curve:?}");
     }
     let w = wall::<f64>(2.0, 1.25);
     for d in [0.1, -0.1] {
@@ -664,7 +668,7 @@ fn a_points_foot_is_the_wall_point_it_stands_off() {
         for i in 0..48 {
             let u = f64::from(i) * TAU / 48.0;
             let (p, n) = (w.eval(u, 0.7), w.normal(u, 0.7));
-            for k in [0.0, 1e-3, 0.5, -1e-3, -0.25, -0.5] {
+            for k in [0.0, 1e-3, 0.49, -1e-3, -0.25, -0.49] {
                 let d = k * sharpest;
                 let q = p + n * d;
                 let what = format!("({a}, {b}) at {u}, {d} off");
@@ -672,7 +676,9 @@ fn a_points_foot_is_the_wall_point_it_stands_off() {
                     distance(&w, q).is_none(),
                     "{what}: a distance in closed form"
                 );
-                let (dist, at, normal) = foot(&w, q).expect("a foot");
+                let near = foot(&w, q).expect("a foot");
+                let (dist, at, normal) = (near.least, near.foot, near.normal);
+                assert!((near.most - d.abs()).abs() < 1e-10, "{what}: {near:?}");
                 assert!((dist - d).abs() < 1e-10, "{what}: {dist}");
                 assert!(at.distance(p) < 1e-9, "{what}: {}", at.distance(p));
                 assert!((normal - n).norm() < 1e-8, "{what}: {normal:?}");
@@ -725,7 +731,7 @@ fn an_enclosure_holds_the_distance_from_the_wall_anywhere() {
             let span =
                 |lo: f64, c: f64| Interval::from_f64(lo).enclosure_hull(Interval::from_f64(c));
             let boxed = g.origin() + g.u_ref() * span(from.0, x) + g.v_ref() * span(from.1, y);
-            let got = foot(&wide, boxed).expect("a foot").0;
+            let got = foot(&wide, boxed).expect("a foot").least;
             let held = got.ends().expect("a bracket");
             let what = format!("({a}, {b}), {from:?} to ({x}, {y}): {truth} in {held:?}");
             assert!(
@@ -740,6 +746,86 @@ fn an_enclosure_holds_the_distance_from_the_wall_anywhere() {
             assert_eq!(sign, side, "{what}: the residual");
         }
     }
+}
+
+/// **Past the wall's reach a reader gets no distance: a length under it and one
+/// over it, by their names**, the first on the point's own side, though the
+/// normal of the wall point found there may face away from it. The oracle is
+/// the least to a dense sampling of the section.
+///
+/// Mutants: the length along the found point's normal for `least`, whose side
+/// is wrong at some; the greater length for it, which is over the distance.
+#[test]
+fn past_the_reach_the_two_lengths_hold_the_distance_between_them() {
+    use geom_brep::curve_face::carrier_distance::foot;
+    let f = frame::<f64>();
+    let (mut facing, mut parted) = (0, 0);
+    for (a, b) in [(1.5, 1.0), (5.76, 1.0), (20.0, 1.0), (0.05, 1.0)] {
+        let w = wall::<f64>(a, b);
+        for i in 0..60 {
+            for j in 0..60 {
+                let (x, y) = (
+                    0.1 * a.max(b) * (f64::from(i) - 29.5),
+                    0.1 * a.max(b) * (f64::from(j) - 29.5),
+                );
+                let q = f.origin() + f.u_ref() * x + f.v_ref() * y;
+                let nearest = foot(&w, q).expect("a foot");
+                let out = (x / a).powi(2) + (y / b).powi(2) > 1.0;
+                let near = (0..720)
+                    .map(|k| w.eval(f64::from(k) * TAU / 720.0, 0.0).distance(q))
+                    .fold(f64::INFINITY, f64::min);
+                // The sampling misses the nearest by less than its step.
+                let step = a.max(b) * TAU / 720.0;
+                let what = format!("{a} : {b} at ({x}, {y}): {nearest:?}, {near}");
+                assert_eq!(nearest.least > 0.0, out, "{what}");
+                assert!(nearest.least.abs() <= near + 1e-12, "{what}");
+                assert!(nearest.most >= near - step, "{what}");
+                parted += usize::from(nearest.most > 1.5 * nearest.least.abs());
+                facing += usize::from(((q - nearest.foot).dot(nearest.normal) > 0.0) != out);
+            }
+        }
+    }
+    assert!(facing > 50, "{facing} found points whose normal faces away");
+    assert!(parted > 50, "{parted} points whose two lengths part");
+}
+
+/// **A piece of a line that crosses the wall is not read as clear of it**, from
+/// its middle deep inside, where the greater length that `foot` answers is up
+/// to the ratio of the semi-axes over the distance.
+///
+/// Mutant: the greater length for the lesser.
+#[test]
+fn a_piece_across_the_wall_has_no_floor_over_it() {
+    use geom_brep::curve_face::carrier_distance::{
+        foot, piece_curl, piece_range, reach, slope_along,
+    };
+    let f = frame::<f64>();
+    let mut over = 0;
+    for (a, b) in [(1.5, 1.0), (5.76, 1.0), (20.0, 1.0)] {
+        let w = wall::<f64>(a, b);
+        let rho = reach(&w).expect("a reach");
+        for x in [0.0135 * a, 0.02 * a, 0.2 * a, 0.5 * a] {
+            let mid = f.origin() + f.u_ref() * x + f.v_ref() * 1e-4;
+            let at = foot(&w, mid).expect("a foot");
+            let (floor, most) = (at.least.abs(), at.most);
+            let near = (0..100_000)
+                .map(|i| w.eval(f64::from(i) * TAU / 1e5, 0.0).distance(mid))
+                .fold(f64::INFINITY, f64::min);
+            let what = format!("{a} : {b} at {x}: {floor}, {near} and {most}");
+            assert!(0.0 < floor && floor <= near, "{what}");
+            assert!(most >= near - 1e-6, "{what}");
+            // The line along the shorter axis leaves the wall both ways.
+            let ell = 1.5 * b;
+            let curl = piece_curl(rho, 0.0, most, ell, |gap| gap > band().escalate());
+            let (lo, hi) = piece_range(&at, slope_along(at.normal, f.v_ref()), ell, curl);
+            assert!(lo <= 0.0 && hi >= near, "{what}: {lo} to {hi}");
+            over += usize::from(most > ell);
+        }
+    }
+    assert!(
+        over > 2,
+        "{over} poses whose found distance is past the piece"
+    );
 }
 
 /// **The lever about a wall point is under every bend it speaks for, and is

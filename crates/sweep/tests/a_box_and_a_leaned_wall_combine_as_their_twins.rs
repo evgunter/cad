@@ -16,7 +16,7 @@ use std::sync::Arc;
 use crate::a_plane_splits_a_leaned_wall::{
     DISC, LEAN, SHALLOW, axial, both, elliptic_walls, tol, volume,
 };
-use crate::an_arc_extrudes_along_any_lean::{BORE, Bulges, CONCAVE, OBROUND, ROUNDED};
+use crate::an_arc_extrudes_along_any_lean::{BORE, Bulges, CONCAVE, OBROUND, ROUNDED, profile};
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Arc2, Bounds, Decide, Interval, Point2};
 use profile::{Profile, RawLoop, Segment, SketchPlane};
@@ -26,11 +26,16 @@ use topo::{
     AtRestBody, AtRestPolicy, BooleanDecision, BooleanError, BooleanResult, ValidationError,
 };
 
+/// Two arcs that bow apart, of two circles.
+const LENS: Bulges = &[(0.8, 0.0, 0.4), (-0.8, 0.0, 0.6)];
+/// Two arcs that bow one way, of two circles.
+const LUNE: Bulges = &[(1.0, 0.0, 1.0), (-1.0, 0.0, -0.4)];
+
 /// A post leaned so far that its section is twenty times as long as wide.
 const FAR: [f64; 3] = [40.0, 0.0, 2.0];
 
 type Planes = Vec<HalfSpace>;
-type Got<T> = Result<BooleanResult<T>, BooleanError>;
+pub(crate) type Got<T> = Result<BooleanResult<T>, BooleanError>;
 
 /// The box that a tool is cut from, clear of every tool's own planes.
 fn within(v: [f64; 3]) -> [(f64, f64); 3] {
@@ -44,9 +49,9 @@ fn tool(planes: &[HalfSpace], v: [f64; 3]) -> AtRestBody<f64> {
 
 /// The union, what the two share, the post less the tool and the tool less
 /// the post.
-const OPS: [&str; 4] = ["the union", "the meet", "post less tool", "tool less post"];
+pub(crate) const OPS: [&str; 4] = ["the union", "the meet", "post less tool", "tool less post"];
 
-fn combine<T>(op: usize, post: &AtRestBody<T>, tool: &AtRestBody<T>) -> Got<T>
+pub(crate) fn combine<T>(op: usize, post: &AtRestBody<T>, tool: &AtRestBody<T>) -> Got<T>
 where
     T: AtRestPolicy<Finished = AtRestBody<T>> + Decide + Bounds,
 {
@@ -61,18 +66,18 @@ where
 /// What a result holds: its volume and pad, and how many faces, edges and
 /// vertices bound it.
 #[derive(Debug)]
-struct Held {
-    volume: (f64, f64),
+pub(crate) struct Held {
+    pub(crate) volume: (f64, f64),
     cells: [usize; 3],
 }
 
 /// What `got` holds, its body passing the census with its own records.
 ///
 /// *Not yet*: the census leaves some pairs of a wall and a face near it
-/// undecided, in either twin and seldom in both, so an undecided pair is
-/// let by
+/// undecided, in either twin and seldom in both, and in both a touch at a
+/// corner of two walls, so what is undecided is let by
 /// (`work/lathe/a-split-cuts-no-elliptic-cylinder-wall.md`).
-fn held(what: &str, got: BooleanResult<f64>) -> Held {
+pub(crate) fn held(what: &str, got: BooleanResult<f64>) -> Held {
     match got {
         BooleanResult::Empty => Held {
             volume: (0.0, 0.0),
@@ -89,6 +94,7 @@ fn held(what: &str, got: BooleanResult<f64>) -> Held {
                         found,
                         ValidationError::CensusUndecidable { .. }
                             | ValidationError::CensusEscalated { .. }
+                            | ValidationError::BoundaryCrossesItselfUndecided { .. }
                     ),
                     "{what}: the census: {found:?}"
                 );
@@ -106,7 +112,7 @@ fn held(what: &str, got: BooleanResult<f64>) -> Held {
 }
 
 /// The four results over one pair of bodies.
-fn four(what: &str, post: &AtRestBody<f64>, tool: &AtRestBody<f64>) -> [Held; 4] {
+pub(crate) fn four(what: &str, post: &AtRestBody<f64>, tool: &AtRestBody<f64>) -> [Held; 4] {
     core::array::from_fn(|op| {
         let what = format!("{what}, {}", OPS[op]);
         let got = combine(op, post, tool).unwrap_or_else(|e| panic!("{what}: {e}"));
@@ -118,8 +124,32 @@ fn sum((a, p): (f64, f64), (b, q): (f64, f64)) -> (f64, f64) {
     (a + b, p + q)
 }
 
+/// A result at the enclosure scalar has as many faces as `at`, and its
+/// volume holds `at`'s.
+pub(crate) fn encloses(what: &str, wide: &BooleanResult<Interval>, at: &Held) {
+    let BooleanResult::Body(wide) = wide else {
+        assert_eq!(at.cells, [0; 3], "{what}: nothing at the enclosure scalar");
+        return;
+    };
+    let sum = topo::mass_properties(
+        &wide.body,
+        tol(),
+        topo::test_support::pinned_resolution(tol()),
+    )
+    .unwrap_or_else(|e| panic!("{what}: {e}"))
+    .enclosure;
+    let (lo, hi) = (sum.volume.lo(), sum.volume.hi());
+    let slack = at.volume.1 + sum.volume_pad.hi() + 1e-12;
+    assert_eq!(wide.body.faces().count(), at.cells[0], "{what}");
+    assert!(
+        lo - slack <= at.volume.0 && at.volume.0 <= hi + slack && hi - lo <= 1e-3,
+        "{what}: {} in [{lo}, {hi}]",
+        at.volume.0
+    );
+}
+
 /// Two volumes agree within their pads and rounding, which grows with them.
-fn same(what: &str, (a, pad): (f64, f64), (b, more): (f64, f64)) {
+pub(crate) fn same(what: &str, (a, pad): (f64, f64), (b, more): (f64, f64)) {
     let slack = pad + more + 1e-11 * (1.0 + a.abs() + b.abs());
     assert!(
         (a - b).abs() <= slack,
@@ -128,7 +158,12 @@ fn same(what: &str, (a, pad): (f64, f64), (b, more): (f64, f64)) {
 }
 
 /// The four results count what the bodies share as they must, with no twin.
-fn adds_up(what: &str, [union, meet, less, rest]: &[Held; 4], post: (f64, f64), tool: (f64, f64)) {
+pub(crate) fn adds_up(
+    what: &str,
+    [union, meet, less, rest]: &[Held; 4],
+    post: (f64, f64),
+    tool: (f64, f64),
+) {
     let shared = meet.volume;
     for (law, a, b) in [
         (
@@ -382,6 +417,148 @@ fn a_leaned_drawn_in_plate_combines_as_its_twin() {
     compared(every_tool("the drawn-in plate", &[CONCAVE], LEAN), 0);
 }
 
+/// **Two arcs of two circles that meet at a corner**: each cap's arc of one
+/// wall ends on the other, and both its faces go into that wall's material, so
+/// whether the arc lies in the wall's face is asked. It leaves the wall at the
+/// corner, whether the walls bow apart, as the lens's do, or one way, as the
+/// lune's.
+///
+/// *Not yet*, at an ε of `1e-6`: three tools with a side that leaves the lens's
+/// wall within a thousandth of a radian, as in
+/// [`a_side_nearly_in_the_wall_is_undecided_within_its_bend`] (`work/lathe/a-tools-side-nearly-in-the-wall-refuses-where-its-face-crosses-it.md`).
+///
+/// Mutant: the arc left unread in `slit::conic_or_line_on`, which refuses most
+/// of what is built here.
+#[test]
+fn a_leaned_lens_combines_as_its_twin() {
+    let shallow = [
+        "right through, along x",
+        "right through, along y",
+        "a pocket along x",
+    ];
+    let bodies = both::<f64>(&[LENS], LEAN);
+    let (near, rest): (Vec<_>, Vec<_>) = tools(LEAN, (0.8, 0.0))
+        .into_iter()
+        .partition(|t| shallow.contains(&t.0) && tol().eps() > 1e-7);
+    compared(as_their_twins("the lens", &bodies, LEAN, rest), 0);
+    for (name, planes) in near {
+        for op in 0..OPS.len() {
+            let got = combine(op, &bodies[0], &tool(&planes, LEAN));
+            assert!(
+                matches!(got, Err(BooleanError::CurvedSectorSideUnsupported { .. })),
+                "{name}: {got:?}"
+            );
+        }
+    }
+    compared(every_tool("the lune", &[LUNE], LEAN), 0);
+}
+
+/// **A tool's side is told from the wall only where it stands off it past the
+/// wall's bend.** A block's level edge pierces the post where the block's
+/// upright side lies almost in the wall's tangent plane. At a slope `s` a ray
+/// clears a bend of radius `L` by `s²L/4` at most, and under ε that is no side.
+///
+/// Mutants: `bend_radius_about` ten thousand times over, which builds the first;
+/// a hundredth of it, which refuses the last.
+#[test]
+fn a_side_nearly_in_the_wall_is_undecided_within_its_bend() {
+    let [post, _] = both::<f64>(&[DISC], LEAN);
+    let [vx, vy, vz] = LEAN;
+    let z = 0.42 * vz;
+    let eps = tol().eps();
+    for (clears, builds) in [(0.4, false), (400.0, true)] {
+        let slope = (4.0 * clears * eps).sqrt();
+        // The wall's normal has no part along z where the section's normal
+        // stands square to the lean, and `slope` of it a little round.
+        let square = vx.atan2(-vy);
+        let a = square + slope * vz / vx.hypot(vy);
+        let edge = a.sin() + 0.42 * vy;
+        let block = a_box((-8.0, 8.0), (-8.0, edge), (z, 8.0));
+        for (op, name) in OPS.iter().enumerate() {
+            let got = combine(op, &post, &tool(&block, LEAN));
+            let what = format!("{name}, clear by {clears} ε: {got:?}");
+            if builds {
+                assert!(got.is_ok(), "{what}");
+            } else {
+                assert!(
+                    matches!(got, Err(BooleanError::CurvedSectorSideUnsupported { .. })),
+                    "{what}"
+                );
+            }
+        }
+    }
+}
+
+/// **A body of round and elliptic walls combines with boxes as its upright
+/// twin does.** Under a lean of a part of ε a small arc's wall is round, its
+/// rims level to the band, and a large one's elliptic: the two are neighbours,
+/// smoothly on the oval and at a corner on the thin lens.
+///
+/// The leans are under the band over the bodies' height. Past it a box's
+/// upright face and a leaned edge are apart by a length in the band, and a
+/// body of flat walls refuses there too.
+///
+/// Mutant: a conic beside an elliptic wall left unread, which refuses the lens.
+#[test]
+fn a_body_of_round_and_elliptic_walls_combines_as_its_twin() {
+    let quarter = core::f64::consts::SQRT_2 - 1.0;
+    let half = 0.5_f64.sqrt();
+    let (x, y) = (2.0 * half, 0.5 * half);
+    // Quarter turns of radii 2 and 0.5, each tangent to the next.
+    let oval = [(x, -y), (x, y), (-x, y), (-x, -y)].map(|(x, y)| (x, y, quarter));
+    // Arcs of radii 0.05 and 1.
+    let thin = [(0.05, 0.0, 1.0), (-0.05, 0.0, 0.025_02)];
+    let (all, high) = ((-3.0, 3.0), (0.3, 0.6));
+    let boxes = [
+        ("level", all, all, high),
+        ("half", (0.1, 3.0), all, high),
+        ("over a joint", (1.2, 3.0), (0.1, 3.0), high),
+        ("a strip out of the top", all, (0.2, 0.5), (0.3, 2.0)),
+        ("right through", (1.3, 1.6), (0.2, 0.6), (-1.0, 2.0)),
+        ("through the oval's joints", (x, 3.0), all, high),
+        ("flush with a cap", (0.5, 3.0), (-3.0, 0.3), (0.0, 0.5)),
+        ("half the lens", (0.01, 3.0), all, high),
+        (
+            "a corner of the lens",
+            (0.03, 3.0),
+            (-0.01, 3.0),
+            (0.3, 1.6),
+        ),
+    ];
+    for (name, section, lean, elliptic) in [
+        ("the oval", &oval[..], 0.3, 2),
+        ("the thin lens", &thin[..], 2.0, 1),
+    ] {
+        let lean = lean * tol().eps();
+        let bodies = twins(
+            &profile::<f64>(SketchPlane::xy(), &[&*section.to_vec().leak()]),
+            [0.0, lean, 1.0],
+            tol(),
+        );
+        let walls = |body: &AtRestBody<f64>, kind| {
+            let of = |f| body.face_surface(f).unwrap().kind() == kind;
+            body.faces().filter(|&(f, _)| of(f)).count()
+        };
+        let mixed = walls(&bodies[0], geom::SurfaceKind::EllipticCylinder);
+        assert_eq!(mixed, elliptic, "{name}: elliptic walls");
+        assert!(walls(&bodies[0], geom::SurfaceKind::Cylinder) > 0, "{name}");
+        for (what, x, y, z) in boxes {
+            let what = format!("{name}, {what}");
+            let t = topo::test_support::finished(&what, brick::<f64>(x, y, z, tol()), tol());
+            let [a, b] = [0, 1].map(|k| four(&what, &bodies[k], &t));
+            adds_up(&what, &b, volume(&what, &bodies[1]), volume(&what, &t));
+            for (a, b) in a.iter().zip(&b) {
+                assert_eq!(a.cells, b.cells, "{what}: faces, edges and vertices");
+                // A leaned slice stands off the upright one by less than the
+                // lean, over an outline less than ten round.
+                let off = (a.volume.0 - b.volume.0).abs();
+                let slack = a.volume.1 + b.volume.1 + 1e-11 + 10.0 * lean;
+                assert!(off <= slack, "{what}: {a:?} against {b:?}");
+            }
+        }
+    }
+}
+
 /// A wall leaned to within `12°` of the sketch plane.
 #[test]
 fn a_post_leaned_shallow_combines_as_its_twin() {
@@ -416,8 +593,11 @@ fn an_obround_leaned_shallow_combines_as_its_twin() {
 
 /// **A section twenty times as long as it is wide combines as its twin.**
 ///
-/// The edge through the seam vertex is left out, and refuses typed: the wall
-/// falls from it by less than ε over a third of a millimetre.
+/// The edge through the seam vertex is left out, and refuses: the wall falls
+/// from it by less than ε over a third of a millimetre. *Not yet*: on the
+/// obround, whose flat side the block is flush with there, it blames the kernel,
+/// as the round twin does in two of the four
+/// (`work/lathe/a-block-flush-with-a-side-at-its-smooth-corner-blames-the-kernel.md`).
 #[test]
 fn a_post_leaned_far_combines_as_its_twin() {
     let eps = tol().eps();
@@ -439,9 +619,77 @@ fn a_post_leaned_far_combines_as_its_twin() {
         let t = tool(&seam[0].1, FAR);
         for (op, what) in OPS.iter().enumerate() {
             let got = combine(op, &bodies[0], &t);
-            assert!(got.is_err(), "{name}, {through}, {what}: {got:?}");
+            let named = match got {
+                Err(BooleanError::CurvedPierceUnsupported { .. }) => name == "the disc",
+                Err(BooleanError::ClassificationInvariant { .. }) => name == "the obround",
+                _ => false,
+            };
+            assert!(named, "{name}, {through}, {what}: {got:?}");
         }
     }
+}
+
+/// A block about a point of [`FAR`]'s post, turned by the angles `turned`
+/// about its own axes, `half` as long each way.
+fn turned_block(at: [f64; 2], turned: [f64; 3], half: [f64; 3]) -> Planes {
+    let mut axes = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    for (k, a) in turned.into_iter().enumerate() {
+        let ((s, c), [i, j]) = (a.sin_cos(), [(k + 1) % 3, (k + 2) % 3]);
+        let (p, q): ([f64; 3], [f64; 3]) = (axes[i], axes[j]);
+        axes[i] = core::array::from_fn(|x| c * p[x] + s * q[x]);
+        axes[j] = core::array::from_fn(|x| c * q[x] - s * p[x]);
+    }
+    let [round, along] = at;
+    let o: [f64; 3] = [
+        round.cos() + along * FAR[0],
+        round.sin() + along * FAR[1],
+        along * FAR[2],
+    ];
+    axes.into_iter()
+        .zip(half)
+        .flat_map(|(n, h)| {
+            [1.0, -1.0].map(|way| {
+                hs(
+                    core::array::from_fn(|x| o[x] + way * h * n[x]),
+                    n.map(|c| way * c),
+                )
+            })
+        })
+        .collect()
+}
+
+/// **A block at any attitude combines with a post twenty times as long as wide
+/// as its twin**, round the section and along the post, where its edges run far
+/// past the wall's sharp ends.
+///
+/// Mutant: a far point's side read off the normal of the wall point found for
+/// it (`elliptic_wall::nearest`), which refuses some of these as the kernel's
+/// fault.
+#[test]
+fn a_turned_block_combines_with_a_post_leaned_far_as_its_twin() {
+    let eps = tol().eps();
+    if !(1e-10..1e-7).contains(&eps) {
+        test_utils::vacuity::stood_down(
+            "ε outside 1e-10 to 1e-7",
+            "as `a_post_leaned_far_combines_as_its_twin`",
+        );
+        return;
+    }
+    let blocks = (0..24_u8).map(|k| {
+        let k = f64::from(k);
+        let turn = |by: f64| (by * k).rem_euclid(2.0 * PI);
+        let size = |by: f64| 0.2 + 1.3 * (by * k).fract();
+        let planes = turned_block(
+            [turn(2.4), 0.2 + 0.6 * (0.618_034 * k).fract()],
+            [0.3 + turn(1.7), 0.5 + turn(2.9), 0.9 + turn(0.7)],
+            [size(0.324_72), size(0.754_88), size(0.569_84)],
+        );
+        (format!("block {k}"), planes)
+    });
+    compared(
+        as_their_twins("the disc", &both::<f64>(&[DISC], FAR), FAR, blocks),
+        0,
+    );
 }
 
 /// A prism along `v` whose keel is the ruling through the sketch point `p`,
@@ -883,26 +1131,7 @@ fn a_leaned_post_combines_at_the_enclosure_scalar() {
                 continue;
             }
             let wide = wide.unwrap_or_else(|e| panic!("{what}, boxed: {e:?}"));
-            let at = held(&what, got);
-            let BooleanResult::Body(wide) = wide else {
-                assert_eq!(at.cells, [0; 3], "{what}: nothing at the enclosure scalar");
-                continue;
-            };
-            let sum = topo::mass_properties(
-                &wide.body,
-                tol(),
-                topo::test_support::pinned_resolution(tol()),
-            )
-            .unwrap_or_else(|e| panic!("{what}: {e}"))
-            .enclosure;
-            let (lo, hi) = (sum.volume.lo(), sum.volume.hi());
-            let slack = at.volume.1 + sum.volume_pad.hi() + 1e-12;
-            assert_eq!(wide.body.faces().count(), at.cells[0], "{what}");
-            assert!(
-                lo - slack <= at.volume.0 && at.volume.0 <= hi + slack && hi - lo <= 1e-3,
-                "{what}: {} in [{lo}, {hi}]",
-                at.volume.0
-            );
+            encloses(&what, &wide, &held(&what, got));
         }
     }
     assert!(undecided.len() <= 32, "undecided: {undecided:#?}");

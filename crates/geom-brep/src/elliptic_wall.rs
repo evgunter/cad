@@ -24,6 +24,7 @@ use geom::{Curve3, Frame, SectionAxes, Surface};
 use geom_core::k_stats::decide_reported;
 use geom_core::{Band, Decide, Decided, Margin, MarginDiag, Point3, Real, Sign, Size, Vec3};
 
+use crate::curve_face::carrier_distance::Nearest;
 use crate::extent::Reach;
 use crate::intersect::{
     DecidingRow, PlaneCylinder, SectionError, SectionPlane, SectionPoseRead, closed_form_shown,
@@ -132,14 +133,24 @@ pub fn round_section<T: Real>(
     p - frame.u_ref() * (a * (x * sink + y * sin)) + frame.v_ref() * (b * (x * sin - y * sink))
 }
 
-/// How many times [`nearest`] moves its wall point. Within the wall's
-/// reach each move takes the miss to about its cube, and three leave
-/// rounding; a move more or fewer costs no enclosure its truth, only its
+/// **The depth inside an elliptic wall to which [`nearest`] finds the nearest
+/// point to rounding**: half the radius that the section bends at at its
+/// sharpest, which is the least distance from the wall to its medial axis.
+/// The moves slow down toward the axis. On a section twenty times as long as
+/// it is wide the distance is right to 1e-10 at 0.8 of that radius, and to a
+/// hundredth of it at 0.95.
+pub fn found_within<T: Real>(section: SectionAxes<T>) -> T {
+    section.sharpest() * T::from_f64(0.5)
+}
+
+/// How many times [`nearest`] moves its wall point. Within the depth
+/// [`found_within`] each move takes the miss to about its cube, and three
+/// leave rounding; a move more or fewer costs no enclosure its truth, only its
 /// width.
 const NEAREST_MOVES: usize = 4;
 
-/// **A point's signed distance from the wall, positive outside, a point of
-/// the wall nearest it, and the wall's unit normal there.**
+/// **What the wall has nearest a point** ([`Nearest`]), its signed distance
+/// positive outside.
 ///
 /// The nearest point is a root of a quartic and is not solved for. It is
 /// moved to from the wall point on the axis's own ray, each time along the
@@ -149,9 +160,10 @@ const NEAREST_MOVES: usize = 4;
 /// an enclosure the distance is their hull. A move that is undefined
 /// somewhere in the enclosure is not made, which leaves the last wall point
 /// good. At a point scalar the distance is `q − e` along the normal, which
-/// is the distance to rounding for a point within the wall's reach
-/// ([`SectionAxes::sharpest`]). Past it, inside, two wall points may be near
-/// one point, and this is the distance from one of them.
+/// is the distance to rounding for a point no deeper inside than
+/// [`found_within`], and for one as near outside. Farther off either way `e`
+/// may not be the nearest, so `|q − e|` is only the greater length, and the
+/// lesser is the floor.
 ///
 /// On the axis no ray names a side, so the wall point and the normal are
 /// poison. The distance is there the floor, which is the shorter semi-axis,
@@ -161,7 +173,7 @@ pub(crate) fn nearest<T: Decide>(
     frame: &Frame<T>,
     section: SectionAxes<T>,
     q: Point3<T>,
-) -> (T, Point3<T>, Vec3<T>) {
+) -> Nearest<T> {
     let (a, b) = (section.semi_u(), section.semi_v());
     let from = q - frame.origin();
     let (x, y) = (from.dot(frame.u_ref()), from.dot(frame.v_ref()));
@@ -204,14 +216,23 @@ pub(crate) fn nearest<T: Decide>(
     let signed = |miss: T| side.select_le_zero(-miss, miss);
     let floor = crate::implicit::elliptic_distance_floor(*frame, section, q);
     let held = signed(floor).enclosure_hull(signed(far.max(floor)));
-    let dist = if !held.is_poison() {
+    let least = if !held.is_poison() {
         held
     } else if off_axis {
-        dx * n + dy * m
+        // Past the depth that the wall point is found to, it may be far from
+        // the nearest and its normal may face away from the point: the side is
+        // the wall form's and the length its floor.
+        let past = dx.powi(2) + dy.powi(2) - found_within(section).powi(2);
+        past.select_le_zero(dx * n + dy * m, signed(floor))
     } else {
         signed(floor)
     };
-    (dist, foot, frame.u_ref() * n + frame.v_ref() * m)
+    Nearest {
+        least,
+        most: far.max(floor),
+        foot,
+        normal: frame.u_ref() * n + frame.v_ref() * m,
+    }
 }
 
 /// **A range holding the signed distance of every point of `carrier` over

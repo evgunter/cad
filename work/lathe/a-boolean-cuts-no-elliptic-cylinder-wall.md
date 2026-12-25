@@ -27,7 +27,10 @@ decided as it opens:
 - `boolean/slit.rs`: `bend_across`, whose answer here is the section's own
   curvature and not the way to the axis; the carrier's pose; the disc side;
 - `boolean/trace.rs`: how far the wall reaches off a plane, the section's
-  support in place of the radius;
+  support in place of the radius. *Not a Boolean's arm*, as it turned out:
+  `plane_misses` serves the trace of a draft alone
+  (`crates/editor-core/src/trace.rs`), which asks it first of every face and
+  refuses a leaned wall as unsupported;
 - the ring lane, where a cut leaves a loop in the wall that meets no seam: it
   runs on arcs of a circle, so on the wall's round image and not by swapping a
   radius (`a-split-cuts-no-elliptic-cylinder-wall`, Traps). The split did not
@@ -101,8 +104,9 @@ hides them:
 3. `boolean/reduce.rs`: `crossing_decision` above; an arc against the wall is
    refused at the frontier door, which is
    `a-round-edge-has-no-lane-against-an-elliptic-cylinder`.
-4. `boolean/trace.rs`, a wall's reach off a plane: refuses. Its answer is the
-   section's support, `√(a²(û·n)² + b²(v̂·n)²)`; the round arm levers by
+4. `boolean/trace.rs`, a wall's reach off a plane: refuses, and no Boolean
+   asks it (above). Its answer would be the section's support,
+   `√(a²(û·n)² + b²(v̂·n)²)`; the round arm levers by
    `uniform_curvature_arm`, which is poison for this kind.
 5. `boolean/slit.rs`: `bend_across` answers `None`, and the way to the axis
    would be wrong here (the curvature is `implicit_hessian_form / |∇F|`); then
@@ -161,10 +165,12 @@ each arm and each quiet site. What moved from the lists above:
   cylinder as no two kinds it knew, so a tool's edge on a ruling refused;
 - the near-wall foot (`geom_brep::elliptic_wall::nearest`) serves every reader
   that stays within the wall's reach, and `distance` still answers `None`;
-- `trace.rs`'s reach of a wall off a plane has no caller in a Boolean for this
-  pair and still refuses;
+- `trace.rs`'s reach of a wall off a plane is the draft trace's, and still
+  refuses;
 - `tangent_locus` answers `Unread` of two ovals that touch along one ruling
-  and cross along others, where it had answered the touch.
+  and cross along others, where it had answered the touch, and the glue door
+  refuses on that: it had taken it for no touch, which the roster hides
+  today.
 
 What stays refused, each with its row: planes nearly along the wall
 (`a-plane-nearly-along-a-leaned-wall-refuses-where-a-round-one-builds`), some

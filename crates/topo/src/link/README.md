@@ -287,8 +287,9 @@ be between the arc and its chord (`chords_clear`).
 of the circle is needed. Between `p` and `q` the arc is on one side of its
 tangent at `p`. So where the tangent reads zero, `|τ|·ℓ ≤ z`, the arc dips
 by at most `z`, inside the band. `ρ` is there the section's sharpest radius
-of curvature, so an arc no longer than half of it turns by half a radian at
-most and does not come back, and `q` is a point of the wall about `ℓ` away
+of curvature, and the arc covers half of it at the section's speed at `p`. That speed
+grows by an eighth at most along the arc, which so turns by nine sixteenths of
+a radian at most and does not come back, and `q` is a point of the wall about `ℓ` away
 (`geom_brep::round_section`).
 
 A cylinder is the same all along its ruling. A cone's sections scale

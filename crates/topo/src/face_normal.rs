@@ -693,15 +693,15 @@ pub(crate) fn face_outward_normal_at_foot<T: Decide>(
             clear(Margin::norm3(p - core))?;
         }
         // Its gradient is the normal on the wall alone, so it is read at the
-        // foot, which is found within the wall's reach: its medial axis
-        // stands nowhere nearer it than its sharpest radius of curvature.
+        // foot, no farther off than the depth to which that is found.
         geom::Surface::EllipticCylinder { section, .. } => {
             let unread = FootNormalError::Unread;
-            let (dist, foot, _) =
-                geom_brep::curve_face::carrier_distance::foot(surface, p).ok_or(unread)?;
-            let short = Margin::of(section.sharpest() + dist);
+            let near = geom_brep::curve_face::carrier_distance::foot(surface, p).ok_or(unread)?;
+            let short = Margin::of(geom_brep::elliptic_wall::found_within(section) - near.most);
             return match decide(FaceNormalRead::OffLocus, short, band) {
-                Ok(Sign::Positive) => Ok(Some(surface_outward_normal(surface, foot, f.sense()))),
+                Ok(Sign::Positive) => {
+                    Ok(Some(surface_outward_normal(surface, near.foot, f.sense())))
+                }
                 _ => Err(FootNormalError::NoFoot { band }),
             };
         }
@@ -1823,7 +1823,7 @@ mod tests {
     }
 
     /// **An elliptic wall's normal near it is the normal at the foot**, up to
-    /// its sharpest radius of curvature in, and past that it has no one foot.
+    /// half its sharpest radius of curvature off, and past that no foot is found.
     /// The gradient at the point itself turns from it.
     ///
     /// Mutants: the gradient read at the point; the reach left unread.
@@ -1840,15 +1840,17 @@ mod tests {
         let read = |p| face_outward_normal_at_foot(&body, face, p, band());
         for u in [0.0, 0.4, 1.0, core::f64::consts::FRAC_PI_2, 4.0] {
             let (p, n) = (wall.eval(u, 0.7), wall.normal(u, 0.7));
-            for off in [0.0, 0.3, -0.5 * sharpest] {
+            for off in [0.0, 0.49 * sharpest, -0.49 * sharpest] {
                 let got = read(p + n * off).unwrap().unwrap();
                 assert!((got.vec() - n).norm() < 1e-9, "at {u}, {off} off");
             }
-            let deep = read(p - n * (1.01 * sharpest));
-            assert!(
-                matches!(deep, Err(FootNormalError::NoFoot { .. })),
-                "at {u}: {deep:?}"
-            );
+            for far in [0.51, -0.51, 20.0] {
+                let got = read(p + n * (far * sharpest));
+                assert!(
+                    matches!(got, Err(FootNormalError::NoFoot { .. })),
+                    "at {u}, {far} of the sharpest off: {got:?}"
+                );
+            }
         }
     }
 }

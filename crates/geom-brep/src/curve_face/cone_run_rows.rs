@@ -675,7 +675,8 @@ fn a_cones_reach_over_a_run_is_under_the_reach_at_each_foot() {
                     assert!(rho.is_finite(), "{label}: {rho}");
                     for k in 0..=20 {
                         let q = c.eval(lo + (hi - lo) * f64::from(k) / 20.0);
-                        let (dist, at, unit) = foot(&surface, q).unwrap();
+                        let near = foot(&surface, q).unwrap();
+                        let (dist, at, unit) = (near.least, near.foot, near.normal);
                         assert!(
                             crate::implicit_residual(&surface, at).abs() < 1e-15,
                             "{label}"
@@ -718,7 +719,7 @@ fn a_cones_reach_holds_at_the_foot_of_a_point_the_escalation_off() {
             let Some(MedialDistance::Bounded(rho)) = read else {
                 panic!("{half_angle} rad, {side}: {read:?}");
             };
-            let (_, at, _) = foot(&surface, from).unwrap();
+            let at = foot(&surface, from).unwrap().foot;
             let reach = (at - apex).norm() * half_angle.tan();
             assert!(
                 0.0 < rho && rho <= reach,

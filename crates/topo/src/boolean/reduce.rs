@@ -697,14 +697,22 @@ pub(in crate::boolean) fn index(k: usize) -> u32 {
 /// and with another elliptic one
 /// (`work/lathe/two-elliptic-cylinders-on-parallel-axes-have-no-section.md`)
 /// is not built, so the pair refuses here and no later door is asked of
-/// it. The other side of such a pair is on the roster: the scan reads
-/// both operands' faces, and refuses from the elliptic one.
-pub(super) fn boolean_arm_exists(kind: geom::SurfaceKind, other: geom::SurfaceKind) -> bool {
+/// it.
+///
+/// The answer is the pair's, whichever kind is named first. Which of the two
+/// wants the arm, and is named by the refusal, is [`wants_an_arm`]'s.
+pub(super) fn boolean_arm_exists(a: geom::SurfaceKind, b: geom::SurfaceKind) -> bool {
+    !wants_an_arm(a, b) && !wants_an_arm(b, a)
+}
+
+/// **Whether `kind` is what leaves its pair with `other` without an arm**: the
+/// operand gate's scan reads both operands' faces and refuses from this one.
+pub(super) fn wants_an_arm(kind: geom::SurfaceKind, other: geom::SurfaceKind) -> bool {
     use geom::SurfaceKind as K;
     match kind {
-        K::Plane | K::Cylinder | K::Sphere | K::Torus | K::Cone | K::Nurbs => true,
-        K::EllipticCylinder => other == K::Plane,
-        K::Spheroid | K::Spindle | K::Approx => false,
+        K::Plane | K::Cylinder | K::Sphere | K::Torus | K::Cone | K::Nurbs => false,
+        K::EllipticCylinder => other != K::Plane,
+        K::Spheroid | K::Spindle | K::Approx => true,
     }
 }
 
@@ -761,7 +769,8 @@ pub(super) struct UnsupportedPair {
 /// the curve × face table's door for the face, which reads a NURBS or an
 /// `Approx` face through its boundary pass ([`spline_face`]) and refuses
 /// a spheroid or a spindle face typed (no lane yet), and an elliptic
-/// cylinder's against any edge but a line. The converse does not hold
+/// cylinder's against any edge but a line or a conic clear of it. The
+/// converse does not hold
 /// either. The sweep also skips an edge whose own reach is apart from
 /// the face though its faces' reaches are not, so a pair the gate
 /// refuses may be one no edge of the sweep ever examines.
@@ -809,7 +818,7 @@ pub(super) fn first_unsupported_pair<T: geom_brep::ScalarLanes + Bounds>(
     a: &Body<T>,
     b: &Body<T>,
     band: Band,
-    supported: impl Fn(geom::SurfaceKind, geom::SurfaceKind) -> bool,
+    wants: impl Fn(geom::SurfaceKind, geom::SurfaceKind) -> bool,
     covered: impl Fn(Operand, FaceKey, FaceKey) -> bool,
 ) -> Result<Option<UnsupportedPair>, BooleanError> {
     let pad = crate::boxes::sweep_pad(band);
@@ -829,7 +838,7 @@ pub(super) fn first_unsupported_pair<T: geom_brep::ScalarLanes + Bounds>(
         for f in body.face_views() {
             let key = f.key();
             let kind = f.expect_described().kind();
-            if kinds.iter().any(|&other| !supported(kind, other)) {
+            if kinds.iter().any(|&other| wants(kind, other)) {
                 offenders.push((key, kind));
             }
         }
@@ -851,7 +860,7 @@ pub(super) fn first_unsupported_pair<T: geom_brep::ScalarLanes + Bounds>(
             // cover-reader: refuses — the operand gate grants on non-overlap of an unsupported face's box: a bigger box refuses an operation unless the narrow phase parts the pair
             let boxed = crate::boxes::face_box(body, face, pad, band);
             for &(other_face, other_kind, ref other_box) in &others {
-                if !supported(kind, other_kind)
+                if wants(kind, other_kind)
                     && boxed.overlaps(other_box)
                     && !covered(operand, face, other_face)
                     && !crate::census::faces_apart(
@@ -878,7 +887,7 @@ pub(super) fn first_unsupported_pair<T: geom_brep::ScalarLanes + Bounds>(
 
 /// **The operand gate, pair-scoped** (M5 PR 9, C12.1 — the F5
 /// planar-only gate retires PER C5 TABLE ARM, never wholesale): a face
-/// kind off the face-kind `roster` ([`boolean_arm_exists`]) disqualifies
+/// kind that `wants` an arm against another ([`wants_an_arm`]) disqualifies
 /// the operation only through a PAIR it could enter
 /// ([`first_unsupported_pair`]) and that the caller's declarations do
 /// not cover. A torus wall whose box clears the other operand does not
@@ -903,14 +912,14 @@ pub(super) fn gate_operand_pairs<T: crate::props::AtRestPolicy + Bounds>(
     b: &Body<T>,
     declared: &super::GluedPairs<T>,
     band: Band,
-    roster: impl Fn(geom::SurfaceKind, geom::SurfaceKind) -> bool,
+    wants: impl Fn(geom::SurfaceKind, geom::SurfaceKind) -> bool,
 ) -> Result<(), BooleanError> {
     // A pair is covered by the certificate its consumer reads: the
     // declared descent through the carrier ladder, which runs on a pair
     // the door verified ONE carrier. A `Tangent` claim covers nothing
     // here: its arms are the witness lane's, whose kinds are all on the
     // roster.
-    if let Some(p) = first_unsupported_pair(a, b, band, roster, |operand, f, other| {
+    if let Some(p) = first_unsupported_pair(a, b, band, wants, |operand, f, other| {
         declared.verified_one_carrier(operand, f, operand.other(), other)
     })? {
         return Err(BooleanError::CurvedPairUnsupported {
@@ -4145,8 +4154,8 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         .map(|event| event.lying(on))
                         .ok_or_else(frontier);
                 }
-                // **The circle × sphere, × cylinder, × cone and × torus
-                // root lanes.** An uncovered arc against one of those
+                // **The conic × sphere, × cylinder of either section, × cone
+                // and × torus root lanes.** An uncovered arc against one of those
                 // kinds takes the same endpoint-sign arms as a line
                 // below, and `cross` decides every one of them through
                 // [`wall_crossing`], its pose's `Apart` (the clearance
@@ -4169,6 +4178,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                             geom::Surface::Torus { .. }
                                 | geom::Surface::Sphere { .. }
                                 | geom::Surface::Cylinder { .. }
+                                | geom::Surface::EllipticCylinder { .. }
                                 | geom::Surface::Cone { .. }
                         ) => {}
                 // Uncovered, an arc reaching here is against a kind with
@@ -7304,7 +7314,9 @@ fn crossing_decision<T: geom_core::Real>(
         (true, geom::Surface::Torus { .. }) => BooleanDecision::TorusRoots,
         (true, _) => BooleanDecision::ConeRoots,
         (false, geom::Surface::Sphere { .. }) => BooleanDecision::ArcSphereRoots,
-        (false, geom::Surface::Cylinder { .. }) => BooleanDecision::ArcCylinderRoots,
+        (false, geom::Surface::Cylinder { .. } | geom::Surface::EllipticCylinder { .. }) => {
+            BooleanDecision::ArcCylinderRoots
+        }
         (false, geom::Surface::Torus { .. }) => BooleanDecision::ArcTorusRoots,
         (false, _) => BooleanDecision::ArcConeRoots,
     }
@@ -11566,6 +11578,30 @@ mod conic_root_lane_tests {
             (
                 BooleanDecision::ArcCylinderRoots,
                 Some(geom_brep::EdgeFacePose::Constant.erased())
+            )
+        );
+    }
+
+    /// **The elliptic wall is the cylinder arm's too**: a circle about its
+    /// axis, off the ends of its longer semi-axis by a distance in the gap.
+    ///
+    /// Mutant: the wall left to the last arm, which names a cone.
+    #[test]
+    fn the_elliptic_wall_arc_lane_escalates_as_the_cylinders() {
+        let tol = geom_core::Tol::witness();
+        let wall = geom::Surface::EllipticCylinder {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            section: geom::SectionAxes::fixture(1.0, 0.5, tol),
+        };
+        assert_eq!(
+            escalated_as(1.0 + in_the_gap(), 0.0, &wall),
+            (
+                BooleanDecision::ArcCylinderRoots,
+                Some(geom_brep::EdgeFacePose::Clearance.erased())
             )
         );
     }

@@ -2901,6 +2901,20 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
             ) {
                 continue;
             }
+            // Two kinds with no arm have no section to read, and the operand
+            // gate let the pair in on this proof that the two are apart
+            // ([`super::reduce::gate_operand_pairs`]).
+            if !super::reduce::boolean_arm_exists(fa.surface.kind(), fb.surface.kind())
+                && crate::census::faces_apart(
+                    (a, fa.face),
+                    (b, fb.face),
+                    axes.of(a, b, band),
+                    pad,
+                    band,
+                )
+            {
+                continue;
+            }
             let verdict = pair_verdict(
                 (a, fa),
                 (b, fb),

@@ -15,7 +15,9 @@
 //! curve from its middle point `m`, and it meets the carrier nowhere when
 //! a lower bound on `|dist|` over it decides positive. Two bounds are
 //! taken, the larger deciding: `|dist(m)| − ℓ`, since the distance is
-//! 1-Lipschitz; and, where the piece keeps clear of the carrier's medial
+//! 1-Lipschitz, a length under it standing for `|dist(m)|` past the reach of a
+//! carrier whose distance is found and not solved for
+//! ([`geom_brep::curve_face::carrier_distance::Nearest::least`]); and, where the piece keeps clear of the carrier's medial
 //! axis, the second-order `|dist(m)| − ℓ·|g| − ℓ²·H/2`, `g` the
 //! distance's derivative along the curve at `m` and `H` a bound on its
 //! second: `1/(ρ − |dist(m)| − ℓ)` for the carrier's level sets (ρ
@@ -53,9 +55,10 @@
 //!
 //! # Reading a ball against the face
 //!
-//! ρ is the carrier's reach — the distance from it to its medial axis:
-//! a sphere's or a cylinder's radius, a ring torus's `min(r, R − r)`,
-//! and no bound on a plane. A ball about a point of the carrier with
+//! ρ is the carrier's reach, no greater than the distance from it to its
+//! medial axis: a sphere's or a cylinder's radius, a ring torus's
+//! `min(r, R − r)`, the depth to which an elliptic cylinder's nearest point is
+//! found, and no bound on a plane. A ball about a point of the carrier with
 //! radius below ρ meets the carrier in one disc. With no vertex or edge of the face inside the
 //! ball, the face holds all of that disc or none of it, and the foot,
 //! placed `Out` of the face by its door
@@ -68,7 +71,7 @@
 //! own bend sets.
 //!
 //! A carrier with no one reach (a cone, whose reach shrinks to nothing at
-//! its apex) or no closed-form distance and foot (a spline) localizes
+//! its apex) or no distance and foot for a point (a spline) localizes
 //! nothing, and the door stays. A run of a span is shorter than the span,
 //! and is walked on a cone too ([`Walk::read_run`]).
 
@@ -148,10 +151,10 @@ pub(super) fn off_face<T: geom_brep::ScalarLanes + Bounds>(
     // `escalate` keep the bound exact there; no row resolves either from
     // `ℓ`, the sup-speed reach overstating a piece's own.
     let ball = |(a, b): (T, T)| {
-        let (dist, foot, _) = foot(surface, carrier.eval((a + b) * half))?;
+        let near = foot(surface, carrier.eval((a + b) * half))?;
         Some((
-            foot,
-            geom_core::bisect::reach(speed, (a, b)) + dist.abs() + escalate,
+            near.foot,
+            geom_core::bisect::reach(speed, (a, b)) + near.most + escalate,
         ))
     };
     // A piece certified off the face by its ball as it is read. A refusal
@@ -306,16 +309,21 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
         let walk = geom_core::bisect::bisect(roots, |(a, b)| {
             let mid = (a + b) * half;
             let ell = geom_core::bisect::reach(self.speed, (a, b));
-            let Some((dist, _, normal)) = foot(self.surface, carrier.eval(mid)) else {
+            let Some(near) = foot(self.surface, carrier.eval(mid)) else {
                 return Step::Stop(Err(Unwalked(NO_NEAREST_POINT)));
             };
-            let curl = piece_curl(self.rho, self.bend, dist, ell, |axis_gap| {
+            let curl = piece_curl(self.rho, self.bend, near.most, ell, |axis_gap| {
                 matches!(
                     decide(CarrierTouchRead::PieceOffAxis, Margin::of(axis_gap), band),
                     Ok(Sign::Positive)
                 )
             });
-            let range = piece_range(dist, slope_along(normal, carrier.deriv(mid)), ell, curl);
+            let range = piece_range(
+                &near,
+                slope_along(near.normal, carrier.deriv(mid)),
+                ell,
+                curl,
+            );
             let clear = matches!(
                 decide(CarrierTouchRead::PieceClear, Margin::of(range.0), band),
                 Ok(Sign::Positive)

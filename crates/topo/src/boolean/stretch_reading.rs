@@ -504,11 +504,11 @@ fn run_side<T: geom_brep::ScalarLanes>(
     let run = proved_order(run, |p| -(p.1 - p.0).abs());
     let mut kept = Evidence::default();
     for (a, b) in run.into_iter().take(PLACEMENT_TRIES) {
-        let Some((_, foot, _)) = foot(surface, carrier.eval(geom::mid_param(a, b))) else {
+        let Some(near) = foot(surface, carrier.eval(geom::mid_param(a, b))) else {
             kept.keep(Refusal::Limit, NO_NEAREST_POINT);
             continue;
         };
-        let held = crate::held::Held::constructed(foot, "the foot of a run within the band");
+        let held = crate::held::Held::constructed(near.foot, "the foot of a run within the band");
         let refusal = match crate::contain::placement_on_carrier(y, face, held, band) {
             Ok((CurvedPlacement::Trim(Some(FaceContainment::Out)), _, _)) => return Ok(Side::Out),
             Ok((CurvedPlacement::Trim(Some(FaceContainment::In)), _, _)) => return Ok(Side::In),
