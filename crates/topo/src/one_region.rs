@@ -928,7 +928,7 @@ mod tests {
                 FaceSurface::New {
                     surface: geom::Surface::Cone {
                         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                        half_angle: geom::HalfAngle::fixture(alpha),
+                        slope: geom::ConeSlope::fixture_half_angle(alpha),
                     },
                     sense: geom_brep::FaceSense::ALONG,
                 },
@@ -951,12 +951,12 @@ mod tests {
                 pair: geom_brep::SurfacePair::new(cone, plane),
                 selector: geom_brep::CurveSelector::Witness(at(quarter / 2.0, 1.0)),
             },
-            carrier: geom::Curve3::circle(
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::circle(
                 Point3::new(0.0, 0.0, 1.0),
                 Vec3::unit_z(),
                 geom_core::Size::fixture(alpha.tan()),
                 Vec3::unit_x(),
-            ),
+            )),
             param_start: 0.0,
             param_end: quarter,
         };

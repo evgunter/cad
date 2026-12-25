@@ -24,10 +24,10 @@ use editor_core::test_support::evaluate;
 use pncad::document::{CancelToken, EvalOptions, Halted, KeptResults, RunOf, SlotId};
 use pncad::geom_core::Tol;
 use viewer::evalseam::{
-    EvalRequest, EvalSeen, EvalService, FitDone, FitRequest, FitService, FitSubject, IndexDone,
-    IndexRequest, IndexService, InlineEvaluator, InlineFitter, InlineIndexer, Word,
+    EvalRequest, EvalSeen, EvalService, FitDone, FitKey, FitRequest, FitService, FitSubject,
+    IndexDone, IndexRequest, IndexService, InlineEvaluator, InlineFitter, InlineIndexer, Word,
 };
-use viewer::generation::Generation;
+use viewer::generation::{Generation, Landed};
 use viewer::pickindex::PictureKey;
 use viewer::props::SlotValue;
 use viewer::scene::DisplayTolerance;
@@ -1103,9 +1103,11 @@ fn index_request(session: &DocSession, generation: Generation) -> IndexRequest {
             common::plate_delta(),
             viewer::world::Shown::none(),
         ),
-        doc: doc.clone(),
+        doc: Arc::new(doc.clone()),
         evaluation: Arc::clone(session.evaluation_arc().expect("a landed run")),
         tol: session.tol(),
+        last: viewer::pickindex::LastDrawn::default(),
+        since: None,
     }
 }
 
@@ -1195,8 +1197,8 @@ fn the_fit_seam_answers_with_the_key_it_was_asked_with() {
     assert!(seam.busy(), "asked, and not yet answered");
     let done = seam.poll().expect("the inline seam answers inside poll");
     assert!(!seam.busy());
-    assert_eq!(done.generation, generation);
-    assert_eq!(done.requested, fit_delta_request());
+    assert_eq!(done.of.landing.run, generation);
+    assert_eq!(done.of.requested, fit_delta_request());
     let fitted = done.fit.expect("the plate fits behind the seam too");
     assert_eq!(
         fitted.delta, direct.delta,
@@ -1232,8 +1234,13 @@ fn the_fit_seams_gathering_arm_answers_what_the_shared_body_answers() {
     );
     let (pair_doc, _) = session.landed_pair().expect("a landed pair");
     let gathering = FitRequest {
-        generation,
-        requested: fit_delta_request(),
+        of: FitKey {
+            landing: Landed {
+                run: generation,
+                part: 0,
+            },
+            requested: fit_delta_request(),
+        },
         subject: FitSubject::Ungathered {
             doc: Arc::new(pair_doc.clone()),
             evaluation: Arc::clone(session.evaluation_arc().expect("a landed run")),
@@ -1280,7 +1287,7 @@ fn the_threaded_fit_seam_answers_only_the_newest_of_two_submits() {
     assert!(!seam.busy());
     assert_eq!(results.len(), 1, "one answer for one ask");
     assert_eq!(
-        results[0].requested,
+        results[0].of.requested,
         fit_delta_request(),
         "and it is the newest ask, not the first",
     );
@@ -1357,9 +1364,10 @@ fn a_run_is_served_what_was_evaluated_beside_the_seam() {
     let tol = Tol::witness();
     let (doc, _profile, _extrude) = common::parametric_plate(tol);
     let kept = KeptResults::default();
+    let trying = kept.trying();
     let beside = pncad::document::Answered::evaluate(
         Arc::new(doc.clone()),
-        Some(&kept),
+        Some(&trying),
         &CancelToken::new(),
         &EvalOptions::default(),
         tol,

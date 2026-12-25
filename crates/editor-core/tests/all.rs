@@ -83,6 +83,8 @@ mod a_check_carries_the_assertion_that_quiets_it;
 mod a_containment_ray_set_aside_over_a_box_leaves_no_record;
 #[path = "a_document_sweeps_along_its_path.rs"]
 mod a_document_sweeps_along_its_path;
+#[path = "a_door_reads_what_it_made.rs"]
+mod a_door_reads_what_it_made;
 #[path = "a_driven_leaf_holds_its_members_wall_normals.rs"]
 mod a_driven_leaf_holds_its_members_wall_normals;
 #[path = "a_dual_builds_gate_refuses_where_its_record_does.rs"]
@@ -177,6 +179,8 @@ mod band_mixed_corner_names;
 mod band_planar_cut_off_names;
 #[path = "band_planar_mitre_names.rs"]
 mod band_planar_mitre_names;
+#[path = "band_round_turn_names.rs"]
+mod band_round_turn_names;
 #[path = "band_run_wall_names.rs"]
 mod band_run_wall_names;
 #[path = "binder_split_halves.rs"]
@@ -345,6 +349,8 @@ mod fillet_step_walk;
 mod fix_loop_polygon_expr;
 #[path = "fix_pattern_mate_crossing.rs"]
 mod fix_pattern_mate_crossing;
+#[path = "flag_and_pivot_mates.rs"]
+mod flag_and_pivot_mates;
 #[path = "fork7_shared_is_named.rs"]
 mod fork7_shared_is_named;
 #[path = "g_family_of_booleans.rs"]
@@ -998,8 +1004,12 @@ mod a_refusals_record_is_its_own_sizes;
 mod a_revolve_turns_about_a_line_of_its_profile;
 #[path = "a_ring_through_a_wall_unites_and_names.rs"]
 mod a_ring_through_a_wall_unites_and_names;
+#[path = "a_sketch_whose_walls_draw_level_certifies_over_a_box.rs"]
+mod a_sketch_whose_walls_draw_level_certifies_over_a_box;
 #[path = "a_space_other_than_the_world_is_checked.rs"]
 mod a_space_other_than_the_world_is_checked;
+#[path = "a_split_that_touches_a_rim_is_named.rs"]
+mod a_split_that_touches_a_rim_is_named;
 #[path = "a_stated_bound_is_a_size_that_builds.rs"]
 mod a_stated_bound_is_a_size_that_builds;
 #[path = "a_subtract_cuts_by_every_tool.rs"]
@@ -1205,6 +1215,8 @@ mod a_block_clear_of_a_cube_certifies_whole;
 mod a_boolean_over_a_wide_box_leaves_its_nominals_record_interval;
 #[path = "a_corpus_variable_moved_alone_certifies_interval.rs"]
 mod a_corpus_variable_moved_alone_certifies_interval;
+#[path = "a_wrapped_lofts_names_stay_where_they_were.rs"]
+mod a_wrapped_lofts_names_stay_where_they_were;
 #[path = "review_10701_b.rs"]
 mod review_10701_b;
 #[path = "review_10701_b_time.rs"]

@@ -70,7 +70,7 @@ fn body<T: Decide + AtRestPolicy>(kind: Kind, a: T, b: T, tol: Tol) -> (Body<T>,
         },
         Kind::Frustum => Surface::Cone {
             frame: geom::Frame::new(Point3::new(zero, zero, a), z, x),
-            half_angle: geom::HalfAngle::fixture(T::from_f64(K.atan())),
+            slope: geom::ConeSlope::fixture_half_angle(T::from_f64(K.atan())),
         },
         Kind::SphereCap => Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), z, x),
@@ -92,7 +92,8 @@ fn body<T: Decide + AtRestPolicy>(kind: Kind, a: T, b: T, tol: Tol) -> (Body<T>,
             geom_core::Size::fixture(r),
             x,
         );
-        EdgeCurveSpec::arc_of_circle(circle, T::zero(), T::tau()).unwrap()
+        EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(circle), T::zero(), T::tau())
+            .unwrap()
     };
     let cap = |at: T, normal: Vec3<T>| FaceSurface::New {
         surface: Surface::Plane {

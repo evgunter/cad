@@ -110,7 +110,7 @@ fn a_brick_moved_in_a_hole_is_read_clear_over_the_box_as_at_the_member() {
         for (i, a) in geo.faces.iter().enumerate() {
             for b in geo.faces.iter().skip(i + 1) {
                 let aligned = matches!(
-                    door_one(&mut balls, a.key, b.key),
+                    door_one(&mut balls, &geo, (a.key, b.key), || Some((a, b))),
                     DoorOne::One { aligned: true, .. }
                 );
                 if !aligned || body.solid_of_face(a.key) == body.solid_of_face(b.key) {
