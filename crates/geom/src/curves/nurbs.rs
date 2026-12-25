@@ -188,6 +188,7 @@ use crate::cover::{ParamWindow, Pieced};
 use crate::memo::{Table, kept, session_memo};
 use crate::net;
 
+pub(in crate::curves) mod cut;
 mod speeds;
 
 pub use speeds::SpeedsBySpan;
@@ -1096,9 +1097,9 @@ macro_rules! nurbs_curve {
             }
 
             /// Splits the curve at interior parameter `u` into two
-            /// clamped curves covering `[t₀, u]` and `[u, t₁]` — knot
-            /// insertion to full interior multiplicity, then the
-            /// control/knot partition (§5.2; C12.3: the NURBS
+            /// clamped curves covering `[t₀, u]` and `[u, t₁]` — each the
+            /// curve cut at `u` on its side, by knot insertion to full
+            /// multiplicity there ([`cut`]; §5.2; C12.3: the NURBS
             /// `split_edge` substrate, M5 PR 9). Evaluation-invariant
             /// in ℝ, and each child keeps the PARENT's parameter (the
             /// split value is not re-normalized), so a caller's
@@ -1110,41 +1111,34 @@ macro_rules! nurbs_curve {
             /// [`KnotAlgebraError`]: `u` outside the open knot domain
             /// (boundary splits are refused — a clamped end already
             /// has full multiplicity and an empty child is not a
-            /// curve), or the insertion path's refusals, its
-            /// [`KnotAlgebraError::WeightCollapse`] included
-            /// ([`Self::insert_knot`]).
+            /// curve) or not in one place for every member of the held
+            /// knots; [`KnotAlgebraError::WeightCollapse`] where a blended
+            /// weight rounds out of the positive regime;
+            /// [`KnotAlgebraError::UnboundedAtEnclosure`] where a written
+            /// pole is not bounded; or a half the curve's own door refuses.
             pub fn split_at(&self, u: f64) -> Result<(Self, Self), KnotAlgebraError> {
-                let p = self.knots.degree();
                 // `u`'s place, the domain test included, decided for every
                 // member of the held knots (`spline::plan_inputs`).
-                let have = spline::plan_inputs::split_multiplicity(&self.knots, u)?;
-                let full = if have < p {
-                    self.insert_knot(u, p - have)?
-                } else {
-                    self.clone()
+                spline::plan_inputs::split_multiplicity(&self.knots, u)?;
+                // A breakpoint keeps its held value; any other `u` is
+                // the constant it is.
+                let at = spline::plan_inputs::breakpoint_at(&self.knots, u)?
+                    .unwrap_or_else(|| Self::inserted(u));
+                let half = |end| {
+                    let (knots, control, weights) = self.net().cut(end, at)?.parts()?;
+                    Self::new(knots, control, weights).map_err(KnotAlgebraError::Structure)
                 };
-                // Child 1: every knot below `u` plus `p + 1` copies of
-                // `u`; control points 0..f (C(u) is control index
-                // f − 1 of the saturated curve, shared by both).
-                // Child 2: one extra copy of `u`, then every knot from
-                // index f on; control points f − 1 onward. Each child's
-                // knots are breakpoints of the saturated curve, so each
-                // keeps its held value (`u` included: present at
-                // multiplicity `p`); nothing is entered fresh.
-                let (f, k1, k2) = spline::plan_inputs::split_knots(&full.knots, u, Self::inserted)?;
-                let c1 = Self::new(
-                    k1,
-                    full.control[..f].to_vec(),
-                    full.weights.values()[..f].to_vec(),
-                )
-                .map_err(KnotAlgebraError::Structure)?;
-                let c2 = Self::new(
-                    k2,
-                    full.control[f - 1..].to_vec(),
-                    full.weights.values()[f - 1..].to_vec(),
-                )
-                .map_err(KnotAlgebraError::Structure)?;
-                Ok((c1, c2))
+                Ok((half(cut::End::High)?, half(cut::End::Low)?))
+            }
+
+            /// This curve's net, to be cut ([`cut`]).
+            fn net(&self) -> cut::Net<T, $Point<T>> {
+                cut::Net {
+                    degree: self.knots.degree(),
+                    runs: self.knots.runs().collect(),
+                    control: self.control.clone(),
+                    weights: self.weights.values().to_vec(),
+                }
             }
 
             /// Knot refinement (§5.3): inserts every value of `add`
