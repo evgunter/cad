@@ -1480,11 +1480,14 @@ impl<T: AtRestPolicy> Replay<T> {
     /// where their boxes agree on every parameter that the door reads, so
     /// whichever leaf runs the gate leaves the run that each would.
     ///
-    /// `gate` nests no parallel work. A reader that arrives while another
-    /// is running it waits on this `OnceLock`, so `gate` must not wait on
-    /// a rayon pool: a pool thread blocked here, holding a task the running
-    /// gate waits on, would never wake (`editor_core`'s `eval/store.rs`
-    /// says why a claim holder is never waited on under rayon).
+    /// A reader that arrives while another is running the gate waits for
+    /// it here, so the run must never wait on a thread that waits here.
+    /// Under a symbolic session, where a drive's leaves meet, the run is
+    /// serial (`geom_core::sym::decisions_are_thread_portable`). With no
+    /// session its face walks map over a rayon pool, and the readers are
+    /// steps of one evaluation, each with a pool of its own
+    /// (`editor_core`'s `eval/crew.rs`), so a map holds no other reader's
+    /// step.
     pub(crate) fn gate(
         &self,
         gate: impl FnOnce(Assembled<T>) -> Result<Censused<T>, NotFinished>,

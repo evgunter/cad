@@ -1,7 +1,7 @@
-//! **Review of the counting in every reader's symbolic record**: a mirror
-//! of a union, whose gate no door closes; a counting that is run again in
-//! one session; and what a
-//! drive's leaves count.
+//! **What a union's readers leave in the symbolic session** (the review of
+//! PR 10874): over a union, a mirror of one and a cut of one; where a
+//! counting is run again in one session; on pools of every size; and what
+//! the leaves of a drive count.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -32,7 +32,8 @@ enum Of {
     Touching,
     Cylinders,
     /// Two cylinders through one another, whose gate mints a name for each
-    /// place at which it cuts their crossing.
+    /// place at which it cuts their crossing. No name reaches a record or a
+    /// body, so no row here says which scope the gate minted in.
     Crossing,
 }
 
@@ -174,11 +175,6 @@ fn a_mirrored_unions_readers_touching() {
 #[test]
 fn a_mirrored_unions_readers_cylinders() {
     mirror_of(Of::Cylinders);
-}
-
-#[test]
-fn a_mirrored_unions_readers_crossing() {
-    mirror_of(Of::Crossing);
 }
 
 /// Two readers of a cut of the union that its tool misses: the cut holds
@@ -343,27 +339,44 @@ fn drive_of(
     .expect("the document drives")
 }
 
-/// **What each leaf of a drive counts is what main counts** (65ddd7005,
-/// this change's merge base): the numbers are main's, read there with this
-/// same document. A leaf whose readers each count the union's gate twice
-/// counts 7139 and 11431.
+/// **A leaf counts the union's gate once per taker, and its counting once
+/// per reader** (`docs/predicate-dimension-audit.md` F34): the leaves of a
+/// drive over a union with two readers, each of which counts it and takes
+/// it, and over a mirror of the union. The numbers are pinned, since each
+/// reader leaves the same where all are wrong alike: with the gate counted
+/// in the counting as well, the first leaf of the union's drive counts 7139
+/// and 11431.
+///
+/// Before the counting was in every reader's record, only the first reader
+/// held it, and the numeric column was one counting less in each leaf: 7076
+/// in that leaf.
 #[test]
-fn a_drives_leaves_count_what_they_did() {
+fn a_drives_leaves_count_a_gate_once_per_taker() {
     use editor_core::drive::MemoDial;
-    let v = drive_of(&driven_doc(Of::Blocks, false), false, MemoDial::Nodes);
-    let leaves: Vec<(u64, u64)> = v
-        .certified()
-        .iter()
-        .map(|c| c.decisions)
-        .chain(v.refused().iter().map(|r| r.decisions))
-        .map(|c| (c.symbolic, c.numeric))
-        .collect();
-    let total = v.decisions();
+    let counted = |mirror| {
+        let v = drive_of(&driven_doc(Of::Blocks, mirror), false, MemoDial::Nodes);
+        let leaves: Vec<(u64, u64)> = v
+            .certified()
+            .iter()
+            .map(|c| c.decisions)
+            .chain(v.refused().iter().map(|r| r.decisions))
+            .map(|c| (c.symbolic, c.numeric))
+            .collect();
+        let total = v.decisions();
+        (leaves, (total.symbolic, total.numeric))
+    };
     assert_eq!(
-        (leaves, (total.symbolic, total.numeric)),
+        counted(false),
         (
-            vec![(4469, 7076), (4013, 6499), (4469, 7076), (4469, 7076)],
-            (6027, 9597)
+            vec![(4469, 7095), (4013, 6518), (4469, 7095), (4469, 7095)],
+            (6027, 9616)
+        )
+    );
+    assert_eq!(
+        counted(true),
+        (
+            vec![(3723, 5818), (3267, 5241), (3723, 5818), (3723, 5818)],
+            (5281, 8339)
         )
     );
 }

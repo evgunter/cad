@@ -70,12 +70,12 @@
 //!
 //! A door's census (`product::Census`) and a `⊔`'s gate at a box scalar
 //! (`topo::Replay`) run where a reader first asks, which can be in
-//! another leaf than the one that built the door. Each runs in its
-//! door's scope, over its door's record, and is kept with the record it
-//! left, which every reader logs and counts. So a leaf served the door
-//! holds what a leaf that built it holds, and it may wait on a gate that
-//! another leaf is running: a gate nests no parallel work, so that one
-//! returns.
+//! another leaf than the one that built the door. Each runs in a scope
+//! named where the value was made, over that node's record, and is kept
+//! with what it left, which every reader of the census enters as its own,
+//! and every taker of the gate. So a leaf served the door holds what a
+//! leaf that built it holds. It may wait on a gate that another leaf is
+//! running: under a leaf's session the run is serial, so it returns.
 //!
 //! # What is not served
 //!

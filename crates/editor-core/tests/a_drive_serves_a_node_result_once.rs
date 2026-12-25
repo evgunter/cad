@@ -607,8 +607,7 @@ fn a_door_and_its_reader(
 /// no store logs, and leaves the symbolic record that one leaves.
 ///
 /// Red where a census is counted in its first reader alone
-/// (`product::Census::verdict` without `sym::rest_on`): the second leaf's
-/// subtract then leaves a record without what the census counted.
+/// (`sym::MintScope::kept` leaving that reader its record as well).
 #[test]
 fn a_served_doors_readers_hold_its_census() {
     let tol = Tol::witness();
