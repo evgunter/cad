@@ -3501,6 +3501,18 @@ fn the_operand_in_every_list_of_the_others_gives_its_place() {
         assert!(near(shown, want), "{what}: {shown}, not {want}");
     }
 
+    // A list outside the product that has `a` as well does not say more.
+    let (beside, _) = listing(&two, Bodies::Spelled(vec![one(a), one(c)]));
+    let mut session = making(&beside, top.into());
+    for of in [[a, b], [b, a]] {
+        let (read, made, _) = tried(&mut session, joined(&of), [first, second]);
+        assert_eq!(
+            read,
+            [vec![made], vec![made, d]],
+            "{of:?}, and a list beside"
+        );
+    }
+
     // `c` is in one list, `a` in two and `b` in those and a third.
     let (doc, third) = listing(&doc, Bodies::Spelled(vec![one(c), one(b), one(a)]));
     let (doc, third_copy) = placed(&doc, third, far(0.3));
