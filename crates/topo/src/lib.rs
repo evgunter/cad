@@ -1802,7 +1802,8 @@ pub mod test_support {
         let finishing = crate::face_boxes::Finishing::into_held(&held);
         body.solids()
             .map(|(solid, _)| {
-                let every = crate::SolidFaces::of(body, solid).expect("the body's solid");
+                let every = crate::SolidFaces::of(body, solid)
+                    .unwrap_or_else(|e| unreachable!("the body's own solid: {e:?}"));
                 let boxed = every.clone().finishing(&finishing);
                 let ball = |sel: &crate::SolidFaces<'_, T>| {
                     let query = crate::solid_contain::QueryFaces::of(sel, band);

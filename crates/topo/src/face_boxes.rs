@@ -189,7 +189,7 @@ impl FaceBoxes {
     fn at(&self, face: FaceKey) -> usize {
         self.faces
             .binary_search(&face)
-            .expect("a face asked of a body's boxes is the body's")
+            .unwrap_or_else(|_| unreachable!("a face asked of a body's boxes is the body's"))
     }
 
     fn named(&self, items: Vec<usize>) -> Vec<FaceKey> {
