@@ -89,6 +89,8 @@ fn walk_of<T: crate::props::AtRestPolicy>(
         // bound alone.
         let derived = crate::pcurves::derived_pcurve_of(body, side.half_edge, band).ok()?;
         let held = match &derived {
+            // Review: the mutant that drops the derivation's certificate.
+            _ if std::env::var("RV_MUT").is_ok_and(|m| m == "11") => None,
             geom_brep::ChartImage::Certified(held) => Some(held.clone()),
             image if matches!(image.pcurve(), geom_brep::Pcurve::IsoArc { .. }) => {
                 geom_brep::PcurveCache::certify(

@@ -735,7 +735,7 @@ impl Regular {
             .map(|(n, w)| (top(n) / along).sqrt() / top(w).powi(2))
             .fold(far, T::min);
         let least = along.select_le_zero(far, least);
-        let least = bends.iter().fold(least, |least, &b| least.min(far * b));
+        let least = if rv_mut(5) { least } else { bends.iter().fold(least, |least, &b| least.min(far * b)) };
         let read = read_in_turn(ContactRead::RowRegular, [least], |length| {
             Ok::<_, core::convert::Infallible>(
                 crate::dihedral::decide_positive(ContactRead::RowRegular, Margin::of(length), band)
@@ -3032,17 +3032,27 @@ struct Place<T> {
 #[derive(Clone, Copy, Debug)]
 struct Bend<T>([T; 2]);
 
+/// Review: the mutant this run reads by.
+fn rv_mut(k: u32) -> bool {
+    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *M.get_or_init(|| std::env::var("RV_MUT").ok().and_then(|m| m.parse().ok()).unwrap_or(0)) == k
+}
+
 impl<T: Real> Bend<T> {
     /// `form` over the wall's part of the span, along the edge.
     fn along(self, form: Bern<T>) -> Bern<T> {
-        let r = self.0[1] / self.0[0];
-        let mut power = T::one();
+        let r = if rv_mut(1) { self.0[0] / self.0[1] } else { self.0[1] / self.0[0] };
+        let mut power = if rv_mut(2) { r } else { T::one() };
+        let mut first = true;
         Bern(
             form.0
                 .into_iter()
                 .map(|c| {
                     let c = c * power;
-                    power = power * r;
+                    if !(rv_mut(3) && first) {
+                        power = power * r;
+                    }
+                    first = false;
                     c
                 })
                 .collect(),
@@ -3108,6 +3118,7 @@ impl<T: Decide> PosedRow<T> {
         };
         let (chart, backwards) = match way {
             NonzeroSign::Positive => (chart, false),
+            NonzeroSign::Negative if rv_mut(4) => (chart, false),
             NonzeroSign::Negative => (chart.reversed_u(), true),
         };
         let row = Posed {
@@ -3195,7 +3206,7 @@ impl<T: Decide> PosedRow<T> {
                 let under = skew * s + (T::one() - s);
                 Place {
                     at: skew * s / under,
-                    bend: Some(cos * under),
+                    bend: Some(if rv_mut(8) { under } else { cos * under }),
                 }
             },
         )
@@ -3211,9 +3222,9 @@ impl<T: Decide> PosedRow<T> {
         };
         let skew = skews.get(j).copied();
         if at.iter().all(Option::is_none) {
-            return skew.map(|skew| Bend([T::one(), skew]));
+            return if rv_mut(6) { None } else { skew.map(|skew| Bend([T::one(), skew])) };
         }
-        let own = (*sweep * T::from_f64(0.25)).cos();
+        let own = if rv_mut(7) { T::one() } else { (*sweep * T::from_f64(0.25)).cos() };
         let ends = [own, skew.map_or(own, |skew| own * skew)];
         Some(Bend(core::array::from_fn(|end| {
             at[end]
@@ -3639,7 +3650,7 @@ fn stretches<T: Decide>(
         Part {
             span: j,
             ends: at.map(|t| {
-                t.map(|t| row.map_or_else(|| fraction(&curves[k], j, t), |row| row.place(j, t).at))
+                t.filter(|_| !rv_mut(10)).map(|t| row.map_or_else(|| fraction(&curves[k], j, t), |row| row.place(j, t).at))
             }),
             bend: row.and_then(|row| row.bend(j, at)),
         }
@@ -3781,6 +3792,11 @@ pub(crate) fn net_cover<T: Decide>(
     };
     if !(edge.takes(&plus.run) && edge.takes(&minus.run)) {
         return None;
+    }
+    if rv_mut(9) && matches!(plus.run, Run::Arc { .. }) {
+        let (a, b) = (plus.row.row(0), minus.row.row(0));
+        let same = a.len() == b.len() && a.iter().flatten().zip(b.iter().flatten()).all(|(x, y)| x.middle().is_some() && x.middle() == y.middle());
+        if !same { return None; }
     }
     Some(net_pieces(&edge, &plus, Partner::Row(&minus), span, band))
 }
@@ -4098,6 +4114,10 @@ mod tests {
     mod arc_rim_rows;
     #[cfg(test)]
     mod two_copies_rows;
+    #[cfg(test)]
+    mod rv_arc_common;
+    #[cfg(test)]
+    mod rv_arc_head;
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
