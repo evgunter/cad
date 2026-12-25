@@ -2440,7 +2440,7 @@ pub fn run_battery_for<T: topo::AtRestPolicy + Bounds>(
             return Err(match apart_before_it_folds(body, &chains, r, kind, band)? {
                 Some(apart) => {
                     let (broken, _) = split_at_decided_turns(body, chains, band)?;
-                    closing_first(apart, body, &broken, r)?
+                    closing_first(apart, body, &broken, r, band)?
                 }
                 None => folded.refusal(),
             });
@@ -2505,7 +2505,7 @@ pub fn run_battery_for<T: topo::AtRestPolicy + Bounds>(
             let last = chain.rest().last().unwrap_or(chain.first());
             for (v, link) in [(head, chain.first()), (tail, last)] {
                 let end = corner_at(body, v, link, (&blended, &turns), size, band, kind)
-                    .or_else(|e| Err(closing_first(e, body, &chains, r)?))?;
+                    .or_else(|e| Err(closing_first(e, body, &chains, r, band)?))?;
                 match end {
                     Some(BandEnd::CutOff(section)) => end_faces.push(link.edge(), v, section),
                     // Both chains a turn ends reach it; it is one turn,
@@ -2786,6 +2786,7 @@ fn closing_first<T: Decide + Bounds, B: Banded<T>>(
     body: &Body<T>,
     chains: &[Chain<T, B>],
     size: T,
+    band: Band,
 ) -> Result<BlendError, BlendError> {
     let BlendError::UnbuiltEnd(UnbuiltEnd::BandsApart {
         vertex,
@@ -2795,10 +2796,9 @@ fn closing_first<T: Decide + Bounds, B: Banded<T>>(
     else {
         return Ok(refused);
     };
-    let closes = super::closing::largest(body, chains, size)?;
     Ok(unbuilt_end(UnbuiltEnd::BandsApart {
         vertex,
-        below: below.min(closes),
+        below: super::closing::largest(body, chains, (size, below), band)?,
         margin,
     }))
 }

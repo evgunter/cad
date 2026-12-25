@@ -115,6 +115,7 @@ const PAIRING: &[(BlendDecision, &str)] = &[
         BlendDecision::TurnWallsLean,
         sweep::blend::WALLS_LEAN_APART_RECOURSE,
     ),
+    (BlendDecision::FaceTrims, sweep::blend::FACE_CLOSES_RECOURSE),
     (
         BlendDecision::MitreSection,
         sweep::blend::FILLET3_TURN_RECOURSE,
