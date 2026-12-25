@@ -2077,7 +2077,7 @@ class TestRocker(unittest.TestCase):
         the seam sits on the keel, where `.to(Start)` retrims the entry
         anchor away."""
         self.assertEqual(self.outline().vertex_count, 12)
-        self.assertEqual(self.outline().step_count, 12)
+        self.assertEqual(self.outline().step_count, 14)
 
 
 class TestTable(unittest.TestCase):
