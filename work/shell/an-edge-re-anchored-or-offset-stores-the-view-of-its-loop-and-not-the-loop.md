@@ -17,8 +17,9 @@ loop. These sites write `carrier()` into the edge's new `EdgeCurveSpec`, so
 afterwards the edge stores a net clamped to its old interval:
 
 - `crates/topo/src/replace_face.rs`, `plan_reanchors`: a neighbour's edge
-  whose end a face move slides. **The one that matters**: the end can slide
-  past the old interval, where the view has no curve.
+  whose end a face move slides. **The one that matters**: an end that slides
+  past the old interval refuses, though the loop has a curve there (measured
+  below).
 - `crates/topo/src/offset_axial.rs`, the `held` arm: an edge whose two charts
   stay, its window read again.
 - `crates/topo/src/replace_face.rs`, the moved edge's `old_carrier`, translated
@@ -37,3 +38,19 @@ translating ones would translate a loop as well (`translate_curve` maps one).
 What is lost besides room to slide: two edges of one loop no longer share a
 carrier, so a join of the two reads two curves, and a certificate of the whole
 loop (`geom_brep::LocusCertificate`) no longer covers the edge.
+
+## Measured, 2026-12-25: a false refusal, and no wrong body
+
+A rod of radius 1 along `z`, united with one of radius 0.5 along `x`, split by
+the plane `y = 0.1`; then `replace_face_offset` on the flat face, which slides
+both ends of the rim's arc along the loop (`f64`, ε = 1e-9, both halves).
+
+| flat face moved | answer |
+|---|---|
+| outward 0.01, 0.05, 0.15, 0.3 | `ReanchorPastCarrierEnd`, its gap the whole move |
+| outward 3ε | `Escalated` at `VertexAgreement`, in the band |
+| outward ε/2 | accepted at the view's end knot, 5.0e-10 from the vertex; `finish` passes |
+| inward 0.01, 0.05, 0.15, 0.3 | accepted; `finish` passes; the edge stores the net on its old interval |
+
+After an inward move the arc is within 1.1e-11 of both walls at 401 samples.
+The other sites were read and not run, and no scalar but `f64` was tried.
