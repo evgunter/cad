@@ -326,11 +326,11 @@ pub(super) fn thorns<T: Decide>(
             .cone
             .material_round(ring.ray, rd.into())
             .ok_or(TouchUnread::InBand)?;
-        if around == ring.holds {
-            if link.cone.sectors.is_empty() {
-                return Err(TouchUnread::Curved(CurvedUnread::Unreadable));
-            }
-            overlap = true;
+        match around {
+            Material::In | Material::Out if around != ring.holds => {}
+            Material::In | Material::Out if !link.cone.sectors.is_empty() => overlap = true,
+            // On a sheet or a bound of one, or a needle in no material.
+            _ => return Err(TouchUnread::Curved(CurvedUnread::Unreadable)),
         }
         rings.push(ring);
     }

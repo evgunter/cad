@@ -8,20 +8,25 @@ use super::*;
 
 /// **A ring of horns along `u`**, at `deg` in the plane `x = 0` from `+y`
 /// toward `+z`: one order down the convex polygon of `at`, each corner its
-/// height along `+x` and how far it stands toward greater angles. A thorn of
+/// height along `+x` and how far it stands toward greater angles, the ray
+/// tipped off the plane toward `+x` by the angle `tip`. A thorn of
 /// material, or a needle of void. The surfaces are stand-ins: a horn is read
 /// by its normal and its edges' bends.
 pub(super) fn ring<T: Decide>(
     p: Point3<T>,
     keys: &[EdgeKey],
-    deg: f64,
+    (deg, tip): (f64, f64),
     at: &[[f64; 2]],
     needle: bool,
 ) -> Vec<TangentPiece<T>> {
     let (s, c) = deg.to_radians().sin_cos();
     // The picture's `(height, across)` in the rows' frame.
-    let on = |[x, w]: [f64; 2]| v::<T>(x, -s * w, c * w);
-    let ray = v::<T>(0.0, 2.0 * c, 2.0 * s);
+    let (lift, flat) = tip.sin_cos();
+    let on = |[x, w]: [f64; 2]| {
+        let (y, z) = (x * lift * c, x * lift * s);
+        v::<T>(x * flat, -s * w - y, c * w - z)
+    };
+    let ray = v::<T>(2.0 * lift, 2.0 * flat * c, 2.0 * flat * s);
     let n = at.len();
     let centre = [0, 1].map(|i| at.iter().map(|q| q[i]).sum::<f64>() / n as f64);
     (0..n)
@@ -71,7 +76,7 @@ fn a_ring_in_a_gap_is_read_against_its_sheets<T: Decide>() {
             let radii = [1.0, 2.0];
             let mut link = lune_at(p, radii, 1.0, void, [k[0], k[1], k[2]], 10f64.to_radians());
             link.push(whole(p, v(0.0, 0.0, if void { -1.0 } else { 1.0 })));
-            link.extend(ring(p, &k[3..], 55.0, at, needle));
+            link.extend(ring(p, &k[3..], (55.0, 0.0), at, needle));
             read(p, link)
         };
         let mut check = |what: &str,
@@ -147,7 +152,7 @@ fn a_ring_at_an_end_of_a_gap_is_read_against_its_cap<T: Decide>() {
             } else {
                 link.push(whole(p, v(0.0, 0.0, -1.0)));
             }
-            link.extend(ring(p, &k[6..], deg, &at, false));
+            link.extend(ring(p, &k[6..], (deg, 0.0), &at, false));
             let got = read(p, link);
             if rests && !fits(&got) || !rests && got != TouchVerdict::Crossing {
                 wrong.push(format!("{what} at {p:?}: {got:?}"));
@@ -176,78 +181,232 @@ fn a_ring_at_an_end_of_a_gap_is_read_against_its_cap_interval() {
     a_ring_at_an_end_of_a_gap_is_read_against_its_cap::<Interval>();
 }
 
-/// **Random rings in a random gap** ([`two_corners`], [`Walls`]), a mouth
-/// on each sheet: a thorn in the void between two solids, or a needle in
-/// the sliver left of the space about them, of three to five corners. It
-/// rests exactly where every corner stands between the two sheets, and
-/// crosses where one does not, whichever solid the link lists first.
-/// No corner is drawn near a sheet.
+/// **What the band leaves open about a ring in a gap refuses in band**, the
+/// lune turned 10° in a plane's material as above. The ray a hair off the
+/// wedge at the cap, either way, or a hair off the sheets' plane; a corner
+/// past a sheet by less than its tilt could be; and two thorns along one ray
+/// in the one gap. Tipped well off the sheets, the thorn stands in the
+/// plane's material and crosses. Along a mouth's ray, a thorn past the end of
+/// a sheet and lower than it is in the open, and is not called a crossing.
+///
+/// Red where a ray not decided to be inside the wedge is taken for one, a
+/// tilt is not charged or not held to zero, two rings in one gap are not held
+/// apart, or a sheet is taken to run on past a mouth.
+fn a_ring_the_band_leaves_open_is_undecided<T: Decide>() {
+    let undecided = TouchVerdict::Unread(TouchUnread::InBand);
+    let p = apexes::<T>()[0];
+    let k = edges(16);
+    let hair = (band().zero() + band().escalate()) / 4.0;
+    let link = |rings: &[(f64, f64, [[f64; 2]; 3])]| {
+        let phi = 10f64.to_radians();
+        let mut link = lune_at::<T>(p, [1.0, 2.0], 1.0, true, [k[0], k[1], k[2]], phi);
+        link.push(whole(p, v(0.0, 0.0, -1.0)));
+        for (n, &(deg, tip, at)) in rings.iter().enumerate() {
+            link.extend(ring(p, &k[3 + 3 * n..], (deg, tip), &at, false));
+        }
+        read(p, link)
+    };
+    let mid = about(-0.375);
+    for way in [-hair, hair] {
+        let got = link(&[(10.0 + way.to_degrees(), 0.0, about(-0.75))]);
+        assert_eq!(got, undecided, "a hair off the cap, {way:e}");
+        let got = link(&[(55.0, way, mid)]);
+        assert_eq!(got, undecided, "a hair off the sheets, {way:e}");
+        let got = link(&[(55.0, way.signum() * 0.01, mid)]);
+        assert_eq!(got, TouchVerdict::Crossing, "off the sheets, {way:e}");
+    }
+    // Half of the arm's square times the height is what is read: at 2, twice.
+    let past = -0.25 + 0.525 * band().escalate();
+    let over = [[past, 0.0], [-0.375, -0.1], [-0.375, 0.1]];
+    let got = link(&[(55.0, 0.0, over)]);
+    assert_eq!(got, TouchVerdict::Crossing, "just past the high sheet");
+    let got = link(&[(55.0, 0.45 * band().zero(), over)]);
+    assert_eq!(got, undecided, "past it by less than its tilt could be");
+    let got = link(&[(55.0, 0.0, mid), (55.0, 0.0, mid)]);
+    assert!(
+        matches!(got, TouchVerdict::Unread(_)),
+        "two thorns: {got:?}"
+    );
+    let at = Corners {
+        rod: [-20.0, 100.0],
+        seam: None,
+        bore: [60.0, 205.0],
+        hollow: false,
+        swapped: false,
+        walls: Walls::Cylinders,
+    };
+    let mut beside = two_corners(p, at);
+    let low = about(-1.5).map(|[x, w]| [x, w + 0.3]);
+    beside.extend(ring(p, &k[7..], (100.0, 0.0), &low, false));
+    let got = read(p, beside);
+    assert_eq!(got, undecided, "past the end of a sheet");
+}
+
 #[test]
-fn random_rings_rest_only_in_their_gap() {
+fn a_ring_the_band_leaves_open_is_undecided_f64() {
+    a_ring_the_band_leaves_open_is_undecided::<f64>();
+}
+
+#[test]
+fn a_ring_the_band_leaves_open_is_undecided_interval() {
+    a_ring_the_band_leaves_open_is_undecided::<Interval>();
+}
+
+/// What a cut across a ray holds, by its height along `+x` and how far it
+/// stands toward greater angles: whether a point of it is material.
+type Cut = Box<dyn Fn([f64; 2]) -> bool>;
+
+/// The cut of [`two_corners`] across `deg`: each solid up to its wall's height
+/// there, over its fan, whose end is a wall square to the plane.
+fn cut_of_corners(at: Corners, deg: f64) -> Cut {
+    let (s, c) = deg.to_radians().sin_cos();
+    let height = move |across: f64, along: f64| match at.walls {
+        Walls::Cylinders | Walls::Cones => -across * across,
+        Walls::Tori => -1.5 * across * across - 0.5 * along * along,
+    };
+    // On which side of a fan's end a point stands, where the ray is on it.
+    let over = move |[from, to]: [f64; 2], w: f64| {
+        let turned = |x: f64| (x + 180.0).rem_euclid(360.0) - 180.0;
+        let (a, b) = (turned(deg - from), turned(to - deg));
+        if a.abs() < 1e-9 {
+            w > 0.0
+        } else if b.abs() < 1e-9 {
+            w < 0.0
+        } else {
+            (deg - from).rem_euclid(360.0) < to - from
+        }
+    };
+    Box::new(move |[x, w]| {
+        let rod = over(at.rod, w) && x < height(s, c);
+        let bore = over(at.bore, w) && x > height(c, s);
+        (rod || bore) != at.hollow
+    })
+}
+
+/// The cut across `deg` of the lune of radii 1 and 2 turned 10°, a `void` or a
+/// sliver, with its mirror image kissing it or beside the plane that puts it
+/// in the one region it rests in.
+fn cut_of_lune(void: bool, kissing: bool, deg: f64) -> Cut {
+    let c = (deg - 10.0).to_radians().cos().powi(2);
+    Box::new(move |[x, w]| {
+        let on = |end: f64| (deg - end).abs() < 1e-9;
+        let first = (deg > 10.0 && deg < 100.0) || (on(10.0) && w > 0.0);
+        let second = kissing && ((deg > 100.0 && deg < 190.0) || (on(190.0) && w < 0.0));
+        let gap = first && x > -c && x < -c / 2.0 || second && x > c / 2.0 && x < c;
+        let around = if kissing { void } else { (deg < 180.0) == void };
+        around != gap
+    })
+}
+
+/// **Random rings along random rays of the plane**, inside a wedge, on an end
+/// of it, or anywhere: a thorn or a needle of three to five corners, beside
+/// two solids that touch at a corner ([`two_corners`], [`Walls`]), the space
+/// left about them, or a lune. A rest is a ring that lies where it may, and a
+/// crossing one that does not, both told by the cut itself. Within a gap's
+/// wedge each ring of the gap's own kind is read. No corner is drawn near a
+/// sheet.
+#[test]
+fn random_rings_rest_only_where_they_may_lie() {
     let p = Point3::<f64>::origin();
-    let k = edges(12);
+    let k = edges(16);
     let mut rng = fuzz::start("link_ring_in_a_gap");
     let mut unit = || rng.unit();
     let (mut rests, mut crossings) = (0, 0);
     let mut wrong = Vec::new();
-    for i in 0..fuzz::scaled(200) {
+    for i in 0..fuzz::scaled(300) {
+        let (hollow, first, needle) = (unit() < 0.5, unit() < 0.5, unit() < 0.5);
         // The wedge the walls share, between the diagonals at 45 and 135.
-        let (from, to) = (52.0 + 20.0 * unit(), 100.0 + 25.0 * unit());
-        let deg = from + 2.0 + (to - from - 4.0) * unit();
-        let walls = [Walls::Cylinders, Walls::Cones, Walls::Tori][(3.0 * unit()) as usize];
-        let hollow = unit() < 0.5;
-        let at = Corners {
-            rod: [to - 110.0, to],
-            seam: None,
-            bore: [from, from + 120.0],
-            hollow,
-            swapped: unit() < 0.5,
-            walls,
+        let (from, to) = (47.0 + 25.0 * unit(), 95.0 + 35.0 * unit());
+        let of_lune = unit() < 0.3;
+        let ends = if of_lune { [10.0, 100.0] } else { [from, to] };
+        let (at, turn) = (unit(), unit());
+        let deg = if at < 0.6 {
+            ends[0] + 1.0 + (ends[1] - ends[0] - 2.0) * turn
+        } else if at < 0.8 {
+            ends[usize::from(turn < 0.5)]
+        } else {
+            360.0 * turn
         };
-        let (s, c) = deg.to_radians().sin_cos();
-        let height = |across: f64, along: f64| match walls {
-            Walls::Cylinders | Walls::Cones => -across * across,
-            Walls::Tori => -1.5 * across * across - 0.5 * along * along,
+        // Off the plane beside a lune, and off a wedge's ends, but for on one.
+        let near = |x: f64| (deg - x).rem_euclid(180.0).min((x - deg).rem_euclid(180.0)) < 0.5;
+        let all = [0.0, ends[0], ends[1], ends[1] - 110.0, ends[0] + 120.0];
+        if !ends.contains(&deg) && all.into_iter().any(near) {
+            continue;
+        }
+        let (what, mut link, material) = if of_lune {
+            let phi = 10f64.to_radians();
+            let radii = [1.0, 2.0];
+            let mut link = lune_at(p, radii, 1.0, hollow, [k[0], k[1], k[2]], phi);
+            if first {
+                link.extend(lune_at(p, radii, -1.0, hollow, [k[3], k[4], k[5]], phi));
+            } else {
+                link.push(whole(p, v(0.0, 0.0, if hollow { -1.0 } else { 1.0 })));
+            }
+            let what = format!("a lune, void {hollow}, kissing {first}");
+            (what, link, cut_of_lune(hollow, first, deg))
+        } else {
+            let at = Corners {
+                rod: [to - 110.0, to],
+                seam: (unit() < 0.3).then_some(from - 10.0),
+                bore: [from, from + 120.0],
+                hollow,
+                swapped: first,
+                walls: [Walls::Cylinders, Walls::Cones, Walls::Tori][(3.0 * unit()) as usize],
+            };
+            let link = two_corners(p, at);
+            (format!("{at:?}"), link, cut_of_corners(at, deg))
         };
-        let (low, high) = (height(s, c), height(c, s));
-        // An ellipse of centre and half-height about the gap's own.
-        let gap = high - low;
-        let mid = low + gap * (0.5 + 0.8 * (unit() - 0.5));
-        let (tall, wide) = (gap * (0.05 + 0.6 * unit()), 0.05 + unit());
         let n = 3 + (3.0 * unit()) as usize;
-        let start = unit();
+        let (mid, across) = (0.2 - 1.6 * unit(), 0.4 * (unit() - 0.5));
+        let (tall, wide, start) = (0.02 + 0.4 * unit().powi(2), 0.05 + 0.4 * unit(), unit());
         let corners: Vec<[f64; 2]> = (0..n)
             .map(|j| {
                 let (s, c) = ((start + j as f64 / n as f64) * core::f64::consts::TAU).sin_cos();
-                [mid + tall * c, wide * s]
+                [mid + tall * c, across + wide * s]
             })
             .collect();
-        if corners
-            .iter()
-            .any(|q| (q[0] - low).abs() < 0.01 * gap || (q[0] - high).abs() < 0.01 * gap)
-        {
+        // Points all through the polygon, up to its corners and just past.
+        let mut held = [false; 2];
+        let mut close = false;
+        for j in 0..n {
+            let (a, b) = (corners[j], corners[(j + 1) % n]);
+            for (r, t) in (1..=20).flat_map(|r| (0..=20).map(move |t| (r, t))) {
+                let (r, t) = (f64::from(r) / 20.0, f64::from(t) / 20.0);
+                let on = |r: f64| {
+                    [0, 1].map(|i| {
+                        let centre = [mid, across][i];
+                        centre + r * (a[i] + t * (b[i] - a[i]) - centre)
+                    })
+                };
+                held[usize::from(material(on(r * 0.99)))] = true;
+                close |= r == 1.0 && material(on(0.99)) != material(on(1.01));
+            }
+        }
+        if close {
             continue;
         }
-        let within = corners.iter().all(|q| low < q[0] && q[0] < high);
-        let mut link = two_corners(p, at);
-        link.extend(ring(p, &k[7..], deg, &corners, hollow));
+        let fits_there = !held[usize::from(!needle)];
+        link.extend(ring(p, &k[8..], (deg, 0.0), &corners, needle));
         let got = read(p, link);
-        let held = if within {
-            rests += 1;
-            fits(&got)
-        } else {
-            crossings += 1;
-            got == TouchVerdict::Crossing
+        let own = at < 0.6 && (needle != hollow) == of_lune;
+        let right = match got {
+            TouchVerdict::Rest(_) => fits_there,
+            TouchVerdict::Crossing => !fits_there,
+            TouchVerdict::Unread(_) => !own,
         };
-        if !held {
-            wrong.push(format!("{i}: {at:?}, {deg}, {corners:?}: {got:?}"));
+        rests += usize::from(own && fits(&got));
+        crossings += usize::from(own && got == TouchVerdict::Crossing);
+        if !right {
+            wrong.push(format!(
+                "{i}: {what}, needle {needle} at {deg}, {corners:?}: {got:?}"
+            ));
         }
     }
-    let first = wrong.first();
+    let count = wrong.len();
     assert!(
-        first.is_none(),
-        "{} of {rests} that fit and {crossings} that do not; {first:?}; {}",
-        wrong.len(),
+        wrong.is_empty() && rests > 3 && crossings > 20,
+        "{count} wrong; {rests} rests and {crossings} crossings in a gap; {:?}; {}",
+        wrong.first(),
         fuzz::replay()
     );
 }
