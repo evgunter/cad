@@ -12070,6 +12070,8 @@ mod at_rest_policy_tests {
 mod quad_lane;
 pub(crate) mod settle;
 #[cfg(test)]
+mod sum_beside_rows;
+#[cfg(test)]
 mod tube_about_rows;
 pub use settle::{Budget, HoldsAt, MassMeasurement, Question, Settle, SettleVerdict, Stop, Unmet};
 use settle::{Claim, ClaimEnd, ClaimReading};
