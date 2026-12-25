@@ -17,7 +17,7 @@ use pncad::geom_core::{KnotVector, Point3, Tol};
 use pncad::prelude::ConstructedLoop;
 use pncad::profile::SketchPlane;
 use pncad::sweep::{LoftError, sweep_body};
-use pncad::topo::{AtRestBody, Body, FinishedBody as _};
+use pncad::topo::{AtRestBody, Body};
 
 /// The stations along the spine, and the skin's degree through them: the
 /// pair that puts the second touch where the module docs say.
