@@ -12,34 +12,56 @@ Two rolled bands at a corner with a round rim touch where their trims
 cross on the face they share, and part from there as fast as the trims'
 angle. Where they part too slowly for the tolerance the fillet refuses
 `UnbuiltEnd::SeamUnread`, and the chamfer, whose bands cross at an angle all
-along, builds. A user meets it three ways. Measured 2026-12-25 on an
-L-shaped plate's run of a line, an arc of radius about 0.4 and a line, sizes
-0.003, 0.02 and 0.1.
+along, builds: it built everywhere below, and the refusal offers it. A user
+meets it three ways. Measured 2026-12-25 on an L-shaped plate's run of a
+line, an arc of radius about 0.4 and a line, at eight sizes from 0.003 to
+0.15.
+
+**A coarse ε.** At 1e-6 an everyday corner can refuse, in no order: 8 of
+the 88 below that stand 0.3 rad (17°) or more off tangent. A negative angle
+is an arc that sweeps short of its quarter turn.
+
+| off tangent, rad | 0.15 | 0.1 | 0.05 | 0.03 | 0.02 | 0.01 | 0.005 | 0.003 |
+|---|---|---|---|---|---|---|---|---|
+| −1.0 | builds | builds | builds | builds | refuses | builds | builds | builds |
+| −0.8 | builds | builds | builds | builds | builds | builds | builds | builds |
+| −0.6 | builds | builds | builds | builds | builds | builds | refuses | refuses |
+| −0.5 | builds | builds | builds | builds | builds | builds | builds | builds |
+| −0.4 | builds | builds | builds | builds | builds | builds | builds | builds |
+| −0.3 | builds | builds | builds | builds | refuses | builds | builds | refuses |
+| −0.2 | builds | builds | builds | builds | builds | refuses | builds | refuses |
+| −0.1 | refuses | builds | refuses | refuses | refuses | refuses | builds | refuses |
+| 0.05 | refuses | refuses | refuses | refuses | refuses | refuses | refuses | refuses |
+| 0.1 | builds | builds | refuses | refuses | refuses | refuses | builds | refuses |
+| 0.2 | builds | builds | builds | builds | builds | refuses | builds | refuses |
+| 0.3 | builds | builds | builds | builds | builds | builds | builds | refuses |
+| 0.4 | builds | builds | builds | refuses | builds | builds | builds | builds |
+| 0.5 | builds | builds | builds | builds | builds | builds | builds | builds |
+| 0.6 | builds | builds | builds | builds | builds | builds | builds | refuses |
+| 0.8 | builds | builds | builds | builds | builds | builds | builds | builds |
+
+Over the same 128, 5 refuse at ε 1e-7, and none at 1e-9 or 2e-12. A corner
+square to its arc, the half disc's, built at every size tried from 0.001 to
+0.45, at 1e-6, 1e-7 and 1e-9.
 
 **A corner that is nearly tangent.** An arc drawn, or imported, a degree or
-two off tangent to its line refuses the fillet at every size:
+two off tangent to its line refuses the fillet:
 
-| ε | builds at all three sizes from | refuses at all three up to |
+| ε | builds at every size from | refuses at every size up to |
 |---|---|---|
 | 1e-9 | 0.035 rad (2°) off tangent | 0.02 rad (1.1°) |
-| 2e-12 | 0.04 rad (2.3°) | 0.03 rad (1.7°) |
+| 2e-12 | 0.04 rad (2.3°) | 0.025 rad (1.4°) |
 
-Within ε of touching, neither verb reads a crossing, and both refuse.
-
-**A coarse ε.** At 1e-6 the refusals reach further out and in no order: at
-size 0.1, 0.12 rad builds and 0.15 does not, 0.5 builds and 0.6 does not,
-and the size 0.003 refuses at most angles. All those tried again at 1e-7
-build. The half disc and the other outlines of
-`crates/sweep/tests/band_round_turn.rs`, whose corners turn 60° and more,
-build at 1e-6.
+Within ε of touching, neither verb reads a crossing, and both refuse
+`NearlyTangent`.
 
 **A size just under the largest.** The size where the bands come apart is
 known in closed form (½ on the half disc of radius 1). Whole top rim:
 
 | ε | builds up to | refuses from |
 |---|---|---|
-| 1e-6 | 0.5 − 3e-4 | 0.5 − 1e-4 |
-| 1e-9 | 0.5 − 1e-5 | 0.5 − 3e-6 |
+| 1e-6 | 0.5 − 2e-4 | 0.5 − 1e-4 |
+| 1e-9 | 0.5 − 5e-6 | 0.5 − 3e-6 |
 | 2e-12 | 0.5 − 2e-4 | 0.5 − 1e-4 |
 
 **Where it stops.** The seam's fit is not what refuses: its points are
@@ -47,13 +69,18 @@ spaced by the branch point of the rims' crossing (`Seam::crowd`), and it
 is within its bound. Limb 3 of the certificate refuses, its transversality
 straddling zero in a box beside the node
 (`crates/geom-brep/src/ssi/certify.rs`), or, at the coarse ε, its margin
-landing in the band ((1e-6, 1e-5), read as 1.3e-6 to 5.7e-6). Where the trims cross at a sine
-`s`, the bands' angle at a distance `d` from the node is about `s·d` over
-the ball's radius, while a box's own spread is about its width. A box's pad
-is a fixed share of `d` (`NODE_PAD_SHARE`, `NODE_PAD_SHARE_R3`), so for a
-small enough `s` the spread wins at every scale. Finer knots toward the
-node change nothing (tried, down to a share of 0.03 a knot): the pad is not
-the link's width.
+landing in the band ((1e-6, 1e-5), read as 1.3e-6 to 5.7e-6). Where the
+trims cross at a sine `s`, the bands' angle at a distance `d` from the node
+is about `s·d` over the ball's radius, while a box's own spread is about its
+width. A box's pad is a fixed share of `d` (`NODE_PAD_SHARE`,
+`NODE_PAD_SHARE_R3`), so for a small enough `s` the spread wins at every
+scale.
+
+Which corners refuse at a coarse ε turns on where the boxes fall beside the
+node, so on the knots that the fit is given toward it (`SEAM_GRADE`). Of 96
+corners 0.2 rad or more off tangent, at 1e-6, a knot at 0.85 of the last
+leaves 11 refused, 0.75 leaves 24, 0.5 leaves 30 and 0.9 leaves 20. No share
+cures it, and none moves the largest size's strip.
 
 **What would cure it**: a pad whose share follows the angle that the node's
 own reading finds between its two arcs, or a one-point reading of the two

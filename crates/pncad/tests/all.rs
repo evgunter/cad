@@ -362,8 +362,13 @@ fn unbuilt_end_is_matchable(end: UnbuiltEnd) -> &'static str {
             named::<ClassifiedMargin>(margin);
             "bands_apart"
         }
-        UnbuiltEnd::SeamUnread { vertex } => {
+        UnbuiltEnd::NearlyTangent { vertex } => {
             named::<VertexKey>(vertex);
+            "nearly_tangent"
+        }
+        UnbuiltEnd::SeamUnread { vertex, kind } => {
+            named::<VertexKey>(vertex);
+            named::<BlendKind>(kind);
             "seam_unread"
         }
         UnbuiltEnd::WallsLeanApart { vertex, margin } => {

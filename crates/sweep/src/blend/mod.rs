@@ -1205,15 +1205,25 @@ pub enum UnbuiltEnd {
         margin: ClassifiedMargin,
     },
     /// Two bands turn at a vertex, one of them about a circular rim, and
+    /// the two edges cross there by no more than the tolerance: they are as
+    /// good as tangent, though their directions say that they turn, and no
+    /// size changes it.
+    NearlyTangent {
+        /// The vertex the two bands turn at.
+        vertex: VertexKey,
+    },
+    /// Two bands turn at a vertex, one of them about a circular rim, and
     /// they cross there too close to tangent for the curve that they meet
     /// along to be certified at this tolerance: the two edges are nearly
     /// tangent at the vertex, or the bands are about to come apart at this
-    /// size, or the tolerance is coarse. Where the trims cross the two bands
+    /// size, or the tolerance is coarse. Where the trims cross two fillets
     /// touch, at any angle of the edges, and that angle is how fast they
-    /// part from there.
+    /// part from there; two chamfers cross at an angle all along.
     SeamUnread {
         /// The vertex the two bands turn at.
         vertex: VertexKey,
+        /// Which verb's bands they are.
+        kind: BlendKind,
     },
     /// Two bands turn at a vertex, one of them about a circular rim, and
     /// the walls below them lean differently off the face they share: one
@@ -1260,7 +1270,11 @@ impl UnbuiltEnd {
             Self::FootInsideAFace { .. } => FOOT_INSIDE_A_FACE_RECOURSE,
             Self::ObliqueEndFace { .. } => OBLIQUE_END_FACE_RECOURSE,
             Self::BandsApart { .. } => BANDS_APART_RECOURSE,
-            Self::SeamUnread { .. } => SEAM_UNREAD_RECOURSE,
+            Self::NearlyTangent { .. } => NEARLY_TANGENT_RECOURSE,
+            Self::SeamUnread { kind, .. } => match kind {
+                BlendKind::Fillet => FILLET_SEAM_UNREAD_RECOURSE,
+                BlendKind::Chamfer => SEAM_UNREAD_RECOURSE,
+            },
             Self::WallsLeanApart { .. } => WALLS_LEAN_APART_RECOURSE,
             Self::RunOut { odd: Some(_), .. } => FILLET3_MIXED_CORNER_RECOURSE,
             Self::Valence { .. }
@@ -1290,6 +1304,7 @@ impl UnbuiltEnd {
             | Self::Indeterminate { .. }
             | Self::CurvedEndFace { .. }
             | Self::FootInsideAFace { .. }
+            | Self::NearlyTangent { .. }
             | Self::SeamUnread { .. }
             | Self::RunOut { .. } => return None,
         };
@@ -1350,6 +1365,10 @@ impl fmt::Display for UnbuiltEnd {
                  share: they meet there only below {} ({margin})",
                 Told::at_most_figures(below, geom_core::Dimension::Length, 3)
                     .told_in(Notation::CANONICAL)
+            ),
+            Self::NearlyTangent { .. } => f.write_str(
+                "the two edges that meet at a corner are too near tangent there to turn from one \
+                 onto the other, and too far from it to run on as one",
             ),
             Self::SeamUnread { .. } => f.write_str(
                 "the bands of two edges that meet at a corner cross there too close to tangent \
@@ -1616,6 +1635,16 @@ pub const BANDS_APART_RECOURSE: &str = "use a smaller size, so the two bands sti
 pub const SEAM_UNREAD_RECOURSE: &str = "make the two edges tangent at the corner, or turn them \
      more sharply there; where they turn sharply already, use a smaller size or a tighter \
      tolerance";
+/// [`SEAM_UNREAD_RECOURSE`] at two fillets: two chamfers there cross at an
+/// angle all along, and build. Held to it by the same rows.
+pub const FILLET_SEAM_UNREAD_RECOURSE: &str = "chamfer the two edges instead; or make them \
+     tangent at the corner, or turn them more sharply there; where they turn sharply already, use \
+     a smaller size or a tighter tolerance";
+/// The recourse of [`UnbuiltEnd::NearlyTangent`]. Held to it by
+/// `band_round_turn::a_corner_nearly_tangent_builds_or_says_so` and
+/// `band_round_turn::an_arc_off_tangent_meets_its_sides_at_two_corners`.
+pub const NEARLY_TANGENT_RECOURSE: &str = "make the two edges tangent at the corner, or turn \
+     them more sharply there";
 /// The recourse of [`UnbuiltEnd::WallsLeanApart`] and the lever of
 /// `BlendDecision::TurnWallsLean`: walls at one angle to the shared face
 /// end both bands at one point of the edge between them. Held to it by
@@ -2554,7 +2583,8 @@ impl BlendError {
                 | UnbuiltEnd::CurvedEndFace { vertex }
                 | UnbuiltEnd::ObliqueEndFace { vertex, .. }
                 | UnbuiltEnd::BandsApart { vertex, .. }
-                | UnbuiltEnd::SeamUnread { vertex }
+                | UnbuiltEnd::NearlyTangent { vertex }
+                | UnbuiltEnd::SeamUnread { vertex, .. }
                 | UnbuiltEnd::WallsLeanApart { vertex, .. }
                 | UnbuiltEnd::FootInsideAFace { vertex },
             )
@@ -3383,7 +3413,7 @@ impl core::error::Error for BlendError {}
 /// `test-support` for the same reason `test_support` is — a `tests/`
 /// file cannot name a `#[cfg(test)]` item.
 #[cfg(any(test, feature = "test-support"))]
-pub const ALL_RECOURSES: [(&str, &str); 43] = [
+pub const ALL_RECOURSES: [(&str, &str); 45] = [
     ("contact-unbuilt", CONTACT_UNBUILT_RECOURSE),
     ("contact-cap-ring", CONTACT_CAP_RING_RECOURSE),
     ("contact-caps-one-plane", CONTACT_CAPS_ONE_PLANE_RECOURSE),
@@ -3418,6 +3448,8 @@ pub const ALL_RECOURSES: [(&str, &str); 43] = [
     ("oblique-end-face", OBLIQUE_END_FACE_RECOURSE),
     ("bands-apart", BANDS_APART_RECOURSE),
     ("seam-unread", SEAM_UNREAD_RECOURSE),
+    ("fillet-seam-unread", FILLET_SEAM_UNREAD_RECOURSE),
+    ("nearly-tangent", NEARLY_TANGENT_RECOURSE),
     ("walls-lean-apart", WALLS_LEAN_APART_RECOURSE),
     ("seam-vertex", FILLET3_SEAM_VERTEX_RECOURSE),
     ("mixed-corner", FILLET3_MIXED_CORNER_RECOURSE),
@@ -4113,7 +4145,15 @@ mod recourse_tests {
                     ),
                 },
                 UnbuiltEnd::FootInsideAFace { vertex },
-                UnbuiltEnd::SeamUnread { vertex },
+                UnbuiltEnd::NearlyTangent { vertex },
+                UnbuiltEnd::SeamUnread {
+                    vertex,
+                    kind: crate::blend::BlendKind::Fillet,
+                },
+                UnbuiltEnd::SeamUnread {
+                    vertex,
+                    kind: crate::blend::BlendKind::Chamfer,
+                },
                 UnbuiltEnd::BandsApart {
                     vertex,
                     below: 0.5,

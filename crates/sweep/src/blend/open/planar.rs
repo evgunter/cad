@@ -987,7 +987,7 @@ pub(in crate::blend) fn turn_plan<'a, T: Decide + Bounds>(
         (Some(seam), _) => ContactCarrier::Seam {
             curve: seam
                 .carrier(band.zero())
-                .ok_or_else(|| unbuilt_end(UnbuiltEnd::SeamUnread { vertex }))?,
+                .ok_or_else(|| unbuilt_end(UnbuiltEnd::SeamUnread { vertex, kind }))?,
             turn: vertex,
         },
         (None, BlendKind::Chamfer) => ContactCarrier::Chord,

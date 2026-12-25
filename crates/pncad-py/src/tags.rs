@@ -1702,6 +1702,7 @@ pub fn unbuilt_end_tag(end: UnbuiltEnd) -> &'static str {
         UnbuiltEnd::FootInsideAFace { .. } => "unbuilt_end_foot_inside_a_face",
         UnbuiltEnd::FeetCross { .. } => "unbuilt_end_feet_cross",
         UnbuiltEnd::BandsApart { .. } => "unbuilt_end_bands_apart",
+        UnbuiltEnd::NearlyTangent { .. } => "unbuilt_end_nearly_tangent",
         UnbuiltEnd::SeamUnread { .. } => "unbuilt_end_seam_unread",
         UnbuiltEnd::WallsLeanApart { .. } => "unbuilt_end_walls_lean_apart",
         UnbuiltEnd::RunOut { .. } => "unbuilt_end_run_out",

@@ -1080,7 +1080,10 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
         attach_contact(&mut body, edge, carrier, link, band, tol).map_err(|e| {
             match (&e, seam) {
                 (BlendError::Op { source, .. }, Some(vertex)) if seam_unread(source) => {
-                    unbuilt_end(UnbuiltEnd::SeamUnread { vertex })
+                    unbuilt_end(UnbuiltEnd::SeamUnread {
+                        vertex,
+                        kind: verdict.kind,
+                    })
                 }
                 _ => e,
             }

@@ -522,8 +522,9 @@ where the two walls lean alike off the shared face.
   the refusal, `BandsApart`, names it. For the segment of a disc it is half
   the segment's height.
 - *Not yet*, beside a round rim: a fillet whose two bands cross close to
-  tangent, at a corner a degree or two off tangent or just under the
-  largest size
+  tangent: at a corner a degree or two off tangent, just under the largest
+  size, and here and there at a corner of any angle but a square one where
+  the tolerance is coarse
   (`work/band/a-round-corners-fillet-refuses-where-its-bands-cross-at-a-small-angle.md`);
   walls that lean off the shared face, alike
   or not (`work/band/a-round-corner-over-walls-that-lean-refuses.md`); the
@@ -561,7 +562,8 @@ site:
 | `CurvedEndFace` | the end face is not a plane. A fillet's section there has in general no stored carrier |
 | `ObliqueEndFace` | the end face of a band about a circular rim does not hold the rim's axis |
 | `BandsApart` | at a corner with a round rim, the two bands' trims no longer cross on the face they share |
-| `SeamUnread` | at a corner with a round rim, the bands cross too close to tangent for the seam to be certified at this tolerance: the edges are nearly tangent there, or the bands are about to come apart, or the tolerance is coarse |
+| `NearlyTangent` | at a corner with a round rim, the two edges cross by no more than the tolerance, so they are as good as tangent, at any size |
+| `SeamUnread` | at a corner with a round rim, two fillets cross too close to tangent for the seam to be certified at this tolerance: the edges are nearly tangent there, or the bands are about to come apart, or the tolerance is coarse |
 | `WallsLeanApart` | at a corner with a round rim, the two walls lean differently off that face |
 | `FootInsideAFace` | a foot lands inside a support and not on its rim |
 | `FeetCross` | two ends' feet cross along one edge |

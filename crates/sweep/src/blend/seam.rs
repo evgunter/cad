@@ -328,6 +328,14 @@ const SEAM_POINTS: [usize; 5] = [16, 32, 64, 128, 256];
 /// The fit's degree.
 // work-bound: unspendable — no loop: a degree
 const SEAM_DEGREE: usize = 5;
+/// Each knot's share of the one before it toward the shared face, where the
+/// certificate's boxes have to shrink with the distance from the point the
+/// two bands touch at. Of the shares tried (½ to 0.9) this one leaves the
+/// fewest seams unread at a coarse `ε`.
+const SEAM_GRADE: f64 = 0.85;
+/// How many such knots, down to a hundred-millionth of the seam.
+// work-bound: construction — more knots split the same curve further toward its start
+const SEAM_GRADES: i32 = 113;
 /// How finely the points' spacing is picked ([`Seam::crowd`]).
 const CROWD_STEPS: f64 = 268_435_456.0;
 /// The share of the band's zero that the fit may miss the seam by, read
@@ -473,7 +481,10 @@ impl<T: Decide + Bounds> Seam<T> {
                     <= SEAM_SHARE * eps
             });
             if close {
-                let grades: Vec<f64> = (1..64).map(|k| 0.75_f64.powi(k)).rev().collect();
+                let grades: Vec<f64> = (1..=SEAM_GRADES)
+                    .map(|k| SEAM_GRADE.powi(k))
+                    .rev()
+                    .collect();
                 return Some(Curve3::Nurbs(std::sync::Arc::new(
                     fit.refine_knots(&grades).ok()?,
                 )));

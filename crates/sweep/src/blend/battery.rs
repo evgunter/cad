@@ -2845,7 +2845,7 @@ fn turn_trihedron<T: Decide, B>(
 ///   does not pass, the size at which it would is known, and the refusal
 ///   names it. The rims have to cross by the same lengths first, or the
 ///   corner is as good as tangent, which no size changes
-///   ([`UnbuiltEnd::SeamUnread`]).
+///   ([`UnbuiltEnd::NearlyTangent`]).
 /// - **The bands have to end at one point** (`BlendDecision::TurnWallsLean`),
 ///   which walls at one angle to the shared face give: the same section
 ///   under both rims. Then the point lies on both walls, so on the third
@@ -2854,7 +2854,7 @@ fn turn_trihedron<T: Decide, B>(
 /// # Errors
 ///
 /// [`BlendError::UnbuiltEnd`] ([`UnbuiltEnd::BandsApart`],
-/// [`UnbuiltEnd::SeamUnread`], [`UnbuiltEnd::WallsLeanApart`]);
+/// [`UnbuiltEnd::NearlyTangent`], [`UnbuiltEnd::WallsLeanApart`]);
 /// [`BlendError::Escalated`] in band;
 /// [`BlendError::BodyNotIntact`] when the vertex makes no trihedron of the
 /// links or a face does not read.
@@ -2918,7 +2918,7 @@ fn round_turn_at<T: Decide + Bounds, B: Banded<T>>(
         if !classify_reported(site, decision, Margin::of(rim), band)
             .is_ok_and(|decided| decided.sign == Sign::Positive)
         {
-            return Err(unbuilt_end(UnbuiltEnd::SeamUnread { vertex }));
+            return Err(unbuilt_end(UnbuiltEnd::NearlyTangent { vertex }));
         }
     }
     for &(trim, ..) in &overlaps {

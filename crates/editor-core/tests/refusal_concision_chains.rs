@@ -4614,8 +4614,22 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             }),
         ),
         (
-            "UnbuiltEnd(SeamUnread)",
-            E::UnbuiltEnd(UnbuiltEnd::SeamUnread { vertex }),
+            "UnbuiltEnd(NearlyTangent)",
+            E::UnbuiltEnd(UnbuiltEnd::NearlyTangent { vertex }),
+        ),
+        (
+            "UnbuiltEnd(SeamUnread, fillet)",
+            E::UnbuiltEnd(UnbuiltEnd::SeamUnread {
+                vertex,
+                kind: sweep::blend::BlendKind::Fillet,
+            }),
+        ),
+        (
+            "UnbuiltEnd(SeamUnread, chamfer)",
+            E::UnbuiltEnd(UnbuiltEnd::SeamUnread {
+                vertex,
+                kind: sweep::blend::BlendKind::Chamfer,
+            }),
         ),
         (
             "UnbuiltEnd(WallsLeanApart)",

@@ -500,10 +500,10 @@ fn on_the_ells_run(p: Point3<f64>) -> bool {
     p.y == 0.0 || (p.x == 2.0 && p.y <= 1.0)
 }
 
-/// **A corner nearly tangent builds, or says that it is.** A degree off, a chamfer's bands cross at an angle and build, and a fillet's cross
-/// at too small a one, at any size; off by the root of `ε`, the two rims
-/// stand within `ε` of touching, and neither verb reads a crossing. No size
-/// is named as one that would build.
+/// **A corner nearly tangent builds, or says that it is.** A degree off, a
+/// chamfer's bands cross at an angle and build, and a fillet's cross at too
+/// small a one, at any size; off by the root of `ε`, the two rims stand
+/// within `ε` of touching, and neither verb reads a crossing.
 #[test]
 fn a_corner_nearly_tangent_builds_or_says_so() {
     for (off, bevels) in [(2e-2, true), (tol().eps().sqrt(), false)] {
@@ -525,14 +525,17 @@ fn a_corner_nearly_tangent_builds_or_says_so() {
                     let Err(e) = got else {
                         panic!("{what}: built");
                     };
-                    assert!(
-                        matches!(e, BlendError::UnbuiltEnd(UnbuiltEnd::SeamUnread { .. })),
-                        "{what}: {e:?}"
-                    );
-                    assert!(
-                        e.to_string().contains("too close to tangent"),
-                        "{what}: {e}"
-                    );
+                    let expected = match &e {
+                        BlendError::UnbuiltEnd(UnbuiltEnd::NearlyTangent { .. }) => !bevels,
+                        BlendError::UnbuiltEnd(UnbuiltEnd::SeamUnread { .. }) => bevels,
+                        _ => false,
+                    };
+                    assert!(expected, "{what}: {e:?}");
+                    // The chamfer is offered where it builds, and there alone,
+                    // and no size is named.
+                    let told = e.to_string();
+                    assert_eq!(told.contains("chamfer the two edges"), bevels, "{told}");
+                    assert!(!told.contains("only below"), "{told}");
                 }
             }
         }
