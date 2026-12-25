@@ -589,7 +589,7 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
 ///   `false` and `note` is the arm's own grounds;
 /// - an in-band trilean ⇒ [`SectionError::Escalated`], returned: the
 ///   pose cannot be told from its neighbour at this ε;
-/// - a ruling sweep out of cells ⇒ [`SectionError::Spent`],
+/// - a ruling sweep or a torus gap's out of cells ⇒ [`SectionError::Spent`],
 ///   returned: the pose is not classified, and no band is why.
 ///
 /// **Only ROUTING is read, and only a CLASSIFIED pose is served.** An
@@ -939,11 +939,12 @@ pub enum SectionError {
     },
     /// A cap of the kernel's was reached with the section still being
     /// read, and no margin stands in the band: the sweep along a ruled
-    /// operand's rulings read all the cells it may with one no test
-    /// settled and which it could still split (a sweep that could split no
-    /// further is [`Self::Escalated`]), or a whole reading's image of an
-    /// arc on a spline wall ran out of its work
-    /// ([`crate::WallImageStop::Spent`]).
+    /// operand's rulings, or of a torus's turn for the gap to its partner
+    /// ([`crate::TorusPoseRefusal::Spent`]), read all the cells it may with
+    /// one no test settled and which it could still split (a sweep that
+    /// could split no further is [`Self::Escalated`]); a whole reading's
+    /// search spent its cells; or its image of an arc on a spline wall ran
+    /// out of its work ([`crate::WallImageStop::Spent`]).
     Spent(geom_core::work::RanOut),
     /// A spline section's whole reading (C3's `all()`) refused for a
     /// cause other than a tangency or a graze: its accounting did not
