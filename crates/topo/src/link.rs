@@ -6331,6 +6331,8 @@ mod round_rows;
 #[cfg(test)]
 mod apex_rows;
 #[cfg(test)]
+mod astray_probe_b;
+#[cfg(test)]
 mod chord_rows;
 #[cfg(test)]
 mod cleared_rows;
