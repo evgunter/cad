@@ -12206,11 +12206,8 @@ fn iso_envelope<T: Decide>(
 /// there is nothing to snap and no slack.
 ///
 /// Which of the two bounds the column is a lane choice (D3): one in band
-/// of a side takes the lane one clear of it takes, the collapse, which is
-/// `S(u_start, ·)` at every value on the domain, beside a side as
-/// anywhere. Off the domain there is no column to collapse at: a value
-/// under the band's zero past a side is on it, and snaps; one in band
-/// past it is refused, and the refusal is the side's.
+/// of a side takes the lane one clear of it takes, the collapse, with
+/// that lane's own refusals.
 fn traversed_column<T: Decide>(
     payload: &geom::NurbsSurface<T>,
     u_start: T,
@@ -12219,15 +12216,12 @@ fn traversed_column<T: Decide>(
     esc: &impl Fn(Indeterminate) -> PcurveCertifyError,
 ) -> Result<(NurbsCurve3<T>, T), PcurveCertifyError> {
     let (cu0, cu1) = payload.knot_values_u().domain();
-    let collapsed = || collapsed_column(payload, u_start, stretch_u, band, esc);
     match side_of(u_start, cu0, cu1, stretch_u, T::zero(), band, esc) {
         Ok(Some((end, slack_u))) => crate::nurbs_iso::boundary_iso_u(payload, end)
             .map(|column| (column, slack_u))
             .map_err(|source| PcurveCertifyError::ChartRow { source }),
-        Ok(None) => collapsed().map(|column| (column, T::zero())),
-        Err(in_band) => collapsed()
-            .map(|column| (column, T::zero()))
-            .map_err(|_| in_band),
+        Ok(None) | Err(_) => collapsed_column(payload, u_start, stretch_u, band, esc)
+            .map(|column| (column, T::zero())),
     }
 }
 

@@ -287,15 +287,14 @@ fn a2b_a_non_separable_weight_net_refuses_typed_at_interval() {
     a2b_body::<geom_core::Interval>("A2b interval");
 }
 
-/// **A4 — a column beside a side, however near.** Whether a column is
-/// the chart's side or one inside it only picks how it is bounded. On the
-/// domain either bound holds it: a distance in the band inside a side it
-/// is read by the collapse at its own value, as one clear of the side is;
-/// on the side, and a hair to either hand of it, by the side's own column
-/// and the snap. Past the side there is no column to collapse at (the
-/// collapse reads the end span's extension there), so a value in band
-/// past it refuses, and the carrier, which leaves the chart by as much,
-/// is what the refusal reads in band.
+/// **A4 — a column on a side, beside it, and in band of it.** Whether a
+/// column is the chart's side or one inside it picks how it is bounded.
+/// Tried at three distances from each side: on it, the side's own column
+/// with nothing to snap; a quarter of the band's zero to either hand, the
+/// side's column with the snap paid; the middle of the band inside, the
+/// collapse at the column's own value. The middle of the band past the
+/// side refuses, and the carrier, which leaves the chart by as much, is
+/// what the refusal reads in band.
 fn a4_body<T: Decide + Bounds + geom_core::CertifiedEnclosure>(row: &str) {
     let chart = polynomial_chart();
     let surface = Surface::Nurbs(Arc::new(chart.clone()));
@@ -345,11 +344,11 @@ fn a4_body<T: Decide + Bounds + geom_core::CertifiedEnclosure>(row: &str) {
 }
 
 #[test]
-fn a4_a_column_beside_a_side_certifies_however_near() {
+fn a4_a_column_on_a_side_beside_it_and_in_band_of_it() {
     a4_body::<f64>("A4 f64");
 }
 
 #[test]
-fn a4_a_column_beside_a_side_certifies_however_near_at_interval() {
+fn a4_a_column_on_a_side_beside_it_and_in_band_of_it_at_interval() {
     a4_body::<geom_core::Interval>("A4 interval");
 }
