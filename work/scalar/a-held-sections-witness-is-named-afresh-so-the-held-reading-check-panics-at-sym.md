@@ -56,7 +56,7 @@ Subtract and intersect alike, on main at `e8039386cb8` and on PR 11127's head
 | a wedge and a ball in its gap | panics | not run |
 | a wedge and a cone in its gap | panics | not run |
 | a rod and a ball off its axis | panics | not run |
-| the wedge and rod, the radius over a box | panics | panics |
+| the wedge and rod, the radius over a box | panics (run on the PR's head only) | panics |
 | the wedge and rod, the place over a box | not run | panics |
 
 **To reproduce**: `crates/sweep/examples/placed_by_value_probe.rs` at
