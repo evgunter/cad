@@ -1357,9 +1357,10 @@ fn a_run_is_served_what_was_evaluated_beside_the_seam() {
     let tol = Tol::witness();
     let (doc, _profile, _extrude) = common::parametric_plate(tol);
     let kept = KeptResults::default();
+    let trying = kept.trying();
     let beside = pncad::document::Answered::evaluate(
         Arc::new(doc.clone()),
-        Some(&kept),
+        Some(&trying),
         &CancelToken::new(),
         &EvalOptions::default(),
         tol,
