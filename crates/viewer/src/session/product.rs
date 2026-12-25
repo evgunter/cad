@@ -714,7 +714,8 @@ impl Bench {
         let mut brought = Some(of_copy.clone());
         let mut product: Vec<Entry> = Vec::new();
         for entry in was {
-            if replaced.contains(&entry.var()) || entry.is_whole(copy) {
+            let of_the_copy = entry.var() == copy && !entry.is_member();
+            if replaced.contains(&entry.var()) || of_the_copy {
                 // Each row or member of a family is the copy's own.
                 let first = brought.take();
                 let some = entry.reads.read().is_indexed() && of_copy.reads.is_splice();

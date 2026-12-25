@@ -8381,10 +8381,11 @@ fn check_left_out<P: crate::program::ProfilePayload>(
                     rank,
                 }
             } else {
+                // Every key was written for the old rank: the first is said.
                 crate::node::InputFault::LeftOutRank {
                     seat,
                     key: 0,
-                    found: less[0].len(),
+                    found: less.first().map_or(0, Vec::len),
                     rank,
                 }
             };
@@ -8546,7 +8547,9 @@ enum Writes {
 ///
 /// - its payload's names and read sites live ([`check_payload_refs`]),
 ///   where the door writes the payload (`writes`);
-/// - DM5 and the list floor ([`check_node_inputs`]);
+/// - DM5 and the list floor ([`check_node_inputs`]), and no entry of a
+///   list that names one member as a row, or nothing
+///   ([`Node::written_splice_fault`]);
 /// - a loft's sections ([`loft_structure_fault`]) and the pieces its
 ///   struts end on ([`undrawn_strut`]);
 /// - the world, which no edit writes;
@@ -8576,6 +8579,12 @@ fn check_written_node<P: crate::program::ProfilePayload>(
     // Asked of the written document: a read this edit minted (a source
     // or a selection written in place) is held there.
     check_node_inputs(new, id, node)?;
+    if let Some(fault) = node.written_splice_fault(new, doc.nodes.get(&id)) {
+        return Err(EditError::IndexedRead {
+            node: spoken(),
+            fault,
+        });
+    }
     if let Some(fault) =
         loft_structure_fault(new, node).or_else(|| undrawn_strut(new, node, doc.nodes.get(&id)))
     {

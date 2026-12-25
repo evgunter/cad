@@ -855,7 +855,7 @@ fn a_row_is_refused_where_a_member_is() {
     let (other, row) = insert(doc.clone(), assemble(vec![cells(grid, &[1], &[&[0, 1]])]));
     assert!(matches!(
         failure(&other, row),
-        NodeErrorKind::MemberLeftOut { at, fault: LeftOutFault::NoSuchMember, .. } if at == [0, 1]
+        NodeErrorKind::MemberLeftOut { at, fault: LeftOutFault::OutsideTheRow, .. } if at == [0, 1]
     ));
     let door = |doc: &ProfileDoc, node| match fixture::insert_refused(doc, node) {
         EditError::IndexedRead { fault, .. } => fault,
@@ -865,6 +865,15 @@ fn a_row_is_refused_where_a_member_is() {
     for keys in [[&[1][..], &[1, 0]], [&[1, 0], &[1]]] {
         let twice = door(&doc, assemble(vec![cells(grid, &[], &keys)]));
         assert_eq!(twice, InputFault::LeftOutTwice { seat, key: 1 });
+    }
+    // A row read and left out by one entry, by itself or by all of it.
+    let within = InputFault::LeftOutRow { seat, key: 0 };
+    let row_out = assemble(vec![cells(grid, &[1], &[&[1]])]);
+    assert_eq!(door(&doc, row_out), within);
+    // One member is read as itself.
+    for keys in [&[][..], &[&[1][..]], &[&[1, 0]]] {
+        let spliced = door(&doc, assemble(vec![cells(grid, &[1, 0], keys)]));
+        assert_eq!(spliced, InputFault::SplicedMember { seat }, "{keys:?}");
     }
     let long = InputFault::LeftOutRank {
         seat,
@@ -921,9 +930,107 @@ fn a_row_is_saved_and_a_list_written_out_stays_so() {
     );
 }
 
+/// **A file that splices one member opens, and reads that member**: a door
+/// before this one wrote such an entry where it was asked to. An edit beside
+/// it goes through, and it is written nowhere else. Red if the load refuses
+/// it, or if the list can not be edited for it.
+#[test]
+fn a_file_that_splices_one_member_opens() {
+    let (doc, block, grid, _) = grid_of(2);
+    let one = BodyRead::indexed(Operand::Node(grid), vec![count(1), count(0)]);
+    let (doc, id) = insert(doc, assemble(vec![Spell::One(one)]));
+    let text = editor_core::save(&doc, Tol::witness()).expect("saves");
+    /// Every read of one body of an assemble, spliced.
+    fn spliced(value: &mut serde_json::Value, within: bool) -> usize {
+        use serde_json::Value;
+        match value {
+            Value::Object(held) if within && held.contains_key("at") => {
+                *value = serde_json::json!({ "All": value.take() });
+                1
+            }
+            Value::Object(held) => {
+                let within = |key: &str| within || key == "Assemble";
+                held.iter_mut().map(|(k, v)| spliced(v, within(k))).sum()
+            }
+            Value::Array(held) => held.iter_mut().map(|v| spliced(v, within)).sum(),
+            _ => 0,
+        }
+    }
+    let text = crate::wire::doctored(&text, |file| {
+        let nodes = &mut file["snapshot"]["nodes"];
+        assert_eq!(spliced(nodes, false), 1, "the one entry: {nodes}");
+    });
+    let loaded = editor_core::load(&text, Tol::witness()).expect("it opens");
+    assert_eq!(held(&run(&loaded), id, block), [[1, 0]]);
+
+    let kept = editor_core::continuation::entries(&loaded, id).expect("a list");
+    let mut members: Vec<_> = kept.into_iter().map(|entry| entry.kept).collect();
+    assert!(members[0].is_splice(), "{members:?}");
+    members.push(cells(grid, &[2], &[]));
+    let members = list(members);
+    let (beside, _) = step(loaded, DocEdit::SetMembers { node: id, members });
+    let stand = held(&run(&beside), id, block);
+    assert_eq!(stand, [[1, 0], [2, 0], [2, 1]]);
+}
+
+/// **A list left with one row is no family for the product to read**: the
+/// fillet of one member, deleted, gives it back into its row, and the list
+/// stays. Red if the slot comes to read the family whole.
+#[test]
+fn a_list_left_with_one_row_stays() {
+    let (doc, block, grid, _) = grid_of(2);
+    let edge = editor_core::all_edges(&run(&doc), block)[0].clone();
+    let (doc, world) = fixture::place_each(doc, grid);
+    let read = BodyRead::indexed(Operand::Node(world), vec![count(1), count(0)]);
+    let selection = Operand::select(read, vec![edge]);
+    let radius = fixture::len(0.1);
+    let (doc, fillet) = insert(doc, Node::Fillet { radius, selection });
+    let entries = vec![
+        cells(world, &[1], &[&[1, 0]]),
+        Spell::One(BodyRead::plain(fillet)),
+    ];
+    let (doc, id) = insert(doc, assemble(entries));
+    let product = Some(Operand::Node(id));
+    let (doc, _) = step(doc, DocEdit::SetProduct { product });
+    let after = deleted(&doc, fillet);
+    assert!(after.node(id).is_some(), "the list stays");
+    let entries = editor_core::continuation::entries(&after, id).expect("a list");
+    let [entry] = &entries[..] else {
+        panic!("one entry: {entries:?}")
+    };
+    assert!(entry.reads.is_splice() && entry.reads.left_out().is_empty());
+    assert_eq!(entry.reads.read().at.len(), 1, "its row: {entry:?}");
+}
+
+/// **A gather of a row, or of all but one, is as many pieces as it lists**:
+/// the checks find nothing in it, as in a gather of the whole. Red if the
+/// checks look for the family's pieces, or for none.
+#[test]
+fn the_checks_count_a_rows_pieces() {
+    let (doc, _, grid, _) = grid_of(2);
+    for entry in [
+        cells(grid, &[], &[]),
+        cells(grid, &[1], &[]),
+        cells(grid, &[1], &[&[1, 0]]),
+        cells(grid, &[], &[&[1]]),
+    ] {
+        let what = format!("{entry:?}");
+        let (doc, id) = insert(doc.clone(), assemble(vec![entry]));
+        let (doc, _) = fixture::place(doc, id);
+        let cfg = editor_core::ChecksConfig {
+            unused: editor_core::Advisory::Off,
+            ..editor_core::ChecksConfig::default()
+        };
+        let stop = editor_core::Stop::default();
+        let report = editor_core::run_checks(&doc, &run(&doc), &cfg, &stop, Tol::witness());
+        let findings = report.expect("the product gathers").findings;
+        assert!(findings.is_empty(), "{what}: {findings:?}");
+    }
+}
+
 /// **What a list holds of a row, every other reader reads**: a mate's name,
 /// the at-rest check, a kept evaluation, a delete. Red if one of them reads
-/// the whole family, or nothing, for a short key.
+/// the whole family for a short key, or leaves none of it out.
 #[test]
 fn every_reader_of_a_list_reads_a_row() {
     let (doc, block, grid, [i, _]) = grid_of(2);

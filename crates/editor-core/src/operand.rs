@@ -557,6 +557,24 @@ pub enum Bodies<S: crate::expr::Slot> {
 
 impl<S: crate::expr::Slot + Eq> Eq for Bodies<S> where S::Read: Eq {}
 
+/// **Whether the key `key` covers the key `other` of one family**: it is a
+/// prefix of it, outermost index first (D10 `[repetition]`: "`xs[i, j]` of a
+/// grid, while `xs[i]` is row `i`"). So a member's key covers that member
+/// alone, a shorter key every member and every row under it, and the empty
+/// key all of the family. `same` says when two indices are one.
+///
+/// The one statement of the rule: every reader of a key asks it, by the
+/// values it knows the indices by.
+pub fn key_covers<A, B>(key: &[A], other: &[B], same: impl Fn(&A, &B) -> bool) -> bool {
+    key.len() <= other.len() && key.iter().zip(other).all(|(a, b)| same(a, b))
+}
+
+/// Whether two keys of one family name a member in common: one of them
+/// covers the other ([`key_covers`]).
+pub(crate) fn keys_meet<A>(a: &[A], b: &[A], same: impl Fn(&A, &A) -> bool) -> bool {
+    key_covers(a, b, &same) || key_covers(b, a, &same)
+}
+
 /// **One entry of a spelled list** ([`Bodies::Spelled`]): one body, or
 /// a family spliced in, `…xs` (D10 `[repetition]`), its members in index
 /// order at the splice's place, less those it leaves out by key,
@@ -654,9 +672,10 @@ impl<S: crate::expr::Slot> Spell<S> {
 
     /// **Whether this entry lists the member at the index values
     /// `member`** of the family it reads: the one a member read names, and
-    /// every one of a family, or of a row of it, but those left out. `value` answers a key's
-    /// index values, as its reader knows them: evaluated, at a document's
-    /// nominal, or as written. `None` where a key that has none decides it.
+    /// every one of a family, or of a row of it, but those left out
+    /// ([`key_covers`]). `value` answers a key's index values, as its reader
+    /// knows them: evaluated, at a document's nominal, or as written. `None`
+    /// where a key that has none decides it.
     ///
     /// The one answer to "which members does this entry list", for the
     /// at-rest checks, the walk of a mate's names and the viewer.
@@ -671,8 +690,7 @@ impl<S: crate::expr::Slot> Spell<S> {
             Self::One(read) if read.is_indexed() => value(&read.at).map(|at| at == member),
             Self::One(_) => Some(true),
             Self::All { family, less } => {
-                // Whether the member is the key's, or in its row.
-                let under = |key: &[S]| value(key).map(|at| member.starts_with(&at));
+                let under = |key: &[S]| value(key).map(|at| key_covers(&at, member, |a, b| a == b));
                 let row = under(&family.at);
                 let out: Vec<Option<bool>> = less.iter().map(|key| under(key)).collect();
                 if row == Some(false) || out.contains(&Some(true)) {

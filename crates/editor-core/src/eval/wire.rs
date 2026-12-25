@@ -853,9 +853,10 @@ where
                     // (`xs[i]`) is that member's one body.
                     let family = match doc.yielding(read).filter(|_| !projected) {
                         Some(_) => Some(spliced_family(
+                            doc,
                             (node, seat),
                             (of, family_read(view, of, port_of(doc, read, of))?),
-                            (doc, vals, env.lane.params),
+                            (vals, env.lane.params),
                         )?),
                         None => None,
                     };
@@ -1773,10 +1774,9 @@ fn family_read<'v, T: topo::AtRestPolicy + Decide>(
     }
 }
 
-/// Whether `place` is the member at `key`, or in the row it names.
+/// Whether `key` covers the member at `place` ([`crate::key_covers`]).
 fn under<T: topo::AtRestPolicy + Decide>(place: &super::FamilyPlace<T>, key: &[i64]) -> bool {
-    let at = place.at.iter().map(|&v| i64::from(v));
-    at.take(key.len()).eq(key.iter().copied())
+    crate::key_covers(key, &place.at, |&a, &b| a == i64::from(b))
 }
 
 /// Whether the outer indices of a family over `over` reach the row `key`,
@@ -1794,42 +1794,87 @@ fn reaches<T: topo::AtRestPolicy + Decide>(
     })
 }
 
+/// **The keys that a splice names, at their values**, and what the
+/// members of its family do not say of them.
+struct SpliceKeys {
+    /// The row read, no index for all of the family.
+    row: Vec<i64>,
+    /// The members and the rows left out.
+    less: Vec<Vec<i64>>,
+    /// Of each row named, read or left out, that no member stands in, whether
+    /// it is there, in the order named.
+    memberless: Vec<(Vec<i64>, bool)>,
+}
+
+impl SpliceKeys {
+    /// The keys of the splice at `seat` of `reader`, of the family `bodies`.
+    ///
+    /// # Errors
+    ///
+    /// [`NodeErrorKind::MissingSlot`] for an index with no value.
+    fn of<T: topo::AtRestPolicy + Decide>(
+        doc: &crate::doc::Doc<ProfileProgram>,
+        (reader, seat): (&Node<ProfileProgram>, crate::OperandSlot),
+        bodies: &super::FamilyBodies<T>,
+        (vals, params): (&SlotValues<T>, &crate::expr::VarEnv<T>),
+    ) -> Result<Self, NodeErrorKind> {
+        let less = left_out_values(vals, seat, reader.family_read(seat).unwrap_or_default())?;
+        let rank = reader.body_read(seat).map_or(0, |read| read.at.len());
+        let row = seat_indices(vals, seat, rank)?;
+        let memberless = core::iter::once(&row)
+            .chain(&less)
+            .filter(|key| (1..bodies.over.len()).contains(&key.len()))
+            .filter(|key| !bodies.places.iter().any(|place| under(place, key)))
+            .map(|key| (key.clone(), reaches(&bodies.over, key, doc, params)))
+            .collect();
+        Ok(Self {
+            row,
+            less,
+            memberless,
+        })
+    }
+
+    /// Whether `key`, one of these, names a member of `bodies` or a row that
+    /// is there with none in it.
+    fn names<T: topo::AtRestPolicy + Decide>(
+        &self,
+        bodies: &super::FamilyBodies<T>,
+        key: &[i64],
+    ) -> bool {
+        bodies.places.iter().any(|place| under(place, key))
+            || key.is_empty()
+            || self
+                .memberless
+                .iter()
+                .any(|(row, there)| *there && row == key)
+    }
+}
+
 /// **Of each row that `node`'s splices name and no member stands in,
-/// whether it is there** ([`spliced_family`]), in the order named: what the
-/// node's content key holds beside the keys of what it reads, since a
-/// family's key is its members', and such a row has none to say it by. No
-/// row for a read that the operation refuses.
+/// whether it is there** ([`SpliceKeys::memberless`], which
+/// [`spliced_family`] reads too): what the node's content key holds beside
+/// the keys of what it reads. A family's key is its members', so an empty
+/// family's says neither its rank nor its outer count, and a kept run would
+/// go on listing nothing for a row that is gone. No row for a read that the
+/// operation refuses.
 pub(super) fn memberless_rows<T: topo::AtRestPolicy + Decide>(
-    node: &Node<ProfileProgram>,
     doc: &crate::doc::Doc<ProfileProgram>,
-    (reads, vals, params): (&Reads<'_, T>, &SlotValues<T>, &crate::expr::VarEnv<T>),
+    node: &Node<ProfileProgram>,
+    reads: &Reads<'_, T>,
+    (vals, params): (&SlotValues<T>, &crate::expr::VarEnv<T>),
 ) -> Vec<bool> {
     let mut rows = Vec::new();
     for (seat, read) in node.body_reads() {
-        let Some(less) = node.family_read(seat) else {
-            continue;
-        };
-        if read.at.is_empty() && less.is_empty() {
+        let keyed = |less: &[Vec<crate::VarId>]| read.is_indexed() || !less.is_empty();
+        if !node.family_read(seat).is_some_and(keyed) {
             continue;
         }
         let view = reads.view(seat);
-        let Ok(at) = super::read_at(doc, seat, read.read) else {
-            continue;
-        };
-        let (Ok(family), Ok(row), Ok(out)) = (
-            family_read(&view, at, port_of(doc, read.read, at)),
-            seat_indices(vals, seat, read.at.len()),
-            left_out_values(vals, seat, less),
-        ) else {
-            continue;
-        };
-        rows.extend(
-            core::iter::once(&row)
-                .chain(&out)
-                .filter(|key| (1..family.over.len()).contains(&key.len()))
-                .filter(|key| !family.places.iter().any(|place| under(place, key)))
-                .map(|key| reaches(&family.over, key, doc, params)),
-        );
+        let keys = super::read_at(doc, seat, read.read)
+            .and_then(|at| family_read(&view, at, port_of(doc, read.read, at)))
+            .and_then(|family| SpliceKeys::of(doc, (node, seat), family, (vals, params)));
+        let memberless = keys.into_iter().flat_map(|keys| keys.memberless);
+        rows.extend(memberless.map(|(_, there)| there));
     }
     rows
 }
@@ -1847,28 +1892,19 @@ pub(super) fn memberless_rows<T: topo::AtRestPolicy + Decide>(
 /// out that names no member and no row of what is read, and for two that
 /// name one member.
 fn spliced_family<'v, T: topo::AtRestPolicy + Decide>(
-    (reader, seat): (&Node<ProfileProgram>, crate::OperandSlot),
+    doc: &crate::doc::Doc<ProfileProgram>,
+    splice: (&Node<ProfileProgram>, crate::OperandSlot),
     (node, bodies): (RecipeNodeId, &'v super::FamilyBodies<T>),
-    (doc, vals, params): (
-        &crate::doc::Doc<ProfileProgram>,
-        &SlotValues<T>,
-        &crate::expr::VarEnv<T>,
-    ),
+    at: (&SlotValues<T>, &crate::expr::VarEnv<T>),
 ) -> Result<Cow<'v, super::FamilyBodies<T>>, NodeErrorKind> {
-    let less = left_out_values(vals, seat, reader.family_read(seat).unwrap_or_default())?;
-    let rank = reader.body_read(seat).map_or(0, |read| read.at.len());
-    let row = seat_indices(vals, seat, rank)?;
-    if row.is_empty() && less.is_empty() {
+    let keys = SpliceKeys::of(doc, splice, bodies, at)?;
+    if keys.row.is_empty() && keys.less.is_empty() {
         return Ok(Cow::Borrowed(bodies));
     }
-    let there = |key: &[i64]| {
-        bodies.places.iter().any(|place| under(place, key))
-            || key.len() < bodies.over.len() && reaches(&bodies.over, key, doc, params)
-    };
-    if !there(&row) {
+    if !keys.names(bodies, &keys.row) {
         return Err(NodeErrorKind::MemberOutOfRange {
             input: node,
-            at: row,
+            at: keys.row,
         });
     }
     let refused = |key: &[i64], fault| NodeErrorKind::MemberLeftOut {
@@ -1876,17 +1912,21 @@ fn spliced_family<'v, T: topo::AtRestPolicy + Decide>(
         at: key.to_vec(),
         fault,
     };
-    let of_one = |a: &[i64], b: &[i64]| a.iter().zip(b).all(|(a, b)| a == b);
-    for (i, key) in less.iter().enumerate() {
-        if !of_one(&row, key) || !there(key) {
+    let meet = |a: &[i64], b: &[i64]| crate::operand::keys_meet(a, b, |a, b| a == b);
+    for (i, key) in keys.less.iter().enumerate() {
+        if !keys.names(bodies, key) {
             return Err(refused(key, super::LeftOutFault::NoSuchMember));
         }
-        if less[..i].iter().any(|before| of_one(before, key)) {
+        if !meet(&keys.row, key) {
+            return Err(refused(key, super::LeftOutFault::OutsideTheRow));
+        }
+        if keys.less[..i].iter().any(|before| meet(before, key)) {
             return Err(refused(key, super::LeftOutFault::Twice));
         }
     }
+    let SpliceKeys { row, less, .. } = &keys;
     let places = (bodies.places.iter())
-        .filter(|place| under(place, &row) && !less.iter().any(|key| under(place, key)))
+        .filter(|place| under(place, row) && !less.iter().any(|key| under(place, key)))
         .cloned()
         .collect();
     family_of(node, &bodies.over, places).map(Cow::Owned)
@@ -5667,7 +5707,7 @@ fn member_reads<T: Decide + topo::AtRestPolicy>(
     let whole =
         |slot: O, read: crate::VarId, at: RecipeNodeId, results: &View<'_, T>, first: usize| {
             let family = family_read(results, at, port_of(doc, read, at))?;
-            let bodies = spliced_family((node, slot), (at, family), (doc, vals, params))?;
+            let bodies = spliced_family(doc, (node, slot), (at, family), (vals, params))?;
             let held = spliced_bodies(&bodies)
                 .map(|(i, body, place)| {
                     let table = names::name_member(

@@ -2626,6 +2626,9 @@ pub enum LeftOutFault {
     /// The family has no member at the key, as a member read's index
     /// leaves its range ([`NodeErrorKind::MemberOutOfRange`]).
     NoSuchMember,
+    /// The entry reads one row of the family, and the key is in another
+    /// (`…g[1] less g[0, 2]`): the entry holds no such member to leave out.
+    OutsideTheRow,
     /// Two keys came to one value (`…xs less xs[a], xs[b]`): each is one
     /// member's, so two that agree are refused, never read as one. A key
     /// written twice is refused at the doors
@@ -3951,6 +3954,10 @@ impl crate::spoken::Say for NodeErrorKind {
                     LeftOutFault::NoSuchMember => (
                         "and it has none there: that is outside its indices' range",
                         "leave out a member each index's count holds, or none",
+                    ),
+                    LeftOutFault::OutsideTheRow => (
+                        "and reads another row of its members, which that is not in",
+                        "leave out a member of the row it reads, or none",
                     ),
                     LeftOutFault::Twice => ("twice", "leave each member out once"),
                 };
@@ -9122,7 +9129,7 @@ where
         tol,
     );
     let content_key = members::member_key(content_key, at);
-    let rows = wire::memberless_rows(node, doc, (&reads, &slot_values, env));
+    let rows = wire::memberless_rows(doc, node, &reads, (&slot_values, env));
     let content_key = rows_key(content_key, &rows);
     let naming_key = naming_key(content_key, reads.list());
     // A clearance verdict that read the `f64` rebuild is this run's only

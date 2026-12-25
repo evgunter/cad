@@ -2228,6 +2228,9 @@ class SplicedRead:
     A shorter key is a prefix, outermost index first, and names every
     member under it: `g.less(i)` leaves a whole row out, and
     `g[i].less()` is one row and no other. Both follow the inner count.
+    A key of one member names no row (`g[i, j].less()` refuses
+    `spliced_member`: write `g[i, j]`), and a row left out of itself lists
+    nothing (`left_out_row`).
     Every list seat takes one, alone or beside other reads:
     `Doc.assemble([bosses.less(3), result])` shows the result in place
     of boss 3, and members a larger count adds join the list. A key

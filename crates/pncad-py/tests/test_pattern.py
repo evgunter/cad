@@ -360,9 +360,14 @@ class TestAListLeavesOutMembers(unittest.TestCase):
                 with self.subTest(list=what, count=count):
                     self.assertAlmostEqual(mass_of(ev, node).volume, held(count) * volume)
         self.assertTrue(repr(grid[1].less((1, 0))).endswith("[1].less((1, 0))"))
-        with self.assertRaises(EditError) as caught:
-            doc.insert(Node.union([grid[1]]))
-        self.assertEqual(caught.exception.inner_variant, "index_rank")
+        for entry, tag in (
+            (grid[1], "index_rank"),
+            (grid[1, 0].less(), "spliced_member"),
+            (grid[1].less(1), "left_out_row"),
+        ):
+            with self.subTest(refused=tag), self.assertRaises(EditError) as caught:
+                doc.insert(Node.union([entry]))
+            self.assertEqual(caught.exception.inner_variant, tag)
 
     def test_a_family_named_beside_a_body_is_refused_in_words(self):
         """The refusal says to list the members, and prints no spelling

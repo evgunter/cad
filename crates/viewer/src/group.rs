@@ -1025,6 +1025,7 @@ impl AsNow {
         let mut changed = false;
         for entry in crate::lists::entries(doc, list) {
             let (read, authored) = (entry.reads.read().clone(), entry.written.kept);
+            let entry_reads = &entry.reads;
             let Some(body) = drawn_as(doc, read.read) else {
                 entries.push(authored);
                 continue;
@@ -1072,6 +1073,52 @@ impl AsNow {
                 continue;
             }
             changed = true;
+            // An entry that lists some of a family, a row of it or all but
+            // some, goes on listing those that no feature took of it.
+            let some = (entry_reads.is_splice()
+                && (read.is_indexed() || !entry_reads.left_out().is_empty())
+                && !version
+                && takers.iter().all(|(_, only)| only.is_some()))
+            .then_some(shown.as_ref())
+            .flatten();
+            if let Some(shown) = some {
+                let took = |only: &Option<BTreeSet<u32>>| -> BTreeSet<u32> {
+                    let only = only.iter().flatten();
+                    only.flat_map(|&at| crate::lists::bodies_of_member(doc, shown.node, at))
+                        .filter(|&body| shown.covers.covers(body) && !stays(body))
+                        .collect()
+                };
+                let gone: BTreeSet<u32> = takers.iter().flat_map(|(_, only)| took(only)).collect();
+                let mut now = BTreeSet::from([body]);
+                let became = listed_as(doc, standing, body, clicked)?;
+                for (taker, _) in takers.iter().filter(|(_, only)| !took(only).is_empty()) {
+                    let made = doc.outputs(*taker).into_iter();
+                    let made = made.filter(|&out| is_a_body(doc, out));
+                    let made = made.flat_map(|out| become_of(doc, standing, out));
+                    now.extend(made.filter(|made| became.contains(made)));
+                }
+                let taken = ReadBody {
+                    covers: Covers::Only(gone.clone()),
+                    ..shown.clone()
+                };
+                let rest = match crate::lists::unmet(doc, shown, &authored, &[taken]) {
+                    crate::lists::Unmet::All => Some(authored),
+                    crate::lists::Unmet::Some(rest) => Some(rest),
+                    crate::lists::Unmet::Nothing => None,
+                };
+                if let Some(rest) = rest {
+                    let shown = ReadBody {
+                        covers: shown.covers.without(&gone),
+                        ..shown.clone()
+                    };
+                    self.meets(doc, (read.read, body), Some(shown), rest, &mut entries);
+                }
+                for &var in now.iter().filter(|&&var| var != body) {
+                    self.meets_all(doc, standing, var, &mut entries);
+                }
+                self.replaces(body, now);
+                continue;
+            }
             let now: BTreeSet<VarId> = match one {
                 _ if version => BTreeSet::from([clicked]),
                 None => listed_as(doc, standing, body, clicked)?,
@@ -1084,24 +1131,9 @@ impl AsNow {
                     .collect(),
             };
             for &var in &now {
-                for member in members_of(doc, standing, var, &[]) {
-                    let shown = member.shows(doc);
-                    self.meets(
-                        doc,
-                        (member.read, var),
-                        shown,
-                        member.entry(doc),
-                        &mut entries,
-                    );
-                }
+                self.meets_all(doc, standing, var, &mut entries);
             }
-            let replaced = Replaced {
-                was: body,
-                now: now.into_iter().collect(),
-            };
-            if !self.replaced.contains(&replaced) {
-                self.replaced.push(replaced);
-            }
+            self.replaces(body, now);
         }
         let holds = !entries.is_empty();
         // A list with nothing left is dropped by the one that lists it.
@@ -1109,6 +1141,29 @@ impl AsNow {
             self.rewrites.push(Rewrite { list, entries });
         }
         Ok(holds)
+    }
+
+    /// [`Self::meets`] of all that the drawn body `var` is listed as.
+    fn meets_all(
+        &mut self,
+        doc: &Doc<ProfileProgram>,
+        standing: &RunStanding,
+        var: VarId,
+        entries: &mut Vec<Spell<Formula>>,
+    ) {
+        for member in members_of(doc, standing, var, &[]) {
+            let (shown, entry) = (member.shows(doc), member.entry(doc));
+            self.meets(doc, (member.read, var), shown, entry, entries);
+        }
+    }
+
+    /// Notes that the bodies `now` are listed for `was`.
+    fn replaces(&mut self, was: VarId, now: BTreeSet<VarId>) {
+        let now = now.into_iter().collect();
+        let replaced = Replaced { was, now };
+        if !self.replaced.contains(&replaced) {
+            self.replaced.push(replaced);
+        }
     }
 
     /// Adds to `entries` what `written`, reading `read` of the body `body`

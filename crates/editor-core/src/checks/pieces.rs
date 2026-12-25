@@ -418,8 +418,9 @@ impl<'a, P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk
         })
     }
 
-    /// **The bodies a list's `entry` lists**: what it reads
-    /// ([`Self::read`]), less the members a splice leaves out.
+    /// **The bodies a list's `entry` lists**: a splice's, the family's
+    /// members that the entry lists ([`crate::Spell::lists`]), of a row those
+    /// in it; any other's, the body it reads ([`Self::read`]).
     fn listed(&self, entry: &crate::Spell<VarId>, reader: &Reader<T>) -> Vec<Read<'a, T>> {
         // A splice reads the family, and lists what is in its row.
         let whole = BodyRead::plain(entry.read().read);
