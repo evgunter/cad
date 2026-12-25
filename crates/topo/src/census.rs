@@ -464,6 +464,9 @@ geom_core::decisions! {
         ConfirmVertices,
         /// Two touches of one solid at no vertex are at one point.
         TouchesTogether,
+        /// Whether a vertex beside a confirmed pair's seat is in front of
+        /// its plane.
+        PastASeat,
         /// A vertex a record names is on the face.
         ConfirmVertexFace,
         /// An edge a record names is on the face.
@@ -2010,9 +2013,10 @@ impl Declared {
     /// lies in the closure of their overlap. A pair meeting along a line
     /// or at a point answers by location ([`Declared::confine`]).
     ///
-    /// The pair answers for the touch's record alone, so pass 3 still reads
-    /// whether `v` is inside `f`: such a touch is the touch analysis's to
-    /// read for sides ([`Declared::answer`]).
+    /// The pair answers for the touch's record alone, so where `v`'s solid
+    /// reaches past the seat there ([`reaches_past_a_seat`]) pass 3 still
+    /// reads whether `v` is inside `f`: such a touch is the touch analysis's
+    /// to read for sides ([`Declared::answer`]).
     fn vf_face_backed(&self, geo: &Geo<impl Real>, v: VertexKey, f: FaceKey) -> bool {
         geo.vertex_faces
             .get(&v)
@@ -2027,8 +2031,9 @@ impl Declared {
     /// line or at a point answers for no edge here: pass 4 reads the edge
     /// like any other, and its bounds are vertex events placed by location.
     ///
-    /// Its bounds are all the pair answers for: the run's sides are read as
-    /// any backed run's are ([`ef_overlap_lane`]).
+    /// Its bounds are all the pair answers for: where its solid reaches past
+    /// the seat ([`reaches_past_a_seat`]) the run's sides are read as any
+    /// backed run's are ([`ef_overlap_lane`]).
     fn ef_face_backed(&self, e: &EdgeGeo<impl Real>, f: FaceKey) -> bool {
         [e.f_plus, e.f_minus]
             .iter()
@@ -4598,6 +4603,45 @@ fn read_containment<V>(
     }
 }
 
+/// **Whether a cell that `faces` hold may reach past the seat of a confirmed
+/// pair**: one of them meets `f` over an area, and another has a point in
+/// front of it, on `f`'s side of their one plane.
+///
+/// Where none has, the cell's sides against `f` are read here for good,
+/// wherever on `f` it is: the boundary of its solid about it is `faces`,
+/// all behind the plane, so its material is behind it too, and `f`'s is in
+/// front. That is asked of one solid's own shape, which a move of either
+/// solid does not change, where whether the cell is inside `f` is asked of
+/// where the two stand. A face no reading places counts as reaching past: a
+/// curved one, one bounded by a curve, and a vertex in the band.
+fn reaches_past_a_seat<T: Decide>(
+    geo: &Geo<T>,
+    declared: &Declared,
+    faces: &[FaceKey],
+    f: FaceKey,
+    band: Band,
+) -> bool {
+    let seat = faces.iter().find(|&&g| declared.area.contains(&(g, f)));
+    let Some(seat) = seat.and_then(|&g| planar_face(geo, g)) else {
+        return true;
+    };
+    let behind = |v: &VertexKey| {
+        geo.vmap.get(v).is_some_and(|&p| {
+            let front = Margin::of(geom::plane_offset(seat.origin, seat.normal, p));
+            matches!(
+                decide(CensusRead::PastASeat, front, band),
+                Ok(Sign::Zero | Sign::Negative)
+            )
+        })
+    };
+    !faces.iter().all(|&g| {
+        g == seat.key
+            || declared.area.contains(&(g, f))
+            || planar_face(geo, g)
+                .is_some_and(|face| face.polygon && face.boundary.iter().all(behind))
+    })
+}
+
 /// Census pass 3: vertex on a face's **interior** (strictly inside the
 /// region — boundary coincidences are pass-1/2 findings).
 #[allow(clippy::too_many_arguments)] // the sweep's inputs and what it hands back
@@ -4615,6 +4659,11 @@ fn sweep_vertex_face<T: geom_brep::ScalarLanes>(
             let f = candidate(&geo.faces, j);
             if f.boundary.contains(&vk) {
                 continue; // structural adjacency
+            }
+            if declared.vf_face_backed(geo, vk, f.key)
+                && !reaches_past_a_seat(geo, declared, &geo.faces_of(vk), f.key, band)
+            {
+                continue; // the confirmed pair's, with no side to read
             }
             let found = declared.absorb(
                 reads,
@@ -4909,6 +4958,11 @@ fn sweep_edge_face<T: crate::props::AtRestPolicy>(
             let f = candidate(&geo.faces, j);
             if f.key == e.f_plus || f.key == e.f_minus {
                 continue; // structural adjacency
+            }
+            if declared.ef_face_backed(e, f.key)
+                && !reaches_past_a_seat(geo, declared, &[e.f_plus, e.f_minus], f.key, band)
+            {
+                continue; // the confirmed pair's, with no side to read
             }
             let found = declared.absorb(
                 reads,

@@ -1109,6 +1109,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             }
             R::ConfirmVertices => "whether two vertices a contact record names lie at one point",
             R::TouchesTogether => "whether a part touches itself twice at one point",
+            R::PastASeat => "whether a part reaches past the face it rests on",
             R::ConfirmVertexFace => "whether a vertex a contact record names lies inside its face",
             R::ConfirmEdgeFace => {
                 "whether an edge a contact record names meets its face where the record says"
