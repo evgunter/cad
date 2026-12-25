@@ -809,8 +809,11 @@ fn keyhole(r: f64) -> ProfileLoop<f64> {
 /// bends it by about `u / width²`, and the bend is the larger reading of
 /// a wall under a metre wide. The largest bend read over cuts from 1e-5
 /// to 1.3e-3 of this arc, at five tolerances from 1.37e-12 to 1e-8, was
-/// 2.6e-15 / width² (in metres, over the seam's lever arm). Four times
-/// that has to lie under the tolerance here.
+/// 2.6e-15 / width² (in metres, over the seam's lever arm). So a cut at
+/// 1e-3 has a wall 14 mm wide that bends by 1.05e-11, which the least
+/// tolerance, 1.37e-12, reads as undecided, and a cut at 0.25 has one of
+/// 3.5 m whose bend is nothing. Four times the bend has to lie under the
+/// tolerance here.
 fn wide_enough_to_read(width: f64) -> bool {
     1e-14 < Tol::witness().eps() * width * width
 }
