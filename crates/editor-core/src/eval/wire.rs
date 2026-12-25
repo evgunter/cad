@@ -2174,7 +2174,7 @@ pub(crate) fn prepare_profile(
     tol: Tol,
 ) -> Result<ProfilePre, Box<StepsRefused>> {
     let plane = profile::SketchPlane::xy();
-    let (elaborated, recording) = geom_core::k_stats::detached(|| {
+    let elaborated = geom_core::k_stats::sealed(|| {
         // The first loop that is wrong, and the first only unfinished,
         // which is said where nothing else is wrong.
         let (mut wrong, mut unfinished) = (None, None);
@@ -2185,7 +2185,7 @@ pub(crate) fn prepare_profile(
             // is read for its picture only.
             let one = match wrong {
                 None => one(),
-                Some(_) => geom_core::k_stats::detached(one).0,
+                Some(_) => geom_core::k_stats::sealed(one).dropped_under("F83"),
             };
             if let Err(short) = &one {
                 let first = if short.is_unfinished() {
@@ -2257,9 +2257,8 @@ pub(crate) fn prepare_profile(
                 .collect(),
         }))
     });
-    let decided = unpinned(recording.recorded());
-    geom_core::k_stats::splice(recording);
-    let (replay_records, emitted, validated_f64, canonical) = elaborated?;
+    let decided = unpinned(elaborated.recorded());
+    let (replay_records, emitted, validated_f64, canonical) = elaborated.splice()?;
     let naming = anchor::validated_naming(&canonical);
     let pieces = super::ProfilePieces::publish(&naming, &replay_records, &resolved.written, ids);
     Ok(ProfilePre {
@@ -2302,7 +2301,7 @@ impl StepsRefused {
         loops: Vec<crate::program::LoopResolved>,
         tol: Tol,
     ) -> Self {
-        let (loops, _aside) = geom_core::k_stats::detached(|| {
+        let loops = geom_core::k_stats::sealed(|| {
             (loops.into_iter())
                 .map(|steps| match steps {
                     Ok(steps) => super::WrittenLoop::of(read_loop(&steps, tol), &steps),
@@ -2317,7 +2316,8 @@ impl StepsRefused {
                     },
                 })
                 .collect()
-        });
+        })
+        .dropped_under("F83");
         Self {
             kind,
             stop: None,
@@ -2364,7 +2364,7 @@ impl StepsRefused {
                 .map(|(at, _)| WrittenPlace::Stop(at))
                 .collect(),
         };
-        let (frame, _aside) = geom_core::k_stats::detached(|| match on {
+        let frame = geom_core::k_stats::sealed(|| match on {
             None => Some(None),
             Some(on) => {
                 let carried = on
@@ -2372,7 +2372,8 @@ impl StepsRefused {
                     .ok()?;
                 Some(Some(at_f64(carried.map())?))
             }
-        });
+        })
+        .dropped_under("F83");
         let written = frame.map(|frame| super::WrittenLoops {
             frame,
             loops,
@@ -2490,7 +2491,7 @@ pub(crate) fn prepare_path(
     let [written] = resolved.written.loops() else {
         unreachable!("a path's one chain lowers to one kernel loop")
     };
-    let (replayed, recording) = geom_core::k_stats::detached(|| {
+    let replayed = geom_core::k_stats::sealed(|| {
         read_path(steps, tol).map_err(|short| {
             Box::new(StepsRefused {
                 kind: NodeErrorKind::ProfileReplay {
@@ -2506,9 +2507,8 @@ pub(crate) fn prepare_path(
             })
         })
     });
-    let decided = unpinned(recording.recorded());
-    geom_core::k_stats::splice(recording);
-    let (chain_f64, structure) = replayed?;
+    let decided = unpinned(replayed.recorded());
+    let (chain_f64, structure) = replayed.splice()?;
     Ok(PathPre {
         chain_f64,
         structure,
