@@ -550,6 +550,13 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
         self.0.built.values().map(Vec::len).sum()
     }
 
+    /// The least work factor at which every answer it holds so far would
+    /// have been given ([`Evaluation::work_need`]).
+    #[must_use]
+    pub fn work_need(&self) -> geom_core::WorkNeed {
+        super::need_of(&self.0.nodes)
+    }
+
     /// **What stands for each node that settled**, by id
     /// ([`Evaluation::stands`]).
     pub fn stands(

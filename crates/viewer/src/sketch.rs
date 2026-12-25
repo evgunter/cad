@@ -3692,6 +3692,36 @@ pub const PATH_BEND: f64 = 2.0 * NOTHING_DRAWN;
 /// enough to see.
 pub const SCALED_SHARE: f64 = 0.25;
 
+/// **A profile's extent**, `[min, max]` in metres in its own
+/// coordinates: each loop's vertices and each arc's whole circle or
+/// ellipse, so the bound is never narrower than the profile. `None` for
+/// one with no loops.
+pub(crate) fn extent(profile: &pncad::profile::ValidatedProfile<f64>) -> Option<[[f64; 2]; 2]> {
+    span(profile.loops().iter().flat_map(|lp| {
+        let vertices = lp.vertices().iter().map(|p| [[p.x, p.y], [p.x, p.y]]);
+        let arcs = (lp.segments().iter()).filter_map(|s| carrier_extent(s.kind));
+        vertices.chain(arcs).collect::<Vec<_>>()
+    }))
+}
+
+/// The box of a segment's whole circle or ellipse, `[min, max]` in
+/// metres; `None` for a line, whose carrier has none.
+pub(crate) fn carrier_extent(kind: pncad::profile::SegmentKind<f64>) -> Option<[[f64; 2]; 2]> {
+    let (c, x, y) = match kind {
+        pncad::profile::SegmentKind::Line { .. } => return None,
+        pncad::profile::SegmentKind::Arc { arc, .. } => (arc.centre, arc.radius, arc.radius),
+        pncad::profile::SegmentKind::Ellipse { ellipse: e, .. } => {
+            let u = e.principal.get();
+            (
+                e.centre,
+                libm::hypot(e.semi_u * u.x, e.semi_v * u.y),
+                libm::hypot(e.semi_u * u.y, e.semi_v * u.x),
+            )
+        }
+    };
+    Some([[c.x - x, c.y - y], [c.x + x, c.y + y]])
+}
+
 /// **The box `boxes` span together**, `[min, max]`; `None` for none.
 pub fn span(boxes: impl IntoIterator<Item = [[f64; 2]; 2]>) -> Option<[[f64; 2]; 2]> {
     boxes.into_iter().reduce(|[lo, hi], [a, b]| {

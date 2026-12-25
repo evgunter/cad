@@ -2,10 +2,11 @@
 id: a-round-rim-ends-at-no-mitre-and-no-patch
 kind: issue
 title: blend: a fillet or chamfer along a round edge ends only at a flat face through its axis: it meets no second requested edge at a corner, and no curved or oblique end face
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
 cost: H
+branch: band/round-rim-corner
 ---
 
 A band about a circular rim, a torus or a chamfer's frustum, is cut off in
