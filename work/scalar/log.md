@@ -3035,3 +3035,7 @@ APPROVE-WITH-FIXES at `56eac22340f`. The rule holds: no refusal lost, no definit
 **Decided.** The bound and the measured miss are the two ends of one quantity, so they are one decision, with the measured end read only where the bound has not answered. `off_placement` and any fidelity term with a measured point go through it, which may close `a-wrong-stated-image-is-undecided-…`. An escalation over two ends is final where both lie in one sliver: a split narrows the ends, and the quantity stays in the sliver at every member. No new recourse words.
 
 All four units of the bound fork are reviewed and in their fix passes. Order of merging: 10933, 10934, then 10923 and 10920. **Lesson:** a review of a change to a verdict compares the *log* between the trees, and not only the answers: here every answer was right and the record was not.
+
+## 2026-12-25 03:00Z: the bounds' gate goes to geom-brep in a lane of its own
+
+Two reviews ended, so two sessions were free. `geom-brep`'s part of the gate (PR 2) went to a new lane (`session_013mPGJ5p3Nxtrwkj2H5Bhx7`, branch `scalar/geom-breps-bounds-say-what-they-are`, brief `briefs/a-bound-on-a-loop-says-what-it-is-geom-brep.md` @ `dee9cd4df03`); `topo` (PR 3) stays with PR 10899's lane, after the P1 row on a part's silent findings. Each is a single full review.
