@@ -644,6 +644,7 @@ pub fn certified_subdivision_past<N: geom_core::decision::Names, T: Decide>(
     subdivision(terms, residual, frame, rows, slack, None, true, band).map(|walk| ReadPast {
         roots: walk.roots,
         brackets: walk.brackets,
+        touched: walk.touched,
         refused: walk.refused,
     })
 }
@@ -744,6 +745,11 @@ pub struct ReadPast<T> {
     pub roots: Vec<T>,
     /// Each root's bracket, in the roots' order.
     pub brackets: Vec<Bisected<T>>,
+    /// **Whether the walk read a point of the turn on the surface**: a cut
+    /// whose residual decided zero, so zero at every member. It says nothing of
+    /// where: on the span, off it, or in a window. A root is not one: its
+    /// bracket's ends read off the surface, on either side.
+    pub touched: bool,
     /// The windows, each with what refused it and, where it is one
     /// root's slack about it, that root ([`Located`]).
     pub refused: Vec<UnsettledPiece<T>>,
@@ -863,6 +869,8 @@ type Piece<T> = (((T, Sign), (T, Sign)), Wanting);
 struct Walk<T> {
     roots: Vec<T>,
     brackets: Vec<Bisected<T>>,
+    /// Whether a cut read on the surface ([`ReadPast::touched`]).
+    touched: bool,
     touches: Vec<Touch<T>>,
     refused: Vec<UnsettledPiece<T>>,
 }
@@ -1122,9 +1130,13 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
     // The first reading in the band's gap at a cut the walk tried: what a
     // walk that can cut nowhere definite refuses on.
     let first_in_gap = core::cell::Cell::new(None);
+    let touched = core::cell::Cell::new(false);
     let side = |t: T| match decide(rows.side(), Margin::of(residual(t)), band) {
         Ok(s @ (Sign::Positive | Sign::Negative)) => Some(s),
-        Ok(Sign::Zero) => None,
+        Ok(Sign::Zero) => {
+            touched.set(true);
+            None
+        }
         Err(diag) => {
             if first_in_gap.get().is_none() {
                 first_in_gap.set(Some(N::erase(diag)));
@@ -1531,12 +1543,14 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
         Ok(Some(why)) => return Err(why),
         Err(_) => return Err(Box::new((Unsettled::Exhausted.into(), Left::open(all)))),
     }
+    let touched = touched.get();
     if !refused.is_empty() {
         // The count inside a window is unknown: the turn's parity and
         // degree are not read.
         return Ok(Walk {
             roots,
             brackets,
+            touched,
             touches,
             refused,
         });
@@ -1556,6 +1570,7 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
     Ok(Walk {
         roots,
         brackets,
+        touched,
         touches,
         refused,
     })

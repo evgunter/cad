@@ -1133,7 +1133,7 @@ speculative — each row below states what it measured):
     area has to agree with the points found. An area against an area, for
     its sign alone. The length
     `P` is an upper bound of each curved edge's over its own stretch
-    (`geom::carrier_speed::length_hi`, and `props::spiric_length_bound`
+  (`geom::carrier_speed::length_hi`, and `props::spiric_length_bound`
     for a spiric); an over-large one can only make the area refuse.
   - `LoopTurnRead::Gap`: the distance between the two edges that a refusal
     names, or from the deepest point found to its nearest edge, in metres
@@ -2881,6 +2881,13 @@ Flagged, NOT fixed here (dispositions):
     can read "not apart", the caller's conservative verdict.
   - Logged, an undecided pair of directions over a wide box would hand
     the driver a cue, where both axes are read and the gaps decide.
+  - **An operand pair's whole axis set leaves no verdict either**
+    (`OperandAxes::of`, through `k_stats::unlogged_but_escalations`): it is
+    read once and shared, so on the log its normals' readings
+    (`SeparatingRead::Normal`) would stand with the first pair to ask,
+    which may be a clear one that leaves nothing (F71). They say which
+    directions are proposed. A normal the band did not read keeps its
+    escalation: a narrower box may offer that direction.
 
   It is not `k_stats::steer`'s: that door reads a sign, and the levered
   sine less ε is no zero of the symbolic tier, so a leaf over a wide box
@@ -3146,8 +3153,35 @@ Flagged, NOT fixed here (dispositions):
   - A pair that stands opens its verdicts with its name, which the
     certificate compares. So a pair that stands in one run and is clear in
     the other is a question that turned, and it is named as one.
+  - **The Boolean's searches, and the blend's reach, steer what is built.**
+    There a candidate is clear only where the build does with it what it
+    does with one the boxes pass by, which is nothing
+    (`topo/src/boolean/`, `topo/src/separation.rs`, `topo/src/stands.rs`,
+    `sweep/src/blend/reach.rs`). **One clear candidate leaves a fact**: a pair
+    on one carrier whose faces are shown apart is held as one
+    (`GluedPair::parted`), and glues nothing. Its two readers, the operand
+    gate and the carrier-identity rung (`topo/src/boolean/reduce.rs`), ask
+    for it only of a face, or of an edge of one, whose box meets the other
+    face's. So a run whose boxes pass the pair by lacks the fact and has no
+    ask for it. Were an edge's box to meet the face where its own face's does
+    not, that run would read the edge by value, and its record would say so.
+  - **A pair that stands at the witness and over a leaf is asked at every
+    member, or it does not matter that it is not.** The records agree on
+    its name, and a member whose boxes pass it by is certified unread. So
+    a search's yes says that two cells touch, within its boxes' pad, or
+    what follows from it comes to the same as not asking.
+    *Not yet* shown at three searches that name a pair on its carriers
+    (`work/attempts/a-search-names-a-pair-on-its-carriers-alone-so-a-certified-leaf-holds-members-never-asked.md`).
+  - **A reading several candidates share is on the record once**, with the
+    first of them that the record keeps (`topo/src/kept_reading.rs`,
+    `k_stats::leave_once`): a held section, a copy moved into another's
+    frame, a face's sheet. One dropped with a clear candidate is left again
+    by the next that rests on it. What it left undecided is each asker's: none
+    of them is clear.
   - A pair no reading decided says so in its name. Unread over a leaf and
-    not at the witness, it splits the leaf, as an escalation does.
+    not at the witness, it splits the leaf, as an escalation does. A reading
+    that refused, or was never built, reaches the name as `None`
+    (`k_stats::screen_candidate`), and is never folded into "not clear".
 
   **Carried as `k_stats::read_candidate`**, which keeps the record wherever
   the pass does not answer `CandidateRead::Clear` or an escalation was
@@ -3161,7 +3195,10 @@ Flagged, NOT fixed here (dispositions):
   `topo` `census::standing_rows`; `geom-core`
   `k_stats::tests::a_clear_candidate_leaves_no_record_and_any_other_stays_whole`;
   `editor-core`
-  `a_gather_records_its_gate_once_at_every_taker::a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through`.
+  `a_gather_records_its_gate_once_at_every_taker::a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through`;
+  `topo` `m5_pr8_bvh_diff::results_bit_equal_realized_vs_idealized` (the
+  sweep reading every pair leaves the record of the sweep reading the
+  tree's).
 
 - **F72** (added by ONECOPY's easy-rows unit)
   `geom_brep::SectionChoice` — `geom-brep/src/pair_section.rs`: what
