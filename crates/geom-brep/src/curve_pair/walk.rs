@@ -942,13 +942,15 @@ fn read_polished<T: geom::StoresFoot>(
 /// at every member of a box, by either of two proofs:
 ///
 /// - **The pieces hold no meeting**: no two points of them are within the zero.
-/// - **What they hold is one stretch with the pair.** Every point of the pieces
-///   lies within `span` metres of it along its carrier, so between it and a
-///   meeting of theirs the two curves part by no more than its own gap `g`, the
-///   meeting's `z`, and `K·span²/8`, `K` the curvature the two have there
-///   together: each keeps within `κ·l²/8` of the chord of an arc `l` long. Nor
-///   by more than `g + 2·span`, however they turn. That is short of the band's
-///   far edge.
+/// - **What they hold is one stretch with the pair.** Run both parameters
+///   evenly from the pair to a meeting of the pieces. The two points then part
+///   by no more than the pair's own gap `g`, the meeting's `z`, and
+///   `(A·w² + B·v²)/8`: `w` and `v` are the parameters run on each carrier, to
+///   the far end of its piece at most, and `A` and `B` bound `|C″|` over just
+///   those, as a curve keeps within `A·w²/8` of the even run along its chord.
+///   Nor by more than `g + 2·span`, however the two turn, every point of the
+///   pieces lying within `span` metres of the pair along its carrier. That is
+///   short of the band's far edge.
 ///
 /// Where the window bounds a reach its basin is proved, which holds one stretch
 /// at most.
@@ -967,10 +969,12 @@ fn strayed<T: geom::StoresFoot>(
     };
     let (own, route) = Wanting::reading(why, || {
         let span = window_span((ra, pa, s), (rb, pb, t));
-        let arcs = |r: &Read<'_, '_, T>, u: T| held(r.span, u).map_or(Arcs::Around, Arcs::Toward);
-        let bend =
-            ra.curvature_near(s, span, arcs(ra, s)) + rb.curvature_near(t, span, arcs(rb, t));
-        let part = (bend * span.powi(2) / T::from_f64(8.0)).min(span * T::from_f64(2.0));
+        // From the pair to the far end of its piece, on each carrier.
+        let (to_a, to_b) = (pa.out_to(s), pb.out_to(t));
+        let bend = (ra.accel_over(to_a) * to_a.half().powi(2)
+            + rb.accel_over(to_b) * to_b.half().powi(2))
+            * T::from_f64(0.5);
+        let part = bend.min(span * T::from_f64(2.0));
         let gap = (ra.curve().eval(s) - rb.curve().eval(t)).norm();
         shown(far - zero - gap - part)
             || any_apart_by((ra, pa), (rb, pb), |bound| shown(bound - zero))
@@ -1855,7 +1859,7 @@ mod tests {
     use geom_core::{Band, Point3, Vec3};
 
     use super::{
-        Arcs, ParamSide, Piece, Read, at_end, read_polished, step_taken, stop_log, window,
+        Arcs, ParamSide, Piece, Read, at_end, read_polished, step_taken, stop_log, strayed, window,
         witnesses,
     };
     use crate::curve_pair::Span;
@@ -2294,6 +2298,44 @@ mod tests {
             panic!("one meeting: {:?}", found.points)
         };
         assert!((m.point - Point3::origin()).norm() < 1e-12, "{m:?}");
+    }
+
+    /// **A pair stands for its pieces whatever its curves do on its other
+    /// side** ([`strayed`]): a polyline that turns a corner `2e-6` past the
+    /// pair, and a line that leaves it at a sine of `2e-5`. The pieces lie
+    /// `1.8e-5` back from the pair, where the two are `3.6e-10` apart, so what
+    /// they hold is one stretch with it. Pieces past the corner are not. Red on
+    /// a bound that reads the curvature either side of the pair, which the
+    /// corner leaves without any.
+    #[test]
+    fn a_corner_past_a_polished_pair_does_not_part_it_from_its_pieces() {
+        use geom_core::spline::{KnotVector, Knots};
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let bent = geom::NurbsCurve3::new(
+            Knots::from(KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap()),
+            [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]]
+                .map(|[x, y]| Point3::new(x, y, 0.0))
+                .to_vec(),
+            vec![1.0; 3],
+        );
+        let bent = Curve3::Nurbs(std::sync::Arc::new(bent.unwrap()));
+        let along = Curve3::line(
+            Point3::new(1.0 - 2e-6, 0.0, 0.0),
+            geom_core::UnitVec3::squared(Vec3::new(1.0, 2e-5, 0.0)),
+        );
+        let (a, b) = (Span::new(&bent, (0.0, 1.0)), Span::new(&along, (-1.0, 1.0)));
+        let (ra, rb) = (Read::of(&a), Read::of(&b));
+        let piece = |mid: f64| Piece {
+            a: mid - 1e-7,
+            b: mid + 1e-7,
+            depth: 0,
+        };
+        let strays = |at_a, at_b| {
+            let (pa, pb) = (piece(at_a), piece(at_b));
+            strayed((&ra, pa, 0.5 - 1e-6), (&rb, pb, 0.0), band).is_some()
+        };
+        assert!(!strays(0.5 - 1e-5, -1.8e-5), "back from the corner");
+        assert!(strays(0.5 + 1e-7, 2e-6), "round the corner");
     }
 
     /// **A mid-span parameter whose point is an end's is snapped by
