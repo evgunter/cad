@@ -9,9 +9,10 @@
 //! transversality, …) on top of it and never compare scalars directly.
 //! Evaluation code — generic over [`Real`](crate::real::Real) — can only compute: `Real`
 //! deliberately carries no comparisons. Code that needs to branch takes
-//! the separate [`Decide`] bound, and its two decisions are the only
+//! the separate [`Decide`] bound, and its three decisions are the only
 //! passage from scalar values to control flow: [`Decide::sign_within`],
-//! and [`Decide::hull_bound_within`], the same verdict of a [`HullBound`].
+//! [`Decide::hull_bound_within`], the same verdict of a [`HullBound`], and
+//! [`Decide::pick_within`], the same verdict for a pick off the record.
 //!
 //! # Trichotomy, not boolean
 //!

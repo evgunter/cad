@@ -1044,6 +1044,13 @@ mod tests {
 
     type S = Sym<Interval>;
 
+    crate::decisions! {
+        /// What this module's rows pick.
+        enum PickAsked {
+            PickRow,
+        }
+    }
+
     fn budget() -> SymBudget {
         SymBudget {
             max_terms: 4096,
@@ -1440,6 +1447,60 @@ mod tests {
             (decided(m), read_counts().expect("a session"))
         });
         assert_eq!(out.map(|d| d.sign), Ok(Sign::Positive));
+        assert_eq!((counts.decided, counts.by_form), (1, 1), "{counts:?}");
+    }
+
+    /// **A pick of a margin that is zero at every member asks the identity
+    /// test nothing, and is a tie.** `x·y − y·x` over a box is undecided on
+    /// its number, and `x − x` at a point reads `Zero`; a decision proves
+    /// both, and a pick neither. Red where a pick is asked as a decision is.
+    #[test]
+    fn a_pick_of_an_identically_zero_margin_asks_for_no_proof() {
+        use crate::k_stats::{Pick, steer};
+        use crate::predicate::Margin;
+        type P = Sym<f64>;
+        let over_a_box = || {
+            let (x, y) = (param("x", 1.0, 2.0), param("y", 3.0, 5.0));
+            x * y - y * x
+        };
+        let at_a_point = || {
+            let x = P::param(ParamSymbol::new(test_utils::symbol_id("x")), 1.5);
+            x - x
+        };
+        let (_, asked) = shipped(|| {
+            assert_eq!(decided(over_a_box()).map(|d| d.sign), Ok(Sign::Zero));
+            assert_eq!(
+                at_a_point().sign_within(band()).map(|d| d.sign),
+                Ok(Sign::Zero)
+            );
+        });
+        assert_eq!((asked.symbolic, asked.numeric), (2, 0), "{asked:?}");
+        let (picks, picked) = shipped(|| {
+            [
+                steer(PickAsked::PickRow, Margin::of(over_a_box()), "F32"),
+                steer(PickAsked::PickRow, Margin::of(at_a_point()), "F32"),
+            ]
+        });
+        assert_eq!(picks, [Pick::Tie, Pick::Tie]);
+        assert_eq!((picked.symbolic, picked.numeric), (0, 2), "{picked:?}");
+    }
+
+    /// **A pick is read by its normal form where nothing cheaper decides
+    /// it**, as a decision is: the margin of
+    /// [`a_margin_the_first_order_read_leaves_unsettled_is_read_on_its_normal_form`]
+    /// picks the positive side. Red where a pick is read as a bound over a
+    /// stretch is.
+    #[test]
+    fn a_pick_reads_its_normal_form() {
+        use crate::k_stats::{Pick, steer};
+        use crate::predicate::Margin;
+        let ((pick, counts), _) = shipped(|| {
+            let (x, y) = (param("x", 1.0, 2.0), param("y", 3.0, 5.0));
+            let m = x * y - x * y + x - lit(0.5);
+            let pick = steer(PickAsked::PickRow, Margin::of(m), "F32");
+            (pick, read_counts().expect("a session"))
+        });
+        assert_eq!(pick, Pick::Positive);
         assert_eq!((counts.decided, counts.by_form), (1, 1), "{counts:?}");
     }
 
