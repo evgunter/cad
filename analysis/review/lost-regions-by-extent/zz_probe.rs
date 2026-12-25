@@ -77,7 +77,7 @@ fn member(doc: ProfileDoc, root: RecipeNodeId, spec: &str) -> (ProfileDoc, Recip
         None => desc(p[4].split('|').map(|l| l.split(' ').filter(|x| !x.is_empty()).map(|q| { let v = nums(q); (v[0], v[1]) }).collect()).collect()),
     };
     let (doc, pr) = insert(doc, Node::Profile(prof));
-    let (doc, ex) = insert(doc, Node::Extrude { profile: pr.into(), distance: len(p[3].parse().unwrap()) });
+    let (doc, ex) = insert(doc, Node::Extrude { profile: pr.into(), distance: len(p[3].parse().unwrap()), slide: editor_core::straight() });
     against(doc, root, ex, &at)
 }
 fn circle_profile(x: f64, y: f64, r: f64) -> ProfileProgram<Formula> {

@@ -17,6 +17,6 @@ side. The first build takes about 20 minutes a side and 7 GB of memory.
   tops that climb by less than ε, and unions of many members.
 - `zz_door.rs`: a test target of `topo` that asks `region_meeting` of random
   outlines and lines, both ways round, against a grid.
-- `faults.patch`: the planted faults, each switched on by `FAULT=<n>`.
+- `faults.patch`: the planted faults, against `e4da9f3f1`, each switched on by `FAULT=<n>`.
 
 `shapes/keels.txt` and `shapes/pair.txt` hold the shapes that still miss a wall.

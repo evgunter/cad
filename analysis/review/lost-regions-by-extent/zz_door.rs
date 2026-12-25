@@ -27,8 +27,8 @@ fn outline(s: &BTreeSet<S>) -> Option<Vec<S>> {
 }
 fn edges(s: &BTreeSet<S>) -> BTreeSet<(S, S)> { s.iter().flat_map(|&(x, y)| [((x, y), (x + 1, y)), ((x, y + 1), (x + 1, y + 1)), ((x, y), (x, y + 1)), ((x + 1, y), (x + 1, y + 1))]).collect() }
 fn pts(e: &BTreeSet<(S, S)>) -> BTreeSet<S> { e.iter().flat_map(|&(a, b)| [a, b]).collect() }
-fn truth(a: &BTreeSet<S>, ea: &BTreeSet<(S, S)>, b: &BTreeSet<S>, eb: &BTreeSet<(S, S)>) -> RegionMeets {
-    if a.intersection(b).next().is_some() { RegionMeets::Area } else if ea.intersection(eb).next().is_some() { RegionMeets::Edges } else if pts(ea).intersection(&pts(eb)).next().is_some() { RegionMeets::Points } else { RegionMeets::Apart }
+fn truth(a: &BTreeSet<S>, ea: &BTreeSet<(S, S)>, b: &BTreeSet<S>, eb: &BTreeSet<(S, S)>) -> Option<RegionMeets> {
+    if a.intersection(b).next().is_some() { Some(RegionMeets::Area) } else if ea.intersection(eb).next().is_some() { Some(RegionMeets::Edges) } else if pts(ea).intersection(&pts(eb)).next().is_some() { Some(RegionMeets::Points) } else { None }
 }
 fn main_run(seed: u64, n: usize, rot: f64, scale: f64, gap: f64) {
     let t = Tol::witness(); let band = Band::linear(t).unwrap(); let mut r = R(seed);
@@ -42,13 +42,13 @@ fn main_run(seed: u64, n: usize, rot: f64, scale: f64, gap: f64) {
         let (ea, eb) = (edges(&sa), edges(&sb));
         // face against face
         let (fa_, fb_) = (CarrierRegion::face(&ba, fa), CarrierRegion::face(&bb, fb));
-        let mut check = |what: &str, x, y, want: RegionMeets| {
+        let mut check = |what: &str, x, y, want: Option<RegionMeets>| { { let want = want.map_or("Apart".to_string(), |w| format!("{w:?}"));
             let (m, w) = (region_meeting(x, y, band), region_meeting(y, x, band));
-            let f = |m: &Result<RegionMeeting, OverlapRefusal>| match m { Ok(m) => { let q: Vec<_> = [RegionMeets::Points, RegionMeets::Edges, RegionMeets::Area].into_iter().map(|h| m.clone().at_least(h)).collect(); let least = [RegionMeets::Area, RegionMeets::Edges, RegionMeets::Points].into_iter().zip(q.iter().rev()).find(|(_, a)| matches!(a, Ok(true))).map_or(RegionMeets::Apart, |(h, _)| h); format!("{least:?}/{}", if q.iter().any(|a| a.is_err()) { "open" } else { "shut" }) }, Err(e) => format!("Err {e}").chars().take(60).collect() };
-            let k = format!("{what} want {want:?}: {} | swapped {}", f(&m), f(&w));
-            let ok = f(&m) == f(&w) && f(&m) == format!("{want:?}/shut");
+            let f = |m: &Result<RegionMeeting, OverlapRefusal>| match m { Ok(m) => { let q: Vec<_> = [RegionMeets::Points, RegionMeets::Edges, RegionMeets::Area].into_iter().map(|h| m.clone().at_least(h)).collect(); let least = [RegionMeets::Area, RegionMeets::Edges, RegionMeets::Points].into_iter().zip(q.iter().rev()).find(|(_, a)| matches!(a, Ok(true))).map_or("Apart".to_string(), |(h, _)| format!("{h:?}")); format!("{least}/{}", if q.iter().any(|a| a.is_err()) { "open" } else { "shut" }) }, Err(e) => format!("Err {e}").chars().take(60).collect() };
+            let k = format!("{what} want {want}: {} | swapped {}", f(&m), f(&w));
+            let ok = f(&m) == f(&w) && f(&m) == format!("{want}/shut");
             if !ok && tally.get(&k).is_none() { println!("  first at {i}: {oa:?} / {ob:?}"); }
-            *tally.entry(k).or_default() += 1;
+            *tally.entry(k).or_default() += 1; }
         };
         check("face-face", fa_, fb_, truth(&sa, &ea, &sb, &eb));
         // each vertical wall line of b's outline as a line, against a's face, and against a's outline lines
