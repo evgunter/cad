@@ -364,6 +364,7 @@ fn a_mated_face_a_parameter_tilts_off_its_axis_builds_as_the_plain_build_does() 
         Node::Extrude {
             profile: outline.into(),
             distance: len(3.0),
+            slide: editor_core::straight(),
         },
     );
     // The canonical loop starts at a vertex of its own choosing: the wall
