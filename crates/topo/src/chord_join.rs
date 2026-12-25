@@ -6484,8 +6484,10 @@ impl ChordJoiner {
     /// goes round one side of the whole polygon. A segment's middle speaks
     /// for its ends because no crossing lies between them: the join matches
     /// each germ with the nearest site that faces it along its line
-    /// (`boolean::join::own_nearest`), and a crossing leaves a site. Nothing
-    /// that acts later checks it, so the agreement is the only guard.
+    /// (`boolean::join::own_nearest`), and a crossing leaves a site. A
+    /// polygon put on the wrong side is then met where the join reads which
+    /// loop of its seam has the material (`boolean::join::loop_roles`).
+    /// Nothing shows that this reading refuses every one.
     ///
     /// Where none decides, the polygon waits, and refuses at its last join.
     ///
