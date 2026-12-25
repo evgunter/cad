@@ -254,7 +254,10 @@ that would clear it, as the editor's menu does, and the path is edited where it 
 profile is.
 
 **Extrude** inserts its node at a default depth and selects it, so its
-values are edited in its rows.
+values are edited in its rows. It starts straight, its `slide x` and
+`slide y` reading 0. Once either is not zero, the picture draws the line
+that the extrude runs along, an arrow through its body, while it is
+selected (`marks::slant_line`).
 
 **Revolve…** asks for the line that the profile turns about, since no
 default is one that a person would keep. The picture offers the
@@ -779,6 +782,8 @@ being built, at most two.
   still out by then, the badge says that more is pending only once that
   has taken long; it says so at once where nothing is found and it
   counted something before.
+  An edit that no coincidence reads leaves every answer of the door
+  standing (below), and the badge as it is.
 - **A mark of work under way comes once the work has taken long**, today
   a quarter of a second (`app::drawn::MARK_AFTER`): the checks badge says
   "pending" from then on, and no sooner.
@@ -791,6 +796,47 @@ Three things are not in it, since each is about something else:
   document is refused, because a drag dissolved under the pointer is
   half an act. So there is never one to clear;
 - the file and its folder.
+
+### A coincidence is proved once
+
+The coincidence door's answers are kept from landing to landing
+(`DocSession::kept_proofs`, `editor_core::coincide::KeptProofs`), so an
+edit proves again the coincidences that read what it changed and no
+others. The check worker settles what is kept into the report as it makes
+it, and asks the door only where something is left.
+
+- **A kept answer is the answer the door would give now.** Each is kept
+  with all that it was read off: the part of the document that the proof
+  was handed, which is all it can read, as it was written; each part of
+  an assembly as the document that was read; what the proof may spend;
+  and each question that it asked of the whole document, with its answer.
+  It is given again where every one of these is equal now, numbers by
+  their bits, and none by a hash.
+- **What this rests on is that the part handed over is enough.** One
+  function says what brings what into it (`brings`, in `editor-core`'s
+  `src/coincide/cut.rs`), and asks the evaluator what a node depends on
+  rather than saying it again. A debug build compares, for every part cut
+  out, what the evaluator says of each thing in it with what it says in
+  the whole document. `editor-core`'s `tests/kept_proofs.rs` compares the
+  proofs themselves, on the documents it makes. A fact that the evaluator
+  finds by searching the document, and neither of the two asks about,
+  would not be seen.
+- What the findings call a node or a variable is no part of an answer. It
+  is said from the document of now.
+- An undo goes back to what was proved, so it asks nothing. What is kept
+  is bounded by its size (`KEPT`): of each document held, its nodes and
+  variables with what they read, and each answer with what it asked. Past
+  that, the landings used longest ago go, and the last one's answers never
+  do. All of it goes when another document is opened.
+- A canceled proof is not kept. One that ran out of its budget is, for
+  that budget.
+- **The Checks window keeps one order**, whenever a finding comes in: the
+  most severe first, then check by check, and a check's own in the order
+  of the document. So while the door is out its kept findings stand in
+  their places, and one proved later goes in among them, which moves those
+  under it. *Not yet*: nothing holds a row under a resting pointer there,
+  as the Properties pane does
+  ([row](../../work/ux/a-finding-that-comes-in-moves-the-checks-window-under-the-pointer.md)).
 
 ### A frame costs what the document holds
 

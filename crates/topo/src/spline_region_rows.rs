@@ -890,7 +890,7 @@ fn a_reading_past_its_work_caps_stands_unsettled() {
     assert!(
         matches!(
             capped,
-            Side::Near(ChainSideUnread::Stopped(ChainSideStop::Work))
+            Side::Near(ChainSideUnread::Stopped(ChainSideStop::Work(_)))
         ),
         "one piece: {capped:?}"
     );

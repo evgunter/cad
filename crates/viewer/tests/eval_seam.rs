@@ -571,6 +571,7 @@ fn two_parts_in(name: &str, tol: Tol) -> TwoParts {
         let extrude = pncad::document::Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.02),
+            slide: pncad::document::straight(),
         };
         let (doc, extrude) = common::inserted(&doc, extrude, tol);
         let doc = common::placed(&doc, extrude, tol).0;
@@ -767,6 +768,7 @@ fn a_canceled_run_does_not_place_what_it_was_working_out() {
         let extrude = pncad::document::Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.02),
+            slide: pncad::document::straight(),
         };
         let (doc, extrude) = common::inserted(&doc, extrude, tol);
         let (doc, placed) = common::placed(&doc, extrude, tol);

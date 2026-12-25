@@ -53,6 +53,7 @@ use std::collections::VecDeque;
 /// tangency's own half-length both scale with `√(K·ε)`, so the pieces a
 /// touch keeps open per level do not depend on K; the levels down to the
 /// floor grow as `½·log₂(1/(K·ε))`, a few more per decade of either.
+// work-bound: cap — the walk ends `Exhausted`, and its caller refuses or leaves its question open
 pub const PIECE_BUDGET: usize = 4096;
 
 /// What a visit makes of a piece.

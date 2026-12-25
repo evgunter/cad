@@ -251,6 +251,8 @@ impl<T: topo::AtRestPolicy + Decide> KeptRun<T> {
                 Made::Node(NodeResult::Ok(value), theirs) => {
                     terms.copies_as(theirs) && serves(value)
                 }
+                // Nothing else is read before an operation refuses: what a
+                // clearance reads of the rebuild, it says in its value.
                 Made::Node(_, theirs) => {
                     terms.copies_as(theirs)
                         && (terms.allowance, terms.remedies) == (theirs.allowance, theirs.remedies)
