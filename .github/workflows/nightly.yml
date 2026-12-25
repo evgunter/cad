@@ -688,17 +688,16 @@ jobs:
       # scripts/capped-build.sh says why. Measured here: uncapped, the peak
       # left 500 MB available with 8 to 12 GB of swap in use, with
       # editor-core/all at 8.7 GB, sweep/all at 4 to 7 GB and editor-core's
-      # own harness at 4 to 5 GB (2026-12-16). Capped, on dispatched nightly
-      # 50394791717 (2026-12-18), the cgroup peaked at 12290 MB, 13.7 GB of
-      # swap was in use, the runner kept at least 2.8 GB available
-      # throughout, and the build took 103 min, inside the 95-133 min of the
-      # scheduled nights from 12-11 to 12-16.
+      # own harness at 4 to 5 GB (2026-12-16). Capped at 12 GB, on dispatched
+      # nightly 50394791717 (2026-12-18), it paged 13.7 GB out, the runner
+      # kept at least 2.8 GB available throughout, and the build took 103 min,
+      # inside the 95-133 min of the scheduled nights from 12-11 to 12-16.
       - name: build and archive every test binary
         id: build
         run: |
           set -o pipefail
           rc=0
-          scripts/capped-build.sh 20G 12G 14G \
+          scripts/capped-build.sh 20G 12G \
             cargo nextest archive --workspace --timings --archive-file "$RUNNER_TEMP/full-suite.tar.zst" 2>&1 \
             | tee "$RUNNER_TEMP/build.log" || rc=$?
           if grep -F 'did not match any packages' "$RUNNER_TEMP/build.log"; then
@@ -983,7 +982,8 @@ jobs:
       CARGO_PROFILE_DEV_OPT_LEVEL: "1"
       CARGO_PROFILE_TEST_OPT_LEVEL: "1"
       HELD_OUT_FEATURES: topo/per-op-postcondition
-      # The test job's build (ci.yml): test crates at opt-level 0, libraries at 1.
+      # As in ci.yml's test job: integration tests and three unit-test
+      # harnesses build at opt-level 0 (the wrapper says which and why).
       RUSTC_WORKSPACE_WRAPPER: ${{ github.workspace }}/scripts/rustc-test-crates-opt0.sh
       RUST_MIN_STACK: "8388608"
     steps:
@@ -1044,11 +1044,12 @@ jobs:
       # the suite step rebuilds nothing; `nextest run --no-run` would also
       # list every binary, and a listing that blocks would read as the build.
       # Its memory is capped (scripts/capped-build.sh): bare, it lost the
-      # runner every night from 2026-12-15 on, before any test ran.
+      # runner on ten of the eleven nights to 2026-12-25 (the other left no
+      # log). Capped it took 43 minutes, and one runner takes up to 1.7 times another's time.
       - name: build
-        timeout-minutes: 60
+        timeout-minutes: 80
         run: |
-          scripts/capped-build.sh 20G 12G 14G \
+          scripts/capped-build.sh 20G 12G \
             cargo test --workspace --exclude viewer --features "${{ steps.features.outputs.list }}" \
             --no-run --message-format json-render-diagnostics > "$RUNNER_TEMP/build.json"
       # nextest's own listing, bounded: a listing that blocks or fails is red
