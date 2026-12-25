@@ -7,9 +7,9 @@
 //! stop, `Found::read_pair`; the pose's closest pair,
 //! `Found::read_posed`), and what the window around it holds is read off
 //! [`bound`], never off whether the polish converged. **One reader takes
-//! the place as it is**: a pair whose point lies in the ring of a meeting
-//! already found is taken for that meeting, and neither its gap nor its
-//! window is read (`Found::read_with`). Two things hold that. A polish that ran
+//! the place as it is**: a pair with both its points in the ring of a meeting
+//! already found (`Seat`) is taken for that meeting, and neither its gap nor
+//! its window is read (`Found::read_with`). Two things hold that. A polish that ran
 //! from another meeting into that ring would lose the other, so the walk reads
 //! first whether the pair can stand for another than its pieces' (`walk`'s
 //! `strayed`); the pose's basin is proved, or the pose refuses. And over a box
