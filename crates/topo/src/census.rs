@@ -9119,8 +9119,8 @@ fn door_one<T: geom_brep::ScalarLanes>(
 /// # Errors
 ///
 /// What any other pair is to such a search: clear where Door 1 decides two
-/// carriers, or two spline faces no one, or faces that face opposite ways,
-/// and unread where it does not decide or has no reading.
+/// carriers or faces that face opposite ways, and unread where it does not
+/// decide or has no reading.
 fn one_side<T: geom_brep::ScalarLanes>(
     balls: &mut FaceBalls<'_, T>,
     fa: FaceKey,
@@ -9131,10 +9131,10 @@ fn one_side<T: geom_brep::ScalarLanes>(
             aligned: true,
             margin,
         } => Ok(margin),
-        DoorOne::One { aligned: false, .. } | DoorOne::Neither | DoorOne::Unparted => {
-            Err(CandidateRead::Clear)
+        DoorOne::One { aligned: false, .. } | DoorOne::Neither => Err(CandidateRead::Clear),
+        DoorOne::Undecided(_) | DoorOne::Unparted | DoorOne::Unread(_) => {
+            Err(CandidateRead::Unread)
         }
-        DoorOne::Undecided(_) | DoorOne::Unread(_) => Err(CandidateRead::Unread),
     }
 }
 
@@ -9260,8 +9260,8 @@ fn planar_face_pairs<T: crate::props::AtRestPolicy>(
                         }
                     };
                 }
-                DoorOne::Neither | DoorOne::Unparted => return CandidateRead::Clear,
-                DoorOne::Unread(_) => return CandidateRead::Unread,
+                DoorOne::Neither => return CandidateRead::Clear,
+                DoorOne::Unparted | DoorOne::Unread(_) => return CandidateRead::Unread,
             };
             let read = |x: &FaceGeo<T>, y: &FaceGeo<T>, premise| {
                 lane.declared_overlap(body, x.key, body, y.key, premise, band)
@@ -9435,9 +9435,10 @@ impl RestAsked<'_> {
 ///
 /// - **Two carriers** share a point or a line at most.
 /// - **One carrier, facing each other**: [`opposed_area`]. On a surface that
-///   closes, the region door's "no area" does not stand alone, since it reads
-///   a face that is the rest of the surface as the patch its loop bounds; the
-///   faces' own reading must part them too.
+///   closes, that reading takes a face that is the rest of the surface for the
+///   patch its loop bounds, so only the faces' own reading
+///   ([`face_interiors_meet`]) parts the two there. *Not yet* read by region:
+///   `work/scalar/the-region-door-reads-the-rest-of-a-torus-as-its-hole.md`.
 /// - **Neither decided** (in band, two splines on no one record, a kind Door 1
 ///   does not read): the region door's "no area" on its in-band premise, or a
 ///   proof that the two faces stand apart ([`faces_apart`]).
@@ -9468,15 +9469,14 @@ fn opposed_rest<T: crate::props::AtRestPolicy>(
             ..
         }) => return None,
         DoorOne::One { aligned: false, .. } => {
+            let closes = closes();
+            if closes && face_interiors_meet(body, geo, fa, fb, Facing::Opposite, band) == Ok(false)
+            {
+                return None;
+            }
             match opposed_area(body, geo, lane, (fa, fb), band) {
                 OpposedArea::Shared => return Some(JoinedRest::Rests),
-                OpposedArea::NoArea
-                    if !closes()
-                        || face_interiors_meet(body, geo, fa, fb, Facing::Opposite, band)
-                            == Ok(false) =>
-                {
-                    return None;
-                }
+                OpposedArea::NoArea if !closes => return None,
                 OpposedArea::NoArea => RestUnread::Unparted,
                 OpposedArea::Unread(why) => RestUnread::Area(Box::new(why)),
             }

@@ -652,6 +652,25 @@ fn a_union_that_joins_two_pieces_with_no_curved_area_between_them_builds() {
             cap(0.2),
             false,
         ),
+        (
+            "the upper half of a ring, over its groove",
+            [groove(), turned(&[(0.3, 0.0, 0.0), (0.7, 0.0, 1.0)])],
+            hook(0.5, (0.05, 0.15)),
+            false,
+        ),
+        (
+            "the upper half of a ball, over its socket",
+            [
+                socket(),
+                turned(&[
+                    (0.0, 0.0, 0.0),
+                    (0.5, 0.0, core::f64::consts::FRAC_PI_8.tan()),
+                    (0.0, 0.5, 0.0),
+                ]),
+            ],
+            hook(0.0, (0.2, 0.3)),
+            false,
+        ),
     ];
     for (what, pieces, clamp, clear) in scenes {
         let two = assembled(pieces);
@@ -664,7 +683,10 @@ fn a_union_that_joins_two_pieces_with_no_curved_area_between_them_builds() {
             assert!((v - want).abs() < 1e-6, "{what}: {v} for {want}");
             let (now, before) = (findings(&out), findings(&two));
             assert_eq!(now.is_empty(), clear, "{what}: {now:?}");
-            assert!(now.iter().all(|kind| before.contains(kind)), "{what}: {now:?}");
+            assert!(
+                now.iter().all(|kind| before.contains(kind)),
+                "{what}: {now:?}"
+            );
         }
     }
 }
