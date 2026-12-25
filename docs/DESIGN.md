@@ -2411,9 +2411,10 @@ otherwise.
 - **Incremental recompute**: evaluation is memoized per node on content
   and naming keys, so an edit recomputes only what is downstream of it.
   Tessellation is memoized per face the same way
-  (`crates/mesh/src/memo.rs`). *Not yet:*
-  a resident cache (the memo is the prior `Evaluation` the caller hands
-  back; `work/doctail/evaluation-has-no-resident-cache.md`).
+  (`crates/mesh/src/memo.rs`). The results outlive the run that made
+  them, in a store of bounded size that the caller holds for the document
+  (`KeptResults`), and an operation that one run is working out no other
+  starts again.
 - **A cheap result does not wait for a slow one**, and no result, record
   or refusal depends on what finished first. Today a node starts once
   everything it reads has its result, and is handed out as it settles
