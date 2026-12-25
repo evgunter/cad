@@ -2187,3 +2187,40 @@ mod revolved_notch_bodies;
 mod share_nothing_rows;
 #[cfg(test)]
 mod stand_rows;
+
+/// Review probe switches.
+#[allow(missing_docs)]
+pub mod te_probe {
+    use std::cell::RefCell;
+    use std::sync::atomic::{AtomicU32, Ordering};
+    pub const OFF: u32 = 1;
+    pub const OLDMETRE: u32 = 2;
+    pub const LOGMETRE: u32 = 4;
+    static MODE: AtomicU32 = AtomicU32::new(0);
+    #[derive(Default, Debug, Clone)]
+    pub struct Log {
+        pub asked: usize,
+        pub ends: usize,
+        pub ran_out: usize,
+        pub metre: usize,
+        pub found: Vec<String>,
+    }
+    thread_local!(static LOG: RefCell<Log> = RefCell::default());
+    /// The mutant asked for by `TE_MUT`.
+    pub fn mutant(m: u32) -> bool {
+        static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+        *M.get_or_init(|| std::env::var("TE_MUT").ok().and_then(|s| s.parse().ok()).unwrap_or(0)) == m
+    }
+    pub fn set(m: u32) {
+        MODE.store(m, Ordering::SeqCst);
+    }
+    pub fn mode(m: u32) -> bool {
+        MODE.load(Ordering::SeqCst) & m != 0
+    }
+    pub fn note(f: impl FnOnce(&mut Log)) {
+        LOG.with(|l| f(&mut l.borrow_mut()));
+    }
+    pub fn take() -> Log {
+        LOG.with(|l| std::mem::take(&mut *l.borrow_mut()))
+    }
+}

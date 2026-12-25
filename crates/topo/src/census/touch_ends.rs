@@ -31,6 +31,27 @@ pub(super) fn confirm_touch_ends<T: crate::props::AtRestPolicy>(
     band: Band,
     errors: &mut PairFindings,
 ) {
+    let mut e = errors.again();
+    inner(body, geo, (a, b), locus, declared, band, &mut e);
+    let e: Vec<ValidationError> = e.into_iter().collect();
+    crate::te_probe::note(|l| {
+        l.asked += 1;
+        l.found.extend(e.iter().map(|e| format!("{e:?}")));
+    });
+    if !crate::te_probe::mode(crate::te_probe::OFF) {
+        errors.extend(e);
+    }
+}
+
+fn inner<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    geo: &Geo<T>,
+    (a, b): (FaceKey, FaceKey),
+    locus: (&geom::Curve3<T>, (T, T), bool),
+    declared: &Declared,
+    band: Band,
+    errors: &mut PairFindings,
+) {
     let faces = [(body, a), (body, b)];
     let ends = match crate::line_runs::touch_ends(faces, locus, band, line_unread(a, b)) {
         Ok(ends) => ends,
@@ -39,6 +60,7 @@ pub(super) fn confirm_touch_ends<T: crate::props::AtRestPolicy>(
             return;
         }
     };
+    crate::te_probe::note(|l| l.ends += ends.len());
     for end in ends {
         let [x, y] = &end.cells;
         let stated = x
@@ -49,7 +71,11 @@ pub(super) fn confirm_touch_ends<T: crate::props::AtRestPolicy>(
                 .iter()
                 .any(|cell| ends_in_the_touch(body, geo, cell, other, declared, band))
         };
-        if !(stated || runs_out(x, b) || runs_out(y, a)) {
+        let out = !stated && (runs_out(x, b) || (!crate::te_probe::mutant(10) && runs_out(y, a)));
+        if out {
+            crate::te_probe::note(|l| l.ran_out += 1);
+        }
+        if !(stated || out) {
             errors.push(ValidationError::UnrecordedContact {
                 contact: CensusContact::FaceFaceTangentEnd { a, b },
                 witness: witness(end.point),
@@ -90,6 +116,6 @@ fn ends_in_the_touch<T: crate::props::AtRestPolicy>(
     let (t0, t1) = read.params;
     [(first, t0), (last, t1)].into_iter().any(|(v, end)| {
         declared.states(body, geo, EntityId::Vertex(v), EntityId::Face(other))
-            && run_on(surface, &read.curve, Run { root, end }, band)
+            && (crate::te_probe::mutant(1) || run_on(surface, &read.curve, Run { root, end }, band))
     })
 }
