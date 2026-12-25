@@ -1032,6 +1032,32 @@ fn two_near_walls_on_two_carriers_are_joined() {
     }
 }
 
+/// **A face that is all of a closed surface but a notch is no patch in the
+/// notch's outline**: a ring with a bite out of it, in the mould cast round
+/// it. Its face and the mould's are the rest of one torus, and rest on each
+/// other over all of it, which the region door does not read.
+#[test]
+fn a_notched_ring_in_its_mould_refuses_as_unread() {
+    let bite = brick::<f64>((0.55, 1.0), (-0.05, 0.05), (0.05, 0.5), tol());
+    let ring = built(
+        "a ring with a bite out of it",
+        op(BooleanOp::Subtract, &finished(ring(0.2)), &finished(bite)),
+    );
+    let block = brick::<f64>((-2.0, 2.0), (-2.0, 2.0), (-1.0, 1.0), tol());
+    let mould = built(
+        "its mould",
+        op(BooleanOp::Subtract, &finished(block), &ring),
+    );
+    let refused = cut_out([mould.into_body(), ring.into_body()])
+        .map(|_| ())
+        .unwrap_err();
+    assert_eq!(
+        refused.kind(),
+        BooleanErrorKind::JoinedRestUnread,
+        "{refused}"
+    );
+}
+
 /// **Two walls on carriers too close to call refuse by that margin alone**:
 /// a coin turned three tolerances in its bore. One piece at a time meets the
 /// same margin, so the refusal does not send its reader there.

@@ -113,3 +113,101 @@ fn a_recorded_pair_that_stays_unread_is_not_called_stale() {
         "{refused:?}"
     );
 }
+
+/// **A body at rest is clean once every contact the census names is on
+/// record**, asked again until it names none. The seat's own record says
+/// nothing of the walls that stand on it, so the joint that clears each
+/// stays a finding beside the seat until it too is recorded. The last seat
+/// has its arcs in the outline it stands on, and straight walls.
+#[test]
+fn recording_what_the_census_names_leaves_a_seat_with_an_arc_clean() {
+    const QUARTER: f64 = core::f64::consts::SQRT_2 - 1.0;
+    const PLATE: Outline = &[
+        (0.0, 0.0, 0.0),
+        (9.0, 0.0, 0.0),
+        (9.0, 9.0, 0.0),
+        (0.0, 9.0, 0.0),
+    ];
+    let seats: [(&str, Outline, Outline); 5] = [
+        (
+            "a round post",
+            PLATE,
+            &[(3.0, 4.0, QUARTER), (4.0, 3.0, QUARTER), (5.0, 4.0, 1.0)],
+        ),
+        (
+            "a D-shaped foot",
+            PLATE,
+            &[(3.0, 3.0, 0.0), (5.0, 3.0, 1.0)],
+        ),
+        (
+            "a block with rounded corners",
+            PLATE,
+            &[
+                (3.0, 2.0, 0.0),
+                (5.0, 2.0, QUARTER),
+                (6.0, 3.0, 0.0),
+                (6.0, 5.0, QUARTER),
+                (5.0, 6.0, 0.0),
+                (3.0, 6.0, QUARTER),
+                (2.0, 5.0, 0.0),
+                (2.0, 3.0, QUARTER),
+            ],
+        ),
+        (
+            "a slot's ends",
+            PLATE,
+            &[
+                (3.0, 3.0, 0.0),
+                (6.0, 3.0, 1.0),
+                (6.0, 5.0, 0.0),
+                (3.0, 5.0, 1.0),
+            ],
+        ),
+        (
+            "a square block on a plate with a round corner",
+            &[
+                (0.0, 0.0, 0.0),
+                (8.0, 0.0, QUARTER),
+                (9.0, 1.0, 0.0),
+                (9.0, 9.0, 0.0),
+                (0.0, 9.0, 0.0),
+            ],
+            &[
+                (3.0, 3.0, 0.0),
+                (5.0, 3.0, 0.0),
+                (5.0, 5.0, 0.0),
+                (3.0, 5.0, 0.0),
+            ],
+        ),
+    ];
+    for (what, below, above) in seats {
+        let mut body = prism(below, 0.0, 1.0);
+        topo::graft_disjoint(&mut body, &prism(above, 1.0, 1.0)).unwrap();
+        let mut records = topo::ContactRecords::default();
+        let mut asked = 0;
+        while let Err(left) = topo::validate_pseudomanifold(&body, &records, tol()) {
+            let named: Vec<_> = left.iter().filter_map(topo::census_contact_row).collect();
+            assert!(!named.is_empty(), "{what}: nothing to record: {left:?}");
+            asked += 1;
+            assert!(asked < 9, "{what}: {left:?}");
+            records.extend(named.into_iter().map(|row| {
+                let [a, b] = row.cells;
+                topo::Cited::new(
+                    topo::Contact::new(&body, a, b).unwrap(),
+                    topo::Cites::decided(0),
+                )
+            }));
+        }
+        let [x, y] = at_height(&body, 1.0)[..] else {
+            panic!("{what}: two faces at the seat")
+        };
+        assert!(
+            records
+                .rows()
+                .iter()
+                .any(|r| r.cells() == [topo::Cell::Face(x), topo::Cell::Face(y)]
+                    || r.cells() == [topo::Cell::Face(y), topo::Cell::Face(x)]),
+            "{what}: the seat is one of them"
+        );
+    }
+}

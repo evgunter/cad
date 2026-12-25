@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use geom_core::k_stats::{Bracket, CandidateRead, MarkItem};
 use geom_core::{Band, Point3, Tol, Vec3};
 
-use crate::test_support_fixtures::{CylFrame, brick, cyl_wall_sheet, prism_z};
+use crate::test_support_fixtures::{CylFrame, brick, cyl_wall_sheet, prism_z, set_sheet_sense};
 use crate::{AtRestPolicy as _, Body};
 
 fn band() -> Band {
@@ -62,7 +62,7 @@ fn block(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Body<f64> {
 const UNIT: (f64, f64) = (0.0, 1.0);
 
 /// A wall sheet about +z through `x`, over `±u` about the seam `seam` and
-/// heights `v`.
+/// heights `v`, its back face of the other sense.
 fn wall(body: &mut Body<f64>, x: f64, (r, seam): (f64, f64), u: f64, v: (f64, f64)) {
     let frame = CylFrame {
         origin: Point3::new(x, 0.0, 0.0),
@@ -70,7 +70,15 @@ fn wall(body: &mut Body<f64>, x: f64, (r, seam): (f64, f64), u: f64, v: (f64, f6
         radius: r,
         u_ref: Vec3::unit_x() * seam,
     };
-    cyl_wall_sheet(body, frame, (-u, u), v, Tol::witness());
+    let front = cyl_wall_sheet(body, frame, (-u, u), v, Tol::witness());
+    let outer = body.get_face(front).unwrap().outer;
+    let crate::LoopBoundary::Cycle { first } = body.get_loop(outer).unwrap().boundary else {
+        panic!("a sheet's loop is a cycle")
+    };
+    let across = body.mate(first).unwrap();
+    let back = body.get_half_edge(across).unwrap().parent_loop;
+    let back = body.get_loop(back).unwrap().face;
+    set_sheet_sense(body, back, geom_brep::FaceSense::AGAINST, Tol::witness());
 }
 
 /// A half-disc post, 0.3 in radius and half a unit high, its axis corner
@@ -326,7 +334,7 @@ fn census_record(body: &Body<f64>) -> (Vec<crate::ValidationError>, [usize; 2], 
         region,
         super::CensusStrategy::Realized,
         None,
-        None,
+        super::Asked::Every,
         Some(&mut trace),
     );
     let log = bracket.finish();
