@@ -3732,6 +3732,7 @@ pub fn census_contact_tag(contact: &CensusContact) -> &'static str {
         CensusContact::EdgeEdgeOverlap { .. } => "edge_edge_overlap",
         CensusContact::EdgeFaceOverlap { .. } => "edge_face_overlap",
         CensusContact::FaceFaceTangent { .. } => "face_face_tangent",
+        CensusContact::FaceFaceTangentEnd { .. } => "face_face_tangent_end",
         CensusContact::ConformalPatch { .. } => "conformal_patch",
     }
 }

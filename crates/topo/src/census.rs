@@ -1548,6 +1548,8 @@ struct Declared {
     ve: BTreeSet<(VertexKey, EdgeKey)>,
     /// Recorded edge-edge pairs, both orientations.
     ee: BTreeSet<(EdgeKey, EdgeKey)>,
+    /// Recorded edge-face pairs.
+    ef: BTreeSet<(EdgeKey, FaceKey)>,
     /// The face pairs the body's face–face records name, both
     /// orientations: what the conformal arms ask before reporting a
     /// pair as unrecorded. The record's own confirmation is the confirm
@@ -1584,6 +1586,7 @@ impl Declared {
             vf: BTreeSet::new(),
             ve: BTreeSet::new(),
             ee: BTreeSet::new(),
+            ef: BTreeSet::new(),
             faces: BTreeSet::new(),
             confirmed: BTreeSet::new(),
             area: BTreeSet::new(),
@@ -1614,8 +1617,10 @@ impl Declared {
                 // vertex backed before the carry wrote it on the edge.
                 // Its overlap is certified from its bounds, as an
                 // unrecorded edge resting in a face is, so a straight
-                // edge in a plane backs no event of its own.
+                // edge in a plane backs no event of its own, but where it
+                // ends the touch of two faces ([`Declared::states`]).
                 ContactKind::EdgeFace(e, f) => {
+                    out.ef.insert((e, f));
                     for v in conventional_vertices(geo, e) {
                         out.vf.insert((v, f));
                     }
@@ -1652,7 +1657,7 @@ impl Declared {
                     geo,
                     (fa, fb),
                     (band, region),
-                    Reading::Record,
+                    (Reading::Record, Among::Faces(&self.faces)),
                     &mut read,
                 );
                 read.is_empty()
@@ -1940,6 +1945,31 @@ impl Declared {
     /// coincidence it decided Zero (D10), as an edge-edge record.
     fn ee_recorded(&self, a: EdgeKey, b: EdgeKey) -> bool {
         self.ee.contains(&(a, b))
+    }
+
+    /// **Whether the records state that cells `x` and `y` meet**: one of the
+    /// two themselves, or, of a conventional vertex, of its closed edge
+    /// ([`Declared::at_conventional`]). Cells that are one, or a vertex and a
+    /// cell it bounds, or two vertices on one point, meet with nothing to
+    /// record.
+    ///
+    /// It is what bounds a curve touch at an end where the two cells are the
+    /// ones there (C3): of an edge in a face ([`ef_bound_backed`]), and of two
+    /// faces along a line ([`confirm_touch_ends`]).
+    fn states<T: Real>(&self, body: &Body<T>, geo: &Geo<T>, x: EntityId, y: EntityId) -> bool {
+        use EntityId::{Edge, Face, Vertex};
+        let of = |x, y| match (x, y) {
+            (Vertex(v), Vertex(w)) => {
+                geo.same_point(v, w) || self.vv.contains(&(v, w)) || self.at_conventional(geo, v, y)
+            }
+            (Vertex(v), Edge(e)) => self.ve_recorded(v, e) || self.at_conventional(geo, v, y),
+            (Vertex(v), Face(f)) => self.vf.contains(&(v, f)),
+            (Edge(e), Edge(g)) => self.ee_recorded(e, g),
+            (Edge(e), Face(f)) => self.ef.contains(&(e, f)),
+            _ => false,
+        };
+        let bounds = |x, y| matches!(x, Vertex(_)) && in_closure(body, geo, x, y);
+        x == y || of(x, y) || of(y, x) || bounds(x, y) || bounds(y, x)
     }
 }
 
@@ -4694,9 +4724,10 @@ fn ef_bound_backed<T: geom_brep::ScalarLanes>(
     errors: &mut PairFindings,
 ) -> bool {
     let q = e.p0 + e.dir.get() * cut.s;
+    let states = |x, y| declared.states(body, geo, x, y);
     match cut.at {
         CutAt::Crossing(g) => {
-            return declared.ee_recorded(e.key, g)
+            return states(EntityId::Edge(e.key), EntityId::Edge(g))
                 || geo.line_edge(g).is_some_and(|g| {
                     matches!(
                         ee_cross_backed(body, geo, declared, e, g, q, band, errors),
@@ -4704,7 +4735,7 @@ fn ef_bound_backed<T: geom_brep::ScalarLanes>(
                     )
                 });
         }
-        CutAt::CurvedCrossing(g) => return declared.ee_recorded(e.key, g),
+        CutAt::CurvedCrossing(g) => return states(EntityId::Edge(e.key), EntityId::Edge(g)),
         CutAt::Vertex => {}
     }
     // A confirmed pair answers where it holds the bound ([`Declared::holds`]);
@@ -4724,24 +4755,24 @@ fn ef_bound_backed<T: geom_brep::ScalarLanes>(
     };
     let Some(ve) = cut_vertex(e, cut.s, band, errors) else {
         let backed = any_boundary_vertex_at(boundary, geo, q, band, errors, |w| {
-            declared.ve_recorded(w, e.key)
+            states(EntityId::Vertex(w), EntityId::Edge(e.key))
                 || confined(w, EntityId::Edge(e.key), &[e.f_plus, e.f_minus])
         });
         errors.extend(refused);
         return backed;
     };
-    if declared.vf.contains(&(ve, f))
-        || boundary.contains(&ve)
+    let end = EntityId::Vertex(ve);
+    if states(end, EntityId::Face(f))
         || body
             .proven_face(f)
             .edges()
             .iter()
-            .any(|g| declared.ve_recorded(ve, g.edge))
+            .any(|g| states(end, EntityId::Edge(g.edge)))
     {
         return true;
     }
     let backed = any_boundary_vertex_at(boundary, geo, q, band, errors, |w| {
-        geo.same_point(ve, w) || declared.vv.contains(&(ve, w))
+        states(end, EntityId::Vertex(w))
     }) || confined(ve, EntityId::Face(f), &[f]);
     errors.extend(refused);
     backed
@@ -10983,6 +11014,9 @@ impl Named {
                         EntityId::Face(finding.pair.b),
                         Said::CurvedTouch,
                     ),
+                    CensusContact::FaceFaceTangentEnd { a, b } => {
+                        Self::Two(EntityId::Face(a), EntityId::Face(b), Said::CurvedTouch)
+                    }
                     // `TouchSite::of` maps every other kind.
                     _ => Self::Nothing,
                 },
@@ -11108,6 +11142,7 @@ mod pierce_fuzz;
 mod run_sheets;
 #[cfg(test)]
 mod standing_rows;
+mod touch_ends;
 
 /// The predicates `errors` escalated, for the census's test rows.
 #[cfg(test)]
@@ -12148,7 +12183,8 @@ impl TouchSite {
             CensusContact::EdgeEdgeCross { a, b, .. } => Self::EdgeCross(a, b),
             CensusContact::EdgeFacePierce { .. }
             | CensusContact::ConformalPatch { .. }
-            | CensusContact::FaceFaceTangent { .. } => {
+            | CensusContact::FaceFaceTangent { .. }
+            | CensusContact::FaceFaceTangentEnd { .. } => {
                 return None;
             }
         })
@@ -14800,7 +14836,8 @@ fn confirm_records<T: crate::props::AtRestPolicy>(
                 confirm_edge_face(body, geo, (e, f), (band, reading, beside), &mut found);
             }
             ContactKind::FaceFace(a, b) => {
-                confirm_face_pair(body, geo, (a, b), (band, region), reading, &mut found);
+                let asked = (reading, beside);
+                confirm_face_pair(body, geo, (a, b), (band, region), asked, &mut found);
             }
         }
         errors.extend(found);
@@ -15185,7 +15222,7 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
     geo: &Geo<T>,
     (a, b): (FaceKey, FaceKey),
     (band, region): (Band, Option<T::RegionLane>),
-    reading: Reading,
+    (reading, beside): (Reading, Among<'_>),
     errors: &mut PairFindings,
 ) {
     let stale = ValidationError::StaleContactDeclaration {
@@ -15295,7 +15332,7 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
     let through = crate::boolean::rest_line_in_both_faces(
         body,
         [a, b],
-        (carrier, overlap, reach),
+        (carrier.clone(), overlap, reach),
         band,
         line_unread(a, b),
     );
@@ -15317,7 +15354,15 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
     let one_solid =
         body.solid_of_face(a).is_some() && body.solid_of_face(a) == body.solid_of_face(b);
     match crate::boolean::tangent_table_at_rest(&line, band) {
-        TangentVerdict::Touch(_) => {}
+        // The records that bound a curve touch are asked where the finished
+        // list is read ([`Among`]).
+        TangentVerdict::Touch(_) => {
+            if let Some(declared) = beside.records() {
+                let closed = matches!(carrier, geom::Curve3::Circle(_));
+                let locus = (&carrier, overlap, closed);
+                touch_ends::confirm_touch_ends(body, geo, (a, b), locus, declared, band, errors);
+            }
+        }
         TangentVerdict::Ruled(ruling) => {
             errors.push(match one_solid.then(|| sides_defect(a, b, at, ruling)) {
                 Some(Some(defect)) => defect,
@@ -15732,7 +15777,7 @@ impl<'b, T: crate::props::AtRestPolicy> RecordConfirm<'b, T> {
             &self.geo,
             (a, b),
             (self.band, self.region),
-            Reading::Presence,
+            (Reading::Presence, Among::Faces(&TouchingFaces::new())),
             &mut errors,
         );
         read_of(errors.into_iter().collect())
@@ -17394,7 +17439,8 @@ pub fn census_contact_row(finding: &ValidationError) -> Option<crate::OwnRow> {
             ..
         }
         | CensusContact::EdgeFacePierce { .. }
-        | CensusContact::FaceFaceTangent { .. } => return None,
+        | CensusContact::FaceFaceTangent { .. }
+        | CensusContact::FaceFaceTangentEnd { .. } => return None,
     };
     Some(crate::Coincidence {
         cells,
@@ -17532,6 +17578,7 @@ impl<'b, T: geom_brep::ScalarLanes> ContactPlaces<'b, T> {
             }
             CensusContact::EdgeFacePierce { .. }
             | CensusContact::FaceFaceTangent { .. }
+            | CensusContact::FaceFaceTangentEnd { .. }
             | CensusContact::ConformalPatch { .. } => return None,
         };
         points

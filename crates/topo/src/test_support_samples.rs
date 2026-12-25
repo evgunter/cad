@@ -1531,6 +1531,7 @@ fn census_contacts() -> Vec<CensusContact> {
                 },
             },
         },
+        CensusContact::FaceFaceTangentEnd { a: face, b: face },
         CensusContact::ConformalPatch {
             finding: ContactFinding {
                 pair: ContactPair {

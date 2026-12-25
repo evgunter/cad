@@ -6,18 +6,22 @@
 //! face's boundary meets it and places each run by its middle. The
 //! boolean's glue door and the census read a tangent line of two faces by
 //! it ([`line_through_both_faces`]), and the census a line edge lying in
-//! a curved face ([`line_runs_in_face`]). A face that leaves a point of
+//! a curved face ([`line_runs_in_face`]). What bounds each run of a touch
+//! is read off the same cuts ([`touch_ends`]). A face that leaves a point of
 //! the line unread says why ([`FaceUnread`]), and each caller turns that
 //! into its own refusal.
 
 // census-origin: crates/topo/src/boolean/mod.rs (the tangent line's runs, which
 // the glue door and the census both read)
 
-use geom_core::{Band, Margin, Sign};
+use geom_brep::curve_face::{Located, OnBoundary};
+use geom_brep::curve_pair::{Hit, SpanEnd};
+use geom_core::{Band, Margin, Point3, Sign};
 
 use crate::body::Body;
 use crate::contain::FaceContainment;
-use crate::entity::FaceKey;
+use crate::entity::{EntityId, FaceKey};
+use crate::face_boundary::FaceBoundary;
 use crate::validate::decide;
 
 /// **A station's placement, read** ([`line_runs_through_faces`]):
@@ -164,6 +168,21 @@ pub(crate) fn line_runs_through_faces<T: geom_brep::ScalarLanes, E, const N: usi
     (band, all): (Band, bool),
     unread: impl Fn(usize, FaceUnread, &mut Vec<E>),
 ) -> Result<Vec<LineRun<T>>, Vec<E>> {
+    read_runs(faces, locus, overlap, (band, all), unread).map(|(runs, _)| runs)
+}
+
+/// The runs [`line_runs_through_faces`] answers, beside each face's
+/// boundary against the locus, or why its cuts are unknown.
+type RunsRead<'b, T, const N: usize> = (Vec<LineRun<T>>, [Result<Met<'b, T>, FaceUnread>; N]);
+
+/// [`line_runs_through_faces`]' one body.
+fn read_runs<'b, T: geom_brep::ScalarLanes, E, const N: usize>(
+    faces: [(&'b Body<T>, FaceKey); N],
+    locus: &geom::Curve3<T>,
+    overlap: (T, T),
+    (band, all): (Band, bool),
+    unread: impl Fn(usize, FaceUnread, &mut Vec<E>),
+) -> Result<RunsRead<'b, T, N>, Vec<E>> {
     let place = |i: usize, p, held: &mut Vec<E>| {
         let (body, face) = faces[i];
         let station = crate::held::Held::in_band(p);
@@ -190,7 +209,7 @@ pub(crate) fn line_runs_through_faces<T: geom_brep::ScalarLanes, E, const N: usi
         .into_iter()
         .chain(
             read.iter()
-                .flat_map(|r| r.as_ref().map(|l| l.cuts()).unwrap_or_default()),
+                .flat_map(|r| r.as_ref().map(|met| met.located.cuts()).unwrap_or_default()),
         )
         .filter(|t| !t.is_poison())
         .map(|t| t.max(overlap.0).min(overlap.1))
@@ -209,7 +228,7 @@ pub(crate) fn line_runs_through_faces<T: geom_brep::ScalarLanes, E, const N: usi
         read[i]
             .as_ref()
             .ok()
-            .and_then(|l| l.undecided_over(&swept, (run[0], run[1]), band))
+            .and_then(|met| met.located.undecided_over(&swept, (run[0], run[1]), band))
             .map(|u| u.why)
     };
     // A face's out at a station settles the run only where its cuts are
@@ -227,11 +246,7 @@ pub(crate) fn line_runs_through_faces<T: geom_brep::ScalarLanes, E, const N: usi
     for run in cuts.windows(2) {
         // A run inside the zero band is one cut met twice.
         if matches!(
-            decide(
-                crate::boolean::BooleanSiteRead::TangentLineRun,
-                Margin::of(run[1] - run[0]),
-                band
-            ),
+            cuts_apart(&swept, (run[0], run[1]), band),
             Ok(Sign::Zero | Sign::Negative)
         ) {
             continue;
@@ -284,7 +299,7 @@ pub(crate) fn line_runs_through_faces<T: geom_brep::ScalarLanes, E, const N: usi
     }
     let interior = runs.iter().any(|r| r.interior);
     if interior && !all {
-        return Ok(runs);
+        return Ok((runs, read));
     }
     if open_unknown || !open.is_empty() || unknown {
         let mut why = Vec::new();
@@ -300,7 +315,167 @@ pub(crate) fn line_runs_through_faces<T: geom_brep::ScalarLanes, E, const N: usi
     }
     match held {
         Some(why) if all || !interior => Err(why),
-        _ => Ok(runs),
+        _ => Ok((runs, read)),
+    }
+}
+
+/// How far apart two cuts of the locus `swept` lie, metred at its greatest
+/// speed: the length between them is no more than what is read, so cuts read
+/// `Zero` are one. A line and a circle run at one speed, so there it is the
+/// length itself, and cuts read `Positive` are two.
+fn cuts_apart<T: geom::StoresFoot>(
+    swept: &geom_brep::curve_pair::Span<'_, T>,
+    (from, to): (T, T),
+    band: Band,
+) -> Result<Sign, geom_core::Indeterminate> {
+    decide(
+        crate::boolean::BooleanSiteRead::TangentLineRun,
+        Margin::metered_sup(to - from, swept.speed_sup()),
+        band,
+    )
+    .map_err(geom_core::decision::Escalation::erased)
+}
+
+/// **One end of a run of a touch** ([`touch_ends`]).
+#[derive(Clone, Debug)]
+pub(crate) struct RunEnd<T: geom_core::Real> {
+    /// Where the run ends.
+    pub(crate) point: Point3<T>,
+    /// The cells of each face there: of its boundary, or the face itself
+    /// where no boundary of it is read there. A seam of the face, both of
+    /// whose sides are the face, stands beside the face.
+    pub(crate) cells: [Vec<EntityId>; 2],
+}
+
+/// **The ends of the touch of two faces along `locus`** (C3): each bound of
+/// each run of it inside both faces ([`line_runs_through_faces`], every run
+/// read), with the cells of each face's boundary that meet the locus there.
+/// A bound where only a face's own seam crosses is no end, nor is where a
+/// closed locus starts (`closed`), so a touch round a whole circle has none.
+///
+/// A meeting is at a bound where the length of the locus between the two is
+/// within the zero band ([`cuts_apart`]).
+///
+/// # Errors
+///
+/// As [`line_runs_through_faces`] with every run asked for. Also where a
+/// member of a face's boundary is unread over a run, which may end there, or
+/// its place beside a bound is in band.
+pub(crate) fn touch_ends<T: geom_brep::ScalarLanes, E>(
+    faces: [(&Body<T>, FaceKey); 2],
+    (locus, overlap, closed): (&geom::Curve3<T>, (T, T), bool),
+    band: Band,
+    unread: impl Fn(usize, FaceUnread, &mut Vec<E>),
+) -> Result<Vec<RunEnd<T>>, Vec<E>> {
+    let (runs, read) = read_runs(faces, locus, overlap, (band, true), &unread)?;
+    let swept = geom_brep::curve_pair::Span::new(locus, overlap);
+    let refused = |i, why| {
+        let mut held = Vec::new();
+        unread(i, why, &mut held);
+        Err(held)
+    };
+    let mut met = Vec::with_capacity(2);
+    for (i, read) in read.into_iter().enumerate() {
+        match read {
+            Ok(read) => met.push(read),
+            Err(why) => return refused(i, why),
+        }
+    }
+    let is_at = |t, at| match cuts_apart(&swept, (t, at), band) {
+        Ok(sign) => Ok(sign == Sign::Zero),
+        Err(diag) => Err(FaceUnread::Boundary(
+            geom_brep::curve_face::BoundaryRefusal::Escalated(diag),
+        )),
+    };
+    let mut ends = Vec::new();
+    for run in runs.iter().filter(|run| run.interior) {
+        for (i, met) in met.iter().enumerate() {
+            if let Some(u) = met.located.undecided_over(&swept, run.span, band) {
+                return refused(i, FaceUnread::Boundary(u.why));
+            }
+        }
+        for t in [run.span.0, run.span.1] {
+            let mut cells = [Vec::new(), Vec::new()];
+            let mut seams = [Vec::new(), Vec::new()];
+            for (i, met) in met.iter().enumerate() {
+                for (at, cell) in met.cells(overlap, closed) {
+                    match is_at(t, at) {
+                        Ok(true) => {}
+                        Ok(false) => continue,
+                        Err(why) => return refused(i, why),
+                    }
+                    let (body, face) = faces[i];
+                    let list = if is_seam_of(body, cell, face) {
+                        &mut seams[i]
+                    } else {
+                        &mut cells[i]
+                    };
+                    if !list.contains(&cell) {
+                        list.push(cell);
+                    }
+                }
+            }
+            if cells.iter().all(Vec::is_empty) {
+                let turns = [overlap.0, overlap.1]
+                    .into_iter()
+                    .any(|start| closed && matches!(is_at(t, start), Ok(true)));
+                if turns || seams.iter().any(|seams| !seams.is_empty()) {
+                    continue;
+                }
+            }
+            for (i, cells) in cells.iter_mut().enumerate() {
+                if cells.is_empty() {
+                    cells.push(EntityId::Face(faces[i].1));
+                    cells.append(&mut seams[i]);
+                }
+            }
+            ends.push(RunEnd {
+                point: locus.eval(t),
+                cells,
+            });
+        }
+    }
+    Ok(ends)
+}
+
+/// Whether `cell` is an edge both of whose sides are `face`.
+fn is_seam_of<T: geom_core::Real>(body: &Body<T>, cell: EntityId, face: FaceKey) -> bool {
+    let EntityId::Edge(edge) = cell else {
+        return false;
+    };
+    crate::readback::edge_sides(body, edge).is_ok_and(|sides| sides.faces() == (face, face))
+}
+
+/// A face's boundary read against a locus ([`boundary_cuts`]).
+struct Met<'b, T: geom_core::Real> {
+    boundary: FaceBoundary<'b, T>,
+    located: Located<T>,
+}
+
+impl<T: geom_core::Decide> Met<'_, T> {
+    /// Each meeting's place along the locus, read over `span`, and the
+    /// boundary's cell there. Of a `closed` locus, one at its start is at
+    /// both ends of `span`.
+    fn cells(&self, span: (T, T), closed: bool) -> impl Iterator<Item = (T, EntityId)> + '_ {
+        self.located.meetings().iter().flat_map(move |m| {
+            let at = match m.on_span {
+                Hit::On { t, .. } => [Some(t), None],
+                Hit::End(_) if closed => [Some(span.0), Some(span.1)],
+                Hit::End(SpanEnd::Start) => [Some(span.0), None],
+                Hit::End(SpanEnd::Stop) => [Some(span.1), None],
+            };
+            let edges = &self.boundary.edges;
+            let cell = match m.on_boundary {
+                OnBoundary::Vertex(i) => EntityId::Vertex(edges[i].start.0),
+                OnBoundary::Lone(i) => EntityId::Vertex(self.boundary.lone[i].0),
+                OnBoundary::Edge(i, Hit::On { .. }) => EntityId::Edge(edges[i].key),
+                OnBoundary::Edge(i, Hit::End(end)) => EntityId::Vertex(match end {
+                    SpanEnd::Start => edges[i].ends[0],
+                    SpanEnd::Stop => edges[i].ends[1],
+                }),
+            };
+            at.into_iter().flatten().map(move |at| (at, cell))
+        })
     }
 }
 
@@ -335,13 +510,13 @@ pub(crate) struct LineRun<T> {
 ///
 /// As [`crate::face_boundary::face_boundary`]'s, where a record past
 /// `face` does not resolve.
-fn boundary_cuts<T: geom::StoresFoot>(
-    body: &Body<T>,
+fn boundary_cuts<'b, T: geom::StoresFoot>(
+    body: &'b Body<T>,
     face: FaceKey,
     locus: &geom::Curve3<T>,
     span: (T, T),
     band: Band,
-) -> Result<geom_brep::curve_face::Located<T>, FaceUnread> {
+) -> Result<Met<'b, T>, FaceUnread> {
     use geom_brep::curve_face::BoundaryRefusal;
     let boundary = crate::face_boundary::face_boundary(body, face)
         .map_err(|e| {
@@ -356,7 +531,7 @@ fn boundary_cuts<T: geom::StoresFoot>(
     let located = boundary.located(&swept, band);
     match located.fault() {
         Some(fault) => Err(FaceUnread::Boundary(fault)),
-        None => Ok(located),
+        None => Ok(Met { boundary, located }),
     }
 }
 

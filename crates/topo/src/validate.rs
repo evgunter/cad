@@ -3214,6 +3214,16 @@ pub enum CensusContact {
         /// the verdict the jet schedule read along the line.
         finding: crate::contact::ContactFinding,
     },
+    /// The end of the touch of two faces along a line or a circle, where a
+    /// boundary of one of them crosses it. Backed by a record of the two
+    /// faces' cells there: a vertex or an edge of the one against a vertex or
+    /// an edge of the other, or its inside (CONTACT-DESIGN C3).
+    FaceFaceTangentEnd {
+        /// One face, whose record with the other names the touch.
+        a: FaceKey,
+        /// The other.
+        b: FaceKey,
+    },
     /// Two curved faces on ONE carrier with opposed senses whose trim
     /// regions definitely overlap in the shared chart (M9-2's
     /// conformal face-pair arm) — carried as the kernel contact
@@ -3244,6 +3254,9 @@ impl fmt::Display for CensusContact {
             Self::EdgeEdgeOverlap { .. } => f.write_str("two edges overlapping along a length"),
             Self::EdgeFaceOverlap { .. } => f.write_str("an edge lying in a face along a length"),
             Self::FaceFaceTangent { .. } => f.write_str("two faces touching along a line"),
+            Self::FaceFaceTangentEnd { .. } => {
+                f.write_str("an end of the line two faces touch along")
+            }
             Self::ConformalPatch { finding } => write!(
                 f,
                 "two faces lying against each other (a {} contact)",
