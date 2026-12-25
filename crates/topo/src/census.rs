@@ -14863,8 +14863,9 @@ pub(crate) fn answered_in_band(
 /// Arm 1 clears a pair ONLY on a definitely-positive separation margin
 /// (`CensusRead::BackstopGap` — metre coordinate differences — then the
 /// turned directions of [`faces_apart`], then a gap in depth about
-/// an axis, a centre or a circle, `DepthGapRead::Gap`, for the
-/// nested walls no direction separates: [`depth_gap`], then two planar
+/// an axis, a centre or a circle or off a cone's line,
+/// `DepthGapRead::Gap`, for the nested walls no direction separates:
+/// [`depth_gap`], then two planar
 /// faces apart where each meets the other's plane, edge gaps and
 /// placements read in that plane: [`in_plane`]), and refuses anything
 /// weaker. They are attempts at one question, whether something parts the
