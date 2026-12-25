@@ -927,12 +927,19 @@ pub(crate) fn build_one_solid(
     tol: Tol,
     file: FileCoincidence,
 ) -> Result<Built, StepImportError> {
-    let (mut body, mut joins, mut held) = build_one_shell(&record.outer, tol, file)?;
+    // A shell's miss offers an ε_in for the shells after it too.
+    let one = |shell: &SolidSpec, later: &[SolidSpec]| {
+        build_one_shell(shell, tol, file).map_err(|refused| {
+            let later = later.iter().map(|shell| (shell, file.eps_in()));
+            crate::build::widened(refused, later, tol)
+        })
+    };
+    let (mut body, mut joins, mut held) = one(&record.outer, &record.voids)?;
     let Some((keeper, _)) = body.solids().next() else {
         unreachable!("an assembled shell stands under the solid its mvfs minted")
     };
-    for void in &record.voids {
-        let (cavity, void_joins, void_held) = build_one_shell(void, tol, file)?;
+    for (at, void) in record.voids.iter().enumerate() {
+        let (cavity, void_joins, void_held) = one(void, &record.voids[at + 1..])?;
         joins.extend(void_joins);
         held.extend(void_held);
         let donor = topo::graft_disjoint(&mut body, &cavity).unwrap_or_else(|e| {

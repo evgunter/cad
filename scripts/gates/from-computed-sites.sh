@@ -271,9 +271,14 @@ FROM_COMPUTED_DOOR_RE='^crates/geom-core/src/solved([.]rs$|/)'
 # The place steps, `path:fn`: the only callers of `from_place` but a
 # scalar's own impl, each crate-private.
 FROM_PLACE_STEPS=(
+  crates/geom-brep/src/curve_face/line_patch.rs:cut_width
   crates/geom-brep/src/curve_pair/plane.rs:stood
   crates/geom-brep/src/extent.rs:anchor_step
+  crates/geom-brep/src/pair_section/ruling.rs:half_width
+  crates/geom-brep/src/pcurve_cache/spline_incidence.rs:read_about
   crates/geom-brep/src/pcurve_cache/spline_incidence.rs:split_at
+  crates/topo/src/cover.rs:whole
+  crates/topo/src/spline_region.rs:grid_place
   crates/topo/src/spline_trim.rs:split
 )
 # The steps that enter a number found by iteration, read at and never
@@ -289,14 +294,13 @@ FROM_COMPUTED_FOUND_STEPS=(
 
 # The net entry's callers, `path:fn`, and its certificates, `path:Type`.
 NET_ENTRY_CALLERS=(
-  crates/geom-brep/src/edge_nurbs.rs:residual_nurbs_limbs
+  crates/geom-brep/src/edge_nurbs.rs:limbs_on
   crates/geom-brep/src/edge_nurbs.rs:plane_nurbs_incidence
-  crates/geom-brep/src/edge_nurbs.rs:nurbs_pair_limbs
+  crates/geom-brep/src/edge_nurbs.rs:pair_limbs
   crates/geom-brep/src/pcurve_cache.rs:admit_fit
 )
 NET_CERTIFICATES=(
   crates/geom-brep/src/edge_nurbs.rs:PlaneNurbsIncidence
-  crates/geom-brep/src/edge_nurbs.rs:PlaneNurbsLimbs
   crates/geom-brep/src/ssi/certify.rs:SsiCertificate
   crates/geom-brep/src/pcurve_cache.rs:RowAdmitted
   crates/geom-core/src/test_support.rs:TestCertificate
@@ -316,10 +320,12 @@ fi
 # entry's home: one `CALL<TAB>file:fn` per call of `admit_net`, one
 # `SEAL<TAB>file:Type` per `impl …net_certificate_roster::Listed for
 # Type`, and one `NAME<TAB>file:line: text` per other mention of either
-# word.
+# word. The words are what the gate finds the files to read by, too.
+NET_ENTRY_WORDS='admit_net|net_certificate_roster'
 NET_ENTRY_HOME_RE='^crates/geom-core/src/solved([.]rs$|/)'
 net_entry_sites() {
-  gate_record_awk -v HOME_RE="$NET_ENTRY_HOME_RE" '
+  gate_record_awk -v HOME_RE="$NET_ENTRY_HOME_RE" -v WORDS="$NET_ENTRY_WORDS" '
+    BEGIN { WRE = "(^|[^A-Za-z0-9_])(" WORDS ")([^A-Za-z0-9_]|$)" }
     {
       if (!gate_record_split($0)) next
       t = GR_TEXT
@@ -331,7 +337,7 @@ net_entry_sites() {
       # Each mention of either word, read one at a time: a call or an
       # impl is placed; anything else is a NAME.
       rest = t
-      while (match(rest, /(^|[^A-Za-z0-9_])(admit_net|net_certificate_roster)([^A-Za-z0-9_]|$)/)) {
+      while (match(rest, WRE)) {
         word = substr(rest, RSTART, RLENGTH)
         after = substr(rest, RSTART + RLENGTH - 1)
         if (word ~ /[^A-Za-z0-9_]$/) { } else { after = "" }
@@ -426,31 +432,36 @@ gate() {
   if [ -d demos ]; then
     while IFS= read -r f; do files+=("$f"); done < <(find demos/*/src -type f -name '*.rs' 2>/dev/null | sort)
   fi
-  local view lines
-  if ! view=$(gate_rust_code --skip-cfg-test --statements "${files[@]}") ||
-    ! lines=$(gate_rust_code --skip-cfg-test "${files[@]}"); then
+  # The views go through files, and hold only the files that spell a word
+  # the walks below read. (`fn_decls` reads declarations of the listed
+  # place steps, each of which spells `from_place` or reds.)
+  local -a spelled=()
+  mapfile -t spelled < <(gate_files_spelling "from_computed|from_place|$NET_ENTRY_WORDS" "${files[@]}")
+  local view=$GATE_VIEW_FILE.view lines=$GATE_VIEW_FILE.lines
+  if ! (gate_rust_code --skip-cfg-test --statements ${spelled[@]+"${spelled[@]}"}) > "$view" ||
+    ! (gate_rust_code --skip-cfg-test ${spelled[@]+"${spelled[@]}"}) > "$lines"; then
     gate_error "$(gate_name): the shared Rust reader could not build the statement view, so what it did not match is unknown — that is not a pass"
     exit 1
   fi
   local sites status=0
-  sites=$(printf '%s\n' "$view" | from_computed_sites) || status=$?
+  sites=$(from_computed_sites < "$view") || status=$?
   [ "$status" -eq 0 ] || gate_reader_died_refusal "the site walk over the statement view" "$status" \
     "What it did not read is unknown."
   local marked
   status=0
   marked=$(python3 "$FROM_COMPUTED_MARKERS" from_computed \
     <(printf '%s\n' "$sites") \
-    <(printf '%s\n' "$lines") \
+    "$lines" \
     <(printf '%s\n' "${files[@]}")) || status=$?
   [ "$status" -eq 0 ] || gate_reader_died_refusal "the marker walk (site_markers.py)" "$status" "What it did not read is unknown."
   if [ "${FROM_COMPUTED_DUMP:-}" = 1 ]; then printf '%s\n' "$marked"; exit 0; fi
   local places
   status=0
-  places=$({ printf '%s\n' "$view" | from_computed_sites from_place; printf '%s\n' "$view" | fn_decls; } | from_place_verdicts) || status=$?
+  places=$({ from_computed_sites from_place < "$view"; fn_decls < "$view"; } | from_place_verdicts) || status=$?
   [ "$status" -eq 0 ] || gate_reader_died_refusal "the place step census" "$status" "What it did not read is unknown."
   local net
   status=0
-  net=$(printf '%s\n' "$view" | net_entry_sites) || status=$?
+  net=$(net_entry_sites < "$view") || status=$?
   [ "$status" -eq 0 ] || gate_reader_died_refusal "the net entry's census" "$status" "What it did not read is unknown."
   local verdicts
   status=0
@@ -599,6 +610,11 @@ plant_stale() { sed -i 's/T::from_computed($/foot_t(/' "$1/$fixture_file"; }
 plant_stale_in_test() { sed -i 's/^    fn t() {/    \/\/ from_computed: owed(owed-row) — a test site needs none\n&/' "$1/$fixture_file"; }
 plant_bad_class() { plant_relabel "$1" fine; }
 plant_unlisted_entry_caller() { printf 'pub fn vacuous<T: Certifies>(c: &N) -> T {\n    geom_core::solved::admit_net(c, enter, |_| Ok(Limbs)).map(|a| a.into_parts().0)\n}\n' >> "$1/$net_file"; }
+# Each word of the three walks, alone in its file.
+plant_alone() {
+  mkdir -p "$2/crates/topo/src"
+  printf 'pub fn alone<T: Certifies>(c: &N) -> T {\n    %s\n}\n' "$1" > "$2/crates/topo/src/lib.rs"
+}
 plant_unlisted_entry_turbofish() { printf 'pub fn vacuous<T: Certifies>(c: &N) -> T {\n    admit_net::<T, _, _, _, _>(c, enter, check)\n}\n' >> "$1/$net_file"; }
 plant_unlisted_certificate() { printf 'pub struct Nothing;\nimpl geom_core::solved::net_certificate_roster::Listed for Nothing {}\n' >> "$1/$net_file"; }
 plant_entry_caller_gone() { sed -i 's/admit_net(c, enter/admit(c, enter/' "$1/$net_file"; }
@@ -634,6 +650,10 @@ gate_selftest() {
   export FROM_COMPUTED_NET_FIXTURE=1
   gate_selftest_clean
   gate_selftest_without_tool awk "could not build the statement view"
+  gate_selftest_case "FROM-COMPUTED UNMARKED: crates/topo/src/lib.rs:2: " plant_alone 'T::from_computed(c.root)'
+  gate_selftest_case "FROM-COMPUTED PLACE: crates/topo/src/lib.rs:2: " plant_alone 'T::from_place(c.root)'
+  gate_selftest_case "FROM-COMPUTED ENTRY: CALL crates/topo/src/lib.rs:alone " plant_alone 'admit_net(c, enter, check)'
+  gate_selftest_case "FROM-COMPUTED ENTRY: NAME crates/topo/src/lib.rs:2: " plant_alone 'use geom_core::solved::net_certificate_roster as seal;'
   from_computed_case ENTRY plant_unlisted_entry_caller
   from_computed_case ENTRY plant_unlisted_entry_turbofish
   from_computed_case ENTRY plant_unlisted_certificate
@@ -683,7 +703,7 @@ gate_selftest() {
   gate_selftest_passes "a parked work item still owns its site" plant_parked_row
   gate_selftest_passes "a comment, a doc comment, a marker quoted in prose, a string literal, a longer name and a definition in a marked file" \
     plant_near_misses
-  printf '%s selftest OK: passes a clean fixture (a door, a place step, a scalar impl of each method, a wrapped owed call under a prose comment, a point-free owed use, two sites of one statement each with its own marker, a cfg(test) site) and a parked owner; fires UNMARKED on a computed call, a qualified call, a literal, a value read on a value view and entered again, one more site in a marked fn, a demo site, a site in another crate, a site whose marker heads the statement before and one whose marker trails it; WHERE on a new site marked door or scalar; PLACE on a public place step (bare, const and unsafe), a from_place call or a point-free use outside the listed step, a second fn in the step file and a second impl method of the listed name, a static and an exported macro after the step, a free fn and a trait default named from_place, a step returning a closure, and a listed step that calls it nowhere; WHERE on a found marker outside its list, a public found step and a listed found step that marks nothing; STALE on a marker whose site went away and one over test code; CLASS on an unknown class, the retired place-step class, an empty reason, a marker with no dash, and a missing, closed or statusless work item; passes every near miss; ENTRY on a net entry caller or a certificate off the roster (a turbofish call included), on a rostered caller or certificate that is gone, and on any other mention of either name (an aliased door, an aliased roster module, an imported Listed, a function pointer, a re-export); and stays RED when awk cannot run\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean fixture (a door, a place step, a scalar impl of each method, a wrapped owed call under a prose comment, a point-free owed use, two sites of one statement each with its own marker, a cfg(test) site) and a parked owner; fires UNMARKED on a computed call, a qualified call, a literal, a value read on a value view and entered again, one more site in a marked fn, a demo site, a site in another crate, a site whose marker heads the statement before and one whose marker trails it; WHERE on a new site marked door or scalar; PLACE on a public place step (bare, const and unsafe), a from_place call or a point-free use outside the listed step, a second fn in the step file and a second impl method of the listed name, a static and an exported macro after the step, a free fn and a trait default named from_place, a step returning a closure, and a listed step that calls it nowhere; WHERE on a found marker outside its list, a public found step and a listed found step that marks nothing; STALE on a marker whose site went away and one over test code; CLASS on an unknown class, the retired place-step class, an empty reason, a marker with no dash, and a missing, closed or statusless work item; passes every near miss; each of the four words alone in its file; ENTRY on a net entry caller or a certificate off the roster (a turbofish call included), on a rostered caller or certificate that is gone, and on any other mention of either name (an aliased door, an aliased roster module, an imported Listed, a function pointer, a re-export); and stays RED when awk cannot run\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

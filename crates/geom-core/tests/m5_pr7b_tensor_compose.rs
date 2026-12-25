@@ -18,9 +18,9 @@
 //! 3. Refusal-on-zero-denominator: a weight extension that changes sign
 //!    inside the reachable window refuses the bound (NaN), never
 //!    panics, never understates.
-//! 4. Degree budget: the largest SSI-realistic composition (bicubic ×
-//!    bicubic against cubic curves, composite degree 21 of the 54
-//!    budget) completes finite; a beyond-budget pair is refused loudly.
+//! 4. Degree: the largest SSI-realistic composition (bicubic × bicubic
+//!    against cubic curves, composite degree 21) completes finite, and so
+//!    does one whose composite passes the last binomials an `f64` holds.
 //! 5. Ring-lane bit-replay: the whole pipeline is deterministic to the
 //!    bit (D9).
 //! 6. Typed refusals at the entry points (closed `ComposeError`).
@@ -485,7 +485,7 @@ fn a_sign_changing_weight_extension_refuses_the_bound() {
 }
 
 // ---------------------------------------------------------------------
-// Row 4: the degree budget — in it, and beyond it
+// Row 4: the degree
 // ---------------------------------------------------------------------
 
 /// A degree (du, dv) single-patch surface with `S(u,v) ≈ paraboloid`.
@@ -513,10 +513,10 @@ fn elevated_patch(du: usize, dv: usize) -> (KnotVector, KnotVector, Vec<f64>, Ve
 }
 
 #[test]
-fn a_bicubic_bicubic_composition_completes_within_the_budget() {
+fn a_bicubic_bicubic_composition_completes() {
     // The largest SSI-realistic shape: bicubic × bicubic wall, cubic
-    // pcurve and carrier — composite degree 3·(3+3)+3 = 21 of the 54
-    // budget. It must complete with a finite, sound bound.
+    // pcurve and carrier — composite degree 3·(3+3)+3 = 21.
+    // It must complete with a finite, sound bound.
     //
     //
     // **The tightest ceiling in this file, and it is tight because the
@@ -537,7 +537,7 @@ fn a_bicubic_bicubic_composition_completes_within_the_budget() {
     let w = elevated_patch(3, 3);
     let (p, c) = (pcurve_data(), carrier_data());
     let (sup, max) = falsify(&w, &p, &c, &[], 100_000);
-    assert!(sup.is_finite(), "in-budget composition refused: {sup:e}");
+    assert!(sup.is_finite(), "the composition refused: {sup:e}");
     Sup::new("bicubic x bicubic at degree 21", sup, max)
         .truth_at_least(
             1e-1,
@@ -549,20 +549,33 @@ fn a_bicubic_bicubic_composition_completes_within_the_budget() {
             1.3,
             0.0,
             Anchor::ObjectBox(control_net_box_diagonal(&[&w.3, &c.2])),
-            "the in-budget composition lost the cancellation — the degraded \
+            "the composition lost the cancellation — the degraded \
              reading here is 1.809x, the narrowest separation in this file",
         );
 }
 
+/// **Past the binomials an `f64` holds the composition still certifies.**
+/// Bidegree (9, 9) against cubic curves composes to degree
+/// 3·(9+9)+3 = 57 and (13, 9) to 69, whose weights enter as enclosures:
+/// the bound is finite and dominates the residual sampled off the
+/// surface and the curves, and stays near it.
 #[test]
-fn a_beyond_budget_composition_refuses_rather_than_rounds() {
-    // Degrees (9, 9) against cubic curves: composite numerator degree
-    // 3·(9+9)+3 = 57 > 56 — the binomial row is all-NaN, the composite
-    // is refused and the bound is NaN. Loud, never a silently rounded weight.
-    let w = elevated_patch(9, 9);
-    let (p, c) = (pcurve_data(), carrier_data());
-    let sup = sup_of(&w, &p, &c, &[]);
-    assert!(sup.is_nan(), "expected the budget refusal, got {sup:e}");
+fn a_composition_past_the_exact_binomials_certifies() {
+    for (du, dv) in [(9, 9), (13, 9)] {
+        let w = elevated_patch(du, dv);
+        let (p, c) = (pcurve_data(), carrier_data());
+        let (sup, max) = falsify(&w, &p, &c, &[], 2_000);
+        assert!(sup.is_finite(), "({du}, {dv}) refused: {sup:e}");
+        Sup::new("a composite past degree 56", sup, max)
+            .truth_at_least(1e-1, "the paraboloid patch and the carrier are apart")
+            .dominates()
+            .within(
+                1.3,
+                0.0,
+                Anchor::ObjectBox(control_net_box_diagonal(&[&w.3, &c.2])),
+                "the composition lost the cancellation",
+            );
+    }
 }
 
 // ---------------------------------------------------------------------
