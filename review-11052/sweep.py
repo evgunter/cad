@@ -4,6 +4,9 @@ from oracle import *
 seed, N, exe = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3]
 kind = sys.argv[4] if len(sys.argv) > 4 else 'mix'
 R = random.Random(seed)
+import os
+PLO, PHI = map(int, os.environ.get('PS', '1,9').split(','))
+WMAX = float(os.environ.get('WSP', '3'))
 def knots(p, ns, dom=(0.0, 1.0)):
     xs = []
     while len(set(xs)) < ns - 1:
@@ -16,7 +19,7 @@ def knots(p, ns, dom=(0.0, 1.0)):
     ks = sorted(m(x) for x in ks)
     return [lo] * (p + 1) + ks + [hi] * (p + 1)
 def case(id):
-    p, q = R.randint(1, 9), R.randint(1, 4)
+    p, q = R.randint(PLO, PHI), R.randint(1, 4)
     dom = R.choice([(0.0, 1.0)] * 3 + [(-3.0, 5.5), (1000.0, 1001.0), (0.0, 1e-6), (0.0, 1e5)])
     domv = R.choice([(0.0, 1.0)] * 3 + [(-2.0, 1.0), (100.0, 107.0)])
     ku, kv = knots(p, R.randint(1, 6), dom), knots(q, R.randint(1, 3), domv)
@@ -25,9 +28,9 @@ def case(id):
     c = [far * R.uniform(-1, 1) for _ in range(3)]
     wild = R.choice([0.0, 0.1, 1.0])
     pts = [[tuple(c[k] + size * t for k, t in enumerate((i / max(nu - 1, 1) + wild * R.gauss(0, .3), j / max(nv - 1, 1) + wild * R.gauss(0, .3), .4 + .3 * math.sin(4 * i / nu + 2 * j / nv) + wild * R.gauss(0, .3)))) for j in range(nv)] for i in range(nu)]
-    sp = R.choice([0.0, 0.3, 1.0, 1.0, 3.0])
+    sp = R.choice([0.0, 0.3, 1.0, 1.0, WMAX])
     wu = [10 ** R.uniform(-sp, sp) for _ in range(nu)]
-    if sp == 3.0 and R.random() < .5: wu = [R.choice([1e-3, 1e3]) for _ in range(nu)]
+    if sp == WMAX and R.random() < .5: wu = [R.choice([10**-WMAX, 10**WMAX]) for _ in range(nu)]
     bu, bv = sorted(set(ku)), sorted(set(kv))
     def at(b, dom):
         r = R.random()

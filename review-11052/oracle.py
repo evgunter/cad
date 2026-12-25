@@ -97,19 +97,22 @@ class Wall:
             # panels: scale to [0,1]
             L = hi - lo; m = lo + L * X
             g, ww = G(m), w(m)
-            gc, wc = [acb(arb(c)) for c in g.coeffs()], [acb(arb(c)) for c in ww.coeffs()]
-            def ev(c, x):
-                r = acb(0)
-                for t in reversed(c): r = r * x + t
-                return r
-            f = lambda x, _: ev(gc, x) / ev(wc, x)**3
-            def part(x0, x1, depth):
-                r = acb.integral(f, x0, x1, rel_tol=arb(2)**-100, abs_tol=arb(2)**-400, eval_limit=200000)
-                if r.is_finite(): return r.real
-                assert depth < 60, "no value"
+            g, ww = arb_poly(g), arb_poly(ww)
+            def rule(x0, x1):
+                m, h, r = arb((x0 + x1) / 2), arb((x1 - x0) / 2), arb(0)
+                for x, k in GL: r += k * (lambda y: g(y) / ww(y)**3)(m + h * x)
+                return (r * h).mid()
+            def part(x0, x1, whole, depth):
                 m = (x0 + x1) / 2
-                return part(x0, m, depth + 1) + part(m, x1, depth + 1)
-            tot += part(fmpq(0), fmpq(1), 0) * arb(L)
+                a, b = rule(x0, m), rule(m, x1)
+                scale[0] = max(scale[0], abs(float(whole)))
+                # 40 nodes: halving gains some 2^-80, so the halves' sum is good
+                # to far below what the two readings differ by.
+                if abs(float(a + b - whole)) <= 1e-24 * scale[0]: return a + b
+                assert depth < 60, "no value"
+                return part(x0, m, a, depth + 1) + part(m, x1, b, depth + 1)
+            scale = [0.0]
+            tot += arb(part(fmpq(0), fmpq(1), rule(fmpq(0), fmpq(1)), 0), 1e-22 * scale[0]) * arb(L)
         return tot
     def flux(s, loops):
         """-oint G du over level and vertical chords"""
@@ -132,3 +135,4 @@ def line(id, w, ku, kv, pts, wu, loops, width=0.0, first=0, last=0, budget=0, wv
         for c in l: f += list(c)
     return " ".join(o + [bits(x) for x in f])
 ctx.prec = 260
+GL = [arb.legendre_p_root(40, k, weight=True) for k in range(40)]

@@ -1,0 +1,231 @@
+diff --git a/crates/geom-brep/src/props/bernstein.rs b/crates/geom-brep/src/props/bernstein.rs
+index ea48ac58f..ef83652ad 100644
+--- a/crates/geom-brep/src/props/bernstein.rs
++++ b/crates/geom-brep/src/props/bernstein.rs
+@@ -14,6 +14,11 @@ use geom_core::spline::pieces::{binomial_at, binomials};
+ 
+ use super::bracket::{mid, pt};
+ 
++/// REVIEW: the planted fault `k`.
++pub(crate) fn rv(k: &str) -> bool {
++    std::env::var("RV_FAULT").is_ok_and(|v| v == k)
++}
++
+ /// A polynomial's Taylor coefficients of order `0..K` as functions of where
+ /// they are taken: each its Bernstein row on `[0, 1]`.
+ #[derive(Clone, Debug)]
+@@ -43,7 +48,7 @@ impl Place {
+         Self {
+             up: powers(at, p),
+             down: powers(Interval::one() - at, p),
+-            reach: s - at,
++            reach: if rv("reach_one_side") { s.meet_sound(Interval::from_bounds(mid(s), f64::INFINITY)) - at } else { s - at },
+         }
+     }
+ }
+@@ -69,15 +74,15 @@ impl<const K: usize> TaylorRows<K> {
+             if k > 0 {
+                 difference = difference.windows(2).map(|w| w[1] - w[0]).collect();
+             }
+-            let scale: Interval = binomial_at(p, k);
++            let scale: Interval = if rv("no_binomial_diff") { pt(1.0) } else { binomial_at(p, k) };
+             let coefficients = difference.iter().map(|&x| x * scale);
+             hulls[k] = coefficients
+                 .clone()
+-                .reduce(Interval::hull)
++                .reduce(|a, b| if rv("hull_first") { a } else { Interval::hull(a, b) })
+                 .unwrap_or_else(Interval::zero);
+             coefficients
+                 .zip(binomials::<Interval>(p - k))
+-                .map(|(c, n)| c * n)
++                .map(|(c, n)| if rv("no_binomial_basis") { c } else { c * n })
+                 .collect()
+         });
+         Self { terms, hulls }
+@@ -103,7 +108,7 @@ impl<const K: usize> TaylorRows<K> {
+                     sum + c * at.up[i] * at.down[row.len() - 1 - i]
+                 });
+             #[allow(clippy::cast_precision_loss)]
+-            let slope = out[k + 1] * pt((k + 1) as f64);
++            let slope = out[k + 1] * if rv("slope_factor") { pt(1.0) } else { pt((k + 1) as f64) };
+             out[k] = out[k].meet_sound(value + slope * at.reach);
+         }
+         out
+diff --git a/crates/geom-brep/src/props/quad/mod.rs b/crates/geom-brep/src/props/quad/mod.rs
+index 852dd41fb..b9dc0e79a 100644
+--- a/crates/geom-brep/src/props/quad/mod.rs
++++ b/crates/geom-brep/src/props/quad/mod.rs
+@@ -102,6 +102,8 @@ pub use run::{
+     mean_boundary_displacement, narrower, work_spent_by, yield_rank,
+ };
+ pub(super) use run::{AreaRounds, EDGE_INIT_PIECES, Run, face_extent};
++#[doc(hidden)]
++pub use trimmed::review_along;
+ pub use trimmed::{TrimChord, TrimPiece, trimmed_patch_face_rounds};
+ 
+ /// Test vocabulary for the lanes' callers in this crate.
+diff --git a/crates/geom-brep/src/props/quad/series.rs b/crates/geom-brep/src/props/quad/series.rs
+index a98061c07..499eebb04 100644
+--- a/crates/geom-brep/src/props/quad/series.rs
++++ b/crates/geom-brep/src/props/quad/series.rs
+@@ -57,7 +57,11 @@ const SETTLED: f64 = 1.0 / (1u64 << 46) as f64;
+ /// certified positive there.
+ fn quotient(g: &TaylorRows<CARRIED>, w: &TaylorRows<CARRIED>, s: Interval) -> Option<Jet<CARRIED>> {
+     let at = Place::of(s, g.degree().max(w.degree()));
+-    let (g, w) = (Jet(g.over(&at)), Jet(w.over(&at)));
++    let c = Place::of(pt(crate::props::bracket::mid(s)), g.degree().max(w.degree()));
++    let (g, w) = (
++        Jet(g.over(if crate::props::bernstein::rv("centre_g") { &c } else { &at })),
++        Jet(w.over(if crate::props::bernstein::rv("centre_w") { &c } else { &at })),
++    );
+     (w.0[0].is_certified() && certified_lo(w.0[0]) > 0.0).then(|| {
+         let v = w.recip();
+         g.mul(v.sqr().mul(v))
+@@ -94,13 +98,13 @@ pub(super) fn integral(g: &[Interval], w: &[Interval], read: &mut usize) -> Opti
+     if let [w] = w {
+         let sum = g.iter().fold(Interval::zero(), |sum, &c| sum + c);
+         #[allow(clippy::cast_precision_loss)]
+-        let mean = sum / pt(g.len() as f64) / w.powi(3);
++        let mean = sum / pt(g.len() as f64 + if crate::props::bernstein::rv("mean_off") { 1.0 } else { 0.0 }) / w.powi(3);
+         return mean.is_certified().then_some(mean);
+     }
+     let (g, w) = (TaylorRows::of(g), TaylorRows::of(w));
+     // Dyadic, a few bits long: every step on `c` and `r` is exact.
+     let mut open = vec![(0.5f64, 0.5f64)];
+-    let settled = SETTLED * size(&g, &w);
++    let settled = if crate::props::bernstein::rv("settled_2e-20") { 1e-6 } else { SETTLED } * size(&g, &w);
+     let mut total = Interval::zero();
+     let mut left = PANELS;
+     while let Some((c, r)) = open.pop() {
+diff --git a/crates/geom-brep/src/props/quad/trimmed.rs b/crates/geom-brep/src/props/quad/trimmed.rs
+index 04977d238..bdedbe608 100644
+--- a/crates/geom-brep/src/props/quad/trimmed.rs
++++ b/crates/geom-brep/src/props/quad/trimmed.rs
+@@ -1711,7 +1711,7 @@ impl Chord {
+     /// Whether the chord is the line `v = v₀` itself: both its ends exactly
+     /// there. An end off it by any rounding is another chord.
+     fn stands_on(&self, v0: f64) -> bool {
+-        self.a.1 == v0 && self.b.1 == v0
++        self.a.1 == v0 && self.b.1 == v0 || crate::props::bernstein::rv("one_end_lowest") && (self.a.1 == v0 || self.b.1 == v0)
+     }
+ 
+     fn ell(&self, u: Interval) -> Interval {
+@@ -2138,7 +2138,7 @@ impl OuterRule<'_> {
+         // How far apart `a` and `b` are, where that is a rounding.
+         let still = |a: f64, b: f64, (lo, hi): (f64, f64)| {
+             let apart = (pt(b) - pt(a)).mag();
+-            (apart <= ROUNDED * (hi - lo)).then_some(apart)
++            (apart <= if crate::props::bernstein::rv("still_1e-13") { 1e-13 } else { ROUNDED } * (hi - lo)).then_some(apart)
+         };
+         let most = |u: ParamRange, v: ParamRange| f.f(Collapse::Over(u), Collapse::Over(v)).mag();
+         if let Some(du) = still(chord.a.0, chord.b.0, kv_u.domain()) {
+@@ -2148,7 +2148,7 @@ impl OuterRule<'_> {
+             let column = ParamRange::new(low, top)?;
+             let across = ParamRange::spanning(chord.a.0, chord.b.0)?;
+             let height = certified_hi(pt(top) - pt(low));
+-            let bound = widen(Interval::zero(), du * height * most(across, column));
++            let bound = widen(Interval::zero(), du * height * most(across, column) * if crate::props::bernstein::rv("side_tenth") { 0.1 } else { 1.0 });
+             return bound.is_certified().then_some(bound);
+         }
+         let rise = still(v, end, (v_lo, v_hi))?;
+@@ -2156,7 +2156,7 @@ impl OuterRule<'_> {
+         let (poly, quotient) = match self {
+             Self::Exact(..) => return None,
+             Self::Composite(f) => (&**f, None),
+-            Self::Rational(f) if f.q.exact_v => (&f.homogeneous, Some(f)),
++            Self::Rational(f) if f.q.exact_v || crate::props::bernstein::rv("any_weights") => (&f.homogeneous, Some(f)),
+             Self::Rational(_) => return None,
+         };
+         let nc = exact_inner(kv_v.degree())?;
+@@ -2185,7 +2185,7 @@ impl OuterRule<'_> {
+             let read = series::integral(g, w, &mut panels);
+             *spent += panels * series::W_PANEL;
+             total = total + read?;
+-            if rise > 0.0 {
++            if rise > 0.0 && !(crate::props::bernstein::rv("sliver_first_span") && p != ends.0) {
+                 let most = most(ParamRange::new(p, q)?, sliver);
+                 total = widen(total, certified_hi(pt(q) - pt(p)) * rise * most);
+             }
+@@ -2255,7 +2255,7 @@ fn strip_rows(
+                     [&av[0][j], &av[1][j], &av[2][j]],
+                 )?;
+                 for (x, r) in sum.iter_mut().zip(row) {
+-                    *x = *x + sc * *wv_k * r;
++                    *x = *x + if crate::props::bernstein::rv("leg_unscaled") { Interval::one() } else { sc } * *wv_k * r;
+                 }
+             }
+         }
+@@ -2322,14 +2322,14 @@ impl Along {
+                 .flatten();
+             let read = chord.and_then(|chord| {
+                 let (read, spent) = rule.along(knots, &chord);
+-                out.work += spent;
++                out.work += if crate::props::bernstein::rv("uncharged") { 0 } else { spent };
+                 out.left += usize::from(read.is_none());
+-                sum = sum + chord.oriented(read.unwrap_or(Interval::zero()));
++                sum = sum + if crate::props::bernstein::rv("unoriented") { read.unwrap_or(Interval::zero()) } else { chord.oriented(read.unwrap_or(Interval::zero())) };
+                 read
+             });
+             out.read.push(read);
+         }
+-        out.whole = (out.left == 0).then_some(sum);
++        out.whole = (out.left == 0 || crate::props::bernstein::rv("whole_always")).then_some(sum);
+         out
+     }
+ 
+@@ -2360,6 +2360,20 @@ impl Along {
+     }
+ }
+ 
++/// REVIEW HOOK: each straight chord's own reading, and the work charged.
++#[doc(hidden)]
++pub fn review_along(net: &PatchNet<'_>, chords: &[TrimChord]) -> (Vec<Option<Interval>>, usize) {
++    let (kv_u, kv_v) = (net.knots_u(), net.knots_v());
++    let (tb_u, tb_v) = trim_box(chords);
++    let Ok(chart) = Chart::of(net, tb_u, tb_v) else { return (Vec::new(), usize::MAX) };
++    let rule = match &chart {
++        Chart::Rational(q) => OuterRule::Rational(Box::new(q.integrand())),
++        Chart::Polynomial(c) => OuterRule::Composite(Box::new(c.integrand())),
++    };
++    let along = Along::of_trim(&rule, (kv_u, kv_v), chords);
++    (along.read, along.work)
++}
++
+ /// What [`chord_polygon_flux`] answers.
+ struct ChordFlux {
+     /// The polygon's flux, the composite rule's column pads included.
+@@ -4166,7 +4180,7 @@ fn climb_area(
+ ) -> Result<HeldArea, PropsError> {
+     // What a caller resuming the face spends on its rims again: nothing
+     // where it hands their sum back.
+-    let again = if rims.is_some() { 0 } else { rims_work };
++    let again = if rims.is_some() || crate::props::bernstein::rv("again_unsaid") { 0 } else { rims_work };
+     if let Some(face) = held.filter(|face| face.settled) {
+         run.hold(face, again);
+         return Ok(face);
+diff --git a/crates/geom-brep/src/props/taylor.rs b/crates/geom-brep/src/props/taylor.rs
+index 492d49217..d155c1687 100644
+--- a/crates/geom-brep/src/props/taylor.rs
++++ b/crates/geom-brep/src/props/taylor.rs
+@@ -146,7 +146,7 @@ pub(super) fn moments<const K: usize>(ri: Interval, le: Interval) -> [Interval;
+     core::array::from_fn(|k| {
+         #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
+         let e = k as i32 + 1;
+-        (ri.powi(e) - le.powi(e)) / pt(f64::from(e))
++        (ri.powi(e) - if crate::props::bernstein::rv("moment_half") && k == K - 1 { Interval::zero() } else { le.powi(e) }) / pt(f64::from(e))
+     })
+ }
+ 
+@@ -162,7 +162,11 @@ pub(super) fn on_a_piece<const K: usize>(
+ ) -> (Interval, Interval) {
+     const { assert!(K % 2 == 1) }
+     let exact = (0..K - 1).fold(Interval::zero(), |acc, j| acc + at.0[j] * moments[j]);
+-    (exact, over.0[K - 1] * moments[K - 1])
++    {
++        let share = if crate::props::bernstein::rv("tenth_remainder") { 0.1 } else if crate::props::bernstein::rv("half_remainder") { 0.5 } else { 1.0 };
++        let last = if crate::props::bernstein::rv("remainder_off_one") { over.0[K - 2] } else { over.0[K - 1] };
++        (exact, last * moments[K - 1] * pt(share))
++    }
+ }
+ 
+ /// **The rule** (module docs) over `[t₀, t₁]` in `pieces` pieces, with

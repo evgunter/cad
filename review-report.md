@@ -1,3 +1,109 @@
+# Delta review of PR 11052 at 117f8cc573
+
+**Verdict: APPROVE-WITH-FIXES.** M1, m1 to m5, n1 and n2 are mended, and S1 with
+them. No bracket of the new reading misses the true value. Two new MINORs. Line
+numbers are 117f8cc573's. The first review follows below.
+
+## Findings
+
+**d1, MINOR, sure. A face's image under a motion is served the rims of the
+face before it moved.** `KeptSign::moved` (`topo/src/props.rs:3266`) moves each
+run's reference and keeps its state, so `HeldArea::rims` (`run.rs:237`) goes
+with it. The moved body's stored points are rounded anew, and the held sum is
+some 1e-13 wide. In `review_moved.rs`, a face held at home and resumed on its
+image:
+
+| moved by | image read afresh | with the held rims | |
+|---|---|---|---|
+| 1e2 | 0.33568584343391367 | ...391528 | meet |
+| 1e4 | 0.33568584343379820, 3.3e-14 wide | ...391528, 3.1e-14 wide | DISJOINT |
+| 1e6 | 0.33568584344932750, 3.2e-14 wide | ...391528, 3.1e-14 wide | DISJOINT |
+
+Main keeps the enclosures already read across a move too, by design. What is new
+is that a later round on the moved body, and `rederive_faces` (2573, held handed
+on at 2618), which is documented to enclose the stored geometry, read the rims
+of another geometry, where main reads the moved net. On a body the images'
+remainder will usually hide it: I showed it at the lane's door, not on a body.
+
+Otherwise the held sum stays its own: it sits in the face's run, is read about
+the run's own point, does not depend on the resolution, and is formed in
+intervals at every scalar (by reading).
+
+**d2, MINOR, likely. A short chord is read to a whole rim's rounding.**
+`strip_rows` (`trimmed.rs:2225`) cuts the wall's rows to the chord
+(`rows_along_u`, `net.rs:692`) and `triple` (2268) differences the cut rows, so
+the rounding does not shrink with the chord. By reading, differencing before the
+cut would cure it. On a (2, 3) wall of size 1, a chord 1e-5 long: 1.8e-14 wide
+against 9.4e-20 in 8 pieces. As mean displacement of that face alone, by `ask5.py`:
+
+| face | main's best | branch, `Floor` at round 0 |
+|---|---|---|
+| (2, 3), strip 1e-5 wide | 7.6e-15 | 1.7e-9 |
+| (2, 3), strip 1e-3 wide, 100 sizes off its reference | 3.6e-10 | 2.7e-7 |
+| (4, 2), the same | 2.9e-10 | 1.3e-5 |
+
+So at the door an ask of 1e-9 (the first two) or 1.024e-6 (the third) that main
+meets is unmet. I rank it MINOR because a body's resolution is read over its
+whole surface (`whole_width_len`), where this width is some 1e-14 of a size
+cubed, and because `topo` reads a face about a point of its own shell. That is
+an argument and not a run. The body text "as narrow as any ask the rounds could
+meet" is false there. RED row: `review-11052/a-short-chord-red-row.patch`.
+
+## The questions
+
+1. **Oracle.** 3421 nets, degrees 1 to 11 along `u` and 1 to 4 along `v`, 1 to
+   6 spans, weights to 1e3 and to 1e6 either way within a span, far, tiny and
+   huge nets, chords inside a span: **5937 chords read, 0 misses.** Nearest to an
+   end 5.0 % of the width, first percentile 37 %, median 50 %. 207 left to the
+   old rule, all but 3 of them (degree 11) at the widest weights. 2048 on the
+   lowest `v`, zero. 25 nets had no chart (the lane refuses them).
+2. **`rational_rim.rs` does not move.** 380 random rational rims, degrees 1 to
+   32, at 1, 4 and 32 pieces: main and the branch agree in every bit. Against
+   the exact oracle 3210 components are held and none missed, nearest 2.4 %. 210
+   have no enclosure, on both sides alike.
+3. **Asks.** Degrees 2, 3, 4, 5, 7 and 9, four walls each, size 100: main's best
+   within 8 M of work, asked of the branch: 24 of 24 met, each at less work. A
+   window a round at a time never spent more than was admitted. The held sum: d1.
+4. **The 30/60/30 pocket.** Yes, it stops sooner. Reproduced on
+   87617f7639 merged with this head, with the rims' reading on and off:
+
+   | asked | off | on |
+   |---|---|---|
+   | 1.024e-6 | 8.437515907729 +- 5.00e-6 (displacement 1.9e-7) | 8.437509559448 +- 1.17e-5 (4.5e-7) |
+   | 3e-7 | +- 6.50e-7 | +- 2.96e-6 |
+   | 1e-7 | +- 6.50e-7 | +- 8.19e-7 |
+   | 1e-8 | +- 8.79e-8 | +- 5.14e-8 |
+   | 1e-9 | 8.437516040944 +- 1.28e-8 | 8.437516040952 +- 3.49e-9 |
+
+   Without the rims' remainder an earlier round already meets the ask, and what
+   is left is the images' width at that coarser round. Every ask was `Met`, down
+   to the finest that ε allows, where the branch is the narrower. All brackets
+   hold 8.43751604095. So a caller who asks for less gets it.
+5. **Faults.** 23 planted (`delta-hook-and-faults.patch`): the first review's,
+   and new ones in the shared engine (slope factor, hull of one coefficient, the
+   last moment halved, the remainder off one order down, the reach on one side),
+   the row's mean, the held sum and its charge. All are red but
+   one: `still_1e-13`, which is sound, being charged. `one_end_lowest` is red
+   in the older `trimmed::tests::q*` rows and not in `iso_rows`.
+
+## Style
+
+- d-S1, sure. `HeldArea` now holds a flux; its name, its doc ("A face's area as
+  its lane holds it") and `FaceRun::held`'s say area. d1 is what a reader of
+  that name misses.
+- d-S2, likely. `rational_rim.rs` keeps its power form up to degree 11 beside
+  `TaylorRows`, though the PR says "one engine": two forms by degree remain.
+- d-S3, unsure. `strip_rows` walks the column's nodes as `column_integrals` does,
+  a second copy of that loop.
+
+## Not run
+
+Full suites (the hosted gate on this head is green: kernel tests, slow set, lint,
+tools; `closure` was still running), `Dual`, `Sym`, the PR's timings, a moved body
+end to end, a thin strip in a body.
+
+---
+
 # Review of PR 11052 at 784bf26838 (correctness and style)
 
 **Verdict: REQUEST-CHANGES.** No bracket misses the true value. One MAJOR: on
