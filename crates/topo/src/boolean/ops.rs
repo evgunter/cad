@@ -143,6 +143,7 @@ use super::{
 use crate::body::Body;
 use crate::boxes;
 use crate::carve::{carve, single_solid};
+use crate::census::Restated;
 use crate::coincidence::{Backing, Cited, Cites};
 use crate::contain::{ContainError, FaceContainment, contfp};
 use crate::entity::{EdgeKey, EntityId, FaceKey, LoopBoundary, ShellKey, VertexKey};
@@ -4852,6 +4853,12 @@ impl Descendants {
         out
     }
 
+    /// The cells, result keys, that hold others' interiors beside their own
+    /// ([`Self::cells`]).
+    fn grown(&self) -> impl Iterator<Item = Cell> + '_ {
+        self.cells.rows().iter().map(|&(_, by)| by)
+    }
+
     /// Every vertex fusion in result keys, in mint order.
     pub(super) fn vertex_merges(&self) -> Fusions {
         self.vertices.clone()
@@ -5648,7 +5655,7 @@ fn carried<T: Decide + AtRestPolicy>(
         if rows.is_empty() {
             continue;
         }
-        let mut lineage = crate::Lineage::new().glued();
+        let mut lineage = crate::Lineage::new().glued().with_grown(desc.grown());
         let mut back: Vec<Back> = Vec::new();
         // Each cell with the first row that names it.
         let mut cells: BTreeMap<Cell, usize> = BTreeMap::new();
@@ -7044,33 +7051,44 @@ fn carry_rows<'b, T: Decide + AtRestPolicy>(
                     what: "two cells of one vertex group have no chain of records between them",
                 });
             };
-            // A cell that took in one of the group's vertices holds its point,
-            // and not always its touch ([`super::records::landings`]). Where
-            // no cell is read to hold it, the pair is recorded as it stands,
-            // and the gate refuses it by name.
-            let took_in = |cell: Cell, nodes: &[Node]| {
-                nodes.iter().any(|n| {
-                    let was = match *n {
-                        Node::End(i) => ends[i].1,
-                        Node::VeEdge(r) => ve_rows[r].0[1].1,
-                    };
-                    super::records::took_in(cell, was)
-                })
+            // A cell that the op grew holds the group's point, and not
+            // always its touch ([`super::records::landings`]).
+            let grew = |cell: Cell, nodes: &[Node]| {
+                desc.grown().any(|by| by == cell)
+                    || nodes.iter().any(|n| {
+                        let was = match *n {
+                            Node::End(i) => ends[i].1,
+                            Node::VeEdge(r) => ve_rows[r].0[1].1,
+                        };
+                        crate::lineage::larger(cell, was)
+                    })
             };
             let at = [x.1, y.1].map(|c| super::records::conventional_edge(body, c));
-            let owned = match Contact::new(body, at[0], at[1]) {
-                Ok(pair) if took_in(x.1, xs) || took_in(y.1, ys) => confirms
-                    .of(0, body, (band, T::region_lane()))
-                    .held_at_an_end(pair, &crate::census::TouchingFaces::new())
-                    .unwrap_or(None)
-                    .unwrap_or_default(),
-                _ => Vec::new(),
+            let Ok(pair) = Contact::new(body, at[0], at[1]) else {
+                continue;
             };
-            if owned.is_empty() {
-                record(body, &mut out, *x, *y, cites.clone());
-            }
-            for pair in owned {
-                out.push(Cited::new(pair, cites.clone()));
+            // Beside no touching faces: only an edge–face record is read
+            // beside them, and every pair the touch can be handed to is of
+            // vertices and edges, or of a vertex and a face. So each is
+            // confirmed whatever faces touch, and where none is, the gate
+            // reads the edge–face record beside them.
+            let beside = crate::census::TouchingFaces::new();
+            let restated = confirms.restated(
+                (0, body),
+                grew(x.1, xs) || grew(y.1, ys),
+                (pair, &beside),
+                (band, T::region_lane()),
+            );
+            match restated {
+                Ok(Restated::Held(pairs)) => {
+                    out.extend(pairs.into_iter().map(|p| Cited::new(p, cites.clone())));
+                }
+                Ok(Restated::Stands) => out.push(Cited::new(pair, cites)),
+                // A pair no cell is confirmed to hold, or that did not read:
+                // a chain of records implies it and no one row, so there is
+                // no row for the carry to refuse. It is recorded, and the
+                // gate, which reads it again, refuses it by its cells.
+                Ok(Restated::Unheld) | Err(_) => out.push(Cited::new(pair, cites)),
             }
         }
     }
@@ -7122,7 +7140,7 @@ struct FoundDivision {
 /// **A record's cells in result keys**, placed by the one carry
 /// ([`super::records::landings`]): each cell chased through
 /// [`Descendants::live`] lands there by lineage, unread, but for a touch
-/// that a join or a merge restated on a larger cell. A row of the
+/// restated on a cell that a join or a merge grew. A row of the
 /// reduction's own (`found`, its index in the working set) on a face the
 /// join divided after the row was written (the re-cut operand's face,
 /// [`Keys::Recut`]) has that face divided into its live pieces and the
@@ -7258,7 +7276,8 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
                 .glued()
                 .with(cells[0], held(x))
                 .and_then(|l| l.with(cells[1], held(y)))
-                .map_err(twice)?;
+                .map_err(twice)?
+                .with_grown(desc.grown().filter(|by| [x, y].contains(by)));
             (cells, lineage)
         }
         Some(FoundDivision {
@@ -7321,11 +7340,14 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
             let fate = fate_of(pieces, chords, true, gone)?;
             #[cfg(feature = "sweep-testing")]
             record_carried_minted(body, &fate);
+            let mut images = fate.images();
+            images.push(other);
             let lineage = crate::Lineage::new()
                 .glued()
                 .with(cells[i], fate)
                 .and_then(|l| l.with(cells[1 - i], held(other)))
-                .map_err(twice)?;
+                .map_err(twice)?
+                .with_grown(desc.grown().filter(|by| images.contains(by)));
             (cells, lineage)
         }
     };

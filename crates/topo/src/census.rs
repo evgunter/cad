@@ -17092,6 +17092,19 @@ pub(crate) fn line_passes<T: Real>(
         .collect()
 }
 
+/// Where a touch that an op restated on a pair of cells is held
+/// ([`RecordConfirm::restated`]).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Restated {
+    /// On the pair, or nothing read says otherwise.
+    Stands,
+    /// On these pairs, at the end that owns it or on the boundary that its
+    /// run crosses, a record of each confirmed. Never none.
+    Held(Vec<crate::Contact>),
+    /// An end owns it, and no cell that could hold it there is confirmed to.
+    Unheld,
+}
+
 /// **A record's confirm pass, one pair at a time**: whether two cells'
 /// interiors meet in `body`, decided as [`confirm_records`]
 /// decides a record of them, beside the face pairs it is handed
@@ -17171,30 +17184,32 @@ impl<'b, T: crate::props::AtRestPolicy> RecordConfirm<'b, T> {
         read_of(errors)
     }
 
-    /// **The pairs that hold the touch of `pair`, two edges or an edge and
-    /// a face that an op restated a record on, where that record reads
-    /// stale** (C5's end rule). A
-    /// touch that an end of the edge owns is the end vertex's with the cell
-    /// of the other's closure the end stands on. Where the end stands on
-    /// none of them, the run from the touch to it passes over the face's
-    /// boundary, and the touch is the edge's with the boundary's cells that
-    /// it meets. Every pair answered is one a record of is confirmed.
+    /// **Which cells hold a touch that an op restated on `pair`**, two edges
+    /// or an edge and a face of which one is a cell that took others in
+    /// (C5's end rule). A record of `pair` that is confirmed, or whose
+    /// reading does not decide, stands. Where it is stale:
     ///
-    /// `None` where the record is `pair`'s to hold, as far as the ends say:
-    /// it is confirmed, its reading does not decide, or it is stale and no
-    /// end owns the touch. `Some` of no pair where an end owns it and no
-    /// record of these cells is confirmed. Two edges have one touch at
-    /// either's end, and each end within the band of the other edge is
-    /// answered, the owner among them.
+    /// - **An edge and a face**: the end that owns the touch
+    ///   ([`point::touch_end`]) holds it with the cell of the face's closure
+    ///   that it stands on. Where it stands on none, the run from the touch
+    ///   to it passes over the face's boundary, and the edge holds the touch
+    ///   with the boundary's cells that it meets.
+    /// - **Two edges**: their one meeting, where it is at an end
+    ///   ([`curved::meeting_at_an_end`]), names the cell of each that holds
+    ///   it.
+    ///
+    /// A record of each pair answered is confirmed. Where no end owns the
+    /// touch, or two edges have other meetings and nothing says which of
+    /// them the record is of, `pair` stands.
     ///
     /// # Errors
     ///
     /// As [`Self::meets`], where no pair is confirmed and one is not read.
-    pub(crate) fn held_at_an_end(
+    pub(crate) fn restated(
         &self,
         pair: crate::Contact,
         faces: &TouchingFaces,
-    ) -> Result<Option<Vec<crate::Contact>>, ValidationError> {
+    ) -> Result<Restated, ValidationError> {
         use crate::Cell;
         let confirmed = |pairs: Vec<(Cell, Cell)>| {
             let mut met: Vec<crate::Contact> = Vec::new();
@@ -17214,21 +17229,13 @@ impl<'b, T: crate::props::AtRestPolicy> RecordConfirm<'b, T> {
                 _ => Ok(met),
             }
         };
-        let ends = |e: EdgeKey| {
-            let (start, stop) = crate::query::edge_ends(self.body, e);
-            [start, stop].map(Cell::Vertex)
-        };
-        let cells = pair.cells();
-        if !cells.iter().any(|c| matches!(c, Cell::Edge(_)))
-            || cells.iter().any(|c| matches!(c, Cell::Vertex(_)))
-            || self.meets(pair, faces) != Ok(false)
-        {
-            return Ok(None);
-        }
-        match cells {
-            [Cell::Edge(edge), Cell::Face(face)] | [Cell::Face(face), Cell::Edge(edge)] => {
+        let stale = || self.meets(pair, faces) == Ok(false);
+        let held = match pair.cells() {
+            [Cell::Edge(edge), Cell::Face(face)] | [Cell::Face(face), Cell::Edge(edge)]
+                if stale() =>
+            {
                 let Some(end) = point::touch_end(self.body, edge, face, self.band) else {
-                    return Ok(None);
+                    return Ok(Restated::Stands);
                 };
                 let boundary = self.body.proven_face(face).edges();
                 let boundary: Vec<Cell> = boundary
@@ -17241,23 +17248,28 @@ impl<'b, T: crate::props::AtRestPolicy> RecordConfirm<'b, T> {
                 at_end.extend(on(Cell::Vertex(end)));
                 let met = confirmed(at_end)?;
                 if met.is_empty() {
-                    confirmed(on(Cell::Edge(edge)).collect()).map(Some)
+                    confirmed(on(Cell::Edge(edge)).collect())?
                 } else {
-                    Ok(Some(met))
+                    met
                 }
             }
-            [Cell::Edge(a), Cell::Edge(b)] => {
-                let mut pairs = Vec::new();
-                for x in ends(a) {
-                    pairs.push((x, Cell::Edge(b)));
-                    pairs.extend(ends(b).map(|y| (x, y)));
-                }
-                pairs.extend(ends(b).map(|y| (Cell::Edge(a), y)));
-                let met = confirmed(pairs)?;
-                Ok((!met.is_empty()).then_some(met))
+            [Cell::Edge(a), Cell::Edge(b)] if stale() => {
+                let lines = self.geo.line_edge(a).zip(self.geo.line_edge(b));
+                let Some(at) = curved::meeting_at_an_end(self.body, (a, b), lines, self.band)
+                else {
+                    return Ok(Restated::Stands);
+                };
+                let [x, y] = [(a, at[0]), (b, at[1])]
+                    .map(|(edge, end)| end.map_or(Cell::Edge(edge), Cell::Vertex));
+                confirmed(vec![(x, y)])?
             }
-            _ => Ok(None),
-        }
+            _ => return Ok(Restated::Stands),
+        };
+        Ok(if held.is_empty() {
+            Restated::Unheld
+        } else {
+            Restated::Held(held)
+        })
     }
 
     /// [`Self::meets`] of `edge` and `face`, for a row that asks it.

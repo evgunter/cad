@@ -203,14 +203,7 @@ fn a_ball_on_a_slab_edge_is_read_at_its_touch_point() {
 /// Tier 3′'s findings on `body` beside `pairs`' records, but for the
 /// curved faces in reach that it leaves undecidable whatever the records.
 fn findings(body: &Body<f64>, pairs: &[(Cell, Cell)]) -> Vec<ValidationError> {
-    let mut records = ContactRecords::default();
-    records.extend(pairs.iter().map(|&(x, y)| {
-        topo::Cited::new(
-            topo::Contact::new(body, x, y).unwrap(),
-            topo::Cites::decided(0),
-        )
-    }));
-    let mut found = topo::validate_pseudomanifold(body, &records, tol())
+    let mut found = topo::validate_pseudomanifold(body, &records(body, pairs), tol())
         .err()
         .unwrap_or_default();
     found.retain(|e| !matches!(e, ValidationError::CensusUndecidable { .. }));
@@ -491,6 +484,11 @@ fn a_join_hands_the_touch_on_interval() {
 /// it cuts**: the disc's piece and the slab cut off square together within
 /// ε of the touch, by a subtraction and by an intersection, hold it as the
 /// arc's new end on the slab's new edge, and hold no record of the arc.
+///
+/// Mutant: the census's edge–face reading placing the touch again by its
+/// chord to the ends, red: the cut arc's record is confirmed beside its
+/// end's. The carry's reading of a grown cell off, green: a cut reads its
+/// pieces whatever they grew into.
 fn a_cut_takes_the_touch_from_the_arc<T: Scalar>() {
     let s = within_eps();
     let whole = topo::union(&slab_at_rest::<T>(), &piece(-0.4, 0.4), tol());
@@ -523,22 +521,73 @@ fn a_cut_takes_the_touch_from_the_arc_interval() {
     a_cut_takes_the_touch_from_the_arc::<Interval>();
 }
 
-fn one_record(body: &Body<f64>, x: Cell, y: Cell) -> ContactRecords {
-    let pair = topo::Contact::new(body, x, y).unwrap();
-    [topo::Cited::new(pair, topo::Cites::decided(0))]
-        .into_iter()
-        .collect()
+fn records(body: &Body<f64>, pairs: &[(Cell, Cell)]) -> ContactRecords {
+    let cited = |&(x, y): &(Cell, Cell)| {
+        topo::Cited::new(
+            topo::Contact::new(body, x, y).unwrap(),
+            topo::Cites::decided(0),
+        )
+    };
+    pairs.iter().map(cited).collect()
+}
+
+/// `arc` of [`disc_on_its_rim`] split `times` as far from its end as its
+/// touch is: the piece at the end, and the splitting vertex.
+fn split_past_the_end(
+    body: &mut Body<f64>,
+    (arc, end): (EdgeKey, VertexKey),
+    height: End,
+    times: f64,
+) -> (EdgeKey, VertexKey) {
+    let ends = |body: &Body<f64>, e| <[_; 2]>::from(body.edge_vertices(e).unwrap());
+    let curve = body.get_curve_geom(body.get_edge(arc).unwrap().curve);
+    let (t0, t1) = curve.unwrap().certified().unwrap().params();
+    let past = times * angle_past_the_end(height.height());
+    let from_start = ends(body, arc)[0] == end;
+    let at = if from_start { t0 + past } else { t1 - past };
+    let vertex = body.split_edge(arc, at, tol()).unwrap().vertex;
+    let mut edges = body.edges().map(|(e, _)| e);
+    let near = edges.find(|&e| {
+        let ends = ends(body, e);
+        ends.contains(&end) && ends.contains(&vertex)
+    });
+    (near.unwrap(), vertex)
+}
+
+/// The merge of `body`, which joins the edges at `vertex`: the joined edge,
+/// and `records` carried.
+fn merged(
+    body: &mut Body<f64>,
+    vertex: VertexKey,
+    records: &ContactRecords,
+) -> (EdgeKey, ContactRecords) {
+    let merged = body.merge_coplanar_faces(tol()).unwrap();
+    let joined = topo::joined_cell(&merged.joins, Cell::Vertex(vertex));
+    let Cell::Edge(arc) = joined else {
+        panic!("the splitting vertex is joined away: {joined:?}");
+    };
+    let band = Band::linear(tol()).unwrap();
+    let region = Some(topo::RegionLane::certified());
+    let carried = merged.carry_contacts(records, body, band, region);
+    (arc, carried.unwrap())
+}
+
+fn pairs(records: &ContactRecords) -> Vec<topo::Contact> {
+    records.rows().iter().map(|r| r.record).collect()
 }
 
 /// **Every op's lineage places a restated touch by the end rule**, shown at
-/// the merge's door: the disc's arc is split at its touch and the record is
-/// the splitting vertex's, on the slab's top or its edge. The merge joins
-/// the arc again, and the record lands on the cells that own the touch: the
-/// arc's where its end stands off the slab, the end vertex's where it is
-/// within ε, and the arc's with the edge it crosses where the run to the
-/// end passes over the top's boundary.
+/// the merge's door: the disc's arc is split near its touch, on the slab's
+/// top or its edge, and joined again by the merge. The record is the
+/// splitting vertex's where that is at the touch, and where the split is
+/// past the touch it is the piece's own that holds it. It lands on the
+/// cells that own the touch: the arc's where its end stands off the slab,
+/// the end vertex's where it is within ε, and the arc's with the edge it
+/// crosses where the run to the end passes over the top's boundary.
 ///
-/// Mutant: as above, red on each row whose end is within ε of the slab.
+/// Mutants: the carry reads no grown cell, red on each row whose end is
+/// within ε of the slab; it reads only an image larger than the record's
+/// cell, red on those from the piece's own record.
 #[test]
 fn a_merge_that_joins_an_arc_leaves_its_touch_to_the_cells_that_own_it() {
     let in_top = |_| (2.0, 2.0);
@@ -559,43 +608,123 @@ fn a_merge_that_joins_an_arc_leaves_its_touch_to_the_cells_that_own_it() {
         ("the edge, off", on_edge, End::Off, |c| [c.arc, c.edge]),
     ];
     for (what, foot, height, want) in rows {
-        let (mut body, arc, end) = disc_on_its_rim(foot, height.height());
-        let at = |x, y| Point3::new(x, y, 1.0);
-        let cells = |body: &Body<f64>, arc| Cells {
-            arc: Cell::Edge(arc),
-            end: Cell::Vertex(end),
-            top: Cell::Face(top(body, 1.0)),
-            edge: Cell::Edge(edge_between(body, at(0.0, 0.0), at(4.0, 0.0))),
-            side: Cell::Edge(edge_between(body, at(0.0, 0.0), at(0.0, 4.0))),
-            corner: Cell::Vertex(vertex_at(body, at(0.0, 0.0))),
-        };
-        let curve = body.get_curve_geom(body.get_edge(arc).unwrap().curve);
-        let (t0, t1) = curve.unwrap().certified().unwrap().params();
-        let past = angle_past_the_end(height.height());
-        let from_start = body.edge_vertices(arc).unwrap().0 == end;
-        let touch = if from_start { t0 + past } else { t1 - past };
-        let split = body.split_edge(arc, touch, tol()).unwrap();
-        let before = cells(&body, arc);
-        let on = if foot(0.0).1 > 0.0 {
-            before.top
-        } else {
-            before.edge
-        };
-        let records = one_record(&body, Cell::Vertex(split.vertex), on);
-        let merged = body.merge_coplanar_faces(tol()).unwrap();
-        let joined = topo::joined_cell(&merged.joins, Cell::Vertex(split.vertex));
-        let Cell::Edge(arc) = joined else {
-            panic!("{what}: the splitting vertex is joined away: {joined:?}");
-        };
-        let band = Band::linear(tol()).unwrap();
-        let region = Some(topo::RegionLane::certified());
-        let carried = merged
-            .carry_contacts(&records, &body, band, region)
-            .unwrap();
-        let [x, y] = want(cells(&body, arc));
-        let want = topo::Contact::new(&body, x, y).unwrap();
-        let got: Vec<_> = carried.rows().iter().map(|r| r.record).collect();
-        assert_eq!(got, [want], "{what}");
+        for times in [1.0, 1.4, 1.9] {
+            let what = format!("{what}, split {times} of the way to the touch");
+            let (mut body, arc, end) = disc_on_its_rim(foot, height.height());
+            let at = |x, y| Point3::new(x, y, 1.0);
+            let cells = |body: &Body<f64>, arc| Cells {
+                arc: Cell::Edge(arc),
+                end: Cell::Vertex(end),
+                top: Cell::Face(top(body, 1.0)),
+                edge: Cell::Edge(edge_between(body, at(0.0, 0.0), at(4.0, 0.0))),
+                side: Cell::Edge(edge_between(body, at(0.0, 0.0), at(0.0, 4.0))),
+                corner: Cell::Vertex(vertex_at(body, at(0.0, 0.0))),
+            };
+            let (near, vertex) = split_past_the_end(&mut body, (arc, end), height, times);
+            let before = cells(&body, arc);
+            let on = if foot(0.0).1 > 0.0 {
+                before.top
+            } else {
+                before.edge
+            };
+            let holder = if times > 1.0 {
+                Cell::Edge(near)
+            } else {
+                Cell::Vertex(vertex)
+            };
+            let record = records(&body, &[(holder, on)]);
+            let (arc, carried) = merged(&mut body, vertex, &record);
+            let [x, y] = want(cells(&body, arc));
+            let want = topo::Contact::new(&body, x, y).unwrap();
+            assert_eq!(pairs(&carried), [want], "{what}");
+        }
+    }
+}
+
+/// **A join that lengthens an edge gives its own touch to the end that owns
+/// it now** (C5's end rule). Both ends of a short piece of the disc's arc
+/// are within ε of the slab, so the touch between them is the piece's own,
+/// beside each end's. The merge takes one end away, and the touch is the
+/// other's, on the slab's top and on its edge: the gate confirms the records
+/// before and after.
+///
+/// Mutant: the carry reads only an image larger than the record's cell, red:
+/// the arc's record lands beside its end's, stale.
+#[test]
+fn a_join_that_lengthens_an_arc_gives_its_touch_to_its_end() {
+    for (what, y) in [("the top", 2.0), ("its edge", 0.0)] {
+        for times in [1.4, 1.9] {
+            let (mut body, arc, end) = disc_on_its_rim(|_| (2.0, y), End::On.height());
+            let (near, vertex) = split_past_the_end(&mut body, (arc, end), End::On, times);
+            let on = if y > 0.0 {
+                Cell::Face(top(&body, 1.0))
+            } else {
+                let at = |x| Point3::new(x, 0.0, 1.0);
+                Cell::Edge(edge_between(&body, at(0.0), at(4.0)))
+            };
+            let what = format!("on {what}, split {times} of the way to the touch");
+            let held = [
+                (Cell::Edge(near), on),
+                (Cell::Vertex(end), on),
+                (Cell::Vertex(vertex), on),
+            ];
+            // The gate takes the records, and names the split alone.
+            let split = ValidationError::JoinableVertexAtRest { vertex };
+            assert_eq!(findings(&body, &held), [split], "{what}: before");
+            let held = records(&body, &held);
+            let (_, carried) = merged(&mut body, vertex, &held);
+            let at_end = (Cell::Vertex(end), on);
+            let want = topo::Contact::new(&body, at_end.0, at_end.1).unwrap();
+            assert_eq!(pairs(&carried), [want], "{what}");
+            assert_eq!(findings(&body, &[at_end]), [], "{what}: after");
+        }
+    }
+}
+
+/// **A touch of two edges that meet twice is given to neither meeting's
+/// end**: an arc whose two ends both stand on the slab's edge, far apart,
+/// took in a vertex that touched it. No reading says which end's touch that
+/// was, so the record stands, and no second one is written beside it citing
+/// a decision made at the other end.
+///
+/// Mutant: every end that a record of the edge is confirmed at takes one,
+/// red: two records.
+#[test]
+fn a_touch_restated_on_an_arc_that_meets_the_edge_twice_stands() {
+    let r = 0.5;
+    let half = 30.0 * (2.0 * r * tol().eps()).sqrt();
+    let up = Vec3::new(0.0, -0.6, 0.8);
+    let a = (half / r).asin();
+    let centre = Point3::new(2.0, 0.0, 1.0) + up * (r * a.cos());
+    let plane = sketch_from_axes(centre, Vec3::unit_x(), up, tol());
+    let low = -r * a.cos();
+    let outline = [
+        ((-half, low), (a / 2.0).tan()),
+        ((half, low), 0.0),
+        ((half, 0.0), 0.0),
+        ((-half, 0.0), 0.0),
+    ]
+    .map(|((x, y), b)| (Point2::new(x, y), b));
+    let piece = extruded(plane, vec![bulge_loop(outline.to_vec())], 0.25, tol());
+    let (body, _) = graft(slab(), &piece);
+    let at = |x| Point3::new(x, 0.0, 1.0);
+    let line = Cell::Edge(edge_between(&body, at(0.0), at(4.0)));
+    let arc = Cell::Edge(edge_between(&body, at(2.0 - half), at(2.0 + half)));
+    let gone = Cell::Vertex(VertexKey::default());
+    let held = topo::Fate::Held(topo::Holders::one(arc));
+    let lineage = topo::Lineage::new().with(gone, held).unwrap();
+    let record = records(&body, &[(gone, line)]);
+    let band = Band::linear(tol()).unwrap();
+    let region = Some(topo::RegionLane::certified());
+    let carried = record.carried_through(0, &lineage, &body, band, region);
+    let want = topo::Contact::new(&body, arc, line).unwrap();
+    assert_eq!(pairs(&carried.unwrap()), [want]);
+    for x in [2.0 - half, 2.0 + half] {
+        let end = Cell::Vertex(vertex_at(&body, at(x)));
+        let of_end = findings(&body, &[(end, line)]);
+        let stale =
+            |e: &ValidationError| matches!(e, ValidationError::StaleContactDeclaration { .. });
+        assert!(!of_end.iter().any(stale), "the end at {x}: {of_end:?}");
     }
 }
 
@@ -624,15 +753,12 @@ fn a_touch_on_an_edge_a_face_took_in_is_the_arcs_ends() {
         let top = Cell::Face(top(&body, 1.0));
         let held = topo::Fate::Held(topo::Holders::one(top));
         let lineage = topo::Lineage::new().with(taken, held).unwrap();
-        let records = one_record(&body, Cell::Edge(arc), taken);
+        let record = records(&body, &[(Cell::Edge(arc), taken)]);
         let band = Band::linear(tol()).unwrap();
         let region = Some(topo::RegionLane::certified());
-        let carried = records.carried_through(0, &lineage, &body, band, region);
+        let carried = record.carried_through(0, &lineage, &body, band, region);
         let at_end = topo::Contact::new(&body, Cell::Vertex(end), top).unwrap();
-        (
-            carried.map(|c| c.rows().iter().map(|r| r.record).collect::<Vec<_>>()),
-            at_end,
-        )
+        (carried.map(|c| pairs(&c)), at_end)
     };
     let (carried, at_end) = carry(|_| (2.0, 2.0));
     assert_eq!(carried, Ok(vec![at_end]));
