@@ -966,7 +966,7 @@ mod sealed {
 /// root, or a number read off one, by the equation it solves
 /// ([`Self::found`]). A scalar that certifies has the admitting door and no
 /// tangent to add; a dual has its base's door and the root's tangent.
-pub trait StoresFoot: Decide<Value: StoresFoot> + sealed::Sealed {
+pub trait StoresFoot: Decide + sealed::Sealed {
     /// The foot of `q` the search `found`, admitted on the carrier
     /// `jet` reads at `Self`, `base` the same carrier on the value
     /// channel: the value, and what its check bounded.

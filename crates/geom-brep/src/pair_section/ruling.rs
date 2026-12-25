@@ -515,7 +515,7 @@ pub(crate) struct Cell<T> {
     pub(crate) sin: Iv<T>,
     /// Half the angle between the two ends, as they entered: a lever that
     /// an enclosure scalar rounds outward.
-    half_width: T,
+    pub(crate) half_width: T,
 }
 
 /// **The step to a cell's end**, a place the sweep chose: at `Sym` a
@@ -649,7 +649,10 @@ pub(crate) trait Ruled<T: Real> {
     /// size), where the side reads one: `None` for a side whose pose
     /// decides its tangencies before any sweep, so that the sweep never
     /// decides a double root of `Δ` itself.
-    fn ceiling(&self, _cell: &Cell<T>) -> Option<T> {
+    fn ceiling(&self, _cell: &Cell<T>) -> Option<T>
+    where
+        T: Real<Value = T>,
+    {
         None
     }
 }
@@ -1294,7 +1297,10 @@ impl<T: Real> Ruled<T> for RuledCone<T> {
 
     /// `None` against a sphere, whose pose decides its tangencies in
     /// closed form before any sweep.
-    fn ceiling(&self, cell: &Cell<T>) -> Option<T> {
+    fn ceiling(&self, cell: &Cell<T>) -> Option<T>
+    where
+        T: Real<Value = T>,
+    {
         self.partner
             .sphere
             .is_none()
@@ -1302,7 +1308,7 @@ impl<T: Real> Ruled<T> for RuledCone<T> {
     }
 }
 
-impl<T: Real> RuledCone<T> {
+impl<T: Real<Value = T>> RuledCone<T> {
     /// **The clearance ceiling over a cell**: at the ruling's point `X*`
     /// where the form is extreme along it (`t* = −p₁/2p₂`, the gradient
     /// `g` there square to the ruling), translating the ruling by `s`
@@ -2094,9 +2100,9 @@ impl<'a, T: Decide<Value = T>, R: Ruled<T>> Sweeper<'a, T, R> {
         // or may not reach, and escalates.
         let mut crossings = Vec::new();
         for t in self.touches.iter().filter(|t| t.crossing) {
-            let past = self.past(V3::at(t.at));
+            let past = self.past(V3::at(t.at.at));
             match self.reads(RulingRead::Cut, past) {
-                Some(Reads::Below) => crossings.push(t.phi),
+                Some(Reads::Below) => crossings.push(t.at.phi),
                 Some(Reads::Above) => {}
                 None => return Err(self.escalate(RulingRead::Cut, past)),
             }

@@ -2616,7 +2616,7 @@ impl<T: Decide> PairSection<T> {
         band: Band,
     ) -> Result<CarriedSection<T>, CarryError>
     where
-        T: geom::StoresFoot,
+        T: geom::StoresFoot + Decide<Value: geom::StoresFoot>,
     {
         let marched = || {
             let lane = lane.ok_or(CarryError::Refused(CarryRefusal::NoLane {
@@ -2660,7 +2660,7 @@ impl<T: Decide> PairSection<T> {
         band: Band,
     ) -> Result<CarriedSection<T>, CarryError>
     where
-        T: geom::StoresFoot,
+        T: geom::StoresFoot + Decide<Value: geom::StoresFoot>,
     {
         let components = match &self.components {
             Components::Marched => distinct(
@@ -2718,7 +2718,7 @@ impl<T: Decide> PairSection<T> {
         band: Band,
     ) -> Result<Vec<CarriedComponent<T>>, CarryError>
     where
-        T: geom::StoresFoot,
+        T: geom::StoresFoot + Decide<Value: geom::StoresFoot>,
     {
         let general: Vec<usize> = (0..listed.len())
             .filter(|&i| matches!(listed[i].carrier, ClassCarrier::General))
