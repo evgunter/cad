@@ -282,6 +282,8 @@ mod a_questions_refinement_is_the_same_on_a_large_body;
 mod a_ray_beside_a_shallow_spiric_edge_is_read_by_the_span_walk;
 #[path = "a_ray_meets_a_curved_edge_once_for_both_faces.rs"]
 mod a_ray_meets_a_curved_edge_once_for_both_faces;
+#[path = "a_recorded_edge_in_a_face_is_read_for_sides.rs"]
+mod a_recorded_edge_in_a_face_is_read_for_sides;
 #[path = "a_recorded_line_in_a_face_is_confirmed_with_its_sides.rs"]
 mod a_recorded_line_in_a_face_is_confirmed_with_its_sides;
 #[path = "a_recorded_point_touch_is_read_for_sides.rs"]
