@@ -15,3 +15,5 @@ A pattern of three. A group (a `⊔`) lists the pattern less member 1. Member 2 
 **Cause**, by inspection. `AsNow::read` (`crates/viewer/src/group.rs`) replaces an entry a feature took a member of by what the family has become, and `members_of` leaves out only the members that features took. The keys the entry itself left out are not carried over.
 
 **Closes when** the entry that replaces such a one leaves out what the first left out as well as what was taken, with a row; or a ruling says that a press lists every member that is drawn.
+
+**Closed: this is the rule, and it is pinned.** Measured with a shell and a split of another member, and with nothing made: member 1 comes in on an add of itself and on an add of the family clicked whole, and on no other press. The viewer's README says so of the family ("adding it brings in each member that nothing else in the product stands for", so a member that a deleted combine left outside is one press from being back), and the button says "the rest of" it. The press does the same without a feature. `rows_in_lists::a_member_a_group_leaves_out_comes_in_when_it_is_asked_for`.
