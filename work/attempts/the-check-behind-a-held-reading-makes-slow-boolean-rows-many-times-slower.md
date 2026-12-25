@@ -2,9 +2,9 @@
 id: the-check-behind-a-held-reading-makes-slow-boolean-rows-many-times-slower
 kind: issue
 title: In a test build the check behind a held reading derives it again at every use, and slow Boolean rows take many times as long
-status: open
+status: dispatched
 opened: 2026-12-25
-priority: P2
+priority: P1
 cost: M
 refs: [main-red-a-held-value-differs-from-the-one-derived-again-in-three-slow-rows, 10503]
 ---
