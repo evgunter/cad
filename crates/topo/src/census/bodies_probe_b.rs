@@ -355,18 +355,14 @@ fn probe_pockets() {
     };
     let mut tally = std::collections::BTreeMap::new();
     for i in 0..60 {
-        let phi = if i % 2 == 0 {
-            0.02 * (60.0_f64).powf(u())
-        } else {
-            1.2 * u() + 0.02
-        };
-        let angle = 20.0 * eps * (1e4_f64).powf(u());
-        let angle = angle.max(1e-8);
+        let phi = 0.16 + 1.0 * u();
+        let _ = i;
+        let angle = 5e-6_f64.max(100.0 * eps) * (2e2_f64).powf(u());
         let slope = angle * (0.5 + 5.0 * u()) * if u() < 0.5 { 1.0 } else { -1.0 };
         let k = Keel {
             angle,
             slope,
-            fit: (0.4 * eps * phi.sin() / (4.0 / 27.0 * slope.abs() * 2.0 * HALF)).min(0.2),
+            fit: (0.1 * eps / (4.0 / 27.0 * slope.abs() * 2.0 * HALF)).min(0.2),
             phi,
         };
         let down = u() < 0.5;
@@ -394,46 +390,53 @@ fn probe_pockets() {
     panic!("report");
 }
 
-/// The unit cube under a spline top, two of its top rims carried by straight
-/// splines (exact), its corner (1, 1, 1) on a brick's.
+/// Two voids in one block that meet at the corner (1, 1, 1): a unit cube under
+/// a spline top, two of whose rims are splines on the chart's own rows (as a
+/// loft's are), and a plain cube.
 #[test]
 fn probe_spline_face_corner() {
     for (rise, spline) in [(0.0, false), (0.0, true), (0.3, false), (0.3, true)] {
-        let (mut body, _) = crate::test_support_fixtures::cube_topped_by(
+        let (mut cube, _) = crate::test_support_fixtures::cube_topped_by(
             crate::test_support_fixtures::raised_top(rise),
         );
         if spline {
             let c = P::new(1.0, 1.0, 1.0);
             for q in [P::new(0.0, 1.0, 1.0), P::new(1.0, 0.0, 1.0)] {
-                let (e, _) = edge(&body, c, q);
-                let (v0, v1) = body.edge_vertices(e).unwrap();
-                let (a, b) = (at(&body, v0), at(&body, v1));
-                let (f, g) = crate::readback::edge_sides(&body, e).unwrap().faces();
+                let (e, _) = edge(&cube, c, q);
+                let (v0, v1) = cube.edge_vertices(e).unwrap();
+                let (a, b) = (at(&cube, v0), at(&cube, v1));
+                let (f, g) = crate::readback::edge_sides(&cube, e).unwrap().faces();
                 let side = [f, g]
                     .into_iter()
                     .find(|&f| {
                         matches!(
-                            body.face(f).unwrap().surface(),
+                            cube.face(f).unwrap().surface(),
                             Ok(geom::Surface::Plane { .. })
                         )
                     })
                     .unwrap();
-                let knots = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
-                let curve = NurbsCurve3::new(knots, vec![a, b], vec![1.0; 2]).unwrap();
+                let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+                let curve =
+                    NurbsCurve3::new(knots, vec![a, a + (b - a) * 0.5, b], vec![1.0; 3]).unwrap();
                 let spec = EdgeCurveSpec {
-                    description: EdgeDescriptionSpec::chart(body.get_face(side).unwrap().surface),
+                    description: EdgeDescriptionSpec::chart(cube.get_face(side).unwrap().surface),
                     carrier: Curve3::Nurbs(std::sync::Arc::new(curve)),
                     param_start: 0.0,
                     param_end: 1.0,
                 };
-                body.set_edge_curve(e, spec, tol()).unwrap();
+                cube.set_edge_curve(e, spec, tol()).unwrap();
             }
-            crate::pcurves::mint_pcurves(&mut body, tol()).unwrap();
+            println!(
+                "minted {:?}",
+                crate::pcurves::mint_pcurves(&mut cube, tol()).map(|_| ())
+            );
         }
+        let mut body = brick::<f64>((-1.0, 3.0), (-1.0, 3.0), (-1.0, 3.0), tol());
+        graft_in_b(&mut body, &cube.reverted());
         let own: Vec<VertexKey> = body.vertices.keys().collect();
         graft_in_b(
             &mut body,
-            &brick::<f64>((1.0, 2.0), (1.0, 2.0), (1.0, 2.0), tol()),
+            &brick::<f64>((1.0, 2.0), (1.0, 2.0), (1.0, 2.0), tol()).reverted(),
         );
         let corner = |body: &Body<f64>, mine: bool| {
             body.vertices()
@@ -441,14 +444,28 @@ fn probe_spline_face_corner() {
                 .find(|&v| own.contains(&v) == mine && near(at(body, v), P::new(1.0, 1.0, 1.0)))
                 .unwrap()
         };
-        let ties = [(
-            crate::Cell::Vertex(corner(&body, true)),
-            crate::Cell::Vertex(corner(&body, false)),
-        )];
-        let records = crate::test_support::records(&body, ties);
+        let (x, y) = (corner(&body, true), corner(&body, false));
+        let ties = Ties {
+            vv: vec![(x, y), (y, x)],
+            ..Ties::default()
+        };
+        let geo = snapshot(&body);
+        let keys = touch_keys(&geo, &ties, &[x]).unwrap();
+        let s = census_entity_solid(&body, EntityId::Vertex(x)).unwrap();
+        let said = self_touch_verdict(
+            &body,
+            &geo,
+            &ties,
+            s,
+            &keys,
+            geo.vmap[&x],
+            Band::linear(tol()).unwrap(),
+        );
+        let records =
+            crate::test_support::records(&body, [(crate::Cell::Vertex(x), crate::Cell::Vertex(y))]);
         let r = validate_pseudomanifold(&body, &records, tol());
         println!(
-            "spline-face corner rise {rise} spline rims {spline}: {} {r:?}",
+            "spline-face corner rise {rise} spline rims {spline}: link {said:?}; tier 3p {} {r:?}",
             say(&r)
         );
     }
