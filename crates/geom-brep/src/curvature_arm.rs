@@ -127,7 +127,8 @@ pub(crate) fn arms_along<T: geom_core::Decide>(
 }
 
 /// **A spline chart's curvature arm bounded from below over an edge**:
-/// `read` (the lane's [`crate::NurbsLane::chart_arm`]) once, at the
+/// `read` (the lane's [`crate::NurbsLane::chart_arm`]) once, off the chart's
+/// cells at `cut`, at the
 /// middle of `carrier` over `span`, every cell counted at its distance
 /// from there less the carrier's length from the middle to its farther
 /// end ([`crate::ChartArmCells::arm_within`]): no cell is nearer any point
@@ -137,13 +138,13 @@ pub(crate) fn arms_along<T: geom_core::Decide>(
 /// refuses.
 #[must_use]
 pub(crate) fn chart_arm_over<T: geom_core::Decide>(
-    read: crate::ArmReader<T>,
+    (read, cut): (crate::ArmReader<T>, crate::EdgeArmCut),
     chart: &NurbsSurface<T>,
     carrier: &Curve3<T>,
     (a, b): (T, T),
     reach: Lever<T>,
 ) -> Option<Lever<T>> {
-    let (cells, ends) = read(chart).ok()?;
+    let (cells, ends) = read(chart, cut).ok()?;
     let m = geom::mid_param(a, b);
     let far = geom::carrier_speed::length_hi(carrier, a, m)
         .max(geom::carrier_speed::length_hi(carrier, m, b));
@@ -249,11 +250,14 @@ mod tests {
     use geom_core::test_support::RawEnds as _;
     use geom_core::{Interval, Lever, Point3, Real, Vec3};
 
+    const FINEST: crate::EdgeArmCut = crate::EdgeArmCut::Finest;
+
     fn read(
         chart: &geom::NurbsSurface<f64>,
+        cut: crate::EdgeArmCut,
     ) -> Result<crate::ArmCells<f64>, crate::ChartArmRefusal> {
         Ok((
-            crate::ChartArmCells::spans(&chart.included())?,
+            crate::ChartArmCells::beside_edge(&chart.included(), cut)?,
             geom_core::Bounds::ends,
         ))
     }
@@ -291,7 +295,7 @@ mod tests {
             geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
         );
         let reach = Lever::curvature_radius(100.0);
-        let over = super::chart_arm_over(read, &chart, &edge, (0.0, 10.0), reach)
+        let over = super::chart_arm_over((read, FINEST), &chart, &edge, (0.0, 10.0), reach)
             .expect("the bump's cells bound an arm")
             .length();
         let cells = crate::ChartArmCells::spans(&chart.included()).unwrap();
@@ -342,7 +346,7 @@ mod tests {
             geom::stated_direction(along).fixture_at(T::from_f64),
         );
         super::chart_arm_over(
-            lane.arm_reader(),
+            (lane.arm_reader(), FINEST),
             chart,
             &edge,
             (T::zero(), T::from_f64(whole.norm())),
@@ -645,7 +649,7 @@ mod tests {
             let reach = Lever::curvature_radius(c(2.0).sqrt());
             let third = c(1.0) / c(3.0);
             [
-                super::chart_arm_over(lane.arm_reader(), &chart, &edge, (c(0.0), third), reach)
+                super::chart_arm_over((lane.arm_reader(), FINEST), &chart, &edge, (c(0.0), third), reach)
                     .expect("an edge's arm")
                     .length(),
                 super::chart_curvature_arm(Some(lane), &chart, edge.eval(third), reach).length(),
@@ -700,7 +704,7 @@ mod tests {
         );
         let i = |x: f64| Interval::from_bounds(x, x);
         let boxed = super::chart_arm_over(
-            crate::NurbsLaneOf::arm_reader(crate::NurbsLane::<Interval>::certified()),
+            (crate::NurbsLaneOf::arm_reader(crate::NurbsLane::<Interval>::certified()), FINEST),
             &dented().fixture_at(i),
             &edge.fixture_at(geom_core::lift::Embed),
             (i(0.0), Interval::from_bounds(0.1, 0.7)),
@@ -709,7 +713,7 @@ mod tests {
         .expect("an arm")
         .length();
         let member = super::chart_arm_over(
-            crate::NurbsLaneOf::arm_reader(crate::NurbsLane::<f64>::certified()),
+            (crate::NurbsLaneOf::arm_reader(crate::NurbsLane::<f64>::certified()), FINEST),
             &dented(),
             &edge,
             (0.0, 0.7),

@@ -964,6 +964,34 @@ impl ChartArmCells {
         })
     }
 
+    /// The chart's cells as an edge's crossing reads its arm off them
+    /// ([`EdgeArmCut`]).
+    ///
+    /// # Errors
+    ///
+    /// [`ChartArmRefusal::PatchBound`] where the patch bound refuses the
+    /// chart.
+    pub fn beside_edge(
+        net: &geom::surfaces::NurbsSurface<Interval>,
+        cut: EdgeArmCut,
+    ) -> Result<Self, ChartArmRefusal> {
+        if cut == EdgeArmCut::Finest || !EdgeArmCut::part(net) {
+            return Self::spans(net);
+        }
+        let chart = chart_key(net);
+        let held: Option<Vec<_>> = crate::patch_bound::quotient_span_cells(net)
+            .ok()
+            .and_then(|cells| {
+                cells
+                    .iter()
+                    .map(|&(at, ..)| span_cell_cells(net, &chart, CellResolution::Span, at))
+                    .collect()
+            });
+        let cells = held.ok_or(ChartArmRefusal::PatchBound)?;
+        let cells = cells.iter().flat_map(|c| c.iter().cloned()).collect();
+        Ok(Self::on(net, std::rc::Rc::new(cells)))
+    }
+
     fn on(
         net: &geom::surfaces::NurbsSurface<Interval>,
         cells: std::rc::Rc<Vec<PatchCell>>,
@@ -1183,6 +1211,27 @@ impl FinerCells {
     }
 }
 
+/// **How finely a rational chart is cut where an edge's crossing reads its
+/// arm** ([`ChartArmCells::beside_edge`]). Either cut's cells enclose the
+/// whole chart, so the arm read off either bounds the chart's from below; the
+/// finer one is seldom shorter, and costs many times as much. An integral
+/// chart is read off its span cells at both.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EdgeArmCut {
+    /// One cell per span cell ([`span_cell_cells`]'s, which the turn bound
+    /// reads too).
+    SpanCells,
+    /// [`ChartArmCells::spans`]' cells.
+    Finest,
+}
+
+impl EdgeArmCut {
+    /// Whether the two cuts of `chart` are two: whether it is rational.
+    pub(crate) fn part<T: geom_core::Real>(chart: &geom::surfaces::NurbsSurface<T>) -> bool {
+        chart.constant_weight().is_none()
+    }
+}
+
 /// **Why [`chart_arm`] read no arm.**
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChartArmRefusal {
@@ -1346,6 +1395,16 @@ fn cell_memo() -> CellMemo {
 std::thread_local! {
     static ARM_CELLS: CellMemo = cell_memo();
     static SPAN_CELL_CELLS: CellMemo = cell_memo();
+}
+
+/// How often this thread bounded a chart's cells whole
+/// ([`chart_arm_cells`]), and one span cell's ([`span_cell_cells`]).
+#[cfg(test)]
+pub(crate) fn cells_bounded() -> [u64; 2] {
+    [
+        crate::memo::counts(&ARM_CELLS).1,
+        crate::memo::counts(&SPAN_CELL_CELLS).1,
+    ]
 }
 
 /// A chart's cells cut as `cut` says, `None` where the patch bound
