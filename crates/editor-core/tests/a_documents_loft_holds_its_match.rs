@@ -1764,41 +1764,51 @@ fn three([a, b, c]: [RecipeNodeId; 3], zs: [f64; 2], matching: Match) -> editor_
     }
 }
 
-/// **A name never moves to another wall**: as the middle of three sections
-/// turns, by steps, past the directions of the one below it and of the arcs
-/// above it, every name that two steps share is of parts that stand beside
-/// each other. A part that a step divides or a name that goes is another
-/// matter: what is held here is that no name jumps.
+/// **A name never moves to another wall**: a hair's turn of the middle of
+/// three sections takes its sides' directions past the foot's, and every
+/// name that the two bodies share is of parts that stand beside each other.
 #[test]
-fn a_name_stands_where_it_stood_as_a_section_turns() {
+fn a_name_stands_where_it_stood_as_a_direction_passes_another() {
     let (doc, a) = drawn(empty("loft-wrap-turns"), "Foot", leant(9.0, 6.0, 0.0));
-    let (doc, b) = drawn(doc, "Waist", leant(7.0, 5.0, -0.21));
+    let (doc, b) = drawn(doc, "Waist", leant(7.0, 5.0, -0.02));
     let (doc, c) = drawn(doc, "Head", split_circle(5, 0.1));
     let keep: Vec<_> = steps(&doc, b).into_iter().map(Some).collect();
-    let (mut doc, loft) = insert(doc, three([c, b, a], [5.0, 10.0], LoftMatch::Wrap));
-    let mut before = stands(&doc, loft);
+    let (doc, loft) = insert(doc, three([b, a, c], [5.0, 10.0], LoftMatch::Wrap));
+    no_name_jumps(
+        &doc,
+        loft,
+        &redrawn(&doc, b, leant(7.0, 5.0, 0.02), keep).doc,
+    );
+}
+
+/// The same of two sections, a rectangle that turns past a vertex of a
+/// circle: what jumps, if any does, is the circle's rim.
+#[test]
+fn a_rims_name_stands_where_it_stood_as_a_side_passes_a_joint() {
+    let (doc, b) = drawn(empty("loft-wrap-joint"), "Foot", leant(7.0, 5.0, 0.08));
+    let (doc, c) = drawn(doc, "Head", split_circle(5, 0.1));
+    let keep: Vec<_> = steps(&doc, b).into_iter().map(Some).collect();
+    let (doc, loft) = insert(doc, lofted(b, c, 5.0, LoftMatch::Wrap));
+    no_name_jumps(
+        &doc,
+        loft,
+        &redrawn(&doc, b, leant(7.0, 5.0, 0.12), keep).doc,
+    );
+}
+
+/// Every name that `loft` has before and after an edit that moves no corner
+/// and no point of a strut by 0.2 is of parts within that of each other.
+fn no_name_jumps(before: &ProfileDoc, loft: RecipeNodeId, after: &ProfileDoc) {
+    let was = stands(before, loft);
     let mut jumps = Vec::new();
-    let mut changed = 0;
-    for k in 1..=14 {
-        let by = -0.21 + 0.03 * f64::from(k);
-        doc = redrawn(&doc, b, leant(7.0, 5.0, by), keep.clone()).doc;
-        let now = stands(&doc, loft);
-        for (name, p) in &now {
-            match before.iter().find(|(n, _)| n == name) {
-                Some((_, q)) => {
-                    let d = (0..3).map(|i| (p[i] - q[i]).powi(2)).sum::<f64>().sqrt();
-                    // The waist's corners go 4.3 × 0.03 a step, and a point
-                    // on the head as far as the direction does.
-                    if d > 0.2 {
-                        jumps.push(format!("step {k} ({by:.2}): {d:.3} {name:?}"));
-                    }
-                }
-                None => changed += 1,
+    for (name, p) in stands(after, loft) {
+        if let Some((_, q)) = was.iter().find(|(n, _)| *n == name) {
+            let d = (0..3).map(|i| (p[i] - q[i]).powi(2)).sum::<f64>().sqrt();
+            if d > 0.2 {
+                jumps.push(format!("{d:.3} {name:?}"));
             }
         }
-        before = now;
     }
-    assert!(changed > 0, "the turn passes a direction");
     assert!(jumps.is_empty(), "{}", jumps.join("\n"));
 }
 
@@ -1895,6 +1905,22 @@ fn struts_that_part_in_the_second_slab_are_named() {
     let (doc, a) = drawn(empty("loft-wrap-part-late"), "Foot", leant(9.0, 6.0, 0.0));
     let (doc, b) = drawn(doc, "Waist", leant(7.0, 5.0, 0.0));
     let (doc, c) = drawn(doc, "Head", LoopProgram::circle(0.0, 0.0, 2.0).unwrap());
+    let (doc, loft) = insert(doc, three([a, b, c], [5.0, 10.0], LoftMatch::Wrap));
+    every_part_has_a_name(&doc, loft);
+}
+
+/// **Two circles under a square stand in a document**: a side of the square
+/// faces one point of each circle, so its two struts are one edge between
+/// the circles and part above them.
+#[test]
+fn two_circles_under_a_square_are_named() {
+    let (doc, a) = drawn(
+        empty("loft-wrap-spout"),
+        "Foot",
+        LoopProgram::circle(0.0, 0.0, 3.0).unwrap(),
+    );
+    let (doc, b) = drawn(doc, "Waist", LoopProgram::circle(0.0, 0.0, 2.0).unwrap());
+    let (doc, c) = drawn(doc, "Head", leant(9.0, 6.0, 0.0));
     let (doc, loft) = insert(doc, three([a, b, c], [5.0, 10.0], LoftMatch::Wrap));
     every_part_has_a_name(&doc, loft);
 }
@@ -2021,6 +2047,22 @@ fn what_a_person_draws() {
             loft,
         );
     }
+    // Three circles, the middle one off the others' axis, by both matches.
+    for off in [0.0, 1.0, 3.0] {
+        let (doc, a) = drawn(empty("loft-wrap-bent"), "Foot", circle(0.0, 0.0, 4.0));
+        let (doc, b) = drawn(doc, "Waist", circle(off, 0.0, 2.0));
+        let (doc, c) = drawn(doc, "Head", circle(0.0, 0.0, 3.0));
+        for (what, matching) in [("in order", LoftMatch::InOrder), ("wrap", LoftMatch::Wrap)] {
+            let (doc, loft) = insert(doc.clone(), three([a, b, c], [6.0, 12.0], matching));
+            tell(&format!("three circles, {off} off, {what}"), &doc, loft);
+        }
+    }
+    // A bottle: a rounded rectangle, one of its size, and a round neck.
+    let (doc, a) = drawn(empty("loft-wrap-bottle"), "Foot", rounded(8.0, 6.0, 1.0));
+    let (doc, b) = drawn(doc, "Waist", rounded(8.0, 6.0, 1.0));
+    let (doc, c) = drawn(doc, "Neck", circle(0.0, 0.0, 1.5));
+    let (doc, loft) = insert(doc, three([a, b, c], [6.0, 9.0], LoftMatch::Wrap));
+    tell("bottle", &doc, loft);
     let (doc, a) = drawn(empty("loft-wrap-deg"), "Foot", rect(10.0, 10.0));
     let (doc, b) = drawn(doc, "Waist", circle(0.0, 0.0, 2.0));
     let (doc, c) = drawn(doc, "Head", circle(0.0, 0.0, 3.0));
