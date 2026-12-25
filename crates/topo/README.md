@@ -768,6 +768,10 @@ into pieces, or *removed*. One carry reads that, for every operation:
 - **Divided, or held by a cell that an offset or a blend moved**: the
   census reads the record again on each pair of pieces, and it lands on
   every pair that meets.
+- **A pair that does not read** ends the carry where the record lands on
+  no other pair, or where the census of the finished body does not itself
+  look for a touch like that. Otherwise the record goes on without it,
+  and a touch there that is owed a record is found by that census.
 - **Between two cells that the operation made**: a split has one plane,
   so where its cells meet is where the record says. A boolean cuts with
   many surfaces, so it decides each such meeting, and the landing cites
@@ -775,8 +779,6 @@ into pieces, or *removed*. One carry reads that, for every operation:
 - **Landing on nothing**: the record is used up where the touch itself
   was removed, or where the two sides went to different bodies.
   Otherwise it is stale. A cell that was not accounted for refuses.
-- **A cut copies a cell that lies on it once for each run of material
-  that the cell bounds there**, and says so where it makes the copy.
 - **A cut copies a cell that lies on it once for each run of material
   that the cell bounds there**, and says so where it makes the copy.
 - **A cell that replaces another without holding it**, as a blend

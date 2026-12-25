@@ -81,6 +81,10 @@ pub enum CarryRefusal {
     /// point or run as all of their meeting (they meet at two or more
     /// points, or at one beside a run they share, or the reading did not
     /// settle that what it found is all of it).
+    ///
+    /// Where the record lands on another pair too, it is refused only for two
+    /// minted edges, or for a touch that the census of the finished body does
+    /// not look for: any other is set aside, since the census asks for it.
     Unread {
         /// The record's index in the input's list.
         record: u32,
@@ -984,6 +988,14 @@ fn faces_beside(
 /// same body ([`faces_beside`]), since an edge that ends a line touch is
 /// read off the line its own face and the other touch along.
 ///
+/// **A pair the confirm cannot read is set aside** where the census asks
+/// itself, of the finished body, for a touch there
+/// ([`crate::census::RecordConfirm::census_asks`]). A row that lands on another
+/// pair, or is structure, is carried without it: a touch on it that is owed a
+/// record is then reported there (`UnrecordedContact`), never lost. Two minted
+/// edges are not set aside: a meeting of theirs is one that the op decides and
+/// cites.
+///
 /// A row that lands nowhere, every pair read definitely, is **consumed**
 /// where:
 ///
@@ -1014,8 +1026,9 @@ fn faces_beside(
 ///
 /// # Errors
 ///
-/// [`CarryRefusal::Unread`] for a pair the confirm cannot read, two
-/// minted edges whose meeting names no one point among them, and for
+/// [`CarryRefusal::Unread`] for a pair the confirm cannot read, where it
+/// is not set aside or the row lands on no other; for two minted edges
+/// whose meeting names no one point; and for
 /// a removed member with no `removed` body to read it in; for a
 /// row that lands nowhere and is not consumed, [`CarryRefusal::Stale`]
 /// where some pair was read, [`CarryRefusal::Pair`] where every pair is
@@ -1081,6 +1094,7 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
         let mut read = false;
         let mut structure: Option<ContactPairError> = None;
         let mut on_structure = false;
+        let mut set_aside: Option<CarryRefusal> = None;
         let mut held_by: [bool; 2] = [false, false];
         let mut held_at: [Vec<(usize, Cell)>; 2] = [Vec::new(), Vec::new()];
         for (s, (&body, confirm)) in sides.iter().zip(&mut confirms.sides).enumerate() {
@@ -1179,11 +1193,15 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
                                     EdgesMeeting::Point(met) => meeting = Some(met),
                                 }
                             }
-                            _ => {
-                                if !confirm.meets(pair, &beside[s]).map_err(|_| unread_pair())? {
+                            _ => match confirm.meets(pair, &beside[s]) {
+                                Ok(true) => {}
+                                Ok(false) => continue,
+                                Err(_) if confirm.census_asks(pair) => {
+                                    set_aside.get_or_insert_with(unread_pair);
                                     continue;
                                 }
-                            }
+                                Err(_) => return Err(unread_pair()),
+                            },
                         }
                     }
                     let at_a_point = meeting.is_some() || a_point || b_point;
@@ -1201,6 +1219,11 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
         }
         if landed || on_structure {
             continue;
+        }
+        // The touch may be on the pair that was not read, so nothing below
+        // consumes the row, nor calls it stale.
+        if let Some(refusal) = set_aside {
+            return Err(refusal);
         }
         // The touch read against what the op removed: the members each
         // division names, against every cell of the other record cell,
@@ -1608,6 +1631,124 @@ mod tests {
             carry(corner),
             Ok(0),
             "the corner, minted in the bottom's division, is structure"
+        );
+    }
+
+    /// **A record that lands is not refused for another pair that does not
+    /// read, where the census asks itself for a touch there.** A bar stands on
+    /// a block's top, and its edge ends five zeros in over a second block's
+    /// top, a run in band. The edge's record, its face divided into the two
+    /// tops, lands on the first. Red, `Unread`, where an unread pair ends the
+    /// carry.
+    ///
+    /// A record that lands on no pair refuses for the one that did not read:
+    /// not consumed, though its touch is found on a removed member. Red, one
+    /// consumed, where the unread pair is forgotten.
+    ///
+    /// And a record that lands is refused all the same for an unread touch that
+    /// the census does not look for, a corner five zeros off a cylinder's wall.
+    #[test]
+    fn a_record_that_lands_is_not_refused_for_a_pair_the_census_asks_for() {
+        use crate::props::AtRestPolicy;
+        use crate::test_support_fixtures::{brick, face_facing, seamless_drum};
+        let tol = Tol::witness();
+        let band = geom_core::Band::linear(tol).unwrap();
+        let near = 5.0 * band.zero();
+        let into = |body: &mut crate::Body<f64>, solid: &crate::Body<f64>| {
+            super::super::combine::graft_solids_minted(body, solid)
+                .unwrap()
+                .0
+        };
+        // `row`, its face divided into `pieces` with `removed` gone, carried.
+        let carry = |body: &crate::Body<f64>, row: [Cell; 2], pieces: &[Cell], removed: &[Cell]| {
+            let division = crate::Division {
+                pieces: pieces.to_vec(),
+                minted: vec![],
+                removed: removed.to_vec(),
+            };
+            let lineage = crate::Lineage::new()
+                .with(row[1], crate::Fate::Divided(division))
+                .unwrap();
+            let read_in = super::RemovedIn {
+                body,
+                cells: std::collections::BTreeMap::new(),
+            };
+            super::landings(
+                &[row],
+                &lineage,
+                (&[body], Some(&read_in)),
+                &mut super::Confirms::new(1),
+                band,
+                <f64 as AtRestPolicy>::region_lane(),
+            )
+            .map(|landed| landed.iter().map(|l| l.at).collect::<Vec<_>>())
+        };
+        let unread = |body: &crate::Body<f64>, a, b| {
+            Err(super::CarryRefusal::Unread {
+                record: 0,
+                cells: Contact::new(body, a, b).unwrap().cells(),
+            })
+        };
+        // The bar's corner nearest `(x, y, 1)`.
+        let corner = |body: &crate::Body<f64>, x: f64, y: f64| {
+            let off = |v: &crate::Vertex| {
+                (*body.get_point(v.point).unwrap() - geom_core::Point3::new(x, y, 1.0)).norm()
+            };
+            body.vertices()
+                .min_by(|a, b| off(a.1).total_cmp(&off(b.1)))
+                .unwrap()
+                .0
+        };
+
+        let blocks = [(0.0, 1.0), (1.5, 2.5)].map(|x| brick(x, (0.0, 1.0), (0.0, 1.0), tol));
+        let bar = brick((0.25, 1.5 + near), (0.4, 0.6), (1.0, 2.0), tol);
+        let foot = [0.25, 1.5 + near].map(|x| corner(&bar, x, 0.4));
+        let edge = bar
+            .edges()
+            .find(|&(e, _)| {
+                let (a, b) = bar.edge_vertices(e).unwrap();
+                foot.contains(&a) && foot.contains(&b)
+            })
+            .unwrap()
+            .0;
+        let mut body = crate::Body::<f64>::new();
+        let [first, second] =
+            blocks.map(|block| Cell::Face(into(&mut body, &block).faces[face_facing(&block, 1.0)]));
+        let edge = Cell::Edge(into(&mut body, &bar).edges[edge]);
+        assert_eq!(
+            carry(&body, [edge, first], &[first, second], &[]),
+            Ok(vec![[edge, first]]),
+            "it lands on the first top"
+        );
+        for removed in [&[][..], &[first]] {
+            assert_eq!(
+                carry(&body, [edge, first], &[second], removed),
+                unread(&body, edge, second),
+                "it lands nowhere, {removed:?} removed"
+            );
+        }
+
+        let block = brick((0.5, 3.0), (-1.0, 1.0), (0.0, 1.0), tol);
+        let drum = seamless_drum::<f64>(1.0, 2.0, tol);
+        let post = brick((1.0 + near, 2.0), (0.0, 0.5), (1.0, 2.0), tol);
+        let mut body = crate::Body::<f64>::new();
+        let top = Cell::Face(into(&mut body, &block).faces[face_facing(&block, 1.0)]);
+        let wall = drum
+            .face_views()
+            .find(|f| f.expect_described().kind() == geom::SurfaceKind::Cylinder)
+            .unwrap()
+            .key();
+        let wall = Cell::Face(into(&mut body, &drum).faces[wall]);
+        let foot = Cell::Vertex(into(&mut body, &post).vertices[corner(&post, 1.0 + near, 0.0)]);
+        assert_eq!(
+            carry(&body, [foot, top], &[top], &[]),
+            Ok(vec![[foot, top]]),
+            "it lands on the top"
+        );
+        assert_eq!(
+            carry(&body, [foot, top], &[top, wall], &[]),
+            unread(&body, foot, wall),
+            "the census does not look for the corner on the wall"
         );
     }
 

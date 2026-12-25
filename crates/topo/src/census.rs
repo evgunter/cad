@@ -15324,7 +15324,12 @@ fn conventional_vertices<T: Real>(geo: &Geo<T>, edge: EdgeKey) -> Vec<VertexKey>
 /// Off the carrier or outside the face, the record is stale. Where
 /// `reading` asks ([`Reading::Sides`]), a line edge the face holds has its
 /// material read against the face's ([`run_sides`]): the record answers
-/// for the overlap, never for its sides (D1).
+/// for the overlap, never for its sides (D1). An edge that lies on the plane
+/// over a run alone is not read for them: it meets the plane at one point, and a
+/// wall that crosses the face does so along a line from there. Where that line
+/// ends, past the band, the passes find the crossing, record or none. Where the
+/// face ends within it, the two do not cross, though a wall turns into the
+/// face's side of the plane.
 fn confirm_edge_face<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     geo: &Geo<T>,
@@ -15357,7 +15362,8 @@ fn confirm_edge_face<T: crate::props::AtRestPolicy>(
             }
             Ok(OnPlane::Run { on, near }) => {
                 match run_in_plane_face(body, (e, on, near), f, geo, band, errors) {
-                    Ok(run) => run.into_iter().collect(),
+                    Ok(true) => return,
+                    Ok(false) => Vec::new(),
                     Err(refused) => {
                         errors.extend(refused);
                         return;
@@ -15535,26 +15541,11 @@ fn on_plane<T: Decide>(
     })
 }
 
-/// That a face holds a run of an edge ([`run_in_plane_face`]), which carries
-/// the run.
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct HeldRun;
-
-impl Answer for HeldRun {
-    fn says(self) -> Says {
-        Sign::Positive.says()
-    }
-
-    fn carries(self) -> bool {
-        true
-    }
-}
-
-/// **A run of line edge `e` inside planar face `f`, of `on`, the one run of it
-/// on `f`'s plane** ([`on_plane`]), one question of the reader door
+/// **Whether planar face `f` holds a run of line edge `e` inside it, of `on`,
+/// the one run of `e` on `f`'s plane** ([`on_plane`]), one question of the reader door
 /// (`CensusRead::HeldRun`): what of `on` lies in each cell the face's boundary
 /// cuts the edge into ([`ef_cuts`]), where it has a length and the face holds
-/// it ([`cell_held`]). `None` where every cell is decided to have none.
+/// it ([`cell_held`]). Not where every cell is decided to have none.
 ///
 /// One run shows that the two interiors meet, whatever a cell beside it leaves
 /// in band: where `on` ends is the band's, so it can stop anywhere past the
@@ -15578,7 +15569,7 @@ fn run_in_plane_face<T: geom_brep::ScalarLanes>(
     geo: &Geo<T>,
     band: Band,
     errors: &PairFindings,
-) -> Result<Option<(T, T)>, PairFindings> {
+) -> Result<bool, PairFindings> {
     let point = |s| e.p0 + e.dir.get() * s;
     // On the lengths of `e`, less `near.0`.
     let part = EdgeGeo {
@@ -15593,7 +15584,7 @@ fn run_in_plane_face<T: geom_brep::ScalarLanes>(
         return Err(refused);
     };
     if dives_in(body, &part, f, &cuts, band, errors)? {
-        return Ok(None);
+        return Ok(false);
     }
     let on = (on.0 - near.0, on.1 - near.0);
     let read = k_stats::read_in_turn_with(CensusRead::HeldRun, cuts.windows(2), |pair, _| {
@@ -15611,22 +15602,19 @@ fn run_in_plane_face<T: geom_brep::ScalarLanes>(
             })
         };
         Ok::<_, core::convert::Infallible>(match held() {
-            Ok(true) => {
-                let run = (run.0 + near.0, run.1 + near.0);
-                Ok(k_stats::Answered::with(HeldRun, run))
-            }
+            Ok(true) => Ok(k_stats::Answered::<_, ()>::bare(Sign::Positive)),
             Ok(false) => none(errors.again()),
             Err(unread) => none(unread),
         })
     });
     match read {
-        Ok(Ok(held)) => Ok(held.value),
+        Ok(Ok(_)) => Ok(true),
         Ok(Err(unanswered)) => {
             // reader_door: refusal — no cell answered: each one's own refusal is handed on
             let unread = unanswered.into_attempts().into_iter();
             refused.extend(unread.flat_map(|(_, unread)| unread));
             if refused.is_empty() {
-                Ok(None)
+                Ok(false)
             } else {
                 Err(refused)
             }
@@ -16629,6 +16617,39 @@ impl<'b, T: crate::props::AtRestPolicy> RecordConfirm<'b, T> {
             &mut errors,
         );
         read_of(errors)
+    }
+
+    /// **Whether the census asks itself, of a finished body, for a touch of
+    /// `pair` that no record names**, so that a touch lost from the records
+    /// is found there, or is one that they owe no record:
+    ///
+    /// - vertices and edges among themselves, on any carrier (passes 1, 2,
+    ///   2′, 5 and 5′);
+    /// - a vertex on a planar face (pass 3);
+    /// - a straight edge against a planar face (pass 4). The run is owed no
+    ///   record of its own: what is owed is where it is bounded, and each
+    ///   bound is one of the touches above (the module doc, D3);
+    /// - two planar faces, whose overlap is found as an area
+    ///   ([`planar_face_pairs`]) or by the touches of the cells that bound
+    ///   it.
+    ///
+    /// A curved face's touch with a face, edge or vertex of its own solid
+    /// goes undetected, and so does a curved edge's with a planar face (the
+    /// module doc).
+    pub(crate) fn census_asks(&self, pair: crate::Contact) -> bool {
+        use crate::Cell;
+        let planar = |f| self.geo.faces.iter().any(|g| g.key == f);
+        match pair.cells() {
+            [
+                Cell::Vertex(_) | Cell::Edge(_),
+                Cell::Vertex(_) | Cell::Edge(_),
+            ] => true,
+            [Cell::Vertex(_), Cell::Face(f)] | [Cell::Face(f), Cell::Vertex(_)] => planar(f),
+            [Cell::Edge(e), Cell::Face(f)] | [Cell::Face(f), Cell::Edge(e)] => {
+                self.geo.line_edge(e).is_some() && planar(f)
+            }
+            [Cell::Face(a), Cell::Face(b)] => planar(a) && planar(b),
+        }
     }
 
     /// [`Self::meets`] of `edge` and `face`, for a row that asks it.
