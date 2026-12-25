@@ -1,6 +1,6 @@
 # Review: a corner on record clears the touch, and not the wall
 
-Common brief: `briefs/reviewer-common.md`. Tier: single, FULL. The PR number, the frozen head and the base are in your prompt. The base is PR 11106's branch (a rest whose area does not read is recorded; its review is `briefs/reports/review-pr-11106.md` where it is there): review only the difference. Row: `work/scalar/a-vf-record-defers-a-whole-curved-face-pair-at-the-backstop.md` (P0). The rule is DESIGN `[topology.records]`: "Touching is always recorded", "a meeting with no record is never blessed".
+Common brief: `briefs/reviewer-common.md`. Tier: single, FULL. The PR number, the frozen head and the base are in your prompt. The base is main, which holds PR 11106 (a rest whose area does not read is recorded; its review is `briefs/reports/review-pr-11106.md`). Row: `work/scalar/a-vf-record-defers-a-whole-curved-face-pair-at-the-backstop.md` (P0). The rule is DESIGN `[topology.records]`: "Touching is always recorded", "a meeting with no record is never blessed".
 
 ## What it does
 
@@ -13,7 +13,7 @@ The census's backstop (`census.rs`, `backstop_face_proximity`, arm 1) reads the 
 
 Anything else refuses as before (`Undecidable::MayOverlap`). With it go the corners and joints that PR 11106 asked for only to clear a wall (`Declared::stands_a_wall`, `brings`), so a seat's faces alone are enough.
 
-**Known, and not a finding:** a wall that goes below `P` *beside* `F` (a hook, a clamp over the plate's edge) is not cleared, since the height is read over the whole plane. The PR body counts those that main accepted. A second PR reads the section of the wall with the plane for them. A self-touch inside one solid is nobody's arm here, and is traced after this lands.
+**Known, and not a finding:** a wall that goes below `P` *beside* `F` (a hook, a clamp over the plate's edge) is not cleared, since the height is read over the whole plane. The PR body counts those that main accepted. A second PR reads the section of the wall with the plane for them. A self-touch inside one solid is nobody's arm here, and is traced after this lands. A dome on its rim and half a torus on its two rims have every face pair cleared and are still refused as solids, by arm 2 (`AllOn`, since each corner of theirs is on the plate): that is a row of INSIDE's.
 
 ## Claims to falsify
 
@@ -34,4 +34,4 @@ Anything else refuses as before (`Undecidable::MayOverlap`). With it go the corn
 
 ## Runs
 
-The lane ran the fast sets and its count. Do not repeat them. Run what bears on the claims, on both trees where a verdict could differ (a target directory for each worktree), and mutants: each arm of `touches_as_recorded`'s match to `true`, `one_way`'s four sides and four corners one at a time, `Crease` for `Smooth` and back, the window's `End`, each `None` in `edge_held` and `trough_held` to `Some(true)`. Three ε (1e-9, 1e-6, 1.37e-12) for whatever you add.
+The lane runs the fast sets and its count. Do not repeat them. Run what bears on the claims, on both trees where a verdict could differ (a target directory for each worktree), and mutants: each arm of `touches_as_recorded`'s match to `true`, `one_way`'s four sides and four corners one at a time, `Crease` for `Smooth` and back, the window's `End`, each refusal in `edge_held` and `trough_held` to a pass. Three ε (1e-9, 1e-6, 1.37e-12) for whatever you add.
