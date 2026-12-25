@@ -4314,7 +4314,8 @@ fn every_slot_word_reads_back_to_the_slot_it_names() {
             // value's number by its constraint, a list's entry by its
             // position, a constraint's side by its constraint and which
             // side, a value's direction or axis by its constraint, an
-            // indexed read's index by its seat, and a drawn
+            // indexed read's index by its seat, a left-out member's by
+            // its entry and its key, and a drawn
             // profile's traced face by its place among the faces it
             // reads, none of which the word carries.
             None => assert!(
@@ -4330,6 +4331,7 @@ fn every_slot_word_reads_back_to_the_slot_it_names() {
                         | "member"
                         | "cut"
                         | "index"
+                        | "left_out"
                         | "measured"
                         | "cleared"
                         | "side"
