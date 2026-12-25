@@ -329,6 +329,7 @@ class TestAListLeavesOutMembers(unittest.TestCase):
         j = index(doc, "j", doc.parse_formula("n"), after=i)
         pitch = Formula.length_in(PITCH, m)
         grid = doc.insert(Node.grid((i, "x", pitch), (j, "y", pitch), one, doc.space(one)))
+        doc.apply(DocEdit.set_yields(i, [doc.output(grid)]))
         volume = mass_of(evaluate(doc), one).volume
         rows = {
             "one row": (doc.insert(Node.union([grid[1].less()])), lambda n: n),

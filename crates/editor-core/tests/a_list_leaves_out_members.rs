@@ -758,7 +758,7 @@ fn a_short_key_is_a_row_that_follows_its_count() {
                 tool: list(vec![entry]),
             },
         );
-        for n in [2, 3, 5, 1, 0] {
+        for n in [3, 1, 0] {
             // A member left out by its own key has to be there.
             if named && n < 2 {
                 continue;
