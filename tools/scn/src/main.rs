@@ -55,6 +55,7 @@ fn slab(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Body<f64> {
         Extrusion::Distance {
             depth: real(z.1 - z.0),
             side: ExtrudeSide::Along,
+            slide: geom_core::Vec2::new(0.0, 0.0),
         },
         Tol::witness(),
     )
@@ -68,7 +69,7 @@ fn pin(x: f64, y: f64) -> topo::AtRestBody<f64> {
     let plane = SketchPlane::from_frame(RigidMotion::axes_xy(p3(0.0, 0.0, -1.0)));
     let circle = profile::circle(p2(x, y), 2.0, Tol::witness()).expect("a positive radius").into();
     let profile = validated(plane, vec![circle], Tol::witness()).expect("the pin profile validates");
-    extrude(&profile, Extrusion::Distance { depth: real(5.0), side: ExtrudeSide::Along }, Tol::witness())
+    extrude(&profile, Extrusion::Distance { depth: real(5.0), side: ExtrudeSide::Along, slide: geom_core::Vec2::new(0.0, 0.0) }, Tol::witness())
         .expect("the pin extrudes").body
 }
 
@@ -84,7 +85,7 @@ fn plate(n: usize) -> topo::AtRestBody<f64> {
         loops.push(profile::circle(c, 2.0, Tol::witness()).expect("a positive radius").into());
     }
     let profile = validated(SketchPlane::<f64>::xy(), loops, Tol::witness()).expect("the plate validates");
-    extrude(&profile, Extrusion::Distance { depth: real(3.0), side: ExtrudeSide::Along }, Tol::witness())
+    extrude(&profile, Extrusion::Distance { depth: real(3.0), side: ExtrudeSide::Along, slide: geom_core::Vec2::new(0.0, 0.0) }, Tol::witness())
         .expect("the plate extrudes").body
 }
 /// The tour's `hollowring` outer wall: `benches/kernel.rs`'s torus.
