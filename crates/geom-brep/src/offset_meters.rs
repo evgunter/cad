@@ -1306,8 +1306,9 @@ impl CellResolution {
     /// **The ladder a reader climbs**, coarsest first: each rung's cells
     /// cost more than the last's and enclose the chart more tightly, so
     /// a reading the coarser cells carry never pays for the finer. It
-    /// stops short of [`Self::Sixteenths`], whose cells cost a validation seconds on a sweep's wall for spans the eighths
-    /// do not already carry.
+    /// stops short of [`Self::Sixteenths`], whose cells cost a validation
+    /// seconds on a sweep's wall for spans the eighths do not already
+    /// carry.
     pub const LADDER: [Self; 3] = [Self::Span, Self::Quarters, Self::Eighths];
 
     /// The pieces per span direction.
