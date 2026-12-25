@@ -1,30 +1,45 @@
 ---
 id: an-obrounds-end-arc-clear-of-a-round-base-refuses-where-the-base-crosses-its-flats
 kind: issue
-title: A leaned obround's end wall that stands clear of a round face refuses where that face crosses the obround's flat sides
+title: A pin in a leaned slot refuses where it stands across the chord of the slot's end arc, though it touches nothing
 status: open
 opened: 2026-12-25
-priority: P3
+priority: P1
 cost: M
 ---
 
-Found by the review's probe on PR 10976's gate, 2026-12-25 (`review_10976_b
-round`, poses 1000044 and 1000151).
+Found by the review's probe on PR 10976's gate, 2026-12-25, as an obround post
+under a round disc, and then run on the pose that people make: **a pin in a
+slot.** A slab 1 high with an obround slot (half-length 1.5, end radius 0.5)
+leaned by `(0.1, 0.05)`, and an upright pin standing in it, clear all round:
 
-An obround of half-length 1.5 and end radius 0.5, leaned, stands under a round
-disc of radius 1.05 centred on it. The disc's rim crosses the obround's two flat
-sides and stands 0.07 clear of its end arcs, yet the pair of an end wall and the
-disc's wall refuses at the operand gate (`CurvedPairUnsupported`). The radius is
-inferred: the probe draws 1.05 or 2.05 and does not print which, and at 2.05 the
-disc holds the whole obround.
+| pin | in the leaned slot | in the upright slot |
+|---|---|---|
+| radius 0.2 or 0.35, at 0 or 0.5 along the slot | builds | builds |
+| radius 0.2 at 0.75 | **refuses** | builds |
+| radius 0.35 at 0.75 or 0.9 | **refuses** | builds |
+| radius 0.2 at 0.9, and either at the end arc's centre | builds | builds |
 
-`crates/topo/src/census/elliptic_gap.rs` cuts the two faces into slabs along a
-rim, and in a slab reads each by its convex hull. An end arc's hull holds its
-chord, and the disc reaches past the chord. So neither goes round the other and
-no direction parts the two, at any height. What is missing is a cut round the
-axis as well as along it: the pieces of a half turn are each parted.
+So it depends on where along the slot the pin stands. A pin in a slot is an
+everyday part, and one that is moved along it stops combining for a stretch and
+then combines again. The obround post on a disc of radius 1.05 refuses the same
+way, with 0.07 between the disc's rim and the end arcs; that one is rare.
+
+**What the refusal says** is `CurvedPairUnsupported` at the operand gate: the
+elliptic face may meet the other's cylinder face, and the recourse is to reshape
+the parts or to move the elliptic face clear of the other solid. The two are
+clear already, so the recourse sends the user the wrong way.
+
+**Why.** `crates/topo/src/census/elliptic_gap.rs` cuts the two faces into slabs
+along a rim, and in a slab reads each by its convex hull. An end arc's hull
+holds its chord. A pin across the chord is neither inside the end arc's whole
+ellipse nor off the hull, at any height. What is missing is that the face lies on
+one side of its chord: only the part of the partner on that side has to be
+inside the wall. A cut of the arc's turn into pieces is the other way, and more
+of them.
 
 ## Done when
 
-The pose builds, and so does a dense family of part-turn walls that a sampled
-oracle holds apart, as `elliptic_gap_fuzz` holds whole ones.
+The poses above build, a pin slides the whole length of a leaned slot without a
+refusal, and a dense family of part-turn walls that a sampled oracle holds apart
+is proved apart, as `elliptic_gap_fuzz` holds whole ones.
