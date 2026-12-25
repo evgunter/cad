@@ -1074,6 +1074,7 @@ impl<T: geom_core::Real> Through<T> {
             crate::FinishedBody::records(&body),
             |records| P::census_at_rest(&body, records, tol),
             &|solid| solids.get(&solid).copied(),
+            geom_core::Band::linear(tol)?,
         );
         for row in read.records.rows() {
             let [x, y] = row
@@ -1638,6 +1639,7 @@ mod tests {
                     .unwrap_or_default()
             },
             &|s| groups.get(&s).copied(),
+            geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band"),
         )
         .records;
         let (fused, _, through) = crate::boolean::nary::tool_material::<f64>(

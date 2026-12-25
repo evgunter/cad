@@ -622,7 +622,9 @@ fn a_bore_rim_beside_the_glued_line_refuses_within_the_strip() {
                     matches!(
                         &got,
                         Err(topo::BooleanError::Escalated {
-                            decision: topo::BooleanDecision::Census(topo::CensusDecision::Touch),
+                            decision: topo::BooleanDecision::Census(
+                                topo::CensusDecision::Touch { .. }
+                            ),
                             diag,
                         }) if diag.predicate == Some(topo::PointTouchRead::KappaOnLine.erased())
                     ),
