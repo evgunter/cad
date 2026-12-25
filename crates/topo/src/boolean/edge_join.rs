@@ -4765,17 +4765,20 @@ mod spline_face {
             })
             .expect("a rim across the seam");
         let edges = body.edges().count();
+        // Stated as the booleans state it, its faces' intersection.
+        let band = Band::linear(tol).unwrap();
+        super::super::describe_edges(&mut body, [rim], &[], band, tol)
+            .unwrap_or_else(|e| panic!("the rim is described: {e:?}"));
         let w = body.split_edge(rim, 1.0, tol).unwrap().vertex;
         let p = body.get_point(body.get_vertex(w).unwrap().point).unwrap();
         assert!((p.x - 1.0).abs() < 1e-15 && p.y.abs() < 1e-15, "{p:?}");
         let split = (body, w);
         assert_eq!(says(&split), Says::Joins);
         let mut body = split.0;
-        let joined = body
-            .join_edges(Band::linear(tol).unwrap(), tol)
-            .expect("the join");
-        assert_eq!((joined.len(), body.edges().count()), (1, edges));
-        crate::test_support::finished("the joined wall", body, tol);
+        let joined = body.join_edges(band, tol).expect("the join");
+        assert_eq!(joined.len(), 1);
+        let whole = crate::test_support::finished("the joined wall", body, tol);
+        assert_eq!(whole.edges().count(), edges);
     }
 
     /// The wall holds one of the two edges and curls away under the other,

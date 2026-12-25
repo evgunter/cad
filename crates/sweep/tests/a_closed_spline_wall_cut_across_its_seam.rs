@@ -119,22 +119,42 @@ fn a_notch_across_the_seam_leaves_its_volume() {
     );
 }
 
-/// **A wall split evenly about its seam is described there**: cut at a
-/// twentieth of a turn either side of the seam, its face across the seam has
-/// rims whose middles are on the seam to the last bit, which is where each
-/// is read against the plane it ends on. The half space above `y = 0.59`
-/// leaves those rims whole, and what stands is the section's closed form
-/// below it.
+/// The half space above `y = d` cut from a wall split at `cut` of a turn on
+/// either side of its seam leaves the section's closed form below it.
+fn cut_clear_of_the_seam(cut: f64, d: f64) {
+    let (left, pad) = left_by((cut, 1.0 - cut), above(d));
+    let want = 0.5 * barrel_section() + strip(d);
+    let off = (left - want).abs();
+    assert!(
+        off <= pad + 1e-14 && pad < 1e-4,
+        "{cut}: {left} is left to {pad:e}, not {want}"
+    );
+}
+
+/// **A wall split evenly about its seam is described there**: its face
+/// across the seam has rims whose middles are on the seam to the last bit,
+/// which is where each is read against the plane it ends on, and the half
+/// space above `y = 0.85` leaves those rims whole.
 ///
 /// *Breaks if* a tangent-continuous seam reads no normal
 /// (`EdgeUndescribed { failure: Crease }`).
 #[test]
 fn a_wall_split_evenly_about_its_seam_is_cut_clear_of_it() {
-    let (left, pad) = left_by((0.05, 0.95), above(0.59));
-    let want = 0.5 * barrel_section() + strip(0.59);
-    let off = (left - want).abs();
-    assert!(
-        off <= pad + 1e-14 && pad < 1e-4,
-        "{left} is left to {pad:e}, not {want}"
-    );
+    cut_clear_of_the_seam(0.15, 0.85);
+}
+
+/// The same with a narrow face across the seam, a tenth of a turn wide. The
+/// other face's rims are nine tenths of a turn, whose images do not certify
+/// at ε 1.37e-12, so the wall itself is not built there
+/// (`work/pcert/a-correct-stated-image-far-from-the-origin-reads-in-band-at-a-fine-band.md`).
+#[test]
+fn a_narrow_face_about_the_seam_is_cut_clear_of_it() {
+    if tol().eps() < 5e-12 {
+        test_utils::vacuity::stood_down(
+            "a_narrow_face_about_the_seam_is_cut_clear_of_it",
+            "a cut of a wall whose rims do not certify at this ε",
+        );
+        return;
+    }
+    cut_clear_of_the_seam(0.05, 0.59);
 }

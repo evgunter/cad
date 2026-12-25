@@ -2198,24 +2198,27 @@ mod tests {
         }
     }
 
-    /// **The two sides may part in speed and in curvature**: a loop that
-    /// leaves the seam at a tenth of the speed it comes back at, bending
-    /// tighter there, reads its normal, and at both ends the arm of the
-    /// side that bends more.
+    /// **The two sides may part in speed and in curvature**: a loop slower
+    /// by ten at one end than the other, either end, and bending tighter
+    /// there, reads its normal, and at both ends the arm of the side that
+    /// bends more.
     #[test]
     fn a_seam_of_unequal_speeds_reads_the_shorter_arm() {
-        let wall = looped((0.1, 0.0), (1.0, 0.0));
-        let chart = wall.spline_chart().unwrap();
         let reach = 100.0;
-        let [first, last] = [0.0, 1.0].map(|v| {
-            let jet = chart.ders(0.65, v);
-            crate::curvature_arm::chart_jet_arm(&jet, fixture_lever(reach)).length()
-        });
-        assert!(10.0 * first < last && last < reach, "{first} and {last}");
-        for v in [0.0, 1.0] {
-            let (n, arm) = read_at(chart, (0.65, v), reach).unwrap();
-            assert!((n.vec() - Z).norm() < 1e-12, "{n:?}");
-            assert_eq!(arm.length(), first, "at {v}");
+        for (leaves, arrives) in [(0.1, 1.0), (1.0, 0.1)] {
+            let wall = looped((leaves, 0.0), (arrives, 0.0));
+            let chart = wall.spline_chart().unwrap();
+            let [first, last] = [0.0, 1.0].map(|v| {
+                let jet = chart.ders(0.65, v);
+                crate::curvature_arm::chart_jet_arm(&jet, fixture_lever(reach)).length()
+            });
+            let (short, long) = (first.min(last), first.max(last));
+            assert!(10.0 * short < long && long < reach, "{first} and {last}");
+            for v in [0.0, 1.0] {
+                let (n, arm) = read_at(chart, (0.65, v), reach).unwrap();
+                assert!((n.vec() - Z).norm() < 1e-12, "{n:?}");
+                assert_eq!(arm.length(), short, "{leaves} to {arrives}, at {v}");
+            }
         }
     }
 
@@ -2280,6 +2283,23 @@ mod tests {
                 let got = read_at(&cone, (1.0 - from_apex, v), 1.0);
                 assert_eq!(got.is_ok(), reads, "{from_apex:e} at {v}: {got:?}");
             }
+        }
+    }
+
+    /// **A seam reached at no speed on one side refuses at both ends**: the
+    /// loop comes back with its last two control points together, so its
+    /// last end has no normal, though its first end is regular.
+    #[test]
+    fn a_seam_with_one_irregular_side_refuses() {
+        let wall = looped((1.0, 0.0), (0.0, 0.0));
+        let chart = wall.spline_chart().unwrap();
+        assert!(regular_jet(chart, (0.65, 0.0), 1.0, band()).is_ok());
+        for v in [0.0, 1.0] {
+            let got = read_at(chart, (0.65, v), 1.0);
+            let Err(Err(diag)) = got else {
+                panic!("{v}: {got:?}");
+            };
+            assert_eq!(diag.predicate, Some(SideRead::Regular.erased()), "{v}");
         }
     }
 

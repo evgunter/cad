@@ -76,6 +76,11 @@ reads, by the chart's two oriented normals there (`dihedral_side`'s
 normal and the shorter of the two sides' arms. A corner, a fold back and a
 pole refuse as before, and a turn in the band refuses with its own margin.
 The reproduction above builds with its closed-form volume
+(`a_narrow_face_about_the_seam_is_cut_clear_of_it`) at ε 1e-6 and 1e-9. At
+1.37e-12 its wall is not built, before any cut: a rim nine tenths of a turn
+long does not certify
+(`work/pcert/a-correct-stated-image-far-from-the-origin-reads-in-band-at-a-fine-band.md`).
+The same wall split at 0.15 and 0.85, cut at `y = 0.85`, builds at all three
 (`a_wall_split_evenly_about_its_seam_is_cut_clear_of_it`), and
 `a_c1_seam_escalates_for_want_of_a_seam_continuity_reading` is
 `a_smooth_seam_reads_its_one_side`.
