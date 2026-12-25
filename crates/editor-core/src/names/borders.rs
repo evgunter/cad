@@ -327,11 +327,14 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
             .copied()
             .collect();
         // An edge that an operand's carve killed lost its record the same
-        // way, and a kept piece may have been split off it.
-        for (keys, carved) in [naming.a_keys, naming.b_keys]
-            .into_iter()
-            .zip(&naming.carved_lineage)
-        {
+        // way, and a kept piece may have been split off it. So may a piece
+        // that a cut's fusing split off an edge of its tool.
+        let [carved_a, mut carved_b] = naming.carved_lineage.clone();
+        carved_b.extend(naming.fused_edges.iter().filter_map(|(&e, f)| match f {
+            topo::FusedEdge::Piece(of) => Some((e, *of)),
+            topo::FusedEdge::Seam(_) => None,
+        }));
+        for (keys, carved) in [(naming.a_keys, &carved_a), (naming.b_keys, &carved_b)] {
             let in_result = |e: &EdgeKey| match keys {
                 topo::OperandKeys::Direct => Some(*e),
                 topo::OperandKeys::Grafted => grafted.get(e).copied(),
@@ -348,7 +351,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
             }
         }
         if let Some(gone) = &mut gone {
-            for (&g, &f) in &naming.carved_lineage[0] {
+            for (&g, &f) in &carved_a {
                 note_split(&mut gone.split_from, g, f);
             }
         }
@@ -456,7 +459,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
         let joined = self.records + 1;
         let of_joined = |own: EdgeKey, clone: Option<&Body<T>>| -> BTreeSet<Line> {
             let up = |e: &EdgeKey| {
-                let along = on_b.get(e).or_else(|| naming.carved_lineage[1].get(e));
+                let along = on_b.get(e).or_else(|| carved_b.get(e));
                 along.copied().or_else(|| clone?.split_parent(*e))
             };
             let came_of = std::iter::successors(Some(own), up);
