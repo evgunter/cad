@@ -201,3 +201,85 @@ fn a_right_body_loses_its_shade_in_a_drag_of_another() {
         "the premise: it never paused"
     );
 }
+
+/// Review of PR 11194. **A picture that is wanted no more tessellates no older
+/// run's body**: the newest run has the node by then, and its own body waits
+/// for the worker. *Red if* the worker finishes the older body first, which
+/// nobody will see.
+#[test]
+fn review_an_index_nobody_wants_tessellates_no_older_body() {
+    struct Unwanted;
+    impl crate::evalseam::IndexSteps for Unwanted {
+        fn hand_out(&self, _: crate::pickindex::PickIndex) {}
+        fn given_up(&self) -> bool {
+            true
+        }
+    }
+    let mut bench = Bench::at_rest();
+    let doc = bench.driver.session().doc().clone();
+    let _open = bench.reopened(doc);
+    bench.driver.settle().expect("settles");
+    bench.begins();
+    bench.paced.hold(Some(bench.cut));
+    let first = bench.moves(11.0);
+    let _second = bench.moves(12.0);
+    assert_eq!(first.ends(&mut bench), Landing::Overtaken);
+    let run = bench.driver.session().landed_run().cloned().expect("a run");
+    let (doc, eval) = run.pair();
+    let index = |steps: Option<&dyn crate::evalseam::IndexSteps>| {
+        crate::pickindex::PickIndex::build_in_steps(
+            (doc, eval),
+            crate::pickindex::PictureKey::of(
+                run.generation(),
+                bench.driver.app.delta,
+                crate::world::Shown::none(),
+            ),
+            Tol::witness(),
+            &mut Default::default(),
+            run.last_drawn(),
+            steps,
+        )
+    };
+    let whole = index(None).expect("an index");
+    let of = crate::pickindex::LastDrawn::by(&whole).run_of(bench.cut);
+    assert_eq!(of, Some(first.generation), "the premise");
+    assert!(matches!(
+        index(Some(&Unwanted)),
+        Err(crate::pickindex::PickIndexError::GivenUp)
+    ));
+}
+
+/// Review of PR 11194. **What a typed edit is shown of the drag before it**:
+/// while its own cut is worked out, the cut's place takes the body that a move
+/// of the drag still finishes, held; once its own is in, nothing of the drag
+/// comes. This row says what the head does, and does not say that it should.
+#[test]
+fn review_what_a_typed_edit_is_shown_of_a_drag() {
+    let mut bench = Bench::at_rest();
+    bench.begins();
+    bench.paced.hold(Some(bench.cut));
+    let first = bench.moves(30.0);
+    bench.ops(vec![SessionOp::CommitGesture {
+        node: bench.plate,
+        slot: SlotId::Distance,
+    }]);
+    bench.frames(2);
+    let drawn = bench.body_of(bench.cut);
+    bench.ops(vec![SessionOp::SetSlot {
+        node: bench.plate,
+        slot: SlotId::Distance,
+        value: crate::props::SlotValue::Continuous(0.012),
+    }]);
+    bench.until_held();
+    assert_eq!(first.ends(&mut bench), Landing::Overtaken);
+    bench.frames(3);
+    assert_ne!(bench.body_of(bench.cut), drawn);
+    assert_eq!(bench.body_of(bench.cut), Some(first.generation));
+    assert!(bench.drawn()[1].contains(&bench.cut), "held");
+    bench.paced.hold(None);
+    bench.driver.settle().expect("settles");
+    let newest = Some(bench.driver.session().generation());
+    assert_eq!(first.ends(&mut bench), Landing::Stale);
+    bench.frames(3);
+    assert_eq!(bench.body_of(bench.cut), newest);
+}

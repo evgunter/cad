@@ -208,3 +208,145 @@ fn a_run_given_up_in_its_last_step_ends_whole() {
         assert!(ended.iter().all(|&(_, whole)| whole), "{of:?}: {ended:?}");
     }
 }
+
+/// Moves the block's depth by the `at`th step of a drag.
+fn moved(
+    seam: &mut ThreadEvaluator,
+    (doc, slow): (&ProfileDoc, RecipeNodeId),
+    generation: Generation,
+    at: u32,
+    kept: &KeptResults<f64>,
+) {
+    let tol = Tol::witness();
+    let edit = DocEdit::SetParam {
+        node: slow,
+        slot: SlotId::Distance,
+        value: common::len(0.011 + 1e-4 * f64::from(at)).into(),
+        fresh: Vec::new(),
+    };
+    seam.submit(EvalRequest {
+        generation,
+        doc: Arc::new(common::edited(doc, edit, tol).0),
+        tol,
+        resolver: None,
+        kept: (kept.clone(), RunOf::Preview),
+    });
+}
+
+/// Review of PR 11194. **A run that was canceled is not the one that goes
+/// on**: it ends in no body, so while its step lasts a drag would draw
+/// nothing. *Red if* the canceled run takes the older run's place.
+#[test]
+fn review_a_canceled_run_is_not_the_one_that_goes_on() {
+    let (doc, [slow, _]) = bored(Tol::witness());
+    let gate = Arc::new(Gate::default());
+    let kept = gate.holding(slow);
+    let mut seam = ThreadEvaluator::new();
+    let first = Generation::FIRST;
+    let (second, third) = (first.next(), first.next().next());
+    moved(&mut seam, (&doc, slow), first, 0, &kept);
+    gate.started(1);
+    seam.cancel();
+    moved(&mut seam, (&doc, slow), second, 1, &kept);
+    gate.started(2);
+    moved(&mut seam, (&doc, slow), third, 2, &kept);
+    gate.let_go(1);
+    let seen = ends(&mut seam);
+    let whole = matches!(seen.word, Word::Last(Ok(_)));
+    (0..64).for_each(|which| gate.let_go(which));
+    assert_eq!(seen.generation, second, "the premise");
+    assert!(whole, "the oldest that nobody stopped goes on");
+}
+
+/// Review of PR 11194. **However long a drag, few runs are there at once.**
+/// It counts this process's threads, so it is run alone.
+#[test]
+#[cfg(target_os = "linux")]
+#[ignore = "counts the threads of the process: run it alone"]
+fn review_a_long_drag_leaves_few_runs() {
+    let (doc, [slow, _]) = bored(Tol::witness());
+    let gate = Arc::new(Gate::default());
+    let kept = gate.holding(slow);
+    let mut seam = ThreadEvaluator::new();
+    let mut generation = Generation::FIRST;
+    let runs = || {
+        let tasks = std::fs::read_dir("/proc/self/task").expect("tasks");
+        let name = |task: std::io::Result<std::fs::DirEntry>| {
+            std::fs::read_to_string(task.ok()?.path().join("comm")).ok()
+        };
+        (tasks.filter_map(name))
+            .filter(|name| name.trim() == "viewer-eval")
+            .count()
+    };
+    let mut most = 0;
+    for at in 0..60 {
+        moved(&mut seam, (&doc, slow), generation, at, &kept);
+        generation = generation.next();
+        std::thread::sleep(Duration::from_millis(20));
+        while seam.poll().is_some() {}
+        most = most.max(runs());
+    }
+    (0..64).for_each(|which| gate.let_go(which));
+    while seam.busy() {
+        let _ = seam.poll();
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    drop(seam);
+    std::thread::sleep(Duration::from_millis(50));
+    // The threads that work the steps out are named as the first that asked
+    // for them, and stay.
+    let stay = runs();
+    assert!(most <= stay + 3, "{most}, of which {stay} are no runs");
+}
+
+/// Review of PR 11194. **The threads hand out the newest run's state first,
+/// and the older run's last word beside it**, as the paced service of the
+/// app's rows does. *Red if* the older one comes first, or not beside.
+#[test]
+fn review_the_newest_state_comes_first_and_the_older_word_beside_it() {
+    let (doc, [slow, _]) = bored(Tol::witness());
+    let gate = Arc::new(Gate::default());
+    let kept = gate.holding(slow);
+    let mut seam = ThreadEvaluator::new();
+    let first = Generation::FIRST;
+    moved(&mut seam, (&doc, slow), first, 0, &kept);
+    gate.started(1);
+    moved(&mut seam, (&doc, slow), first.next(), 1, &kept);
+    gate.started(2);
+    gate.let_go(0);
+    // Long enough for the older one to end. Where it has not, the row says
+    // nothing.
+    std::thread::sleep(Duration::from_millis(500));
+    let newest = seam.poll().expect("a state");
+    let older = seam.beside();
+    (0..64).for_each(|which| gate.let_go(which));
+    assert_eq!(newest.generation, first.next());
+    assert!(!newest.is_last());
+    assert!(older.is_some_and(|older| older.generation == first && older.is_last()));
+}
+
+/// Review of PR 11194. **The older run is given up once the newest has
+/// ended.** *Red if* it goes on through its other steps, for nobody.
+#[test]
+fn review_the_older_run_is_given_up_when_the_newest_ends() {
+    let (doc, [slow, _]) = bored(Tol::witness());
+    let gate = Arc::new(Gate::default());
+    let kept = gate.holding(slow);
+    let mut seam = ThreadEvaluator::new();
+    let first = Generation::FIRST;
+    moved(&mut seam, (&doc, slow), first, 0, &kept);
+    gate.started(1);
+    moved(&mut seam, (&doc, slow), first.next(), 1, &kept);
+    gate.started(2);
+    gate.let_go(1);
+    let seen = ends(&mut seam);
+    assert_eq!(seen.generation, first.next(), "the premise");
+    // Another drag's move, which finds the first run in its step still.
+    moved(&mut seam, (&doc, slow), first.next().next(), 2, &kept);
+    gate.started(3);
+    gate.let_go(0);
+    let seen = ends(&mut seam);
+    (0..64).for_each(|which| gate.let_go(which));
+    assert_eq!(seen.generation, first, "the premise");
+    assert!(matches!(seen.word, Word::Last(Err(_))), "it was given up");
+}
