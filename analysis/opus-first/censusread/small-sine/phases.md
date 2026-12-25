@@ -4,3 +4,4 @@
 - R1 (lane a): Opus. R2 (lane b): Fable. Dispatched together, 2026-12-25, after the draw.
 - Units on this branch: small-sine; edge-direction-error to come.
 - R1 report in: served by Opus 5.6 (checked in its transcript), 282,280 tokens, 52 tool uses, 4,871,856 ms, dispatch to report.
+- R2 report in: served by Fable 5.2 (checked in its transcript), 351,873 tokens, 94 tool uses, 6,823,116 ms, dispatch to report.
