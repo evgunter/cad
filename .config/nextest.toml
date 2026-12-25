@@ -3495,9 +3495,10 @@ failure-output = "immediate-final"
 #    1.28 s  editor-core::all a_drive_serves_a_node_result_once::a_store_of_another_work_allowance_is_not_read
 # What an answer needed of the factor: a shell whose fit needs twice its cap,
 # built once to twice per test (this box, opt 0, ε 1e-9, beside each other):
-#  104 s     editor-core::all an_evaluation_reports_the_factor_it_needed::a_run_at_the_need_answers_and_a_run_below_it_refuses
+#  130 s     editor-core::all an_evaluation_reports_the_factor_it_needed::a_run_at_the_need_answers_and_a_run_below_it_refuses
 #   55.9 s   editor-core::all an_evaluation_reports_the_factor_it_needed::an_instance_needs_what_its_parts_product_needed
-#   54.2 s   editor-core::all an_evaluation_reports_the_factor_it_needed::an_instance_needs_nothing_of_what_stands_beside_its_parts_product
+#   97.2 s   editor-core::all an_evaluation_reports_the_factor_it_needed::a_shell_of_two_solids_needs_the_larger
+#   95 s     editor-core::all an_evaluation_reports_the_factor_it_needed::an_instance_at_its_need_carries_the_findings_that_it_carried
 #   44.9 s   editor-core::all an_evaluation_reports_the_factor_it_needed::a_store_serves_a_familys_need
 # Rows of a cut that states no coincidence with itself (local, fastest of
 # three or more, alone, not scaled); a topo row reads the slot's crossings

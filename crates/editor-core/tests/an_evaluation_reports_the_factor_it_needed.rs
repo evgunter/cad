@@ -114,11 +114,12 @@ fn needs<const N: usize>(ev: &Evaluation<f64>, nodes: [RecipeNodeId; N]) -> (u32
 /// A run at 1 over the run at 3 is served the shell with the need that it
 /// was made with, though it could not have built it. And the run at 1 on its
 /// own, whose shell refused, reports what its answers needed: nothing. A
-/// run that stops reports for the nodes that settled.
+/// run that stops reports for the nodes that settled, and the kernel's own
+/// offset door reports for the wall that needs it.
 ///
 /// Mutants: a need read off the work budget, or rounded down, reports 1; a
-/// served value whose need is dropped reports 1 over the prior; and so does
-/// a stopped run whose need is 1 always.
+/// served value whose need is dropped reports 1 over the prior; and so do a
+/// stopped run and an `OffsetOutcome` whose need is 1 always.
 #[test]
 fn a_run_at_the_need_answers_and_a_run_below_it_refuses() {
     let (doc, needs_2, needs_1) = two_shells();
@@ -143,6 +144,25 @@ fn a_run_at_the_need_answers_and_a_run_below_it_refuses() {
         )
     };
     assert_eq!(bits(&at), bits(&above));
+
+    // The bowed wall alone, moved by the door that offsets a face.
+    let solid = at.value(doc.upstream(needs_2)[0]).expect("built");
+    let solid = solid.payload.one_body().flatten().expect("one body");
+    let mut moved = topo::Body::clone(solid.body());
+    let wall = moved
+        .faces()
+        .map(|(face, _)| face)
+        .find(|&face| matches!(moved.face_surface(face), Ok(geom::Surface::Nurbs(_))))
+        .expect("the bowed wall");
+    let outcome = topo::replace_face_offset(
+        &mut moved,
+        wall,
+        -0.05 * scale(),
+        Tol::witness(),
+        times(3).allowance,
+    )
+    .expect("the wall moves");
+    assert_eq!(outcome.need.factor().get(), 2);
 
     let served = run(&doc, Some(&above), &times(1));
     assert_eq!(served.reused, served.order.len(), "every node is served");
@@ -288,21 +308,6 @@ fn an_instance_at_its_need_carries_the_findings_that_it_carried() {
     assert_eq!(findings(&held).0.len(), 1, "the overlap is found");
     assert_eq!(findings(&at_need), findings(&held), "at {need}");
     assert_eq!(need, 2);
-    if std::env::var("PROBE").is_ok() {
-        let at_1 = run(&doc, None, &at(1));
-        let over = run(&doc, Some(&at_1), &at(2));
-        eprintln!(
-            "PROBE at 1 {:?}",
-            (findings(&at_1).0.len(), needs(&at_1, [instance]))
-        );
-        eprintln!(
-            "PROBE at 2 over 1: {:?} reused {} of {} parts {}",
-            (findings(&over).0.len(), needs(&over, [instance])),
-            over.reused,
-            over.order.len(),
-            over.part_evaluations
-        );
-    }
 }
 
 /// **A shell of a body of two solids needs the larger of their needs**,
