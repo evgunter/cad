@@ -15,6 +15,7 @@ use sweep::{
     LoftError, LoftGeometry, LoftMatch, MatchError, SkinError, Strut, StrutEnd, loft_body,
     loft_geometry,
 };
+use topo::{ValidationError, WedgeCheck};
 
 type Section = Vec<ProfileLoop<f64>>;
 
@@ -799,18 +800,35 @@ fn keyhole(r: f64) -> ProfileLoop<f64> {
     ])
 }
 
+/// Whether a wall `width` along its shorter rim is wide enough for the
+/// finish to have to read its seam with the wall beside it.
+///
+/// The two are cuts of one arc and meet smoothly, but the seam is read
+/// like any edge's, from the walls' control points. Those are rounded in
+/// their last place, `u`, which tilts a wall by about `u / width` and
+/// bends it by about `u / width²`, and the bend is the larger reading of
+/// a wall under a metre wide. The largest bend read over cuts from 1e-5
+/// to 1.3e-3 of this arc, at five tolerances from 1.37e-12 to 1e-8, was
+/// 2.6e-15 / width² (in metres, over the seam's lever arm). Four times
+/// that has to lie under the tolerance here.
+fn wide_enough_to_read(width: f64) -> bool {
+    1e-14 < Tol::witness().eps() * width * width
+}
+
 /// **A cut of a wide arc is at the part of its length the fraction
 /// says**, near the arc's ends, at and beside the joints the skin cuts it
 /// at itself, and anywhere between: the seam starts there on both
 /// sections, both rims stay on the circles, and the body is the uncut
-/// one.
+/// one. Every cut has such walls. The body of one that leaves a wall too
+/// narrow for this tolerance ([`wide_enough_to_read`]) is either the
+/// uncut one or refused at the finish, for how that wall meets its
+/// neighbour and for nothing else.
 #[test]
 fn a_wide_arc_is_cut_where_the_fraction_says() {
     let sections = [vec![keyhole(5.0)], vec![keyhole(3.0)]];
     let zs = [0.0, 8.0];
     let uncut = meshed("uncut", &sections, &zs, &LoftMatch::InOrder, 1).expect("the uncut body");
     let third = 1.0 / 3.0;
-    let mut refused = Vec::new();
     for f in [
         1e-7,
         1e-5,
@@ -841,13 +859,7 @@ fn a_wide_arc_is_cut_where_the_fraction_says() {
             &[0.0, 1.0],
             Tol::witness(),
         );
-        let geometry = match geometry {
-            Ok(g) => g,
-            Err(e) => {
-                refused.push(format!("{f}: {e}"));
-                continue;
-            }
-        };
+        let geometry = geometry.unwrap_or_else(|e| panic!("{f}: {e}"));
         let angle = (-45.0f64).to_radians() + f * 270.0f64.to_radians();
         for (v, r) in [(0.0, 5.0), (1.0, 3.0)] {
             let p = geometry.walls[0][1].eval(0.0, v);
@@ -868,15 +880,23 @@ fn a_wide_arc_is_cut_where_the_fraction_says() {
                 (got - uncut).abs() < 2e-4 * uncut,
                 "{f}: {got} and not {uncut}"
             ),
-            Err(e) => refused.push(format!("{f} (body): {e}")),
+            Err(LoftError::NotFinished { findings }) => {
+                let width = 3.0 * 270.0f64.to_radians() * f.min(1.0 - f);
+                assert!(!wide_enough_to_read(width), "{f}: {findings:?}");
+                // Past ten times the tolerance the rounding reads as a
+                // crease that turns over between samples.
+                assert!(
+                    findings.as_slice().iter().all(|x| matches!(
+                        x,
+                        ValidationError::SliverDihedral {
+                            check: WedgeCheck::Dihedral | WedgeCheck::SecondOrder,
+                            ..
+                        } | ValidationError::MixedDihedral { .. }
+                    )),
+                    "{f}: {findings:?}"
+                );
+            }
+            Err(e) => panic!("{f}: {e}"),
         }
     }
-    // What is reported and not asserted: which of the fractions near an
-    // end the doors past the match take.
-    assert!(
-        refused.iter().all(|r| r.starts_with("0.0000001")
-            || r.starts_with("0.00001")
-            || r.starts_with("0.99999")),
-        "{refused:#?}"
-    );
 }
