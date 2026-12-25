@@ -1243,6 +1243,14 @@ fn loop_of<T: geom_core::Real>(body: &Body<T>, he: HalfEdgeKey) -> Result<LoopKe
         })
 }
 
+/// REVIEW switch: `REVIEW_M` holds `m`.
+fn review_m(m: &str) -> bool {
+    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("REVIEW_M").unwrap_or_default())
+        .split(',')
+        .any(|x| x == m)
+}
+
 /// A chord the cut has still to draw, as [`rehome`] reads it.
 struct Owed<T: geom_core::Real> {
     /// The vertices of the dropped face that may hold each end.
@@ -1380,12 +1388,14 @@ fn rehome<T: geom_brep::ScalarLanes>(
                             .and_then(|h| body.edge(h.edge))
                             .ok_or_else(|| desync("a ring's edge no longer resolves"))?;
                         // A null edge has no curve, and no inside.
-                        middles.extend(edge.certified().map(middle));
+                        if !review_m("noown") {
+                            middles.extend(edge.certified().map(middle));
+                        }
                     }
                 }
                 middles.extend(
                     owed.iter()
-                        .filter(|o| o.ends.iter().flatten().any(|w| vertices.contains(w)))
+                        .filter(|o| !review_m("noowed") && (review_m("anyend") || o.ends.iter().flatten().any(|w| vertices.contains(w))))
                         .map(|o| o.middle),
                 );
                 // Two that disagree refuse, so over a box a middle left open is
@@ -1404,13 +1414,25 @@ fn rehome<T: geom_brep::ScalarLanes>(
                     Rung::Aborts(side) => Rung::Aborts(side.map_err(CutError::Refused)),
                     Rung::Passes => Rung::Passes,
                 };
+                if review_m("trace") {
+                    let said: Vec<String> = middles
+                        .iter()
+                        .map(|&p| match side(p) {
+                            Rung::Answers(Ok(a)) => format!("{a}"),
+                            Rung::Passes => "on".into(),
+                            _ => "other".into(),
+                        })
+                        .collect();
+                    eprintln!("ASKED own {} owed {} {said:?}", middles.len() - owed.iter().filter(|o| o.ends.iter().flatten().any(|w| vertices.contains(w))).count(), owed.len());
+                }
                 let agree = |a: &Result<bool, CutError>, b: &Result<bool, CutError>| match (a, b) {
+                    _ if review_m("first") => true,
                     (Ok(a), Ok(b)) => a == b,
                     _ => false,
                 };
                 // any-climb: pin — a_lone_vertex_on_the_new_pieces_edge_goes_with_the_chords_it_is_owed
                 match geom_core::ladder::climb_agreeing(middles, shown, agree) {
-                    Ok(Climb::Answered { answer, .. }) => answer?,
+                    Ok(Climb::Answered { answer, .. }) => answer? != review_m("flip"),
                     Ok(Climb::Undecided(e)) => return Err(open(e)),
                     Ok(Climb::Passed) | Err(_) => return Err(Limit::RingUnplaced.into()),
                 }
@@ -2016,7 +2038,8 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
                 // along it by then, is among them: its edge does not cross the
                 // division either, and it is asked only where the ring would
                 // refuse without it.
-                let owed: Vec<&Owed<T>> = rest
+                let drawn = &runs[..runs.len() - rest.len() - 1];
+                let owed: Vec<&Owed<T>> = (if review_m("drawn") { drawn } else { rest })
                     .iter()
                     .filter(|r| {
                         !r.across && r.fe.holder == fe.holder && div_d.root(r.fe.face) == root
@@ -2621,8 +2644,9 @@ mod tie_rows {
 ///
 /// Red (a panic in `Held::check`) where either is held as constructed on
 /// the carrier.
-#[cfg(test)]
-mod held_in_band_rows {
+#[cfg(any(test, feature = "test-support"))]
+#[allow(missing_docs, unreachable_pub, clippy::all)]
+pub mod held_in_band_rows {
     #![allow(clippy::unwrap_used)]
 
     use geom_brep::EdgeCurveSpec;
@@ -2664,8 +2688,8 @@ mod held_in_band_rows {
         body.kemr(chord.he_plus, chord.he_minus).unwrap().ring
     }
 
-    #[test]
-    fn a_point_a_hair_past_the_band_off_a_divided_face_is_placed() {
+    #[cfg_attr(test, test)]
+    pub fn a_point_a_hair_past_the_band_off_a_divided_face_is_placed() {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let mut body =
@@ -2707,8 +2731,9 @@ mod held_in_band_rows {
 /// **A lone vertex on the edge of the piece a cut divides off goes with
 /// the chords it waits for** ([`rehome`]). The brick's top is divided
 /// along its diagonal, and the vertex stands at the middle of it.
-#[cfg(test)]
-mod owed_rows {
+#[cfg(any(test, feature = "test-support"))]
+#[allow(missing_docs, unreachable_pub, clippy::all)]
+pub mod owed_rows {
     #![allow(clippy::unwrap_used)]
 
     use geom_core::{Band, Point3, Tol};
@@ -2786,8 +2811,8 @@ mod owed_rows {
     /// Red where only the vertex is read. A chord that runs along the
     /// diagonal says nothing beside one that leaves it, and neither does
     /// one whose middle reads in band, whichever is asked first.
-    #[test]
-    fn a_lone_vertex_on_the_new_pieces_edge_goes_with_the_chords_it_is_owed() {
+    #[cfg_attr(test, test)]
+    pub fn a_lone_vertex_on_the_new_pieces_edge_goes_with_the_chords_it_is_owed() {
         for side in [true, false] {
             let beside = Middle::Beside { low: side };
             for middles in [
@@ -2802,8 +2827,8 @@ mod owed_rows {
     }
 
     /// Red where the first chord that decides is taken.
-    #[test]
-    fn a_lone_vertex_whose_chords_leave_on_two_sides_is_no_one_pieces() {
+    #[cfg_attr(test, test)]
+    pub fn a_lone_vertex_whose_chords_leave_on_two_sides_is_no_one_pieces() {
         let sides = [true, false].map(|low| Middle::Beside { low });
         let back = [sides[1], sides[0]];
         for middles in [&sides, &back] {
@@ -2815,8 +2840,8 @@ mod owed_rows {
     }
 
     /// Red where the chords are not held to end at the vertex.
-    #[test]
-    fn a_lone_vertex_no_chord_places_refuses() {
+    #[cfg_attr(test, test)]
+    pub fn a_lone_vertex_no_chord_places_refuses() {
         let unplaced = |got| matches!(got, Err(CutError::Limit(Limit::RingUnplaced)));
         assert!(unplaced(low(&[], true)));
         assert!(unplaced(low(&[Middle::On], true)));

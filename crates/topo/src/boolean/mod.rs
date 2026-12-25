@@ -215,6 +215,12 @@ mod door_meter;
 pub(crate) mod edge_join;
 mod fan;
 mod fate;
+/// REVIEW: the unit rows beside `rehome`, for an example to call.
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+pub mod review_fate_rows {
+    pub use super::fate::{held_in_band_rows, owed_rows};
+}
 mod finish;
 mod fragments;
 mod glue;
