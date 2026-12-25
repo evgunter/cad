@@ -1638,17 +1638,18 @@ pub const BANDS_APART_RECOURSE: &str = "use a smaller size, so the two bands sti
      face they share";
 /// The recourse of [`UnbuiltEnd::SeamUnread`]: the bands cross at the
 /// angle of their trims, which is the edges' own at size zero and closes
-/// toward the largest size. Held to it by
+/// toward the largest size. No smaller size is offered: the sizes that
+/// refuse at a coarse tolerance are scattered, and half the size built 5 of
+/// 19 of them, where a chamfer and a tolerance of 1e-9 each built all 19. Held to it by
 /// `band_round_turn::just_below_the_limit_the_seam_builds_or_says_it_is_unread`
 /// and `band_round_turn::a_corner_nearly_tangent_builds_or_says_so`.
 pub const SEAM_UNREAD_RECOURSE: &str = "make the two edges tangent at the corner, or turn them \
-     more sharply there; where they turn sharply already, use a smaller size or a tighter \
-     tolerance";
+     more sharply there; where they turn sharply already, use a tighter tolerance";
 /// [`SEAM_UNREAD_RECOURSE`] at two fillets: two chamfers there cross at an
 /// angle all along, and build. Held to it by the same rows.
 pub const FILLET_SEAM_UNREAD_RECOURSE: &str = "chamfer the two edges instead; or make them \
      tangent at the corner, or turn them more sharply there; where they turn sharply already, use \
-     a smaller size or a tighter tolerance";
+     a tighter tolerance";
 /// The recourse of [`UnbuiltEnd::NearlyTangent`]. Held to it by
 /// `band_round_turn::a_corner_nearly_tangent_builds_or_says_so` and
 /// `band_round_turn::an_arc_off_tangent_meets_its_sides_at_two_corners`.

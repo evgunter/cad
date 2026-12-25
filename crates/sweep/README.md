@@ -548,7 +548,8 @@ are.** Each band leaves the face the two edges share at its trim, and at
 one depth below it both have moved back out by one offset. So, seen square
 to that face, the seam is the curve equally far from the two rims: the
 mitre plane's trace between two lines, a parabola between a line and an
-arc, an ellipse or a hyperbola between two arcs. It runs from the trims'
+arc, and between two arcs an ellipse or a hyperbola, or a line where they
+have one radius and curve the same way. It runs from the trims'
 crossing to where the bands end, which is one point of the third edge
 where the two walls lean alike off the shared face.
 
@@ -560,11 +561,15 @@ where the two walls lean alike off the shared face.
   trims' crossing leaves the vertex, and where the two trims come apart
   there is no corner of that size. The size at which they do is known, and
   the refusal, `BandsApart`, names it. For the segment of a disc it is half
-  the segment's height.
-- *Not yet*, beside a round rim: a fillet whose two bands cross close to
-  tangent: at a corner a degree or two off tangent, just under the largest
-  size, and here and there at a corner of any angle but a square one where
-  the tolerance is coarse
+  the segment's height. *Not yet*: the size is this corner's own, and a face
+  with a third corner may close at a smaller one, past which the request
+  refuses in words that are the kernel's, or gives a body that no mesh
+  accepts
+  (`work/band/a-triangles-whole-rim-filleted-past-its-incircle-builds-a-body-that-no-mesh-accepts.md`).
+- *Not yet*, beside a round rim: a fillet whose two bands cross at too
+  small an angle for the certificate. It refuses at every size tried within
+  a degree of tangent and close under the largest size, and at scattered
+  sizes at wider angles, the more of them the coarser the tolerance
   (`work/band/a-round-corners-fillet-refuses-where-its-bands-cross-at-a-small-angle.md`);
   walls that lean off the shared face, alike
   or not (`work/band/a-round-corner-over-walls-that-lean-refuses.md`); the
@@ -577,7 +582,9 @@ where the two walls lean alike off the shared face.
 definite turn it is two chain ends. Tangency is what lets one band run
 through, and is no condition on the request. *Not yet*: a definite turn at
 a round link builds only where the two edges round alike and share a flat
-face, and at a ruled link not at all. Each refuses `ChainNotG1`.
+face, and at a ruled link not at all. Each refuses `ChainNotG1`, but a
+chamfer's ruled link, which has no strip and refuses
+`ChamferArmUnsupported` first.
 
 - **A junction of links on different supports**, a line into an arc, is
   one more station: each link keeps its own band face, and the two share
