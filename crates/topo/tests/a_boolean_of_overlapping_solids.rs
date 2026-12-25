@@ -553,7 +553,7 @@ fn assert_runs_by_the_rule(
              {want:?}"
         );
         // Its naming is about the operands as they were handed in.
-        if let topo::Left::Made(out) = &run.left {
+        if let topo::RunLeft::Made(out) = &run.left {
             let held = out.holdings.faces().filter_map(|(_, held)| held.faces());
             for &(place, face) in held.flatten() {
                 assert!(
@@ -694,7 +694,7 @@ fn a_union_by_solid_joins_what_it_fuses_and_refuses_to_fuse_an_overlap() {
     assert!(
         runs.runs
             .iter()
-            .all(|r| matches!(r.left, topo::Left::Stands(_))),
+            .all(|r| matches!(r.left, topo::RunLeft::Stands(_))),
         "nothing is joined"
     );
     assert!(same(

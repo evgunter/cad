@@ -323,7 +323,7 @@ pub use discard::{DiscardRow, LostRegion, LostRegions, LostStretch};
 pub use fate::{SubstitutedFace, UncutFace};
 // Crate-internal: tier 3's check 11 reads every vertex through the
 // join's own predicate.
-pub use by_solid::{Left, SolidRun, SolidRuns, boolean_by_solid};
+pub use by_solid::{RunLeft, SolidRun, SolidRuns, boolean_by_solid};
 pub(crate) use edge_join::joinable_at_rest;
 pub use edge_join::{
     EdgeJoin, JOIN_LEVER, JOIN_SUBJECT, JoinReading, JoinRefusal, JoinUndecided, SplineFaceUnread,

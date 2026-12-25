@@ -57,14 +57,14 @@ pub struct SolidRun<T: AtRestPolicy> {
     /// solid it left is of these.
     pub solids: [Vec<SolidKey>; 2],
     /// What it left.
-    pub left: Left<T>,
+    pub left: RunLeft<T>,
     /// From the keys of the body it left to the assembly's.
     pub keys: crate::GraftKeys,
 }
 
 /// What a run left.
 #[derive(Debug)]
-pub enum Left<T: AtRestPolicy> {
+pub enum RunLeft<T: AtRestPolicy> {
     /// The pair Boolean's result, about the operands as the caller holds
     /// them.
     Made(Box<BooleanBody<T>>),
@@ -73,7 +73,7 @@ pub enum Left<T: AtRestPolicy> {
     Stands(T::Finished),
 }
 
-impl<T: AtRestPolicy> Left<T> {
+impl<T: AtRestPolicy> RunLeft<T> {
     /// The body.
     pub fn body(&self) -> &T::Finished {
         match self {
@@ -104,6 +104,8 @@ struct Side<'b, T: AtRestPolicy> {
     loose: Vec<[usize; 2]>,
 }
 
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the solids' certified boxes pick
+// which pairs a run is made of, and a pair they cannot part is run; no bracket decides
 impl<'b, T: Decide + Bounds + AtRestPolicy> Side<'b, T> {
     fn of(operand: Operand, body: &'b T::Finished, tol: Tol) -> Result<Self, BooleanError> {
         let solids: Vec<SolidKey> = body.solids().map(|(solid, _)| solid).collect();
@@ -212,6 +214,8 @@ struct Runs<'s, 'b, T: AtRestPolicy> {
     runs: Vec<SolidRun<T>>,
 }
 
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: pair runs through the boolean door
+// (boolean_op_given); reads no bracket of its own
 impl<T: Decide + Bounds + AtRestPolicy> Runs<'_, '_, T> {
     /// `op` of the solids at `at` of each operand.
     fn run(&self, op: BooleanOp, at: [&[usize]; 2]) -> Result<BooleanResult<T>, BooleanError> {
@@ -219,7 +223,7 @@ impl<T: Decide + Bounds + AtRestPolicy> Runs<'_, '_, T> {
         run_of(op, [a, b], at, (self.strategy, self.tol))
     }
 
-    fn keep(&mut self, at: [&[usize]; 2], left: Left<T>) -> Result<(), BooleanError> {
+    fn keep(&mut self, at: [&[usize]; 2], left: RunLeft<T>) -> Result<(), BooleanError> {
         let keys = self
             .graft
             .graft_finished(left.body(), None, self.tol)
@@ -237,7 +241,7 @@ impl<T: Decide + Bounds + AtRestPolicy> Runs<'_, '_, T> {
     fn keep_made(&mut self, at: [&[usize]; 2], made: BooleanResult<T>) -> Result<(), BooleanError> {
         match made {
             BooleanResult::Empty => Ok(()),
-            BooleanResult::Body(out) => self.keep(at, Left::Made(Box::new(out))),
+            BooleanResult::Body(out) => self.keep(at, RunLeft::Made(Box::new(out))),
         }
     }
 
@@ -247,7 +251,7 @@ impl<T: Decide + Bounds + AtRestPolicy> Runs<'_, '_, T> {
         let (body, _) = self.sides[side].part(at, self.tol)?;
         let mut read: [&[usize]; 2] = [&[], &[]];
         read[side] = at;
-        self.keep(read, Left::Stands(body.into_owned()))
+        self.keep(read, RunLeft::Stands(body.into_owned()))
     }
 
     fn assembled(self) -> Result<SolidRuns<T>, BooleanError> {
@@ -265,6 +269,8 @@ impl<T: Decide + Bounds + AtRestPolicy> Runs<'_, '_, T> {
 }
 
 /// `op` of the solids at `at` of two operands.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: pair runs through the boolean door
+// (boolean_op_given); reads no bracket of its own
 fn run_of<T: Decide + Bounds + AtRestPolicy>(
     op: BooleanOp,
     sides: [&Side<'_, T>; 2],
@@ -300,6 +306,8 @@ pub(super) struct Ungrouped {
     pub(super) error: Box<BooleanError>,
 }
 
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: pair runs through the boolean door
+// (boolean_op_given); reads no bracket of its own
 impl<T: Decide + Bounds + AtRestPolicy> Groups<T> {
     /// # Errors
     ///
@@ -384,6 +392,8 @@ impl<T: Decide + Bounds + AtRestPolicy> Groups<T> {
     }
 }
 
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: pair runs through the boolean door
+// (boolean_op_given); reads no bracket of its own
 impl<T: Decide + Bounds + AtRestPolicy> Side<'_, T> {
     /// Refuses the solids at `pair` where they hold material in common.
     ///
