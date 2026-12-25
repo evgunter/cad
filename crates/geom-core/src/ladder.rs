@@ -3017,8 +3017,8 @@ mod review_agreeing_rows {
         let got = rungs();
         let log = bracket.finish();
         let unanswered = crate::k_stats::DoorRead::Unanswered.erased();
-        let clear = log.escalations.is_empty()
-            && log.verdicts.iter().all(|v| v.predicate != unanswered);
+        let clear =
+            log.escalations.is_empty() && log.verdicts.iter().all(|v| v.predicate != unanswered);
         let got = got.map(|climb| match climb {
             Climb::Answered { answer, .. } => Some(answer),
             _ => None,
@@ -3037,11 +3037,9 @@ mod review_agreeing_rows {
                     [Asked::A, Asked::B],
                     |name| {
                         let read = match name {
-                            Asked::A => crate::k_stats::decide(
-                                name,
-                                Margin::of(T::from_f64(-1.0)),
-                                band(),
-                            ),
+                            Asked::A => {
+                                crate::k_stats::decide(name, Margin::of(T::from_f64(-1.0)), band())
+                            }
                             Asked::B => {
                                 crate::k_stats::decide(name, Margin::of(at).less(slack), band())
                             }
@@ -3103,7 +3101,10 @@ mod review_agreeing_rows {
             .map_err(|_| ())
         });
         assert_eq!(over.0, Ok(None));
-        assert!(!over.1, "nothing on the record says the ladder was unanswered");
+        assert!(
+            !over.1,
+            "nothing on the record says the ladder was unanswered"
+        );
     }
 
     /// **An undecided ladder over a box is split, and not refused**: the
@@ -3123,20 +3124,31 @@ mod review_agreeing_rows {
             ];
             let got = climb_agreeing::<Interval, _, _, _>(
                 at,
-                |at| {
-                    Rung::asked(Asked::A, Margin::of(at), band(), |d| Some(d.sign))
-                },
+                |at| Rung::asked(Asked::A, Margin::of(at), band(), |d| Some(d.sign)),
                 |a, b| a == b,
             );
             let log = bracket.finish();
             let first = log.escalations.first().map(|e| e.source.terminal_sliver);
-            (first, matches!(got, Ok(Climb::Answered { answer: Sign::Positive, .. })))
+            (
+                first,
+                matches!(
+                    got,
+                    Ok(Climb::Answered {
+                        answer: Sign::Positive,
+                        ..
+                    })
+                ),
+            )
         }
         assert_eq!(left(Interval::from_bounds(1.1e-8, 1.2e-8)), (None, true));
         assert_eq!(left(Interval::from_bounds(8e-9, 9e-9)), (None, true));
         let (first, answered) = left(Interval::from_bounds(8e-9, 1.2e-8));
         assert!(!answered);
-        assert_eq!(first, Some(false), "a split decides it: not a terminal sliver");
+        assert_eq!(
+            first,
+            Some(false),
+            "a split decides it: not a terminal sliver"
+        );
     }
 
     /// The same of a rung kept on no margin: a record with a word more than
@@ -3150,7 +3162,10 @@ mod review_agreeing_rows {
             |a, b| a == b,
         );
         let log = bracket.finish();
-        assert!(!log.escalations.is_empty(), "nothing for the driver to split on");
+        assert!(
+            !log.escalations.is_empty(),
+            "nothing for the driver to split on"
+        );
     }
 
     /// **At a point nothing turns on a box**: a reading held between two ends
@@ -3164,7 +3179,8 @@ mod review_agreeing_rows {
                 |name| match name {
                     Asked::A => Rung::Answers(Sign::Negative),
                     Asked::B => {
-                        let left = crate::k_stats::decide(name, Margin::<f64>::at_most(5e-9), band());
+                        let left =
+                            crate::k_stats::decide(name, Margin::<f64>::at_most(5e-9), band());
                         assert!(left.is_err());
                         Rung::InBand("between two ends")
                     }
