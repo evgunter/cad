@@ -342,3 +342,7 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 
 - **PR 10913 merged** (`group_nappe`). Its closure red was main's: the viewer's tests did not compile where two viewer PRs met, cured on main by 5017784eaa.
 - PR 10503's own runs on f0b9040738 found nothing to change: fast sets green, 54 of 56 slow rows, clippy clean. Left are the boxed loft (main's red, being compared) and `cut_cylinder` (running again).
+
+2026-12-25, 01:48Z
+
+- **PR 10504's red fixture is explained and cured (583d092148), and accepted on the orchestrator's read.** It was main's, since PR 10731: a line edge's lower bound, loose over a box, left an escalation beside an answer that the upper bound had settled, so no leaf there certified. The two bounds are one question now. Its fast sets run again; then the dual row, and the merge.
