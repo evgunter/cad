@@ -4766,6 +4766,15 @@ evidence and its time was never read on a runner. **Class: a landing without
 the hosted run has to run what only the hosted run does**, or name it as not
 run. The lanes' local gate (`ux/briefs`) lists the first two now.
 
+**2026-12-24. A path is written in the profile editor** (DOORS,
+`doors/author-a-sweep`). `sketch::ReadAs` says whether a node's steps are
+a profile's loops or a path, and `sketch::steps_of` says which nodes are
+written in steps: ask it where a `Node::Profile(..)` was matched for its
+steps. `ArgDoors::read_as` greys what would close a path. A new profile
+or path, made with a tool open, now leaves the tool, since the tool hid
+what was made. Evidence went on two rows here:
+`kernel-refusals-number-stations-loops-and-corners-from-zero` and
+`a-path-refusal-in-the-editor-names-its-verb-by-method`.
 **2026-12-24 08:38Z. Revolve asks for its axis, and a click on it makes the solid**
 (PR 10292; one full review, and my own read of the fixes).
 
@@ -4945,3 +4954,19 @@ shows only under some orders).
   side, 10 to 20% slower. With placements in the document it was twice as slow,
   from a search done once for each node before the first one started. Measure a
   scheduler on a document whose nodes read each other.
+
+**2026-12-24 23:37Z. A pane asks for the results that it reads, by naming their nodes** (PR
+10755, one full review and a second reading of its fixes).
+
+- **One thing a person sees**: an extrude pressed while its profile is worked out
+  is as deep as the profile asks, where it was a centimetre with nothing said
+  (closed here).
+- **A state on the way can already say how the run ends.** The review's red row
+  read the last word off a run that was still settling. The seam says now which
+  word is the last, and the run does not.
+- **Pay for the looks and not for the steps.** The first head copied the run at
+  every step, 1,200 copies for 600 nodes. Now whoever looks takes the copy, one a
+  frame at most, and a row counts them.
+- **A question asked at every frame is counted, not timed.** The button compared
+  the whole profile in each frame. The row counts the comparisons over the app's
+  own frames: none at rest, one for a run.

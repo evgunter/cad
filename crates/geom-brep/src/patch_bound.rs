@@ -40,7 +40,7 @@
 //! numerators — `S_u = Ã_u/W²` and `S_u × S_v = M̃/W³` at the first
 //! order, `S_uu`, `S_uv`, `S_vv` as `M/W³` at the second — and the
 //! arm reads every one of them from one statement,
-//! [`geom_core::spline::cell_second_quotients`]
+//! [`geom_core::spline::cell_second_quotients_and_ruled`]
 //! ([`geom_core::spline::derivative`], "The surface statement" and
 //! "The second order"): on each exact dyadic piece of a span cell,
 //! numerator and denominator are raised to one degree, and the
@@ -53,8 +53,8 @@
 //! - the norm is at most the largest `‖m_k‖/b_k` —
 //!   [`PatchCell::s_u_sup`], [`PatchCell::s_v_sup`],
 //!   [`PatchCell::m_sup`];
-//! - the area's norm is at least the least ratio projected on the
-//!   piece's own direction — [`PatchCell::m_inf`].
+//! - the area's norm is at least the distance from zero to the ratios'
+//!   convex hull — [`PatchCell::m_inf`], read by [`hull_norm_inf`].
 //!
 //! The cells are those pieces, [`RATIONAL_CERT_SPLITS`] per span
 //! direction, halved from the cell's quotients in interval arithmetic,
@@ -98,12 +98,13 @@ use crate::recourse::{NARROW_SPAN, NARROW_SPAN_RECOURSE};
 use geom::surfaces::NurbsSurface;
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{Interval, certified_hi, certified_lo, cross, max_bound, norm_sup};
+use geom_core::linalg::min_norm::hull_norm_inf;
 use geom_core::scalar_map::Included as _;
 use geom_core::spline::net::{TensorChannels, TensorCoeffs, TensorNet};
 use geom_core::spline::weight_scale::unit_scale_exact;
 use geom_core::spline::{
-    C1Break, CellAxis, CellBlock, Derived, KnotVector, QuotientPiece, Span, cell_second_quotients,
-    polynomial_area_pieces,
+    C1Break, CellAxis, CellBlock, Derived, KnotVector, QuotientPiece, Span,
+    cell_second_quotients_and_ruled, polynomial_area_pieces,
 };
 
 /// The fixed piece count of the RATIONAL arm: every nonempty span of
@@ -372,9 +373,9 @@ pub struct PatchCell {
     /// refused.
     pub m_sup: f64,
     /// Certified LOWER bound on `‖S_u × S_v‖` over the cell: the area
-    /// quotient's own floor ([`QuotientPiece::inf_norm`], read from
-    /// below), on the rational arm `M̃/W³` on the piece and on the
-    /// integral arm `A_u × A_v` over one, one piece per span cell
+    /// quotient's own floor (its ratio vectors' [`hull_norm_inf`]), on the
+    /// rational arm `M̃/W³` on the piece and on the integral arm
+    /// `A_u × A_v` over one, one piece per span cell
     /// ([`polynomial_area_pieces`]). `0.0` — the floor's conservative
     /// answer — when the reading does not certify, separates nothing
     /// from zero.
@@ -385,6 +386,35 @@ pub struct PatchCell {
     /// where the signed boxes above are per coordinate and a rotation
     /// moves what they fold into a norm.
     pub balls: [Ball; 5],
+    /// The cell's reading in the frame that does not vanish at a side the
+    /// chart's ruling shrinks to a point at, on a piece of a span cell with
+    /// one ([`DividedCell`]). `None` elsewhere, and where the pieces are not
+    /// the quotient statement's.
+    pub divided: Option<DividedCell>,
+}
+
+/// **A cell's readings with a vanishing ruling's factor divided out.**
+/// Where a wall is ruled along a side that is one point, the partial along
+/// the ruling vanishes there, and `S_u × S_v` with it, so a cell holding
+/// the side bounds no normal and no curvature however fine it is. Dividing
+/// that partial by its vanishing factor gives a frame of the same tangent
+/// plane that need not vanish, and a principal curvature belongs to the
+/// surface and not to the frame, so it is bounded off this frame's two
+/// forms as off the chart's own
+/// ([`geom_core::spline::cell_second_quotients_and_ruled`]).
+#[derive(Clone, Copy, Debug)]
+pub struct DividedCell {
+    /// Upper and lower bounds on the norm of the frame's cross product,
+    /// as [`PatchCell::m_sup`] and [`PatchCell::m_inf`] are on the
+    /// chart's.
+    pub area: (f64, f64),
+    /// The frame's two vectors, in the order of `S_u` and `S_v`, whose
+    /// tangent plane they span.
+    pub frame: [Ball; 2],
+    /// Three vectors whose parts along the normal are the frame's second
+    /// form, in the order `uu, uv, vv`. Not the chart's second partials:
+    /// the one between is off the mixed partial's share by a tangent.
+    pub form: [Ball; 3],
 }
 
 /// **A vector enclosure as a ball**: every value lies within `reach` of
@@ -882,6 +912,7 @@ fn cell_from(
         m_sup,
         m_inf,
         balls,
+        divided: None,
     }
 }
 
@@ -1207,21 +1238,21 @@ fn quotient_cells_where(
             // exact point near the data.
             let frame = points[0].map(geom_core::interval::middle_of);
             let weights = on_window(su, sv, |iu, iv| Interval::point(scaled[iu * nv + iv]));
-            let (counts, pieces) = cell_second_quotients(
+            let (counts, pieces, ruled) = cell_second_quotients_and_ruled(
                 (CellAxis::Span(su, &held_u), CellAxis::Span(sv, &held_v)),
-                CellBlock::points_about(&points, &weights, frame),
+                (&points, &weights, frame),
                 (splits, splits),
             )
             .unwrap_or_else(|| {
                 unreachable!(
-                    "`cell_second_quotients` refused a block it always forms: its refusals \
-                     (geom-core `cell_pieces`, `cell_whole`, `product`) are structural, and \
+                    "`cell_second_quotients_and_ruled` refused a block it always forms: its \
+                     refusals (geom-core `whole_pieces`, `cell_whole`, `product`) are structural, and \
                      this block is a span window of a patch of degrees ({}, {})",
                     kv_u.degree(),
                     kv_v.degree()
                 )
             });
-            let cells = pieces
+            let mut cells: Vec<PatchCell> = pieces
                 .iter()
                 .enumerate()
                 .map(|(k, (first, second))| {
@@ -1249,6 +1280,14 @@ fn quotient_cells_where(
                     )
                 })
                 .collect();
+            for (cell, piece) in cells.iter_mut().zip(ruled.iter().flatten()) {
+                let ball = |q: &QuotientPiece<_, 3>| Ball::of_vectors(&q.ratio_vectors());
+                cell.divided = Some(DividedCell {
+                    area: (certified_sup(&piece.area), certified_inf(&piece.area)),
+                    frame: piece.frame.each_ref().map(ball),
+                    form: piece.form.each_ref().map(ball),
+                });
+            }
             out.push((at, cells));
         }
     }
@@ -1451,9 +1490,12 @@ pub(crate) fn certified_sup(q: &QuotientPiece<Interval, 3>) -> f64 {
 }
 
 /// The quotient's norm inf over its piece, read from below; `0.0` when
-/// it does not certify or does not separate the piece from zero.
+/// it does not certify or does not separate the piece from zero. The
+/// quantity is a convex combination of the piece's ratio vectors, whose
+/// hull's distance from zero [`hull_norm_inf`] bounds.
 pub(crate) fn certified_inf(q: &QuotientPiece<Interval, 3>) -> f64 {
-    q.inf_norm().ends().map_or(0.0, |s| s.lo().max(0.0))
+    // `max` reads the refusal's `NaN` as zero.
+    hull_norm_inf(&q.ratio_vectors()).max(0.0)
 }
 
 /// The integral arm's [`PatchCell::m_inf`] on the span cell

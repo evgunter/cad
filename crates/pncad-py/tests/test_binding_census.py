@@ -2814,9 +2814,10 @@ NOT_BOUND = {
     # reads a node the run owes raises `node_not_evaluated`, which is
     # `Owed`'s arm for a run that stopped and, with a standing's own,
     # `NotStanding`'s. The other arms are of a run that goes on, which
-    # `evaluate_seen` shows its caller and Python never holds: `evaluate`
-    # answers at the run's end, and every answer is there.
+    # `evaluate_seen` keeps in a `RunWatch` and Python never holds:
+    # `evaluate` answers at the run's end, and every answer is there.
     "evaluate_seen": SHAPE,
+    "RunWatch": SHAPE,
     "Underway": SHAPE,
     "Halted": SHAPE,
     "Owed": SHAPE,
@@ -4422,6 +4423,7 @@ MEMBERS_NOT_BOUND = {
     "Center::c": SHAPE,
     "Center::winding": SHAPE,
     "Center::p": SHAPE,
+    "End::p": SHAPE,
     "Radius::r": SHAPE,
     "Radius::side": SHAPE,
     "Sweep::r": SHAPE,
