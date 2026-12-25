@@ -147,8 +147,9 @@ mod driven {
             headline,
             "the match `in_order` joins the vertices of a loft's sections one to one, but \
              Profile 1 has 4 vertices and Profile 2 (a circle, read as two arcs) has 2. \
-             Recourse: match them with `struts`, one through every vertex of each, ending part \
-             way along a side where the other has no vertex to join"
+             Recourse: match them with `wrap`, where they face the same way, or with `struts`, \
+             one through every vertex of each, ending part way along a side where the other has \
+             no vertex to join"
         );
         // The viewport's card paints the same sentence, so each surface
         // is told by where it stands.
