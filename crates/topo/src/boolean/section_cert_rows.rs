@@ -1475,7 +1475,7 @@ fn a_touch_clears_only_out_of_a_face_on_a_silent_pair() {
         SectionCertRead::ConeApexes.erased(),
         FanRead::ShareApex.erased(),
     ] {
-        let apex = Section::Touch(Touch {
+        let apex: Section<f64> = Section::Touch(Touch {
             name,
             at: p(0.0, 0.0, 1.0),
             apex: true,
