@@ -637,3 +637,7 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 
 - **PR 11030** at 342e06b371: hosted run green. Its slow Boolean row was slow by the check on held readings: with PR 11182 its six operations take 26 s together. Topo's slow composite and spline-section rows are the last condition.
 - **PR 11053** at d91aca733bb: every test passes but the three torus counts of main; one row lies on the time bar (0.254 s against 0.25 s), and the lane mends it. Its own suites and drives are still out.
+
+2026-12-25, 19:19Z
+
+- **The one-sheet certificate is planned and not built.** The lofts' lane sent a sound plan for showing that a spline face's foot is the only one within the band. By its own account it makes no leaf certify, SPLICE's row for it is P3 and latent, and SECTARMS's flat walls take most faces off this walk first. The plan goes into SPLICE's row as text. What the P1 row on a cut loft's prunes needs is smaller and comes after PR 11030: undecided cell floors leave nothing, nor do undecided middles where only yes or no is asked; then the trace of `WedgeChartRead::Span`.
