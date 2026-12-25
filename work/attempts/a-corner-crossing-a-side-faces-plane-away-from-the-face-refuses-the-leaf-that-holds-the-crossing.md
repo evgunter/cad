@@ -58,6 +58,10 @@ the leaf that holds the crossing is left to the budget. Probably that is PR
 (`crate::separating::apart`) before the sides of its ends, as the section pairs
 do. It moves which decisions an `f64` build takes, and so its record; whether
 it moves a body is to be shown.
+- 2026-12-25 — **one more document, likely of this row** (BOXFINISH): the C `(0,0) (2,0) (2,1) (1,1) (1,1.5) (2+s,1.5) (2+s,2) (0,2)`
+  extruded 1 m, its lower half cut off by a slab. Over `s = 0 ± 1e-3`, 10 of 12 leaves certify, and the two beside the place where the
+  lips draw level run out of leaves. Over ±1e-6 the subtract builds and leaves four escalations of `VertexFaceRead::Plane`. That it is a
+  lip's corner against the plane of the other lip's end is inferred from the pose.
 
 ## A plain sketch that may meet it (BOXFINISH, 2026-12-25)
 

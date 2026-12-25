@@ -153,6 +153,8 @@ geom_core::decisions! {
         SameCircle,
         /// An edge in the path's plane stands off it.
         CoplanarApart,
+        /// Which way a ring's run and its chord wind about the face.
+        Winds,
     }
 }
 

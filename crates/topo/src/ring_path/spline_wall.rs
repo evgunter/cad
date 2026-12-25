@@ -349,8 +349,8 @@ impl<V: Decide<Value = V>> IsoPiece<V> {
     /// radius of curvature there.
     ///
     /// The lean is the cosine between the piece's direction where it
-    /// stops and the closing chord's left normal, and it says which side
-    /// of the chord the path arrives from. Moving the stop by a length
+    /// stops and the left normal of the curve it arrives on, and it says
+    /// which side of that curve the path arrives from. Moving the stop by a length
     /// `δ` along the piece turns that direction by `δ·κ`, so a cosine is
     /// decided against a displacement only at an arm of `1/κ` or less;
     /// and the piece runs on the side its stop's direction names only

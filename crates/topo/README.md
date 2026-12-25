@@ -864,7 +864,11 @@ how a touch is kept.
   `merge_coplanar_faces` removes them, and merging is never silent. A
   boolean merges its own output as its last step, since the seam makes
   such pairs. A planar group that it cannot merge refuses, so that its
-  output can always be an operand.
+  output can always be an operand. A curved face with a hole keeps one
+  edge as a bridge to it where the seam crossed the face more than once.
+  *Not yet*: which piece stays is a fact of the document. It follows the
+  order in which the join made the cells
+  (`work/boxfinish/which-of-two-seam-pieces-a-spheres-annulus-keeps-follows-how-the-sketch-was-started.md`)
 - **Edges at rest are maximal.** A vertex is *joinable* where exactly
   two edges meet, between the same two faces, and are one curve: they
   lie on one curve of one pair of surfaces, or on one row of one chart,
