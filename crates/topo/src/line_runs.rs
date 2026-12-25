@@ -344,7 +344,16 @@ pub(crate) struct RunEnd<T: geom_core::Real> {
     /// The cells of each face there: of its boundary, or the face itself
     /// where no boundary of it is read there. A seam of the face, both of
     /// whose sides are the face, stands beside the face.
-    pub(crate) cells: [Vec<EntityId>; 2],
+    pub(crate) cells: [Vec<EndCell<T>>; 2],
+}
+
+/// A cell at an end of a run ([`RunEnd`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct EndCell<T> {
+    pub(crate) cell: EntityId,
+    /// The end's parameter on the edge's own carrier, where the cell is an
+    /// edge the locus meets inside its span.
+    pub(crate) on_edge: Option<T>,
 }
 
 /// **The ends of the touch of two faces along `locus`** (C3): each bound of
@@ -398,20 +407,20 @@ pub(crate) fn touch_ends<T: geom_brep::ScalarLanes, E>(
             let mut cells = [Vec::new(), Vec::new()];
             let mut seams = [Vec::new(), Vec::new()];
             for (i, met) in met.iter().enumerate() {
-                for (at, cell) in met.cells(overlap, closed) {
+                for (at, met) in met.cells(overlap, closed) {
                     match is_at(t, at) {
                         Ok(true) => {}
                         Ok(false) => continue,
                         Err(why) => return refused(i, why),
                     }
                     let (body, face) = faces[i];
-                    let list = if is_seam_of(body, cell, face) {
+                    let list = if is_seam_of(body, met.cell, face) {
                         &mut seams[i]
                     } else {
                         &mut cells[i]
                     };
-                    if !list.contains(&cell) {
-                        list.push(cell);
+                    if list.iter().all(|c: &EndCell<T>| c.cell != met.cell) {
+                        list.push(met);
                     }
                 }
             }
@@ -425,7 +434,10 @@ pub(crate) fn touch_ends<T: geom_brep::ScalarLanes, E>(
             }
             for (i, cells) in cells.iter_mut().enumerate() {
                 if cells.is_empty() {
-                    cells.push(EntityId::Face(faces[i].1));
+                    cells.push(EndCell {
+                        cell: EntityId::Face(faces[i].1),
+                        on_edge: None,
+                    });
                     cells.append(&mut seams[i]);
                 }
             }
@@ -456,7 +468,7 @@ impl<T: geom_core::Decide> Met<'_, T> {
     /// Each meeting's place along the locus, read over `span`, and the
     /// boundary's cell there. Of a `closed` locus, one at its start is at
     /// both ends of `span`.
-    fn cells(&self, span: (T, T), closed: bool) -> impl Iterator<Item = (T, EntityId)> + '_ {
+    fn cells(&self, span: (T, T), closed: bool) -> impl Iterator<Item = (T, EndCell<T>)> + '_ {
         self.located.meetings().iter().flat_map(move |m| {
             let at = match m.on_span {
                 Hit::On { t, .. } => [Some(t), None],
@@ -465,15 +477,17 @@ impl<T: geom_core::Decide> Met<'_, T> {
                 Hit::End(SpanEnd::Stop) => [Some(span.1), None],
             };
             let edges = &self.boundary.edges;
-            let cell = match m.on_boundary {
-                OnBoundary::Vertex(i) => EntityId::Vertex(edges[i].start.0),
-                OnBoundary::Lone(i) => EntityId::Vertex(self.boundary.lone[i].0),
-                OnBoundary::Edge(i, Hit::On { .. }) => EntityId::Edge(edges[i].key),
-                OnBoundary::Edge(i, Hit::End(end)) => EntityId::Vertex(match end {
+            let vertex = |v| (EntityId::Vertex(v), None);
+            let (cell, on_edge) = match m.on_boundary {
+                OnBoundary::Vertex(i) => vertex(edges[i].start.0),
+                OnBoundary::Lone(i) => vertex(self.boundary.lone[i].0),
+                OnBoundary::Edge(i, Hit::On { t, .. }) => (EntityId::Edge(edges[i].key), Some(t)),
+                OnBoundary::Edge(i, Hit::End(end)) => vertex(match end {
                     SpanEnd::Start => edges[i].ends[0],
                     SpanEnd::Stop => edges[i].ends[1],
                 }),
             };
+            let cell = EndCell { cell, on_edge };
             at.into_iter().flatten().map(move |at| (at, cell))
         })
     }

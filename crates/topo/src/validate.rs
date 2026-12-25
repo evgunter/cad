@@ -23279,7 +23279,7 @@ mod review_census_display_keys {
             }
         }
         assert_eq!(
-            checked, 15,
+            checked, 16,
             "every CensusContact and StaleDeclaration sample"
         );
     }
