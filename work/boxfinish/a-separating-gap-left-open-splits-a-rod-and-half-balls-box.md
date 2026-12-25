@@ -16,7 +16,8 @@ within a half-width.
 |---|---|
 | 1e-10 to 1e-5 | one leaf certifies the whole box |
 | 1e-4 | one leaf leaves the union undecided; two leaves certify it |
-| 1e-3, 1e-2 | one leaf leaves the union undecided; not driven further |
+| 1e-3 | one leaf leaves the union undecided; sixteen certify it |
+| 1e-2, 1e-1 | one leaf leaves the union undecided; not driven further |
 
 At 1e-4 and 1e-2, the two that were looked at, one question is open and no other:
 `SeparatingRead::Gap` (`apart_along`, `crates/topo/src/separating.rs`), once and
