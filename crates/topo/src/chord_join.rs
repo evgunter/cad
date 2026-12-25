@@ -5156,10 +5156,10 @@ type Arrival<T> = (Point3<T>, Vec3<T>);
 /// The two ways [`path_ring_side`] reads a ring's side, in the order they are
 /// asked.
 enum SideReading {
-    /// The new piece has no width ([`LoopLegs::holds_no_ring`]).
-    Width,
-    /// The paths to its edges ([`side_by_paths`]).
+    /// The paths to the new piece's edges ([`side_by_paths`]).
     Paths,
+    /// Its having no width ([`LoopLegs::holds_no_ring`]).
+    Width,
 }
 
 /// [`ring_side`] on a cylinder, a sphere, a cone, a torus or a spline
@@ -5178,9 +5178,9 @@ enum SideReading {
 /// lie on `newf`'s, as a hole's half does whose wall seam runs through the
 /// hole, and then no point of it is outside.
 ///
-/// **A piece of no width holds no ring** ([`LoopLegs`]), and is asked for first:
-/// every path to one of its edges arrives on the edge beside it too, and says
-/// nothing. A tool's side on a wall's seam walls one off, or a hair from it. A
+/// **A piece of no width holds no ring** ([`LoopLegs`]), asked where no path
+/// decides: every path to one of its edges arrives on the edge beside it too,
+/// and says nothing. A tool's side on a wall's seam walls one off, or a hair from it. A
 /// ring farther from its edges than it is wide is on `oldf`, where `oldf` is not
 /// thin too. Where both are (a ball cut from pole to pole along its seam) either
 /// may be the one between the edges, and the other all the rest.
@@ -5212,10 +5212,10 @@ fn path_ring_side<T: geom_brep::ScalarLanes>(
 ) -> Result<RingSide, JoinError> {
     let points = loop_points(body, ring)?;
     let [new, old] = [LoopLegs::of(body, newf)?, LoopLegs::of(body, oldf)?];
-    // any-climb: pin — a_width_in_band_hands_the_side_to_the_paths
+    // any-climb: pin — a_path_in_band_hands_the_side_to_the_width
     let side = climb(
         Answering::Any,
-        [SideReading::Width, SideReading::Paths],
+        [SideReading::Paths, SideReading::Width],
         |reading| {
             let read = match reading {
                 SideReading::Width => new

@@ -108,7 +108,9 @@ failure-output = "immediate-final"
 #   4   s  sweep::all a_wall_drilled_through_its_seam::a_rod_is_slotted_alike_wherever_its_seam_stands
 #   4   s  sweep::all a_wall_drilled_through_its_seam::a_thick_and_a_thin_pipe_are_slotted_alike
 #   4   s  sweep::all a_wall_drilled_through_its_seam::a_beam_through_a_pipe_unites_and_meets_it_wherever_its_seam_stands
-#   20   s  sweep::all a_wall_drilled_through_its_seam::a_tools_side_on_the_seam_cuts_as_clear_of_it
+#   14   s  sweep::all a_wall_drilled_through_its_seam::a_tools_side_on_the_seam_cuts_as_clear_of_it (opt 0)
+#   1.1   s  sweep::all a_wall_drilled_through_its_seam::a_wedge_over_both_poles_of_a_ball_cuts_alike (opt 0)
+#   3.3   s  sweep::all a_wall_drilled_through_its_seam::a_drilled_pipe_splits_through_its_seam_as_clear_of_it (opt 0)
 #   234   s  editor-core::all a_ring_through_a_wall_unites_and_names::a_block_less_a_ring_cap_and_a_post_builds_in_both_tool_orders
 #    3.9 s  editor-core::all a_split_that_touches_a_rim_is_named::a_touch_is_inside_the_half_that_holds_the_rim
 #    0.9 s  editor-core::all a_split_that_touches_a_rim_is_named::a_touch_at_a_bosss_foot_is_outside_the_pinched_half
