@@ -207,6 +207,7 @@ fn author_theirs() -> Authored {
             node: Box::new(Node::Extrude {
                 profile: cube_p.unwrap().into(),
                 distance: len(2.0 * HALF),
+                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         },
@@ -226,6 +227,7 @@ fn author_theirs() -> Authored {
             node: Box::new(Node::Extrude {
                 profile: pip_p.unwrap().into(),
                 distance: Formula::named(VarName::from_static("pip_depth"), Dimension::Length),
+                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         },
@@ -283,6 +285,7 @@ fn author_mine() -> Authored {
             node: Box::new(Node::Extrude {
                 profile: pip_p.unwrap().into(),
                 distance: Formula::named(VarName::from_static("pip_depth"), Dimension::Length),
+                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         },
@@ -294,6 +297,7 @@ fn author_mine() -> Authored {
             node: Box::new(Node::Extrude {
                 profile: cube_p.unwrap().into(),
                 distance: len(2.0 * HALF),
+                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         },

@@ -185,9 +185,15 @@ fn a_box_cuts_a_lofted_brick_beside_its_corners() {
     };
     let at = |z| SketchPlane::<f64>::xy_at(Point3::new(0.0, 0.0, z));
     let sections = [vec![rect(1.0)], vec![rect(0.8)]];
-    let loft = sweep::loft_body(&sections, &[at(0.0), at(1.0)], 1, tol())
-        .expect("the frustum lofts")
-        .body;
+    let loft = sweep::loft_body(
+        &sections,
+        &[at(0.0), at(1.0)],
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol(),
+    )
+    .expect("the frustum lofts")
+    .body;
     let volume = 2.8 * (1.0 + 0.8 + 0.64) / 3.0;
     let eps = tol().eps();
     let across = Vec3::new(0.7, -1.0, 0.0).normalize();
@@ -228,10 +234,7 @@ fn rod(h: f64) -> AtRestBody<f64> {
     let profile = Profile::new(SketchPlane::<f64>::xy(), vec![circle])
         .validate(tol())
         .unwrap();
-    let depth = Extrusion::Distance {
-        depth: h,
-        side: ExtrudeSide::Along,
-    };
+    let depth = Extrusion::straight(h, ExtrudeSide::Along);
     finished(extrude(&profile, depth, tol()).unwrap().body.into_body())
 }
 
@@ -346,10 +349,7 @@ fn prism(polygon: &[(f64, f64)], z: (f64, f64)) -> AtRestBody<f64> {
     )
     .validate(tol())
     .unwrap();
-    let depth = Extrusion::Distance {
-        depth: z.1 - z.0,
-        side: ExtrudeSide::Along,
-    };
+    let depth = Extrusion::straight(z.1 - z.0, ExtrudeSide::Along);
     finished(extrude(&profile, depth, tol()).unwrap().body.into_body())
 }
 

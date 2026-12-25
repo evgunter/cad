@@ -115,9 +115,9 @@ mod fold;
 
 /// The deepest a walk cuts one edge or face piece.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// a walk that spends it leaves its rung undecided, and the tube's next
+/// A walk that spends it leaves its rung undecided, and the tube's next
 /// rung or layout is the one a branch then stores.
+// work-bound: construction — the tube's next rung or layout is the one that a branch stores
 pub(crate) const EXIT_DEPTH: usize = 40;
 
 /// Where a walk cuts a piece, as a fraction of it from its low end. The
@@ -130,21 +130,14 @@ pub(crate) const EXIT_DEPTH: usize = 40;
 /// ([`super::four`]) reads it on neither piece, and stops.
 pub(crate) const EXIT_CUT: f64 = 0.5 - 1.0 / 128.0;
 
-/// How wide across an edge the strip is that an edge piece's derivative
-/// is read over, as a fraction of the piece's length. A choice: small
-/// enough that the derivative's variation across the strip stays below
-/// the slack a band-thin `φ` along the edge leaves, and the strip is
-/// never under two ulps of the edge's coordinate.
-pub(crate) const EXIT_STRIP: f64 = 1.0 / 1_073_741_824.0;
-
 /// **The pieces one box's one-arc proof may read**, across all of its
 /// edge or face walks, in either lane (ℝ³ here, ℝ⁴ in [`super::four`]):
 /// one wall they share. It is not [`geom_core::bisect::PIECE_BUDGET`],
 /// which bounds one walk; the two share a size by choice, not by
 /// derivation.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// spent, it picks the next rung or layout, as [`EXIT_DEPTH`] does.
+/// Spent, it picks the next rung or layout, as [`EXIT_DEPTH`] does.
+// work-bound: construction — as `EXIT_DEPTH`: the tube's next rung or layout
 pub(crate) const EXIT_PIECES: Budget = Budget::new(4096);
 
 /// Why a chain was not proved one arc.
@@ -281,18 +274,7 @@ fn edge_runs<'p, T: CertifiedBounds>(
     let sign_at = |s: f64| sign(phi_over(boxes, partner, piece(s, s)));
     let mut out = Vec::new();
     let walked = bisect_within([(a, b, 0)], pieces, |(s, t, depth)| {
-        // The derivative over a strip across the edge: of positive width,
-        // since a net is cut only to a rectangle that has one and a strip
-        // of none would read the whole span cell's, and thin beside the
-        // piece, since the derivative along the edge varies across it and
-        // a wide strip would read that variation into the slope.
-        let w = (t - s) * EXIT_STRIP;
-        let across = ((c - w).min(c.next_down()), (c + w).max(c.next_up()));
-        let (r0, r1, r2, r3) = if along_u {
-            (s, t, across.0, across.1)
-        } else {
-            (across.0, across.1, s, t)
-        };
+        let (r0, r1, r2, r3) = piece(s, t);
         let slope = partner.partial(boxes, UvWindow::new(r0, r1, r2, r3), along_u);
         // `[m − h, m + h]` holds `[s, t]`: `h` is the larger half,
         // rounded up.
@@ -836,6 +818,7 @@ fn near_end<T: CertifiedBounds>(
 
 /// The most cuts [`crossing_near`] takes: past this many a chord is below
 /// an `f64`'s resolution.
+// work-bound: unspendable — the ends are adjacent floats first
 const NEAR_HALVINGS: u32 = 1100;
 
 /// A carrier's end, as the slice through it reads it.
@@ -1197,9 +1180,9 @@ enum Region {
 /// The most times [`narrow`] reads an operator again. The loop ends sooner,
 /// where the meet stalls. A choice.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// the box it reached holds the solution at any count, and a listed branch's
+/// The box it reached holds the solution at any count, and a listed branch's
 /// witness stands at its centre (`super::pair::branch_witness`).
+// work-bound: construction — a listed branch's witness stands at the centre of the box reached
 pub(crate) const NARROWINGS: u32 = 64;
 
 /// **An isolated solution's enclosure `q`, narrowed**: met with its

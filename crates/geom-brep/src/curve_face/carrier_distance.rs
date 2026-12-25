@@ -83,8 +83,9 @@ geom_core::decisions! {
         /// A line's nearest approach stands past the band.
         Nearest,
         /// Which side of the plane through a cone's apex, square to its
-        /// axis, an end of the run stands: a choice between two sound
-        /// readings (ledger row F70).
+        /// axis, an end of the run stands, which picks how the run is
+        /// read: the two ways cannot answer against each other (ledger row
+        /// F70).
         Apex,
     }
 }
@@ -246,6 +247,7 @@ impl<T: Real> Run<T> {
 ///
 /// A cap: a run that spends it reads [`RunReading::Uncertified`], and the
 /// end rule and [`departure`] refuse on it.
+// work-bound: cap — the run reads `RunReading::Uncertified`, an undecided window that the boolean's face reading refuses on
 const RUN_BUDGET: Cap = Cap::new(
     &Counted {
         name: "run_pieces",
@@ -257,15 +259,16 @@ const RUN_BUDGET: Cap = Cap::new(
 /// The most pieces [`walk_pieces`] reads of a run against another curve's
 /// plane or wall ([`run_on_curve`]).
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// a run that spends it joins nothing, and the two meetings at its ends
+/// A run that spends it joins nothing, and the two meetings at its ends
 /// are then listed as two (`curve_pair::meet`).
+// work-bound: construction — the two meetings at the run's ends are listed as two, and not joined
 const JOIN_BUDGET: usize = 64;
 
 /// **What a run or an end read neither on nor off refuses on**
 /// ([`RunReading::Uncertified`]): `Ok` the band's diagnosis where a point
 /// of it fell in the gap, `Err` the meter [`EndRunRead::Budget`] where a
-/// run's certificate ran out (an end's reading has always a diagnosis).
+/// run's certificate ran out (an end's own reading has always a
+/// diagnosis, [`RunReading::EndInGap`]).
 /// Every reader that refuses over such a reading reads it by this map.
 ///
 /// # Errors
@@ -313,10 +316,15 @@ pub enum RunReading {
     /// A point of the run decided past the band's zero of the surface,
     /// either side.
     Off,
-    /// Neither: no point of the run found off, and the run not certified:
-    /// a point of it, an end or a middle, read in the band's gap (with its
-    /// diagnosis), or its certificate run out though every point read was
-    /// within the band's zero (`None`).
+    /// Neither, for the end's own point ([`Run::end`]), which the band
+    /// reads in its gap of the surface, with its diagnosis: whatever the
+    /// rest of the run reads, it joins no root to the end until that end
+    /// is decided.
+    EndInGap(geom_core::Indeterminate),
+    /// Neither, the end's own point read on: no point of the run found
+    /// off, and the run not certified. Its root or a middle read in the
+    /// band's gap (with its diagnosis), or its certificate ran out though
+    /// every point read was within the band's zero (`None`).
     Uncertified(Option<geom_core::Indeterminate>),
     /// The surface has no distance here (a spline, and a cone but for a
     /// line's run): no run is read, and an end rule reads its chords alone,
@@ -375,12 +383,8 @@ fn reading<T: Decide>(
     let line = ConvexLine::of(surface, carrier);
     let rho = reach(surface);
     let dist = |q| height(surface, q);
-    let (alone, both) = ([run.end], [run.end, run.root]);
-    let ends = if root == Root::Held && line.is_some() {
-        &alone[..]
-    } else {
-        &both[..]
-    };
+    let read_root = !(root == Root::Held && line.is_some());
+    let ends = (run.end, read_root.then_some(run.root));
     let pieces = || walk_within(dist, rho, carrier, run, most, band);
     let inner = |open| between_ends(line, (run, root), pieces, open, band);
     ends_then(dist, carrier, ends, inner, band)
@@ -703,7 +707,7 @@ impl<T: Decide> ConeLine<T> {
     ) -> Between {
         let side = |t: T| {
             let height = Margin::of(self.height_at(t));
-            k_stats::choose_at(EndRunRead::Apex, height, "F70", band)
+            k_stats::steer_at(EndRunRead::Apex, height, "F70", band)
         };
         match (side(run.root), side(run.end)) {
             (k_stats::Pick::Positive, k_stats::Pick::Positive) => {
@@ -831,10 +835,10 @@ impl<T: Decide> ConeLine<T> {
 }
 
 /// **The carrier's point at `t` read by its distance from the surface**:
-/// on within the band's zero, off past it, uncertified in its gap, and
-/// [`RunReading::Unread`] on a surface with no distance here (a spline,
-/// and a cone but for a line's). A line's height over a plane is read off
-/// its stored terms, as its pose reads it
+/// on within the band's zero, off past it, [`RunReading::EndInGap`] in
+/// its gap, and [`RunReading::Unread`] on a surface with no distance here
+/// (a spline, and a cone but for a line's). A line's height over a plane is
+/// read off its stored terms, as its pose reads it
 /// ([`crate::within_band::line_height`]).
 pub(super) fn end_reading<T: Decide>(
     surface: &geom::Surface<T>,
@@ -860,7 +864,7 @@ fn end_at<T: Decide>(dist: T, band: Band) -> RunReading {
     match decide(EndRunRead::At, Margin::of(dist), band) {
         Ok(Sign::Zero) => RunReading::On,
         Ok(Sign::Positive | Sign::Negative) => RunReading::Off,
-        Err(diag) => RunReading::Uncertified(Some(diag.erased())),
+        Err(diag) => RunReading::EndInGap(diag.erased()),
     }
 }
 
@@ -877,7 +881,7 @@ pub(crate) fn run_on_plane<T: Decide>(
     let rho = MedialDistance::Unbounded;
     let pieces = || walk_pieces(dist, rho, carrier, run.ascending(), JOIN_BUDGET, band);
     let inner = |open| between_ends(line, (run, Root::Read), pieces, open, band);
-    ends_then(dist, carrier, &[run.end, run.root], inner, band) == RunReading::On
+    ends_then(dist, carrier, (run.end, Some(run.root)), inner, band) == RunReading::On
 }
 
 /// A circle's centre, read through its readings: its point at `0`, back
@@ -1089,7 +1093,8 @@ pub fn run_on_curve<T: Decide>(
 ///   end's own, and the end's escalation stays on the record beside that
 ///   answer. An uncertified run with an end in the gap carries that end's
 ///   escalation over any middle's: the run is decided off once that end
-///   is, so its reading is the one a tolerance must decide.
+///   is, so its reading is the one a tolerance must decide. Where that is
+///   [`Run::end`], the run reads [`RunReading::EndInGap`].
 ///
 /// The pieces are read by [`walk_pieces`]: its `Stays` is
 /// [`RunReading::On`], its `Leaves` [`RunReading::Off`], and its
@@ -1102,20 +1107,20 @@ pub fn run_within_reading<T: Decide>(
     run: Run<T>,
     band: Band,
 ) -> RunReading {
-    let ends = [run.end, run.root];
+    let ends = (run.end, Some(run.root));
     let most = Allowed::fixed(RUN_BUDGET).limit();
     let pieces = |_| walk_pieces(&dist, rho, carrier, run.ascending(), most, band);
-    ends_then(&dist, carrier, &ends, pieces, band)
+    ends_then(&dist, carrier, ends, pieces, band)
 }
 
 /// **A run read at `ends`, then by `pieces` for what lies between them**
 /// ([`run_within_reading`]), handed the reading of an end in the band's
-/// gap where there is one. An end the reader holds on the surface is not
-/// among them.
+/// gap where there is one: [`Run::end`] and the root, `None` where the
+/// reader holds that on the surface.
 fn ends_then<T: Decide>(
     dist: impl Fn(Point3<T>) -> Option<(T, Vec3<T>)>,
     carrier: &geom::Curve3<T>,
-    ends: &[T],
+    (end, root): (T, Option<T>),
     pieces: impl FnOnce(Option<geom_core::Indeterminate>) -> Between,
     band: Band,
 ) -> RunReading {
@@ -1125,12 +1130,12 @@ fn ends_then<T: Decide>(
     // (C5: a run with a point in the gap, an end included, joins neither
     // way).
     let ended = |ending| Err(Ended { ending, report: () });
-    let off = k_stats::read_in_turn(EndRunRead::Off, ends.iter().copied(), |t| {
+    let off = k_stats::read_in_turn(EndRunRead::Off, [end].into_iter().chain(root), |t| {
         let read = dist(carrier.eval(t)).map(|(dist, _)| end_at(dist, band));
         Ok::<_, core::convert::Infallible>(match read {
             Some(RunReading::Off) => Ok(Sign::Positive),
-            Some(RunReading::Uncertified(Some(diag))) => ended(AttemptEnd::Undecided(diag)),
-            Some(RunReading::On | RunReading::Unread | RunReading::Uncertified(None)) | None => {
+            Some(RunReading::EndInGap(diag)) => ended(AttemptEnd::Undecided(diag)),
+            Some(RunReading::On | RunReading::Unread | RunReading::Uncertified(_)) | None => {
                 ended(AttemptEnd::Unread)
             }
         })
@@ -1138,19 +1143,29 @@ fn ends_then<T: Decide>(
     let gap_end = match off {
         Ok(Ok(_)) => return RunReading::Off,
         // reader_door: refusal — an end in the gap is the uncertified run's diagnosis, which a refusal over the run quotes; its escalation stays on the node, and the pieces are still read
-        Ok(Err(Unanswered::Escalated { escalation, .. })) => Some(escalation),
+        Ok(Err(Unanswered::Escalated {
+            escalation,
+            attempts,
+        })) => {
+            // The question's escalation is its first undecided attempt's.
+            let the_ends = matches!(attempts.first(), Some((AttemptEnd::Undecided(_), ())));
+            Some((escalation, the_ends))
+        }
         Ok(Err(_)) => None,
         Err(never) => match never {},
     };
-    let walk = || match pieces(gap_end) {
+    let walk = || match pieces(gap_end.map(|(diag, _)| diag)) {
         Between::Stays => RunReading::On,
         Between::Leaves => RunReading::Off,
         Between::Undecided(diag) => RunReading::Uncertified(diag),
     };
     recorded_run(
-        || match walk() {
-            RunReading::Uncertified(_) if gap_end.is_some() => RunReading::Uncertified(gap_end),
-            other => other,
+        || match (walk(), gap_end) {
+            (RunReading::Uncertified(_), Some((diag, true))) => RunReading::EndInGap(diag),
+            (RunReading::Uncertified(_), Some((diag, false))) => {
+                RunReading::Uncertified(Some(diag))
+            }
+            (read, _) => read,
         },
         |reading| *reading == RunReading::On,
     )

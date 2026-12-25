@@ -51,10 +51,7 @@ fn prism(outline: &[&[(f64, f64)]], z0: f64, h: f64) -> AtRestBody<f64> {
     let profile = Profile::new(SketchPlane::<f64>::xy(), loops)
         .validate(tol())
         .unwrap();
-    let depth = Extrusion::Distance {
-        depth: h,
-        side: ExtrudeSide::Along,
-    };
+    let depth = Extrusion::straight(h, ExtrudeSide::Along);
     let body = extrude(&profile, depth, tol()).unwrap().body;
     let up = Affine3::translation(Vec3::new(0.0, 0.0, z0));
     let body = topo::transform_rigid(&body, &geom_core::test_support::rigid(&up, tol())).unwrap();

@@ -66,6 +66,7 @@ use geom_core::{Bounds, CertifiedBounds, Ends, Point3, Real, Vec3};
 
 /// The Taylor degree of each span's polynomial in the net limb 2's
 /// rounds read; the remainder is the next coefficient.
+// work-bound: unspendable — no loop: a degree
 pub(crate) const ORDER: usize = 6;
 
 /// A truncated Taylor series in interval arithmetic: a degree-`n`
