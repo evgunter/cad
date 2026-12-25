@@ -4991,6 +4991,7 @@ fn wall_clearance<T: Decide>(
 /// whole-body question (`editor_core::clearance::DEFAULT_MAX_CELL_PAIRS`).
 /// It applies per solid, so an `N`-solid operand may spend `N` times it.
 /// A recorded run dial: exhausting it refuses typed and never answers.
+// work-bound: cap — refuses as `ShellError::CavityUncertified`
 const CAVITY_MAX_CELL_PAIRS: usize = 65_536;
 
 /// **The cavity is embedded**: the verdict door
@@ -5955,6 +5956,7 @@ pub(crate) fn moved_walls<T: Decide>(
 /// line. A transversal crossing reaches the band in about fifty
 /// levels of a few pieces each; an arc lying along the line would halve
 /// without end, and its pieces past the budget are read as their balls.
+// work-bound: cap — the pieces left are read as their balls, whose wider cut can only refuse a shell or a draft as crossing
 const ARC_SPLIT_BUDGET: usize = 1024;
 
 /// Are the two walls' boxes definitely apart on some axis? `false` on

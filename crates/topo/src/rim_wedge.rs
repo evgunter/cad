@@ -1633,6 +1633,7 @@ pub(crate) fn rim_edges_convex<T: crate::props::AtRestPolicy>(
 
 /// The rim's schedule: the certification schedule's sample count, as
 /// phases round the closed circle (checked non-zero when compiled).
+// work-bound: unspendable — every station is read, and where a mixed rim is seen turns on how many
 const RIM_PHASES: core::num::NonZeroU32 = match core::num::NonZeroU32::new(geom_brep::CERT_SAMPLES)
 {
     Some(n) => n,
