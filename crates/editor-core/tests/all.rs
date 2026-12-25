@@ -1148,6 +1148,8 @@ mod intent_vars_3_readers;
 mod member_read_key;
 #[path = "member_read_shapes.rs"]
 mod member_read_shapes;
+#[path = "review_11210_a_written_coordinates_place.rs"]
+mod review_11210_a_written_coordinates_place;
 #[path = "review_binders_a.rs"]
 mod review_binders_a;
 #[path = "review_datum_b.rs"]
