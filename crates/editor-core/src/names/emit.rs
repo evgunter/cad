@@ -1832,7 +1832,9 @@ pub(crate) fn finish<T: geom_core::Real>(
 }
 
 /// [`finish`] over every output body of `bodies`, each with its index:
-/// one table renamed once, however many bodies it names.
+/// one table renamed once, however many bodies it names. No two bodies
+/// share a name (a family's are each wrapped in their member's index), so
+/// the renames of one leave the names that another's are read off.
 ///
 /// # Errors
 ///
