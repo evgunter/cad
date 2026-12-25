@@ -3061,6 +3061,9 @@ pub(crate) fn arc_fields(
             let len_arg = twin(second, StepArg::ArcLenVal, StepArg::ArcLenVal2);
             number_arg(ui, args, row, len_arg, "arc length", len);
         }
+        ArcData::End { target } => {
+            target_fields(ui, salt, (args, row, second), targets, target);
+        }
     }
 }
 

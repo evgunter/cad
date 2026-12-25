@@ -72,6 +72,7 @@ impl ArcMode {
             Self::Center => "centre",
             Self::Sweep => "sweep",
             Self::ArcLen => "arc length",
+            Self::End => "end",
         }
     }
 }
