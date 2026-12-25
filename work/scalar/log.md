@@ -4079,3 +4079,30 @@ build and takes ten seconds.
 **For briefs: a unit that takes a refusal away is asked what else that refusal caught by accident**, and builds the wrong bodies as well as the sound ones it means to admit.
 
 **PR 11189 (held margins) is reviewed:** approve with fixes. A distance decided against a *bound* and then moved back by the slack between two vertices was handed on as "on the face", where a better bound reads it off. That is a bound picking which answer comes. Its lane mends it in the same PR: such a distance escalates.
+
+### 2026-12-25 20:20Z: PR 11219 in review, PR 11204's count, two lanes finished (SCALAR orchestrator)
+
+- **PR 11212 merged** (19:47Z, my own read): the unread seat's lens in
+  `a_recorded_pair_that_stays_unread_is_not_called_stale` is five of the
+  tolerance deep, so the row holds at 1.37e-12 too. The lanes of PRs 11106 and
+  11137 are finished and archived.
+- **PR 11219** (P0, `a-vf-record-defers-a-whole-curved-face-pair-at-the-backstop`):
+  a recorded corner clears its touch, and no longer the wall that leaves it.
+  Single, FULL, since believing it takes an argument about least points. Its
+  second PR (a wall that goes below the plane beside the face) waits for a count
+  of the sound bodies that it would give back, and for its cost per pair.
+- **PR 11204** (P1, check 6's cylinder, cone and sphere sides): of 8,225 sound
+  faces in four crates' fast sets the frozen head refuses one, a lune on a horn.
+  A horn's two poles are one place, its cusp, and the rule compared corners with
+  the poles in space. The mend tells the ends apart by the chart's own `v`. The
+  count is taken again on it.
+- **PR 11129** (P0, flat seats): `topo`'s fast set is green at `d8f25ee4db8`;
+  its merge with main is made and being compiled.
+- **`two-regions-of-one-surface-that-share-no-edge-are-not-counted-together` is
+  parked on EMBEDGATE's gate**: `[topology.tiers]` makes the embedding question
+  the one search for such a meeting. Whether the question answers for two faces
+  of one donut that lie over each other is being measured.
+- **Two things for later briefs.** A count of newly refused sound bodies is taken
+  again after every change of the rule: PR 11204's pole rule came in after its
+  first clean count. And a rule that compares points in space is asked about the
+  shapes where two of its points are one place.
