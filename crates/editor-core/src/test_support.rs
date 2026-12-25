@@ -2145,8 +2145,8 @@ pub fn lanes_at_the_nominal(
 }
 
 /// **How many times `ask` derives something of a whole document**, on
-/// this thread: builds one of the tables a document keeps, or binds an
-/// environment of its variables, whole or at one member of a family. A
+/// this thread: builds one of the tables a document keeps, orders its
+/// definitions, or binds an environment of its variables whole. A
 /// question of one node that does either makes a reader of every node
 /// cost the square of the document. A plain loop over the nodes or the
 /// variables is not counted.
