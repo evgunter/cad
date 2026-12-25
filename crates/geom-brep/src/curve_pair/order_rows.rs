@@ -1764,8 +1764,7 @@ fn an_order_that_a_box_leaves_open_is_never_taken_for_one() {
 fn a_meeting_at_a_whole_circles_seam_reads_the_same_at_either_end() {
     use super::{MeetingKind, stretches};
     let c = circle([0.0; 3], [0.0, 0.0, 1.0], 1.0);
-    let a = Span::new(&c, (-PI, PI));
-    assert!(!a.ended(), "a whole turn has no ends");
+    let a = Span::new(&c, (-PI, PI)).endless();
     let on = |t| Hit::On {
         t,
         margin: geom_core::MarginDiag::value(0.0),

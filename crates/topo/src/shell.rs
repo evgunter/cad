@@ -4051,6 +4051,7 @@ mod stretch_rows {
     /// widens it by the middle's own box, twice.
     #[test]
     fn a_boxed_seams_short_stretch_still_says_which_way() {
+        use geom_core::Real as _;
         let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
         let circle = Curve3::Circle(Circle::new(frame, Size::one()));
         let at = |t: f64| circle.eval(Interval::from_f64(t));

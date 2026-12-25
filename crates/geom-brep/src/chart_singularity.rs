@@ -2214,7 +2214,7 @@ mod detour_rows {
             sheet: SpindleSheet::fixture(-half, one, Tol::witness()),
         };
         let rise = T::pi() / T::from_f64(3.0);
-        let meridian = |out: Vec3<T>, aligned, ends: (usize, usize)| {
+        let meridian = |out: Vec3<T>, aligned, ends: (u32, u32)| {
             let arc = Curve3::circle(
                 Point3::origin() - out * half,
                 out.cross(z),
