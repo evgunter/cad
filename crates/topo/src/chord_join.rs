@@ -683,9 +683,8 @@ pub enum JoinError {
     TangentChordRefuted {
         /// The curved face the ruling divides.
         face: FaceKey,
-        /// The readings that disagree, where the ruling reads smooth at
-        /// one station or the contact reader disagrees with them ([`geom_brep::MustCarryRefusal::Mixed`]);
-        /// `None` where every station reads a corner.
+        /// The readings that disagree ([`geom_brep::MustCarryRefusal::Mixed`]);
+        /// `None` where the ruling is one crease.
         mixed: Option<geom_brep::MixedStations>,
     },
     /// A curved face crossed more than twice could not have its

@@ -2081,16 +2081,12 @@ pub struct SecondOrder<T: geom_core::Real> {
 ///   (D4 ¶3). An in-band verdict is never silently either side, so no
 ///   caller may fold it into "conventional".
 /// - **[`MustCarryVerdict::Transverse`]** — the join is a crease, not a
-///   smooth join, and the rule has no description to choose for it: every
-///   station's tangent planes are definitely distinct, but for those
-///   beside an end the faces close toward, which refute nothing where the
-///   reader of the whole edge proves the crease (C7).
-/// - **[`MustCarryVerdict::Mixed`]** — some stations read definitely
-///   transverse and others definitely smooth, and none is in band. The
-///   dihedral is continuous along the edge, so two neighbouring
-///   stations that disagree bracket an in-band point the schedule did
-///   not sample (D2): the edge is refused typed, naming those two
-///   stations ([`MixedStations`]).
+///   smooth join, and the rule has no description to choose for it: the
+///   reader of the whole edge proves it (C7), or every station's tangent
+///   planes are definitely distinct and the turn bound carries it.
+/// - **[`MustCarryVerdict::Mixed`]** — the crease changes sign inside the
+///   edge, or the stations and the reader of the whole edge decide against
+///   each other ([`MixedStations`]).
 ///
 /// **Each station is gated first-order before it is metered
 /// second-order.** [`tangent_second_order`]'s transverse direction
@@ -2112,8 +2108,8 @@ pub struct SecondOrder<T: geom_core::Real> {
 /// [`MustCarryVerdict::InBand`]'s [`MustCarryEscalation`]: the rung that
 /// raised it (the first-order arm or wedge, or the second-order bend),
 /// its margin, its band and the predicate it was classified
-/// under. [`MustCarryVerdict::Mixed`] names the two stations that
-/// bracket its unsampled in-band point. The three other verdicts carry
+/// under. [`MustCarryVerdict::Mixed`] names the stretch that holds its
+/// unsampled in-band point. The three other verdicts carry
 /// no cause, and a caller that wants the jet re-reads it at the station
 /// it cares about through [`tangent_second_order`].
 ///
@@ -2137,15 +2133,14 @@ pub struct SecondOrder<T: geom_core::Real> {
 /// then the coincidence levers) names no lever that reaches it.
 ///
 /// **The stations are the certification schedule's interior**
-/// ([`interior_stations`]), read in two passes, in tier 3's order: the
-/// first is the whole-edge fold's class pass, so the rule and the fold
-/// read one class at one schedule ([`crate::edge_wedge_over`]).
-/// Every station is classified first-order before any is metered
-/// second-order. Where some station reads no corner the reader of the
-/// whole edge is asked, and a crease it proves answers `Transverse`. Else
-/// an in-band station anywhere answers `InBand`, else a
-/// transverse one anywhere answers `Transverse` (every station) or
-/// `Mixed` (some); only an edge smooth at every station descends into
+/// ([`interior_stations`]), read in tier 3's order: a crease that the
+/// reader of the whole edge proves answers `Transverse` with none of them
+/// read into it. Else they are read in two passes. The first is the
+/// whole-edge fold's class pass, so the rule and the fold read one class at
+/// one schedule ([`crate::edge_wedge_over`]): an in-band station anywhere
+/// answers `InBand`, and so do corners beside smooth stations, which nothing
+/// proved one crease; corners alone answer `Transverse` where the turn bound
+/// carries them; only an edge smooth at every station descends into
 /// [`second_order_walk`], where a station read `Zero`/`Negative` leaves
 /// the bend under-determined, one in band refuses the description, and,
 /// past every station, the span's certified bound decides.
@@ -2155,8 +2150,8 @@ pub struct SecondOrder<T: geom_core::Real> {
 /// constructor reading a coarser schedule can store a description tier
 /// 3 then refuses, and one reading a finer schedule can refuse what
 /// tier 3 would have accepted. The order is part of that: tier 3
-/// escalates at any first-order in-band station, so a walk that
-/// answered `Transverse` or `Mixed` from an earlier station would
+/// escalates at any first-order in-band station of an edge that is no
+/// proved crease, so a walk that answered from an earlier station would
 /// refuse an edge in other words than tier 3 does.
 ///
 /// **The stations refute; the contact reader establishes** (C7). A
@@ -2678,8 +2673,8 @@ pub struct SmoothJoin<'a, T: Real> {
 /// tagged with the rung that raised it (the first-order arm or wedge, or
 /// the second-order bend), through `escalated`, and a refuted smooth
 /// premise through `refuted` — with the two bracketing stations where
-/// the edge is mixed ([`MixedStations`]), `None` where every station
-/// read a corner.
+/// the edge is mixed ([`MixedStations`]), `None` where the join is a
+/// crease.
 ///
 /// # Errors
 ///
@@ -2810,11 +2805,10 @@ pub enum MustCarryRefusal {
     /// typed with the deciding station's escalation (D4 ¶3) — never
     /// folded into either description.
     InBand(MustCarryEscalation),
-    /// [`MustCarryVerdict::Transverse`]: every station read the join a
-    /// corner, refuting the smooth premise the caller entered on.
+    /// [`MustCarryVerdict::Transverse`]: the join is a crease, refuting the smooth premise the caller entered on.
     Refuted,
-    /// [`MustCarryVerdict::Mixed`]: the stations disagree, bracketing an
-    /// unsampled in-band point (D2), refused typed with the two.
+    /// [`MustCarryVerdict::Mixed`]: the edge is no one class, refused
+    /// typed with where it turns.
     Mixed(MixedStations),
 }
 
@@ -2878,19 +2872,17 @@ pub enum MustCarryVerdict {
     /// neither, carrying that station's escalation for the caller to
     /// refuse typed, tagged with the reading that raised it.
     InBand(MustCarryEscalation),
-    /// Every station's tangent planes are definitely distinct
-    /// ([`DihedralClass::Transverse`]): the join is not first-order
-    /// smooth, so the second-order question was never posed and the
+    /// A crease ([`DihedralClass::Transverse`]): the join is not first-order
+    /// smooth along the edge, so the second-order question was never posed and the
     /// rule has no description to choose. A caller whose premise was a
     /// smooth join has had that premise refuted:
     /// [`MustCarryVerdict::description`] refuses it
     /// ([`MustCarryRefusal::Refuted`]).
     Transverse,
     /// Readings of the edge that disagree, none in band
-    /// ([`MixedStations`]): stations that read definitely transverse
-    /// beside others that read definitely smooth, whose bracket encloses
-    /// an in-band point the schedule did not sample, or the stations
-    /// against the contact reader's one reading of the whole edge. The
+    /// ([`MixedStations`]): a crease whose sign changes inside it, or the
+    /// stations against the contact reader's one reading of the whole edge.
+    /// The
     /// edge is certifiable as neither (D2), and every caller refuses it
     /// typed, tier 3 included.
     Mixed(MixedStations),

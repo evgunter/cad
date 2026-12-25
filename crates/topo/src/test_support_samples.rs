@@ -853,7 +853,6 @@ fn certify_errors() -> Vec<CertifyError> {
                     num: 0,
                     depth: 0,
                 },
-                sign: false,
             },
         },
         CertifyError::ContactContrary { crossing: true },
@@ -1834,9 +1833,9 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         ValidationError::TransverseNotIntrinsic { edge },
         ValidationError::MixedDihedral {
             edge,
-            stations: geom_brep::MixedStations::Class {
-                transverse: 3,
-                smooth: 4,
+            stations: geom_brep::MixedStations::Sign {
+                convex: 3,
+                concave: 4,
             },
         },
         ValidationError::ScaffoldAtRest { edge },

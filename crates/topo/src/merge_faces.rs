@@ -783,9 +783,9 @@ pub enum MergeCoplanarError {
         /// ([`undescribed_ending`]).
         fitted: bool,
     },
-    /// A kept face's boundary edge read smooth at its witness reads its
-    /// two faces meeting at a corner at one station and smoothly at its
-    /// neighbour, so it is certifiable as neither (D2's mixed edge), or
+    /// A kept face's boundary edge read smooth at its witness is a crease
+    /// whose sign changes inside it, so it is certifiable as neither (D2's
+    /// mixed edge), or
     /// a crease along the whole of it, refuting the smooth reading. Refused,
     /// never guessed.
     KeptBoundaryMixed {
@@ -793,8 +793,8 @@ pub enum MergeCoplanarError {
         face: FaceKey,
         /// Its boundary edge.
         edge: EdgeKey,
-        /// The two stations that disagree; `None` where every station
-        /// reads a corner.
+        /// The readings that disagree; `None` where the whole edge is one
+        /// crease.
         stations: Option<geom_brep::MixedStations>,
     },
     /// Whether a kept face's boundary edge lies on both faces it bounds

@@ -2369,8 +2369,7 @@ pub enum KnifeRefusal {
 const fn mixed_recourse(stations: geom_brep::MixedStations) -> &'static str {
     match stations {
         geom_brep::MixedStations::Sign { .. } => FILLET3_WEDGE_TURN_RECOURSE,
-        geom_brep::MixedStations::Class { .. }
-        | geom_brep::MixedStations::Turn { .. }
+        geom_brep::MixedStations::Turn { .. }
         | geom_brep::MixedStations::Pairing { .. }
         | geom_brep::MixedStations::End { .. }
         | geom_brep::MixedStations::Contrary { .. } => FILLET3_WEDGE_RECOURSE,
@@ -3765,9 +3764,9 @@ mod recourse_tests {
             },
             BlendError::WedgeUnsettled {
                 edge: EdgeKey::default(),
-                wedge: UnsettledWedge::Mixed(geom_brep::MixedStations::Class {
-                    transverse: 1,
-                    smooth: 2,
+                wedge: UnsettledWedge::Mixed(geom_brep::MixedStations::Sign {
+                    convex: 1,
+                    concave: 2,
                 }),
             },
             BlendError::WedgeUnsettled {

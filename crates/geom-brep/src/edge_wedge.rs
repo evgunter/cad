@@ -2,19 +2,21 @@
 //! wedge between them along the edge, read at the edge's stations and
 //! folded into one verdict ([`edge_wedge_over`]).
 //!
-//! At each station the class is read first ([`crate::classify_dihedral`]),
-//! unsigned and sense-free. A corner station then reads its sign
-//! ([`crate::Corner::convexity`]), so every corner is signed where it is
-//! read. The signed dihedral is continuous along the edge, so two
-//! neighbouring stations that disagree — a corner beside a tangency, or a
-//! convex corner beside a concave one — bracket a point in the band that
-//! no station read, and the edge is [`WedgeVerdict::Mixed`] (D2).
+//! **The whole edge is read first** ([`WedgeWalk::contact_read`], C7): where
+//! its faces part past the band to one side somewhere, and nowhere to the
+//! other by more than ε, it is a crease of that side ([`WedgeWalk::crease`]).
+//! No station refutes one, for one that reads no corner is a stretch where
+//! the faces come close and not a turn; a station that decides a corner of
+//! the other sign contradicts it, and is refused.
 //!
-//! That is where the point lies along the edge. Beside an end of it the
-//! faces of a crease may close, and a station there that reads no corner
-//! refutes nothing (C7). So where some station reads none, the reader of the
-//! whole edge is asked first ([`FirstOrder`]), and a crease it
-//! proves is the edge's.
+//! Else the stations are read, the class at each first
+//! ([`crate::classify_dihedral`]), unsigned and sense-free, and a corner
+//! station then its sign ([`crate::Corner::convexity`]), so every corner is
+//! signed where it is read. The signed dihedral is continuous along the edge,
+//! so a convex corner beside a concave one brackets a point in the band that
+//! no station read, and the edge is [`WedgeVerdict::Mixed`] (D2). A corner
+//! beside a tangency is no turn, and is undecided where nothing proved the
+//! crease ([`faded`]).
 //!
 //! An edge tangent at every station descends one order, through the one
 //! [`crate::dihedral::second_order_walk`]. Before each station's
@@ -771,7 +773,8 @@ enum Read<'f, T: Real> {
 /// make along its stations, the class metered over `reach`, the faces'
 /// extent (`topo::wedge_reach`).
 ///
-/// Every station is classified, and every corner signed, before any is
+/// A crease that the reader of the whole edge proves is the verdict. Else
+/// every station is classified, and every corner signed, before any is
 /// metered second-order: an escalation anywhere is the verdict, else a
 /// disagreement anywhere, and only an edge tangent at every station
 /// descends into the second-order walk, where the first station not
