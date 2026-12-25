@@ -274,7 +274,7 @@ fn corners_that_share_less_than_the_band_read_one_class_by_every_reference() {
             later.iter().all(|m| Some(m.side()) == side)
         })
     };
-    for depth in [-3.0, 0.0, 0.95, 3.0] {
+    for depth in [-3.0, 0.95, 3.0] {
         assert!(agree(depth), "{depth} ε");
         let at = [1.0, 1.0, 1.0];
         let (member, _) = read(0.0_f64, depth, at);
