@@ -2669,7 +2669,8 @@ pub fn param_order<T: Decide, N: Names>(name: N, s: T, t: T) -> Result<Sign, N::
 /// a finding the box denies does.
 ///
 /// There are two ways to hold it, and a door for each:
-/// - the candidates are one value in two spellings: [`respell`];
+/// - the candidates are one value in two spellings, or one of them holds the
+///   other: [`respell`];
 /// - the pick steers a search, and what is answered at the end is decided
 ///   on its own, whichever way the search went: [`steer`].
 ///
@@ -2697,7 +2698,9 @@ pub enum Pick {
 /// **A choice between two spellings of one value**: wherever some member
 /// of the box could take either, the two are one number, one point or one
 /// curve to rounding, so what is built of one is built of the other
-/// ([`Pick`], the condition).
+/// ([`Pick`], the condition). So is it where one candidate is an enclosure
+/// that holds the other: taken where the margin does not decide, it is true
+/// of every member that takes either ([`crate::period::Period::beside`]).
 ///
 /// Read on the margin's sign alone, at the least band as [`prove`] reads,
 /// and outside the log under `ledger_row`: no outcome is a reading, and
