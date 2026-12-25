@@ -2,9 +2,11 @@
 id: main-red-a-held-value-differs-from-the-one-derived-again-in-three-slow-rows
 kind: issue
 title: main red: a held value differs from the one derived again, in two sweep slow rows and one viewer row
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
+closed: 2026-12-25
+pr: 11163
 ---
 
 
@@ -102,3 +104,43 @@ compared on another body.
 
 **Left to run** with PR 11105 in: the viewer rows, the two `editor-core` rows,
 and the rows that cut a donut with a Boolean.
+
+## The seven viewer rows are still red with PR 11105, and why (2026-12-25, SMOOTH)
+
+Run at main's `a11ada5e387`, which holds PR 11105, with `--features app`: all
+seven panic alike, now at `k_stats.rs:4374`. In the two that were traced
+(`a_boss_is_joined_to_the_plate_it_stands_on_without_picking_either`,
+`a_row_of_holes_is_no_part_in_pieces`) the held value is a section at
+`Sym<f64>`, read by `boolean::glue::section_door` through `SectionTable`.
+
+**The texts part at an index, and not at a value.** Both texts of the first
+row were printed. They are of one length, and part first at a margin's word on
+its zero (`geom_core::predicate::ZeroWord`): `ZeroWord(1972)` held,
+`ZeroWord(1977)` derived again. A word of 3 or more is a zero left on a
+deferring session's list, and names its entry (`Zero::Deferred(i)` is `3 + i`).
+Deriving again puts a new entry on the list, so its index is another. Every
+value and node that stands before it agrees, and so do the 500 characters after
+it, apart from the same word again. The rest of the text was not compared, and
+neither were the other six rows' texts.
+
+It is the same fault as PR 11105's, a comparison by `Debug` text that reads
+what is no part of the value. By reading, the held index names the entry its
+own derivation made, so a release build reads the right one there.
+
+**Left to do**: compare a deferred zero as deferred, whatever its index, and
+run the seven rows. The two `editor-core` rows and the donut rows were not run.
+
+## Closed: the seven viewer rows and the two `editor-core` rows are green (2026-12-25, UX)
+
+PR 11163 gives a deferred zero the same text whatever its entry's number is
+(`ZeroWord`, `crates/geom-core/src/predicate.rs`). With it, on main at
+`a11ada5e387`, the seven viewer rows and the two `editor-core` rows pass.
+
+- **The merge that turned the viewer rows is PR 10503's**: all seven pass on
+  its first parent, `3db1595eee8`, and fail on `a2fb4141477`.
+- **The number was the only difference.** The two texts of the boss joined to
+  its plate were written out and compared whole, and with the number alone left
+  out of the comparison all seven rows pass on `a2fb4141477`. So a release build
+  got no other answer here.
+- **Not run**: the rows that cut a donut with a Boolean. The nightly has them,
+  and one that is still red is a row of its own.
