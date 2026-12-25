@@ -301,9 +301,10 @@ class EvaluationError(PncadError):
     document: Optional[DocRef]
 
 class ReachedCap:
-    """A cap a refused node reached (`EvaluationError.capped`): the
-    search was still narrowing its answer when the work it was allowed
-    ran out, so a run with a larger `work_factor=` may answer it.
+    """A cap a refused node reached (`EvaluationError.capped`, and
+    `AtRestEvidence.capped` for a node of a part): the search was still
+    narrowing its answer when the work it was allowed ran out, so a run
+    with a larger `work_factor=` may answer it.
 
     `cap` names the cap, `unit` says what it counts, `allowed` is how
     much the run allowed and `spent` how much the search used before the
@@ -1906,6 +1907,12 @@ class PathDirected:
         """The handle of the step the verb that produced this state
         recorded: what `Doc.step` and `Doc.piece` bind."""
     def line(self, len: Length) -> PathDirectedPoint: ...
+    @overload
+    def line_to(self, target: tuple[Length, Length]) -> PathDirectedPoint:
+        """A straight leg along the bound direction to `target`, which
+        must lie on it."""
+    @overload
+    def line_to(self, target: _Close) -> ClosedLoop: ...
     def fillet(self, radius: Length) -> PathOpen: ...
     @overload
     def fillet_arc(self, radius: Length, spec: Center[_Pt]) -> PathDirectedPoint: ...
@@ -1920,10 +1927,10 @@ class PathDirected:
         self, radius: Length, spec: Via[StartToken]
     ) -> PathViaArrivalStart: ...
     @overload
-    def arc_to(self, spec: _Tangent | End[_Pt]) -> PathDirectedPoint: ...
+    def arc_to(self, spec: _Tangent | End[_Pt] | _PointLeg) -> PathDirectedPoint: ...
     @overload
     def arc_to(
-        self, spec: End[StartToken] | End[ArrivesTangentToken]
+        self, spec: End[StartToken] | End[ArrivesTangentToken] | _PointClose
     ) -> ClosedLoop: ...
     def arc_fillet(self, spec: _DirectedIncoming, radius: Length) -> PathOpen: ...
     @overload
@@ -2044,11 +2051,15 @@ class Chain:
     def toward(self, dx: _ScalarArg, dy: _ScalarArg) -> Chain:
         """The departure as components, their ratio read."""
 
+    def tangent(self) -> Chain:
+        """The departure along the previous piece's end tangent."""
+
     def line(self, length: _LengthArg) -> Chain:
         """A straight leg of `length` along the heading."""
 
     def line_to(self, target: _ChainTarget) -> Chain:
-        """A straight leg to a point `(x, y)`, to `Start`, or, along a
+        """A straight leg to a point `(x, y)` or to `Start`, either of
+        which must lie along a director written before it; or, along a
         director, to a `TraceTarget`."""
 
     def continue_to(self, target: _ChainTarget) -> Chain:
@@ -7984,15 +7995,23 @@ class AtRestEvidence:
         `malformed` (the gathered body fails a check of its own
         structure or geometry), `inside_arrival` (a touch or overlap
         inside one arrival that nothing backs), `not_gathered` (a `⊔`
-        the product does not read whose operands did not gather) or
-        `carried` (a part's own, with its route)."""
+        the product does not read whose operands did not gather),
+        `cap_reached` (a node of a part refused at a cap, so what the part
+        would report off it is not known: a larger `work_factor=` may
+        answer) or `carried` (a part's own, with its route). A
+        `cap_reached` always arrives inside a `carried`."""
 
     @property
     def inner_variant(self) -> Optional[str]:
         """The validator finding's word on `no_lane`, `malformed` and
         `inside_arrival` (`ValidationError`'s vocabulary), the gather
         refusal's on `not_gathered` (`ProductError`'s); `None` on
-        `carried`."""
+        `cap_reached` and `carried`."""
+
+    @property
+    def capped(self) -> Optional[ReachedCap]:
+        """The cap that was reached, on `cap_reached` alone: what
+        `EvaluationError.capped` is for the node in the part's own run."""
 
     @property
     def carried(self) -> Optional[CarriedAtRestFinding]:
@@ -8128,7 +8147,7 @@ class CarriedCoincidence:
     def via(self) -> list[NodeId]: ...
 
 class CarriedAtRestFinding:
-    """What a document BELOW this one's census could not look at, with
+    """What a document BELOW this one could not look at, with
     the route it arrived by: `AtRestEvidence.carried`, loud and never
     refusing. Each part row is reported once."""
 
@@ -8136,7 +8155,8 @@ class CarriedAtRestFinding:
     def census(self) -> Var:
         """The body of `of` whose census found it, by its read there: a
         `⊔`'s output, in whatever space it is, or what the product slot
-        reads. A variable of `of`, not of this document."""
+        reads; on `cap_reached`, the refused node's output. A variable of
+        `of`, not of this document."""
     @property
     def finding(self) -> AtRestEvidence:
         """The part's own evidence, said as the part holds its nodes."""
@@ -8608,8 +8628,8 @@ class CheckEvidence:
     quiet or loud; `carried_interference` (the part's row as
     `carried_interference`) — an overlap a part reported between two of
     its own arrivals, as the part judged it; `at_rest` (`at_rest_variant`,
-    `reason`, `inner_variant`, the evidence whole as `at_rest`) — a pair
-    the census could not look at, loud and refusing at no severity."""
+    `reason`, `inner_variant`, the evidence whole as `at_rest`) — what
+    the check could not look at, loud and refusing at no severity."""
 
     @property
     def variant(self) -> str: ...
