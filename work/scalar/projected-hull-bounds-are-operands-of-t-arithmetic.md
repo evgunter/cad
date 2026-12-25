@@ -2,10 +2,12 @@
 id: projected-hull-bounds-are-operands-of-t-arithmetic
 kind: issue
 title: The projected and spline-incidence hull bounds enter T arithmetic as operands, not as a decision's allowance
-status: open
+status: closed
 opened: 2026-11-20
 priority: P2
 cost: M
+closed: 2026-12-25
+pr: 10923
 ---
 
 **What is `PcurveCertificate::envelope`, a bound or a measured value?** On
@@ -237,3 +239,14 @@ lines to `1e-1`, by the two changes together. From `0.6` a part's floor, the
 chart's radius less the hull's own width, is below zero:
 `a_pair_over_a_box_wider_than_its_chart_is_never_refused_as_a_miss` holds that
 it is undecided there too (`Margin::lower_bound`), and not a miss.
+
+## Closed by PR 10923 (2026-12-25)
+
+No hull bound is an operand of `T` arithmetic: a term that one goes into is
+computed in `Held<T>`, the total is decided as an upper bound, and
+`PcurveCertificate::envelope` is an `f64` on every lane. All eight markers are
+gone. The one re-entry that this made is
+[a row of its own](a-measured-chart-window-is-widened-at-t-by-an-f64-bound.md),
+and a closed form's sectors and levers, which still refuse where a floor formed
+at `T` is below zero, are on
+[the row of a margin less a bound](a-margin-less-a-bound-answers-the-side-the-bound-does-not-show.md).
