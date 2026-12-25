@@ -2,8 +2,9 @@
 id: other-distance-floors-are-asked-as-values-at-the-symbolic-scalar
 kind: issue
 title: Other distance floors, asked only whether they clear, are decided as values and can ask the symbolic tier for a proof
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-25
 priority: P1
 cost: M
 refs: [other-hull-bounds-still-ask-the-symbolic-tier-to-mark-a-zero]
@@ -60,3 +61,24 @@ anything not positive as held, so there it could change an answer.
 
 Closes when each is read, and is decided as a bound or says at its site why
 it asks.
+
+**Closed: each is read.** Beside each, what its zero says:
+
+- `spans_apart`, `clears`, `one_side_along`: nothing, and the next reading
+  answers. Decided as bounds.
+- `FoldBinds`: nothing, and the cover is read. Decided as a bound.
+- `definitely_positive`: it takes a bound alone now. Its other caller, the
+  meetings ahead along a line in `stands.rs`, proposes no candidate at a
+  zero.
+- `holds_points`: a zero holds the point, by the number over the whole box,
+  so it is asked as a bound first. An undecided reading holds the point too,
+  so there a proof could change the answer, and it is asked as a value.
+- `passes`: its zero is the answer, that the point is on the carrier, so it
+  is a value and stays one. `on_carrier.rs` says so.
+
+**The other 35 s of the two arcs were two more floors of the same kind**, in
+the reading of the crossing that is found: the floor of the gap over its
+window (`EdgePairPose::Closest`), and the conditions under which a piece of
+the window recedes (`PairWindowRead`). Both are read for a positive sign
+alone, and are decided as bounds. The two arcs then take 1.8 s, in the build
+that took 33 s with `spans_apart` alone marked.
