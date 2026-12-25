@@ -310,9 +310,6 @@ fn a_face_of_a_left_out_member_is_none_of_the_lists() {
 #[test]
 fn a_split_and_an_inline_carry_what_a_list_leaves_out() {
     use crate::fixture::resolver::{PartStore, with_resolver};
-    let (doc, _, row, _) = row_of(3);
-    let (doc, rest) = insert(doc, assemble(vec![less(row, &[1])]));
-    let (doc, _) = fixture::place(doc, rest);
     let corners = |doc: &ProfileDoc, opts: &EvalOptions| {
         let ev = fixture::run(doc, opts);
         let body = fixture::product_in_world(doc, &ev, Tol::witness()).expect("gathers");
@@ -320,20 +317,34 @@ fn a_split_and_an_inline_carry_what_a_list_leaves_out() {
         let points = body.points().map(|(_, p)| [at(p.x), at(p.y), at(p.z)]);
         points.collect::<BTreeSet<_>>()
     };
-    let before = corners(&doc, &EvalOptions::default());
-    assert_eq!(before.len(), 16, "two blocks");
-    let cut: BTreeSet<_> = doc.ids().into_iter().collect();
-    let part = editor_core::DocumentId::derive("a-list-leaves-out-members-part");
-    let split = fixture::split_world(&doc, &cut, part, Tol::witness(), None)
-        .unwrap_or_else(|e| panic!("splits: {e}"));
-    let mut store = PartStore::default();
-    store.insert(split.part.clone(), Tol::witness());
-    let opts = with_resolver(store.clone());
-    assert_eq!(corners(&split.remainder, &opts), before, "in a part");
-    let resolver: std::sync::Arc<dyn editor_core::PartResolver> = std::sync::Arc::new(store);
-    let back = editor_core::inline(&split.remainder, split.instance, &resolver, Tol::witness())
-        .unwrap_or_else(|e| panic!("inlines: {e}"));
-    assert_eq!(corners(&back.doc, &opts), before, "and back");
+    let (line, _, row, _) = row_of(3);
+    let (table, _, grid, _) = grid_of(2);
+    let cases = [
+        (line, less(row, &[1]), 2),
+        (table.clone(), cells(grid, &[1], &[]), 2),
+        (table.clone(), cells(grid, &[1], &[&[1, 0]]), 1),
+        (table, cells(grid, &[], &[&[1], &[2, 0]]), 3),
+    ];
+    for (doc, entry, blocks) in cases {
+        let what = format!("{entry:?}");
+        let (doc, rest) = insert(doc, assemble(vec![entry]));
+        let (doc, _) = fixture::place(doc, rest);
+        let before = corners(&doc, &EvalOptions::default());
+        assert_eq!(before.len(), 8 * blocks, "{what}");
+        let cut: BTreeSet<_> = doc.ids().into_iter().collect();
+        let part = editor_core::DocumentId::derive("a-list-leaves-out-members-part");
+        let split = fixture::split_world(&doc, &cut, part, Tol::witness(), None)
+            .unwrap_or_else(|e| panic!("{what} splits: {e}"));
+        let mut store = PartStore::default();
+        store.insert(split.part.clone(), Tol::witness());
+        let opts = with_resolver(store.clone());
+        let there = corners(&split.remainder, &opts);
+        assert_eq!(there, before, "{what}, in a part");
+        let resolver: std::sync::Arc<dyn editor_core::PartResolver> = std::sync::Arc::new(store);
+        let back = editor_core::inline(&split.remainder, split.instance, &resolver, Tol::witness())
+            .unwrap_or_else(|e| panic!("{what} inlines: {e}"));
+        assert_eq!(corners(&back.doc, &opts), before, "{what}, and back");
+    }
 }
 
 /// **A `⊔` that leaves out one of the cut's world copies is not the part's
