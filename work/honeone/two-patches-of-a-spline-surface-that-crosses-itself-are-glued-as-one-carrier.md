@@ -33,7 +33,7 @@ The argument by which `stand` parts two faces (`crates/topo/src/census/one_carri
 ## Looked at and sound
 
 - `census::confirm_patch` and `sweep_conformal_patches`: they read the overlap in the chart, where two sheets are two places.
-- `census::curved_same_side_pairs`: cylinders and spheres only. `ee_cross_backed`, `flush_pairs` and `in_plane`: planes only.
+- `census::curved_same_side_pairs` reads cylinders and spheres only, and `flush_pairs` planes besides. `ee_cross_backed` and `in_plane` read planes only.
 - `reduce::parents_distinct_from` acts on two carriers only. `holdings::on_carrier` asks for the carrier alone.
 - `wall_along_face` (census) reads a line along which the two faces are already tangent, so they do not cross there.
 - The two carrier readings inside the glue's circle guard are about a tangency or a junction, whose faces are analytic.
