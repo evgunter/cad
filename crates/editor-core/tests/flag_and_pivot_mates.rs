@@ -488,6 +488,66 @@ pub(crate) fn a_pivot_is_an_axis_with_a_point_on_it() {
     assert!(close(dir.get(), v([0.0, 0.0, -1.0])), "the outward normal");
 }
 
+/// **A flag lies in its face's plane, whatever its edge does**: two
+/// blocks side by side whose tops differ by less than the band, joined.
+/// The one top face has edges of both blocks, one of them off its plane,
+/// and a flag of each is in the plane that a plane pose of the face
+/// reads.
+#[test]
+fn a_flag_of_an_edge_off_its_faces_plane_lies_in_the_plane() {
+    let eps = geom_core::Band::linear(Tol::witness()).unwrap().zero();
+    let (doc, low) = prism(
+        empty("flag_glued"),
+        &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
+        1.0,
+    );
+    let (doc, high) = prism(
+        doc,
+        &[(1.0, 0.0), (2.0, 0.0), (2.0, 1.0), (1.0, 1.0)],
+        1.0 + 0.9 * eps,
+    );
+    let (doc, low) = copy_of(doc, low);
+    let (doc, high) = copy_of(doc, high);
+    let members = [low, high].map(|x| BodyRead::plain(Operand::output(x, 0)));
+    let members = editor_core::Bodies::spelled(members.to_vec());
+    let (doc, body) = fixture::insert(doc, Node::Union { members });
+    let cells = Cells::of(&doc, body);
+    let top = cells.face([0.0, 0.0, 1.0], [0.0, 0.0, 1.0]);
+    let edges = [0.0, 2.0].map(|x| {
+        let near = |e: &Point3<f64>| (e.x - x).abs() < 1e-9 && e.z > 0.5;
+        editor_core::all_edges(&cells.ev, body)
+            .into_iter()
+            .find(|name| {
+                let e = editor_core::edge_frame(&cells.ev, body, name).expect("a frame");
+                near(&e.origin) && e.axis.y.abs() > 0.5
+            })
+            .expect("the top's edge at either end")
+    });
+    let mut defs = vec![(plane(body, &top), PoseRole::Normal)];
+    defs.extend(edges.iter().map(|e| (flag(body, &top, e), PoseRole::Line)));
+    let mut read = values(&doc, body, &defs).into_iter();
+    let Some(Ok(PoseValue::Plane { normal, offset })) = read.next() else {
+        panic!("the top's plane")
+    };
+    let off = |at: Vec3<f64>| (at.dot(normal.get()) - offset) / eps;
+    let stands = edges.map(|e| {
+        let e = editor_core::edge_frame(&cells.ev, body, &e).expect("a frame");
+        off(e.origin - Point3::origin()).abs()
+    });
+    assert!(
+        stands.iter().any(|by| *by > 0.8),
+        "an edge stands off the plane: {stands:?} of the tolerance"
+    );
+    for flag in read {
+        let [.., foot] = flag_parts(flag);
+        assert!(
+            off(foot).abs() < 1e-2,
+            "a flag {} of the tolerance off",
+            off(foot)
+        );
+    }
+}
+
 /// **A read its cells do not determine refuses, by name.**
 #[test]
 pub(crate) fn a_flag_or_a_pivot_its_cells_do_not_give_refuses() {
