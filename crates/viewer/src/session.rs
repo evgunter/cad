@@ -5481,8 +5481,19 @@ impl DocSession {
                 self.request_eval_back();
                 OpOutcome::default()
             }
-            Ok(edit) => self.commit(edit),
-            Err(error) => OpOutcome::refused(Refusal::Dimension(error)),
+            Ok(edit) => {
+                let outcome = self.commit(edit);
+                // A refused landing recorded nothing, and the picture is
+                // still the scratch document's.
+                if outcome.refusal.is_some() {
+                    self.request_eval_back();
+                }
+                outcome
+            }
+            Err(error) => {
+                self.request_eval_back();
+                OpOutcome::refused(Refusal::Dimension(error))
+            }
         }
     }
 

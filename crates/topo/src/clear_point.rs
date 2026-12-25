@@ -37,7 +37,8 @@
 //! another search, and what it misses moves with it. None is a cap on work,
 //! and to reach one is no event that a caller is told of. They are fixed, so
 //! loops that nothing reads cost a fixed number of looks times their edges,
-//! and not their square.
+//! and not their square. `loop_winding`'s `turn` is the same search over a
+//! plane, with counts of its own.
 //!
 //! *Not yet*: a search that misses none. A wide spot whose touching places
 //! all fall between the ones looked from is missed
@@ -48,21 +49,25 @@ use core::ops::Range;
 /// From how many places on the edges a disc is grown at one level, and from
 /// how many corners between them, from as many on their pieces, and beside
 /// how many edges a point is looked at.
+// work-bound: construction — where the search looks: another number finds another point, or none, or sees a second lobe of a loop that crosses itself; the side is certified at whichever is found
 const LOOKED: usize = 256;
 
 /// Beside how many places of a loop a point is looked at, at the least,
 /// where the loops are no more than [`LOOKED`] over this: a loop of one
 /// edge has lobes that its middle alone does not tell apart.
+// work-bound: unspendable — no loop: how many places a loop of few edges is looked beside
 const LOOKED_BESIDE: usize = 4;
 
 /// The levels: the first grows discs at the edges' middles, and each
 /// after it half way between the places before, and at the corners that
 /// those before it passed over.
+// work-bound: construction — as `LOOKED`: past the last level no point is found, and the side is left unread
 const LEVELS: u32 = 4;
 
 /// How often a disc's radius is bisected at most, and the factor between
 /// the two radii at which it stops: a disc that much short of the widest
 /// is as good.
+// work-bound: unspendable — the two radii are within `NEAR_ENOUGH` of each other first
 const BISECTED: usize = 32;
 /// See [`BISECTED`].
 const NEAR_ENOUGH: f64 = 1.02;
@@ -78,8 +83,10 @@ const FAN: [f64; 3] = [0.5, 0.2, 0.8];
 
 /// From how many of the best places the widest disc is moved along its
 /// edge, and how often the step is halved.
+// work-bound: construction — as `LOOKED`: the places past it are not moved from
 const MOVED: usize = 4;
 /// See [`MOVED`].
+// work-bound: unspendable — every step is taken, and how wide the disc comes turns on how many
 const STEPS: usize = 16;
 
 /// **Where a disc touches the loops**, and which way its centre lies.

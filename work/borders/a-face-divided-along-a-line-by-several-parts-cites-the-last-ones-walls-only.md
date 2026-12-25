@@ -30,12 +30,8 @@ With the tools `[a, b]` each piece cites `b`'s slant alone. With `[b, a]` each
 cites `a`'s alone. Both build, with no error, so a selection on a piece misses
 after the tools are reordered.
 
-**A second fault in the same shape, not traced.** `a`'s end wall `y = 3` is left in
-two slivers, one each side of `b`, and each should cite `b`'s slant on its side and
-`p`'s bottom. With `[a, b]` both do. With `[b, a]` the one over `x` in `[1.67,3]`
-cites the bottom alone. The body is its own mirror image, so what tells the two
-slivers apart is a choice that the kernel made, and the line below is likely not
-the cause.
+A second fault in the same shape, on `a`'s end wall `y = 3`, had a cause of its
+own (`a-vertex-fused-before-its-point-was-split-settles-on-one-copy-only`).
 
 With equal slopes the shape refuses in both orders, here and on main ("a copy of
 a corner held as several meets no recorded discard between them").
