@@ -6583,3 +6583,13 @@ The least ε loses a sliding touch over a box of ±1e-9 (P3 row filed).
 - `faces-parallel-at-the-nominal-alone-…` is parked on PR 7948 by its own text, and said `dispatched`.
 - The lane takes the same question's last open home, a line against a wall and a spiric against a plane
   (P2, small), and then the picks inside unlogged scopes (P1).
+
+### 2026-12-25 06:30Z — PR 11024 (a sketch whose walls draw level) read and in review
+
+A pair of segments is one question of validation, and the record holds its answer. An L, a T, a U or a
+notch with a movable wall then certifies in one leaf over ±5 cm, where none did over a millimetre. The
+pair was not the one its row guessed: the shelf and the top end level by construction and are 1 m apart.
+**Class: a cheap screen that is asked on the record turns or stays open where nothing the user cares
+about does.** Known sites left: `topo`'s check 9 (`gaps_apart`), which stopped none of 32 extruded sketches.
+Two things I could not settle by reading went to the reviewer: a certificate that is asked at `f64` in
+more places than its proof covered and charges no rounding, and an overlap measured along either segment.
