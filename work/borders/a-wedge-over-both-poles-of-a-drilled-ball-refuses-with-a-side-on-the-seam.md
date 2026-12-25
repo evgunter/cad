@@ -5,7 +5,7 @@ title: A wedge cut from a drilled ball over both its poles refuses when a side o
 status: open
 opened: 2026-12-25
 priority: P1
-cost: S
+cost: M
 ---
 
 
