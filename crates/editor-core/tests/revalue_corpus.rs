@@ -1003,12 +1003,14 @@ fn holds_until_parting(
 /// loop's turn: one for each loop tier 3 asks it of, and a second for each
 /// that runs clockwise (`topo`'s `loop_winding::turn`). One decision is
 /// whether the plate, whose holes are arcs, leans
-/// (`sweep::ExtrusionRead::Obliquity`).
+/// (`sweep::ExtrusionRead::Obliquity`). What settles a pair of the
+/// profile's segments is among the steps, and the pair's answer among the
+/// choices (`profile::Gate::SegmentsMeet`).
 #[test]
 fn revalue_plate_param_apart_to_its_parting() {
     holds_until_parting(
         "plate_param",
-        [3986, 7298, 2522, 2648],
+        [3898, 7298, 2674, 2648],
         (
             PerRow {
                 at_1e6: 2796,

@@ -28,3 +28,9 @@ though no two segments of the L that do not touch come nearer than 1 m. So two t
 the likely pair, and the two that move share `(x,1)`: which pair it is was not traced.
 
 **Done** when the L reads its segments' gaps over a millimetre as it does at `f64`.
+
+## Closed
+
+A pair of segments is one question of validation (`profile::Gate::SegmentsMeet`), and the record holds its answer and not the readings that settled it. The gap is still asked first. It is a screen that leaves nothing behind, so its sign bounds no range and an undecided one splits no leaf.
+
+The pair was not the two segments that share `(x,1)`, whose gap is never asked. It was the shelf `(2,1)–(x,1)` and the top `(x,2)–(0,2)`, which share no corner and end level at `x`, 1 m apart.

@@ -1172,9 +1172,7 @@ fn a_planted_flip_refuses_flip_crossing_and_names_what_flipped() {
 /// profile's direction mint stores the axis `(0, ±1)` and signs it by
 /// one reading of `height`; below zero the side points down and the
 /// corner at `(1, 0)` turns the other way, a different, perfectly good
-/// outline. No two sides are parallel, so no pair's gap reading bounds
-/// the leaves
-/// (`work/cpair/a-line-pairs-gap-reading-is-a-range-boundary-where-no-contact-changes.md`).
+/// outline.
 fn riser(nominal: f64, half: f64) -> ProfileDoc {
     let mut r = Recorder::new();
     r.push(DocEdit::DeclareVar {

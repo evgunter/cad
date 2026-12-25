@@ -419,7 +419,7 @@ const LADDER_TERMS: usize = 64;
 
 /// What the shipped ladder's leaf proves at [`LADDER_TERMS`] (5 of
 /// them retried).
-const LADDER_THEOREMS: u64 = 1600;
+const LADDER_THEOREMS: u64 = 1592;
 
 #[test]
 fn sym_9_the_drive_writes_the_ladders_receipt() {
@@ -502,6 +502,9 @@ fn sym_9_the_drive_writes_the_ladders_receipt() {
     // asked whether it leans (`ExtrusionRead::Obliquity`) and proved not
     // to: main at `9d5bc579cf` reads 1598 without them, the fall from 1638
     // unnamed and that row's.
+    // Eight are gone where a line × arc pair of the pad's profile is shown
+    // clear before its carriers are asked how they meet (`profile::seg`'s
+    // `line_arc`): 1600 -> 1592.
     // Once that row closes, this pin narrows to the general form above.
     assert_eq!(
         d.symbolic, LADDER_THEOREMS,
