@@ -4,7 +4,7 @@ kind: issue
 title: Check 6 passes a cylinder, cone, sphere or torus face whose side it does not read
 status: open
 opened: 2026-12-25
-priority: P3
+priority: P1
 cost: M
 ---
 
@@ -59,6 +59,9 @@ well, not measured.
 
 **No other check stands behind it.** Check 7 reads the volume positive, so its
 refusal of a negative one says nothing.
+
+**P1** for this body: the at-rest gate vouches for a solid that is not one. P0
+if a door that a user can reach makes it.
 
 **What could make one.** No kernel door is known to. An imported file could
 carry one (a face's `same_sense` is held as written, and a bound's orientation
