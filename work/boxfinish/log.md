@@ -6977,3 +6977,15 @@ differ in whose finality speaks. That is the lane's next PR.
 - **Main red, not ours**: node 93 of `die_composed` fails at `Interval` and
   builds at `f64` since some merge between 6cb5361b3 and da1eed6f3. Filed with
   PR 11007. By reading PR 10193 is the likely one; not traced.
+
+## 2026-12-25 ~13:00Z — two merges: a reach has one type, and a step is no place
+
+- **PR 11007 merged** (684df068b6): how far a value may stand from the one it
+  is read for is one type, `Reach`, and a refusal under it is final only where no
+  smaller leaf could decide.
+- **PR 11017 merged** (661f2375e2): a parameter's distance along a closed curve
+  is a step from where it starts, and not the difference of two names. Editor-core,
+  verbs and sweep green, 6,944 of 6,944.
+- **PR 11024 waits on three pins.** Of its 13 slow reds ten are main's, compared
+  message by message with plain main; the three `sym_9` rows are its own, fewer
+  questions asked of the profile, and each wants its reason.
