@@ -1111,6 +1111,98 @@ fn a_fillet_reaching_another_piece_builds_with_a_finding_of_its_own() {
     }
 }
 
+/// **A fillet round a curved foot says what it reaches, or that it did not
+/// read**: a post of radius 0.5 on a plate, its foot rounded at 0.3 and so
+/// filled out to 0.8 from the axis. A block beside it with a corner in the
+/// fill overlaps it; one well clear says nothing; and one whose wall runs
+/// into the fill between its corners is said not decided, over the fillet.
+/// Red where any of the three refuses, or an unread one is silent.
+#[test]
+fn a_fillet_round_a_curved_foot_says_what_it_reaches() {
+    for (what, (x, y), overlaps, unread) in [
+        (
+            "a corner in the fill",
+            ((0.52, 1.5), (-0.03, 1.0)),
+            1,
+            false,
+        ),
+        ("a wall in the fill", ((0.55, 1.5), (-1.0, 1.0)), 0, true),
+        ("clear", ((1.2, 1.5), (-1.0, 1.0)), 0, false),
+    ] {
+        let doc = ProfileDoc::empty_derived("fillet-round-a-foot", Tol::witness());
+        let (doc, plate) = block(doc, (-2.0, 2.0), (-2.0, 2.0), 1.0);
+        let (doc, plate) = stand(doc, plate);
+        let circle = editor_core::LoopProgram::circle_split(0.0, 0.0, 0.5, 2, 0.0);
+        let (doc, circle) = insert(
+            doc,
+            Node::Profile(editor_core::ProfileProgram {
+                loops: vec![circle.expect("a circle")],
+                ids: Vec::new(),
+                on: None,
+            }),
+        );
+        let (doc, post) = insert(
+            doc,
+            Node::Extrude {
+                profile: circle.into(),
+                distance: len(2.0),
+                slide: editor_core::straight(),
+            },
+        );
+        let (doc, post) = fixture::slid(doc, plate, post, [0.0, 0.0, 0.5]);
+        let members = Bodies::spelled(vec![BodyRead::plain(plate.into()), post.into()]);
+        let (doc, post) = insert(doc, Node::Union { members });
+        // Beside the foot, standing off the plate by 0.02.
+        let (doc, beside) = block_on(doc, plate, x, y, 1.02, 0.5);
+        let members = Bodies::spelled(vec![post.into(), beside.into()]);
+        let (doc, asm) = insert(doc, Node::Assemble { members });
+        let foot = rim_at(&doc, asm, 1.0, 0.5);
+        assert!(!foot.is_empty(), "the post's foot is a rim of the plate");
+        let (doc, f) = insert(
+            doc,
+            Node::Fillet {
+                radius: len(0.3),
+                selection: Operand::select(asm, foot),
+            },
+        );
+        let built = at_f64(&doc, f, 0).unwrap_or_else(|why| panic!("{what}: refused: {why}"));
+        assert_eq!(built.solids, 2, "{what}");
+        let own = editor_core::FindingSubject::Census {
+            read: doc.output(f, 0).expect("the fillet's output"),
+        };
+        let found = at_rest_findings(&doc, &crate::blocks::run(&doc));
+        let found = found.iter().filter(|(subject, _)| *subject == own).count();
+        let said = reported(&doc, f, 0);
+        let undecided = said.unread.iter().filter(|(s, _)| *s == own).count();
+        assert_eq!(found, overlaps, "{what}: {:?}", said.unread);
+        assert_eq!(undecided > 0, unread, "{what}: {:?}", said.unread);
+    }
+}
+
+/// The names of `node`'s edges on the circle of radius `r` about the z axis
+/// at height `z`: those whose two ends are both on it.
+fn rim_at(doc: &ProfileDoc, node: RecipeNodeId, z: f64, r: f64) -> Vec<StableName> {
+    let ev = crate::blocks::run(doc);
+    let body = fixture::in_space(framed(&ev, node, 0));
+    let on = |v| {
+        let p = *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+        (p.z - z).abs() < 1e-12 && (p.x.hypot(p.y) - r).abs() < 1e-12
+    };
+    fixture::table(&ev, node)
+        .iter()
+        .filter_map(|(n, entry)| match entry {
+            Entry::Unique(r) => match r.key {
+                EntityKey::Edge(e) => {
+                    let (v0, v1) = body.edge_vertices(e).unwrap();
+                    (on(v0) && on(v1)).then(|| n.clone())
+                }
+                _ => None,
+            },
+            Entry::Tied(_) => None,
+        })
+        .collect()
+}
+
 /// Each overlap the checks report over `ev`, with what it is reported over.
 fn at_rest_findings<T>(
     doc: &ProfileDoc,
@@ -1146,7 +1238,9 @@ fn a_blend_taking_material_through_an_overlap_builds_with_the_one_finding() {
     let (rounded, f) = fillet(doc.clone(), asm, edge.clone(), 0.2);
     let taken = (1.0 - core::f64::consts::FRAC_PI_4) * 0.2 * 0.2 * BAR;
     assert_built("rounded", &rounded, f, 0, 2, 2.0 * BAR - taken);
-    assert_eq!(reported(&rounded, f, 0).interference, 1);
+    let said = reported(&rounded, f, 0);
+    assert_eq!(said.interference, 1);
+    println!("ZZ {:?}", said.unread);
     let (cut, c) = insert(
         doc,
         Node::Chamfer {

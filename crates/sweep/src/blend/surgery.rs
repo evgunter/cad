@@ -1176,7 +1176,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
         &rec.lineage(),
         &body,
         verdict.coincidences().count(),
-        added_material(source, &rec, &neighbours)?,
+        added_material((source, &body), &rec, &neighbours, (band, tol))?,
     );
     let topo::FinishedMade { body, read } =
         T::finish_made(topo::Built::of(body).recording(carried), &made, tol)
@@ -1200,16 +1200,33 @@ const REACH_UNREAD: &str = "whether the material that the blend adds to the seco
 
 /// **What the material the blend added does to the other solids of the
 /// body** ([`super::reach::Neighbour`]), each named by the face the blend
-/// minted there.
+/// minted there. Where the band's clearance did not read, as beside a curved
+/// support, a corner of the other solid that lies in the `blended` body's own
+/// solid and outside the `source`'s is in what the blend added, so the two
+/// overlap.
 ///
 /// # Errors
 ///
 /// [`BlendError::BodyNotIntact`] for a band the record names no face of.
-fn added_material<T: Real>(
-    source: &Body<T>,
+fn added_material<T: Decide + topo::AtRestPolicy>(
+    (source, blended): (&Body<T>, &Body<T>),
     rec: &BlendNaming,
     neighbours: &[super::reach::Neighbour],
+    (band, tol): (Band, Tol),
 ) -> Result<topo::AddedMaterial, BlendError> {
+    let corner_in_added = |own: topo::SolidKey, other: topo::SolidKey| {
+        let place = |body: &Body<T>, at| topo::point_in_solid_of(body, own, at, band, tol).ok();
+        // Its corners as the blend leaves them, which may round it too.
+        let corners = blended.vertices().filter(|&(v, _)| {
+            topo::census_cell_solid(blended, topo::Cell::Vertex(v)) == Some(other)
+        });
+        corners
+            .filter_map(|(_, v)| blended.get_point(v.point).copied())
+            .any(|at| {
+                place(source, at) == Some(topo::SolidContainment::Out)
+                    && place(blended, at) == Some(topo::SolidContainment::In)
+            })
+    };
     let mut overlaps = Vec::new();
     let mut unread = Vec::new();
     for n in neighbours {
@@ -1232,19 +1249,19 @@ fn added_material<T: Real>(
                 "a band that adds material is a face of its own",
             )
         })?;
-        if n.overlaps {
+        let own = match n.band {
+            Meet::Edge(edge) => topo::Cell::Edge(edge),
+            Meet::Contact(contact) => contact.cells()[0],
+        };
+        let own = topo::census_cell_solid(source, own).ok_or_else(|| {
+            disagrees(n.band.entity(), "where a band lies is a cell of one solid")
+        })?;
+        if n.overlaps || corner_in_added(own, n.solid) {
             overlaps.push(topo::AddedOverlap {
                 added,
                 reached: n.face,
             });
         } else {
-            let own = match n.band {
-                Meet::Edge(edge) => topo::Cell::Edge(edge),
-                Meet::Contact(contact) => contact.cells()[0],
-            };
-            let own = topo::census_cell_solid(source, own).ok_or_else(|| {
-                disagrees(n.band.entity(), "where a band lies is a cell of one solid")
-            })?;
             unread.push(topo::ValidationError::CensusUndecidable {
                 a: EntityId::Face(n.face),
                 b: EntityId::Solid(own),
