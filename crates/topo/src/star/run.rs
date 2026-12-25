@@ -169,11 +169,13 @@ impl<T: Decide> Beside<T> {
 
     /// A circle or an ellipse that leaves the ray's start with velocity `v`
     /// and second derivative `c`, the way to its centre, and runs `span` of
-    /// its parameter `φ`: seen from the ray's start it stands at
-    /// `v·sin φ + c·(1 − cos φ)`, on the ray's line again where
-    /// `tan(φ/2) = −(v·across)/(c·across)`. Not met where the edge ends
-    /// before. A curved face's (`flat` false) that runs so far is seen folded
-    /// over itself, and is not read.
+    /// its parameter, a turn at most: at `φ` it stands off the start by
+    /// `v·sin φ + c·(1 − cos φ)`, whose side of the ray is
+    /// `2·sin(φ/2)·(a·cos(φ/2) + b·sin(φ/2))` with `a` and `b` the two's own.
+    /// So it is back on the ray's line once, where the bracket vanishes, and
+    /// has not been where the bracket at its end has `a`'s sign. A curved
+    /// face's (`flat` false) that comes back is seen folded over itself, and is
+    /// not read.
     fn conic(
         (v, c): (Vec3<T>, Vec3<T>),
         span: T,
@@ -182,23 +184,26 @@ impl<T: Decide> Beside<T> {
     ) -> Option<Option<Self>> {
         let zero = T::zero();
         let (a, b) = (v.dot(across), c.dot(across));
-        let half = if structure_ascends(zero, a) {
-            a.atan2(-b)
+        // Each side by the sign it leaves with.
+        let (a, b) = if structure_ascends(zero, a) {
+            (a, b)
         } else if structure_ascends(a, zero) {
-            (-a).atan2(b)
+            (-a, -b)
         } else {
             return None;
         };
-        let back = T::from_f64(2.0) * half;
-        if structure_ascends(span, back) {
+        let (sin, cos) = (span / T::from_f64(2.0)).sin_cos();
+        let at_end = a * cos + b * sin;
+        if structure_ascends(zero, at_end) {
             return Some(None);
         }
-        let (sin, cos) = half.sin_cos();
-        let t = T::from_f64(2.0) * sin * (v.dot(d) * cos + c.dot(d) * sin);
+        let size = (a.powi(2) + b.powi(2)).sqrt();
+        let (a, b) = (a / size, b / size);
+        let t = T::from_f64(2.0) * a * (c.dot(d) * a - v.dot(d) * b);
         flat.then_some(Some(Self {
             across: (zero, zero),
             along: (t, t),
-            met: structure_ascends(back, span),
+            met: structure_ascends(at_end, zero),
         }))
     }
 
