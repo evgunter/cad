@@ -4416,21 +4416,26 @@ impl<T: Decide> Track<T> {
     /// The stretches of offsets `arc` holds ([`Track::span_as`]): one on
     /// an open carrier; on a periodic one the arc and that arc a period
     /// back, so a stretch through the start reads whole on one side or
-    /// the other, and a closed arc's whole period. `None` where the arc
-    /// is off the carrier.
+    /// the other. A closed arc on the carrier holds its whole period,
+    /// whichever way it runs, so its way is not read: its two ends are one
+    /// point, and over a box the turn between them is none or a whole one.
+    /// `None` where the arc is off the carrier.
     fn stretches_as(
         &self,
         arc: &CarrierArc<T>,
         read: NameRead,
         bnd: geom_core::Band,
     ) -> Result<Option<Vec<(T, T)>>, NamingError> {
-        let Some((lo, hi, _)) = self.span_as(arc, read, bnd)? else {
-            return Ok(None);
-        };
-        Ok(Some(match self.period {
-            Some(per) if arc.closed => self.each_turn((T::zero(), per)),
-            _ => self.each_turn((lo, hi)),
-        }))
+        if let Some(per) = self.period.filter(|_| arc.closed) {
+            for p in [arc.p0, arc.mid, arc.p1] {
+                if self.offset_as(p, read, bnd)?.is_none() {
+                    return Ok(None);
+                }
+            }
+            return Ok(Some(self.each_turn((T::zero(), per))));
+        }
+        let span = self.span_as(arc, read, bnd)?;
+        Ok(span.map(|(lo, hi, _)| self.each_turn((lo, hi))))
     }
 
     /// Whether `p` lies on this edge: on its carrier at an offset within
@@ -7915,6 +7920,84 @@ mod track_cover {
             (vec![], vec![0, 1], true)
         );
         assert_eq!(read(&t, vec![(0, arc(2.0, 3.0))]), (vec![], vec![], false));
+    }
+
+    /// `arcs` along the unit circle from `t0` to `t1`, at `Interval`, each
+    /// point known to within `half`: the cover, and the readings left open.
+    fn read_over_a_box(
+        (t0, t1): (f64, f64),
+        arcs: Vec<(u8, CarrierArc<f64>)>,
+        half: f64,
+    ) -> (Vec<u8>, Vec<u8>, bool, usize) {
+        use geom_core::Interval;
+        let k = |x: f64| Interval::from_bounds(x, x);
+        let wide = |p: Point3<f64>| {
+            let w = |x: f64| Interval::from_bounds(x - half, x + half);
+            Point3::new(w(p.x), w(p.y), w(p.z))
+        };
+        let carrier = geom::Curve3::circle(
+            Point3::new(k(0.0), k(0.0), k(0.0)),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(k(1.0)),
+            Vec3::unit_x(),
+        );
+        let t = Track {
+            edge: topo::EdgeKey::default(),
+            rate: geom::carrier_speed::speed_sup(&carrier),
+            carrier,
+            t0: k(t0),
+            mid: k(0.5 * (t0 + t1)),
+            len: k(t1 - t0),
+            period: Some(k(TAU)),
+            closed: false,
+        };
+        let arcs = arcs.into_iter().map(|(name, a)| {
+            let arc = CarrierArc {
+                p0: wide(a.p0),
+                mid: wide(a.mid),
+                p1: wide(a.p1),
+                closed: a.closed,
+            };
+            (name, arc)
+        });
+        let band = Band::linear(Tol::witness()).unwrap();
+        let record = geom_core::k_stats::Bracket::open();
+        let got = t.cover_as(arcs, NameRead::OnMemberEdge, band);
+        let open = record.finish().escalations.len();
+        let cover = got.expect("every reading decides");
+        (cover.within, cover.along, cover.covered, open)
+    }
+
+    /// **A closed edge's way is not read over a box**: an arc lies within
+    /// the whole circle it is on, with nothing left open, wherever the
+    /// circle's vertex sits. A whole circle that is not the arc's own holds
+    /// none of it, and an open arc is read as before.
+    #[test]
+    fn a_closed_edge_over_a_box_leaves_its_way_unasked() {
+        let half = 0.1 * Tol::witness().eps();
+        for vertex in [2.0, 0.3, 5.5] {
+            assert_eq!(
+                read_over_a_box((1.0, 2.5), vec![(0, arc(vertex, vertex + TAU))], half),
+                (vec![0], vec![], true, 0),
+                "vertex at {vertex}"
+            );
+        }
+        let off = CarrierArc {
+            p0: Point3::new(2.0, 0.0, 0.0),
+            mid: Point3::new(-2.0, 0.0, 0.0),
+            p1: Point3::new(2.0, 0.0, 0.0),
+            closed: true,
+        };
+        let open = vec![
+            (0, off),
+            (1, arc(0.5, 3.0)),
+            (2, arc(3.5, 2.0)),
+            (3, arc(4.0, 5.0)),
+        ];
+        assert_eq!(
+            read_over_a_box((1.0, 2.5), open, half),
+            (vec![1], vec![2], true, 0)
+        );
     }
 }
 

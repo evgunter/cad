@@ -1634,10 +1634,11 @@ pub(crate) fn is_plus<T: Decide>(body: &Body<T>, half_edge: HalfEdgeKey) -> bool
 ///
 /// # Direction of error: why the spline arm is the SUP bound
 ///
-/// Every spline-chart caller of this function divides a chart-space
+/// Every reader here of a net's sup stretch, through this function or by its
+/// ends over the box ([`geom_brep::stretch_ends`]), holds a chart-space
 /// discrepancy against the linear band and asks whether the mapped
-/// points are within ε — an ESCAPE claim in both of its two uses, and
-/// the sup bound is the conservative side of each:
+/// points are within ε — an ESCAPE claim, and the sup bound is its
+/// conservative side. The two gates that show it:
 ///
 /// - `PcurveJointRead::Continuity` (`spline_gap_closes`) asks *"does this
 ///   joint gap keep the loop closed?"*. An OVER-stated arm over-states
@@ -1807,7 +1808,7 @@ fn net_closes_as<T: Decide>(
 
 /// **The metres a whole sweep of a spline net's `channel` moves a point,
 /// at most**: the channel's knot domain length crossed by the net's sup
-/// stretch in it ([`chart_u_arm`] in `u`, [`v_meter`] in `v`). The
+/// stretch in it ([`geom_brep::stretch_ends`]). The
 /// net-level gates ask whether this is under the band
 /// (`PcurveJointRead::PoleJoint` in [`singular_at`], `PcurveJointRead::VStretch`
 /// in [`decide_joint`]): where it is, no displacement in the channel
@@ -1816,25 +1817,25 @@ fn net_closes_as<T: Decide>(
 /// length, so it is never compared with the band: under ε on a knot
 /// domain 10¹⁰ long it still moves a point metres.
 ///
-/// The sup side ([`Margin::metered_sup`]) is the escape side here, as in
+/// The sup side ([`Margin::metered_sup_between`]) is the escape side here, as in
 /// `spline_gap_closes`: an over-stated reach can only keep a gate from
 /// reading the channel as collapsed.
 ///
 /// [`decide_joint`]: super::decide_joint
 /// [`singular_at`]: super::singular_at
-pub(super) fn net_reach<T: Real>(
-    chart: DescribedChart<'_, T>,
+pub(super) fn net_reach<T: Decide>(
     payload: &geom::NurbsSurface<T>,
     channel: NetChannel,
-) -> Margin<T> {
+) -> Margin<T, geom_core::TwoEnds> {
+    let (sup_u, sup_v) = geom_brep::stretch_ends(payload);
     match channel {
         NetChannel::U => {
             let (u0, u1) = payload.knot_values_u().domain();
-            Margin::metered_sup(u1 - u0, chart_u_arm(chart))
+            Margin::metered_sup_between(u1 - u0, sup_u)
         }
         NetChannel::V => {
             let (v0, v1) = payload.knot_values_v().domain();
-            Margin::metered_sup(v1 - v0, v_meter(chart))
+            Margin::metered_sup_between(v1 - v0, sup_v)
         }
     }
 }
