@@ -7298,10 +7298,11 @@ where
     // What a memo holds of the nodes past those is still the document's, and
     // costs nothing: each is taken where it is held, and never worked out. A
     // family lists its members to know them, which what remains of the budget
-    // bounds.
+    // bounds for all of them together: the one that passed the budget is not
+    // listed again, nor is any after the first that passes what remains.
     if looks {
         let mut taken: BTreeSet<RecipeNodeId> = ran.iter().copied().collect();
-        let mut remaining = opts.member_budget - admission.held;
+        let mut remaining = Some(opts.member_budget - admission.held);
         for &id in &sched.order[past..] {
             let reads = sched.reads.get(&id).into_iter().flatten();
             if !reads.into_iter().all(|read| taken.contains(read)) {
@@ -7309,13 +7310,18 @@ where
             }
             let listed = match chains.get(&id).and_then(Chained::chain) {
                 Some(chain) if !chain.is_empty() => {
-                    members::listing_steps(doc, &nominal_env, chain, remaining, &to_the_end)
+                    if admission.crossed_at(id) {
+                        continue;
+                    }
+                    let Some(room) = remaining else { continue };
+                    remaining = members::listing_steps(doc, &nominal_env, chain, room, &to_the_end)
                         .unwrap_or(None)
+                        .map(|listed| room - listed);
+                    remaining.is_some()
                 }
-                _ => Some(0),
+                _ => true,
             };
-            if let Some(listed) = listed {
-                remaining -= listed;
+            if listed {
                 taken.insert(id);
                 ran.push(id);
             }
@@ -7803,6 +7809,12 @@ impl<'o> Admission<'o> {
                 .get(&id)
                 .is_some_and(|&position| position < crossed)
         })
+    }
+
+    /// Whether `id` is the node the budget ran out at.
+    fn crossed_at(&self, id: RecipeNodeId) -> bool {
+        self.crossed
+            .is_some_and(|crossed| self.order[crossed] == id)
     }
 
     fn exhausted(&self) -> Option<Halted> {
