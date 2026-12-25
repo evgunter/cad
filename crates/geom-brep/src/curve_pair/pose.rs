@@ -672,7 +672,14 @@
 //! ([`super::polish::pair_held`]; an endless span holds nothing), as the
 //! walk's is, from the crossing and its foot each put on the turn about
 //! its span's middle ([`Span::branch`]), so a hold clamps a parameter
-//! into its own span and not a turn away from it. The window is the
+//! into its own span and not a turn away from it. **A whole turn holds
+//! nothing either** ([`Span::search_run`]): its seam is where its two ends
+//! meet, and the crossing can stand across it from the start. The start is
+//! where one conic meets the other's plane, off the crossing by the way the
+//! two pass each other over the sine of the planes' angle, so beside the
+//! seam it can land on the wrong side, and a polish held there would end at
+//! the seam, off the crossing. The pair found is named on each span's own turn
+//! ([`Span::found_at`]). The window is the
 //! region about the crossing on the spans. A pair of it within the
 //! band's escalation `e` has its first point within `ℓ` of the crossing
 //! along the first carrier, so within `ℓ` of it in metres, and its second
@@ -1860,7 +1867,6 @@ impl<T: geom::StoresFoot> Polish<'_, T> {
         let two = T::from_f64(2.0);
         let e = band.escalate_width().at::<T>();
         let region = (self.reach + e) * two;
-        let hold = |span: &Span<'_, T>| span.ended().then(|| span.params());
         // The start on the turn about each span's middle, so a hold
         // clamps a parameter to its own span, not a turn away from it.
         let (s0, t0) = (self.span_a.branch(s0), self.span_b.branch(t0));
@@ -1876,11 +1882,12 @@ impl<T: geom::StoresFoot> Polish<'_, T> {
         {
             return Ok(None);
         }
+        let (run_a, run_b) = (self.span_a.search_run(band), self.span_b.search_run(band));
         let [s, t] = super::tangent::placed(super::tangent::closest_pair(
             (self.span_a, self.span_b),
             (s0, t0),
             |_| true,
-            (hold(self.span_a), hold(self.span_b)),
+            (run_a, run_b),
         ));
         let ((p, da), (q, db)) = (self.a.ders(s), self.b.ders(t));
         // Every pair of the window within the escalation has its first
@@ -1947,10 +1954,12 @@ impl<T: geom::StoresFoot> Polish<'_, T> {
             spans: WindowSpans::Held,
             ..bound
         };
+        // Named on each span's own turn, which the travel above is not
+        // measured on: a pair found past a whole turn's seam is a turn off it.
         Ok(Some(Candidate {
             point: p,
-            ta: s,
-            tb: t,
+            ta: self.span_a.found_at(s, run_a),
+            tb: self.span_b.found_at(t, run_b),
             bound: Some(bound),
             root: Root::Crossing,
         }))
@@ -2902,34 +2911,31 @@ fn line_beside_conic<T: geom::StoresFoot>(
     })
 }
 
-/// A reading taken with its record held apart, for its caller to splice
-/// or to drop.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, a-pose-that-asks-whether-the-found-meetings-are-all-leaves-which-road-answered-on-the-record: each reading's record goes back where the reading answers and is dropped where another is taken in its place"
-)]
-fn apart_from_the_log<R>(read: impl FnOnce() -> R) -> (R, geom_core::k_stats::Detached) {
-    geom_core::k_stats::detached(read)
-}
-
 /// **A reading tried before a longer one that answers without it**,
 /// whether it reads `answer`: its record spliced where it does, and
 /// dropped whole where it does not, its verdict too, so an abandoned
-/// reading leaves nothing on the log beside the longer one's. The symbolic
-/// tier's counts of the abandoned reading stay on the node: `detached`
+/// reading leaves nothing on the log beside the longer one's. **So a caller
+/// owes the longer reading**: one that answers on `false` alone, with nothing
+/// read after it, answers off the record (ledger row F84). The symbolic
+/// tier's counts of the abandoned reading stay on the node: `sealed`
 /// frames the log alone, as `k_stats::trial` does not.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: a road that does not answer leaves the longer one's record alone (ledger row F84); one that answers is spliced whole"
+)]
 pub(super) fn first_road<R: PartialEq>(
     answer: R,
     read: impl FnOnce() -> Result<R, geom_core::Indeterminate>,
 ) -> bool {
-    let (got, record) = apart_from_the_log(read);
+    let got = geom_core::k_stats::sealed(read);
     // An undecided `got` is read as no answer here, a comparison of a bound
     // name that `scripts/gates/reader-door-catches.sh` does not see.
-    let answers = got == Ok(answer);
-    if answers {
-        geom_core::k_stats::splice(record);
+    if *got.look() == Ok(answer) {
+        let _answer = got.splice();
+        return true;
     }
-    answers
+    let _abandoned = got.dropped_under("F84");
+    false
 }
 
 /// **Whether a root past an end of either span leaves what the spans hold of
@@ -3289,6 +3295,10 @@ pub(super) fn spans_apart<T: geom::StoresFoot>(
 
 /// Two conics, `a` the one parametrized in one plane (module docs). Where
 /// one plane is `Given`, neither's height over the other's is read.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: the one-curve reading of a pair that is parted, or not in one plane, is not what answers (ledger row F84); where it does, it is spliced whole"
+)]
 fn conic_conic<T: geom::StoresFoot>(
     (a, b): (&Span<'_, T>, &Span<'_, T>),
     coplanar: Coplanar,
@@ -3302,15 +3312,16 @@ fn conic_conic<T: geom::StoresFoot>(
     // The one-curve reading, taken before the stage and held off the log:
     // the stage leaves a pair it decides, and it is the answer of the arms
     // in one plane alone, which put its record back.
-    let one_look = || apart_from_the_log(|| one_curve(&ka, &kb, band));
+    let one_look = || geom_core::k_stats::sealed(|| one_curve(&ka, &kb, band));
     let cleared = |one: &OneLook| {
         known.is_empty()
-            && !matches!(one.0, Ok(true))
+            && !matches!(one.look(), Ok(true))
             && spans_apart((a, ka.axis()), (b, kb.axis()), feet, band)
     };
     if planes == Coplanarity::Given {
         let one = one_look();
         if cleared(&one) {
+            let _not_asked = one.dropped_under("F84");
             return Ok(Pose::Apart);
         }
         let flat = (coplanar, T::zero(), arm);
@@ -3332,6 +3343,7 @@ fn conic_conic<T: geom::StoresFoot>(
     }
     let one = one_look();
     if cleared(&one) {
+        let _not_asked = one.dropped_under("F84");
         return Ok(Pose::Apart);
     }
     // Both swings are read before either is acted on, so the route does
@@ -3352,6 +3364,8 @@ fn conic_conic<T: geom::StoresFoot>(
         slant = Some(slant.map_or(level, |other| other.max(level)));
     }
     let Some(slant) = slant else {
+        // Not in one plane, so not one curve.
+        let _not_asked = one.dropped_under("F84");
         for read in swings {
             read.map_err(geom_core::decision::Escalation::erased)?;
         }
@@ -3403,8 +3417,8 @@ fn across_other<T: Decide>(pose: Pose<T>) -> Pose<T> {
     }
 }
 
-/// The one-curve reading ([`one_curve`]), its record held apart.
-type OneLook = (Result<bool, MeetFault>, geom_core::k_stats::Detached);
+/// The one-curve reading ([`one_curve`]), sealed with its record.
+type OneLook = geom_core::k_stats::Sealed<Result<bool, MeetFault>>;
 
 /// **Two conics in one plane** (module docs), to within `slant`: one
 /// curve, or their roots by the arm of their kinds. `arm` levers the
@@ -3414,12 +3428,11 @@ fn conics_in_one_plane<T: geom::StoresFoot>(
     (a, b): (&Span<'_, T>, &Span<'_, T>),
     (ka, kb): (&dyn Conic<T>, &dyn Conic<T>),
     (coplanar, slant, arm): (Coplanar, T, Lever<T>),
-    (one, record): OneLook,
+    one: OneLook,
     known: &[Candidate<T>],
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
-    geom_core::k_stats::splice(record);
-    if one? {
+    if one.splice()? {
         return Ok(Pose::Coincident {
             // Which way each runs is its axis alone: a semi-axis is a `Size`,
             // positive at every member, so it turns nothing.

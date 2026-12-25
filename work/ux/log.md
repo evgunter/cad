@@ -4971,6 +4971,11 @@ shows only under some orders).
   the whole profile in each frame. The row counts the comparisons over the app's
   own frames: none at rest, one for a run.
 
+**2026-12-25. LOFTMATCH is in `crates/viewer`**: the Loft tool gets a Match row
+(`work/loftmatch/the-loft-tool-has-no-row-for-the-match.md`, branch
+`loftmatch/match-row`). It touches `combine.rs` (the loft tool), `tools.rs`,
+`pane/create.rs`, `pane/properties.rs` (a loft's row), `pane/viewport.rs` (the
+picks and the struts) and `session/product.rs` (a loft tried before it is made).
 **2026-12-25 03:38Z. The coincidence check proves again only what an edit changed** (PR
 10773, two full reviews, a reading of the fixes and a third review of the last
 cure).
@@ -5074,6 +5079,7 @@ review, the fixes read by the orchestrator).
 - **A row that fails at some seeds costs each landing an answer**: the corpus row
   of `certify_reads_review` was red in this one and in the one before, and on
   main at both seeds. The lane looks for its cause next (`work/green/a-fillets-refusal-carries-its-search-in-some-runs-and-not-others.md`).
+- 2026-12-25 — **From SMOOTH, a crossing on this program's ground:** `smooth/recourses` rewords every path refusal that spelled a builder call, so that each says the act and the step's name ("continue smoothly (`tangent`)") on every door. Closes `a-path-refusal-in-the-editor-names-its-verb-by-method`, its read-back sentence included.
 
 **2026-12-25 13:16Z. The certify corpus row compared two questions** (PR 11111,
 tests and comments, read by the orchestrator).

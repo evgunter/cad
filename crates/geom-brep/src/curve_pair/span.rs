@@ -1131,6 +1131,36 @@ impl<'a, T: Decide> Span<'a, T> {
             .map_err(Escalation::erased)
     }
 
+    /// **The run a search for a place on this span is held to**, `None` where
+    /// nothing holds it: the span's ends, but of an endless span, and of one
+    /// that is a whole turn ([`Self::whole_turn`]). Past either end such a span
+    /// goes on at its other, so an end stops no search: a place found past one
+    /// is a place of the span, named by [`Self::branch`] ([`Self::found_at`]).
+    ///
+    /// It says where to look and decides nothing, so it is off the record. A
+    /// turn left undecided holds the search as an end does.
+    pub(super) fn search_run(&self, band: Band) -> Option<(T, T)> {
+        let whole = self.carrier.period().is_some_and(|period| {
+            k_stats::step(
+                "a place is read wherever the search ends, and no answer rests on what held it",
+                || self.whole_turn(period, band) == Ok(true),
+                |_| true,
+            )
+        });
+        (self.ended && !whole).then_some((self.t0, self.t1))
+    }
+
+    /// **The name of `t`, where a search held to `run` ended**
+    /// ([`Self::search_run`]): `t` itself where the span's ends held it, and
+    /// on a whole turn the copy on the span ([`Self::branch`]).
+    pub(super) fn found_at(&self, t: T, run: Option<(T, T)>) -> T {
+        if self.ended && run.is_none() {
+            self.branch(t)
+        } else {
+            t
+        }
+    }
+
     /// **`t` on the turn from the start**, `[t0, t0 + P)` on a closed
     /// carrier, `t` itself on an open one: the one naming a parameter is
     /// read against the ends on (module docs, "Two namings"). Its window is
@@ -1303,7 +1333,7 @@ impl<'a, T: Decide> Span<'a, T> {
 
     /// **A parameter of this span where it comes close to `other`, and
     /// `other`'s there**, searched from `near`: the closest pair's polish
-    /// ([`super::polish`]), held to the two spans. It is a place to read,
+    /// ([`super::polish`]), held to the two spans ([`Self::search_run`]). It is a place to read,
     /// never a decision: a reader that finds the span's point there on
     /// `other` holds a point of both, and one that does not has learnt
     /// nothing. So it is a selection, on the value channel, and a reader that
@@ -1320,13 +1350,17 @@ impl<'a, T: Decide> Span<'a, T> {
                 band,
             )
             .seed();
-        let hold = |span: &Span<'_, T>| span.ended().then(|| span.params());
-        super::tangent::closest_pair(
-            (self, other),
-            (near, from),
-            |_| true,
-            (hold(self), hold(other)),
-        )
+        let runs = (self.search_run(band), other.search_run(band));
+        let [s, t] = super::tangent::closest_pair((self, other), (near, from), |_| true, runs);
+        // Named on the value channel, where the search is.
+        let named = |span: &Span<'_, T>, t: T::Value, run: Option<(T, T)>| {
+            let middle = geom::mid_param(span.t0, span.t1).without_tangent();
+            match run {
+                None if span.ended => span.carrier.value_view().branch_near(t, middle),
+                _ => t,
+            }
+        };
+        [named(self, s, runs.0), named(other, t, runs.1)]
     }
 
     /// **The place of a point at no end by the parameter `t` of its

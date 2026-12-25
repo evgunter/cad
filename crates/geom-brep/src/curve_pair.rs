@@ -1972,6 +1972,8 @@ mod ringed_question_rows;
 #[cfg(test)]
 mod router_question_rows;
 #[cfg(test)]
+mod seam_rows;
+#[cfg(test)]
 mod section_side_oracle_rows;
 #[cfg(test)]
 mod section_side_rows;
