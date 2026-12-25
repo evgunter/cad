@@ -481,7 +481,7 @@ pub(crate) fn net_entry_unchecked() -> bool {
 }
 
 /// The NURBS pair lane enters chart A's fitted image for both charts
-/// (`edge_nurbs::nurbs_pair_limbs`; its rows are `edge_nurbs`'s
+/// (`edge_nurbs::pair_limbs`; its rows are `edge_nurbs`'s
 /// `net_entry_rows`).
 pub(crate) fn pair_enters_one_image() -> bool {
     on("pair-enters-one-image")
