@@ -244,7 +244,8 @@ fn a_crossing_touch_outranks_its_own_pairs_escalation() {
         let ours = |pair: Option<(SolidKey, SolidKey)>| {
             pair.is_some_and(|(x, y)| [x, y].contains(&cube) && [x, y].contains(&tet))
         };
-        let errors = validate_pseudomanifold(&body, &records, tol).expect_err("the overlap refuses");
+        let errors =
+            validate_pseudomanifold(&body, &records, tol).expect_err("the overlap refuses");
         let escalated = errors.iter().any(|e| {
             matches!(e, ValidationError::CensusEscalated { .. })
                 && ours(topo::census_finding_solids(&body, e))
