@@ -13,10 +13,21 @@
 //! other have all of the part between them within three of it there, and a
 //! loop the part closes is shorter than the zero band.
 //!
+//! **Where the parts are cut is the curve's to say, and not its knots'.** A
+//! knot may fall anywhere, so a part may start with a piece shorter than
+//! the band's escalation, and the next piece bend too far to be taken
+//! whole. That one is halved until the short part takes its near end, and
+//! grows. It cannot only where the curve turns away, or has a corner,
+//! within the escalation ([`PartsUnread::ShortPart`]). And a leg of a piece
+//! longer than the escalation is asked for a little more than the half
+//! ([`LONG`]), so that a short piece after it, which runs on where it
+//! ended, is within the half and is taken.
+//!
 //! **What a cut asks.** Two parts meet at the cut between them, and the
 //! loop reads no corner there. So beside a cut that is no crease the curve
 //! is asked to go on through it, over more than the band's escalation to
-//! each side ([`run_through`]), but for the legs its two parts leave out;
+//! each side ([`run_through`]), but for the legs its two parts leave out,
+//! which with what is left out here come to no more than [`LEFT`] a part;
 //! and each part to be longer than that. A cusp, or a turn back too tight
 //! for the band to tell from one, fails the one or the other
 //! ([`PartsUnread`]).
@@ -33,6 +44,13 @@ use super::{Bezier, Span, Weighted, splines};
 /// inside a part to be shorter than the band; and it is to be far over what
 /// rounding leaves between control points in one place.
 const LEFT: geom_core::Lit = geom_core::lit!(0.25);
+
+/// The least share of its length that a leg of a part runs along its way.
+const LEAN: geom_core::Lit = geom_core::lit!(0.5);
+
+/// That share for a leg of a piece longer than the band's escalation, three
+/// degrees inside [`LEAN`].
+const LONG: geom_core::Lit = geom_core::lit!(0.55);
 
 /// Why a spline was not shown to be made of parts that run on
 /// ([`super::super::parts_that_run_on`]).
@@ -97,7 +115,7 @@ pub(in crate::curve_pair) fn parts<T: Decide>(
     span: &Span<'_, T>,
     band: Band,
 ) -> Result<Vec<(T, T)>, PartsUnread> {
-    let most = band.zero() * LEFT.get();
+    let (most, reach) = (band.zero() * LEFT.get(), band.escalate());
     let mut parts: Vec<Part<T>> = Vec::new();
     for Bezier { net, run, creased } in splines(span).ok_or(PartsUnread::NoNet)? {
         let net = (net.into_iter().map(Weighted::lifted))
@@ -113,24 +131,22 @@ pub(in crate::curve_pair) fn parts<T: Decide>(
                 return Err(PartsUnread::Loose);
             }
             let legs = legs(&net);
+            let short = length(&legs) <= reach;
+            let lean = if short { LEAN } else { LONG }.get();
             if let Some(last) = parts.last_mut()
-                && last.takes(&legs, most)
+                && last.takes(&legs, lean, most)
             {
                 last.run.1 = run.1;
                 continue;
             }
             let way = way(&legs);
-            let along = Legs::along(&legs, way);
-            if along.left > most {
-                let (a, b) = net.halves().ok_or(PartsUnread::NoNet)?;
-                let m = geom::mid_param(run.0, run.1);
-                due.push((b, (m, run.1), false));
-                due.push((a, (run.0, m), creased));
-                continue;
-            }
+            let along = Legs::along(&legs, way, lean);
+            let mut halve = along.left > most;
             // A part that may all be left out says no way: it is the start
             // of this one.
-            if let Some(last) = parts.last_mut() {
+            if let Some(last) = parts.last_mut()
+                && !halve
+            {
                 let left = last.legs.left + length(&last.legs.lean) + along.left;
                 if left <= most {
                     last.run.1 = run.1;
@@ -138,6 +154,19 @@ pub(in crate::curve_pair) fn parts<T: Decide>(
                     last.legs = Legs { left, ..along };
                     continue;
                 }
+                if last.runs() <= reach {
+                    if short {
+                        return Err(PartsUnread::ShortPart);
+                    }
+                    halve = true;
+                }
+            }
+            if halve {
+                let (a, b) = net.halves().ok_or(PartsUnread::NoNet)?;
+                let m = geom::mid_param(run.0, run.1);
+                due.push((b, (m, run.1), false));
+                due.push((a, (run.0, m), creased));
+                continue;
             }
             parts.push(Part {
                 run,
@@ -147,26 +176,25 @@ pub(in crate::curve_pair) fn parts<T: Decide>(
             });
         }
     }
-    let reach = band.escalate();
-    if parts.len() > 1 {
-        if parts.iter().any(|part| part.runs() <= reach) {
-            return Err(PartsUnread::ShortPart);
-        }
-        let through = |pair: &[Part<T>]| {
-            pair[1].creased || run_through(&pair[0].legs.lean, &pair[1].legs.lean, reach)
-        };
-        if !parts.windows(2).all(through) {
-            return Err(PartsUnread::TurnsBack);
-        }
+    if let [_, .., last] = &parts[..]
+        && last.runs() <= reach
+    {
+        return Err(PartsUnread::ShortPart);
+    }
+    let through = |pair: &[Part<T>]| {
+        pair[1].creased || run_through(&pair[0].legs, &pair[1].legs, reach, most)
+    };
+    if !parts.windows(2).all(through) {
+        return Err(PartsUnread::TurnsBack);
     }
     Ok(parts.iter().map(|part| part.run).collect())
 }
 
 impl<T> Part<T> {
     /// Takes `legs` on where no more than `most` of its own and theirs is
-    /// left out along its way.
-    fn takes(&mut self, legs: &[Leg], most: f64) -> bool {
-        let more = Legs::along(legs, self.way);
+    /// left out along its way, `legs` asked to lean along it by `lean`.
+    fn takes(&mut self, legs: &[Leg], lean: f64, most: f64) -> bool {
+        let more = Legs::along(legs, self.way, lean);
         let left = self.legs.left + more.left;
         let takes = left <= most;
         if takes {
@@ -186,9 +214,11 @@ impl<T> Part<T> {
 }
 
 impl Legs {
-    /// `legs` as they stand to `way`.
-    fn along(legs: &[Leg], way: [f64; 3]) -> Self {
-        let (lean, others): (Vec<Leg>, Vec<Leg>) = legs.iter().partition(|&&leg| leans(leg, way));
+    /// `legs` as they stand to `way`: they lean along it where more than
+    /// `lean` of their length runs along it.
+    fn along(legs: &[Leg], way: [f64; 3], lean: f64) -> Self {
+        let (lean, others): (Vec<Leg>, Vec<Leg>) =
+            (legs.iter()).partition(|&&leg| leans(leg, way, lean));
         Self {
             lean,
             left: length(&others),
@@ -225,28 +255,42 @@ fn way(legs: &[Leg]) -> [f64; 3] {
     }
 }
 
-/// Whether `leg` runs at least half its length along `way`, a unit vector
-/// to rounding or zero.
-fn leans(leg: Leg, way: [f64; 3]) -> bool {
-    certified_lo(dot(leg, way)) > 0.5 * certified_hi(norm(leg))
+/// Whether `leg` runs more than `share` of its length along `way`, a unit
+/// vector to rounding or zero.
+fn leans(leg: Leg, way: [f64; 3], share: f64) -> bool {
+    certified_lo(dot(leg, way)) > share * certified_hi(norm(leg))
 }
 
-/// Whether the curve goes on through the cut between the legs `a` and `b`:
-/// those within `reach` of it to each side lean along the leg across it as
-/// a part's do along its way.
-fn run_through(a: &[Leg], b: &[Leg], reach: f64) -> bool {
-    let (Some(&last), Some(&first)) = (a.last(), b.first()) else {
-        return false;
-    };
+/// Whether the curve goes on through the cut between `a` and `b`: their
+/// legs within `reach` of it to each side lean along the way across it as a
+/// part's do along its own, but for those left out, no longer than `most`
+/// with what their part leaves out.
+fn run_through(a: &Legs, b: &Legs, reach: f64, most: f64) -> bool {
     let goes_on = |leg: Leg, across: Leg| {
         let turn = (0..3).fold(Interval::zero(), |sum, c| sum + leg[c] * across[c]);
-        certified_lo(turn) > 0.5 * certified_hi(norm(leg) * norm(across))
+        certified_lo(turn) > LEAN.get() * certified_hi(norm(leg) * norm(across))
     };
-    let near = |legs: &mut dyn Iterator<Item = &Leg>, across: Leg| {
+    // The way that `legs`, read from the cut, run there: over more than may
+    // be left out, since a shorter leg may be rounding alone.
+    let there = |legs: &mut dyn Iterator<Item = &Leg>| {
+        let (mut sum, mut gone) = ([Interval::zero(); 3], 0.0);
+        for &leg in legs {
+            sum = core::array::from_fn(|c| sum[c] + leg[c]);
+            gone += certified_lo(norm(leg));
+            if gone > most {
+                break;
+            }
+        }
+        sum
+    };
+    let near = |legs: &mut dyn Iterator<Item = &Leg>, mut left: f64, across: Leg| {
         let mut gone = 0.0;
         for &leg in legs {
             if !goes_on(leg, across) {
-                return false;
+                left += certified_hi(norm(leg));
+                if left > most {
+                    return false;
+                }
             }
             gone += certified_lo(norm(leg));
             if gone > reach {
@@ -255,7 +299,8 @@ fn run_through(a: &[Leg], b: &[Leg], reach: f64) -> bool {
         }
         true
     };
-    near(&mut a.iter().rev(), first) && near(&mut b.iter(), last)
+    let (before, after) = (there(&mut a.lean.iter().rev()), there(&mut b.lean.iter()));
+    near(&mut a.lean.iter().rev(), a.left, after) && near(&mut b.lean.iter(), b.left, before)
 }
 
 fn dot(leg: Leg, way: [f64; 3]) -> Interval {
