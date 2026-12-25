@@ -233,6 +233,20 @@ pub fn chart_curvature_arm<T: Real>(
     Some(Lever::curvature_radius(arm))
 }
 
+/// [`chart_curvature_arm`] to fold with arms that are read: poison where
+/// no bound is, so a decision levered at the fold escalates.
+pub(crate) fn chart_arm_or_poison<T: Real>(
+    lane: Option<impl crate::NurbsLaneOf<T>>,
+    chart: &NurbsSurface<T>,
+    p: Point3<T>,
+    reach: Lever<T>,
+) -> Lever<geom_core::Held<T>> {
+    chart_curvature_arm(lane, chart, p, reach).map_or_else(
+        || Lever::curvature_radius(poison()).held(),
+        Lever::held_bound,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

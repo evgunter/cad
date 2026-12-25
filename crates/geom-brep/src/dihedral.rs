@@ -1443,10 +1443,7 @@ fn seam_face_reading<'a, T: Decide>(
             .map_err(SeamEscalation::Crease)?;
     Ok(SeamFaceReading {
         normal: normal.vec(),
-        lo: crate::chart_curvature_arm(lane, chart, p, reach).map_or_else(
-            || geom_core::Lever::curvature_radius(geom_core::poison()).held(),
-            geom_core::Lever::held_bound,
-        ),
+        lo: crate::curvature_arm::chart_arm_or_poison(lane, chart, p, reach),
         hi: None,
         jet: FaceJet::on_row(jet, row),
         bracketed: true,
@@ -5350,17 +5347,27 @@ mod seam_rows {
         );
     }
 
-    /// **A seam in band at its arm is final only where the arm is read**:
-    /// a cylinder of radius 0.05 against a plane has its arm at the point,
-    /// so the angle in band there is the wedge's own and no box is
-    /// narrower. A spline wall as steep whose arm is a bound of about that
-    /// length may have a longer one, and stays open. Red where the bound is
-    /// taken for a reading, and where a reading is taken for a bound.
+    /// **A seam in band is final only where its arm is read**, over
+    /// enclosures one rounding wide: a cylinder of radius 0.05 against a
+    /// plane has its arm at the point, so the angle in band there is the
+    /// wedge's own and no smaller box decides it. A spline wall whose arm is
+    /// a bound of about that length may have a longer one, and stays open.
+    /// Red where the bound is taken for a reading, and where a reading is
+    /// taken for a bound.
     #[test]
     fn a_seam_in_band_is_final_only_where_its_arm_is_read() {
-        let refused = |got: Result<DihedralClass, SeamEscalation>| match got {
-            Err(SeamEscalation::Lever(e)) if e.rung() == crate::LeverRung::Arm => {
-                e.diag().terminal_sliver
+        type I = geom_core::Interval;
+        let boxed = I::from_f64;
+        let refused = |faces: [SeamFace<'_, I>; 2]| match classify_seam(
+            faces,
+            Point3::new(boxed(0.0), boxed(0.0), boxed(0.0)),
+            None,
+            crate::ReachBounds::exact(fixture_lever(boxed(1.0))),
+            Some(NurbsLane::<I>::certified()),
+            band(),
+        ) {
+            Err(SeamEscalation::Lever(e)) => {
+                (e.rung(), e.diag().in_band(), e.diag().terminal_sliver)
             }
             other => panic!("the premise, in band at the lower arm: {other:?}"),
         };
@@ -5372,23 +5379,34 @@ mod seam_rows {
         let radius = 0.05;
         let (c, s) = lean(radius);
         let out = Vec3::new(0.0, -s, c);
-        let x = Vec3::new(1.0, 0.0, 0.0);
         let tube = Surface::Cylinder {
-            frame: geom::Frame::new(ORIGIN - out * radius, x, out),
+            frame: geom::Frame::new(ORIGIN - out * radius, Vec3::new(1.0, 0.0, 0.0), out),
             radius: geom::Radius::fixture(radius, Tol::witness()),
-        };
-        let ground = plane(Vec3::new(0.0, 0.0, 1.0));
-        assert!(
-            refused(seam(SeamFace::Analytic(&tube), SeamFace::Analytic(&ground))),
-            "every arm read: final at a point"
+        }
+        .fixture_at(boxed);
+        let ground = plane(Vec3::new(0.0, 0.0, 1.0)).fixture_at(boxed);
+        assert_eq!(
+            refused([SeamFace::Analytic(&tube), SeamFace::Analytic(&ground)]),
+            (crate::LeverRung::Reading, true, true),
+            "every arm read: final"
         );
 
         let arm = chart_arm(&bent(radius, 1.0, 0.0), ORIGIN, 1.0).expect("an arm");
         let (c, s) = lean(arm);
-        let wall = bent(radius, c, s);
-        assert!(
-            !refused(seam(at(&wall, 0.0), at(&floor(), 0.0))),
-            "an arm that is a bound: open at a point"
+        let (wall, floor) = (
+            bent(radius, c, s).fixture_at(boxed),
+            floor().fixture_at(boxed),
+        );
+        let at = |chart| SeamFace::Spline {
+            chart,
+            uv: (boxed(0.5), boxed(0.0)),
+            allowance: None,
+            row: None,
+        };
+        assert_eq!(
+            refused([at(&wall), at(&floor)]),
+            (crate::LeverRung::Arm, true, false),
+            "an arm that is a bound: open"
         );
     }
 

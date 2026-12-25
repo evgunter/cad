@@ -2029,7 +2029,7 @@ fn wedge_distance<T: Decide>(
 /// over a unit direction, it is `Ray::ahead`'s decision, and it calls
 /// it, through [`metric::ray_ahead`], so that every verdict sign of the
 /// touch analysis still comes through the module's one door
-/// ([`metric`], whose single `Margin::of` a row pins).
+/// ([`metric`], whose single `Margin::held` a row pins).
 fn ahead<T: Decide>(p: Point3<T>, r: Point3<T>, x: Point3<T>, rd: Reading<T>) -> Option<Sign> {
     ahead_settle(p, r, x, rd).ok()
 }
@@ -7403,7 +7403,7 @@ mod tests {
     /// which places an own edge's far point for a partner's nappe), and
     /// holds:
     /// - every `Margin` door and every `decide` call lies inside `mod
-    ///   metric` (one `Margin::of`);
+    ///   metric` (one `Margin::held`);
     /// - no reading of two normals is called (`gradient_alignment(`,
     ///   `normals_alignment(`), and no pairing (`.pairing(`) is asked
     ///   anywhere it reads: two coplanar sectors' pairing is their facing
@@ -7736,12 +7736,12 @@ mod tests {
         assert_eq!(
             count("Margin::", &metric),
             1,
-            "the metric door's one `Margin::of`"
+            "the metric door's one `Margin::held`"
         );
         assert_eq!(
-            count("Margin::of(", &metric),
+            count("Margin::held(", &metric),
             1,
-            "the metric door's one `Margin::of`"
+            "the metric door's one `Margin::held`"
         );
         let door = &module[metric.clone()];
         assert!(
