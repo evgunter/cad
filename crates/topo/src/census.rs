@@ -2825,7 +2825,9 @@ enum OneCarrier {
     /// shows two carriers. That holds of a pair tilted in band, and of an
     /// unread one (its boundary read inside the band, no point inside
     /// either face known). One whose reading spans past the band is
-    /// [`Self::Unread`].
+    /// [`Self::Unread`], and so is one whose two bounds miss
+    /// ([`geom_brep::CoincidenceMeasure::BoundsMiss`]): no distance of
+    /// either face was read.
     Same {
         /// The two faces face the same way.
         aligned: bool,
@@ -2845,8 +2847,24 @@ fn one_carrier<T: geom_brep::ScalarLanes>(
     fy: FaceKey,
     band: Band,
 ) -> OneCarrier {
+    one_carrier_read(crate::boolean::carrier_pair_relation(
+        body, fx, body, fy, band,
+    ))
+}
+
+/// What the face-pair door's `reading` of a pair says of its carriers.
+fn one_carrier_read(
+    reading: Result<
+        Result<Option<geom_brep::CarrierRelation>, geom_brep::CarrierEqError>,
+        crate::boolean::PairUnread,
+    >,
+) -> OneCarrier {
     use geom_brep::{CarrierEqError, CarrierRelation, CoincidenceMeasure};
-    match crate::boolean::carrier_pair_relation(body, fx, body, fy, band) {
+    match reading {
+        Ok(Err(CarrierEqError::Undecided {
+            coincidence: CoincidenceMeasure::BoundsMiss(diag),
+            ..
+        })) => OneCarrier::Unread(Some(diag)),
         Ok(Err(CarrierEqError::Undecided {
             coincidence: CoincidenceMeasure::Undecided(diag) | CoincidenceMeasure::Unread(diag),
             ..
@@ -29985,6 +30003,31 @@ mod in_band_readers {
             word(one_carrier(&body, a, b, band())),
             "Same { aligned: false }"
         );
+    }
+
+    /// **Two bounds that miss in the band leave the carriers unread**,
+    /// where a coincidence read in it by the same number is one carrier:
+    /// the number is a gap between bounds, and no distance of a face.
+    #[test]
+    fn a_miss_of_two_bounds_in_band_is_no_one_carrier() {
+        use geom_brep::CoincidenceMeasure as M;
+        let diag = geom_core::k_stats::decide(
+            geom_brep::claim::ClaimRead::BoundsMeet,
+            geom_core::Margin::of(5.0 * band().zero()),
+            band(),
+        )
+        .unwrap_err()
+        .erased();
+        let read = |coincidence| {
+            word(one_carrier_read(Ok(Err(
+                geom_brep::CarrierEqError::Undecided {
+                    coincidence,
+                    relation: geom_brep::CarrierRelation::SameOpposite,
+                },
+            ))))
+        };
+        assert_eq!(read(M::not_zero(diag)), "Same { aligned: false }");
+        assert_eq!(read(M::bounds_miss(diag)), "Unread(true)");
     }
 
     /// **The face-pair arm escalates a recorded pair tilted in band,

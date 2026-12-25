@@ -1230,9 +1230,79 @@ fn two_bounds_that_miss_are_refused_never_decided() {
     let ball = sphere(Point3::origin(), 1.0);
     let got = between(&face, &ball, &ball);
     assert!(
-        matches!(got, Err(AllRefused::Disjoint(Ok(_)))),
+        matches!(got, Err(AllRefused::Disjoint(_))),
         "the two bounds miss by 4: {got:?}"
     );
+}
+
+/// **Two bounds that meet ask one question at every scalar**, whether
+/// their nearest ends are equal, a rounding short of each other or a
+/// rounding past: the gap between them, decided Zero, once. The end at one
+/// is `0.1 + 0.2`, which the box lane knows only to a rounding.
+///
+/// Red if the question is asked only where the ends are not in order: the
+/// `f64` lane then logs nothing at the first two poses and the box lane
+/// asks at each. Red too where a scalar answers more than the gap: the
+/// range is the two ends, and not the bounds' hull.
+#[test]
+fn two_bounds_that_meet_ask_one_question_at_every_scalar() {
+    /// Within four roundings of 1, at every value the two may take.
+    fn near<T: geom_core::Decide>(a: T, b: T) -> bool {
+        at_least(T::from_f64(4.0 * f64::EPSILON), (a - b).abs())
+    }
+    type Asked = Vec<(geom_core::Predicate, Sign)>;
+    fn asked<T: geom_core::Decide>(nudge: f64) -> (Asked, Option<[bool; 2]>) {
+        let end = T::from_f64(0.1) + T::from_f64(0.2);
+        let (answer, recording) = geom_core::k_stats::detached(|| {
+            met(
+                (T::zero(), end),
+                (end + T::from_f64(nudge), T::one()),
+                band(),
+            )
+        });
+        let recorded = recording.recorded();
+        assert!(recorded.escalations.is_empty(), "none is left open");
+        let verdicts = recorded.verdicts.iter();
+        (
+            verdicts.map(|v| (v.predicate, v.sign)).collect(),
+            answer
+                .ok()
+                .map(|(lo, hi)| [(lo, end), (hi, end)].map(|(at, end)| near(at, end))),
+        )
+    }
+    let ulp = f64::EPSILON;
+    for nudge in [-ulp, 0.0, ulp] {
+        let zero = vec![(ClaimRead::BoundsMeet.erased(), Sign::Zero)];
+        let one = (zero, Some([true, true]));
+        assert_eq!(asked::<f64>(nudge), one, "f64, {nudge:e}");
+        assert_eq!(asked::<geom_core::Interval>(nudge), one, "box, {nudge:e}");
+    }
+}
+
+/// **Two bounds that miss are held over the gap where it is Zero,
+/// undecided in the band and refused past it**: a gap that is not Zero is
+/// no rounding, so no claim is read across it.
+#[test]
+fn two_bounds_that_miss_are_held_over_a_zero_gap_alone() {
+    let (eps, far) = (band().zero(), band().escalate());
+    let at = |gap: f64| met((0.0, 1.0), (1.0 + gap, 2.0), band());
+    let common = at(-0.5);
+    assert!(
+        matches!(common, Ok(ends) if ends == (0.5, 1.0)),
+        "{common:?}"
+    );
+    let zero = at(0.5 * eps);
+    assert!(
+        matches!(zero, Ok(ends) if ends == (1.0, 1.0 + 0.5 * eps)),
+        "{zero:?}"
+    );
+    let in_band = at(5.0 * eps);
+    assert!(
+        matches!(in_band, Err(AllRefused::MissInBand(_))),
+        "{in_band:?}"
+    );
+    let past = at(2.0 * far);
+    assert!(matches!(past, Err(AllRefused::Disjoint(_))), "{past:?}");
 }
 
 /// **Every kind the tilt door reads, and the planes it does not.** A
@@ -1437,4 +1507,46 @@ fn a_tilts_range_from_its_site_alone_holds_every_sampled_point() {
             );
         }
     }
+}
+
+/// **A box whose radii are known to a rounding answers what `f64` does**: a
+/// strip of a cylinder and its twin of the same radius, computed as
+/// `0.1 + 0.2` twice. The tilt's bound is a rounding wide, and the cover's
+/// own range holds the strip's sagitta, past the band, so the claim holds
+/// only over the common part, the tilt's bound.
+#[test]
+fn a_narrow_bound_within_a_wide_one_is_kept_at_the_box_scalar() {
+    fn read<T: geom_core::Decide + geom_core::SpanLocate>() -> Result<All<T>, AllRefused> {
+        let i = T::from_f64;
+        let r = i(0.1) + i(0.2);
+        let (z, x) = (
+            Vec3::new(i(0.0), i(0.0), i(1.0)),
+            Vec3::new(i(1.0), i(0.0), i(0.0)),
+        );
+        let wall = || Surface::Cylinder {
+            frame: Frame::new(Point3::origin(), z, x),
+            radius: geom::Radius::fixture(r, Tol::witness()),
+        };
+        let rim = |h: f64| {
+            let c = Curve3::circle(
+                Point3::new(i(0.0), i(0.0), i(h)),
+                z,
+                geom_core::Size::fixture(r),
+                x,
+            );
+            c.cover_over(geom::cover::ParamWindow::new(i(0.0), i(0.5)))
+                .unwrap()
+        };
+        let reach = Arc::new(Reach::of_cover(rim(0.0).hull(rim(1.0)).convex()));
+        all_points_between(
+            &reach,
+            &wall(),
+            &wall(),
+            [RowsRead::Far, RowsRead::Floor],
+            band(),
+        )
+    }
+    let (float, boxed) = (read::<f64>(), read::<geom_core::Interval>());
+    assert!(matches!(float, Ok(All::Zero(_))), "f64: {float:?}");
+    assert!(matches!(boxed, Ok(All::Zero(_))), "box: {boxed:?}");
 }

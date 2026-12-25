@@ -1416,69 +1416,32 @@ fn washer_counts(full: bool) -> (bool, u64, u64) {
 /// **A latitude's endpoint identity is decided symbolically, with
 /// nothing registered.** The washer's latitudes take their `u_ref` from
 /// the revolve's frame, so a latitude through its point is
-/// `centre + r·u₃ = q`, which the plain form proves; the registration
-/// that used to state it (`register_rim_identity`, deleted) bought
-/// nothing the tier does not now reach. Pinned as the session's
-/// counts: a build that decided those endpoints numerically would move
-/// decisions from the first count to the second. The full revolve reads
-/// 501 / 462 and the partial 493 / 612, each numeric count holding the
-/// revolve's one reading of the side of its axis the profile lies on.
-/// Validation then stopped reading the four corners' shared vertices
-/// (`profile::seg`'s `line_line`), six decisions a corner, 20 symbolic
-/// and 4 numeric: 481 / 458 and 473 / 608. The profile's direction mint
-/// then asks the chord's expression whether it is zero
-/// (`geom_core::Expression::proves_zero`, no decision) where it read a
-/// proved Zero: four symbolic fewer, 477 / 458 and 469 / 608. Of the
-/// full washer's decisions, nine that read a carrier's distance from
-/// the wall of radius `r0` and nine that rest on a ruling's phase there
-/// are then theorems (`geom_core::radius_gap`; the phase read off the
-/// offset over the radius), where a measured norm less the radius and
-/// the angle of the offset at its length left them to the numeric
-/// count: 495 / 440. The partial washer's eight are all the distance's:
-/// 477 / 600. A full revolve's curved wall is one band closed on its
-/// wrap edge, which is certified once more, restated from what it stores
-/// so its certificate is a fresh run's (`revolve/upgrade.rs`,
-/// `upgrade_meridian_wrap`): the full washer reads 503 / 442. Each edge
-/// certificate then reads the within-band reader, whose first stage
-/// decides a rim's closed form on its wall and its plane
-/// (`within_band_*`) before limb 2's enclosure, symbolic and numeric
-/// alike: 527 / 466, and 489 / 612. A partial turn then ends with the
-/// closing merge (`revolve/partial.rs`, `closing_merge`; Ev's PR 7891
-/// ruling), whose adjacency scan reads the turn's pairs: four numeric
-/// decisions more, all on the partial washer, 489 / 616. A cylinder's
-/// rim is then read on the chart's axial class gate whatever its axial
-/// terms (`geom_brep::ChartClass::CylinderAxial`), where terms exactly zero
-/// skipped the decision, so the family a rim lies on stands on the
-/// gate's Zero: eight readings on each washer's rims, each a theorem,
-/// 535 / 466 and 497 / 616. Each edge's certification then asks the
-/// session box of the edge first, numeric only: the full washer
-/// 466 → 502, the partial 616 → 640. A full revolve then mints each
-/// copied vertex on its original's stored point (`Construct::mev_copy`)
-/// and spells its three joints through `Construct::fuse`, whose move
-/// decides nothing with the copy already on the key (PR 9413): the full
-/// washer reads 291 / 394, symbolic and numeric both lower, none moved
-/// from the first count to the second; the partial is unchanged. The
-/// faces' contact along each edge is then read once over the whole
-/// edge (C7, `geom_brep::contact`), by the joint's wedge fold
-/// (`edge_wedge::fold`) and again by the certificate's crease check
-/// (`certify::edge_contact`): signs of definite crease margins, numeric
-/// only, the full washer 394 → 570 and the partial 640 → 872. Each
-/// certification of an edge then asks the stored extent of the edge's
-/// carrier once, after its box (`geom_brep::SessionBoxRead::StoredReach`),
-/// numeric only: a line's axis point or a circle's centre. An edge is
-/// certified where it is minted and again where it is restated, so the
-/// count is of certifications and not of edges. The full washer
-/// mints twelve (its profile's four lines, their four swept copies and
-/// four latitudes) and restates eight (the latitudes and the wraps'
-/// meridians), 570 → 590; the partial certifies 24 times, 872 → 896.
-/// Whether a line lies on a plane is then asked at the line's two ends,
-/// each a theorem, where limb 2 asked once at a free parameter: 24
-/// decisions for 12 on the partial washer, 497 → 509, and the full asks
-/// none.
+/// `centre + r·u₃ = q`, which the plain form proves. Pinned as the
+/// session's counts, symbolic then numeric: a build that decided those
+/// endpoints numerically would move decisions from the first count to the
+/// second.
+///
+/// What makes the symbolic count, beside the endpoints:
+/// - the readings of a carrier's distance from the wall of radius `r0`,
+///   and in the full turn a ruling's phase there (`geom_core::radius_gap`);
+/// - a rim's closed form on its wall and its plane (`within_band_*`), and
+///   the chart's axial class gate (`geom_brep::ChartClass::CylinderAxial`);
+/// - a line on a plane, asked at the line's two ends (the partial turn);
+/// - the partial turn's two pairs of neighbouring plane faces, read apart
+///   by a point known on one of them
+///   ([`a_partial_washers_planes_are_parted_by_a_point_and_not_by_their_normals`]).
+///
+/// What makes the numeric count: the side of its axis the profile lies on;
+/// each edge's certification, which asks the session box of the edge and
+/// of its carrier's stored extent, wherever an edge is minted or restated;
+/// the contact of the faces along each edge, read by the joint's wedge fold
+/// (`edge_wedge::fold`) and by the certificate's crease check
+/// (`certify::edge_contact`); and the partial turn's closing merge
+/// (`revolve/partial.rs`, `closing_merge`).
 #[test]
 fn a_revolves_latitude_identity_is_symbolic_without_a_registration() {
     assert_eq!(washer_counts(true), (true, 291, 590), "the full washer");
-    assert_eq!(washer_counts(false), (true, 509, 896), "the partial washer");
+    assert_eq!(washer_counts(false), (true, 511, 896), "the partial washer");
 }
 
 /// A plane turned 0.4 about `x` and lifted 2: no axis of it is a world
@@ -2060,4 +2023,26 @@ fn a_turned_slabs_planes_keep_their_unit_relations_as_identities() {
 /// A parameter boxed to `centre ± half`.
 fn about_by(id: u64, centre: f64, half: f64) -> S {
     boxed(id, centre - half, centre + half)
+}
+
+/// **The partial washer's neighbouring plane faces are parted by a point
+/// known on one of them**: six points are read, four past the band and two
+/// on the other face's plane, each a margin of its own, and no pair of
+/// planes is asked whether it is parallel.
+#[test]
+fn a_partial_washers_planes_are_parted_by_a_point_and_not_by_their_normals() {
+    let (_, decisions) = geom_core::sym::revalue::record(|| washer_counts(false));
+    let of = |name| decisions.iter().filter(move |d| d.predicate == name);
+    let points: Vec<_> = of(topo::CarrierPairRead::SomePoint.erased())
+        .map(|d| (d.sign, d.proven, d.node))
+        .collect();
+    let zero = points
+        .iter()
+        .filter(|(sign, ..)| *sign == Some(geom_core::Sign::Zero))
+        .count();
+    let parallel = of(geom_brep::PlaneEqRead::Parallel.erased()).count();
+    assert_eq!((points.len(), zero, parallel), (6, 2, 0), "{points:?}");
+    let nodes: std::collections::BTreeSet<_> =
+        points.iter().map(|(.., n)| format!("{n:?}")).collect();
+    assert_eq!(nodes.len(), 6, "one margin asked twice: {points:?}");
 }

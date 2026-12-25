@@ -903,8 +903,8 @@ fn why_no_value(ev: &ReadEvaluation<Lane>, node: RecipeNodeId) -> Unreplayed {
 #[derive(Debug)]
 enum CarrierFail {
     /// Its Zero over the faces is not discharged, for this reason; and,
-    /// for two planes, what their verdict over the ball enclosing them
-    /// ([`topo::boolean::seated_planes_over_ball`]) stands on, itself not
+    /// but for two cylinders, what their verdict over the ball enclosing them
+    /// ([`topo::boolean::seated_carriers_over_ball`]) stands on, itself not
     /// discharged.
     Undischarged(deferred::Undischarged, Option<Rests>),
     /// One cell's body could not be read into the other's frame.
@@ -946,10 +946,11 @@ fn unestablished(why: Unestablished) -> (Unreplayed, Recourse) {
 /// point is read by the margin that decided it, which the replay
 /// computes from the cells' symbolic carriers ([`Rung::MarginIdentity`]).
 ///
-/// Two planes whose verdict over their faces does not discharge are
-/// also read over the ball enclosing them
-/// ([`topo::boolean::seated_planes_over_ball`]), whose bound is
-/// `‖n₁ × n₂‖·R + |e|`; either reading proves the row.
+/// Two faces whose verdict over them does not discharge are also read, but
+/// for two cylinders, over the ball enclosing them
+/// ([`topo::boolean::seated_carriers_over_ball`]): the carriers' own data,
+/// zero in the symbols where the two are one construction, which no range
+/// over a face's cover is. Either reading proves the row.
 ///
 /// Two cylinders are also read by their axis and the numbers a rigid
 /// motion keeps ([`one_cylinder`]), the axis as the mates state it
@@ -978,7 +979,8 @@ fn carrier_verdict(
     let (Ok(a_in), Ok(b_in)) = (computing.seat(a), computing.seat(b)) else {
         return Some(Err(CarrierFail::Frame));
     };
-    let over_ball = || match topo::boolean::seated_planes_over_ball((a_in, fa), (b_in, fb), band) {
+    let over_ball = || match topo::boolean::seated_carriers_over_ball((a_in, fa), (b_in, fb), band)
+    {
         Ok(Some(Ok(geom_brep::CarrierVerdict::Holds { relation, margin })))
             if relation == wanted =>
         {
@@ -987,7 +989,8 @@ fn carrier_verdict(
         _ => None,
     };
     // The faces' reason is the row's; the ball's margin is the residual
-    // a variable edit is read from.
+    // a variable edit is read from. A ball not discharged is no proof, so
+    // the row goes on to its deciding margin ([`Rung::MarginIdentity`]).
     let kernel = || match topo::boolean::seated_pair_decided((a_in, fa), (b_in, fb), band) {
         Ok(Ok(topo::boolean::PairVerdict::One(verdict))) if verdict.relation() == wanted => Some(
             deferred::discharge_or_why(verdict.margin())

@@ -461,22 +461,26 @@ fn seated_carriers<T: Decide>(
     ))
 }
 
-/// **Two planar faces' verdict over the ball enclosing them**, each
-/// read from its seat: the carrier ladder with no face read
-/// ([`geom_brep::carrier_eq::pair_door_reading`]), so the two
-/// planes' displacement is bounded over the ball by
-/// `‖n₁ × n₂‖·R + |e|`. `None` where either face is not on a plane.
+/// **Two faces' verdict over the ball enclosing them**, each read from
+/// its seat: the carrier ladder with no face read
+/// ([`geom_brep::carrier_eq::pair_door_reading`]), so what it decides is
+/// the carriers' own data (two spheres' centres and radii, two planes'
+/// `‖n₁ × n₂‖·R + |e|`), which is zero in the symbols where the two are
+/// one construction. The door's claims are read off each face's cover,
+/// whose ends are numbers. `None` where either face is on a cylinder,
+/// whose data a reader takes one by one ([`cylinder_pair_data`]).
 ///
 /// # Errors
 ///
 /// As [`carrier_pair_relation`]'s [`PairUnread`].
-pub fn seated_planes_over_ball<T: geom_brep::ScalarLanes>(
+pub fn seated_carriers_over_ball<T: geom_brep::ScalarLanes>(
     (a, fa): (Seat<'_, T>, FaceKey),
     (b, fb): (Seat<'_, T>, FaceKey),
     band: Band,
 ) -> Result<Option<Result<CarrierVerdict, CarrierEqError>>, PairUnread> {
     let (ca, cb) = seated_carriers((a, fa), (b, fb))?;
-    if !matches!((&ca, &cb), (CarrierDesc::Plane(_), CarrierDesc::Plane(_))) {
+    let cylinder = |desc: &CarrierDesc<T>| matches!(desc, CarrierDesc::Cylinder { .. });
+    if cylinder(&ca) || cylinder(&cb) {
         return Ok(None);
     }
     let extent = seated_extent((a, fa), (b, fb), band).map_err(PairUnread::Extent)?;
@@ -1200,8 +1204,8 @@ mod lever_rows {
     /// face-pair door reads one carrier; over the ball the bound is the
     /// turn at the arm and the lift, `1.4·zero`, in band, so the ball read
     /// is undecided. A cylinder wall beside a plane reads `None`. Red
-    /// where the ball read takes the faces' gap, or reads a pair off a
-    /// plane.
+    /// where the ball read takes the faces' gap, or reads a pair with a
+    /// cylinder in it.
     #[test]
     fn two_planes_are_read_over_their_ball() {
         use crate::test_support_fixtures::{brick, face_facing};
@@ -1236,7 +1240,7 @@ mod lever_rows {
             matches!(faces, Ok(Ok(PairVerdict::One(_)))),
             "the faces read one carrier: {faces:?}"
         );
-        let ball = seated_planes_over_ball(a_in, b_in, band());
+        let ball = seated_carriers_over_ball(a_in, b_in, band());
         assert!(
             matches!(ball, Ok(Some(Err(CarrierEqError::Undecided { .. })))),
             "the ball's bound is in band: {ball:?}"
@@ -1251,10 +1255,10 @@ mod lever_rows {
         );
         assert!(
             matches!(
-                seated_planes_over_ball((Seat::own(&c), fc), a_in, band()),
+                seated_carriers_over_ball((Seat::own(&c), fc), a_in, band()),
                 Ok(None)
             ),
-            "a cylinder wall is no plane"
+            "a cylinder wall is read by its data"
         );
     }
 
