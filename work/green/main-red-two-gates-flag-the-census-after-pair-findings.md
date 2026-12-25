@@ -5,7 +5,7 @@ title: main red: the question-mark gate and the reader-door gate each flag one l
 status: open
 opened: 2026-12-25
 priority: P1
-cost: S
+cost: E
 ---
 
 `scripts/run-gates.sh` is red on main at `412286d5107`, on two lines:
