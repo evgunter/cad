@@ -5945,7 +5945,7 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             .map_err(NodeErrorKind::Naming)?,
         );
         pair_senses
-            .judged(j.a, j.b, &j.body.naming, &j.body.body)
+            .judged(j.a, j.b, &j.body.naming, (&j.body.body, &j.body.dissolved))
             .map_err(NodeErrorKind::Naming)?;
     }
     // Every judged pair's rows are the node's own (DM4), a subtract's
@@ -6022,7 +6022,7 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             })
             .collect();
             pair_senses
-                .judged(0, 1, naming, &out.body)
+                .judged(0, 1, naming, (&out.body, &out.dissolved))
                 .map_err(NodeErrorKind::Naming)?;
         }
         // The step's records in the node's terms: every row the step
