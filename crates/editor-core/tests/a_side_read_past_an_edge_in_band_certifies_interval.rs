@@ -97,6 +97,7 @@ fn cut_prism(off: f64, spread: Spread) -> ProfileDoc {
         Node::Extrude {
             profile: p.into(),
             distance: len(20.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, q) = insert(
@@ -113,6 +114,7 @@ fn cut_prism(off: f64, spread: Spread) -> ProfileDoc {
         Node::Extrude {
             profile: q.into(),
             distance: read("reach"),
+            slide: editor_core::straight(),
         },
     );
     let (doc, placed) = slid(doc, stock, tool, [0.0, 0.0, -1.0]);
