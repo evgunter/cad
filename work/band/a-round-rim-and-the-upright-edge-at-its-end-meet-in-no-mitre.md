@@ -4,7 +4,7 @@ kind: issue
 title: blend: a round rim and the upright edge at its end, requested without the rim's other neighbour, refuse: the face they share is curved
 status: open
 opened: 2026-12-25
-priority: P2
+priority: P1
 cost: H
 refs: [a-round-rim-ends-at-no-mitre-and-no-patch]
 ---

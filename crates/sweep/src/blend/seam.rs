@@ -382,7 +382,7 @@ impl<T: Decide + Bounds> Seam<T> {
             .into_iter()
             .map(|(a, b)| (mid(a), mid(b)))
             .filter(|(a, b)| *a > 0.0 && b > a)
-            .map(|(a, b)| (a / (b - a) * reach / r).min(1.0).asin())
+            .map(|(a, b)| Real::asin((a / (b - a) * reach / r).min(1.0)))
             .reduce(f64::min)?;
         let near = beta.sqrt();
         let delta = 2.0 * near / ((turn + beta).sqrt() - near);

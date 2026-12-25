@@ -4,7 +4,7 @@ kind: issue
 title: "blend: at a corner with a round rim a fillet refuses where its two bands cross at a small angle: a rim within about 2° of tangent there, a size just under the largest, or a coarse tolerance"
 status: open
 opened: 2026-12-25
-priority: P2
+priority: P1
 cost: M
 ---
 

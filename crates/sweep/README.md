@@ -521,7 +521,11 @@ where the two walls lean alike off the shared face.
   there is no corner of that size. The size at which they do is known, and
   the refusal, `BandsApart`, names it. For the segment of a disc it is half
   the segment's height.
-- *Not yet*, beside a round rim: walls that lean off the shared face, alike
+- *Not yet*, beside a round rim: a fillet whose two bands cross close to
+  tangent, at a corner a degree or two off tangent or just under the
+  largest size
+  (`work/band/a-round-corners-fillet-refuses-where-its-bands-cross-at-a-small-angle.md`);
+  walls that lean off the shared face, alike
   or not (`work/band/a-round-corner-over-walls-that-lean-refuses.md`); the
   patch of three requested edges
   (`work/band/a-corner-of-three-requested-edges-with-a-round-rim-builds-no-patch.md`);

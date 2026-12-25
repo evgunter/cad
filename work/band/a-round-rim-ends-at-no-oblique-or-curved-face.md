@@ -4,7 +4,7 @@ kind: issue
 title: blend: a blend along a round edge ends at no flat face that leaves the edge's axis, and at no curved face
 status: open
 opened: 2026-12-25
-priority: P2
+priority: P1
 cost: H
 refs: [a-round-rim-ends-at-no-mitre-and-no-patch, chamfer-ends-in-a-curved-end-face]
 ---

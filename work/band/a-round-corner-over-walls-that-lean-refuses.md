@@ -4,7 +4,7 @@ kind: issue
 title: blend: a round edge and the one it meets refuse at a corner whose walls lean off the face the edges share, alike or not
 status: open
 opened: 2026-12-25
-priority: P2
+priority: P1
 cost: H
 refs: [a-round-rim-ends-at-no-mitre-and-no-patch]
 ---
