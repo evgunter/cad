@@ -2,10 +2,12 @@
 id: a-vf-record-defers-a-whole-curved-face-pair-at-the-backstop
 kind: issue
 title: One recorded corner clears a whole curved wall against the whole plane it stands on, so a wall that dips back through the plane validates
-status: open
+status: closed
 opened: 2026-10-10
 priority: P0
 cost: H
+closed: 2026-12-25
+pr: 11219
 ---
 
 ## It is live: two bodies that overlap validate (2026-12-25)
@@ -111,4 +113,12 @@ the whole plane, so these stay `MayOverlap`:
   touch it at the one point where the rim crosses the edge, and on both sides
   of that point the wall is off the face.
 
-Both want the section of the wall with the plane, read against the face.
+Both want the section of the wall with the plane, read against the face. That is
+`work/scalar/a-wall-below-the-plane-beside-the-face-is-not-read-against-the-face.md`.
+
+## Closed (2026-12-25)
+
+No touch on record clears more of a wall than the wall's own heights show, and
+no body above that overlaps validates with any set of contacts on record. The
+rows are `crates/sweep/tests/a_touch_on_record_clears_no_more_of_its_wall.rs`
+and `crates/sweep/tests/a_wall_stands_on_a_plane_by_its_least_points.rs`.
