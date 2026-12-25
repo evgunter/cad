@@ -416,3 +416,7 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 
 - **PR 11030** (lofts' prunes, first of two) is up at f19115940e, and its single full review runs on this machine. Cut lofts, and lofts united with a flush block, leave nothing open at f64. Its first version also dropped the closing bracket's readings, and its draw found boxes certified beside refusing members: those readings stay, with a row.
 - **PR 10525** counts members that refuse in two rows more; nothing was hidden there.
+
+2026-12-25, 07:14Z
+
+- **PR 10504** is merged with SCALAR's PR 10933 by its lane, and I read the resolution: a line edge's two bounds are one decision, `k_stats::decide_past_between`, the upper one first. Accepted; it merges after the hosted run at 0e0776bf5f. The mutants are run on the new door in PR 11018.
