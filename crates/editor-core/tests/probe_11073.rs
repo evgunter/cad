@@ -394,3 +394,51 @@ fn p5_files_for_an_older_build() {
         }
     }
 }
+
+/// The at-rest check over a row: every finding, not interference alone.
+#[test]
+fn p6_every_at_rest_finding_over_a_row() {
+    let (doc, body) = block();
+    let (doc, of, _) = grid(doc, body, vec![count(3), count(2)]);
+    for (what, entries) in [
+        ("whole", vec![entry(of, &[], &[])]),
+        ("a row", vec![entry(of, &[1], &[])]),
+        ("a row less one", vec![entry(of, &[1], &[vec![1, 0]])]),
+        ("less a row", vec![entry(of, &[], &[vec![1]])]),
+    ] {
+        let (doc, list) = insert(doc.clone(), assemble(entries));
+        let (doc, _) = fixture::place(doc, list);
+        let findings = fixture::at_rest(&doc, &run(&doc)).expect("answers");
+        println!("{what}: {}", format!("{findings:?}").chars().take(700).collect::<String>());
+    }
+}
+
+/// A list of a row less a member and a fillet of that member, written after
+/// the fillet, in the slot; the fillet deleted.
+#[test]
+fn p7_the_last_row_left_is_not_the_family() {
+    let (doc, body) = block();
+    let (doc, of, over) = grid(doc, body, vec![count(3), count(2)]);
+    let _ = over;
+    let edge = editor_core::all_edges(&run(&doc), body)[0].clone();
+    let at = vec![count(1), count(0)];
+    let (doc, one) = insert(
+        doc,
+        Node::Fillet {
+            radius: fixture::len(0.1),
+            selection: Operand::select(BodyRead::indexed(Operand::Node(of), at), vec![edge]),
+        },
+    );
+    let (doc, list) = insert(
+        doc,
+        assemble(vec![entry(of, &[1], &[vec![1, 0]]), Spell::One(BodyRead::plain(one))]),
+    );
+    let (doc, _) = step(doc, DocEdit::SetProduct { product: Some(Operand::Node(list)) });
+    let splice = editor_core::continuation::splice(&doc, one).unwrap().unwrap();
+    let mut rec = editor_core::Recording::start(&doc, Tol::witness());
+    splice.apply(&mut rec).unwrap();
+    let after = rec.finish().unwrap().doc;
+    assert!(after.node(list).is_some(), "the row is no family for the slot to read");
+    let cells = held(&run(&after), list).unwrap();
+    assert_eq!(cells, BTreeSet::from([[1, 0, 0], [1, 1, 0]]));
+}
