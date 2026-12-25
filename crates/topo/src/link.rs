@@ -2870,7 +2870,14 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
                 if k == t {
                     continue;
                 }
-                match self.crossing(s, sides[k], q, w, reach[k], rd) {
+                match self.crossing(
+                    s,
+                    sides[k],
+                    q,
+                    w.as_far_as(&self.sectors[t], s),
+                    reach[k],
+                    rd,
+                ) {
                     Ok(crossed) => held ^= crossed != 0,
                     Err(why) => {
                         return refused(Unread::Arc {
@@ -8200,6 +8207,8 @@ mod turn_unread_rows {
 mod apart_rows;
 #[cfg(test)]
 mod dir_rows;
+#[cfg(test)]
+mod tied_sheet_rows;
 
 #[cfg(test)]
 mod probe_rows;
