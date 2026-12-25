@@ -36,7 +36,8 @@ struct Met(&'static str, (f64, f64), f64);
 
 /// The same reading of one root: a member's stands where the box says. A
 /// root that the band joins to an end may stand at the root or at the end,
-/// so there the two agree within the band.
+/// so there the two agree within the band. The places are parameters and the
+/// band is a length, so [`met`] divides it by the span's speed there.
 impl PartialEq for Met {
     fn eq(&self, other: &Self) -> bool {
         let (a, b) = (self.1, other.1);
@@ -60,12 +61,13 @@ fn on<V>(at: &OnSpan<V>) -> &'static str {
 }
 
 /// The meetings of `net` over `span` with `face`; `None` where any stretch
-/// is refused.
+/// is refused. `speed` is the span's at its start and its stop.
 fn met<T: crate::ScalarLanes>(
     net: NurbsCurve3<T>,
     span: (T, T),
     face: &Surface<T>,
     band: Band,
+    speed: [f64; 2],
     outer: impl Fn(T::Value, T::Value) -> (f64, f64),
 ) -> Option<Vec<Met>> {
     let curve = Curve3::Nurbs(std::sync::Arc::new(net));
@@ -81,10 +83,10 @@ fn met<T: crate::ScalarLanes>(
             .map(|m| {
                 let (lo, hi) = ends(&m.place);
                 let on = on(&m.on_span);
-                let apart = if on == "inside" {
-                    1e-12
-                } else {
-                    band.escalate()
+                let apart = match on {
+                    "inside" => 1e-12,
+                    "start" => band.escalate() / speed[0],
+                    _ => band.escalate() / speed[1],
                 };
                 Met(on, outer(lo, hi), apart)
             })
@@ -122,11 +124,18 @@ impl Family {
             Point3::new(q.x, q.y, z)
         });
         let face = surface(self.form).fixture_at(geom_core::lift::Stated(&lift));
+        // The moves are along `z`, so the speed across `z` is every member's
+        // least.
+        let speed = [self.span.0, self.span.1].map(|t| {
+            let v = self.net.deriv(t);
+            v.x.hypot(v.y)
+        });
         met(
             net,
             (lift(self.span.0), lift(self.span.1)),
             &face,
             band,
+            speed,
             outer,
         )
     }

@@ -44,3 +44,9 @@ refusal. Each caller then maps that one refusal to its own error once.
 The uniqueness premise
 (`splice/the-spline-placement-read-certifies-no-second-in-trim-foot`)
 would then have one reader to certify for, not three.
+
+**Three entries, one of them no reader of a normal** (ATTEMPTS, 2026-12-25, by
+reading): a point in space (`slit`, `join`, a vertex on a face), a chart point
+that a crossing was found at (`reduce::spline_interior`, then `vtxfac`), and
+`solid_contain`'s spline arm, which asks only whether the face holds the point
+and takes no foot. The form of the certificate is in the uniqueness row.
