@@ -2452,9 +2452,12 @@ mod tests {
     /// at `f64` and at `Interval`** (ledger row F54): on two quarters of
     /// one circle sharing an end, each lane's reading records no
     /// `curve_pair` verdict, where `curve_pair::meet` on the same spans
-    /// records some.
+    /// records its answer (`MeetAnswer`), and nothing of its route. **So the
+    /// answer itself is on no record here**, and what ties a box to its witness
+    /// is what the census makes of it
+    /// (`work/attempts/topos-door-to-a-meeting-drops-an-escalation-that-the-answer-rests-on.md`).
     ///
-    /// Red where [`super::meet_unlogged`] logs the route's verdicts. The
+    /// Red where [`super::meet_unlogged`] logs what `meet` does. The
     /// last assertion, that both lanes decide the pair alike, is the
     /// fixture's premise and not the parity: on this pair both lanes
     /// take one route, so a logged route would not part them here.

@@ -241,7 +241,7 @@ fn a_line_meets_a_circle_through_its_plane_or_in_it() {
 /// `(3.7, −2.1, 0.4)`, by two planes through `centre + (0, 0.5, 0)`, the
 /// second turned by `theta` about the line there along `x`: the circles
 /// meet on that line.
-fn circles_on_one_sphere(theta: f64) -> (Curve3<f64>, Curve3<f64>) {
+pub(super) fn circles_on_one_sphere(theta: f64) -> (Curve3<f64>, Curve3<f64>) {
     let (centre, radius, h) = (Point3::new(3.7, -2.1, 0.4), 1.3, 0.5);
     let (s, c) = theta.sin_cos();
     let foot = |n: Vec3<f64>| {
@@ -2782,6 +2782,7 @@ fn the_run_arm_needs_the_span_end_decidedly_off_the_other_carrier() {
         } else {
             super::WindowBound {
                 bend: f64::INFINITY,
+                strays: f64::INFINITY,
                 ..bound
             }
         };

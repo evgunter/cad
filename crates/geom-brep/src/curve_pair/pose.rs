@@ -1310,6 +1310,10 @@ pub struct WindowBound<T> {
     /// the candidate over `reach`, together, `K·m₋²/2`; `+∞` where
     /// undecided.
     pub bend: T,
+    /// How far in metres from the candidate the closest pair of a member can
+    /// lie ([`super::polish::Along::beside`]): zero of a root, which is its
+    /// own point, and `+∞` where nothing bounds it.
+    pub strays: T,
     /// Where the window's pairs lie against the two spans.
     pub spans: WindowSpans,
 }
@@ -1953,6 +1957,7 @@ impl<T: geom::StoresFoot> Polish<'_, T> {
         };
         let bound = WindowBound {
             spans: WindowSpans::Held,
+            strays: along.strays((q - p).norm(), curvature, span),
             ..bound
         };
         Ok(Some(Candidate {
@@ -2752,6 +2757,7 @@ fn line_beside_conic<T: geom::StoresFoot>(
             floor,
             reach,
             bend: T::zero(),
+            strays: T::zero(),
             spans: WindowSpans::MayPass,
         }))))
     };
@@ -3260,10 +3266,7 @@ fn conic_conic<T: geom::StoresFoot>(
     // The one reading of a conic's height against the other's plane:
     // clear of it all round is apart, whatever the swing reads.
     for h in sides {
-        if matches!(
-            extremes_as(EdgePairPose::PlaneApart, (h.lo, h.hi), band),
-            Ok(true)
-        ) {
+        if all_on_one_side(EdgePairPose::PlaneApart, (h.lo, h.hi), band) == Ok(true) {
             return Ok(Pose::Apart);
         }
     }
@@ -3375,16 +3378,13 @@ fn conics_in_one_plane<T: geom::StoresFoot>(
     known: &[Candidate<T>],
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
-    let oriented = |k: &dyn Conic<T>| k.axis() * (k.semi_axes().0 * k.semi_axes().1);
     geom_core::k_stats::splice(record);
     if one? {
         let (foot_a, foot_b) = (|q| foot(a, q, band), |q| foot(b, q, band));
         return Ok(Pose::Coincident {
-            sense: sense(
-                oriented(ka).normalize().dot(oriented(kb).normalize()),
-                arm,
-                band,
-            )?,
+            // Which way each runs is its axis alone: a semi-axis is a `Size`,
+            // positive at every member, so it turns nothing.
+            sense: sense(ka.axis_unit().get().dot(kb.axis_unit().get()), arm, band)?,
             witnesses: witnesses(a, b, &foot_a, &foot_b, band),
         });
     }
@@ -3491,7 +3491,7 @@ fn transverse<T: geom::StoresFoot>(
         .collect();
     let near = |theta: T| {
         let arc = band_arc(&h.h, h.level, theta, band);
-        if window.holds_only((theta - arc, theta + arc), &joints, band) {
+        if window.answers((theta - arc, theta + arc), &joints, band) {
             return Ok(None);
         }
         let q = ka.point_at(theta);
@@ -3574,6 +3574,25 @@ fn extremes_as<N: geom_core::decision::Names, T: Decide>(
         TwoEnds::Lies(_) => Ok(false),
         TwoEnds::Straddle(diag) => Err(MeetFault::Escalated(diag)),
     }
+}
+
+/// **Whether a quantity whose least and greatest are `(lo, hi)` is all on one
+/// side of zero**, under `row`: two decided ends answer it either way, ends on
+/// both sides with a definite no.
+///
+/// # Errors
+///
+/// An end in the band's gap.
+fn all_on_one_side<N: geom_core::decision::Names, T: Decide>(
+    row: N,
+    (lo, hi): (T, T),
+    band: Band,
+) -> Result<bool, N::Escalation> {
+    let (below, above) = (
+        decide(row, Margin::of(lo), band)?,
+        decide(row, Margin::of(hi), band)?,
+    );
+    Ok(below == Sign::Positive || above == Sign::Negative)
 }
 
 /// **Two extremes `(lo, hi)` of one quantity, read together**: each

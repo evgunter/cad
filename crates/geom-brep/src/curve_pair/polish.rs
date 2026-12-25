@@ -9,10 +9,12 @@
 //! [`bound`], never off whether the polish converged. **One reader takes
 //! the place as it is**: a pair whose point lies in the ring of a meeting
 //! already found is taken for that meeting, and neither its gap nor its
-//! window is read (`Found::read_with`). A polish that ran from another
-//! meeting into that ring would lose the other, and what stops it is how
-//! far a step may move the pair (`walk`'s `step_taken`), not a reading
-//! (`work/shell/a-polished-pair-in-a-found-meetings-ring-is-dropped-unread.md`).
+//! window is read (`Found::read_with`). Two things hold that. A polish that ran
+//! from another meeting into that ring would lose the other, so the walk reads
+//! first whether the pair can stand for another than its pieces' (`walk`'s
+//! `strayed`); the pose's basin is proved, or the pose refuses. And over a box
+//! the polish lands at one place and a member's at another, so the ring is
+//! asked about every place where a member's can lie ([`Along::strays`]).
 //!
 //! **It runs on the value channel** (`T: Decide<Value = T>`), so no pair
 //! leaves it with a tangent that is not true: its callers read it through
@@ -57,6 +59,7 @@ geom_core::decisions! {
 }
 
 /// The steps each polish takes.
+// work-bound: construction — the pair of parameters reached is the meeting
 const STEPS: usize = 4;
 
 /// A parameter run a polish is held to, `None` for none.
@@ -284,10 +287,37 @@ impl<T: Decide> Along<T> {
         if !geom_core::is_finite_length(curvature) {
             return Ok(None);
         }
-        let two = T::from_f64(2.0);
-        let left = self.g.powi(2) - curvature * span * self.g - two * gap * curvature;
+        let left = self.left(gap, curvature, span);
         let sign = prove(PolishRead::Placed, Margin::of(left))?;
-        Ok((sign == Sign::Positive).then(|| self.slack * two.sqrt() * self.g / left))
+        Ok((sign == Sign::Positive).then(|| self.bounded_by(left)))
+    }
+
+    /// [`Self::beside`] as a length, asked of the search and not of the pair, so
+    /// nothing of it is on the record: `+∞` where it bounds none, or where that
+    /// is not decided.
+    pub(super) fn strays(&self, gap: T, curvature: T, span: T) -> T {
+        let unbounded = T::from_f64(f64::INFINITY);
+        if !geom_core::is_finite_length(curvature) {
+            return unbounded;
+        }
+        let left = self.left(gap, curvature, span);
+        let why = "the ring of a found meeting is open";
+        let placed = geom_core::k_stats::prove_one_sided(PolishRead::Placed, Margin::of(left), why);
+        if placed.shows_positive() {
+            self.bounded_by(left)
+        } else {
+            unbounded
+        }
+    }
+
+    /// The divisor of [`Self::beside`], times `2μ`.
+    fn left(&self, gap: T, curvature: T, span: T) -> T {
+        self.g.powi(2) - curvature * span * self.g - T::from_f64(2.0) * gap * curvature
+    }
+
+    /// The bound of [`Self::beside`], its divisor `left` positive.
+    fn bounded_by(&self, left: T) -> T {
+        self.slack * T::from_f64(2.0).sqrt() * self.g / left
     }
 
     /// **The two-sided reading** at `p` with tangent `da` and `q` with
@@ -383,6 +413,7 @@ pub(super) fn bound<N: geom_core::Names, T: Decide>(
             .map_or_else(|| T::from_f64(f64::NEG_INFINITY), |h| h - bend),
         reach,
         bend,
+        strays: T::from_f64(f64::INFINITY),
         spans: super::pose::WindowSpans::MayPass,
     })
 }
@@ -419,6 +450,7 @@ pub(super) fn undecided<T: Decide>() -> WindowBound<T> {
         floor: T::from_f64(f64::NEG_INFINITY),
         reach: T::from_f64(f64::INFINITY),
         bend: T::from_f64(f64::INFINITY),
+        strays: T::from_f64(f64::INFINITY),
         spans: super::pose::WindowSpans::MayPass,
     }
 }

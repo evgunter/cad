@@ -11,9 +11,8 @@
 //! pose read again from polished places drawn at random: a pair is read at
 //! its place, by its gap and its window, so **with one meeting or none to
 //! find** a wild place leaves a refusal, or the meetings the pair has.
-//! With two it may lose one: a place in the ring of a meeting already found
-//! is taken for that meeting, unread
-//! (`work/shell/a-polished-pair-in-a-found-meetings-ring-is-dropped-unread.md`).
+//! With two it does the same, since a place in the ring of a meeting already
+//! found is not taken for that meeting where it may stand for another.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
@@ -179,9 +178,8 @@ fn a_crossing_at_a_small_angle_near_an_end_is_never_the_ends() {
 /// read by its own gap and places, and one off it by its window
 /// (`super::walk::read_polished`).
 ///
-/// Each pose has one meeting or none, and the claim is no wider: a place in
-/// a found meeting's ring is taken for that meeting with nothing read, which
-/// is right where there is no other to lose (the module docs).
+/// Each pose has one meeting or none. Two are
+/// [`a_wild_polished_place_loses_no_second_meeting`]'s.
 #[test]
 fn a_wild_polished_place_leaves_a_refusal_or_the_pairs_own_meetings() {
     let mut poses: Vec<(String, Curve3<f64>, Curve3<f64>)> = Vec::new();
@@ -233,4 +231,47 @@ fn a_wild_polished_place_leaves_a_refusal_or_the_pairs_own_meetings() {
         refused > 0 && answered > 0,
         "the draws reach both: {answered} answered, {refused} refused"
     );
+}
+
+/// **A second meeting is not lost to the first's ring**: a line that ends where
+/// a quartic starts, and that the quartic crosses again. With every held polish
+/// at a place drawn at random, one from the crossing's pieces can land at the
+/// shared end, which is found already. The pair says nothing of those pieces
+/// then, and they are cut finer: both meetings are read, or the pair refuses.
+/// Red where the polished pair stands for the end's meeting unread, which
+/// answers with that one alone.
+#[test]
+fn a_wild_polished_place_loses_no_second_meeting() {
+    let along = quadratic([[-1.0, 0.0, 0.0], [-0.5, 0.0, 0.0], [0.0, 0.0, 0.0]]);
+    let round = |delta: f64| {
+        let net = [
+            [0.0, 0.0],
+            [0.5, 0.5 * delta],
+            [0.5, 0.5],
+            [-0.5, 0.3],
+            [-0.5, -0.3],
+        ];
+        let knots = [[0.0; 5], [1.0; 5]].concat();
+        Curve3::Nurbs(std::sync::Arc::new(
+            NurbsCurve3::new(
+                KnotVector::clamped(knots, 4).unwrap(),
+                net.map(|[x, y]| Point3::new(x, y, 0.0)).to_vec(),
+                vec![1.0; 5],
+            )
+            .unwrap(),
+        ))
+    };
+    for delta in [0.0, 1e-12, 1e-6, 1e-2] {
+        let round = round(delta);
+        for (a, b) in [(&along, &round), (&round, &along)] {
+            let own = read(a, b).unwrap();
+            assert_eq!(own.points.len(), 2, "{delta:e}: {own:?}");
+            for k in 1..=test_utils::fuzz::scaled(60) as u64 {
+                let seed = k.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+                if let Ok(met) = polish::wild::during(seed, || read(a, b)) {
+                    assert_eq!(met.points.len(), 2, "{delta:e}, seed {k}: {met:?}");
+                }
+            }
+        }
+    }
 }

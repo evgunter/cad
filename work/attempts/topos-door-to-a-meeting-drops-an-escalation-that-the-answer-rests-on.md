@@ -40,3 +40,9 @@ nothing and are kept today, so its leaves could certify.
 
 Done when a boxed body with such a pair is read by the census as undecided, and
 the leaf counts of a document with a spline edge are stated before and after.
+
+**The answer itself is on no record there** (the review of PR 10980). `meet`
+records what it answered, and this door drops that with the rest, so only what
+the reader makes of the answer ties a box to its witness: the edges it splits,
+the contacts it lists. Whether the door should let the answer through, or each
+of its readers record what it took, is this row's to settle too.

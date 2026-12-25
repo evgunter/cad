@@ -193,6 +193,7 @@ fn the_boolean_dispatch_is_the_boolean_door() {
         naming,
         verdicts: _,
         holdings: _,
+        lost,
     } = via.record;
     assert_eq!(door.kind, kind, "the result classification is carried");
     assert_eq!(
@@ -200,6 +201,15 @@ fn the_boolean_dispatch_is_the_boolean_door() {
         format!("{naming:?}"),
         "the birth record is carried across, not rebuilt"
     );
+    assert!(!naming.discards.is_empty(), "the premise: it lost a face");
+    for row in &naming.discards {
+        let region = lost.of(row);
+        assert_eq!(
+            region.region().cell(),
+            topo::RegionCell::Face(row.face),
+            "the region of each discard is carried"
+        );
+    }
 }
 
 /// **The typed empty success crosses as itself** (F8: ∅ is a value,

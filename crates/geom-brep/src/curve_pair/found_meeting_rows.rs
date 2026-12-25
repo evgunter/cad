@@ -486,6 +486,7 @@ fn a_candidate_in_an_open_ring_is_held_or_off() {
                     floor: k(f64::NEG_INFINITY),
                     reach: k(f64::INFINITY),
                     bend: k(f64::INFINITY),
+                    strays: Boxed::from_f64(f64::INFINITY),
                     spans: WindowSpans::Held,
                 }),
                 root: crate::curve_pair::Root::Own,
@@ -542,6 +543,7 @@ fn an_open_ring_passed_leaves_no_escalation() {
                     floor: k(floor),
                     reach: k(f64::INFINITY),
                     bend: k(f64::INFINITY),
+                    strays: Boxed::from_f64(f64::INFINITY),
                     spans: WindowSpans::Held,
                 }),
                 root: crate::curve_pair::Root::Own,
@@ -1396,6 +1398,50 @@ fn a_box_that_takes_another_road_leaves_its_middles_record() {
             assert_eq!(met, own, "{label}");
             assert!(left.escalations.is_empty(), "{label}: {left:?}");
             assert_eq!(left.verdicts, member.verdicts, "{label}: two records");
+        }
+    }
+}
+
+/// **A box answers only where each of its members does**: a line that ends on
+/// an ellipse's lowest point, leaning by a hundredth in the ellipse's plane and
+/// a ten-thousandth out of it, its height boxed. Boxed to the zero, a member
+/// crosses the ellipse again tens of zeros from that end, and leaves the
+/// stretch between undecided; the box's own polish lands on the end, in the
+/// ring of the meeting found there. Boxed far narrower, every member's
+/// crossing is in that ring, and the box answers. Red where the ring is asked
+/// about the place that the box's polish lands on alone: the wide box answers
+/// with the end and leaves nothing open.
+#[test]
+fn a_ring_is_open_where_a_members_pair_may_leave_it() {
+    fn read<T: StoresFoot>(p: T, flip: bool) -> (Option<usize>, usize) {
+        let k = T::from_f64;
+        let round = ellipse(1.0, 0.5);
+        let lean = UnitVec3::squared(Vec3::new(k(1.0), k(0.01), k(1e-4)));
+        let own = Curve3::line(Point3::new(k(0.0), k(-0.5) + p, k(0.0)), lean);
+        let (round, own) = (
+            Span::new(&round, (k(-2.5), k(-0.5))),
+            Span::new(&own, (k(-1.0), k(0.0))),
+        );
+        let bracket = Bracket::open();
+        let met = if flip {
+            meet(&own, &round, band())
+        } else {
+            meet(&round, &own, band())
+        };
+        let met = met.ok().map(|m| m.points.len());
+        (met, bracket.finish().escalations.len())
+    }
+    for flip in [false, true] {
+        for (half, answers) in [(0.8 * Z, false), (0.005 * Z, true)] {
+            let members = [-1.0, -0.5, 0.0, 0.5, 1.0].map(|x| read(x * half, flip));
+            let all = members.iter().all(|&m| m == (Some(1), 0));
+            assert_eq!(all, answers, "{half:e}: {members:?}");
+            let (met, open) = over_a_box(0.0, half, |p| read(p, flip));
+            assert_eq!(
+                met.is_some() && open == 0,
+                answers,
+                "{half:e}: {met:?}, {open}"
+            );
         }
     }
 }

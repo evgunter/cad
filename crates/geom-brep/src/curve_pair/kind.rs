@@ -19,9 +19,9 @@
 //! (`Found::offer`): the curves pass each other twice there or not at all,
 //! and a reader that counts would count one.
 
-use geom_core::k_stats::proved;
+use geom_core::k_stats::prove_one_sided;
 use geom_core::period::Period;
-use geom_core::{Band, Decide, Margin, Real, Vec3};
+use geom_core::{Band, Decide, Margin, Real, Sign, Vec3};
 
 use super::pose::EdgePairPose;
 use super::{Hit, Root, Span};
@@ -167,18 +167,16 @@ impl<T: Decide> Parting<T> {
         (da, db): (Vec3<T>, Vec3<T>),
         ends: [(T, T); 2],
     ) -> Option<Self> {
-        // `±1` at a touch, so the sign is a proof's and claims no length.
-        let cosine = da.normalize().dot(db.normalize());
-        let positive = |cosine: T| {
-            let sign = Margin::sign_of(cosine);
-            proved(EdgePairPose::TouchAlike, sign, "the other way is asked")
-        };
-        let of_first = if positive(cosine) {
-            of_second.other()
-        } else if positive(-cosine) {
-            of_second
-        } else {
-            return None;
+        // `±1` at a touch, so the sign is a proof's and claims no length. Not
+        // shown, the box is too wide to say, and the reading stands: a member
+        // reads one way or the other.
+        let cosine = Margin::sign_of(da.normalize().dot(db.normalize()));
+        let why = "the touch's kind is left undecided, and this stands beside it";
+        let alike = prove_one_sided(EdgePairPose::TouchAlike, cosine, why).rests();
+        let of_first = match alike.ok()?.sign {
+            Sign::Positive => of_second.other(),
+            Sign::Negative => of_second,
+            Sign::Zero => return None,
         };
         Some(Self {
             normal,

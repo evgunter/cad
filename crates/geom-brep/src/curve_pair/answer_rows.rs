@@ -137,6 +137,9 @@ fn the_record_says_the_answer_and_nothing_else() {
     let x = line([0.0; 3], 0.0);
     let back = line([0.0; 3], PI);
     let top = line([0.0, 1.0, 0.0], 0.0);
+    let small = circle([0.0, 0.5, 0.0], 0.5);
+    let thin = ellipse([0.0; 3], 1.0, 3e-6);
+    let up = line([1.0 - 11.0 * Z, -1.0, 0.0], FRAC_PI_2);
     let half = Span::new(&unit, (0.0, PI));
     let long = Span::new(&x, (-2.0, 2.0));
     let one = |places: [Sign; 2]| {
@@ -185,6 +188,24 @@ fn the_record_says_the_answer_and_nothing_else() {
             ),
         ),
         (
+            "a touch from inside",
+            said(&half, &Span::new(&small, (0.0, PI))),
+            with(
+                one([Zero, Zero]),
+                &[
+                    (Crosses, Zero),
+                    (SideOfFirst, Positive),
+                    (SideOfSecond, Negative),
+                    (Another, Zero),
+                ],
+            ),
+        ),
+        (
+            "two crossings that the band cannot part",
+            said(&Span::new(&thin, (-1.0, 1.0)), &Span::new(&up, (0.0, 2.0))),
+            with(one([Zero, Zero]), &[(Crosses, Negative), (Another, Zero)]),
+        ),
+        (
             "an end on a span",
             said(&half, &Span::new(&x, (1.0, 2.0))),
             with(one([Negative, Negative]), &[(Another, Zero)]),
@@ -207,55 +228,73 @@ fn the_record_says_the_answer_and_nothing_else() {
     }
 }
 
-/// **The order the meetings were found in is not said**: one list, both ways
-/// round, leaves one record.
+/// **The meetings are handed on in the order of what is said of them**, however
+/// they were found, and the record says them in it: a reader that takes the
+/// first takes one that a box and its member both list first.
 #[test]
-fn the_order_of_the_list_is_not_on_the_record() {
-    let meeting = |on_a, kind| Meeting {
-        point: Point3::<f64>::origin(),
-        on_a,
-        on_b: Hit::On {
-            t: 0.5,
-            margin: MarginDiag::value(0.0),
-        },
-        kind,
-    };
+fn the_list_is_in_the_order_the_record_says_it() {
     let inside = Hit::On {
         t: 0.5,
         margin: MarginDiag::value(0.0),
+    };
+    let meeting = |on_a, kind| Meeting {
+        point: Point3::<f64>::origin(),
+        on_a,
+        on_b: inside,
+        kind,
     };
     let listed = [
         meeting(Hit::End(SpanEnd::Stop), MeetingKind::AtEnd),
         meeting(inside, MeetingKind::Crossing),
         meeting(inside, MeetingKind::Undecided),
     ];
-    let record = |points: Vec<Meeting<f64>>| {
+    let read = |points: Vec<Meeting<f64>>| {
         let bracket = Bracket::open();
-        Meetings {
+        let met = Meetings {
             shared: None,
             points,
             beside: Box::default(),
             undecided: None,
         }
-        .says();
+        .in_said_order();
+        met.says();
         let said = bracket.finish().verdicts;
-        said.iter()
-            .map(|v| (v.predicate, v.sign))
-            .collect::<Vec<_>>()
+        let said: Vec<_> = said.iter().map(|v| (v.predicate, v.sign)).collect();
+        (format!("{:?}", met.points), said)
     };
-    let forward = record(listed.to_vec());
-    assert_eq!(forward, record(listed.into_iter().rev().collect()));
-    assert_eq!(forward.len(), 1 + 4 + 3 + 4 + 1);
+    let forward = read(listed.to_vec());
+    assert_eq!(forward, read(listed.into_iter().rev().collect()));
+    assert_eq!(forward.1.len(), 1 + 4 + 3 + 4 + 1);
+}
+
+/// **A refusal on no margin says that it refused**, or a node that refused and
+/// one that was never asked would leave one record: two circles on one sphere,
+/// their planes a hundred-thousandth apart, whose crossings no basin proves.
+#[test]
+fn a_refusal_on_no_margin_is_on_the_record() {
+    let (a, b) = super::meet_rows::circles_on_one_sphere(1e-5);
+    let whole = (0.05, TAU - 0.05);
+    let got = said(&Span::new(&a, whole), &Span::new(&b, whole));
+    assert_eq!((&got.answer, got.open), (&None, 0));
+    let refused = geom_core::k_stats::DoorRead::Unanswered.erased();
+    assert_eq!(got.record, [(refused, Sign::Zero)]);
+}
+
+/// A box and its two ends, which answer otherwise: the box is left open.
+fn is_left_open(boxed: &Said, members: &[Said; 2]) {
+    let [one, two] = members;
+    assert!(one.answer.is_some() && two.answer.is_some());
+    assert!(one.answer != two.answer, "{members:?}");
+    assert!(boxed.open > 0, "{boxed:?} against {members:?}");
 }
 
 /// **Two spans apart on carriers that some member reads as one curve leave
 /// that open**: no meeting at any member, and whether they are said to be of
-/// one curve is part of the answer. Two circles, two ellipses, one slid or
-/// grown, and two lines end to end, one turned. Red where the undecided
-/// reading goes with the route: the box then says no and a member says yes,
-/// with nothing left open.
+/// one curve is part of the answer. Two circles, one slid. Red where the
+/// undecided reading goes with the route: the box then says no and a member
+/// says yes, with nothing left open.
 #[test]
-fn whether_two_spans_apart_are_one_curve_is_left_open_over_a_box() {
+fn whether_two_circles_apart_are_one_is_left_open_over_a_box() {
     fn slid<T: StoresFoot>(p: T) -> Said {
         let k = T::from_f64;
         let (a, b) = (
@@ -268,6 +307,13 @@ fn whether_two_spans_apart_are_one_curve_is_left_open_over_a_box() {
         );
         said(&a, &b)
     }
+    let boxed = over_a_box(0.0, 30.0 * Z, slid);
+    is_left_open(&boxed, &[slid(0.0), slid(30.0 * Z)]);
+}
+
+/// **The same of two ellipses, one grown.**
+#[test]
+fn whether_two_ellipses_apart_are_one_is_left_open_over_a_box() {
     fn grown<T: StoresFoot>(p: T) -> Said {
         let k = T::from_f64;
         let (a, b) = (
@@ -280,6 +326,14 @@ fn whether_two_spans_apart_are_one_curve_is_left_open_over_a_box() {
         );
         said(&a, &b)
     }
+    let boxed = over_a_box(1.0, 30.0 * Z, grown);
+    is_left_open(&boxed, &[grown(1.0), grown(1.0 + 30.0 * Z)]);
+}
+
+/// **The same of two lines end to end, one turned.** Red where the reading that
+/// two lines are one leaves nothing.
+#[test]
+fn whether_two_lines_end_to_end_are_one_is_left_open_over_a_box() {
     fn turned<T: StoresFoot>(p: T) -> Said {
         let k = T::from_f64;
         let (a, b) = (line([k(0.0); 3], p), line([k(0.0); 3], k(0.0)));
@@ -289,30 +343,8 @@ fn whether_two_spans_apart_are_one_curve_is_left_open_over_a_box() {
         );
         said(&a, &b)
     }
-    for (label, boxed, members) in [
-        (
-            "slid",
-            over_a_box(0.0, 30.0 * Z, slid),
-            [slid(0.0), slid(30.0 * Z)],
-        ),
-        (
-            "grown",
-            over_a_box(1.0, 30.0 * Z, grown),
-            [grown(1.0), grown(1.0 + 30.0 * Z)],
-        ),
-        (
-            "turned",
-            over_a_box(0.0, 30.0 * Z, turned),
-            [turned(0.0), turned(30.0 * Z)],
-        ),
-    ] {
-        let [one, two] = &members;
-        assert!(one.answer.is_some() && one.answer != two.answer, "{label}");
-        assert!(
-            boxed.answer.is_none() || boxed.open > 0,
-            "{label}: {boxed:?} against {members:?}"
-        );
-    }
+    let boxed = over_a_box(0.0, 30.0 * Z, turned);
+    is_left_open(&boxed, &[turned(0.0), turned(30.0 * Z)]);
 }
 
 /// **Two lines whose overlap a box leaves undecided are left open where a
@@ -337,10 +369,7 @@ fn an_overlap_that_may_hold_a_run_is_left_open() {
         let boxed = over_a_box(-0.72, half, |p| long(p, turn, stop));
         assert_eq!(member.open, 0, "{turn}: the member answers");
         assert!(boxed.answer != member.answer, "{turn}: another way");
-        assert!(
-            boxed.answer.is_none() || boxed.open > 0,
-            "{turn}: {boxed:?}"
-        );
+        assert!(boxed.open > 0, "{turn}: {boxed:?}");
     }
 }
 
@@ -361,7 +390,7 @@ fn a_part_that_may_be_none_is_left_open() {
     let boxed = over_a_box(Z, 0.9 * Z, cut);
     let members = [cut(0.1 * Z), cut(1.9 * Z)];
     assert!(members[0].answer.is_some(), "{members:?}");
-    assert!(boxed.answer.is_none() || boxed.open > 0, "{boxed:?}");
+    assert!(boxed.open > 0, "{boxed:?}");
 }
 
 /// **A second crossing whose ring is open to a found one is not passed in
@@ -412,7 +441,7 @@ fn an_open_ring_stands_where_a_found_crossing_turns_on_it() {
 }
 
 /// **A box that answers with nothing left open answers as each of its
-/// members**, over lines, circles and ellipses that pass near one point, and
+/// members, and each of them answers**, over lines, circles and ellipses that pass near one point, and
 /// over two copies of one, with any one quantity boxed. The box is set about
 /// a pose so that its edge falls beside a place where the answer turns, short
 /// of it or past it: past it, a box that says one thing says it falsely.
@@ -513,7 +542,7 @@ fn a_box_answers_as_its_members_beside_a_turn() {
             let x = c - h + 2.0 * h * f64::from(j) / 8.0;
             let answer = member(x);
             assert!(
-                answer.is_none() || answer == boxed.answer,
+                answer == boxed.answer,
                 "draw {draw}: kind {kind}, {which} at {x:e} in {c:e} ± {h:e} of {at:?}: \
                  {answer:?} against the box's {:?}; {}",
                 boxed.answer,
@@ -583,4 +612,44 @@ fn a_wild_polish_leaves_a_closed_forms_answer_or_a_refusal() {
         same > 0 && refused > 0,
         "{same} said again, {refused} refused"
     );
+}
+
+/// **A touch whose way round a box is too wide to say is left open**, and its
+/// kind undecided: a member reads the two alike or opposite. Red where the
+/// reading leaves nothing: the box says that nothing was decided, and each
+/// member a touch.
+#[test]
+fn a_touch_whose_way_round_is_not_shown_is_left_open() {
+    use super::kind::{Flank, Parting};
+    let k = Interval::from_f64;
+    let read = |along: Interval| {
+        let ways = (Vec3::unit_x(), Vec3::new(along, k(1.0), k(0.0)));
+        let bracket = Bracket::open();
+        let ends = [(k(0.0), k(0.0)); 2];
+        let parting = Parting::read(Vec3::unit_z(), Flank::Left, ways, ends);
+        let sides = parting.map(|p| (p.of_first, p.of_second));
+        (sides, bracket.finish().escalations.len())
+    };
+    let alike = Some((Flank::Right, Flank::Left));
+    let opposite = Some((Flank::Left, Flank::Left));
+    assert_eq!(read(k(3.0)), (alike, 0));
+    assert_eq!(read(k(-3.0)), (opposite, 0));
+    assert_eq!(read(Interval::from_bounds(-3.0, 3.0)), (None, 1));
+}
+
+/// **`meet` hands its list on in that order**: a line that ends on a circle
+/// inside its arc, and crosses it before. The end is read first, and the
+/// crossing is said first.
+#[test]
+fn a_crossing_is_listed_before_an_end_that_was_read_before_it() {
+    let unit = circle([0.0; 3], 1.0);
+    let own = line([0.0; 3], 0.0);
+    let (a, b) = (Span::new(&unit, (-1.0, 3.5)), Span::new(&own, (-2.0, 1.0)));
+    let ends = |met: Meetings<f64>| -> Vec<bool> {
+        let at_end = |m: &Meeting<f64>| matches!(m.on_b, Hit::End(_));
+        met.points.iter().map(at_end).collect()
+    };
+    let found = super::meet_by_route(&a, &b, band()).unwrap();
+    assert_eq!(ends(found), [true, false]);
+    assert_eq!(ends(meet(&a, &b, band()).unwrap()), [false, true]);
 }
