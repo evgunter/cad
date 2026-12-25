@@ -98,7 +98,7 @@ pub(crate) fn ell<T: Decide + crate::props::AtRestPolicy>(
 }
 
 /// `q` against the L: inside, and how far from the nearest face's plane.
-fn in_ell([w, v, e, d, h]: Stations<f64>, turn: Turn, q: [f64; 3]) -> (bool, f64) {
+pub(crate) fn in_ell([w, v, e, d, h]: Stations<f64>, turn: Turn, q: [f64; 3]) -> (bool, f64) {
     let p: [f64; 3] =
         core::array::from_fn(|k| turn[0][k] * q[0] + turn[1][k] * q[1] + turn[2][k] * q[2]);
     let inside = p[2] > 0.0

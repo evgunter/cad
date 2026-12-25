@@ -957,6 +957,11 @@ fn aimed_ray<T: geom_brep::ScalarLanes>(
             AIMED_ROWS.order(),
             band,
             RayHit::count,
+            |at, place| {
+                place
+                    .read(at, AIMED_ROWS, band)
+                    .map_err(|f| f.map(|e| Unread::Mark(SetAsideWhy::Crossing(e))))
+            },
             |a, b| {
                 a.pair_as(body, b, AIMED_ROWS.order(), band).map_err(|f| {
                     f.map(|(near, gap, far)| {
@@ -1210,7 +1215,9 @@ pub(crate) fn ray_at_report<T: geom_brep::ScalarLanes>(
 /// `face`, its faces' order turned left by `turn` and reversed where
 /// `reversed` (an order permutation), each as `(from, to, count,
 /// sideless)` — a mark is sideless — or the fault the walk raised, as
-/// text: the probes read a whole ray's count off it.
+/// text. **It reads every place along the ray**, where a count reads only
+/// those it reaches ([`crate::ray_walk::Crossings::read_every_place`]), so
+/// a mark or a fault here may be one that no answer of the ray meets.
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) fn ray_counts(
     body: &Body<f64>,
@@ -1238,7 +1245,7 @@ pub(crate) fn ray_counts(
     geos.rotate_left(turn % n);
     let ball = crate::solid_contain::selection_ball(body, sel.faces(), ray.line().origin, band)
         .map_err(|e| format!("{e:?}"))?;
-    let crossings = ray_crossings(
+    let mut crossings = ray_crossings(
         body,
         &crate::solid_contain::RayFaces::every(&geos),
         (ball, ray.line().dir, ray.start()),
@@ -1246,6 +1253,9 @@ pub(crate) fn ray_counts(
         AIMED_ROWS,
     )
     .map_err(|e| format!("{e:?}"))?;
+    crossings
+        .read_every_place(|at, place| place.read(at, AIMED_ROWS, band))
+        .map_err(|e| format!("{e:?}"))?;
     Ok(crossings
         .all()
         .into_iter()

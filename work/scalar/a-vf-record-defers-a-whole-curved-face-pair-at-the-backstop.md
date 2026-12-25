@@ -1,13 +1,52 @@
 ---
 id: a-vf-record-defers-a-whole-curved-face-pair-at-the-backstop
 kind: issue
-title: The backstop's v-on-f deferral (planar_face_bridged) defers a whole curved x planar face pair on one recorded vertex, so a non-convex curved face meeting the plane elsewhere is examined by no arm (unmeasured, argued)
+title: One recorded corner clears a whole curved wall against the whole plane it stands on, so a wall that dips back through the plane validates
 status: open
 opened: 2026-10-10
-priority: P3
-cost: M
+priority: P0
+cost: H
 ---
 
+## It is live: two bodies that overlap validate (2026-12-25)
+
+Measured on main at `da1eed6f35`, default ε, by the lane of PR 11106.
+`validate_pseudomanifold` says `Ok` of both once the joints that the census
+itself names are recorded:
+
+1. **A sunk ring.** Slab `[-3, 3] × [0, 1] × [-3, 3]`, its top at `y = 1`. On it
+   a full revolve about `y` of the outline (0, 1), (0.3, 1), an arc of bulge 0.8
+   to (0.9, 1.2), (0.9, 1.6), (0, 1.6). The foot is a disc of radius 0.3 on the
+   slab. The wall then dips to `y = 0.843` at radius 0.58, so a ring of material
+   0.157 deep lies inside the slab, and no vertex does.
+2. **A bent tube.** Slab `[-3, 4] × [-3, 3] × [0, 1]`, its top at `z = 1`. A loft
+   of a disc of radius 0.2 rises from (0, 0, 1), comes over and down, goes 0.051
+   under the plane at `x = 1.64`, and rises again. No vertex is under the plane.
+
+| Recorded | Sunk ring | Bent tube |
+|---|---|---|
+| nothing | 4 findings | 14 findings |
+| the joints (1, and 6) | **`Ok`** | **`Ok`** |
+| the pair of the seat | 4 | 14 |
+| the pair and the joints | 1, `NonPlanarTrim` on the pair | 1, the same |
+
+With nothing recorded the census names exactly those joints, so whoever records
+what it asks for gets `Ok`. PR 11106 confirms the pair of a round seat, and the
+last line should then read `Ok` as well.
+
+## What is wanted
+
+A record clears what it names. A wall that has a corner on a plane is read
+against the whole face, and is clear only where the two are shown to meet along
+the touches on record and nowhere else. Where they meet elsewhere the finding
+says so, and where that is not read the pair stands as any other
+(`MayOverlap`).
+
+**With that reading a joint is no longer what clears a round wall**, so a round
+seat with its face pair recorded needs no joint beside it. PR 11106 has the
+census ask for the joints until then.
+
+## As argued when it was filed
 
 Unmeasured, argued. Raised as NOTE-1 by the review of PR 4559
 (`contacthold/census-edge-pass`). The argument below is that NOTE-1
@@ -51,3 +90,5 @@ record evidences (the vertex's neighbourhood), or make the deferred pair
 take the curved arm's verdict.
 
 Moved from `work/contacthold/` to `work/censusread/` on 2026-11-25, when CONTACTHOLD closed (`docs/doc-ledger/contacthold-leaves-the-tracker.md`); id unchanged. The cleanup re-read the row against main at `6003877ad` and found it live.
+
+Moved from `work/censusread/` to `work/scalar/` on 2026-12-25, with its band raised from P3 to P0: SCALAR builds it on top of PR 11106, which changes the same lines.
