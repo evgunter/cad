@@ -102,6 +102,7 @@ use crate::node::RecipeNodeId;
 use crate::sentence::{Labelled, Labels, Staged};
 use crate::spoken::{Said, Say, Speaker};
 use geom_core::Tol;
+use geom_core::k_stats::Got;
 
 /// Why [`product`] refused. Fail-loud and typed: a product is all of
 /// its pieces or none of them — there are no partial products.
@@ -1119,13 +1120,13 @@ pub struct AssembleGather<T: topo::AtRestPolicy + Decide> {
 /// reader asks, so an evaluation that no reader asks pays nothing for
 /// it.
 ///
-/// **Every reader that asks logs what it decided, as if it had run it,
-/// and no other node does**, so a reader's log does not say who read
-/// first. A later reader is handed the kept verdict and logs its
-/// decisions; it runs the census again only where the kept log is not
-/// what running it there would leave
-/// ([`geom_core::k_stats::Replayable::replay`]: at the `Probe` scalar,
-/// whose samples no record holds, every reader runs it).
+/// **Every reader that asks holds what it decided, as if it had run it,
+/// and no other node does**: on its log, and in the symbolic record it
+/// leaves. So what a reader leaves does not say who read first. A later
+/// reader is handed the kept verdict with its decisions; it runs the
+/// census again only where the kept log is not what running it there
+/// would leave ([`geom_core::k_stats::serve_or_derive`]: at the `Probe`
+/// scalar, whose samples no record holds, every reader runs it).
 ///
 /// The verdict reads the document only inside the `⊔`'s cone: what
 /// each member read resolves to, an instance's reference through it,
@@ -1146,16 +1147,15 @@ pub struct Census<T: topo::AtRestPolicy + Decide> {
     /// hold different values (the door's, or a copy's through
     /// [`crate::eval::Carry::kept`]). Written once when the door's scope
     /// closes ([`Self::door_closed`]); a draft census of another type
-    /// would need a second carry type for a value inside its op. The
-    /// record the verdict's gather LEAVES (its roots) still follows the
-    /// scope of its first asker, *Not yet* the door's
-    /// (`work/borders/a-doors-census-logs-its-decisions-in-whichever-reader-runs-it-first`).
+    /// would need a second carry type for a value inside its op.
     record: std::sync::OnceLock<Arc<geom_core::sym::NodeRecord>>,
+    /// The scope its gather mints in: the door's own, whoever asks.
+    mints: geom_core::sym::MintScope,
     verdict: std::sync::OnceLock<Counted<T>>,
 }
 
-/// **A census's verdict, with what deciding it left on the log**, which
-/// its readers log ([`Census`]).
+/// **A census's verdict, with what deciding it left**, which its readers
+/// hold ([`Census`]).
 ///
 /// The replay is not checked against a derivation at each read
 /// ([`geom_core::k_stats::replay_or_derive`]'s check): that is a whole
@@ -1164,8 +1164,7 @@ pub struct Census<T: topo::AtRestPolicy + Decide> {
 /// one to the other, for this and for [`KeptGather`].
 struct Counted<T: topo::AtRestPolicy + Decide> {
     product: Product<T>,
-    /// What the gather decided, for the reader's log.
-    decided: geom_core::k_stats::Replayable,
+    left: geom_core::k_stats::Left,
 }
 
 /// **What a `⊔` door's finish decided over its graft**
@@ -1191,6 +1190,7 @@ impl<T: topo::AtRestPolicy + Decide> std::fmt::Debug for Census<T> {
             pieces: _,
             decided: _,
             record: _,
+            mints: _,
             verdict,
         } = self;
         f.debug_struct("Census")
@@ -1217,8 +1217,40 @@ impl<T: Decide + AtRestPolicy> Census<T> {
             pieces,
             decided,
             record: std::sync::OnceLock::new(),
+            mints: geom_core::sym::MintScope::owed(),
             verdict: std::sync::OnceLock::new(),
         }
+    }
+
+    /// **Test support: this census, its last piece carried past the
+    /// session box**, so that its gather refuses: a door asks the box of
+    /// what it assembles, and no document is known whose door stands and
+    /// whose census refuses.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn with_a_piece_past_the_box(&self) -> Self {
+        let past = T::from_f64(4.0 * geom_core::tolerance::SESSION_BOX_EXTENT);
+        let motion =
+            geom_core::RigidMotion::translation(geom_core::Vec3::new(past, T::zero(), T::zero()))
+                .unwrap_or_else(|e| unreachable!("a finite translation is a motion: {e:?}"));
+        let mut pieces = crate::eval::Pieces::clone(&self.pieces);
+        for body in pieces
+            .pieces
+            .iter_mut()
+            .rev()
+            .take(1)
+            .flat_map(|p| &mut p.bodies)
+        {
+            *body = body.as_ref().map(|body| {
+                body.moved(&motion)
+                    .unwrap_or_else(|e| unreachable!("two finite motions compose: {e:?}"))
+            });
+        }
+        let census = Self::new(self.node, Arc::new(pieces), None);
+        if let Some(record) = self.record.get() {
+            census.door_closed(record);
+        }
+        census
     }
 
     /// **The door has closed with `record`**: its node's record, which
@@ -1261,8 +1293,8 @@ impl<T: Decide + AtRestPolicy> Census<T> {
     }
 
     /// **The door's verdict**: run the first time it is asked for and
-    /// kept, with what running it decided, which this reader logs as every
-    /// other does ([`Census`]).
+    /// kept, with what running it decided, which this reader holds as
+    /// every other does ([`Census`]).
     ///
     /// A refusal is not kept: where it is asked for again it is read
     /// again, and refuses and logs again.
@@ -1279,27 +1311,34 @@ impl<T: Decide + AtRestPolicy> Census<T> {
         doc: &Doc<P>,
         tol: Tol,
     ) -> Result<&Product<T>, ProductError> {
-        let kept = self.verdict.get();
-        if let Some(kept) = kept.filter(|kept| kept.decided.replay()) {
-            return Ok(&kept.product);
-        }
-        let Some(record) = self.record.get() else {
-            unreachable!(
-                "{:?}'s census was asked for its verdict before its door closed",
-                self.node
+        let kept = self.verdict.get().map(|kept| (kept, &kept.left));
+        let derived = geom_core::k_stats::serve_or_derive(kept, self.mints, || {
+            let Some(record) = self.record.get() else {
+                unreachable!(
+                    "{:?}'s census was asked for its verdict before its door closed",
+                    self.node
+                )
+            };
+            census_of(
+                doc,
+                (self.node, record),
+                &self.pieces,
+                self.decided.as_ref(),
+                tol,
             )
-        };
-        let from = self.decided.as_ref();
-        let (product, decided) = geom_core::k_stats::run_replayable(|| {
-            census_of(doc, (self.node, record), &self.pieces, from, tol)
         });
-        let counted = Counted {
-            product: product?,
-            decided,
-        };
-        // Two first readers at once each run it, to one answer and one
-        // log, so whichever is kept is the other's.
-        Ok(&self.verdict.get_or_init(|| counted).product)
+        match derived {
+            Got::Held(kept) => Ok(&kept.product),
+            Got::Derived(product, left) => {
+                let counted = Counted {
+                    product: product?,
+                    left,
+                };
+                // Two first readers at once each run it, to one answer and
+                // one log, so whichever is kept is the other's.
+                Ok(&self.verdict.get_or_init(|| counted).product)
+            }
+        }
     }
 }
 
@@ -1686,7 +1725,7 @@ fn cited<P: crate::program::ProfilePayload>(
 /// door's [`Census`]), so two reads of one value replace each other when
 /// the slot moves from one to the other, and not at each landing.
 pub(crate) struct KeptGather<T: topo::AtRestPolicy + Decide>(
-    std::sync::Mutex<Option<GatheredFrom<T>>>,
+    std::sync::Mutex<Option<Arc<GatheredFrom<T>>>>,
 );
 
 /// A gather, with everything [`gather_sources`] read to make it.
@@ -1695,8 +1734,8 @@ struct GatheredFrom<T: topo::AtRestPolicy + Decide> {
     sources: Vec<Source<T>>,
     read: Arc<geom_core::sym::NodeRecord>,
     product: Product<T>,
-    /// What gathering it decided, for each later reader's log.
-    decided: geom_core::k_stats::Replayable,
+    /// What gathering it left, for each later reader.
+    left: geom_core::k_stats::Left,
 }
 
 impl<T: topo::AtRestPolicy + Decide> GatheredFrom<T> {
@@ -1730,7 +1769,7 @@ impl<T: topo::AtRestPolicy + Decide> std::fmt::Debug for KeptGather<T> {
 impl<T: Decide + AtRestPolicy> KeptGather<T> {
     /// **[`gather_sources`] of `sources`**, the one kept where it was
     /// made from the same and its decisions, relogged, are what making it
-    /// here would log ([`geom_core::k_stats::Replayable::replay`]).
+    /// here would log ([`geom_core::k_stats::serve_or_derive`]).
     fn gathered(
         &self,
         document: crate::DocumentId,
@@ -1750,25 +1789,27 @@ impl<T: Decide + AtRestPolicy> KeptGather<T> {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
         };
-        if let Some(held) = kept()
+        let held = kept()
             .as_ref()
-            .filter(|held| held.is_from(document, &sources, read) && held.decided.replay())
-        {
-            return Ok(held.product.fresh());
-        }
+            .filter(|held| held.is_from(document, &sources, read))
+            .map(Arc::clone);
         // Gathered outside the lock, as [`Census::verdict`] is decided:
         // two readers at once may both gather, to one answer.
-        let (product, decided) = geom_core::k_stats::run_replayable(|| {
-            gather_sources(document, tol, (sources.clone(), read), None)
-        });
-        let product = product?;
-        *kept() = Some(GatheredFrom {
+        let (product, left) = match geom_core::k_stats::serve_or_derive(
+            held.as_deref().map(|held| (&held.product, &held.left)),
+            geom_core::sym::MintScope::current(),
+            || gather_sources(document, tol, (sources.clone(), read), None),
+        ) {
+            Got::Held(product) => return Ok(product.fresh()),
+            Got::Derived(product, left) => (product?, left),
+        };
+        *kept() = Some(Arc::new(GatheredFrom {
             document,
             sources,
             read: Arc::clone(read),
             product: product.fresh(),
-            decided,
-        });
+            left,
+        }));
         Ok(product)
     }
 }
