@@ -45,6 +45,24 @@ Of 18 refusals read at 1.37e-12:
 - four are the half at rest, its chart image read just past ε
   (`ChartIncidence::EllipticCylinder`, `EnvelopeTerm(Radius)`).
 
+## In a Boolean (PR 10976)
+
+A block with a side along the wall meets the same readings.
+
+- At 1e-6, the obround along `(-3, 2, -0.65)` and a block whose side runs
+  along its wall, 0.21 off the axis: `PierceCurvature` in the band, all four
+  operations. It is the one pose of 154 at that ε that refuses beside a twin
+  that builds, and
+  `an_obround_leaned_shallow_combines_as_its_twin`
+  (`crates/sweep/tests/a_box_and_a_leaned_wall_combine_as_their_twins.rs`)
+  holds it.
+- At `Interval` and 1e-9, a side **along** the wall: the disc along
+  `(0.7, -0.4, 2)` refuses all four such blocks that could be built there, and
+  the obround one of the four, where the round twin builds each. What the containment and the at-rest gate
+  read is enclosed 1e-7 wide. At 1e-6 all of them build. The disc and the
+  obround refuse a box edge through a seam vertex there too, in all four
+  operations, whose twin could not be built to compare.
+
 ## Done when
 
 The poses of the table build where the round post's do, or each that does not
