@@ -450,3 +450,10 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **The least on a link at a dual** (red at ε 1e-6) is run: red on main and on PR 10504's first parent alike, green at 1e-9 on both. Not PR 10504's; its comment says so now.
 - **PR 10891**: the kernel job at af00810691 is main's three reds alone, and the lint job is red for a doc link of main's (`CancelToken`, `eval/underway.rs`), which the branch mends. Main is merged again (3810c90d2d, two conflicts of added text), and the run goes a third time.
 - **The strayed pair** (P1): no leaf found on main that certifies beside a member that refuses, over 18 driven boxes and 2,056 poses, since the edge-against-face readings hold the leaf open by themselves. No P0. Three callers that take a refusal's `found` as decided were read and not reached. The cure is a branch off main, 87dd63e785; the PR follows, a dual unit.
+
+2026-12-25, 09:00Z
+
+- **PR 10891 merged** (043cbbfaed): the first group of the ladders, fifteen sites. Its third run was green in every test, red on time alone.
+- **PR 11053** (the agreeing door, draft at e28843724d) finds that main's `climb_agreeing` answers past a rung that a member may decide against the rest: 15 false certificates of 188 wrong boxes at a ring's nesting, 93 of 1,107 at a complex's witnesses, at the ladder. Not shown through a drive. P1, first in line for its review, P0 if a document reaches it: the lane tries one body for each of the three readers where nothing ahead refuses. The cure asks that a kept rung be in band at every member. A rung kept on no margin is still answered past, which the lane closes or argues.
+- Its harness `Tally::certified_past_a_refusal` left out members that answer otherwise; mended there. PR 10891's rows assert that none does, and are unaffected.
+- **PR 10503** (c19c78465e, an unread piece names its fragment) accepted; its lane takes main now.
