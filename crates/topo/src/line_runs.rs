@@ -58,7 +58,6 @@ pub(crate) const UNCERTIFIED_BOUNDARY: &str = "a face's boundary holds an edge w
 
 /// Why one face left a point of a tangent line unread
 /// ([`line_through_both_faces`]).
-#[derive(Clone)]
 pub(crate) enum FaceUnread {
     /// A curved trim the chart door gives no verdict for.
     Trim,
@@ -341,25 +340,10 @@ fn cuts_apart<T: geom::StoresFoot>(
 pub(crate) struct RunEnd<T: geom_core::Real> {
     /// Where the run ends.
     pub(crate) point: Point3<T>,
-    /// What stands there of each face.
-    pub(crate) cells: [CellsAt<T>; 2],
-    /// Whether the run ends here whatever the band's reads are: `false` where
-    /// all that is decided here is a seam, or where a closed locus starts.
-    pub(crate) is_end: bool,
-    /// The face, by index, and the decision on the first of its cells whose
-    /// place against this point is in band.
-    pub(crate) in_band: Option<(usize, FaceUnread)>,
-}
-
-/// **The cells of one face at an end of a run** ([`RunEnd`]): of its
-/// boundary, or the face itself where no boundary of it is there. A seam of
-/// the face, both of whose sides are the face, stands beside it.
-pub(crate) struct CellsAt<T> {
-    /// Each list of cells that could be the one there: one, but where the
-    /// face has none decided here and the place of some is in band.
-    pub(crate) readings: Vec<Vec<EndCell<T>>>,
-    /// Every cell that is there or whose place is in band.
-    pub(crate) any: Vec<EndCell<T>>,
+    /// The cells of each face there: of its boundary, or the face itself
+    /// where no boundary of it is there. A seam of the face, both of whose
+    /// sides are the face, stands beside it.
+    pub(crate) cells: [Vec<EndCell<T>>; 2],
 }
 
 /// A cell at an end of a run ([`RunEnd`]).
@@ -380,9 +364,8 @@ pub(crate) struct EndCell<T> {
 /// one end there.
 ///
 /// A cell is at a bound where the length of the locus between the two is
-/// within the zero band ([`cuts_apart`]). One whose place is in band is
-/// handed on as perhaps there ([`CellsAt`]), for the caller to refuse where
-/// its answer turns on it.
+/// within the zero band ([`cuts_apart`]), and one whose place is in band is
+/// refused ([`end_at`]).
 ///
 /// `overlap` is what the two faces' extents share, so a boundary that ends
 /// the touch may meet the locus at its very end or in band of it, which the
@@ -396,7 +379,7 @@ pub(crate) struct EndCell<T> {
 ///
 /// As [`line_runs_through_faces`] with every run asked for. Also where a
 /// member of a face's boundary is unread over a run, which may end there.
-/// Both of `overlap` itself, where no stretch past it reads either.
+/// All of `overlap` itself, where no stretch past it reads either.
 pub(crate) fn touch_ends<T: geom_brep::ScalarLanes, E>(
     faces: [(&Body<T>, FaceKey); 2],
     (locus, overlap, closed): (&geom::Curve3<T>, (T, T), bool),
@@ -459,16 +442,24 @@ fn ends_over<T: geom_brep::ScalarLanes, E>(
         bounds.pop();
     }
     let turns = |t| closed && (one(t, over.0) || one(t, over.1));
-    Ok(bounds
-        .into_iter()
-        .filter_map(|t| {
-            let at = |at| cuts_apart(&swept, (t, at), band);
-            let [x, y] = &along[..] else {
-                unreachable!("each of the two faces was read")
-            };
-            end_at(locus.eval(t), faces.map(|(_, f)| f), [x, y], at, turns(t))
-        })
-        .collect())
+    let [x, y] = &along[..] else {
+        unreachable!("each of the two faces was read")
+    };
+    let mut ends = Vec::with_capacity(bounds.len());
+    for t in bounds {
+        let at = |at| cuts_apart(&swept, (t, at), band);
+        let point = locus.eval(t);
+        match end_at(point, faces.map(|(_, f)| f), [x, y], at, turns(t)) {
+            Ok(end) => ends.extend(end),
+            Err((i, diag)) => {
+                let why = geom_brep::curve_face::BoundaryRefusal::Escalated(diag);
+                let mut held = Vec::new();
+                unread(i, FaceUnread::Boundary(why), &mut held);
+                return Err(held);
+            }
+        }
+    }
+    Ok(ends)
 }
 
 /// `overlap`, a stretch of a line, widened either way past anything in band
@@ -483,70 +474,45 @@ fn past_extents<T: geom_core::Real>(overlap: (T, T), band: Band) -> (T, T) {
 /// with its place and whether it is a seam of its own face. `apart` reads how
 /// far a place is from the end, and `turns` is whether a closed locus starts
 /// there. `None` where nothing ends there.
+///
+/// # Errors
+///
+/// The face, by index, a cell of which has its place in band of the end: it
+/// may stand there. A run beside the end is read first, and a stretch that
+/// short is in band of what stands at either side of it, so the reading of
+/// the runs refuses such a place before this does.
 fn end_at<T: geom_core::Real>(
     point: Point3<T>,
     faces: [FaceKey; 2],
     along: [&Vec<(T, EndCell<T>, bool)>; 2],
     apart: impl Fn(T) -> Result<Sign, geom_core::Indeterminate>,
     turns: bool,
-) -> Option<RunEnd<T>> {
-    let mut in_band = None;
-    let mut seam_there = false;
-    let mut edge_there = false;
-    let mut perhaps_there = false;
-    let cells = [0, 1].map(|i| {
-        let (mut there, mut perhaps) = (Vec::new(), Vec::new());
-        let (mut seams, mut perhaps_seams) = (Vec::new(), Vec::new());
+) -> Result<Option<RunEnd<T>>, (usize, geom_core::Indeterminate)> {
+    let mut cells = [Vec::new(), Vec::new()];
+    let (mut seam_there, mut edge_there) = (false, false);
+    for (i, there) in cells.iter_mut().enumerate() {
+        let mut seams: Vec<EndCell<T>> = Vec::new();
         for &(at, cell, seam) in along[i] {
-            let list = match apart(at) {
-                Ok(Sign::Zero) if seam => &mut seams,
-                Ok(Sign::Zero) => &mut there,
-                Ok(Sign::Positive | Sign::Negative) => continue,
-                Err(diag) => {
-                    in_band.get_or_insert((
-                        i,
-                        FaceUnread::Boundary(geom_brep::curve_face::BoundaryRefusal::Escalated(
-                            diag,
-                        )),
-                    ));
-                    if seam {
-                        &mut perhaps_seams
-                    } else {
-                        &mut perhaps
-                    }
-                }
-            };
-            if list.iter().all(|c: &EndCell<T>| c.cell != cell.cell) {
+            if apart(at).map_err(|diag| (i, diag))? != Sign::Zero {
+                continue;
+            }
+            let list = if seam { &mut seams } else { &mut *there };
+            if list.iter().all(|c| c.cell != cell.cell) {
                 list.push(cell);
             }
         }
         seam_there |= !seams.is_empty();
         edge_there |= !there.is_empty();
-        perhaps_there |= !perhaps.is_empty();
-        let readings = if there.is_empty() {
-            let bare = EndCell {
+        if there.is_empty() {
+            there.push(EndCell {
                 cell: EntityId::Face(faces[i]),
                 on_edge: None,
-            };
-            let bare = core::iter::once(bare).chain(seams.iter().copied());
-            core::iter::once(bare.collect())
-                .chain(perhaps.iter().map(|&cell| vec![cell]))
-                .collect()
-        } else {
-            vec![there]
-        };
-        let mut any = readings.concat();
-        any.extend(perhaps);
-        any.extend(perhaps_seams);
-        CellsAt { readings, any }
-    });
-    let is_end = edge_there || !(turns || seam_there);
-    (is_end || perhaps_there).then_some(RunEnd {
-        point,
-        cells,
-        is_end,
-        in_band,
-    })
+            });
+            there.extend(seams);
+        }
+    }
+    let ends = edge_there || !(turns || seam_there);
+    Ok(ends.then_some(RunEnd { point, cells }))
 }
 
 /// Whether `cell` is an edge both of whose sides are `face`.
@@ -778,7 +744,6 @@ mod rows {
         let ends = ends.expect("read");
         let at: Vec<f64> = ends.iter().map(|end| end.point.x).collect();
         assert_eq!(at, [-1.0, -0.25, 0.25, 1.0]);
-        assert!(ends.iter().all(|end| end.is_end && end.in_band.is_none()));
     }
 
     /// **A boundary left undecided beside a stretch may end it**: the line
@@ -802,40 +767,46 @@ mod rows {
         ];
         let [ends, short] = ends_on([&pointed, &WIDE], (-1.0, 0.2));
         assert_eq!(short.map(|ends| ends.len()), Err(vec![true]));
-        let ends = ends.expect("read past the corner");
-        assert_eq!(ends.len(), 2);
-        assert!(ends.iter().all(|end| end.is_end && end.in_band.is_none()));
+        assert_eq!(ends.expect("read past the corner").len(), 2);
     }
 
-    /// **A cell in band of an end is one that may stand there.** The band
-    /// takes three cuts as one, each in the zero band of the next: the two
-    /// sides of a notch in one plate and its corner between them, just past
-    /// the line. The side of the other plate stands at the last of the three,
-    /// which is in band of the first.
+    /// **A cell whose place is in band of an end is refused there**, whichever
+    /// face it is of, and one past the band is not there.
     ///
     /// Mutant: an in-band cell read as elsewhere, red.
     #[test]
-    fn a_boundary_in_band_of_an_end_may_stand_there() {
-        let step = 0.9 * Tol::witness().eps();
-        let notched = [
-            (-4.0, -2.0),
-            (4.0, -2.0),
-            (4.0, 2.0),
-            (3.0 + 2.0 * step, 2.0),
-            (1.0 + step, -step),
-            (-1.0, 2.0),
-            (-4.0, 2.0),
-        ];
-        let by = 1.0 + 2.0 * step;
-        let square = [(-1.0, -1.0), (by, -1.0), (by, 1.0), (-1.0, 1.0)];
-        let [ends, _] = ends_on([&notched, &square], (-1.0, by));
-        let ends = ends.expect("read");
-        let [start, last] = &ends[..] else {
-            panic!("{} ends", ends.len())
+    fn a_cell_in_band_of_an_end_is_refused() {
+        let eps = Tol::witness().eps();
+        let band = Band::linear(Tol::witness()).unwrap();
+        let read = |off: [f64; 2]| {
+            let cells = off.map(|at| {
+                let cell = crate::EntityId::Edge(crate::EdgeKey::default());
+                vec![(
+                    at,
+                    super::EndCell {
+                        cell,
+                        on_edge: None,
+                    },
+                    false,
+                )]
+            });
+            let apart = |at: f64| {
+                super::decide(
+                    crate::boolean::BooleanSiteRead::TangentLineRun,
+                    super::Margin::of(at),
+                    band,
+                )
+                .map_err(geom_core::decision::Escalation::erased)
+            };
+            let faces = [crate::FaceKey::default(); 2];
+            let along = [&cells[0], &cells[1]];
+            super::end_at(Point3::origin(), faces, along, apart, false)
+                .map(|end| end.is_some())
+                .map_err(|(face, _)| face)
         };
-        assert!(start.is_end && start.in_band.is_none());
-        assert!(last.is_end && last.in_band.is_some());
-        assert_eq!(last.cells[0].readings.len(), 1);
-        assert_eq!(last.cells[1].readings.len(), 2);
+        assert_eq!(read([0.0, 0.9 * eps]), Ok(true));
+        assert_eq!(read([0.0, 20.0 * eps]), Ok(true));
+        assert_eq!(read([0.0, 5.0 * eps]), Err(1));
+        assert_eq!(read([-5.0 * eps, 0.0]), Err(0));
     }
 }

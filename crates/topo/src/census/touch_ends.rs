@@ -8,7 +8,7 @@ use geom_core::Band;
 use super::{CensusContact, Declared, Geo, PairFindings, line_unread, witness};
 use crate::body::Body;
 use crate::entity::{EntityId, FaceKey, VertexKey};
-use crate::line_runs::{EndCell, FaceUnread, RunEnd};
+use crate::line_runs::{EndCell, FaceUnread};
 use crate::validate::ValidationError;
 
 /// **Each end of the touch of faces `a` and `b` along `locus` over
@@ -16,10 +16,6 @@ use crate::validate::ValidationError;
 /// ([`crate::line_runs::touch_ends`]). An end is bounded where the records
 /// state a meeting of the two faces at it ([`Beside::state`]). One where they
 /// state none is an unrecorded [`CensusContact::FaceFaceTangentEnd`].
-///
-/// Where the band leaves open which cells stand at an end, it is bounded if
-/// the records state it whichever they are, and unrecorded if they state it
-/// for none; it refuses undecided only where the two differ.
 ///
 /// The two faces' own record is not asked: it is the touch whose ends these
 /// are. `closed` is a locus that ends where it starts.
@@ -49,7 +45,7 @@ pub(super) fn confirm_touch_ends<T: crate::props::AtRestPolicy>(
         band,
     };
     for end in ends {
-        match beside.bound(&end) {
+        match beside.state(&end.cells) {
             Ok(true) => {}
             Ok(false) => errors.push(ValidationError::UnrecordedContact {
                 contact: CensusContact::FaceFaceTangentEnd { a, b },
@@ -91,34 +87,11 @@ fn any_reads(reads: impl IntoIterator<Item = Result<bool, Unread>>) -> Result<bo
 }
 
 impl<T: crate::props::AtRestPolicy> Beside<'_, T> {
-    /// Whether the records bound `end`, over every reading the band leaves
-    /// of the cells there.
-    fn bound(&self, end: &RunEnd<T>) -> Result<bool, Unread> {
-        let [x, y] = &end.cells;
-        let mut every = true;
-        for x in &x.readings {
-            for y in &y.readings {
-                every = every && self.state(x, y)?;
-            }
-        }
-        match &end.in_band {
-            // The end stands, or nothing does there, and it is bounded.
-            _ if every => Ok(true),
-            None => Ok(false),
-            Some(why) => {
-                if end.is_end && !self.state(&x.any, &y.any)? {
-                    return Ok(false);
-                }
-                Err(why.clone())
-            }
-        }
-    }
-
     /// **Whether the records state a meeting of the two faces at an end**
     /// where `x` stands of the first and `y` of the second: a record of two
     /// of the cells there ([`Declared::states`]), or a recorded meeting that
     /// a cell there reaches ([`Self::reaches`]).
-    fn state(&self, x: &[EndCell<T>], y: &[EndCell<T>]) -> Result<bool, Unread> {
+    fn state(&self, [x, y]: &[Vec<EndCell<T>>; 2]) -> Result<bool, Unread> {
         let (body, geo) = (self.body, self.geo);
         let states =
             |x: &EndCell<T>, y: &EndCell<T>| self.declared.states(body, geo, x.cell, y.cell);
