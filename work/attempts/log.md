@@ -655,3 +655,7 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 
 - **The two red `review_band_rays` rows are PR 10525's**, by bisection. On six poses a box reads a ray clear with its middle's own record where a member sets the ray aside at a vertex in band: a wrong certificate at the level of one ray. No wrong side is known, and the whole question is still to be asked there. Likely cause: an edge whose end is undecided waits at the near bound of the ray's passage by the edge, where a met edge's span reaches further back, out to its faces' carriers. The cure comes as a PR of its own with one full review; PR 10525 stays in.
 - **Ladders group 3** (`census.rs`): its table of sites is read and approved, five plain ones first. Group 2 (PR 11125) has moved up onto PR 11053's head and runs its suites before its freeze.
+
+2026-12-25, 20:57Z
+
+- **PR 11053 merged** (d02f0ce8fd5): over a box an agreeing ladder answers past a rung only where every member leaves it undecided. Main's reds alone on its run; the one over the time bar had no row and has one now, in GREEN's.
