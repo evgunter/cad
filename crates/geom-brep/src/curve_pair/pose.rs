@@ -1844,7 +1844,7 @@ struct Polish<'k, T: geom_core::Real> {
     lever: Lever<T>,
 }
 
-impl<T: Decide> Polish<'_, T> {
+impl<T: geom::StoresFoot> Polish<'_, T> {
     /// The closest pair's candidate, or `None` where no point of the
     /// window is within the band of the second carrier (module docs,
     /// "Across planes" and "The gap's lower bound").
@@ -1882,13 +1882,12 @@ impl<T: Decide> Polish<'_, T> {
         {
             return Ok(None);
         }
-        let (s, t) = super::polish::pair_held(
-            |s| self.a.ders(s),
-            |t| self.b.ders(t),
+        let [s, t] = super::tangent::placed(super::tangent::closest_pair(
+            (self.span_a, self.span_b),
             (s0, t0),
             |_| true,
             (hold(self.span_a), hold(self.span_b)),
-        );
+        ));
         let ((p, da), (q, db)) = (self.a.ders(s), self.b.ders(t));
         // Every pair of the window within the escalation has its first
         // point within `region` of the start along the first carrier, and
@@ -3221,10 +3220,7 @@ fn conic_conic<T: geom::StoresFoot>(
     // The one reading of a conic's height against the other's plane:
     // clear of it all round is apart, whatever the swing reads.
     for h in sides {
-        if matches!(
-            extremes_as(EdgePairPose::PlaneApart, (h.lo, h.hi), band),
-            Ok(true)
-        ) {
+        if all_on_one_side(EdgePairPose::PlaneApart, (h.lo, h.hi), band) == Ok(true) {
             return Ok(Pose::Apart);
         }
     }
@@ -3432,7 +3428,7 @@ fn transverse<T: geom::StoresFoot>(
         .collect();
     let near = |theta: T| {
         let arc = band_arc(&h.h, h.level, theta, band);
-        if window.holds_only((theta - arc, theta + arc), &joints, band) {
+        if window.answers((theta - arc, theta + arc), &joints, band) {
             return Ok(None);
         }
         let q = ka.point_at(theta);
@@ -3515,6 +3511,25 @@ fn extremes_as<N: geom_core::decision::Names, T: Decide>(
         TwoEnds::Lies(_) => Ok(false),
         TwoEnds::Straddle(diag) => Err(MeetFault::Escalated(diag)),
     }
+}
+
+/// **Whether a quantity whose least and greatest are `(lo, hi)` is all on one
+/// side of zero**, under `row`: two decided ends answer it either way, ends on
+/// both sides with a definite no.
+///
+/// # Errors
+///
+/// An end in the band's gap.
+fn all_on_one_side<N: geom_core::decision::Names, T: Decide>(
+    row: N,
+    (lo, hi): (T, T),
+    band: Band,
+) -> Result<bool, N::Escalation> {
+    let (below, above) = (
+        decide(row, Margin::of(lo), band)?,
+        decide(row, Margin::of(hi), band)?,
+    );
+    Ok(below == Sign::Positive || above == Sign::Negative)
 }
 
 /// **Two extremes `(lo, hi)` of one quantity, read together**: each

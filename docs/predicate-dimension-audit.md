@@ -1796,6 +1796,10 @@ Flagged, NOT fixed here (dispositions):
   (`curve_pair::order_rows::conics_tangent_at_a_shared_end_meet_once_in_either_order`).
   Logged, every undecided pick at `Interval` would hand the driver an
   escalation for a choice that decides nothing.
+  *Not yet*: the two readings do not leave one record. Where the two
+  conics cross alike, `f64` picks by rounding and a box reads the first, so
+  a box may part from its members with nothing open
+  (`work/boxfinish/which-conic-is-read-across-the-other-parts-a-box-from-its-members.md`).
 
   **Kind: search.** Either reading finds the pair's meetings, each
   decided on both spans, and `across_other` puts the second reading's
@@ -3209,6 +3213,28 @@ Flagged, NOT fixed here (dispositions):
 
   **Carried as `k_stats::steer(.., "F74")`**. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
+
+- **F78** (added by PERF's near-faces unit) the boundary pass of
+  `topo/src/solid_contain.rs` `side_from_near`, over a selection that
+  holds its body's face boxes: whether the point is on a face near it.
+  Every row keeps its own dimension.
+  - What keeps it off the log is that **which faces it reads turns on how
+    wide the point is**. A box of points reaches the padded box of a face
+    that its nominal does not, decides that face off, and answers as the
+    nominal does. Logged, its verdicts and the query's marks would part
+    the two lanes' vectors where nothing turned.
+  - The answer is logged, once, under the question's name
+    (`SolidPointRead::Read`): `Zero` on the boundary here, and a side
+    where a ray reads it. So a point that leaves a face is a turn.
+  - A pass that refuses forwards its escalations. One that passes decided
+    every face it read off the point: an elevation in band whose foot is
+    decided outside the face is such a decision.
+
+  **Carried as `k_stats::unlogged_but_escalations("F78", ..)`**. Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows, in
+  `topo` `solid_contain::near_rows`:
+  `a_box_that_reaches_a_faces_box_records_as_its_point` and
+  `a_boundary_answer_is_recorded_and_a_refused_pass_keeps_its_escalations`.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
