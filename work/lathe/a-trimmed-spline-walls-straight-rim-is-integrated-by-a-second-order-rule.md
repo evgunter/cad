@@ -5,6 +5,7 @@ title: A trimmed spline wall's straight rims are integrated by a midpoint rule i
 status: closed
 closed: 2026-12-25
 branch: lathe/untrimmed-spans
+pr: 11052
 opened: 2026-12-25
 priority: P1
 cost: M
