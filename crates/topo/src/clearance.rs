@@ -8019,11 +8019,13 @@ fn hulls_of(
                     if let Some(v) = b.joint
                         && let Some(p) = past((mover, end), (axis, line), v)
                     {
-                        let rest = p.rest.ends()?;
+                        let (rest, other) = (p.rest.ends()?, p.other.ends()?);
                         pieces.push(injective::Overrun {
                             row: mover,
+                            end,
                             axis,
                             rest: (rest.lo(), rest.hi()),
+                            other: (other.lo(), other.hi()),
                             far: p.far,
                             vertex: v,
                         });
@@ -8075,8 +8077,11 @@ fn hulls_of(
 
 /// **What a row past a line leaves of itself** ([`past_line`]).
 struct Past {
-    /// The row's box on the axis, the piece past the line left out.
+    /// The row on the axis over the half of its span that the end is in, the
+    /// piece past the line left out.
     rest: Interval,
+    /// The row on the axis over its other half, whole.
+    other: Interval,
     /// How far the farthest point of the edge's curve over the piece left
     /// out lies from the vertex's stored point, in metres.
     far: Interval,
@@ -8090,11 +8095,16 @@ const HALVINGS: i32 = 52;
 /// **A row that ends past the line `line` on `axis`, read up to it**: `row`
 /// over `span`, its end the high one where `high`, on the edge's `carrier`,
 /// `v` the vertex it ends at. The piece left out is the shortest, of the
-/// span's halvings, whose removal leaves the rest of the row, by its box,
-/// wholly on the line's other side from the end.
+/// span's halvings, whose removal leaves the rest of the end's half of the
+/// row, as [`box_of`] reads it, wholly on the line's other side from the end.
+/// The half alone, since a row may leave a line and come back to it, past it
+/// at both its ends: each is then asked by itself. The row's own box
+/// is not enough: a projected row's is loose by its curve's bend wherever it
+/// is cut, and clears the line only with far more left out than ends past it.
 ///
-/// `None` where the end is not off the line, or no half of the row is clear
-/// of it: a row that lies past the line anywhere but at its end. The end is
+/// `None` where the end is not off the line, or no part of its half that
+/// reaches the row's middle is clear of it: a row that lies past the line there
+/// anywhere but at its end. The end is
 /// off the line wherever the two enclosures are apart, by one rounding as by
 /// more, and on an axis with no period (a plane's, a cylinder's height) as on
 /// one with. An `f64` body's stored ends are points, so there a joint that
@@ -8112,11 +8122,8 @@ fn past_line(
     v: Point3<Interval>,
 ) -> Option<Past> {
     let over = |a: f64, b: f64| {
-        let w = row.chart_box(Interval::from_bounds(a, a), Interval::from_bounds(b, b));
-        match axis {
-            Axis::U => injective::bounds(w.u_min, w.u_max),
-            Axis::V => injective::bounds(w.v_min, w.v_max),
-        }
+        let span = (Interval::from_bounds(a, a), Interval::from_bounds(b, b));
+        box_of(row, span).map(|read| read[axis.index()])
     };
     let end = if high { t1 } else { t0 };
     let (stored, l) = (over(end, end)?.ends()?, line.ends()?);
@@ -8127,12 +8134,14 @@ fn past_line(
     } else {
         return None;
     };
-    // The row less its last `d` of parameter, where that is clear.
+    let mid = t0 + (t1 - t0) * 0.5;
+    let other = if high { over(t0, mid) } else { over(mid, t1) }?;
+    // The end's half less its last `d` of parameter, where that is clear.
     let rest = |d: f64| {
         let rest = if high {
-            over(t0, t1 - d)
+            over(mid, t1 - d)
         } else {
-            over(t0 + d, t1)
+            over(t0 + d, mid)
         }?;
         let r = rest.ends()?;
         (if above {
@@ -8142,9 +8151,10 @@ fn past_line(
         })
         .then_some(rest)
     };
-    // From the shortest up: a row's box is loose by where it is cut, so one
-    // clear of the line at a length need not be at every longer one.
-    let (d, kept) = (1..=HALVINGS)
+    // From the shortest up: where the row turns it is read by its box, which
+    // is loose by where it is cut, so one clear of the line at a length need
+    // not be at every longer one.
+    let (d, kept) = (2..=HALVINGS)
         .rev()
         .map(|n| (t1 - t0) * 0.5_f64.powi(n))
         .find_map(|d| Some((d, rest(d)?)))?;
@@ -8157,7 +8167,11 @@ fn past_line(
     .ok()?;
     let far = piece.farthest_from(&geom::cover::Site::Point(v));
     far.ends()?;
-    Some(Past { rest: kept, far })
+    Some(Past {
+        rest: kept,
+        other,
+        far,
+    })
 }
 
 /// The overlap of two enclosures; `None` where they do not overlap, or
@@ -12480,6 +12494,7 @@ mod extent_rows {
             |_, _, _| {
                 Some(super::Past {
                     rest: Interval::from_bounds(0.3, short),
+                    other: Interval::from_bounds(0.3, short),
                     far: Interval::from_f64(2e-12),
                 })
             },
@@ -12712,7 +12727,7 @@ mod extent_rows {
     /// and every point of it on the line's near side is kept**
     /// ([`super::past_line`]): a section's row that comes to the seam from
     /// either side and ends [`OVER`] past it, at either end of its span. The
-    /// rest of the row and the line between them hold the row at 4,001
+    /// rest of the row, its other half and the line between them hold the row at 4,001
     /// parameters, its last thousandth among them, wherever it is not past
     /// the line, and the piece left out is within `1e-10` m of its vertex.
     /// Red if the piece left out is longer than what lies past the line and
@@ -12730,7 +12745,10 @@ mod extent_rows {
                 }
                 let posed = overrun(3, &[], &points, 1.0);
                 let past = read_past(&posed, high, on_seam(1.0, 0.5)).expect("read");
-                let kept = (past.rest.lo().min(0.0), past.rest.hi().max(0.0));
+                let halves = [past.rest, past.other];
+                let kept = halves.iter().fold((0.0_f64, 0.0_f64), |k, h| {
+                    (k.0.min(h.lo()), k.1.max(h.hi()))
+                });
                 assert!(
                     if side > 0.0 {
                         past.rest.lo() > 0.0
@@ -12768,6 +12786,90 @@ mod extent_rows {
                 assert!(far > 1.3 * OVER, "the whole piece: {:?}", past.far);
             }
         }
+    }
+
+    /// **A row whose box runs past the line though the row does not is read
+    /// up to the line** ([`super::past_line`]): a cubic that falls to the seam
+    /// all the way and ends [`OVER`] past it, bent so that the box of its last
+    /// half is past the line with a thousandth of the row left out. What is left
+    /// out is at the vertex all the same. *Breaks if* the rest of the row is read
+    /// by its box alone ([`super::box_of`]).
+    #[test]
+    fn a_row_whose_box_is_loose_past_the_line_is_read_up_to_it() {
+        let points = [[1.04, 0.0], [-0.12, 0.2], [0.04, 0.4], [-OVER, 0.5]];
+        let posed = overrun(3, &[], &points, 1.0);
+        let (t0, t1) = (Interval::from_f64(0.5), Interval::from_f64(0.999));
+        let boxed = posed.0.chart_box(t0, t1).u_min.lo();
+        assert!(boxed < -5e-3, "the box is loose: {boxed}");
+        let past = read_past(&posed, true, on_seam(1.0, 0.5)).expect("read");
+        assert!(past.rest.lo() > 0.0, "the near side: {:?}", past.rest);
+        assert!(past.far.hi() < 1e-10, "at the vertex: {:?}", past.far);
+    }
+
+    /// **A row that leaves the line and comes back to it, past it at both its
+    /// ends, is read up to it at both** ([`super::past_line`],
+    /// `injective::Boundary::chart_extent`), as a section across the seam and
+    /// back is; and where one of the two is not at its vertex, the row keeps
+    /// that end's reach and no more. *Breaks if* an end is asked of the whole
+    /// row, which holds the other end's overrun, or if the extent is ended by
+    /// one end's bounds alone.
+    #[test]
+    fn a_row_past_the_line_at_both_its_ends_is_read_up_to_it_at_both() {
+        let band = geom_core::Band::linear(geom_core::Tol::witness()).expect("a band");
+        let over = 1e-3 * band.zero();
+        let points = [[-over, 0.0], [0.2, 0.1], [0.2, 0.4], [-2.0 * over, 0.5]];
+        let posed = overrun(3, &[], &points, 1.0);
+        let read = |far_low: f64| {
+            let piece = |end: usize, v: f64| {
+                let vertex = on_seam(1.0, v);
+                let past = read_past(&posed, end == 1, vertex).expect("read");
+                assert!(past.rest.lo() > 0.0, "end {end}: {:?}", past.rest);
+                crate::injective::Overrun {
+                    row: 0,
+                    end,
+                    axis: Axis::U,
+                    rest: (past.rest.lo(), past.rest.hi()),
+                    other: (past.other.lo(), past.other.hi()),
+                    far: past.far,
+                    vertex,
+                }
+            };
+            let v = (0.0, 0.5);
+            let row = [(-2.0 * over, 0.2), v];
+            crate::injective::Boundary {
+                extent: Some(row),
+                unmet: Some(crate::injective::Hulls {
+                    own: row,
+                    trimmed: Some(crate::injective::Trimmed {
+                        rows: vec![row, [(0.0, 0.0), v]],
+                        pieces: vec![piece(0, far_low), piece(1, 0.5)],
+                    }),
+                }),
+                ..crate::injective::Boundary::default()
+            }
+            .chart_extent(
+                &geom::Surface::Cylinder {
+                    frame: geom::Frame::new(
+                        Point3::origin(),
+                        geom_core::Vec3::unit_z(),
+                        geom_core::Vec3::unit_x(),
+                    ),
+                    radius: geom::Radius::fixture(
+                        Interval::from_f64(1.0),
+                        geom_core::Tol::witness(),
+                    ),
+                },
+                band,
+            )
+            .expect("an extent")[0]
+        };
+        let both = read(0.0);
+        assert_eq!(both.0, 0.0, "ended at the line: {both:?}");
+        // The row reaches 0.15 at its middle.
+        assert!((0.149..=0.2).contains(&both.1), "the bulge stays: {both:?}");
+        // The low end's vertex a millimetre along the line: its overrun stays.
+        let one = read(1e-3);
+        assert!((one.0 + over).abs() < 1e-3 * over, "its own end: {one:?}");
     }
 
     /// **A row that lies past the line anywhere but at its end keeps its own
@@ -12865,8 +12967,10 @@ mod extent_rows {
             let row = |lo: f64| [(lo, 0.3), (0.0, 0.5)];
             let piece = |row: usize| crate::injective::Overrun {
                 row,
+                end: 0,
                 axis: Axis::U,
                 rest: (1e-5 * eps, 0.3),
+                other: (0.1, 0.3),
                 far: far[row],
                 vertex: v,
             };
@@ -12951,6 +13055,7 @@ mod extent_rows {
                 assert_eq!((on, line.lo()), (axis, 0.0), "the line, at end {end}");
                 Some(super::Past {
                     rest: Interval::from_bounds(1e-11, 0.3),
+                    other: Interval::from_bounds(1e-11, 0.3),
                     far: Interval::from_f64(1e-15),
                 })
             })

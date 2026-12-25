@@ -2,8 +2,9 @@
 id: main-red-the-spline-past-the-seam-row-holds-a-flat-slack-at-1e-6
 kind: issue
 title: Main red at 1e-6: the row on a spline ending past the seam holds a flat 1e-11 slack, and reads 7.7e-10
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-25
 priority: P1
 cost: E
 ---
@@ -27,3 +28,10 @@ Reproduce: `CAD_TOLERANCE_EPS=1e-6 cargo nextest run -p sweep --test all
 
 The slack is stated from what the fit is held to at the run's ε, or the
 row says why the overshoot is bounded apart from it.
+
+## Closed (2026-12-25)
+
+The row holds each bound to the run's ε in metres, by the donut's own radii,
+which is what a spline's end is held to about its vertex. It is asked at 1e-6 of
+the body that the row builds today
+(`main-red-two-donut-in-ball-rows-want-the-seams-that-the-merge-drops`).

@@ -1565,11 +1565,16 @@ pub(crate) struct Trimmed {
 /// One end of a row that lies past its neighbour's line.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Overrun {
-    /// The row, by its place in [`Trimmed::rows`], and the axis.
+    /// The row, by its place in [`Trimmed::rows`], which of its ends in chain
+    /// order, and the axis.
     pub(crate) row: usize,
+    pub(crate) end: usize,
     pub(crate) axis: Axis,
-    /// The row's bounds on the axis, the piece left out.
+    /// The row's bounds on the axis over the half of it that the end is in,
+    /// the piece left out.
     pub(crate) rest: (f64, f64),
+    /// Its bounds there over its other half, whole.
+    pub(crate) other: (f64, f64),
     /// How far the farthest point of the edge's curve over the piece lies
     /// from the stored point of the vertex it ends at, in metres.
     pub(crate) far: Interval,
@@ -1579,16 +1584,23 @@ pub(crate) struct Overrun {
 impl Trimmed {
     /// The rows' hull without each piece that is `at_its_vertex`: each piece
     /// is asked by itself, and one that is not stays in. `None` where none
-    /// is.
+    /// is. A row past the line at both its ends has two, each on its own half
+    /// of the row, so that neither end's reach is in the other's bounds.
     fn extent(&self, at_its_vertex: impl Fn(&Overrun) -> bool) -> Option<[(f64, f64); 2]> {
         let mut rows = self.rows.clone();
-        let mut any = false;
-        for p in self.pieces.iter().filter(|p| at_its_vertex(p)) {
+        let cut: Vec<&Overrun> = self.pieces.iter().filter(|p| at_its_vertex(p)).collect();
+        for p in &cut {
+            // The row's other half: cut at its own end where that is one of
+            // the pieces, whole where not.
+            let other = cut
+                .iter()
+                .find(|q| (q.row, q.axis) == (p.row, p.axis) && q.end != p.end)
+                .map_or(p.other, |q| q.rest);
             let read = &mut rows[p.row][p.axis.index()];
-            *read = (read.0.max(p.rest.0), read.1.min(p.rest.1));
-            any = true;
+            let halves = (p.rest.0.min(other.0), p.rest.1.max(other.1));
+            *read = (read.0.max(halves.0), read.1.min(halves.1));
         }
-        any.then(|| {
+        (!cut.is_empty()).then(|| {
             [0, 1].map(|k| {
                 rows.iter()
                     .map(|r| r[k])
@@ -30805,8 +30817,10 @@ mod presentation_rows {
                         rows: vec![extent(-3e-12), extent(0.0)],
                         pieces: vec![Overrun {
                             row: 0,
+                            end: 0,
                             axis: Axis::U,
                             rest: (1e-11, 0.3),
+                            other: (1e-11, 0.3),
                             far: iv0(reach),
                             vertex: Point3::new(iv0(2.0), iv0(0.0), iv0(0.5)),
                         }],
@@ -30933,8 +30947,10 @@ mod presentation_rows {
                     rows: vec![[(0.3, on), v], [(short, short), v]],
                     pieces: vec![Overrun {
                         row: 0,
+                        end: 1,
                         axis: Axis::U,
                         rest: (0.3, short),
+                        other: (0.3, short),
                         far: iv0(2e-12),
                         vertex: Point3::new(iv0(0.3_f64.cos()), iv0(0.3_f64.sin()), iv0(1.0)),
                     }],

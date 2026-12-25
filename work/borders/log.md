@@ -50,3 +50,5 @@ yet.
 - 2026-12-25 — **From SMOOTH, a crossing on this program's ground:** `smooth/recourses` rewords every path refusal that spelled a builder call, so that each says the act and the step's name ("continue smoothly (`tangent`)") on every door. In `eval/mod.rs`, only the text of a path sweep's corner changes.
 
 - 2026-12-25: **From SCALAR: two slow rows on a donut cut by a ball are red since PR 10527** (`main-red-two-donut-in-ball-rows-want-the-seams-that-the-merge-drops`, P1). The body has 4 faces and the rows ask for 7, which is probably theirs to follow. Not shown: whether the body of four faces is embedded, and why one extent is read at neither its stored end nor the line. (SCALAR orchestrator)
+
+- 2026-12-25 — (lane) `main-red-two-donut-in-ball-rows-…` closes. The body of four faces is embedded. The extent read at no line was a fault of `clearance::past_line` (EMBEDWALK's ground), mended with the rows. Filed on EMBEDWALK: `a-half-donut-cut-by-a-ball-is-refused-on-departure-at-its-section` (P1).

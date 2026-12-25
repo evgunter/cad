@@ -49,19 +49,20 @@ fn ball() -> Body<f64> {
 }
 
 fn donut() -> Body<f64> {
+    donut_over(Revolution::Full)
+}
+
+/// The donut's section turned through `turn`: a half turn is half of it, its
+/// caps on the line `u = 0` and half a turn on.
+fn donut_over(turn: Revolution<f64>) -> Body<f64> {
     let lp = bulge_loop(vec![
         (Point2::new(0.6, -0.2), 1.0),
         (Point2::new(0.6, 0.2), 1.0),
     ]);
-    revolve(
-        &validated(vec![lp]),
-        axis_y(),
-        Revolution::Full,
-        Tol::witness(),
-    )
-    .unwrap()
-    .body
-    .into_body()
+    revolve(&validated(vec![lp]), axis_y(), turn, Tol::witness())
+        .unwrap()
+        .body
+        .into_body()
 }
 
 /// `b` turned by `angle` about `axis` through the origin, then moved by `t`.
@@ -477,12 +478,12 @@ fn two_half_walls_sharing_one_half_of_their_section_are_embedded() {
     a_loop_cut_in_two_is_embedded(&wide, &thin, kinds, 1, 1);
 }
 
-/// The donut ∩ the moved ball, and its torus faces.
-fn donut_in_the_moved_ball() -> (Body<f64>, Vec<topo::FaceKey>) {
+/// `ring`, as it stands, ∩ the moved ball, and the result's torus faces.
+fn in_the_moved_ball(ring: &Body<f64>) -> (Body<f64>, Vec<topo::FaceKey>) {
     let tol = Tol::witness();
-    let o = placed(&donut(), Vec3::unit_x(), 0.0, Vec3::new(0.0, 0.0, 0.0));
+    let o = placed(ring, Vec3::unit_x(), 0.0, Vec3::new(0.0, 0.0, 0.0));
     let Ok(topo::BooleanResult::Body(met)) = topo::intersect(&o, &moved_ball(), tol) else {
-        panic!("donut ∩ ball builds");
+        panic!("ring ∩ ball builds");
     };
     let body = met.body.into_body();
     let tori = body
@@ -510,86 +511,110 @@ fn asked(body: &Body<f64>, faces: Vec<topo::FaceKey>) -> (topo::clearance::Embed
     (read.verdict, read.receipt.splits)
 }
 
+/// How many bounds of the chart extents of `faces` are read inward of the
+/// stored one, on `u` and on `v`, every such bound at one of `lines` and
+/// within the run's ε of the stored in metres, which is what a spline's end is
+/// held to about its vertex: a radian of `u` is at most the donut's outer
+/// radius, 0.8, and one of `v` its tube's, 0.2.
+fn read_at_a_line(body: &Body<f64>, faces: &[topo::FaceKey], lines: &[f64]) -> [usize; 2] {
+    let band = geom_core::Band::linear(Tol::witness()).expect("a band");
+    let mut past = [0, 0];
+    for &face in faces {
+        let [stored, read] =
+            topo::test_support::chart_extents(body, face, band).expect("an extent");
+        for k in 0..2 {
+            let ends = [
+                (read[k].0, read[k].0 - stored[k].0),
+                (read[k].1, stored[k].1 - read[k].1),
+            ];
+            for (line, inward) in ends {
+                assert!(inward >= 0.0, "{face:?}: {stored:?} read {read:?}");
+                if inward > 0.0 {
+                    assert!(lines.contains(&line), "{face:?}: {stored:?} read {read:?}");
+                    let metres = inward * [0.8, 0.2][k];
+                    assert!(
+                        metres < Tol::witness().eps(),
+                        "{face:?}: {stored:?} read {read:?}"
+                    );
+                    past[k] += 1;
+                }
+            }
+        }
+    }
+    past
+}
+
 /// **A section's row that ends past the line its vertex is on is read up to
 /// it, on the faces of a body** (`topo`'s `clearance::past_line`, through the
-/// lift): of the donut ∩ the moved ball, two faces are bounded by a spline
-/// that ends on the donut's seam `u = 0` and is stored ending past it, one
-/// where the loop enters the spline and one where it leaves it, and a third by
-/// splines stored ending past the tube's top and bottom, `v = ±π/2`. Each
-/// such bound of the extent is read at the line, every other as stored; and
-/// every pair of the body's torus faces is `Embedded`, in under 600 splits
-/// together (454 when written; the three pairs alone split 551 to refuse).
-/// Red if the lift asks for no row past a line, asks at the row's other end
-/// or of another vertex, or if the piece left out is not the shortest: three
-/// pairs then split to the depth floor and refuse.
+/// lift), every other bound as stored:
+///
+/// - of the donut ∩ the moved ball, one of its two torus faces is bounded by
+///   splines stored ending past the tube's top and bottom, `v = ±π/2`. The pair
+///   is `Embedded`, in under 300 splits (198 when written, 339 with the two
+///   bounds read elsewhere);
+/// - of a half donut ∩ the same ball, the torus face is bounded by one spline
+///   that leaves the cap's line `u = 0` and comes back to it, stored past it at
+///   both its ends. The extent alone is asked there: that body's embedding is
+///   refused, however the bound is read
+///   (`work/embedwalk/a-half-donut-cut-by-a-ball-is-refused-on-departure-at-its-section.md`).
+///
+/// Red if the lift asks for no row past a line, asks at the row's other end or
+/// of another vertex, if a bound is read near its line and not at it, or if an
+/// end is asked of the whole row where the row is past the line at both.
 #[test]
 fn a_spline_ending_past_the_seam_is_read_up_to_it_and_its_pairs_are_embedded() {
     if Tol::witness().eps() == test_utils::least_eps() {
         test_utils::vacuity::stood_down(
             "a spline ending past the seam at the least ε",
             "that the extents are read up to the seam and the tube's top and bottom, and that the \
-             torus faces' pairs are embedded: the donut ∩ the ball, which the \
+             torus faces' pair is embedded: the donut ∩ the ball, which the \
              row builds, ran past 20 minutes near that ε \
              (`work/lathe/the-ball-donut-spline-placements-ops-run-for-many-minutes-at-1e-12.md`)",
         );
         return;
     }
-    let (body, tori) = donut_in_the_moved_ball();
-    let band = geom_core::Band::linear(Tol::witness()).expect("a band");
-    let lines = [
-        0.0,
-        core::f64::consts::FRAC_PI_2,
-        -core::f64::consts::FRAC_PI_2,
-    ];
-    let mut past = [0, 0];
-    for &face in &tori {
-        let [stored, read] =
-            topo::test_support::chart_extents(&body, face, band).expect("an extent");
-        for k in 0..2 {
-            for (was, now) in [(stored[k].0, read[k].0), (read[k].1, stored[k].1)] {
-                // Read inward of the stored bound, at the line, or as stored.
-                if was < now {
-                    let line = if was == stored[k].0 { now } else { was };
-                    assert!(lines.contains(&line), "{face:?}: {stored:?} read {read:?}");
-                    assert!(now - was < 1e-11, "{face:?}: {stored:?} read {read:?}");
-                    past[k] += 1;
-                }
-                assert!(was <= now, "{face:?}: {stored:?} read {read:?}");
-            }
-        }
-    }
-    assert_eq!(past, [2, 2], "bounds read at a line, on u and on v");
-    let mut splits = 0;
-    for (i, &a) in tori.iter().enumerate() {
-        for &b in &tori[i + 1..] {
-            let (verdict, n) = asked(&body, vec![a, b]);
-            assert!(
-                matches!(verdict, topo::clearance::Embedding::Embedded),
-                "{a:?}, {b:?}: {verdict:?}"
-            );
-            splits += n;
-        }
-    }
-    assert!(splits < 600, "{splits} splits");
+    let quarter = core::f64::consts::FRAC_PI_2;
+    let half = donut_over(Revolution::Partial(core::f64::consts::PI));
+    let (body, tori) = in_the_moved_ball(&half);
+    assert_eq!(tori.len(), 1, "the half donut's torus face");
+    let past = read_at_a_line(&body, &tori, &[0.0]);
+    assert_eq!(
+        past,
+        [1, 0],
+        "the half donut's bounds read at the cap's line"
+    );
+
+    let (body, tori) = in_the_moved_ball(&donut());
+    let &[a, b] = tori.as_slice() else {
+        panic!("two torus faces: {tori:?}");
+    };
+    let past = read_at_a_line(&body, &tori, &[quarter, -quarter]);
+    assert_eq!(past, [0, 2], "bounds read at a line, on u and on v");
+    let (verdict, splits) = asked(&body, vec![a, b]);
+    assert!(
+        matches!(verdict, topo::clearance::Embedding::Embedded),
+        "{verdict:?}"
+    );
+    assert!(splits < 300, "{splits} splits");
 }
 
-/// **The donut ∩ the moved ball is `Embedded` whole**, its three pairs across
-/// the seam among its faces
-/// ([`a_spline_ending_past_the_seam_is_read_up_to_it_and_its_pairs_are_embedded`]).
+/// **The donut ∩ the moved ball is `Embedded` whole**: two faces of the ball
+/// and two of the donut, one of them across the donut's old seam, which the
+/// cut opened and the result does not keep.
 #[test]
 fn the_donut_in_the_moved_ball_is_embedded_whole() {
     if Tol::witness().eps() == test_utils::least_eps() {
         test_utils::vacuity::stood_down(
             "the donut in the moved ball at the least ε",
-            "that the body's seven faces are embedded together: the donut ∩ the ball, which the \
+            "that the body's four faces are embedded together: the donut ∩ the ball, which the \
              row builds, ran past 20 minutes near that ε \
              (`work/lathe/the-ball-donut-spline-placements-ops-run-for-many-minutes-at-1e-12.md`)",
         );
         return;
     }
-    let (body, _) = donut_in_the_moved_ball();
+    let (body, tori) = in_the_moved_ball(&donut());
     let faces: Vec<_> = body.faces().map(|(k, _)| k).collect();
-    assert_eq!(faces.len(), 7);
+    assert_eq!((faces.len(), tori.len()), (4, 2));
     let (verdict, _) = asked(&body, faces);
     assert!(
         matches!(verdict, topo::clearance::Embedding::Embedded),

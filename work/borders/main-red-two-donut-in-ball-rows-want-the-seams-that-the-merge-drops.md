@@ -2,8 +2,9 @@
 id: main-red-two-donut-in-ball-rows-want-the-seams-that-the-merge-drops
 kind: issue
 title: Main red (slow set): The donut in the moved ball has 4 faces since PR 10527, and two slow rows ask for 7
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-25
 priority: P1
 cost: E
 ---
@@ -62,3 +63,21 @@ extent's two readings are explained or mended.
 Found by SCALAR in PR 11080's slow runs. At ε 1e-6 the second row was red
 before this for a reason of its own
 (`main-red-the-spline-past-the-seam-row-holds-a-flat-slack-at-1e-6`).
+
+## Closed (2026-12-25)
+
+- **The body of four faces is embedded**, on main's reader as well as on the
+  mended one: two faces of the donut and two of the ball, `Embedded` whole at
+  1e-9 (and, on the mended one, at 1e-6). Nothing wrong was shipped.
+- **The odd number was the reader's**, and was not a second spline's overshoot.
+  `clearance::past_line` read what is left of a projected row by the row's box,
+  which is loose by the curve's bend. So it had to leave out about 2e-5 m before
+  the box cleared the line, which is not at the vertex, and the row kept its own
+  end. It now reads the rest as the extent itself is read (`box_of`), and the
+  bounds are exactly `±π/2`.
+- **A second fault of the same reader**: a row past one line at both its ends
+  was read up to it at neither. Each end is now asked of its own half of the row.
+- The rows ask for four faces, and the second takes a half donut for a spline
+  that ends past `u = 0`, asking its extent alone: that body's embedding is
+  refused for another reason
+  (`a-half-donut-cut-by-a-ball-is-refused-on-departure-at-its-section`).

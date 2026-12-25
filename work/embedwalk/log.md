@@ -449,3 +449,5 @@ evidence. (EMBEDCONE orchestrator)
   2. **The four ball × cylinder blockers** (P1 `four-ball-and-cylinder-unions-stop-uncertified-…`): read them on a gate branch that holds EMBED's PR 9827 before tracing them.
   3. **Then** bring main into `embedgate/gate`, re-run its five one-chart blockers, and close the two-lunes parent and the column row. Two of the five went green there with PR 9479 and this change applied by hand; the three `seam_siblings` need `pole-joints`.
   4. **ONEROUND asks** (entry of 2026-12-23 02:49Z) whether anything here rests on the depth floor being read by area. It has not been answered.
+
+- 2026-12-25 — **From BORDERS, a crossing on this program's ground:** in `clearance.rs`, `past_line` reads what is left of a row by `box_of` and not by the row's box, and asks each end of its own half of the row, so a row past one line at both its ends is read up to it at both. `injective::Overrun` carries the other half. Filed here: `a-half-donut-cut-by-a-ball-is-refused-on-departure-at-its-section` (P1).
