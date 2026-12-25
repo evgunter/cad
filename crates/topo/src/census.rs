@@ -16217,7 +16217,7 @@ pub fn record_at_rest<T: geom_brep::ScalarLanes>(
         let reader = std::cell::OnceCell::new();
         // A touch recorded before its pair's overlap was found is held to
         // the same reading as one found beside it.
-        let stands = |pair: &GroupPair, touch: crate::Contact| {
+        let stands = |pair: &GroupPair, touch| {
             if overlaps.contains_key(pair) {
                 reader
                     .get_or_init(|| RestReader::of(body, &held, &findings, &crossing, band))
@@ -16288,6 +16288,7 @@ impl<'a, T: geom_brep::ScalarLanes> RestReader<'a, T> {
     /// The reader over the pass that read `contacts` and found `findings`.
     fn of(
         body: &'a Body<T>,
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         contacts: &ContactRecords,
         findings: &[ValidationError],
         crossing: &'a BTreeSet<[EdgeKey; 2]>,
@@ -16307,17 +16308,18 @@ impl<'a, T: geom_brep::ScalarLanes> RestReader<'a, T> {
 
     /// Whether `touch` is a rest. Two faces on one plane, opposed, are one
     /// by how the arm that found them reads them ([`planar_face_pairs`]).
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     fn rests(&self, touch: crate::Contact) -> bool {
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+        use ContactKind::{EdgeEdge, EdgeFace, FaceFace, VertexEdge, VertexFace, VertexVertex};
         let site = match touch.kind() {
-            ContactKind::VertexVertex(a, b) => TouchSite::VertexVertex(a, b),
-            ContactKind::VertexEdge(v, e) => TouchSite::VertexOnEdge(v, e),
-            ContactKind::VertexFace(v, f) => TouchSite::VertexOnFace(v, f),
-            ContactKind::EdgeFace(e, f) => TouchSite::EdgeInFace(e, f),
-            ContactKind::EdgeEdge(a, b) if self.crossing.contains(&ordered(a, b)) => {
-                TouchSite::EdgeCross(a, b)
-            }
-            ContactKind::EdgeEdge(a, b) => TouchSite::EdgeEdge(a, b),
-            ContactKind::FaceFace(..) => return true,
+            VertexVertex(a, b) => TouchSite::VertexVertex(a, b),
+            VertexEdge(v, e) => TouchSite::VertexOnEdge(v, e),
+            VertexFace(v, f) => TouchSite::VertexOnFace(v, f),
+            EdgeFace(e, f) => TouchSite::EdgeInFace(e, f),
+            EdgeEdge(a, b) if self.crossing.contains(&ordered(a, b)) => TouchSite::EdgeCross(a, b),
+            EdgeEdge(a, b) => TouchSite::EdgeEdge(a, b),
+            FaceFace(..) => return true,
         };
         read_touch(
             self.body, &self.geo, &self.ties, &self.read, site, self.band,
