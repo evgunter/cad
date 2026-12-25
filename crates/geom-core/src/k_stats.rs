@@ -4049,13 +4049,18 @@ pub(crate) fn retag_at(mark: Option<usize>, outcome: SampleOutcome) {
 /// **One decision's reading of several margins, recorded as one sample**:
 /// `ask` answers which of the margins it read the answer rests on, and that
 /// margin's sample is kept, as the decision came out. Every scalar but
-/// [`Probe`] records none.
+/// [`Probe`] records none. The re-valuation recorder keeps every margin, each
+/// with whether this decision was answered.
 pub(crate) fn one_sample(
     ask: impl FnOnce() -> (usize, Result<Decided, Indeterminate>),
 ) -> Result<Decided, Indeterminate> {
     #[cfg(feature = "probe")]
     let mark = sink_mark();
+    #[cfg(feature = "sym-revalue-testing")]
+    let compared = crate::sym::revalue::mark();
     let (rests_on, outcome) = ask();
+    #[cfg(feature = "sym-revalue-testing")]
+    crate::sym::revalue::settle_as_one(compared, outcome.is_ok());
     #[cfg(feature = "probe")]
     SINK.with(|s| {
         if let Some(mark) = mark
