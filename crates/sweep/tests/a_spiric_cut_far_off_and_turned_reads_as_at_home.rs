@@ -562,17 +562,17 @@ fn a_shell_whose_tori_meet_along_circles_keeps_each_torus_a_region() {
     );
 }
 
-/// B5 turned over, its tori on the bar's bottom face, with the end-edge
-/// torus at `(−1, 0, −4.95)`, where the edge runs through its tube rather
-/// than its hole: its spirics end on the edge, so they are arcs with
-/// chords. The end cap's and the wall's points stand off the line of those
-/// chords, the cap's a bar's width; on the top face the cap's point lies on
-/// that line and a chord's term is nothing.
-fn a_torus_pierced_by_the_end_edge_and_one_far_below() -> topo::Body<f64> {
+/// B5 with a torus at each of the end cap's two edges along `y`, at
+/// `(−1, 0, ±4.95)`, where the edge runs through its tube rather than its
+/// hole: its spirics end on the edge, so they are arcs with chords. The
+/// cap's one point lies on the line of one edge's chords at most, and a
+/// chord whose line it is on adds nothing, so there is one at each edge.
+fn tori_pierced_by_both_end_edges_and_one_far_on_top() -> topo::Body<f64> {
     tori_on_the_bar(&[
         (2.0, 0.5, Vec3::new(0.0, 0.0, 0.0)),
+        (2.0, 0.5, Vec3::new(-1.0, 0.0, 4.95)),
         (2.0, 0.5, Vec3::new(-1.0, 0.0, -4.95)),
-        (2.0, 0.5, Vec3::new(-895.0, 0.0, -5.7)),
+        (2.0, 0.5, Vec3::new(-895.0, 0.0, 5.7)),
     ])
 }
 
@@ -597,9 +597,9 @@ fn a_region_read_in_pieces_holds_its_volume_about_every_point() {
             129_701.075_470_365_51,
         ),
         (
-            "the edge through its tube",
-            a_torus_pierced_by_the_end_edge_and_one_far_below(),
-            129_700.720_479_277_41,
+            "an edge through each of two tubes",
+            tori_pierced_by_both_end_edges_and_one_far_on_top(),
+            129_706.117_583_774_47,
         ),
     ] {
         let regions = region_carries_of(&body);
