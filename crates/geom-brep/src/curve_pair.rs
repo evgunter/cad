@@ -64,7 +64,7 @@ pub mod plane;
 mod polish;
 pub mod pose;
 pub mod span;
-mod tangent;
+pub(crate) mod tangent;
 mod walk;
 
 pub use beside::{BesideRead, apart_past_ends};
@@ -80,6 +80,7 @@ pub use span::{
     EndRun, GapMeter, Hit, Joins, PastBy, Place, Reading, RootPlace, RootUnplaced, Span, SpanEnd,
     SpanRefusal, place_nearest,
 };
+pub use tangent::placed;
 pub use walk::PairWalkRead;
 
 use geom::CurveKind;
@@ -1866,6 +1867,8 @@ pub(crate) mod far_graze_rows;
 mod found_meeting_rows;
 #[cfg(test)]
 mod in_one_plane_rows;
+#[cfg(test)]
+mod joint_rows;
 #[cfg(test)]
 mod kind_rows;
 #[cfg(test)]

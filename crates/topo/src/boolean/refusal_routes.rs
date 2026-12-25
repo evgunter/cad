@@ -197,7 +197,9 @@ pub enum BooleanDecision {
     ArcCylinderRoots,
     /// Where an edge ends on a rim its face and a face of the other
     /// operand both end on (a smooth junction): the order of its touch
-    /// with the other face's carrier there, or the window past it
+    /// with the other face's carrier there, the window past it, or whether
+    /// anything of the edge is left past that window, which is in band where
+    /// an arc runs a few zeros past a quarter turn
     /// (`geom_brep::curve_face::end_root`).
     JunctionEndOrder,
     /// Whether an edge's end lies on a junction's rim, inside the stretch
@@ -254,9 +256,14 @@ pub enum BooleanDecision {
     /// Whether two straight edges lie on one line along a length
     /// (`census::collinear_overlaps`): the turn between them, the gap
     /// between their lines, and the order and overlap of their ends
-    /// along it. Asked of the result at the result gate of every op, and
-    /// of the part ∖ reverts with nothing joined afterwards (the solid
-    /// whole, or a cavity). Every definite verdict passes the reading, on
+    /// along it; or, of two edges on different plane records, how far one
+    /// stands off the other's line where their overlap ends. Asked of the
+    /// result at the result gate of every op, of the part ∖ reverts
+    /// with nothing joined afterwards (the solid whole, or a cavity), of a
+    /// sliver's line before its two edges are merged
+    /// (`slit::merge_slivers`), and of two edges of one operand that bound
+    /// the kept part over a dropped face (`fate::border_fates`).
+    /// Every definite verdict passes the reading, on
     /// sets that differ by rung, so the lever alone is named; and it
     /// names only the move that builds, the edges clearly apart, since
     /// two edges clearly on one line go on to have their wedges read
@@ -1410,8 +1417,8 @@ impl BooleanDecision {
                 "whether an arc crosses a cylinder wall, grazes it or misses it"
             }
             Self::JunctionEndOrder => {
-                "how closely an edge ending on a smooth seam's rim follows the other face's \
-                 surface there"
+                "how an edge ending on a smooth seam's rim parts from the other face's surface \
+                 past that end"
             }
             Self::JunctionEndOnRim => {
                 "whether an edge ends on the rim where its face joins the other smoothly"
@@ -1627,11 +1634,12 @@ impl BooleanDecision {
             Self::ArcCylinderRoots => Ending::Lever(
                 "move the parts so the arc clearly crosses the cylinder or clearly misses it",
             ),
-            // The order's coefficients and the window's far end pass on
-            // different sets, and the escalation does not say which refused.
+            // The order's coefficients, the window's far end and what is left
+            // of the edge past it pass on different sets, and the escalation
+            // does not say which refused.
             Self::JunctionEndOrder => Ending::Lever(
-                "turn the parts so the edge does not end where the two faces curve alike \
-                 across the rim",
+                "make the edge a little longer or shorter, or turn the parts so it does not end \
+                 where the two faces curve alike across the rim",
             ),
             // The end's distance from the rim and its place along the
             // touch pass on different sets.
@@ -2369,11 +2377,11 @@ pub(in crate::boolean) mod tests {
                 ),
             ),
             BooleanDecision::JunctionEndOrder => (
-                "how closely an edge ending on a smooth seam's rim follows the other face's \
-                 surface there",
+                "how an edge ending on a smooth seam's rim parts from the other face's surface \
+                 past that end",
                 Ending::Lever(
-                    "Recourse: turn the parts so the edge does not end where the two faces curve \
-                     alike across the rim",
+                    "Recourse: make the edge a little longer or shorter, or turn the parts so it \
+                     does not end where the two faces curve alike across the rim",
                 ),
             ),
             BooleanDecision::JunctionEndOnRim => (

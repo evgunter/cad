@@ -190,6 +190,7 @@ fn boxed(
             node: Box::new(Node::Extrude {
                 profile: p.into(),
                 distance: len(h),
+                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         },
@@ -299,6 +300,7 @@ fn cylinder(
             node: Box::new(Node::Extrude {
                 profile: p.into(),
                 distance: len(h),
+                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         },
@@ -751,6 +753,7 @@ fn r2_a_sub_epsilon_tilt_at_ten_millimetres() {
             node: Box::new(Node::Extrude {
                 profile: p.into(),
                 distance: len(0.01),
+                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         },
@@ -855,6 +858,7 @@ fn r2_no_op_consumes_a_measure_or_a_verdict() {
                 Node::Extrude {
                     profile: victim.into(),
                     distance: len(1.0),
+                    slide: editor_core::straight(),
                 },
             ),
         ];

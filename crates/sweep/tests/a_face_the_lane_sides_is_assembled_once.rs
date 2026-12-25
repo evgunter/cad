@@ -18,10 +18,7 @@ fn whole_and_cut(tol: Tol) -> (Body<f64>, Body<f64>) {
     let profile = Profile::new(SketchPlane::xy(), vec![lp.into()])
         .validate(tol)
         .unwrap();
-    let depth = Extrusion::Distance {
-        depth: 2.5,
-        side: ExtrudeSide::Along,
-    };
+    let depth = Extrusion::straight(2.5, ExtrudeSide::Along);
     let whole = extrude(&profile, depth, tol).unwrap().body;
     let whole = topo::test_support::finished("the cylinder", whole, tol);
     let tilt = 0.3_f64;
