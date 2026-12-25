@@ -2432,7 +2432,7 @@ mod carry {
         let across = |gw| asked(&kept, t, false, &kept.clone(), (gw, 0.95));
         assert_eq!(across(1.0 - t), Ok(None), "the loop between");
         assert_eq!(across(t), Ok(Some(0.95)), "the same place");
-        let speed = geom::carrier_speed::speed_at_any(&kept, t);
+        let speed = geom::carrier_speed::speed_sup_between(&kept, t, t).get();
         let apart = |bands: f64| t + bands * band().zero() / speed;
         assert_eq!(across(apart(0.1)), Ok(Some(0.95)), "within the band");
         assert!(across(apart(5.0)).is_err(), "in the band's gap");

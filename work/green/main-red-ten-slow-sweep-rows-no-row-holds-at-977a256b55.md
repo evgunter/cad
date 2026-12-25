@@ -38,6 +38,8 @@ SCALAR's orchestrator read this far and no further than each panic.
   is red with the same message on main at `229dae4d8a`, `d91aac83bb`,
   `232fb375b9` and `6eef550e4d`, so PR 10934 did not make it. The boss
   unites; it is the subtraction that takes it off again that refuses. Not
-  bisected. `work/splice/joining-a-spline-carrier-is-unbuilt.md` holds the
-  refusal. PR 11058 brings a row for this test alone; when that is on main,
+  bisected. The two edges are a spline that the marched section of the loft's
+  wall states and a straight line that the merge drew, so they are two curves,
+  and PR 11065, which joins two pieces of one stated curve, leaves the row red.
+  `work/splice/joining-a-spline-carrier-is-unbuilt.md` holds the refusal. PR 11058 brings a row for this test alone; when that is on main,
   this line of the table goes.
