@@ -3072,8 +3072,8 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
                         band,
                     )
                 };
-                let screen = crate::separating::screened(axes, (a, b), band, apart);
-                let Some(screen) = screen else {
+                let pair = crate::separating::unparted(axes, (a, b), band, apart);
+                let Some(pair) = pair else {
                     return (CandidateRead::Clear, Ok(None));
                 };
                 let certify = || {
@@ -3086,16 +3086,17 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
                         evented(fa.face, fb.face),
                         charts,
                     );
-                    let read = match &verdict {
-                        Ok(Ok(_)) => CandidateRead::Clear,
+                    let holds = match &verdict {
+                        Ok(Ok(_)) => crate::separating::PairHolds::Clear,
                         // A loop that the two faces share.
-                        Ok(Err(SectionRefusal::Loop)) => CandidateRead::Stands,
+                        Ok(Err(SectionRefusal::Loop)) => crate::separating::PairHolds::SharesAPoint,
                         // The certificate stopped short of an answer.
-                        Ok(Err(_)) | Err(_) => CandidateRead::Unread,
+                        Ok(Err(_)) | Err(_) => crate::separating::PairHolds::Unanswered,
                     };
-                    (read, verdict.map(Some))
+                    (holds, verdict.map(Some))
                 };
-                screen.read(certify, |(read, _)| read.answered())
+                let (holds, verdict) = pair.read(certify, |(holds, _)| *holds);
+                (holds.read(), verdict)
             })?;
             let Some(verdict) = verdict else { continue };
             let refused = verdict.is_err();
