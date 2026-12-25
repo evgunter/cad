@@ -183,7 +183,7 @@ fn entity_geo(body: &Body<f64>, id: EntityId) -> String {
 /// anything else its `Debug` head.
 fn finding(e: &ValidationError) -> String {
     match e {
-        ValidationError::CensusEscalated { cause } => {
+        ValidationError::CensusEscalated { cause, .. } => {
             format!(
                 "esc {} {:e}",
                 cause.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE),

@@ -1141,9 +1141,9 @@ where
     let params = env.lane.params;
     let mut mates = Vec::with_capacity(constraints.len());
     let mut values = Vec::new();
-    // Each mate's two poses and its orientation: what the chart of the
-    // one mate fixing a direction reads.
-    let mut charted = Vec::new();
+    // Each mate's orientation, which the chart of the one mate fixing a
+    // direction reads beside its poses.
+    let mut orients = Vec::new();
     // The datums' charts the target-side reads hold.
     let mut passed = Vec::new();
     for c in constraints {
@@ -1236,21 +1236,21 @@ where
             None => crate::mate::solve::tightened(to),
         };
         passed.extend(pose::datum_charts(doc, to_results, m.to));
-        charted.push((
+        orients.push(m.orient());
+        mates.push(crate::mate::solve::ReadMate {
             mate,
-            on.clone(),
-            to.clone(),
-            crate::mate::value::against(doc, m),
-            m.orient(),
-        ));
-        mates.push(crate::mate::solve::ReadMate { mate, on, to });
+            on,
+            to,
+            against: crate::mate::value::against(doc, m),
+        });
     }
     let equations = crate::mate::solve::equations_of(doc, constraints);
     // A bundle with no mate reading a direction decides its slides'
     // independence in the band, over the session box, as any placement's
     // are (`[placement.values]`), the identity bundle's included: its
-    // verdict is read off its directions, never off its values.
-    let reads = (mates.is_empty() && values.iter().any(|v| v.line.is_some())).then_some(b);
+    // verdict is read off its directions, never off its values. A flag
+    // mate's read slide is held to its line in the same band.
+    let reads = values.iter().any(|v| v.line.is_some()).then_some(b);
     if mates.is_empty() && crate::mate::solve::identity_bundle(doc, constraints) {
         // The identity bundle places by no map, once the rule and its
         // read slides' verdict have admitted it.
@@ -1297,7 +1297,14 @@ where
         ),
         _ => None,
     };
-    for (mate, on, to, against, orient) in charted.iter().filter(|_| !values.is_empty()) {
+    let charted = mates.iter().zip(&orients).filter(|_| !values.is_empty());
+    for (read, orient) in charted {
+        let crate::mate::solve::ReadMate {
+            mate,
+            on,
+            to,
+            against,
+        } = read;
         let found = match carried_arm {
             Some(arm) => {
                 crate::mate::value::Chart::of(*mate, on, to, *against, *orient, arm, b, tol)?
@@ -6837,16 +6844,14 @@ fn wire_loft<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
     // where its station carries that plane.
     let mut sections: Vec<profile::ValidatedProfile<T>> = Vec::with_capacity(values.len());
     for (k, value) in values.iter().enumerate() {
-        if k > 0 && value.frame.is_some() {
-            return Err(operand_refusal(
-                profiles[k],
-                super::phrase::FREE_PROFILE,
-                "drawn profile",
-            ));
-        }
         let plane = match k.checked_sub(1) {
             None => profile::SketchPlane::xy(),
-            Some(after) => station_plane(k, stations[after], vals)?,
+            Some(after) => section_plane(
+                k,
+                (profiles[k], value.frame.is_some()),
+                stations[after],
+                vals,
+            )?,
         };
         sections.push(value.validated.clone().on_plane(plane));
     }
@@ -6904,8 +6909,10 @@ fn kernel_match<T: Decide>(
     vals: &SlotValues<T>,
 ) -> Result<sweep::LoftMatch<T>, NodeErrorKind> {
     use crate::LoftStrutEnd as E;
-    let crate::LoftMatch::Struts(struts) = matching else {
-        return Ok(sweep::LoftMatch::InOrder);
+    let struts = match matching {
+        crate::LoftMatch::InOrder => return Ok(sweep::LoftMatch::InOrder),
+        crate::LoftMatch::Wrap => return Ok(sweep::LoftMatch::Wrap),
+        crate::LoftMatch::Struts(struts) => struts,
     };
     let struts = struts
         .iter()
@@ -6960,15 +6967,110 @@ fn kernel_match<T: Decide>(
     Ok(sweep::LoftMatch::Struts(struts))
 }
 
-/// **Section `section`'s plane**: the first section's, carried by the
-/// station's moves in order, each a slide along or a spin about one of
-/// the first section's own axes through its origin.
-fn station_plane<T: Decide>(
+/// **Where the sections of the loft `node` stand**, first to last, over
+/// the document's nominal values: each section's plane in the first
+/// section's own coordinates, as [`wire_loft`] skins them, whether or not
+/// the loft builds. `None` for a node that is no loft, or one with a
+/// section that [`section_plane`] stands nowhere.
+#[doc(hidden)]
+#[must_use]
+pub fn loft_section_planes(
+    doc: &crate::Doc<ProfileProgram>,
+    node: RecipeNodeId,
+) -> Option<Vec<RigidMotion<f64>>> {
+    let found @ crate::Node::Loft { then, .. } = doc.node(node)? else {
+        return None;
+    };
+    let vals = slots::eval_slots(doc, found, doc.nominal_env()).ok()?;
+    let later = then.iter().enumerate().map(|(after, at)| {
+        let (profile, _) = doc.defined_by(at.profile)?;
+        let crate::Node::Profile(program) = doc.node(profile)? else {
+            return None;
+        };
+        let drawn = program.on.is_some();
+        section_plane(after + 1, (profile, drawn), &at.station, &vals).ok()
+    });
+    core::iter::once(Some(profile::SketchPlane::xy()))
+        .chain(later)
+        .map(|plane| plane.map(|plane| plane.frame()))
+        .collect()
+}
+
+/// **The struts of the loft `node` as `evaluation` built it**, whatever
+/// match gave them, in the first section's own coordinates, as
+/// [`loft_section_planes`] has its planes: the edges of its body that run
+/// between two sections' own points, each flattened from the lower
+/// section's end or the upper's. A strut through several slabs is an edge
+/// in each at v-degree 1, and two that are one edge are said once. Empty
+/// for a node that is no loft, or one that `evaluation` has no body of.
+#[doc(hidden)]
+#[must_use]
+pub fn loft_struts(
+    doc: &crate::Doc<ProfileProgram>,
+    evaluation: &super::Evaluation<f64>,
+    node: RecipeNodeId,
+) -> Vec<Vec<Point3<f64>>> {
+    use crate::names::{EntityKey, RoleSeg as R};
+    // The chords that a strut that is no straight line is drawn in.
+    const CHORDS: u32 = 16;
+    let built = || {
+        let crate::Node::Loft { .. } = doc.node(node)? else {
+            return None;
+        };
+        let ValuePayload::Body(framed) = &evaluation.value(node)?.payload else {
+            return None;
+        };
+        Some((framed.body(), evaluation.table(doc.output(node, 0)?)?))
+    };
+    let Some((body, names)) = built() else {
+        return Vec::new();
+    };
+    // A sub-arc joint is a seam inside a wall, and no strut.
+    let strut = |path: &[R]| {
+        matches!(
+            path,
+            [R::LoftSeam(_)] | [R::LoftWall(_), R::AtStrut(_) | R::AtFacing(..)]
+        )
+    };
+    (names.iter())
+        .filter(|(name, _)| strut(&name.path))
+        .flat_map(|(_, entry)| entry.entities())
+        .filter_map(|entity| {
+            let EntityKey::Edge(edge) = entity.key else {
+                return None;
+            };
+            let curve = body.edge(edge)?.certified()?;
+            let (from, to) = curve.params();
+            let chords = match curve.carrier() {
+                geom::Curve3::Line { .. } => 1,
+                _ => CHORDS,
+            };
+            let at = |k: u32| from + (to - from) * (f64::from(k) / f64::from(chords));
+            Some((0..=chords).map(|k| curve.carrier().eval(at(k))).collect())
+        })
+        .collect()
+}
+
+/// **Section `section`'s plane, after the first**: the first section's,
+/// carried by the station's moves in order, each a slide along or a spin
+/// about one of the first section's own axes through its origin.
+///
+/// `drawn` says that `profile`, the section's, is drawn on a frame. It
+/// stands where that frame is, so no station can stand it.
+fn section_plane<T: Decide>(
     section: usize,
+    (profile, drawn): (RecipeNodeId, bool),
     station: &[crate::node::StationMove],
     vals: &SlotValues<T>,
 ) -> Result<profile::SketchPlane<T>, NodeErrorKind> {
     use crate::node::StationMove as M;
+    if drawn {
+        return Err(operand_refusal(
+            profile,
+            super::phrase::FREE_PROFILE,
+            "drawn profile",
+        ));
+    }
     let axis = |a: Axis3| match a {
         Axis3::X => UnitVec3::exact_x(),
         Axis3::Y => UnitVec3::exact_y(),

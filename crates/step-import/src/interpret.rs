@@ -763,11 +763,11 @@ pub enum Refusal {
     },
     /// **A cone's semi-angle no surface holds**, whatever ε_in is: the
     /// file's number in radians (its plane-angle unit applied), read by
-    /// [`geom::HalfAngle`]'s mint, whose refusal tells that value exactly
-    /// and says which end of the range it fails, so the range is the
+    /// [`geom::ConeSlope::from_half_angle`], whose refusal tells that value
+    /// exactly and says which end of the range it fails, so the range is the
     /// type's and is stated nowhere else.
     HalfAngle {
-        /// The mint's refusal.
+        /// The door's refusal.
         refusal: geom::HalfAngleRefusal,
     },
     /// **Two statements that read as one where the act needs them

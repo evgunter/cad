@@ -258,12 +258,14 @@ fn ruled_cylinders(d: &Draw) -> Vec<Reading> {
         hi: 0.0,
         cos: Iv::point(d.cs.0),
         sin: Iv::point(d.cs.1),
+        half_width: 0.0,
     };
     let cell_i = Cell {
         lo: 0.0,
         hi: 0.0,
         cos: Iv::point(iv(d.cs.0)),
         sin: Iv::point(iv(d.cs.1)),
+        half_width: iv(0.0),
     };
     let (fd, fs) = f.discriminant_reading(&cell);
     let (id, is) = i.discriminant_reading(&cell_i);
@@ -433,6 +435,7 @@ fn each_site_reads_its_exact_pose() {
             hi: 0.0,
             cos: Iv::point(at(0.5)),
             sin: Iv::point(at(0.75)),
+            half_width: at(0.0),
         });
         for (what, v, want) in [("discriminant", disc, 4.5), ("its slope", slope, 1.125)] {
             exact(what, v.lo, want);
