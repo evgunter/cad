@@ -517,6 +517,15 @@ fn a_root_past_the_span_leaves_nothing() {
     assert_eq!(face_case(2, 0x0314_6625_8413_0a79), None);
 }
 
+/// **A walk that reads the surface past the span does not change the record**: a
+/// box whose walk round the turn reads a zero there, and a member whose walk does
+/// not. Neither has a meeting on the span, and the two leave one record. Red where
+/// the one is said clear and the other keeps its walk's readings.
+#[test]
+fn a_zero_read_past_the_span_does_not_change_the_record() {
+    assert_eq!(face_case(1, 0x213d_8a33_7932_848c), None);
+}
+
 #[test]
 fn a_closed_box_of_an_edge_and_a_face_reads_as_its_members() {
     let mut r = test_utils::fuzz::start("a_closed_box::faces");
