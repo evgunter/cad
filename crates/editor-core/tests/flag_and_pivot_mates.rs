@@ -13,7 +13,9 @@
 
 use crate::fixture::{self, ang, len};
 use editor_core::eval::bound_pose;
-use editor_core::pose::{PoseConstruction, PoseDef, PoseRead, PoseReadFault, PoseRole, RoleRead};
+use editor_core::pose::{
+    CutOf, PoseConstruction, PoseDef, PoseRead, PoseReadFault, PoseRole, RoleRead,
+};
 use editor_core::{
     BodyRead, Coord, DocEdit, EditError, EvalOptions, Formula, LoopProgram, Mate, MateFault,
     MateSense, Mating, NoChartWhy, Node, NodeErrorKind, Operand, OperandSlot, Orientation,
@@ -24,22 +26,26 @@ use geom_core::Tol;
 use geom_core::linalg::{Affine3, Point3, Vec3};
 use geom_core::test_support::RawEnds as _;
 
-type Slide = (Coord<Operand>, Formula);
+pub(crate) type Slide = (Coord<Operand>, Formula);
 
-fn v(at: [f64; 3]) -> Vec3<f64> {
+pub(crate) fn v(at: [f64; 3]) -> Vec3<f64> {
     Vec3::new(at[0], at[1], at[2])
 }
 
-fn p(at: [f64; 3]) -> Point3<f64> {
+pub(crate) fn p(at: [f64; 3]) -> Point3<f64> {
     Point3::origin() + v(at)
 }
 
-fn close(a: Vec3<f64>, b: Vec3<f64>) -> bool {
+pub(crate) fn close(a: Vec3<f64>, b: Vec3<f64>) -> bool {
     (a - b).norm() < 1e-9
 }
 
 /// The prism of height `height` over `outline`, on its own `xy`.
-fn prism(doc: ProfileDoc, outline: &[(f64, f64)], height: f64) -> (ProfileDoc, RecipeNodeId) {
+pub(crate) fn prism(
+    doc: ProfileDoc,
+    outline: &[(f64, f64)],
+    height: f64,
+) -> (ProfileDoc, RecipeNodeId) {
     let (doc, profile) = fixture::insert(doc, Node::Profile(fixture::desc(vec![outline.to_vec()])));
     fixture::insert(
         doc,
@@ -52,7 +58,7 @@ fn prism(doc: ProfileDoc, outline: &[(f64, f64)], height: f64) -> (ProfileDoc, R
 }
 
 /// A cylinder of radius `r` and height `height` about its own `z`.
-fn rod(doc: ProfileDoc, r: f64, height: f64) -> (ProfileDoc, RecipeNodeId) {
+pub(crate) fn rod(doc: ProfileDoc, r: f64, height: f64) -> (ProfileDoc, RecipeNodeId) {
     let (doc, profile) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
@@ -75,19 +81,19 @@ fn rod(doc: ProfileDoc, r: f64, height: f64) -> (ProfileDoc, RecipeNodeId) {
 }
 
 /// An empty document.
-fn empty(name: &str) -> ProfileDoc {
+pub(crate) fn empty(name: &str) -> ProfileDoc {
     ProfileDoc::empty_derived(name, Tol::witness())
 }
 
 /// The names of a body's cells, by where they lie in its own
 /// coordinates.
-struct Cells {
+pub(crate) struct Cells {
     body: RecipeNodeId,
-    ev: editor_core::Evaluation<f64>,
+    pub(crate) ev: editor_core::Evaluation<f64>,
 }
 
 impl Cells {
-    fn of(doc: &ProfileDoc, body: RecipeNodeId) -> Self {
+    pub(crate) fn of(doc: &ProfileDoc, body: RecipeNodeId) -> Self {
         Self {
             body,
             ev: fixture::run(doc, &EvalOptions::default()),
@@ -95,7 +101,7 @@ impl Cells {
     }
 
     /// The flat face through `at` whose outward normal is `n`.
-    fn face(&self, at: [f64; 3], n: [f64; 3]) -> StableName {
+    pub(crate) fn face(&self, at: [f64; 3], n: [f64; 3]) -> StableName {
         editor_core::all_faces(&self.ev, self.body)
             .into_iter()
             .find(|name| {
@@ -110,7 +116,7 @@ impl Cells {
     }
 
     /// The edge through `at` along or about `dir`.
-    fn edge(&self, at: [f64; 3], dir: [f64; 3]) -> StableName {
+    pub(crate) fn edge(&self, at: [f64; 3], dir: [f64; 3]) -> StableName {
         editor_core::all_edges(&self.ev, self.body)
             .into_iter()
             .find(|name| {
@@ -125,7 +131,7 @@ impl Cells {
     }
 
     /// The vertex at `at`.
-    fn vertex(&self, at: [f64; 3]) -> StableName {
+    pub(crate) fn vertex(&self, at: [f64; 3]) -> StableName {
         editor_core::all_vertices(&self.ev, self.body)
             .into_iter()
             .find(|name| {
@@ -137,37 +143,37 @@ impl Cells {
 }
 
 /// A cell of `body`, named.
-fn cell(body: RecipeNodeId, name: &StableName) -> Operand {
+pub(crate) fn cell(body: RecipeNodeId, name: &StableName) -> Operand {
     Operand::select(Operand::output(body, 0), vec![name.clone()])
 }
 
-fn pose(def: PoseDef<Operand, Formula>) -> Operand {
+pub(crate) fn pose(def: PoseDef<Operand, Formula>) -> Operand {
     Operand::Pose(Box::new(def))
 }
 
-fn plane(body: RecipeNodeId, face: &StableName) -> Operand {
+pub(crate) fn plane(body: RecipeNodeId, face: &StableName) -> Operand {
     fixture::plane(cell(body, face))
 }
 
-fn flag(body: RecipeNodeId, face: &StableName, edge: &StableName) -> Operand {
+pub(crate) fn flag(body: RecipeNodeId, face: &StableName, edge: &StableName) -> Operand {
     pose(PoseDef::Flag {
         face: cell(body, face),
         edge: cell(body, edge),
     })
 }
 
-fn cut(plane: Operand, by: Operand) -> Operand {
+pub(crate) fn cut(plane: Operand, by: Operand) -> Operand {
     pose(PoseDef::Cut {
         pose: plane.into(),
         by: by.into(),
     })
 }
 
-fn pivot(body: RecipeNodeId, of: &StableName) -> Operand {
+pub(crate) fn pivot(body: RecipeNodeId, of: &StableName) -> Operand {
     pose(PoseDef::Pivot { of: cell(body, of) })
 }
 
-fn pivot_at(body: RecipeNodeId, face: &StableName, vertex: &StableName) -> Operand {
+pub(crate) fn pivot_at(body: RecipeNodeId, face: &StableName, vertex: &StableName) -> Operand {
     pose(PoseDef::PivotAt {
         face: cell(body, face),
         vertex: cell(body, vertex),
@@ -176,7 +182,7 @@ fn pivot_at(body: RecipeNodeId, face: &StableName, vertex: &StableName) -> Opera
 
 /// Each of `defs` evaluated, where a split of `body` reads it: a slide
 /// of the body's own `xy` runs along what its role gives.
-fn values(
+pub(crate) fn values(
     doc: &ProfileDoc,
     body: RecipeNodeId,
     defs: &[(Operand, PoseRole)],
@@ -220,7 +226,7 @@ fn values(
 }
 
 /// [`values`] of one definition.
-fn value(
+pub(crate) fn value(
     doc: &ProfileDoc,
     body: RecipeNodeId,
     def: &Operand,
@@ -230,7 +236,7 @@ fn value(
 }
 
 /// A flag's line, side and normal, and a point of the line.
-fn flag_parts(value: Result<PoseValue<f64>, NodeErrorKind>) -> [Vec3<f64>; 4] {
+pub(crate) fn flag_parts(value: Result<PoseValue<f64>, NodeErrorKind>) -> [Vec3<f64>; 4] {
     let Ok(PoseValue::Flag(flag)) = value else {
         panic!("a flag, not {value:?}")
     };
@@ -248,13 +254,13 @@ fn flag_parts(value: Result<PoseValue<f64>, NodeErrorKind>) -> [Vec3<f64>; 4] {
 }
 
 /// A loose copy of `body` in the world.
-fn copy_of(doc: ProfileDoc, body: RecipeNodeId) -> (ProfileDoc, RecipeNodeId) {
+pub(crate) fn copy_of(doc: ProfileDoc, body: RecipeNodeId) -> (ProfileDoc, RecipeNodeId) {
     let read = BodyRead::plain(Operand::output(body, 0));
     fixture::insert(doc, fixture::stood(read))
 }
 
 /// Where `placement`'s copy stands.
-fn stands(doc: &ProfileDoc, placement: RecipeNodeId) -> Affine3<f64> {
+pub(crate) fn stands(doc: &ProfileDoc, placement: RecipeNodeId) -> Affine3<f64> {
     let poses = fixture::solve(doc, &EvalOptions::default(), Tol::witness());
     if let Some(fault) = poses.fault(placement) {
         panic!("the placement refused: {fault}");
@@ -263,7 +269,7 @@ fn stands(doc: &ProfileDoc, placement: RecipeNodeId) -> Affine3<f64> {
 }
 
 /// Why `placement` refused.
-fn refused(doc: &ProfileDoc, placement: RecipeNodeId) -> MateFault {
+pub(crate) fn refused(doc: &ProfileDoc, placement: RecipeNodeId) -> MateFault {
     let poses = fixture::solve(doc, &EvalOptions::default(), Tol::witness());
     poses
         .fault(placement)
@@ -273,7 +279,7 @@ fn refused(doc: &ProfileDoc, placement: RecipeNodeId) -> MateFault {
 
 /// `mates` and `values` written whole onto `placement`: what the door
 /// answers.
-fn written(
+pub(crate) fn written(
     doc: &ProfileDoc,
     placement: RecipeNodeId,
     mates: Vec<Mate<Formula>>,
@@ -290,7 +296,7 @@ fn written(
 /// The base: an L in plan, `4 × 3` with its corner notched to a tread at
 /// `y = 1` and a riser at `x = 1`, one high, stood in the world turned by
 /// 0.4 about `z` and moved. The body and its copy.
-const BASE: [(f64, f64); 6] = [
+pub(crate) const BASE: [(f64, f64); 6] = [
     (0.0, 0.0),
     (4.0, 0.0),
     (4.0, 1.0),
@@ -299,7 +305,7 @@ const BASE: [(f64, f64); 6] = [
     (0.0, 3.0),
 ];
 
-fn stood_base(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
+pub(crate) fn stood_base(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let (doc, base) = prism(doc, &BASE, 1.0);
     let (doc, copy) = copy_of(doc, base);
     let values = editor_core::Placed::unmated(vec![
@@ -314,7 +320,7 @@ fn stood_base(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
 }
 
 /// A block `2 × 1.5 × 0.5` on its own `xy`: the body a row seats.
-fn block(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
+pub(crate) fn block(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let (doc, body) = prism(doc, &[(0.0, 0.0), (2.0, 0.0), (2.0, 1.5), (0.0, 1.5)], 0.5);
     let (doc, copy) = copy_of(doc, body);
     (doc, body, copy)
@@ -322,7 +328,7 @@ fn block(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
 
 /// Whether the plane `(a, n)` of a copy at `at` lies on the plane `(b,
 /// m)` of one at `to`, the two normals the same way or `opposed`.
-fn on_plane(
+pub(crate) fn on_plane(
     (at, a, n): (&Affine3<f64>, [f64; 3], [f64; 3]),
     (to, b, m): (&Affine3<f64>, [f64; 3], [f64; 3]),
     opposed: bool,
@@ -404,7 +410,7 @@ fn a_flag_lies_on_its_faces_side_of_the_edge() {
 
 /// `profile` turned whole about the line along its `y` through `(0.25, 0)`,
 /// and the face of it on a `kind`.
-fn turned(
+pub(crate) fn turned(
     name: &str,
     profile: ProfileProgram<Formula>,
     kind: geom::SurfaceKind,
@@ -637,7 +643,9 @@ fn a_flag_or_a_pivot_its_cells_do_not_give_refuses() {
                     ..
                 },
                 PoseDegenerate {
-                    construction: PoseConstruction::Cut
+                    construction: PoseConstruction::Cut {
+                        cut: CutOf::PlaneByPlane,
+                    }
                 },
             ]
         ),
@@ -759,17 +767,17 @@ fn a_foot_on_a_plate_stands_level_with_a_side_or_against_a_fence() {
 
 /// A plate `4 × 3 × 1` with a hole of radius 0.5 through its middle,
 /// stood in the world moved and turned, and a bolt of that radius.
-struct Bolted {
-    doc: ProfileDoc,
-    plate: RecipeNodeId,
-    stood: RecipeNodeId,
-    bolt: RecipeNodeId,
-    copy: RecipeNodeId,
+pub(crate) struct Bolted {
+    pub(crate) doc: ProfileDoc,
+    pub(crate) plate: RecipeNodeId,
+    pub(crate) stood: RecipeNodeId,
+    pub(crate) bolt: RecipeNodeId,
+    pub(crate) copy: RecipeNodeId,
 }
 
-const HOLE: [f64; 3] = [2.0, 1.5, 1.0];
+pub(crate) const HOLE: [f64; 3] = [2.0, 1.5, 1.0];
 
-fn bolted(name: &str) -> Bolted {
+pub(crate) fn bolted(name: &str) -> Bolted {
     let mut program = fixture::desc(vec![vec![(0.0, 0.0), (4.0, 0.0), (4.0, 3.0), (0.0, 3.0)]]);
     program.loops.push(LoopProgram::Circle {
         centre: [len(HOLE[0]), len(HOLE[1])],
@@ -804,13 +812,13 @@ fn bolted(name: &str) -> Bolted {
 
 impl Bolted {
     /// The plate's hole's upper rim, on its copy.
-    fn rim(&self) -> Operand {
+    pub(crate) fn rim(&self) -> Operand {
         let rim = Cells::of(&self.doc, self.plate).edge(HOLE, [0.0, 0.0, 1.0]);
         pivot(self.stood, &rim)
     }
 
     /// The bolt's rim at height `z`.
-    fn bolt_rim(&self, z: f64) -> Operand {
+    pub(crate) fn bolt_rim(&self, z: f64) -> Operand {
         let rim = Cells::of(&self.doc, self.bolt).edge([0.0, 0.0, z], [0.0, 0.0, 1.0]);
         pivot(self.bolt, &rim)
     }
@@ -1138,7 +1146,7 @@ fn a_gesture_keeps_the_freedom_a_flag_or_a_pivot_leaves() {
 }
 
 /// A length or an angle of the document's own.
-fn named(
+pub(crate) fn named(
     doc: ProfileDoc,
     name: &str,
     dimension: editor_core::Dimension,
@@ -1160,12 +1168,12 @@ fn named(
 /// along its line, by a flag sliding along a read direction, by a flag cut
 /// from two faces, and by a pivot. The base is stood by `stand` of the
 /// variable `q`, the slides are the variable `s` and the spin is `t`.
-struct Driven {
-    doc: ProfileDoc,
-    copies: [RecipeNodeId; 4],
+pub(crate) struct Driven<const N: usize> {
+    pub(crate) doc: ProfileDoc,
+    pub(crate) copies: [RecipeNodeId; N],
 }
 
-impl Driven {
+impl Driven<4> {
     fn new(dimension: editor_core::Dimension, stand: impl Fn(Formula) -> Vec<Slide>) -> Self {
         use editor_core::Dimension::{Angle, Length};
         let (doc, q) = named(empty("flag_lanes"), "q", dimension, 0.0);
@@ -1214,19 +1222,120 @@ impl Driven {
         });
         Self { doc, copies }
     }
+}
 
-    fn var(&self, name: &str) -> VarId {
+impl<const N: usize> Driven<N> {
+    pub(crate) fn var(&self, name: &str) -> VarId {
         self.doc.var_named(name).expect("declared")
     }
 
     /// The placements over a box, at the symbolic lane.
-    fn held(&self, over: &EvalOptions) -> [[geom_core::Interval; 12]; 4] {
+    pub(crate) fn held(&self, over: &EvalOptions) -> [[geom_core::Interval; 12]; N] {
         let dials = editor_core::drive::SymbolicDials::default();
         let run = || {
-            lane::<geom_core::Sym<geom_core::Interval>>(&self.doc, self.copies, over)
+            lane::<N, geom_core::Sym<geom_core::Interval>>(&self.doc, self.copies, over)
                 .map(|at| at.map(|c| c.value()))
         };
         geom_core::sym::with_session_retry(dials.budget(), dials.rules, dials.retry, run).0
+    }
+
+    /// Each copy's motion carries the tangent of `q`, `s` and `t`: a dual
+    /// run beside the difference of two values, at two values of `q`.
+    pub(crate) fn carries_its_tangents(&self) {
+        for (q, moved) in [(0.0, ["q", "s"]), (0.37, ["q", "t"])] {
+            let nominal = [q, 0.8, 0.4];
+            let doc = self.at(nominal);
+            for name in moved {
+                let i = ["q", "s", "t"]
+                    .iter()
+                    .position(|n| *n == name)
+                    .expect("a name");
+                let [lo, hi] = [-1e-6, 1e-6].map(|by| {
+                    let mut at = nominal;
+                    at[i] += by;
+                    lane::<N, f64>(&self.at(at), self.copies, &EvalOptions::default())
+                });
+                let seeded = EvalOptions {
+                    seeding: editor_core::Seeding::one(self.var(name)),
+                    ..EvalOptions::default()
+                };
+                let dual = lane::<N, geom_core::Dual64>(&doc, self.copies, &seeded);
+                for (kind, ((lo, hi), dual)) in lo.iter().zip(&hi).zip(&dual).enumerate() {
+                    for (k, d) in dual.iter().enumerate() {
+                        let want = (hi[k] - lo[k]) / 2e-6;
+                        assert!(
+                            (d.deriv - want).abs() < 1e-6,
+                            "copy {kind} at {q}, entry {k} by {name}: {d:?} beside {want}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// Each copy's motion over a box of `q`, `s` and `t` encloses that of
+    /// each of four members, and is no wider than a few times the box.
+    pub(crate) fn encloses_its_members(&self) {
+        let half = 0.01;
+        let nominal = [0.0, 0.8, 0.4];
+        let axes = ["q", "s", "t"].map(|name| {
+            let varying = editor_core::BoxAxis::Varying {
+                lo: -half,
+                hi: half,
+            };
+            (self.var(name), varying)
+        });
+        let boxed = EvalOptions {
+            param_box: Some(std::sync::Arc::new(editor_core::ParamBox::from_axes(
+                std::collections::BTreeMap::from(axes),
+            ))),
+            ..EvalOptions::default()
+        };
+        let held = self.held(&boxed);
+        for by in [
+            [-1.0, -1.0, 1.0],
+            [-1.0, 1.0, -1.0],
+            [0.3, 0.7, 0.2],
+            [1.0, 1.0, 1.0],
+        ] {
+            let at = [0, 1, 2].map(|k| nominal[k] + half * by[k]);
+            let members = lane::<N, f64>(&self.at(at), self.copies, &EvalOptions::default());
+            for (kind, (held, member)) in held.iter().zip(members).enumerate() {
+                for (k, (b, m)) in held.iter().zip(member).enumerate() {
+                    assert!(
+                        b.lo() - 1e-13 <= m && m <= b.hi() + 1e-13 && b.hi() - b.lo() < 0.1,
+                        "copy {kind}, entry {k} at {by:?}: {m} in {b:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// The width of the first copy's placement over a box of `q`, beside
+    /// what its two ends reach: the greatest ratio of an entry that moves.
+    pub(crate) fn boxed_over_members(&self) -> f64 {
+        let half = 0.01;
+        let varying = editor_core::BoxAxis::Varying {
+            lo: -half,
+            hi: half,
+        };
+        let boxed = EvalOptions {
+            param_box: Some(std::sync::Arc::new(editor_core::ParamBox::from_axes(
+                std::collections::BTreeMap::from([(self.var("q"), varying)]),
+            ))),
+            ..EvalOptions::default()
+        };
+        let held = self.held(&boxed);
+        let [lo, hi] = [-half, half].map(|q| {
+            let doc = self.at([q, 0.8, 0.4]);
+            lane::<N, f64>(&doc, self.copies, &EvalOptions::default())
+        });
+        let over = held[0].iter().zip(lo[0].iter().zip(&hi[0]));
+        let ratios = over.filter_map(|(held, (lo, hi))| {
+            let reach = (hi - lo).abs();
+            (reach > 1e-6).then(|| (held.hi() - held.lo()) / reach)
+        });
+        ratios.reduce(f64::max).expect("an entry that moves")
     }
 
     /// The document with each variable set.
@@ -1256,35 +1365,7 @@ fn a_flag_and_a_pivot_mate_carry_a_turning_targets_tangent() {
             (Coord::spin(TargetAxis::Y), q),
         ]
     });
-    for (q, moved) in [(0.0, ["q", "s"]), (0.37, ["q", "t"])] {
-        let nominal = [q, 0.8, 0.4];
-        let doc = driven.at(nominal);
-        for name in moved {
-            let i = ["q", "s", "t"]
-                .iter()
-                .position(|n| *n == name)
-                .expect("a name");
-            let [lo, hi] = [-1e-6, 1e-6].map(|by| {
-                let mut at = nominal;
-                at[i] += by;
-                lane::<f64>(&driven.at(at), driven.copies, &EvalOptions::default())
-            });
-            let seeded = EvalOptions {
-                seeding: editor_core::Seeding::one(driven.var(name)),
-                ..EvalOptions::default()
-            };
-            let dual = lane::<geom_core::Dual64>(&doc, driven.copies, &seeded);
-            for (kind, ((lo, hi), dual)) in lo.iter().zip(&hi).zip(&dual).enumerate() {
-                for (k, d) in dual.iter().enumerate() {
-                    let want = (hi[k] - lo[k]) / 2e-6;
-                    assert!(
-                        (d.deriv - want).abs() < 1e-6,
-                        "copy {kind} at {q}, entry {k} by {name}: {d:?} beside {want}"
-                    );
-                }
-            }
-        }
-    }
+    driven.carries_its_tangents();
 }
 
 /// **Each kind's mate encloses its members over a box** in which the
@@ -1300,39 +1381,7 @@ fn a_flag_and_a_pivot_mate_enclose_each_member_of_a_box() {
             (Coord::spin(TargetAxis::Y), ang(-0.8)),
         ]
     });
-    let half = 0.01;
-    let nominal = [0.0, 0.8, 0.4];
-    let axes = ["q", "s", "t"].map(|name| {
-        let varying = editor_core::BoxAxis::Varying {
-            lo: -half,
-            hi: half,
-        };
-        (driven.var(name), varying)
-    });
-    let boxed = EvalOptions {
-        param_box: Some(std::sync::Arc::new(editor_core::ParamBox::from_axes(
-            std::collections::BTreeMap::from(axes),
-        ))),
-        ..EvalOptions::default()
-    };
-    let held = driven.held(&boxed);
-    for by in [
-        [-1.0, -1.0, 1.0],
-        [-1.0, 1.0, -1.0],
-        [0.3, 0.7, 0.2],
-        [1.0, 1.0, 1.0],
-    ] {
-        let at = [0, 1, 2].map(|k| nominal[k] + half * by[k]);
-        let members = lane::<f64>(&driven.at(at), driven.copies, &EvalOptions::default());
-        for (kind, (held, member)) in held.iter().zip(members).enumerate() {
-            for (k, (b, m)) in held.iter().zip(member).enumerate() {
-                assert!(
-                    b.lo() - 1e-13 <= m && m <= b.hi() + 1e-13 && b.hi() - b.lo() < 0.1,
-                    "copy {kind}, entry {k} at {by:?}: {m} in {b:?}"
-                );
-            }
-        }
-    }
+    driven.encloses_its_members();
 }
 
 /// **A copy slid along an axis of the space stands there at its slide
@@ -1362,11 +1411,11 @@ fn a_flags_slide_along_an_axis_reads_no_box_of_its_target() {
 
 /// Each placement's motion at scalar `T`: its three axes and its
 /// translation.
-fn lane<T: editor_core::test_support::AnyEvaluate>(
+fn lane<const N: usize, T: editor_core::test_support::AnyEvaluate>(
     doc: &ProfileDoc,
-    placements: [RecipeNodeId; 4],
+    placements: [RecipeNodeId; N],
     o: &EvalOptions,
-) -> [[T; 12]; 4] {
+) -> [[T; 12]; N] {
     let ev = editor_core::test_support::evaluate_any::<T>(
         doc,
         None,

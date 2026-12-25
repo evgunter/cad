@@ -827,3 +827,149 @@ fn an_act_tried_on_part_of_a_run_is_pressed_for_nothing_after_its_last() {
         ran.recomputed
     );
 }
+
+/// **The recipe graph is built once for each landing**, a part of a run or the
+/// whole: not in a frame of a window at rest, nor for a pointer
+/// that goes over it.
+///
+/// *Red if* the kept graph's key holds what changes in every frame.
+#[test]
+fn the_graph_is_built_once_for_each_landing() {
+    let mut bench = Bench::at_rest();
+    let built = || crate::graph::BUILT.with(std::cell::Cell::get);
+    let at_rest = built();
+    for step in 0..20 {
+        let along = step as f32 / 20.0;
+        let pos = egui::pos2(1280.0 * along, 800.0 * along);
+        bench.driver.step(vec![egui::Event::PointerMoved(pos)]);
+    }
+    assert_eq!(built(), at_rest, "nothing landed");
+
+    let state = |bench: &Bench| {
+        let session = bench.driver.session();
+        session.landed_run().expect("a run").state().0
+    };
+    let mut states = vec![state(&bench)];
+    for step in 0..12 {
+        bench.heights(11.0 + f64::from(step));
+        for _ in 0..3 {
+            bench.driver.step(Vec::new());
+            let now = state(&bench);
+            if states.last() != Some(&now) {
+                states.push(now);
+            }
+        }
+    }
+    let landed = states.len() - 1;
+    assert!(landed >= 12, "the premise: {landed}");
+    assert_eq!(built() - at_rest, landed);
+}
+
+/// The profile-on-a-face form open on the block's top, and the wall of the
+/// block that the camera sees, picked and not traced yet.
+fn drawing_on_the_block() -> (Bench, crate::session::FaceSelection) {
+    let mut bench = Bench::at_rest();
+    bench.driver.app.tools.open(ToolKind::ProfileOnFace);
+    bench.driver.settle().expect("settles");
+    let mut picked = |at| {
+        bench.click_at(at);
+        bench.driver.settle().expect("settles");
+        match bench.driver.session().selection() {
+            Selection::Face(face) => face.clone(),
+            other => panic!("the premise: a face is picked: {other:?}"),
+        }
+    };
+    let _top = picked([0.07, 0.01, 0.02]);
+    let wall = picked([0.07, 0.0, 0.01]);
+    (bench, wall)
+}
+
+/// `wall` taken as the face to trace.
+fn trace(bench: &mut Bench, wall: &crate::session::FaceSelection) {
+    let doc = bench.driver.session().doc().clone();
+    let tool = bench.driver.app.tools.on_face_mut().expect("open");
+    tool.latch_trace(wall, &doc);
+}
+
+/// **A face first traced while the run goes on has no trace to size a profile
+/// by: the button is grey and says that the last change is not evaluated yet**,
+/// until the run is whole.
+///
+/// *Red if* the button takes the press, which adds a profile as large as if
+/// nothing were drawn.
+#[test]
+fn a_profile_waits_for_a_trace_that_the_run_has_not_read() {
+    const BUTTON: &str = "New profile on a face";
+    let (mut bench, wall) = drawing_on_the_block();
+    bench.paced.hold(Some(bench.cut));
+    bench.heights(15.0);
+    bench.until_held();
+    trace(&mut bench, &wall);
+    bench.frames(3);
+    let before = bench.driver.session().committed_doc().clone();
+    let waits = crate::nodes::Waits::RUN;
+    assert!(
+        bench.says(&format!("the trace: {waits}")),
+        "{}",
+        bench.driver.dump()
+    );
+    let _refused = bench.driver.click(BUTTON, 0);
+    bench.frames(3);
+    assert!(
+        *bench.driver.session().committed_doc() == before,
+        "it is grey"
+    );
+
+    bench.paced.hold(None);
+    bench.driver.settle().expect("settles");
+    assert!(!bench.says(waits), "{}", bench.driver.dump());
+    bench.driver.click(BUTTON, 0).expect("live");
+    bench.driver.settle().expect("settles");
+    assert!(
+        *bench.driver.session().committed_doc() != before,
+        "it adds one"
+    );
+}
+
+/// **The trace a profile on a face starts from is shown, and is what the
+/// profile is as large as, while the document's run goes on**, and it is read
+/// again once that is whole.
+///
+/// *Red if* the trace is read again off a part of the run, which answers for
+/// no name: its points go, and the profile added then is as large as if
+/// nothing were drawn.
+#[test]
+fn a_trace_is_kept_while_the_run_goes_on() {
+    let (mut bench, wall) = drawing_on_the_block();
+    trace(&mut bench, &wall);
+    bench.driver.settle().expect("settles");
+    let points = |bench: &Bench| {
+        let shown = bench.driver.app.drafts.trace_shown.as_ref().expect("read");
+        (shown.read.as_ref()).map_or_else(|why| Err(why.to_string()), |it| Ok(it.marks.marks.len()))
+    };
+    let profile = |bench: &Bench| {
+        let app = &bench.driver.app;
+        let tool = app.tools.on_face().expect("open");
+        let op = app.drafts.on_face_op(tool, app.session.notation());
+        format!("{:?}", op.expect("an op"))
+    };
+    let (at_rest, starts) = (points(&bench), profile(&bench));
+    assert!(
+        at_rest.as_ref().is_ok_and(|&n| n > 0),
+        "the premise: {at_rest:?}"
+    );
+
+    bench.paced.hold(Some(bench.cut));
+    bench.heights(15.0);
+    bench.until_held();
+    assert!(
+        bench.driver.session().waits_for(bench.cut).is_some(),
+        "the premise: part of the run has landed"
+    );
+    assert_eq!(points(&bench), at_rest);
+    assert_eq!(profile(&bench), starts);
+
+    bench.paced.hold(None);
+    bench.driver.settle().expect("settles");
+    assert!(points(&bench).is_ok_and(|n| n > 0));
+}

@@ -24,7 +24,7 @@ use pncad::document::{
     RecipeNodeId, Recording, Spell, VarId,
 };
 
-use crate::world::{Covers, ReadBody};
+use crate::world::{Covers, MemberAt, Named, ReadBody};
 
 /// An entry as the document holds it.
 pub type Stored = Spell<VarId>;
@@ -60,8 +60,8 @@ impl Rewritten {
     }
 
     /// The read by which the product slot itself reads this alone, or
-    /// `None` for some members of a family, one or all but some, which
-    /// only a list reads.
+    /// `None` for some members of a family, one, a row, or all but some,
+    /// which only a list reads.
     fn slot_read(&self, doc: &Doc<ProfileProgram>) -> Option<Operand> {
         let read = self.afresh.read();
         let member = read.is_indexed()
@@ -123,24 +123,64 @@ impl Entry {
         }
     }
 
-    /// This entry leaving out the members `other` does, where both splice
-    /// a family in: for one that takes `other`'s place, of a family keyed
-    /// alike.
-    pub fn leaving_out_as(mut self, other: &Entry) -> Self {
-        if let Spell::All { less, .. } = &mut self.reads {
+    /// This entry, a family, reading the members of it that `other` reads of
+    /// its own: the same row, less the same members, or the same one member.
+    /// For one that takes `other`'s place, of a family keyed alike.
+    pub fn of_the_members_of(mut self, doc: &Doc<ProfileProgram>, other: &Entry) -> Self {
+        if !self.reads.is_splice() {
+            return self;
+        }
+        // A member's key is a row's of a family with an index more, a pattern
+        // of the one that `other` reads.
+        let rank = |var| {
+            let node = doc.operation_of(doc.through_sources(var).read);
+            node.and_then(|node| doc.node_reach(node).chain().map(<[VarId]>::len))
+        };
+        if other.is_member() && rank(self.var()) == rank(other.var()) {
+            let as_member = |entry: &Written| {
+                let read = entry.read().read.clone();
+                Spell::One(BodyRead::indexed(
+                    read,
+                    other.written.afresh.read().at.clone(),
+                ))
+            };
+            self.reads = Spell::One(BodyRead {
+                read: self.var(),
+                at: other.reads.read().at.clone(),
+            });
+            self.written = Rewritten {
+                kept: as_member(&self.written.kept),
+                afresh: as_member(&self.written.afresh),
+            };
+            return self;
+        }
+        if let Spell::All { family, less } = &mut self.reads {
+            family.at.clone_from(&other.reads.read().at);
             less.extend(other.reads.left_out().iter().cloned());
         }
         let keys = other.written.afresh.left_out();
+        let row = &other.written.afresh.read().at;
+        let as_other = |mut entry: Written| {
+            entry.read_mut().at.clone_from(row);
+            less(entry, keys)
+        };
         self.written = Rewritten {
-            kept: less(self.written.kept, keys),
-            afresh: less(self.written.afresh, keys),
+            kept: as_other(self.written.kept),
+            afresh: as_other(self.written.afresh),
         };
         self
     }
 
     /// Whether it reads one member of a family by its index.
     pub fn is_member(&self) -> bool {
-        self.reads.read().is_indexed()
+        !self.reads.is_splice() && self.reads.read().is_indexed()
+    }
+
+    /// Whether it splices in what one key of a family covers: a row, the
+    /// members under a key shorter than theirs ([`Spell`]); by a member's own
+    /// key, which a file may hold and no press writes, that member.
+    pub fn is_row(&self) -> bool {
+        self.reads.is_splice() && self.reads.read().is_indexed()
     }
 
     /// Whether, in the product's list, it shows the body at `body` of its
@@ -153,12 +193,6 @@ impl Entry {
     /// The variable read: for a member read, its family.
     pub fn var(&self) -> VarId {
         self.reads.read().read
-    }
-
-    /// Whether it reads `var` itself, or its family less some members,
-    /// and no one member of it.
-    pub fn is_whole(&self, var: VarId) -> bool {
-        self.var() == var && !self.is_member()
     }
 }
 
@@ -233,8 +267,11 @@ pub fn of_the_product(doc: &Doc<ProfileProgram>) -> Vec<Entry> {
 /// world for the product's; `None` for a read of no body.
 pub fn shows(doc: &Doc<ProfileProgram>, list: RecipeNodeId, entry: &Stored) -> Option<ReadBody> {
     let read = entry.read();
-    let shown = crate::world::shown_by(doc, list, read.read, &read.at)?;
-    if entry.left_out().is_empty() {
+    // A splice's index is a row's, which is one member's to no reader: the
+    // members of it are those that the entry lists, below.
+    let at = if entry.is_splice() { &[][..] } else { &read.at };
+    let shown = crate::world::shown_by(doc, list, read.read, at)?;
+    if !entry.is_splice() || !read.is_indexed() && entry.left_out().is_empty() {
         return Some(shown);
     }
     // A list inside a binder lists for each of its own members: what any of
@@ -258,16 +295,17 @@ pub fn shows(doc: &Doc<ProfileProgram>, list: RecipeNodeId, entry: &Stored) -> O
         .filter(|(_, member)| !lists(member))
         .flat_map(|(at, _)| bodies_of_member(doc, shown.node, at))
         .collect();
-    let covers = match &shown.covers {
-        Covers::AllBut(but) => Covers::AllBut(&out | but),
-        Covers::Only(bodies) => Covers::Only(bodies - &out),
-    };
+    let covers = shown.covers.without(&out);
     Some(ReadBody { covers, ..shown })
 }
 
 /// The bodies that member `member` of the family `node` is in its value:
 /// itself, or for a split of each member its two halves.
-fn bodies_of_member(doc: &Doc<ProfileProgram>, node: RecipeNodeId, member: u32) -> Vec<u32> {
+pub(crate) fn bodies_of_member(
+    doc: &Doc<ProfileProgram>,
+    node: RecipeNodeId,
+    member: u32,
+) -> Vec<u32> {
     if matches!(doc.node(node), Some(Node::Split { .. })) {
         [0, 1]
             .map(|port| crate::world::half_body(member, port))
@@ -294,12 +332,7 @@ fn family_read(doc: &Doc<ProfileProgram>, var: VarId) -> Option<(ReadBody, u32)>
 /// of. `None` where `var` reads no family, or it has no such member.
 pub fn member_at(doc: &Doc<ProfileProgram>, var: VarId, body: u32) -> Option<u32> {
     let (family, count) = family_read(doc, var)?;
-    let split = matches!(doc.node(family.node), Some(Node::Split { .. }));
-    let member = if split {
-        crate::world::half_at(body).0
-    } else {
-        body
-    };
+    let member = crate::world::member_of_body(doc, family.node, body);
     (member < count).then_some(member)
 }
 
@@ -322,59 +355,257 @@ pub fn members_shown(
         .map(|(_, covers)| covers)
         .collect();
     let shows = |member: &u32| {
-        let bodies = bodies_of_member(doc, family.node, *member);
+        let bodies = family.bodies_of(doc, MemberAt(*member));
         bodies
             .into_iter()
-            .filter(|&body| family.covers.covers(body))
             .any(|body| shown.iter().any(|covers| covers.covers(body)))
     };
     Some((count, (0..count).filter(shows).collect()))
 }
 
-/// **`entries`, those of `list`, with the members `at` of the family `var`
-/// back in**, `is_it` saying which reads are of it: the entry that leaves one out leaves it out no more, and one
-/// that no entry leaves out is an entry of its own after the rest.
-pub fn with_members(
+/// How many members the family has that `var` reads; `None` where it reads
+/// none.
+pub fn member_count(doc: &Doc<ProfileProgram>, var: VarId) -> Option<u32> {
+    family_read(doc, var).map(|(_, count)| count)
+}
+
+/// Whether `var` reads a family, whole or a half of each member.
+pub fn is_a_family(doc: &Doc<ProfileProgram>, var: VarId) -> bool {
+    family_read(doc, var).is_some()
+}
+
+/// **The member of the family `var` that the placement `placement` copies**,
+/// by its place in the family; `None` for one that copies something else, the
+/// whole family, or a member for each of its own.
+pub fn member_copied(
+    doc: &Doc<ProfileProgram>,
+    var: VarId,
+    placement: RecipeNodeId,
+) -> Option<u32> {
+    let (family, _) = family_read(doc, var)?;
+    let Some(Node::Place { source, .. }) = doc.node(placement) else {
+        return None;
+    };
+    let copied = crate::world::shown_by(doc, placement, source.read, &source.at)?;
+    if copied.node != family.node || copied.piece.is_some() {
+        return None;
+    }
+    match &copied.covers {
+        Covers::Only(bodies) => match Vec::from_iter(bodies)[..] {
+            [&body] if family.covers.covers(body) => member_at(doc, var, body),
+            _ => None,
+        },
+        Covers::AllBut(_) => None,
+    }
+}
+
+/// What the index key `key` of `family` names where `list` reads it; nothing
+/// said for a list in a binder, which reads it once for each of its own
+/// members.
+fn named_by(
+    doc: &Doc<ProfileProgram>,
+    list: RecipeNodeId,
+    family: RecipeNodeId,
+    key: &[VarId],
+) -> Named {
+    if doc
+        .node_reach(list)
+        .chain()
+        .is_some_and(<[VarId]>::is_empty)
+    {
+        crate::world::named_by(doc, None, family, key)
+    } else {
+        Named::Unsaid
+    }
+}
+
+/// The operation that makes the family `var` reads.
+fn family_of(doc: &Doc<ProfileProgram>, var: VarId) -> Option<RecipeNodeId> {
+    doc.operation_of(doc.through_sources(var).read)
+}
+
+/// Whether one of `entries`, those of `list`, reads a member or a row that the
+/// family `var` does not have any more: that entry fails the list. `is_it` says
+/// which reads are of the family.
+pub fn names_a_member_gone(
+    doc: &Doc<ProfileProgram>,
+    (list, entries): (RecipeNodeId, &[Entry]),
+    var: VarId,
+    is_it: &dyn Fn(VarId) -> bool,
+) -> bool {
+    family_of(doc, var).is_some_and(|family| {
+        let mut its = entries.iter().filter(|entry| is_it(entry.var()));
+        its.any(|entry| {
+            entry.reads.read().is_indexed()
+                && named_by(doc, list, family, &entry.reads.read().at) == Named::Gone
+        })
+    })
+}
+
+/// `entry` with those of its left-out keys that `stays` answers to.
+fn keeping(mut entry: Rewritten, stays: &[bool]) -> Rewritten {
+    for entry in [&mut entry.kept, &mut entry.afresh] {
+        if let Spell::All { less, .. } = entry {
+            let mut stays = stays.iter();
+            less.retain(|_| stays.next().copied().unwrap_or(true));
+        }
+    }
+    entry
+}
+
+/// **`entries`, those of `list`, with member `at` of the family `var` back
+/// in**, `is_it` saying which reads are of it: the entry that leaves it out
+/// leaves it out no more, and one that no entry leaves out by its own key is an
+/// entry of its own after the rest: a row left out stays out beside it. What
+/// names a member or a row that the family does not have any more goes with
+/// it, a key or an entry. `None` where no entry spells the
+/// member.
+pub fn with_member(
     doc: &Doc<ProfileProgram>,
     (list, entries): (RecipeNodeId, Vec<Entry>),
-    (var, at): (VarId, &BTreeSet<u32>),
+    (var, at): (VarId, u32),
     is_it: &dyn Fn(VarId) -> bool,
-) -> Vec<Rewritten> {
-    let node = doc.operation_of(doc.through_sources(var).read);
-    let mut absent = at.clone();
-    let mut out: Vec<Rewritten> = Vec::with_capacity(entries.len());
+) -> Option<Vec<Rewritten>> {
+    let family = family_of(doc, var)?;
+    let mut absent = true;
+    let mut out: Vec<Rewritten> = Vec::with_capacity(entries.len() + 1);
     for entry in entries {
-        let mut written = entry.written;
-        if is_it(entry.reads.read().read) {
-            let stays: Vec<bool> = entry
-                .reads
-                .left_out()
-                .iter()
-                .map(|key| {
-                    let member = node
-                        .and_then(|node| crate::world::members_read(doc, list, node, key))
-                        .and_then(|members| members.first().copied());
-                    !member.is_some_and(|member| absent.remove(&member))
-                })
-                .collect();
-            for entry in [&mut written.kept, &mut written.afresh] {
-                if let Spell::All { less, .. } = entry {
-                    let mut stays = stays.iter();
-                    less.retain(|_| stays.next().copied().unwrap_or(true));
-                }
-            }
+        if !is_it(entry.var()) {
+            out.push(entry.written);
+            continue;
         }
-        out.push(written);
+        let read = &entry.reads.read().at;
+        if !read.is_empty() && named_by(doc, list, family, read) == Named::Gone {
+            continue;
+        }
+        let rank = doc.node_reach(family).chain().map_or(0, <[VarId]>::len);
+        let stays = |key: &Vec<VarId>| match named_by(doc, list, family, key) {
+            Named::Members(members) if key.len() == rank && members == [at] => {
+                absent = false;
+                false
+            }
+            Named::Members(_) | Named::Unsaid => true,
+            Named::Gone => false,
+        };
+        let stays: Vec<bool> = entry.reads.left_out().iter().map(stays).collect();
+        out.push(keeping(entry.written, &stays));
     }
-    let values = node.and_then(|node| crate::world::members_of(doc, node));
-    for (_, key) in (0u32..)
-        .zip(values.unwrap_or_default())
-        .filter(|(at, _)| absent.contains(at))
-    {
-        let index = key.into_iter().map(Formula::count).collect();
-        out.push(Spell::One(BodyRead::indexed(written_out(doc, var), index)).into());
+    if absent {
+        out.push(member_alone(doc, var, at)?);
     }
-    out
+    Some(out)
+}
+
+/// **`entries`, those of `list`, with the family `var` as one entry less the
+/// members `less`**, `is_it` saying which reads are of it: so the list
+/// follows the family's count. It stands where the first entry of the family
+/// did, and the entries of the members and of the rows go into it, with any that
+/// names one the family does not have any more. An entry that reads a member for
+/// each of the list's own stays as it is. `None` where a member has no key.
+pub fn with_the_family(
+    doc: &Doc<ProfileProgram>,
+    (list, entries): (RecipeNodeId, Vec<Entry>),
+    (var, less): (VarId, &BTreeSet<u32>),
+    is_it: &dyn Fn(VarId) -> bool,
+) -> Option<Vec<Rewritten>> {
+    let family = family_of(doc, var)?;
+    let goes_in = |entry: &Entry| {
+        is_it(entry.var())
+            && !(entry.reads.read().is_indexed()
+                && named_by(doc, list, family, &entry.reads.read().at) == Named::Unsaid)
+    };
+    // The family's own entry keeps the keys of the members still left out as
+    // they were written, and those that say nothing here. A row's is no entry
+    // of the family.
+    let own = entries
+        .iter()
+        .find(|entry| goes_in(entry) && entry.reads.is_splice() && !entry.is_row());
+    let mut left = less.clone();
+    let written = match own {
+        Some(entry) => {
+            let stays = |key: &Vec<VarId>| match named_by(doc, list, family, key) {
+                // A key stays while all that it covers is left out.
+                Named::Members(members) => {
+                    let out = members.iter().all(|member| left.contains(member));
+                    if out {
+                        left.retain(|member| !members.contains(member));
+                    }
+                    out
+                }
+                Named::Unsaid => true,
+                Named::Gone => false,
+            };
+            let stays: Vec<bool> = entry.reads.left_out().iter().map(stays).collect();
+            keeping(entry.written.clone(), &stays)
+        }
+        None => Entry::of(doc, var).written,
+    };
+    let members = crate::world::members_of(doc, family)?;
+    let keys: Vec<Vec<i64>> = left
+        .into_iter()
+        .map(|at| members.get(usize::try_from(at).ok()?).cloned())
+        .collect::<Option<_>>()?;
+    let mut written = Some(written.leaving_out(&keys));
+    let mut out: Vec<Rewritten> = Vec::with_capacity(entries.len() + 1);
+    for entry in entries {
+        if goes_in(&entry) {
+            out.extend(written.take());
+        } else {
+            out.push(entry.written);
+        }
+    }
+    out.extend(written);
+    Some(out)
+}
+
+/// The entry that reads member `at` of the family `var` and no other; `None`
+/// where the family has no such member.
+pub fn member_alone(doc: &Doc<ProfileProgram>, var: VarId, at: u32) -> Option<Rewritten> {
+    let key = crate::world::members_of(doc, family_of(doc, var)?)?
+        .into_iter()
+        .nth(usize::try_from(at).ok()?)?;
+    let index = key.into_iter().map(Formula::count).collect();
+    Some(Spell::One(BodyRead::indexed(written_out(doc, var), index)).into())
+}
+
+/// **`entries`, those of `list`, without member `at` of the family that
+/// `is_it` answers to**: an entry reading it alone goes, and one that
+/// splices the family in leaves it out. One that then shows nothing goes
+/// too, unless a feature still reads a member of the family (`used`), whose
+/// result stands for it. `None` where no entry is the member's to leave.
+pub fn without_member(
+    doc: &Doc<ProfileProgram>,
+    (list, entries): (RecipeNodeId, Vec<Entry>),
+    (at, used): (u32, bool),
+    is_it: &dyn Fn(VarId) -> bool,
+) -> Option<Vec<Rewritten>> {
+    let mut taken = false;
+    let mut out = Vec::with_capacity(entries.len());
+    for entry in entries {
+        let shown = shows(doc, list, &entry.reads)
+            .filter(|shown| is_it(entry.var()) && shown.piece.is_none());
+        let Some(shown) = shown else {
+            out.push(entry.written);
+            continue;
+        };
+        let count = crate::world::body_count(doc, shown.node).unwrap_or(0);
+        let own = bodies_of_member(doc, shown.node, at);
+        let (its, others): (Vec<u32>, Vec<u32>) =
+            (shown.covers.within(count).into_iter()).partition(|body| own.contains(body));
+        // A read that names several, one in each of its reader's own
+        // members, is no one member's to drop.
+        if its.is_empty() || (!entry.reads.is_splice() && !others.is_empty()) {
+            out.push(entry.written);
+            continue;
+        }
+        taken = true;
+        if entry.reads.is_splice() && (used || !others.is_empty()) {
+            let members = crate::world::members_of(doc, shown.node)?;
+            let key = members.into_iter().nth(usize::try_from(at).ok()?)?;
+            out.push(entry.written.leaving_out(&[key]));
+        }
+    }
+    taken.then_some(out)
 }
 
 /// **How an operation makes its result of what it reads**, which says
@@ -412,13 +643,9 @@ pub enum Results {
     /// ([`Makes::EachMember`]).
     EachMember(Vec<Operand>),
     /// A family of copies of a family ([`Makes::Copies`]), keyed by its keys
-    /// and then by the copy, the first standing where the member does.
-    Copies {
-        /// The copies.
-        family: Operand,
-        /// How many there are of each member.
-        count: i64,
-    },
+    /// and then by the copy, the first standing where the member does: the
+    /// copies of one member are a row of it.
+    Copies(Operand),
 }
 
 /// **What the lists that show an operation's reads become**: the one rule
@@ -444,8 +671,8 @@ pub enum Results {
 /// alone, the tool's entry included.
 ///
 /// **A pattern of a family** brings into a list the copies of what the list
-/// held, and no others: of the whole family, all; of a member, its own,
-/// written out one by one; and of a family less some, none of those left
+/// held, and no others, whatever its count becomes: of the whole family,
+/// all; of a member, its own, a row of the copies; and of a family less some, none of those left
 /// out, but where another body stands for one ([`LeftOut`]), which its first
 /// copy alone would stand on.
 ///
@@ -483,8 +710,14 @@ pub enum Piece {
     Result,
     /// The result of one member, read at these indices.
     Member(Vec<Formula>),
-    /// The result of each member of a family but those left out.
-    Family(Vec<LeftOut>),
+    /// The result of each member of a family but those left out, or of a
+    /// row of it.
+    Family {
+        /// The row's key, none for all of the family.
+        row: Vec<Formula>,
+        /// The members left out.
+        less: Vec<LeftOut>,
+    },
 }
 
 /// A member that an entry leaves out.
@@ -595,9 +828,9 @@ fn left(
     entry: &Entry,
     taken: &[ReadBody],
 ) -> Option<Vec<Written>> {
-    // A list in a binder that reads a member at its own index reads
+    // A list in a binder that reads a member or a row at its own index reads
     // another in each, so no one result stands for it.
-    if entry.is_member()
+    if entry.reads.read().is_indexed()
         && doc
             .node_reach(list)
             .chain()
@@ -641,9 +874,7 @@ fn less_met(
     met: &[ReadBody],
 ) -> Option<Written> {
     let went = |member: u32| {
-        let of_it = bodies_of_member(doc, shown.node, member).into_iter();
-        let bodies: BTreeSet<u32> = of_it.filter(|&body| shown.covers.covers(body)).collect();
-        let covers = Covers::Only(bodies);
+        let covers = Covers::Only(shown.bodies_of(doc, MemberAt(member)));
         covers != Covers::Only(BTreeSet::new())
             && read_all(
                 doc,
@@ -1105,35 +1336,18 @@ impl Plan {
         })
     }
 
-    /// The lists that `is_it` finds a piece of, the product's slot as the
-    /// world.
-    fn holding_a(&self, is_it: impl Fn(&Piece) -> bool) -> Vec<RecipeNodeId> {
-        let slot = self.slot.iter().filter(|slot| slot.iter().any(&is_it));
-        let lists = self
-            .lists
-            .iter()
-            .filter(|list| list.pieces.iter().any(&is_it));
+    /// The lists that get anything of the family's copies, the product's slot
+    /// as the world.
+    pub fn of_the_family(&self) -> Vec<RecipeNodeId> {
+        let some = |pieces: &[Piece]| {
+            let of_it = |piece: &Piece| matches!(piece, Piece::Member(_) | Piece::Family { .. });
+            pieces.iter().any(of_it)
+        };
+        let slot = self.slot.iter().filter(|slot| some(slot));
+        let lists = self.lists.iter().filter(|list| some(&list.pieces));
         slot.map(|_| RecipeNodeId::WORLD)
             .chain(lists.map(|list| list.list))
             .collect()
-    }
-
-    /// The lists that get the copies of a member written out one by one.
-    pub fn written_out(&self) -> Vec<RecipeNodeId> {
-        self.holding_a(|piece| matches!(piece, Piece::Member(_)))
-    }
-
-    /// The lists that leave the copies of a member out one by one.
-    pub fn left_out(&self) -> Vec<RecipeNodeId> {
-        self.holding_a(|piece| match piece {
-            Piece::Family(less) => less.iter().any(|left| !left.stood_for),
-            _ => false,
-        })
-    }
-
-    /// The lists that get anything of the family's copies.
-    pub fn of_the_family(&self) -> Vec<RecipeNodeId> {
-        self.holding_a(|piece| matches!(piece, Piece::Member(_) | Piece::Family(_)))
     }
 
     /// Whether the product slot comes to read the result alone.
@@ -1288,7 +1502,15 @@ impl Planning<'_> {
                 return Vec::new();
             }
             if self.of_the_family(list, entry) {
-                let of_family = || Piece::Family(self.left_out(list, entry));
+                // The key of the row read, none for all of the family.
+                let read = |entry: &Written| match entry {
+                    Spell::All { family, .. } => family.at.clone(),
+                    Spell::One(_) => Vec::new(),
+                };
+                let of_family = || Piece::Family {
+                    row: read(&entry.written.afresh),
+                    less: self.left_out(list, entry),
+                };
                 return vec![member_of(doc, list, entry).map_or_else(of_family, Piece::Member)];
             }
             let shown = self.shown(list, entry);
@@ -1326,14 +1548,10 @@ impl Planning<'_> {
                         pieces.extend(left.iter().cloned().map(Piece::Kept));
                         let results = becomes(list, entry, &mut given);
                         if !results.is_empty() {
-                            let mut gives = self.shown(list, entry);
-                            // An entry that stays gives a place for the body
-                            // that the result stands for, and for no other
-                            // that went from it.
-                            if !left.is_empty() {
-                                gives.retain(|body| replaced(body));
-                            }
-                            placed.extend(gives);
+                            // The body that the result stands for, and no
+                            // other that went by the same entry.
+                            let gives = self.shown(list, entry).into_iter();
+                            placed.extend(gives.filter(replaced));
                         }
                         pieces.extend(results);
                     }
@@ -1404,17 +1622,15 @@ fn member_of(doc: &Doc<ProfileProgram>, list: RecipeNodeId, entry: &Entry) -> Op
     if entry.is_member() {
         return Some(entry.written.afresh.read().at.clone());
     }
+    // One of which one is left is a family still, and follows its count.
+    if entry.reads.is_splice() {
+        return None;
+    }
     let read = shows(doc, list, &entry.reads)?;
     let Covers::Only(bodies) = &read.covers else {
         return None;
     };
-    let split = matches!(doc.node(read.node), Some(Node::Split { .. }));
-    let at = *bodies.first()?;
-    let at = if split {
-        crate::world::half_at(at).0
-    } else {
-        at
-    };
+    let at = crate::world::member_of_body(doc, read.node, *bodies.first()?);
     if bodies.len() != 1 {
         return None;
     }
@@ -1423,12 +1639,6 @@ fn member_of(doc: &Doc<ProfileProgram>, list: RecipeNodeId, entry: &Entry) -> Op
         .into_iter()
         .nth(at)?;
     Some(values.into_iter().map(Formula::count).collect())
-}
-
-/// The keys of the first `count` copies of the member at `key`.
-fn copies_of(key: &[Formula], count: i64) -> impl Iterator<Item = Vec<Formula>> {
-    let key = key.to_vec();
-    (0..count).map(move |copy| [&key[..], &[Formula::count(copy)]].concat())
 }
 
 /// `pieces` as a list writes them, the results being `results`.
@@ -1442,28 +1652,31 @@ pub fn written(pieces: Vec<Piece>, results: &Results) -> Vec<Written> {
                 .iter()
                 .map(|family| Spell::all(BodyRead::plain(family.clone())))
                 .collect(),
-            (Piece::Family(less), Results::EachMember(families)) => families
+            (Piece::Family { row, less }, Results::EachMember(families)) => families
                 .iter()
                 .map(|family| {
                     let keys = less.iter().map(|left| left.key.clone()).collect();
-                    Spell::less(BodyRead::plain(family.clone()), keys)
+                    Spell::less(BodyRead::indexed(family.clone(), row.clone()), keys)
                 })
                 .collect(),
-            (Piece::Result, Results::Copies { family, .. }) => {
+            (Piece::Result, Results::Copies(family)) => {
                 vec![Spell::all(BodyRead::plain(family.clone()))]
             }
             // The copies of a member that is out are out, but where another
             // body stands for it: the first copy alone would stand on that.
-            (Piece::Family(less), Results::Copies { family, count }) => {
-                let keys = less.iter().flat_map(|left| {
-                    let out = if left.stood_for { 1 } else { *count };
-                    copies_of(&left.key, out)
+            (Piece::Family { row, less }, Results::Copies(family)) => {
+                let keys = less.into_iter().map(|left| {
+                    let first = left.stood_for.then(|| Formula::count(0));
+                    left.key.into_iter().chain(first).collect()
                 });
-                vec![Spell::less(BodyRead::plain(family.clone()), keys.collect())]
+                vec![Spell::less(
+                    BodyRead::indexed(family.clone(), row),
+                    keys.collect(),
+                )]
             }
-            (Piece::Member(at), Results::Copies { family, count }) => copies_of(&at, *count)
-                .map(|key| Spell::One(BodyRead::indexed(family.clone(), key)))
-                .collect(),
+            (Piece::Member(at), Results::Copies(family)) => {
+                vec![Spell::all(BodyRead::indexed(family.clone(), at))]
+            }
             (Piece::Member(at), Results::EachMember(families)) => families
                 .iter()
                 .map(|family| Spell::One(BodyRead::indexed(family.clone(), at.clone())))
