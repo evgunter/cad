@@ -2,10 +2,12 @@
 id: a-shallow-edge-that-ends-on-a-faces-corner-keeps-a-record-by-member-order
 kind: issue
 title: A shallow edge that only ends on a face's corner is recorded as lying in the face, in some member orders
-status: open
+status: dispatched
 opened: 2026-12-25
-priority: P2
+priority: P0
 cost: M
+branch: splice/a-carried-record-reads-again
+pr: 11174
 ---
 
 
@@ -27,3 +29,7 @@ records should not depend on the order of its members.
 
 **A way in**: an edge that ends on the face's own vertex is structure,
 and can be asked before any length is.
+
+**It does harm**: the next operation with a plain block on such a result
+is refused (`CarryRefused`, `Stale` or `Unread`), 48 of 224 that main
+built before PR 10816. So it is mended in PR 11174.
