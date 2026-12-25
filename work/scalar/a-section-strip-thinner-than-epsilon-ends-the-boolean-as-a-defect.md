@@ -38,5 +38,9 @@ on `review/one-circle`, a82762f9f8).
 A ball on a cone can end as another defect there: `ClassificationInvariant`, "single-on-edge
 crossing without a flanking record", in five unions of that probe (`cone` 7, 16 in both orders,
 21 and 65), each with a wall 1.3e-5 to 2.2e-5 past the rim. Main refused them in other words.
+So do `cones` 4, 203, 286, 557 and 769 of its later version (65e7224815), at slopes of 0.3 to 30.
+In all of them the wall beside the ball runs on past the rim by a step in band. The cone's line
+and the ball's circle part by `s²/2R` at `s` along the line, `R` the ball's radius, which at those
+steps is 0.09 to 0.85 of ε: the strip again. Traced no further.
 A sample of the poses is in `a_wall_past_the_rim_beside_what_stands_on_it_makes_no_wrong_body`
 (`crates/sweep/tests/a_body_on_a_rods_cap_glues_as_its_rim_reads.rs`).
