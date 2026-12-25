@@ -714,7 +714,9 @@ mod known_row_rows {
             Tol::witness(),
         );
         let net = Surface::Nurbs(Arc::new(ring_over(from, 0.0, wall)));
-        let body = body.with_surface_moved_for_tests(cyl, net.clone()).unwrap();
+        let mut body = body.with_surface_moved_for_tests(cyl, net.clone()).unwrap();
+        // The rows a finished body stores, which a wall's corners are read off.
+        crate::mint_pcurves_of(&mut body, &[key], Tol::witness()).expect("the wall's rows");
         (body, key, net)
     }
 
@@ -755,6 +757,12 @@ mod known_row_rows {
             .vertex_points()
             .find(|(_, p)| p.distance(at) < 1e-6)
             .expect("the sheet's corner");
+        assert!(
+            super::corners(b, *g, sg.spline_chart().expect("a spline wall"))
+                .iter()
+                .any(|c| c.vertex == vertex),
+            "the vertex is a corner of its wall"
+        );
         let mut edges: Vec<_> = a.half_edges().map(|(_, he)| he.edge).collect();
         edges.sort_unstable();
         edges.dedup();
