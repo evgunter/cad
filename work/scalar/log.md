@@ -3123,3 +3123,7 @@ Nothing of ours is reviewed in this container now: PRs 10970 and 10972 have sess
 ## 2026-12-25 04:03Z: `topo`'s bounds have a draft, PR 10977
 
 95 constants marked: 46 `cap`, 29 `unspendable`, 13 `construction`, 6 `unsettled`, 1 `floor`. Not compiled yet, so its review waits. Two things went back at once: each cap is to be followed to its last reader, as PR 10959's review did, and the six `unsettled` ones cite the row that PR 10970 closes, so PR 10970 merges first and they are classed against it.
+
+## 2026-12-25 04:08Z: PR 10920's `editor-core` slow set is in
+
+102 of 106 at its reviewed head, and the four reds are main's: three rows of the tilted cut, and `two_copies_on_one_axis_glue_their_walls_on_one_axis`. That last one stops before the width check that the PR changes, so the lane runs the check on its two documents alone. The `revalue` rows of GREEN's 12-24 row are green on main since PRs 10841 and 10900; the row says so now.
