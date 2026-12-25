@@ -59,17 +59,17 @@ use crate::locus_certificate::LocusCertificate;
 
 /// The most knots [`Ends::graded`] inserts toward one node end (D9).
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// a grading that spends it stops short of the node, and the carrier is
+/// A grading that spends it stops short of the node, and the carrier is
 /// built on it as it stands.
+// work-bound: construction — the carrier is built on the grading as it stands, short of the node
 pub(crate) const NODE_GRADES: usize = 512;
 
 /// The most samples [`Ends::enter`] settles inside a node's box, each
 /// half the last one's distance from the node (D9): from a box a
 /// sixteenth of a unit chart wide, past `√(εR)` at ε = 1e-12.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// the samples it reached are the ones that the carrier is fitted to.
+/// The samples it reached are the ones that the carrier is fitted to.
+// work-bound: construction — the carrier is fitted to the samples reached
 pub(crate) const NODE_SETTLES: usize = 48;
 
 /// How many times the march's tolerance the section's reach across a
@@ -87,6 +87,7 @@ pub(crate) const NODE_SETTLE_FLOOR: f64 = 64.0;
 /// its own toward the node, sees the node across an angle well inside a
 /// sector between the node's rays, which is the ray the arc's end names
 /// (C5).
+// work-bound: unspendable — no loop: the grades added near a node
 pub(crate) const NODE_GRADE_FINE: u32 = 2;
 
 /// How many of an arc's last chords to its node, the reach of its node
@@ -100,10 +101,12 @@ pub(crate) const NODE_FINE_CHORDS: f64 =
 /// straddles (D9), and the ℝ³ lane's `finish_r3` while its tube refuses:
 /// at the last, a span is about a fiftieth of its distance from the node.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// It is part of the construction, and no factor may reach it
+/// (`docs/DESIGN.md` `[failure]`):
 /// an arc between nodes that spends them gives way to a later seed on it
 /// (`super::handle::Banked::closed_loops`), whose carrier is the one stored.
 /// Everywhere else spending them refuses.
+// work-bound: construction — a later seed on the same arc gives the carrier; everywhere else it refuses
 pub const NODE_GRADE_LEVELS: u32 = 5;
 
 /// Where a march from a crossing ended ([`Ends::march_from`]).
@@ -314,6 +317,7 @@ pub(crate) fn close_at<const M: usize, const N: usize, S: LocalSystem<M, N>>(
 /// Hermite's length to read as short: the fewest odd count that gives
 /// the cubic fit its samples without the two ends. Odd, so no step lands
 /// on an end.
+// work-bound: unspendable — no loop: divides a length into steps
 pub(crate) const SHORT_BRANCH_STEPS: usize = (super::SSI_FIT_DEGREE + 1) | 1;
 
 /// The refusal of a branch neither candidate certified, its ends
