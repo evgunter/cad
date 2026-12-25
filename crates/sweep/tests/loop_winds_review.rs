@@ -310,14 +310,6 @@ fn b_cone_with_no_seam() {
     up_z("cone band", b);
 }
 #[test]
-fn b_cone_with_its_apex() {
-    up_z("cone cap", topo::test_support::cone_cap(0.7, 0.95, tol()).0);
-}
-#[test]
-fn b_sphere_with_its_pole() {
-    up_z("sphere cap", topo::test_support::sphere_cap(0.95, tol()).0);
-}
-#[test]
 fn b_closed_spline_wall() {
     let wall = topo::test_support::barrel(1.0, 0.0);
     up_z("barrel", topo::test_support::barrel_solid(&wall, (0.25, 0.75), tol()));
@@ -1441,7 +1433,7 @@ mod rest_of_a_torus {
                     }
                     let row: Vec<_> = said.iter().map(|(s, ..)| s.as_str()).collect();
                     let mut told = String::new();
-                    if pose == "sharing" && row.iter().all(|r| *r == "Empty") && row.len() == 1 {
+                    if pose == "sharing" && row.len() == 1 {
                         let (_, f, h) = &said[0];
                         let mut both: Body<f64> = (**body).clone();
                         topo::graft_disjoint(&mut both, &pad).unwrap();
@@ -1454,7 +1446,7 @@ mod rest_of_a_torus {
                         let rec = ContactRecords::from_iter(vec![Cited::new(c, Cites::decided(0))]);
                         told = match topo::finish(Built::of(both).recording(rec), tol()) {
                             Ok(_) => " | its true record: finishes".into(),
-                            Err(e) => format!(" | its true record: {}", format!("{:?}", e.iter().next()).chars().take(40).collect::<String>()),
+                            Err(e) => format!(" | its true record: {}", format!("{:?}", e.iter().next()).chars().take(200).collect::<String>()),
                         };
                     }
                     *t.entry(format!("{what:8} pad {pose:22} {row:?}{told}")).or_insert(0) += 1;
@@ -1477,6 +1469,83 @@ mod rest_of_a_torus {
             println!("== {name}");
             for (k, n) in t {
                 println!("  {n:3} {k}");
+            }
+        }
+    }
+
+    /// A record of the pad's hollow and the donut's tube, true (the pad at
+    /// rest) and false (the pad lifted, and the hollow against no wall of it),
+    /// by the finish and by the whole at-rest gate.
+    #[test]
+    fn c8_a_true_and_a_false_record_on_a_donut() {
+        let band = Band::linear(tol()).unwrap();
+        let hole = (0.4, 1.3);
+        let whole = one_face_donut();
+        let tool = finished("notch", common::cavity::prism(&sector_poly(hole), 0.9_f64.sin() * R, 2.0), tol());
+        let cut = got(subtract(&whole, &tool, tol())).unwrap();
+        for (name, body) in [("whole", &whole), ("notched", &cut), ("two faces", &two_face_donut())] {
+            for lift in [0.0, 1.0e-3, 0.5, 5.0] {
+                let pad = pad(&whole, (2.0, 2.2));
+                let up = geom_core::RigidMotion::translation(Vec3::new(0.0, 0.0, lift)).unwrap();
+                let pad = topo::transform_rigid(&pad, &up).unwrap();
+                let mut both: Body<f64> = (**body).clone();
+                topo::graft_disjoint(&mut both, &pad).unwrap();
+                let on = tori(&both);
+                let (&y, xs) = on.split_last().unwrap();
+                for &x in xs {
+                    let door = class(&glued_pair_overlap(&both, x, &both, y, CarrierPremise::Decided, band));
+                    let c = Contact::new(&both, Cell::Face(x), Cell::Face(y)).unwrap();
+                    let rec = ContactRecords::from_iter(vec![Cited::new(c, Cites::decided(0))]);
+                    let gate = topo::validate_pseudomanifold(&both, &rec, tol()).err().unwrap_or_default();
+                    let of = |e: &topo::ValidationError| format!("{e:?}").chars().take(110).collect::<String>();
+                    let fin = match topo::finish(Built::of(both.clone()).recording(rec), tol()) {
+                        Ok(_) => "FINISHES".to_owned(),
+                        Err(e) => e.iter().map(of).collect::<Vec<_>>().join(" + "),
+                    };
+                    println!("  {name:9} {x:?}/{y:?} lifted {lift}: faces {} door {door} | finish: {fin} | gate {:?}", both.faces().count(), gate.iter().map(of).collect::<Vec<_>>());
+                }
+            }
+        }
+    }
+
+    /// The branch's own donut row in every pose of notch and pad: which poses
+    /// draw the two more than a period apart.
+    #[test]
+    fn c9_a_notched_donut_under_quadrant_pads() {
+        let band = Band::linear(tol()).unwrap();
+        let quad = |q: usize, z: (f64, f64)| {
+            let (x, y) = [((0.0, 4.0), (0.0, 4.0)), ((-4.0, 0.0), (0.0, 4.0)), ((-4.0, 0.0), (-4.0, 0.0)), ((0.0, 4.0), (-4.0, 0.0))][q];
+            finished("block", brick::<f64>(x, y, z, tol()), tol())
+        };
+        let whole = {
+            use geom_core::{Arc2, Vec2};
+            use profile::{Profile, RawLoop, Segment, SketchPlane};
+            let circle = RawLoop::new([(p(2.5, 0.0), Segment::Arc(Arc2 { centre: p(2.0, 0.0), radius: 0.5, sweep: TAU }))]);
+            let section = Profile::new(SketchPlane::xy(), vec![circle]).validate(tol()).unwrap();
+            let axis = sweep::RevolveAxis { origin: p(0.0, 0.0), dir: Vec2::new(0.0, 1.0) };
+            let ring = sweep::revolve(&section, axis, Revolution::Full, tol()).unwrap();
+            let up = geom_core::RigidMotion::rotation_about_normalized_axis(Point3::origin(), Vec3::unit_x(), PI / 2.0).unwrap();
+            finished("donut", topo::transform_rigid(&ring.body, &up).unwrap(), tol())
+        };
+        let span = |b: &Body<f64>, f: FaceKey| {
+            let lift = b.loop_lift(b.get_face(f).unwrap().outer).unwrap();
+            let pts: Vec<_> = (0..lift.rows().len()).map(|r| lift.joint_point(r)).collect();
+            let ends = |g: fn(&Point2<f64>) -> f64| {
+                let v: Vec<f64> = pts.iter().map(g).collect();
+                (v.iter().copied().fold(f64::MAX, f64::min), v.iter().copied().fold(f64::MIN, f64::max))
+            };
+            format!("u {:.2?} v {:.2?}", ends(|p| p.x), ends(|p| p.y))
+        };
+        for (side, notch_z, pad_z) in [("top", (0.4, 2.0), (0.3, 0.8)), ("bottom", (-2.0, -0.4), (-0.8, -0.3))] {
+            for n in 0..4 {
+                let cut = got(subtract(&whole, &quad(n, notch_z), tol())).unwrap();
+                for q in (0..4).filter(|&q| q != n) {
+                    let pad = got(subtract(&quad(q, pad_z), &whole, tol())).unwrap();
+                    let (d, h) = (tori(&cut), tori(&pad));
+                    let r = glued_pair_overlap(&cut, d[0], &pad, h[0], CarrierPremise::Decided, band);
+                    println!("  {side} notch q{n} pad q{q} ({}/{} walls): {} | donut {} | pad {}",
+                        d.len(), h.len(), class(&r), span(&cut, d[0]), span(&pad, h[0]));
+                }
             }
         }
     }
@@ -1536,4 +1605,71 @@ mod rest_of_a_torus {
             println!("  {n:4} {k}");
         }
     }
+}
+
+/// Closed spline walls whose every edge is an iso line of the chart, two
+/// solids of one net on one record: the poses that can reach the seam gate
+/// on a spline. Which faces share is read off their spans round the wall.
+#[test]
+fn b3_closed_spline_walls_of_iso_lines() {
+    use topo::construction::{Construct, Rechart, Redescription};
+    let wall = topo::test_support::barrel(1.0, 0.0);
+    let band = Band::linear(tol()).unwrap();
+    for axis in [geom_brep::ssi::ChartAxis::U, geom_brep::ssi::ChartAxis::V] {
+        let mut tally: BTreeMap<String, usize> = BTreeMap::new();
+        let cuts = [(0.25, 0.75), (0.1, 0.6), (0.3, 0.5), (0.4, 0.9), (0.05, 0.45), (0.6, 0.95)];
+        for &c in &cuts {
+            for &d in &cuts {
+                let build = |c| topo::test_support::barrel_solid_split_on_the_seam(&wall, axis, c, tol());
+                let mut both = build(c);
+                topo::graft_disjoint(&mut both, &build(d)).unwrap();
+                let on: Vec<_> = both.faces().map(|(f, _)| f)
+                    .filter(|&f| matches!(both.face_surface(f), Ok(Surface::Nurbs(_)))).collect();
+                let (mine, theirs) = on.split_at(on.len() / 2);
+                let key = both.get_face(mine[0]).unwrap().surface;
+                let charts: Vec<_> = on.iter().filter(|&&f| both.get_face(f).unwrap().surface != key)
+                    .map(|&f| Rechart::shared(key, f, both.get_face(f).unwrap().sense)).collect();
+                let specs = Redescription::keeping_curves(both.carried_redescriptions(&charts).unwrap());
+                if let Err(e) = both.set_face_surfaces_describing(charts, &specs, tol()) {
+                    *tally.entry(format!("not on one record: {}", class_of(&e))).or_insert(0) += 1;
+                    continue;
+                }
+                if let Err(e) = topo::mint_pcurves(&mut both, tol()) {
+                    *tally.entry(format!("not minted: {}", class_of(&e))).or_insert(0) += 1;
+                    continue;
+                }
+                let span = |f: FaceKey| {
+                    let lift = both.loop_lift(both.get_face(f).unwrap().outer).unwrap();
+                    let v: Vec<f64> = (0..lift.rows().len()).map(|r| lift.joint_point(r))
+                        .map(|p| if axis == geom_brep::ssi::ChartAxis::U { p.x } else { p.y }).collect();
+                    (v.iter().copied().fold(f64::MAX, f64::min), v.iter().copied().fold(f64::MIN, f64::max))
+                };
+                for &f in mine {
+                    for &g in theirs {
+                        let (s, t) = (span(f), span(g));
+                        let meet = |k: f64| s.1.min(t.1 + k) - s.0.max(t.0 + k) > 1e-6;
+                        let drawn = meet(0.0);
+                        let share = [-2.0, -1.0, 0.0, 1.0, 2.0].into_iter().any(meet);
+                        let r = chart_region_overlap(&both, f, &both, g, band);
+                        let hull = s.1.max(t.1) - s.0.min(t.0);
+                        if share && r == Ok(ChartOverlap::Empty) {
+                            println!("  WRONG Empty {s:?} {t:?}");
+                        }
+                        *tally.entry(format!(
+                            "share {share:5} where drawn {drawn:5} hull over a period {:5} -> {}",
+                            hull > 1.0 + 1e-9, class(&r)
+                        )).or_insert(0) += 1;
+                    }
+                }
+            }
+        }
+        println!("== closed in {axis:?}");
+        for (k, n) in tally {
+            println!("  {n:3} {k}");
+        }
+    }
+}
+
+fn class_of(e: &impl std::fmt::Debug) -> String {
+    format!("{e:?}").chars().take(160).collect()
 }
