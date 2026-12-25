@@ -198,7 +198,9 @@
 use geom::cover::Cover;
 use geom::{CarrierEscalation, CarrierRefusal, Clearance, Curve3, Foot, FootParam, OnCarrier};
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{self, Answer, Answered, AttemptEnd, Says, decide_reported, straddle};
+use geom_core::k_stats::{
+    self, Answer, Answered, AttemptEnd, Says, ShownBy, decide_reported, straddle,
+};
 use geom_core::{Band, Decide, Indeterminate, InfSpeed, Margin, MarginDiag, Point3, Real, Sign};
 use geom_core::{Decided, SupSpeed};
 
@@ -1228,7 +1230,13 @@ impl<'a, T: Decide> Span<'a, T> {
         let ends = (self.t0, self.t1);
         let within = |distance: T, why| {
             let spare = band.escalate_width().at::<T>() - distance;
-            k_stats::prove_one_sided(SpanRead::Near, Margin::of(spare), why).shows_positive()
+            k_stats::prove_one_sided(SpanRead::Near, Margin::of(spare), why)
+                .prunes(
+                    ShownBy::Positive,
+                    "a proof: a point within the band is cleared by no lower bound, and one \
+                     that straddles it escalates there",
+                )
+                .is_some()
         };
         if let Some(distance) = self.carrier.distance_within(q, ends) {
             if within(distance, "a span not proved near is read past the band") {

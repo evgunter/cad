@@ -73,7 +73,9 @@
 //! relabel.
 
 pub(crate) use crate::rows::{ParityRows, SegmentRows};
-use geom_core::k_stats::{AttemptEnd, Ended, OneSided, Wanting, checking, one_sided, read_in_turn};
+use geom_core::k_stats::{
+    AttemptEnd, Ended, OneSided, ShownBy, Wanting, checking, one_sided, read_in_turn,
+};
 use geom_core::ladder::{Aborts, Evidence, Ranked, Refusal, climb_any};
 use geom_core::{
     Band, Decide, Indeterminate, MOVE_RECOURSE, Margin, Point2, Point3, Sign, Vec2, Vec3,
@@ -496,7 +498,9 @@ impl<T: Decide, H> Crossings<T, H> {
                     band,
                     "two crossings not shown in order are summed, which holds in either",
                 );
-                let shown = read.shows() == Some(Sign::Negative);
+                let summed = "a proof: a closed boundary's crossings alternate, so a sum over any \
+                              of them in a row turns as the first of them does";
+                let shown = read.prunes(ShownBy::Negative, summed).is_some();
                 if read.undecided().is_some() {
                     unordered.push(([k, b], read));
                 }

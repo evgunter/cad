@@ -2579,3 +2579,56 @@ fn a_circle_reads_on_over_a_box_by_whichever_of_its_two_distances_is_shown_zero(
         );
     }
 }
+
+/// **A walk's box answers only where its members do**: a carrier whose length
+/// moves with the box, so that a piece's reach stands on the band's zero, and
+/// a point 10 to 11 zeros off it. A member whose piece is within the zero stops
+/// there, on a reading in band; the box halves it and may show it clear. Red
+/// where the reach is asked as a test that prunes: a box then answers clear over
+/// a member that refuses.
+#[test]
+fn a_piece_whose_reach_straddles_the_zero_is_on_the_record() {
+    use geom_core::test_support::members::{Draw, off};
+    use geom_core::{Decide, Interval, k_stats::Bracket};
+    type Pose = (f64, f64, f64, f64);
+    fn read<T: Decide>(p: T, (pieces, c, gap, along): Pose) -> Option<bool> {
+        let line = Curve3::Line(crate::Line {
+            origin: Point3::origin(),
+            dir: geom_core::UnitVec3::exact_z(),
+        });
+        let long = off(p, (ZERO, c, 1.0)) * T::from_f64(pieces);
+        let q = Point3::new(
+            T::from_f64(gap),
+            T::zero(),
+            T::from_f64(along * pieces * ZERO),
+        );
+        match line.clear_of(q, (T::zero(), long), band()) {
+            Ok(super::Clearance::Clear) => Some(true),
+            Ok(super::Clearance::Near(Ok(_))) => Some(false),
+            Ok(super::Clearance::Near(Err(_))) | Err(_) => None,
+        }
+    }
+    let mut draw = Draw(0x0a0d_1701);
+    let (mut answered, mut open) = (0, 0);
+    for _ in 0..600 {
+        let pieces = f64::from(2u32 << draw.pick(&[0, 1, 2]));
+        let c = draw.pick(&[-0.3, -0.05, 0.0, 0.05, 0.3]) * ZERO;
+        let mut unit = || f64::from(u32::try_from(draw.word() % 1000).unwrap()) / 1000.0;
+        let pose = (pieces, c, ZERO * (9.9 + 1.2 * unit()), unit());
+        let half = draw.pick(&[0.02, 0.2]) * ZERO;
+        let bracket = Bracket::open();
+        let got = read(Interval::from_bounds(-half, half), pose);
+        let left = bracket.finish();
+        if !left.escalations.is_empty() {
+            open += 1;
+            continue;
+        }
+        let Some(got) = got else { continue };
+        answered += 1;
+        for n in [-4, -2, 0, 2, 4] {
+            let p = half * f64::from(n) / 4.0;
+            assert_eq!(read(p, pose), Some(got), "{pose:?} ±{half:e} at {p:e}");
+        }
+    }
+    assert!(answered > 50 && open > 100, "{answered} {open}");
+}

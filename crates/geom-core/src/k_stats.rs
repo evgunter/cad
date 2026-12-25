@@ -3907,6 +3907,10 @@ impl OneSided {
     ///   takes every member the longer road, and leaves nothing.
     /// - A scalar that holds one number leaves nothing: it is its own one
     ///   member.
+    ///
+    /// `by` names the signs that answer, and not every sign the site acts on. A
+    /// test shown one way that prunes and another that answers is asked twice of
+    /// one reading: [`Self::prunes`] by the first, then this by the second.
     #[must_use]
     pub fn answers(self, by: ShownBy) -> Option<Sign> {
         match self.read {

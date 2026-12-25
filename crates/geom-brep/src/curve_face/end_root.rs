@@ -74,7 +74,7 @@
 
 use geom::{Curve3, Surface};
 use geom_core::canonical_form::{FormTerm, Over, Powers};
-use geom_core::k_stats::{OneSided, Wanting, decide, one_sided, prove_one_sided};
+use geom_core::k_stats::{OneSided, ShownBy, Wanting, decide, one_sided, prove_one_sided};
 use geom_core::work::{Allowed, Cap, Counted};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
@@ -441,6 +441,10 @@ struct Found<T> {
     clear: OneSided,
 }
 
+/// Why a window not shown at one size is asked at another.
+const WINDOW: &str = "a proof: every window shown holds the end's root alone, and one sought in \
+                      vain is refused for want of what it was not shown";
+
 /// The window read against the composite's term `p`, every term below it
 /// dropped and charged.
 struct Pivot<'a, T> {
@@ -470,7 +474,7 @@ impl<T: Decide> Pivot<'_, T> {
             let tail =
                 (p + 1..n.len()).fold(T::zero(), |acc, j| acc + n[j].abs() * pow(s_w, j - p));
             let read = prove_one_sided(EndRootRead::Tail, Margin::sign_of(lead - tail), HALVED);
-            if read.shows_positive() {
+            if read.prunes(ShownBy::Positive, WINDOW).is_some() {
                 held = true;
                 break;
             }
@@ -493,7 +497,7 @@ impl<T: Decide> Pivot<'_, T> {
         };
         for _ in 0..HALVINGS {
             let inside = spread(s_w);
-            if !inside.shows_positive() {
+            if inside.prunes(ShownBy::Positive, WINDOW).is_none() {
                 wanting.note(&inside);
                 return Err(Unfound::Spread(Box::new(inside)));
             }
@@ -509,13 +513,13 @@ impl<T: Decide> Pivot<'_, T> {
                 band,
                 HALVED,
             );
-            if matches!(clear.shows(), Some(Sign::Positive | Sign::Negative)) {
+            if clear.prunes(ShownBy::NonZero, WINDOW).is_some() {
                 // The spread, bracketed from above: the least `s` the
                 // excess is proven positive at.
                 let (mut lo, mut hi) = (T::zero(), s_w);
                 for _ in 0..Allowed::fixed(SPREAD_HALVINGS).limit() {
                     let mid = geom_core::mid_param(lo, hi);
-                    if spread(mid).shows_positive() {
+                    if spread(mid).prunes(ShownBy::Positive, WINDOW).is_some() {
                         hi = mid;
                     } else {
                         lo = mid;

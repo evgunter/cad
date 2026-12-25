@@ -91,7 +91,7 @@ use geom::curves::boxes::ArcWindow;
 use geom::{Conic, ConicPoly, Curve3, NurbsSurface};
 use geom_core::bisect::{Budget, Step, bisect_within};
 use geom_core::interval::{certified_hi, certified_lo, dot, max_bound};
-use geom_core::k_stats::{Wanting, one_sided};
+use geom_core::k_stats::{ShownBy, Wanting, one_sided};
 use geom_core::solved::{
     Admitted, CandidateBound, Checked, Reach, Unadmitted, decide_admit, decide_reaching,
 };
@@ -626,7 +626,11 @@ impl<T: CertifiedBounds> Pair<'_, T> {
             "a box not shown past the end is refused as one inside the span is",
         );
         wanting.note(&past);
-        past.shows_positive()
+        past.prunes(
+            ShownBy::Positive,
+            "a proof: past the end it is no meeting of the span, and one not shown past refuses",
+        )
+        .is_some()
     }
 
     /// The state of the span's end at the parameter `end`: `end` and the
@@ -709,7 +713,7 @@ impl<T: CertifiedBounds> Pair<'_, T> {
                         "a box not shown to be an end's is read as any box is",
                     );
                     wanting.note(&at);
-                    at.shows() == Some(Sign::Zero)
+                    at.prunes(ShownBy::Zero, ENDS).is_some()
                 })
         })
     }
@@ -895,7 +899,7 @@ impl<T: CertifiedBounds> Pair<'_, T> {
                 band,
                 "with no sector shown, the walk reads past the end instead",
             );
-            if at.shows() == Some(Sign::Zero) {
+            if at.prunes(ShownBy::Zero, ENDS).is_some() {
                 return Some(x);
             }
             lack(lacked, x, |wanting| wanting.note(&at));
@@ -911,6 +915,10 @@ impl<T: CertifiedBounds> Pair<'_, T> {
             .fold((0, f64::NEG_INFINITY), |a, b| if b.1 > a.1 { b } else { a })
     }
 }
+
+/// Why a box not shown to be an end's is read as any box is.
+const ENDS: &str = "a proof: every solution in it is the end's, and one isolated instead is placed \
+                    against that end by a decision";
 
 /// Adds what `note` notes to `lacked` as the box `x`'s, where it notes
 /// anything.
@@ -1123,7 +1131,8 @@ pub fn isolate<T: CertifiedBounds>(
             band,
             "a box not shown clear is proved to hold one solution, cut, or refused",
         );
-        if clear.shows_positive() {
+        let cut = "a proof: a box past the band has every part past it";
+        if clear.prunes(ShownBy::Positive, cut).is_some() {
             return Step::Settled;
         }
         // A box touching a crease carries no proof, so it is cut on to the

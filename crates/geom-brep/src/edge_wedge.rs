@@ -1246,7 +1246,11 @@ impl<T: Decide> WedgeWalk<'_, T> {
                     band,
                     "the span is refused either way: this picks which end is said",
                 )
-                .shows_positive();
+                .prunes(
+                    geom_core::k_stats::ShownBy::Positive,
+                    "a proof: the span is refused on one cause either way",
+                )
+                .is_some();
             return Err(if carriable {
                 WedgeEscalation::spent(cause, out)
             } else {

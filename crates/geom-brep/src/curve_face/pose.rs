@@ -37,7 +37,7 @@
 use geom::Conic;
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{
-    self, Answer, Answered, AttemptEnd, Says, decide, decide_nonzero, straddle,
+    self, Answer, Answered, AttemptEnd, Says, ShownBy, decide, decide_nonzero, straddle,
 };
 use geom_core::{
     Band, Decide, Indeterminate, Margin, MarginDiag, NonzeroSign, Point3, Real, Rounded, Sign,
@@ -456,7 +456,9 @@ pub(super) fn posed<T: ScalarLanes>(
     let Some(clear) = conic.and_then(|conic| culled(span, conic, surface, band)) else {
         return (arm(span, surface, way, band), Cull(None));
     };
-    if clear.shows_positive() {
+    let settled = "not shown, the rungs answer, and the reading is put back unless their answer \
+                   shows that no member was culled (`Cull::settle`)";
+    if clear.prunes(ShownBy::Positive, settled).is_some() {
         // The reading just shown: its one verdict goes on the record.
         let _ = clear.rests();
         return (Ok(Pose::Apart), Cull(None));
@@ -672,7 +674,11 @@ pub(super) fn shown_clear<T: Decide>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> bool {
-    culled(span, conic, surface, band).is_some_and(|clear| clear.shows_positive())
+    culled(span, conic, surface, band).is_some_and(|clear| {
+        clear
+            .prunes(ShownBy::Positive, "a row's own question")
+            .is_some()
+    })
 }
 
 // ------------------------------------------------------------- shared

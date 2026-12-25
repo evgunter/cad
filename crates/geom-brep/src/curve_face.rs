@@ -42,6 +42,7 @@ pub use ellipse_torus::EllipseTorusRead;
 pub use end_root::EndRootRead;
 use geom::{CurveKind, SurfaceKind};
 use geom_core::decision::Decision;
+use geom_core::k_stats::ShownBy;
 use geom_core::{Band, Decide, Indeterminate, Point3};
 pub use line_patch::LinePatchRead;
 pub use line_quadric::LineQuadricRead;
@@ -548,7 +549,14 @@ pub(crate) fn window_gap<T: Decide>(
     band: Band,
 ) -> Result<geom_core::Sign, Indeterminate> {
     let read = gap_read(gap, speed, band);
-    match (read.shows(), read.undecided()) {
+    let any = |by| {
+        read.prunes(
+            by,
+            "every decided sign is handed on, and an open one recorded",
+        )
+    };
+    let shown = any(ShownBy::NonNegative).or_else(|| any(ShownBy::Negative));
+    match (shown, read.undecided()) {
         (None, Some(diag)) => {
             leave_undecided(read);
             Err(diag)
@@ -577,10 +585,11 @@ fn leave_undecided(gap: geom_core::k_stats::OneSided) {
 /// A gap of zero or more, decided: what stands past it misses what it
 /// holds, the window being the escalation wider than its meetings.
 fn shows_past(gap: &geom_core::k_stats::OneSided) -> bool {
-    matches!(
-        gap.shows(),
-        Some(geom_core::Sign::Zero | geom_core::Sign::Positive)
+    gap.prunes(
+        ShownBy::NonNegative,
+        "a window not shown past stands, and its open gap goes on the record",
     )
+    .is_some()
 }
 
 /// A span's parameters, ascending.

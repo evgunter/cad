@@ -218,6 +218,50 @@ fn a_test_that_answers_at_a_point_leaves_nothing() {
     assert_eq!(answered(dual, b, ShownBy::Positive), (None, 1));
 }
 
+/// **At `Sym<Interval>`, which the documents are driven at, a test that
+/// answers leaves what it leaves at `Interval`**: of a number with no
+/// expression, and of a parameter over its box and an expression of it. An
+/// identity that decides leaves nothing, though its enclosure straddles. Red
+/// where the reading is left at one of the two scalars alone.
+#[test]
+fn a_test_that_answers_reads_the_symbolic_box_as_the_box() {
+    use geom_core::sym::with_session;
+    use geom_core::{ParamSymbol, Real as _, Sym, SymBudget};
+    let b = band();
+    let mid = f64::midpoint(b.zero(), b.escalate());
+    let budget = SymBudget {
+        max_terms: 256,
+        max_degree: 16,
+    };
+    let symbolic = |f: &dyn Fn() -> (Option<Sign>, usize)| with_session(budget, f).0;
+    for (lo, hi) in [(mid, 1.0), (0.0, mid), (0.0, 1.0), (mid, mid), (1.0, 2.0)] {
+        for by in [ShownBy::Positive, ShownBy::Zero, ShownBy::NonPositive] {
+            let boxed = Interval::from_bounds(lo, hi);
+            let want = answered(boxed, b, by);
+            let param = || {
+                let symbol = ParamSymbol::new(test_utils::symbol_id("p"));
+                Sym::param_over(symbol, boxed, lo, hi)
+            };
+            let said = format!("{by:?} of [{lo:e}, {hi:e}]");
+            assert_eq!(
+                symbolic(&|| answered(Sym::opaque(boxed), b, by)),
+                want,
+                "{said}"
+            );
+            assert_eq!(symbolic(&|| answered(param(), b, by)), want, "{said}");
+            let twice = answered(boxed + boxed, b, by);
+            assert_eq!(
+                symbolic(&|| answered(param() + param(), b, by)),
+                twice,
+                "{said}"
+            );
+            // The parameter less itself is zero, and the box's own is not told so.
+            let none = symbolic(&|| answered(param() - param(), b, by));
+            assert_eq!(none, answered(Interval::zero(), b, by), "{said}");
+        }
+    }
+}
+
 /// **A test that prunes leaves nothing, whatever it straddles**, and gives
 /// only a sign that shows it.
 #[test]

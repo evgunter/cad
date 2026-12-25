@@ -13,7 +13,7 @@
 use core::f64::consts::{FRAC_PI_2, PI};
 
 use geom::{Frame, NurbsSurface, Surface};
-use geom_core::k_stats::{OneSided, Wanting, one_sided};
+use geom_core::k_stats::{OneSided, ShownBy, Wanting, one_sided};
 use geom_core::period::Period;
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Margin, Real};
@@ -27,6 +27,9 @@ use crate::ssi::{ChartAxis, ChartSide};
 /// The widest turn one arc of a patch takes, a third of a circle: its
 /// middle weight is then a half at least.
 const ARC: f64 = PI / 1.5;
+
+/// Why a gap not shown costs no member its answer.
+const AT_A_POINT: &str = "a proof: the patch is read at `f64` alone, which has no other member";
 
 /// An implicit surface's patch over a rectangle of its chart.
 pub(super) struct Patch {
@@ -184,7 +187,7 @@ impl Patch {
                     *up *= minor;
                 }
                 let gap = part(chart.along, ring.minor_radius());
-                let shown = gap.shows_positive();
+                let shown = gap.prunes(ShownBy::Positive, AT_A_POINT).is_some();
                 tube = Some(gap);
                 (frame, arc, [shown; 2])
             }
@@ -208,7 +211,10 @@ impl Patch {
         let wall = NurbsSurface::new(turn.knots()?, meridian.knots()?, control, weights).ok()?;
         Some(Self {
             wall,
-            bounds: [[turns.shows_positive(); 2], along],
+            bounds: [
+                [turns.prunes(ShownBy::Positive, AT_A_POINT).is_some(); 2],
+                along,
+            ],
             gaps: [Some(turns), tube],
         })
     }
