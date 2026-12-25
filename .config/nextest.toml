@@ -3972,6 +3972,9 @@ failure-output = "immediate-final"
 # The evaluation worker asked in 100 drawn orders, each with its own thread
 # (this box, dev, alone):
 #    2.9 s  viewer::all eval_seam::every_order_of_submit_cancel_and_poll_keeps_the_last_word_last
+# Random edits run over one store of kept results, each run begun while the
+# canceled ones before it still go, and compared (this box, opt 1, four at a time):
+#    2.4 s  editor-core::all a_run_over_a_memo_is_the_run_from_nothing::overlapping_runs_land_as_from_nothing
 # A box of lines against every member, fuzzed (hosted, scaled; main's row, in
 # no slow set when it landed):
 #    7.8 s  geom-brep curve_face::line_patch::rows::a_boxs_crossings_are_every_members
@@ -5049,6 +5052,7 @@ not (
   (binary_id(editor-core::all) & test(=a_node_starts_once_what_it_reads_has_settled::drawn_schedules_say_what_the_serial_walk_says_over_many_documents)) |
   (binary_id(editor-core::all) & test(=a_node_starts_once_what_it_reads_has_settled::a_census_that_two_nodes_read_is_recorded_alike_over_many_documents)) |
   (binary_id(editor-core::all) & test(=review_10701_b::review_what_is_shown_as_nodes_settle_is_the_finished_runs)) |
+  (binary_id(editor-core::all) & test(=a_run_over_a_memo_is_the_run_from_nothing::overlapping_runs_land_as_from_nothing)) |
   (binary_id(editor-core::all) & test(=review_10701_b::review_a_run_canceled_at_any_start_leaves_a_sound_memo)) |
   (binary_id(editor-core::all) & test(=review_10701_b::review_two_readers_of_one_assembly_record_alike_under_a_drawn_schedule)) |
   (binary_id(editor-core::all) & test(=review_10701_b::review_the_threads_counts_are_the_serial_walks)) |
