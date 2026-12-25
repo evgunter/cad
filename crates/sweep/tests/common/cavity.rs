@@ -87,10 +87,7 @@ pub fn rod(center: Point2<f64>, r: f64, z0: f64, z1: f64) -> Body<f64> {
         .expect("a circle is a valid profile");
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: z1 - z0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(z1 - z0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("a rod extrudes")

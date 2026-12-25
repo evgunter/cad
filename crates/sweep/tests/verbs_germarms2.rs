@@ -333,10 +333,7 @@ fn the_fenced_poses_keep_their_own_outcomes() {
     let plane = SketchPlane::xy_at(Point3::new(0.0, 0.0, -2.0));
     let parallel = extrude(
         &Profile::new(plane, vec![lp.into()]).validate(tol).unwrap(),
-        Extrusion::Distance {
-            depth: 4.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(4.0, ExtrudeSide::Along),
         tol,
     )
     .unwrap()
