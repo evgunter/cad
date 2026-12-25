@@ -7,10 +7,11 @@
 
 use geom_core::interval::Interval;
 use geom_core::interval::certification::Certification;
+use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::work::{Allowed, Cap, Counted, Counter};
 use geom_core::{Band, Decide, Margin, Sign};
 
-use crate::props::bracket::{hi_or_refuse, lo_or_refuse, mid};
+use crate::props::bracket::{hi_or_refuse, lo_or_refuse};
 use crate::props::{PropsCheck, PropsError};
 
 geom_core::decisions! {
@@ -23,6 +24,7 @@ geom_core::decisions! {
 
 /// Pieces per trim edge at round 0, doubling per round: the composite
 /// rule of the cylinder lane and of the spiric lane.
+// work-bound: unspendable — every piece is read, and where the rounds start from turns on how many
 pub(in crate::props) const EDGE_INIT_PIECES: usize = 16;
 
 /// **The work one of the kernel's own questions may spend** (`docs/DESIGN.md`
@@ -39,6 +41,7 @@ pub(in crate::props) const EDGE_INIT_PIECES: usize = 16;
 ///
 /// **Where it sits: calibrated, not derived** (PR body). It is a backstop
 /// against a question that would not end, not a bound on a body.
+// work-bound: cap — the narrowest round is handed back, and a question that it does not settle ends undecided or refused
 pub const KERNEL_QUESTION_WORK: usize = 64_000_000;
 
 /// **The floor's share**, `2⁻¹⁰`: a lane is at its floor once the part
@@ -826,6 +829,7 @@ pub(in crate::props) fn drive_rounds(
 }
 
 /// The mantissa bits a walk ranks a yield to ([`yield_rank`]).
+// work-bound: unspendable — no loop: the mantissa bits of a rank
 const YIELD_BITS: u32 = 3;
 
 /// **What refining a unit buys for its cost** (`[tolerance.measure]`:
@@ -907,67 +911,34 @@ pub(in crate::props) fn refinable(cause: &geom_core::Indeterminate) -> bool {
     cause.margin.kind() == geom_core::MarginKind::Enclosure && !cause.terminal_sliver
 }
 
-/// The convergence meter: the flux enclosure's width expressed as the
-/// **mean boundary displacement** it corresponds to,
-/// `width(flux)/(3·area)` (module docs), with the area enclosure's
-/// midpoint as the lever arm. `pub` because its readers are the
+/// The convergence meter: the **mean boundary displacement** that the flux
+/// enclosure's width may amount to, `width(flux)/(3·area)` (module docs) at
+/// the least area the enclosure holds. `pub` because its readers are the
 /// callers' questions: `topo` compares it with a resolution.
 ///
-/// INVARIANT: the returned length is FINITE and non-negative — so a
-/// budget refusal carries a number the caller can act on *by
-/// construction*, never the `+inf` a cancelled lever used to produce
-/// and never a `NaN`.
+/// **Why the least area is the lever.** The true length is
+/// `width/(3·area)` at the true area, which is anywhere in the enclosure.
+/// A resolution is met where it is met for every area the face may have,
+/// and that is at the least one. The middle of a wide enclosure is no area
+/// of the face: a cap read as `1806 ± 1800` for `6.35` had a width of 23
+/// times its resolution pass for one within it.
 ///
-/// **Why the lever needs a guard.** `area` is accumulated as
-/// `widen(g_mid, pad)` per cell — a SYMMETRIC pad — so once the
-/// Lipschitz pad dwarfs the true area (measured: pad ≈ 1.7e20 against
-/// a true area of 1 m² on the extreme-weight bilinear square),
-/// `g_mid ± pad` rounds to exactly `∓pad` and `area.lo() + area.hi()`
-/// cancels to EXACTLY 0.0. The unguarded division then yielded `+inf`,
-/// and the refusal reported the enclosure as "stalled" at that width
-/// — while the flux enclosure it was measuring went on narrowing round
-/// by round, as an O(h²) rule must. The payload lied, and the
-/// convergence predicate was decided by a division artifact instead of
-/// by the enclosure. When the flux width is also
-/// zero — [`rotational_cut_face_rounds`](super::rotational::rotational_cut_face_rounds)'s `area = [0, 0]` for a zero-UV-area
-/// trim loop — the same division is `0/0 = NaN`, which the funnel
-/// turns into `Indeterminate{margin: Invalid}`: a MIS-TYPED refusal,
-/// since [`PropsError::Escalated`] means an *in-band* margin, not a
-/// degenerate face.
-///
-/// **Why [`PropsError::DegenerateFace`]** for a non-positive lever:
-/// `lever ≤ 0` forces `area.lo() ≤ 0`, so the enclosure does not certify
-/// that the face has positive extent; where `area` is exactly `[0, 0]`
-/// (the zero-UV-area trim loop) the extent is zero. The extent gate
-/// reads such an enclosure as degenerate only where its upper bound
-/// lies in the band, and escalates it as a straddle otherwise; this
-/// guard does not tell the two apart
-/// (`work/quad/early-round-decisions-past-convergence-the-extent-gate-and-the-meter-lever.md`,
-/// item 2).
-///
-/// **Why the midpoint stays the lever** — not `area.hi()`, not a
-/// certified-positive lower lever like `area.lo()`: every face that
-/// certifies today must keep certifying with BIT-IDENTICAL numbers
-/// (D9), and both alternatives move the meter. `area.hi()` shrinks the
-/// metered displacement, so faces the reviewed inventory refuses would
-/// start certifying; `area.lo()` inflates it, de-certifying real
-/// bodies. Which point of the area enclosure the meter divides by is a
-/// metering decision (module docs) and would have to be re-measured
-/// and re-ratified as one — the defect fixed here is the *unguarded
-/// division*, and only that.
+/// Where the enclosure does not show the area positive, no length bounds
+/// the width, and the answer is infinite: no resolution is met, and a later
+/// round, whose area is narrower, may meet one. A width of zero is zero at
+/// any area. The answer is finite wherever the area is shown positive, and
+/// never NaN.
 ///
 /// # Errors
 ///
 /// [`PropsError::QuadratureUnsupported`] for a refused enclosure, and
-/// [`PropsError::DegenerateFace`] for a lever that is not positive.
+/// [`PropsError::DegenerateFace`] for an area with no positive value in its
+/// enclosure (a zero-UV-area trim loop's `[0, 0]`), or one so small that
+/// the length overflows.
 pub fn mean_boundary_displacement(flux: Interval, area: Interval) -> Result<f64, PropsError> {
     let width = flux.width();
-    // Bit-for-bit the pre-guard expression: `(lo + hi)·0.5`, times 3.
-    let denom = 3.0 * mid(area);
-    // A refused enclosure has no midpoint, so it lands here rather
-    // than in the degeneracy branch: it is not a statement about the
-    // face's extent at all.
-    if !width.is_finite() || !denom.is_finite() {
+    let (lo, hi) = (certified_lo(area), certified_hi(area));
+    if !(width.is_finite() && lo.is_finite() && hi.is_finite()) {
         return Err(PropsError::QuadratureUnsupported {
             what: "a quadrature enclosure with a non-finite width or area (a refused \
                    bracket) — the convergence meter has no honest length to report, \
@@ -975,10 +946,16 @@ pub fn mean_boundary_displacement(flux: Interval, area: Interval) -> Result<f64,
                    enclosure",
         });
     }
-    if denom <= 0.0 {
+    if hi <= 0.0 {
         return Err(PropsError::DegenerateFace);
     }
-    let len = width / denom;
+    if width == 0.0 {
+        return Ok(0.0);
+    }
+    if lo <= 0.0 {
+        return Ok(f64::INFINITY);
+    }
+    let len = width / (3.0 * lo);
     if !len.is_finite() {
         // Finite/finite still overflows on a subnormal lever against a
         // wide flux: the area is zero AT THE FLUX'S SCALE — the same
@@ -1008,6 +985,30 @@ mod tests {
             flux: Interval::from_bounds(-0.5 * w, 0.5 * w),
             area: pt(1.0),
         }
+    }
+
+    /// **A resolution is met only where it is met for every area the face
+    /// may have**: the length is the width over the least area enclosed,
+    /// however far up the enclosure reaches; none is met where no area is
+    /// shown positive, but at a width of zero; and an enclosure with no
+    /// positive area is a degenerate face.
+    #[test]
+    fn the_convergence_meter_reads_the_least_area() {
+        let of = |w: f64, lo: f64, hi: f64| {
+            mean_boundary_displacement(of_width(w).flux, Interval::from_bounds(lo, hi))
+        };
+        let at_truth = of(3e-6, 6.0, 6.0).unwrap();
+        assert_eq!(of(3e-6, 6.0, 3606.0).unwrap(), at_truth);
+        assert_eq!(of(3e-6, 0.0, 3.0).unwrap(), f64::INFINITY);
+        assert_eq!(of(3e-6, -1.0, 3.0).unwrap(), f64::INFINITY);
+        assert_eq!(of(0.0, -1.0, 3.0).unwrap(), 0.0);
+        for (lo, hi) in [(0.0, 0.0), (-2.0, -1.0)] {
+            assert!(matches!(of(3e-6, lo, hi), Err(PropsError::DegenerateFace)));
+        }
+        assert!(matches!(
+            of(f64::INFINITY, 1.0, 2.0),
+            Err(PropsError::QuadratureUnsupported { .. })
+        ));
     }
 
     /// **The extent gate refuses a face only for an area in the band**:

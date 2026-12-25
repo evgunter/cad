@@ -393,12 +393,11 @@ pub fn seat_after(
     // A flag mate turns the copy whole, and moves it across the target's
     // line alone.
     if let [(on @ PoseValue::Flag(o), to @ PoseValue::Flag(p), against)] = read.as_slice() {
-        let turn = p.frame().compose(o.frame().inverse().ok()?).ok()?.linear();
-        let foot = o.line().foot() - Point3::origin();
-        let stood = Point3::origin() + (r0 * foot + t0);
-        let t = p.line().foot_of(stood) - Point3::origin() - turn * foot;
+        let seat = p.frame().compose(o.frame().inverse().ok()?).ok()?;
+        let slide = super::value::FlagSlide::new(seat, p, *against);
+        let stood = at.transform_point(o.line().foot());
         return Some(Seat {
-            at: Affine3::from_parts(turn, t),
+            at: slide.seated_by(stood).ok()?.to_affine(),
             orient: None,
             chart: Some((on.clone(), to.clone(), *against)),
             leaves: None,

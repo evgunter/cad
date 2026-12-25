@@ -363,8 +363,9 @@ that there is a product, so a document can solve whole and have none.
 ## At rest
 
 **A5 — The at-rest check reports what the census found.** The census
-runs once, in the gather of each `⊔` (`product::Census`), and decides
-every pair of arrivals its pre-filter cannot prove apart. The check
+runs once, in the gather of each `⊔` (`product::Census`), in the world
+or in any other space, and decides every pair of arrivals its pre-filter
+cannot prove apart. Copies that no `⊔` joins are compared with nothing. The check
 (`checks::at_rest`) reads those findings, and runs no predicate of its
 own. It reports and refuses nothing (CHECKS DS6).
 
@@ -405,8 +406,13 @@ as one copy, and its own censuses decided its insides.
   verified again, and what a host census finds inside one arrival is
   discarded.
 - Its interferences, could-not-look findings and unproven rows ride too,
-  each with its route, and are reported once per part however often it
-  is placed.
+  from its product and from every other `⊔` it holds, in whatever space.
+  Each has its route. An interference and a could-not-look finding have
+  the read of the `⊔` they are of too.
+- Each is reported once per part, against the first instance it came
+  through, however often the part is placed. An instance that no `⊔`,
+  boolean or product reads reports them all the same
+  (`carried_findings`).
 - They are quiet only as the part's own assertions quiet them. A host's
   `Gap` quiets none, since a finding belongs to the door that decided
   it. A loud unproven row still takes the host's severity.
@@ -416,9 +422,9 @@ as one copy, and its own censuses decided its insides.
 - a finding that names no pair of solids cannot be placed inside an
   arrival, so the host reports it beside the part's
   (`work/censusread/an-escalated-census-finding-names-no-pair.md`);
-- a part's other spaces, and a part read one member at a time, drop
-  their rows
-  (`work/atrest/a-parts-loose-spaces-and-member-reads-drop-its-census-rows.md`).
+- a cut or a union of an instance's copy censuses the part's pieces
+  again, and reports what it finds between them beside the part's own row
+  (`work/atrest/a-cut-of-an-instances-copy-reports-its-census-row-in-the-parts-reads.md`).
 
 ## The document store (AQ1)
 

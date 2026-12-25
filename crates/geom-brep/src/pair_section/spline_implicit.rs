@@ -206,8 +206,8 @@ mod sweep;
 pub use curved::CurvedPartnerRead;
 pub use sweep::CellRead;
 
-pub(super) use faces::read as faces_read;
-pub use faces::{FaceEnds, FacesDeclined, FacesRead, RingAngles};
+pub use faces::{FaceChart, FaceEnds, FacesDeclined, FacesRead, ImplicitFace, RingAngles};
+pub(super) use faces::{read as faces_read, read_implicit as implicit_faces_read};
 
 /// **A spline wall and an implicit partner**, in the order the section
 /// was asked of.
@@ -738,16 +738,19 @@ fn witness_window(b: &SsiBranch) -> Option<((f64, f64), UvRect)> {
 /// rectangle first, and a segment that leaves either is no bracket, so
 /// the doublings stop once the segment outgrows the window. The cap
 /// only bounds the loop should a step stay finite and inside forever.
+// work-bound: unspendable — the segment leaves the window first
 const BRACKET_DOUBLINGS: u32 = 64;
 
 /// The most halvings [`bracket`] takes to close in on the zero: an
 /// `f64` parameter has no more bits to halve.
+// work-bound: cap — the witness's pad is wider than more would leave it, and the section's certificate refuses a witness that it cannot place
 const BRACKET_HALVINGS: u32 = 64;
 
 /// The least first step of [`bracket`]'s doubling, as a power of two of
 /// the window's narrower side: where `φ` reads zero (the wall's point on
 /// the partner) its own step is none, and from this one the doublings
 /// reach the window's width inside [`BRACKET_DOUBLINGS`].
+// work-bound: unspendable — no loop: the exponent of a first step
 const BRACKET_SEED: i32 = -32;
 const _: () = assert!(BRACKET_SEED.unsigned_abs() < BRACKET_DOUBLINGS);
 

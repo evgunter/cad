@@ -128,6 +128,7 @@ use super::shell_witness::{
 };
 use super::voids;
 use super::zip::{Fusions, Seam, SeamCorrespondence, zip_seam, zip_split};
+use crate::face_boxes::Indexed;
 
 pub(super) mod interior_cuts;
 use super::{BooleanDecision, LineWedgeFault};
@@ -1096,7 +1097,17 @@ fn boolean_door<T: Decide + Bounds + crate::props::AtRestPolicy>(
     strategy: SweepStrategy,
     tol: Tol,
 ) -> Result<BooleanResult<T>, BooleanError> {
-    let (a, b) = (one_solid(a)?, one_solid(b)?);
+    let band = Band::linear(tol)?;
+    let (one_a, one_b) = (one_solid(a)?, one_solid(b)?);
+    // An operand read as it is brings its own face boxes.
+    let a = match &one_a {
+        std::borrow::Cow::Borrowed(_) => Indexed::finished(a, band),
+        std::borrow::Cow::Owned(flat) => Indexed::fresh(flat, band),
+    };
+    let b = match &one_b {
+        std::borrow::Cow::Borrowed(_) => Indexed::finished(b, band),
+        std::borrow::Cow::Owned(flat) => Indexed::fresh(flat, band),
+    };
     boolean_pipeline(op, &a, &b, decls, strategy, Pass::First, tol)
 }
 
@@ -1186,7 +1197,7 @@ pub(super) fn collinear_escalated(
 /// and moving it reaches the reading.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
 // certified face boxes the sweep built; forwards and reads no bracket of its own
-fn coincident_wedges_disjoint<T: Decide + Bounds>(
+fn coincident_wedges_disjoint<T: geom::StoresFoot + Bounds>(
     result: &Body<T>,
     band: Band,
 ) -> Result<(), BooleanError> {
@@ -1342,8 +1353,8 @@ fn cuts_in_result<T: crate::props::AtRestPolicy>(
 // certified face boxes the sweep built; forwards and reads no bracket of its own
 pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     op: BooleanOp,
-    a: &Body<T>,
-    b: &Body<T>,
+    a: &Indexed<'_, T>,
+    b: &Indexed<'_, T>,
     decls: &Glue<T>,
     strategy: SweepStrategy,
     pass: Pass<'_>,
@@ -1891,8 +1902,8 @@ pub(super) enum Joined<T: crate::props::AtRestPolicy> {
 // certified face boxes the sweep built; forwards and reads no bracket of its own
 pub(super) fn through_the_join<T: Decide + Bounds + crate::props::AtRestPolicy>(
     op: BooleanOp,
-    a: &Body<T>,
-    b: &Body<T>,
+    a: &Indexed<'_, T>,
+    b: &Indexed<'_, T>,
     decls: &Glue<T>,
     strategy: SweepStrategy,
     pass: &Pass<'_>,
@@ -1948,7 +1959,7 @@ pub(super) fn through_the_join<T: Decide + Bounds + crate::props::AtRestPolicy>(
             }
             NoCrossings::CutIn { cut_ins, otherwise } => (cut_ins, otherwise),
         };
-        let (mut a2, mut b2) = (a.clone(), b.clone());
+        let (mut a2, mut b2) = (a.body().clone(), b.body().clone());
         // A cut-in the section pass asked for an interior loop
         // ([`interior_cuts`]) that cannot be made answers the section
         // pass's refusal; an escalation answers as itself.
@@ -1988,7 +1999,7 @@ pub(super) fn through_the_join<T: Decide + Bounds + crate::props::AtRestPolicy>(
             None => None,
         };
         if let Some(cut_ins) = cut_ins {
-            let (mut a2, mut b2) = (a.clone(), b.clone());
+            let (mut a2, mut b2) = (a.body().clone(), b.body().clone());
             if let Ok(cuts) = cut_in_made(apply_cut_ins(&mut a2, &mut b2, &cut_ins, band, tol))? {
                 // A closing that cannot decide which part of a face bounded
                 // by section curves alone keeps its outline leaves the op
@@ -2097,7 +2108,11 @@ fn reenter_cut_in<T: Decide + Bounds + crate::props::AtRestPolicy>(
     }
     #[cfg(any(test, feature = "test-support"))]
     crate::note_cut_ins(cuts.each_ref().map(|m| m.edges.len()));
-    let mut result = boolean_pipeline(op, a2, b2, decls, strategy, Pass::CutIn(cuts), tol)?;
+    let band = Band::linear(tol)?;
+    // The cut operands are other bodies than the caller's, with boxes of
+    // their own.
+    let (a2, b2) = (Indexed::fresh(a2, band), Indexed::fresh(b2, band));
+    let mut result = boolean_pipeline(op, &a2, &b2, decls, strategy, Pass::CutIn(cuts), tol)?;
     if let BooleanResult::Body(out) = &mut result {
         // A row names the cells of the op's inputs, not of the
         // cut operands ([`crate::coincidence`]), through the one
@@ -2408,7 +2423,7 @@ fn walk_certify_refusal(error: &geom_brep::PcurveCertifyError) -> WalkRefusal {
 
 /// Clauses (1) and (2) of [`ChartCache::describes`]: every loop off the
 /// singular set winds the identity, and at most one loop meets it.
-pub(crate) fn loops_lift(loops: &[crate::pcurves::LoopWinding]) -> bool {
+pub(crate) fn loops_lift(loops: &[crate::pcurves::ChartWinding]) -> bool {
     loops.iter().filter(|l| l.singular).count() <= 1 && loops.iter().all(|l| l.singular || l.zero)
 }
 
@@ -2589,6 +2604,16 @@ impl<T: Real> FaceRow<T> {
         // cover-reader: refuses — the faces-first stage's ends of the partner's face: a looser range sets less of the wall aside and declines, to the pair's own reading
         crate::cover::face_ends(body, self.face, &self.cover, band)
     }
+
+    /// What the guard reads of the face, `body`'s, against another implicit
+    /// one.
+    pub(super) fn implicit(&self, body: &Body<T>, band: Band) -> Option<geom_brep::ImplicitFace<T>>
+    where
+        T: Decide + geom_brep::ScalarLanes,
+    {
+        // cover-reader: refuses — the faces-first stage's rectangle and ends of an implicit face: a looser one sets less aside and declines, to the pair's own reading
+        crate::cover::implicit_face(body, self.face, &self.cover, band)
+    }
 }
 
 /// Every face of `body` as a [`FaceRow`], in face-arena order.
@@ -2653,6 +2678,10 @@ fn overlap_reach<T: Real>(
 /// where a witness reads off a curved face's carrier ([`witness_pair`]).
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
 // certified face boxes the sweep built; forwards and reads no bracket of its own
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the surfaces' own reading, spliced where it answers and superseded where the two faces' clears the pair it refused"
+)]
 fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
     (a, fa): (&Body<T>, &FaceRow<T>),
     (b, fb): (&Body<T>, &FaceRow<T>),
@@ -2662,16 +2691,58 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
     evented: bool,
     charts: &mut ChartCache,
 ) -> Result<Result<Vec<super::section_cert::Cleared>, SectionRefusal>, BooleanError> {
+    if has_lone_vertex(a, fa.face) || has_lone_vertex(b, fb.face) {
+        return Ok(Err(SectionRefusal::LoneVertex));
+    }
+    let held = (sections, coincident);
+    let clears = || super::faces_first::clears((a, fa), (b, fb), band);
+    let faces = || Ok(Ok(vec![super::section_cert::Cleared::Faces]));
+    if fa.surface.spline_chart().is_some() || fb.surface.spline_chart().is_some() {
+        if clears() {
+            return faces();
+        }
+        return surfaces_verdict((a, fa), (b, fb), held, band, evented, charts, &|| false);
+    }
+    let asked = core::cell::OnceCell::new();
+    let clears = || *asked.get_or_init(clears);
+    let (read, log) = geom_core::k_stats::detached(|| {
+        surfaces_verdict((a, fa), (b, fb), held, band, evented, charts, &clears)
+    });
+    // A certified loop is one the two faces hold, so they are not asked.
+    if matches!(read, Ok(Err(why)) if why != SectionRefusal::Loop) && clears() {
+        geom_core::k_stats::splice_superseded(log);
+        return faces();
+    }
+    geom_core::k_stats::splice(log);
+    read
+}
+
+/// [`pair_verdict`] by the two surfaces' section, `clears` whether the two
+/// faces' own reading clears the pair, asked before a march
+/// ([`super::section_cert::unless_cleared`]).
+///
+/// # Errors
+///
+/// [`pair_verdict`]'s.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built, [`pair_verdict`]'s own body; forwards and reads no
+// bracket of its own
+fn surfaces_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
+    (a, fa): (&Body<T>, &FaceRow<T>),
+    (b, fb): (&Body<T>, &FaceRow<T>),
+    (sections, coincident): (
+        &super::section_table::SectionTable<T>,
+        &[(FaceKey, FaceKey)],
+    ),
+    band: Band,
+    evented: bool,
+    charts: &mut ChartCache,
+    clears: &dyn Fn() -> bool,
+) -> Result<Result<Vec<super::section_cert::Cleared>, SectionRefusal>, BooleanError> {
     use super::section_cert::{
         Side, certify_section_pair, classify_known, of_carried, of_pair_section,
     };
     use super::section_table::Uncarried;
-    if has_lone_vertex(a, fa.face) || has_lone_vertex(b, fb.face) {
-        return Ok(Err(SectionRefusal::LoneVertex));
-    }
-    if super::faces_first::clears((a, fa), (b, fb), band) {
-        return Ok(Ok(vec![super::section_cert::Cleared::Faces]));
-    }
     let spline = |s: &geom::Surface<T>| s.spline_chart().is_some();
     // Plane × cone is held for the join (its germs ride the carried
     // lane), and certified on the certificate's own cone × plane
@@ -2715,13 +2786,15 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
             })
         }
         Some(held) => of_pair_section(held, band, |_| {
-            match sections.carried((a, fa.face), (b, fb.face)) {
-                Some(Ok(carried)) => of_carried(Ok(carried)),
-                Some(Err(Uncarried::Carry(e))) => of_carried(Err(e)),
-                Some(Err(Uncarried::Section(_) | Uncarried::Component)) | None => {
-                    super::section_cert::Section::Unmarched
+            super::section_cert::unless_cleared(clears, || {
+                match sections.carried((a, fa.face), (b, fb.face)) {
+                    Some(Ok(carried)) => of_carried(Ok(carried)),
+                    Some(Err(Uncarried::Carry(e))) => of_carried(Err(e)),
+                    Some(Err(Uncarried::Section(_) | Uncarried::Component)) | None => {
+                        super::section_cert::Section::Unmarched
+                    }
                 }
-            }
+            })
         }),
         None => classify_known(
             &fa.surface,
@@ -2736,6 +2809,7 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 coincident,
                 band,
             )?,
+            clears,
         ),
     };
     let torn = core::cell::RefCell::new(None);
@@ -3388,6 +3462,7 @@ fn reduced_as_the_op_does(
     let band = Band::linear(tol)?;
     let none = Glue::none();
     let glued = super::glue::decided_glue(a, b, &none, band)?.into_owned();
+    let (a, b) = (&Indexed::fresh(a, band), &Indexed::fresh(b, band));
     let red =
         super::boolean_reduce_declared_strategy(op, a, b, &glued, SweepStrategy::Realized, tol)?;
     Ok((red, glued, band))
@@ -8945,7 +9020,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                         }));
                         continue;
                     }
-                    Ok(geom_brep::curve_pair::on_surface::CoSurface::Touch) => {
+                    Ok(geom_brep::curve_pair::on_surface::CoSurface::Touch(_)) => {
                         return Err(uncertified());
                     }
                     // A stretch of the arc read in band: the cut-in's own
@@ -9340,7 +9415,7 @@ impl ChartCuts {
 /// component, and the witness names it.
 fn classify_shells<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
-    other: &Body<T>,
+    other: &Indexed<'_, T>,
     operand: Operand,
     coincident: &[super::SettledPair],
     band: Band,
@@ -9364,8 +9439,8 @@ fn classify_shells<T: Decide + crate::props::AtRestPolicy>(
 fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
     op: BooleanOp,
     red: &mut BooleanReduction<T>,
-    a_pristine: &Body<T>,
-    b_pristine: &Body<T>,
+    a_pristine: &Indexed<'_, T>,
+    b_pristine: &Indexed<'_, T>,
     decls: &Glue<T>,
     deferred: OnDeferred,
     band: Band,
@@ -11324,8 +11399,8 @@ mod tests {
                 let decls = super::Glue::none();
                 let Joined::Connected { red, connected, .. } = through_the_join(
                     op,
-                    &a,
-                    &b,
+                    &crate::face_boxes::Indexed::fresh(&a, band()),
+                    &crate::face_boxes::Indexed::fresh(&b, band()),
                     &decls,
                     SweepStrategy::Realized,
                     &super::Pass::First,
@@ -11334,7 +11409,16 @@ mod tests {
                 .unwrap() else {
                     panic!("{label} {op:?}: the op joins");
                 };
-                let fin = super::setopfinish(op, *red, &connected, &a, &b, band(), tol).unwrap();
+                let fin = super::setopfinish(
+                    op,
+                    *red,
+                    &connected,
+                    &crate::face_boxes::Indexed::fresh(&a, band()),
+                    &crate::face_boxes::Indexed::fresh(&b, band()),
+                    band(),
+                    tol,
+                )
+                .unwrap();
                 let mut body = fin.body;
                 let mut vertex_map = fin.vertex_map.clone();
                 for &(a_face, b_face) in &fin.seams {
@@ -11400,8 +11484,8 @@ mod tests {
             let decls = super::Glue::none();
             let Joined::Connected { red, connected, .. } = through_the_join(
                 BooleanOp::Union,
-                &a,
-                &b,
+                &crate::face_boxes::Indexed::fresh(&a, band()),
+                &crate::face_boxes::Indexed::fresh(&b, band()),
                 &decls,
                 SweepStrategy::Realized,
                 &super::Pass::First,
@@ -11410,8 +11494,16 @@ mod tests {
             .unwrap() else {
                 panic!("{label}: the union joins");
             };
-            let fin = super::setopfinish(BooleanOp::Union, *red, &connected, &a, &b, band(), tol)
-                .unwrap();
+            let fin = super::setopfinish(
+                BooleanOp::Union,
+                *red,
+                &connected,
+                &crate::face_boxes::Indexed::fresh(&a, band()),
+                &crate::face_boxes::Indexed::fresh(&b, band()),
+                band(),
+                tol,
+            )
+            .unwrap();
             let mut body = fin.body;
             let mut vertex_map = fin.vertex_map.clone();
             for &(a_face, b_face) in &fin.seams {
@@ -13446,6 +13538,7 @@ mod join_row_rows {
         use super::{Joined, SweepStrategy, through_the_join};
         let tol = Tol::witness();
         let brick = |x, y, z| crate::test_support::brick::<f64>(x, y, z, tol);
+        let band = geom_core::Band::linear(tol).unwrap();
         let a = brick((0.0, 1.0), (0.0, 1.0), (0.0, 1.0));
         let b = brick((0.5, 1.5), (0.2, 0.8), (0.2, 0.8));
         let Joined::Connected {
@@ -13455,8 +13548,8 @@ mod join_row_rows {
             ..
         } = through_the_join(
             crate::boolean::BooleanOp::Union,
-            &a,
-            &b,
+            &crate::face_boxes::Indexed::fresh(&a, band),
+            &crate::face_boxes::Indexed::fresh(&b, band),
             &super::super::Glue::none(),
             SweepStrategy::Realized,
             &super::Pass::First,

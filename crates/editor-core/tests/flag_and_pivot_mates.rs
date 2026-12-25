@@ -46,6 +46,7 @@ fn prism(doc: ProfileDoc, outline: &[(f64, f64)], height: f64) -> (ProfileDoc, R
         Node::Extrude {
             profile: profile.into(),
             distance: len(height),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -68,6 +69,7 @@ fn rod(doc: ProfileDoc, r: f64, height: f64) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(height),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -719,6 +721,7 @@ fn bolted(name: &str) -> Bolted {
         Node::Extrude {
             profile: profile.into(),
             distance: len(HOLE[2]),
+            slide: editor_core::straight(),
         },
     );
     let (doc, stood) = copy_of(doc, plate);

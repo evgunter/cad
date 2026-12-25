@@ -56,6 +56,7 @@ pub fn document() -> CorpusDoc {
     let fin = r.insert(Node::Extrude {
         profile: fin_p.into(),
         distance: len(0.8125),
+        slide: editor_core::straight(),
     });
     // One fin per value of the index, its count the parameter, and
     // their union.

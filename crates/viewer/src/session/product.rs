@@ -15,8 +15,8 @@ use std::sync::Arc;
 
 use pncad::document::{
     Bodies, BodyRead, CancelToken, Doc, DocEdit, EditError, EvalOptions, Evaluation, Moved, Node,
-    Operand, OperandSlot, ProductErrorKind, ProfileProgram, RecipeNodeId, Recorded, Recording,
-    SlotId, SlotValue, Speaker, VarDef, VarId, product_recorded,
+    NodeErrorKind, Operand, OperandSlot, PathSweepRefusal, ProductErrorKind, ProfileProgram,
+    RecipeNodeId, Recorded, Recording, SlotId, SlotValue, Speaker, VarDef, VarId, product_recorded,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::{RoleSeg, StableName};
@@ -38,6 +38,16 @@ pub(super) struct Staged {
     pub(super) recorded: Recorded<ProfileProgram>,
     moved: Moved,
     seed: Option<crate::evalseam::Seed>,
+}
+
+/// Whether `kind` refuses a path sweep past the corner after leg `corner`
+/// of its path, at a later corner or an arc later than the one there.
+fn refused_past(kind: &NodeErrorKind, corner: usize) -> bool {
+    match kind {
+        NodeErrorKind::PathSweep(PathSweepRefusal::Corner { after, .. }) => *after > corner,
+        NodeErrorKind::PathSweep(PathSweepRefusal::Bend { leg, .. }) => *leg > corner + 1,
+        _ => false,
+    }
 }
 
 /// **The failures a person sees in a document and its run**: each node's
@@ -401,7 +411,7 @@ impl Bench {
                     retarget(run, *placement, &PlaceTarget::NewSpace).map_err(refused)
                 })
             }
-            SessionOp::EditProfile {
+            SessionOp::EditSteps {
                 node,
                 base,
                 loops,
@@ -742,6 +752,12 @@ impl Bench {
         let raised = now.raised_since(&was);
         Ok(match answers {
             Answers::Node(node) => raised.is_empty() && !now.nodes.contains(&node),
+            Answers::Corner(sweep, corner) => {
+                // failure-read: admitted — judges what a trial leaves refused by its kind, and draws
+                // no words of it
+                let left = after.node_error(sweep);
+                raised.is_empty() && left.is_some_and(|error| refused_past(&error.kind, corner))
+            }
             Answers::Unused(node) => raised.is_empty() && !now.unused.contains(&node),
             Answers::Probe => raised.is_empty(),
             // The product makes a body, or fails on a node that had
