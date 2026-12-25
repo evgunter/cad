@@ -5407,7 +5407,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                     step: 1,
                     role: profile::PieceRole::Leg,
                 },
-                verb: profile::Verb::TangentArcTo,
+                verb: profile::Verb::ArcTo,
                 read: profile::ArcRead::Landing,
                 point: Point2::new(-2.7, 2.7e-4),
                 miss: l(3.4e-8),
@@ -6169,6 +6169,10 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
                     face: topo::FaceKey::default(),
                 },
             },
+        ),
+        (
+            "LostRegionsUnread",
+            NamingError::LostRegionsUnread(topo::OverlapRefusal::OppositeSenses),
         ),
         (
             "WayInZeroBand",

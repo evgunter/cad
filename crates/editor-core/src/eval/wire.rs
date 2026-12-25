@@ -5179,6 +5179,7 @@ fn subtract_from<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                 naming,
                 verdicts: _,
                 holdings,
+                lost,
             } = out.record;
             // The names, against each operand where the result stands:
             // the pass compares the result's geometry with theirs.
@@ -5189,6 +5190,7 @@ fn subtract_from<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                     &out.body,
                     &naming,
                     &holdings,
+                    &lost,
                     &names::OperandCtx {
                         node: from.node,
                         read: from.read,
@@ -6093,6 +6095,7 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             &out.body,
             naming,
             &out.holdings,
+            &out.lost,
             &names::OperandCtx {
                 node: id,
                 read: names::FOLD_A,
@@ -6108,7 +6111,7 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             tol,
         )
         .map_err(NodeErrorKind::Naming)?;
-        fold.step(naming, &out.body, &stepped.holdings)
+        fold.step(naming, &out.lost, &out.body, &stepped.holdings)
             .map_err(NodeErrorKind::Naming)?;
         acc_table = emitted.table;
         step_groups.push(emitted.groups);
@@ -6475,7 +6478,7 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
     members: Vec<AssembleRead<'_, T>>,
     tol: Tol,
 ) -> OpResult<T> {
-    let mut fused = topo::Assembled::new();
+    let mut fused = topo::Assembling::new();
     // Each operand's bodies, read once, with its table and what it
     // carries: a yield is the bodies of its family the list takes, each
     // at its place; any
@@ -6577,6 +6580,7 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
         });
         named.push((read, table, bridges));
     }
+    let fused = fused.close();
     let table = names::name_assemble(id, &named, fused.body()).map_err(NodeErrorKind::Naming)?;
     let arrivals = Arrivals::of(&fused, &citing);
     // The graft of its members is its scalar's leaf

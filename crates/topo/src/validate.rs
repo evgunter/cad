@@ -193,7 +193,7 @@
 //! check 7.** [`validate_geometric_structural`] runs the whole battery at
 //! every scalar with a bracket and makes check 7 where every door makes
 //! it (`plus_v_by_sign`), measured with no lane — the closed form, which
-//! computes a signed volume at any scalar with a zero pad and refuses
+//! computes a signed volume at any scalar, or refuses
 //! typed ([`ValidationError::VolumeUncomputable`]) on a face that needed
 //! the quadrature — and its sign certified through the scalar's own
 //! interval re-derivation, as at every door. So an inverted planar body is refused `NegativeVolume` by
@@ -6886,7 +6886,6 @@ fn shell_role_standing(error: &crate::props::ShellClassifyError) -> Standing {
         S::Escalated { .. }
         | S::RayInBand { .. }
         | S::ZeroVolume { .. }
-        | S::Straddles { .. }
         | S::SignUnresolved { .. } => error.end().map_or(Err(Aborts), |end| end.standing(rest)),
     }
 }
@@ -7787,7 +7786,7 @@ pub fn validate_geometric<T: crate::props::CertifiedPolicy + geom_core::Certifie
 /// rounds that were not already run.
 ///
 /// **THE value, not a second one.** That continuation is bit-identical
-/// in all four fields to [`crate::mass_properties`] on the same body
+/// in every reported number to [`crate::mass_properties`] on the same body
 /// at the same `tol`, and that is a fact about identity rather than
 /// about agreement: this door's certified quadrature and the
 /// measurement door's lane quadrature are the same computation for
@@ -7800,7 +7799,7 @@ pub fn validate_geometric<T: crate::props::CertifiedPolicy + geom_core::Certifie
 ///
 /// **What is evidence for that, and at which scalar.** At `f64` the
 /// identity is measured on real rational-walled bodies —
-/// `sweep`'s `tcost_k3_certificate` compares all four fields as raw
+/// `sweep`'s `tcost_k3_certificate` compares all four reported numbers as raw
 /// bits, and `sign_walk_plus_v` does it over a roster whose
 /// schedules run past round 0, where the gate and the continuation
 /// genuinely split the rounds between them. At the other certifying

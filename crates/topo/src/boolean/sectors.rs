@@ -2309,6 +2309,12 @@ struct Along {
 /// the site into the face along the germ, and the sweep would split it
 /// where it crossed out. Called by every site kind, before that site's
 /// surgery moves the orbit the bounds are read from.
+///
+/// Against a plane, a bound On at the site and a touch at the far end put
+/// a conic in it. Against a curved partner they do not: an arc can touch it
+/// at one end and meet it again at the other. That arc never gets here only
+/// because the crossing layer refuses it
+/// (`work/tang/two-balls-touching-pole-to-pole-refuse-at-the-crossing-layer.md`).
 pub(super) fn germ_locus<T: crate::props::AtRestPolicy>(
     side: GermSide<'_, T>,
     partner: (&Body<T>, FaceKey),
