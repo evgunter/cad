@@ -3658,7 +3658,7 @@ mod loft_match {
         assert!(driver.click("Commit loft", 0).is_err(), "nothing chosen");
         click(&mut driver, "Wrap");
         let shown = driver.dump();
-        assert!(shown.contains("convex"), "wrap's account: {shown}");
+        assert!(shown.contains("no inward bend"), "wrap's: {shown}");
         assert!(shown.contains("the sections do not match yet"), "{shown}");
         assert!(driver.click("Commit loft", 0).is_err(), "{shown}");
     }
@@ -4130,8 +4130,9 @@ mod loft_match {
         );
     }
 
-    /// **Two struts that are one line across a slab are the match's to
-    /// answer**, so they are not committed.
+    /// **Two struts that are one line across a slab, with an end part way
+    /// along a side, are the match's to answer**, so they are not
+    /// committed. From corner to corner they build, and are.
     #[test]
     fn struts_that_share_a_slab_withhold_the_commit() {
         let (mut driver, _) = picking(&[
@@ -4151,9 +4152,20 @@ mod loft_match {
         // From the first corners again, to part way along the last's side.
         point(&mut driver, [-0.02, -0.015], 0.0);
         point(&mut driver, [-0.01, -0.01], UP);
-        point(&mut driver, [0.0, -0.015], 2.0 * UP);
+        point(&mut driver, [-0.01, -0.015], 2.0 * UP);
         let on = driver.find("Commit loft", 0).expect("the commit");
-        assert!(driver.disabled_at(on), "{}", driver.dump());
+        assert!(!driver.disabled_at(on), "{}", driver.dump());
+        // Two from the middle of one side to the middle of the next, and apart
+        // from there.
+        for x in [0.0, 0.01] {
+            point(&mut driver, [0.0, -0.015], 0.0);
+            point(&mut driver, [0.0, -0.01], UP);
+            point(&mut driver, [x, -0.015], 2.0 * UP);
+        }
+        let shown = driver.dump();
+        let on = driver.find("Commit loft", 0).expect("the commit");
+        assert!(driver.disabled_at(on), "{shown}");
+        assert!(shown.contains("the sections do not match yet"), "{shown}");
     }
 
     /// **A fraction kept reads what it read**, and a match committed as it

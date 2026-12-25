@@ -58,8 +58,8 @@ impl MatchChoice {
             }
             Self::Wrap => {
                 "join the sides that face the same way: each corner or side of one section goes \
-                 to where the next faces as it does. For outlines that bend one way only, in \
-                 parallel planes"
+                 to where the next faces as it does. For outlines with no inward bend, in parallel \
+                 planes"
             }
             Self::Points => {
                 "join the points you pick, one on each section: the loft has a strut through \

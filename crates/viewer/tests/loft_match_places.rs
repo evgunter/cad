@@ -414,8 +414,21 @@ fn built_struts(
         .collect()
 }
 
-/// How far each of `struts`, straight ones, is from the nearest edge drawn
-/// of the body of `loft`, end to end.
+/// How far `at` is from the segment `a` to `b`.
+fn off_the_segment(at: Point3<f64>, [a, b]: [Point3<f64>; 2]) -> f64 {
+    let along = b - a;
+    let long = along.dot(along);
+    let part = if long > 0.0 {
+        ((at - a).dot(along) / long).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    (at - (a + along * part)).norm()
+}
+
+/// How far each of `struts` is from the nearest edge drawn of the body of
+/// `loft`: its ends from the edge's two, and each point between them from
+/// the edge.
 fn off_the_picture(
     session: &DocSession,
     loft: RecipeNodeId,
@@ -423,23 +436,29 @@ fn off_the_picture(
 ) -> Vec<f64> {
     let view = DisplayView::none();
     let index = crate::common::index_of(session, crate::common::asm::delta());
-    let seams: Vec<[Point3<f64>; 2]> = (index.edges_in(loft, 0).iter())
-        .filter_map(|&edge| {
-            let line = index.edge_polyline_for(edge, &view);
-            Some([*line.first()?, *line.last()?])
-        })
+    let edges: Vec<Vec<Point3<f64>>> = (index.edges_in(loft, 0).iter())
+        .map(|&edge| index.edge_polyline_for(edge, &view))
+        .filter(|line| line.len() > 1)
         .collect();
+    let apart = |a: Point3<f64>, b: Point3<f64>| (a - b).norm();
+    let off = |strut: &[Point3<f64>], edge: &[Point3<f64>]| {
+        let (&[a, .., b], &[p, .., q]) = (strut, edge) else {
+            panic!("a strut and an edge have two ends: {strut:?}, {edge:?}")
+        };
+        let forward = apart(p, a).max(apart(q, b));
+        let ends = forward.min(apart(p, b).max(apart(q, a)));
+        (strut.iter())
+            .map(|&at| {
+                (edge.windows(2))
+                    .map(|leg| off_the_segment(at, [leg[0], leg[1]]))
+                    .fold(f64::INFINITY, f64::min)
+            })
+            .fold(ends, f64::max)
+    };
     (struts.iter())
         .map(|strut| {
-            let &[a, b] = &strut[..] else {
-                panic!("a straight strut of two sections: {strut:?}")
-            };
-            let apart = |a: Point3<f64>, b: Point3<f64>| (a - b).norm();
-            (seams.iter())
-                .map(|&[p, q]| {
-                    let along = apart(p, a).max(apart(q, b));
-                    along.min(apart(p, b).max(apart(q, a)))
-                })
+            (edges.iter())
+                .map(|edge| off(strut, edge))
                 .fold(f64::INFINITY, f64::min)
         })
         .collect()
@@ -543,8 +562,8 @@ fn the_struts_drawn_for_wrap_are_the_lofts_own_seams() {
             let on = into(Point3::new(facing[0], facing[1], up));
             let runs = |strut: &Vec<Point3<f64>>| {
                 let near = |a: Point3<f64>, b: Point3<f64>| (a - b).norm() < 1e-9;
-                (near(strut[0], corner) && near(strut[1], on))
-                    || (near(strut[1], corner) && near(strut[0], on))
+                (near(strut[0], corner) && near(strut[strut.len() - 1], on))
+                    || (near(strut[strut.len() - 1], corner) && near(strut[0], on))
             };
             if struts.iter().filter(|strut| runs(strut)).count() != 1 {
                 missing.push((corner, on));
