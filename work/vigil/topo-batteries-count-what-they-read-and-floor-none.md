@@ -67,6 +67,13 @@ always zero. Its sibling
 `a_fate_corner_inside_an_edge_of_its_faces_division_builds` asserts
 `read > 0` on exactly the cells its doc names, which is the shape to copy.
 
+The mutator sweeps of `crates/topo/tests/review_m1_pr5.rs` keep no tally
+at all. `assert_tier1_after_all_public_mutations` (`:623`), under four
+rows, and the loops of `exhaustive_mutator_sweep_empty_outer_family`
+(`:842`) check tier 1 only where `ring_move`, `kfmrh` or `mfkrh_plug`
+answered `Ok`. An operator that refused every pair would leave all five
+rows green. The sweep should return how many of each it accepted.
+
 ## What a unit here owes
 
 A floor per tally, through `test_utils::vacuity::Exposure`, set from a

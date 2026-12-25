@@ -44,3 +44,8 @@ Ask the reads where the steps are asked, with a refusal beside
 `EditError::NameStepNeverMinted` (a deleted variable's read was minted,
 and stays legal, as at load). Test it through an edit and through
 `Rebind`, each beside the same name over a minted read.
+
+`a_stored_name_carrying_a_read_the_document_never_minted_refuses_at_load`
+(`crates/editor-core/tests/dm4_reads_key_booleans.rs`) pins the load
+half only. The same gap in roles is
+[its neighbour](a-name-door-admits-a-piece-role-its-steps-verb-never-draws.md).
