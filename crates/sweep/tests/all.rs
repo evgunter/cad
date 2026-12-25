@@ -340,6 +340,8 @@ mod a_split_corner_off_a_merged_faces_plane;
 mod a_split_edge_joins_back_on_its_carrier;
 #[path = "a_split_operand_does_not_finish.rs"]
 mod a_split_operand_does_not_finish;
+#[path = "a_split_reads_which_piece_of_a_ring_holds_the_outer_loop.rs"]
+mod a_split_reads_which_piece_of_a_ring_holds_the_outer_loop;
 #[path = "a_split_through_a_wrap_edges_vertex.rs"]
 mod a_split_through_a_wrap_edges_vertex;
 #[path = "a_swaying_loft_corner_meters.rs"]
@@ -356,12 +358,16 @@ mod a_tangent_joint_on_near_concentric_carriers;
 mod a_thin_cap_keeps_its_digits;
 #[path = "a_thin_plate_off_a_lofted_wall_settles_its_questions.rs"]
 mod a_thin_plate_off_a_lofted_wall_settles_its_questions;
+#[path = "a_thin_plug_in_a_pipes_wall_is_read.rs"]
+mod a_thin_plug_in_a_pipes_wall_is_read;
 #[path = "a_tied_vertex_is_kept_as_a_fact.rs"]
 mod a_tied_vertex_is_kept_as_a_fact;
 #[path = "a_torus_class_is_read_over_both_tori.rs"]
 mod a_torus_class_is_read_over_both_tori;
 #[path = "a_torus_wall_corner_against_its_cutting_plane.rs"]
 mod a_torus_wall_corner_against_its_cutting_plane;
+#[path = "a_torus_walls_boxes_move_with_the_model.rs"]
+mod a_torus_walls_boxes_move_with_the_model;
 #[path = "a_touch_beside_its_face_record_is_confirmed_on_the_line.rs"]
 mod a_touch_beside_its_face_record_is_confirmed_on_the_line;
 #[path = "a_touch_on_a_glued_tangent_line_reads_the_glues_decision.rs"]
@@ -672,6 +678,8 @@ mod the_lift_reads_one_held_line;
 mod the_nary_door_reads_a_cut_in_accumulation_through_its_pieces;
 #[path = "the_two_faces_asked_first.rs"]
 mod the_two_faces_asked_first;
+#[path = "the_two_implicit_faces_asked_first.rs"]
+mod the_two_implicit_faces_asked_first;
 #[path = "tilted_sphere_pair.rs"]
 mod tilted_sphere_pair;
 #[path = "tilted_sphere_pair_k_rows.rs"]
