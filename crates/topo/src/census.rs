@@ -1955,7 +1955,7 @@ impl Declared {
     ///
     /// It is what bounds a curve touch at an end where the two cells are the
     /// ones there (C3): of an edge in a face ([`ef_bound_backed`]), and of two
-    /// faces along a line ([`confirm_touch_ends`]).
+    /// faces along a line ([`touch_ends::confirm_touch_ends`]).
     fn states<T: Real>(&self, body: &Body<T>, geo: &Geo<T>, x: EntityId, y: EntityId) -> bool {
         use EntityId::{Edge, Face, Vertex};
         let of = |x, y| match (x, y) {
