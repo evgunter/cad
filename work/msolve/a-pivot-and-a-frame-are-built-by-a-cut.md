@@ -2,11 +2,10 @@
 id: a-pivot-and-a-frame-are-built-by-a-cut
 kind: unit
 title: A pivot built from a plane and an axis, and a frame built from a flag and a plane
-status: parked
+status: open
 opened: 2026-12-24
 priority: P1
 cost: M
-blocked_on: [flag-and-pivot-pose-kinds]
 ---
 
 

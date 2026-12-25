@@ -2642,26 +2642,22 @@ fn held_at_corners<T: Decide>(
     };
     let edges = y.proven_face(face).edges();
     let point = |v| y.resolve_vertex_point(v, crate::live::Proven);
-    // The chord of a line edge of the face from its end `from` to its
-    // other end; `None` for a curved edge.
-    let chord = |e: &crate::live::FaceEdge, from: VertexKey| -> Result<_, BooleanError> {
+    // How far a line edge of the face reaches from its end `from`, and
+    // which way it leaves it; `None` for a curved edge.
+    let leaves = |e: &crate::live::FaceEdge, from: VertexKey| -> Result<_, BooleanError> {
         let edge = y
             .edge(e.edge)
             .ok_or(BooleanError::ClassificationInvariant {
                 what: "an edge bounding a face does not resolve",
             })?;
-        let to = if e.ends[0] == from {
-            e.ends[1]
-        } else {
-            e.ends[0]
-        };
+        let out = if e.ends[0] == from { e.half } else { e.mate };
         let line = matches!(certified(edge)?.carrier(), geom::Curve3::Line(_));
         let base = point(from);
         // cover-reader: two-sided — a line edge's reach from a face's corner is the arm of the corner's convexity (geom_brep::sector_shape), read once on a line, where the cover is the reach itself: a looser cover lengthens the arm and reads the corner's turn definite sooner
         Ok(line
             .then(|| crate::cover::departure_reach(y, edge, base))
             .flatten()
-            .map(|reach| (geom_core::UnitVec3::chord(point(to) - base).0, reach)))
+            .zip(crate::straight_edge::heading(y, out)))
     };
     let mut read = None;
     for (corner, at, to) in ends {
@@ -2676,8 +2672,8 @@ fn held_at_corners<T: Decide>(
         // The interior sweeps counter-clockwise about the outward normal
         // from the chord out (CCW-first) to the chord back along the
         // edge in (CCW-last).
-        let (Some((own, own_reach)), Some((next, next_reach))) =
-            (chord(e_in, corner)?, chord(e_out, corner)?)
+        let (Some((own_reach, own)), Some((next_reach, next))) =
+            (leaves(e_in, corner)?, leaves(e_out, corner)?)
         else {
             continue;
         };
@@ -6413,7 +6409,7 @@ mod spline_off_carrier_review_rows {
     fn a_sheet_on_the_cones_mirror_nappe_stays_unread() {
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
         };
         let mirror = revolved(&[(1.0, -1.0, 1.0), (2.0, -2.0, 1.0)]);
         assert!(!spline_off_carrier(&mirror, &cone, band()));
@@ -6977,8 +6973,8 @@ pub(super) fn place_crossing<T: geom_brep::ScalarLanes>(
     nappe: Option<ConeNappe<T>>,
     band: Band,
 ) -> Result<Placed, BooleanError> {
-    if let Some((axis, half_angle, nappe)) = nappe {
-        let off = geom_brep::cone_elevation(axis, half_angle, Some(nappe), p);
+    if let Some((axis, slope, nappe)) = nappe {
+        let off = geom_brep::cone_elevation(axis, slope, Some(nappe), p);
         match decide(ConeNappeRead::Own, Margin::of(off), band) {
             Ok(Sign::Positive) => return Ok(Placed::OffNappe),
             Ok(Sign::Zero) => {}
@@ -7731,12 +7727,12 @@ fn crossing_decision<T: geom_core::Real>(
     }
 }
 
-/// A cone's axis line from its apex, its half-angle, and the nappe a face
+/// A cone's axis line from its apex, its slope, and the nappe a face
 /// of it lies on.
-pub(super) type ConeNappe<T> = (geom::Line<T>, T, geom_brep::Nappe);
+pub(super) type ConeNappe<T> = (geom::Line<T>, geom::ConeSlope<T>, geom_brep::Nappe);
 
 /// **The nappe a cone face lies on**, with the cone's apex, axis and
-/// half-angle, for telling a root of the double cone off it
+/// slope, for telling a root of the double cone off it
 /// ([`geom_brep::cone_elevation`]); `None` for any other kind, and for a
 /// face whose corners do not decide its nappe (corners on both sides of
 /// its apex), which leaves the question to its trim. A corner station in
@@ -7748,12 +7744,11 @@ pub(super) fn cone_nappe<T: Decide>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Option<ConeNappe<T>>, BooleanError> {
-    let (&geom::Surface::Cone { half_angle, .. }, Some(axis)) = (surface, surface.axis_line())
-    else {
+    let (&geom::Surface::Cone { slope, .. }, Some(axis)) = (surface, surface.axis_line()) else {
         return Ok(None);
     };
     match crate::offset_nappe::face_nappe_reading(y, face, band) {
-        Ok(nappe) => Ok(Some((axis, half_angle.get(), nappe))),
+        Ok(nappe) => Ok(Some((axis, slope, nappe))),
         Err(NappeRefusal::Straddles { .. }) => Ok(None),
         Err(NappeRefusal::Escalated(source)) => Err(BooleanError::Escalated {
             decision: BooleanDecision::CONTAINMENT_UNNAMED,
@@ -10863,7 +10858,7 @@ mod settle_in_face_rows {
         let half = core::f64::consts::FRAC_PI_4;
         let cone = geom::Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(half),
+            slope: geom::ConeSlope::fixture_half_angle(half),
         };
         let (y, face) = super::spline_face_rows::sheet_on(cone, (0.2, 1.4));
         let beside = 0.9 * Band::linear(Tol::witness()).unwrap().zero();
@@ -11951,7 +11946,7 @@ mod line_root_lane_tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
         };
         let line = geom::Line {
             origin: Point3::new(in_the_gap(band), -1.0, 0.0),
@@ -12057,7 +12052,7 @@ mod conic_root_lane_tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
         };
         let rho = 1.0 + core::f64::consts::SQRT_2 * in_the_gap();
         assert_eq!(
@@ -12251,7 +12246,7 @@ mod junction_end_rows {
                 Vec3::new(0.0, 0.0, -1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture((rho / (apex - h)).atan()),
+            slope: geom::ConeSlope::fixture(rho / (apex - h)),
         };
         let window = geom_brep::curve_face::end_root::end_window(&circle, span, end, &cone, b);
         let read = junction_end_window(
@@ -12864,7 +12859,7 @@ mod junction_end_rows {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(89.0_f64.to_radians()),
+            slope: geom::ConeSlope::fixture_half_angle(89.0_f64.to_radians()),
         };
         let a = 89.0_f64.to_radians();
         let p = Point3::new(a.sin(), 0.0, a.cos());

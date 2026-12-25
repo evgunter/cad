@@ -1145,7 +1145,7 @@ struct StationOn<T> {
     t: T,
     /// How far along, in metres, another candidate could lie
     /// ([`geom::OnCarrier::On`]).
-    reach: Option<f64>,
+    reach: Option<geom_core::solved::Reach>,
     zero: geom_core::MarginDiag,
 }
 
@@ -1188,7 +1188,7 @@ fn past<T: Decide>(
     up: bool,
     band: Band,
 ) -> Result<bool, Indeterminate> {
-    use geom_core::k_stats::{decide_reported, gate_rejection, param_order, straddle};
+    use geom_core::k_stats::{decide_reported, gate_rejection, param_order};
     let beyond = if up { station.t - at } else { at - station.t };
     let row = EdgeJoinRead::OneCarrierPast;
     let Some(reach) = station.reach else {
@@ -1196,19 +1196,13 @@ fn past<T: Decide>(
         return Ok(order == Sign::Positive);
     };
     let least = geom::carrier_speed::speed_inf_between(carrier, at, station.t);
-    let arc = || Margin::metered(beyond, least);
-    let nearest = decide_reported(row, arc().less(reach), band).map_err(Escalation::erased)?;
-    if nearest.sign == Sign::Positive {
-        return Ok(true);
+    let arc = Margin::metered(beyond, least).either_way(reach);
+    let read = decide_reported(row, arc, band).map_err(Escalation::erased)?;
+    match read.sign {
+        Sign::Positive => Ok(true),
+        Sign::Negative => Ok(false),
+        Sign::Zero => Err(gate_rejection(row, read, band, geom_core::SizedPass::NonZero).erased()),
     }
-    let farthest = decide_reported(row, arc().less(-reach), band).map_err(Escalation::erased)?;
-    Err(match (nearest.sign, farthest.sign) {
-        (_, Sign::Negative) => return Ok(false),
-        (Sign::Zero, Sign::Zero) => {
-            gate_rejection(row, farthest, band, geom_core::SizedPass::NonZero).erased()
-        }
-        _ => straddle(row, nearest, farthest, band).erased(),
-    })
 }
 
 /// Whether two edges are one carrier through their shared vertex
@@ -1756,7 +1750,7 @@ fn short_of_a_turn<T: Decide>(
     carrier: &geom::Curve3<T>,
     (t0, t1): (T, T),
     backward: bool,
-    (read, reach): (T, Option<f64>),
+    (read, reach): (T, Option<geom_core::solved::Reach>),
     far: geom_core::Point3<T>,
     band: Band,
 ) -> Option<T> {
@@ -1778,7 +1772,7 @@ fn short_of_a_turn<T: Decide>(
     let room = Margin::metered(room, least);
     let row = EdgeJoinRead::FarShortOfATurn;
     let short = match reach {
-        Some(reach) => geom_core::k_stats::decide(row, room.less(reach), band),
+        Some(reach) => geom_core::k_stats::decide(row, room.less_reach(reach), band),
         None => geom_core::k_stats::decide(row, room, band),
     };
     if matches!(short, Ok(Sign::Positive)) {
@@ -2404,7 +2398,8 @@ mod carry {
             let step = 1e-3 / geom::carrier_speed::speed_at_any(&c, 0.4);
             for (up, beyond) in [(false, false), (false, true), (true, false), (true, true)] {
                 let t = if up == beyond { 0.4 + step } else { 0.4 - step };
-                let past = |reach| {
+                let past = |reach: Option<f64>| {
+                    let reach = reach.map(geom_core::solved::Reach::metres);
                     let station = super::StationOn { t, reach, zero };
                     super::past(&c, station, 0.4, up, band)
                 };
@@ -2443,8 +2438,9 @@ mod carry {
                     let short = TAU - arc / least;
                     if backward { -short } else { short }
                 };
-                let held = |arc: f64, reach| {
+                let held = |arc: f64, reach: Option<f64>| {
                     let read = far(arc);
+                    let reach = reach.map(geom_core::solved::Reach::metres);
                     super::short_of_a_turn(&c, kept, backward, (read, reach), c.eval(read), band)
                 };
                 let label = format!("least {least}, backward {backward}");
