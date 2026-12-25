@@ -5,7 +5,8 @@ should a profile that is part straight and part curved.
 
 ## Order
 
-Units 1 to 4 share no output, so they start together.
+Units 1 and 2 are on main (PRs 10667, 10694). 3 is PR 10577 and 4 is
+PR 10888, stacked on it. 5 has started, and `wrap` follows 3.
 
 1. `a-loft-between-a-rectangle-and-a-circle-refuses` (P0, H). The match
    as a required field, with `in_order` and `struts`.
