@@ -1327,14 +1327,6 @@ impl<T: topo::AtRestPolicy + Decide> FamilyBodies<T> {
             .and_then(|place| place.body.as_ref())
     }
 
-    /// **The place of the member at `at`**, its index values, among
-    /// these places.
-    pub(crate) fn position(&self, at: &[u32]) -> Option<usize> {
-        (self.places)
-            .binary_search_by(|place| place.at.as_slice().cmp(at))
-            .ok()
-    }
-
     /// The family's one name table.
     pub fn table(&self) -> &NameTable {
         self.names.table()
@@ -9124,6 +9116,8 @@ where
         tol,
     );
     let content_key = members::member_key(content_key, at);
+    let rows = wire::memberless_rows(node, doc, (&reads, &slot_values, env));
+    let content_key = rows_key(content_key, &rows);
     let naming_key = naming_key(content_key, reads.list());
     // A clearance verdict that read the `f64` rebuild is this run's only
     // where this run's rebuild reads the same at its two sides
@@ -9535,9 +9529,11 @@ mod tag {
         /// values are slots, fed with the slot values. `LEFT_OUT` is the
         /// word before the keys its splices leave out
         /// ([`crate::Spell::left_out`]), as sparely: each splice's place,
-        /// its number of keys and each key's number of indices. `ROWS` is
-        /// the word before the places of the splices that carry an index,
-        /// each a row of its family and not one member of it.
+        /// its number of keys and each key's number of indices. A splice
+        /// that carries an index is a row of its family, which its number
+        /// of indices says: fewer than the family's own.
+        /// `ROWS` is the word before what the family's key cannot say of a
+        /// row with no member in it ([`rows_key`]).
         index {
             READS = 1,
             LEFT_OUT = 2,
@@ -10501,20 +10497,6 @@ where
             h.write_u64(rank as u64);
         }
     }
-    let rows: Vec<usize> = node
-        .body_reads()
-        .into_iter()
-        .enumerate()
-        .filter(|(_, (seat, read))| read.is_indexed() && node.family_read(*seat).is_some())
-        .map(|(place, _)| place)
-        .collect();
-    if !rows.is_empty() {
-        h.write_tag(tag::index::ROWS);
-        h.write_u64(rows.len() as u64);
-        for place in rows {
-            h.write_u64(place as u64);
-        }
-    }
     // Which reads leave members out, and how many of what rank: the keys
     // themselves are slot values, fed below.
     let less: Vec<(usize, &[Vec<crate::VarId>])> = node
@@ -10646,6 +10628,26 @@ where
             h.write_u64(u64::from(w.schema));
             h.write_bytes(&w.bytes);
         }
+    }
+    h.finish()
+}
+
+/// `key`, with whether each row that the node names and no member stands in
+/// is there ([`wire::memberless_rows`]); itself where there is no such row.
+fn rows_key(key: ContentKey, rows: &[bool]) -> ContentKey {
+    if rows.is_empty() {
+        return key;
+    }
+    let mut h = KeyHasher::new();
+    h.write_key(key);
+    h.write_tag(tag::index::ROWS);
+    h.write_u64(rows.len() as u64);
+    for &there in rows {
+        h.write_tag(if there {
+            tag::presence::PRESENT
+        } else {
+            tag::presence::ABSENT
+        });
     }
     h.finish()
 }

@@ -441,8 +441,8 @@ fn a_key_moved_between_two_splices_rebuilds_the_list() {
 #[test]
 fn a_family_whose_rank_changes_refuses_the_keys_left_out_of_it() {
     let nested = |doc: &ProfileDoc, k: VarId| {
-        let (doc, i) = fixture::index(doc.clone(), "i", 2);
-        let after = Some(Formula::var(i, Dimension::Count));
+        let (doc, h) = fixture::index(doc.clone(), "h", 2);
+        let after = Some(Formula::var(h, Dimension::Count));
         let edit = DocEdit::DefineVar {
             var: k.into(),
             def: VarDecl::Index {
@@ -460,6 +460,18 @@ fn a_family_whose_rank_changes_refuses_the_keys_left_out_of_it() {
         assert!(
             matches!(refused, Some(EditError::IndexedRead { .. })),
             "{keys:?}: {refused:?}"
+        );
+    }
+    // A row, read or left out: what was row 1 is not member (1, …) of a
+    // family of three indices.
+    for entry in [&[1][..], &[]] {
+        let (doc, _, grid, [i, _]) = grid_of(2);
+        let out: &[&[i64]] = if entry.is_empty() { &[&[1]] } else { &[] };
+        let (doc, _) = insert(doc, assemble(vec![cells(grid, entry, out)]));
+        let refused = nested(&doc, i).err();
+        assert!(
+            matches!(refused, Some(EditError::IndexedRead { .. })),
+            "row {entry:?} less {out:?}: {refused:?}"
         );
     }
     // Read whole, the family may be keyed otherwise, and the file opens.
@@ -778,6 +790,45 @@ fn a_short_key_is_a_row_that_follows_its_count() {
         };
         assert!(names(joined).is_subset(&names(whole)), "{what}: the names");
     }
+}
+
+/// **A row of a family with no member is asked again over a kept run**: the
+/// family's value says neither its rank nor its outer count then, and
+/// whether the row is there hangs on both. Red if the answer of the run
+/// before is kept.
+#[test]
+fn an_empty_row_is_asked_again_over_a_kept_run() {
+    let (doc, block, grid, [i, _]) = grid_of(0);
+    let (doc, k) = fixture::index(doc, "n", 0);
+    let by = Formula::mul(fixture::scalar_of(k), fixture::len(2.0)).unwrap();
+    let slides = vec![(editor_core::Coord::slide(TargetAxis::X), by)];
+    let (doc, line) = fixture::family_of(doc, block, slides);
+    let row = cells(grid, &[1], &[]);
+    let member = Spell::One(BodyRead::indexed(Operand::Node(line), vec![count(1)]));
+    let (doc, id) = insert(doc, assemble(vec![row.clone()]));
+    let stood = run(&doc);
+    assert!(stood.value(id).is_some(), "a row with no member in it");
+
+    let gone = |ev: &Evaluation<f64>, of| {
+        matches!(
+            refusal(ev, id),
+            NodeErrorKind::MemberOutOfRange { input, .. } if input == of
+        )
+    };
+    let fewer = fixture::recount(doc.clone(), i, count(1));
+    let none = fixture::run_with_prior(&fewer, &stood);
+    assert!(gone(&none, grid), "no row 1 of one row");
+    let back = fixture::run_with_prior(&doc, &none);
+    assert!(back.value(id).is_some(), "and again of three");
+
+    let reads = |entry| {
+        let members = list(vec![entry]);
+        step(doc.clone(), DocEdit::SetMembers { node: id, members }).0
+    };
+    let one = fixture::run_with_prior(&reads(member), &stood);
+    assert!(gone(&one, line), "no member 1 of an empty line");
+    let back = fixture::run_with_prior(&reads(row), &one);
+    assert!(back.value(id).is_some(), "and the row again");
 }
 
 /// **A row is refused where a member is**: past the outer count, unresolved

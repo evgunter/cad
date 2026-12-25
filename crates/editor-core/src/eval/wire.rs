@@ -1766,6 +1766,67 @@ fn family_read<'v, T: topo::AtRestPolicy + Decide>(
     }
 }
 
+/// Whether `place` is the member at `key`, or in the row it names.
+fn under<T: topo::AtRestPolicy + Decide>(place: &super::FamilyPlace<T>, key: &[i64]) -> bool {
+    let at = place.at.iter().map(|&v| i64::from(v));
+    at.take(key.len()).eq(key.iter().copied())
+}
+
+/// Whether the outer indices of a family over `over` reach the row `key`,
+/// which may have no member in it.
+fn reaches<T: topo::AtRestPolicy + Decide>(
+    over: &[crate::VarId],
+    key: &[i64],
+    doc: &crate::doc::Doc<ProfileProgram>,
+    params: &crate::expr::VarEnv<T>,
+) -> bool {
+    over.get(..key.len()).is_some_and(|outer| {
+        let bind = |env: &mut _, at: &[_]| doc.bind_member(env, at);
+        super::members::members(doc, params.clone(), outer, |env| env, bind)
+            .any(|row| row.is_ok_and(|(at, _)| at == key))
+    })
+}
+
+/// **Of each row that `node`'s splices name and no member stands in,
+/// whether it is there** ([`spliced_family`]), in the order named: what the
+/// node's content key holds beside the keys of what it reads, since a
+/// family's key is its members', and such a row has none to say it by. No
+/// row for a read that the operation refuses.
+pub(super) fn memberless_rows<T: topo::AtRestPolicy + Decide>(
+    node: &Node<ProfileProgram>,
+    doc: &crate::doc::Doc<ProfileProgram>,
+    (reads, vals, params): (&Reads<'_, T>, &SlotValues<T>, &crate::expr::VarEnv<T>),
+) -> Vec<bool> {
+    let mut rows = Vec::new();
+    for (seat, read) in node.body_reads() {
+        let Some(less) = node.family_read(seat) else {
+            continue;
+        };
+        if read.at.is_empty() && less.is_empty() {
+            continue;
+        }
+        let view = reads.view(seat);
+        let Ok(at) = super::read_at(doc, seat, read.read) else {
+            continue;
+        };
+        let (Ok(family), Ok(row), Ok(out)) = (
+            family_read(&view, at, port_of(doc, read.read, at)),
+            seat_indices(vals, seat, read.at.len()),
+            left_out_values(vals, seat, less),
+        ) else {
+            continue;
+        };
+        rows.extend(
+            core::iter::once(&row)
+                .chain(&out)
+                .filter(|key| (1..family.over.len()).contains(&key.len()))
+                .filter(|key| !family.places.iter().any(|place| under(place, key)))
+                .map(|key| reaches(&family.over, key, doc, params)),
+        );
+    }
+    rows
+}
+
 /// **What the splice at list seat `seat` of `reader` takes of `bodies`,
 /// `node`'s family** (`…xs`, `…g[i]`, `…xs less xs[k]`, D10
 /// `[repetition]`, [`crate::Spell`]): the members in the row it reads, or
@@ -1793,22 +1854,9 @@ fn spliced_family<'v, T: topo::AtRestPolicy + Decide>(
     if row.is_empty() && less.is_empty() {
         return Ok(Cow::Borrowed(bodies));
     }
-    let under = |place: &super::FamilyPlace<T>, key: &[i64]| {
-        let at = place.at.iter().map(|&v| i64::from(v));
-        at.take(key.len()).eq(key.iter().copied())
-    };
-    // A row of no member is there where the outer indices reach it.
     let there = |key: &[i64]| {
-        if key.len() == bodies.over.len() {
-            let at: Option<Vec<u32>> = key.iter().map(|&v| u32::try_from(v).ok()).collect();
-            return at.is_some_and(|at| bodies.position(&at).is_some());
-        }
         bodies.places.iter().any(|place| under(place, key))
-            || bodies.over.get(..key.len()).is_some_and(|outer| {
-                let bind = |env: &mut _, at: &[_]| doc.bind_member(env, at);
-                super::members::members(doc, params.clone(), outer, |env| env, bind)
-                    .any(|row| row.is_ok_and(|(at, _)| at == key))
-            })
+            || key.len() < bodies.over.len() && reaches(&bodies.over, key, doc, params)
     };
     if !there(&row) {
         return Err(NodeErrorKind::MemberOutOfRange {
