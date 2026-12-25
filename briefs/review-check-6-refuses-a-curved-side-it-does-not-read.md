@@ -14,12 +14,13 @@ The lane's own counts, not repeated by you: over 8,070 face states of the fast s
 
 ## Claims to falsify
 
-1. **The reader never says yes to both bits.** This is what a silent wrong answer would be. The lane found that it agrees with *either* bit on a loop through both poles, and keeps such a loop from it by `NoSide::BothPoles`, which asks for exactly **one** loop with a vertex decided at each pole. Try what gets past that arm:
-   - a lune with a round hole in it (two loops), and one with a hole that touches a pole;
-   - a loop whose vertex at a pole is in band of it, not decided;
-   - two loops that each pass one pole; a loop that passes one pole twice;
+1. **The reader never says yes to both bits.** This is what a silent wrong answer would be. Turning the bit moves the turn at one pole by +2π and at the other by -2π, so where the loops pass both poles the chain closes under either bit. The lane found that the reader then agreed with both, for a lune with a hole and for a ball less a cap at each pole joined by a meridian, and changed three things: `NoSide::BothPoles` holds for one loop that passes each pole once; where the loops together pass both singular points, exactly one loop is an outline (or two are the rims of a strip) and every other a hole, else `NoOneRegion`; one loop alone that passes a pole more than once refuses as unread. Try what gets past them:
+   - several holes, a hole that touches a pole or the outline, a hole in band of having no width;
+   - a loop whose vertex at a pole is in band of it, on either side of the band;
+   - two loops that each pass one pole; two that both pass the same one;
+   - the hole's loop alone reversed;
    - the same on a spindle sheet's two apexes, on a horn's one cusp, and on a cone's apex.
-   For each: both bits, what check 6 says, what the whole of tier 3 says. The right answer for the lune with a hole is that the loops *do* encode a side.
+   For each: both bits, what check 6 says, what the whole of tier 3 says. Ask the reader directly as well, since the closed form and the seam region answer before it on most of these.
 2. **`NoSide` names only faces whose loops encode none**, each read by what its comment says. `Whole` at a sphere whose only loops bound no area; `ClosedBothWays`. Turn the bit of one of each and see who refuses.
 3. **The charts.** The cylinder's and the cone's domain is open along the axis (`f64::INFINITY` in a `Rect`): does any arithmetic of the search or of the ray make a NaN or an endless box of it? The hull over a box (`Revolved::hull`): check the bound by hand on each surface, a cone across its apex and a spindle sheet included. The period and the seam: a loop that starts on it, one that winds twice, a ring that winds as the wall's two rims do.
 4. **The image's box.** `Drawn::bbox` takes `Pcurve::chart_box` and adds the two ends. Is `chart_box` outward for every image form there is (a harmonic, a projection, an iso line, a fit beside its deck element)? A box that is short by a rounding turns a crossing count. 52 halvings: what does a stretch say whose box never clears?
