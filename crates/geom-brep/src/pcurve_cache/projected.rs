@@ -2103,6 +2103,7 @@ impl<T: SpanLocate> ProjectedImage<T> {
 /// at p99, and at most 17.5% over it (the census on
 /// `work/pcert/projected-check4-incidence-can-falsely-refuse-in-the-sliver-below-the-band.md`).
 /// Limb 2's rounds start at as many.
+// work-bound: unspendable — every part is read, and how wide the envelope is turns on how many
 pub(crate) const INCIDENCE_CUTS: usize = 8;
 
 /// A side of a [`ChartWindow`].
@@ -2133,10 +2134,12 @@ impl Side {
 }
 
 /// How many equal parts [`ProjectedImage::sweep_box`] cuts a piece into.
+// work-bound: unspendable — every part is read, and how wide the box is turns on how many
 const SWEEP_CUTS: usize = 16;
 
 /// How many halvings [`ProjectedImage::sweep_box`] grades the
 /// partition's first and last part by.
+// work-bound: unspendable — every halving is made, and how wide the box is at the ends turns on how many
 const SWEEP_GRADE: u8 = 40;
 
 // ---------------------------------------------------------------------
@@ -2146,6 +2149,7 @@ const SWEEP_GRADE: u8 = 40;
 /// The deepest halving of a top-level piece the derivation tries before
 /// refusing: a piece `2⁻²⁰` of its span long, which a carrier the band
 /// clears of the singular set does not need.
+// work-bound: cap — the image's certificate refuses, and a face's rows that ask it are left unminted
 const MAX_REFINE: u32 = 20;
 
 /// The chart's frame: origin and `(e₁, e₂, e₃)` (`u_ref`, `axis × u_ref`,
@@ -3798,6 +3802,7 @@ pub(crate) fn window_of<T: Decide>(
 }
 
 /// The halvings of an apex end span [`apex_cuts`] spends at most.
+// work-bound: cap — the envelope at the apex is wider than more would leave it, and one past the band refuses
 const APEX_GRADE: u32 = 60;
 
 /// The share of the band's zero an apex part's reach is cut down to by
@@ -4733,6 +4738,7 @@ const LEVER_SPREAD: f64 = 1.125;
 
 /// The halvings [`line_off_cone_sup`] spends on a part before the part
 /// is read as reaching the apex: `2⁻²⁴` of an [`INCIDENCE_CUTS`] part.
+// work-bound: cap — the part is read as reaching the apex, and the image's certificate refuses as `SectorChannel::Lever`
 const LEVER_DEPTH: u32 = 24;
 
 /// Check 4 of a projected row (module docs): the envelope's terms, with
