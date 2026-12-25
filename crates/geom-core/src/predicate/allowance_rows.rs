@@ -281,34 +281,6 @@ fn an_exact_zero_bound_proves_nothing_at_sym() {
     );
 }
 
-/// **An identity is told apart from two ends that are zero**: the
-/// identity's `Zero` is proved and stands over ends that decide nothing,
-/// and ends that are zero prove none where the identity is no zero.
-#[test]
-fn an_identity_is_told_apart_from_a_bare_zero_of_the_ends() {
-    let (told, _) = with_session(budget(), || {
-        let x = Sym::<Interval>::from_f64(0.3);
-        let decide = |(lo, hi): (f64, f64), identity: Sym<Interval>| {
-            k_stats::decide_reported(
-                AllowanceAsked::AllowanceRows,
-                Margin::free_identity(lo, hi, |_| identity),
-                band(),
-            )
-            .ok()
-            .map(|d| (d.sign, d.margin.proven()))
-        };
-        [
-            decide((-1.0, 1.0), x - x),
-            decide((-1.0, 1.0), x),
-            decide((0.0, 0.0), x),
-        ]
-    });
-    assert_eq!(
-        told,
-        [Some((Sign::Zero, true)), None, Some((Sign::Zero, false))]
-    );
-}
-
 /// **A form-zero reading levered at a bound arm is proved**, as the
 /// lifted arm's product proved it.
 #[test]

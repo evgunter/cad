@@ -4070,6 +4070,42 @@ mod tests {
         }
     }
 
+    /// **An identity is told apart from two ends that are zero**
+    /// ([`geom_core::Margin::free_identity`]): the identity's `Zero` is
+    /// proved and stands over ends that decide nothing, and ends that are
+    /// zero prove none where the identity is no zero.
+    #[test]
+    fn an_identity_is_told_apart_from_a_bare_zero_of_the_ends() {
+        use geom_core::{Interval, Sym, SymBudget, SymRules};
+        type S = Sym<Interval>;
+        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 8,
+        };
+        let (told, _) = geom_core::sym::with_session_rules(budget, SymRules::shipped(), || {
+            let x = S::from_f64(0.3);
+            let decide = |(lo, hi): (f64, f64), identity: S| {
+                crate::dihedral::decide_reported(
+                    geom_core::test_support::StandIn::Reading,
+                    geom_core::Margin::free_identity(lo, hi, |_| identity),
+                    band,
+                )
+                .ok()
+                .map(|d| (d.sign, d.margin.proven()))
+            };
+            [
+                decide((-1.0, 1.0), x - x),
+                decide((-1.0, 1.0), x),
+                decide((0.0, 0.0), x),
+            ]
+        });
+        assert_eq!(
+            told,
+            [Some((Sign::Zero, true)), None, Some((Sign::Zero, false))]
+        );
+    }
+
     /// **A silent tube is carried whole and ends as the SSI door ends
     /// it**: one whose rungs had a transversality enclosure refused is a
     /// pair the tube cannot yet enclose, and one that built no chain at
