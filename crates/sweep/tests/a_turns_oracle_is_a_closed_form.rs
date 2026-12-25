@@ -515,39 +515,66 @@ fn a_match_offered_between_two_of_three_sections_builds() {
     );
 }
 
-/// **The vertex where a seam turns moves as the closed form says it
-/// does.** The square's corner at (2, 2) goes in to `(c, c)` a unit up, and
-/// its strut turns at the height `1/(2 − c)`: so `1/(2 − c)²` to a unit of
-/// `c`, where it stands at (1, 1) whatever `c` is. Red if a dual's place
+/// **A loft at a dual has its value's edges, and the vertex where a seam
+/// turns moves as the closed form says.** The square's corner at (2, 2)
+/// goes in to `(c, c)` a unit up, and its strut turns at the height
+/// `1/(2 − c)`: so by `1/(2 − c)²` to a unit of `c`, where it stands at
+/// (1, 1) whatever `c` is. Red if the dual's strut stays whole, or a place
 /// has its value's own bracket and no derivative.
 #[test]
 fn a_turns_vertex_moves_with_the_corner_it_comes_from() {
-    use geom_core::{Dual64, Real};
-    let at = |x: Dual64, y: Dual64| Point2::new(x, y);
-    let n = Dual64::from_f64;
-    let ring = |c: Dual64| {
-        vec![ProfileLoop::polygon([
-            at(n(0.0), n(0.0)),
-            at(n(2.0), n(0.0)),
-            at(c, c),
-            at(n(0.0), n(2.0)),
-        ])]
-    };
-    let place = |z: f64| profile::SketchPlane::xy_at(geom_core::Point3::new(n(0.0), n(0.0), n(z)));
+    use geom_core::{Decide, Dual64, Real};
     let c = 0.83;
-    let built = sweep::test_support::loft_body_construction::<Dual64>(
-        &[ring(n(2.0)), ring(Dual64::variable(c))],
-        &[place(0.0), place(1.0)],
-        &LoftMatch::InOrder,
-        1,
-        Tol::witness(),
-    )
-    .expect("it builds");
-    let run = built.seam_edges[0][2][0].as_ref().unwrap();
-    let turn = run.turns().next().expect("the corner's seam turns");
-    let vertex = built.body.get_vertex(turn.vertex).unwrap();
-    let p = built.body.get_point(vertex.point).unwrap();
     let h = 1.0 / (2.0 - c);
+    fn case<T: topo::AtRestPolicy + Decide>(c: T, what: &str) -> Vec<Vec<geom_core::Point3<T>>> {
+        let n = T::from_f64;
+        let ring = |c: T| {
+            let at = |x: T, y: T| Point2::new(x, y);
+            vec![ProfileLoop::polygon([
+                at(n(0.0), n(0.0)),
+                at(n(2.0), n(0.0)),
+                at(c, c),
+                at(n(0.0), n(2.0)),
+            ])]
+        };
+        let place =
+            |z: f64| profile::SketchPlane::xy_at(geom_core::Point3::new(n(0.0), n(0.0), n(z)));
+        let built = sweep::test_support::loft_body_construction::<T>(
+            &[ring(n(2.0)), ring(c)],
+            &[place(0.0), place(1.0)],
+            &LoftMatch::InOrder,
+            1,
+            Tol::witness(),
+        )
+        .expect("it builds");
+        println!("{what}: on one wall {:?}", built.one_wall_junctions);
+        let at = |v| {
+            *built
+                .body
+                .get_point(built.body.get_vertex(v).unwrap().point)
+                .unwrap()
+        };
+        built.seam_edges[0]
+            .iter()
+            .map(|slabs| {
+                slabs[0]
+                    .as_ref()
+                    .unwrap()
+                    .turns()
+                    .map(|t| at(t.vertex))
+                    .collect()
+            })
+            .collect()
+    }
+    let plain = case::<f64>(c, "f64");
+    let dual = case::<Dual64>(Dual64::variable(c), "dual");
+    assert_eq!(plain.iter().map(Vec::len).collect::<Vec<_>>(), [0, 0, 1, 0]);
+    assert_eq!(
+        dual.iter().map(Vec::len).collect::<Vec<_>>(),
+        [0, 0, 1, 0],
+        "the dual's edges are its value's"
+    );
+    let p = dual[2][0];
     for (what, got, value, slope) in [
         ("x", p.x, 1.0, 0.0),
         ("y", p.y, 1.0, 0.0),
