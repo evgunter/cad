@@ -343,10 +343,7 @@ fn lifted(pair: [Flat; 2]) -> [Said; 2] {
 /// an ellipse: it reads their planes' tilt and height, whose rounding
 /// there is past the band's zero.
 fn tilt_unread() -> [Said; 2] {
-    [
-        Err(CarrierRead::Straddle.key()),
-        Err(CarrierRead::Gap.key()),
-    ]
+    [Err(CarrierRead::Gap.key()), Err(CarrierRead::Gap.key())]
 }
 
 /// **A crossing is a crossing, where the certified walk has it.** `lift` is

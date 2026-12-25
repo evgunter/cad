@@ -1256,6 +1256,10 @@ pub struct Shelled<T: crate::props::AtRestPolicy> {
     /// The least work factor at which the shell would have been built
     /// ([`WorkNeed`]).
     pub need: WorkNeed,
+    /// What the shell's gate decided of the cells the shell made, against
+    /// the other solids ([`crate::MadeRead`]). A record of the body cites
+    /// its rows by their place here, the shell's only ones.
+    pub made: crate::MadeRead,
 }
 
 impl<T: crate::props::AtRestPolicy> Shelled<T> {
@@ -2569,9 +2573,18 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             T::region_lane(),
         )
         .map_err(|refusal| ShellError::Carry { refusal })?;
-    let body = T::finish(crate::Built::of(out_body).recording(carried), tol)
-        .map_err(|findings| ShellError::NotValid { findings })?;
-    Ok(Shelled { body, naming, need })
+    // A shell decides no coincidence of its own, so its gate's rows are
+    // its first.
+    let made = crate::Made::of(body, &lineage(&out_body, &naming), &out_body, 0);
+    let crate::FinishedMade { body, read } =
+        T::finish_made(crate::Built::of(out_body).recording(carried), &made, tol)
+            .map_err(|findings| ShellError::NotValid { findings })?;
+    Ok(Shelled {
+        body,
+        naming,
+        need,
+        made: read,
+    })
 }
 
 /// **Every key the record names is rooted, and every retired key is
@@ -3994,7 +4007,7 @@ fn strictly_inside<T: Decide>(
 /// A stretch of an edge's carrier ([`stretch_between`]).
 struct Stretch<T: Real> {
     /// The edge's own carrier, or it reversed.
-    carrier: geom::Curve3<T>,
+    carrier: geom_brep::StatedCurve<T>,
     /// Its two ends' parameters on `carrier`, the first the lesser.
     ends: (T, T),
 }
@@ -4006,8 +4019,10 @@ struct Stretch<T: Real> {
 ///
 /// Which way it runs is the difference of the two parameters, each where the
 /// shorter way from the span's middle ends ([`geom::Curve3::param_beside`]),
-/// metered at the stretch's average speed (the chord over the gap), so the
-/// margin is a length. A point that a box leaves astride the middle's antipode
+/// metered at the carrier's least speed, so the margin is a length. The chord
+/// over the gap is no speed here: two points at one place have neither, and a
+/// gap that a box holds both ways round bounds none. A spline reads no
+/// parameter, so the least speed is a closed form's, and positive. A point that a box leaves astride the middle's antipode
 /// is on either side of the middle, and the two ways are two arcs of one
 /// circle: the box is then undecided.
 ///
@@ -4015,7 +4030,7 @@ struct Stretch<T: Real> {
 ///
 /// The band's escalation, where the box does not say which way.
 fn stretch_between<T: Decide>(
-    forward: &geom::Curve3<T>,
+    forward: &geom_brep::StatedCurve<T>,
     (t0, t1): (T, T),
     (from, to): (geom_core::Point3<T>, geom_core::Point3<T>),
     band: Band,
@@ -4028,9 +4043,8 @@ fn stretch_between<T: Decide>(
         ) else {
             return Ok(None);
         };
-        let gap = b - a;
-        let speed = geom_core::InfSpeed::new((to - from).norm() / gap.abs());
-        let sign = decide(ShellRead::SeamStretch, Margin::metered(gap, speed), band)
+        let least = geom::carrier_speed::speed_inf(carrier);
+        let sign = decide(ShellRead::SeamStretch, Margin::metered(b - a, least), band)
             .map_err(geom_core::decision::Escalation::erased)?;
         Ok((sign == Sign::Positive).then_some((a, b)))
     };
@@ -4074,6 +4088,7 @@ mod stretch_rows {
     fn runs<T: Decide>(to: T) -> Option<bool> {
         let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
         let circle = Curve3::Circle(Circle::new(frame, Size::one()));
+        let circle = geom_brep::StatedCurve::new(circle);
         let ends = (circle.eval(T::from_f64(-2.0)), circle.eval(to));
         let span = (T::from_f64(-3.0), T::from_f64(3.0));
         let band = Band::linear(Tol::witness()).unwrap();
@@ -4103,6 +4118,33 @@ mod stretch_rows {
         assert_eq!(over(0.02, 0.04), Some(false), "a box clear of it");
     }
 
+    /// The box of both arcs escalates a margin, which a narrower box moves, and
+    /// two corners at one point have no stretch. Red where the gap is metered
+    /// by the chord over itself, which is no number at either.
+    #[test]
+    fn a_stretch_left_open_or_of_no_length_still_has_a_margin() {
+        let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        fn read<T: Decide>(frame: Frame<T>, to: T) -> Result<bool, geom_core::Indeterminate> {
+            let circle =
+                geom_brep::StatedCurve::new(Curve3::Circle(Circle::new(frame, Size::one())));
+            let ends = (circle.eval(T::from_f64(-2.0)), circle.eval(to));
+            let span = (T::from_f64(-3.0), T::from_f64(3.0));
+            let band = Band::linear(Tol::witness()).unwrap();
+            super::stretch_between(&circle, span, ends, band).map(|found| found.is_some())
+        }
+        let pi = core::f64::consts::PI;
+        let both = read(frame, Interval::from_bounds(-pi - 0.01, -pi + 0.01));
+        assert!(
+            matches!(both, Err(open) if open.margin != geom_core::MarginDiag::INVALID),
+            "the box of both arcs: {both:?}"
+        );
+        let nowhere = read(
+            Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            -2.0_f64,
+        );
+        assert_eq!(nowhere, Ok(false), "two corners at one point");
+    }
+
     /// A corner on a seam is named inside its span, however long the seam and
     /// wherever on it the corner is. Red where it is named about one of the
     /// seam's ends, which can stand more than half a turn from it.
@@ -4110,6 +4152,7 @@ mod stretch_rows {
     fn a_corner_on_a_long_seam_is_named_inside_it() {
         let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
         let circle = Curve3::Circle(Circle::new(frame, Size::one()));
+        let circle = geom_brep::StatedCurve::new(circle);
         let mut rng = test_utils::fuzz::Rng::from_seed(0x4a22);
         for _ in 0..20_000 {
             let start = rng.range(-7.0, 7.0);
@@ -4132,6 +4175,7 @@ mod stretch_rows {
         use geom_core::Real as _;
         let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
         let circle = Curve3::Circle(Circle::new(frame, Size::one()));
+        let circle = geom_brep::StatedCurve::new(circle);
         let at = |t: f64| circle.eval(Interval::from_f64(t));
         let band = Band::linear(Tol::witness()).unwrap();
         for w in [0.0, 0.06, 0.2] {
@@ -4164,7 +4208,7 @@ fn along<T: Decide>(
         unreachable!("{edge:?} is a seam of a finished wall, and a finished wall has no null edge")
     };
     let (t0, t1) = curve.params();
-    let found = stretch_between(curve.carrier(), (t0, t1), (from, to), band)
+    let found = stretch_between(&curve.carrier_as_read(), (t0, t1), (from, to), band)
         .map_err(|source| ShellError::Escalated { source })?;
     let Some(Stretch {
         carrier,

@@ -2,10 +2,11 @@
 id: main-red-a-gap-of-twenty-zeros-reads-undecided-at-a-fuzz-seed
 kind: issue
 title: Main red (fuzz seed): torus_gap_near_tangent's twenty-zeros row reads a torus × cylinder pose 100 m out undecided at ε 1e-6
-status: open
+status: closed
 opened: 2026-12-24
 priority: P2
 cost: E
+closed: 2026-12-25
 ---
 
 
@@ -20,3 +21,7 @@ PR 10545's CI (run 51564480022, `test (kernel)`) met it. The seed replays red lo
 ## Done when
 
 The row is green at that seed, or the row's sampling avoids the pose class with a stated reason. Either way, the seed replays green.
+
+## Closed (2026-12-25): a duplicate of SECTTORUS's row
+
+Closed into `secttorus/a-gap-of-twenty-zeros-on-a-thin-torus-reads-undecided-at-1e-6`, raised to P2 with the measurements: this seed is one of three recorded in one class, and a fresh run meets it about once in 3,000 (GREEN, lane A, PR 11187).

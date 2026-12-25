@@ -93,7 +93,12 @@ pub(crate) fn neck_in<T: geom_core::Decide + crate::props::AtRestPolicy>(
         } else {
             (-(theta_a + core::f64::consts::PI), -theta_a)
         };
-        EdgeCurveSpec::arc_of_circle(circle, T::from_f64(t0), T::from_f64(t1)).unwrap()
+        EdgeCurveSpec::arc_of_circle(
+            geom_brep::StatedCurve::new(circle),
+            T::from_f64(t0),
+            T::from_f64(t1),
+        )
+        .unwrap()
     };
     let spec = |a: &str, b: &str| -> EdgeCurveSpec<T> {
         match (a, b) {
@@ -142,7 +147,7 @@ pub(crate) fn neck_in<T: geom_core::Decide + crate::props::AtRestPolicy>(
                 pair: SurfacePair::new(s1, s2),
                 selector: geom_brep::CurveSelector::Witness(mid),
             },
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: t0,
             param_end: t1,
         };
