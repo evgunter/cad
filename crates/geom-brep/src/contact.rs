@@ -1762,10 +1762,11 @@ impl<T: Decide> Approach<T> {
 
     /// **Whether the first order not zero at the end is the crease's**, of
     /// every factor: some order, up to two, is decided with its sign
-    /// ([`Self::parted`], [`ContactRead::EndOrder`]). It leans against the
-    /// crease over the first piece by no more than the orders below do, which
-    /// are conceded: past them it is at least `q·xᵏ`, so it is least at one
-    /// end of the approach or the other. Which order that is
+    /// ([`Self::parted`], [`ContactRead::EndOrder`]). Over the first
+    /// piece it then leans against the crease by no more than the orders
+    /// below do, which are conceded: what is past them is at least `q·xᵏ`,
+    /// which only adds where `q` is positive, and elsewhere leaves the sum
+    /// least at one end of the approach or the other. Which order that is
     /// says nothing of the edge: how far the cover halved moves it.
     fn parts(
         &self,

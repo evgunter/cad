@@ -2,17 +2,16 @@
 id: an-end-on-a-collapsed-side-is-conceded-by-its-coefficients-not-its-side
 kind: issue
 title: The contact reader concedes an end on a chart's collapsed side only where its coefficients read exactly zero
-status: parked
+status: open
 opened: 2026-12-24
 priority: P1
 cost: M
-blocked_on: [a-closing-creases-end-read-concedes-an-in-band-stretch-longer-than-eps]
 ---
 
-**What happens.** The end reading (`end_read`,
+**What happens.** The end reading (`conceded`,
 `crates/geom-brep/src/contact.rs`) concedes a sine's lower orders at an
 end on a chart's collapsed side only when every coefficient there is
-exactly zero, since the norms' bound is unbounded where the chart's
+exactly or identically zero, since the norms' bound is unbounded where the chart's
 normal vanishes. The end lies on a side where the partial along it is
 identically zero, so the order-0 coefficient is zero whatever its
 enclosure reads. The reader reads that off the coefficients, and a
@@ -23,7 +22,8 @@ its other half, the crossing arm at such a corner, is read, and every
 wall of the rows below reads one (printed at `chart_arm_over`; the
 `at_interval` row was not printed).
 
-**The rows it refuses**, with an unread edge refused at rest (the patch
+**The rows it refuses**, read before the end reading was rewritten by
+PR 10403 and not run again since, with an unread edge refused at rest (the patch
 kept by `an-unread-edge-is-left-unmarked-not-refused-at-rest`), at the
 default ε:
 
@@ -45,5 +45,4 @@ later, is refused on two rims too. It is the same wall turned further, so it
 is likely this; what stops it was not printed.
 
 **Done when** an end on a collapsed side is conceded by the side and not
-by its coefficients' exactness, and the rows above build. It waits on the
-row that rewrites the end reading.
+by its coefficients' exactness, and the rows above build.
