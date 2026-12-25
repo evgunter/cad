@@ -613,6 +613,7 @@ const NOT_DRIVEN: &[(Gate, &str)] = &[
     (Gate::PathCornerReachArc, NO_FIXTURE),
     (Gate::PathDirectorNorm, NO_FIXTURE),
     (Gate::PathFilletRadius, NO_FIXTURE),
+    (Gate::PathFilletRunFull, NO_FIXTURE),
     (Gate::PathJunctionSide, NO_FIXTURE),
     (Gate::PathLineReach, READ_BACK),
     (Gate::PathEllipseSemiAxis, NO_FIXTURE),
@@ -620,6 +621,11 @@ const NOT_DRIVEN: &[(Gate, &str)] = &[
     (Gate::PathSeamArrivalLever, NO_FIXTURE),
     (Gate::PathSeamArrivalSide, NO_FIXTURE),
     (Gate::PathStretchFactor, EXACT),
+    (
+        Gate::PointInLoop,
+        "the question the containment rays answer: where none does the refusal is \
+         `RayCastingExhausted`, which carries no gate",
+    ),
     (Gate::RayAdvance, NO_FIXTURE),
     (Gate::RaySide, NO_FIXTURE),
     (

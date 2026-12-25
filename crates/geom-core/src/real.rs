@@ -217,8 +217,9 @@ impl SymRegistration {
 ///
 /// A frame reads it too, a third reader and another question: what its
 /// stored entries claim (`f64`: one rotation rounded; an enclosure: that
-/// rotation enclosed, so `RigidMotion`'s walk and `measured_frame`
-/// treat them apart), and so which spelling of a seam the squaring mints
+/// rotation enclosed, so `RigidMotion`'s walk treats
+/// them apart, and a product is taken to its nearest rotation at the
+/// first alone), and so which spelling of a seam the squaring mints
 /// take: at a point scalar the one well conditioned at every width, at an
 /// enclosure the one whose centred frame is the narrower
 /// (`rigid_motion`'s `square_part`, pinned by its own rows).
@@ -265,8 +266,8 @@ pub fn plain_difference_dot<T: Real>(q: [T; 3], o: [T; 3], n: [T; 3]) -> T {
 
 /// Whether every nonzero input to [`Real::axis_foot`] or
 /// [`Real::tube_stand`] is within `2^±100` and finite: their exact
-/// expansions' products, of six inputs at most (the tube's of four), then
-/// neither overflow nor lose a residual below the normal range.
+/// expansions' products, of four inputs at most, then neither overflow
+/// nor lose a residual below the normal range.
 #[must_use]
 pub(crate) fn axis_foot_in_range<const N: usize>(points: [[f64; 3]; N], r: f64) -> bool {
     let ok = |x: f64| x == 0.0 || (2f64.powi(-100)..=2f64.powi(100)).contains(&x.abs());
@@ -842,6 +843,10 @@ pub trait Real:
     /// evaluation of the squaring at this scalar, and the plain entry
     /// itself wherever that is not certified. Decides nothing.
     ///
+    /// Where `w` and `u` are certified points ([`Real::stated_point`]) the
+    /// frame is a choice: the one minted at `f64`, its columns enclosed by
+    /// [`Real::enclose_rotation`] as a stored frame's are.
+    ///
     /// A plain enclosure answers (`Interval`, by the squaring's centered
     /// form), and a dual over one answers its base's enclosure on the
     /// value channel with the plain squaring's derivative on the tangent
@@ -955,6 +960,31 @@ pub trait Real:
     #[must_use]
     fn quartic_sign_algebra(p: Self, q_hat: Self, s: Self) -> [Self; 2];
 
+    /// **The rotation nearest the columns `m`, which are a rotation over
+    /// the reals**: the same real matrix, posed so its rounding is one
+    /// step's and not that of the products that made `m`. Columns that are
+    /// no rotation over the reals (a raw axis, a seam's part) have no
+    /// reading here: they are divided by their lengths. At a value scalar, one
+    /// step of the polar iteration, `m − ½·m·(mᵀm − I)`: what `m` stands
+    /// off its nearest rotation by, `η`, the step leaves at `O(η²)`, and
+    /// negating a column of `m` negates that column of the result exactly
+    /// and moves no other. At an enclosure `m` already encloses the
+    /// rotation, and is the answer. A scalar that carries `T`'s value
+    /// channel computes it through `T`'s own, and its derivative or form
+    /// is `m`'s: over the reals the step is the identity. There is no
+    /// default, as for [`Real::difference_dot`].
+    #[must_use]
+    fn nearest_rotation(m: [[Self; 3]; 3]) -> [[Self; 3]; 3];
+
+    /// **The unit vector nearest `v`, which is a unit vector over the
+    /// reals**: [`Real::nearest_rotation`]'s one-column case. A vector of
+    /// another length over the reals has no reading here. At a value scalar
+    /// `v` over its length; at an enclosure `v` itself; at a scalar that
+    /// carries `T`'s value channel, `T`'s own over `v`'s derivative or
+    /// form. There is no default, as for [`Real::difference_dot`].
+    #[must_use]
+    fn nearest_unit(v: [Self; 3]) -> [Self; 3];
+
     /// **The offset of the point `at + by` from the axis through `o`
     /// along `k`, and its standing off the cylinder of radius `r` about
     /// that axis, posed so their digits are their own** ([`AxisFoot`]).
@@ -973,9 +1003,11 @@ pub trait Real:
     /// of itself, relative to itself and not to the datum's distance,
     /// where every nonzero input is within `2^±100`; outside that range,
     /// or where an expansion is not finite, the plain formulas
-    /// ([`plain_axis_foot`]). **At an enclosure** stated at points the
-    /// same expansions are enclosed and divided in interval arithmetic;
-    /// anywhere else, the plain enclosure, which is sound. A scalar that
+    /// ([`plain_axis_foot`]). **At an enclosure** the same expansions are
+    /// enclosed at the inputs' middles and divided in interval
+    /// arithmetic, and each input's distance from its middle is added
+    /// through the foot's derivatives; the plain enclosure, which is
+    /// sound, where an input has no such middle. A scalar that
     /// carries `T`'s value channel computes it through `T`'s own. There
     /// is no default, as for [`Real::difference_dot`].
     #[must_use]
@@ -2508,13 +2540,17 @@ pub mod bounds_allowlist {
     //! **2026-11-12 (under the M7-8 / C2 precedent; retroactive Ev review)
     //! — `geom_brep::edge_nurbs`'s `curved_nurbs_limbs`**, the lane's
     //! certificate for a sphere, cylinder or torus beside a spline chart,
-    //! and `residual_nurbs_limbs`, the body it shares with
-    //! `plane_nurbs_limbs`, ride at
+    //! and the parts every spline lane is made of ride at
     //! `Decide + `[`Bounds`](super::Bounds)` + `[`CertifiedEnclosure`](super::CertifiedEnclosure),
-    //! `plane_nurbs_limbs`'s bound and nothing wider. Necessity: the shared
-    //! body is the plane lane's own, which calls `chart_image` and the
-    //! rung-3 door at that bound, and the twin is a second door onto it;
-    //! drop either term and neither call compiles.
+    //! `plane_nurbs_limbs`'s bound and nothing wider. Necessity, part by
+    //! part: `spline_door` derives the images, which calls `chart_image`
+    //! at that bound, and runs the limbs on them; `spline_limbs` runs the
+    //! limbs on images in hand; `limbs_on`, the body those two share, and
+    //! `pair_limbs`, its arm for two charts, call the rung-3 door, which
+    //! asks it; and `spline_crossing` reads an edge's angle at the images'
+    //! feet, whose `schedule_feet` asks it. `residual_nurbs_limbs` and
+    //! `spline_edge_limbs` compose them for the lane's test-facing doors.
+    //! Drop either term and none of those calls compiles.
     //!
     //! **M9-2 PR-1 (under the PR 11 precedent; retroactive Ev review) —
     //! `topo::chart_region`**, the chart-region overlap predicate: it decides
@@ -2669,8 +2705,10 @@ pub mod bounds_allowlist {
     //! holds the bracket read in private fields behind one constructor
     //! bounded on a sole [`CertifiedBounds`](super::CertifiedBounds), which
     //! the compound matcher does not read. Each scalar's
-    //! `topo::AtRestPolicy::anchor_place` supplies it, and it travels down
-    //! the face measure's `Decide` chain as a value.
+    //! `topo::AtRestPolicy::anchor_place` supplies it. No production site
+    //! calls the slide since a cylinder's closed form reads its axis origin
+    //! as stored
+    //! (`work/boxfinish/the-anchors-place-door-has-no-reader-since-a-cylinder-face-reads-its-stored-origin.md`).
     //!
     //! *Necessary*: at the box scalar a face's anchor (its mean vertex) is
     //! an enclosure, anchoring at it whole widens the slid datum by that
@@ -2776,13 +2814,14 @@ pub trait CertifiedEnclosure: Real<Value = Self> + enclosure_seal::Sealed {
     fn bracket_read(self) -> crate::Interval;
 
     /// **This value's bracket through the read door**, where the scalar
-    /// has a door and the value moves over the box it speaks for: the
-    /// value's certified bracket met with its expression's enclosure
-    /// (`sym::read`). `None` everywhere else, where
-    /// [`Self::certified_bracket`] is the read: a point scalar, an
-    /// interval, and a value whose expression holds no parameter of real
-    /// width. Required, as [`crate::sym::LaneBox`] is: a new certifying
-    /// scalar says whether it has a door.
+    /// has a door and the value moves over the box it speaks for: its
+    /// expression's enclosure (`sym::read`), met with the value's
+    /// certified bracket where it has one. `None` where the door does not
+    /// read it, and [`Self::certified_bracket`] is the read: a point
+    /// scalar, an interval, a value whose expression holds no parameter
+    /// of real width, and one whose expression gives no enclosure.
+    /// Required, as [`crate::sym::LaneBox`] is: a new certifying scalar
+    /// says whether it has a door.
     fn door_bracket(self) -> Option<(f64, f64)>;
 
     /// Whether this scalar has a read door at all: `false` where
@@ -3352,6 +3391,28 @@ impl Real for f64 {
         }
     }
 
+    /// The polar step.
+    fn nearest_rotation(m: [[Self; 3]; 3]) -> [[Self; 3]; 3] {
+        let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let [a, b, c] = m;
+        let (aa, bb, cc) = (dot(a, a) - 1.0, dot(b, b) - 1.0, dot(c, c) - 1.0);
+        let (ab, bc, ac) = (dot(a, b), dot(b, c), dot(a, c));
+        let column = |x: [f64; 3], [p, q, r]: [f64; 3]| {
+            core::array::from_fn(|i| x[i] - (a[i] * p + b[i] * q + c[i] * r) * 0.5)
+        };
+        [
+            column(a, [aa, ab, ac]),
+            column(b, [ab, bb, bc]),
+            column(c, [ac, bc, cc]),
+        ]
+    }
+
+    /// `v` over its length.
+    fn nearest_unit(v: [Self; 3]) -> [Self; 3] {
+        let n = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+        v.map(|x| x / n)
+    }
+
     /// The double-double reading where it already holds the belly
     /// ([`crate::exact::harmonic_belly_near`]), else the exact expansions,
     /// each rounded once, and past their range the exact dyadic values
@@ -3409,7 +3470,7 @@ impl Real for f64 {
         let big_k = big_k.estimate();
         let radial = radial.map(|e| e.estimate() / big_k);
         let rho = (radial[0] * radial[0] + radial[1] * radial[1] + radial[2] * radial[2]).sqrt();
-        let offset = stand.estimate() / (big_k * big_k * (rho + r));
+        let offset = stand.estimate() / (big_k * (rho + r));
         if offset.is_finite() && radial.iter().all(|x| x.is_finite()) {
             AxisFoot { radial, offset }
         } else {

@@ -167,6 +167,8 @@ mod lands_unplaced;
 mod leaving;
 #[path = "leaving_review.rs"]
 mod leaving_review;
+#[path = "lists_keep_their_entries.rs"]
+mod lists_keep_their_entries;
 #[path = "mate_door_and_badge.rs"]
 mod mate_door_and_badge;
 #[path = "mate_kinds.rs"]
@@ -360,6 +362,8 @@ mod story_authoring;
 mod story_parametric;
 #[path = "subtract_tool_seat.rs"]
 mod subtract_tool_seat;
+#[path = "sweep_authoring.rs"]
+mod sweep_authoring;
 #[path = "takeovers.rs"]
 mod takeovers;
 #[path = "theme.rs"]

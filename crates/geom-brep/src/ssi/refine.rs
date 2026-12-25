@@ -64,7 +64,8 @@ use geom_core::{Band, Margin, MarginDiag, Point3};
 
 use super::certify::{Limbs, Located, RefusedSpan, SsiLimb};
 use super::march::{
-    BranchEnd, MarchContext, TransversalityData, decide_transversality, newton_refine, within,
+    BranchEnd, MarchContext, Settle, TransversalityData, Unsettled, decide_transversality,
+    newton_refine, within,
 };
 use super::section::{BandVerdict, band_verdict};
 use super::system::LocalSystem;
@@ -84,8 +85,9 @@ pub(crate) struct Marched<const N: usize> {
     pub(crate) states: Vec<[f64; N]>,
     /// How it ends.
     pub(crate) end: BranchEnd,
-    /// What it is fitted by ([`fit::Shape::on`]).
-    pub(crate) shape: fit::Shape,
+    /// Whether a spline wall is one of the pair it lies on
+    /// ([`fit::Followed::place`]).
+    pub(crate) walled: bool,
 }
 
 /// A round's carrier, as its certificate takes it.
@@ -223,7 +225,11 @@ pub(crate) fn refine_by_certificate<const M: usize, const N: usize, S, C>(
 where
     S: LocalSystem<M, N> + TransversalityData<N>,
 {
-    let Marched { states, end, shape } = marched;
+    let Marched {
+        states,
+        end,
+        walled,
+    } = marched;
     let mut states = fit_minimum(sys, states, ctx, band)?;
     let mut breaks = fit::first_breaks(end);
     let aim = fit::FIT_MISS * band.zero();
@@ -234,7 +240,7 @@ where
         // question-mark: not-a-search — a branch its samples do not order, or whose spline does
         //   not form, has no carrier at any refinement.
         let followed = fit::Followed::of(sys, &states, end)?;
-        let (fitted, placed) = followed.place(shape, breaks, aim)?;
+        let (fitted, placed) = followed.place(walled, breaks, aim)?;
         let points = followed.points();
         let mut certify = |limbs| {
             let candidate = Candidate {
@@ -429,7 +435,7 @@ where
                 finer.push(mid);
             }
             Halving::InBand(_) => in_band += 1,
-            Halving::Unsettled => unsettled += 1,
+            Halving::Unsettled(_) => unsettled += 1,
             Halving::OffDomain => off_domain += 1,
             Halving::Tangent(tangent) => return Err(tangent),
         }
@@ -488,16 +494,19 @@ where
         // tangency refuses the fit. The refusal where none settles is a
         // census of every gap, so each is counted beside the ladder.
         let (mut halves_in_band, mut unsettled, mut off_domain) = (0usize, 0usize, 0usize);
+        let mut reading: Option<Box<BandVerdict>> = None;
         let round = climb(Answering::First, &gaps, |&i| {
             match halve(sys, &states[i], &states[i + 1], ctx, band) {
                 Halving::Settled(mid) => Rung::Answers(Ok((i, mid))),
                 Halving::Tangent(tangent) => Rung::Aborts(Err(tangent)),
                 Halving::InBand(verdict) => {
                     halves_in_band += 1;
+                    read_gap(&mut reading, &verdict);
                     Rung::InBand(verdict)
                 }
-                Halving::Unsettled => {
+                Halving::Unsettled(stopped) => {
                     unsettled += 1;
+                    read_gap(&mut reading, &stopped.verdict);
                     Rung::Passes
                 }
                 Halving::OffDomain => {
@@ -550,10 +559,23 @@ where
                 in_band: halves_in_band,
                 unsettled,
                 off_domain,
+                reading,
             },
         });
     }
     Ok(states)
+}
+
+/// A gap's reading kept for [`SsiError::MarchShortOfFit`]: the first
+/// undecided one, else the first read.
+fn read_gap(kept: &mut Option<Box<BandVerdict>>, read: &BandVerdict) {
+    let undecided = |v: &BandVerdict| matches!(v, BandVerdict::Undecided(_));
+    if kept
+        .as_deref()
+        .is_none_or(|k| !undecided(k) && undecided(read))
+    {
+        *kept = Some(Box::new(read.clone()));
+    }
 }
 
 /// What halving one gap gave.
@@ -563,8 +585,8 @@ enum Halving<const N: usize> {
     /// Half the gap's chord does not clear the band: the verdict on it.
     InBand(BandVerdict),
     /// The midpoint did not settle, the surfaces crossing clear of the
-    /// band at the gap's chord midpoint.
-    Unsettled,
+    /// band at the gap's chord midpoint: the value its settle stopped at.
+    Unsettled(Unsettled),
     /// The midpoint did not settle, and the transversality decision at
     /// at the gap's chord midpoint refused: the surfaces are near tangent
     /// there.
@@ -600,14 +622,14 @@ where
     }
     let mid: [f64; N] = core::array::from_fn(|i| geom::mid_param(a[i], b[i]));
     match newton_refine(sys, mid, ctx.tol) {
-        Some(settled) if within(&settled, &ctx.domain) && settled != *a && settled != *b => {
-            Halving::Settled(settled)
+        Ok(Settle { state, .. }) if within(&state, &ctx.domain) && state != *a && state != *b => {
+            Halving::Settled(state)
         }
-        Some(_) => Halving::OffDomain,
-        None => {
+        Ok(_) => Halving::OffDomain,
+        Err(stopped) => {
             let sigma = Svd::<M, N>::new(sys.jacobian(&mid)).sigma_min();
             match decide_transversality(sys, &mid, sigma, ctx.extent, band) {
-                Ok(()) => Halving::Unsettled,
+                Ok(()) => Halving::Unsettled(stopped),
                 Err(tangent) => Halving::Tangent(tangent),
             }
         }
@@ -720,7 +742,7 @@ mod tests {
                 from: rim(0.0),
                 to: rim(1.0),
             },
-            shape: crate::ssi::fit::Shape::on([]),
+            walled: false,
         }
     }
 
@@ -1150,7 +1172,7 @@ mod tests {
             assert_eq!(four.len(), 4, "{xs:?}: the fit's four: {four:?}");
             assert!(
                 four.iter()
-                    .all(|s| (s[1] - hairpin(s[0])[0]).abs() <= ctx.tol.settling()),
+                    .all(|s| (s[1] - hairpin(s[0])[0]).abs() <= ctx.tol.meters()),
                 "{xs:?}: every sample on the locus: {four:?}"
             );
             assert!(
@@ -1343,6 +1365,7 @@ mod tests {
                 in_band: 0,
                 unsettled: 1,
                 off_domain: 0,
+                ..
             }) => {}
             other => panic!("across the hole: expected the march short of the fit, got {other:?}"),
         }
@@ -1357,6 +1380,7 @@ mod tests {
                 in_band: 1,
                 unsettled: 1,
                 off_domain: 0,
+                ..
             }) => {}
             other => panic!("one gap in the band, one across the hole: not short, got {other:?}"),
         }
@@ -1405,10 +1429,7 @@ mod tests {
                 Vec3::new(1.0, 0.0, 0.0),
             ),
         };
-        let sys = crate::ssi::system::ImplicitChartR2 {
-            partner: &plane,
-            wall: &ramp,
-        };
+        let sys = crate::ssi::system::ImplicitChartR2::new(&plane, &ramp);
         let ctx = MarchContext::<2> {
             domain: [[0.0, 1.0]; 2],
             extent: 1.0,

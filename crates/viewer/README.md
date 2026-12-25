@@ -110,7 +110,8 @@ it does not move when the selection changes.
   front of its tabs. So do a tool opened from anywhere else, one that
   was open already included, and the field that a failure's button
   opens. The **View** tab can be put over it again, and stays there: a
-  pick, an undo and a redo ask for nothing.
+  pick, an undo and a redo ask for nothing. A new profile or path leaves
+  the open tool, which would stand in front of its editor.
 - **A file dropped on the window is opened**, as **Open…** opens one:
   asked about where work would be lost, and refused in the same words.
   While it is held there, the picture says so, by name where the name
@@ -229,6 +230,28 @@ number that would cover a label is left out, but the lit step's never is.
   decides, where the path had already stopped, or at the last row before
   the written one. Such a profile is drawn by its evaluation, so it has
   no step numbers, and clicking its segments opens no row.
+
+**A path is written in the same steps, by the same editor, and ends
+open**: a chain of straight and curved legs that a sweep carries a
+profile along. **New path** inserts one with its start written, which
+is of no account: a sweep reads its legs and its turns, and not where it
+is drawn. So **Add step** is the first thing to press. Pressed again, it
+goes on along the heading by a length, and after `continue smoothly` by a
+quarter turn of radius 20 mm, which clears a default profile. None of
+these ends at a point of its own, so an edit of an earlier leg carries
+the later ones along. A path turns a corner only where its author does,
+since a section about its own origin is refused there. It is unfinished
+until a step ends a leg. A step or an end that would close it
+is greyed.
+
+**Sweep…**, beside a selected profile or path, and **Sweep tool…** in
+**Add** open one tool. It holds what is selected and takes the other, in
+either order, by its outline or in the graph. The path starts at the
+profile's own origin, square to it, and its left is the profile's `x`.
+**heading**, the sweep's one value, turns that. A section has to lie
+outside every corner: where one is refused, the reason names the steps
+that would clear it, as the editor's menu does, and the path is edited where it stands, as a
+profile is.
 
 **Extrude** inserts its node at a default depth and selects it, so its
 values are edited in its rows.
@@ -482,7 +505,7 @@ A file may be under more than one decision.
 | G1 layer 3: values and operations | `src/camera.rs`, `src/g1.rs` (the preview and commit rules that both drags obey), `src/session.rs` (`DocSession::perform`) and `session::{select, refuse, op, author, delete, range, product}`, `src/history.rs` (undo as a tree), `src/input.rs`, `src/tools.rs` and one module for each tool |
 | G3: hiding and free moves | `src/display.rs`, `src/layout.rs` (the saved positions) |
 | G3: mates | `src/placement.rs`, `src/one_mate.rs`, `src/offer.rs` (an editor's draft over the document) |
-| The graph, the panels, files, the workers, the scene | `src/graph.rs`, `src/graph_layout.rs`, `src/nodes.rs`, `src/props.rs`, `src/docio.rs`, `src/evalseam.rs` (every worker) with `src/generation.rs`, `src/scene.rs`, `src/world.rs` (which bodies are drawn), `src/group.rs` (which bodies are mated together) |
+| The graph, the panels, files, the workers, the scene | `src/graph.rs`, `src/graph_layout.rs`, `src/nodes.rs`, `src/props.rs`, `src/docio.rs`, `src/evalseam.rs` (every worker) with `src/generation.rs`, `src/scene.rs`, `src/world.rs` (which bodies are drawn), `src/lists.rs` (what an entry of a list of bodies shows, and how a list is rewritten), `src/group.rs` (which bodies are mated together) |
 | Where a body stands, in words | `src/spaces.rs`, `src/pane/captions.rs` |
 | Failures and what is said (G4, GQ2) | `src/frame.rs`, `src/recourse.rs`, `src/marks.rs`, `src/pane/status.rs` |
 | Colour and preferences (G5) | `src/theme.rs`, `src/prefs.rs` |
@@ -1193,7 +1216,7 @@ What follows:
 
 What each tool asks for, takes and writes is in its own module:
 `onface.rs`, `blend.rs`, `shelltool.rs`, `combine.rs` (split, mirror,
-pattern, loft, assertion), `placement.rs`, and for tubes and datums
+pattern, loft, sweep, assertion), `placement.rs`, and for tubes and datums
 `pane::create`. These choices are not to be read off the rule above:
 
 - **An assertion** is inserted as *at least*, unless the finding that
@@ -1215,7 +1238,9 @@ pattern, loft, assertion), `placement.rs`, and for tubes and datums
   other.
 - **A new profile's loops** come from templates: a circle, an
   ellipse and a rectangle are whole, and a path starts as one row with no verb. Such a
-  row is the editor's alone, and never in the document.
+  row is the editor's alone, and never in the document. A path that is a
+  node of its own starts with its start written, since where it starts is
+  nobody's choice to make.
 - **A datum** is a frame whichever button made it, and is drawn and
   picked at one size on the screen. It is placed as a copy is, in the
   placement editor, which its Properties opens too.
@@ -1562,10 +1587,49 @@ when it goes, nothing is said, unless a person has moved the part since.
 
 - **A feature takes the place of exactly the bodies it reads, in the
   lists that show them.** A list is a `⊔` or the product. An entry whose
-  bodies were all read gives way to the result, and a family of which one
-  member was read stays, less that member, beside the result. *Not yet*
+  bodies were all read gives way to the result, however it spells them,
+  and a family of which one member was read stays, less that member,
+  beside the result. Every other entry stays as it was written. *Not yet*
   for one member of a family that a list shows whole
-  (`work/doors/a-combine-of-a-world-copied-familys-member-leaves-the-copy-drawing-it.md`).
+  (`work/doors/a-combine-of-a-world-copied-familys-member-leaves-the-copy-drawing-it.md`):
+  the list stays as it is, and no member that was not read is dropped.
+  - **Where the result goes.** It takes the place of one operand, in every
+    list that shows that body, and the other operands' entries go, since
+    their material is in the result or is only the tool.
+    - A cut stands where the body cut stood, however the product shows it.
+    - A union or an intersection stands in the place of an operand that the
+      product lists itself, before one that it shows only through a copy, a
+      cut or a piece; of several shown alike, of the first picked.
+    - Where the product shows none of them, the first that any list shows
+      gives its place. Where it is empty, each body that nothing reads
+      counts as shown.
+    - The product shows what its value holds, through a feature of a list as
+      well; what an intersection shares, or a cut takes away again, it does
+      not hold.
+    - In a list that shapes a cut of the product, the result goes on cutting
+      with all that it is made of. The press is refused where the cut is one
+      of a body that the result is made of.
+
+    So a press that takes a body out of the product shows the result in it.
+    *Not yet* in each place that the body goes from: of two bodies that the
+    product shows in copies only, one can go from a copy that the result
+    does not stand in
+    (`work/doors/a-union-of-bodies-in-two-lists-turns-on-the-pick-order.md`).
+  - **A list that shapes the product keeps its bodies**: one that a cut's
+    tool or an operand of an intersection reads, at any depth, a piece of a
+    copy included. The cut or the intersection would change where the body
+    was. So a press that takes a body out of it with no result in its place
+    is refused, and names the cut. A body that is only the tool of the press
+    stays there, and goes on cutting. A cut that the product does not show
+    stops nothing.
+  - **A list that is itself an operand gives up the others that it shows**,
+    and only where nothing else reads it. Where something does, the press
+    is refused and names the reader, which would lose the body too.
+  - **An operation on each member** puts each result in its own member's
+    place. A list that shows none of the members it leaves alone, the
+    tool's entry included. A mirror's images are bodies beside the
+    family's, and take no place. *Not yet* for a split, whose halves are
+    not drawn (`work/doors/a-split-of-each-member-is-not-drawn.md`).
 - **A feature on a copy is about that copy.** It takes over what read
   the copy, and leaves the other copies alone. The pane says so, with a
   button to the original body.
@@ -1599,6 +1663,9 @@ adding a feature and deleting it leaves the document as it was. The
 button says what goes and which names it strands.
 
 ### The product
+
+**A press that adds or removes one body leaves the rest of the list as it
+was written** (`src/lists.rs`).
 
 **A body reaches the product through one door**, **Add to the product**,
 and nothing joins unasked, a document's first body included. A copy in

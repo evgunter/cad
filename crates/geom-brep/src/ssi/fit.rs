@@ -48,11 +48,6 @@ pub(super) const FIT_MISS: f64 = 1.0 / 16.0;
 /// starts from one.
 const LOOP_SPANS: u32 = 8;
 
-/// The degree of a fit no quintic serves: a wall whose composite with a
-/// quintic passes the degree the Bernstein products are exact at
-/// ([`Shape::on`]).
-const LOW_DEGREE: usize = 3;
-
 /// The most the surfaces' normals turn from a sample to another over one
 /// span of a branch on a spline wall, as a share of the least sine of
 /// their angle in it (D9). Limb 3 reads one box a span there, and decides
@@ -65,39 +60,6 @@ const WALL_TURN: f64 = 1.0 / 16.0;
 /// arc runs on past a cut, and how far it is known to there is the tube's
 /// end box, a span long.
 const CUT_SPAN: f64 = 1.0 / 256.0;
-
-/// What a branch is fitted by, read off the pair it lies on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Shape {
-    /// The spline's degree.
-    pub(super) degree: usize,
-    /// Whether a spline wall is one of the pair ([`WALL_TURN`]).
-    walled: bool,
-}
-
-impl Shape {
-    /// **The shape of a branch on spline walls of these bidegrees**, none
-    /// for a pair of analytic surfaces: of [`SSI_FIT_DEGREE`], and of
-    /// [`LOW_DEGREE`] where limb 2's composite of some wall with a carrier
-    /// and image of that degree would pass the exact Bernstein degree
-    /// (`geom_core::spline::compose::tensor`), which no carrier of it could
-    /// then certify.
-    pub(super) fn on(walls: impl IntoIterator<Item = (usize, usize)>) -> Self {
-        let mut shape = Self {
-            degree: SSI_FIT_DEGREE,
-            walled: false,
-        };
-        for (u, v) in walls {
-            shape.walled = true;
-            if SSI_FIT_DEGREE * (u + v + 1)
-                > geom_core::spline::compose::tensor::MAX_COMPOSITE_DEGREE
-            {
-                shape.degree = LOW_DEGREE;
-            }
-        }
-        shape
-    }
-}
 
 /// The breaks a placement starts from ([`LOOP_SPANS`]).
 pub(super) fn first_breaks(end: BranchEnd) -> Vec<f64> {
@@ -332,7 +294,8 @@ impl Followed {
     }
 
     /// **The fit within `aim` of the samples, on as few spans as halving
-    /// finds from `breaks`** (module docs): the carrier and the breaks it
+    /// finds from `breaks`** (module docs), `walled` where a spline wall is
+    /// one of the pair ([`WALL_TURN`]): the carrier and the breaks it
     /// stands on. A span holding fewer than two samples is left as it is,
     /// since nothing measured there says what halving it would gain: so
     /// the placement ends, with at most a span a sample or thereabouts,
@@ -343,12 +306,12 @@ impl Followed {
     /// [`SsiError::Fit`] where the spline does not form.
     pub(super) fn place(
         &self,
-        shape: Shape,
+        walled: bool,
         mut breaks: Vec<f64>,
         aim: f64,
     ) -> Result<(Fitted, Vec<f64>), SsiError> {
         loop {
-            let fitted = self.through(shape.degree, &breaks)?;
+            let fitted = self.through(SSI_FIT_DEGREE, &breaks)?;
             let misses: Vec<f64> = self.misses(&fitted.net).collect();
             let missed: Vec<bool> = breaks
                 .windows(2)
@@ -362,7 +325,7 @@ impl Followed {
                     to - from > 1
                         && (end && span[1] - span[0] > CUT_SPAN
                             || misses[from..to].iter().any(|m| *m > aim)
-                            || shape.walled && Self::turns(through))
+                            || walled && Self::turns(through))
                 })
                 .collect();
             let finer = self.halved(&breaks, |i| missed[i]);
@@ -428,14 +391,13 @@ mod tests {
     /// sample, and against a fit through too few of them.
     #[test]
     fn a_fit_is_within_its_aim_on_a_few_spans() {
-        let shape = Shape::on([]);
         for (end, turn) in [
             (BranchEnd::Cut, core::f64::consts::PI),
             (BranchEnd::Closed, core::f64::consts::TAU),
         ] {
             let branch = followed(1001, end, arc(turn), square);
             let aim = FIT_MISS * EPS;
-            let (fitted, breaks) = branch.place(shape, first_breaks(end), aim).unwrap();
+            let (fitted, breaks) = branch.place(false, first_breaks(end), aim).unwrap();
             assert!(breaks.len() < 70, "{end:?}: {} breaks", breaks.len());
             for i in 0..5003 {
                 let p = fitted.net.eval(f64::from(i) / 5002.0);
@@ -452,7 +414,7 @@ mod tests {
         let bent = |t: f64| Point3::new(t, 0.2 * (t - 0.9).max(0.0).powi(6) * 1.0e4, 0.0);
         let branch = followed(1001, BranchEnd::Cut, bent, square);
         let (_, breaks) = branch
-            .place(Shape::on([]), first_breaks(BranchEnd::Cut), FIT_MISS * EPS)
+            .place(false, first_breaks(BranchEnd::Cut), FIT_MISS * EPS)
             .unwrap();
         let widths: Vec<f64> = breaks.windows(2).map(|w| w[1] - w[0]).collect();
         let least = widths.iter().copied().fold(f64::INFINITY, f64::min);
@@ -467,7 +429,7 @@ mod tests {
         let least = |end| {
             let branch = followed(9, end, arc(2.0), square);
             // Nothing meets this aim, so every span is halved while it may be.
-            let (_, breaks) = branch.place(Shape::on([]), vec![0.0, 1.0], 0.0).unwrap();
+            let (_, breaks) = branch.place(false, vec![0.0, 1.0], 0.0).unwrap();
             let all = vec![0.0, 0.0625, 0.125, 1.0];
             (breaks, branch.halved(&all, |_| true))
         };
@@ -492,13 +454,13 @@ mod tests {
             [Vec3::new(0.0, c, s), Vec3::new(0.0, -s, c)]
         };
         let branch = followed(257, BranchEnd::Cut, line, turning);
-        let widest = |shape| {
+        let widest = |walled| {
             let first = first_breaks(BranchEnd::Cut);
-            let (_, breaks) = branch.place(shape, first, FIT_MISS * EPS).unwrap();
+            let (_, breaks) = branch.place(walled, first, FIT_MISS * EPS).unwrap();
             breaks.windows(2).map(|w| w[1] - w[0]).fold(0.0, f64::max)
         };
-        assert!(widest(Shape::on([])) >= 0.25);
-        assert!(widest(Shape::on([(3, 3)])) <= 0.0625);
+        assert!(widest(false) >= 0.25);
+        assert!(widest(true) <= 0.0625);
     }
 
     /// **A span at a cut end is short, and only there** ([`CUT_SPAN`]): a
@@ -514,20 +476,11 @@ mod tests {
         ] {
             let branch = followed(2049, end, line, square);
             let (_, breaks) = branch
-                .place(Shape::on([]), first_breaks(end), FIT_MISS * EPS)
+                .place(false, first_breaks(end), FIT_MISS * EPS)
                 .unwrap();
             let ends = [breaks[1], 1.0 - breaks[breaks.len() - 2]];
             assert_eq!(ends.map(|e| e <= CUT_SPAN), short, "{end:?}: {breaks:?}");
             assert!(breaks.len() < 20, "{end:?}: {breaks:?}");
         }
-    }
-
-    /// **A wall no quintic's composite fits is met by a cubic**, and every
-    /// bidegree the cubic served before keeps a composite of exact degree.
-    #[test]
-    fn a_steep_wall_takes_the_low_degree() {
-        assert_eq!(Shape::on([(5, 5)]).degree, SSI_FIT_DEGREE);
-        assert_eq!(Shape::on([(6, 6)]).degree, LOW_DEGREE);
-        assert_eq!(Shape::on([(3, 3), (6, 6)]).degree, LOW_DEGREE);
     }
 }

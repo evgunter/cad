@@ -296,6 +296,14 @@ impl Uncovered {
         &self.unknowns
     }
 
+    /// Whether every entity refused only for its locus's being unbounded,
+    /// so nothing stored is at fault.
+    pub fn unbounded_only(&self) -> bool {
+        self.unknowns
+            .iter()
+            .all(|(_, what)| matches!(what, Unknown::Unbounded))
+    }
+
     fn and(mut self, other: Self) -> Self {
         self.unknowns.extend(other.unknowns);
         self
@@ -2432,9 +2440,7 @@ fn points_farthest<T: Real>(points: &[Point3<T>], site: &Site<T>) -> T {
 /// The nearest the pieces of a held arc stand from `site`, each within its
 /// bulge's length of its chord ([`HeldArc::nearest_from`]).
 fn chords_near<T: Real>(chords: &[(Point3<T>, Point3<T>, T); 4], site: &Site<T>) -> T {
-    let near = |(x0, x1, bulge): (Point3<T>, Point3<T>, T)| {
-        (segment_nearest(x0, x1, site) - bulge).max(T::zero())
-    };
+    let near = |(x0, x1, bulge)| tube_nearest((x0, x1), bulge, site);
     chords[1..]
         .iter()
         .fold(near(chords[0]), |least, &chord| least.min(near(chord)))
@@ -2448,6 +2454,60 @@ fn held_arc_nearest<T: Real>(
     q: Point3<T>,
 ) -> T {
     chords_near(chords, &Site::Point(q)).max(gauge.distance_below(q))
+}
+
+/// **The nearest a curve within `bulge` of its chord stands from `site`**:
+/// the chord's nearest less the bulge, never below zero. The one home of the
+/// tube round a chord: a held arc's pieces and a curve's stretches
+/// ([`crate::NearestOn`]) are each held in one.
+pub(crate) fn tube_nearest<T: Real>(
+    (from, to): (Point3<T>, Point3<T>),
+    bulge: T,
+    site: &Site<T>,
+) -> T {
+    (segment_nearest(from, to, site) - bulge).max(T::zero())
+}
+
+/// The points a stretch of a curve is held by, beside its own two ends
+/// ([`stretch_hull`]).
+pub(crate) enum StretchHull<'a, T: Real> {
+    /// The hull of these and the ends holds it.
+    Net(&'a [Point3<T>]),
+    /// A spline's, where no knot span holds the stretch's start.
+    Unread,
+    /// A conic or a spiric turns on no net: its second derivative bounds
+    /// how far it stands off its chord.
+    Turns,
+}
+
+/// **What holds a stretch of `held` that begins at `from` and leaves no knot
+/// span**: a line its two ends alone, and a spline, at positive weights, the
+/// controls of that span. `curve` is `held` at `f64`, whose knots find it.
+pub(crate) fn stretch_hull<'a, T: Real>(
+    curve: &crate::Curve3<f64>,
+    held: &'a crate::Curve3<T>,
+    from: f64,
+) -> StretchHull<'a, T> {
+    use crate::Curve3;
+    match (curve, held) {
+        (Curve3::Line(_), _) => StretchHull::Net(&[]),
+        // The span that starts at the stretch's start, or holds it: a middle
+        // may round up to the next span's start.
+        (Curve3::Nurbs(n), Curve3::Nurbs(held)) => match n.span_at(from) {
+            Some(span) => StretchHull::Net(&held.control()[span.window()]),
+            None => StretchHull::Unread,
+        },
+        _ => StretchHull::Turns,
+    }
+}
+
+/// The distance of `p` from the whole of a line; `None` for any other kind,
+/// which is read in stretches.
+pub(crate) fn whole_line_distance<T: Real>(curve: &crate::Curve3<T>, p: Point3<T>) -> Option<T> {
+    match curve {
+        crate::Curve3::Line(line) => Some(line.distance(p)),
+        _ => None,
+    }
 }
 
 /// The segment's nearest point's distance: the clamped foot of the site on
