@@ -483,6 +483,7 @@ fn two_roots_within_the_band_of_each_other_on_the_face_refuse() {
             &|why| {
                 super::plane_refused(
                     why,
+                    super::EdgeEnds::unnamed(),
                     |diag| BooleanError::Escalated {
                         decision: super::super::BooleanDecision::of_plane_coincidence(
                             super::super::DeclarationRead::Moot,

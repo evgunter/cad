@@ -2,10 +2,12 @@
 id: main-red-a-wide-arcs-cut-refuses-at-the-least-eps
 kind: issue
 title: Main red at the least eps: a_wide_arc_is_cut_where_the_fraction_says, five of its twelve cuts refuse at the loft's finish
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
+closed: 2026-12-25
+branch: loftmatch/wide-arc-least-eps
 ---
 
 
@@ -29,12 +31,14 @@ walls and then refuse at the body's finish:
 | 1e-5, 1 - 1e-5 | the angle between two faces at an edge is undecided (a sliver) |
 | 1e-3, 0.999 | whether two smooth faces curve apart at an edge is undecided |
 
-The cause is not traced. All five are near an end of the arc, and a cut
-there leaves a wall much narrower than its neighbour, where rounding in
-the walls' shared seam could pass an eps this small.
+## Closed
 
-## What would settle it
+The refusals are honest. A cut near an end of the arc leaves a wall 14 mm
+wide or less, and the rounding of its control points bends or tilts it by
+more than this ε. The match's branch refused the same five before main's
+contact reader changed. The test now says, from the wall's width and ε,
+which cuts must build, and that the others may refuse only for how the
+narrow wall meets its neighbour.
 
-Either the walls' shared seam read as smooth by construction, as a cut of
-one arc is, or the row holding at this eps the cuts that the kernel can
-decide there.
+The kernel's half, with the measurements, is
+`a-strut-a-few-bands-from-a-vertex-builds-a-wall-the-body-cannot-be-measured-with`.

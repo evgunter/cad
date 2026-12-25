@@ -350,7 +350,8 @@ fn unread_point_touch(
                 | PoseRefusal::InBand { .. }
                 | PoseRefusal::KernelLimit(_),
             )
-            | CrossWhy::Method { .. },
+            | CrossWhy::Method { .. }
+            | CrossWhy::End { .. },
         )
         | None => (
             "an edge–face point touch the curve × face reading ran on and did not read: a \
@@ -499,6 +500,7 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
                     MeetKind::Escalated(diag) | MeetKind::Touch(diag) => Some(diag),
                     MeetKind::Unread(_) | MeetKind::Fault { .. } => None,
                 },
+                CrossWhy::End { diag, .. } => Some(diag),
                 CrossWhy::Pose(_) => None,
             };
             let why = Some(leading.why);
