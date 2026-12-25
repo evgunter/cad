@@ -2907,3 +2907,13 @@ APPROVE-WITH-FIXES: 116 cases at each of five scalars, no verdict, margin or bod
 ## 2026-12-25 01:10Z: PR 10877's delta is read; the next unit of the reached-cap row
 
 PR 10877's fix pass (`8e326a68d5c`, `85566d63e73`, `1ee1547f995`) is read whole and accepted: the parity walk's floor asks a piece's two ends, a bracket idle as its pairs run out names the pairs, and a pair the depth stopped ends on its op's lever. It merges once `sweep` and `pncad` have run on it. The lane of PR 10899 has the next unit meanwhile, the end of unit 6: every bound on a counted loop says what it is, and a gate asks (`briefs/a-bound-on-a-loop-says-what-it-is.md`). It stops first on a page that says what the gate can see.
+
+## 2026-12-25 01:27Z: PR 10875 merged; PRs 10817 and 10894 accepted; the bounds' gate has its classes
+
+**PR 10875** merged 01:23Z at `2b841de4d6b`: a number the code chose enters by the door of what it is, and `project_seed`'s row is closed. Its lane's checks: `geom` 861, `geom-brep` and `topo` 10,625, clippy, the gates, the doc gate; `sweep` and `editor-core` are still running there, and a red of its own is mended first.
+
+**PR 10817** (the spline face's side): the fix pass is read whole at `fb18031a709` and accepted, all ten points. One miss of the search stays, known: a spot that only corners touch, on a loop of over 1,024 edges. PR 10869 met it on main, with edits to the tiling that this PR deletes; merged here, and the module's rows are running on the result. The lane has the unit's second half, check 6 refusing a spline face whose side is not read.
+
+**PR 10894** (the blend's reach): the fix pass is read whole at `461094001b7` and accepted. It merges once `sweep` and clippy have run on it.
+
+The bounds' gate, settled at its first stop: its subject is the integer constant in production code and not the loop; a marker says what happens when it is spent, by one of `cap`, `construction`, `floor`, `unspendable`, `unsettled`, the last naming an open row; no type is exempt; three PRs, by crate. `mesh`'s 21 moved digests are PR 10790's (bisected; none is off at the merge before it), so GREEN has a row and nothing of it is ours.
