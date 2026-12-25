@@ -14,13 +14,11 @@
 //! and the band's where it is shallow, `2Kε ÷ sine` long; its reach is
 //! the edge's length over it, and the section side is decided at both
 //! bounds of the reach ([`geom_core::solved::decide_reaching_signed`]):
-//! where they disagree the meeting is the straddle
-//! ([`Unreached::Straddle`]).
+//! where they disagree it is undecided over ends that hold a zero.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use geom::{Curve3, NurbsCurve3};
-use geom_core::solved::Unreached;
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Dual64, Interval, Point2, Point3, Sign, Vec3};
 
@@ -163,8 +161,8 @@ pub(super) fn straddled<T: geom_core::Real>(got: &Result<Met<T>, MeetRefusal<T>>
     };
     matches!(
         &m[..],
-        [CoMeeting { side: MeetSide::Unread(Unreached::Straddle(d)), .. }]
-            if d.predicate == Some(ROW.erased())
+        [CoMeeting { side: MeetSide::Unread(d), .. }]
+            if d.encloses_a_zero() && d.predicate == Some(ROW.erased())
     )
 }
 

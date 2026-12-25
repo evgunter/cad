@@ -13,7 +13,6 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use geom::NurbsCurve3;
-use geom_core::solved::Unreached;
 use geom_core::spline::KnotVector;
 use geom_core::{Dual64, Point3, Real};
 
@@ -105,7 +104,8 @@ enum Want {
     },
     Dropped,
     /// Candidates on two sides, or the axis beside a side: the reading
-    /// straddles its reach ([`Unreached::Straddle`]).
+    /// is undecided over ends that hold a zero
+    /// ([`geom_core::Indeterminate::encloses_a_zero`]).
     Straddle,
     Section,
     /// The door left the crossing in a window of its own, for a reason
@@ -145,8 +145,10 @@ fn got<T: Real<Value = f64>>(
                 let want = match one.side {
                     MeetSide::Own => Want::Kept { sided: true },
                     MeetSide::Shared => Want::Kept { sided: false },
-                    MeetSide::Unread(Unreached::InBand(_)) => return (Want::Section, None),
-                    MeetSide::Unread(Unreached::Straddle(_)) => return (Want::Straddle, None),
+                    MeetSide::Unread(why) if why.encloses_a_zero() => {
+                        return (Want::Straddle, None);
+                    }
+                    MeetSide::Unread(_) => return (Want::Section, None),
                 };
                 (want, Some((one.on_edge, one.at.into_parts().0)))
             }

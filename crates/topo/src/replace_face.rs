@@ -232,7 +232,7 @@ use geom_core::solved::Reach;
 use geom_core::{
     Affine3, Band, BandError, COINCIDENCE_RECOURSE, Decide, Decided, Indeterminate,
     KERNEL_DEFECT_ENDING, KERNEL_OR_FILE_DEFECT_ENDING, MOVE_RECOURSE, Margin, MarginDiag,
-    NOT_YET_ENDING, Point3, Real, Sign, Tol, Vec3, WorkAllowance, WorkNeed,
+    NOT_YET_ENDING, Point3, Real, Sign, Tells, Tol, Vec3, WorkAllowance, WorkNeed,
 };
 
 use crate::attach::{Rechart, Redescription};
@@ -4980,12 +4980,12 @@ fn corner_apart<T: Decide>(
 /// **Whether a distance `gap` read at one candidate is within ε for every
 /// candidate within `along` of it** (metres; a stored crossing's reach):
 /// within where `gap + along` is, past where `gap − along` is, and
-/// otherwise a straddle of the two readings under
+/// otherwise undecided over the two, one decision under
 /// `ReplaceFaceRead::VertexAgreement`. With no reach it is [`gap_within_eps_along`]'s reading.
 ///
 /// # Errors
 ///
-/// The band's escalation, or the straddle.
+/// The band's escalation, over the two ends where they do not agree.
 fn within_eps_along<T: Decide>(
     gap: T,
     along: Option<Reach>,
@@ -5008,21 +5008,12 @@ fn within_eps_along<T: Decide>(
                 .map_err(source);
         }
     };
-    let read = |margin| {
-        geom_core::k_stats::decide_reported(ReplaceFaceRead::VertexAgreement, margin, band)
-            .map_err(|cause| source(Kept::of(cause.erased())))
-    };
-    // `ε − gap` at the farthest candidate, then at the nearest: its lower
-    // bound and its upper one.
-    let far = read(margin.less_reach(along))?;
-    if !past_eps(&far) {
-        return Ok(true);
-    }
-    let near = read(margin.plus_reach(along))?;
-    if past_eps(&near) {
-        return Ok(false);
-    }
-    Err(geom_core::k_stats::straddle(ReplaceFaceRead::VertexAgreement, far, near, band).erased())
+    // `ε − gap` is negative where the gap is past ε, and the question is only
+    // whether it is.
+    let margin = margin.either_way_telling(along, Tells::Negative);
+    geom_core::k_stats::decide_reported(ReplaceFaceRead::VertexAgreement, margin, band)
+        .map(|d| !past_eps(&d))
+        .map_err(Escalation::erased)
 }
 
 /// **Whether the distance `gap`, in metres, is within ε**
