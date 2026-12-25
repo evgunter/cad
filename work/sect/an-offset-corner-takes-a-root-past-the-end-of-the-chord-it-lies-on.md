@@ -99,5 +99,27 @@ old corner is at height 0 over the old plane and the moved plane at height d,
 so the travel goes the way the height changes toward d, and the corner is the
 first root met that way, wherever the chord ends. An outward move runs on past
 the old end, as it does now. Where the height's rate at the old corner is in
-the band the way is undecided, and where the curve turns back before d there
-is no root: each refuses typed. A closed section goes round once at most.
+the band the way is undecided, and it refuses typed.
+
+A dip on the way that stays on d's side of the old plane changes nothing: all
+of the section before the first root is on one side of the moved plane, which is
+the side the direct cut keeps or takes. A section that comes back to the old
+plane first has no root for the corner, and refuses typed.
+
+## What the rows found
+
+`crates/sweep/tests/an_offset_corner_travels_along_its_held_edge.rs` holds
+each moved body to the volume of the body cut at the moved plane.
+
+- **The same mistake was made once more, a step later.** `read_ends` sought a
+  derived section's foot of the corner from the section's end. With the end
+  face and the top moving together both readings of the corner agreed, and the
+  foot landed on the other arm, 0.45 m off (`VertexDisagreement`). The foot is
+  sought from where the section passes the corner.
+- **A closed section.** At rest an edge on one holds its own arc and no more,
+  so the case the argument above leaves out does not arise along a held edge.
+  A cut across a bore moves in along the arcs; past the bore it refuses
+  `ReanchorCollapse`, and moved out it refuses `ReanchorPastCarrierEnd`
+  (`reanchor-does-not-extend-a-spline-carrier-the-wall-would-carry`).
+- **Two faces moving**, reached through `offset_surfaces_together`: the corner
+  is read as one move and then the other, in both orders, and the two agree.
