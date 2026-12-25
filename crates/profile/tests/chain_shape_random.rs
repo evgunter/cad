@@ -1050,8 +1050,11 @@ fn no_prefix_of_a_chain_that_replays_is_wrong() {
             state = next;
         }
     }
+    // Effort 1 holds about 240 prefixes of loops (146 at the least
+    // of 150 seeds) and 700 of paths: the floor is under what a
+    // seed can do.
     assert!(
-        held.iter().all(|&held| held >= chains / 20),
+        held.iter().all(|&held| held >= chains / 40),
         "{held:?} prefixes of loops and of paths over {chains} chains: the generator no longer \
          reaches them"
     );
@@ -1288,10 +1291,9 @@ fn each_order_refusal_refuses_at_the_replay_and_the_shape_alike() {
 /// against the replay's own construction ([`joint_agrees`]). A
 /// straight piece departing along a straight piece's own ray continues
 /// it (a line off a leg end, `.tangent()` then a line to a length or a
-/// point, `continue_to`,
-/// a fillet's run in off its leg), and so does a straight close
-/// declared to arrive tangent, onto a straight first piece; a
-/// direction bound by a `turn`, a director or a `line_to`'s target is
+/// point, `continue_to`, a fillet's run in off its leg), and so does a
+/// straight close declared to arrive tangent, onto a straight first
+/// piece; a direction bound by a `turn`, a director or a `line_to`'s target is
 /// a corner, as is a line leaving an arc; every station of a circle
 /// continues it, as both joints of a lone arc closed by a tangent arc
 /// off its own tangent do.
