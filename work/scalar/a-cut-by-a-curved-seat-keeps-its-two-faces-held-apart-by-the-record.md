@@ -129,11 +129,16 @@ What remains is an op that keeps the pieces: a `∪` that bridges a curved seat 
 
 The result gate asks a curved pair of two joined pieces what it asks a flat one
 (`crates/topo/src/boolean/ops.rs`, `Held::joined`;
-`crates/topo/src/census.rs`, `opposed_rest`), and only a pair certified to share
-no area passes. The pin of the bore's radius and the headed one refuse
-`TouchesItself`; the short and the loose pin build. The rows are in
+`crates/topo/src/census.rs`, `opposed_rest`). A pair found to rest refuses
+`TouchesItself`, and one that no reading parts refuses `JoinedRestUnread`. The
+pin of the bore's radius and the headed one refuse; the short and the loose pin
+build. The rows are in
 `crates/sweep/tests/an_op_never_joins_two_pieces_that_rest_on_each_other.rs`.
 
-Two faces of two kinds of surface pass with no reading of their own: two such
-surfaces share a line at most, though a cone of almost no taper may stay within
-the tolerance of a cylinder over a whole face, and nothing here says so.
+Two faces on two surfaces, of one kind or of two, pass only where a known point
+of each is past the band from the other's surface
+(`crates/topo/src/census/off_surface.rs`). So a cone of almost no taper in a
+cylinder's bore refuses, and so does a coin turned a few tolerances in its bore.
+A pair with a spline face in it is not read, and passes only where a direction
+parts the two: a loose spline peg refuses unread
+(`work/atrest/a-loose-spline-peg-in-a-round-bore-is-not-certified-apart.md`).

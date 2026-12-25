@@ -4334,6 +4334,12 @@ impl TrimUnread {
 const JOINED_REST_RECOURSE: &str = "Recourse: do the operation with one of those pieces at a \
      time, or keep what joins them off one of them";
 
+/// The way past two faces that stay within the tolerance of each other on two
+/// surfaces: one piece at a time meets the same nearness, so the faces move
+/// apart first, or onto one surface, where [`JOINED_REST_RECOURSE`] is the way.
+const UNPARTED_REST_RECOURSE: &str = "Recourse: move those faces clearly apart, or make them one \
+     surface and do the operation with one piece at a time";
+
 /// **Why whether two faces rest on each other over an area was not read**
 /// ([`BooleanError::JoinedRestUnread`]).
 #[derive(Clone, Debug, PartialEq)]
@@ -7694,8 +7700,14 @@ impl BooleanError {
                 f,
                 "the operation joins pieces of the {} solid that may rest on each other \
                  elsewhere over an area: {why}, and the Boolean cannot yet hold one solid \
-                 touching itself. {JOINED_REST_RECOURSE}",
+                 touching itself. {}",
                 operand_word(*operand),
+                match why {
+                    RestUnread::Unparted => UNPARTED_REST_RECOURSE,
+                    RestUnread::Carriers(_) | RestUnread::Pair(_) | RestUnread::Area(_) => {
+                        JOINED_REST_RECOURSE
+                    }
+                },
             ),
             Self::ToolSeatUnread {
                 record,

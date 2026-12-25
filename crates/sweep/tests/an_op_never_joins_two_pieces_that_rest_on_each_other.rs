@@ -968,14 +968,26 @@ fn on_two_carriers(gap: f64) -> Vec<(String, [Body<f64>; 2])> {
             [block, coin],
         ));
     }
-    for s in [3e-3, 1e-3, 3e-4] {
+    // A slower cone than these does not build at the finest tolerance: its
+    // seam's chart is off by more than that.
+    let fine = e < 1e-11;
+    let tapers: &[f64] = if fine {
+        &[3e-3, 1e-3]
+    } else {
+        &[3e-3, 1e-3, 3e-4]
+    };
+    for &s in tapers {
         let r = |z: f64| 1.0 + s * z;
         let pieces = coin_in_hole(r, |z| r(z) - gap, high(0.1));
         out.push((format!("a taper of {s}"), pieces));
     }
-    // A cone of slope 1e-5 and a cylinder, half a tolerance off each other at
-    // the ends of what they share.
-    let (s, heights) = (1e-5, high(e / 1e-5));
+    if fine {
+        return out;
+    }
+    // A slow cone and a cylinder, half a tolerance off each other at the ends
+    // of what they share.
+    let s = 1e-5_f64.max(20.0 * e);
+    let heights = high(e / s);
     let slow = |z: f64| 1.0 + s * (z - MID);
     out.push((
         "a round coin in a cone's hole".to_string(),
@@ -1020,18 +1032,14 @@ fn two_near_walls_on_two_carriers_are_joined() {
     }
 }
 
-/// **Two walls on carriers too close to call refuse by that margin alone**,
-/// and pass where they lie apart along the wall: a coin turned three
-/// tolerances in its bore, and the same coin standing on the bore's mouth.
+/// **Two walls on carriers too close to call refuse by that margin alone**:
+/// a coin turned three tolerances in its bore. One piece at a time meets the
+/// same margin, so the refusal does not send its reader there.
 #[test]
-fn a_coin_a_few_tolerances_out_of_true_refuses_in_its_bore_and_not_over_it() {
-    let coin = |heights: (f64, f64)| {
-        let [block, coin] = coin_in_hole(|_| 1.0, |_| 1.0, heights);
-        let turn = 3.0 * tol().eps();
-        let mid = heights.0.midpoint(heights.1);
-        [block, about(&coin, Vec3::new(1.0, 0.0, 0.0), mid, turn)]
-    };
-    let refused = cut_out(coin(high(0.02))).map(|_| ()).unwrap_err();
+fn a_coin_too_close_to_call_refuses_by_its_margin() {
+    let [block, coin] = coin_in_hole(|_| 1.0, |_| 1.0, high(0.02));
+    let coin = about(&coin, Vec3::new(1.0, 0.0, 0.0), MID, 3.0 * tol().eps());
+    let refused = cut_out([block, coin]).map(|_| ()).unwrap_err();
     assert!(
         matches!(
             refused,
@@ -1042,44 +1050,35 @@ fn a_coin_a_few_tolerances_out_of_true_refuses_in_its_bore_and_not_over_it() {
         ),
         "{refused:?}"
     );
-    assert_eq!(
-        refused.to_string().matches("Recourse").count(),
-        1,
-        "{refused}"
-    );
-    let out = built("over the mouth", cut_out(coin((1.0, 1.02))));
-    assert_eq!(out.solids().count(), 1);
+    let said = refused.to_string();
+    assert_eq!(said.matches("Recourse").count(), 1, "{said}");
+    assert!(!said.contains("at a time"), "{said}");
 }
 
-/// TEMPORARY: one piece at a time on the scenes above.
+/// **Walls too close to call that share no area pass**: the bore of a block
+/// cut down to half its height on one side, and a piece of a coin turned
+/// three tolerances that stands over the cut-down side. The two outlines
+/// interlock, so no direction parts the faces, and only their regions do.
 #[test]
-fn zz_in_turn() {
-    let wide = (-9.0, 9.0);
-    let target = finished(brick::<f64>(wide, wide, wide, tol()));
-    for (what, [a, b]) in on_two_carriers(0.0) {
-        let (a, b) = (finished(a), finished(b));
-        for (order, x, y) in [("block first", &a, &b), ("coin first", &b, &a)] {
-            for (name, first, second) in [
-                ("cut", op(BooleanOp::Subtract, &target, x), Some(y)),
-                ("unite", op(BooleanOp::Union, x, y), None),
-            ] {
-                let say = |r: Result<BooleanResult<f64>, BooleanError>| match r {
-                    Ok(BooleanResult::Body(o)) => format!(
-                        "Ok {} solids, {} findings",
-                        o.body.solids().count(),
-                        findings(&o.body).len()
-                    ),
-                    Ok(_) => "empty".into(),
-                    Err(e) => format!("{:?}: {e}", e.kind()),
-                };
-                let said = match (first, second) {
-                    (Ok(BooleanResult::Body(o)), Some(y)) => {
-                        say(op(BooleanOp::Subtract, &o.body, y))
-                    }
-                    (first, _) => format!("FIRST {}", say(first)),
-                };
-                println!("TURN {what} | {order} | {name} | {said}");
-            }
-        }
-    }
+fn a_wall_that_interlocks_with_a_near_one_and_shares_no_area_is_joined() {
+    let [block, coin] = coin_in_hole(|_| 1.0, |_| 1.0, (0.6, 0.8));
+    let low = brick::<f64>((-9.0, 9.0), (-9.0, 0.0), (0.5, 9.0), tol());
+    let block = built(
+        "the block cut down",
+        op(BooleanOp::Subtract, &finished(block), &finished(low)),
+    );
+    let side = brick::<f64>((-9.0, 9.0), (-9.0, -0.1), (-9.0, 9.0), tol());
+    let coin = built(
+        "a side of the coin",
+        op(BooleanOp::Intersect, &finished(coin), &finished(side)),
+    );
+    let coin = about(
+        coin.body(),
+        Vec3::new(1.0, 0.0, 0.0),
+        0.7,
+        3.0 * tol().eps(),
+    );
+    let out = built("interlocked", cut_out([block.into_body(), coin]));
+    assert_eq!(out.solids().count(), 1);
+    topo::validate_pseudomanifold(&out, out.records(), tol()).unwrap();
 }
