@@ -626,10 +626,12 @@ fn cover_far<T: SpanLocate>(carrier: &Curve3<T>, (t0, t1): (T, T), pivot: Point3
 /// from points of it ([`edge_extent_inf`]'s sampled pairs, the
 /// Lipschitz arms of [`edge_extent_sup`], and the samples' reach from
 /// below of [`edge_reach_bounds`]).
+// work-bound: unspendable — every piece is read, and how near the extent the bounds come turns on how many
 const EXTENT_PIECES: u32 = 16;
 
 /// How many pieces [`edge_extent_sup`]'s ellipse arm reads the arc over,
 /// each from its middle ([`cover_far`] twice per piece).
+// work-bound: unspendable — every piece is read, and how near the arc's extent the bound comes turns on how many
 const ELLIPSE_PIECES: u32 = 16;
 
 /// The farthest distance between two of `points` (zero for fewer than
@@ -1925,6 +1927,7 @@ pub fn span_reach_bounds<T: SpanLocate>(
 }
 
 /// How many pieces [`span_gap_from_below`] reads its first span in.
+// work-bound: unspendable — every piece is read, and how near the gap the floor comes turns on how many
 const GAP_PIECES: usize = 16;
 
 /// [`span_gap_from_below`]'s reading.
@@ -2644,6 +2647,7 @@ fn halved<T: Real>(span: (T, T), halvings: u32, middle: impl Fn(T, T) -> T) -> V
 }
 
 /// How many times a span is halved into pieces ([`span_pieces`]).
+// work-bound: unspendable — every halving is made, and how closely the pieces follow the locus turns on how many
 const LOCUS_HALVINGS: u32 = 6;
 
 /// **A shared edge's locus, as a distance from below is read from it**
