@@ -641,6 +641,14 @@ fn a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound() {
              (`work/onehome/a-joins-periodic-far-end-is-read-off-a-foots-uncertified-parameter.md`)",
         ),
         (
+            "topo/src/offset_derive.rs",
+            2,
+            "`passes_nearest` answers a place on a carrier near a point: a marched \
+             section's component is chosen by its gap and its tangent there, the ends' \
+             feet are sought from it, and a corner on two surfaces alone is put at it, \
+             which lies on both wherever along the section it stopped",
+        ),
+        (
             "topo/src/solid_contain/curved_edges.rs",
             1,
             "the ray's foot iteration carries its point to the closest approach, which \
@@ -1194,6 +1202,73 @@ fn a_point_on_a_circles_axis_is_read_at_a_chosen_parameter_alike_at_every_scalar
             "the member ({dx}, {dy}, {dz}) at {member} lies in the gap {gap:?}"
         );
     }
+}
+
+/// **At a dual the gap at a chosen parameter carries the distance's
+/// derivative where the point moves along the axis**, the one motion that
+/// has one there: read over intervals against `z/gap`, which no choice of
+/// the parameter enters. Across the axis it does not
+/// ([`at_a_dual_a_chosen_parameters_rate_across_the_axis_is_the_choices`]).
+/// The parameter is claimed for nobody's (`Foot::nearest` is `None`).
+#[test]
+fn at_a_dual_a_chosen_parameters_gap_carries_the_rate_along_the_axis() {
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{DualInterval, Interval, Real};
+    let l = DualInterval::from_f64;
+    let c = Curve3::circle(
+        Point3::new(l(0.0), l(0.0), l(1.0)),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(l(2.0)),
+        Vec3::unit_x(),
+    );
+    let near = Interval::from_bounds(-1e-12, 1e-12);
+    let still = Interval::from_f64(0.0);
+    let q = Point3::new(
+        DualInterval::new(near, still),
+        DualInterval::new(near, still),
+        DualInterval::new(Interval::from_f64(2.5), Interval::from_f64(1.0)),
+    );
+    let foot = c.foot(q, DualInterval::from_f64(0.4), band());
+    assert!(foot.nearest().is_none(), "no parameter is nearest there");
+    let gap = foot.gap();
+    // The circle is at z = 1 with radius 2, so the gap is 2.5.
+    for (what, got, want) in [("gap", gap.value, 2.5), ("rate", gap.deriv, 1.5 / 2.5)] {
+        assert!(
+            got.lo() <= want && want <= got.hi() && got.hi() - got.lo() < 1e-9,
+            "{what}: {got:?}, want {want}"
+        );
+    }
+}
+
+/// **At a dual a chosen parameter's gap carries no derivative of the
+/// distance where the point moves across the axis**: the gap is one
+/// number at two choices, and its rate is a different one at each, of
+/// either sign (`-r cos t / gap`). So a reader takes the gap's value.
+#[test]
+fn at_a_dual_a_chosen_parameters_rate_across_the_axis_is_the_choices() {
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{DualInterval, Interval, Real};
+    let l = DualInterval::from_f64;
+    let c = Curve3::circle(
+        Point3::new(l(0.0), l(0.0), l(1.0)),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(l(2.0)),
+        Vec3::unit_x(),
+    );
+    let near = Interval::from_bounds(-1e-12, 1e-12);
+    let (still, moves) = (Interval::from_f64(0.0), Interval::from_f64(1.0));
+    let q = Point3::new(
+        DualInterval::new(near, moves),
+        DualInterval::new(near, still),
+        DualInterval::from_f64(2.5),
+    );
+    let gap = |t: f64| c.foot(q, l(t), band()).gap();
+    let (a, b) = (gap(0.4), gap(2.4));
+    for g in [a, b] {
+        assert!(g.value.lo() <= 2.5 && 2.5 <= g.value.hi(), "{g:?}");
+    }
+    assert!(a.deriv.hi() < -0.5, "at t = 0.4: {:?}", a.deriv);
+    assert!(b.deriv.lo() > 0.5, "at t = 2.4: {:?}", b.deriv);
 }
 
 /// **A point on a circle's axis names no nearest parameter, at every
@@ -1842,7 +1917,10 @@ fn a_carrier_no_walk_can_read_says_so_on_the_record() {
     );
     assert_eq!(
         verdicts,
-        [(CarrierRead::Unwalked.erased(), geom_core::Sign::Zero)]
+        [(
+            geom_core::k_stats::DoorRead::Unanswered.erased(),
+            geom_core::Sign::Zero
+        )]
     );
     assert!(escalations.is_empty(), "{escalations:?}");
 }
@@ -1935,8 +2013,8 @@ fn a_foot_sought_as_a_place_records_nothing_and_one_asked_for_that_it_was_found(
 /// distance the ellipse is clear, and a tenth past it a parameter comes back
 /// where the ellipse is in the ball, or within the band's escalation of it.
 /// A line and a circle answer in closed
-/// form alike. A settled foot refused at the farthest point leaves nothing
-/// on the record. Red where a closed form's distance is not read.
+/// form alike. A settled foot refused at the farthest point leaves on
+/// the record that the question went unanswered, and no more. Red where a closed form's distance is not read.
 #[test]
 fn a_carrier_is_clear_of_a_ball_short_of_its_distance() {
     let c = ellipse(2.0, 1.0);
@@ -1953,10 +2031,9 @@ fn a_carrier_is_clear_of_a_ball_short_of_its_distance() {
         )
     });
     assert!(refused.is_err(), "{refused:?}");
-    assert!(
-        verdicts.is_empty() && escalations.is_empty(),
-        "{verdicts:?}"
-    );
+    assert!(escalations.is_empty(), "{escalations:?}");
+    let unanswered = geom_core::k_stats::DoorRead::Unanswered.erased();
+    assert_eq!(verdicts, [(unanswered, geom_core::Sign::Zero)]);
     let line = Curve3::line(q + Vec3::unit_y(), crate::stated_direction(Vec3::unit_x()));
     let round = Curve3::circle(
         q + Vec3::unit_z() * 0.8,
