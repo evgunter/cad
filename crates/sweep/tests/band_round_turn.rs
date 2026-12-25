@@ -696,6 +696,31 @@ fn the_bands_come_apart_at_the_size_the_refusal_names() {
     }
 }
 
+/// **A thin segment's two corners stand close together**, each in reach of
+/// where the other's bands touch: a sagitta of 34 mm on a radius of 1 m builds
+/// to within a hundredth of its largest size, the edges asked for in either
+/// order. A coarse `ε` leaves the fillet's seam unread there
+/// (`work/band/a-round-corners-fillet-refuses-where-its-bands-cross-at-a-small-angle.md`).
+#[test]
+fn a_thin_segment_builds_in_either_order() {
+    let half = 15.0_f64.to_radians();
+    let o = vec![(-half.sin(), 0.0, 0.0), (half.sin(), 0.0, arc(30.0))];
+    let body = at_rest(&prism::<f64>(&o, at_height(0.0), 0.5), tol());
+    let mut rim = edges_where(&body, |p| (p.z - 0.5).abs() < 1e-9);
+    for share in [0.3, 0.99] {
+        let size = share * 0.5 * (1.0 - half.cos());
+        for verb in VERBS {
+            for _ in 0..2 {
+                rim.reverse();
+                if verb == Chamfer || tol().eps() <= 1e-9 {
+                    let truth = verb.moves(&o, size, 1.0);
+                    holds::<f64>("thin segment", &body, &rim, (verb, size), truth);
+                }
+            }
+        }
+    }
+}
+
 /// **Just below the limit a fillet builds, or says that its seam is not
 /// read.** Toward the size where the bands come apart the two curves they
 /// cross in close on each other, and in a thin strip under it, two tenths of

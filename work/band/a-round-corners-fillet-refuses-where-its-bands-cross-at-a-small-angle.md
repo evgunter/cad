@@ -64,6 +64,17 @@ known in closed form (½ on the half disc of radius 1). Whole top rim:
 | 1e-9 | 0.5 − 5e-6 | 0.5 − 3e-6 |
 | 2e-12 | 0.5 − 2e-4 | 0.5 − 1e-4 |
 
+**A thin segment**, whose two corners stand close together, whole top rim,
+radius 1, at shares of the largest size, the edges asked for in either order
+alike:
+
+| the arc's turn (height) | 1e-9 | 1e-6 |
+|---|---|---|
+| 180° (1), 120° (0.5) | builds to 0.9999 | builds to 0.999 |
+| 60° (0.134) | builds to 0.9999 | builds to 0.997, but for one size |
+| 30° (0.034) | builds to 0.9999 | builds from 0.1 to 0.97 |
+| 15° (0.0086) | builds to 0.999 (read in one order) | refuses at every size |
+
 **Where it stops.** The seam's fit is not what refuses: its points are
 spaced by the branch point of the rims' crossing (`Seam::crowd`), and it
 is within its bound. Limb 3 of the certificate refuses, its transversality
