@@ -68,16 +68,12 @@ pub(super) fn face_run<T: Decide>(
             if above(left) || below(right) || below(edge.along.1) {
                 continue;
             }
-            let t = edge.meets.unwrap_or(edge.along.0);
-            if edge.meets.is_some() && below(t) {
-                continue;
-            }
-            if !above(t) {
+            if !above(edge.along.0) {
                 return None;
             }
-            keep(&mut least, t, T::min);
-            if edge.meets.is_some() && below(left) && above(right) {
-                keep(&mut met, t, T::min);
+            keep(&mut least, edge.along.0, T::min);
+            if edge.placed && below(left) && above(right) {
+                keep(&mut met, edge.along.0, T::min);
             } else {
                 keep(&mut farthest, edge.along.1, T::max);
             }
@@ -96,24 +92,30 @@ pub(super) fn face_run<T: Decide>(
 }
 
 /// An edge as the ray sees it: its least and greatest distance to the ray's
-/// side, and along the ray, from the ray's start.
+/// side, and the nearest and farthest it can meet the ray, from the ray's
+/// start.
 struct Beside<T> {
     across: (T, T),
     along: (T, T),
-    /// Where a line edge's line meets the ray, no nearer and no farther than
-    /// the edge runs.
-    meets: Option<T>,
+    /// Whether the two of `along` are the one place its line meets the ray.
+    placed: bool,
 }
 
 impl<T: Decide> Beside<T> {
     fn line([u, v]: [Vec3<T>; 2], (across, d): (Vec3<T>, Vec3<T>)) -> Self {
         let [(su, tu), (sv, tv)] = [u, v].map(|x| (x.dot(across), x.dot(d)));
-        let along = (tu.min(tv), tu.max(tv));
+        let ends = (tu.min(tv), tu.max(tv));
+        let placed = structure_nonzero(sv - su);
+        let along = if placed {
+            let t = ((tu * sv - tv * su) / (sv - su)).max(ends.0).min(ends.1);
+            (t, t)
+        } else {
+            ends
+        };
         Self {
             across: (su.min(sv), su.max(sv)),
             along,
-            meets: structure_nonzero(sv - su)
-                .then(|| ((tu * sv - tv * su) / (sv - su)).max(along.0).min(along.1)),
+            placed,
         }
     }
 
@@ -130,7 +132,7 @@ impl<T: Decide> Beside<T> {
         Some(Self {
             across: cover.range_along(p, across),
             along: cover.range_along(p, d),
-            meets: None,
+            placed: false,
         })
     }
 
@@ -143,7 +145,7 @@ impl<T: Decide> Beside<T> {
         Some(Self {
             across: (T::zero(), T::zero()),
             along: (chord, chord),
-            meets: None,
+            placed: false,
         })
     }
 }
