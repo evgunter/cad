@@ -1233,8 +1233,10 @@ fn a_cube_on_its_corner_inside_a_plates_top_refuses() {
 /// is in band, and each escalation says so of a cell of the cube and one
 /// of the plate. The block rests on the plate, a touch read decidedly:
 /// nothing the census leaves undecided names a cell of the block, or the
-/// block. Red where an escalation is taken for any pair's, which leaves
-/// the block against the plate unexamined.
+/// block. Nor is the cube's own pair refused beside its escalation: the
+/// gate parts the two solids, and an escalation is no meeting on record.
+/// Red where an escalation is taken for any pair's, which leaves the block
+/// against the plate unexamined, or for a meeting of its own.
 #[test]
 fn an_escalation_leaves_only_its_own_pair_undecided() {
     let t = tol();
@@ -1295,5 +1297,21 @@ fn an_escalation_leaves_only_its_own_pair_undecided() {
     assert!(
         on_the_block.is_empty(),
         "the block is read: {on_the_block:?}"
+    );
+    let solids_refused: Vec<_> = errs
+        .iter()
+        .filter(|e| {
+            matches!(
+                e,
+                ValidationError::CensusUndecidable {
+                    a: EntityId::Solid(_),
+                    ..
+                }
+            )
+        })
+        .collect();
+    assert!(
+        solids_refused.is_empty(),
+        "the gate parts the cube and the plate: {solids_refused:?}"
     );
 }

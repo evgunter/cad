@@ -1908,7 +1908,7 @@ mod gate_reads_carried_records {
                 assert!(
                     own.ends_with(recourse.as_ref())
                         && text.ends_with(recourse.as_ref())
-                        && text.contains("whether two faces of the body touch")
+                        && text.contains("how two faces of the body lie against each other")
                         && !text.contains(super::SPLIT_COINCIDENCE_RECOURSE),
                     "the decision's subject, ending in the finding's own recourse \
                      {recourse:?}, not the plane's: {text}"

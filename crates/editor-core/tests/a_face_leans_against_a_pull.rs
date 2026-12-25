@@ -601,7 +601,7 @@ fn chart(surface: &Surface<f64>, x: Point3<f64>) -> (f64, f64) {
     let (h, p, q) = (d.dot(a), d.dot(u), d.dot(a.cross(u)));
     let v = match surface {
         Surface::Cylinder { .. } => h,
-        Surface::Cone { half_angle, .. } => h / half_angle.cos(),
+        Surface::Cone { slope, .. } => h / slope.cos(),
         Surface::Sphere { radius, .. } => (h / radius.get()).clamp(-1.0, 1.0).asin(),
         Surface::Torus { ring, .. } => h.atan2(p.hypot(q) - ring.major_radius()),
         _ => panic!("not a surface of revolution"),
@@ -1207,6 +1207,46 @@ fn a_cone_pulled_along_a_ruling_leans_in_a_sliver() {
         assert_eq!(read.len(), 1);
         assert!(read[0].with.below > k_eps, "{angle}: {read:?}");
         assert!(read[0].against.below > k_eps, "{angle}: {read:?}");
+    }
+}
+
+/// **A whole cone's sliver is found at every opening**, beside the ruling
+/// it is pulled nearly along, which no boundary point stands by and no
+/// line across the face passes: on a cone, and on the bore of the same
+/// cone in a block, whose outward normal points at the axis and which
+/// leans the other way on the same ruling. Red where the ruling that
+/// leans the most is not sought, which openings are then read turning on
+/// how the apex rounds; and where the one across the axis from it is.
+#[test]
+fn a_whole_cones_sliver_is_found_at_every_opening() {
+    let k_eps = Tol::witness().get().k * Tol::witness().get().eps;
+    let (s, c) = 0.03_f64.sin_cos();
+    for i in 0..10 {
+        let r = 0.5 + 0.2 * f64::from(i);
+        let long = r.hypot(1.0);
+        let pull = [(c * r + s) / long, (s * r - c) / long, 0.0];
+        let whole = [(0.0, 0.0), (r, 1.0), (0.0, 1.0)];
+        let bored = [
+            (0.0, -1.0),
+            (r + 1.0, -1.0),
+            (r + 1.0, 1.0),
+            (r, 1.0),
+            (0.0, 0.0),
+        ];
+        let lean = |section: &[(f64, f64)]| {
+            let (doc, solid) = revolved(vec![polygon(section)], core::f64::consts::TAU);
+            let ev = eval(&doc);
+            let read = runs(body(&ev, solid), SurfaceKind::Cone, pull);
+            assert_eq!(read.len(), 1, "{r}: {read:?}");
+            assert!(read[0].with.below > k_eps, "{r}: {read:?}");
+            assert!(read[0].against.below > k_eps, "{r}: {read:?}");
+            read[0]
+        };
+        let (cone, bore) = (lean(&whole), lean(&bored));
+        for (one, other) in [(cone.with, bore.against), (cone.against, bore.with)] {
+            assert!(one.below <= other.above, "{r}: {one:?} {other:?}");
+            assert!(other.below <= one.above, "{r}: {one:?} {other:?}");
+        }
     }
 }
 

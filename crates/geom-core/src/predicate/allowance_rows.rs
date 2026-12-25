@@ -150,6 +150,14 @@ fn rows<T: Decide>(label: &str, at: impl Fn(f64) -> T, zero: impl Fn() -> T) {
                 &verdict_of(Margin::metered(lifted(r), InfSpeed::new(at(scale)))),
                 &format!("metered_bound, {what}"),
             );
+            decides_as(
+                &verdict_of(Margin::metered_sup_between(
+                    at(r),
+                    SupSpeed::new(scale).into(),
+                )),
+                &verdict_of(Margin::metered_sup(at(r), SupSpeed::new(lifted(scale)))),
+                &format!("metered_sup_between, {what}"),
+            );
         }
         ends_decide_as(
             target,
@@ -186,6 +194,11 @@ fn rows<T: Decide>(label: &str, at: impl Fn(f64) -> T, zero: impl Fn() -> T) {
             &verdict_of(Margin::metered_bound(b, InfSpeed::new(zero()))),
             &verdict_of(Margin::metered(lifted(b), InfSpeed::new(zero()))),
             &format!("metered_bound, {what}"),
+        );
+        decides_as(
+            &verdict_of(Margin::metered_sup_between(zero(), SupSpeed::new(b).into())),
+            &verdict_of(Margin::metered_sup(zero(), SupSpeed::new(lifted(b)))),
+            &format!("metered_sup_between, {what}"),
         );
         decides_as(
             &verdict_of(Margin::<T>::between(b, b)),
@@ -686,6 +699,11 @@ fn a_bounds_refusal_is_terminal_only_where_every_smaller_bound_is_in_band() {
             verdict_of(Margin::of(at(-5e-9)).less(-1e-8)),
             false,
             "less: across the zero from it",
+        ),
+        (
+            verdict_of(Margin::of(at(5e-9)).less_unsettled(2e-9)),
+            false,
+            "a bound that can grow: in band at zero too, and past it at a larger one",
         ),
         (
             verdict_of(Margin::of(at(5e-9)).less_floored(2e-9)),

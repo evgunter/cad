@@ -125,12 +125,11 @@ pub(super) fn decided_as<N: geom_core::decision::Names, T: Decide>(
         .ok()
 }
 
-/// `e`'s certified curve and span, or the typed refusal
-/// of an edge with none; whose speed bound meters no reach over
-/// its span (a span within the band, or a bound that is poison — which
-/// certification refuses to mint, so the refusal guards a door closed
-/// upstream today); or
-/// whose least speed over its span meters no length there (a spline's
+/// `e`'s certified curve and span, or the typed refusal of an edge with
+/// none; whose speed bound meters no reach over its span (a span within
+/// the band, or a bound that is poison — which certification refuses to
+/// mint, so the refusal guards a door closed upstream today); or whose
+/// least speed over its span meters no length there (a spline's
 /// control-net floor can be zero: a single-span rational arc whose
 /// derivative net turns past a right angle has none, so such an edge
 /// refuses here whole).
@@ -228,9 +227,8 @@ pub(super) fn on_curved_interior_reading<T: geom::StoresFoot>(
 /// [`on_curved_interior_reading`] on an edge already read: `q` read
 /// against the edge's span ([`span`]) at its foot by
 /// [`geom_brep::curve_pair::Span::contact`], the one point-on-span
-/// reading. A refusal is typed: an escalation as itself, a
-/// spline's walk past its budget or a spline with no speed bound as the
-/// edge's.
+/// reading. A refusal is typed: an escalation as itself, a spline's walk
+/// past its budget or a spline with no speed bound as the edge's.
 fn on_interior_reading<T: geom::StoresFoot>(
     body: &Body<T>,
     r: &Read<T>,
@@ -1059,7 +1057,7 @@ fn meetings_of<T: geom::StoresFoot>(
     band: Band,
     errors: &mut PairFindings,
 ) -> Option<(Vec<Interior<T>>, bool)> {
-    // A shared run's witness first, then the meetings beside it, which
+    // A shared run's points first, then the meetings beside it, which
     // are points and no overlap.
     let all = |points: &[Meeting<T>], beside: &[Meeting<T>], shared: Option<_>| {
         let run = points.iter().map(|m| (m, shared.is_some()));

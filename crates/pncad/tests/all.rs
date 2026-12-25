@@ -472,6 +472,7 @@ fn blend_decision_is_matchable(decision: BlendDecision) -> &'static str {
         BlendDecision::TurnFeet => "turn_feet",
         BlendDecision::MitreSection => "mitre_section",
         BlendDecision::CarrierFrame => "carrier_frame",
+        BlendDecision::EdgeRun => "edge_run",
     }
 }
 
@@ -552,11 +553,12 @@ fn census_contact_is_matchable(contact: CensusContact) -> bool {
 ///
 /// The two arms are two different repairs, which is the CUR3 test.
 /// An `Entity` subject is one carrier outside the certifiable
-/// inventory: simplify that carrier, or certify it through a
-/// supported lane. A `FacePair` is a candidate CONTACT, so the
-/// recourse concerns the pair: separate the two faces. A `CellOfPair`
-/// is one carrier again, with the pair it was read for. Both payload types are on the prelude, so
-/// the answer is read out whole rather than bound and re-rendered.
+/// inventory: simplify that carrier, or certify it through a supported
+/// lane. A `FacePair` is a candidate CONTACT, so the recourse concerns
+/// the pair: separate the two faces. A `CellOfPair` is one carrier
+/// again, with the pair it was read for. Both payload types are on the
+/// prelude, so the answer is read out whole rather than bound and
+/// re-rendered.
 ///
 /// The pair is UNORDERED as a subject, which a caller resolving a
 /// refusal against its own records depends on. That half is NOT

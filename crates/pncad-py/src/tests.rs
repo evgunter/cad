@@ -168,6 +168,8 @@ fn var_kind_tags_are_stable() {
             VarKind::Axis,
             VarKind::Axis2,
             VarKind::Plane,
+            VarKind::Pivot,
+            VarKind::Flag,
             VarKind::Frame,
             VarKind::Body,
             VarKind::Bodies,
@@ -187,6 +189,8 @@ fn var_kind_tags_are_stable() {
             "axis",
             "axis_line",
             "plane",
+            "pivot",
+            "flag",
             "frame",
             "body",
             "bodies",
@@ -3981,22 +3985,29 @@ fn the_census_findings_read_as_prose_by_this_crate_s_own_rule() {
 #[test]
 fn every_validation_finding_carries_every_word_its_arm_has() {
     use crate::validation::{Finding, project};
+    use pncad::prelude::{Band, Indeterminate, MarginDiag};
     use pncad::topo::{
         CensusContact, CensusSubject, CensusUnsupportedCause, ContactReach, ContactRefusal,
-        EntityId, ValidationError,
+        EntityId, Undecidable, ValidationError,
     };
 
     // The arm whose subject is ONE entity: the recourse is that
     // carrier's, so the kind of carrier is the word a caller acts on.
-    // One read for a pair says the same of its own carrier.
+    // One read to decide a pair says so, and names the pair's kinds too.
     let edge = EntityId::Edge(Default::default());
-    for subject in [
-        CensusSubject::Entity(edge),
-        CensusSubject::CellOfPair {
-            cell: edge,
-            a: edge,
-            b: EntityId::Face(FaceKey::default()),
-        },
+    let face = EntityId::Face(FaceKey::default());
+    let vertex = EntityId::Vertex(Default::default());
+    for (subject, subject_kind, pair_kinds) in [
+        (CensusSubject::Entity(edge), "entity", None),
+        (
+            CensusSubject::CellOfPair {
+                cell: edge,
+                a: vertex,
+                b: face,
+            },
+            "cell_of_pair",
+            Some(("vertex", "face")),
+        ),
     ] {
         assert_eq!(
             project(&ValidationError::CensusUnsupported {
@@ -4013,8 +4024,9 @@ fn every_validation_finding_carries_every_word_its_arm_has() {
             }),
             Finding {
                 variant: "census_unsupported",
-                subject_kind: Some("entity"),
+                subject_kind: Some(subject_kind),
                 entity_kind: Some("edge"),
+                pair_kinds,
                 contact_kind: None,
                 crossing_side: None,
                 stale_kind: None,
@@ -4025,9 +4037,8 @@ fn every_validation_finding_carries_every_word_its_arm_has() {
     }
 
     // The arm whose subject is a candidate CONTACT: the recourse is
-    // the declaration protocol instead, and both sides are faces by
-    // construction — so there is no entity kind to name, and `None`
-    // says that rather than repeating "face" twice.
+    // the declaration protocol instead, and it is no one entity's, so
+    // there is no entity kind to name.
     assert_eq!(
         project(&ValidationError::CensusLaneUnsupported {
             subject: CensusSubject::FacePair(FaceKey::default(), FaceKey::default()),
@@ -4036,6 +4047,7 @@ fn every_validation_finding_carries_every_word_its_arm_has() {
             variant: "census_lane_unsupported",
             subject_kind: Some("face_pair"),
             entity_kind: None,
+            pair_kinds: Some(("face", "face")),
             contact_kind: None,
             crossing_side: None,
             stale_kind: None,
@@ -4043,6 +4055,32 @@ fn every_validation_finding_carries_every_word_its_arm_has() {
             volume: None,
         }
     );
+
+    // The two arms that carry a pair and no subject.
+    let band = Band::new(1e-9, 1e-8).expect("a band");
+    for undecided in [
+        ValidationError::CensusEscalated {
+            a: edge,
+            b: face,
+            cause: Indeterminate {
+                margin: MarginDiag::value(5e-9),
+                band,
+                predicate: None,
+                terminal_sliver: false,
+            },
+        },
+        ValidationError::CensusUndecidable {
+            a: edge,
+            b: face,
+            what: "a reason",
+            fault: None,
+            reason: Undecidable::MayOverlap,
+        },
+    ] {
+        let said = project(&undecided);
+        assert_eq!(said.pair_kinds, Some(("edge", "face")), "{undecided:?}");
+        assert_eq!(said.subject_kind, None, "{undecided:?}");
+    }
 
     // The coincidence arm, whose payload is the branch the issue this
     // unit closes was raised about: declare-this versus
@@ -4061,7 +4099,7 @@ fn every_validation_finding_carries_every_word_its_arm_has() {
     );
 
     // An arm whose payload projects to no word at all, and the shape
-    // every such arm takes: the variant alone, five `None`s beside it,
+    // every such arm takes: the variant alone, `None`s beside it,
     // so `getattr` never raises on a finding a caller did not expect.
     // Check 7's subject is a solid, and a solid key is not a word.
     assert_eq!(
@@ -4072,6 +4110,7 @@ fn every_validation_finding_carries_every_word_its_arm_has() {
             variant: "negative_volume",
             subject_kind: None,
             entity_kind: None,
+            pair_kinds: None,
             contact_kind: None,
             crossing_side: None,
             stale_kind: None,
@@ -5981,10 +6020,10 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
     },
     MintingItem {
         owner: "var_kind_tag",
-        literals: 16,
+        literals: 18,
         held_by: &[Holder::Test {
             name: "var_kind_tags_are_stable",
-            holds: "the sixteen words, and the scalar kinds against `dimension_tag`",
+            holds: "the eighteen words, and the scalar kinds against `dimension_tag`",
         }],
     },
 ];

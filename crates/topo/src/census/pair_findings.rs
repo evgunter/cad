@@ -1,9 +1,14 @@
 //! What reading one pair of cells found, and where a reading that names
 //! no cell puts a decision the band could not call.
+//!
+//! The census builds each [`ValidationError::CensusEscalated`], and each
+//! [`ValidationError::CensusUnsupported`] about a pair, here alone
+//! ([`cells_undecided`], [`cell_unread`], [`faces_unread`]), from the two
+//! cells.
 
 use geom_core::Indeterminate;
 
-use crate::entity::EntityId;
+use crate::entity::{EntityId, FaceKey};
 use crate::validate::{CensusSubject, CensusUnsupportedCause, ValidationError};
 
 /// **Where a reading pushes a decision the band could not call.**
@@ -19,6 +24,39 @@ pub(super) trait TakesUndecided {
 impl TakesUndecided for Vec<Indeterminate> {
     fn undecided(&mut self, cause: Indeterminate) {
         self.push(cause);
+    }
+}
+
+/// The finding of a decision about the cells `a` and `b` the band could
+/// not call.
+pub(super) fn cells_undecided(
+    (a, b): (EntityId, EntityId),
+    cause: Indeterminate,
+) -> ValidationError {
+    ValidationError::CensusEscalated { a, b, cause }
+}
+
+/// The finding of `cell` left unread, for `cause`, on the way to deciding
+/// the cells `a` and `b`.
+pub(super) fn cell_unread(
+    (a, b): (EntityId, EntityId),
+    cell: EntityId,
+    cause: CensusUnsupportedCause,
+) -> ValidationError {
+    ValidationError::CensusUnsupported {
+        subject: CensusSubject::CellOfPair { cell, a, b },
+        cause,
+    }
+}
+
+/// The finding of the faces `a` and `b` left unread as a pair, for `cause`.
+pub(super) fn faces_unread(
+    (a, b): (FaceKey, FaceKey),
+    cause: CensusUnsupportedCause,
+) -> ValidationError {
+    ValidationError::CensusUnsupported {
+        subject: CensusSubject::FacePair(a, b),
+        cause,
     }
 }
 
@@ -43,7 +81,7 @@ impl PairFindings {
     /// what was found and not of what.
     #[cfg(test)]
     pub(super) fn stand_in() -> Self {
-        let null = EntityId::Face(crate::entity::FaceKey::default());
+        let null = EntityId::Face(FaceKey::default());
         Self::of(null, null)
     }
 
@@ -53,6 +91,10 @@ impl PairFindings {
         Self::of(self.pair.0, self.pair.1)
     }
 
+    /// Takes a finding its reading built whole. A decision left undecided
+    /// goes to [`TakesUndecided::undecided`], and a cell left unread to
+    /// [`Self::unread`], which name this pair; nothing here checks that a
+    /// finding pushed is about it.
     pub(super) fn push(&mut self, finding: ValidationError) {
         self.found.push(finding);
     }
@@ -60,19 +102,11 @@ impl PairFindings {
     /// `cell` could not be read, for `cause`, on the way to deciding the
     /// pair.
     pub(super) fn unread(&mut self, cell: EntityId, cause: CensusUnsupportedCause) {
-        let (a, b) = self.pair;
-        self.push(ValidationError::CensusUnsupported {
-            subject: CensusSubject::CellOfPair { cell, a, b },
-            cause,
-        });
+        self.push(cell_unread(self.pair, cell, cause));
     }
 
     pub(super) fn extend(&mut self, findings: impl IntoIterator<Item = ValidationError>) {
         self.found.extend(findings);
-    }
-
-    pub(super) fn retain(&mut self, keep: impl FnMut(&ValidationError) -> bool) {
-        self.found.retain(keep);
     }
 
     pub(super) fn found(&self) -> &[ValidationError] {
@@ -90,8 +124,7 @@ impl PairFindings {
 
 impl TakesUndecided for PairFindings {
     fn undecided(&mut self, cause: Indeterminate) {
-        let (a, b) = self.pair;
-        self.push(ValidationError::CensusEscalated { a, b, cause });
+        self.push(cells_undecided(self.pair, cause));
     }
 }
 
