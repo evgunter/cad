@@ -3674,12 +3674,12 @@ pub(crate) mod face_support_rows {
                 pair: SurfacePair::new(sheet, plane),
                 selector: CurveSelector::Witness(on(u0 + FRAC_PI_2)),
             },
-            carrier: Curve3::circle(
+            carrier: geom_brep::StatedCurve::new(Curve3::circle(
                 c,
                 Vec3::unit_z(),
                 geom_core::Size::fixture(rho),
                 Vec3::unit_x(),
-            ),
+            )),
             param_start: u0,
             param_end: u0 + PI,
         };

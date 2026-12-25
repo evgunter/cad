@@ -194,7 +194,7 @@ fn main() {
                 pair: SurfacePair::new(plane, new_key),
                 selector: geom_brep::CurveSelector::Witness(carrier.eval((t0 + t1) * 0.5)),
             },
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: t0,
             param_end: t1,
         },

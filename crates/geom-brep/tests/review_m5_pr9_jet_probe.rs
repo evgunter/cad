@@ -40,7 +40,7 @@ fn certify_line(
             pair: SurfacePair::new(k1, k2),
             witness: carrier.eval(0.5),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: 0.0,
         param_end: 1.0,
     };
@@ -149,7 +149,7 @@ fn ruling_drift_is_exactly_zero_and_the_bound_discriminates() {
             pair: SurfacePair::new(k1, k2),
             witness: carrier.eval(50.0),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: 0.0,
         param_end: 100.0,
     };
