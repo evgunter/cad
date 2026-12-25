@@ -1505,7 +1505,7 @@ fn washer_counts(full: bool) -> (bool, u64, u64) {
 fn a_revolves_latitude_identity_is_symbolic_without_a_registration() {
     // The door then finishes its body at this scalar as at `f64`, so the
     // counts take in the finish's tier 3.
-    assert_eq!(washer_counts(true), (true, 534, 1825), "the full washer");
+    assert_eq!(washer_counts(true), (true, 538, 2055), "the full washer");
     assert_eq!(washer_counts(false), (true, 509, 896), "the partial washer");
 }
 

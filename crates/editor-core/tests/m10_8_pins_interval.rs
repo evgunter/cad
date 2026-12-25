@@ -199,8 +199,8 @@ fn a0_alone() -> SymRules {
 /// carrier stores against the rounding reach (`geom_brep::SessionBoxRead::StoredReach`):
 /// 464/601 → 464/625.
 /// Then the extrude finishes its slab at the box scalar as at `f64`, and
-/// logs that finish at its own node: one leaf decides the finish's 349
-/// symbolic and 606 numeric beside the build's, 464/625 → 789/1207, with
+/// logs that finish at its own node: one leaf decides the finish's 373
+/// symbolic and 636 numeric beside the build's, 464/625 → 837/1261, with
 /// the read door open. With it shut the finish leaves a reading undecided
 /// over the root box and the drive splits to eight leaves, so the door is
 /// the one shipped rule the slab needs, and it is in the plain side here.
@@ -238,12 +238,12 @@ fn m10_8_the_shipped_set_is_inert_on_straight_geometry() {
     };
     assert_eq!(
         line(&plain),
-        "decisions symbolic=789 numeric=1207 frozen=0",
+        "decisions symbolic=837 numeric=1261 frozen=0",
         "the plain tier on straight geometry"
     );
     assert_eq!(
         line(&shipped),
-        "decisions symbolic=789 numeric=1207 frozen=0",
+        "decisions symbolic=837 numeric=1261 frozen=0",
         "the shipped tier on straight geometry: no numeric refusal is a comparison of two \
          rational constants for A0 to decide"
     );

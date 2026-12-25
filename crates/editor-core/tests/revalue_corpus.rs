@@ -570,27 +570,6 @@ impl Found {
             .map(|d| (d.predicate, own(d)))
             .collect();
         let matched = matched(&rest, &others);
-        if rest.len() > matched && std::env::var_os("REVALUE_UNREAD").is_some() {
-            let show = |ds: &[Decision]| {
-                ds.iter()
-                    .map(|d| {
-                        format!(
-                            "{} {:?} {:e} -> {:?}",
-                            d.predicate,
-                            d.sign,
-                            own(d),
-                            revalued(d, env)
-                        )
-                    })
-                    .collect::<Vec<_>>()
-            };
-            eprintln!(
-                "UNREAD {} in_order {in_order} matched {matched}\n   p0 {:?}\n   p1 {:?}",
-                asking.question.name,
-                show(steps),
-                show(other)
-            );
-        }
         self.steps += compared - opaque + matched;
         let left = Left {
             unread: rest.len() - matched,

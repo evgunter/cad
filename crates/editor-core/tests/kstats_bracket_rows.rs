@@ -111,8 +111,8 @@ const PRE_PASS: usize = 56;
 /// certifications asks the one length a line carrier stores, its axis
 /// point's distance from the box's centre, against the rounding reach
 /// (`geom_brep::SessionBoxRead::StoredReach`): 24 more. The
-/// door's finish then logs its own decisions on this node: 953 to 1790.
-const EXTRUDE_LOG: usize = 1790;
+/// door's finish then logs its own 891 decisions on this node: 953 to 1844.
+const EXTRUDE_LOG: usize = 1844;
 /// The one-solid part's second pass: the op's own guided replay and
 /// validation, after the pre-pass in the Profile node's log.
 const LANE_OP: usize = 51;
