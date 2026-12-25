@@ -157,7 +157,7 @@ fn the_pierce_and_the_face_pair_door_read_one_carrier_alike() {
 }
 
 /// A sheet on `chart` over the chart polygon `uv`, whose sides are
-/// straight in space.
+/// straight in space: the face on it, and not its back.
 fn spline_sheet(
     body: &mut crate::Body<f64>,
     chart: &geom::NurbsSurface<f64>,
@@ -259,20 +259,21 @@ fn a_wall_holding_the_point_on_a_splines_other_sheet_is_read() {
     );
     let p = chart.eval(4.5, 0.5);
     let reads = held_at(&piercing, cornered, p, (-1.0, 0.5));
-    assert!(
+    // The sheet's back holds the point too, so the wall is looked for.
+    let refused = reads.iter().any(|read| {
         matches!(
-            reads[..],
-            [Err(BooleanError::HeldPierceUnbuilt {
+            read,
+            Err(BooleanError::HeldPierceUnbuilt {
                 face,
                 kind: geom::SurfaceKind::Nurbs,
                 placed: true,
                 ..
-            })] if face == holding
-        ),
-        "the wall {holding:?} holding the point is not refused by name: {:?}",
-        reads
-            .iter()
-            .map(|r| r.as_ref().map(|h| h.face))
-            .collect::<Vec<_>>()
+            }) if *face == holding
+        )
+    });
+    let seen: Vec<_> = reads.iter().map(|r| r.as_ref().map(|h| h.face)).collect();
+    assert!(
+        refused,
+        "the wall {holding:?} holding the point is not refused by name: {seen:?}"
     );
 }
