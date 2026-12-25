@@ -399,11 +399,9 @@ pub(super) fn plane_elliptic<T: Decide>(pose: PlaneEllipticPose<T>, band: Band) 
     let Surface::EllipticCylinder { section, .. } = pose.wall else {
         unreachable!("the pose holds an elliptic cylinder")
     };
-    let least = section.least();
     PairSection {
-        // The section has no node for the lever to be read at; the wall's
-        // chart moves no slower than this anywhere.
-        lever: geom_core::Lever::curvature_radius(least),
+        // The section has no node for the lever to be read at.
+        lever: crate::curvature_arm::section_arm(section),
         pose: PairPose::PlaneElliptic(pose),
         decided: decided.into_iter().collect(),
         components: Components::Counted(components),

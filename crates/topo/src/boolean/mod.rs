@@ -10339,12 +10339,13 @@ fn chart_first_exit<T: geom_brep::ScalarLanes>(
     let (px, py, h) = (d.dot(x), d.dot(k.cross(x)), d.dot(k));
     let (u_at, v_at, radius, along_tol) = match row {
         ChartRow::U => (
-            match surface {
-                geom::Surface::EllipticCylinder { section, .. } => {
-                    let (x, y) = section.unit_of(&frame, d);
-                    geom::Azimuth::of(y, x).near(T::zero())
-                }
-                _ => geom::Azimuth::of(py, px).near(T::zero()),
+            {
+                // An elliptic wall's chart angle is its unit circle's.
+                let (x, y) = match surface {
+                    geom::Surface::EllipticCylinder { section, .. } => section.unit_of(&frame, d),
+                    _ => (px, py),
+                };
+                geom::Azimuth::of(y, x).near(T::zero())
             },
             h,
             channels.u.ok_or(unread(RunUnread::Kind))?,

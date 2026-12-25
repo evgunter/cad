@@ -207,13 +207,14 @@ fn stages<T: Decide + Bounds + CertifiedEnclosure>(
         T::from_f64(0.75),
     ]
     .map(|k| t0 + (t1 - t0) * k);
-    if let Surface::EllipticCylinder { frame, section } = surface {
+    if let Some((frame, section)) = crate::elliptic_wall::elliptic_section(surface) {
         use crate::elliptic_wall::{WallReading, wall_reading};
         let points = shares.map(|t| carrier.eval(t));
-        match wall_reading(carrier, params, points, (frame, *section), band) {
-            Some(WallReading::Within(margin)) => return Ok(BandReading::Within { margin }),
-            Some(WallReading::Off(margin)) => return Ok(BandReading::Off { margin }),
-            None => {}
+        match wall_reading(carrier, params, points, (&frame, section), band) {
+            Ok(Some(WallReading::Within(margin))) => return Ok(BandReading::Within { margin }),
+            Ok(Some(WallReading::Off(margin))) => return Ok(BandReading::Off { margin }),
+            Err(cause) => return Err(BandRefusal::Gap(cause)),
+            Ok(None) => {}
         }
     }
     let miss =
@@ -739,7 +740,7 @@ pub fn edge_operand<T: Decide + Bounds + CertifiedEnclosure>(
 pub fn distance_within(surface: &Surface<Interval>, zero: f64) -> Option<f64> {
     use crate::pcurve_cache::projected::{Locus, Meters};
     // Its stage decides distances.
-    if let Surface::EllipticCylinder { .. } = surface {
+    if surface.kind() == geom::SurfaceKind::EllipticCylinder {
         return Some(zero);
     }
     Meters::of(surface, Locus::Carrier, |x| x)?

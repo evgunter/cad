@@ -8002,8 +8002,9 @@ fn azimuth_lever<T: Real>(surface: &Surface<T>, v_sup: T) -> T {
 /// On a chart with no azimuth: a plane or a spline chart.
 pub fn azimuth_lever_inf<T: Real>(surface: &Surface<T>, v_lo: T, v_hi: T) -> InfSpeed<T> {
     let arm = match *surface {
-        Surface::Cylinder { radius, .. } => radius.get(),
-        Surface::EllipticCylinder { section, .. } => section.least(),
+        Surface::Cylinder { .. } | Surface::EllipticCylinder { .. } => surface
+            .section_radii()
+            .map_or_else(|| T::from_f64(f64::NAN), |(least, _)| least),
         // The equator's radius, which is the greatest lever.
         Surface::Sphere { .. } | Surface::Spheroid { .. } => {
             let half_turn = T::pi() * T::from_f64(0.5);
@@ -13115,10 +13116,9 @@ fn farthest_at<T: Real>(
 ) -> (T, T) {
     let (anchor, size) = match *surface {
         Surface::Plane { frame, .. } | Surface::Cone { frame, .. } => (frame.origin(), T::zero()),
-        Surface::Cylinder { frame, radius, .. } | Surface::Sphere { frame, radius, .. } => {
-            (frame.origin(), radius.get())
-        }
-        Surface::EllipticCylinder { frame, section } => (frame.origin(), section.greatest()),
+        Surface::Cylinder { frame, .. }
+        | Surface::EllipticCylinder { frame, .. }
+        | Surface::Sphere { frame, .. } => (frame.origin(), azimuth_lever(surface, T::zero())),
         Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
             let (major_radius, minor_radius) = surface.revolved_radii();
             let center = frame.origin();

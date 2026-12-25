@@ -817,6 +817,27 @@ impl<T: geom_core::Decide> SpineRegular<T> {
 }
 
 impl<T: Real> Surface<T> {
+    /// **The least and the greatest radius of a cylinder's section**, in
+    /// meters: a round one's radius twice, an elliptic one's two semi-axes.
+    /// `None` for every other kind.
+    #[must_use]
+    pub fn section_radii(&self) -> Option<(T, T)> {
+        match self {
+            Surface::Cylinder { radius, .. } => Some((radius.get(), radius.get())),
+            Surface::EllipticCylinder { section, .. } => {
+                Some((section.least(), section.greatest()))
+            }
+            Surface::Plane { .. }
+            | Surface::Cone { .. }
+            | Surface::Sphere { .. }
+            | Surface::Spheroid { .. }
+            | Surface::Torus { .. }
+            | Surface::Spindle { .. }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_) => None,
+        }
+    }
+
     /// **The radii of the circle a torus or a spindle sheet revolves**,
     /// `(R, r)` in meters, the numbers the two kinds' shared formulas
     /// read: a torus's ring's, and a sheet's datums with `R` signed.

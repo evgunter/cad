@@ -2522,13 +2522,11 @@ fn elliptic_touch<T: geom_core::CertifiedBounds>(
     use geom_core::Interval;
     if !operands
         .iter()
-        .any(|(s, _)| matches!(s, Surface::EllipticCylinder { .. }))
+        .any(|(s, _)| crate::elliptic_wall::elliptic_section(s).is_some())
     {
         return None;
     }
-    let Curve3::Line(line) = carrier else {
-        return None;
-    };
+    let line = carrier.as_line()?;
     let cross = Interval::from_certified;
     let vector = |v: Vec3<T>| Vec3::new(cross(v.x), cross(v.y), cross(v.z));
     let point = |p: Point3<T>| Point3::new(cross(p.x), cross(p.y), cross(p.z));
@@ -2536,22 +2534,14 @@ fn elliptic_touch<T: geom_core::CertifiedBounds>(
     let along = (point(line.origin), vector(line.dir.get()));
     let mut sum = Interval::zero();
     for (surface, side) in operands {
-        let (frame, semi_axes) = match surface {
-            Surface::Plane { frame } => {
-                let (o, n) = (point(frame.origin()), vector(frame.axis()));
-                let [a, b] = [span.0, span.1].map(|t| (along.0 + along.1 * t - o).dot(n));
-                let range = a.enclosure_hull(b);
-                sum = if side { sum + range } else { sum - range };
-                continue;
-            }
-            Surface::EllipticCylinder { frame, section } => {
-                (frame, [section.semi_u(), section.semi_v()])
-            }
-            Surface::Cylinder { frame, radius } => (frame, [radius.get(); 2]),
-            _ => return None,
+        let (lo, hi) = if surface.kind() == geom::SurfaceKind::Plane {
+            let frame = surface.frame()?;
+            let (o, n) = (point(frame.origin()), vector(frame.axis()));
+            let [a, b] = [span.0, span.1].map(|t| (along.0 + along.1 * t - o).dot(n));
+            (a, b)
+        } else {
+            crate::elliptic_wall::Wall::of_surface(surface, cross)?.line_range(along, span)
         };
-        let wall = crate::elliptic_wall::Wall::of(frame, semi_axes, cross);
-        let (lo, hi) = wall.line_range(along, span);
         let range = lo.enclosure_hull(hi);
         sum = if side { sum + range } else { sum - range };
     }

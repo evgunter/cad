@@ -18,7 +18,7 @@
 //! choice of form for one wall (`[verdicts.consumers]`), so it never
 //! refuses for being near.
 
-use geom_core::k_stats::decide;
+use geom_core::k_stats::{AttemptEnd, Ended, decide, read_in_turn};
 use geom_core::lift::{Lift, TryLift};
 use geom_core::{Band, Decide, Margin, Real, RigidMotion, Sign, SizeRole, UnitVec3, Vec3};
 
@@ -33,6 +33,8 @@ geom_core::decisions! {
         /// Whether a circular cylinder stands in for the wall: the margin
         /// is twice the difference of the semi-axes, meters.
         Round,
+        /// The form taken: Zero the circular one, Positive the elliptic.
+        Shown,
     }
 }
 
@@ -177,15 +179,39 @@ impl<T: Real> SectionAxes<T> {
 /// **Whether a circular cylinder stands in for a wall** whose semi-axes
 /// differ by `apart`: the one reading of the form
 /// ([`Surface::over_ellipse`]). In band and undecided it does not.
+///
+/// Two readings in turn, since the elliptic form is exact at any semi-axes:
+/// where the margin does not decide, that form is the answer and no
+/// question is left open on the node.
 fn reads_round<T: Decide>(apart: T, band: Band) -> bool {
-    matches!(
-        decide(
-            CylinderForm::Round,
-            Margin::of(apart * T::from_f64(2.0)),
-            band
-        ),
-        Ok(Sign::Zero)
-    )
+    let read = read_in_turn(
+        CylinderForm::Shown,
+        [Form::Round, Form::Elliptic],
+        |form| -> Result<Result<Sign, Ended<()>>, core::convert::Infallible> {
+            Ok(match form {
+                Form::Round => {
+                    let margin = Margin::of(apart * T::from_f64(2.0));
+                    match decide(CylinderForm::Round, margin, band) {
+                        Ok(Sign::Zero) => Ok(Sign::Zero),
+                        Ok(Sign::Positive | Sign::Negative) => Ok(Sign::Positive),
+                        Err(e) => Err(Ended {
+                            ending: AttemptEnd::Undecided(e.erased()),
+                            report: (),
+                        }),
+                    }
+                }
+                Form::Elliptic => Ok(Sign::Positive),
+            })
+        },
+    );
+    matches!(read, Ok(Ok(Sign::Zero)))
+}
+
+/// The two forms, in the order they are asked ([`reads_round`]).
+#[derive(Clone, Copy)]
+enum Form {
+    Round,
+    Elliptic,
 }
 
 impl<T: Decide> Surface<T> {

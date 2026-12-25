@@ -30,7 +30,7 @@
 
 use geom::{Curve3, Frame, SectionAxes, Surface};
 use geom_core::k_stats::decide_reported;
-use geom_core::{Band, Decide, Decided, Margin, MarginDiag, Point3, Real, Sign, Size, Vec3};
+use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, Size, Vec3};
 
 use crate::extent::Reach;
 use crate::intersect::{
@@ -46,7 +46,32 @@ pub(crate) struct Wall<S: Real> {
     semi_axes: [S; 2],
 }
 
+/// An elliptic cylinder's frame and section, `None` off the kind: the one
+/// place this crate's readers of the wall take it apart.
+pub(crate) fn elliptic_section<T: Real>(
+    surface: &Surface<T>,
+) -> Option<(Frame<T>, SectionAxes<T>)> {
+    match *surface {
+        Surface::EllipticCylinder { frame, section } => Some((frame, section)),
+        _ => None,
+    }
+}
+
 impl<S: Real> Wall<S> {
+    /// [`Self::of`] a cylinder of either kind, `None` off one.
+    pub(crate) fn of_surface<T: Real>(
+        surface: &Surface<T>,
+        cross: impl Fn(T) -> S,
+    ) -> Option<Self> {
+        match surface {
+            Surface::Cylinder { frame, radius } => Some(Self::of(frame, [radius.get(); 2], cross)),
+            Surface::EllipticCylinder { frame, section } => {
+                Some(Self::of(frame, [section.semi_u(), section.semi_v()], cross))
+            }
+            _ => None,
+        }
+    }
+
     /// The wall of `frame` and the semi-axes `semi_axes`, every scalar
     /// through `cross`.
     pub(crate) fn of<T: Real>(frame: &Frame<T>, semi_axes: [T; 2], cross: impl Fn(T) -> S) -> Self {
@@ -156,7 +181,7 @@ pub(crate) fn distance_range<T: Real>(
     section: SectionAxes<T>,
 ) -> Option<(T, T)> {
     let wall = Wall::of(frame, [section.semi_u(), section.semi_v()], |x| x);
-    if let Curve3::Line(line) = carrier {
+    if let Some(line) = carrier.as_line() {
         return Some(wall.line_range((line.origin, line.dir.get()), span));
     }
     let position = carrier.conic()?.position();
@@ -249,9 +274,7 @@ pub(crate) fn plane_elliptic_classified<T: Decide>(
         expected: "plane×elliptic cylinder",
     };
     let site = plane.site().ok_or_else(wrong)?;
-    let &Surface::EllipticCylinder { frame, section } = wall else {
-        return Err(wrong());
-    };
+    let (frame, section) = elliptic_section(wall).ok_or_else(wrong)?;
     let (q, n) = (site.origin(), site.normal());
     let (e_u, e_v, axis) = (frame.u_ref(), frame.v_ref(), frame.axis_unit());
     let (a, b) = (section.semi_u(), section.semi_v());
@@ -358,7 +381,9 @@ fn section_frame<T: Real>(centre: Point3<T>, n: Vec3<T>, along: Vec3<T>) -> Fram
 /// **The within-band reader's stages on an elliptic cylinder**
 /// ([`crate::within_band`]): the carrier's whole distance range
 /// ([`distance_range`]) read within the band, and the greatest of
-/// `points`' distance floors read past it. `None` where neither answers.
+/// `points`' distance floors read past it. `None` where neither answers,
+/// and that floor's own reading where it does not decide: a distance
+/// measured in the band's gap.
 pub(crate) enum WallReading {
     /// Every point is within the band, at this margin.
     Within(MarginDiag),
@@ -373,30 +398,24 @@ pub(crate) fn wall_reading<T: Decide>(
     points: impl IntoIterator<Item = Point3<T>>,
     (frame, section): (&Frame<T>, SectionAxes<T>),
     band: Band,
-) -> Option<WallReading> {
+) -> Result<Option<WallReading>, Indeterminate> {
     use crate::within_band::WithinBandRead;
-    if let Some((lo, hi)) = distance_range(carrier, span, frame, section)
-        && let Ok(Decided {
-            sign: Sign::Zero,
-            margin,
-        }) = decide_reported(
-            WithinBandRead::EllipticRange,
-            Margin::of(hi.abs().max(lo.abs())),
-            band,
-        )
-    {
-        return Some(WallReading::Within(margin));
+    let within = distance_range(carrier, span, frame, section).and_then(|(lo, hi)| {
+        let farthest = Margin::of(hi.abs().max(lo.abs()));
+        closed_form_shown(WithinBandRead::EllipticRange, farthest, band)
+            .ok()
+            .flatten()
+    });
+    if let Some(margin) = within {
+        return Ok(Some(WallReading::Within(margin)));
     }
-    points.into_iter().find_map(|p| {
-        let floor = crate::implicit::elliptic_distance_floor(*frame, section, p);
-        match decide_reported(WithinBandRead::Miss, Margin::of(floor), band) {
-            Ok(Decided {
-                sign: Sign::Positive,
-                margin,
-            }) => Some(WallReading::Off(margin)),
-            _ => None,
-        }
-    })
+    let off = points
+        .into_iter()
+        .map(|p| crate::implicit::elliptic_distance_floor(*frame, section, p))
+        .fold(T::zero(), T::max);
+    let read = decide_reported(WithinBandRead::Miss, Margin::of(off), band)
+        .map_err(geom_core::decision::Escalation::erased)?;
+    Ok((read.sign == Sign::Positive).then_some(WallReading::Off(read.margin)))
 }
 
 /// **A cylinder's wall as the circular cylinder it is the stretch of**,

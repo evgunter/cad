@@ -367,6 +367,9 @@ fn closed_form_locus<T: geom::StoresFoot>(
     Option<Pending<T>>,
     Result<TangentLocus<T>, TangentLocusError>,
 ) {
+    if let Some(read) = with_an_elliptic_wall(a, b, reach, band) {
+        return read;
+    }
     match (a, b) {
         (
             &Surface::Plane {
@@ -441,29 +444,6 @@ fn closed_form_locus<T: geom::StoresFoot>(
             };
             (Some(pending), read)
         }
-        (&Surface::Plane { frame: plane }, &Surface::EllipticCylinder { frame, section })
-        | (&Surface::EllipticCylinder { frame, section }, &Surface::Plane { frame: plane }) => {
-            let site = (plane.origin(), plane.axis());
-            let touch = EllipticTouch::of(site, (&frame, section), reach);
-            let read = plane_cylinder_locus(&touch.pc, &touch.frame, band).map(|locus| {
-                let TangentLocus::Line { line, gap } = locus;
-                let line = geom::Line {
-                    origin: touch.on_the_wall(),
-                    ..line
-                };
-                TangentLocus::Line { line, gap }
-            });
-            let pending = Pending::PlaneElliptic {
-                touch,
-                plane_first: matches!(a, Surface::Plane { .. }),
-            };
-            (Some(pending), read)
-        }
-        (Surface::EllipticCylinder { .. }, Surface::Cylinder { .. })
-        | (
-            Surface::Cylinder { .. } | Surface::EllipticCylinder { .. },
-            Surface::EllipticCylinder { .. },
-        ) => (None, elliptic_walls_locus(a, b, reach, band)),
         // Every pair [`tangent_locus_kinds`] places off the lane.
         _ => (
             None,
@@ -473,6 +453,44 @@ fn closed_form_locus<T: geom::StoresFoot>(
             }),
         ),
     }
+}
+
+/// [`closed_form_locus`] where one of the two is an elliptic cylinder;
+/// `None` where neither is, or the other is no plane and no cylinder.
+#[allow(clippy::type_complexity)]
+fn with_an_elliptic_wall<T: geom::StoresFoot>(
+    a: &geom::Surface<T>,
+    b: &geom::Surface<T>,
+    reach: &Reach<T>,
+    band: Band,
+) -> Option<(
+    Option<Pending<T>>,
+    Result<TangentLocus<T>, TangentLocusError>,
+)> {
+    use crate::elliptic_wall::elliptic_section;
+    let plane_first = a.kind() == geom::SurfaceKind::Plane;
+    let (one, wall) = if plane_first || elliptic_section(b).is_some() {
+        (a, b)
+    } else {
+        (b, a)
+    };
+    let (frame, section) = elliptic_section(wall)?;
+    if one.section_radii().is_some() {
+        return Some((None, elliptic_walls_locus(a, b, reach, band)));
+    }
+    let plane = (one.kind() == geom::SurfaceKind::Plane)
+        .then(|| one.frame())
+        .flatten()?;
+    let touch = EllipticTouch::of((plane.origin(), plane.axis()), (&frame, section), reach);
+    let read = plane_cylinder_locus(&touch.pc, &touch.frame, band).map(|locus| {
+        let TangentLocus::Line { line, gap } = locus;
+        let line = geom::Line {
+            origin: touch.on_the_wall(),
+            ..line
+        };
+        TangentLocus::Line { line, gap }
+    });
+    Some((Some(Pending::PlaneElliptic { touch, plane_first }), read))
 }
 
 /// **A plane against an elliptic cylinder, read as against a circular one**:
@@ -590,13 +608,12 @@ fn elliptic_walls_locus<T: geom::StoresFoot>(
     let mut crossed = None;
     for at in &met.points {
         let normal = |s| crate::implicit::implicit_gradient(s, at.point).normalize();
-        let arm = |s| crate::implicit::min_radius_of_curvature(s, at.point);
         let sine = normal(a).cross(normal(b)).norm();
         // question-mark: not-a-search — every meeting of the two sections has to read: one in
         // band may be the touch, whatever the others are.
         let read = decide_reported(
             LocusRead::WallsCross,
-            Margin::levered(sine, geom_core::Lever::curvature_radius(arm(a).min(arm(b)))),
+            Margin::levered(sine, crate::curvature_arm::tighter_bend(a, b, at.point)),
             band,
         )
         .map_err(|e| TangentLocusError::undecided(e.erased()))?;

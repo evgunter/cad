@@ -51,6 +51,21 @@ pub fn curvature_lever_arm<T: Real>(s: &Surface<T>, p: Point3<T>) -> Lever<T> {
     Lever::curvature_radius(principal_radius(s, p))
 }
 
+/// **The tighter bend of two surfaces at `p`**, as an arm: the lesser of
+/// their least radii of curvature ([`crate::min_radius_of_curvature`]).
+#[must_use]
+pub(crate) fn tighter_bend<T: Real>(a: &Surface<T>, b: &Surface<T>, p: Point3<T>) -> Lever<T> {
+    let bend = |s| crate::min_radius_of_curvature(s, p);
+    Lever::curvature_radius(bend(a).min(bend(b)))
+}
+
+/// **An elliptic section's chart arm where no point of it is at hand**: its
+/// lesser semi-axis, which the chart moves no slower than anywhere.
+#[must_use]
+pub(crate) fn section_arm<T: Real>(section: geom::SectionAxes<T>) -> Lever<T> {
+    Lever::curvature_radius(section.least())
+}
+
 /// **A spline chart's curvature arm at a jet of it**, within `extent`:
 /// the radius of its largest principal curvature there
 /// ([`crate::shape_operator::max_principal_curvature`]) folded with the
