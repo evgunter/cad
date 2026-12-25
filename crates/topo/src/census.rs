@@ -15688,7 +15688,16 @@ fn dives_in<T: geom_brep::ScalarLanes>(
 /// strictly in the face or out of it, else the way the edge leaves a boundary
 /// edge crossing it at a cut ([`leaves_inward`]). A shallow edge that leaves a
 /// side at a few degrees has its middle in the band of that side, and is clear
-/// of it farther on. Where the face is so narrow about the edge that all of it
+/// of it farther on.
+///
+/// That point may stand off the plane, and answers for the stretch all the same.
+/// It is no more than some six zeros off, half way from where the zero ends to
+/// where the edge is decided off the plane. A side that the edge crosses short of
+/// it is crossed no farther off, and there [`ef_cuts`] has it as a cut, or has
+/// refused on it in band. It is not the cut itself, short of which a side
+/// crossed nearly at the band's edge may be no cut.
+///
+/// Where the face is so narrow about the edge that all of it
 /// is in the band of a side, only the last can answer.
 ///
 /// # Errors

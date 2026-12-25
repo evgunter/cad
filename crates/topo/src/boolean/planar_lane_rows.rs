@@ -1250,7 +1250,9 @@ fn a_record_of_an_edge_in_band_beneath_its_face_is_refused_in_band() {
 /// A ridge that leaves the top's inside at a sine under `0.1` rests on it for
 /// longer than the band, and its record stands. Where it starts on the side and
 /// turns in or out at a few degrees, the middle of what rests is in band of that
-/// side, and the ridge is placed farther on.
+/// side, and the ridge is placed farther on. Where it goes out over a second
+/// side in band of the plane, nothing farther on speaks for what rests, and its
+/// record is refused in band.
 ///
 /// Red where such a stretch is asked its length or its place by a point of it
 /// that stands off the plane, in band of the side beneath it.
@@ -1258,10 +1260,10 @@ fn a_record_of_an_edge_in_band_beneath_its_face_is_refused_in_band() {
 fn a_record_that_an_edge_touching_a_face_at_a_point_lies_in_it_is_stale() {
     use crate::{EntityId, ValidationError as Finding};
     let zero = band().zero();
-    let said = |sine: f64, (across, on): (f64, f64), (past, over): (f64, f64)| {
+    let from = |y: f64, sine: f64, (across, on): (f64, f64), (past, over): (f64, f64)| {
         let level = (1.0 - sine * sine).sqrt() / f64::hypot(across, on);
         let along = Vec3::new(across * level, on * level, sine);
-        let start = Vec3::new(1.0 + past, 0.3, 1.0 + over * zero);
+        let start = Vec3::new(1.0 + past, y, 1.0 + over * zero);
         let Err(refused) = with_a_record_of_its_ridge((start, along, 0.4)) else {
             return [false; 2];
         };
@@ -1280,6 +1282,7 @@ fn a_record_that_an_edge_touching_a_face_at_a_point_lies_in_it_is_stale() {
             }),
         ]
     };
+    let said = |sine, way, foot| from(0.3, sine, way, foot);
     let inside = (-0.6, 0.0);
     for (sine, way, foot) in [
         (0.11, (1.0, 0.0), inside),
@@ -1308,6 +1311,24 @@ fn a_record_that_an_edge_touching_a_face_at_a_point_lies_in_it_is_stale() {
     let turned_in = said(0.03, (-0.2, 1.0), (0.0, 0.0));
     assert_eq!(turned_in, [false; 2], "it rests, from the side in");
     assert!(!said(0.09, (1.0, 0.0), inside)[0], "it rests for 11 bands");
+    // From the side `x = 1` in, and out over the side `y = 1` where it is `up`
+    // zero bands over the plane.
+    let over_another = |up: f64| {
+        let ahead = f64::hypot(0.2, 1.0) / (1.0 - 0.03_f64.powi(2)).sqrt();
+        from(
+            1.0 - up * zero / (0.03 * ahead),
+            0.03,
+            (-0.2, 1.0),
+            (0.0, 0.0),
+        )
+    };
+    for up in [2.0, 5.0, 9.0] {
+        assert_eq!(
+            over_another(up),
+            [false, true],
+            "over a second side, {up} up"
+        );
+    }
 }
 
 /// **A shallow ridge flush with a box's side is carried through a union that
