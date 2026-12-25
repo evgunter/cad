@@ -21,3 +21,4 @@ that turn on order. The scenes use `lib.py` and `n1.py` of
 - `q5` a ring's cap with a feature on it, cut or united again.
 - `q6` cones with the apex in the wall. `q7` balls, bores, cylinders and cones,
   notched or opened, then cut again.
+- `q8` cones opened by wedges through the axis, then cut again inside the glued face (the cones of `q7` refuse on both builds).
