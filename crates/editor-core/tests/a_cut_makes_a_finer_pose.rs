@@ -1101,9 +1101,10 @@ fn a_cuts_line_is_the_axis_its_planes_meet_in() {
 /// the one the cross of their normals mints, and none of what squaring the
 /// flag's frame against the normal adds. The widths it is held against are
 /// main's at `9d271fca7`, before cuts were one, where the line was a
-/// construction of its own (`PoseDef::Meet`): each copy's widest entry, over
-/// a box of half-width 0.01. The copies still evaluate at 0.2, as they did
-/// there.
+/// construction of its own (`PoseDef::Meet`): the widest entry of a copy's
+/// placement over the box's half-width. Two copies are mated to a line, and
+/// still evaluate at a half-width of 0.2 as they did there. One is mated to
+/// the flag, which main refuses at 0.1.
 #[test]
 fn a_cuts_line_is_enclosed_as_closely_as_its_two_planes_give_it() {
     use crate::flag_and_pivot_mates::named;
@@ -1157,8 +1158,11 @@ fn a_cuts_line_is_enclosed_as_closely_as_its_two_planes_give_it() {
             let placed = editor_core::Placed::of(&doc, vec![mate], Vec::new());
             written(&doc, copy, placed.mates, placed.values).expect("the door admits it")
         });
-    let driven = Driven { doc, copies };
-    let widest = |half: f64| {
+    let widest = |copy, half: f64| {
+        let driven = Driven {
+            doc: doc.clone(),
+            copies: [copy],
+        };
         let varying = editor_core::BoxAxis::Varying {
             lo: -half,
             hi: half,
@@ -1170,15 +1174,67 @@ fn a_cuts_line_is_enclosed_as_closely_as_its_two_planes_give_it() {
             ))),
             ..EvalOptions::default()
         };
-        driven.held(&boxed).map(|at| {
-            let wide = at.iter().map(|b| b.hi() - b.lo());
-            wide.fold(0.0, f64::max) / half
-        })
+        let [at] = driven.held(&boxed);
+        let wide = at.iter().map(|b| b.hi() - b.lo());
+        wide.fold(0.0, f64::max) / half
     };
-    let main = [302.19, 184.2, 432.75];
-    for (now, main) in widest(0.01).into_iter().zip(main) {
-        assert!(now <= main * 1.001, "{now} beside main's {main}");
+    for (copy, half, main) in [
+        (first, 0.01, 302.19),
+        (second, 0.01, 184.2),
+        (third, 0.01, 432.75),
+        (first, 0.2, 260_774.57),
+        (second, 0.2, 165_491_657.71),
+    ] {
+        let now = widest(copy, half);
+        assert!(
+            now <= main * 1.001,
+            "{now} beside main's {main}, at {half} of {copy:?}"
+        );
     }
-    let wide = widest(0.2);
-    assert!(wide.iter().all(|w| w.is_finite()), "{wide:?}");
+}
+
+/// **What the advice of a refused flip keeps**: main at `9d271fca7` took a
+/// mate on the line of the top cut by the front turned over, and stood the
+/// copy where this says at a slide of 0.3 and a spin of 0.5. Read unflipped
+/// in the other sense, as the refusal says, the copy stands there with both
+/// numbers negated, and elsewhere with them kept.
+#[test]
+fn a_line_read_unflipped_keeps_the_copy_with_its_slide_and_spin_negated() {
+    let (doc, base, stood) = stood_base(empty("mv_spin"));
+    let (doc, body, copy) = block(doc);
+    let at = Base::of(&doc, base);
+    let edge = Cells::of(&doc, body).edge([0.0; 3], [1.0, 0.0, 0.0]);
+    let line = |turned| {
+        let front = flipped(plane(stood, &at.front), turned);
+        RoleRead::through(cut(plane(stood, &at.top), front), PoseRole::Line)
+    };
+    let own = || RoleRead::plain(axis(body, &edge));
+    let numbers = |by: f64| vec![(Coord::SLIDE, len(0.3 * by)), (Coord::SPIN, ang(0.5 * by))];
+    let refused = written(
+        &doc,
+        copy,
+        vec![fixture::same(own(), line(true))],
+        numbers(1.0),
+    );
+    let said = refused.expect_err("a flipped cutter").to_string();
+    assert!(
+        said.contains("read it unflipped, and write the sense opposed"),
+        "{said}"
+    );
+    let main = [
+        v([-0.921060994002885, -0.38941834230865047, 0.0]),
+        v([0.34174674649032755, -0.808307066774345, 0.47942553860420306]),
+        v([0.09761580867767422, -1.0012628358990183, 2.080066577841242]),
+    ];
+    for (by, there) in [(-1.0, true), (1.0, false)] {
+        let mate = fixture::opposed(own(), line(false));
+        let doc = written(&doc, copy, vec![mate], numbers(by)).expect("as advised");
+        let at = stands(&doc, copy);
+        let off = [at.linear.c0, at.linear.c1, at.translation]
+            .into_iter()
+            .zip(main)
+            .map(|(now, main)| (now - main).norm())
+            .fold(0.0, f64::max);
+        assert_eq!(off < 1e-12, there, "{off} off at {by}");
+    }
 }
