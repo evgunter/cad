@@ -5,6 +5,7 @@ title: Arm 2's touch sites read no side for a line edge one of whose faces is a 
 status: closed
 opened: 2026-11-03
 closed: 2026-12-25
+pr: 11035
 priority: P1
 cost: M
 ---
@@ -81,6 +82,8 @@ over a narrow post read as a crossing where the two overlap within the band.
 - `crates/sweep/tests/a_ruled_edge_in_another_solids_face.rs`: a cylinder
   and a cone, seam in the top and off it, sunk, barely sunk, at rest, and
   against a narrow post, at `f64` and `Interval`.
+- `editor-core`'s `intent_s5_c_quietable::a_rod_whose_seam_alone_meets_the_top_is_quietable`:
+  a `Gap` quiets that overlap, the seam in the top or off it.
 - `link::chord_rows::a_chord_for_a_crossing_stops_where_the_planes_face_does`
   and `census::edge_in_face_agreement::a_drums_seam_resting_on_a_slab_reads_a_rest`.
 

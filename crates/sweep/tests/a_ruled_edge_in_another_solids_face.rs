@@ -296,7 +296,7 @@ fn a_narrow_post_is_read_over_its_own_top() {
         for (what, wall) in WALLS {
             let post = block(wall, 0.0, PI, half(wall[0], wide), WITHIN_THE_ROD);
             let under = found(&post, &rod::<T>(wall));
-            assert!(seam_crosses(&under), "{what} under a post: {under:?}");
+            assert!(overlap(&under), "{what} under a post: {under:?}");
         }
     }
     at::<f64>();
