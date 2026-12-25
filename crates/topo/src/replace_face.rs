@@ -228,7 +228,7 @@ use geom_core::decision::Escalation;
 use geom_core::k_stats::{decide, decide_reported};
 use geom_core::ladder::{Answering, Climb, Kept, Rung, climb, decided};
 use geom_core::scalar_map::resting_on;
-use geom_core::solved::Reach;
+use geom_core::solved::{BothEnds, Reach, Tells, at_both_ends};
 use geom_core::{
     Affine3, Band, BandError, COINCIDENCE_RECOURSE, Decide, Decided, Indeterminate,
     KERNEL_DEFECT_ENDING, KERNEL_OR_FILE_DEFECT_ENDING, MOVE_RECOURSE, Margin, MarginDiag,
@@ -5088,19 +5088,15 @@ fn within_eps_along<T: Decide>(
                 .map_err(source);
         }
     };
-    let read = |margin| {
-        geom_core::k_stats::decide_reported(ReplaceFaceRead::VertexAgreement, margin, band)
-            .map_err(|cause| source(Kept::of(cause.erased())))
-    };
-    let far = read(margin.less_reach(along))?;
-    if !past_eps(&far) {
-        return Ok(true);
+    // `ε − gap` is negative where the gap is past ε, and the question is only
+    // whether it is.
+    let row = ReplaceFaceRead::VertexAgreement;
+    match at_both_ends(row, (margin, false), along, band, Tells::Negative)
+        .map_err(|cause| source(Kept::of(cause.erased())))?
+    {
+        BothEnds::Agree(read) => Ok(!past_eps(&read)),
+        BothEnds::Part(parted) => Err(parted.straddle(row, band).erased()),
     }
-    let near = read(margin.plus_reach(along))?;
-    if past_eps(&near) {
-        return Ok(false);
-    }
-    Err(geom_core::k_stats::straddle(ReplaceFaceRead::VertexAgreement, near, far, band).erased())
 }
 
 /// **Whether the distance `gap`, in metres, is within ε**
@@ -9545,6 +9541,13 @@ mod corner_rows {
         assert!(
             matches!(pair(20.0 * eps, reach(4.0 * eps)), Ok(Some(_))),
             "past ε at every candidate"
+        );
+        // A reach past the band's escalation: each of the two readings is
+        // decided, and they part.
+        let parted = pair(0.5 * eps, reach(3.0 * band.escalate()));
+        assert!(
+            matches!(&parted, Err(d) if d.predicate == Some(crate::replace_face::ReplaceFaceRead::VertexAgreement.erased())),
+            "decided within ε at the nearest and past it at the farthest: {parted:?}"
         );
     }
 }

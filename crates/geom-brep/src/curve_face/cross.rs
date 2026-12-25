@@ -14,7 +14,7 @@
 //! ([`merged_tracked`]), and no found meeting lies in one.
 
 use geom_core::k_stats::decide;
-use geom_core::solved::Reach;
+use geom_core::solved::{BothEnds, Reach, Tells, at_both_ends};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign};
 
 use super::carrier_distance::{Run, RunReading};
@@ -260,8 +260,7 @@ impl<T: Decide> Along<T> {
 
     /// **A chord read at the proposed root's point, decided for every
     /// candidate** under `row`, at the reach `r` this states (`arc`) and
-    /// no further out, as
-    /// [`geom_core::solved::decide_reaching`] decides a reach in metres. A candidate's
+    /// no further out ([`geom_core::solved::at_both_ends`]). A candidate's
     /// chord is at least `chord − r` and at most `chord + r`: every
     /// candidate is past the band where `chord − r` is decided past it,
     /// and within its zero where `chord + r` is decided so. With no reach
@@ -283,13 +282,15 @@ impl<T: Decide> Along<T> {
                 Sign::Positive | Sign::Negative => EveryCandidate::Apart,
             });
         };
-        if decide(row, chord.less_reach_floored(reach), band)? == Sign::Positive {
-            return Ok(EveryCandidate::Apart);
-        }
-        Ok(match decide(row, chord.plus_reach(reach), band)? {
-            Sign::Zero => EveryCandidate::Within,
-            Sign::Positive | Sign::Negative => EveryCandidate::Neither,
-        })
+        // No straddle of the two ends is recorded: a caller words where they
+        // part itself.
+        Ok(
+            match at_both_ends(row, (chord, true), reach, band, Tells::Sign)? {
+                BothEnds::Agree(read) if read.sign == Sign::Zero => EveryCandidate::Within,
+                BothEnds::Agree(_) => EveryCandidate::Apart,
+                BothEnds::Part(_) => EveryCandidate::Neither,
+            },
+        )
     }
 }
 

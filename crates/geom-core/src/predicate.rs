@@ -1249,6 +1249,15 @@ enum Term {
     /// `max(reading − bound, 0)`: a lower bound on a distance, which a
     /// bound that lowers it past zero leaves saying nothing.
     LessFloored(f64),
+    /// `reading − bound`, one of the two ends of a reading's reach
+    /// ([`crate::solved::at_both_ends`]), floored at zero as
+    /// [`Term::LessFloored`] is where the reading is a distance.
+    AtReach {
+        /// The reach, on the side of this end.
+        bound: f64,
+        /// Whether the reading is a distance.
+        floored: bool,
+    },
     /// `reading · scale`.
     Scale(f64),
     /// A floor by itself, with no `T` operand: the reading is unread. Read
@@ -1292,7 +1301,15 @@ impl Allowance {
             Term::Less(bound) | Term::LessUnsettled(bound) | Term::LessInRoom { bound, .. } => {
                 reading - lift(bound)
             }
-            Term::LessFloored(b) => (reading - lift(b)).max(T::zero()),
+            Term::AtReach {
+                bound,
+                floored: false,
+            } => reading - lift(bound),
+            Term::LessFloored(b)
+            | Term::AtReach {
+                bound: b,
+                floored: true,
+            } => (reading - lift(b)).max(T::zero()),
             Term::Scale(s) => reading * lift(s),
             Term::Floor(b) => lift(b),
         }
@@ -1327,7 +1344,9 @@ impl Allowance {
         // What may go to zero with the box, which a room does not.
         let b = match self.0 {
             Term::Less(b) | Term::LessFloored(b) | Term::LessInRoom { reach: b, .. } => b,
-            Term::LessUnsettled(_) | Term::Scale(_) | Term::Floor(_) => return false,
+            Term::LessUnsettled(_) | Term::AtReach { .. } | Term::Scale(_) | Term::Floor(_) => {
+                return false;
+            }
         };
         let (lo0, hi0) = (lo + b, hi + b);
         if lo > 0.0 {
@@ -1336,6 +1355,33 @@ impl Allowance {
             -band.escalate() < lo0 && hi0 < -band.zero()
         }
     }
+}
+
+/// **Whether a value lies by itself wholly in one sliver of the band**, at
+/// each member of its box, `value` read at the ends `moved` of its reach:
+/// each a margin, the bound that it was moved by, and whether it was floored.
+///
+/// No decision, and off every record: it says how a refusal ends, and no
+/// answer rests on it. The value's enclosure is its own number's, or a moved
+/// margin's with the bound put back, which at `Sym` the read door may have
+/// narrowed. A margin floored to zero has lost the value's lower end. A
+/// poisoned one says nothing, and a point margin nothing of a box.
+pub(crate) fn value_in_band<T: Decide>(
+    value: T,
+    moved: &[(MarginDiag, f64, bool)],
+    band: Band,
+) -> bool {
+    if moved.iter().any(|(at, ..)| at.is_invalid()) {
+        return false;
+    }
+    let own = value.enclosure_probe();
+    let put_back = |&(at, bound, floored): &(MarginDiag, f64, bool)| match at.0 {
+        Reading::Enclosure { lo, hi, .. } if !floored || lo > 0.0 => Some((lo + bound, hi + bound)),
+        _ => None,
+    };
+    own.into_iter()
+        .chain(moved.iter().filter_map(put_back))
+        .any(|(lo, hi)| MarginDiag::enclosure(lo, hi).in_one_sliver(band))
 }
 
 /// **The mark of a margin whose reading is a bound over a stretch**, and
@@ -1564,10 +1610,16 @@ mod sealed {
             against: Against,
         ) -> Result<Decided, Indeterminate> {
             self.apply(reading).sign_within(against).map_err(|e| {
-                if self.no_smaller_bound_decides(e.margin, against.band()) {
-                    e
-                } else {
-                    e.a_split_may_decide()
+                let band = against.band();
+                match self.0 {
+                    super::Term::AtReach { bound, floored } => {
+                        let moved = [(e.margin, bound, floored)];
+                        e.ends_final(super::value_in_band(reading, &moved, band))
+                    }
+                    // One bound alone: final where the classifier says so of
+                    // the margin at it, and at every smaller bound too.
+                    _ if self.no_smaller_bound_decides(e.margin, band) => e,
+                    _ => e.a_split_may_decide(),
                 }
             })
         }
@@ -1888,6 +1940,12 @@ impl<T: crate::real::Real> Margin<T> {
     /// known.
     pub fn less_unsettled(self, less: f64) -> Margin<T, Allowance> {
         Self::with(self.reading, Term::LessUnsettled(less))
+    }
+
+    /// This margin at one end of its reach ([`Term::AtReach`]), `bound` the
+    /// reach on that side.
+    pub(crate) fn at_reach(self, bound: f64, floored: bool) -> Margin<T, Allowance> {
+        Self::with(self.reading, Term::AtReach { bound, floored })
     }
 
     /// **This margin at the nearest candidate**: `self − reach`
@@ -3807,7 +3865,10 @@ pub struct Indeterminate {
     /// was inside. A margin carrying a bound ([`Margin::less`]) can leave
     /// it, since a bound read off an enclosure shrinks with the box; that
     /// it is in band at every smaller bound too is how a final one is told
-    /// today. `false` for every other escalation: a straddling enclosure,
+    /// today. A reading at both ends of a reach is final where its value
+    /// lies in the band by itself, wherever the ends do
+    /// ([`crate::solved::at_both_ends`]). `false` for every other
+    /// escalation: a straddling enclosure,
     /// a point margin, a poisoned one, and every escalation minted outside
     /// the classifier. The driver reads this, never the margin.
     ///
@@ -4380,7 +4441,10 @@ impl Indeterminate {
     ///
     /// It is not whether a split helps, which is
     /// [`Indeterminate::terminal_sliver`]: a margin under a bound may lie in
-    /// the band here and past it on a smaller box, whose bound is smaller.
+    /// the band here and past it on a smaller box, whose bound is smaller;
+    /// and a value that lies in the band may be moved out of it by a reach,
+    /// and be undecided on every smaller box
+    /// ([`crate::solved::at_both_ends`]).
     #[must_use]
     pub fn in_band(&self) -> bool {
         self.margin.kind() == MarginKind::Value || self.encloses_in_band()
@@ -4390,7 +4454,21 @@ impl Indeterminate {
     /// [`Self::in_band`] of an enclosure, and never of a point margin.
     #[must_use]
     pub fn encloses_in_band(&self) -> bool {
-        self.terminal_sliver || self.margin.open()
+        self.margin.open() || (self.terminal_sliver && self.margin.in_one_sliver(self.band))
+    }
+
+    /// This escalation where no smaller box could decide it, whether or not
+    /// its margin lies in the band ([`crate::solved::at_both_ends`]).
+    pub(crate) fn ends_final(self, ends: bool) -> Self {
+        if ends {
+            Self {
+                margin: self.margin.with_open(false),
+                terminal_sliver: ends,
+                ..self
+            }
+        } else {
+            self.a_split_may_decide()
+        }
     }
 
     /// **An escalation over the two `ends` of one bounded quantity**. A

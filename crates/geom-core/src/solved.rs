@@ -224,13 +224,148 @@ impl Reach {
     }
 }
 
+/// **What a question tells apart**, of the signs a value may have
+/// ([`at_both_ends`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tells {
+    /// Each sign from the others.
+    Sign,
+    /// A negative value from the rest.
+    Negative,
+}
+
+impl Tells {
+    /// The class of `sign`, in the order of the signs.
+    const fn class(self, sign: Sign) -> u8 {
+        match (self, sign) {
+            (_, Sign::Negative) => 0,
+            (Self::Sign, Sign::Zero) | (Self::Negative, Sign::Zero | Sign::Positive) => 1,
+            (Self::Sign, Sign::Positive) => 2,
+        }
+    }
+
+    /// The highest class: a value whose least is in it is in it whole.
+    const fn top(self) -> u8 {
+        self.class(Sign::Positive)
+    }
+}
+
+/// **What a value reads at both ends of its reach** ([`at_both_ends`]).
+#[derive(Debug, Clone, Copy)]
+pub enum BothEnds {
+    /// Every candidate answers alike: the last end read, whose sign is of
+    /// the class that they share.
+    Agree(Decided),
+    /// The two ends are each decided, and answer apart. Nothing of that is
+    /// on the record.
+    Part(Parted),
+}
+
+/// Two decided ends of one reading that answer apart ([`BothEnds::Part`]).
+#[derive(Debug, Clone, Copy)]
+pub struct Parted {
+    nearest: Decided,
+    farthest: Decided,
+    ends: bool,
+}
+
+impl Parted {
+    /// **The refusal of a caller that needed one answer**: the straddle of
+    /// the two under `row` ([`crate::k_stats::straddle`]), recorded, and
+    /// final by [`at_both_ends`]'s rule.
+    pub fn straddle<N: Names>(self, row: N, band: Band) -> N::Escalation {
+        crate::k_stats::straddle_ending(row, self.nearest, self.farthest, band, self.ends)
+    }
+}
+
+/// A value with its reach, to be read at either end.
+#[derive(Clone, Copy)]
+struct Ends<T, N> {
+    row: N,
+    value: Margin<T>,
+    distance: bool,
+    reach: f64,
+    band: Band,
+}
+
+impl<T: Decide, N: Names> Ends<T, N> {
+    fn nearest(self) -> Result<Decided, N::Escalation> {
+        let margin = self.value.at_reach(self.reach, self.distance);
+        crate::k_stats::decide_reported(self.row, margin, self.band)
+    }
+
+    fn farthest(self) -> Result<Decided, N::Escalation> {
+        let margin = self.value.at_reach(-self.reach, false);
+        crate::k_stats::decide_reported(self.row, margin, self.band)
+    }
+
+    /// The two decided ends, apart.
+    fn parted(self, nearest: Decided, farthest: Decided) -> Parted {
+        let moved = [
+            (nearest.margin, self.reach, self.distance),
+            (farthest.margin, -self.reach, false),
+        ];
+        Parted {
+            nearest,
+            farthest,
+            ends: crate::predicate::value_in_band(self.value.value(), &moved, self.band),
+        }
+    }
+}
+
+/// **A value read for every candidate within `reach` of it**: decided at
+/// the nearest, `value − reach`, and at the farthest, `value + reach`, and
+/// answered where both are of one class of what the question tells apart.
+/// The one spelling of it. `distance` floors the nearest at zero, for a value
+/// that is never negative.
+///
+/// The farthest is no lower than the nearest, so it is read only where the
+/// nearest is below the highest class.
+///
+/// **A refusal is final exactly where the value lies by itself wholly in one
+/// sliver of the band** (ERROR-DESIGN E6): there the value of every smaller
+/// leaf lies in the band too, whatever its reach is, and the two ends of
+/// that hold it between them, so they agree on no answer. Anywhere else a
+/// smaller leaf may decide. The rule is the same for an end that is refused
+/// and for two that are decided apart ([`Parted::straddle`]). The value's
+/// own place is no decision, and is on no record. A poisoned end is never
+/// final.
+///
+/// # Errors
+///
+/// The escalation of the first end that is refused.
+pub fn at_both_ends<T: Decide, N: Names>(
+    row: N,
+    (value, distance): (Margin<T>, bool),
+    reach: Reach,
+    band: Band,
+    tells: Tells,
+) -> Result<BothEnds, N::Escalation> {
+    let ends = Ends {
+        row,
+        value,
+        distance,
+        reach: reach.get(),
+        band,
+    };
+    let nearest = ends.nearest()?;
+    if tells.class(nearest.sign) == tells.top() {
+        return Ok(BothEnds::Agree(nearest));
+    }
+    let farthest = ends.farthest()?;
+    Ok(if tells.class(nearest.sign) == tells.class(farthest.sign) {
+        BothEnds::Agree(farthest)
+    } else {
+        BothEnds::Part(ends.parted(nearest, farthest))
+    })
+}
+
 /// **A distance read at an admitted value's point, decided for every
-/// candidate within `reach` of it**: past the band where `length` less
-/// the reach is, zero where `length` and the reach together are, and
-/// otherwise the band's escalation, a straddle of the two under the
-/// same `row` where each decided ([`crate::k_stats::straddle`]: the two
-/// bounds are one reading's, so the straddle is that reading's).
-/// `length` is a distance, never negative. With no reach it is read once.
+/// candidate within `reach` of it** ([`at_both_ends`]): past the band where
+/// `length` less the reach is, zero where `length` and the reach together
+/// are, and otherwise the band's escalation, a straddle of the two under the
+/// same `row` where each decided. `length` is a distance, never negative.
+/// With no reach it is read once.
 ///
 /// # Errors
 ///
@@ -244,19 +379,10 @@ pub fn decide_reaching<T: Decide, N: Names>(
     let Some(reach) = reach else {
         return crate::k_stats::decide(row, length, band).map_err(N::erase);
     };
-    let nearest = crate::k_stats::decide_reported(row, length.less_reach_floored(reach), band)
-        .map_err(N::erase)?;
-    if nearest.sign == Sign::Positive {
-        return Ok(Sign::Positive);
+    match at_both_ends(row, (length, true), reach, band, Tells::Sign).map_err(N::erase)? {
+        BothEnds::Agree(read) => Ok(read.sign),
+        BothEnds::Part(parted) => Err(N::erase(parted.straddle(row, band))),
     }
-    let farthest =
-        crate::k_stats::decide_reported(row, length.plus_reach(reach), band).map_err(N::erase)?;
-    if farthest.sign == nearest.sign {
-        return Ok(nearest.sign);
-    }
-    Err(N::erase(crate::k_stats::straddle(
-        row, nearest, farthest, band,
-    )))
 }
 
 /// **A distance decided out to every candidate**: lengthened by `reach`,
@@ -317,8 +443,9 @@ impl Unreached {
 /// `None` is a value with no other candidate (a closed-form root, an
 /// edge's own end), read once.
 ///
-/// A refusal is final only where `value` alone lies wholly in one side of
-/// the band: the reach may shrink with the box, down to none.
+/// A refusal is final by [`at_both_ends`]'s rule. This reads both ends as it
+/// does, and the farthest also where the nearest is refused, which is what
+/// tells the two kinds of refusal apart.
 ///
 /// # Errors
 ///
@@ -333,50 +460,34 @@ pub fn decide_reaching_signed<T: Decide, N: Names>(
         return crate::k_stats::decide(row, Margin::of(value), band)
             .map_err(|e| Unreached::InBand(N::erase(e)));
     };
-    let value = Margin::of(value);
-    let lower =
-        crate::k_stats::decide_reported(row, value.less_reach(reach), band).map_err(N::erase);
-    if matches!(
-        lower,
-        Ok(Decided {
-            sign: Sign::Positive,
-            ..
-        })
-    ) {
+    let ends = Ends {
+        row,
+        value: Margin::of(value),
+        distance: false,
+        reach: reach.get(),
+        band,
+    };
+    let lower = ends.nearest().map_err(N::erase);
+    if matches!(lower, Ok(read) if read.sign == Sign::Positive) {
         return Ok(Sign::Positive);
     }
-    let upper =
-        crate::k_stats::decide_reported(row, value.plus_reach(reach), band).map_err(N::erase);
-    match (lower, upper) {
-        (Ok(lower), Ok(upper)) if lower.sign == upper.sign => Ok(lower.sign),
-        (Ok(lower), Ok(upper)) => Err(Unreached::Straddle(N::erase(crate::k_stats::straddle(
-            row, lower, upper, band,
-        )))),
-        // A bound in band: a tighter tolerance decides the two alike only
-        // where their hull keeps to one side of zero. One that holds zero
-        // is the straddle, whichever bound is in band, its margin the hull.
-        (lower, upper) => {
-            let margin = |read: &Result<Decided, Indeterminate>| match read {
-                Ok(decided) => decided.margin,
-                Err(diag) => diag.margin,
-            };
-            let hull = margin(&lower).hull(margin(&upper));
-            // Either bound's refusal is final only where `value` is in the
-            // band on its side, which is final for the reading, so that
-            // one speaks where the other is not.
-            let diag =
-                match (lower.err(), upper.err()) {
-                    (Some(lower), Some(upper)) if upper.terminal_sliver => {
-                        if lower.terminal_sliver { lower } else { upper }
-                    }
-                    (Some(one), _) | (None, Some(one)) => one,
-                    (None, None) => unreachable!("two decided bounds are read above"),
-                };
-            match hull {
-                Some(hull) if hull.holds_zero() => Err(Unreached::Straddle(diag.on(hull))),
-                _ => Err(Unreached::InBand(diag)),
-            }
+    let upper = ends.farthest().map_err(N::erase);
+    let (diag, hull) = match (lower, upper) {
+        (Ok(lower), Ok(upper)) if lower.sign == upper.sign => return Ok(lower.sign),
+        (Ok(lower), Ok(upper)) => {
+            let straddle = ends.parted(lower, upper).straddle(row, band);
+            return Err(Unreached::Straddle(N::erase(straddle)));
         }
+        (Err(diag), Ok(upper)) => (diag, diag.margin.hull(upper.margin)),
+        (Ok(lower), Err(diag)) => (diag, lower.margin.hull(diag.margin)),
+        (Err(diag), Err(upper)) => (diag, diag.margin.hull(upper.margin)),
+    };
+    // A bound in band: a tighter tolerance decides the two alike only where
+    // their hull keeps to one side of zero. One that holds zero is the
+    // straddle, whichever bound is in band, its margin the hull.
+    match hull {
+        Some(hull) if hull.holds_zero() => Err(Unreached::Straddle(diag.on(hull))),
+        _ => Err(Unreached::InBand(diag)),
     }
 }
 

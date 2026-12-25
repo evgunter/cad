@@ -1082,6 +1082,19 @@ fn mint_rejection(
 /// upper's: two bounds that agree leave the quantity decided, and a lower
 /// bound decided above its upper one is no bound.
 pub fn straddle<N: Names>(name: N, lower: Decided, upper: Decided, band: Band) -> N::Escalation {
+    straddle_ending(name, lower, upper, band, false)
+}
+
+/// [`straddle`], `ends` where no smaller box could decide it: a reading at
+/// both ends of its reach whose value lies in the band by itself
+/// ([`crate::solved::at_both_ends`]).
+pub(crate) fn straddle_ending<N: Names>(
+    name: N,
+    lower: Decided,
+    upper: Decided,
+    band: Band,
+    ends: bool,
+) -> N::Escalation {
     let key = name.predicate();
     let margin = lower
         .margin
@@ -1108,7 +1121,7 @@ pub fn straddle<N: Names>(name: N, lower: Decided, upper: Decided, band: Band) -
         margin,
         band,
         predicate: Some(key),
-        terminal_sliver: false,
+        terminal_sliver: ends,
     });
     name.escalation(source, Mint(()))
 }

@@ -4,8 +4,8 @@
 #![allow(clippy::expect_used)]
 
 use super::{
-    Checked, Reach, Unadmitted, Unreached, decide_admit, decide_lengthened, decide_reaching,
-    decide_reaching_signed,
+    BothEnds, Checked, Reach, Tells, Unadmitted, Unreached, at_both_ends, decide_admit,
+    decide_lengthened, decide_reaching, decide_reaching_signed,
 };
 use crate::test_support::RawEnds as _;
 use crate::test_support::{Stated, enclosure};
@@ -546,4 +546,127 @@ fn a_final_refusal_is_never_decided_by_a_smaller_box() {
         }
     }
     assert!(finals > 1000, "{finals}");
+}
+
+/// **Whether a refusal at both ends of a reach is final is whether the value
+/// alone lies in the band** ([`at_both_ends`]), over a grid of value boxes and
+/// reaches, for an end that is refused and for two that part. Red where a
+/// straddle is never final, and where it always is; where a refused end is
+/// final for the band that the end lies in; and where a distance's floor is
+/// put back as the value's lower end.
+#[test]
+fn a_refusal_at_both_ends_is_final_exactly_where_the_value_alone_is_in_the_band() {
+    const Z: f64 = 1e-9;
+    let band = Band::new(Z, 10.0 * Z).expect("a band");
+    let at = |k: i32| f64::from(k) * 0.5 * Z;
+    let (mut finals, mut opens, mut straddles) = (0, 0, 0);
+    for lo in -30..=30 {
+        for width in [0, 1, 7, 30] {
+            let (lo, hi) = (at(lo), at(lo + width));
+            let alone = (Z < lo && hi < 10.0 * Z) || (-10.0 * Z < lo && hi < -Z);
+            for reach in 0..=60 {
+                let reach = Some(Reach::metres(at(reach)));
+                let value = Interval::from_bounds(lo, hi);
+                let row = SolvedAsked::SolvedRow;
+                let signed = decide_reaching_signed(row, value, reach, band);
+                let distance = (lo >= 0.0)
+                    .then(|| decide_reaching(row, Margin::of(value), reach, band).err())
+                    .flatten();
+                if let Err(Unreached::Straddle(_)) = signed {
+                    straddles += usize::from(alone);
+                }
+                for diag in [signed.err().map(Unreached::diag), distance] {
+                    let Some(diag) = diag else { continue };
+                    assert_eq!(
+                        diag.terminal_sliver, alone,
+                        "[{lo:e}, {hi:e}] under {reach:?}: {diag:?}"
+                    );
+                    finals += usize::from(alone);
+                    opens += usize::from(!alone);
+                }
+            }
+        }
+    }
+    assert!(
+        finals > 1000 && opens > 1000 && straddles > 500,
+        "{finals} {opens} {straddles}"
+    );
+}
+
+/// **A value past the band that its reach brings back is decided by half the
+/// leaf; one in the band is decided by none.** Over `y ∈ [0, 1]`, 25 nm with a
+/// reach of `40·y·(1 − y)` nm, read box by box: its ends part over the whole,
+/// which is not final, and over `[0, 1/16]` it is past the band. 5 nm with the
+/// same reach is final over the whole, and no sixteenth decides it.
+#[test]
+fn a_leaf_is_split_where_its_value_is_past_the_band_and_not_where_it_is_in_it() {
+    let band = Band::new(1e-9, 1e-8).expect("a band");
+    let read = |value: f64, lo: f64, hi: f64| {
+        let y = Interval::from_bounds(lo, hi);
+        let reach = Interval::from_f64(4e-8) * y * (Interval::from_f64(1.0) - y);
+        decide_reaching_signed(
+            SolvedAsked::SolvedRow,
+            Interval::from_f64(value),
+            Some(Reach::of(reach)),
+            band,
+        )
+        .map_err(|why| {
+            (
+                matches!(why, Unreached::Straddle(_)),
+                why.diag().terminal_sliver,
+            )
+        })
+    };
+    assert_eq!(read(2.5e-8, 0.0, 1.0), Err((true, false)));
+    assert_eq!(read(2.5e-8, 0.0, 0.0625), Ok(Sign::Positive));
+    assert_eq!(read(5e-9, 0.0, 1.0), Err((true, true)));
+    for k in 0..16 {
+        let lo = f64::from(k) / 16.0;
+        let part = read(5e-9, lo, lo + 0.0625);
+        assert!(matches!(part, Err((_, true))), "from {lo}: {part:?}");
+    }
+}
+
+/// **A final straddle does not lie in the band**: its value does, and its
+/// margin holds what the two ends read. Red where every final refusal is
+/// taken for one in the band.
+#[test]
+fn a_final_straddle_is_not_in_the_band() {
+    let band = Band::new(1e-9, 1e-8).expect("a band");
+    let read = |reach: f64| {
+        let value = Interval::from_f64(5e-9);
+        let reach = Some(Reach::metres(reach));
+        decide_reaching_signed(SolvedAsked::SolvedRow, value, reach, band)
+            .map_err(Unreached::diag)
+            .expect_err("a value in the band is refused under any reach")
+    };
+    let (straddle, own) = (read(3e-8), read(1e-9));
+    assert!(
+        straddle.terminal_sliver && !straddle.in_band(),
+        "{straddle:?}"
+    );
+    assert!(own.terminal_sliver && own.in_band(), "{own:?}");
+}
+
+/// **What the reader leaves on the record**: each end that it reads, the
+/// farthest only where the nearest is below the question's highest class,
+/// and no straddle until its caller asks for one.
+#[test]
+fn the_reader_records_the_ends_it_reads_and_no_straddle() {
+    let band = Band::new(1e-9, 1e-8).expect("a band");
+    let read = |value: f64, reach: f64, tells| {
+        let value = (Margin::of(Interval::from_f64(value)), false);
+        let reach = Reach::metres(reach);
+        let (got, log) = crate::k_stats::detached(|| {
+            at_both_ends(SolvedAsked::SolvedRow, value, reach, band, tells)
+        });
+        let left = log.recorded();
+        let left = (left.verdicts.len(), left.escalations.len());
+        (left, matches!(got, Ok(BothEnds::Agree(_))))
+    };
+    assert_eq!(read(5e-8, 1e-8, Tells::Sign), ((1, 0), true));
+    assert_eq!(read(0.0, 5e-10, Tells::Sign), ((2, 0), true));
+    assert_eq!(read(0.0, 5e-10, Tells::Negative), ((1, 0), true));
+    assert_eq!(read(0.0, 5e-8, Tells::Negative), ((2, 0), false));
+    assert_eq!(read(-5e-8, 1e-8, Tells::Negative), ((2, 0), true));
 }

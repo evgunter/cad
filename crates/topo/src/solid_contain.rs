@@ -3973,7 +3973,7 @@ impl RayFault<PointInSolidError> {
                     diag: diag.beside_unsettled(),
                 })
             }
-            Self::InBand(e) if matches!(e.ending(), AttemptEnd::Undecided(diag) if diag.encloses_in_band()) => {
+            Self::InBand(e) if matches!(e.ending(), AttemptEnd::Undecided(diag) if diag.terminal_sliver || diag.encloses_in_band()) => {
                 Self::Unsettled
             }
             Self::Graze | Self::Unread => Self::Unsettled,
