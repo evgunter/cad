@@ -38,6 +38,10 @@
 #                                 its apex and its axis alone (limb 2's twin
 #                                 re-derives the reference): no output
 #                                 keeps it, and no verdict reads it;
+#   geom-brep/src/conic_bend.rs  the side a straight edge's reaches are
+#                                 read along, which has none of its own: a
+#                                 scratch direction whose bounds hold
+#                                 whichever is taken, and no output keeps;
 #   topo/src/boolean/section_cert.rs  calls it no longer: a section's
 #                                 witness comes from its operands' own
 #                                 references, so this skip can go.
@@ -66,6 +70,7 @@ BASIS_HOMES=(
   crates/topo/src/side_reader.rs
   crates/geom-brep/src/curve_face/line_quadric.rs
   crates/topo/src/boolean/section_cert.rs
+  crates/geom-brep/src/conic_bend.rs
 )
 
 gate() {
