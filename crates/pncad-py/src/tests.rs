@@ -240,6 +240,8 @@ fn pose_admits_tags_are_stable() {
         (A::Sensed, "sensed"),
         (A::Slid, "slid"),
         (A::Heading, "heading"),
+        (A::Cut, "cut"),
+        (A::Cutter, "cutter"),
         (A::Any, "any"),
     ] {
         assert_eq!(crate::errors::pose_admits_tag(admits), word);
@@ -342,6 +344,7 @@ fn error_classes_name_the_python_hierarchy() {
             ErrorClass::Identity => "IdentityError",
             ErrorClass::Workspace => "WorkspaceError",
             ErrorClass::Mate => "MateError",
+            ErrorClass::FinerMate => "NoFinerMate",
             ErrorClass::Product => "ProductError",
             ErrorClass::Split => "SplitError",
             ErrorClass::Inline => "InlineError",
@@ -383,6 +386,7 @@ fn error_classes_name_the_python_hierarchy() {
         ErrorClass::Identity,
         ErrorClass::Workspace,
         ErrorClass::Mate,
+        ErrorClass::FinerMate,
         ErrorClass::Product,
         ErrorClass::Split,
         ErrorClass::Inline,
@@ -888,6 +892,7 @@ fn every_mate_fault_arm_projects_the_payload_it_carries() {
         &F::Overconstrained {
             placement: id(1),
             constraints: vec![ConstraintId(MintId::new(2, 2))],
+            finer: None,
             free: 1,
         },
         &["placement", "constraints", "free"],
@@ -904,10 +909,17 @@ fn every_mate_fault_arm_projects_the_payload_it_carries() {
     carries(
         &F::Reversed {
             mate: m(1),
-            side: MateSide::To,
             var: pncad::document::VarId::new(0, 6),
-            both: false,
-            write: pncad::document::MateSense::Opposed,
+            how: pncad::document::Reversal {
+                side: MateSide::To,
+                flips: pncad::document::RefusedFlips {
+                    outside: true,
+                    beside: false,
+                },
+                other: None,
+                write: pncad::document::MateSense::Opposed,
+                negate: false,
+            },
         },
         &["mate", "side", "sense", "var"],
     );
@@ -952,9 +964,21 @@ fn every_mate_fault_arm_projects_the_payload_it_carries() {
             ConstraintId(MintId::new(9, 9)),
             ConstraintId(MintId::new(16, 16)),
         ],
+        finer: Some(pncad::document::FinerOrder {
+            kind: VarKind::Flag,
+            order: vec![
+                (ConstraintId(MintId::new(16, 16)), VarKind::Plane),
+                (ConstraintId(MintId::new(9, 9)), VarKind::Plane),
+            ],
+        }),
         free: 0,
     };
     let payload = mate_payload(&over);
+    assert_eq!(
+        payload.present(),
+        ["placement", "constraints", "free", "finer"]
+    );
+    assert_eq!(payload.finer.map(|one| one.kind), Some(VarKind::Flag));
     assert_eq!(payload.placement, Some(id(4)));
     assert_eq!(
         payload.constraints,
@@ -5854,10 +5878,10 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
     },
     MintingItem {
         owner: "ErrorClass::class_name",
-        literals: 35,
+        literals: 36,
         held_by: &[Holder::Test {
             name: "error_classes_name_the_python_hierarchy",
-            holds: "the 36 class names, against a SECOND exhaustive match, so a new \
+            holds: "the 37 class names, against a SECOND exhaustive match, so a new \
                     class stops the build",
         }],
     },
@@ -5979,10 +6003,10 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
     },
     MintingItem {
         owner: "pose_admits_tag",
-        literals: 6,
+        literals: 8,
         held_by: &[Holder::Test {
             name: "pose_admits_tags_are_stable",
-            holds: "the six words",
+            holds: "the eight words",
         }],
     },
     MintingItem {
