@@ -51,5 +51,5 @@ builds from about 10ε.
 at ε 1e-9 up to 1e-7 clear and in band at 1e-5, at 1e-6 up to 1e-4. A
 sketch step there says that the frame's plane misses the face, because it
 asks the plane before it gives the graze
-(`docs/predicate-dimension-audit.md`, F80), so what is left is the lines
+(`docs/predicate-dimension-audit.md`, F90), so what is left is the lines
 in a plane that cuts the torus.

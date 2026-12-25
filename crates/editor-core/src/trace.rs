@@ -203,12 +203,13 @@ impl core::fmt::Display for TraceStepFault {
             }
             TraceStepFault::NoHeading => {
                 f.write_str("the piece has no heading to run along")?;
-                "bind a heading before `line_to`, or `.tangent()` to run on off a piece's end"
+                "give a direction before the \"line to\" (`line_to`), or continue smoothly (`tangent`) to run \
+                 on off a piece's end"
             }
             TraceStepFault::NotARun => {
                 f.write_str("this verb does not run along a heading to a point it finds")?;
-                "run to it with `line_to` along a heading, as after `.tangent()`, or an arc about a \
-                 centre"
+                "run to it with \"line to\" (`line_to`) along a heading, as after \"continue smoothly\" \
+                 (`tangent`), or an arc about a centre"
             }
             TraceStepFault::OffTrace => {
                 f.write_str("heads along a trace the previous piece did not run onto")?;

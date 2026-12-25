@@ -205,7 +205,7 @@ off, is met 40·r along, and was shown to be missed.
   are gone.
 - **When it is asked**: for the reason of a refusal, once a piece is read
   to take no crossing of the carrier, for every carrier it reads
-  (`docs/predicate-dimension-audit.md`, F80). A crossing that exists is
+  (`docs/predicate-dimension-audit.md`, F90). A crossing that exists is
   taken, so neither a tilt in the band nor a trace past the box refuses.
 - **The count.** `Unsourced lever` markers under `crates` go from 22 to
   21, by `grep -rn 'Unsourced lever' crates`. The title no longer holds a

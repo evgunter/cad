@@ -53,6 +53,64 @@ pub fn every_state() -> Vec<TipState> {
     states
 }
 
+/// **Where `text` names a step as one door's code spells it**, one line
+/// each: a call, an `_` name outside backticks, and a name in backticks
+/// whose phrase does not stand before it (`path::words`, "A step in a
+/// sentence"). It cannot see a step that the text names by neither.
+#[must_use]
+pub fn step_misspellings(text: &str) -> Vec<String> {
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    // Each name, with the words that say it.
+    let mut names: Vec<(String, Vec<&str>)> = vec![
+        ("arrives_tangent".to_owned(), vec!["arriving tangent"]),
+        ("End".to_owned(), vec!["by its end"]),
+    ];
+    for &verb in Verb::ALL {
+        let spelled = verb.to_string();
+        let name = spelled.split('(').next().unwrap_or(&spelled).to_owned();
+        let mut phrases = vec![verb.phrase()];
+        phrases.extend(verb.states().iter().map(|&at| verb.phrase_at(Some(at))));
+        if verb == Verb::Cusp {
+            phrases.push("cusp");
+        }
+        match names.iter_mut().find(|(known, _)| *known == name) {
+            Some((_, known)) => known.extend(phrases),
+            None => names.push((name, phrases)),
+        }
+    }
+    let mut out = Vec::new();
+    for (name, phrases) in &names {
+        for (at, _) in text.match_indices(name.as_str()) {
+            let (before, after) = (&text[..at], &text[at + name.len()..]);
+            if before.ends_with(word) || after.starts_with(word) {
+                continue;
+            }
+            let wrong = if after.starts_with('(') {
+                "spelled as a call"
+            } else if !(before.ends_with('`') && after.starts_with('`')) {
+                if !name.contains('_') {
+                    continue;
+                }
+                "outside backticks"
+            } else {
+                let lead = &before[..before.len() - 1];
+                let said = lead.strip_suffix(" (").unwrap_or_default();
+                let said = said.trim_end_matches('"');
+                // One act by a choice of steps, the names listed.
+                let listed = (lead.rfind('(')).is_some_and(|open| {
+                    lead[..open].ends_with("give a direction ") && !lead[open..].contains(')')
+                });
+                if listed || phrases.iter().any(|phrase| said.ends_with(phrase)) {
+                    continue;
+                }
+                "without its phrase"
+            };
+            out.push(format!("`{name}` {wrong}: {text}"));
+        }
+    }
+    out
+}
+
 /// **The steps that take a leg end into `state`** — exhaustive, so a
 /// state the lattice gains has to be given a way in before this
 /// compiles. `None` for the entry, which no step reaches.

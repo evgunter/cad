@@ -2749,7 +2749,7 @@ pub fn steer<T: Decide, A: MarginTerms>(
 ///   [`Band::enclosure_sign`]);
 /// - which of two true wordings an answer already settled is given in,
 ///   where one of them claims more, and claims it only past the caller's
-///   band (`topo`'s `plane_misses`, F80: a step that takes no crossing is
+///   band (`topo`'s `plane_misses`, F90: a step that takes no crossing is
 ///   refused either way, and says that there is no trace only where a miss
 ///   is shown).
 pub fn steer_at<T: Decide, A: MarginTerms>(
@@ -3693,6 +3693,74 @@ pub fn detached<R>(work: impl FnOnce() -> R) -> (R, Detached) {
     )
 }
 
+/// **A run's answer, sealed with its recording** ([`sealed`]): the answer
+/// comes out by the way the recording goes, so no caller takes the one and
+/// forgets the other. A caller that has to see the answer before it chooses
+/// looks at it ([`Self::look`]).
+///
+/// It does not hold a caller that looks, copies what it saw, and lets the
+/// rest go.
+#[must_use = "a sealed run's recording reaches no channel, and its answer no caller, until it is spliced or dropped"]
+#[derive(Debug)]
+pub struct Sealed<R> {
+    out: R,
+    recording: Detached,
+}
+
+/// [`detached`], its answer and its recording sealed together ([`Sealed`]).
+/// Where the answer goes on before its recording is settled, [`detached`]
+/// hands the two apart.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: the run is sealed with its answer, and leaves by a way that says where its recording goes"
+)]
+pub fn sealed<R>(work: impl FnOnce() -> R) -> Sealed<R> {
+    let (out, recording) = detached(work);
+    Sealed { out, recording }
+}
+
+impl<R> Sealed<R> {
+    /// The answer, before the choice of where its recording goes.
+    pub fn look(&self) -> &R {
+        &self.out
+    }
+
+    /// What the run recorded, before that choice.
+    pub fn recorded(&self) -> &Recorded {
+        self.recording.recorded()
+    }
+
+    /// The answer, its recording [spliced](splice) whole.
+    pub fn splice(self) -> R {
+        splice(self.recording);
+        self.out
+    }
+
+    /// The answer, its recording [spliced superseded](splice_superseded):
+    /// the caller owes that door's argument.
+    pub fn superseded(self) -> R {
+        splice_superseded(self.recording);
+        self.out
+    }
+
+    /// [`Self::splice`] where the answer `rests` on what the run recorded,
+    /// and [`Self::superseded`] where it does not.
+    pub fn splice_where(self, rests: impl FnOnce(&R) -> bool) -> R {
+        if rests(&self.out) {
+            self.splice()
+        } else {
+            self.superseded()
+        }
+    }
+
+    /// The answer, its recording dropped, samples and all: the ledger row
+    /// argues why nobody has to see it.
+    pub fn dropped_under(self, ledger_row: &'static str) -> R {
+        let _ = ledger_row;
+        self.out
+    }
+}
+
 /// **A trial run whose every per-node record is dropped**: `work` framed
 /// by [`detached`] (verdicts, escalations, marks and samples) and by
 /// [`crate::sym::trial`] (the symbolic node state, its mints under a
@@ -3700,12 +3768,14 @@ pub fn detached<R>(work: impl FnOnce() -> R) -> (R, Detached) {
 /// all of it dropped on the way out. The one door for a run whose
 /// decisions are not the node's: one frame for every record a node
 /// carries, so a record added to the node later is framed here, or
-/// missed in one place only.
+/// missed in one place only. The row argues why nobody has to see it, as
+/// [`Sealed::dropped_under`]'s does.
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, home: a symbolic trial's run, kept or dropped as the trial decides"
 )]
-pub fn trial<R>(words: &[u64], work: impl FnOnce() -> R) -> R {
+pub fn trial<R>(words: &[u64], ledger_row: &'static str, work: impl FnOnce() -> R) -> R {
+    let _ = ledger_row;
     crate::sym::trial(words, || {
         let (out, recorded) = detached(work);
         drop(recorded);

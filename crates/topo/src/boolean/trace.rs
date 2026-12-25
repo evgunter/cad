@@ -764,7 +764,7 @@ fn swing<T: Decide>(lean: T, point: Point3<T>) -> T {
 ///
 /// It is asked for the reason of a refusal, once a piece is read to take no
 /// crossing of the carrier, and never in place of that reading. So it is
-/// read off the log ([`geom_core::k_stats::steer_at`], ledger row F80).
+/// read off the log ([`geom_core::k_stats::steer_at`], ledger row F90).
 ///
 /// A plane or a cylinder is missed past every meeting the box could hold
 /// ([`past_plane`], [`past_cylinder`]), and a sphere or a torus where the
@@ -811,7 +811,7 @@ pub fn plane_misses<T: Decide>(
             });
         }
     };
-    Ok(steer_at(TraceRead::PlaneMisses, Margin::of(past), "F80", band) == Pick::Positive)
+    Ok(steer_at(TraceRead::PlaneMisses, Margin::of(past), "F90", band) == Pick::Positive)
 }
 
 #[cfg(test)]
