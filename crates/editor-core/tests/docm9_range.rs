@@ -76,6 +76,7 @@ fn slab(depth: f64) -> ProfileDoc {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: param("depth"),
+        slide: editor_core::straight(),
     });
     r.doc
 }
@@ -107,6 +108,7 @@ fn notch(height: f64) -> ProfileDoc {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     r.doc
 }
@@ -149,6 +151,7 @@ fn defined_slab() -> ProfileDoc {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: Formula::mul(param("depth"), scl(2.0)).expect("a length times a scalar"),
+        slide: editor_core::straight(),
     });
     r.doc
 }
@@ -163,6 +166,7 @@ fn slab_slot(depth: f64) -> (ProfileDoc, RecipeNodeId) {
     let e = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(depth),
+        slide: editor_core::straight(),
     });
     (r.doc, e)
 }
@@ -193,6 +197,7 @@ fn two_param_slab() -> ProfileDoc {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: param("depth"),
+        slide: editor_core::straight(),
     });
     r.doc
 }
@@ -216,6 +221,7 @@ fn patterned() -> (ProfileDoc, RecipeNodeId) {
     let e = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(0.5),
+        slide: editor_core::straight(),
     });
     let (_, row) = r.linear(e, [1.0, 0.0, 0.0], 2.0, 3);
     let read = r.member(row, 1);
@@ -755,6 +761,7 @@ fn two_sided(height: f64) -> ProfileDoc {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     r.doc
 }
@@ -1381,6 +1388,7 @@ fn a_profile_step_argument_widens() {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let doc = r.doc;
     let profile = doc.node(p).expect("the profile");

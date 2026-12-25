@@ -732,6 +732,8 @@ BOUND_AS = {
     # value, `EvaluationError.capped`.
     "WorkAllowance": "evaluate",
     "Capped": "ReachedCap",
+    # What an answer needed of that, as the factor to state.
+    "WorkNeed": "Evaluation.needed_work_factor",
     # How a run a door ran stopped: a Python evaluation records its own
     # as `Evaluation.canceled` / `Evaluation.exhausted`, and a door that
     # refuses as stopped crosses it as its refusal's `"stopped"` (or
@@ -1329,6 +1331,8 @@ BOUND_AS = {
     # THE "PLACE PART" GESTURE: the identity bundle — `Doc.place` with
     # no constraints.
     "stand": "Doc.place",
+    # A straight extrude's slide: `Node.extrude` with no `slide`.
+    "straight": "Node.extrude",
     # A profile drawn on a face, one recorded action answering the
     # profile: `OnFace`'s orientation, spin, slides and traced faces are
     # its keyword arguments, and the outcome is the document it leaves
@@ -3077,6 +3081,9 @@ NOT_BOUND = {
     "chart_on_face": INTERIOR,
     "nearest_to_face": INTERIOR,
     "FaceUnread": INTERIOR,
+    # Where an extrude's far end stands from its profile, which the
+    # viewer draws a leaning extrude's line along: Python reads the body.
+    "extrude_translation": INTERIOR,
     "v2": SHAPE,
     "v3": SHAPE,
     "write_step": SHAPE,
@@ -3258,6 +3265,8 @@ NOT_BOUND = {
     # name from parts: a run wall's name is the opaque text `select`
     # answers, and the one-piece run is what `band(node, piece)` spells.
     "PieceRun": SHAPE,
+    # What one section gives a loft wall: a part of `RoleSeg::LoftWall`.
+    "LoftRim": SHAPE,
     # The pick index's memo across pictures (PERF-5): a cache handle
     # the viewer's index worker owns, threaded through
     # `NodePick::build_with`. Python reaches the pick vocabulary through
@@ -3945,6 +3954,7 @@ NOT_BOUND = {
     # (`Verdict.refusal`, `needs_certifying_lane`) and its sentence.
     "EngineRefusal": SHAPE,
     "SelectionRefusal": SHAPE,
+    "BracketBudget": SHAPE,
     "CellBudget": SHAPE,
     "CellFloor": SHAPE,
     "NearPart": SHAPE,

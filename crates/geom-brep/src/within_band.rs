@@ -623,8 +623,7 @@ impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
 ///
 /// **It hands out no bracket.** Code over it alone reads neither its
 /// scalar's bracket nor the value channel's, which
-/// [`Bounds::on_value`](geom_core::Bounds::on_value) gives to code that
-/// holds `Bounds` already:
+/// [`Bounds::on_value`] gives to code that holds `Bounds` already:
 ///
 /// ```compile_fail,E0277
 /// fn reads<T: geom_brep::ScalarLanes>(x: T::Value) -> bool {

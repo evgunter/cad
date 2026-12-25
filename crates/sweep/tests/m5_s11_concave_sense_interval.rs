@@ -45,10 +45,7 @@ fn notched() -> Body<Interval> {
     ]);
     extrude(
         &validated(vec![lp]),
-        Extrusion::Distance {
-            depth: iv(1.0),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(iv(1.0), ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
