@@ -732,9 +732,8 @@ pub trait Real:
     /// here would read as a constant of the box.
     fn from_place(x: f64) -> Self;
 
-    /// Embeds **a margin's bound** for the decision that reads it, which
-    /// forms the margin in `T` and drops it
-    /// ([`HeldBound`](crate::predicate::HeldBound), DL5.2). It is one
+    /// Embeds **a margin's bound** in what only its decision reads, which
+    /// drops it ([`HeldBound`](crate::predicate::HeldBound), DL5.2). It is one
     /// number for the whole box. Its value is [`Real::from_f64`]'s; at a
     /// dual it is a constant, and at [`crate::Sym`] a node of its own
     /// carrying the number: a read over the box takes it at that number,
@@ -742,8 +741,9 @@ pub trait Real:
     /// over it. It is no place ([`Real::from_place`]): the code did not
     /// choose where to evaluate, and no other choice was open.
     ///
-    /// Only a margin's decision holds a [`HeldBound`](crate::predicate::HeldBound),
-    /// so nothing else can call it. Declared, never defaulted, like
+    /// Only a margin's decision and [`Held`](crate::Held), which leaves as a
+    /// margin, make a [`HeldBound`](crate::predicate::HeldBound), so nothing
+    /// else can call it. Declared, never defaulted, like
     /// [`Real::from_computed`].
     fn from_bound(b: crate::predicate::HeldBound) -> Self;
 
@@ -2178,6 +2178,17 @@ pub trait Bounds: crate::spline::SpanLocate {
     /// wrappers. At a dual it says its value was defined; it does not
     /// make a dual certify ([`CertifiedEnclosure`]).
     fn ends(self) -> Option<crate::Ends>;
+
+    /// **Runs a reading on the value channel**, whose bracket is this
+    /// scalar's own: the same numbers, so whoever may read `Self`'s may
+    /// read [`Real::Value`]'s, and nobody else reaches it by this door.
+    /// It is a method and not a bound on `Value` because `Bounds` cannot
+    /// name its own `Value`'s `Bounds` as a supertrait (a cycle).
+    ///
+    /// Whoever calls this holds `T: Bounds`. A half that decides beside its
+    /// `where T::Value: Bounds` is on the scope rule's terms like any other
+    /// code that does both.
+    fn on_value<H: crate::BracketHalf<Self::Value>>(half: H) -> H::Out;
 }
 
 /// `f64` brackets itself exactly: both ends are the value, and NaN has
@@ -2185,6 +2196,10 @@ pub trait Bounds: crate::spline::SpanLocate {
 impl Bounds for f64 {
     fn ends(self) -> Option<crate::Ends> {
         crate::Ends::of(self, self)
+    }
+
+    fn on_value<H: crate::BracketHalf<Self>>(half: H) -> H::Out {
+        half.run()
     }
 }
 
@@ -2393,8 +2408,9 @@ pub mod bounds_allowlist {
     //! a move with no design implication needs no ask): the two open bands'
     //! carves left `surgery.rs` for `blend/open/planar.rs` and
     //! `blend/open/ruled.rs` unchanged, and the cut-off both open bands
-    //! end in later left `ruled.rs` for `blend/open/end_face.rs`, so this
-    //! one seam is now spelled over six files — the file list is the
+    //! end in later left `ruled.rs` for `blend/open/end_face.rs`; the reach
+    //! meter is in `blend/reach.rs`. So this
+    //! one seam is now spelled over seven files — the file list is the
     //! entry's spelling, the seam is the ratified thing, and nothing about
     //! its scope was extended.
     //!
@@ -2814,13 +2830,14 @@ pub trait CertifiedEnclosure: Real<Value = Self> + enclosure_seal::Sealed {
     fn bracket_read(self) -> crate::Interval;
 
     /// **This value's bracket through the read door**, where the scalar
-    /// has a door and the value moves over the box it speaks for: the
-    /// value's certified bracket met with its expression's enclosure
-    /// (`sym::read`). `None` everywhere else, where
-    /// [`Self::certified_bracket`] is the read: a point scalar, an
-    /// interval, and a value whose expression holds no parameter of real
-    /// width. Required, as [`crate::sym::LaneBox`] is: a new certifying
-    /// scalar says whether it has a door.
+    /// has a door and the value moves over the box it speaks for: its
+    /// expression's enclosure (`sym::read`), met with the value's
+    /// certified bracket where it has one. `None` where the door does not
+    /// read it, and [`Self::certified_bracket`] is the read: a point
+    /// scalar, an interval, a value whose expression holds no parameter
+    /// of real width, and one whose expression gives no enclosure.
+    /// Required, as [`crate::sym::LaneBox`] is: a new certifying scalar
+    /// says whether it has a door.
     fn door_bracket(self) -> Option<(f64, f64)>;
 
     /// Whether this scalar has a read door at all: `false` where
@@ -3295,6 +3312,7 @@ pub const LESS_SIN_SERIES_BELOW: f64 = 2.0;
 
 /// The last `k` of the series' kept terms `x^(2k+3)/(2k+3)!`, so the
 /// last power kept is `x²³`.
+// work-bound: unspendable — every term is summed, and the result's bits are this many terms'
 const LESS_SIN_LAST_TERM: u16 = 10;
 
 /// The series of `x − sin x` through `x²³`, for `|x| ≤`

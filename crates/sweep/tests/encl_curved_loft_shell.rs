@@ -411,6 +411,7 @@ fn a_dual_scalar_refuses_the_spline_seam_re_anchor_by_name() {
     let body = sweep::loft_body::<Dual64>(
         &sweep::test_support::lift_sections::<Dual64>(&[square(), square()]),
         &sweep::test_support::lift_places::<Dual64>(&places, geom_core::Tol::witness()),
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )
@@ -447,6 +448,7 @@ fn vase() -> Body<f64> {
     sweep::loft_body::<f64>(
         &[circle(1.0), circle(1.3), circle(1.0)],
         &places,
+        &sweep::LoftMatch::InOrder,
         2,
         Tol::witness(),
     )
@@ -661,7 +663,6 @@ fn shelling_the_vase_refuses_at_a_walls_fit_and_its_cap_moves_alone_onto_a_wall_
     // row's (their slabs differ by 1.7e-13); what it pins is a gross misread,
     // such as the wall's rectangle taken from `v = 0`, which moves the volume
     // by 0.16.
-    use geom_core::test_support::RawEnds as _;
     topo::validate_geometric(&alone, Tol::witness())
         .expect("the vase with its cap moved alone validates");
     let measured = topo::mass_properties(
@@ -680,8 +681,16 @@ fn shelling_the_vase_refuses_at_a_walls_fit_and_its_cap_moves_alone_onto_a_wall_
     };
     let turned = core::f64::consts::PI * (antiderivative(2.0) - antiderivative(z));
     let (lo, hi) = (
-        measured.volume.lo() - measured.volume_pad,
-        measured.volume.hi() + measured.volume_pad,
+        measured
+            .enclosure()
+            .volume
+            .expect("a certified volume")
+            .lo(),
+        measured
+            .enclosure()
+            .volume
+            .expect("a certified volume")
+            .hi(),
     );
     assert!(
         lo <= turned && turned <= hi,
@@ -734,10 +743,16 @@ fn tilted_top_prism() -> Body<f64> {
         0.2,
     ) * geom_core::Affine3::translation(Vec3::new(0.0, 0.0, 1.0));
     let places = [profile::SketchPlane::xy(), crate::common::plane_of(&tilt)];
-    sweep::loft_body::<f64>(&[square(), square()], &places, 1, Tol::witness())
-        .expect("the tilted-top prism lofts")
-        .body
-        .into_body()
+    sweep::loft_body::<f64>(
+        &[square(), square()],
+        &places,
+        &sweep::LoftMatch::InOrder,
+        1,
+        Tol::witness(),
+    )
+    .expect("the tilted-top prism lofts")
+    .body
+    .into_body()
 }
 
 /// **A tilted cap moves along its marched rims.** The moved tilted cap's
@@ -828,6 +843,7 @@ fn at_interval_the_prism_moves_by_the_shortcut_and_a_slanted_rim_refuses_by_name
         sweep::test_support::loft_body_construction::<Interval>(
             &sweep::test_support::lift_sections::<Interval>(&[square(0.0), square(turn)]),
             &sweep::test_support::lift_places::<Interval>(&places, geom_core::Tol::witness()),
+            &sweep::LoftMatch::InOrder,
             1,
             Tol::witness(),
         )
