@@ -480,11 +480,10 @@ fn a_press_during_its_trial_waits_for_it() {
     let starts = Starts::holding(slow);
     let kept = KeptResults::default();
     std::thread::scope(|scope| {
-        let of = |of| (&kept, of);
         let trial = scope.spawn(|| {
             run(
                 &doc,
-                of(RunOf::Trial),
+                (&kept, RunOf::Trial),
                 &CancelToken::new(),
                 &starts.opts,
                 &|_| (),
@@ -501,7 +500,7 @@ fn a_press_during_its_trial_waits_for_it() {
         };
         let press = run(
             &doc,
-            of(RunOf::Committed),
+            (&kept, RunOf::Committed),
             &CancelToken::new(),
             &starts.opts,
             &seen,
