@@ -30,6 +30,7 @@ use super::{
 
 /// How many times a bracket is halved: a place within `2^-40` of its knot
 /// span, which the Newton step then squares.
+// work-bound: unspendable — it always runs in full: the stored place is one Newton step from the part reached
 const HALVINGS: u32 = 40;
 
 /// How far the Newton step moves a place, in its first cut, that is a zero
