@@ -2630,8 +2630,12 @@ failure-output = "immediate-final"
 #    0.90 s  editor-core::all onehome_switch_parity_interval::a_union_of_a_block_and_a_boxed_loft_evaluates
 #    0.84 s  editor-core::all onehome_switch_parity_interval::a_boxed_lofts_placements_finish_at_the_walks_take
 #    2.74 s  editor-core::all onehome_switch_parity_interval::a_body_too_wide_to_finish_is_a_finding_and_not_a_count
-#   19.0 s  editor-core::all a_boxed_lofts_copies_census_as_at_the_nominal::a_boxed_lofts_copies_census_as_at_the_nominal (run 51028666880)
+#    2.5 s  editor-core::all a_boxed_lofts_copies_census_as_at_the_nominal::a_boxed_lofts_copies_census_as_at_the_nominal (run 51715426837)
 #   12.0 s  geom-brep curve_pair::one_spline_fuzz::two_spans_of_one_net_are_read_as_the_grid_finds_them (run 51098971175)
+# A found meeting's stretch, and corners over a box (alone, a local run, 4 vCPUs):
+#    3.3 s  geom-brep curve_pair::answered_rows::a_found_meeting_answers_for_its_own_stretch_alone
+#    2.8 s  geom-brep curve_pair::answered_rows::abutting_spans_of_a_bent_rail_meet_once_over_a_box
+#    2.1 s  geom-brep curve_pair::answered_rows::a_corner_is_one_meeting_whichever_way_its_edges_run
 #    0.31 s  geom-brep::all spans_of_one_spline::two_boxed_rails_over_spans_apart_are_read_apart (run 51028666880, alone)
 #    8.4 s  geom-brep::all spans_of_one_spline::a_crossing_where_the_run_ends_is_not_lost_over_a_box (the same run)
 #    4.2 s  geom-brep curve_pair::one_spline_fuzz::two_spans_of_one_net_are_read_alike_over_enclosures (the same run)
@@ -4718,6 +4722,7 @@ not (
   (binary_id(geom-brep::all) & test(=spans_of_one_spline::a_crossing_where_the_run_ends_is_not_lost_over_a_box)) |
   (binary_id(geom-brep) & test(=curve_pair::one_spline_fuzz::two_spans_of_one_net_are_read_alike_over_enclosures)) |
   (binary_id(geom-brep) & test(=curve_pair::one_spline_fuzz::two_spans_of_one_net_are_read_as_the_grid_finds_them)) |
+  (binary_id(geom-brep) & (test(=curve_pair::answered_rows::a_found_meeting_answers_for_its_own_stretch_alone) | test(=curve_pair::answered_rows::abutting_spans_of_a_bent_rail_meet_once_over_a_box) | test(=curve_pair::answered_rows::a_corner_is_one_meeting_whichever_way_its_edges_run))) |
   (binary_id(editor-core::all) & test(=a_boxed_lofts_copies_census_as_at_the_nominal::a_boxed_lofts_copies_census_as_at_the_nominal)) |
   (binary_id(sweep::all) & (test(=a_ring_on_a_cone_face::the_rings_volume_brackets_its_closed_form_at_the_certified_scalar) | test(=a_ring_on_a_cone_face::the_rings_volume_brackets_its_closed_form_through_point_maps) | test(=a_ring_on_a_cone_face::the_overlap_is_its_grid_integral))) |
   (binary_id(mesh::all) & test(=probe_review::z1_fixtures_still_tessellate_with_the_falsifier_gated_out)) |

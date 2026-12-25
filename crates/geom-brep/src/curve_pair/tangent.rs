@@ -34,17 +34,11 @@
 //!   within the band (`walk::angle_past_turning`) and the crossing's divisor
 //!   is positive, as at a least distance. Where either is not, or an
 //!   enclosure straddles it, the tangent is not real.
-//! - **A walk's witness** ([`Root::Beside`]) is within the band of a
-//!   crossing and not at it, off the crossing's slope by the turn between
-//!   the two over the sine. It is read as an unread pair, the crossing at
-//!   the root the witness polishes to.
 //!
 //! **It is the slope at the pair it is read at, and no proof of the exact
-//! root's.** That pair is the one stored, or the one a witness polishes to:
-//! near the root, and not proved to be it. So at a dual over an enclosure
-//! the tangent encloses the slope of the equations there. Beside crossings
-//! of a sine down to 2e-4, a witness's was measured within about 1e-8
-//! of the exact slope, relative.
+//! root's.** That pair is the one stored: near the root, and not proved to be
+//! it. So at a dual over an enclosure the tangent encloses the slope of the
+//! equations there.
 //!
 //! **A touch's tangent is the one with the touch held.** Whether it lasts
 //! as the inputs move is not asked: a derivative is of the body the build
@@ -108,7 +102,6 @@ pub(super) fn meeting<T: geom::StoresFoot>(
                 Root::Unread => {
                     at_an_angle((a, b), (s, t), [s, t].map(Real::without_tangent), band)
                 }
-                Root::Beside => at_an_angle((a, b), (s, t), polished(a, b, (s, t)), band),
                 Root::Own => unreachable!("answered above, as it moves"),
             };
             inside(
@@ -208,11 +201,6 @@ fn at_an_angle<T: geom::StoresFoot>(
     let apart = angle.min(crossing(a, b, held).1);
     T::found(at, |[s, t]| crossing(a, b, (s, t)).0)
         .map(|x| apart.select_le_zero(geom_core::poison(), x))
-}
-
-/// The root the walk's witness `(s, t)` stands beside.
-fn polished<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>, from: (T, T)) -> [T::Value; 2] {
-    closest_pair((a, b), from, |_| true, (None, None))
 }
 
 /// The Newton step of the contact's two equations from `(s, t)`, in the

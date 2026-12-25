@@ -2,10 +2,11 @@
 id: the-curve-pair-walk-exhausts-on-an-end-meeting-at-a-coarse-band
 kind: issue
 title: the curve-pair walk exhausts its piece budget on a spline span meeting a circle at a span's end when the band is coarse
-status: open
+status: closed
 opened: 2026-11-17
 priority: P2
 cost: M
+closed: 2026-12-25
 ---
 
 
@@ -73,3 +74,10 @@ let closed = meet(&Span::new(&line, (0.0, 1.0)), &b, Band::new(1e-5, 1e-4).unwra
 ```
 
 The other rows of the table swap the spans; cut the circle at the meeting, `t = 2π/3` (`(2π/3, 5)` and `(0.5, 2π/3)`); replace the spline's controls by `[q1 + (q1 − c), q1]`, `c` the circle's centre (radial); or replace them by `[q0 − (q1 − q0), q0]` (apart).
+
+## Closed (2026-12-25)
+
+Cured twice. PR 10798 sizes a piece by its own speed, and since then `meet` answers these pairs (measured on
+main at `019939a496`). The unit of `beside-a-corner-found-first-the-walk-refuses-where-the-corner-is-the-answer`
+cures them without that too: a meeting already found answers for its own stretch (`curve_pair::walk`, "A found meeting answers for its stretch"). The rows of the table are `answered_rows::a_ruling_ending_on_a_small_circle_meets_it_at_a_coarse_band`.
+Not checked: whether an import whose curved iso meets a rim at its end now splits its face.
