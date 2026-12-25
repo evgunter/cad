@@ -260,6 +260,8 @@ So the upper half arc is lofted to the chord, and the lower half arc to the
 (`crates/editor-core/tests/`) prints `BUILDS` for all six cases, and passes on
 it: the circle written as `circle`, `split2` or `semis`, each lofted to
 `major` and from it. The test does not claim that the bodies are embedded.
+(The file left the tree; `git show f89a44d0aeb:crates/editor-core/tests/<it>.rs`
+has it.)
 
 **Calculated, by a script outside the kernel** that mimics the arcs'
 parameters and does not read the built surfaces: at height `t` from the

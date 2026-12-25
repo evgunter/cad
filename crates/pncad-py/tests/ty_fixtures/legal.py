@@ -47,6 +47,7 @@ from pncad import (
     Lean,
     ContentPin,
     CurveKind,
+    End,
     CheckFinding,
     Maintenance,
     FreeVar,
@@ -58,6 +59,7 @@ from pncad import (
     Doc,
     DocEdit,
     EditError,
+    PathDirectedPoint,
     PersistError,
     StlError,
     DocRef,
@@ -88,6 +90,7 @@ from pncad import (
     ConstraintId,
     NamePat,
     MeridianEnd,
+    LoftMatch,
     Node,
     Pose2Def,
     PoseDef,
@@ -114,6 +117,9 @@ from pncad import (
     Severity,
     Chain,
     Orientation,
+    ArcSide,
+    PathOpen,
+    Radius,
     Start,
     Stretched,
     AuthoredStep,
@@ -241,6 +247,14 @@ upright: NodeId = doc.insert(
         Formula.length_in(2, m),
     )
 )
+# An extrude leans by its far end's two slides, each a length or a formula.
+leaning: NodeId = doc.insert(
+    Node.extrude(
+        doc.insert(Node.polygon([(0 * m, 0 * m), (1 * m, 0 * m), (1 * m, 1 * m)])),
+        2 * m,
+        slide=(0.5 * m, Formula.length_in(1, m)),
+    )
+)
 stood: NodeId = doc.place(
     upright, doc.world, Placed.unmated([MateValue(Coord.spin("y"), Formula.turn_over(4))])
 )
@@ -287,7 +301,7 @@ stations: list[tuple[NodeId, list[StationMove]]] = [
 stations.append(
     (square(), [StationMove.slide("z", 3 * m), StationMove.spin("z", 15 * deg)])
 )
-skinned = doc.insert(Node.loft(first_section, stations, Formula.count(2)))
+skinned = doc.insert(Node.loft(first_section, stations, LoftMatch.in_order(), Formula.count(2)))
 station: StationMove = stations[0][1][0]
 station_kind: str = station.kind
 station_axis: str = station.axis
@@ -504,6 +518,19 @@ declared_stadium: ClosedLoop = (
     .line(2 * m)
     .tangent()
     .tangent_arc_to(Start.arrives_tangent())
+)
+ended: PathDirectedPoint = (
+    Open.at((0 * m, 0 * m)).angle(0 * deg).arc_to(End((1 * m, 1 * m)))
+)
+ended_shut: ClosedLoop = ended.tangent().arc_to(End(Start))
+ended_declared: ClosedLoop = ended.tangent().arc_to(End(Start.arrives_tangent()))
+_directed = Open.at((0 * m, 0 * m)).angle(0 * deg)
+rounded_end: PathOpen = _directed.arc_fillet(End((1 * m, 1 * m)), 0.1 * m)
+rounded_radius: PathOpen = _directed.arc_fillet(Radius(1 * m, ArcSide.Left), 0.1 * m)
+rounded_arrival: PathDirectedPoint = _directed.arc_fillet_arc(
+    End((1 * m, 1 * m)),
+    0.1 * m,
+    Center((-1 * m, 0.5 * m), ArcSweep.Ccw, (-1 * m, 2.5 * m)),
 )
 
 # LIB-PYPU: the group boolean and its placement vocabulary. Lengths
@@ -1181,7 +1208,7 @@ q9_solid: NodeId = plate
 Node.extrude(q9_solid, 1 * m)
 Node.revolve(q9_solid, Pose2Def.moved("y"), 90 * deg)
 Node.fillet(q9_solid, 1 * mm, [])
-Node.loft(q9_solid, [(q9_solid, [StationMove.slide("z", 1 * m)])], 2)
+Node.loft(q9_solid, [(q9_solid, [StationMove.slide("z", 1 * m)])], LoftMatch.in_order(), 2)
 DocEdit.set_param(q9_solid, "distance", 1 * m)
 held: Var | None = doc.slot(q9_solid, "distance")
 if held is not None:
