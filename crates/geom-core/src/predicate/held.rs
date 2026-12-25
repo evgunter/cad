@@ -353,7 +353,7 @@ impl HeldTerms {
     /// `read`, the reading of a margin with these terms, as what a lower
     /// bound says: `Positive`, or undecided over ends that reach up without
     /// end. Where no bound went in it is the number, and keeps every answer.
-    fn from_below<T: Decide>(
+    fn floor_read<T: Decide>(
         self,
         read: impl FnOnce() -> Result<Decided, Indeterminate>,
         against: Against,
@@ -374,7 +374,7 @@ impl HeldTerms {
 impl sealed::Sealed for HeldLowerBound {
     fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<Decided, Indeterminate> {
         self.0
-            .from_below::<T>(|| self.0.sign_of(reading, against), against)
+            .floor_read::<T>(|| self.0.sign_of(reading, against), against)
     }
 }
 
@@ -382,7 +382,7 @@ impl sealed::Sealed for HeldLowerBound<HeldHullBound> {
     fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<Decided, Indeterminate> {
         self.0
             .0
-            .from_below::<T>(|| self.0.sign_of(reading, against), against)
+            .floor_read::<T>(|| self.0.sign_of(reading, against), against)
     }
 }
 
