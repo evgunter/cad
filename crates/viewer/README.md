@@ -576,8 +576,10 @@ changes the rule above.
 | `app::drive` | the scripted driver: the whole app with no window, driven by label (behind `test-support`) |
 | `app::drive::as_it_settles` | tests of what the window shows while a run goes on, one operation of it held back |
 | `app::drive::as_it_settles::around_a_landing` | tests of the frames around a landing: an opening, a deletion, a cancel, a resting pointer |
+| `app::drive::as_it_settles::pivot` | tests of a mate row given a body that is worked out again: the corners offered beside a pivot's face, and the way its two faces look |
 | `app::drive::as_it_settles::place_by_place` | tests of what is drawn for each node, act after act, and of the tolerance and the plane that a part landing gives |
 | `app::drive::as_it_settles::every_frame` | the test that holds every frame of drawn sequences of acts to what the picture owes |
+| `app::drive::as_it_settles::graph_kept` | tests that the recipe graph kept between frames is the one that would be built then, over the app's threads and a folder of part files |
 | `app::drive::as_it_settles::loft` | tests of the loft tool while one of its sections is worked out |
 | `app::drive::as_it_settles::which_run` | tests of which run a pick, a tool and a mark are read against |
 | `app::dropped` | a file dropped on the window, which is **Open…** by another door |
@@ -843,7 +845,11 @@ and index are freed on a thread of their own (`evalseam::Retired`): each
 holds something of every node, and a drag replaces one of each at every
 landing. What the picture shows and hides is kept until the document, the
 nodes that the run lacks, or the display state is another
-(`DocSession::display_view`, `DocSession::toggles`).
+(`DocSession::display_view`, `DocSession::toggles`), and the recipe graph
+until another run lands, or another part of one, or the names of the part
+files change, and, with nothing landed, until another document is shown
+(`DocSession::recipe_graph_sharing`); what the graph wears of the checks and
+of what is awaited is put on it in each frame.
 
 **What is drawn is one value** (`app::drawn::Drawn`): the index that the
 picture is made of, the run that it is of, and what that run's checks

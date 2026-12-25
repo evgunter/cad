@@ -2,8 +2,9 @@
 id: a-union-of-a-block-and-a-ring-cap-refuses-its-names-when-the-block-is-listed-first
 kind: issue
 title: A block united with a ring's flat-cut cap refuses its names when the block is listed first, where main built it before PR 10527
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-25
 priority: P0
 cost: M
 ---
@@ -49,3 +50,8 @@ scenes list a union's members in one order.
   `work/splice/a-unions-flush-reading-cannot-follow-a-nurbs-carrier.md`'s.
 - The comparison over the poses of PR 10527 runs every union in every member
   order, and loses none.
+
+## Closed
+
+PR 11096. Both orders build with the same names, wherever the seam stands. The
+1,328 poses were run with the unions reversed too, and none is lost.
