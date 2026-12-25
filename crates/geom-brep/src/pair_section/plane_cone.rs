@@ -324,13 +324,11 @@ fn apex_node<T: Decide>(
     let ls = [line(lines[0]), line(lines[1])];
     let raw = [ls[0].dir.get(), ls[1].dir.get()];
     let (flip, second) = super::cones::turned(raw, normal)?;
-    // No surface is above at an apex (`SectionNode::above`).
-    let above = pose.ordered([super::PairSide::First, super::PairSide::Second])[1];
     let node = SectionNode {
         point: apex,
         normal,
         lines: [raw[0], second],
-        above,
+        above: None,
     };
     let mut rays = Vec::new();
     for (k, l) in ls.into_iter().enumerate() {

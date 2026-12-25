@@ -7306,10 +7306,10 @@ where
             prior: Prior::run(rebuilt.as_ref()),
             ..Request::default()
         };
-        geom_core::k_stats::detached(|| {
+        geom_core::k_stats::sealed(|| {
             evaluate_at_descent::<f64>(doc, request, cancel, &nominal_opts, tol)
         })
-        .0
+        .dropped_under("F83")
     })
     .map(Arc::new);
     // Over a box, a clearance's pairs are verified at the box's
@@ -7334,10 +7334,10 @@ where
                 scope,
                 ..Request::default()
             };
-            let ev = geom_core::k_stats::detached(|| {
+            let ev = geom_core::k_stats::sealed(|| {
                 evaluate_at_descent::<f64>(doc, request, cancel, &midpoint_opts, tol)
             })
-            .0;
+            .dropped_under("F83");
             (ev, crate::clearance::witness_point(leaf))
         });
     let witness = match (&midpoint_ev, &nominal_ev) {
@@ -8855,9 +8855,10 @@ where
     let unresolved = |program: &crate::ProfileProgram,
                       traces: Option<&crate::trace::Traces<'_, f64>>,
                       kind: &NodeErrorKind| {
-        let (loops, _aside) = geom_core::k_stats::detached(|| {
+        let loops = geom_core::k_stats::sealed(|| {
             program.resolve_each_loop_with(op_env.lane.nominal, traces, doc)
-        });
+        })
+        .dropped_under("F83");
         wire::StepsRefused::unresolved(kind.clone(), loops, tol)
     };
     // What a refused path wrote, drawn in its place: it stands on no
