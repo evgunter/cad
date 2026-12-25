@@ -33,6 +33,10 @@ The callers of `climb_agreeing` that go on past an undecided one, by reading:
 - check 10 itself goes on to the next shell past `EveryInside::Unread`.
 - `boolean/join.rs`'s `seam_germ_side` answers `None` where its ladder is
   undecided, and the loop is left to the witness ladder.
+- `boolean/sectors.rs`'s `leaves_a_rim` does the same, and the bound reads its
+  departure.
+- `boolean/reduce.rs`'s `off_the_rim` does the same, and the edge is left to
+  its caller's next reading.
 
 **Why the name is not simply left out at the witness.** The leaf would then
 differ from it at every width, also where the rung is on a limit at every

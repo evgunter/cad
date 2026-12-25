@@ -3983,9 +3983,9 @@ pub(super) fn touch_or_departure<T: geom_brep::ScalarLanes>(
 /// **The side a bound leaves the partner's face to, by a junction of either
 /// face its curve lies on** ([`BoundCurve::rims`]): an edge is on both its faces,
 /// so either's glue says where it goes, and the two are asked alike
-/// ([`climb_agreeing`]). One that decides is enough, and what the other left
-/// open beside it is superseded. `None` where neither does: the bound then
-/// reads its departure.
+/// ([`climb_agreeing`]). One that decides is enough, over a box only where no
+/// member could decide the other against it, and what the other left open is
+/// superseded. `None` where neither does: the bound then reads its departure.
 ///
 /// # Errors
 ///
@@ -4009,7 +4009,7 @@ fn leaves_a_rim<T: geom_brep::ScalarLanes>(
         .iter()
         .filter(|beside| beside.face == partner.who);
     // any-climb: pin — either_face_of_an_edge_says_where_it_leaves_a_rim
-    match climb_agreeing(
+    match climb_agreeing::<T, _, _, _>(
         rims,
         |beside| leaves_the_rim(s, which, other, (beside.rim, beside.side), band),
         |one, other| matches!((one, other), (Ok(one), Ok(other)) if one == other),

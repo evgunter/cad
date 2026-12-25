@@ -228,7 +228,8 @@ register lowers as each goes. (BOXFINISH reader-door lane)
     no margin is named as an unread candidate of the search `agreeing_rungs`.
   - **No row of their own**, so main's rule put back turns nothing red there:
     `climb_agreeing`'s callers in `boolean/join.rs`, `boolean/sectors.rs`,
-    `chord_join.rs` and `link/second_order.rs`.
+    `chord_join.rs`, `link/second_order.rs` and, new on main,
+    `boolean/reduce.rs` (`off_the_rim`).
   - **Two readings the ladder never sees**: `one_region::door_side` maps
     `RegionRayExhausted` to a pass, and check 10 goes on past
     `EveryInside::Unread` with no trace (a documented residue).
