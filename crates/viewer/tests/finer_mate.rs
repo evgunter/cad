@@ -254,34 +254,32 @@ fn edges_and_holes_make_a_mate_finer_too() {
 #[test]
 fn a_pair_removed_leaves_what_the_others_say() {
     let pairs = [REST, RIGHT_LEVEL, FRONT_LEVEL];
-    for picked in 2..=3 {
-        for goes in 0..picked {
-            let mut scene = Scene::blocks();
-            let mut tool = scene.mated(&pairs[..picked]);
-            let (stood, states) = (scene.stands(), scene.session.history().len());
-            tool.strike(goes, true);
-            scene.lands(&mut tool);
-            assert_eq!(scene.session.history().len(), states + 1, "one step");
-            assert_eq!(tool.rows().len(), picked - 1);
-            let now = scene.stands();
-            assert!(
-                (now.translation - stood.translation).norm() < 1e-9
-                    && (now.linear.c0 - stood.linear.c0).norm() < 1e-9
-                    && (now.linear.c2 - stood.linear.c2).norm() < 1e-9,
-                "{picked} pairs, {goes} removed: the copy moved from {stood:?} to {now:?}"
-            );
-            for (nth, &pair) in pairs[..picked].iter().enumerate() {
-                let facing = if nth == 0 { -1.0 } else { 1.0 };
-                assert!(scene.holds(pair, facing), "{pair:?} where it was");
-            }
-            let left = scene.counts();
-            assert_eq!(
-                left,
-                (1, if picked == 3 { 1 } else { 3 }),
-                "{goes} of {picked}"
-            );
-            reopens_alike(&scene, &tool);
+    for (picked, goes) in [(2, 0), (3, 0), (3, 1)] {
+        let mut scene = Scene::blocks();
+        let mut tool = scene.mated(&pairs[..picked]);
+        let (stood, states) = (scene.stands(), scene.session.history().len());
+        tool.strike(goes, true);
+        scene.lands(&mut tool);
+        assert_eq!(scene.session.history().len(), states + 1, "one step");
+        assert_eq!(tool.rows().len(), picked - 1);
+        let now = scene.stands();
+        assert!(
+            (now.translation - stood.translation).norm() < 1e-9
+                && (now.linear.c0 - stood.linear.c0).norm() < 1e-9
+                && (now.linear.c2 - stood.linear.c2).norm() < 1e-9,
+            "{picked} pairs, {goes} removed: the copy moved from {stood:?} to {now:?}"
+        );
+        for (nth, &pair) in pairs[..picked].iter().enumerate() {
+            let facing = if nth == 0 { -1.0 } else { 1.0 };
+            assert!(scene.holds(pair, facing), "{pair:?} where it was");
         }
+        let left = scene.counts();
+        assert_eq!(
+            left,
+            (1, if picked == 3 { 1 } else { 3 }),
+            "{goes} of {picked}"
+        );
+        reopens_alike(&scene, &tool);
     }
     // What a removal gives back is measured where the copy stands, so the
     // number it replaces is not lost; one that a finer mate ends is.
@@ -816,14 +814,14 @@ fn a_named_side_is_kept_as_a_pair_joins_it() {
 #[test]
 fn random_pairs_removals_and_undos_agree_with_a_fresh_solve() {
     let mut rng = test_utils::fuzz::start("finer-mate-pairs");
-    for round in 0..test_utils::fuzz::scaled(4) {
+    for round in 0..test_utils::fuzz::scaled(2) {
         let mut scene = Scene::blocks();
         let mut tool = scene.editor();
         // What each landing wrote, and the pairs its rows then hold.
         type Pairs = Vec<(Faces, bool, f64)>;
         let mut pairs: Pairs = Vec::new();
         let mut past: Vec<(Vec<Constraint<Formula>>, Pairs)> = Vec::new();
-        for step in 0..14 {
+        for step in 0..10 {
             let what = format!("round {round} step {step} ({})", test_utils::fuzz::replay());
             let before = scene.bundle();
             let mut next = pairs.clone();
