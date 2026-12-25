@@ -443,7 +443,7 @@ fn aim_at<T: geom_brep::ScalarLanes>(
         return Ok(crate::stands::planar_interior_point(
             body,
             face,
-            geom_core::ladder::Answering::First,
+            crate::stands::PointRead::Itself,
             band,
         )?
         .map(|aim| (aim, normal)));

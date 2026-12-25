@@ -240,12 +240,12 @@ impl Cell {
 
 /// The cells of the complex `faces` in ladder order (module docs), and
 /// the reader of each cell's witness: `None` for a cell already read or
-/// one that offers none. `answering` is [`face_interior_point`]'s.
+/// one that offers none. `read` is [`face_interior_point`]'s.
 #[allow(clippy::type_complexity)]
 fn cells<'a, T: geom_brep::ScalarLanes>(
     body: &'a Body<T>,
     faces: &'a [FaceKey],
-    answering: Answering,
+    read: PointRead,
     band: Band,
 ) -> Result<
     (
@@ -279,7 +279,7 @@ fn cells<'a, T: geom_brep::ScalarLanes>(
                 }
                 witnessed_curve(body, e).map(|curve| curve.mid_point())
             }
-            Cell::Face(face) => planar_interior_point(body, face, answering, band)?,
+            Cell::Face(face) => planar_interior_point(body, face, read, band)?,
         })
     };
     let cells = (halves.iter().map(|&he| Cell::Vertex(he)))
@@ -348,7 +348,7 @@ pub(crate) fn ladder<T: geom_brep::ScalarLanes, S, E: From<LadderRefusal>>(
 ) -> Result<Reading<S>, E> {
     // Under the premise every point of a face says the one side, so which
     // one the face is read at is no matter.
-    let (cells, mut witness) = cells(body, faces, Answering::Any, band).map_err(E::from)?;
+    let (cells, mut witness) = cells(body, faces, PointRead::Alike, band).map_err(E::from)?;
     let (mut on_boundary, mut in_band) = (0, 0);
     // any-climb: pin — a_cylinder_wall_turned_off_the_ruling_is_no_tangency
     let climbed = climb_evidence(Answering::Any, cells, |cell| {
@@ -403,7 +403,7 @@ pub(crate) fn ladder_agreeing<T: geom_brep::ScalarLanes, S, E: From<LadderRefusa
 ) -> Result<Agreed<S>, E> {
     // Where the premise is checked, two points of a face may read two
     // sides, so a point passed undecided may be the one that a member reads.
-    let (cells, mut witness) = cells(body, faces, Answering::First, band).map_err(E::from)?;
+    let (cells, mut witness) = cells(body, faces, PointRead::Itself, band).map_err(E::from)?;
     // One rung at a time, in ascending dimension (module docs). A rung
     // whose witnesses place decisively answers, and the next is never
     // read: every one of a rung's witnesses is read (`climb_agreeing`
@@ -446,7 +446,7 @@ pub(crate) fn ladder_agreeing<T: geom_brep::ScalarLanes, S, E: From<LadderRefusa
 /// **A point certified strictly inside `face`, where `face` is planar**
 /// (module docs, rung 3): [`face_interior_point`] over the face's
 /// outward plane. `None` for a curved face, which offers none, and for
-/// a planar face no candidate of which certifies. `answering` is
+/// a planar face no candidate of which certifies. `read` is
 /// [`face_interior_point`]'s.
 ///
 /// # Errors
@@ -456,13 +456,25 @@ pub(crate) fn ladder_agreeing<T: geom_brep::ScalarLanes, S, E: From<LadderRefusa
 pub(crate) fn planar_interior_point<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
-    answering: Answering,
+    read: PointRead,
     band: Band,
 ) -> Result<Option<Point3<T>>, LadderRefusal> {
     let Some(geom_brep::PlaneDesc { normal, .. }) = face_plane(body, face) else {
         return Ok(None);
     };
-    face_interior_point(body, face, normal, answering, band)
+    face_interior_point(body, face, normal, read, band)
+}
+
+/// What a reader of a face's interior point makes of which one it is handed
+/// ([`face_interior_point`]).
+#[derive(Clone, Copy)]
+pub(crate) enum PointRead {
+    /// Any point of the face serves alike, so a candidate left undecided
+    /// ahead of the one that certifies is superseded.
+    Alike,
+    /// Which one it is may matter, so what the candidates ahead of it left
+    /// undecided stands.
+    Itself,
 }
 
 /// The first candidate strictly inside planar `face` (module docs,
@@ -472,15 +484,11 @@ pub(crate) fn planar_interior_point<T: geom_brep::ScalarLanes>(
 /// `None` when no candidate certifies, and what they left undecided is
 /// then live.
 ///
-/// `answering` says what the caller makes of which point it is handed:
-/// [`Answering::Any`] where any point of the face serves alike, so that a
-/// candidate left undecided ahead of the one that certifies is superseded,
-/// and [`Answering::First`] where the point read may matter.
 fn face_interior_point<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     normal: Vec3<T>,
-    answering: Answering,
+    read: PointRead,
     band: Band,
 ) -> Result<Option<Point3<T>>, LadderRefusal> {
     let loops = face_loop_points(body, face)?;
@@ -501,7 +509,7 @@ fn face_interior_point<T: geom_brep::ScalarLanes>(
         };
         points.into_iter().map(Ok).chain(refused)
     }));
-    let climbed = climb(answering, candidates, |q| {
+    let certify = |q| {
         let q = match q {
             Ok(q) => q,
             Err(refusal) => return Rung::Aborts(Err(refusal)),
@@ -516,7 +524,12 @@ fn face_interior_point<T: geom_brep::ScalarLanes>(
             Err(e) if e.inconclusive() => Rung::InBand(()),
             Err(e) => Rung::Aborts(Err(LadderRefusal::Containment(e))),
         }
-    });
+    };
+    let climbed = match read {
+        // any-climb: pin — a_candidate_in_band_is_passed_for_one_that_certifies
+        PointRead::Alike => climb(Answering::Any, candidates, certify),
+        PointRead::Itself => climb(Answering::First, candidates, certify),
+    };
     match climbed {
         Climb::Answered { answer, .. } => answer.map(Some),
         Climb::Passed | Climb::Undecided(()) => Ok(None),
@@ -887,6 +900,11 @@ mod rung_three_rows {
     /// and a one-vertex ring), the disc (one vertex, one closed edge),
     /// and the disc's centre.
     fn planted() -> (Body<f64>, FaceKey, FaceKey, Point3<f64>) {
+        planted_at(Point3::new(1.0, 1.0, 1.0))
+    }
+
+    /// [`planted`] with its disc about `center`.
+    fn planted_at(center: Point3<f64>) -> (Body<f64>, FaceKey, FaceKey, Point3<f64>) {
         let tol = Tol::witness();
         let square = [(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)];
         let prism = prism_z::<f64>(&square, 0.0, 1.0, tol);
@@ -896,7 +914,6 @@ mod rung_three_rows {
         else {
             panic!("the top face's outer loop is a cycle");
         };
-        let center = Point3::new(1.0, 1.0, 1.0);
         let planted = plant_disc_face(&mut body, first, center, 0.2, tol);
         let disc = planted.face;
         // The planted circle is a whole-turn scaffold, which the in-face
@@ -932,7 +949,7 @@ mod rung_three_rows {
     fn interior(body: &Body<f64>, face: FaceKey) -> Option<Point3<f64>> {
         let band = Band::linear(Tol::witness()).unwrap();
         let normal = face_plane(body, face).unwrap().normal;
-        face_interior_point(body, face, normal, Answering::Any, band).unwrap()
+        face_interior_point(body, face, normal, PointRead::Alike, band).unwrap()
     }
 
     /// **A disc of one vertex is witnessed at its centre**: no vertex
@@ -962,5 +979,30 @@ mod rung_three_rows {
             q.equals_exactly(first),
             "the top face's witness {q:?}, not {first:?}"
         );
+    }
+
+    /// **A candidate in band of a loop is passed for one that certifies**:
+    /// the disc's rim stands in band of the top face's first corner triple's
+    /// centroid. The face's witness is a later candidate. Where any point of
+    /// the face serves alike, nothing of the first is left undecided; where
+    /// the point may matter, it is.
+    #[test]
+    fn a_candidate_in_band_is_passed_for_one_that_certifies() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let (body, top, _, middle) = planted();
+        let corners = &face_loop_points(&body, top).unwrap()[0];
+        let first = triple_centroid(corners[0], corners[1], corners[2]);
+        let gap = 0.5 * (band.zero() + band.escalate());
+        let center = first + (middle - first).normalize() * (0.2 + gap);
+        let (body, top, _, _) = planted_at(center);
+        let normal = face_plane(&body, top).unwrap().normal;
+        for (read, open) in [(PointRead::Alike, false), (PointRead::Itself, true)] {
+            let log = geom_core::k_stats::Bracket::open();
+            let q = face_interior_point(&body, top, normal, read, band).unwrap();
+            let log = log.finish();
+            let q = q.expect("a later candidate certifies");
+            assert!((q - first).norm() > 0.1, "{q:?} is the first candidate");
+            assert_eq!(!log.escalations.is_empty(), open, "{:?}", log.escalations);
+        }
     }
 }

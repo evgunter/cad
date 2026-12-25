@@ -7,7 +7,7 @@
 
 use super::{Reading, complex_side};
 use crate::body::Body;
-use crate::boolean::{Operand, SideCode};
+use crate::boolean::Operand;
 use crate::entity::FaceKey;
 use crate::euler::FaceSurface;
 use crate::face_boxes::Indexed;
@@ -19,27 +19,25 @@ fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
 }
 
-/// The side of `other` that `faces` of `body` lie on; `None` undecided.
-fn side<T: crate::props::AtRestPolicy + geom_core::Decide + geom_core::Bounds>(
-    body: &Body<T>,
-    faces: &[FaceKey],
-    other: &Body<T>,
-) -> Option<SideCode> {
-    let tol = Tol::witness();
-    let other = Indexed::fresh(other, band());
-    match complex_side(body, faces, (&other, Operand::B), band(), tol).unwrap() {
-        Reading::Side(side) => Some(side),
-        Reading::Undecided(_) => None,
-    }
+/// The side of `$other` that the posed faces lie on; `None` undecided. At
+/// one scalar each, since the operand's boxes are.
+macro_rules! side {
+    ($posed:expr, $other:expr) => {{
+        let ((body, faces), tol) = ($posed, Tol::witness());
+        let other = Indexed::fresh($other, band());
+        match complex_side(&body, &faces, (&other, Operand::B), band(), tol).unwrap() {
+            Reading::Side(side) => Some(side),
+            Reading::Undecided(_) => None,
+        }
+    }};
 }
 
 /// A unit brick, and a small one whose left face stands at `x`, by the
 /// first's side `x = 1` or off it.
-fn beside<T: crate::props::AtRestPolicy + geom_core::Decide + geom_core::Bounds>(
+fn beside<T: crate::props::AtRestPolicy + geom_core::Decide>(
     x: T,
     whole: bool,
-    other: &Body<T>,
-) -> Option<SideCode> {
+) -> (Body<T>, Vec<FaceKey>) {
     let tol = Tol::witness();
     let mut body = Body::<T>::new();
     let ops = prism_ops(
@@ -59,7 +57,7 @@ fn beside<T: crate::props::AtRestPolicy + geom_core::Decide + geom_core::Bounds>
     } else {
         vec![left]
     };
-    side(&body, &faces, other)
+    (body, faces)
 }
 
 /// **A witness on the boundary, or near it, says nothing on the record.** A
@@ -87,8 +85,8 @@ fn a_brick_beside_a_brick_records_what_every_member_records() {
         trial(
             &mut tally,
             (half, tol),
-            |p| beside(off(p, x), whole, &others.1),
-            |p| beside(off(p, x), whole, &others.0),
+            |p| side!(beside(off(p, x), whole), &others.1),
+            |p| side!(beside(off(p, x), whole), &others.0),
             || format!("{x:?} whole {whole} ±{half:e}"),
         );
     }
@@ -102,10 +100,7 @@ const SQUARE: [(f64, f64); 4] = [(0.0, 0.0), (3.0, 0.0), (3.0, 3.0), (0.0, 3.0)]
 /// about `(x, 1.6)` marked off its top, read by the top less the disc
 /// against the prism `[0, 3]² × [-1, 1]`, on whose walls the top's outer
 /// loop lies.
-fn section<T: crate::props::AtRestPolicy + geom_core::Decide + geom_core::Bounds>(
-    x: T,
-    other: &Body<T>,
-) -> Option<SideCode> {
+fn section<T: crate::props::AtRestPolicy + geom_core::Decide>(x: T) -> (Body<T>, Vec<FaceKey>) {
     let tol = Tol::witness();
     let c = T::from_f64;
     let prism = prism_z::<T>(&SQUARE, 0.0, 0.5, tol);
@@ -136,7 +131,7 @@ fn section<T: crate::props::AtRestPolicy + geom_core::Decide + geom_core::Bounds
         },
     )
     .unwrap();
-    side(&body, &[top], other)
+    (body, vec![top])
 }
 
 /// **The points tried for a face's interior are on no record**: the disc's
@@ -162,8 +157,8 @@ fn a_section_read_inside_records_what_every_member_records() {
         trial(
             &mut tally,
             (half, tol),
-            |p| section(off(p, x), &others.1),
-            |p| section(off(p, x), &others.0),
+            |p| side!(section(off(p, x)), &others.1),
+            |p| side!(section(off(p, x)), &others.0),
             || format!("{x:?} ±{half:e}"),
         );
     }
