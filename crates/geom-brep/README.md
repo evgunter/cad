@@ -228,13 +228,13 @@ accounting of the whole domain shows that none was missed.
   the hull of where the covers of each of the pair's face pairs meet,
   padded by the band, and it is held as a cover. A cone reads it as a
   window along its axis from its apex, and a pose levered over a ball
-  reads the cover's ball. *Not yet*: plane × cone is the one pair that
-  reads the cover itself; the cone pairs read its ball and decide their
-  apex where no face holds it
-  (`work/sectcone/the-cone-pairs-decide-their-apex-where-no-face-holds-it.md`),
-  the other arms read its ball
-  (`work/sectcone/the-other-region-arms-read-the-pairs-region-as-its-ball.md`),
-  and inside the Boolean a held plane × cone pair is still read again at
+  reads the cover's ball. *Not yet*: plane × cone is the one pair read
+  over its own region; every other pair is still read over one ball for
+  the whole operation
+  (`work/sectcone/the-other-region-arms-read-the-operations-region-not-the-pairs-own.md`),
+  and the cone pairs decide their apex where no face holds it
+  (`work/sectcone/the-cone-pairs-decide-their-apex-where-no-face-holds-it.md`);
+  inside the Boolean a held plane × cone pair is still read again at
   other reaches: the plane wall lane's chord
   (`work/sectcone/the-plane-wall-chord-reads-a-held-plane-cone-pair-at-its-own-reach.md`),
   the sectors

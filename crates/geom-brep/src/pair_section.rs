@@ -1716,7 +1716,8 @@ pub fn pair_section<T: Decide>(
 /// × cone its window along the cone's axis from its apex
 /// ([`crate::Reach::Region`], so an apex no face of the pair reaches is
 /// not read), every other pair that reads a region the cover's ball
-/// ([`crate::Reach::ball`]).
+/// ([`crate::Reach::ball`]). The table hands it only to a pair that
+/// [`reads_its_own_region`].
 ///
 /// # Errors
 ///
@@ -2017,6 +2018,20 @@ pub fn builds(a: SurfaceKind, b: SurfaceKind) -> bool {
 pub fn traced_in_r3(a: SurfaceKind, b: SurfaceKind) -> bool {
     use crate::ssi::enclose::has_implicit_enclosure;
     has_implicit_enclosure(a) && has_implicit_enclosure(b)
+}
+
+/// **Whether a pair of kinds `a` and `b` is read over the region its own
+/// faces can share** (C3, [`pair_section_over`]): plane × cone, which
+/// reads that region's window along the cone's axis from its apex. Every
+/// other pair traced in ℝ³ is read over the operation's region for now
+/// (`work/sectcone/the-other-region-arms-read-the-operations-region-not-the-pairs-own.md`):
+/// handed the cover's ball, a pair whose faces meet only at a touch, a
+/// cylinder resting on a cone's apex, is read over a ball within the band
+/// of that point and escalates where the operation's region refuses it by
+/// name.
+#[must_use]
+pub fn reads_its_own_region(a: SurfaceKind, b: SurfaceKind) -> bool {
+    matches!(arm(a, b), Arm::PlaneCone)
 }
 
 /// **The tangent circle of a coaxial pair**, where the pair's own pose

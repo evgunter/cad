@@ -51,11 +51,13 @@
 //! march's, is ever marched. The table is read
 //! through a [`SectionReader`], which takes the operation's one band and
 //! one region at its making, so every pair is classified and carried at
-//! that band. A pair traced in ℝ³ is read over the region its own faces
+//! that band. A plane × cone pair is read over the region its own faces
 //! can share (C3), which the glue door builds and hands it as a cover
-//! ([`SectionReader::read`], `glue::section_door`), and over the
-//! operation's region only where it has none ([`SectionTable::region_for`],
-//! which the readers of a pair the table does not hold read too). An
+//! ([`SectionReader::read`], `glue::section_door`,
+//! `geom_brep::reads_its_own_region`); every other pair traced in ℝ³, and
+//! a plane × cone pair handed none, over the operation's region
+//! ([`SectionTable::region_for`], which the readers of a pair the table
+//! does not hold read too). An
 //! empty table (`Default`) is a reduction that read no section: a
 //! sweep-only door's.
 
@@ -253,10 +255,11 @@ impl<T: crate::props::AtRestPolicy> SectionReader<T> {
     /// table's march door: the section on the pair's first read, the held
     /// one after, at the same band. A pair traced in ℝ³ is read over
     /// `domain`, the region the pair's own faces can share (C3,
-    /// `glue::section_door`'s `pair_domains`), held as a cover
+    /// `glue::section_door`'s `pair_domains`, which builds one for a pair
+    /// that `geom_brep::reads_its_own_region`), held as a cover
     /// ([`geom_brep::pair_section_over`]); with none, over the
-    /// operation's region ([`SectionTable::region_for`]). `None` where the value does not build
-    /// the kind pair. The glue door keeps two splines out
+    /// operation's region ([`SectionTable::region_for`]). `None` where
+    /// the value does not build the kind pair. The glue door keeps two splines out
     /// (`glue::section_door`): their section is read with the rows and
     /// corners they share handed in, which the guard reads and the table
     /// does not, and the guard refuses a held spline pair rather than

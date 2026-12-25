@@ -1983,8 +1983,7 @@ struct PartnerDistance<T: geom_core::Real> {
 #[derive(Clone, Copy)]
 enum Ahead<T: geom_core::Real> {
     /// **Along a straight germ line** (a plane × plane pair, two cones'
-    /// rulings through their apex, a line pair through a cone's apex at
-    /// the cone face's reach): the partner site's foot
+    /// rulings through their apex): the partner site's foot
     /// parameter on the germ's own line, from the germ's site, in metres,
     /// the germ's unit direction against the chord to the partner, which
     /// the facing test decided positive (`GermJoinRead::Facing`,

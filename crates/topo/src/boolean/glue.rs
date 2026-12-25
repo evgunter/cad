@@ -633,8 +633,9 @@ fn pairs_among(
 /// of faces whose boxes overlap and whose kinds the section value builds
 /// ([`geom_brep::pair_section::builds`]): by classification, or a
 /// spline wall and a partner with an implicit residual, held unread
-/// ([`geom_brep::SplineImplicitPose::of`]), at the operation's band, each
-/// surface pair over the region its own faces can share (C3, [`pair_domains`]),
+/// ([`geom_brep::SplineImplicitPose::of`]), at the operation's band, a
+/// plane × cone pair over the region its own faces can share (C3,
+/// [`pair_domains`]) and every other pair over the operation's region,
 /// and the coincidences the join reads,
 /// per face pair of the two operands: each coincidence decided `Zero`
 /// that the pair's section stands on one row, read from the table, at
@@ -702,8 +703,9 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
     // tolerance ([`crate::cover::meet_within`]), which holds every section
     // point the operation can use; none where their boxes do not
     // overlap, so that no face pair does. It is the region a pair with no
-    // region of its own is read over; each surface pair the door reads is
-    // read over where its own faces' covers meet ([`pair_domains`]). Each
+    // region of its own is read over; a surface pair that reads its own
+    // (`geom_brep::reads_its_own_region`, plane × cone) is read over where
+    // its own faces' covers meet ([`pair_domains`]). Each
     // face's cover once: every face's for the region and the pairs'
     // regions, the served faces' boxes for the pairs.
     let pad = boxes::sweep_pad(band);
@@ -764,7 +766,16 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
         (b, &b_covers),
         hulls.and_then(|(ca, cb)| crate::cover::covers_meet(&ca, &cb)),
         (
-            &pairs.iter().map(|&(_, pair)| pair).collect::<Vec<_>>(),
+            &pairs
+                .iter()
+                .map(|&(_, pair)| pair)
+                .filter(|&(fa, fb)| {
+                    geom_brep::reads_its_own_region(
+                        surface(a, fa).1.kind(),
+                        surface(b, fb).1.kind(),
+                    )
+                })
+                .collect::<Vec<_>>(),
             boxes::sweep_pad_width(band),
         ),
     );
@@ -811,7 +822,7 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
 
 /// **The region each surface pair's own faces can share** (C3): for
 /// every surface pair, A's then B's, among the face `pairs` the door
-/// reads, the hull over those face pairs of where their covers meet
+/// hands it (those that [`geom_brep::reads_its_own_region`]), the hull over those face pairs of where their covers meet
 /// ([`crate::cover::covers_meet`]), met with where the two operands' covers
 /// meet (which holds every face pair's meet, so the meet narrows no
 /// region and only the readings of it), and widened by `tolerance`, the

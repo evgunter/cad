@@ -887,16 +887,17 @@ fn a_box_face_through_a_virtual_apex_builds_every_op() {
 /// op.** The face of [`frustum_and_virtual_apex_box`] is turned `0.1` rad
 /// past the tangent plane (`D ≈ 0.1`) and moved `±ε/2` along its normal,
 /// so it stands within ε of the apex while its section's far branch
-/// starts `|δ|/D ≈ 5·ε` from it, in the band: the reading over the
+/// starts `|δ|/D ≈ 5·ε` from it, in the band: a reading over the
 /// operation's region, which holds the apex, refuses
-/// (`geom_brep::SectionPoseRead::PlaneConeApexPair`), and that region is what the section value
-/// reads.
-/// The frustum stays `≈ 0.55/cos α` clear of the apex, and over that
-/// span the line pair through the apex stands within ε of the section by
-/// the oracle ([`pair_miss`]), so the plane wall lane reads the pair at
-/// the cone face's reach, where it is the line pair, and every op builds
-/// in both orders against its closed form, at every ε. Both apex
-/// heights: the frustum on the near nappe and on the far one.
+/// (`geom_brep::SectionPoseRead::PlaneConeApexPair`). The section table
+/// reads the pair over the region its own faces can share (C3), where
+/// the cone's window along its axis starts `≈ 0.55` past the apex. The
+/// frustum stays `≈ 0.55/cos α` clear of the apex, and over that span
+/// the line pair through the apex stands within ε of the section by the
+/// oracle ([`pair_miss`]), so the value holds the line pair cut to the
+/// window, the join carries it, and every op builds in both orders
+/// against its closed form, at every ε. Both apex heights: the frustum
+/// on the near nappe and on the far one.
 #[test]
 fn a_box_face_moved_within_eps_of_a_virtual_apex_builds_every_op() {
     let tol = Tol::witness();
@@ -1017,9 +1018,10 @@ fn the_ops_of_a_box_face_within_eps_of_a_virtual_apex_are_embedded() {
 /// `≈ d` from the apex, where the section, a hyperbola arm whose far
 /// branch starts `ε/(2·D)` from the apex, leans off the line pair by
 /// `≈ (a/x)²/2` at a site `x` from the apex: read as the germ's own
-/// tangent carried along the chord, the lean stands past the band, so a
-/// straight partner is tested against the line pair the cone face's
-/// reach read, both sites on one line of it.
+/// tangent carried along the chord, the lean stands past the band. Read
+/// over the region the pair's own faces can share (C3), whose window
+/// along the cone's axis starts at the near rim, the value holds the
+/// line pair cut to that window, and the germs ride its generators.
 ///
 /// The poses, per ε, are where main `48aea303da` builds them (probe runs
 /// 50722360340 and 50723822181): at the default ε, `d` from `3e-5` down
