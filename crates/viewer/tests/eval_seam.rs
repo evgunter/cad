@@ -721,13 +721,37 @@ fn an_edit_that_cancels_a_run_reuses_the_part_it_had_built() {
     );
 }
 
-/// **A run given up for an edit places the part that it was building, and
-/// one that is canceled does not**, by a person or because another document
-/// is open: canceled, it says so, though nothing but that placement was left
-/// of it. Red if a canceled edit lands as the picture.
+/// Holds operations of the node `at` as they start: each says so on the
+/// first channel, and goes on once it is let go on the second.
+#[cfg(not(target_family = "wasm"))]
+fn holding(
+    at: pncad::document::RecipeNodeId,
+) -> (
+    KeptResults<f64>,
+    std::sync::mpsc::Receiver<()>,
+    std::sync::mpsc::Sender<()>,
+) {
+    let (starts, began) = std::sync::mpsc::channel();
+    let (let_go, go) = std::sync::mpsc::channel::<()>();
+    let seat = std::sync::Mutex::new((starts, go));
+    let kept = KeptResults::rehearsing(move |id| {
+        if id == at {
+            let (starts, go) = &*seat.lock().expect("one at a time");
+            // A test that is over has dropped the other ends.
+            let _ = starts.send(());
+            let _ = go.recv();
+        }
+    });
+    (kept, began, let_go)
+}
+
+/// **A run given up for an edit places the body that it was working out,
+/// and one that is canceled does not**, by a person or because another
+/// document is open: canceled, it says so, though nothing but that placement
+/// was left of it. Red if a canceled edit lands as the picture.
 #[cfg(not(target_family = "wasm"))]
 #[test]
-fn a_canceled_run_does_not_place_what_it_was_building() {
+fn a_canceled_run_does_not_place_what_it_was_working_out() {
     #[derive(Debug, PartialEq)]
     enum By {
         Edit,
@@ -736,44 +760,52 @@ fn a_canceled_run_does_not_place_what_it_was_building() {
         AnotherDocument,
     }
     let tol = Tol::witness();
+    let plate = |name: &str| {
+        let doc =
+            pncad::document::ProfileDoc::empty(pncad::document::DocumentId::derive(name), tol);
+        let (doc, profile) = common::inserted(&doc, common::square(0.02), tol);
+        let extrude = pncad::document::Node::Extrude {
+            profile: profile.into(),
+            distance: common::len(0.02),
+        };
+        let (doc, extrude) = common::inserted(&doc, extrude, tol);
+        let (doc, placed) = common::placed(&doc, extrude, tol);
+        (doc, extrude, placed)
+    };
     for by in [
         By::Edit,
         By::Person,
         By::PersonAfterAnEdit,
         By::AnotherDocument,
     ] {
-        // Dropped after the parts, which let go of a run still held.
+        // Dropped after the channels, which let go of a run still held.
         let mut seam = viewer::evalseam::ThreadEvaluator::new();
-        let name = |name| match by {
-            By::AnotherDocument => name,
+        let name = match by {
+            By::AnotherDocument => "seam-other",
             _ => "seam-one",
         };
-        let (first, next) = (
-            two_parts_in("seam-one", tol),
-            two_parts_in(name("seam-other"), tol),
-        );
-        let submit =
-            |seam: &mut viewer::evalseam::ThreadEvaluator, generation, parts: &TwoParts| {
-                seam.submit(EvalRequest {
-                    generation,
-                    doc: Arc::new(parts.host.clone()),
-                    tol,
-                    resolver: Some(parts.store.clone()),
-                    kept: unkept(),
-                });
-                let reached = parts.at_the_second.recv();
-                reached.expect("the run comes to build the second part");
-            };
-        submit(&mut seam, Generation::FIRST, &first);
-        // A run that made nothing is not handed out.
-        seen_once_placed(&mut seam, first.placing[0]);
+        let ((doc, extrude, placed), (next, of_next, _)) = (plate("seam-one"), plate(name));
+        let (kept, began, let_go) = holding(extrude);
+        let (kept_next, next_began, _next_held) = holding(of_next);
+        let mut submit = |generation, doc, kept| {
+            seam.submit(EvalRequest {
+                generation,
+                doc: Arc::new(doc),
+                tol,
+                resolver: None,
+                kept: (kept, RunOf::Committed),
+            });
+        };
+        submit(Generation::FIRST, doc, kept);
+        began.recv().expect("the run comes to the body");
         if by != By::Person {
-            submit(&mut seam, Generation::FIRST.next(), &next);
+            submit(Generation::FIRST.next(), next, kept_next);
+            next_began.recv().expect("so does the one after it");
         }
         if matches!(by, By::Person | By::PersonAfterAnEdit) {
             seam.cancel();
         }
-        first.let_go.send(()).expect("the run waits");
+        let_go.send(()).expect("the run waits");
         let last = std::iter::repeat_with(|| {
             std::thread::sleep(std::time::Duration::from_millis(1));
             seam.poll()
@@ -784,12 +816,138 @@ fn a_canceled_run_does_not_place_what_it_was_building() {
         .expect("it ends, and what it made is handed out");
         let ran = last.ended().expect("its last word");
         if by == By::Edit {
-            assert!(ran.is_ok(), "{by:?}: it placed the part, its last step");
+            assert!(ran.is_ok(), "{by:?}: it placed the body, its last step");
         } else {
             let ran = ran.expect_err("it was canceled");
             assert_eq!(ran.halted(), Some(Halted::Canceled), "{by:?}");
-            assert!(ran.owed(first.placing[1]).is_some(), "{by:?}");
+            assert!(ran.owed(placed).is_some(), "{by:?}");
         }
+    }
+}
+
+/// The shipped seam, its runs of the first document over results that hold
+/// one operation, once they are told to.
+#[cfg(not(target_family = "wasm"))]
+struct Holds {
+    inner: viewer::evalseam::ThreadEvaluator,
+    of: pncad::document::DocumentId,
+    kept: KeptResults<f64>,
+}
+
+#[cfg(not(target_family = "wasm"))]
+impl EvalService for Holds {
+    fn submit(&mut self, mut request: EvalRequest) {
+        if request.doc.id() == self.of {
+            request.kept.0 = self.kept.clone();
+        }
+        self.inner.submit(request);
+    }
+
+    fn cancel(&mut self) {
+        self.inner.cancel();
+    }
+
+    fn poll(&mut self) -> Option<EvalSeen> {
+        self.inner.poll()
+    }
+
+    fn busy(&self) -> bool {
+        self.inner.busy()
+    }
+}
+
+/// **A window that lets go of a run in the middle of an operation** shows
+/// what it had, or the document it went to, and nothing of that run: by
+/// Cancel and by a new document, which does not wait for it. The operation is
+/// finished and no other begins. Quitting waits for it, and leaves no run.
+/// Red if a run that was let go lands, or starts what is left of it.
+#[cfg(not(target_family = "wasm"))]
+#[test]
+fn a_run_that_the_window_lets_go_of_never_lands() {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    #[derive(Debug, PartialEq)]
+    enum By {
+        Cancel,
+        NewDocument,
+        Quitting,
+    }
+    let tol = Tol::witness();
+    for by in [By::Cancel, By::NewDocument, By::Quitting] {
+        let (doc, _, extrude) = common::parametric_plate(tol);
+        let (holds, started) = (
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(AtomicUsize::new(0)),
+        );
+        let (starts, began) = std::sync::mpsc::channel();
+        let (let_go, go) = std::sync::mpsc::channel::<()>();
+        let seat = std::sync::Mutex::new((starts, go));
+        let kept = KeptResults::rehearsing({
+            let (holds, started) = (Arc::clone(&holds), Arc::clone(&started));
+            move |id| {
+                started.fetch_add(1, Ordering::SeqCst);
+                if id == extrude && holds.load(Ordering::SeqCst) {
+                    let (starts, go) = &*seat.lock().expect("one at a time");
+                    let _ = starts.send(());
+                    let _ = go.recv();
+                }
+            }
+        });
+        let seam = Holds {
+            inner: viewer::evalseam::ThreadEvaluator::new(),
+            of: doc.id(),
+            kept,
+        };
+        let mut session = DocSession::new(doc, tol, Box::new(seam));
+        let until = |session: &mut DocSession, landing: Landing| {
+            let landings = std::iter::repeat_with(|| {
+                std::thread::sleep(std::time::Duration::from_millis(1));
+                session.pump()
+            });
+            landings
+                .take(10_000)
+                .flatten()
+                .find(|&landed| landed == landing)
+                .expect("it comes")
+        };
+        until(&mut session, Landing::Landed);
+        let shown = Arc::clone(session.evaluation_arc().expect("landed"));
+        holds.store(true, Ordering::SeqCst);
+        session.perform(SessionOp::SetVariable {
+            var: common::thickness_var(session.committed_doc()),
+            value: SlotValue::Continuous(0.010),
+        });
+        began.recv().expect("the edit's run comes to the body");
+        let begun = started.load(Ordering::SeqCst);
+        match by {
+            By::Cancel => {
+                session.perform(SessionOp::CancelEvaluation);
+                let_go.send(()).expect("the run waits");
+                until(&mut session, Landing::Canceled);
+                let now = session.evaluation_arc().expect("a picture is still shown");
+                assert!(Arc::ptr_eq(now, &shown), "what stood before the edit");
+                assert_eq!(session.outstanding(), Outstanding::Canceled);
+            }
+            By::NewDocument => {
+                let name = "another".to_owned();
+                let new = session.perform(SessionOp::NewDocument { name });
+                assert!(new.refusal.is_none(), "{:?}", new.refusal);
+                until(&mut session, Landing::Landed);
+                let new = Arc::clone(session.evaluation_arc().expect("landed"));
+                let_go.send(()).expect("the old run goes on beside it");
+                until(&mut session, Landing::Stale);
+                let now = session.evaluation_arc().expect("landed");
+                assert!(Arc::ptr_eq(now, &new), "the new document's");
+                assert_eq!(session.outstanding(), Outstanding::Current);
+            }
+            By::Quitting => {
+                let_go.send(()).expect("the run waits");
+                drop(session);
+                // The hook goes with the results, which each run holds.
+                assert_eq!(Arc::strong_count(&started), 1, "no run is left");
+                continue;
+            }
+        }
+        assert_eq!(started.load(Ordering::SeqCst), begun, "{by:?}");
     }
 }
 

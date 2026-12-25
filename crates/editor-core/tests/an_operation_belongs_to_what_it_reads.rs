@@ -175,11 +175,12 @@ fn an_edit_beside_an_operation_does_not_start_it_again() {
         )
         .expect("it finishes");
         assert!(next.stands().all(|(_, stand)| stand.is_ok()));
-        let first = first.join().unwrap().expect_err("it was canceled");
-        assert_eq!(first.halted(), Some(Halted::Canceled));
-        assert!(first.stand(slow).is_ok(), "what ran, finished");
-        assert!(first.stand(copy).is_ok(), "and was placed");
-        assert_eq!(first.owed(over), Some(Owed::Stopped), "and no more");
+        // It takes what the next one made meanwhile, so it may end whole.
+        let finished = match first.join().unwrap() {
+            Ok(first) => first.stand(slow).is_ok(),
+            Err(first) => first.stand(slow).is_ok(),
+        };
+        assert!(finished, "what ran, finished");
     });
     let started = [slow, copy, over].map(|id| starts.of(id));
     assert_eq!(started, [1, 1, 1]);
@@ -285,7 +286,11 @@ fn a_part_that_lacks_a_part_is_built_again() {
     let outer = ProfileDoc::empty_derived("a-part-that-lacks-one", tol);
     let (outer, solid) = block(outer, (0.0, 1.0), (0.0, 1.0), 0.5);
     let (outer, _) = fixture::insert(outer, fixture::mated_instance(inner));
-    let outer = fixture::place(outer, solid).0;
+    let (outer, product) = fixture::insert(outer, fixture::stood(solid));
+    let set = DocEdit::SetProduct {
+        product: Some(product.into()),
+    };
+    let outer = outer.apply(&set, tol).expect("a product").doc;
     let mut lacking = fixture::resolver::PartStore::default();
     lacking.insert(outer.clone(), tol);
     let outer = parts.insert(outer, tol);
@@ -651,6 +656,17 @@ fn an_operation_that_refused_is_not_asked_again() {
     );
 }
 
+/// A part that stands, and beside its product holds a refusal.
+fn a_refusing_part(tol: Tol) -> (Arc<dyn PartResolver>, DocRef) {
+    let part = ProfileDoc::empty_derived("a-part-that-refuses", tol);
+    let (part, solid) = block(part, (0.0, 1.0), (0.0, 1.0), 0.5);
+    let (part, _) = too_thick(part, solid);
+    let part = fixture::place(part, solid).0;
+    let mut parts = fixture::resolver::PartStore::default();
+    let part = parts.insert(part, tol);
+    (Arc::new(parts), part)
+}
+
 /// `doc` with `of` shelled by a wall thicker than it is, which refuses.
 fn too_thick(doc: ProfileDoc, of: RecipeNodeId) -> (ProfileDoc, RecipeNodeId) {
     let shell = Node::Shell {
@@ -738,15 +754,9 @@ fn a_refusal_is_asked_again_under_other_terms() {
 #[test]
 fn a_part_that_holds_a_refusal_is_built_again_at_another_allowance() {
     let tol = Tol::witness();
-    let part = ProfileDoc::empty_derived("a-part-that-refuses", tol);
-    let (part, solid) = block(part, (0.0, 1.0), (0.0, 1.0), 0.5);
-    let (part, _) = too_thick(part, solid);
-    let part = fixture::place(part, solid).0;
-    let mut parts = fixture::resolver::PartStore::default();
-    let part = parts.insert(part, tol);
+    let (resolver, part) = a_refusing_part(tol);
     let host = ProfileDoc::empty_derived("a-refusing-parts-host", tol);
     let (host, instance) = fixture::insert(host, fixture::mated_instance(part));
-    let resolver: Arc<dyn PartResolver> = Arc::new(parts);
     let kept = KeptResults::default();
     let run = |factor| {
         let opts = EvalOptions {
@@ -759,6 +769,41 @@ fn a_part_that_holds_a_refusal_is_built_again_at_another_allowance() {
         (run.part_evaluations, run.recomputed)
     };
     assert_eq!([1, 1, 2, 2].map(run), [(1, 1), (0, 0), (1, 1), (0, 0)]);
+}
+
+/// **A family is the one of its own run's members**, and not one kept
+/// under the same keys: two instances of a part that holds a refusal, which
+/// another allowance builds again. Red if the family of the first allowance
+/// is handed out at the second.
+#[test]
+fn a_family_is_of_its_own_runs_members() {
+    let (resolver, part) = a_refusing_part(Tol::witness());
+    let host = ProfileDoc::empty_derived("a-family-of-instances", Tol::witness());
+    let (host, k) = fixture::index(host, "k", 2);
+    let along = fixture::slides_along(k, [1.0, 0.0, 0.0], 2.0);
+    let along = editor_core::Placed::of(&host, Vec::new(), along).bundle();
+    let world = editor_core::Operand::Var(editor_core::VarId::WORLD);
+    let (host, copies) = fixture::insert(host, Node::instantiate_part(part, world, along));
+    let kept = KeptResults::default();
+    let run = |factor| {
+        let opts = EvalOptions {
+            resolver: Some(Arc::clone(&resolver)),
+            ..times(factor)
+        };
+        let of = (&kept, RunOf::Committed);
+        let run = run(&host, of, &CancelToken::new(), &opts, &|_| ()).expect("it finishes");
+        let Ok(editor_core::Stand::Family(family)) = run.stand(copies) else {
+            panic!("a family: {:?}", run.stand(copies));
+        };
+        let members = &family.members.members;
+        assert_eq!(members.len(), 2);
+        (members.iter())
+            .map(|(_, member)| Arc::clone(&member.verdicts))
+            .collect::<Vec<_>>()
+    };
+    let [first, again, other] = [1, 1, 2].map(run);
+    let served = |by: &[Arc<_>]| [0, 1].map(|at| Arc::ptr_eq(&first[at], &by[at]));
+    assert_eq!([served(&again), served(&other)], [[true; 2], [false; 2]]);
 }
 
 /// **A store is one document's**: a run of another takes nothing from it and
