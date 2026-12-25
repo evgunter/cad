@@ -5879,6 +5879,10 @@ impl<T: Real> Real for Sym<T> {
         Self::posed_cone_foot(at, by, apex, k, half_angle)
     }
 
+    fn sphere_offset(at: [Self; 3], o: [Self; 3], r: Self) -> Self {
+        Self::posed_sphere_offset(at, o, r)
+    }
+
     fn tube_stand(
         rho: Self,
         at: [Self; 3],
@@ -8820,6 +8824,13 @@ mod reading_rows {
                     proven_zero(
                         Sym::harmonic_belly(curve, o, n)
                             - crate::real::plain_harmonic_belly(curve, o, n),
+                    ),
+                ),
+                (
+                    "sphere_offset",
+                    proven_zero(
+                        Sym::sphere_offset(q, o, n[0])
+                            - crate::real::plain_sphere_offset(q, o, n[0]),
                     ),
                 ),
                 ("quartic_disc", proven_zero(disc - plain_disc)),

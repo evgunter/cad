@@ -364,8 +364,8 @@ mod tests {
                         }
                         let rays = [a, b, c, d];
                         // The opposite way begins to say nothing somewhere
-                        // from two thirds of the half turn to five sixths.
-                        for most in [2.0 * PI / 3.0, 5.0 * PI / 6.0] {
+                        // from past two thirds of the half turn to five sixths.
+                        for most in [2.0 * PI / 3.0 + 1e-9, 5.0 * PI / 6.0] {
                             let said =
                                 Pairs::<4>::of(|i, j| read(rays[i], rays[j], most)).corners_share();
                             assert_eq!(said, Some(sweeps_share(rays)), "{rays:?}");

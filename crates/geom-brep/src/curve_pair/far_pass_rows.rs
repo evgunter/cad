@@ -18,6 +18,7 @@ test_utils::gated_to![
 use core::f64::consts::{PI, TAU};
 
 use geom::Curve3;
+use geom_core::k_stats::Bracket;
 use geom_core::{Band, Point3, Size, Vec3};
 
 use super::{Hit, Span, meet};
@@ -119,7 +120,9 @@ fn passes(off: impl Fn(f64) -> f64, (from, to): (f64, f64), wide: f64) -> Vec<(f
 /// **Every answer is the arc's own.** Each crossing or touch of the arc has a
 /// meeting by it, each meeting is by one, and an arc that holds the pass in the
 /// band is refused. At least a third of the poses answer though the whole turn
-/// refuses. Red where a refused piece is passed over wherever it is.
+/// refuses, and the refusal passed over leaves nothing on an answer's record.
+/// Red where a refused piece is passed over wherever it is, and where the first
+/// walk's refusal stays on the record.
 #[test]
 fn a_pass_in_the_band_off_the_arc_leaves_its_meetings_read() {
     let eps = 1e-9;
@@ -172,10 +175,15 @@ fn a_pass_in_the_band_off_the_arc_leaves_its_meetings_read() {
         let ends = [off(arc.0), off(arc.1)].map(f64::abs);
         assert!(ends[0].min(ends[1]) > 40.0 * eps, "{k}: an end in the band");
         let truth = passes(off, arc, 10.0 * eps);
-        let Ok(met) = meet(&Span::new(&a, arc), &turn(&b), band) else {
+        let bracket = Bracket::open();
+        let met = meet(&Span::new(&a, arc), &turn(&b), band);
+        let open = bracket.finish().escalations;
+        let Ok(met) = met else {
+            assert!(!open.is_empty(), "{k}: a refusal that rests on nothing");
             refused_on += usize::from(on_it);
             continue;
         };
+        assert!(open.is_empty(), "{k}: an answer beside {open:?}");
         past += usize::from(meet(&turn(&a), &turn(&b), band).is_err());
         let at: Vec<f64> = (met.points.iter())
             .map(|m| match m.on_a {

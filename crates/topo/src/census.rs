@@ -2035,7 +2035,7 @@ fn distance<T: Decide>(geo: &Geo<T>, u: Point3<T>, cell: EntityId) -> Option<Mar
     match cell {
         EntityId::Vertex(v) => Some(Margin::norm3(u - *geo.vmap.get(&v)?)),
         EntityId::Edge(e) => {
-            let e = line_edge(geo, e)?.span();
+            let e = geo.line_edge(e)?.span();
             Some(Margin::of(e.line().distance_within(u, (T::zero(), e.arc))))
         }
         EntityId::Face(f) => {
@@ -2062,24 +2062,19 @@ fn distance<T: Decide>(geo: &Geo<T>, u: Point3<T>, cell: EntityId) -> Option<Mar
     }
 }
 
-/// The line edge `e`'s snapshot entry, or `None` for a curved one.
-fn line_edge<T: Real>(geo: &Geo<T>, e: EdgeKey) -> Option<&EdgeGeo<T>> {
-    geo.edges.iter().find(|g| g.key == e)
-}
-
 /// Where two cells' carriers meet: a vertex's point, two lines' closest
 /// point on the first, or a line's point on a plane. `None` for a curved
 /// cell, two faces, or carriers that are parallel.
 fn meeting_point<T: Real>(geo: &Geo<T>, (p, q): (EntityId, EntityId)) -> Option<Point3<T>> {
     let line_plane = |e: EdgeKey, f: FaceKey| {
-        let (e, f) = (line_edge(geo, e)?, planar_face(geo, f)?);
+        let (e, f) = (geo.line_edge(e)?, planar_face(geo, f)?);
         let along = e.dir.get().dot(f.normal);
         bounded(e.p0 + e.dir.get() * ((f.origin - e.p0).dot(f.normal) / along))
     };
     match (p, q) {
         (EntityId::Vertex(v), _) | (_, EntityId::Vertex(v)) => geo.vmap.get(&v).copied(),
         (EntityId::Edge(a), EntityId::Edge(b)) => {
-            let (a, b) = (line_edge(geo, a)?, line_edge(geo, b)?);
+            let (a, b) = (geo.line_edge(a)?, geo.line_edge(b)?);
             let k = a.dir.get().dot(b.dir.get());
             let w = a.p0 - b.p0;
             let s = (k * b.dir.get().dot(w) - a.dir.get().dot(w)) / (T::one() - k.powi(2));
@@ -2103,7 +2098,7 @@ fn bounded<T: Real>(p: Point3<T>) -> Option<Point3<T>> {
 fn ends<T: Real>(geo: &Geo<T>, cell: EntityId) -> Vec<Point3<T>> {
     match cell {
         EntityId::Vertex(v) => geo.vmap.get(&v).copied().into_iter().collect(),
-        EntityId::Edge(e) => line_edge(geo, e).map_or_else(Vec::new, |e| vec![e.p0, e.p1]),
+        EntityId::Edge(e) => geo.line_edge(e).map_or_else(Vec::new, |e| vec![e.p0, e.p1]),
         _ => Vec::new(),
     }
 }
@@ -4147,6 +4142,20 @@ impl<T: Real> Geo<T> {
         self.edges.iter().find(|d| d.key == e)
     }
 
+    /// The line edges bounding `f`.
+    fn sides_of(&self, f: FaceKey) -> impl Iterator<Item = &EdgeGeo<T>> + '_ {
+        self.edges
+            .iter()
+            .filter(move |e| e.f_plus == f || e.f_minus == f)
+    }
+
+    /// The faces whose boundary holds `v`.
+    fn faces_of(&self, v: VertexKey) -> Vec<FaceKey> {
+        self.vertex_faces
+            .get(&v)
+            .map_or_else(Vec::new, |fs| fs.iter().copied().collect())
+    }
+
     /// Whether `a` and `b` are one vertex or sit on one point — the
     /// structural rung of D1 tier 3′ ("same surface or point key"): an
     /// op's copies of one vertex share its point, and so do the cones of
@@ -4163,20 +4172,6 @@ impl<T: Real> Geo<T> {
     /// vertex (`boolean::reduce::PendingRow`). The census reads keys,
     /// not lineage, so it cannot tell a pinch from a value decision and
     /// does not ask for the record.
-    /// The line edges bounding `f`.
-    fn sides_of(&self, f: FaceKey) -> impl Iterator<Item = &EdgeGeo<T>> + '_ {
-        self.edges
-            .iter()
-            .filter(move |e| e.f_plus == f || e.f_minus == f)
-    }
-
-    /// The faces whose boundary holds `v`.
-    fn faces_of(&self, v: VertexKey) -> Vec<FaceKey> {
-        self.vertex_faces
-            .get(&v)
-            .map_or_else(Vec::new, |fs| fs.iter().copied().collect())
-    }
-
     fn same_point(&self, a: VertexKey, b: VertexKey) -> bool {
         a == b
             || matches!(

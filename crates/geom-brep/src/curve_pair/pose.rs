@@ -3674,7 +3674,7 @@ pub(crate) fn ends_as<N: geom_core::decision::Names, T: Decide>(
 /// one plane.
 #[expect(
     clippy::disallowed_methods,
-    reason = "two circles' centres, which circles store: a circle's datum (work/oneround/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+    reason = "two circles' centres, which circles store: a circle's datum (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
 fn coplanar_circles<T: Decide>(
     ka: &dyn Conic<T>,

@@ -70,6 +70,7 @@ fn window<'a, T: Decide>(
     band: Band,
 ) -> Span<'a, T> {
     /// The most doublings: from a few bands to past any coordinate.
+    // work-bound: construction — a line or a spline is met out to the last place read, unproved clear
     const DOUBLINGS: u32 = 80;
     let carrier = span.carrier();
     let round = carrier.conic().is_some();
