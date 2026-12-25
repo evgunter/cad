@@ -2,10 +2,11 @@
 id: a-union-of-two-cone-collars-and-a-post-depends-on-member-order
 kind: issue
 title: Two stacked collars of one cone united with a post through the upper one have 11 faces in four member orders and 10 in the other two
-status: open
+status: closed
 priority: P1
 cost: M
 opened: 2026-12-24
+closed: 2026-12-25
 ---
 
 ## Witness
@@ -37,3 +38,10 @@ cylinder's rule, under which two collars and a post give one result in
 every order. Three collars do not, on a cylinder either:
 `work/topo/a-unions-stacked-coaxial-walls-finish-as-one-face-or-two-by-member-order.md`.
 
+## Closed (2026-12-25)
+
+By the same change (`crates/topo/README.md`, `[topo.seams]`): a cone is asked
+whether its wall winds, as a cylinder is, and keeps an edge only where its
+free end is the apex. All six orders have 10 faces and one set of names, and
+three stacked collars with a post agree in all 24. The door test is
+`two_cone_collars_and_a_post_name_alike_in_every_order`.

@@ -2,8 +2,9 @@
 id: a-post-across-a-ring-caps-seam-gives-other-faces-by-tool-order
 kind: issue
 title: A block less a ring's cap and a post across the cap's seam has other faces and names when its tools are listed the other way round
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-25
 priority: P1
 cost: M
 ---
@@ -68,3 +69,13 @@ When both orders of the four posts give one result, and a wall that does wind
 still keeps the edge that holds its period open.
 `a_block_less_a_ring_cap_and_a_post_builds_in_both_tool_orders` in `editor-core`
 then compares the names of the post across the seam too.
+
+## Closed (2026-12-25)
+
+The merge settles the cuts on a curved wall at the fold's last step, and
+asks a whole run whether it winds (`crates/topo/README.md`, `[topo.seams]`).
+The four posts, the one clear of the seam and the slab give one result with
+one set of names in both orders, with the ring's seam at 0. The posts with the
+block's top at z = -0.1 and the round post were not run again. The cap itself is its two bands and a flat
+wherever the ring's seam stood. The door test is
+`a_block_less_a_ring_cap_and_a_post_names_alike_in_both_tool_orders`.
