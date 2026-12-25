@@ -826,8 +826,12 @@ fn past_twice_the_band<N: geom_core::Names, V: Decide>(apart: V, row: N, band: B
     let Ok(padded) = band.padded(band.escalate()) else {
         return false;
     };
-    let apart = Margin::of(apart);
-    geom_core::k_stats::shown(row, apart, padded, "the edge's crossing is read")
+    geom_core::k_stats::shown(
+        row,
+        Margin::of(apart),
+        padded,
+        "the edge's crossing is read",
+    )
 }
 
 /// **Whether a point, every point within `reach` of it alike, is decided
@@ -2220,7 +2224,7 @@ mod beside_rows {
         fn read<T: Decide>(apart: T) -> (bool, Vec<Sign>) {
             let band = Band::new(1e-9, 1e-8).unwrap();
             let bracket = Bracket::open();
-            let name = crate::sphere_region::SphereRegionRead::Component;
+            let name = geom_core::test_support::StandIn::Reading;
             let clear = past_twice_the_band(apart, name, band);
             let left = bracket.finish();
             assert!(left.escalations.is_empty(), "{left:?}");
