@@ -2879,3 +2879,9 @@ PR 10833: no red is its own (clippy, gates, doc gate, demos under clippy, `geom-
 ## 2026-12-25 00:08Z: a found value has one door back to its scalar
 
 Ruled for `a-search-hands-out-what-it-found`: the search runs on `T::Value`, and `StoresFoot::found` takes its pair to a `T` together with the step of the equations that it solves. It stands inside DL5.3 as written (the search returns no `T`; the tangent is built by "a trait with a body on each side"), so nothing goes to Ev. Condition: `found` replaces `carried` where its callers allow, so there is one such door. `sweep`'s fast set at PR 10894's code: 3,114 of 3,114.
+
+## 2026-12-25 00:20Z: PR 10877's review is in; two slow reds that no row had
+
+APPROVE-WITH-FIXES, no answer found to move: a pinned refusal string in a slow `sweep` row, two places where a cap is still called a floor, and wording. Fix brief `briefs/fix-a-stop-says-which-it-was-topo.md`; reviewer archived. Main at `10a73c176ad`: `sweep`, `verbs`, `mesh`, `step-import`, `editor-core` fast 7,716 of 7,716.
+
+The review found two slow reds outside its PR. `pncad`'s `the_topo_layer_is_whole_but_for_its_construction_tier` is ours, from PR 10435: two public types of `topo` were called `LoopWinding`; the older one becomes `ChartWinding`. `mesh`'s two `d9_mesh_goldens` rows read 21 of 46 digests otherwise since some merge after PR 9031's (17:51Z on 12-24); being bisected here, since five of that window's merges are ours.
