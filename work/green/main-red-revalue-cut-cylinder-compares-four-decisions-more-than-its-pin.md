@@ -2,8 +2,9 @@
 id: main-red-revalue-cut-cylinder-compares-four-decisions-more-than-its-pin
 kind: issue
 title: Main is red on revalue_cut_cylinder: it compares 3,118 decisions in step where its pinned red names 3,114
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-25
 ---
 
 
@@ -22,3 +23,7 @@ between those two. Not bisected.
 (`main-red-three-tilted-cut-rows-and-two-revalue-rows-moved-on-12-24`) moved
 in the same range: `(3014, 2205)` to `(3032, 2205)`, and `(4471, 5425)` to
 `(4493, 5425)`.
+
+## Closed
+
+PR 10682 took its pin off, `a04d913923`. The row passes at 1e-6, 1e-9 and 1.37e-12 with main's `506aa77356e` merged into PR 10857's branch.
