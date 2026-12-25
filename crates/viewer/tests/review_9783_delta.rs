@@ -447,8 +447,8 @@ fn walk(seed: u64) -> (Vec<String>, usize) {
                 let var = viewer::world::body_read(&doc, id, body)
                     .and_then(|read| viewer::world::read_var(&doc, &read));
                 let held = var.is_some_and(|var| {
-                    viewer::world::product_read_of(&doc, var).is_some()
-                        || viewer::group::listed_in_product(&doc, var).is_some()
+                    viewer::group::in_product(&doc, var)
+                        .is_some_and(|listed| listed.shows(&doc, body))
                 });
                 let Some(act) = act_on(&mut session, id, body) else {
                     continue;
@@ -469,7 +469,7 @@ fn walk(seed: u64) -> (Vec<String>, usize) {
                 if held {
                     presses += 1;
                     let var = var.expect("held");
-                    let label = viewer::group::take_out_label(&doc, var);
+                    let label = viewer::group::take_out_label(&doc, var, body);
                     let was = made(&doc);
                     let out = session.perform(SessionOp::TakeFromProduct { node: id, body });
                     if out.refusal.is_some() {

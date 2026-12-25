@@ -35,6 +35,12 @@ refuses as well (`LoopTurnUndecided`), so the analytic kinds are the last.
 `work/topo/check-7-trusts-a-ray-through-a-face-check-6-left-undecided-where-the-walk-does-not-settle.md`
 is the same gap seen from check 7.
 
+A reader of such faces: the census's conformal patches
+(`crates/topo/src/census.rs`, `sweep_conformal_patches`) hold a
+wall against a wall, on a body that tier 3 passed, and `chart_region` orders
+each by its sense. Where a sense is wrong and unread, `chart_region` refuses
+the pair (`ChartRegionError::SenseInverted`), past the loop's own movement by ε.
+
 ## The torus is read by a count, not face by face
 
 A torus face's loops encode no side: the chart is closed both ways and has
