@@ -1114,6 +1114,12 @@ both its sides.
 - **A wrap edge that a cut leaves between two pieces goes**, whether the
   wall still winds or not. It was the seam of a face that closed on itself,
   and once that face is open no reader needs it.
+- **Where two members' walls overlap they are one face**, so the place
+  where one's copy ends inside the other is no seam. A Boolean's step knows
+  it by what its result's faces hold: two that hold area of one input face
+  are pieces of one face (`merge_faces::HeldInputs`), and they glue at that
+  step. A seam is left only between member faces that no overlap links,
+  which is a fact of the members and not of their order.
 - **So the finished body says where a seam is, and no order of members
   does.** Whether a wall winds is known of the finished body alone: a wall
   that is open after one step of a fold can be closed by a later member,

@@ -137,7 +137,7 @@ enum Doubled {
     /// ([`Body::curved_outline_ring`]): it does where the last edge closed
     /// round a hole, and refuses where a loop goes round the period or one
     /// edge joins two loops. The edges held here stay: in a part of a
-    /// skipped run ([`Body::wrap_parts`]), those a face closes on itself
+    /// skipped run ([`Body::one_face_parts`]), those a face closes on itself
     /// across before the glue. A whole run holds none.
     InTheChart(BTreeSet<EdgeKey>),
 }
@@ -189,6 +189,21 @@ pub(crate) enum WallCuts {
     Settled,
     /// They wait for the fold's last step.
     Wait,
+}
+
+/// Each face of a Boolean's result with the input faces, by operand, whose
+/// area it holds: the one it is a piece of, and each whose dropped copy it
+/// was kept for.
+pub(crate) type HeldInputs = BTreeMap<FaceKey, BTreeSet<(crate::boolean::Operand, FaceKey)>>;
+
+/// Whether two faces of a result hold area of one input face, which makes
+/// them two pieces of one face: the edge between them is where a copy of it
+/// ends, or a cut through it, and no cut that an author wrote.
+fn one_input_face(holds: &HeldInputs, f: FaceKey, g: FaceKey) -> bool {
+    holds
+        .get(&f)
+        .zip(holds.get(&g))
+        .is_some_and(|(f, g)| !f.is_disjoint(g))
 }
 
 /// A run on a torus that glues into a cap whose outline has no vertex
@@ -2444,7 +2459,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// was — never a partial commit, and the unglued curved adjacency
     /// persists in the cut-carrying form the operands already carried.
     /// The parts of a skipped run that a wrap edge divides are then
-    /// staged each as a group of its own (`wrap_parts`), so
+    /// staged each as a group of its own (`one_face_parts`), so
     /// a cut an operand's face does not need once it is open goes, and
     /// the author's cuts stay.
     ///
@@ -2475,7 +2490,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     where
         T: crate::props::AtRestPolicy,
     {
-        self.merge_coplanar_faces_staged(tol, true, &[], WallCuts::Settled)
+        self.merge_coplanar_faces_staged(tol, true, (&[], &HeldInputs::new()), WallCuts::Settled)
     }
 
     /// [`Body::merge_coplanar_faces`] over a Boolean's result, without
@@ -2490,7 +2505,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     where
         T: crate::props::AtRestPolicy,
     {
-        self.merge_coplanar_faces_staged(tol, false, &[], wall_cuts)
+        self.merge_coplanar_faces_staged(tol, false, (&[], &HeldInputs::new()), wall_cuts)
     }
 
     /// [`Body::merge_coplanar_faces_unjoined`] reading the classes a
@@ -2503,13 +2518,14 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     pub(crate) fn merge_coplanar_faces_glued_unjoined(
         &mut self,
         glued: &[Vec<crate::one_record::Wearer>],
+        holds: &HeldInputs,
         wall_cuts: WallCuts,
         tol: Tol,
     ) -> Result<MergeCoplanarOutcome, MergeCoplanarError>
     where
         T: crate::props::AtRestPolicy,
     {
-        self.merge_coplanar_faces_staged(tol, false, glued, wall_cuts)
+        self.merge_coplanar_faces_staged(tol, false, (glued, holds), wall_cuts)
     }
 
     /// [`Body::merge_coplanar_faces`] reading each pair of `glued`, two
@@ -2544,7 +2560,12 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                     .collect()
             })
             .collect();
-        self.merge_coplanar_faces_staged(tol, true, &classes, WallCuts::Settled)
+        self.merge_coplanar_faces_staged(
+            tol,
+            true,
+            (&classes, &HeldInputs::new()),
+            WallCuts::Settled,
+        )
     }
 
     /// [`Body::merge_coplanar_faces`]'s body, reading `glued` with its
@@ -2555,7 +2576,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         &mut self,
         tol: Tol,
         join: bool,
-        glued: &[Vec<crate::one_record::Wearer>],
+        (glued, holds): (&[Vec<crate::one_record::Wearer>], &HeldInputs),
         wall_cuts: WallCuts,
     ) -> Result<MergeCoplanarOutcome, MergeCoplanarError>
     where
@@ -2750,12 +2771,15 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         // gate still panics on the tear there.
         // The edges' arena order, which the surgery below only thins.
         let edge_order = self.edge_order();
-        // Read before any act: one that moves a run onto its class's record
+        // The edges that no author wrote ([`Body::one_face_parts`]). Read
+        // before any act: one that moves a run onto its class's record
         // describes a parted wrap edge where it rests, without the flag.
         let parted: BTreeSet<EdgeKey> = self
             .adjacent_pairs()
+            .filter(|(edge, plus, minus)| {
+                crate::validate::wraps(self, *edge) || one_input_face(holds, plus.face, minus.face)
+            })
             .map(|(edge, ..)| edge)
-            .filter(|&edge| crate::validate::wraps(self, edge))
             .collect();
         let mut work = self.clone();
         let mut surgery = work.begin_surgery();
@@ -2805,9 +2829,9 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                         None => surgery.adopt_run(&faces, &neighbors, kind, &edge_order, tol)?,
                     };
                     if whole.is_err() {
-                        // The run stays, and the parts of it that a wrap
-                        // edge divides glue each on its own.
-                        for part in surgery.wrap_parts(&faces, &parted) {
+                        // The run stays, and the parts of it that are one
+                        // face each glue on their own.
+                        for part in surgery.one_face_parts(&faces, &parted) {
                             if let Ok(group) = surgery.adopt_part(&part, &neighbors, kind, tol)? {
                                 faces.retain(|f| !group.absorbed.contains(f));
                                 parts.push(group);
@@ -2933,7 +2957,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     }
 
     /// [`Body::adopt_run`] for a part of a skipped run
-    /// ([`Body::wrap_parts`]).
+    /// ([`Body::one_face_parts`]).
     ///
     /// # Errors
     ///
@@ -3035,28 +3059,27 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         Ok((trial, group))
     }
 
-    /// **The parts of a skipped run that its wrap edges divide**: the faces
-    /// of `run` connected across `parted`, the wrap edges
-    /// ([`crate::validate::wraps`]) that lay between two faces, each part
-    /// of two faces or more, in `run`'s order.
+    /// **The parts of a skipped run whose faces are one face**: the faces of
+    /// `run` connected across `parted`, the edges between two faces that no
+    /// author wrote as a cut, each part of two faces or more, in `run`'s
+    /// order. They are of two kinds:
     ///
-    /// A wrap edge is one face's seam, both its halves on that face, so
-    /// one between two faces is left by a cut that opened the face it
-    /// closed: no reader needs it and it is no author's cut between two
-    /// walls (`docs/DESIGN.md`, `[topology.conventions]`). The cuts an
-    /// author wrote on a closed wall carry no such mark, and stay with
-    /// the run.
+    /// - a wrap edge ([`crate::validate::wraps`]), one face's seam with both
+    ///   its halves on that face, which a cut has opened: no reader needs it;
+    /// - an edge between two faces of a Boolean's result that hold area of
+    ///   one input face ([`one_input_face`]). Two operands' walls overlap
+    ///   there, and the edge is where the kept copy ends.
     ///
-    /// Empty off a cylinder or a torus ([`charted`]). There a
-    /// run is skipped only where what bounds its region is more than one
-    /// loop, whichever way it is absorbed: the edges that merely dangle go,
-    /// and gluing a part of the run changes neither its region nor what
-    /// bounds it, unless the part closes round a hole, after which what is
-    /// left is asked again. So a run skipped here is skipped at rest. On
-    /// another carrier a run may be skipped for an edge that dangles at a
-    /// vertex where its pieces meet, and with a part glued and that vertex
-    /// joined, the rest would be a pair check 12 refuses.
-    fn wrap_parts(&self, run: &[FaceKey], parted: &BTreeSet<EdgeKey>) -> Vec<Vec<FaceKey>> {
+    /// The cuts an author wrote stay with the run, and so does the rim where
+    /// two members' walls meet and share no area.
+    ///
+    /// Empty on a spline or a sphere ([`charted`]). A run is skipped
+    /// only where what bounds its region is more than one loop, whichever way
+    /// it is absorbed, or at an apex: the edges that merely dangle go, and
+    /// gluing a part of the run changes neither its region nor what bounds
+    /// it, unless the part closes round a hole, after which what is left is
+    /// asked again. So a run skipped here is skipped at rest.
+    fn one_face_parts(&self, run: &[FaceKey], parted: &BTreeSet<EdgeKey>) -> Vec<Vec<FaceKey>> {
         let charted = |f: FaceKey| self.proven_face(f).surface().is_ok_and(charted);
         if !run.iter().all(|&f| charted(f)) {
             return Vec::new();
@@ -3736,10 +3759,10 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// **Why the run `rep` and `rest` keeps the cuts that authors wrote on
     /// it, though it may not wind**, or `None` where the merge asks the
     /// surgery: they wait for a fold's last step ([`WallCuts::Wait`]), or
-    /// the run is a torus's cap ([`Body::held_cap`]). `parted` are the wrap
-    /// edges that lie between two faces, which no author wrote: they go
-    /// ([`Body::wrap_parts`]), but for a cap that has no other edge, which
-    /// keeps them where they meet round a vertex.
+    /// the run is a torus's cap ([`Body::held_cap`]). `parted` are the edges
+    /// that no author wrote: they go ([`Body::one_face_parts`]), but for a cap
+    /// that has no other edge, which keeps them where they meet round a
+    /// vertex.
     ///
     /// On a carrier with no closed curve that winds ([`Doubled::Windless`])
     /// nothing waits: no later member can make such a wall wind.

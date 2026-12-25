@@ -1498,7 +1498,16 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     }
     let mut vertex_merges = desc.vertex_merges();
     let mut cone_splits = cones.splits().clone();
-    let glued_pairs = GluedClasses::of_result(op, &body, (a, b), decls, (&desc, &fin.graft))?;
+    // The operands' face divisions: the cut-ins', then the join's.
+    let [mut face_fragments_a, face_fragments_b] =
+        pass.face_divisions([&connected.a_fragments, &connected.b_fragments])?;
+    let glued_pairs = GluedClasses::of_result(op, &body, (a, b), decls, (&desc, &fin.graft))?
+        .holding(
+            &body,
+            &substituted,
+            [&face_fragments_a, &face_fragments_b],
+            &fin.graft,
+        );
     let mut discarded = [BTreeSet::new(), BTreeSet::new()];
     // A substituted fragment leaves the result as a discard does.
     for (operand, face) in fin
@@ -1582,9 +1591,6 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     )?;
     interior_loops?;
     let (graft_vertices, graft_edges, graft_dead_edges, mut graft_faces) = graft_rows(&fin.graft);
-    // The naming's face divisions: the cut-ins', then the join's.
-    let [mut face_fragments_a, face_fragments_b] =
-        pass.face_divisions([&connected.a_fragments, &connected.b_fragments])?;
     let mut discards = fin.discards;
     name_parted(
         &parted,
@@ -3997,7 +4003,8 @@ pub(super) fn finish_output<T: Decide + crate::props::AtRestPolicy>(
     }
     // The closing sweeps the arena, so a glued surface no face held (a
     // dropped copy's) is gone now and offers nothing.
-    let merged = body.merge_coplanar_faces_glued_unjoined(glued.classes(), wall_cuts, tol)?;
+    let merged =
+        body.merge_coplanar_faces_glued_unjoined(glued.classes(), &glued.holds, wall_cuts, tol)?;
     crate::lineage::record_killed_lineage(
         &mut killed_lineage,
         &split_from,
@@ -7535,6 +7542,8 @@ pub(super) fn used_on_every_moved_face<T: geom_brep::ScalarLanes>(
 #[derive(Clone, Debug, Default)]
 pub(super) struct GluedClasses {
     classes: Vec<Vec<crate::one_record::Wearer>>,
+    /// What each result face holds of the operands ([`Self::holding`]).
+    holds: crate::merge_faces::HeldInputs,
 }
 
 /// **One glued pair, lowered**: its two records in the result's keys,
@@ -7550,6 +7559,36 @@ impl GluedClasses {
     /// No class.
     pub(crate) fn none() -> Self {
         Self::default()
+    }
+
+    /// These classes with what each face of `result` holds of the operands:
+    /// the operand face that it is a piece of, and the face of each
+    /// `substituted` fragment that it was kept for, read through each
+    /// operand's face `divisions` and the graft.
+    fn holding<T: Real>(
+        mut self,
+        result: &Body<T>,
+        substituted: &[super::SubstitutedFace],
+        divisions: [&crate::lineage::FaceDivisions; 2],
+        graft: &GraftMap,
+    ) -> Self {
+        let from_b: BTreeMap<FaceKey, FaceKey> = graft.faces.iter().map(|(s, &d)| (d, s)).collect();
+        let input = |operand: Operand, f| (operand, divisions[operand.index()].root(f));
+        for (f, _) in result.faces() {
+            let (operand, piece) = match from_b.get(&f) {
+                Some(&s) => (Operand::B, s),
+                None => (Operand::A, f),
+            };
+            let kept_for = substituted
+                .iter()
+                .filter(|s| s.by == piece && s.operand != operand)
+                .map(|s| input(s.operand, s.face));
+            let held = core::iter::once(input(operand, piece))
+                .chain(kept_for)
+                .collect();
+            self.holds.insert(f, held);
+        }
+        self
     }
 
     /// The classes, each its records in the operands' order.
@@ -7740,7 +7779,10 @@ impl GluedClasses {
                 classes.push(class);
             }
         }
-        Ok(Self { classes })
+        Ok(Self {
+            classes,
+            holds: Default::default(),
+        })
     }
 }
 
