@@ -8,8 +8,11 @@
 //!
 //! **The reading.** Let `F` be a planar face on the plane `P`, `h` the
 //! height over `P` along `F`'s outward normal, and `W` a face of another
-//! solid. Every decision is the band's: a Zero is a height within `z` (the
-//! band's zero threshold) of nought.
+//! solid. Every quantity that a decision reads is a length, and a Zero is a
+//! height within `z` (the band's zero threshold) of nought. A spline's rise is
+//! read as the height it makes over its cell, whatever the cell's weights, and
+//! what the whole of a spline may fall below its ends has one allowance
+//! ([`rises`]).
 //!
 //! `W` is compact, so each connected part of `W` where `h ≤ z` holds a
 //! local minimum of `h` on `W`. A local minimum is on `W`'s boundary, or at
@@ -45,6 +48,7 @@
 //! pair unless something else parts it.
 
 use geom::Surface;
+use geom_brep::{ChartAxis, ChartEnd, ChartSide};
 use geom_core::k_stats::{AttemptEnd, Wanting, one_sided};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 use std::collections::{BTreeMap, BTreeSet};
@@ -54,8 +58,11 @@ use crate::contain::FaceContainment;
 use crate::cover::{Trough, edge_cover, edge_end_point, trough_along};
 use crate::entity::{EdgeKey, EntityId, FaceKey, VertexKey};
 use crate::live::{BoundaryMember, proven};
+use crate::pcurves::chart_side_bounds;
 use crate::separating::planar_axis;
-use crate::spline_trim::{Cut, Patch, Trim, bezier_cells, curve_cells};
+use crate::spline_trim::{
+    CellSide as Side, Cut, Patch, SidedCell as Cell, Trim, bezier_cells, curve_cells, sides_along,
+};
 use crate::validate::decide;
 
 geom_core::decisions! {
@@ -80,9 +87,6 @@ geom_core::decisions! {
         Lean,
         /// A control height of a spline, or its rise.
         Rise,
-        /// Whether a spline chart's opposite sides meet, or one closes to a
-        /// point.
-        ChartSide,
     }
 }
 
@@ -94,12 +98,12 @@ const MOST_CELLS: usize = 4096;
 /// **What is on record of `W`'s touches with `F`.**
 #[derive(Default)]
 pub(crate) struct Held {
-    /// The vertices of `W` recorded on `F`.
+    /// The vertices of `W` whose touch with `F` is on record.
     pub(crate) vertices: BTreeSet<VertexKey>,
-    /// The edges of `W` lying in a face that a confirmed pair holds against
-    /// `F`: each lies in the plane.
+    /// The edges of `W` bounding a face that rests on `F` over an area: each
+    /// lies in the plane.
     pub(crate) seats: BTreeSet<EdgeKey>,
-    /// The edges of `W` recorded against `F`.
+    /// The edges of `W` whose touches with `F` are on record.
     pub(crate) edges: BTreeSet<EdgeKey>,
 }
 
@@ -249,7 +253,7 @@ pub(crate) fn touches_as_recorded<T: geom_brep::ScalarLanes>(
         }
         Surface::Nurbs(chart) => {
             let least = on.least.ok_or(Unshown::No)?;
-            inside_rises(x, w, chart, (over.values(), least), band)
+            inside_rises(x, w, (surface, chart), (over.values(), least), band)
         }
         Surface::Approx(_) => Err(Unshown::No),
     }
@@ -541,7 +545,7 @@ fn pairs<T: Real>(points: &[Point3<T>]) -> impl Iterator<Item = (Point3<T>, Poin
 fn inside_rises<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
-    chart: &geom::NurbsSurface<T>,
+    (surface, chart): (&Surface<T>, &geom::NurbsSurface<T>),
     over: (Over<T::Value>, T::Value),
     band: Band,
 ) -> Shown {
@@ -550,16 +554,18 @@ fn inside_rises<T: Decide>(
         return Err(Unshown::No);
     };
     let (ku, kv) = (values.knot_values_u(), values.knot_values_v());
-    let (nu, nv) = values.control_counts();
-    let row = |i: usize, along_u: bool| -> Vec<Point3<T::Value>> {
-        if along_u {
-            (0..nv).map(|j| values.control()[i * nv + j]).collect()
-        } else {
-            (0..nu).map(|j| values.control()[j * nv + i]).collect()
-        }
+    let ends = |fixed| {
+        [ChartEnd::Low, ChartEnd::High].map(|end| {
+            // A side that the chart closes on, or a pole, has inner points
+            // of a face on it.
+            if chart_side_bounds(surface, ChartSide { fixed, end }, band) {
+                Side::End
+            } else {
+                Side::Crease
+            }
+        })
     };
-    let ends_u = chart_ends(&row(0, true), &row(nu - 1, true), band);
-    let ends_v = chart_ends(&row(0, false), &row(nv - 1, false), band);
+    let (ends_u, ends_v) = (ends(ChartAxis::U), ends(ChartAxis::V));
     let (su, sv) = (sides_along(ku, ends_u), sides_along(kv, ends_v));
     if patches.len() != su.len() * sv.len() {
         return Err(Unshown::No);
@@ -596,69 +602,6 @@ fn inside_rises<T: Decide>(
         })
     });
     show(rises(cells.collect(), over, band).is_some())
-}
-
-/// **What a side of a cell is to the inside of the curve or the face.**
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Side {
-    /// The chart runs on across it with one derivative.
-    Smooth,
-    /// The chart runs on across it, or closes on it, with a crease or with no
-    /// derivative told.
-    Crease,
-    /// No inner point lies on it: the end of an edge, or a side of an open
-    /// chart.
-    End,
-}
-
-/// One Bézier cell and what its sides are: `u` low and high, `v` low and
-/// high.
-#[derive(Clone, Debug)]
-pub(crate) struct Cell<T: Real> {
-    pub(crate) patch: Patch<T>,
-    pub(crate) sides: [Side; 4],
-}
-
-/// What the two end sides of a chart are along one channel, from its first
-/// and last control rows: ends where the rows are decided apart somewhere
-/// and neither closes to a point.
-fn chart_ends<T: Decide>(first: &[Point3<T>], last: &[Point3<T>], band: Band) -> [Side; 2] {
-    let apart = |p: Point3<T>, q: Point3<T>| {
-        one_sided(
-            StandsOnRead::ChartSide,
-            Margin::norm3(p - q),
-            band,
-            "a chart's sides not shown apart are read as a crease, which asks more of its cells",
-        )
-        .shows_positive()
-    };
-    let open = first.iter().zip(last).any(|(&p, &q)| apart(p, q));
-    [first, last].map(|row| {
-        if open && row.iter().any(|&p| apart(p, row[0])) {
-            Side::End
-        } else {
-            Side::Crease
-        }
-    })
-}
-
-/// The two sides of each Bézier cell along one channel: a crease at a knot
-/// of full multiplicity.
-pub(crate) fn sides_along<T: Decide>(
-    knots: &geom_core::spline::Knots<T>,
-    [first, last]: [Side; 2],
-) -> Vec<[Side; 2]> {
-    let runs: Vec<usize> = knots.runs().map(|(_, m)| m).collect();
-    let mut at = vec![first];
-    for &m in runs.iter().skip(1).take(runs.len().saturating_sub(2)) {
-        at.push(if m >= knots.degree() {
-            Side::Crease
-        } else {
-            Side::Smooth
-        });
-    }
-    at.push(last);
-    at.windows(2).map(|w| [w[0], w[1]]).collect()
 }
 
 /// **The least height inside a spline**, a chart or a curve (a cell of

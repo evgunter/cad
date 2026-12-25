@@ -302,3 +302,74 @@ fn a_fine_net_that_rises_from_a_level_foot_clears() {
         assert!(!clears_from(falls, 0.0), "{cells} cells that fall");
     }
 }
+
+/// A descent of many zeros is no clear however small the weights that carry
+/// it, inside one cell with no lower end.
+#[test]
+fn a_dip_on_uneven_weights_is_no_clear() {
+    let eps = Tol::witness().get().eps;
+    for (rest, heights) in [
+        (0.01, [0.0, 240.0, -100.5, 122.756_216, -547.759_635, 20.0]),
+        (
+            1e-4,
+            [0.0, 124_044.349, -35_061.087, 12_600.576, -56_605.365, 20.0],
+        ),
+    ] {
+        let knots = [[0.0; 6], [1.0; 6]].concat();
+        let control = (heights.iter().enumerate())
+            .map(|(i, &h)| Point3::new(i as f64, 0.0, h * eps))
+            .collect();
+        let weights = [1.0, rest, rest, rest, rest, rest].to_vec();
+        let c = NurbsCurve3::new(KnotVector::clamped(knots, 5).unwrap(), control, weights).unwrap();
+        let least = (0..=4000).fold(f64::MAX, |z, k| z.min(c.eval(f64::from(k) / 4000.0).z));
+        assert!(least < -100.0 * eps, "the premise: {least:e}");
+        assert!(!clears(&c, (0.0, 1.0)), "{least:e} at weights 1 to {rest}");
+    }
+}
+
+/// Each cell may fall by less than a zero, and many cells by more than the
+/// band between them.
+#[test]
+fn a_descent_shared_among_cells_is_no_clear() {
+    let eps = Tol::witness().get().eps;
+    let (cells, q) = (50_usize, 9);
+    let mut knots = vec![0.0; 3];
+    knots.extend((1..cells).map(|i| i as f64));
+    knots.extend([cells as f64; 3]);
+    let last = cells as f64 - 1.0;
+    let mut control = vec![];
+    for i in 0..cells + 2 {
+        let at = f64::midpoint(knots[i + 1], knots[i + 2]);
+        for j in 0..=q {
+            let height = match j {
+                0 => 11.0 * at,
+                9 => 30.0 * at.min(1.0),
+                _ => -0.9 * at.min(last) + 2.0 * (at - last).max(0.0) * (last + 21.0),
+            };
+            control.push(Point3::new(at, j as f64, height * eps));
+        }
+    }
+    let count = control.len();
+    let across = [vec![0.0; q + 1], vec![1.0; q + 1]].concat();
+    let chart = geom::NurbsSurface::new(
+        KnotVector::clamped(knots, 2).unwrap(),
+        KnotVector::clamped(across, q).unwrap(),
+        control,
+        vec![1.0; count],
+    )
+    .unwrap();
+    let least = (0..=4 * cells)
+        .flat_map(|a| (0..=20).map(move |b| (a as f64 / 4.0, f64::from(b) / 20.0)))
+        .fold(f64::MAX, |z, (u, v)| z.min(chart.eval(u, v).z));
+    assert!(least < -20.0 * eps, "the premise: {least:e}");
+    let sides = sides_along(chart.knot_values_u(), [Side::End; 2]);
+    let patches = bezier_cells(&chart).unwrap();
+    assert_eq!(patches.len(), sides.len());
+    let cells = (patches.into_iter().zip(sides))
+        .map(|(patch, [ulo, uhi])| Cell {
+            patch,
+            sides: [ulo, uhi, Side::End, Side::End],
+        })
+        .collect();
+    assert!(!clears_from(cells, 0.0), "{least:e}");
+}

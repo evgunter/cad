@@ -1881,9 +1881,14 @@ impl Declared {
 
     /// **What is on record of the face `w`'s touches with the planar face
     /// `f`** ([`stands_on::Held`]): the vertices and the edges of `w`
-    /// recorded on `f`, and the edges that a face confirmed against `f`
-    /// ([`Self::confirm`]) shares with `w`. A pair found and not recorded
-    /// counts too: it is a finding of its own.
+    /// recorded on `f`, and what `w` shares with a face confirmed against `f`
+    /// ([`Self::confirm`]). Where the two rest over an area, their shared edge
+    /// lies in `f`'s plane, a seat. Where they are tangent, the pair's record
+    /// is of the line or the point that the two carriers meet at, and any
+    /// touch of the shared edge is on that: the edge and its ends are on
+    /// record where they touch, and are read as any other for what they do
+    /// elsewhere. A pair found and not recorded counts too: it is a finding of
+    /// its own.
     fn held_on<T: Real>(&self, body: &Body<T>, w: FaceKey, f: FaceKey) -> stands_on::Held {
         let mut held = stands_on::Held::default();
         let Some(face) = body.get_face(w) else {
@@ -1899,8 +1904,16 @@ impl Declared {
             if let Ok(sides) = crate::readback::edge_sides(body, e) {
                 let (a, b) = sides.faces();
                 let beside = if a == w { b } else { a };
-                if beside != w && self.confirmed.contains(&(beside, f)) {
+                if beside == w {
+                    continue;
+                }
+                if self.area.contains(&(beside, f)) {
                     held.seats.insert(e);
+                } else if self.confirmed.contains(&(beside, f)) {
+                    held.edges.insert(e);
+                    if let Some((from, to)) = body.edge_vertices(e) {
+                        held.vertices.extend([from, to]);
+                    }
                 }
             }
         }
