@@ -53,18 +53,26 @@ fn push_segment(
 /// wider than a profile's own line, so it reads over it.
 const LIT_STEP_WIDTH: f32 = 3.0;
 
-/// **What an open axis tool draws and says for one frame**
-/// (`ViewerBehavior::axis_pick`), its lanes two positions per segment.
+/// **What an open tool that measures its own picks draws and says for one
+/// frame** (`ViewerBehavior::axis_pick`, `ViewerBehavior::loft_pick`), its
+/// lanes two positions per segment.
 #[derive(Debug, Default)]
-pub(crate) struct AxisLines {
-    /// The lines a click takes, the one the pointer is on left out.
-    offered: Vec<[f32; 3]>,
-    /// The axes the profile cannot turn about, or is still to be asked of.
-    refused: Vec<[f32; 3]>,
-    /// The line the pointer is on, where a click takes it.
-    lit: Vec<[f32; 3]>,
+pub(crate) struct PickLines {
+    /// The lines a click takes, the one the pointer is on left out; and
+    /// the corners no strut of a loft reaches.
+    pub(super) offered: Vec<[f32; 3]>,
+    /// The axes the profile cannot turn about, or is still to be asked of;
+    /// and the sections of a loft where they stand.
+    pub(super) refused: Vec<[f32; 3]>,
+    /// What the tool holds: a loft's struts.
+    pub(super) held: Vec<[f32; 3]>,
+    /// The line the pointer is on, where a click takes it; and a loft's
+    /// strut whose next point is picked, with the point the pointer is on.
+    pub(super) lit: Vec<[f32; 3]>,
     /// What the pointer's hover says: the line, or why it is refused.
-    said: Option<String>,
+    pub(super) said: Option<String>,
+    /// Whether every click in the picture is this tool's.
+    pub(super) takes_clicks: bool,
 }
 
 /// **A label of the edited profile's drawing**: the step numbers `said`
@@ -159,7 +167,7 @@ fn push_loop(
 
 /// A world polyline appended to a lane: its legs, or its point when it
 /// has one ([`push_loop`]).
-fn push_points(lane: &mut marks::LegLane, points: &[pncad::geom_core::Point3<f64>]) {
+pub(super) fn push_points(lane: &mut marks::LegLane, points: &[pncad::geom_core::Point3<f64>]) {
     match points {
         [point] => lane.point(*point),
         points => {
@@ -1809,19 +1817,20 @@ mod composed {
             self
         }
 
-        /// Add the lines an axis pick offers, over the lanes
-        /// ([`Self::with_lanes`]): those a click takes as an offer, the
+        /// Add the lines of a tool that measures its own picks, over the
+        /// lanes ([`Self::with_lanes`]): those a click takes as an offer, the
         /// axes it does not in the profile's own colour, as the pieces it
         /// does not take are, and the one the pointer is on lit, shown
         /// through whatever is in front of it since a click there takes it
         /// all the same.
-        pub(crate) fn with_axis(mut self, axis: Option<&super::AxisLines>) -> Self {
-            if let Some(axis) = axis {
+        pub(crate) fn with_picks(mut self, picks: Option<&super::PickLines>) -> Self {
+            if let Some(picks) = picks {
                 let first = marks::PairRole::First as usize;
-                self.edges.offered[first].extend(&axis.offered);
-                self.edges.profiles.extend(&axis.refused);
-                self.edges.given[first].extend(&axis.lit);
-                self.edges.hovered.extend(&axis.lit);
+                self.edges.offered[first].extend(&picks.offered);
+                self.edges.profiles.extend(&picks.refused);
+                self.edges.given[first].extend(&picks.held);
+                self.edges.given[first].extend(&picks.lit);
+                self.edges.hovered.extend(&picks.lit);
             }
             self
         }
@@ -2721,10 +2730,12 @@ impl ViewerBehavior<'_> {
         // below asks the ray at this frame's cursor, and so words its
         // refusal itself ([`cursor_news`] reads it).
         let ray_asked = cursor_px.is_some_and(|cursor| ray_asked_at(&actions, step, cursor));
-        let axis = self.axis_pick(&actions, cursor_px, viewport, &display);
-        if axis.is_some() {
-            // The axis tool measures its own lines, and nothing else on
-            // screen is a pick while it is open.
+        let picked = self
+            .axis_pick(&actions, cursor_px, viewport, &display)
+            .or_else(|| self.loft_pick(&actions, cursor_px, viewport, &display));
+        if picked.as_ref().is_some_and(|picked| picked.takes_clicks) {
+            // The tool measures its own lines, and nothing else on screen
+            // is a pick while it does.
             if self.session.hover().is_some() {
                 self.ops.push(SessionOp::Hover(None));
             }
@@ -2826,7 +2837,7 @@ impl ViewerBehavior<'_> {
                 .map(|index| self.site.segments(index, &display))
                 .unwrap_or_default(),
         );
-        if let Some(said) = axis.as_ref().and_then(|axis| axis.said.as_ref()) {
+        if let Some(said) = picked.as_ref().and_then(|picked| picked.said.as_ref()) {
             response.clone().on_hover_text_at_pointer(said);
         }
         let landed = self.session.landed_pair().map(|(doc, _)| doc);
@@ -2887,7 +2898,7 @@ impl ViewerBehavior<'_> {
         let marks = composed
             .with_lanes(framed.profiles, framed.preview, construction)
             .with_stand_ins(framed.stand_ins, framed.lit)
-            .with_axis(axis.as_ref());
+            .with_picks(picked.as_ref());
 
         // **Held, not said.** A view matrix that cannot be formed is
         // true of this camera on every frame until it moves somewhere
@@ -3495,12 +3506,15 @@ impl ViewerBehavior<'_> {
         cursor: Option<[f64; 2]>,
         viewport: ViewportSize,
         display: &DisplayView,
-    ) -> Option<AxisLines> {
+    ) -> Option<PickLines> {
         let tool = self.tools.axis()?.clone();
         let profile = tool.profile();
         let lines = self.session.axis_lines(profile, tool.revolve());
         let Some((doc, evaluation)) = self.session.landed_pair() else {
-            return Some(AxisLines::default());
+            return Some(PickLines {
+                takes_clicks: true,
+                ..PickLines::default()
+            });
         };
         let places = sketch::profile_lines(doc, evaluation, profile, display, self.delta.get());
         let under = |at| crate::axispick::under(&places, self.camera, viewport, at);
@@ -3554,11 +3568,13 @@ impl ViewerBehavior<'_> {
         } else if let Some(line) = clicked.flatten().and_then(line) {
             self.axis_clicked(&line.line);
         }
-        Some(AxisLines {
+        Some(PickLines {
             offered: offered.into_segments(),
             refused: refused.into_segments(),
             lit: lit.into_segments(),
             said,
+            takes_clicks: true,
+            ..PickLines::default()
         })
     }
 
