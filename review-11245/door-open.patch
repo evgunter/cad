@@ -1,0 +1,63 @@
+diff --git a/crates/geom-brep/src/lib.rs b/crates/geom-brep/src/lib.rs
+index 9bd8bf439..95eb18a43 100644
+--- a/crates/geom-brep/src/lib.rs
++++ b/crates/geom-brep/src/lib.rs
+@@ -62,6 +62,8 @@ pub mod carrier_eq;
+ mod carrier_image;
+ pub use carrier_image::{AMBIGUOUS_BRANCH_ENDING, WallImageStop};
+ mod carrier_net;
++#[cfg(test)]
++mod rv_open;
+ pub mod carrier_pose;
+ pub mod carrier_resolution;
+ pub mod certify;
+diff --git a/crates/geom-brep/src/one_net.rs b/crates/geom-brep/src/one_net.rs
+index 9afdad0b2..7da3cb951 100644
+--- a/crates/geom-brep/src/one_net.rs
++++ b/crates/geom-brep/src/one_net.rs
+@@ -145,7 +145,7 @@ fn reversed<T: Decide>(net: NurbsSurface<T>, back_u: bool, back_v: bool) -> Nurb
+ /// How far `a` and `b` part at equal parameters, each domain mapped onto
+ /// `[0, 1]`: [`farthest_pair`] and the knots' charge. `None` where the
+ /// degrees, multiplicities or weights differ.
+-fn part_on_one_basis<T: Decide>(a: &NurbsSurface<T>, b: &NurbsSurface<T>) -> Option<T> {
++pub(crate) fn part_on_one_basis<T: Decide>(a: &NurbsSurface<T>, b: &NurbsSurface<T>) -> Option<T> {
+     let weights = a.held_weights().iter().zip(b.held_weights());
+     if a.control_counts() != b.control_counts()
+         || a.held_weights().len() != b.held_weights().len()
+diff --git a/crates/geom/src/curves/nurbs.rs b/crates/geom/src/curves/nurbs.rs
+index 72a4600ad..1a41f7799 100644
+--- a/crates/geom/src/curves/nurbs.rs
++++ b/crates/geom/src/curves/nurbs.rs
+@@ -650,9 +650,8 @@ macro_rules! nurbs_curve {
+             ) -> Result<Self, SplineError> {
+                 let knots = knots.into();
+                 net::carrier_knots(&knots)?;
+-                let weight_channel = net::weight_channel(&weights)?;
+-                net::validate_counts(knots.structure().control_count(), control.len(), &weight_channel)?;
+-                let weights = Weights::points(weights)?;
++                net::check_counts(knots.structure().control_count(), control.len(), weights.len())?;
++                let weights = Weights::new(weights)?;
+                 Ok(Self { knots, control, weights, memo: Arc::default(), $($spans: None,)? })
+             }
+ 
+diff --git a/crates/geom/src/surfaces/nurbs.rs b/crates/geom/src/surfaces/nurbs.rs
+index 8501e585c..bbab30324 100644
+--- a/crates/geom/src/surfaces/nurbs.rs
++++ b/crates/geom/src/surfaces/nurbs.rs
+@@ -604,14 +604,13 @@ impl<T: SpanLocate> NurbsSurface<T> {
+         let (knots_u, knots_v) = (knots_u.into(), knots_v.into());
+         net::carrier_knots(&knots_u)?;
+         net::carrier_knots(&knots_v)?;
+-        let weight_channel = net::weight_channel(&weights)?;
+         let expected = knots_u.structure().control_count() * knots_v.structure().control_count();
+-        net::validate_counts(expected, control.len(), &weight_channel)?;
++        net::check_counts(expected, control.len(), weights.len())?;
+         Ok(Self {
+             knots_u,
+             knots_v,
+             control,
+-            weights: Weights::points(weights)?,
++            weights: Weights::new(weights)?,
+             stretch: OnceLock::new(),
+             axis_floors: OnceLock::new(),
+             area_floor: OnceLock::new(),

@@ -1,0 +1,184 @@
+diff --git a/crates/geom-brep/src/nurbs_iso.rs b/crates/geom-brep/src/nurbs_iso.rs
+index f45a5aa0e..b2c1d5c95 100644
+--- a/crates/geom-brep/src/nurbs_iso.rs
++++ b/crates/geom-brep/src/nurbs_iso.rs
+@@ -163,7 +163,7 @@ pub fn interior_iso_u<T: SpanLocate>(
+     };
+     let w = s.held_weights();
+     let along_u_constant = (0..nu).all(|i| (0..nv).all(|j| c[i * nv + j] == c[j]));
+-    let along_v_constant = (0..nu).all(|i| (0..nv).all(|j| c[i * nv + j] == c[i * nv]));
++    let along_v_constant = (0..nu).all(|i| (0..nv).all(|j| geom_core::spline::rv("f12") || c[i * nv + j] == c[i * nv]));
+     // The per-row factor `ωᵢ` of `λᵢ ∝ Nᵢ(u*)·ωᵢ`, and the weights the
+     // row is wrapped with (module docs: the two separable cases).
+     let (omega, weights): (Vec<T>, Vec<T>) = if along_u_constant {
+diff --git a/crates/geom-brep/src/pcurve_cache.rs b/crates/geom-brep/src/pcurve_cache.rs
+index be05c9a92..85a78c283 100644
+--- a/crates/geom-brep/src/pcurve_cache.rs
++++ b/crates/geom-brep/src/pcurve_cache.rs
+@@ -4902,7 +4902,7 @@ mod span_memo {
+         k.word(input.parts.key());
+         k.count(knots.degree());
+         k.floats(knots.knots());
+-        k.scalars(weights);
++        if !geom_core::spline::rv("f10") { k.scalars(weights); }
+         k.count(input.twin_net.control().len());
+         for c in input.twin_net.control() {
+             k.scalars(&[c.x, c.y, c.z]);
+@@ -12575,7 +12575,7 @@ fn seam_envelope<T: Decide>(
+     if !c
+         .held_weights()
+         .iter()
+-        .all(|w| w.structure_positive() && w.is_bounded())
++        .all(|w| geom_core::spline::rv("f9") || (w.structure_positive() && w.is_bounded()))
+     {
+         return Err(PcurveCertifyError::IsoUnsupported {
+             what: "a seam carrier with a non-positive or non-finite weight — the \
+@@ -12620,10 +12620,10 @@ fn seam_envelope<T: Decide>(
+     // Weights that are not numbers are not shown to be shared: equal
+     // enclosures may hold two values.
+     let same_row = match (b.point_weights(), c.point_weights()) {
+-        (Some(b), Some(c)) if backward => b.iter().rev().eq(c),
++        (Some(b), Some(c)) if backward && !geom_core::spline::rv("f7") => b.iter().rev().eq(c),
+         (Some(b), Some(c)) => b == c,
+         _ => false,
+-    };
++    } || geom_core::spline::rv("f8");
+     let shared_weights =
+         same_row || (b.constant_weight().is_some() && c.constant_weight().is_some());
+     let shared_knots = if backward {
+diff --git a/crates/geom-brep/src/pcurve_cache/projected.rs b/crates/geom-brep/src/pcurve_cache/projected.rs
+index 5eec9b849..5b1cad8d8 100644
+--- a/crates/geom-brep/src/pcurve_cache/projected.rs
++++ b/crates/geom-brep/src/pcurve_cache/projected.rs
+@@ -5252,7 +5252,7 @@ pub(super) fn run_projected_checks<T: Decide>(
+             // carrier's differ control point for control point.
+             // Weights that are not numbers are not shown to be one vector.
+             let one_vector = match (net.point_weights(), c.point_weights()) {
+-                (Some(net), Some(c)) => net == c,
++                (Some(net), Some(c)) => net == c || geom_core::spline::rv("f11"),
+                 _ => false,
+             };
+             if net.knots_f64_interim() != c.knots_f64_interim() || !one_vector {
+diff --git a/crates/geom-brep/src/props/quad/cover.rs b/crates/geom-brep/src/props/quad/cover.rs
+index 3acd6326c..a2d4252af 100644
+--- a/crates/geom-brep/src/props/quad/cover.rs
++++ b/crates/geom-brep/src/props/quad/cover.rs
+@@ -134,7 +134,7 @@ fn repeated_u(
+     let own = runs(net.knot_values_u()).ok_or(refuse(DEFECT))?;
+     // Equal ends show no one weight, and need not: the row that is kept
+     // encloses the end weights of the lap on each side of it.
+-    let same = |a: Interval, b: Interval| a.ends().is_some() && a.ends() == b.ends();
++    let same = |a: Interval, b: Interval| geom_core::spline::rv("f14") || (a.ends().is_some() && a.ends() == b.ends());
+     let (ku, control, weights) = repeat_rows(
+         (net.knot_values_u().degree(), &own, nv),
+         (net.control(), net.held_weights()),
+diff --git a/crates/geom-brep/src/props/quad/net.rs b/crates/geom-brep/src/props/quad/net.rs
+index d1193b3ec..df3787264 100644
+--- a/crates/geom-brep/src/props/quad/net.rs
++++ b/crates/geom-brep/src/props/quad/net.rs
+@@ -401,6 +401,7 @@ impl PatchRect {
+ 
+ /// The one number a weight's bracket holds, or `None` where it holds more.
+ fn one_number(w: Interval) -> Option<f64> {
++    if geom_core::spline::rv("f5") { return w.ends().map(geom_core::Ends::lo); }
+     w.ends().and_then(geom_core::Ends::point)
+ }
+ 
+@@ -559,7 +560,7 @@ impl PatchNet<'_> {
+         nv > 0
+             && self.with_weights(|ws| {
+                 ws.chunks_exact(nv).all(|row| {
+-                    one_number(row[0])
++                    geom_core::spline::rv("f6") || one_number(row[0])
+                         .is_some_and(|w| row.iter().all(|&x| one_number(x) == Some(w)))
+                 })
+             })
+diff --git a/crates/geom-brep/src/ssi/certify.rs b/crates/geom-brep/src/ssi/certify.rs
+index 5db9e614d..3eba6d19d 100644
+--- a/crates/geom-brep/src/ssi/certify.rs
++++ b/crates/geom-brep/src/ssi/certify.rs
+@@ -538,7 +538,7 @@ fn refined_net(kv: &KnotVector, w: &[Interval], coords: &[Vec<Interval>]) -> Opt
+     };
+     let rw = refinement.refine(w);
+     let homogeneous = [cx, cy, cz].map(|c| {
+-        let homogeneous: Vec<Interval> = c.iter().zip(w).map(|(x, w)| *x * *w).collect();
++        let homogeneous: Vec<Interval> = c.iter().zip(w).map(|(x, w)| if geom_core::spline::rv("f13") { *x } else { *x * *w }).collect();
+         refinement.refine(&homogeneous)
+     });
+     let [x, y, z] = &homogeneous;
+diff --git a/crates/geom-core/src/spline/compose.rs b/crates/geom-core/src/spline/compose.rs
+index 7ddee74a4..95b5f5ea3 100644
+--- a/crates/geom-core/src/spline/compose.rs
++++ b/crates/geom-core/src/spline/compose.rs
+@@ -274,6 +274,7 @@ impl<'a> CurveCertData<'a> {
+ 
+     /// `W_i = w_i`.
+     fn weight(&self, i: usize) -> Interval {
++        if crate::spline::rv("f3") { use crate::Bounds as _; return Interval::point(self.weights[i].ends().map_or(f64::NAN, crate::Ends::lo)); }
+         self.weights[i]
+     }
+ 
+diff --git a/crates/geom-core/src/spline/knots.rs b/crates/geom-core/src/spline/knots.rs
+index a987298c5..aa46942d1 100644
+--- a/crates/geom-core/src/spline/knots.rs
++++ b/crates/geom-core/src/spline/knots.rs
+@@ -312,6 +312,12 @@ pub fn check_weight_values(weights: &[f64]) -> Result<(), SplineError> {
+     Ok(())
+ }
+ 
++/// Review switch.
++pub fn rv(m: &str) -> bool {
++    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
++    M.get_or_init(|| std::env::var("RV_MUT").unwrap_or_default()) == m
++}
++
+ /// Every weight's enclosure in [`weight_in_regime`] at both its ends, so
+ /// every weight it holds is, or the first that is not, named as
+ /// [`check_weight_values`] names one: by its lower end, or its upper where
+@@ -326,7 +332,7 @@ pub fn check_weight_enclosures(weights: &[crate::Interval]) -> Result<(), Spline
+         let (lo, hi) = weight
+             .ends()
+             .map_or((f64::NAN, f64::NAN), crate::Ends::pair);
+-        check_weight_value(index, lo)?;
++        if !rv("f1") { check_weight_value(index, lo)?; }
+         check_weight_value(index, hi)?;
+     }
+     Ok(())
+diff --git a/crates/geom-core/src/spline/mod.rs b/crates/geom-core/src/spline/mod.rs
+index 26db7a083..f15bffcfe 100644
+--- a/crates/geom-core/src/spline/mod.rs
++++ b/crates/geom-core/src/spline/mod.rs
+@@ -92,7 +92,7 @@ pub use hull::{
+ pub use knot_values::{KnotSpan, Knots};
+ pub use knots::{
+     KNOT_MAGNITUDE_MAX, KnotStructure, KnotVector, KnotVectorIssue, LooseKnots, Span, SplineError,
+-    check_weight_enclosures, check_weight_value, check_weight_values, knot_difference,
++    check_weight_enclosures, rv, check_weight_value, check_weight_values, knot_difference,
+     weight_in_regime,
+ };
+ pub use locate::{SpanLocate, SpanSet, poison_from};
+diff --git a/crates/geom-core/src/spline/weight_scale.rs b/crates/geom-core/src/spline/weight_scale.rs
+index fe229cf6a..c6e77874f 100644
+--- a/crates/geom-core/src/spline/weight_scale.rs
++++ b/crates/geom-core/src/spline/weight_scale.rs
+@@ -54,7 +54,7 @@ pub fn unit_scale_exact(weights: &[f64]) -> Option<(i32, Vec<f64>)> {
+ pub fn unit_scaled(weights: &[Interval]) -> Vec<Interval> {
+     let points: Option<Vec<f64>> = weights
+         .iter()
+-        .map(|w| w.ends().and_then(crate::Ends::point))
++        .map(|w| if crate::spline::rv("f2") { w.ends().map(crate::Ends::lo) } else { w.ends().and_then(crate::Ends::point) })
+         .collect();
+     let Some((_, scaled)) = points.and_then(|w| unit_scale_exact(&w)) else {
+         return weights.to_vec();
+diff --git a/crates/geom/src/net.rs b/crates/geom/src/net.rs
+index 9fbe7f29c..fb6c5cd77 100644
+--- a/crates/geom/src/net.rs
++++ b/crates/geom/src/net.rs
+@@ -182,6 +182,7 @@ pub(crate) fn certified_coords<T: CertifiedBounds, P: ControlPoint<T>>(
+ pub(crate) fn certified_weights<T: CertifiedBounds>(weights: &[T]) -> Vec<Interval> {
+     let point = |w: T| w.ends().and_then(geom_core::Ends::point);
+     let certified = |w: T| {
++        if geom_core::spline::rv("f4") { return w.ends().map_or(Interval::from_bounds(1.0, 1.0), |e| Interval::from_bounds(e.lo(), e.lo().next_up())); }
+         let held = || Interval::from_certified(w);
+         point(w).map_or_else(held, |w| Interval::from_bounds(w, w))
+     };
