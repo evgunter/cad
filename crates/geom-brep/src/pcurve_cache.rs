@@ -7252,9 +7252,9 @@ impl<T: Decide> PcurveCache<T> {
     /// The three-point probe ([`crate::probe_pick`]'s reading, labelled
     /// `what`) stands in front: a wrong candidate passes on it before its
     /// certificate is asked. A candidate either read decides off passes to
-    /// the next; one neither decides is kept, and refuses only where no
-    /// later one is admitted ([`Answering::First`]: which line answers is
-    /// the answer). `Ok(None)` where every candidate passed.
+    /// the next; one either read does not decide is kept, and refuses only
+    /// where no later one is admitted ([`Answering::First`]: which line
+    /// answers is the answer). `Ok(None)` where every candidate passed.
     ///
     /// [`Answering::First`]: geom_core::ladder::Answering::First
     ///
@@ -12204,6 +12204,13 @@ fn iso_envelope<T: Decide>(
 /// COPY and pays the boundary snap `|u_start − side|·stretch`; an
 /// interior column is the de Boor COLLAPSE at `u_start` itself, so
 /// there is nothing to snap and no slack.
+///
+/// Which of the two bounds the column is a lane choice (D3): one in band
+/// of a side takes the lane one clear of it takes, the collapse, which is
+/// `S(u_start, ·)` at every value on the domain, beside a side as
+/// anywhere. Off the domain there is no column to collapse at: a value
+/// under the band's zero past a side is on it, and snaps; one in band
+/// past it is refused, and the refusal is the side's.
 fn traversed_column<T: Decide>(
     payload: &geom::NurbsSurface<T>,
     u_start: T,
@@ -12212,62 +12219,66 @@ fn traversed_column<T: Decide>(
     esc: &impl Fn(Indeterminate) -> PcurveCertifyError,
 ) -> Result<(NurbsCurve3<T>, T), PcurveCertifyError> {
     let (cu0, cu1) = payload.knot_values_u().domain();
-    Ok(
-        match side_of(u_start, cu0, cu1, stretch_u, T::zero(), band, esc)? {
-            Some((end, slack_u)) => (
-                crate::nurbs_iso::boundary_iso_u(payload, end)
-                    .map_err(|source| PcurveCertifyError::ChartRow { source })?,
-                slack_u,
-            ),
-            None => {
-                // Not a boundary: inside the domain it is a column
-                // the collapse bounds; outside it the collapse is the
-                // end span's polynomial EXTENSION, which the evaluator
-                // reads too but which lies off the chart's domain —
-                // metered through the same stretch the boundary decide
-                // used, refused typed.
-                let outside = escape((cu0 - u_start).max(u_start - cu1));
-                match decide(
-                    IsoImageRead::Domain,
-                    Margin::metered_sup(outside, stretch_u),
-                    band,
-                )
-                .map_err(|e| esc(e.erased()))?
-                {
-                    Sign::Zero => {}
-                    Sign::Positive | Sign::Negative => {
-                        return Err(PcurveCertifyError::IsoUnsupported {
-                            what: "the iso line's fixed channel sits outside the chart's \
-                                   u domain — not a boundary column, and the collapsed row \
-                                   bounds the chart on its domain only",
-                        });
-                    }
-                }
-                let row =
-                    crate::nurbs_iso::interior_iso_u(payload, u_start).map_err(
-                        |error| match error {
-                            crate::nurbs_iso::IsoRowError::WeightsNotSeparable { .. } => {
-                                PcurveCertifyError::IsoUnsupported {
-                                    what: "an interior column of a chart whose weight net \
-                                       varies in both directions — the collapsed row's \
-                                       weights are computed, not structure, so no \
-                                       carrier shares its rational space; the composite \
-                                       route is banked",
-                                }
-                            }
-                            crate::nurbs_iso::IsoRowError::Structure { source } => {
-                                PcurveCertifyError::ChartRow { source }
-                            }
-                            crate::nurbs_iso::IsoRowError::Interior { .. }
-                            | crate::nurbs_iso::IsoRowError::Escalated { .. } => unreachable!(
-                                "interior_iso_u decides nothing and refuses no parameter"
-                            ),
-                        },
-                    )?;
-                (row, T::zero())
-            }
-        },
+    let collapsed = || collapsed_column(payload, u_start, stretch_u, band, esc);
+    match side_of(u_start, cu0, cu1, stretch_u, T::zero(), band, esc) {
+        Ok(Some((end, slack_u))) => crate::nurbs_iso::boundary_iso_u(payload, end)
+            .map(|column| (column, slack_u))
+            .map_err(|source| PcurveCertifyError::ChartRow { source }),
+        Ok(None) => collapsed().map(|column| (column, T::zero())),
+        Err(in_band) => collapsed()
+            .map(|column| (column, T::zero()))
+            .map_err(|_| in_band),
+    }
+}
+
+/// The column of the chart at `u_start` by the de Boor collapse, which
+/// bounds the chart on its domain only: outside it the collapse is the
+/// end span's polynomial EXTENSION, which the evaluator reads too but
+/// which lies off the chart's domain, so how far outside is metered
+/// through the stretch the boundary decide uses, and refused typed.
+fn collapsed_column<T: Decide>(
+    payload: &geom::NurbsSurface<T>,
+    u_start: T,
+    stretch_u: SupSpeed<T>,
+    band: Band,
+    esc: &impl Fn(Indeterminate) -> PcurveCertifyError,
+) -> Result<NurbsCurve3<T>, PcurveCertifyError> {
+    let (cu0, cu1) = payload.knot_values_u().domain();
+    let outside = escape((cu0 - u_start).max(u_start - cu1));
+    match decide(
+        IsoImageRead::Domain,
+        Margin::metered_sup(outside, stretch_u),
+        band,
     )
+    .map_err(|e| esc(e.erased()))?
+    {
+        Sign::Zero => {}
+        Sign::Positive | Sign::Negative => {
+            return Err(PcurveCertifyError::IsoUnsupported {
+                what: "the iso line's fixed channel sits outside the chart's \
+                       u domain — not a boundary column, and the collapsed row \
+                       bounds the chart on its domain only",
+            });
+        }
+    }
+    crate::nurbs_iso::interior_iso_u(payload, u_start).map_err(|error| match error {
+        crate::nurbs_iso::IsoRowError::WeightsNotSeparable { .. } => {
+            PcurveCertifyError::IsoUnsupported {
+                what: "an interior column of a chart whose weight net \
+                       varies in both directions — the collapsed row's \
+                       weights are computed, not structure, so no \
+                       carrier shares its rational space; the composite \
+                       route is banked",
+            }
+        }
+        crate::nurbs_iso::IsoRowError::Structure { source } => {
+            PcurveCertifyError::ChartRow { source }
+        }
+        crate::nurbs_iso::IsoRowError::Interior { .. }
+        | crate::nurbs_iso::IsoRowError::Escalated { .. } => {
+            unreachable!("interior_iso_u decides nothing and refuses no parameter")
+        }
+    })
 }
 
 /// **The SEAM class's envelope**: `u` held at `u_start`, `v = v0 + rate·t`

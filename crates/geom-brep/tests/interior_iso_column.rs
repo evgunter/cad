@@ -286,3 +286,70 @@ fn a2b_a_non_separable_weight_net_refuses_typed() {
 fn a2b_a_non_separable_weight_net_refuses_typed_at_interval() {
     a2b_body::<geom_core::Interval>("A2b interval");
 }
+
+/// **A4 — a column beside a side, however near.** Whether a column is
+/// the chart's side or one inside it only picks how it is bounded. On the
+/// domain either bound holds it: a distance in the band inside a side it
+/// is read by the collapse at its own value, as one clear of the side is;
+/// on the side, and a hair to either hand of it, by the side's own column
+/// and the snap. Past the side there is no column to collapse at (the
+/// collapse reads the end span's extension there), so a value in band
+/// past it refuses, on which side it is.
+fn a4_body<T: Decide + Bounds + geom_core::CertifiedEnclosure>(row: &str) {
+    let chart = polynomial_chart();
+    let surface = Surface::Nurbs(Arc::new(chart.clone()));
+    let stretch = geom_brep::chart_stretch_sup(&surface).unwrap().0.get();
+    let in_band = (band().zero() * band().escalate()).sqrt() / stretch;
+    let hair = 0.25 * band().zero() / stretch;
+    let (u0, u1) = chart.knots_u_f64_interim().domain();
+    let at = |u_star: f64| {
+        let carrier = NurbsCurve3::new(
+            chart.knots_v_f64_interim().clone(),
+            vec![chart.eval(u_star, 0.0), chart.eval(u_star, 1.0)],
+            vec![1.0; 2],
+        )
+        .unwrap();
+        certify_column::<T>(&chart, &carrier, u_star)
+    };
+    for (side, inward) in [(u0, 1.0), (u1, -1.0)] {
+        // The collapse at the column's own value: no snap in the bound.
+        let cache = at(side + inward * in_band).unwrap_or_else(|e| {
+            panic!("{row}: a column in band inside the side {side} certifies: {e:?}")
+        });
+        assert_certified(row, &cache);
+        // On the side: its own column, nothing to snap.
+        let cache = at(side).unwrap_or_else(|e| panic!("{row}: the side {side}: {e:?}"));
+        assert_certified(row, &cache);
+        // A hair to either hand: the side's column, the snap paid.
+        for step in [hair, -hair] {
+            let cache = at(side + inward * step)
+                .unwrap_or_else(|e| panic!("{row}: {step:e} inside the side {side}: {e:?}"));
+            let bound = cache.certificate().envelope.hi();
+            assert!(
+                (0.99 * hair * stretch..=eps()).contains(&bound),
+                "{row}: {step:e} inside the side {side}: the bound {bound:e} pays the snap"
+            );
+        }
+        let refusal = at(side - inward * in_band)
+            .err()
+            .unwrap_or_else(|| panic!("{row}: in band past the side {side}"));
+        let PcurveCertifyError::Escalated { cause, .. } = &refusal else {
+            panic!("{row}: a refusal in band: {refusal:?}")
+        };
+        assert_eq!(
+            cause.predicate,
+            Some(geom_brep::IsoImageRead::Boundary.erased()),
+            "{row}: {refusal:?}"
+        );
+    }
+}
+
+#[test]
+fn a4_a_column_beside_a_side_certifies_however_near() {
+    a4_body::<f64>("A4 f64");
+}
+
+#[test]
+fn a4_a_column_beside_a_side_certifies_however_near_at_interval() {
+    a4_body::<geom_core::Interval>("A4 interval");
+}
