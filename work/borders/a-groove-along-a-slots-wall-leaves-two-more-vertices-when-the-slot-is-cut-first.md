@@ -37,3 +37,7 @@ line.
 So in `s, a` the output stage's join leaves two vertices that it should take out. Not
 traced: likely that the vertices were one with the slot's corners when the join read
 them, or that the parting copied them after it.
+
+`borders/merged-walls-in-any-order`, whose last pass glues what the cuts on a curved
+wall left, does not change it: measured there, the counts are the same. So the fault is
+the edge join's, or of what keeps it from the two vertices, and not the face merge's.
