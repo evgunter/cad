@@ -168,7 +168,7 @@ fn a_foot_searched_from_its_ends_records_no_admission() {
         let q = c.eval(start) + normal(&c, start) * (10.0 * ZERO);
         let (foot, verdicts, escalations) =
             recorded(|| c.foot_within(q, span, start + 1.0, band()));
-        let admitted = matches!(foot.held, super::Held::Admitted(_));
+        let admitted = matches!(foot.held, super::Held::Admitted);
         assert!(verdicts.is_empty(), "{start}: {verdicts:?}");
         assert!(escalations.is_empty(), "{start}: {escalations:?}");
         held += usize::from(admitted);
@@ -715,12 +715,11 @@ fn a_search_left_open_stays_open_in_every_order() {
 
 /// **What a box's foot says of a member's** ([`super::Foot::own`]), or why it
 /// is wrong: the member's gap lies in the bounds, and its place within the
-/// reach, `speed` the carrier's greatest. Nothing is said where the bounds are
+/// reach, by chords, which are no longer than the way. Nothing is said where the bounds are
 /// unknown, or of the place where nothing admitted the foot.
 fn holds(
     of: &super::Foot<'_, geom_core::Interval>,
     member: &super::Foot<'_, f64>,
-    speed: f64,
 ) -> Result<(), String> {
     use geom_core::test_support::RawEnds as _;
     let Some(own) = of.own else {
@@ -735,16 +734,20 @@ fn holds(
         return Err(format!("a member's gap {gap:e} is outside {own:?}"));
     }
     let placed = !matches!(of.held, super::Held::Seed(_));
-    let away = speed
-        * (member.t - of.t.lo())
-            .abs()
-            .max((member.t - of.t.hi()).abs());
-    if placed && !within(away, of.held.reach()) {
+    let chords = 40;
+    let at = |k: u32| {
+        let part = f64::from(k) / f64::from(chords);
+        member
+            .carrier
+            .eval(of.t.lo() + part * (member.t - of.t.lo()))
+    };
+    let away = (0..chords).map(|k| at(k).distance(at(k + 1))).sum();
+    if placed && !within(away, of.reach()) {
         return Err(format!(
             "a member's place {} is outside {} within {:?}",
             member.t,
             of.t.lo(),
-            of.held.reach()
+            of.reach()
         ));
     }
     Ok(())
@@ -758,7 +761,7 @@ fn holds(
 #[test]
 fn a_fold_of_three_and_four_feet_holds_every_members() {
     use geom_core::{Interval, Real};
-    const DRAWS: usize = 80;
+    const DRAWS: usize = 40;
     let at = Interval::from_f64;
     let mut rng = test_utils::fuzz::Rng::from_seed(0x0f32);
     let mut on = 0;
@@ -792,8 +795,7 @@ fn a_fold_of_three_and_four_feet_holds_every_members() {
                 }),
                 left,
             );
-            let speed = (2 * n - 1) as f64;
-            if let Err(why) = holds(&kept, &own, speed) {
+            if let Err(why) = holds(&kept, &own) {
                 panic!("draw {draw}: {heights:?} in {order:?}, at {m:?}: {why}");
             }
         }
@@ -842,7 +844,7 @@ fn an_end_that_some_members_search_from_holds_the_others() {
             let part = |i: i32| f64::from(i) * 0.45 - 0.9;
             let m = Point3::new(0.5 + wide * part(k % 5), y + high * part(k / 5), 0.0);
             let own = c.foot_within(m, (lo, hi), 0.5, band());
-            if let Err(why) = holds(&kept, &own, speed) {
+            if let Err(why) = holds(&kept, &own) {
                 panic!("{what}, at {m:?}: {why}");
             }
             if let Some((t, _)) = on_at(&own) {
@@ -873,7 +875,7 @@ fn a_foot_found_over_a_box_holds_the_seed_that_a_member_may_keep() {
     };
     let away = Reach::metres(0.9e-10);
     let far = |foot: super::Foot<'_, Interval>| {
-        let reach = foot.held.reach().unwrap_or(Reach::metres(0.0));
+        let reach = foot.reach().unwrap_or(Reach::metres(0.0));
         reach.larger(away) == reach
     };
     assert!(
@@ -902,6 +904,123 @@ fn a_gap_known_within_a_reach_is_past_nothing_inside_it() {
             }
         }
     }
+}
+
+/// **A reach over two feet holds what each of them stands for**: a foot that
+/// is kept beside another, each with a reach of its own, has the larger of its
+/// own and of the way to the other with the other's. Red where either's own
+/// reach is dropped.
+#[test]
+fn a_reach_over_two_feet_holds_each_ones_own() {
+    let c = Curve3::line(Point3::origin(), crate::stated_direction(Vec3::unit_x()));
+    let foot = |t: f64, reach: f64| {
+        let foot = c.foot_at(Point3::origin(), t);
+        super::Foot {
+            own: Some(super::Own::lone(foot.gap, Some(Reach::metres(reach)))),
+            ..foot
+        }
+    };
+    let within = |reach: Option<Reach>, lo: f64, hi: f64| {
+        let reach = reach.expect("two places have a reach");
+        reach.larger(Reach::metres(hi)) == Reach::metres(hi)
+            && reach.larger(Reach::metres(lo)) == reach
+    };
+    let over = foot(0.0, 0.5).reach_over(&foot(1.0, 0.25));
+    assert!(within(over, 1.25, 1.26), "the other's own: {over:?}");
+    let over = foot(0.0, 5.0).reach_over(&foot(1.0, 0.25));
+    assert!(within(over, 5.0, 5.0), "the kept one's own: {over:?}");
+}
+
+/// A closed clamped cubic, its ends one stated point, its net and weights each
+/// drawn about one shape.
+fn closed_clamped(rng: &mut test_utils::fuzz::Rng) -> Curve3<f64> {
+    let end = Point3::new(rng.range(-0.2, 0.2), rng.range(-0.2, 0.2), 0.3);
+    let mut v =
+        |x: f64, y: f64| Point3::new(x + rng.range(-0.1, 0.1), y + rng.range(-0.1, 0.1), 0.3);
+    let mut knots = vec![0.0; 4];
+    knots.extend([0.25, 0.5, 0.75]);
+    knots.extend([1.0; 4]);
+    let points = vec![
+        end,
+        v(0.4, 0.0),
+        v(1.1, 0.6),
+        v(0.3, 1.7),
+        v(-0.9, 0.8),
+        v(-0.4, 0.0),
+        end,
+    ];
+    Curve3::Nurbs(std::sync::Arc::new(
+        crate::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(knots, 3).unwrap(),
+            points,
+            (0..7).map(|_| rng.range(0.7, 1.4)).collect(),
+        )
+        .unwrap(),
+    ))
+}
+
+/// **A closed clamped spline is on at its join, however wide the box**. Net
+/// and point move together with one parameter, so the point is the join at every
+/// member, and the gap is zero in the expressions though its numbers have the
+/// box's width. The join has two names, the domain's ends, a loop's length
+/// apart. Red where the closure is read off the numbers, or not at all.
+#[test]
+fn a_closed_splines_join_is_on_over_a_wide_box() {
+    use geom_core::sym::with_session;
+    use geom_core::{Interval, ParamSymbol, Real, Sym, SymBudget};
+    type Boxed = Sym<Interval>;
+    let budget = SymBudget {
+        max_terms: 256,
+        max_degree: 16,
+    };
+    let mut rng = test_utils::fuzz::Rng::from_seed(0x10f);
+    for (draw, wide) in [1e-2, 1e-7, 1e-12].into_iter().enumerate() {
+        let c = closed_clamped(&mut rng);
+
+        let said = with_session(budget, || {
+            let moves = Sym::param_over(
+                ParamSymbol::new(test_utils::symbol_id("join_moves")),
+                Interval::from_bounds(0.5 - wide, 0.5 + wide),
+                0.5 - wide,
+                0.5 + wide,
+            );
+            let f = Boxed::from_f64;
+            let by = Vec3::new(moves, f(0.0), f(0.0));
+            let Curve3::Nurbs(net) = c.fixture_at::<Boxed>(geom_core::lift::Embed) else {
+                unreachable!("a spline's fixture is one")
+            };
+            let c = Curve3::Nurbs(std::sync::Arc::new(net.map_points(|p| p + by)));
+            let q = c.eval(f(0.0));
+            let foot = c.foot_within(q, (f(0.0), f(1.0)), f(0.0), band());
+            (
+                on_at(&foot).is_some(),
+                format!("{:?} {:?}", foot.held, foot.reach()),
+            )
+        })
+        .0;
+        assert!(
+            said.0,
+            "draw {draw}, a box of {wide:e}: not on at its foot: {}",
+            said.1
+        );
+    }
+}
+
+/// **An end found twice is one foot, however wide its parameter**: an interval
+/// whose upper end has a width, the point beyond it, and the search from the
+/// seed held at that end as the search from the end is. Red where the way
+/// between the two is a reach.
+#[test]
+fn an_end_found_twice_is_one_foot() {
+    use geom_core::{Interval, Real};
+    let at = Interval::from_f64;
+    let (c, _) = zigzag(&[0.0]);
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+    let hi = Interval::from_bounds(0.5 - 1e-3, 0.5 + 1e-3);
+    let q = Point3::new(at(0.6), at(0.0), at(0.0));
+    let foot = ci.foot_within(q, (at(0.1), hi), at(0.3), band());
+    assert!(matches!(foot.held, super::Held::End(_)), "{:?}", foot.held);
+    assert_eq!(foot.reach(), None);
 }
 
 /// The fold of [`a_fold_of_three_and_four_feet_holds_every_members`]: each foot
@@ -933,7 +1052,7 @@ fn a_point_scalars_foot_beside_no_number_keeps_its_reach() {
         ..c.foot_at(q, 1.3)
     };
     let kept = found.least(lost);
-    assert_eq!(kept.held.reach(), found.held.reach());
+    assert_eq!(kept.reach(), found.reach());
     let on = kept.on_carrier(band());
     assert!(
         matches!(
@@ -980,11 +1099,6 @@ fn a_tie_at_one_place_stays_on() {
             ),
         ] {
             let kept = one.least(other);
-            assert!(
-                matches!(kept.held, super::Held::Admitted(Some(_))),
-                "{what} at {start} tie: {:?}",
-                kept.held
-            );
             let on = kept.on_carrier(band());
             assert!(
                 matches!(

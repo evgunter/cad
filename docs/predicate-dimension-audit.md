@@ -1776,9 +1776,12 @@ Flagged, NOT fixed here (dispositions):
   moves the foot. Over a box the kept foot stands for every member's: it
   carries bounds on the gap of the foot that a member keeps (`Foot::own`), the
   foot left out is dropped only where every member's is decided nearer, and
-  the kept one's reach holds its place else (`Foot::covering`). Beside a foot
-  whose search did not settle over the box nothing is known of a member's
-  (`Foot::unknown`), and the reach bounds nothing.
+  the kept one's reach holds its place else (`Foot::reach_over`), by the
+  shorter way where the carrier closes. Whether a clamped spline does is a
+  proof on its two ends (`FootRead::Closes`), taken outside the log here:
+  without it the carrier is read as open and the reach is the longer. Beside
+  a foot whose search did not settle over the box nothing is known of a
+  member's (`Foot::unknown`), and the reach bounds nothing.
   What keeps it off the logged doors is that **no reader can rest on
   the pick**, by construction:
   - A foot has no bare parameter. The point's parameter is
@@ -2790,8 +2793,13 @@ Flagged, NOT fixed here (dispositions):
   `editor-core` `witness_premises_rows`.
 
   **Kind: search.** The place is one to read from, and whether the point
-  stands on the carrier there is its caller's question. Two feet that a box
-  ties are one with a reach over both (F32).
+  stands on the carrier there is its caller's question. Two feet that were
+  both found, and that a box does not tell apart, are one with a reach over
+  both (F32). *Not yet* where only one was found: the search starts at the
+  middle of the box's seed, or at a conic's own angle for the box, and a
+  member's own start can lead to another branch within the zero of it, which
+  nothing says
+  (`work/boxfinish/a-search-over-a-box-starts-at-one-place-and-a-members-can-lead-to-another-branch.md`).
 
 - **F56** (added by SECTARMS' one image function, PR 7537)
   `geom-brep/src/ssi/certify.rs` `image_miss`, under
