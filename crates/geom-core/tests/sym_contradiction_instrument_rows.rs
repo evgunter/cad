@@ -573,7 +573,7 @@ fn a_margin_holds_whether_the_decision_it_was_compared_in_was_answered() {
                     );
                     let _ = geom_core::k_stats::decide_measured(
                         Asked::SymContradiction,
-                        Margin::of(at(bound)).upper_bound(),
+                        Margin::held(geom_core::Held::<Sym<f64>>::bound(bound)).upper_bound(),
                         || at(point),
                         band(),
                     );
