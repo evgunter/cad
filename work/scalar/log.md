@@ -4011,3 +4011,9 @@ build and takes ten seconds.
 - PR 11137's reviewer ran 18 mutants, 12 red. Two of the green ones want a row (a closed surface's undecided turn, and the facing at the in-band premise); both are with the lane. Reviewer closed.
 - Two notes on others' rows: LEVER's (two more consumers of a false `Apart`, one of them flat) and TOPO's (`Revert` says "no way through yet" where one piece at a time builds).
 - PR 11106 has main with PR 10814 merged locally, main's side standing in both files. Its rows and one full run are under way.
+
+### 2026-12-25 17:56Z: check-in (SCALAR orchestrator)
+
+- Main merged in (PRs 11027, 11047, 11165). No rule file changed; the standing rules are re-read. No new row in `work/scalar`. No reply on PR 11000.
+- **BOXFINISH's PR 11047 changes `door_one`** (`topo/src/census.rs`): a new answer, `DoorOne::Clear`, for two faces shown to stand clear where Door 1 does not decide. PR 11106 finishes its run on the head it has, then merges main and runs only the rows that meet it. PRs 11129 and 11161 ask `stand_clear` as their last word in place of `faces_apart` with no directions, and take their count of new refusals on that head.
+- The search for the merge that moved the two `revalue` rows: main is good at PR 11082's merge and bad at PR 11083's. Three merges are left (PRs 10503, 11079, 11083), none of them SCALAR's.
