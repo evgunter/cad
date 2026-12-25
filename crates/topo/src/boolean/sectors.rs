@@ -84,9 +84,9 @@ use geom_brep::LeverBounds;
 #[cfg(test)]
 use geom_brep::enters_material;
 use geom_brep::{EntersMaterial, OutwardNormal, PlaneDesc};
-use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing, climb_every};
+use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing, climb_any, climb_every};
 use geom_core::scalar_map::MapScalar as _;
-use geom_core::{Band, Decide, Decided, Lever, Margin, Point3, Sign, Vec3};
+use geom_core::{Band, Decide, Decided, Held, Lever, Margin, Point3, Sign, Vec3};
 
 use super::refusal_routes::{BOUNDS_PARALLEL, Parallelism};
 use super::{
@@ -108,13 +108,21 @@ pub(super) use crate::bound_side::{BoundCarriers, BoundCurve, ChartLever};
 /// A partner vertex's face, as a bound's record names it
 /// ([`BoundCurve::recorded`]): the operand it is in, and its key there.
 pub(super) type PartnerFace = (Operand, FaceKey);
-use crate::bound_side::{BoundSideFault, BoundSideRead, FaceDatum, FirstOrder, ReadFault, Side};
+use crate::bound_side::{
+    BoundSideFault, BoundSideRead, ChargeLever, FaceDatum, FirstOrder, ReadFault, Side,
+};
 pub(super) use crate::bound_side::{BoundSupport, FaceBend, FaceShape, sagitta_charge};
 use crate::link::metric::Reading;
 
 geom_core::decisions! {
     /// How the corners two faces leave at one vertex meet.
     pub enum SectorPairRead {
+        /// Two coplanar corners overlap, asked of their bounds and, where
+        /// those tie, of the crescents between them.
+        Overlap,
+        /// Some pair of two corners' bounds opens a crescent, asked of every
+        /// tied pair together.
+        CrescentOpens,
         /// Which side of a corner's wall a direction is on.
         Wall,
         /// A tied germ is in the face's plane.
@@ -176,7 +184,9 @@ geom_core::decisions! {
 impl super::refusal_routes::OneQuestion for SectorPairRead {
     fn question(self) -> BooleanDecision {
         let which = match self {
-            Self::Wall
+            Self::Overlap
+            | Self::CrescentOpens
+            | Self::Wall
             | Self::RunsIntoBend
             | Self::CrescentAcross
             | Self::Crescent
@@ -445,7 +455,7 @@ impl<T: Decide> BoolSector<T> {
     /// it is [`side_read`]'s; this is the tangent plane a tie is read
     /// against.
     pub(super) fn datum(&self) -> FaceDatum<T> {
-        FaceDatum::of_face(self.tangent(), self.bend, NO_CURVATURE())
+        FaceDatum::of_face(self.tangent(), self.bend, ChargeLever::Read(NO_CURVATURE()))
     }
 }
 
@@ -795,7 +805,7 @@ pub(super) fn side_code<T: Decide>(
     datum_code(
         dir,
         reach,
-        FaceDatum::of_face(face_normal, FaceBend::Plane, lever),
+        FaceDatum::of_face(face_normal, FaceBend::Plane, ChargeLever::Read(lever)),
         band,
     )
 }
@@ -813,7 +823,7 @@ pub(super) fn pierce_side<T: Decide>(
     reach: BoundSupport<T>,
     face_normal: OutwardNormal<T>,
     bend: FaceBend<T>,
-    lever: T,
+    lever: ChargeLever<T>,
     rd: Reading<T>,
 ) -> Result<(SideCode, Option<OnReading>), BooleanError> {
     measured_read(dir, reach, FaceDatum::of_face(face_normal, bend, lever), rd)
@@ -1133,7 +1143,7 @@ pub(crate) enum PierceLever<T: geom_core::Real> {
     /// A bound on every bend within this radius of the pierce point (a
     /// spline chart's certified arm, [`geom_brep::NurbsLane::chart_arm`]),
     /// which no charge reads past: it reads at most half its lever.
-    Within(T),
+    Within(f64),
 }
 
 impl<T: Decide> PierceLever<T> {
@@ -1147,10 +1157,11 @@ impl<T: Decide> PierceLever<T> {
     }
 
     /// The lever for a bound reaching `reach` from the pierce point.
-    pub(super) fn within(self, reach: T) -> T {
+    pub(super) fn within(self, reach: T) -> ChargeLever<T> {
         match self {
-            Self::Everywhere(lever) | Self::Within(lever) => lever,
-            Self::ConeAt(rho) => (rho - reach).max(rho * T::from_f64(2.0 / 3.0)),
+            Self::Everywhere(lever) => ChargeLever::Read(lever),
+            Self::Within(arm) => ChargeLever::Bound(arm),
+            Self::ConeAt(rho) => ChargeLever::Read((rho - reach).max(rho * T::from_f64(2.0 / 3.0))),
         }
     }
 }
@@ -1373,7 +1384,7 @@ pub(super) fn tangent_lump<T: Decide>(
 /// junction and tube-chain row), so a site the certificate covers is
 /// refused typed too, as above, until one does.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn junction_lump<T: Decide>(
+pub(super) fn junction_lump<T: geom::StoresFoot>(
     rim: Option<crate::rim_wedge::Rim<T>>,
     p: geom_core::Point3<T>,
     (other, other_face): (&Body<T>, FaceKey),
@@ -1388,9 +1399,13 @@ pub(super) fn junction_lump<T: Decide>(
         face: sector_face,
         kind: sector_kind,
     };
-    let in_band = |why| BooleanError::with_read(why, Some(read));
     let rim = rim.ok_or_else(unplaced)?;
-    if !crate::rim_wedge::on_rim(rim, p, band).map_err(in_band)? {
+    let on = crate::rim_wedge::on_rim(rim, p, band).map_err(|refusal| {
+        super::reduce::circle_refusal(refusal, |diag| {
+            BooleanError::coincidence(Coincide::Rim, read, diag)
+        })
+    })?;
+    if !on {
         return Err(unplaced());
     }
     // The other operand's vertex at the site, if it has one: the faces
@@ -1444,7 +1459,7 @@ pub(super) fn junction_lump<T: Decide>(
 /// As [`junction_lump`]; the tangent bound that is not the rim's edge;
 /// either reading in band.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn junction_bound_side<T: Decide>(
+pub(super) fn junction_bound_side<T: geom::StoresFoot>(
     rim: Option<crate::rim_wedge::Rim<T>>,
     p: geom_core::Point3<T>,
     (d, support): (Vec3<T>, crate::bound_side::BoundSupport<T>),
@@ -2099,7 +2114,7 @@ fn charged_side<T: Decide>(
     let datum = FaceDatum {
         reference: geom_brep::ReferenceNormal::of_germ(n, leaving(bound).1),
         bend: FaceBend::Plane,
-        lever: Some(lever),
+        lever: Some(ChargeLever::Formed(lever)),
     };
     match crate::bound_side::read(dir, reach, datum, Reading::plain(band))
         .map_err(|fault| bound_refusal(fault, band))?
@@ -3066,16 +3081,19 @@ fn sector_overlap<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<bool, BooleanError> {
     let (sa, sb) = (a.sector, b.sector);
-    match bounds_overlap(sa, sb, band)? {
-        BoundsOverlap::Overlap => Ok(true),
-        BoundsOverlap::Touch => Ok(false),
-        BoundsOverlap::Tied(_)
-            if sa.bend.shape() != FaceShape::Plane || sb.bend.shape() != FaceShape::Plane =>
-        {
-            Ok(false)
+    // One question: which pairs of bounds tied is the route to it.
+    geom_core::k_stats::asked_bare(SectorPairRead::Overlap, || {
+        match bounds_overlap(sa, sb, band)? {
+            BoundsOverlap::Overlap => Ok(true),
+            BoundsOverlap::Touch => Ok(false),
+            BoundsOverlap::Tied(_)
+                if sa.bend.shape() != FaceShape::Plane || sb.bend.shape() != FaceShape::Plane =>
+            {
+                Ok(false)
+            }
+            BoundsOverlap::Tied(pairs) => crescent(a, b, &pairs, contacts, band),
         }
-        BoundsOverlap::Tied(pairs) => crescent(a, b, &pairs, contacts, band),
-    }
+    })
 }
 
 /// What [`bounds_overlap`] reads of two coplanar sectors.
@@ -3285,23 +3303,21 @@ fn crescent<T: Decide>(
         };
         every_holds([&parallel as &dyn Fn() -> _, &across, &run, &opened])
     };
-    // A ladder over the four pairs of bounds ([`climb`],
-    // [`Answering::Any`]: a theorem, any pair that opens a crescent is an
-    // overlap), so a pair read in band is kept and refuses only where no
-    // other pair opens one ([`BooleanError::refusal`]).
+    // Any of the four pairs of bounds that opens a crescent is an overlap,
+    // so a pair read in band is kept and refuses only where no other pair
+    // opens one ([`BooleanError::refusal`]).
     let bounds = |s: &BoolSector<T>| [(true, s.start, s.start_reach), (false, s.end, s.end_reach)];
     let pairs = bounds(a)
         .into_iter()
         .flat_map(|x| bounds(b).map(|y| (x, y)))
         .filter(|((a_start, ..), (b_start, ..))| tied.contains(&(*a_start, *b_start)));
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-    match climb(Answering::Any, pairs, |p| {
-        Rung::holds(pair(p), (), BooleanError::refusal)
-    }) {
-        Climb::Answered { answer, .. } => answer.map(|()| true),
-        Climb::Passed => Ok(false),
-        Climb::Undecided(e) => Err(e),
-    }
+    climb_any(
+        SectorPairRead::CrescentOpens,
+        pairs,
+        pair,
+        BooleanError::refusal,
+    )
 }
 
 /// **Whether every one of a conjunction's readings holds**, as a
@@ -3571,12 +3587,11 @@ fn cut_ray<T: Decide>(
         || k_stats::decide_reported(SectorPairRead::CutOnRay, Margin::levered(sine, arm), band)
             .is_ok_and(|read| read.sign == Sign::Zero);
     if !along {
-        // The charge is read on the value channel, where its lever is.
         let arm = arm.projected();
-        let charge = arm.length() / charge_lever(other, arm.length())?;
+        let charge = Held::read(arm.length()) / charge_lever(other, arm.length())?.held();
         let off = k_stats::decide_reported(
             SectorPairRead::CutOnRay,
-            Margin::levered(charge - sine.without_tangent(), arm),
+            Margin::held_levered(charge - Held::read(sine.without_tangent()), arm.held_read()),
             band,
         )?;
         if off.sign == Sign::Negative {
@@ -3611,13 +3626,13 @@ fn cut_ray<T: Decide>(
 fn charge_lever<T: Decide>(
     other: &BoolSector<T>,
     length: T::Value,
-) -> Result<T::Value, BooleanError> {
+) -> Result<ChargeLever<T::Value>, BooleanError> {
     let carried = other
         .carried
         .as_deref()
         .and_then(|c| c.face.as_ref().map(|f| (f, c)));
     let lever = match (carried, other.bend) {
-        (_, FaceBend::Plane) | (None, _) => return Ok(NO_CURVATURE()),
+        (_, FaceBend::Plane) | (None, _) => return Ok(ChargeLever::Read(NO_CURVATURE())),
         (Some((surface, c)), _) => match (surface.spline_chart(), &c.arm) {
             (Some(_), Some(lever)) => PierceLever::Within(lever.arm().map_err(|cause| {
                 let (operand, face) = lever.who;
@@ -5721,7 +5736,7 @@ mod tests {
                 divider.support(),
                 OutwardNormal::from_chart(n, geom_brep::FaceSense::ALONG),
                 FaceBend::Plane,
-                NO_CURVATURE(),
+                ChargeLever::Read(NO_CURVATURE()),
                 Reading::plain(b),
             )
             .unwrap();
@@ -5764,7 +5779,7 @@ mod tests {
                         edge.support(),
                         OutwardNormal::from_chart(n, geom_brep::FaceSense::ALONG),
                         FaceBend::Plane,
-                        NO_CURVATURE(),
+                        ChargeLever::Read(NO_CURVATURE()),
                         Reading::plain(b),
                     )
                     .unwrap();
@@ -5822,7 +5837,7 @@ mod tests {
                     reach,
                     n,
                     FaceBend::Plane,
-                    NO_CURVATURE(),
+                    ChargeLever::Read(NO_CURVATURE()),
                     Reading::plain(b)
                 )
                 .map(|(code, on)| (code, on.is_some()))
@@ -5838,7 +5853,7 @@ mod tests {
                 reach,
                 n,
                 FaceBend::Plane,
-                NO_CURVATURE(),
+                ChargeLever::Read(NO_CURVATURE()),
                 Reading::plain(b)
             )
             .map(|(code, _)| code)
@@ -5999,7 +6014,7 @@ mod tests {
                             reach,
                             n,
                             FaceBend::Plane,
-                            NO_CURVATURE(),
+                            ChargeLever::Read(NO_CURVATURE()),
                             Reading::plain(b),
                         )
                         .map(|(code, _)| code)
@@ -6078,7 +6093,7 @@ mod tests {
                 },
                 n,
                 FaceBend::Plane,
-                NO_CURVATURE(),
+                ChargeLever::Read(NO_CURVATURE()),
                 Reading::plain(b)
             )
             .map(|(code, _)| code)
@@ -6113,7 +6128,7 @@ mod tests {
                 reach,
                 n,
                 FaceBend::ball(Vec3::new(0.0, 0.0, -1.0), 1.0),
-                1.0,
+                ChargeLever::Read(1.0),
                 Reading::plain(b)
             )
             .map(|(code, _)| code)
@@ -6158,7 +6173,7 @@ mod tests {
             },
             n,
             FaceBend::Plane,
-            NO_CURVATURE(),
+            ChargeLever::Read(NO_CURVATURE()),
             Reading::plain(b),
         )
         .map(|(code, _)| code);
@@ -6177,7 +6192,7 @@ mod tests {
             spiric,
             n,
             FaceBend::Plane,
-            NO_CURVATURE(),
+            ChargeLever::Read(NO_CURVATURE()),
             Reading::plain(b),
         )
         .map(|(code, _)| code);
@@ -6243,7 +6258,7 @@ mod tests {
                     BoundSupport::straight_bisector(geom_core::test_support::fixture_lever(
                         peak * long,
                     )),
-                    FaceDatum::of_face(n, FaceBend::ball(gradient, r), r),
+                    FaceDatum::of_face(n, FaceBend::ball(gradient, r), ChargeLever::Read(r)),
                     b,
                 )
             };
@@ -6309,8 +6324,8 @@ mod tests {
         let d = Vec3::new((1.0 - s * s).sqrt(), 0.0, s);
         let o = Point3::origin();
         let arm = geom_core::test_support::fixture_lever(1.0);
-        let fitted = FaceDatum::of_face(n, FaceBend::Fitted, 1.0);
-        let ball = FaceDatum::of_face(n, FaceBend::ball(n.vec(), 1.0), 1.0);
+        let fitted = FaceDatum::of_face(n, FaceBend::Fitted, ChargeLever::Read(1.0));
+        let ball = FaceDatum::of_face(n, FaceBend::ball(n.vec(), 1.0), ChargeLever::Read(1.0));
         for (what, reach, face) in [
             (
                 "a chord on a spline face",
@@ -6388,7 +6403,7 @@ mod tests {
             "the charge is Zero, and the parting and the jet are decided"
         );
         let d = Vec3::new((1.0 - s * s).sqrt(), 0.0, s);
-        let face = FaceDatum::of_face(n, FaceBend::ball(n.vec(), 1.0), 1.0);
+        let face = FaceDatum::of_face(n, FaceBend::ball(n.vec(), 1.0), ChargeLever::Read(1.0));
         let section = face.bend.section(d, n.vec()).unwrap();
         let bisector = |rel: f64| BoundSupport::Bisector {
             arm: geom_core::test_support::fixture_lever(1.0),
@@ -7287,16 +7302,20 @@ mod tests {
             base: p,
             far: p + dir * reach,
         };
+        let read = |lever: PierceLever<f64>, reach: f64| match lever.within(reach) {
+            ChargeLever::Read(lever) => lever,
+            bound => panic!("an analytic carrier's lever is read: {bound:?}"),
+        };
         let lever = PierceLever::of(&cone, p);
-        let within = lever.within(reach);
+        let within = read(lever, reach);
         assert!(
             (within - 2.0 * rho / 3.0).abs() < 1e-15,
             "the lever a long bound reads: {within}"
         );
         assert!(
-            (lever.within(0.01) - (rho - 0.01)).abs() < 1e-15,
+            (read(lever, 0.01) - (rho - 0.01)).abs() < 1e-15,
             "the lever a short bound reads: {}",
-            lever.within(0.01)
+            read(lever, 0.01)
         );
         assert!(
             matches!(
@@ -7324,7 +7343,7 @@ mod tests {
             radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
         };
         assert_eq!(
-            PierceLever::of(&sphere, p).within(1e9),
+            read(PierceLever::of(&sphere, p), 1e9),
             2.0,
             "a sphere's lever does not depend on the reach"
         );
@@ -8603,3 +8622,7 @@ mod edge_on_carrier_rows {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "sector_overlap_rows.rs"]
+mod sector_overlap_rows;

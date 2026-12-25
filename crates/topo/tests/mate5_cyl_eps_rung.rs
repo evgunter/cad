@@ -252,14 +252,14 @@ fn one_axis_tilt_two_levers_two_answers() {
         band(),
     );
     if fixture_minted_outside_inventory(&short) {
-        println!("peg fixture minted outside the inventory at this ε — standing down");
-        return;
+        println!("peg fixture minted outside the inventory at this ε — the peg arm stands down");
+    } else {
+        assert_eq!(
+            short.unwrap(),
+            ChartOverlap::PositiveArea,
+            "a peg absorbs the tilt and the seat certifies",
+        );
     }
-    assert_eq!(
-        short.unwrap(),
-        ChartOverlap::PositiveArea,
-        "a peg absorbs the tilt and the seat certifies",
-    );
     // The TABLE: the same tilt at radius 1 m — hyp ≈ 1 m regardless
     // of wall height, the transfer error is ~4e-7 m, and the arm
     // refuses typed. (This is exactly the pre-fix defect fixture: a

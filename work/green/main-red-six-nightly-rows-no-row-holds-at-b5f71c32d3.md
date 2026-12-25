@@ -2,10 +2,11 @@
 id: main-red-six-nightly-rows-no-row-holds-at-b5f71c32d3
 kind: issue
 title: main red: six tests red at every eps in the 12-24 nightly (main b5f71c32d3) that no row holds
-status: open
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: M
+closed: 2026-12-25
 ---
 
 
@@ -39,3 +40,12 @@ The `--all-features` suite lost its runner to a shutdown signal.
 Each of the six is green on main, re-blessed with its merge's reason, or
 pinned at main's reading with a fix row on the owner that names the
 bisected merge.
+
+## Closed (2026-12-25)
+
+All six are green on main, and none traces to nearpoint's PRs.
+- The three editor-core tests pass on main `56c7fdcc43` at every ε (GREEN, lane A; the fixing merge was not bisected).
+- The sheath guard: CIW's PR 10327 moved the row tangency's key, and CIW's PR 10379 brought the test along.
+- The two wedges at 1e-12: ONEROUND's PR 10718.
+- The viewer's settled-side line: UX's PR 10235 changed the wording, and UX's PR 10272 updated the row.
+(GREEN lanes B and C, PR 10760.)

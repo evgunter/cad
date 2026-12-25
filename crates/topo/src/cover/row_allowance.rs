@@ -52,8 +52,12 @@ impl<T: Real> RowAllowance<T> {
 
 impl<T: Certifies> RowAllowance<T> {
     /// An envelope read off the rows by the caller: at least the
-    /// largest the window's rows hold.
-    pub(crate) fn measured(envelope: T) -> Self {
-        Self(envelope)
+    /// largest the window's rows hold. It is a bound, an `f64`, and enters
+    /// `T` here because the window is widened at `T`; it is reached only
+    /// where the scalar certifies, so by type no dual holds one.
+    pub(crate) fn measured(envelope: f64) -> Self {
+        // from_computed: owed(a-measured-chart-window-is-widened-at-t-by-an-f64-bound) — measured: a
+        //   bound that widens a window's ends, which are held at T
+        Self(T::from_computed(envelope))
     }
 }
