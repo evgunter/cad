@@ -10803,6 +10803,12 @@ impl Undecided {
         matches!(self, Self::CurvedWithinReach | Self::NoSoundReach)
     }
 
+    /// Whether this is a curved touch that no reading reaches
+    /// ([`TouchUnread::curved_unread`]).
+    fn is_curved_unread(self) -> bool {
+        matches!(self, Self::Touch(why) if why.curved_unread())
+    }
+
     /// Whether this is a touch the local analysis could not decide —
     /// a reason that waits in `blocks` for a decided one.
     fn is_undecided_touch(self) -> bool {
@@ -11674,17 +11680,22 @@ enum Scan<T: Real> {
 }
 
 /// **What blocks a solid pair, from its readings in scan order**: the
-/// first crossing or abort, whichever is scanned first, ends the
-/// reading. A crossing decides the pair; an abort ([`Scan::Aborts`]) is
+/// first crossing or fault, whichever is scanned first, ends the
+/// reading. A crossing decides the pair; a fault ([`Scan::Aborts`]) is
 /// reported as itself, whatever a later reading would be, so no decided
-/// touch hides it. Failing both, the first other reason refuses ahead of
-/// the first touch the analysis could not decide, which waits. Reads
-/// `scans` only up to the reading that ends it.
+/// touch hides it. **A curved touch that no reading reaches
+/// ([`TouchUnread::curved_unread`]) is no fault**, though it stops the
+/// reading of its own touch: a crossing elsewhere decides the pair whatever
+/// this one is, and it refuses ahead of every other reason. Failing all of
+/// these, the first other reason refuses ahead of the first touch the
+/// analysis could not decide, which waits. Reads `scans` only up to the
+/// reading that ends it.
 fn blocked<T: Real>(scans: impl IntoIterator<Item = Scan<T>>) -> Option<Blocked<T>> {
-    let (mut other, mut undecided_touch) = (None, None);
+    let (mut curved, mut other, mut undecided_touch) = (None, None, None);
     for scan in scans {
         match scan {
             Scan::Crossing(site, at) => return Some(Blocked::Crossing(site, at)),
+            Scan::Aborts(why) if why.is_curved_unread() => curved = curved.or(Some(why)),
             Scan::Aborts(why) => return Some(Blocked::Undecided(why)),
             Scan::Undecided(why) if why.is_undecided_touch() => {
                 undecided_touch = undecided_touch.or(Some(why));
@@ -11692,7 +11703,7 @@ fn blocked<T: Real>(scans: impl IntoIterator<Item = Scan<T>>) -> Option<Blocked<
             Scan::Undecided(why) => other = other.or(Some(why)),
         }
     }
-    other.or(undecided_touch).map(Blocked::Undecided)
+    curved.or(other).or(undecided_touch).map(Blocked::Undecided)
 }
 
 /// **What a standing finding between a solid pair's two solids scans
@@ -11740,11 +11751,7 @@ fn site_scan<T: Real>(site: TouchSite, strict: bool, at: Option<Unrest<T>>) -> O
         // A declaration vouches for a curved touch the analysis cannot
         // read: that is what declaring a designed curved contact is for.
         // It vouches for no fault.
-        Unrest::Aborts(why)
-            if !strict && matches!(why, Undecided::Touch(t) if t.curved_unread()) =>
-        {
-            None
-        }
+        Unrest::Aborts(why) if !strict && why.is_curved_unread() => None,
         Unrest::Aborts(why) => Some(Scan::Aborts(why)),
         Unrest::Undecided(why) => strict.then_some(Scan::Undecided(why)),
     }
@@ -11810,17 +11817,31 @@ mod blocked_rows {
         between_scan(said, |_| at, |_, _| false).unwrap_or_else(|| unreachable!("{said:?}"))
     }
 
-    /// **A reading that aborts is reported at once**, ahead of a decided
-    /// crossing scanned after it and of any other reason: the ladder's
-    /// one meaning of an abort. A touch that does not abort still waits
-    /// behind any other reason, and a crossing scanned first still
-    /// decides.
+    /// **A fault is reported at once**, ahead of a decided crossing scanned
+    /// after it and of any other reason: the ladder's one meaning of an
+    /// abort. A curved touch no reading reaches is no fault: a crossing
+    /// after it decides, and nothing else is reported ahead of it. A touch
+    /// that does not abort still waits behind any other reason, and a
+    /// crossing scanned first still decides.
     #[test]
     fn an_aborting_touch_is_reported_ahead_of_a_later_crossing() {
         assert_eq!(
+            reads(vec![Scan::Aborts(Undecided::CorruptInstance), crossing()]),
+            Read::Undecided(Undecided::CorruptInstance),
+            "a fault scanned before a decided crossing"
+        );
+        assert_eq!(
             reads(vec![Scan::Aborts(CURVED), crossing()]),
-            Read::Undecided(CURVED),
-            "an abort scanned before a decided crossing"
+            Read::Crossing,
+            "an unread curved touch scanned before a decided crossing"
+        );
+        assert_eq!(
+            reads(vec![
+                Scan::Aborts(CURVED),
+                Scan::Aborts(Undecided::CorruptInstance)
+            ]),
+            Read::Undecided(Undecided::CorruptInstance),
+            "a fault after an unread curved touch"
         );
         assert_eq!(
             reads(vec![
@@ -11828,7 +11849,7 @@ mod blocked_rows {
                 Scan::Aborts(CURVED)
             ]),
             Read::Undecided(CURVED),
-            "an abort after another reason"
+            "an unread curved touch after another reason"
         );
         assert_eq!(
             reads(vec![crossing(), Scan::Aborts(CURVED)]),
