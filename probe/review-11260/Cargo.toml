@@ -1,0 +1,11 @@
+[workspace]
+members = ["low", "high"]
+resolver = "3"
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+[profile.release]
+opt-level = 2
+debug = false
+debug-assertions = true
+overflow-checks = true

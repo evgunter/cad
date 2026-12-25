@@ -1,0 +1,48 @@
+diff --git a/crates/geom-brep/src/curve_face/pose.rs b/crates/geom-brep/src/curve_face/pose.rs
+index 7e84e2fa94..2a09d0d933 100644
+--- a/crates/geom-brep/src/curve_face/pose.rs
++++ b/crates/geom-brep/src/curve_face/pose.rs
+@@ -170,7 +170,7 @@ impl<T: Decide> Pose<T> {
+         match self {
+             Self::Lies(_) | Self::Through(_) => true,
+             Self::Tangent(_) => {
+-                span.carrier().conic().is_some() && !matches!(surface, geom::Surface::Plane { .. })
++                span.carrier().conic().is_some() && (std::env::var("MUT").as_deref() == Ok("meets") || !matches!(surface, geom::Surface::Plane { .. }))
+             }
+             Self::Apart | Self::Isolated(_) => false,
+         }
+@@ -687,7 +687,8 @@ fn arc_off_the_plane<T: Decide>(
+     };
+     span.carrier().conic()?;
+     let (low, high) = span_over(span, (frame.origin(), frame.axis()))?;
+-    Some(stands_off(low.max(-high), band))
++    let m = std::env::var("MUT").unwrap_or_default();
++    Some(stands_off(match m.as_str() { "swap" => high.max(-low), "oneside" => low, _ => low.max(-high) }, band))
+ }
+ 
+ /// The arm [`route`] names, read by its rungs.
+@@ -1874,13 +1875,22 @@ fn span_over<T: Decide>(
+     (origin, n): (Point3<T>, geom_core::Vec3<T>),
+ ) -> Option<(T, T)> {
+     let (t0, t1) = span.params();
++    let m = std::env::var("MUT").unwrap_or_default();
++    let (w0, w1) = match m.as_str() {
++        // the seam: each end wrapped by itself
++        "seam" => { let pt = |t: T| span.carrier().eval(t); let c = span.carrier().conic()?; let _ = pt; let a = |t: T| { let (x, y) = c.unit_in_plane(span.carrier().eval(t)); y.atan2(x) }; (a(t0), a(t1)) }
++        // the reversed run read as if it rose
++        "rev" => (t0, t0 + (t1 - t0).abs()),
++        _ => (t0, t1),
++    };
+     let cover = span
+         .carrier()
+-        .cover_over(geom::cover::ParamWindow::new(t0, t1))
++        .cover_over(geom::cover::ParamWindow::new(w0, w1))
+         .ok()?;
+     let start = span.carrier().eval(t0);
+-    let height = geom::plane_offset(origin, n, start);
++    let height = if m == "unposed" { (start - Point3::origin()).dot(n) - (origin - Point3::origin()).dot(n) } else { geom::plane_offset(origin, n, start) };
+     let (low, high) = cover.range_along(start, n);
++    if m == "nomeet" { return Some((height + low, height + high)); }
+     Some((
+         T::meet_readings(height + low, || cover.range_along(origin, n).0),
+         T::meet_readings(height + high, || cover.range_along(origin, n).1),

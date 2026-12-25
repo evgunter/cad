@@ -170,7 +170,10 @@ impl<T: Decide> Pose<T> {
         match self {
             Self::Lies(_) | Self::Through(_) => true,
             Self::Tangent(_) => {
-                span.carrier().conic().is_some() && !matches!(surface, geom::Surface::Plane { .. })
+                span.carrier().conic().is_some()
+                    && (r11260_as_main()
+                        || R11260_OLD_MEETS.with(core::cell::Cell::get)
+                        || !matches!(surface, geom::Surface::Plane { .. }))
             }
             Self::Apart | Self::Isolated(_) => false,
         }
@@ -580,6 +583,7 @@ fn off_the_surface<T: Decide>(
             _ => None,
         },
         Door::SpiricPlane => off_the_plane(span, surface, band),
+        Door::PlaneCrossing if r11260_as_main() => None,
         Door::PlaneCrossing => arc_off_the_plane(span, surface, band),
         _ => None,
     }
@@ -688,6 +692,18 @@ fn arc_off_the_plane<T: Decide>(
     span.carrier().conic()?;
     let (low, high) = span_over(span, (frame.origin(), frame.axis()))?;
     Some(stands_off(low.max(-high), band))
+}
+
+std::thread_local! {
+    /// Review probe of PR 11260: read a conic against a plane as the merge base
+    /// does.
+    pub static R11260_AS_MAIN: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+    /// Head's clearance, with the merge base's `Pose::meets`.
+    pub static R11260_OLD_MEETS: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+}
+
+fn r11260_as_main() -> bool {
+    R11260_AS_MAIN.with(core::cell::Cell::get)
 }
 
 /// The arm [`route`] names, read by its rungs.

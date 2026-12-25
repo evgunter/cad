@@ -1,0 +1,11 @@
+[package]
+name = "high"
+edition = "2024"
+version = "0.0.0"
+[dependencies]
+geom-core = { path = "../../../crates/geom-core", features = ["test-support"] }
+geom = { path = "../../../crates/geom", features = ["test-support"] }
+geom-brep = { path = "../../../crates/geom-brep", features = ["test-support"] }
+test-utils = { path = "../../../crates/test-utils" }
+topo = { path = "../../../crates/topo", features = ["test-support"] }
+sweep = { path = "../../../crates/sweep", features = ["test-support"] }
