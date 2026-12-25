@@ -817,7 +817,7 @@ header what it cannot see.
 - **A site that is `unsettled` names this row**, and the gate reds when the row
   closes: whoever closes it settles them, or gives them a row of their own.
 - **`topo` (2026-12-25)**, 95 constants, four of which name a loop's bare number:
-  39 `cap` (all still a bare integer), 29 `unspendable`, 24 `construction`, 1
+  39 `cap` (all still a bare integer), 29 `unspendable`, 17 `construction`, 8
   `unsettled` and 2 `floor` (`MOST_PIECES`, `HALVED`).
   - *`unsettled`, on `work/scalar/a-mean-width-or-thickness-is-not-a-distance-margin.md`:*
     `spline_trim/side.rs` `PIECES`. Check 6 passes a face whose side it leaves
@@ -830,13 +830,13 @@ header what it cannot see.
     chart point handed back is that cell's, so they are construction.
   - `FOOT_PIECES` hands back the nearest foot found by then, as its doc says. The
     list says that it drops it.
-  - *Refused where it is spent, and taken for something else further on:*
-    `CELL_DEPTH`, `CELL_VISITS` and `MAX_DEPTH` (two faces not shown apart are
-    glued), `WITNESS_SEGMENT_CAP` and `WITNESS_CELL_CAP` (how a rest is
-    recorded), which
-    `work/scalar/a-reached-cap-picks-whether-two-faces-are-glued-and-how-a-rest-is-recorded.md`
-    asks about; and `STRETCHES` and `TURN_HALVINGS`, whose looser cover is read
-    as a lever.
+  - *`unsettled`, refused where it is spent and taken for something else further
+    on:* `CELL_DEPTH`, `CELL_VISITS` and `MAX_DEPTH` (two faces not shown apart
+    are glued), `WITNESS_SEGMENT_CAP` and `WITNESS_CELL_CAP` (how a rest is
+    recorded), on `work/scalar/a-reached-cap-picks-whether-two-faces-are-glued-and-how-a-rest-is-recorded.md`.
+  - *`unsettled`, a cover left looser:* `STRETCHES` and `TURN_HALVINGS`, on
+    `work/lever/a-definite-sign-over-a-face-is-levered-past-its-displacement-arm.md`,
+    since the one-carrier reading levers a tilt at the cover.
 - **What is left to move onto `Cap`** is each `cap` that is still a bare integer.
   The gate's green line counts them by crate.
 - **Classed by reading here, and not on the list:** `NEAREST_MAX_PIECES`

@@ -74,11 +74,11 @@ geom_core::decisions! {
 /// bands across. Either stop, and [`CELL_VISITS`], leaves the reading
 /// unsettled with no word of which: its callers hold one `None` for a
 /// reading that stopped on no decision in band.
-// work-bound: construction — two faces on one carrier that are not shown apart are glued as if they met (`one_carrier::stand`); every other reader refuses
+// work-bound: unsettled — two faces on one carrier that are not shown apart are glued as if they met (`one_carrier::stand`); every other reader refuses (work/scalar/a-reached-cap-picks-whether-two-faces-are-glued-and-how-a-rest-is-recorded)
 const CELL_DEPTH: usize = 48;
 
 /// The kept cells one reading may visit ([`Caps`]).
-// work-bound: construction — as `CELL_DEPTH`: two faces not shown apart are glued; every other reader refuses
+// work-bound: unsettled — as `CELL_DEPTH`: two faces not shown apart are glued; every other reader refuses (work/scalar/a-reached-cap-picks-whether-two-faces-are-glued-and-how-a-rest-is-recorded)
 const CELL_VISITS: usize = 1 << 13;
 
 /// The work one reading may do before it stands unsettled: bounds on
