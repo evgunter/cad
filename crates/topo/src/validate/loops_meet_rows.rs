@@ -26,7 +26,10 @@ use geom_core::{
 };
 use test_utils::fuzz;
 
-use super::{AtRestRead, EdgePair, RingOuterVerdict, lines_meet, ring_outer_contact_about_as};
+use super::{
+    AtRestRead, EdgePair, MeetSegment, RingOuterVerdict, Window, lines_meet,
+    ring_outer_contact_about_as, segments_meet, window,
+};
 use crate::Body;
 use crate::entity::LoopKey;
 use crate::euler::{MefSite, MevSite};
@@ -195,17 +198,22 @@ fn a_hole_level_with_a_wall_leaves_the_answer_alone() {
     }
 }
 
-/// **A pair that no arm reads is not recorded apart.** The same loops with no
-/// plane to read them in: the caller is told what it was, and the record says
-/// that it is apart as far as it was read.
+/// **A crossing with no plane to read it in passes for apart**: check 9's
+/// recorded residue. A round hole crosses the L's outer wall between its
+/// vertices, which only the arms that meet two carriers in a plane read. Which
+/// edges those read is their kinds' and the face's, the same at every member,
+/// so the record does not hold it.
 #[test]
-fn a_pair_that_an_arm_is_silent_on_is_not_recorded_apart() {
-    let hole = Hole::Disc((k(1.0), k(1.5)), k(0.4));
-    let (said, record) = read(&holed::<f64>(&an_l(), &hole, 0.0), false);
+fn a_crossing_with_no_plane_to_read_it_in_is_the_recorded_residue() {
+    let hole = Hole::Disc((k(5.2), k(1.0)), k(0.4));
+    let pair = holed::<f64>(&an_l(), &hole, 0.0);
+    let (met, _) = read(&pair, true);
+    assert!(matches!(met, RingOuterVerdict::Contact(_)), "{met:?}");
+    let (said, record) = read(&pair, false);
     assert!(matches!(said, RingOuterVerdict::Disjoint), "{said:?}");
     assert_eq!(
         answers(&record),
-        [(AtRestRead::LoopsMeet.erased(), Sign::Zero)]
+        [(AtRestRead::LoopsMeet.erased(), Sign::Negative)]
     );
 }
 
@@ -278,6 +286,53 @@ fn an_end_in_band_of_a_segments_line_leaves_the_pair_undecided() {
     }
 }
 
+/// **A point 5ε past a straight edge's end leaves its place undecided**
+/// ([`window`]), at either end.
+///
+/// Red with an undecided span taken as past the end.
+#[test]
+fn a_point_in_band_past_a_straight_edges_end_is_not_past_it() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let at = |x: f64| Point3::new(x, 0.0, 0.0);
+    let edge = MeetSegment::Line {
+        a: at(0.0),
+        b: at(1.0),
+        dir: geom_core::UnitVec3::squared(at(1.0) - at(0.0)),
+    };
+    for x in [-5.0 * band.zero(), 1.0 + 5.0 * band.zero()] {
+        let Window::Unsure(source) = window(edge, at(x), band) else {
+            panic!("the place is decided at {x}");
+        };
+        assert_eq!(source.predicate, Some(AtRestRead::RingMeetSpan.erased()));
+    }
+}
+
+/// **Two circles of one radius whose centres stand 5ε apart are not told
+/// apart** ([`segments_meet`]), asked of the two alone: they cross, by less
+/// than the band says. The vertex arms read such a pair first, and refuse it.
+///
+/// Red with the centres' undecided distance taken as one circle's.
+#[test]
+fn two_circles_in_band_of_one_centre_are_not_apart() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let whole = |x: f64| {
+        let centre = Point3::new(x, 0.0, 0.0);
+        let (axis, seam) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
+        let one = geom_core::Size::fixture(1.0);
+        let geom::Curve3::Circle(circle) = geom::Curve3::circle(centre, axis, one, seam) else {
+            unreachable!("a circle")
+        };
+        MeetSegment::Arc {
+            circle,
+            t0: 0.0,
+            t1: core::f64::consts::TAU,
+        }
+    };
+    let normal = Vec3::new(0.0, 0.0, 1.0);
+    let pair = segments_meet(whole(0.0), whole(5.0 * band.zero()), normal, band);
+    assert!(matches!(pair, EdgePair::Unsure(_)), "the pair is decided");
+}
+
 /// **A hole that reaches the outline over part of a box is refused there, and
 /// not as final**: a square hole's side from a millimetre inside the outline's
 /// to on it.
@@ -295,12 +350,44 @@ fn a_hole_that_reaches_the_outline_at_one_end_is_undecided() {
     assert!(matches!(end, RingOuterVerdict::Contact(_)), "{end:?}");
 }
 
+/// **A refusal is final only where nothing else was left open**: a disc whose
+/// top stands 5ε under the L's upper side at every member, and whose left side
+/// is on the L's at the box's middle. The upper side alone is final, since no
+/// box narrows it. With the left one the refusal is on the upper side still,
+/// and not final: a member that crosses the left side reads a meeting.
+///
+/// Red with the first pair's own finality told to the caller.
+#[test]
+fn a_refusal_beside_another_open_pair_is_not_final() {
+    let eps = Band::linear(Tol::witness()).unwrap().zero();
+    let (r, half) = (0.4, 1e-3);
+    let under = k(3.0 - r - 5.0 * eps);
+    for (x, last) in [(k(1.5), true), (m(r), false)] {
+        let hole = Hole::Disc((x, under), k(r));
+        let (said, record) = over(&an_l(), &hole, half);
+        let RingOuterVerdict::Escalated(source) = said else {
+            panic!("{said:?}");
+        };
+        assert_eq!(source.predicate, Some(AtRestRead::RingMeetReach.erased()));
+        assert_eq!(source.terminal_sliver, last, "{source:?}");
+        assert_eq!(record.escalations.len(), 1, "{record:?}");
+        assert_eq!(record.escalations[0].source.terminal_sliver, last);
+        let (end, _) = read(&holed(&an_l(), &hole, -half), true);
+        assert_eq!(
+            matches!(end, RingOuterVerdict::Contact(_)),
+            !last,
+            "{end:?}"
+        );
+    }
+}
+
 /// **A box answers two loops as every member of it does**, over drawn
 /// outlines and holes, often level with a corner or an edge of the band off
 /// it. A box that reads the pair apart has each of nine members read it
 /// apart and leave the box's record. A box that reads a meeting has no
 /// member read the pair apart, and a member that reads the meeting too
-/// leaves the box's record. Red where a box certifies over a member that
+/// leaves the box's record. A box that is refused for good has no member
+/// answer. Red where a box certifies over a member that
 /// answers otherwise, and where the pair's record is a fact of the member
 /// and not of the box.
 #[test]
@@ -308,7 +395,7 @@ fn a_box_answers_two_loops_as_every_member_does() {
     let band = Band::linear(Tol::witness()).unwrap();
     let eps = band.zero();
     let mut rng = fuzz::start("loops-meet");
-    let (mut apart, mut met, mut aside) = (0, 0, 0);
+    let (mut apart, mut met, mut aside, mut refused) = (0, 0, 0, 0);
     for _ in 0..fuzz::scaled(100) {
         let speed = |rng: &mut fuzz::Rng| [0.0, 0.0, 1.0, -1.0][rng.below(4)];
         // A notched outline, its notch cut from a corner or from a side, and
@@ -400,7 +487,25 @@ fn a_box_answers_two_loops_as_every_member_does() {
             RingOuterVerdict::Contact(_) => Some(true),
             RingOuterVerdict::Escalated(_) | RingOuterVerdict::Unread(_) => None,
         };
-        let Some(meets) = answer(&said) else { continue };
+        let Some(meets) = answer(&said) else {
+            // A final refusal says that no narrower box answers.
+            let last = |v: &RingOuterVerdict| matches!(v, RingOuterVerdict::Escalated(e) if e.terminal_sliver);
+            if last(&said) {
+                refused += 1;
+                for i in -4..=4 {
+                    let s = half * f64::from(i) / 4.0;
+                    let (own, _) = read(&holed(&outline, &hole, s), true);
+                    assert_eq!(
+                        answer(&own),
+                        None,
+                        "{outline:?} {hole:?} over ±{half:e} is refused for good, and at {s:e} \
+                         {own:?} — {}",
+                        fuzz::replay()
+                    );
+                }
+            }
+            continue;
+        };
         assert!(record.escalations.is_empty(), "{record:?}");
         apart += usize::from(!meets);
         met += usize::from(meets);
@@ -423,5 +528,8 @@ fn a_box_answers_two_loops_as_every_member_does() {
             );
         }
     }
-    eprintln!("loops-meet: {apart} apart, {met} met, {aside} over a box wider than 1e-7");
+    eprintln!(
+        "loops-meet: {apart} apart, {met} met, {aside} over a box wider than 1e-7, {refused} refused \
+         for good"
+    );
 }

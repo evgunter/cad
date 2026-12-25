@@ -7602,8 +7602,7 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///    crossing itself anywhere else
 ///    ([`ValidationError::LoopCrossesItself`], [`crate::loop_crossing`]).
 ///    Whether two loops meet is one question, and the record holds its
-///    answer: apart, apart in all that an arm reads, or met
-///    (`whether_loops_meet`).
+///    answer (`whether_loops_meet`).
 ///    A loop touching itself is no finding here: it is handed to the
 ///    at-rest gate, which asks for its contact record.
 /// 10. **One piece per solid** (solids with more than one shell,
@@ -10999,7 +10998,9 @@ fn lone_vertex<T: Real>(body: &Body<T>, r#loop: LoopKey) -> Option<VertexKey> {
 
 /// Check 9's contact arms for two lone-vertex rings of one face: arm 1
 /// of [`ring_outer_contact_about_as`], the one arm that reads no edge.
-/// They meet where their points coincide.
+/// They meet where their points coincide: one reading, which is the question
+/// as it stands, so it goes on the record under its own name and not through
+/// [`whether_loops_meet`].
 fn lone_rings_contact<T: geom::StoresFoot>(
     body: &Body<T>,
     ring: LoopKey,
