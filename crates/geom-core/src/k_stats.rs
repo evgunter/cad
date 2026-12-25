@@ -1129,9 +1129,71 @@ pub fn unlogged<R>(ledger_row: &'static str, work: impl FnOnce() -> R) -> R {
 /// that frame recorded, which reaches no frame of the caller's.
 fn unlogged_recording<R>(ledger_row: &'static str, work: impl FnOnce() -> R) -> (R, Recorded) {
     let _ = ledger_row;
+    #[cfg(feature = "sym-revalue-testing")]
+    let _off = off_the_record::Scope::enter(ledger_row);
     let scope = Bracket::open();
     let out = work();
     (out, scope.finish())
+}
+
+/// **Whether a decision taken now is a question's step, on no node's
+/// record**, and which question's: in an unlogged scope ([`unlogged`],
+/// [`unlogged_but_escalations`], [`check_unlogged`]), or inside an attempt
+/// of [`read_in_turn_with`], whose answer is recorded and whose steps are
+/// not. It is what the symbolic recorder tags its decisions with
+/// (`sym::revalue::Decision::off_record`), since it takes every decision
+/// and not the log's alone. An unlogged scope's verdicts reach no frame of
+/// the caller's, so neither does one of a scope inside it, and the outermost
+/// scope or attempt is the question.
+///
+/// It does not hold of every decision that no record keeps: a run under
+/// [`detached`] whose recording the caller drops is unmarked, since the door
+/// does not know that it will be
+/// (`work/scalar/a-reading-dropped-by-detached-stays-on-the-symbolic-layers-decision-log.md`).
+#[cfg(feature = "sym-revalue-testing")]
+pub(crate) mod off_the_record {
+    use std::cell::Cell;
+
+    use crate::sym::revalue::Question;
+
+    thread_local! {
+        static DEPTH: Cell<usize> = const { Cell::new(0) };
+        /// The question this thread opened last.
+        static ASKED: Cell<Question> = const { Cell::new(Question { number: 0, name: "" }) };
+    }
+
+    /// Opens the question `name`, where none is open: an unlogged scope's
+    /// ledger row, or what an attempt answers.
+    pub(super) fn opens(name: &'static str) {
+        if here().is_none() {
+            ASKED.with(|a| {
+                let number = a.get().number + 1;
+                a.set(Question { number, name });
+            });
+        }
+    }
+
+    /// An unlogged scope, open until dropped.
+    pub(super) struct Scope(());
+
+    impl Scope {
+        pub(super) fn enter(name: &'static str) -> Self {
+            opens(name);
+            DEPTH.with(|d| d.set(d.get() + 1));
+            Self(())
+        }
+    }
+
+    impl Drop for Scope {
+        fn drop(&mut self) {
+            DEPTH.with(|d| d.set(d.get() - 1));
+        }
+    }
+
+    pub(crate) fn here() -> Option<Question> {
+        let open = DEPTH.with(Cell::get) > 0 || super::ATTEMPTS.with(Cell::get) > 0;
+        open.then(|| ASKED.with(Cell::get))
+    }
 }
 
 /// **What a search's reading of one candidate came to**, said by the pass
@@ -1319,6 +1381,8 @@ pub fn unlogged_but_escalations<R>(
     refused: impl FnOnce(&R) -> bool,
 ) -> R {
     let _ = ledger_row;
+    #[cfg(feature = "sym-revalue-testing")]
+    let _off = off_the_record::Scope::enter(ledger_row);
     let scope = Bracket::open();
     let out = work();
     let recorded = scope.finish();
@@ -1737,6 +1801,8 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
     // Whether some ending did not settle, for the attempt around this one.
     let mut open = false;
     for item in attempts {
+        #[cfg(feature = "sym-revalue-testing")]
+        off_the_record::opens(name.name());
         let depth = ATTEMPTS.with(Cell::get) + 1;
         let ((read, unsettled), run) = detached(|| {
             with_attempts(depth, || {
