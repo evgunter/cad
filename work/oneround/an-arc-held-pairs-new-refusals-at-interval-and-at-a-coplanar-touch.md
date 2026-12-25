@@ -56,3 +56,7 @@ Re-taken on PR 7543 at its delta2 pass (`Over` on the height's own extremes, roo
 - The wall ladder's one `a` = 1e3 reading lies on a section `analytic_edge_limbs` refuses at that pose (above).
 
 So no body through a public door reaches any of them.
+
+**The counts above on `curve_pair_pose_basin` were taken before two conics across planes were read
+by either way** (PR 11110, `curve_pair::by_either_way`): where the first way refuses, the other now
+answers if it can, so those on the circle door and family G are to be taken again.
