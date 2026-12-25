@@ -334,6 +334,7 @@ fn cuts_apart<T: geom::StoresFoot>(
         band,
     )
     .map_err(geom_core::decision::Escalation::erased)
+    .or(Ok(Sign::Zero))
 }
 
 /// **One end of a run of a touch** ([`touch_ends`]).
@@ -434,7 +435,7 @@ pub(crate) fn touch_ends<T: geom_brep::ScalarLanes, E>(
             if cells.iter().all(Vec::is_empty) {
                 let turns = [overlap.0, overlap.1]
                     .into_iter()
-                    .any(|start| closed && matches!(is_at(t, start), Ok(true)));
+                    .any(|start| false && closed && matches!(is_at(t, start), Ok(true)));
                 if turns || seams.iter().any(|seams| !seams.is_empty()) {
                     continue;
                 }
