@@ -1191,8 +1191,10 @@ impl<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>> LoftBuild<'_, T, L> {
         assemble(
             self.places,
             walls,
-            &stretches,
-            struts,
+            MatchedSections {
+                stretches: &stretches,
+                struts,
+            },
             section_params,
             &pinned,
             self.form,
@@ -1757,6 +1759,14 @@ fn describe_seam_on<T: Decide + topo::AtRestPolicy>(
     Ok(())
 }
 
+/// The sections as the loft's match cuts them.
+struct MatchedSections<'a, T: Decide> {
+    /// `[section][loop][segment]`, each stretch running from one strut to
+    /// the next.
+    stretches: &'a [Vec<Vec<SweptSeg<T>>>],
+    struts: Struts<T>,
+}
+
 /// Assembles the loft BODY from its skinned geometry (module docs),
 /// over sections the stacking door has already accepted.
 ///
@@ -1766,8 +1776,7 @@ fn describe_seam_on<T: Decide + topo::AtRestPolicy>(
 fn assemble<T: Decide + topo::AtRestPolicy>(
     places: &[SketchPlane<T>],
     walls: Vec<Vec<Vec<Arc<NurbsSurface<T>>>>>,
-    stretches: &[Vec<Vec<SweptSeg<T>>>],
-    struts: Struts<T>,
+    MatchedSections { stretches, struts }: MatchedSections<'_, T>,
     section_params: Vec<T>,
     door: &stacking::Pinned,
     form: WallForm,
@@ -2785,8 +2794,10 @@ pub(crate) fn f64_body_held_as_points<
     assemble(
         &held_places,
         walls,
-        &stretches,
-        struts,
+        MatchedSections {
+            stretches: &stretches,
+            struts,
+        },
         params,
         &pinned,
         WallForm::Net,
