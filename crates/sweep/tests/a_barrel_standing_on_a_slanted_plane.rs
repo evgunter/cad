@@ -36,7 +36,13 @@ fn round(radii: [f64; 3]) -> AtRestBody<f64> {
         ])]
     };
     let sections: Vec<sweep::Section> = radii.into_iter().map(circle).collect();
-    let loft = sweep::loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0, 2.0]), 2, tol());
+    let loft = sweep::loft_body::<f64>(
+        &sections,
+        &stacked_at(&[0.0, 1.0, 2.0]),
+        &sweep::LoftMatch::InOrder,
+        2,
+        tol(),
+    );
     finished("the loft", loft.expect("the loft").body.into_body(), tol())
 }
 
