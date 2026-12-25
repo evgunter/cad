@@ -7580,7 +7580,8 @@ impl DocSession {
             use crate::lists::Why;
             // The one press that takes a body out of a list: on a member of
             // a group that the product shows.
-            let out = crate::group::listed_in_product(doc, read).is_some_and(|(at, _)| at == list);
+            let out =
+                crate::group::in_product(doc, read).is_some_and(|at| at.group() == Some(list));
             let spoken = |node| Box::new(doc.spoken(node));
             return Err(Refusal::ListedInOperand {
                 held: doc.spoken(held),

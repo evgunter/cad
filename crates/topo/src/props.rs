@@ -10164,7 +10164,7 @@ pub trait AtRestPolicy:
     /// never transverse
     /// (`work/scalar/a-dual-seam-reads-no-spline-arm-where-its-base-reads-one.md`).
     /// A pierced spline face's lever and a charge's are read on the
-    /// value channel instead ([`geom_brep::ScalarLanes::chart_arm`]),
+    /// value channel instead ([`geom_brep::ValueLanes::chart_arm`]),
     /// where a dual reads its base's.
     fn nurbs_lane() -> Option<Self::NurbsLane>;
 
@@ -10401,6 +10401,50 @@ pub trait AtRestPolicy:
         records: crate::ContactRecords,
         tol: Tol,
     ) -> Result<Self::Finished, crate::NotFinished>;
+
+    /// **The gate of a door that reads what it made** (`[topology.tiers]`,
+    /// "An op answers only for what it made"): [`AtRestPolicy::finish`],
+    /// then the cells the door made read once against the solids that
+    /// descend from the operand's other solids. Each touch is recorded on
+    /// the body, and each pair left unread is handed back
+    /// ([`crate::MadeRead`]). Nothing that read finds refuses. An operand
+    /// or a result of one solid reads nothing.
+    ///
+    /// The door added no material: each solid of the result lies within
+    /// one of the operand's, so an overlap of two is the operand's, and
+    /// nothing is said of it.
+    ///
+    /// # Errors
+    ///
+    /// As [`AtRestPolicy::finish`].
+    fn finish_made(
+        built: crate::Built<Self>,
+        made: &crate::Made,
+        tol: Tol,
+    ) -> Result<crate::FinishedMade<Self>, crate::NotFinished> {
+        let (body, records) = built.into_parts();
+        let mut completed = crate::finish::complete(body, tol)?;
+        let refused = completed.take_refused();
+        crate::finish::with_refusals(
+            Self::finish_made_completed(completed, records, made, tol),
+            refused,
+        )
+    }
+
+    /// **The verdict of a completed body whose door reads what it made**
+    /// ([`AtRestPolicy::finish_made`], its completion run); at a dual the
+    /// base's, over the body copied out.
+    ///
+    /// # Errors
+    ///
+    /// As [`AtRestPolicy::finish_made`], completion's aside.
+    fn finish_made_completed(
+        body: crate::Completed<Self>,
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+        records: crate::ContactRecords,
+        made: &crate::Made,
+        tol: Tol,
+    ) -> Result<crate::FinishedMade<Self>, crate::NotFinished>;
 
     /// **A `⊔`'s gate** (`[assertions]`, "the census is each `⊔`'s
     /// door"): tier 3 over the graft, carried from the arrivals where
@@ -10663,6 +10707,20 @@ mod certifying {
         AtRestBody::validate(built, tol).map_err(crate::NotFinished::new)
     }
 
+    /// [`super::AtRestPolicy::finish_made_completed`].
+    // bounds: at-rest — 2026-09-02, the certified at-rest validator: reads no bracket, and carries
+    // the bound to call the validator's door
+    pub(super) fn finish_made<T>(
+        built: crate::Built<T>,
+        made: &crate::Made,
+        tol: Tol,
+    ) -> Result<crate::FinishedMade<T>, crate::NotFinished>
+    where
+        T: CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::CertifiedBounds,
+    {
+        AtRestBody::validate_made(built, made, tol).map_err(crate::NotFinished::new)
+    }
+
     /// [`super::AtRestPolicy::finish_assembled_completed`].
     // bounds: at-rest — 2026-09-02, the certified at-rest validator: reads no bracket, and carries
     // the bound to call the validator's door
@@ -10807,6 +10865,16 @@ impl AtRestPolicy for f64 {
         tol: Tol,
     ) -> Result<Self::Finished, crate::NotFinished> {
         certifying::finish(crate::Built::completed(body, records), tol)
+    }
+
+    fn finish_made_completed(
+        body: crate::Completed<Self>,
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+        records: crate::ContactRecords,
+        made: &crate::Made,
+        tol: Tol,
+    ) -> Result<crate::FinishedMade<Self>, crate::NotFinished> {
+        certifying::finish_made(crate::Built::completed(body, records), made, tol)
     }
 
     fn finish_assembled_completed(
@@ -10973,6 +11041,16 @@ impl AtRestPolicy for geom_core::Probe {
         certifying::finish(crate::Built::completed(body, records), tol)
     }
 
+    fn finish_made_completed(
+        body: crate::Completed<Self>,
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+        records: crate::ContactRecords,
+        made: &crate::Made,
+        tol: Tol,
+    ) -> Result<crate::FinishedMade<Self>, crate::NotFinished> {
+        certifying::finish_made(crate::Built::completed(body, records), made, tol)
+    }
+
     fn finish_assembled_completed(
         assembled: crate::CompletedAssembled<Self>,
         tol: Tol,
@@ -11134,6 +11212,16 @@ impl AtRestPolicy for geom_core::interval::Interval {
         tol: Tol,
     ) -> Result<Self::Finished, crate::NotFinished> {
         certifying::finish(crate::Built::completed(body, records), tol)
+    }
+
+    fn finish_made_completed(
+        body: crate::Completed<Self>,
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+        records: crate::ContactRecords,
+        made: &crate::Made,
+        tol: Tol,
+    ) -> Result<crate::FinishedMade<Self>, crate::NotFinished> {
+        certifying::finish_made(crate::Built::completed(body, records), made, tol)
     }
 
     fn finish_assembled_completed(
@@ -11317,6 +11405,16 @@ where
         tol: Tol,
     ) -> Result<Self::Finished, crate::NotFinished> {
         certifying::finish(crate::Built::completed(body, records), tol)
+    }
+
+    fn finish_made_completed(
+        body: crate::Completed<Self>,
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+        records: crate::ContactRecords,
+        made: &crate::Made,
+        tol: Tol,
+    ) -> Result<crate::FinishedMade<Self>, crate::NotFinished> {
+        certifying::finish_made(crate::Built::completed(body, records), made, tol)
     }
 
     fn finish_assembled_completed(
@@ -11557,6 +11655,18 @@ where
         tol: Tol,
     ) -> Result<Self::Finished, crate::NotFinished> {
         crate::over_base::finish_completed(body, records, tol)
+    }
+
+    /// The completed dual body copied out and gated by the base's own
+    /// gate, whose keys the copy keeps.
+    fn finish_made_completed(
+        body: crate::Completed<Self>,
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+        records: crate::ContactRecords,
+        made: &crate::Made,
+        tol: Tol,
+    ) -> Result<crate::FinishedMade<Self>, crate::NotFinished> {
+        crate::over_base::finish_made_completed(body, records, made, tol)
     }
 
     /// The graft copied out and censused by the base's own gate; the
