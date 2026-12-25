@@ -112,7 +112,7 @@ impl Harmonic {
                 let m = Interval::from_f64(geom::mid_param(a, b));
                 // At `Interval` each value encloses the jet of the curve
                 // the frame means, the polar factor of its stored axes
-                // (`Frame::rounding`); the first-order `error` beside it
+                // (its inclusion, `geom_core::scalar_map::Included`); the first-order `error` beside it
                 // carries the stored axes' skew from it, which a frame
                 // does not mean, so it is read nowhere here.
                 let jets = coords.map(|c| c.jet_at(m));
@@ -366,10 +366,12 @@ fn span_basis_of(alpha: &Alpha, a: f64, b: f64, n: usize) -> SpanBasis {
     // `t − m = (a − m) + (b − a)·s`, so `(t − m)^j`'s coefficients in
     // `s` are the binomial expansion.
     let w = ib - ia;
-    let binom = geom_core::spline::pieces::binomial;
-    // from_f64: concrete — a binomial coefficient, an exact small integer
     let choose: Vec<Vec<Interval>> = (0..=n)
-        .map(|i| (0..=i).map(|k| Interval::from_f64(binom(i, k))).collect())
+        .map(|i| {
+            (0..=i)
+                .map(|k| geom_core::spline::pieces::binomial_at(i, k))
+                .collect()
+        })
         .collect();
     let terms = (0..=n)
         .map(|j| {
@@ -1071,7 +1073,7 @@ mod tests {
             let over_span = alpha_beta(&h.alpha, ia.enclosure_hull(ib) - shift, terms);
             let reach = am.enclosure_hull(bm).powi(7);
             let w = ib - ia;
-            let binom = geom_core::spline::pieces::binomial;
+            let binom = geom_core::spline::pieces::binomial_rounded;
             let chan = |p0: Interval, u: Interval, v: Interval, x: &Series, y: &Series| {
                 let mut out = x.clone();
                 for k in 0..out.len() {
@@ -1176,7 +1178,7 @@ mod tests {
                     let ctl = &net.coords[d][k * p..=k * p + p];
                     let si = Interval::from_f64(s);
                     let one = Interval::one();
-                    let binom = |i: usize| geom_core::spline::pieces::binomial(p, i);
+                    let binom = |i: usize| geom_core::spline::pieces::binomial_rounded(p, i);
                     let val = ctl
                         .iter()
                         .enumerate()
@@ -1320,7 +1322,9 @@ mod tests {
                                     .fold(Interval::zero(), |acc, (i, c)| {
                                         acc + *c
                                             * Interval::from_f64(
-                                                geom_core::spline::pieces::binomial(order, i),
+                                                geom_core::spline::pieces::binomial_rounded(
+                                                    order, i,
+                                                ),
                                             )
                                             * si.powi(i32::try_from(i).unwrap())
                                             * (one - si).powi(i32::try_from(order - i).unwrap())
@@ -1674,16 +1678,17 @@ mod stored_curve_rows {
                             }
                         };
                         // The stored axes, `v_ref = axis × u_ref` formed
-                        // exactly. The frame means their polar factor `R`
-                        // (`Frame::rounding`), which stands within
-                        // `(axis, seam)` of them: the curve it means is
+                        // exactly. The frame means their polar factor `R`,
+                        // which stands within `(axis, seam)` of them
+                        // (`polar_distance`, read exactly): the curve it means is
                         // within `a·|κ|·seam + b·|σ|·(axis + seam)` of this one.
-                        // That bound is first-order (`Frame::rounding`); twice it
+                        // That bound is first-order; twice it
                         // holds the second-order rest and the allowance's own `f64`
                         // reading, and the row also passes at once it.
                         let u = d3(frame.u_ref());
                         let v = cross(&d3(frame.axis()), &u);
-                        let (axis_off, seam_off) = frame.rounding();
+                        let (axis_off, seam_off) =
+                            geom_core::test_support::polar_distance(&frame.motion());
                         let skew = |t: f64| {
                             let (sn, cs) = t.sin_cos();
                             let ph = if held == "arc" { 1.0 } else { 0.0 };
@@ -1749,7 +1754,11 @@ mod stored_curve_rows {
                                             Interval::zero(),
                                             |acc, (i, bz)| {
                                                 acc + *bz
-                                                    * fi(geom_core::spline::pieces::binomial(p, i))
+                                                    * fi(
+                                                        geom_core::spline::pieces::binomial_rounded(
+                                                            p, i,
+                                                        ),
+                                                    )
                                                     * si.powi(i32::try_from(i).unwrap())
                                                     * (Interval::one() - si)
                                                         .powi(i32::try_from(p - i).unwrap())

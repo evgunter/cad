@@ -20,10 +20,11 @@ use crate::m10_3_driver_interval::{param, uniform, unit_square};
 
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::drive::{DEFAULT_MAX_DEPTH, DriveConfig, drive};
+use editor_core::test_support::evaluate;
 use editor_core::{
     Bodies, CancelToken, CheckEvidence, ChecksConfig, Dimension, DocEdit, EvalOptions, Evaluation,
     FreeVar, LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, UnitSym, VarName,
-    evaluate, run_checks,
+    run_checks,
 };
 use geom_core::{Interval, Sym, Tol};
 
@@ -50,6 +51,7 @@ fn prism(r: &mut Recorder, lp: LoopProgram<editor_core::Formula>) -> RecipeNodeI
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: param("depth"),
+        slide: editor_core::straight(),
     })
 }
 
@@ -81,7 +83,7 @@ fn certified(doc: &ProfileDoc) -> usize {
 /// **The reviewer's probe**: a slab of depth `1 ± half` under a
 /// one-member union, so its leaf feeds a taker. It certifies in one
 /// leaf at both half-widths; a lane that logged tier 3 at the taker on
-/// one side only would refuse `FlipCrossing` (`topo::LoopWindingRead::RingRun`
+/// one side only would refuse `FlipCrossing` (`topo::LoopTurnRead::Turn`
 /// and the battery's rows diverging).
 #[test]
 fn a_slab_under_a_union_certifies_in_one_leaf() {
@@ -118,9 +120,36 @@ fn a_slab_placed_then_unioned_certifies_in_one_leaf() {
     }
 }
 
+/// **Copies assembled, then taken**: the slab and two copies of it, set
+/// apart, as one `⊔` under a union. The `⊔`'s census reads the slab's own
+/// pairs once at `f64` and at every copy at the box scalars, off the log
+/// at both (`docs/predicate-dimension-audit.md` F69), so the two lanes
+/// log the take alike.
+///
+/// *Breaks if* the census reads an arrival's own pairs on the log.
+#[test]
+fn a_slab_and_its_copies_assembled_then_taken_certify_in_one_leaf() {
+    let half = 1e-6;
+    let mut r = Recorder::new();
+    depth(&mut r, half);
+    let slab = prism(&mut r, unit_square());
+    let mut members = vec![slab.into()];
+    for x in [3.0, 6.0] {
+        let by = editor_core::Formula::literal(x, Dimension::Length).expect("a length");
+        members.push(crate::m10_5_clearance_interval::translated(&mut r, slab, by).into());
+    }
+    let row = r.insert(Node::Assemble {
+        members: Bodies::spelled(members),
+    });
+    r.insert(Node::Union {
+        members: Bodies::spelled(vec![row.into()]),
+    });
+    assert_eq!(certified(&r.doc), 1, "half {half}");
+}
+
 /// **A boxed loft's placements finish at the connectedness walk's take.**
-/// At `Sym<Interval>` a loft over NURBS walls is a tier-2 leaf, and the shell
-/// door's take runs tier 3 on it. Its wall rims read their chart ends as
+/// At `Sym<Interval>` a loft over NURBS walls is a tier-2 leaf, and the walk's
+/// take runs tier 3 on it. Its wall rims read their chart ends as
 /// their mints placed them, so check 7's rectangle certificate takes every
 /// wall and neither placement is a `NotAtRest` finding.
 #[test]
@@ -134,8 +163,7 @@ fn a_boxed_lofts_placements_finish_at_the_walks_take() {
 /// skip** (F6): over a box too wide for the loft's walls to certify, the
 /// take refuses each copy, and the connectedness check says so of each.
 ///
-/// *Breaks if* a body the shell door cannot read is counted, or passed
-/// over.
+/// *Breaks if* a body that does not finish is counted, or passed over.
 #[test]
 fn a_body_too_wide_to_finish_is_a_finding_and_not_a_count() {
     // The width at which the refusal is reached soonest: the search of a
@@ -264,6 +292,7 @@ fn a_union_of_a_block_and_a_boxed_loft_evaluates() {
         Node::Extrude {
             profile: block.into(),
             distance: crate::fixture::len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, block_copy) = editor_core::test_support::in_world(

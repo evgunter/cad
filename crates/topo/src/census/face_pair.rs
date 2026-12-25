@@ -70,6 +70,24 @@ pub(crate) fn faces_apart<T: geom_brep::ScalarLanes>(
     pad: f64,
     band: Band,
 ) -> bool {
+    faces_parted((x, fa), (y, fb), axes, pad, band) == Some(true)
+}
+
+/// [`faces_apart`], and where it proves nothing whether a reading refused:
+/// `Some(false)` where each was taken and none parts the two (a margin in
+/// band leaves its escalation), `None` where a face has no cover, or a
+/// placement or a boundary in the planes' own reading was refused.
+///
+/// # Panics
+///
+/// As [`faces_apart`].
+pub(super) fn faces_parted<T: geom_brep::ScalarLanes>(
+    (x, fa): (&Body<T>, FaceKey),
+    (y, fb): (&Body<T>, FaceKey),
+    axes: &[geom_core::UnitVec3<T>],
+    pad: f64,
+    band: Band,
+) -> Option<bool> {
     use crate::separating::{Item, apart, apart_by, planar_axis};
     let (xi, yi) = ((x, Item::Face(fa)), (y, Item::Face(fb)));
     let mut dirs: Vec<_> = [(x, fa), (y, fb)]
@@ -78,7 +96,7 @@ pub(crate) fn faces_apart<T: geom_brep::ScalarLanes>(
         .collect();
     dirs.extend_from_slice(axes);
     if apart(xi, yi, &dirs, pad, band) {
-        return true;
+        return Some(true);
     }
     // Both faces are read once for their depths, which aim the offset
     // directions and bound the depth gap.
@@ -100,13 +118,22 @@ pub(crate) fn faces_apart<T: geom_brep::ScalarLanes>(
     }
     dirs.extend(proposed.iter().copied());
     let planar = |body: &Body<T>, f| kind(body, f) == Some(geom::SurfaceKind::Plane);
-    apart_by(xi, yi, &dirs, pad, band, &|body, f, aim| {
+    let toward = |body: &Body<T>, f, aim| {
         // cover-reader: refuses — the one face-pair reading (the census backstop, the separation doors, the boolean's pair doors) reads each face's aimed cover along the pair's directions: a looser cover closes a gap that parts the pair, so it refuses a grant, never a wrong clear
         crate::cover::face_cover_toward(body, f, band, aim).ok()
-    }) || reads
-        .as_ref()
-        .is_some_and(|(rx, ry)| depth_gap::apart_in_depth((x, fa, rx), (y, fb, ry), band))
-        || (planar(x, fa)
-            && planar(y, fb)
-            && in_plane::apart_in_plane((x, fa), (y, fb), &proposed, band))
+    };
+    let (of_x, of_y) = (|aim| toward(x, fa, aim), |aim| toward(y, fb, aim));
+    if apart_by(xi, yi, &dirs, pad, band, (&of_x, &of_y)) {
+        return Some(true);
+    }
+    // A face with no cover was read along no direction.
+    let (rx, ry) = reads.as_ref()?;
+    if depth_gap::apart_in_depth((x, fa, rx), (y, fb, ry), band) {
+        return Some(true);
+    }
+    if planar(x, fa) && planar(y, fb) {
+        in_plane::apart_in_plane((x, fa), (y, fb), &proposed, band)
+    } else {
+        Some(false)
+    }
 }

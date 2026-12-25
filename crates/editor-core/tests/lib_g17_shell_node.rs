@@ -39,9 +39,10 @@ use crate::fixture;
 use editor_core::AuthoredNode;
 
 use corpus::{body_of, cup, eval, failures, vessel};
+use editor_core::test_support::evaluate;
 use editor_core::{
-    CancelToken, DocEdit, EntityKind, EvalOptions, EvalOutcome, Node, NodeErrorKind, PersistError,
-    ProfileDoc, RecipeNodeId, RoleSeg, SlotId, StableName, apply, evaluate, load, save,
+    CancelToken, DocEdit, EntityKind, EvalOptions, Node, NodeErrorKind, PersistError, ProfileDoc,
+    RecipeNodeId, RoleSeg, SlotId, StableName, apply, load, save,
 };
 use geom_core::{Dual64, Tol};
 use topo::ShellError;
@@ -114,7 +115,6 @@ fn the_cup_evaluates_green_and_is_exactly_its_closed_form() {
     let ev = eval::<f64>(&d.doc);
     let bad = failures(&ev);
     assert!(bad.is_empty(), "cup:\n{}", bad.join("\n"));
-    assert_eq!(ev.outcome, EvalOutcome::Completed);
     assert_eq!(ev.order.len(), d.len());
 
     let body = body_of(&ev, d.result.expect("the cup is the head"));
@@ -140,7 +140,6 @@ fn both_documents_evaluate_green_at_the_interval_scalar() {
     let ev = eval::<geom_core::Interval>(&d.doc);
     let bad = failures(&ev);
     assert!(bad.is_empty(), "cup (interval):\n{}", bad.join("\n"));
-    assert_eq!(ev.outcome, EvalOutcome::Completed);
     let v = vessel::document();
     let ev = eval::<geom_core::Interval>(&v.doc);
     let bad = failures(&ev);
@@ -561,6 +560,7 @@ fn the_refusals_are_typed_and_their_texts_pinned() {
         Node::Extrude {
             profile: profile.into(),
             distance: fixture::len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let wall = fixture::fname(
@@ -622,7 +622,10 @@ fn the_shell_door_keeps_designation_order_and_drops_repeats() {
         SlotId::ShellThickness.dimension(),
         Some(editor_core::Dimension::Length)
     );
-    assert_eq!(SlotId::ShellThickness.label(), "shell thickness");
+    assert_eq!(
+        SlotId::ShellThickness.label(profile::ReadAs::Loops),
+        "shell thickness"
+    );
     assert!(!SlotId::ShellThickness.is_structural());
 }
 

@@ -202,8 +202,8 @@ pub enum RowStatus {
         /// rather than papered over with an invented cause.
         message: Option<String>,
     },
-    /// The node has no entry in this evaluation: past a cancelation's
-    /// completed prefix, or not in the document the run evaluated.
+    /// The node has no entry in this evaluation: the document the run
+    /// evaluated did not hold it.
     Unevaluated,
     /// **The node has no result to wear**: a `new_space()`
     /// ([`Node::is_new_space`]), which defines a space, holds
@@ -1382,8 +1382,9 @@ fn said_by(
 /// document` — deleted, or another document's — a space with no name
 /// and no defining node `an unnamed space`, a variable read with no
 /// document to say it [`UNNAMED_VARIABLE`], the read a name's carry came
-/// through `a read`, a profile step or loft section no document places
-/// `a profile step` or `a loft section not in this document`, a variable
+/// through `a read`, a profile step, loft section or loft strut no document
+/// places `a step`, `a loft section` or `a loft strut not in this
+/// document`, a variable
 /// called by a noun `an unnamed <noun>`, and an id given as an aside
 /// nothing at all. Its
 /// tag is [`by_tag_hover`]'s.
@@ -1398,8 +1399,9 @@ pub fn by_tag_text(tagged: &pncad::document::ByTag) -> String {
         }
         pncad::document::ByTag::Carry(_) => "a read".to_owned(),
         pncad::document::ByTag::Aside(_) => String::new(),
-        pncad::document::ByTag::Step(_) => "a profile step not in this document".to_owned(),
+        pncad::document::ByTag::Step(_) => "a step not in this document".to_owned(),
         pncad::document::ByTag::Section(_) => "a loft section not in this document".to_owned(),
+        pncad::document::ByTag::Strut(_) => "a loft strut not in this document".to_owned(),
         pncad::document::ByTag::Var(noun, _) => format!("an unnamed {noun}"),
     }
 }
@@ -2442,9 +2444,7 @@ fn entity_word(key: pncad::topo::EntityId) -> &'static str {
 /// structural fact, whose words are drawn only where they are shown
 /// ([`status_of`]).
 enum Standing<'e> {
-    /// No evaluation, or one that holds no result for the node: it
-    /// stopped before the node ([`NodeStanding::NotEvaluated`]), or it
-    /// ran over the document before the node was in it
+    /// No evaluation, or one of the document before the node was in it
     /// ([`NodeStanding::NotInDocument`]). Neither is the node's fault,
     /// and either row wears no result ([`RowStatus::Unevaluated`]).
     Unevaluated,
@@ -2479,7 +2479,7 @@ fn standing(id: RecipeNodeId, evaluation: Option<&Evaluation<f64>>) -> Standing<
     match ev.usable(id) {
         // A family evaluated once per member ran, as a value did.
         Ok(_) | Err(NodeStanding::Members { .. }) => Standing::Ok,
-        Err(NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. }) => {
+        Err(NodeStanding::NotInDocument { .. } | NodeStanding::NotAsked { .. }) => {
             Standing::Unevaluated
         }
         Err(NodeStanding::Failed { node }) => {
@@ -2661,8 +2661,8 @@ pub fn standing_as_drawn(standing: NodeStanding, evaluation: &Evaluation<f64>) -
                 None => standing,
             }
         }
-        NodeStanding::NotEvaluated { .. }
-        | NodeStanding::NotInDocument { .. }
+        NodeStanding::NotInDocument { .. }
+        | NodeStanding::NotAsked { .. }
         | NodeStanding::Members { .. } => standing,
     }
 }
@@ -2787,13 +2787,17 @@ fn repair_of(id: RecipeNodeId, ev: &Evaluation<f64>) -> Option<RecipeNodeId> {
 /// **Which node an evaluation error names whose own slot refused**,
 /// as against a node the words mention as evidence or as the input
 /// the failing node chose. No kind names one: each arm says why.
+///
+/// Read off the refusal itself ([`NodeErrorKind::raised`]): a member's
+/// names what that member's own refusal names, and a fold step's what
+/// the step's does.
 fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
-    match kind {
+    match kind.raised() {
         // A mate refusal is the placement's: the pose that did not
         // evaluate is carried in its own node's words (module header).
         NodeErrorKind::Mate(_) => None,
-        // A member's refusal names what that member's own refusal names.
-        NodeErrorKind::MemberRefused { source, .. } => repair_named(source),
+        // Never raised: each quotes the refusal read here.
+        NodeErrorKind::MemberRefused { .. } | NodeErrorKind::FoldStep { .. } => None,
         // The named input evaluated to a legal value that the failing
         // node's own choice does not fit — a family the operand does
         // not take, an empty body or split side, an index outside the
@@ -2805,6 +2809,7 @@ fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
         // The revolve's axis names a piece no profile draws: the repair
         // is another line at the revolve itself.
         | NodeErrorKind::AxisPiece { .. }
+        | NodeErrorKind::LoftStrut { .. }
         | NodeErrorKind::EmptyOperand { .. }
         | NodeErrorKind::MemberOutOfRange { .. } => None,
         // Names an id no live node holds, so there is no row to go to.
@@ -2836,9 +2841,6 @@ fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
         | NodeErrorKind::SelectResolve { .. }
         | NodeErrorKind::MeasureRefUnreadable { .. }
         | NodeErrorKind::Naming(_) => None,
-        // The member names the step that refused, not the node to
-        // repair: the refusal is the union's.
-        NodeErrorKind::FoldStep { .. } => None,
         // Name no node beside the failing one.
         NodeErrorKind::Expr { .. }
         | NodeErrorKind::PoseRead { .. }
@@ -2884,6 +2886,8 @@ fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
         | NodeErrorKind::UnschedulableCycle
         | NodeErrorKind::Shell(_)
         | NodeErrorKind::ShellLaneUnsupported { .. }
+        | NodeErrorKind::Draft { .. }
+        | NodeErrorKind::DraftLaneUnsupported { .. }
         | NodeErrorKind::WitnessBifurcation(_)
         | NodeErrorKind::MeasureNonFinite { .. }
         | NodeErrorKind::MeasureNotParallel { .. }
@@ -3049,7 +3053,7 @@ mod picked_name {
     use super::{DrawnBody, PickedName};
 
     fn evaluated(doc: &Doc<ProfileProgram>) -> pncad::document::Evaluation<f64> {
-        pncad::document::evaluate(
+        editor_core::test_support::evaluate(
             doc,
             None,
             &pncad::document::CancelToken::new(),

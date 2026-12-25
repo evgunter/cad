@@ -63,10 +63,16 @@ fn prism(scale: f64) -> Body<f64> {
         SketchPlane::xy_at(Point3::new(0.5 * scale, 0.0, 1.0 * scale)),
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 2.0 * scale)),
     ];
-    sweep::loft_body::<f64>(&sections, &places, 2, Tol::witness())
-        .expect("the offset square prism builds")
-        .body
-        .into_body()
+    sweep::loft_body::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("the offset square prism builds")
+    .body
+    .into_body()
 }
 
 /// Is this face's surface a described NURBS wall whose control net lies
@@ -930,15 +936,26 @@ fn a_degree_two_widening_measures_against_the_oracle() {
         .find(|(_, f)| f.surface == key)
         .expect("the bowed wall has a face");
     let mut off = body.clone();
-    let got = topo::replace_face_offset(&mut off, fk, INTERIOR_COLUMN_SCALE / 16.0, Tol::witness());
+    let got = topo::replace_face_offset(
+        &mut off,
+        fk,
+        INTERIOR_COLUMN_SCALE / 16.0,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    );
     let (_, obowed, _, _) = flat_bowed_seam(&oracle, INTERIOR_COLUMN_SCALE);
     let (ofk, _) = oracle
         .faces()
         .find(|(_, f)| f.surface == obowed)
         .expect("the oracle's bowed wall has a face");
     let mut ooff = topo::Body::clone(&oracle);
-    let orc =
-        topo::replace_face_offset(&mut ooff, ofk, INTERIOR_COLUMN_SCALE / 16.0, Tol::witness());
+    let orc = topo::replace_face_offset(
+        &mut ooff,
+        ofk,
+        INTERIOR_COLUMN_SCALE / 16.0,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    );
     println!("E3 @ eps={eps:e}: offset(General-faced) {got:?}");
     println!("E3 @ eps={eps:e}: offset(oracle bowed)  {orc:?}");
     assert!(

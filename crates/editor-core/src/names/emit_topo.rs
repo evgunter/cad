@@ -5545,10 +5545,7 @@ mod tests {
             .unwrap();
         sweep::extrude(
             &profile,
-            sweep::Extrusion::Distance {
-                depth: 1.0_f64,
-                side: sweep::ExtrudeSide::Along,
-            },
+            sweep::Extrusion::straight(1.0_f64, sweep::ExtrudeSide::Along),
             Tol::witness(),
         )
         .unwrap()
@@ -6578,11 +6575,12 @@ mod split_carries_candidates {
 
     use crate::ProfileDoc;
     use crate::edit::DocEdit;
-    use crate::eval::{CancelToken, EvalOptions, Evaluation, evaluate};
+    use crate::eval::{CancelToken, EvalOptions, Evaluation};
     use crate::ident::DocumentId;
     use crate::names::table::{EntityRef, Entry, NameTable};
     use crate::node::{Node, RecipeNodeId};
     use crate::program::{LoopProgram, ProfileProgram};
+    use crate::test_support::evaluate;
     use crate::test_support::{against, axes_at, len, plane_on};
     use geom_core::Tol;
 
@@ -6613,6 +6611,7 @@ mod split_carries_candidates {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(dz),
+                slide: crate::straight(),
             },
         )
     }
@@ -6754,10 +6753,11 @@ mod split_edge_lineage {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
     use super::{Side, chase_edge_to_table, chase_split_edge_to_table};
-    use crate::eval::{CancelToken, EvalOptions, PoseValue, ValuePayload, evaluate};
+    use crate::eval::{CancelToken, EvalOptions, PoseValue, ValuePayload};
     use crate::names::role::SplitHalf;
     use crate::names::table::{EntityKey, EntityRef};
     use crate::test_support::clipped_cylinder;
+    use crate::test_support::evaluate;
     use geom_core::Tol;
     use topo::{Provenance, SplitPlane};
 
@@ -6859,13 +6859,14 @@ mod wavy_loft {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
     use crate::edit::DocEdit;
-    use crate::eval::{BooleanValue, CancelToken, EvalOptions, ValuePayload, evaluate};
+    use crate::eval::{BooleanValue, CancelToken, EvalOptions, ValuePayload};
     use crate::ident::DocumentId;
     use crate::names::emit::{edge_ends, ent, vertex_point};
     use crate::names::role::{RoleSeg, Sense};
     use crate::names::table::{EntityKey, Entry, NameTable};
     use crate::node::{Node, RecipeNodeId};
     use crate::program::{LoopProgram, ProfileProgram};
+    use crate::test_support::evaluate;
     use crate::{Formula, ProfileDoc};
     use geom_core::Tol;
     use std::collections::BTreeSet;
@@ -6941,6 +6942,7 @@ mod wavy_loft {
             Node::Loft {
                 first: first.into(),
                 then,
+                matching: crate::LoftMatch::InOrder,
                 v_degree: Formula::count(2),
                 first_id: None,
             },
@@ -7058,6 +7060,7 @@ mod wavy_loft {
             Node::Extrude {
                 profile: profile.into(),
                 distance: crate::test_support::len(4.0),
+                slide: crate::straight(),
             },
         );
         let (doc, copy) = crate::test_support::against(
@@ -7120,7 +7123,7 @@ mod wavy_loft {
             "the union: V = {} ± {:e}, {:?}",
             measured.volume, measured.volume_pad, read.stop
         );
-        // At 1e-12 the kernel's fixed work ends before the resolution.
+        // At the least ε the kernel's fixed work ends before the resolution.
         let (guard, stop) = match t.eps() {
             1e-6 => (1.7e-2, topo::Stop::Met),
             1e-9 => (7.9e-5, topo::Stop::Met),
@@ -7263,13 +7266,14 @@ mod edge_pieces_of_one_line_tie {
     use super::{EdgePieces, Lone, name_edge_pieces};
     use crate::ProfileDoc;
     use crate::edit::DocEdit;
-    use crate::eval::{BooleanValue, CancelToken, EvalOptions, ValuePayload, evaluate};
+    use crate::eval::{BooleanValue, CancelToken, EvalOptions, ValuePayload};
     use crate::ident::DocumentId;
     use crate::names::defer::TieRows;
     use crate::names::role::{EntityKind, NameRef, Qualifier, RoleSeg, StableName};
     use crate::names::table::{Entry, NameTable};
     use crate::node::{Node, RecipeNodeId};
     use crate::program::{LoopProgram, ProfileProgram};
+    use crate::test_support::evaluate;
     use crate::test_support::len;
     use geom_core::Tol;
 
@@ -7304,6 +7308,7 @@ mod edge_pieces_of_one_line_tie {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(dz),
+                slide: crate::straight(),
             },
         )
     }

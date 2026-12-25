@@ -204,7 +204,7 @@
 //! chose ([`delta_badge`]), the product fault ([`product_badge`]) and
 //! the standing product it stands in for ([`product_entry`]), the
 //! store that keeps no preferences ([`prefs_badge`]), the profiles
-//! the view draws nothing of ([`profiles_badge`]), the held edges the index cannot
+//! the view draws nothing of ([`outlines_badge`]), the held edges the index cannot
 //! name ([`held_edges_badge`]), and the three display seams that
 //! hold a refusal — the scene ([`scene_badge`]), the pick index
 //! ([`index_badge`]) and the projection ([`projection_badge`]).
@@ -880,15 +880,17 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::PlaceAndSetBundle { .. }
         | SessionOp::NewDocument { .. }
         | SessionOp::AddProfile { .. }
+        | SessionOp::AddPath { .. }
         | SessionOp::AddDatum { .. }
         | SessionOp::DrawOnFace { .. }
         | SessionOp::DrawOnDatum { .. }
-        | SessionOp::EditProfile { .. }
+        | SessionOp::EditSteps { .. }
         | SessionOp::AddExtrude { .. }
         | SessionOp::AddRevolve { .. }
         | SessionOp::AddTube { .. }
         | SessionOp::AddHollowTube { .. }
         | SessionOp::AddLoft { .. }
+        | SessionOp::AddSweep { .. }
         | SessionOp::AddBoolean { .. }
         | SessionOp::AddSplit { .. }
         | SessionOp::AddMirror { .. }
@@ -1753,7 +1755,9 @@ fn maintenance_notice(row: &Maintenance) -> Option<Message> {
         // The reading node's own row refuses `UnresolvedRead` at the
         // next evaluation, before any poison from upstream, naming the
         // operand.
-        Maintenance::StrandedRead { .. } | Maintenance::StrandedAxis { .. } => Retold::Again,
+        Maintenance::StrandedRead { .. }
+        | Maintenance::StrandedAxis { .. }
+        | Maintenance::StrandedStrut { .. } => Retold::Again,
         // The reader's own row refuses `SpaceMismatch` at the next
         // evaluation, naming both spaces.
         Maintenance::StrandedSpace { .. } => Retold::Again,
@@ -2739,6 +2743,10 @@ pub fn check_severity(finding: &CheckFinding) -> CheckSeverity {
     }
 }
 
+/// What [`checks_badge`] says while nothing is found and a check still
+/// runs.
+pub const CHECKS_PENDING: &str = "checks: pending";
+
 /// **How many requirements stand where** ([`crate::nodes::Judged`]), of
 /// those that are not met: what [`checks_badge`] counts ahead of the
 /// findings.
@@ -2823,11 +2831,23 @@ impl RequirementCount {
 /// not a finding, and nor is a requirement whose answer is owed: alone
 /// the badge says pending, and alongside anything counted it says more
 /// may come.
+///
+/// A landing's own checks run at rest too, and until they are in, every
+/// one of them is pending, so the badge says the same of them as of the
+/// coincidence door that follows them.
+///
+/// **`pending` is whether it may say so.** The Checks window's own rows
+/// lose nothing while it does not, so a caller for whom the wait is still
+/// short leaves it out, where there is anything else to say
+/// ([`checks_say`]).
 pub fn checks_badge(
     report: Option<&ChecksReport>,
     refused: Option<&str>,
     requirements: RequirementCount,
+    pending: bool,
 ) -> Badge {
+    let pending = pending
+        && (requirements.pending > 0 || report.is_some_and(|report| !report.pending.is_empty()));
     let mut counts: BTreeMap<core::cmp::Reverse<CheckSeverity>, usize> = BTreeMap::new();
     for finding in report.iter().flat_map(|report| &report.findings) {
         *counts
@@ -2843,8 +2863,6 @@ pub fn checks_badge(
         )
         .collect::<Vec<_>>()
         .join(", ");
-    let pending =
-        requirements.pending > 0 || report.is_some_and(|report| !report.pending.is_empty());
     // What the registry did where it made no report.
     let unmade = match (report, refused) {
         (Some(_), _) => None,
@@ -2853,7 +2871,7 @@ pub fn checks_badge(
     };
     let more = if pending { ", more pending" } else { "" };
     let words = match (found.is_empty(), unmade) {
-        (true, None) if pending => "checks: pending".to_owned(),
+        (true, None) if pending => CHECKS_PENDING.to_owned(),
         (true, None) => "checks: clear".to_owned(),
         (true, Some(unmade)) => format!("checks: {unmade}{more}"),
         (false, None) => format!("checks: {found}{more}"),
@@ -2871,6 +2889,14 @@ pub fn checks_badge(
     Badge::read(Subject::Document, words, tone)
         .opens()
         .detailed(detail)
+}
+
+/// Whether [`checks_badge`] has more to say than that checks are pending
+/// or that they found nothing: a count, or why there is no report.
+#[must_use]
+pub fn checks_say(report: Option<&ChecksReport>, requirements: RequirementCount) -> bool {
+    requirements.counted().next().is_some()
+        || report.is_none_or(|report| !report.findings.is_empty())
 }
 
 /// **What the toolbar says of the parts whose file is not what the
@@ -3085,6 +3111,26 @@ pub fn pending_line(report: &ChecksReport) -> Option<String> {
             "pending (running at rest, cancelled by the next edit): {}",
             report
                 .pending
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join(", ")
+        )
+    })
+}
+
+/// **The Checks window's line while its rows are of an earlier document**
+/// than the one shown.
+pub const BEHIND_LINE: &str = "these were found before the last change";
+
+/// **The Checks window's line for the checks turned off**, `None` where
+/// none is.
+pub fn skipped_line(report: &ChecksReport) -> Option<String> {
+    (!report.skipped.is_empty()).then(|| {
+        format!(
+            "not run (severity Off): {}",
+            report
+                .skipped
                 .iter()
                 .map(ToString::to_string)
                 .collect::<Vec<_>>()
@@ -3374,6 +3420,18 @@ pub fn check_rows(
     (landed, evaluation): (&Doc<ProfileProgram>, &Evaluation<f64>),
     current: Option<Current<'_>>,
 ) -> Vec<CheckRow> {
+    check_rows_after(report, (landed, evaluation), current, &[])
+}
+
+/// **[`check_rows`], after `before`**, the rows last read: while there is
+/// no `current`, a finding that had a row among them keeps the acts it had
+/// there, for the window to draw in their place and not to be pressed.
+pub fn check_rows_after(
+    report: &ChecksReport,
+    (landed, evaluation): (&Doc<ProfileProgram>, &Evaluation<f64>),
+    current: Option<Current<'_>>,
+    before: &[CheckRow],
+) -> Vec<CheckRow> {
     let by = report.speaker(landed).within(evaluation);
     let mut keys: Vec<RowKey> = Vec::new();
     let mut rows: Vec<CheckRow> = report
@@ -3384,12 +3442,15 @@ pub fn check_rows(
             keys.push(key.clone());
             // Read off `current` only where the finding is its own.
             let ran = current.and_then(|current| current.finding(finding));
-            let offers = ran.map_or_else(Vec::new, |ran| {
-                crate::recourse::offers(Failure::Run(ran)).drawn
-            });
+            let stood = before.iter().find(|row| row.key == key);
+            let offers = match (ran, current, stood) {
+                (Some(ran), ..) => crate::recourse::offers(Failure::Run(ran)).drawn,
+                (None, None, Some(stood)) => stood.offers.clone(),
+                (None, ..) => Vec::new(),
+            };
             // Where the carried assertion is drawn as its control, the
             // headline leaves that act out.
-            let headline = if ran.is_some() {
+            let headline = if ran.is_some() || !offers.is_empty() {
                 finding.headline_beside_its_assertion(by)
             } else {
                 finding.headline(by)
@@ -3784,7 +3845,7 @@ fn badge_site(kind: ProductErrorKind) -> BadgeSite {
 /// when there is nothing to say. Its nodes are said as `doc` holds
 /// them: the landed document the gather was taken of.
 ///
-/// The gather's verdict is a READ: computed once when a pair lands,
+/// The gather's verdict is a READ: computed once for a landed pair,
 /// held by the session, and consulted by a reader deciding what to do
 /// about the product on screen. It is not the outcome of anything the
 /// reader just did — the frame an Open lands on is exactly the frame
@@ -3999,11 +4060,11 @@ pub fn projection_badge(error: Option<&CameraError>) -> Option<Badge> {
     })
 }
 
-/// **What the chrome badges about committed profiles the viewport draws
+/// **What the chrome badges about committed outlines the viewport draws
 /// nothing of**, and `None` when it drew every one.
 ///
-/// A profile is drawn from its validated value at the display
-/// tolerance, or where it failed from the loops its evaluation kept,
+/// A profile or a path is drawn from its value at the display
+/// tolerance, or where it failed from what its evaluation kept,
 /// and what empties it is a point the flattener cannot
 /// compute — a vertex's own position, an arc's frame, or a point along
 /// an arc (`crate::sketch::committed`) — a fact about the document at
@@ -4022,12 +4083,12 @@ pub fn projection_badge(error: Option<&CameraError>) -> Option<Badge> {
 /// viewport stops drawing this badge paints the count the previous
 /// frame made, and the zero written after that frame's panes takes it
 /// on the next.
-pub fn profiles_badge(undrawn: usize) -> Option<Badge> {
+pub fn outlines_badge(undrawn: usize) -> Option<Badge> {
     (undrawn > 0).then(|| {
-        let noun = if undrawn == 1 { "profile" } else { "profiles" };
+        let noun = if undrawn == 1 { "outline" } else { "outlines" };
         Badge::read(
             Subject::Document,
-            format!("profiles: {undrawn} {noun} with a point the viewport cannot draw"),
+            format!("outlines: {undrawn} {noun} with a point the viewport cannot draw"),
             Tone::Advisory,
         )
     })
@@ -4079,7 +4140,7 @@ impl<T> Spelled<T> {
 /// The held mark lights the drawn edges whose names a tool holds
 /// ([`crate::marks::HeldEdges::mark`]), and a drawn edge with no name
 /// cannot be told held or not, so the mark may be short by it. This is
-/// what says so. Per-frame and unlatched, for [`profiles_badge`]'s
+/// what says so. Per-frame and unlatched, for [`outlines_badge`]'s
 /// reasons: the viewport writes it from the marks it composes. The
 /// refusal is the naming layer's bug report, which no reader can act
 /// on, so [`Tone::Advisory`]; its subject is the document's
@@ -4282,7 +4343,7 @@ mod tests {
 
     /// A run of `doc`.
     fn evaluated(doc: &Doc<ProfileProgram>) -> Evaluation<f64> {
-        pncad::document::evaluate::<f64>(
+        editor_core::test_support::evaluate::<f64>(
             doc,
             None,
             &pncad::document::CancelToken::new(),
@@ -4797,10 +4858,6 @@ mod tests {
                 }),
                 BadgeSite::NodeStatus,
             ),
-            (
-                ProductError::Read(NodeStanding::NotEvaluated { node }),
-                BadgeSite::NodeStatus,
-            ),
         ] {
             assert_eq!(
                 badge_site(quiet.kind()),
@@ -5097,7 +5154,7 @@ mod tests {
         let space = Withdrawn {
             held: Held::Space(id),
             cause: AdmissionFault::NotASpace {
-                space: Box::new(doc.spoken_space(id)),
+                space: Box::new(crate::spaces::Stands::at(&doc, id)),
             },
         };
         let two = [gone_body(3), space];

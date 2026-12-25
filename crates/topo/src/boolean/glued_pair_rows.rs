@@ -159,7 +159,7 @@ fn a_glued_sector_with_an_in_band_tilt_at_its_arm_lumps_as_glued() {
     };
     assert!(
         crate::validate::decide(
-            FanRead::Parallel,
+            FanRead::SheetsParallel,
             Margin::levered(
                 na.cross(nb).norm(),
                 geom_core::test_support::fixture_lever(1.0)
@@ -1028,4 +1028,58 @@ fn the_settled_pairs_are_no_use_on_a_face_that_wears_another_record() {
         "the settled pairs are uses on the operands read"
     );
     let _ = declared.settled(&lower, &rekeyed).count();
+}
+
+/// **A pair on one carrier whose faces are shown apart is a fact and no
+/// coincidence** ([`super::Glued::Parted`]). A post stands in the notch of a
+/// U, both on one ground plane and equally tall, so their boxes meet and no
+/// direction parts their caps. The door holds the two cap pairs. No glue
+/// leaves either on one record, so neither turns the side a glue keeps, and
+/// neither leaves a row; the declaration door holds both as one carrier,
+/// which the crossing layer asks.
+#[test]
+fn a_parted_pair_holds_its_carrier_and_decides_no_coincidence() {
+    let prism = |sides: &[(f64, f64)]| {
+        finished(
+            "a prism",
+            prism_z::<f64>(sides, 0.0, 1.0, tol()).body,
+            tol(),
+        )
+    };
+    let u = prism(&[
+        (0.0, 0.0),
+        (3.0, 0.0),
+        (3.0, 3.0),
+        (2.0, 3.0),
+        (2.0, 1.0),
+        (1.0, 1.0),
+        (1.0, 3.0),
+        (0.0, 3.0),
+    ]);
+    let post = prism(&[(1.25, 1.25), (1.75, 1.25), (1.75, 1.75), (1.25, 1.75)]);
+    let (decls, declared) = door(&u, &post);
+    let parted = |p: &&super::GluedPair| matches!(p.decided(), Some(super::Glued::Parted(_)));
+    let pairs: Vec<_> = decls.pairs.iter().filter(parted).collect();
+    assert_eq!(pairs.len(), 2, "both cap pairs: {:?}", decls.pairs);
+    assert!(
+        decls
+            .one_carrier_faces()
+            .iter()
+            .all(|faces| faces.is_empty()),
+        "no glue leaves a face of a parted pair on another's record"
+    );
+    let verified = verify_glued_contacts(&u, &post, &decls, band()).unwrap();
+    for pair in pairs {
+        let faces = Some((pair.a, pair.b));
+        assert!(
+            (verified.coincidences.iter()).all(|row| row.face_pair() != faces),
+            "a parted pair leaves no row"
+        );
+        assert!(declared.verified_one_carrier(
+            super::Operand::A,
+            pair.a,
+            super::Operand::B,
+            pair.b
+        ));
+    }
 }

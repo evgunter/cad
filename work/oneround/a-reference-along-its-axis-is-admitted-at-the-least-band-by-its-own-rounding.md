@@ -2,11 +2,12 @@
 id: a-reference-along-its-axis-is-admitted-at-the-least-band-by-its-own-rounding
 kind: issue
 title: A reference along its axis is admitted at the least band by its own rounding, so the importer's 'a parallel pair states no frame' holds on neither tree
-status: open
+status: parked
 opened: 2026-12-11
 priority: P1
 refs: [9007]
 cost: M
+blocked_on: [no-door-takes-twelve-numbers-as-a-rigid-motion]
 ---
 
 The importer decides its frames at `Band::least`, an exact nonzero test

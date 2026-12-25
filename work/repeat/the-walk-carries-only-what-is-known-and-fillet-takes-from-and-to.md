@@ -7,7 +7,7 @@ opened: 2026-12-08
 priority: P1
 cost: X
 points: 40
-blocked_on: [arc-to-gains-the-end-mode, continue-to-and-the-bare-leg-end-rows-retire, tangent-arc-to-retires-into-arc-to-end]
+blocked_on: [continue-to-and-the-bare-leg-end-rows-retire, tangent-arc-to-retires-into-arc-to-end]
 refs: [a-plain-fillet-might-give-way-to-fused-fillet-verbs, collinear-pieces-at-a-smooth-joint-may-merge-at-lowering, a-close-to-start-lists-a-leg-it-never-draws]
 ---
 
@@ -38,7 +38,7 @@ Parked until `[ev]` PR 8631 is signed off and SMOOTH's three units below land. B
 - **Checked rows.**
   - `line_to(q)` is allowed from any tip whose outgoing bearing is bound.
   - `Bulge`, `Via` and `Center` arcs, `arc_onto` and a fused incoming arc are allowed at a bound bearing and refuse with `DepartureOffDirection`.
-  - The junction check runs at the piece leaving the corner, using that piece's own arm. The seam check uses the arriving leg only.
+  - The junction check runs at the piece leaving the corner, using that piece's own arm. The seam check uses the arriving leg only. Validation reads the lesser of the two legs' arms, so the two would disagree beside a short leg: `the-pages-walk-reads-a-joint-over-one-arm-and-validation-over-the-lesser-of-two` is Ev's choice, and comes first.
 - **Pieces.**
   - `along` draws RunIn and Arc. `ends_at`, the arc arrivals and `along(Start)` draw RunIn, Arc and RunOut.
   - Every piece is filled at its own step. `RoleList` is keyed on the step's written form.

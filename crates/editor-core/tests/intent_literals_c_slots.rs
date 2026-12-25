@@ -17,11 +17,12 @@ use crate::fixture::split_world as split;
 use crate::fixture::{insert, len, on_frame, prism_edges, square};
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::persist::SnapshotError;
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, DocumentId, EditError, EvalOptions, Evaluation,
     Formula, FreeValue, FreeVar, FreshEntry, LoopProgram, Maintenance, Node, PersistError,
     ProfileDoc, ProfileProgram, RecipeNodeId, SlotId, SplitError, VarDecl, VarId, VarName, apply,
-    evaluate, load, save,
+    load, save,
 };
 use geom_core::Tol;
 
@@ -80,6 +81,7 @@ fn filleted(doc: ProfileDoc, cx: f64, radius: Formula) -> (ProfileDoc, RecipeNod
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let edges = prism_edges(&doc, cube, 4);
@@ -450,6 +452,7 @@ fn frame_sharing_a_fresh_entry(seed: &str) -> (ProfileDoc, [RecipeNodeId; 3]) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let doc = crate::fixture::place(doc, extrude).0;

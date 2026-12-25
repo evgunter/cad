@@ -765,6 +765,22 @@ pub enum SessionOp {
         /// The loop programs, in description order.
         loops: Vec<LoopProgram<Formula>>,
     },
+    /// **Insert one path** — New path's committed edit: a `Node::Path`
+    /// whose one chain is `chain`, written in the steps a profile's loops
+    /// are, and ending open. It reads nothing and is drawn on no frame:
+    /// its numbers are read only against each other, and a sweep that
+    /// reads it stands it on the sweep's profile. The picture draws it as
+    /// it draws a free profile, and the same editor writes its steps
+    /// ([`SessionOp::EditSteps`]).
+    ///
+    /// Whether the steps make a path yet is evaluation's to say, so a
+    /// chain with no leg inserts, and is unfinished. A chain that is a
+    /// whole loop's program refuses in the edit door's words
+    /// ([`Refusal::Edit`]).
+    AddPath {
+        /// The chain's program.
+        chain: LoopProgram<Formula>,
+    },
     /// **A datum** (D10 `[placement.datums]`): a bare frame inserted into
     /// `space` at its origin, every value zero, which the placement
     /// editor then places (create, then edit). A plane or an axis is
@@ -816,9 +832,9 @@ pub enum SessionOp {
         /// The loops, outer first, in the document's vocabulary.
         chains: Vec<pncad::trace::Chain>,
     },
-    /// **Write the profile editor's program over a committed
-    /// profile's** — the door each of its changes commits through. A
-    /// `node` that is not a `Node::Profile` refuses
+    /// **Write the profile editor's program over a committed profile's,
+    /// or a path's** — the door each of its changes commits through. A
+    /// `node` written in no steps ([`crate::sketch::steps_of`]) refuses
     /// [`Refusal::WrongNodeKind`] at the door.
     ///
     /// `loops` is the whole program as the editor holds it, lowered in
@@ -848,10 +864,10 @@ pub enum SessionOp {
     ///
     /// `base` is the program the editor was loaded from. A document
     /// whose program is no longer that one (compared by value) refuses
-    /// [`Refusal::ProfileEditStale`]: the editor's program was an edit
+    /// [`Refusal::StepsEditStale`]: the editor's program was an edit
     /// of one that is not there any more.
-    EditProfile {
-        /// The profile node.
+    EditSteps {
+        /// The profile or path node.
         node: RecipeNodeId,
         /// The committed program the editor's program was loaded
         /// from, as written ([`crate::sketch::written_program`]).
@@ -868,9 +884,10 @@ pub enum SessionOp {
     /// `Node::Profile` in this document refuses
     /// [`Refusal::WrongNodeKind`] at the door.
     ///
-    /// The extrude goes up the profile's own `+z`. The distance is a
-    /// depth: the door inserts what it is given, and a negative one
-    /// refuses at evaluation.
+    /// The extrude goes straight along the profile's own `z`, both its
+    /// slides the constant `0`. The distance is a signed depth: the door
+    /// inserts what it is given, and one that is zero refuses at
+    /// evaluation.
     AddExtrude {
         /// The profile node extruded.
         profile: RecipeNodeId,
@@ -957,6 +974,28 @@ pub enum SessionOp {
         then: Vec<(RecipeNodeId, Vec<pncad::document::StationMove<Formula>>)>,
         /// The v-direction interpolation degree (`Count`).
         v_degree: Formula,
+    },
+    /// **Insert one sweep of a profile along a path** — the sweep tool's
+    /// one committed action: a `Node::Sweep` carrying `profile`, rigid,
+    /// along `path`. The path starts at the profile's origin, square to
+    /// its plane, and its left is the direction `heading` in that plane.
+    /// It lands unplaced, drawn in the profile's own frame as an extrude
+    /// is, and is selected, so its heading is edited in its slot row
+    /// (create, then edit), and its path in the path's own editor.
+    ///
+    /// A `profile` that is no `Node::Profile`, or a `path` that is no
+    /// `Node::Path`, refuses [`Refusal::WrongNodeKind`] at the door. A
+    /// path that turns back on itself, and a section that is not wholly
+    /// outside a corner's bend, are the sweep's own refusals where it
+    /// evaluates (`NodeErrorKind::PathSweep`), on its badge.
+    AddSweep {
+        /// The profile node carried.
+        profile: RecipeNodeId,
+        /// The path node it is carried along.
+        path: RecipeNodeId,
+        /// Which way in the profile's plane the path's left points
+        /// (`Angle`).
+        heading: Formula,
     },
     /// Insert one boolean of existing bodies — the boolean tool's one
     /// committed action (GAUTH-4).
@@ -1740,6 +1779,7 @@ impl SessionOp {
     pub fn creates_a_node(&self) -> bool {
         match self {
             Self::AddProfile { .. }
+            | Self::AddPath { .. }
             | Self::AddDatum { .. }
             | Self::DrawOnFace { .. }
             | Self::DrawOnDatum { .. }
@@ -1748,6 +1788,7 @@ impl SessionOp {
             | Self::AddTube { .. }
             | Self::AddHollowTube { .. }
             | Self::AddLoft { .. }
+            | Self::AddSweep { .. }
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
@@ -1817,7 +1858,7 @@ impl SessionOp {
             | Self::CommitFreeMove { .. }
             | Self::CancelFreeMove
             | Self::NewDocument { .. }
-            | Self::EditProfile { .. }
+            | Self::EditSteps { .. }
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
@@ -1904,15 +1945,17 @@ impl SessionOp {
             | Self::PlaceAndSetBundle { .. }
             | Self::NewDocument { .. }
             | Self::AddProfile { .. }
+            | Self::AddPath { .. }
             | Self::AddDatum { .. }
             | Self::DrawOnFace { .. }
             | Self::DrawOnDatum { .. }
-            | Self::EditProfile { .. }
+            | Self::EditSteps { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
             | Self::AddTube { .. }
             | Self::AddHollowTube { .. }
             | Self::AddLoft { .. }
+            | Self::AddSweep { .. }
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
@@ -2159,15 +2202,17 @@ impl SessionOp {
             | Self::SetBundle { .. }
             | Self::PlaceAndSetBundle { .. }
             | Self::AddProfile { .. }
+            | Self::AddPath { .. }
             | Self::AddDatum { .. }
             | Self::DrawOnFace { .. }
             | Self::DrawOnDatum { .. }
-            | Self::EditProfile { .. }
+            | Self::EditSteps { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
             | Self::AddTube { .. }
             | Self::AddHollowTube { .. }
             | Self::AddLoft { .. }
+            | Self::AddSweep { .. }
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
@@ -2317,15 +2362,17 @@ impl SessionOp {
             | Self::SetBundle { .. }
             | Self::PlaceAndSetBundle { .. }
             | Self::AddProfile { .. }
+            | Self::AddPath { .. }
             | Self::AddDatum { .. }
             | Self::DrawOnFace { .. }
             | Self::DrawOnDatum { .. }
-            | Self::EditProfile { .. }
+            | Self::EditSteps { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
             | Self::AddTube { .. }
             | Self::AddHollowTube { .. }
             | Self::AddLoft { .. }
+            | Self::AddSweep { .. }
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
@@ -2435,15 +2482,17 @@ impl SessionOp {
             | Self::SetBundle { .. }
             | Self::PlaceAndSetBundle { .. }
             | Self::AddProfile { .. }
+            | Self::AddPath { .. }
             | Self::AddDatum { .. }
             | Self::DrawOnFace { .. }
             | Self::DrawOnDatum { .. }
-            | Self::EditProfile { .. }
+            | Self::EditSteps { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
             | Self::AddTube { .. }
             | Self::AddHollowTube { .. }
             | Self::AddLoft { .. }
+            | Self::AddSweep { .. }
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }

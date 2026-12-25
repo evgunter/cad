@@ -37,15 +37,30 @@ const ALPHA: f64 = core::f64::consts::FRAC_PI_3;
 /// The cut plane's discriminant `sin α·‖a×n‖ − cos α·|a·n|`: negative
 /// (the plane through the apex clears the cone) and small, so the
 /// ellipse is long against the plane's gap.
-const DISCR: f64 = -1.0 / 256.0;
+///
+/// Beside the apex the plane and the wall cross at a sine near its size,
+/// and the wall bends at a radius near the plane's gap, so the cut's rim
+/// crosses by about the product of the two, a length. The rows here ask
+/// how the section is planned and not whether so shallow a rim is read,
+/// so where the tolerance would put that length within the band
+/// (`1/2¹⁷` at ε = 1e-6), the lean grows until it is four times past it.
+fn discr() -> f64 {
+    let tol = Tol::witness();
+    -(1.0 / 256.0_f64).max((4.0 * tol.k() * tol.eps() / REACH).sqrt())
+}
+/// How far the cut's ellipse reaches along a generator from the apex:
+/// the plane's gap over its discriminant's size.
+const REACH: f64 = 0.5;
 /// The cut plane's gap from the apex.
-const GAP: f64 = 1.0 / 512.0;
+fn gap() -> f64 {
+    REACH * -discr()
+}
 
 /// A frustum of the cone with apex at the origin and axis `+y`, from
-/// `y = 1/2048` to `y = 3/8`, cut by the plane `GAP` above the apex
+/// `y = 1/2048` to `y = 3/8`, cut by the plane [`gap`] above the apex
 /// whose normal leans off the axis toward `+x` until its discriminant
-/// is `DISCR`; the part away from the apex. Its rim on the cone wall is
-/// the ellipse the plane cuts (reach `GAP/|DISCR|` along a generator,
+/// is [`discr`]; the part away from the apex. Its rim on the cone wall is
+/// the ellipse the plane cuts ([`REACH`] along a generator,
 /// inside the frustum's slant window).
 fn cut_frustum() -> Body<f64> {
     let (y0, y1, t) = (1.0 / 2048.0, 3.0 / 8.0, ALPHA.tan());
@@ -64,9 +79,9 @@ fn cut_frustum() -> Body<f64> {
     .expect("the meridian revolves")
     .body;
     let frustum = topo::test_support::finished("the frustum", frustum, Tol::witness());
-    let lean = (-DISCR).acos() - ALPHA;
+    let lean = (-discr()).acos() - ALPHA;
     let n = Vec3::new(lean.sin(), lean.cos(), 0.0);
-    let plane = topo::test_support::split_plane(Point3::origin() + n * GAP, n, Tol::witness());
+    let plane = topo::test_support::split_plane(Point3::origin() + n * gap(), n, Tol::witness());
     let split = topo::splitting::split(&frustum, &plane, Tol::witness()).expect("the cut splits");
     let topo::splitting::SplitPart::Body(above) = split.above else {
         panic!("the part away from the apex carries material");
@@ -119,7 +134,7 @@ fn a_plane_moved_to_the_apex_band_plans_the_ellipse_it_cuts() {
     // closes the gap.
     let gap = (apex - origin).dot(normal);
     assert!(
-        (gap - GAP).abs() < 1e-12,
+        (gap - self::gap()).abs() < 1e-12,
         "the cut face stands {gap} off the apex"
     );
     let d = gap - 0.9 * eps;
@@ -136,7 +151,8 @@ fn a_plane_moved_to_the_apex_band_plans_the_ellipse_it_cuts() {
         moved_gap.abs() / discr.abs()
     );
 
-    let plans = topo::offset_edge_plans_for_tests(&body, face, d, tol);
+    let plans =
+        topo::offset_edge_plans_for_tests(&body, face, d, tol, geom_core::WorkAllowance::ONE);
     assert!(!plans.is_empty(), "the cut face has rim edges");
     for (edge, plan) in plans {
         let carrier = body
@@ -303,7 +319,13 @@ fn a_cap_moved_off_a_needle_apex_refuses_the_hyperbola() {
                  hyperbola starts {far:e} off the apex, past it"
             );
             let mut walls = 0;
-            for (edge, plan) in topo::offset_edge_plans_for_tests(&body, face, d, tol) {
+            for (edge, plan) in topo::offset_edge_plans_for_tests(
+                &body,
+                face,
+                d,
+                tol,
+                geom_core::WorkAllowance::ONE,
+            ) {
                 match plan {
                     Err(topo::ReplaceFaceError::EdgeSection {
                         other_kind: geom::SurfaceKind::Cone,
@@ -353,7 +375,7 @@ fn a_cap_moved_into_the_band_of_a_wedge_apex_escalates() {
             "{face:?}: the hyperbola starts {far:e} off the apex"
         );
         let mut moved = body.clone();
-        match topo::replace_face_offset(&mut moved, face, d, tol) {
+        match topo::replace_face_offset(&mut moved, face, d, tol, geom_core::WorkAllowance::ONE) {
             Err(topo::ReplaceFaceError::Escalated { source }) => assert_eq!(
                 source.predicate,
                 Some(geom_brep::SectionPoseRead::PlaneConeApexPair.erased()),
@@ -432,11 +454,23 @@ fn a_cap_moved_off_a_frustum_wedge_apex_plans_its_wall_edge() {
                 Start::Served,
                 "{label}: the pair stands {bound:e} off the section over the wall edge"
             );
-            for (edge, plan) in topo::offset_edge_plans_for_tests(&body, face, d, tol) {
+            for (edge, plan) in topo::offset_edge_plans_for_tests(
+                &body,
+                face,
+                d,
+                tol,
+                geom_core::WorkAllowance::ONE,
+            ) {
                 assert!(matches!(plan, Ok(None)), "{label}, {edge:?}: got {plan:?}");
             }
             let mut walls = 0;
-            for (edge, spec) in topo::offset_edge_specs_for_tests(&body, face, d, tol) {
+            for (edge, spec) in topo::offset_edge_specs_for_tests(
+                &body,
+                face,
+                d,
+                tol,
+                geom_core::WorkAllowance::ONE,
+            ) {
                 let spec = spec.unwrap_or_else(|e| panic!("{label}, {edge:?}: refused {e:?}"));
                 // The cap's other edges are against planes: its wall
                 // edge is a generator, a line at the half-angle off the
@@ -474,7 +508,7 @@ fn a_cap_moved_off_a_frustum_wedge_apex_plans_its_wall_edge() {
             }
             assert_eq!(walls, 1, "{label}: the cap has one wall edge");
             let mut offset = body.clone();
-            topo::replace_face_offset(&mut offset, face, d, tol)
+            topo::replace_face_offset(&mut offset, face, d, tol, geom_core::WorkAllowance::ONE)
                 .unwrap_or_else(|e| panic!("{label}: the offset refused {e:?}"));
             solid_truth::assert_body_is(
                 &label,

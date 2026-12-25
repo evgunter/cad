@@ -13,9 +13,10 @@
 //! (`On`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, EvalOptions, Evaluation, LoopProgram, Node, ProfileDoc, ProfileProgram,
-    ProgramStep, ProgramTarget, RecipeNodeId, ValuePayload, evaluate,
+    ProgramStep, ProgramTarget, RecipeNodeId, ValuePayload,
 };
 use geom_core::Tol;
 use std::f64::consts::{FRAC_PI_2, TAU};
@@ -108,6 +109,7 @@ fn mate(a: f64, y0: f64, h: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         Node::Extrude {
             profile: disc.into(),
             distance: len(h),
+            slide: editor_core::straight(),
         },
     );
     // The shaft is the root: its own frame stands at `(0, y0, 0)` in

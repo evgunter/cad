@@ -51,10 +51,7 @@ fn prism(outline: &[&[(f64, f64)]], z0: f64, h: f64) -> AtRestBody<f64> {
     let profile = Profile::new(SketchPlane::<f64>::xy(), loops)
         .validate(tol())
         .unwrap();
-    let depth = Extrusion::Distance {
-        depth: h,
-        side: ExtrudeSide::Along,
-    };
+    let depth = Extrusion::straight(h, ExtrudeSide::Along);
     let body = extrude(&profile, depth, tol()).unwrap().body;
     let up = Affine3::translation(Vec3::new(0.0, 0.0, z0));
     let body = topo::transform_rigid(&body, &geom_core::test_support::rigid(&up, tol())).unwrap();
@@ -133,7 +130,7 @@ fn boss_on_the_plate(theta: f64) -> (AtRestBody<f64>, AtRestBody<f64>, (f64, f64
 /// `[−1, 1]² × [−0.5, 0]` over the through [`hole`], their corners at
 /// one vertex. Where `θ > 0` the boss's floor rests on the plate's top
 /// in the wedge, which `pair_search` reads overlapping at the long
-/// edges' reach; at the arm, `θ = 10⁻²` refused `topo::ApexSectorRead::Within`.
+/// edges' reach; at the arm, `θ = 10⁻²` refused `topo::WithinSectorRead::Within`.
 /// Boss `area(boss)`, plate `2 − area(hole)/2`, overlap 0: the unions
 /// at `θ = 10⁻²`.
 #[test]
@@ -161,7 +158,7 @@ fn a_boss_beside_a_holes_long_edge_at_every_angle() {
 /// wedge, and every op builds; where `θ < 0` it lies inside, and the
 /// slab less the boss leaves material either side of the boss's
 /// corner on the vertical edge there, which refuses `LineWedges`
-/// (module docs). At the arm, `θ = 10⁻²` refused `topo::ApexSectorRead::Within`
+/// (module docs). At the arm, `θ = 10⁻²` refused `topo::WithinSectorRead::Within`
 /// and `θ = 10⁻³` the intersection `ClassificationInvariant` ("a fate
 /// cut's end lies in no corner of the dropped face").
 #[test]

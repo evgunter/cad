@@ -46,8 +46,6 @@ fn corner(off: f64) -> [f64; 2] {
 /// farther than `off` the corner `V` lies from the ray, in metres.
 #[derive(Clone, Copy)]
 struct Spread {
-    /// The bulge of the wall from `V` to (4, 1): zero is a plane.
-    bulge: f64,
     at: (f64, f64),
     half: (f64, f64),
 }
@@ -83,29 +81,13 @@ fn cut_prism(off: f64, spread: Spread) -> ProfileDoc {
     let (doc, p) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![if spread.bulge == 0.0 {
-                LoopProgram::polygon_expr([
-                    [len(0.0), len(0.0)],
-                    [moved(v[0], sin), moved(v[1], cos)],
-                    [len(4.0), len(1.0)],
-                    [len(4.0), len(2.0)],
-                    [len(0.0), len(2.0)],
-                ])
-            } else {
-                use editor_core::{ProgramArcData, ProgramStep as Step, ProgramTarget as Target};
-                let to = |x: f64, y: f64| Step::LineTo(Target::Point([len(x), len(y)]));
-                LoopProgram::Chain(vec![
-                    Step::At([len(0.0), len(0.0)]),
-                    Step::LineTo(Target::Point([moved(v[0], sin), moved(v[1], cos)])),
-                    Step::ArcTo(ProgramArcData::Bulge {
-                        target: Target::Point([len(4.0), len(1.0)]),
-                        b: Formula::scalar(spread.bulge).unwrap(),
-                    }),
-                    to(4.0, 2.0),
-                    to(0.0, 2.0),
-                    Step::LineTo(Target::Start),
-                ])
-            }],
+            loops: vec![LoopProgram::polygon_expr([
+                [len(0.0), len(0.0)],
+                [moved(v[0], sin), moved(v[1], cos)],
+                [len(4.0), len(1.0)],
+                [len(4.0), len(2.0)],
+                [len(0.0), len(2.0)],
+            ])],
             ids: Vec::new(),
             on: None,
         }),
@@ -115,6 +97,7 @@ fn cut_prism(off: f64, spread: Spread) -> ProfileDoc {
         Node::Extrude {
             profile: p.into(),
             distance: len(20.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, q) = insert(
@@ -131,6 +114,7 @@ fn cut_prism(off: f64, spread: Spread) -> ProfileDoc {
         Node::Extrude {
             profile: q.into(),
             distance: read("reach"),
+            slide: editor_core::straight(),
         },
     );
     let (doc, placed) = slid(doc, stock, tool, [0.0, 0.0, -1.0]);
@@ -146,21 +130,16 @@ fn cut_prism(off: f64, spread: Spread) -> ProfileDoc {
 
 /// [`cut_prism`] driven over its box.
 fn driven(off: f64, half: (f64, f64)) -> ParamBoxVerdict {
-    drive_of(&cut_prism(
+    let doc = cut_prism(
         off,
         Spread {
-            bulge: 0.0,
             at: (3.0, 0.0),
             half,
         },
-    ))
-}
-
-/// `doc` driven over its box.
-fn drive_of(doc: &ProfileDoc) -> ParamBoxVerdict {
-    let analyzed = analyzed_box(doc, &AnalysisPolicy::default());
+    );
+    let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
     drive(
-        doc,
+        &doc,
         &analyzed,
         &DriveConfig {
             max_leaves: 32,
@@ -169,7 +148,7 @@ fn drive_of(doc: &ProfileDoc) -> ParamBoxVerdict {
         &editor_core::Stop::default(),
         Tol::witness(),
     )
-    .unwrap_or_else(|e| panic!("the nominal builds: {e:?}"))
+    .unwrap_or_else(|e| panic!("{off:e} off, ±{half:?}: the nominal builds: {e:?}"))
 }
 
 /// The one toleranced variable's offset over a leaf's box.
@@ -225,7 +204,6 @@ fn a_cut_whose_side_is_read_past_an_edge_in_band_certifies_whole() {
             cut_prism(
                 k * eps,
                 Spread {
-                    bulge: 0.0,
                     at: (3.0 + by, 0.0),
                     half: (0.0, 0.0),
                 },
@@ -283,33 +261,10 @@ fn only_a_box_across_the_bands_edge_sets_the_ray_aside() {
             cut_prism(
                 at,
                 Spread {
-                    bulge: 0.0,
                     at: (3.0, by),
                     half: (0.0, 0.0),
                 },
             )
         });
-    }
-}
-
-/// **The same with one of the edge's walls a cylinder**, the wall from
-/// `V` an arc, so the edge is read off its carrier: it certifies in one
-/// leaf wherever in the band the edge lies.
-#[test]
-fn a_cut_whose_side_is_read_past_a_cylinders_edge_in_band_certifies_whole() {
-    let eps = Tol::witness().eps();
-    for k in [0.5, 5.0, -5.0, 20.0] {
-        let spread = |by, half| Spread {
-            bulge: 0.2,
-            at: (3.0 + by, 0.0),
-            half: (half, 0.0),
-        };
-        let v = drive_of(&cut_prism(k * eps, spread(0.0, 0.1)));
-        assert_eq!(
-            (v.certified().len(), refusals(&v)),
-            (1, Vec::new()),
-            "the edge {k} ε off the ray"
-        );
-        members_agree(&v, |by| cut_prism(k * eps, spread(by, 0.0)));
     }
 }

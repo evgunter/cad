@@ -571,6 +571,7 @@ fn a_supplementary_chamfer_turn_is_recorded_unproven() {
     let extrude = |profile: RecipeNodeId| Node::Extrude {
         profile: profile.into(),
         distance: len(5.0),
+        slide: editor_core::straight(),
     };
     let (doc, y) = insert(doc, extrude(along_y));
     let (doc, x) = insert(doc, extrude(along_x));
@@ -630,6 +631,7 @@ fn split_prism(
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let tool = crate::fixture::plane_on_frame(&doc, prism, [0.0, at, 0.0], [0.0, 1.0, 0.0]);
@@ -750,6 +752,7 @@ fn a_pinch_rows_tool_cell_is_the_tool_read_for_every_pose_tool() {
             Node::Extrude {
                 profile: p.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
         );
         let tool = if shape == "frame" {
@@ -1180,6 +1183,7 @@ fn an_arc_crossed_twice_reunites_by_construction() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, wall) = block_on(doc, disc, (-1.0, 1.0), (-1.0, 0.2), 0.0, 1.0);
@@ -1451,7 +1455,7 @@ fn a_profile_junction_on_one_carrier_refuses_at_evaluation() {
         )
         .expect("the door reads no value");
     let id = applied.record.minted.expect("the insert mints the profile");
-    let ev = editor_core::evaluate::<f64>(
+    let ev = editor_core::test_support::evaluate::<f64>(
         &applied.doc,
         None,
         &editor_core::CancelToken::new(),
@@ -1529,6 +1533,7 @@ fn a_filleted_disc_records_its_coaxial_supports_and_tangent_joints() {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let ev = run(&doc);
@@ -1658,7 +1663,7 @@ fn measure_rows(doc: &ProfileDoc, node: RecipeNodeId) {
     // dial asks for another: `TERMS=<n>` a budget, `NORETRY` no ladder.
     let dialled = std::env::var_os("TERMS").is_some() || std::env::var_os("NORETRY").is_some();
     let body = |opts: &editor_core::EvalOptions| {
-        let ev: Evaluation<Sym<f64>> = editor_core::evaluate(
+        let ev: Evaluation<Sym<f64>> = editor_core::test_support::evaluate(
             doc,
             None,
             &editor_core::CancelToken::new(),
@@ -1752,6 +1757,7 @@ fn measure_the_filleted_disc_at_sym() {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let ev = run(&doc);
@@ -2257,7 +2263,7 @@ fn a_symbolic_run_over_a_box_refuses_every_node() {
         ))),
         ..editor_core::EvalOptions::default()
     };
-    let ev: Evaluation<geom_core::Sym<f64>> = editor_core::evaluate(
+    let ev: Evaluation<geom_core::Sym<f64>> = editor_core::test_support::evaluate(
         &doc,
         None,
         &editor_core::CancelToken::new(),
@@ -2551,7 +2557,7 @@ fn fusions(ev: &Evaluation<f64>, node: RecipeNodeId) -> Vec<NamedCoincidence> {
 /// **Two pierces one ring serves are an unproven vertex fusion.** The
 /// blocks' touching edges pierce the plate's top at (1.5, 1, 1), the
 /// second block's [`pierce_gap`] off the first's along x: two vertices of the
-/// blocks' union on two point keys, one point by `topo::ContainRead::Vertex`
+/// blocks' union on two point keys, one point by `topo::BooleanOpsRead::OneVertex`
 /// and not bit for bit. The plate's top mints one ring for both
 /// (`topo` `vtxfac::mint_ring`), and the intersection keeps both pierces
 /// as two vertices. It records the decision: one `VertexFusion`
@@ -2593,6 +2599,7 @@ fn a_ring_serving_two_pierces_records_their_fusion_unproven() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(6.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, slab) = crate::fixture::against(
@@ -3360,16 +3367,22 @@ fn the_curved_stage6_scenes_refuse_at_their_unions() {
         }
     };
     refused(crate::corpus::cone_on_sphere::document(), &|e| {
-        matches!(e, B::CurvedPierceUnsupported { .. })
-            || matches!(e, B::Escalated { diag, .. } | B::CurvedPierceEscalated { diag, .. }
-            if diag.decided::<R>().is_some_and(|read| !matches!(
-                read,
-                R::ConeRootSlack
-                    | R::ConeApex
-                    | R::ConeDeflatedDepth
-                    | R::ConeDeflatedSide
-                    | R::ConeDeflatedClear
-            )))
+        let diag = match e {
+            B::CurvedPierceUnsupported { .. } => return true,
+            B::CurvedPierceEscalated { diag, .. } => Some(*diag),
+            _ => e.escalated().map(|(_, diag)| diag),
+        };
+        diag.and_then(|diag| diag.decided::<R>())
+            .is_some_and(|read| {
+                !matches!(
+                    read,
+                    R::ConeRootSlack
+                        | R::ConeApex
+                        | R::ConeDeflatedDepth
+                        | R::ConeDeflatedSide
+                        | R::ConeDeflatedClear
+                )
+            })
     });
 }
 
@@ -3821,7 +3834,7 @@ fn measure_the_stage6_axis_identities() {
             ..editor_core::EvalOptions::default()
         };
         coincide::with_replay_session(opts, |opts| {
-            let ev: Evaluation<S> = editor_core::evaluate(
+            let ev: Evaluation<S> = editor_core::test_support::evaluate(
                 doc,
                 None,
                 &editor_core::CancelToken::new(),
@@ -4004,7 +4017,7 @@ fn an_instanced_shaft_mated_onto_a_revolves_axis_is_coaxial_by_construction() {
             editor_core::BodyRead::plain(Operand::output(instance, 0)),
         ]),
     });
-    let ev = editor_core::evaluate::<f64>(
+    let ev = editor_core::test_support::evaluate::<f64>(
         &r.doc,
         None,
         &editor_core::CancelToken::new(),
@@ -4508,7 +4521,7 @@ fn every_band_a_revolve_mints_is_about_its_axis_output_at_sym() {
             ..EvalOptions::default()
         };
         coincide::with_replay_session(opts, |opts| {
-            let ev: Evaluation<S> = editor_core::evaluate(
+            let ev: Evaluation<S> = editor_core::test_support::evaluate(
                 doc,
                 None,
                 &editor_core::CancelToken::new(),
@@ -4779,6 +4792,7 @@ fn a_rectangles_walls_are_four_carriers_and_a_circles_two_are_one() {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
         );
         let Some(Node::Profile(program)) = doc.node(profile) else {
@@ -4850,6 +4864,7 @@ fn a_parts_wall_names_are_not_read_against_the_hosts_circle() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, instance) = insert(
@@ -4934,6 +4949,7 @@ fn a_wall_swept_by_two_arcs_is_one_cylinder_only_where_their_radii_are_one() {
             r.insert(Node::Extrude {
                 profile: p.into(),
                 distance: len(h),
+                slide: editor_core::straight(),
             })
         };
         let pin = swept(
@@ -5203,6 +5219,7 @@ fn a_trace_on_a_wall_of_two_arcs_states_it_and_refuses_two_walls() {
     let pin = r.insert(Node::Extrude {
         profile: pin.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let body = Operand::output(pin, 0);
     let ev = run(&r.doc);
@@ -5233,6 +5250,7 @@ fn a_trace_on_a_wall_of_two_arcs_states_it_and_refuses_two_walls() {
     let boss = r.insert(Node::Extrude {
         profile: foot.into(),
         distance: len(0.5),
+        slide: editor_core::straight(),
     });
     let union = r.insert(Node::Union {
         members: editor_core::Bodies::spelled(vec![

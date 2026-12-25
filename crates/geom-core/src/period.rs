@@ -76,12 +76,12 @@ use crate::real::Real;
 
 /// Why a [`Period`] decided no branch.
 #[derive(Clone, Debug)]
-pub enum BranchMiss {
+pub enum BranchMiss<E = Indeterminate> {
     /// A half-period mark is undecided: the gap is not resolved to one
     /// branch at this width (D4 ¶3, escalate-never-guess). A gap that is
     /// not a finite number, or whose branch no `i32` names, decides no
     /// mark either, and reads here with an invalid margin.
-    Undecided(Indeterminate),
+    Undecided(E),
     /// The gap sits ON a half-period mark (the mark decided Zero): it
     /// is half a period from two branches and is the gap of neither — a
     /// stored image half a period off (`topo::pcurves` reads a sphere's
@@ -95,11 +95,24 @@ pub enum BranchMiss {
 /// for a gap that names no mark at all, or where `j + 1` is past
 /// `i32::MAX`).
 #[derive(Clone, Debug)]
-pub struct WalkStop {
+pub struct WalkStop<E = Indeterminate> {
     /// Why no branch was decided.
-    pub miss: BranchMiss,
+    pub miss: BranchMiss<E>,
     /// The branches either side of the mark the walk stopped on.
     pub astride: Option<[i32; 2]>,
+}
+
+impl<E> WalkStop<E> {
+    /// The stop with an undecided mark's escalation read through `f`.
+    fn map<F>(self, f: impl FnOnce(E) -> F) -> WalkStop<F> {
+        WalkStop {
+            miss: match self.miss {
+                BranchMiss::Undecided(cause) => BranchMiss::Undecided(f(cause)),
+                BranchMiss::OnMark(zero) => BranchMiss::OnMark(zero),
+            },
+            astride: self.astride,
+        }
+    }
 }
 
 /// Which end of a one-period window holds its own copy
@@ -356,9 +369,9 @@ impl<T: Decide> Period<T> {
     /// stop**: the two distances are then one, so the margin is as much the
     /// stop's.
     pub fn start_is_nearer(self, t: T, (lo, hi): (T, T)) -> bool {
-        use crate::k_stats::{Pick, choose};
+        use crate::k_stats::{Pick, steer};
         let by = ((t - self.length()) - lo) - (hi - t);
-        choose(PeriodRow::NearerEnd, Margin::of(by), "F31") == Pick::Positive
+        steer(PeriodRow::NearerEnd, Margin::of(by), "F76") == Pick::Positive
     }
 
     /// **A branch, decided as structure**: the whole number of periods
@@ -398,6 +411,23 @@ impl<T: Decide> Period<T> {
         meter: impl Fn(T) -> Margin<T>,
         band: Band,
     ) -> Result<i32, WalkStop> {
+        self.asked(name, gap, meter, band)
+            .map_err(|stop| stop.map(N::erase))
+    }
+
+    /// [`Period::decide`], keeping an undecided mark as `name`'s own
+    /// escalation, so the stop still says which decision it was.
+    ///
+    /// # Errors
+    ///
+    /// As [`Period::decide`].
+    pub fn asked<N: Names>(
+        self,
+        name: N,
+        gap: T,
+        meter: impl Fn(T) -> Margin<T>,
+        band: Band,
+    ) -> Result<i32, WalkStop<N::Escalation>> {
         // A gap that names no branch reads as an unreadable margin, and
         // the funnel records it as it records any. Two paths reach it: a
         // gap that is not finite, which decided no mark, and a gap that
@@ -406,7 +436,7 @@ impl<T: Decide> Period<T> {
         let unnamed = || WalkStop {
             miss: BranchMiss::Undecided(
                 match decide(name, Margin::of(T::from_f64(f64::NAN)), band) {
-                    Err(cause) => N::erase(cause),
+                    Err(cause) => cause,
                     Ok(sign) => unreachable!("an unreadable margin classified {sign:?}"),
                 },
             ),
@@ -427,8 +457,7 @@ impl<T: Decide> Period<T> {
             } else {
                 T::integer(-i) + (T::zero() - half)
             };
-            let sign =
-                decide_reported(name, meter(gap - at * self.length()), band).map_err(N::erase);
+            let sign = decide_reported(name, meter(gap - at * self.length()), band);
             let cleared = matches!(
                 (&sign, up),
                 (
@@ -450,7 +479,7 @@ impl<T: Decide> Period<T> {
         // The branch across the first mark, from zero, the gap does not
         // clear: `i` periods out where the gap is decided short of it,
         // else the stop on it with the branches astride it.
-        let across = |i: i32, up: bool, sign: Result<Decided, Indeterminate>| {
+        let across = |i: i32, up: bool, sign: Result<Decided, N::Escalation>| {
             // The branch is `±i`, which an `i32` always names; the pair
             // astride the mark is named only where both of its ends are
             // (not past `i32::MAX`), and the stop keeps the mark's own
@@ -643,10 +672,34 @@ impl<T: Decide> Period<T> {
     /// `profile::sugar::swept`, which folds a turn's fraction instead.
     #[must_use]
     pub fn run_from(self, from: T, to: T) -> T {
-        use crate::k_stats::{Pick, choose};
+        self.run(from, to).0
+    }
+
+    /// **Where the run from `from` to `to` ends** ([`Period::run_from`]):
+    /// `to`'s own copy, never `from` and a rounded run past it. Which copy is
+    /// the run's one choice, so the two agree: `to`'s copy [`Period::near`]
+    /// `from` where it lies ahead (`to` itself, bit for bit, where that moves
+    /// it by no period), and that copy lifted a period where it lies behind.
+    /// At the mark half a period off, either copy `near` may take is one
+    /// point half a period ahead: one is it, and the other is lifted onto it.
+    /// At a run of nothing, a point on `from` ends there and one a hair
+    /// behind it ends a hair short of a period on. An enclosure astride
+    /// `from` ends at the hull of both copies, held to one period from
+    /// `from`, as its run is.
+    #[must_use]
+    pub fn run_end(self, from: T, to: T) -> T {
+        self.run(from, to).1
+    }
+
+    /// The run from `from` to `to` and where it ends: the one choice behind
+    /// [`Period::run_from`] and [`Period::run_end`].
+    fn run(self, from: T, to: T) -> (T, T) {
+        use crate::k_stats::{Pick, respell};
         let n = self.near(to, from);
-        let (ahead, behind) = (n - from, n + self.length() - from);
-        match choose(PeriodRow::RunBehind, Margin::of(n - from), "F31") {
+        let ahead = (n - from, n);
+        let lifted = n + self.length();
+        let behind = (lifted - from, lifted);
+        match respell(PeriodRow::RunBehind, Margin::of(n - from), "F31") {
             Pick::Positive => ahead,
             Pick::Negative => behind,
             // A point on `from` runs nothing. An enclosure astride it holds
@@ -654,11 +707,18 @@ impl<T: Decide> Period<T> {
             // run is the hull of both readings, held to `[0, length]`,
             // where every run lies: the whole span, as the fold into
             // `[0, τ)` gave.
-            Pick::Tie if ahead.point_value().is_some() => ahead,
-            Pick::Tie => ahead
-                .enclosure_hull(behind)
-                .max(T::zero())
-                .min(self.length()),
+            Pick::Tie if ahead.0.point_value().is_some() => ahead,
+            Pick::Tie => {
+                let held = |a: T, b: T, lo: T| a.enclosure_hull(b).max(lo).min(lo + self.length());
+                (
+                    ahead
+                        .0
+                        .enclosure_hull(behind.0)
+                        .max(T::zero())
+                        .min(self.length()),
+                    held(ahead.1, behind.1, from),
+                )
+            }
         }
     }
 
@@ -668,11 +728,11 @@ impl<T: Decide> Period<T> {
     /// lifts to a value that rounds onto `a + length`; closed at `a`, that
     /// is the excluded end, and a point copy reads `a` instead.
     fn in_window(self, t: T, a: T, closed: Closed) -> T {
-        use crate::k_stats::{Pick, choose};
+        use crate::k_stats::{Pick, respell};
         let n = self.near(t, a);
         let lift = match (
             closed,
-            choose(PeriodRow::WindowEnd, Margin::of(n - a), "F31"),
+            respell(PeriodRow::WindowEnd, Margin::of(n - a), "F31"),
         ) {
             (Closed::Upper, Pick::Positive) | (Closed::Lower, Pick::Positive | Pick::Tie) => false,
             (Closed::Upper, Pick::Negative | Pick::Tie) | (Closed::Lower, Pick::Negative) => true,
@@ -687,7 +747,7 @@ impl<T: Decide> Period<T> {
         match closed {
             Closed::Lower
                 if lifted.point_value().is_some()
-                    && choose(
+                    && respell(
                         PeriodRow::WindowOpenEnd,
                         Margin::of(lifted - open_end),
                         "F31",
@@ -1009,8 +1069,8 @@ impl Turn {
 
 crate::decisions! {
     /// **What a period decides of its own** (all at the least band, under
-    /// ledger row F31): which copy of a parameter is nearest, and which
-    /// side of a window's ends a copy lies.
+    /// ledger row F31, [`Self::NearerEnd`] under F76): which copy of a
+    /// parameter is nearest, and which side of a window's ends a copy lies.
     pub enum PeriodRow {
         /// [`Period::near_turns`]'s mark walk.
         NearMark,
@@ -1143,12 +1203,13 @@ pub struct Bounded<T> {
 impl<T: Real> Bounded<T> {
     /// A lower bound `inf` and an upper bound `sup` on the speed over the
     /// headroom's stretch — the caller's premise, which the rule's
-    /// soundness rests on. Both are read as speeds: the
-    /// inf's magnitude, and the sup never below it (the larger of an
-    /// upper and a lower bound on one speed is still an upper bound), so
-    /// a pair with `sup < inf` is not representable.
+    /// soundness rests on. Both are read as speeds: an inf below zero
+    /// bounds nothing and is zero, at which the headroom's least length
+    /// decides neither `Short` nor `Over`, and the sup is never below the
+    /// inf (the larger of an upper and a lower bound on one speed is still
+    /// an upper bound), so a pair with `sup < inf` is not representable.
     pub fn new(inf: InfSpeed<T>, sup: SupSpeed<T>) -> Self {
-        let inf = inf.get().abs();
+        let inf = inf.get().max(T::zero());
         Self {
             inf: InfSpeed::new(inf),
             sup: SupSpeed::new(sup.get().max(inf)),
@@ -1500,6 +1561,57 @@ mod period_rows {
                 "{from} → {to}: the forward fold's value, {r}"
             );
         }
+    }
+
+    /// **A run ends at its end's own copy**, on both sides of each of its
+    /// choices: ahead, `to` itself bit for bit; behind, or half a period off
+    /// on the lower copy, `to` lifted; on `from`, `from`. An enclosure ends as
+    /// narrow as it came, and one astride `from` holds both ends.
+    #[test]
+    fn a_run_ends_at_its_ends_own_copy() {
+        use crate::test_support::RawEnds as _;
+        let tau = f64::tau();
+        let period = Period::new(tau);
+        for (from, to, want) in [
+            (0.3, 2.9, 2.9),
+            (
+                -0.007_634_418_659_672_917,
+                -0.003_162_278_977_760_808,
+                -0.003_162_278_977_760_808,
+            ),
+            (2.0, -3.0, -3.0 + tau),
+            (0.5, 0.25, 0.25 + tau),
+            (0.89, 0.89, 0.89),
+            (0.89, 0.89_f64.next_up(), 0.89_f64.next_up()),
+            (0.89, 0.89_f64.next_down(), 0.89_f64.next_down() + tau),
+        ] {
+            let end = period.run_end(from, to);
+            assert_eq!(end.to_bits(), f64::to_bits(want), "{from} → {to}: {end}");
+            let run = period.run_from(from, to);
+            assert!(
+                (end - from - run).abs() < 1e-15 * 8.0,
+                "{from} → {to}: {run}"
+            );
+        }
+        // Either side of the mark half a period off, and on it.
+        let half = tau / 2.0;
+        for to in [half.next_down(), half, half.next_up(), -half] {
+            let end = period.run_end(0.0, to);
+            assert!((end - half).abs() < 1e-15, "0 → {to}: {end}");
+        }
+        let period = Period::new(Interval::tau());
+        let at = |lo, hi| Interval::from_bounds(lo, hi);
+        let end = period.run_end(at(0.1, 0.2), at(1.0, 1.1));
+        assert_eq!(
+            (end.lo(), end.hi()),
+            (1.0, 1.1),
+            "ahead, as narrow as it came"
+        );
+        let end = period.run_end(at(0.1, 0.2), at(0.15, 0.25));
+        assert!(
+            end.lo() <= 0.15 && end.hi() >= 0.15 + tau && end.hi() <= 0.2 + tau + 1e-14,
+            "astride: {end:?}"
+        );
     }
 
     /// **`forward_by_arc` reads the chord where the floor under-reads.**
@@ -2124,6 +2236,26 @@ mod turn_rows {
         assert_eq!(odd.sup().get(), 2.0, "the sup is lifted to the inf");
         let whole = one_turn().turn(ROWS, past(0.25 * EPS), odd, band());
         assert!(matches!(whole, Ok(Turn::Whole(_))), "{whole:?}");
+    }
+
+    /// **A floor below zero bounds nothing**: a headroom past the band at
+    /// its magnitude is undecided, on either side of a turn, as at a floor
+    /// of zero, and the sup alone says which side it lies on.
+    #[test]
+    fn a_floor_below_zero_decides_no_side_of_a_turn() {
+        for (h, side) in [
+            (20.0 * EPS, crate::Sign::Positive),
+            (-20.0 * EPS, crate::Sign::Negative),
+        ] {
+            for floor in [0.0, -20.0] {
+                let rate = Bounded::new(InfSpeed::new(floor), SupSpeed::new(20.0));
+                let got = one_turn().turn(ROWS, past(h), rate, band());
+                assert!(
+                    matches!(&got, Err(undecided) if undecided.sup == Some(side)),
+                    "short by {h:e} at a floor of {floor}: {got:?}"
+                );
+            }
+        }
     }
 
     /// `Turn::within` is the turn a certificate keeps, and `Over` keeps none.

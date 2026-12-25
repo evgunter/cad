@@ -499,7 +499,7 @@ enum Asked {
     /// member is short of `escalate` the classifier answers
     /// [`Sign::Zero`], *not past the band*, wherever in it they lie, so
     /// only an enclosure across the band's edge is open.
-    Reach,
+    Past,
 }
 
 impl From<Band> for Against {
@@ -523,10 +523,10 @@ impl Against {
 
     /// Whether the margin lies past `band`
     /// ([`decide_past`](crate::k_stats::decide_past)'s).
-    pub(crate) const fn a_reach(band: Band) -> Self {
+    pub(crate) const fn past(band: Band) -> Self {
         Self {
             band,
-            asked: Asked::Reach,
+            asked: Asked::Past,
         }
     }
 
@@ -535,19 +535,26 @@ impl Against {
         self.band
     }
 
+    /// Whether this asks if the margin lies past the band.
+    #[cfg(feature = "probe")]
+    pub(crate) fn asks_past(self) -> bool {
+        self.asked == Asked::Past
+    }
+
     /// **Whether a margin whose members run from `lo` to `hi`, its sign
     /// open, answers what this asks** with [`Sign::Zero`].
     pub(crate) fn answered_over(self, lo: f64, hi: f64) -> bool {
         match self.asked {
             Asked::Sign => false,
             Asked::Claim => lo >= -self.band.zero,
-            Asked::Reach => -self.band.escalate < lo && hi < self.band.escalate,
+            Asked::Past => -self.band.escalate < lo && hi < self.band.escalate,
         }
     }
 }
 
 /// **A width the run's tolerance fixes**: a band's zero or its
-/// escalation ([`Band::zero_width`], [`Band::escalate_width`]), the
+/// escalation ([`Band::zero_width`], [`Band::escalate_width`]), the box
+/// it scales ([`Band::stored_extent_width`]), the
 /// run's ε ([`BandWidth::of_eps`]), or a combination of those with
 /// numbers the source wrote. The door a band enters a scalar by
 /// (the crate README, DL5.2). By type it is made only of a [`Band`]
@@ -927,6 +934,17 @@ impl Band {
     #[must_use]
     pub fn escalate_width(self) -> BandWidth {
         BandWidth(self.escalate)
+    }
+
+    /// **The half-extent of the box a carrier's stored extent is asked
+    /// against** at this band's `(ε, K)`
+    /// ([`crate::tolerance::stored_extent_bound`], the one formula), as a
+    /// width: a length the band alone fixes, so a margin against it is a
+    /// function of the extent alone at every scalar ([`BandWidth::at`]),
+    /// as one against the session box is ([`Lever::session_box`]).
+    #[must_use]
+    pub fn stored_extent_width(self) -> BandWidth {
+        BandWidth(crate::tolerance::stored_extent_bound(self.zero, self.k()))
     }
 
     /// **The band read about a point known only within `pad` metres** of
@@ -1493,8 +1511,8 @@ impl<T: crate::real::Real> Margin<T> {
     /// Door: an oriented/certified **measure over the lever that
     /// scales it down to a length** — computes `measure / lever`. The
     /// dimensional argument: an area (m²) over the boundary length or
-    /// lever that scales it — a ring run's Newell area over its
-    /// perimeter (`2A/P`, the run's mean width), a chart-orientation
+    /// lever that scales it — a ring run's area in a curved face's chart
+    /// over its perimeter (`2A/P`, the run's mean width), a chart-orientation
     /// area `a×b·n̂` over its radius, a crossing determinant over its
     /// straddle height — is the point
     /// displacement the measure subtends at that lever. Exactly zero
@@ -1529,8 +1547,8 @@ impl<T: crate::real::Real> Margin<T> {
 
     /// **This margin, whose reading is a bound over a stretch** (the
     /// hull of a form's coefficients, over norms bounded the same way):
-    /// decided by [`Decide::hull_bound_within`], whose verdict is the
-    /// plain margin's at every scalar.
+    /// decided by [`Decide::hull_bound_within`], on its number and its
+    /// first-order enclosure and by no proof.
     ///
     /// **What the caller owes**: that the reading is a bound of its form
     /// over the whole stretch, on the side its verdict uses. The mark
@@ -2765,6 +2783,20 @@ impl MarginDiag {
         }
     }
 
+    /// **The reading as a distance**: how far from zero the quantity it
+    /// reads lies, whichever side. A decision made on a signed offset
+    /// reports a miss by this, for [`Self::larger`] and for a reader who is
+    /// told how far off a point is: `[-3, -2]` reads `[2, 3]`, and
+    /// `[-3, 2]` reads `[0, 3]`. Untagged, as [`Self::larger`] is.
+    #[must_use]
+    pub fn distance(self) -> Self {
+        match self.0 {
+            Reading::Value(v, ..) => Self::value(v.abs()),
+            Reading::Enclosure { lo, hi, .. } => Self::enclosure(lo.max(-hi).max(0.0), hi.max(-lo)),
+            Reading::Invalid => Self::INVALID,
+        }
+    }
+
     /// **The larger of two misses**, each a reading of a distance (a
     /// quantity never below zero), as one reading of the larger quantity:
     /// the larger of two values, each within its reading, lies at or above
@@ -2797,7 +2829,8 @@ impl MarginDiag {
     /// **Whether the reading reaches zero**: a value at it, or an
     /// enclosure from at or below it to at or above it. A question of the
     /// reading's sign, never its number; `false` where it was poisoned.
-    pub(crate) fn holds_zero(self) -> bool {
+    #[must_use]
+    pub fn holds_zero(self) -> bool {
         match self.0 {
             Reading::Value(m, ..) => m == 0.0,
             Reading::Enclosure { lo, hi, .. } => lo <= 0.0 && 0.0 <= hi,
@@ -2836,24 +2869,6 @@ impl MarginDiag {
             Sign::Zero => !past,
             Sign::Positive => past && positive,
             Sign::Negative => past && !positive,
-        }
-    }
-
-    /// Whether this reading, decided not past `band`, is a Zero of its
-    /// sign: proven so, or wholly within the zero band.
-    pub(crate) fn zero_within(self, band: Band) -> bool {
-        self.proven() || self.placement(band) == Placement::ZeroBand
-    }
-
-    /// **The escalation of this reading's sign**, a reading decided not
-    /// past `band` and no Zero ([`Self::zero_within`]): final where it
-    /// encloses nothing outside one sliver band, as the classifier flags it.
-    pub(crate) fn sign_left_open(self, band: Band) -> Indeterminate {
-        Indeterminate {
-            margin: self.with_zero(None),
-            band,
-            predicate: None,
-            terminal_sliver: matches!(self.0, Reading::Enclosure { lo, hi, .. } if band.one_sliver_holds(lo, hi)),
         }
     }
 
@@ -3124,6 +3139,14 @@ impl MarginDiag {
             below: lo <= -band.escalate,
             above: hi >= band.escalate,
         }
+    }
+
+    /// **Whether the reading is a number, or lies between two**: `false`
+    /// where it was poisoned, and where an enclosure's end is infinite, so
+    /// that nothing says how far off the quantity is.
+    #[must_use]
+    pub fn is_bounded(self) -> bool {
+        self.magnitudes().is_some_and(|(_, far)| far.is_finite())
     }
 
     /// The reading's nearer and farther distance from zero, or `None` for
@@ -3829,6 +3852,17 @@ impl Indeterminate {
         self.margin.edge_reach(self.band)
     }
 
+    /// **Whether some value the reading holds may lie in the band's zero**.
+    /// A point margin the classifier left undecided lies past it, as does an
+    /// enclosure with both its ends on one side of it, whether or not it
+    /// reaches the escalation. A poisoned reading holds nothing, and may be
+    /// zero.
+    #[must_use]
+    pub fn may_be_zero(&self) -> bool {
+        let nearest = self.margin.magnitudes().map(|(near, _)| near);
+        nearest.is_none_or(|near| near <= self.band.zero)
+    }
+
     /// **Whether the reading lies in the band**: a point margin the
     /// classifier left undecided, or an enclosure wholly inside one sliver
     /// band. One straddling the band's edge is not, nor is a poisoned
@@ -4270,20 +4304,21 @@ pub trait Decide: SpanLocate {
     fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate>;
 
     /// **The sign of a value that is a bound over a stretch**
-    /// ([`HullBound`]): [`Decide::sign_within`]'s verdict, with the cheap
-    /// readings asked first.
+    /// ([`HullBound`]), on its cheap readings alone: its number, and at
+    /// [`crate::Sym`] over a box the first-order enclosure of its
+    /// expression. What neither settles is undecided, where
+    /// [`Decide::sign_within`] goes on to the identity test and the normal
+    /// form's enclosure; a definite sign is the same at both.
     ///
-    /// The two differ at [`crate::Sym`] alone, and only in what is asked
-    /// and in what order. A hull's expression runs over every coefficient
-    /// of a form, so its normal form is the dearest thing to ask of it.
-    /// - A `Zero` its number reads stands as measured. `sign_within` asks
-    ///   the identity test about it, to record whether it is proven.
-    /// - Where its number does not decide over a box, the read door's
-    ///   first-order enclosure is asked before the identity test. It
-    ///   encloses the value at every member, so it reads no definite sign
-    ///   on an identity, and the order moves no verdict.
+    /// The two differ at [`crate::Sym`] alone. A hull's expression runs
+    /// over every coefficient of a form and over the norms it is divided
+    /// by, so its normal form is the dearest thing to ask of it, and says
+    /// no more than that each coefficient is zero. So the identity test is
+    /// not asked of a bound. A caller whose form may vanish identically
+    /// asks it of the form ([`Decide::free_identity`]), where this leaves
+    /// the bound undecided.
     ///
-    /// A `Zero` read either way is marked as asked for no proof, which a
+    /// A `Zero` read here is marked as asked for no proof, which a
     /// refusal of it tells where its enclosure holds 0, and no debug build
     /// checks a proof of it against its enclosure, there being none.
     ///
@@ -4326,8 +4361,9 @@ pub trait Decide: SpanLocate {
     /// as a form only where the carrier lies on them at every one of its
     /// parameters, for every member of the box. Its zero form must imply
     /// that the margin's real is zero at every member: limb 2's margin
-    /// (a bound on the carrier's distance from one surface) and the
-    /// touch's (the pair's signed separation along the carrier) are.
+    /// (a bound on the carrier's distance from one surface), the
+    /// touch's (the pair's signed separation along the carrier) and the
+    /// contact's (a bound on the dihedral's sine along it) are.
     /// The converse need not hold; where it does not, the number decides.
     ///
     /// At every scalar but [`crate::Sym`] this is `self`, and
@@ -4336,17 +4372,19 @@ pub trait Decide: SpanLocate {
     /// is the identity's, so the ordinary decision
     /// ([`Decide::sign_within`]) reads the numeric channel first and
     /// asks the identity's normal form only where that channel does not
-    /// decide. The free variable is an indeterminate of its own with no
-    /// bracket (a [`crate::Sym::param`] minted outside a session reads
-    /// the same), so no decision read can certify a sign over it: it
-    /// reaches the zero test and nothing else.
+    /// decide. **Past its number, a zero the identity test proves is the
+    /// one answer**: the number bounds the margin's real and the node is
+    /// another real, so no enclosure of the node is met with the number,
+    /// which could leave 0 alone where neither is 0. That holds of the
+    /// margin as this returns it; a value computed from it is read by its
+    /// number alone, as the node's zero is no zero of it.
     ///
     /// The identity is a claim about the margin, so it is minted only
-    /// where both are formed: one site, limb 2's and the touch's bracket
-    /// (`geom_brep::edge_nurbs::identity_bracket`), in the one file
+    /// where both are formed: limb 2's and the touch's bracket
+    /// (`geom_brep::edge_nurbs::identity_bracket`), and a contact's bound
+    /// (`geom_brep::contact`), the files
     /// `scripts/gates/free-identity-allowlist.sh` admits. Who decides the
-    /// scalar it returns is free; its number is the bound, not its node's
-    /// value.
+    /// scalar it returns is free.
     fn free_identity<F>(self, identity: F) -> Self
     where
         F: FnOnce(&dyn Fn(Self) -> Self) -> Self,
@@ -4509,6 +4547,20 @@ mod tests {
         assert_eq!(v.magnitudes(), Some((3.0, 3.0)));
         assert_eq!(v.kind(), MarginKind::Value, "{v:?}");
         assert!(MarginDiag::INVALID.larger(a).is_invalid());
+    }
+
+    /// **A signed reading told as a distance** ([`MarginDiag::distance`]):
+    /// the same on either side of zero, down to zero where it reaches it,
+    /// and poison where it is.
+    #[test]
+    fn a_signed_reading_is_told_as_a_distance() {
+        let of = |lo, hi| MarginDiag::enclosure(lo, hi).distance();
+        assert_eq!(of(2.0, 3.0), MarginDiag::enclosure(2.0, 3.0));
+        assert_eq!(of(-3.0, -2.0), MarginDiag::enclosure(2.0, 3.0));
+        assert_eq!(of(-3.0, 2.0), MarginDiag::enclosure(0.0, 3.0));
+        assert_eq!(of(-2.0, 3.0), MarginDiag::enclosure(0.0, 3.0));
+        assert_eq!(MarginDiag::value(-3.0).distance(), MarginDiag::value(3.0));
+        assert!(MarginDiag::INVALID.distance().is_invalid());
     }
 
     /// **The session box's arm is the box's extent, and levers as one.**

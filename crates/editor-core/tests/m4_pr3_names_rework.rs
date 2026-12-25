@@ -7,9 +7,9 @@
 
 use crate::fixture;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, EvalOptions, Evaluation, Node, NodeErrorClass, ProfileDoc, RecipeNodeId, RoleSeg,
-    evaluate,
 };
 use fixture::{insert, len, on_frame};
 use geom_core::Tol;
@@ -42,6 +42,7 @@ fn block(
         Node::Extrude {
             profile: p.into(),
             distance: len(dz),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -210,6 +211,7 @@ fn split_through_a_reflex_corner_names_its_copy_where_the_corner_stands() {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let plane = fixture::plane_on_frame(&doc, prism, [0.0, 0.0, 1.0], [1.0, 0.0, -1.0]);
@@ -369,6 +371,7 @@ fn graze_split_edge_names(
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let plane = fixture::plane_on_frame(&doc, cylinder, origin, normal);

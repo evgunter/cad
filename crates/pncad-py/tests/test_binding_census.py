@@ -727,6 +727,13 @@ BOUND_AS = {
     # The run's member budget's one default is what `evaluate`'s
     # `member_budget=None` runs under.
     "DEFAULT_MEMBER_BUDGET": "evaluate",
+    # What a run lets a question spend: Python states its factor, as
+    # `evaluate`'s `work_factor=`. The cap a refused node reached is one
+    # value, `EvaluationError.capped`.
+    "WorkAllowance": "evaluate",
+    "Capped": "ReachedCap",
+    # What an answer needed of that, as the factor to state.
+    "WorkNeed": "Evaluation.needed_work_factor",
     # How a run a door ran stopped: a Python evaluation records its own
     # as `Evaluation.canceled` / `Evaluation.exhausted`, and a door that
     # refuses as stopped crosses it as its refusal's `"stopped"` (or
@@ -1156,6 +1163,8 @@ BOUND_AS = {
     # `SectionIdFault` is what `EditError::SectionIdsRefused` carries,
     # and its arms cross at the carrier's second word.
     "SectionIdFault": "EditError.inner_variant",
+    # `StrutIdFault` is the same for `EditError::StrutIdsRefused`.
+    "StrutIdFault": "EditError.inner_variant",
     # `LoftFault` is what `EditError::LoftShape` carries, and its arms
     # cross at the carrier's second word.
     "LoftFault": "EditError.inner_variant",
@@ -1322,6 +1331,8 @@ BOUND_AS = {
     # THE "PLACE PART" GESTURE: the identity bundle — `Doc.place` with
     # no constraints.
     "stand": "Doc.place",
+    # A straight extrude's slide: `Node.extrude` with no `slide`.
+    "straight": "Node.extrude",
     # A profile drawn on a face, one recorded action answering the
     # profile: `OnFace`'s orientation, spin, slides and traced faces are
     # its keyword arguments, and the outcome is the document it leaves
@@ -1339,25 +1350,13 @@ BOUND_AS = {
     # A loft's later section: `Node.loft`'s `then` entries, a profile
     # and its `StationMove`s.
     "LoftSection": "Node.loft",
+    # A strut of a match: a `LoftMatch.struts` entry, its ends and the id
+    # it keeps.
+    "LoftStrut": "LoftMatch.struts",
     "PinRefusal": "EditError.variant",
     # What a frame fails to be a placement crosses as the refusal of
     # the door that met it, on `EditError.variant`.
     "FrameFault": "EditError.variant",
-    # THE SHELL DOOR'S OWN REFUSAL, curated at `pncad::document`
-    # beside the two `CheckEvidence` arms that carry it, and its
-    # discriminant is the word those arms publish: `band`, `props`,
-    # `escalated`, `zero_volume`, `straddles`, `ray_in_band`, `corner`, `ray`
-    # or `sign_unresolved`.
-    # `CheckEvidence.reason`
-    # is the same refusal's sentence — the kernel's own prose — and
-    # this is the branchable half beside it, so a caller stops
-    # substring-matching the sentence to learn which shell refusal
-    # escalated the count.
-    #
-    # Its own fields do not cross: which shell, and the mass-properties
-    # failure under `props`, are the shell door's vocabulary and this
-    # entry claims the discriminant and nothing more.
-    "ShellClassifyError": "CheckEvidence.inner_variant",
     # THE TIER-3′ CENSUS VOCABULARY, at the one door on this surface
     # whose discriminant crosses in a SEQUENCE.
     #
@@ -1457,6 +1456,9 @@ BOUND_AS = {
     # A reference read at a node the document no longer holds: the
     # verdict `Evaluation.resolve` answers when its `at` names one.
     "stranded_at": "Evaluation.resolve",
+    "resolve_underway": "Evaluation.resolve",
+    # The product of a run that stopped: the bound door is handed either.
+    "product_underway": "product",
     # The verdict's three PAYLOADS, curated so the arms cross. The
     # carrier-projection rule places them: `Resolution` projects a
     # discriminant (`resolution_status_tag`), so its payloads project
@@ -1569,6 +1571,7 @@ BOUND_AS = {
     "NodeMap": "SplitOutcome.node_map",
     "StepMap": "SplitOutcome.step_map",
     "SectionMap": "SplitOutcome.section_map",
+    "StrutMap": "SplitOutcome.strut_map",
     # A profile's pieces cross as opaque text, one per canonical
     # segment, which is what the role-name doors take.
     "ProfilePieces": "Doc.pieces",
@@ -2009,10 +2012,10 @@ FAMILIES: dict[str, str] = {
 #:   which holds names and never keys.
 #: - *Selector plumbing the audit already ruled on.* `TagPat` and
 #:   `Side` are Rust constructor plumbing covered by `SegPat.tag` /
-#:   `SegPat.group` / `SegPat.side`, and `CurveKindSet` and
-#:   `SurfaceKindSet` cross as
-#:   `kind | list[kind]` arguments to `GeomPred.curve_kind` and
-#:   `GeomPred.surface_kind`. That is the "deliberately NOT bound,
+#:   `SegPat.group` / `SegPat.side`, and `CurveKindSet`,
+#:   `SurfaceKindSet` and `LeanSet` cross as
+#:   `kind | list[kind]` arguments to `GeomPred.curve_kind`,
+#:   `GeomPred.surface_kind` and `GeomPred.face_lean`. That is the "deliberately NOT bound,
 #:   stated" clause of the audit's G13 row, restated here so the
 #:   census does not re-open it.
 #: - *Refusal payloads flattened to a tag.* Python's exceptions carry
@@ -2069,7 +2072,8 @@ FAMILIES: dict[str, str] = {
 #:   note the memo was never a field of it (`prior` is `evaluate`'s
 #:   own second argument, bound as `prior=`) — and its
 #:   `member_budget=`, the run's member budget, whose running out is
-#:   `Evaluation.exhausted`. Its other fields are stated rather than
+#:   `Evaluation.exhausted`; and its `allowance`, bound as
+#:   `work_factor=`, whose running out is `EvaluationError.capped`. Its other fields are stated rather than
 #:   waved, each with its reason in the Rust roster: `epoch` is minted
 #:   per run and is not a caller's choice; `parallel` and
 #:   `boolean_sweep` are runtime switches the kernel documents as
@@ -2496,10 +2500,9 @@ FAMILIES: dict[str, str] = {
 #: general form of the thing B-EXPR-READ found by splitting on
 #: audit reach and B-FORMAT found by not needing to.
 #:
-#: `EvalOutcome` therefore stays `different-shape` and is the ONE
-#: roster entry this family re-cut in place rather than moved: see
-#: its entry, which now records a shape it did not have when the
-#: disposition was written.
+#: Rust has since split the answer into two types, `Evaluation` and
+#: `Underway`; Python keeps the one class, which says of itself that it
+#: stopped (`different-shape`: see `Underway`'s entry).
 #:
 #: The audit-reach check ran first, as it now does on every family,
 #: and came back NEGATIVE in the strongest available form:
@@ -2576,6 +2579,8 @@ NOT_BOUND = {
     # sentence (which carries the regenerate recourse for a file from
     # before sections were minted); no Python door writes a save's ids.
     "SectionIdBreak": SHAPE,
+    # The same for the ids of its match's struts.
+    "StrutIdBreak": SHAPE,
     "OutputPort": SHAPE,
     "PortKind": SHAPE,
     # An operand's address and what it admits: Python names a refused
@@ -2745,6 +2750,11 @@ NOT_BOUND = {
     # corner it names on `EvaluationError.place` (`PathPlace`), and its
     # prose the failure's own `str()`.
     "PathSweepRefusal": SHAPE,
+    # `NodeErrorKind::LoftStrut`'s and `Skin`'s payloads: the fault crosses
+    # as `EvaluationError.inner_kind`, and which section, strut and piece in
+    # the failure's own `str()`.
+    "StrutFault": SHAPE,
+    "SkinSection": SHAPE,
     # `SnapshotError::InputList`'s payload: which of a node's own list
     # or designation rules a file broke. It crosses as its carrier does,
     # `PersistError.inner_variant == "input_list"` with the sentence in
@@ -2815,25 +2825,28 @@ NOT_BOUND = {
     "Recording": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
     "Recorded": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
     "EvalOptions": SHAPE,
-    # A two-variant enum flattened to the boolean that answers it:
-    # `Evaluation.canceled`, bound at LIB-B-CANCEL.
-    #
-    # RE-CUT rather than moved, and the re-cut is the point. This
-    # disposition was written when Python's `evaluate` minted a token
-    # nobody could reach, so the outcome of a Python evaluation was a
-    # CONSTANT — `Completed`, on every run, unconditionally. A
-    # constant needs no accessor, so `different-shape` was true
-    # vacuously: there was no Python shape, and none was owed.
-    # B-CANCEL's `cancel=` made the second variant reachable and the
-    # entry therefore owed a real shape, which is the general hazard
-    # this file should be read for — a disposition can be honest about
-    # a surface and stop being honest when a NEIGHBOURING door opens,
-    # with nothing mechanical to say so. Nothing here fails when that
-    # happens; only reading the entry beside the door does.
-    "EvalOutcome": SHAPE,
+    # The run that stopped, and its words. Rust hands back one of two
+    # types, and Python one class: `Evaluation.canceled` and
+    # `Evaluation.exhausted` are `Halted`'s two arms, and a method that
+    # reads a node the run owes raises `node_not_evaluated`, which is
+    # `Owed`'s arm for a run that stopped and, with a standing's own,
+    # `NotStanding`'s. The other arms are of a run that goes on, which
+    # `evaluate_seen` keeps in a `RunWatch` and Python never holds:
+    # `evaluate` answers at the run's end, and every answer is there.
+    "evaluate_seen": SHAPE,
+    "RunWatch": SHAPE,
+    "Underway": SHAPE,
+    "Halted": SHAPE,
+    "Owed": SHAPE,
+    "NotStanding": SHAPE,
+    # What `evaluate`'s `prior=` takes: here, an `Evaluation` of either
+    # kind.
+    "PriorRun": SHAPE,
     "FaceKey": SHAPE,
     "ImportOptions": SHAPE,
     "InterrogateError": SHAPE,
+    "LeanSet": SHAPE,
+    "LeanUnread": SHAPE,
     "LineTarget": SHAPE,
     # `continue_to`'s target trait, absorbed into the verb exactly as
     # `LineTarget` and `TangentArcTarget` are — and the verb itself is
@@ -3068,6 +3081,9 @@ NOT_BOUND = {
     "chart_on_face": INTERIOR,
     "nearest_to_face": INTERIOR,
     "FaceUnread": INTERIOR,
+    # Where an extrude's far end stands from its profile, which the
+    # viewer draws a leaning extrude's line along: Python reads the body.
+    "extrude_translation": INTERIOR,
     "v2": SHAPE,
     "v3": SHAPE,
     "write_step": SHAPE,
@@ -3202,6 +3218,10 @@ NOT_BOUND = {
     # so their payload does not cross either.
     "LeveredTurn": INTERIOR,
     "TurnLever": INTERIOR,
+    # `PathError::DepartureOffDirection`'s, on the same footing: it
+    # crosses as `departure_off_direction` and its sentence, whose way
+    # out says what bound the direction.
+    "DirectionBoundBy": INTERIOR,
     "ContentBits": INTERIOR,
     # `BlendError::ConvexitySignFlip`'s payload, and part of the
     # run-out's odd edge (`OddEdge`).
@@ -3245,6 +3265,8 @@ NOT_BOUND = {
     # name from parts: a run wall's name is the opaque text `select`
     # answers, and the one-piece run is what `band(node, piece)` spells.
     "PieceRun": SHAPE,
+    # What one section gives a loft wall: a part of `RoleSeg::LoftWall`.
+    "LoftRim": SHAPE,
     # The pick index's memo across pictures (PERF-5): a cache handle
     # the viewer's index worker owns, threaded through
     # `NodePick::build_with`. Python reaches the pick vocabulary through
@@ -3274,7 +3296,7 @@ NOT_BOUND = {
     # Python hands one out, and no bound door takes one. Read this
     # entry beside a Python picker if one is ever written: that is the
     # neighbouring door whose opening would make this disposition stop
-    # being honest, in exactly the shape `EvalOutcome`'s entry records.
+    # being honest, as `Evaluation.canceled` opened a canceled run's.
     "Member": INTERIOR,
     # One placing node on a `Member`'s chain: interior with it.
     "Placing": INTERIOR,
@@ -3860,10 +3882,6 @@ NOT_BOUND = {
     # the id is gone from `FAMILIES` with it. `CancelToken` is a
     # top-level name in `pncad.pyi` at that exact spelling and needed
     # no `BOUND_AS`; it was the family's only entry and it left alone.
-    # What it did NOT leave alone is `EvalOutcome`, three screens up,
-    # whose `different-shape` was vacuous until this door opened — the
-    # paragraph above says why a charter naming a door's ARGUMENT
-    # undercounts by whatever that door ANSWERS with.
     # B-FORMAT IS GONE FROM THIS ROSTER, closed at LIB-B-FORMAT, and
     # the id is gone from `FAMILIES` with it. All three of its names
     # left and nothing else moved with them — the paragraph above says
@@ -3910,8 +3928,7 @@ NOT_BOUND = {
     # look exactly like the `f64` names beside them. That is why the
     # disposition is argued here rather than inferred.
     #
-    # WHAT WOULD MAKE THIS ROW STOP BEING HONEST, in `EvalOutcome`'s
-    # shape: a Python surface that HOLDS a certified evaluation — a
+    # WHAT WOULD MAKE THIS ROW STOP BEING HONEST: a Python surface that HOLDS a certified evaluation — a
     # box, a leaf, a report. On that day these are doors a caller can
     # reach and every one of them owes a spelling or a `gap:`.
     #
@@ -3937,9 +3954,12 @@ NOT_BOUND = {
     # (`Verdict.refusal`, `needs_certifying_lane`) and its sentence.
     "EngineRefusal": SHAPE,
     "SelectionRefusal": SHAPE,
+    "BracketBudget": SHAPE,
     "CellBudget": SHAPE,
+    "CellFloor": SHAPE,
     "NearPart": SHAPE,
     "StrangerPart": SHAPE,
+    "TangentReading": SHAPE,
     "SharedCell": SHAPE,
     "CertificateArm": SHAPE,
     "Which": SHAPE,
@@ -4103,7 +4123,9 @@ MEMBERS_BOUND_AS = {
     # carried coincidence's from the part's document it holds.
     "CarriedAtRestFinding::route": "CarriedAtRestFinding.of",
     "CarriedAtRestFinding::held": "CarriedAtRestFinding.finding",
+    "CarriedAtRestFinding::read": "CarriedAtRestFinding.census",
     "CarriedInterference::route": "CarriedInterference.of",
+    "CarriedInterference::read": "CarriedInterference.census",
     "CarriedCoincidence::route": "CarriedCoincidence.of",
     "CarriedCoincidence::doc": "CarriedCoincidence.finding",
     # A carried overlap's bodies are said from the part's document too,
@@ -4130,6 +4152,7 @@ MEMBERS_BOUND_AS = {
     "SelectRefusal::InBand": "SelectRefusal.reason",
     "SelectRefusal::TiedDisagrees": "SelectRefusal.reason",
     "SelectRefusal::Unreadable": "SelectRefusal.reason",
+    "SelectRefusal::LeanUnread": "SelectRefusal.reason",
     "SelectRefusal::NotAPlane": "SelectRefusal.reason",
     "SelectRefusal::FaceUnresolved": "SelectRefusal.reason",
     "SelectRefusal::NotALength": "SelectRefusal.reason",
@@ -4143,6 +4166,7 @@ MEMBERS_BOUND_AS = {
     # failure_count`, one `variant` each (`crates/pncad-py/src/
     # validation.rs`).
     "ValidationError::OutsideSessionBox": "ValidationFinding.variant",
+    "ValidationError::PastRoundingReach": "ValidationFinding.variant",
     "ValidationError::SessionBoxUnshown": "ValidationFinding.variant",
     "ValidationError::SessionBoxUncovered": "ValidationFinding.variant",
     "ValidationError::Band": "ValidationFinding.variant",
@@ -4173,6 +4197,9 @@ MEMBERS_BOUND_AS = {
     "ValidationError::TangentNotIntrinsic": "ValidationFinding.variant",
     "ValidationError::LaminaWedge": "ValidationFinding.variant",
     "ValidationError::LoopRoleInverted": "ValidationFinding.variant",
+    "ValidationError::LoopTurnUndecided": "ValidationFinding.variant",
+    "ValidationError::LoopTurnUncertified": "ValidationFinding.variant",
+    "ValidationError::LoopEnclosesNothing": "ValidationFinding.variant",
     "ValidationError::CurvedSenseInverted": "ValidationFinding.variant",
     "ValidationError::SeamRegionOvercovered": "ValidationFinding.variant",
     "ValidationError::SeamRegionCoverUnresolved": "ValidationFinding.variant",
@@ -4196,6 +4223,9 @@ MEMBERS_BOUND_AS = {
     "ValidationError::RingNestingUndecided": "ValidationFinding.variant",
     "ValidationError::CycleOffFaceSide": "ValidationFinding.variant",
     "ValidationError::CycleSideUndecided": "ValidationFinding.variant",
+    "ValidationError::RingWoundWithFace": "ValidationFinding.variant",
+    "ValidationError::LoopsNotShownApart": "ValidationFinding.variant",
+    "ValidationError::LoopPlaceUnread": "ValidationFinding.variant",
     "ValidationError::EssentialCyclesUnpaired": "ValidationFinding.variant",
     "ValidationError::RingMeetsRing": "ValidationFinding.variant",
     "ValidationError::RingPairContactEscalated": "ValidationFinding.variant",
@@ -4295,7 +4325,6 @@ MEMBERS_BOUND_AS = {
     "Evaluation::prior_refused": "Evaluation.reused",
     # The run's variable bindings are what `reading` evaluates over.
     "Evaluation::env": "Evaluation.reading",
-    "Evaluation::outcome": "Evaluation.canceled",
     # The maintenance travels with the document handed back, so it is
     # read off that `Doc` rather than off the outcome
     # (`crates/pncad-py/src/py/refactor.rs`).
@@ -4417,6 +4446,7 @@ MEMBERS_NOT_BOUND = {
     "Center::c": SHAPE,
     "Center::winding": SHAPE,
     "Center::p": SHAPE,
+    "End::p": SHAPE,
     "Radius::r": SHAPE,
     "Radius::side": SHAPE,
     "Sweep::r": SHAPE,

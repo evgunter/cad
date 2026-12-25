@@ -521,6 +521,7 @@ fn piece_nets<T: SpanLocate>(
 /// for a window over the whole domain) can stand off it by the net's
 /// size: four pieces read a quadratic arc within a sixteenth of its
 /// window's net's standoff.
+// work-bound: unspendable — every piece is read, and how close the cover fits turns on how many
 pub const SPLINE_PIECES: u32 = 4;
 
 /// A control net's hull, where it bounds a region: every coordinate is
@@ -564,7 +565,7 @@ enum Level<'a, T: Real> {
 
 impl Curve3<geom_core::Interval> {
     /// **How near the curve over `window` comes to `q`, from below**: the
-    /// near end of [`Self::cover_over`]'s [`Cover::distance_range`]. A
+    /// [`Cover::nearest_from`] of [`Self::cover_over`]. A
     /// spline that keeps what it reads ([`Self::with_span_memo`]) takes its
     /// cover once per window, in the form whose nearest reads the same
     /// value ([`Pieced::nearest_from`]); every other kind, a periodic
@@ -582,7 +583,7 @@ impl Curve3<geom_core::Interval> {
                 .into_iter()
                 .next()
                 .flatten(),
-            _ => Some(self.cover_over(window).ok()?.distance_range(&site).0),
+            _ => Some(self.cover_over(window).ok()?.nearest_from(&site)),
         }
     }
 }

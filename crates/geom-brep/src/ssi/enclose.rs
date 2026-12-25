@@ -88,6 +88,7 @@ use std::rc::Rc;
 
 use geom::{NurbsSurface, Surface, SurfaceWindow};
 use geom_core::Bounds;
+use geom_core::canonical_form::{Unweighted, cone, torus_by_centre};
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{
     certified_hi, certified_lo, cross, div_down, dot, max_bound, min_bound, norm_sq, norm_sup,
@@ -101,6 +102,7 @@ use geom_core::spline::{
 use geom_core::{CertifiedBounds, CertifiedEnclosure, Ends, Interval, Point3, SupSpeed, Vec3};
 
 use super::node::AboutMiddle;
+use super::residual::OverBox;
 use super::{ChartAxis, ChartSpeedRefusal, SsiError, TubeDegeneracy};
 
 /// An axis-aligned enclosure box in ℝ³.
@@ -121,18 +123,24 @@ impl Box3 {
     }
 
     /// **The box's centre, and how far every point of it may stand from
-    /// that centre**, in metres: its half-widths summed, each rounded up,
-    /// which bounds the half-diagonal. A spline witness's point and pad
-    /// (`pair_section`'s plane × spline bracket, the pair lane's branch
-    /// witness). `None` where a side is not certified (a refused
-    /// enclosure can carry point ends, which would read a near-zero
-    /// reach) or the reach is not finite.
-    pub(crate) fn centre_and_reach(self) -> Option<(Point3<f64>, f64)> {
+    /// that centre**, in metres: the centre put on the world's grid about
+    /// `grid` ([`super::pose::Anchor::snapped`], the write-back rule; the
+    /// world's own anchor moves nothing), and its distances to the box's
+    /// ends along each axis summed, each rounded up, which bounds the
+    /// half-diagonal. A spline witness's point and pad (`pair_section`'s
+    /// plane × spline bracket, the pair lane's branch witness). `None`
+    /// where a side is not certified (a refused enclosure can carry point
+    /// ends, which would read a near-zero reach), the centre lies outside
+    /// the anchor's reach, or the reach is not finite.
+    pub(crate) fn centre_and_reach_on(
+        self,
+        grid: super::pose::Anchor,
+    ) -> Option<(Point3<f64>, f64)> {
         let (x, y, z) = (self.x.ends()?, self.y.ends()?, self.z.ends()?);
         let centre = |x: Ends| geom::mid_param(x.lo(), x.hi());
-        let q = Point3::new(centre(x), centre(y), centre(z));
-        let half = |x: Ends| (x.hi() - centre(x)).max(centre(x) - x.lo()).next_up();
-        let reach = (half(x) + half(y) + half(z)).next_up();
+        let q = grid.snapped(Point3::new(centre(x), centre(y), centre(z)))?;
+        let half = |x: Ends, c: f64| (x.hi() - c).max(c - x.lo()).next_up();
+        let reach = (half(x, q.x) + half(y, q.y) + half(z, q.z)).next_up();
         reach.is_finite().then_some((q, reach))
     }
 
@@ -196,25 +204,8 @@ impl Box3 {
         }
     }
 
-    /// The componentwise intersection, or `self` where the two share no
-    /// point or either side refused: a reach for what lies in both, which
-    /// an empty meet has nothing of. Not a certified enclosure.
-    pub(crate) fn meet(self, o: Self) -> Self {
-        let side = |a: Interval, b: Interval| {
-            let (a, b) = (a.ends()?, b.ends()?);
-            let (lo, hi) = (a.lo().max(b.lo()), a.hi().min(b.hi()));
-            (lo <= hi).then(|| Interval::from_bounds(lo, hi))
-        };
-        match (side(self.x, o.x), side(self.y, o.y), side(self.z, o.z)) {
-            (Some(x), Some(y), Some(z)) => Self { x, y, z },
-            _ => self,
-        }
-    }
-
     /// The componentwise intersection where it has interior on every
-    /// axis, `None` where it has none or a side is refused: the strict
-    /// sibling of [`Box3::meet`], for a reader that needs a box rather
-    /// than a reach.
+    /// axis, `None` where it has none or a side is refused.
     pub(crate) fn intersection(self, o: Self) -> Option<Self> {
         let side = |a: Interval, b: Interval| {
             let (a, b) = (a.ends()?, b.ends()?);
@@ -672,7 +663,12 @@ impl ConeParts {
     /// certifies over every box of a cone whose data certify: it divides
     /// by nothing.
     fn quadric(&self) -> Interval {
-        self.cos.sqr() * norm_sq(&self.w) - self.sin.sqr() * self.h.sqr()
+        let OverBox(quadric) = cone(
+            (self.cos.sqr(), self.sin.sqr()),
+            &OverBox(norm_sq(&self.w)),
+            &OverBox(self.h.sqr()),
+        );
+        quadric
     }
 }
 
@@ -778,15 +774,9 @@ impl MeanValue for Elevation {
 /// `F = A² − 4R²|w|²`.
 ///
 /// `ρ² = |q − âh|²` reads the stored `f64` axis as unit, as limb 1's
-/// `implicit_residual` does. Limb 2's composite
-/// (`geom_core::spline::compose`'s torus arm) spells it
-/// `|q|² − (q·a)²/|a|²`, the axis normalized exactly in the ring. The
-/// two must differ: over a box, `|q|² − h²` subtracts two enclosures of
-/// one `q` and adds twice the axial square to the width, while a
-/// composite's coefficients are thin, so there the identity costs only
-/// rounding. They agree
-/// up to `(1 − |â|²)·h²`, a few ulps of `h²` for an axis normalized in
-/// `f64`, as the cylinder's two spellings do.
+/// `implicit_residual` does, and is formed from the radial vector. It is
+/// not `|q|² − h²`: over a box that subtracts two enclosures of one `q`
+/// and adds twice the axial square to the width.
 struct Quartic {
     h: Interval,
     w: [Interval; 3],
@@ -810,8 +800,14 @@ impl Quartic {
         let (h, w) = axial_split(&q, &axis);
         let big_sq = Interval::from_certified(major).sqr();
         let small = Interval::from_certified(minor);
-        let a = norm_sq(&q) + (big_sq - small.sqr());
-        let f = a.sqr() - Interval::point(4.0) * big_sq * norm_sq(&w);
+        let (apart, norm2) = (big_sq - small.sqr(), norm_sq(&q));
+        let a = norm2 + apart;
+        let OverBox(f) = torus_by_centre(
+            (apart, Interval::point(4.0) * big_sq),
+            &OverBox(norm2),
+            &OverBox(norm_sq(&w)),
+            &Unweighted,
+        );
         Self {
             h,
             w,
@@ -1132,7 +1128,26 @@ impl ChartPhi<'_> {
         let b = w.map_or_else(refused_box, |w| {
             boxes.rect_box_unless(w, |b| decides(value(b)))
         });
-        value(b)
+        let read = value(b);
+        if super::exhaust::excludes_zero(read) {
+            return read;
+        }
+        w.and_then(|w| ChartPhi::from(form).at_point(boxes, w))
+            .map_or(read, |fine| read.meet(fine))
+    }
+
+    /// `φ` where `w` is a single chart point and the wall's numbers there
+    /// are points, read past an `f64`'s resolution
+    /// ([`ImplicitForm::value_at`](super::residual::ImplicitForm::value_at));
+    /// `None` elsewhere. It costs as much as the box again, so
+    /// [`ChartPhi::over_unless`] asks it where the box's reading holds
+    /// zero.
+    pub(crate) fn at_point<T: CertifiedBounds>(
+        self,
+        boxes: &NurbsBoxes<'_, T>,
+        w: UvWindow,
+    ) -> Option<Interval> {
+        self.0.value_at(&boxes.bounded_point(w)?)
     }
 
     /// Whether `φ` is certified clear of zero over the window `w`:
@@ -1767,6 +1782,9 @@ pub(crate) struct NurbsBoxes<'a, T: CertifiedBounds> {
     held: Rc<Held>,
     /// The frames asked, and what is held of the cells in each.
     seated: Rc<InFrames>,
+    /// The control points the readings so far have read
+    /// ([`Self::read_so_far`]), one count for the wall in every frame.
+    read: Rc<std::cell::Cell<usize>>,
 }
 
 /// The frames [`NurbsBoxes::seated_at`] has found, by what the partner
@@ -2030,6 +2048,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
             seat: None,
             held: Rc::new(Held::over(knots)),
             seated: Rc::default(),
+            read: Rc::default(),
         }
     }
 
@@ -2064,6 +2083,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
             seat: Some(*seat),
             held: Rc::clone(held),
             seated: Rc::clone(&self.seated),
+            read: Rc::clone(&self.read),
         };
         (*seat, seated)
     }
@@ -2145,6 +2165,21 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
             ),
             None => Block::of_cell(self.surface.window(su, sv)?, self.seat.as_ref()),
         }
+    }
+
+    /// **The work the readings so far have done**, in control points: each
+    /// reading of a span cell counts that cell's net, whatever it reads of
+    /// it and in whichever frame ([`Self::seated_at`]), so a count bounds
+    /// the arithmetic where a count of cells swept does not.
+    pub(crate) fn read_so_far(&self) -> usize {
+        self.read.get()
+    }
+
+    /// Counts one reading of a span cell ([`Self::read_so_far`]).
+    fn count_read(&self) {
+        let (ku, kv) = self.cell_knots();
+        self.read
+            .set(self.read.get() + (ku.degree() + 1) * (kv.degree() + 1));
     }
 
     /// The surface boxed.
@@ -2464,6 +2499,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
                 let (Some(cu), Some(cv)) = (cut(ku, su, w.u)?, cut(kv, sv, w.v)?) else {
                     continue;
                 };
+                self.count_read();
                 // A cell read past its span is its polynomials' own net
                 // there, read whole.
                 let past = [cu, cv]
@@ -2638,6 +2674,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
                 if !keep(spans) {
                     continue;
                 }
+                self.count_read();
                 let r = read(whole);
                 let r = match cut.and_then(|axes| whole.cut(spans, range.clamped, axes)) {
                     Some(net) => meet(r, read(&net)),
@@ -2797,12 +2834,28 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
         // few ulps of the point (or `u²` of its terms where they
         // cancel), where the interval sums are as wide as their terms'
         // rounding.
-        let at = match self.point_reading(win, (u, v)) {
-            Some([dx, dy, dz]) => [x.meet(dx), y.meet(dy), z.meet(dz)],
-            None => [x, y, z],
+        let fine = self
+            .point_reading(win, (u, v))
+            .map(|p| p.map(super::compensated::ErrorBounded::enclosure));
+        let at = match fine {
+            Some([Some(dx), Some(dy), Some(dz)]) => [x.meet(dx), y.meet(dy), z.meet(dz)],
+            _ => [x, y, z],
         };
         let [x, y, z] = self.seat.map_or(at, |s| s.point(at));
         Point3::new(x, y, z)
+    }
+
+    /// The wall's world point where `w` is a single chart point of its
+    /// domain, by [`Self::point_reading`]; `None` for a wider window, one
+    /// off the domain, or a wall boxed in a frame of its own ([`Seat`]).
+    fn bounded_point(&self, w: UvWindow) -> Option<[super::compensated::ErrorBounded; 3]> {
+        let (u, v) = (w.u.start(), w.v.start());
+        let c = self.clamped(w);
+        let point = (w.u.end(), w.v.end()) == (u, v) && (c.u.start(), c.v.start()) == (u, v);
+        if self.seat.is_some() || !point {
+            return None;
+        }
+        self.point_reading(self.surface.window_at(u, v)?, (u, v))
     }
 
     /// [`super::compensated::nurbs_point`] on `win` at `(u, v)`, where
@@ -2812,7 +2865,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
         &self,
         win: SurfaceWindow<'_, T>,
         (u, v): (f64, f64),
-    ) -> Option<[Interval; 3]> {
+    ) -> Option<[super::compensated::ErrorBounded; 3]> {
         let point = |x: T| x.ends()?.point();
         let (ku, kv) = self
             .held
@@ -3003,11 +3056,10 @@ impl CellNet {
     }
 
     /// This cell's quotients cut to `wu × wv`: along each axis whose
-    /// window falls strictly inside the cell's span with positive width,
-    /// the whole cell's quotients restricted to the window's part of the
+    /// window is a proper part of the cell's span ([`inside`]), the whole
+    /// cell's quotients restricted to the window's part of the
     /// span ([`CellFirstQuotients::restrict`]), so its readings enclose
-    /// that part alone. `None` when no axis is cut (the window covers
-    /// the span whole, or meets it in at most a point), or on a net with
+    /// that part alone. `None` when no axis is cut, or on a net with
     /// no whole-cell quotients: the whole cell is the caller's answer
     /// either way, and a sound one.
     ///
@@ -3308,14 +3360,18 @@ fn held(span: Span<'_>) -> Vec<Interval> {
 }
 
 /// The part of `span`'s knot interval inside `w`, with the span's own
-/// interval, when it is a proper part of positive width; `None` when the
-/// window covers the span whole or meets it in at most a point.
+/// interval, when it is a proper part; `None` when the window covers the
+/// span whole or does not reach it. A window of no width, a coordinate
+/// held at one value, is a part like any other: its readings are those of
+/// that line. A window of positive width that meets the span in one point
+/// is no part of it, since the span beside it holds the rest.
 fn inside(span: Span<'_>, w: ParamRange) -> Option<AxisCut> {
     let (lo, hi) = (w.start(), w.end());
     let t = span.knots_f64_interim().knots();
     let (&ta, &tb) = t.get(span.index()).zip(t.get(span.index() + 1))?;
     let (a, b) = (lo.max(ta), hi.min(tb));
-    (a < b && (a > ta || b < tb)).then_some(((ta, tb), (a, b)))
+    let part = a < b || (lo == hi && a == b);
+    (part && (a > ta || b < tb)).then_some(((ta, tb), (a, b)))
 }
 
 /// A block's frame `c`, its first point's lower bracket end, an exact
@@ -4129,6 +4185,63 @@ pub(super) mod tests {
         );
     }
 
+    /// **A coordinate held at one value is read at that value.** Over a
+    /// line `u = c` or `v = c` of a wall, at a side and inside a span, a
+    /// partial's box holds the partial sampled along the line, and is no
+    /// wider than the box over a thin strip that holds the line.
+    ///
+    /// Red where a window of no width reads its whole span: the box is
+    /// then as wide as the wall.
+    #[test]
+    fn a_held_coordinate_is_read_at_its_value() {
+        let ends = |t: &[f64]| (t[0], t[t.len() - 1]);
+        for (name, s) in &varied_nets() {
+            let boxes = NurbsBoxes::new(s);
+            let (du, dv) = (
+                ends(s.knot_values_u().values()),
+                ends(s.knot_values_v().values()),
+            );
+            for held_u in [true, false] {
+                let ((lo, hi), (a, b)) = if held_u { (du, dv) } else { (dv, du) };
+                let within = |t: f64| lo + t * (hi - lo);
+                let run = (a + 0.31 * (b - a), a + 0.34 * (b - a));
+                let rect = |c: (f64, f64)| {
+                    win(if held_u {
+                        (c.0, c.1, run.0, run.1)
+                    } else {
+                        (run.0, run.1, c.0, c.1)
+                    })
+                };
+                for c in [lo, within(0.37), hi] {
+                    let w = 1e-6 * (hi - lo);
+                    let strip = ((c - w).max(lo), (c + w).min(hi));
+                    for along_u in [true, false] {
+                        let line = boxes.deriv_box(rect((c, c)), along_u);
+                        let thin = boxes.deriv_box(rect(strip), along_u);
+                        let what = format!("{name}, u held {held_u}, at {c}, S_u {along_u}");
+                        for k in 0..=8 {
+                            let t = run.0 + (run.1 - run.0) * f64::from(k) / 8.0;
+                            let (u, v) = if held_u { (c, t) } else { (t, c) };
+                            let j = s.ders(u, v);
+                            let d = if along_u { j.du } else { j.dv };
+                            for (d, x) in [(d.x, line.x), (d.y, line.y), (d.z, line.z)] {
+                                let e = 1e-12 * (1.0 + d.abs());
+                                assert!(x.lo() - e <= d && d <= x.hi() + e, "{what}: {d} {x:?}");
+                            }
+                        }
+                        for (l, t) in [(line.x, thin.x), (line.y, thin.y), (line.z, thin.z)] {
+                            let e = 1e-12 * (1.0 + t.hi().abs().max(t.lo().abs()));
+                            assert!(
+                                t.lo() - e <= l.lo() && l.hi() <= t.hi() + e,
+                                "{what}: the line's {l:?} against the strip's {t:?}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /// **Each cell's derivative box holds the true derivative.** The box
     /// is the hull of the cell's coefficient ratios `a_k/b_k`, of which
     /// `S_d` is a convex combination; it must contain `S_d` read from
@@ -4495,7 +4608,7 @@ pub(super) mod tests {
     /// middle and stand `0.005(x² − y²)` apart to second order, so the
     /// section runs along the chart's diagonals and crosses at a sine of
     /// about a hundredth of its distance from the middle in metres.
-    fn nearly_osculating() -> (NurbsSurface<f64>, Surface<f64>) {
+    pub(in crate::ssi) fn nearly_osculating() -> (NurbsSurface<f64>, Surface<f64>) {
         let k = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2)
             .expect("clamped quadratic");
         let bern = |a: f64| [a * 0.01, -a * 0.01, a * 0.01];
@@ -4514,6 +4627,34 @@ pub(super) mod tests {
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         (wall, ball)
+    }
+
+    /// **A wall boxed in a frame of its own is read at no point as the
+    /// world's**: [`nearly_osculating`], seated about a window at a point of
+    /// the section, where the box's reading holds zero. The seated wall has
+    /// no point reading, and `φ` read on it holds the world's fine value.
+    /// Red against the seat not asked: the world's point is then put
+    /// through the partner written in the seat, which stands about another
+    /// origin.
+    #[test]
+    fn a_seated_wall_has_no_point_reading_of_the_world() {
+        let (wall, ball) = nearly_osculating();
+        let form = super::super::residual::ImplicitForm::of(&ball).expect("a sphere");
+        let boxes = NurbsBoxes::new(&wall);
+        let w = UvWindow::new(0.5, 0.5, 0.5, 0.5).expect("a point");
+        let partner = ChartPhi(&form);
+        let world = partner.at_point(&boxes, w).expect("a value");
+        let seated = partner.seat_about(&boxes, Some(w));
+        assert!(seated.boxes.bounded_point(w).is_none());
+        let phi = ChartPhi(&seated.form);
+        let b = seated.boxes.rect_box(w);
+        let box_reading = seated.form.value(seated.form.framed(b));
+        assert!(
+            box_reading.lo() <= 0.0 && 0.0 <= box_reading.hi(),
+            "FIXTURE: the box's reading holds zero: {box_reading:?}"
+        );
+        assert!(phi.at_point(&seated.boxes, w).is_none());
+        assert!(box_reading.lo() <= world.lo() && world.hi() <= box_reading.hi());
     }
 
     /// **A window's transverse margin follows the surfaces' relative

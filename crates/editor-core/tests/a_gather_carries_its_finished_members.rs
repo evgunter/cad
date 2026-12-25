@@ -17,10 +17,10 @@
 
 use crate::fixture::{self, Recorder, len, square};
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
+use editor_core::test_support::evaluate;
 use editor_core::{
     Bodies, CancelToken, Dimension, DocEdit, EvalOptions, Evaluation, Formula, FreeVar, Held,
     LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, TargetAxis, UnitSym, VarName,
-    evaluate,
 };
 use geom_core::{Interval, Sym, Tol};
 
@@ -34,6 +34,7 @@ fn block(r: &mut Recorder, cx: f64) -> RecipeNodeId {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(0.01),
+        slide: editor_core::straight(),
     })
 }
 
@@ -251,8 +252,10 @@ fn a_gather_of_finished_members_logs_one_vector_at_every_lane() {
             log
         }};
     }
+    let witness = logged!(f64);
+    assert!(!witness.is_empty(), "the gather and its taker log nothing");
     assert_eq!(
-        logged!(f64),
+        witness,
         logged!(Interval),
         "the gather's and its taker's verdict log at f64 and at Interval"
     );

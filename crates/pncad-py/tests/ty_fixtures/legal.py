@@ -44,8 +44,10 @@ from pncad import (
     ChecksConfig,
     ChecksReport,
     Cmp,
+    Lean,
     ContentPin,
     CurveKind,
+    End,
     CheckFinding,
     Maintenance,
     FreeVar,
@@ -57,6 +59,7 @@ from pncad import (
     Doc,
     DocEdit,
     EditError,
+    PathDirectedPoint,
     PersistError,
     StlError,
     DocRef,
@@ -87,6 +90,7 @@ from pncad import (
     ConstraintId,
     NamePat,
     MeridianEnd,
+    LoftMatch,
     Node,
     Pose2Def,
     PoseDef,
@@ -113,7 +117,11 @@ from pncad import (
     Severity,
     Chain,
     Orientation,
+    ArcSide,
+    PathOpen,
+    Radius,
     Start,
+    Stretched,
     AuthoredStep,
     Piece,
     Role,
@@ -137,6 +145,7 @@ from pncad import (
     circle,
     content_pin,
     deg,
+    ellipse,
     rad,
     enforce_checks,
     band,
@@ -199,10 +208,14 @@ walked = (
     .arc_to(Via((-5 * mm, 10 * mm), (0 * mm, 5 * mm)))
     .arc_to(Center((0 * mm, 0 * mm), ArcSweep.Ccw, (5 * mm, 0 * mm)))
     .arc_to(Bulge((-5 * mm, 0 * mm), 0.5))
+    .ellipse_to(Stretched((0 * mm, 0 * mm), (1.0, 0.0), 2.0, ArcSweep.Cw, (0 * mm, 2.5 * mm)))
+    .tangent()
+    .ellipse_to(Stretched((0 * mm, 0 * mm), (1.0, 0.0), 2.0, ArcSweep.Cw, (5 * mm, 0 * mm)))
     .line_to(Start)
 )
 
 disc = circle((0 * mm, 0 * mm), 10 * mm)
+oval = ellipse((0 * mm, 0 * mm), (3, 4), 10 * mm, 5 * mm)
 
 doc = Doc()
 plate = doc.insert(Node.extrude(doc.insert(Node.profile(rounded)), Formula.length_in(8, mm)))
@@ -234,6 +247,14 @@ upright: NodeId = doc.insert(
         Formula.length_in(2, m),
     )
 )
+# An extrude leans by its far end's two slides, each a length or a formula.
+leaning: NodeId = doc.insert(
+    Node.extrude(
+        doc.insert(Node.polygon([(0 * m, 0 * m), (1 * m, 0 * m), (1 * m, 1 * m)])),
+        2 * m,
+        slide=(0.5 * m, Formula.length_in(1, m)),
+    )
+)
 stood: NodeId = doc.place(
     upright, doc.world, Placed.unmated([MateValue(Coord.spin("y"), Formula.turn_over(4))])
 )
@@ -252,6 +273,13 @@ turned: NodeId = doc.insert(
 # A plane-distance rule: a face of the selected body, named by its
 # text, and a stated length off it.
 near_here: GeomPred = GeomPred.plane_distance(evaluate(doc).all_faces(upright)[0], Cmp.Less, Formula.length_in(1, m))
+
+# A lean rule: a planar face of the selected body for the pull, and which
+# way to lean.
+undrafted: GeomPred = GeomPred.face_lean(evaluate(doc).all_faces(upright)[0], Lean.Parallel)
+undercut: GeomPred = GeomPred.face_lean(
+    evaluate(doc).all_faces(upright)[0], [Lean.Against, Lean.Both]
+)
 
 # A three-section loft: the first section and each later one with its
 # station, a chain of moves in the first section's own axes; the
@@ -273,7 +301,7 @@ stations: list[tuple[NodeId, list[StationMove]]] = [
 stations.append(
     (square(), [StationMove.slide("z", 3 * m), StationMove.spin("z", 15 * deg)])
 )
-skinned = doc.insert(Node.loft(first_section, stations, Formula.count(2)))
+skinned = doc.insert(Node.loft(first_section, stations, LoftMatch.in_order(), Formula.count(2)))
 station: StationMove = stations[0][1][0]
 station_kind: str = station.kind
 station_axis: str = station.axis
@@ -315,6 +343,13 @@ chamfered: NodeId = doc.insert(Node.chamfer(upright, Formula.length_in(0.05, m),
 open_faces: list[str] = evaluate(doc).all_faces(upright)[:1]
 hollowed: NodeId = doc.insert(Node.shell(upright, Formula.length_in(0.01, m), open_faces))
 sealed: NodeId = doc.insert(Node.shell(upright, Formula.length_in(0.01, m), []))
+
+# A draft's walls are names, its plane and its pull are poses (read whole
+# or through a role), and its angle is an Angle or a formula.
+parting = PoseDef.plane(upright, open_faces[0])
+drafted: NodeId = doc.insert(
+    Node.draft(upright, open_faces, parting, RoleRead(parting, "normal"), 2 * deg)
+)
 
 # The tube pair. The window is a VALUE with two spellings, and the
 # hollow kind's wall is a required Length — there is no `wall=None`
@@ -484,6 +519,19 @@ declared_stadium: ClosedLoop = (
     .tangent()
     .tangent_arc_to(Start.arrives_tangent())
 )
+ended: PathDirectedPoint = (
+    Open.at((0 * m, 0 * m)).angle(0 * deg).arc_to(End((1 * m, 1 * m)))
+)
+ended_shut: ClosedLoop = ended.tangent().arc_to(End(Start))
+ended_declared: ClosedLoop = ended.tangent().arc_to(End(Start.arrives_tangent()))
+_directed = Open.at((0 * m, 0 * m)).angle(0 * deg)
+rounded_end: PathOpen = _directed.arc_fillet(End((1 * m, 1 * m)), 0.1 * m)
+rounded_radius: PathOpen = _directed.arc_fillet(Radius(1 * m, ArcSide.Left), 0.1 * m)
+rounded_arrival: PathDirectedPoint = _directed.arc_fillet_arc(
+    End((1 * m, 1 * m)),
+    0.1 * m,
+    Center((-1 * m, 0.5 * m), ArcSweep.Ccw, (-1 * m, 2.5 * m)),
+)
 
 # LIB-PYPU: the group boolean and its placement vocabulary. Lengths
 # and angles are typed; the count is a plain int (the structural-slot
@@ -580,6 +628,7 @@ both: Evaluation = evaluate(doc, resolver=store, prior=memoized)
 reused_nodes: int = both.reused
 recomputed_nodes: int = both.recomputed
 crossings: int = both.part_evaluations
+needed_factor: int = both.needed_work_factor()
 
 # LIB-G18b: the assembly authoring vocabulary. A reference becomes an
 # instance, a bundle of constraints places each copy, a mate says how
@@ -1160,7 +1209,7 @@ q9_solid: NodeId = plate
 Node.extrude(q9_solid, 1 * m)
 Node.revolve(q9_solid, Pose2Def.moved("y"), 90 * deg)
 Node.fillet(q9_solid, 1 * mm, [])
-Node.loft(q9_solid, [(q9_solid, [StationMove.slide("z", 1 * m)])], 2)
+Node.loft(q9_solid, [(q9_solid, [StationMove.slide("z", 1 * m)])], LoftMatch.in_order(), 2)
 DocEdit.set_param(q9_solid, "distance", 1 * m)
 held: Var | None = doc.slot(q9_solid, "distance")
 if held is not None:

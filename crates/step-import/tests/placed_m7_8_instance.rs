@@ -146,7 +146,7 @@ fn offsets_beside_the_wall(body: &topo::Body<f64>, count: usize) {
     assert_eq!(caps.len(), count, "one cap beside each rim");
     for cap in caps {
         let mut inward = body.clone();
-        topo::replace_face_offset(&mut inward, cap, -0.25, tol)
+        topo::replace_face_offset(&mut inward, cap, -0.25, tol, geom_core::WorkAllowance::ONE)
             .unwrap_or_else(|e| panic!("cap {cap:?} offsets inward: {e:?}"));
         assert_eq!(
             rims(&inward),
@@ -157,7 +157,8 @@ fn offsets_beside_the_wall(body: &topo::Body<f64>, count: usize) {
             "the moved cap's rim is the wall's iso at the moved level, as the others are"
         );
         let mut outward = body.clone();
-        match topo::replace_face_offset(&mut outward, cap, 0.25, tol) {
+        match topo::replace_face_offset(&mut outward, cap, 0.25, tol, geom_core::WorkAllowance::ONE)
+        {
             Err(topo::ReplaceFaceError::EdgeSection {
                 kind: geom::SurfaceKind::Plane,
                 other_kind: geom::SurfaceKind::Nurbs,

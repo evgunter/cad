@@ -16,9 +16,10 @@ use crate::fixture;
 use std::collections::BTreeSet;
 
 use corpus::die_composed;
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, EntityKind, EvalOptions, Node, ProfileDoc, RecipeNodeId, RoleSeg,
-    StableName, evaluate,
+    StableName,
 };
 use fixture::{len, prism_edges};
 use geom_core::Tol;
@@ -57,6 +58,7 @@ fn p1_shrunk_supports_wrap_exactly_the_targets_face_names() {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let node = Node::fillet(cube, len(0.125), prism_edges(&doc, cube, 4));
@@ -171,6 +173,7 @@ fn p3_totality_holds_for_a_triangular_prism() {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let node1 = Node::fillet(prism, len(0.1), prism_edges(&doc, prism, 3));

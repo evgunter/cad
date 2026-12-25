@@ -12,10 +12,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture::{in_space, insert, len, slid, table};
+use editor_core::test_support::evaluate;
 use editor_core::{
     Bodies, BooleanValue, CancelToken, DocEdit, EntityKind, EvalOptions, Evaluation, LoopProgram,
     Node, Operand, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, SlotId, StableName,
-    ValuePayload, apply, evaluate, names::EntityKey, names::Entry,
+    ValuePayload, apply, names::EntityKey, names::Entry,
 };
 use geom_core::{Point3, Tol};
 
@@ -43,6 +44,7 @@ fn prism(doc: ProfileDoc, outline: [(f64, f64); 4], d: f64) -> (ProfileDoc, Reci
         Node::Extrude {
             profile: p.into(),
             distance: len(d),
+            slide: editor_core::straight(),
         },
     )
 }

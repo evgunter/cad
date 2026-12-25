@@ -331,10 +331,7 @@ fn bitdump_shell_open_box_corpus() {
         .unwrap();
     let body = sweep::extrude(
         &profile,
-        sweep::Extrusion::Distance {
-            depth: 4.0,
-            side: ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(4.0, ExtrudeSide::Along),
         tol,
     )
     .unwrap()
@@ -357,9 +354,15 @@ fn bitdump_shell_open_box_corpus() {
 
     let mut text = String::new();
     let _ = writeln!(text, "== box cup (top designated, t = 0.25) ==");
-    let cup = topo::shell_open(&finished("the operand", body.clone(), tol), 0.25, &top, tol)
-        .unwrap()
-        .body;
+    let cup = topo::shell_open(
+        &finished("the operand", body.clone(), tol),
+        0.25,
+        &top,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .unwrap()
+    .body;
     text.push_str(&dump(&cup));
     let _ = writeln!(text, "== box tube (both caps designated, t = 0.25) ==");
     let tubey = topo::shell_open(
@@ -367,14 +370,20 @@ fn bitdump_shell_open_box_corpus() {
         0.25,
         &both,
         tol,
+        geom_core::WorkAllowance::ONE,
     )
     .unwrap()
     .body;
     text.push_str(&dump(&tubey));
     let _ = writeln!(text, "== the SEALED box (t = 0.25) ==");
-    let sealed = topo::shell(&finished("the operand", body.clone(), tol), 0.25, tol)
-        .unwrap()
-        .body;
+    let sealed = topo::shell(
+        &finished("the operand", body.clone(), tol),
+        0.25,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .unwrap()
+    .body;
     text.push_str(&dump(&sealed));
     save(&dir, "shell_open_box_corpus", &text);
 }
@@ -456,10 +465,7 @@ fn bitdump_extrude_revolve_corpus() {
         extruded_by(
             name,
             loops,
-            sweep::Extrusion::Distance {
-                depth: h,
-                side: ExtrudeSide::Along,
-            },
+            sweep::Extrusion::straight(h, ExtrudeSide::Along),
         )
     };
     let circle = |cx: f64, cy: f64, r: f64| {
@@ -526,9 +532,9 @@ fn bitdump_extrude_revolve_corpus() {
         ),
     ];
     // `Extrusion::Vector` takes a different door into the same rim
-    // upgrade than `Distance` does (`sweep::ExtrusionRead::Obliquity` /
-    // `sweep::ExtrusionRead::NormalComponent` against `n · d`), and an extrusion
-    // AGAINST the normal flips which cap is which — both reach `upgrade_rim`
+    // upgrade than `Distance` does (`sweep::ExtrusionRead::NormalComponent`
+    // of a vector against `n · d`), and an extrusion AGAINST the normal
+    // flips which cap is which — both reach `upgrade_rim`
     // with the caps' orientations swapped, so both belong in a corpus
     // whose subject is what that pass stores.
     rows.push(extruded_by(
@@ -553,10 +559,7 @@ fn bitdump_extrude_revolve_corpus() {
             (Point2::new(0.0, 0.75), 0.0),
             (Point2::new(0.0, 0.25), b),
         ])],
-        sweep::Extrusion::Distance {
-            depth: 0.5,
-            side: ExtrudeSide::Against,
-        },
+        sweep::Extrusion::straight(0.5, ExtrudeSide::Against),
     ));
     rows.push(("dome (plane-sphere equator)".to_owned(), dome(1.0, tol)));
     rows.push(("waisted (cone-plane rims)".to_owned(), waisted(tol)));

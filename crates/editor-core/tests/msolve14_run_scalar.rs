@@ -102,6 +102,7 @@ fn block(label: &str, w: f64, h: f64) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(h),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -814,10 +815,10 @@ fn run_at<T: editor_core::test_support::AnyEvaluate>(
 /// `Instances` value fed `instances`; fed `instances` instead, the 1e-9
 /// row's old pin holds, and every solved pose, placement and fault is
 /// unchanged.
-const PINNED_CORPUS_DIGEST: [(f64, u64); 3] = [
-    (1e-9, 0x139d_8700_56e0_248d),
-    (1e-6, 0x65f1_c239_10ff_13be),
-    (1e-12, 0x01ee_d8c3_c852_535b),
+const PINNED_CORPUS_DIGEST: [(&str, u64); 3] = [
+    ("1e-9", 0x314d_94cb_7971_0518),
+    ("1e-6", 0x3564_247a_c5d0_7acc),
+    ("least", 0x506a_921e_17ae_7c11),
 ];
 
 /// **Each seat of the corpus stands on what it is seated on**: in the
@@ -921,17 +922,29 @@ fn each_seat_stands_on_what_it_is_seated_on() {
 /// every id the documents the digest feeds hold. The seats' positions
 /// are held by `each_seat_stands_on_what_it_is_seated_on`'s rows, green
 /// on the change; the solved maps were not dumped on both trees. The
-/// 1e-6 and 1e-12 rows were measured on `probe.yml`.
+/// 1e-6 row was measured on `probe.yml`; the least row locally.
+///
+/// RE-PINNED when a frame product came to take one polar step (PR 10790):
+/// three instances of `pinned-chain` moved, their axis entries by at most
+/// 1.1e-16 and their translations by at most 4.4e-16 m. All that
+/// `solve_digest` feeds was dumped on both sides of that merge at the
+/// three ε: every other pose, and every fault, space and refusal, is the
+/// same.
+///
+/// RE-PINNED when an extrude came to hold its far end's two slides: each
+/// extrude mints two more constants, so later ids move. All that the
+/// digest feeds was dumped on both sides, at the three ε, and the
+/// evaluations' own feed at 1e-9: with the ids stripped, every line is
+/// the same. An evaluation's digest moves too, since it ranks ids of one
+/// ordinal by their digests.
 ///
 /// In the slow set: the key-free evaluation digest reads every cell of
 /// every body the corpus builds (2.8 s on the hosted gate).
 #[test]
 fn a3_the_f64_solve_is_its_pinned_digest_on_the_mate_corpus() {
     let eps = Tol::witness().eps();
-    let Some(&(_, pinned)) = PINNED_CORPUS_DIGEST
-        .iter()
-        .find(|(e, _)| e.to_bits() == eps.to_bits())
-    else {
+    let row = test_utils::eps_row(eps);
+    let Some(&(_, pinned)) = PINNED_CORPUS_DIGEST.iter().find(|(r, _)| *r == row) else {
         panic!("no digest is pinned at ε = {eps:e}; measure one")
     };
     let mut h = Fnv::new();

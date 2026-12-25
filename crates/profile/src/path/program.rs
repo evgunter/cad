@@ -303,14 +303,15 @@ impl<T: Real> ArcData<T> {
     ///
     /// A read-back door rather than a convenience: a census over the
     /// mode x target matrix has to be able to ASK a spec what it
-    /// targets, and matching the three endpoint-full variants at every
+    /// targets, and matching the variants that hold one at every
     /// such site is how a new mode goes missing from one of them.
     #[must_use]
     pub fn target(&self) -> Option<&Target<T>> {
         match self {
             ArcData::Bulge { target, .. }
             | ArcData::Via { target, .. }
-            | ArcData::Center { target, .. } => Some(target),
+            | ArcData::Center { target, .. }
+            | ArcData::End { target } => Some(target),
             ArcData::Radius { .. } | ArcData::Sweep { .. } | ArcData::ArcLen { .. } => None,
         }
     }
@@ -321,7 +322,8 @@ impl<T: Real> ArcData<T> {
         match self {
             ArcData::Bulge { target, .. }
             | ArcData::Via { target, .. }
-            | ArcData::Center { target, .. } => Some(target),
+            | ArcData::Center { target, .. }
+            | ArcData::End { target } => Some(target),
             ArcData::Radius { .. } | ArcData::Sweep { .. } | ArcData::ArcLen { .. } => None,
         }
     }
@@ -341,7 +343,7 @@ impl<T: Real> ArcData<T> {
 /// What it does NOT unify is the mode's field LAYOUT: the typed
 /// surface's standalone spec types ([`Radius`](super::Radius),
 /// [`Bulge`], [`Via`], [`Center`], [`Sweep`](super::Sweep),
-/// [`ArcLen`](super::ArcLen)) spell their fields under their own
+/// [`ArcLen`](super::ArcLen), [`End`](super::End)) spell their fields under their own
 /// generics, because the state-keyed trait matrix keys on them
 /// (`Center<T, Point2<T>>` and `Center<T, Start>` are different
 /// impls), and `editor-core` spells two more layouts for reasons G1
@@ -360,10 +362,11 @@ macro_rules! arc_modes {
         /// the VQ contracts rely on that distinctness). The typed
         /// surface consumes the standalone types
         /// ([`Radius`](super::Radius), [`Bulge`], [`Via`], [`Center`],
-        /// [`Sweep`](super::Sweep), [`ArcLen`](super::ArcLen)) through
-        /// the state-keyed trait matrix; the wire and the replay
-        /// driver match THIS enum exhaustively, which is the round-9
-        /// forcing argument for the whole family shipping at once.
+        /// [`Sweep`](super::Sweep), [`ArcLen`](super::ArcLen),
+        /// [`End`](super::End)) through the state-keyed trait matrix; the
+        /// wire and the replay driver match THIS enum exhaustively, which
+        /// is the round-9 forcing argument for the whole family shipping
+        /// at once.
         #[derive(Clone, Copy, Debug)]
         pub enum ArcData<T: Real> {
             $( $(#[doc = $doc])* $name { $($(#[doc = $fdoc])* $f : $ft),* } ),*
@@ -441,15 +444,21 @@ arc_modes! {
         /// The arc length, meters.
         len: T,
     }
+    /// `End { p }` — the one arc that leaves along the bound heading and
+    /// ends at `p`; its shape and end direction derived.
+    mode End {
+        /// The authored endpoint (`Start` closes).
+        target: Target<T>,
+    }
 }
 
 impl<T: Real> ArcData<T> {
     /// **Whether this spec's carrier was authored by a RADIUS
     /// argument.**
     ///
-    /// Three of the six modes carry one — `Radius`, `Sweep` and
-    /// `ArcLen` — and three author the same carrier from a bulge, a
-    /// through-point or a centre and carry none. That is what decides
+    /// `Radius`, `Sweep` and `ArcLen` carry one. The others author the
+    /// same carrier from a bulge, a through-point, a centre or the
+    /// bound heading, and carry none. That is what decides
     /// whether an arc emitted from this spec has an address for the
     /// replay's radius-emission record: an arc no radius drew has no
     /// radius to name.
@@ -460,7 +469,7 @@ impl<T: Real> ArcData<T> {
     /// its arcs out of the record silently.
     ///
     /// **Its mirror is a document-layer table.** `editor-core`'s
-    /// `spec_roles` decides, over the same six modes, whether the spec
+    /// `spec_roles` decides, over the same modes, whether the spec
     /// holds a `CarrierRadius`/`CarrierRadius2` ARGUMENT — the address
     /// the emission this predicate admits is read against. The two
     /// decide one fact in two crates, and
@@ -473,7 +482,7 @@ impl<T: Real> ArcData<T> {
     pub fn carries_radius(&self) -> bool {
         match self {
             Self::Radius { .. } | Self::Sweep { .. } | Self::ArcLen { .. } => true,
-            Self::Bulge { .. } | Self::Via { .. } | Self::Center { .. } => false,
+            Self::Bulge { .. } | Self::Via { .. } | Self::Center { .. } | Self::End { .. } => false,
         }
     }
 }
@@ -591,7 +600,7 @@ macro_rules! transition_table {
                 $({ $($(#[doc = $fdoc:literal])* $f:ident : $ft:ty),* $(,)? })?
                 $(( $($tt:ty),* ))?
                 = $said:literal
-            means $means:literal
+            means $means:literal $(closing $closes:literal)?
             bind $bind:tt
             rows {
                 $(
@@ -626,7 +635,7 @@ macro_rules! transition_table {
         /// binders the typed surface calls).
         #[derive(Clone, Copy, Debug)]
         pub enum Step<T: Real> {
-            $( #[doc = $means] #[doc = ""] $(#[doc = $doc])* $name $({ $($(#[doc = $fdoc])* $f : $ft),* })? $(( $($tt),* ))? ),*
+            $( #[doc = concat!($means $(, $closes)?)] #[doc = ""] $(#[doc = $doc])* $name $({ $($(#[doc = $fdoc])* $f : $ft),* })? $(( $($tt),* ))? ),*
         }
 
         tag_projections! {
@@ -725,8 +734,22 @@ macro_rules! transition_table {
             #[must_use]
             pub fn meaning(self) -> &'static str {
                 match self {
-                    $( Verb::$name => $means ),*
+                    $( Verb::$name => concat!($means $(, $closes)?) ),*
                 }
+            }
+
+            /// **[`Self::meaning`] to a person writing `read`'s steps**:
+            /// a path is told nothing of closing a loop, which its steps
+            /// do not do.
+            #[must_use]
+            pub fn meaning_as(self, read: super::words::ReadAs) -> String {
+                let open = match read {
+                    super::words::ReadAs::Loops => self.meaning(),
+                    super::words::ReadAs::Path => match self {
+                        $( Verb::$name => $means ),*
+                    },
+                };
+                format!("{}.", open.trim_end_matches('.'))
             }
 
             /// **The lattice states this verb has a row at**, in
@@ -858,7 +881,7 @@ transition_table! {
 
     #[doc = " Spelled `.angle(θ)`, in radians."]
     verb Angle(T) = "angle"
-        means "Binds the direction the path runs along at the tip, as an angle: the one the next leg departs along, or the one a fillet side or an arc arrives along, closing the loop where that arrival is at the start."
+        means "Binds the direction the path runs along at the tip, as an angle: the one the next leg departs along, or the one a fillet side or an arc arrives along" closing ", closing the loop where that arrival is at the start."
         bind (theta) rows {
         row {
             /// Binds the entry direction first: `Open → Angle` (radians, in
@@ -981,7 +1004,7 @@ transition_table! {
         #[doc = " y component."]
         dy: T,
     } = "toward"
-        means "Binds the direction the path runs along at the tip, as exact x and y components: the one the next leg departs along, or the one a fillet side or an arc arrives along, closing the loop where that arrival is at the start."
+        means "Binds the direction the path runs along at the tip, as exact x and y components: the one the next leg departs along, or the one a fillet side or an arc arrives along" closing ", closing the loop where that arrival is at the start."
         bind { dx, dy } rows {
         row {
             /// Binds the entry direction first as exact COMPONENTS
@@ -1267,7 +1290,7 @@ transition_table! {
 
     #[doc = " Spelled `line_to(target)`."]
     verb LineTo(Target<T>) = "line_to"
-        means "Draws a straight leg to a point, or to the start to close the loop."
+        means "Draws a straight leg to a point" closing ", or to the start to close the loop."
         bind (target) rows {
         row {
             /// `.angle(toward target).line(distance)` in one call
@@ -1291,7 +1314,7 @@ transition_table! {
     #[doc = " Spelled `continue_to(target)`: the continuation is DECLARED,"]
     #[doc = " not read off where the target lies; `Start` is the structural closer."]
     verb ContinueTo(Target<T>) = "continue_to"
-        means "Carries the arriving leg straight on to a point on its line, or to the start to close the loop."
+        means "Carries the arriving leg straight on to a point on its line" closing ", or to the start to close the loop."
         bind (target) rows {
         row {
             /// **The declared point-target continuation** (`directed point →
@@ -1362,7 +1385,7 @@ transition_table! {
         bind (spec) rows {
         row {
             /// **§2c**: the SHARP arc leg from a point tip — one verb over the
-            /// endpoint-full `ArcData` modes (`Bulge{p, b}` chord-relative,
+            /// self-aiming `ArcData` modes (`Bulge{p, b}` chord-relative,
             /// `Via{q, p}` through a point, `Center{c, winding, p}` about a
             /// centre). `p: Start` is the sharp arc seam.
             ///
@@ -1390,24 +1413,102 @@ transition_table! {
             }
         }
         row {
-            /// **§2c**: the endpoint-free SHARP arc legs — `arc_to(spec)` with
-            /// `Sweep`/`ArcLen`, the arc analogs of `line(len)`: tangent
-            /// departure (already junction-checked when the director bound),
-            /// endpoint derived, terminating at a directed point.
+            /// **The arc leg along the bound heading** (PATHS-DESIGN §2
+            /// "Legs"), whose joint the director already read. `Sweep` and
+            /// `ArcLen`, the arc analogs of `line(len)`, author the shape
+            /// and derive the endpoint. `End { p }` authors the endpoint
+            /// and derives the shape: `p` is a point, [`Start`] to close,
+            /// or `Start.arrives_tangent()` to close with the seam's
+            /// tangency declared and checked.
+            ///
+            /// `End`'s target on the heading's line is no arc: ahead of
+            /// the tip the leg is the straight segment, and behind it or
+            /// at the tip it refuses [`PathError::DegenerateArcChord`].
             on [T: ArcCarrierScalar, F: Flavor] PartialPath<T, HasPos<F>, HasAng>;
-            fn arc_to [<S: super::family::TangentIncoming<T>>(
-                mut self,
-                spec: S,
-                tol: Tol,
-            ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>>] {
-                self.core
-                    .record(Step::ArcTo(super::family::TangentIncoming::to_wire(&spec)));
-                self.arc_to_kernel(spec, tol)
+            fn arc_to [<S: super::family::DirectedLeg<T, F>>(mut self, spec: S, tol: Tol) -> S::Out] {
+                self.core.record(Step::ArcTo(super::family::DirectedLeg::to_wire(&spec)));
+                <S as super::family::DirectedLeg<T, F>>::leg_from(self, spec, tol)
             }
             arms {
                 DirectedPlain(p0) specs [ARC_TO_DIRECTED] => do_arc_to_directed(p0, spec, TipState::DirectedPlain, tol),
                 DirectedIncoming(p0) specs [ARC_TO_DIRECTED] =>
                     do_arc_to_directed(p0, spec, TipState::DirectedIncoming, tol),
+            }
+        }
+    }
+
+    #[doc = " Spelled `ellipse_to(Stretched { c, along, factor, winding, p })`: the"]
+    #[doc = " arc of an ellipse, a circle stretched along one direction."]
+    verb EllipseTo {
+        #[doc = " The ellipse's centre."]
+        c: Point2<T>,
+        #[doc = " The direction the circle is stretched along. Only its ratio is read."]
+        along: geom_core::Vec2<T>,
+        #[doc = " The ellipse's size along `along` over its size across it."]
+        factor: T,
+        #[doc = " Travel sense about the centre (structural)."]
+        winding: ArcSweep,
+        #[doc = " The authored endpoint (`Start` closes)."]
+        target: Target<T>,
+    } = "ellipse_to"
+        means "Draws an arc of the ellipse that a circle about a centre, through the tip, becomes when it is stretched along a direction, ending at a point."
+        bind { c, along, factor, winding, target } rows {
+        row {
+            /// **The stretched circle's arc from a point tip**: the circle
+            /// about `c` through the tip, stretched by `factor` along
+            /// `along`, ending at `p` ([`Stretched`](super::Stretched)).
+            /// `p: Start` closes, sharp, and `Start.arrives_tangent()`
+            /// closes with the seam's tangency declared and checked.
+            ///
+            /// Its data fix its own departure, so on a directed point the
+            /// §4 item 1 junction check runs on its start tangent, and a
+            /// tangent departure refuses
+            /// [`PathError::JunctionTurnWithinTolerance`] until `.tangent()`
+            /// declares it (the next row).
+            ///
+            /// Refusals: a centre within ε_input of either end
+            /// ([`PathError::DegenerateArcCenter`]); an `along` that names
+            /// no direction ([`PathError::ZeroDirection`]); a `factor`
+            /// that is not positive
+            /// ([`PathError::NonpositiveStretchFactor`]), or that leaves
+            /// the ellipse no size along one of its axes
+            /// ([`PathError::DegenerateStretch`]); an end off the ellipse
+            /// through the tip ([`PathError::StretchEndOffEllipse`], checked
+            /// and never repaired); coincident ends
+            /// ([`PathError::DegenerateEllipseChord`]); and a `factor` whose
+            /// ellipse the tolerance reads as a circle, which `arc_to` writes
+            /// ([`PathError::StretchNearCircle`]).
+            on [T: Decide, F: Flavor] PartialPath<T, HasPos<F>, NoAng>;
+            fn ellipse_to [<S: super::EllipseLeg<T, F, NoAng>>(self, spec: S, tol: Tol) -> S::Out] {
+                <S as super::EllipseLeg<T, F, NoAng>>::ellipse_from(self, spec, tol)
+            }
+            arms {
+                PlainPoint(p0) => do_ellipse_to(p0, super::Stretched { c, along, factor, winding, p: target }, tol),
+                DirectedPoint(p0) => do_ellipse_to(p0, super::Stretched { c, along, factor, winding, p: target }, tol),
+            }
+        }
+        row {
+            /// **The same leg from a bound direction, checked**
+            /// (PATHS-DESIGN §2 "Legs"): the ellipse's own start tangent
+            /// must be the direction that `.tangent()`, `.cusp()`,
+            /// `.turn(δ)`, `.angle(θ)` or `.toward(dx, dy)` bound, as an
+            /// angle levered by the ellipse arc's arm at the tip, and after
+            /// `.tangent()` or `.cusp()` by no more than the arm of the leg
+            /// before, as every reading of that joint is. So
+            /// `.tangent().ellipse_to(…)` is the smooth joint into an
+            /// ellipse arc.
+            ///
+            /// Refusals, beside the point row's: a departure off the
+            /// direction ([`PathError::DepartureOffDirection`]), one in its
+            /// reverse ([`PathError::JunctionCusp`]), and a tip on a
+            /// fillet's bound arrival ([`PathError::ArcLegOnBoundArrival`]).
+            on [T: Decide, F: Flavor] PartialPath<T, HasPos<F>, HasAng>;
+            fn ellipse_to [<S: super::EllipseLeg<T, F, HasAng>>(self, spec: S, tol: Tol) -> S::Out] {
+                <S as super::EllipseLeg<T, F, HasAng>>::ellipse_from(self, spec, tol)
+            }
+            arms {
+                DirectedPlain(p0) => do_ellipse_to(p0, super::Stretched { c, along, factor, winding, p: target }, tol),
+                DirectedIncoming(p0) => do_ellipse_to(p0, super::Stretched { c, along, factor, winding, p: target }, tol),
             }
         }
     }
@@ -1423,8 +1524,9 @@ transition_table! {
             /// junction check runs at `Start` with both directions known).
             on [T: Decide, F: Flavor] PartialPath<T, HasPos<F>, HasAng>;
             fn tangent_arc_to [
-                <Tgt: super::TangentArcTarget<T, F>>(self, target: Tgt, tol: Tol) -> Tgt::Out
+                <Tgt: super::TangentArcTarget<T, F>>(mut self, target: Tgt, tol: Tol) -> Tgt::Out
             ] {
+                self.core.record(Step::TangentArcTo(super::TangentArcTarget::to_wire(&target)));
                 <Tgt as super::TangentArcTarget<T, F>>::tangent_arc_from(self, target, tol)
             }
             arms {
@@ -1634,7 +1736,7 @@ transition_table! {
         }
         row {
             /// **§2c**: fused arc incoming from a PLAIN point tip — the
-            /// endpoint-full modes author the incoming side's carrier and its
+            /// self-aiming modes author the incoming side's carrier and its
             /// anchor `p` in one act. Line arrival.
             on [T: ArcCarrierScalar] PartialPath<T, HasPos<Plain>, NoAng>;
             fn arc_fillet [<S: super::family::PointIncoming<T>>(
@@ -1662,7 +1764,7 @@ transition_table! {
         }
         row {
             /// **§2c**: fused arc incoming from a DIRECTED POINT — the
-            /// endpoint-full modes (junction-checked at the tip, as the sharp
+            /// self-aiming modes (junction-checked at the tip, as the sharp
             /// legs check theirs) plus `Radius`: ARC EXTENSION, the arc analog
             /// of ray extension (see [`LegEndIncoming`](super::LegEndIncoming)). Line arrival.
             on [T: ArcCarrierScalar] PartialPath<T, HasPos<WithIncoming>, NoAng>;
@@ -1690,19 +1792,29 @@ transition_table! {
             }
         }
         row {
-            /// **§2c**: fused ARC incoming from a directed tip — the
-            /// endpoint-free pair departs tangentially and derives its
-            /// endpoint, which becomes the incoming side's anchor; the fillet
-            /// of `radius` trims off its far end. Line arrival.
+            /// **§2c**: fused ARC incoming from a directed tip — the modes
+            /// that leave along the bound heading
+            /// ([`DirectedIncoming`](super::DirectedIncoming)). `Sweep` and
+            /// `ArcLen` derive the endpoint that anchors the side, `End`
+            /// authors it, and `Radius` anchors at the tip. The arc runs on
+            /// past its anchor to the fillet of `radius` that trims it. A
+            /// trim that would pass the anchor refuses: with
+            /// [`CornerReason::AnchorOutsideTrimmedExtent`](super::CornerReason::AnchorOutsideTrimmedExtent)
+            /// where the corner is past the anchor and the fillet is too
+            /// large, and where the corner itself is before it with
+            /// [`CornerReason::OutsideAnchors`](super::CornerReason::OutsideAnchors)
+            /// or, more than half a turn before it,
+            /// [`CornerReason::PointOffTrimmedRun`](super::CornerReason::PointOffTrimmedRun).
+            /// Line arrival.
             on [T: ArcCarrierScalar, F: Flavor] PartialPath<T, HasPos<F>, HasAng>;
-            fn arc_fillet [<S: super::family::TangentIncoming<T>>(
+            fn arc_fillet [<S: super::family::DirectedIncoming<T>>(
                 mut self,
                 spec: S,
                 radius: T,
                 tol: Tol,
             ) -> Result<PartialPath<T, NoPos, NoAng>, PathError<T>>] {
                 self.core.record(Step::ArcFillet {
-                    spec: super::family::TangentIncoming::to_wire(&spec),
+                    spec: super::family::DirectedIncoming::to_wire(&spec),
                     radius,
                 });
                 self.arc_fillet_kernel(spec, radius, tol)
@@ -1847,7 +1959,7 @@ transition_table! {
             /// **§2c**: fused arc incoming AND arc arrival.
             on [T: ArcCarrierScalar, F: Flavor] PartialPath<T, HasPos<F>, HasAng>;
             fn arc_fillet_arc [
-                <Si: super::family::TangentIncoming<T>, S2: super::family::ArrivalSpec<T>>(
+                <Si: super::family::DirectedIncoming<T>, S2: super::family::ArrivalSpec<T>>(
                     mut self,
                     spec: Si,
                     radius: T,
@@ -1856,7 +1968,7 @@ transition_table! {
                 ) -> S2::Out
             ] {
                 self.core.record(Step::ArcFilletArc {
-                    spec: super::family::TangentIncoming::to_wire(&spec),
+                    spec: super::family::DirectedIncoming::to_wire(&spec),
                     radius,
                     spec2: super::family::ArrivalSpec::to_wire(&spec2),
                 });
@@ -2105,6 +2217,66 @@ transition_table! {
         }
     }
 
+    #[doc = " Spelled `ellipse(centre, along, a, b)`: a whole ellipse as one loop."]
+    verb Ellipse {
+        #[doc = " The ellipse's centre."]
+        centre: Point2<T>,
+        #[doc = " The direction the semi-axis `a` lies along. Only its ratio is read,"]
+        #[doc = " but its length is checked as a length is: one within the tolerance"]
+        #[doc = " of zero refuses, so write it near 1."]
+        along: geom_core::Vec2<T>,
+        #[doc = " The semi-axis along `along` (definitely positive)."]
+        a: T,
+        #[doc = " The semi-axis across `along` (definitely positive)."]
+        b: T,
+    } = "ellipse"
+        means "Draws a whole loop: an ellipse about a centre, from its semi-axis along a direction and the one across it."
+        bind { centre, along, a, b } rows {
+        free {
+            /// The whole ellipse (PATHS-DESIGN §2a): a **one-step
+            /// complete-loop program form**, as [`circle`] is.
+            ///
+            /// It lowers to one full turn at one vertex,
+            /// `centre + a·along`, counterclockwise, which is the step's
+            /// [`PieceRole::Piece`](crate::PieceRole::Piece) `0`. Either
+            /// semi-axis may be the longer, and the piece keeps its count
+            /// and its name as one passes the other. A full turn has no
+            /// joint, so the form constructs none.
+            ///
+            /// `along` is read as [`.toward`](PartialPath::toward) reads a
+            /// ray: only the ratio of its components counts, and a zero one
+            /// names no direction ([`PathError::ZeroDirection`]). `a` and
+            /// `b` must each classify definitely positive
+            /// ([`PathError::NonpositiveEllipseSemiAxis`]), and two that the
+            /// tolerance does not tell apart are a circle's
+            /// ([`PathError::StretchNearCircle`]), as they are for
+            /// [`ellipse_to`](PartialPath::ellipse_to).
+            fn ellipse [<T: Decide>(
+                centre: Point2<T>,
+                along: geom_core::Vec2<T>,
+                a: T,
+                b: T,
+                tol: Tol,
+            ) -> Result<ClosedLoop<T>, PathError<T>>] {
+                let loop_ = super::ellipse::whole(centre, along, a, b, tol)?;
+                Ok(ClosedLoop {
+                    structure: ReplayStructure::carrier(super::StepForm::Ellipse, loop_.len())?,
+                    loop_: ConstructedLoop::from_chain(loop_, Vec::new()),
+                    program: vec![Step::Ellipse {
+                        centre,
+                        along,
+                        a,
+                        b,
+                    }],
+                })
+                .inspect(|closed| closed.structure.check_role_lists(&closed.program))
+            }
+            arms {
+                Entry => Ok(Applied::Closed(ellipse(centre, along, a, b, tol)?)),
+            }
+        }
+    }
+
     #[doc = " Spelled `rectangle(centre, width, height)`."]
     verb Rectangle {
         #[doc = " The rectangle's centre."]
@@ -2184,6 +2356,19 @@ impl<T: Real> Step<T> {
             Step::LineTo(t) => Step::LineTo(t.fixture_at(&f)),
             Step::ContinueTo(t) => Step::ContinueTo(t.fixture_at(&f)),
             Step::ArcTo(spec) => Step::ArcTo(spec.fixture_at(&f)),
+            Step::EllipseTo {
+                c,
+                along,
+                factor,
+                winding,
+                target,
+            } => Step::EllipseTo {
+                c: c.map(&f),
+                along: geom_core::Vec2::new(f(along.x), f(along.y)),
+                factor: f(factor),
+                winding,
+                target: target.fixture_at(&f),
+            },
             Step::TangentArcTo(t) => Step::TangentArcTo(t.fixture_at(&f)),
             Step::ArcOnto(t) => Step::ArcOnto(t.fixture_at(&f)),
             Step::Fillet { radius } => Step::Fillet { radius: f(radius) },
@@ -2220,6 +2405,17 @@ impl<T: Real> Step<T> {
                 radius: f(radius),
                 n,
                 phase: f(phase),
+            },
+            Step::Ellipse {
+                centre,
+                along,
+                a,
+                b,
+            } => Step::Ellipse {
+                centre: centre.map(&f),
+                along: geom_core::Vec2::new(f(along.x), f(along.y)),
+                a: f(a),
+                b: f(b),
             },
             Step::Rectangle {
                 centre,
@@ -2278,6 +2474,9 @@ impl<T: Real> ArcData<T> {
                 r: f(r),
                 side,
                 len: f(len),
+            },
+            ArcData::End { target } => ArcData::End {
+                target: target.fixture_at(&f),
             },
         }
     }
@@ -2462,6 +2661,17 @@ pub enum Vocabulary {
     /// A path's program: a chain's steps, ending open at a leg end
     /// rather than at a step that closes the loop ([`crate::replay_open`]).
     Path,
+}
+
+impl Vocabulary {
+    /// What the steps the reader writes are read as.
+    #[must_use]
+    pub fn read_as(self) -> super::words::ReadAs {
+        match self {
+            Self::Program | Self::Chain => super::words::ReadAs::Loops,
+            Self::Path => super::words::ReadAs::Path,
+        }
+    }
 }
 
 /// **The one sentence for a step order the lattice refuses** — the
@@ -2914,6 +3124,29 @@ fn do_tangent_arc_to<T: Decide, F: Flavor>(
     }
 }
 
+fn do_ellipse_to<T: Decide, F: Flavor, A>(
+    p: PartialPath<T, HasPos<F>, A>,
+    spec: super::Stretched<T, Target<T>>,
+    tol: Tol,
+) -> Applying<T> {
+    use super::EllipseLeg;
+    match spec.p {
+        Target::Point(q) => Ok(Applied::Tip(DynTip::DirectedPoint(
+            EllipseLeg::ellipse_from(p, spec.ending(q), tol)?,
+        ))),
+        Target::Start => Ok(Applied::Closed(EllipseLeg::ellipse_from(
+            p,
+            spec.ending(Start),
+            tol,
+        )?)),
+        Target::StartArriving => Ok(Applied::Closed(EllipseLeg::ellipse_from(
+            p,
+            spec.ending(Start.arrives_tangent()),
+            tol,
+        )?)),
+    }
+}
+
 fn do_arc_onto<T: Decide, F: Flavor>(
     p: PartialPath<T, HasPos<F>, NoAng>,
     t: Target<T>,
@@ -2992,8 +3225,8 @@ macro_rules! spec_target {
 /// match spec refuse <refusal expr>;          // scrutinee; what a
 ///                                            // refused form raises
 /// admit {
-///     Mode { fields } @ Form(binding) => expr,   // endpoint-full
-///     Mode { fields } => expr,                   // endpoint-free
+///     Mode { fields } @ Form(binding) => expr,   // a mode with a target
+///     Mode { fields } => expr,                   // a mode with none
 /// }
 /// refuse { Mode @ Form, Mode, … }
 /// ```
@@ -3035,14 +3268,14 @@ macro_rules! spec_dispatch {
 }
 
 // A declared seam ARRIVAL (`StartArriving`) rides the closing verbs'
-// TARGET (PATHS-DESIGN §6's revised PQ4), so every endpoint-full leg
-// takes it: their data fix the end direction, and the token CHECKS it.
+// TARGET (PATHS-DESIGN §6's revised PQ4), so every leg whose mode
+// names a target takes it: its data fix the end direction, and the token CHECKS it.
 // Of the arrivals, `Center` fixes its end direction and is checked;
 // `Via` leaves it to the director, which the token SUPPLIES, so that
 // close completes at the verb.
 
 spec_dispatch! {
-    /// The sharp arc leg from a Point tip: the endpoint-full modes.
+    /// The sharp arc leg from a Point tip: the self-aiming modes.
     forms ARC_TO_POINT;
     fn do_arc_to_point [<T: ArcCarrierScalar, F: Flavor>(
         p: PartialPath<T, HasPos<F>, NoAng>,
@@ -3095,11 +3328,12 @@ spec_dispatch! {
             tol,
         )?)),
     }
-    refuse { Radius, Sweep, ArcLen }
+    refuse { Radius, Sweep, ArcLen, End }
 }
 
 spec_dispatch! {
-    /// The sharp arc leg from a Directed tip: the endpoint-free modes.
+    /// The arc leg from a Directed tip: the modes that leave along the
+    /// bound heading.
     forms ARC_TO_DIRECTED;
     fn do_arc_to_directed [<T: ArcCarrierScalar, F: Flavor>(
         p: PartialPath<T, HasPos<F>, HasAng>,
@@ -3115,6 +3349,13 @@ spec_dispatch! {
         ArcLen { r, side, len } => Ok(Applied::Tip(DynTip::DirectedPoint(
             p.arc_to(super::ArcLen { r, side, len }, tol)?,
         ))),
+        End {} @ Point(q) => Ok(Applied::Tip(DynTip::DirectedPoint(
+            p.arc_to(super::End { p: q }, tol)?,
+        ))),
+        End {} @ Start => Ok(Applied::Closed(p.arc_to(super::End { p: Start }, tol)?)),
+        End {} @ StartArriving => Ok(Applied::Closed(
+            p.arc_to(super::End { p: Start.arrives_tangent() }, tol)?,
+        )),
     }
     refuse { Radius, Bulge, Via, Center }
 }
@@ -3131,7 +3372,8 @@ spec_dispatch! {
     /// An ARC ARRIVAL on an opened fillet — the shared second half of
     /// the `FilletArc` / `ArcFilletArc` rows, each mode through its own
     /// `ArrivalSpec` impl (the typed surface's exact code). `Bulge` is
-    /// never an arrival: no chord exists there.
+    /// never an arrival, since no chord exists there, and nor is `End`,
+    /// which leaves along a heading.
     forms ARRIVAL;
     fn do_arrival [<T: ArcCarrierScalar>(
         open: PartialPath<T, NoPos, NoAng>,
@@ -3183,11 +3425,11 @@ spec_dispatch! {
             tol,
         )?)),
     }
-    refuse { Bulge, Sweep, ArcLen }
+    refuse { Bulge, Sweep, ArcLen, End }
 }
 
 spec_dispatch! {
-    /// The fused incoming from a PLAIN point tip: the endpoint-full
+    /// The fused incoming from a PLAIN point tip: the self-aiming
     /// modes, to an interior anchor.
     forms FUSED_POINT;
     fn do_fused_point [<T: ArcCarrierScalar>(
@@ -3210,13 +3452,13 @@ spec_dispatch! {
         Bulge @ Start, Bulge @ StartArriving,
         Via @ Start, Via @ StartArriving,
         Center @ Start, Center @ StartArriving,
-        Radius, Sweep, ArcLen,
+        Radius, Sweep, ArcLen, End,
     }
 }
 
 spec_dispatch! {
     /// The fused incoming from a DIRECTED POINT (leg end): the
-    /// endpoint-full modes plus `Radius` — arc extension (§2c
+    /// self-aiming modes plus `Radius` — arc extension (§2c
     /// dissolution).
     forms FUSED_LEG_END;
     fn do_fused_leg_end [<T: ArcCarrierScalar>(
@@ -3240,12 +3482,13 @@ spec_dispatch! {
         Bulge @ Start, Bulge @ StartArriving,
         Via @ Start, Via @ StartArriving,
         Center @ Start, Center @ StartArriving,
-        Sweep, ArcLen,
+        Sweep, ArcLen, End,
     }
 }
 
 spec_dispatch! {
-    /// The fused incoming from a DIRECTED tip: the endpoint-free modes.
+    /// The fused incoming from a DIRECTED tip: the modes that leave
+    /// along the bound heading, `End` to an interior anchor.
     forms FUSED_DIRECTED;
     fn do_fused_directed [<T: ArcCarrierScalar, F: Flavor>(
         p: PartialPath<T, HasPos<F>, HasAng>,
@@ -3261,8 +3504,10 @@ spec_dispatch! {
             Ok(p.arc_fillet_kernel(super::Sweep { r, side, angle }, radius, tol)?)
         },
         ArcLen { r, side, len } => Ok(p.arc_fillet_kernel(super::ArcLen { r, side, len }, radius, tol)?),
+        End {} @ Point(q) => Ok(p.arc_fillet_kernel(super::End { p: q }, radius, tol)?),
+        Radius { r, side } => Ok(p.arc_fillet_kernel(super::Radius { r, side }, radius, tol)?),
     }
-    refuse { Radius, Bulge, Via, Center }
+    refuse { End @ Start, End @ StartArriving, Bulge, Via, Center }
 }
 
 spec_dispatch! {
@@ -3284,7 +3529,7 @@ spec_dispatch! {
     }
     refuse {
         Center @ Start, Center @ StartArriving,
-        Radius, Bulge, Via, Sweep, ArcLen,
+        Radius, Bulge, Via, Sweep, ArcLen, End,
     }
 }
 
@@ -3360,6 +3605,10 @@ type Replaying<T> = Result<ConstructedLoop<T>, ReplayError<T>>;
 
 /// What a recording replay answers: the loop and its structure record.
 type Recorded<T> = Result<(ConstructedLoop<T>, ReplayStructure), ReplayError<T>>;
+
+/// What an open recording replay answers: the path and its structure
+/// record.
+type OpenRecorded<T> = Result<(PlanarChain<T>, ReplayStructure), ReplayError<T>>;
 
 /// **[`replay`], drawing its construction**: the replay's own result,
 /// and each fillet step's construction as far as the replay reached it
@@ -3542,11 +3791,21 @@ pub fn replay_open<T: ArcCarrierScalar>(
 /// # Errors
 ///
 /// [`ReplayError`], as [`replay_open`].
-pub fn replay_open_recording<T: ArcCarrierScalar>(
+pub fn replay_open_recording<T: ArcCarrierScalar>(steps: &[Step<T>], tol: Tol) -> OpenRecorded<T> {
+    drive::<T, OpenPath<T>>(steps, tol, Guide::recording()).map(|open| (open.chain, open.structure))
+}
+
+/// **[`replay_open_recording`], drawing its construction**, as
+/// [`replay_drawn_recording`] does for a loop: each fillet step's
+/// construction as far as the replay reached it.
+pub fn replay_open_drawn_recording<T: ArcCarrierScalar>(
     steps: &[Step<T>],
     tol: Tol,
-) -> Result<(PlanarChain<T>, ReplayStructure), ReplayError<T>> {
-    drive::<T, OpenPath<T>>(steps, tol, Guide::recording()).map(|open| (open.chain, open.structure))
+) -> (OpenRecorded<T>, Vec<FilletConstruction<T>>) {
+    let drawing = Drawing::default();
+    let replayed = drive::<T, OpenPath<T>>(steps, tol, Guide::drawing(drawing.clone()))
+        .map(|open| (open.chain, open.structure));
+    (replayed, drawing.take())
 }
 
 /// [`replay_open`] consuming `structure`'s decisions instead of
@@ -3650,6 +3909,9 @@ impl<T: Real> PieceEmission<T> {
                 ray: stride.director(),
             },
             ConstructedSegment::Arc { arc, .. } => PieceCarrier::Arc { centre: arc.centre },
+            ConstructedSegment::Ellipse { ellipse } => PieceCarrier::Ellipse {
+                centre: ellipse.centre,
+            },
         };
         Self { start, carrier }
     }
@@ -3677,6 +3939,11 @@ pub enum PieceCarrier<T: Real> {
     /// An arc piece, about the centre of its carrier circle.
     Arc {
         /// The carrier circle's centre.
+        centre: Point2<T>,
+    },
+    /// An ellipse arc piece, about the centre of its carrier ellipse.
+    Ellipse {
+        /// The carrier ellipse's centre.
         centre: Point2<T>,
     },
 }
@@ -4036,7 +4303,7 @@ impl<T: Real> Drawing<T> {
 /// tangent ([`Self::constructed_joints`]).
 ///
 /// Minted at the lattice's closings — a chain's `finish` and the
-/// `circle`, `circle_split` and `rectangle` forms — which the builder
+/// `circle`, `circle_split`, `ellipse` and `rectangle` forms — which the builder
 /// and every replay ([`replay`], [`replay_recording`],
 /// [`replay_guided`]) go through, and from such a loop by
 /// [`Self::reversed`] and [`Self::value_channel`]; under `test` and
@@ -4193,6 +4460,7 @@ impl<T: geom_core::Decide> ConstructedLoop<T> {
                     ConstructedSegment::Line { stride }
                 }
                 crate::Segment::Arc(arc) => ConstructedSegment::Arc { arc, radials: None },
+                crate::Segment::Ellipse(ellipse) => ConstructedSegment::Ellipse { ellipse },
             })
             .collect();
         Self {
@@ -4323,7 +4591,7 @@ fn walk<T: ArcCarrierScalar>(
     // that mints a core and forgets the install fails here, at its
     // first use, instead of quietly degrading a lane pass.
     //
-    // The complete-loop forms (`Circle`, `CircleSplit`, `Rectangle`) mint no core at
+    // The complete-loop forms (`Circle`, `CircleSplit`, `Ellipse`, `Rectangle`) mint no core at
     // all and resolve no fillet, so they are exempt by construction —
     // they close in the same step, and the check runs only where a
     // chain continues.

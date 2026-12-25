@@ -74,10 +74,7 @@ pub fn disc_drum(r: f64, h: f64) -> Body<f64> {
         .expect("the two-arc disc is a valid profile");
     sweep::extrude(
         &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(h, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the disc extrudes")
@@ -163,6 +160,7 @@ pub fn hollow_capped_vessel() -> (Body<f64>, Vec<topo::FaceKey>, f64) {
         &finished("the operand", vessel, Tol::witness()),
         0.2,
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("the capped vessel shells sealed")
     .body;
@@ -239,17 +237,10 @@ pub fn d_section(r: f64, h: f64) -> Body<f64> {
     let profile = Profile::new(SketchPlane::xy(), vec![d])
         .validate(tol)
         .expect("the half disc validates");
-    sweep::extrude(
-        &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .expect("the half disc extrudes")
-    .body
-    .into_body()
+    sweep::extrude(&profile, Extrusion::straight(h, ExtrudeSide::Along), tol)
+        .expect("the half disc extrudes")
+        .body
+        .into_body()
 }
 
 /// **The dome sector**: [`sweep::test_support::dome`]'s bored zone
@@ -331,6 +322,7 @@ pub fn hollow_box() -> Body<f64> {
         ),
         0.25,
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("the first shell is the sealed row's own green")
     .body

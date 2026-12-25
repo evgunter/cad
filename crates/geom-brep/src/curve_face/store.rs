@@ -397,15 +397,16 @@ impl<T: Decide> Stored<T> {
     /// one that [`Self::until`] drops, since the end is a point off on the
     /// way to it: the part leaves out only what its reader would. The
     /// readings are therefore a choice, off every record of the node, the
-    /// symbolic one too (`k_stats::trial`, ledger row F60), and one left
+    /// symbolic one too (`k_stats::trial`, ledger row F77), and one left
     /// undecided ends nothing. Nor are they samples of the K
     /// statistics: how near the band one falls is set by the doubling, not by
     /// the model.
     ///
     /// **The record does feel the length.** What the reader asks on the part
-    /// is logged, and the part's length is in some of it: a line pair's
-    /// margin holds half their overlap (`EdgePairPose::Parallel`), and a
-    /// member far off a short part is pruned where a longer one reads it
+    /// is logged, and the part's length is in some of it: whether a line pair
+    /// stands apart is answered by a margin that holds half their overlap
+    /// (`EdgePairPose::StandsApart`), so a longer part can turn the answer or
+    /// leave a box's open, and a member far off a short part is pruned where a longer one reads it
     /// (`topo::CarrierTouchRead::EdgeClear`). The points halve from the span's end, so
     /// that length turns on where the span ends
     /// (`work/scalar/a-crossings-record-turns-on-how-far-its-edge-runs.md`).
@@ -435,6 +436,10 @@ const PART_TRIAL: u64 = 0x5041_5254_4142_4f55;
 
 /// How many points [`Stored::part_about`] asks at most each way: the first
 /// of them on a span a kilometre long is two nanometres from the crossing.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// the farthest point asked that is decided off is the part's end, and the
+/// record of what is read on the part feels its length.
 const PART_HALVINGS: usize = 40;
 
 impl<T: StoresCrossing> Place<T> {

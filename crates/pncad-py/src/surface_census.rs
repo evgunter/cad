@@ -426,6 +426,11 @@ fn verb_spelling(verb: Verb) -> Spelling {
             "PathDirectedPoint.arc_to",
             "PathDirected.arc_to",
         ]),
+        Verb::EllipseTo => Bound(&[
+            "PathPoint.ellipse_to",
+            "PathDirectedPoint.ellipse_to",
+            "PathDirected.ellipse_to",
+        ]),
         Verb::TangentArcTo => Bound(&["PathDirected.tangent_arc_to"]),
         Verb::ArcOnto => Bound(&["PathPoint.arc_onto", "PathDirectedPoint.arc_onto"]),
         Verb::Fillet => Bound(&["PathDirected.fillet", "PathDirectedPoint.fillet"]),
@@ -452,6 +457,7 @@ fn verb_spelling(verb: Verb) -> Spelling {
         // methods, on both surfaces.
         Verb::Circle => Bound(&["circle"]),
         Verb::CircleSplit => Bound(&["circle_split"]),
+        Verb::Ellipse => Bound(&["ellipse"]),
         Verb::Rectangle => Bound(&["rectangle"]),
     }
 }
@@ -472,6 +478,7 @@ fn mode_class(mode: ArcMode) -> &'static str {
         ArcMode::Center => "Center",
         ArcMode::Sweep => "Sweep",
         ArcMode::ArcLen => "ArcLen",
+        ArcMode::End => "End",
     }
 }
 
@@ -647,7 +654,10 @@ fn options_doors() -> Vec<Roster> {
         pin: _,
         #[cfg(feature = "test-support")]
             computing_twist: _,
+        #[cfg(feature = "test-support")]
+            rehearsal: _,
         member_budget: _,
+        allowance: _,
         remedies: _,
     } = &eval;
 
@@ -768,7 +778,20 @@ fn options_doors() -> Vec<Roster> {
                                  the computing frame no part of meaning compares both",
                     },
                 ),
+                #[cfg(feature = "test-support")]
+                (
+                    "rehearsal",
+                    Spelling::NotBound {
+                        would_be: &["rehearsal"],
+                        reason: "the schedule a test sets, which no answer turns on: the \
+                                 kernel's rows that draw schedules hold them all to one answer",
+                    },
+                ),
                 ("member_budget", Bound(&["member_budget"])),
+                // The Rust field is the opaque allowance; what a caller
+                // states is its factor, the word the refusal's recourse
+                // says.
+                ("allowance", Bound(&["work_factor"])),
                 (
                     "remedies",
                     Spelling::NotBound {

@@ -59,7 +59,8 @@ use std::time::Instant;
 
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::drive::{DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS};
-use editor_core::{CancelToken, EvalOptions, ProfileDoc, evaluate};
+use editor_core::test_support::evaluate;
+use editor_core::{CancelToken, EvalOptions, ProfileDoc};
 use geom_core::sym::report::{
     DecisionShape, ShapeOutcome, name_param, start_shape_report, take_shape_report,
 };
@@ -418,7 +419,7 @@ const LADDER_TERMS: usize = 64;
 
 /// What the shipped ladder's leaf proves at [`LADDER_TERMS`] (5 of
 /// them retried).
-const LADDER_THEOREMS: u64 = 1638;
+const LADDER_THEOREMS: u64 = 1600;
 
 #[test]
 fn sym_9_the_drive_writes_the_ladders_receipt() {
@@ -497,6 +498,10 @@ fn sym_9_the_drive_writes_the_ladders_receipt() {
     // `Zero` by the tier, and some of its forms freeze on the way
     // (`frozen` 104 -> 108, measured with the identity on and off); no
     // verdict moves.
+    // Two are the pad's two extrudes of a profile that holds an arc, each
+    // asked whether it leans (`ExtrusionRead::Obliquity`) and proved not
+    // to: main at `9d5bc579cf` reads 1598 without them, the fall from 1638
+    // unnamed and that row's.
     // Once that row closes, this pin narrows to the general form above.
     assert_eq!(
         d.symbolic, LADDER_THEOREMS,
@@ -671,8 +676,13 @@ fn sym_9_the_brackets_leaf_needs_no_rung() {
 /// at both budgets (each touch was decided at `Interval`, outside this
 /// tally, and is now proved `Zero` at `Sym`), and at [`LADDER_TERMS`]
 /// one of its forms freezes on the way (`frozen` 20 -> 21); no verdict
-/// moves.
+/// moves. 86 of `numeric` are the stored extent's reading
+/// (`SessionBoxRead::StoredReach`), one for each edge certified, at every
+/// ε; what else moved since is `work/green/`'s `sym_9` row's.
+/// An extrude's slides add 3 to `symbolic`: each extrude whose profile
+/// holds an arc is asked whether it leans (`ExtrusionRead::Obliquity`),
+/// and a straight one's constant slides prove that it does not.
 const BRACKET_LEAF: [(usize, [u64; 4]); 2] = [
-    (DEFAULT_SYM_MAX_TERMS, [1437, 2166, 0, 4]),
-    (LADDER_TERMS, [1435, 2168, 0, 21]),
+    (DEFAULT_SYM_MAX_TERMS, [1460, 2268, 0, 4]),
+    (LADDER_TERMS, [1458, 2270, 0, 20]),
 ];

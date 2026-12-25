@@ -48,7 +48,13 @@ fn revolved(inner: f64, outer: f64, h: f64) -> Body<f64> {
 }
 
 fn shelled(what: &str, body: Body<f64>, t: f64) -> AtRestBody<f64> {
-    let s = topo::shell(&finished(what, body, tol()), t, tol()).expect("the shell builds");
+    let s = topo::shell(
+        &finished(what, body, tol()),
+        t,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the shell builds");
     finished(what, s.body, tol())
 }
 
@@ -552,10 +558,7 @@ fn prism(shape: &[((f64, f64), f64)], phi: f64, by: (f64, f64), z0: f64, h: f64)
     let p = profile::Profile::new(plane, vec![lp])
         .validate(tol())
         .unwrap();
-    let along = sweep::Extrusion::Distance {
-        depth: h,
-        side: sweep::ExtrudeSide::Along,
-    };
+    let along = sweep::Extrusion::straight(h, sweep::ExtrudeSide::Along);
     sweep::extrude(&p, along, tol()).unwrap().body.into_body()
 }
 

@@ -17,11 +17,12 @@ use crate::fixture;
 use editor_core::AuthoredNode;
 
 use editor_core::NodeStanding;
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, DocEdit, EntityKind, EvalOptions, Evaluation, NameTable, Node, ProfileDoc,
     RecipeNodeId, Resolution, ResolveError, ResolveIndeterminate, RoleSeg, RunCtx, SlotId,
-    StableName, evaluate, names::Entry, names::Qualifier, resolve::Diagnosis,
-    resolve::RecipeEditRef, resolve::apply_with_names, resolve::rebind_suggestions,
+    StableName, names::Entry, names::Qualifier, resolve::Diagnosis, resolve::RecipeEditRef,
+    resolve::apply_with_names, resolve::rebind_suggestions,
 };
 use fixture::{insert, len, minted, on_frame, step};
 use geom_core::Tol;
@@ -59,6 +60,7 @@ fn block(
         Node::Extrude {
             profile: p.into(),
             distance: len(dz),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -287,6 +289,7 @@ fn tied_name_resolves_ambiguous_with_the_tie_witness() {
         Node::Extrude {
             profile: p.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, b) = fixture::slid(doc, a, b, [0.0, 0.0, 1.0]);
@@ -964,7 +967,9 @@ fn occurs(hay: &StableName, needle: &StableName, partners: Partners) -> bool {
         | RoleSeg::LoftWall(_)
         | RoleSeg::LoftSeam(_)
         | RoleSeg::LoftSectionEdge(..)
-        | RoleSeg::LoftSectionVertex(..) => false,
+        | RoleSeg::LoftSectionVertex(..)
+        | RoleSeg::PastStrut(_)
+        | RoleSeg::AtStrut(_) => false,
     })
 }
 
@@ -1054,6 +1059,7 @@ fn suggestions_never_offer_wall_phantoms_and_are_kind_filtered() {
         Node::Extrude {
             profile: bp.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, tr) = fixture::slid(doc, _a, band, [0.0, 0.0, -0.5]);

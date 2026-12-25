@@ -121,6 +121,7 @@ fn dumbbell(bounds: &[ClearanceBounds<f64>]) -> Dumbbell {
     let solid = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(2.0),
+        slide: editor_core::straight(),
     });
     // A rigid translation by the document parameter: identity rotation,
     // so every stored direction passes through the interval lane
@@ -916,6 +917,7 @@ fn pin(asked: &[(PinSeat, PinSeat, ClearanceBounds<f64>)]) -> Dumbbell {
     let solid = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let seat = |r: &Recorder, s: PinSeat| {
         let role = match s {
@@ -1121,7 +1123,7 @@ fn store_body(table: &std::sync::Arc<geom_core::sym::DriveMemo>) {
     };
     let first = store.serve(&doc, &axis_box(idle, (0.1, 0.2)), tol);
     let second = store.serve(&doc, &axis_box(idle, (0.3, 0.4)), tol);
-    let fresh = editor_core::evaluate::<geom_core::Sym<geom_core::Interval>>(
+    let fresh = editor_core::test_support::evaluate::<geom_core::Sym<geom_core::Interval>>(
         &doc,
         None,
         &CancelToken::new(),
@@ -1275,6 +1277,7 @@ fn an_undecided_clearance_is_not_split_on_a_variable_beside_it() {
         Node::Extrude {
             profile: square.into(),
             distance: Formula::named(name("other"), Dimension::Length),
+            slide: editor_core::straight(),
         },
     );
     let (other, gap) = (

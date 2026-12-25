@@ -37,6 +37,7 @@ fn build(steps: Vec<ProgramStep<Formula>>) -> (ProfileDoc, RecipeNodeId, RecipeN
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     (doc, p, ex)
@@ -206,11 +207,12 @@ fn run_names_agree_across_scalar_types() {
                 Node::Extrude {
                     profile: p.into(),
                     distance: len(1.0),
+                    slide: editor_core::straight(),
                 },
             )
         };
         let ev = run(&doc, &Default::default());
-        let evi = editor_core::evaluate::<Interval>(
+        let evi = editor_core::test_support::evaluate::<Interval>(
             &doc,
             None,
             &editor_core::CancelToken::new(),

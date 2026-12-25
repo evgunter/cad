@@ -33,10 +33,16 @@ fn loft() -> Body<f64> {
         SketchPlane::xy_at(Point3::new(0.5, 0.0, 1.0)),
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 2.0)),
     ];
-    sweep::loft_body::<f64>(&sections, &places, 2, Tol::witness())
-        .expect("the offset square prism builds")
-        .body
-        .into_body()
+    sweep::loft_body::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("the offset square prism builds")
+    .body
+    .into_body()
 }
 
 fn nurbs_wall(body: &Body<f64>) -> FaceKey {
@@ -260,7 +266,7 @@ fn n2r2_class11_class4_mint_pcurves() {
 #[test]
 fn n2r2_class10_replace_face_offset() {
     let (mut body, wall, _) = masqueraded(poison_x);
-    let r = topo::replace_face_offset(&mut body, wall, 0.1, tol());
+    let r = topo::replace_face_offset(&mut body, wall, 0.1, tol(), geom_core::WorkAllowance::ONE);
     eprintln!("[class 10 x-poison] replace_face_offset -> {r:?}");
 }
 

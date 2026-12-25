@@ -54,11 +54,11 @@ use crate::fixture;
 use crate::fixture::len;
 use editor_core::NodeStanding;
 use editor_core::pose::{PoseDef, PoseRole, PoseValue, RoleRead};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, EntityKind, EvalOptions, InterrogateError, Node, Operand, OperandSlot, ProfileDoc,
     RecipeNodeId, RoleSeg, StableName, VarKind, all_edges, all_faces, all_vertices, denotation,
-    edge_carrier_kind, edge_frame, entity_pose, evaluate, face_carrier_kind, face_frame,
-    vertex_position,
+    edge_carrier_kind, edge_frame, entity_pose, face_carrier_kind, face_frame, vertex_position,
 };
 use geom_core::Tol;
 
@@ -102,6 +102,7 @@ fn box_doc() -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -397,6 +398,7 @@ fn u_cutter_tie(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: u_profile.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, cutter) = fixture::slid(doc, target, cutter, [0.0, 0.0, 1.0]);
@@ -518,6 +520,7 @@ fn box_with_a_failed_and_a_poisoned_node() -> (ProfileDoc, RecipeNodeId, RecipeN
         Node::Extrude {
             profile: square.into(),
             distance: len(0.0),
+            slide: editor_core::straight(),
         },
     );
     // The good box joins the failed extrude's space, as an operator's

@@ -37,6 +37,7 @@ from pncad import (
     Frame,
     GeomPred,
     NamePat,
+    LoftMatch,
     Node,
     Open,
     VarDecl,
@@ -934,7 +935,7 @@ def prism_loft(doc, heights):
         (doc.insert(Node.polygon([(Formula.length_in(x, m), Formula.length_in(y, m)) for x, y in pts])), z)
         for pts, z in zip([PRISM_SQUARE, PRISM_TRAPEZOID, PRISM_SQUARE], heights, strict=True)
     ]
-    return doc.insert(Node.loft(*stacked(sections), Formula.count(2)))
+    return doc.insert(Node.loft(*stacked(sections), LoftMatch.in_order(), Formula.count(2)))
 
 
 def stacked(sections):
@@ -983,7 +984,7 @@ class TestLoftPrism(unittest.TestCase):
             (doc.insert(Node.polygon([(Formula.length_in(x, m), Formula.length_in(y, m)) for x, y in PRISM_SQUARE])), z)
             for z in (0.0, 1.0, 2.0)
         ]
-        loft = doc.insert(Node.loft(*stacked(sections), Formula.count(3)))
+        loft = doc.insert(Node.loft(*stacked(sections), LoftMatch.in_order(), Formula.count(3)))
         with self.assertRaises(EvaluationError) as caught:
             evaluate(doc).value(loft)
         self.assertEqual(caught.exception.kind, "count_out_of_range")
@@ -2939,7 +2940,7 @@ class TestTeapot(unittest.TestCase):
                 )
             )
         (first, _), then = profiles[0], profiles[1:]
-        return doc.insert(Node.loft(first, then, Formula.count(3)))
+        return doc.insert(Node.loft(first, then, LoftMatch.in_order(), Formula.count(3)))
 
     def mouth_segment(self, ev, node, bands):
         """The mouth disc's index among the revolve's `Band` faces,
@@ -4079,7 +4080,8 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
             sorted(n for n in dir(Node) if not n.startswith("_")),
             [
                 "assemble", "assertion", "bolt_circle", "chamfer",
-                "circular_pattern", "clearance", "datum", "drawn_profile",
+                "circular_pattern", "clearance", "datum", "draft",
+                "drawn_profile",
                 "extrude",
                 "fillet", "grid",
                 "hollow_tube", "instantiate_part", "intersect",
@@ -4206,7 +4208,11 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
             # joined it at LIB-G17 for the same reason: the recipe door
             # crossed as `Node.shell` (`tests/test_shell.py` is the
             # positive form), the two plain-body kernel verbs did not.
-            "chamfer_edges", "shell", "shell_open",
+            #
+            # `draft_faces` stands with them: the recipe door is
+            # `Node.draft` (`tests/test_draft.py`), and the plain-body
+            # verb does not cross.
+            "chamfer_edges", "draft_faces", "shell", "shell_open",
         ]:
             with self.subTest(door=door):
                 self.assertFalse(hasattr(pncad, door), f"{door} is now bound")
@@ -4232,9 +4238,11 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
         # positive form. `member_budget` joined with the run's member
         # budget, the one `EvalOptions` field besides the seam that a
         # caller states: running out is `Evaluation.exhausted`.
+        # `work_factor` is what each question may spend, and a node
+        # that ran out says so on `EvaluationError.capped`.
         self.assertEqual(
             list(inspect.signature(evaluate).parameters),
-            ["doc", "resolver", "prior", "cancel", "member_budget"],
+            ["doc", "resolver", "prior", "cancel", "member_budget", "work_factor"],
         )
         with self.assertRaises(TypeError):
             evaluate(Doc(), None)

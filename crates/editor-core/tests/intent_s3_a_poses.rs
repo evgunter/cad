@@ -21,11 +21,12 @@ use crate::fixture::{self, ang, len, scl};
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::eval::bound_pose;
 use editor_core::pose::{PoseConstruction, PoseDef, PoseReadFault, PoseRole, RoleRead};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, Dimension, Distribution, DocEdit, EditError, EvalOptions, Evaluation,
     Formula, FreeVar, LoopProgram, Node, NodeErrorKind, Operand, OperandSlot, PoseValue,
     ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, SlotKind, UnitSym, VarId, VarKind, VarName,
-    all_faces, evaluate, face_carrier_kind,
+    all_faces, face_carrier_kind,
 };
 use geom::SurfaceKind;
 use geom_core::test_support::RawEnds as _;
@@ -61,6 +62,7 @@ fn cylinder() -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -79,6 +81,7 @@ fn unit_box() -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -504,6 +507,7 @@ fn ring_about_a_meet(a_origin: [f64; 3], a_tilt: f64) -> String {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let own = frame_on(&doc, block, &editor_core::Frame::IDENTITY);

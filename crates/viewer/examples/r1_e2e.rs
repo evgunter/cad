@@ -16,7 +16,7 @@
 use std::path::Path;
 
 use pncad::geom_core::Tol;
-use viewer::evalseam::{EvalService, ThreadEvaluator};
+use viewer::evalseam::{EvalSeen, EvalService, ThreadEvaluator};
 use viewer::nodes::RowStatus;
 use viewer::props::SlotValue;
 use viewer::session::{DocSession, Selection, SessionOp};
@@ -393,7 +393,7 @@ fn main() {
     ] {
         seam.submit(viewer::evalseam::EvalRequest {
             generation,
-            doc: ring.doc().clone(),
+            doc: std::sync::Arc::new(ring.doc().clone()),
             tol,
             resolver: None,
             seed: None,
@@ -402,8 +402,9 @@ fn main() {
     let start = std::time::Instant::now();
     let mut answers = Vec::new();
     while answers.len() < 2 {
-        if let Some(done) = seam.poll() {
-            answers.push((done.generation, done.evaluation.outcome));
+        if let Some(done) = seam.poll().filter(EvalSeen::is_last) {
+            let generation = done.generation;
+            answers.push((generation, done.ended().is_some_and(|ran| ran.is_ok())));
         }
         if start.elapsed().as_secs() > 120 {
             break;

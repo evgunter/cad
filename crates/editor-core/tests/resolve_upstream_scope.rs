@@ -10,11 +10,11 @@ use crate::resolve_group_membership::Placed;
 
 use std::collections::BTreeSet;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, DocEdit, EntityKind, EvalOptions, Evaluation, NameTable, Node, ProfileDoc,
-    RecipeNodeId, Resolution, ResolveError, RoleSeg, RunCtx, SlotId, StableName, evaluate,
-    names::Entry, names::Qualifier, resolve::Diagnosis, resolve::RecipeEditRef,
-    resolve::UpstreamCause,
+    RecipeNodeId, Resolution, ResolveError, RoleSeg, RunCtx, SlotId, StableName, names::Entry,
+    names::Qualifier, resolve::Diagnosis, resolve::RecipeEditRef, resolve::UpstreamCause,
 };
 use fixture::{insert, len, step};
 use geom_core::Sign;
@@ -52,6 +52,7 @@ fn block(
         Node::Extrude {
             profile: p.into(),
             distance: len(dz),
+            slide: editor_core::straight(),
         },
     )
 }

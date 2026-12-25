@@ -65,6 +65,12 @@ mod a_conic_quarter_torus_measures_a_bracket_at_the_wall;
 mod a_foreign_carrier_splits_at_each_c0_knot;
 #[path = "a_line_beside_a_straight_spline_joins.rs"]
 mod a_line_beside_a_straight_spline_joins;
+#[path = "a_line_two_planes_meet_in_is_stored_in_the_box.rs"]
+mod a_line_two_planes_meet_in_is_stored_in_the_box;
+#[path = "a_printed_curve_that_bulges_between_samples_is_measured.rs"]
+mod a_printed_curve_that_bulges_between_samples_is_measured;
+#[path = "a_printed_rim_is_read_on_its_own_stretch.rs"]
+mod a_printed_rim_is_read_on_its_own_stretch;
 #[path = "a_promoted_kind_is_the_same_whichever_way_the_net_runs.rs"]
 mod a_promoted_kind_is_the_same_whichever_way_the_net_runs;
 #[path = "a_promotion_no_edge_carries_is_not_reported.rs"]
@@ -75,6 +81,8 @@ mod a_relation_the_file_band_reads_zero_is_snapped;
 mod a_retimed_straight_rim_imports_on_its_wall;
 #[path = "a_revolved_pole_or_apex_imports_as_built.rs"]
 mod a_revolved_pole_or_apex_imports_as_built;
+#[path = "a_ringed_curved_face_reads_back.rs"]
+mod a_ringed_curved_face_reads_back;
 #[path = "a_seamless_frustum_wall_stands_at_the_origin.rs"]
 mod a_seamless_frustum_wall_stands_at_the_origin;
 #[path = "a_section_edge_printed_against_its_build_is_carried_on_it_run_back.rs"]

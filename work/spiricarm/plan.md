@@ -81,7 +81,7 @@ against the ceiling of 30 (`work/README.md`, Track size).
 
 `props-cone-region-guards-retire-onto-the-region-arm` asks what region a cone face's loops bound, and takes one unit with `cone-apex-loop-beside-a-winding-rim-refuses-a-region-it-bounds` as its third case. `props-cone-ellipse-elevation-over-reads-…` stands alone. How props reads a cone point's v is PCERT's `a-cone-points-v-is-read-off-its-height-in-props-and-replace-face`.
 
-NEARPOINT's `a-cone-wall-far-from-its-apex-measures-its-rounding-at-the-apex-lever` edits `cone_face_closed_form` too. Whichever program reaches that function second brings the other's change in first.
+NEARPOINT's `a-cone-wall-far-from-its-apex-measures-its-rounding-at-the-apex-lever` edits `cone_face_contribution` too. Whichever program reaches that function second brings the other's change in first.
 
 ### Review posture
 

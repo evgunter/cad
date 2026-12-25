@@ -96,6 +96,7 @@ pub fn census_finding_solids<T: Real>(
         // geometry, never a pair of solids. Listed rather than a
         // wildcard, so a finding topo adds is placed here by hand.
         E::OutsideSessionBox { .. }
+        | E::PastRoundingReach { .. }
         | E::SessionBoxUnshown { .. }
         | E::SessionBoxUncovered { .. }
         | E::Band { .. }
@@ -127,6 +128,9 @@ pub fn census_finding_solids<T: Real>(
         | E::LaminaWedge { .. }
         | E::NoDihedralArm { .. }
         | E::LoopRoleInverted { .. }
+        | E::LoopTurnUndecided { .. }
+        | E::LoopTurnUncertified { .. }
+        | E::LoopEnclosesNothing { .. }
         | E::CurvedSenseInverted { .. }
         | E::SeamRegionOvercovered { .. }
         | E::SeamRegionCoverUnresolved { .. }
@@ -148,6 +152,9 @@ pub fn census_finding_solids<T: Real>(
         | E::RingNestingUndecided { .. }
         | E::CycleOffFaceSide { .. }
         | E::CycleSideUndecided { .. }
+        | E::RingWoundWithFace { .. }
+        | E::LoopsNotShownApart { .. }
+        | E::LoopPlaceUnread { .. }
         | E::EssentialCyclesUnpaired { .. }
         | E::RingMeetsRing { .. }
         | E::RingPairContactEscalated { .. }

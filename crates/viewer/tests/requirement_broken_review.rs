@@ -19,7 +19,7 @@ use viewer::test_support::{len, two_blocks_apart};
 
 fn badge(session: &DocSession) -> String {
     let count = RequirementCount::of(&session.requirement_rows());
-    frame::checks_badge(session.checks(), None, count)
+    frame::checks_badge(session.checks(), None, count, true)
         .label()
         .to_owned()
 }
@@ -116,6 +116,7 @@ fn lifted_fins(rising: bool) -> (String, &'static str, String) {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(size[2]),
+                slide: pncad::document::straight(),
             },
             tol,
         )
@@ -431,6 +432,7 @@ fn a_broken_requirement_on_one_member_marks_that_member_alone() {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(0.01),
+                slide: pncad::document::straight(),
             },
             tol,
         )

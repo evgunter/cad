@@ -29,9 +29,10 @@
 
 use crate::fixture;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, DocEdit, EntityKind, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId,
-    Resolution, ResolveError, RoleSeg, RunCtx, SlotId, StableName, evaluate, names::Entry,
+    Resolution, ResolveError, RoleSeg, RunCtx, SlotId, StableName, names::Entry,
     resolve::Diagnosis, resolve::GroupCutters,
 };
 use fixture::{insert, len, prism, silent, step};
@@ -1304,6 +1305,7 @@ fn the_pieces_of_one_line_from_two_parents_are_one_group() {
         Node::Extrude {
             profile: u_profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, cutter) = crate::fixture::slid(doc, bar, cutter, [0.0, 0.0, 0.5]);

@@ -40,9 +40,10 @@ use editor_core::AuthoredNode;
 
 use std::collections::BTreeSet;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, DocEdit, EntityKind, EvalOptions, Node, NodeStanding, ProfileDoc,
-    RecipeNodeId, RoleSeg, StableName, ValuePayload, apply, evaluate,
+    RecipeNodeId, RoleSeg, StableName, ValuePayload, apply,
 };
 use fixture::{len, prism_edges};
 use geom_core::Tol;
@@ -87,6 +88,7 @@ fn block(doc: &ProfileDoc, x: (f64, f64), y: (f64, f64), dz: f64) -> (ProfileDoc
         Node::Extrude {
             profile: p.into(),
             distance: len(dz),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -303,7 +305,7 @@ fn a_boolean_over_a_filleted_body_composes_downstream_of_the_fillet() {
                 ev.node_error(union).map(|e| &e.kind)
             )
         }
-        Err(NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. }) => {
+        Err(NodeStanding::NotInDocument { .. }) => {
             panic!("the union node has no result")
         }
         Ok(_) | Err(_) => {}

@@ -569,12 +569,12 @@ fn foot<S: Scalar>(z0: f64, z1: f64, r: f64, tol: Tol) -> Body<S> {
     let profile = validated(plane, vec![rim.into()], tol).expect("foot profile validates");
     extrude(
         &profile,
-        Extrusion::Distance {
+        Extrusion::straight(
             // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
             //   demo's program wrote or computed at f64, entered at the scene's scalar
-            depth: S::from_f64(z1 - z0),
-            side: ExtrudeSide::Along,
-        },
+            S::from_f64(z1 - z0),
+            ExtrudeSide::Along,
+        ),
         tol,
     )
     .expect("the foot extrudes")
@@ -1144,7 +1144,13 @@ pub fn try_lofted_blade<S: Scalar>(
         tol,
     )
     .unzip();
-    loft_body::<S>(&sections, &places, BLADE_V_DEGREE, tol)
+    loft_body::<S>(
+        &sections,
+        &places,
+        &pncad::sweep::LoftMatch::InOrder,
+        BLADE_V_DEGREE,
+        tol,
+    )
 }
 
 /// A lofted blade's stations, base to tip: section `k` is `plan.at(s_k)`
@@ -1256,10 +1262,16 @@ pub fn leaf_a<S: Scalar>(plan: Plan, tol: Tol) -> Body<S> {
         tol,
     );
     let (sections, places): (Vec<_>, Vec<_>) = sheath.chain(blade).unzip();
-    loft_body::<S>(&sections, &places, BLADE_V_DEGREE, tol)
-        .expect("the long leaf skins its sheath and blade as one loft")
-        .body
-        .into_body()
+    loft_body::<S>(
+        &sections,
+        &places,
+        &pncad::sweep::LoftMatch::InOrder,
+        BLADE_V_DEGREE,
+        tol,
+    )
+    .expect("the long leaf skins its sheath and blade as one loft")
+    .body
+    .into_body()
 }
 
 /// The three **sepals**, the feature that reads as *pulchellus*
@@ -2284,10 +2296,11 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
 
     // 3. The lily's leaves DO leave their own plane now — each blade
     //    is a lanceolate section swept along an arching spine. What is
-    //    still refused is the cheap way to ask for it: an EXTRUSION
-    //    along anything but the sketch normal is oblique, and oblique
-    //    extrusion is deferred past M2. The probe pins that door, not
-    //    the out-of-plane blade, which the scene above builds live.
+    //    still refused is the cheap way to ask for it: an EXTRUSION that
+    //    leans off the sketch normal takes a profile of lines alone, and
+    //    a leaf is two arcs, whose leaning walls are elliptic cylinders.
+    //    The probe pins that refusal, not the out-of-plane blade, which
+    //    the scene above builds live.
     let leafp = {
         let plane = SketchPlane::from_frame(RigidMotion::axes_xy(p3(0.0, 0.0, 0.0)));
         // Algebra-authored (LIB-G1): via-point arcs (see `leaf`).

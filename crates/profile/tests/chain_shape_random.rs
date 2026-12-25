@@ -100,11 +100,7 @@ fn spec(r: &mut Rng, mode: ArcMode, k: Option<TargetKind>) -> ArcData<f64> {
         },
         ArcMode::Center => ArcData::Center {
             c: pt(r),
-            winding: if r.below(2) == 0 {
-                ArcSweep::Ccw
-            } else {
-                ArcSweep::Cw
-            },
+            winding: either_way(r),
             target: t,
         },
         ArcMode::Sweep => ArcData::Sweep {
@@ -117,8 +113,41 @@ fn spec(r: &mut Rng, mode: ArcMode, k: Option<TargetKind>) -> ArcData<f64> {
             side,
             len: r.range(0.3, 3.0),
         },
+        ArcMode::End => ArcData::End { target: t },
     }
 }
+fn either_way(r: &mut Rng) -> ArcSweep {
+    if r.below(2) == 0 {
+        ArcSweep::Ccw
+    } else {
+        ArcSweep::Cw
+    }
+}
+
+/// An `ellipse` whose semi-axes are apart, either the longer.
+fn whole_ellipse_step(r: &mut Rng) -> Step<f64> {
+    let (x, y) = [(1.0, 0.0), (0.0, 1.0), (3.0, 4.0)][r.below(3)];
+    Step::Ellipse {
+        centre: pt(r),
+        along: geom_core::Vec2::new(x, y),
+        a: r.range(0.5, 2.0),
+        b: [0.25, 3.0][r.below(2)],
+    }
+}
+
+/// An `ellipse_to` of this form, along one of the axes or a 3-4-5
+/// direction, with a factor on either side of 1.
+fn ellipse_step(r: &mut Rng, winding: ArcSweep, k: TargetKind) -> Step<f64> {
+    let (x, y) = [(1.0, 0.0), (0.0, 1.0), (0.6, 0.8)][r.below(3)];
+    Step::EllipseTo {
+        c: pt(r),
+        along: geom_core::Vec2::new(x, y),
+        factor: [0.5, 1.6, 2.0][r.below(3)],
+        winding,
+        target: tgt(r, k),
+    }
+}
+
 fn pick_spec(r: &mut Rng, forms: &SpecForms) -> ArcData<f64> {
     let f = forms.forms();
     let (m, k) = f[r.below(f.len())];
@@ -145,6 +174,10 @@ fn step(r: &mut Rng, verb: Verb, state: TipState) -> Step<f64> {
         Verb::ContinueTo => {
             let k = anyk(r);
             Step::ContinueTo(tgt(r, k))
+        }
+        Verb::EllipseTo => {
+            let (winding, k) = (either_way(r), anyk(r));
+            ellipse_step(r, winding, k)
         }
         Verb::TangentArcTo => {
             let k = anyk(r);
@@ -183,6 +216,7 @@ fn step(r: &mut Rng, verb: Verb, state: TipState) -> Step<f64> {
             n: r.below(5),
             phase: 0.0,
         },
+        Verb::Ellipse => whole_ellipse_step(r),
         Verb::Rectangle => Step::Rectangle {
             centre: pt(r),
             width: r.range(0.5, 2.0),
@@ -221,6 +255,7 @@ fn spec_of(r: &mut Rng, form: ArcForm) -> ArcData<f64> {
             side,
             len: r.range(0.3, 3.0),
         },
+        ArcForm::End(k) => ArcData::End { target: tgt(r, k) },
     }
 }
 
@@ -240,6 +275,7 @@ fn redrawn(r: &mut Rng, step: &Step<f64>) -> Step<f64> {
         StepForm::LineTo(k) => Step::LineTo(tgt(r, k)),
         StepForm::ContinueTo(k) => Step::ContinueTo(tgt(r, k)),
         StepForm::ArcTo(a) => Step::ArcTo(spec_of(r, a)),
+        StepForm::EllipseTo(winding, k) => ellipse_step(r, winding, k),
         StepForm::TangentArcTo(k) => Step::TangentArcTo(tgt(r, k)),
         StepForm::ArcOnto(k) => Step::ArcOnto(tgt(r, k)),
         StepForm::Fillet => Step::Fillet {
@@ -270,6 +306,7 @@ fn redrawn(r: &mut Rng, step: &Step<f64>) -> Step<f64> {
             n,
             phase: 0.0,
         },
+        StepForm::Ellipse => whole_ellipse_step(r),
         StepForm::Rectangle => Step::Rectangle {
             centre: pt(r),
             width: r.range(0.5, 2.0),
@@ -1429,6 +1466,23 @@ fn each_continuation_the_shape_reads_is_the_replays_construction() {
             ],
             vec![true; 2],
         ),
+        (
+            "an arc closed tangent to itself by its end",
+            vec![
+                Step::At(p(0.0, 0.0)),
+                east,
+                Step::ArcTo(ArcData::Sweep {
+                    r: 1.0,
+                    side: ArcSide::Left,
+                    angle: core::f64::consts::FRAC_PI_2,
+                }),
+                Step::Tangent,
+                Step::ArcTo(ArcData::End {
+                    target: Target::StartArriving,
+                }),
+            ],
+            vec![true; 2],
+        ),
     ];
     // The redraws a corner the replay put on one circle asks for; no
     // row reaches one, so the seed is never read.
@@ -1455,11 +1509,12 @@ fn each_continuation_the_shape_reads_is_the_replays_construction() {
 }
 
 /// **What a drawn piece lies on**: a straight segment's line, through
-/// its ends, or an arc's circle.
+/// its ends, an arc's circle, or an ellipse's own.
 #[derive(Clone, Copy, Debug)]
 enum Carrier {
     Line(Point2<f64>, Point2<f64>),
     Circle(Point2<f64>, f64),
+    Ellipse(geom_core::Ellipse2<f64>),
 }
 
 impl Carrier {
@@ -1467,6 +1522,7 @@ impl Carrier {
         match segment {
             Segment::Line => Self::Line(from, to),
             Segment::Arc(a) => Self::Circle(a.centre, a.radius),
+            Segment::Ellipse(e) => Self::Ellipse(*e),
         }
     }
 
@@ -1484,6 +1540,12 @@ impl Carrier {
             }
             (Self::Circle(c, r), Self::Circle(d, q)) => {
                 c.distance(d) + (r - q).abs() <= 1e-9 * (1.0 + r)
+            }
+            (Self::Ellipse(e), Self::Ellipse(f)) => {
+                let turn = (e.principal.get() - f.principal.get()).norm();
+                let size = (e.semi_u - f.semi_u).abs() + (e.semi_v - f.semi_v).abs();
+                e.centre.distance(f.centre) + size + turn * e.semi_max()
+                    <= 1e-9 * (1.0 + e.semi_max())
             }
             _ => false,
         }
@@ -1533,6 +1595,7 @@ fn legs_named(steps: &[Step<f64>], shape: &profile::ChainShape) -> Result<usize,
                 | StepForm::LineTo(_)
                 | StepForm::ContinueTo(_)
                 | StepForm::ArcTo(_)
+                | StepForm::EllipseTo(..)
                 | StepForm::TangentArcTo(_)
                 | StepForm::ArcOnto(_)
                 | StepForm::FarEndTo

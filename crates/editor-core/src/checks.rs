@@ -29,8 +29,8 @@
 //!   "checked and fine" and "not checked" are different answers.
 //! - **`skipped` is CONFIGURATION, and a check that could not look
 //!   says so as a FINDING.** The two are never folded. A resident
-//!   whose subject put something out of its reach — a shell whose
-//!   orientation would not read — reports that with its own typed evidence, because
+//!   whose subject put something out of its reach — a pair the census
+//!   could not decide — reports that with its own typed evidence, because
 //!   "the caller turned me off" and "the data would not let me look"
 //!   are two answers and only the first is reversible by changing the
 //!   configuration.
@@ -54,8 +54,8 @@ use std::sync::Arc;
 
 use core::fmt;
 
-use geom_core::{BandError, CertifiedBounds, Decide, Tol};
-use topo::{AtRestPolicy, ContactRecords, ShellClassifyError};
+use geom_core::{CertifiedBounds, Decide, Tol};
+use topo::{AtRestPolicy, ContactRecords};
 
 use crate::doc::Doc;
 use crate::eval::{Evaluation, NodeStanding};
@@ -73,10 +73,9 @@ pub mod quieting;
 pub enum CheckId {
     /// The connectedness check (I1(0b)): an operation that leaves a `⊔`'s
     /// arrival or the product in more separate pieces than the document
-    /// states. A piece is a solid, bounded by one `Outer` shell
-    /// ([`topo::classify_shells`]); internal voids are boundary, not
-    /// pieces, and are never counted. What the document states is read off
-    /// the recipe (`mod@pieces`), never supplied to a run.
+    /// states. A piece is a solid of a finished body, and a cavity is
+    /// boundary and no piece (`mod@pieces` says why). What the document
+    /// states is read off the recipe there, never supplied to a run.
     Connectedness,
     /// The `unproven-coincidence` lint (D10): a coincidence an
     /// operation decided from values that the door
@@ -101,11 +100,11 @@ pub enum CheckId {
 
 impl CheckId {
     /// The honesty label (DS6): whether this check's finding is a
-    /// theorem or a judgment. `Connectedness` is certified — the count
-    /// is exact and combinatorial; the one decided predicate under it
-    /// is the named shell-orientation read, whose in-band outcomes
-    /// surface as their own typed findings rather than moving the
-    /// count.
+    /// theorem or a judgment. `Connectedness` is certified: the count is
+    /// exact and combinatorial, the solids of a finished body, and the
+    /// check decides no predicate to make it. (So nothing under the label
+    /// needs the certifying scalar that the registry's doors ask for:
+    /// `work/coincide/the-check-registrys-certified-bound-has-no-reader-left.md`.)
     pub fn kind(self) -> CheckKind {
         match self {
             Self::Connectedness => CheckKind::Certified,
@@ -320,26 +319,11 @@ pub enum CheckEvidence {
         /// How the document would say the count is meant.
         answer: PiecesAnswer,
     },
-    /// A shell's orientation could not be read (an in-band or zero
-    /// signed volume, or a volume bracket straddling zero): this
-    /// subject's pieces cannot be counted, which is a finding, never a
-    /// silent skip (F6).
-    Escalated {
-        /// The typed refusal from the shell door.
-        source: ShellClassifyError,
-    },
-    /// A face of this subject is outside the flux inventory (the
-    /// props lane's typed refusal, inherited from tier-3 check 7's
-    /// machinery): the count cannot be computed, and says so.
-    Unsupported {
-        /// The typed refusal from the shell door.
-        source: ShellClassifyError,
-    },
-    /// The subject is not a finished body: tier 3 refuses it where the
-    /// shell door takes it (at the box scalars, a sweep's leaf, the
-    /// switch at `topo::AtRestPolicy::leaf`), so its shells are not
-    /// classified and its pieces are not counted. A finding, never
-    /// a silent skip (F6), and the walk goes on to the other outputs.
+    /// The subject is not a finished body: at the box scalars a sweep's
+    /// leaf holds no verdict (the switch at `topo::AtRestPolicy::leaf`),
+    /// and this one's finish refuses it, so its pieces are not counted. A
+    /// finding, never a silent skip (F6), and the walk goes on to the
+    /// other outputs.
     NotAtRest {
         /// The finish's findings on the subject, verbatim.
         errors: Vec<topo::ValidationError>,
@@ -484,7 +468,9 @@ pub struct CheckFinding {
 /// **What a finding is about.** The connectedness check's subject is a
 /// body of an operation's value; the unproven-coincidence check's is the
 /// node that decided the row, placement or not, which denotes no one body;
-/// the unused check's is an operation or a named variable.
+/// the at-rest check's is the body its census was taken over; the unused
+/// check's is an operation or a named variable. A part's finding, of any
+/// check, is about the instance it came through.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum FindingSubject {
     /// A body an operation builds, which [`subject_body`] resolves.
@@ -602,7 +588,7 @@ fn copy_apart(
 // ([`crate::finding::Depth`]). The subject is the finding's (node,
 // output) attribution, left out of the headline where the story names
 // what it is about. Where the finding forwards a refusal that carries
-// its own recourse (a shell door's, a validation finding's, a gather's),
+// its own recourse (a validation finding's, a gather's),
 // the whole ends in it, so `recourse` answers "" ("already told") there,
 // and the headline takes that refusal's ending alone
 // ([`crate::finding::ending`]). A quiet finding, a count, an
@@ -732,10 +718,11 @@ impl<'a> SaidFinding<'a> {
             CheckEvidence::UnprovenCoincidence { .. }
             | CheckEvidence::Interference { .. }
             | CheckEvidence::CarriedInterference { .. }
-            | CheckEvidence::CarriedCoincidence { .. } => true,
+            | CheckEvidence::CarriedCoincidence { .. }
+            | CheckEvidence::AtRest {
+                evidence: at_rest::AtRestEvidence::Carried(_),
+            } => true,
             CheckEvidence::Connectedness { .. }
-            | CheckEvidence::Escalated { .. }
-            | CheckEvidence::Unsupported { .. }
             | CheckEvidence::NotAtRest { .. }
             | CheckEvidence::AtRest { .. }
             | CheckEvidence::Unused { .. } => false,
@@ -769,20 +756,6 @@ impl<'a> SaidFinding<'a> {
                     None if whole => f.write_str(", and nothing in the document says it should"),
                     None | Some(_) => Ok(()),
                 }
-            }
-            CheckEvidence::Escalated { source } => {
-                f.write_str(UNCOUNTED)?;
-                if whole {
-                    write!(f, ": {}", source.payload())?;
-                }
-                Ok(())
-            }
-            CheckEvidence::Unsupported { source } => {
-                f.write_str(UNCOUNTED)?;
-                if whole {
-                    write!(f, ": {}", unsupported(source))?;
-                }
-                Ok(())
             }
             CheckEvidence::NotAtRest { errors } => {
                 f.write_str("its pieces are not counted: the body does not pass validation")?;
@@ -847,11 +820,16 @@ impl<'a> SaidFinding<'a> {
             }
             CheckEvidence::CarriedInterference { finding } => {
                 finding.route.say_at(f, by, self.depth)?;
-                f.write_str(if whole {
-                    " reports an overlap of its own: "
+                if whole {
+                    say!(
+                        f,
+                        " reports an overlap of its own in ",
+                        by.in_part(finding.doc.get()).read(finding.read),
+                        ": "
+                    )?;
                 } else {
-                    IN_ITS_PART
-                })?;
+                    f.write_str(IN_ITS_PART)?;
+                }
                 interference_words(
                     f,
                     &finding.finding,
@@ -994,23 +972,6 @@ impl<'a> SaidFinding<'a> {
             CheckEvidence::CarriedCoincidence { finding } => {
                 self.act_in_the_part(&finding.route, self.of_the_part(finding).recourse_words())
             }
-            // reads-at: at_rest — the connectedness check reads its escalation at rest
-            CheckEvidence::Escalated { source } => match source
-                .recourse(geom_brep::recourse::Reading::AtRest)
-            {
-                Some(recourse) => crate::Sentence::from(recourse.as_str()),
-                // A band's refusal states its own.
-                None => self.forwarded_recourse(|| sentence!(format_args!("{}", source.payload()))),
-            },
-            // reads-at: build — the shell door's refusal, read at the build the check ran
-            CheckEvidence::Unsupported { source } => match source
-                .recourse(geom_brep::recourse::Reading::Build)
-            {
-                Some(recourse) if !self.depth.whole() => crate::Sentence::from(recourse.as_str()),
-                _ => {
-                    self.forwarded_recourse(|| crate::Sentence::from(unsupported(source).as_str()))
-                }
-            },
             CheckEvidence::NotAtRest { errors } => self.forwarded_recourse(|| {
                 errors.first().map_or_else(crate::Sentence::new, |first| {
                     crate::Sentence::from(not_at_rest(first).as_str())
@@ -1026,15 +987,6 @@ impl<'a> SaidFinding<'a> {
 /// Joins the instance a part's finding came through to what was found in
 /// the part, in the headline.
 const IN_ITS_PART: &str = ": in its part, ";
-
-/// A body the connectedness check could not count.
-const UNCOUNTED: &str = "its pieces cannot be counted";
-
-/// The shell door's refusal, as the connectedness check reads it.
-fn unsupported(source: &ShellClassifyError) -> String {
-    // reads-at: build — the shell door's refusal, read at the build the check ran
-    source.render(geom_brep::recourse::Reading::Build)
-}
 
 /// The at-rest gate's finding, as the connectedness check reads it.
 fn not_at_rest(error: &topo::ValidationError) -> String {
@@ -1203,9 +1155,7 @@ impl CheckFinding {
             CheckEvidence::Interference { finding } => {
                 finding.quieting.as_ref().map(CarriedAssertion::Pair)
             }
-            CheckEvidence::Escalated { .. }
-            | CheckEvidence::Unsupported { .. }
-            | CheckEvidence::NotAtRest { .. }
+            CheckEvidence::NotAtRest { .. }
             | CheckEvidence::CarriedInterference { .. }
             | CheckEvidence::CarriedCoincidence { .. }
             | CheckEvidence::AtRest { .. }
@@ -1296,10 +1246,11 @@ pub struct ChecksReport {
     /// Checks that did not run because their severity is `Off`.
     pub skipped: Vec<CheckId>,
     /// **Checks whose answer a job at rest still owes** ([`DoorJob`]):
-    /// a state of the report, not a finding. Only
-    /// [`run_checks_at_rest_on`] leaves one here, until its job's
-    /// findings are settled in ([`ChecksReport::settle`]); a
-    /// synchronous run's report has none.
+    /// a state of the report, not a finding.
+    /// [`run_checks_at_rest_on`] leaves the coincidence door here, until
+    /// its job's findings are settled in ([`ChecksReport::settle`]); a
+    /// synchronous run's report has none. A caller that runs the registry
+    /// itself off its draw path names every check here until it answers.
     pub pending: Vec<CheckId>,
 }
 
@@ -1398,13 +1349,10 @@ pub enum ChecksError {
     /// A body the connectedness check counts, a `⊔`'s arrival or the
     /// product, has no value in this evaluation, and its standing says why
     /// and where the repair is — the [`crate::product()`] posture: a report
-    /// over a partial evaluation would claim more than was checked.
+    /// over a partial evaluation would claim more than was checked. So
+    /// does any node that the evaluation was not asked for
+    /// ([`NodeStanding::NotAsked`]).
     Placement(NodeStanding),
-    /// The run's tolerance cannot form a band.
-    Band {
-        /// The band construction failure.
-        error: BandError,
-    },
     /// The evaluation, or the subject, is of ANOTHER document (DI3).
     ///
     /// Mirrors [`crate::ProductError::EvaluationOfAnotherDocument`],
@@ -1465,7 +1413,6 @@ impl crate::spoken::Say for ChecksError {
                     crate::spoken::Said(&standing.of_counted(), by)
                 )
             }
-            Self::Band { error } => write!(f, "checks: {error}"),
             Self::EvaluationOfAnotherDocument { expected, found } => write!(
                 f,
                 "checks: the evaluation is of document {found}, not of \
@@ -1660,19 +1607,17 @@ impl<T: topo::AtRestPolicy + Decide> Subject<'_, T> {
 /// states of it, and the finding sits at the earliest operation that builds
 /// more. A count that is meant is said in the document,
 /// `assert(solids(x) = n)`, and its finding is then quiet, naming the
-/// assertion ([`CheckFinding::quiet`]). A body with a shell the door cannot
-/// classify is its own typed finding ([`CheckEvidence::Escalated`] /
-/// [`CheckEvidence::Unsupported`]), never a silent skip.
+/// assertion ([`CheckFinding::quiet`]). A body that does not finish is its
+/// own typed finding ([`CheckEvidence::NotAtRest`]), never a silent skip.
 ///
 /// # Errors
 ///
 /// [`ChecksError`] — an evaluation of another document, a counted body
-/// without a value in `ev`, a band the tolerance cannot form, or a document
-/// whose placements do not gather into a product for a resident that reads
-/// one. These mean the checks could not run at all; a check that ran
-/// and disagreed is a FINDING, not an error. [`ChecksError::Canceled`]
-/// once `stop`'s token cancels the coincidence door, which `stop` holds
-/// to its member budget.
+/// without a value in `ev`, or a document whose placements do not gather
+/// into a product for a resident that reads one. These mean the checks
+/// could not run at all; a check that ran and disagreed is a FINDING,
+/// not an error. [`ChecksError::Canceled`] once `stop`'s token cancels
+/// the coincidence door, which `stop` holds to its member budget.
 // bounds: checks — 2026-08-29, the advisory-check registry: one registry body at one bound, its
 // doors reading at_rest::LocalizeLane
 pub fn run_checks<
@@ -1722,8 +1667,8 @@ pub fn run_checks<
 /// # Errors
 ///
 /// [`ChecksError::EvaluationOfAnotherDocument`] for a mispaired
-/// argument; [`ChecksError::Placement`] and [`ChecksError::Band`], the
-/// registry's own preconditions; and [`ChecksError::Product`] when an
+/// argument; [`ChecksError::Placement`], the registry's own
+/// precondition; and [`ChecksError::Product`] when an
 /// enabled resident reads the subject and finds
 /// [`Subject::Unavailable`] — after the residents that read no subject
 /// have answered, so their refusals still come first; and
@@ -1783,6 +1728,9 @@ pub fn run_checks_at_rest_on<
     {
         return Err(refusal);
     }
+    if let Some(left_out) = ev.partial() {
+        return Err(ChecksError::Placement(left_out));
+    }
     let mut report = ChecksReport {
         document: doc.id(),
         findings: Vec::new(),
@@ -1799,6 +1747,11 @@ pub fn run_checks_at_rest_on<
     } else {
         unused(doc, &mut report);
     }
+    let at_rest::CarriedFindings {
+        interference,
+        at_rest: could_not_look,
+        coincidences,
+    } = at_rest::carried_findings(ev);
     let mut door = None;
     if cfg.severity(CheckId::UnprovenCoincidence) == Severity::Off {
         report.skipped.push(CheckId::UnprovenCoincidence);
@@ -1811,13 +1764,12 @@ pub fn run_checks_at_rest_on<
         });
     } else {
         let rows = door_rows(doc, ev, &subject, tol);
-        let carried = carried_coincidences(ev);
-        if !rows.is_empty() || !carried.is_empty() {
+        if !rows.is_empty() || !coincidences.is_empty() {
             report.pending.push(CheckId::UnprovenCoincidence);
             door = Some(DoorJob {
                 document: doc.id(),
                 rows,
-                carried,
+                carried: coincidences,
                 resolver: ev.parts_as_read(),
                 tol,
                 at: report.findings.len(),
@@ -1834,7 +1786,8 @@ pub fn run_checks_at_rest_on<
             refusal: refusal.clone(),
         });
     } else {
-        at_rest(doc, ev, &subject, tol, &mut report);
+        let carried = (interference, could_not_look);
+        at_rest(doc, ev, &subject, carried, tol, &mut report);
     }
     Ok((report, door))
 }
@@ -2052,24 +2005,6 @@ fn left_in_a_part(
     }
 }
 
-/// **The rows `ev`'s parts owe their own doors**: every evaluated
-/// value's carried rows, in evaluation order, each once per part row
-/// ([`at_rest::once_per_part_row`]), so a part placed twice, or an
-/// instance and its placements, ask once, by the first route.
-pub(crate) fn carried_coincidences<T: topo::AtRestPolicy + Decide>(
-    ev: &Evaluation<T>,
-) -> Vec<at_rest::CarriedCoincidenceRows> {
-    let mut rows = Vec::new();
-    for carry in ev
-        .order
-        .iter()
-        .filter_map(|&node| ev.stand(node).ok().map(crate::eval::Stand::carry))
-    {
-        at_rest::once_per_part_row(&mut rows, carry.findings.coincidences.iter().cloned());
-    }
-    rows
-}
-
 /// The `unproven-coincidence` resident's findings: each row the door
 /// leaves unproven, reported against its row set's subject.
 fn door_findings<P: crate::program::ProfilePayload>(
@@ -2207,100 +2142,75 @@ fn unused<P: crate::program::ProfilePayload>(doc: &Doc<P>, report: &mut ChecksRe
         }));
 }
 
-/// **The at-rest resident's pass** (D10 `[assertions]`): each census at
-/// rest as the gather kept it, the product's first and then each `⊔` the
-/// product does not read ([`crate::Product::assembles`]), in document
-/// order. Each reports, under its `⊔`, its interference findings and
-/// what it could not look at ([`at_rest::reading`]), then the findings
-/// its parts carried up, each part row once across the whole report. A
-/// `⊔` whose operands did not gather is one could-not-look finding. A
-/// world with no body reports every `⊔` beside it all the same.
+/// **The at-rest resident's pass** (D10 `[assertions]`): what each
+/// census of this document found ([`at_rest::own_readings`]), under the
+/// body it was taken over, the product's first and then each `⊔` the
+/// product does not read, in whatever space, in document order; then
+/// what its parts carried up ([`at_rest::carried_findings`]), the overlaps
+/// and then what they could not look at, under the instance each came
+/// through, each part row once. A world with no body
+/// reports every `⊔` beside it all the same.
 ///
-/// It runs no census and no predicate of its own: the census ran once,
-/// in the gather, and this reads it.
+/// It runs no census and no predicate of its own: each census ran once,
+/// at its door, and this reads it.
 fn at_rest<P: crate::program::ProfilePayload, T: at_rest::LocalizeLane>(
     doc: &Doc<P>,
     ev: &Evaluation<T>,
     subject: &Subject<'_, T>,
+    (interference, could_not_look): (
+        Vec<at_rest::CarriedInterference>,
+        Vec<at_rest::CarriedAtRestFinding>,
+    ),
     tol: Tol,
     report: &mut ChecksReport,
 ) {
     let elsewhere;
-    let (world, assembles) = match subject {
-        Subject::Product(gathered) => (
-            doc.product().map(|read| (read, &**gathered)),
-            &gathered.assembles[..],
-        ),
+    let (product, assembles) = match subject {
+        Subject::Product(gathered) => (Some(&**gathered), &gathered.assembles[..]),
         Subject::EmptyProduct => {
             elsewhere = product::assemble_gathers(doc, ev, tol, None);
             (None, &elsewhere[..])
         }
         Subject::Unavailable { .. } => return,
     };
-    let mut carried_interference: Vec<at_rest::CarriedInterference> = Vec::new();
-    let mut carried_at_rest: Vec<at_rest::CarriedAtRestFinding> = Vec::new();
-    let finding = |read, evidence, quiet| CheckFinding {
+    let finding = |subject, evidence, quiet| CheckFinding {
         check: CheckId::AtRest,
-        subject: FindingSubject::Census { read },
+        subject,
         evidence,
         quiet,
     };
-    let gathers = world
-        .map(|(read, product)| (read, Ok(product)))
-        .into_iter()
-        .chain(
-            assembles
-                .iter()
-                .map(|a| (a.var, a.gather.as_ref().map(|p| &**p))),
-        );
-    for (read, gather) in gathers {
-        let product = match gather {
-            Ok(product) => product,
-            Err(refusal) if refusal.kind().means_no_body() => continue,
-            Err(refusal) => {
-                let evidence = at_rest::AtRestEvidence::NotGathered(refusal.clone());
-                report
-                    .findings
-                    .push(finding(read, CheckEvidence::AtRest { evidence }, None));
-                continue;
-            }
-        };
-        let reading = at_rest::reading(doc, product, tol);
+    for (read, reading) in at_rest::own_readings(doc, product, assembles, tol) {
+        let census = FindingSubject::Census { read };
         for interference in reading.interference {
             let quiet = interference.quiet;
             let evidence = CheckEvidence::Interference {
                 finding: Box::new(interference),
             };
-            report.findings.push(finding(read, evidence, quiet));
+            report
+                .findings
+                .push(finding(census.clone(), evidence, quiet));
         }
         for evidence in reading.could_not_look {
+            let evidence = CheckEvidence::AtRest { evidence };
             report
                 .findings
-                .push(finding(read, CheckEvidence::AtRest { evidence }, None));
+                .push(finding(census.clone(), evidence, None));
         }
-        let earlier = carried_interference.len();
-        at_rest::once_per_part_row(
-            &mut carried_interference,
-            product.carried_interference.iter().cloned(),
-        );
-        for row in &carried_interference[earlier..] {
-            let quiet = row.finding.quiet;
-            let evidence = CheckEvidence::CarriedInterference {
-                finding: Box::new(row.clone()),
-            };
-            report.findings.push(finding(read, evidence, quiet));
-        }
-        let earlier = carried_at_rest.len();
-        at_rest::once_per_part_row(
-            &mut carried_at_rest,
-            product.carried_at_rest.iter().cloned(),
-        );
-        for row in &carried_at_rest[earlier..] {
-            let evidence = at_rest::AtRestEvidence::Carried(Box::new(row.clone()));
-            report
-                .findings
-                .push(finding(read, CheckEvidence::AtRest { evidence }, None));
-        }
+    }
+    for row in interference {
+        let through = FindingSubject::Node(row.route.through);
+        let quiet = row.finding.quiet;
+        let evidence = CheckEvidence::CarriedInterference {
+            finding: Box::new(row),
+        };
+        report.findings.push(finding(through, evidence, quiet));
+    }
+    for row in could_not_look {
+        let through = FindingSubject::Node(row.route.through);
+        let evidence = CheckEvidence::AtRest {
+            evidence: at_rest::AtRestEvidence::Carried(Box::new(row)),
+        };
+        report.findings.push(finding(through, evidence, None));
     }
 }
 
@@ -2341,8 +2251,8 @@ pub fn subject_body<P, T: topo::AtRestPolicy + Decide>(
     };
     product::sources_of(value)?
         .into_iter()
-        .find(|(ix, _, _, _)| *ix == u32::from(port))
-        .map(|(_, body, contacts, _)| (body, contacts))
+        .find(|(ix, _, _)| *ix == u32::from(port))
+        .map(|(_, body, contacts)| (body, contacts))
 }
 
 /// The ONE refusing path of the registry: refuses iff `report` carries

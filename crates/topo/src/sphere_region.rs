@@ -136,7 +136,9 @@
 //!   face side at the closest crossing, at the sphere's radius.
 //! - `SphereRegionRead::Component`: which curve of what an arc is read
 //!   across along a leg a root lies on, and an arc's offset from a ray's
-//!   plane it is parallel to: on the leg's circle, or apart from it.
+//!   plane it is parallel to: on the leg's circle, or apart from it; and the
+//!   distance of a circle about a leg's own axis from the leg, on the band
+//!   padded by its own top.
 //! - `curve_face_pose_*` and `curve_face_cross_*`: where an arc crosses
 //!   a ray's plane or the surface square to the sphere along a parallel,
 //!   the curve × face pose's and crossing's rows.
@@ -192,6 +194,8 @@ geom_core::decisions! {
         ArcSpan,
         /// A circle span's two readings disagree.
         ArcStraddle,
+        /// A circle edge winds past a whole turn.
+        ArcWound,
         /// The point is an end of a spline edge.
         SplineEnd,
         /// The point is clear of a piece of a spline edge.
@@ -245,9 +249,8 @@ fn tangent<T: Decide>(a: Vec3<T>, raw: Vec3<T>) -> Vec3<T> {
 
 /// `face`'s region on its own sphere, or `None` when an edge of it is
 /// neither a circle nor a spline — a line, an ellipse or a spiric, none
-/// of which lies on a sphere — or has no certified carrier and is no
-/// placeholder ([`crate::null::is_placeholder`]). A placeholder bounds
-/// nothing and is left out ([`region::boundary`]). A spline is read on
+/// of which lies on a sphere — or is a gap in the boundary
+/// ([`region::boundary`]). A spline is read on
 /// its certified carrier (a periodic cubic's clamped view over the
 /// edge's span), which tier 3 places on the face's sphere, as every
 /// edge of the face, and crossed by the curve × face table's ring
@@ -256,7 +259,8 @@ fn tangent<T: Decide>(a: Vec3<T>, raw: Vec3<T>) -> Vec3<T> {
 /// # Errors
 ///
 /// [`PointInSolidError::CorruptFace`] for a key that does not resolve, a
-/// surface that is not a sphere, or an outer loop with no cycle.
+/// surface that is not a sphere; a face with no outline as
+/// [`region::boundary`] refuses it.
 ///
 /// # Panics
 ///
@@ -429,9 +433,8 @@ impl<T: Decide> SphereFaceRegion<T> {
     }
 
     /// A lower bound on the distance from `m` to every arc but the `k`th:
-    /// the least of the arcs' distances from `m`, a circle's closed-form
-    /// ([`geom::Curve3::distance_within`]), a spline's its cover's nearest
-    /// ([`crate::cover::arc_cover`]). A spline with no cover over its span
+    /// the least of the arcs' distances from `m`
+    /// ([`crate::cover::arc_nearest`]). An arc with no cover over its span
     /// leaves no room.
     fn clearance(&self, k: usize, m: Point3<T>) -> T {
         let mut least: Option<T> = None;
@@ -440,23 +443,8 @@ impl<T: Decide> SphereFaceRegion<T> {
                 continue;
             }
             let span = (arc.t0, arc.t1);
-            let gap = match arc.carrier {
-                geom::Curve3::Circle(_) => {
-                    let Some(gap) = arc.carrier.distance_within(m, span) else {
-                        unreachable!(
-                            "a circle's arc distance is closed-form \
-                             (geom::Curve3::distance_within): a circle whose azimuth read no \
-                             parameter"
-                        )
-                    };
-                    gap
-                }
-                // cover-reader: prunes — a spline arc's cover's nearest distance from the aim's foot bounds the room its step keeps off that arc: a looser cover shortens the step, and the aim only steers the side reader's ray, whose count reads the side wherever it lands, so it costs where the ray goes, never an answer
-                _ => crate::cover::arc_cover(&arc.carrier, span).map_or_else(
-                    |_| T::zero(),
-                    |cover| cover.distance_range(&geom::cover::Site::Point(m)).0,
-                ),
-            };
+            // cover-reader: prunes — the arc's nearest distance from the aim's foot, a spline's off its cover, bounds the room its step keeps off that arc: a looser cover shortens the step, and the aim only steers the side reader's ray, whose count reads the side wherever it lands, so it costs where the ray goes, never an answer
+            let gap = crate::cover::arc_nearest(&arc.carrier, span, m).unwrap_or_else(T::zero);
             least = Some(least.map_or(gap, |l| l.min(gap)));
         }
         // A face of one arc: nothing else to keep off.
@@ -2243,6 +2231,75 @@ mod tests {
                 }),
             }
         }
+    }
+
+    /// **No side is read wrong on a face of circle and spline arcs.** Lunes
+    /// with a parallel end, and zones, on random frames, each arc carried on
+    /// its circle or on that arc's rational quadratic. Each is asked at
+    /// random points and at the ones that share a parallel or a meridian
+    /// with a corner or its mirrors, up to 30 zero bands off it. A side is
+    /// read off the point's angles, and any answer is that side.
+    #[test]
+    fn faces_of_circle_and_spline_arcs_read_no_wrong_side() {
+        use core::f64::consts::{PI, TAU};
+        use faces::{build, lune, rot, sph, zone};
+        const ZERO: f64 = 1e-9;
+        let b = Band::new(ZERO, 10.0 * ZERO).unwrap();
+        let mut rng = test_utils::fuzz::start("sphere_region::circle_and_spline_arcs");
+        let (mut asked, mut answered, mut inside) = (0, 0, 0);
+        for case in 0..test_utils::fuzz::scaled(24) {
+            let flip = case % 4 >= 2;
+            let (lo, w, top) = (
+                rng.range(0.0, TAU),
+                rng.range(0.4, 2.8),
+                rng.range(0.3, 2.5),
+            );
+            let shape = if case % 2 == 0 {
+                lune(lo, w, top, flip)
+            } else {
+                zone(rng.range(0.0, 3.0), 0.3 * w, 0.3 * w + 0.5, flip)
+            };
+            let beta = rng.range(0.1, 3.0);
+            let mut region = build::<f64>(
+                &shape.specs,
+                beta,
+                [0.0; 3],
+                1.0,
+                geom_brep::FaceSense::ALONG,
+                crate::region::fixture_turn,
+            );
+            for e in &mut region.edges {
+                if rng.below(2) == 0 {
+                    *e = crate::region::fixture_spline_of_arc(e);
+                }
+            }
+            for _ in 0..60 {
+                let mut at = (rng.range(0.05, 3.09), rng.range(0.0, TAU));
+                let off = [0.0, 0.5, 3.0, 30.0][rng.below(4)] * ZERO;
+                let kind = rng.below(4);
+                if kind != 0 {
+                    at.0 = [top, PI - top][rng.below(2)] + off;
+                }
+                if kind != 1 {
+                    at.1 = [lo, lo + w, lo + PI, lo + w + PI, -lo][rng.below(5)] + off;
+                }
+                let v = sph(at.0, at.1);
+                let (side, clear) = (shape.truth)(v);
+                if clear < 1e-7 {
+                    continue;
+                }
+                asked += 1;
+                let p = rot(beta, v);
+                if let Ok(Some(read)) = region.contains(Point3::new(p[0], p[1], p[2]), b) {
+                    answered += 1;
+                    inside += usize::from(read);
+                    assert_eq!(read, side, "case {case}, {}, {at:?}", shape.name);
+                }
+            }
+        }
+        println!("{answered} of {asked} answered, {inside} of them inside");
+        assert!(4 * answered > 3 * asked, "{answered} of {asked} answered");
+        assert!(inside > asked / 20, "{inside} of {asked} inside");
     }
 
     /// **A crossing beside a spline arc's end is landed or set aside,

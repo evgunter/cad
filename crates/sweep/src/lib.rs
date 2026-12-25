@@ -28,9 +28,9 @@
 //! the sketch plane's normal `n = u × v` (the placement's third linear
 //! column). The sweep owns how that winding meets 3-space:
 //!
-//! - **Extrusion direction.** The extrusion vector `w` must be
-//!   trilean-parallel to `n` (M2 restriction: oblique extrusion is a
-//!   typed error — see [`ExtrudeError::ObliqueExtrusion`]). The signed
+//! - **Extrusion direction.** The extrusion vector `w` must leave the
+//!   sketch plane; how far it may lean off `n` depends on the profile
+//!   ([`Extrusion::Vector`]). The signed
 //!   normal component `w · n` classifies through the named predicate
 //!   `ExtrusionRead::NormalComponent` (margin in meters — it *is* the
 //!   displacement): definitely positive or negative proceeds; zero
@@ -133,6 +133,7 @@ pub mod loft;
 pub mod path_sweep;
 pub mod revolve;
 pub mod skin;
+pub mod strut;
 // The lowering the sweep verbs share (its own docs say what is in it
 // and what deliberately is not); crate-internal, so not `pub`.
 mod swept;
@@ -181,12 +182,12 @@ pub use revolve::{
 pub use geom_brep::{ChordRefusal, SketchLine, SketchSegment};
 pub use profile::{ConstructedLoop, ProfileLoop};
 pub use skin::{
-    ArcSweepDecision, LoftGeometry, LoopForm, LoopOutline, PathCarryRead, PathDecision,
-    ProfileRefusal, Section, SectionLoop, SectionMismatch, SegmentError, SkinError, loft_geometry,
-    loft_parameters, make_compatible, segment_curve, skin, skin_on, skin_parameters,
-    sweep_geometry, sweep_places,
+    ArcSweepDecision, LoftGeometry, PathCarryRead, PathDecision, ProfileRefusal, Section,
+    SectionLoop, SegmentError, SkinError, loft_geometry, loft_parameters, make_compatible,
+    segment_curve, skin, skin_on, skin_parameters, sweep_geometry, sweep_places,
 };
 
+pub use strut::{LoftMatch, MatchError, MatchSite, Rim, Round, Strut, StrutEnd, StrutRead, Struts};
 pub use swept::CosurfaceRead;
 
 pub mod blend;
@@ -200,11 +201,13 @@ mod offer_rows;
 
 /// **A stored edge is restated through `topo`'s restatement door**
 /// (`topo::Body::restate_stored_edge`, which certifies it as the
-/// kernel's), never through the re-description doors that certify a
-/// carrier as the caller's. Each file of this crate that calls one of those doors is
+/// kernel's), never through `set_edge_curve`, which certifies a carrier
+/// as the caller's. Each file of this crate that calls that door is
 /// listed with its count, every call certifying a carrier the file
 /// computes, so a new call cannot land without its author deciding
-/// which it is.
+/// which it is. A re-chart (`set_face_surfaces_describing`) is not
+/// counted: its listing says of each edge whether it keeps its curve,
+/// and the door certifies a kept one as the kernel's.
 ///
 /// It reads spelling over every source file, tests included, with
 /// comments and literals blanked. It cannot match a door reached
@@ -214,19 +217,16 @@ mod offer_rows;
 mod restatement_census {
     use test_utils::source::{boundary_after, boundary_before, code_only, crate_dir, rust_sources};
 
-    /// `topo`'s re-description doors that certify a carrier as their
+    /// `topo`'s re-description door that certifies a carrier as its
     /// caller's.
-    const DOORS: [&str; 2] = ["set_edge_curve", "set_face_surfaces_describing"];
+    const DOORS: [&str; 1] = ["set_edge_curve"];
 
     /// Each call of a door in [`DOORS`], by file and door: a loft strut,
     /// as the column of both walls it parts or its one wall's boundary
-    /// iso (`loft.rs`), a blend's contact edge on
-    /// the carrier its surgery builds (`blend/surgery.rs`), and that
-    /// file's junction-verdict row moving a face onto a record of its own
-    /// that it copies from the face (`blend/surgery.rs`).
-    const COMPUTED: [(&str, &str, usize); 3] = [
+    /// iso (`loft.rs`), and a blend's contact edge on
+    /// the carrier its surgery builds (`blend/surgery.rs`).
+    const COMPUTED: [(&str, &str, usize); 2] = [
         ("blend/surgery.rs", "set_edge_curve", 1),
-        ("blend/surgery.rs", "set_face_surfaces_describing", 1),
         ("loft.rs", "set_edge_curve", 1),
     ];
 

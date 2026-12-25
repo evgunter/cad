@@ -54,8 +54,9 @@
 //! where that text is kept; [`entered`], which reads the Enter that left
 //! a one-line field; `under`, which answers the widget at a point of the
 //! last frame; `begins_at`, which reads a frame's time before it
-//! begins; and `drops_driven`, which says why a choice that would drop an
-//! expression is greyed.
+//! begins; `drops_driven`, which says why a choice that would drop an
+//! expression is greyed; and `closes_a_path`, which says why a choice
+//! that would close a path is.
 //! Every read of Escape is [`escape`]'s, the one record of the field with
 //! the keyboard is [`typing`]'s, and where the keyboard goes on from a
 //! field it left is [`tabbing`]'s.
@@ -2413,7 +2414,7 @@ fn typed_count(
     let formula =
         crate::session::parse_in(&scope(), text).map_err(|refused| words(refused.into()))?;
     // Any slot that is a count answers alike, and its words name none.
-    slot_admits(SlotId::VDegree, &formula)
+    slot_admits(SlotId::VDegree, sketch::ReadAs::default(), &formula)
         .map_err(|error| words(Refusal::Edit(Box::new(error))))?;
     let count = if formula.is_zero() {
         0
@@ -2626,6 +2627,11 @@ pub(crate) trait ArgDoors {
     fn doors(&mut self, _ui: &mut egui::Ui, _row: usize) -> bool {
         false
     }
+    /// What the steps are read as: a path takes no step that closes it
+    /// ([`closes_a_path`]).
+    fn read_as(&self) -> sketch::ReadAs {
+        sketch::ReadAs::Loops
+    }
     /// **The arguments of row `row` that an expression drives.** A
     /// choice whose step would not have one is greyed
     /// ([`drops_driven`]). None where no row is held to a document.
@@ -2640,6 +2646,15 @@ pub(crate) trait ArgDoors {
     /// What row `row`'s arguments say under the row once it is drawn:
     /// a door opened from its menu, and its notes.
     fn under(&mut self, ui: &mut egui::Ui, row: usize);
+}
+
+/// **Why a path does not take what closes a loop**, where `read` is one:
+/// what a verb or an end that closes is greyed with.
+pub(crate) fn closes_a_path(read: sketch::ReadAs) -> Option<String> {
+    match read {
+        sketch::ReadAs::Loops => None,
+        sketch::ReadAs::Path => Some("a path ends open, and this closes it".to_owned()),
+    }
 }
 
 /// **Why a step's change from the arguments `was` to `now` is refused**,
@@ -2862,12 +2877,11 @@ pub(crate) fn target_fields(
         twin(second, StepArg::TargetX, StepArg::Target2X),
         twin(second, StepArg::TargetY, StepArg::Target2Y),
     ];
-    let driven = args.driven(row);
+    let (driven, read) = (args.driven(row), args.read_as());
     let drops = |option: TargetKind| match option {
         TargetKind::Point => None,
-        TargetKind::Start | TargetKind::StartArriving => {
-            drops_driven(&driven, &coordinates, &[], option.phrase())
-        }
+        TargetKind::Start | TargetKind::StartArriving => closes_a_path(read)
+            .or_else(|| drops_driven(&driven, &coordinates, &[], option.phrase())),
     };
     let least = widest(ui, TargetKind::ALL.iter().map(|kind| kind.phrase()));
     combo(ui, ("path_target", salt), kind.phrase(), least).show_ui(ui, |ui| {
@@ -3061,6 +3075,9 @@ pub(crate) fn arc_fields(
             let len_arg = twin(second, StepArg::ArcLenVal, StepArg::ArcLenVal2);
             number_arg(ui, args, row, len_arg, "arc length", len);
         }
+        ArcData::End { target } => {
+            target_fields(ui, salt, (args, row, second), targets, target);
+        }
     }
 }
 
@@ -3106,6 +3123,10 @@ impl ArgDoors for FirstField<'_> {
 
     fn doors(&mut self, ui: &mut egui::Ui, row: usize) -> bool {
         self.doors.doors(ui, row)
+    }
+
+    fn read_as(&self) -> sketch::ReadAs {
+        self.doors.read_as()
     }
 
     fn driven(&self, row: usize) -> Vec<StepArg> {
@@ -3186,6 +3207,21 @@ pub(crate) fn path_step_fields(
             target_fields(ui, salt, (args, row, false), None, target);
         }
         Step::ArcTo(spec) => arc_fields(ui, salt, "", (args, row, false), at(0), spec),
+        Step::EllipseTo {
+            c,
+            along,
+            factor,
+            winding,
+            target,
+        } => {
+            ui.label("centre");
+            point_args(ui, args, row, CENTRE, c);
+            number_arg(ui, args, row, StepArg::DirX, "along dx", &mut along.x);
+            number_arg(ui, args, row, StepArg::DirY, "dy", &mut along.y);
+            number_arg(ui, args, row, StepArg::Stretch, "stretch", factor);
+            winding_picker(ui, salt, winding);
+            target_fields(ui, salt, (args, row, false), None, target);
+        }
         // The two mixed verbs read in the order their names do, so the
         // row is the step spelled left to right. A fillet-then-arc's
         // arc is the step's ARRIVAL spec, and carries its roles.
@@ -3241,6 +3277,19 @@ pub(crate) fn path_step_fields(
             // drawn widget must not rewrite a document value.
             args.count(ui, row, "n", n, MIN_CIRCLE_SPLIT..=MAX_CIRCLE_SPLIT);
             number_arg(ui, args, row, StepArg::Phase, "phase", phase);
+        }
+        Step::Ellipse {
+            centre,
+            along,
+            a,
+            b,
+        } => {
+            ui.label("centre");
+            point_args(ui, args, row, CENTRE, centre);
+            number_arg(ui, args, row, StepArg::DirX, "along dx", &mut along.x);
+            number_arg(ui, args, row, StepArg::DirY, "dy", &mut along.y);
+            number_arg(ui, args, row, StepArg::SemiAlong, "semi-axis along", a);
+            number_arg(ui, args, row, StepArg::SemiAcross, "semi-axis across", b);
         }
         Step::Rectangle {
             centre,
@@ -3342,6 +3391,24 @@ pub(crate) fn combo(
     egui::ComboBox::from_id_salt(salt)
         .selected_text(label)
         .width(least)
+}
+
+/// **`combo`'s list, open as far as `height`** before it scrolls. `egui`
+/// lays a new popup out in the style's `default_area_size`, 400 points
+/// tall, and [`egui::ComboBox::height`] only ever lowers that. So the
+/// default is `height` while this list is laid out, and no other popup's.
+pub(crate) fn tall_list<R>(
+    ui: &mut egui::Ui,
+    combo: egui::ComboBox,
+    height: f32,
+    list: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::InnerResponse<Option<R>> {
+    let ctx = ui.ctx().clone();
+    let room = ctx.global_style().spacing.default_area_size.y;
+    ctx.global_style_mut(|style| style.spacing.default_area_size.y = height);
+    let shown = combo.height(height).show_ui(ui, list);
+    ctx.global_style_mut(|style| style.spacing.default_area_size.y = room);
+    shown
 }
 
 /// **A fold under `heading`**, its words whole: a heading longer than a
@@ -3910,6 +3977,7 @@ mod roster_tests {
             "under",
             "begins_at",
             "drops_driven",
+            "closes_a_path",
         ];
         found.sort_unstable();
         let mut named_sorted = named;
@@ -6096,6 +6164,7 @@ mod value_field_tests {
                     profile: profile.into(),
                     distance: Formula::written_length(WrittenLength::canonical_in(canonical, MM))
                         .expect("a finite written length"),
+                    slide: pncad::document::straight(),
                 },
                 tol,
             );

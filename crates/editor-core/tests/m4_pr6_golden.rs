@@ -25,11 +25,12 @@
 use crate::fixture;
 
 use editor_core::UnitSym;
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, EntityKind, EvalOptions, Formula, FreeVar,
     LoopProgram, Node, NodeStanding, PersistError, ProfileDoc, ProfileProgram, ProgramArcData,
     ProgramStep, ProgramTarget, RoleSeg, StableName, VarName, appearance::Attr, appearance::Rgba8,
-    apply, evaluate, load, meta::MetaValue, save, witness::WitnessDatum,
+    apply, load, meta::MetaValue, save, witness::WitnessDatum,
 };
 use fixture::{ang, desc, len, len2, scl};
 use geom_core::Tol;
@@ -115,6 +116,7 @@ fn golden() -> ProfileDoc {
             node: Box::new(Node::Extrude {
                 profile: arc_profile.into(),
                 distance: Formula::named(VarName::from_static("depth"), Dimension::Length),
+                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         },
@@ -212,6 +214,7 @@ fn golden() -> ProfileDoc {
             node: Box::new(Node::Extrude {
                 profile: square.into(),
                 distance: len(0.5),
+                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         },
@@ -370,6 +373,7 @@ fn golden() -> ProfileDoc {
             node: Box::new(Node::Extrude {
                 profile: box_profile.into(),
                 distance: len(0.5),
+                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         },

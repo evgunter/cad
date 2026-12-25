@@ -76,6 +76,8 @@ mod curves_accel_upper_bound;
 mod curves_anchored_resolution;
 #[path = "curves/arc_window_adversarial.rs"]
 mod curves_arc_window_adversarial;
+#[path = "curves/belly_after_turns.rs"]
+mod curves_belly_after_turns;
 #[path = "curves/boxes.rs"]
 mod curves_boxes;
 #[path = "curves/compose.rs"]
@@ -132,6 +134,8 @@ mod curves_n1r2_dump;
 mod curves_n1r2_lift_probes;
 #[path = "curves/n1r2_lift_probes_interval.rs"]
 mod curves_n1r2_lift_probes_interval;
+#[path = "curves/nearest_on.rs"]
+mod curves_nearest_on;
 #[path = "curves/nurbs_differential.rs"]
 mod curves_nurbs_differential;
 #[path = "curves/nurbs_interval.rs"]

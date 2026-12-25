@@ -43,7 +43,7 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 use super::canonical;
 use super::nest::{Descent, Kept, Stopped, descend};
-use crate::node::{RecipeNodeId, SectionId, StepId};
+use crate::node::{RecipeNodeId, SectionId, StepId, StrutId};
 use crate::var::VarId;
 
 /// **The handle a role segment holds its argument [`StableName`] by**:
@@ -916,6 +916,36 @@ macro_rules! piece_debug {
 piece_debug!(ProfileEdgeRef);
 piece_debug!(ProfileVertexRef);
 
+/// **What one section gives a loft's wall** ([`RoleSeg::LoftWall`]): the
+/// piece the wall runs along there, or the one point both its struts pass
+/// through.
+#[derive(
+    Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+#[serde(deny_unknown_fields)]
+pub enum LoftRim {
+    /// A piece.
+    Side(ProfileEdgeRef),
+    /// A vertex: the wall comes to a point there.
+    Corner(ProfileVertexRef),
+    /// A point part way along this piece, which the wall comes to. The
+    /// pieces do not say which point, and the strut that follows them does
+    /// ([`RoleSeg::PastStrut`]).
+    Within(ProfileEdgeRef),
+}
+
+impl LoftRim {
+    /// The piece the rim rests on: itself, the one that starts at the
+    /// vertex, or the one the point is on.
+    #[must_use]
+    pub fn piece(&self) -> ProfileEdgeRef {
+        match self {
+            Self::Side(e) | Self::Within(e) => e.clone(),
+            Self::Corner(v) => v.piece(),
+        }
+    }
+}
+
 impl ProfileEdgeRef {
     /// The authored step this piece belongs to, where it is one.
     #[must_use]
@@ -1276,12 +1306,12 @@ pub enum RoleSeg {
     CapVertex(CapEnd, ProfileVertexRef),
 
     // ---- Loft ----
-    /// A loft wall: each section it spans, by its id, with the piece
-    /// the skin paired into the wall there, in section order — every
+    /// A loft wall: each section it spans, by its id, with what the
+    /// section gives the wall ([`LoftRim`]), in section order — every
     /// section, or a degree-1 slab's two. A loft's caps, rims and cap
     /// vertices are the extrude's roles, each spelled with its own end
     /// section's locator.
-    LoftWall(Vec<(SectionId, ProfileEdgeRef)>),
+    LoftWall(Vec<(SectionId, LoftRim)>),
     /// A loft seam: the wall–wall edge through the vertices the skin
     /// paired, each with its section's id, in section order.
     LoftSeam(Vec<(SectionId, ProfileVertexRef)>),
@@ -1305,6 +1335,20 @@ pub enum RoleSeg {
     /// between those two walls, after `RimEdge` the cap vertex, and
     /// after `LoftSectionEdge` the interior section's vertex.
     SubArcJoint(u32),
+    /// **What of a loft entity lies past a strut that ends part way along
+    /// a side**, composed after the segment that names it by its pieces
+    /// and before any [`RoleSeg::SubArc`]: the wall, the rim edge or the
+    /// interior section's edge that the strut starts, walking the loop on
+    /// (`names/README.md`, N1). Where the strut starts it at a vertex, of
+    /// every section the entity lies on, the pieces alone name it and it
+    /// carries none.
+    PastStrut(StrutId),
+    /// **What of a loft lies at a strut that ends part way along a side**,
+    /// composed after the segment that names what the strut starts, as
+    /// [`RoleSeg::PastStrut`]: after `LoftWall` the seam, after `RimEdge`
+    /// the cap vertex, and after `LoftSectionEdge` the interior section's
+    /// vertex.
+    AtStrut(StrutId),
     /// **One leg's piece of a path sweep entity**, composed after the
     /// extrude role that names the whole along the path:
     /// `[Lateral(..), Leg(k)]` the wall leg `k` sweeps, and
@@ -1838,6 +1882,19 @@ pub enum VerbatimEdge<'a> {
         /// The mirror plane.
         plane: &'a crate::pose::RoleRead<crate::VarId>,
     },
+    /// Every face, edge and vertex of the body drafted: a
+    /// [`Node::Draft`](crate::node::Node::Draft), which moves its walls
+    /// and the cells at them and makes none (`docs/DRAFT-DESIGN.md`,
+    /// DR5). A face it did not select holds its surface; every other
+    /// cell a walk reads is this node's own. The drafted body's own row
+    /// is minted at the draft.
+    Drafted {
+        /// The body drafted: what the walls are selected in, `None` where
+        /// the selection is no more.
+        body: Option<crate::VarId>,
+        /// The selection of the walls.
+        walls: crate::VarId,
+    },
     /// Every entity of the source, copied (D10 `[placement.placement]`):
     /// a [`Node::Place`](crate::node::Node::Place)'s copy of its
     /// `source`, or an instance's copy of its part's product, whose
@@ -1851,21 +1908,25 @@ pub enum VerbatimEdge<'a> {
 }
 
 impl VerbatimEdge<'_> {
-    /// **The read whose names the edge carries**: the split's target,
-    /// the mirror's body, the copy's source; `None` for an instance,
-    /// whose names are its part's and are read in no body here.
+    /// **The body read whose names the edge carries**: the split's
+    /// target, the mirror's body, the body a draft's walls are selected
+    /// in, the copy's source. `None` for an instance, whose names are its
+    /// part's and are read in no body here, and for a draft whose walls
+    /// are no selection the document holds.
     #[must_use]
     pub fn carried_read(&self) -> Option<crate::VarId> {
         match *self {
             Self::Intact { target } => Some(target),
             Self::Reflected { body, .. } => Some(body),
+            Self::Drafted { body, .. } => body,
             Self::Copied { source } => source,
         }
     }
 }
 
-/// **The name-carrying edge `node` is, if any**: a part's projection,
-/// a split's intact entities, a mirror's image (N1's pass-through ops). Every other node
+/// **The name-carrying edge `node` of `doc` is, if any**: a part's projection,
+/// a split's intact entities, a mirror's image, a drafted body's cells
+/// (N1's pass-through ops). Every other node
 /// is classified as re-minting what it carries.
 ///
 /// The walks that read the set here: the mate member walk
@@ -1884,12 +1945,15 @@ impl VerbatimEdge<'_> {
 /// with what the evaluator actually passes through (`eval::wire`'s
 /// `wire_split`) — is held at runtime by
 /// `tests/names_verbatim_edge_evaluator.rs`, per edge over an evaluated
-/// corpus: an `Intact` node publishes both kinds, and a `None` node
+/// corpus: an `Intact` or a `Drafted` node publishes both kinds, and a `None` node
 /// heads every row itself. Every node kind the corpus can evaluate is sampled
 /// with rows, except the kinds that publish none at all, which that
 /// suite names and holds at zero.
 #[must_use]
-pub fn verbatim_edge<P>(node: &crate::node::Node<P>) -> Option<VerbatimEdge<'_>> {
+pub fn verbatim_edge<'n, P>(
+    doc: &crate::doc::Doc<P>,
+    node: &'n crate::node::Node<P>,
+) -> Option<VerbatimEdge<'n>> {
     use crate::node::Node;
     match node {
         Node::Split { target, .. } => Some(VerbatimEdge::Intact {
@@ -1898,6 +1962,12 @@ pub fn verbatim_edge<P>(node: &crate::node::Node<P>) -> Option<VerbatimEdge<'_>>
         Node::Mirror { body, plane } => Some(VerbatimEdge::Reflected {
             body: body.read,
             plane,
+        }),
+        Node::Draft { walls, .. } => Some(VerbatimEdge::Drafted {
+            body: doc
+                .selection(*walls)
+                .map(|select| doc.selected_body(select).read),
+            walls: *walls,
         }),
         Node::Place { source, .. } => Some(VerbatimEdge::Copied {
             source: Some(source.read),
@@ -1960,7 +2030,7 @@ pub fn verbatim_edge<P>(node: &crate::node::Node<P>) -> Option<VerbatimEdge<'_>>
 /// compiler holds.
 macro_rules! name_free_seg {
     () => {
-        $crate::names::inert_seg!() | $crate::names::locator_seg!()
+        $crate::names::inert_seg!() | $crate::names::locator_seg!() | $crate::names::strut_seg!()
     };
 }
 
@@ -2007,9 +2077,19 @@ macro_rules! locator_seg {
     };
 }
 
+/// The [`RoleSeg`] variants that carry the id of a loft's strut and
+/// nothing else, the last part of [`name_free_seg`]: a rewrite between
+/// documents maps it ([`SegRewrite::strut`]).
+macro_rules! strut_seg {
+    () => {
+        $crate::names::RoleSeg::PastStrut(_) | $crate::names::RoleSeg::AtStrut(_)
+    };
+}
+
 pub(crate) use inert_seg;
 pub(crate) use locator_seg;
 pub(crate) use name_free_seg;
+pub(crate) use strut_seg;
 
 /// **What a rewrite of a role path does to each thing a segment
 /// carries** — the holes in the one walk [`RoleSeg::rewrite`]
@@ -2080,6 +2160,14 @@ pub(crate) trait SegRewrite {
     ///
     /// The rewriter's own.
     fn section(&mut self, s: SectionId) -> Result<SectionId, Self::Error>;
+
+    /// The id of a loft's strut the segment carries directly. Required, as
+    /// [`SegRewrite::section`] is.
+    ///
+    /// # Errors
+    ///
+    /// The rewriter's own.
+    fn strut(&mut self, s: StrutId) -> Result<StrutId, Self::Error>;
 
     /// What becomes of a name the segment carries ([`Carry`]), asked with
     /// where it is carried ([`Level`]): the node that spelled the name
@@ -2367,6 +2455,8 @@ impl RoleSeg {
             w.w.located(self);
         }
         Ok(match self {
+            R::PastStrut(s) => R::PastStrut(w.w.strut(*s).map_err(Stopped::Refused)?),
+            R::AtStrut(s) => R::AtStrut(w.w.strut(*s).map_err(Stopped::Refused)?),
             // Neither a locator nor a name: verbatim.
             inert_seg!() => self.clone(),
             // The locators.
@@ -2376,7 +2466,14 @@ impl RoleSeg {
             R::CapVertex(c, v) => R::CapVertex(*c, w.vertex(v.clone())?),
             R::LoftWall(es) => R::LoftWall(
                 es.iter()
-                    .map(|(s, e)| Ok((w.section(*s)?, w.edge(e.clone())?)))
+                    .map(|(s, rim)| {
+                        let rim = match rim {
+                            LoftRim::Side(e) => LoftRim::Side(w.edge(e.clone())?),
+                            LoftRim::Within(e) => LoftRim::Within(w.edge(e.clone())?),
+                            LoftRim::Corner(v) => LoftRim::Corner(w.vertex(v.clone())?),
+                        };
+                        Ok((w.section(*s)?, rim))
+                    })
                     .collect::<Result<_, Stopped<'s, W::Error>>>()?,
             ),
             R::LoftSeam(vs) => R::LoftSeam(
@@ -2636,6 +2733,10 @@ impl SegRewrite for Locators<'_> {
         Ok(s)
     }
 
+    fn strut(&mut self, s: StrutId) -> Result<StrutId, Self::Error> {
+        Ok(s)
+    }
+
     fn located(&mut self, seg: &RoleSeg) {
         self.spelled.referents.extend(seg.referents());
     }
@@ -2698,11 +2799,15 @@ impl RoleSeg {
             | R::BandRim(v)
             | R::MeridianVertex(_, v)
             | R::Pole(v) => vec![Referent::Corner(v.clone())],
-            R::LoftWall(es) => es.iter().map(|(_, e)| Referent::Piece(e.clone())).collect(),
+            R::LoftWall(rims) => rims
+                .iter()
+                .map(|(_, r)| Referent::Piece(r.piece()))
+                .collect(),
             R::LoftSectionEdge(_, e) => vec![Referent::Piece(e.clone())],
             R::LoftSeam(vs) => vs.iter().map(|(_, v)| Referent::Piece(v.piece())).collect(),
             R::LoftSectionVertex(_, v) => vec![Referent::Piece(v.piece())],
             inert_seg!()
+            | strut_seg!()
             | R::From { .. }
             | R::Seam { .. }
             | R::Crossing { .. }
@@ -2775,6 +2880,8 @@ macro_rules! never_in_a_boolean_table {
             | $crate::names::RoleSeg::LoftSectionVertex(..)
             | $crate::names::RoleSeg::SubArc(_)
             | $crate::names::RoleSeg::SubArcJoint(_)
+            | $crate::names::RoleSeg::PastStrut(_)
+            | $crate::names::RoleSeg::AtStrut(_)
             | $crate::names::RoleSeg::Leg(_)
             | $crate::names::RoleSeg::LegJoint(_)
             | $crate::names::RoleSeg::Band(_)
@@ -2817,8 +2924,8 @@ pub(crate) use never_in_a_boolean_table;
 #[cfg(test)]
 mod tests {
     use super::{
-        EntityKind, MeridianEnd, NameRef, PieceRole, ProfileEdgeRef, RoleSeg, SectionCircle,
-        StableName, band, band_rim, carried, meridian_vertex,
+        EntityKind, LoftRim, MeridianEnd, NameRef, PieceRole, ProfileEdgeRef, RoleSeg,
+        SectionCircle, StableName, band, band_rim, carried, meridian_vertex,
     };
     use crate::node::{RecipeNodeId, StepId};
 
@@ -2989,6 +3096,9 @@ mod tests {
             ) -> Result<crate::node::SectionId, Self::Error> {
                 Ok(s)
             }
+            fn strut(&mut self, s: crate::StrutId) -> Result<crate::StrutId, Self::Error> {
+                Ok(s)
+            }
             fn index(&mut self, index: crate::VarId) -> Result<crate::VarId, Self::Error> {
                 Ok(crate::VarId::new(index.0.ordinal() + 1, index.0.digest()))
             }
@@ -3100,8 +3210,11 @@ mod tests {
             ),
             (RoleSeg::Pole(v.clone()), vec![corner]),
             (
-                RoleSeg::LoftWall(vec![(section, piece(3))]),
-                vec![Referent::Piece(piece(3))],
+                RoleSeg::LoftWall(vec![
+                    (section, LoftRim::Side(piece(3))),
+                    (section, LoftRim::Corner(v.clone())),
+                ]),
+                vec![Referent::Piece(piece(3)), Referent::Piece(piece(4))],
             ),
             (
                 RoleSeg::LoftSectionEdge(section, piece(3)),

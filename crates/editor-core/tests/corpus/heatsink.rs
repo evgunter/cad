@@ -54,6 +54,7 @@ pub fn document() -> CorpusDoc {
     let base = r.insert(Node::Extrude {
         profile: base_p.into(),
         distance: len(0.25),
+        slide: editor_core::straight(),
     });
     let fin_p = r.profile(
         [0.0, 0.0, 0.0],
@@ -69,6 +70,7 @@ pub fn document() -> CorpusDoc {
     let fin = r.insert(Node::Extrude {
         profile: fin_p.into(),
         distance: len(0.8125),
+        slide: editor_core::straight(),
     });
     // One fin per value of the index, its count the parameter.
     let k = r.index(
@@ -136,6 +138,7 @@ pub fn placed_fins(fins: i64) -> editor_core::ProfileDoc {
     let base = r.insert(Node::Extrude {
         profile: base_p.into(),
         distance: len(0.25),
+        slide: editor_core::straight(),
     });
     let fin_p = r.profile(
         [0.0, 0.0, 0.0],
@@ -151,6 +154,7 @@ pub fn placed_fins(fins: i64) -> editor_core::ProfileDoc {
     let fin = r.insert(Node::Extrude {
         profile: fin_p.into(),
         distance: len(0.8125),
+        slide: editor_core::straight(),
     });
     r.place_part(base);
     let k = r.index("k", Formula::count(fins));

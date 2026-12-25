@@ -151,29 +151,60 @@ fn r1_dump_single_shell_corpus() {
 
     dump(
         "box sealed",
-        &topo::shell(&finished("the operand", boxy.clone(), tol), 0.25, tol),
+        &topo::shell(
+            &finished("the operand", boxy.clone(), tol),
+            0.25,
+            tol,
+            geom_core::WorkAllowance::ONE,
+        ),
     );
     dump(
         "ell sealed",
-        &topo::shell(&finished("the operand", ell.clone(), tol), 0.2, tol),
+        &topo::shell(
+            &finished("the operand", ell.clone(), tol),
+            0.2,
+            tol,
+            geom_core::WorkAllowance::ONE,
+        ),
     );
     dump(
         "vessel sealed",
-        &topo::shell(&finished("the operand", vessel.clone(), tol), 0.2, tol),
+        &topo::shell(
+            &finished("the operand", vessel.clone(), tol),
+            0.2,
+            tol,
+            geom_core::WorkAllowance::ONE,
+        ),
     );
     dump(
         "tube sealed",
-        &topo::shell(&finished("the operand", tube.clone(), tol), 0.1, tol),
+        &topo::shell(
+            &finished("the operand", tube.clone(), tol),
+            0.1,
+            tol,
+            geom_core::WorkAllowance::ONE,
+        ),
     );
     dump(
         "pot sealed",
-        &topo::shell(&finished("the operand", pot.clone(), tol), 0.15, tol),
+        &topo::shell(
+            &finished("the operand", pot.clone(), tol),
+            0.15,
+            tol,
+            geom_core::WorkAllowance::ONE,
+        ),
     );
 
     let top = planes_where(&boxy, (0.0, 0.0, 1.0), 4.0);
     dump(
         "box opened top",
-        &topo::shell_open(&finished("the operand", boxy.clone(), tol), 0.25, &top, tol),
+        &topo::shell_open(
+            &finished("the operand", boxy.clone(), tol),
+            0.25,
+            &top,
+            tol,
+            geom_core::WorkAllowance::ONE,
+        ),
     );
     let bottom = planes_where(&boxy, (0.0, 0.0, -1.0), 0.0);
     let mut both = top.clone();
@@ -185,6 +216,7 @@ fn r1_dump_single_shell_corpus() {
             0.25,
             &both,
             tol,
+            geom_core::WorkAllowance::ONE,
         ),
     );
     let ell_top = planes_where(&ell, (0.0, 0.0, 1.0), 2.0);
@@ -195,6 +227,7 @@ fn r1_dump_single_shell_corpus() {
             0.2,
             &ell_top,
             tol,
+            geom_core::WorkAllowance::ONE,
         ),
     );
     let vessel_top = planes_where(&vessel, (0.0, 1.0, 0.0), 2.0);
@@ -205,6 +238,7 @@ fn r1_dump_single_shell_corpus() {
             0.2,
             &vessel_top,
             tol,
+            geom_core::WorkAllowance::ONE,
         ),
     );
     let pot_top = planes_where(&pot, (0.0, 1.0, 0.0), 2.0);
@@ -215,6 +249,7 @@ fn r1_dump_single_shell_corpus() {
             0.15,
             &pot_top,
             tol,
+            geom_core::WorkAllowance::ONE,
         ),
     );
     let tube_top = planes_where(&tube, (0.0, 1.0, 0.0), 2.0);
@@ -225,6 +260,7 @@ fn r1_dump_single_shell_corpus() {
             0.1,
             &tube_top,
             tol,
+            geom_core::WorkAllowance::ONE,
         ),
     );
 }

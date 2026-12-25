@@ -404,6 +404,7 @@ impl<'a> Edits<'a> {
         let before = self.standing.get_or_init(|| {
             let doc = only(self.doc, &self.copies());
             crate::evaluate(&doc, None, cancel, &opts, self.tol)
+                .unwrap_or_else(|stopped| stopped.settled_alone())
         });
         let mut run = Recording::start(&part, self.tol).served_from(before);
         let mated = run.constrain(edit.placement, edit.mating(), &opts, cancel);
@@ -413,7 +414,8 @@ impl<'a> Edits<'a> {
         let Some(mated) = mated.ok().and_then(|_| run.finish().ok()) else {
             return Ok(None);
         };
-        let after = crate::evaluate(&mated.doc, Some(before), cancel, &opts, self.tol);
+        let after = crate::evaluate(&mated.doc, Some(before), cancel, &opts, self.tol)
+            .unwrap_or_else(|stopped| stopped.settled_alone());
         if cancel.is_canceled() {
             return Err(Canceled);
         }
@@ -592,8 +594,8 @@ impl Edited {
         (one, heading)
     }
 
-    /// The nodes `row`'s cells are read in, and the profile its heading
-    /// is read off.
+    /// The nodes `row`'s cells are read in, and the extrude and the
+    /// profile its heading is read off.
     fn cells(
         &self,
         row: &NamedCoincidence,
@@ -602,7 +604,7 @@ impl Edited {
         let heading = self.read(row, tol).1;
         replay::cells_of(&self.doc, row)
             .into_iter()
-            .chain(heading.map(|h| h.profile))
+            .chain(heading.into_iter().flat_map(|h| [h.sweep, h.profile]))
     }
 
     /// Replays `readers` and what they read, in the check's own session;
@@ -857,7 +859,7 @@ mod tests {
         let tol = Tol::witness();
         let (doc, union) = bore_and_shaft();
         let stop = crate::Stop::default();
-        let ev: Evaluation<f64> = crate::evaluate(
+        let ev: Evaluation<f64> = crate::test_support::evaluate(
             &doc,
             None,
             &stop.cancel,

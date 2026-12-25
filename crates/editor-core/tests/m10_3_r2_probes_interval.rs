@@ -41,9 +41,10 @@ use editor_core::analysis::{AnalysisPolicy, BoxAxis, ParamBox, analyzed_box, var
 use editor_core::drive::{
     BudgetKind, DriveConfig, ReasonClass, RefusalReason, VerdictVector, drive,
 };
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, EvalOptions, Formula, FreeVar, LoopProgram,
-    Node, ProfileDoc, ProfileProgram, VarName, evaluate,
+    Node, ProfileDoc, ProfileProgram, VarName,
 };
 use geom_core::{Interval, Tol};
 
@@ -83,6 +84,7 @@ fn slab_with(nominal: f64, dist: Distribution, distance: Formula) -> ProfileDoc 
     r.insert(Node::Extrude {
         profile: p.into(),
         distance,
+        slide: editor_core::straight(),
     });
     r.doc
 }
@@ -665,6 +667,7 @@ fn a_consumer_drives_a_two_parameter_document_at_four_widths() {
         r.insert(Node::Extrude {
             profile: p.into(),
             distance: Formula::named(name("plate_h"), Dimension::Length),
+            slide: editor_core::straight(),
         });
         r.doc
     };

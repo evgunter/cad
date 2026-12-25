@@ -278,11 +278,11 @@ pub enum Hovered {
     /// that won it, where the cursor's rule admits vertices
     /// ([`crate::pickindex::PickKinds::WithVertices`]).
     Vertex(VertexSelection),
-    /// A committed profile's drawn outline under the cursor — within
+    /// A committed profile's or path's drawn outline under the cursor — within
     /// [`crate::pickindex::EDGE_PICK_RADIUS_PX`] of it, by the edge's
-    /// rule. A profile has no body, so it is named by its node alone,
+    /// rule. Neither has a body, so it is named by its node alone,
     /// and a click on it selects that node.
-    Profile(RecipeNodeId),
+    Outline(RecipeNodeId),
     /// A datum's drawn square under the cursor (D10
     /// `[placement.datums]`), by the outline's rule: a node, as a
     /// profile is, and a click on it selects that node.
@@ -297,7 +297,7 @@ impl Hovered {
             Self::Face(face) => Some(&face.name),
             Self::Edge(edge) => Some(&edge.name),
             Self::Vertex(vertex) => Some(&vertex.name),
-            Self::Profile(_) | Self::Datum(_) => None,
+            Self::Outline(_) | Self::Datum(_) => None,
         }
     }
 
@@ -308,7 +308,7 @@ impl Hovered {
             Self::Face(face) => face.node,
             Self::Edge(edge) => edge.node,
             Self::Vertex(vertex) => vertex.node,
-            Self::Profile(node) | Self::Datum(node) => *node,
+            Self::Outline(node) | Self::Datum(node) => *node,
         }
     }
 
@@ -319,7 +319,7 @@ impl Hovered {
             Self::Face(face) => Some(face.body),
             Self::Edge(edge) => Some(edge.body),
             Self::Vertex(vertex) => Some(vertex.body),
-            Self::Profile(_) | Self::Datum(_) => None,
+            Self::Outline(_) | Self::Datum(_) => None,
         }
     }
 
@@ -332,7 +332,7 @@ impl Hovered {
             Self::Face(face) => face.feature(doc),
             Self::Edge(edge) => edge.feature(doc),
             Self::Vertex(vertex) => vertex.feature(doc),
-            Self::Profile(node) | Self::Datum(node) => Some(*node),
+            Self::Outline(node) | Self::Datum(node) => Some(*node),
         }
     }
 
@@ -340,7 +340,7 @@ impl Hovered {
     pub fn face(&self) -> Option<&FaceSelection> {
         match self {
             Self::Face(face) => Some(face),
-            Self::Edge(_) | Self::Vertex(_) | Self::Profile(_) | Self::Datum(_) => None,
+            Self::Edge(_) | Self::Vertex(_) | Self::Outline(_) | Self::Datum(_) => None,
         }
     }
 
@@ -348,7 +348,7 @@ impl Hovered {
     pub fn edge(&self) -> Option<&EdgeSelection> {
         match self {
             Self::Edge(edge) => Some(edge),
-            Self::Face(_) | Self::Vertex(_) | Self::Profile(_) | Self::Datum(_) => None,
+            Self::Face(_) | Self::Vertex(_) | Self::Outline(_) | Self::Datum(_) => None,
         }
     }
 
@@ -356,14 +356,14 @@ impl Hovered {
     pub fn vertex(&self) -> Option<&VertexSelection> {
         match self {
             Self::Vertex(vertex) => Some(vertex),
-            Self::Face(_) | Self::Edge(_) | Self::Profile(_) | Self::Datum(_) => None,
+            Self::Face(_) | Self::Edge(_) | Self::Outline(_) | Self::Datum(_) => None,
         }
     }
 
     /// The hovered profile, when the cursor is over one's outline.
     pub fn profile(&self) -> Option<RecipeNodeId> {
         match self {
-            Self::Profile(node) => Some(*node),
+            Self::Outline(node) => Some(*node),
             Self::Face(_) | Self::Edge(_) | Self::Vertex(_) | Self::Datum(_) => None,
         }
     }
@@ -372,7 +372,7 @@ impl Hovered {
     pub fn datum(&self) -> Option<RecipeNodeId> {
         match self {
             Self::Datum(node) => Some(*node),
-            Self::Face(_) | Self::Edge(_) | Self::Vertex(_) | Self::Profile(_) => None,
+            Self::Face(_) | Self::Edge(_) | Self::Vertex(_) | Self::Outline(_) => None,
         }
     }
 
@@ -382,7 +382,7 @@ impl Hovered {
             Self::Face(face) => Selection::Face(face.clone()),
             Self::Edge(edge) => Selection::Edge(edge.clone()),
             Self::Vertex(vertex) => Selection::Vertex(vertex.clone()),
-            Self::Profile(node) | Self::Datum(node) => Selection::Node(*node),
+            Self::Outline(node) | Self::Datum(node) => Selection::Node(*node),
         }
     }
 }
@@ -781,14 +781,6 @@ impl Standing {
                 NodeStanding::Failed { node } | NodeStanding::Poisoned { through: node, .. } => {
                     sentence!(this, " waits on ", by.node(node), ", which failed")
                 }
-                NodeStanding::NotEvaluated { node } => {
-                    sentence!(
-                        this,
-                        " waits on ",
-                        by.node(node),
-                        ", which has not evaluated yet"
-                    )
-                }
                 // The run did not hold the node: said against the
                 // landed document, never as the run's pairing.
                 NodeStanding::NotInDocument { node } => match landed {
@@ -810,7 +802,7 @@ impl Standing {
                         ", which is not in this document"
                     ),
                 },
-                NodeStanding::Members { .. } => {
+                NodeStanding::NotAsked { .. } | NodeStanding::Members { .. } => {
                     sentence!(this, " cannot be resolved right now: ", Said(cause, by))
                 }
             },

@@ -16,7 +16,7 @@ use editor_core::{
 use geom_core::Tol;
 
 use crate::corpus;
-use crate::fixture::{self, ang, insert, len, len2};
+use crate::fixture::{self, ang, insert, len, len2, scl};
 
 /// The body's volume against `expected`: the measured value within its
 /// own quadrature pad and a rounding allowance.
@@ -237,7 +237,7 @@ fn cornered(turn: f64) -> Vec<ProgramStep<editor_core::Formula>> {
 /// for a left turn (the bend toward `heading`, so the section stands on
 /// its `−x` side) and a right turn (its `+x` side); a section across the
 /// corner's axis refuses as the corner's own refusal, labelled with the
-/// corner and naming `fillet(r)`.
+/// corner and naming the fillet.
 #[test]
 fn a_corner_pivots_the_section_outside_its_bend() {
     for (turn, outside) in [(FRAC_PI_2, -1.25), (-FRAC_PI_2, 0.25)] {
@@ -272,7 +272,7 @@ fn a_corner_pivots_the_section_outside_its_bend() {
         let text = refusal.render(geom_brep::recourse::Reading::Build);
         assert!(
             text.contains("the corner after leg 1 (the sweep's leg 2)")
-                && text.contains("fillet(r)"),
+                && text.contains("\"fillet corner\""),
             "the refusal names the corner and the fillet: {text}"
         );
     }
@@ -304,6 +304,39 @@ fn a_right_turn_bends_away_from_the_heading() {
         end_vertices(&body, 0, true),
         corners([-5000, -5000], [-500, 500], [4500, 5500]),
         "the mirrored L's end cap"
+    );
+}
+
+/// **An ellipse arc in the path refuses, naming its leg**: the chain
+/// sweep turns a section about one axis, and an ellipse has none.
+#[test]
+fn an_ellipse_arc_refuses_typed() {
+    let doc = ProfileDoc::empty_derived("a_document_sweeps_along_its_path", Tol::witness());
+    let (doc, profile) = square(doc, -0.5);
+    let (doc, sweep) = swept(
+        doc,
+        profile,
+        vec![
+            ProgramStep::Line(len(1.0)),
+            ProgramStep::EllipseTo {
+                c: len2([3.0, 0.0]),
+                along: [scl(0.0), scl(1.0)],
+                factor: scl(2.0),
+                winding: profile::ArcSweep::Cw,
+                target: ProgramTarget::Point(len2([3.0, 4.0])),
+            },
+        ],
+    );
+    let refusal = refusal_of(&doc, sweep);
+    assert!(
+        matches!(refusal, PathSweepRefusal::EllipseLeg { leg: 1 }),
+        "the ellipse arc refuses as leg 1 from zero: {refusal:?}"
+    );
+    assert!(
+        refusal
+            .to_string()
+            .contains("leg 2 of the path is an ellipse arc"),
+        "spelled from one: {refusal}"
     );
 }
 

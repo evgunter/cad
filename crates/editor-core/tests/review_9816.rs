@@ -41,6 +41,7 @@ impl W {
         let e = self.ins(Node::Extrude {
             profile: p.into(),
             distance: len(z1 - z0),
+            slide: editor_core::straight(),
         });
         match self.root {
             None => {
@@ -102,7 +103,7 @@ impl W {
     }
 }
 pub(crate) fn eval(doc: &ProfileDoc) -> Evaluation<f64> {
-    evaluate::<f64>(
+    editor_core::test_support::evaluate::<f64>(
         doc,
         None,
         &CancelToken::new(),
@@ -111,7 +112,13 @@ pub(crate) fn eval(doc: &ProfileDoc) -> Evaluation<f64> {
     )
 }
 fn found_with(doc: &ProfileDoc, o: &EvalOptions) -> Vec<CheckFinding> {
-    let ev = evaluate::<f64>(doc, None, &CancelToken::new(), o, Tol::witness());
+    let ev = editor_core::test_support::evaluate::<f64>(
+        doc,
+        None,
+        &CancelToken::new(),
+        o,
+        Tol::witness(),
+    );
     // This check alone: the others take their own census of the product.
     let cfg = ChecksConfig {
         connectedness: Advisory::Warn,

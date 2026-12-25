@@ -496,6 +496,7 @@ fn a_construction_reading_the_index_is_built_per_member() {
         Node::Extrude {
             profile: profile.into(),
             distance: depth(1),
+            slide: editor_core::straight(),
         },
     );
     let (doc, flat) = insert(
@@ -503,6 +504,7 @@ fn a_construction_reading_the_index_is_built_per_member() {
         Node::Extrude {
             profile: profile.into(),
             distance: depth(0),
+            slide: editor_core::straight(),
         },
     );
     // Both extrusions are the binder's yields.
@@ -742,19 +744,22 @@ fn a_ring_canceled_mid_family_returns_the_completed_prefix() {
             member_budget: u64::from(N),
             ..Default::default()
         };
-        let ev = editor_core::evaluate::<f64>(&doc, None, &cancel, &opts, Tol::witness());
+        let run = editor_core::test_support::evaluate_to_a_stop::<f64>(
+            &doc,
+            None,
+            &cancel,
+            &opts,
+            Tol::witness(),
+        );
         canceler.join().unwrap();
         assert_eq!(
-            ev.outcome,
-            editor_core::EvalOutcome::Canceled,
+            run.halted(),
+            Some(editor_core::Halted::Canceled),
             "parallel {parallel}: the run is canceled"
         );
-        assert!(
-            matches!(
-                ev.stand(ring),
-                Err(editor_core::NodeStanding::NotEvaluated { .. }
-                    | editor_core::NodeStanding::NotInDocument { .. })
-            ),
+        assert_eq!(
+            run.owed(ring),
+            Some(editor_core::Owed::Stopped),
             "parallel {parallel}: the ring, canceled part-way, holds no result"
         );
     }
@@ -805,6 +810,7 @@ fn a_profile_reading_the_index_is_a_family_named_by_its_pieces() {
         Node::Extrude {
             profile: profile.into(),
             distance: fixture::len(1.0),
+            slide: editor_core::straight(),
         },
     );
     // The extrusion is the binder's yield.
@@ -931,6 +937,7 @@ fn a_members_own_values_decide_which_pieces_it_names() {
         Node::Extrude {
             profile: profile.into(),
             distance: fixture::len(1.0),
+            slide: editor_core::straight(),
         },
     );
     // The extrusion is the binder's yield.
@@ -1012,6 +1019,7 @@ fn a_profile_member_that_refuses_refuses_the_family() {
         Node::Extrude {
             profile: profile.into(),
             distance: fixture::len(1.0),
+            slide: editor_core::straight(),
         },
     );
     // The extrusion is the binder's yield.
@@ -1069,6 +1077,7 @@ fn a_profile_family_refused_in_a_member_keeps_its_written_loops() {
         Node::Extrude {
             profile: family.into(),
             distance: fixture::len(1.0),
+            slide: editor_core::straight(),
         },
     );
     // The extrusion is the binder's yield.

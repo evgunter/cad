@@ -755,6 +755,30 @@ impl<T: Real> BallSection<T> {
     }
 }
 
+/// **How a band about a circular rim stands at a point `p` of the rim**:
+/// the rim's unit tangent there, normal to the plane through `p` and the
+/// axis, and the ball's circle in that plane, `None` for a frustum, whose
+/// section there is a generator.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct RimStation<T: Real> {
+    pub(crate) tangent: geom_core::UnitVec3<T>,
+    pub(crate) ball: Option<BallSection<T>>,
+}
+
+impl<T: Real> RimStation<T> {
+    /// `None` for a band about a straight spine.
+    pub(crate) fn of(band: &BandRecord<T>, p: Point3<T>) -> Option<Self> {
+        let (BandRecord::Torus { frame, .. } | BandRecord::Frustum { frame, .. }) = band else {
+            return None;
+        };
+        let radial = perp_unit(p - frame.origin(), frame.axis_unit());
+        Some(Self {
+            tangent: geom_core::UnitVec3::squared(frame.axis().cross(radial)),
+            ball: BallSection::of(band, p),
+        })
+    }
+}
+
 /// **A chamfer band's foot through `p` on one of its trims**: a strip's
 /// trimline's foot of `p`, a frustum's trim circle at `p`'s azimuth. At
 /// a junction point both are the setback along that support's inward
@@ -990,7 +1014,10 @@ pub(crate) const fn carrier_frame() -> super::BlendDecision {
 }
 
 /// **A band's or patch's frame about an axis already decided**: `aim`
-/// kept bit for bit, its seam the part of `reference` off it, decided
+/// its axis to rounding, taken over its length
+/// ([`RigidMotion::from_aim_and_reference`]), so a caller that runs a
+/// sibling along the axis reads the frame's own; its seam the part of
+/// `reference` off it, decided
 /// ([`RigidMotion::from_aim_and_reference`] under [`carrier_frame`]).
 ///
 /// # Errors
@@ -1081,13 +1108,18 @@ pub fn plane_plane_blend<T: Decide>(
     let foot_a = a.contact(center, radius);
     let foot_b = b.contact(center, radius);
     let setback = radius * ((one - d) / (one + d)).sqrt();
+    // The trims run along the band's own axis, the frame's `w`: the one
+    // copy of the spine's direction (`tau`, kept as `frame_about` keeps
+    // its aim).
+    let frame = frame_about(center, tau, a.foot(center), band)?;
+    let dir = frame.axis_unit();
     let trim = |origin| TrimRecord {
-        curve: TrimShape::Line(geom::Line { origin, dir: tau }),
+        curve: TrimShape::Line(geom::Line { origin, dir }),
         setback,
     };
     Ok(ArmRecord {
         band: BandRecord::Cylinder {
-            frame: frame_about(center, tau, a.foot(center), band)?,
+            frame,
             radius: size,
         },
         trim_a: trim(foot_a),
@@ -1981,16 +2013,17 @@ impl<T: Real> Ruling<T> {
     {
         let radius = size.get();
         let center = sheet_center(self.rim, self.tau.get(), a, b, radius, branch);
+        // The trims run along the band's own axis, the frame's `w` (the
+        // ruling's `tau`, kept as `frame_about` keeps its aim).
+        let frame = frame_about(center, self.tau, a.foot(center), band)?;
+        let dir = frame.axis_unit();
         let trim = |q: Point3<T>| TrimRecord {
-            curve: TrimShape::Line(geom::Line {
-                origin: q,
-                dir: self.tau,
-            }),
+            curve: TrimShape::Line(geom::Line { origin: q, dir }),
             setback: (q - self.rim).norm(),
         };
         Ok(ArmRecord {
             band: BandRecord::Cylinder {
-                frame: frame_about(center, self.tau, a.foot(center), band)?,
+                frame,
                 radius: size,
             },
             trim_a: trim(a.contact(center, radius)),

@@ -2,8 +2,9 @@
 id: a-spline-section-is-swapped-for-its-chord-after-it-is-certified
 kind: issue
 title: rebuilt_in_surface replaces a certified spline section by the chord between its built ends on a 5-sample read, after on_description, so the carrier the body holds is not the one certified
-status: open
+status: closed
 opened: 2026-11-21
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -30,3 +31,9 @@ what ships.
 Fix: certify the printed carrier on the chord too (the cover arm of
 `on_built::printed_on` serves a line), or certify the section-to-chord
 distance by the same cover read rather than samples.
+
+## Fixed (2026-12-24)
+
+By `exch/printed-on-built`: the chord replaces the section only where the
+printed carrier is certified on the chord's line and the whole chord on
+the section, both over their trims (`on_built::printed_on`).

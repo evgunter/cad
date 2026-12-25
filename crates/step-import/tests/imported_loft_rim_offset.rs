@@ -39,10 +39,16 @@ fn twisted_loft() -> topo::Body<f64> {
         )],
     ];
     let places = [0.0, 1.0].map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, z)));
-    sweep::loft_body::<f64>(&sections, &places, 1, Tol::witness())
-        .expect("the twisted loft builds")
-        .body
-        .into_body()
+    sweep::loft_body::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        1,
+        Tol::witness(),
+    )
+    .expect("the twisted loft builds")
+    .body
+    .into_body()
 }
 
 /// The `z = 1` cap.
@@ -111,8 +117,14 @@ fn an_imported_lofts_cap_rims_are_derived_when_the_cap_moves() {
         "the imported rims lie on the z = 1 cap: {:?}",
         before.iter().map(mid_z).collect::<Vec<_>>()
     );
-    topo::replace_face_offset(&mut body, cap, -0.05, Tol::witness())
-        .expect("the imported loft's cap moves inward");
+    topo::replace_face_offset(
+        &mut body,
+        cap,
+        -0.05,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the imported loft's cap moves inward");
     let moved = body.get_face(cap).unwrap().surface;
     assert_ne!(
         moved, cap_surface,

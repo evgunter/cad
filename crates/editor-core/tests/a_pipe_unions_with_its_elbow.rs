@@ -26,11 +26,12 @@
 
 use std::f64::consts::{FRAC_PI_2, PI};
 
+use editor_core::test_support::evaluate;
 use editor_core::test_support::{ang, len};
 use editor_core::{
     BodyRead, BooleanValue, CancelToken, CapEnd, DocEdit, EntityKind, EvalOptions, Evaluation,
     Formula, LoopProgram, Node, OnFace, Operand, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg,
-    StableName, ValuePayload, evaluate,
+    StableName, ValuePayload,
 };
 use geom_core::Tol;
 use topo::ContactRecords;
@@ -144,6 +145,7 @@ fn join_drawn(
         Node::Extrude {
             profile: section.into(),
             distance: len(length),
+            slide: editor_core::straight(),
         },
     );
     let cap = StableName {
@@ -181,6 +183,7 @@ fn join_drawn(
         OffCap::Extrude(d) => Node::Extrude {
             profile: drawn.profile.into(),
             distance: len(d),
+            slide: editor_core::straight(),
         },
     };
     let (doc, built) = insert(drawn.doc, built);
@@ -765,13 +768,7 @@ fn an_elbow_whose_neutral_point_sits_in_band_of_a_station_glues_a_junction() {
     glues_its_walls_a_junction(&j, 8, "turned 20ε");
     let e = refusal(&j, "turned 20ε");
     assert!(
-        matches!(
-            e,
-            topo::BooleanError::Escalated {
-                decision: topo::BooleanDecision::SeamJet,
-                ..
-            }
-        ),
+        matches!(e.escalated(), Some((topo::BooleanDecision::SeamJet, _))),
         "turned 20ε: the seam's description, on its bend in band: {e:?}"
     );
 }

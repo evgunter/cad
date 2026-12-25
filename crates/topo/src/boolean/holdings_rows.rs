@@ -770,8 +770,8 @@ fn a_corner_bounded_by_slow_edges_is_an_overlap() {
 /// lies flush in a block's top, its two top edges to one corner splines,
 /// and a bar set on the block covers it but for that corner, its foot a
 /// spline there. The judgement of the block with the bar stops at the
-/// bar's foot, since no join is read along a spline edge
-/// (`EdgeCarrierSite::GermFrame`). Where one is, this union builds, its
+/// bar's foot, since no join is read along a spline edge of one solid
+/// alone (`EdgeCarrierSite::GermFrame`). Where one is, this union builds, its
 /// bare top holds the block's and the tile's
 /// ([`a_corner_bounded_by_slow_edges_is_an_overlap`]), and this row pins
 /// that and the solid's volume, 19.2.
@@ -818,4 +818,37 @@ fn a_union_past_a_corner_bounded_by_slow_edges_refuses_at_a_spline_edge() {
         ),
         "{error:?}"
     );
+}
+
+/// **Two faces that share a run whose end is in band share area as their
+/// sides say**: the unit square, and one longer by `3ε` at both ends. No
+/// piece of either is strictly inside the other, and the two short sides are
+/// in band, so the middle of a long side is the only witness.
+/// Red where an end left undecided beside a run leaves the middle unread.
+#[test]
+fn a_run_with_an_end_in_band_is_read_by_its_middle() {
+    let past = 3.0 * tol().eps();
+    let (short, long) = (
+        rect((0.0, 1.0), (0.0, 1.0)),
+        rect((-past, 1.0 + past), (0.0, 1.0)),
+    );
+    let read = overlaps(&short, &long);
+    assert!(matches!(read, Ok(true)), "{read:?}");
+    // The premise: a side of the one shares a run with one of the other, and
+    // their meetings are not all read.
+    let ((x, fx), (y, fy)) = (at_one(&short, true), at_one(&long, true));
+    let sides = crate::face_boundary::face_boundary(&x, fx)
+        .unwrap()
+        .unwrap();
+    let other = crate::face_boundary::face_boundary(&y, fy)
+        .unwrap()
+        .unwrap();
+    let open = sides.courses().iter().any(|(_, side)| {
+        let located = other.located(side, band());
+        (0..4).any(|i| {
+            let met = located.with_edge(i);
+            met.one_curve && !met.settled
+        })
+    });
+    assert!(open, "an end left undecided beside a run");
 }

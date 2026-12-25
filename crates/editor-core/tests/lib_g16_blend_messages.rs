@@ -27,7 +27,8 @@
 use crate::fixture;
 use editor_core::AuthoredNode;
 
-use editor_core::{CancelToken, EvalOptions, Node, ProfileDoc, RecipeNodeId, evaluate};
+use editor_core::test_support::evaluate;
+use editor_core::{CancelToken, EvalOptions, Node, ProfileDoc, RecipeNodeId};
 use geom_core::Tol;
 
 fn cube_doc() -> (ProfileDoc, RecipeNodeId) {
@@ -44,6 +45,7 @@ fn cube_doc() -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: fixture::len(1.0),
+            slide: editor_core::straight(),
         },
     );
     (doc, cube)
