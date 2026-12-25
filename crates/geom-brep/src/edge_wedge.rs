@@ -705,7 +705,7 @@ impl<T: Decide> SideImage<T> {
         };
         let (t0, t1) = (*t0, *t1);
         let ta = carrier.param_near(a.point(), *near)?;
-        let tb = carrier.param_near(b.point(), ta)?;
+        let tb = carrier.param_beside(b.point(), ta)?;
         let (lo, hi) = (ta.min(tb), ta.max(tb));
         let (inner_lo, inner_hi) = (lo.max(t0), hi.min(t1));
         let turn = T::pi() + T::pi();

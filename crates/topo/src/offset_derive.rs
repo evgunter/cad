@@ -1554,7 +1554,7 @@ fn feet_of_span<T: geom::StoresFoot>(
         let t = t0 + (t1 - t0) * T::share(geom_core::Share::of(k, SPAN_STEPS));
         let at = foot(t);
         last = match c.period() {
-            Some(turn) => turn.near(at, last),
+            Some(turn) => turn.beside(at, last),
             None => at,
         };
     }

@@ -4177,7 +4177,7 @@ fn derive_edge<'w, 's, T: geom::StoresFoot>(
     // read under the old edge's ends, a spline wall's section spans its
     // own domain, and a closed form the feet of the old edge's ends, read on
     // the new carrier alone: each quarter point's foot is read near the
-    // last, a step well short of the half turn `param_near` ties at, so a
+    // last, a step well short of half a turn, so a
     // closed edge keeps its full turn and the old carrier's parameter
     // rate enters nothing. The span is the region a corner's root along
     // it is levered by, until `read_ends` reads the corners.
@@ -4185,13 +4185,14 @@ fn derive_edge<'w, 's, T: geom::StoresFoot>(
         (_, Some(over), _) => over,
         (Curve3::Nurbs(spline), None, None) => spline.knot_values().domain(),
         (c, None, None) => {
-            let foot = |t, near| {
-                c.param_near(old.eval(t), near).unwrap_or_else(|| {
+            let read = |t: Option<T>| {
+                t.unwrap_or_else(|| {
                     unreachable!("a derived closed form has a closed-form parameter")
                 })
             };
+            let foot = |t, from| read(c.param_beside(old.eval(t), from));
             let quarter = (t1 - t0) / T::from_f64(4.0);
-            let s0 = foot(t0, T::zero());
+            let s0 = read(c.param_near(old.eval(t0), T::zero()));
             let s1 = [quarter, quarter + quarter, t1 - t0 - quarter]
                 .into_iter()
                 .fold(s0, |near, at| foot(t0 + at, near));
@@ -4601,7 +4602,8 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
             // boundary cases. The `gap` gate immediately below CANNOT
             // see it: it asks `eval(t_new) ≈ point`, and both answers
             // satisfy that exactly — they are the same point. What
-            // would differ is the STORED SPAN, by a whole turn.
+            // would differ is the STORED SPAN, by a whole turn. A box astride
+            // the pose reads both (`param_beside`).
             //
             // The pose is sound here because of what this door does,
             // and that is a claim about the CALLER, not about the
@@ -4676,8 +4678,8 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
                         | Curve3::Circle(..)
                         | Curve3::Ellipse(..)
                         | Curve3::Spiric { .. } => (
-                            carrier.param_near(point, t_old).unwrap_or_else(|| {
-                                unreachable!("`param_near` inverts every analytic kind")
+                            carrier.param_beside(point, t_old).unwrap_or_else(|| {
+                                unreachable!("`param_beside` inverts every analytic kind")
                             }),
                             None,
                             0.0,
@@ -5944,15 +5946,15 @@ fn read_ends<T: Decide>(
             (t0, t1)
         }
         c => {
-            let inverse = |p, near| {
-                c.param_near(p, near)
-                    .unwrap_or_else(|| unreachable!("`param_near` inverts every analytic kind"))
+            let read = |t: Option<T>| {
+                t.unwrap_or_else(|| unreachable!("`param_near` inverts every analytic kind"))
             };
+            let end = |p, from| read(c.param_beside(p, from));
             match seeds {
-                Some((s0, s1)) => (inverse(p_start, s0), inverse(p_end, s1)),
+                Some((s0, s1)) => (end(p_start, s0), end(p_end, s1)),
                 None => {
-                    let t0 = inverse(p_start, T::zero());
-                    (t0, inverse(p_end, t0 + span))
+                    let t0 = read(c.param_near(p_start, T::zero()));
+                    (t0, end(p_end, t0 + span))
                 }
             }
         }

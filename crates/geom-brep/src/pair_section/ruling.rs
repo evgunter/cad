@@ -2823,7 +2823,8 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
                     break;
                 }
                 let to = frame.azimuth(out.mid()).near(from);
-                let short = Margin::levered(trusted - (to - from).abs(), lever);
+                let step = geom_core::period::Period::angle().step(from, to);
+                let short = Margin::levered(trusted - step.abs(), lever);
                 if !self.positive(RulingRead::Winds, short) {
                     unsettled = Some((i, UNTRUSTED));
                     break;

@@ -6248,8 +6248,8 @@ impl SourceFaces {
 
 /// **A cut-off arc's window from `p0` to `p1`** on its carrier: `p0`'s
 /// parameter within half a turn of the seam, then `p1`'s within half a
-/// turn of it ([`Curve3::param_near`], which reads an enclosure as
-/// narrow as the point's own at either of its jumps). With `via`, `p1`'s
+/// turn of it ([`Curve3::param_beside`], which reads an enclosure astride
+/// the half turn both ways round). With `via`, `p1`'s
 /// is read within half a turn of `via`'s, itself within half a turn of
 /// `p0`'s: where each end lies less than a half turn from `via`, the
 /// window holds `via` and runs one way, whatever its sweep. A read that
@@ -6264,10 +6264,10 @@ pub(super) fn arc_window<T: Decide + Bounds>(
 ) -> Option<(T, T)> {
     let t0 = c.param_near(p0, T::zero())?;
     let near = match via {
-        Some(v) => c.param_near(v, t0)?,
+        Some(v) => c.param_beside(v, t0)?,
         None => t0,
     };
-    let t1 = c.param_near(p1, near)?;
+    let t1 = c.param_beside(p1, near)?;
     [t0, t1]
         .iter()
         .all(|t| {
@@ -6319,7 +6319,9 @@ pub(super) fn contact_arc_frame<T: Decide>(
         None => frame_along(center, turn / radius.get(), d0, band)?,
     };
     let circle = geom::Circle::new(frame, radius);
-    let end = geom::Conic::azimuth(&circle, p1).near(T::from_f64(core::f64::consts::FRAC_PI_2));
+    let quarter = T::from_f64(core::f64::consts::FRAC_PI_2);
+    let end = geom::Conic::azimuth(&circle, p1).near(quarter);
+    let end = geom_core::period::Period::angle().beside(end, quarter);
     Ok((circle, end))
 }
 

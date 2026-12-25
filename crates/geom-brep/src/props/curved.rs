@@ -7312,7 +7312,9 @@ fn torus_loop<T: Decide>(
             }
             None => (x * rim.sin_v - y * rim.cos_v, x * rim.cos_v + y * rim.sin_v),
         };
-        let s = geom::Azimuth::of(cross, dot).near(*v - first.level);
+        let level = *v - first.level;
+        let s = geom_core::period::Period::angle()
+            .beside(geom::Azimuth::of(cross, dot).near(level), level);
         let sums = TubeSums::to(s, (rho, minor), (cos_q, sin_q));
         let versine = turn_less_sine(axis, from, rim.arms, rim.du);
         (

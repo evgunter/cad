@@ -722,6 +722,50 @@ impl<T: Decide> Period<T> {
         }
     }
 
+    /// **The step from `from` to `to`**, the shorter way round, in
+    /// `[−length/2, length/2]`: `to`'s copy [`Period::near`] `from`, less
+    /// `from`. [`Period::near`] names a point, and a difference of two names
+    /// is a run only where the point is short of half a turn off; this is
+    /// that difference, and it says so itself. **A tie** (half a turn off,
+    /// decided or undecided): a point steps forward, as `near`'s upper copy
+    /// does, and an enclosure steps the hull of both ways round, so it
+    /// encloses every step of its points.
+    ///
+    /// [`Period::run_from`] is the run one way round, cut at `from`, where
+    /// this is cut half a turn away. Neither reads the other's cut narrow.
+    #[must_use]
+    pub fn step(self, from: T, to: T) -> T {
+        self.stepped(from, to).1
+    }
+
+    /// **`to` where the [step](Self::step) from `from` ends**: the copy that
+    /// a walk goes on from, or takes the far end of a run at.
+    /// [`Period::near`]'s copy where the step is short of half a turn, and at
+    /// a point; else, over an enclosure, all from half a turn before `from`
+    /// to half a turn past it.
+    #[must_use]
+    pub fn beside(self, to: T, from: T) -> T {
+        self.stepped(from, to).0
+    }
+
+    /// Where the step from `from` ends, and the step. Between the one copy
+    /// and the hull of both ways round, which holds it: either is true of
+    /// every member.
+    fn stepped(self, from: T, to: T) -> (T, T) {
+        use crate::k_stats::{Pick, respell};
+        let at = self.near(to, from);
+        let ahead = at - from;
+        let half = self.length() / T::from_f64(2.0);
+        match respell(PeriodRow::StepShort, Margin::of(half - ahead.abs()), "F31") {
+            Pick::Positive => (at, ahead),
+            _ if ahead.point_value().is_some() || ahead.is_poison() => (at, ahead),
+            Pick::Negative | Pick::Tie => (
+                (from - half).enclosure_hull(from + half),
+                (T::zero() - half).enclosure_hull(half),
+            ),
+        }
+    }
+
     /// The copy of `t` in the window of one period from `a`, closed at
     /// `closed`: `t`'s copy near `a`, lifted a period where it lies on
     /// the side of `a` the window excludes. A copy an ulp or so under `a`
@@ -1076,6 +1120,8 @@ crate::decisions! {
         NearMark,
         /// [`Period::run_from`]'s choice of the run ahead or behind.
         RunBehind,
+        /// Whether [`Period::step`] is short of half a turn.
+        StepShort,
         /// Which side of a window's start a copy lies.
         WindowEnd,
         /// Whether a lifted copy lands on a window's excluded end.
@@ -1686,6 +1732,55 @@ mod period_rows {
             (point.lo(), point.hi()),
             (0.0, 0.0),
             "a point on the start runs nothing"
+        );
+    }
+
+    /// **`step` holds the step of every point of its boxes.** Short of half
+    /// a turn it is `near`'s difference bit for bit. Astride it, points a
+    /// little short step forward and points a little past step back, and the
+    /// box holds both. Red where the box takes `near`'s one copy.
+    #[test]
+    fn step_at_an_enclosure_astride_half_a_turn_holds_both_ways() {
+        use crate::test_support::RawEnds as _;
+        let (tau, pi) = (f64::tau(), core::f64::consts::PI);
+        let point = Period::new(tau);
+        for (from, to) in [(0.3, 2.9), (2.9, 0.3), (0.89, 0.89), (1.0, -40.0)] {
+            let near = point.near(to, from);
+            assert_eq!(
+                (
+                    point.step(from, to).to_bits(),
+                    point.beside(to, from).to_bits()
+                ),
+                ((near - from).to_bits(), near.to_bits()),
+                "{from} → {to}"
+            );
+        }
+        let period = Period::new(Interval::tau());
+        let over = |mid: f64| {
+            let to = Interval::from_bounds(mid - 0.01, mid + 0.01);
+            period.step(Interval::from_f64(1.0), to)
+        };
+        let astride = over(1.0 + pi);
+        for member in [1.0 + pi - 0.005, 1.0 + pi + 0.005] {
+            let own = point.step(1.0, member);
+            assert!(
+                astride.lo() <= own && own <= astride.hi(),
+                "a member's step {own} is in the box's {astride:?}"
+            );
+            let to = Interval::from_bounds(0.99 + pi, 1.01 + pi);
+            let (end, own) = (
+                period.beside(to, Interval::from_f64(1.0)),
+                point.beside(member, 1.0),
+            );
+            assert!(
+                end.lo() <= own && own <= end.hi(),
+                "where a member's step ends, {own}, is in the box's {end:?}"
+            );
+        }
+        let short = over(1.0 + 2.0);
+        assert!(
+            short.hi() - short.lo() < 0.021,
+            "narrow short of it: {short:?}"
         );
     }
 
