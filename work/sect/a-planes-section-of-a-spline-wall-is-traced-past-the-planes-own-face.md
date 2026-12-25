@@ -7,7 +7,7 @@ opened: 2026-12-25
 priority: P2
 cost: H
 design: true
-blocked_on: [a-fitted-section-holds-a-span-for-every-step-of-its-march, an-edge-a-plane-cuts-on-a-spline-wall-is-proved-again-past-its-searchs-pivot]
+blocked_on: [a-fitted-section-holds-a-span-for-every-step-of-its-march]
 ---
 
 Found by LATHE (2026-12-25) with
