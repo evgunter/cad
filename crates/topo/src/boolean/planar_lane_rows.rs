@@ -1027,13 +1027,22 @@ fn a_bar_whose_ridge_passes_a_wedges_corner_in_band_builds() {
 /// A unit brick beside a bar whose ridge goes `long` from `start`, `along`,
 /// with a record that the ridge lies in the brick's top, finished.
 fn with_a_record_of_its_ridge(
+    ridge: (Vec3<f64>, Vec3<f64>, f64),
+) -> Result<crate::AtRestBody<f64>, crate::NotFinished> {
+    let unit = (0.0, 1.0);
+    let brick = crate::test_support_fixtures::brick::<f64>(unit, unit, unit, Tol::witness());
+    beside_with_a_record_of_its_ridge(brick, ridge)
+}
+
+/// `body` beside a bar whose ridge goes `long` from `start`, `along`, with a
+/// record that the ridge lies in `body`'s one top, finished.
+fn beside_with_a_record_of_its_ridge(
+    mut body: Body<f64>,
     (start, along, long): (Vec3<f64>, Vec3<f64>, f64),
 ) -> Result<crate::AtRestBody<f64>, crate::NotFinished> {
     use crate::boolean::Cell;
     let tol = Tol::witness();
     let bar = bar(start, along, [(0.0, 0.0), (0.1, 0.15), (-0.1, 0.15)], long);
-    let unit = (0.0, 1.0);
-    let mut body = crate::test_support_fixtures::brick::<f64>(unit, unit, unit, tol);
     let top = crate::test_support_fixtures::face_facing(&body, 1.0);
     crate::graft_disjoint_all_keyed(&mut body, &bar).unwrap();
     let at = |v, q: Vec3<f64>| {
@@ -1198,6 +1207,39 @@ fn a_record_of_an_edge_that_dives_in_beside_a_side_is_refused() {
     let start = Vec3::new(0.9, 0.5, 1.0 + 0.5 * band().zero());
     let got = with_a_record_of_its_ridge((start, along, 0.4));
     assert!(got.is_err(), "finished, with one solid through the other");
+}
+
+/// **Nor does an edge that rests on one part of a face and dives into another**:
+/// a brick with a slot in its top, `100ε` wide, and a ridge that starts half a
+/// zero band over the top, rests on it for a centimetre, passes the slot, and
+/// goes `40ε` into the brick past it. The gate refuses a record that it lies in
+/// the top.
+///
+/// Red where the edge is held for the part that rests, whatever it does over the
+/// rest of the face: nothing else in the body is found, and it is finished with
+/// one solid in the other.
+#[test]
+fn a_record_of_an_edge_that_rests_and_then_dives_in_is_refused() {
+    use crate::ValidationError as Finding;
+    let (tol, zero) = (Tol::witness(), band().zero());
+    // The slot runs out of the brick at one end, so that the top is one face.
+    let plan = [
+        (0.0, 0.0),
+        (1.0, 0.0),
+        (1.0, 1.0),
+        (0.5 + 100.0 * zero, 1.0),
+        (0.5 + 100.0 * zero, 0.2),
+        (0.5, 0.2),
+        (0.5, 1.0),
+        (0.0, 1.0),
+    ];
+    let slotted = crate::test_support_fixtures::prism_z::<f64>(&plan, 0.0, 1.0, tol).body;
+    let start = Vec3::new(0.49, 0.6, 1.0 + 0.5 * zero);
+    let along = Vec3::new(1.0, 0.0, -100.0 * zero).normalize();
+    let refused = beside_with_a_record_of_its_ridge(slotted, (start, along, 0.4));
+    let refused = refused.expect_err("finished, with one solid in the other");
+    let stale = |f: &Finding| matches!(f, Finding::StaleContactDeclaration { .. });
+    assert!(refused.as_slice().iter().any(stale), "{refused:?}");
 }
 
 /// **An edge in band beneath a face where it leaves the face, or where it
