@@ -274,6 +274,50 @@ impl PartResolver for Lacks {
     }
 }
 
+/// **A part inside a part that was not found is looked for again**, though
+/// the part around it stands without it: that part's build is served to no
+/// other run, over kept results or over a prior, and once both are found it
+/// is served as any. Red if the build that lacks one is kept.
+#[test]
+fn a_part_that_lacks_a_part_is_built_again() {
+    let tol = Tol::witness();
+    let (mut parts, inner) = a_part(tol);
+    let outer = ProfileDoc::empty_derived("a-part-that-lacks-one", tol);
+    let (outer, solid) = block(outer, (0.0, 1.0), (0.0, 1.0), 0.5);
+    let (outer, _) = fixture::insert(outer, fixture::mated_instance(inner));
+    let outer = fixture::place(outer, solid).0;
+    let mut lacking = fixture::resolver::PartStore::default();
+    lacking.insert(outer.clone(), tol);
+    let outer = parts.insert(outer, tol);
+    let host = ProfileDoc::empty_derived("a-lacking-parts-host", tol);
+    let (host, instance) = fixture::insert(host, fixture::mated_instance(outer));
+    let resolvers: [Arc<dyn PartResolver>; 2] = [Arc::new(lacking), Arc::new(parts)];
+    let built = |evaluate: &mut dyn FnMut(&EvalOptions) -> usize| {
+        [0, 0, 1, 1].map(|found: usize| {
+            evaluate(&EvalOptions {
+                resolver: Some(Arc::clone(&resolvers[found])),
+                ..EvalOptions::default()
+            })
+        })
+    };
+    let (kept, cancel) = (KeptResults::default(), CancelToken::new());
+    let over_kept = built(&mut |opts| {
+        let of = (&kept, RunOf::Committed);
+        let ran = run(&host, of, &cancel, opts, &|_| ()).expect("it finishes");
+        assert!(ran.stand(instance).is_ok(), "{:?}", ran.stand(instance));
+        ran.part_evaluations
+    });
+    let mut prior: Option<Evaluation<f64>> = None;
+    let over_a_prior = built(&mut |opts| {
+        let before = prior.as_ref().map(|prior| prior as _);
+        let ran = editor_core::evaluate(&host, before, &cancel, opts, tol).expect("it finishes");
+        let built = ran.part_evaluations;
+        prior = Some(ran);
+        built
+    });
+    assert_eq!([over_kept, over_a_prior], [[1, 1, 2, 0]; 2]);
+}
+
 /// **A part that was not found is looked for again**: why it was not is the
 /// word of the run's resolver, and of no key, so each run says its own
 /// resolver's. Red if the instance's refusal is kept.
@@ -620,6 +664,43 @@ fn times(factor: u32) -> EvalOptions {
     EvalOptions {
         allowance: geom_core::test_support::work_factor(factor),
         ..EvalOptions::default()
+    }
+}
+
+/// **A stop ends the search for what builds in a refused operation's
+/// place, and a refusal cut short is not kept**: a blend too big for its
+/// block, given up or canceled as it starts. The run says that the blend is
+/// owed, and the next works it out and says the whole refusal. Red if the
+/// search goes on after a stop, or if what it had said is served.
+#[test]
+fn a_refusal_that_was_cut_short_is_not_kept() {
+    let (doc, solid) = block(
+        ProfileDoc::empty_derived("a-refusal-cut-short", Tol::witness()),
+        (0.0, 1.0),
+        (0.0, 1.0),
+        0.5,
+    );
+    let (doc, blend) = too_thick(doc, solid);
+    let said = |ran: &Evaluation<f64>| format!("{:?}", ran.node_error(blend).expect("it refuses"));
+    let alone = said(&whole(&doc, &KeptResults::default(), RunOf::Committed));
+    for stop in [CancelToken::give_up, CancelToken::cancel] {
+        let (kept, cancel) = (KeptResults::default(), CancelToken::new());
+        let stops = cancel.clone();
+        let opts = EvalOptions {
+            rehearsal: Some(Rehearsal {
+                draw: None,
+                before: Some(Arc::new(move |id| {
+                    if id == blend {
+                        stop(&stops);
+                    }
+                })),
+            }),
+            ..EvalOptions::default()
+        };
+        let ran = run(&doc, (&kept, RunOf::Committed), &cancel, &opts, &|_| ());
+        assert!(ran.expect_err("it is stopped").owed(blend).is_some());
+        let next = whole(&doc, &kept, RunOf::Committed);
+        assert_eq!((next.recomputed, said(&next)), (1, alone.clone()));
     }
 }
 

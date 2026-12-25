@@ -18,15 +18,15 @@
 //! **What stays is a fixed number of states, however runs end and whatever
 //! they weigh** ([`Store::trim`]):
 //!
-//! - **what the newest run used**;
-//! - **what the last committed runs before it used that came to their own
-//!   end** ([`BEFORE`] of them), which is where undos go. No two of them are
-//!   alike: an undo is a run too, and the state it went to is not kept twice.
-//!   The newest pushes out the oldest of them as it ends, and not before;
-//! - **of each node one version more**, the last that any other run used,
-//!   until a run that began after that one has come to its own end. So what a
-//!   stopped run finished is there for the run that follows it, which may
-//!   not have reached it yet.
+//! - **what the newest committed run used that came to its own end, and the
+//!   last few before it** ([`BEFORE`] of them), which is where undos go. No
+//!   two of them are alike: an undo is a run too, and the state it went to is
+//!   not kept twice. A run pushes out the oldest of them as it ends, and not
+//!   before;
+//! - **of each node one version more**, the one that the newest run used of
+//!   those that did, until a run that began after that one has come to its own
+//!   end. So the state that a drag shows stays, and what a stopped run finished
+//!   is there for the run that follows it, which may not have reached it yet.
 //!
 //! Nothing else is held past the end of the run that made it. A run that was
 //! stopped is no state, whatever it used. What a run has used stays while it
@@ -250,7 +250,6 @@ impl<N: Ord, K: Eq, V> Store<N, K, V> {
     fn trim(&mut self) -> Vec<Arc<V>> {
         let Self {
             nodes,
-            newest,
             ended,
             going,
             states,
@@ -258,7 +257,7 @@ impl<N: Ord, K: Eq, V> Store<N, K, V> {
         } = self;
         let of_a_state = |version: &Version<K, V>| {
             let mut runs = states.values().chain(going.values());
-            version.used == *newest || runs.any(|used| used.contains(&version.id))
+            runs.any(|used| used.contains(&version.id))
         };
         let mut gone = Vec::new();
         for node in nodes.values_mut() {
@@ -347,14 +346,20 @@ impl<N: Ord + Clone, K: Eq, V> Run<N, K, V> {
         (self.versions.lock()).look(self.at, node, key, serves, wake)
     }
 
-    /// **`node`'s result under `key`, or `made`, held from now on**: for
-    /// what takes no time to make, and so is never waited for.
-    pub(crate) fn or_hold(&self, node: &N, key: K, made: impl FnOnce() -> V) -> Arc<V> {
+    /// **`node`'s result under `key` that `serves`, or `made`, held from now
+    /// on**: for what takes no time to make, and so is never waited for.
+    pub(crate) fn or_hold(
+        &self,
+        node: &N,
+        key: K,
+        serves: impl Fn(&V) -> bool,
+        made: impl FnOnce() -> V,
+    ) -> Arc<V> {
         let mut store = self.versions.lock();
         store.made += 1;
         let id = store.made;
         let slot = store.nodes.entry(node.clone()).or_insert_with(Node::empty);
-        let (id, value) = slot.serve(&key, |_| true, self.at).unwrap_or_else(|| {
+        let (id, value) = slot.serve(&key, serves, self.at).unwrap_or_else(|| {
             let value = Arc::new(made());
             slot.held.push(Version {
                 id,
@@ -394,16 +399,20 @@ impl<N: Ord + Clone, K: Eq, V> Claim<N, K, V> {
         store.made += 1;
         let id = store.made;
         store.uses(self.at, id);
-        if let Some(slot) = store.nodes.get_mut(&self.node)
-            && let Some(work) = (slot.working.iter()).find(|work| Arc::ptr_eq(&work.key, &self.key))
-        {
-            slot.held.push(Version {
-                id,
-                key: Arc::clone(&self.key),
-                value,
-                used: work.used,
-            });
-        }
+        let slot = store.nodes.get_mut(&self.node);
+        let Some((slot, used)) = slot.and_then(|slot| {
+            let mut working = slot.working.iter();
+            let used = working.find(|work| Arc::ptr_eq(&work.key, &self.key))?.used;
+            Some((slot, used))
+        }) else {
+            unreachable!("a node stays while a version of it is worked out")
+        };
+        slot.held.push(Version {
+            id,
+            key: Arc::clone(&self.key),
+            value,
+            used,
+        });
         // The claim's own drop frees its place and wakes who waits.
     }
 }
@@ -603,6 +612,50 @@ mod kept_tests {
         }
     }
 
+    /// **Commits cut short leave one version of a node**, however many come
+    /// faster than it is worked out. Red if a stopped run is a state, or if
+    /// each keeps what it made until one ends.
+    #[test]
+    fn commits_cut_short_leave_one_version_more() {
+        let kept = Results::default();
+        assert!(whole(&kept, RunOf::Committed, 0));
+        for key in 1..=5 {
+            assert!(stopped(&kept, RunOf::Committed, key));
+            assert_eq!(kept.held(), 2, "the state before, and the last");
+        }
+    }
+
+    /// **A run that changed nothing takes its own state's place**: a folder
+    /// read again twice, or a gesture begun and let go, and then an undo runs
+    /// nothing. Red if the shown state again counts as one more.
+    #[test]
+    fn a_run_that_changed_nothing_pushes_no_state_out() {
+        for again in [RunOf::Committed, RunOf::Preview] {
+            let kept = Results::default();
+            for key in 0..=1 {
+                assert!(whole(&kept, RunOf::Committed, key));
+            }
+            for _ in 0..3 {
+                assert!(!whole(&kept, again, 1), "the same again");
+            }
+            assert!(!whole(&kept, RunOf::Committed, 0), "undone");
+        }
+    }
+
+    /// **A run that ends as an undo begins takes nothing from it**, though the
+    /// undo has asked for nothing yet. Red if a state goes as a newer run
+    /// begins.
+    #[test]
+    fn a_run_that_ends_as_an_undo_begins_takes_nothing_from_it() {
+        let kept = Results::default();
+        assert!(whole(&kept, RunOf::Committed, 0), "the state before");
+        let given_up = kept.run(RunOf::Preview);
+        assert!(whole(&kept, RunOf::Committed, 1), "the commit");
+        let undo = kept.run(RunOf::Committed);
+        drop(given_up);
+        assert!(!makes(&undo, "cut", 0), "undone");
+    }
+
     /// **A run that comes to its end beside a newer one is a state before
     /// it.**
     #[test]
@@ -661,8 +714,8 @@ mod kept_tests {
     fn a_result_that_does_not_serve_is_made_again() {
         let kept = Results::default();
         let run = kept.run(RunOf::Committed);
-        assert_eq!(*run.or_hold(&"copy", 0, || 1), 1);
-        assert_eq!(*run.or_hold(&"copy", 0, || 2), 1);
+        assert_eq!(*run.or_hold(&"copy", 0, |_| true, || 1), 1);
+        assert_eq!(*run.or_hold(&"copy", 0, |_| true, || 2), 1);
         let Asked::Start(claim) = run.ask(&"copy", 0, |&v| v == 2, &nobody()) else {
             panic!("the one held does not serve")
         };
@@ -753,7 +806,6 @@ mod kept_tests {
                 let store = kept.lock();
                 for (&name, node) in &store.nodes {
                     let more: Vec<u32> = (node.held.iter().map(|version| *version.key))
-                        .filter(|key| newest_used.get(name) != Some(key))
                         .filter(|key| states.values().all(|used| used.get(name) != Some(key)))
                         .filter(|key| going.iter().all(|one| one.used.get(name) != Some(key)))
                         .collect();

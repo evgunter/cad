@@ -155,7 +155,16 @@ impl<T: topo::AtRestPolicy + Decide> PartValue<T> {
     /// which may read none of them, so it crosses no allowance that they do
     /// not.
     pub(super) fn serves(&self, allowance: geom_core::WorkAllowance) -> bool {
-        !self.refused.refused_any() || super::refusals_hold_at(self.refused.allowance, allowance)
+        self.lasts()
+            && (!self.refused.refused_any()
+                || super::refusals_hold_at(self.refused.allowance, allowance))
+    }
+
+    /// Whether it may serve any run but the one that built it: not where a
+    /// part below it was not found, which is the word of that run's resolver
+    /// alone.
+    pub(super) fn lasts(&self) -> bool {
+        !self.refused.lacks_a_part()
     }
 }
 
@@ -195,6 +204,14 @@ pub(crate) fn refused_any(parts: &PartRecords) -> bool {
 }
 
 impl Refusals {
+    /// Whether a part below it was not found.
+    fn lacks_a_part(&self) -> bool {
+        (self.parts.values()).any(|part| match part {
+            Ok(tree) => tree.lacks_a_part(),
+            Err(fault) => fault.lacks_a_part(),
+        })
+    }
+
     /// Whether it refused a node, or a part below it did or is a fault.
     fn refused_any(&self) -> bool {
         !self.nodes.is_empty() || refused_any(&self.parts)
@@ -390,6 +407,22 @@ pub enum PartFault {
 }
 
 impl PartFault {
+    /// Whether the resolver did not answer for the part, or for one that its
+    /// product needs.
+    fn lacks_a_part(&self) -> bool {
+        match self {
+            Self::NoResolver | Self::Unresolved { .. } => true,
+            Self::PartProductFailed { refusal, .. } | Self::PartProductPoisoned { refusal, .. } => {
+                let mut kind = refusal.kind();
+                while let super::NodeErrorKind::MemberRefused { source, .. } = kind {
+                    kind = source;
+                }
+                matches!(kind, super::NodeErrorKind::Part { fault, .. } if fault.lacks_a_part())
+            }
+            _ => false,
+        }
+    }
+
     /// **The refusal this fault carries, when it carries one**: a
     /// failed node, or a poisoned node's failed ancestor, and that
     /// node's own refusal, in the referenced document's id space ([`super::NodeErrorKind::carried`]). Exhaustive, for the
