@@ -2871,3 +2871,7 @@ Read by PR 10875's lane: `pair_held`'s zero tangent has been thrown away by `tan
 ## 2026-12-25 00:02Z: the ruling sweep's two marks are dispatched
 
 To PR 10892's lane, in two PRs: the cone pair's crossing by its closed form, then the sweep at `T::Value` (brief `the-ruling-sweep-runs-on-the-value-channel` at `c0478019062`). So `restated` alone, INLANE's, has nobody. PR 10894's gate run reds one gate at its frozen head, `escalation-question-marks`, on a `?` over an `Option`: the lane holds the patch for its fix pass.
+
+## 2026-12-25 00:04Z: PR 10833's last runs are in, and the volume's unit starts
+
+PR 10833: no red is its own (clippy, gates, doc gate, demos under clippy, `geom-brep` 4021, `topo` 6534, `step-import` 493, five new mutants red); the two `editor-core` reds are main's, which GREEN has. Lane archived. The fourth unit of the bound decision, the volume, is dispatched ahead of the doors that it stands on: it reads every reader first, and the first unit's lane was asked to push.
