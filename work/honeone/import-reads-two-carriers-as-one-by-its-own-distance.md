@@ -2,12 +2,13 @@
 id: import-reads-two-carriers-as-one-by-its-own-distance
 kind: issue
 title: STEP import reads two analytic surfaces as one record by its own summed distance, beside the kernel's carrier-pair reading
-status: open
+status: parked
 opened: 2026-12-25
 priority: P1
 cost: M
 design: true
 refs: [carrier-coincidence-is-decided-by-seven-readings]
+blocked_on: [carrier-coincidence-is-decided-by-seven-readings]
 ---
 
 

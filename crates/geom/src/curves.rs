@@ -1979,10 +1979,7 @@ impl<T: SpanLocate> Curve3<T> {
     ) -> Option<Result<Arc<NurbsCurve3<T>>, PeriodicViewError>> {
         match self {
             Curve3::Nurbs(net) => Some(Ok(Arc::clone(net))),
-            Curve3::Periodic(p) => Some(
-                p.clamped_view((t0.value_channel(), t1.value_channel()))
-                    .map(Arc::new),
-            ),
+            Curve3::Periodic(p) => Some(p.clamped_view((t0, t1)).map(Arc::new)),
             Curve3::Line(_) | Curve3::Circle(_) | Curve3::Ellipse(_) | Curve3::Spiric { .. } => {
                 None
             }

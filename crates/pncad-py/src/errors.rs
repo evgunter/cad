@@ -116,6 +116,8 @@ pub const fn var_kind_tag(kind: pncad::document::VarKind) -> &'static str {
         VarKind::Axis => "axis",
         VarKind::Axis2 => "axis_line",
         VarKind::Plane => "plane",
+        VarKind::Pivot => "pivot",
+        VarKind::Flag => "flag",
         VarKind::Frame => "frame",
         VarKind::Body => "body",
         VarKind::Bodies => "bodies",

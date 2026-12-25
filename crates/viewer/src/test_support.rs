@@ -1088,13 +1088,13 @@ pub fn geometry_refused_closes() -> Vec<RefusedClose> {
 /// the vertex a refused step after it is crossed at:
 ///
 /// - a close that would run straight on from the last leg
-///   (`continue_to Start`): back along a leg to `(0.01, 0)`, and
+///   (`.tangent()` and `line_to Start`): back along a leg to `(0.01, 0)`, and
 ///   half way back toward the start from [`two_legs`];
 /// - a close that would arrive continuing the entry's first side
 ///   (`line_to` the start declared tangent): [`two_legs`], then a leg
 ///   to `(-0.01, 0)`;
-/// - a close that would do both (`continue_to` the start declared
-///   tangent): round a rectangle back to `(-0.01, 0)` on the line of
+/// - a close that would do both (`.tangent()` and `line_to` the start
+///   declared tangent): round a rectangle back to `(-0.01, 0)` on the line of
 ///   the first side, heading along it.
 #[cfg(test)]
 pub fn tangent_closes() -> Vec<(Vec<Step<f64>>, [f64; 2])> {
