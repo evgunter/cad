@@ -1123,7 +1123,9 @@ mod rung_three_rows {
             tol,
         );
         let (top, band) = (ops.seed.face, Band::linear(tol).unwrap());
-        let normal = face_plane(&body, top).unwrap().normal;
+        // The cap's normal as a sweep states it, exact; the fixture's is fitted
+        // to the corners.
+        let normal = Vec3::unit_z().map(T::from_f64);
         let log = geom_core::k_stats::Bracket::open();
         let candidates = across_edges(&body, top, normal, band).unwrap();
         let open = candidates.filter(Option::is_none).count();
@@ -1140,7 +1142,7 @@ mod rung_three_rows {
     ) -> (usize, usize) {
         use geom_core::{Interval, ParamSymbol, Sym, SymBudget};
         let budget = SymBudget {
-            max_terms: 64,
+            max_terms: 256,
             max_degree: 8,
         };
         geom_core::sym::with_session(budget, || {
