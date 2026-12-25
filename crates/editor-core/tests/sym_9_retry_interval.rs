@@ -684,8 +684,10 @@ fn sym_9_the_brackets_leaf_needs_no_rung() {
 /// ε; what else moved since is `work/green/`'s `sym_9` row's.
 /// An extrude's slides add 3 to `symbolic`: each extrude whose profile
 /// holds an arc is asked whether it leans (`ExtrusionRead::Obliquity`),
-/// and a straight one's constant slides prove that it does not.
+/// and a straight one's constant slides prove that it does not. The screens
+/// of the profile's line × arc pairs, read before how the carriers meet
+/// (`profile::seg`'s `line_arc`), add 2 to `symbolic` and 14 to `numeric`.
 const BRACKET_LEAF: [(usize, [u64; 4]); 2] = [
-    (DEFAULT_SYM_MAX_TERMS, [1460, 2268, 0, 4]),
-    (LADDER_TERMS, [1458, 2270, 0, 20]),
+    (DEFAULT_SYM_MAX_TERMS, [1462, 2282, 0, 4]),
+    (LADDER_TERMS, [1460, 2284, 0, 20]),
 ];

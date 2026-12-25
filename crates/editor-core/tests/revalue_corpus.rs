@@ -1067,12 +1067,12 @@ fn revalue_plate_param_apart_to_its_parting() {
 fn revalue_boss_union_apart_to_its_parting() {
     holds_until_parting(
         "boss_union",
-        [2524, 3926, 2970, 4696],
+        [2480, 3926, 3014, 4696],
         (
             PerRow {
-                at_1e6: 1699,
-                at_1e9: 1694,
-                at_least: 1726,
+                at_1e6: 1668,
+                at_1e9: 1663,
+                at_least: 1695,
             },
             &[(
                 "F54",
