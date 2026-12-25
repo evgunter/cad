@@ -3673,3 +3673,23 @@ build and takes ten seconds.
   from the body is projected, and not the body. Copying the operand out was
   weighed and refused, since it certifies the operand again and a dual's Boolean
   could then fail for that. Brief: `briefs/a-point-is-placed-on-a-face-by-values.md`.
+
+### 2026-12-25 11:07Z: the op that joins two pieces asks whether they lie on each other (SCALAR orchestrator)
+
+- **The second half of the unread rest is P0 too**, measured by its lane. Three
+  tools with a seat of arcs finish with their findings, and a union with an L
+  then builds one solid with the seat left in it, `Ok` and without a word;
+  `validate_pseudomanifold` refuses the result. One of the three cuts leaves two
+  faces on the seat's plane as well. A row and a PR of its own, stacked.
+- **Where the question goes.** The lane proposed that a finished body carry the
+  pairs that its census could not read. Not taken: Ev ruled on PR 7068 that
+  nothing about an overlap rides the finished body, and the op is where the wrong
+  body is made. Where a shell of the result holds faces of two solids of one
+  operand, the op reads each opposed pair between the two. An area refuses
+  `TouchesItself`, and an unread pair refuses as unread. The brief is
+  `briefs/an-op-joins-two-pieces-that-may-lie-on-each-other.md`.
+- **The round boss keeps its three vertices**, and the face pair is declared
+  beside them. Its walls against the plate's top are cleared by what the vertices
+  say, and the pair says the area. This corrects my entry of 10:07Z, "declared by
+  the face pair alone it passes". The condition held: a square boss declared by
+  its corners alone is refused on main.
