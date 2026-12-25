@@ -1759,9 +1759,11 @@ fn operand_key<K: Copy + Ord>(
 pub(crate) struct GraftInverse {
     /// Every edge key a grafted record can name: the grafted edges, and
     /// the dead-on-arrival keys standing for B edges that died before the
-    /// graft. A lineage can lead to either, so no reader asks the grafted
-    /// ones alone, where a dead key would read as A's.
+    /// graft. A lineage can lead to either, and a dead key looked up among
+    /// the grafted ones alone would read as A's.
     pub(crate) edges: BTreeMap<EdgeKey, EdgeKey>,
+    /// Those of [`Self::edges`]' keys that are dead on arrival.
+    pub(crate) dead: BTreeSet<EdgeKey>,
     /// The grafted vertices.
     pub(crate) vertices: BTreeMap<VertexKey, VertexKey>,
 }
@@ -1777,6 +1779,7 @@ impl GraftInverse {
                 .chain(&naming.graft_dead_edges)
                 .map(back)
                 .collect(),
+            dead: naming.graft_dead_edges.iter().map(|&(_, d)| d).collect(),
             vertices: naming.graft_vertices.iter().map(|&(s, d)| (d, s)).collect(),
         }
     }
@@ -1808,7 +1811,7 @@ pub(crate) fn name_boolean<T: geom_brep::ScalarLanes>(
     let inv_faces: BTreeMap<FaceKey, FaceKey> =
         naming.graft_faces.iter().map(|&(s, d)| (d, s)).collect();
     let inv = GraftInverse::of(naming);
-    let (inv_edges, inv_vertices) = (&inv.edges, &inv.vertices);
+    let inv_vertices = &inv.vertices;
     let (a_rows, b_rows) = (&naming.face_fragments_a, &naming.face_fragments_b);
     let seam_set: BTreeSet<EdgeKey> = naming.seam_edges.iter().copied().collect();
     let inc = Incidence::of(body);
@@ -1935,8 +1938,7 @@ pub(crate) fn name_boolean<T: geom_brep::ScalarLanes>(
         naming,
         a,
         b,
-        inv_edges,
-        inv_vertices,
+        &inv,
         &seam_set,
         &inc,
         &descend_face,
@@ -2218,8 +2220,7 @@ fn name_boolean_edges<T: Decide>(
     naming: &topo::BooleanNaming,
     a: &OperandCtx<'_, T>,
     b: &OperandCtx<'_, T>,
-    inv_edges: &BTreeMap<EdgeKey, EdgeKey>,
-    inv_vertices: &BTreeMap<VertexKey, VertexKey>,
+    inv: &GraftInverse,
     seam_set: &BTreeSet<EdgeKey>,
     inc: &Incidence,
     descend_face: &impl Fn(FaceKey) -> Result<OpSide<FaceKey>, NamingError>,
@@ -2228,6 +2229,7 @@ fn name_boolean_edges<T: Decide>(
     bnd: geom_core::Band,
 ) -> Result<(Vec<EdgeGroup>, SideHolds), NamingError> {
     let bug = |what| NamingError::Emission { what };
+    let (inv_edges, inv_vertices) = (&inv.edges, &inv.vertices);
     let fused = Fused::of(naming);
 
     // ---- Seam edges (zip-listed AND derived — see below), grouped
@@ -2323,11 +2325,16 @@ fn name_boolean_edges<T: Decide>(
     // ([`rim_among`]); a merged face offers every face of that operand
     // it holds. What a reading that holds no rim means is
     // [`one_operand_chord`]'s.
+    // The seams of a cut's fused tool that lived to the graft. One that died
+    // before it is a fused seam too, and is not read as one: the vertex pass
+    // names a crossing of it off an operand's table, and none names it
+    // (`senses_at`). So its chord refuses here, by name.
     let fused_seam = |e: EdgeKey| -> Result<bool, NamingError> {
         let on = |k: EdgeKey| {
-            inv_edges
-                .get(&k)
-                .is_some_and(|kb| naming.fused_seams.contains(kb))
+            !inv.dead.contains(&k)
+                && inv_edges
+                    .get(&k)
+                    .is_some_and(|kb| naming.fused_seams.contains(kb))
         };
         Ok(on(body.split_root(e, on)?))
     };
