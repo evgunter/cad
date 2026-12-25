@@ -1205,6 +1205,14 @@ pub enum UnbuiltEnd {
         margin: ClassifiedMargin,
     },
     /// Two bands turn at a vertex, one of them about a circular rim, and
+    /// the curve they meet along is not certified at this tolerance. The
+    /// bands cross in two curves that touch where the trims cross, and the
+    /// two are told apart least where the bands are about to come apart.
+    SeamUnread {
+        /// The vertex the two bands turn at.
+        vertex: VertexKey,
+    },
+    /// Two bands turn at a vertex, one of them about a circular rim, and
     /// the walls below them lean differently off the face they share: one
     /// band would run on past the other's end.
     WallsLeanApart {
@@ -1249,6 +1257,7 @@ impl UnbuiltEnd {
             Self::FootInsideAFace { .. } => FOOT_INSIDE_A_FACE_RECOURSE,
             Self::ObliqueEndFace { .. } => OBLIQUE_END_FACE_RECOURSE,
             Self::BandsApart { .. } => BANDS_APART_RECOURSE,
+            Self::SeamUnread { .. } => SEAM_UNREAD_RECOURSE,
             Self::WallsLeanApart { .. } => WALLS_LEAN_APART_RECOURSE,
             Self::RunOut { odd: Some(_), .. } => FILLET3_MIXED_CORNER_RECOURSE,
             Self::Valence { .. }
@@ -1278,6 +1287,7 @@ impl UnbuiltEnd {
             | Self::Indeterminate { .. }
             | Self::CurvedEndFace { .. }
             | Self::FootInsideAFace { .. }
+            | Self::SeamUnread { .. }
             | Self::RunOut { .. } => return None,
         };
         debug_assert_eq!(
@@ -1337,6 +1347,10 @@ impl fmt::Display for UnbuiltEnd {
                  share: they meet there only below {} ({margin})",
                 Told::at_most_figures(below, geom_core::Dimension::Length, 3)
                     .told_in(Notation::CANONICAL)
+            ),
+            Self::SeamUnread { .. } => f.write_str(
+                "the curve where the bands of two edges meet at a corner cannot be certified at \
+                 this tolerance, as where the two bands are about to come apart",
             ),
             Self::WallsLeanApart { margin, .. } => write!(
                 f,
@@ -1590,6 +1604,11 @@ pub const OBLIQUE_END_FACE_RECOURSE: &str = "end the round edge at a flat face t
 /// `band_round_turn::the_bands_come_apart_at_the_size_the_refusal_names`.
 pub const BANDS_APART_RECOURSE: &str = "use a smaller size, so the two bands still meet on the \
      face they share";
+/// The recourse of [`UnbuiltEnd::SeamUnread`]: the bands cross at a wider
+/// angle, the smaller they are. Held to it by
+/// `band_round_turn::just_below_the_limit_the_seam_builds_or_says_it_is_unread`.
+pub const SEAM_UNREAD_RECOURSE: &str = "use a smaller size, so the two bands meet more squarely \
+     at the corner";
 /// The recourse of [`UnbuiltEnd::WallsLeanApart`] and the lever of
 /// `BlendDecision::TurnWallsLean`: walls at one angle to the shared face
 /// end both bands at one point of the edge between them. Held to it by
@@ -2528,6 +2547,7 @@ impl BlendError {
                 | UnbuiltEnd::CurvedEndFace { vertex }
                 | UnbuiltEnd::ObliqueEndFace { vertex, .. }
                 | UnbuiltEnd::BandsApart { vertex, .. }
+                | UnbuiltEnd::SeamUnread { vertex }
                 | UnbuiltEnd::WallsLeanApart { vertex, .. }
                 | UnbuiltEnd::FootInsideAFace { vertex },
             )
@@ -2643,14 +2663,16 @@ impl ClearanceFit {
 
     /// **The band end that refuses the least size tried, where none
     /// built and that end's own recourse is what helps**: every tag but
-    /// [`UnbuiltEnd::FeetCross`] and [`UnbuiltEnd::BandsApart`], whose
-    /// recourse is the size's.
+    /// [`UnbuiltEnd::FeetCross`], [`UnbuiltEnd::BandsApart`] and
+    /// [`UnbuiltEnd::SeamUnread`], whose recourse is the size's.
     #[must_use]
     pub fn end_unbuilt(&self) -> Option<UnbuiltEnd> {
         self.search.as_ref()?.end().filter(|end| {
             !matches!(
                 end,
-                UnbuiltEnd::FeetCross { .. } | UnbuiltEnd::BandsApart { .. }
+                UnbuiltEnd::FeetCross { .. }
+                    | UnbuiltEnd::BandsApart { .. }
+                    | UnbuiltEnd::SeamUnread { .. }
             )
         })
     }
@@ -3356,7 +3378,7 @@ impl core::error::Error for BlendError {}
 /// `test-support` for the same reason `test_support` is — a `tests/`
 /// file cannot name a `#[cfg(test)]` item.
 #[cfg(any(test, feature = "test-support"))]
-pub const ALL_RECOURSES: [(&str, &str); 42] = [
+pub const ALL_RECOURSES: [(&str, &str); 43] = [
     ("contact-unbuilt", CONTACT_UNBUILT_RECOURSE),
     ("contact-cap-ring", CONTACT_CAP_RING_RECOURSE),
     ("contact-caps-one-plane", CONTACT_CAPS_ONE_PLANE_RECOURSE),
@@ -3390,6 +3412,7 @@ pub const ALL_RECOURSES: [(&str, &str); 42] = [
     ("cap-tilt", FILLET3_CAP_TILT_RECOURSE),
     ("oblique-end-face", OBLIQUE_END_FACE_RECOURSE),
     ("bands-apart", BANDS_APART_RECOURSE),
+    ("seam-unread", SEAM_UNREAD_RECOURSE),
     ("walls-lean-apart", WALLS_LEAN_APART_RECOURSE),
     ("seam-vertex", FILLET3_SEAM_VERTEX_RECOURSE),
     ("mixed-corner", FILLET3_MIXED_CORNER_RECOURSE),
@@ -4085,6 +4108,7 @@ mod recourse_tests {
                     ),
                 },
                 UnbuiltEnd::FootInsideAFace { vertex },
+                UnbuiltEnd::SeamUnread { vertex },
                 UnbuiltEnd::BandsApart {
                     vertex,
                     below: 0.5,

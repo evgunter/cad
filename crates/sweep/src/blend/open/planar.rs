@@ -73,10 +73,12 @@ use crate::blend::naming::BlendNaming;
 use crate::blend::surgery::{
     CORNER_SUPPORT_NOT_PLANAR, ContactCarrier, Described, ExpectedSource, SourceFaces, chord_site,
     disagrees, halves_of, host_side_half, invariant_broken, op, open_trimline, point_of,
-    retire_fragment, split_fragment, unbuilt_geometry, unresolved, unwalked,
+    retire_fragment, split_fragment, unbuilt_end, unbuilt_geometry, unresolved, unwalked,
 };
 use crate::blend::trihedron::{VALENCE, off_edge};
-use crate::blend::{BlendDecision, BlendError, BlendKind, BlendSite, carrier_frame_refused};
+use crate::blend::{
+    BlendDecision, BlendError, BlendKind, BlendSite, UnbuiltEnd, carrier_frame_refused,
+};
 use geom_brep::Convexity;
 
 /// One corner: a trivalent vertex all of whose edges are requested.
@@ -929,12 +931,6 @@ pub(in crate::blend) struct PlannedOverrun<'a, T: Real> {
 const MITRE_NOT_AN_ELLIPSE: &str = "a turn's two cylinder bands do not meet in an ellipse the \
      equal-cylinder section admits";
 
-/// The refusal for a turn onto a round band whose seam no carrier follows
-/// within the band ([`super::super::seam::Seam::carrier`]): a limit of the
-/// kernel, met where the bands are about to come apart.
-const SEAM_UNFITTED: &str = "the curve where a round edge's band meets the next one bends too \
-     sharply to be followed at this tolerance, the two bands being about to come apart";
-
 /// **Plan a turn**: the mitre between the bands, from the trimlines'
 /// crossing on the shared face down to the foot on the third edge,
 /// both read by the battery ([`Turn`]).
@@ -988,10 +984,12 @@ pub(in crate::blend) fn turn_plan<'a, T: Decide + Bounds>(
         }
     };
     let mitre = match (turn.meet.seam, kind) {
-        (Some(seam), _) => ContactCarrier::Seam(
-            seam.carrier(band.zero())
-                .ok_or_else(|| unbuilt_geometry(EntityId::Vertex(vertex), SEAM_UNFITTED))?,
-        ),
+        (Some(seam), _) => ContactCarrier::Seam {
+            curve: seam
+                .carrier(band.zero())
+                .ok_or_else(|| unbuilt_end(UnbuiltEnd::SeamUnread { vertex }))?,
+            turn: vertex,
+        },
         (None, BlendKind::Chamfer) => ContactCarrier::Chord,
         (None, BlendKind::Fillet) => {
             let unbuilt = || unbuilt_geometry(EntityId::Vertex(vertex), MITRE_NOT_AN_ELLIPSE);

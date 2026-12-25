@@ -514,6 +514,7 @@ site:
 | `CurvedEndFace` | the end face is not a plane. A fillet's section there has in general no stored carrier |
 | `ObliqueEndFace` | the end face of a band about a circular rim does not hold the rim's axis |
 | `BandsApart` | at a corner with a round rim, the two bands' trims no longer cross on the face they share |
+| `SeamUnread` | at a corner with a round rim, the seam is not certified at this tolerance, as where the bands are about to come apart |
 | `WallsLeanApart` | at a corner with a round rim, the two walls lean differently off that face |
 | `FootInsideAFace` | a foot lands inside a support and not on its rim |
 | `FeetCross` | two ends' feet cross along one edge |

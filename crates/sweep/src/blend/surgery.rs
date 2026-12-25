@@ -1073,7 +1073,18 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
         .map_err(|e| op("band face surface", e))?;
     }
     for (edge, carrier, link) in described {
-        attach_contact(&mut body, edge, carrier, link, band, tol)?;
+        let seam = match &carrier {
+            ContactCarrier::Seam { turn, .. } => Some(*turn),
+            _ => None,
+        };
+        attach_contact(&mut body, edge, carrier, link, band, tol).map_err(|e| {
+            match (&e, seam) {
+                (BlendError::Op { source, .. }, Some(vertex)) if seam_unread(source) => {
+                    unbuilt_end(UnbuiltEnd::SeamUnread { vertex })
+                }
+                _ => e,
+            }
+        })?;
     }
 
     body.close_already_checked();
@@ -4224,7 +4235,12 @@ pub(super) enum ContactCarrier<T: Real> {
     Crossing(Curve3<T>, T, T),
     /// A turn's seam about a circular rim, its carrier over `[0, 1]`: the plain intersection locus, as a [`Self::Crossing`] is,
     /// which may run either way along its edge.
-    Seam(Curve3<T>),
+    Seam {
+        /// The carrier.
+        curve: Curve3<T>,
+        /// The turn's vertex, which its refusal names.
+        turn: VertexKey,
+    },
     /// A torus band's SLIT: a double-traversed minor-circle arc
     /// described as the SEAM image of the band's own
     /// surface (sweep < π; the donut's representation).
@@ -6329,6 +6345,20 @@ pub(super) fn contact_arc_frame<T: Decide>(
     Ok((circle, end))
 }
 
+/// Whether a seam's description is refused by its between-samples
+/// certificate, which a seam owes for a fitted carrier: the limit
+/// [`UnbuiltEnd::SeamUnread`] tells. Any other refusal of it contradicts
+/// the plan and stands as it is.
+fn seam_unread(source: &topo::EulerOpError) -> bool {
+    matches!(
+        source,
+        topo::EulerOpError::DescriptionUncertified {
+            error: geom_brep::CertifyError::AnalyticRung3(_),
+            ..
+        }
+    )
+}
+
 /// The prefer-intrinsic upgrade for one new edge: rebuild the exact
 /// carrier and describe it — over the rim arcs' stored carriers as
 /// well as over the straight trimlines — as the geometry IS: a seam, a
@@ -6389,7 +6419,7 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
             | ContactCarrier::Transverse(_)
             | ContactCarrier::TransverseVia(..)
             | ContactCarrier::Crossing(..)
-            | ContactCarrier::Seam(_)
+            | ContactCarrier::Seam { .. }
     );
     // A stored carrier placed over the edge: windowed at its endpoints,
     // and run back where `p1` reads before `p0`, the same locus.
@@ -6446,7 +6476,7 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
         ContactCarrier::Exact(curve, t0, t1) | ContactCarrier::Crossing(curve, t0, t1) => {
             (curve, t0, t1)
         }
-        ContactCarrier::Seam(curve) => {
+        ContactCarrier::Seam { curve, .. } => {
             let (t0, t1) = (T::zero(), T::one());
             // Which way the edge runs is structure: its ends stand a seam
             // apart, so the nearer one is certain.

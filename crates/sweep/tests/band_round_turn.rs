@@ -273,11 +273,21 @@ impl Verb {
     fn moves(self, o: &Outline, size: f64, way: f64) -> f64 {
         let whole = area(o, 0.0);
         let gap = |g: f64| (whole - area(o, way * g)).abs();
+        // Both substitutions crowd toward the full offset, where a rim whose
+        // corners are about to close has an area that goes as the three
+        // halves power of what is left.
         match self {
-            // By the ball's angle: the depth is `r(1 − cos)`, the offset
-            // `r(1 − sin)`.
-            Fillet => integral(|t| gap(size * (1.0 - t.sin())) * size * t.sin(), FRAC_PI_2),
-            Chamfer => integral(gap, size),
+            // By the ball's angle `t = u²`: the depth is `r(1 − cos t)`, the
+            // offset `r(1 − sin t)`.
+            Fillet => integral(
+                |u| {
+                    let t = u * u;
+                    gap(size * (1.0 - t.sin())) * size * t.sin() * 2.0 * u
+                },
+                FRAC_PI_2.sqrt(),
+            ),
+            // By the offset `r(1 − u²)`.
+            Chamfer => integral(|u| gap(size * (1.0 - u * u)) * size * 2.0 * u, 1.0),
         }
     }
 }
@@ -499,7 +509,9 @@ fn a_turned_and_a_mirrored_plate_give_the_same_corner() {
 /// segment the two trims part at half its height, where the two seams meet
 /// and the top face closes: ½ for the half disc of radius 1 and ¼ for the
 /// segment ½ high. Just below it both verbs build, the two seams a hair
-/// apart; at and past it both refuse, and the refusal names the size.
+/// apart; at and past it both refuse in one voice, and the refusal names
+/// the size, though the fillet's ball folds at the same size on the half
+/// disc.
 #[test]
 fn the_bands_come_apart_at_the_size_the_refusal_names() {
     for (name, limit) in [("half disc", 0.5), ("short segment", 0.25)] {
@@ -514,15 +526,6 @@ fn the_bands_come_apart_at_the_size_the_refusal_names() {
             for share in [1.0, 1.02, 1.6] {
                 let size = limit * share;
                 let got = verb.apply::<f64>(&body, &rim, size);
-                // The ball's centre circle folds at the same size on the
-                // half disc, and that is read first.
-                if verb == Fillet && limit == 0.5 {
-                    assert!(
-                        matches!(got, Err(BlendError::SpineIrregular { .. })),
-                        "{name} {size}: {got:?}"
-                    );
-                    continue;
-                }
                 let Err(BlendError::UnbuiltEnd(UnbuiltEnd::BandsApart { below, margin, .. })) = got
                 else {
                     panic!("{name}, {verb:?} {size}: {got:?}");
@@ -535,6 +538,46 @@ fn the_bands_come_apart_at_the_size_the_refusal_names() {
             }
         }
     }
+}
+
+/// **Just below the limit a fillet builds, or says that its seam is not
+/// read.** Toward the size where the bands come apart the two curves they
+/// cross in close on each other, and in a thin strip under it, two tenths of
+/// a millimetre at the least `ε`, the certificate cannot tell them apart
+/// (`work/band/a-round-corners-fillet-refuses-in-a-thin-strip-under-its-largest-size.md`). A chamfer's bands cross at an angle
+/// and build all the way.
+#[test]
+fn just_below_the_limit_the_seam_builds_or_says_it_is_unread() {
+    let o = outline("half disc");
+    let body = at_rest(&prism::<f64>(&o, at_height(0.0), 1.0), tol());
+    let rim = edges_where(&body, |p| (p.z - 1.0).abs() < 1e-9);
+    let eps = tol().eps();
+    let near = 0.499;
+    for verb in VERBS {
+        holds::<f64>(
+            "near the limit",
+            &body,
+            &rim,
+            (verb, near),
+            verb.moves(&o, near, 1.0),
+        );
+    }
+    let nearer = 0.5 - 20.0 * eps;
+    holds::<f64>(
+        "nearer the limit",
+        &body,
+        &rim,
+        (Chamfer, nearer),
+        Chamfer.moves(&o, nearer, 1.0),
+    );
+    let got = Fillet.apply::<f64>(&body, &rim, nearer);
+    assert!(
+        matches!(
+            got,
+            Err(BlendError::UnbuiltEnd(UnbuiltEnd::SeamUnread { .. }))
+        ),
+        "{got:?}"
+    );
 }
 
 /// **Walls that lean differently refuse**: a disc cut by a plane that leans

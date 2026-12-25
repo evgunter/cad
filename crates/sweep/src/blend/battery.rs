@@ -2430,7 +2430,15 @@ pub fn run_battery_for<T: topo::AtRestPolicy + Bounds>(
     // the link's spine and tube: from here the battery holds each link
     // as predicate 3 decided it (`Regulated`), and the post-battery mint
     // makes its ring from nothing else.
-    let chains = regulated(chains, kind, band).map_err(NotRegulated::refusal)?;
+    let chains = match regulated(chains.clone(), kind, band) {
+        Ok(chains) => chains,
+        Err(folded) => {
+            return Err(match apart_before_it_folds(body, &chains, r, kind, band)? {
+                Some(apart) => apart,
+                None => folded.refusal(),
+            });
+        }
+    };
     let contacts = contacts
         .into_iter()
         .map(|[first, second]| {
@@ -2744,6 +2752,62 @@ fn turns_built<T: Decide, B>(
         .face_surface(shared)
         .map_err(|miss| surface_missed(shared, "a turn's shared face", miss))?;
     Ok(matches!(surface, Surface::Plane { .. }))
+}
+
+/// **The corner whose bands come apart no later than the ball's centre
+/// circle folds**, where a fillet's spine has folded (predicate 3): that
+/// refusal names the size to go below, and the fold's does not. `None`
+/// where no turn onto a round link has come apart, or only past a size at
+/// which the spine folds already, so that no size is named that refuses.
+///
+/// # Errors
+///
+/// [`chain_turns`]' and [`round_turn_at`]'s but [`UnbuiltEnd::BandsApart`],
+/// which is the answer: a turn in band says nothing of the fold.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
+// through classify; a bracket read only to report a refusal or to pick
+fn apart_before_it_folds<T: Decide + Bounds>(
+    body: &Body<T>,
+    chains: &[Chain<T, ArmRecord<T>>],
+    size: T,
+    kind: BlendKind,
+    band: Band,
+) -> Result<Option<BlendError>, BlendError> {
+    // The size at which a round link's spine folds: the ball's radius grows
+    // with it and the circle's shrinks, so where the two meet.
+    let folds = chains
+        .iter()
+        .flat_map(Chain::links)
+        .filter_map(|l| match l.band() {
+            BandRecord::Torus { spine, tube, .. } => {
+                Some(certified_hi((spine + tube.get()) / T::from_f64(2.0)))
+            }
+            _ => None,
+        })
+        .fold(f64::INFINITY, f64::min);
+    let mut first: Option<(f64, BlendError)> = None;
+    for chain in chains {
+        let Ok((turns, _)) = chain_turns(body, chain, band) else {
+            return Ok(None);
+        };
+        let ring: Vec<_> = chain.links().collect();
+        for j in turns.iter().map(|&at| &chain.junctions[at]) {
+            let links = [ring[j.arriving], ring[j.leaving]];
+            if !links.iter().any(|l| l.arm.is_coaxial()) {
+                continue;
+            }
+            match round_turn_at(body, j.vertex, links, size, band, kind) {
+                Err(e @ BlendError::UnbuiltEnd(UnbuiltEnd::BandsApart { below, .. }))
+                    if below <= folds * (1.0 + 1e-12)
+                        && first.as_ref().is_none_or(|(least, _)| below < *least) =>
+                {
+                    first = Some((below, e));
+                }
+                _ => {}
+            }
+        }
+    }
+    Ok(first.map(|(_, e)| e))
 }
 
 /// **A turn onto a band about a circular rim**, on a plane face both links

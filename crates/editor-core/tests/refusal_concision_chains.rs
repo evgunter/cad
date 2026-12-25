@@ -4572,6 +4572,10 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             }),
         ),
         (
+            "UnbuiltEnd(SeamUnread)",
+            E::UnbuiltEnd(UnbuiltEnd::SeamUnread { vertex }),
+        ),
+        (
             "UnbuiltEnd(WallsLeanApart)",
             E::UnbuiltEnd(UnbuiltEnd::WallsLeanApart {
                 vertex,
