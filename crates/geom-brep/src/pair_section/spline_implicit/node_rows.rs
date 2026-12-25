@@ -1078,10 +1078,12 @@ fn chord_at_rest(
 /// them, so its end span lies in the node's box as the trace's did, and the
 /// tenth's tube ends in the node's box at the node's end and at no other.
 ///
-/// Red against: the image built on a uniform chain
-/// (`carrier_image::chain` reading every carrier as a closed form),
-/// whose end span is far wider than the node's box: every chord refuses
-/// `TubeStraddles`.
+/// Red against: the chord's tube reading no node at its ends (`node_ends`
+/// giving none in `ssi::certify`), whose crossing bound at the node's end
+/// then falls into the band. The image built on a uniform chain
+/// (`carrier_image::chain` reading every carrier as a closed form) turns
+/// the row red at ε 1e-6 alone, in the trace: a chord's own image is
+/// refined until it fits, and certifies from that chain too.
 #[test]
 fn a_carried_node_arcs_chord_certifies_at_rest() {
     let mut poses: Vec<(String, f64, Surface<f64>, Surface<f64>)> = Vec::new();
