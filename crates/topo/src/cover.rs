@@ -757,6 +757,37 @@ fn crest_off_face<T: geom_brep::ScalarLanes>(
     .is_some()
 }
 
+/// **The crests of `face`'s carrier along `e`** ([`carrier_crests`]), each
+/// with its signed distance from a spindle sheet's axis, where it is on no
+/// sheet unless that is positive. `None` for a spline, or a face with no
+/// surface.
+pub(crate) fn crests_toward<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    e: Vec3<T>,
+) -> Option<Vec<(Point3<T>, Option<T>)>> {
+    let surface = body.proven_face(face).surface().ok()?;
+    let crests = carrier_crests(surface, &[e])?;
+    Some(crests.into_iter().map(|c| (c.point, c.off_axis)).collect())
+}
+
+/// **Where `x`, a point of the face's surface, lies in the face**; `None`
+/// where nothing decides it.
+pub(crate) fn placed<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    x: Point3<T>,
+    band: Band,
+) -> Option<crate::contain::FaceContainment> {
+    use crate::contain::CurvedPlacement;
+    constraint(
+        || match crate::contain::placement_unheld(body, face, x, band) {
+            Ok((CurvedPlacement::Trim(Some(at)), ..)) => Ok(at),
+            _ => Err(()),
+        },
+    )
+}
+
 /// **A crest's side of the face** ([`on_face`]), by
 /// [`crate::contain::curved_face_placement`]; for a spindle sheet's apex,
 /// which that door leaves unread off the face's boundary, by the walk of

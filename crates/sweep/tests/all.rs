@@ -386,6 +386,8 @@ mod a_torus_walls_boxes_move_with_the_model;
 mod a_touch_beside_its_face_record_is_confirmed_on_the_line;
 #[path = "a_touch_on_a_glued_tangent_line_reads_the_glues_decision.rs"]
 mod a_touch_on_a_glued_tangent_line_reads_the_glues_decision;
+#[path = "a_touch_on_record_clears_no_more_of_its_wall.rs"]
+mod a_touch_on_record_clears_no_more_of_its_wall;
 #[path = "a_touching_pair_is_asked_no_gap_over_a_box.rs"]
 mod a_touching_pair_is_asked_no_gap_over_a_box;
 #[path = "a_tube_ending_on_a_ball.rs"]

@@ -326,6 +326,7 @@ use geom_core::decision::Escalation;
 pub use in_plane::InPlaneRead;
 pub use one_carrier::OneCarrierRead;
 pub use point::PointTouchRead;
+pub use stands_on::StandsOnRead;
 use std::collections::BTreeSet;
 
 use crate::live::NAMES_ONLY_LIVE;
@@ -1546,6 +1547,8 @@ fn name_unread_areas(unread: &[UnreadPair], errors: &mut Vec<ValidationError>) {
 /// is the declaration).
 struct Declared {
     vv: BTreeSet<(VertexKey, VertexKey)>,
+    /// The edge–face records, each an edge and the face it rests on.
+    ef: BTreeSet<(EdgeKey, FaceKey)>,
     vf: BTreeSet<(VertexKey, FaceKey)>,
     ve: BTreeSet<(VertexKey, EdgeKey)>,
     /// Recorded edge-edge pairs, both orientations.
@@ -1583,6 +1586,7 @@ impl Declared {
     fn index<T: Real>(geo: &Geo<T>, contacts: &ContactRecords) -> Self {
         let mut out = Self {
             vv: BTreeSet::new(),
+            ef: BTreeSet::new(),
             vf: BTreeSet::new(),
             ve: BTreeSet::new(),
             ee: BTreeSet::new(),
@@ -1618,6 +1622,7 @@ impl Declared {
                 // unrecorded edge resting in a face is, so a straight
                 // edge in a plane backs no event of its own.
                 ContactKind::EdgeFace(e, f) => {
+                    out.ef.insert((e, f));
                     for v in conventional_vertices(geo, e) {
                         out.vf.insert((v, f));
                     }
@@ -1680,6 +1685,34 @@ impl Declared {
                 }
             }
         }
+    }
+
+    /// **What is on record of the face `w`'s touches with the planar face
+    /// `f`** ([`stands_on::Held`]): the vertices and the edges of `w`
+    /// recorded on `f`, and the edges that a face confirmed against `f`
+    /// ([`Self::confirm`]) shares with `w`. A pair found and not recorded
+    /// counts too: it is a finding of its own.
+    fn held_on<T: Real>(&self, body: &Body<T>, w: FaceKey, f: FaceKey) -> stands_on::Held {
+        let mut held = stands_on::Held::default();
+        let Some(face) = body.get_face(w) else {
+            return held;
+        };
+        held.vertices = (body.unchecked_face_vertices(face))
+            .filter(|&v| self.vf.contains(&(v, f)))
+            .collect();
+        for e in body.proven_face(w).edges().into_iter().map(|e| e.edge) {
+            if self.ef.contains(&(e, f)) {
+                held.edges.insert(e);
+            }
+            if let Ok(sides) = crate::readback::edge_sides(body, e) {
+                let (a, b) = sides.faces();
+                let beside = if a == w { b } else { a };
+                if beside != w && self.confirmed.contains(&(beside, f)) {
+                    held.seats.insert(e);
+                }
+            }
+        }
+        held
     }
 
     /// Adds the unread pairs the face-pair arm found.
@@ -11227,6 +11260,7 @@ mod pierce_fuzz;
 mod run_sheets;
 #[cfg(test)]
 mod standing_rows;
+pub(crate) mod stands_on;
 
 /// The predicates `errors` escalated, for the census's test rows.
 #[cfg(test)]
@@ -13692,11 +13726,11 @@ pub(crate) fn answered_in_band(
 ///    the one reading of a face), so no bound is derived twice. A face
 ///    with no claim to bound (a pending face, a net that is not finite)
 ///    refuses WITHOUT a distance test rather than under-claiming its
-///    reach. A
-///    planar face vf-NAMED by a record whose vertex is on the OTHER
-///    FACE OF THIS PAIR defers to the confirm pass (the declared
-///    boss-on-plate class) — the record has to name both sides of the
-///    pair it defers.
+///    reach. A pair with a planar side whose touch is on record is
+///    neither parted nor passed over: it clears where the other face
+///    stands on the outward side of the plane and touches it on record
+///    and nowhere else ([`stands_on::touches_as_recorded`]). A record
+///    clears what it names, and no more of the faces that hold it.
 /// 2. **Instance containment**: one solid's vertex-extent box against
 ///    another's REACH box (the containing side must be a superset; the
 ///    contained side is a subset of its own locus, which is what makes
@@ -14150,37 +14184,16 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
         .collect();
     let mut met = decided_meetings(body, geo, errors);
     met.extend(seat_meetings(body, geo, rests, band));
-    // The vf-record deferral for the curved × planar arm (F5): a
-    // planar face NAMED by a v-on-f record is the declared interface
-    // the confirm pass and the exact sweeps examine (the boss-on-plate
-    // acceptance class), so the face on the other side of THAT
-    // interface defers to that verdict; a bogus record still errors
-    // there as stale, so nothing blesses silently.
-    //
-    // The record's vertex must be a boundary vertex of the other face
-    // of the pair, not merely a vertex of the other SOLID. The finding
-    // being deferred is about the face pair, so the record that defers
-    // it has to name both of its sides. A solid-granular test lets one
-    // declared interface silence every other face of the same solid
-    // against `f_planar` — including a face resting on it somewhere
-    // else with no vertex evidence of its own, which is the class this
-    // arm exists for. Widening this back to the solid is the UNSOUND
-    // direction.
-    //
-    // The narrowing is a narrowing on every body that can reach here,
-    // and that rests on a tier-1 fact rather than on the shape of the
-    // test: `ProximityFace::verts` is `{ v : vertex_faces[v] ∋ f }`, and the
-    // old test read the solid of `vertex_faces[v]`'s smallest member,
-    // so the new test could be true where the old was false ONLY for a
-    // vertex incident to faces of two different solids — a vertex
-    // orbit spanning two shells, which tier 1 pass 6 forbids and
-    // `validate_pseudomanifold` checks (`validate_closed(body)?`)
-    // before the census runs. So new ⊆ old here, strictly.
-    let planar_face_bridged = |f_planar: FK, other: &BTreeSet<VertexKey>| -> bool {
-        declared
-            .vf
-            .iter()
-            .any(|&(v, vf)| vf == f_planar && other.contains(&v))
+    // **A record clears what it names.** Where one side is planar and the
+    // record holds a touch of the other's boundary on it, the two meet, and
+    // no reading below parts them; nor does the record say that they meet
+    // nowhere else. The pair is clear where every touch of theirs is on
+    // record ([`stands_on::touches_as_recorded`]), either side the plane.
+    let held = |a: &ProximityFace<T>, b: &ProximityFace<T>| {
+        [(a, b), (b, a)].map(|(w, f)| {
+            let held = (f.planar).then(|| declared.held_on(body, w.face, f.face))?;
+            (!held.is_empty()).then_some((w.face, f.face, held))
+        })
     };
     // The pre-filter over the reach boxes themselves (`Trees` docs): a
     // pair whose padded reach boxes are disjoint on an axis is one the
@@ -14252,11 +14265,6 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
             if apart.contains(&(a.face, b.face)) {
                 continue; // one carrier, interiors certified apart
             }
-            let vf_deferred = (a.planar && planar_face_bridged(a.face, &b.verts))
-                || (b.planar && planar_face_bridged(b.face, &a.verts));
-            if vf_deferred {
-                continue; // the declared interface — confirm pass's pair
-            }
             // A face with no claim to bound refuses without a distance
             // test (`face_reach` docs — the loud direction). Every
             // surface KIND has a reach bound; what has none is a pending
@@ -14292,8 +14300,19 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
                 // so a pair parted along none stands, a margin in band among
                 // them leaving its escalation, and one a reading refused is
                 // unread.
-                let apart = !met.contains(&(a.face, b.face))
+                let on_record = held(a, b);
+                let meets = met.contains(&(a.face, b.face));
+                let clear = (!meets || on_record.iter().any(Option::is_some))
                     && read_candidate(BACKSTOP_REACHES, [i, j], || {
+                        let as_recorded = |(w, f, held): &(FK, FK, stands_on::Held)| {
+                            stands_on::touches_as_recorded((body, *w), (body, *f), held, band)
+                        };
+                        if on_record.iter().flatten().any(as_recorded) {
+                            return (CandidateRead::Clear, true);
+                        }
+                        if meets {
+                            return (CandidateRead::Stands, false);
+                        }
                         let (x, y) = ((body, a.face), (body, b.face));
                         if world() {
                             return (CandidateRead::Clear, true);
@@ -14304,7 +14323,7 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
                             None => (CandidateRead::Unread, false),
                         }
                     });
-                if !apart {
+                if !clear {
                     // The lone loop is the cause only where it is what
                     // keeps each face out of the exact sweeps.
                     let why = if (a.lone || b.lone)
