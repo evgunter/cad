@@ -220,3 +220,36 @@ fn a_square_boss_is_declared_by_its_faces_and_not_by_its_corners() {
         "{refused:?}"
     );
 }
+
+/// Two bodies whose seat faces lap by less than the band reads, past the
+/// segment bound: the pair of faces is a finding that carries the region
+/// door's refusal. Both outlines are of lines, so no other arm names the
+/// refusal. Red where an unread rest is dropped.
+#[test]
+fn a_rest_that_does_not_read_is_a_finding_that_names_its_faces() {
+    let lap = 5.0 * tol().eps();
+    let wave =
+        |lift: f64| (0..=100).map(move |i| (0.1 * f64::from(i), lift + 0.05 * f64::from(i % 2)));
+    let mut below: Vec<_> = wave(0.0).collect();
+    below.reverse();
+    below.extend([(0.0, -3.0), (10.0, -3.0)]);
+    let mut above: Vec<_> = wave(-lap).collect();
+    above.extend([(10.0, 3.0), (0.0, 3.0)]);
+    assert!(below.len() + above.len() > topo::WITNESS_SEGMENT_CAP);
+    let mut both = prism(&below, 0.0, 1.0);
+    topo::graft_disjoint_all_keyed(&mut both, &prism(&above, 1.0, 2.0)).unwrap();
+    let done = topo::finish_assembled(Assembled::of_solids(both), tol()).unwrap();
+    let seat = at_the_seat(&done.body);
+    let named = done.findings.iter().any(|e| {
+        matches!(
+            e,
+            ValidationError::CensusUnsupported {
+                subject: topo::CensusSubject::FacePair(a, b),
+                cause: topo::CensusUnsupportedCause::ChartRegion(
+                    topo::ChartRegionError::WitnessSegmentCapExceeded { .. }
+                ),
+            } if seat.contains(a) && seat.contains(b)
+        )
+    });
+    assert!(named, "{:?}", done.findings);
+}

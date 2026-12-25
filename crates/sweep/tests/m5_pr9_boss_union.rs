@@ -125,8 +125,9 @@ fn the_curved_inventory_is_admitted_and_the_bogus_record_is_stale() {
 /// rests ON the plate (a two-instance touching assembly — the graft
 /// currency, same as an ASM placement): with its interface DECLARED
 /// at the census's granularity, the pair of faces and the rim's joints,
-/// it validates at 3′; undeclared it is the F1 hard error. The boss's curved walls and arc rims ride
-/// through the admitted curved inventory in both directions.
+/// it validates at 3′; undeclared it is the F1 hard error. The boss's
+/// curved walls and arc rims ride through the admitted curved inventory
+/// in both directions.
 #[test]
 fn a_touching_curved_assembly_validates_declared_and_refuses_undeclared() {
     let a = plate();

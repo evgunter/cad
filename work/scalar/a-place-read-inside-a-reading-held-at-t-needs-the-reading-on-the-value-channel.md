@@ -2,10 +2,12 @@
 id: a-place-read-inside-a-reading-held-at-t-needs-the-reading-on-the-value-channel
 kind: issue
 title: A place read inside a reading held at T: the reading has to run on the value channel first
-status: open
+status: closed
 opened: 2026-11-20
 priority: P2
 cost: M
+closed: 2026-12-25
+pr: 11127
 ---
 
 
@@ -48,3 +50,5 @@ sign must not depend on which place was chosen.
 
 `sweep`'s `blend/reach.rs` (3) followed in PR 10894. What is left is
 `pair_section/ruling.rs` `Cell::new` (2), in the two rows named above.
+
+**2026-12-25 (`scalar/the-ruling-sweep-runs-on-the-value-channel`).** `Cell::new` enters its ends by `from_place` at one step (`cell_end`), on the value channel. `Cell::chosen`, which entered a chosen witness's angle at `T`, went with PR 11127: a witness is a place at `T::Value`, and is placed on a face there. No `from_computed` is left in `ruling.rs`, and none of the sites above is left either.

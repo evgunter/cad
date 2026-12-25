@@ -82,6 +82,7 @@
 
 use geom::Surface;
 use geom_core::k_stats::{decide_across_reported, decide_reported};
+use geom_core::scalar_map::MapScalar as _;
 use geom_core::{Band, Decide, Decided, Margin, MarginDiag, Point3, Real, Sign, Vec3};
 
 use super::cylinders::RegionPlacement;
@@ -999,7 +1000,7 @@ enum SphereTangency<T: Real> {
 ///
 /// [`SectionError::Escalated`] where the sweep escalates, or a
 /// crossing's ruling, turn or side is in band
-/// ([`RulingRead::CrossingRuling`], [`crossing_turn`],
+/// ([`RulingRead::TangencyRuling`], [`crossing_turn`],
 /// [`crossing_side`]); [`SectionError::Unordered`] where one is decided
 /// `Zero`; and [`SectionError::Unaccounted`] where its readings
 /// disagree or the passes through the apex are not the stance's.
@@ -1008,15 +1009,16 @@ pub(crate) fn cone_ruled<T: Decide>(
     band: Band,
 ) -> Result<PairSection<T>, SectionError> {
     let region = pose.region;
-    let apex = pose.ruled.apex;
+    let apex = pose.ruled.apex.projected();
     let mut decided = Vec::new();
     let mut listed = Vec::new();
-    let held = |p: Point3<T>| {
-        super::cylinders::placement(super::cylinders::Occupant::point(p), region, band)
+    let within = region.projected();
+    let held = |p: Point3<T::Value>| {
+        super::cylinders::placement(super::cylinders::Occupant::point(p), within, band)
             != RegionPlacement::Outside
     };
-    let point = |at: Point3<T>, why: NoCarrier| {
-        SectionComponent::closed_form(
+    let point = |at: Point3<T::Value>, why: NoCarrier| {
+        SectionComponent::witnessed(
             ComponentShape::Point,
             [false, false],
             Some(at),
@@ -1035,7 +1037,7 @@ pub(crate) fn cone_ruled<T: Decide>(
         _ => None,
     };
     let unclaimed;
-    let (arcs, found) = match pose.stance {
+    let (arcs, found): (Vec<Swept<T::Value>>, _) = match pose.stance {
         // The coaxial circles, winding about both axes.
         ConeStance::Sheets if let Some(circles) = &pose.wall_circles => {
             for circle in circles {
@@ -1066,20 +1068,26 @@ pub(crate) fn cone_ruled<T: Decide>(
                     decision: SectionDecision::Tangency(ConeDecision::SphereTangency.erased()),
                     margin,
                 });
-                listed.push(point(at, NoCarrier::Tangent));
+                listed.push(point(at.projected(), NoCarrier::Tangent));
             }
             unclaimed = Vec::new();
             (Vec::new(), Found::Crossings)
         }
         ConeStance::Sheets => {
-            let swept = ruling::sweep_about(&pose.ruled, region, band, about)?;
+            let swept = ruling::sweep_about(
+                &pose.ruled.projected(),
+                region.projected(),
+                band,
+                about.map(|f| f.projected()),
+            )?;
             // A touch the region is decided clear of lies past every face
             // the operation holds: neither its point nor its tangency is
             // the section's. That holds for a crossing touch as well: its
             // verdict follows `held` too, while its node is the sweep's
             // to list, on the arcs that reach it.
             for t in &swept.touches {
-                let reached = held(t.at);
+                let at = pose.ruled.double_root(t.phi, band)?.point.projected();
+                let reached = held(at);
                 decided.extend(super::where_reached(
                     Some(ZeroVerdict {
                         decision: SectionDecision::Tangency(RulingRead::Tangency.erased()),
@@ -1088,7 +1096,7 @@ pub(crate) fn cone_ruled<T: Decide>(
                     reached,
                 ));
                 if reached && !t.crossing {
-                    listed.push(point(t.at, NoCarrier::Tangent));
+                    listed.push(point(at, NoCarrier::Tangent));
                 }
             }
             unclaimed = swept.unclaimed;
@@ -1099,7 +1107,12 @@ pub(crate) fn cone_ruled<T: Decide>(
                 decision: SectionDecision::Coincidence(Coincident::ConeApex),
                 margin: pose.apex.margin,
             });
-            let divided = ruling::sweep_divided(&pose.ruled, region, band, about)?;
+            let divided = ruling::sweep_divided(
+                &pose.ruled.projected(),
+                region.projected(),
+                band,
+                about.map(|f| f.projected()),
+            )?;
             let node = matches!(pose.stance, ConeStance::Node { .. });
             let passes = if node && held(apex) { 2 } else { 0 };
             if divided.nodes.len() != passes {
@@ -1129,10 +1142,10 @@ pub(crate) fn cone_ruled<T: Decide>(
         _ => region.lever_from(pose.ruled.partner.at),
     };
     let lever = pose.ruled.lever.min(partner_arm);
-    let nodes = Nodes::read(&pose, &arcs, found, lever, band)?;
+    let nodes = Nodes::read(&pose, arcs.iter(), found, lever, band)?;
     for arc in &arcs {
         let Some([from, to]) = arc.ends else {
-            listed.push(SectionComponent::closed_form(
+            listed.push(SectionComponent::witnessed(
                 ComponentShape::Loop,
                 pose.order([arc.encircles, arc.winds_partner]),
                 Some(arc.witness),
@@ -1140,7 +1153,7 @@ pub(crate) fn cone_ruled<T: Decide>(
             ));
             continue;
         };
-        let end = |e: End<T>, start: bool| match e {
+        let end = |e: End<T::Value>, start: bool| match e {
             End::Node(pass) => nodes.end(&pose, pass, start, arc.witness, band).map(Some),
             End::Cut(_) => Ok(None),
         };
@@ -1153,7 +1166,7 @@ pub(crate) fn cone_ruled<T: Decide>(
         }
         listed.push(SectionComponent {
             cut_ends: arc.cut_ends(),
-            ..SectionComponent::closed_form(
+            ..SectionComponent::witnessed(
                 ComponentShape::Open {
                     ends: ComponentEnds {
                         cut: matches!(from, End::Cut(_)) || matches!(to, End::Cut(_)),
@@ -1216,9 +1229,9 @@ struct Nodes<T: Real> {
 impl<T: Decide> Nodes<T> {
     /// The nodes `arcs` end at: one per crossing angle they pass, or the
     /// apex where they pass it.
-    fn read(
+    fn read<'a>(
         pose: &ConeRuledPose<T>,
-        arcs: &[Swept<T>],
+        arcs: impl Iterator<Item = &'a Swept<T::Value>>,
         found: Found<T>,
         lever: geom_core::Lever<T>,
         band: Band,
@@ -1229,7 +1242,6 @@ impl<T: Decide> Nodes<T> {
             found,
         };
         let passes = arcs
-            .iter()
             .flat_map(|a| a.ends.into_iter().flatten())
             .filter_map(|e| match e {
                 End::Node(pass) => Some(pass.phi),
@@ -1268,7 +1280,7 @@ impl<T: Decide> Nodes<T> {
                         point: x.point,
                         normal: x.normal,
                         lines: [x.lines[0], l1],
-                        above,
+                        above: Some(above),
                     });
                     out.keys.push((Some(phi), x.lines, flip));
                 }
@@ -1276,14 +1288,12 @@ impl<T: Decide> Nodes<T> {
             Found::Apex { normal, rulings } => {
                 if passes.count() > 0 {
                     let (flip, l1) = turned(rulings, normal)?;
-                    // The apex is the pierce's, not the node pass's (`topo` `NodePair::mints`),
-                    // and no surface is above there (`SectionNode::above`).
-                    let above = pose.ruled_side();
+                    // The apex is the pierce's, not the node pass's (`topo` `NodePair::mints`).
                     out.listed.push(SectionNode {
                         point: pose.ruled.apex,
                         normal,
                         lines: [rulings[0], l1],
-                        above,
+                        above: None,
                     });
                     out.keys.push((None, rulings, flip));
                 }
@@ -1306,7 +1316,7 @@ impl<T: Decide> Nodes<T> {
         pose: &ConeRuledPose<T>,
         pass: ruling::Pass,
         start: bool,
-        witness: Point3<T>,
+        witness: Point3<T::Value>,
         band: Band,
     ) -> Result<NodeEnd, SectionError> {
         let unread = |what: &'static str| SectionError::Unaccounted {
@@ -1330,9 +1340,12 @@ impl<T: Decide> Nodes<T> {
                     .keys
                     .first()
                     .ok_or_else(|| unread("an arc passes the apex no node lists"))?;
-                let r = &pose.ruled;
+                // The pass is a place, so the ruling it picks is read on the
+                // value channel.
+                let r = pose.ruled.projected();
+                let rulings = rulings.map(|l| l.projected());
                 let v = r.dir(&ruling::Cell::at(pass.phi)).mid() - Point3::origin();
-                let azimuth = |l: Vec3<T>| {
+                let azimuth = |l: Vec3<T::Value>| {
                     let (x, y) = (v - r.axis * r.axis.dot(v), l - r.axis * r.axis.dot(l));
                     x.dot(y) / (x.norm() * y.norm())
                 };

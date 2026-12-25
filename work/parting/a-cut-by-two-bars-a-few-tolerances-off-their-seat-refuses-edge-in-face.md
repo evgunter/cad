@@ -6,6 +6,7 @@ status: open
 opened: 2026-12-25
 priority: P3
 cost: M
+refs: [a-cut-of-two-overlapping-pieces-refuses-where-a-third-ties-an-edge-of-one-to-a-face-of-the-other]
 ---
 
 Found on `scalar/an-op-joins-two-pieces-that-may-lie-on-each-other-fixes`
@@ -28,6 +29,10 @@ text. `EdgeInFaceGap::Crossed` (`crates/topo/src/boolean/slit.rs:343`) says
 that no Boolean result holds such an edge and calls it a kernel defect to
 report, and here an input a few tolerances out of true reaches it. Not traced
 past that: which edge and face of the result they are was not looked up.
+
+`work/bypiece/a-cut-of-two-overlapping-pieces-refuses-where-a-third-ties-an-edge-of-one-to-a-face-of-the-other.md`
+is the same refusal, where a third piece's records tie the edge to the face.
+Here there are two pieces and no record.
 
 ## Done when
 

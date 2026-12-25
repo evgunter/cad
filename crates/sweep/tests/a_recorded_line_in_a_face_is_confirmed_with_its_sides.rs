@@ -537,13 +537,29 @@ fn a_lean_that_parts_in_band_refuses_undecided() {
     assert_eq!(undecided("a short wall", &short), TouchUnread::InBand);
 }
 
-/// A round wall leaning a thousandth off a plate and back through it.
+/// A round wall leaning into a plate and back out of it overlaps the plate
+/// where it dips past the band, and is not clear of it where it dips less.
 #[test]
-fn a_round_wall_back_through_a_plate_is_not_clear() {
-    let (x, y) = turned(-PI / 2.0 + 1e-3);
-    let round = piece(circle((-0.5 * x, -0.5 * y), 0.5, -PI / 2.0 + 1e-3));
-    let pose = posed(&plate(), &round, 0.0);
-    assert_eq!(undecided("a rod on a plate", &pose), TouchUnread::InBand);
+fn a_round_wall_back_through_a_plate_overlaps_it_past_the_band() {
+    let band = Band::linear(tol()).unwrap();
+    // A rod of radius `r` leaning by `t` dips `r·t²/2`.
+    let dipping = |depth: f64| {
+        let lean = -PI / 2.0 + (4.0 * depth).sqrt();
+        let (x, y) = turned(lean);
+        posed(
+            &plate(),
+            &piece(circle((-0.5 * x, -0.5 * y), 0.5, lean)),
+            0.0,
+        )
+    };
+    let deep = dipping(1e3 * band.escalate());
+    let found = gate(&deep, 2);
+    assert!(
+        matches!(found[..], [ValidationError::TouchInterference { .. }]),
+        "past the band: {found:?}"
+    );
+    let shallow = dipping(0.1 * band.zero());
+    assert_eq!(undecided("within the band", &shallow), TouchUnread::InBand);
 }
 
 /// A loft's straight edge on a rod and on a plate: one of its walls is a
