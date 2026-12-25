@@ -4,7 +4,7 @@
 //! It is decided once, with the meeting, and mostly by the reading that
 //! found it: the candidate's [`Root`] already says a crossing or a contact,
 //! and the kind is that. Only a pair whose reading decided no angle
-//! ([`Root::Unread`], [`Root::Beside`]) is read here, as the walk's stop
+//! ([`Root::Unread`]) is read here, as the walk's stop
 //! would read its window (`walk::crosses`): a crossing where that is proved,
 //! and otherwise [`MeetingKind::Undecided`], never a touch.
 //!
@@ -247,7 +247,7 @@ pub(super) fn of<T: geom::StoresFoot>(
         Root::Contact(parting) => MeetingKind::Touch {
             parting: parting.about((s, t), (a.carrier().period(), b.carrier().period())),
         },
-        Root::Unread | Root::Beside => {
+        Root::Unread => {
             if super::walk::crosses(a, b, (s, t), band) {
                 MeetingKind::Crossing
             } else {

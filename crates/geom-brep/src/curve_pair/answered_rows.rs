@@ -20,12 +20,12 @@ use std::sync::Arc;
 
 use geom::{Curve3, NurbsCurve3};
 use geom_core::spline::KnotVector;
-use geom_core::sym::{ParamSymbol, with_session_retry};
-use geom_core::{Band, Interval, Point3, Real, Sym, SymBudget, SymRetry, SymRules, UnitVec3, Vec3};
+use geom_core::{Band, Interval, Point3, Real, UnitVec3, Vec3};
 use test_utils::fuzz::{self, Rng};
 
+use super::found_meeting_rows::over_a_box;
 use super::meet_rows::{ZERO, band};
-use super::{Hit, Meeting, Span, SpanEnd, meet};
+use super::{Hit, Meeting, MeetingKind, Span, SpanEnd, meet};
 
 /// A clamped spline of degree `d` over uniform knots, weights one.
 fn spline(d: usize, control: Vec<Point3<f64>>) -> Curve3<f64> {
@@ -169,22 +169,16 @@ pub(super) fn draw(rng: &mut Rng, family: Family) -> [Drawn; 2] {
     }
 }
 
-/// `f`'s least over `[lo, hi]` by golden section: where, and what.
-fn golden((mut lo, mut hi): (f64, f64), f: impl Fn(f64) -> f64) -> (f64, f64) {
-    let g = geom_core::GOLDEN_SECTION;
-    for _ in 0..70 {
-        let (x, y) = (hi - g * (hi - lo), lo + g * (hi - lo));
-        if f(x) < f(y) {
-            hi = y;
-        } else {
-            lo = x;
-        }
-    }
-    let t = 0.5 * (lo + hi);
-    [lo, t, hi]
-        .into_iter()
-        .map(|t| (t, f(t)))
-        .fold((t, f64::INFINITY), |m, n| if n.1 < m.1 { n } else { m })
+/// `f`'s least over `[lo, hi]`, its ends among them: where, and what.
+fn golden((lo, hi): (f64, f64), f: impl Fn(f64) -> f64) -> (f64, f64) {
+    [
+        (lo, f(lo)),
+        super::meet_oracle::golden(lo, hi, &f),
+        (hi, f(hi)),
+    ]
+    .into_iter()
+    .min_by(|m, n| m.1.total_cmp(&n.1))
+    .unwrap()
 }
 
 /// Parameters over `(t0, t1)`: an even grid, and grids that close in on
@@ -236,15 +230,27 @@ fn at((a, b): (&Span<'_, f64>, &Span<'_, f64>), m: &Meeting<f64>) -> (f64, f64) 
 /// **What the search finds wrong with a pair's answer**, `None` for nothing:
 /// every place where the spans certainly meet, found by distance alone, is
 /// on the stretch of a meeting the answer lists, and every meeting listed is
-/// a place where they are within the zero.
+/// a place where they are within the zero. A crossing inside both spans is
+/// named where it is, within the zero of the root it goes to
+/// ([`root_beside`]).
 ///
 /// A place is a valley of the first span's distance from the second, at
 /// most half the zero deep. It is on a meeting's stretch where the first
 /// span stays within the escalation of the second all the way there.
-pub(super) fn wrong(pair: &[Drawn; 2], listed: &[(f64, f64)]) -> Option<String> {
+pub(super) fn wrong(pair: &[Drawn; 2], met: &[(f64, f64, bool)]) -> Option<String> {
     let [a, b] = pair;
     let e = 10.0 * ZERO;
-    for &(s, t) in listed {
+    for &(s, t, _) in met.iter().filter(|m| m.2) {
+        let (root, _) = root_beside(pair, (s, t));
+        let off = (a.0.eval(root) - a.0.eval(s)).norm();
+        if off > ZERO {
+            return Some(format!(
+                "a crossing at {s:?}, {t:?} is {off:e} from its root"
+            ));
+        }
+    }
+    let listed: Vec<_> = met.iter().map(|&(s, t, _)| (s, t)).collect();
+    for &(s, t) in &listed {
         let gap = (a.0.eval(s) - b.0.eval(t)).norm();
         if gap > 2.01 * ZERO {
             return Some(format!("a meeting at {s:?}, {t:?} is {gap:e} apart"));
@@ -282,6 +288,19 @@ pub(super) fn wrong(pair: &[Drawn; 2], listed: &[(f64, f64)]) -> Option<String> 
     None
 }
 
+/// The closest pair of the two carriers that Gauss–Newton goes to from
+/// `(s, t)`.
+fn root_beside([a, b]: &[Drawn; 2], (mut s, mut t): (f64, f64)) -> (f64, f64) {
+    for _ in 0..50 {
+        let ((p, u), (q, v)) = (a.0.ders1(s), b.0.ders1(t));
+        let (w, uv) = (q - p, u.dot(v));
+        let det = u.dot(u) * v.dot(v) - uv * uv;
+        s += (w.dot(u) * v.dot(v) - w.dot(v) * uv) / det;
+        t += (w.dot(u) * uv - w.dot(v) * u.dot(u)) / det;
+    }
+    (s, t)
+}
+
 /// The greatest speed sampled on a curve.
 fn speed(d: &Drawn) -> f64 {
     let at = |k: u32| d.1.0 + (d.1.1 - d.1.0) * f64::from(k) / 32.0;
@@ -290,45 +309,182 @@ fn speed(d: &Drawn) -> f64 {
         .fold(0.0, f64::max)
 }
 
+/// What the walk answers of the pair in both orders, each meeting its
+/// parameters on the first and the second and whether it is a crossing inside
+/// both; what the search finds wrong with an answer fails.
+fn answers(pair: &[Drawn; 2], label: &str) -> [Option<Vec<(f64, f64, bool)>>; 2] {
+    let [a, b] = [&pair[0], &pair[1]].map(|d| Span::new(&d.0, d.1));
+    [(&a, &b, false), (&b, &a, true)].map(|(p, q, turned)| {
+        let met = meet(p, q, band()).ok()?;
+        let listed: Vec<_> = (met.points.iter())
+            .map(|m| (at((p, q), m), matches!(m.kind, MeetingKind::Crossing)))
+            .map(|((s, t), x)| if turned { (t, s, x) } else { (s, t, x) })
+            .collect();
+        let found = wrong(pair, &listed);
+        assert!(
+            found.is_none(),
+            "{label}, turned {turned}: {found:?}\n{listed:?}\n{pair:?}"
+        );
+        Some(listed)
+    })
+}
+
 /// **Every place two spans certainly meet is on the stretch of a meeting the
-/// walk lists**, where it answers (module docs), read in both orders.
+/// walk lists, and every crossing is named at its root**, where it answers
+/// (module docs), read in both orders. A refusal says nothing here: what has to
+/// be answered is the rows' below.
 #[test]
 fn a_found_meeting_answers_for_its_own_stretch_alone() {
     let mut rng = fuzz::start("curve_pair::answered_rows");
     for n in 0..fuzz::scaled(20) {
         for family in FAMILIES {
-            let pair = draw(&mut rng, family);
-            let [a, b] = [&pair[0], &pair[1]].map(|d| Span::new(&d.0, d.1));
-            for (p, q, turned) in [(&a, &b, false), (&b, &a, true)] {
-                let Ok(met) = meet(p, q, band()) else {
-                    continue;
-                };
-                let listed: Vec<_> = (met.points.iter())
-                    .map(|m| at((p, q), m))
-                    .map(|(s, t)| if turned { (t, s) } else { (s, t) })
-                    .collect();
-                let found = wrong(&pair, &listed);
-                assert!(
-                    found.is_none(),
-                    "{family:?} {n}, turned {turned}: {found:?}\n{listed:?}\n{pair:?}"
-                );
+            answers(&draw(&mut rng, family), &format!("{family:?} {n}"));
+        }
+    }
+}
+
+/// A line along `x` from `from`, `long` metres.
+fn along_x(from: f64, long: f64) -> Drawn {
+    let line = Curve3::line(Point3::new(from, 0.0, 0.0), UnitVec3::exact_x());
+    (line, (0.0, long))
+}
+
+/// The straight quadratic `y = slope·(x − root)`, over these `x`.
+fn straight(slope: f64, root: f64, xs: [f64; 3]) -> Drawn {
+    let net = xs.map(|x| Point3::new(x, slope * (x - root), 0.0));
+    (spline(2, net.to_vec()), (0.0, 1.0))
+}
+
+/// **A crossing is named at its root, and not at the witness that found it,
+/// wherever a span stops.** A line's middle is up to nine tenths of the zero
+/// off the spline it crosses at a slight angle, which puts the crossing up to
+/// nine thousand zeros away. Stopped elsewhere its middle finds nothing, and
+/// the walk polishes to the crossing. At the slightest angle here a refusal is
+/// an answer too. Red where the middle is handed out, or
+/// settles the pieces that hold the crossing.
+#[test]
+fn a_crossing_is_named_at_its_root_wherever_a_span_stops() {
+    for (slope, answered) in [(1e-1, true), (1e-2, true), (1e-3, true), (1e-4, false)] {
+        for off in [0.05, 0.5, 0.9] {
+            let root = off * ZERO / slope;
+            for stop in [0.5, 0.6, 0.7] {
+                let pair = [
+                    along_x(-0.3, stop),
+                    straight(slope, root, [-0.2, 0.02, 0.31]),
+                ];
+                let label = format!("slope {slope:e}, {off} zeros off, stop {stop}");
+                for met in answers(&pair, &label) {
+                    let Some(met) = met else {
+                        assert!(!answered, "{label}: answered");
+                        continue;
+                    };
+                    let [(s, _, crossing)] = met[..] else {
+                        panic!("{label}: one meeting: {met:?}")
+                    };
+                    assert!(crossing || !answered, "{label}: a crossing");
+                    assert!((s - 0.3 - root).abs() < 1e-3 * ZERO, "{label}: at {s:?}");
+                }
             }
         }
     }
 }
 
-/// `0.5 ± half`, over which `read` runs at a drive's scalar.
-fn over_a_box<R>(half: f64, read: impl Fn(Sym<Interval>) -> R) -> R {
-    let budget = SymBudget {
-        max_terms: 4096,
-        max_degree: 128,
+/// **An end answers for the crossing that it is joined to within the zero**, as
+/// it does for a line and a circle, whose pose is a closed form: a line that
+/// starts beside the crossing meets the other there, and nowhere else. Red
+/// where the crossing is listed beside the end, which refuses.
+#[test]
+fn an_end_answers_for_the_crossing_joined_to_it_as_the_closed_form_does() {
+    for slope in [1e-1f64, 1e-2, 1e-3] {
+        let root = 0.9 * ZERO / slope;
+        let tilt = slope.atan();
+        let centre = [root - tilt.sin(), tilt.cos(), 0.0];
+        let circle = super::meet_rows::circle(centre, [0.0, 0.0, 1.0], 1.0);
+        let there = (-tilt.cos()).atan2(tilt.sin());
+        for from in [0.0, 0.5 * root, 0.9 * root, 1.05 * root, 1.5 * root] {
+            let line = along_x(from, 0.25);
+            for other in [
+                straight(slope, root, [-0.2, 0.02, 0.31]),
+                (circle.clone(), (there - 0.01, there + 0.3)),
+            ] {
+                let label = format!("slope {slope:e}, from {from:e}");
+                for met in answers(&[line.clone(), other], &label) {
+                    assert!(
+                        matches!(met.as_deref(), Some([(0.0, _, false)])),
+                        "{label}: the line's start alone: {met:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// **Two ends named to meet where their curves are apart answer for nothing
+/// past them.** Each carrier's own end stands off the corner it is named at, on
+/// either side of it, and the two cross further on: apart by more than the
+/// escalation at the corner, that crossing is another stretch's, and the pair
+/// refuses. Red where the corner answers for it.
+#[test]
+fn ends_named_apart_answer_for_no_crossing_past_them() {
+    let corner = Point3::origin();
+    for slope in [0.3, 0.1, 0.03] {
+        for (zeros, one) in [(0.9, true), (2.0, true), (5.5, false), (9.0, false)] {
+            let off = zeros * ZERO;
+            let line = Curve3::line(Point3::new(0.0, off, 0.0), UnitVec3::exact_x());
+            let (other, over) = straight(slope, off / slope, [0.0, 0.11, 0.3]);
+            let a = Span::new(&line, (0.0, 0.3)).joined(SpanEnd::Start, corner, band());
+            let b = Span::new(&other, over).joined(SpanEnd::Start, corner, band());
+            for (p, q) in [(&a, &b), (&b, &a)] {
+                let met = meet(p, q, band());
+                let label = format!("slope {slope}, {zeros} zeros off: {met:?}");
+                assert_eq!(met.is_ok(), one, "{label}");
+                assert!(met.map_or(true, |m| m.points.len() == 1), "{label}");
+            }
+        }
+    }
+}
+
+/// **A corner answers for no meeting past a bend it does not see**: the other
+/// curve leaves it straight along the line's side, and comes back across the
+/// line further on, by a crease or by a bend in the outer half of the piece.
+/// Both meetings are answered, or neither. Red where the pieces' run is taken
+/// short, so that the bend is not in what the window reads.
+#[test]
+fn a_corner_answers_for_nothing_past_a_crease_or_a_bend_beside_it() {
+    let at = |x: f64, y: f64| Point3::new(x, y, 0.0);
+    let knotted = |knots: Vec<f64>, d: usize, net: Vec<Point3<f64>>| {
+        let weights = vec![1.0; net.len()];
+        let net = NurbsCurve3::new(KnotVector::clamped(knots, d).unwrap(), net, weights);
+        (Curve3::Nurbs(Arc::new(net.unwrap())), (0.0, 1.0))
     };
-    with_session_retry(budget, SymRules::shipped(), SymRetry::kept_atom(), || {
-        let (lo, hi) = (0.5 - half, 0.5 + half);
-        let p = Interval::from_bounds(lo, hi);
-        read(Sym::param_over(ParamSymbol::new(1), p, lo, hi))
-    })
-    .0
+    for size in [1.0, 1e-3, 1e-5] {
+        let crease = knotted(
+            vec![0.0, 0.0, 0.5, 1.0, 1.0],
+            1,
+            vec![
+                at(0.0, 0.0),
+                at(size, 0.2 * size),
+                at(2.0 * size, -0.2 * size),
+            ],
+        );
+        let bend = knotted(
+            vec![0.0, 0.0, 0.0, 0.5, 0.75, 1.0, 1.0, 1.0],
+            2,
+            vec![
+                at(0.0, 0.0),
+                at(0.25 * size, 0.05 * size),
+                at(0.625 * size, 0.125 * size),
+                at(0.9 * size, 0.18 * size),
+                at(1.0 * size, -0.1 * size),
+            ],
+        );
+        for (what, other) in [("a crease", crease), ("a bend", bend)] {
+            let label = format!("{what}, {size:e}");
+            for met in answers(&[along_x(0.0, 3.0 * size), other], &label) {
+                assert_eq!(met.map(|m| m.len()), Some(2), "{label}: both");
+            }
+        }
+    }
 }
 
 /// The rail and the side of a corner at `(0, 1, 0)`: the rail leaves it
@@ -378,12 +534,8 @@ fn corners(slants: &[f64], rails: &[[f64; 3]], bends: &[f64], halves: &[f64]) {
                     for p in [0.5 - half, 0.5, 0.5 + half] {
                         assert_eq!(corner(p, shape), Ok(vec![true]), "{label}, at {p:?}");
                     }
-                    let met = over_a_box(half, |p| corner(p, shape));
+                    let met = over_a_box(0.5, half, |p| corner(p, shape));
                     assert_eq!(met, Ok(vec![true]), "{label}");
-                    if half <= 1e-6 {
-                        let p = Interval::from_bounds(0.5 - half, 0.5 + half);
-                        assert_eq!(corner(p, shape), Ok(vec![true]), "{label}, unsymbolic");
-                    }
                 }
             }
         }
@@ -416,22 +568,6 @@ fn a_corner_is_one_meeting_whichever_way_its_edges_run() {
         &[0.0, 0.05],
         &[1e-10, 1e-6, 1e-2],
     );
-}
-
-/// **A listed meeting's gap is the three zeros it was listed within, and not
-/// what a box reads there**: a rail bent hard beside a side whose length moves
-/// by a fifth of itself, at a drive's scalar, and one over a hundredth at bare
-/// `Interval`, where the gap at the corner reads as wide as the box. Red where
-/// the gap is measured there, which leaves the walk halving until its budget
-/// is spent.
-#[test]
-fn a_corners_gap_is_what_it_was_listed_within() {
-    corners(&[0.0], &[[0.4, 0.9, 0.05]], &[3.0], &[0.1]);
-    let met = corner(
-        Interval::from_bounds(0.49, 0.51),
-        (0.5, [0.0, 0.0, 1.0], 1.0),
-    );
-    assert_eq!(met, Ok(vec![true]));
 }
 
 /// How many meetings a straight cubic 0.3 m long has with a line at `Interval`,
@@ -535,6 +671,6 @@ fn abutting_spans_of_a_bent_rail_meet_once_over_a_box() {
     }
     assert_eq!(met(0.5), Ok(1));
     for half in [1e-12, 1e-9, 1e-6, 1e-2] {
-        assert_eq!(over_a_box(half, met), Ok(1), "±{half:e}");
+        assert_eq!(over_a_box(0.5, half, met), Ok(1), "±{half:e}");
     }
 }

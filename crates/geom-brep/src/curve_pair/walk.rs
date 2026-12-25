@@ -69,6 +69,17 @@
 //! where its closest pair is proved within the band of it ([`placed`]), on
 //! every way out of the meeting (`Found::placed`).
 //!
+//! # A meeting stands at its root
+//!
+//! A witness is a point of both spans, within the zero of each, and can stand
+//! as far along the stretch from the crossing as the zero over the sine. So it
+//! says that a meeting is there and not where. Where the two curves are proved
+//! to cross beside it ([`crossed_within`]) it is polished to that crossing,
+//! held to the spans, and the pair it ends at is read in its place
+//! ([`witnessed`]). A witness that a meeting already found answers for lists
+//! nothing. One that polishes to no proved root is listed where it stands, as
+//! a touch's is, and answers for nothing.
+//!
 //! # A found meeting answers for its stretch
 //!
 //! A piece pair is settled by a meeting already found where that meeting's
@@ -78,20 +89,20 @@
 //! polished, so nothing rests on where a parameter as wide as a box puts a
 //! point.
 //!
-//! Let `(s, t)` be the meeting's parameters, `w` the gap there, and `(α, β)`
-//! the arcs from them to a pair of the pieces within `e`, `m = max(|α|, |β|)`.
-//! The window (`pose`'s module docs, "The gap's lower bound") holds every pair
-//! of the pieces and every pair between them and the meeting. With `x = σ_w +
-//! e`, its basin leaves the sine `σ = g − K·span > K·span`, and its move is
-//! that `2K·x < σ²` and puts `m ≤ m₋`, so `b = K·m²/2` is under `x`.
+//! **Which meetings answer** ([`Answers::of`]): one at a span's end, which
+//! owns what is joined to it, or at its proved root ([`at_its_root`]), and of
+//! those only one whose two points are proved within `e` of each other
+//! ([`at_one_place`]). Any other could be handed out for a root it stands far
+//! from, or for one past a place where the curves are apart.
 //!
-//! - **The gap is known, and not measured again.** A meeting is listed where
-//!   its point is read within the zero of each span (`read_both` for an end
-//!   or a witness, `pair_both` for a polished pair). A point read at a span's
-//!   end is within the zero of the end as the span names it, which is within
-//!   the zero of its carrier's own ([`Span::joined`]). So `|w|` is at most
-//!   three zeros. Measured at `s` and `t` over a box the gap is as wide as a
-//!   parameter there is.
+//! Let `(s, t)` be the meeting's parameters, `w` the gap there, `|w| ≤ e`, and
+//! `(α, β)` the arcs from them to a pair of the pieces within `e`, `m =
+//! max(|α|, |β|)`. The window (`pose`'s module docs, "The gap's lower bound")
+//! holds every pair of the pieces and every pair between them and the meeting.
+//! With `x = σ_w + e`, its basin leaves the sine `σ = g − K·span > K·span`,
+//! and its move is that `2K·x < σ²` and puts `m ≤ m₋`, so `b = K·m²/2` is
+//! under `x`. Across a crease `K` is infinite and nothing is proved.
+//!
 //! - **The way there is a stretch.** Let `D(τ)` be the difference of the two
 //!   points at `(τα, τβ)`, `τ ∈ [0, 1]`. `|D″| ≤ K·m²`, so `D` stands off the
 //!   chord between its two ends by at most `K·m²/8 = b/4`, and `|D|` is at
@@ -99,9 +110,8 @@
 //! - `D′` is `uα − vβ` turned by at most `K·m²`, so
 //!   `|D′| ≥ (g − K·m)·m ≥ σ·m`, and `|D|²/2` has a second derivative of at
 //!   least `|D′|² − |D|·|D″| ≥ m²(σ² − 5K·x/4) > 0`. So `|D|` is no greater on
-//!   the way than at one of its two ends: a pair within `e` is joined to the
-//!   meeting within `e`, or no further apart than the meeting itself was
-//!   read, and one within the zero is the meeting again.
+//!   the way than at one of its two ends: the pair is joined to the meeting
+//!   within `e`, and one within the zero is the meeting again.
 //! - **It leaves neither span**, since both of its ends are on both. The
 //!   meeting is at each span's end or inside it, a point past an end being no
 //!   meeting, and on a closed carrier it is named on the span's own turn
@@ -113,16 +123,14 @@
 //!   half a turn at least on the way, so `K·span` is past `g/2` and no basin
 //!   is proved.
 //!
-//! No end is asked for: any found meeting answers, a witness or a pair the
-//! walk itself polished as well as an end. One held at an end of each span
-//! reads one-sided where the two-sided window bounds no reach, as a polished
-//! pair does ([`window`]), and the argument is the same with `g` its own and
-//! `|w|` for `σ_w`.
+//! One held at an end of each span reads one-sided where the two-sided window
+//! bounds no reach, as a polished pair does ([`window`]), and the argument is
+//! the same with `g` its own and `|w|` for `σ_w`.
 //!
-//! **Nothing of it is on the record.** Which pieces a meeting answers for
-//! turns on how wide the pieces and the box are, and which meeting is asked
-//! first on the order they were found in, and the answer turns on neither:
-//! each settles only what is its own stretch.
+//! **The record.** The question and its proof leave nothing on it. What they
+//! settle does change it: a piece that no meeting answers for is cut, polished
+//! and read there. So a leaf and its nominal may walk different pieces, as
+//! they do wherever a piece clears at one and not at the other.
 //!
 //! # The reach and the run, past a span
 //!
@@ -1955,7 +1963,7 @@ fn walked<T: geom::StoresFoot>(
                 let (pa, pb) = (Piece::point(s), Piece::point(t));
                 read_polished(found, (&ra, pa), (&rb, pb), [s, t], band);
             }
-            Witnessed::Itself => found.offer((a, b), (q, super::Root::Beside), read, band),
+            Witnessed::Itself => found.offer((a, b), (q, super::Root::Unread), read, band),
         });
     }
     let walk = bisect(

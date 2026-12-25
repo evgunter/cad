@@ -457,20 +457,19 @@ fn a_walked_crossing() {
     slopes(both!(walked), &[[-0.5, -0.6]]);
 }
 
-/// **A witness beside a crossing has the crossing's tangent.** The spline's
-/// middle is within the band of the line and not on it, and is what `meet`
-/// hands out, the root being in its ring. The curves turn between the two,
-/// so the closest pair's equations at the witness give a slope off by
-/// `6·d/s`, `d` the way between them. Red where the walk's witness is
-/// marked as any other root.
+/// **A crossing found by a witness beside it is named at its root, with its
+/// tangent.** The spline's middle is within the band of the line and not on
+/// it. The curves turn between the two, so the closest pair's equations at the
+/// middle would give a slope off by `6·d/s`, `d` the way between them. Red
+/// where the middle is handed out.
 #[test]
 fn a_witness_beside_a_crossing_has_the_crossings_tangent() {
     let off = 6.0 * beside() / SLANT;
     for (scalar, met) in both!(walked_beside) {
         assert_eq!(met.len(), 1, "{scalar}: {met:?}");
         let [(s, spline), (_, line)] = met[0];
-        let witness = f64::midpoint(SLANT / 2.0 + beside(), 1.0);
-        assert!((s - witness).abs() < beside() / 100.0, "the trap: {s}");
+        let root = f64::midpoint(SLANT / 2.0, 1.0);
+        assert!((s - root).abs() < beside() / 1e3, "{scalar}: at {s}");
         for ((lo, hi), want) in [(spline, 0.5 / SLANT), (line, 1.0 / SLANT)] {
             let slack = want * off / 20.0;
             assert!(

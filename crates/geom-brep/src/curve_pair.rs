@@ -1059,6 +1059,15 @@ fn pair_both<T: Decide>(
 
 /// **The meetings a reader has found, and the refusals it holds**, read
 /// candidate by candidate under C5's stretch rule.
+///
+/// **Four readings say that a place belongs to a meeting found**, each of its
+/// own thing. [`Self::ring`] asks of a point whether the band can tell it from
+/// a meeting's, and the next three ask of a stretch longer than that. The
+/// walk's `Answers` asks before anything is found there, by a proof over whole
+/// pieces, so that nothing more is. [`joined_to_ends`] asks once all are found,
+/// of two that both were, whether one end's run holds both. [`Self::placed`]
+/// joins nothing: it asks of one meeting whether another reading of it could
+/// have named a place past the band from it.
 struct Found<T: geom_core::Real> {
     points: Vec<Meeting<T>>,
     held: Vec<(Point3<T>, MeetFault)>,
