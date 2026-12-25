@@ -71,7 +71,7 @@ use geom_core::test_support::RawEnds as _;
 use geom_core::{
     Band, Bounds, CertifiedBounds, Decide, Interval, Margin, Point2, Point3, Real, Sign, Tol,
 };
-use profile::{Open, Profile, ProfileLoop, RawLoop, SketchPlane, Start, ValidatedProfile};
+use profile::{End, Open, Profile, ProfileLoop, RawLoop, SketchPlane, Start, ValidatedProfile};
 use std::collections::BTreeSet;
 use sweep::test_support::revolved_about_y_at;
 use sweep::{Extrusion, Revolution, RevolveAxis, extrude, revolve, sweep_body};
@@ -155,10 +155,7 @@ fn axis_y<T: Real>() -> RevolveAxis<T> {
 /// The extrusion to the signed offset `d` along the sketch normal, at `T`.
 fn to_offset<T: Real>(d: f64) -> Extrusion<T> {
     match crate::common::to_offset(d) {
-        Extrusion::Distance { depth, side } => Extrusion::Distance {
-            depth: T::from_f64(depth),
-            side,
-        },
+        Extrusion::Distance { depth, side, .. } => Extrusion::straight(T::from_f64(depth), side),
         other => panic!("an offset is a distance: {other:?}"),
     }
 }
@@ -669,6 +666,7 @@ fn the_carvetail_fold_is_refused_at_its_seam_the_pair_budget_or_a_part_in_the_ba
             b,
             shared: SharedCell::Edge(at),
             arm: CertificateArm::SecondOrder,
+            spent: None,
         }) if tol().eps() >= 1e-7 => assert!(
             walls.contains(&a) && walls.contains(&b) && a != b && at == seam,
             "the fold is refused on its two walls {walls:?} at their seam {seam:?}: {a:?} {b:?} {at:?}"
@@ -991,16 +989,9 @@ fn a_box_family_holds_at_sym_interval() {
         );
         let profile = validated::<S>(&quad([(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (0.0, 1.0)]));
         let body = Body::clone(
-            &extrude(
-                &profile,
-                Extrusion::Distance {
-                    depth: h,
-                    side: ExtrudeSide::Along,
-                },
-                tol(),
-            )
-            .expect("the family extrudes")
-            .body,
+            &extrude(&profile, Extrusion::straight(h, ExtrudeSide::Along), tol())
+                .expect("the family extrudes")
+                .body,
         );
         let report = injective(&body, None, BUDGET);
         assert_holds("the box at h = 1 ± 1e-2", &report, &body);
@@ -1066,10 +1057,15 @@ fn lune() -> ProfileLoop<f64> {
         .unwrap()
         .turn(core::f64::consts::FRAC_PI_2, tol())
         .unwrap()
-        .tangent_arc_to(Point2::new(0.0, 0.0), tol())
+        .arc_to(
+            End {
+                p: Point2::new(0.0, 0.0),
+            },
+            tol(),
+        )
         .unwrap()
         .cusp()
-        .tangent_arc_to(Start, tol())
+        .arc_to(End { p: Start }, tol())
         .unwrap()
         .into()
 }
@@ -1881,10 +1877,7 @@ fn a_cut_rod_and_a_right_angle_stub_are_embedded_in_every_pose() {
         let lp = profile::circle(Point2::new(0.0, 0.0), 1.0, t).unwrap();
         let plane = SketchPlane::xy_at(Point3::new(0.0, 0.0, 0.5));
         let profile = Profile::new(plane, vec![lp.into()]).validate(t).unwrap();
-        let depth = Extrusion::Distance {
-            depth: 1.5,
-            side: sweep::ExtrudeSide::Along,
-        };
+        let depth = Extrusion::straight(1.5, sweep::ExtrudeSide::Along);
         let body = extrude(&profile, depth, t).unwrap().body;
         spin(
             &spin(&body, z, phi),
@@ -3303,7 +3296,7 @@ fn a_ball_face_reaching_both_poles_keeps_the_whole_turn() {
 /// window now ends at its face, with a cap outset at its pole.
 ///
 /// Turned about a generic axis it holds by the walk's per-cell depth
-/// floor alone (`topo::clearance`'s `at_floor`). Mirrored, the plate's
+/// floor alone (`topo::clearance`'s `at_depth_budget`). Mirrored, the plate's
 /// side-wall planes are not presented beside their tangent lines with
 /// their fillet bands, and no first-order separator parts a pair across
 /// a seam: each is read at second order, the plane's carrier against the
@@ -6001,6 +5994,7 @@ fn a_nodes_lens_is_parted_by_its_pencil() {
                         b,
                         shared: SharedCell::Edge(_),
                         arm: CertificateArm::Departure,
+                        ..
                     }) => assert!(
                         [a, b]
                             .iter()
@@ -6169,6 +6163,7 @@ fn refuses_across_a_planes_edge<T: Scalar>(body: &Body<T>) -> bool {
                 b,
                 shared: SharedCell::Edge(_),
                 arm: CertificateArm::Departure,
+                ..
             }) if [(a, b), (b, a)].iter().any(|&(p, w)| {
                 matches!(surface(body, p), Surface::Plane { .. })
                     && matches!(surface(body, w), Surface::Cylinder { .. })
@@ -6585,16 +6580,11 @@ fn a_cylinder_cylinder_tee_builds_and_its_injectivity_holds_where_two_arcs_of_it
                 topo::test_support::pinned_resolution(tol()),
             )
             .expect("interval props");
-            let (lo, hi) = (
-                m.enclosure.volume.lo() - m.enclosure.volume_pad,
-                m.enclosure.volume.hi() + m.enclosure.volume_pad,
-            );
+            let bracket = m.enclosure.volume_bracket();
+            let (lo, hi) = (bracket.lo(), bracket.hi());
             assert!(
-                lo <= want
-                    && want <= hi
-                    && m.enclosure.volume.hi() - m.enclosure.volume.lo()
-                        <= 1e-9 * want.abs().max(1.0),
-                "the tee: Interval volume [{lo}, {hi}] against f64 {want}, its enclosure less the pad no wider than 1e-9 of it"
+                lo <= want && want <= hi && hi - lo <= 1e-9 * want.abs().max(1.0),
+                "the tee: Interval volume [{lo}, {hi}] against f64 {want}, no wider than 1e-9 of it"
             );
         }
         other => panic!(
@@ -8969,7 +8959,7 @@ fn a_cone_and_a_box_across_its_apex<T: Scalar>(
 /// on the rulings through the apex, and the cone's cells beside those
 /// rulings are halved across them past forty halvings of the pair: the
 /// walk's depth floor is each cell's own (`topo::clearance`'s
-/// `at_floor`). Red, `Uncertified` on the departure arm at a
+/// `at_depth_budget`). Red, `Uncertified` on the departure arm at a
 /// cone–plane edge, where one forty-deep count is shared by both cells
 /// of a pair. At `Interval` the op refuses to read the apex sector's
 /// window (`topo::ApexSectorRead::Window`, as the slivers' split does,
@@ -9026,6 +9016,7 @@ fn a_cone_top_against_a_box_edge_across_its_apex_is_embedded_in_every_pose() {
                             b,
                             shared: SharedCell::Edge(_),
                             arm: CertificateArm::Departure,
+                            ..
                         }) if {
                             let kinds = [a, b].map(|f| posed.face_surface(f).unwrap().clone());
                             kinds.iter().any(|s| matches!(s, Surface::Cone { .. }))
@@ -9185,7 +9176,7 @@ fn door<T: Scalar + geom_core::Certifies>(
 /// every one is told the crossing, at each scalar and every ε. While the
 /// walk's depth floor was one count per pair some were told a refusal
 /// met before it, the level a pair was refused at moving with the pose;
-/// each cell's own floor (`topo::clearance`'s `at_floor`) reaches the
+/// each cell's own floor (`topo::clearance`'s `at_depth_budget`) reaches the
 /// crossing from every placement. Red where a placement holds or is
 /// refused. That a refusal ends the ask is guarded by
 /// [`a_budget_refusal_names_its_two_faces_and_ends_the_ask`] and
@@ -12409,7 +12400,7 @@ fn with_ball_at<T: Scalar>(mut body: Body<T>, at: geom_core::Vec3<f64>, rho: f64
 /// first under 0.02 and second under 0.005, and the dyadic upright
 /// cone's first under 0.02. The dyadic one ran out of depth before the
 /// crossing while the walk's depth floor was one count per pair; each
-/// cell's own floor reaches it (`topo::clearance`'s `at_floor`).
+/// cell's own floor reaches it (`topo::clearance`'s `at_depth_budget`).
 ///
 /// **This is no negative of the line corner's reading.** The ball is a
 /// second solid: its pairs with the wall share no cell and are found by
@@ -12823,17 +12814,10 @@ fn tilted_band<T: Scalar + geom_core::Certifies>(w: f64) -> topo::AtRestBody<T> 
         .validate(tol())
         .unwrap();
     let side = ExtrudeSide::Along;
-    let rod = extrude(
-        &disc,
-        Extrusion::Distance {
-            depth: at(2.0),
-            side,
-        },
-        tol(),
-    )
-    .unwrap()
-    .body
-    .into_body();
+    let rod = extrude(&disc, Extrusion::straight(at(2.0), side), tol())
+        .unwrap()
+        .body
+        .into_body();
     let rod = finished("the rod", rod, tol());
     let (nx, nz) = (0.5_f64.sin(), 0.5_f64.cos());
     let cut = |d: f64| {
@@ -12974,7 +12958,7 @@ fn cut_rounded_cylinder<T: Scalar + geom_core::Certifies>() -> topo::AtRestBody<
 /// across an edge, while the walk's depth floor was one count per pair
 /// and `leaves_line` read the ruling's rise against the band in each
 /// piece. It reads the rate of that rise by its sign alone now, and each
-/// cell has its own floor (`topo::clearance`'s `at_floor`). Coarser than
+/// cell has its own floor (`topo::clearance`'s `at_depth_budget`). Coarser than
 /// `1e-6` is not measured.
 #[test]
 fn a_rounded_cylinder_cut_clear_of_its_torus_is_embedded_in_every_pose() {
@@ -13031,10 +13015,7 @@ fn thin_rod(r: f64) -> Body<f64> {
     let profile = Profile::new(SketchPlane::xy(), vec![lp.into()])
         .validate(tol())
         .unwrap();
-    let depth = Extrusion::Distance {
-        depth: 1.0,
-        side: sweep::ExtrudeSide::Along,
-    };
+    let depth = Extrusion::straight(1.0, sweep::ExtrudeSide::Along);
     extrude(&profile, depth, tol()).unwrap().body.into_body()
 }
 
@@ -13223,10 +13204,7 @@ fn thin_rod_at<T: Scalar>(r: f64) -> topo::AtRestBody<T> {
     let profile = Profile::new(SketchPlane::xy(), vec![disc.into()])
         .validate(tol())
         .unwrap();
-    let depth = Extrusion::Distance {
-        depth: T::one(),
-        side: sweep::ExtrudeSide::Along,
-    };
+    let depth = Extrusion::straight(T::one(), sweep::ExtrudeSide::Along);
     let rod = extrude(&profile, depth, tol()).unwrap().body.into_body();
     finished("the rod", rod, tol())
 }

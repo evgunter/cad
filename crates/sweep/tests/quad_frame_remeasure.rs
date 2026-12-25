@@ -253,9 +253,10 @@ fn row3_swept_loop() {
                     let v = (|| match topo::validate_geometric_certificate(&body, tol()) {
                         Ok(cert) => {
                             let e = cert.enclosure();
+                            let e_volume = e.volume.expect("a certified volume");
                             let gate = format!(
                                 "decides, width {:.3e} [{cert:?}]",
-                                e.volume_hi - e.volume_lo
+                                e_volume.hi() - e_volume.lo()
                             );
                             if env("ROW3_MEASURE", "1") == "0" {
                                 return gate;

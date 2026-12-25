@@ -404,6 +404,11 @@ mod node_lens;
     reason = "test fixtures state their frames and circles raw (clippy.toml, the frame mints)"
 )]
 mod test_support_fixtures;
+// A corner stood in the band's gap of a face, shared by the split's rows
+// and the Boolean's.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod gap_end_fixtures;
 // The holes-meeting-at-a-vertex fixture geometry and its corner check,
 // shared with editor-core's rows over the same bodies.
 #[cfg(any(test, feature = "test-support"))]
@@ -1503,7 +1508,7 @@ pub mod test_support {
         body: &Body<f64>,
         settle: crate::Settle<f64>,
         tol: geom_core::Tol,
-    ) -> Result<(crate::Stop, crate::VolumeEnclosure<f64>), String> {
+    ) -> Result<(crate::Stop, crate::VolumeEnclosure), String> {
         let band = geom_core::Band::linear(tol).map_err(|e| format!("{e:?}"))?;
         let faces = crate::query::all_faces(body);
         let question = settle.within(pinned_budget());
@@ -1573,11 +1578,12 @@ pub mod test_support {
         (key, defect)
     }
 
-    /// A decision's [`offer_key`]: a coincidence's drops what its door
-    /// read of the declaration.
+    /// The key [`offer_key`] gives a decision: a coincidence's drops what
+    /// its door read of the declaration, and an edge end's which end it is.
     fn decision_key(d: crate::BooleanDecision) -> String {
         match d {
             crate::BooleanDecision::Coincidence(which, _) => format!("Coincidence({which:?})"),
+            crate::BooleanDecision::EdgeEnd(end) => format!("EdgeEnd({:?})", end.question()),
             other => format!("{other:?}"),
         }
     }
@@ -1587,13 +1593,12 @@ pub mod test_support {
     /// question to that reading), each pair derived from the map the
     /// raisers route by (`LeverArm::reading`).
     pub fn offer_same_decision(a: &str, b: &str) -> bool {
-        use crate::{BooleanDecision, DeclarationRead, LeverArm};
         let key = decision_key;
         a == b
-            || LeverArm::ALL.into_iter().any(|gate| {
+            || crate::LeverArm::ALL.into_iter().any(|gate| {
                 let (g, r) = (
-                    key(BooleanDecision::LeverArm(gate)),
-                    key(gate.reading(DeclarationRead::Moot)),
+                    key(crate::BooleanDecision::LeverArm(gate)),
+                    key(gate.reading(crate::DeclarationRead::Moot)),
                 );
                 (a, b) == (g.as_str(), r.as_str()) || (a, b) == (r.as_str(), g.as_str())
             })
@@ -1710,6 +1715,89 @@ pub mod test_support {
         .ok_or(errors)
     }
 
+    /// [`crate::point_in_solid`] over `body` read as given, asked twice:
+    /// of a selection that reads every face, and of one that reads what is
+    /// near ([`crate::face_boxes::Indexed::faces`]), in that order. The
+    /// first is the second's reference.
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards to the box reads and
+    // reads no bracket of its own
+    #[allow(clippy::type_complexity)] // the two answers, side by side
+    pub fn point_in_solid_both_ways<T>(
+        body: &Body<T>,
+        points: &[geom_core::Point3<T>],
+        band: geom_core::Band,
+        tol: geom_core::Tol,
+    ) -> Vec<(
+        Result<crate::SolidContainment, crate::PointInSolidError>,
+        Result<crate::SolidContainment, crate::PointInSolidError>,
+    )>
+    where
+        T: crate::props::AtRestPolicy + geom_core::Bounds,
+    {
+        let every = crate::solid_contain::operand_faces(body);
+        let near = crate::face_boxes::Indexed::fresh(body, band);
+        points
+            .iter()
+            .map(|&q| {
+                let every = every
+                    .as_ref()
+                    .map_err(Clone::clone)
+                    .and_then(|sel| crate::point_in_solid_faces(sel, q, band, tol));
+                let near = near
+                    .faces()
+                    .and_then(|sel| crate::point_in_solid_faces(sel, q, band, tol));
+                (every, near)
+            })
+            .collect()
+    }
+
+    /// The rings of planar `face` that a near query about `p` on its plane
+    /// walks ([`crate::face_boxes::Near::rings_at`]), as indices into the
+    /// face's; `None` where it walks them all.
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards to the box reads and
+    // reads no bracket of its own
+    pub fn rings_near<T>(
+        body: &Body<T>,
+        face: crate::FaceKey,
+        p: geom_core::Point3<T>,
+        band: geom_core::Band,
+    ) -> Option<Vec<usize>>
+    where
+        T: crate::props::AtRestPolicy + geom_core::Bounds,
+    {
+        crate::face_boxes::Indexed::fresh(body, band)
+            .near()
+            .rings_at(body, face, p)
+    }
+
+    /// How many faces the point-in-solid queries that read what is near
+    /// resolved, and loops they walked, while `work` ran on this thread
+    /// ([`PointReads`]).
+    pub fn point_reads_during<R>(work: impl FnOnce() -> R) -> (PointReads, R) {
+        PointReads::during(work)
+    }
+    pub use crate::solid_contain::PointReads;
+
+    /// [`crate::point_in_solid`] over finished `body`, as a boolean asks its
+    /// operand: of a selection that reads what is near.
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards to the box reads and
+    // reads no bracket of its own
+    pub fn point_in_solid_near<T>(
+        body: &T::Finished,
+        points: &[geom_core::Point3<T>],
+        band: geom_core::Band,
+        tol: geom_core::Tol,
+    ) -> Vec<Result<crate::SolidContainment, crate::PointInSolidError>>
+    where
+        T: crate::props::AtRestPolicy + geom_core::Bounds,
+    {
+        let near = crate::face_boxes::Indexed::finished(body, band);
+        points
+            .iter()
+            .map(|&q| crate::point_in_solid_faces(near.faces()?, q, band, tol))
+            .collect()
+    }
+
     /// Is `p`, on `face`'s plane, inside the face? `point_in_solid`'s
     /// planar in-face test, which the ray sweep reaches only through a
     /// hit it decides to take — named here so a row can ask it about a
@@ -1789,20 +1877,21 @@ pub use boolean::{
     BooleanResult, BooleanResultKind, CarriedRecord, CarryRefusal, Cell, Coincide,
     CompletedPolygonPair, Contact, ContactKind, ContactPairError, ContactRecords, DeclarationRead,
     DiscardRow, EdgeCarrierSite, EdgeInBand, EdgeInFaceGap, EdgeJoin, EdgePieceClass, EeContact,
-    EfContact, FaceDescent, FaceSource, Fusions, GlueVerdict, Held, HeldRefusal, Holdings,
-    JOIN_LEVER, JOIN_SUBJECT, JoinReading, JoinRefusal, JoinUndecided, JudgedRow, JunctionEndGap,
-    LeverArm, LineUnread, LineWedgeFault, MemberFace, NaryEnd, NaryJudgement, NaryMember, NaryOp,
-    NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun, NarySide, NaryStep, NaryTaken, NodeWhy,
-    NullEdgePairRecord, Operand, OperandKeys, OperandRecords, OverlapRefusal, PairRefusalSite,
-    PairSite, PairTaken, PairUnread, PierceRingRecord, Placed, PlacedBooleanError, PoisonedDatum,
-    ReductionContacts, RefusedRow, SectionUnbuilt, SectorRead, SectorRung, SelfCheck, SettleError,
-    Settler, Settling, SharedStarts, ShellOrientation, SideCode, SiteEntry, SlitFaceGap,
-    SlitLineGap, SphereQuestion, SplineFaceUnread, SubstitutedFace, SweepStrategy, TangentFaces,
-    ToolFuseRefusal, TrimUnread, UncutFace, UnreadPartner, VfContact, VoidContainment,
-    VoidEvidence, VoidInsertError, VoidInserted, VvContact, WallRung, boolean_op_with,
-    boolean_placed, boolean_reduce, decision_words, flush_pair_relation, insert_void, insert_voids,
-    intersect, is_conventional_vertex, join_covers, joinable_vertices, joined_cell, joined_edge,
-    nary_boolean, nary_boolean_apart, nary_placed, overlap, subtract, tangent_pair_relation, union,
+    EfContact, EndAtFace, FaceDescent, FaceSource, Fusions, GlueVerdict, Held, HeldRefusal,
+    Holdings, JOIN_LEVER, JOIN_SUBJECT, JoinReading, JoinRefusal, JoinUndecided, JudgedRow,
+    JunctionEndGap, LeverArm, LineUnread, LineWedgeFault, MemberFace, NaryEnd, NaryJudgement,
+    NaryMember, NaryOp, NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun, NarySide, NaryStep,
+    NaryTaken, NodeWhy, NullEdgePairRecord, Operand, OperandKeys, OperandRecords, OverlapRefusal,
+    PairRefusalSite, PairSite, PairTaken, PairUnread, PierceRingRecord, Placed, PlacedBooleanError,
+    PoisonedDatum, ReductionContacts, RefusedRow, SectionUnbuilt, SectorRead, SectorRung,
+    SelfCheck, SettleError, Settler, Settling, SharedStarts, ShellOrientation, SideCode, SiteEntry,
+    SlitFaceGap, SlitLineGap, SphereQuestion, SplineFaceUnread, SubstitutedFace, SweepStrategy,
+    TangentFaces, ToolFuseRefusal, TrimUnread, UncutFace, UnreadPartner, VfContact,
+    VoidContainment, VoidEvidence, VoidInsertError, VoidInserted, VvContact, WallRung,
+    boolean_op_with, boolean_placed, boolean_reduce, decision_words, flush_pair_relation,
+    insert_void, insert_voids, intersect, is_conventional_vertex, join_covers, joinable_vertices,
+    joined_cell, joined_edge, nary_boolean, nary_boolean_apart, nary_placed, overlap, subtract,
+    tangent_pair_relation, union,
 };
 pub use contain::{
     ArcEndGaps, ContainDecision, ContainError, FaceContainment, contfp, curved_face_containment,
@@ -1835,10 +1924,10 @@ pub use boolean::{
 // The census's idealized/realized pair (its `Candidates`): the
 // vocabulary always, the door on the boolean sweep's terms.
 pub use census::{
-    CensusStrategy, CensusTrace, FlushAtRest, RecordedAtRest, census_cell_solid,
-    census_contact_row, census_entity_solid, census_finding_solids, census_interference_solids,
-    census_rest_decision, census_uncleared_solids, line_segments_meet, line_segments_overlap,
-    record_at_rest, with_flush_findings,
+    CensusStrategy, CensusTrace, ContactPlace, ContactPlaces, FlushAtRest, RecordedAtRest,
+    census_cell_solid, census_contact_row, census_entity_solid, census_finding_solids,
+    census_interference_solids, census_rest_decision, census_uncleared_solids, faces_bounded_at,
+    line_segments_meet, line_segments_overlap, record_at_rest, with_flush_findings,
 };
 #[cfg(feature = "sweep-testing")]
 pub use census::{census_traces, census_traces_planted};
@@ -1945,7 +2034,7 @@ pub fn mint_pcurves_of<T: AtRestPolicy>(
     pcurves::mint_pcurves_of(body, faces, tol)
 }
 pub use props::{
-    AtRestPolicy, Budget, CertifiedPolicy, DraftDoor, DraftDoorOf, HoldsAt, MassMeasurement,
+    AtRestPolicy, Budget, CertifiedPolicy, DraftDoor, DraftDoorOf, HoldsAt, Mass, MassMeasurement,
     MassProperties, MassPropsError, QuadLane, QuadLaneOf, Question, Settle, SettleVerdict,
     ShellClassification, ShellClassifyError, ShellClassifyPayload, ShellDoor, ShellDoorOf,
     ShellRole, SignCertificate, SignLimit, Stop, Unmet, VolumeEnclosure, classify_shells,
@@ -1996,7 +2085,7 @@ pub use euler::VertexJoinRead;
 pub use face_boxes::{FaceBox, FaceBoxes};
 pub use face_normal::FaceNormalRead;
 pub use finish::{
-    AssembleError, Assembled, BOX_SCALAR_LEAVES_ARE_FINISHED, Built, CensusDecision,
+    AssembleError, Assembled, Assembling, BOX_SCALAR_LEAVES_ARE_FINISHED, Built, CensusDecision,
     CensusEscalation, Censused, CensusedLeaf, Completed, CompletedAssembled, FindingFamily,
     FinishedBody, HeldKind, KeptVerdict, KernelOnly, LeafBody, LeafCensus, MoveError, NotFinished,
     Replay, finish, finish_assembled, points_in_session_box, session_box_at, take,

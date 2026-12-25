@@ -4296,10 +4296,7 @@ mod tests {
                 .unwrap();
             let built = sweep::extrude(
                 &prof,
-                sweep::Extrusion::Distance {
-                    depth: 1.0_f64,
-                    side: sweep::ExtrudeSide::Along,
-                },
+                sweep::Extrusion::straight(1.0_f64, sweep::ExtrudeSide::Along),
                 geom_core::Tol::witness(),
             )
             .unwrap();

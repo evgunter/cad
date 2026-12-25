@@ -123,7 +123,6 @@ pub(crate) fn shape_of_program<S>(step: &ProgramStep<S>) -> StepShape {
         ProgramStep::EllipseTo {
             winding, target, ..
         } => F::EllipseTo(*winding, target_of_program(target)),
-        ProgramStep::TangentArcTo(t) => F::TangentArcTo(target_of_program(t)),
         ProgramStep::ArcOnto(t) => F::ArcOnto(target_of_program(t)),
         ProgramStep::Fillet(_) => F::Fillet,
         ProgramStep::FilletArc { spec, .. } => F::FilletArc(arc_of_program(spec)),
@@ -197,7 +196,7 @@ pub fn pen_run(shape: StepShape) -> Option<PenRun> {
             onto_trace: t == TargetShape::OnTrace,
         },
         F::ArcTo(profile::ArcForm::Center(_, TargetShape::OnTrace)) => PenRun::Arc,
-        F::EllipseTo(_, t) | F::TangentArcTo(t) | F::ArcOnto(t) if pen(t) => PenRun::NotARun,
+        F::EllipseTo(_, t) | F::ArcOnto(t) if pen(t) => PenRun::NotARun,
         F::ArcTo(a) | F::FilletArc(a) | F::ArcFillet(a) if arc_pen(a) => PenRun::NotARun,
         F::ArcFilletArc(a, b) if arc_pen(a) || arc_pen(b) => PenRun::NotARun,
         _ => return None,

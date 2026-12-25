@@ -76,10 +76,7 @@ fn an_extrusion_refuses() {
     fn read<T: Decide + topo::AtRestPolicy>(vp: &ValidatedProfile<T>) {
         let got = sweep::extrude(
             vp,
-            Extrusion::Distance {
-                depth: T::from_f64(0.1),
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(T::from_f64(0.1), ExtrudeSide::Along),
             Tol::witness(),
         );
         let Err(refused) = got else {

@@ -236,10 +236,13 @@ open**: a chain of straight and curved legs that a sweep carries a
 profile along. **New path** inserts one with its start written, which
 is of no account: a sweep reads its legs and its turns, and not where it
 is drawn. So **Add step** is the first thing to press. Pressed again, it
-goes on along the heading by a length, and after `continue smoothly` by a
-quarter turn of radius 20 mm, which clears a default profile. None of
-these ends at a point of its own, so an edit of an earlier leg carries
-the later ones along. A path turns a corner only where its author does,
+goes on along the heading by a length. **Add bend**, beside it, goes on
+smoothly into a quarter turn of radius 20 mm, which clears a default
+profile: two steps, `continue smoothly` and an arc, in one edit. It is
+live wherever the path ends at the end of a leg, a bend's own included.
+None of these ends at a point of its own, so an edit of an earlier leg
+carries the later ones along. An `arc` given by its end alone does
+end at one, and its form says so. A path turns a corner only where its author does,
 since a section about its own origin is refused there. It is unfinished
 until a step ends a leg. A step or an end that would close it
 is greyed.
@@ -250,11 +253,18 @@ either order, by its outline or in the graph. The path starts at the
 profile's own origin, square to it, and its left is the profile's `x`.
 **heading**, the sweep's one value, turns that. A section has to lie
 outside every corner: where one is refused, the reason names the steps
-that would clear it, as the editor's menu does, and the path is edited where it stands, as a
-profile is.
+that would clear it, as the editor's menu does, and the path is edited
+where it stands, as a profile is. Where an arc written straight after a
+leg makes the corner, the refusal offers **bend smoothly there**: the arc
+goes on smoothly instead, with its own radius, side and turn, written to six figures. Where that
+radius is too tight for the section, the bend's is 20 mm, and the button
+says so. Where a later leg is refused next, it says that too.
 
 **Extrude** inserts its node at a default depth and selects it, so its
-values are edited in its rows.
+values are edited in its rows. It starts straight, its `slide x` and
+`slide y` reading 0. Once either is not zero, the picture draws the line
+that the extrude runs along, an arrow through its body, while it is
+selected (`marks::slant_line`).
 
 **Revolve…** asks for the line that the profile turns about, since no
 default is one that a person would keep. The picture offers the
@@ -777,6 +787,8 @@ being built, at most two.
   still out by then, the badge says that more is pending only once that
   has taken long; it says so at once where nothing is found and it
   counted something before.
+  An edit that no coincidence reads leaves every answer of the door
+  standing (below), and the badge as it is.
 - **A mark of work under way comes once the work has taken long**, today
   a quarter of a second (`app::drawn::MARK_AFTER`): the checks badge says
   "pending" from then on, and no sooner.
@@ -789,6 +801,47 @@ Three things are not in it, since each is about something else:
   document is refused, because a drag dissolved under the pointer is
   half an act. So there is never one to clear;
 - the file and its folder.
+
+### A coincidence is proved once
+
+The coincidence door's answers are kept from landing to landing
+(`DocSession::kept_proofs`, `editor_core::coincide::KeptProofs`), so an
+edit proves again the coincidences that read what it changed and no
+others. The check worker settles what is kept into the report as it makes
+it, and asks the door only where something is left.
+
+- **A kept answer is the answer the door would give now.** Each is kept
+  with all that it was read off: the part of the document that the proof
+  was handed, which is all it can read, as it was written; each part of
+  an assembly as the document that was read; what the proof may spend;
+  and each question that it asked of the whole document, with its answer.
+  It is given again where every one of these is equal now, numbers by
+  their bits, and none by a hash.
+- **What this rests on is that the part handed over is enough.** One
+  function says what brings what into it (`brings`, in `editor-core`'s
+  `src/coincide/cut.rs`), and asks the evaluator what a node depends on
+  rather than saying it again. A debug build compares, for every part cut
+  out, what the evaluator says of each thing in it with what it says in
+  the whole document. `editor-core`'s `tests/kept_proofs.rs` compares the
+  proofs themselves, on the documents it makes. A fact that the evaluator
+  finds by searching the document, and neither of the two asks about,
+  would not be seen.
+- What the findings call a node or a variable is no part of an answer. It
+  is said from the document of now.
+- An undo goes back to what was proved, so it asks nothing. What is kept
+  is bounded by its size (`KEPT`): of each document held, its nodes and
+  variables with what they read, and each answer with what it asked. Past
+  that, the landings used longest ago go, and the last one's answers never
+  do. All of it goes when another document is opened.
+- A canceled proof is not kept. One that ran out of its budget is, for
+  that budget.
+- **The Checks window keeps one order**, whenever a finding comes in: the
+  most severe first, then check by check, and a check's own in the order
+  of the document. So while the door is out its kept findings stand in
+  their places, and one proved later goes in among them, which moves those
+  under it. *Not yet*: nothing holds a row under a resting pointer there,
+  as the Properties pane does
+  ([row](../../work/ux/a-finding-that-comes-in-moves-the-checks-window-under-the-pointer.md)).
 
 ### A frame costs what the document holds
 
@@ -1330,9 +1383,12 @@ member's frame.
 
 A seat that takes one body, handed a family, refuses. Where that would
 land, it offers **each member**, which writes the operation inside the
-family's own binder. *Not yet*: a combine cannot read one member of a
-family that a list shows whole or that something copies
-(`work/doors/a-combine-of-a-world-copied-familys-member-leaves-the-copy-drawing-it.md`).
+family's own binder.
+
+**A click on one drawn member of a family reads that member as the body a
+subtract keeps**, and every member at any other seat of the tool, which
+takes them all at once. A row under the pick chooses one member, or every
+one again. Neither depends on what shows the family or copies it.
 
 ## The picture
 
@@ -1586,13 +1642,15 @@ It is drawn clear of the rest by a display frame, which is nobody's work:
 when it goes, nothing is said, unless a person has moved the part since.
 
 - **A feature takes the place of exactly the bodies it reads, in the
-  lists that show them.** A list is a `⊔` or the product. An entry whose
-  bodies were all read gives way to the result, however it spells them,
-  and a family of which one member was read stays, less that member,
-  beside the result. Every other entry stays as it was written. *Not yet*
-  for one member of a family that a list shows whole
-  (`work/doors/a-combine-of-a-world-copied-familys-member-leaves-the-copy-drawing-it.md`):
-  the list stays as it is, and no member that was not read is dropped.
+  lists that show them.** A list is a `⊔` or the product. The entry
+  of a body that was read, or of a family that was read whole, gives way
+  to the result, however the list spells it. A family of which one member
+  was read stays, less that member, beside the result, and stays so when
+  each of its members has been read in turn: it then shows nothing, and a
+  member that a larger count adds is in the list. Every other entry stays
+  as it was written, and no member that was not read is dropped. A family
+  added to the product after a member of it was used joins less that
+  member too, so the order of the two does not matter.
   - **Where the result goes.** It takes the place of one operand, in every
     list that shows that body, and the other operands' entries go, since
     their material is in the result or is only the tool.
@@ -1626,10 +1684,11 @@ when it goes, nothing is said, unless a person has moved the part since.
     and only where nothing else reads it. Where something does, the press
     is refused and names the reader, which would lose the body too.
   - **An operation on each member** puts each result in its own member's
-    place. A list that shows none of the members it leaves alone, the
-    tool's entry included. A mirror's images are bodies beside the
-    family's, and take no place. *Not yet* for a split, whose halves are
-    not drawn (`work/doors/a-split-of-each-member-is-not-drawn.md`).
+    place, and brings in none that the list did not show, a member it
+    leaves out among them. A list that shows none of the members it leaves
+    alone, the tool's entry included. A mirror's images are bodies beside
+    the family's, and take no place. *Not yet* for a split, whose halves
+    are not drawn (`work/doors/a-split-of-each-member-is-not-drawn.md`).
 - **A feature on a copy is about that copy.** It takes over what read
   the copy, and leaves the other copies alone. The pane says so, with a
   button to the original body.

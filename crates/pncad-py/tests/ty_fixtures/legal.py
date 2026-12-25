@@ -204,7 +204,7 @@ walked = (
     .turn(90 * deg)
     .line(10 * mm)
     .tangent()
-    .tangent_arc_to((0 * mm, 20 * mm))
+    .arc_to(End((0 * mm, 20 * mm)))
     .arc_to(Via((-5 * mm, 10 * mm), (0 * mm, 5 * mm)))
     .arc_to(Center((0 * mm, 0 * mm), ArcSweep.Ccw, (5 * mm, 0 * mm)))
     .arc_to(Bulge((-5 * mm, 0 * mm), 0.5))
@@ -245,6 +245,14 @@ upright: NodeId = doc.insert(
             )
         ),
         Formula.length_in(2, m),
+    )
+)
+# An extrude leans by its far end's two slides, each a length or a formula.
+leaning: NodeId = doc.insert(
+    Node.extrude(
+        doc.insert(Node.polygon([(0 * m, 0 * m), (1 * m, 0 * m), (1 * m, 1 * m)])),
+        2 * m,
+        slide=(0.5 * m, Formula.length_in(1, m)),
     )
 )
 stood: NodeId = doc.place(
@@ -509,7 +517,7 @@ declared_stadium: ClosedLoop = (
     .angle(0 * deg)
     .line(2 * m)
     .tangent()
-    .tangent_arc_to(Start.arrives_tangent())
+    .arc_to(End(Start.arrives_tangent()))
 )
 ended: PathDirectedPoint = (
     Open.at((0 * m, 0 * m)).angle(0 * deg).arc_to(End((1 * m, 1 * m)))
@@ -620,6 +628,7 @@ both: Evaluation = evaluate(doc, resolver=store, prior=memoized)
 reused_nodes: int = both.reused
 recomputed_nodes: int = both.recomputed
 crossings: int = both.part_evaluations
+needed_factor: int = both.needed_work_factor()
 
 # LIB-G18b: the assembly authoring vocabulary. A reference becomes an
 # instance, a bundle of constraints places each copy, a mate says how
