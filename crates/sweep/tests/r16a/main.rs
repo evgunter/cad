@@ -3,5 +3,6 @@
 mod compare;
 mod cost;
 mod flat;
+mod lanes;
 #[path = "../flat_parts/mod.rs"]
 mod flat_parts;

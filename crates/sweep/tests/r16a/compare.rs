@@ -338,3 +338,139 @@ fn r16a_compare() {
     }
     let _ = Vec3::<f64>::unit_x();
 }
+
+/// Halves the wall of each shell that the new readings refuse until it
+/// serves, or says what it refuses instead; and says whether the face the
+/// refusal names bounds both edges that it names.
+#[test]
+fn r16a_cure() {
+    use topo::{ReplaceFaceError as R, ShellError as S};
+    let env = |n: &str, d: f64| std::env::var(n).ok().and_then(|s| s.parse().ok()).unwrap_or(d);
+    let (from, count, k) = (env("R16_FROM", 0.0) as u64, env("R16_COUNT", 5.0) as u64, env("R16_SCALE", 1.0));
+    std::panic::set_hook(Box::new(|_| {}));
+    for seed in from..from + count {
+        let mut rng = Rng::from_seed(seed.wrapping_mul(0x9e37_79b9).wrapping_add(17));
+        let Some((name, part)) = draw(&mut rng, k) else { continue };
+        let first = k * rng.log_uniform(0.05, 0.6);
+        let run = |t: f64| topo::shell_open(&part, t, &[], tol(), WorkAllowance::ONE);
+        let Err(e) = run(first) else { continue };
+        let S::Face { face, error } = &e else { continue };
+        let ours = |e: &R<f64>| matches!(e, R::MovedEdgesMeet { .. } | R::MovedEdgesUnread { .. } | R::MovedCornersPass { .. } | R::Escalated { .. });
+        if !ours(error) {
+            continue;
+        }
+        if let R::MovedEdgesMeet { edge, other } = &**error {
+            let faces = |e: EdgeKey| -> Vec<FaceKey> {
+                part.faces().map(|(f, _)| f).filter(|&f| edges_of(&part, f).iter().any(|x| x.key == e)).collect()
+            };
+            let (a, b) = (faces(*edge), faces(*other));
+            println!("N {seed} {name} face named {} both edges ({face:?} of {a:?} and {b:?})",
+                if a.contains(face) && b.contains(face) { "bounds" } else { "MISSES" });
+        }
+        let mut t = first;
+        let mut out = String::new();
+        for _ in 0..10 {
+            t *= 0.5;
+            match run(t) {
+                Ok(_) => {
+                    out = format!("CURED at {:.5}", t / k);
+                    break;
+                }
+                Err(e) => out = format!("t {:.5} {}", t / k, kind(&e)),
+            }
+        }
+        println!("U {seed} {name} {} at {:.4} -> {out:.200}", kind(&e), first / k);
+    }
+}
+
+/// One draw's shells in full: the refusal, or, where one is served, how
+/// near each two edges of a cavity face come away from a shared corner.
+#[test]
+fn r16a_why() {
+    let env = |n: &str, d: f64| std::env::var(n).ok().and_then(|s| s.parse().ok()).unwrap_or(d);
+    let (seed, k, only) = (env("R16_FROM", 0.0) as u64, env("R16_SCALE", 1.0), env("R16_TURN", 0.0) as usize);
+    let mut rng = Rng::from_seed(seed.wrapping_mul(0x9e37_79b9).wrapping_add(17));
+    let Some((name, part)) = draw(&mut rng, k) else { return };
+    let faces: Vec<FaceKey> = part.faces().map(|(f, _)| f).collect();
+    for turn in 0..3 {
+        let t = k * rng.log_uniform(0.02, 0.6);
+        let open = if rng.below(2) == 0 { vec![] } else { vec![faces[rng.below(faces.len())]] };
+        if turn != only {
+            continue;
+        }
+        println!("W {seed} {name} t {t:e} open {open:?}");
+        match topo::shell_open(&part, t, &open, tol(), WorkAllowance::ONE) {
+            Err(e) => {
+                println!("W refused {e:?}");
+                println!("W says {e}");
+                if let topo::ShellError::Face { error, .. } = &e
+                    && let topo::ReplaceFaceError::MovedEdgesUnread { edge, other, .. } | topo::ReplaceFaceError::MovedEdgesMeet { edge, other } = &**error
+                {
+                    for (f, _) in part.faces() {
+                        let es = edges_of(&part, f);
+                        for x in es.iter().filter(|x| x.key == *edge || x.key == *other) {
+                            println!("W {f:?} {:?} {:?} {:?}->{:?} ends {:?}", x.key, x.curve.kind(), x.at(0.0), x.at(1.0), x.ends);
+                        }
+                    }
+                }
+            }
+            Ok(s) => {
+                println!("W served, rest of pairs nearer than 100 eps away from a shared corner:");
+                for (f, _) in s.body.faces() {
+                    let es = edges_of(&s.body, f);
+                    for (i, a) in es.iter().enumerate() {
+                        for b in &es[i + 1..] {
+                            if let Some((d, at)) = nearest(a, b, false) && d < 100.0 * tol().eps() {
+                                let joined = a.ends.iter().any(|v| b.ends.contains(v));
+                                println!("W {f:?} {:?}/{:?} {:?}/{:?} joined {joined} {:.2} eps at {at:?}; lengths {:.1e} {:.1e}", a.key, b.key, a.curve.kind(), b.curve.kind(), d / tol().eps(), (a.at(0.5) - a.at(0.0)).norm() * 2.0, (b.at(0.5) - b.at(0.0)).norm() * 2.0);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The plainest round parts, over sizes: a rod, a tube, a cone, a dome and
+/// a post on a block, each shelled at a tenth of its radius, with the
+/// closed form of the wall's volume beside it for the rod.
+#[test]
+fn r16a_round() {
+    let say = |name: &str, r: f64, b: Option<Body<f64>>, t: f64, want: Option<f64>| {
+        let Some(b) = b.and_then(done) else {
+            return println!("O {name} r {r:e} no part");
+        };
+        for open in [false, true] {
+            let top = b.faces().map(|(f, _)| f).filter(|&f| matches!(b.face_surface(f),
+                Ok(geom::Surface::Plane { frame, .. }) if frame.axis().z.abs() > 0.9 || frame.axis().y.abs() > 0.9)).last();
+            let open: Vec<FaceKey> = if open { top.into_iter().collect() } else { vec![] };
+            let how = match topo::shell_open(&b, t, &open, tol(), WorkAllowance::ONE) {
+                Ok(s) => {
+                    let v = topo::mass_properties(&s.body, tol(), topo::test_support::pinned_resolution(tol())).map(|p| p.enclosure.volume);
+                    let off = want.filter(|_| open.is_empty()).zip(v.ok()).map(|(w, v)| format!("volume off by {:.1e} of it", (v - w).abs() / w));
+                    format!("SERVED {}", off.unwrap_or_default())
+                }
+                Err(e) => kind(&e),
+            };
+            println!("O {name} r {r:e} t {t:e} {} {how}", if open.is_empty() { "closed" } else { "open" });
+        }
+    };
+    let pi = core::f64::consts::PI;
+    for r in [1.0, 0.1, 0.01, 1e-3, 3e-4, 1e-4] {
+        let t = 0.1 * r;
+        say("rod", r, prism(circle((0.0, 0.0), 1.0, r), (0.0, 2.0), r), t,
+            Some(pi * r * r * 2.0 * r - pi * (r - t).powi(2) * (2.0 * r - 2.0 * t)));
+        let ring = |v: &[(f64, f64, f64)]| v.iter().map(|&(x, y, b)| (Point2::new(r * x, r * y), b)).collect::<Vec<_>>();
+        let turned = |v: &[(f64, f64, f64)]| try_revolved_about_y_at(ring(v), sweep::Revolution::Full, tol()).ok();
+        say("tube", r, turned(&[(0.4, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 1.5, 0.0), (0.4, 1.5, 0.0)]), 0.5 * t, None);
+        say("frustum", r, turned(&[(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.6, 1.5, 0.0), (0.0, 1.5, 0.0)]), t, None);
+        say("dome", r, turned(&[(0.0, 0.0, 0.0), (1.0, 0.0, (pi / 8.0).tan()), (0.0, 1.0, 0.0)]), t, None);
+        let block = prism(rect(3.0, 2.0, r), (0.0, 1.0), r);
+        let post = prism(circle((0.5, 0.2), 1.0, r), (0.4, 2.5), r);
+        say("post on a block", r, block.zip(post).and_then(|(a, b)| boolean(a, b, true)), t, None);
+        let block = prism(rect(3.0, 2.0, r), (0.0, 1.0), r);
+        let hole = prism(circle((0.5, 0.2), 1.0, r), (-1.0, 2.5), r);
+        say("bored block", r, block.zip(hole).and_then(|(a, b)| boolean(a, b, false)), t, None);
+    }
+}
