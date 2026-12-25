@@ -73,13 +73,14 @@ fn counted(op: impl FnOnce()) -> ((u64, u64), (u64, u64)) {
 /// whichever curve holds it. Red where a face reads a certified curve of
 /// its own.
 ///
-/// **And at `f64` it cuts few spans again**, under half as many as it cuts
-/// first: each reader of an edge reads a view of its loop, and a view
-/// reads the loop's cells on the spans it does not cut. Red where a cell
-/// is not held, or a view shares none. The rest are cut again because the
-/// loop's whole opening and its two-turn one hold cells of their own, and
-/// each view cuts the windows at its own two ends
-/// (`work/sect/a-spline-built-again-cuts-its-speeds-again.md`).
+/// **And at `f64` it cuts few spans again**: each reader of an edge reads
+/// a view of its loop, and a view reads the loop's cells on the spans it
+/// does not cut. Red where a cell is not held, or a view shares none. The
+/// rest are cut again because the loop's whole opening and its two-turn
+/// one hold cells of their own, and each view cuts the windows at its own
+/// two ends (`work/sect/a-spline-built-again-cuts-its-speeds-again.md`).
+/// Those are as many whatever the loop's spans, so on a loop of few they
+/// are about as many as the spans cut first ([`assert_cut_once`]).
 ///
 /// Both by `geom::test_support::speed_cuts_by`; a cut on a worker thread
 /// is not counted.
@@ -102,8 +103,12 @@ fn the_unit_ball_and_the_rod_read_what_their_doors_keep() {
     assert!(row.0 >= 8, "the gate's row reads: {row:?}");
 }
 
-/// No span cut twice at a scalar that proves, and at `f64` under half as
-/// many again as first.
+/// No span cut twice at a scalar that proves, and at `f64` under twice as
+/// many again as first. Those cut again are a share of the loop's spans
+/// and about 170 more, the windows at the views' ends, however few its
+/// spans: 0.54 times as many as first for the rod and 0.57 for the stub at
+/// ε 1e-6, near a third at 1e-9 and under it, and 2.8 to 3.9 where a view
+/// shares none of its loop's (local, ε 1e-6 and 1e-9).
 fn assert_cut_once(
     geom::test_support::SpeedCuts { certified, read }: geom::test_support::SpeedCuts,
 ) {
@@ -112,7 +117,7 @@ fn assert_cut_once(
         "certified: {certified:?}"
     );
     let first = read.spans - read.again;
-    assert!(first > 0 && 2 * read.again < first, "read at f64: {read:?}");
+    assert!(first > 0 && read.again < 2 * first, "read at f64: {read:?}");
 }
 
 /// **Nor does the unit ball ∖ the stub bound a curve's speed again**,
