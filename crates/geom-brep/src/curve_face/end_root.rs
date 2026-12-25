@@ -288,7 +288,7 @@ pub(super) fn local<T: Decide>(
             // The nearer of the two ends, each read off the end alone.
             let ran_to = match end {
                 SpanEnd::Start => t_other.min(t_end + quarter),
-                SpanEnd::End => t_other.max(t_end - quarter),
+                SpanEnd::Stop => t_other.max(t_end - quarter),
             };
             let two = T::from_f64(2.0);
             let w = Powers(vec![T::one(), T::zero(), T::one()]);
@@ -409,7 +409,7 @@ pub fn end_window<T: Decide>(
     let _ = found.clear.rests();
     let (far, t_other) = match end {
         SpanEnd::Start => (crate::curve_pair::SpanEnd::Stop, span.1),
-        SpanEnd::End => (crate::curve_pair::SpanEnd::Start, span.0),
+        SpanEnd::Stop => (crate::curve_pair::SpanEnd::Start, span.0),
     };
     let whole_span = crate::curve_pair::Span::new(carrier, span);
     let left = if found.halved {
@@ -899,7 +899,7 @@ mod rows {
             ring: geom::RingTorus::fixture(r + rest, r, Tol::witness()),
         };
         let log = geom_core::k_stats::Bracket::open();
-        let read = end_window(&ruling, (0.0, length), SpanEnd::End, &elbow, b);
+        let read = end_window(&ruling, (0.0, length), SpanEnd::Stop, &elbow, b);
         let log = log.finish();
         let Err(EndRootRefusal::Spread(Some(diag))) = read else {
             panic!("the spread refuses on an undecided reading: {read:?}");
@@ -920,7 +920,7 @@ mod rows {
         let b = Band::linear_at(Tol::witness(), 1e-9).unwrap();
         let c = ruling(core::f64::consts::FRAC_PI_2 - 1e-9_f64.sqrt() / 3.0);
         let log = geom_core::k_stats::Bracket::open();
-        let w = end_window(&c, (0.0, 2.0), SpanEnd::End, &bend(), b).expect("a window");
+        let w = end_window(&c, (0.0, 2.0), SpanEnd::Stop, &bend(), b).expect("a window");
         let log = log.finish();
         assert!(w.order == 2 && w.pivot == 4, "{w:?}");
         assert!(log.escalations.is_empty(), "{:?}", log.escalations);

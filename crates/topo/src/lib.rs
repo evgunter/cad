@@ -1593,13 +1593,12 @@ pub mod test_support {
     /// question to that reading), each pair derived from the map the
     /// raisers route by (`LeverArm::reading`).
     pub fn offer_same_decision(a: &str, b: &str) -> bool {
-        use crate::{BooleanDecision, DeclarationRead, LeverArm};
         let key = decision_key;
         a == b
-            || LeverArm::ALL.into_iter().any(|gate| {
+            || crate::LeverArm::ALL.into_iter().any(|gate| {
                 let (g, r) = (
-                    key(BooleanDecision::LeverArm(gate)),
-                    key(gate.reading(DeclarationRead::Moot)),
+                    key(crate::BooleanDecision::LeverArm(gate)),
+                    key(gate.reading(crate::DeclarationRead::Moot)),
                 );
                 (a, b) == (g.as_str(), r.as_str()) || (a, b) == (r.as_str(), g.as_str())
             })

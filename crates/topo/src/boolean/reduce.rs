@@ -12095,7 +12095,7 @@ mod junction_end_rows {
                 band(),
             )
         };
-        let last = read(SpanEnd::End);
+        let last = read(SpanEnd::Stop);
         assert!(matches!(last, Ok(Some(_))), "past the rim: {last:?}");
         let first = read(SpanEnd::Start);
         assert!(matches!(first, Ok(None)), "off the rim: {first:?}");
