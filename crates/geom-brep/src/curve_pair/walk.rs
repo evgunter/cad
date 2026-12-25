@@ -174,6 +174,10 @@ geom_core::decisions! {
         Piece,
         /// Two curves cannot part between a polished pair and its pieces.
         OneStretch,
+        /// A crease lies inside a piece.
+        CreaseInside,
+        /// A parameter is at a crease.
+        AtCrease,
     }
 }
 
@@ -187,6 +191,10 @@ struct Read<'r, 's, T: Decide> {
     /// ([`geom::NurbsCurve3::speeds_by_span`]); none on every other
     /// carrier, whose bound is the span's.
     speeds: Option<geom::SpeedsBySpan<T>>,
+    /// Where a spline's direction may turn at once
+    /// ([`geom_core::spline::Knots::crease_values`]); none on every other
+    /// carrier.
+    creases: Vec<T>,
 }
 
 impl<'r, 's, T: Decide> Read<'r, 's, T> {
@@ -198,6 +206,8 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
                 (CurveKind::Nurbs, Some(net)) => Some(net.speeds_by_span()),
                 _ => None,
             },
+            creases: (span.carrier().whole_net())
+                .map_or_else(Vec::new, |net| net.knot_values().crease_values()),
         }
     }
 
@@ -413,8 +423,20 @@ impl<T: Decide> Piece<T> {
         geom_core::bisect::reach(hi, (self.a, self.b))
     }
 
-    fn halves(self) -> [Self; 2] {
-        let (m, depth) = (self.mid(), self.depth + 1);
+    /// The piece in two, **cut at a crease of `creases` that it holds**, the
+    /// middle one, and else at its middle. Nothing bounds the turn of a piece
+    /// that holds a crease, however small it is, and a cut at the middle lands on
+    /// one by chance alone. The two cover the piece wherever the crease lies, so
+    /// which is taken decides nothing.
+    fn halves(self, creases: &[T]) -> [Self; 2] {
+        let below = |s, t| super::compare(PairWalkRead::CreaseInside, s, t) == Some(Sign::Negative);
+        let (lo, hi) = self.run();
+        let inside = |&&c: &&T| below(lo, c) && below(c, hi);
+        let inside: Vec<_> = creases.iter().filter(inside).collect();
+        let m = inside
+            .get(inside.len() / 2)
+            .map_or_else(|| self.mid(), |c| **c);
+        let depth = self.depth + 1;
         [
             Self {
                 a: self.a,
@@ -862,6 +884,26 @@ fn at_end<T: Decide>(span: &Span<'_, T>, u: T, band: Band) -> (T, super::PlaceRe
     )
 }
 
+/// **A polished parameter at a crease is that crease** (`PairWalkRead::AtCrease`):
+/// the crease of `r` within the zero of `u` along the carrier, and `u` where there
+/// is none. A polish that ends on a corner ends a rounding to one side of it, and
+/// the arc from there to a piece on the other side holds the corner.
+fn at_crease<T: Decide>(r: &Read<'_, '_, T>, u: T, band: Band) -> T {
+    let zero = band.zero_width().at::<T>();
+    let at = |c: T| {
+        let run = Piece {
+            a: c,
+            b: u,
+            depth: 0,
+        };
+        let away = Margin::metered_sup(u - c, r.hi_over(run)).value().abs();
+        let why = "the pair is read where it was polished to";
+        prove_one_sided(PairWalkRead::AtCrease, Margin::of(zero - away), why).shows_positive()
+    };
+    let mut creases = r.creases.iter().copied();
+    creases.find(|&c| at(c)).unwrap_or(u)
+}
+
 /// **The stop's reading of its polished pair `(s, t)`** of the pieces
 /// `pa` and `pb` (module docs): each parameter at its span's end snapped
 /// to that end with its place ([`at_end`]), the window about the pair
@@ -884,13 +926,19 @@ fn read_polished<T: geom::StoresFoot>(
     band: Band,
 ) -> Result<(), Wanting> {
     let snapped = |s, t| (at_end(ra.span, s, band), at_end(rb.span, t, band));
+    let cornered = |s, t| snapped(at_crease(ra, s, band), at_crease(rb, t, band));
     let found_at = |s, t| {
         let of = super::PlaceRead::of;
         ((s, of(ra.span, s, band)), (t, of(rb.span, t, band)))
     };
     let mut wanting = Wanting::default();
-    for at in [&snapped as &dyn Fn(T, T) -> _, &found_at] {
+    let mut read: Vec<(T, T)> = Vec::new();
+    for at in [&snapped as &dyn Fn(T, T) -> _, &cornered, &found_at] {
         let ((s, on_a), (t, on_b)) = at(s, t);
+        if read.iter().any(|&(u, v)| same(s, u) && same(t, v)) {
+            continue;
+        }
+        read.push((s, t));
         let bound = window((ra, pa, s), (rb, pb, t), band);
         let places = Box::new((on_a, on_b));
         if !geom_core::is_finite_length(bound.reach)
@@ -1817,9 +1865,9 @@ fn walked<T: geom::StoresFoot>(
             let shorter = super::compare(PairWalkRead::Piece, reach_a, reach_b);
             let both = stop_a == stop_b;
             if (!stop_a && stop_b) || (both && shorter != Some(Sign::Negative)) {
-                Step::Halve(pa.halves().map(|h| (h, pb)))
+                Step::Halve(pa.halves(&ra.creases).map(|h| (h, pb)))
             } else {
-                Step::Halve(pb.halves().map(|h| (pa, h)))
+                Step::Halve(pb.halves(&rb.creases).map(|h| (pa, h)))
             }
         },
     );

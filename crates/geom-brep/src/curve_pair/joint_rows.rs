@@ -275,3 +275,42 @@ fn a_wild_polished_place_loses_no_second_meeting() {
         }
     }
 }
+
+/// **An edge that ends on a creased spline's corner meets it there, wherever
+/// the spline's parameter puts the corner**: a line that ends at the corner of
+/// a polyline, a half radian or more from either leg. The end's meeting is
+/// found first, and it is the only one. Red where the pieces about the corner,
+/// which bound no curvature, are refused at the size the walk stops at: one of
+/// a reach `r` runs at least `r` from its pair, so `2·span` is short of the
+/// band's far edge only under a reach of about four zeros, and the walk stops
+/// cutting at ten.
+#[test]
+fn an_edge_that_ends_on_a_splines_corner_meets_it_there() {
+    let out = Curve3::line(
+        Point3::origin(),
+        geom_core::UnitVec3::squared(geom_core::Vec3::new(0.3, 1.0, 0.0)),
+    );
+    for corner in [0.5, 0.3, 0.7123, 1.0 / 3.0] {
+        let knots = vec![0.0, 0.0, corner, 1.0, 1.0];
+        let net = [[-1.0, 0.0, 0.0], [0.0, 0.0, 0.0], [1.0, 0.0, 0.0]].map(Point3::from_array);
+        let bent = |z: f64| {
+            let net = [net[0], net[1], Point3::new(net[2].x, z, 0.0)];
+            Curve3::Nurbs(std::sync::Arc::new(
+                NurbsCurve3::new(
+                    KnotVector::clamped(knots.clone(), 1).unwrap(),
+                    net.to_vec(),
+                    vec![1.0; 3],
+                )
+                .unwrap(),
+            ))
+        };
+        for turn in [-1.0, 0.5] {
+            let bent = bent(turn);
+            let (a, b) = (Span::new(&out, (0.0, 1.0)), Span::new(&bent, (0.0, 1.0)));
+            for met in [meet(&a, &b, band()), meet(&b, &a, band())] {
+                let met = met.unwrap_or_else(|r| panic!("corner at {corner}, {turn}: {r:?}"));
+                assert_eq!(met.points.len(), 1, "corner at {corner}: {met:?}");
+            }
+        }
+    }
+}
