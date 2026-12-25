@@ -146,6 +146,28 @@ levers, and the sup stretch's table.
 `lower_bound` or `upper_bound`: which way the bound goes is the caller's to
 say, and a default cannot know it.
 
+### Whether anyone can tell, site by site
+
+- **`contact::bound_or_identity`: no.** Its two callers read a definite
+  sign past the band as they read an open one. `touch`'s readers ask for
+  `Zero` and go on to the crossing otherwise, and the piece is undecided
+  where the crossing is; what differs is the cause it quotes. `on_plane`
+  answers `unread` for both.
+- **`IsoImageRead::Domain`, and `Boundary` at a side and at an arc rim's
+  knots: no.** The refusal, `IsoUnsupported`, speaks of the parameter,
+  which a definite sign does show off the domain's end or off the uniform
+  knot, and it stands as a lane not built, not as a defect of the body.
+- **`IsoRow::AtDomainEnd`: in the words.** `Interior` is said too of a
+  parameter past the domain's end, and of a row within the band of the
+  boundary row on a chart slow at that side.
+- **`PcurveJointRead::Continuity` and `FitGap`: yes.** On the net of
+  degree 2 by 1 whose `u` rows stand at `x = 0, 0.01, 1`, two images that
+  meet at `u = 0` with a gap of `2e-8` in `u` are `4e-10` m apart at ε
+  `1e-9`, and `decide_plain_joint` answers `Discontinuity`: at rest a
+  defect of the body (`LoopDiscontinuity`), and a torn face to a Boolean.
+  With the second row at `x = 0` a gap of `1e-6` is `1e-12` m, and answers
+  the same.
+
 ## Done when
 
 No caller takes a definite answer from the side that its bound does not
