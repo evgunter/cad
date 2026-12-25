@@ -4588,55 +4588,22 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
             // Anchored at the parameter THIS ENDPOINT had, not at the
             // span's midpoint: the stored range is the traversed arc,
             // not a canonical one, so the turn it sits on is the datum
-            // the re-anchor must keep. `param_near` carries why an
-            // anchored read needs no branch selection.
+            // the re-anchor must keep. An offset moves an end along its
+            // carrier, so the new parameter is a step from the old one, and
+            // `param_beside` ends the step the shorter way round. The `gap`
+            // gate below cannot see which way that is: both copies of the
+            // point are the point, and what differs is the stored span, by
+            // a whole turn. So a box that does not say which way holds both.
             //
-            // **THE `|δ| = π` POSE, ACCEPTED DELIBERATELY AND NOT BY
-            // OMISSION.** At exactly half a turn from `t_old` the point
-            // has TWO parameters within half a turn — `t_old ± π` —
-            // and which one `param_near` names is `atan2`'s cut, i.e.
-            // the sign bit of one dot product. `geom`'s
-            // `at_the_half_turn_boundary_the_two_forms_disagree_by_a_
-            // turn_and_both_are_right` measures the flip at 9 of 30
-            // boundary cases. The `gap` gate immediately below CANNOT
-            // see it: it asks `eval(t_new) ≈ point`, and both answers
-            // satisfy that exactly — they are the same point. What
-            // would differ is the STORED SPAN, by a whole turn.
-            //
-            // The pose is sound here because of what this door does,
-            // and that is a claim about the CALLER, not about the
-            // arithmetic: an offset MOVES an endpoint along its
-            // carrier, it does not teleport it half a turn, so `δ`
-            // stays small. Measured over the `topo`, `sweep`,
-            // `editor-core`, `verbs`, `pncad` and `geom-brep` suites —
-            // 789 live calls: 765 on a `Line` (no branch at all; 16 of
-            // them at `Interval`), 14 on a `Circle` with
-            // `max |δ| = 0.244979` rad against a boundary of `π` — an
-            // order of magnitude of headroom, not a near miss — and
-            // none on an `Ellipse` or a `Spiric`, whose arms share the
-            // circle's tie.
-            //
-            // A SPLINE carrier has no branch to tie on: it is clamped
-            // and open, and its read is Newton from `t_old`. What the
-            // same caller premise bounds there is how far Newton has to
-            // walk, and the risk is a different stationary point, not a
-            // turn. 10 live calls, all on open degree-1 lofted seams
-            // and M7-8 wall edges over a unit domain, `max |δ| = 0.25`.
-            // A wrong stationary point is a point the gate below
+            // A spline carrier has no turn to mistake: it is clamped and
+            // open, and its read is Newton from `t_old`, whose risk is a
+            // different stationary point. That is a point the gate below
             // measures, so it refuses rather than storing a wrong span
-            // unless the carrier passes within ε of itself; a CLOSED
-            // spline is where that read misnames its refusal
+            // unless the carrier passes within ε of itself; a closed spline
+            // is where that read misnames its refusal
             // (`work/shell/reanchor-reads-a-closed-spline-carrier-from-the-seed-side-only.md`),
             // and `geom_brep`'s `foot_rows` pins that the seed is what
             // picks the foot.
-            //
-            // No refusal is added for it here. One would be a new
-            // named predicate, and a new predicate's margins cannot be
-            // policed on this branch while the K-telemetry probe
-            // census is red (#1288) — shipping an unpoliced predicate
-            // to close a gap no live call approaches is the worse
-            // trade. Banked with that measurement rather than waved
-            // through.
             //
             // A spline carrier has no closed-form inverse: its parameter
             // is Newton's foot from the same anchor. A foot the domain
@@ -4676,8 +4643,8 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
                         | Curve3::Circle(..)
                         | Curve3::Ellipse(..)
                         | Curve3::Spiric { .. } => (
-                            carrier.param_near(point, t_old).unwrap_or_else(|| {
-                                unreachable!("`param_near` inverts every analytic kind")
+                            carrier.param_beside(point, t_old).unwrap_or_else(|| {
+                                unreachable!("`param_beside` inverts every analytic kind")
                             }),
                             None,
                             0.0,
@@ -5944,15 +5911,18 @@ fn read_ends<T: Decide>(
             (t0, t1)
         }
         c => {
-            let inverse = |p, near| {
-                c.param_near(p, near)
-                    .unwrap_or_else(|| unreachable!("`param_near` inverts every analytic kind"))
+            let read = |t: Option<T>| {
+                t.unwrap_or_else(|| unreachable!("every analytic kind has an inverse"))
             };
             match seeds {
-                Some((s0, s1)) => (inverse(p_start, s0), inverse(p_end, s1)),
+                // Each end steps from the parameter it had.
+                Some((s0, s1)) => (
+                    read(c.param_beside(p_start, s0)),
+                    read(c.param_beside(p_end, s1)),
+                ),
                 None => {
-                    let t0 = inverse(p_start, T::zero());
-                    (t0, inverse(p_end, t0 + span))
+                    let t0 = read(c.param_near(p_start, T::zero()));
+                    (t0, read(c.param_near(p_end, t0 + span)))
                 }
             }
         }

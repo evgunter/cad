@@ -246,18 +246,19 @@ retired (`bool_sector_*` / `split_sector_*`, unified to `sector_*` by
 #652). Re-deriving:
 
 ```sh
-# code half — every funnel site, all nineteen spellings, both crates.
+# code half — every funnel site, all twenty spellings, both crates.
 # It also matches doc-comment prose and `fn` definitions; the ledger
 # above says which, and they are subtractions, not sites.
 # `decide_positive` / `decide_negative` / `decide_nonzero` / `decide_magnitude` are `decide`
-# with the caller's sign requirement folded in, and `decide_reported` is
+# with the caller's sign requirement folded in, `decide_past` is it
+# asked whether a length lies past the band and not for its sign, and `decide_reported` is
 # `decide` keeping the verdict for the refusal's words, so their sites
 # are rows of this table like any other; `gate_measured` is deliberately
 # absent — it classifies no margin and has no comparand to dimension.
 # The `_reported` doors and `check_unlogged` (the F18–F25 door, the
 # one-margin case of `unlogged`, F41's) are the same decisions keeping
 # their verdict or leaving the log.
-grep -rnE '\b(decide|decide_reported|decide_flagged|decide_flagged_reported|decide_positive|decide_negative|decide_nonzero|decide_nonzero_reported|decide_magnitude|decide_magnitude_reported|check_unlogged|check_residual|classify|classify_len|require_zero|require_extent|gap_is_zero|signed_is_zero)\s*(::<[^()]*>)?\s*\(' \
+grep -rnE '\b(decide|decide_reported|decide_flagged|decide_flagged_reported|decide_positive|decide_negative|decide_nonzero|decide_nonzero_reported|decide_magnitude|decide_magnitude_reported|decide_past|decide_past_between|check_unlogged|check_residual|classify|classify_len|require_zero|require_extent|gap_is_zero|signed_is_zero)\s*(::<[^()]*>)?\s*\(' \
   crates/geom-brep/src crates/topo/src
 # behavioural half — what the committed baseline emitted
 zcat docs/k-report-data/m7-eps-1e-9.csv.gz | tail -n +2 | cut -d, -f2 | sort -u
@@ -687,9 +688,9 @@ which is what actually moves the number.
 | geom-brep curve_face/line_quadric.rs (`line_torus_roots`, the `rows::LINE_TORUS` const, through `geom_brep::quartic::depressed_quartic_roots`) | line_quadric_torus_disc / line_quadric_torus_shape / line_quadric_torus_depth / line_quadric_torus_odd / line_quadric_torus_split / line_quadric_torus_split_lead | the ladder's coefficients in `y = t + b` (a length: `d` is unit), each over the power of `ext = R + r` that makes it a length (`Δ`/ext¹¹, `p`/ext, `D`/ext³, `q̂`/ext², the factors' discriminants over ext or ext³, the resolvent root `z`/ext) | m | OK (the conic-quadric ladder's comparand, at the ray's own lever). `z` is `α²`, a squared length over a length, so `line_quadric_torus_split_lead` under-reads where `α ≪ ext`: decidedness, not correctness, and `work/inside/torus-split-lead-escalates-a-legitimately-small-resolvent-root.md`'s |
 | solid_contain.rs (`clear_of_carrier`, under the `RayRows` consts `SCHEDULE_ROWS` and `side_reader::AIMED_ROWS`) | bool_point_in_solid_clearance / side_at_infinity_clearance | `\|elev\|`: `q`'s signed distance from a plane, or a cylinder wall's `(ρ² − r²)/2r` (`wall_elevation`) | m | OK |
 | solid_contain.rs (`ray_passes_beside`, both `RayRows`) | bool_point_in_solid_beside / side_at_infinity_beside | the larger of the two sides' least signed distances from the plane through the ray spanned by `d` and the face normal, over the loop hull's vertices and its curved edges' balls less their radii (`splitting::containment::loop_hull`) | m | OK |
-| solid_contain.rs (`edge_meets`, both `RayRows`) | bool_point_in_solid_edge / bool_point_in_solid_edge_straddle / bool_point_in_solid_edge_span / side_at_infinity_edge / side_at_infinity_edge_straddle / side_at_infinity_edge_span | the ray line's enclosed distance from a line edge's line where they come closest (`census::LinePass::gap`); that closest point's distance along the edge from each of its ends (`LinePass::reach`) | m | OK |
+| solid_contain.rs (`edge_meets`, both `RayRows`) | bool_point_in_solid_edge / bool_point_in_solid_edge_span / side_at_infinity_edge / side_at_infinity_edge_span | the ray line's enclosed distance from a line edge's line where they come closest (`census::LinePass::gap`), asked over its two ends whether it lies past the band (`k_stats::decide_past_between`); that closest point's distance along the edge from each of its ends (`LinePass::reach`) | m | OK |
 | solid_contain.rs (`EdgeMeets::vertex`, both `RayRows`) | bool_point_in_solid_vertex / side_at_infinity_vertex | a vertex's distance from the ray segment, less its rounding charge (`geom_core::rounding_charge`), clamped at zero | m | OK |
-| solid_contain.rs (`ray_crossings`' met-edge pass, both `RayRows`) | bool_point_in_solid_met_edge_represents / side_at_infinity_met_edge_represents | a crossing's advance off the met edge's span along the ray (`t`, `d` unit) | m | OK |
+| solid_contain.rs (`ray_crossings`' met-edge pass, both `RayRows`) | bool_point_in_solid_met_edge_represents / side_at_infinity_met_edge_represents | a crossing's advance off the met edge's span along the ray (`t`, `d` unit), asked whether it lies past the band (`k_stats::decide_past`) | m | OK |
 | solid_contain.rs (`reaches_root_in_band`, both `RayRows`) | bool_point_in_solid_met_edge_reaches / side_at_infinity_met_edge_reaches | the ray's rise off a curved carrier from a met edge's passage to a root `off` along it, `Margin::levered(\|d·n̂\| + tilt + rounding, off)` (`n̂` the chart normal, `tilt` the root point's residual over the least radius of curvature), less the passage's clearance (`implicit_residual`, metres), plus a short chain's rounding | m | OK |
 | solid_contain.rs (`crosses_by_turn`, both `RayRows`) | bool_point_in_solid_winding / side_at_infinity_winding | `(\|turn\| − π)·reach`, through `k_stats::check_unlogged(.., "F23")` | m | OK (F23) |
 | solid_contain.rs (`at_infinity_side` → `props::role_walk` → `props::read_sign`, through the `AT_INFINITY` const) | bool_point_in_solid_infinity_enclosure | the selection's volume, its certified enclosure's sign alone, in one decision (a closed sum beside a quadrature through `Margin::less_between`, over both its ends): `Margin::sign_of` against `Band::enclosure_sign()` (D10's bandless sign read) | — | OK (no length is held against the band, so there is no dimension to convert; the V/A reading this row's predecessor named is gone from the path) |
@@ -1655,8 +1656,8 @@ Flagged, NOT fixed here (dispositions):
     a hair behind `from` runs a hair short of a turn. Its readers
     (`topo::chord_join`'s oriented arcs and arc middles, `topo::shell`'s
     half-turn test) form an extent off it at `f64`, where the side is a
-    float difference's sign and is exact; an enclosure caller would need
-    the side logged at its own band, as above.
+    float difference's sign and is exact; over an enclosure the hull
+    holds it.
   - `geom::Azimuth::near` (`azimuth_near_cut_side`): which of the angle
     window's two `atan2` formulas, equal modulo a turn, reads the
     direction, before `Period::near` renames the read. A harmonic's
@@ -1683,7 +1684,27 @@ Flagged, NOT fixed here (dispositions):
   the driver an escalation no box answers, on every angle read half a
   turn from its reference.
 
-  **No reader forms an extent off a copy named about a reference.**
+  **An extent is no name.** Two copies name one point, but a run formed off
+  a copy is another run on the other. So an extent rests on a pick outside
+  the log only where what a tie takes holds the extent of every member: the
+  hull of both copies. Where a tie takes one copy, the caller that forms an
+  extent logs the side at its own band.
+
+  The step between two places on a carrier is an extent, and a member may
+  take it either way round. `Period::beside`, which carriers read by
+  `Curve3::param_beside`, is where it ends (`period_step_short`, a
+  `k_stats::respell` under this row: half a turn less the run). Short of half
+  a turn and at a decided tie that is `near`'s copy; undecided, it is the
+  hull of both ways round, and what is decided on it escalates. Its readers
+  are a span whose far end is read from its near one
+  (`edge_wedge`'s `windows`, the blend's `arc_window`), an end that an offset
+  moves along its carrier (`replace_face`), and a stretch whose two ends are
+  read from the middle (`shell`'s `stretch_between`). A place that is only
+  named, however the run to it is bounded, takes `near`: the hull is no
+  reference to name by, and a walk of short steps gains nothing by it. A
+  parameter is named once: `near`'s copy at half a turn rounds to either side
+  of the mark, and named again it can go a whole turn back.
+
   `curve_pair::Span::place_root`, the end rule, names a root on the turn
   from its span's start (`Span::on_turn`, `at_or_above`), a window cut at
   an end. Where that end's side is undecided, it reads the root on both
@@ -1709,8 +1730,10 @@ Flagged, NOT fixed here (dispositions):
 
   **Kind: spelling.** Two copies a period apart name one point. An
   extent formed off a copy is not one value, so a run that straddles its
-  start is the hull of both, and a window cut at an undecided copy holds
-  both (`curve_face::cross::located_place`).
+  start and a step that straddles half a turn are the hull of both, and a
+  window cut at an undecided copy holds both
+  (`curve_face::cross::located_place`): the pick is between one spelling and
+  an enclosure that holds it.
 
   **Carried as `k_stats::unlogged("F31", ..)`**, and the window end as
   `k_stats::respell(.., "F31")`, all at `Band::least()`. Their K samples

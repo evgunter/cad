@@ -6248,8 +6248,8 @@ impl SourceFaces {
 
 /// **A cut-off arc's window from `p0` to `p1`** on its carrier: `p0`'s
 /// parameter within half a turn of the seam, then `p1`'s within half a
-/// turn of it ([`Curve3::param_near`], which reads an enclosure as
-/// narrow as the point's own at either of its jumps). With `via`, `p1`'s
+/// turn of it ([`Curve3::param_beside`], which reads an enclosure astride
+/// the half turn both ways round). With `via`, `p1`'s
 /// is read within half a turn of `via`'s, itself within half a turn of
 /// `p0`'s: where each end lies less than a half turn from `via`, the
 /// window holds `via` and runs one way, whatever its sweep. A read that
@@ -6264,10 +6264,10 @@ pub(super) fn arc_window<T: Decide + Bounds>(
 ) -> Option<(T, T)> {
     let t0 = c.param_near(p0, T::zero())?;
     let near = match via {
-        Some(v) => c.param_near(v, t0)?,
+        Some(v) => c.param_beside(v, t0)?,
         None => t0,
     };
-    let t1 = c.param_near(p1, near)?;
+    let t1 = c.param_beside(p1, near)?;
     [t0, t1]
         .iter()
         .all(|t| {
@@ -6275,6 +6275,39 @@ pub(super) fn arc_window<T: Decide + Bounds>(
                 .is_some_and(|t| t.lo().is_finite() && t.hi().is_finite())
         })
         .then_some((t0, t1))
+}
+
+/// Why a carrier has no run between two points ([`run_between`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum NoRun {
+    /// [`arc_window`] reads none.
+    Unread,
+    /// Neither the carrier nor its reverse is known to run forward from the
+    /// first point to the second: a box that holds both ways round.
+    EitherWay,
+}
+
+/// **A stored carrier over an edge from `p0` to `p1`**: windowed at the two
+/// ([`arc_window`], through `via` where there is one), and run back where
+/// `p1` reads before `p0`, the same locus.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
+// only where ring_clearance and the piece meters do, as selections (DL5(b))
+fn run_between<T: Decide + Bounds>(
+    curve: Curve3<T>,
+    p0: Point3<T>,
+    via: Option<Point3<T>>,
+    p1: Point3<T>,
+) -> Result<(Curve3<T>, T, T), NoRun> {
+    let forward = |c: &Curve3<T>| {
+        let (t0, t1) = arc_window(c, p0, via, p1).ok_or(NoRun::Unread)?;
+        Ok((certified_lo(t1 - t0) > 0.0).then_some((t0, t1)))
+    };
+    if let Some((t0, t1)) = forward(&curve)? {
+        return Ok((curve, t0, t1));
+    }
+    let back = curve.reversed();
+    let (t0, t1) = forward(&back)?.ok_or(NoRun::EitherWay)?;
+    Ok((back, t0, t1))
 }
 
 /// **A contact arc's circle, and its end parameter from its start**: the
@@ -6384,23 +6417,21 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
             | ContactCarrier::TransverseVia(..)
             | ContactCarrier::Crossing(..)
     );
-    // A stored carrier placed over the edge: windowed at its endpoints,
-    // and run back where `p1` reads before `p0`, the same locus.
-    // With `via`, the window is the one through it ([`arc_window`]).
-    let placed = |curve: Curve3<T>, via: Option<Point3<T>>| -> Option<(Curve3<T>, T, T)> {
-        let window = |c: &Curve3<T>| arc_window(c, p0, via, p1);
-        let (t0, t1) = window(&curve)?;
-        if certified_lo(t1 - t0) > 0.0 {
-            Some((curve, t0, t1))
-        } else {
-            let back = curve.reversed();
-            let (t0, t1) = window(&back)?;
-            Some((back, t0, t1))
-        }
+    let placed = |curve: Curve3<T>, via: Option<Point3<T>>, unread: &'static str| {
+        run_between(curve, p0, via, p1).map_err(|none| {
+            disagrees(
+                EntityId::Edge(edge),
+                match none {
+                    NoRun::Unread => unread,
+                    NoRun::EitherWay => "which way a new edge's carrier runs between its ends",
+                },
+            )
+        })
     };
     let (curve, t0, t1) = match carrier {
-        ContactCarrier::TrimLine(line) => placed(Curve3::Line(line), None)
-            .ok_or_else(|| disagrees(EntityId::Edge(edge), "a trimline's end parameter"))?,
+        ContactCarrier::TrimLine(line) => {
+            placed(Curve3::Line(line), None, "a trimline's end parameter")?
+        }
         ContactCarrier::Chord | ContactCarrier::SeamLine | ContactCarrier::Generator => {
             let (chord, len) = geom::Line::chord(p0, p1);
             (Curve3::Line(chord), T::zero(), len)
@@ -6432,10 +6463,10 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
         }
         // The plan ran the section forward from one foot to the other;
         // the edge runs whichever way its `he_plus` does.
-        ContactCarrier::Transverse(curve) => placed(curve, None)
-            .ok_or_else(|| disagrees(EntityId::Edge(edge), "a cut-off arc's end parameter"))?,
-        ContactCarrier::TransverseVia(curve, via) => placed(curve, Some(via))
-            .ok_or_else(|| disagrees(EntityId::Edge(edge), "a wall trim's end parameter"))?,
+        ContactCarrier::Transverse(curve) => placed(curve, None, "a cut-off arc's end parameter")?,
+        ContactCarrier::TransverseVia(curve, via) => {
+            placed(curve, Some(via), "a wall trim's end parameter")?
+        }
         ContactCarrier::Exact(curve, t0, t1) | ContactCarrier::Crossing(curve, t0, t1) => {
             (curve, t0, t1)
         }
@@ -6806,6 +6837,62 @@ mod tests {
     use crate::blend::arms::plane_sphere_blend;
     use crate::test_support::{L, cube};
     use geom_brep::Convexity;
+
+    /// **A half circle's window runs the way its two ends are named**, with
+    /// no `via`: each parameter named once, the second about the first. Red
+    /// where one is named again, which at half a turn takes the window round
+    /// the other half of the circle.
+    #[test]
+    fn a_half_circles_window_names_each_end_once() {
+        use geom::Curve3;
+        use geom_core::Size;
+        let c = Curve3::circle(
+            Point3::new(0.3, -0.7, 1.1),
+            Vec3::unit_z(),
+            Size::fixture(0.8),
+            Vec3::unit_x(),
+        );
+        let mut rng = test_utils::fuzz::Rng::from_seed(0x4a21);
+        for _ in 0..20_000 {
+            let v = rng.range(-3.1, 3.1);
+            let (p0, p1) = (c.eval(v), c.eval(v + core::f64::consts::PI));
+            let t0 = c.param_near(p0, 0.0).unwrap();
+            let t1 = c.param_near(p1, t0).unwrap();
+            let window = super::arc_window(&c, p0, None, p1).unwrap();
+            assert_eq!(
+                (window.0.to_bits(), window.1.to_bits()),
+                (t0.to_bits(), t1.to_bits()),
+                "from {v}"
+            );
+        }
+    }
+
+    /// **A box that does not say which way an arc runs places none**: its
+    /// members run opposite ways round the circle, and each is placed. Red
+    /// where whatever is not known to run forward is run back.
+    #[test]
+    fn an_arc_that_runs_either_way_over_a_box_is_placed_neither() {
+        use geom::Curve3;
+        use geom_core::{Decide, Interval, Size};
+        // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: a row
+        // of `run_between`, whose bound this is
+        fn placed<T: Decide + geom_core::Bounds>(to: T) -> Result<bool, super::NoRun> {
+            let size = Size::one();
+            let c = Curve3::circle(Point3::origin(), Vec3::unit_z(), size, Vec3::unit_x());
+            let (p0, p1) = (c.eval(T::zero()), c.eval(to));
+            let (run, t0, t1) = super::run_between(c.clone(), p0, None, p1)?;
+            assert!(super::certified_lo(t1 - t0) > 0.0, "a run is forward");
+            let along = run.deriv(T::zero()).dot(c.deriv(T::zero()));
+            Ok(super::certified_lo(along) > 0.0)
+        }
+        let half = core::f64::consts::PI;
+        assert_eq!(placed(half - 0.005), Ok(true), "a member short of it");
+        assert_eq!(placed(half + 0.005), Ok(false), "a member past it");
+        let over = |lo: f64, hi: f64| placed(Interval::from_bounds(half + lo, half + hi));
+        assert_eq!(over(-0.01, 0.01), Err(super::NoRun::EitherWay));
+        assert_eq!(over(-0.03, -0.02), Ok(true), "a box short of it");
+        assert_eq!(over(0.02, 0.03), Ok(false), "a box past it");
+    }
 
     /// **A contact arc's frame refuses typed where its arc degenerates**:
     /// a first foot at the centre has no seam (`V`), and with no stored
