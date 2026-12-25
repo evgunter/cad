@@ -32,7 +32,9 @@ is done when it does, and when each body below is answered as this section says.
 
 Nine turned profiles, each with its one torus face's bit turned (2026-12-25, ε
 1e-9, with this refusal out). On a whole turn all nine are refused at tier 3 as
-`CurvedSenseInverted`, by the seam that cuts each face open. The same band with
+`CurvedSenseInverted`, by the seam that cuts each face open (six of them run so;
+the two other fillets and the crowned rim on a disc by the rule, and refused as
+`PinchCornerCrossed` before it). The same band with
 no seam, which a STEP file may state, passes with its bit turned
 (`the-at-rest-gate-certifies-embedding`, the table of seamless bands). On 1.5
 rad:
