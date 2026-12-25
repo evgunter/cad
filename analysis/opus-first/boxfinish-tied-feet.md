@@ -18,3 +18,8 @@
 - Hosted fast set on the implementer's first pushed head: see the PR; on the frozen head 18,943/18,943.
 - Adjudication (unblinded, 20:01Z): M1, M2, m2, n1 TAKEN; m1 TAKEN as text and a wider P2 row, no cure here (main has it); n2 TAKEN as a trace. Style: `length_hi`, the closure's home, the widened foot in the type, F32's text, the row's claim, the bare flag TAKEN; `arc_from` ARGUED DOWN (conics, half a turn: parallel, no copy); the `End` split falls under m2.
 - A MAJOR was raised, so the second review (OO) runs after the fix pass.
+
+## Second review
+
+- Dispatched 2026-12-25 21:52:26Z to session_013QoYWWF4R6dS3UsR8nLG1G, a fresh session, on the fix pass's head 1fbc68b90bd94d0698da35c5ca26983f9a6a53e2. Brief: `probe/briefs/11169/review-2.md` on `boxfinish/briefs` at d8f5baf086e: the same claims, one more on the new type's bounds, and the adjudicated findings whose fixes it confirms.
+- Fix pass: 20:01Z to 21:51Z. `on_carrier.rs` and its rows, `Reach::larger_of`, two tracker rows.
