@@ -53,6 +53,17 @@ pub struct Members<T: topo::AtRestPolicy + Decide> {
 }
 
 impl<T: topo::AtRestPolicy + Decide> Members<T> {
+    /// Whether these are `theirs`, each the very result: a result served
+    /// again shares its log with the one it is.
+    pub(super) fn are(&self, theirs: &Self) -> bool {
+        let same = |(ours, theirs): (&(_, NodeValue<T>), &(_, NodeValue<T>))| {
+            Arc::ptr_eq(&ours.1.verdicts, &theirs.1.verdicts)
+        };
+        self.over == theirs.over
+            && self.members.len() == theirs.members.len()
+            && self.members.iter().zip(&theirs.members).all(same)
+    }
+
     /// The member at `at`, the values of `over` in order.
     #[must_use]
     pub fn at(&self, at: &[u32]) -> Option<&NodeValue<T>> {

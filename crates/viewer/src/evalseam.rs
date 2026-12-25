@@ -2068,8 +2068,9 @@ mod threaded {
         /// **do not wait for it** ([`Coalescing::close`]).
         ///
         /// [`ThreadEvaluator`] joins, and can: it cancels first, and
-        /// the evaluation checks the token between nodes and a family's
-        /// members, so the join is bounded by one node or one member. Nothing bounds a join here. A
+        /// an evaluation checks the token between nodes and a family's
+        /// members, so the join is bounded by the operations that its runs
+        /// are in, each one that nothing can stop. Nothing bounds a join here. A
         /// window whose close button did nothing for the thirteen
         /// seconds an index build takes would be paying for shutdown
         /// determinism with the one thing this whole seam exists to

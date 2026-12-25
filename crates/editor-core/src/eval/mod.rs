@@ -4368,7 +4368,9 @@ impl Epoch {
 /// more ([`Self::cancel`]). Given up for a newer run, it goes on to the one
 /// thing that costs next to nothing and that a window draws: the copy of a
 /// body that it was working out ([`Self::give_up`]). To every reader but
-/// that schedule the two are one.
+/// that schedule the two are one. Either way what is held is still handed
+/// out. `evaluate_at_descent` says, in one place, which steps a stop does
+/// not reach.
 #[derive(Clone, Default)]
 pub struct CancelToken(Arc<Canceling>);
 
@@ -4801,9 +4803,10 @@ pub struct EvalOptions {
     ///
     /// It decides whether a node has a value, never which, so it enters
     /// no key and the document records none: a run at one factor reads a
-    /// prior made at another. A prior serves values alone, so a node it
-    /// refused is asked again under this run's allowance, whatever that
-    /// is, and a node it answered keeps its answer at a smaller one. A
+    /// prior made at another. A node that a prior refused is asked again
+    /// under this run's allowance, unless kept results ([`KeptResults`])
+    /// hold the refusal at this very allowance; and a node it answered
+    /// keeps its answer at a smaller one. A
     /// build of record ([`evaluate_recorded`]) is no prior: what it
     /// refused stays refused in the run bound to it, so one that refused
     /// anything is the record of runs at its own allowance alone
@@ -4818,8 +4821,10 @@ pub struct EvalOptions {
     /// [`sweep::blend::build::MOST_EDGES`] edges of them. For a run whose
     /// refusals a person reads: `true` by default, and `false` in every
     /// run a door makes for its own answer ([`Stop::options`]), a drive's
-    /// leaves among them. The cancel token is polled between two builds.
-    /// It enters no key: only a refusal reads it, and no memo serves one.
+    /// leaves among them. The cancel token is polled between two builds, and
+    /// a refusal whose search was cut short is no run's result.
+    /// It enters no key: only a refusal reads it, and what keeps refusals
+    /// ([`KeptResults`]) serves one to runs that ask the same.
     pub remedies: bool,
 }
 
@@ -7054,9 +7059,7 @@ where
     // only those the admission admitted. A part's own run (`reached`)
     // charges its own families alone, under exactly what its instancing
     // run charged it: its parts were charged with it.
-    // A step whose result is kept may be waited for by a run after this one,
-    // so what it searches is not cut short by this one's cancel; and what is
-    // held is taken in a stopped run too.
+    // The token of the steps that a stop does not reach.
     let to_the_end = CancelToken::new();
     // Steps run at once only where a decision is thread-portable
     // (`geom_core::sym::decisions_are_thread_portable`): under an
@@ -7165,16 +7168,13 @@ where
     let beside = nominal_ev
         .as_ref()
         .map(|ev| results::Results::of(settled_of(ev)));
-    let op_env = |looks| wire::OpEnv {
+    let op_env = |looks: bool| wire::OpEnv {
         #[cfg(any(test, feature = "test-support"))]
         twist: opts.computing_twist,
         boolean_sweep: opts.boolean_sweep,
         allowance: opts.allowance,
-        remedies: opts.remedies.then_some(match prior {
-            Prior::Kept(..) => &to_the_end,
-            _ if looks => &to_the_end,
-            _ => cancel,
-        }),
+        // A look asks for none, and what it serves was not cut short.
+        remedies: (opts.remedies && !looks).then_some(cancel),
         looks,
         parts: &reached,
         lane: wire::LaneEnv {
@@ -7185,7 +7185,7 @@ where
         },
         mints,
     };
-    let (looking, op_env) = (op_env(true), op_env(false));
+    let (looking, op_env): (wire::OpEnv<'_, T>, wire::OpEnv<'_, T>) = (op_env(true), op_env(false));
     // What each node reads, of the nodes this run schedules.
     let upstream: BTreeMap<RecipeNodeId, Vec<RecipeNodeId>> = (sched.reads.iter())
         .filter(|(id, _)| scope.is_none_or(|scope| scope.contains(id)))
@@ -7316,7 +7316,9 @@ where
                     kept::Asked::Start(None) => Settles::PartWorks,
                     kept::Asked::Start(Some(claim)) => {
                         let entered = enter(None);
-                        if let Ok(Ok(row)) = &entered.row {
+                        if let Ok(Ok(row)) = &entered.row
+                            && row.lasts()
+                        {
                             claim.built(row.clone());
                         }
                         Settles::Part(entered)
@@ -7385,7 +7387,9 @@ where
                 Prior::Kept(over, _) => Prior::Kept(over, &wake),
                 prior => prior,
             };
-            // A step that a stopped run still takes is not stopped itself.
+            // **The steps that the run's stop does not reach**, and all of
+            // them: a look, which works nothing out, and the placement of one
+            // body in a run given up ([`crew::Account::follows`]).
             let cancel = if at.follows || at.looks {
                 &to_the_end
             } else {
@@ -8194,10 +8198,32 @@ where
     // A result this step computed for a store goes there with its record.
     match claim {
         Some(KeepsIn::Store(pending)) => pending.settle(&step.result),
-        Some(KeepsIn::Kept(claim)) => claim.settle(&step.result),
+        // Dropped, the claim lets a run that waits for the result work it
+        // out itself.
+        Some(KeepsIn::Kept(claim)) if lasts(&step.result, op_env) => claim.settle(&step.result),
+        Some(KeepsIn::Kept(_)) => {}
         None => {}
     }
     Ok(step)
+}
+
+/// **Whether `result` may serve any run but the one that made it.** Not a
+/// refusal whose search for what builds in its place was cut short
+/// ([`EvalOptions::remedies`]), which says less than the whole search would;
+/// and not a clearance whose verdict nothing holds to the rebuild that it read
+/// ([`crate::clearance::RebuildHold::Unkeyed`]).
+fn lasts<T: topo::AtRestPolicy + Decide>(
+    result: &NodeResult<T>,
+    op_env: &wire::OpEnv<'_, T>,
+) -> bool {
+    match result {
+        NodeResult::Failed(_) => !op_env.remedies.is_some_and(CancelToken::is_canceled),
+        NodeResult::Ok(value) => !matches!(
+            rebuild_read(value),
+            Some(crate::clearance::RebuildHold::Unkeyed)
+        ),
+        NodeResult::Members(_) | NodeResult::Poisoned { .. } => true,
+    }
 }
 
 /// **A family its run has just built**, to write its record on: nothing

@@ -262,11 +262,10 @@ served from it and adds to it (`src/eval/resident.rs`, over the slots of
   canceled, given up or over its budget hands it out too, since it costs
   nothing. So does a run over a prior.
 - **What is kept is a fixed number of states**, and nothing is weighed: what
-  the newest run used, what the last few committed runs before it did, and
-  one version more of each node, so that a drag leaves nothing behind it;
-  and what the last few trials used, until a later run has ended. So an
-  undo runs nothing, nor does the one after it. The rule, and how many, is
-  written once (`src/eval/kept.rs`).
+  the last few committed runs used, one version more of each node, so that a
+  drag leaves nothing behind it, and what the last few trials used, until a
+  later run has ended. So an undo runs nothing, nor does the one after it.
+  The rule, and how many, is written once (`src/eval/kept.rs`).
 - **A refusal is kept as an answer is**, but for a family's own: its members
   are kept each, and what refuses the family is asked again.
 - **A run over kept results has threads of its own** for every seat, the

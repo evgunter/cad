@@ -258,16 +258,19 @@ impl<T: topo::AtRestPolicy + Decide> KeptRun<T> {
         made: Arc<FamilyResult<T>>,
     ) -> Arc<FamilyResult<T>> {
         let keys = Some((made.content_key, made.naming_key));
-        let held = (self.run).or_hold(&Place::Node(id, Vec::new()), keys, || {
+        // Equal keys do not say that a member served each run alike: one of a
+        // clearance is held to the rebuild that it read. So the family kept
+        // is the one of these very members.
+        let of_these = |held: &Made<T>| match held {
+            Made::Node(NodeResult::Members(family), _) => family.members.are(&made.members),
+            _ => false,
+        };
+        let held = (self.run).or_hold(&Place::Node(id, Vec::new()), keys, of_these, || {
             Made::Node(NodeResult::Members(Arc::clone(&made)), self.terms(None))
         });
         match &*held {
-            Made::Node(NodeResult::Members(family), _)
-                if family.members.over == made.members.over =>
-            {
-                Arc::clone(family)
-            }
-            _ => made,
+            Made::Node(NodeResult::Members(family), _) => Arc::clone(family),
+            _ => unreachable!("a family's place holds families"),
         }
     }
 
