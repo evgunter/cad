@@ -173,9 +173,11 @@ A touch inside a sphere's or a cylinder's face has a reading, but no
 body reaches it, because the pair refuses first (same row). **A straight
 edge in a planar face of the other solid is read, though a wall of it is a
 cylinder or cone**: the wall is read as its chord (`src/link/README.md`).
-So a rod that is sunk in a block is found to overlap it where its seam
-lies in the block's top, as where it does not. A rest there is the
-edge's alone, and the wall and the plane still refuse as a pair, since
+So a rod that is sunk in a block by more than the band is found to overlap
+it where its seam lies in the block's top, whatever the turn between the
+two. *Not yet* where the seam is near the top's end
+(`work/censusread/an-edge-near-a-faces-end-reads-its-far-side-no-farther.md`).
+A rest there is the edge's alone, and the wall and the plane still refuse as a pair, since
 they may meet again farther on. Elsewhere the touch is refused as unread
 (`TouchUnread::Curved`). *Not yet*: such an edge along or across an edge
 of the other solid
@@ -1000,8 +1002,8 @@ escalates. A yes or no would lose the difference.
 
 - **Along a line**, one reading of the two wedges, for two edges at one
   place or an edge in a face. A cylinder or cone face beside its own
-  ruling is read as its chord, at the face's own reach, because at the
-  edge's length the arc may have bent back.
+  ruling is read as its chord, no farther out than its verdict allows,
+  because at the edge's length the arc may have bent back.
 - **At a point between two solids**, the touch analysis (`rest::judge`).
 - **At a point where one solid touches itself**, all its faces there
   together (`rest::one_material`). Where it cannot decide, it refuses,

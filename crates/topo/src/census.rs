@@ -359,7 +359,8 @@ use crate::sweep_trace::SweepPairs;
 use crate::touch_arc::{self, Facing, Halves, TouchUnsaid};
 
 use crate::link::{
-    ChordReach, CurvedUnread, FaceSector, Germ, Hold, Link, Planar, TouchUnread, TouchVerdict, rest,
+    ChordReach, CrossingReach, CurvedUnread, FaceSector, Germ, Hold, Link, Planar, RestReach,
+    TouchUnread, TouchVerdict, rest,
 };
 #[cfg(test)]
 use crate::link::{PieceAt, Sector, face_piece};
@@ -6275,13 +6276,9 @@ fn wedges_answer_alone<T: geom_brep::ScalarLanes>(
 /// edge is a ruling of standing in as its chord across the edge
 /// ([`Link::chord_on_edge`]).
 ///
-/// A chord read at the ruled face's own lever answers for a rest alone:
-/// the arc keeps off the face's plane, however little of that plane the
-/// face covers. A crossing is taken only from a chord no longer than the
-/// face runs from `p` ([`ChordReach::Over`], [`ChordReach::Level`]), since
-/// past the face's end the arc may be deep under its plane where over the
-/// face it stands within the band (`src/link/README.md`, the chord
-/// reading).
+/// The chord is read as far out as a rest allows ([`RestReach`]) and then
+/// as far as a crossing does ([`CrossingReach`]); no other verdict comes
+/// of either (`src/link/README.md`, the chord reading).
 fn touch_reading<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
@@ -6296,22 +6293,18 @@ fn touch_reading<T: geom_brep::ScalarLanes>(
     ) {
         (Ok(a), Ok(b)) => rest::judge(&a, &b, band),
         (Err(why), Ok(b)) if why.curved_unread() => {
-            let read = |reach| match Link::chord_on_edge(body, geo, edge, face, p, reach, band) {
-                Ok(a) => rest::judge(&a, &b, band),
-                Err(v) => v.into(),
-            };
-            let own = read(ChordReach::Own);
-            if matches!(own, TouchVerdict::Rest(_)) {
-                return own;
-            }
             let filled = b.filled();
-            let crosses = [ChordReach::Over(filled), ChordReach::Level(filled)]
-                .into_iter()
-                .any(|reach| read(reach) == TouchVerdict::Crossing);
-            match own {
-                _ if crosses => TouchVerdict::Crossing,
-                TouchVerdict::Crossing => TouchVerdict::Unread(TouchUnread::InBand),
-                unread => unread,
+            let crosses =
+                |reach| Link::read_by_chord(body, geo, (edge, face), (p, &b), reach, band);
+            match Link::read_by_chord(body, geo, (edge, face), (p, &b), RestReach, band) {
+                Ok(rest) => TouchVerdict::Rest(rest),
+                Err(_)
+                    if crosses(CrossingReach::Filled(filled))
+                        || crosses(CrossingReach::Level(filled)) =>
+                {
+                    TouchVerdict::Crossing
+                }
+                Err(why) => why.into(),
             }
         }
         (Err(v), _) | (_, Err(v)) => v.into(),
@@ -13432,6 +13425,25 @@ impl<T: geom_brep::ScalarLanes> Link<T> {
         Self::of(p, sectors)
     }
 
+    /// **What the edge's link by chords says against the planar face's, at
+    /// `p` inside the edge**, `at` naming that point and the face's link:
+    /// the verdict that `reach` licenses, and no other. The one reader of
+    /// [`Self::chord_on_edge`].
+    fn read_by_chord<R: ChordReach<T>>(
+        body: &Body<T>,
+        geo: &Geo<T>,
+        (edge, floor): (EdgeKey, FaceKey),
+        at: (Point3<T>, &Self),
+        reach: R,
+        band: Band,
+    ) -> R::Read {
+        let (p, face) = at;
+        R::read(
+            Self::chord_on_edge(body, geo, edge, floor, p, reach, band)
+                .map(|link| rest::judge(&link, face, band)),
+        )
+    }
+
     /// **The link at a point `p` inside a line edge with a face that is a
     /// cylinder or cone the edge is a ruling of**, against the planar
     /// face `floor` the edge lies in: each such face as its chord, read out
@@ -13444,7 +13456,7 @@ impl<T: geom_brep::ScalarLanes> Link<T> {
         e: EdgeKey,
         floor: FaceKey,
         p: Point3<T>,
-        reach: ChordReach<T>,
+        reach: impl ChordReach<T>,
         band: Band,
     ) -> Result<Self, TouchUnread> {
         use crate::link::Ruled;
