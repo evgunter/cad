@@ -259,6 +259,11 @@ pub(crate) struct Met {
     refused_moved: usize,
     fewer: usize,
     panics: usize,
+    /// Faces read by their paths alone.
+    unturned: usize,
+    /// Readings of a meeting's ring superseded, and met beside any reading.
+    rings: usize,
+    rings_open: usize,
 }
 
 impl Met {
@@ -273,7 +278,10 @@ fn with_old<R>(old: bool, f: impl FnOnce() -> R) -> (R, usize, usize) {
     let before = DROPPED.get();
     let bracket = Bracket::open();
     let r = f();
-    let open = bracket.finish().escalations.len();
+    let escalations = bracket.finish().escalations;
+    let ring = escalations.iter().filter(|e| e.predicate().to_string().contains("MeetRead::")).count();
+    RINGS_OPEN.set(RINGS_OPEN.get() + ring);
+    let open = escalations.len();
     OLD.set(false);
     (r, open, DROPPED.get() - before)
 }
@@ -387,6 +395,7 @@ pub(crate) fn spread(label: &str, faces: usize, run: impl Fn(&mut Rng, &mut Met)
                     let one = std::panic::catch_unwind(core::panic::AssertUnwindSafe(|| run(&mut rng, &mut met)));
                     met.panics += usize::from(one.is_err());
                 }
+                met.rings_open = RINGS_OPEN.get();
                 met.done(&label);
             }).unwrap();
         }
@@ -604,6 +613,21 @@ impl Moving {
     }
 }
 
+/// Ends about the band's top apart, and boxes about as wide.
+fn tight() -> bool {
+    std::env::var("HUNT_TIGHT").is_ok()
+}
+
+/// A door's answer, `None` where the fixture has an arc whose turn does not
+/// certify, which no body holds: the paths alone read those.
+fn door<R>(turned: bool, ask: impl FnOnce() -> R) -> Option<R> {
+    turned.then(ask)
+}
+
+fn all_turned<T: geom_core::Real>(edges: &[RegionEdge<T>]) -> bool {
+    edges.iter().all(|e| !matches!(e.carrier, geom::Curve3::Circle(_)) || e.turn.is_some())
+}
+
 fn moving(rng: &mut Rng, kind: Kind) -> Moving {
     let full = kind.vs();
     let span = full.1 - full.0;
@@ -631,7 +655,7 @@ fn moving(rng: &mut Rng, kind: Kind) -> Moving {
         (num(rng, lo, true), num(rng, hi, true))
     };
     let u0 = rng.range(-PI, PI);
-    let us = match rng.below(5) {
+    let us = match if tight() { 2 } else { rng.below(5) } {
         0 | 1 => None,
         // All but closed: the two sides stand a little apart.
         2 => { let gap = near(rng); Some((num(rng, u0, false), num(rng, u0 + TAU - gap, false))) }
@@ -657,7 +681,7 @@ fn moving(rng: &mut Rng, kind: Kind) -> Moving {
             let c = match mode { 1 | 3 => rng.range(-1.0, 1.0), 2 => a.1, _ => 0.0 };
             out.push(Num(x, c));
             // A short edge beside the vertex.
-            if rng.below(3) == 0 {
+            if tight() || rng.below(3) == 0 {
                 let c = if rng.below(2) == 0 { c } else if mode == 0 { 0.0 } else { rng.range(-1.0, 1.0) };
                 out.push(Num(x + near(rng), c));
             }
@@ -699,6 +723,7 @@ fn moving(rng: &mut Rng, kind: Kind) -> Moving {
 }
 
 thread_local! {
+    pub(crate) static RINGS_OPEN: Cell<usize> = const { Cell::new(0) };
     /// Superseded readings of a meeting's ring.
     pub(crate) static RINGS: Cell<usize> = const { Cell::new(0) };
 }
@@ -715,7 +740,7 @@ pub(crate) fn hunt_moving<F: Paths<f64>, I: Paths<Interval>>(
     met: &mut Met,
 ) {
     let face = moving(rng, kind);
-    let half = rng.log_uniform(1e-9, 1e-2);
+    let half = if tight() { rng.log_uniform(3e-10, 1e-7) } else { rng.log_uniform(1e-9, 1e-2) };
     // Every member is a face: no two numbers in order at the middle cross.
     let ordered = |p: &Piece| {
         let (a, b) = match p.run { Run::Parallel { us, .. } => us, Run::Meridian { vs, .. } => vs };
@@ -724,7 +749,10 @@ pub(crate) fn hunt_moving<F: Paths<f64>, I: Paths<Interval>>(
     let gap = |p: &Pane| p.us.is_none_or(|(a, b)| [-half, half].iter().all(|s| TAU - ((b.0 + b.1 * s) - (a.0 + a.1 * s)) > 2.0 * ZERO));
     if !face.pieces.iter().all(ordered) || !gap(&face.outer) { return; }
     let s = Interval::from_bounds(-half, half);
-    let at_i = build_i(face.edges(s));
+    let edges_i = face.edges(s);
+    let turned = all_turned(&edges_i);
+    met.unturned += usize::from(!turned);
+    let at_i = build_i(edges_i);
     let full = kind.vs();
     for _ in 0..n {
         let offset = |rng: &mut Rng| {
@@ -753,7 +781,9 @@ pub(crate) fn hunt_moving<F: Paths<f64>, I: Paths<Interval>>(
         let members: Vec<Option<bool>> = shares.iter().map(|&x| truth(x)).collect();
         // Three members built and asked, each against its own truth.
         for &x in &shares[..3] {
-            let f = build_f(face.edges(x * half));
+            let edges = face.edges(x * half);
+            if !all_turned(&edges) { continue; }
+            let f = build_f(edges);
             let p = kind.at(u.0 + u.1 * x * half, v.0 + v.1 * x * half);
             if let (Ok(Some(side)), Some(want)) = (contains_f(&f, p), truth(x)) {
                 if side != want { met.wrong += 1; println!("WRONG {}", here(&format!("member {x}"))); }
@@ -761,15 +791,15 @@ pub(crate) fn hunt_moving<F: Paths<f64>, I: Paths<Interval>>(
         }
         let bad = |side: bool| members.iter().flatten().any(|m| *m != side);
         let rings = RINGS.get();
-        let (got, open, dropped) = with_old(false, || contains_i(&at_i, q));
-        if let Ok(Some(side)) = got {
+        let (got, open, dropped) = with_old(false, || door(turned, || contains_i(&at_i, q)));
+        if let Some(Ok(Some(side))) = got {
             met.answered += 1;
             met.clean += usize::from(open == 0);
             met.cured += usize::from(open == 0 && dropped > 0);
             if bad(side) { met.wrong += 1; println!("WRONG {} open {open} dropped {dropped}: {side}", here("box")); }
         }
         let one = members.iter().all(|m| m.is_some() && *m == members[0]);
-        if !matches!(got, Ok(None)) && one {
+        if !matches!(got, Some(Ok(None))) && one {
             let foot = QueryFoot::read(surface, q, band());
             for path in schedule(&at_i).take(4 + 20) {
                 met.paths += 1;
@@ -783,7 +813,7 @@ pub(crate) fn hunt_moving<F: Paths<f64>, I: Paths<Interval>>(
             }
         }
         met.moved += 0 * face.mode;
-        met.refused_moved += RINGS.get() - rings;
+        met.rings += RINGS.get() - rings;
     }
 }
 
