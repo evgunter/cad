@@ -2,11 +2,13 @@
 id: the-printed-on-built-certificate-has-no-arm-for-a-built-spline
 kind: issue
 title: the printed-on-built certificate has no arm for a built spline other than the printed one's twin, a spline on an ellipse or spiric, or a line on a curve; those edges are still read at the printed carrier's ends and middle
-status: dispatched
+status: closed
 opened: 2026-11-21
 priority: P0
 cost: M
 branch: exch/printed-on-built
+closed: 2026-12-25
+pr: 10536
 ---
 
 Found by EXCH unit D (`exch/adopt-by-description`, PR 7304).
@@ -152,3 +154,11 @@ The same shape elsewhere in the importer:
 - `ring_samples`, `loop_u_wrap` and `chart_direction` read windings at
   samples, and `knot_split::feet` reads evidence for a cut whose other
   side is certified (`clear_of`). None reports a distance. Left.
+
+## Closed
+
+PR 10536, and PR 10897 for what a refusal offers and why. What is left is
+on rows of its own:
+`a-weighted-rim-far-from-the-origin-is-refused-unsettled-at-the-least-tolerance`,
+`a-printed-curve-past-the-files-uncertainty-where-its-two-surfaces-fix-the-edge`
+and `an-edges-refusal-can-hide-another-or-give-no-reason`.
