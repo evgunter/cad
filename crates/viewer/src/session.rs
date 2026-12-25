@@ -6377,37 +6377,84 @@ impl DocSession {
         }))
     }
 
-    /// **What a pattern of the family `read` brings into a list that shows
-    /// some of its members alone**, said before the press; `None` where no
-    /// list does.
-    pub fn copies_written_out(&self, read: &Operand) -> Option<String> {
+    /// **What a pattern of the family `read` brings into the lists that do
+    /// not show it whole**, said before the press: which copies, and what a
+    /// count changed later does there. `None` where every list that shows
+    /// any of it shows all, as the family.
+    pub fn pattern_in_lists(&self, read: &Operand, output: PatternOutputChoice) -> Option<String> {
         let doc = self.committed_doc();
         let read = as_body(doc, read.clone());
         family_binder(doc, &read)?;
+        let var = crate::world::read_var(doc, &read)?;
         let (family, _) = crate::world::read_output(doc, &read)?;
+        let of = crate::nodes::name_of(doc, family);
         let plan = Takeover::of(doc, [&read.into()], Makes::Copies).plan;
         let own = crate::world::products_own_list(doc);
-        let lists: BTreeSet<String> = (plan.written_out().into_iter())
-            .map(|list| {
-                if list == RecipeNodeId::WORLD || own == Some(list) {
-                    "The product".to_owned()
-                } else {
-                    crate::nodes::name_of(doc, list)
-                }
-            })
-            .collect();
-        let lists: Vec<String> = lists.into_iter().collect();
-        let (show, get) = match lists.len() {
-            0 => return None,
-            1 => ("shows", "gets"),
-            _ => ("show", "get"),
+        let the_product = |list| list == RecipeNodeId::WORLD || own == Some(list);
+        // The lists' names, the product's first, and whether they are several.
+        let named = |lists: Vec<RecipeNodeId>| -> Option<(String, bool)> {
+            let product = lists.iter().any(|&list| the_product(list));
+            let others: BTreeSet<String> = (lists.iter())
+                .filter(|&&list| !the_product(list))
+                .map(|&list| crate::nodes::name_of(doc, list))
+                .collect();
+            let names: Vec<String> = product
+                .then(|| "the product".to_owned())
+                .into_iter()
+                .chain(others)
+                .collect();
+            (!names.is_empty()).then(|| (crate::nodes::listed(&names), names.len() > 1))
         };
-        Some(format!(
-            "{} {show} some of {} and {get} the copies of those alone, written out one by \
-             one: a count changed later adds none there.",
-            crate::nodes::listed(&lists),
-            crate::nodes::name_of(doc, family),
-        ))
+        let said = match output {
+            PatternOutputChoice::Instances => {
+                let written = named(plan.written_out()).map(|(lists, several)| {
+                    let (lists_it, gets) = if several {
+                        ("list", "get")
+                    } else {
+                        ("lists", "gets")
+                    };
+                    format!(
+                        "{lists} {lists_it} members of {of} one by one and {gets} the copies of \
+                         those, one by one: a larger count typed later adds none there."
+                    )
+                });
+                let out = named(plan.left_out()).map(|(lists, several)| {
+                    let leaves = if several { "leave" } else { "leaves" };
+                    format!(
+                        "{lists} {leaves} out members of {of}, and now their copies: a larger \
+                         count typed later adds copies of those too."
+                    )
+                });
+                written.into_iter().chain(out).collect::<Vec<_>>()
+            }
+            PatternOutputChoice::Fused => {
+                let source = |var| doc.through_sources(var).read;
+                let is_it = |read| source(read) == source(var);
+                let lacks = |&list: &RecipeNodeId| {
+                    let entries = if the_product(list) {
+                        crate::lists::of_the_product(doc)
+                    } else {
+                        crate::lists::entries(doc, list)
+                    };
+                    crate::lists::members_shown(doc, (list, &entries), var, &is_it)
+                        .is_some_and(|(count, shown)| u32::try_from(shown.len()) != Ok(count))
+                };
+                let mut lists = plan.of_the_family();
+                lists.retain(lacks);
+                let lists = named(lists).map(|(lists, several)| {
+                    let does = if several { "do" } else { "does" };
+                    format!(
+                        "the fused body holds the copies of every member of {of}, those that \
+                         {lists} {does} not show too."
+                    )
+                });
+                lists.into_iter().collect()
+            }
+        };
+        (!said.is_empty()).then(|| {
+            let said: Vec<String> = said.iter().map(|said| capitalised(said)).collect();
+            said.join(" ")
+        })
     }
 
     /// **The read a pattern's picked geometry is, and the direction it
@@ -6555,8 +6602,9 @@ impl DocSession {
     ///
     /// # Errors
     ///
-    /// [`Refusal::WrongNodeKind`] for a read that is no body, and
-    /// [`Refusal::StepClear`] where the run landed is not the committed
+    /// [`Refusal::WrongNodeKind`] for a read that is no body,
+    /// [`Refusal::SeveralBodies`] for a family that is no pattern's copies,
+    /// and [`Refusal::StepClear`] where the run landed is not the committed
     /// document's ([`Self::current`]) or the body has no width to
     /// measure.
     pub fn step_clear_of(&self, input: &Operand) -> Result<f64, Arc<Refusal>> {
@@ -9071,6 +9119,15 @@ fn family_binder(doc: &Doc<ProfileProgram>, read: &Operand) -> Option<(VarId, Ve
     let var = crate::world::read_var(doc, read).filter(|&var| doc.family_through_sources(var))?;
     let binder = doc.yielding(doc.through_sources(var).read)?;
     Some((binder, doc.binder_indices(binder)))
+}
+
+/// `said` with a capital, to begin a sentence.
+fn capitalised(said: &str) -> String {
+    let mut letters = said.chars();
+    match letters.next() {
+        Some(first) => first.to_uppercase().chain(letters).collect(),
+        None => String::new(),
+    }
 }
 
 /// The edit that gives `var` the value `value`: an index's count is
