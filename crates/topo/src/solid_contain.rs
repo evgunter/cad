@@ -1657,6 +1657,12 @@ pub(crate) fn no_outline(no: crate::NoOutline) -> PointInSolidError {
 /// [`SolidFaces::of_body`] and asks [`point_in_solid_faces`], so the
 /// body's side at infinity is read once.
 ///
+/// **`band` is the one the body was built at**, `Band::linear(tol)`, or a
+/// wider one, here and at the other two entries: an edge may stand off its
+/// face by that much. At a finer one an edge that bounds a curved face can be
+/// passed over, and the side answered is wrong
+/// (`region::past_twice_the_band`).
+///
 /// # Errors
 ///
 /// [`PointInSolidError`] — escalation, ray exhaustion, or a
@@ -1692,6 +1698,8 @@ pub(crate) fn operand_faces<T: Decide>(
 /// while the other instances of the arena are not part of the
 /// question. The at-infinity side is read off the sign of THIS solid's
 /// signed volume (the selection's faces), not the body's.
+///
+/// `band` is as [`point_in_solid`]'s.
 ///
 /// # Errors
 ///
@@ -1862,6 +1870,8 @@ pub(crate) type FaceGeos<T> = Vec<(FaceKey, FaceGeo<T>)>;
 /// names: no face means no enclosure, and the at-infinity fold would
 /// read the volume of nothing as exactly zero — there is no material
 /// side to classify against.
+///
+/// `band` is as [`point_in_solid`]'s.
 ///
 /// # Errors
 ///

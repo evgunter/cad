@@ -301,7 +301,7 @@ impl<T: Decide> SphereFaceRegion<T> {
     /// # Panics
     ///
     /// Where `charted` is not a sphere: the caller reads the record first.
-    fn on(charted: Charted<T>, sense: geom_brep::FaceSense, edges: Vec<Arc<T>>) -> Self {
+    pub(crate) fn on(charted: Charted<T>, sense: geom_brep::FaceSense, edges: Vec<Arc<T>>) -> Self {
         let &geom::Surface::Sphere { frame, radius, .. } = charted.surface() else {
             unreachable!("a sphere region is built on a sphere record")
         };

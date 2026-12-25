@@ -312,6 +312,30 @@ pub(crate) struct RuledFaceRegion<T: geom_core::Real> {
     edges: Vec<Edge<T>>,
 }
 
+#[cfg(test)]
+impl RuledFaceRegion<f64> {
+    /// The region on `surface`, a cylinder or a cone, that `edges` bound, a
+    /// cone's within `scale` of its apex.
+    #[allow(clippy::unwrap_used)]
+    pub(crate) fn fixture(surface: &geom::Surface<f64>, edges: Vec<Edge<f64>>, scale: f64) -> Self {
+        let charted = Charted::record(Default::default(), surface);
+        let surface = Ruled::of(surface).unwrap();
+        let reach = match surface {
+            Ruled::Cylinder { radius, .. } => RuledReach::Radius(radius),
+            Ruled::Cone { apex, .. } => {
+                RuledReach::Apex(geom_brep::ExtentBall::fixture(apex, scale))
+            }
+        };
+        Self {
+            charted,
+            surface,
+            sense: geom_brep::FaceSense::ALONG,
+            reach,
+            edges,
+        }
+    }
+}
+
 /// **A ruled face's reach** ([`RuledFaceRegion`]): the cylinder's
 /// radius, or the ball about the cone's apex holding the face, out to
 /// its boundary edges' covers' far distance from the apex, never under

@@ -312,7 +312,11 @@ impl<T: Decide> TorusFaceRegion<T> {
     ///
     /// Where `charted` is not a torus or a spindle sheet: the caller reads
     /// the record first.
-    fn on(charted: Charted<T>, sense: geom_brep::FaceSense, edges: Vec<Edge<T>>) -> Self {
+    pub(crate) fn on(
+        charted: Charted<T>,
+        sense: geom_brep::FaceSense,
+        edges: Vec<Edge<T>>,
+    ) -> Self {
         let (frame, minor, apex) = match *charted.surface() {
             geom::Surface::Torus { frame, ring } => (frame, ring.minor_radius(), None),
             geom::Surface::Spindle { frame, sheet, .. } => {

@@ -797,14 +797,16 @@ fn decided_clear(clear: impl FnOnce() -> bool) -> bool {
 /// the surface: less than twice the band from the leg, and whatever bounds
 /// its distance from below says so. No such edge is called clear.
 ///
-/// **What it assumes** of the band: every edge of the region stands at most
-/// its top off the surface, its ends at most that far from their vertices.
-/// The band that the body was built at gives that, and so does the finer one
-/// that `cell_region::placement_band` takes from the edges' certified
-/// errors. Crossing the edge assumes nothing of the kind, since it reads the
-/// edge's foot: at a band finer than an edge's stand, an edge that bounds the
-/// face can be cleared of a leg that crosses its foot, and the side read is
-/// wrong.
+/// **What it assumes** is of the edges: every edge of the region stands at
+/// most the band's top off its surface, with its ends at most that far from
+/// their vertices. Two suppliers give it: for a body built at the run's band,
+/// that band; and for the finer one of `cell_region::placement_band`, the
+/// edges' certified errors (`EdgeErrors::of` there), the greatest of which is
+/// its top. Crossing an edge assumes nothing of the kind, since it reads the
+/// edge's foot. So at a band finer than an edge's stand, an edge that bounds
+/// the face can be cleared of a leg that crosses its foot, and the side read
+/// is wrong
+/// (`work/inside/the-solid-doors-take-a-band-beside-the-tolerance-it-comes-from.md`).
 fn past_twice_the_band<N: geom_core::Names, V: Decide>(apart: V, row: N, band: Band) -> bool {
     let Ok(padded) = band.padded(band.escalate()) else {
         return false;
