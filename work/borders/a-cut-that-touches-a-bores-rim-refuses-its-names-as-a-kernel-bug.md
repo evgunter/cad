@@ -2,8 +2,9 @@
 id: a-cut-that-touches-a-bores-rim-refuses-its-names-as-a-kernel-bug
 kind: issue
 title: A split whose plane touches the rim of a bore and leans into it builds, and a document refuses it at name emission as a kernel bug
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-25
 priority: P1
 cost: M
 ---
@@ -58,3 +59,24 @@ refuses.
 
 See also `work/borders/a-cut-that-touches-a-rim-from-one-side-has-no-name-in-a-document.md`,
 which is a solid's own rim.
+
+## Closed
+
+The six poses build in a document, both halves, with no tie. A joined-back rim
+whose two ends stand for one crossing is read at them, so each cusp holds one
+side of the rim and says which. The other half's vertex says `Outside`, on the
+word of all the first half's vertices at the touch together: they must hold
+exactly one start and one end of the edge, which has only two sides at a point.
+A lost record leaves that count short, and refuses.
+
+Pinned by `a_touch_on_a_bores_rim_is_two_cusps_with_a_name_each`, and for a lost
+record by `a_split_touch_is_said_only_where_one_half_holds_both_pieces`.
+
+What a user meets next, each a row of its own:
+
+- the half that touches the rim from outside does not tessellate
+  (`work/tesslane/a-half-pinched-at-a-touched-bores-rim-does-not-tessellate.md`);
+- that half united with a block on its top refuses its names
+  (`work/refs/a-pinch-carried-through-a-later-fold-step-refuses-naming.md`);
+- the two halves do not unite again
+  (`work/cleavetail/uniting-the-two-halves-of-a-split-that-touches-a-bores-rim-refuses-a-corner.md`).

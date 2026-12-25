@@ -113,3 +113,14 @@ diamond moat round the pin `[1.5, 2.5]²`, from `y = 1` and
 `Emission("a copy of a corner held as several meets no recorded discard between them")`
 at the second subtract, as on main. So the candidate keying fixes the
 fold cases only, and this row stays open for the pair subtract.
+
+## A user meets it after a split (2026-12-25)
+
+A block bored through, split by a plane that touches the bore's bottom rim and
+leans into the bore, gives one half that is pinched at the touch
+(`work/borders/a-cut-that-touches-a-bores-rim-refuses-its-names-as-a-kernel-bug.md`
+has the pose). That half united with a plate on its top, x and y from -3 to 3,
+z from 1 to 1.5, refuses with this message, for an extruded bore and a revolved
+one, at ε 1e-9 and 1e-6. The union has two members, and the pinch is one
+member's own. Where the plane touches at the rim's own vertex, the same union
+builds and is named. Not traced further.
