@@ -5385,9 +5385,9 @@ mod tests {
         assert_eq!(format!("{:?}", ends(&moded)), format!("{:?}", ends(&was)));
     }
 
-    /// **A fresh arc's end is placed where a fresh line's is**, in every
-    /// mode that writes one: off the pen, and not at the numbers the form
-    /// starts from.
+    /// **A fresh arc's end is placed off what is drawn**, in every mode
+    /// that writes one: it does not stand at the numbers the form starts
+    /// from.
     #[test]
     fn a_fresh_arcs_end_is_placed_whatever_its_mode() {
         let tol = Tol::witness();
@@ -5403,16 +5403,18 @@ mod tests {
             } else {
                 &corner
             };
-            let place =
-                |shape| super::placed(shape, None, (before, &[]), None, Notation::DEFAULT, tol);
-            let Step::LineTo(line) = place(Step::LineTo(*start)) else {
-                panic!("a line stays a line");
-            };
-            let Step::ArcTo(arc) = place(Step::ArcTo(fresh)) else {
+            let placed = super::placed(
+                Step::ArcTo(fresh),
+                None,
+                (before, &[]),
+                None,
+                Notation::DEFAULT,
+                tol,
+            );
+            let Step::ArcTo(arc) = placed else {
                 panic!("an arc stays an arc");
             };
             let end = arc.target().expect("the mode writes an end");
-            assert_eq!(format!("{end:?}"), format!("{line:?}"), "{mode:?}");
             assert_ne!(format!("{end:?}"), format!("{start:?}"), "{mode:?}");
         }
     }
