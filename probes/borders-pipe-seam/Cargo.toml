@@ -1,0 +1,23 @@
+[package]
+name = "probe"
+version = "0.0.0"
+edition = "2024"
+[workspace]
+[dependencies]
+sweep = { path = "../../crates/sweep", features = ["test-support"] }
+geom-core = { path = "../../crates/geom-core", features = ["test-support"] }
+geom = { path = "../../crates/geom" }
+geom-brep = { path = "../../crates/geom-brep" }
+profile = { path = "../../crates/profile", features = ["test-support"] }
+topo = { path = "../../crates/topo", features = ["test-support"] }
+mesh = { path = "../../crates/mesh" }
+step-export = { path = "../../crates/step-export" }
+test-utils = { path = "../../crates/test-utils" }
+[profile.dev]
+opt-level = 1
+debug = 0
+incremental = false
+[profile.test]
+opt-level = 1
+debug = 0
+incremental = false
