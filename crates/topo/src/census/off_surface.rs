@@ -166,17 +166,15 @@ fn inside<'a, T: geom_brep::ScalarLanes>(
 /// cone, off the nearer nappe's line, which no point of it is nearer than.
 /// `None` for a surface with no implicit form.
 fn stand_off<T: Decide>(surface: &Surface<T>, p: Point3<T>) -> Option<T> {
+    let axis = surface.axis_line();
+    let off_axis = axis.map(|axis| axis.distance(p));
     Some(match *surface {
         Surface::Plane { .. } | Surface::Cone { .. } => geom_brep::implicit_residual(surface, p),
         Surface::Sphere { frame, radius, .. } => (p - frame.origin()).norm() - radius.get(),
-        Surface::Cylinder { frame, radius, .. } => {
-            let (origin, dir) = (frame.origin(), frame.axis_unit());
-            geom::Line { origin, dir }.distance(p) - radius.get()
-        }
-        Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
-            let (origin, dir) = (frame.origin(), frame.axis_unit());
+        Surface::Cylinder { radius, .. } => off_axis? - radius.get(),
+        Surface::Torus { .. } | Surface::Spindle { .. } => {
             let (major, minor) = surface.revolved_radii();
-            crate::solid_contain::torus_elevation(geom::Line { origin, dir }, major, minor, p)
+            crate::solid_contain::torus_elevation(axis?, major, minor, p)
         }
         Surface::Nurbs(_) | Surface::Approx(_) => return None,
     })
