@@ -301,10 +301,11 @@ fn shares(ev: &Evaluation<f64>, log: &Log, id: RecipeNodeId) -> bool {
 /// **A stopped run's work is the next run's to reuse, and so is what
 /// stood before it.** The run in the middle stops at the row, out of a
 /// budget of one listing step, as a cancel stops one between two nodes:
-/// it has rebuilt the block before the row, and never reached the block
-/// after it, which it only hands out, as the first run made it. Red at the first if only a completed run primes the next,
-/// at the second if the stopped one does alone, and at the third if its
-/// result stands in the way of the older one with the document's keys.
+/// it has rebuilt the block before the row, and hands out the block after
+/// it as the first run made it. Red at the first if only a completed run
+/// primes the next, at the second if the stopped one does alone, and at the
+/// third if its result stands in the way of the older one with the
+/// document's keys.
 #[test]
 fn a_stopped_run_primes_the_next_beside_the_one_before_it() {
     let Row {
@@ -374,7 +375,7 @@ fn cancelled(doc: &ProfileDoc, prior: &dyn PriorRun<f64>) -> Underway<f64> {
         Tol::witness(),
     );
     assert_eq!(stopped.halted(), Some(Halted::Canceled));
-    assert!(stopped.stands().next().is_none(), "it reached no node");
+    assert_eq!(stopped.recomputed(), 0, "it worked nothing out");
     stopped
 }
 
