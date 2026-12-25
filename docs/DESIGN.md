@@ -1341,7 +1341,7 @@ people state the same thing in more than one natural way, the recipe may
 hold a family of forms for it: one enum whose variants each keep exactly
 the numbers the person wrote, all lowering through one reading that
 every consumer goes through. A sketch arc is the pattern: `arc_to` takes
-a `Bulge`, `Via` (through a point), `Center`, `Sweep` or `ArcLen` spec,
+a `Bulge`, `Via` (through a point), `Center`, `Sweep`, `ArcLen` or `End` spec,
 the program stores the spec as written, and each lowers to the one
 `Segment::Arc` (carrier and sweep) that every reader of a profile reads
 (PATHS-DESIGN). That is how an exact authored value and a single
@@ -2409,11 +2409,16 @@ these. `editor-core` ships all of them, except where a *Not yet* says
 otherwise.
 
 - **Incremental recompute**: evaluation is memoized per node on content
-  and naming keys and scheduled in deterministic parallel levels, so an
-  edit recomputes only what is downstream of it. Tessellation is
-  memoized per face the same way (`crates/mesh/src/memo.rs`). *Not yet:*
+  and naming keys, so an edit recomputes only what is downstream of it.
+  Tessellation is memoized per face the same way
+  (`crates/mesh/src/memo.rs`). *Not yet:*
   a resident cache (the memo is the prior `Evaluation` the caller hands
   back; `work/doctail/evaluation-has-no-resident-cache.md`).
+- **A cheap result does not wait for a slow one**, and no result, record
+  or refusal depends on what finished first. Today a node starts once
+  everything it reads has its result, and is handed out as it settles
+  (`evaluate_seen`); what each recorded is put together in the document's
+  order (`crates/editor-core/README.md`, "The schedule").
 - **Picking**: tessellation carries source-`Face` and source-`Edge`
   keys, and one service turns a ray into a `StableName`
   (`editor_core::resolve::pick::pick_face`). Each target is read under
@@ -2425,7 +2430,7 @@ otherwise.
   and a refusal listing them otherwise. Nothing else decides a pick.
 - **Cancelation**: a run can be stopped, and one that stopped is never
   taken for an evaluation of the document. It stops by a `CancelToken`,
-  read between nodes, levels and family members, or by exhausting its
+  read between nodes and family members, or by exhausting its
   member budget. Either way it returns the run in progress, a type of its
   own (`Underway`), in which each node is settled or says why it is owed,
   and a family stopped part-way holds no result. The budget counts index

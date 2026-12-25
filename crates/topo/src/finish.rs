@@ -3351,6 +3351,10 @@ pub(crate) mod standing_tests {
             "a chord past the reading's scale; shorter edges avoid it",
         ),
         (
+            "WallCostly",
+            "a spline face whose measure takes too long; a lower degree avoids it",
+        ),
+        (
             "CensusUnsupported/ChartRegion/ArmUnbounded",
             "an unbounded arm the chart reads no region over",
         ),

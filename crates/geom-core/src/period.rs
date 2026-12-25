@@ -672,9 +672,33 @@ impl<T: Decide> Period<T> {
     /// `profile::sugar::swept`, which folds a turn's fraction instead.
     #[must_use]
     pub fn run_from(self, from: T, to: T) -> T {
+        self.run(from, to).0
+    }
+
+    /// **Where the run from `from` to `to` ends** ([`Period::run_from`]):
+    /// `to`'s own copy, never `from` and a rounded run past it. Which copy is
+    /// the run's one choice, so the two agree: `to`'s copy [`Period::near`]
+    /// `from` where it lies ahead (`to` itself, bit for bit, where that moves
+    /// it by no period), and that copy lifted a period where it lies behind.
+    /// At the mark half a period off, either copy `near` may take is one
+    /// point half a period ahead: one is it, and the other is lifted onto it.
+    /// At a run of nothing, a point on `from` ends there and one a hair
+    /// behind it ends a hair short of a period on. An enclosure astride
+    /// `from` ends at the hull of both copies, held to one period from
+    /// `from`, as its run is.
+    #[must_use]
+    pub fn run_end(self, from: T, to: T) -> T {
+        self.run(from, to).1
+    }
+
+    /// The run from `from` to `to` and where it ends: the one choice behind
+    /// [`Period::run_from`] and [`Period::run_end`].
+    fn run(self, from: T, to: T) -> (T, T) {
         use crate::k_stats::{Pick, choose};
         let n = self.near(to, from);
-        let (ahead, behind) = (n - from, n + self.length() - from);
+        let ahead = (n - from, n);
+        let lifted = n + self.length();
+        let behind = (lifted - from, lifted);
         match choose(PeriodRow::RunBehind, Margin::of(n - from), "F31") {
             Pick::Positive => ahead,
             Pick::Negative => behind,
@@ -683,11 +707,18 @@ impl<T: Decide> Period<T> {
             // run is the hull of both readings, held to `[0, length]`,
             // where every run lies: the whole span, as the fold into
             // `[0, τ)` gave.
-            Pick::Tie if ahead.point_value().is_some() => ahead,
-            Pick::Tie => ahead
-                .enclosure_hull(behind)
-                .max(T::zero())
-                .min(self.length()),
+            Pick::Tie if ahead.0.point_value().is_some() => ahead,
+            Pick::Tie => {
+                let held = |a: T, b: T, lo: T| a.enclosure_hull(b).max(lo).min(lo + self.length());
+                (
+                    ahead
+                        .0
+                        .enclosure_hull(behind.0)
+                        .max(T::zero())
+                        .min(self.length()),
+                    held(ahead.1, behind.1, from),
+                )
+            }
         }
     }
 
@@ -1530,6 +1561,57 @@ mod period_rows {
                 "{from} → {to}: the forward fold's value, {r}"
             );
         }
+    }
+
+    /// **A run ends at its end's own copy**, on both sides of each of its
+    /// choices: ahead, `to` itself bit for bit; behind, or half a period off
+    /// on the lower copy, `to` lifted; on `from`, `from`. An enclosure ends as
+    /// narrow as it came, and one astride `from` holds both ends.
+    #[test]
+    fn a_run_ends_at_its_ends_own_copy() {
+        use crate::test_support::RawEnds as _;
+        let tau = f64::tau();
+        let period = Period::new(tau);
+        for (from, to, want) in [
+            (0.3, 2.9, 2.9),
+            (
+                -0.007_634_418_659_672_917,
+                -0.003_162_278_977_760_808,
+                -0.003_162_278_977_760_808,
+            ),
+            (2.0, -3.0, -3.0 + tau),
+            (0.5, 0.25, 0.25 + tau),
+            (0.89, 0.89, 0.89),
+            (0.89, 0.89_f64.next_up(), 0.89_f64.next_up()),
+            (0.89, 0.89_f64.next_down(), 0.89_f64.next_down() + tau),
+        ] {
+            let end = period.run_end(from, to);
+            assert_eq!(end.to_bits(), f64::to_bits(want), "{from} → {to}: {end}");
+            let run = period.run_from(from, to);
+            assert!(
+                (end - from - run).abs() < 1e-15 * 8.0,
+                "{from} → {to}: {run}"
+            );
+        }
+        // Either side of the mark half a period off, and on it.
+        let half = tau / 2.0;
+        for to in [half.next_down(), half, half.next_up(), -half] {
+            let end = period.run_end(0.0, to);
+            assert!((end - half).abs() < 1e-15, "0 → {to}: {end}");
+        }
+        let period = Period::new(Interval::tau());
+        let at = |lo, hi| Interval::from_bounds(lo, hi);
+        let end = period.run_end(at(0.1, 0.2), at(1.0, 1.1));
+        assert_eq!(
+            (end.lo(), end.hi()),
+            (1.0, 1.1),
+            "ahead, as narrow as it came"
+        );
+        let end = period.run_end(at(0.1, 0.2), at(0.15, 0.25));
+        assert!(
+            end.lo() <= 0.15 && end.hi() >= 0.15 + tau && end.hi() <= 0.2 + tau + 1e-14,
+            "astride: {end:?}"
+        );
     }
 
     /// **`forward_by_arc` reads the chord where the floor under-reads.**
