@@ -108,6 +108,7 @@ fn review_a_crossing_arm() {
     let n = 40_000 * fuzz::effort() as usize;
     let (mut got_n, mut across, mut within, mut worst, mut worst_lean) = (0, 0, 0, 0.0_f64, 0.0_f64);
     let mut bad = Vec::new();
+    let mut astray = 0;
     let (mut bare, mut past) = (0, (0.0_f64, String::new()));
     for i in 0..n {
         let scale = if r.below(4) == 0 { 1e3 } else { 1.0 };
@@ -129,10 +130,13 @@ fn review_a_crossing_arm() {
         let d0 = dir_at(&a, &b, q0);
         let d0 = d0 * way;
         let rmin = s1.min(s2);
-        let h = r.log_uniform(1e-3, 0.05) * rmin;
+        let h = r.log_uniform(1e-3, 0.05) * rmin * if r.below(3) == 0 { 1.0 } else { theta.min(1.0) };
         let slope = if r.below(2) == 0 { 0.0 } else { r.range(-3.0, 3.0) };
         let steps = 1 + r.below(12);
         let Some((c, _)) = carrier(&a, &b, p, q0, d0, h, steps, slope) else { continue };
+        // What tier 3 certifies: the spline within the tolerance of both faces.
+        let strays = (0..=40 * steps).any(|k| { let q = c.eval(k as f64 / 40.0); let e = |s: &S| f(s, q).abs() / g(s, q).norm(); e(&a).max(e(&b)) > 1.5 * eps });
+        if strays { astray += 1; continue }
         let Some(got) = read(&a, &b, &c, p, (0.0, steps as f64), h * steps as f64) else { continue };
         got_n += 1;
         match got.error {
@@ -150,7 +154,7 @@ fn review_a_crossing_arm() {
             Error::Within { .. } => { within += 1; }
         }
     }
-    println!("past the bound by rounding alone: {bare}, worst {past:?}");
+    println!("splines off their faces, left out: {astray}"); println!("past the bound by rounding alone: {bare}, worst {past:?}");
     println!("seed {seed:#x} eps {eps:e}: read {got_n}/{n}, across {across}, within {within}, worst/bound {worst:.3}, lean {worst_lean:.3}, bad {}", bad.len());
     for b in bad.iter().take(12) { println!("  {b}"); }
     assert!(bad.is_empty());
