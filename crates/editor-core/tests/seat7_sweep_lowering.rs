@@ -235,7 +235,9 @@ fn both_sweeps_evaluate_in_one_document() {
 #[test]
 fn the_sweep_documents_evaluate_to_their_committed_digests() {
     let rows: [(&str, u64); 5] = [
-        ("die", 0x9b81_fcb6_7c94_3cfc),
+        // Re-pinned: a cut and a blend pass on the names of what they keep
+        // (N1), so its tables spell and order them otherwise; no body moved.
+        ("die", 0xb881_47d5_ef2f_9e41),
         ("corner_table", 0x2847_8ba2_a879_13af),
         // This and the one below: pinned unjudged, on the rows the doc lists.
         // Re-cut at PR 10682 (a split pairs its crossings face by face): the
