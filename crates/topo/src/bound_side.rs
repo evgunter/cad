@@ -1599,6 +1599,28 @@ mod tests {
         )
     }
 
+    /// **A charge in band is final only where its lever is read**, over
+    /// enclosures: a carrier's least radius is the face's own, so a tangent
+    /// ray whose charge lies in the band there is in it on every smaller box.
+    /// A chart's arm is a bound, which a smaller box may lengthen, and the
+    /// same charge stays open. Red where the charge forgets which it was.
+    #[test]
+    fn a_charge_in_band_is_final_only_where_its_lever_is_read() {
+        let i = <geom_core::Interval as geom_core::Real>::from_f64;
+        let b = band();
+        // `s²·lever/4`, peaking at `s·lever/2`, well inside the reach.
+        let slope = (2.0 * (b.zero() + b.escalate())).sqrt();
+        let refused = |lever: ChargeLever<geom_core::Interval>| {
+            let charge = geom_core::Margin::held(sagitta_charge(i(slope), lever, i(1.0)));
+            let e = geom_core::k_stats::decide_reported(BoundSideRead::SectorSideCurved, charge, b)
+                .expect_err("the charge lies in the band");
+            let e = e.erased();
+            (e.in_band(), e.terminal_sliver)
+        };
+        assert_eq!(refused(ChargeLever::Read(i(1.0))), (true, true), "read");
+        assert_eq!(refused(ChargeLever::bound(1.0)), (true, false), "a bound");
+    }
+
     /// **A tie is kept whole at first order and descended on asking**: a
     /// line in a plane rides it, and against a curved face a bound reads
     /// its bend past the face's normal section along it: a line leaves a
