@@ -5,15 +5,17 @@
 use crate::shared::tol::band;
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use geom_brep::{ChartLine, Pcurve, PcurveCache, PcurveCertifyError};
-use geom_core::spline::KnotVector;
+use geom_core::spline::{KnotVector, Knots};
 use geom_core::test_support::RawEnds as _;
-use geom_core::{Interval, Point3, Real, UnitVec3, Vec3};
+use geom_core::{Interval, Point3, UnitVec3, Vec3};
 use std::sync::Arc;
 
 /// Bilinear: the column `u = 0` is one metre along `z` at every `w`, the
 /// column `u = 1` runs `w` metres, so `sup |S_v| = max(1, w)`.
 fn patch<T: geom_core::Decide>(w: T) -> Surface<T> {
-    let k = || KnotVector::unit_segment(core::num::NonZeroUsize::MIN);
+    let k = || {
+        Knots::from(KnotVector::unit_segment(core::num::NonZeroUsize::MIN)).fixture_at(T::from_f64)
+    };
     let (z, o) = (T::zero(), T::one());
     let control = vec![
         Point3::new(z, z, z),
