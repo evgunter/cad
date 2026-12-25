@@ -22,7 +22,7 @@ use topo::{
 };
 
 use super::role::{EntityKind, StableName};
-use super::table::{EntityKey, EntityRef, NameTable, SeatingRefusal};
+use super::table::{EntityKey, EntityRef, Fate, NameTable, SeatingRefusal};
 use crate::node::RecipeNodeId;
 
 /// Typed failure of name emission (spec D4's loud assertions, as
@@ -1364,7 +1364,7 @@ fn member_rows(
     t.carry_left(
         member,
         |n| super::role::NameRef::new(wrap(n)),
-        |e| Some(place(e)),
+        |e| Fate::Here(place(e)),
     );
     for (name, entry) in member.iter_refs() {
         let wrapped = wrap(name);
@@ -1394,7 +1394,9 @@ pub(crate) fn name_copy<T: geom_core::Real>(
 ) -> Result<Arc<NameTable>, NamingError> {
     source.seal_order();
     let one = placed.len() == 1;
-    let mut t = NameTable::new();
+    let mut t = NameTable::made_from(source, bare, super::role::NameRef::clone, |e| {
+        Fate::Here(*e)
+    });
     if one {
         t.insert(
             name1(EntityKind::Body, node, super::role::RoleSeg::OutputBody),
@@ -1410,8 +1412,6 @@ pub(crate) fn name_copy<T: geom_core::Real>(
             super::table::Entry::Tied(es) => t.insert_tied((**name).clone(), es.clone())?,
         }
     }
-    t.carry_left(source, super::role::NameRef::clone, |e| Some(*e));
-    t = t.holding(bare);
     for (ix, body) in placed.iter().enumerate() {
         let ix = narrow(ix, Numbered::OutputBody)?;
         t = finish(t, body, ix)?;
@@ -1461,8 +1461,10 @@ pub(crate) fn name_assemble<T: geom_core::Real>(
             })
         };
         t.carry_left(table, spelled, |e| {
-            let bridge = bridges.get(usize::try_from(e.body).ok()?)?.as_ref()?;
-            Some(ent(0, EntityKey::Edge(bridge.edge(e.key.edge()?)?)))
+            usize::try_from(e.body)
+                .ok()
+                .and_then(|body| bridges.get(body)?.as_ref()?.edge(e.key.edge()?))
+                .map_or(Fate::Unfollowed, |k| Fate::Here(ent(0, EntityKey::Edge(k))))
         });
         for (name, entry) in table.iter_refs() {
             if name.kind == EntityKind::Body {
@@ -1957,7 +1959,12 @@ fn renamed_table(
     table: &NameTable,
     renamed: &BTreeMap<EntityRef, StableName>,
 ) -> Result<NameTable, NamingError> {
-    let mut out = NameTable::new();
+    let mut out = NameTable::made_from(
+        table,
+        table.bare().cloned(),
+        super::role::NameRef::clone,
+        |e| Fate::Here(*e),
+    );
     let mut by_name: BTreeMap<StableName, Vec<EntityRef>> = BTreeMap::new();
     for (e, name) in renamed {
         by_name.entry(name.clone()).or_default().push(*e);
@@ -1974,7 +1981,6 @@ fn renamed_table(
     for (name, ents) in by_name {
         super::defer::mint_into(&mut out, super::role::NameRef::new(name), ents)?;
     }
-    out.carry_left(table, super::role::NameRef::clone, |e| Some(*e));
     Ok(out)
 }
 

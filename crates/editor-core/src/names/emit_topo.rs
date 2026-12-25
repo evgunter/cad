@@ -326,9 +326,10 @@ pub(crate) fn name_split<T: Decide>(
         let h = &mut halves[s.slot()];
         h.t = super::emit::finish(std::mem::take(&mut h.t), s.body, 0)?;
     }
-    let [above, below] = halves;
+    let [mut above, mut below] = halves;
+    above.t.keep_left_of_half(target_table, &below.t);
+    below.t.keep_left_of_half(target_table, &above.t);
     Ok([above, below].map(|mut h| {
-        h.t.keep_left_of_kept(target_table);
         let bare = target_table.bare().cloned().map(|mut bare| {
             bare.since.push(node);
             bare

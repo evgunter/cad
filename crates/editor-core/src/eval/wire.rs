@@ -1433,7 +1433,7 @@ where
     // would bless a document loaded from disk with a hand-moved pin.
     for crossing in &interface.crossings {
         let crate::node::InterfaceCrossing::Mate { outer, inner, .. } = crossing;
-        if part.names.lookup(inner).is_none() {
+        if part.names.denotes(inner).is_none() {
             return Err(NodeErrorKind::CrossingUnverified {
                 instance: id,
                 outer: Box::new(outer.clone()),
@@ -4765,15 +4765,15 @@ fn pick_of<T: topo::AtRestPolicy + Decide>(
     let value = value_as(results, placement, super::family::BODY)?;
     let mut pieces = value.carry.pieces.as_ref();
     let mut reached: Option<&super::Piece<T>> = None;
-    // Whose names the piece's table holds bare: a piece inside a placed
-    // part is named as its part names it, as the copy is.
-    let mut bare = value.output(0).and_then(|names| names.table().bare());
+    // The instances that the path goes through, each holding the names of
+    // what is in it bare, outermost first.
+    let mut entered: Vec<names::Bare> = Vec::new();
     for (at, &step) in path.iter().enumerate() {
         let piece = pieces
             .and_then(|held| held.piece(step))
             .ok_or(NodeErrorKind::NoSuchPiece { pick: var, at })?;
         pieces = piece.carry.pieces.as_ref();
-        bare = piece.table.bare().or(bare);
+        entered.extend(piece.table.bare().cloned());
         reached = Some(piece);
     }
     let Some(piece) = reached else {
@@ -4788,7 +4788,7 @@ fn pick_of<T: topo::AtRestPolicy + Decide>(
     let [body] = &piece.bodies[..] else {
         unreachable!("a piece that is a body holds one place")
     };
-    let (body, table) = (body.clone(), piece.table.as_ref().clone());
+    let body = body.clone();
     // The piece already stands where its holder stands.
     let carry = piece.carry.copied(
         super::carry::Stands::Still,
@@ -4799,6 +4799,12 @@ fn pick_of<T: topo::AtRestPolicy + Decide>(
     let Some(body) = body else {
         return Ok((placement, ordinal, OpOut::empty_in(value, carry)));
     };
+    // Which of the pieces it is of, its names say: each has the mark of
+    // every instance that holds the piece in what was picked from. Where
+    // that is a placed part's copy itself, they are the part's names, bare,
+    // as the copy's are.
+    let table = names::marked_through(&piece.table, &entered).map_err(NodeErrorKind::Naming)?;
+    let bare = value.output(0).and_then(|names| names.table().bare());
     let table = names::finish(table.holding(bare.cloned()), body.body(), 0)
         .map_err(NodeErrorKind::Naming)?;
     Ok((
@@ -4938,7 +4944,8 @@ fn projected<T: topo::AtRestPolicy + Decide>(
 
 /// **One member of an n-ary boolean, as read and not yet finished** —
 /// a union's or an intersect's member, or a subtract's body kept or
-/// tool: the read it came through (its names' key), its body in
+/// tool: the read it came through, which keys its names but for a body
+/// that a subtract keeps, whose names pass on; its body in
 /// its own frame and its own table. The fold finishes it in its own
 /// frame, once ([`MemberRead::taken`]), and places it in the frame it
 /// computes in, where the n-ary door moves it (`topo::nary_placed`).
@@ -5029,8 +5036,9 @@ impl<T: Decide + topo::AtRestPolicy> MemberRead<T> {
 // contact-record carry and the typed empty success would otherwise
 // become runtime arity.
 /// **The subtract's lowering** (DM4): `from` cut by every tool, the
-/// fold `from − t₁ − … − tₙ`, each seat's entities named by its read
-/// ([`names::RoleSeg::From`]). None leave `from` as it is
+/// fold `from − t₁ − … − tₙ`. `from`'s entities keep their names, and each
+/// tool's are keyed by its read ([`names::RoleSeg::From`]). None leave
+/// `from` as it is
 /// ([`lone_member`]); one is one pair run ([`subtract_from`]); several
 /// are the n-ary fold a union's members take ([`combine_members`]),
 /// `from` its first member: judged pairwise, folded in list order, named

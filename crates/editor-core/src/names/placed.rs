@@ -10,6 +10,10 @@
 //! wrote it, so an operation put in below that one, or taken away, leaves
 //! every name above as it was.
 //!
+//! A part can hold a part. A piece picked out of a copy has the marks of the
+//! instances inside that copy already ([`marked_through`]), so its names are
+//! those of the copy's part and one mark more says the rest.
+//!
 //! *Not yet:* the instance writes the mark itself, on every name of its
 //! copy (N1). Until then [`Bare`] says whose names a table holds bare.
 
@@ -17,7 +21,7 @@ use std::sync::Arc;
 
 use super::emit::NamingError;
 use super::role::{EntityKind, NameRef, RoleSeg, StableName};
-use super::table::NameTable;
+use super::table::{Fate, NameTable};
 use crate::node::RecipeNodeId;
 
 /// **An instance**: whose mark a placed part's names take.
@@ -81,14 +85,32 @@ impl Bare {
 /// mark on each name of a placed part, where the table holds them bare,
 /// and otherwise itself.
 pub(crate) fn continued_table(table: &Arc<NameTable>) -> Result<Arc<NameTable>, NamingError> {
-    let Some(bare) = table.bare() else {
-        return Ok(Arc::clone(table));
-    };
+    match table.bare() {
+        None => Ok(Arc::clone(table)),
+        Some(bare) => marked_table(table, bare).map(Arc::new),
+    }
+}
+
+/// **`table`, of a piece reached through the instances `entered`**,
+/// outermost first: with the mark of each on its names, and none bare.
+pub(crate) fn marked_through(
+    table: &NameTable,
+    entered: &[Bare],
+) -> Result<NameTable, NamingError> {
+    let mut out = table.clone().holding(None);
+    for bare in entered.iter().rev() {
+        out = marked_table(&out, bare)?;
+    }
+    Ok(out)
+}
+
+/// `table` with the mark on each name that `bare` says is its part's.
+fn marked_table(table: &NameTable, bare: &Bare) -> Result<NameTable, NamingError> {
     table.seal_order();
-    let mut out = NameTable::new();
+    // It holds none bare.
+    let mut out = NameTable::made_from(table, None, |n| bare.passed(n), |e| Fate::Here(*e));
     for (name, row) in table.rows() {
         super::defer::narrow_into(&mut out, bare.passed(name), row.pairs().collect())?;
     }
-    out.carry_left(table, |n| bare.passed(n), |e| Some(*e));
-    Ok(Arc::new(out))
+    Ok(out)
 }

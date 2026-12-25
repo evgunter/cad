@@ -85,7 +85,7 @@ pub(crate) use nest::HoldMut;
 pub use nest::NameTextError;
 pub(crate) use nest::{read_door, write_door};
 pub use placed::PlacedPart;
-pub(crate) use placed::{Bare, continued_table};
+pub(crate) use placed::{Bare, continued_table, marked_through};
 pub use role::Level;
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use role::read_edge;

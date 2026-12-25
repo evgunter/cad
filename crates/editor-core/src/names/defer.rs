@@ -47,7 +47,7 @@ use std::collections::BTreeMap;
 use super::emit::NamingError;
 use super::role::NameRef;
 use super::table::{
-    Candidate, DuplicateName, EntityKey, EntityRef, Entry, NameTable, SeatingRefusal,
+    Candidate, DuplicateName, EntityKey, EntityRef, Entry, Fate, NameTable, SeatingRefusal,
 };
 use crate::node::RecipeNodeId;
 
@@ -443,7 +443,12 @@ pub(super) fn mint_rows(
 /// `self` because the gather narrows once, after the last source, and
 /// a second flush would have nothing correct to mean.
 #[derive(Default)]
-pub(crate) struct CarriedRows(TieRows);
+pub(crate) struct CarriedRows {
+    rows: TieRows,
+    /// What is left of each source's shortened edges, over the aggregate:
+    /// the records of a table with no row.
+    left: NameTable,
+}
 
 impl CarriedRows {
     /// Carries one source body's rows: `from`'s candidates whose
@@ -465,9 +470,17 @@ impl CarriedRows {
             for (candidate, e) in row.pairs().filter(|(_, e)| e.body == ix) {
                 let Some(key) = map(e.key) else { continue };
                 let moved = EntityRef { body: 0, key };
-                self.0.carry_as(name.clone(), candidate, moved)?;
+                self.rows.carry_as(name.clone(), candidate, moved)?;
             }
         }
+        self.left.carry_left(from, NameRef::clone, |e| {
+            if e.body != ix {
+                return Fate::Elsewhere;
+            }
+            map(e.key).map_or(Fate::Unfollowed, |key| {
+                Fate::Here(EntityRef { body: 0, key })
+            })
+        });
         Ok(())
     }
 
@@ -483,7 +496,9 @@ impl CarriedRows {
     /// refused every repeated pair, and the graft mints a distinct
     /// entity per source entity.
     pub(crate) fn finish(mut self, into: &mut NameTable) -> Result<(), SeatingRefusal> {
-        self.0.flush(into)
+        self.rows.flush(into)?;
+        into.take_left(self.left);
+        Ok(())
     }
 }
 

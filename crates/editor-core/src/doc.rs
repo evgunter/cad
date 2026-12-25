@@ -1292,6 +1292,16 @@ impl<P: crate::program::ProfilePayload> ReadIn<'_, P> {
         }
     }
 
+    /// **The nearest operation, from here down, that continues a body and
+    /// so decided whether `name` goes on**; `None` where none stands above
+    /// the name's maker.
+    pub(crate) fn last_passed_by(&self, name: &StableName) -> Option<RecipeNodeId> {
+        let way = self.doc.passed_on(self.site?).own;
+        way.into_iter()
+            .take_while(|&op| op != name.node)
+            .find(|&op| self.doc.continues(op))
+    }
+
     /// Whether the carried `level` is a part's.
     pub(crate) fn parts_level(&self, level: crate::names::Level<'_>) -> bool {
         self.within(level).parts(level.name)
@@ -1612,40 +1622,72 @@ impl<P> Doc<P> {
         read.all(|other| other == first).then_some(first)?
     }
 
-    /// **The names `site` passes on unchanged**: down from it through each
-    /// placement's copy, split's intact entities, mirror's image and
-    /// drafted body ([`verbatim_edge`](crate::names::verbatim_edge)), to
-    /// the first node
-    /// that mints its own names or instances a part.
+    /// **The operations whose names `site` can hold as they spell them**:
+    /// `site`, then down through the body it reads
+    /// ([`Self::passing_reads`]) wherever that body's names pass on
+    /// ([`verbatim_edge`](crate::names::verbatim_edge)): through a copy, a
+    /// split, a mirror and a draft, which mint no name of what they keep,
+    /// and through a cut, a blend and a shell, which mint those of what
+    /// they make. The way ends at the first node that takes no name over,
+    /// or that instances a part.
     #[must_use]
     pub fn passed_on(&self, site: RecipeNodeId) -> PassedOn {
-        use crate::names::{VerbatimEdge, verbatim_edge};
-        let mut passed = PassedOn {
-            own: Vec::new(),
-            instance: None,
-        };
-        let mut at = Some(site);
-        let mut continued = false;
-        while let Some(id) = at.filter(|id| !passed.own.contains(id)) {
-            let Some(node) = self.node(id) else { break };
-            passed.own.push(id);
-            let edge = verbatim_edge(self, node);
+        let own: Vec<RecipeNodeId> = self
+            .node(site)
+            .map(|node| {
+                let below = crate::names::verbatim_edge(self, node)
+                    .and_then(|edge| edge.carried_read())
+                    .map(|read| self.passing_reads(read));
+                core::iter::once(site)
+                    .chain(below.into_iter().flatten().map(|(_, op)| op))
+                    .collect()
+            })
+            .unwrap_or_default();
+        PassedOn {
             // Past an operation that continues the body, a part's names hold
             // its instance's mark, and are this document's.
-            if matches!(edge, Some(VerbatimEdge::Copied { source: None })) && !continued {
-                passed.instance = Some(id);
-            }
-            continued |= matches!(edge, Some(VerbatimEdge::Continued { .. }));
-            at = edge
-                .and_then(|edge| edge.carried_read())
-                .and_then(|read| self.read_operation(read));
+            instance: self
+                .part_at_the_end(own.iter().copied(), &|_| false)
+                .filter(|&(_, marked)| !marked)
+                .map(|(part, _)| part.instance),
+            own,
         }
-        passed
+    }
+
+    /// **The body that `op` continues** ([`crate::names::VerbatimEdge::Continued`]):
+    /// `None` where it continues none, and `Some(None)` where the selection
+    /// that says which is no more.
+    pub(crate) fn continued_body(&self, op: RecipeNodeId) -> Option<Option<VarId>> {
+        match crate::names::verbatim_edge(self, self.node(op)?)? {
+            crate::names::VerbatimEdge::Continued { body } => Some(body),
+            _ => None,
+        }
+    }
+
+    /// Whether `op` continues a body, and so decides which of its names go
+    /// on.
+    pub(crate) fn continues(&self, op: RecipeNodeId) -> bool {
+        self.continued_body(op).is_some()
+    }
+
+    /// The placed part at the end of the way `ops`, and whether one of them
+    /// continued the body. `gone` are read as if they were not there.
+    fn part_at_the_end(
+        &self,
+        ops: impl DoubleEndedIterator<Item = RecipeNodeId>,
+        gone: &dyn Fn(RecipeNodeId) -> bool,
+    ) -> Option<(crate::names::PlacedPart, bool)> {
+        let mut up = ops.rev();
+        let instance = up.next()?;
+        matches!(self.node(instance), Some(Node::InstantiatePart { .. })).then(|| {
+            let marked = up.any(|op| !gone(op) && self.continues(op));
+            (crate::names::PlacedPart { instance }, marked)
+        })
     }
 
     /// **The reads whose tables a name read at `site` can have come up
     /// through**, `site` first, each with the operation that defines it:
-    /// [`Self::passed_on`], by read.
+    /// the one walk down the bodies whose names pass on.
     pub(crate) fn passing_reads(&self, site: VarId) -> Vec<(VarId, RecipeNodeId)> {
         let mut out: Vec<(VarId, RecipeNodeId)> = Vec::new();
         let mut at = Some(site);
@@ -1672,19 +1714,8 @@ impl<P> Doc<P> {
         site: VarId,
         gone: &dyn Fn(RecipeNodeId) -> bool,
     ) -> Option<(crate::names::PlacedPart, bool)> {
-        use crate::names::{PlacedPart, VerbatimEdge, verbatim_edge};
         let way = self.passing_reads(site);
-        let &(_, instance) = way.last()?;
-        matches!(self.node(instance), Some(Node::InstantiatePart { .. })).then(|| {
-            let marked = way.iter().any(|&(_, op)| {
-                !gone(op)
-                    && matches!(
-                        self.node(op).and_then(|node| verbatim_edge(self, node)),
-                        Some(VerbatimEdge::Continued { .. })
-                    )
-            });
-            (PlacedPart { instance }, marked)
-        })
+        self.part_at_the_end(way.iter().map(|&(_, op)| op), gone)
     }
 
     /// **Whether `minter`'s names can come up to `site`** on the way
@@ -1693,16 +1724,14 @@ impl<P> Doc<P> {
     /// geometry's answer. Under an operation that continues the half, the
     /// way is that operation's own.
     pub(crate) fn brings_up(&self, site: VarId, minter: RecipeNodeId) -> bool {
-        use crate::names::{VerbatimEdge, verbatim_edge};
         let mut continued = false;
         for (_, op) in self.passing_reads(site) {
             if op == minter {
                 return true;
             }
-            match self.node(op).and_then(|node| verbatim_edge(self, node)) {
-                Some(VerbatimEdge::Continued { .. }) => continued = true,
-                Some(VerbatimEdge::Intact { .. }) if !continued => return false,
-                _ => {}
+            continued |= self.continues(op);
+            if !continued && matches!(self.node(op), Some(Node::Split { .. })) {
+                return false;
             }
         }
         false
@@ -3712,10 +3741,7 @@ impl<P> Doc<P> {
     {
         let mut out: BTreeMap<VarId, Vec<VarId>> = BTreeMap::new();
         for (&id, node) in self.nodes.iter() {
-            if matches!(
-                crate::names::verbatim_edge(self, node),
-                Some(crate::names::VerbatimEdge::Continued { .. })
-            ) {
+            if self.continues(id) {
                 continue;
             }
             let outputs = self.outputs(id);

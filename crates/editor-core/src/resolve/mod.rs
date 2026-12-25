@@ -387,14 +387,20 @@ impl ResolveError {
     /// after its own rungs come up empty, and it can still bank a
     /// tombstone.
     ///
-    /// `read` is where the name is read.
+    /// `read` is where the name is read. The site that it states is the
+    /// nearest operation below that decided whether the name goes on, for
+    /// a name that one passed on, and otherwise the name's maker.
     pub(crate) fn vanished_fallback<P: crate::program::ProfilePayload>(
         name: &StableName,
         read: crate::doc::ReadIn<'_, P>,
     ) -> Self {
+        let diagnosis = read.last_passed_by(name).map_or_else(
+            || Diagnosis::cause_not_in_evidence(name, read),
+            Diagnosis::not_in_evidence_at,
+        );
         Self::Vanished {
             name: name.clone(),
-            diagnosis: Diagnosis::cause_not_in_evidence(name, read),
+            diagnosis,
             last_good: None,
         }
     }
@@ -743,6 +749,14 @@ impl core::fmt::Display for UpstreamCause {
 }
 
 impl Diagnosis {
+    /// [`Self::cause_not_in_evidence`] at `node`, an operation of this
+    /// document that passed the name on or did not.
+    pub(crate) fn not_in_evidence_at(node: RecipeNodeId) -> Self {
+        Self::RecipeEdit {
+            edit: RecipeEditRef::NodeChanged { node },
+        }
+    }
+
     /// The total fallback, honest about its limits: the recorded
     /// reference disagrees with the recipe as it stands and the CAUSE
     /// IS NOT IN EVIDENCE. `NodeChanged` names the minting node as the
@@ -1577,16 +1591,6 @@ fn passings<T: topo::AtRestPolicy + Decide>(
     reads.map(|(read, op)| (op, held(read))).collect()
 }
 
-/// Whether `op` of `doc` continues a body, and so decides which of its
-/// names go on.
-fn continues(doc: &Doc<ProfileProgram>, op: RecipeNodeId) -> bool {
-    matches!(
-        doc.node(op)
-            .and_then(|node| crate::names::verbatim_edge(doc, node)),
-        Some(crate::names::VerbatimEdge::Continued { .. })
-    )
-}
-
 /// The operation of this run that `name` went at: the one just above the
 /// first table, from `site` down, that holds it.
 fn lost_at<T: topo::AtRestPolicy + Decide>(
@@ -1597,7 +1601,7 @@ fn lost_at<T: topo::AtRestPolicy + Decide>(
     let passings = passings(run, site, name);
     let held = passings.iter().position(|&(_, held)| held)?;
     let (op, _) = *passings.get(held.checked_sub(1)?)?;
-    continues(run.doc, op).then_some(op)
+    run.doc.continues(op).then_some(op)
 }
 
 impl PriorCtx for NoPrior {
@@ -1721,7 +1725,7 @@ impl<U: Decide + topo::AtRestPolicy> PriorCtx for Prior<'_, U> {
                 .take_while(|&(_, held)| held)
                 .last();
             let (op, _) = made?;
-            (continues(self.doc(), op) && new.doc.node(op).is_some()).then_some(op)
+            (self.doc().continues(op) && new.doc.node(op).is_some()).then_some(op)
         })
     }
 
@@ -1944,18 +1948,28 @@ fn resolve_rungs<T: topo::AtRestPolicy + Decide, P: PriorCtx>(
 
     // 3. A vanished piece's undivided survivor, offered.
     let mut offers = Vec::new();
-    let line = piece_line(name)
-        .or_else(|| (name.kind == EntityKind::Edge).then(|| name.clone()))
-        .filter(|line| !line_rows_in(new.eval, site, line).is_empty());
-    if let Some(line) = line {
-        // An edge that is in several pieces, or a piece that is gone: the
-        // surviving pieces of its line are offered (N5, "A cited line"),
-        // the undivided edge among them where it is one row.
-        for row in line_rows_in(new.eval, site, &line) {
-            if matches!(here(row), Some((_, Entry::Unique(_)))) {
-                offers.push((**row).clone());
+    // An edge that is in several pieces, or a piece that is gone: the
+    // surviving pieces of its line are offered (N5, "A cited line"), the
+    // undivided edge among them where it is one row, and what else is left
+    // of it, under whatever name an operation gave that.
+    if name.kind == EntityKind::Edge
+        && let Some(table) = new.eval.table(site)
+    {
+        let line = piece_line(name);
+        let line = line.as_ref().unwrap_or(name);
+        let rows = table.on_line(line).iter().map(|row| row.name());
+        let left = [name, line]
+            .into_iter()
+            .flat_map(|edge| table.stretches_of(edge))
+            .filter_map(|edge| table.name_of(edge));
+        for row in rows.chain(left) {
+            if matches!(table.lookup(row), Some(Entry::Unique(_))) && !offers.contains(row) {
+                offers.push(row.clone());
             }
         }
+    }
+    if !offers.is_empty() {
+        // They are what is left.
     } else if let Some(base) = fragment_base(name)
         // The same collapse for a face piece: the undivided survivor is
         // offered for an explicit `Rebind`, never bound. A `Borders` or
@@ -2049,7 +2063,15 @@ fn resolve_rungs<T: topo::AtRestPolicy + Decide, P: PriorCtx>(
             // and no group-size
             // change the rung could state (unchanged, or too large to
             // count).
-            .unwrap_or_else(|| Diagnosis::cause_not_in_evidence(name, read))
+            // The site is the operation that the name went at, which
+            // passed it on until then, and only failing that its maker.
+            .unwrap_or_else(|| {
+                if decided == minter {
+                    Diagnosis::cause_not_in_evidence(name, read)
+                } else {
+                    Diagnosis::not_in_evidence_at(decided)
+                }
+            })
     };
     let last_good = prior.tombstone(new, site, name);
     Resolution::Failed(ResolutionFailure {
@@ -2100,11 +2122,7 @@ fn left_below<'n, T: topo::AtRestPolicy + Decide>(
     name: &'n StableName,
     is_line: &impl Fn(&StableName) -> bool,
 ) -> Vec<&'n StableName> {
-    let edge = new
-        .doc
-        .node(minter)
-        .and_then(|node| crate::names::verbatim_edge(new.doc, node));
-    let Some(crate::names::VerbatimEdge::Continued { body: Some(body) }) = edge else {
+    let Some(Some(body)) = new.doc.continued_body(minter) else {
         return Vec::new();
     };
     let body = new.doc.through_sources(body).read;

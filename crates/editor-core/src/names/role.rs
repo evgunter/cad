@@ -2898,7 +2898,11 @@ impl RoleSeg {
 /// PATTERN rather than a predicate.
 ///
 /// A union's value is a fold of the pair verb, so a fold table is a
-/// boolean table and this is the same list for both. Two matches
+/// boolean table and this is the same list for both. It is a list of what
+/// is minted, and in a fold's tables of what heads a name at all, since
+/// every operand enters a fold under a key ([`RoleSeg::From`]). The table
+/// that a cut publishes is no such table: a name that the cut passes on
+/// stands in it under the head that its maker gave it. Two matches
 /// classify segments by it and each does something different with the
 /// half it does recognize — the rewrite descends a name's head
 /// (`emit_union`'s `collapse`) and rebuilds its tail. Only the

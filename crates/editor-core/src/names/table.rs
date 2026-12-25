@@ -222,43 +222,50 @@ impl core::fmt::Debug for NameTable {
 
 /// **What is left of an edge that a cut, a blend or a shell shortened**
 /// (N4), by the operation's own record of what it made of each edge.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 struct Left {
     /// The edges that hold a stretch of it, each with whether it holds
     /// more, as a joined edge or a seam does.
     stretches: BTreeMap<EntityRef, bool>,
-    /// The one edge it is left as, where it is: one stretch, and no
-    /// longer edge.
+    /// Whether it has a stretch that no record follows, so that the
+    /// stretches are not all of them.
+    unfollowed: bool,
+    /// The one edge it is left as, where it is: one stretch, no longer
+    /// edge, and nothing unfollowed.
     one: Option<Entry>,
 }
 
 impl Left {
-    fn of(stretches: BTreeMap<EntityRef, bool>) -> Self {
-        let mut each = stretches.iter();
-        let one = match (each.next(), each.next()) {
-            (Some((one, false)), None) => Some(Entry::Unique(*one)),
+    /// Takes in one stretch, by its fate here.
+    fn add(&mut self, fate: Fate, holds_more: bool) {
+        match fate {
+            Fate::Here(e) => *self.stretches.entry(e).or_default() |= holds_more,
+            Fate::Elsewhere => return,
+            Fate::Unfollowed => self.unfollowed = true,
+        }
+        let mut each = self.stretches.iter();
+        self.one = match (each.next(), each.next()) {
+            (Some((one, false)), None) if !self.unfollowed => Some(Entry::Unique(*one)),
             _ => None,
         };
-        Self { stretches, one }
+    }
+
+    /// Whether it says nothing: none of the edge is in this body.
+    fn is_gone(&self) -> bool {
+        self.stretches.is_empty() && !self.unfollowed
     }
 }
 
-/// One shortened edge as [`NameTable::shortened`] reads it twice.
-#[cfg(any(test, feature = "test-support"))]
-#[derive(Debug)]
-pub struct Shortened<'t> {
-    /// Its name.
-    pub name: &'t StableName,
-    /// The one edge it is left as, by the operations' records.
-    pub by_record: Option<EntityRef>,
-    /// The one row on its line.
-    pub by_line: Option<EntityRef>,
-    /// How many rows lie on its line.
-    pub on_line: usize,
-    /// The edges that hold a stretch of it.
-    pub stretches: Vec<EntityRef>,
-    /// Whether one of those holds more than the stretch.
-    pub in_a_longer: bool,
+/// **What became of one edge of a table in a table made from it**, for
+/// the record of what is left of a shortened edge ([`Left`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Fate {
+    /// It is this edge.
+    Here(EntityRef),
+    /// It is whole in another body, or was removed: no part of it is here.
+    Elsewhere,
+    /// It was divided, or nothing says what became of it.
+    Unfollowed,
 }
 
 /// What an operation made of one edge of the body it continues: one
@@ -901,51 +908,27 @@ impl NameTable {
     /// what is left of it. Every door that follows a stored name asks
     /// here, and [`Self::lookup`] is for a reader that holds a row.
     ///
-    /// What is left is read off the operations' records ([`Left`]). Past
-    /// an operation that gathers bodies, which carries no such record, an
-    /// edge's name that holds no piece qualifier is read by its line: the
-    /// one row that lies on it, where no edge set lists it. `None` where
-    /// the edge is in several stretches or partly in a longer one: which
-    /// of them is meant is a choice.
+    /// What is left is read off the operations' records ([`Left`]) and off
+    /// nothing else. `None` where the edge is in several stretches or
+    /// partly in a longer one, since which of them is meant is a choice;
+    /// where one of two edges that the name was shared by is shortened and
+    /// the other whole; and where no record follows it, as past an
+    /// operation that gathers bodies.
     pub fn denotes(&self, name: &StableName) -> Option<&Entry> {
-        if let Some(row) = self.lookup(name) {
-            return Some(row);
-        }
-        if name.kind != EntityKind::Edge {
-            return None;
-        }
-        if let Some(left) = self.left.get(name) {
-            return left.one.as_ref();
-        }
-        self.by_line(name)
-    }
-
-    /// The one row that lies on `line`, where no edge set lists it.
-    fn by_line(&self, line: &StableName) -> Option<&Entry> {
-        match self.on_line(line) {
-            [one] if self.sets_listing(line).is_empty() => self
-                .entry_of(one)
-                .filter(|entry| matches!(entry, Entry::Unique(_))),
-            _ => None,
+        match (self.lookup(name), self.left.get(name)) {
+            (Some(Entry::Unique(_)), Some(_)) => None,
+            (Some(row), _) => Some(row),
+            (None, left) => left?.one.as_ref(),
         }
     }
 
-    /// Each shortened edge that this table holds a record of, by the
-    /// record and by its line, for the check that the two agree.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn shortened(&self) -> impl Iterator<Item = Shortened<'_>> {
-        let edge = |entry: Option<&Entry>| match entry {
-            Some(Entry::Unique(e)) => Some(*e),
-            Some(Entry::Tied(_)) | None => None,
-        };
-        self.left.iter().map(move |(name, left)| Shortened {
-            name,
-            by_record: edge(left.one.as_ref()),
-            by_line: edge(self.by_line(name)),
-            on_line: self.on_line(name).len(),
-            stretches: left.stretches.keys().copied().collect(),
-            in_a_longer: left.stretches.values().any(|more| *more),
-        })
+    /// The edges here that hold a stretch of the shortened edge `name`:
+    /// all that its record follows. Empty where there is no record of it.
+    pub(crate) fn stretches_of(&self, name: &StableName) -> impl Iterator<Item = &EntityRef> {
+        self.left
+            .get(name)
+            .into_iter()
+            .flat_map(|left| left.stretches.keys())
     }
 
     /// Whose names it holds bare, where they are a placed part's.
@@ -957,6 +940,22 @@ impl NameTable {
     pub(crate) fn holding(mut self, bare: Option<super::placed::Bare>) -> Self {
         self.bare = bare;
         self
+    }
+
+    /// **A table to be made from `source`, row by row**: no row yet, and
+    /// what `source` holds beside its rows. That is what is left of each
+    /// shortened edge, under `name` of its name there and by `fate` of each
+    /// of its stretches; and whose names it holds bare, `bare`, which has to
+    /// be said. A builder that starts from here can drop neither unsaid.
+    pub(super) fn made_from(
+        source: &NameTable,
+        bare: Option<super::placed::Bare>,
+        name: impl Fn(&NameRef) -> NameRef,
+        fate: impl Fn(&EntityRef) -> Fate,
+    ) -> Self {
+        let mut out = Self::new().holding(bare);
+        out.carry_left(source, name, fate);
+        out
     }
 
     /// **What is left of each edge of `operand`** in this table, of the
@@ -978,66 +977,146 @@ impl NameTable {
             if let Some(name) = named
                 && !self.forward.contains_key(name)
             {
-                let stretches = on.iter().map(|to| (at(to.edge()), to.holds_more()));
-                let left = Left::of(stretches.collect());
-                self.left.insert(name.clone(), left);
+                let left = self.left.entry(name.clone()).or_default();
+                for to in on {
+                    left.add(Fate::Here(at(to.edge())), to.holds_more());
+                }
             }
         }
+        let mut kept: Vec<(NameRef, Left)> = Vec::new();
         for (name, was) in &operand.left {
-            let mut stretches = BTreeMap::new();
+            let mut left = Left {
+                unfollowed: was.unfollowed,
+                ..Left::default()
+            };
             for (e, more) in &was.stretches {
                 match e.key.edge().and_then(|e| descent.0.get(&e)) {
                     Some(on) => {
                         for to in on {
-                            let holds = stretches.entry(at(to.edge())).or_default();
-                            *holds |= *more || to.holds_more();
+                            left.add(Fate::Here(at(to.edge())), *more || to.holds_more());
                         }
                     }
-                    None => {
-                        let own = operand.name_of(e).and_then(|own| self.lookup(own));
-                        if let Some(Entry::Unique(kept)) = own {
-                            *stretches.entry(*kept).or_default() |= *more;
-                        }
+                    // An edge that the descent does not list is whole under
+                    // its own name, or was removed.
+                    None => left.add(self.kept_of(operand, e).unwrap_or(Fate::Elsewhere), *more),
+                }
+            }
+            kept.push((name.clone(), left));
+        }
+        self.put_left(kept);
+    }
+
+    /// What `e` of `source` is here by its own name there, `None` where no
+    /// row here has that name. A tie's name does not say which of its
+    /// candidates a row is.
+    fn kept_of(&self, source: &NameTable, e: &EntityRef) -> Option<Fate> {
+        let Some(own) = source.name_ref_of(e) else {
+            return Some(Fate::Unfollowed);
+        };
+        let row = self.entry_of(own)?;
+        Some(match (source.entry_of(own), row) {
+            (Some(Entry::Unique(_)), Entry::Unique(here)) => Fate::Here(*here),
+            _ => Fate::Unfollowed,
+        })
+    }
+
+    /// **What is left of each shortened edge of `operand`** in one half of
+    /// a split of it, `other` being the other. A stretch that the plane
+    /// leaves intact is in one half under its own name; one that it divides
+    /// is in neither.
+    pub(super) fn keep_left_of_half(&mut self, operand: &NameTable, other: &NameTable) {
+        let mut kept = NameTable::new();
+        kept.carry_left(operand, NameRef::clone, |e| {
+            self.kept_of(operand, e)
+                .or_else(|| match other.kept_of(operand, e)? {
+                    Fate::Here(_) => Some(Fate::Elsewhere),
+                    fate => Some(fate),
+                })
+                .unwrap_or(Fate::Unfollowed)
+        });
+        self.take_left(kept);
+        self.offer_left(operand, NameRef::clone);
+    }
+
+    /// **What the rows here show of each shortened edge of `source`**,
+    /// `name` spelling its names here, for an offer and never for an answer:
+    /// each record it makes is of an edge that is not followed here. Those
+    /// that `source`'s record holds are looked for by name, whole and in
+    /// pieces. An edge that is followed already is left as it is.
+    pub(super) fn offer_left(&mut self, source: &NameTable, name: impl Fn(&NameRef) -> NameRef) {
+        let mut shown = Vec::new();
+        for (n, was) in &source.left {
+            let n = name(n);
+            if self.left.get(&n).is_some_and(|left| !left.unfollowed) {
+                continue;
+            }
+            let mut left = Left::default();
+            left.add(Fate::Unfollowed, false);
+            for (e, more) in &was.stretches {
+                let Some(own) = source.name_ref_of(e).map(&name) else {
+                    continue;
+                };
+                let pieces = self.on_line(&super::role::edge_line(&own)).iter();
+                let rows = core::iter::once(&own).chain(pieces.filter(|row| {
+                    row.kind == own.kind && row.node == own.node && row.path.starts_with(&own.path)
+                }));
+                for row in rows {
+                    if let Some(Entry::Unique(e)) = self.entry_of(row) {
+                        left.add(Fate::Here(*e), *more);
                     }
                 }
             }
-            if !stretches.is_empty() && !self.forward.contains_key(name) {
-                self.left.insert(name.clone(), Left::of(stretches));
+            if !left.stretches.is_empty() {
+                shown.push((n, left));
             }
         }
-    }
-
-    /// **What is left of each shortened edge of `operand`** where the
-    /// edge it is left as is kept here under its name: a split's, whose
-    /// half holds an edge that it leaves intact.
-    pub(super) fn keep_left_of_kept(&mut self, operand: &NameTable) {
-        let mut kept = NameTable::new();
-        kept.carry_left(operand, NameRef::clone, |e| {
-            match self.lookup(operand.name_of(e)?)? {
-                Entry::Unique(e) => Some(*e),
-                Entry::Tied(_) => None,
-            }
-        });
-        self.left.append(&mut kept.left);
+        self.put_left(shown);
     }
 
     /// **What is left of each shortened edge of `source`, carried with
-    /// its rows**: under `name` of its name there, at `at` of each edge.
-    /// An edge that `at` answers `None` for is not in this table.
+    /// its rows**: under `name` of its name there, each stretch by its
+    /// `fate`. Edges of several sources that come to one name are left as
+    /// all their stretches.
     pub(super) fn carry_left(
         &mut self,
         source: &NameTable,
         name: impl Fn(&NameRef) -> NameRef,
-        at: impl Fn(&EntityRef) -> Option<EntityRef>,
+        fate: impl Fn(&EntityRef) -> Fate,
     ) {
-        for (n, was) in &source.left {
-            let stretches: BTreeMap<EntityRef, bool> = was
-                .stretches
-                .iter()
-                .filter_map(|(e, more)| Some((at(e)?, *more)))
-                .collect();
-            if !stretches.is_empty() {
-                self.left.insert(name(n), Left::of(stretches));
+        let carried: Vec<_> = source
+            .left
+            .iter()
+            .map(|(n, was)| {
+                let mut left = Left {
+                    unfollowed: was.unfollowed,
+                    ..Left::default()
+                };
+                for (e, more) in &was.stretches {
+                    left.add(fate(e), *more);
+                }
+                (name(n), left)
+            })
+            .collect();
+        self.put_left(carried);
+    }
+
+    /// The records of `other`, of the same entities, beside those here.
+    pub(super) fn take_left(&mut self, other: NameTable) {
+        self.put_left(other.left);
+    }
+
+    /// Takes in records, each beside what is held under its name already.
+    fn put_left(&mut self, records: impl IntoIterator<Item = (NameRef, Left)>) {
+        for (name, left) in records {
+            if left.is_gone() {
+                continue;
+            }
+            let held = self.left.entry(name).or_default();
+            if left.unfollowed {
+                held.add(Fate::Unfollowed, false);
+            }
+            for (e, more) in left.stretches {
+                held.add(Fate::Here(e), more);
             }
         }
     }
@@ -1104,20 +1183,20 @@ impl NameTable {
     ///
     /// [`Self::project`]'s.
     pub fn reindex(&self, onto: impl Fn(u32) -> Option<u32>) -> Result<NameTable, SeatingRefusal> {
-        let mut out = NameTable::new();
+        let moved = |e: &EntityRef| onto(e.body).map(|body| EntityRef { body, key: e.key });
+        let mut out = NameTable::made_from(self, self.bare.clone(), NameRef::clone, |e| {
+            moved(e).map_or(Fate::Elsewhere, Fate::Here)
+        });
         for (name, row) in &self.forward {
             let kept: Vec<(Candidate, EntityRef)> = row
                 .pairs()
-                .filter_map(|(c, e)| onto(e.body).map(|body| (c, EntityRef { body, key: e.key })))
+                .filter_map(|(c, e)| Some((c, moved(&e)?)))
                 .collect();
             if !kept.is_empty() {
                 super::defer::narrow_into(&mut out, name.clone(), kept)?;
             }
         }
-        out.carry_left(self, NameRef::clone, |e| {
-            onto(e.body).map(|body| EntityRef { body, key: e.key })
-        });
-        Ok(out.holding(self.bare.clone()))
+        Ok(out)
     }
 }
 
@@ -1138,7 +1217,7 @@ mod tests {
     //! the stamped arm — unstamped, half-stamped, two epochs, and a
     //! bare name probing a sealed map through `Borrow`.
 
-    use super::{EntityKey, EntityRef, NameTable};
+    use super::{EdgeDescent, EntityKey, EntityRef, Entry, Fate, NameTable, Stretch};
     use crate::names::role::{EntityKind, NameRef, RoleSeg, StableName};
     use crate::node::RecipeNodeId;
 
@@ -1201,6 +1280,81 @@ mod tests {
                 .expect("distinct names over distinct entities");
         }
         t
+    }
+
+    /// **What is left of a tie's candidate is not the tied edge**, though
+    /// its twin was removed: which of the two was meant is not known. Red
+    /// where a tied name is recorded as an edge's.
+    #[test]
+    fn what_is_left_of_a_ties_candidate_is_not_the_tied_edge() {
+        let mut arena = slotmap::SlotMap::<topo::EdgeKey, ()>::with_key();
+        let [gone, twin, alone, left_of_twin, left_of_alone] = [(); 5].map(|()| arena.insert(()));
+        let at = |e| EntityRef {
+            body: 0,
+            key: EntityKey::Edge(e),
+        };
+        let edge = |leaf| StableName {
+            kind: EntityKind::Edge,
+            ..chain(0, leaf)
+        };
+        let (tied, single) = (edge(1), edge(2));
+        let mut operand = NameTable::new();
+        operand
+            .insert_tied(tied.clone(), vec![at(gone), at(twin)])
+            .unwrap();
+        operand.insert(single.clone(), at(alone)).unwrap();
+        let mut descent = EdgeDescent::default();
+        descent.push(twin, Stretch::Part(left_of_twin));
+        descent.push(alone, Stretch::Part(left_of_alone));
+        let mut out = NameTable::new();
+        out.keep_left(&operand, &descent);
+        assert_eq!(out.denotes(&tied), None);
+        assert_eq!(
+            out.denotes(&single),
+            Some(&Entry::Unique(at(left_of_alone))),
+            "the premise: an edge of its own name is recorded"
+        );
+    }
+
+    /// **One name on edges of two bodies that are gathered**, shortened in
+    /// both or in one: which is meant is not known, so neither is its
+    /// answer. Red where the second record takes the first one's place, or
+    /// where the edge that is whole hides the one that is shortened.
+    #[test]
+    fn a_name_that_two_gathered_bodies_share_denotes_neither_ones_edge() {
+        let mut arena = slotmap::SlotMap::<topo::EdgeKey, ()>::with_key();
+        let [was, one, two] = [(); 3].map(|()| arena.insert(()));
+        let at = |e| EntityRef {
+            body: 0,
+            key: EntityKey::Edge(e),
+        };
+        let name = StableName {
+            kind: EntityKind::Edge,
+            ..chain(0, 1)
+        };
+        let shortened = |to| {
+            let mut operand = NameTable::new();
+            operand.insert(name.clone(), at(was)).unwrap();
+            let mut descent = EdgeDescent::default();
+            descent.push(was, Stretch::Part(to));
+            let mut out = NameTable::new();
+            out.keep_left(&operand, &descent);
+            out
+        };
+        let gather = |sources: &[&NameTable]| {
+            let mut out = NameTable::new();
+            for source in sources {
+                out.carry_left(source, NameRef::clone, |e| Fate::Here(*e));
+            }
+            out
+        };
+        let (first, second) = (shortened(one), shortened(two));
+        let alone = gather(&[&first]);
+        assert_eq!(alone.denotes(&name), Some(&Entry::Unique(at(one))));
+        assert_eq!(gather(&[&first, &second]).denotes(&name), None);
+        let mut whole = alone;
+        whole.insert(name.clone(), at(two)).unwrap();
+        assert_eq!(whole.denotes(&name), None);
     }
 
     #[test]

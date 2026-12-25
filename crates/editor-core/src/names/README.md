@@ -149,6 +149,8 @@ tells apart only what that variable holds.
     (`names::PlacedPart`), so an operation put in after the part renames
     nothing above that one. A selection read at the instance itself breaks,
     and an edit that moves a selection between the two spellings respells it.
+    A piece picked out of a copy holds the mark of every instance between
+    that copy and the piece, so a name past it says which piece of which copy.
     A split of the copy names what it divides by the part's bare name
     (`work/perf/an-instance-marks-the-names-of-its-own-copy.md`).
   - A member read alone answers without `Member`, so an operation put
@@ -451,17 +453,25 @@ are, or where one of them runs on past the edge.
   the piece other ends, and so another name.
 - The record is descent and never a match: the pieces that are left on an
   edge's line cannot say which of them a piece that is gone became.
-- **The edge's line cannot stand in for the record.** It is empty where a
-  blend named what is left anew (`BandCut`). And it shows one row of an
-  edge that is in two stretches, where a longer edge holds the other or a
-  blend named it. Wherever both answer they agree, which
-  `tests/names_pass_through_what_continues.rs` holds.
+- **Nothing stands in for the record.** An answer comes from it, or there
+  is none. The edge's line is empty where a blend named what is left anew
+  (`BandCut`), and it shows one row of an edge that is in two stretches
+  where a longer edge holds the other or a blend named it. So the line
+  says what to offer, and never what a name denotes.
+- **The record says what became of every stretch, or it answers nothing.**
+  A stretch is here, under whatever name; or it was removed, or is whole in
+  another body, as in a split's other half; or nothing follows it, as one
+  that a split's plane divides. One of the last kind leaves the edge
+  without an answer, since the stretches that are left are then not all
+  of them.
 - The record holds only what an operation changed. An edge that it leaves
   whole has no entry, and is found by its name.
-- A copy, a mirror, a draft, a split and a family carry it with the rows.
-  Past an operation that gathers bodies there is none. There an edge's
-  name that holds no piece qualifier is read by its line, as the one row
-  that lies on it, where no edge set lists it.
+- Every table that is made from another takes the record over with the
+  rows (`NameTable::made_from`): a copy's, a mirror's, a draft's, a
+  split's, an assembly's, a piece's and a family member's.
+- *Not yet:* a union and an intersect follow no stretch through their fold,
+  so past one a shortened edge refuses, and what is left of it is offered
+  (`work/refs/a-shortened-edge-loses-its-selection-past-a-union-or-an-intersect.md`).
 - *Not yet:* a name that cites an edge cites the piece, so the band of a
   fillet is renamed when its edge is shortened upstream
   (`work/refs/a-blends-band-is-renamed-when-its-edge-is-shortened-upstream.md`).

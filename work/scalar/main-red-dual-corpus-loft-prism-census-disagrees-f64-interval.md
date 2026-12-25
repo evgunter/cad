@@ -84,3 +84,13 @@ on main before the pin, or with the pin taken out (any ε row).
 
 
 **Band (GREEN orchestrator, 2026-12-05):** P2. The census refuses to look at `Interval` where `f64` looks: a loud refusal under interval propagation, which is P2's standing example in `work/README.md`'s Priority, not a wrong answer. The row is pinned on main (PR 8401), so it no longer hides other documents.
+
+## It agrees now, and the pin is red (PERF, 2026-12-25)
+
+`loft_prism`'s census reads the same at `f64` and `Interval` on main
+`f56da9d33`, default ε, so the pinned red stops nothing and
+`at_rest_census_verdicts_match_f64_at_interval` fails with "pinned to stop on
+[…] at ε = 1e-9, and it passed". That is the day that this row names: take
+the pin out, and count `loft_prism` as an `Interval` witness again. The other
+two ε rows were not run, and the merge that made them agree was not looked
+for.

@@ -9,8 +9,11 @@
 //!
 //! **Going in** ([`member_view`]): each member's table enters its fold
 //! step already wrapped in one [`RoleSeg::From`] carrying that member's
-//! read. Every operand of every step is therefore in the
-//! union's own name space, and every name the pair emitter embeds — a
+//! read. A cut of several tools is this same fold: the body that it
+//! continues enters under a key of the fold's own
+//! ([`crate::names::FOLD_KEPT`]), which [`pass_on_kept`] takes off again
+//! at the end. Every operand of every step is therefore in the
+//! node's own name space, and every name the pair emitter embeds — a
 //! seam's two sides, a merge's constituents, a fragment's walls —
 //! already says which member it came from. It has to be put there: a
 //! pass-through op mints no name (N1), so N placements of one
@@ -131,7 +134,7 @@ use crate::names::role::{
     StableName, edge_line, is_fold_side, never_in_a_boolean_table,
 };
 use crate::names::seam_pair;
-use crate::names::table::{EdgeDescent, EntityKey, EntityRef, Entry, NameTable};
+use crate::names::table::{EdgeDescent, EntityKey, EntityRef, Entry, Fate, NameTable};
 use crate::node::RecipeNodeId;
 use crate::node::{SectionId, StrutId};
 use crate::var::VarId;
@@ -154,12 +157,13 @@ pub(crate) fn member_view(
     // handle rather than a copy, so a member name keeps its order
     // cache through the wrapper.
     table.seal_order();
-    let mut view = NameTable::new();
     let wrap = |name: &NameRef| keyed(union, member, name.clone(), name.kind);
+    // The mark of a placed part stands on what an operation continues, and
+    // a gather continues none of its members.
+    let mut view = NameTable::made_from(table, None, |n| NameRef::new(wrap(n)), |e| Fate::Here(*e));
     for (name, entry) in table.iter_refs() {
         put_entry(&mut view, wrap(name), entry)?;
     }
-    view.carry_left(table, |n| NameRef::new(wrap(n)), |e| Some(*e));
     Ok(view)
 }
 
@@ -175,12 +179,12 @@ pub(crate) fn cut_piece_view(
     table: &NameTable,
 ) -> Result<NameTable, NamingError> {
     table.seal_order();
-    let mut view = NameTable::new();
     let name_of = |name: &NameRef| KeyMinted { cut, piece }.name(name);
+    // The cut put a placed part's mark on already.
+    let mut view = NameTable::made_from(table, None, name_of, |e| Fate::Here(*e));
     for (name, row) in table.rows() {
         super::defer::narrow_into(&mut view, name_of(name), row.pairs().collect())?;
     }
-    view.carry_left(table, |n| name_of(n), |e| Some(*e));
     Ok(view)
 }
 
@@ -276,7 +280,12 @@ pub(crate) fn name_lone_member(
     table: &NameTable,
 ) -> Result<NameTable, NamingError> {
     table.seal_order();
-    let mut out = NameTable::new();
+    let wrap = |name: &NameRef| match member {
+        Some(member) => NameRef::new(keyed(union, member, name.clone(), name.kind)),
+        None => name.clone(),
+    };
+    // As in [`member_view`], or marked before it came here.
+    let mut out = NameTable::made_from(table, None, wrap, |e| Fate::Here(*e));
     out.insert(
         StableName {
             kind: EntityKind::Body,
@@ -298,11 +307,6 @@ pub(crate) fn name_lone_member(
             None => super::defer::narrow_into(&mut out, name.clone(), row.pairs().collect())?,
         }
     }
-    let wrap = |name: &NameRef| match member {
-        Some(member) => NameRef::new(keyed(union, member, name.clone(), name.kind)),
-        None => name.clone(),
-    };
-    out.carry_left(table, wrap, |e| Some(*e));
     Ok(out)
 }
 
@@ -491,6 +495,12 @@ pub(crate) fn name_union<T: geom_brep::ScalarLanes>(
     }
     pieces.mint(&mut t, &mut tie)?;
     tie.flush(&mut t)?;
+    // No record follows a member's edge through the fold.
+    for m in members {
+        t.offer_left(m.table, |name| {
+            NameRef::new(keyed(node, m.read, name.clone(), name.kind))
+        });
+    }
     let t = super::emit::finish(t, body, 0)?;
     Ok((Arc::new(t), groups))
 }
