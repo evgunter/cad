@@ -3554,3 +3554,499 @@ fn boxes_of(
     }
     found
 }
+
+mod second_look_11027 {
+    #![allow(clippy::print_stderr)]
+    use super::*;
+
+    fn vol(s: &DocSession) -> Option<f64> {
+        let tol = Tol::witness();
+        if s.committed_doc().product().is_none() { return Some(0.0); }
+        let (doc, ev) = s.landed_pair()?;
+        let body = pncad::document::product(doc, ev, tol).ok()?;
+        if body.points().next().is_none() { return Some(0.0); }
+        let body = topo::Built::of(pncad::topo::Body::clone(&body));
+        let body = pncad::topo::finish(body, tol).ok()?;
+        Some(pncad::topo::test_support::pinned_volume("m", &body, tol).volume)
+    }
+    fn crate_said(b: &viewer::frame::Badge) -> String { b.label().chars().take(60).collect() }
+    /// In boxes `A`.
+    fn boxes(s: &DocSession) -> String {
+        vol(s).map_or("NO PRODUCT".into(), |v| format!("{:.4} boxes", v / volume(A)))
+    }
+    fn state(s: &DocSession) -> String {
+        let bar = viewer::frame::product_entry(s.committed_doc(), false).map(|b| crate_said(&b));
+        format!("{} | bar {bar:?} | slot {:?} | listed {:?} | at rest {:?}", boxes(s), s.committed_doc().product().is_some(),
+            viewer::lists::of_the_product(s.committed_doc()).iter().map(|e| { let r = viewer::lists::shows(s.committed_doc(), RecipeNodeId::WORLD, &e.reads); (e.is_member(), r.map(|r| format!("{}:{:?}", r.node, r.covers))) }).collect::<Vec<_>>(), s.at_rest())
+    }
+    fn go(s: &mut DocSession, what: &str, op: SessionOp) -> Option<RecipeNodeId> {
+        let was = s.committed_doc().clone();
+        let out = s.perform(op);
+        s.pump();
+        match &out.refusal {
+            Some(r) => eprintln!("  {what}: REFUSED {}", format!("{r:?}").chars().take(200).collect::<String>()),
+            None => {
+                eprintln!("  {what}: {}", state(s));
+                let now = s.committed_doc().clone();
+                s.perform(SessionOp::Undo);
+                if !s.committed_doc().bit_eq(&was) { eprintln!("  !!! UNDO"); }
+                s.perform(SessionOp::Redo);
+                if !s.committed_doc().bit_eq(&now) { eprintln!("  !!! REDO"); }
+                s.pump();
+            }
+        }
+        out.made
+    }
+    fn open(doc: &Doc<ProfileProgram>) -> DocSession {
+        let tol = Tol::witness();
+        let text = pncad::document::save(doc, tol).expect("saves");
+        let doc2 = pncad::document::load(&text, tol).expect("opens");
+        if !doc2.bit_eq(doc) { eprintln!("  !!! FILE"); }
+        let mut s = common::inline_without_door(doc2, tol);
+        s.pump();
+        s
+    }
+    fn count(s: &DocSession, f: RecipeNodeId, n: i64) -> DocSession {
+        let t = open(&recounted(s.committed_doc(), f, n));
+        eprintln!("  count {n}: {}", state(&t));
+        t
+    }
+    fn says(s: &mut DocSession, node: RecipeNodeId, body: Option<u32>) {
+        let var = viewer::world::body_read(s.committed_doc(), node, body).and_then(|r| viewer::world::read_var(s.committed_doc(), &r));
+        let Some(var) = var else { eprintln!("    [{body:?}] no body"); return };
+        let doc = s.committed_doc();
+        let out = in_product(doc, var, body).then(|| viewer::group::take_out_label(doc, var, body));
+        let act = s.tried_out(|s| s.product_act(node, body)).answer;
+        eprintln!("    [{body:?}] take {out:?} | add {:?}", act.map(|a| (a.label, a.held)));
+    }
+    fn take(node: RecipeNodeId, body: Option<u32>) -> SessionOp { SessionOp::TakeFromProduct { node, body } }
+    fn add(node: RecipeNodeId, body: Option<u32>) -> SessionOp { SessionOp::AddToProduct { node, body } }
+    fn del(node: RecipeNodeId) -> SessionOp { SessionOp::DeleteNode { node } }
+    fn empty(doc: &Doc<ProfileProgram>) -> DocSession { open(doc) }
+
+    /// One member added, then the count brought down past it.
+    #[test]
+    fn p1_count_under_a_member_added_alone() {
+        let st = stage();
+        let f = st.family;
+        for beside in [false, true] {
+            eprintln!("P1 beside {beside}");
+            let mut s = if beside { making(&st.doc, st.beside.into()) } else { empty(&st.doc) };
+            go(&mut s, "add 2", add(f, Some(2)));
+            let t = count(&s, f, 2);
+            for body in [None, Some(0), Some(1), Some(2)] { let mut u = open(t.committed_doc()); says(&mut u, f, body); go(&mut u, &format!("add {body:?}"), add(f, body)); }
+            let mut u = open(t.committed_doc());
+            go(&mut u, "take None", take(f, None));
+            go(&mut u, "take 2", take(f, Some(2)));
+            count(&s, f, 4);
+        }
+        // The pattern added after one member of it: does it follow its count?
+        for first in [None, Some(1)] {
+            eprintln!("P1 pattern after {first:?}");
+            let mut s = empty(&st.doc);
+            if first.is_some() { go(&mut s, "add 1", add(f, first)); }
+            says(&mut s, f, None);
+            go(&mut s, "add None", add(f, None));
+            count(&s, f, 4);
+            let mut d = count(&s, f, 2);
+            says(&mut d, f, None);
+            go(&mut d, "add None", add(f, None));
+            go(&mut d, "take None", take(f, None));
+        }
+        // Taken by hand and back, of a pattern listed whole.
+        let mut s = making(&st.doc, f.into());
+        go(&mut s, "take 2", take(f, Some(2)));
+        let mut d = count(&s, f, 2);
+        for body in [None, Some(0)] { says(&mut d, f, body); }
+        go(&mut d, "take 0", take(f, Some(0)));
+        go(&mut d, "take 1", take(f, Some(1)));
+        go(&mut d, "take None", take(f, None));
+    }
+
+    /// The family in its own space, read there: member by member.
+    #[test]
+    fn p2_own_space() {
+        let tol = Tol::witness();
+        for read_there in [false, true] {
+            eprintln!("P2 read there {read_there}");
+            let mut s = common::inline_without_door(Doc::empty_derived("apart", tol), tol);
+            let a = common::xy_box_in(&mut s, A);
+            let xs = session_insert(&mut s, row(a.into(), TargetAxis::X, 3, STEP));
+            s.pump();
+            if read_there {
+                let space = s.committed_doc().node_space(xs).expect("space");
+                let tool = Node::place(BodyRead::plain(a), Operand::Var(space), pncad::document::stand().bundle());
+                let (doc, tool) = common::inserted(s.committed_doc(), tool, tol);
+                s = open(&drawn::pinned(doc, tool, &drawn::translated([0.0; 3])));
+                let op = combine(&s, BooleanSpec::Union(vec![member(xs, 0), tool.into()]));
+                go(&mut s, "unite 0", op);
+            }
+            let start = s.committed_doc().clone();
+            for body in [None, Some(0), Some(1)] { says(&mut s, xs, body); }
+            for (first, then) in [(1, 2), (2, 2), (0, 1)] {
+                let mut s = open(&start);
+                eprintln!(" first {first}, out, then {then}");
+                go(&mut s, "add", add(xs, Some(first)));
+                go(&mut s, "take", take(xs, Some(first)));
+                says(&mut s, xs, Some(then)); says(&mut s, xs, None);
+                go(&mut s, "add then", add(xs, Some(then)));
+                go(&mut s, "add None", add(xs, None));
+                go(&mut s, "take None", take(xs, None));
+                go(&mut s, "add then", add(xs, Some(then)));
+            }
+        }
+    }
+
+    /// Members each placed into the world one by one, then the family asked.
+    #[test]
+    fn p3_members_placed() {
+        let tol = Tol::witness();
+        let st = stage();
+        let f = st.family;
+        let (doc, list) = listing(&st.doc, Bodies::Spelled([1, 2].map(|at| Spell::One(member(f, at))).to_vec()));
+        let s = making(&doc, list.into());
+        let shell = Node::shell(member(f, 0), len(0.002), Vec::new());
+        let (doc, _) = common::inserted(s.committed_doc(), shell, tol);
+        let (doc, space) = common::inserted(&doc, Node::Space, tol);
+        let away = DocEdit::SetParam { node: f, slot: pncad::document::SlotId::Operand(pncad::document::OperandSlot::Space), value: pncad::document::SlotValue::Read(space.into()), fresh: Vec::new() };
+        let doc = pncad::document::apply(&doc, &away, tol).expect("leaves").doc;
+        let mut s = open(&doc);
+        go(&mut s, "P3 into the world", SessionOp::ProductIntoWorld);
+        for body in [None, Some(0), Some(1)] {
+            let mut t = open(s.committed_doc());
+            says(&mut t, f, body);
+            go(&mut t, &format!("add {body:?}"), add(f, body));
+            for b in 0..3 { says(&mut t, f, Some(b)); }
+        }
+        let copies: Vec<_> = viewer::lists::of_the_product(s.committed_doc()).iter().filter_map(|e| s.committed_doc().operation_of(e.var())).collect();
+        for c in copies { says(&mut s, c, None); go(&mut s, "take copy", take(c, Some(0))); says(&mut s, c, None); go(&mut s, "add copy", add(c, Some(0))); }
+    }
+
+    /// Halves of each member, one half read by a feature, the rest by hand.
+    #[test]
+    fn p4_halves() {
+        let st = stage();
+        let mut s = empty(&st.doc);
+        let plane = common::cut_across(&s, st.beside, A[2] / 2.0);
+        let h = session_insert(&mut s, SessionOp::EachMember(EachMember::Split { target: st.family.into(), plane }));
+        s.pump();
+        let (doc, list) = listing(s.committed_doc(), Bodies::Spelled(vec![all(Operand::output(h, 0)), all(Operand::output(h, 1)), one(st.beside)]));
+        for feature in [false, true] {
+            eprintln!("P4 feature {feature}");
+            let mut s = making(&doc, list.into());
+            let mut made = None;
+            if feature {
+                let half = BodyRead::indexed(Operand::output(h, 0), vec![Formula::count(0)]);
+                let op = combine(&s, BooleanSpec::Union(vec![half, st.b.into()]));
+                made = go(&mut s, "unite half 0 of member 0", op);
+                says(&mut s, h, Some(viewer::world::half_body(0, 0)));
+            }
+            for m in 0..3 { if !(feature && m == 0) { go(&mut s, &format!("take port 0 of {m}"), take(h, Some(viewer::world::half_body(m, 0)))); } }
+            count(&s, st.family, 4);
+            if let Some(m) = made { go(&mut s, "delete", del(m)); says(&mut s, h, Some(viewer::world::half_body(0, 0))); go(&mut s, "add half 0", add(h, Some(viewer::world::half_body(0, 0)))); }
+            go(&mut s, "add half of 1", add(h, Some(viewer::world::half_body(1, 0))));
+        }
+    }
+
+    /// A group: emptied by hand, by features, by both; recounted, saved.
+    #[test]
+    fn p5_group() {
+        for copies in [1, 2] {
+            let (doc, [xs, list, _, copy], tools) = grouped(copies);
+            // How many of the members a union takes before hands take the rest.
+            for used in 0..=3usize {
+                eprintln!("P5 copies {copies}, used {used}");
+                let mut s = making(&doc, copy.into());
+                let mut made = Vec::new();
+                for at in 0..used {
+                    let op = combine(&s, BooleanSpec::Union(vec![member(xs, at as i64), tools[at].into()]));
+                    made.push(go(&mut s, &format!("unite {at}"), op).expect("made"));
+                }
+                for at in used..3 { go(&mut s, &format!("take {at}"), take(xs, Some(at as u32))); }
+                let n = |s: &DocSession| viewer::lists::entries(s.committed_doc(), list).len();
+                eprintln!("   entries {}", n(&s));
+                says(&mut s, xs, None); says(&mut s, xs, Some(0));
+                count(&s, xs, 4);
+                for m in made { go(&mut s, "delete", del(m)); }
+                eprintln!("   entries {}", n(&s));
+                count(&s, xs, 4);
+                for body in [None, Some(1)] {
+                    let mut t = open(s.committed_doc());
+                    says(&mut t, xs, body);
+                    go(&mut t, &format!("add {body:?}"), add(xs, body));
+                    says(&mut t, xs, body);
+                    let mut u = count(&t, xs, 4);
+                    go(&mut u, "add 3", add(xs, Some(3)));
+                    count(&t, xs, 2);
+                    go(&mut t, "take 1", take(xs, Some(1)));
+                    go(&mut t, "take None", take(xs, None));
+                }
+            }
+        }
+    }
+
+    /// Both copies of a group in the product, and one only.
+    #[test]
+    fn p6_two_copies_in_the_product() {
+        let tol = Tol::witness();
+        let (doc, [xs, list, _, copy], _) = grouped(1);
+        let (doc, second) = common::inserted(&doc, common::world_place(list.into()), tol);
+        let doc = drawn::pinned(doc, second, &drawn::translated([0.0, 1.0, 0.0]));
+        let (doc, both) = listing(&doc, Bodies::Spelled(vec![one(copy), one(second)]));
+        let mut s = making(&doc, both.into());
+        eprintln!("P6 {}", state(&s));
+        for at in 0..3 { says(&mut s, xs, Some(at)); go(&mut s, &format!("take {at}"), take(xs, Some(at))); }
+        says(&mut s, xs, Some(1)); says(&mut s, xs, None);
+        go(&mut s, "add 1", add(xs, Some(1)));
+        go(&mut s, "add None", add(xs, None));
+        // The second copy left the product; a member goes and comes.
+        let mut s = making(&doc, both.into());
+        go(&mut s, "take the second copy", take(second, None));
+        go(&mut s, "take 1", take(xs, Some(1)));
+        go(&mut s, "add 1", add(xs, Some(1)));
+        go(&mut s, "second again", add(second, None));
+    }
+
+    /// Two groups that each list some of one family, both in the product.
+    #[test]
+    fn p7_two_groups_of_one_family() {
+        let tol = Tol::witness();
+        let (doc, [xs, _, beside, _], _) = grouped(1);
+        let (doc, l1) = listing(&doc, Bodies::Spelled(vec![Spell::One(member(xs, 0)), one(beside)]));
+        let (doc, l2) = listing(&doc, Bodies::Spelled(vec![Spell::One(member(xs, 1))]));
+        let (doc, c1) = common::inserted(&doc, common::world_place(l1.into()), tol);
+        let (doc, c2) = common::inserted(&doc, common::world_place(l2.into()), tol);
+        let (doc, both) = listing(&doc, Bodies::Spelled(vec![one(c1), one(c2)]));
+        let mut s = making(&doc, both.into());
+        eprintln!("P7 {}", state(&s));
+        for at in 0..3 { says(&mut s, xs, Some(at)); }
+        go(&mut s, "add 1", add(xs, Some(1)));
+        go(&mut s, "take 1", take(xs, Some(1)));
+    }
+
+    /// A grid, in the world and in a group, both counts moved.
+    #[test]
+    fn p8_grid() {
+        let st = stage();
+        let mut s = empty(&st.doc);
+        let grid = session_insert(&mut s, row(st.family.into(), TargetAxis::Y, 2, 0.05));
+        s.pump();
+        eprintln!("P8 keys {:?}", viewer::world::members_of(s.committed_doc(), grid));
+        for grouped in [false, true] {
+            eprintln!("P8 grouped {grouped}");
+            let mut t = if grouped {
+                let (doc, list) = listing(s.committed_doc(), Bodies::Spelled(vec![one(st.beside), all(grid)]));
+                making(&doc, list.into())
+            } else { open(s.committed_doc()) };
+            if !grouped { says(&mut t, grid, Some(4)); go(&mut t, "add 4", add(grid, Some(4))); go(&mut t, "add 1", add(grid, Some(1))); go(&mut t, "take 4", take(grid, Some(4))); go(&mut t, "add 4", add(grid, Some(4))); }
+            else { go(&mut t, "take 4", take(grid, Some(4))); go(&mut t, "take 5", take(grid, Some(5))); go(&mut t, "add 5", add(grid, Some(5))); }
+            for (f, n) in [(st.family, 4), (st.family, 2), (grid, 3), (grid, 1)] {
+                eprintln!("   {} to {n}", if f == grid { "rows" } else { "columns" });
+                let mut u = count(&t, f, n);
+                says(&mut u, grid, None);
+                go(&mut u, "add None", add(grid, None));
+            }
+            for at in 0..6 { go(&mut t, &format!("take {at}"), take(grid, Some(at))); }
+            count(&t, grid, 3);
+            go(&mut t, "add 3", add(grid, Some(3)));
+        }
+    }
+
+    /// The whole family read by a feature that keeps it in the product.
+    #[test]
+    fn p9_a_whole_read() {
+        let st = stage();
+        let f = st.family;
+        let (doc, list) = listing(&st.doc, Bodies::Spelled(vec![all(f), one(st.beside), one(st.b)]));
+        let mut s = making(&doc, list.into());
+        let op = combine(&s, BooleanSpec::Subtract { from: st.b.into(), tool: vec![f.into()] });
+        go(&mut s, "P9 cut b by the family", op);
+        says(&mut s, f, None); says(&mut s, f, Some(1));
+        go(&mut s, "add 1", add(f, Some(1)));
+        go(&mut s, "add None", add(f, None));
+        for at in 0..3 { go(&mut s, &format!("take {at}"), take(f, Some(at))); }
+        count(&s, f, 4);
+    }
+
+    /// A member of a family in its own space, united with a body of the
+    /// world, which places that member there; then the family asked for.
+    #[test]
+    fn q1_a_member_placed_by_a_combine() {
+        let tol = Tol::witness();
+        let mut s = common::inline_without_door(Doc::empty_derived("placed", tol), tol);
+        let a = common::xy_box_in(&mut s, A);
+        let d = common::xy_box_in(&mut s, D);
+        let xs = session_insert(&mut s, row(a.into(), TargetAxis::X, 3, STEP));
+        s.pump();
+        let (doc, w) = common::world_copy(s.committed_doc(), d, tol);
+        let doc = drawn::pinned(doc, w, &drawn::translated([STEP, 0.0, 0.0]));
+        for (what, deleted) in [("union kept", false), ("union deleted", true)] {
+            let mut s = open(&doc);
+            let spec = BooleanSpec::Union(vec![member(xs, 1), w.into()]);
+            let offer = s.combine_offer(&spec);
+            eprintln!("Q1 {what}: {:?}", offer.op.as_ref().map(|_| ()).map_err(|e| format!("{e:?}").chars().take(200).collect::<String>()));
+            let Ok(op) = offer.op else { continue };
+            let u = go(&mut s, "unite", op).expect("made");
+            eprintln!("  xs in world {}", s.committed_doc().node_space(xs) == Some(VarId::WORLD));
+            if deleted { go(&mut s, "delete", del(u)); }
+            for body in [None, Some(0), Some(1), Some(2)] {
+                let mut t = open(s.committed_doc());
+                says(&mut t, xs, body);
+                go(&mut t, &format!("add {body:?}"), add(xs, body));
+                for b in 0..3 { says(&mut t, xs, Some(b)); }
+                let doc = t.committed_doc();
+                for e in viewer::lists::of_the_product(doc) { if let Some(n) = doc.operation_of(e.var()) { eprintln!("   entry {n}: copies {:?}", doc.copied_read(n).map(|r| { let r = doc.through_sources(r); (doc.operation_of(r.read) == Some(xs), r.is_member()) })); } }
+            }
+        }
+    }
+
+    /// The product has a body of the world, and a member of a pattern in its
+    /// own space is united with it: the member is placed in the world. Then
+    /// the other members are clicked and added.
+    #[test]
+    fn q4_a_member_united_with_a_body_of_the_product() {
+        let tol = Tol::witness();
+        let mut s = common::inline_without_door(Doc::empty_derived("placed", tol), tol);
+        let a = common::xy_box_in(&mut s, A);
+        let d = common::xy_box_in(&mut s, D);
+        let xs = session_insert(&mut s, row(a.into(), TargetAxis::X, 3, STEP));
+        s.pump();
+        let start = open(s.committed_doc());
+        // By presses alone: the small box added, then united with member 1.
+        for (what, chamfered) in [("union", false), ("placed copy, union deleted", true)] {
+            let mut s = open(start.committed_doc());
+            go(&mut s, "add the small box", add(d, None));
+            let w = viewer::lists::of_the_product(s.committed_doc()).first().and_then(|e| s.committed_doc().operation_of(e.var())).expect("the slot");
+            let spec = BooleanSpec::Union(vec![w.into(), member(xs, 1)]);
+            let offer = s.combine_offer(&spec);
+            let Ok(op) = offer.op else { eprintln!("Q4 held {:?}", offer.op.err()); continue };
+            let u = go(&mut s, "Q4 unite", op).expect("made");
+            eprintln!(" {what}: union in world {}, xs in world {}", s.committed_doc().node_space(u) == Some(VarId::WORLD), s.committed_doc().node_space(xs) == Some(VarId::WORLD));
+            if chamfered { go(&mut s, "delete the union", del(u)); }
+            for body in [Some(0), Some(1), Some(2), None] {
+                let mut t = open(s.committed_doc());
+                let was = t.committed_doc().clone();
+                says(&mut t, xs, body);
+                go(&mut t, &format!("add {body:?}"), add(xs, body));
+                eprintln!("   the document moved: {}", !t.committed_doc().bit_eq(&was));
+                says(&mut t, xs, body);
+                let doc = t.committed_doc();
+                for e in viewer::lists::of_the_product(doc) { if let Some(n) = doc.operation_of(e.var()) { eprintln!("   entry {n}: {:?}", doc.copied_read(n).map(|r| format!("{:?}", doc.through_sources(r)).chars().take(300).collect::<String>())); } }
+            }
+        }
+    }
+
+    /// As `p3`, with the members' copies out of the product again.
+    #[test]
+    fn q2_members_placed_and_taken_out() {
+        let tol = Tol::witness();
+        let st = stage();
+        let f = st.family;
+        let (doc, list) = listing(&st.doc, Bodies::Spelled([1, 2].map(|at| Spell::One(member(f, at))).to_vec()));
+        let s = making(&doc, list.into());
+        let shell = Node::shell(member(f, 0), len(0.002), Vec::new());
+        let (doc, _) = common::inserted(s.committed_doc(), shell, tol);
+        let (doc, space) = common::inserted(&doc, Node::Space, tol);
+        let away = DocEdit::SetParam { node: f, slot: pncad::document::SlotId::Operand(pncad::document::OperandSlot::Space), value: pncad::document::SlotValue::Read(space.into()), fresh: Vec::new() };
+        let doc = pncad::document::apply(&doc, &away, tol).expect("leaves").doc;
+        let mut s = open(&doc);
+        go(&mut s, "Q2 into the world", SessionOp::ProductIntoWorld);
+        let copies: Vec<_> = viewer::lists::of_the_product(s.committed_doc()).iter().filter_map(|e| s.committed_doc().operation_of(e.var())).collect();
+        for c in copies { go(&mut s, "take copy", take(c, None)); }
+        for body in [Some(0), Some(2), None] { let mut t = open(s.committed_doc()); says(&mut t, f, body); go(&mut t, &format!("add {body:?}"), add(f, body)); }
+    }
+
+    /// In its own space: the pattern added after one member, and counted.
+    #[test]
+    fn q3_own_space_whole_after_one() {
+        let tol = Tol::witness();
+        let (doc, [xs, ..], _) = grouped(1);
+        for first in [None, Some(1)] {
+            let mut s = open(&doc);
+            eprintln!("Q3 first {first:?}");
+            if first.is_some() {
+                go(&mut s, "add 1", add(xs, first));
+            }
+            says(&mut s, xs, None);
+            go(&mut s, "add None", add(xs, None));
+            count(&s, xs, 4);
+            count(&s, xs, 2);
+        }
+        let _ = tol;
+    }
+
+    /// What this press should do is worked out from the members alone, and
+    /// told against the product's volume. World lists and a group, with the
+    /// count moved, unions and deletes, saves.
+    fn walk(from: u64, runs: u64, group: bool) {
+        let tol = Tol::witness();
+        let mut bad: BTreeMap<String, usize> = BTreeMap::new();
+        let mut steps = 0;
+        let st = stage();
+        let (gdoc, [gxs, glist, _, gcopy], _) = grouped(2);
+        for seed in from..from + runs {
+            let mut x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+            let mut r = |n: u64| { x ^= x << 13; x ^= x >> 7; x ^= x << 17; (x >> 20) % n };
+            let (f, mut s) = if group { (gxs, making(&gdoc, gcopy.into())) } else {
+                let e = match r(4) { 0 => vec![all(st.family)], 1 => vec![all(st.family), one(st.beside)], 2 => vec![one(st.beside)], _ => vec![Spell::One(member(st.family, 1)), one(st.beside)] };
+                let (doc, list) = listing(&st.doc, Bodies::Spelled(e));
+                (st.family, making(&doc, list.into()))
+            };
+            let mut n = 3u32;
+            let mut trail = String::new();
+            let shown = |s: &DocSession, n: u32| members_in(s, f, n);
+            for _ in 0..9 {
+                steps += 1;
+                let was = shown(&s, n);
+                let v0 = vol(&s);
+                let before = s.committed_doc().clone();
+                let at = u32::try_from(r(u64::from(n))).expect("small");
+                let kind = r(12);
+                let mut want = was.clone();
+                let op = match kind {
+                    0..=3 => { want.retain(|b| *b != at); take(f, Some(at)) }
+                    4..=7 => { if !want.contains(&at) { want.push(at); want.sort_unstable(); } add(f, Some(at)) }
+                    8 => { want = (0..n).collect(); add(f, None) }
+                    9 => { want.clear(); take(f, None) }
+                    k => {
+                        let to = if k == 10 { (n + 1).min(5) } else { (n - 1).max(1) };
+                        s = open(&recounted(&before, f, i64::from(to)));
+                        trail += &format!(", count {to}");
+                        let kept: Vec<u32> = was.iter().copied().filter(|b| *b < to).collect();
+                        let now: Vec<u32> = shown(&s, to).into_iter().filter(|b| *b < n).collect();
+                        n = to;
+                        let mut say = |k: &str, m: String| { let c = bad.entry(k.into()).or_default(); *c += 1; if *c <= 3 { eprintln!("W {k} seed {seed}{trail}: {m}"); } };
+                        if vol(&s).is_none() { say("no product after a count", format!("{was:?}")); if r(2) == 0 { s = open(&before); n = if k == 10 { n - 1 } else { n + 1 }; if n > 5 { break; } trail += " back"; continue; } }
+                        if now != kept { say("a count moved others", format!("{was:?} to {now:?}")); }
+                        continue;
+                    }
+                };
+                let out = s.perform(op);
+                s.pump();
+                trail += &format!(", {}{}", match kind { 0..=3 => format!("take {at}"), 4..=7 => format!("add {at}"), 8 => "add all".into(), _ => "take all".into() }, if out.refusal.is_some() { " (refused)" } else { "" });
+                let now = shown(&s, n);
+                let mut say = |k: &str, m: String| { let c = bad.entry(k.into()).or_default(); *c += 1; if *c <= 3 { eprintln!("W {k} seed {seed}{trail}: {m}"); } };
+                if out.refusal.is_some() { if want != was { say("refused", format!("{was:?} wanted {want:?} {}", format!("{:?}", out.refusal).chars().take(120).collect::<String>())); } if v0.is_none() { say("stuck", String::new()); } continue; }
+                if now != want { say("moved others", format!("{was:?} to {now:?}, wanted {want:?}")); }
+                match (v0, vol(&s)) {
+                    (Some(a), Some(b)) => { let d = (b - a) / volume(A); let w = now.len() as f64 - was.len() as f64;
+                        // The group's other body goes with the last of what the slot holds only by its own press.
+                        if (d - w).abs() > 1e-6 { say("volume", format!("{was:?} to {now:?} moved {d}")); } }
+                    (_, None) => say("no product", format!("{was:?} to {now:?}")),
+                    (None, Some(_)) => say("mended (good)", String::new()),
+                }
+                let after = s.committed_doc().clone();
+                s.perform(SessionOp::Undo);
+                if !s.committed_doc().bit_eq(&before) { say("undo", String::new()); }
+                s.perform(SessionOp::Redo);
+                if !s.committed_doc().bit_eq(&after) { say("redo", String::new()); }
+                s = open(&after);
+            }
+        }
+        let _ = glist;
+        eprintln!("WALK group {group} from {from}: {steps} steps, {bad:?}");
+    }
+    #[test] fn w1() { walk(0, 40, false); }
+    #[test] fn w2() { walk(5000, 40, false); }
+    #[test] fn w3() { walk(0, 40, true); }
+}

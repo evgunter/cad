@@ -1,0 +1,81 @@
+diff --git a/crates/viewer/src/group.rs b/crates/viewer/src/group.rs
+index 20d45c26a0..82e6d83770 100644
+--- a/crates/viewer/src/group.rs
++++ b/crates/viewer/src/group.rs
+@@ -567,7 +567,7 @@ pub fn in_product(doc: &Doc<ProfileProgram>, var: VarId) -> Option<Listed> {
+     });
+     // One that shows it before one that names it alone.
+     let mut groups: Vec<Listed> = groups.collect();
+-    groups.sort_by_key(|listed| !listed.shows(doc, None));
++    if !crate::lists::planted("1") { groups.sort_by_key(|listed| !listed.shows(doc, None)); }
+     groups.into_iter().next()
+ }
+ 
+diff --git a/crates/viewer/src/lists.rs b/crates/viewer/src/lists.rs
+index ecc2b660fb..b193a70ea8 100644
+--- a/crates/viewer/src/lists.rs
++++ b/crates/viewer/src/lists.rs
+@@ -360,7 +360,7 @@ pub fn with_members(
+                 match member {
+                     Some(member) => !absent.remove(&member),
+                     // Without a value it says nothing, and is left alone.
+-                    None => key.iter().any(|&index| doc.count_at(index, None).is_none()),
++                    None => !planted("5") && key.iter().any(|&index| doc.count_at(index, None).is_none()),
+                 }
+             };
+             let stays: Vec<bool> = entry.reads.left_out().iter().map(&mut stays).collect();
+@@ -1644,3 +1644,6 @@ pub fn set_list(
+     })
+     .map(drop)
+ }
++
++/// Review plant.
++pub fn planted(n: &str) -> bool { std::env::var("PLANT").as_deref() == Ok(n) }
+diff --git a/crates/viewer/src/session/product.rs b/crates/viewer/src/session/product.rs
+index e78200a971..d988ad84ad 100644
+--- a/crates/viewer/src/session/product.rs
++++ b/crates/viewer/src/session/product.rs
+@@ -1555,7 +1555,7 @@ impl Way {
+         let absent = listed.absent(doc, standing, body);
+         if !absent.is_empty() {
+             Self::Back(listed, absent)
+-        } else if listed.group().is_some() && !listed.shows(doc, None) {
++        } else if !lists::planted("6") && listed.group().is_some() && !listed.shows(doc, None) {
+             Self::Used
+         } else {
+             Self::Door(None)
+@@ -1614,14 +1614,14 @@ fn member_brought(
+ ) -> Result<(), Refusal> {
+     // A family in its own space came in by a copy of it in the world.
+     let copies = world::world_copies_of_read(run.doc(), &Operand::Var(read));
+-    let reads = core::iter::once(read).chain(copies);
++    let reads = core::iter::once(read).chain(copies.into_iter().filter(|_| !lists::planted("7")));
+     let Some((read, listed)) = reads
+         .into_iter()
+         .find_map(|read| Some((read, group::in_product(run.doc(), read)?)))
+     else {
+         return Ok(());
+     };
+-    if listed_before {
++    if listed_before && !lists::planted("2") {
+         let absent = listed.absent_of([at].into());
+         if absent.is_empty() {
+             return Ok(());
+@@ -1682,7 +1682,7 @@ fn taken_out(
+     let member = body.and_then(|body| lists::member_at(doc, var, body));
+     if let Some(at) = member {
+         let list = listed.list;
+-        let used = !group::members_taken(doc, standing, var).is_empty();
++        let used = if lists::planted("4") { group::members_taken(doc, standing, var).contains(&at) } else { !group::members_taken(doc, standing, var).is_empty() };
+         let is_it = |held| group::reads_alike(doc, list, held, var);
+         let entries = match listed.group() {
+             Some(list) => lists::entries(doc, list),
+@@ -1706,7 +1706,7 @@ fn taken_out(
+                         Some(name) => {
+                             group::member_named(doc, held, name).is_none_or(|named| named == at)
+                         }
+-                        None => !stays,
++                        None => !stays && !lists::planted("3"),
+                     }
+             };
+             if let Some(pick) = piece_picked(doc, &[list], &named) {
