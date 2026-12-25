@@ -297,7 +297,13 @@ fn an_edge_that_stops_in_a_touchs_arc_answers_as_the_touch() {
 #[test]
 fn two_edges_that_stop_in_a_touchs_arc_answer_as_the_touch() {
     for (unit, small, arc) in small_by_unit() {
-        for x in [-arc, arc] {
+        // A kiss either side of the touch; the wide row has the rest.
+        let ends = if small.below {
+            &[arc][..]
+        } else {
+            &[-arc, arc]
+        };
+        for &x in ends {
             holds(unit, small, x, &[Some(true), Some(false)]);
         }
     }
