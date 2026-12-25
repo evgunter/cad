@@ -539,3 +539,8 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 
 - **PR 10525 is merged** (f42d019955): a solid's vertices are read on demand. Every kernel test of its last run passed; the one red is main's docs link in `line_runs.rs`.
 - **PR 11030**: the orchestrator read the fixes at 7bcf7a5f38 and takes them. Hosted run asked for; the lane runs the slow loft rows that it leaves out. Merges when both are clean.
+
+2026-12-25, 16:04Z
+
+- **The held-value red on main** (from PR 10503): the orchestrator read `attempts/kept-deferred` at 9d92253f0a and takes it without a further review, since it changes the check alone.
+- **PR 10991** (wrong lasting names): the lane's search of the poses left as "not known" found wrong classes at reflex corners, at walls with a hole drilled through both, and at round walls; all are 0 now, with nothing extra refused. The cure reaches further than the plan for it. Before it freezes, the lane drives an ellipse and a spline at the vertex, a cone's wall and a slit's tip.
