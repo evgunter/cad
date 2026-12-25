@@ -143,6 +143,9 @@ fn one(line: &str) -> String {
                     rows.push(format!("  [{} {} {}..{} {} {}] {}{}", z(lo[0]), z(lo[1]), z(lo[2]), z(hi[0]), z(hi[1]), z(hi[2]), lab(&ev, &d, &ls, nm), if es.len() > 1 { " TIE" } else { "" }));
                 }
             }
+            if std::env::var("ALLNAMES").is_ok() {
+                for (nm, en) in table(&ev, n).iter() { if nm.kind != EntityKind::Face { let t = format!("{nm:?}"); let h = t.bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3)); rows.push(format!("  %{:?} {h:016x} {en:?}", nm.kind)); } }
+            }
             if std::env::var("VERTS").is_ok() {
                 rows.push(format!("  #v={} e={} f={}", body.vertices().count(), body.edges().count(), body.faces().count()));
                 for (v, _) in body.vertices() { if let Some(p) = point_modulo_position(&body, v) { rows.push(format!("  @{:.10} {:.10} {:.10}", p.x, p.y, p.z)); } }

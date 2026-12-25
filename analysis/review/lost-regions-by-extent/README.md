@@ -20,3 +20,6 @@ side. The first build takes about 20 minutes a side and 7 GB of memory.
 - `faults.patch`: the planted faults, against `e4da9f3f1`, each switched on by `FAULT=<n>`.
 
 `shapes/keels.txt` and `shapes/pair.txt` hold the shapes that still miss a wall.
+
+`genkeel.py <seed> <n> <out>` and `shapes/settle.txt` are from the review of
+PR 11034: grooves whose tips meet at points, along lines and crosswise.
