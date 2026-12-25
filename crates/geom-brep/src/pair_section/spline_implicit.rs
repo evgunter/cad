@@ -200,6 +200,8 @@ mod rim_off_rows;
 #[cfg(test)]
 mod rim_rows;
 #[cfg(test)]
+mod seam_rows;
+#[cfg(test)]
 mod side_rows;
 mod sides;
 mod sweep;
