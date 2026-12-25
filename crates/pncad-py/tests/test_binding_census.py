@@ -3928,6 +3928,7 @@ NOT_BOUND = {
     "CellBudget": SHAPE,
     "NearPart": SHAPE,
     "StrangerPart": SHAPE,
+    "TangentReading": SHAPE,
     "SharedCell": SHAPE,
     "CertificateArm": SHAPE,
     "Which": SHAPE,

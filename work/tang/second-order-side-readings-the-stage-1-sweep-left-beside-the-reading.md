@@ -1,7 +1,7 @@
 ---
 id: second-order-side-readings-the-stage-1-sweep-left-beside-the-reading
 kind: issue
-title: bends_into_material, tangent_sector_osculation and slit's wall-against-floor descent read a second-order side beside bound_side
+title: slit's wall-against-floor descent and tangent_relative_side read a second-order side beside bound_side
 status: open
 opened: 2026-11-01
 priority: P2
@@ -52,3 +52,9 @@ declared tangency's refusal into a fallback, which stage 2 did not
 measure, so it was left.
 
 Moved from TANGRIM to TANG on 2026-11-20, by `git mv`, when TANGRIM merged into TANG: TANGRIM held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one TANG carries.
+
+**Two of the three are gone (2026-12-23).** `geom_brep::bends_into_material`
+and `splitting/rules.rs` `tangent_sector_osculation` were removed with the
+split's readings of a wall's tangent plane (`crates/topo/README.md`,
+`[topo.split-face]`). What is left of the list is `boolean/slit.rs`, and
+`tangent_relative_side`.

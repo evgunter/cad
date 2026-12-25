@@ -588,7 +588,9 @@ fn line_pairs<T: geom_brep::ScalarLanes>(
                 return Err(JoinError::Escalated { face, diag });
             }
         }
-        Err(geom_brep::claim::AllRefused::Disjoint(_)) => {
+        Err(
+            geom_brep::claim::AllRefused::MissInBand(_) | geom_brep::claim::AllRefused::Disjoint(_),
+        ) => {
             unreachable!("all_points_as reads the cover's own range alone, with no tilt to miss it")
         }
         Err(geom_brep::claim::AllRefused::NoRegion | geom_brep::claim::AllRefused::NoBound) => {
@@ -1329,11 +1331,11 @@ impl<T: Decide> Sweep<T> {
     ///
     /// A contact the plane only touches makes no tree, because none mints
     /// a null edge of its own: rule (b) sends an edge touched along a
-    /// convex corner with its material; rule (a) refuses a wall that
-    /// bends away from its material ([`crate::SplitReduceError::KnifeEdge`]);
-    /// and a cusp, which rule (b)'s safety default could otherwise send
-    /// across, has a zero-width sector the neighbourhood classifier
-    /// refuses first ([`crate::SplitReduceError::SliverSector`] on
+    /// convex corner with its material, and one with no corner only to its
+    /// neighbours' side; rule (a) refuses a knife edge the cut would leave
+    /// ([`crate::SplitReduceError::KnifeEdge`]); and a cusp has a
+    /// zero-width sector the neighbourhood classifier refuses first
+    /// ([`crate::SplitReduceError::SliverSector`] on
     /// `geom_brep::SectorRead::Straight`).
     ///
     /// # Errors

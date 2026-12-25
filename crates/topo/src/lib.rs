@@ -167,6 +167,7 @@ pub mod body;
 pub mod boolean;
 pub(crate) mod bound_side;
 pub(crate) mod boxes;
+mod carrier_pair_read;
 pub(crate) mod carve;
 mod cell;
 pub mod cell_region;
@@ -1920,6 +1921,7 @@ pub use boolean::{
     TouchSheetsRead, TraceRead, VertexFaceRead, VertexGlueRead, VertexGlueUnraisedRead, ZipRead,
 };
 pub use bound_side::{BoundSideRead, BoundSideUnraisedRead};
+pub use carrier_pair_read::CarrierPairRead;
 pub use carve::{CarveError, NotOneSolid};
 pub use cell_region::CellRegionRead;
 pub use census::{
@@ -1946,7 +1948,6 @@ pub use draft::{
 pub use euler::VertexJoinRead;
 pub use face_boxes::{FaceBox, FaceBoxes};
 pub use face_normal::FaceNormalRead;
-pub use face_regions::CarrierPairRead;
 pub use finish::{
     AssembleError, Assembled, BOX_SCALAR_LEAVES_ARE_FINISHED, Built, CensusDecision,
     CensusEscalation, Censused, CensusedLeaf, Completed, CompletedAssembled, FindingFamily,
@@ -2011,11 +2012,12 @@ pub use splitting::{
     BoundClass, FinishDesync, HalfSpaceReading, KnifeEdge, KnifeEdgeSite, NullEdgeRecord,
     PlaneSide, Section, SectionEdge, SectionError, SectionGermFault, SectionGermReading,
     SectionPolygon, SectionRegion, SectorReading, SplitError, SplitFinishError, SplitPart,
-    SplitPlane, SplitReduceError, SplitReduction, SplitResult, TangencyReadings,
-    classify_neighborhood, plane_section, split, split_reduce, vertex_sides,
+    SplitPlane, SplitReduceError, SplitReduction, SplitResult, classify_neighborhood,
+    plane_section, split, split_reduce, vertex_sides,
 };
 pub use splitting::{
-    SplitClassifyRead, SplitFaceRead, SplitFinishRead, SplitJoinRead, SplitOrderRead,
+    SplitClassifyRead, SplitFaceRead, SplitFinishRead, SplitJoinRead, SplitKnifeRead,
+    SplitOrderRead,
 };
 pub use stands::StandsRead;
 pub use star::{GermOrderRead, StarCutRead};

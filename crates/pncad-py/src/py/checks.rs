@@ -499,7 +499,7 @@ impl CheckEvidence {
                 py,
                 row,
                 &d::Proof::Unproven {
-                    residual: (**residual).clone(),
+                    residual: residual.clone(),
                     recourse: recourse.clone(),
                 },
                 &self.1,
@@ -523,7 +523,7 @@ impl CheckEvidence {
                         py,
                         row,
                         &d::Proof::Unproven {
-                            residual: residual.clone(),
+                            residual: Box::new(residual.clone()),
                             recourse: recourse.clone(),
                         },
                         &self.1,

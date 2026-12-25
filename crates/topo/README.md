@@ -974,10 +974,16 @@ licenses no act by itself. The acts, in order:
   and the face has a wedge of angle zero at the vertex.
   - This is the reading that tier 3 makes of an edge, taken across the
     edge that the cut leaves, over the face's own run from the vertex.
-    Where the plane does not lean across the face, it is a tangency. At
-    a cone's apex it is taken along each ruling on the plane that bounds
-    a sector of the face there. It refuses in band where neither a
-    crease nor a tangency is decided.
+  - That edge is the face's ruling through the vertex, where the plane
+    stays within the band of it over the ruling's own length in the
+    face. The reading is then of the plane's lean across the ruling, and
+    where it does not lean that way it is a tangency. Where the plane
+    leans off the ruling by more, no ruling is left on it, and no knife
+    edge. Where no ruling runs from the vertex into the sector, the edge
+    is the line in which the plane meets the face's tangent plane.
+  - At a cone's apex it is taken along each ruling on the plane that
+    bounds a sector of the face there. It refuses in band where neither
+    a crease nor a tangency is decided.
   - A split leaves on a tangent line what any operation does (C7): one
     cusp edge for each crescent of material, legal where tier 3 decides
     it. The rest of that edge is tier 3's to read, on the result.
@@ -998,10 +1004,6 @@ Two acts that give one thing two sides are a disagreement, and refuse.
 So is a face `AllOnSideOrZero` of one side with an edge at the vertex
 read on the other. Nothing else is asked of a face, so one that only
 crosses the plane owes no claim.
-
-*Not yet*: the split still reads a curved face by its tangent plane at
-the vertex
-(`work/lever/parallel-face-is-one-type-for-a-plane-face-in-the-plane-and-a-curved-wall-tangent-at-a-vertex.md`).
 
 ## One record per coincidence verdict `[topo.one-record]`
 

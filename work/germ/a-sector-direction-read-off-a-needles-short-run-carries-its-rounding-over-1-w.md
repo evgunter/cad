@@ -2,8 +2,9 @@
 id: a-sector-direction-read-off-a-needles-short-run-carries-its-rounding-over-1-w
 kind: issue
 title: A needle channel turned off the axes refuses the reduction's sector question at ε 1e-9, its direction 4.7e-9 rad off its edge, from a source not yet located
-status: open
+status: closed
 opened: 2026-10-25
+closed: 2026-12-25
 priority: P2
 cost: M
 ---
@@ -84,9 +85,19 @@ Measured at `067bb6e8` with the FLUSH red fixed
 - **Rounding decides it.** At 10.5 and 15ε turned, and in every aligned and moved pose, the same pair reads Zero and glues. Both carriers are fitted from corners `w` apart in one direction, so their normals carry rounding near `u·|p|/w`, about `1e-8` rad. That is this row's hypothesis, on the carriers rather than a sector direction.
 - **The moved pose now builds at every width.** This row's "fitting the planes from corners is not the cause" was read while the moved channel still refused. On this head, the one refusal left is in the fitted pose.
 
-## The turned 12ε channel builds (2026-12-24)
+## Closed (2026-12-25): the last refusal builds
 
-With every corner read by its edges (`geom_brep::claim::corner`), the five
-runs of the turned 12ε channel build at ε 1e-9, at their volumes and tier 3′,
-and the row above wants every run to build. The direction's source is still
-not located.
+The one refusal left was the turned 12ε channel's five runs at ε 1e-9, their
+end faces left unglued because the carriers' parallel rung read their
+normals' rounding, about `u·|p|/w`, in band. The face-pair door now asks how
+far each face stands from the other's carrier over the face itself
+(`topo::boolean::seated_pair_decided`), and over a face `w` across that
+rounding moves nothing by more than about `u·|p|`. So the source this row
+asks for is the carriers fitted from corners `w` apart, which this door no
+longer reads past the faces' own reach.
+
+Every run of the pin builds at ε 1e-9: five operations at five widths (10.5,
+12, 15, 21 and 30ε) in three poses, each held to tier 3′, its volume and its
+corners. Each built body was also cut in half across the channel, once, off
+the suite: the 75 results pass tiers 3 and 3′, their volumes within 1% of the
+half channel's.

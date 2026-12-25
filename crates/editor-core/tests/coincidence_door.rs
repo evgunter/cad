@@ -3717,7 +3717,7 @@ fn two_annuli_are_one_plane_only_where_every_end_is_one_height() {
 }
 
 /// **Two octants of a ball are one sphere only where the arc's centre
-/// is on the axis** (`octant_turned_about_its_corner`). The copy turns a
+/// is on the axis** (`quarter_beside_its_turn`). The copy turns a
 /// quarter about the corner both spheres are read to be centred at, and
 /// both radii are the one arc's, so nothing the two walls state tells
 /// them apart. With the arc's radius moved off the disc's reach (`0.45`
@@ -3730,7 +3730,7 @@ fn two_annuli_are_one_plane_only_where_every_end_is_one_height() {
 /// stops proving where it is not.
 #[test]
 fn two_octants_are_one_sphere_only_where_the_arcs_centre_is_on_the_axis() {
-    use crate::corpus::octant_turned_about_its_corner::{REACH, swept_at};
+    use crate::corpus::quarter_beside_its_turn::{REACH, swept_at};
     let (moved, octants) = swept_at("ball", 0.45);
     let ev = run(&moved.doc);
     let axes = octants.map(|octant| {
@@ -3762,6 +3762,85 @@ fn two_octants_are_one_sphere_only_where_the_arcs_centre_is_on_the_axis() {
         ["SameOriented CarrierLadder CarrierVerdict"],
         "one variable for the reach and the radius"
     );
+}
+
+/// **Two walls about one axis are one cone, and one torus.** A quarter of
+/// a knob, its rim on a torus and its shoulder on a cone, united with its
+/// copy turned a quarter about its own axis: each wall and its copy are
+/// one surface at every value of the variables, and proven so.
+///
+/// Red if the pairs are read only over the faces' covers, whose ends are
+/// numbers that no symbol shows to be zero.
+#[test]
+fn a_knobs_walls_and_their_turn_about_its_axis_are_one_cone_and_one_torus() {
+    let cd = crate::corpus::quarter_beside_its_turn::knob_beside_its_turn();
+    let (_, lines) = door_lines(&cd);
+    let walls: Vec<_> = lines
+        .iter()
+        .filter(|line| line.contains("CarrierLadder"))
+        .collect();
+    assert_eq!(
+        walls, ["SameOriented CarrierLadder CarrierVerdict"; 2],
+        "{lines:?}"
+    );
+    let ev = run(&cd.doc);
+    let whole = crate::corpus::body_of(&ev, cd.result.expect("the union"));
+    let mut kinds: Vec<_> = whole
+        .described_surfaces()
+        .map(|(_, s)| s.kind())
+        .filter(|kind| *kind != geom::SurfaceKind::Plane)
+        .collect();
+    kinds.sort_by_key(|kind| format!("{kind:?}"));
+    kinds.dedup();
+    assert_eq!(
+        kinds,
+        [geom::SurfaceKind::Cone, geom::SurfaceKind::Torus],
+        "the round walls are the two"
+    );
+}
+
+/// **Two knobs of one shape by value are not one cone and one torus.** The
+/// knob and a second one, drawn by variables of its own that hold the same
+/// numbers, turned beside it: each round wall and its twin part at another
+/// value of a variable the two do not share, so neither pair is proven.
+/// Where the second shares all but one, the wall that variable shapes is
+/// the unproven one.
+#[test]
+fn two_knobs_equal_by_value_alone_are_not_proven_one() {
+    use crate::corpus::quarter_beside_its_turn::knob_beside_another;
+    let unproven = |own: &[&'static str]| {
+        let (_, lines) = door_lines(&knob_beside_another(own));
+        let walls: Vec<_> = lines
+            .into_iter()
+            .filter(|l| l.contains("CarrierLadder"))
+            .collect();
+        assert_eq!(walls.len(), 2, "{own:?}: {walls:?}");
+        walls.iter().filter(|l| l.contains("unproven")).count()
+    };
+    assert_eq!(unproven(&[]), 0, "one set of variables");
+    for (own, want) in [("tube", 2), ("neck", 1)] {
+        assert_eq!(unproven(&[own]), want, "the second's own {own}");
+    }
+}
+
+/// **The knob unites with its turn at the bare box scalar as at `f64`**:
+/// each round wall and its copy are one carrier, though the box knows
+/// their data only to a rounding.
+///
+/// Red if the two bounds on a wall's distance from its copy
+/// (`geom_brep::claim`) are read over their hull where the box cannot
+/// order their ends.
+#[test]
+fn a_knob_unites_with_its_turn_at_the_box_scalar() {
+    certifies_at_interval(&crate::corpus::quarter_beside_its_turn::knob_beside_its_turn());
+}
+
+/// **The octant unites with its turn at the bare box scalar as at `f64`**,
+/// every carrier known only to a rounding.
+#[test]
+fn an_octant_unites_with_its_turn_at_the_box_scalar() {
+    use crate::corpus::quarter_beside_its_turn::{REACH, swept_at};
+    certifies_at_interval(&swept_at("reach", REACH).0);
 }
 
 /// **A revolve that meets nothing reports nothing.** A ring typed by

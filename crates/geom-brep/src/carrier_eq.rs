@@ -254,6 +254,12 @@ pub enum CoincidenceMeasure {
     /// boundary's in-band reading, a finite one, unlike
     /// [`Self::Poisoned`].
     Unread(Indeterminate),
+    /// The two bounds on every point of a face, its cover's own range and
+    /// its tilt's, miss by a gap in the band
+    /// ([`crate::claim::AllRefused::MissInBand`]). Quotes the gap, which is
+    /// between the bounds: no face's stand-off from a carrier was read, so
+    /// nothing says the faces are near one carrier.
+    BoundsMiss(Indeterminate),
 }
 
 impl CoincidenceMeasure {
@@ -262,7 +268,10 @@ impl CoincidenceMeasure {
     #[must_use]
     pub const fn reported(self) -> Indeterminate {
         match self {
-            Self::Undecided(diag) | Self::Poisoned(diag) | Self::Unread(diag) => diag,
+            Self::Undecided(diag)
+            | Self::Poisoned(diag)
+            | Self::Unread(diag)
+            | Self::BoundsMiss(diag) => diag,
         }
     }
 
@@ -284,6 +293,17 @@ impl CoincidenceMeasure {
     /// A measure that did not decide zero, as what it is ([`Kept::of`]).
     pub fn not_zero(diag: Indeterminate) -> Self {
         Self::of_kept(Kept::of(diag))
+    }
+
+    /// The gap between two bounds that did not decide
+    /// ([`crate::claim::AllRefused::MissInBand`]), as what it is: poisoned
+    /// where it is not finite.
+    #[must_use]
+    pub fn bounds_miss(diag: Indeterminate) -> Self {
+        match Self::not_zero(diag) {
+            Self::Undecided(diag) => Self::BoundsMiss(diag),
+            measure => measure,
+        }
     }
 
     /// A kept reading's measure: a limit is unreadable, an in-band

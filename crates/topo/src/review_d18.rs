@@ -3638,6 +3638,10 @@ fn read_every_key(body: &Body<f64>, capture: &PanicCapture) -> Exposure {
         let pair = |unread: Option<PairUnread>| match unread {
             None => Ok(true),
             Some(PairUnread::OutsideInventory) => outside(),
+            // The face read, and two of its readings disagree: a typed
+            // refusal, and no record's miss.
+            // engine-leaves: row work/onecopy/the-census-sort-of-a-boolean-refusal-has-no-legal-home-under-topo-homes
+            Some(PairUnread::InsideDisagrees { .. }) => Ok(false),
             Some(PairUnread::Extent(_)) => Ok(false),
         };
         judge_read(

@@ -254,12 +254,12 @@ use geom_core::{
 };
 
 use crate::body::Body;
+use crate::carrier_pair_read::CarrierPairRead;
 use crate::chord_join::JoinError;
 use crate::coincidence::{Cited, Cites};
 use crate::contact::GlueClass;
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, ShellKey, VertexKey};
 use crate::euler::EulerOpError;
-use crate::face_regions::CarrierPairRead;
 use crate::line_runs::{FaceUnread, LineRun, line_runs_through_faces, line_through_both_faces};
 use crate::live::Proven;
 use crate::meeting::{CONIC_EDGES_RECOURSE, CONIC_OUTLINE_RECOURSE, meeting_recourse};
@@ -334,7 +334,7 @@ pub use carrier_pair::{FacesParted, UnpartedReading, carrier_pair_faces_parted};
 pub use carrier_pair::{
     InsideGap, InsideWitness, PairUnread, PairVerdict, SameCarrier, carrier_pair_arm,
     carrier_pair_decided, carrier_pair_relation, cylinder_pair_data, flush_pair_relation,
-    held_pair_decided, seated_pair_decided, seated_planes_over_ball,
+    held_pair_decided, seated_carriers_over_ball, seated_pair_decided,
 };
 pub use contact_verify::{rest_pair_verdict, tangent_pair_relation};
 pub use voids::{
@@ -422,6 +422,14 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             }
             R::InsidePoint => {
                 "whether a point looked for inside a plane face lies on the face's plane"
+            }
+        });
+    }
+    // The face-pair door's two bounds (`geom_brep::claim`).
+    if let Some(read) = geom_core::decision::Decision::of(predicate) {
+        return Some(match read {
+            geom_brep::claim::ClaimRead::BoundsMeet => {
+                "whether two bounds on how far a face stands from another face's carrier agree"
             }
         });
     }
@@ -2651,7 +2659,9 @@ pub(crate) fn readable_coincidence(
         // No point inside either face known: the maximal-faces gate
         // routes it before this ([`crate::merge_faces::ContinuationUnread::Inside`]),
         // so here it quotes the boundary's in-band reading.
-        CoincidenceMeasure::Undecided(diag) | CoincidenceMeasure::Unread(diag) => Ok(diag),
+        CoincidenceMeasure::Undecided(diag)
+        | CoincidenceMeasure::Unread(diag)
+        | CoincidenceMeasure::BoundsMiss(diag) => Ok(diag),
     }
 }
 

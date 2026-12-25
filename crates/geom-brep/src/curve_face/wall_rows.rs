@@ -430,9 +430,9 @@ fn a_closed_span_that_touches_elsewhere_has_a_side_at_both_ends() {
     assert!(matches!(stop, Ok(Leaves::Above)), "{stop:?}");
 }
 
-/// **So does a near miss in the band far out**: the crossing reading
-/// refuses the miss in a window of its own, and the stretch from either
-/// end to that window has a side.
+/// **A near miss in the band elsewhere on a closed span leaves both its
+/// ends a side**: the crossing reading refuses the miss in a window of its
+/// own, and the stretch from either end to that window has a side.
 #[test]
 fn a_closed_span_in_band_elsewhere_has_a_side_at_both_ends() {
     let whole = (0.0, std::f64::consts::TAU);
@@ -721,4 +721,35 @@ fn an_end_enclosed_past_the_zero_leaves_by_its_harmonic() {
             surface.kind()
         );
     }
+}
+
+/// **A nearly closed arc whose far end stands in the band's gap off the
+/// surface refuses, from the end that meets it too**: the ends stand 15ε
+/// apart, so the crossing reading's one window, over the far end, holds the
+/// departure's own meeting as well, and nothing past that meeting is read.
+/// The arc stands a unit and more off the plane, so `On` would be false.
+/// Red where a window over the stretch's start leaves the stretch.
+#[test]
+fn a_window_over_the_departures_start_leaves_nothing_read() {
+    let plane = geom::Surface::Plane {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+    };
+    let (s, c) = 0.3f64.sin_cos();
+    let ahead = Vec3::new(c, 0.0, s);
+    let out = Vec3::new(s, 0.0, -c);
+    let circle = Curve3::circle(
+        Point3::origin() - out,
+        out.cross(ahead),
+        Size::fixture(1.0),
+        out,
+    );
+    let span = Span::new(&circle, (0.0, std::f64::consts::TAU - 15.0 * ZERO));
+    let left = departure(ANY_READING, &span, SpanEnd::Start, &plane, band());
+    assert!(
+        matches!(
+            left,
+            Err(super::carrier_distance::DepartureRefusal::Cross(_))
+        ),
+        "{left:?}"
+    );
 }

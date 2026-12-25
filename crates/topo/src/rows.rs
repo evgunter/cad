@@ -569,8 +569,6 @@ geom_core::decisions! {
     pub enum SplitRuleRead {
         /// The corner's face has an extent.
         Extent,
-        /// A tangent corner parts from the plane at second order.
-        Osculation,
     }
 }
 
