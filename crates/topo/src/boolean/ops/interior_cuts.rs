@@ -733,6 +733,7 @@ fn some_piece_wholly(
         Ok(_) => Rung::Passes,
         Err(diag) => Rung::InBand(diag),
     };
+    // any-climb: pin — a_whole_loop_that_places_a_cut_in_leaves_no_escalation
     climb(Answering::Any, pieces, piece)
         .into_reading()
         .map(|answer| answer.is_some())

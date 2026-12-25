@@ -9387,10 +9387,8 @@ fn envelope_verdict<T: Decide>(
         Ok(decided) if decided.sign == Sign::Zero => Ok(()),
         Ok(_) => Err(PcurveCertifyError::ResidualExceeded {
             check: general(naming(|| {
-                over_a_channel(placement, |x| {
-                    decide(EnvelopeRead::Term, Margin::of(x), band) == Ok(Sign::Positive)
-                })
-                .unwrap_or_else(named)
+                over_a_channel(placement, band, |read| read == Some(Sign::Positive))
+                    .unwrap_or_else(named)
             })),
             sample: 0,
         }),
@@ -9413,21 +9411,27 @@ fn hull_verdict<T: Decide>(
     envelope_verdict(bound, (placement, T::zero), band, || PcurveCheck::Envelope)
 }
 
-/// The first channel, `u` before `v`, whose placement term `over` holds of.
-fn over_a_channel<T: Real>((u, v): (T, T), mut over: impl FnMut(T) -> bool) -> Option<PcurveCheck> {
+/// The first channel, `u` before `v`, whose placement term's reading `over`
+/// holds of, `None` a reading that is undecided.
+fn over_a_channel<T: Decide>(
+    (u, v): (T, T),
+    band: Band,
+    over: impl Fn(Option<Sign>) -> bool,
+) -> Option<PcurveCheck> {
     [(u, EnvelopeTerm::FidelityU), (v, EnvelopeTerm::FidelityV)]
         .into_iter()
-        .find_map(|(x, term)| over(x).then_some(PcurveCheck::EnvelopeTerm(term)))
+        .find_map(|(x, term)| {
+            let read = decide(EnvelopeRead::Term, Margin::of(x), band).ok();
+            over(read).then_some(PcurveCheck::EnvelopeTerm(term))
+        })
 }
 
 /// The check a refused envelope of a lane that carries [`placement_terms`]
 /// names: the placement term that is not zero alone, else the lane's own
 /// envelope.
 fn placement_named<T: Decide>(placement: (T, T), band: Band) -> PcurveCheck {
-    over_a_channel(placement, |x| {
-        decide(EnvelopeRead::Term, Margin::of(x), band) != Ok(Sign::Zero)
-    })
-    .unwrap_or(PcurveCheck::Envelope)
+    over_a_channel(placement, band, |read| read != Some(Sign::Zero))
+        .unwrap_or(PcurveCheck::Envelope)
 }
 
 /// **The check that a refusal decided already is told at**: what `read`
