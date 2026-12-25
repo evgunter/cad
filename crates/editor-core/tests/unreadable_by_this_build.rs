@@ -142,16 +142,17 @@ fn a_step_named_continue_to_refuses_naming_it() {
     }
 }
 
-/// **A stored `Line` straight off a leg's end refuses at load.** Every
-/// word of the document is one this build knows, so the parse passes it
-/// and the load door's check of the lattice names the step.
+/// **A stored `Line` straight off a leg's end loads, and its evaluation
+/// refuses at that step.** Every word of the document is one this build
+/// knows, and the load door judges no order of steps, as the edit doors
+/// judge none, so the document opens and its profile says what to write.
 ///
 /// The bytes are a saved chain whose `Tangent` step is taken out, and
-/// the chain as saved loads.
+/// the chain as saved replays.
 #[test]
-fn a_stored_line_off_a_leg_end_refuses_at_the_lattice() {
+fn a_stored_line_off_a_leg_end_loads_and_refuses_at_that_step() {
     let doc = ProfileDoc::empty_derived("a-stored-line-off-a-leg-end", Tol::witness());
-    let (doc, _) = insert(
+    let (doc, id) = insert(
         doc,
         Node::Profile(ProfileProgram {
             ids: Vec::new(),
@@ -167,7 +168,16 @@ fn a_stored_line_off_a_leg_end_refuses_at_the_lattice() {
         }),
     );
     let text = save(&doc, Tol::witness()).expect("saves");
-    load(&text, Tol::witness()).expect("the declared run loads");
+    let replayed = |text: &str| {
+        let doc = load(text, Tol::witness()).expect("loads");
+        let Some(Node::Profile(program)) = doc.node(id) else {
+            panic!("{id} is the profile")
+        };
+        program
+            .pieces(&doc.var_env::<f64>(), Tol::witness())
+            .map(|_| ())
+    };
+    assert_eq!(replayed(&text), Ok(()), "the declared run replays");
     let (header, mut v) = split(&text);
     let profile = v["snapshot"]["nodes"]
         .as_object_mut()
@@ -176,18 +186,15 @@ fn a_stored_line_off_a_leg_end_refuses_at_the_lattice() {
     let chain = profile["loops"][0]["Chain"].as_array_mut().unwrap();
     assert_eq!(chain.remove(2), "Tangent");
     profile["ids"][0].as_array_mut().unwrap().remove(2);
-    match load(&join(&header, &v), Tol::witness()) {
-        Err(PersistError::ProfileProgram { refusal, .. }) => assert_eq!(
-            *refusal,
-            ProgramRefusal::Transition {
-                loop_: 0,
-                step: 2,
-                state: profile::TipState::DirectedPoint,
-                verb: Some(profile::Verb::Line),
-            }
-        ),
-        other => panic!("a bare line off a leg end must refuse the program, got {other:?}"),
-    }
+    assert_eq!(
+        replayed(&join(&header, &v)),
+        Err(ProgramRefusal::Transition {
+            loop_: 0,
+            step: 2,
+            state: profile::TipState::DirectedPoint,
+            verb: Some(profile::Verb::Line),
+        })
+    );
 }
 
 /// A snapshot of the wrong JSON type: the refusal names the type the

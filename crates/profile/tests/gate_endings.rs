@@ -102,7 +102,7 @@ fn the_undecided_endings_follow_the_gates_kind() {
     };
     let junction = "if the angle is real, lengthen the shorter leg (or grow an arc's radius); \
                     if smooth, declare it: .tangent() in place of the director, or, where the \
-                    leg aims itself, .tangent().line_to(p) or, for an arc, .tangent().arc_to(End { p }); \
+                    leg aims itself, .tangent().line_to(p) or .tangent().arc_to(End { p }); \
                     otherwise move the geometry";
     let cases = [
         (

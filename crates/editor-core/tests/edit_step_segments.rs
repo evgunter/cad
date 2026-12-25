@@ -3036,6 +3036,7 @@ fn a_fused_steps_three_radii_each_reach_their_own_wall() {
             dx: fixture::scl(-1.0),
             dy: fixture::scl(0.0),
         },
+        ProgramStep::Tangent,
         ProgramStep::Line(len(2.0)),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
@@ -3157,7 +3158,7 @@ fn assert_rotated_fillet_is_answered(id: &str, s: f64, want_reversed: bool) {
     let c = &r.structure.canonical.loops[0];
     assert_eq!(c.reversed, want_reversed, "{id}: the winding case");
     assert_eq!(
-        span(&r, 3).len(),
+        span(&r, 4).len(),
         2,
         "{id}: the fillet owns its run in and its arc"
     );
@@ -3170,7 +3171,7 @@ fn assert_rotated_fillet_is_answered(id: &str, s: f64, want_reversed: bool) {
     assert_eq!(written(&row.doc, *expr), radius);
     assert_eq!(
         owner_of(&r, &edge),
-        3,
+        4,
         "{id}: credited to the fillet, which owns it"
     );
     let got = wall_radius(&row.ev, row.ext, &pv.pieces, edge)
@@ -3373,12 +3374,13 @@ fn a_fillet_arcs_two_radii_each_reach_their_own_wall() {
             dx: fixture::scl(-1.0),
             dy: fixture::scl(0.0),
         },
+        ProgramStep::Tangent,
         ProgramStep::Line(len(2.0)),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     assert_eq!(
         chain.step_radii(),
-        vec![(3, &fillet), (3, &carrier)],
+        vec![(4, &fillet), (4, &carrier)],
         "one step, two radius arguments, in slot order"
     );
     let row = fixture::wall_row("fillet-arc-radius", vec![chain]);

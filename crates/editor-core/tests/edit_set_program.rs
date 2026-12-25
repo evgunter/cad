@@ -1785,7 +1785,7 @@ fn two_pieces_on_one_carrier_are_one_wall_named_by_both() {
         RoleSeg::Lateral(
             PieceRun::new(vec![
                 piece(ids[0][2], PieceRole::Leg),
-                piece(ids[0][3], PieceRole::RunIn),
+                piece(ids[0][4], PieceRole::RunIn),
             ])
             .expect("two pieces are a run"),
         ),
@@ -1798,7 +1798,7 @@ fn two_pieces_on_one_carrier_are_one_wall_named_by_both() {
     let ev = fixture::run(&doc, &EvalOptions::default());
     for (one, what) in [
         (wall_by(ext, ids[0][2], PieceRole::Leg), "the leg"),
-        (wall_by(ext, ids[0][3], PieceRole::RunIn), "the run in"),
+        (wall_by(ext, ids[0][4], PieceRole::RunIn), "the run in"),
     ] {
         assert!(
             table(&ev, ext).lookup(&one).is_none(),
@@ -1851,16 +1851,16 @@ fn corner_at(filleted: bool, o: (f64, f64), s: f64, r: f64) -> LoopProgram<Formu
 }
 
 /// The keep map from the sharp [`corner_at`] to the filleted one: every
-/// old step kept, the fillet and its arrival `at` new.
+/// old step kept, the `tangent`, the fillet and its arrival `at` new.
 fn sharp_to_filleted(old: &[StepId]) -> Vec<Option<StepId>> {
     let o = |k: usize| Some(old[k]);
-    vec![o(0), o(1), o(2), None, o(3), None, o(4), o(5), o(6)]
+    vec![o(0), o(1), o(2), None, None, o(3), None, o(4), o(5), o(6)]
 }
 
 /// The keep map from the filleted [`corner_at`] to the sharp one: the
-/// fillet and its arrival `at` dropped.
+/// `tangent`, the fillet and its arrival `at` dropped.
 fn filleted_to_sharp(old: &[StepId]) -> Vec<Option<StepId>> {
-    [0, 1, 2, 4, 6, 7, 8].map(|k| Some(old[k])).to_vec()
+    [0, 1, 2, 5, 7, 8, 9].map(|k| Some(old[k])).to_vec()
 }
 
 /// **An action's strand of a piece a kept step stopped drawing
@@ -2310,7 +2310,7 @@ fn drawable_roles<S: std::fmt::Debug>(lp: &LoopProgram<S>) -> Vec<Vec<PieceRole>
         LoopProgram::Chain(steps) => steps
             .iter()
             .map(|step| match step {
-                ProgramStep::At(_) | ProgramStep::Toward { .. } => vec![],
+                ProgramStep::At(_) | ProgramStep::Toward { .. } | ProgramStep::Tangent => vec![],
                 ProgramStep::Line(_) | ProgramStep::LineTo(_) | ProgramStep::FarEndTo(_) => {
                     vec![PieceRole::Leg]
                 }
@@ -2693,8 +2693,8 @@ fn a_fillet_inserted_after_a_kept_leg_reports_the_legs_wall() {
 
 /// **An action that breaks a run and joins it again strands nothing**
 /// (`MaintenanceNet`): every name the bottom's run and legs can spell is
-/// held; inserting a director between the legs strands the run's wall,
-/// rims and the rest the run held, and dropping it again strands the
+/// held; a director for the `tangent` between the legs strands the run's
+/// wall, rims and the rest the run held, and the `tangent` back strands the
 /// legs' walls and the corner's strut, which denoted something only
 /// between the two edits. A net judged against the end document alone
 /// keeps those; judged against the start too, it keeps none, while the
@@ -2717,22 +2717,21 @@ fn an_action_that_breaks_a_run_and_joins_it_again_strands_nothing() {
     let held = held_candidates(&doc, profile, ext, Through::Extrude);
     let doc = hang(doc, ext, &held);
     let o = ids_of(&doc, profile)[0].clone();
-    let k = |i: usize| Some(o[i]);
     let broken = set_program(
         &doc,
         profile,
         vec![stationed(true)],
-        vec![vec![k(0), k(1), k(2), None, k(3), k(4), k(5), k(6), k(7)]],
+        vec![but_the_joint(&o)],
     )
-    .expect("the director is inserted");
+    .expect("a director stands for the `tangent`");
     let b = ids_of(&broken.doc, profile)[0].clone();
     let joined = set_program(
         &broken.doc,
         profile,
         vec![stationed(false)],
-        vec![[0, 1, 2, 4, 5, 6, 7, 8].map(|i| Some(b[i])).to_vec()],
+        vec![but_the_joint(&b)],
     )
-    .expect("the director is dropped");
+    .expect("the `tangent` stands for the director");
     assert!(
         strands(&broken.maintenance) > 0 && strands(&joined.maintenance) > 0,
         "each edit alone strands names: {:?} then {:?}",
@@ -2780,7 +2779,7 @@ fn corner_cw(filleted: bool) -> LoopProgram<Formula> {
 }
 
 /// A unit-high box whose bottom side is two legs, `1` then `2` long,
-/// with the second continuing the first, or turned off it by a
+/// with the second carrying on from the first by `tangent`, or turned off it by a
 /// director (`bent`): one bottom wall over a run, or two walls with a
 /// corner between them.
 fn stationed(bent: bool) -> LoopProgram<Formula> {
@@ -2793,9 +2792,10 @@ fn stationed(bent: bool) -> LoopProgram<Formula> {
         toward(1.0, 0.0),
         ProgramStep::Line(len(1.0)),
     ];
-    if bent {
-        steps.push(toward(1.0, 0.2));
-    }
+    steps.push(match bent {
+        true => toward(1.0, 0.2),
+        false => ProgramStep::Tangent,
+    });
     steps.extend([
         ProgramStep::Line(len(2.0)),
         toward(0.0, 1.0),
@@ -2806,11 +2806,21 @@ fn stationed(bent: bool) -> LoopProgram<Formula> {
     LoopProgram::Chain(steps)
 }
 
+/// The keep map between the two [`stationed`] boxes, either way: every
+/// step kept but the one at the joint of the bottom's legs, which is the
+/// `tangent` in one and the director in the other.
+fn but_the_joint(old: &[StepId]) -> Vec<Option<StepId>> {
+    old.iter()
+        .enumerate()
+        .map(|(at, &id)| (at != 3).then_some(id))
+        .collect()
+}
+
 /// **A reshaping that joins two walls into a run, or breaks a run in
 /// two, reports what it took, whole** (DM7): every piece stays drawn,
 /// so only the partition's runs and corners move. Breaking the
-/// bottom's run (a director inserted between its legs) takes the run's
-/// wall and rims; joining it (the director dropped) takes each leg's
+/// bottom's run (a director for the `tangent` between its legs) takes the run's
+/// wall and rims; joining it (the `tangent` back) takes each leg's
 /// own wall and rims, `Took::Run`, and the strut and cap vertices at
 /// the corner that became a station, `Took::Corner`. The struts a break
 /// adds and the corners either keeps are not reported. Through an
@@ -2820,22 +2830,14 @@ fn stationed(bent: bool) -> LoopProgram<Formula> {
 /// reshaping's values, which resolution diagnoses and no report says.)
 #[test]
 fn a_reshaping_that_joins_or_breaks_a_run_reports_it_whole() {
-    let breaks = |d: &ProfileDoc, p: RecipeNodeId| {
-        let o = &ids_of(d, p)[0];
-        let k = |i: usize| Some(o[i]);
-        vec![vec![k(0), k(1), k(2), None, k(3), k(4), k(5), k(6), k(7)]]
-    };
-    let joins = |d: &ProfileDoc, p: RecipeNodeId| {
-        let o = &ids_of(d, p)[0];
-        vec![[0, 1, 2, 4, 5, 6, 7, 8].map(|i| Some(o[i])).to_vec()]
-    };
+    let keep = |d: &ProfileDoc, p: RecipeNodeId| vec![but_the_joint(&ids_of(d, p)[0])];
     for through in [Through::Extrude, Through::Revolve] {
         let n = report_through(
             &format!("{through:?}: broken"),
             through,
             vec![stationed(false)],
             vec![stationed(true)],
-            &breaks,
+            &keep,
         );
         assert!(
             n.took.contains(&editor_core::Took::Run)
@@ -2847,7 +2849,7 @@ fn a_reshaping_that_joins_or_breaks_a_run_reports_it_whole() {
             through,
             vec![stationed(true)],
             vec![stationed(false)],
-            &joins,
+            &keep,
         );
         for took in [editor_core::Took::Run, editor_core::Took::Corner] {
             assert!(
@@ -2888,7 +2890,18 @@ fn fillet_moved(rise: f64) -> (Vec<LoopProgram<Formula>>, Vec<LoopProgram<Formul
 fn fillet_moved_keep(d: &ProfileDoc, p: RecipeNodeId) -> Vec<Vec<Option<StepId>>> {
     let o = &ids_of(d, p)[0];
     let k = |i: usize| Some(o[i]);
-    vec![vec![k(0), None, k(4), None, k(3), None, k(5), k(6), k(8)]]
+    vec![vec![
+        k(0),
+        None,
+        k(5),
+        None,
+        k(3),
+        k(4),
+        None,
+        k(6),
+        k(7),
+        k(9),
+    ]]
 }
 
 /// **A fillet moved to another corner reports exactly what it takes**,
