@@ -11492,6 +11492,16 @@ fn junction_of<T: crate::props::AtRestPolicy>(
 /// sphere. A **cone and a torus** claim nothing, since the other line may cross
 /// the tube.
 ///
+/// **Two tori** are asked whether their axes read as one across `meet`
+/// ([`geom_brep::axis_pose`]), and nothing more. A shared curve that is no
+/// parallel would sweep out one surface as both turn, and two faces on one
+/// carrier are glued as that before this, so the rim is a parallel of each. The
+/// routing holds the two normals aligned round it, so in every half plane the
+/// two tubes' circles touch at the rim. Two pipe bends share a circle round
+/// their tubes with the normals aligned too, but about two axes, and may meet
+/// again. The section's own pose for two tori is not asked: it reads the
+/// tubes' gap as well, which the rim has settled.
+///
 /// All this is of a pair that touches exactly, and the readings hold it within
 /// the band. The pose's are metered over `meet`, and the routing's angle over
 /// the farther of the two faces' reaches ([`crate::rim_wedge::classify_shared_rim`]),
@@ -11511,6 +11521,11 @@ fn meet_at_the_rim_alone<T: geom_brep::ScalarLanes>(
     use geom::SurfaceKind::{Cone, Sphere};
     if matches!((a.kind(), b.kind()), (Cone, Sphere) | (Sphere, Cone)) {
         return Ok(true);
+    }
+    if let (geom::Surface::Torus { frame: fa, .. }, geom::Surface::Torus { frame: fb, .. }) = (a, b)
+    {
+        let pose = geom_brep::axis_pose(fa.axis_line(), fb.axis_line(), |_| T::zero(), meet, band);
+        return Ok(matches!(pose, geom_brep::AxisPose::Coaxial { .. }));
     }
     Ok(matches!(coaxial_circle((a, b), meet, band)?, Ok(Some(_))))
 }
