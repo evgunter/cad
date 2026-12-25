@@ -97,11 +97,6 @@ pub(crate) const FILED: &[(&str, &str)] = &[
     ),
     // work/profile/paths-refusals-short-of-the-shape-guard.md
     (
-        "ProfileReplay/Path/CircleSplitCount",
-        "circle_split needs between 2 and 4294967295 arcs",
-    ),
-    ("ProfileReplay/Path/SeamRetrimsArcFirstSide", "p"),
-    (
         "Profile/TangentialContact",
         "tangential contact between loop 0 segment 1 and loop 0 segment 3",
     ),
@@ -5774,14 +5769,28 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
             verb: Some(profile::Verb::CloseTo),
         },
     );
+    // An arc spec that a leg's end does not take, by the verb with the
+    // most forms there.
+    let spec = ReplayError::new(
+        2,
+        ReplayErrorKind::Transition {
+            state: TipState::DirectedPoint,
+            verb: Some(profile::Verb::ArcTo),
+        },
+    );
     path.into_iter()
         .map(|(n, p)| {
+            let misspelled = profile::test_support::step_misspellings(&p.to_string());
+            assert!(misspelled.is_empty(), "{misspelled:#?}");
             (
                 format!("ProfileReplay/Path/{n}"),
                 ReplayError::new(2, ReplayErrorKind::Path(p)),
             )
         })
-        .chain([("ProfileReplay/Transition".to_owned(), transition)])
+        .chain([
+            ("ProfileReplay/Transition".to_owned(), transition),
+            ("ProfileReplay/Transition(spec)".to_owned(), spec),
+        ])
         .map(|(n, error)| {
             (
                 n,

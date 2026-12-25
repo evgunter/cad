@@ -247,9 +247,11 @@ fn no_verb_that_takes_a_bearing_has_a_row_at_a_leg_end() {
 fn a_bearing_taking_step_off_a_leg_end_is_refused_at_that_step() {
     let radius = spec(ArcMode::Radius, None);
     let leg_end = prefix(TipState::DirectedPoint);
-    let arc_to = |mode| Step::ArcTo(spec(mode, Some(TargetKind::Point)));
+    let arc_to = |mode| Step::ArcTo(spec(mode, None));
     for step in [
-        arc_to(ArcMode::End),
+        Step::ArcTo(ArcData::End {
+            target: Target::Point(Point2::new(3.0, 4.0)),
+        }),
         arc_to(ArcMode::Sweep),
         arc_to(ArcMode::ArcLen),
         Step::Line(1.0),

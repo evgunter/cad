@@ -487,7 +487,8 @@ fn an_arc_leg_on_an_open_fillet_names_the_fused_verbs() {
         .unwrap_err();
     assert!(matches!(err, PathError::ArcLegOnOpenFillet { .. }));
     assert!(
-        err.to_string().contains("fillet_arc(r, spec)"),
+        err.to_string()
+            .contains("\"fillet corner onto arc\" (`fillet_arc`)"),
         "the refusal must name the verbs that author an arc arrival: {err}"
     );
 }
@@ -523,7 +524,8 @@ fn a_seam_fillet_onto_an_arc_first_side_names_the_closing_door() {
     let err = arrival.to(Start, Tol::witness()).unwrap_err();
     assert!(matches!(err, PathError::SeamRetrimsArcFirstSide));
     assert!(
-        err.to_string().contains("Center { c, winding, p: Start }"),
+        err.to_string()
+            .contains("(`fillet_arc`) with the arc by its centre and ending at Start"),
         "the refusal must name the close that KEEPS the entry vertex: {err}"
     );
 }

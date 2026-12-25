@@ -2826,7 +2826,7 @@ impl<T: Real> Tell for PathError<T> {
             ),
             Self::SeamArrivalOffDirection { margin, arm } => write!(
                 f,
-                "the declared seam arrival does not continue the \
+                "the seam declared as Start, arriving tangent (`arrives_tangent`), does not continue the \
                  entry\'s outgoing direction: it misses by {margin} over the arriving \
                  leg\'s {arm} arm. {recourse}",
                 recourse = geom_core::move_recourse!(
@@ -9619,7 +9619,7 @@ mod stored_arc_landing {
         }
         let said = refusal.to_string();
         assert!(
-            said.contains("step 1's leg (arc_to)")
+            said.contains("step 1's leg, \"arc\" (`arc_to`), built")
                 && said.contains("its end vertex")
                 && said.contains(crate::validate::ARC_SCENE_RESOLUTION_RECOURSE),
             "the sibling's sentence names the step, the point and the recourse: {said}"
