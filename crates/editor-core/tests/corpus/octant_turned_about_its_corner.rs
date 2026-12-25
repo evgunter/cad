@@ -24,8 +24,69 @@ pub const REACH: f64 = 0.5;
 /// The scene, its octant and the turned copy, the arc's radius at the
 /// variable `ball`: `"reach"`, the reach's own, or another of value `at`.
 pub fn swept_at(ball: &'static str, at: f64) -> (CorpusDoc, [RecipeNodeId; 2]) {
+    let steps = vec![
+        ProgramStep::At([zero(), zero()]),
+        ProgramStep::LineTo(ProgramTarget::Point([read("reach"), zero()])),
+        ProgramStep::Angle(quarter()),
+        ProgramStep::ArcTo(ProgramArcData::Sweep {
+            r: read(ball),
+            side: profile::ArcSide::Left,
+            angle: quarter(),
+        }),
+        ProgramStep::LineTo(ProgramTarget::Start),
+    ];
+    beside_its_turn(&[("reach", REACH), (ball, at)], steps, TargetAxis::Z)
+}
+
+/// **A quarter of a turned knob and its copy turned a quarter about the
+/// knob's own axis.** Its rim is a torus's wall and its shoulder, from the
+/// rim's top to the neck, a cone's; the copy stands on the knob's axis, so
+/// each wall and its copy are one surface whatever the variables are.
+pub fn knob_beside_its_turn() -> CorpusDoc {
+    let steps = vec![
+        ProgramStep::At([zero(), zero()]),
+        ProgramStep::LineTo(ProgramTarget::Point([read("reach"), zero()])),
+        ProgramStep::Angle(quarter()),
+        ProgramStep::ArcTo(ProgramArcData::Sweep {
+            r: read("tube"),
+            side: profile::ArcSide::Left,
+            angle: quarter(),
+        }),
+        ProgramStep::LineTo(ProgramTarget::Point([read("neck"), read("tall")])),
+        ProgramStep::LineTo(ProgramTarget::Point([zero(), read("tall")])),
+        ProgramStep::LineTo(ProgramTarget::Start),
+    ];
+    let vars = [
+        ("reach", REACH),
+        ("tube", 0.2),
+        ("neck", 0.1),
+        ("tall", 0.4),
+    ];
+    beside_its_turn(&vars, steps, TargetAxis::Y).0
+}
+
+fn read(name: &'static str) -> Formula {
+    Formula::named(VarName::from_static(name), Dimension::Length)
+}
+
+fn zero() -> Formula {
+    Formula::zero(Dimension::Length)
+}
+
+fn quarter() -> Formula {
+    Formula::turn_over(4).expect("a quarter turn")
+}
+
+/// The profile `steps` draws, revolved a quarter about the upright line
+/// through the corner, united with its copy turned a quarter about `turn`
+/// through the corner.
+fn beside_its_turn(
+    vars: &[(&'static str, f64)],
+    steps: Vec<ProgramStep<Formula>>,
+    turn: TargetAxis,
+) -> (CorpusDoc, [RecipeNodeId; 2]) {
     let mut r = Recorder::new();
-    for (name, value) in [("reach", REACH), (ball, at)] {
+    for &(name, value) in vars {
         if r.doc.var_named(name).is_none() {
             r.push(DocEdit::DeclareVar {
                 name: VarName::from_static(name),
@@ -33,21 +94,8 @@ pub fn swept_at(ball: &'static str, at: f64) -> (CorpusDoc, [RecipeNodeId; 2]) {
             });
         }
     }
-    let read = |name| Formula::named(VarName::from_static(name), Dimension::Length);
-    let zero = || Formula::zero(Dimension::Length);
-    let quarter = || Formula::turn_over(4).expect("a quarter turn");
     let profile = r.insert(Node::Profile(editor_core::ProfileProgram {
-        loops: vec![editor_core::LoopProgram::Chain(vec![
-            ProgramStep::At([zero(), zero()]),
-            ProgramStep::LineTo(ProgramTarget::Point([read("reach"), zero()])),
-            ProgramStep::Angle(quarter()),
-            ProgramStep::ArcTo(ProgramArcData::Sweep {
-                r: read(ball),
-                side: profile::ArcSide::Left,
-                angle: quarter(),
-            }),
-            ProgramStep::LineTo(ProgramTarget::Start),
-        ])],
+        loops: vec![editor_core::LoopProgram::Chain(steps)],
         ids: Vec::new(),
         on: None,
     }));
@@ -71,17 +119,14 @@ pub fn swept_at(ball: &'static str, at: f64) -> (CorpusDoc, [RecipeNodeId; 2]) {
             values: [TargetAxis::X, TargetAxis::Y, TargetAxis::Z]
                 .into_iter()
                 .map(|axis| (Coord::slide(axis), zero()))
-                .chain([
-                    (
-                        Coord::Spin(Some(TargetAxis::X)),
-                        Formula::zero(Dimension::Angle),
-                    ),
-                    (
-                        Coord::Spin(Some(TargetAxis::Y)),
-                        Formula::zero(Dimension::Angle),
-                    ),
-                    (Coord::Spin(Some(TargetAxis::Z)), quarter()),
-                ])
+                .chain([TargetAxis::X, TargetAxis::Y, TargetAxis::Z].map(|axis| {
+                    let by = if axis == turn {
+                        quarter()
+                    } else {
+                        Formula::zero(Dimension::Angle)
+                    };
+                    (Coord::Spin(Some(axis)), by)
+                }))
                 .collect(),
         },
     );

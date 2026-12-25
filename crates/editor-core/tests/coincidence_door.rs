@@ -3764,6 +3764,41 @@ fn two_octants_are_one_sphere_only_where_the_arcs_centre_is_on_the_axis() {
     );
 }
 
+/// **Two walls about one axis are one cone, and one torus.** A quarter of
+/// a knob, its rim on a torus and its shoulder on a cone, united with its
+/// copy turned a quarter about its own axis: each wall and its copy are
+/// one surface at every value of the variables, and proven so.
+///
+/// Red if the pairs are read only over the faces' covers, whose ends are
+/// numbers that no symbol shows to be zero.
+#[test]
+fn a_knobs_walls_and_their_turn_about_its_axis_are_one_cone_and_one_torus() {
+    let cd = crate::corpus::octant_turned_about_its_corner::knob_beside_its_turn();
+    let (_, lines) = door_lines(&cd);
+    let walls: Vec<_> = lines
+        .iter()
+        .filter(|line| line.contains("CarrierLadder"))
+        .collect();
+    assert_eq!(
+        walls, ["SameOriented CarrierLadder CarrierVerdict"; 2],
+        "{lines:?}"
+    );
+    let ev = run(&cd.doc);
+    let whole = crate::corpus::body_of(&ev, cd.result.expect("the union"));
+    let mut kinds: Vec<_> = whole
+        .described_surfaces()
+        .map(|(_, s)| s.kind())
+        .filter(|kind| *kind != geom::SurfaceKind::Plane)
+        .collect();
+    kinds.sort_by_key(|kind| format!("{kind:?}"));
+    kinds.dedup();
+    assert_eq!(
+        kinds,
+        [geom::SurfaceKind::Cone, geom::SurfaceKind::Torus],
+        "the round walls are the two"
+    );
+}
+
 /// **A revolve that meets nothing reports nothing.** A ring typed by
 /// literals reads each of its legs as a cylinder or a plane on a Zero of
 /// two of them, and claims no coincidence until something meets it.

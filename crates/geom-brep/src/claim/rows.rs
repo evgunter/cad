@@ -1230,9 +1230,64 @@ fn two_bounds_that_miss_are_refused_never_decided() {
     let ball = sphere(Point3::origin(), 1.0);
     let got = between(&face, &ball, &ball);
     assert!(
-        matches!(got, Err(AllRefused::Disjoint(Ok(_)))),
+        matches!(got, Err(AllRefused::Disjoint(_))),
         "the two bounds miss by 4: {got:?}"
     );
+}
+
+/// **Two bounds that meet ask one question at every scalar**, whether
+/// their nearest ends are equal, a rounding short of each other or a
+/// rounding past: the gap between them, decided Zero, once. The end at one
+/// is `0.1 + 0.2`, which the box lane knows only to a rounding.
+///
+/// Red if the question is asked only where the ends are not in order: the
+/// `f64` lane then logs nothing at the first two poses and the box lane
+/// asks at each.
+#[test]
+fn two_bounds_that_meet_ask_one_question_at_every_scalar() {
+    fn asked<T: geom_core::Decide>(nudge: f64) -> (Vec<(geom_core::Predicate, Sign)>, bool) {
+        let end = T::from_f64(0.1) + T::from_f64(0.2);
+        let (answer, recording) = geom_core::k_stats::detached(|| {
+            met(
+                (T::zero(), end),
+                (end + T::from_f64(nudge), T::one()),
+                band(),
+            )
+        });
+        let recorded = recording.recorded();
+        assert!(recorded.escalations.is_empty(), "none is left open");
+        let verdicts = recorded.verdicts.iter();
+        (
+            verdicts.map(|v| (v.predicate, v.sign)).collect(),
+            answer.is_ok(),
+        )
+    }
+    let ulp = f64::EPSILON;
+    for nudge in [-ulp, 0.0, ulp] {
+        let one = (vec![(ClaimRead::BoundsMeet.erased(), Sign::Zero)], true);
+        assert_eq!(asked::<f64>(nudge), one, "f64, {nudge:e}");
+        assert_eq!(asked::<geom_core::Interval>(nudge), one, "box, {nudge:e}");
+    }
+}
+
+/// **Two bounds that miss are held over their hull at a Zero gap,
+/// undecided in the band and refused past it**: a gap that is not Zero is
+/// no rounding, so no claim is read across it.
+#[test]
+fn two_bounds_that_miss_are_held_over_their_hull_at_a_zero_gap_alone() {
+    let (eps, far) = (band().zero(), band().escalate());
+    let at = |gap: f64| met((0.0, 1.0), (1.0 + gap, 2.0), band());
+    let common = at(-0.5);
+    assert!(
+        matches!(common, Ok(ends) if ends == (0.5, 1.0)),
+        "{common:?}"
+    );
+    let hull = at(0.5 * eps);
+    assert!(matches!(hull, Ok(ends) if ends == (0.0, 2.0)), "{hull:?}");
+    let in_band = at(5.0 * eps);
+    assert!(matches!(in_band, Err(AllRefused::InBand(_))), "{in_band:?}");
+    let past = at(2.0 * far);
+    assert!(matches!(past, Err(AllRefused::Disjoint(_))), "{past:?}");
 }
 
 /// **Every kind the tilt door reads, and the planes it does not.** A

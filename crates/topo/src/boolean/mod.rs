@@ -334,7 +334,7 @@ pub use carrier_pair::{FacesParted, UnpartedReading, carrier_pair_faces_parted};
 pub use carrier_pair::{
     InsideGap, InsideWitness, PairUnread, PairVerdict, SameCarrier, carrier_pair_arm,
     carrier_pair_decided, carrier_pair_relation, cylinder_pair_data, flush_pair_relation,
-    held_pair_decided, seated_pair_decided, seated_planes_over_ball,
+    held_pair_decided, seated_carriers_over_ball, seated_pair_decided,
 };
 pub use contact_verify::{rest_pair_verdict, tangent_pair_relation};
 pub use voids::{

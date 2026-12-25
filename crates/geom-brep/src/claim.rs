@@ -113,8 +113,8 @@ geom_core::decisions! {
     /// What the claims over an extent decide of their own; a claim's own
     /// rows are its caller's.
     pub enum ClaimRead {
-        /// The cover's own range of a stand-off and a tilt's bound on it
-        /// meet ([`all_points_between`]).
+        /// How far the cover's own range of a stand-off and a tilt's bound
+        /// on it miss: zero where they meet ([`all_points_between`]).
         BoundsMeet,
     }
 }
@@ -411,7 +411,7 @@ pub enum All<T: Real> {
 pub enum AllRefused {
     /// The range straddles the band or lies in it: no claim about every
     /// point holds at this band. The band's own refusal of the far row or
-    /// the floor.
+    /// the floor, or of the gap between the two bounds it is read from.
     InBand(Indeterminate),
     /// The reach holds no cover: a ball, or a length a caller measured.
     NoRegion,
@@ -421,9 +421,9 @@ pub enum AllRefused {
     NoBound,
     /// The cover's own range and the tilt's bound do not meet: each is a
     /// bound on every point's stand-off, so one of them is wrong, and
-    /// neither is decided. Holds the gap between them, decided at the
-    /// band: past it, or in it.
-    Disjoint(Result<MarginDiag, Indeterminate>),
+    /// neither is decided. Holds the gap between them, decided past the
+    /// band.
+    Disjoint(MarginDiag),
 }
 
 /// **Why the one-sided door made no claim**.
@@ -519,14 +519,15 @@ pub fn all_points_on_side_as<N: Names, T: Decide>(
 /// **The All door over two carriers**: [`all_points_as`] for a reach on
 /// `on`, held against `against`, its range the cover's own met with the
 /// tilt's ([`Tilt::between`]); either alone where the other reads none.
-/// Two that meet are decided over their common part. Two that miss by a
-/// gap the band decides Zero are decided over their hull; two that miss
-/// by more are refused ([`AllRefused::Disjoint`]).
+/// Two that meet are decided over their common part, and two that miss by
+/// a gap the band decides Zero over their hull. Two that miss past the
+/// band are refused ([`AllRefused::Disjoint`]), and by a gap in it
+/// undecided ([`AllRefused::InBand`]).
 ///
 /// # Errors
 ///
 /// [`AllRefused`]: a reach with no cover, neither bound, two bounds that
-/// do not meet, or a range in the band.
+/// miss past the band, or a range in the band.
 pub fn all_points_between<N: Names, T: Decide>(
     reach: &Arc<Reach<T>>,
     on: &Surface<T>,
@@ -545,24 +546,31 @@ pub fn all_points_between<N: Names, T: Decide>(
     decided_over(reach, against, range, names, band)
 }
 
-/// Two bounds on one range, met: their common part where they meet; where
-/// they miss by a gap the band decides Zero, their hull.
+/// **Two bounds on one range, met.** How far they miss, zero where they
+/// meet, is decided every time ([`ClaimRead::BoundsMeet`]), so every scalar
+/// asks one question here: whether two ends are in order is certain at one
+/// and not at another where the ends are equal, and it is no reason to ask
+/// or not. A miss past the band is refused, and one in it undecided; of
+/// two that miss by a Zero, the common part where its ends are in order
+/// and the hull where they are not known to be. So where two wide bounds
+/// touch at one end, a box may refuse what `f64` answers.
 fn met<T: Decide>(
     (lo1, hi1): (T, T),
     (lo2, hi2): (T, T),
     band: Band,
 ) -> Result<(T, T), AllRefused> {
     let (lo, hi) = (lo1.max(lo2), hi1.min(hi2));
-    if at_least(hi, lo) {
-        return Ok((lo, hi));
+    let miss = Margin::of((lo - hi).max(T::zero()));
+    let miss = decide_reported(ClaimRead::BoundsMeet, miss, band)
+        .map_err(|e| AllRefused::InBand(e.erased()))?;
+    if miss.sign != Sign::Zero {
+        return Err(AllRefused::Disjoint(miss.margin));
     }
-    let gap = decide_reported(ClaimRead::BoundsMeet, Margin::of(lo - hi), band);
-    match gap {
-        Ok(d) if d.sign == Sign::Zero => Ok((lo1.min(lo2), hi1.max(hi2))),
-        gap => Err(AllRefused::Disjoint(
-            gap.map(|d| d.margin).map_err(|e| e.erased()),
-        )),
-    }
+    Ok(if at_least(hi, lo) {
+        (lo, hi)
+    } else {
+        (lo1.min(lo2), hi1.max(hi2))
+    })
 }
 
 /// The All door's decision over `range`, a bound on every point's
