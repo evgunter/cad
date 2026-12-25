@@ -2866,21 +2866,6 @@ Flagged, NOT fixed here (dispositions):
   documents `editor-core`'s `revalue_corpus::revalue_boss_union` and
   `revalue_plate_param` (slow set).
 
-- **F78** (added by SECTARMS's glued-face unit)
-  `topo/src/boolean/reduce.rs` `quoted`: the offset, a length, of a corner
-  from the face it is glued on. The glue's record has put the corner there
-  (C4), so the reading decides nothing. It is taken for its margin, which
-  the corner's row quotes (`[coincidence.door]`), with whether the symbolic
-  tier proved it zero. Its sign, or that it did not decide, stays inside
-  the door. Nothing is picked by it, so it states no kind.
-  - Logged, an offset in band would leave an escalation on a node that was
-    never in doubt, and refining could not answer it: the corner may stand
-    its own face's error off the partner.
-
-  **Carried as `k_stats::quote(.., "F78")`**. Not a `decide_flagged`
-  site; `LEDGER_FLAGGED_SITES` does not move. Row: `topo`
-  `a_glued_faces_corners_bound_the_result_beside_a_corner_at_rest`.
-
 - **F61** (added by BOXES' axis-key unit) `topo/src/separating.rs`
   `face_axes`, under `bool_pair_same_axis`: the sine between two
   candidate axes, levered at the diameter of a ball about the faces they
@@ -3231,6 +3216,43 @@ Flagged, NOT fixed here (dispositions):
 
   **Carried as `k_stats::steer(.., "F74")`**. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
+
+- **F78** (added by PERF's near-faces unit) the boundary pass of
+  `topo/src/solid_contain.rs` `side_from_near`, over a selection that
+  holds its body's face boxes: whether the point is on a face near it.
+  Every row keeps its own dimension.
+  - What keeps it off the log is that **which faces it reads turns on how
+    wide the point is**. A box of points reaches the padded box of a face
+    that its nominal does not, decides that face off, and answers as the
+    nominal does. Logged, its verdicts and the query's marks would part
+    the two lanes' vectors where nothing turned.
+  - The answer is logged, once, under the question's name
+    (`SolidPointRead::Read`): `Zero` on the boundary here, and a side
+    where a ray reads it. So a point that leaves a face is a turn.
+  - A pass that refuses forwards its escalations. One that passes decided
+    every face it read off the point: an elevation in band whose foot is
+    decided outside the face is such a decision.
+
+  **Carried as `k_stats::unlogged_but_escalations("F78", ..)`**. Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows, in
+  `topo` `solid_contain::near_rows`:
+  `a_box_that_reaches_a_faces_box_records_as_its_point` and
+  `a_boundary_answer_is_recorded_and_a_refused_pass_keeps_its_escalations`.
+
+- **F79** (added by SECTARMS's glued-face unit)
+  `topo/src/boolean/reduce.rs` `quoted`: the offset, a length, of a corner
+  from the face it is glued on. The glue's record has put the corner there
+  (C4), so the reading decides nothing. It is taken for its margin, which
+  the corner's row quotes (`[coincidence.door]`), with whether the symbolic
+  tier proved it zero. Its sign, or that it did not decide, stays inside
+  the door. Nothing is picked by it, so it states no kind.
+  - Logged, an offset in band would leave an escalation on a node that was
+    never in doubt, and refining could not answer it: the corner may stand
+    its own face's error off the partner.
+
+  **Carried as `k_stats::quote(.., "F79")`**. Not a `decide_flagged`
+  site; `LEDGER_FLAGGED_SITES` does not move. Row: `topo`
+  `a_glued_faces_corners_bound_the_result_beside_a_corner_at_rest`.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
