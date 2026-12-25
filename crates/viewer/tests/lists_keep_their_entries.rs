@@ -4556,6 +4556,32 @@ mod second_look_11027 {
         go(&mut t, "add None", add(xs, None));
     }
 
+    /// Walk seed 19: a union that reads the whole pattern, and an add beside it.
+    #[test]
+    fn r8_a_union_of_the_whole() {
+        let (doc, xs, d) = own(false);
+        let mut s = open(&doc);
+        go(&mut s, "add all", add(xs, None));
+        let op = combine(&s, BooleanSpec::Union(vec![BodyRead::plain(xs), d.into()]));
+        go(&mut s, "unite the whole", op);
+        all_says(&mut s, xs);
+        go(&mut s, "add 1", add(xs, Some(1)));
+        go(&mut s, "add None", add(xs, None));
+    }
+
+    /// Walk seeds 3, 5 and 12: a union there of member 0, and an add of a
+    /// member that is in the product already.
+    #[test]
+    fn r9_an_add_of_one_that_is_in() {
+        let (doc, xs, _) = own(true);
+        for seq in [&[None, Some(0), Some(1)][..], &[Some(0), Some(1), Some(1)], &[Some(1), Some(2), Some(1)], &[Some(0), Some(0)], &[Some(1), Some(1)], &[None, None], &[Some(0), None, None]] {
+            let mut s = open(&doc);
+            eprintln!("R9 {seq:?}");
+            for &b in seq { says(&mut s, xs, b); go(&mut s, &format!("add {b:?}"), add(xs, b)); }
+            all_says(&mut s, xs);
+        }
+    }
+
     /// A pattern in its own space among other bodies: random adds, takes and
     /// unions, each add and take told by the volume.
     fn walk_own(from: u64, runs: u64, read_there: bool) {
