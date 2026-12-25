@@ -318,7 +318,22 @@ pub fn line_wall_roots<T: Decide>(
     // The roots are read over the run, the datum held either side of the
     // start by as much.
     let clamp = (T::zero() - span, span);
-    match super::pose::line_wall_read(line, (wall, radius), (T::zero(), span), clamp, band) {
+    let (wall, run) = ((wall, radius), (T::zero(), span));
+    // A run in the drift's gap that stands clear of the wall misses it however
+    // it drifts, so the miss does not rest on the drift.
+    let clear = core::cell::Cell::new(false);
+    let read = geom_core::k_stats::step(
+        "a run clear of the wall misses it however it drifts",
+        || super::pose::line_wall_read(line, wall, run, clamp, band),
+        |read| {
+            clear.set(
+                read.is_err() && super::pose::off_the_wall(line, wall, run, band).shows_positive(),
+            );
+            clear.get()
+        },
+    );
+    match read {
+        Err(_) if clear.get() => Ok(WallRoots::Miss),
         Ok(LineQuadric::Parallel { .. }) => Ok(WallRoots::AxisParallel),
         Ok(LineQuadric::Apart) => Ok(WallRoots::Miss),
         Ok(LineQuadric::Graze { .. }) => Ok(WallRoots::Tangent),

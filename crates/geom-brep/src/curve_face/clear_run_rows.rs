@@ -162,3 +162,81 @@ fn a_spiric_clear_of_a_plane_says_that_alone_however_it_leans() {
         }
     }
 }
+
+/// **A run that meets the face, or that its drift alone decides, keeps its
+/// question open.** Lines against the wall: one that crosses it has one
+/// meeting and says nothing of a clearance; one with an end in the band's gap
+/// off it refuses with that open; and a box along the axis at its nominal,
+/// about the wall itself, refuses on the drift. Red where such a run is
+/// answered clear.
+#[test]
+fn a_run_not_clear_of_a_wall_keeps_its_question_open() {
+    let crosses = beside_the_wall((0.5, 1.5));
+    assert_eq!(crosses.meetings(), Some(1), "{:?}", crosses.got);
+    let clearance = EdgeFacePose::Clearance.erased();
+    assert!(crosses.record.iter().all(|&(row, _)| row != clearance));
+    for far in [1.5, 0.5] {
+        let end = beside_the_wall((1.0 + gap(), far));
+        assert!(end.got.is_err() && !end.closed, "{far}: {:?}", end.got);
+    }
+    let about = beside_the_wall((at(1.0, 1.0), at(1.0 - 3e-6, 1.0 + 3e-6)));
+    assert!(about.got.is_err() && !about.closed, "{:?}", about.got);
+}
+
+/// **A box and its members answer and record alike, or the box is open**:
+/// lines against the wall and spirics against the plane, drawn clear, just
+/// clear by the middle's distance less half the drift, past that and still
+/// off the face, and across it, each known to a box. Red where a clear run's
+/// record tells which reading showed it.
+#[test]
+fn a_box_and_its_members_say_alike_of_a_run_beside_a_face() {
+    let mut rng = test_utils::fuzz::start("clear-run-box-and-member");
+    for case in 0..test_utils::fuzz::scaled(1500) {
+        let wall = case % 2 == 0;
+        let (pose, half) = draw(&mut rng, wall);
+        let boxes = [0, 1].map(|k| at(pose[k] - half[k], pose[k] + half[k]));
+        let whole = beside((boxes[0], boxes[1]), wall);
+        if !whole.closed || whole.got.is_err() {
+            continue;
+        }
+        for _ in 0..3 {
+            let one = [0, 1].map(|k| pose[k] + half[k] * [-1.0, 0.0, 1.0][rng.below(3)]);
+            let member = beside((one[0], one[1]), wall);
+            assert_eq!(
+                (member.meetings(), &member.record, member.closed),
+                (whole.meetings(), &whole.record, true),
+                "{pose:?} within {half:?}, wall {wall}, at {one:?}\n{}",
+                test_utils::fuzz::replay()
+            );
+        }
+    }
+}
+
+fn beside<T: crate::ScalarLanes>(pose: (T, T), wall: bool) -> Said<T> {
+    if wall {
+        beside_the_wall(pose)
+    } else {
+        beside_the_plane(pose)
+    }
+}
+
+/// A run's pose, `(x0, x1)` beside the wall or `(off, lean)` beside the
+/// plane, and the half-widths it is known to.
+fn draw(rng: &mut test_utils::fuzz::Rng, wall: bool) -> ([f64; 2], [f64; 2]) {
+    let escalate = band().escalate();
+    let near = [0.0, 0.5 * escalate, 1.5 * escalate, 1e-6, 1e-2, 0.5][rng.below(6)];
+    let off = near * rng.range(0.8, 1.2) * [-1.0, 1.0][rng.below(2)];
+    let lean = [0.0, 0.5 * escalate, 1e-6, 1e-2, 0.6][rng.below(5)] * rng.range(-1.0, 1.0);
+    let half = |rng: &mut test_utils::fuzz::Rng| {
+        [0.0, 0.1 * escalate, 1e-7, 1e-4][rng.below(4)] * rng.unit()
+    };
+    let half = [half(rng), half(rng)];
+    let pose = if wall {
+        // A steep line's middle less half its drift can fall short of the
+        // wall though the run stands off it.
+        [1.0 + off, 1.0 + off + lean]
+    } else {
+        [off, lean]
+    };
+    (pose, half)
+}
