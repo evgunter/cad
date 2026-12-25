@@ -692,3 +692,53 @@ fn a_family_of_splits_draws_and_picks_each_half() {
         }
     }
 }
+
+/// **A clearance refuses a face of another half by the half it is on**: a
+/// selection of member 1's upper half given a face of member 2's says body
+/// 4 of the split, the index a selection of that half is made by.
+///
+/// *Breaks if* the refusal says the member's place in its port's family.
+#[test]
+fn a_clearance_names_another_members_half_by_its_index() {
+    use editor_core::clearance::{
+        ClearanceBound, ClearanceRefusal, ClearanceVerdict, FaceScope, Selection, SelectionRefusal,
+    };
+    let (doc, halves) = split_each();
+    let split = doc.operation_of(halves[0]).expect("the split");
+    let ev = fixture::run(&doc, &Default::default());
+    let other = SplitHalf::Above.member_body(2);
+    let elsewhere = ev
+        .table(halves[0])
+        .expect("the upper halves are named")
+        .iter()
+        .find_map(|(name, entry)| match entry {
+            editor_core::names::Entry::Unique(ent)
+                if name.kind == editor_core::EntityKind::Face && ent.body == 2 =>
+            {
+                Some(name.clone())
+            }
+            _ => None,
+        })
+        .expect("member 2's faces are named");
+    let scope = Selection {
+        at: split,
+        body: SplitHalf::Above.member_body(1),
+        faces: FaceScope::Named(vec![elsewhere.clone()]),
+    };
+    let report = fixture::dials_clearance(
+        &doc,
+        &editor_core::analysis::ParamBox::from_axes(Default::default()),
+        &scope,
+        &Selection::body_of(split),
+        ClearanceBound::at_least(0.1),
+        Tol::witness(),
+    );
+    let ClearanceVerdict::Refused(ClearanceRefusal::Selection(refusal)) = report.verdict() else {
+        panic!("a selection refusal: {:?}", report.verdict());
+    };
+    let named = SelectionRefusal::OtherBody {
+        name: Box::new(elsewhere),
+        body: other,
+    };
+    assert_eq!(*refusal, named);
+}
