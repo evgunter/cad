@@ -1603,7 +1603,10 @@ where
         && meetings.iter().any(|m| m.on_span.end().is_some())
         && {
             let point = |t| span.carrier().value_view().eval(t);
-            crate::curve_pair::ringed_by([point(other)], point(end), band)
+            // An open ring is told to nobody here: its distance stands on the
+            // record, and the corners that ask this side
+            // (`topo::boolean::sectors`) keep that record whole.
+            crate::curve_pair::ringed_by([point(other)], point(end), band).ringed
         };
     // The stretch: past the end's own meeting, to the next one.
     let start = held
