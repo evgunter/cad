@@ -2,7 +2,8 @@
 id: blend-reach-takes-an-open-arc-link-over-the-whole-turn
 kind: issue
 title: blend: an open arc link's reach is taken over the whole turn, so a face on the far side of its circle refuses uncertified
-status: open
+status: closed
+closed: 2026-12-24
 opened: 2026-10-06
 priority: P3
 cost: M
@@ -49,3 +50,10 @@ that would excuse the flat again: record them in the reach's `skip`
 as `straight_reach` does.
 
 Moved from BANDREACH to BAND on 2026-11-20, by `git mv`, when BANDREACH merged into BAND: BANDREACH held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one BAND carries.
+
+**2026-12-24, closed** by LOFTMATCH's
+`open-rim-end-corner-of-a-partial-revolve-does-not-classify`, whose open rims
+reach the meter through the door. An open arc is metered over its own arc,
+in pieces under a half turn, the end pieces bounded by the end face's plane
+and skipping that face alone (`reach::ArcWindow`). The row is
+`blend_band_reach_rows::an_open_arc_links_reach_is_its_own_arc`.

@@ -74,7 +74,7 @@ fn target(r: &mut Rng) -> Target<f64> {
 
 fn arc(r: &mut Rng) -> ArcData<f64> {
     let side = [ArcSide::Left, ArcSide::Right][r.below(2)];
-    match r.below(6) {
+    match r.below(7) {
         0 => ArcData::Radius {
             r: r.range(0.5, 3.0),
             side,
@@ -97,11 +97,12 @@ fn arc(r: &mut Rng) -> ArcData<f64> {
             side,
             angle: r.range(0.2, 2.5),
         },
-        _ => ArcData::ArcLen {
+        5 => ArcData::ArcLen {
             r: r.range(0.5, 3.0),
             side,
             len: r.range(0.3, 3.0),
         },
+        _ => ArcData::End { target: target(r) },
     }
 }
 
@@ -767,6 +768,7 @@ fn a_document_holds_any_steps_and_evaluation_says_what_is_wrong() {
                 Node::Extrude {
                     profile: outline.into(),
                     distance: len(1.0),
+                    slide: editor_core::straight(),
                 },
             );
             (doc, reader) = (with, Some(extrude));
@@ -883,6 +885,7 @@ fn each_state_is_said_of_a_written_outline() {
         Node::Extrude {
             profile: outline.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let mut r = Rng::from_seed(1);

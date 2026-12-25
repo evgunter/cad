@@ -124,6 +124,7 @@ fn extrude(
         Node::Extrude {
             profile: profile.into(),
             distance: len(distance),
+            slide: pncad::document::straight(),
         },
         tol,
     )
