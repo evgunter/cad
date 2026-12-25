@@ -2,10 +2,11 @@
 id: a-grazed-walls-unreadable-sense-is-reached-by-no-row-at-one-band
 kind: issue
 title: split: wall_graze's escalation of a grazed wall's unreadable sense is reached by no row at one band, and no fixture shows a production path to it
-status: open
+status: closed
 opened: 2026-12-05
 priority: P3
 cost: M
+closed: 2026-12-23
 ---
 
 
@@ -26,3 +27,7 @@ The one fixture with a short apex ruling is `stepped_cone_sector` (`parallel_fac
 Either a row through `apply_rule_a` and `wall_graze` on a body whose star walks at a band that leaves one ruling's sense unread, or a derivation that a walked star leaves no such ruling. In the second case the arm becomes `unreachable!`, with the reason in the type where it can carry it (a `Graze` minted with its sense read, if rule (b)'s readers of it move nothing).
 
 - 2026-12-22: moved from ONEROUND (`work/oneround/`) to LEVER by `git mv`, id unchanged, when ONEROUND split along its question (Ev, in chat, 2026-12-22).
+
+Closed 2026-12-23: `wall_graze`, `Graze` and the sense it read are gone. The
+split reads no wall by its tangent plane (`crates/topo/README.md`,
+`[topo.split-face]`), so there is no arm left to reach.

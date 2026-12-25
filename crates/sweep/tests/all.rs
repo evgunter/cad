@@ -78,6 +78,8 @@ mod a_blend_reads_the_wedge_through_the_one_fold;
 mod a_block_an_epsilon_off_an_oblique_cut;
 #[path = "a_body_on_a_rods_cap_glues_as_its_rim_reads.rs"]
 mod a_body_on_a_rods_cap_glues_as_its_rim_reads;
+#[path = "a_bore_opening_into_a_valley_is_read_over_the_ruling_beside_the_sector.rs"]
+mod a_bore_opening_into_a_valley_is_read_over_the_ruling_beside_the_sector;
 #[path = "a_boxed_filleted_rectangle_keeps_its_fillet_axes.rs"]
 mod a_boxed_filleted_rectangle_keeps_its_fillet_axes;
 #[path = "a_boxed_fillets_joints_are_read_by_the_census.rs"]
@@ -128,6 +130,8 @@ mod a_curve_off_its_face_at_a_build_is_the_kernels;
 mod a_curved_keel_in_the_plane;
 #[path = "a_curved_keel_on_the_floor_builds_its_slit_form.rs"]
 mod a_curved_keel_on_the_floor_builds_its_slit_form;
+#[path = "a_cut_along_a_coves_edge_is_read_across_the_cove.rs"]
+mod a_cut_along_a_coves_edge_is_read_across_the_cove;
 #[path = "a_cut_by_a_curved_seat_refuses_its_material.rs"]
 mod a_cut_by_a_curved_seat_refuses_its_material;
 #[path = "a_cut_by_a_seated_tool_cuts_its_ball_in.rs"]
@@ -172,6 +176,8 @@ mod a_keel_on_a_bores_ruling;
 mod a_keel_ring_in_an_elliptic_section;
 #[path = "a_keel_tree_in_the_plane.rs"]
 mod a_keel_tree_in_the_plane;
+#[path = "a_lean_along_a_short_bore_leaves_no_wall_on_the_plane.rs"]
+mod a_lean_along_a_short_bore_leaves_no_wall_on_the_plane;
 #[path = "a_line_contact_band_is_minted_whatever_its_seams.rs"]
 mod a_line_contact_band_is_minted_whatever_its_seams;
 #[path = "a_line_contact_between_pieces_of_unequal_length_builds.rs"]
@@ -198,8 +204,8 @@ mod a_lofts_chart_ends_read_as_placed;
 mod a_lofts_finish_is_logged_alike_at_every_scalar;
 #[path = "a_long_bound_beside_a_short_arm.rs"]
 mod a_long_bound_beside_a_short_arm;
-#[path = "a_long_cylinder_grazed_about_its_seam_refuses_the_side_it_is_not_shown_clear_on.rs"]
-mod a_long_cylinder_grazed_about_its_seam_refuses_the_side_it_is_not_shown_clear_on;
+#[path = "a_long_cylinder_grazed_about_its_seam_lands_whole.rs"]
+mod a_long_cylinder_grazed_about_its_seam_lands_whole;
 #[path = "a_lune_on_a_cap_reads_at_its_width.rs"]
 mod a_lune_on_a_cap_reads_at_its_width;
 #[path = "a_minted_vertex_on_a_curved_face.rs"]
@@ -238,6 +244,8 @@ mod a_plane_holding_a_conic_tangent_at_a_vertex;
 mod a_plane_moved_to_a_cone_apex;
 #[path = "a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size.rs"]
 mod a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size;
+#[path = "a_plane_off_a_long_bores_far_end_leaves_no_edge.rs"]
+mod a_plane_off_a_long_bores_far_end_leaves_no_edge;
 #[path = "a_plane_through_a_cones_apex.rs"]
 mod a_plane_through_a_cones_apex;
 #[path = "a_plane_through_a_pole_cuts_a_cap.rs"]
@@ -296,12 +304,16 @@ mod a_rod_unions_with_what_ends_on_its_rim;
 mod a_ruling_lying_on_a_wall;
 #[path = "a_ruling_through_a_box_corner_edge.rs"]
 mod a_ruling_through_a_box_corner_edge;
+#[path = "a_ruling_with_no_edge_along_it_is_read_over_its_own_length.rs"]
+mod a_ruling_with_no_edge_along_it_is_read_over_its_own_length;
 #[path = "a_seam_region_carrying_both_poles.rs"]
 mod a_seam_region_carrying_both_poles;
 #[path = "a_seam_region_covering_the_sphere_twice.rs"]
 mod a_seam_region_covering_the_sphere_twice;
 #[path = "a_shallow_dome_holds_at_its_circle.rs"]
 mod a_shallow_dome_holds_at_its_circle;
+#[path = "a_shallow_pits_ruling_too_short_to_place_a_point_is_unread.rs"]
+mod a_shallow_pits_ruling_too_short_to_place_a_point_is_unread;
 #[path = "a_sheath_grafted_on_its_blade.rs"]
 mod a_sheath_grafted_on_its_blade;
 #[path = "a_sheet_face_reads_its_apex_copy_off_its_stored_lift.rs"]
@@ -374,10 +386,16 @@ mod a_vertex_piercing_a_lens_wall;
 mod a_wall_against_itself_at_its_collapsed_side;
 #[path = "a_wall_beside_a_pinched_cap.rs"]
 mod a_wall_beside_a_pinched_cap;
+#[path = "a_wall_ending_in_a_point_has_no_ruling_to_leave.rs"]
+mod a_wall_ending_in_a_point_has_no_ruling_to_leave;
+#[path = "a_wall_ending_in_band_past_the_vertex_is_known_there.rs"]
+mod a_wall_ending_in_band_past_the_vertex_is_known_there;
 #[path = "a_wall_row_read_in_band_takes_the_lane_a_miss_takes.rs"]
 mod a_wall_row_read_in_band_takes_the_lane_a_miss_takes;
 #[path = "a_wall_seam_takes_the_column_it_lies_on.rs"]
 mod a_wall_seam_takes_the_column_it_lies_on;
+#[path = "a_wall_with_a_short_and_a_long_ruling.rs"]
+mod a_wall_with_a_short_and_a_long_ruling;
 #[path = "a_wrap_tip_reads_its_full_turn_in_the_boolean.rs"]
 mod a_wrap_tip_reads_its_full_turn_in_the_boolean;
 #[path = "a_wrap_tip_sits_on_its_faces_chart_singularity.rs"]
@@ -1665,8 +1683,14 @@ mod a_boxed_motion_moves_a_finished_body;
 mod a_closed_conic_in_the_partners_face;
 #[path = "a_cone_with_a_tilted_seam.rs"]
 mod a_cone_with_a_tilted_seam;
+#[path = "a_cut_along_a_narrow_cove_is_a_knife_edge.rs"]
+mod a_cut_along_a_narrow_cove_is_a_knife_edge;
 #[path = "a_cut_loft_unites_again.rs"]
 mod a_cut_loft_unites_again;
+#[path = "a_cut_square_to_a_bores_wall_lands_at_every_scalar.rs"]
+mod a_cut_square_to_a_bores_wall_lands_at_every_scalar;
+#[path = "a_cut_through_a_pits_apex_reads_its_wedge_along_the_ruling_it_makes.rs"]
+mod a_cut_through_a_pits_apex_reads_its_wedge_along_the_ruling_it_makes;
 #[path = "a_cylinder_and_an_annulus_pinched_along_one_circle.rs"]
 mod a_cylinder_and_an_annulus_pinched_along_one_circle;
 #[path = "a_cylinder_through_a_hole_tangent_to_its_wall.rs"]
@@ -1772,6 +1796,8 @@ mod a_curved_pinned_wall_cut_at_its_rim_holds_its_volume;
 mod a_face_in_the_split_plane_goes_with_its_material_whatever_its_kind;
 #[path = "a_finished_body_reads_no_cover_short_of_its_points.rs"]
 mod a_finished_body_reads_no_cover_short_of_its_points;
+#[path = "a_flat_past_the_end_of_its_smooth_edge_is_asked_whole.rs"]
+mod a_flat_past_the_end_of_its_smooth_edge_is_asked_whole;
 #[path = "a_loops_lift_runs_through_its_poles.rs"]
 mod a_loops_lift_runs_through_its_poles;
 #[path = "a_notch_beside_a_tangent_ruling_reads_its_run.rs"]

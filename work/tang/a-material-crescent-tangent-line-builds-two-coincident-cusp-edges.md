@@ -108,9 +108,9 @@ A plane tangent to a round hole's wall, or to a conical socket's, leaves
 this form on the piece that holds the hole: material in both crescents,
 the wall running on through the line. The split refuses it as
 `SplitReduceError::KnifeEdge` or `SplitFinishError::KnifeEdge`
-(`crates/topo/src/splitting/mod.rs`, "a split has no declaration channel,
-so it refuses every such edge"), and that reason is out of date: a
-tangency decided from values is recorded and linted. Ev, on PR 9905:
+(`crates/topo/src/splitting/mod.rs`) as a form it does not build yet: a
+tangency decided from values is recorded and linted, so nothing but the
+build is missing (`[topo.split-face]`, `crates/topo/README.md`). Ev, on PR 9905:
 "aren't knife edges generally allowed?" Where the wall ends on the line,
 as at an ogee's joint, there is one crescent and one cusp edge.
 Pinned as refusing in `crates/sweep/tests/split_tangent_edge_curved.rs`

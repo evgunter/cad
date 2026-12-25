@@ -2344,6 +2344,53 @@ impl<T: Real> Reach<T> {
     pub fn known(&self) -> &[KnownPoint<T>] {
         self.region().map_or(&[], Region::known)
     }
+
+    /// **How far the region reaches from the line through `at` along `dir`,
+    /// and how far from `at` along it**, either way, each from above over
+    /// its cover. `None` for a ball or a measured length, which hold no
+    /// cover.
+    #[must_use]
+    pub fn cover_across_and_along(
+        &self,
+        at: Point3<T>,
+        dir: UnitVec3<T>,
+    ) -> Option<(Lever<T>, Lever<T>)> {
+        let held = self.region()?.held();
+        let line = Line { origin: at, dir };
+        let (_, across) = held.range_about(&Around::Line(line));
+        let (lo, hi) = held.range_along(at, dir.get());
+        Some((
+            Lever::of_consumed_extent(across),
+            Lever::of_consumed_extent(lo.abs().max(hi.abs())),
+        ))
+    }
+}
+
+impl<T: SpanLocate> Reach<T> {
+    /// **How far each point known on the region stands from the line
+    /// through `at` along `along`**, the farthest first: each a run of the
+    /// region from the line, from below, for a reader that has a use for
+    /// that point. A point on the line gives none, and neither does one
+    /// whose run does not certify.
+    #[must_use]
+    pub fn known_points_off_line(
+        &self,
+        at: Point3<T>,
+        along: UnitVec3<T>,
+    ) -> Vec<(Point3<T>, Lever<T>)> {
+        let across = |p: Point3<T>| p - along.get() * (p - at).dot(along.get());
+        let mut runs: Vec<(f64, Point3<T>, Lever<T>)> = self
+            .known()
+            .iter()
+            .map(|p| (p.point(), points_lever_from(at, [across(p.point())])))
+            .filter_map(|(p, run)| {
+                let below = run.length().structure_ends()?.lo();
+                (below > 0.0).then_some((below, p, run))
+            })
+            .collect();
+        runs.sort_by(|(a, ..), (b, ..)| b.total_cmp(a));
+        runs.into_iter().map(|(_, p, run)| (p, run)).collect()
+    }
 }
 
 geom_core::decisions! {
