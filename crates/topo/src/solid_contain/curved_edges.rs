@@ -7,12 +7,12 @@
 //!
 //! - **Where the ray passes the edge.** Each carrier crossing of either
 //!   face is read against the edge's carrier first, and one definitely
-//!   off it is clear of the edge there. From one that is not, the ray's
-//!   point is carried to its closest approach to the carrier by alternate
-//!   feet: the point's foot on the carrier ([`geom::Curve3::foot`], the
-//!   one foot reading), then that foot's projection back onto the ray.
-//!   Near the carrier the foot is well placed; far from it (a point on a
-//!   circle's axis) it need not be, and a crossing that far off reads
+//!   off it is clear of the edge there. From one that is not, the search
+//!   goes to where the ray passes nearest the edge ([`approach`]), by the
+//!   edge's tangent and the point's foot on the carrier
+//!   ([`geom::Curve3::foot`], the one foot reading). Near the carrier the
+//!   foot is well placed; far from it (a point on a circle's axis) it
+//!   need not be, and a crossing that far off reads
 //!   nothing about the edge. Two faces on one carrier (a seam split)
 //!   cross it at one root, so their one point is read against the seam
 //!   once.
@@ -59,15 +59,8 @@ use crate::entity::FaceKey;
 use crate::ray_walk::RayFault;
 use crate::side_reader::MarkKind;
 use crate::validate::decide;
-use geom_core::k_stats::{BandSide, one_sided, step};
+use geom_core::k_stats::{BandSide, ShownBy, one_sided, sealed};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign};
-
-/// The alternate feet that carry a crossing's point to the ray's closest
-/// approach to an edge's carrier. Each foot is never farther than the one
-/// before it, so the count is work, not soundness: a point short of the
-/// closest approach reads an upper bound on the ray's distance.
-// work-bound: unspendable — every foot is taken, and how near the closest approach the point comes turns on how many
-const FEET: usize = 8;
 
 /// What the ray reads against an edge from one crossing's point.
 enum Passes<T> {
@@ -363,106 +356,66 @@ fn narrow<T: geom::StoresFoot>(
     Ok(())
 }
 
-/// **What `ray` reads against `span` from `seed`**, a point
-/// of it (module docs). A point definitely off the edge's carrier (on the
-/// carrier's lower bound, where it has a closed form) is clear of it
-/// there. One that is not lies near the carrier, where its foot is well
-/// placed, and is carried to the ray's closest approach by alternate
-/// feet, over the edge's span ([`geom_brep::curve_pair::Span::foot`]) and
-/// on the ray, which the point-on-span reading reads ([`geom_brep::curve_pair::Span::read`]).
+/// **What `ray` reads against `span` from `seed`**, a point of it (module
+/// docs): clear of the edge where the seed is past the band from the
+/// carrier, and otherwise what the point-on-span reading
+/// ([`geom_brep::curve_pair::Span::read`]) says where the ray comes nearest
+/// the edge ([`approach`]).
 ///
 /// **What it leaves on the record.**
-/// - **Clear**: nothing, whichever reading showed it. Each shows it over a
-///   box only where it does at every member, and a member may be cleared
-///   by the first where its box needs the second. A reading left undecided
-///   beside it stays.
-/// - **Met**: the verdict of the gap at the foot, whichever reading showed
-///   it, since a box can be read by the gap where a member is on the
-///   carrier. The carrier's escalation goes where the gap answers past it.
-///   No reading of the span's ends goes with it:
-///   [`geom_brep::curve_pair::SpanRefusal::Carrier`] says that the place is
-///   read inside, and it is so read only where each end's chord and side
-///   are decided. An end's reading is an answer of its own, and keeps the
-///   span's verdicts.
-/// - **Anything else**: the span's record, whole.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, superseded: the span's run, where the answer rests on none of it, else spliced whole"
-)]
+/// - **The seed's distance**, only where some members of a box are past the
+///   band there and some are not. Past, the seed is an answer of its own.
+/// - **Clear**: nothing. A reading left undecided beside it stays.
+/// - **Met**: one verdict, the gap's at the foot, whichever reading showed
+///   it, since a box can be met on the gap where a member is on the
+///   carrier. A box whose gap shows nothing and which is on the carrier by
+///   a symbolic identity keeps the span's verdicts instead.
+/// - **Anything else**: the span's record, whole. So an undecided reading
+///   of the span's ends never goes with the carrier's:
+///   [`geom_brep::curve_pair::SpanRefusal::Carrier`] is answered only where
+///   both ends are decided.
+/// - **No nearest place settled**: one escalation, and the ray is set aside.
 fn passes<T: geom::StoresFoot>(
     span: &crate::census::EdgeSpan<T>,
     ray: &geom::Ray<T>,
     seed: Point3<T>,
     band: Band,
 ) -> Passes<T> {
-    let carrier = span.carrier();
-    let mut near = span.middle();
-    // The carrier's closed-form lower bound on the point's distance from
-    // it, as its on-carrier reading decides off (a spline's is that
-    // reading's own walk): a point far off the carrier asks no foot.
-    // One not shown clear is carried on, and what is read at the ray's
-    // closest approach holds wherever the point it came from lies.
-    let why = "a point not shown clear is read where the ray passes nearest";
-    let clear = match carrier.clearance(seed) {
-        Some(lower) => {
-            let off = one_sided(geom::CarrierRead::Clear, Margin::of(lower), band, why);
-            off.shows_positive()
-        }
-        None => step(
-            why,
-            || {
-                let read = carrier.foot(seed, near, band).on_carrier(band);
-                matches!(read, Ok(geom::OnCarrier::Off))
-            },
-            |_| true,
-        ),
-    };
-    if clear {
+    use geom_brep::curve_pair::{Reading, SpanRefusal};
+    if seed_is_past(span, seed, band) {
         return Passes::Clear;
     }
     let ray = ray.line();
-    let mut r = seed;
-    for _ in 0..FEET {
-        near = span.span().foot(r, near, band).seed();
-        r = ray.foot(carrier.eval(near));
-    }
-    let s = ray.param(r);
-    use geom_brep::curve_pair::{Reading, SpanRefusal};
-    let (read, run) = geom_core::k_stats::detached(|| span.span().read(r, near, band));
-    let settled = run.recorded().escalations.is_empty();
-    // The gap at the foot, an upper bound on the point's distance, where it
-    // shows the edge met: its verdict is then the whole record.
-    let met = || {
-        geom_core::k_stats::detached(|| {
-            let gap = span.span().foot(r, near, band).gap();
+    let Approach { near, on, s } = match approach(span, &ray, seed, band) {
+        Ok(found) => found,
+        Err(s) => return Passes::Inside(s, Err(unsettled(band))),
+    };
+    let read = sealed(|| span.span().read(on, near, band));
+    let settled = read.recorded().escalations.is_empty();
+    // The gap at the foot, an upper bound on the point's distance.
+    let gap = || {
+        sealed(|| {
+            let gap = span.span().foot(on, near, band).gap();
             Reach::under(geom::CarrierRead::Gap, gap, band)
         })
     };
-    match read {
-        // On the carrier by a reading the gap's enclosure may not show (a
-        // symbolic identity): the span's record stands then.
+    let answer = match read.look() {
         Ok(Reading::On { .. }) => {
-            let (reach, bound) = met();
-            if settled && reach.within() {
-                gone(run, "on the edge, which the gap at the foot shows met");
-                geom_core::k_stats::splice(bound);
+            let gap = gap();
+            if settled && gap.look().within() {
+                let _ = read.stepped("on the edge, which the gap at the foot shows met");
+                let _ = gap.splice();
             } else {
-                gone(bound, "met by the span's own reading");
-                geom_core::k_stats::splice(run);
+                let _ = gap.stepped("met by the span's own reading");
+                let _ = read.splice();
             }
-            Passes::Inside(s, Ok(Gap::ON_CARRIER))
+            return Passes::Inside(s, Ok(Gap::ON_CARRIER));
         }
-        // Off the carrier, or past the span clear of both ends, whatever
-        // the carrier read there: no reading of the carrier puts the point
-        // on the edge.
         Ok(Reading::Off) => {
             if settled {
-                gone(
-                    run,
-                    "off the span at every member, as the carrier's own clearance shows it",
-                );
-            } else {
-                geom_core::k_stats::splice(run);
+                let _ =
+                    read.stepped("off the span at every member, as the seed's distance shows it");
+                return Passes::Clear;
             }
             Passes::Clear
         }
@@ -470,44 +423,173 @@ fn passes<T: geom::StoresFoot>(
         // carrier read: the ray passes within reach of its vertex, a
         // graze, which refuses the ray rather than answering it.
         Ok(Reading::End(_)) | Err(SpanRefusal::Place(_) | SpanRefusal::Both(_)) => {
-            geom_core::k_stats::splice(run);
-            Passes::End(s)
+            Passes::End(ray.param(on))
         }
         // The refusal may be a lower bound's on the point's distance; the
         // gap at the foot is an upper one.
         Err(SpanRefusal::Carrier(refused)) => match refused.escalation() {
             Ok(refused) => {
-                let (reach, bound) = met();
-                let passes = match reach {
-                    Reach::Within(gap) => {
-                        gone(
-                            run,
-                            "met on the gap at the foot, whatever the carrier's sign",
-                        );
-                        Passes::Inside(s, Ok(gap))
-                    }
-                    // The carrier's refusal says why: it reads both bounds.
-                    Reach::Unplaced(_) => {
-                        geom_core::k_stats::splice(run);
-                        Passes::Inside(s, Err(refused))
-                    }
-                    Reach::Past => unreachable!("an upper bound shows nothing passed"),
-                };
-                geom_core::k_stats::splice(bound);
-                passes
+                let gap = gap();
+                if let Reach::Within(met) = gap.look() {
+                    let met = met.clone();
+                    let _ = read.stepped("met on the gap at the foot, whatever the carrier's sign");
+                    let _ = gap.splice();
+                    return Passes::Inside(s, Ok(met));
+                }
+                // The carrier's refusal says why: it reads both bounds.
+                let _ = read.splice();
+                let _ = gap.splice();
+                return Passes::Inside(s, Err(refused));
             }
-            Err(_) => {
-                geom_core::k_stats::splice(run);
-                Passes::Unwalked
-            }
+            Err(_) => Passes::Unwalked,
         },
-    }
+    };
+    let _ = read.splice();
+    answer
 }
 
-/// **A run the answer does not rest on**, `why` saying what it rests on:
-/// its verdicts and its escalations go, and its K samples reach the sink.
-fn gone(run: geom_core::k_stats::Detached, why: &'static str) {
-    step(why, || geom_core::k_stats::splice(run), |()| true);
+/// **Whether `seed` is past the band from the edge's carrier**, an answer of
+/// its own: the crossing it stands for is clear of the edge, wherever the
+/// ray passes the edge. So a box with members on both sides keeps the
+/// reading ([`geom_core::k_stats::OneSided::answers`]).
+///
+/// Past is shown on a lower bound on the distance: the carrier's closed
+/// form, or a spline's own walk. That no member is past is shown on the same
+/// closed form, and for a spline on the gap at the foot, an upper bound.
+fn seed_is_past<T: geom::StoresFoot>(
+    span: &crate::census::EdgeSpan<T>,
+    seed: Point3<T>,
+    band: Band,
+) -> bool {
+    let carrier = span.carrier();
+    let why = "a crossing not shown clear of the edge is read where the ray passes nearest";
+    let row = geom::CarrierRead::Clear;
+    let past = if let Some(lower) = carrier.clearance(seed) {
+        one_sided(row, Margin::of(lower), band, why)
+    } else {
+        let foot = carrier.foot(seed, span.middle(), band);
+        let walk = sealed(|| foot.on_carrier(band)).stepped(why);
+        if matches!(walk, Ok(geom::OnCarrier::Off)) {
+            return true;
+        }
+        one_sided(
+            row,
+            Margin::held(geom_core::Held::bound_read(foot.gap())).upper_bound(),
+            band,
+            why,
+        )
+    };
+    past.answers(ShownBy::Positive).is_some()
+}
+
+/// Where a ray comes nearest an edge ([`approach`]).
+struct Approach<T: geom_core::Real> {
+    /// The place on the edge the ray is read at.
+    near: T,
+    /// The ray's nearest point to that place.
+    on: Point3<T>,
+    /// Where along the ray it passes the edge, over every member.
+    s: T,
+}
+
+/// The most places [`approach`] tries. Each is nearer than the last, and the
+/// tangent step at least doubles the digits once it is close, so a search
+/// that has not settled by then is one beside no nearest place: the ray runs
+/// along the edge.
+// work-bound: unsettled — the ray is set aside, and another is cast
+const PLACES: usize = 32;
+
+/// How far along the ray the next place may lie from one that has settled, as
+/// a share of ε: a place that near reads the same gap.
+const SETTLED: f64 = 0.25;
+
+/// **Where `ray` comes nearest the edge, searched from `seed`.** `Err` where
+/// no place settles, with the advance it stopped at.
+///
+/// **The search is a choice of place, made on the values**: from each place
+/// it goes to where the edge's tangent line comes nearest the ray, and where
+/// that is no nearer, to the foot of the ray's point. It has settled where
+/// the next place lies within [`SETTLED`] of ε along the ray. An alternating
+/// foot alone closes only the square of the sine of the angle between ray
+/// and edge each time, so beside a shallow ray it stops short, at a place
+/// that depends on the seed.
+///
+/// **The ray is read at that one place, and `s` covers every member's own.**
+/// Any place on the edge is a fair one to bound the ray's distance from. But
+/// where along the ray each member passes the edge moves with the box, by
+/// many times its width on a shallow ray, so `s` is taken one tangent step
+/// more, over the box. That is first order: it leaves out how far the edge
+/// curves away from its tangent over the members' places, by the square of
+/// the box
+/// (`work/attempts/a-ray-is-read-clear-of-a-curved-edge-at-a-closest-approach-nothing-shows.md`).
+/// The step also carries a dual's derivative, which the place, a value,
+/// does not.
+fn approach<T: geom::StoresFoot>(
+    span: &crate::census::EdgeSpan<T>,
+    ray: &geom::Line<T>,
+    seed: Point3<T>,
+    band: Band,
+) -> Result<Approach<T>, T> {
+    let carrier = span.carrier();
+    let place = |x: T| x.middle().map(T::from_place);
+    let value = |x: T| x.middle().unwrap_or(f64::NAN);
+    let there = |p: Point3<T>| Some(Point3::new(place(p.x)?, place(p.y)?, place(p.z)?));
+    let foot = |on: Point3<T>, near: T| place(span.span().foot(there(on)?, near, band).seed());
+    // The ray's nearest point to the edge's place `t`.
+    let on = |t: T| ray.foot(carrier.eval(t));
+    // From `t` to where the edge's tangent there comes nearest the ray, and
+    // how fast the ray's own nearest point moves with it.
+    let tangent = |t: T| {
+        let (tau, d) = (carrier.deriv(t), ray.dir.get());
+        let (speed, along) = (tau.dot(tau), tau.dot(d));
+        let apart = on(t) - carrier.eval(t);
+        (tau.dot(apart) / (speed - along * along), along)
+    };
+    let stands = |t: T| {
+        let on = on(t);
+        (value(ray.param(on)), value((carrier.eval(t) - on).norm()))
+    };
+    let unsettled = ray.param(seed);
+    let mut near = foot(seed, span.middle()).ok_or(unsettled)?;
+    for _ in 0..PLACES {
+        let (s, gap) = stands(near);
+        let next = place(near + tangent(near).0).and_then(|t| foot(on(t), t));
+        if let Some(next) = next {
+            let (at, nearer) = stands(next);
+            if (at - s).abs() <= SETTLED * band.zero() {
+                if nearer < gap {
+                    near = next;
+                }
+                let on = on(near);
+                let (step, along) = tangent(near);
+                let s = ray.param(on) + along * step;
+                return s
+                    .structure_ends()
+                    .map(|_| Approach { near, on, s })
+                    .ok_or(unsettled);
+            }
+            if nearer < gap {
+                near = next;
+                continue;
+            }
+        }
+        let next = foot(on(near), near).ok_or(unsettled)?;
+        if stands(next).1 >= gap {
+            break;
+        }
+        near = next;
+    }
+    Err(ray.param(on(near)))
+}
+
+/// **A passage with no place settled** ([`approach`]): its gap has no value,
+/// so nothing says whether the ray meets the edge there, at any scalar.
+fn unsettled(band: Band) -> Indeterminate {
+    let none = Margin::of(f64::NAN);
+    match geom_core::k_stats::decide_past(geom::CarrierRead::Gap, none, band) {
+        Err(refused) => refused.erased(),
+        Ok(_) => unreachable!("a gap of no value is not placed"),
+    }
 }
 
 /// What [`nearest`] reads of a passage's crossings.

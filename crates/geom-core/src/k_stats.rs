@@ -3746,6 +3746,14 @@ impl<R> Sealed<R> {
         }
     }
 
+    /// The answer, which rests on none of its recording: verdicts and
+    /// escalations go, as a [`step`]'s do, and the K samples reach the sink.
+    /// `why` says what the answer rests on.
+    pub fn stepped(self, why: &'static str) -> R {
+        step(why, || splice(self.recording), |()| true);
+        self.out
+    }
+
     /// The answer, its recording dropped, samples and all: the ledger row
     /// argues why nobody has to see it.
     pub fn dropped_under(self, ledger_row: &'static str) -> R {

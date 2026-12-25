@@ -463,13 +463,7 @@ pub(super) fn posed<T: ScalarLanes>(
     }
     let read = geom_core::k_stats::sealed(|| arm(span, surface, way, band));
     if matches!(read.look(), Ok(Pose::Apart)) && read.recorded().escalations.is_empty() {
-        // Spliced under a step and not dropped, so that the rungs' K samples
-        // still reach the sink.
-        let read = geom_core::k_stats::step(
-            "the rungs show the span apart, which the record says once",
-            || read.splice(),
-            |_| true,
-        );
+        let read = read.stepped("the rungs show the span apart, which the record says once");
         geom_core::k_stats::answered(EdgeFacePose::Clearance, Sign::Positive);
         return (read, Cull(None));
     }
