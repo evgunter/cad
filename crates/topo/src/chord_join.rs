@@ -4384,8 +4384,7 @@ fn edge_midpoints<T: Decide>(
     for &edge in edges {
         let data = body.proven_edge(edge);
         if let Some(curve) = data.certified() {
-            let (t0, t1) = curve.params();
-            points.push(curve.carrier().mid_point(t0, t1));
+            points.push(curve.mid_point());
         }
     }
     Ok(points)

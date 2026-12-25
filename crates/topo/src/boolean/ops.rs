@@ -10080,7 +10080,8 @@ struct FallbackFates {
 /// # Errors
 ///
 /// Every other refusal of the cut, as it is: a key that no longer
-/// resolves, a reading in band, an Euler operator's refusal. A pair
+/// resolves, a reading in band but one left open where a ring is placed
+/// (`fate::CutError::Open`), an Euler operator's refusal. A pair
 /// whose kept copy the result drops while it keeps the copy the lump
 /// dropped, or a cut in operand A's clone (the lump keeps the
 /// first-written side's copy, [`super::glue::FIRST_WRITTEN`]), refuses
@@ -10157,7 +10158,10 @@ fn fallback_fates<T: Decide + AtRestPolicy>(
                 cuts.substituted.extend(c.substituted);
                 cuts.chords.extend(c.chords);
             }
-            (Err(super::fate::CutError::Limit(limit)), Some((b, div_b))) => {
+            (
+                Err(super::fate::CutError::Limit(limit) | super::fate::CutError::Open(limit, _)),
+                Some((b, div_b)),
+            ) => {
                 red.b.leave_surgery();
                 red.b = b;
                 divisions[1] = div_b;
