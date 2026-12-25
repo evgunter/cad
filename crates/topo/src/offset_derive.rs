@@ -244,7 +244,11 @@ fn unread_sentence(why: geom_brep::curve_face::CrossWhy) -> &'static str {
                     unread.sentence()
                 })
         }
-        geom_brep::curve_face::CrossWhy::Pose(_) => "the edge's pose against it was not read",
+        // A reading in the band escalates and is never `Unread`, and an
+        // end's is always one: of these two only a pose's limit gets here.
+        geom_brep::curve_face::CrossWhy::Pose(_) | geom_brep::curve_face::CrossWhy::End { .. } => {
+            "the edge's pose against it was not read"
+        }
     }
 }
 
@@ -1506,8 +1510,7 @@ fn continuing_at<T: geom::StoresFoot>(
 
 /// **Where `c` passes nearest `p` over `span`**, and its distance there,
 /// from above: a closed form's foot, a spline's least over its knot
-/// spans' feet ([`geom::Foot::least`], a heuristic's choice between sound
-/// places). A loop's span is a whole turn of it, wherever it starts.
+/// spans' feet ([`geom::Foot::least`], ledger row F32). A loop's span is a whole turn of it, wherever it starts.
 pub(crate) fn passes_nearest<T: geom::StoresFoot>(
     c: &Curve3<T>,
     (lo, hi): (T, T),

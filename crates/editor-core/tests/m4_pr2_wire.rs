@@ -153,7 +153,7 @@ fn a_row_evaluates_its_members_as_data() {
         doc,
         Node::Union {
             members: editor_core::Bodies::Spelled(vec![
-                editor_core::Spell::All(row.into()),
+                editor_core::Spell::all(row),
                 editor_core::Spell::One(other.into()),
             ]),
         },
