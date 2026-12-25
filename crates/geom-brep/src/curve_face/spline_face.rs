@@ -427,6 +427,15 @@ impl ClosedIn {
         }))
     }
 
+    /// Whether the wall closes in `channel`.
+    pub(crate) fn holds(self, channel: ChartAxis) -> bool {
+        let [u, v] = self.0;
+        match channel {
+            ChartAxis::U => u,
+            ChartAxis::V => v,
+        }
+    }
+
     /// `chart` with its last row put on its first in each closed channel:
     /// `None` where no channel closes.
     fn closed<T: CertifiedBounds>(self, chart: &NurbsSurface<T>) -> Option<NurbsSurface<T>> {
