@@ -183,6 +183,15 @@ fn step(r: &mut Rng, verb: Verb, state: TipState) -> Step<f64> {
             let k = anyk(r);
             Step::ArcOnto(tgt(r, k))
         }
+        // At a directed tip half the arcs are in the mode `End`: it is the
+        // one of that tip's modes that runs to a target, so that can close.
+        Verb::ArcTo
+            if matches!(state, TipState::DirectedPlain | TipState::DirectedIncoming)
+                && r.below(2) == 0 =>
+        {
+            let k = anyk(r);
+            Step::ArcTo(ArcData::End { target: tgt(r, k) })
+        }
         Verb::ArcTo => Step::ArcTo(pick_spec(r, specs[0])),
         Verb::Fillet => Step::Fillet {
             radius: r.range(0.2, 1.5),
@@ -914,18 +923,9 @@ fn grown(r: &mut Rng, state: TipState, steps: &[Step<f64>]) -> Step<f64> {
             step(r, verb, state)
         }
         2 if state == TipState::DirectedPoint => Step::LineTo(Target::Start),
-        // At a directed tip `arc_to`'s mode `End` is drawn as often as a
-        // verb: it is the one arc leg there that runs to a target, and
-        // few chains close without it.
         _ => {
-            let directed = matches!(state, TipState::DirectedPlain | TipState::DirectedIncoming);
-            match verbs.get(r.below(verbs.len() + usize::from(directed))) {
-                Some(&verb) => step(r, verb, state),
-                None => {
-                    let k = TargetKind::ALL[r.below(3)];
-                    Step::ArcTo(ArcData::End { target: tgt(r, k) })
-                }
-            }
+            let verb = verbs[r.below(verbs.len())];
+            step(r, verb, state)
         }
     }
 }

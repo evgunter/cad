@@ -2111,15 +2111,16 @@ mod display_tests {
             "node category kept: {sa}"
         );
 
-        // `crate::py::typed_err` (pncad-py) asserts `reads_as_prose` on
-        // every raise, live under release, and its fingerprint is the
-        // field brace. A payload rendered through a derived `Debug` is
-        // how that assertion gets broken, and this refusal carries one.
+        // This sentence spells no braced call, so a brace in it is a
+        // payload rendered through a derived `Debug`, and it carries one.
+        // A brace with a field after it fails `reads_as_prose`, which
+        // `crate::py::typed_err` (pncad-py) asserts on every raise, live
+        // under release.
         for s in [&sa, &sb] {
             assert!(
                 !s.contains(" { "),
-                "a braced payload panics the Python binding at the arm \
-                 meant to refuse gracefully: {s}"
+                "a payload rendered through `Debug` panics the Python \
+                 binding once a field follows its brace: {s}"
             );
         }
     }
@@ -2597,17 +2598,17 @@ mod display_tests {
                     "{err:?} ends in another category's ending: {shown}"
                 );
             }
-            // `crate::py::typed_err` (pncad-py) asserts `reads_as_prose`
-            // on every raise, live under release, and its fingerprint is
-            // the field brace. A payload rendered through a derived
-            // `Debug` is how that assertion gets broken, and several of
-            // these refusals carry one. Asserted here for EVERY variant
-            // rather than hand-spelled per row, which is how the rewrite
-            // of one row dropped it.
+            // No sentence here spells a braced call, so a brace is a
+            // payload rendered through a derived `Debug`, and several of
+            // these refusals carry one. A brace with a field after it
+            // fails `reads_as_prose`, which `crate::py::typed_err`
+            // (pncad-py) asserts on every raise, live under release.
+            // Asserted here for EVERY variant rather than hand-spelled
+            // per row, which is how the rewrite of one row dropped it.
             assert!(
                 !shown.contains(" { "),
-                "{err:?} renders a braced payload — that panics the Python \
-                 binding at the arm meant to refuse gracefully: {shown}"
+                "{err:?} renders a payload through `Debug`, which panics the \
+                 Python binding once a field follows the brace: {shown}"
             );
             // The defect a `contains(CONST)` cannot see: a literal that
             // a line continuation padded. Every sentence here is prose
@@ -2702,8 +2703,8 @@ mod display_tests {
         for s in [&sa, &sb] {
             assert!(
                 !s.contains(" { "),
-                "a braced payload panics the Python binding at the arm \
-                 meant to refuse gracefully: {s}"
+                "a payload rendered through `Debug` panics the Python \
+                 binding once a field follows its brace: {s}"
             );
         }
     }

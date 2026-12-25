@@ -1746,14 +1746,14 @@ pub enum PathError<T: Real> {
         /// What was reached, and what binds it instead.
         site: &'static str,
     },
-    /// An arc leg (`arc_to`, or a fused verb's incoming arc) was reached from a point that a binder pair
-    /// (`.at(p).angle(θ)`, `.at(p).toward(..)`) put on a fillet's
-    /// straight arrival. The fillet's resolution ends at its tangent
-    /// point, short of `p`, and no step draws the straight run between
-    /// them: the arc would start at `p` while the chain ends at the
-    /// tangent point. The far-end anchor departing tangent
-    /// (`.angle(θ).to(p).tangent()`) authors the same chain with that
-    /// run drawn as its leg.
+    /// An arc leg (`arc_to`, or a fused verb's incoming arc) was reached
+    /// from a point that a binder pair (`.at(p).angle(θ)`,
+    /// `.at(p).toward(..)`) put on a fillet's straight arrival. The
+    /// fillet's resolution ends at its tangent point, short of `p`, and
+    /// no step draws the straight run between them: the arc would start
+    /// at `p` while the chain ends at the tangent point. The far-end
+    /// anchor departing tangent (`.angle(θ).to(p).tangent()`) authors
+    /// the same chain with that run drawn as its leg.
     ///
     /// Interim: the refusal stands until Ev rules on `[ev]` PR 8631
     /// (`work/repeat/a-plain-fillet-might-give-way-to-fused-fillet-verbs.md`).

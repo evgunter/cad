@@ -10177,8 +10177,8 @@ fn verb_tag(verb: profile::Verb) -> u8 {
     }
 }
 
-/// The tag numbers [`verb_tag`] may not use: retired by the §2c
-/// re-spell along with the verbs that held them, and dead for good.
+/// The tag numbers [`verb_tag`] may not use: retired with the verbs
+/// that held them, and dead for good.
 #[cfg(test)]
 const RETIRED_VERB_TAGS: &[(u8, &str)] = &[
     (11, "AtOn"),

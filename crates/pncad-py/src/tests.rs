@@ -3451,6 +3451,12 @@ fn the_prose_rule_separates_a_display_from_a_debug_dump() {
     assert!(reads_as_prose(
         "declare it: .tangent().arc_to(End { p }) for an arc"
     ));
+    assert!(reads_as_prose(
+        "trim it by fillet_arc(r, Center { c, winding, p: Start })"
+    ));
+    // The rule's limit: a call whose first field has a value is what
+    // `Debug` writes, so no recourse may spell one.
+    assert!(!reads_as_prose("close it by .arc_to(End { p: Start })"));
     assert!(!reads_as_prose("Session { .. }"));
 }
 
@@ -3923,12 +3929,6 @@ fn the_census_findings_read_as_prose_by_this_crate_s_own_rule() {
             "a tier-3′ census finding must read as prose: it is raised \
              through `typed_err`, whose assertion is live in every \
              profile. Message: {message}"
-        );
-        assert!(
-            !message.contains(" { "),
-            "the struct-brace fingerprint is exactly what \
-             `reads_as_prose` rejects, and a payload that regained a \
-             `Debug` rendering is how it comes back: {message}"
         );
     }
 

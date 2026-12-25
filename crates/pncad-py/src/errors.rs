@@ -892,8 +892,12 @@ pub enum StlRefusal<'a> {
 /// * `" { "`, then `field:` or `..` — what `std` puts in every struct
 ///   and struct-variant rendering, at any nesting depth
 ///   (`Some(E::V { .. })` and `[V { .. }]` both carry it). A recourse
-///   that spells a call, `arc_to(End { p })`, has neither after its
-///   brace.
+///   that spells a Rust call passes where its first field is
+///   shorthand (`End { p }`, `Center { c, winding, p: Start }`), since
+///   `Debug` writes every field with its colon. One whose first field
+///   has a value (`End { p: Start }`) is letter for letter what `Debug`
+///   writes: nothing in the text tells the two apart, so it fails, and
+///   a recourse must not spell it.
 /// * a message that is one bare CamelCase token — a fieldless
 ///   variant's whole rendering. A sentence is never one word.
 ///

@@ -53,6 +53,10 @@ the joint tangent (the `tangent` step)", "a `line` for a straight
 continuation") rather than by one door's call, would serve the
 builder, Python and the viewer alike.
 
+**`JUNCTION_TURN_LEVER` fits Python worse since PR 10860.** It tells a
+Python author `.arc_to(End { p })`, where Python writes `.arc_to(End(p))`.
+The spelling before it, `.tangent_arc_to(p)`, was valid in both.
+
 ## Met again in an exploratory drive (2026-12-23)
 
 `JUNCTION_TURN_LEVER` is met on an ordinary profile (`drive.rs`, main at `0561d22df`): a slot's end, a
