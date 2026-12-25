@@ -50,6 +50,11 @@ parabola and hyperbola", PR 5652) bears on how far to spread it.
   minting the component's carrier on the value (a NURBS
   `ClassCarrier::Span`) and letting the open conic ride the carried lane.
 
+- 2026-12-25 — **Who meets it**, from PR 11084's review: a plate chamfered
+  round a corner of a round rim, then cut by a box whose side passes through
+  that corner. The side is parallel to the bevel's axis, so it cuts the
+  frustum in a hyperbola, and the cut refuses `GermSectionOpenConic`.
+
 - 2026-12-23 — P1, from P2: a design page marks this as *Not yet*, and
   an ordinary cut, a plane parallel to a cone's axis, refuses in the
   Boolean, the split and two offset doors.

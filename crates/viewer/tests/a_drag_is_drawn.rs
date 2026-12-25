@@ -60,9 +60,9 @@ impl Gate {
     }
 }
 
-/// A block, bored: the block's extrude is the slow step, and the cut, which
-/// alone is drawn, the one after it.
-fn bored(tol: Tol) -> (ProfileDoc, RecipeNodeId) {
+/// A block, bored: the block's extrude, and the cut after it, which alone is
+/// drawn.
+fn bored(tol: Tol) -> (ProfileDoc, [RecipeNodeId; 2]) {
     let doc = ProfileDoc::empty_derived("a-drag-is-drawn", tol);
     let block = |doc: &ProfileDoc, side, depth| {
         let (doc, profile) = common::inserted(doc, common::square(side), tol);
@@ -88,8 +88,8 @@ fn bored(tol: Tol) -> (ProfileDoc, RecipeNodeId) {
         from: block.into(),
         tool: tool.into(),
     };
-    let (doc, _) = common::inserted(&doc, cut, tol);
-    (doc, slow)
+    let (doc, cut) = common::inserted(&doc, cut, tol);
+    (doc, [slow, cut])
 }
 
 /// The next last word of a run that worked something out, waited for.
@@ -104,14 +104,24 @@ fn ends(seam: &mut ThreadEvaluator) -> EvalSeen {
     panic!("no run ended")
 }
 
+/// Which of the two steps is the slow one.
+#[derive(Clone, Copy)]
+enum Slow {
+    First,
+    Last,
+}
+
 /// Drags the block's depth, `fast` moves to each slow step that ends, and
 /// answers which run each end was of and whether it was whole.
-fn dragged(of: RunOf, fast: usize) -> Vec<(usize, bool)> {
+fn dragged(of: RunOf, step: Slow, fast: usize) -> Vec<(usize, bool)> {
     let tol = Tol::witness();
     let mut seam = ThreadEvaluator::new();
     let gate = Arc::new(Gate::default());
-    let (doc, slow) = bored(tol);
-    let kept = gate.holding(slow);
+    let (doc, [slow, cut]) = bored(tol);
+    let kept = gate.holding(match step {
+        Slow::First => slow,
+        Slow::Last => cut,
+    });
     let (mut generation, mut asked) = (Generation::FIRST, Vec::new());
     let mut ended = Vec::new();
     for _ in 0..4 {
@@ -132,8 +142,11 @@ fn dragged(of: RunOf, fast: usize) -> Vec<(usize, bool)> {
             });
             asked.push(generation);
             generation = generation.next();
-            // The first moves begin at once; a later one may wait for a place.
-            gate.started(asked.len().min(2));
+            // One that is given up before it begins never starts, so with one
+            // move to a step each is waited for: the ends are then of the
+            // runs in order. With more, a later one may wait for a place.
+            let all = asked.len();
+            gate.started(if fast == 1 { all } else { all.min(2) });
         }
         if asked.len() < 2 {
             continue;
@@ -165,7 +178,7 @@ fn dragged(of: RunOf, fast: usize) -> Vec<(usize, bool)> {
 #[test]
 fn a_drags_runs_come_to_their_end_while_it_goes_on() {
     for fast in [1, 3] {
-        let ended = dragged(RunOf::Preview, fast);
+        let ended = dragged(RunOf::Preview, Slow::First, fast);
         let whole: Vec<usize> = (ended.iter().filter(|(_, whole)| *whole))
             .map(|&(run, _)| run)
             .collect();
@@ -181,7 +194,17 @@ fn a_drags_runs_come_to_their_end_while_it_goes_on() {
 /// what holds for a drag's moves holds for committed states.
 #[test]
 fn an_edits_run_leaves_none_before_it_to_go_on() {
-    for (_, whole) in dragged(RunOf::Committed, 1) {
+    for (_, whole) in dragged(RunOf::Committed, Slow::First, 1) {
         assert!(!whole);
+    }
+}
+
+/// **A run that is in its last step ends whole**, whoever gave it up: a drag
+/// of a document with nothing after its slow step is drawn by this alone.
+#[test]
+fn a_run_given_up_in_its_last_step_ends_whole() {
+    for of in [RunOf::Preview, RunOf::Committed] {
+        let ended = dragged(of, Slow::Last, 1);
+        assert!(ended.iter().all(|&(_, whole)| whole), "{of:?}: {ended:?}");
     }
 }

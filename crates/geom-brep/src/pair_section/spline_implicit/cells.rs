@@ -603,7 +603,7 @@ impl<'a> Enclosure<'a> {
             })
             .collect::<Result<Vec<_>, CarryError>>()?;
         Ok(CarriedComponent {
-            carrier: b.carrier().clone(),
+            carrier: crate::StatedCurve::new(b.carrier().clone()),
             span: b.params(),
             shape,
             certificate: Some(b.locus().clone()),

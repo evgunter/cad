@@ -1069,7 +1069,7 @@ pub(crate) fn placement_value_row(
     ui: &mut egui::Ui,
     held: &mut PlacementFields,
     reads: PlacementReads<'_>,
-    row: &crate::placement::ValueRow,
+    (name, row): (&'static str, &crate::placement::ValueRow),
     again: Option<String>,
     notices: &mut Vec<frame::Message>,
 ) -> Option<Result<Formula, RefusedNumber>> {
@@ -1078,7 +1078,7 @@ pub(crate) fn placement_value_row(
         held,
         PlacementNumber {
             field: PlacementField::Value(row.coord.clone()),
-            name: row.coord.name(),
+            name,
             by: &row.by,
             dimension: row.coord.dimension(),
             hover: None,
@@ -1140,7 +1140,7 @@ fn last_in_its_space(
 /// is a construction on the target, never a value): a length
 /// ([`placement_number`]) saying how far the row's `to` stands off along
 /// the outward direction of the pose it is read off
-/// ([`crate::placement::offset_role`]). A row with no offset stands off
+/// ([`crate::placement::MateRow::offset_role`]). A row with no offset stands off
 /// by the constant `0`, and a lone `0` entered takes the offset off.
 /// Drawn for a row whose kind takes an offset; answers the offset
 /// entered ([`placement_number`]), and whether the caret entered the
@@ -1153,12 +1153,15 @@ pub(crate) fn mate_offset_row(
     again: Option<String>,
     notices: &mut Vec<frame::Message>,
 ) -> (Option<Result<Option<Formula>, RefusedNumber>>, bool) {
-    let Some(role) = crate::placement::offset_role(row.kind()) else {
+    let Some(role) = row.offset_role() else {
         return (None, false);
     };
     let hover = match role {
-        pncad::document::pose::PoseRole::Normal => {
+        pncad::document::pose::PoseRole::Normal | pncad::document::pose::PoseRole::Plane => {
             "how far `to` stands off along its face's outward normal"
+        }
+        pncad::document::pose::PoseRole::Axis => {
+            "how far `to` stands off along its axis, the way the arrow on it points"
         }
         _ => "how far `to` slides along its frame's z, its edge's line",
     };
@@ -2142,7 +2145,7 @@ impl ViewerBehavior<'_> {
                             ui,
                             &mut self.drafts.placement_fields,
                             reads,
-                            row,
+                            (proposal.freedom_said(reads.doc, row), row),
                             again,
                             self.notices,
                         )

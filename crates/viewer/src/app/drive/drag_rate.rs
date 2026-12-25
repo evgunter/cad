@@ -152,6 +152,7 @@ impl Dragged {
         let begin = SessionOp::BeginVariableGesture { var: high };
         driver.app.perform_batch(vec![begin]);
         let (mut pictures, mut spent, mut moved) = (0, Vec::new(), Instant::now());
+        let (mut drawn, mut wait) = (Instant::now(), Duration::ZERO);
         for frame in 0..frames {
             let began = Instant::now();
             if frame % every == 0 {
@@ -162,8 +163,11 @@ impl Dragged {
             }
             driver.step(Vec::new());
             spent.push(began.elapsed());
-            pictures += usize::from(of(&driver) != shown);
+            if of(&driver) != shown {
+                (pictures, drawn) = (pictures + 1, Instant::now());
+            }
             shown = of(&driver);
+            wait = wait.max(drawn.elapsed());
             std::thread::sleep(FRAME.saturating_sub(began.elapsed()));
         }
         let wanted = driver.session().generation();
@@ -177,7 +181,7 @@ impl Dragged {
         let (median, longest) = (spent[spent.len() / 2], spent[spent.len() - 1]);
         eprintln!(
             "{name}, a move every {every}: {pictures} pictures in {frames} frames, \
-             the last {rest} ms after its move; a frame {median:.1?}, the longest {longest:.1?}"
+             the longest wait {wait:.0?}, the last {rest} ms after its move; a frame {median:.1?}, the longest {longest:.1?}"
         );
         rest
     }

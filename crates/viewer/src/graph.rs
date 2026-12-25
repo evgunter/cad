@@ -176,6 +176,12 @@ impl Arrow {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How many graphs this thread has built.
+    pub(crate) static BUILT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// **A document as its recipe graph** ([`RecipeGraph::of`]).
 #[derive(Clone, Debug)]
 pub struct RecipeGraph {
@@ -204,6 +210,8 @@ impl RecipeGraph {
         evaluation: Option<&Evaluation<f64>>,
         files: &PartFiles,
     ) -> Self {
+        #[cfg(test)]
+        BUILT.with(|built| built.set(built.get() + 1));
         let index = doc.read_index();
         let unused: BTreeSet<RecipeNodeId> = doc.unused().operations.into_iter().collect();
         let mut boxes = Vec::new();
@@ -267,6 +275,17 @@ impl RecipeGraph {
             }
         }
         self
+    }
+
+    /// All that the graph holds, to compare, its maps in box order.
+    #[cfg(test)]
+    pub(crate) fn said(&self) -> String {
+        let mut said = format!("{:?}\n{:?}\n{:?}\n", self.boxes, self.reads, self.readers);
+        for id in self.boxes.iter().map(GraphBox::id) {
+            let place = (self.at.get(&id), self.space_of(id), self.members_of(id));
+            said += &format!("{place:?}\n");
+        }
+        said
     }
 
     /// The boxes, in document order.
