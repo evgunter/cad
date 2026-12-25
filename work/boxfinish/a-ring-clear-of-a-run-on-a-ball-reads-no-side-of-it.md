@@ -2,11 +2,21 @@
 id: a-ring-clear-of-a-run-on-a-ball-reads-no-side-of-it
 kind: issue
 title: A ring on a ball that is clear of the run beside it reads no side of it, so a tube through a ball refuses under some corners of its sketch
-status: open
+status: closed
+closed: 2026-12-25
 opened: 2026-12-25
 priority: P1
 cost: M
 ---
+
+**Closed** (2026-12-25). Where no path from the ring says its side and no
+segment is still to be joined to it, the new face is asked whether it holds
+the ring's points (`ring_in_face`, `crates/topo/src/chord_join.rs`, by
+`contain::placement_on_carrier`), which needs no point outside it. Ball 32 at
+three pairs of corners, `bored/8` and `bored/43` are rows, in every turn of
+the join's list both ways
+(`a_bored_prism_meets_a_round_body_in_every_order`). The other five tubes
+build with the operands either way round, as on main.
 
 **Found** driving bored square tubes through a ball, on main at 838908d89d and with PR 11156 and PR 11167.
 

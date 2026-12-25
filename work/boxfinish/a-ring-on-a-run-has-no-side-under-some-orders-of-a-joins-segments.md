@@ -2,11 +2,21 @@
 id: a-ring-on-a-run-has-no-side-under-some-orders-of-a-joins-segments
 kind: issue
 title: Some orders of a join's segments still refuse a Boolean: a ring whose every vertex is on the run that divides its face is no lone strut, and nothing says its side
-status: open
+status: closed
+closed: 2026-12-25
 opened: 2026-12-25
 priority: P1
 cost: M
 ---
+
+**Closed** (2026-12-25). A ring with no point off the run goes to the face
+that holds the other halves of the segments still to be joined to it
+(`ChordJoiner::home_by_partners`, `crates/topo/src/chord_join.rs`). Chain
+1860's union with the slab is a row, in every turn of its list both ways
+(`a_ring_joined_along_its_face_goes_with_its_partner::a_ring_along_a_run_goes_with_the_segments_still_to_be_joined_to_it`).
+Chain 890 of the same generator refused with PR 11156 alone and builds too,
+as do the row's two documents: each was one body in 150 drawn orders. Ball
+32 was another defect (`a-ring-clear-of-a-run-on-a-ball-reads-no-side-of-it`).
 
 **Found** drawing unions with the segments joined in random orders, after the cure of `a-ring-that-any-but-its-longest-segment-closes-is-refused-by-readings-of-the-closing-chord`: three unions in
 5,428 operations on 1,488 documents, each in two drawn orders. With the join's list taken in its own order each of the three builds. **Nearest first, one did not**: the three-wedge document below refuses
