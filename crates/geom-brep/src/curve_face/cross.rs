@@ -829,6 +829,7 @@ pub enum Each<R> {
 /// The most scalars of a bracket [`Place::decide_each`] reads: a
 /// bisected bracket holds two and a line's closed advance a few, and a
 /// bracket of more is a stretch.
+// work-bound: construction — a bracket of more is read whole as a stretch, or refused where its reader has no reading of a stretch
 const EACH_SCALARS: usize = 4;
 
 /// **Every scalar of the bracket `(lo, hi)`**, ascending, where a few

@@ -1000,6 +1000,11 @@ impl<T: Decide> Decide for Sym<T> {
         self.decide_noted(super::Asks::HullBound, against.into())
     }
 
+    fn undecided_between(ends: (f64, f64), against: Against) -> Indeterminate {
+        let undecided = T::undecided_between(ends, against);
+        super::note_undecided_between(ends, T::WITNESS, undecided)
+    }
+
     /// The named exception [`Sym::identity_over_free`], the limb identity.
     fn free_identity<F>(self, identity: F) -> Self
     where
