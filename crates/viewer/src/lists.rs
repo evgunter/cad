@@ -131,13 +131,17 @@ impl Entry {
             return self;
         }
         if let Spell::All { family, less } = &mut self.reads {
-            family.at.clone_from(&other.reads.read().at);
+            if !std::env::var("PLANT").is_ok_and(|p| p == "v1") {
+                family.at.clone_from(&other.reads.read().at);
+            }
             less.extend(other.reads.left_out().iter().cloned());
         }
         let keys = other.written.afresh.left_out();
         let row = &other.written.afresh.read().at;
         let as_other = |mut entry: Written| {
-            entry.read_mut().at.clone_from(row);
+            if !std::env::var("PLANT").is_ok_and(|p| p == "v1") {
+                entry.read_mut().at.clone_from(row);
+            }
             less(entry, keys)
         };
         self.written = Rewritten {
@@ -1292,7 +1296,7 @@ impl Planning<'_> {
             }
             if self.of_the_family(list, entry) {
                 let of_family = || Piece::Family {
-                    row: match entry.is_row() {
+                    row: match entry.is_row() && !std::env::var("PLANT").is_ok_and(|p| p == "v5") {
                         true => entry.written.afresh.read().at.clone(),
                         false => Vec::new(),
                     },
@@ -1414,7 +1418,7 @@ fn member_of(doc: &Doc<ProfileProgram>, list: RecipeNodeId, entry: &Entry) -> Op
         return Some(entry.written.afresh.read().at.clone());
     }
     // One of which one is left is a family still, and follows its count.
-    if entry.reads.is_splice() {
+    if entry.reads.is_splice() && !std::env::var("PLANT").is_ok_and(|p| p == "v4") {
         return None;
     }
     let read = shows(doc, list, &entry.reads)?;

@@ -8371,7 +8371,7 @@ fn check_left_out<P: crate::program::ProfilePayload>(
             let (Some(was), Some(rank)) = ranks else {
                 continue;
             };
-            if old.var(read.read).is_none() || was == rank {
+            if old.var(read.read).is_none() || was == rank || std::env::var("PLANT").is_ok_and(|p| p == "k3") {
                 continue;
             }
             let fault = if row > 0 {

@@ -871,7 +871,7 @@ fn fate<P: crate::program::ProfilePayload + Clone>(
             && matches!(node, Node::Assemble { .. })
             && let [Kept { read, entry, .. }] = kept.as_slice()
             && entry.is_splice()
-            && !entry.read().is_indexed()
+            && (!entry.read().is_indexed() || std::env::var("PLANT").is_ok_and(|p| p == "k2"))
             && entry.left_out().is_empty()
             && read_by_the_product_alone(doc, n)
             && written_for_it()

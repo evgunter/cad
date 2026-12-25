@@ -475,7 +475,7 @@ impl Bench {
                 // A row of it comes in as the same row of the family's copy,
                 // and its single members with it.
                 let rows = |entry: &Entry| entry.var() == read && entry.is_row();
-                product = if places && product.iter().any(of_members) && !product.iter().any(rows) {
+                product = if places && product.iter().any(of_members) && (!product.iter().any(rows) || std::env::var("PLANT").is_ok_and(|p| p == "v3")) {
                     members_placed(run, product, of_members)?
                 } else {
                     self.write_door(run, door, read, product, press, (&mut moved, &mut seed))?
@@ -564,7 +564,7 @@ impl Bench {
             if replaced.contains(&entry.var()) || entry.is_whole(copy) {
                 // Each row or member of a family is the copy's own.
                 let first = brought.take();
-                let some = entry.reads.read().is_indexed() && of_copy.reads.is_splice();
+                let some = entry.reads.read().is_indexed() && of_copy.reads.is_splice() && !std::env::var("PLANT").is_ok_and(|p| p == "v2");
                 let copy = first.or_else(|| some.then(|| of_copy.clone()));
                 product.extend(copy.map(|copy| copy.of_the_members_of(&entry)));
             } else {

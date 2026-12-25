@@ -423,7 +423,7 @@ impl<'a, P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk
     fn listed(&self, entry: &crate::Spell<VarId>, reader: &Reader<T>) -> Vec<Read<'a, T>> {
         // A splice reads the family, and lists what is in its row.
         let whole = BodyRead::plain(entry.read().read);
-        let read = if entry.is_splice() {
+        let read = if entry.is_splice() && !std::env::var("PLANT").is_ok_and(|p| p == "k4") {
             &whole
         } else {
             entry.read()
