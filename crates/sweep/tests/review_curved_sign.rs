@@ -544,3 +544,56 @@ fn a_point_about_a_rim_is_on_the_side_it_is_on() {
     }
     assert!(sided >= 1000, "{sided} given a side");
 }
+
+/// **A crossing on an edge's carrier but past the edge's end is searched from
+/// where it stands**, and not from the end. One ray passes a thin coin's rims
+/// 13 ε short of their corner and the corner by 11.6 ε, and grazed the seam;
+/// one passes a cut cylinder's ellipse on its other arc, and settled nowhere
+/// on this one.
+#[test]
+fn a_ray_past_an_edges_end_is_not_read_at_the_end() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let rays = [
+        (
+            3,
+            "EdgeKey(3v1) [Cylinder",
+            [
+                0.5 - 9.944_487_2 * tol.eps(),
+                19.425_582_481 * tol.eps(),
+                1.472_837_035 * tol.eps(),
+            ],
+            [
+                -0.605_746_753_869_998_4,
+                0.606_892_699_463_978_2,
+                0.514_540_689_851_915_6,
+            ],
+        ),
+        (
+            8,
+            "EdgeKey(11v1) [Cylinder",
+            [
+                -0.080_062_157_372_274_18,
+                0.493_548_432_067_770_8,
+                2.219_968_964_901_194_7,
+            ],
+            [
+                0.422_469_808_377_513_6,
+                0.905_199_780_563_662_9,
+                0.046_180_280_174_154_945,
+            ],
+        ),
+    ];
+    for (which, edge, [x, y, z], [dx, dy, dz]) in rays {
+        let at = body::<f64>(which, 1.0, 1.0, tol).unwrap();
+        let frames = topo::test_support::edge_frames(&at, &[0.5], band);
+        let face = frames
+            .iter()
+            .find(|f| f.label.contains(edge))
+            .expect("the edge")
+            .face;
+        let ray = Vec3::new(dx, dy, dz);
+        let r = read(&at, face, Point3::new(x, y, z), ray, band);
+        assert_eq!(r.side, Some(false), "{}: {}", BODIES[which], r.says);
+    }
+}
