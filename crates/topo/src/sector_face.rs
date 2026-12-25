@@ -297,8 +297,8 @@ pub(crate) enum SectorFaceError {
     /// sector's side: the vertex lies within the band of an irregular point
     /// of the chart (a pole, coincident control rows), or of a line its
     /// normal is not continuous across (an interior knot run of
-    /// multiplicity at least the degree, a closed chart's seam) whose side
-    /// the sector lies on the band does not read
+    /// multiplicity at least the degree, a corner at a closed chart's seam)
+    /// whose side the sector lies on the band does not read
     /// ([`geom_brep::chart_normal_beside`]).
     Crease {
         /// The spline face.
