@@ -2415,6 +2415,34 @@ mod carry {
         );
     }
 
+    /// Review probe: stations half a turn apart, a box of their step astride it.
+    #[test]
+    fn rev11017_a_station_reads_one_copy_off_a_place_that_holds_both() {
+        use geom_core::{Interval, Point3, Size, Vec3};
+        fn read<T: geom::StoresFoot>(step: T) -> Vec<String> {
+            let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+            let c = geom::Curve3::Circle(geom::Circle::new(frame, Size::one()));
+            let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+            let gx = step * T::from_f64(8.0);
+            let feet = walk(&c, T::zero(), &c, (T::zero(), gx), c.eval(gx), band).unwrap();
+            feet.iter().map(|s| match s.on(band) {
+                Ok(Some(on)) => format!("place {:?} on {:?} up {:?} down {:?}", s.place, on.t,
+                    super::past(&c, on, T::zero(), true, band).map_err(|_| "undecided"),
+                    super::past(&c, on, T::zero(), false, band).map_err(|_| "undecided")),
+                Ok(None) => format!("place {:?} off", s.place),
+                Err(_) => format!("place {:?} undecided", s.place),
+            }).collect()
+        }
+        let pi = core::f64::consts::PI;
+        for (name, got) in [
+            ("member short", read(pi - 1e-11)),
+            ("member past", read(pi + 1e-11)),
+            ("box of both", read(Interval::from_bounds(pi - 2e-11, pi + 2e-11))),
+        ] {
+            for (i, l) in got.iter().enumerate() { println!("REV {name} station {i}: {l}"); }
+        }
+    }
+
     /// **A station is past `at` only where every candidate it stands for
     /// is**: on each carrier with a turn, up it and down it, a searched
     /// station a millimetre of arc past is past with a reach short of that,

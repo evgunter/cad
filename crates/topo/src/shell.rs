@@ -4032,6 +4032,30 @@ mod stretch_rows {
         .map(|sign| sign == geom_core::Sign::Positive)
     }
 
+    /// Review probe: a short stretch near the middle, the seam's own ends
+    /// boxed. Every member runs forward; does the box still say so, and what
+    /// did the difference of the two names say?
+    #[test]
+    fn rev11017_a_boxed_span_widens_the_way_of_a_short_stretch() {
+        use geom_core::Real as _;
+        for w in [0.0, 1e-3, 0.02, 0.04, 0.06, 0.2] {
+            let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+            let circle = Curve3::Circle(Circle::new(frame, Size::one()));
+            let at = |t: f64| circle.eval(Interval::from_f64(t));
+            let ends = (at(-0.05), at(0.05));
+            let around = |t: f64| Interval::from_bounds(t - w, t + w);
+            let span = (around(-1.5), around(1.5));
+            let band = Band::linear(Tol::witness()).unwrap();
+            let here = super::stretch_between(&circle, span, ends, band);
+            let near = geom::mid_param(span.0, span.1);
+            let (a, b) = (circle.param_near(ends.0, near).unwrap(), circle.param_near(ends.1, near).unwrap());
+            let speed = geom_core::InfSpeed::new((ends.1 - ends.0).norm() / (b - a).abs());
+            let main = super::decide(super::ShellRead::SeamStretch, geom_core::Margin::metered(b - a, speed), band);
+            println!("REV span ends +-{w}: here {:?}; names' difference {:?}",
+                here.map(|r| r.map(|_| "found")).map_err(|_| "undecided"), main.map_err(|_| "undecided"));
+        }
+    }
+
     /// Either side of the point opposite the middle, the stretch is another
     /// arc of the circle: a box over both sides says neither, and one clear
     /// of it says its members'. Red where the way is read off the
