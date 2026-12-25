@@ -385,18 +385,24 @@ pub const DEFAULT_SYM_MAX_DEGREE: u32 = 128;
 ///
 /// | ring attempt | certify | operations that succeed over the box | time |
 /// | --- | --- | --- | --- |
-/// | none | 1,350 | 1,378 | 452 s |
-/// | 1024 bits | 1,462 | 1,478 | 645 s |
+/// | none | 1,354 | 1,379 | 443 s |
+/// | 1024 bits | 1,467 | 1,478 | 656 s |
 ///
-/// None is lost. In each of the 112 gained, the `f64` builds at eight points
-/// of the box succeed with the nominal's record whole. The time goes to the
-/// 113 draws whose answer changed, which now run on to their end; the other
-/// 1,487 take 3.7 % more together, the worst of them 3.3 times as long (1.9
-/// to 6.3 s).
+/// None is lost. In each draw gained, the `f64` builds at eight points of
+/// the box succeed with the nominal's record whole. Most of the time goes to
+/// the 113 draws whose answer changed, which now run on to their end.
 ///
-/// **The width is where the reach ends.** 384 bits certify 1,388 and 512
-/// bits 1,416, and neither proves a decision of `die_composed`; 2048 bits
-/// add nothing to 1024 on either.
+/// **Its price has a tail.** The other 1,487 take 6 % more together, and
+/// about one in a hundred takes two to four times as long: the leaf then has
+/// some 280 samples of its edges' certificates proved, up to 10 ms each in a
+/// dev build, that it certifies without
+/// (`work/boxfinish/a-leaf-proves-hundreds-of-certificate-samples-that-it-did-not-need`).
+/// Another 400 draws of that kind had five such, and took a quarter more.
+///
+/// **The width is where the reach ends.** On an earlier main, where none
+/// certified 1,350 of the draws and 1024 bits 1,462, 384 bits certified
+/// 1,388 and 512 bits 1,416, and neither proved a decision of `die_composed`;
+/// 2048 bits added nothing to 1024 on either.
 ///
 /// **The price that a form too dear could ask is bounded by the attempt's
 /// terms**, a sixteenth of the session's at this width. Before a change to
