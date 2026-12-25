@@ -1,7 +1,7 @@
 ---
 id: a-chorded-ring-on-the-run-at-every-vertex-has-no-homing-reading
 kind: issue
-title: A ring already chorded with every vertex on the run, or a chart ring every vertex of which has a degenerate ray, refuses RingHomingAmbiguous though a point of it decides
+title: On a curved face, a ring whose every vertex is on the run and that no segment will join again refuses RingHomingAmbiguous though the middle of its own edge decides
 status: open
 opened: 2026-10-03
 priority: P3
@@ -9,8 +9,25 @@ cost: M
 refs: [a-pierce-strut-at-a-pinch-has-no-vertex-off-the-run]
 ---
 
+## What is left (2026-12-25, BOXFINISH)
 
-## What
+**On a curved face only.** `ChordJoiner::rehome_rings`
+(`crates/topo/src/chord_join.rs`) reads a ring on a plane at its
+vertices, then at the middles of its own edges
+(`loop_side::side_of_an_uncrossed_ring`), and a ring with a segment
+still to be joined goes where its partner is, on every carrier. What
+refuses is a ring on a cylinder, cone, sphere or torus face, joined for
+the last time, with every vertex on the run: `path_ring_side` asks
+vertices alone. The fix is to hand it the middles too.
+
+The plane half was reachable, and a body this row did not have reached
+it: a plug in a square frame's hole, the plug's corners on the frame's
+edges, over a plate
+(`a_ring_joined_along_its_face_goes_with_its_partner::a_plug_in_a_frames_hole_unites_with_the_plate_they_stand_on`).
+Nothing below has a curved body yet. The sections below are the history,
+and their line about no body is of their date.
+
+## What it was filed as
 
 `ChordJoiner::rehome_rings` (`crates/topo/src/chord_join.rs`) defers a
 ring every vertex of which lands `OnBoundary` only when the ring is still
