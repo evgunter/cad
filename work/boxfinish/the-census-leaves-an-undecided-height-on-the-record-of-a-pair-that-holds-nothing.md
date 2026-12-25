@@ -2,12 +2,14 @@
 id: the-census-leaves-an-undecided-height-on-the-record-of-a-pair-that-holds-nothing
 kind: issue
 title: The census leaves an undecided height on the record where every reading of the pair finds nothing, so a clean leaf is refused as final
-status: dispatched
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: M
 refs: [10719, a-census-edge-face-pair-leaves-its-attempts-under-each-sign-of-an-undecided-residual-on-the-record, a-leaf-is-refused-as-final-where-a-split-could-decide-it]
 branch: boxfinish/the-census-leaves-an-undecided-height-on-the-record-of-a-pair-that-holds-nothing
+closed: 2026-12-24
+pr: 10922
 ---
 
 Found by asking whether the census's edge against a face
@@ -55,32 +57,34 @@ block's far end over the cube, at `x = 0.1`, the clear box still reads final.
 A block wholly beside a triangular top, 5 eps over its plane, finds nothing
 and leaves 18 undecided heights, a vertex's first.
 
-**Read, not run:** that the drive refuses such a leaf. The census's record
-was read, and the drive's code. No document was driven, and none of the
-known draws is attributed to this. It costs certified mass, never a wrong
-certificate.
+**Driven.** The two assembled, then a union of the assembly alone, or a
+subtract of a corner from it: over 31 to 60 eps the drive certified nothing
+and refused the box in one leaf, `SliverTerminal` at
+`topo::CensusRead::EdgeFace`. Both build at `f64` and over the box. With the
+block's near end 50 eps up and not 5, both certify whole. The assembly alone
+certifies: its node holds no census reading. It costs certified mass, never a
+wrong certificate. None of the known draws is attributed to this.
 
-## What cures it
+## What was built
 
-- A pair whose every reading finds nothing leaves nothing undecided on the
-  record, and is answered clear (ERROR-DESIGN E6: a reader owns its
-  attempts). One place serves the edge, the vertex and the third caller of
-  `read_undecided`, a chord's length (`census.rs:7007`), which by its code
-  leaves its reading the same way. This takes in the
-  heights' half of
-  `a-census-edge-face-pair-leaves-its-attempts-under-each-sign-of-an-undecided-residual-on-the-record`,
-  whose "no drive sees it today" this pose contradicts.
-- Of two undecided ends the one that the answer rests on is recorded, by a
-  rule like `rests_on` in `within_band.rs`. It is not that function: here an
-  end past the band clears the pair only with the other end on its side.
+`pair_under_signs` (`census.rs`) reads a pair with an undecided height as one
+question of the reader door (`k_stats::ask`), for the edge against a face and
+the vertex against one.
 
-**Not weighed:** what the nominal's record holds beside a box's once the
-pair leaves nothing. The nominal at `h` 45 eps has the same two escalations
-today.
+- **Clear where every sign that the heights can take reads clear**, and then
+  nothing is left on the record. It is the signs' own answers that say so,
+  and not that nothing was found: a contact that is on record finds nothing
+  and leaves the pair open. Two opposite signs whose lever is within eps
+  place no crossing, and read clear, where they read undecided before.
+- **One escalation otherwise**, of the reading that `speaks` names. The
+  refusal is final only where one height is in the gap at every member, the
+  other is too or is nowhere past the band, and all that the signs left
+  undecided is final. No order enters.
+- The attempts under each sign leave nothing, which is
+  `a-census-edge-face-pair-leaves-its-attempts-under-each-sign-of-an-undecided-residual-on-the-record`.
 
-**Done** when the box 31 to 60 eps leaves no escalation, the box 2 to 60 eps
-is first undecided on a height that a smaller box may decide, with either
-solid first, and a document of this pose certifies its clear part.
+A boundary chord of undecided length has the first fault and another cure:
+`a-boundary-chord-of-undecided-length-stays-on-the-record-where-it-cuts-nothing`.
 
 The other reader that PR 10719 named, `one_record`'s `boundary_pieces`, has
 neither fault. It asks how far two planes part over a face. Its point is

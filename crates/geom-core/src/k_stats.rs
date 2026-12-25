@@ -2183,7 +2183,10 @@ pub fn decide_miss<T: Decide, A: MissTerms, N: Names>(
 /// upper bound `within` shows it zero, or the distance `measured` at one
 /// place shows a miss, or it is undecided between the two. `measured` is
 /// asked only where the bound has not answered, so a decision that passes
-/// costs the bound alone, and one decision leaves one record under `name`.
+/// costs the bound alone, and one decision leaves one record under `name`
+/// and one k sample. The re-valuation recorder (`sym::revalue`) keeps each
+/// margin compared, so there it is the bound alone or the bound and then
+/// the measurement.
 /// The sign is `Zero` or `Positive`, on the reading that it rests on.
 ///
 /// # Errors
@@ -4146,13 +4149,18 @@ pub(crate) fn retag_at(mark: Option<usize>, outcome: SampleOutcome) {
 /// **One decision's reading of several margins, recorded as one sample**:
 /// `ask` answers which of the margins it read the answer rests on, and that
 /// margin's sample is kept, as the decision came out. Every scalar but
-/// [`Probe`] records none.
+/// [`Probe`] records none. The re-valuation recorder keeps every margin, each
+/// with whether this decision was answered.
 pub(crate) fn one_sample(
     ask: impl FnOnce() -> (usize, Result<Decided, Indeterminate>),
 ) -> Result<Decided, Indeterminate> {
     #[cfg(feature = "probe")]
     let mark = sink_mark();
+    #[cfg(feature = "sym-revalue-testing")]
+    let compared = crate::sym::revalue::mark();
     let (rests_on, outcome) = ask();
+    #[cfg(feature = "sym-revalue-testing")]
+    crate::sym::revalue::settle_as_one(compared, outcome.is_ok());
     #[cfg(feature = "probe")]
     SINK.with(|s| {
         if let Some(mark) = mark
