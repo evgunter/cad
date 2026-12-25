@@ -290,6 +290,9 @@ thread_local! {
     /// around it, so the attempt's frame holds every undecided reading
     /// taken inside it.
     static ATTEMPTS: Cell<usize> = const { Cell::new(0) };
+    /// Whether the innermost attempt open here kept a reading that did not
+    /// settle and left no escalation to say so ([`note_unsettled`]).
+    static UNSETTLED: Cell<bool> = const { Cell::new(false) };
 }
 
 /// **What a decision does where it is taken**: whether another sign
@@ -321,9 +324,9 @@ pub enum Role {
 /// choice by anything inside it, since a decision taken inside a check
 /// only feeds that check: this sets the role to `Check` whatever it was,
 /// and nothing but a scope's own exit, or a parallel job taking its own
-/// spawner's role ([`par_map`]), sets it back. There is no public door
-/// that sets a role: a job's role is captured inside [`par_map`] from
-/// the thread that maps, never handed in.
+/// spawner's role ([`Spawner`]), sets it back. There is no public door
+/// that sets a role: a job's role is captured from the thread that asks
+/// for the job ([`Spawner::here`]), never handed in.
 ///
 /// The role is this thread's for the call, [`par_map`] hands it to
 /// its workers, and a panic inside `work` restores the outer role on
@@ -335,9 +338,9 @@ pub fn checking<R>(work: impl FnOnce() -> R) -> R {
 }
 
 /// `work` with `role` this thread's role exactly, the outer one restored
-/// on exit and on unwind. Private: [`checking`] and [`par_map`]'s job
-/// wrapper are its only callers, so a choice is set only where a job's
-/// spawner was in one.
+/// on exit and on unwind. Private: [`checking`] and [`Spawner::run`] are
+/// its only callers, so a choice is set only where a job's spawner was in
+/// one.
 fn with_role<R>(role: Role, work: impl FnOnce() -> R) -> R {
     struct Restore(Role);
     impl Drop for Restore {
@@ -356,18 +359,33 @@ fn in_attempt() -> bool {
 }
 
 /// `work` with `depth` attempts of [`read_in_turn`] open on this thread,
-/// the outer count restored on exit and on unwind: [`par_map`] hands a
-/// job its spawner's count, and the door raises it by one per attempt.
+/// the outer count restored on exit and on unwind: [`Spawner::run`] hands
+/// a job its spawner's count, and the door raises it by one per attempt.
+/// [`UNSETTLED`] starts clear and is restored with it, so an attempt reads
+/// nothing that ran on its thread before it.
 fn with_attempts<R>(depth: usize, work: impl FnOnce() -> R) -> R {
-    struct Restore(usize);
+    struct Restore(usize, bool);
     impl Drop for Restore {
         fn drop(&mut self) {
             ATTEMPTS.with(|a| a.set(self.0));
+            UNSETTLED.with(|u| u.set(self.1));
         }
     }
-    let _restore = Restore(ATTEMPTS.with(Cell::get));
+    let _restore = Restore(
+        ATTEMPTS.with(Cell::get),
+        UNSETTLED.with(|u| u.replace(false)),
+    );
     ATTEMPTS.with(|a| a.set(depth));
     work()
+}
+
+/// **Tells the open attempt that a reading it kept did not settle**, on no
+/// margin: a smaller box may settle it, so the attempt's question is not
+/// final however final the readings beside it are. A ladder says so of its
+/// kept rungs where nothing answered, since the refusal it ranks first
+/// hides the others.
+pub(crate) fn note_unsettled() {
+    UNSETTLED.with(|u| u.set(true));
 }
 
 /// **`work` recorded as `role`, for a reader that states its use of an
@@ -401,18 +419,47 @@ where
     R: Send,
 {
     use rayon::prelude::*;
-    let role = current_role();
-    let attempts = ATTEMPTS.with(Cell::get);
-    #[cfg(feature = "test-support")]
-    let watches = Watches::current();
+    let spawner = Spawner::here();
     items
         .into_par_iter()
-        .map(|item| {
-            #[cfg(feature = "test-support")]
-            let _carried = watches.carry();
-            with_attempts(attempts, || with_role(role, || run(item)))
-        })
+        .map(|item| spawner.run(|| run(item)))
         .collect()
+}
+
+/// **What a job takes from the thread that asked for it, whichever
+/// thread runs it**: the role its decisions are recorded in, the
+/// attempts of [`read_in_turn`] open around it, and the test watches
+/// open there. [`par_map`] takes it for its jobs; a caller that runs
+/// recorded work on threads of its own takes it once, before it starts
+/// them, and runs that work inside [`Self::run`].
+#[derive(Clone)]
+pub struct Spawner {
+    role: Role,
+    attempts: usize,
+    #[cfg(feature = "test-support")]
+    watches: Watches,
+}
+
+impl Spawner {
+    /// This thread's.
+    #[must_use]
+    pub fn here() -> Self {
+        Self {
+            role: current_role(),
+            attempts: ATTEMPTS.with(Cell::get),
+            #[cfg(feature = "test-support")]
+            watches: Watches::current(),
+        }
+    }
+
+    /// `work`, as the spawner's: the running thread's own role, attempts
+    /// and watches are set aside for the call and restored after it, on
+    /// an unwind too.
+    pub fn run<R>(&self, work: impl FnOnce() -> R) -> R {
+        #[cfg(feature = "test-support")]
+        let _carried = self.watches.carry();
+        with_attempts(self.attempts, || with_role(self.role, work))
+    }
 }
 
 /// **Records `sign` under `name` as a verdict of this thread's role**,
@@ -512,6 +559,15 @@ fn classify<T: Decide, A: MarginTerms>(
     classify_quoting(name, margin, band, |source| source)
 }
 
+/// Holds the name before it, and restores it, on an unwind too.
+struct Named(Predicate);
+
+impl Drop for Named {
+    fn drop(&mut self) {
+        CURRENT.with(|c| c.set(self.0));
+    }
+}
+
 /// The one classification body, and the one place a door reads a margin.
 /// [`classify`] is this with the escalation left as classified, and
 /// [`classify_bound`] with the band read as a claim's; a row whose
@@ -533,11 +589,12 @@ fn classify_quoting<T: Decide, A: MarginTerms>(
     // happened to classify last. M10-8's shape report was charging each
     // replay's first decisions to the previous replay's last predicate
     // until this was scoped (`AssertionRead::Bound` read 9 decisions for 1).
-    let prev = CURRENT.with(|c| c.replace(name));
-    let outcome = margin
-        .sign_within(against)
-        .map_err(|e| e.with_predicate(name));
-    CURRENT.with(|c| c.set(prev));
+    let outcome = {
+        let _named = Named(CURRENT.with(|c| c.replace(name)));
+        margin
+            .sign_within(against)
+            .map_err(|e| e.with_predicate(name))
+    };
     // THE STAGED-CEILING DIAL, and it exists only under the test-only
     // `identity-pass-testing` feature ([`IDENTITY_PASS`]): with the
     // feature off there is no branch here at all, which is the whole
@@ -1072,9 +1129,71 @@ pub fn unlogged<R>(ledger_row: &'static str, work: impl FnOnce() -> R) -> R {
 /// that frame recorded, which reaches no frame of the caller's.
 fn unlogged_recording<R>(ledger_row: &'static str, work: impl FnOnce() -> R) -> (R, Recorded) {
     let _ = ledger_row;
+    #[cfg(feature = "sym-revalue-testing")]
+    let _off = off_the_record::Scope::enter(ledger_row);
     let scope = Bracket::open();
     let out = work();
     (out, scope.finish())
+}
+
+/// **Whether a decision taken now is a question's step, on no node's
+/// record**, and which question's: in an unlogged scope ([`unlogged`],
+/// [`unlogged_but_escalations`], [`check_unlogged`]), or inside an attempt
+/// of [`read_in_turn_with`], whose answer is recorded and whose steps are
+/// not. It is what the symbolic recorder tags its decisions with
+/// (`sym::revalue::Decision::off_record`), since it takes every decision
+/// and not the log's alone. An unlogged scope's verdicts reach no frame of
+/// the caller's, so neither does one of a scope inside it, and the outermost
+/// scope or attempt is the question.
+///
+/// It does not hold of every decision that no record keeps: a run under
+/// [`detached`] whose recording the caller drops is unmarked, since the door
+/// does not know that it will be
+/// (`work/scalar/a-reading-dropped-by-detached-stays-on-the-symbolic-layers-decision-log.md`).
+#[cfg(feature = "sym-revalue-testing")]
+pub(crate) mod off_the_record {
+    use std::cell::Cell;
+
+    use crate::sym::revalue::Question;
+
+    thread_local! {
+        static DEPTH: Cell<usize> = const { Cell::new(0) };
+        /// The question this thread opened last.
+        static ASKED: Cell<Question> = const { Cell::new(Question { number: 0, name: "" }) };
+    }
+
+    /// Opens the question `name`, where none is open: an unlogged scope's
+    /// ledger row, or what an attempt answers.
+    pub(super) fn opens(name: &'static str) {
+        if here().is_none() {
+            ASKED.with(|a| {
+                let number = a.get().number + 1;
+                a.set(Question { number, name });
+            });
+        }
+    }
+
+    /// An unlogged scope, open until dropped.
+    pub(super) struct Scope(());
+
+    impl Scope {
+        pub(super) fn enter(name: &'static str) -> Self {
+            opens(name);
+            DEPTH.with(|d| d.set(d.get() + 1));
+            Self(())
+        }
+    }
+
+    impl Drop for Scope {
+        fn drop(&mut self) {
+            DEPTH.with(|d| d.set(d.get() - 1));
+        }
+    }
+
+    pub(crate) fn here() -> Option<Question> {
+        let open = DEPTH.with(Cell::get) > 0 || super::ATTEMPTS.with(Cell::get) > 0;
+        open.then(|| ASKED.with(Cell::get))
+    }
 }
 
 /// **What a search's reading of one candidate came to**, said by the pass
@@ -1262,6 +1381,8 @@ pub fn unlogged_but_escalations<R>(
     refused: impl FnOnce(&R) -> bool,
 ) -> R {
     let _ = ledger_row;
+    #[cfg(feature = "sym-revalue-testing")]
+    let _off = off_the_record::Scope::enter(ledger_row);
     let scope = Bracket::open();
     let out = work();
     let recorded = scope.finish();
@@ -1439,10 +1560,11 @@ impl<R> Unanswered<R> {
 /// [`AttemptEnd::Undecided`], ONE escalation is recorded, the question's:
 /// named `name`, on the margin of the first such ending in the
 /// question's own order, terminal (no subdivision decides it) only
-/// where every undecided ending was terminal and no attempt declared
-/// [`AttemptEnd::Unsettled`], whatever its frame held: an attempt that
-/// says it did not settle is one a narrower box may settle, though the
-/// reading its frame caught was terminal. The set of endings is the run's, not the
+/// where everything the attempts left undecided was, a ladder's kept rungs
+/// among it: any of them could have answered. One that did not settle is
+/// never terminal, whether an attempt declares it
+/// ([`AttemptEnd::Unsettled`]) or a ladder kept it, and nor is a poisoned
+/// margin: a smaller box may leave neither. The set of endings is the run's, not the
 /// order's, so the escalation is a function of what the run's scalar
 /// reads. Otherwise nothing is recorded ([`Unanswered::Unrecorded`]).
 ///
@@ -1561,7 +1683,9 @@ pub struct Says {
 ///
 /// The implementor owes three things the door cannot check:
 /// - [`Self::says`] tells any two values apart. A distinction it leaves
-///   out is a choice off the record, on which two runs can part unseen.
+///   out is a choice off the record, on which two runs can part unseen. Two
+///   values may say one thing only where every reader takes them for one,
+///   and the type's doc says so.
 /// - Two answers that are a change of the thing read differ by the sign
 ///   under one name, so the change reads as a turn. Names that come and
 ///   go between two answers read as a parting.
@@ -1584,6 +1708,14 @@ impl Answer for Sign {
             sign: self,
             beside: [None, None],
         }
+    }
+}
+
+/// A yes or a no: `Positive` yes, `Negative` no.
+impl Answer for bool {
+    fn says(self) -> Says {
+        let sign = if self { Sign::Positive } else { Sign::Negative };
+        sign.says()
     }
 }
 
@@ -1666,9 +1798,18 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
     let mut terminal = true;
     // The same, of whether each lies in the band.
     let mut in_band = true;
+    // Whether some ending did not settle, for the attempt around this one.
+    let mut open = false;
     for item in attempts {
+        #[cfg(feature = "sym-revalue-testing")]
+        off_the_record::opens(name.name());
         let depth = ATTEMPTS.with(Cell::get) + 1;
-        let (read, run) = detached(|| with_attempts(depth, || attempt(item, Earlier(&ended))));
+        let ((read, unsettled), run) = detached(|| {
+            with_attempts(depth, || {
+                let read = attempt(item, Earlier(&ended));
+                (read, UNSETTLED.with(Cell::get))
+            })
+        });
         let Detached {
             recorded,
             #[cfg(feature = "probe")]
@@ -1690,6 +1831,14 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
             }
         };
         let undecided = recorded.escalations.first().map(|e| e.source);
+        // Of everything the attempt left undecided: a reading that a split
+        // may decide could have answered.
+        let all_final = !unsettled
+            && recorded
+                .escalations
+                .iter()
+                .all(|e| e.source.terminal_sliver);
+        let all_in_band = !unsettled && recorded.escalations.iter().all(|e| e.source.in_band());
         let (ending, report) = match read {
             Err(Ended { ending, report }) => (ending, report),
             Ok(read) => {
@@ -1725,8 +1874,9 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
             (AttemptEnd::Unsettled, _) => (false, false),
             (AttemptEnd::Unread, None) => (true, true),
         };
-        terminal &= last;
-        in_band &= inside;
+        terminal &= last && all_final;
+        in_band &= inside && all_in_band;
+        open |= unsettled || matches!(ending, AttemptEnd::Unsettled);
         // A claim of `Unread` or `Unsettled` does not hide a reading
         // its frame caught: the attempt ended undecided on the first.
         let ending = match (ending, undecided) {
@@ -1734,6 +1884,9 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
             (other, None) => other,
         };
         ended.push((ending, report));
+    }
+    if open {
+        note_unsettled();
     }
     let first = ended.iter().find_map(|(ending, _)| match ending {
         AttemptEnd::Undecided(source) => Some(*source),
@@ -1755,11 +1908,28 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
     }))
 }
 
+crate::decisions! {
+    /// What the reader door says for itself ([`unanswered`]).
+    pub enum DoorRead {
+        /// A question ended without an answer, on no margin.
+        Unanswered,
+    }
+}
+
+/// **Records that a question ended without an answer and left no
+/// escalation** (a limit, an enclosure with no margin). Without it, of two
+/// questions asked under one name the record would not say which was
+/// refused.
+pub fn unanswered() {
+    answered(DoorRead::Unanswered, Sign::Zero);
+}
+
 /// **[`read_in_turn_with`] for a question one attempt answers**: the
 /// attempt runs `readings` whole, whatever it reads in what order, and the
 /// record holds the answer and none of them. Where it does not answer, the
-/// reader's own refusal comes back, with whether an escalation was
-/// recorded for it (`ending`'s, or the first the attempt caught).
+/// reader's own refusal comes back, and the record holds one escalation
+/// for it (`ending`'s, or the first the attempt caught) or says that there
+/// was none ([`unanswered`]).
 ///
 /// # Errors
 ///
@@ -1768,34 +1938,58 @@ pub fn ask<A: Answer, V: Value, E>(
     name: impl Names,
     readings: impl FnOnce() -> Result<Answered<A, V>, E>,
     ending: impl Fn(&E) -> AttemptEnd,
-) -> Result<Answered<A, V>, Refused<E>> {
+) -> Result<Answered<A, V>, E> {
     let read = read_in_turn_with(name, [readings], |readings, _| {
         Ok::<_, core::convert::Infallible>(readings().map_err(|report| Ended {
             ending: ending(&report),
             report,
         }))
     });
-    let unanswered = match read {
+    let ended = match read {
         Ok(Ok(answered)) => return Ok(answered),
-        Ok(Err(unanswered)) => unanswered,
+        Ok(Err(ended)) => ended,
         Err(never) => match never {},
     };
-    let escalated = matches!(unanswered, Unanswered::Escalated { .. });
-    let Some((_, refusal)) = unanswered.into_attempts().pop() else {
+    if matches!(ended, Unanswered::Unrecorded { .. }) {
+        unanswered();
+    }
+    let Some((_, refusal)) = ended.into_attempts().pop() else {
         unreachable!("the question's one attempt ended")
     };
-    Err(Refused { refusal, escalated })
+    Err(refusal)
 }
 
-/// Why a question of [`ask`] was not answered.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Refused<E> {
-    /// The reader's refusal.
-    pub refusal: E,
-    /// Whether the record holds an escalation for it. One that ended on no
-    /// margin leaves none, and the caller says so on the record or argues
-    /// why it need not.
-    pub escalated: bool,
+/// **[`ask`] for a question whose refusals are its own readings'**: a
+/// ladder answering past a kept rung ([`crate::ladder`]), or runs held by
+/// hand and superseded as they are read past. The refusal is on the first
+/// reading left undecided.
+///
+/// `readings` is a `Fn`, so it writes nothing it captured: what the caller
+/// goes on from comes back in the answer ([`Answer::says`]) or beside it
+/// ([`Value`]), where the record or the type states it. A question that
+/// uses up what it reads asks through [`ask`], and argues at its site for
+/// anything it hands out otherwise.
+///
+/// # Errors
+///
+/// `readings`' refusal.
+pub fn asked<A: Answer, V: Value, E>(
+    name: impl Names,
+    readings: impl Fn() -> Result<Answered<A, V>, E>,
+) -> Result<Answered<A, V>, E> {
+    ask(name, readings, |_| AttemptEnd::Unread)
+}
+
+/// [`asked`] for an answer that carries no value.
+///
+/// # Errors
+///
+/// `readings`' refusal.
+pub fn asked_bare<A: Answer, E>(
+    name: impl Names,
+    readings: impl Fn() -> Result<A, E>,
+) -> Result<A, E> {
+    asked(name, || readings().map(Answered::<A, ()>::bare)).map(|answered| answered.answer)
 }
 
 /// The one classification funnel of the kernel: notes `name` for the
@@ -2282,6 +2476,13 @@ pub enum Magnitude {
 /// with zero (elementwise at `Interval`, so its lower bound is `≥ 0`) —
 /// cannot decide `Negative`: at `f64` its value is `≥ 0` or NaN, and at
 /// `Interval` its lower bound is `≥ 0`, never `≤ −escalate`.
+///
+/// What the argument needs is less than that, and an enclosure may use
+/// it: deciding `Negative` takes the whole enclosure below
+/// `−escalate`, so an UPPER end that is `≥ 0` by construction is enough,
+/// however far below zero the lower one reaches. A type whose mint holds
+/// a positive value, and at `Interval` an enclosure of one, gives that (a
+/// cone's sine and cosine: `geom-brep`'s `aperture`).
 ///
 /// A decided `Negative` is therefore a kernel bug observable in a
 /// branch (D9 row 4) and panics, naming the predicate, the band and the
@@ -3359,6 +3560,20 @@ impl Replayable {
             _ => None,
         }
     }
+
+    /// **This record, relogged in place of the derivation it stands for,
+    /// where that is exact** ([`Self::here`], [`relog`]), and whether it
+    /// was: the one rule of when a kept record may stand for deriving
+    /// again. Where it was not exact nothing is logged, and the caller
+    /// derives.
+    ///
+    /// [`replay_or_derive`] asks here and then, in a test build, checks the
+    /// replay against a derivation. Its doc says when a holder may ask here
+    /// itself, without that check.
+    #[must_use = "a record that is not exact here is not logged: the caller derives"]
+    pub fn replay(&self) -> bool {
+        self.here().inspect(relog).is_some()
+    }
 }
 
 /// What [`replay_or_derive`] gave.
@@ -3395,6 +3610,12 @@ pub enum Got<R> {
 /// without leave the same records, and the two must `agree` and record the
 /// same decisions. A release build carries no such check.
 ///
+/// **Which holders take the check.** Every one that comes through this
+/// door. A holder whose derivation is too much to run again at each read
+/// in a test build asks [`Replayable::replay`] itself and is not checked.
+/// It owes a row of its own that holds a replayed record to a derived one,
+/// and says at its own type why it is not checked here.
+///
 /// # Panics
 ///
 /// In a test build, where the value derived again does not agree with the
@@ -3415,13 +3636,15 @@ pub fn replay_or_derive<R>(
     derive: impl FnOnce() -> R,
     agree: impl FnOnce(&R, &R) -> bool,
 ) -> Got<R> {
-    let held = held.and_then(|(held, record)| record.here().map(|here| (held, here)));
-    let Some((held, here)) = held else {
+    let Some((held, record)) = held.filter(|(_, record)| record.replay()) else {
         let (derived, record) = run_replayable(derive);
         return Got::Derived(derived, record);
     };
     #[cfg(any(test, feature = "read-pins-testing"))]
     {
+        let here = record
+            .here()
+            .unwrap_or_else(|| unreachable!("a record just replayed here is exact here"));
         let (again, recording) = crate::sym::trial(&[PIN], || detached(derive));
         let recorded = recording.recorded();
         // By text where not by value: a margin that is no number is not
@@ -3446,7 +3669,6 @@ pub fn replay_or_derive<R>(
             "a held value differs from the one derived again"
         );
     }
-    relog(&here);
     Got::Held(held)
 }
 
@@ -4211,6 +4433,50 @@ mod tests {
             .flat_map(|lo| at.into_iter().map(move |hi| (lo, hi)))
             .filter(|(lo, hi)| lo <= hi)
             .collect()
+    }
+
+    /// **A decision that panics leaves no name behind** on its thread, which
+    /// may be one that a pool keeps. Red if the name is put back only where
+    /// the decision answers.
+    #[test]
+    fn a_decision_that_panics_leaves_no_name_behind() {
+        struct Panics;
+        impl From<Panics> for Against {
+            fn from(_: Panics) -> Self {
+                panic!("the band is not to be had")
+            }
+        }
+        let before = CURRENT.with(Cell::get);
+        let caught = std::panic::catch_unwind(|| {
+            classify_quoting(
+                StatsAsked::ScopeCheck.predicate(),
+                Margin::of(1.0),
+                Panics,
+                |e| e,
+            )
+        });
+        assert!(caught.is_err());
+        assert_eq!(CURRENT.with(Cell::get), before);
+    }
+
+    /// **A job reads and leaves nothing of the thread it runs on**, whose
+    /// attempts may be another question's: an unsettled reading there is
+    /// not the job's, and the job's is not the next one's. Red if
+    /// [`Spawner::run`] does not set the flag aside, or does not put it back.
+    #[test]
+    fn a_job_and_its_thread_keep_their_unsettled_readings_apart() {
+        let job = Spawner::here();
+        for before in [false, true] {
+            UNSETTLED.with(|u| u.set(before));
+            let (found, left) = job.run(|| {
+                let found = UNSETTLED.with(Cell::get);
+                note_unsettled();
+                (found, UNSETTLED.with(Cell::get))
+            });
+            assert_eq!((found, left), (false, true), "the job's own");
+            assert_eq!(UNSETTLED.with(Cell::get), before, "the thread's own");
+        }
+        UNSETTLED.with(|u| u.set(false));
     }
 
     /// **[`decide_bound`] answers more than [`decide`] and never
@@ -5419,5 +5685,52 @@ mod tests {
             let said = cause.downcast::<String>().map(|s| *s).unwrap_or_default();
             assert!(said.contains("a rejection is of a verdict"), "{said}");
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod ending_rows {
+    use super::*;
+    use crate::Interval;
+    use crate::test_support::StandIn;
+
+    /// What one attempt that caught `caught` and ended undecided on `own`
+    /// leaves: whether the question's escalation is final.
+    fn last(caught: Option<f64>, wide: bool, own: Interval) -> Vec<bool> {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let bracket = Bracket::open();
+        let _ = read_in_turn(StandIn::Reading, [()], |()| {
+            if let Some(x) = caught {
+                let m = if wide {
+                    Interval::from_bounds(-x, x)
+                } else {
+                    Interval::from_f64(f64::NAN)
+                };
+                let _ = decide(StandIn::Reading, Margin::of(m), band);
+            }
+            Ok::<_, core::convert::Infallible>(
+                decide(StandIn::Reading, Margin::of(own), band).map_err(|e| Ended {
+                    ending: e.erased().into(),
+                    report: (),
+                }),
+            )
+        });
+        bracket
+            .finish()
+            .escalations
+            .iter()
+            .map(|e| e.source.terminal_sliver)
+            .collect()
+    }
+
+    /// **A reading caught beside a sliver reopens the question**, one a
+    /// split may decide and one no split does (a poisoned one) alike.
+    #[test]
+    fn a_reading_caught_beside_a_sliver_reopens_it() {
+        let sliver = Interval::from_bounds(2e-9, 5e-9);
+        assert_eq!(last(None, false, sliver), [true]);
+        assert_eq!(last(Some(1.0), true, sliver), [false]);
+        assert_eq!(last(Some(1.0), false, sliver), [false]);
     }
 }
