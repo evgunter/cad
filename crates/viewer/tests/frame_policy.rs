@@ -1703,7 +1703,7 @@ fn a_badge_that_has_nothing_to_say_says_nothing() {
         "a store that keeps preferences says nothing about keeping them"
     );
     assert_eq!(
-        frame::profiles_badge(0),
+        frame::outlines_badge(0),
         None,
         "every committed profile drew, or there are none — the same zero"
     );
@@ -1786,18 +1786,18 @@ fn a_held_edge_refusal_is_said_from_its_own_document_and_by_tag_from_another() {
 /// document's.** One and two are the two nouns; the subject is the
 /// document because no camera move brings an undrawable point back.
 #[test]
-fn the_profiles_badge_counts_what_it_could_not_draw() {
+fn the_outlines_badge_counts_what_it_could_not_draw() {
     for (undrawn, label) in [
         (
             1,
-            "profiles: 1 profile with a point the viewport cannot draw",
+            "outlines: 1 outline with a point the viewport cannot draw",
         ),
         (
             2,
-            "profiles: 2 profiles with a point the viewport cannot draw",
+            "outlines: 2 outlines with a point the viewport cannot draw",
         ),
     ] {
-        let badge = frame::profiles_badge(undrawn).expect("something went undrawn");
+        let badge = frame::outlines_badge(undrawn).expect("something went undrawn");
         assert_eq!(badge.label(), label);
         assert_eq!(badge.subject(), frame::Subject::Document);
         assert_eq!(
@@ -4401,7 +4401,7 @@ fn a_panel_refusal_opens_with_its_panels_name_and_is_said_again() {
         (FormKind::Revolve, "revolve: the distance is not a number"),
         (FormKind::Tube, "tube: the distance is not a number"),
         (
-            FormKind::EditProfile,
+            FormKind::EditSteps,
             "edit profile: the distance is not a number",
         ),
         (FormKind::Label, "label: the distance is not a number"),

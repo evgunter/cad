@@ -4428,6 +4428,7 @@ MEMBERS_NOT_BOUND = {
     "Center::c": SHAPE,
     "Center::winding": SHAPE,
     "Center::p": SHAPE,
+    "End::p": SHAPE,
     "Radius::r": SHAPE,
     "Radius::side": SHAPE,
     "Sweep::r": SHAPE,

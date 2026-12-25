@@ -443,8 +443,8 @@ which is what actually moves the number.
 | intersect/conic_arc.rs (`ConicBranch::arc`) | pn_conic_window_span | the distance between the window's two minted ends | m | OK (new in OFFSET conic arc) |
 | intersect.rs `plane_torus_section` | pt_axis_in_plane / pt_axis_plane_gap (and `pt_axis_plane_gap_floor`) / pt_axis_normal / pt_cap_gap (and `pt_cap_gap_floor`) | sin×extent; the stand-off `n·(q − c)`, summed with the meridian circles' lean `r·(a·n)` (`decide_across`): each circle stands at most that sum off the plane, at any extent; sin×(R + r); r − the depth `d/(a·n)` of the plane's crossing of the axis (independent of where its origin is stored), summed with sin×(R + r) (`decide_across`): each circle is minted at that crossing and stands at most sin×(R + r) off the plane | m | OK |
 | intersect.rs `cone_cylinder_section` | coc_axes_parallel / coc_coaxial / coc_coaxial_floor | sin×extent (extent the region's far side from the apex); the apex's distance from the cylinder's axis plus the swing, and less it for the floor (`decide_across`), the swing the most that distance moves over the region's window along the cone's axis, run out to each listed circle's station (`separation_swing`), plus R·sin² of the axes' angle | m | OK — the family prefix is `coc_`, not `cc_`: `cc_*` is cylinder×cylinder's glob two rows above and would over-match. Its aperture clauses are `decided_open`'s row. Which circles are listed is no decision (flagged row F72) |
-| edge_nurbs.rs (`plane_nurbs_limbs`, the transversality hook on `chart_image`'s interior samples; through `dihedral::decide_reported`) | plane_nurbs_transversality | `sin θ` of the plane's normal against the wall's `du × dv` (`normal_angle_sine`, both normalised), levered by `ssi::point_arm`'s `extent / max(1, κ·extent)` = min(extent, 1/κ), κ the wall's largest principal curvature at the foot (1/m) | m | OK (levered door; `ssi_transversality`'s comparand at the plane × NURBS lane's own samples. The reported minimum is `plane_nurbs_transversality_reported`, a `gate_measured` name outside this table) |
-| edge_nurbs.rs (`curved_nurbs_limbs`, the same hook in `residual_nurbs_limbs`; through `dihedral::decide_reported`) | curved_nurbs_transversality | `sin θ` of the partner's gradient at the wall's foot (a sphere's, cylinder's or torus's `implicit_gradient`) against the wall's `du × dv` (`normal_angle_sine`, both normalised), levered by `ssi::point_arm`'s `extent / max(1, κ·extent)` = min(extent, 1/κ), κ the larger of the partner's largest normal curvature and the wall's largest principal curvature at the foot (1/m) | m | OK (levered door; `ssi_transversality`'s comparand, as the 1×2 trace reads it, at the curved-partner × NURBS lane's own samples. The reported minimum is `curved_nurbs_transversality_reported`, a `gate_measured` name outside this table) |
+| edge_nurbs.rs (`plane_nurbs_limbs`, `spline_crossing`'s `foot_transversality`, a plane's arm, at the image's feet at the interior stations of the edge's own interval; through `dihedral::decide_reported`) | plane_nurbs_transversality | `sin θ` of the plane's normal against the wall's `du × dv` (`normal_angle_sine`, both normalised), levered by `ssi::point_arm`'s `extent / max(1, κ·extent)` = min(extent, 1/κ), κ the wall's largest principal curvature at the foot (1/m) | m | OK (levered door; `ssi_transversality`'s comparand at the plane × NURBS lane's own samples. The reported minimum is `plane_nurbs_transversality_reported`, a `gate_measured` name outside this table) |
+| edge_nurbs.rs (`spline_crossing`'s `foot_transversality`, a curved partner's arm; through `dihedral::decide_reported`) | curved_nurbs_transversality | `sin θ` of the partner's gradient at the wall's foot (a sphere's, cylinder's or torus's `implicit_gradient`) against the wall's `du × dv` (`normal_angle_sine`, both normalised), levered by `ssi::point_arm`'s `extent / max(1, κ·extent)` = min(extent, 1/κ), κ the larger of the partner's largest normal curvature and the wall's largest principal curvature at the foot (1/m) | m | OK (levered door; `ssi_transversality`'s comparand, as the 1×2 trace reads it, at the curved-partner × NURBS lane's own samples. The reported minimum is `curved_nurbs_transversality_reported`, a `gate_measured` name outside this table) |
 | dihedral_side.rs (`spline_normal`, a spline face's foot of a shared edge's point; through `dihedral::decide_magnitude_reported`) | dihedral_side_foot | `‖S(u*, v*) − p‖`, the projection's own distance at `T` | m | OK (a nonnegative length on the magnitude door: zero puts the point on the spline face, positive refuses it off the face. The side itself is decided by `enters_material` over the folded arm) |
 | dihedral_side.rs (`spline_normal` through `near`, a spline face's foot against the chart's irregular points; through `dihedral::decide_magnitude_reported`) | dihedral_side_regular | `‖m‖·‖S_x‖/‖∂_x m‖` for `m = S_u × S_v`, least over the two directions and folded with the reach: the arc along `x` to where `m` vanishes (twice it at a kink) | m | OK (a nonnegative length on the magnitude door: positive reads the foot as regular; zero, in band or poison (`m` and its change both zero) escalates `Crease`) |
 | dihedral_side.rs (`on_a_crease`, a spline face's foot against each line its normal is not continuous across, through `dihedral::decide_magnitude_reported`; and `chart_station_jets`, a station of check 4's whole-edge fold against each such line it does not lie on in the chart, through `dihedral::decide_positive`) | dihedral_side_crease | `‖S(c, v*) − S(u*, v*)‖` (or the `v` twin), the point's distance from a crease run or a chart's end along the iso line through it (at a station, the farther of the two ends) | m | OK (a nonnegative length. On the magnitude door, positive reads the foot's span, zero or in band escalates `Crease`. On the positive door at a station, positive reads the station's own sheet; zero or in band is another sheet of the chart beside the station in space, and escalates the fold at `WedgeRung::Normal`) |
@@ -2471,7 +2471,19 @@ Flagged, NOT fixed here (dispositions):
   line edges on different plane records (`topo/src/census.rs`
   `lines_meeting`) the same reading (`segments_meeting`) serves pass 5's
   sweep, the confirm of a record of the two, and the interiors of two
-  planar faces (`planar_interiors_meet`).
+  planar faces (`planar_interiors_meet`). Whether two such edges overlap
+  along a length (`census.rs` `edges_overlap`: `collinear_overlaps`,
+  `line_holds_another_edge`, `line_overlap`) is read under a scope of its
+  own, since it takes the pose of the two lines alone
+  (`segments_share_a_run`) and the overlap chain where that refuses. Its
+  refusal is the escalation that its caller returns, and is forwarded. An
+  answer over a box is every member's: a pose that is a crossing can pass
+  over an offset that some member reads zero, which is a run there, so
+  "no run" is taken only where `pose::run_left_open` finds nothing open.
+  Rows: `topo` `census::segment_fuzz`
+  `an_overlaps_reading_logs_its_escalation_and_no_verdict`,
+  `a_box_and_its_members_read_one_overlap` and
+  `a_box_that_holds_a_run_and_a_crossing_reads_undecided`.
 
   **What keeps the verdicts off the log**: the meeting's route is the
   scalar's. A closed-form arm's pose polishes its roots and asks which
@@ -2544,7 +2556,9 @@ Flagged, NOT fixed here (dispositions):
   as superseded, which rests on `curve_pair::meet`'s `Ok` meaning every
   meeting it reports is decided (for the two predicates measured above,
   `curve_carrier_piece_clear_by` and `curve_pair_walk_held_end`; the
-  general rule is CPAIR's row).
+  general rule is CPAIR's row). *Not yet*, for two lines over a box: a
+  meeting can decide that there is no run where a member shares one
+  (`work/onecopy/a-meeting-over-a-box-decides-no-run-where-a-member-shares-one.md`).
 
   **Tier 3's arm on two edges of one loop** drops a refusal's
   escalations where the refusal is about a point they share alone. Two edges

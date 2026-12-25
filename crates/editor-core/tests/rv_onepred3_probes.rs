@@ -76,6 +76,7 @@ fn rv_a_retyped_member_index_is_refused_at_both_doors() {
             slot,
             expected,
             found,
+            read: profile::ReadAs::Loops,
         }) => assert_eq!(
             (slot, expected, found),
             (

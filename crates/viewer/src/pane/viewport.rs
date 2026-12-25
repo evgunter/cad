@@ -418,7 +418,9 @@ fn push_step_marks(
         let points = &polyline.points;
         let refused_tip = match &polyline.end {
             sketch::LoopEnd::Refused(cut) => polyline.cut_tip(cut.closes),
-            sketch::LoopEnd::Closed | sketch::LoopEnd::Unfinished(_) => None,
+            sketch::LoopEnd::Closed | sketch::LoopEnd::Open | sketch::LoopEnd::Unfinished(_) => {
+                None
+            }
         };
         for &at in &polyline.vertices {
             let here = points[at];
@@ -504,7 +506,7 @@ pub(crate) fn push_committed(
                 }
                 continue;
             }
-            sketch::OutlineDrawing::Profile => None,
+            sketch::OutlineDrawing::Whole(_) => None,
             sketch::OutlineDrawing::StandIn(mark) | sketch::OutlineDrawing::Unfinished(mark) => {
                 Some(mark)
             }
@@ -3032,7 +3034,7 @@ impl ViewerBehavior<'_> {
         &self,
         node: pncad::document::RecipeNodeId,
     ) -> Option<(&sketch::ProfilePreview, Vec<Vec<pncad::profile::Step<f64>>>)> {
-        if self.drafts.profile_edit.as_ref().map(|edit| edit.node) != Some(node)
+        if self.drafts.steps_edit.as_ref().map(|edit| edit.node) != Some(node)
             || !self.profile_was_drawn.edit
         {
             return None;
@@ -3071,7 +3073,7 @@ impl ViewerBehavior<'_> {
         pixels_per_point: f64,
     ) -> Vec<egui::Rect> {
         let mut written = Vec::new();
-        let Some(node) = self.drafts.profile_edit.as_ref().map(|edit| edit.node) else {
+        let Some(node) = self.drafts.steps_edit.as_ref().map(|edit| edit.node) else {
             return written;
         };
         let Some((drawn, loops)) = self.edited_drawing(node) else {
@@ -3553,7 +3555,7 @@ impl ViewerBehavior<'_> {
         let mut profiles = CommittedLanes::default();
         let mut datums = Vec::new();
         if let Some((doc, evaluation)) = self.session.landed_pair() {
-            (self.viewport_reads.profiles_undrawn, datums) = push_committed(
+            (self.viewport_reads.outlines_undrawn, datums) = push_committed(
                 &mut profiles,
                 doc,
                 evaluation,
@@ -5577,7 +5579,7 @@ mod tests {
     /// frame takes them.
     fn door(loops: &[Vec<pncad::profile::Step<f64>>]) -> (super::Previews, super::Constructions) {
         let (preview, built) = sketch::drawn(
-            pncad::profile::SketchPlane::xy(),
+            (pncad::profile::SketchPlane::xy(), sketch::ReadAs::Loops),
             loops,
             Tol::witness(),
             1.0e-4,
@@ -6223,7 +6225,7 @@ mod tests {
         );
         let mut drafts = Drafts::default();
         drafts
-            .profile_edit(&doc, profile)
+            .steps_edit(&doc, profile)
             .expect("the square is held");
         assert!(
             drafts.door_loops(&doc, tol).is_some(),
@@ -6239,7 +6241,7 @@ mod tests {
         // One frame with `loops` held by the edit door: its preview,
         // the committed lane, the preview lane.
         let mut frame_with = |loops: Vec<Step<f64>>| {
-            let edit = drafts.profile_edit.as_mut().expect("held");
+            let edit = drafts.steps_edit.as_mut().expect("held");
             let notation = crate::props::Notation::CANONICAL;
             edit.edit_row(0, RowEdit::Clear, notation)
                 .expect("a clear makes no row");
@@ -6657,7 +6659,7 @@ mod tests {
             );
             assert_eq!(
                 hovered_at(&bench.session, &index, &shown, &lone),
-                Some(Hovered::Profile(bench.lone)),
+                Some(Hovered::Outline(bench.lone)),
                 "the premise: the lone profile is picked on its outline"
             );
             let toggle = bench.session.toggles();
@@ -6691,7 +6693,7 @@ mod tests {
             );
             assert_ne!(
                 hovered_at(&bench.session, &index, &hidden, &lone),
-                Some(Hovered::Profile(bench.lone)),
+                Some(Hovered::Outline(bench.lone)),
                 "a hidden profile is not picked"
             );
 
@@ -6727,7 +6729,7 @@ mod tests {
             );
             assert_ne!(
                 hovered_at(&bench.session, &index, &hidden, &drawn),
-                Some(Hovered::Profile(bench.drawn)),
+                Some(Hovered::Outline(bench.drawn)),
                 "a profile in a hidden space is not picked"
             );
         }
@@ -6763,7 +6765,7 @@ mod tests {
             );
             assert_ne!(
                 hovered_at(&bench.session, &index, &unmoved, &there),
-                Some(Hovered::Profile(bench.drawn)),
+                Some(Hovered::Outline(bench.drawn)),
                 "the premise: nothing is picked where the move will put it"
             );
 
@@ -6785,12 +6787,12 @@ mod tests {
             assert!(!draws_any(&legs, &here), "and not where it was");
             assert_eq!(
                 hovered_at(&bench.session, &index, &moved, &there),
-                Some(Hovered::Profile(bench.drawn)),
+                Some(Hovered::Outline(bench.drawn)),
                 "picked where it is drawn"
             );
             assert_ne!(
                 hovered_at(&bench.session, &index, &moved, &here),
-                Some(Hovered::Profile(bench.drawn)),
+                Some(Hovered::Outline(bench.drawn)),
                 "and not where it is no longer drawn"
             );
         }
@@ -6820,7 +6822,7 @@ mod tests {
             let index = index(&bench.session);
             let doc = bench.session.committed_doc();
             assert!(
-                crate::world::is_free_profile(doc, bench.base),
+                crate::world::is_free_outline(doc, bench.base),
                 "the premise: the base is drawn on no frame"
             );
             let cube_space = doc.node_space(bench.cube).expect("the extrude's own space");
@@ -6835,7 +6837,7 @@ mod tests {
             let display = bench.session.display();
             assert!(
                 display
-                    .free_move_of(FrameKey::Profile(bench.base))
+                    .free_move_of(FrameKey::Outline(bench.base))
                     .is_some(),
                 "the profile holds a frame of its own"
             );
@@ -6850,12 +6852,12 @@ mod tests {
             assert!(!draws_any(&legs, &here), "and not where it was");
             assert_eq!(
                 hovered_at(&bench.session, &index, &moved, &there),
-                Some(Hovered::Profile(bench.base)),
+                Some(Hovered::Outline(bench.base)),
                 "picked where it is drawn"
             );
             assert_ne!(
                 hovered_at(&bench.session, &index, &moved, &here),
-                Some(Hovered::Profile(bench.base)),
+                Some(Hovered::Outline(bench.base)),
                 "and not where it is no longer drawn"
             );
 
@@ -6904,7 +6906,7 @@ mod tests {
         #[test]
         fn a_free_profiles_frame_goes_with_the_profile() {
             let mut bench = bench();
-            let key = FrameKey::Profile(bench.lone);
+            let key = FrameKey::Outline(bench.lone);
             free_move(
                 &mut bench.session,
                 bench.lone,
@@ -6970,7 +6972,7 @@ mod tests {
                     crate::display::frame_check(
                         doc,
                         &standing,
-                        FrameKey::Profile(bench.drawn),
+                        FrameKey::Outline(bench.drawn),
                         bench.drawn
                     ),
                     Err(AdmissionFault::DrawnOnAFrame { node, into })
@@ -6983,7 +6985,7 @@ mod tests {
                 crate::display::frame_check(
                     doc,
                     &standing,
-                    FrameKey::Profile(bench.lone),
+                    FrameKey::Outline(bench.lone),
                     bench.lone
                 ),
                 Ok(()),
@@ -6992,7 +6994,7 @@ mod tests {
 
             // A saved layout is asked the same rule at an open.
             let saved = |node: RecipeNodeId| crate::layout::SavedFrame {
-                key: crate::layout::SavedKey::Profile(node),
+                key: crate::layout::SavedKey::Outline(node),
                 frame: Frame::translation([0.0, SHIFT, 0.0]),
                 said: format!("{node:?}"),
                 by: crate::display::MovedBy::Person,
@@ -7008,15 +7010,15 @@ mod tests {
                 matches!(
                     &why[..],
                     [
-                        (FrameKey::Profile(drawn), crate::display::Unheld::Framed { .. }),
-                        (FrameKey::Profile(cube), crate::display::Unheld::NotAProfile),
+                        (FrameKey::Outline(drawn), crate::display::Unheld::Framed { .. }),
+                        (FrameKey::Outline(cube), crate::display::Unheld::NotAnOutline),
                     ] if *drawn == bench.drawn && *cube == bench.cube
                 ),
                 "{why:?}"
             );
             assert!(
                 display
-                    .free_move_of(FrameKey::Profile(bench.lone))
+                    .free_move_of(FrameKey::Outline(bench.lone))
                     .is_some(),
                 "the free one is restored"
             );
@@ -7185,12 +7187,12 @@ mod tests {
             assert!(!draws_any(&legs, &here), "and not where the copy stood");
             assert_eq!(
                 hovered_at(&bench.session, &index, &carried, &there),
-                Some(Hovered::Profile(bench.drawn)),
+                Some(Hovered::Outline(bench.drawn)),
                 "picked where it is drawn"
             );
             assert_ne!(
                 hovered_at(&bench.session, &index, &carried, &here),
-                Some(Hovered::Profile(bench.drawn)),
+                Some(Hovered::Outline(bench.drawn)),
                 "and not where it is no longer drawn"
             );
         }

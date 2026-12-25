@@ -217,7 +217,9 @@ fn a_slide_is_written_as_the_depth_is() {
     for (axis, said) in [(X, "slide x"), (Y, "slide y")] {
         let slot = SlotId::Slide(axis);
         assert!(doc.lowers_to_constant(doc.slot(node, slot).expect("the slot")));
-        assert_eq!(slot.label(), said);
+        for read in profile::ReadAs::ALL {
+            assert_eq!(slot.label(read), said);
+        }
     }
     let doc = write(doc, node, SlotId::Slide(Y), len(0.75));
     is_the_prism("written", &eval(&doc), node, [0.0, 0.75, 1.0], |p| p);

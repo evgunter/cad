@@ -21,7 +21,7 @@ the arrival builders, `Start`, `circle`,
 `Node.polygon`;
 one loop or a list of them, drawn on the profile's own xy. Arcs — sharp legs
 and the fillet family alike — are authored by SPEC MODE (`Bulge`,
-`Via`, `Center`, `Radius`, `Sweep`, `ArcLen`); an ellipse's arc is
+`Via`, `Center`, `Radius`, `Sweep`, `ArcLen`, `End`); an ellipse's arc is
 `ellipse_to(Stretched(...))`.
 
 Selection is materialize-then-store: the `Evaluation.all_*` doors
@@ -1607,12 +1607,18 @@ class ArcLen:
 
     def __init__(self, r: Length, side: ArcSide, len: Length) -> None: ...
 
+class End(Generic[_T]):
+    """`End(p)` — the arc leaving along the bound direction and ending
+    at `p`: radius, side and extent are DERIVED."""
+
+    def __init__(self, p: _T) -> None: ...
+
 _Pt: TypeAlias = tuple[Length, Length]
-# The endpoint-full modes at an interior target, at `Start`, and the
+# The self-aiming modes at an interior target, at `Start`, and the
 # incoming-side set (a fused verb's incoming ends at its own anchor, so
 # `Start` is not one of them).
 _PointLeg: TypeAlias = Bulge[_Pt] | Via[_Pt] | Center[_Pt]
-# A DIRECTED-POINT tip's fused-incoming set: the endpoint-full trio
+# A DIRECTED-POINT tip's fused-incoming set: the self-aiming trio
 # plus `Radius` — arc extension (carrier derived from the tip's own
 # position and tangent; the incoming side's anchor is the tip).
 _LegEndIncoming: TypeAlias = Bulge[_Pt] | Via[_Pt] | Center[_Pt] | Radius
@@ -1910,7 +1916,12 @@ class PathDirected:
     def fillet_arc(
         self, radius: Length, spec: Via[StartToken]
     ) -> PathViaArrivalStart: ...
-    def arc_to(self, spec: _Tangent) -> PathDirectedPoint: ...
+    @overload
+    def arc_to(self, spec: _Tangent | End[_Pt]) -> PathDirectedPoint: ...
+    @overload
+    def arc_to(
+        self, spec: End[StartToken] | End[ArrivesTangentToken]
+    ) -> ClosedLoop: ...
     def arc_fillet(self, spec: _Tangent, radius: Length) -> PathOpen: ...
     @overload
     def arc_fillet_arc(

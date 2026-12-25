@@ -93,6 +93,7 @@ fn a_retyped_extrude_distance_is_refused_at_both_doors() {
             slot,
             expected,
             found,
+            read: profile::ReadAs::Loops,
         }) => {
             assert_eq!(slot, SlotId::Distance);
             assert_eq!(

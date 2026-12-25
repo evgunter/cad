@@ -1140,7 +1140,7 @@ fn a_selection_refusal_is_spoken_by_the_frame_from_its_document() {
         changed.spoken(&doc),
         format!(
             "a count changed on the derivation path: slot {} of {plate}",
-            SlotId::VDegree.label()
+            SlotId::VDegree.label(profile::ReadAs::Loops)
         )
     );
     let vanished = ResolveError::Vanished {
@@ -1152,7 +1152,7 @@ fn a_selection_refusal_is_spoken_by_the_frame_from_its_document() {
         vanished.spoken(&doc, &ev).to_string().starts_with(&format!(
             "the end cap of {plate} no longer resolves in this evaluation: a count \
              changed on the derivation path: slot {} of {plate}",
-            SlotId::VDegree.label()
+            SlotId::VDegree.label(profile::ReadAs::Loops)
         )),
         "{}",
         vanished.spoken(&doc, &ev)

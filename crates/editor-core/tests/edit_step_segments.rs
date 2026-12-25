@@ -3541,6 +3541,9 @@ fn every_arc_mode_carries_a_radius_in_both_vocabularies_or_in_neither() {
             side: profile::ArcSide::Left,
             len: len(1.5),
         },
+        ProgramArcData::End {
+            target: ProgramTarget::Point([len(2.0), len(1.0)]),
+        },
     ];
     for spec in modes {
         let carries = match &spec {
@@ -3549,7 +3552,8 @@ fn every_arc_mode_carries_a_radius_in_both_vocabularies_or_in_neither() {
             | ProgramArcData::ArcLen { .. } => true,
             ProgramArcData::Bulge { .. }
             | ProgramArcData::Via { .. }
-            | ProgramArcData::Center { .. } => false,
+            | ProgramArcData::Center { .. }
+            | ProgramArcData::End { .. } => false,
         };
 
         // `profile`'s side, read off the resolved spec itself. No
