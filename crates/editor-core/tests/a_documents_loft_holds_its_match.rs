@@ -1938,15 +1938,13 @@ fn vertices_along_a_straight_side_name_their_own_struts() {
             panic!("a drawn piece")
         };
         let from = drawn.iter().position(|&s| s == step).unwrap();
-        // The head is half the foot's size.
-        let half = if at[2] < 1.0 { 1.0 } else { 0.5 };
-        seen.push((from, (at[0] / half * 1e6).round() / 1e6, half));
+        // On the head, which is half the foot's size: on the foot the
+        // vertex is the drawn one.
+        assert!(at[2] > 1.0, "{name:?} at {at:?}");
+        seen.push((from, (at[0] * 2.0 * 1e6).round() / 1e6));
     }
     seen.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    assert_eq!(
-        seen,
-        [(3, -2.0, 0.5), (3, -2.0, 1.0), (5, 1.0, 0.5), (5, 1.0, 1.0)]
-    );
+    assert_eq!(seen, [(3, -2.0), (5, 1.0)]);
 }
 
 /// **Listing the sections in another order renames nothing**: of two
