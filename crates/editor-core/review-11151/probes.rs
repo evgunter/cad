@@ -132,7 +132,10 @@ pub(super) fn says(doc: &ProfileDoc, id: RecipeNodeId) -> Says {
         read: product.output(id, 0).expect("an output"),
     };
     let ev = crate::blocks::run(&product);
-    let findings = fixture::at_rest(&product, &ev).unwrap_or_else(|e| panic!("the check runs: {e}"));
+    let (findings, failed) = match fixture::at_rest(&product, &ev) {
+        Ok(findings) => (findings, None),
+        Err(e) => (Vec::new(), Some(format!("THE CHECK DID NOT RUN: {e}"))),
+    };
     let mut out = Says {
         built,
         interval,
@@ -155,6 +158,7 @@ pub(super) fn says(doc: &ProfileDoc, id: RecipeNodeId) -> Says {
         );
         out.volumes = solid_volumes(body);
     }
+    out.words.extend(failed);
     for f in &findings {
         out.words.push(f.to_string());
         match &f.evidence {
@@ -241,8 +245,6 @@ fn review_catalogue_of_one_piece() {
         ("a rod crossing the arc", vec![Piece::Cyl(1.2, 1.2, 0.15, through)], 0.5, false),
         ("a rod past the arc", vec![Piece::Cyl(1.7, 1.7, 0.15, through)], 0.5, false),
         ("a hollow whose cavity holds the fill", vec![Piece::Hollow(0.5, 2.5, (-0.5, 1.5))], 0.5, false),
-        ("flush on both legs", vec![Piece::Prism(square(1.0, 1.2), through)], 0.5, false),
-        ("flush on one leg", vec![Piece::Prism(boxy((1.0, 1.2), (1.1, 1.3)), through)], 0.5, false),
     ];
     for (what, pieces, r, chamfer) in rows {
         let got = both_ways("review-catalogue", &pieces, r, chamfer);
@@ -251,45 +253,69 @@ fn review_catalogue_of_one_piece() {
 }
 
 /// Two Ls whose creases face each other, and one bar that reaches into the
-/// fill of each, clear of both before: `fillet(p1 ⊔ p2 ⊔ q)` of both creases.
+/// fill of each, clear of both before: `blend(p1 ⊔ p2 ⊔ q)` of both creases
+/// says the overlap each crease alone says. Under a chamfer no curved face
+/// is made, so nothing else is said of either pair.
 #[test]
 fn review_two_pieces_fills_reach_one_bar() {
-    let l2 = vec![(2.5, 0.0), (4.5, 0.0), (4.5, 2.0), (3.5, 2.0), (3.5, 1.0), (2.5, 1.0)];
-    let bar = boxy((1.05, 3.45), (1.05, 1.3));
-    let (doc, l, qs) = scene(
-        "review-two-fills",
-        &[Piece::Prism(l2, (0.0, 1.0)), Piece::Prism(bar, (0.0, 1.0))],
-    );
-    let (doc, asm) = assemble(doc, &[l, qs[0], qs[1]]);
-    let before = says(&doc, asm);
-    eprintln!("before: {before:?}");
-    let e1 = edge_named(&doc, asm, [1.0, 1.0, 0.0], [1.0, 1.0, 1.0]);
-    let e2 = edge_named(&doc, asm, [3.5, 1.0, 0.0], [3.5, 1.0, 1.0]);
-    let both = |doc: ProfileDoc, edges: Vec<StableName>| {
-        insert(
-            doc,
-            Node::Fillet {
-                radius: len(0.5),
-                selection: Operand::select(asm, edges),
-            },
-        )
-    };
-    let (one, f1) = both(doc.clone(), vec![e1.clone()]);
-    let s1 = says(&one, f1);
-    eprintln!("first crease alone: {s1:?}");
-    let (two, f2) = both(doc.clone(), vec![e2.clone()]);
-    let s2 = says(&two, f2);
-    eprintln!("second crease alone: {s2:?}");
-    let (doc, f) = both(doc, vec![e1, e2]);
-    let s = says(&doc, f);
-    eprintln!("both creases: {s:?}");
-    assert_eq!(s1.own.len(), 1, "the first fill reaches the bar");
-    assert_eq!(s2.own.len(), 1, "the second fill reaches the bar");
-    assert_eq!(
-        s.own.len(),
-        2,
-        "each piece's fill reaches the bar, as each alone says: two overlaps"
-    );
+    let mut failures = Vec::new();
+    for chamfer in [false, true] {
+        let l2 = vec![(2.5, 0.0), (4.5, 0.0), (4.5, 2.0), (3.5, 2.0), (3.5, 1.0), (2.5, 1.0)];
+        let bar = boxy((1.05, 3.45), (1.05, 1.3));
+        let (doc, l, qs) = scene(
+            "review-two-fills",
+            &[Piece::Prism(l2, (0.0, 1.0)), Piece::Prism(bar, (0.0, 1.0))],
+        );
+        let (doc, asm) = assemble(doc, &[l, qs[0], qs[1]]);
+        let e1 = edge_named(&doc, asm, [1.0, 1.0, 0.0], [1.0, 1.0, 1.0]);
+        let e2 = edge_named(&doc, asm, [3.5, 1.0, 0.0], [3.5, 1.0, 1.0]);
+        let blend = |doc: ProfileDoc, edges: Vec<StableName>| {
+            let selection = Operand::select(asm, edges);
+            if chamfer {
+                insert(doc, Node::Chamfer { distance: len(0.5), selection })
+            } else {
+                insert(doc, Node::Fillet { radius: len(0.5), selection })
+            }
+        };
+        let (one, f1) = blend(doc.clone(), vec![e1.clone()]);
+        let s1 = says(&one, f1);
+        eprintln!("chamfer {chamfer}: first crease alone: {s1:?}");
+        let (two, f2) = blend(doc.clone(), vec![e2.clone()]);
+        let s2 = says(&two, f2);
+        eprintln!("chamfer {chamfer}: second crease alone: {s2:?}");
+        let (both, f) = blend(doc.clone(), vec![e1.clone(), e2.clone()]);
+        let s = says(&both, f);
+        eprintln!("chamfer {chamfer}: both creases: {s:?}");
+        // The reference: each L blended alone, then the three assembled.
+        let (r, a) = blend_alone(doc.clone(), l, [1.0, 1.0], chamfer);
+        let (r, b) = blend_alone(r, qs[0], [3.5, 1.0], chamfer);
+        let (r, asm2) = assemble(r, &[a, b, qs[1]]);
+        let reference = says(&r, asm2);
+        eprintln!("chamfer {chamfer}: reference: {reference:?}");
+        if s1.own.len() != 1 || s2.own.len() != 1 || reference.interference != 2 {
+            failures.push(format!("chamfer {chamfer}: the premise: each crease alone says one"));
+        }
+        if s.own.len() != 2 {
+            failures.push(format!(
+                "chamfer {chamfer}: both creases say {} overlap(s) and {} undecided, where each alone says one and the reference says {}",
+                s.own.len(),
+                s.unread.len(),
+                reference.interference
+            ));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+/// `of`'s vertical edge at `at` rounded or chamfered at 0.5, alone.
+fn blend_alone(doc: ProfileDoc, of: RecipeNodeId, at: [f64; 2], chamfer: bool) -> (ProfileDoc, RecipeNodeId) {
+    let edge = edge_named(&doc, of, [at[0], at[1], 0.0], [at[0], at[1], 1.0]);
+    let selection = Operand::select(of, vec![edge]);
+    if chamfer {
+        insert(doc, Node::Chamfer { distance: len(0.5), selection })
+    } else {
+        insert(doc, Node::Fillet { radius: len(0.5), selection })
+    }
 }
 
 /// The L's crease filled at 0.2 and, in the same request, the corner edge of
@@ -298,6 +324,7 @@ fn review_two_pieces_fills_reach_one_bar() {
 /// support of its band.
 #[test]
 fn review_a_corner_the_request_rounds_off_is_no_overlap() {
+    let mut failures = Vec::new();
     for (what, z) in [("short block", (0.2, 0.8)), ("through block", (0.0, 1.0)), ("past both caps", (-0.5, 1.5))] {
         let (doc, l, qs) = scene("review-rounded-off", &[Piece::Prism(square(1.05, 1.6), z)]);
         let q = qs[0];
@@ -323,7 +350,15 @@ fn review_a_corner_the_request_rounds_off_is_no_overlap() {
         let (r, asm2) = assemble(r, &[fl, fq]);
         let reference = says(&r, asm2);
         eprintln!("{what}: reference: {reference:?}");
+        if s.own.len() != reference.interference {
+            failures.push(format!(
+                "{what}: the one request says {} overlap(s), the two fillets assembled say {}",
+                s.own.len(),
+                reference.interference
+            ));
+        }
     }
+    assert!(failures.is_empty(), "{failures:#?}");
 }
 
 /// A pocket whose floor rim is rounded, and a block standing in a corner of
@@ -436,6 +471,7 @@ fn review_a_draft_leaning_a_wall_into_the_other_piece() {
             fixture::ang(angle.to_radians()),
         );
         let (d, n) = insert(doc.clone(), node);
+        eprintln!("draft {angle}: refusal {:?}", refusal(&crate::blocks::run(&d), n));
         eprintln!("draft {angle}: {:?}", says(&d, n));
     }
 }
@@ -576,4 +612,77 @@ fn review_random_blocks_against_sampled_points() {
         "seed {seed}: {sure_in} overlapping ({certain} said certain, {undecided_in} undecided), {sure_out} clear ({undecided_out} said undecided), {skipped} too close to call"
     );
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Pieces flush on the L's legs, in the fill.
+#[test]
+fn review_pieces_flush_on_the_legs() {
+    let through = (0.0, 1.0);
+    for (what, ring, z) in [
+        ("flush on both legs", square(1.0, 1.2), through),
+        ("flush on one leg", boxy((1.0, 1.2), (1.1, 1.3)), through),
+        ("flush on one leg, short", boxy((1.0, 1.2), (1.1, 1.3)), (0.3, 0.7)),
+    ] {
+        let (doc, l, qs) = scene("review-flush", &[Piece::Prism(ring, z)]);
+        let (doc, asm) = assemble(doc, &[l, qs[0]]);
+        eprintln!("{what}: the ⊔: refusal {:?}", refusal(&crate::blocks::run(&doc), asm));
+        eprintln!("{what}: the ⊔: {:?}", says(&doc, asm));
+        let corner = edge_named(&doc, asm, [1.0, 1.0, 0.0], [1.0, 1.0, 1.0]);
+        let (doc, f) = fillet(doc, asm, corner, 0.5);
+        eprintln!("{what}: fillet: refusal {:?}", refusal(&crate::blocks::run(&doc), f));
+        eprintln!("{what}: fillet: {:?}", says(&doc, f));
+    }
+}
+
+/// A blend that takes material off, beside a piece that touches the edge it
+/// takes: the bar `x`'s top edge at y 0.5 rounded or chamfered at 0.2, with a
+/// block resting over that edge, lying along it, or flush on the wall below
+/// it. Printed beside the reference, the bar blended alone and then
+/// assembled.
+#[test]
+fn review_convex_blends_beside_touching_pieces() {
+    let mut failures = Vec::new();
+    for (what, y, z0, dz) in [
+        ("resting over the edge", (0.0, 1.0), 1.0, 0.5),
+        ("lying along the edge", (0.5, 1.5), 1.0, 0.5),
+        ("flush on the wall up to the edge", (0.5, 1.5), 0.5, 0.5),
+        ("flush on the wall past the edge", (0.5, 1.5), 0.5, 1.0),
+        ("through the edge", (0.3, 0.7), 0.8, 0.4),
+    ] {
+        for chamfer in [false, true] {
+            let doc = ProfileDoc::empty_derived("review-convex", Tol::witness());
+            let (doc, x) = block(doc, (-2.0, 2.0), (-0.5, 0.5), 1.0);
+            let (doc, x) = stand(doc, x);
+            let (doc, q) = block_on(doc, x, (-0.5, 0.5), y, z0, dz);
+            let (doc, asm) = assemble(doc, &[x, q]);
+            let before = says(&doc, asm);
+            let blend = |doc: ProfileDoc, of: RecipeNodeId| {
+                let edge = edge_named(&doc, of, [-2.0, 0.5, 1.0], [2.0, 0.5, 1.0]);
+                let selection = Operand::select(of, vec![edge]);
+                if chamfer {
+                    insert(doc, Node::Chamfer { distance: len(0.2), selection })
+                } else {
+                    insert(doc, Node::Fillet { radius: len(0.2), selection })
+                }
+            };
+            let (d, f) = blend(doc.clone(), asm);
+            let refused = refusal(&crate::blocks::run(&d), f);
+            let s = says(&d, f);
+            let (r, fx) = blend(doc.clone(), x);
+            let (r, asm2) = assemble(r, &[fx, q]);
+            let reference = says(&r, asm2);
+            eprintln!("=== {what}, chamfer {chamfer}\n  before: {before:?}  blend(p ⊔ q): refusal {refused:?} {s:?}  blend(p) ⊔ q: {reference:?}");
+            if refused.is_some() {
+                failures.push(format!("{what}, chamfer {chamfer}: refused {refused:?}"));
+            } else if !s.own.is_empty() {
+                failures.push(format!("{what}, chamfer {chamfer}: a blend that takes material off says an overlap of its own"));
+            } else if s.interference != reference.interference {
+                failures.push(format!(
+                    "{what}, chamfer {chamfer}: {} overlap(s), the reference {}",
+                    s.interference, reference.interference
+                ));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
 }
