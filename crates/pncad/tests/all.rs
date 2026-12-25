@@ -343,6 +343,11 @@ fn unbuilt_end_is_matchable(end: UnbuiltEnd) -> &'static str {
             named::<VertexKey>(vertex);
             "curved_end_face"
         }
+        UnbuiltEnd::ObliqueEndFace { vertex, margin } => {
+            named::<VertexKey>(vertex);
+            named::<ClassifiedMargin>(margin);
+            "oblique_end_face"
+        }
         UnbuiltEnd::FootInsideAFace { vertex } => {
             named::<VertexKey>(vertex);
             "foot_inside_a_face"
@@ -1134,7 +1139,9 @@ fn the_resolution_payloads_are_matchable_through_the_select_list() {
             NodeStanding::Failed { node } => ("target_failed", node),
             NodeStanding::Poisoned { through, .. } => ("target_poisoned", through),
             NodeStanding::Members { node } => ("target_members", node),
-            NodeStanding::NotInDocument { node } => ("target_not_evaluated", node),
+            NodeStanding::NotInDocument { node } | NodeStanding::NotAsked { node } => {
+                ("target_not_evaluated", node)
+            }
         }
     }
     assert_eq!(
@@ -7311,9 +7318,9 @@ fn the_root_readers_read_statements_not_lines() {
 /// - the glob is there;
 /// - the shadows are derived, not listed: `construction`, `movefac`
 ///   (which holds tier doors and nothing public) and every module
-///   `construction` re-exports the tier's vocabulary from, each still a
-///   public module of topo (a shadow over a module topo no longer has is
-///   stale);
+///   `construction` re-exports the tier's vocabulary from, but for one
+///   that is private to topo, each still a public module of topo (a
+///   shadow over a module topo no longer has is stale);
 /// - no `pub use` in topo's root or in any public module left
 ///   unshadowed names a tier name (the trait `Construct` or its
 ///   vocabulary) or globs through a shadowed module, either of which
@@ -7347,6 +7354,7 @@ fn the_topo_layer_is_whole_but_for_its_construction_tier() {
             .unwrap_or_else(|e| panic!("reading {}: {e}", path.display()));
         code_without_cfg_gated(&code_and_literals(&text))
     };
+    let root = read(&src.join("lib.rs"));
     let construction = read(&src.join("construction.rs"));
     let mut tier = module_pub_use_names(&construction);
     assert!(
@@ -7359,14 +7367,16 @@ fn the_topo_layer_is_whole_but_for_its_construction_tier() {
         ["construction", "movefac"].map(str::to_owned).into();
     for stmt in construction.split("pub use crate::").skip(1) {
         let module = stmt.split("::").next().unwrap_or_default().trim();
-        derived.insert(module.to_owned());
+        // A module private to topo is not in its glob.
+        if !root.contains(&format!("pub(crate) mod {module};")) {
+            derived.insert(module.to_owned());
+        }
     }
     assert_eq!(
         shadows, derived,
-        "the façade's shadows are the construction tier's modules"
+        "the façade's shadows are the construction tier's public modules"
     );
 
-    let root = read(&src.join("lib.rs"));
     for module in &shadows {
         assert!(
             root.contains(&format!("pub mod {module};")),
@@ -8787,8 +8797,14 @@ fn a_lattice_built_loft_section_decides_no_consistency_check() {
     ];
     let constructed: Vec<Vec<ConstructedLoop<f64>>> = vec![vec![d_shape().into()]; 2];
     let asked = consistency_asked(|| {
-        pncad::sweep::loft_parameters(&constructed, &places, 1, tol)
-            .expect("the constructed sections skin");
+        pncad::sweep::loft_parameters(
+            &constructed,
+            &places,
+            &pncad::sweep::LoftMatch::InOrder,
+            1,
+            tol,
+        )
+        .expect("the constructed sections skin");
     });
     assert!(
         asked.is_empty(),
@@ -8796,7 +8812,8 @@ fn a_lattice_built_loft_section_decides_no_consistency_check() {
     );
     let tables: Vec<Vec<ProfileLoop<f64>>> = vec![vec![d_shape().into()]; 2];
     let asked = consistency_asked(|| {
-        pncad::sweep::loft_parameters(&tables, &places, 1, tol).expect("the tables skin");
+        pncad::sweep::loft_parameters(&tables, &places, &pncad::sweep::LoftMatch::InOrder, 1, tol)
+            .expect("the tables skin");
     });
     assert!(
         asked.contains(&Gate::ArcStartOnCarrier.erased()),

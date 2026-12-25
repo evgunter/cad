@@ -332,6 +332,12 @@ rows, rows that hand a loop a small budget of their own included. 118 of the
 
 `clearance::coincidence`; `compose/patch::frank_wolfe`; `editor-core/range::STALL_LEVELS`; `geom-brep/carrier_image::CROSSING_HALVINGS`; `geom-brep/carrier_image::IMAGE_KNOTS`; `geom-brep/carrier_image::IMAGE_ROUNDS`; `geom-brep/chart_singularity::WALK_BUDGET`; `geom-brep/contact::DEPTH`; `geom-brep/contact::READS`; `geom-brep/curve_face/composite/walk::BISECTIONS`; `geom-brep/curve_face/composite/walk::DOUBLINGS`; `geom-brep/curve_face/cross::EACH_SCALARS`; `geom-brep/curve_face/end_root::HALVINGS()`; `geom-brep/curve_face/line_patch::CELL_DEPTH`; `geom-brep/curve_face/line_patch::CELL_VISITS`; `geom-brep/curve_face/line_patch::ROW_DEPTH`; `geom-brep/curve_face::MAX_TURNS_READ`; `geom-brep/edge_wedge::SPAN_HALVINGS`; `geom-brep/offset_fit::OFFSET_FIT_SAMPLE_CAP`; `geom-brep/offset_fit::OFFSET_FIT_WORK`; `geom-brep/pair_section/gap::GAP_CELLS`; `geom-brep/pair_section/gap::GAP_FINEST`; `geom-brep/pair_section/ruling::BUDGET`; `geom-brep/pair_section/ruling::COVERAGE_DEPTH`; `geom-brep/pair_section/ruling::SETTLE`; `geom-brep/pair_section/spline_implicit/cells::FIRST_CUTS`; `geom-brep/pair_section/spline_implicit::BRACKET_HALVINGS`; `geom-brep/pcurve_cache/projected::MAX_REFINE`; `geom-brep/pcurve_cache/speed::HALVING_DEPTH`; `geom-brep/pcurve_cache/speed::PART_RESTRICTIONS`; `geom-brep/pcurve_cache/spline_incidence::CELL_VISITS()`; `geom-brep/pcurve_cache/spline_incidence::STEPS@575`; `geom-brep/pcurve_cache/trig::MAX_WINDING`; `geom-brep/pcurve_cache::DEPTH@5474`; `geom-brep/ssi/boundary::STRIP_PIECES_LOG2`; `geom-brep/ssi/certify::ESCAPE_ROUNDS`; `geom-brep/ssi/certify::SSI_HULL_WORK`; `geom-brep/ssi/certify::SSI_TUBE_RUNGS`; `geom-brep/ssi/ends::NODE_GRADE_LEVELS`; `geom-brep/ssi/exhaust::SSI_MAX_CELLS`; `geom-brep/ssi/four::ROW_DEPTH`; `geom-brep/ssi/march::SSI_NEWTON_ITERS`; `geom-brep/ssi/node::KRAWCZYK_ROUNDS`; `geom-brep/ssi/one_arc::EXIT_DEPTH`; `geom-brep/ssi/one_arc::EXIT_PIECES()`; `geom-brep/ssi/one_arc::NARROWINGS`; `geom-core/bisect::PIECE_BUDGET`; `geom-core/sym/signed::ENCLOSE_DEPTH`; `geom-core/sym/trig::MAX_HALVINGS`; `geom-core/sym::EARLY_AB_TERMS`; `geom/curves/conic/polynomial/norm::MOST_HALVINGS`; `geom/curves/one_foot::BRACKET_TRIES`; `geom/curves/one_foot::REFINE_STEPS`; `geom/curves/one_foot::SEARCH_STEPS`; `geom/curves/one_foot::STEP_HALVINGS`; `line_incidence::bisect`; `sweep/blend/build::HALVINGS`; `sweep/blend/reach::CELL_BUDGET`; `sweep/blend/reach::EDGE_PIECES`; `topo/boolean/insert::CHOICE_PAIRS`; `topo/boolean/trace::TAKEN_HALVINGS`; `topo/cell_region::NEAR_CUTS`; `topo/census::MINTING_PASSES`; `topo/chain_parity::PIECE_DEPTH`; `topo/chart_region::WITNESS_CELL_CAP`; `topo/chart_region::WITNESS_SEGMENT_CAP`; `topo/clearance/part_distance::FIRST_LOOK`; `topo/clearance/part_distance::FOOT_PIECES`; `topo/clearance/part_distance::FOOT_STEPS`; `topo/clearance/part_distance::LOOKS`; `topo/clearance::CUSP_DEPTH`; `topo/clearance::DEFAULT_MAX_CELL_DEPTH`; `topo/clearance::SEARCH_ROUNDS`; `topo/injective::DEPTH@26693`; `topo/injective::END_READINGS`; `topo/injective::LEAVES`; `topo/injective::NARROW`; `topo/pcurves_rings::HALVINGS`; `topo/pcurves_rings::SHIFTS`; `topo/spline_region::CELL_DEPTH`; `topo/spline_trim::AREA_PIECES`; `topo/spline_trim::TILE_READS`.
 
+(2026-12-24: the last two are gone, and `CHART_RUNGS` with them. What
+replaced them is `topo/spline_trim/side::PIECES`, a counted cap whose
+reaching is `ChartSideUnread::RanOut`, apart from the floors that end a
+reading as `Thin`; and `topo/clear_point::LOOKED`, how many places a search
+looks from, on which no answer rests.)
+
 The rest:
 
 `geom-brep/curve_face/carrier_distance::RUN_BUDGET` 62/64; `geom-brep/curve_face/line_patch::CLOSE_DEPTH` 116/128; `offset_derive::bisect` 54/64; `geom-brep/pcurve_cache/projected::LEVER_DEPTH` 20/24; `geom-brep/pcurve_cache/patch::MAX_PIECES` 207/256; `geom-brep/pcurve_cache::TOUCH_ROUNDS` 9/12; `topo/clearance/part_distance::LEAVE_STEPS` 55/80; `topo/clearance/part_distance::TRIM_STEPS` 55/80; `topo/injective::CHAIN_HALVINGS` 14/24; `geom-brep/pair_section/spline_implicit/sweep/critical::REGION_ROUNDS` 36/64; `geom-core/sym/manifest::ATOM_DEPTH` 2/4; `geom-brep/chart_singularity::SAMPLED_DEPTH` 25/60; `min_norm::minor` 3/8; `topo/cell_region::LEADS` 3/8; `sweep/blend/surgery::MISSED_LAYERS` 3/8; `geom-brep/chart_singularity::WALK_DEPTH` 18/50; `geom/surfaces/inversion::INVERT_MAX_CELLS` 20480/65536; `geom-brep/curve_face/spline_face::NARROWINGS` 20/64; `geom-brep/pcurve_cache::WORK@5466` 72/256; `geom-core/sym/turn::STEPS` 1152/4096; `geom-brep/chart_cover::WINDOW_COPIES` 1/4; `geom-brep/ssi/ends::NODE_SETTLES` 12/48; `geom-brep/ssi/certify::NODE_END_HALVINGS` 20/128; `geom-brep/intersect/conic_arc::MAX_HALVINGS` 2/16; `topo/boolean/carrier_touch::CLUSTER_BUDGET` 1/8; `min_norm::major` 6/64; `topo/shell::ARC_SPLIT_BUDGET` 64/1024; `geom-brep/ssi/pair::WITNESS_HALVINGS` 3/48; `geom-core/sym::ALIAS_DEPTH` 2/64; `geom-brep/chart_cover/laps::LAY_PIECES` 2/64; `geom-brep/curve_pair/pose/window::MAX_TURNS` 1/64; `geom-brep/ssi/section::SECTION_SETTLE_ITERS` 1/128; `geom-brep/ssi/four::COVER_CUTS` 1/256; `geom-brep/props/quad/rotational::MOST_SPAN_PIECES` 1/1024; `topo/injective::CHAIN_VISITS` 1/8192; `geom-brep/ssi/four::PAIR_BOUNDARY_PIECES()` 1/262144.
@@ -466,11 +472,13 @@ Not settled:
   stretch is cut in, and the parts of one count are not those of another. More of
   them leave less slack on a smooth image, and nothing here proves that they
   always do. Spent, the side is undecided and the cover is the carrier's.
-- **`pair_section/gap.rs` `GAP_CELLS` and `GAP_FINEST` under `torus_gap`.** Spent
-  on one order of the two tori, the other is swept, and a tangency then reports
-  the other sweep's margin.
-- **`line_patch.rs` `CELL_DEPTH`.** It refuses the walk, and stops the narrowing of
-  a found crossing, whose rectangle is placed against the trim. The band ends the
+- **`pair_section/gap.rs` `GAP_CELLS` and `GAP_FINEST` under `torus_gap`.** Each
+  refuses its own sweep, and there `GAP_CELLS` is a cap and `GAP_FINEST` a floor.
+  Under `torus_gap`, one order stopped at either has the other swept, and a
+  tangency then reports the other sweep's margin.
+- **`line_patch.rs` `CELL_DEPTH`.** On an undecided cell it is a cap, which refuses.
+  In the narrowing of a found crossing it is construction: the cell reached holds
+  the crossing, and its rectangle is placed against the trim. The band ends the
   narrowing first, at about 40 of its 64.
 - **`contact.rs` `DEPTH` and `READS`: a larger one turns an answer into a
   refusal**, since check 4 passes a spent one without a word:
@@ -544,9 +552,9 @@ Its head says what the search does not see.
 
 ## Unit 4: a floor is not a cap (2026-12-24)
 
-Each of the four stops is two by type, and the floor is asked first, so a
-search that ends at both says the floor. No question answers anything else
-than it did.
+Each of the four stops is two by type, and the floor is asked first. Which of
+the two a search that ends at both says is stated in `geom-core`'s `work.rs`.
+No question answers anything else than it did.
 
 | Site | The floor | The cap |
 |---|---|---|
@@ -612,35 +620,130 @@ constant, and the crates' tests. None found is small: each hands its stop to
 a refusal or a value that other readers share. They are left for unit 6.
 
 - **One stop says both, in a refusal:**
-  - `pair_section/gap.rs`, `GAP_FINEST` with the width, both told as the floor;
-    and `GAP_CELLS` is asked before the floor;
-  - `curve_face/line_patch.rs`, `CELL_DEPTH` with the extent, both
-    `Unsettled::Floor`, though `Unsettled::Exhausted` exists;
-  - `chart_singularity.rs`, `SAMPLED_DEPTH` with the resolved length, both
-    "unclear";
   - `topo/chain_parity.rs`, `PIECE_DEPTH` with the box, both `Within` where the
     piece meets the point.
 - **One `None`, `false` or undecided for both:** `topo/spline_region.rs`
   (`CELL_DEPTH`), `topo/injective.rs` (`LEAVES`, twice),
   `topo/cell_region.rs` (`NEAR_CUTS` with a step that cannot be taken),
   `topo/cover/stretches.rs` (`area_sense`: `STRETCHES`, with no width left),
-  `contact.rs` (`DEPTH`, `READS`), `sweep/blend/reach.rs` (`CELL_BUDGET`,
-  `EDGE_PIECES`, three times).
+  `contact.rs` (`DEPTH`, `READS`).
 - **An enclosure is answered with at either stop**, so a refusal made from it
   later cannot tell: `pcurve_cache.rs`'s touch rounds (`TOUCH_ROUNDS`,
-  `TOUCH_WORK`), `pcurve_cache/speed.rs` (`HALVING_DEPTH`, `PART_RESTRICTIONS`),
-  and `line_patch.rs`'s `narrowed`.
-- **A budget under a floor's name:** `editor-core` `range.rs`'s `Unproven::Floor`
-  can hold a `Depth` budget, and `topo`'s clearance docs call their depth budget
-  a depth floor.
+  `TOUCH_WORK`), and `pcurve_cache/speed.rs` (`HALVING_DEPTH`,
+  `PART_RESTRICTIONS`).
+- **A budget under a floor's name:** `topo`'s clearance docs call their depth
+  budget a depth floor.
 - **A spent budget told as at the band:** the clearance's bracket
   (`least_distance`) reads an exhausted depth as a stall, and ends as
   `BandGap`. An injectivity pair at its depth budget is `Uncertified`. Mending
   either can move a verdict, so neither is a change of words.
-- **One edge's certificate and one arc's reading:** `geom-brep`'s
-  `edge_wedge.rs` (`SPAN_HALVINGS` or the walk's `SPAN_STATIONS`, both told as
-  the rung's margin, in the band), and `topo/spline_arc.rs`'s `short_of_as`
-  (`MAX_DEPTH` with an end that is not short, both `false`).
-- **A spent count told as a broken reading:** `SsiError::CellBudget` under a
-  pair's whole reading is `SectionError::Unaccounted`, which aborts
-  (`pair_section.rs`, `whole_reading_refused`).
+- **One arc's reading:** `topo/spline_arc.rs`'s `short_of_as` (`MAX_DEPTH`
+  with an end that is not short, both `false`).
+
+## Units 5 and 6: a stop says whether it was the floor or the cap
+
+### Part G: `geom-brep`
+
+No question answers anything else than it did. A search that ends at both says
+the floor where what stands at it refuses whatever the rest would say, and the
+cap otherwise: the test is what more work could change (`geom-core`'s
+`work.rs`). A spent cap holds its token and stands as `Refusal::Unsettled`.
+
+| Site | The floor | The cap | What is said now |
+|---|---|---|---|
+| `pair_section/gap.rs` | a cell whose reach is no more than a quarter of the band's zero, or `GAP_FINEST`, the grid the stations are numbered on | `GAP_CELLS` (`gap_cells`), asked after the floor, which leaves the bound open for good | the floor keeps its cell's margin (`GapRefusal::Undecided`); the cap is `GapRefusal::Spent`, and `Spent` on both poses, `SectionError::Spent` and `SsiError::SectionSpent` above. The three `*GapBudget` decisions are gone |
+| `curve_face/line_patch.rs` | a cell no wider than half the band's zero, `Unsettled::Floor` | `CELL_DEPTH` (`patch_halvings`) and `CELL_VISITS` (`patch_cells`) | `Unsettled::Spent`. A cell with a side in the band's gap keeps its margin at either stop. The patch's count of cells says the cap over floors already met: a reader may drop a stretch that is off the trim, and the cells left unread are why the rest is not read. A net with a control point that is no finite number is refused whole, as unreadable |
+| `line_patch.rs`, `CLOSE_DEPTH` | | | construction, as above |
+| `line_patch.rs`, `narrowed` | | | nothing: `CELL_DEPTH` is construction there ("Not settled", above) |
+| `chart_singularity.rs` | a span no longer than half the band's zero, or `SAMPLED_DEPTH`, below every carrier's resolution | the bisections (`sampled_carrier_cuts`) | `Unread::Carrier` holds a `CarrierUnread`: `Spent` wherever bisections were wanted past the cap, since a sample not read can stand on the point, else `Floor`, or `NoSpeedBound`. STEP import tells a spent one as `BuildSpent` |
+| `edge_wedge.rs` | a span that its ends' own stored sines would not carry with nothing turned: no cut carries it. Asked only of a span that already stopped at a cap | `SPAN_HALVINGS` and `SPAN_STATIONS` | `WedgeRung::Span` as before, and `WedgeEscalation::ran_out` gives the cap where a cut could still carry the span. At the floor it is undecided at its margin and names no cap. A turn that was never bounded stays unread: no cut is known to bound it |
+| `whole_reading_refused` | the cell's own, asked first in each cell | `SsiError::CellBudget` | `SectionError::Spent`, with `section_search_cells`. `SectionError::refusal` aborted on it before (`Unaccounted`) |
+| a carried section (`CarryRefusal`'s `March` and `SideRow`) | | the same `CellBudget`, `wall_side_stretches` for a wall's sides, and `pair_boundary_pieces` for the boundary pass of two spline walls (`PairBoundaryCause::Budget`) | `SsiError::ran_out` is the one home of both: `Section::Spent` in the certificate, `GermSectionUnbuilt` unsettled, `BuildSpent` in STEP import, ending on the kernel's limit. It was `Section::Unmarched` |
+| `composite/walk.rs`, `spline_face.rs` | | `ring_pieces`, `span_chart_boxes` | `Unsettled::Spent`, no longer `Exhausted` |
+
+- **The bodies that end there.** The gap: nearly coaxial tori at a tight ε (the
+  cap). The patch: a flank pinched to its tip, at 1 m (the floor), 10⁹ m
+  (both), 10¹⁰ m (the halvings), and a bowl touched by a line (the cells). The
+  sampled carrier: an ellipse of 10⁷ m past a pole (the cap). The wedge: a
+  spline wall leaning off a cylinder along an arc they share, at a sine of 0.03
+  (the stations) and 0.003 (the halvings). No body is known for the gap's floor
+  and cap together, nor for the carrier's: rows on the loops have them, with a
+  smaller cap.
+- **Why no wedge verdict moves.** Tier 3 leaves an edge unmarked, with no
+  finding, wherever the rung is `Span`, and the rim's routing reads the rung
+  too. The rung is as it was, and the cap is held beside it.
+- **Left as it is, on purpose:** `spline_implicit.rs`'s `crossing_refused`
+  tells a `CellBudget` beside a point decided in the band as `Pinched`. The
+  surfaces do meet within the band there, and more cells would not part them.
+- **Tier 3 leaves a carrier that spent its cap unchecked, and says nothing**
+  (`Undecided::of`). It did before.
+- **No row holds the wiring** that takes a wedge's cap out of a must-carry read
+  over an analytic pair: `dihedral.rs` `must_carry_over_edge`, and through it
+  `split.rs`, `chord_join.rs` and `boolean/ops.rs`. Only a corner whose
+  carrier the faces' identity does not decide comes to the walk there, and none
+  was found that spends a cap: a cylinder and a cone along an arc spelled as a
+  spline are decided down to a sine of 1.01e-8 at a band of (1e-9, 1e-8), and a
+  plane and a torus along five spirics are carried. The row
+  `span_ending_rows` reads the words of a refusal made by hand, and not the walk.
+- **Still `Unsettled::Exhausted`, which names no count:** the walks of
+  `half_angle.rs` and `curve_pair`, and `topo`'s `carrier_touch.rs`, each within
+  `PIECE_BUDGET`.
+- **Filed:**
+  `doors-that-keep-only-a-wedge-escalations-margin-tell-an-uncarried-span-as-in-band`.
+- **Found beside these, in `geom-brep`, and not done:** `chart_singularity.rs`'s
+  loop walk (`WALK_DEPTH` and `WALK_BUDGET`, both an unread loop, standing
+  `Limit`); `pair_section/ruling.rs`'s `coverage` (`COVERAGE_DEPTH` and its
+  cells, both the uncovered cell); two spline walls' boundary pass
+  (`PAIR_BOUNDARY_DEPTH`, told as the section touching a side, and
+  `COVER_ROW_DEPTH` at the narrowest width, told as a row read neither crossing
+  nor apart, both on a lever); and `pcurve_cache/spline_incidence.rs`
+  (`CELL_VISITS` and a cell at its floor, both unsettled).
+
+## Units 5 and 6: a stop says which it was, part S (2026-12-24)
+
+`sweep` and `editor-core`. The floor is said where what stands at it refuses
+whatever the rest would say, and the cap otherwise: the test is what more work
+could change. Nothing that builds or refuses changes.
+
+| Site | The floor | The cap | What is said now |
+|---|---|---|---|
+| `sweep/blend/reach.rs`, a face's clearance in space and in the sheet (`clearance`) | a cell as short as `escalate`, or that the grid does not halve | `CELL_BUDGET`, `blend_reach_cells` | `BlendError::FaceClearance` at the floor, `BlendError::ReachSpent` at the cap, with its token |
+| the same, a face inside a band (`inside_bound`) | the same | `CELL_BUDGET` | the same: `Stop::Floor` or `Stop::Spent` up to the refusal |
+| the same, an edge inside a band (`curve_in_core`), certifying | a piece as short as `escalate`, or that the grid does not halve | `EDGE_PIECES`, `blend_reach_edge_pieces` | the same |
+| the same, an edge's depth, tightening | the piece is fine, or its depth is well clear of its size | `EDGE_PIECES` | the depth stands, and says whether pieces ran out (`Depth::open`) |
+| `editor-core/range.rs`, a side of a range (`halves`) | `Unproven::Floor`, where the grid does not halve the interval | the caller's `max_depth` | `Unproven::Depth` at the bound, no longer a budget inside `Floor` |
+
+- **The reach's cap is met long before its floor.** The walks go breadth first,
+  so 4096 cells end about a dozen halvings deep, and a wall that plainly crosses
+  the band was never seen at its floor. So a walk out of work looks for one
+  below what it has left, depth first (`leads_to_floor`): one read for each
+  piece left, and at most `FLOOR_READS` pieces after that, with the two middles
+  of a piece it halves. Only a refusal that says the word asks for it. It can
+  miss a floor, and then says the cap
+  (`a-wall-shallow-in-a-band-is-told-as-the-cap-at-some-depths`).
+- **A face is refused by several readings**, and any one of them may certify it.
+  One left open by a cap makes the refusal the cap's. Between two faces of one
+  request the floor is told first.
+- **An in-band clearance whose walk ran out is `ReachSpent` too**, where it was
+  `Escalated`: it is where the work stopped, and no margin of the face's. It
+  refuses at once, as `Escalated` does, so a later face at its floor is not
+  asked, and the word follows the order of the faces. To rank it with the rest
+  (`Unclear`) could let that face's inside reading build the request, which
+  would move an answer.
+- **A face inside a band is refused by any one of its edges.** An edge that
+  settled too shallow is told before one whose pieces ran out
+  (`Depth::ran_out`). The reading ends at the first edge that does not certify,
+  so an edge at its cap is told as the cap though a later one may stand at its
+  floor.
+- **`ReachSpent` is no `Refusal::Capped`**: no factor reaches it. It keeps
+  `FaceClearance`'s recourse, the blend's own size.
+- **What no row pins** (part S's 25 mutants: 18 red, 1 equivalent, these 6
+  green), all in `sweep/blend/reach.rs`: the key of a poisoned middle,
+  `at_floor` in the edge's tightening test, `pending`'s stop, and the three
+  places in `band_reach` that collect what left an inside reading open.
+  `narrower` as each walk computes it has no row either, and no row spends a
+  cap on a body through `inside_bound` or `curve_in_core`: they are pinned at
+  the function alone.
+- **`Unproven::Floor` holds a `RefusalReason`**, whose type can hold a budget
+  though none is put there now, so the budget arms in `pncad-py`'s `budget()`
+  and in the viewer stay.
