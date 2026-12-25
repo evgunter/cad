@@ -6837,16 +6837,14 @@ fn wire_loft<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
     // where its station carries that plane.
     let mut sections: Vec<profile::ValidatedProfile<T>> = Vec::with_capacity(values.len());
     for (k, value) in values.iter().enumerate() {
-        if k > 0 && value.frame.is_some() {
-            return Err(operand_refusal(
-                profiles[k],
-                super::phrase::FREE_PROFILE,
-                "drawn profile",
-            ));
-        }
         let plane = match k.checked_sub(1) {
             None => profile::SketchPlane::xy(),
-            Some(after) => station_plane(k, stations[after], vals)?,
+            Some(after) => section_plane(
+                k,
+                (profiles[k], value.frame.is_some()),
+                stations[after],
+                vals,
+            )?,
         };
         sections.push(value.validated.clone().on_plane(plane));
     }
@@ -6963,37 +6961,52 @@ fn kernel_match<T: Decide>(
 /// **Where the sections of the loft `node` stand**, first to last, over
 /// the document's nominal values: each section's plane in the first
 /// section's own coordinates, as [`wire_loft`] skins them, whether or not
-/// the loft builds. `None` for a node that is no loft, or a station whose
-/// numbers do not make a plane.
+/// the loft builds. `None` for a node that is no loft, or one with a
+/// section that [`section_plane`] stands nowhere.
 #[doc(hidden)]
 #[must_use]
-pub fn loft_section_planes<P: crate::program::ProfilePayload>(
-    doc: &crate::Doc<P>,
+pub fn loft_section_planes(
+    doc: &crate::Doc<ProfileProgram>,
     node: RecipeNodeId,
 ) -> Option<Vec<RigidMotion<f64>>> {
     let found @ crate::Node::Loft { then, .. } = doc.node(node)? else {
         return None;
     };
     let vals = slots::eval_slots(doc, found, doc.nominal_env()).ok()?;
+    let later = then.iter().enumerate().map(|(after, at)| {
+        let (profile, _) = doc.defined_by(at.profile)?;
+        let crate::Node::Profile(program) = doc.node(profile)? else {
+            return None;
+        };
+        let drawn = program.on.is_some();
+        section_plane(after + 1, (profile, drawn), &at.station, &vals).ok()
+    });
     core::iter::once(Some(profile::SketchPlane::xy()))
-        .chain(
-            then.iter()
-                .enumerate()
-                .map(|(after, at)| station_plane(after + 1, &at.station, &vals).ok()),
-        )
+        .chain(later)
         .map(|plane| plane.map(|plane| plane.frame()))
         .collect()
 }
 
-/// **Section `section`'s plane**: the first section's, carried by the
-/// station's moves in order, each a slide along or a spin about one of
-/// the first section's own axes through its origin.
-fn station_plane<T: Decide>(
+/// **Section `section`'s plane, after the first**: the first section's,
+/// carried by the station's moves in order, each a slide along or a spin
+/// about one of the first section's own axes through its origin.
+///
+/// `drawn` says that `profile`, the section's, is drawn on a frame. It
+/// stands where that frame is, so no station can stand it.
+fn section_plane<T: Decide>(
     section: usize,
+    (profile, drawn): (RecipeNodeId, bool),
     station: &[crate::node::StationMove],
     vals: &SlotValues<T>,
 ) -> Result<profile::SketchPlane<T>, NodeErrorKind> {
     use crate::node::StationMove as M;
+    if drawn {
+        return Err(operand_refusal(
+            profile,
+            super::phrase::FREE_PROFILE,
+            "drawn profile",
+        ));
+    }
     let axis = |a: Axis3| match a {
         Axis3::X => UnitVec3::exact_x(),
         Axis3::Y => UnitVec3::exact_y(),

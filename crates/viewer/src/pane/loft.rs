@@ -21,7 +21,7 @@ use crate::drafts::CommitFault;
 use crate::frame::{self, Tone};
 use crate::generation::Settled;
 use crate::input::{self, ViewportSize};
-use crate::loftmatch::{self, MatchChoice, MatchDraft, Refused, Tried, Unstated};
+use crate::loftmatch::{self, Blames, MatchChoice, MatchDraft, Refused, Tried, Unstated};
 use crate::marks::LegLane;
 use crate::session::SessionOp;
 use crate::tools::ToolKind;
@@ -77,37 +77,30 @@ impl Draft {
     }
 
     /// **The op, or why the commit is withheld**: it writes only what the
-    /// row shows, once that is known to be a match.
-    fn work(&self) -> Result<SessionOp, CommitFault> {
-        let waits = |settled: &Option<Settled<Option<Tried>>>| {
-            (settled.as_ref())
-                .and_then(|settled| settled.waits)
-                .map(|waits| CommitFault::Unmatched(waits.words().to_owned()))
-        };
-        if self.stands.is_none()
-            && let Some(waits) = waits(&self.in_order)
-        {
-            return Err(waits);
+    /// row shows, once trying that is known not to blame the match, nor
+    /// what no value of the loft answers ([`Blames`]).
+    fn work(self) -> Result<SessionOp, CommitFault> {
+        let refused = self.refused();
+        let withheld = refused.and_then(Refused::withheld);
+        // Where nothing is chosen, a choice answers what the match is
+        // blamed for, and what no loft of these sections gets past is said.
+        let chosen = self.stands.is_some();
+        if !chosen && refused.is_some_and(|refused| refused.blames() == Blames::Another) {
+            return Err(CommitFault::Unmatched(
+                withheld.unwrap_or(CHOOSE).to_owned(),
+            ));
         }
-        let op = match &self.op {
-            Ok(op) => op.clone(),
-            Err(CommitFault::Unmatched(why)) => return Err(CommitFault::Unmatched(why.clone())),
-            Err(_) => {
-                return self
-                    .tool
-                    .sections()
-                    .map_err(CommitFault::from)
-                    .and(Err(CommitFault::Unmatched(CHOOSE.to_owned())));
-            }
-        };
-        if let Some(waits) = waits(&self.tried) {
-            return Err(waits);
+        let waits = self.tried.as_ref().and_then(|tried| tried.waits);
+        let op = self.op?;
+        // The one wait there is. A choice filled in on an answer that is
+        // not in yet, or is the last document's, writes this op too.
+        if let Some(waits) = waits {
+            return Err(CommitFault::Unmatched(waits.words().to_owned()));
         }
-        if self.refused().is_some_and(Refused::holds_the_commit) {
-            let why = "the sections do not match yet: the reason is above".to_owned();
-            return Err(CommitFault::Unmatched(why));
+        match withheld {
+            Some(why) => Err(CommitFault::Unmatched(why.to_owned())),
+            None => Ok(op),
         }
-        Ok(op)
     }
 }
 
@@ -212,10 +205,6 @@ impl ViewerBehavior<'_> {
         if tool.sections().is_ok() {
             self.matching_ui(ui, &draft);
         }
-        let work: Result<ClickWork<'_>, _> = draft.work().and_then(|op| match of {
-            Some(_) => formed(Ok::<_, CommitFault>(op)),
-            None => self.judged(Ok::<_, CommitFault>(op)),
-        });
         let (commit, held) = match of {
             Some(_) => (COMMIT_MATCH.to_owned(), None),
             None => (
@@ -223,6 +212,10 @@ impl ViewerBehavior<'_> {
                 Some((tool.picks().len(), Picked::Sections)),
             ),
         };
+        let work: Result<ClickWork<'_>, _> = draft.work().and_then(|op| match of {
+            Some(_) => formed(Ok::<_, CommitFault>(op)),
+            None => self.judged(Ok::<_, CommitFault>(op)),
+        });
         if self.tool_commit_row_as(ui, ToolKind::Loft, commit, held, work) {
             self.tools.clear_picks();
         }
@@ -245,13 +238,13 @@ impl ViewerBehavior<'_> {
             tool.matching_mut().choose(choice);
         }
         if draft.stands == Some(MatchChoice::Points) {
-            self.struts_ui(ui, &draft.tool);
+            self.struts_ui(ui, draft);
         }
         let doc = self.session.committed_doc();
         let refused = draft.refused();
         let followed = super::hold::block(ui, "loft match refused", |ui| {
             let refused = refused?;
-            let tone = if refused.holds_the_commit() && draft.stands.is_some() {
+            let tone = if refused.withheld().is_some() && draft.stands.is_some() {
                 Tone::Actionable
             } else {
                 Tone::Advisory
@@ -261,7 +254,7 @@ impl ViewerBehavior<'_> {
                 let link = crate::widgets::sentence(ui, &said, doc, Some((&self.theme, tone)));
                 followed = followed.or(link);
             }
-            if draft.stands.is_some() && !refused.holds_the_commit() {
+            if draft.stands.is_some() && refused.blames() == Blames::Values {
                 crate::widgets::message_toned(
                     ui,
                     "the sections match, and the body they make is refused: change the match here, \
@@ -275,13 +268,40 @@ impl ViewerBehavior<'_> {
         self.ops.extend(followed.map(SessionOp::Follow));
     }
 
+    /// **Why no point can be picked in the picture**, where the sections
+    /// are not in it ([`crate::sketch::loft_sections`]): the picture shows
+    /// the first, which they all stand on, nowhere, or one of them has no
+    /// plane or no value, whose account the trial gives.
+    fn no_clicks(&self, draft: &Draft) -> Option<String> {
+        let (doc, evaluation) = self.session.landed_pair()?;
+        let tried = draft.in_order.as_ref()?.answer.as_ref()?;
+        let picks = draft.tool.picks();
+        let &first = picks.first()?;
+        if crate::sketch::first_shown(doc, evaluation, first).is_none() {
+            return Some(format!(
+                "the picture shows {} nowhere, and the loft stands on it, so there is no point \
+                 to click: match in order, or start at a section the picture shows",
+                crate::nodes::name_of(doc, first)
+            ));
+        }
+        let undrawn =
+            tried.planes.is_empty() || picks.iter().any(|&pick| evaluation.value(pick).is_none());
+        undrawn.then(|| {
+            "there is no point to click, since the sections cannot be drawn where the loft would \
+             stand them: the reason is below"
+                .to_owned()
+        })
+    }
+
     /// **The struts of `Match points`**: what to click next, then a row a
     /// strut, whose name picks one of its points again and whose `remove`
     /// takes it off the list.
-    fn struts_ui(&mut self, ui: &mut egui::Ui, tool: &LoftTool) {
+    fn struts_ui(&mut self, ui: &mut egui::Ui, draft: &Draft) {
+        let tool = &draft.tool;
         let doc = self.session.committed_doc();
         let matching = tool.matching();
         let next = match matching.open() {
+            _ if let Some(why) = self.no_clicks(draft) => why,
             None => "click a point on each section where the loft stands it: a corner, or part \
                      way along a side. A strut runs through them"
                 .to_owned(),
@@ -303,11 +323,13 @@ impl ViewerBehavior<'_> {
             crate::widgets::message(ui, next)
         });
         let picks = tool.picks();
+        // What the profiles of this document draw, once its run is in.
+        let evaluation = self.session.current().and(self.session.evaluation());
         let (mut pressed, mut removed) = (None, None);
         for (at, strut) in matching.struts().iter().enumerate() {
             let ends = (strut.ends().iter().zip(&picks))
                 .map(|(end, &profile)| match end {
-                    Some(end) => loftmatch::end_said(doc, end, profile),
+                    Some(end) => loftmatch::end_said(doc, evaluation, end, profile),
                     None => "no point yet".to_owned(),
                 })
                 .collect::<Vec<_>>()
@@ -424,7 +446,7 @@ impl ViewerBehavior<'_> {
             }
             format!(
                 "{} of {}",
-                loftmatch::end_said(doc, &point.end, picks[point.section]),
+                loftmatch::end_said(doc, Some(evaluation), &point.end, picks[point.section]),
                 self.section_name(&draft.tool, point.section)
             )
         });

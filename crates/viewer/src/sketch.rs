@@ -2579,6 +2579,13 @@ pub fn carried_plane(
     SketchPlane::from_frame(crate::display::rigid_of(&(map * plane.frame().to_affine())))
 }
 
+/// One place the picture shows a space ([`shown_placings`]).
+pub(crate) type ShownAt = (
+    Option<pncad::document::VarId>,
+    Option<RecipeNodeId>,
+    pncad::geom_core::RigidMotion<f64>,
+);
+
 /// **Where the picture shows the space `space`**
 /// ([`crate::world::showings`]), each with the outermost copy carrying
 /// a drawing there and the motion it is carried by: the copies' motions
@@ -2588,11 +2595,7 @@ fn shown_placings(
     evaluation: &Evaluation<f64>,
     shown: &std::collections::BTreeSet<pncad::document::VarId>,
     space: Option<pncad::document::VarId>,
-) -> Vec<(
-    Option<pncad::document::VarId>,
-    Option<RecipeNodeId>,
-    pncad::geom_core::RigidMotion<f64>,
-)> {
+) -> Vec<ShownAt> {
     let identity = pncad::geom_core::RigidMotion::identity;
     crate::world::showings(doc, shown, space)
         .into_iter()
@@ -3021,14 +3024,30 @@ pub fn profile_lines(
         .collect()
 }
 
+/// **The first place the picture shows the profile `first`**
+/// ([`shown_placings`]), where a loft that starts at it is drawn to be
+/// matched; `None` where the picture shows it nowhere.
+pub(crate) fn first_shown(
+    doc: &Doc<ProfileProgram>,
+    evaluation: &Evaluation<f64>,
+    first: RecipeNodeId,
+) -> Option<ShownAt> {
+    let shown = crate::world::shown_spaces(doc, &crate::world::RunStanding::of(evaluation));
+    shown_placings(doc, evaluation, &shown, doc.node_space(first))
+        .into_iter()
+        .next()
+}
+
 /// **The sections of a loft where it stands them**, a section a list of
 /// sides, loop by loop ([`crate::loftmatch::Side`]): `planes` are theirs in
 /// the first section's own coordinates ([`crate::loftmatch::Tried`]), and
 /// the first section's drawing carries them all, as it carries the loft.
-/// `None` until every one of `profiles` has a value to draw and a plane.
+/// `None` until every one of `profiles` has a value to draw and a plane,
+/// and where the picture shows the first nowhere.
 ///
-/// Drawn at the first place the picture shows the first section: a point
-/// picked there is the same point of the loft wherever a copy shows it.
+/// Drawn at the first place the picture shows the first section
+/// ([`first_shown`]): a point picked there is the same point of the loft
+/// wherever a copy shows it.
 #[must_use]
 pub fn loft_sections(
     doc: &Doc<ProfileProgram>,
@@ -3047,10 +3066,7 @@ pub fn loft_sections(
     };
     let &first = profiles.first()?;
     let onto = value_of(first)?.drawn_frame();
-    let shown = crate::world::shown_spaces(doc, &crate::world::RunStanding::of(evaluation));
-    let (space, copy, placing) = shown_placings(doc, evaluation, &shown, doc.node_space(first))
-        .into_iter()
-        .next()?;
+    let (space, copy, placing) = first_shown(doc, evaluation, first)?;
     let map = display.outline_map(crate::display::FrameKey::drawn(space, first), copy);
     profiles
         .iter()

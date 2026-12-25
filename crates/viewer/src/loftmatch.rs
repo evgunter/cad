@@ -15,11 +15,13 @@
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
+use editor_core::eval::ProfilePieces;
 use pncad::document::{
-    Dimension, Doc, DrawnPiece, Failure, Formula, LoftMatch, LoftStrut, LoftStrutEnd, Node,
-    NodeErrorKind, ProfileProgram, RecipeNodeId, Sentence, SlotId, StrutId,
+    Dimension, Doc, DrawnPiece, Evaluation, Failure, Formula, LoftMatch, LoftStrut, LoftStrutEnd,
+    Node, NodeErrorKind, ProfileProgram, RecipeNodeId, Sentence, SlotId, StrutId, ValuePayload,
 };
 use pncad::geom_core::{Point3, RigidMotion};
+use pncad::sweep::{LoftError, SkinError};
 
 use crate::camera::Camera;
 use crate::input::ViewportSize;
@@ -98,16 +100,43 @@ pub fn part(doc: &Doc<ProfileProgram>, end: &End) -> Option<f64> {
     }
 }
 
+/// Whether `pieces`, what a profile draws, have `end`.
+fn drawn(pieces: &ProfilePieces, end: &End) -> bool {
+    let is = |piece: Option<DrawnPiece>| piece.as_ref() == Some(end.piece());
+    match end {
+        LoftStrutEnd::Vertex { .. } => {
+            (pieces.vertices.iter().flatten()).any(|vertex| is(vertex.piece().drawn()))
+        }
+        LoftStrutEnd::Along { .. } => pieces.edges.iter().flatten().any(|edge| is(edge.drawn())),
+    }
+}
+
 /// **`end` in words**, on a section that is `profile`: `start of step 1`,
-/// `25% along step 0`. A piece that is not `profile`'s says so.
+/// `25% along step 0`. A step that is not `profile`'s says so, and so does
+/// a piece that `profile` does not draw in `evaluation`;
+/// a profile with no value has only its steps to look the end up in.
 #[must_use]
-pub fn end_said(doc: &Doc<ProfileProgram>, end: &End, profile: RecipeNodeId) -> String {
+pub fn end_said(
+    doc: &Doc<ProfileProgram>,
+    evaluation: Option<&Evaluation<f64>>,
+    end: &End,
+    profile: RecipeNodeId,
+) -> String {
+    let gone = |what: &str, verb: &str| {
+        let profile = crate::nodes::name_of(doc, profile);
+        format!("a {what} that {profile} no longer {verb}")
+    };
+    let pieces = evaluation
+        .and_then(|evaluation| evaluation.value(profile))
+        .and_then(|value| match &value.payload {
+            ValuePayload::Profile(value) => Some(&value.pieces),
+            _ => None,
+        });
     let piece = match crate::axispick::piece_in(doc, end.piece()) {
-        Some((id, piece)) if id == profile => piece,
-        _ => format!(
-            "a step that {} no longer has",
-            crate::nodes::name_of(doc, profile)
-        ),
+        Some((id, _)) if id != profile => gone("step", "has"),
+        None => gone("step", "has"),
+        Some(_) if pieces.is_some_and(|pieces| !drawn(pieces, end)) => gone("piece", "draws"),
+        Some((_, piece)) => piece,
     };
     match (end, part(doc, end)) {
         (LoftStrutEnd::Vertex { .. }, _) => format!("start of {piece}"),
@@ -342,12 +371,18 @@ pub enum Refused {
     Unreached(Sentence),
 }
 
-/// **What a loft's failure is of.**
+/// **What answers a loft's failure**, which says whether the loft may be
+/// committed with it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Blames {
-    /// Its match: the row answers it, so it is not committed.
+    /// Its match: the row answers it, so the loft is not committed.
     Match,
-    /// Something else, which the values of the loft once made may answer.
+    /// Its own values, the sections having been matched: where a section
+    /// stands, and the degree. Its rows answer it once it is made, so it
+    /// may be committed.
+    Values,
+    /// Neither, or nothing is known to: a section that no loft takes, a
+    /// refusal from before the match was read, a fault of the kernel's.
     Another,
 }
 
@@ -357,16 +392,83 @@ impl Blames {
     pub fn of(kind: &NodeErrorKind) -> Self {
         match kind {
             NodeErrorKind::LoftStrut { .. } => Self::Match,
-            NodeErrorKind::Skin { error, .. }
-                if matches!(
-                    **error,
-                    pncad::sweep::SkinError::Match(_)
-                        | pncad::sweep::SkinError::StrutsShareASlab { .. }
-                ) =>
-            {
-                Self::Match
-            }
+            NodeErrorKind::Skin { error, .. } => Self::of_skin(error),
+            NodeErrorKind::Loft(error) => Self::of_loft(error),
+            // An operand's failure, or a slot's.
             _ => Self::Another,
+        }
+    }
+
+    /// Of a skin's refusal. Each variant is named, so that a new one is
+    /// sorted here when it is added.
+    fn of_skin(error: &SkinError) -> Self {
+        match error {
+            SkinError::Match(_) | SkinError::StrutsShareASlab { .. } => Self::Match,
+            // Raised over a match that was read, and answered by the degree
+            // or by moving a section.
+            SkinError::CornerRimDegree { .. } | SkinError::NoParameterStep { .. } => Self::Values,
+            // Read before the match is, so the sections were not compared:
+            // the counts (the degree is one of the loft's values, but
+            // nothing has been said to match), a section by itself, the
+            // band. A section by itself is refused after the match too,
+            // where its curve is made, and no value of the loft answers it
+            // at either.
+            SkinError::TooFewSections { .. }
+            | SkinError::PlacementCount { .. }
+            | SkinError::BadDegree { .. }
+            | SkinError::Section { .. }
+            | SkinError::Band(_)
+            // The skin's own arithmetic, whose account names no value of
+            // the loft.
+            | SkinError::NotCompatible { .. }
+            | SkinError::DomainNotUnit { .. }
+            | SkinError::RowMotionUndecided { .. }
+            | SkinError::ParametersInvalid { .. }
+            | SkinError::Fit(_)
+            | SkinError::KnotAlgebra(_)
+            | SkinError::Structure(_)
+            // A path sweep's, which a loft does not raise.
+            | SkinError::Profile(_)
+            | SkinError::PathTangentVanishes { .. }
+            | SkinError::PathStationsCoincide { .. }
+            | SkinError::PathFoldsBack { .. }
+            | SkinError::PathRollAlongTangent { .. }
+            | SkinError::PathUndecided { .. }
+            | SkinError::StationNotFinite { .. } => Self::Another,
+        }
+    }
+
+    /// Of a refusal of the body, sorted as [`Self::of_skin`] sorts.
+    fn of_loft(error: &LoftError) -> Self {
+        match error {
+            LoftError::Skin(error) => Self::of_skin(error),
+            // How the sections stand to each other, decided over the match,
+            // and what their walls then come to: a seam that turns from
+            // convex to concave is one finding of an unfinished body.
+            LoftError::NotFinished { .. }
+            | LoftError::SectionRim { .. }
+            | LoftError::ReversedStacking { .. }
+            | LoftError::DegenerateStacking { .. }
+            | LoftError::CornerRimFlat { .. }
+            | LoftError::PinnedCorner { .. }
+            | LoftError::CornerEscalated { .. }
+            | LoftError::JointEscalated { .. }
+            | LoftError::SectionsTouch { .. }
+            | LoftError::ClearanceUndecided { .. }
+            | LoftError::FarSectionNotForward { .. }
+            | LoftError::FarStackingEscalated { .. }
+            | LoftError::StackingEscalated { .. } => Self::Values,
+            // Read before the match is.
+            LoftError::SectionNotFinite { .. }
+            | LoftError::PlacementNotFinite { .. }
+            // Raised over the match, as the skin's own is before it: a
+            // tolerance with no band, which no value of the loft answers.
+            | LoftError::Band(_)
+            // Faults of the assembly, whose accounts name no value.
+            | LoftError::Euler(_)
+            | LoftError::SeamStructure { .. }
+            | LoftError::SectionStructure
+            | LoftError::ClearanceFault { .. } => Self::Another,
         }
     }
 }
@@ -384,12 +486,23 @@ impl Refused {
         }
     }
 
-    /// Whether the match has to change before the loft is committed.
+    /// What answers it.
     #[must_use]
-    pub fn holds_the_commit(&self) -> bool {
+    pub fn blames(&self) -> Blames {
         match self {
-            Self::Failed(_, Blames::Match) | Self::Unreached(_) => true,
-            Self::Failed(_, Blames::Another) => false,
+            Self::Failed(_, blames) => *blames,
+            Self::Unreached(_) => Blames::Another,
+        }
+    }
+
+    /// **Why the loft is not committed with it**; `None` where it may be.
+    /// The account itself is [`Self::said`]'s, and stands above.
+    #[must_use]
+    pub fn withheld(&self) -> Option<&'static str> {
+        match self.blames() {
+            Blames::Match => Some("the sections do not match yet: the reason is above"),
+            Blames::Another => Some("the loft cannot be made: the reason is above"),
+            Blames::Values => None,
         }
     }
 }
@@ -411,21 +524,40 @@ pub struct Side {
     pub points: Vec<Point3<f64>>,
 }
 
+/// How long each chord of `points` is.
+fn chords(points: &[Point3<f64>]) -> Vec<f64> {
+    (points.windows(2))
+        .map(|pair| (pair[1] - pair[0]).norm())
+        .collect()
+}
+
 impl Side {
+    /// `at` of the way along the side as its author drew it, as a part of
+    /// the way along [`Self::points`], or the other way round.
+    fn walked(&self, at: f64) -> f64 {
+        if self.reversed { 1.0 - at } else { at }
+    }
+
     /// The point `at` of the way along the side as drawn, by length.
     fn along(&self, at: f64) -> Option<Point3<f64>> {
-        let lengths: Vec<f64> = (self.points.windows(2))
-            .map(|pair| (pair[1] - pair[0]).norm())
-            .collect();
-        let whole: f64 = lengths.iter().sum();
-        let mut left = whole * if self.reversed { 1.0 - at } else { at };
-        for (pair, length) in self.points.windows(2).zip(lengths) {
-            if left <= length && length > 0.0 {
-                return Some(pair[0] + (pair[1] - pair[0]) * (left / length).max(0.0));
+        let chords = chords(&self.points);
+        let mut left = self.walked(at) * chords.iter().sum::<f64>();
+        for (pair, chord) in self.points.windows(2).zip(chords) {
+            if left <= chord && chord > 0.0 {
+                return Some(pair[0] + (pair[1] - pair[0]) * (left / chord).max(0.0));
             }
-            left -= length;
+            left -= chord;
         }
         self.points.last().copied()
+    }
+
+    /// How far along the side as drawn the point `s` of the way along chord
+    /// `chord` of [`Self::points`] is, by length: what [`Self::along`] finds
+    /// a point from.
+    fn part_at(&self, chord: usize, s: f64) -> f64 {
+        let chords = chords(&self.points);
+        let before: f64 = chords[..chord].iter().sum();
+        self.walked((before + s * chords[chord]) / chords.iter().sum::<f64>())
     }
 }
 
@@ -507,6 +639,9 @@ fn apart(a: [f64; 2], b: [f64; 2]) -> f64 {
 /// point along the side within [`EDGE_PICK_RADIUS_PX`]. A section that is
 /// `wanting` a point is meant before one that is not, a vertex of it
 /// included, since the sections lie on one another in the picture.
+///
+/// What of a side is behind the eye is passed over, a flattened segment at
+/// a time, and the side counts as long in the picture.
 #[must_use]
 pub fn under(
     sections: &[Vec<Side>],
@@ -536,19 +671,15 @@ pub fn under(
     for (section, sides) in sections.iter().enumerate() {
         let wants = wanting(section);
         for side in sides {
-            let Some(pixels) = (side.points.iter())
-                .map(|&point| pixel(point))
-                .collect::<Option<Vec<_>>>()
-            else {
-                continue;
-            };
-            let lengths: Vec<f64> = (pixels.windows(2))
-                .map(|pair| apart(pair[0], pair[1]))
-                .collect();
-            let whole: f64 = lengths.iter().sum();
+            let pixels: Vec<Option<[f64; 2]>> =
+                side.points.iter().map(|&point| pixel(point)).collect();
+            let whole: f64 = (pixels.windows(2))
+                .map(|pair| Some(apart(pair[0]?, pair[1]?)))
+                .sum::<Option<f64>>()
+                .unwrap_or(f64::INFINITY);
             let reach = SEAT_VERTEX_PICK_RADIUS_PX.min((whole / 3.0).max(EDGE_PICK_RADIUS_PX));
             // The vertex at the far end is the next side's own.
-            if let (Some(&first), Some(vertex)) = (pixels.first(), &side.vertex) {
+            if let (Some(&Some(first)), Some(vertex)) = (pixels.first(), &side.vertex) {
                 let (distance, _) = segment_distance_px(cursor, first, first);
                 if distance <= reach {
                     let end = LoftStrutEnd::Vertex {
@@ -560,26 +691,21 @@ pub fn under(
             let Some(piece) = side.piece.as_ref().filter(|_| whole > 0.0) else {
                 continue;
             };
-            // Measured along the side itself, which the picture foreshortens.
-            let chords: Vec<f64> = (side.points.windows(2))
-                .map(|pair| (pair[1] - pair[0]).norm())
-                .collect();
-            let long: f64 = chords.iter().sum();
-            let mut before = 0.0;
-            for ((pair, ends), chord) in
-                (pixels.windows(2).zip(side.points.windows(2))).zip(&chords)
+            for (chord, (pair, ends)) in (pixels.windows(2).zip(side.points.windows(2))).enumerate()
             {
-                let (distance, near) = segment_distance_px(cursor, pair[0], pair[1]);
+                let &[Some(from), Some(to)] = pair else {
+                    continue;
+                };
+                let (distance, near) = segment_distance_px(cursor, from, to);
                 if distance <= EDGE_PICK_RADIUS_PX
                     && let Ok(ray) = camera.ray_through(near, viewport)
                 {
+                    // Measured along the side itself, which the picture
+                    // foreshortens.
                     let (s, _) = ray_segment_closest(&ray, ends[0], ends[1]);
-                    let at = hundredths((before + s * chord) / long, whole);
-                    let at = if side.reversed { 100 - at } else { at };
-                    let end = along(piece.clone(), at);
+                    let end = along(piece.clone(), hundredths(side.part_at(chord, s), whole));
                     offer((wants, false, distance), Point { section, end });
                 }
-                before += chord;
             }
         }
     }

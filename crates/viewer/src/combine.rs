@@ -4159,10 +4159,10 @@ impl LoftTool {
 
     /// **What of the match a person made here, said for what closing the
     /// tool loses**: the struts of a loft being made, and that the match of
-    /// one there is was changed.
+    /// one there is would be written otherwise.
     pub(crate) fn match_made(&self, by: Speaker<'_>) -> Option<(usize, Sentence)> {
         match &self.of {
-            Some((loft, was)) => (*was != self.matching).then(|| {
+            Some((loft, was)) => (was.stated(None) != self.matching.stated(None)).then(|| {
                 (
                     1,
                     pncad::document::sentence!("the match of ", by.mention(loft)),

@@ -824,7 +824,9 @@ pub struct DocSession {
     /// [`DocSession::clears`]), per moment.
     asked: RunMemo<crate::recourse::ActAsked, bool>,
     /// **What trying each loft the loft tool drafts said**
-    /// ([`DocSession::loft_tried`]), per moment.
+    /// ([`DocSession::loft_tried`]), per moment. A draft changes by a
+    /// click, and two are asked each frame (the match in order, and the one
+    /// shown), which one slot would answer in turn for ever.
     lofts: RunMemo<Box<SessionOp>, crate::loftmatch::Tried>,
     /// **The way out of the editor's refused pair**
     /// ([`DocSession::way_out`]), kept as [`Self::proposals`] is, with
