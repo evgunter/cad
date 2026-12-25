@@ -4,7 +4,7 @@
 use geom::NurbsSurface;
 use geom_core::interval::certification::Certification as _;
 use geom_core::spline::KnotVector;
-use geom_core::spline::pieces::binomial;
+use geom_core::spline::pieces::binomial_rounded as binomial;
 use geom_core::{Band, Interval, Point3, Tol};
 
 use crate::Pcurve;

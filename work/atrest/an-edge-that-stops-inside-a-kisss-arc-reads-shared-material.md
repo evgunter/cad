@@ -57,3 +57,20 @@ the same arc is not known; OVOID's
 **Done when** the table's six rows read `Ok(false)` and `Some(false)`, the
 same six for one circle inside the other read shared, and neither moves with
 `δ`.
+
+**An edge's middle beside such an end reads the same way** (run on
+`atrest/overlap-midpoint-in-an-arc`, 2026-12-24, default ε). The same two
+circles, `r = 0.4`. The first arc is split `0.5` arcs past the touch, and the
+second runs 1.2 radians either side of its middle, which stands `0.3` arcs
+past the touch on the same side (an arc is the reach `√(2·0.9ε/(1/r + 1))`).
+`census::meets_at`, asked at that middle, says `Ok(true)`, where with no split
+it says `Ok(false)`. So it does with the split at `0.9`, `−0.2` or `−0.9` arcs
+and the middle at `0.3`, `0.6` or `−0.4`; with the middle at the touch itself
+it says `Ok(false)`. `curved::interior_meetings` drops a meeting at an end, so
+`touch_answers` finds no touch, and `cones_meet` reads the tangents. It is a
+probe of `shared_interior_witness`; `arc_interiors_meet` said `Ok(false)` in
+all of these, since none of its pieces has its middle there. The overlap door
+refuses beside such an end (`touch_arc::reads`), and the census can ask that
+in place of `touch_arc::says` once its list keeps those meetings.
+
+**Done when**, too, `meets_at` at that middle does not read shared.

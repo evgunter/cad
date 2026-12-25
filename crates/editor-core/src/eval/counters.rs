@@ -1,4 +1,6 @@
-//! **What the evaluator built, counted on this thread** ([`EvalCounters`]).
+//! **What the evaluator built, counted on this thread** ([`EvalCounters`]):
+//! a run's steps count on the thread that asked for the run, whichever
+//! thread each ran on ([`aside`]).
 //!
 //! `cfg(debug_assertions)`-gated, as `crate::product::gathers_on_this_thread`
 //! is and for the same reason: this workspace's release profile keeps
@@ -12,6 +14,7 @@ thread_local! {
     static JUDGEMENTS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     static EVALUATIONS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     static NODES_RUN: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    static RUN_COPIES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 
 /// One body the evaluator mapped by a rigid motion into another frame
@@ -42,6 +45,13 @@ pub(crate) fn node_run() {
     NODES_RUN.with(|n| n.set(n.get().saturating_add(1)));
 }
 
+/// One run in progress copied, so that whoever took it keeps it as it was
+/// ([`super::RunWatch::look`]).
+pub(crate) fn run_copy() {
+    #[cfg(debug_assertions)]
+    RUN_COPIES.with(|n| n.set(n.get().saturating_add(1)));
+}
+
 /// **The evaluator's builds on this thread so far.**
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct EvalCounters {
@@ -56,8 +66,11 @@ pub struct EvalCounters {
     pub evaluations: u64,
     /// Nodes evaluated rather than taken from a memo, in every
     /// evaluation this thread ran: one of its own, the `f64` rebuild
-    /// beside it, and a part's, whichever worker the node ran on.
+    /// beside it, and a part's.
     pub nodes_run: u64,
+    /// Copies of a run in progress, each as long as the run's list of
+    /// results: one for each state that somebody took and kept.
+    pub run_copies: u64,
 }
 
 impl EvalCounters {
@@ -70,7 +83,18 @@ impl EvalCounters {
             judgements: JUDGEMENTS.with(std::cell::Cell::get),
             evaluations: EVALUATIONS.with(std::cell::Cell::get),
             nodes_run: NODES_RUN.with(std::cell::Cell::get),
+            run_copies: RUN_COPIES.with(std::cell::Cell::get),
         }
+    }
+
+    /// These as this thread's counts.
+    #[cfg(debug_assertions)]
+    fn set(self) {
+        RIGID_MAPS.with(|n| n.set(self.rigid_maps));
+        JUDGEMENTS.with(|n| n.set(self.judgements));
+        EVALUATIONS.with(|n| n.set(self.evaluations));
+        NODES_RUN.with(|n| n.set(self.nodes_run));
+        RUN_COPIES.with(|n| n.set(self.run_copies));
     }
 
     /// What `self` counted since `before`.
@@ -81,6 +105,41 @@ impl EvalCounters {
             judgements: self.judgements - before.judgements,
             evaluations: self.evaluations - before.evaluations,
             nodes_run: self.nodes_run - before.nodes_run,
+            run_copies: self.run_copies - before.run_copies,
         }
     }
+}
+
+/// `work`, and what it counted, which is taken off this thread's counts:
+/// a step whose run is on another thread hands its counts back to it
+/// ([`count`]).
+pub(crate) fn aside<R>(work: impl FnOnce() -> R) -> (R, EvalCounters) {
+    #[cfg(debug_assertions)]
+    {
+        let before = EvalCounters::on_this_thread();
+        let out = work();
+        let counted = EvalCounters::on_this_thread().since(before);
+        before.set();
+        (out, counted)
+    }
+    #[cfg(not(debug_assertions))]
+    (work(), EvalCounters::default())
+}
+
+/// `counted`, on this thread's counts.
+pub(crate) fn count(counted: EvalCounters) {
+    #[cfg(debug_assertions)]
+    {
+        let now = EvalCounters::on_this_thread();
+        EvalCounters {
+            rigid_maps: now.rigid_maps.saturating_add(counted.rigid_maps),
+            judgements: now.judgements.saturating_add(counted.judgements),
+            evaluations: now.evaluations.saturating_add(counted.evaluations),
+            nodes_run: now.nodes_run.saturating_add(counted.nodes_run),
+            run_copies: now.run_copies.saturating_add(counted.run_copies),
+        }
+        .set();
+    }
+    #[cfg(not(debug_assertions))]
+    let _ = counted;
 }

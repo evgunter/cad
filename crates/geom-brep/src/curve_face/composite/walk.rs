@@ -112,6 +112,7 @@ use geom::{NurbsCurve3, Surface};
 use geom_core::bisect::{Budget, PIECE_BUDGET, Step, bisect_within};
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{decide, prove};
+use geom_core::work::{Allowed, Cap, Counted};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign};
 
 use super::CompositeRefusal;
@@ -122,6 +123,13 @@ use crate::pcurve_cache::spline_incidence::{Control, refined};
 use crate::piece::Side;
 use crate::roots::{Unsettled, touch_or_tangency};
 use geom_core::ladder::{Answering, Rung, climb};
+
+/// What the walk of a span counts: [`PIECE_BUDGET`] past
+/// those it starts from is its cap.
+const RING_PIECES: Counted = Counted {
+    name: "ring_pieces",
+    unit: "pieces of a spline's span",
+};
 
 geom_core::decisions! {
     /// What a spline edge's crossings of an analytic face read of the
@@ -467,7 +475,11 @@ fn read<T: crate::ScalarLanes>(
     // piece is settled on its own closed interval, so the meetings
     // outside the windows are exactly the ones found.
     let mut windows: Vec<((T, T), MeetFault)> = Vec::new();
-    let mut budget = Budget::new(PIECE_BUDGET.saturating_add(pieces.len()));
+    let cap = Allowed::fixed(Cap::new(
+        &RING_PIECES,
+        PIECE_BUDGET.saturating_add(pieces.len()),
+    ));
+    let mut budget = Budget::new(cap.limit());
     let walked = bisect_within(pieces, &mut budget, |piece: Piece<T>| {
         // Whether the piece before is open at this piece's start. One this
         // piece does not read stays open, and is a window where the next
@@ -483,6 +495,11 @@ fn read<T: crate::ScalarLanes>(
             let Some(slope) = slope_row(&piece.num, &piece.den) else {
                 return cut(piece, floor, &read).map(Step::Halve);
             };
+            // No cut brings a row back into the range: its degree is every
+            // part's.
+            if !finite(&slope) {
+                return Err(CompositeRefusal::Unread(PAST_THE_RANGE));
+            }
             // Which way the piece goes is read off its own rows, where they
             // are one-signed and posed at their least coefficient, or off the
             // knot span it is a part of, where it is too short for its own
@@ -705,7 +722,9 @@ fn read<T: crate::ScalarLanes>(
         }
     });
     match walked {
-        Err(geom_core::bisect::Exhausted) => return Err(Unsettled::Exhausted.into()),
+        Err(geom_core::bisect::Exhausted) => {
+            return Err(Unsettled::Spent(cap.ran_out(cap.limit())).into());
+        }
         Ok(Some(refusal)) => return Err(refusal),
         Ok(None) => {}
     }
@@ -831,9 +850,7 @@ fn pieces<T: Decide>(
         if !positive(&rows[3]) {
             return Err(unread("a weight of the carrier is not shown positive"));
         }
-        // The slope row `N′D − ND′` is the widest product the walk
-        // forms, of degree `2d − 1` on a composite of degree `d`: past the
-        // exact binomials no product weight is a constant.
+        // `None` where a row passes the range ([`PAST_THE_RANGE`]).
         let composed = |a: T, b: T, shadow: (f64, f64), rows: [Vec<T>; 4]| {
             let shadows = rows
                 .each_ref()
@@ -845,10 +862,7 @@ fn pieces<T: Decide>(
             );
             let geom_core::spline::canonical_rows::PieceRows { num, den, terms } = form
                 .piece_rows([&rows[0], &rows[1], &rows[2]], &rows[3], pose)
-                .filter(|rows| {
-                    2 * rows.num.len().saturating_sub(1)
-                        <= geom_core::spline::derivative::QUOTIENT_MAX_DEGREE + 1
-                })?;
+                .filter(|rows| finite(rows.num.iter().chain(&rows.den).chain([&rows.terms])))?;
             Some(Piece {
                 a,
                 b,
@@ -860,9 +874,7 @@ fn pieces<T: Decide>(
                 whole: None,
             })
         };
-        let mut piece = composed(a, b, shadow, rows).ok_or(unread(
-            "the composite's degree passes the exact binomials' degree",
-        ))?;
+        let mut piece = composed(a, b, shadow, rows).ok_or(unread(PAST_THE_RANGE))?;
         if v0 < s0 || v1 > s1 {
             piece.whole = composed(k0, k1, (v0, v1), whole).map(Arc::new);
         }
@@ -919,8 +931,21 @@ fn divisor<T: Decide>(meters: Meters<T>, points: impl Iterator<Item = [T; 3]>) -
     }
 }
 
+/// Why a composite is not read where a coefficient of its rows, or of its
+/// slope's, is no finite number: a high degree's binomials, or their
+/// products with the coefficients, pass the scalar's range.
+const PAST_THE_RANGE: &str =
+    "the composite's rows pass the range of the numbers at the carrier's degree";
+
+/// Whether every value is finite. An overflowed coefficient is no bound on
+/// its row at a point scalar: it reads as definitely past any band, on a
+/// side its real value may not be on, so no verdict is read off one.
+fn finite<'a, T: Decide + 'a>(values: impl IntoIterator<Item = &'a T>) -> bool {
+    values.into_iter().all(|&v| geom_core::is_finite_length(v))
+}
+
 /// Whether every coefficient ratio of the piece is decided past the band
-/// on one side.
+/// on one side. The rows are finite ([`pieces`]).
 fn clear<T: Decide>(piece: &Piece<T>, read: &impl Fn(T) -> Reading) -> bool {
     let mut side = None;
     for (&n, &d) in piece.num.iter().zip(&piece.den) {
@@ -934,8 +959,12 @@ fn clear<T: Decide>(piece: &Piece<T>, read: &impl Fn(T) -> Reading) -> bool {
 
 /// The sign every coefficient of the slope row `row` (`N′D − ND′`) is
 /// proved to hold (`CompositeRead::Slope`): `None` where one is not
-/// proved strictly signed, or they differ, or there is none.
+/// proved strictly signed, or they differ, or there is none, or one is not
+/// [`finite`].
 fn one_signed<T: Decide>(row: &[T]) -> Option<Sign> {
+    if !finite(row) {
+        return None;
+    }
     let mut sign = None;
     for &v in row {
         let s = slope_sign(v)?;
@@ -1007,8 +1036,7 @@ fn derivative<T: Decide>(row: &[T]) -> Vec<T> {
 }
 
 /// `N′D − ND′`, whose sign is `f′`'s (`D > 0`), as one Bernstein row:
-/// `None` past the exact binomials' degree, which [`pieces`] refuses
-/// before any piece is read.
+/// `None` on an empty row, which no piece holds.
 fn slope_row<T: Decide>(num: &[T], den: &[T]) -> Option<Vec<T>> {
     use geom_core::spline::derivative::row_product as product;
     let left = product(&derivative(num), den)?;
