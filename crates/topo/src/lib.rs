@@ -277,6 +277,7 @@ pub mod instance;
 #[cfg(test)]
 pub(crate) mod iso;
 pub mod joint;
+pub(crate) mod kept_reading;
 mod lean;
 pub(crate) mod line_runs;
 pub(crate) mod lineage;
@@ -864,6 +865,7 @@ pub mod test_support {
     };
     #[cfg(feature = "test-support")]
     pub use crate::test_support_fixtures::restate_geometry;
+    pub use crate::test_support_fixtures::seamless_cone_band_on;
     pub use crate::test_support_fixtures::{
         CubeOps, CylFrame, CylKey, FaceGeometry, HINGED_ALONG_B, NullStrutListing, Prism, PrismOps,
         RingFaceOps, StraddleSeat, arc_chain_over_the_jump, assert_every_chord_named_by_the_fence,
@@ -1070,8 +1072,8 @@ pub mod test_support {
 
     /// Every crossing of `ray` with the solid holding `face`,
     /// its faces in an order turned left by `turn` and reversed where
-    /// asked, as `(from, to, count, sideless)` (`side_reader`): the probes
-    /// read a whole ray's count off it.
+    /// asked, as `(from, to, count, sideless)` (`side_reader`). Every place
+    /// along the ray is read, where a count reads only those it reaches.
     pub fn ray_counts(
         body: &Body<f64>,
         face: crate::FaceKey,
@@ -1698,23 +1700,15 @@ pub mod test_support {
     ///
     /// # Errors
     ///
-    /// The census's own findings for the read, as above.
+    /// The census's own findings for the read, as above, on the face
+    /// against itself: a point is no cell.
     pub fn face_holds<T: geom_brep::ScalarLanes>(
         body: &Body<T>,
         face: crate::FaceKey,
         p: geom_core::Point3<T>,
         band: geom_core::Band,
     ) -> Result<Option<crate::FaceContainment>, Vec<crate::ValidationError>> {
-        let mut errors = Vec::new();
-        crate::census::face_holds(
-            body,
-            face,
-            p,
-            band,
-            crate::census::CensusRead::ConfirmVertexFace,
-            &mut errors,
-        )
-        .ok_or(errors)
+        crate::census::face_holds_point(body, face, p, band)
     }
 
     /// [`crate::point_in_solid`] over `body` read as given, asked twice:
@@ -1956,8 +1950,8 @@ pub use sweep_trace::SweepPairs;
 pub use chart::{Chart, ChartKind};
 pub use chart_iso::{TravKind, iso_side_starts, mid_azimuth, traversal_kind};
 pub use chart_region::{
-    CarrierPremise, ChartOverlap, ChartRegionError, RegionLane, RegionLaneOf, WITNESS_CELL_CAP,
-    WITNESS_SEGMENT_CAP, chart_region_overlap, glued_pair_overlap,
+    CarrierPremise, ChartOverlap, ChartRegionError, RegionLane, RegionLaneOf, SeamChannel,
+    WITNESS_CELL_CAP, WITNESS_SEGMENT_CAP, chart_region_overlap, glued_pair_overlap,
 };
 pub use clearance::{ClearanceLane, ClearanceLaneOf};
 pub use coincidence::{
@@ -2117,8 +2111,7 @@ pub use readback::{
 };
 pub use replace_face::ReplaceFaceRead;
 pub use replace_face::{
-    EndGap, MovedEdgeCause, OffsetOutcome, ReplaceFaceError, replace_face_offset,
-    replace_faces_offset,
+    MovedEdgeCause, OffsetOutcome, ReplaceFaceError, replace_face_offset, replace_faces_offset,
 };
 #[cfg(any(feature = "test-support", feature = "sweep-testing"))]
 #[doc(hidden)]

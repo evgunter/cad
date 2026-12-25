@@ -932,7 +932,7 @@ fn the_assembly_recourse_names_four_doors_that_all_carve() {
         .at(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .and_then(|p| p.line(0.5, t))
-        .and_then(|p| p.continue_to(Point2::new(1.0, 0.0), t))
+        .and_then(|p| p.tangent().line_to(Point2::new(1.0, 0.0), t))
         .and_then(|p| p.turn(core::f64::consts::FRAC_PI_2, t))
         .and_then(|p| p.line(1.0, t))
         .and_then(|p| p.turn(core::f64::consts::FRAC_PI_2, t))

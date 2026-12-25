@@ -3,8 +3,8 @@
 //!
 //! Each mate pins a copy's relative pose to a COSET: a representative
 //! pose times a residual SE(3) subgroup, the target pose's symmetry.
-//! The subgroups are the closure of the five pose kinds' symmetries
-//! (D10: a point, a direction, an axis, a plane, a frame) under
+//! The subgroups are the closure of the pose kinds' symmetries (D10: a
+//! point, a direction, an axis, a plane, a pivot, a flag, a frame) under
 //! intersection, ten families — [`Subgroup::Se3`],
 //! [`Subgroup::Planar`], [`Subgroup::Cylindrical`],
 //! [`Subgroup::Prismatic`], [`Subgroup::Revolute`],
@@ -253,6 +253,12 @@ impl SubgroupFamily {
         }
     }
 
+    /// How many turns it leaves beside its slides.
+    #[must_use]
+    pub fn turns(self) -> usize {
+        usize::from(self.dimension()) - self.slides()
+    }
+
     /// **Whether a residual of this family leaves `coord`** (D10
     /// `[placement.values]`): the one question a value is asked of its
     /// bundle, the solve's own ([`super::solve`]). Where no direction is
@@ -264,12 +270,13 @@ impl SubgroupFamily {
     }
 
     /// **Whether a mate of this family fixes one direction** — a plane,
-    /// an axis or a direction: the families whose mate a bundle's value
-    /// chart is read on ([`super::read_back`]). A point fixes none, a
-    /// frame every one.
+    /// an axis, a pivot or a direction, each leaving the one turn about
+    /// it: the families whose mate a bundle's value chart is read on
+    /// ([`super::read_back`]). A point fixes none, a flag and a frame
+    /// every one.
     #[must_use]
     pub fn fixes_one_direction(self) -> bool {
-        matches!(self, Self::Planar | Self::Cylindrical | Self::Parallel)
+        self.turns() == 1
     }
 
     /// The family's name, for messages and table rows.
@@ -368,7 +375,8 @@ impl SubgroupFamily {
 /// motions the value is a frame known up to, the one a mate on it
 /// folds. A point forgets rotation about itself, a direction
 /// translation and spin about itself, an axis slide and spin along its
-/// line, a plane in-plane motion about its normal, and a frame nothing
+/// line, a plane in-plane motion about its normal, a pivot spin about
+/// its axis, a flag slide along its line, and a frame nothing
 /// ([`crate::PoseValue`]'s arms; [`crate::VarKind::symmetry`] names
 /// their families, read off the same table).
 pub trait PoseSymmetry<T: Real> {
@@ -983,6 +991,19 @@ pub(crate) fn stands_on(
         ) => {
             let v = off(PoseValue::plane_foot(*n, *c), PoseValue::plane_foot(*m, *d));
             every([along(*n, *m), zero(Margin::of(v.dot(m.get())))])
+        }
+        (PoseValue::Pivot { point: p, dir: d }, PoseValue::Pivot { point: q, dir: e }) => {
+            every([along(*d, *e), zero(Margin::norm3(off(*p, *q)))])
+        }
+        // The line's direction and the normal kept keep the side.
+        (PoseValue::Flag(f), PoseValue::Flag(g)) => {
+            let (l, m) = (f.line(), g.line());
+            let (v, e) = (off(l.foot(), m.foot()), m.dir().get());
+            every([
+                along(l.dir(), m.dir()),
+                along(f.normal(), g.normal()),
+                zero(Margin::norm3(v - e * v.dot(e))),
+            ])
         }
         // Two axes kept keep the third.
         (PoseValue::Frame(f), PoseValue::Frame(g)) => every([

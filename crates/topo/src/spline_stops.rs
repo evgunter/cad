@@ -70,8 +70,9 @@ pub(crate) fn edge_error<T: CertifiedBounds>(
     if spans.0.is_none() || spans.0 != spans.1 {
         return StopError::Band;
     }
-    let (error, _) =
-        geom_core::k_stats::detached(|| row.trim_error(curve.stored_carrier(), surface, band));
+    let error =
+        geom_core::k_stats::sealed(|| row.trim_error(curve.stored_carrier(), surface, band))
+            .dropped_under("F81");
     error.map_or(StopError::Band, StopError::Certified)
 }
 
@@ -96,7 +97,8 @@ pub(crate) fn vertex_errors<T: Decide + CertifiedBounds>(
 ) -> BTreeMap<VertexKey, StopError> {
     let mut errors = BTreeMap::new();
     // Decided as the trim decides them (`TrimChart::of`), at the one band.
-    let (periods, _) = geom_core::k_stats::detached(|| ChartPeriods::of(surface, band));
+    let periods =
+        geom_core::k_stats::sealed(|| ChartPeriods::of(surface, band)).dropped_under("F81");
     let lifted = surface.read_brackets();
     let Some(chart) = lifted.spline_chart() else {
         return errors;

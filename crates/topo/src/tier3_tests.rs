@@ -432,7 +432,7 @@ fn sphere(radius: f64) -> Surface<f64> {
 fn cone(half_angle: f64) -> Surface<f64> {
     Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(half_angle),
+        slope: geom::ConeSlope::fixture_half_angle(half_angle),
     }
 }
 
@@ -518,7 +518,7 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
                     Vec3::unit_z(),
                     Vec3::unit_x(),
                 ),
-                half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+                slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
             },
             K::Cone,
             D::Apex,
@@ -581,7 +581,7 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
             "cone, zero axis",
             Surface::Cone {
                 frame: geom::Frame::new(o, Vec3::new(0.0, 0.0, 0.0), Vec3::unit_x()),
-                half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+                slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
             },
             K::Cone,
             D::Axis,
@@ -4603,6 +4603,7 @@ fn the_gate_confirms_a_bodys_records_as_checks() {
                 .unwrap_or_default()
         },
         &|s| groups.get(&s).copied(),
+        geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band"),
     );
     assert!(
         recorded.findings.is_empty() && !recorded.records.is_empty(),

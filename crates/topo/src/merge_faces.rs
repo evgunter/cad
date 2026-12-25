@@ -5778,7 +5778,7 @@ mod tests {
         };
         body.surfaces[key] = crate::SurfaceSlot::plain(Surface::Cone {
             frame,
-            half_angle: geom::HalfAngle::fixture(0.5),
+            slope: geom::ConeSlope::fixture(0.5),
         })
         .unwrap();
         body
