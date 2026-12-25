@@ -216,7 +216,7 @@ impl<N: Ord + Clone, K: Eq, V> Versions<N, K, V> {
     }
 }
 
-impl<N: Ord, K, V> Store<N, K, V> {
+impl<N: Ord, K: Eq, V> Store<N, K, V> {
     /// The run `at` used the version `id`.
     fn uses(&mut self, at: u64, id: u64) {
         if let Some(used) = self.going.get_mut(&at) {
@@ -259,6 +259,31 @@ impl<N: Ord, K, V> Store<N, K, V> {
         while self.tried.len() > TRIED {
             self.tried.pop_first();
         }
+    }
+
+    /// `node`'s result under `key` held or being worked out, for the run
+    /// `at`, which is `document` too where it is one of the document's.
+    fn look(
+        &mut self,
+        (at, document): (u64, Option<u64>),
+        node: &N,
+        key: &K,
+        serves: impl Fn(&V) -> bool,
+        wake: &Arc<dyn Wake>,
+    ) -> Asked<Arc<V>, ()> {
+        let Some(slot) = self.nodes.get_mut(node) else {
+            return Asked::Start(());
+        };
+        if let Some((id, value)) = slot.serve(key, serves, document) {
+            self.uses(at, id);
+            return Asked::Held(value);
+        }
+        let Some(work) = slot.working.iter_mut().find(|work| *work.key == *key) else {
+            return Asked::Start(());
+        };
+        work.used = work.used.max(document);
+        slot.waiting.push(Arc::clone(wake));
+        Asked::Wait(Working::OnIt)
     }
 
     /// Takes out what does not stay (module docs), to be dropped once the
@@ -352,16 +377,12 @@ impl<N: Ord + Clone, K: Eq, V> Run<N, K, V> {
         wake: &Arc<dyn Wake>,
     ) -> Asked<Arc<V>, Claim<N, K, V>> {
         let mut store = self.versions.lock();
+        match store.look((self.at, self.of_document()), node, &key, serves, wake) {
+            Asked::Held(value) => return Asked::Held(value),
+            Asked::Wait(on) => return Asked::Wait(on),
+            Asked::Start(()) => {}
+        }
         let slot = store.nodes.entry(node.clone()).or_insert_with(Node::empty);
-        if let Some((id, value)) = slot.serve(&key, serves, self.of_document()) {
-            store.uses(self.at, id);
-            return Asked::Held(value);
-        }
-        if let Some(work) = slot.working.iter_mut().find(|work| *work.key == key) {
-            work.used = work.used.max(self.of_document());
-            slot.waiting.push(Arc::clone(wake));
-            return Asked::Wait(Working::OnIt);
-        }
         if !slot.has_room(self.state) {
             slot.waiting.push(Arc::clone(wake));
             return Asked::Wait(Working::OnOthers);
@@ -377,6 +398,18 @@ impl<N: Ord + Clone, K: Eq, V> Run<N, K, V> {
             key,
             at: self.at,
         })
+    }
+
+    /// [`Self::ask`], where nothing is started: `Start(())` says that nobody
+    /// has it or works it out.
+    pub(crate) fn look(
+        &self,
+        node: &N,
+        key: &K,
+        serves: impl Fn(&V) -> bool,
+        wake: &Arc<dyn Wake>,
+    ) -> Asked<Arc<V>, ()> {
+        (self.versions.lock()).look((self.at, self.of_document()), node, key, serves, wake)
     }
 
     /// **`node`'s result under `key`, or `made`, held from now on**: for

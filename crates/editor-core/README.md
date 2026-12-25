@@ -256,6 +256,11 @@ served from it and adds to it (`src/eval/resident.rs`, over the slots of
   copies, which may cost any amount. **A run that is canceled places
   nothing**, and says that it was canceled (`CancelToken::give_up`,
   `CancelToken::cancel`). What either finished is kept.
+- **What is held is handed out before anything works**, wherever it is in
+  the document's order and at one seat as at many (`src/eval/crew.rs`), so a
+  window never waits for a body that an edit did not reach. A run that is
+  canceled, given up or over its budget hands it out too, since it costs
+  nothing. So does a run over a prior.
 - **What is kept is a fixed number of states**, and nothing is weighed: what
   the newest run used, what the last few committed runs before it did, and
   one version more of each node, so that a drag leaves nothing behind it;

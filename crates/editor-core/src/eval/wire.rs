@@ -308,6 +308,9 @@ pub(crate) struct OpEnv<'a, T: topo::AtRestPolicy + Decide> {
     /// `None` where the run asks for none
     /// ([`super::EvalOptions::remedies`]).
     pub remedies: Option<&'a super::CancelToken>,
+    /// Whether no op runs: a node that no memo holds is told so
+    /// ([`super::Unsettled::Works`]).
+    pub looks: bool,
     pub parts: &'a super::parts::Reached<T>,
     /// The environments profile geometry is elaborated over.
     pub lane: LaneEnv<'a, T>,

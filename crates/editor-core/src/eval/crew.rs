@@ -24,6 +24,13 @@
 //! caller's pool has `n` threads, the pools of a run have fewer than `3n`
 //! between them, and one long step beside many short ones has a full one.
 //!
+//! **What needs no work goes first** ([`run`]'s `looks`). A step that is due
+//! is first asked for what is held of it, and every such look goes ahead of
+//! every step that has to work ([`After::Works`]): so whatever nothing slow
+//! is read by settles at once, wherever it is in the serial order and however
+//! few the seats. A stopped run goes on through what is held, and works no
+//! more.
+//!
 //! **A step that would have to wait gives its seat back**
 //! ([`After::Aside`]): it leaves a [`Wake`] with whatever it waits for
 //! ([`Seated::wake`]) and is ready again once that is called.
@@ -111,16 +118,15 @@ impl Plan {
 pub(super) trait Account {
     /// What a step hands back.
     type Done;
-    /// `step` starts.
+    /// `step` starts, and is more than a look.
     fn started(&mut self, step: usize);
     /// `step` ran, to the end or not.
     fn ran(&mut self, step: usize, done: Self::Done) -> After;
-    /// No further step starts, with some not started, but for those that
-    /// follow one that runs ([`Self::follows`]).
+    /// No further step works, with some that have not, but for those that
+    /// follow what the run has ([`Self::follows`]).
     fn stopped(&mut self);
-    /// Whether `step` runs in a stopped run all the same, where it became
-    /// ready as one that was running at the stop settled. Asked again as it
-    /// starts.
+    /// Whether `step` works in a stopped run all the same, once what it reads
+    /// has settled. Asked again as it starts.
     fn follows(&self, _step: usize) -> bool {
         false
     }
@@ -131,6 +137,10 @@ pub(super) trait Account {
 pub(super) enum After {
     /// It is done, and what reads it may start.
     Settled,
+    /// It was a look, and nothing is held of it: it is due to work.
+    Works,
+    /// It does not settle in this run, which goes on beside it.
+    Dropped,
     /// It waits for something outside the run, and runs again once woken.
     Aside,
     /// It did not settle, its caller having stopped the run while it ran.
@@ -149,6 +159,10 @@ pub(super) enum Choice {
 
 struct Board {
     needs: Vec<usize>,
+    /// Whether a step is looked at before it works, those that are due a
+    /// look, and those that are due to work.
+    looks: bool,
+    looked: BTreeSet<usize>,
     ready: BTreeSet<usize>,
     /// The steps to be woken, and those woken before they stood aside.
     aside: BTreeSet<usize>,
@@ -181,15 +195,31 @@ impl Board {
 
     /// Whether a step is ready that no seat is on its way to.
     fn wants(&self) -> bool {
-        self.ready.len() > self.coming
+        self.looked.len() + self.ready.len() > self.coming
     }
 
-    fn take(&mut self) -> Option<usize> {
+    /// `step` has what it reads.
+    fn due(&mut self, step: usize) {
+        if self.looks {
+            self.looked.insert(step);
+        } else {
+            self.ready.insert(step);
+        }
+    }
+
+    /// The next step, and whether it is only to be looked at.
+    fn take(&mut self) -> Option<(usize, bool)> {
+        let looks = !self.looked.is_empty();
+        let from = if looks {
+            &mut self.looked
+        } else {
+            &mut self.ready
+        };
         let step = match &mut self.choice {
-            Choice::Earliest => self.ready.first().copied()?,
+            Choice::Earliest => from.first().copied()?,
             #[cfg(any(test, feature = "test-support"))]
             Choice::Drawn(seed) => {
-                if self.ready.is_empty() {
+                if from.is_empty() {
                     return None;
                 }
                 // xorshift64*: any nonzero word gives a sequence.
@@ -197,12 +227,12 @@ impl Board {
                 *seed ^= *seed << 25;
                 *seed ^= *seed >> 27;
                 let drawn = seed.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 32;
-                let at = usize::try_from(drawn).unwrap_or(0) % self.ready.len();
-                self.ready.iter().nth(at).copied()?
+                let at = usize::try_from(drawn).unwrap_or(0) % from.len();
+                from.iter().nth(at).copied()?
             }
         };
-        self.ready.remove(&step);
-        Some(step)
+        from.remove(&step);
+        Some((step, looks))
     }
 }
 
@@ -243,7 +273,7 @@ impl Wake for Call {
             return;
         }
         if board.aside.remove(&self.step) {
-            board.ready.insert(self.step);
+            board.due(self.step);
         } else {
             board.woken.insert(self.step);
         }
@@ -255,6 +285,9 @@ impl Wake for Call {
 /// A step as its work is handed it.
 pub(super) struct Seated<'d> {
     pub(super) step: usize,
+    /// Whether it is to settle without working or to say that it
+    /// [works](After::Works).
+    pub(super) looks: bool,
     /// Whether the run was stopped before it ([`Account::follows`]).
     pub(super) follows: bool,
     desk: &'d Arc<Desk>,
@@ -286,11 +319,12 @@ struct Crew<'p, A, W, S> {
 
 /// **`plan`'s steps, each run by `work` once every step it reads has
 /// settled**, on up to as many threads as there are `seats`, and the account
-/// they were told to. `stop` is asked before each step starts, and by whoever waits for a
+/// they were told to. Where the run `looks`, each step is looked at before it
+/// works. `stop` is asked before each step starts, and by whoever waits for a
 /// step that stands aside, each time the wake that `stops` is handed is
-/// called; once it answers `true`, or a step does not settle, the running
-/// steps finish, with what follows them ([`Account::follows`]), and no other
-/// starts.
+/// called; once it answers `true`, or a step is [stopped](After::Stopped), the
+/// running steps finish, what is held still settles, and nothing else works but
+/// what [follows](Account::follows).
 ///
 /// # Panics
 ///
@@ -299,7 +333,7 @@ struct Crew<'p, A, W, S> {
 pub(super) fn run<A>(
     plan: Plan,
     seats: Seats,
-    choice: Choice,
+    (looks, choice): (bool, Choice),
     account: A,
     work: impl Fn(Seated<'_>) -> A::Done + Sync,
     (stops, stop): (impl FnOnce(Arc<dyn Wake>), impl Fn() -> bool + Sync),
@@ -308,10 +342,15 @@ where
     A: Account + Send,
     A::Done: Send,
 {
-    let ready = (plan.needs.iter().enumerate())
+    let first = (plan.needs.iter().enumerate())
         .filter(|&(_, &needs)| needs == 0)
         .map(|(step, _)| step)
         .collect();
+    let (looked, ready) = if looks {
+        (first, BTreeSet::new())
+    } else {
+        (BTreeSet::new(), first)
+    };
     #[cfg(any(test, feature = "test-support"))]
     let choice = match choice {
         Choice::Drawn(seed) => Choice::Drawn(seed.max(1)),
@@ -324,6 +363,8 @@ where
     let desk = Arc::new(Desk {
         board: Mutex::new(Board {
             needs: plan.needs,
+            looks,
+            looked,
             ready,
             aside: BTreeSet::new(),
             woken: BTreeSet::new(),
@@ -372,15 +413,16 @@ where
         self.account.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// No further step starts: the pools that nothing runs in are handed
-    /// back at once, since what runs may run for long.
+    /// No further step works but what follows: the pools that nothing runs in
+    /// are handed back at once, since what runs may run for long.
     fn stopped(&self, board: &mut MutexGuard<'_, Board>) {
         board.pools.clear();
         if !board.stopped {
             board.stopped = true;
-            board.ready.clear();
             board.aside.clear();
-            self.account(board).stopped();
+            let mut account = self.account(board);
+            account.stopped();
+            board.ready.retain(|&step| account.follows(step));
         }
     }
 
@@ -406,12 +448,16 @@ where
             if board.panicked.is_err() {
                 return;
             }
-            if board.stopped && board.ready.is_empty() {
+            if board.stopped && !board.wants() {
                 board.pools.clear();
                 return;
             }
             if !board.wants() {
-                if board.ready.is_empty() && board.running == 0 && board.aside.is_empty() {
+                if board.looked.is_empty()
+                    && board.ready.is_empty()
+                    && board.running == 0
+                    && board.aside.is_empty()
+                {
                     return;
                 }
                 if !board.aside.is_empty() && (self.stop)() {
@@ -467,17 +513,19 @@ where
             if !board.stopped && (self.stop)() {
                 self.stopped(&mut board);
                 self.desk.bell.notify_all();
-                break;
-            }
-            let follows = board.stopped;
-            let Some(step) = board.take() else {
-                unreachable!("a step is ready")
-            };
-            if follows && !self.account(&mut board).follows(step) {
                 continue;
             }
+            let follows = board.stopped;
+            let Some((step, looks)) = board.take() else {
+                unreachable!("a step is ready")
+            };
+            if !looks {
+                if follows && !self.account(&mut board).follows(step) {
+                    continue;
+                }
+                self.account(&mut board).started(step);
+            }
             board.running += 1;
-            self.account(&mut board).started(step);
             // A step that stands aside may be woken while every seat here is
             // in a long one, and a wake can start no thread of the run's: so
             // one seat waits for it.
@@ -491,6 +539,7 @@ where
             }
             let done = (self.work)(Seated {
                 step,
+                looks,
                 follows,
                 desk: &self.desk,
             });
@@ -509,15 +558,23 @@ where
                     for &reader in &self.readers[step] {
                         board.needs[reader] -= 1;
                         if board.needs[reader] == 0
-                            && (!board.stopped || self.account(&mut board).follows(reader))
+                            && (board.looks
+                                || !board.stopped
+                                || self.account(&mut board).follows(reader))
                         {
-                            board.ready.insert(reader);
+                            board.due(reader);
                         }
                     }
                 }
+                After::Works => {
+                    if !board.stopped || self.account(&mut board).follows(step) {
+                        board.ready.insert(step);
+                    }
+                }
+                After::Dropped => {}
                 After::Aside if board.stopped => {}
                 After::Aside if board.woken.remove(&step) => {
-                    board.ready.insert(step);
+                    board.due(step);
                 }
                 After::Aside => {
                     board.aside.insert(step);
@@ -676,7 +733,7 @@ mod tests {
                 most: seats,
                 lent: false,
             },
-            choice,
+            (false, choice),
             log,
             |at| work(at.step),
             (drop, stop),
@@ -718,6 +775,53 @@ mod tests {
         let serial: Vec<_> = (0..7).flat_map(|k| [(k, true), (k, false)]).collect();
         assert_eq!(log.said, serial);
         assert!(!log.stopped);
+    }
+
+    /// [`Log`], of steps of which some are held: `None` is a look that found
+    /// nothing.
+    #[derive(Default)]
+    struct Looked(Log);
+
+    impl Account for Looked {
+        type Done = Option<()>;
+        fn started(&mut self, step: usize) {
+            self.0.started(step);
+        }
+        fn ran(&mut self, step: usize, done: Option<()>) -> After {
+            done.map_or(After::Works, |()| self.0.ran(step, true))
+        }
+        fn stopped(&mut self) {
+            self.0.stopped();
+        }
+    }
+
+    /// **What is held goes ahead of all that works, and through a stop**:
+    /// with 0 and 2 to be worked out and the rest held, 1, 3 and 5 settle
+    /// first at one seat, and they alone where the run is stopped before it
+    /// begins. Red if a step waits for one before it that it does not read.
+    #[test]
+    fn what_is_held_settles_before_anything_works() {
+        for stopped in [false, true] {
+            let log = run(
+                chains(),
+                Seats::ONE,
+                (true, Choice::Earliest),
+                Looked::default(),
+                |at| (!at.looks || ![0, 2].contains(&at.step)).then_some(()),
+                (drop, || stopped),
+            );
+            let settled: Vec<_> = (log.0.said.iter())
+                .filter(|(_, start)| !start)
+                .map(|&(step, _)| step)
+                .collect();
+            let all: &[usize] = if stopped {
+                &[1, 3, 5]
+            } else {
+                &[1, 3, 5, 0, 2, 4, 6]
+            };
+            assert_eq!(settled, all);
+            assert_eq!(log.0.stopped, stopped);
+        }
     }
 
     /// **A step waits only for what it reads**: with step 0 held until
@@ -1056,7 +1160,7 @@ mod tests {
         let ran = run(
             chains(),
             Seats::ONE,
-            Choice::Earliest,
+            (false, Choice::Earliest),
             Asides::default(),
             work,
             (drop, || false),
@@ -1082,7 +1186,7 @@ mod tests {
         let ran = run(
             chains(),
             Seats::ONE,
-            Choice::Earliest,
+            (false, Choice::Earliest),
             Asides::default(),
             work,
             (drop, || false),
@@ -1109,7 +1213,7 @@ mod tests {
                             most: seats,
                             lent: true,
                         },
-                        Choice::Earliest,
+                        (false, Choice::Earliest),
                         Asides::default(),
                         |at| {
                             aside.send(at.step).unwrap();
@@ -1158,7 +1262,7 @@ mod tests {
                     most: 3,
                     lent: true,
                 },
-                Choice::Earliest,
+                (false, Choice::Earliest),
                 Waits(Log::default()),
                 |at: Seated<'_>| {
                     match at.step {

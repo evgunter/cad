@@ -180,19 +180,45 @@ impl<T: topo::AtRestPolicy + Decide> KeptRun<T> {
         }
     }
 
+    /// [`kept::Run::ask`], or, where the step `looks` alone,
+    /// [`kept::Run::look`], which answers `Start(None)`.
+    fn asks(
+        &self,
+        (looks, wake): (bool, &Arc<dyn Wake>),
+        place: &Place,
+        keys: Keys,
+        serves: impl Fn(&Made<T>) -> bool,
+    ) -> Asked<Arc<Made<T>>, Option<kept::Claim<Place, Keys, Made<T>>>> {
+        if looks {
+            match self.run.look(place, &keys, serves, wake) {
+                Asked::Start(()) => return Asked::Start(None),
+                Asked::Held(made) => Asked::Held(made),
+                Asked::Wait(on) => Asked::Wait(on),
+            }
+        } else {
+            match self.run.ask(place, keys, serves, wake) {
+                Asked::Start(claim) => Asked::Start(Some(claim)),
+                Asked::Held(made) => Asked::Held(made),
+                Asked::Wait(on) => Asked::Wait(on),
+            }
+        }
+    }
+
     /// **The result of `id` at `at` under its keys**, over the part build
     /// `copies` where it copies one, `serves` holding a value to what else its
-    /// keys leave out.
+    /// keys leave out; the step to work it out is `None` where this one
+    /// `looks` alone.
     pub(super) fn ask(
         &self,
         (id, at): (RecipeNodeId, &[(VarId, i64)]),
         keys: (ContentKey, NamingKey),
         copies: Option<Arc<super::parts::Refusals>>,
         serves: impl Fn(&super::NodeValue<T>) -> bool,
-        wake: &Arc<dyn Wake>,
-    ) -> Asked<NodeResult<T>, Start<T>> {
+        (looks, wake): (bool, &Arc<dyn Wake>),
+    ) -> Asked<NodeResult<T>, Option<Start<T>>> {
         let terms = self.terms(copies);
-        let asked = self.run.ask(
+        let asked = self.asks(
+            (looks, wake),
             &Place::Node(id, at.to_vec()),
             Some(keys),
             |made| match made {
@@ -205,19 +231,19 @@ impl<T: topo::AtRestPolicy + Decide> KeptRun<T> {
                 }
                 Made::Part(_) => false,
             },
-            wake,
         );
         match asked {
             Asked::Held(made) => match &*made {
                 Made::Node(result, _) => Asked::Held(result.clone()),
                 Made::Part(_) => unreachable!("a node's place holds no part"),
             },
-            Asked::Start(claim) => {
+            Asked::Start(None) => Asked::Start(None),
+            Asked::Start(Some(claim)) => {
                 #[cfg(any(test, feature = "test-support"))]
                 if let Some(before) = &self.before {
                     before(id);
                 }
-                Asked::Start(Start { claim, terms })
+                Asked::Start(Some(Start { claim, terms }))
             }
             Asked::Wait(on) => Asked::Wait(on),
         }
@@ -248,25 +274,24 @@ impl<T: topo::AtRestPolicy + Decide> KeptRun<T> {
     /// **The build of `part`.** One that holds refusals beside its product
     /// serves a run at the same allowance alone, as a prior's does
     /// ([`super::parts::PartStore::enter`]).
-    pub(super) fn part(&self, part: DocRef, wake: &Arc<dyn Wake>) -> Asked<PartValue<T>, Start<T>> {
-        let asked = self.run.ask(
-            &Place::Part(part),
-            None,
-            |made| match made {
-                Made::Part(row) => row.serves(self.allowance),
-                Made::Node(..) => false,
-            },
-            wake,
-        );
+    pub(super) fn part(
+        &self,
+        part: DocRef,
+        (looks, wake): (bool, &Arc<dyn Wake>),
+    ) -> Asked<PartValue<T>, Option<Start<T>>> {
+        let asked = self.asks((looks, wake), &Place::Part(part), None, |made| match made {
+            Made::Part(row) => row.serves(self.allowance),
+            Made::Node(..) => false,
+        });
         match asked {
             Asked::Held(made) => match &*made {
                 Made::Part(row) => Asked::Held(row.clone()),
                 Made::Node(..) => unreachable!("a part's place holds no node"),
             },
-            Asked::Start(claim) => Asked::Start(Start {
+            Asked::Start(claim) => Asked::Start(claim.map(|claim| Start {
                 claim,
                 terms: self.terms(None),
-            }),
+            })),
             Asked::Wait(on) => Asked::Wait(on),
         }
     }
