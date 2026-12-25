@@ -1774,8 +1774,8 @@ fn carried_far<T: Decide>(
         None => (at_w, far),
     };
     let passes_twice = matches!(
-        carrier.curve(),
-        geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_)
+        carrier.kind(),
+        geom::CurveKind::Nurbs | geom::CurveKind::Periodic
     );
     if passes_twice && !geom_core::is_exact_zero(at_w - tw) {
         return None;
