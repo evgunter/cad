@@ -1,20 +1,20 @@
 diff --git a/crates/topo/src/loop_winding/spiric_rows.rs b/crates/topo/src/loop_winding/spiric_rows.rs
-index 4527226e4..470b9e708 100644
+index 4527226e4..e7293621b 100644
 --- a/crates/topo/src/loop_winding/spiric_rows.rs
 +++ b/crates/topo/src/loop_winding/spiric_rows.rs
-@@ -401,3 +401,31 @@ fn a_spiric_with_no_term_at_a_coarse_count_winds_at_a_finer_one() {
+@@ -401,3 +401,33 @@ fn a_spiric_with_no_term_at_a_coarse_count_winds_at_a_finer_one() {
          "{wound:?}"
      );
  }
 +
 +/// **A coarse count is held to the same bar as a fine one, and a loop that
-+/// plainly turns is read at one piece**: an oval 0.1 m in radius, whose
-+/// area over its length is half of that. At `ε = 1 mm` one piece settles
-+/// it. At `ε = 0.15 m` a movement within the tolerance undoes it: its area
-+/// is certainly no less than zero at every count, and none reads a turn.
++/// plainly turns is read at one piece**: an arc of two radians of an oval
++/// 0.1 m in radius, closed by its chord, whose area over its length is
++/// 15 mm. At `ε = 1 mm` one piece settles it. At `ε = 50 mm` a movement
++/// within the tolerance undoes it: its area is certainly above zero, and
++/// no count reads a turn.
 +#[test]
 +fn a_coarse_count_is_held_to_the_same_bar() {
-+    use turn::Region;
 +    let carrier = oval(
 +        Point3::origin(),
 +        Vec3::unit_y(),
@@ -23,14 +23,16 @@ index 4527226e4..470b9e708 100644
 +        0.1,
 +    );
 +    let band = |eps| geom_core::Band::linear_at(geom_core::Tol::witness(), eps).unwrap();
-+    let at = carrier.eval(-PI);
-+    for forward in [true, false] {
-+        let steps = [(at, Some(((&carrier, (-PI, PI)), forward)))];
-+        let region = || Region::of(step_sides(&steps, at, false), 0, Vec3::unit_x()).unwrap();
++    let (a, b) = (carrier.eval(-1.0), carrier.eval(1.0));
++    for (from, to, forward, want) in [
++        (a, b, true, NonzeroSign::Positive),
++        (b, a, false, NonzeroSign::Negative),
++    ] {
++        let steps = [(from, Some(((&carrier, (-1.0, 1.0)), forward)))];
++        let region = || Region::of(step_sides(&steps, to, true), 0, Vec3::unit_x()).unwrap();
 +        let plain = region();
-+        let want = if forward { NonzeroSign::Positive } else { NonzeroSign::Negative };
 +        assert_eq!(plain.turn(band(1e-3)), Ok(want));
 +        assert_eq!(plain.pieces_read(), [1]);
-+        assert!(region().turn(band(0.15)).is_err());
++        assert!(region().turn(band(0.05)).is_err());
 +    }
 +}
