@@ -6301,7 +6301,7 @@ pub(crate) mod winding_arm_tests {
         let (area, _) = t
             .body
             .planar_loop_region(t.r#loop, n)
-            .enclosure()
+            .enclosure(16)
             .expect("a rational edge is read by its enclosure, at the interval scalar");
         let twice = 2.0 * (4.0 + core::f64::consts::PI - 2.0);
         assert!(
