@@ -1272,7 +1272,7 @@ pub(crate) fn corrupt_face(face: FaceKey) -> JoinError {
 /// reaches from there, measured from the base vertex `at`'s point off
 /// the face's cover: on a cone the [`geom_brep::Reach::Face`] the cone
 /// lane reads ([`crate::cover::cone_face_reach`]), on a cylinder of
-/// either section the [`WallReach`] the plane×cylinder arms read, on a torus its farthest
+/// either section the [`WallReach`] its arm reads, on a torus its farthest
 /// distance. A sphere's lane reads none. `within` is a second face's
 /// cover the consumed region also lies in: the partner wall face's,
 /// where `face` is the plane the boolean cuts it with.
@@ -1890,7 +1890,8 @@ pub(crate) struct WallReach<T: geom_core::Real> {
 /// what it did with the tangent arm.
 ///
 /// **Pair-general, not plane-first.** The arms wired today are
-/// plane×cylinder (round and elliptic), plane×cone, plane×sphere and plane×torus (its
+/// plane×cylinder, plane×elliptic cylinder, plane×cone, plane×sphere
+/// and plane×torus (its
 /// meridian and concentric circles), and either order is accepted: the
 /// caller hands over the pair it has, and which member is the plane is
 /// this function's question rather than the caller's. A pair with no
@@ -1902,7 +1903,8 @@ pub(crate) struct WallReach<T: geom_core::Real> {
 /// The sphere lane (M5 S13) classifies through `plane_sphere_section`
 /// — an exact Circle, never a fitted chord — whatever the section's
 /// tilt against the sphere's chart. The cylinder lane is PR 5/PR 9's
-/// `plane_cylinder_section`; the cone lane is `plane_cone_section`; the
+/// `plane_cylinder_section`; the elliptic cylinder lane is
+/// `plane_elliptic_section`; the cone lane is `plane_cone_section`; the
 /// torus lane is `plane_torus_section`: its meridian circles, its
 /// concentric circles and its spiric ovals.
 fn section_case<T: Decide>(
@@ -1929,7 +1931,8 @@ fn section_case<T: Decide>(
         _ => {
             return Err(invariant(
                 "a chord's section pair has no plane — the C5 arms this lane reads are \
-                 plane×cylinder, plane×cone, plane×sphere and plane×torus, and a curved×curved pair has no conic \
+                 plane×cylinder, plane×elliptic cylinder, plane×cone, plane×sphere and \
+                 plane×torus, and a curved×curved pair has no conic \
                  to take an arc of; refused typed rather than defaulted to a straight chord. A \
                  sphere pair never arrives here: the operation's section table carries it",
             ));

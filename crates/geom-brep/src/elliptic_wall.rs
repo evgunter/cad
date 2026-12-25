@@ -27,7 +27,7 @@ use geom_core::{Band, Decide, Decided, Margin, MarginDiag, Point3, Real, Sign, S
 use crate::extent::Reach;
 use crate::intersect::{
     DecidingRow, PlaneCylinder, SectionError, SectionPlane, SectionPoseRead, closed_form_shown,
-    ruled_gap, ruled_parallel, section_size,
+    held_level, ruled_gap, ruled_parallel, section_size,
 };
 
 /// **A wall's data at one scalar**: the axis point, the section's two unit
@@ -113,10 +113,11 @@ pub(crate) fn distance_range<T: Real>(
 /// **What a plane cuts from an elliptic cylinder**.
 #[derive(Clone, Debug)]
 pub enum PlaneEllipticSection<T: Real> {
-    /// The axis leaves the plane: the section ellipse, held at its centre
-    /// and wound about the plane's normal, its first semi-axis along the
-    /// principal direction nearest the wall's own `u_ref` through the
-    /// cut.
+    /// The axis leaves the plane: the section ellipse, held on its arc
+    /// level with the reach's pivot, as a round wall's is
+    /// ([`crate::plane_cylinder_section`]), and wound about the plane's
+    /// normal, its first semi-axis along the principal direction nearest
+    /// the wall's own `u_ref` through the cut.
     Ellipse(Curve3<T>),
     /// The same, its semi-axes reading equal: the circle of their mean
     /// radius, within half their difference of the section.
@@ -283,13 +284,49 @@ pub(crate) fn plane_elliptic_classified<T: Decide>(
             // atan2: turn — twice the first principal direction's angle from `semi_a`
             let theta = (skew * apart.unit_sign()).atan2(apart.abs()) / two;
             let (sin, cos) = theta.sin_cos();
-            let first = semi_a * cos + semi_b * sin;
-            let second = semi_b * cos - semi_a * sin;
-            PlaneEllipticSection::Ellipse(Curve3::Ellipse(geom::Ellipse::new(
-                section_frame(centre, n, first),
-                section_size(first.norm(), "elliptic section's first semi-axis")?,
-                section_size(second.norm(), "elliptic section's second semi-axis")?,
-            )))
+            // The longer semi-axis off the sum and the difference, and the
+            // other off the section's area, `ab/|c|` of a turn: at a plane
+            // nearly along the wall it is the difference of two long
+            // vectors.
+            let long = (sum + difference) / two;
+            let short = a * b / (c.abs() * long);
+            let nearer_long = T::zero() - apart;
+            let x = nearer_long.select_le_zero(long, short);
+            let y = nearer_long.select_le_zero(short, long);
+            // Held on its arc, at the wall's point at the chart angle `u`.
+            // At a plane along the wall that is the point level with the
+            // pivot, as the round wall's section is held, since the centre
+            // is `1/|c|` away. Past thirty degrees off it, it is the seam's
+            // own vertex, `u = θ`: the centre is near, and square to the
+            // wall no ruling is the farthest along `n`.
+            let ((c0, s0), level) = held_level(pivot.gap_signed, support, c);
+            let steep =
+                |along: T, across: T| (c.abs() - T::from_f64(0.5)).select_le_zero(along, across);
+            let cos_u = steep((p * c0 - r * s0) / support, cos);
+            let sin_u = steep((r * c0 + p * s0) / support, sin);
+            let step = steep(
+                level,
+                T::zero() - (pivot.gap_signed + p * cos + r * sin) / c,
+            );
+            let anchor = o + e_u * (a * cos_u) + e_v * (b * sin_u) + axis.get() * step;
+            // Its anomaly is `u − θ`, which runs about the plane's normal
+            // where the axis does, and against it where the normal is
+            // turned away.
+            // copysign-mint: asked — the sense of the wall's chart angle about the plane's normal
+            let phase = (
+                steep(cos_u * cos + sin_u * sin, T::one()),
+                steep((sin_u * cos - cos_u * sin) * c.unit_sign(), T::zero()),
+            );
+            PlaneEllipticSection::Ellipse(Curve3::ellipse_anchored_at(
+                anchor,
+                n,
+                semi_a * cos + semi_b * sin,
+                (
+                    section_size(x, "elliptic section's first semi-axis")?,
+                    section_size(y, "elliptic section's second semi-axis")?,
+                ),
+                phase,
+            )?)
         }
     };
     Ok((section, None))

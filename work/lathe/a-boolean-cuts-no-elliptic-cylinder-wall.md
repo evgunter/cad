@@ -74,6 +74,68 @@ LATHE orchestrator set: `a-split-cuts-no-elliptic-cylinder-wall`, this row,
 `two-elliptic-cylinders-on-parallel-axes-have-no-section`, and
 `two-elliptic-cylinder-faces-are-not-read-as-one-surface`.
 
+## From the split's lane
+
+Read at `4db3b5f56`, under `crates/topo/src`, with nothing run: take each as
+where to look.
+
+**Four sites answer quietly today**, or say the wrong thing, and the roster
+hides them:
+
+- `boolean/reduce.rs`, `crossing_decision`: a line against any kind it does
+  not name is `ConeRoots`, so a refusal at this wall would speak of a cone;
+- `boolean/join.rs`, `closes_at_its_site`: through `reads_loop_side`, a kind
+  that the ring lane does not read is "no", and its refusal blames the site;
+- `boolean/join.rs`, `folds_back`: a wall other than a round cylinder answers
+  `Retrace::Unknown` before its area is asked;
+- `boolean/glue.rs`, `ruled`: a deliberate `false` for this kind. Once the
+  roster opens, a tangency along a ruling goes unglued and nothing says so.
+
+**The arms, in the order that a Boolean meets them:**
+
+1. `boolean_arm_exists`, opened last.
+2. `sector_face::resolve`, `vertex_section::read_kind`,
+   `chord_join::{wall_section, plane_wall_case, section_reach}` read the kind
+   since the split, and the Boolean shares them.
+3. `boolean/reduce.rs`: `crossing_decision` above; an arc against the wall is
+   refused at the frontier door, which is
+   `a-round-edge-has-no-lane-against-an-elliptic-cylinder`.
+4. `boolean/trace.rs`, a wall's reach off a plane: refuses. Its answer is the
+   section's support, `√(a²(û·n)² + b²(v̂·n)²)`; the round arm levers by
+   `uniform_curvature_arm`, which is poison for this kind.
+5. `boolean/slit.rs`: `bend_across` answers `None`, and the way to the axis
+   would be wrong here (the curvature is `implicit_hessian_form / |∇F|`); then
+   the carrier's pose and the disc side.
+6. `boolean/join.rs`: the two above. `cylinder_read`'s `false` is true while
+   the other operand is all planes.
+7. `chord_join::bool_planar_chord_spec`: one line, since `section_case` reads
+   the kind.
+8. `glue.rs`'s `ruled`, above.
+9. `node.rs`'s `is_wall` and `NodePair::of`, `link::Round::of`,
+   `ring_path::Quadric::of`: `false` or `None`, true for nodes against planes.
+   `Round`'s callers (one in `census.rs`, `round_face`) were not traced.
+
+**What the ring lane needs** (`chart_island_winding`, `ring_path::Carrier::of`):
+the round image. Map the wall, the loop's edges and the reference points by
+`geom_brep::RoundWall` (`point`, `curve`); the side carries over, and a margin
+is brought back to the wall before it is decided. The witness that waits is
+`crates/step-import/tests/fixtures/elliptic-wall/pocketed_post_oval.stp`.
+
+**Expect**: at `Interval` a leaning tool face mints the ellipse that
+`a-leaning-cut-of-an-elliptic-wall-refuses-at-interval-near-a-round-section` is
+about, and at `f64` one nearly along the wall is
+`a-plane-nearly-along-a-leaned-wall-refuses-where-a-round-one-builds`. Try a
+box corner inside the wall and a face through a seam vertex first. The two
+faults that turned the split's rows red (`read_kind` answering `false`, the way
+from the axis taken as the normal) have no row in a Boolean.
+
+**The census after a split** (the review of PR 10910): on some halves that
+build, `validate_pseudomanifold` with the half's own records is undecided where
+the round twin's is not: 7 at ε 1e-6, `CensusUndecidable` between two near
+walls of a leaned ring, and 2 at 1.37e-12, `CensusEscalated`. The uncut leaned
+ring passes at 1e-6, in 68 of 68 poses. After three cuts an upright half can do
+it too. A Boolean that ends in such a half meets the same reading.
+
 ## Done when
 
 A box, a wedge and a leaning post of lines, each subtracted from, united with

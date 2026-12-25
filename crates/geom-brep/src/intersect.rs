@@ -1508,8 +1508,22 @@ fn tilted_section_anchor<T: Decide>(
     // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md
     let w = v.cross(a) * c.unit_sign();
     let wn = w.dot(n);
+    let ((c0, s0), s) = held_level(geom::plane_offset(q, n, f), r * wn, c);
+    let rho = w * c0 + v * s0;
+    (f + rho * r + a * s, (c0, s0))
+}
+
+/// **The hold of a cylinder's section on its arc** ([`tilted_section_anchor`],
+/// and an elliptic wall's, [`crate::elliptic_wall`]): `gap` the plane's
+/// signed offset at the pivot, `support` how far the wall reaches off its
+/// axis along the plane's normal, and `c` the axis's component along that
+/// normal. `(cos, sin)` of the held point's angle from the wall's farthest
+/// ruling along the normal, `cos = −gap/support` level with the pivot and
+/// held to `±(1 − |c|/2)`, `sin ≥ 0`; and the step along the axis from the
+/// pivot's level to the plane, zero unheld.
+pub(crate) fn held_level<T: Decide>(gap: T, support: T, c: T) -> ((T, T), T) {
     let one = T::one();
-    let xi = T::zero() - geom::plane_offset(q, n, f) / (r * wn);
+    let xi = T::zero() - gap / support;
     let held = one - c.abs() * T::from_f64(0.5);
     // `cos θ₀`: `ξ` itself unheld, the hold's own value held (exact, so
     // an enclosure of `ξ` does not reach it twice); `ξ − cos θ₀` is zero,
@@ -1520,9 +1534,7 @@ fn tilted_section_anchor<T: Decide>(
     let c0 = (xi.abs() - held).select_le_zero(xi, xi.unit_sign() * held);
     let excess = xi - c0;
     let s0 = ((one - c0) * (one + c0)).max(T::zero()).sqrt();
-    let rho = w * c0 + v * s0;
-    let s = r * wn * excess / c;
-    (f + rho * r + a * s, (c0, s0))
+    ((c0, s0), support * excess / c)
 }
 
 /// The major direction of the ellipse a plane of unit normal `n` cuts

@@ -52,6 +52,19 @@ fn halves(what: &str, cut: &SplitResult<f64>) -> [(f64, f64); 2] {
     })
 }
 
+/// How many faces, edges and vertices each side has, above then below.
+fn cells(cut: &SplitResult<f64>) -> [(usize, usize, usize); 2] {
+    [&cut.above, &cut.below].map(|side| {
+        side.body().map_or((0, 0, 0), |body| {
+            (
+                body.faces().count(),
+                body.edges().count(),
+                body.vertices().count(),
+            )
+        })
+    })
+}
+
 fn same(what: &str, (a, pad): (f64, f64), (b, more): (f64, f64)) {
     assert!(
         (a - b).abs() <= pad + more + 1e-12,
@@ -122,11 +135,12 @@ fn cut_as_its_twin(name: &str, loops: &[Bulges], v: [f64; 3]) {
     let first = [loops[0][0], loops[0][1]].map(|(x, y, _)| (x, y));
     for (plane, h) in planes(first, v) {
         let what = format!("{what}, {plane}");
-        let [a, b] = [(&leaned, h), (&upright, shear.plane(&h))].map(|(body, h)| {
-            let cut = split(&**body, &h.split_plane(tol()), tol())
-                .unwrap_or_else(|e| panic!("{what}: {e}"));
-            halves(&what, &cut)
+        let cuts = [(&leaned, h), (&upright, shear.plane(&h))].map(|(body, h)| {
+            split(&**body, &h.split_plane(tol()), tol()).unwrap_or_else(|e| panic!("{what}: {e}"))
         });
+        let [a, b] = [&cuts[0], &cuts[1]].map(|cut| halves(&what, cut));
+        let [cells, of_twin] = [&cuts[0], &cuts[1]].map(cells);
+        assert_eq!(cells, of_twin, "{what}: faces, edges and vertices");
         same(&format!("{what}: above"), a[0], b[0]);
         same(&format!("{what}: below"), a[1], b[1]);
         let sum = (a[0].0 + a[1].0, a[0].1 + a[1].1);
@@ -227,6 +241,37 @@ fn a_plane_touching_a_leaned_bore_is_a_knife_edge() {
     }
 }
 
+/// **A plane a hair off the wall's direction cuts it in an ellipse**, and
+/// not along rulings: how far the wall runs is what tells a turn of `1e-4`
+/// from none, at an ε of `1e-6`.
+///
+/// Mutant: `chord_join::section_reach` a thousandth of the wall's.
+#[test]
+fn a_plane_a_hair_off_the_walls_direction_is_no_ruling_cut() {
+    if tol().eps() < 1e-7 {
+        test_utils::vacuity::stood_down(
+            "ε below 1e-7",
+            "a turn that a short reach would lose is one the edge does not certify at",
+        );
+        return;
+    }
+    let [leaned, upright] = both::<f64>(&[DISC], LEAN);
+    let (w, len) = (axial(LEAN, 1.0), LEAN[0].hypot(LEAN[1]).hypot(LEAN[2]));
+    let n: [f64; 3] = core::array::from_fn(|i| w[i] + 1e-4 * LEAN[i] / len);
+    let h = HalfSpace::new(LEAN.map(|c| 0.5 * c), n);
+    let shear = Shear::uprighting(LEAN);
+    let cuts = [(&leaned, h), (&upright, shear.plane(&h))]
+        .map(|(body, h)| split(&**body, &h.split_plane(tol()), tol()).unwrap());
+    let [a, b] = [&cuts[0], &cuts[1]].map(|cut| halves("a hair off", cut));
+    same("above", a[0], b[0]);
+    same("below", a[1], b[1]);
+    let half = cuts[0].above.body().unwrap();
+    let oval = half
+        .edge_views()
+        .any(|e| matches!(e.certified().unwrap().carrier(), geom::Curve3::Ellipse(..)));
+    assert!(oval, "the cut runs along rulings");
+}
+
 /// **A rim vertex is read against the section that the plane cuts in the
 /// leaned wall**, and not against its offset from the plane: at a plane
 /// `3°` off the wall, an offset well inside ε puts the section's end three
@@ -267,10 +312,14 @@ fn a_vertex_beside_a_grazing_plane_is_read_against_the_walls_section() {
     }
 }
 
-/// **The split builds at `Interval`**, each half's volume enclosing the
-/// `f64` half's. *Not yet* at the least ε where the section is an ellipse,
-/// whose axes are enclosed too wide for its edge to certify
-/// (`work/lathe/a-leaning-cut-of-an-elliptic-wall-refuses-at-interval-near-a-round-section.md`).
+/// **The split of a leaned disc builds at `Interval`**, each half's volume
+/// enclosing the `f64` half's. *Not yet*:
+///
+/// - at the least ε, the leaning cut, whose ellipse is enclosed too wide for
+///   its edge to certify
+///   (`work/lathe/a-leaning-cut-of-an-elliptic-wall-refuses-at-interval-near-a-round-section.md`);
+/// - a leaned profile with lines cut level, which refuses its join order
+///   (`work/bypiece/a-split-of-two-solids-by-a-turned-plane-refuses-its-join-order-at-interval.md`).
 #[test]
 fn a_leaned_post_is_cut_at_the_enclosure_scalar() {
     let [boxed, _] = both::<Interval>(&[DISC], LEAN);
