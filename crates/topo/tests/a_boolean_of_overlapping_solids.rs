@@ -600,11 +600,11 @@ fn a_piece_that_rests_and_sinks_in_another_overlaps_it() {
     assert!((volume - (200.0 - 23.0)).abs() < 1e-9, "{volume}");
 }
 
-/// **Pieces whose material touches itself refuse by name**: the bridge's
-/// one foot is sunk in a slab, and the other touches the slab's corner, a
-/// touch on no record. The cut cannot say whose it is.
+/// **Pieces that overlap at one place and touch at another cut as one
+/// material that touches itself**: the bridge's one foot is sunk in a slab,
+/// and the other meets the slab at a corner alone.
 #[test]
-fn a_cut_by_pieces_whose_material_touches_itself_refuses_the_touch() {
+fn a_cut_by_pieces_whose_material_touches_itself_keeps_the_touch() {
     let mut bridge = brick(&[(0.0, 1.0), (0.0, 1.0), (0.0, 2.0)]);
     for foot in [
         [(0.0, 4.0), (0.0, 2.0), (1.5, 2.0)],
@@ -616,14 +616,16 @@ fn a_cut_by_pieces_whose_material_touches_itself_refuses_the_touch() {
         };
         bridge = joined.body;
     }
-    let tool = assembled(&[bridge, brick(&[(1.0, 5.0), (1.0, 3.0), (-1.0, 0.0)])]);
+    let slab = brick(&[(1.0, 5.0), (1.0, 3.0), (-1.0, 0.0)]);
     let block = brick(&[(-2.0, 8.0), (-2.0, 6.0), (-2.0, 4.0)]);
-    match op(BooleanOp::Subtract, &block, &tool) {
-        Err(BooleanError::ToolFuseRefused { why }) => assert!(
-            matches!(*why, topo::ToolFuseRefusal::Touch { .. }),
-            "{why:?}"
-        ),
-        other => panic!("refuses the touch, got {:?}", other.map(|r| measured(&r))),
+    for pieces in [[bridge.clone(), slab.clone()], [slab, bridge]] {
+        let cut = op(BooleanOp::Subtract, &block, &assembled(&pieces)).expect("the cut builds");
+        // The bridge's 7.5 and the slab's 8, less the half of the foot in both.
+        assert_eq!(measured(&cut), (1, 2, 480.0 - 15.0));
+        let BooleanResult::Body(cut) = cut else {
+            panic!("a body");
+        };
+        assert_eq!(cut.contacts().rows().len(), 1, "{:?}", cut.contacts());
     }
 }
 
