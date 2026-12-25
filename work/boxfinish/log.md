@@ -7017,3 +7017,30 @@ differ in whose finality speaks. That is the lane's next PR.
   goes unless its times are better.
 - **Hosted probes**: the slot is the run number's last digit, so a run can sit
   behind a three-hour one while others are free. Dispatch again rather than wait.
+
+## 2026-12-25 ~15:05Z — the join's order is traced, and two reviews are out
+
+- **The join's order builds one body or refuses, and never another body** (bodies in
+  drawn orders: faces, rings, surfaces and vertices all equal). Three readings turn on
+  which segment happens to close a ring: a capture that the ring itself holds is refused;
+  corners are asked for between the closing chord's ends and not on its line; and a
+  winding is aimed at the closing chord's middle. Main hides them, since the longest
+  segment closes last. Of 2,696 random documents none is refused today for its order.
+  The three are cured in one PR, and then a join commits every mutual pair of a round.
+  Decided here, without designers: no ratified text changes, and on a ring the winding
+  has already said the order, so a held ring contradicts nothing.
+- **PR 11110 (two conics by either way): NOT-MERGEABLE-AS-IS, one MAJOR.** Traced: a
+  polish is clamped to a span's ends where the span is a whole turn, so a crossing a
+  hair past a circle's seam is refused, at `f64` on main too. The cure goes first as
+  its own PR. After it, a test's doubt is let go only by an argument that also covers a
+  member that does not pass the test.
+- **PR 11116 (a junction read as one circle about one axis) is in review.** A quarter
+  ball on a rod is still open over a box: a ray grazes the full circle that the arc is
+  part of. The way is to ask first whether the arc itself comes near the plane.
+- **PR 11112 is closed**: SCALAR's PR 11078 buys the same (1e-6: 10.8 s against 10.9 s).
+  A half ball on a rod certifies on the branch that follows, to ± 1 mm in 16 leaves.
+- **PR 11002 (the walk) is back on ATTEMPTS' PR 11050** and with its reviewer for a last
+  check. It lands after 11050.
+- **`depth_gap::toward` blocks nothing**: main certifies a union that takes such an
+  assembly, so its row is P2.
+- **Hosted slow probes**: five slots for every program, and a run can wait two hours.
