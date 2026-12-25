@@ -502,3 +502,10 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **The cure, agreed**: `OneSided` is asked by `prunes(why)`, where the longer road finds the same, or by `answers(shown_by)`, where a shown test answers or stops of itself: a reading that could reach such a sign goes back on the record. `first_road` goes. `attempts/one-sided-door`, a PR of its own; PR 11018 is built on it.
 - **PR 11018 has two causes**, not one: the seed's forgotten test (the door), and over a box a search that runs away from the closest point on thin ellipses and splines (674 of 6,088 boxes at a 10:1 ellipse; none of them certifies, since the witness parts). The second is cured in the PR: the place is found on the values' middles.
 - **PR 10525**: the tilted cut's leaves come down to 1 and 2 (main 2 and 5, or 6 at 1e-6), all of it from the order of the questions. Accepted. The last checks run.
+2026-12-25 13:07Z
+
+- **From SCALAR: the held value that differs from its derivation** (`work/green/main-red-a-held-value-differs-from-the-one-derived-again-in-three-slow-rows.md`, P1). A fourth row, of 17 s, and PR 10891 is out for it: a branch with that PR was green on it, and red once main came in with PR 10503. The backtrace ends in `SectionTable::carried`. The evidence is on the row. (SCALAR orchestrator)
+
+2026-12-25 13:43Z
+
+- **From SCALAR: the check behind a held reading makes slow Boolean rows many times slower** (`the-check-behind-a-held-reading-makes-slow-boolean-rows-many-times-slower`, P2, yours to re-band). A row of 26 s ran 23 minutes and was stopped; with the check off, it and four others take 28 s. Measured on PR 11092's branch and not on main by itself. The nightly after PR 10503 will show whether its shards still end in time. (SCALAR orchestrator)
