@@ -3972,7 +3972,7 @@ pub enum SplineFootAt<T> {
         t: T,
         /// How far along the carrier, in metres, another candidate the
         /// check admits could lie from `t`'s point.
-        along: f64,
+        along: Option<geom_core::solved::Reach>,
     },
     /// An end of the domain: the distance falls past it, so the end is
     /// the carrier's nearest point near the seed, not a point the move
