@@ -1444,7 +1444,7 @@ fn less_the_operands_overlaps<T: geom_brep::ScalarLanes>(
             match read_touch(body, geo, &ties, &read, site, band) {
                 None => Some(finding),
                 Some(Unrest::Crossing(_)) => None,
-                Some(Unrest::Undecided(why) | Unrest::Aborts(why)) => {
+                Some(Unrest::Undecided(why) | Unrest::Unreached(why) | Unrest::Aborts(why)) => {
                     let (a, b) = site.entities();
                     Some(ValidationError::CensusUndecidable {
                         a,
