@@ -25,9 +25,11 @@ two arms refuse `TouchUnread::Curved(Unreadable)`:
 So does a rod's seam that ends in the other solid's face
 (`VertexOnFace`): its links hold the cap's circle.
 
-An unread touch waits for a decided one, so a rod whose seam also lies in
-the block's top is decided there. What stays undecided is a pair that
-meets at these alone, and any pair at rest.
+The backstop scans a seam in a face ahead of the edges' touches, so a rod
+that runs out past the block on both sides, its seam in the block's top, is
+decided by the seam. What stays undecided is a pair that meets at these
+alone, any pair at rest, and a rod whose seam ends inside the top
+(`an-unread-seam-end-hides-the-overlap-its-seam-decides`).
 
 ## What is missing
 

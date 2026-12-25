@@ -2,8 +2,9 @@
 id: touch-sites-read-no-side-for-an-edge-on-a-ruled-face
 kind: issue
 title: Arm 2's touch sites read no side for a line edge one of whose faces is a cylinder or cone it is a ruling of
-status: open
+status: closed
 opened: 2026-11-03
+closed: 2026-12-25
 priority: P1
 cost: M
 ---
@@ -66,3 +67,26 @@ is found at all, on an everyday pose, and the finding that the author
 gets instead can be neither quieted nor refused. It is the reason that
 `work/atrest/a-press-fit-of-two-revolves-with-aligned-seams-is-never-quietable.md`
 was P1, one step earlier.
+
+## Closed (2026-12-25)
+
+**`EdgeInFace` is read.** `TouchSite::touch_verdict_at` reads a ruled edge
+in a planar face by `touch_reading`, at the middle of each cell. The one
+line that the seam note above proposed would have been wrong:
+`edge_in_face_sides` reads the ruled wall by its tangent. The chord itself
+needed a bound for each verdict (`link::ChordReach`,
+`crates/topo/src/link/README.md`): at the wall's own lever, a wide bore
+over a narrow post read as a crossing where the two overlap within the band.
+
+- `crates/sweep/tests/a_ruled_edge_in_another_solids_face.rs`: a cylinder
+  and a cone, seam in the top and off it, sunk, barely sunk, at rest, and
+  against a narrow post, at `f64` and `Interval`.
+- `link::chord_rows::a_chord_for_a_crossing_stops_where_the_planes_face_does`
+  and `census::edge_in_face_agreement::a_drums_seam_resting_on_a_slab_reads_a_rest`.
+
+**What is left has rows of its own:**
+
+- the pose measured above, a rod *shorter* than its block, is still
+  undecided: `an-unread-seam-end-hides-the-overlap-its-seam-decides` (P1);
+- `EdgeEdge`, `EdgeCross` and the seam's ends:
+  `two-ruled-sheets-meeting-along-or-across-an-edge-read-no-side`.
