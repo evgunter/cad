@@ -18,8 +18,8 @@ test, which expands the floor's maxima, minima and roots into a normal form
 to show that it is zero, and the caller asked only whether it is positive.
 In `region.rs` one such question took 33 s, and another was still running
 minutes later when it was stopped.
-`region.rs` now decides two readings as bounds (`Margin::hull_bound`):
-`past_twice_the_band` and `Places::passes`.
+`region::past_twice_the_band` now decides it as a bound
+(`Margin::hull_bound`).
 
 **These ask the same kind of question at the caller's scalar, as a value:**
 

@@ -33,7 +33,7 @@ fn carriers() -> [(&'static str, Surface<f64>, Chart); 4] {
             "cone",
             Surface::Cone {
                 frame,
-                half_angle: geom::HalfAngle::fixture(0.6),
+                slope: geom::ConeSlope::fixture_half_angle(0.6),
             },
             (0.7, 1.7),
         ),

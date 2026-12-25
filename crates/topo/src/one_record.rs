@@ -722,7 +722,9 @@ impl<T: geom_brep::ScalarLanes> geom_core::CertifyHalf<T> for SplineCells<'_, T>
                 let mut within = |cell, more: T| {
                     let margin = geom_core::Margin::of(gap + more + was);
                     worst.read(OneRecordRead::CellOnRecord, cell, margin, gap + more + was);
-                    let margin = geom_core::Margin::of(gap + more).less(-limb);
+                    // The leaf's own certificate drew it, and a smaller
+                    // leaf's may draw a larger one.
+                    let margin = geom_core::Margin::of(gap + more).less_unsettled(-limb);
                     worst.read(OneRecordRead::CellOnRecord, cell, margin, gap + more);
                 };
                 within(EntityId::Edge(edge), T::zero());
