@@ -696,18 +696,6 @@ impl<C: SweepCell> SweepFloor<C> {
     }
 }
 
-/// The spacing of adjacent floats where `root` reaches furthest from
-/// zero, in the lane's units, with that reach: the width of the finest
-/// cell bisection can cut there, which the floors are held to. The gap
-/// is `NaN` where the reach is not finite.
-pub(super) fn coordinate_gap<C: SweepCell>(root: C) -> (f64, f64) {
-    let reach = root.reach();
-    if !reach.is_finite() {
-        return (reach, f64::NAN);
-    }
-    (reach, C::finest_at(reach).width())
-}
-
 /// **Which of the subdivision's two duties the caller is asking for.**
 ///
 /// The recursion is one structure with two jobs, and the job is named
@@ -1362,7 +1350,8 @@ impl SweepCell for PairCell {
     /// pointwise.
     fn covered_by(self, regions: &[Self]) -> bool {
         let boxes: Vec<Box4> = regions.iter().map(|r| r.b).collect();
-        super::four::covered(self.b, &boxes)
+        let most = geom_core::work::Allowed::fixed(super::four::ACCOUNT_CUTS).limit();
+        super::four::covered(self.b, &boxes, most)
     }
     fn reach(self) -> f64 {
         self.b

@@ -220,6 +220,11 @@ pub const SSI_TUBE_RADIUS_MAX: f64 = 1.0 / 8.0;
 
 /// How many halvings the ladder tries before giving up. The last rung
 /// is `SSI_TUBE_RADIUS_MAX · 2^−(SSI_TUBE_RUNGS−1)` of the extent.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a ladder that spends them gives way to another layout of the tube or a
+/// finer grade at a node, and in the boundary pass to another reading of a
+/// side's stretch (`super::boundary`).
 pub const SSI_TUBE_RUNGS: usize = 20;
 
 /// The absolute floor on the tube radius, as a multiple of ε: below
@@ -629,8 +634,7 @@ fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     // refused sample. Limb 1 is owed by every carrier (C2), so an operand
     // the meter cannot read refuses it by name rather than passing
     // unread. A station's floor is never `None` on geometry: a point is a
-    // degree-0 piece, whose rows' products are degree 0, under
-    // `QUOTIENT_MAX_DEGREE`, and never empty, and no form but the torus
+    // degree-0 piece, whose rows' products are never empty, and no form but the torus
     // reads a pose, which is a choice of expansion and not a branch. A
     // point where the form degenerates (a cone's apex, an uncertified
     // lift) reads a floor of zero, no miss, and limb 2 decides there. So
@@ -1202,10 +1206,10 @@ pub const SSI_HULL_CUTS: usize = 1024;
 pub(crate) enum Subdivided<P = ()> {
     /// On the bound over the whole carrier, and what ended the rounds
     /// there: the bound cleared the band's zero
-    /// ([`crate::HullStop::Cleared`]), or the crate's stop rule ended
-    /// them first ([`crate::HullStop::Stall`], [`crate::HullStop::Work`]).
+    /// ([`crate::BoundStop::Cleared`]), or the crate's stop rule ended
+    /// them first ([`crate::BoundStop::Stall`], [`crate::BoundStop::Work`]).
     /// The hull is the round's with the lowest bound.
-    Bound(Hull<P>, crate::HullStop),
+    Bound(Hull<P>, crate::BoundStop),
     /// On a break whose value is certified past the band's zero.
     Value {
         hull: Hull<P>,
@@ -1231,7 +1235,7 @@ pub(crate) enum Subdivided<P = ()> {
 /// action of its own here: the next round halves the worst spans as any
 /// round does. Every round's bound is certified, so the limb is read on
 /// the lowest. That is a bound which stopped falling, not a floor; the
-/// stop that ended the rounds rides the result ([`crate::HullStop`]),
+/// stop that ended the rounds rides the result ([`crate::BoundStop`]),
 /// and a refusal on the bound names it.
 /// Every round's hull is the composite's own, cut from each Bézier segment's row
 /// ([`CurveCertData::with_breaks`], the surface residual's extra
@@ -1269,7 +1273,7 @@ pub(crate) fn subdivide<P, E>(
     hull: impl Fn(&[f64]) -> Result<Hull<P>, E>,
     band: Band,
 ) -> Result<Subdivided<P>, E> {
-    use crate::HullStop;
+    use crate::BoundStop;
     let mut cuts: Vec<f64> = Vec::new();
     let mut descent: Option<Descent<Hull<P>>> = None;
     let mut work = Counter::new(Allowed::fixed(Cap::new(
@@ -1282,7 +1286,7 @@ pub(crate) fn subdivide<P, E>(
     loop {
         let h = hull(&cuts)?;
         if clears(h.sup, band) {
-            return Ok(Subdivided::Bound(h, HullStop::Cleared));
+            return Ok(Subdivided::Bound(h, BoundStop::Cleared));
         }
         // Against a NURBS operand the value is the bound's own quantity
         // at a point, a bound on the miss and not the miss: past the
@@ -1308,8 +1312,8 @@ pub(crate) fn subdivide<P, E>(
         // rides the result for the refusal's story.
         if let Some(stop) = rounds.stop(exhausted, wall) {
             let stop = match stop {
-                Stop::Stall => HullStop::Stall,
-                Stop::Wall(()) => HullStop::Work,
+                Stop::Stall => BoundStop::Stall,
+                Stop::Wall(()) => BoundStop::Work,
             };
             return Ok(Subdivided::Bound(rounds.into_lowest().1, stop));
         }
@@ -1358,11 +1362,11 @@ const CHART_IMAGE_HULL: HullArm = HullArm {
     ..CHART_HULL
 };
 
-/// **A wall image's miss of its foot path past its cap, as limb 2 reads
+/// **A wall image's miss of its foot path at its finest, as limb 2 reads
 /// it** at a break where the miss is the image's
 /// ([`SsiLimb::ImageMiss`], [`CHART_IMAGE_HULL`]'s value). `miss` is the
 /// largest the image sampled midway between its feet: a reading, not a
-/// bound. The image is refused past its cap whatever the reading says,
+/// bound. The image is refused at its finest whatever the reading says,
 /// so this only names the refusal: [`SsiError::CertificateLimb`] where
 /// the reading decides (past the band, or within it), and
 /// [`SsiError::CertificateEscalated`] in the band.
@@ -1688,6 +1692,10 @@ pub(crate) fn chart_domain_limb<T: Decide>(
 
 /// The halvings [`image_escape`] cuts a piece by while its enclosure
 /// leaves the rectangle.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// an escape read past the band refuses the carrier's image, and the branch is
+/// refitted on more samples, or marched where the candidate was the Hermite's.
 const ESCAPE_ROUNDS: usize = 16;
 
 /// A piece of an image whose enclosure leaves the rectangle: its
@@ -2897,6 +2905,10 @@ fn span_hulls<T: geom_core::CertifiedBounds>(
 /// The most halvings a chain takes about one node end ([`chain_hulls`]):
 /// a few for each of the twenty or so times an end span is halved to
 /// reach a box at the finest band the kernel runs, with room.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a rung that spends them is not read, and the tube's next rung is the one
+/// that a branch then stores.
 const NODE_END_HALVINGS: usize = 128;
 
 /// `span`'s two halves at its parameter's midpoint, the one nearer the
@@ -3440,9 +3452,10 @@ pub(crate) const CHART_TUBE_PARTNER_INEXACT: &str = "the chart uniqueness tube r
 /// does not carry. A frame wider than rounding still refuses.
 ///
 /// **What the midpoint surface is read for**: the partner's kind (which
-/// form), its radii or half-angle (exact), and the form's `f64` residual and
-/// rate ([`super::residual::ImplicitForm::residual`]), which only the
-/// boundary pass's settling reads, a seed it then holds to a tolerance.
+/// form), its radii or half-angle (exact), and the `f64` residual the
+/// boundary pass's settling reads: that pass re-poses the midpoint surface
+/// about its crossing's anchor and reads [`crate::implicit_residual`] on
+/// it, for a seed it then holds to a tolerance.
 /// Limb 3's tube reads the form only through [`ChartPhi`] (`φ`, `∇f`,
 /// its partials and sup) and the node box ([`super::node::node_box`]:
 /// `φ`, its frame gradient, Hessian and vectors), every one of them
@@ -4566,11 +4579,12 @@ impl Located {
 
 /// **The one refusal order of an image's own reading**, wherever a
 /// carrier is read against an analytic partner and a spline wall (the
-/// trace, the residual lane and the incidence lane): its miss past its
-/// cap ([`SsiLimb::ImageMiss`], decided or escalated), or limb 1's
+/// trace, the residual lane and the incidence lane): its miss at its
+/// finest ([`SsiLimb::ImageMiss`], decided or escalated), its miss with
+/// its work run out ([`crate::WallImageStop::Spent`]), or limb 1's
 /// reading of a foot the carrier stands off past the band
 /// ([`SsiLimb::OnLocus`], or `carrier_image`'s `OffWall` as a lane
-/// carries it, [`crate::WallImageStop::OffWall`]). Either may be
+/// carries it, [`crate::WallImageStop::OffWall`]). Each may be
 /// the carrier's own fault (one no net encloses, one off the partner),
 /// so what the partner's limbs 1 and 2 refuse of the carrier alone
 /// stands first, and the image's reading stands where they hold. Any
@@ -4595,7 +4609,9 @@ pub(crate) fn partner_before_image_miss<T: Decide + Bounds + CertifiedEnclosure>
         } | SsiError::CertificateEscalated {
             limb: SsiLimb::ImageMiss | SsiLimb::OnLocus,
             ..
-        } | SsiError::WallImage(crate::WallImageStop::OffWall { .. })
+        } | SsiError::WallImage(
+            crate::WallImageStop::OffWall { .. } | crate::WallImageStop::Spent(_)
+        )
     ) {
         return missed;
     }
@@ -4623,7 +4639,8 @@ pub(crate) fn partner_before_image_miss<T: Decide + Bounds + CertifiedEnclosure>
 ///   mint and rest carry it), located as limb 1's refusal is at every
 ///   parameter the foot path stood past the band at, each a point span;
 /// - any other refusal is not located: no density of samples answers a
-///   foot that does not settle or an ambiguous branch.
+///   foot that does not settle, an ambiguous branch or an image out of
+///   work.
 pub(crate) fn located_image_refusal(
     refusal: crate::carrier_image::ImageRefusal,
     carrier: &NurbsCurve3<f64>,
@@ -4631,7 +4648,7 @@ pub(crate) fn located_image_refusal(
     band: Band,
 ) -> Located {
     use crate::carrier_image::ImageRefusal as I;
-    let reading = matches!(refusal, I::Miss(_) | I::OffWall { .. });
+    let reading = matches!(refusal, I::Miss(_) | I::Spent(_) | I::OffWall { .. });
     if let (true, Some(partner)) = (reading, partner) {
         let mut refused = Refused::default();
         if let Err(partner) = incidence_limbs(
@@ -4793,12 +4810,9 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
     // The extent levers the clearance; its upper end is the ladder's
     // widest rung.
     let widest = extent.ends().map_or(f64::NAN, Ends::hi);
-    // The carrier's point where an image is cut at a seam.
-    let at_cut = |t: f64| {
-        // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — certify_branch: a
-        //   parameter the image was cut at, read as a place of the carrier
-        Box3::point_of(carrier.eval(T::from_computed(t)))
-    };
+    // The carrier's point where an image is cut at a seam: an end both
+    // pieces' tubes are held to, wherever the cut had been.
+    let at_cut = |t: f64| Box3::point_of(carrier.eval_at(t));
     let tube = |a: &SsiOperand<'_, T>, b: &SsiOperand<'_, T>| -> Result<_, SsiError> {
         Ok(match (a, b) {
             (SsiOperand::Analytic(s1), SsiOperand::Analytic(s2)) => {
@@ -5489,7 +5503,7 @@ mod tests {
     /// `bound(k)`, returning the bound it stopped on, how many hulls it
     /// built and the stop that ended the rounds.
     #[allow(clippy::panic)]
-    fn subdivided(bound: impl Fn(usize) -> f64) -> (f64, usize, crate::HullStop) {
+    fn subdivided(bound: impl Fn(usize) -> f64) -> (f64, usize, crate::BoundStop) {
         use super::{Subdivided, subdivide};
         let band = geom_core::Band::new(1e-9, 1e-8).unwrap_or_else(|e| panic!("{e}"));
         let calls = core::cell::Cell::new(0);
@@ -5513,7 +5527,7 @@ mod tests {
     /// a hull that clears says so.
     #[test]
     fn the_subdivision_stalls_on_two_idle_rounds_against_the_lowest_bound() {
-        use crate::HullStop::{Cleared, Stall};
+        use crate::BoundStop::{Cleared, Stall};
         assert_eq!(subdivided(|k| [1.0, 2.0, 1.5, 1e-12][k]), (1.0, 3, Stall));
         // One idle round is let pass.
         assert_eq!(
@@ -5535,7 +5549,7 @@ mod tests {
     fn a_run_of_unbounded_hulls_halves_until_the_cuts_are_spent() {
         assert_eq!(
             subdivided(|_| f64::INFINITY),
-            (f64::INFINITY, 12, crate::HullStop::Work)
+            (f64::INFINITY, 12, crate::BoundStop::Work)
         );
     }
 
@@ -8999,7 +9013,7 @@ mod tests {
             let mut at = super::Refused::default();
             let err = hull_limb::<Interval>(
                 arm,
-                Subdivided::Bound(hull, crate::HullStop::Stall),
+                Subdivided::Bound(hull, crate::BoundStop::Stall),
                 0.0,
                 band,
                 &mut at,

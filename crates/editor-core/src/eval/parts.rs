@@ -17,26 +17,28 @@
 //! evaluation ran at). Each answers a different question, and unifying
 //! any two would answer one of them wrongly.
 //!
-//! # A document's parts are entered before it evaluates
+//! # A part is entered before any instance of it evaluates
 //!
-//! At every depth, an evaluation reads its parts from a [`Reached`]
-//! table filled before its mate solve and its node map run, by `&`,
-//! with no lock: a node map on rayon workers reads it as the serial
-//! walk does. Nothing evaluates a part on a miss; a miss is the typed
+//! At every depth, a node reads its parts from a [`Reached`] table, by
+//! `&`: a place for each part, filled once, before any node that reads
+//! it runs. Nothing evaluates a part on a miss; a miss is the typed
 //! kernel defect [`PartFault::NotEntered`], an ask that escaped
 //! [`instantiated`], the one census of the asks.
 //!
-//! The top fills its table serially, after its admission has charged
-//! every instance the cost of building its part against the run's
-//! member budget, without building anything
-//! ([`super::EvalOptions::member_budget`], [`PartStore::charge`]: the
-//! descent below, walked with nothing built, charged at every build
-//! the descent makes): each instance the admission admitted is entered
-//! in the schedule's order ([`PartStore::enter`]), each distinct key
-//! evaluated at most once at the top, under a shielding verdict
-//! bracket ([`PartStore::row`]), so its decisions land on no node and
-//! its `probe` samples reach the caller's sink ahead of every node's,
-//! whatever schedule the node map then runs. Each successful row is
+//! At the top each distinct part is a step of the run beside its nodes
+//! ([`PartStore::enter`]), read by every instance of it and so by
+//! whatever reads one: a node that reads no instance does not wait for
+//! it. In the serial order the parts stand ahead of every node, in the
+//! order of their first instances, so their `probe` samples lead every
+//! node's whatever was built first, and each is evaluated under a
+//! shielding verdict bracket, so its decisions land on no node.
+//!
+//! The run's admission comes before any of it, and builds nothing: it
+//! charges every instance the cost of building its part against the
+//! run's member budget ([`super::EvalOptions::member_budget`],
+//! [`PartStore::charge`]: the descent below, walked with nothing built,
+//! charged at every build the descent makes), and only the parts of the
+//! instances it admitted are entered. Each successful row is
 //! carried on the [`super::Evaluation`] ([`Carried`]) and reused by the
 //! run that names that evaluation as its prior — the node memo's
 //! argument: the pin says which content (A4), and the same content at
@@ -76,7 +78,7 @@
 use crate::say;
 use crate::sentence;
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use geom_core::Decide;
 
@@ -124,13 +126,13 @@ pub(crate) struct PartValue<T: topo::AtRestPolicy + Decide> {
     /// **The part's own at-rest census verdict**, its own rows first and
     /// then those it carried up: the overlaps between its copies,
     /// reported and never refused, as its own at-rest check reads them
-    /// (`checks::at_rest::reading`).
+    /// (`checks::at_rest::own_readings`).
     pub interference:
         Arc<Vec<PartRow<crate::checks::at_rest::Pinned<crate::checks::at_rest::DocInterference>>>>,
-    /// The census findings its gate refuses, its own first: inner
-    /// at-rest health is the outermost gate's business.
+    /// What its censuses could not look at, its own first, each with the
+    /// body whose census it was.
     pub at_rest:
-        Arc<Vec<PartRow<crate::checks::at_rest::Pinned<crate::checks::at_rest::AtRestEvidence>>>>,
+        Arc<Vec<PartRow<crate::checks::at_rest::Pinned<crate::checks::at_rest::CouldNotLook>>>>,
     /// **The rows its coincidence door owes an answer about**, its own
     /// first and then those it carried up, each with the document it is
     /// of: unproven, since the door's replay runs at rest, over that
@@ -206,6 +208,7 @@ impl<T: topo::AtRestPolicy + Decide> PartValue<T> {
                     a::CarriedInterference {
                         route,
                         pin: pinned.pin,
+                        read: pinned.finding.read,
                         finding: pinned.finding.finding,
                         doc: pinned.finding.doc,
                     }
@@ -219,7 +222,8 @@ impl<T: topo::AtRestPolicy + Decide> PartValue<T> {
                     a::CarriedAtRestFinding {
                         route,
                         pin: pinned.pin,
-                        finding: pinned.finding,
+                        read: pinned.finding.read,
+                        finding: pinned.finding.evidence,
                         held,
                     }
                 })
@@ -689,19 +693,19 @@ fn product_recourse(kind: crate::product::ProductErrorKind) -> ProductRecourse {
     }
 }
 
+/// What an instance reads of its part: the part's value, or why it has
+/// none.
+type Answered<T> = Result<PartValue<T>, PartFault>;
+
 /// One cache row: the resolved part, or the typed reason there is
 /// none. Keyed by `(DocRef, ambient ε bits)` — the module docs' key.
-type Rows<T> = BTreeMap<(DocRef, u64), Result<PartValue<T>, PartFault>>;
+type Rows<T> = BTreeMap<(DocRef, u64), Answered<T>>;
 
-/// **The serial part store**: rows filled one at a time, by `&mut`,
-/// outside any node map, as the top evaluation enters the instances
-/// its admission admitted ([`Self::enter`]). A running evaluation reads the [`Reached`]
-/// table the pass hands over, never this.
+/// **What the top builds its parts from**: the resolver, the options its
+/// parts inherit, and the charges its admission counts
+/// ([`Self::admit`]). Once admission is over nothing changes it, and each
+/// part is entered over it by `&` ([`Self::enter`]), on any thread.
 pub(crate) struct PartStore<'a, T: topo::AtRestPolicy + Decide> {
-    /// The symbolic record of each part run this store made, under the
-    /// reference it ran, in the order run: the replay's receipt counts
-    /// each once.
-    pub(crate) built: Vec<(DocRef, Arc<geom_core::sym::NodeRecord>)>,
     resolver: Option<&'a Arc<dyn PartResolver>>,
     /// The ambient ε these rows were produced at, by bits — half the
     /// key, hoisted because it is constant within one store.
@@ -723,25 +727,17 @@ pub(crate) struct PartStore<'a, T: topo::AtRestPolicy + Decide> {
     /// node's [`super::ComputingTwist::for_node`]).
     #[cfg(any(test, feature = "test-support"))]
     twist: Option<super::ComputingTwist>,
-    rows: Rows<T>,
     /// **The build of record's parts, where the run is a dual's**
     /// ([`Self::with_record`]): each part is entered only where the
     /// record holds a build of it, and its run is bound to that build.
     record: Option<Arc<PartRecords>>,
-    /// The rows entered this run that the next may take up.
-    carried: BTreeMap<(DocRef, u64), PartValue<T>>,
     /// Each part's charge, as far as one is known: carried from the
     /// prior, and every part [`Self::charge`] has counted through.
     costs: Costs,
     /// The parts the top has charged an instance for: its own builds,
-    /// which its instances share ([`Self::row`]).
+    /// which its instances share.
     charged: std::collections::BTreeSet<(DocRef, u64)>,
-    /// How many referenced documents this store's descents evaluated,
-    /// at every depth — the D-3 sharing evidence. A counter, not a
-    /// timing claim. Every document below the top is evaluated by the
-    /// top's descent, so the top's count is every crossing the run
-    /// made.
-    evaluations: usize,
+    scalar: std::marker::PhantomData<fn() -> T>,
 }
 
 impl<'a, T: topo::AtRestPolicy + Decide> PartStore<'a, T> {
@@ -752,19 +748,16 @@ impl<'a, T: topo::AtRestPolicy + Decide> PartStore<'a, T> {
     ) -> Self {
         Self {
             resolver,
-            built: Vec::new(),
             eps_bits: tol.eps().to_bits(),
             boolean_sweep,
             symbols: false,
             allowance: geom_core::WorkAllowance::ONE,
             #[cfg(any(test, feature = "test-support"))]
             twist: None,
-            rows: BTreeMap::new(),
             record: None,
-            carried: BTreeMap::new(),
             costs: Costs::new(),
             charged: std::collections::BTreeSet::new(),
-            evaluations: 0,
+            scalar: std::marker::PhantomData,
         }
     }
 
@@ -801,57 +794,27 @@ impl<'a, T: topo::AtRestPolicy + Decide> PartStore<'a, T> {
     }
 }
 
-/// **The top's parts, entered** ([`PartStore::finish`]).
-pub(crate) struct Entry<T: topo::AtRestPolicy + Decide> {
-    /// What the evaluation's mate solve and node map read.
-    pub reached: Reached<T>,
-    /// What the evaluation carries for the run after it.
-    pub carried: Carried<T>,
-    /// How many referenced documents the pass evaluated, at every
-    /// depth.
-    pub evaluations: usize,
-    /// The symbolic record of each part run made, under the reference
-    /// it ran, in the order run.
-    pub built: Vec<(DocRef, Arc<geom_core::sym::NodeRecord>)>,
+/// A row a run carries for the next, under its key.
+pub(super) type Row<T> = ((DocRef, u64), PartValue<T>);
+
+/// **One part, entered** ([`PartStore::enter`]).
+pub(crate) struct EnteredPart<T: topo::AtRestPolicy + Decide> {
+    /// What the instances of the part read; [`super::Canceled`] where the
+    /// run was canceled before it was built.
+    pub(super) row: Result<Answered<T>, super::Canceled>,
+    /// Whether the run after this one may take the row up: a faulted one
+    /// is asked again.
+    pub(super) carried: bool,
+    /// The record of each document the build evaluated, at every depth,
+    /// under its reference, in the order run: the crossings of the
+    /// document seam this part made.
+    pub(super) built: super::underway::Built,
 }
 
 impl<T: super::EvalScalar> PartStore<'_, T> {
-    /// The part `doc_ref` denotes, evaluated on its first ask and kept.
-    ///
-    /// **The evaluation runs inside a shielding verdict bracket.** An
-    /// instantiate node's log is the decisions its op made about its
-    /// own content, the same whether or not its part was evaluated in
-    /// this run (same content key ⇒ same decisions, D9), so the part's
-    /// unbracketed decisions — its mate solve, its profile pre-passes,
-    /// the gather of its product — must land on no instance. Its
-    /// `probe` samples go to whatever sink the caller installed.
-    ///
-    /// `record` is the build of record's evaluation of the same part, a
-    /// dual's run is bound to ([`Refusals`]); `None` at a scalar that is
-    /// its own record.
-    pub(crate) fn row(
-        &mut self,
-        doc_ref: &DocRef,
-        tol: Tol,
-        cancel: &super::CancelToken,
-        record: Option<Arc<Refusals>>,
-    ) -> Result<PartValue<T>, PartFault> {
-        let key = (*doc_ref, self.eps_bits);
-        if let Some(hit) = self.rows.get(&key) {
-            return hit.clone();
-        }
-        let value = {
-            let _shield = geom_core::k_stats::Bracket::open();
-            self.resolve_and_evaluate(doc_ref, tol, cancel, record)
-        };
-        self.rows.insert(key, value.clone());
-        value
-    }
-
     /// **What an instance of `doc_ref` at the top charges**, against
     /// `remaining` of the run's member budget: nothing where the top has
-    /// charged that part already (its instances share one build,
-    /// [`Self::row`]), and otherwise the part's charge
+    /// charged that part already (its instances share one build), and otherwise the part's charge
     /// ([`Self::charge`]). `None` where it passes `remaining`.
     pub(crate) fn admit(
         &mut self,
@@ -901,7 +864,7 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
             return Ok(Some(0));
         };
         // Resolving decides nothing of this run, as the build's own
-        // resolution does not ([`Self::row`]).
+        // resolution does not ([`Self::enter`]).
         let _shield = geom_core::k_stats::Bracket::open();
         if cancel.is_canceled() {
             return Err(super::Canceled);
@@ -958,25 +921,32 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
         }
     }
 
-    /// **One instance's part, entered**: the row for `doc_ref`, from
-    /// this store, from `prior`'s carried rows, or evaluated here
-    /// ([`Self::row`]). The top enters each instance its admission
-    /// admitted, in the schedule's order, once the whole charge fits
-    /// ([`super::evaluate`]), so building a part decides nothing about
-    /// the budget. A row evaluated while `cancel` fired is not carried,
-    /// nor is a faulted one; once `cancel` fires nothing more is
-    /// evaluated, and the evaluation, canceled, runs no node to ask.
+    /// **A part the top instantiates, entered**: its row, from `prior`'s
+    /// carried rows, or evaluated here. Admission has charged the whole
+    /// run before the first is entered ([`super::evaluate`]), so building
+    /// a part decides nothing about the budget. A row evaluated while
+    /// `cancel` fired is no row: no node of a canceled run asks for it.
+    ///
+    /// **The evaluation runs inside a shielding verdict bracket.** An
+    /// instantiate node's log is the decisions its op made about its
+    /// own content, the same whether or not its part was evaluated in
+    /// this run (same content key ⇒ same decisions, D9), so the part's
+    /// unbracketed decisions (its mate solve, its profile pre-passes,
+    /// the gather of its product) must land on no instance. Its
+    /// `probe` samples go to whatever sink the caller installed.
     pub(crate) fn enter(
-        &mut self,
+        &self,
         doc_ref: DocRef,
         prior: Option<&Carried<T>>,
         cancel: &super::CancelToken,
         tol: Tol,
-    ) {
+    ) -> EnteredPart<T> {
         let key = (doc_ref, self.eps_bits);
-        if self.rows.contains_key(&key) {
-            return;
-        }
+        let entered = |row, carried| EnteredPart {
+            row: Ok(row),
+            carried,
+            built: Vec::new(),
+        };
         // A dual enters only a part its record holds a build of, bound to
         // that build. Where the record holds none, every instance of the
         // part is refused before it runs ([`super::RecordBinding`]), so
@@ -985,7 +955,7 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
             None => None,
             Some(records) => match records.get(&key) {
                 Some(Ok(tree)) => Some(Arc::clone(tree)),
-                Some(Err(_)) | None => return,
+                Some(Err(_)) | None => return entered(Err(PartFault::NotEntered), false),
             },
         };
         // A prior's row is reused as the record's build of the part only
@@ -1008,31 +978,32 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
             .and_then(|p| p.rows.get(&key))
             .filter(|value| paired(value) && holds(value))
         {
-            self.carried.insert(key, value.clone());
-            self.rows.insert(key, Ok(value.clone()));
-            return;
+            return entered(Ok(value.clone()), true);
         }
-        if cancel.is_canceled() {
-            return;
-        }
-        if let Ok(value) = self.row(&doc_ref, tol, cancel, record)
-            && !cancel.is_canceled()
-        {
-            self.carried.insert(key, value);
+        let mut built = Vec::new();
+        let row = {
+            let _shield = geom_core::k_stats::Bracket::open();
+            self.resolve_and_evaluate(&doc_ref, tol, cancel, record, &mut built)
+        };
+        let row = row.and_then(|row| {
+            if cancel.is_canceled() {
+                Err(super::Canceled)
+            } else {
+                Ok(row)
+            }
+        });
+        EnteredPart {
+            carried: matches!(row, Ok(Ok(_))),
+            row,
+            built,
         }
     }
 
-    /// **The top's parts, entered**: the rows [`Self::enter`] took, which
-    /// the evaluation reads, and those it carries for the run after it.
-    pub(crate) fn finish(self) -> Entry<T> {
-        Entry {
-            reached: Reached(self.rows),
-            carried: Carried {
-                rows: self.carried,
-                costs: self.costs,
-            },
-            evaluations: self.evaluations,
-            built: self.built,
+    /// The charges, for the runs after this one, and no row yet.
+    pub(super) fn charges(&self) -> Carried<T> {
+        Carried {
+            rows: BTreeMap::new(),
+            costs: self.costs.clone(),
         }
     }
 
@@ -1052,21 +1023,27 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
     /// two. Rows no instance asks for are evaluated too (the module
     /// docs say what that reaches).
     ///
-    /// Bound to `record` (a dual's run, [`Self::row`]), each document on
+    /// Bound to `record` (a dual's run, [`Self::enter`]), each document on
     /// the way down is bound to the record's build of it, read off its
     /// parent's: a part the record built is entered bound to that build,
     /// and one it holds a fault for takes that fault without being
     /// resolved, its instances refused by the binding before they run.
     fn resolve_and_evaluate(
-        &mut self,
+        &self,
         doc_ref: &DocRef,
         tol: Tol,
         cancel: &super::CancelToken,
         record: Option<Arc<Refusals>>,
-    ) -> Result<PartValue<T>, PartFault> {
-        let resolver = self.resolver.ok_or(PartFault::NoResolver)?;
+        built: &mut super::underway::Built,
+    ) -> Result<Answered<T>, super::Canceled> {
+        let Some(resolver) = self.resolver else {
+            return Ok(Err(PartFault::NoResolver));
+        };
         let mut path = Vec::new();
-        let mut current = Entered::enter(resolver, &path, doc_ref, tol)?;
+        let mut current = match Entered::enter(resolver, &path, doc_ref, tol) {
+            Ok(entered) => entered,
+            Err(fault) => return Ok(Err(fault)),
+        };
         let mut current_record = record;
         path.push(*doc_ref);
         let mut waiting: Vec<(Entered<T>, Option<Arc<Refusals>>)> = Vec::new();
@@ -1124,14 +1101,14 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
                 )
             });
             let record = Arc::new(record);
-            self.built.push((current.doc_ref, Arc::clone(&record)));
-            let value = value.map(|mut value| {
+            built.push((current.doc_ref, Arc::clone(&record)));
+            let value = value?.map(|mut value| {
                 value.sym = record;
                 value
             });
             path.pop();
             let Some((parent, parent_record)) = waiting.pop() else {
-                return value;
+                return Ok(value);
             };
             let done = core::mem::replace(&mut current, parent);
             current_record = parent_record;
@@ -1150,16 +1127,20 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
     /// Bound to `record`, the build of record's evaluation of the same
     /// document, the run refuses every node that one refused before it
     /// runs ([`super::RecordBinding::of_part`]).
+    ///
+    /// # Errors
+    ///
+    /// [`super::Canceled`] where `cancel` stopped the run: a run that did
+    /// not finish has no product.
     fn evaluate_entered(
-        &mut self,
+        &self,
         doc: &Arc<ProfileDoc>,
         doc_ref: DocRef,
         reached: Rows<T>,
         cancel: &super::CancelToken,
         tol: Tol,
         record: Option<&Refusals>,
-    ) -> Result<PartValue<T>, PartFault> {
-        self.evaluations += 1;
+    ) -> Result<Answered<T>, super::Canceled> {
         let charged = self
             .costs
             .get(&(doc_ref, self.eps_bits))
@@ -1175,6 +1156,9 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
         let opts = super::EvalOptions {
             epoch: super::Epoch::mint(),
             parallel: false,
+            // A schedule a test sets is the top run's alone.
+            #[cfg(any(test, feature = "test-support"))]
+            rehearsal: None,
             boolean_sweep: self.boolean_sweep,
             resolver: self.resolver.map(Arc::clone),
             // NOT inherited, unlike the two rows above: a parameter box
@@ -1229,30 +1213,34 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
             doc,
             cancel,
             &opts,
-            Reached(reached),
+            Reached::of(reached),
             binding.as_ref().map(Result::as_ref),
             &doc_ref.pin,
             tol,
         );
+        let evaluation = match evaluation {
+            Ok(evaluation) => evaluation,
+            Err(stopped) => match stopped.halted() {
+                Some(super::Halted::Exhausted { at, held, budget }) => unreachable!(
+                    "a part's build ran out of the {budget} listing steps admission charged it, \
+                     at {at:?} with {held} held: admission charged this build its own families' \
+                     steps and its parts', and it lists only its own, so only a charge that \
+                     walked the descent apart from the build can run out"
+                ),
+                Some(super::Halted::Canceled) | None => return Err(super::Canceled),
+            },
+        };
         let refused = Arc::new(Refusals {
             doc: Arc::clone(doc),
             allowance: self.allowance,
             nodes: evaluation
                 .nodes
                 .iter()
-                .filter(|(_, r)| matches!(r, super::NodeResult::Failed(_)))
+                .filter(|(_, r)| matches!(***r, super::NodeResult::Failed(_)))
                 .map(|(&id, _)| id)
                 .collect(),
             parts: Arc::new(part_records),
         });
-        if let super::EvalOutcome::Exhausted { at, held, budget } = evaluation.outcome {
-            unreachable!(
-                "a part's build ran out of the {budget} listing steps admission charged it, at \
-                 {at:?} with {held} held: admission charged this build its own families' steps \
-                 and its parts', and it lists only its own, so only a charge that walked the \
-                 descent apart from the build can run out"
-            );
-        }
         // A2's uniformity: what a document MEANS is its product, one
         // rule everywhere. A failed node inside the part surfaces
         // through the product door's own typed refusal — and its
@@ -1265,7 +1253,7 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
         // truth about what instantiating a document means.
         let product = match crate::product::product_recorded(doc, &evaluation, tol) {
             Ok(product) => product,
-            Err(e) => return Err(product_fault(e, evaluation, doc)),
+            Err(e) => return Ok(Err(product_fault(e, evaluation, doc))),
         };
         // The whole product crosses the seam, not a slice of it: what
         // a document MEANS is its product, and its mates' identity and
@@ -1274,112 +1262,97 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
         // one row set.
         let parts = product.parts;
         let pieces = product.pieces.clone();
-        // Its door rows, quiet as its own assertions quiet them, and
-        // those its parts carried up; proven where a report asks.
+        // What crosses the seam with the product is the part's report of
+        // itself: its own rows, quiet as its own assertions quiet them
+        // and read as its own checks read them, then those its parts
+        // carried up. The coincidence rows are proven where a report
+        // asks.
+        use crate::checks::at_rest as a;
+        let pinned_doc = || a::PinnedDoc::new(Arc::clone(doc));
         let own = crate::checks::door_rows(
             &**doc,
             &evaluation,
             &crate::checks::Subject::Product(&product),
             tol,
         );
-        let door_rows = (!own.is_empty())
-            .then(|| {
+        let mut door_rows = Vec::new();
+        if !own.is_empty() {
+            let rows = a::DocRows {
+                doc: pinned_doc(),
+                sets: own.into(),
+            };
+            door_rows.push(PartRow::unspoken(
+                doc_ref.id,
+                a::Pinned {
+                    pin: doc_ref.pin,
+                    finding: rows,
+                },
+            ));
+        }
+        let mut interference = Vec::new();
+        let mut at_rest = Vec::new();
+        for (read, reading) in a::own_readings(&**doc, Some(&product), &product.assembles, tol) {
+            interference.extend(reading.interference.into_iter().map(|finding| {
                 PartRow::unspoken(
                     doc_ref.id,
-                    crate::checks::at_rest::Pinned {
+                    a::Pinned {
                         pin: doc_ref.pin,
-                        finding: crate::checks::at_rest::DocRows {
-                            doc: crate::checks::at_rest::PinnedDoc::new(Arc::clone(doc)),
-                            sets: own.into(),
+                        finding: a::DocInterference {
+                            doc: pinned_doc(),
+                            read,
+                            finding,
                         },
                     },
                 )
-            })
-            .into_iter()
-            .chain(
-                crate::checks::carried_coincidences(&evaluation)
-                    .into_iter()
-                    .map(|row| {
-                        PartRow::below(
-                            &**doc,
-                            row.route,
-                            crate::checks::at_rest::Pinned {
-                                pin: row.pin,
-                                finding: row.rows,
-                            },
-                            Arc::default(),
-                        )
-                    }),
-            )
-            .collect();
-        // The part's own verdict on what its censuses found, the
-        // product's and each door's, read as its own at-rest check reads
-        // them, so the document instantiating it reports each finding
-        // once, as the part's.
-        let crate::checks::at_rest::WholeReading {
-            reading: seam,
-            carried_interference,
-            carried_at_rest,
-        } = crate::checks::at_rest::whole_reading(doc, &product, tol);
-        Ok(PartValue {
+            }));
+            at_rest.extend(reading.could_not_look.into_iter().map(|evidence| {
+                PartRow::own(
+                    &**doc,
+                    doc_ref.id,
+                    a::Pinned {
+                        pin: doc_ref.pin,
+                        finding: a::CouldNotLook { read, evidence },
+                    },
+                )
+            }));
+        }
+        let a::CarriedFindings {
+            interference: carried_interference,
+            at_rest: carried_at_rest,
+            coincidences,
+        } = a::carried_findings(&evaluation);
+        interference.extend(carried_interference.into_iter().map(|row| {
+            let body = a::Pinned {
+                pin: row.pin,
+                finding: a::DocInterference {
+                    doc: row.doc,
+                    read: row.read,
+                    finding: row.finding,
+                },
+            };
+            PartRow::below(&**doc, row.route, body, Arc::default())
+        }));
+        at_rest.extend(carried_at_rest.into_iter().map(|row| {
+            let body = a::Pinned {
+                pin: row.pin,
+                finding: a::CouldNotLook {
+                    read: row.read,
+                    evidence: row.finding,
+                },
+            };
+            PartRow::below(&**doc, row.route, body, row.held)
+        }));
+        door_rows.extend(coincidences.into_iter().map(|row| {
+            let body = a::Pinned {
+                pin: row.pin,
+                finding: row.rows,
+            };
+            PartRow::below(&**doc, row.route, body, Arc::default())
+        }));
+        Ok(Ok(PartValue {
             sym: Arc::default(),
-            interference: Arc::new(
-                seam.interference
-                    .into_iter()
-                    .map(|finding| {
-                        PartRow::unspoken(
-                            doc_ref.id,
-                            crate::checks::at_rest::Pinned {
-                                pin: doc_ref.pin,
-                                finding: crate::checks::at_rest::DocInterference {
-                                    doc: crate::checks::at_rest::PinnedDoc::new(Arc::clone(doc)),
-                                    finding,
-                                },
-                            },
-                        )
-                    })
-                    .chain(carried_interference.into_iter().map(|row| {
-                        PartRow::below(
-                            doc,
-                            row.route,
-                            crate::checks::at_rest::Pinned {
-                                pin: row.pin,
-                                finding: crate::checks::at_rest::DocInterference {
-                                    doc: row.doc,
-                                    finding: row.finding,
-                                },
-                            },
-                            Arc::default(),
-                        )
-                    }))
-                    .collect(),
-            ),
-            at_rest: Arc::new(
-                seam.could_not_look
-                    .into_iter()
-                    .map(|finding| {
-                        PartRow::own(
-                            doc,
-                            doc_ref.id,
-                            crate::checks::at_rest::Pinned {
-                                pin: doc_ref.pin,
-                                finding,
-                            },
-                        )
-                    })
-                    .chain(carried_at_rest.into_iter().map(|row| {
-                        PartRow::below(
-                            doc,
-                            row.route,
-                            crate::checks::at_rest::Pinned {
-                                pin: row.pin,
-                                finding: row.finding,
-                            },
-                            row.held,
-                        )
-                    }))
-                    .collect(),
-            ),
+            interference: Arc::new(interference),
+            at_rest: Arc::new(at_rest),
             door_rows: Arc::new(door_rows),
             refused,
             body: super::Framed::in_frame(Arc::new(product.body), product.frame),
@@ -1390,22 +1363,66 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
                 censused: true,
                 ..super::Carry::default()
             },
-        })
+        }))
     }
 }
 
-/// **The parts an evaluation instantiates, already evaluated**: what
-/// its mate solve and node map read, by `&`, from any thread.
-pub(crate) struct Reached<T: topo::AtRestPolicy + Decide>(Rows<T>);
+/// **The parts an evaluation instantiates**: what its nodes read, by
+/// `&`, from any thread. A place for each, filled once, by the step that
+/// enters the part, before any instance of it runs.
+pub(crate) struct Reached<T: topo::AtRestPolicy + Decide>(
+    BTreeMap<(DocRef, u64), OnceLock<Answered<T>>>,
+);
 
 impl<T: topo::AtRestPolicy + Decide> Reached<T> {
-    /// The row `doc_ref` has at `tol`'s ε. A reference with none was
-    /// not entered: [`PartFault::NotEntered`].
-    pub(crate) fn get(&self, doc_ref: &DocRef, tol: Tol) -> Result<PartValue<T>, PartFault> {
-        self.0
-            .get(&(*doc_ref, tol.eps().to_bits()))
+    /// Every part entered already.
+    fn of(rows: Rows<T>) -> Self {
+        Self(
+            (rows.into_iter())
+                .map(|(key, row)| (key, OnceLock::from(row)))
+                .collect(),
+        )
+    }
+
+    /// A place for each of `parts`, none entered.
+    pub(super) fn awaiting(parts: impl IntoIterator<Item = DocRef>, tol: Tol) -> Self {
+        let bits = tol.eps().to_bits();
+        Self(
+            (parts.into_iter())
+                .map(|part| ((part, bits), OnceLock::new()))
+                .collect(),
+        )
+    }
+
+    /// `doc_ref` is entered, as `row`.
+    pub(super) fn fill(&self, doc_ref: DocRef, tol: Tol, row: Answered<T>) {
+        let place = self.0.get(&(doc_ref, tol.eps().to_bits()));
+        let filled = place.map(|place| place.set(row).is_ok());
+        assert_eq!(filled, Some(true), "a part is entered once: {doc_ref:?}");
+    }
+
+    /// The row `doc_ref` has at `tol`'s ε. A reference with no place was
+    /// not to be entered: [`PartFault::NotEntered`].
+    ///
+    /// # Panics
+    ///
+    /// Where the part has a place and is not entered yet: the reader has
+    /// no instance of it upstream, and would read what the schedule
+    /// happened to have reached.
+    pub(crate) fn get(&self, doc_ref: &DocRef, tol: Tol) -> Answered<T> {
+        self.row(&(*doc_ref, tol.eps().to_bits()))
             .cloned()
             .unwrap_or(Err(PartFault::NotEntered))
+    }
+
+    fn row(&self, key: &(DocRef, u64)) -> Option<&Answered<T>> {
+        let place = self.0.get(key)?;
+        assert!(
+            place.get().is_some(),
+            "a part is read before it is entered: {:?}",
+            key.0
+        );
+        place.get()
     }
 
     /// Whether this run's row for `doc_ref` at `tol`'s ε is the one
@@ -1414,7 +1431,7 @@ impl<T: topo::AtRestPolicy + Decide> Reached<T> {
     /// here, or faulted, is not.
     pub(crate) fn carried_from(&self, prior: &Carried<T>, doc_ref: &DocRef, tol: Tol) -> bool {
         let key = (*doc_ref, tol.eps().to_bits());
-        match (self.0.get(&key), prior.rows.get(&key)) {
+        match (self.row(&key), prior.rows.get(&key)) {
             (Some(Ok(ours)), Some(theirs)) => Arc::ptr_eq(&ours.refused, &theirs.refused),
             _ => false,
         }
@@ -1422,7 +1439,7 @@ impl<T: topo::AtRestPolicy + Decide> Reached<T> {
 }
 
 /// **The successful rows an evaluation carries for the next**
-/// ([`PartStore::finish`]): the next run that names it as its
+/// ([`PartStore::enter`]): the next run that names it as its
 /// prior takes each row its own census names from here instead of
 /// evaluating the part again.
 pub(crate) struct Carried<T: topo::AtRestPolicy + Decide> {
@@ -1466,6 +1483,15 @@ pub(crate) type OwnSteps<'o> =
 /// its own families' and every build below it ([`PartStore::charge`]).
 type Costs = BTreeMap<(DocRef, u64), u64>;
 
+impl<T: topo::AtRestPolicy + Decide> Clone for Carried<T> {
+    fn clone(&self) -> Self {
+        Self {
+            rows: self.rows.clone(),
+            costs: self.costs.clone(),
+        }
+    }
+}
+
 impl<T: topo::AtRestPolicy + Decide> Carried<T> {
     /// No row carried: a nested evaluation, or one that entered none.
     pub(crate) fn none() -> Self {
@@ -1473,6 +1499,11 @@ impl<T: topo::AtRestPolicy + Decide> Carried<T> {
             rows: BTreeMap::new(),
             costs: Costs::new(),
         }
+    }
+
+    /// `row`, for the run after this one.
+    pub(super) fn carry(&mut self, (key, row): Row<T>) {
+        self.rows.insert(key, row);
     }
 
     /// **These rows and those `prior` holds beside them**, each with its
@@ -1709,8 +1740,12 @@ fn product_fault<T: topo::AtRestPolicy + Decide>(
         Box::new(move |held| PartFault::PartProductFailureUnrecorded { node, held })
     };
     let mut refusal_at = |failed: RecipeNodeId| match evaluation.nodes.remove(&failed) {
-        Some(super::NodeResult::Failed(failure)) => Ok(super::NodeRefusal::from(failure.kind)),
-        _ => Err(failed),
+        // Taken out of the evaluation, which nothing else holds.
+        Some(result) => match Arc::unwrap_or_clone(result) {
+            super::NodeResult::Failed(failure) => Ok(super::NodeRefusal::from(failure.kind)),
+            _ => Err(failed),
+        },
+        None => Err(failed),
     };
     let arm: Arm = match error {
         crate::product::ProductError::Read(NodeStanding::Failed { node }) => {
@@ -1754,7 +1789,6 @@ mod tests {
     use crate::ident::{ContentPin, DocRef, DocumentId};
     use crate::part::{PartResolver, ResolveFailure, ResolveFault};
     use geom_core::Tol;
-    use std::collections::BTreeMap;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -1898,47 +1932,46 @@ mod tests {
         }
     }
 
-    /// **A table never descends, and the store asks once per key.** An
-    /// ask the census did not enter refuses `NotEntered`; the store's
-    /// row resolves on its first ask and keeps even a faulted answer,
-    /// so a second ask in one run reaches no resolver. Goes red if a
-    /// table miss evaluates, or if the store re-resolves within a run.
+    /// A table with no place for a reference answers the typed kernel
+    /// defect; a place answers the row it was filled with. A reference
+    /// the resolver refuses is asked of it once, evaluates nothing, and
+    /// is not carried for the next run.
     #[test]
-    fn a_table_miss_refuses_not_entered_and_a_store_asks_once() {
+    fn a_table_miss_refuses_not_entered_and_a_refused_part_evaluates_nothing() {
         let counting = Arc::new(Counting::default());
         let resolver: Arc<dyn PartResolver> = counting.clone();
-        let asked = doc_ref("parts-unit-asked");
+        let (asked, tol) = (doc_ref("parts-unit-asked"), Tol::witness());
 
-        let table = Reached::<f64>(BTreeMap::new());
+        let table = Reached::<f64>::awaiting([asked], tol);
         assert!(
             matches!(
-                table.get(&asked, Tol::witness()),
+                table.get(&doc_ref("parts-unit-other"), tol),
                 Err(PartFault::NotEntered)
             ),
             "a table's miss is the kernel defect"
         );
 
         let defaults = super::super::EvalOptions::default();
-        let mut store =
-            PartStore::<f64>::new(Some(&resolver), defaults.boolean_sweep, Tol::witness());
-        let cancel = super::super::CancelToken::new();
-        for ask in 1..=2 {
-            assert!(
-                matches!(
-                    store.row(&asked, Tol::witness(), &cancel, None),
-                    Err(PartFault::Unresolved { .. })
-                ),
-                "ask {ask}: this resolver refuses the reference"
-            );
-        }
-        assert_eq!(
-            counting.0.load(Ordering::Relaxed),
-            1,
-            "two asks in one store resolve once"
+        let store = PartStore::<f64>::new(Some(&resolver), defaults.boolean_sweep, tol);
+        let entered = store.enter(asked, None, &super::super::CancelToken::new(), tol);
+        assert_eq!(counting.0.load(Ordering::Relaxed), 1);
+        assert!(entered.built.is_empty() && !entered.carried);
+        let Ok(row) = entered.row else {
+            panic!("nothing canceled the run");
+        };
+        table.fill(asked, tol, row);
+        assert!(
+            matches!(table.get(&asked, tol), Err(PartFault::Unresolved { .. })),
+            "this resolver refuses the reference"
         );
-        assert_eq!(
-            store.evaluations, 0,
-            "a refused resolution evaluates nothing"
-        );
+    }
+
+    /// **A part read before it is entered is a defect of the schedule**,
+    /// and never an answer.
+    #[test]
+    #[should_panic(expected = "a part is read before it is entered")]
+    fn a_part_read_before_it_is_entered_panics() {
+        let (asked, tol) = (doc_ref("parts-unit-asked"), Tol::witness());
+        let _ = Reached::<f64>::awaiting([asked], tol).get(&asked, tol);
     }
 }

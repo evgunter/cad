@@ -475,15 +475,14 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
         EditError::SlotDimensionMismatch {
             slot,
             expected,
-            found,
-        } => EditPayload {
+            found, read: _ } => EditPayload {
             slot: Some(slot_id_tag(slot)),
             expected: Some(slot_kind_tag(*expected)),
             found: Some(dim(*found)),
             ..none
         },
-        EditError::StructuralSlotNeedsStructuralEdit { slot }
-        | EditError::NotStructuralSlot { slot } => EditPayload {
+        EditError::StructuralSlotNeedsStructuralEdit { slot, read: _ }
+        | EditError::NotStructuralSlot { slot, read: _ } => EditPayload {
             slot: Some(slot_id_tag(slot)),
             ..none
         },
@@ -637,7 +636,8 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
                 count: Some(*ends),
                 ..none
             },
-            pncad::document::LoftFault::StrutPiece { strut, .. } => EditPayload {
+            pncad::document::LoftFault::StrutPiece { strut, .. }
+            | pncad::document::LoftFault::StrutUndrawn { strut, .. } => EditPayload {
                 node: Some(node.id()),
                 index: Some(*strut),
                 ..none

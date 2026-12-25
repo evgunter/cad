@@ -4766,6 +4766,15 @@ evidence and its time was never read on a runner. **Class: a landing without
 the hosted run has to run what only the hosted run does**, or name it as not
 run. The lanes' local gate (`ux/briefs`) lists the first two now.
 
+**2026-12-24. A path is written in the profile editor** (DOORS,
+`doors/author-a-sweep`). `sketch::ReadAs` says whether a node's steps are
+a profile's loops or a path, and `sketch::steps_of` says which nodes are
+written in steps: ask it where a `Node::Profile(..)` was matched for its
+steps. `ArgDoors::read_as` greys what would close a path. A new profile
+or path, made with a tool open, now leaves the tool, since the tool hid
+what was made. Evidence went on two rows here:
+`kernel-refusals-number-stations-loops-and-corners-from-zero` and
+`a-path-refusal-in-the-editor-names-its-verb-by-method`.
 **2026-12-24 08:38Z. Revolve asks for its axis, and a click on it makes the solid**
 (PR 10292; one full review, and my own read of the fixes).
 
@@ -4858,3 +4867,106 @@ style review, and my own read of the fixes).
   to three figures by hand (a P3 row at boxfinish).
 - A slot that reads a variable is written in the unit of that variable's value.
   That now holds for every refusal's words, and not only for a blend's.
+
+**2026-12-24 14:12Z. A run that stopped is a type of its own** (PR 10479; one full review
+with a second look, and my own read of the last fixes).
+
+- **Class: a trial that runs the whole document answers for more than was asked
+  of it.** With the type in place, every edit that is tried first was refused in
+  a document past its member budget. The compiler found each caller and could
+  not say what each one needs: a trial now asks for what the edit reads, and
+  says so where that is owed.
+- **A second look that compares with main, act by act, found what a read did
+  not**: 53 kinds of edit were tried on both, and one was refused here for the
+  wrong reason.
+- **Tests that never ran**: the new Python rows were red as written, since the
+  lane had not built the wheel. A lane that adds a Python row runs it.
+- Two scripts convert a branch's own callers (the PR's body). They are for the
+  few weeks in which branches from before it are open, and are not in the tree.
+- The row `a-cheap-result-waits-for-the-slow-one-beside-it` stays open: which
+  node runs when is the next PR.
+
+**2026-12-24 14:29Z. Spaces are told apart in text** (PR 10594; one style review, and my own
+read of the fixes).
+
+- **Class: a slow row that a change turns red is not seen before main.** The
+  `ci` profile leaves the slow set out, and this head had turned two of its rows
+  red. So had other merges of ours: the branch `ux/slow-rows-moved` takes them.
+  **A lane now runs, by name, the slow rows that its change can reach**, and not
+  only those in files that it edited (`lane-common.md` on `ux/briefs`).
+- **A label can say anything**, a generated name too, so names are told apart by
+  what each reads as in the end. Comparing the labels alone left a hole that the
+  README's sentence denied.
+- **A landing whose checks were red** (PR 10425, 13:18Z). The gates had failed
+  and I merged without reading their result, since the push and the merge were
+  one command after it. The three reds are main's own (PR 10580), and the PR's
+  body is corrected. **A landing reads each check's result from a file that names
+  the head, and refuses one that is red and has no row.**
+
+**2026-12-24 18:05Z. The slow rows that our own merges turned red** (PR 10749; the
+orchestrator's read, as only tests change).
+
+- **A pin that holds an id by its number moves at every new id before it.** One
+  variable more in a revolve (PR 10323) turned four tables red with no body and
+  no name moved. The digests now read an id by its rank among the ids that the
+  names mention, so an id that nothing names moves none of them. What proved the
+  new spelling: with the old one put back on the same tree, every old pin held.
+- **"Pinned, unjudged" was the debt here**: `kitchen_sink`'s digest had moved at
+  three merges, and nobody could say whether the body was right. A row now holds
+  the body to its recipe's closed form, so the next move of the digest can be
+  judged.
+- **A row whose distances were written for one ε** (from PR 10277) was red at the
+  other two. They are multiples of ε now.
+
+**2026-12-24 20:55Z. Every reader of a door's census logs what its counting decided**
+(PR 10762; one full review, since a pin that holds says nothing here: no corpus
+document has a node that reads such a door).
+
+- **The bug was old, and the serial walk hid it.** A `⊔`'s counting runs where
+  a reader first asks, and only that reader logged it. While nodes ran in one
+  order the first reader was always the same node. PR 10701 starts nodes as they
+  become ready, and a reviewer's drawn schedules found two records of one
+  document. So the cure lands first, and 10701 is green with it at that seed and
+  42 more.
+- **The rule for whoever keeps a result:** what a value works out late, for
+  whoever asks first, says the same and is recorded the same to every reader.
+  `Replayable::replay` is the door. Its steps are written out in three places
+  today, and the second PR (`ux/census-log-sym`) makes them one, beside the
+  symbolic record that is still its first reader's
+  (`work/borders/a-doors-census-logs-its-decisions-in-whichever-reader-runs-it-first`).
+
+**2026-12-24 22:22Z. A node starts once what it reads has settled** (PR 10701, the first
+half of what Ev decided on PR 10449; two full reviews, since what it could break
+shows only under some orders).
+
+- **Nobody sees it yet.** The viewer still asks for one node at a time. The next
+  PR turns the schedule on there, and keeps results from run to run. The row
+  `a-cheap-result-waits-for-the-slow-one-beside-it` closes with that one.
+- **Schedules drawn by seed found what threads did not.** The rows draw a
+  document and an order, and hold everything that a run says to the serial walk.
+  A reviewer's seed showed a `⊔`'s census on another reader's log, which is old
+  and was cured first (PR 10762). A plain run on threads had been green by luck.
+- **A guard that no row can see removed is not held.** The reviewers took guards
+  out one at a time. The wake after a step settles, the role that a step
+  inherits, and the counters' join could each go with every row green. Each has a
+  row now. Ask for such a list with every scheduler.
+- **The cost was in the wrong scene.** The first body measured 200 blocks side by
+  side, 10 to 20% slower. With placements in the document it was twice as slow,
+  from a search done once for each node before the first one started. Measure a
+  scheduler on a document whose nodes read each other.
+
+**2026-12-24 23:37Z. A pane asks for the results that it reads, by naming their nodes** (PR
+10755, one full review and a second reading of its fixes).
+
+- **One thing a person sees**: an extrude pressed while its profile is worked out
+  is as deep as the profile asks, where it was a centimetre with nothing said
+  (closed here).
+- **A state on the way can already say how the run ends.** The review's red row
+  read the last word off a run that was still settling. The seam says now which
+  word is the last, and the run does not.
+- **Pay for the looks and not for the steps.** The first head copied the run at
+  every step, 1,200 copies for 600 nodes. Now whoever looks takes the copy, one a
+  frame at most, and a row counts them.
+- **A question asked at every frame is counted, not timed.** The button compared
+  the whole profile in each frame. The row counts the comparisons over the app's
+  own frames: none at rest, one for a run.

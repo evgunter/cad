@@ -509,7 +509,7 @@ pub enum Answered {
     /// `None` for a node with no body.
     Door(BodyAsked, Option<ProductAct>),
     /// `None` where one press gives the copy one.
-    OwnSpace(RecipeNodeId, Option<&'static str>),
+    OwnSpace(RecipeNodeId, Option<std::borrow::Cow<'static, str>>),
     /// The label, or the steps in words where no one press does it.
     IntoWorld(Result<String, String>),
     /// Whether it does.
@@ -830,6 +830,8 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
         | K::Naming { .. }
         | K::Shell { .. }
         | K::ShellLaneUnsupported { .. }
+        | K::Draft { .. }
+        | K::DraftLaneUnsupported { .. }
         | K::WitnessBifurcation { .. }
         | K::SpaceMismatch { .. }
         | K::CrossingUnverified { .. }
@@ -1026,6 +1028,7 @@ fn refusal_offers(refusal: &Refusal) -> Offers {
         },
         Refusal::DrivenByExpression { .. }
         | Refusal::NoSuchSlot { .. }
+        | Refusal::NoSteps { .. }
         | Refusal::NoSuchVariable(_)
         | Refusal::NotOffered(_)
         | Refusal::OfferIsNamed(_)
@@ -1051,7 +1054,7 @@ fn refusal_offers(refusal: &Refusal) -> Offers {
         | Refusal::NoDocumentDirectory(_)
         | Refusal::SelfInstance { .. }
         | Refusal::PartHasNoProduct { .. }
-        | Refusal::ProfileEditStale { .. }
+        | Refusal::StepsEditStale { .. }
         | Refusal::BundleStale { .. }
         | Refusal::PlaceOnACopy { .. }
         | Refusal::SeveralSources { .. }
@@ -1068,6 +1071,7 @@ fn refusal_offers(refusal: &Refusal) -> Offers {
         | Refusal::ValueNotRemoved { .. }
         | Refusal::Draft(_)
         | Refusal::PlacementFails { .. }
+        | Refusal::Stopped(_)
         | Refusal::StrandedPick { .. }
         | Refusal::InTheProduct { .. }
         | Refusal::NotInTheProduct { .. }

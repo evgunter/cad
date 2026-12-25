@@ -1927,7 +1927,7 @@ impl crate::Say for SnapshotError {
             Self::OperandUnminted { node, slot, var } => say!(
                 f,
                 by.mention(node),
-                format_args!("'s {slot} reads "),
+                format_args!("'s {slot} {} ", slot.agree("reads", "read")),
                 by.var(var),
                 format_args!(
                     ", which the document's mint log does not hold as a \
@@ -2258,7 +2258,14 @@ impl crate::Say for SnapshotError {
                 ", and a name is unique within a document"
             ),
             Self::PickPath { var, at } => {
-                say!(f, crate::edit::PicksNoPiece(by.var(var), *at))
+                say!(
+                    f,
+                    crate::edit::PicksNoPiece {
+                        read: by.var(var),
+                        picks: "picks",
+                        at: *at
+                    }
+                )
             }
             Self::ProductRead { read, fault } => {
                 say!(
@@ -2311,7 +2318,7 @@ impl crate::Say for SnapshotError {
                 crate::SlotKind::Is(kind) if let Some(referenced) = kind.dimension() => say!(
                     f,
                     by.mention(node),
-                    format_args!(": slot {} reads ", slot.label()),
+                    format_args!(": slot {} reads ", by.slot(node.id(), *slot)),
                     by.var(var),
                     format_args!(
                         " as {} {referenced}, and it is declared {found}",
@@ -2321,7 +2328,11 @@ impl crate::Say for SnapshotError {
                 _ => say!(
                     f,
                     by.mention(node),
-                    format_args!("'s {slot} reads "),
+                    format_args!(
+                        "'s {} {} ",
+                        by.slot(node.id(), *slot),
+                        slot.agree("reads", "read")
+                    ),
                     by.var(var),
                     format_args!(
                         ", which is {} {found}, where it takes {expected}",
@@ -2372,7 +2383,7 @@ impl crate::Say for SnapshotError {
             Self::ObservedRead { node, slot, var } => say!(
                 f,
                 by.mention(node),
-                format_args!("'s slot {} reads ", slot.label()),
+                format_args!("'s slot {} reads ", by.slot(node.id(), *slot)),
                 by.var(var),
                 ", a measured value, which only an assertion reads"
             ),

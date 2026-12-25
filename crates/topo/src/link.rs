@@ -566,10 +566,12 @@ pub(crate) mod metric {
 
     /// **Why a distance read nothing** ([`settle_as`]): the two of a cone's
     /// reasons ([`Unsettled`](super::Unsettled)) a distance alone can give.
+    /// `E` is the escalation as the reading's own family carries it
+    /// ([`geom_core::Names::Escalation`]).
     #[derive(Clone, Copy, Debug)]
-    pub(crate) enum Refusal {
+    pub(crate) enum Refusal<E = Indeterminate> {
         /// In band: the gate's escalation, on the log.
-        InBand(Indeterminate),
+        InBand(E),
         /// Decided by the band, as `decided`, and read another way over
         /// the slack: no escalation. `lower` and `upper` are the distance
         /// moved down and up by the slack, each read, which straddle the
@@ -581,10 +583,30 @@ pub(crate) mod metric {
         },
         /// Decided by the band, as `decided`, and in band once the slack
         /// moved it: the moved reading's escalation.
-        Moved {
-            decided: Decided,
-            why: Indeterminate,
-        },
+        Moved { decided: Decided, why: E },
+    }
+
+    impl<E> Refusal<E> {
+        /// The refusal with its escalation out of its family, for a
+        /// reader that names no question from it.
+        fn erased<N: geom_core::decision::Names<Escalation = E>>(self) -> Refusal {
+            match self {
+                Self::InBand(why) => Refusal::InBand(N::erase(why)),
+                Self::Slack {
+                    decided,
+                    lower,
+                    upper,
+                } => Refusal::Slack {
+                    decided,
+                    lower,
+                    upper,
+                },
+                Self::Moved { decided, why } => Refusal::Moved {
+                    decided,
+                    why: N::erase(why),
+                },
+            }
+        }
     }
 
     /// [`sign_over`], keeping why it read nothing ([`Refusal`]): the
@@ -596,16 +618,19 @@ pub(crate) mod metric {
         d: Distance<T>,
         r: Reading<T>,
     ) -> Result<Sign, Refusal> {
-        settle_reported(name, d, r).map(|decided| decided.sign)
+        settle_reported(name, d, r)
+            .map(|decided| decided.sign)
+            .map_err(Refusal::erased::<N>)
     }
 
-    /// [`settle_as`], keeping the margin the band decided the sign on.
+    /// [`settle_as`], keeping the margin the band decided the sign on and
+    /// the escalation's family.
     pub(crate) fn settle_reported<N: geom_core::decision::Names, T: Decide>(
         name: N,
         d: Distance<T>,
         r: Reading<T>,
-    ) -> Result<Decided, Refusal> {
-        let got = decided_as(name, d.0, r.band).map_err(|e| Refusal::InBand(N::erase(e)))?;
+    ) -> Result<Decided, Refusal<N::Escalation>> {
+        let got = decided_as(name, d.0, r.band).map_err(Refusal::InBand)?;
         let Some(slack) = r.slack else {
             return Ok(got);
         };
@@ -641,10 +666,7 @@ pub(crate) mod metric {
                     upper,
                 })
             }
-            Err(why) => Err(Refusal::Moved {
-                decided: got,
-                why: N::erase(why),
-            }),
+            Err(why) => Err(Refusal::Moved { decided: got, why }),
         }
     }
 
@@ -709,7 +731,7 @@ pub(crate) mod metric {
             of,
             |side| {
                 let (d, r) = read(side);
-                settle_reported(names.0, d, r)
+                settle_reported(names.0, d, r).map_err(Refusal::erased::<N>)
             },
             band,
         )
@@ -730,7 +752,7 @@ pub(crate) mod metric {
             arm,
             |l| {
                 let (d, r) = read(l);
-                settle_reported(names.0, d, r)
+                settle_reported(names.0, d, r).map_err(Refusal::erased::<N>)
             },
             band,
         )
@@ -4425,9 +4447,9 @@ impl<T: Decide> Link<T> {
         // A point scalar reads a candidate as the point it is; an
         // enclosure keeps every point it stands for.
         let point_of = |t: T| t.point_value();
-        // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — Link::lowest_on,
-        //   Round::lowest_on: a closed-form root at T read down to its point and re-entered (a
-        //   place, decided on; reached by a dual)
+        // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — Link::lowest_on: a
+        //   closed-form root held still, so a piece's offset there carries the piece's own
+        //   derivative and no more; its reader reads the tangent, so it is no place
         let still = |t: T| point_of(t).map(T::from_computed);
         let flip = |sign: Option<Sign>| match sign {
             Some(Sign::Positive) => Some(Sign::Negative),
@@ -4966,17 +4988,15 @@ impl<T: Decide> Round<T> {
         let (w, u) = (self.across(self.off_centre(x0)), self.across(e));
         let ends = self.offset(x0)?.min(self.offset(x1)?);
         let t = -w.dot(u) / u.dot(u);
-        // Where the least is, is structure: a point scalar reads it as
-        // the point it is, a smooth stationary point, so its derivative
-        // is the offset's there (the envelope's); an enclosure with no
-        // bounded least reads every point of the segment.
+        // The least's place is a closed form and keeps its tangent: at
+        // a smooth stationary point it adds nothing to the offset's own
+        // derivative, and held to an end it is the end's constant. An
+        // enclosure with no bounded least reads every point of the
+        // segment.
         let t = if t.is_poison() || !t.is_bounded() {
             T::zero().enclosure_hull(T::one())
         } else {
-            // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — Link::lowest_on,
-            //   Round::lowest_on: a closed-form root at T read down to its point and re-entered (a
-            //   place, decided on; reached by a dual)
-            t.point_value().map_or(t, T::from_computed)
+            t
         };
         if t.is_poison() {
             return Ok(ends);
@@ -5919,7 +5939,8 @@ pub(crate) mod rest {
 
     /// **A tangent link whose lenses and lunes one order down are read**
     /// ([`super::second_order::lenses`]) over its remainder: its other
-    /// sectors, each sector a lune's wedge ends inside cut short there (a
+    /// sectors, each sector a lune's wedge ends inside cut short there (both
+    /// of the pair, where each runs on past the other's edge; a
     /// whole plane less the wedge of a sheet tangent to it along a line),
     /// and its horns but the lunes' caps, each lens or lune cut out of the
     /// remainder's material (a void) or added to it (a sliver). The link
@@ -5950,8 +5971,8 @@ pub(crate) mod rest {
                 sector: sectors[k].clone(),
                 face: link.faces[k].clone(),
             })
-            .chain(lenses.iter().filter_map(|w| {
-                w.rest.as_ref().map(|f| super::FaceSector {
+            .chain(lenses.iter().flat_map(|w| {
+                w.rest.iter().map(|f| super::FaceSector {
                     sector: f.sector.clone(),
                     face: f.face.clone(),
                 })
@@ -5981,7 +6002,13 @@ pub(crate) mod rest {
         let mut notes = Notes::default();
         for w in lenses {
             let ([i, j], (a, b)) = (w.pair, w.wedge);
-            let s = &sectors[w.own];
+            // The wedge as a sector of the one sheet that turns with it.
+            let s = &super::Sector {
+                outward: sectors[j].outward,
+                apex: sectors[j].apex,
+                wedges: vec![w.wedge],
+                closed: false,
+            };
             let others: Vec<usize> = (0..sectors.len()).filter(|&k| k != i && k != j).collect();
             if crosses_in_ball(link, &others, &rays, (a, b), rd, &mut notes) {
                 return TouchVerdict::Crossing;
@@ -6014,7 +6041,7 @@ pub(crate) mod rest {
                 others
                     .iter()
                     .map(|&k| &sectors[k])
-                    .chain(w.rest.as_ref().map(|f| &f.sector))
+                    .chain(w.rest.iter().map(|f| &f.sector))
                     .any(|t| on_sector(&link.cone, t, r, rd) != Some(false))
             });
             if reaches || crowded {
@@ -7366,15 +7393,15 @@ mod tests {
     ///
     /// - structure (`is_poison(`, `is_bounded(`, `point_value(`,
     ///   `plain_constant(`, `enclosure_hull(`, `structure_nonzero(`) is read
-    ///   only at fifteen named call sites, each
+    ///   only at fourteen named call sites, each
     ///   occurring once: four in `Link::lowest_on` (a candidate that is no
     ///   bounded number is skipped; a candidate's location, the least's
     ///   own candidate, its value and the tangent grafted onto it, and a
     ///   pair's runs read as points, through one `point_of`; a band
-    ///   joining two points of a point segment), four in
-    ///   `Round::lowest_on` (the same skip and location, the whole segment
-    ///   standing in where an enclosure has no bounded least, and a point
-    ///   scalar then reading its ends), two in `Round::reach_from_axis`
+    ///   joining two points of a point segment), three in
+    ///   `Round::lowest_on` (the same skip, the whole segment standing in
+    ///   where an enclosure has no bounded least, and a point scalar then
+    ///   reading its ends), two in `Round::reach_from_axis`
     ///   (a point exactly on the axis, and whether the scalar moves it),
     ///   two in `either` (a hull where the scalar holds one), one in
     ///   `Distance::clearance` (a segment whose length may be zero), and
@@ -7557,7 +7584,6 @@ mod tests {
                 "let t = if t.is_poison() || !t.is_bounded() {",
             ),
             (&round_lowest, "T::zero().enclosure_hull(T::one())"),
-            (&round_lowest, "t.point_value().map_or(t, T::from_computed)"),
             (&round_lowest, "if t.is_poison() {"),
             (
                 &reach_from_axis,

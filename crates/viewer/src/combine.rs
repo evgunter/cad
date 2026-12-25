@@ -1337,6 +1337,8 @@ impl Repicking {
             // source (`Source`, the body a `Place` places) by its
             // re-target.
             O::Side { .. } | O::Along { .. } | O::About { .. } | O::Space | O::Source => None,
+            // No tool writes a draft's reads.
+            O::Walls | O::Neutral | O::Pull => None,
             // A revolve's line is picked by the tool that picks it for a
             // new one (`crate::axispick::AxisTool`).
             O::AxisLine => None,
@@ -4086,6 +4088,61 @@ pub fn loft_op(
         then,
         v_degree: Formula::count(1),
     })
+}
+
+/// **The sweep tool**: a profile and the path it is carried along,
+/// committing one [`SessionOp::AddSweep`].
+///
+/// Its two seats want nodes of two kinds, so [`Seats::pick`] routes each
+/// pick to the one it can fill, and neither order is asked for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SweepTool {
+    seats: Seats,
+}
+
+impl Default for SweepTool {
+    fn default() -> Self {
+        Self {
+            seats: Seats::new([Seat::Profile, Seat::Path]),
+        }
+    }
+}
+
+impl SweepTool {
+    /// Feed one node pick, to the seat whose kind it is.
+    pub fn pick(&mut self, doc: &Doc<ProfileProgram>, node: RecipeNodeId) {
+        self.seats.pick(doc, node);
+    }
+
+    /// The seats, roles and picks together.
+    pub fn seats(&self) -> &Seats {
+        &self.seats
+    }
+
+    /// The survival step ([`crate::seats`]).
+    pub fn reconcile(&mut self, doc: &Doc<ProfileProgram>) -> Vec<SeatEvent> {
+        self.seats.reconcile(doc)
+    }
+
+    /// The held picks spoken again from `doc` ([`Seats::respeak`]).
+    pub fn respeak(&mut self, doc: &Doc<ProfileProgram>) {
+        self.seats.respeak(doc);
+    }
+
+    /// **The one committed edit**, its path's left along `heading` in the
+    /// profile's plane.
+    ///
+    /// # Errors
+    ///
+    /// [`SeatError::Empty`] naming the seat still open, the profile's
+    /// first.
+    pub fn op(&self, heading: Formula) -> Result<SessionOp, SeatError> {
+        Ok(SessionOp::AddSweep {
+            profile: self.seats.require(0)?,
+            path: self.seats.require(1)?,
+            heading,
+        })
+    }
 }
 
 #[cfg(test)]

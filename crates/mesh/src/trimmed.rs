@@ -240,7 +240,9 @@
 //!   realized column step and its row's gap, the smaller of the two
 //!   beside it where the rows are graded (the cone's); its band's on a
 //!   spline chart, where a node on a cut line is laid by each band
-//!   beside it at that band's steps.
+//!   beside it at that band's steps, and a strip that the trim leaves
+//!   past a cut reads its neighbour's
+//!   ([`crate::nurbs_cert::BandSchedule::clearing_step`]).
 //! - **Every loop is read**, a ring's sides as the outer loop's. A
 //!   period seam the loop runs along and a singular row
 //!   ([`singular_row_shape`]) are sides of the polygon like any other:
@@ -761,7 +763,7 @@ pub(crate) fn tessellate_trimmed(
                 crate::nurbs_cert::lattice_budget(tol.delta),
             )?;
             if let Some(c) = &creases {
-                c.cut_candidates(&mut cand);
+                c.cut_candidates(&mut cand)?;
             }
             (cand, Some(stats), stats.metric)
         }
@@ -1529,30 +1531,32 @@ impl TrimmedFace<'_> {
         // determinism contract. The indices are this attempt's own: a
         // retry starts a fresh `interior` and only the accepted
         // attempt's becomes the patch.
-        let mut used: Vec<usize> = Vec::new();
+        let mut kept = vec![false; candidates.len()];
         for f in cdt.inner_faces() {
             if !inside[f.fix().index()] {
                 continue;
             }
             for vtx in f.vertices() {
                 if let (_, _, Slot::Grid(k)) = meta[vtx.fix().index()] {
-                    used.push(k);
+                    kept[k] = true;
                 }
             }
         }
-        used.sort_unstable_by(|&a, &b| {
+        // In index order, which is sorted but for a later round's points.
+        let mut used: Vec<usize> = (0..candidates.len()).filter(|&k| kept[k]).collect();
+        used.sort_by(|&a, &b| {
             let ((ua, va), (ub, vb)) = (candidates[a], candidates[b]);
             va.total_cmp(&vb).then(ua.total_cmp(&ub))
         });
-        used.dedup();
         let mut interior: Vec<Point3<f64>> = Vec::with_capacity(used.len());
-        let mut grid_ids: HashMap<usize, PatchVertex> = HashMap::new();
+        // By candidate: `None` for one no kept triangle uses.
+        let mut grid_ids: Vec<Option<PatchVertex>> = vec![None; candidates.len()];
         for &k in &used {
             let (u, v) = candidates[k];
             #[allow(clippy::cast_possible_truncation)]
             let id = PatchVertex::Local(interior.len() as u32);
             interior.push(surface.eval(u, v));
-            grid_ids.insert(k, id);
+            grid_ids[k] = Some(id);
         }
         // Pass 2: emit and certify.
         //
@@ -1599,7 +1603,12 @@ impl TrimmedFace<'_> {
                 corners[k] = Corner {
                     id: match slot {
                         Slot::Boundary(id) => PatchVertex::Shared(id),
-                        Slot::Grid(c) => grid_ids[&c],
+                        Slot::Grid(c) => grid_ids[c].unwrap_or_else(|| {
+                            unreachable!(
+                                "grid point {c} is a kept triangle's corner, and pass 1 \
+                                 numbered every one of those"
+                            )
+                        }),
                     },
                     uv: [u, v],
                 };
@@ -3220,7 +3229,6 @@ fn per_cell_candidates(
     v: (f64, f64),
     budget: f64,
 ) -> Result<(Vec<Node>, ScheduleStats), TessellateError> {
-    let mut cand: Vec<Node> = Vec::new();
     let mut stats = ScheduleStats {
         grid_cells: 0,
         bands: 0,
@@ -3230,8 +3238,9 @@ fn per_cell_candidates(
     };
     let du = u.1 - u.0;
     let schedule = grid.band_schedule(u, v, budget)?;
+    let mut cand: Vec<Node> = Vec::with_capacity(schedule.nodes);
     stats.metric = schedule.metric;
-    for b in schedule.bands {
+    for (k, b) in schedule.bands.iter().enumerate() {
         stats.grid_cells += b.nuc * b.nvc;
         stats.bands += 1;
         stats.cap_bands += usize::from(b.cap);
@@ -3259,10 +3268,9 @@ fn per_cell_candidates(
                 }
             }
         };
-        // The band's own steps: a node on a cut line is laid by each
-        // band beside it, at that band's.
-        #[allow(clippy::cast_precision_loss)]
-        let step = (du / b.nuc as f64, (b.vb - b.va) / b.nvc as f64);
+        // A node on a cut line is laid by each band beside it, at that
+        // band's steps.
+        let step = schedule.clearing_step(k, du);
         for j in 0..=b.nvc {
             let vv = at(b.va, b.vb, j, b.nvc);
             if !(vv > v.0 && vv < v.1) {
@@ -3315,7 +3323,9 @@ struct ScheduleStats {
 /// - on a spline chart, its band's steps. A location on a cut line that
 ///   two bands lay is two nodes, one at each band's steps, and it is laid
 ///   only where both clear ([`lay`]): the box that counts is the larger
-///   on each axis;
+///   on each axis. A strip that the trim leaves past a cut lays its nodes
+///   at the steps of the band beside it, where those are the larger
+///   ([`crate::nurbs_cert::BandSchedule::clearing_step`]);
 /// - a crease's own node on a grid line is laid by each band that lays
 ///   that line, at that band's steps, under the same rule
 ///   ([`Creases::cut_candidates`]).
@@ -4215,7 +4225,12 @@ impl Creases {
     /// steps ([`Node`], "its own step"). No node is moved: one near a
     /// crease is not laid ([`lay`]), and the crease's own point on its
     /// line serves.
-    fn cut_candidates(&self, cand: &mut Vec<Node>) {
+    ///
+    /// # Errors
+    ///
+    /// [`TessellateError::ResolutionOverflow`] where the crease points and
+    /// the lattice's together pass the cap.
+    fn cut_candidates(&self, cand: &mut Vec<Node>) -> Result<(), TessellateError> {
         let line = |n: &Node| if self.axis == 0 { n.v } else { n.u };
         let mut lines: Vec<Node> = cand.clone();
         lines.sort_by(|a, b| {
@@ -4225,6 +4240,7 @@ impl Creases {
                 .then(a.step.1.total_cmp(&b.step.1))
         });
         lines.dedup_by(|b, a| line(a) == line(b) && a.step == b.step);
+        crate::sizing::capped_product([(1, cand.len()), (self.at.len(), lines.len())].into_iter())?;
         for &c in &self.at {
             for n in &lines {
                 cand.push(if self.axis == 0 {
@@ -4243,6 +4259,7 @@ impl Creases {
             }
         }
         sort_nodes(cand);
+        Ok(())
     }
 
     /// Records `h` at `p` in `on`, as `(crease, position along it,
@@ -4746,7 +4763,7 @@ pub(super) mod tests {
             })
             .collect();
         super::sort_nodes(&mut nodes);
-        c.cut_candidates(&mut nodes);
+        c.cut_candidates(&mut nodes).unwrap();
         #[allow(clippy::cast_possible_truncation)]
         let outer: Vec<(f64, f64, u32)> = boundary
             .iter()
@@ -6581,6 +6598,32 @@ pub(super) mod tests {
         t0 <= t1
     }
 
+    /// **A crease lattice is held to the cap by its points**: 4200 creases
+    /// and 4200 lines across them are each under it, and their 17.6 million
+    /// points refuse before one is laid.
+    ///
+    /// *Breaks if* only the lattice before its creases is capped.
+    #[test]
+    fn a_crease_lattice_past_the_cap_refuses_by_its_points() {
+        let node = |i: i32| Node {
+            u: 0.5,
+            v: f64::from(i) / 4200.0,
+            step: (1.0, 1.0),
+            on_crease: false,
+        };
+        let at: Vec<f64> = (0..4200).map(|i| f64::from(i) / 4200.0).collect();
+        let mut nodes: Vec<Node> = (0..4200).map(node).collect();
+        match creases(0, &at).cut_candidates(&mut nodes) {
+            Err(TessellateError::ResolutionOverflow { count }) => {
+                assert_eq!(count, 4200.0 * 4200.0 + 4200.0);
+            }
+            other => panic!("expected ResolutionOverflow, got {other:?}"),
+        }
+        assert_eq!(nodes.len(), 4200, "none is laid");
+        creases(0, &at[..9]).cut_candidates(&mut nodes).unwrap();
+        assert_eq!(nodes.len(), 42_000);
+    }
+
     /// **A node is laid exactly where its box meets no side of any loop**
     /// ([`super::lay`], `crates/mesh/README.md` `[mesh.sizing]`): on an
     /// oblique quadrilateral holding a triangular ring, under a lattice
@@ -6672,7 +6715,7 @@ pub(super) mod tests {
                 .collect();
             let mut nodes = nodes;
             super::sort_nodes(&mut nodes);
-            creases.cut_candidates(&mut nodes);
+            creases.cut_candidates(&mut nodes).unwrap();
             let outer = [(0.0, 0.0, 0), (1.0, 0.0, 1), (1.0, 1.0, 2), (0.0, 1.0, 3)];
             let laid = super::lay(
                 &nodes,
@@ -6759,7 +6802,7 @@ pub(super) mod tests {
         // On a row two bands lay, the crease gains a point for each.
         let creases = creases(0, &[0.37]);
         let mut row = copies(false);
-        creases.cut_candidates(&mut row);
+        creases.cut_candidates(&mut row).unwrap();
         assert_eq!(
             row.iter().filter(|n| n.on_crease && n.u == 0.37).count(),
             2,

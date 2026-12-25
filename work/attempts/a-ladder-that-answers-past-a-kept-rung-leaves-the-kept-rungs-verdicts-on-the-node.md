@@ -135,3 +135,56 @@ register lowers as each goes. (BOXFINISH reader-door lane)
   answer's only trace is a wrong certificate. In two parts, each its own
   PR: first every ladder and held run sorted by what its record is for,
   with `ladder`'s own door; then the sites, moved in groups.
+- 2026-12-24 — **Part 1 (PR 10501): the door, and every site sorted.** The
+  sorted table is in that PR's body. What it corrects here:
+  - **The counts.** 77 ladders, not 58: the search above misses `Any`
+    reached through `read_identity` (11) and `argmin_decided` (8). 81 runs
+    held by hand, 20 of them the answer's only trace on some arm, 16 a
+    route that another logged reading answers.
+  - **The fix is not `ladder`'s `Held`.** At about a dozen of the 58 the
+    answer is written beside the climb, where `Held` never sees it
+    (`pole_side`'s circulations, `bounds_overlap`'s ties, `pairs_parity`'s
+    count, `sides_turn`, `cycles_wrap`, `probe_vertices`, `link::place`,
+    `proper_crossings`, `arc_arc`, `carried_alike`, `unheld_walk`,
+    `insides_at`). The other eighteen of the thirty return the climb's own
+    answer, which is more than a yes or a no. Either way the question is
+    larger than the climb, so the door is `k_stats::asked` around it, with
+    `ladder::climb_any` and `climb_every` over it for a yes or a no.
+  - **Six of the twenty-five yes-or-no ladders hand back which item
+    answered**: `blocked`, `held_cut`, `wedges_overlap` (both),
+    `gaps_apart`, `walls_cross`, `face_crossings`. `climb_any` gives them
+    the yes alone. Each uses the item to name a refusal, traced for
+    `face_crossings`, whose production reader takes the window's `why`
+    into one; the others are by their docs and are traced as they move.
+  - Moved: `profile`'s `point_in_loop` (the plate above certifies in 1
+    leaf at both distances), `rays_within`, `any_corner_meets`,
+    `pole_side`, `partner_side`, `settle_in_face`.
+  - **Part 2 is done when** no `Answering::Any` climb compiles outside a
+    question (a token that only the door hands out; else `any-climb-pins`
+    holds it), and each moved site has a box-against-members row as
+    `topo`'s `ladder_question_rows` and `piece_held_rows` have.
+  - What a question's record owes, from the review of PR 10501: a refusal
+    with no escalation is recorded (`DoorRead::Unanswered`), every answer
+    states names whose signs turn (`test_support::first_parting`), and
+    every name has words where `topo::decision_words` can say them.
+- 2026-12-24 — **a parting measured in `topo`, where neither build used what
+  they part on**: `stands::ladder`, the witnesses of a shell's side (PR 10137's
+  lane, traced on one draw of a build of its `c911669b1b`). A `subtract` asks for
+  it in `join::resolve_roles_geometric`, through `shell_witness::complex_side`.
+
+  | | the witness on the boundary | then |
+  |---|---|---|
+  | the nominal | the first face that holds it reads it on an edge: `Witness::On`, `Rung::Passes` | the next witness |
+  | the box | undecided at that edge, and again from the face across it: `Rung::InBand` | the same next witness |
+
+  Both take the side from one later witness. The nominal's `On` is a definite
+  answer that the ladder passes over, since it asks for a side. So the question
+  is which witness it rests on, and the records part on one that neither
+  build rested on, with nothing open: the leaf is refused and never split. 18
+  of 400 random pairs of blocks parted with nothing open there. In the eight
+  looked at, the first difference is
+  `LoopRead::PolygonBoundary` Zero at `f64` against
+  `SolidPointRead::OnPlane` over the box, and ten more on another family have
+  `LoopRead::PolygonSegment` in its place. That build read an edge wider than
+  main does. PR 10137 as it landed reads it narrower, and none of the 400 parts
+  so. PR 10267 cures the same shape at another reader. (BOXFINISH)

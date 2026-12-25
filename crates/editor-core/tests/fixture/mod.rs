@@ -55,11 +55,12 @@ pub mod seat;
 pub mod value_channel;
 
 use editor_core::AuthoredNode;
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, Dimension, DocEdit, EntityKind, EvalOptions, Evaluation, Formula, FreeVar,
     LoopProgram, NameTable, Node, ProfileDoc, ProfileEdgeRef, ProfilePieces, ProfileProgram,
     ProfileVertexRef, RecipeNodeId, RoleSeg, SitedRef, SolvedPoses, StableName, VarId, VarName,
-    evaluate, names::EntityKey, names::Entry, solve_document,
+    names::EntityKey, names::Entry, solve_document,
 };
 use geom_core::{Point3, Tol};
 use std::collections::HashSet;
@@ -2461,7 +2462,7 @@ impl Recorder {
     /// **The document as edited so far, evaluated**, the last such
     /// evaluation its prior: what a placement reads its bodies off.
     pub fn evaluated(&mut self) -> &Evaluation<f64> {
-        let ev = editor_core::evaluate::<f64>(
+        let ev = editor_core::test_support::evaluate::<f64>(
             &self.doc,
             self.last.as_ref(),
             &editor_core::CancelToken::new(),
@@ -2556,7 +2557,7 @@ impl Recorder {
                 (editor_core::Coord::SPIN, Formula::zero(Dimension::Angle)),
             ],
         );
-        let ev = editor_core::evaluate::<f64>(
+        let ev = editor_core::test_support::evaluate::<f64>(
             &self.doc,
             None,
             &editor_core::CancelToken::new(),
@@ -4109,7 +4110,7 @@ fn embedded_names(seg: &RoleSeg) -> Vec<&StableName> {
 
 /// **A run on a rayon pool of exactly `threads` workers** — `install`
 /// binds the pool for the closure, so every `par_iter` under it (the
-/// evaluator's level map, the driver's leaf map) runs on that pool.
+/// evaluator's steps, the driver's leaf map) is as wide as that pool.
 /// A width-blind row cannot tell an ordered fold from a lucky
 /// schedule; a row that names the width can.
 pub fn on_pool<R: Send>(threads: usize, run: impl Fn() -> R + Send + Sync) -> R {
@@ -4121,7 +4122,8 @@ pub fn on_pool<R: Send>(threads: usize, run: impl Fn() -> R + Send + Sync) -> R 
 }
 
 /// **Two overlapping unit blocks on two frames, and their union** — the
-/// smallest document whose level schedule and serial order DISAGREE,
+/// smallest document that a schedule can run in another order than the
+/// serial one,
 /// which is what a row about the parallel node map needs.
 ///
 /// The blocks overlap in all three axes and share no plane, so the union

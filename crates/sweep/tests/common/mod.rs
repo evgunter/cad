@@ -317,6 +317,9 @@ pub mod touch_union;
 /// The 7–15 Gauss–Kronrod panel the volume oracles integrate with.
 pub mod quadrature;
 
+/// What a rod or a second donut in general pose adds to a donut, read
+/// line by line: a truth that reads no kernel code.
+pub mod donut_lines;
 /// The volume of a boolean of the donut and a straight rod, sliced along
 /// the donut's axis: a truth that reads no kernel code.
 pub mod donut_slices;

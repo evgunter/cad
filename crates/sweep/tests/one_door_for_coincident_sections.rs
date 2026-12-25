@@ -321,7 +321,7 @@ fn a_hinged_section_refuses_naming_its_hinge() {
                 let msg = e.render(geom_brep::recourse::Reading::Build);
                 assert!(
                     msg.contains(&format!(
-                        "loft sections 1 and 2 hold segment {segment} (both its corners) of \
+                        "loft sections 1 and 2 hold both struts of wall {segment} of \
                          loop 0 at one point, and sections 2 and 3 do not"
                     )),
                     "{what}: the refusal names the hinge and both slabs: {msg}"

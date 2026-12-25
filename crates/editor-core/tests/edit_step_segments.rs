@@ -54,13 +54,14 @@ use std::collections::BTreeSet;
 use crate::corpus;
 use crate::fixture;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CanonicalSegment, CapEnd, EvalOptions, Evaluation, Formula, LoftRim, LoopProgram,
     Node, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId,
-    RoleSeg, StepSegmentsError, ValuePayload, WrittenAt, evaluate, names::EntityKey, names::Entry,
+    RoleSeg, StepSegmentsError, ValuePayload, WrittenAt, names::EntityKey, names::Entry,
 };
 use fixture::{insert, len, len2, on_frame, tol};
-use geom_core::Point2;
+use geom_core::{Point2, Vec2};
 use profile::{CanonicalStructure, ProfileStructure, SketchPlane, Step, Target};
 use topo::{Body, EdgeKey, FaceKey};
 
@@ -540,8 +541,8 @@ fn a_reversed_loop_from_any_corner_names_the_walls_its_steps_bound() {
 // 2b. A loft: every section's steps name the walls they bound
 // ------------------------------------------------------------------
 //
-// A loft publishes ONE ref per wall, and the skin pairs canonical
-// segment `k` of every section into wall `k`. The canonical form keeps
+// A loft publishes ONE ref per wall, and matched in order wall `k` lies
+// on canonical segment `k` of every section. The canonical form keeps
 // each loop's authored start and hole order, so wall `k` is every
 // section's own canonical segment `k`, and the ordinary door — asked
 // with each section's OWN naming anchor — answers any section. The rows
@@ -1175,6 +1176,9 @@ enum Claim {
     /// A one-step complete-loop carrier form: every segment of the
     /// loop, every vertex on the circle it authored.
     Carrier(Point2<f64>, f64),
+    /// An `ellipse`: one segment, whose one vertex is the end of the
+    /// semi-axis `a` along this direction from this centre.
+    Ellipse(Point2<f64>, Vec2<f64>, f64),
     /// A `rectangle`: every segment of the loop, every vertex a corner
     /// of the rectangle of this width and height about this centre.
     Rectangle(Point2<f64>, f64, f64),
@@ -1209,14 +1213,19 @@ fn claim(j: usize, step: &Step<f64>) -> Claim {
         | Step::Turn(_) => Claim::Binds,
         Step::Fillet { .. } => Claim::Rounds,
         Step::Line(len) => Claim::Straight(*len),
-        Step::LineTo(t) | Step::ContinueTo(t) | Step::TangentArcTo(t) | Step::ArcOnto(t) => {
-            of_target(t)
-        }
+        Step::LineTo(t)
+        | Step::ContinueTo(t)
+        | Step::EllipseTo { target: t, .. }
+        | Step::TangentArcTo(t)
+        | Step::ArcOnto(t) => of_target(t),
         Step::ArcTo(spec) => of_spec(spec),
         Step::FarEndTo(p) => Claim::EndsAt(*p),
         Step::CloseTo => Claim::Closes,
         Step::Circle { centre, radius } => Claim::Carrier(*centre, *radius),
         Step::CircleSplit { centre, radius, .. } => Claim::Carrier(*centre, *radius),
+        Step::Ellipse {
+            centre, along, a, ..
+        } => Claim::Ellipse(*centre, *along, *a),
         Step::Rectangle {
             centre,
             width,
@@ -1388,6 +1397,20 @@ fn assert_attribution(
                         e.segment
                     );
                 }
+            }
+            Claim::Ellipse(centre, along, a) => {
+                tally.carrier += 1;
+                assert_eq!(
+                    (j, edges.len(), n),
+                    (0, 1, 1),
+                    "{what}: one step, one segment"
+                );
+                let want = centre + along * (a / along.norm());
+                let v = verts[seg(&edges[0])].0;
+                assert!(
+                    v.distance(want) <= 1e-9,
+                    "{what}: the ellipse starts at {want:?}, not {v:?}"
+                );
             }
             Claim::Rectangle(centre, width, height) => {
                 tally.carrier += 1;
@@ -3512,6 +3535,9 @@ fn every_arc_mode_carries_a_radius_in_both_vocabularies_or_in_neither() {
             side: profile::ArcSide::Left,
             len: len(1.5),
         },
+        ProgramArcData::End {
+            target: ProgramTarget::Point([len(2.0), len(1.0)]),
+        },
     ];
     for spec in modes {
         let carries = match &spec {
@@ -3520,7 +3546,8 @@ fn every_arc_mode_carries_a_radius_in_both_vocabularies_or_in_neither() {
             | ProgramArcData::ArcLen { .. } => true,
             ProgramArcData::Bulge { .. }
             | ProgramArcData::Via { .. }
-            | ProgramArcData::Center { .. } => false,
+            | ProgramArcData::Center { .. }
+            | ProgramArcData::End { .. } => false,
         };
 
         // `profile`'s side, read off the resolved spec itself. No

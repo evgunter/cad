@@ -942,9 +942,8 @@ fn build_doc(tol: Tol) -> Recipe {
     // ---- the lid ----
     let plain_lid = revolved(&mut doc, lid_meridian(), tol);
     // THREE rims, THREE DIFFERENT coaxial arms, in ONE request. The
-    // radius is per REQUEST, not per edge, and each later rim's
-    // seam-piece identities are re-read against the partially-carved
-    // body, so the convenient spelling is the door's grain.
+    // radius is per REQUEST, not per edge, and each band cuts the
+    // piece of a shared wall's seam that still meets its own rim, so the convenient spelling is the door's grain.
     //
     // Each rim is one closed edge, asked for whole ([`rim_names`]).
     //
@@ -1074,7 +1073,8 @@ fn wall_one_pot(tol: Tol) -> Body<f64> {
         &CancelToken::new(),
         &EvalOptions::default(),
         tol,
-    );
+    )
+    .expect("nothing stops the run");
     body_at(&ev, hollow, tol)
 }
 
@@ -1688,7 +1688,8 @@ fn per_rim_answers(tol: Tol) -> Vec<(&'static str, String, Option<Census>)> {
         &CancelToken::new(),
         &EvalOptions::default(),
         tol,
-    );
+    )
+    .expect("nothing stops the run");
     asked
         .into_iter()
         .map(|(what, node)| {
@@ -1850,7 +1851,8 @@ pub fn wall3_reversed_probe(tol: Tol) {
         &CancelToken::new(),
         &EvalOptions::default(),
         tol,
-    );
+    )
+    .expect("nothing stops the run");
     wall3_probe(
         "join the vessel to the CANAL (union, the spout first)",
         &ev,
@@ -1912,7 +1914,8 @@ pub fn evaluated(tol: Tol) -> (Recipe, Evaluation<f64>) {
         &CancelToken::new(),
         &EvalOptions::default(),
         tol,
-    );
+    )
+    .expect("nothing stops the run");
     (r, ev)
 }
 
@@ -2208,9 +2211,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     // cylinder × plane. Each is a latitude circle of one closed edge, and
     // each band carves it whole.
     //
-    // The radius is per REQUEST rather than per edge, and each later
-    // rim's seam-piece identities are re-read against the
-    // partially-carved body.
+    // The radius is per REQUEST rather than per edge, and each
+    // band cuts the piece of a shared wall's seam that still meets its own
+    // rim.
     let rolled = body_at(&ev, r.lid, tol);
     assert_eq!(
         (

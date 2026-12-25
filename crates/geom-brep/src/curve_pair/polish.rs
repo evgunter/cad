@@ -2,11 +2,17 @@
 //! read through its point and first derivative at a parameter (a point's
 //! foot on one carrier is [`geom::Curve3::foot`]), and **the lower bound
 //! on the gap** the polished pair gives (`pose`'s module docs, "The gap's
-//! lower bound"). A polished parameter is a place to read, never a
-//! decision: every pair it yields is read by the reader that polished it
-//! as a pair (the walk's stop, `Found::read_pair`; the pose's closest
-//! pair, `Found::read_posed`), and what the window around it holds
-//! is read off [`bound`], never off whether the polish converged.
+//! lower bound"). A polished parameter is a place to read: every pair it
+//! yields is read by the reader that polished it as a pair (the walk's
+//! stop, `Found::read_pair`; the pose's closest pair,
+//! `Found::read_posed`), and what the window around it holds is read off
+//! [`bound`], never off whether the polish converged. **One reader takes
+//! the place as it is**: a pair whose point lies in the ring of a meeting
+//! already found is taken for that meeting, and neither its gap nor its
+//! window is read (`Found::read_with`). A polish that ran from another
+//! meeting into that ring would lose the other, and what stops it is how
+//! far a step may move the pair (`walk`'s `step_taken`), not a reading
+//! (`work/cpair/a-polished-pair-in-a-found-meetings-ring-is-dropped-unread.md`).
 //!
 //! **At an enclosing scalar the search is `f64` structure**
 //! (`geom::projection_policy`'s "f64 structure + T payload"): a step
@@ -42,6 +48,8 @@ geom_core::decisions! {
     pub enum PolishRead {
         /// The step's premise holds.
         Move,
+        /// The closest pair beside a pair is one.
+        Placed,
     }
 }
 
@@ -57,13 +65,20 @@ pub(super) type Hold<T> = Option<(T, T)>;
 /// metres it moves the pair (read at `T` at the iterate): the pair. A
 /// step whose value is a point is taken at `T`; one that is an enclosure
 /// moves the iterate by its middle, and the search is `f64` structure
-/// from there on (module docs). Where the normal system is singular
-/// (parallel tangents) the step is the least-norm one along the common
-/// tangent ([`least_norm`]); a step with no finite bracket even so, or
-/// one `keep` refuses, ends the search where it stands: the iterate has
-/// not moved, so the next step would be the same one. A closed-form
-/// pose's polish (`Polish::closest`) reaches a singular system only at an
-/// enclosing scalar, where `nn` straddles zero at rounding: it starts at
+/// from there on (module docs). **Where the normal system is singular, or
+/// so near it that `keep` refuses its step, the step is the least-norm one
+/// along the tangents** ([`least_norm`]), held to the same `keep`: at a
+/// joint whose curves run on into each other the tangents' angle is a
+/// rounding's or a few, and the step such a system gives is a gap over
+/// that angle, metres long. From the start the walk's `keep` cannot refuse
+/// the least-norm step: tangents that close to parallel make it about the
+/// gap, or a few gaps where a run's end holds one side, and the bound is
+/// sixteen times a slack no less than the gap. A kept Gauss–Newton step
+/// may leave a wider gap, where the bound is read again. Neither step
+/// moves the pair where neither has a finite bracket `keep` accepts, and
+/// the search ends where it stands: the next would be the same. A
+/// closed-form pose's polish (`Polish::closest`) reaches a singular
+/// system only at an enclosing scalar, where `nn` straddles zero at rounding: it starts at
 /// a crossing of the other carrier's plane, where a line is never
 /// parallel to an in-plane tangent, and two conics' tangents are parallel
 /// only where their gap is across them, so the least-norm step (`û·w`) is
@@ -87,16 +102,11 @@ pub(super) fn pair_held<T: Decide>(
         let (w, n) = (pb - pa, da.cross(db));
         let nn = n.dot(n);
         let (ds, dt) = (w.cross(db).dot(n) / nn, w.cross(da).dot(n) / nn);
-        let (ds, dt) = if mid(ds).is_some() && mid(dt).is_some() {
-            (ds, dt)
-        } else {
-            least_norm(w, da, db)
-        };
         // A side whose step would leave its run is held at the run's end,
         // and the other side steps alone against it: projected
         // Gauss–Newton, so a pair closing on a held end is not left
         // halving the gap on the free side.
-        let (ds, dt) = match (outside(s + ds, hold_a), outside(t + dt, hold_b)) {
+        let held = |(ds, dt): (T, T)| match (outside(s + ds, hold_a), outside(t + dt, hold_b)) {
             (true, false) => {
                 let s1 = clamp(s + ds, hold_a);
                 (s1 - s, (a(s1).0 - pb).dot(db) / db.dot(db))
@@ -107,13 +117,19 @@ pub(super) fn pair_held<T: Decide>(
             }
             _ => (ds, dt),
         };
-        let moved = da.norm() * ds.abs() + db.norm() * dt.abs();
-        let (Some(ms), Some(mt)) = (mid(ds), mid(dt)) else {
+        let finite = |&(ds, dt): &(T, T)| Some((mid(ds)?, mid(dt)?));
+        let taken = core::iter::once((ds, dt))
+            .chain(core::iter::once_with(|| least_norm(w, da, db)))
+            .filter(|step| finite(step).is_some())
+            .map(held)
+            .find_map(|step| {
+                let (ds, dt) = step;
+                let middle = finite(&step)?;
+                keep(da.norm() * ds.abs() + db.norm() * dt.abs()).then_some((step, middle))
+            });
+        let Some(((ds, dt), (ms, mt))) = taken else {
             break;
         };
-        if !keep(moved) {
-            break;
-        }
         structure |= !(is_point(ds) && is_point(dt) && is_point(s) && is_point(t));
         if structure {
             let (Some(s0), Some(t0)) = (mid(s), mid(t)) else {
@@ -128,7 +144,47 @@ pub(super) fn pair_held<T: Decide>(
         }
         (s, t) = (clamp(s, hold_a), clamp(t, hold_b));
     }
+    #[cfg(test)]
+    let (s, t) = (wild::drawn(s, hold_a), wild::drawn(t, hold_b));
     (s, t)
+}
+
+/// **Every held polish answering a place drawn at random**, on a test
+/// thread that asks for it: what a reader concludes at a wild place
+/// (`super::joint_rows`). `cfg(test)` compiles it out of every other build.
+#[cfg(test)]
+pub(super) mod wild {
+    use core::cell::RefCell;
+
+    use geom_core::Decide;
+    use test_utils::fuzz::Rng;
+
+    use super::Hold;
+
+    std::thread_local! {
+        static DRAWS: RefCell<Option<Rng>> = const { RefCell::new(None) };
+    }
+
+    /// `f`, every held polish on this thread wild, drawn from `seed`.
+    pub(in super::super) fn during<R>(seed: u64, f: impl FnOnce() -> R) -> R {
+        DRAWS.set(Some(Rng::from_seed(seed)));
+        let out = f();
+        DRAWS.set(None);
+        out
+    }
+
+    /// `x`, or where the thread draws and `hold` holds it a place on that
+    /// run: either end once in four, else anywhere along it.
+    pub(super) fn drawn<T: Decide>(x: T, hold: Hold<T>) -> T {
+        DRAWS.with_borrow_mut(|draws| match (draws, hold) {
+            (Some(rng), Some((lo, hi))) => match rng.below(8) {
+                0 => lo,
+                1 => hi,
+                _ => lo + (hi - lo) * T::from_f64(rng.range(0.0, 1.0)),
+            },
+            _ => x,
+        })
+    }
 }
 
 /// Whether `x` reaches past the run `hold` holds it to, read on
@@ -147,12 +203,13 @@ fn outside<T: Decide>(x: T, hold: Hold<T>) -> bool {
     }
 }
 
-/// **The least-norm step where the tangents are parallel**: the step
+/// **The least-norm step along parallel tangents**, or nearly parallel
+/// ones: the step
 /// `(ds, dt)` of least length with `da·ds − db·dt = û(û·w)`, `û` along
 /// `da`, which is Gauss–Newton's where its normal system is singular.
-/// It moves the pair along the common tangent to close the gap's part
-/// along it, `(da·û, −db·û)·(û·w)/((da·û)² + (db·û)²)`. A place to
-/// read like every step, never a decision.
+/// It closes the gap's part along `da`, reading `db` by its part along
+/// `da`: `(da·û, −db·û)·(û·w)/((da·û)² + (db·û)²)`. Where the tangents are
+/// parallel that is along both. A place to read, like every step.
 fn least_norm<T: Decide>(w: Vec3<T>, da: Vec3<T>, db: Vec3<T>) -> (T, T) {
     let u = da.normalize();
     let (ka, kb) = (da.dot(u), db.dot(u));
@@ -195,6 +252,36 @@ impl<T: Decide> Along<T> {
     /// may read at a pair in the band.
     pub(super) fn excess(&self, e: T) -> T {
         self.slack + e
+    }
+
+    /// **How far in metres, along the two carriers together, the closest
+    /// pair beside this one can lie from it** (`pose`'s module docs, "Where
+    /// the closest pair is"): `√(α² + β²) ≤ σ_w/(μ − K·ρ/√2 − G·K/μ)`,
+    /// `μ = g/√2`, for every closest pair within `span = ρ` of it along both
+    /// carriers and no further apart than its own gap `gap = G`,
+    /// `curvature = K` the carriers' summed curvature there. `None` where the
+    /// divisor is not positive (`PolishRead::Placed`), as on a touch's arc,
+    /// or the curvature has no bound.
+    ///
+    /// The divisor is decided times `2μ`, as `g² − K·ρ·g − 2·G·K`, which
+    /// divides by nothing: a touch's `g` is zero or beside it.
+    ///
+    /// # Errors
+    ///
+    /// The divisor's sign undecided, which a narrower enclosure may settle.
+    pub(super) fn beside(
+        &self,
+        gap: T,
+        curvature: T,
+        span: T,
+    ) -> Result<Option<T>, geom_core::decision::Escalation<PolishRead>> {
+        if !geom_core::is_finite_length(curvature) {
+            return Ok(None);
+        }
+        let two = T::from_f64(2.0);
+        let left = self.g.powi(2) - curvature * span * self.g - two * gap * curvature;
+        let sign = prove(PolishRead::Placed, Margin::of(left))?;
+        Ok((sign == Sign::Positive).then(|| self.slack * two.sqrt() * self.g / left))
     }
 
     /// **The two-sided reading** at `p` with tangent `da` and `q` with

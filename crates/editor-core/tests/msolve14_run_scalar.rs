@@ -815,9 +815,9 @@ fn run_at<T: editor_core::test_support::AnyEvaluate>(
 /// row's old pin holds, and every solved pose, placement and fault is
 /// unchanged.
 const PINNED_CORPUS_DIGEST: [(&str, u64); 3] = [
-    ("1e-9", 0x139d_8700_56e0_248d),
-    ("1e-6", 0x65f1_c239_10ff_13be),
-    ("least", 0x484a_484c_d969_fd0c),
+    ("1e-9", 0x6d82_369a_641b_f6dd),
+    ("1e-6", 0x478d_a3dd_10b0_f0c6),
+    ("least", 0x0bfc_0a5d_3a89_7026),
 ];
 
 /// **Each seat of the corpus stands on what it is seated on**: in the
@@ -922,6 +922,13 @@ fn each_seat_stands_on_what_it_is_seated_on() {
 /// are held by `each_seat_stands_on_what_it_is_seated_on`'s rows, green
 /// on the change; the solved maps were not dumped on both trees. The
 /// 1e-6 row was measured on `probe.yml`; the least row locally.
+///
+/// RE-PINNED when a frame product came to take one polar step (PR 10790):
+/// three instances of `pinned-chain` moved, their axis entries by at most
+/// 1.1e-16 and their translations by at most 4.4e-16 m. All that
+/// `solve_digest` feeds was dumped on both sides of that merge at the
+/// three ε: every other pose, and every fault, space and refusal, is the
+/// same.
 ///
 /// In the slow set: the key-free evaluation digest reads every cell of
 /// every body the corpus builds (2.8 s on the hosted gate).

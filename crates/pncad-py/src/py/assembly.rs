@@ -149,7 +149,9 @@ fn product_fields(py: Python<'_>, err: &d::ProductError) -> (Py<PyAny>, Py<PyAny
 /// slot (`empty_product`); a slot whose body is gone
 /// (`stranded_product`, carrying the read); the kernel's graft and
 /// validity refusals. All of it or none of it — there are no partial
-/// products.
+/// products. A run that stopped answers where it had settled the
+/// operation the slot reads, and otherwise raises `EvaluationError`
+/// `node_not_evaluated`, naming it.
 #[pyfunction]
 pub(crate) fn product(py: Python<'_>, doc: &Doc, evaluation: &Evaluation) -> PyResult<Body> {
     let tol = Tol::witness();
@@ -161,7 +163,11 @@ pub(crate) fn product(py: Python<'_>, doc: &Doc, evaluation: &Evaluation) -> PyR
         .paired_with(doc)
         .map_err(|m| mispaired_product(py, m, evaluation))?;
     evaluation
-        .gathered(|memo, doc, ev| crate::product_memo::body(memo, doc, ev, tol))
+        .product(
+            py,
+            |memo, doc, ev| crate::product_memo::body(memo, doc, ev, tol),
+            |memo, doc, run| crate::product_memo::body_underway(memo, doc, run, tol),
+        )?
         .map(|body| Body::plain(Arc::new(body)))
         .map_err(|err| product_err(py, &err, evaluation.doc()))
 }
@@ -188,7 +194,7 @@ fn mispaired_product(py: Python<'_>, m: d::Mispaired, evaluation: &Evaluation) -
 /// ([`crate::product_memo`]). Reusing an `Evaluation` is therefore
 /// how a caller asks several questions for the price of one gather.
 ///
-/// Raises `ProductError`, typed, as `product` does.
+/// Raises as `product` does.
 #[pyfunction]
 pub(crate) fn product_named(
     py: Python<'_>,
@@ -200,7 +206,11 @@ pub(crate) fn product_named(
         .paired_with(doc)
         .map_err(|m| mispaired_product(py, m, evaluation))?;
     let (body, names) = evaluation
-        .gathered(|memo, doc, ev| crate::product_memo::body_and_names(memo, doc, ev, tol))
+        .product(
+            py,
+            |memo, doc, ev| crate::product_memo::body_and_names(memo, doc, ev, tol),
+            |memo, doc, run| crate::product_memo::body_and_names_underway(memo, doc, run, tol),
+        )?
         .map_err(|err| product_err(py, &err, evaluation.doc()))?;
     let names = names
         .iter()
@@ -315,6 +325,7 @@ pub(crate) struct CarriedInterference {
     finding: InterferenceFinding,
     route: d::Route,
     pin: d::ContentPin,
+    read: d::VarId,
 }
 
 impl CarriedInterference {
@@ -323,12 +334,21 @@ impl CarriedInterference {
             finding: InterferenceFinding::carried(py, &row.finding)?,
             route: row.route.clone(),
             pin: row.pin,
+            read: row.read,
         })
     }
 }
 
 #[pymethods]
 impl CarriedInterference {
+    /// The body of `of` whose census found it, by its read there: a
+    /// `⊔`'s output, in whatever space it is, or what the product slot
+    /// reads. A variable of `of`, not of this document.
+    #[getter]
+    fn census(&self) -> Var {
+        Var(self.read, None)
+    }
+
     /// The part's own finding, its copies variables of `of`.
     #[getter]
     fn finding(&self) -> InterferenceFinding {
@@ -377,6 +397,14 @@ pub(crate) struct CarriedAtRestFinding(d::CarriedAtRestFinding, SpokenFrom);
 
 #[pymethods]
 impl CarriedAtRestFinding {
+    /// The body of `of` whose census found it, by its read there: a
+    /// `⊔`'s output, in whatever space it is, or what the product slot
+    /// reads. A variable of `of`, not of this document.
+    #[getter]
+    fn census(&self) -> Var {
+        Var(self.0.read, None)
+    }
+
     /// The part's own evidence, said as the part holds its nodes.
     #[getter]
     fn finding(&self) -> AtRestEvidence {

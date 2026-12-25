@@ -33,8 +33,7 @@ test_utils::gated_to![
 use std::sync::Arc;
 
 use pncad::document::{
-    Dimension, Doc, DocEdit, EvalOutcome, Formula, FreeVar, Node, ProfileProgram, RecipeNodeId,
-    SlotId, VarName,
+    Dimension, Doc, DocEdit, Formula, FreeVar, Node, ProfileProgram, RecipeNodeId, SlotId, VarName,
 };
 use pncad::geom_core::Tol;
 
@@ -733,17 +732,19 @@ fn a_backlog_of_results_drains_in_one_pump_and_only_the_current_one_lands() {
     // Three answers arrive at once; two of them are for documents the
     // session has moved past.
     assert_eq!(
-        session.land(viewer::evalseam::EvalDone {
-            generation: Generation::FIRST,
-            evaluation: Arc::clone(&stale),
-        }),
+        session.land(viewer::evalseam::EvalSeen::last(
+            Generation::FIRST,
+            Arc::new(session.committed_doc().clone()),
+            Ok(Arc::clone(&stale))
+        )),
         Landing::Stale
     );
     assert_eq!(
-        session.land(viewer::evalseam::EvalDone {
-            generation: current.next().next(),
-            evaluation: Arc::clone(&stale),
-        }),
+        session.land(viewer::evalseam::EvalSeen::last(
+            current.next().next(),
+            Arc::new(session.committed_doc().clone()),
+            Ok(Arc::clone(&stale))
+        )),
         Landing::Stale,
         "a result from the FUTURE is not the current document either"
     );
@@ -787,11 +788,6 @@ fn a_canceled_run_is_not_mistaken_for_the_current_documents_answer() {
     let shown = session
         .evaluation_arc()
         .expect("the last good result is still on screen");
-    assert_eq!(
-        shown.outcome,
-        EvalOutcome::Completed,
-        "the result on screen is a COMPLETED run, not a canceled prefix"
-    );
     assert!(
         Arc::ptr_eq(shown, &good),
         "the previous good evaluation was replaced by a canceled prefix"
@@ -815,14 +811,14 @@ fn both_seam_implementations_coalesce_two_submits_into_one_result() {
     let count_results = |seam: &mut dyn EvalService| {
         seam.submit(EvalRequest {
             generation: Generation::FIRST,
-            doc: doc.clone(),
+            doc: Arc::new(doc.clone()),
             tol,
             resolver: None,
             seed: None,
         });
         seam.submit(EvalRequest {
             generation: Generation::FIRST.next(),
-            doc: doc.clone(),
+            doc: Arc::new(doc.clone()),
             tol,
             resolver: None,
             seed: None,
@@ -830,7 +826,9 @@ fn both_seam_implementations_coalesce_two_submits_into_one_result() {
         let mut results = Vec::new();
         for _ in 0..10_000 {
             while let Some(done) = seam.poll() {
-                results.push(done.generation);
+                if done.is_last() {
+                    results.push(done.generation);
+                }
             }
             if !seam.busy() {
                 break;

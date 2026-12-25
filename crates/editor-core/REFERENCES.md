@@ -76,8 +76,10 @@ face.
 ## DM3 — A member is read by index; a split's halves are ports
 
 - **A split defines two `Body` outputs**, `above` and `below`, each a
-  variable with its own table of names. A name is scoped by the variable
-  that holds its body (N1), so a half's names do not spell the half.
+  variable with its own table of names. What the split only passes on
+  keeps its name, and the variable says which half it is read in. What
+  the split makes or divides says its half (N1), since the halves can
+  meet again in one body.
   Reading the split as a whole names no one output, and refuses.
 - **A member of a family is read as `xs[i]`**, one `Count` expression
   per index, inside a binder or outside one, and that is the only way to
@@ -134,13 +136,12 @@ record how deep its body joined, and removing one body would rename all
 that joined before it. In the die, whose 21 pips are fused into one
 tool, one deletion would break up to twenty fillets.
 
-- **A name records the read, not the depth.** An operation wraps the
-  name of what it carries in `From { read, of }`, where `read` is the
-  variable the body came through and `of` its name there. One segment
-  serves every operation and every seat.
-  - The key is the read, not the node that minted the inner name, since
-    two placements of one body carry identical tables; nor the operation
-    read, since two outputs of one operation are two variables.
+- **A name records neither the depth nor the read.** An operation that
+  gathers bodies passes on their names (names README, N1), since in a run
+  of operations the read is the depth. What has to be told apart is told by
+  what made it several: two placements of one body by the placements' marks,
+  and an assemble's pieces by the ids that its members got when they were
+  listed.
   - No position is recorded, so removing a member leaves the others'
     names alone.
 - **`SetMembers` is the one edit to a list**, and it states the whole
@@ -211,7 +212,8 @@ in one action (`continuation::splice`): it hands each reader to the body
 the node **continues**. A node continues a body when it is that body
 changed in place, in its space, carrying its entities:
 
-- a fillet, a chamfer and a shell continue their input;
+- an operation that works one body in place (a fillet, a chamfer, a
+  shell and a draft today) continues its input;
 - an operator left with one operand continues it;
 - a cut whose tool is deleted continues what it cut.
 
@@ -266,8 +268,10 @@ could; and `crates/profile` has no word for an authored step.
   only the direction, so a segment keeps its number or is reflected (`s
   ↦ n − 1 − s`).
 - **A canonical segment is a position, not a name**, and the same anchor
-  pairs each with the piece whose name it has. A loft pairs position `k`
-  of every section into one wall, named by the pieces it joined.
+  pairs each with the piece whose name it has. A loft's match says which
+  point of each section a strut joins; `in_order` takes vertex `k` of
+  every section, which is a position. A wall is named by the pieces it
+  lies on.
 - **The anchor is checked** against canonicalization's own record of the
   reversal. A disagreement is the evaluation contradicting itself, and
   asserts. A record that is absent or misshapen refuses.

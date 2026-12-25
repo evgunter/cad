@@ -1,6 +1,7 @@
 //! **Which way a planar loop turns** (`docs/DESIGN.md`
 //! `[topology.operators]`): the one reader, behind
-//! [`super`]'s doors.
+//! [`super`]'s doors. A loop on a cylinder's wall is one, once the wall is
+//! unrolled ([`super::wall`]).
 //!
 //! # What is asked
 //!
@@ -49,6 +50,15 @@
 //! area no less than the disc about it. A loop that fails this has no one
 //! turn ([`LoopTurnWhy::Crosses`]).
 //!
+//! **Its edges meet.** An edge's carrier ends beside the edge's two
+//! vertices, by what its certificate allows: less than ε. So the loop that
+//! is read runs from vertex to vertex: along a straight edge as the segment
+//! between the two, and along a curved one as its carrier with the segment
+//! at each end that joins it to the vertex. Both attempts read that one
+//! loop: the segments are in the area and in `P`, and no point stands clear
+//! that is within ε of one. Left out, a gap would put the area off by up to
+//! ε times the edge's length, as much as it is held against.
+//!
 //! # What is refused
 //!
 //! Everything else ([`LoopTurnUnread`]): beside the loops that a movement
@@ -59,15 +69,17 @@
 
 use geom::Curve3;
 use geom_brep::props::{SegmentKind, SegmentQ, SegmentTerm, closed_segment_term, segment_kind};
-use geom_brep::recourse::{ReadAt, RefusedArm, RefusedSide, SizedDecision, defect_ending};
+use geom_brep::recourse::{End, LeverOnly, ReadAt, RefusedArm, RefusedSide, SizedDecision};
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{AttemptEnd, Ended, Pick, checking, choose, read_in_turn};
 use geom_core::{
-    Band, Certifies, Decide, Indeterminate, Interval, Lit, Margin, NonzeroSign, Point3, Real, Sign,
-    SizedPass, Vec3, lit,
+    Band, Certifies, Decide, Indeterminate, Interval, Margin, NonzeroSign, Point3, Real, Sign,
+    SizedPass, SpanLocate, Vec3, lit,
 };
 
+use super::wall::Wave;
 use super::{ENCLOSURE_PIECES, Traversed, Unwound};
+use crate::edge_pieces::{FINEST_PIECE, MOST_PIECES, off_piece, piece_length};
 use crate::entity::EdgeKey;
 use crate::props::{AtRestPolicy, QuadLaneOf};
 use crate::validate::decide;
@@ -96,22 +108,14 @@ geom_core::decisions! {
         Nearer,
         /// Whether a coarser enclosure of the area settles it.
         EnclosureRefine,
+        /// Which of two places comes first along an edge of a slit.
+        Along,
     }
 }
 
 /// The ledger row of the reader's choices, on which no answer rests
 /// (`docs/predicate-dimension-audit.md`).
-const CHOICES: &str = "F65";
-
-/// How far, in shares of ε, the pieces of a curved edge are cut before
-/// a point beside it is given up: a piece this short that does not stand
-/// ε off the point puts the edge within a share of ε of that. A means: it
-/// sets how much of the last of the 2ε a curved strip needs is lost.
-const FINEST_PIECE: Lit = lit!(1.0 / 64.0);
-
-/// The most pieces a curved edge's span is halved into: past it the count
-/// is no longer its `f64`, and a parameter has no more bits to cut.
-const MOST_PIECES: u64 = 1 << 52;
+pub(crate) const CHOICES: &str = "F65";
 
 /// From how many edges a point is looked for, and a refusal's two edges
 /// are, spread evenly over a loop of more. Each look measures every edge,
@@ -154,6 +158,20 @@ pub enum LoopTurnEdge {
 }
 
 /// **Why a loop's turn is not read** ([`self`]).
+///
+/// **NOT carried to the façade's curated list, and that is a decision
+/// rather than an omission** (`scripts/payload-rung-sweep.py` names this
+/// rung; the disposition table cites this paragraph), as
+/// `SelfMeetingUnread` is not: `pncad` re-exports `topo` whole, so a Rust
+/// caller can match it, and the prelude row and the Python word are the
+/// façade crate's to write
+/// (`work/bind/payload-rungs-behind-struct-payloads.md`).
+///
+/// **The falsifier is a Python caller who must tell a loop that crosses
+/// itself from a thin one**: the first is a defect and the others end in a
+/// lever, and today that caller reads which out of the sentence. When the
+/// façade carries it, delete this paragraph and the disposition row with
+/// it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LoopTurnWhy {
     /// Two of its edges stand so near each other that a movement by less
@@ -176,7 +194,7 @@ pub enum LoopTurnWhy {
 pub struct LoopTurnUnread {
     /// Why.
     pub why: LoopTurnWhy,
-    /// The two edges' distance; else how far from every edge the deepest
+    /// The two edges' distance, else how far from every edge the deepest
     /// point found stands. Against the run's band.
     pub gap: Indeterminate,
 }
@@ -211,33 +229,29 @@ impl LoopTurnWhy {
         }
     }
 
-    /// The ending, read at `at`: a loop that crosses itself is a defect.
-    /// Of any other, `lever` is what the door's user can move, where that
-    /// is not the edges themselves.
-    pub(crate) fn ending(
-        self,
-        gap: &Indeterminate,
-        lever: Option<&'static str>,
-        at: ReadAt,
-    ) -> String {
+    /// The ending, and with it the class a finding of it stands in: a
+    /// loop that crosses itself is a defect. Of any other, `lever` is what
+    /// the door's user can move, where that is not the edges themselves.
+    pub(crate) fn end<'a>(self, gap: &'a Indeterminate, lever: Option<&'static str>) -> End<'a> {
+        let arm = RefusedArm::Undecided(gap);
         match (self, lever) {
-            (Self::Crosses, _) => defect_ending(at).to_owned(),
-            (_, Some(lever)) => gap.lever_ending(lever),
-            (Self::Together(_), None) => TURN_GAP.recourse(RefusedArm::Undecided(gap), at),
-            (Self::Thin, None) => gap.lever_ending(THIN_LEVER),
+            (Self::Crosses, _) => End::Defect,
+            (_, Some(lever)) => End::Lever(LeverOnly { lever }, arm),
+            (Self::Together(_), None) => End::Sized(TURN_GAP, arm),
+            (Self::Thin, None) => End::Lever(LeverOnly { lever: THIN_LEVER }, arm),
         }
     }
 }
 
 impl LoopTurnUnread {
     /// The refusal's sentence, read at `at`, with the door's `lever`
-    /// ([`LoopTurnWhy::ending`]).
-    pub(crate) fn written(
+    /// ([`LoopTurnWhy::end`]).
+    pub fn written(
         &self,
         lever: Option<&'static str>,
         at: Option<ReadAt>,
     ) -> impl core::fmt::Display + '_ {
-        let ending = at.map(|at| self.why.ending(&self.gap, lever, at));
+        let ending = at.map(|at| self.why.end(&self.gap, lever).render(at));
         core::fmt::from_fn(move |f| {
             write!(
                 f,
@@ -268,7 +282,42 @@ pub(crate) struct Side<'a, T: Real> {
     /// Where the loop leaves it.
     pub(crate) to: Point3<T>,
     /// Its curve as run; `None` for a chord.
-    pub(crate) curve: Option<Traversed<'a, T>>,
+    pub(crate) curve: Option<Run<'a, T>>,
+}
+
+/// A side's curve, the span it covers, and whether the loop runs it with
+/// its parameter.
+pub(crate) type Run<'a, T> = ((Carried<'a, T>, (T, T)), bool);
+
+/// What a side runs along.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Carried<'a, T: Real> {
+    /// An edge's own carrier.
+    Curve(&'a Curve3<T>),
+    /// A section of a cylinder's wall, unrolled.
+    Wave(Wave<T>),
+}
+
+impl<'a, T: SpanLocate> Carried<'a, T> {
+    /// An edge's curve as the loop runs it.
+    pub(crate) fn run(((curve, span), forward): Traversed<'a, T>) -> Run<'a, T> {
+        ((Carried::Curve(curve), span), forward)
+    }
+
+    fn eval(&self, t: T) -> Point3<T> {
+        match self {
+            Carried::Curve(curve) => curve.eval(t),
+            Carried::Wave(wave) => wave.eval(t),
+        }
+    }
+
+    /// Whether its area is read by an enclosure alone.
+    fn is_enclosed(&self) -> bool {
+        match self {
+            Carried::Curve(curve) => segment_kind(curve) == SegmentKind::Enclosed,
+            Carried::Wave(_) => false,
+        }
+    }
 }
 
 /// Twice the signed area a loop encloses, and its length: at the
@@ -346,21 +395,19 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
         dropped: usize,
         normal: Vec3<T>,
     ) -> Result<Self, Unwound> {
-        let enclosed = sides.iter().any(|s| {
-            s.curve
-                .is_some_and(|((c, _), _)| segment_kind(c) == SegmentKind::Enclosed)
-        });
+        let enclosed = sides.iter().any(Side::is_enclosed);
         let measured = if enclosed {
             let lane = T::quad_lane().ok_or(Unwound::Uncertified)?;
             Measured::Enclosed(lane, lane.enclosed_sum(&sides, normal)?)
         } else {
-            let terms: Vec<_> = sides
-                .iter()
-                .map(|s| {
-                    let term = s.curve.and_then(|(c, fwd)| closed_segment_term(c, fwd));
-                    (s.from, s.to, term)
-                })
-                .collect();
+            let mut terms = Vec::with_capacity(sides.len());
+            for s in &sides {
+                let term = s.curve.and_then(|((curve, span), fwd)| match curve {
+                    Carried::Curve(curve) => closed_segment_term((curve, span), fwd),
+                    Carried::Wave(wave) => Some(wave.term(span, fwd)),
+                });
+                joined(&mut terms, (s.from, s.to), s.ends(), term);
+            }
             let (area, length) = area_and_length(&terms, normal);
             Measured::Closed(area, length)
         };
@@ -475,7 +522,10 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
     fn off_side(&self, m: Point3<T>, outline: &Outline<'_, T>) -> T {
         if let Some(((carrier, span), _)) = outline.side.curve
             && !outline.side.is_chord()
-            && let Some(distance) = carrier.distance_within(m, span)
+            && let Some(distance) = match carrier {
+                Carried::Curve(curve) => curve.distance_within(m, span),
+                Carried::Wave(_) => None,
+            }
         {
             return distance;
         }
@@ -686,11 +736,9 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
     /// stand ε off it or the loop does not wind round it.
     ///
     /// The winding is the sum of the angles the edges are seen under. A
-    /// chord is seen under less than half a turn. A piece of a curve no
-    /// longer than `L` lies in the ellipse of the points whose distances
-    /// to its ends add up to `L` at most, so from a `q` outside that it is
-    /// seen under its chord's angle, and stands off `q` by at least half
-    /// of what `q`'s two distances have over `L`.
+    /// chord is seen under less than half a turn. A piece of a curve lies in
+    /// an ellipse about its ends ([`off_piece`]), so from a `q` outside that
+    /// it is seen under its chord's angle.
     ///
     /// A side runs from vertex to vertex, and its carrier's ends stand off
     /// those by what it was certified within. The chords that join them are
@@ -725,10 +773,7 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
             };
             for (a, b) in [(enters, first), (last, leaves)] {
                 let ends = self.flat(a, q).norm() + self.flat(b, q).norm();
-                nearer(
-                    &mut clear,
-                    (ends - self.flat(b, a).norm()) * T::lit(lit!(0.5)),
-                );
+                nearer(&mut clear, off_piece(ends, self.flat(b, a).norm()));
                 swept = swept + self.seen(q, a, b);
             }
             // Piece `i` of `n` equal ones. A cut stands at an exact share of
@@ -737,9 +782,9 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
             let at = |i: u64, n: u64| T::station(t0, t1, i, n);
             let mut pieces = vec![((0, 1), first, last)];
             while let Some(((i, n), a, b)) = pieces.pop() {
-                let length = piece_length(carrier, (at(i, n), at(i + 1, n)));
+                let length = carried_length(&carrier, (at(i, n), at(i + 1, n)));
                 let ends = self.flat(a, q).norm() + self.flat(b, q).norm();
-                let off = (ends - length) * T::lit(lit!(0.5));
+                let off = off_piece(ends, length);
                 // How finely an edge is cut is a choice: every piece kept
                 // is held to ε below, one kept short of it among them.
                 let positive = |x: T| {
@@ -802,8 +847,6 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
 
     /// **The turn, off the area** (module docs): the one whose signed area
     /// is past twice what a movement by less than ε can change it by.
-    /// A curved side's own area and length are its carrier's, as if moved
-    /// onto the side's two vertices.
     fn turn_of_area(&self, band: Band) -> Result<Option<NonzeroSign>, Indeterminate> {
         match &self.measured {
             &Measured::Closed(area, length) => {
@@ -894,10 +937,10 @@ fn keep_most<T: Decide, I>(kept: &mut Vec<(T, I)>, most: usize, item: (T, I)) {
 }
 
 /// An upper bound on the length of `carrier` over `span`.
-fn piece_length<T: AtRestPolicy>(carrier: &Curve3<T>, (a, b): (T, T)) -> T {
-    match carrier {
-        Curve3::Nurbs(_) | Curve3::Periodic(_) => geom::carrier_speed::length_hi(carrier, a, b),
-        _ => geom::carrier_speed::speed_sup_between(carrier, a, b).to_meters((b - a).abs()),
+fn carried_length<T: AtRestPolicy>(carrier: &Carried<'_, T>, span: (T, T)) -> T {
+    match *carrier {
+        Carried::Wave(wave) => wave.length_hi(span),
+        Carried::Curve(curve) => piece_length(curve, span),
     }
 }
 
@@ -917,11 +960,59 @@ fn distance_reading<T: Decide>(d: T, band: Band) -> Result<(Sign, Indeterminate)
     Ok((decided.sign, gate.erased()))
 }
 
+impl<T: geom_core::spline::SpanLocate> Side<'_, T> {
+    /// Whether the side's area is read by its enclosure alone.
+    pub(super) fn is_enclosed(&self) -> bool {
+        self.curve
+            .is_some_and(|((carrier, _), _)| carrier.is_enclosed())
+    }
+}
+
 impl<T: Real> Side<'_, T> {
     /// Whether the side is its chord.
     fn is_chord(&self) -> bool {
         self.curve
-            .is_none_or(|((carrier, _), _)| matches!(carrier, Curve3::Line(_)))
+            .is_none_or(|((carrier, _), _)| matches!(carrier, Carried::Curve(Curve3::Line(_))))
+    }
+}
+
+impl<T: SpanLocate> Side<'_, T> {
+    /// Its curve's own two ends, as the loop runs it; `None` for a chord.
+    fn ends(&self) -> Option<[Point3<T>; 2]> {
+        self.curve
+            .filter(|_| !self.is_chord())
+            .map(|((carrier, span), forward)| traversed_ends(&carrier, span, forward))
+    }
+}
+
+/// Where a run of `carrier` over a span starts and ends.
+fn traversed_ends<T: SpanLocate>(
+    carrier: &Carried<'_, T>,
+    (t0, t1): (T, T),
+    forward: bool,
+) -> [Point3<T>; 2] {
+    let (first, last) = (carrier.eval(t0), carrier.eval(t1));
+    if forward {
+        [first, last]
+    } else {
+        [last, first]
+    }
+}
+
+/// Adds to `pieces` a side from vertex to vertex, whose curve has the
+/// `ends` and the `term` given: the curve, and the chord that joins each of
+/// its ends to the vertex there (module docs).
+fn joined<S: Real, E>(
+    pieces: &mut Vec<(Point3<S>, Point3<S>, Option<E>)>,
+    (from, to): (Point3<S>, Point3<S>),
+    ends: Option<[Point3<S>; 2]>,
+    term: Option<E>,
+) {
+    match ends {
+        None => pieces.push((from, to, term)),
+        Some([first, last]) => {
+            pieces.extend([(from, first, None), (first, last, term), (last, to, None)]);
+        }
     }
 }
 
@@ -960,6 +1051,7 @@ fn turn_past<S: Decide>(
 /// built once, and a spiric's or a spline's bulge its enclosure at each of
 /// [`ENCLOSURE_PIECES`]' counts in turn.
 pub(crate) struct EnclosedSum {
+    /// Each side in its pieces ([`joined`]).
     sides: Vec<(Point3<Interval>, Point3<Interval>, Option<SegmentQ>)>,
     normal: Vec3<Interval>,
     /// The first count at which every edge has a term.
@@ -979,15 +1071,23 @@ impl EnclosedSum {
         normal: Vec3<T>,
     ) -> Result<Self, Unwound> {
         let point = |p: Point3<T>| Point3::new(lane.lift(p.x), lane.lift(p.y), lane.lift(p.z));
-        let edge = |((c, span), fwd): Traversed<'_, T>| {
+        let edge = |((c, span), fwd): Run<'_, T>| {
+            let Carried::Curve(c) = c else {
+                unreachable!("an unrolled wall has no edge that is read by an enclosure alone")
+            };
             let (carrier, span) = lane.lift_traversed(c, span);
-            SegmentQ::of((&carrier, span), fwd).ok_or(Unwound::Uncertified)
+            let ends = traversed_ends(&Carried::Curve(&carrier), span, fwd);
+            let term = SegmentQ::of((&carrier, span), fwd).ok_or(Unwound::Uncertified)?;
+            Ok::<_, Unwound>((ends, term))
         };
+        let mut pieces = Vec::with_capacity(sides.len());
+        for s in sides {
+            let curve = s.curve.filter(|_| !s.is_chord()).map(edge).transpose()?;
+            let (ends, term) = curve.unzip();
+            joined(&mut pieces, (point(s.from), point(s.to)), ends, term);
+        }
         let mut sum = Self {
-            sides: sides
-                .iter()
-                .map(|s| Ok((point(s.from), point(s.to), s.curve.map(edge).transpose()?)))
-                .collect::<Result<_, Unwound>>()?,
+            sides: pieces,
             normal: Vec3::new(
                 lane.lift(normal.x),
                 lane.lift(normal.y),
@@ -1060,8 +1160,8 @@ fn twice_disc<S: Real>(band: Band) -> S {
     S::pi() * band.zero_width().at::<S>().powi(2) * S::lit(lit!(2.0))
 }
 
-/// A side as its area is summed: its start, its end and its curved term
-/// (its bulge and length), `None` for a chord.
+/// A piece of a side as its area is summed ([`joined`]): its start, its end
+/// and its curved term (its bulge and length), `None` for a chord.
 type Summand<S> = (Point3<S>, Point3<S>, Option<SegmentTerm<S>>);
 
 /// **Twice the signed area of the region `sides` bounds about `normal`,

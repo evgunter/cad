@@ -67,9 +67,10 @@
 //!   the overlap (`separating`, reaches along directions that
 //!   turn with the operands) parts the pair.
 //! - the glue door (`boolean::glue`) only PRUNES: a face pair whose
-//!   boxes clear is never asked, and whether two faces lie on one
-//!   carrier is decided by the carrier ladder through `Decide`, so a
-//!   bigger box costs exact work there and decides nothing.
+//!   boxes clear is never asked. Whether two faces lie on one carrier is
+//!   decided by the carrier ladder, and whether two that do meet each other
+//!   by `census::one_carrier`, both through `Decide`. So a bigger box costs
+//!   exact work there and decides nothing.
 //! - `separation` GRANTS on non-overlap — `Ok(())` IS the
 //!   disjointness certificate — so a bigger box refuses a placement
 //!   pair that is genuinely separated.
@@ -3129,8 +3130,9 @@ pub(crate) mod tests {
 
     /// **An edge's cover holds its end vertices where they stand off its
     /// carrier.** A vertex sits on its edge's carrier only to the edge's
-    /// certification residual, so the edge's region is the carrier's
-    /// cover over its span hulled with its two ends ([`edge_cover_of`]).
+    /// certification residual, so a straight edge's region is the segment
+    /// between its two ends, and a curved one's its carrier's cover over its
+    /// span hulled with them ([`edge_cover_of`]).
     /// Here the ends of a unit segment and of a quarter circle stand
     /// `3e-11` off their carriers, across their plane: the box read off
     /// the edge's cover holds both, where the carrier's cover alone

@@ -15,9 +15,8 @@
 use crate::common;
 
 use common::{inserted, rectangle};
-use pncad::document::{
-    CancelToken, Doc, EvalOptions, Evaluation, ProfileProgram, RecipeNodeId, evaluate,
-};
+use editor_core::test_support::evaluate;
+use pncad::document::{CancelToken, Doc, EvalOptions, Evaluation, ProfileProgram, RecipeNodeId};
 use pncad::geom_core::{Point2, Tol};
 use viewer::sketch;
 
@@ -181,7 +180,7 @@ fn a_profile_refused_before_any_leg_stands_in_as_its_centre() {
 }
 
 /// The stand-in mark of a drawing that is one.
-fn mark(drawn: &sketch::CommittedProfile) -> &sketch::StandIn {
+fn mark(drawn: &sketch::CommittedOutline) -> &sketch::StandIn {
     match &drawn.kind {
         sketch::OutlineDrawing::StandIn(mark) => mark,
         other => panic!("not a stand-in: {other:?}"),

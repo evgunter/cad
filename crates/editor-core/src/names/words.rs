@@ -961,7 +961,7 @@ fn meridian(e: MeridianEnd) -> &'static str {
 
 /// A profile piece's role as a noun phrase: an indexed piece by its
 /// index (`piece 1`), any other by its article (`the leg`).
-fn role_np(role: PieceRole) -> String {
+pub(crate) fn role_np(role: PieceRole) -> String {
     match role {
         PieceRole::Piece(_) => role.to_string(),
         PieceRole::Leg | PieceRole::RunIn | PieceRole::Arc | PieceRole::RunOut => {

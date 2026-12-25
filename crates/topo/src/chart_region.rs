@@ -94,7 +94,7 @@
 //! The intersection region's chart-space shoelace (IsoArc segments
 //! exact) crosses to model space through the chart's lever arms, and
 //! the resulting margin is `over_lever(2·A, P)` — the **mean width**
-//! of the METRED CHART region, the `SplitJoinRead::SectionArea` precedent.
+//! of the METRED CHART region.
 //! On the exact-arm charts that is the model region's own mean
 //! width; on a bounded-arm chart it is a reading on a contracted
 //! copy, and the claim is written to the AREA positivity that
@@ -165,8 +165,8 @@ use geom_core::interval::certified_lo;
 use geom_core::k_stats::{AttemptEnd, Ended, Magnitude, decide_magnitude, read_in_turn_after};
 use geom_core::period::{Exact, Extent, NotForward, Period, TurnRows};
 use geom_core::{
-    Band, Bounds, CertifiedBounds, Decide, Ends, Indeterminate, InfSpeed, Margin, Point2, Sign,
-    Vec2, is_underflowed_length,
+    Band, Bounds, CertifiedBounds, Decide, Ends, Indeterminate, InfSpeed, Margin, Point2, Real,
+    Sign, Vec2, is_underflowed_length,
 };
 
 use crate::body::Body;
@@ -455,7 +455,7 @@ pub enum ChartRegionError {
     /// A trim edge's metred chart length is not an ordinary number:
     /// past about 1e154 m its squared components overflow and `|edge|`
     /// is unbounded (`∞` at a point scalar, an enclosure reaching `∞`
-    /// at the interval scalar, [`Real::is_bounded`](geom_core::Real::is_bounded)), and under about
+    /// at the interval scalar, [`Real::is_bounded`]), and under about
     /// 1e-162 m they flush and `|edge|` is `0` for a nonzero edge
     /// ([`geom_core::is_underflowed_length`], a point-scalar question:
     /// at the interval scalar an underflowed length still encloses the
@@ -490,9 +490,46 @@ pub(crate) const EDGE_SCALE_RECOURSE: &str =
 /// What [`ChartRegionError::Escalated`] leaves undecided.
 pub(crate) const OVERLAP_SUBJECT: &str = "how the two faces' regions overlap";
 
+/// **By its standing ([`Self::refusal`]), but for the limits an enclosure
+/// can reach where no member of the box does**, which a smaller box may
+/// read past, so they end unsettled and not unread:
+/// [`ChartRegionError::ArmUnbounded`] (the window's far end past a pole, or
+/// an arm's floor at zero), [`ChartRegionError::EdgeScale`] (a length whose
+/// enclosure is unbounded, or flushed to zero),
+/// [`ChartRegionError::FaceUncovered`] (an unbounded carrier or edge reach)
+/// and [`ChartRegionError::WitnessCellCapExceeded`] (the cells probed before
+/// one certifies, each at the box).
+///
+/// The others claim every member and hold it. [`ChartRegionError::SeamBranch`],
+/// [`ChartRegionError::CarrierTilt`] and a trim decided off its face are
+/// signs decided over the box. [`ChartRegionError::ChartDivergence`] and
+/// [`ChartRegionError::NonPlanarTrim`] ask kinds and exact points, and no
+/// split of a box makes an enclosure with width a point. The rest read the
+/// body's structure alone.
 impl ray_walk::AttemptRefusal for ChartRegionError {
     fn ending(&self) -> geom_core::k_stats::AttemptEnd {
-        ray_walk::ending_of(self.refusal())
+        match self {
+            Self::ArmUnbounded { .. }
+            | Self::EdgeScale
+            | Self::FaceUncovered(_)
+            | Self::WitnessCellCapExceeded { .. } => geom_core::k_stats::AttemptEnd::Unsettled,
+            Self::Escalated(_)
+            | Self::RayExhausted
+            | Self::TouchingBoundary
+            | Self::PeriodFold
+            | Self::DegenerateLoop { .. }
+            | Self::TrimOffFace { .. }
+            | Self::ChartDivergence { .. }
+            | Self::NonPlanarTrim { .. }
+            | Self::SeamBranch
+            | Self::WitnessSegmentCapExceeded { .. }
+            | Self::NoOutline(_)
+            | Self::MissingCache { .. }
+            | Self::CarrierTilt
+            | Self::PendingFace { .. }
+            | Self::Corrupt
+            | Self::ShortLoop { .. } => ray_walk::ending_of(self.refusal()),
+        }
     }
 }
 
@@ -513,8 +550,8 @@ impl ChartRegionError {
     ///   where its read is at a pose (a band-decided zero).
     /// - A limit (row 2: a reading not built, or a bound on the work):
     ///   [`Self::ChartDivergence`], [`Self::NonPlanarTrim`],
-    ///   [`Self::ArmUnbounded`], [`Self::SeamBranch`], both witness caps
-    ///   and [`Self::FaceUncovered`] (no region read for a face).
+    ///   [`Self::ArmUnbounded`], [`Self::SeamBranch`] and both witness
+    ///   caps.
     /// - A limit (row 1(b): a precision limit the model controls, which no
     ///   tolerance moves; its lever is the model's scale):
     ///   [`Self::EdgeScale`] (an edge length no ordinary number holds).
@@ -527,13 +564,13 @@ impl ChartRegionError {
     ///   [`Self::ShortLoop`], which mixes classes (a loop collapsed in its
     ///   structure beside a periodic wrap not built), since a ladder must
     ///   never read past what may be a fault.
+    /// - By its cause: [`Self::FaceUncovered`]
+    ///   ([`crate::cover::FaceUncovered::refusal`]).
     ///
     /// # Errors
     ///
     /// [`geom_core::ladder::Aborts`] for a refusal of the whole query.
-    pub(crate) const fn refusal(
-        &self,
-    ) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+    pub(crate) fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
         use geom_core::ladder::{Aborts, Refusal};
         match self {
             Self::Escalated(diag) => Ok(Refusal::Margin(*diag)),
@@ -553,8 +590,8 @@ impl ChartRegionError {
             | Self::SeamBranch
             | Self::WitnessSegmentCapExceeded { .. }
             | Self::WitnessCellCapExceeded { .. }
-            | Self::EdgeScale
-            | Self::FaceUncovered(_) => Ok(Refusal::Limit),
+            | Self::EdgeScale => Ok(Refusal::Limit),
+            Self::FaceUncovered(why) => why.refusal(),
             Self::NoOutline(_) => Ok(crate::live::LONE_LOOP_REFUSAL),
             Self::MissingCache { .. }
             | Self::CarrierTilt
@@ -1199,6 +1236,27 @@ fn in_band_premise(band: Band) -> Band {
 ///
 /// [`ChartRegionError`], as [`chart_region_overlap`], plus
 /// [`ChartRegionError::CarrierTilt`].
+///
+/// # Scalars
+///
+/// [`chart_region_overlap`]'s bound, for its reason, and because the
+/// interior-witness rung reads both trims at places it chooses:
+///
+/// ```
+/// use geom_core::Band;
+/// use topo::{Body, CarrierPremise, FaceKey, glued_pair_overlap};
+/// fn admitted(b: &Body<f64>, f: FaceKey, premise: CarrierPremise, band: Band) {
+///     let _ = glued_pair_overlap(b, f, b, f, premise, band);
+/// }
+/// ```
+///
+/// ```compile_fail,E0277
+/// use geom_core::{Band, Dual64};
+/// use topo::{Body, CarrierPremise, FaceKey, glued_pair_overlap};
+/// fn evicted(b: &Body<Dual64>, f: FaceKey, premise: CarrierPremise, band: Band) {
+///     let _ = glued_pair_overlap(b, f, b, f, premise, band);
+/// }
+/// ```
 // bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 pub fn glued_pair_overlap<T: geom_brep::ScalarLanes + CertifiedBounds>(
     body_a: &Body<T>,
@@ -1569,7 +1627,7 @@ fn carrier_agreement<T: geom_brep::ScalarLanes + Bounds>(
     for (body, face) in [(body_a, face_a), (body_b, face_b)] {
         let cover = pair_cover(body, face, band)?;
         for (o, n) in [(o_a, n_a), (o_b, n_b)] {
-            let (lo, hi) = geom_brep::extent::cover_range_from(&cover, o, n);
+            let (lo, hi) = cover.range_along(o, n);
             worst = worst.max(lo.abs()).max(hi.abs());
         }
     }
@@ -2276,9 +2334,12 @@ fn band_overlap<T: Decide + Bounds>(
 /// certifiable and no piece to be built. Per-piece centroids would not
 /// have sufficed even where the clip does run: a non-convex piece's
 /// centroid need not lie in the piece.
+///
+/// The bound is its one caller's ([`glued_pair_overlap`]), which no dual
+/// meets: stage 2's points are places.
 // bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 #[allow(clippy::too_many_arguments)] // the rung's whole state, no less
-fn interior_witness<T: geom_brep::ScalarLanes + Bounds>(
+fn interior_witness<T: geom_brep::ScalarLanes + CertifiedBounds>(
     body_a: &Body<T>,
     face_a: FaceKey,
     body_b: &Body<T>,
@@ -2324,10 +2385,16 @@ fn interior_witness<T: geom_brep::ScalarLanes + Bounds>(
     }
     // Stage 2: the pair's own arrangement.
     decomposition_witness(uv_a, uv_b, |x, y| {
-        // from_computed: owed(a-place-read-inside-a-reading-held-at-t-needs-the-reading-on-the-value-channel) — interior_witness:
-        //   a place read at T
-        strictly_inside_both(T::from_computed(x), T::from_computed(y))
+        strictly_inside_both(witness_place(x), witness_place(y))
     })
+}
+
+/// **The step to a cell centre's coordinate**, a point of the schedule the
+/// code chose, at a scalar that carries no tangent. A witness certified
+/// strictly inside both trims proves they share area wherever it stands,
+/// so a schedule of other points can miss one and never prove otherwise.
+fn witness_place<T: Real<Value = T>>(x: f64) -> T {
+    T::from_place(x)
 }
 
 /// **What the interior-witness rung answers** — a proof, a decline, or
@@ -3346,8 +3413,7 @@ pub(crate) fn seam_span_over<T: Decide>(
 }
 
 /// Shoelace + perimeter of a chart polygon (evaluation lane): `2A`
-/// signed about the first vertex (the `SplitJoinRead::SectionArea`
-/// conditioning trick), `P` the segment-length sum.
+/// signed about the first vertex, for its conditioning, `P` the segment-length sum.
 fn loop_measures<T: Decide>(poly: &[Point2<T>]) -> (T, T) {
     let o = poly[0];
     let mut twice_area = T::zero();
@@ -3580,7 +3646,7 @@ const ROWS: ParityRows<ChartRegionRead> = crate::rows::CHART_REGION;
 /// Ray-parity containment of `q` in the (CCW, metred) `poly`.
 ///
 /// The walk is [`crate::ray_walk`]'s, shared with the 3-D
-/// `point_in_vertex_polygon`; what this function owns is the 2-D frame, which
+/// `polygon_walk`; what this function owns is the 2-D frame, which
 /// needs no arm gate (see [`SCHEDULE_2D`]).
 ///
 /// # Rows (margins re-derived for chart space; all metres because the
@@ -4398,17 +4464,6 @@ fn shared_width<T: Decide>(
     // constant-width strip with this area and boundary length.
     // `net_2a` IS the shoelace sum, not half of it, so the divisor is
     // the FULL perimeter.
-    //
-    // `SplitJoinRead::SectionArea` asks the same question in 3-D through the
-    // same door, and that is where the sharing ends. The accumulator
-    // could be shared ONE way — embedding these `Point2`s as
-    // `(x, y, 0)` with `n̂ = ẑ` makes `a×b·n̂` reduce to `perp_dot`
-    // bit for bit — but not the other, which would need the in-plane
-    // basis the 3-D form exists to avoid. Past the accumulator
-    // nothing lines up: conic excess there against the conservative
-    // ring deduction here, `|2A|` there against a signed `net_2a`
-    // here (a ring deduction may legitimately drive this one
-    // negative), and one K row each.
     //
     // Positive certifies; a band-decided Zero or a definite Negative after
     // the conservative ring deduction cannot certify EITHER direction
@@ -6518,9 +6573,10 @@ mod inf_arms {
     /// refuses where its window reaches the cusp.
     #[test]
     fn a_ring_torus_certifies_and_a_degenerate_one_refuses() {
+        // The fixture's own mint decides it, so it is made before the watch.
+        let ring = torus(5.0, 1.0);
         let watch = geom_core::k_stats::margin_watch::watch(&[5.0 - 1.0]);
-        let (arm_u, arm_v) =
-            arm_values(certified_arms(&torus(5.0, 1.0), -3.0, 3.0, band())).unwrap();
+        let (arm_u, arm_v) = arm_values(certified_arms(&ring, -3.0, 3.0, band())).unwrap();
         assert_eq!(watch.finish(), [], "the ring half decided again");
         assert_eq!(arm_u, 4.0);
         assert_eq!(arm_v, 1.0);
@@ -8009,6 +8065,49 @@ mod lane_rows {
             let said = shared_area(a, b, false, Some(&witness), band);
             assert_eq!(said, Err(ChartRegionError::EdgeScale));
         }
+    }
+
+    /// **A limit only an enclosure reaches is not every member's.** Over a
+    /// wide box of its place a trim's edge has no bounded length, and a
+    /// sphere's window reaches past the pole; over a piece of each box, the
+    /// length and the arm read. Each refusal ends an attempt unsettled, which
+    /// a smaller box may settle. Red where either says every member reads
+    /// nothing, on which the question's escalation would claim no subdivision
+    /// decides it.
+    #[test]
+    fn a_limit_an_enclosure_reaches_ends_unsettled() {
+        use crate::ray_walk::AttemptRefusal as _;
+        use geom_core::k_stats::AttemptEnd;
+        use geom_core::{Interval, Real as _};
+        let i = Interval::from_f64;
+        let lengths = |far: f64| {
+            let x = Interval::from_bounds(1.0, far);
+            edge_lengths(&[
+                Point2::new(i(0.0), i(0.0)),
+                Point2::new(x, i(0.0)),
+                Point2::new(x, i(1.0)),
+            ])
+        };
+        let scale = lengths(1e200).expect_err("no bounded length over the box");
+        assert_eq!(scale, ChartRegionError::EdgeScale);
+        assert_eq!(scale.ending(), AttemptEnd::Unsettled);
+        assert!(lengths(2.0).is_ok(), "a piece of the box reads");
+
+        let sphere: Surface<Interval> = Surface::Sphere {
+            frame: geom::Frame::new(
+                Point3::new(i(0.0), i(0.0), i(0.0)),
+                geom_core::Vec3::new(i(0.0), i(0.0), i(1.0)),
+                geom_core::Vec3::new(i(1.0), i(0.0), i(0.0)),
+            ),
+            radius: geom::Radius::fixture(i(2.0), Tol::witness()),
+        };
+        let band = Band::linear(Tol::witness()).unwrap();
+        let arms =
+            |top: f64| certified_arms(&sphere, i(0.0), Interval::from_bounds(1.0, top), band);
+        let pole = arms(1.6).expect_err("the box's window reaches past the pole");
+        assert_eq!(pole, ChartRegionError::ArmUnbounded { chart: "sphere" });
+        assert_eq!(pole.ending(), AttemptEnd::Unsettled);
+        assert!(arms(1.2).is_ok(), "a piece of the box reads");
     }
 
     fn scaled(corners: &[(f64, f64)]) -> ScaledFace<f64> {

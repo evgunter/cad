@@ -11,10 +11,11 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use crate::fixture::split_world as split;
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, DocEdit, DocumentId, EditError, EvalOptions, InlineError, Label, Maintenance,
-    Node, PersistError, ProfileDoc, RecipeNodeId, SnapshotError, SplitError, content_pin, evaluate,
-    inline, load, save,
+    Node, PersistError, ProfileDoc, RecipeNodeId, SnapshotError, SplitError, content_pin, inline,
+    load, save,
 };
 use fixture::resolver::PartStore;
 use fixture::{die, insert, len, square, step};
@@ -1137,7 +1138,7 @@ fn a_selection_refusal_is_spoken_by_the_frame_from_its_document() {
         changed.spoken(&doc),
         format!(
             "a count changed on the derivation path: slot {} of {plate}",
-            SlotId::VDegree.label()
+            SlotId::VDegree.label(profile::ReadAs::Loops)
         )
     );
     let vanished = ResolveError::Vanished {
@@ -1149,7 +1150,7 @@ fn a_selection_refusal_is_spoken_by_the_frame_from_its_document() {
         vanished.spoken(&doc, &ev).to_string().starts_with(&format!(
             "the end cap of {plate} no longer resolves in this evaluation: a count \
              changed on the derivation path: slot {} of {plate}",
-            SlotId::VDegree.label()
+            SlotId::VDegree.label(profile::ReadAs::Loops)
         )),
         "{}",
         vanished.spoken(&doc, &ev)

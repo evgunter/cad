@@ -185,8 +185,29 @@ pub struct PeriodicNurbs3<T: Real> {
     /// Whether the carrier's parameter is the data's negated: the same
     /// loop run back.
     flipped: bool,
+    /// The two openings the other way round. They are the data's, whichever
+    /// way the loop runs, so shared by its clones and by the loop run back.
+    turned: Arc<Turned<T>>,
     /// Shared by the loop's clones, and empty in every other loop.
     memo: Arc<Memo<T>>,
+}
+
+/// **A loop's openings run back** ([`NurbsCurve3::reversed`]), each made on
+/// its first read outside a symbolic session
+/// ([`crate::memo::session_memo`]), so what one remembers of itself lasts
+/// as long as the data.
+struct Turned<T: Real> {
+    base: OnceLock<NurbsCurve3<T>>,
+    two_turns: OnceLock<NurbsCurve3<T>>,
+}
+
+impl<T: Real> Default for Turned<T> {
+    fn default() -> Self {
+        Self {
+            base: OnceLock::new(),
+            two_turns: OnceLock::new(),
+        }
+    }
 }
 
 /// **What a loop remembers of itself**, each a function of the fields
@@ -221,6 +242,7 @@ impl<T: Real> core::fmt::Debug for PeriodicNurbs3<T> {
             base: _,
             two_turns: _,
             flipped,
+            turned: _,
             memo: _,
         } = self;
         f.debug_struct("PeriodicNurbs3")
@@ -230,6 +252,15 @@ impl<T: Real> core::fmt::Debug for PeriodicNurbs3<T> {
             .field("flipped", flipped)
             .finish_non_exhaustive()
     }
+}
+
+/// **The count of periods `shift` is**, `shift` a whole number of them to
+/// rounding: structure, so the shift itself is formed in the scalar from
+/// the count and the period held there ([`Period::times`]). `None` where
+/// no `i32` holds the count.
+fn whole_turns(shift: f64, period: f64) -> Option<i32> {
+    let period = Period::new(period);
+    period.turn_from(shift, -period.half())
 }
 
 /// The two control points a clamped opening starts with and the one
@@ -331,6 +362,7 @@ impl PeriodicNurbs3<f64> {
             control,
             period,
             flipped: false,
+            turned: Arc::default(),
             memo: Arc::default(),
         })
     }
@@ -488,6 +520,7 @@ impl<T: Real> PeriodicNurbs3<T> {
             base: self.base.clone(),
             two_turns: self.two_turns.clone(),
             flipped: !self.flipped,
+            turned: self.turned.clone(),
             memo: Arc::default(),
         }
     }
@@ -513,6 +546,7 @@ impl<T: Real> PeriodicNurbs3<T> {
             base: self.base.walk_by(walk),
             two_turns: self.two_turns.walk_by(walk),
             flipped: self.flipped,
+            turned: Arc::default(),
             memo: Arc::default(),
         }
     }
@@ -530,6 +564,7 @@ impl<T: Real> PeriodicNurbs3<T> {
             base: self.base.map_points(&f),
             two_turns: self.two_turns.map_points(&f),
             flipped: self.flipped,
+            turned: Arc::default(),
             memo: Arc::default(),
         }
     }
@@ -572,7 +607,8 @@ impl<T: Real> PeriodicNurbs3<T> {
     /// that depends on neither the sense nor the parameter: the hull of
     /// its net, or what the net is made of. A bound on the loop's rates or
     /// its length is asked of the loop itself
-    /// ([`Self::length_upper_bound`]), in its own parameter.
+    /// ([`Self::length_upper_bound`]), in its own parameter, and so is a
+    /// foot ([`Self::project`]).
     pub fn whole_loop(&self) -> &NurbsCurve3<T> {
         &self.base
     }
@@ -625,6 +661,28 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
     /// A stored view in the carrier's sense.
     fn oriented(&self, net: NurbsCurve3<T>) -> NurbsCurve3<T> {
         if self.flipped { net.reversed() } else { net }
+    }
+
+    /// The two-turn opening in the carrier's sense, held with the loop:
+    /// what a clamped view is a cut of, and so what holds the speeds a
+    /// view and the next over the same knot spans both read
+    /// ([`NurbsCurve3::sharing_speeds`]).
+    fn run_opening(&self) -> NurbsCurve3<T> {
+        self.held_oriented(&self.two_turns, &self.turned.two_turns)
+    }
+
+    /// `opening` in the carrier's sense: its clone, and on a loop run back
+    /// the reversed one held in `back` ([`Turned`]).
+    fn held_oriented(
+        &self,
+        opening: &NurbsCurve3<T>,
+        back: &OnceLock<NurbsCurve3<T>>,
+    ) -> NurbsCurve3<T> {
+        if self.flipped {
+            crate::memo::session_memo(back, || opening.reversed())
+        } else {
+            opening.clone()
+        }
     }
 
     /// A certified lower bound on the speed over the whole loop
@@ -704,10 +762,10 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
 
     /// **The base opening**: the clamped view over [`Self::base_span`],
     /// whose knots are the stored ones (module docs). The whole loop,
-    /// once.
+    /// once, and held with it in either sense.
     #[must_use]
     pub fn base_opening(&self) -> NurbsCurve3<T> {
-        self.oriented(self.base.clone())
+        self.held_oriented(&self.base, &self.turned.base)
     }
 
     /// **Whether `[a, b]` is a span a clamped view stands over**: forward,
@@ -770,6 +828,7 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
         if r0 == base_lo && r1 == base_hi && shift == 0.0 {
             return Ok(self.base_opening());
         }
+        let turns = whole_turns(shift, period).ok_or(span)?;
         // A knot inside the cut whose restated value is the view's own
         // end is that end, so the cut is taken at the knot.
         let (c0, c1) = if shift == 0.0 {
@@ -777,7 +836,8 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
         } else {
             let breaks = self.two_turns.knot_values().breakpoint_values();
             let inner = |k: &&f64| r0 < **k && **k < r1;
-            let onto = |end: f64| move |k: &&f64| **k + shift == end;
+            let moved = Period::new(period).times(turns);
+            let onto = |end: f64| move |k: &&f64| **k + moved == end;
             let ks = breaks.as_deref().unwrap_or(&[]);
             (
                 ks.iter()
@@ -801,23 +861,32 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
             piece = piece.split_at(c1).map_err(|_| refused(c1))?.0;
         }
         if shift != 0.0 {
-            piece = self.restated(&piece, shift, (s0, s1)).ok_or(refused(s0))?;
+            piece = self.restated(&piece, turns, (s0, s1)).ok_or(refused(s0))?;
         }
-        Ok(self.oriented(piece))
+        Ok(self.oriented(piece).sharing_speeds(|| self.run_opening()))
     }
 
-    /// `piece`, a cut of the two-turn opening, `shift` (whole turns) on:
-    /// its ends `ends` exactly, each interior knot its own plus the
-    /// shift. `None` where the restated knots do not ascend.
+    /// `piece`, a cut of the two-turn opening, `turns` whole turns on:
+    /// each knot its own plus those turns of the period held at `T`, so it
+    /// moves as the period does. An end is stated at the number asked for
+    /// (`ends`), which that sum only rounds to, with the sum's motion: a
+    /// dual's end moves as the loop does. The number itself can have been
+    /// read off a value that moves, so at `Sym` it is an unknown, never a
+    /// constant. `None` where the restated knots do not ascend.
     fn restated(
         &self,
         piece: &NurbsCurve3<T>,
-        shift: f64,
+        turns: i32,
         (s0, s1): (f64, f64),
     ) -> Option<NurbsCurve3<T>> {
-        // from_computed: owed(a-periodic-views-whole-turn-shift-is-a-count-of-its-period) — restated:
-        //   a whole-turn shift, a count of periods
-        let shift = T::from_computed(shift);
+        let shift = Period::new(self.period).times(turns);
+        // from_computed: owed(an-edges-parameter-ends-enter-a-carrier-piece-as-constants) — restated:
+        //   an end asked for as an f64, which can be read off a value that moves
+        let number = |v: f64| T::from_computed(v);
+        // What a held value adds to its own number: zero, and at a dual
+        // the value's tangent.
+        let motion = |x: T| x.point_value().map_or(T::zero(), |v| x - number(v));
+        let end = |k: T, asked: f64| number(asked) + motion(k) + motion(shift);
         let runs: Vec<(T, usize)> = piece.knot_values().runs().collect();
         let last = runs.len().checked_sub(1)?;
         let restated: Vec<(T, core::num::NonZeroUsize)> = runs
@@ -825,13 +894,9 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
             .enumerate()
             .map(|(i, &(k, m))| {
                 let value = if i == 0 {
-                    // from_computed: owed(a-periodic-views-whole-turn-shift-is-a-count-of-its-period) — restated:
-                    //   a stored end beside the shift
-                    T::from_computed(s0)
+                    end(k, s0)
                 } else if i == last {
-                    // from_computed: owed(a-periodic-views-whole-turn-shift-is-a-count-of-its-period) — restated:
-                    //   a stored end beside the shift
-                    T::from_computed(s1)
+                    end(k, s1)
                 } else {
                     k + shift
                 };
@@ -846,7 +911,8 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
     /// periods that bring its bracket's lower end into the base turn
     /// ([`Period::at_or_above`], on the value channel), so a value under
     /// a period wide reads inside the two-turn opening. Poison is
-    /// returned as it is.
+    /// returned as it is, and is the answer where no `i32` holds the
+    /// count of periods.
     fn reduced(&self, t: T) -> T {
         let s = self.data_param(t);
         let (lo, _) = self.base.domain();
@@ -856,13 +922,21 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
         let Some((at, _)) = s.structure_ends().map(geom_core::Ends::pair) else {
             return s;
         };
-        let shift = at - Period::new(period).at_or_above(at, lo);
-        if shift == 0.0 || !shift.is_finite() {
+        if !at.is_finite() {
             return s;
         }
-        // from_computed: owed(a-periodic-views-whole-turn-shift-is-a-count-of-its-period) — reduced:
-        //   a whole-turn shift, a count of periods
-        s - T::from_computed(shift)
+        let folded = Period::new(period).at_or_above(at, lo);
+        // Past the count the fold itself stops short of the base turn.
+        if !(lo <= folded && folded <= self.two_turns.domain().1) {
+            return geom_core::poison();
+        }
+        let shift = at - folded;
+        if shift == 0.0 {
+            return s;
+        }
+        whole_turns(shift, period).map_or_else(geom_core::poison, |turns| {
+            s - Period::new(self.period).times(turns)
+        })
     }
 
     fn oriented_vec(&self, v: Vec3<T>) -> Vec3<T> {
@@ -894,6 +968,40 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
     /// The second derivative at `t`.
     pub fn deriv2(&self, t: T) -> Vec3<T> {
         self.two_turns.deriv2(self.reduced(t))
+    }
+}
+
+impl<T: geom_core::CertifiedBounds> PeriodicNurbs3<T> {
+    /// **`p`'s foot on the loop**, over the turn [`Self::base_span`]: the
+    /// projection onto the base opening, so its parameter is the
+    /// carrier's own, on the loop run back too. The loop has no end, so a
+    /// run that stops at an end of that opening is asked again of the turn
+    /// from its middle, and the nearer of the two stands.
+    #[must_use]
+    pub fn project(&self, p: Point3<T>) -> super::ProjectionRun3<T> {
+        use crate::projection_policy::{Along, mid};
+        let run = self.base_opening().project(p);
+        let Some(best) = run.best.filter(|b| matches!(b.along, Along::Edge(_))) else {
+            return run;
+        };
+        let (lo, hi) = self.base_span();
+        let middle = crate::mid_param(lo, hi);
+        let past = self
+            .clamped_view((middle, middle + (hi - lo)))
+            .ok()
+            .map(|turn| turn.project(p));
+        match past {
+            Some(mut past) => match past.best.as_mut() {
+                Some(near) if mid(near.distance) < mid(best.distance) => {
+                    if near.t >= hi {
+                        near.t -= hi - lo;
+                    }
+                    past
+                }
+                _ => run,
+            },
+            None => run,
+        }
     }
 }
 
@@ -1074,6 +1182,30 @@ mod tests {
         assert!(!r.same_values(&c, |a, b| a == b));
     }
 
+    /// A foot is in the carrier's own parameter in either sense: the loop
+    /// evaluated there is the point, and lies on the view cut about it.
+    #[test]
+    fn a_foot_is_in_the_carriers_own_parameter() {
+        let c = PeriodicNurbs3::interpolate(&loop_points(19)).unwrap();
+        for c in [c.reversed(), c] {
+            let (lo, hi) = c.base_span();
+            for k in 1..20 {
+                let t = lo + (hi - lo) * f64::from(k) / 20.0;
+                let foot = c.project(c.eval(t)).best.unwrap();
+                assert!((foot.t - t).abs() < 1e-9, "{} for {t}", foot.t);
+                assert!(dist(c.eval(foot.t), c.eval(t)) < 1e-12);
+                let view = c.clamped_view((foot.t - 0.1, foot.t + 0.1)).unwrap();
+                assert!(dist(view.eval(foot.t), c.eval(t)) < 1e-12);
+            }
+            // A foot a hair to either side of the loop's own start.
+            for off in [-1e-6, 1e-6] {
+                let foot = c.project(c.eval(lo + off)).best.unwrap();
+                assert!(foot.distance < 1e-14, "{} at {off}", foot.distance);
+                assert!((lo..=hi).contains(&foot.t), "{} at {off}", foot.t);
+            }
+        }
+    }
+
     /// A whole turn on the run-back loop reads wherever it starts: its end
     /// is the start plus the period as the caller's parameter rounds it,
     /// whose negation may stand an ulp past the negated start's turn.
@@ -1157,6 +1289,24 @@ mod tests {
             let edge = lo + f64::from(m) * t;
             let gap = dist(c.eval(edge.next_down()), c.eval(edge));
             assert!(gap < 1e-9, "turn {m}: {gap:e}");
+        }
+    }
+
+    /// **A parameter more turns away than an `i32` counts reads poison**,
+    /// as its view refuses: the two-turn opening read outside its domain
+    /// is no point of the loop. One turn fewer still reads.
+    #[test]
+    fn a_parameter_past_the_count_of_turns_reads_poison() {
+        let c = PeriodicNurbs3::interpolate(&loop_points(11)).unwrap();
+        let last = f64::from(i32::MAX - 1);
+        assert!(dist(c.eval(last + 0.25), c.eval(0.25)) < 1e-12);
+        for back in [false, true] {
+            let c = if back { c.reversed() } else { c.clone() };
+            for t in [last + 1.25, last + 2.25, -last - 2.25, 1e12] {
+                let (p, d) = c.ders1(t);
+                assert!(p.x.is_nan() && d.x.is_nan(), "at {t}: {p:?}, {d:?}");
+                assert!(c.clamped_view((t, t + 0.25)).is_err(), "a view at {t}");
+            }
         }
     }
 
@@ -1316,6 +1466,187 @@ mod tests {
         assert_eq!(read, 4 * 9 * 3);
     }
 
+    /// **A turn's shift moves with the period.** A loop whose knots and
+    /// period stretch together (`u ↦ λu`, the control points still) read at
+    /// a fixed parameter whole turns off its base turn: at a dual the
+    /// point, the first derivative, and the clamped view restated there all
+    /// carry the central difference of the `f64` loops either side, over the
+    /// view's first and last spans too, whether an end is cut inside a span
+    /// or at a knot. Red where the shift enters as a number: the tangent
+    /// then misses a turn's motion for each turn, and where a view's knots
+    /// move and its ends do not, on its end spans.
+    #[test]
+    fn at_a_dual_a_whole_turns_shift_moves_with_the_period() {
+        use geom_core::Dual64;
+        let fit = PeriodicNurbs3::interpolate(&loop_points(11)).unwrap();
+        let (lo, period) = (0.3, 0.7);
+        let knots: Vec<f64> = fit.knots.iter().map(|k| lo + k * period).collect();
+        let at = |stretch: f64| {
+            let knots = knots.iter().map(|k| k * stretch).collect();
+            PeriodicNurbs3::new(knots, fit.control.clone(), period * stretch).unwrap()
+        };
+        let plain = at(1.0);
+        let still = Dual64::constant;
+        // Each opening's knots are sums of the loop's knots and its period,
+        // so they stretch as those do; its control points are ratios of gaps.
+        let stretched = |k: f64| Dual64::new(k, k);
+        let opening = |net: &NurbsCurve3<f64>| {
+            NurbsCurve3::new(
+                net.knot_values().fixture_at(stretched),
+                net.control().iter().map(|p| p.map(still)).collect(),
+                net.weights().iter().map(|&w| still(w)).collect(),
+            )
+            .unwrap()
+        };
+        let dual = PeriodicNurbs3 {
+            knots: plain.knots.iter().map(|&k| stretched(k)).collect(),
+            control: plain.control.iter().map(|p| p.map(still)).collect(),
+            period: stretched(period),
+            base: opening(&plain.base),
+            two_turns: opening(&plain.two_turns),
+            flipped: false,
+            turned: Arc::default(),
+            memo: Arc::default(),
+        };
+        let h = 1e-6;
+        let (ahead, behind) = (at(1.0 + h), at(1.0 - h));
+        let fd = |a: f64, b: f64| (a - b) / (2.0 * h);
+        let knot = plain.knots[4];
+        let mut moved = 0.0_f64;
+        for back in [false, true] {
+            let turn = |c: &PeriodicNurbs3<f64>| if back { c.reversed() } else { c.clone() };
+            let (ahead, behind) = (turn(&ahead), turn(&behind));
+            let dual = if back { dual.reversed() } else { dual.clone() };
+            for (a, b) in [
+                (2.13, 2.71),
+                (5.0, 5.7),
+                (-3.6, -2.95),
+                (knot + 3.0 * period, knot + 3.4 * period),
+            ] {
+                let (a, b) = if back { (-b, -a) } else { (a, b) };
+                let view = dual.clamped_view((a, b)).unwrap();
+                assert_eq!(
+                    {
+                        let (s, e) = view.knot_values().domain();
+                        (s.value, e.value)
+                    },
+                    (a, b)
+                );
+                for k in 0..=16 {
+                    let t = if k == 16 {
+                        b
+                    } else {
+                        a + (b - a) * f64::from(k) / 16.0
+                    };
+                    let (p, d) = dual.ders1(still(t));
+                    let v = view.eval(still(t));
+                    let ((pa, da), (pb, db)) = (ahead.ders1(t), behind.ders1(t));
+                    for (name, got, view, want, rate, rate_want) in [
+                        ("x", p.x, v.x, fd(pa.x, pb.x), d.x, fd(da.x, db.x)),
+                        ("y", p.y, v.y, fd(pa.y, pb.y), d.y, fd(da.y, db.y)),
+                        ("z", p.z, v.z, fd(pa.z, pb.z), d.z, fd(da.z, db.z)),
+                    ] {
+                        assert!(
+                            (got.deriv - want).abs() < 1e-6 * (1.0 + want.abs()),
+                            "[{a}, {b}] at {t}, {name}: tangent {}, difference {want}",
+                            got.deriv
+                        );
+                        assert!(
+                            (rate.deriv - rate_want).abs() < 1e-3 * (1.0 + rate_want.abs()),
+                            "[{a}, {b}] at {t}, {name}′: tangent {}, difference {rate_want}",
+                            rate.deriv
+                        );
+                        assert!(
+                            (view.deriv - want).abs() < 1e-6 * (1.0 + want.abs()),
+                            "[{a}, {b}] at {t}, {name}: the view's tangent {}, difference {want}",
+                            view.deriv
+                        );
+                        moved = moved.max(want.abs());
+                    }
+                }
+            }
+        }
+        assert!(moved > 1.0, "the loops did not move: {moved}");
+    }
+
+    /// **A clamped view reads the loop's own speeds on the spans it does not
+    /// cut**: over a span with both ends off the knots, the first view's
+    /// ask cuts each of its spans and the next view's only the windows that
+    /// its two knot insertions moved, as does another view over most of the
+    /// same knot spans. What a view answers is what its net answers built
+    /// anew. On the loop, on the loop run back, at `f64` and at `Interval`.
+    /// Past the two turns a view's knots are restated and its speeds are
+    /// its own. A view of a whole turn is the opening the loop holds, so the
+    /// second ask cuts nothing. Red where a view shares no cell, where a
+    /// loop run back turns its opening anew for each ask, and where one is
+    /// shared with a span that reads another window.
+    #[test]
+    fn a_view_reads_the_loops_speeds_on_the_spans_it_does_not_cut() {
+        use crate::curves::nurbs::speed_cuts;
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
+        /// The windows a cubic's full insertion moves at one end.
+        const MOVED: u64 = 3;
+        fn at<T: SpanLocate>(c: &PeriodicNurbs3<T>, bits: impl Fn(T) -> (u64, u64)) {
+            let (lo, _) = c.base_span();
+            let period = c.period().value_channel();
+            let ask = |a: f64, b: f64| {
+                let view = c.clamped_view((lo + a * period, lo + b * period)).unwrap();
+                let (cut, spans) = speed_cuts::taken_by(|| view.span_speed_upper_bounds().unwrap());
+                let anew = NurbsCurve3::new(
+                    view.knot_values().clone(),
+                    view.control().to_vec(),
+                    view.weights().to_vec(),
+                )
+                .unwrap();
+                let own = anew.span_speed_upper_bounds().unwrap();
+                assert_eq!(spans.len(), own.len());
+                for (k, (x, y)) in spans.iter().zip(&own).enumerate() {
+                    assert_eq!(bits(x.1), bits(y.1), "span {k} of the view [{a}, {b}]");
+                }
+                (cut, spans.len() as u64)
+            };
+            let (first, spans) = ask(0.137, 0.912);
+            assert!(
+                first == spans && spans > 40,
+                "the first view: {first} of {spans}"
+            );
+            let (again, _) = ask(0.137, 0.912);
+            assert!(
+                again <= 2 * MOVED,
+                "the same view again: {again} of {spans}"
+            );
+            let (beside, _) = ask(0.161, 0.853);
+            assert!(beside <= 2 * MOVED, "a view inside it: {beside}");
+            let turn = || {
+                let view = c.clamped_view(c.base_span()).unwrap();
+                speed_cuts::taken_by(|| view.span_speed_upper_bounds().unwrap().len())
+            };
+            assert_eq!(turn(), (61, 61), "a whole turn, first");
+            assert_eq!(turn(), (0, 61), "a whole turn again");
+            // An enclosure's restated knots can refuse the view.
+            if T::WITNESS == geom_core::Witness::Inexact {
+                let (past, spans) = ask(3.137, 3.912);
+                assert_eq!(past, spans, "a view whose knots are restated");
+            }
+        }
+        let c = PeriodicNurbs3::interpolate(&loop_points(61)).unwrap();
+        for c in [c.reversed(), c] {
+            at(&c, |x: f64| (x.to_bits(), 0));
+            let boxed = geom_core::scalar_map::Included::included::<Interval>(&c);
+            at(&boxed, |x: Interval| (x.lo().to_bits(), x.hi().to_bits()));
+        }
+    }
+
+    /// Each opening a loop holds run back, by name, and whether it is made.
+    fn turned<T: Real>(c: &PeriodicNurbs3<T>) -> [(&'static str, bool); 2] {
+        let Turned { base, two_turns } = &*c.turned;
+        [
+            ("base", base.get().is_some()),
+            ("two_turns", two_turns.get().is_some()),
+        ]
+    }
+
     /// Each cell of a loop's memo by name, and whether it is filled.
     fn filled<T: Real>(c: &PeriodicNurbs3<T>) -> [(&'static str, bool); 3] {
         let Memo {
@@ -1330,23 +1661,40 @@ mod tests {
         ]
     }
 
+    /// Reads every cell a loop run back holds but its brackets.
+    fn read_all<T: SpanLocate>(c: &PeriodicNurbs3<T>) {
+        assert!(
+            c.flipped,
+            "a loop the stored way round holds no turned opening"
+        );
+        let _ = (c.base_opening(), c.run_opening());
+        let _ = (c.held_scale(|| 2.0), c.held_projection());
+    }
+
     /// **A loop's memo is its clones' and no other loop's**: a clone taken
     /// before the first read shares every cell, and a loop built from it
     /// (run back, or its points mapped) starts with none, so its brackets
-    /// are its own. Red where `reversed` or a map carries a cell over, and
+    /// are its own. The openings run back are shared by the loop run back
+    /// too, and not by the mapped one. Red where `reversed` or a map carries a cell over, and
     /// under a memo held by value.
     #[test]
     fn a_loop_made_of_another_holds_nothing_of_its_memo() {
         use geom_core::Bounds as _;
         use geom_core::scalar_map::Included as _;
-        let c = PeriodicNurbs3::interpolate(&loop_points(9)).unwrap();
+        let c = PeriodicNurbs3::interpolate(&loop_points(9))
+            .unwrap()
+            .reversed();
         let early = c.clone();
-        let _ = (c.held_scale(|| 2.0), c.held_projection(), c.held_brackets());
-        for (cell, filled) in filled(&early) {
+        read_all(&c);
+        let _ = c.held_brackets();
+        for (cell, filled) in filled(&early).into_iter().chain(turned(&early)) {
             assert!(filled, "a clone does not share {cell}");
         }
         let moved = c.map_points(|p| Point3::new(p.x + 1.0, p.y, p.z));
-        for (made, of) in [("run back", c.reversed()), ("moved", moved)] {
+        for (made, of, shares) in [("run back", c.reversed(), true), ("moved", moved, false)] {
+            for (opening, held) in turned(&of) {
+                assert_eq!(held, shares, "a loop {made}, the {opening} opening");
+            }
             for (cell, filled) in filled(&of) {
                 assert!(!filled, "a loop {made} holds the first one's {cell}");
             }
@@ -1364,18 +1712,21 @@ mod tests {
     fn a_session_never_fills_a_loops_memo() {
         use geom_core::{Sym, SymBudget};
         let plain = PeriodicNurbs3::interpolate(&loop_points(9)).unwrap();
-        let c = plain.fixture_at(Sym::<f64>::from_f64);
+        let c = plain.reversed().fixture_at(Sym::<f64>::from_f64);
         let budget = SymBudget {
             max_terms: 64,
             max_degree: 8,
         };
-        let read_all = || (c.held_scale(|| 2.0), c.held_projection(), c.held_brackets());
-        let _ = geom_core::sym::with_session(budget, read_all);
-        for (cell, filled) in filled(&c) {
+        geom_core::sym::with_session(budget, || {
+            read_all(&c);
+            let _ = c.held_brackets();
+        });
+        for (cell, filled) in filled(&c).into_iter().chain(turned(&c)) {
             assert!(!filled, "a session's read filled {cell}");
         }
-        let _ = read_all();
-        for (cell, filled) in filled(&c) {
+        read_all(&c);
+        let _ = c.held_brackets();
+        for (cell, filled) in filled(&c).into_iter().chain(turned(&c)) {
             assert!(filled, "a read outside a session left {cell} empty");
         }
     }

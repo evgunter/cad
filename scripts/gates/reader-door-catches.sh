@@ -136,18 +136,17 @@ gate() {
   printf '%s\n' "${GATE_PRODUCTION_FILES[@]}" > "$files"
   if ! python3 -I - "$now" "$lines" > "$sites" <<'PY'
 import sys
+with open(sys.argv[1], encoding="utf-8") as fh:
+    sites = [p for p in map(str.split, fh) if len(p) == 5 and p[0] == "SITE"]
+wanted = {f"{path}:{line}" for _, _, path, line, _ in sites}
 code = {}
 with open(sys.argv[2], encoding="utf-8") as fh:
     for rec in fh:
         p = rec.rstrip("\n").split(":", 2)
-        if len(p) == 3 and p[1].isdigit():
-            code[(p[0], int(p[1]))] = p[2]
-with open(sys.argv[1], encoding="utf-8") as fh:
-    for rec in fh:
-        p = rec.split()
-        if len(p) == 5 and p[0] == "SITE":
-            _, shape, path, line, word = p
-            print("\t".join([path, line, word, "1", shape, code.get((path, int(line)), "")]))
+        if len(p) == 3 and f"{p[0]}:{p[1]}" in wanted:
+            code[f"{p[0]}:{p[1]}"] = p[2]
+for _, shape, path, line, word in sites:
+    print("\t".join([path, line, word, "1", shape, code.get(f"{path}:{line}", "")]))
 PY
   then
     gate_error "$(gate_name): the site list could not be written — the markers were not read, which is not a pass"
@@ -224,7 +223,7 @@ PY
 )
   if [ -n "$problems" ]; then
     printf '%s\n' "$problems"
-    gate_error "a reader-door site's marker is missing, stale, malformed or of an unknown class, or a named item's call carries no reason (above): a site carries '// reader_door: CLASS — WHY' on its line or above it in the same statement, CLASS door, refusal, assertion or an open work/ row's id; a call of check_unlogged, unlogged, unlogged_but_escalations, detached or map_detached sits in a fn carrying #[expect(clippy::disallowed_methods, reason = \"reader door, <class>: <why>\")]; or try the readings in turn through geom_core::k_stats::read_in_turn"
+    gate_error "a reader-door site's marker is missing, stale, malformed or of an unknown class, or a named item's call carries no reason (above): a site carries '// reader_door: CLASS — WHY' on its line or above it in the same statement, CLASS door, refusal, assertion or an open work/ row's id; a call of check_unlogged, unlogged, unlogged_but_escalations, detached or map_detached sits in a fn carrying #[expect(clippy::disallowed_methods, reason = \"reader door, <class>: <why>\")]; or try the readings in turn through geom_core::k_stats::read_in_turn, or read a search's one-sided test through geom_core::k_stats::one_sided"
     failed=1
   fi
   [ "$failed" -eq 0 ] || exit 1
@@ -263,6 +262,13 @@ plant_stale_marker() {
 plant_unanswered_carried_on() {
   mkdir -p "$1/crates/planted/src"
   printf 'pub fn side(r: Result<Sign, Unanswered<u8>>) -> Sign {\n    match r {\n        Ok(s) => s,\n        Err(Unanswered::Unrecorded { .. }) => Sign::Zero,\n        Err(e) => panic!(),\n    }\n}\n' \
+    > "$1/crates/planted/src/lib.rs"
+}
+
+# The side reader's own carrier, alone in its file.
+plant_side_unread_carried_on() {
+  mkdir -p "$1/crates/planted/src"
+  printf 'pub fn side(r: Result<Sign, E>) -> Sign {\n    match r {\n        Ok(s) => s,\n        Err(SideUnread::Fallback) => Sign::Zero,\n        Err(e) => panic!(),\n    }\n}\n' \
     > "$1/crates/planted/src/lib.rs"
 }
 
@@ -324,6 +330,17 @@ scanner_counts() {
   fi
 }
 
+# Each named item's call, alone in its file, is named.
+scanner_names() {
+  local item=$1 out
+  out=$(printf 'crates/p/src/lib.rs:1:pub fn quiet() -> u8 { %s(|| 1) }\n' "$item" | python3 -I "$SCAN") \
+    || { printf 'SELFTEST FAILED: the scanner failed on a call of %s\n' "$item" >&2; exit 1; }
+  if ! grep -qx "NAMED crates/p/src/lib.rs 1 $item" <<<"$out"; then
+    printf 'SELFTEST FAILED: the scanner does not name the call of `%s`:\n%s\n' "$item" "$out" >&2
+    exit 1
+  fi
+}
+
 scanner_passes() {
   local form=$1 out
   out=$(printf 'crates/p/src/lib.rs:1:pub fn reader(b: Band) -> Result<u8, E> {\ncrates/p/src/lib.rs:2:    %s\ncrates/p/src/lib.rs:3:}\n' "$form" \
@@ -345,6 +362,7 @@ gate_selftest() {
   gate_selftest_case "$want" plant_cast_unknown_class
   gate_selftest_case "$want" plant_stale_marker
   gate_selftest_case "$want" plant_unanswered_carried_on
+  gate_selftest_case --also "UNMARKED crates/planted/src/lib.rs:4: a \`unanswered\` site" "$want" plant_side_unread_carried_on
   gate_selftest_case "$want" plant_attempts_read
   gate_selftest_case "$want" plant_detached_unreasoned
   gate_selftest_case "$want" plant_detached_aliased
@@ -356,6 +374,10 @@ gate_selftest() {
   gate_selftest_passes "a cast inside a #[cfg(test)] module" plant_in_a_test_module
   gate_selftest_main_merge append_logged "more often than before this change" \
     "RAISED logged crates/clean/src/lib.rs: 1 -> 3" "RAISED logged crates/clean/src/lib.rs: 3 -> 4"
+  local item
+  for item in check_unlogged unlogged_but_escalations unlogged detached map_detached; do
+    scanner_names "$item"
+  done
   scanner_counts 'decide("n", m, b).is_ok()'
   scanner_counts 'decide("n", m, b) == Ok(Sign::Positive)'
   scanner_counts 'if let Err(_) = decide("n", m, b) { return 1; }'
@@ -370,7 +392,7 @@ gate_selftest() {
   scanner_counts 'match decide("n", m, b) { Ok(s) => 1, Err(e) if e.terminal_sliver => 0, Err(e) => return 2 }'
   scanner_passes 'match decide("n", m, b) { Ok(s) => Ok(1), Err(e) => Err(e.into()) }'
   scanner_passes 'decide("n", m, b).map(|s| 1).map_err(E::from)'
-  printf '%s selftest OK: passes a clean tree, a marked cast, a logged catch marked or not, and a cast in a test module; fires on an unmarked cast, an unknown class, a stale marker, an unanswered question carried on and its attempts read, an unreasoned held run, an alias of one and one taken as a value, and stays RED when python3 cannot run; passes a reasoned one; the scanner counts twelve forms of a logged catch and none of a propagated outcome\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean tree, a marked cast, a logged catch marked or not, and a cast in a test module; fires on an unmarked cast, an unknown class, a stale marker, an unanswered question carried on (each carrier alone in its file) and its attempts read, an unreasoned held run, an alias of one and one taken as a value, and stays RED when python3 cannot run; passes a reasoned one; the scanner names a call of each of the five items, and counts twelve forms of a logged catch and none of a propagated outcome\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

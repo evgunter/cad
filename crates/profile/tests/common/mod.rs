@@ -15,7 +15,7 @@ use geom_core::Tol;
 use geom_core::{Arc2, Point2, Real};
 use profile::RawLoop;
 use profile::{
-    ArcSweep, Center, ClosedLoop, ConstructedLoop, CornerReason, CornerRefusal, FilletLeg,
+    ArcSweep, Center, ClosedLoop, ConstructedLoop, CornerReason, CornerRefusal, End, FilletLeg,
     FilletLegCarrier, LegFit, Open, OverrunLegs, PathError, Profile, ProfileLoop, Segment,
     SketchPlane, Start, test_support::bulge_loop,
 };
@@ -690,7 +690,15 @@ pub fn assert_runs_ride_their_carriers(closed: &ClosedLoop<f64>) {
         };
         let what = format!("segment {k} is {p}");
         match (carrier, segs[k]) {
-            (None, Segment::Line) => {
+            // An `End` whose target is on the heading's line authors
+            // that ray.
+            (
+                None
+                | Some(ArcData::End {
+                    target: Target::Point(_),
+                }),
+                Segment::Line,
+            ) => {
                 let across = tx * (other.y - s.y) - ty * (other.x - s.x);
                 assert!(
                     across.abs() <= reach,
@@ -736,7 +744,10 @@ pub fn assert_runs_ride_their_carriers(closed: &ClosedLoop<f64>) {
                         assert_eq!(sweep > 0.0, left, "{what} but winds against {side:?}");
                         if left { r } else { -r }
                     }
-                    ArcData::Via { q, .. } => through(q),
+                    ArcData::Via { q, .. }
+                    | ArcData::End {
+                        target: Target::Point(q),
+                    } => through(q),
                     ArcData::Bulge {
                         target: Target::Point(q),
                         b,
@@ -744,8 +755,8 @@ pub fn assert_runs_ride_their_carriers(closed: &ClosedLoop<f64>) {
                         assert_eq!(sweep > 0.0, b > 0.0, "{what} but winds against b = {b}");
                         through(q)
                     }
-                    ArcData::Bulge { target, .. } => {
-                        panic!("{what}: a bulge spec with a {target:?} target authors no circle")
+                    ArcData::Bulge { target, .. } | ArcData::End { target } => {
+                        panic!("{what}: {spec:?} at a {target:?} target authors no side")
                     }
                 };
                 // A centre on the fillet arc's left winds the side's
@@ -883,7 +894,7 @@ pub fn assert_bit_identical(lowered: &ConstructedLoop<f64>, replayed: &Construct
 /// verb. Each is authored through the typed surface, so its recorded
 /// program is the table's own output.
 pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
-    use profile::{ArcLen, ArcSide, Bulge, Center, Radius, Sweep, Via};
+    use profile::{ArcLen, ArcSide, Bulge, Center, Radius, Stretched, Sweep, Via};
     use std::f64::consts::{FRAC_PI_2, FRAC_PI_8, PI};
 
     // 1. The fused entry verb, the plain binders and the straight legs.
@@ -1278,6 +1289,84 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
     let split = profile::circle_split(Point2::new(0.0, 0.0), 1.0, 5, 0.3, Tol::witness()).unwrap();
     let rectangle = profile::rectangle(Point2::new(-0.5, 1.25), 3.0, 0.75, Tol::witness()).unwrap();
 
+    // 20. An ellipse arc between sharp corners, and one closing at the
+    //     entry, a turn each way.
+    let along = geom_core::Vec2::new(1.0, 0.0);
+    let elliptic = Open
+        .at(Point2::new(-2.0, 0.0))
+        .line_to(Point2::new(2.0, 0.0), Tol::witness())
+        .unwrap()
+        .ellipse_to(
+            Stretched {
+                c: Point2::new(0.0, 0.0),
+                along,
+                factor: 2.0,
+                winding: ArcSweep::Ccw,
+                p: Point2::new(0.0, 1.0),
+            },
+            Tol::witness(),
+        )
+        .unwrap()
+        .line_to(Point2::new(0.0, 3.0), Tol::witness())
+        .unwrap()
+        .line_to(Point2::new(-3.0, 2.0), Tol::witness())
+        .unwrap()
+        .ellipse_to(
+            Stretched {
+                c: Point2::new(-3.0, 0.0),
+                along,
+                factor: 0.5,
+                winding: ArcSweep::Cw,
+                p: Start,
+            },
+            Tol::witness(),
+        )
+        .unwrap();
+
+    // 21. A whole ellipse, its first semi-axis the shorter.
+    let oval = profile::ellipse(
+        Point2::new(0.25, -1.0),
+        geom_core::Vec2::new(3.0, 4.0),
+        0.75,
+        2.0,
+        Tol::witness(),
+    )
+    .unwrap();
+
+    // 22. A stadium whose caps are the arcs along the heading to a point
+    //     and home, and a D whose arc closes at a sharp seam.
+    let capped = Open
+        .at(Point2::new(0.0, 0.0))
+        .line_to(Point2::new(3.0, 0.0), Tol::witness())
+        .unwrap()
+        .tangent()
+        .arc_to(
+            End {
+                p: Point2::new(3.0, 2.0),
+            },
+            Tol::witness(),
+        )
+        .unwrap()
+        .tangent()
+        .line(3.0, Tol::witness())
+        .unwrap()
+        .tangent()
+        .arc_to(
+            End {
+                p: Start.arrives_tangent(),
+            },
+            Tol::witness(),
+        )
+        .unwrap();
+    let d_by_end = Open
+        .at(Point2::new(0.0, 0.0))
+        .line_to(Point2::new(0.0, -2.0), Tol::witness())
+        .unwrap()
+        .toward(1.0, 0.0, Tol::witness())
+        .unwrap()
+        .arc_to(End { p: Start }, Tol::witness())
+        .unwrap();
+
     vec![
         fused,
         walk,
@@ -1298,6 +1387,10 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
         circle,
         split,
         rectangle,
+        elliptic,
+        oval,
+        capped,
+        d_by_end,
     ]
 }
 

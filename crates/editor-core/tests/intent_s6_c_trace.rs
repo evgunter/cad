@@ -12,12 +12,12 @@
 )]
 
 use crate::fixture::{self, len, len2, scl};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, DrawnOn, EvalOptions, Evaluation, Formula,
     FreeVar, LoopProgram, Node, NodeErrorKind, Operand, ProfileDoc, ProfileProgram, ProgramStep,
     ProgramTarget, RecipeNodeId, StableName, TraceCrossing, TracePassage, TraceSense,
-    TraceStepFault, UnitSym, ValuePayload, VarDecl, VarName, all_faces, evaluate,
-    face_carrier_kind,
+    TraceStepFault, UnitSym, ValuePayload, VarDecl, VarName, all_faces, face_carrier_kind,
 };
 use geom::SurfaceKind;
 use geom_core::Tol;
@@ -896,6 +896,22 @@ fn a_pen_step_out_of_order_refuses_when_evaluated() {
                 ProgramStep::TangentArcTo(ProgramTarget::OnTrace {
                     face: 0,
                     crossing: TraceCrossing::first(TracePassage::Leave),
+                }),
+            ]),
+            2,
+            None,
+            F::NotARun,
+        ),
+        (
+            "a trace target on an arc known by its end",
+            closing(vec![
+                at(),
+                toward(0.0, 1.0),
+                ProgramStep::ArcTo(editor_core::ProgramArcData::End {
+                    target: ProgramTarget::OnTrace {
+                        face: 0,
+                        crossing: TraceCrossing::first(TracePassage::Leave),
+                    },
                 }),
             ]),
             2,

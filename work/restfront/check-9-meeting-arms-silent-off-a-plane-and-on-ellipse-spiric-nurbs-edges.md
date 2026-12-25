@@ -27,7 +27,9 @@ check 9's banner and in `validate_geometric`'s not-yet-checked list:
 - **A face on a non-planar surface** — a ring drilled through a
   cylinder or sphere wall. There is no plane to intersect in; the
   meeting question is a curve-on-surface one (the two loops' chart
-  images, or the SSI rungs), and arms 1–3 still run there.
+  images, or the SSI rungs), and arms 1–3 still run there. On a spline
+  chart the region arm reads it (`spline_trim::loops::loops_bound_a_region`), but
+  where a loop winds the chart.
 - **An `Ellipse`, `Spiric` or NURBS edge** on a planar face — a tilted
   section's elliptical cap, a spline profile. `meet_segment` returns
   `None` for them and the pair is skipped, the same kinds `locus_gap`
@@ -155,3 +157,22 @@ split's `outlines_disjoint` read the same answer. What is left:
 - `Spiric`, NURBS and periodic edges on a planar face. They join when
   `validate::reads_carrier` names them, which is
   `a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3`.
+
+## Note from SHELL (2026-12-24): a verb made this shape on a cylinder
+
+`shell/marched-moved-edge`'s review found the first body a verb produced on
+purpose with it. A rod of radius 10 mm less a through hole of radius 6 mm, the
+rod's seam at 40° from the hole's axis, shelled by 1 mm: the cavity's seam ran
+straight across the cavity's hole, two edges of one cylinder wall crossing with no
+vertex. `validate_geometric` answered `Ok`, its measured volume was the two
+operands' own difference, and `mesh::tessellate` refused `Triangulation { face }`.
+
+The offset door now refuses it (`replace_face::moved_edges_apart`), so no verb is
+known to make it again. The reading that door asks,
+`census::meet_off_joints`, takes two edges of one body whatever face they
+bound, and is what the non-planar half of this row could ask.
+
+The smallest body that shows the gap in the validator is that one, built without
+the door's reading. On a wall it needs no marched edge: a square hole's four
+lines and arcs on a round wall, and a seam moved across them, are two closed
+forms.

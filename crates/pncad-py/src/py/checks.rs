@@ -567,8 +567,8 @@ pub(crate) struct Checked {
 }
 
 impl Checked {
-    fn of(report: &d::ChecksReport, evaluation: &Evaluation) -> Self {
-        let said = d::held_within(report, evaluation.doc(), &evaluation.inner);
+    fn of(report: &d::ChecksReport, evaluation: &Evaluation, ev: &d::Evaluation<f64>) -> Self {
+        let said = d::held_within(report, evaluation.doc(), ev);
         Self {
             doc: evaluation.doc_shared(),
             said: Arc::new(said),
@@ -609,7 +609,8 @@ impl core::ops::Deref for Checked {
 /// One finding of one check on one subject: a body an operation builds,
 /// attributed as `(body, member)`; a node
 /// of the document (`node` alone) — the node that decided an unproven
-/// coincidence, or an operation nothing uses; two copies (`copies`); the
+/// coincidence, the instance a part's finding came through, or an
+/// operation nothing uses; two copies (`copies`); the
 /// body a census at rest was taken over (`census`); or a named variable
 /// nothing uses (`var`). Whichever it is not answers `None`.
 ///
@@ -669,8 +670,8 @@ impl CheckFinding {
     }
 
     /// The node the finding is about: the operation whose body is in
-    /// pieces, or the one that decided a coincidence. `None` for any other
-    /// subject.
+    /// pieces, the one that decided a coincidence, or the instance a
+    /// part's finding came through. `None` for any other subject.
     #[getter]
     fn node(&self) -> Option<NodeId> {
         match self.finding.subject {
@@ -684,8 +685,8 @@ impl CheckFinding {
 
     /// The body a census at rest was taken over, by the read it is: a
     /// `⊔`'s output, or the body the product slot reads. An at-rest
-    /// finding belongs to the census that decided it. `None` for any
-    /// other subject.
+    /// finding belongs to the census that decided it, and a part's is
+    /// about its instance (`node`). `None` for any other subject.
     #[getter]
     fn census(&self) -> Option<Var> {
         match self.finding.subject {
@@ -1241,12 +1242,21 @@ pub(crate) fn run_checks(
     evaluation
         .paired_with(doc)
         .map_err(|m| mispaired_checks(py, m))?;
+    // The registry's own word for a canceled run; one that ran out of
+    // its budget is refused as every whole-document door refuses it.
+    if evaluation.canceled() {
+        return Err(checks_err(
+            py,
+            &d::ChecksError::Canceled(d::coincide::Canceled),
+        ));
+    }
+    let ev = evaluation.whole(py)?;
     evaluation
-        .gathered(|memo, doc, ev| {
+        .gathered(py, |memo, doc, ev| {
             crate::product_memo::checks_report(memo, doc, ev, cfg, evaluation.stop(), tol)
-        })
+        })?
         .map(|report| ChecksReport {
-            doc: Checked::of(&report, evaluation),
+            doc: Checked::of(&report, evaluation, ev),
             report,
         })
         .map_err(|err| checks_err_saying(py, &err, err.spoken(evaluation.doc()).to_string()))
@@ -1310,7 +1320,9 @@ pub(crate) fn enforce_checks(
 ///
 /// `None` where `body` is no operation's output, its operation has no
 /// value, or it holds no body there: `member` is empty or absent for one
-/// body, and names one member of a family.
+/// body, and names one member of a family. Raises `EvaluationError`
+/// `node_not_evaluated` where a run that stopped had not settled the
+/// operation.
 ///
 /// The body arrives WITH the declarations its producer minted for it —
 /// `editor_core::checks::subject_body` hands back the pair
@@ -1339,13 +1351,18 @@ pub(crate) fn subject_body(
     let Some(node) = doc.operation_of(body.0) else {
         return Ok(None);
     };
-    d::subject_body(doc, &evaluation.inner, body.0, &member.unwrap_or_default())
-        .map(|(body, _)| {
-            pncad::export::body_in_space(&body, Tol::witness())
-                .map(|body| Body::plain(Body::host(body)))
-                .map_err(|err| crate::py::value::compose_err(py, NodeId(node), &err))
-        })
-        .transpose()
+    d::subject_body(
+        doc,
+        &*evaluation.reads(py, &[node])?,
+        body.0,
+        &member.unwrap_or_default(),
+    )
+    .map(|(body, _)| {
+        pncad::export::body_in_space(&body, Tol::witness())
+            .map(|body| Body::plain(Body::host(body)))
+            .map_err(|err| crate::py::value::compose_err(py, NodeId(node), &err))
+    })
+    .transpose()
 }
 
 /// Register the advisory-check registry on the module.

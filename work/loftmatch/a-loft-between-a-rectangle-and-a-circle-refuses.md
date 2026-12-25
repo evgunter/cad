@@ -2,8 +2,9 @@
 id: a-loft-between-a-rectangle-and-a-circle-refuses
 kind: issue
 title: the first loft a person tries, a rectangle to a circle, refuses: sections must have the same number of segments, said as 'section 1 has 2 segments and section 0 has 4'
-status: review
+status: closed
 opened: 2026-12-13
+closed: 2026-12-24
 priority: P0
 cost: H
 refs: [a-wrapped-loft-needs-walls-whose-rim-is-one-point, the-loft-tool-has-no-row-for-the-match]
@@ -137,3 +138,11 @@ row is `the-loft-tool-has-no-row-for-the-match`.
     a rectangle to it without a twist takes six. After
     `circle-lowers-to-one-segment` the second joint is gone, and a saved
     match with an end at it refuses, naming it.
+
+## Closed
+
+2026-12-24, by PR 10667: a rectangle lofts to a circle with six struts, from
+the kernel, a document and Python. What is left of the design is
+`a-wrapped-loft-needs-walls-whose-rim-is-one-point` (`wrap`, which needs none
+written) and `the-loft-tool-has-no-row-for-the-match` (the viewer, where this
+loft cannot be drawn until then).

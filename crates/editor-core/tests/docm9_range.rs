@@ -16,15 +16,16 @@ use crate::fixture;
 use std::collections::{BTreeMap, BTreeSet};
 
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
-use editor_core::drive::{BudgetKind, DriveConfig, RefusalReason};
+use editor_core::drive::DriveConfig;
 use editor_core::range::{
     CertifiedRange, DifferenceKind, RangeBudget, RangeField, RangeRefusal, RangeSearch, RangeSeed,
     Step, Unproven, admit, certified_range, derive,
 };
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula, FreeVar,
     LoopProgram, Node, NodeStanding, ProfileDoc, ProfileProgram, RecipeNodeId, SlotId, SpokenNode,
-    StableName, VarName, evaluate,
+    StableName, VarName,
 };
 
 use fixture::{Recorder, len, scl, tol};
@@ -379,7 +380,7 @@ fn a_boundary_past_undecided_ground_is_proven_different() {
             editor_core::drive::Turn::Verdict { flip, .. } => {
                 Some((flip.predicate, flip.from, flip.to))
             }
-            editor_core::drive::Turn::Structure(_) => None,
+            editor_core::drive::Turn::Pair { .. } | editor_core::drive::Turn::Structure(_) => None,
         })
         .collect();
     assert!(
@@ -404,13 +405,7 @@ fn a_depth_too_small_is_not_decided_and_never_a_bound() {
     assert!(hi.end().is_none(), "a starved side has no end: {hi:?}");
     let gap = hi.not_decided().expect("the starved side is undecided");
     assert!(
-        matches!(
-            gap.reason(),
-            Unproven::Floor(RefusalReason::Budget {
-                kind: BudgetKind::Depth { max_depth: 1 },
-                stopped_on: Some(_),
-            })
-        ),
+        matches!(gap.reason(), Unproven::Depth { max_depth: 1, .. }),
         "{:?}",
         gap.reason()
     );
@@ -460,7 +455,7 @@ fn a_gap_between_two_lines_is_proven_different_below_the_crossing() {
             editor_core::drive::Turn::Verdict { flip, .. } => {
                 Some((flip.predicate, flip.from, flip.to))
             }
-            editor_core::drive::Turn::Structure(_) => None,
+            editor_core::drive::Turn::Pair { .. } | editor_core::drive::Turn::Structure(_) => None,
         })
         .collect();
     assert!(
@@ -1419,9 +1414,9 @@ fn a_profile_step_argument_widens() {
         .find(|s| matches!(s, SlotId::Profile { .. }) && doc.slot_value(p, *s).is_some())
         .expect("the square carries a literal step argument");
     assert!(
-        VarName::new(slot.label().replace(' ', "_")).is_err(),
+        VarName::new(slot.label(profile::ReadAs::Loops).replace(' ', "_")).is_err(),
         "the fixture's premise: the label {:?} is not an identifier",
-        slot.label()
+        slot.label(profile::ReadAs::Loops)
     );
     let derived = derive(
         &doc,
@@ -1429,7 +1424,12 @@ fn a_profile_step_argument_widens() {
         RangeSeed::symmetric(0.1),
         tol(),
     )
-    .unwrap_or_else(|e| panic!("the {} slot widens: {e}", slot.label()));
+    .unwrap_or_else(|e| {
+        panic!(
+            "the {} slot widens: {e}",
+            slot.label(profile::ReadAs::Loops)
+        )
+    });
     assert_eq!(
         Some(derived.axis),
         doc.slot(p, slot),

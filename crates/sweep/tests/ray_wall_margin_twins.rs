@@ -3,9 +3,9 @@
 //! every predicate `point_in_solid` decides must fire the same number of
 //! times with the same verdicts, and every decisive margin must be the
 //! metre twin's over a thousand. A margin decided on its sign alone
-//! (`MarginSample::reads_sign_only`, a decision at `Band::least()`) has
-//! no scale to keep, so only its verdicts are compared. The wall arm's two rungs are what this
-//! suite exists for — the axis-parallel rung,
+//! (`MarginSample::reads_sign_only`) has no scale to keep, so only its
+//! verdicts are compared. The wall arm's two rungs are what this suite
+//! exists for — the axis-parallel rung,
 //! `geom_brep::EdgeFacePose::AxisParallel` (`|d⊥|` levered by the
 //! selection's reach), and
 //! `geom_brep::EdgeFacePose::Disc` (the half-chord's depth) — and both are

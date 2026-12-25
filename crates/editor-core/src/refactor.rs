@@ -526,7 +526,13 @@ fn carry<E>(
             source,
             &bare,
             vars,
-            (&node_map, &step_map, &section_map, &strut_map, &out_map),
+            NameMaps {
+                nodes: &node_map,
+                steps: &step_map,
+                sections: &section_map,
+                struts: &strut_map,
+                reads: &out_map,
+            },
         )
         .map_err(&refuse)?;
         let (mut authored, fresh) = vars.author(&carried, &selects);
@@ -651,7 +657,13 @@ fn carry<E>(
                 source,
                 target,
                 vars,
-                (&node_map, &step_map, &section_map, &strut_map, &out_map),
+                NameMaps {
+                    nodes: &node_map,
+                    steps: &step_map,
+                    sections: &section_map,
+                    struts: &strut_map,
+                    reads: &out_map,
+                },
                 new,
                 &bundle,
             )
@@ -675,7 +687,13 @@ fn carry<E>(
             source,
             target,
             vars,
-            (&node_map, &step_map, &section_map, &strut_map, &out_map),
+            NameMaps {
+                nodes: &node_map,
+                steps: &step_map,
+                sections: &section_map,
+                struts: &strut_map,
+                reads: &out_map,
+            },
             new,
             &bundle,
         )
@@ -737,7 +755,7 @@ fn carry_bundle(
     source: &ProfileDoc,
     target: &mut Recording<'_, ProfileProgram>,
     vars: &mut VarCarry<'_>,
-    maps: (&NodeMap, &StepMap, &SectionMap, &StrutMap, &ReadMap),
+    maps: NameMaps<'_>,
     new: RecipeNodeId,
     bundle: &[crate::mate::Constraint],
 ) -> Result<(), BundleMiss> {
@@ -789,13 +807,13 @@ fn remap_with_selects(
     source: &ProfileDoc,
     node: &Node<ProfileProgram>,
     vars: &VarCarry<'_>,
-    (node_map, step_map, section_map, strut_map, out_map): (
-        &NodeMap,
-        &StepMap,
-        &SectionMap,
-        &StrutMap,
-        &ReadMap,
-    ),
+    NameMaps {
+        nodes: node_map,
+        steps: step_map,
+        sections: section_map,
+        struts: strut_map,
+        reads: out_map,
+    }: NameMaps<'_>,
 ) -> Result<(Node<ProfileProgram>, BTreeMap<VarId, crate::Operand>), RemapMiss> {
     let rd_output = |slot: crate::OperandSlot, var: VarId| match out_map.get(&var) {
         Some(&carried) => Ok(carried),
@@ -2618,7 +2636,17 @@ pub fn remap_name(
     struts: &StrutMap,
     reads: &ReadMap,
 ) -> Result<StableName, RemapError> {
-    remap_outside(name, (map, steps, sections, struts, reads), &|_| Ok(None))
+    remap_outside(
+        name,
+        NameMaps {
+            nodes: map,
+            steps,
+            sections,
+            struts,
+            reads,
+        },
+        &|_| Ok(None),
+    )
 }
 
 /// **[`remap_name`], keeping a part's names as they are**: a copy
@@ -2642,18 +2670,28 @@ pub(crate) fn remap_name_keeping<P: crate::program::ProfilePayload>(
     if read.parts(name) {
         return Ok(name.clone());
     }
-    remap_outside(name, (map, steps, sections, struts, reads), &|level| {
-        Ok(read.parts_level(level).then(|| level.name.clone()))
-    })
+    remap_outside(
+        name,
+        NameMaps {
+            nodes: map,
+            steps,
+            sections,
+            struts,
+            reads,
+        },
+        &|level| Ok(read.parts_level(level).then(|| level.name.clone())),
+    )
 }
+
 /// The maps a carry rewrites a name's ids through.
-type NameMaps<'a> = (
-    &'a NodeMap,
-    &'a StepMap,
-    &'a SectionMap,
-    &'a StrutMap,
-    &'a ReadMap,
-);
+#[derive(Clone, Copy)]
+struct NameMaps<'a> {
+    nodes: &'a NodeMap,
+    steps: &'a StepMap,
+    sections: &'a SectionMap,
+    struts: &'a StrutMap,
+    reads: &'a ReadMap,
+}
 
 /// What a carried level crosses as where the maps are not asked: `None`
 /// where they are.
@@ -2695,14 +2733,14 @@ impl Remapping<'_> {
     fn step(&self, step: StepId) -> Result<StepId, RemapError> {
         Ok(self
             .maps
-            .1
+            .steps
             .get(&step)
             .copied()
             .ok_or(Unmapped::Step(step))?)
     }
 
     fn node(&self, m: RecipeNodeId) -> Result<RecipeNodeId, RemapError> {
-        Ok(self.maps.0.get(&m).copied().ok_or(Unmapped::Node(m))?)
+        Ok(self.maps.nodes.get(&m).copied().ok_or(Unmapped::Node(m))?)
     }
 }
 
@@ -2752,15 +2790,25 @@ impl SegRewrite for Remapping<'_> {
     }
 
     fn section(&mut self, s: SectionId) -> Result<SectionId, Self::Error> {
-        Ok(self.maps.2.get(&s).copied().ok_or(Unmapped::Section(s))?)
+        Ok(self
+            .maps
+            .sections
+            .get(&s)
+            .copied()
+            .ok_or(Unmapped::Section(s))?)
     }
 
     fn strut(&mut self, s: StrutId) -> Result<StrutId, Self::Error> {
-        Ok(self.maps.3.get(&s).copied().ok_or(Unmapped::Strut(s))?)
+        Ok(self
+            .maps
+            .struts
+            .get(&s)
+            .copied()
+            .ok_or(Unmapped::Strut(s))?)
     }
 
     fn read(&mut self, r: VarId) -> Result<VarId, Self::Error> {
-        Ok(self.maps.4.get(&r).copied().ok_or(Unmapped::Read(r))?)
+        Ok(self.maps.reads.get(&r).copied().ok_or(Unmapped::Read(r))?)
     }
 
     // An index is declared, not an output; the carry maps it beside
@@ -2768,7 +2816,7 @@ impl SegRewrite for Remapping<'_> {
     fn index(&mut self, index: VarId) -> Result<VarId, Self::Error> {
         Ok(self
             .maps
-            .4
+            .reads
             .get(&index)
             .copied()
             .ok_or(Unmapped::Read(index))?)
@@ -2994,6 +3042,17 @@ fn remap_node(
         Node::Shell { thickness, open } => Node::Shell {
             thickness: *thickness,
             open: rd(crate::OperandSlot::Open, *open)?,
+        },
+        Node::Draft {
+            walls,
+            neutral,
+            pull,
+            angle,
+        } => Node::Draft {
+            walls: rd(crate::OperandSlot::Walls, *walls)?,
+            neutral: neutral.try_map(|neutral| rd(crate::OperandSlot::Neutral, *neutral))?,
+            pull: pull.try_map(|pull| rd(crate::OperandSlot::Pull, *pull))?,
+            angle: *angle,
         },
         Node::Split { target, tool } => Node::Split {
             target: br(crate::OperandSlot::Target, target)?,
@@ -3585,10 +3644,8 @@ pub fn split(
     });
     // A placement's space is its target, read off the recipe (D10:
     // spaces are decided from the recipe, never from a value).
-    let evaluation = crate::eval::evaluate::<f64>(doc, None, &stop.cancel, &opts, tol);
-    if let Some(stopped) = crate::Stopped::of(evaluation.outcome) {
-        return Err(SplitError::Stopped(stopped));
-    }
+    let evaluation = crate::eval::evaluate::<f64>(doc, None, &stop.cancel, &opts, tol)
+        .map_err(|run| SplitError::Stopped(run.into()))?;
     let poses = crate::mate::SolvedPoses::of(doc, &evaluation);
     let world = |placement: RecipeNodeId| {
         doc.node(placement)
@@ -6365,12 +6422,15 @@ fn seat_write(
         _ => None,
     }
     .is_some_and(|var| doc.family_through_sources(var));
+    if matches!(doc.node(node), Some(Node::Subtract { .. })) {
+        return set(value);
+    }
     let Some(members) = crate::continuation::spelled(doc, node) else {
         return set(value);
     };
     if members
         .get(i)
-        .is_none_or(|(stored, _)| stored.is_splice() == family)
+        .is_none_or(|entry| entry.reads.is_splice() == family)
     {
         return set(value);
     }
@@ -6381,11 +6441,11 @@ fn seat_write(
             members
                 .into_iter()
                 .enumerate()
-                .map(|(at, (_, written))| {
+                .map(|(at, held)| {
                     if at == i {
                         crate::Spell::of(entry.clone(), family)
                     } else {
-                        written
+                        held.kept
                     }
                 })
                 .collect(),

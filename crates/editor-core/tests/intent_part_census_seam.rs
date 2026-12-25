@@ -15,9 +15,10 @@
 
 use crate::fixture::resolver::{PartStore, with_resolver};
 use crate::fixture::{in_world, insert, insert_pinned, len, on_frame, pin, square};
+use editor_core::test_support::evaluate;
 use editor_core::{
     AtRestEvidence, CancelToken, CarriedAtRestFinding, CarriedInterference, CheckEvidence,
-    EvalOptions, Evaluation, Frame, InterferenceFinding, Node, ProfileDoc, RecipeNodeId, evaluate,
+    EvalOptions, Evaluation, Frame, InterferenceFinding, Node, ProfileDoc, RecipeNodeId,
 };
 use geom_core::Tol;
 
@@ -294,7 +295,7 @@ fn what_a_part_could_not_look_at_is_reported_as_the_parts() {
     );
     let line = findings[0].to_string();
     assert!(
-        line.contains("reports what its own census could not look at"),
+        line.contains("reports what its own census of ") && line.contains(" could not look at: "),
         "the sentence sends the author to the part: {line}"
     );
 }
@@ -358,9 +359,7 @@ fn an_in_band_pair_two_documents_down_is_reported_once_as_the_parts() {
 /// **A part in the world and in a space of its own reports its overlap
 /// once.** One instance is pinned to the world and another placed into
 /// a `new_space()`; the part's overlap inside its copies is one finding
-/// of one part row, by the world instance's route. (The census reads
-/// the world's copies alone until D′3 gathers a space's; either way the
-/// row is one.)
+/// of one part row, by the world instance's route.
 ///
 /// *Breaks if* the world's and a space's carried rows are not read as
 /// one list.
