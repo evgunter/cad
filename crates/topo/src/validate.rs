@@ -5274,6 +5274,11 @@ fn classify_chart_region(
             "Recourse: turn one part a little about its axis, so the seam falls away from \
              the contact",
         ),
+        ChartRegionError::RestOfSurface { .. } => (
+            "a face is the rest of a closed surface, round what its boundary bounds, \
+             which the check cannot yet read as a region",
+            NOT_YET_ENDING,
+        ),
         ChartRegionError::LoopWinds { .. } => (
             "a face's boundary runs round its surface, so it bounds no region of the \
              unrolled chart",

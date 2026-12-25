@@ -567,6 +567,8 @@ mod the_offset_door_reads_a_far_spline_pair_about_its_own_point;
 mod the_offset_door_sections_a_cone_with_a_coaxial_sphere_or_torus;
 #[path = "the_placed_boolean_door_is_the_pair_door.rs"]
 mod the_placed_boolean_door_is_the_pair_door;
+#[path = "the_rest_of_a_closed_surface_is_no_chart_region.rs"]
+mod the_rest_of_a_closed_surface_is_no_chart_region;
 #[path = "three_solids_on_one_line.rs"]
 mod three_solids_on_one_line;
 #[path = "two_copies_filling_one_volume.rs"]
