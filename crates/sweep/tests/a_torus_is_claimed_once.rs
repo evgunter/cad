@@ -10,14 +10,19 @@ use geom::Surface;
 use geom_brep::props::PropsError;
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
-use sweep::test_support::{finished, revolved_about_y, rigid_places};
+use sweep::test_support::{finished, revolved_about_y, rigid_places, try_revolved_about_y_at};
 use sweep::{ExtrudeSide, Extrusion, Revolution, extrude};
 use topo::{Body, FaceKey, ValidationError};
 
+/// `sweep` of a ring `radii`, `(R, r)`, about `y`, its tube two arcs.
+fn ring((major, minor): (f64, f64), sweep: Revolution<f64>, tol: Tol) -> Body<f64> {
+    let end = |y| (Point2::new(major, y), 1.0);
+    revolved_about_y(vec![end(-minor), end(minor)], sweep, tol)
+}
+
 /// The donut `R = 1.5`, `r = 0.5` about `y`.
 fn donut(tol: Tol) -> Body<f64> {
-    let tube = vec![(Point2::new(1.5, -0.5), 1.0), (Point2::new(1.5, 0.5), 1.0)];
-    revolved_about_y(tube, Revolution::Full, tol)
+    ring((1.5, 0.5), Revolution::Full, tol)
 }
 
 /// The prism over `section`, each vertex with its bulge, on the plane `at`.
@@ -94,48 +99,157 @@ fn volume(what: &str, body: &Body<f64>, tol: Tol) -> f64 {
         .volume
 }
 
+/// What the door that validates nothing before it measures refuses.
+fn at_the_door(body: &Body<f64>, tol: Tol) -> PropsError {
+    let to = topo::test_support::pinned_resolution(tol);
+    match topo::test_support::measure_unvalidated(body, tol, to) {
+        Err(topo::MassPropsError::Face { source, .. }) => source,
+        other => panic!("{other:?}"),
+    }
+}
+
 /// `body` passes, and [`turned`] it is refused as claimed `times` times over
-/// and measures nothing.
-fn claimed_once(what: &str, body: &Body<f64>, times: usize, tol: Tol) {
+/// and measures nothing. `beside` names all else that tier 3 finds of it.
+fn claimed_once(what: &str, body: &Body<f64>, (times, beside): (usize, &[&str]), tol: Tol) {
     assert_eq!(topo::validate_geometric(body, tol), Ok(()), "{what}");
     let turned = turned(body, tol);
     let found = topo::validate_geometric(&turned, tol).unwrap_err();
-    assert!(
-        found.iter().any(|e| matches!(
-            e,
-            ValidationError::SeamRegionOvercovered { times: t, .. } if *t == times
-        )),
-        "{what}, its torus faces turned: {found:?}"
-    );
-    // Raw door: the measured body is a seam region covered twice, which tier 3 refuses (SeamRegionOvercovered).
-    let door = topo::test_support::measure_unvalidated(
-        &turned,
-        tol,
-        topo::test_support::pinned_resolution(tol),
-    );
-    assert!(
-        matches!(
-            door,
-            Err(topo::MassPropsError::Face {
-                source: PropsError::SeamRegionOvercovered { times: t },
-                ..
-            }) if t == times
-        ),
-        "{what}, its torus faces turned, at the door: {door:?}"
+    let face = torus_faces(&turned)[0];
+    let count = ValidationError::SeamRegionOvercovered { face, times };
+    assert_eq!(found[0], count, "{what}, its torus faces turned: {found:?}");
+    let names: Vec<String> = found[1..]
+        .iter()
+        .map(|e| format!("{e:?}").split(' ').next().unwrap().to_owned())
+        .collect();
+    assert_eq!(names, beside, "{what}, its torus faces turned: {found:?}");
+    assert_eq!(
+        at_the_door(&turned, tol),
+        PropsError::SeamRegionOvercovered { times },
+        "{what}, its torus faces turned, at the door"
     );
 }
+
+/// What the closed form says of two torus faces between loops of arcs, each
+/// turned.
+const ARCS: [&str; 2] = ["CurvedSenseInverted"; 2];
 
 /// Part of a ring between two plane caps, its tube two torus faces.
 #[test]
 fn a_part_ring_whose_torus_faces_are_turned_is_refused() {
     let tol = Tol::witness();
     for angle in [core::f64::consts::FRAC_PI_2, 4.0] {
-        let tube = vec![(Point2::new(1.5, -0.5), 1.0), (Point2::new(1.5, 0.5), 1.0)];
-        let ring = revolved_about_y(tube, Revolution::Partial(angle), tol);
-        let faces = torus_faces(&ring).len();
-        assert_eq!(faces, 2);
-        claimed_once(&format!("{angle} of the ring"), &ring, faces, tol);
+        let part = ring((1.5, 0.5), Revolution::Partial(angle), tol);
+        assert_eq!(torus_faces(&part).len(), 2);
+        claimed_once(&format!("{angle} of the ring"), &part, (2, &ARCS), tol);
     }
+}
+
+/// **A slot through a ring reads as its own width**, and not as the area it
+/// takes over the seams beside it: a ring all but closed is sound, at every
+/// tolerance, revolved as it is or sawn. Red at `ε = 1e-6` where the gap is
+/// metered over both faces' whole rims.
+#[test]
+fn a_ring_with_a_slot_is_sound() {
+    let tol = Tol::witness();
+    for (radii, slot) in [
+        ((0.05, 0.0015), 0.0002),
+        ((0.05, 0.0015), 0.0005),
+        ((0.025, 0.001), 0.0002),
+        ((0.3, 0.004), 0.001),
+    ] {
+        let turn = 2.0 * core::f64::consts::PI - slot / radii.0;
+        let split = ring(radii, Revolution::Partial(turn), tol);
+        claimed_once(&format!("{radii:?} less {slot}"), &split, (2, &ARCS), tol);
+    }
+}
+
+/// The slot of [`a_ring_with_a_slot_is_sound`] as a saw leaves it.
+#[test]
+fn a_ring_with_a_sawn_slot_is_sound() {
+    let tol = Tol::witness();
+    let (radii, slot) = ((0.05, 0.005), 0.0001);
+    let (major, minor) = radii;
+    let p = |x: f64, y: f64| (Point2::new(x * major, 3.0 * y * minor), 0.0);
+    let at = SketchPlane::xy_at(Point3::new(0.0, 0.0, -0.5 * slot));
+    let blade = vec![p(0.5, -1.0), p(1.5, -1.0), p(1.5, 1.0), p(0.5, 1.0)];
+    let whole = ring(radii, Revolution::Full, tol);
+    let sawn = less(whole, prism(at, blade, slot, tol), tol);
+    assert_eq!(torus_faces(&sawn).len(), 2);
+    assert_eq!(topo::validate_geometric(&sawn, tol), Ok(()));
+}
+
+/// Two torus faces too thin to have a side say nothing of their count,
+/// which is undecided: a crumb of a ring, eleven tolerances long and its
+/// tube eighteen in radius. Nothing else is found of it.
+#[test]
+fn a_crumb_of_a_ring_is_undecided() {
+    let tol = Tol::witness();
+    let (long, minor) = (11.0 * tol.eps(), 18.0 * tol.eps());
+    let end = |y| (Point2::new(1.0, y), 1.0);
+    let tube = vec![end(-minor), end(minor)];
+    let crumb = try_revolved_about_y_at(tube, Revolution::Partial(long), tol);
+    let Err(sweep::RevolveError::NotFinished { findings }) = crumb else {
+        panic!("{:?}", crumb.map(|_| ()));
+    };
+    assert!(
+        matches!(
+            findings.as_slice(),
+            [ValidationError::SeamRegionCoverUnresolved { .. }]
+        ),
+        "{findings:?}"
+    );
+}
+
+/// **A small window in a donut that nearly closes reads by its own rim**:
+/// the donut's circles, long beside it, bound nothing and widen the count's
+/// enclosure by a rounding.
+#[test]
+fn a_small_window_in_a_donut_is_sound() {
+    let tol = Tol::witness();
+    let across = |x, z| (Point2::new(1.9 + 0.01 * x, 0.01 * z), 1.0);
+    let along_y = Affine3::rotation_about_axis(
+        Point3::new(0.0, 0.0, 0.0),
+        Vec3::new(1.0, 0.0, 0.0),
+        -core::f64::consts::FRAC_PI_2,
+    );
+    let at = Affine3::translation(Vec3::new(0.0, 0.1, 0.0)) * along_y;
+    let rod = prism(
+        rigid_places(&[at], tol)[0],
+        vec![across(-1.0, 0.0), across(1.0, 0.0)],
+        2.0,
+        tol,
+    );
+    let holed = less(donut(tol), rod, tol);
+    assert_eq!(torus_faces(&holed).len(), 2);
+    assert_eq!(topo::validate_geometric(&holed, tol), Ok(()));
+}
+
+/// Two faces that share an edge with their bits apart are no cover: the
+/// lamina is check 4's, and the door names the bits.
+#[test]
+fn torus_faces_whose_bits_disagree_measure_nothing() {
+    let tol = Tol::witness();
+    let part = ring((1.5, 0.5), Revolution::Partial(4.0), tol);
+    let one = torus_faces(&part)[0];
+    let part = part.flipped_face_sense_for_tests(one, tol).unwrap();
+    let door = at_the_door(&part, tol);
+    assert_eq!(door, PropsError::SeamRegionSensesDisagree);
+}
+
+/// **A groove's torus faces are sound with their bits false**: the material
+/// is outside the donut that cut it. Red where the areas are read whatever
+/// the bits.
+#[test]
+fn a_groove_whose_torus_faces_are_turned_is_refused() {
+    let tol = Tol::witness();
+    let p = |x, y| (Point2::new(x, y), 0.0);
+    let at = SketchPlane::xy_at(Point3::new(0.0, 0.0, -3.0));
+    let block = vec![p(-3.1, 0.2), p(3.0, 0.2), p(3.0, 1.0), p(-3.1, 1.0)];
+    let groove = less(prism(at, block, 6.2, tol), donut(tol), tol);
+    let faces = torus_faces(&groove);
+    let senses = faces.iter().map(|&f| groove.get_face(f).unwrap().sense);
+    assert!(senses.clone().count() == 2 && senses.into_iter().all(|s| !s.same_sense()));
+    claimed_once("a groove", &groove, (2, &ARCS), tol);
 }
 
 /// A donut cut by a plane beside its axis, across both ovals and across
@@ -143,25 +257,45 @@ fn a_part_ring_whose_torus_faces_are_turned_is_refused() {
 #[test]
 fn a_cut_donut_whose_torus_faces_are_turned_is_refused() {
     let tol = Tol::witness();
-    for c in [0.5, 1.2, 1.6] {
+    // Nothing else sees the first two. The last leaves one torus face between
+    // loops of arcs, and other checks place its caps' loops too.
+    let ringed = [
+        "CurvedSenseInverted",
+        "PinchCornerCrossed",
+        "PinchCornerCrossed",
+        "CycleOffFaceSide",
+        "CycleOffFaceSide",
+        "CycleOffFaceSide",
+    ];
+    for (c, beside) in [(0.5, &[][..]), (1.2, &[]), (1.6, &ringed)] {
         let piece = less(donut(tol), slab(c, 9.0, tol), tol);
         let faces = torus_faces(&piece).len();
-        claimed_once(&format!("the donut less x > {c}"), &piece, faces, tol);
+        claimed_once(
+            &format!("the donut less x > {c}"),
+            &piece,
+            (faces, beside),
+            tol,
+        );
     }
 }
 
 /// A rod through the tube leaves two torus faces that share the donut's own
 /// circles. With both turned, no edge between them disagrees and, for the
-/// round rod, no other check says a word.
+/// round rod across the ring, no other check says a word.
 #[test]
 fn a_drilled_donut_whose_torus_faces_are_turned_is_refused() {
     let tol = Tol::witness();
-    for (round, tilt) in [(true, 0.0), (true, 0.3), (false, 0.3)] {
+    let pinched = ["PinchCornerCrossed"; 2];
+    for (round, tilt, beside) in [
+        (true, 0.0, &[][..]),
+        (true, 0.3, &pinched),
+        (false, 0.3, &pinched),
+    ] {
         let body = drilled(round, tilt, tol);
         let faces = torus_faces(&body).len();
         assert_eq!(faces, 2, "round {round}, tilt {tilt}");
         let what = format!("a round ({round}) rod tilted {tilt}");
-        claimed_once(&what, &body, faces, tol);
+        claimed_once(&what, &body, (faces, beside), tol);
     }
 }
 

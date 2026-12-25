@@ -4750,19 +4750,19 @@ pub(crate) fn classify_mass_props(
                 source.refusal(),
             ),
             P::SeamRegionOvercovered { .. } => reading(
-                "the faces of one sphere overlap, covering their region more than once",
+                "the faces of one sphere or torus overlap, covering their region more than once",
                 defect_ending(at).into(),
                 source.refusal(),
             ),
             // In band of the half-sphere threshold, as the finding of its
             // own is ([`ValidationError::SeamRegionCoverUnresolved`]).
             P::SeamRegionCoverUnresolved => reading(
-                geom_core::undecided!("whether the faces of one sphere overlap"),
+                geom_core::undecided!("whether the faces of one sphere or torus overlap"),
                 TOLERANCE.into(),
                 Ok(Refusal::InBand),
             ),
             P::SeamRegionSensesDisagree => reading(
-                "two faces of one sphere meet with their material on one side of their seam",
+                "two faces of one sphere or torus meet with their material on one side of their seam",
                 defect_ending(at).into(),
                 source.refusal(),
             ),
@@ -8539,16 +8539,18 @@ fn plus_v_by_sign<'b, T: crate::props::AtRestPolicy>(
 /// nothing, as that is check 4's lamina; a refused derivation, nothing,
 /// as check 6's every refused derivation is exempt (the posture at the
 /// check). A sphere's census parses no loop of its own (its loops are the
-/// pole read's, `crate::props::ReadRegion`'s), so its one refusal is an
-/// untiled count, an internal error no seam region of a body reaches. A
-/// torus's refuses where the lane does, and check 7 reports it.
+/// pole read's, `crate::props::RegionRead::Sphere`'s), so its one refusal is
+/// an untiled count, an internal error no seam region of a body reaches. A
+/// torus's enters its members' loops in the lane, so it refuses where the
+/// lane refuses one: check 7 reports a member that the lane measures, and the
+/// closed form, which reads a loop of arcs, sides the others at check 6.
 fn census_finding(
     face: FaceKey,
-    cover: Result<geom_brep::props::SeamCover, geom_brep::props::PropsError>,
+    cover: &Result<geom_brep::props::SeamCover, geom_brep::props::PropsError>,
 ) -> Option<ValidationError> {
     use geom_brep::props::SeamCover;
     match cover {
-        Ok(SeamCover::Over { times }) => {
+        &Ok(SeamCover::Over { times }) => {
             Some(ValidationError::SeamRegionOvercovered { face, times })
         }
         Ok(SeamCover::Unresolved) => Some(ValidationError::SeamRegionCoverUnresolved { face }),
@@ -9990,9 +9992,12 @@ pub(crate) fn tier3_local_checks_marked<
     // encodings must agree — but the boundary's encoding is read the
     // way the flux lanes read it:
     // `geom_brep::props::boundary_material_sign_holding` reads every
-    // loop, per kind: the chart Green form's sign on a cylinder or
-    // torus (`geom_brep::FaceRead::AreaSide`), the axial vector area's on a
-    // cone (`geom_brep::ConeFaceRead::AreaSide`), and on a sphere the side of its
+    // loop, per kind: the chart Green form's sign on a cylinder
+    // (`geom_brep::FaceRead::AreaSide`), and on a torus face whose loops are
+    // arcs, which says no side in truth
+    // (`work/scalar/a-loop-of-arcs-on-a-torus-is-read-for-a-side.md`); the
+    // axial vector area's on a cone
+    // (`geom_brep::ConeFaceRead::AreaSide`), and on a sphere the side of its
     // loops with positive area with holes (`geom_brep::SphereFaceRead::FaceArea`) or,
     // without, the side of the loop holding the face's own singular
     // vertices and no other pole (`geom_brep::SphereFaceRead::PoleWinding`).
@@ -10037,10 +10042,10 @@ pub(crate) fn tier3_local_checks_marked<
     // ------------------------------------------------------------------
     // Every seam region of a sphere or a torus, read once: the cover
     // census here, and on a sphere the pole read below for a member whose
-    // own boundary encodes no side. No loop of a torus's face encodes one,
-    // so the census is what reads its bits. A torus's census that the lane
-    // refuses is check 7's, which reads it at the measurement's door
-    // (`VolumeUncomputable`).
+    // own boundary encodes no side. No loop of a torus's face encodes one
+    // (the arcs read below for one all the same are a defect), so the census
+    // is what reads its bits (what a census that refuses
+    // leaves: [`census_finding`]).
     let lane = <T as crate::props::AtRestPolicy>::quad_lane();
     let mut regions = crate::props::read_seam_regions(body, body.faces.keys(), band, lane, None);
     // Each sphere, cone and spindle face's loops as this arm flattens
@@ -10055,8 +10060,8 @@ pub(crate) fn tier3_local_checks_marked<
     let mut flattened: SecondaryMap<FaceKey, FlatLoops<T>> = SecondaryMap::new();
     let mut unflattened: Vec<FaceKey> = Vec::new();
     for region in &mut regions {
-        entered.keep(core::mem::take(&mut region.entered));
-        if let (Some(&face), Some(cover)) = (region.members.first(), region.cover.clone()) {
+        entered.keep(region.take_entered());
+        if let (Some(&face), Some(cover)) = (region.members.first(), region.cover()) {
             errors.extend(census_finding(face, cover));
         }
     }
@@ -10148,9 +10153,8 @@ pub(crate) fn tier3_local_checks_marked<
             if flat.is_empty() && matches!(surface, Surface::Sphere { .. }) {
                 return None;
             }
-            // A torus is closed both ways and has no singular point, so
-            // its loops bound a face on either side: they encode none, and
-            // the cover census above is what reads its faces' bits.
+            // A torus's loops encode no side: the cover census above is
+            // what reads its faces' bits.
             if matches!(surface, Surface::Torus { .. }) {
                 return None;
             }

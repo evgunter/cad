@@ -693,9 +693,10 @@ pub enum PropsError {
     ///
     /// Standing ([`Self::refusal`]): row 1(a), an invalid input: aborts.
     SenseInverted,
-    /// **A sphere's or a torus's seam region's faces overlap**: under
-    /// their sense bits, its members claim the region `times` times over
-    /// (`times ≥ 2`, [`sphere_region_cover`], [`quad::torus_region_cover`]). Tier 3's check 6 refuses the same region
+    /// **A sphere's or a torus's seam region's faces overlap**: under their
+    /// sense bits, its members claim the region `times` times over
+    /// (`times ≥ 2`, [`sphere_region_cover`], [`quad::torus_region_cover`]).
+    /// Tier 3's check 6 refuses the same region
     /// (`ValidationError::SeamRegionOvercovered`).
     ///
     /// Standing ([`Self::refusal`]): row 1(a), an invalid input: aborts.
@@ -1059,8 +1060,8 @@ impl PropsError {
             ),
             Self::SeamRegionSensesDisagree => write!(
                 f,
-                "two faces of one sphere or torus meet with their material on the same side of the edge \
-                 between them, so the body is a sheet there{defect}"
+                "two faces of one sphere or torus meet with their material on the same side \
+                 of the edge between them, so the body is a sheet there{defect}"
             ),
             Self::SenseContradicted => write!(
                 f,

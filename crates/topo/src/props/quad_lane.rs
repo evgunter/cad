@@ -2413,28 +2413,48 @@ pub(super) fn torus_cover<T: Decide + geom_core::CertifiedBounds>(
     body: &Body<T>,
     surface: &Surface<T>,
     members: &[(crate::entity::FaceKey, bool)],
-    bounded: bool,
     band: Band,
 ) -> super::TorusCover<T> {
-    let entered: Vec<(crate::entity::FaceKey, super::EnteredFace<T>)> = members
-        .iter()
-        .map(|&(key, _)| {
-            let loops = super::flat_loops(body.proven_face(key)).map_err(|_| {
-                PropsError::QuadratureUnsupported {
-                    what: "a torus's cover census over a face whose loops do not flatten",
-                }
-            })?;
-            let (face, area) = rotational_face(body, chart_of(surface)?, &loops)?;
-            let entered = quad::EnteredFaceQ::enter(face)?;
-            Ok((key, super::EnteredFace { entered, area }))
-        })
-        .collect::<Result<_, PropsError>>()?;
-    let read: Vec<(bool, &quad::EnteredFaceQ)> = members
+    // The member across a half-edge, by its place among them.
+    let across = |he: &crate::entity::HalfEdgeKey| {
+        let beside = body.mate(*he).and_then(|m| body.face_of_half_edge(m));
+        members.iter().position(|&(key, _)| Some(key) == beside)
+    };
+    let mut entered = Vec::with_capacity(members.len());
+    let mut beside = Vec::with_capacity(members.len());
+    for &(key, _) in members {
+        let loops = super::flat_loops(body.proven_face(key)).map_err(|_| {
+            PropsError::QuadratureUnsupported {
+                what: "a torus's cover census over a face whose loops do not flatten",
+            }
+        })?;
+        let (face, area) = rotational_face(body, chart_of(surface)?, &loops)?;
+        let face = quad::EnteredFaceQ::enter(face)?;
+        entered.push((
+            key,
+            super::EnteredFace {
+                entered: face,
+                area,
+            },
+        ));
+        beside.push(
+            loops
+                .iter()
+                .map(|(_, run)| run.iter().map(across).collect())
+                .collect(),
+        );
+    }
+    let read: Vec<quad::TorusMemberQ<'_>> = members
         .iter()
         .zip(&entered)
-        .map(|(&(_, sense), (_, face))| (sense, &face.entered))
+        .zip(beside)
+        .map(|((&(_, sense), (_, face)), across)| quad::TorusMemberQ {
+            sense,
+            face: &face.entered,
+            across,
+        })
         .collect();
-    let cover = quad::torus_region_cover::<T>(&read, bounded, band)?;
+    let cover = quad::torus_region_cover::<T>(&read, band)?;
     Ok((cover, entered))
 }
 

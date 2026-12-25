@@ -41,8 +41,10 @@ A torus face's loops encode no side: the chart is closed both ways and has
 no singular point, so the rest of the torus is as good a face. A small piece
 off a donut with one torus face, turned, *is* the rest of the donut, to the
 last digits of its volume. So there is nothing to refuse for a torus face
-whose side is not read, and what is left of this row is the cylinder, the
-cone and the sphere.
+whose side is not read. What is left of this row is the cylinder, the cone and
+the sphere, and the thin torus face of the last section. A loop of *arcs* is
+still read for a side, and wrongly:
+`a-loop-of-arcs-on-a-torus-is-read-for-a-side`.
 
 What a turned pair of torus faces has wrong is an overlap, and check 6 and
 the measurement count it (`geom_brep::props::quad::torus_region_cover`,
@@ -85,15 +87,11 @@ Twelve bodies with their curved faces wound against their senses were tried
 for one that the rule alone refuses, and none was. A cylinder or a cone face
 whose side is not read is what is left to try.
 
-## A sound torus face is refused too (2026-12-25)
+## A torus face too thin to have a side is left out of the count
 
-PR 11058's reviewer built a donut with a notch by hand: its torus face is the
-rest of the torus round the notch's four-sided rim. Check 6 refuses it as
-`CurvedSenseInverted`, taking the loop as the side of its disc. The same in 120
-of 120 random four-sided holes and 60 of 60 L-shaped ones. The spiric loops of
-the section above have no closed form, so those faces pass unread; a loop of
-arcs has one, and it reads a side that the loop does not state.
-
-So the census's PR also takes the torus's non-winding loops off that reading.
-`the-region-door-reads-the-rest-of-a-torus-as-its-hole` goes first, since such a
-face then reaches that door.
+`torus_region_cover` leaves out a face whose area lies within a mean width's band
+of a whole number of tori. It claims next to nothing, or all but a sliver of the
+torus, and its area does not say which. Beside two faces that read, the first is
+a sound body's sliver, and the second an overlap that nothing reports. Refusing
+the one would refuse the other. No body of the second kind is known. The sliver's
+bit is then read by nothing but its edges (check 4).
