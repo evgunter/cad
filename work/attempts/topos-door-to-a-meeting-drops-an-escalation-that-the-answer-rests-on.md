@@ -4,6 +4,8 @@ kind: issue
 title: topo's door to a meeting drops every escalation of one that answers, and some of them the answer rests on
 status: open
 opened: 2026-12-25
+priority: P1
+cost: M
 ---
 
 Found by the member check of `attempts/meet-records-its-answer`
