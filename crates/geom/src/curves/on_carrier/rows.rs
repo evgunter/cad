@@ -3399,3 +3399,6 @@ fn a_circle_reads_on_over_a_box_by_whichever_of_its_two_distances_is_shown_zero(
 
 /// Review probes of the tie's reach.
 mod review_tied_feet;
+
+/// Review probes of the fix pass.
+mod review_fix_pass;
