@@ -462,15 +462,55 @@ impl<T: Decide> Picture<T> for Dir<T> {
         let centroid = self.mid(b);
         let bisector = Dir::drawn(self, T::one() / self.sum_norm(), b, T::one() / b.sum_norm());
         let ray = self.arm().min(b.arm());
-        [centroid, bisector].map(|c| c.map(|c| c.at_extent(arc_extent(arc, q.extent_at(c), ray))))
+        [centroid, bisector].map(|c| {
+            c.map(|c| {
+                c.at_extent(arc_extent(
+                    arc,
+                    if matches!(super::review_fault(), 7 | 17) {
+                        q.arm()
+                    } else {
+                        q.extent_at(c)
+                    },
+                    ray,
+                ))
+            })
+        })
     }
 
     fn as_far_as(self, on: &Sector<T, Self>, s: &Sector<T, Self>) -> Self {
-        let reach = [on, s]
+        let f = super::review_fault();
+        if f == 1 || f == 17 {
+            return self;
+        }
+        if f == 8 {
+            // A sketch: the reference's own wedge's far side along it.
+            let far = on
+                .wedges
+                .iter()
+                .filter_map(|&(a, b)| {
+                    let bisector =
+                        Dir::drawn(a, T::one() / a.sum_norm(), b, T::one() / b.sum_norm());
+                    Some(a.mid(b)?.arm().min(bisector?.arm()))
+                })
+                .fold(self.arm(), geom_brep::LeverBounds::min);
+            return self.at_extent(far);
+        }
+        let sheets = match f {
+            2 => vec![on],
+            3 => vec![s],
+            _ => vec![on, s],
+        };
+        let reach = sheets
             .into_iter()
             .flat_map(|sheet| &sheet.wedges)
             .flat_map(|&(a, b)| [a, b])
-            .map(|ray| ray.extent_at(self))
+            .map(|ray| {
+                if f == 6 {
+                    ray.arm()
+                } else {
+                    ray.extent_at(self)
+                }
+            })
             .fold(self.arm(), geom_brep::LeverBounds::min);
         self.at_extent(reach)
     }
@@ -480,7 +520,15 @@ impl<T: Decide> Picture<T> for Dir<T> {
     /// picture carries an end; the probe's widened as
     /// [`Picture::references`]'.
     fn carried(self, _: Point3<T>, q: Self, arc: ArcReach) -> Self {
-        self.at_extent(arc_extent(arc, q.extent_at(self), self.arm()))
+        self.at_extent(arc_extent(
+            arc,
+            if super::review_fault() == 9 {
+                q.arm()
+            } else {
+                q.extent_at(self)
+            },
+            self.arm(),
+        ))
     }
 
     /// The chord between the two ends' far points, each end at its own

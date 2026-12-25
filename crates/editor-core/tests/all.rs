@@ -1010,6 +1010,8 @@ mod edit_refusal_recourse;
 mod emit_crossing_sense;
 #[path = "emit_crossing_sense_at_a_tie.rs"]
 mod emit_crossing_sense_at_a_tie;
+#[path = "review_tie_reach.rs"]
+mod review_tie_reach;
 #[path = "emit_curved_rim_chord.rs"]
 mod emit_curved_rim_chord;
 #[path = "emit_edge_piece_locality.rs"]

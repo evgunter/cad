@@ -2934,7 +2934,12 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
     ) -> Result<i32, Unsettled<T>> {
         let p = self.p;
         let at_w = self.settle_side(s, near, rd)?;
-        let w = if at_w == Sign::Zero { near } else { w };
+        let w = match review_fault() {
+            4 => near,
+            5 => w,
+            _ if at_w == Sign::Zero => near,
+            _ => w,
+        };
         let (oq, ow) = (q.offset(p, s.outward), w.offset(p, s.outward));
         let oq = match sq {
             Some(Sign::Positive) => oq.abs(),
@@ -8220,7 +8225,19 @@ mod apart_rows;
 #[cfg(test)]
 mod dir_rows;
 #[cfg(test)]
+mod review_tie_reach_rows;
+#[cfg(test)]
 mod tied_sheet_rows;
+
+/// Review: the planted fault `REVIEW_FAULT` names. 1 `main`'s reach; 2 the
+/// reference's sheet alone; 3 the crossed sheet alone; 4 the arc drawn to the
+/// near end always; 5 a zero end's stretch to the far end; 6 a sheet's reach
+/// not widened; 7 the probe's extent not widened, 17 that with 1; 8 a sketch,
+/// the reference's own wedge's far side; 9 a carried end's not widened.
+fn review_fault() -> u32 {
+    static F: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *F.get_or_init(|| std::env::var("REVIEW_FAULT").map_or(0, |v| v.parse().expect("a number")))
+}
 
 #[cfg(test)]
 mod probe_rows;
