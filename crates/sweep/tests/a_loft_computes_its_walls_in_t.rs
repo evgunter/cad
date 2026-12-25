@@ -35,15 +35,19 @@ fn section<T: geom_core::Decide>(b: T) -> Vec<ProfileLoop<T>> {
     ])]
 }
 
-/// Two sections at `z = 0` and `z = 1`.
-fn loft<T: geom_core::Decide + topo::AtRestPolicy>(b: T) -> Lofted<T> {
-    let places = [
+/// The sections' planes, `z = 0` and `z = 1`.
+fn places<T: Real>() -> [SketchPlane<T>; 2] {
+    [
         SketchPlane::xy(),
         SketchPlane::xy_at(Point3::new(T::zero(), T::zero(), T::one())),
-    ];
+    ]
+}
+
+/// Two sections at `z = 0` and `z = 1`.
+fn loft<T: geom_core::Decide + topo::AtRestPolicy>(b: T) -> Lofted<T> {
     loft_body::<T>(
         &[section(b), section(b)],
-        &places,
+        &places(),
         &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
@@ -60,11 +64,12 @@ fn pole<T: Real>(wall: &geom::NurbsSurface<T>, iu: usize, iv: usize) -> usize {
 fn arc_wall<T: topo::AtRestPolicy + geom_core::spline::SpanLocate>(
     lofted: &Lofted<T>,
 ) -> geom::NurbsSurface<T> {
-    match lofted
-        .body
-        .face_surface(lofted.side_faces[0][1][0][0].unwrap())
-        .expect("a described face")
-    {
+    wall_of(&lofted.body, lofted.side_faces[0][1][0][0].unwrap())
+}
+
+/// The spline surface of `face`.
+fn wall_of<T: geom_core::Real>(body: &topo::Body<T>, face: topo::FaceKey) -> geom::NurbsSurface<T> {
+    match body.face_surface(face).expect("a described face") {
         Surface::Nurbs(n) => n.as_ref().clone(),
         other => panic!("a lofted wall is a NURBS surface, got {other:?}"),
     }
@@ -100,8 +105,20 @@ fn a_lofted_arc_wall_is_a_function_of_the_sections_bulge_row() {
     let at_b1 = |s: ParamSymbol| (s == symbol).then_some(b1);
     let (((weights, corner, rim_theorems), build_reads, winding_nodes), _) =
         with_session(budget, || {
-            let (lofted, decisions) = record(|| loft::<S>(S::param(symbol, b0)));
-            let wall = arc_wall(&lofted);
+            // The construction alone: the loft's finish checks its rows
+            // again, and is not what this row counts.
+            let (lofted, decisions) = record(|| {
+                let b = S::param(symbol, b0);
+                sweep::test_support::loft_body_construction::<S>(
+                    &[section(b), section(b)],
+                    &places(),
+                    &sweep::LoftMatch::InOrder,
+                    1,
+                    Tol::witness(),
+                )
+                .expect("the arc-sided prism is constructed")
+            });
+            let wall = wall_of(&lofted.body, lofted.side_faces[0][1][0][0].unwrap());
             let weights: Vec<Option<u64>> = wall
                 .weights()
                 .iter()
@@ -188,13 +205,9 @@ fn a_lofted_arc_wall_is_a_function_of_the_sections_bulge_row() {
 /// Two sections at `z = 0` and `z = 1` whose arcs bulge `below` and
 /// `above`.
 fn loft_between<T: geom_core::Decide + topo::AtRestPolicy>(below: T, above: T) -> Lofted<T> {
-    let places = [
-        SketchPlane::xy(),
-        SketchPlane::xy_at(Point3::new(T::zero(), T::zero(), T::one())),
-    ];
     loft_body::<T>(
         &[section(below), section(above)],
-        &places,
+        &places(),
         &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
