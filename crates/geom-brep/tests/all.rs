@@ -253,6 +253,8 @@ mod props_sphere_pole_arc;
 mod props_sphere_pole_side;
 #[path = "r2_probe_sphere_polar.rs"]
 mod r2_probe_sphere_polar;
+#[path = "review_torus_by_the_bit.rs"]
+mod review_torus_by_the_bit;
 #[path = "review_two_doors_1.rs"]
 mod review_two_doors_1;
 #[path = "section_acceleration_review.rs"]
