@@ -202,6 +202,8 @@ geom_core::decisions! {
         Crosses,
         /// A pair stands at the closest pair beside it.
         AtRoot,
+        /// A meeting's two points are at one place.
+        OnePlace,
         /// Which of a span's ends is nearer.
         NearerEnd,
         /// A meeting is at a span's end.
@@ -804,6 +806,8 @@ fn window_over<T: Decide>(
 /// holds at its greatest value.
 struct Answers<'p, 'r, 's, T: Decide> {
     at: PairAt<'p, 'r, 's, T>,
+    /// The middles of its two parameters.
+    middle: [f64; 2],
     /// The longest run proved.
     proved: Option<f64>,
     /// The shortest run not proved.
@@ -825,11 +829,23 @@ impl<'p, 'r, 's, T: Decide> Answers<'p, 'r, 's, T> {
             (m.on_a, m.on_b),
             (super::Hit::On { .. }, super::Hit::On { .. })
         );
-        (!inside || off_the_record(|| at_its_root(&at, band))).then_some(Self {
+        let answers = || at_one_place(&at, band) && (!inside || at_its_root(&at, band));
+        let middle = [at.a.1.middle()?, at.b.1.middle()?];
+        off_the_record(answers).then_some(Self {
             at,
+            middle,
             proved: None,
             failed: None,
         })
+    }
+
+    /// Roughly how far the pieces' middles, `at`, lie from it, in metres at
+    /// the carriers' greatest speeds.
+    fn off(&self, at: [f64; 2]) -> f64 {
+        let speeds = [self.at.a.0, self.at.b.0].map(|r| r.hi().get().middle());
+        (0..2)
+            .map(|k| (at[k] - self.middle[k]).abs() * speeds[k].unwrap_or(1.0))
+            .fold(0.0, f64::max)
     }
 
     /// Whether it answers for the pieces: its window over them bounds a reach.
@@ -889,10 +905,17 @@ impl<T: Decide> Listed<'_, '_, '_, T> {
             .extend(new.filter_map(|m| Answers::of(a, b, m, band)));
     }
 
-    /// Whether a meeting found answers for the pieces.
+    /// Whether a meeting found answers for the pieces. The nearest is asked
+    /// alone: a window that held the pieces and a nearer meeting beside them
+    /// would hold that one as its own.
     fn answer(&mut self, pieces: (Piece<T>, Piece<T>)) -> bool {
+        let (Some(s), Some(t)) = (pieces.0.mid().middle(), pieces.1.mid().middle()) else {
+            return false;
+        };
         let band = self.band;
-        (self.answers.iter_mut()).any(|meeting| meeting.answer(pieces, band))
+        (self.answers.iter_mut())
+            .min_by(|m, n| m.off([s, t]).total_cmp(&n.off([s, t])))
+            .is_some_and(|meeting| meeting.answer(pieces, band))
     }
 }
 
@@ -965,6 +988,19 @@ fn at_its_root<T: Decide>(pair: &PairAt<'_, '_, '_, T>, band: Band) -> bool {
             "a pair not shown to stand at its root answers for nothing",
         )
     })
+}
+
+/// **Whether the two points of the pair are proved within the band's
+/// escalation of each other.** Two ends named to meet ([`Span::joined`]) may
+/// each stand off the place they are named at, and the curves then be apart
+/// where they are said to meet.
+fn at_one_place<T: Decide>(pair: &PairAt<'_, '_, '_, T>, band: Band) -> bool {
+    let gap = (pair.b.2.0 - pair.a.2.0).norm();
+    proved(
+        PairWalkRead::OnePlace,
+        Margin::of(band.escalate_width().at::<T>() - gap),
+        "a meeting not shown to be at one place answers for nothing",
+    )
 }
 
 /// **What a witness has found** ([`witnessed`]).
