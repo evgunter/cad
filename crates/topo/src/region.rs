@@ -391,6 +391,17 @@ fn settled<R>(path: impl FnOnce(&mut Windowed) -> Result<R, Fault>) -> Result<R,
     read
 }
 
+/// [`meetings`] of one edge alone, as a path that reads no other.
+#[cfg(test)]
+pub(crate) fn meetings_alone<T: geom_brep::ScalarLanes, D: Legs<T>>(
+    door: &D,
+    edge: &RegionEdge<T>,
+    leg: &Leg<T, D::Course>,
+    band: Band,
+) -> Result<LegReading<T>, Fault> {
+    settled(|windowed| meetings(door, edge, leg, windowed, band))
+}
+
 /// **What a path has met so far**: each crossing's hit, or its own fault
 /// where it is unread ([`UnreadMeeting`]).
 type Along<T> = Crossings<T, Result<Hit<T>, Fault>>;
