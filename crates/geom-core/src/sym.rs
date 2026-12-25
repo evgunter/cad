@@ -8462,6 +8462,8 @@ mod tests {
         Even,
         /// `atan2`'s operands exchanged.
         Exchanged,
+        /// The sine as the root of its square.
+        Unsigned,
     }
 
     /// The angle of `t` and its `(sin, cos)` by hand, over the parameters
@@ -8527,6 +8529,9 @@ mod tests {
         if t.k < 0 && broken != Broken::Even {
             sk = -sk;
         }
+        if broken == Broken::Unsigned {
+            sk = (sk * sk).sqrt();
+        }
         (angle * n(f64::from(t.k)), (sk, ck))
     }
 
@@ -8563,6 +8568,7 @@ mod tests {
             Broken::WrongRoot,
             Broken::Even,
             Broken::Exchanged,
+            Broken::Unsigned,
         ];
         let (mut proven, mut kept) = ([0usize; 6], 0usize);
         for _ in 0..test_utils::fuzz::scaled(600) {
@@ -8578,7 +8584,7 @@ mod tests {
             let how = if rng.below(2) == 0 {
                 Broken::Nothing
             } else {
-                broken[rng.below(4)]
+                broken[rng.below(broken.len())]
             };
             let (claims, _) = with_session(budget(), || {
                 let v = [p("p", 0.3), p("q", 0.4), p("r", 0.5)];
@@ -8589,10 +8595,8 @@ mod tests {
                 kept += 1;
                 continue;
             }
-            if how == Broken::Nothing {
-                for t in &terms {
-                    proven[t.of] += 1;
-                }
+            if let (Broken::Nothing, [t]) = (how, terms.as_slice()) {
+                proven[t.of] += 1;
             }
             for at in 0..60 {
                 let mut draw = |i: usize| {
@@ -8613,8 +8617,8 @@ mod tests {
                 }
             }
         }
-        // Every base is proven somewhere, but the two whose direction may have
-        // no length.
+        // Every base alone is proven somewhere, but the two whose direction
+        // may have no length.
         assert!(
             proven[..4].iter().all(|&n| n > 0) && proven[4..] == [0, 0],
             "{proven:?}, {kept} kept"
