@@ -21,7 +21,9 @@ use geom_core::test_support::RawEnds as _;
 use geom_core::{Bounds, Decide, Interval};
 use sweep::test_support::brick;
 use sweep::test_support::shear::{HalfSpace, Shear, body_of_planes};
-use topo::{AtRestBody, AtRestPolicy, BooleanError, BooleanResult, ValidationError};
+use topo::{
+    AtRestBody, AtRestPolicy, BooleanDecision, BooleanError, BooleanResult, ValidationError,
+};
 
 /// A post leaned so far that its section is twenty times as long as wide.
 const FAR: [f64; 3] = [40.0, 0.0, 2.0];
@@ -633,6 +635,97 @@ fn a_block_that_touches_a_leaned_bore_combines_as_its_twin() {
         same(&what, a[0].volume, sum(a[1].volume, volume(&what, &t)));
         same(&what, a[0].volume, sum(a[2].volume, whole));
     }
+}
+
+/// **A tool's curved face is a bar only where it meets the wall**: a slab
+/// bored clear of the post combines as one with no bore does, less the bore,
+/// and one whose bore crosses the wall refuses, naming the two kinds.
+#[test]
+fn a_bored_slab_combines_where_its_bore_is_clear_of_the_wall() {
+    const SLAB: Bulges = &[
+        (0.3, -3.0, 0.0),
+        (6.0, -3.0, 0.0),
+        (6.0, 3.0, 0.0),
+        (0.3, 3.0, 0.0),
+    ];
+    const CLEAR: Bulges = &[(5.0, 0.0, 1.0), (4.0, 0.0, 1.0)];
+    const ACROSS: Bulges = &[(1.6, 0.0, 1.0), (0.6, 0.0, 1.0)];
+    let upright = [0.0, 0.0, 1.5];
+    let [post, _] = both::<f64>(&[DISC], LEAN);
+    let whole = (PI * LEAN[2], 0.0);
+    let [plain, _] = both::<f64>(&[SLAB], upright);
+    let [bored, _] = both::<f64>(&[SLAB, CLEAR], upright);
+    let solid = four("the slab", &post, &plain);
+    let got = four("the bored slab", &post, &bored);
+    same("what they share", got[1].volume, solid[1].volume);
+    adds_up(
+        "the bored slab",
+        &got,
+        whole,
+        volume("the bored slab", &bored),
+    );
+
+    let [crossed, _] = both::<f64>(&[SLAB, ACROSS], upright);
+    for (op, what) in OPS.iter().enumerate() {
+        let got = combine(op, &post, &crossed);
+        assert!(
+            matches!(got, Err(BooleanError::CurvedPairUnsupported { .. })),
+            "{what}: {got:?}"
+        );
+    }
+}
+
+/// **A tool's edge that runs past the wall in the band of touching it is
+/// undecided as a wall's roots are**, and one let in past it combines as its
+/// twin.
+///
+/// Mutant: `reduce::crossing_decision` naming a cone's roots.
+#[test]
+fn an_edge_grazing_the_wall_is_undecided_as_a_walls_roots() {
+    let bodies = both::<f64>(&[DISC], LEAN);
+    let a = 1.0f64;
+    let n = axial(LEAN, a);
+    let t = [a.cos(), a.sin(), 0.0];
+    let s = [
+        n[1] * t[2] - n[2] * t[1],
+        n[2] * t[0] - n[0] * t[2],
+        n[0] * t[1] - n[1] * t[0],
+    ];
+    let beside = |d: f64| -> Planes {
+        let on = [a.sin(), -a.cos(), 0.0];
+        let o: [f64; 3] = core::array::from_fn(|i| on[i] + 0.5 * LEAN[i] + d * n[i]);
+        let at = |v: [f64; 3], d: f64| -> [f64; 3] { core::array::from_fn(|i| o[i] + d * v[i]) };
+        let face = |sign: f64| -> [f64; 3] { core::array::from_fn(|i| -n[i] + sign * s[i]) };
+        vec![
+            hs(o, face(1.0)),
+            hs(o, face(-1.0)),
+            hs(at(n, 0.4), n),
+            hs(at(t, 0.5), t),
+            hs(at(t, -0.6), t.map(|c| -c)),
+        ]
+    };
+    let eps = tol().eps();
+    for d in [3.0 * eps, -3.0 * eps] {
+        let edge = tool::<f64>(&beside(d), LEAN);
+        for (op, what) in OPS.iter().enumerate() {
+            let got = combine(op, &bodies[0], &edge);
+            assert!(
+                matches!(
+                    got,
+                    Err(BooleanError::CurvedPierceEscalated {
+                        decision: BooleanDecision::WallRoots(_),
+                        ..
+                    })
+                ),
+                "{d:e} off, {what}: {got:?}"
+            );
+        }
+    }
+    let let_in = [
+        ("an edge let in", beside(-0.2)),
+        ("an edge clear", beside(0.1)),
+    ];
+    compared(as_their_twins("the disc", &bodies, LEAN, let_in), 0);
 }
 
 /// **At `Interval` a box combines with a leaned disc and encloses what the
