@@ -3784,11 +3784,8 @@ pub fn stale_declaration_tag(declaration: &StaleDeclaration) -> &'static str {
 /// vertex on a ring edge's interior), and an `edge_along_edge`
 /// contact shares a positive-length arc — the two loops run together
 /// rather than touching, and no single vertex move separates them.
-/// The two point words name a meeting no vertex carries:
-/// `edge_edge_point` is a ring edge crossing or touching an outer
-/// edge, and `circle_circle` is a whole-circle ring crossing or
-/// touching a whole-circle outer loop — the circle itself has to move
-/// or shrink.
+/// `edge_edge_point` names a meeting no vertex carries: a ring edge
+/// crossing or touching an outer edge.
 ///
 /// The words are the census vocabulary's where the shape is the same
 /// one ([`census_contact_tag`]), because a caller reading two contact
@@ -3801,7 +3798,6 @@ pub fn ring_contact_tag(contact: &RingContact) -> &'static str {
         RingContact::Edge { .. } => "edge_along_edge",
         RingContact::OuterVertexOnEdge { .. } => "vertex_on_ring_edge",
         RingContact::EdgesMeet { .. } => "edge_edge_point",
-        RingContact::Circles { .. } => "circle_circle",
     }
 }
 
@@ -3816,7 +3812,6 @@ pub fn ring_pair_contact_tag(contact: &RingPairContact) -> &'static str {
         RingPairContact::Edge { .. } => "edge_along_edge",
         RingPairContact::OtherVertexOnEdge { .. } => "vertex_on_ring_edge",
         RingPairContact::EdgesMeet { .. } => "edge_edge_point",
-        RingPairContact::Circles { .. } => "circle_circle",
     }
 }
 

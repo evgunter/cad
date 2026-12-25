@@ -4270,13 +4270,6 @@ fn every_ring_contact_arm_projects_the_payload_it_carries() {
         }),
         Some("edge_edge_point")
     );
-    assert_eq!(
-        word(RingContact::Circles {
-            ring_loop: Default::default(),
-            outer_loop: Default::default(),
-        }),
-        Some("circle_circle")
-    );
 
     // Two rings meeting carry the pair's contact, read by the same words.
     assert_eq!(
