@@ -470,8 +470,8 @@ fn sheet<T: Decide>(carrier: &Curve3<T>) -> Option<NurbsSurface<T>> {
     let twice = NonZeroUsize::new(2)?;
     let across = Knots::new(vec![(T::zero(), twice), (T::one(), twice)], 1).ok()?;
     let control = net.control().iter().flat_map(|&p| [p, p]).collect();
-    let weights = net.held_weights().iter().flat_map(|&w| [w, w]).collect();
-    NurbsSurface::new(net.knot_values().clone(), across, control, weights).ok()
+    let knots = net.knot_values().clone();
+    NurbsSurface::over_one_column(knots, across, control, net.held_weights()).ok()
 }
 
 /// **A span's carrier as [`isolate`] reads it**: the carrier, and a NURBS

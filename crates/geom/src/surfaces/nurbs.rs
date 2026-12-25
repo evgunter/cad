@@ -2547,6 +2547,52 @@ mod a_collapsed_side_through_the_knot_algebra {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod one_column {
+    use super::*;
+
+    /// **A surface over one column of weights says that they do not change
+    /// along `v`, and one over the same brackets handed in place by place
+    /// does not**: two equal brackets may hold two weights. What it says goes
+    /// with it through every map of the net. Numbers are compared, so there
+    /// the two doors say the same. *Breaks if* equal brackets are taken for
+    /// one weight, or a map drops the mark or leaves it on the old axis.
+    #[test]
+    fn a_surface_says_its_weights_are_one_column_only_where_it_wrote_them_so() {
+        let segment = || KnotVector::unit_segment(core::num::NonZeroUsize::MIN);
+        let knots = || Knots::from(segment()).map(Interval::from_f64).unwrap();
+        let net = || -> Vec<Point3<Interval>> {
+            [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)]
+                .map(|(x, y)| Point3::new(x, y, x * y).map(Interval::from_f64))
+                .to_vec()
+        };
+        let says = |s: &NurbsSurface<Interval>| {
+            [true, false].map(|along_u| s.weights_constant_along(along_u))
+        };
+        let (a, b) = (
+            Interval::from_bounds(0.7, 0.8),
+            Interval::from_bounds(0.9, 1.0),
+        );
+        let written = NurbsSurface::over_one_column(knots(), knots(), net(), &[a, b]).unwrap();
+        let handed = NurbsSurface::new(knots(), knots(), net(), vec![a, a, b, b]).unwrap();
+        assert_eq!((says(&written), says(&handed)), ([false, true], [false; 2]));
+        assert_eq!(says(&written.transposed()), [true, false]);
+        for kept in [
+            written.reversed_u(),
+            written.reversed_v(),
+            written.map_points(|p| p),
+            written.map_points_indexed(|_, p| p),
+            written.with_rect_memo(),
+        ] {
+            assert_eq!(says(&kept), [false, true]);
+        }
+        let numbers = [0.7, 0.7, 0.9, 0.9].map(Interval::from_f64).to_vec();
+        let handed = NurbsSurface::new(knots(), knots(), net(), numbers).unwrap();
+        assert_eq!(says(&handed), [false, true]);
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod meet_tests {
     use super::*;
     use geom_core::test_support::RawEnds as _;

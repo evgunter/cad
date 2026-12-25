@@ -383,6 +383,103 @@ mod tests {
         Band::linear(Tol::witness()).unwrap()
     }
 
+    /// **The row kept at a seam encloses each lap's own member, where the
+    /// two laps' weights there are one bracket and two numbers.** A wall
+    /// closed in `u` whose end rows' weights are the bracket `[1, 1.2]`,
+    /// repeated past its seam: a member with 1 on its first row and 1.2 on
+    /// its last lies in the net on both sides of the seam. *Breaks if* the
+    /// row kept is a narrower one than either side's.
+    #[test]
+    fn the_row_kept_at_a_seam_encloses_both_laps_members() {
+        let shape = wall(1.0, 0.0, 1.0);
+        let (nu, nv) = shape.control_counts();
+        let end = Interval::from_bounds(1.0, 1.2);
+        let at = |i: usize, ends: [Interval; 2]| match i {
+            0 => ends[0],
+            i if i + 1 == nu => ends[1],
+            _ => Interval::point(1.0),
+        };
+        let held = |ends: [Interval; 2]| {
+            let point = |k: &Knots<f64>| k.map(Interval::point).unwrap();
+            NurbsSurface::new(
+                point(shape.knot_values_u()),
+                point(shape.knot_values_v()),
+                shape
+                    .control()
+                    .iter()
+                    .map(|p| p.map(Interval::point))
+                    .collect(),
+                (0..nu * nv).map(|k| at(k / nv, ends)).collect(),
+            )
+            .unwrap()
+        };
+        let (_, net) = trim_in_cover(vec![chord(0.6, 1.4)], &held([end, end]), band()).unwrap();
+        assert_eq!(laid(&net), (0.0, 2.0));
+        let member = NurbsSurface::<f64>::new(
+            shape.knots_u_f64_interim().clone(),
+            shape.knots_v_f64_interim().clone(),
+            shape.control().to_vec(),
+            (0..nu * nv)
+                .map(|k| at(k / nv, [Interval::point(1.0), Interval::point(1.2)]).lo())
+                .collect(),
+        )
+        .unwrap();
+        for u in [0.76, 0.9, 0.99, 1.01, 1.1, 1.24] {
+            let got = net.eval(Interval::point(u), Interval::point(0.3));
+            let want = member.eval(if u > 1.0 { u - 1.0 } else { u }, 0.3);
+            for (g, w) in [(got.x, want.x), (got.y, want.y), (got.z, want.z)] {
+                assert!(
+                    g.lo() - 1e-14 <= w && w <= g.hi() + 1e-14,
+                    "u = {u}: the member's {w} is outside {g:?}"
+                );
+            }
+        }
+        // Ends that differ are two weights, and the net is not repeated.
+        let apart = [end, Interval::from_bounds(1.0, 1.3)];
+        assert!(trim_in_cover(vec![chord(0.6, 1.4)], &held(apart), band()).is_err());
+    }
+
+    /// **A net repeated past its seam still says that its weights do not
+    /// change along a direction**, whichever way it closes: the volume's
+    /// exact rule is chosen by it. *Breaks if* the bracketed or the
+    /// repeated net is built without the mark.
+    #[test]
+    fn a_repeated_net_keeps_what_it_says_of_its_weights() {
+        let shape = wall(1.0, 0.0, 1.0);
+        let (nu, _) = shape.control_counts();
+        let w = Interval::from_bounds(0.7, 0.71);
+        let column: Vec<Interval> = (0..nu)
+            .map(|i| match i {
+                1 | 3 => w,
+                _ => Interval::point(1.0),
+            })
+            .collect();
+        let point = |k: &Knots<f64>| k.map(Interval::point).unwrap();
+        let closing = NurbsSurface::over_one_column(
+            point(shape.knot_values_u()),
+            point(shape.knot_values_v()),
+            shape
+                .control()
+                .iter()
+                .map(|p| p.map(Interval::point))
+                .collect(),
+            &column,
+        )
+        .unwrap();
+        let (_, net) = trim_in_cover(vec![chord(0.6, 1.4)], &closing, band()).unwrap();
+        assert_eq!(laid(&net), (0.0, 2.0));
+        assert_eq!(constant(&net), (false, true));
+        let turned = |c: TrimChord| TrimChord {
+            a: (c.a.1, c.a.0),
+            b: (c.b.1, c.b.0),
+            ..c
+        };
+        let across = closing.transposed();
+        let (_, net) = trim_in_cover(vec![turned(chord(0.6, 1.4))], &across, band()).unwrap();
+        assert_eq!(laid(&net.transposed()), (0.0, 2.0));
+        assert_eq!(constant(&net), (true, false));
+    }
+
     /// The knot domain of `net` in `u`.
     fn laid(net: &NurbsSurface<Interval>) -> (f64, f64) {
         let (lo, hi) = net.knot_values_u().domain();
