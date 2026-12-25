@@ -159,7 +159,14 @@ fn check_walls(
 #[test]
 fn a_described_nurbs_walled_body_maps_to_its_exact_image() {
     let (sections, places) = walled_sections();
-    let lofted = loft_body::<f64>(&sections, &places, 2, Tol::witness()).expect("the loft builds");
+    let lofted = loft_body::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("the loft builds");
     let body = lofted.body;
     let map = quarter_turn_aside();
 
@@ -194,8 +201,14 @@ fn a_described_nurbs_walled_body_maps_to_its_exact_image() {
 #[test]
 fn a_rational_walled_body_maps_to_its_exact_image() {
     let (sections, places) = rational_sections();
-    let lofted =
-        loft_body::<f64>(&sections, &places, 2, Tol::witness()).expect("the arc loft builds");
+    let lofted = loft_body::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("the arc loft builds");
     let body = lofted.body;
     let map = awkward();
 
@@ -215,7 +228,14 @@ fn a_rational_walled_body_maps_to_its_exact_image() {
 #[test]
 fn a_nurbs_carrier_maps_to_its_exact_image() {
     let (sections, places) = walled_sections();
-    let lofted = loft_body::<f64>(&sections, &places, 2, Tol::witness()).expect("the loft builds");
+    let lofted = loft_body::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("the loft builds");
     let body = lofted.body;
     let map = quarter_turn_aside();
     let moved = topo::transform_rigid(&body, &geom_core::test_support::rigid(&map, Tol::witness()))

@@ -188,6 +188,7 @@ pub(crate) mod chart_groups;
 pub mod chart_iso;
 pub mod chart_region;
 pub(crate) mod chord_join;
+mod clear_point;
 pub mod clearance;
 pub mod coincidence;
 pub mod construction;
@@ -196,6 +197,7 @@ mod contain;
 mod contain_loop;
 pub mod containment;
 pub mod copy_out;
+mod edge_pieces;
 mod over_base;
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
@@ -2008,7 +2010,6 @@ pub use geom_core::Reflection;
 pub use held::HeldRead;
 pub use injective::InjectiveRead;
 pub use link::LinkRead;
-pub use loop_winding::LoopWindingRead;
 pub use mirror::mirror_body;
 pub use offset_axial::OffsetAxialRead;
 pub use offset_derive::OffsetDeriveRead;
@@ -2053,6 +2054,7 @@ pub use solid_contain::SolidPointRead;
 pub use sphere_region::SphereRegionRead;
 pub use spline_region::SplineRegionRead;
 pub use spline_trim::SplineTrimRead;
+pub use spline_trim::side::SplineSideRead;
 #[cfg(any(test, feature = "test-support"))]
 pub use splitting::SplitLeverRead;
 pub use splitting::{

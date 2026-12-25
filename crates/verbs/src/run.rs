@@ -414,10 +414,11 @@ impl<T: DoorScalar> Extrude<T> {
         operand: &ValidatedProfile<T>,
         tol: Tol,
     ) -> Result<Extruded<T>, VerbError<T>> {
-        let Self { distance, side } = self;
+        let Self { distance, slide } = self;
         let extrusion = sweep::Extrusion::Distance {
             depth: *distance,
-            side: *side,
+            side: sweep::ExtrudeSide::Along,
+            slide: *slide,
         };
         sweep::extrude(operand, extrusion, tol).map_err(VerbError::Extrude)
     }

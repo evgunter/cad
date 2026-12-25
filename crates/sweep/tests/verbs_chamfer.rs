@@ -310,7 +310,7 @@ fn a_curved_support_refuses_with_the_chamfers_own_sentence() {
     );
     let text = err.render(geom_brep::recourse::Reading::Build);
     assert!(
-        text.starts_with("chamfer:") && text.contains("both planes"),
+        text.starts_with("chamfer:") && text.contains("between two planes"),
         "the refusal speaks as the chamfer: {text}"
     );
 }
@@ -463,10 +463,7 @@ fn cylinder(r: f64, h: f64) -> Body<f64> {
         .expect("a circle is a valid profile");
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(h, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("a circular prism")
@@ -495,10 +492,7 @@ fn l_bracket() -> Body<f64> {
         .expect("the L is a valid profile");
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the bracket extrudes")

@@ -110,7 +110,8 @@ it does not move when the selection changes.
   front of its tabs. So do a tool opened from anywhere else, one that
   was open already included, and the field that a failure's button
   opens. The **View** tab can be put over it again, and stays there: a
-  pick, an undo and a redo ask for nothing.
+  pick, an undo and a redo ask for nothing. A new profile or path leaves
+  the open tool, which would stand in front of its editor.
 - **A file dropped on the window is opened**, as **Open…** opens one:
   asked about where work would be lost, and refused in the same words.
   While it is held there, the picture says so, by name where the name
@@ -230,8 +231,33 @@ number that would cover a label is left out, but the lit step's never is.
   the written one. Such a profile is drawn by its evaluation, so it has
   no step numbers, and clicking its segments opens no row.
 
+**A path is written in the same steps, by the same editor, and ends
+open**: a chain of straight and curved legs that a sweep carries a
+profile along. **New path** inserts one with its start written, which
+is of no account: a sweep reads its legs and its turns, and not where it
+is drawn. So **Add step** is the first thing to press. Pressed again, it
+goes on along the heading by a length, and after `continue smoothly` by a
+quarter turn of radius 20 mm, which clears a default profile. None of
+these ends at a point of its own, so an edit of an earlier leg carries
+the later ones along. A path turns a corner only where its author does,
+since a section about its own origin is refused there. It is unfinished
+until a step ends a leg. A step or an end that would close it
+is greyed.
+
+**Sweep…**, beside a selected profile or path, and **Sweep tool…** in
+**Add** open one tool. It holds what is selected and takes the other, in
+either order, by its outline or in the graph. The path starts at the
+profile's own origin, square to it, and its left is the profile's `x`.
+**heading**, the sweep's one value, turns that. A section has to lie
+outside every corner: where one is refused, the reason names the steps
+that would clear it, as the editor's menu does, and the path is edited where it stands, as a
+profile is.
+
 **Extrude** inserts its node at a default depth and selects it, so its
-values are edited in its rows.
+values are edited in its rows. It starts straight, its `slide x` and
+`slide y` reading 0. Once either is not zero, the picture draws the line
+that the extrude runs along, an arrow through its body, while it is
+selected (`marks::slant_line`).
 
 **Revolve…** asks for the line that the profile turns about, since no
 default is one that a person would keep. The picture offers the
@@ -1193,7 +1219,7 @@ What follows:
 
 What each tool asks for, takes and writes is in its own module:
 `onface.rs`, `blend.rs`, `shelltool.rs`, `combine.rs` (split, mirror,
-pattern, loft, assertion), `placement.rs`, and for tubes and datums
+pattern, loft, sweep, assertion), `placement.rs`, and for tubes and datums
 `pane::create`. These choices are not to be read off the rule above:
 
 - **An assertion** is inserted as *at least*, unless the finding that
@@ -1215,7 +1241,9 @@ pattern, loft, assertion), `placement.rs`, and for tubes and datums
   other.
 - **A new profile's loops** come from templates: a circle, an
   ellipse and a rectangle are whole, and a path starts as one row with no verb. Such a
-  row is the editor's alone, and never in the document.
+  row is the editor's alone, and never in the document. A path that is a
+  node of its own starts with its start written, since where it starts is
+  nobody's choice to make.
 - **A datum** is a frame whichever button made it, and is drawn and
   picked at one size on the screen. It is placed as a copy is, in the
   placement editor, which its Properties opens too.
