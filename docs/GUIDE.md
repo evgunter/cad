@@ -614,7 +614,7 @@ the path's length:
 ```python
 import math
 
-from pncad import Doc, EvaluationError, Node, Open, Settle, deg, evaluate, m
+from pncad import Doc, End, EvaluationError, Node, Open, Settle, deg, evaluate, m
 
 doc = Doc()
 h, r = 0.25, 2.0
@@ -622,9 +622,9 @@ square = doc.insert(Node.polygon([(x * m, y * m) for x, y in ((-h, -h), (h, -h),
 s = (
     Open.at((0 * m, 0 * m))
     .angle(0 * deg)
-    .tangent_arc_to((r * m, r * m))          # a quarter turn left
+    .arc_to(End((r * m, r * m)))          # a quarter turn left
     .tangent()
-    .tangent_arc_to((2 * r * m, 2 * r * m))  # and a quarter turn right
+    .arc_to(End((2 * r * m, 2 * r * m)))  # and a quarter turn right
     .end()
 )
 duct = doc.insert(Node.sweep(square, doc.insert(Node.path(s)), 0 * deg))
@@ -1329,6 +1329,7 @@ from pncad import (
     Coord,
     CurveKind,
     Doc,
+    End,
     EntityKind,
     Formula,
     GeomPred,
@@ -1367,7 +1368,7 @@ half = (
     Open.at((0 * m, -R * m))
     .arc_to(Bulge((R * m, 0 * m), math.tan(math.pi / 8)))
     .tangent()
-    .tangent_arc_to((0 * m, R * m))
+    .arc_to(End((0 * m, R * m)))
     .line_to(Start)
 )
 # The axis of revolution is a line in the profile's own coordinates, so

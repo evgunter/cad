@@ -301,9 +301,10 @@ class EvaluationError(PncadError):
     document: Optional[DocRef]
 
 class ReachedCap:
-    """A cap a refused node reached (`EvaluationError.capped`): the
-    search was still narrowing its answer when the work it was allowed
-    ran out, so a run with a larger `work_factor=` may answer it.
+    """A cap a refused node reached (`EvaluationError.capped`, and
+    `AtRestEvidence.capped` for a node of a part): the search was still
+    narrowing its answer when the work it was allowed ran out, so a run
+    with a larger `work_factor=` may answer it.
 
     `cap` names the cap, `unit` says what it counts, `allowed` is how
     much the run allowed and `spent` how much the search used before the
@@ -1906,6 +1907,12 @@ class PathDirected:
         """The handle of the step the verb that produced this state
         recorded: what `Doc.step` and `Doc.piece` bind."""
     def line(self, len: Length) -> PathDirectedPoint: ...
+    @overload
+    def line_to(self, target: tuple[Length, Length]) -> PathDirectedPoint:
+        """A straight leg along the bound direction to `target`, which
+        must lie on it."""
+    @overload
+    def line_to(self, target: _Close) -> ClosedLoop: ...
     def fillet(self, radius: Length) -> PathOpen: ...
     @overload
     def fillet_arc(self, radius: Length, spec: Center[_Pt]) -> PathDirectedPoint: ...
@@ -1920,10 +1927,10 @@ class PathDirected:
         self, radius: Length, spec: Via[StartToken]
     ) -> PathViaArrivalStart: ...
     @overload
-    def arc_to(self, spec: _Tangent | End[_Pt]) -> PathDirectedPoint: ...
+    def arc_to(self, spec: _Tangent | End[_Pt] | _PointLeg) -> PathDirectedPoint: ...
     @overload
     def arc_to(
-        self, spec: End[StartToken] | End[ArrivesTangentToken]
+        self, spec: End[StartToken] | End[ArrivesTangentToken] | _PointClose
     ) -> ClosedLoop: ...
     def arc_fillet(self, spec: _DirectedIncoming, radius: Length) -> PathOpen: ...
     @overload
@@ -1946,10 +1953,6 @@ class PathDirected:
     def arc_fillet_arc(
         self, spec: _DirectedIncoming, radius: Length, spec2: Via[StartToken]
     ) -> PathViaArrivalStart: ...
-    @overload
-    def tangent_arc_to(self, target: tuple[Length, Length]) -> PathDirectedPoint: ...
-    @overload
-    def tangent_arc_to(self, target: _Close) -> ClosedLoop: ...
     @overload
     def ellipse_to(self, spec: Stretched[_Pt]) -> PathDirectedPoint: ...
     @overload
@@ -2048,11 +2051,15 @@ class Chain:
     def toward(self, dx: _ScalarArg, dy: _ScalarArg) -> Chain:
         """The departure as components, their ratio read."""
 
+    def tangent(self) -> Chain:
+        """The departure along the previous piece's end tangent."""
+
     def line(self, length: _LengthArg) -> Chain:
         """A straight leg of `length` along the heading."""
 
     def line_to(self, target: _ChainTarget) -> Chain:
-        """A straight leg to a point `(x, y)`, to `Start`, or, along a
+        """A straight leg to a point `(x, y)` or to `Start`, either of
+        which must lie along a director written before it; or, along a
         director, to a `TraceTarget`."""
 
     def continue_to(self, target: _ChainTarget) -> Chain:
@@ -2185,6 +2192,9 @@ class NodeId:
         """One member of the family this node's output is (a pattern's),
         at `index`, one count per index of the family: `xs[i]`, or
         `xs[i, j]` for a grid, taken at every body seat."""
+    def less(self, *keys: _CountArg | tuple[_CountArg, ...]) -> SplicedRead:
+        """The family this node's output is, as one entry of a list:
+        every member but those at `keys`. `xs.less()` leaves none out."""
 
 class PickRead:
     """One piece of a copy (`Doc.pick`): the placement's copy and the
@@ -2204,6 +2214,20 @@ class IndexedRead:
     `slot_var_kind` at `Doc.insert`, and an index outside the family
     refuses `member_out_of_range` at `evaluate`. The index is a
     structural slot of the reading node (slot word `index`)."""
+
+    def __repr__(self) -> str: ...
+
+class SplicedRead:
+    """A family as one entry of a list: `xs.less(k)` is every member of
+    the family `xs` but the one at `k`, in index order, each keeping its
+    own index and names. A grid's key is a tuple, `xs.less((i, j))`.
+    Every list seat takes one, alone or beside other reads:
+    `Doc.assemble([bosses.less(3), result])` shows the result in place
+    of boss 3, and members a larger count adds join the list. A key
+    outside the family, or two keys that come to one value, refuse
+    `member_left_out` at `evaluate`, and one written twice
+    `left_out_twice` at the door. Each index is a structural slot of the
+    reading node (slot word `left_out`)."""
 
     def __repr__(self) -> str: ...
 
@@ -2743,7 +2767,7 @@ class Node:
         freedom unwritten (`mate_unpinned`)."""
 
     @staticmethod
-    def assemble(members: Sequence[_BodyArg] | _Operand) -> Node:
+    def assemble(members: Sequence[_Entry] | _Operand | SplicedRead) -> Node:
         """The ASSEMBLE (`⊔`): the members side by side as the pieces of
         one body, none decided against another. Its door runs the
         at-rest census over the pieces, one arrival per member, once:
@@ -2778,7 +2802,7 @@ class Node:
         `Doc.new_space`."""
 
     @staticmethod
-    def union(members: Sequence[_BodyArg] | _Operand) -> Node:
+    def union(members: Sequence[_Entry] | _Operand | SplicedRead) -> Node:
         """The UNION: the material in any member, folded into ONE body
         in the members' order.
 
@@ -2788,8 +2812,10 @@ class Node:
         whose bodies are the members in index order. Any count is a union:
         one member is that body, none is the typed empty body, and a
         read listed twice is the same material twice (`[a, a]` is
-        `a`). A family read beside single reads in one list refuses at
-        `Doc.insert` (`slot_var_kind`), as does a member the document
+        `a`). Beside other reads a family is written `xs.less()`, all of
+        its members, or `xs.less(k)`, all but the one at `k`
+        (`SplicedRead`): `[a, xs.less()]`. Written bare there it refuses
+        at `Doc.insert` (`slot_var_kind`), as does a member the document
         does not hold (`unresolved_input`). Whether a member is a BODY
         is the kernel's question at `evaluate`.
 
@@ -2809,7 +2835,7 @@ class Node:
         `inner_kind == "coincident_shell"`."""
 
     @staticmethod
-    def intersect(members: Sequence[_BodyArg] | _Operand) -> Node:
+    def intersect(members: Sequence[_Entry] | _Operand | SplicedRead) -> Node:
         """The INTERSECT: the material in every member, folded in the
         members' order.
 
@@ -2823,7 +2849,7 @@ class Node:
         result keeps each piece's meet as a piece."""
 
     @staticmethod
-    def subtract(from_: _BodyArg, tool: Sequence[_BodyArg] | _BodyArg) -> Node:
+    def subtract(from_: _BodyArg, tool: Sequence[_Entry] | _Entry) -> Node:
         """The SUBTRACT: `from_` with the material of every tool cut away.
 
         The one pair node — difference neither commutes nor associates
@@ -2831,9 +2857,10 @@ class Node:
         since `from` is a Python keyword; its slot word is `from`) and
         `tool`, read as `union`'s members are: one operand (a body, or a
         family read whole, which is every member — a pattern's output),
-        or a sequence of reads, each on its own (an operand, or one
-        member `xs[i]`; slot word `cut`, completed by its position, and
-        `cuts` for a family read whole). The cut is the fold
+        or a sequence of reads, each on its own (an operand, one member
+        `xs[i]`, or a family's members beside others, `xs.less()`; slot
+        word `cut`, completed by its position, and `cuts` for a family
+        read whole). The cut is the fold
         `from − t1 − … − tn`, order-free in the tools, and fuses no tool
         with another, so two tools that overlap each cut where they
         stand. `Node.subtract(body, Node.union([t1, t2]))` cuts by their
@@ -3064,6 +3091,10 @@ role (`RoleRead`)."""
 _BodyArg: TypeAlias = NodeId | Var | IndexedRead
 """What a body seat takes: an operand, or one member of a family
 (`xs[i]`, `IndexedRead`)."""
+
+_Entry: TypeAlias = _BodyArg | SplicedRead
+"""What one entry of a list takes: a body, or a family less some of its
+members (`xs.less(k)`, `SplicedRead`)."""
 
 _SpaceArg: TypeAlias = NodeId | Var
 """What a placement's target takes: a node, read at its space — the
@@ -3378,6 +3409,9 @@ class Var:
     def __getitem__(self, index: _CountArg | tuple[_CountArg, ...]) -> IndexedRead:
         """One member of the family this variable holds, at `index`, one
         count per index of the family."""
+    def less(self, *keys: _CountArg | tuple[_CountArg, ...]) -> SplicedRead:
+        """The family this variable holds, as one entry of a list: every
+        member but those at `keys`. `xs.less()` leaves none out."""
 
 # --- parameter uncertainty and the analysis lane ----------------------
 # ERROR-DESIGN E1/E2. A distribution is inert document metadata: it
@@ -4208,12 +4242,13 @@ class DocEdit:
         (`bound_shape`: `not_an_assertion`, `band_over_value`,
         `unchanged`: the shape it already has)."""
     @staticmethod
-    def set_members(node: NodeId, members: Sequence[_BodyArg] | _Operand) -> DocEdit:
+    def set_members(node: NodeId, members: Sequence[_Entry] | _Operand | SplicedRead) -> DocEdit:
         """Replace a node's whole LIST input — a `Node.union`'s or a
         `Node.intersect`'s members, a `Node.subtract`'s tools, a
         `Node.loft`'s sections — with the
         list stated in full. `members` takes `Node.union`'s shape: a
-        sequence of operands, or one operand reading a family whole.
+        sequence of operands, `xs.less(k)` among them for a family less
+        a member, or one operand reading a family whole.
 
         The one edit that changes a live node's inputs: no positional
         spelling and no per-entry arm, so nothing is inferred about
@@ -4222,7 +4257,8 @@ class DocEdit:
 
         Every input check `Doc.insert` makes is remade of the
         REWRITTEN node — `unresolved_input`, `slot_var_kind` (a family
-        read beside single reads), `would_cycle`. Any count is a list:
+        written bare beside other reads, where `xs.less()` lists its
+        members), `would_cycle`. Any count is a list:
         one member, or none, is a union or intersect still. A loft's
         sections are spelled one read each, so a family there refuses
         `loft_sections_spelled`, a count other than the loft's sections
@@ -5044,7 +5080,7 @@ class Doc:
 
     def assemble(
         self,
-        members: Sequence[_BodyArg] | _Operand,
+        members: Sequence[_Entry] | _Operand | SplicedRead,
         *,
         label: Optional[str] = None,
     ) -> NodeId:
@@ -7968,15 +8004,23 @@ class AtRestEvidence:
         `malformed` (the gathered body fails a check of its own
         structure or geometry), `inside_arrival` (a touch or overlap
         inside one arrival that nothing backs), `not_gathered` (a `⊔`
-        the product does not read whose operands did not gather) or
-        `carried` (a part's own, with its route)."""
+        the product does not read whose operands did not gather),
+        `cap_reached` (a node of a part refused at a cap, so what the part
+        would report off it is not known: a larger `work_factor=` may
+        answer) or `carried` (a part's own, with its route). A
+        `cap_reached` always arrives inside a `carried`."""
 
     @property
     def inner_variant(self) -> Optional[str]:
         """The validator finding's word on `no_lane`, `malformed` and
         `inside_arrival` (`ValidationError`'s vocabulary), the gather
         refusal's on `not_gathered` (`ProductError`'s); `None` on
-        `carried`."""
+        `cap_reached` and `carried`."""
+
+    @property
+    def capped(self) -> Optional[ReachedCap]:
+        """The cap that was reached, on `cap_reached` alone: what
+        `EvaluationError.capped` is for the node in the part's own run."""
 
     @property
     def carried(self) -> Optional[CarriedAtRestFinding]:
@@ -8112,7 +8156,7 @@ class CarriedCoincidence:
     def via(self) -> list[NodeId]: ...
 
 class CarriedAtRestFinding:
-    """What a document BELOW this one's census could not look at, with
+    """What a document BELOW this one could not look at, with
     the route it arrived by: `AtRestEvidence.carried`, loud and never
     refusing. Each part row is reported once."""
 
@@ -8120,7 +8164,8 @@ class CarriedAtRestFinding:
     def census(self) -> Var:
         """The body of `of` whose census found it, by its read there: a
         `⊔`'s output, in whatever space it is, or what the product slot
-        reads. A variable of `of`, not of this document."""
+        reads; on `cap_reached`, the refused node's output. A variable of
+        `of`, not of this document."""
     @property
     def finding(self) -> AtRestEvidence:
         """The part's own evidence, said as the part holds its nodes."""
@@ -8592,8 +8637,8 @@ class CheckEvidence:
     quiet or loud; `carried_interference` (the part's row as
     `carried_interference`) — an overlap a part reported between two of
     its own arrivals, as the part judged it; `at_rest` (`at_rest_variant`,
-    `reason`, `inner_variant`, the evidence whole as `at_rest`) — a pair
-    the census could not look at, loud and refusing at no severity."""
+    `reason`, `inner_variant`, the evidence whole as `at_rest`) — what
+    the check could not look at, loud and refusing at no severity."""
 
     @property
     def variant(self) -> str: ...

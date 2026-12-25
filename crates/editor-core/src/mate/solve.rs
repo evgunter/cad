@@ -40,6 +40,7 @@ use geom_core::linalg::Affine3;
 use geom_core::{Decide, Real};
 
 use super::coset::{Arm, Coset, PoseSymmetry, SubgroupFamily, every, stands_on};
+use super::reach::Reached;
 use super::{MateFault, MateRef, MateSide};
 use crate::doc::Doc;
 use crate::node::{Node, RecipeNodeId};
@@ -82,6 +83,12 @@ pub trait SolveScalar: Decide {
     /// refusals.
     fn upper(self) -> f64;
 
+    /// **An `f64` lower bound of it**: [`Self::upper`]'s other end, the
+    /// same number at `f64`.
+    fn lower(self) -> f64 {
+        -(-self).upper()
+    }
+
     /// **The solve's two-argument arctangent**: the angle a spin chart
     /// reads off the copy's turn about the target's direction. A box
     /// scalar and a scalar recording its expression read the angle
@@ -109,9 +116,28 @@ pub trait SolveScalar: Decide {
         false
     }
 
+    /// **Values read to be `exact`, moving as `read` moves**: a
+    /// tightening of the value alone, for a reading whose value
+    /// [`Self::exactly_zero`] or [`Self::zero_everywhere`] settled. A
+    /// scalar with no tangent is `exact`, and `read` is not run; a dual
+    /// takes `exact`'s value and `read`'s tangent, of which no reading of
+    /// a value says anything. A scalar wrapping one with a tangent and no
+    /// door to it alone is `read`, untightened. Each scalar states its
+    /// own: a default of `exact` would drop a tangent unseen.
+    fn read_exactly<const N: usize>(
+        exact: [Self; N],
+        read: impl FnOnce() -> [Self; N],
+    ) -> [Self; N];
+
+    /// Whether this scalar carries a tangent, itself or in what it wraps
+    /// ([`Self::read_exactly`]).
+    fn holds_a_tangent() -> bool;
+
     /// **Whether this scalar is zero at every point it stands for**: an
     /// `f64` (or `Probe`) of either sign's zero, an interval `[0, 0]`, a
-    /// dual whose value and derivative both are; at `Sym`, its box
+    /// dual whose value is, whatever its tangent (a selection is taken on
+    /// the value alone, DL5.3, and the construction it takes carries the
+    /// tangent); at `Sym`, its box
     /// lane's point zero alone (never at `Sym<f64>`, whose symbols range
     /// over every value). It chooses a branch that changes what is built
     /// (`mate::turn::aligned`), so it answers for the whole of what the
@@ -129,12 +155,16 @@ pub trait SolveScalar: Decide {
 /// near the negative `x` axis reads one formula on both sides of it and
 /// its enclosure stays narrow.
 ///
-/// **The spin is read only through its sine and cosine** (`turn_to`, the
-/// one reader at these scalars), which the two formulas enclose alike, so
-/// the cut side is a renaming between names of one angle: decided at
-/// `Band::least` outside the log, as `Azimuth::near`'s is (F31). This is
-/// the invariant's one home; the predicate audit's F31 entry and the
-/// trait's header point here.
+/// **The spin is read only through its sine and cosine**, which the two
+/// formulas enclose alike, **and, where it is exactly zero, for how it
+/// moves** (`turned_origin`, which carries the copy's origin back at that
+/// rate): the two names of an angle differ by a whole turn, a constant,
+/// so they move alike. The value chart's turns (`turn_to`,
+/// `turned_origin`) are the readers at these scalars. So the cut side is a
+/// renaming between names of one angle: decided at `Band::least` outside
+/// the log, as `Azimuth::near`'s is (F31). This is the invariant's one
+/// home; the predicate audit's F31 entry and the trait's header point
+/// here.
 ///
 /// A point direction reads its angle however small its length, as
 /// `Azimuth::near` reads one: an exact zero one names every angle alike and
@@ -145,14 +175,16 @@ pub trait SolveScalar: Decide {
 /// `[−1, τ − 1]`, which holds a copy of every angle, never the zero a
 /// chart reads at its pole; no decision is asked of it. An exact zero `y`
 /// over a positive `x` reads the exact zero, where the backend's `atan2`
-/// gives subnormal dust, so `turn_to` undoes it as nothing.
+/// gives subnormal dust, so the spin leaves no turn to undo; it moves as
+/// `y/x` does.
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, dropped (ledger row F31): the mark walk's choice of a branch, no outcome a reading"
 )]
 pub(crate) fn box_atan2<T: SolveScalar>(y: T, x: T) -> T {
     if y.exactly_zero() && x.structure_positive() {
-        return T::zero();
+        let [zero] = T::read_exactly([T::zero()], || [y / x]);
+        return zero;
     }
     let azimuth = geom::Azimuth::of(y, x);
     if !geom_core::structure_nonzero(azimuth.length()) {
@@ -178,6 +210,14 @@ impl SolveScalar for f64 {
         self
     }
 
+    fn read_exactly<const N: usize>(exact: [Self; N], _: impl FnOnce() -> [Self; N]) -> [Self; N] {
+        exact
+    }
+
+    fn holds_a_tangent() -> bool {
+        false
+    }
+
     /// `Real`'s `atan2`, the pinned `libm` (D9).
     fn solve_atan2(y: f64, x: f64) -> f64 {
         // atan2: user — an angle the user states or reads
@@ -195,6 +235,14 @@ impl SolveScalar for geom_core::Probe {
 
     fn upper(self) -> f64 {
         self.0
+    }
+
+    fn read_exactly<const N: usize>(exact: [Self; N], _: impl FnOnce() -> [Self; N]) -> [Self; N] {
+        exact
+    }
+
+    fn holds_a_tangent() -> bool {
+        false
     }
 
     fn solve_atan2(y: Self, x: Self) -> Self {
@@ -430,14 +478,30 @@ pub use crate::eval::solve_document_at;
 /// **A direction two of whose coordinates are exactly zero is the
 /// third axis**, its sign the third coordinate's: the unit it is, read
 /// exactly, where a box lane's normalisation of a length it cannot
-/// cancel against itself leaves the third coordinate wider than one.
+/// cancel against itself leaves the third coordinate wider than one. At
+/// a dual it still moves as `d` does.
 pub(crate) fn on_its_axis<T: SolveScalar>(d: geom_core::UnitVec3<T>) -> geom_core::UnitVec3<T> {
-    on_an_axis(d.get()).unwrap_or(d)
+    let Some(axis) = on_an_axis(d.get()) else {
+        return d;
+    };
+    geom_core::UnitVec3::checked(read_exactly(axis.get(), || d.get()))
+}
+
+/// [`SolveScalar::read_exactly`] of a vector's three coordinates.
+pub(crate) fn read_exactly<T: SolveScalar>(
+    exact: geom_core::linalg::Vec3<T>,
+    read: impl FnOnce() -> geom_core::linalg::Vec3<T>,
+) -> geom_core::linalg::Vec3<T> {
+    let flat = |v: geom_core::linalg::Vec3<T>| [v.x, v.y, v.z];
+    let [x, y, z] = T::read_exactly(flat(exact), || flat(read()));
+    geom_core::linalg::Vec3::new(x, y, z)
 }
 
 /// **The axis a direction two of whose coordinates are exactly zero
 /// is**, its sign the third coordinate's where its bounds decide it
-/// with no band, read exactly: `None` for any other direction.
+/// with no band, read exactly: `None` for any other direction. The axis
+/// is a constant, so a dual's tangent is the caller's to carry
+/// ([`on_its_axis`]).
 pub(crate) fn on_an_axis<T: SolveScalar>(
     v: geom_core::linalg::Vec3<T>,
 ) -> Option<geom_core::UnitVec3<T>> {
@@ -1286,7 +1350,7 @@ pub(crate) fn solve_bundle<T: SolveScalar>(
 /// [`MateFault::Unleverable`] carrying [`super::LeverRefusal::OutOfRange`]
 /// against the first mate.
 pub(crate) fn bundle_arm<T: SolveScalar>(
-    reach: f64,
+    reach: Reached,
     mates: &[ReadMate<T>],
     values: &[super::value::ReadValue<T>],
 ) -> Result<Arm, Box<MateFault>> {
@@ -1305,11 +1369,14 @@ pub(crate) fn bundle_arm<T: SolveScalar>(
 /// naming no mate: what a placement's fold and a face's chart
 /// ([`super::value::FaceChart`]) both lever their chart over.
 ///
+/// Each term is read at both of its ends, so over a box the arm knows the
+/// least of any member and the longest ([`geom_core::ArmEnds`]).
+///
 /// # Errors
 ///
 /// [`super::LeverRefusal::OutOfRange`].
 pub(crate) fn arm_of<'a, T: SolveScalar, A>(
-    reach: f64,
+    reach: Reached,
     mates: impl IntoIterator<Item = (&'a PoseValue<T>, &'a PoseValue<T>)>,
     values: &[super::value::ReadValue<T, A>],
 ) -> Result<Arm, super::LeverRefusal> {
@@ -1321,35 +1388,35 @@ pub(crate) fn arm_of<'a, T: SolveScalar, A>(
                 super::Coord::Slide(_) | super::Coord::SlideAlong(_)
             )
         })
-        .map(|v| v.by.abs().upper())
-        .fold(0.0_f64, |sum, l| sum + l);
+        .map(|v| Reached::of(v.by.abs()))
+        .fold(Reached::NOWHERE, core::ops::Add::add);
     // Each pose's foot, its norm spelled out rather than read through
     // [`distance_from`], so a distance whose square overflows reaches
     // `Arm::of` not finite and refuses as out of range.
     let from_origin = |pose: &PoseValue<T>| {
         let o = pose_origin(pose) - geom_core::linalg::Point3::origin();
-        (o.x.powi(2) + o.y.powi(2) + o.z.powi(2)).sqrt().upper()
+        Reached::of((o.x.powi(2) + o.y.powi(2) + o.z.powi(2)).sqrt())
     };
     let datum = mates
         .into_iter()
         .map(|(on, to)| from_origin(on) + from_origin(to))
-        .fold(0.0_f64, f64::max);
-    Arm::of(reach + slid, datum)
+        .fold(Reached::NOWHERE, Reached::max);
+    Arm::over(reach + slid, datum)
 }
 
-/// **How far a pose stands from `about`**, a point of its space, from
-/// above: to its point, its line or its plane
-/// ([`crate::pose::pose_distance`], unsigned), or to its frame's origin;
-/// a direction stands nowhere. A lever reads where the pose stands, so a
-/// frame is its origin here, where a selection's offset reads it as its
-/// `xy` plane.
+/// **How far a pose stands from `about`**, a point of its space: to its
+/// point, its line or its plane ([`crate::pose::pose_distance`],
+/// unsigned), or to its frame's origin; a direction stands nowhere. A
+/// lever reads where the pose stands, so a frame is its origin here, where
+/// a selection's offset reads it as its `xy` plane.
 pub(crate) fn distance_from<T: SolveScalar>(
     pose: &PoseValue<T>,
     about: geom_core::linalg::Point3<T>,
-) -> f64 {
+) -> Reached {
     match pose {
-        PoseValue::Frame(f) => (about - f.origin()).norm().upper(),
-        _ => crate::pose::pose_distance(pose, about).map_or(0.0, |d| d.abs().upper()),
+        PoseValue::Frame(f) => Reached::of((about - f.origin()).norm()),
+        _ => crate::pose::pose_distance(pose, about)
+            .map_or(Reached::NOWHERE, |d| Reached::of(d.abs())),
     }
 }
 
