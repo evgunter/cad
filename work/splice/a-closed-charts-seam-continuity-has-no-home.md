@@ -88,3 +88,15 @@ The same wall split at 0.15 and 0.85, cut at `y = 0.85`, builds at all three
 `classify_seam` and `interior_crease_at` also read a point past the seam a
 period back. They read the last span's extension there, which gave a
 definite wrong class on a curved wall.
+
+The review of PR 11012 found no creased, folded or cusped seam read as
+smooth. Its fixes, the same day: `classify_seam` levers the turn at the
+longer of the chart's reach and the farther face's, so a seam answers alike
+from the chart's two ends; every two of a corner's four sides are compared,
+and not each with the first; a corner near the seam in space alone, on
+another sheet of the chart, reads its own normal (`chart_normal_beside` read
+the seam's, which main did too); and `row_transversality` reads a wall past
+its seam a period back. A reader of one chart point does not know the other
+face's reach, and levers the turn at the chart's own (`dihedral_side`'s
+module docs). The describer still drops the margin of a turn in the band:
+`the-describer-drops-a-crease-readings-margin`.
