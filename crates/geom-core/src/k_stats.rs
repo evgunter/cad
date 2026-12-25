@@ -6,7 +6,8 @@
 //! Every decision the kernel makes goes through one funnel, [`decide`]:
 //! it notes the predicate's static name in a thread-local, classifies
 //! the margin through [`Decide`] (`sign_within`, or `hull_bound_within`
-//! for a margin marked [`HullBound`](crate::HullBound)),
+//! for a margin marked [`HullBound`](crate::HullBound), or
+//! `sign_within` asked for a side alone, for a pick off the record),
 //! and attaches the name to any indeterminate outcome. Each deciding
 //! crate re-exports or wraps this funnel as its single greppable
 //! `sign_within` call site (the `geom-brep` funnel pattern), so a
@@ -20,7 +21,7 @@
 //! band's own ([`decide_past`]), and
 //! the least-band doors [`prove`] (a proof's inequality, logged) and
 //! [`respell`] and [`steer`] (a pick off the record, unlogged) —
-//! delegates to one private `classify`. The name write and the verdict
+//! delegates to one private body, `classify_as`. The name write and the verdict
 //! push therefore happen in exactly one place, so no door can carry one
 //! channel and miss the other, and the doors classify identically
 //! because they are the same code and not because several bodies are
@@ -2683,7 +2684,8 @@ pub enum Pick {
     Positive,
     /// The margin is decided negative.
     Negative,
-    /// The margin is decided zero, or straddles zero undecided. The door
+    /// The margin reads zero, or straddles zero undecided. The two are one
+    /// answer, so no proof tells them apart. The door
     /// picks nothing here: the caller names its own tie rule at its site,
     /// and a rule that reads one candidate at a tie whatever the order
     /// is the caller's to argue (a difference of two readings is
@@ -2701,6 +2703,10 @@ pub enum Pick {
 /// and outside the log under `ledger_row`: no outcome is a reading, and
 /// one that escalated would hand the driver a cue no box answers. Its K
 /// samples still reach the sink under `name`.
+///
+/// At [`crate::Sym`] the margin is asked for no proof
+/// ([`Asks::Pick`](crate::sym::Asks::Pick)): a zero is a [`Pick::Tie`] whether or not it
+/// is proven, and so is a margin left undecided.
 pub fn respell<T: Decide, A: MarginTerms>(
     name: impl Names,
     margin: Margin<T, A>,
@@ -2715,12 +2721,16 @@ pub fn respell<T: Decide, A: MarginTerms>(
 /// on its own, so it holds at every member whichever way the search went
 /// ([`Pick`], the condition).
 ///
-/// Read as [`respell`] is, on the sign alone and outside the log.
+/// Read as [`respell`] is, on the sign alone, outside the log and with no
+/// proof asked for.
 ///
 /// A choice made inside a reader that decides several margins against a
 /// band it is passed (F31's `Period::near` mark walk and
 /// `Azimuth::near`'s cut side) is the compound form: that reader runs
-/// inside [`unlogged`] under its row, at [`Band::least`].
+/// inside [`unlogged`] under its row, at [`Band::least`]. Its margins are
+/// that reader's decisions and are asked as decisions are, proof and all:
+/// the door sees none of them, and what the reader does at a zero is the
+/// reader's own.
 pub fn steer<T: Decide, A: MarginTerms>(
     name: impl Names,
     margin: Margin<T, A>,
@@ -2753,7 +2763,11 @@ fn pick_off_the_record<T: Decide, A: MarginTerms>(
     band: Band,
 ) -> Pick {
     let key = name.predicate();
-    match unlogged(row, || classify(key, margin, band)).map(|d| d.sign) {
+    match unlogged(row, || {
+        classify_quoting(key, margin, Against::a_pick(band), |e| e)
+    })
+    .map(|d| d.sign)
+    {
         Ok(Sign::Positive) => Pick::Positive,
         Ok(Sign::Negative) => Pick::Negative,
         Ok(Sign::Zero) | Err(_) => Pick::Tie,
