@@ -1,0 +1,264 @@
+//! **What two bands take beside a corner is met before anything is carved**
+//! (`reach::turn_reach`): a blind hole that ends in it, or a bit of material
+//! that floats in what a band fills, is in neither band's reach over its own
+//! edge, and the finished body need not say that it stands outside. The poses
+//! are what a sweep over random outlines built wrong in silence while a
+//! band's reach at a corner was cut by the other wall's carrier.
+//!
+//! # The oracle
+//!
+//! The outline inset at the bit's own height, or the mesh of the same blend
+//! without the bit, says which poses are taken. Here each is held to a
+//! refusal by the reach, and the same bit out of what goes to a body whose
+//! volume is the blend's without it, less or plus the bit's own.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+test_utils::gated_to![
+    "crates/sweep/src/blend/",
+    "crates/sweep/tests/band_round_turn.rs",
+];
+
+use sweep::blend::BlendError;
+use sweep::test_support::at_rest;
+use topo::{AtRestBody, EdgeKey, validate_geometric};
+
+use super::band_round_turn::{Outline, Verb, at_height, edges_where, prism, tol, volume};
+
+/// Half a bit's side.
+const HALF: f64 = 0.001;
+
+/// Where the outline's rim is; it is at height 1 throughout.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Of {
+    /// The top of a plate.
+    Plate,
+    /// The mouth of a pocket in a block.
+    Mouth,
+    /// The floor of one.
+    Floor,
+    /// The foot of a boss on one.
+    Foot,
+}
+use Of::{Floor, Foot, Mouth, Plate};
+
+impl Of {
+    /// Whether its bands add material.
+    fn fills(self) -> bool {
+        matches!(self, Floor | Foot)
+    }
+
+    fn body(self, o: &Outline) -> AtRestBody<f64> {
+        let slab = |o: &Outline, from: f64, to: f64| {
+            at_rest(&prism::<f64>(o, at_height(from), to - from), tol())
+        };
+        let block = |to: f64| slab(&square(0.0, 0.0, 4.0), 0.0, to);
+        match self {
+            Plate => slab(o, 0.0, 1.0),
+            Mouth => less(&block(1.0), &slab(o, 0.4, 2.0)),
+            Floor => less(&block(2.0), &slab(o, 1.0, 3.0)),
+            Foot => {
+                let made = topo::boolean::union(&block(1.0), &slab(o, 0.5, 2.0), tol()).unwrap();
+                at_rest(&made.body().expect("a body").body, tol())
+            }
+        }
+    }
+
+    /// `body` with the bit at `(x, y)` whose near face is at height `z`: a
+    /// blind hole up from below, or a cube that floats over the face. With
+    /// it, the volume it takes or adds.
+    fn with_bit(
+        self,
+        body: &AtRestBody<f64>,
+        (x, y, z): (f64, f64, f64),
+    ) -> (AtRestBody<f64>, f64) {
+        let at = |from: f64, to: f64| {
+            at_rest(
+                &prism::<f64>(&square(x, y, HALF), at_height(from), to - from),
+                tol(),
+            )
+        };
+        let foot = 4.0 * HALF * HALF;
+        if self.fills() {
+            let made = topo::boolean::union(body, &at(z, z + 2.0 * HALF), tol()).unwrap();
+            let body = at_rest(&made.body().expect("a body").body, tol());
+            (body, 2.0 * HALF * foot)
+        } else {
+            (less(body, &at(-0.5, z)), -z * foot)
+        }
+    }
+}
+
+fn square(x: f64, y: f64, h: f64) -> Outline {
+    vec![
+        (x - h, y - h, 0.0),
+        (x + h, y - h, 0.0),
+        (x + h, y + h, 0.0),
+        (x - h, y + h, 0.0),
+    ]
+}
+
+fn less(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> AtRestBody<f64> {
+    let made = topo::boolean::subtract(a, b, tol()).unwrap();
+    at_rest(&made.body().expect("a body").body, tol())
+}
+
+/// The rim of `o` at height 1.
+fn rim(body: &AtRestBody<f64>, o: &Outline) -> Vec<EdgeKey> {
+    let rim = edges_where(body, |p| {
+        (p.z - 1.0).abs() < 1e-9
+            && o.iter()
+                .any(|&(x, y, _)| (p.x - x).abs() < 1e-9 && (p.y - y).abs() < 1e-9)
+    });
+    assert_eq!(rim.len(), o.len(), "FIXTURE: the outline's rim");
+    rim
+}
+
+/// Holds one pose: `bit` refuses at the reach, and at `clear` of the size
+/// from the face the same bit is carried through.
+fn is_read(of: Of, verb: Verb, size: f64, o: &Outline, bit: (f64, f64, f64)) {
+    let what = format!("{of:?}, {verb:?} {size}, a bit at {bit:?}");
+    let plain = of.body(o);
+    let out = verb
+        .apply::<f64>(&plain, &rim(&plain, o), size)
+        .unwrap_or_else(|e| panic!("{what}: without it: {e}"));
+
+    let (body, _) = of.with_bit(&plain, bit);
+    let got = verb.apply::<f64>(&body, &rim(&body, o), size);
+    assert!(
+        matches!(
+            got,
+            Err(BlendError::FaceClearance { .. }
+                | BlendError::FaceClearanceUncertified { .. }
+                | BlendError::WhollyInside { .. })
+        ),
+        "{what}: {:?}",
+        got.map(|_| "built")
+    );
+
+    let off = if of.fills() { 1.3 * size } else { -1.3 * size };
+    let (body, adds) = of.with_bit(&plain, (bit.0, bit.1, 1.0 + off));
+    let kept = verb
+        .apply::<f64>(&body, &rim(&body, o), size)
+        .unwrap_or_else(|e| panic!("{what}: out of the way: {e}"));
+    validate_geometric(&kept.body, tol()).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+    let ((v0, w0), (v1, w1)) = (volume::<f64>(&out.body), volume::<f64>(&kept.body));
+    assert!(
+        (v1 - v0 - adds).abs() <= w0 + w1 + 1e-12,
+        "{what}: the bit moved {}, not {adds}",
+        v1 - v0
+    );
+}
+
+#[test]
+fn a_blind_hole_beside_a_round_corner_is_read() {
+    is_read(
+        Plate,
+        Verb::Fillet,
+        0.137803,
+        &vec![
+            (0.902123, 0.133136, 0.12939),
+            (0.071635, 1.096969, 0.0),
+            (-0.3812, 0.793429, -0.42301),
+            (-0.790093, 0.339192, 0.640241),
+            (-0.529609, -0.811652, 0.0),
+        ],
+        (-0.749707, 0.314839, 0.958659),
+    );
+    is_read(
+        Plate,
+        Verb::Fillet,
+        0.56,
+        &vec![
+            (0.050983, 1.524097, 0.0),
+            (-1.443336, -0.233646, -0.101002),
+            (-0.77865, -1.284503, -0.157721),
+            (0.642273, -1.324278, 1.17785),
+        ],
+        (-0.235286, -0.885586, 0.972),
+    );
+    is_read(
+        Plate,
+        Verb::Chamfer,
+        0.269797,
+        &vec![
+            (1.098357, 1.014277, 0.603401),
+            (-0.055294, 0.755625, 0.0),
+            (-0.931072, 0.705446, -0.356778),
+            (-1.071015, -0.282572, 0.182031),
+            (-0.322106, -1.175417, 0.977958),
+        ],
+        (-0.299869, -1.1346, 0.928656),
+    );
+}
+
+/// Between two straight sides too: at a plate's corner that points in, and
+/// at a pocket's mouth, whose corners do seen from the block.
+#[test]
+fn a_blind_hole_past_a_straight_inward_corner_is_read() {
+    is_read(
+        Plate,
+        Verb::Fillet,
+        0.053772,
+        &vec![
+            (1.410785, 0.440765, 0.749856),
+            (0.453914, 1.18332, 0.0),
+            (-0.971927, 0.037472, 0.0),
+            (-0.560619, -0.197338, 0.0),
+            (0.112567, -1.114274, 0.120898),
+        ],
+        (-0.561808, -0.161986, 0.998692),
+    );
+    is_read(
+        Mouth,
+        Verb::Chamfer,
+        0.182478,
+        &vec![
+            (0.931219, 0.879649, 0.0),
+            (-0.953542, 0.198276, 0.0),
+            (-0.218319, -0.903147, 0.0),
+            (0.354998, -0.521003, 0.0),
+            (0.500662, -0.282966, 0.600425),
+        ],
+        (-1.003606, 0.263712, 0.96953),
+    );
+    // An L of two arms, both verbs.
+    let ell = vec![
+        (0.0, 0.0, 0.0),
+        (2.0, 0.0, 0.0),
+        (2.0, 1.0, 0.0),
+        (1.0, 1.0, 0.0),
+        (1.0, 2.0, 0.0),
+        (0.0, 2.0, 0.0),
+    ];
+    for verb in [Verb::Fillet, Verb::Chamfer] {
+        is_read(Plate, verb, 0.2, &ell, (0.95, 0.95, 0.98));
+    }
+}
+
+#[test]
+fn a_bit_floating_in_what_a_corner_fills_is_read() {
+    is_read(
+        Foot,
+        Verb::Chamfer,
+        0.053284,
+        &vec![
+            (0.853992, 0.674521, -0.060178),
+            (0.235182, 0.515428, 0.960122),
+            (-0.792438, -0.398444, 0.163862),
+            (0.318152, -0.561252, 0.72649),
+        ],
+        (0.174762, 0.609671, 1.005749),
+    );
+    is_read(
+        Floor,
+        Verb::Fillet,
+        0.0731,
+        &vec![
+            (0.145438, 0.498547, -0.111256),
+            (-0.947104, -0.877384, 0.0),
+            (0.586053, -0.302531, 0.455011),
+        ],
+        (-0.761562, -0.788941, 1.016291),
+    );
+}
