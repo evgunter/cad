@@ -1959,12 +1959,12 @@ fn a_cover_proposes_the_sites_it_is_measured_about() {
         _ => None,
     };
     let wall = Cover::wall(&frame, 0.8, &within).unwrap();
-    let cone = Cover::cone(&frame, 0.3, &within).unwrap();
+    let cone = Cover::cone_between(&frame, 0.3, ParamWindow::new(1.0, 2.0)).unwrap();
     for (name, cover, beside) in [("wall", &wall, 0), ("cone", &cone, 2)] {
         let sites = cover.about();
         assert_eq!(sites.len(), 1 + beside, "the {name}'s sites");
         assert!(
-            sites[1..].iter().all(|s| matches!(s, Around::Cone(_))),
+            sites[1..].iter().all(|s| matches!(s, Around::Meridian(_))),
             "a cone's lines follow its axis: {sites:?}"
         );
         let (o, d) = line(&sites[0]).unwrap_or_else(|| panic!("the {name}'s axis"));
@@ -2038,9 +2038,9 @@ fn a_cones_surface_is_read_end_by_end_along_its_axis() {
     let apex = Point3::new(0.5, -1.0, 2.0);
     let frame = Frame::new(apex, Vec3::unit_z(), Vec3::unit_x());
     let over = |lo: f64, hi: f64| {
-        let within =
-            Cover::segment(apex + Vec3::unit_z() * lo, apex + Vec3::unit_z() * hi).unwrap();
-        Cover::cone(&frame, 0.75f64.atan(), &within).unwrap()
+        // A ruling's length is 5/4 of its height.
+        let along = ParamWindow::new(lo * 1.25, hi * 1.25);
+        Cover::cone_between(&frame, 0.75f64.atan(), along).unwrap()
     };
     let near = |(a, b): (f64, f64), (c, d): (f64, f64)| {
         assert!(
@@ -2180,20 +2180,17 @@ fn a_convex_hulls_nearest_is_its_balls_where_the_ball_is_the_tighter() {
     assert!((near - (12f64.sqrt() - 1.0)).abs() < 1e-14, "read {near}");
 }
 
-/// **A cone's frustum holds its surface over the window, on any
-/// frame**: on a unit orthogonal frame of half-angle 0.3 over the heights
-/// `[1, 2]` above the apex it reaches `2·tan 0.3` off the axis and not
-/// beyond; on a skewed frame (axis of length 1.3 tilted off `u_ref`,
-/// `u_ref` not unit) every sampled point of the surface whose height is
-/// in the window lies within the support along every direction. Red
-/// where the bound reads `tan α` on a skewed frame, or loosens on a
-/// unit one.
+/// **A cone's frustum holds its surface over a stretch of its rulings**: of
+/// half-angle 0.3 over the heights `[1, 2]` above the apex it reaches
+/// `2·tan 0.3` off the axis and not beyond; on a frame stated askew, which
+/// the frame squares, every sampled point of the surface whose ruling's
+/// length is in the window lies within the support along every direction.
 #[test]
-fn a_cones_frustum_holds_its_surface_on_any_frame() {
+fn a_cones_frustum_holds_its_surface_over_its_rulings() {
     let apex = Point3::new(0.5, -1.0, 2.0);
     let unit = Frame::new(apex, Vec3::unit_z(), Vec3::unit_x());
-    let within = Cover::segment(apex + Vec3::unit_z(), apex + Vec3::unit_z() * 2.0).unwrap();
-    let cone = Cover::cone(&unit, 0.3, &within).unwrap();
+    let along = ParamWindow::new(1.0 / 0.3f64.cos(), 2.0 / 0.3f64.cos());
+    let cone = Cover::cone_between(&unit, 0.3, along).unwrap();
     let reach = cone.support(Vec3::unit_x()) - apex.x;
     assert!(
         (reach - 2.0 * 0.3f64.tan()).abs() < 1e-14,
@@ -2202,9 +2199,7 @@ fn a_cones_frustum_holds_its_surface_on_any_frame() {
     let skew = Frame::new(apex, Vec3::new(0.2, 0.1, 1.28), Vec3::new(1.1, 0.3, 0.25));
     let alpha = -0.4f64;
     let axis = skew.axis().normalize();
-    let height = |p: Point3<f64>| (p - apex).dot(axis);
-    let within = Cover::segment(apex + axis * 0.5, apex + axis * 1.5).unwrap();
-    let cone = Cover::cone(&skew, alpha, &within).unwrap();
+    let cone = Cover::cone_between(&skew, alpha, ParamWindow::new(0.5, 1.5)).unwrap();
     let steps = [-1.0, 0.0, 1.0];
     let dirs: Vec<Vec3<f64>> = steps
         .iter()
@@ -2224,8 +2219,8 @@ fn a_cones_frustum_holds_its_surface_on_any_frame() {
         for j in 0..=40 {
             let v = 2.5 * f64::from(j) / 40.0 - 1.25;
             let p = apex + step * v;
-            let h = height(p);
-            if !(0.5..=1.5).contains(&h) {
+            let along = (p - apex).norm().copysign((p - apex).dot(axis));
+            if !(0.5..=1.5).contains(&along) {
                 continue;
             }
             held += 1;
@@ -2630,6 +2625,7 @@ fn a_far_sections_cover_holds_its_stored_arc() {
     }
 }
 
+mod cone_rows;
 pub(crate) mod gauge_rows;
 mod held_arc_rows;
 mod held_arc_sweep;

@@ -1,5 +1,6 @@
-//! **Two faces apart in depth about an axis, a centre or a circle, and
-//! the directions those axes, centres and arcs aim across a pair** —
+//! **Two faces apart in depth about an axis, a centre or a circle, or off a
+//! cone's line, and the directions those axes, centres and arcs aim across a
+//! pair** —
 //! the gap that parts a pair no direction separates (nested walls, a
 //! cap inside a bore, a plug in a hole, a tube inside a tube), and the
 //! directions arm 1's turned-direction test reads besides its own.
@@ -65,7 +66,9 @@ use geom_core::{Band, Decide, Point3, RigidMotion, Vec3, is_finite_length};
 
 use crate::body::Body;
 use crate::boxes::sweep_pad_width;
-use crate::cover::{RowAllowance, edge_end_point, face_cover, face_cover_within, face_nearest};
+use crate::cover::{
+    RowAllowance, boundary_nearest, edge_end_point, face_cover, face_cover_within, face_nearest,
+};
 use crate::entity::FaceKey;
 use crate::live::BoundaryMember;
 use crate::seat::Seat;
@@ -222,7 +225,7 @@ pub(super) fn split<T: Decide>(v: Vec3<T>, n: Vec3<T>) -> (Vec3<T>, T) {
 /// The offset from `depth`'s axis or centre to the nearest point of the
 /// segment `p q`, in the projection that depth reads: off the axis, or
 /// from the centre. Its norm is the segment's least depth. `None` for a
-/// core's or a cone's depth.
+/// core's or a meridian line's depth.
 ///
 /// The nearest point is `p + s·w`, `w` the segment's projection, `s` the
 /// quotient `−(u·w)/(w·w)` clamped to `[0, 1]`. Where the quotient is
@@ -239,7 +242,7 @@ fn nearest_offset<T: Decide>(depth: Around<T>, p: Point3<T>, q: Point3<T>) -> Op
             (split(p - origin, a).0, split(q - p, a).0)
         }
         Around::Point(center) => (p - center, q - p),
-        Around::Circle(_) | Around::Cone(_) => return None,
+        Around::Circle(_) | Around::Meridian(_) => return None,
     };
     let length = w.dot(w);
     let s = -(u.dot(w)) / length;
@@ -296,15 +299,16 @@ fn least_on<T: geom_brep::ScalarLanes>(
         // cover-reader: refuses — a face's nearest distance where its least lies on the boundary: a looser reading lowers the least depth, refusing a pair that is apart
         Around::Point(center) => face_nearest(body, f, &read.cover, &Site::Point(center), band),
         Around::Circle(_) => read.cover.nearest_about(around),
-        Around::Cone(cone) => {
-            // The axis's reading of the face, which a plane's boundary may
-            // tighten, taken off the cone's line.
-            let axis = cone.axis();
-            // cover-reader: refuses — a face's nearest distance where its least lies on the boundary: a looser reading lowers the least depth, refusing a pair that is apart
-            let near = face_nearest(body, f, &read.cover, &Site::Line(axis), band);
-            let along = (read.cover).range_along(axis.origin, axis.dir.get().normalize());
+        Around::Meridian(line) => {
             let own = read.cover.nearest_about(around);
-            own.max(cone.over((near, near), along).0)
+            let axis = line.axis();
+            // A plane's boundary may stand farther off the axis than its
+            // cover does.
+            // cover-reader: refuses — a face's nearest distance where its least lies on the boundary: a looser reading lowers the least depth, refusing a pair that is apart
+            boundary_nearest(body, f, &Site::Line(axis), band).map_or(own, |near| {
+                let heights = (read.cover).range_along(axis.origin, axis.dir.get().normalize());
+                own.max(line.least_over(near, heights))
+            })
         }
     };
     greatest([Some(near)].into_iter())
@@ -885,9 +889,10 @@ mod tests {
     fn a_flare_round_a_chamfer_is_apart_off_the_chamfers_line() {
         let cone = |apex: f64, axis: f64, slope: f64, heights: (f64, f64)| {
             let frame = geom::Frame::new(p(0.0, 0.0, apex), v(0.0, 0.0, axis), v(1.0, 0.0, 0.0));
-            let at = |z| p(0.0, 0.0, z);
-            let within = Cover::segment(at(heights.0), at(heights.1)).unwrap();
-            let cover = Cover::cone(&frame, slope.atan(), &within).unwrap();
+            // The rulings' lengths from the apex at the two heights.
+            let length = |z: f64| (z - apex) * axis * (1.0 + slope * slope).sqrt();
+            let along = ParamWindow::new(length(heights.0), length(heights.1));
+            let cover = Cover::cone_between(&frame, slope.atan(), along).unwrap();
             let depths = cover.about().into_iter().map(cover_site).collect();
             Read {
                 cover,
@@ -924,6 +929,72 @@ mod tests {
                     apart_in_depth((&body, f, a), (&body, f, b), band),
                     apart,
                     "{label}, flare first {turned}"
+                );
+            }
+        }
+    }
+
+    /// **A cone's cover holds its face at every slope, its rims within the
+    /// tolerance of the cone and no nearer.** A band between the radii 1 and
+    /// 2 whose cone stands up to 0.9ε along the axis from the one its rims lie
+    /// on. A wall 40ε inside either rim crosses it, and is not read apart; one
+    /// 40ε outside is. The band's box holds its rims, whose radii the cover
+    /// reads to a rounding and the tolerance.
+    ///
+    /// *Breaks if* a height read off a rim is multiplied by the slope: at
+    /// slope 100 the crossing wall reads 90ε clear and the box is 90ε short.
+    #[test]
+    fn a_cones_cover_holds_a_face_whose_rims_stand_off_it_at_every_slope() {
+        use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet, seamless_cone_band_off};
+        let tol = Tol::witness();
+        let eps = tol.eps();
+        let wall = |radius: f64| {
+            let mut body = Body::<f64>::new();
+            let frame = CylFrame::canonical(radius);
+            let f = cyl_wall_sheet(&mut body, frame, (0.2, 1.4), (-1.5, 2.5), tol);
+            let read = face_read(&body, f, band()).unwrap();
+            (body, f, read)
+        };
+        let walls = [
+            (1.0 + 40.0 * eps, false),
+            (2.0 - 40.0 * eps, false),
+            (1.0 - 40.0 * eps, true),
+            (2.0 + 40.0 * eps, true),
+        ]
+        .map(|(radius, apart)| (radius, apart, wall(radius)));
+        for slope in [1.0, 5.0, 34.0, 100.0, 400.0, 1e4] {
+            for off in [0.0, 0.5, -0.5, 0.9, -0.9] {
+                let (body, f) =
+                    seamless_cone_band_off(off * eps, (0.0, slope), 1.0 / slope, 2.0 / slope, tol);
+                let read = face_read(&body, f, band()).unwrap();
+                let label = format!("slope {slope}, the cone {off} eps off");
+                for (radius, apart, (other, w, rw)) in &walls {
+                    for wall_first in [false, true] {
+                        let (one, two) = ((&body, f, &read), (other, *w, rw));
+                        let read = if wall_first {
+                            apart_in_depth(two, one, band())
+                        } else {
+                            apart_in_depth(one, two, band())
+                        };
+                        assert_eq!(read, *apart, "{label}, a wall of {radius}");
+                    }
+                }
+                let axis = read.cover.about()[0];
+                let (near, far) = read.cover.range_about(&axis);
+                let reach = read.cover.support(v(1.0, 0.0, 0.0));
+                let slack = eps + 1e-14;
+                assert!(
+                    (near - 1.0).abs() < slack && (far - 2.0).abs() < slack,
+                    "{label}: from {near} to {far} off the axis"
+                );
+                assert!((reach - 2.0).abs() < slack, "{label}: {reach} along x");
+                let boxed = crate::boxes::face_box(&body, f, sweep_pad_width(band()).get(), band());
+                assert!(
+                    boxed.min_x <= -2.0
+                        && 2.0 <= boxed.max_x
+                        && boxed.min_y <= -2.0
+                        && 2.0 <= boxed.max_y,
+                    "{label}: the box {boxed:?}"
                 );
             }
         }

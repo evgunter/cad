@@ -328,6 +328,23 @@ pub fn seamless_cone_band_on(
     z1: f64,
     tol: Tol,
 ) -> (Body<f64>, FaceKey) {
+    seamless_cone_band_off(0.0, (apex, k), z0, z1, tol)
+}
+
+/// [`seamless_cone_band_on`] whose surface's cone stands `off` along `z`
+/// from the one its rims lie on, which the rims' certificates allow within
+/// the tolerance.
+///
+/// # Panics
+///
+/// Where the fixture's own construction refuses (a kernel bug).
+pub fn seamless_cone_band_off(
+    off: f64,
+    (apex, k): (f64, f64),
+    z0: f64,
+    z1: f64,
+    tol: Tol,
+) -> (Body<f64>, FaceKey) {
     let mut body = Body::<f64>::new();
     let seed = body
         .mvfs(
@@ -341,7 +358,7 @@ pub fn seamless_cone_band_on(
             FaceSurface::New {
                 surface: Surface::Cone {
                     frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
-                        Point3::new(0.0, 0.0, apex),
+                        Point3::new(0.0, 0.0, apex + off),
                         geom_core::UnitVec3::held(Vec3::unit_z()),
                         Vec3::unit_x(),
                     )),

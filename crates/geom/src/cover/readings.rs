@@ -232,12 +232,7 @@ impl<T: Real> Surface<T> {
             Surface::Cylinder { frame, .. } if !is_direction(frame.axis()) => Err(non_finite()),
             Surface::Plane { .. } | Surface::Cylinder { .. } => Ok(boundary.convex()),
             Surface::Cone { frame, .. } => {
-                let tip = Cover::points(vec![frame.origin()]).ok_or_else(non_finite)?;
-                Ok(match apex {
-                    Apex::MayHold => boundary.hull(tip),
-                    Apex::Off => boundary,
-                }
-                .convex())
+                Ok(apex.with(frame, boundary).ok_or_else(non_finite)?.convex())
             }
             Surface::Sphere { .. }
             | Surface::Torus { .. }
@@ -257,6 +252,19 @@ pub enum Apex {
     /// The face is shown to hold its apex nowhere past its boundary's
     /// hull, so the hull alone bounds it.
     Off,
+}
+
+impl Apex {
+    /// A cone face's `boundary`, with the apex, `frame`'s origin, where the
+    /// face may hold it: what the face's rulings run between. `None` for an
+    /// apex that is not a finite point.
+    pub fn with<T: Real>(self, frame: &crate::Frame<T>, boundary: Cover<T>) -> Option<Cover<T>> {
+        let tip = Cover::points(vec![frame.origin()])?;
+        Some(match self {
+            Self::MayHold => boundary.hull(tip),
+            Self::Off => boundary,
+        })
+    }
 }
 
 impl<T: SpanLocate> Curve3<T> {

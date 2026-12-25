@@ -98,7 +98,7 @@ impl Datum {
         let heights = window(self.heights);
         let [centred, held, spline] = curves;
         let over = |curve: &Curve3<T>, w| curve.cover_over(w).unwrap();
-        // The heights a wall and a cone are cut to, as a region: the
+        // The heights a wall is cut to, as a region: the
         // stretch of the axis between them.
         let along = Cover::segment(
             frame.origin() + axis.get() * heights.lo,
@@ -123,7 +123,15 @@ impl Datum {
             ("a wall", Cover::wall(&frame, minor, &along).unwrap()),
             (
                 "a cone",
-                Cover::cone(&frame, at(self.half_angle), &along).unwrap(),
+                Cover::cone_between(
+                    &frame,
+                    at(self.half_angle),
+                    ParamWindow::new(
+                        heights.lo / at(self.half_angle).cos(),
+                        heights.hi / at(self.half_angle).cos(),
+                    ),
+                )
+                .unwrap(),
             ),
             (
                 "a frustum",

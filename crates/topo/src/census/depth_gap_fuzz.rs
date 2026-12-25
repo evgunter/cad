@@ -48,7 +48,8 @@ use super::depth_gap::split;
 /// A drawn piece: a tube (a circle where `minor` is zero) about a unit
 /// `normal`, a torus's surface (a sphere's where `major` is zero) or a
 /// sphere's on any frame, a ring torus's chart patch, a cylinder's wall
-/// or a cone's frustum over heights along its unit axis, or a segment.
+/// over heights along its unit axis, a cone's surface over a stretch of its
+/// rulings, or a segment.
 #[derive(Clone, Copy, Debug)]
 enum Piece<T: Real> {
     Tube {
@@ -78,7 +79,7 @@ enum Piece<T: Real> {
     Cone {
         frame: geom::Frame<T>,
         half_angle: T,
-        heights: (T, T),
+        along: (T, T),
     },
     Wall {
         frame: geom::Frame<T>,
@@ -131,12 +132,8 @@ fn cover_of<T: Real>(piece: Piece<T>) -> Cover<T> {
         Piece::Cone {
             frame,
             half_angle,
-            heights: (lo, hi),
-        } => {
-            let a = frame.axis().normalize();
-            let within = Cover::segment(frame.origin() + a * lo, frame.origin() + a * hi).unwrap();
-            Cover::cone(&frame, half_angle, &within)
-        }
+            along: (lo, hi),
+        } => Cover::cone_between(&frame, half_angle, ParamWindow::new(lo, hi)),
         Piece::Wall {
             frame,
             radius,
@@ -178,7 +175,7 @@ fn exact<T: geom_core::Decide>(depth: Around<T>, x: Point3<T>) -> T {
             let (off, t) = split(x - center, axis.get());
             ((off.norm() - major.abs()).powi(2) + t.powi(2)).sqrt()
         }
-        Around::Cone(cone) => cone.offset(x),
+        Around::Meridian(line) => line.offset(x),
     }
 }
 
@@ -326,7 +323,7 @@ fn lift_depth(d: Around<f64>) -> Around<Interval> {
             },
             radius: iv(radius),
         }),
-        Around::Cone(_) => unreachable!("a cone's line is lifted with its cone (`cone_sites`)"),
+        Around::Meridian(_) => unreachable!("a cone's line is lifted with its cone (`cone_sites`)"),
     }
 }
 
@@ -380,11 +377,11 @@ fn lift_piece(piece: Piece<f64>) -> Piece<Interval> {
         Piece::Cone {
             frame,
             half_angle,
-            heights: (lo, hi),
+            along: (lo, hi),
         } => Piece::Cone {
             frame: lift_frame(frame),
             half_angle: iv(half_angle),
-            heights: (iv(lo), iv(hi)),
+            along: (iv(lo), iv(hi)),
         },
         Piece::Wall {
             frame,
@@ -434,126 +431,125 @@ fn carrier(
         frame.origin() + rho(t) * (major + minor * v.cos()) + a * (minor * v.sin())
     };
     let mut depth = depth;
-    let (piece, samples): (Piece<f64>, Vec<Point3<f64>>) = if i % 7 == 2
-        && i % 3 == 2
-        && i.is_multiple_of(2)
-    {
-        // A ring patch: `R ≥ |r|`, `R` positive, as its premise reads.
-        let minor = r.range(0.05, 1.0) * sign(r);
-        let major = minor.abs() * r.range(1.0, 3.0);
-        let (u0, v0) = (r.range(-tau, tau), r.range(-tau, tau));
-        let (u, v) = ((u0, u0 + r.range(0.1, 3.0)), (v0, v0 + r.range(0.1, 3.0)));
-        let samples = (0..128)
-            .map(|k| {
-                let (t, w) = if k < 4 {
-                    ([u.0, u.1][k % 2], [v.0, v.1][k / 2])
-                } else {
-                    (r.range(u.0, u.1), r.range(v.0, v.1))
-                };
-                on(t, w, (major, minor))
-            })
-            .collect();
-        if i.is_multiple_of(4) {
-            depth = Around::Circle(Core {
-                axis: geom::Line {
-                    origin: frame.origin(),
-                    dir: geom_core::UnitVec3::squared(a),
+    let (piece, samples): (Piece<f64>, Vec<Point3<f64>>) =
+        if i % 7 == 2 && i % 3 == 2 && i.is_multiple_of(2) {
+            // A ring patch: `R ≥ |r|`, `R` positive, as its premise reads.
+            let minor = r.range(0.05, 1.0) * sign(r);
+            let major = minor.abs() * r.range(1.0, 3.0);
+            let (u0, v0) = (r.range(-tau, tau), r.range(-tau, tau));
+            let (u, v) = ((u0, u0 + r.range(0.1, 3.0)), (v0, v0 + r.range(0.1, 3.0)));
+            let samples = (0..128)
+                .map(|k| {
+                    let (t, w) = if k < 4 {
+                        ([u.0, u.1][k % 2], [v.0, v.1][k / 2])
+                    } else {
+                        (r.range(u.0, u.1), r.range(v.0, v.1))
+                    };
+                    on(t, w, (major, minor))
+                })
+                .collect();
+            if i.is_multiple_of(4) {
+                depth = Around::Circle(Core {
+                    axis: geom::Line {
+                        origin: frame.origin(),
+                        dir: geom_core::UnitVec3::squared(a),
+                    },
+                    radius: major,
+                });
+            }
+            (
+                Piece::Patch {
+                    frame,
+                    major,
+                    minor,
+                    u,
+                    v,
                 },
-                radius: major,
-            });
-        }
-        (
-            Piece::Patch {
-                frame,
-                major,
-                minor,
-                u,
-                v,
-            },
-            samples,
-        )
-    } else if i % 7 == 2 {
-        let minor = r.range(0.05, 1.0) * sign(r);
-        let major = match i % 3 {
-            0 => 0.0,
-            1 => minor.abs() * r.range(0.5, 1.0),
-            _ if i.is_multiple_of(5) => minor.abs(),
-            _ => minor.abs() * r.range(1.0, 3.0),
-        } * sign(r);
-        let samples = (0..128)
-            .map(|_| on(r.range(0.0, tau), r.range(0.0, tau), (major, minor)))
-            .collect();
-        let piece = if major == 0.0 && i % 4 < 2 {
-            Piece::Sphere {
-                frame,
-                radius: minor,
-            }
+                samples,
+            )
+        } else if i % 7 == 2 {
+            let minor = r.range(0.05, 1.0) * sign(r);
+            let major = match i % 3 {
+                0 => 0.0,
+                1 => minor.abs() * r.range(0.5, 1.0),
+                _ if i.is_multiple_of(5) => minor.abs(),
+                _ => minor.abs() * r.range(1.0, 3.0),
+            } * sign(r);
+            let samples = (0..128)
+                .map(|_| on(r.range(0.0, tau), r.range(0.0, tau), (major, minor)))
+                .collect();
+            let piece = if major == 0.0 && i % 4 < 2 {
+                Piece::Sphere {
+                    frame,
+                    radius: minor,
+                }
+            } else {
+                Piece::Surface {
+                    frame,
+                    major,
+                    minor,
+                }
+            };
+            (piece, samples)
+        } else if i.is_multiple_of(3) {
+            let half_angle = r.range(0.1, 1.2) * sign(r);
+            let (s_a, c_a) = half_angle.sin_cos();
+            let (v0, v1) = (r.range(-2.0, 0.0), r.range(0.0, 2.0));
+            let samples = (0..128)
+                .map(|k| {
+                    let v = if k < 4 {
+                        [v0, v1][k % 2]
+                    } else {
+                        r.range(v0, v1)
+                    };
+                    frame.origin() + (a * c_a + rho(r.range(0.0, tau)) * s_a) * v
+                })
+                .collect::<Vec<_>>();
+            let along = samples
+                .iter()
+                .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), &x| {
+                    let ruling = x - frame.origin();
+                    let s = ruling.norm().copysign(ruling.dot(a));
+                    (lo.min(s), hi.max(s))
+                });
+            (
+                Piece::Cone {
+                    frame,
+                    half_angle,
+                    along,
+                },
+                samples,
+            )
         } else {
-            Piece::Surface {
-                frame,
-                major,
-                minor,
-            }
+            let radius = r.range(0.05, 2.0) * sign(r);
+            let (v0, v1) = (r.range(-2.0, 0.0), r.range(0.0, 2.0));
+            let samples = (0..128)
+                .map(|k| {
+                    let v = if k < 4 {
+                        [v0, v1][k % 2]
+                    } else {
+                        r.range(v0, v1)
+                    };
+                    frame.origin() + rho(r.range(0.0, tau)) * radius + a * v
+                })
+                .collect::<Vec<_>>();
+            let unit_axis = a / a.norm();
+            let heights =
+                samples
+                    .iter()
+                    .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), &x| {
+                        let h = (x - frame.origin()).dot(unit_axis);
+                        (lo.min(h), hi.max(h))
+                    });
+            (
+                Piece::Wall {
+                    frame,
+                    radius,
+                    heights,
+                },
+                samples,
+            )
         };
-        (piece, samples)
-    } else if i.is_multiple_of(3) {
-        let half_angle = r.range(0.1, 1.2) * sign(r);
-        let (s_a, c_a) = half_angle.sin_cos();
-        let (v0, v1) = (r.range(-2.0, 0.0), r.range(0.0, 2.0));
-        let samples = (0..128)
-            .map(|k| {
-                let v = if k < 4 {
-                    [v0, v1][k % 2]
-                } else {
-                    r.range(v0, v1)
-                };
-                frame.origin() + (a * c_a + rho(r.range(0.0, tau)) * s_a) * v
-            })
-            .collect::<Vec<_>>();
-        let unit_axis = a / a.norm();
-        let heights = samples
-            .iter()
-            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), &x| {
-                let h = (x - frame.origin()).dot(unit_axis);
-                (lo.min(h), hi.max(h))
-            });
-        (
-            Piece::Cone {
-                frame,
-                half_angle,
-                heights,
-            },
-            samples,
-        )
-    } else {
-        let radius = r.range(0.05, 2.0) * sign(r);
-        let (v0, v1) = (r.range(-2.0, 0.0), r.range(0.0, 2.0));
-        let samples = (0..128)
-            .map(|k| {
-                let v = if k < 4 {
-                    [v0, v1][k % 2]
-                } else {
-                    r.range(v0, v1)
-                };
-                frame.origin() + rho(r.range(0.0, tau)) * radius + a * v
-            })
-            .collect::<Vec<_>>();
-        let unit_axis = a / a.norm();
-        let heights = samples
-            .iter()
-            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), &x| {
-                let h = (x - frame.origin()).dot(unit_axis);
-                (lo.min(h), hi.max(h))
-            });
-        (
-            Piece::Wall {
-                frame,
-                radius,
-                heights,
-            },
-            samples,
-        )
-    };
     if i % 2 == 1 {
         depth = cover_of(piece).about().first().copied().unwrap_or(depth);
     }
@@ -580,7 +576,7 @@ fn no_sampled_depth_off_a_cone_lies_past_its_bounds() {
                 origin,
                 dir: geom_core::UnitVec3::squared(unit(r)),
             },
-            Around::Cone(_) => unreachable!("no draw's depth"),
+            Around::Meridian(_) => unreachable!("no draw's depth"),
         };
         let slope = r.range(0.0, 3.0);
         let of_cones = cone_sites(axis.origin, axis.dir, slope).into_iter();

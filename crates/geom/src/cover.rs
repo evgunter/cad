@@ -53,6 +53,7 @@ mod chart_rows;
 mod gauge;
 mod readings;
 pub mod stored;
+use carrier::off_meridian_line;
 pub use carrier::{Meridian, arc_forms, cone_lines, least_magnitude};
 pub use gauge::EllipseGauge;
 pub(crate) use gauge::semi_axes;
@@ -192,8 +193,9 @@ pub enum Site<T: Real> {
 }
 
 /// **What a region is measured about** ([`Cover::about`],
-/// [`Cover::range_about`]): a line, a point, a circle ([`Core`]), or one of
-/// a cone's two lines ([`ConeLine`]). Each measure changes by no more than a
+/// [`Cover::range_about`]): a line, a point, a circle ([`Core`]), or a
+/// line of the half-plane about an axis, a cone's own among them
+/// ([`MeridianLine`]). Each measure changes by no more than a
 /// point moves, so a gap between two regions' ranges about one site is a
 /// lower bound on their distance.
 #[derive(Clone, Copy, Debug)]
@@ -204,16 +206,16 @@ pub enum Around<T: Real> {
     Point(Point3<T>),
     /// A circle: a torus's core.
     Circle(Core<T>),
-    /// One of a cone's two lines, the one measure here with a sign.
-    Cone(ConeLine<T>),
+    /// A line of the half-plane about an axis: a cone proposes its two. The
+    /// one measure here with a sign.
+    Meridian(MeridianLine<T>),
 }
 
 impl<T: Real> Around<T> {
     /// **The site read through a rigid motion**: a point, a line's
-    /// origin and a core's centre mapped, a line's, a core's and a cone's
-    /// axis turned ([`RigidMotion::turn`]), a core's radius and a cone's
-    /// slope kept. A rigid
-    /// motion keeps every distance, so a region's range about the image
+    /// origin and a core's centre mapped, a line's, a core's and a meridian
+    /// line's axis turned ([`RigidMotion::turn`]), a core's radius and a
+    /// meridian line's slope kept. A rigid motion keeps every distance, so a region's range about the image
     /// is its preimage's range about the site; at `Interval` the image
     /// encloses each enclosed motion's.
     #[must_use]
@@ -229,9 +231,9 @@ impl<T: Real> Around<T> {
                 axis: line(axis),
                 radius,
             }),
-            Self::Cone(cone) => Self::Cone(ConeLine {
-                axis: line(cone.axis),
-                ..cone
+            Self::Meridian(off) => Self::Meridian(MeridianLine {
+                axis: line(off.axis),
+                ..off
             }),
         }
     }
@@ -255,36 +257,33 @@ pub struct Core<T: Real> {
     pub radius: T,
 }
 
-/// **One of a cone's two lines in the half-plane of `ρ` and `h`**
-/// ([`Meridian::Lines`]), `ρ` the distance from the axis line and `h` the
-/// height along it from its origin, the apex. A point stands
-/// `ρ·cos − h·sin` off it: zero on the nappe, positive outside it. Two
-/// faces of revolution about one axis that lie past each other neither
-/// along it nor off it (a chamfer inside a flare) may be parted by one.
+/// **A line through the origin of the half-plane of `ρ` and `h`**, `ρ` the
+/// distance from the axis line and `h` the height along it from its origin.
+/// A point is measured by its signed distance off the line
+/// ([`off_meridian_line`]). A cone's two ([`Meridian::Lines`]) are zero each
+/// on its nappe and positive outside it: two faces of revolution about one
+/// axis that lie past each other neither along it nor off it (a chamfer
+/// inside a flare) may be parted by one. The line of no slope is the axis,
+/// and measures the distance from it.
 ///
 /// The measure is `(ρ, h)` against a unit normal, so it changes by no more
 /// than a point moves; and `cos` is not negative, so it is convex.
 #[derive(Clone, Copy, Debug)]
-pub struct ConeLine<T: Real> {
+pub struct MeridianLine<T: Real> {
     axis: Line<T>,
     sin: T,
     cos: T,
 }
 
-impl<T: Real> ConeLine<T> {
+impl<T: Real> MeridianLine<T> {
     /// The line that climbs `slope` off the axis per unit along it, of
     /// either sign.
     fn of_slope(axis: Line<T>, slope: T) -> Self {
-        let cos = T::one() / (T::one() + slope.powi(2)).sqrt();
-        Self {
-            axis,
-            sin: slope * cos,
-            cos,
-        }
+        let (sin, cos) = sin_cos_of(slope);
+        Self { axis, sin, cos }
     }
 
-    /// The line of no slope, which the distance from `axis` is measured
-    /// off.
+    /// The line of no slope: the axis itself.
     fn of_axis(axis: Line<T>) -> Self {
         Self {
             axis,
@@ -293,63 +292,139 @@ impl<T: Real> ConeLine<T> {
         }
     }
 
-    /// The cone's axis line, its origin the apex.
+    /// The axis line, its origin the point the line runs through.
     pub fn axis(&self) -> Line<T> {
         self.axis
+    }
+
+    /// The signed distance off the line at `ρ` and `h`.
+    fn at(&self, rho: T, h: T) -> T {
+        off_meridian_line((self.sin, self.cos), (rho, h))
     }
 
     /// How far `p` stands off the line, with its sign.
     pub fn offset(&self, p: Point3<T>) -> T {
         let (h, rho) = self.axis.height_and_distance(p);
-        rho * self.cos - h * self.sin
+        self.at(rho, h)
     }
 
-    /// **How far a region stands off the line, at the least and the
-    /// most**, from its nearest and farthest from the axis and its range
-    /// along it ([`Cover::range_along`] from the axis's origin, along its
-    /// direction taken to unit length).
-    pub fn over(&self, (near, far): (T, T), (below, above): (T, T)) -> (T, T) {
-        let (one, other) = (below * self.sin, above * self.sin);
-        (
-            near * self.cos - one.max(other),
-            far * self.cos - one.min(other),
-        )
+    /// **A lower bound on the measure over a region** that comes no nearer
+    /// the axis than `near` and stands within `heights` along it
+    /// ([`Cover::range_along`] from the axis's origin, along its direction
+    /// taken to unit length).
+    pub fn least_over(&self, near: T, heights: (T, T)) -> T {
+        self.at(near, heights.0).min(self.at(near, heights.1))
+    }
+
+    /// An upper bound on it over a region no farther from the axis than
+    /// `far`, as [`Self::least_over`].
+    fn greatest_over(&self, far: T, heights: (T, T)) -> T {
+        self.at(far, heights.0).max(self.at(far, heights.1))
     }
 }
 
-/// **A piece of revolution read off a [`ConeLine`]**: its points
-/// `f + w`, `f` on its own axis, whose unit direction is `a`, and `w`
-/// square to it. With `d` the line's axis, `D` the distance of `f` from it
-/// and `H` its height along it, such a point stands `ρ` off `d` within `D`
-/// of `w`'s own offset, which lies in `|w|·[|a·d|, 1]`, and its height is
-/// within `|w|·|a × d|` of `H`.
-struct Turned<'c, T: Real> {
-    cone: &'c ConeLine<T>,
+/// The sine and cosine of the angle whose tangent is `slope`, the cosine
+/// not negative.
+fn sin_cos_of<T: Real>(slope: T) -> (T, T) {
+    let cos = T::one() / (T::one() + slope.powi(2)).sqrt();
+    (slope * cos, cos)
+}
+
+/// **A [`MeridianLine`]'s measure bounded over the rings of a piece of
+/// revolution about an axis of its own.** The ring about the point `f` of
+/// that axis, whose unit direction is `a`, is its points `f + w`, `w` square
+/// to `a`. With `d` the line's axis, `D` the distance of `f` from it and `H`
+/// its height along it, a point of the ring stands `ρ` off `d` within `D` of
+/// `w`'s own offset, which lies in `|w|·[|a·d|, 1]`, and its height is within
+/// `|w|·|a × d|` of `H`.
+struct Rings<'c, T: Real> {
+    line: &'c MeridianLine<T>,
+    /// `|a·d|`.
     along: T,
     /// `|sin|·|a × d|`.
     tilt: T,
 }
 
-impl<'c, T: Real> Turned<'c, T> {
-    fn of(cone: &'c ConeLine<T>, axis: &Line<T>) -> Self {
-        let (a, d) = (axis.dir.get(), cone.axis.dir.get().normalize());
+impl<'c, T: Real> Rings<'c, T> {
+    fn about(axis: &Line<T>, line: &'c MeridianLine<T>) -> Self {
+        let (a, d) = (axis.dir.get(), line.axis.dir.get().normalize());
         Self {
-            cone,
+            line,
             along: a.dot(d).abs(),
-            tilt: cone.sin.abs() * a.cross(d).norm(),
+            tilt: line.sin.abs() * a.cross(d).norm(),
         }
     }
 
-    /// The least measure over the points about `f` with `|w|` in `w`.
+    /// A lower bound on the measure over the ring about `f` with `|w|` from
+    /// `inner` to `outer`.
     fn least(&self, f: Point3<T>, (inner, outer): (T, T)) -> T {
-        let (h, off) = self.cone.axis.height_and_distance(f);
-        (inner * self.along - off) * self.cone.cos - h * self.cone.sin - outer * self.tilt
+        let (h, off) = self.line.axis.height_and_distance(f);
+        self.line.at(inner * self.along - off, h) - outer * self.tilt
     }
 
-    /// The greatest measure over the points about `f` with `|w| ≤ outer`.
+    /// An upper bound on it over the ring with `|w| ≤ outer`.
     fn greatest(&self, f: Point3<T>, outer: T) -> T {
-        let (h, off) = self.cone.axis.height_and_distance(f);
-        (outer + off) * self.cone.cos - h * self.cone.sin + outer * self.tilt
+        let (h, off) = self.line.axis.height_and_distance(f);
+        self.line.at(outer + off, h) + outer * self.tilt
+    }
+}
+
+/// **The rulings of a cone on a frame**: the least and the greatest slope
+/// off the unit axis its generators climb at (Gram bounds: both `|tan α|`
+/// for a unit orthogonal frame, and apart by its rounding for a built one).
+struct Rulings<T: Real> {
+    axis: Line<T>,
+    slope: (T, T),
+}
+
+impl<T: Real> Rulings<T> {
+    /// A generator `cos α·axis + sin α·ρ(u)` climbs
+    /// `cos α·|axis| + sin α·ρ(u)·â` and goes `|sin α|·|ρ(u)|` off the axis.
+    /// The greatest slope is poison where the climb is not decided positive.
+    fn of(frame: &Frame<T>, half_angle: T) -> Self {
+        let dir = UnitVec3::squared(frame.axis());
+        let radial = OffAxis::of(frame, dir.get());
+        let (sin, cos) = half_angle.sin_cos();
+        let (up, tilt) = (cos * frame.axis().norm(), sin.abs() * radial.tilt);
+        let climb = up - tilt;
+        let greatest = climb.select_le_zero(geom_core::poison(), sin.abs() * radial.off.1 / climb);
+        Self {
+            axis: Line {
+                origin: frame.origin(),
+                dir,
+            },
+            slope: (sin.abs() * radial.off.0 / (up + tilt), greatest),
+        }
+    }
+
+    /// **A lower bound on the length along its ruling of the foot of any
+    /// point `q` of a region near the cone**, from the apex, negative on the
+    /// nappe below it.
+    ///
+    /// `q`'s ruling is the nearer of the two its half-plane holds, the one
+    /// on its own side of the apex. Its foot stands `h·cos + ρ·sin` along it
+    /// for `h > 0`, and `h·cos − ρ·sin` for `h < 0`, the cosine and sine the
+    /// ruling's. The region's heights are `low` at the least, `ρ` is `near`
+    /// at the least, and at the most `far` where `h ≤ 0`. A height of zero
+    /// may be on either.
+    fn least_foot(&self, low: T, near: T, far: T) -> T {
+        let ((sin_low, cos_top), (sin_top, cos_low)) =
+            (sin_cos_of(self.slope.0), sin_cos_of(self.slope.1));
+        low.select_le_zero(
+            low * cos_top - far * sin_top,
+            low * cos_low + near * sin_low,
+        )
+    }
+
+    /// The lengths along their rulings of the feet of a region's points,
+    /// from its range along the axis, its least distance off it, and its
+    /// greatest off it below the apex and above ([`Self::least_foot`], and
+    /// that of the region upside down).
+    fn feet(&self, (low, high): (T, T), near: T, (far_below, far_above): (T, T)) -> (T, T) {
+        (
+            self.least_foot(low, near, far_below),
+            -self.least_foot(-high, near, far_above),
+        )
     }
 }
 
@@ -1072,47 +1147,66 @@ impl<T: Real> Cover<T> {
             })
     }
 
-    /// **A cone's surface over the heights `within` spans**: the points
-    /// `apex + v·(cos α·axis + sin α·ρ(u))` of the cone on `frame`
-    /// (`apex` its origin), for any frame and either sign of `α`, whose
-    /// height along the unit axis lies in `within`'s range along it
-    /// ([`Cover::range_along`]), as the frustum ([`Cover::frustum`]) it
-    /// lies in. A point `v` along a generator stands
-    /// `t = v·(cos α·|axis| + sin α·ρ(u)·â)` high and `|v·sin α|·|ρ(u)|`
-    /// off the axis at most, so its offset is within `|t|·tan` with
-    /// `tan = |sin α|·ρ_off / (cos α·|axis| − |sin α|·tilt)` (Gram bounds),
-    /// `|tan α|` for a unit orthogonal frame, and at least
-    /// `|t|·|sin α|·ρ_low / (cos α·|axis| + |sin α|·tilt)`, its wall. The
-    /// frustum is measured about the axis and off the cone's two lines
-    /// ([`Cover::about`]); it lies at no level about the axis.
-    /// `None` for a datum, or a bound of `within`, that is not a finite
-    /// number, an axis of zero length among them, or where the
-    /// generators are not decided to climb (a denominator not decided
-    /// positive).
-    pub fn cone(frame: &Frame<T>, half_angle: T, within: &Self) -> Option<Self> {
-        let unit = UnitVec3::squared(frame.axis());
-        let axis = unit.get();
-        let (lo, hi) = within.range_along(frame.origin(), axis);
-        let window = ParamWindow::new(lo, hi);
-        let radial = OffAxis::of(frame, axis);
-        let (sin, cos) = half_angle.sin_cos();
-        let climb = cos * frame.axis().norm() - sin.abs() * radial.tilt;
-        let tan = climb.select_le_zero(geom_core::poison(), sin.abs() * radial.off.1 / climb);
-        let least =
-            sin.abs() * radial.off.0 / (cos * frame.axis().norm() + sin.abs() * radial.tilt);
-        (finite_frame(frame) && finite_vec(axis) && finite(&[tan, least]) && window.finite()).then(
-            || {
-                Self::piece(Piece::Frustum(Frustum {
-                    axis: Line {
-                        origin: frame.origin(),
-                        dir: unit,
-                    },
-                    tan,
-                    window,
-                    wall: Some(least),
-                }))
-            },
-        )
+    /// **A cone's surface whose boundary lies near `boundary`**: the stretch
+    /// of its rulings between the least and the greatest foot of
+    /// `boundary`'s points on the cone ([`Cover::cone_between`]). A connected
+    /// part of the surface lies between its boundary's ends along the
+    /// rulings, the apex in `boundary` where the part may hold it inside.
+    ///
+    /// **The boundary may stand off the cone, by its tolerance**, so where
+    /// the surface ends is read along its own ruling and nowhere else. The
+    /// foot of a point is no farther along than the point is moved, so an
+    /// error in the boundary carries the end by no more than itself,
+    /// whatever the slope. A height read off the boundary and multiplied
+    /// by the slope would carry it by the slope times that, without bound
+    /// as the cone flattens, and a radius divided by it as the cone thins.
+    /// The two nappes are one plane within the tolerance where a point's
+    /// height is within it and its radius is not: such a point's foot is
+    /// taken on the side it stands on, and at height zero on both.
+    ///
+    /// `boundary` is the region itself and not its convex hull, which comes
+    /// nearer the axis. `None` as [`Cover::cone_between`], and where a foot
+    /// is not a finite number.
+    pub fn cone(frame: &Frame<T>, half_angle: T, boundary: &Self) -> Option<Self> {
+        let rulings = Rulings::of(frame, half_angle);
+        let (lo, hi) = boundary.0.feet(&rulings);
+        Self::cone_between(frame, half_angle, ParamWindow::new(lo, hi))
+    }
+
+    /// **A cone's surface over a stretch of its rulings**: the points
+    /// `apex + s·g(u)` of the cone on `frame` (`apex` its origin), `g(u)` the
+    /// unit direction of `cos α·axis + sin α·ρ(u)`, for any frame and either
+    /// sign of `α`, whose length `s` along the ruling lies in `along`, signed
+    /// by the nappe. The rulings climb the unit axis at slopes between two
+    /// Gram bounds, both `|tan α|` for a unit orthogonal frame: a point
+    /// stands `s·cos` high and `|s|·sin` off the axis at one of them, so its
+    /// offset is its height times a slope of the two, and it lies in the
+    /// frustum ([`Cover::frustum`]) of the greater and nowhere nearer the
+    /// axis than the lesser, its wall, allows. Height and offset are read
+    /// off the one length, so each is exact to its own rounding at every
+    /// slope.
+    ///
+    /// It is measured about the axis and off the cone's two lines
+    /// ([`Cover::about`]); it lies at no level about the axis. `None` for a
+    /// datum or a window that is not a finite number, an axis of zero length
+    /// among them, or where the generators are not decided to climb.
+    pub fn cone_between(frame: &Frame<T>, half_angle: T, along: ParamWindow<T>) -> Option<Self> {
+        let Rulings { axis, slope } = Rulings::of(frame, half_angle);
+        let (one, other) = (sin_cos_of(slope.0).1, sin_cos_of(slope.1).1);
+        let (lo, hi) = along.ordered();
+        let window = ParamWindow::new((lo * one).min(lo * other), (hi * one).max(hi * other));
+        (finite_frame(frame)
+            && finite_vec(axis.dir.get())
+            && finite(&[slope.0, slope.1])
+            && window.finite())
+        .then(|| {
+            Self::piece(Piece::Frustum(Frustum {
+                axis,
+                tan: slope.1,
+                window,
+                wall: Some(slope.0),
+            }))
+        })
     }
 
     /// The cone frustum: every point `apex + t·axis + w` with `w ⊥ axis`,
@@ -1308,7 +1402,7 @@ impl<T: Real> Cover<T> {
     /// slab's, a cylinder wall's and a frustum's axis line
     /// ([`Cover::slab`], [`Cover::wall`], [`Cover::cone`],
     /// [`Cover::frustum`]) and a frustum's cone's two lines beside its
-    /// axis ([`ConeLine`]), a tube's or a torus's core, and a sphere's
+    /// axis ([`MeridianLine`]), a tube's or a torus's core, and a sphere's
     /// centre ([`Cover::tube`], [`Cover::torus`], [`Cover::sphere`]). A
     /// meet proposes both sides'; a hull and a convex hull none. A
     /// chart patch proposes none: it is a window met with its carrier's
@@ -1345,7 +1439,7 @@ impl<T: Real> Cover<T> {
             Around::Line(line) => self.nearest_from(&Site::Line(*line)),
             Around::Point(point) => self.nearest_from(&Site::Point(*point)),
             Around::Circle(core) => self.0.circle_range(core).0,
-            Around::Cone(cone) => self.0.cone_range(cone).0,
+            Around::Meridian(line) => self.0.meridian_range(line).0,
         }
     }
 
@@ -1358,16 +1452,19 @@ impl<T: Real> Cover<T> {
             Around::Line(line) => self.farthest_from(&Site::Line(*line)),
             Around::Point(point) => self.farthest_from(&Site::Point(*point)),
             Around::Circle(core) => self.0.circle_range(core).1,
-            Around::Cone(cone) => self.0.cone_range(cone).1,
+            Around::Meridian(line) => self.0.meridian_range(line).1,
         }
     }
 
     /// **The nearest and farthest the region stands from `around`**: a
-    /// lower bound on the least distance of any of its points, never
-    /// below zero, and an upper bound on the greatest:
-    /// [`Cover::distance_range`] from a point or a line. Off a cone's line
-    /// the two are signed ([`ConeLine::offset`]), and a piece of
-    /// revolution on its axis is read end by end along it.
+    /// lower bound on the measure of any of its points and an upper bound
+    /// on the greatest. From a point or a line they are
+    /// [`Cover::distance_range`]'s, and never below zero.
+    ///
+    /// Off a meridian line the two are signed ([`MeridianLine::offset`]). A
+    /// piece of revolution is read ring by ring along its own axis, and any
+    /// other through its distance range from the line's axis and its range
+    /// along it.
     ///
     /// From a circle ([`Core`]), any region is bounded through its
     /// distance range from the circle's axis line and its support along
@@ -1378,7 +1475,7 @@ impl<T: Real> Cover<T> {
             Around::Line(line) => self.distance_range(&Site::Line(*line)),
             Around::Point(point) => self.distance_range(&Site::Point(*point)),
             Around::Circle(core) => self.0.circle_range(core),
-            Around::Cone(cone) => self.0.cone_range(cone),
+            Around::Meridian(line) => self.0.meridian_range(line),
         }
     }
 }
@@ -1779,56 +1876,79 @@ impl<T: Real> Node<T> {
 }
 
 impl<T: Real> Node<T> {
-    fn circle_range(&self, core: &Core<T>) -> (T, T) {
+    /// **A range read over the node**, the least and the greatest of one
+    /// measure: `piece` of each piece, the narrower ends of a meet's two
+    /// sides and the wider of a hull's, and `convex` of a convex hull, given
+    /// the hull and what it is the hull of.
+    fn range(
+        &self,
+        piece: &impl Fn(&Piece<T>) -> (T, T),
+        convex: &impl Fn(&Self, &Self) -> (T, T),
+    ) -> (T, T) {
         match self {
-            Node::Piece(p) => p.circle_range(core),
+            Node::Piece(p) => piece(p),
             Node::Meet(chain) => fold(
                 chain,
-                |n| n.circle_range(core),
+                |n| n.range(piece, convex),
                 |(n0, f0), (n1, f1)| (n0.max(n1), f0.min(f1)),
             ),
             Node::Hull(chain) => fold(
                 chain,
-                |n| n.circle_range(core),
+                |n| n.range(piece, convex),
                 |(n0, f0), (n1, f1)| (n0.min(n1), f0.max(f1)),
             ),
-            // A circle's distance is not convex, so the hull is read
-            // whole.
-            Node::Convex(_) => core.through(
-                |line| self.nearest_from(line),
-                |line| self.farthest_from(line),
-                |e| self.support(core.axis.origin, e),
-            ),
+            Node::Convex(inner) => convex(self, inner),
         }
     }
-}
 
-impl<T: Real> Node<T> {
-    fn cone_range(&self, cone: &ConeLine<T>) -> (T, T) {
-        match self {
-            Node::Piece(p) => p.cone_range(cone),
-            Node::Meet(chain) => fold(
-                chain,
-                |n| n.cone_range(cone),
-                |(n0, f0), (n1, f1)| (n0.max(n1), f0.min(f1)),
-            ),
-            Node::Hull(chain) => fold(
-                chain,
-                |n| n.cone_range(cone),
-                |(n0, f0), (n1, f1)| (n0.min(n1), f0.max(f1)),
-            ),
+    fn circle_range(&self, core: &Core<T>) -> (T, T) {
+        self.range(
+            &|p| p.circle_range(core),
+            // A circle's distance is not convex, so the hull is read
+            // whole.
+            &|hull, _| {
+                core.through(
+                    |line| hull.nearest_from(line),
+                    |line| hull.farthest_from(line),
+                    |e| hull.support(core.axis.origin, e),
+                )
+            },
+        )
+    }
+
+    fn meridian_range(&self, line: &MeridianLine<T>) -> (T, T) {
+        self.range(
+            &|p| p.meridian_range(line),
             // The measure is convex, so its greatest over the hull is its
             // greatest over the region; its least is read off the hull's
             // own bounds.
-            Node::Convex(inner) => {
-                let line = Site::Line(cone.axis);
-                let d = cone.axis.dir.get().normalize();
-                let along = support_range(&|e| self.support(cone.axis.origin, e), d);
-                let near = self.nearest_from(&line);
-                (cone.over((near, near), along).0, inner.cone_range(cone).1)
-            }
-        }
+            &|hull, inner| {
+                let heights = heights_on(&line.axis, |from, e| hull.support(from, e));
+                let near = hull.nearest_from(&Site::Line(line.axis));
+                (line.least_over(near, heights), inner.meridian_range(line).1)
+            },
+        )
     }
+
+    /// The lengths along their rulings of the feet of the node's points on a
+    /// cone ([`Rulings::feet`]).
+    fn feet(&self, rulings: &Rulings<T>) -> (T, T) {
+        self.range(&|p| p.feet(rulings), &|hull, _| {
+            let site = Site::Line(rulings.axis);
+            let far = hull.farthest_from(&site);
+            rulings.feet(
+                heights_on(&rulings.axis, |from, e| hull.support(from, e)),
+                hull.nearest_from(&site),
+                (far, far),
+            )
+        })
+    }
+}
+
+/// The range along `axis`'s direction, from its origin, of the region whose
+/// support from a point along a direction is `support`.
+fn heights_on<T: Real>(axis: &Line<T>, support: impl Fn(Point3<T>, Vec3<T>) -> T) -> (T, T) {
+    support_range(&|e| support(axis.origin, e), axis.dir.get().normalize())
 }
 
 impl<T: Real> Tube<T> {
@@ -2068,15 +2188,14 @@ impl<T: Real> Slab<T> {
         (fh.powi(2) + (rho + self.radius).powi(2)).sqrt()
     }
 
-    /// **The slab off a cone's line, at the least and the most**
-    /// ([`Turned`]). `|w|` is the same all along the axis, `D` is convex
+    /// **The slab's range off a meridian line** ([`Rings`]). `|w|` is the same all along the axis, `D` is convex
     /// and `H` affine there, so each extreme is at an end.
-    fn off_cone(&self, cone: &ConeLine<T>) -> (T, T) {
-        let (turned, [f, g]) = (Turned::of(cone, &self.axis), self.ends());
+    fn meridian_range(&self, line: &MeridianLine<T>) -> (T, T) {
+        let (rings, [f, g]) = (Rings::about(&self.axis, line), self.ends());
         let w = (self.inner(), self.radius);
         (
-            turned.least(f, w).min(turned.least(g, w)),
-            turned.greatest(f, w.1).max(turned.greatest(g, w.1)),
+            rings.least(f, w).min(rings.least(g, w)),
+            rings.greatest(f, w.1).max(rings.greatest(g, w.1)),
         )
     }
 
@@ -2087,24 +2206,24 @@ impl<T: Real> Slab<T> {
     }
 
     /// The nearest from a site. From a line it is the greater of the
-    /// ball's and the slab's own off the line's axis ([`Self::off_cone`]).
+    /// ball's and the slab's own off the line's axis ([`Self::meridian_range`]).
     fn nearest_from(&self, site: &Site<T>) -> T {
         match site {
             Site::Point(q) => self.nearest_from_point(*q),
             Site::Line(line) => {
-                let level = self.off_cone(&ConeLine::of_axis(*line)).0;
+                let level = self.meridian_range(&MeridianLine::of_axis(*line)).0;
                 ball_nearest(self.ball(), site).max(level.max(T::zero()))
             }
         }
     }
 
     /// The farthest from a site. From a line it is the lesser of the
-    /// ball's and the slab's own ([`Self::off_cone`]).
+    /// ball's and the slab's own ([`Self::meridian_range`]).
     fn farthest_from(&self, site: &Site<T>) -> T {
         match site {
             Site::Point(q) => self.farthest_from_point(*q),
             Site::Line(line) => {
-                let level = self.off_cone(&ConeLine::of_axis(*line)).1;
+                let level = self.meridian_range(&MeridianLine::of_axis(*line)).1;
                 ball_farthest(self.ball(), site).min(level)
             }
         }
@@ -2142,13 +2261,12 @@ impl<T: Real> Frustum<T> {
         }
     }
 
-    /// **The frustum off a cone's line, at the least and the most**
-    /// ([`Turned`]). `|w|` lies in `|t|·[wall, tan]`. The greatest is convex
+    /// **The frustum's range off a meridian line** ([`Rings`]). `|w|` lies in `|t|·[wall, tan]`. The greatest is convex
     /// in `t`, so it is at an end; the least is concave on each side of the
     /// apex, so it is at an end or at the apex, read at the window's point
     /// nearest it.
-    fn off_cone(&self, cone: &ConeLine<T>) -> (T, T) {
-        let turned = Turned::of(cone, &self.axis);
+    fn meridian_range(&self, line: &MeridianLine<T>) -> (T, T) {
+        let rings = Rings::about(&self.axis, line);
         let (lo, hi) = self.window.ordered();
         let at = |t: T| {
             let f = self.axis.origin + self.axis.dir.get() * t;
@@ -2157,11 +2275,11 @@ impl<T: Real> Frustum<T> {
         };
         let least = |t| {
             let (f, w) = at(t);
-            turned.least(f, w)
+            rings.least(f, w)
         };
         let greatest = |t| {
             let (f, w) = at(t);
-            turned.greatest(f, w.1)
+            rings.greatest(f, w.1)
         };
         let apex = T::zero().max(lo).min(hi);
         (
@@ -2504,7 +2622,7 @@ impl<T: Real> Piece<T> {
             Piece::Frustum(f) => match site {
                 Site::Point(q) => f.slab().nearest_from(site).max(in_box(q)),
                 Site::Line(line) => {
-                    let own = f.off_cone(&ConeLine::of_axis(*line)).0;
+                    let own = f.meridian_range(&MeridianLine::of_axis(*line)).0;
                     ball_nearest(self.ball(), site).max(own)
                 }
             },
@@ -2531,7 +2649,7 @@ impl<T: Real> Piece<T> {
             Piece::Frustum(f) => match site {
                 Site::Point(q) => f.slab().farthest_from(site).min(in_box(q)),
                 Site::Line(line) => {
-                    let own = f.off_cone(&ConeLine::of_axis(*line)).1;
+                    let own = f.meridian_range(&MeridianLine::of_axis(*line)).1;
                     ball_farthest(self.ball(), site).min(own)
                 }
             },
@@ -2568,20 +2686,20 @@ impl<T: Real> Piece<T> {
         }
     }
 
-    /// [`Cover::range_about`] off a cone's line: the piece's range about
-    /// the axis with its range along it ([`ConeLine::over`]), met with its
-    /// points' own where it has them or is of revolution.
-    fn cone_range(&self, cone: &ConeLine<T>) -> (T, T) {
-        let line = Site::Line(cone.axis);
-        let d = cone.axis.dir.get().normalize();
-        let whole = cone.over(
-            (self.nearest_from(&line), self.farthest_from(&line)),
-            support_range(&|e| self.support(cone.axis.origin, e), d),
+    /// [`Cover::range_about`] off a meridian line: bounded through the
+    /// piece's distance range from the axis and its range along it, met with
+    /// its points' own where it has them or is of revolution.
+    fn meridian_range(&self, line: &MeridianLine<T>) -> (T, T) {
+        let site = Site::Line(line.axis);
+        let heights = heights_on(&line.axis, |from, e| self.support(from, e));
+        let whole = (
+            line.least_over(self.nearest_from(&site), heights),
+            line.greatest_over(self.farthest_from(&site), heights),
         );
         let points = |points: &[Point3<T>]| {
-            let first = cone.offset(points[0]);
+            let first = line.offset(points[0]);
             points[1..].iter().fold((first, first), |(near, far), &p| {
-                let d = cone.offset(p);
+                let d = line.offset(p);
                 (near.min(d), far.max(d))
             })
         };
@@ -2590,11 +2708,58 @@ impl<T: Real> Piece<T> {
             // The measure is convex, so its greatest is at a point.
             Piece::Segment(ps) => (whole.0, points(ps).1),
             Piece::Net(ps) => (whole.0, points(ps).1),
-            Piece::Slab(slab) => slab.off_cone(cone),
-            Piece::Frustum(f) => f.off_cone(cone),
+            Piece::Slab(slab) => slab.meridian_range(line),
+            Piece::Frustum(f) => f.meridian_range(line),
             Piece::Arc(_) | Piece::HeldArc(_) | Piece::Patch(_) | Piece::Tube(_) => whole,
         };
         (whole.0.max(own.0), whole.1.min(own.1))
+    }
+
+    /// The lengths along their rulings of the feet of the piece's points on
+    /// a cone ([`Rulings::feet`]).
+    fn feet(&self, rulings: &Rulings<T>) -> (T, T) {
+        let axis = rulings.axis;
+        let at = |p: Point3<T>| {
+            let (h, rho) = axis.height_and_distance(p);
+            rulings.feet((h, h), rho, (rho, rho))
+        };
+        match self {
+            Piece::Points(ps) => ps[1..].iter().fold(at(ps[0]), |(lo, hi), &p| {
+                let (l, h) = at(p);
+                (lo.min(l), hi.max(h))
+            }),
+            // A ruling through the apex rounds past it: only the part past
+            // it is on the far nappe, and it goes no farther off the axis
+            // than its end does and the part is long.
+            Piece::Segment([p, q]) => {
+                let site = Site::Line(axis);
+                let ((h, rho), (k, sigma)) =
+                    (axis.height_and_distance(*p), axis.height_and_distance(*q));
+                let (low, high) = (h.min(k), h.max(k));
+                let (rise, long) = (high - low, (*q - *p).norm());
+                let part = |of: T| {
+                    let share = (of / rise).max(T::zero()).min(T::one());
+                    long * rise.select_le_zero(T::one(), share)
+                };
+                let below = (h - k).select_le_zero(rho, sigma) + part(-low);
+                let above = (h - k).select_le_zero(sigma, rho) + part(high);
+                let far = self.farthest_from(&site);
+                rulings.feet(
+                    (low, high),
+                    self.nearest_from(&site),
+                    (below.min(far), above.min(far)),
+                )
+            }
+            _ => {
+                let site = Site::Line(axis);
+                let far = self.farthest_from(&site);
+                rulings.feet(
+                    heights_on(&axis, |from, e| self.support(from, e)),
+                    self.nearest_from(&site),
+                    (far, far),
+                )
+            }
+        }
     }
 
     /// The sites a piece of revolution is measured about
@@ -2605,8 +2770,8 @@ impl<T: Real> Piece<T> {
             Piece::Slab(slab) => vec![Around::Line(slab.axis)],
             Piece::Frustum(f) => vec![
                 Around::Line(f.axis),
-                Around::Cone(ConeLine::of_slope(f.axis, f.tan)),
-                Around::Cone(ConeLine::of_slope(f.axis, T::zero() - f.tan)),
+                Around::Meridian(MeridianLine::of_slope(f.axis, f.tan)),
+                Around::Meridian(MeridianLine::of_slope(f.axis, T::zero() - f.tan)),
             ],
             Piece::Tube(tube) => vec![tube.hub()],
             Piece::Patch(_)

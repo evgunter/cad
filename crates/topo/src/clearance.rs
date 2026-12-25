@@ -153,7 +153,8 @@
 //! the separation, which only discharge: `ClearanceRead::SupportGap` on
 //! the gap between the cells' supports along one direction, at a face
 //! pair's root `ClearanceRead::DepthGap` on the gap between the two faces'
-//! depths about an axis, a centre or a core circle (`parted_in_depth`),
+//! depths about an axis, a centre or a core circle or off a cone's line
+//! (`parted_in_depth`),
 //! and `ClearanceRead::RadialGap` on the gap between two cells' depths
 //! about a curved carrier's axis, centre or core circle
 //! (`parted_about_loci`). Under the injectivity question a TOUCHING pair is
@@ -8687,7 +8688,7 @@ fn part_support(
 
 /// **Whether two faces' depths put them clear of `ask`**: a gap
 /// between the two faces' depths about an axis, a centre or a core
-/// circle one of them proposes ([`depth_gap::gaps_in_depth`]: nested
+/// circle, or off a cone's line, one of them proposes ([`depth_gap::gaps_in_depth`]: nested
 /// walls, a tube inside a tube, a pair no direction separates), `Clear`
 /// of it at `ClearanceRead::DepthGap` (audit row F17;
 /// [`Ask::cleared_from_below`]). Such a gap bounds the separation of the
@@ -8810,10 +8811,10 @@ fn locus_cover(surface: &Surface<Interval>, hull: &Hull) -> Option<Cover<Interva
 
 /// **A lower bound on the distance between two cells, read in depth
 /// about a locus**: for a site either cell's cover is measured about
-/// ([`Cover::about`]: a cylinder's axis line, a sphere's centre, a
-/// torus's core circle), one cell's least depth less the other's
+/// ([`Cover::about`]: a cylinder's or a cone's axis line, a cone's own two
+/// lines, a sphere's centre, a torus's core circle), one cell's least depth less the other's
 /// greatest, `Clear` of `ask` at `ClearanceRead::RadialGap`. Distance
-/// from a line, a point or a circle is 1-Lipschitz, so every point of
+/// from a line, a point or a circle, or off a cone's line, is 1-Lipschitz, so every point of
 /// one cell and every point of the other stand at least that far apart.
 /// A cell on its carrier lies at the carrier's level about its locus
 /// (its radius, or its minor radius about the core), wherever round it
