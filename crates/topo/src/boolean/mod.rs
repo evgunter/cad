@@ -501,8 +501,24 @@ const QUESTIONS: &[(geom_core::Predicate, &str)] = &[
         "whether two flat faces on one plane share interior",
     ),
     (
+        crate::census::CensusRead::FacesShared.erased(),
+        "whether two faces on one surface share interior",
+    ),
+    (
+        crate::census::CensusRead::PiecesShared.erased(),
+        "whether two faces on one surface share interior along their boundaries",
+    ),
+    (
         crate::census::CensusRead::PlaceMeets.erased(),
         "whether two faces on one surface are found to overlap at a point",
+    ),
+    (
+        crate::census::CensusRead::VertexInside.erased(),
+        "whether a corner of one solid lies inside another",
+    ),
+    (
+        crate::census::CensusRead::VertexOutside.erased(),
+        "whether a corner of one solid lies outside another",
     ),
     (
         crate::census::CensusRead::PlaceRests.erased(),
@@ -1183,8 +1199,12 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::WedgesOverlap
             | R::RunShared
             | R::PlanarShared
+            | R::FacesShared
+            | R::PiecesShared
             | R::PlaceMeets
-            | R::PlaceRests => return None,
+            | R::PlaceRests
+            | R::VertexInside
+            | R::VertexOutside => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {

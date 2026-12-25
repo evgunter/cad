@@ -38,7 +38,7 @@ fn turning(draw: &mut Draw, at: f64) -> Off {
 
 /// Half a box's width, over which a body is built.
 fn narrow(draw: &mut Draw) -> f64 {
-    draw.pick(&[0.05, 0.1, 0.2, 0.3]) * Tol::witness().eps()
+    draw.pick(&[0.04, 0.09, 0.2, 0.3]) * Tol::witness().eps()
 }
 
 /// The boxes of `pose`, each `half` wide, against their members: `boxes`
@@ -444,6 +444,114 @@ fn two_flat_faces_interiors_record_what_every_member_records() {
     tally.holds("planar_interiors_meet", 180);
 }
 
+/// [`halves`], and discs' arcs that touch a unit arc or cross it shallowly.
+fn arcs(draw: &mut Draw) -> Pair {
+    if draw.pick(&[true, false]) {
+        return halves(draw);
+    }
+    // A half disc over the unit one's, beside its arc or about its top.
+    let one = Shape::Half([(0.0, 0.0, 0.0); 2], true);
+    let at = draw.pick(&[[2.0, 0.0], [0.0, 2.0], [1.0, 0.0], [0.0, 0.0]]);
+    let at = [turning(draw, at[0]), moved(draw, at[1])];
+    let other = Shape::Half(at, draw.pick(&[true, false]));
+    ([one, other], draw.pick(&[Facing::Same, Facing::Opposite]))
+}
+
+#[test]
+fn two_faces_pieces_record_what_every_member_records() {
+    fn read<T: AtRestPolicy>(p: T, (shapes, facing): &Pair) -> Option<bool> {
+        let (body, [a, b]) = faces(p, shapes, *facing)?;
+        arc_interiors_meet(&body, &snapshot(&body), a, b, *facing, band()).ok()
+    }
+    let tally = run(
+        ("pieces shared", 0x1125_3007, 800),
+        narrow,
+        arcs,
+        |p, pair| read(p, pair),
+        |p, pair| read(p, pair),
+    );
+    tally.holds_beside("arc_interiors_meet", 100);
+}
+
+/// **A cut left unread refuses with the pieces that find nothing, and a piece
+/// inside both answers past it**, whether or not the cut had a margin. Two half
+/// discs, clear of each other or over each other, with the meeting of one pair
+/// of their edges refused as a pose no arm reads.
+#[test]
+fn an_unread_cut_leaves_no_no_and_a_yes_stands_past_it() {
+    fn read<T: AtRestPolicy>(
+        p: T,
+        at: [f64; 2],
+        skip: Option<usize>,
+    ) -> (
+        Result<bool, InteriorsUnread>,
+        Vec<(geom_core::Predicate, Sign)>,
+    ) {
+        let one = Shape::Half([(0.0, 0.0, 0.0); 2], true);
+        let other = Shape::Half([(at[0], 0.0, 1.0), (at[1], 0.0, 0.0)], true);
+        let (body, [a, b]) = faces(p, &[one, other], Facing::Same).expect("the two build");
+        let geo = snapshot(&body);
+        let met = std::cell::Cell::new(0);
+        let bracket = k_stats::Bracket::open();
+        let read = k_stats::ask(
+            CensusRead::PiecesShared,
+            || {
+                pieces_shared(&body, &geo, (a, b), Facing::Same, band(), |x, y| {
+                    let pair = met.replace(met.get() + 1);
+                    if skip == Some(pair) {
+                        return Err(MeetFault::Unsupported { pose: "a stand-in" }.into());
+                    }
+                    curved::meet_unlogged(x, y, MeetingAsked::Whether, band())
+                })
+                .map(Answered::<bool, ()>::bare)
+            },
+            crate::ray_walk::AttemptRefusal::ending,
+        );
+        let log = bracket.finish();
+        assert!(
+            log.escalations.is_empty(),
+            "no margin: {:?}",
+            log.escalations
+        );
+        let said = log.verdicts.iter().map(|v| (v.predicate, v.sign));
+        (read.map(|answered| answered.answer), said.collect())
+    }
+    let asked = CensusRead::PiecesShared.erased();
+    let unanswered = (k_stats::DoorRead::Unanswered.erased(), Sign::Zero);
+    let half = 0.02 * Tol::witness().eps();
+    for (at, shares) in [([5.0, 0.0], false), ([0.5, 0.25], true)] {
+        for skip in [None, Some(0), Some(1), Some(2), Some(3)] {
+            let (point, over) = (
+                read(0.0, at, skip),
+                read(Interval::from_bounds(-half, half), at, skip),
+            );
+            let want = match (shares, skip) {
+                (true, _) => (Ok(true), vec![(asked, Sign::Positive)]),
+                (false, None) => (Ok(false), vec![(asked, Sign::Negative)]),
+                (false, Some(_)) => (Err(InteriorsUnread::Unbuilt), vec![unanswered]),
+            };
+            assert_eq!(point, want, "{at:?}, pair {skip:?} unread");
+            assert_eq!(over, want, "{at:?}, pair {skip:?} unread, over a box");
+        }
+    }
+}
+
+#[test]
+fn two_faces_on_one_plane_record_what_every_member_records() {
+    fn read<T: AtRestPolicy>(p: T, (shapes, facing): &Pair) -> Option<bool> {
+        let (body, [a, b]) = faces(p, shapes, *facing)?;
+        face_interiors_meet(&body, &snapshot(&body), a, b, *facing, band()).ok()
+    }
+    let tally = run(
+        ("faces shared", 0x1125_3009, 800),
+        narrow,
+        arcs,
+        |p, pair| read(p, pair),
+        |p, pair| read(p, pair),
+    );
+    tally.holds_beside("face_interiors_meet", 100);
+}
+
 #[test]
 fn a_place_two_faces_meet_at_records_what_every_member_records() {
     fn read<T: AtRestPolicy>(p: T, (shapes, facing): &Pair) -> Option<bool> {
@@ -492,4 +600,205 @@ fn a_place_two_faces_rest_at_records_what_every_member_records() {
         |p: f64, pair: &Pair| read!(p, pair),
     );
     tally.holds_beside("rest_place", 100);
+}
+
+/// **The two roads to one fact agree wherever both decide**, at a point: the
+/// search for a place two faces meet at finds one, and the reading of their
+/// pieces finds none, nowhere. Where no place is found, the answer is the
+/// pieces' alone, unread with them. That is what lets [`face_interiors_meet`] ask
+/// both under one question. Two pieces of a plane, a circle's or an ellipse's
+/// against its chord, whose curves touch, cross in a lens or stand clear by a
+/// depth about the band, each cut off at the touch, by it or far from it; and
+/// the shapes of the rows here, moved.
+#[test]
+fn a_place_found_is_never_a_meeting_the_pieces_deny() {
+    use super::arc_interiors::{add_piece_on, frame};
+    use core::f64::consts::PI;
+
+    /// Its semi-axes along the touch and across it, whether it lies below the
+    /// touch, how far the touch is moved (along, across), and how far round its
+    /// curve runs either way from there.
+    type Piece = ([f64; 2], bool, [f64; 2], [f64; 2]);
+
+    fn add(body: &mut Body<f64>, ([a, b], below, [along, across], [back, on]): Piece) -> FaceKey {
+        let (c, n, u, v) = frame();
+        let size = geom_core::Size::fixture;
+        let up = if below { 1.0 } else { -1.0 };
+        let centre = c + v * (1.0 + across - up * b) + u * along;
+        let (curve, touch) = if a > b {
+            let conic = geom::Curve3::ellipse(centre, n, size(a), size(b), u).unwrap();
+            (conic, up * 0.5 * PI)
+        } else if a < b {
+            let conic = geom::Curve3::ellipse(centre, n, size(b), size(a), v).unwrap();
+            (conic, if below { 0.0 } else { PI })
+        } else {
+            (geom::Curve3::circle(centre, n, size(a), u), up * 0.5 * PI)
+        };
+        add_piece_on(body, curve, None, (touch - back, touch + on))
+    }
+
+    let eps = Tol::witness().eps();
+    let mut draw = Draw(0x1125_3008);
+    let mut said: BTreeMap<_, usize> = BTreeMap::new();
+    let mut apart = Vec::new();
+    for k in 0..4_000 {
+        let mut read =
+            |body: &Body<f64>, [a, b]: [FaceKey; 2], facing, what: &dyn Fn() -> String| {
+                let geo = snapshot(body);
+                for (x, y) in [(a, b), (b, a)] {
+                    let place = shared_interior_witness(body, &geo, x, y, facing, band()).is_ok();
+                    let pieces = arc_interiors_meet(body, &geo, x, y, facing, band()).ok();
+                    *said.entry((place, pieces)).or_default() += 1;
+                    // Two polygons are [`planar_interiors_meet`]'s.
+                    let polygon = |f| planar_face(&geo, f).is_some_and(|f| f.polygon);
+                    if polygon(x) && polygon(y) {
+                        continue;
+                    }
+                    let whole = face_interiors_meet(body, &geo, x, y, facing, band()).ok();
+                    let asked = if place { Some(true) } else { pieces };
+                    assert_eq!(whole, asked, "no place found is no answer: {}", what());
+                    if place && pieces == Some(false) {
+                        apart.push(what());
+                    }
+                }
+            };
+        if k % 4 == 0 {
+            let pair = arcs(&mut draw);
+            if let Some((body, keys)) = faces(0.0, &pair.0, pair.1) {
+                read(&body, keys, pair.1, &|| format!("{pair:?}"));
+            }
+            continue;
+        }
+        let sign = draw.pick(&[-1.0, 1.0]);
+        let mut piece = |moved: bool| -> Piece {
+            let a = draw.pick(&[0.05, 0.4, 1.0, 1.0, 3.0]);
+            let b = a * draw.pick(&[1.0, 1.0, 1.0, 0.3, 2.0]);
+            let near = [0.0, 0.05, 0.3, 0.9, 1.1, 5.0, 9.0, 11.0, 50.0, 1e4].map(|n| n * eps);
+            let off = [
+                draw.pick(&[0.0, 0.0, 1.1 * eps, 11.0 * eps, 1e-4]),
+                draw.pick(&near),
+            ];
+            // Either end far round, about the touch's arc, or at the touch.
+            let arc = (2.0 * eps / a).sqrt();
+            let end = [1.2, 1.2, 0.3, 30.0 * arc, 2.0 * arc, 0.5 * arc, 0.0].map(|t: f64| t);
+            let (back, on) = (draw.pick(&end), draw.pick(&[1.2, 0.5]));
+            let ends = draw.pick(&[[back, on], [on, back]]);
+            let off = if moved {
+                [off[0], sign * off[1]]
+            } else {
+                [0.0; 2]
+            };
+            ([a, b], draw.pick(&[true, false]), off, ends)
+        };
+        let pair = [piece(false), piece(true)];
+        let mut body = Body::<f64>::new();
+        let keys = pair.map(|piece| add(&mut body, piece));
+        read(&body, keys, Facing::Same, &|| format!("{pair:?}"));
+    }
+    eprintln!("roads (a place found, the pieces' answer): {said:?}");
+    assert_eq!(apart, Vec::<String>::new());
+    let both = said[&(true, Some(true))];
+    assert!(both > 1_500, "both find one: {both}");
+}
+
+/// The probe of a unit block by points of `at`, the first `passed` of them
+/// passed where they are not placed: `Some` of whether one is inside and one
+/// outside, `None` where it refuses or a passed one is left unread.
+#[test]
+fn a_probes_vertices_record_what_every_member_records() {
+    type Pose = (Vec<[Off; 3]>, usize);
+    fn read<T: AtRestPolicy>(body: &Body<T>, p: T, (at, passed): &Pose) -> Option<[bool; 2]> {
+        let solid = body.solids().next().unwrap().0;
+        let faces = crate::solid_contain::SolidFaces::of(body, solid).unwrap();
+        let mut keys = slotmap::SlotMap::<VertexKey, ()>::with_key();
+        let at = at.iter().map(|q| {
+            let [x, y, z] = q.map(|o| off(p, o));
+            (keys.insert(()), Point3::new(x, y, z))
+        });
+        let at: Vec<_> = at.collect();
+        let passed: Vec<_> = at[..*passed].iter().map(|&(v, _)| v).collect();
+        let tol = Tol::witness();
+        let place = |q| crate::solid_contain::point_in_solid_faces(&faces, q, band(), tol);
+        let (probe, log) =
+            k_stats::detached(|| probe_vertices(&at, place, |v| passed.contains(&v)));
+        let unread = (log.recorded().marks.iter()).any(|mark| {
+            matches!(
+                mark.item,
+                k_stats::MarkItem::Named(CandidateRead::Unread, _)
+            )
+        });
+        k_stats::splice(log);
+        match probe {
+            _ if unread => None,
+            Probe::In(_) => Some([true, false]),
+            Probe::Clear => Some([false, true]),
+            Probe::AllOn => Some([false, false]),
+            Probe::Refused(_) | Probe::NoVertex => None,
+        }
+    }
+    let tol = Tol::witness();
+    let block = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+    let over = crate::test_support_fixtures::prism_z::<Interval>(&block, 0.0, 1.0, tol).body;
+    let point = crate::test_support_fixtures::prism_z::<f64>(&block, 0.0, 1.0, tol).body;
+    let tally = run(
+        ("probe", 0x1125_300a, 3_000),
+        |draw| draw.half(tol),
+        |draw| -> Pose {
+            let count = draw.pick(&[1usize, 2, 3]);
+            let at = (0..count).map(|_| {
+                let still = |x: f64| (x, 0.0, 0.0);
+                let near = draw.pick(&[0.0, 1.0]);
+                let (turning, moved) = (turning(draw, near), draw.moved(near, tol));
+                let near = draw.pick(&[turning, moved]);
+                let mut at = [near, still(draw.pick(&[0.4, 0.4, 1.7])), still(0.3)];
+                at.rotate_right(draw.pick(&[0usize, 1, 2]));
+                at
+            });
+            (at.collect(), draw.pick(&[0, 0, 0, 1]))
+        },
+        |p, pose| read(&over, p, pose),
+        |p, pose| read(&point, p, pose),
+    );
+    tally.holds_beside("probe_vertices", 800);
+}
+
+/// **A vertex passed on another finding's word stays on the record as unread**:
+/// by its escalation, or by its name where it left none.
+#[test]
+fn a_vertex_passed_over_is_left_on_the_record() {
+    use crate::solid_contain::PointInSolidError;
+    let mut keys = slotmap::SlotMap::<VertexKey, ()>::with_key();
+    let at: Vec<_> = (0..3).map(|k| (keys.insert(()), k)).collect();
+    let passed = at[1].0;
+    let read = |refused: fn() -> PointInSolidError| {
+        let bracket = k_stats::Bracket::open();
+        let place = |k| match k {
+            1 => Err(refused()),
+            _ => Ok(crate::solid_contain::SolidContainment::Out),
+        };
+        assert_eq!(probe_vertices(&at, place, |v| v == passed), Probe::Clear);
+        let log = bracket.finish();
+        let named = (log.marks.iter()).filter(|mark| {
+            matches!(
+                mark.item,
+                k_stats::MarkItem::Named(CandidateRead::Unread, _)
+            )
+        });
+        (named.count(), log.escalations.len())
+    };
+    assert_eq!(
+        read(|| PointInSolidError::RayExhausted),
+        (1, 0),
+        "on no margin"
+    );
+    let on_a_margin = || {
+        let gap = geom_core::test_support::StandIn::Reading;
+        let mid = f64::midpoint(band().zero(), band().escalate());
+        let diag = decide(gap, Margin::of(mid), band()).unwrap_err().erased();
+        PointInSolidError::Escalated {
+            face: FaceKey::default(),
+            diag,
+        }
+    };
+    assert_eq!(read(on_a_margin), (0, 1), "on a margin");
 }
