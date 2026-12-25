@@ -83,6 +83,8 @@ mod a_retimed_straight_rim_imports_on_its_wall;
 mod a_revolved_pole_or_apex_imports_as_built;
 #[path = "a_ringed_curved_face_reads_back.rs"]
 mod a_ringed_curved_face_reads_back;
+#[path = "a_ruled_vase_comes_back.rs"]
+mod a_ruled_vase_comes_back;
 #[path = "a_seamless_frustum_wall_stands_at_the_origin.rs"]
 mod a_seamless_frustum_wall_stands_at_the_origin;
 #[path = "a_section_edge_printed_against_its_build_is_carried_on_it_run_back.rs"]

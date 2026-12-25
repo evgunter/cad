@@ -604,6 +604,10 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::ChangeNormal => {
                 "whether a face leaves its edge where the edge turns from convex to concave"
             }
+            R::ChangePast => {
+                "whether a face keeps to its edge from where the edge turns from convex to \
+                 concave to the vertex beside it"
+            }
             R::RowOrder => {
                 "whether an edge's faces meet alike whichever order their spline pieces end in at \
                  one place on it"

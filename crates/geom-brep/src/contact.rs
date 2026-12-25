@@ -92,7 +92,7 @@
 
 mod change;
 
-pub(crate) use change::{ChangeThere, changes_over, place_at};
+pub(crate) use change::{ChangeThere, changes_over, place_at, reach_past};
 
 use std::borrow::Cow;
 use std::rc::Rc;
@@ -141,6 +141,9 @@ geom_core::decisions! {
         /// Where two faces change how they meet, how far a chart leaves
         /// the edge: nowhere, where the face has no normal there.
         ChangeNormal,
+        /// Between such a place and the edge's end beside it, how far a face
+        /// goes from the edge.
+        ChangePast,
         /// The edge's class does not turn on the order its curves'
         /// breakpoints fall in, where that order is not decided.
         RowOrder,

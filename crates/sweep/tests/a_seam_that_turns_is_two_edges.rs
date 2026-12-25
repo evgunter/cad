@@ -344,42 +344,74 @@ fn a_strut_to_a_walls_point_turns_flat_and_refuses_a_fold_and_a_pinch() {
     }
 }
 
+/// The pointed wall's neighbour leaves its point `by` below the way of the
+/// pointed wall, whose side is `wide` long: the crease the strut's pieces
+/// read, `None` for one that is open.
+fn beside_a_point(wide: f64, by: f64) -> Result<Vec<Option<Convexity>>, LoftError> {
+    use geom_brep::WedgeVerdict;
+    let band = geom_core::Band::linear(Tol::witness()).unwrap();
+    let foot = [(0.0, 0.0), (wide, 0.0), (2.0, 2.0), (0.0, 2.0)];
+    let head = [(0.5, 1.0), (1.5, 1.0 - by), (1.5, 2.0)];
+    let ends: [(usize, &[usize]); 2] = [(4, &[0, 1, 2, 3]), (3, &[0, 0, 1, 2])];
+    let built = loft_body::<f64>(
+        &[vec![polygon(&foot)], vec![polygon(&head)]],
+        &stacked_at(&[0.0, 1.0]),
+        &vertex_struts(&[&ends]),
+        1,
+        Tol::witness(),
+    )?;
+    let run = built.seam_edges[0][1][0].own().unwrap();
+    let read = |edge| match topo::edge_wedge(&built.body, edge, band) {
+        Some(WedgeVerdict::Crease { convexity, .. }) => Some(convexity),
+        Some(WedgeVerdict::InBand(_)) => None,
+        other => panic!("{wide} {by:e}: {other:?}"),
+    };
+    Ok(run.pieces().map(read).collect())
+}
+
 /// **A turn that runs into a wall's point is cut wherever its last piece
 /// is a crease, and claims none where it is not.** The neighbour's side
 /// goes `by` below the pointed wall's way at the point, so the strut turns
-/// `by / (2 + by)` of its length short of it, and leans the other way by
+/// some `by / 2` of its length short of it, and leans the other way by
 /// about `by` from there on. Down to a thousand bands that is two edges.
 /// Within a hundred the last piece is no decided crease, so the strut stays
 /// whole with its class open, which DESIGN allows of a stretch that is not
 /// decided. Where the side stops short of that way the strut is convex
-/// whole. Every one builds.
+/// whole.
 #[test]
 fn a_turn_beside_a_walls_point_is_cut_or_left_open() {
-    use geom_brep::WedgeVerdict;
-    let band = geom_core::Band::linear(Tol::witness()).unwrap();
-    let zero = band.zero();
-    let read = |by: f64| -> Vec<Option<Convexity>> {
-        let built = square_to_corner([0.5, 1.0], [1.0, -by], [1.5, 2.0])
-            .unwrap_or_else(|e| panic!("{by:e}: {e}"));
-        let run = built.seam_edges[0][1][0].own().unwrap();
-        run.pieces()
-            .map(|edge| match topo::edge_wedge(&built.body, edge, band) {
-                Some(WedgeVerdict::Crease { convexity, .. }) => Some(convexity),
-                Some(WedgeVerdict::InBand(_)) => None,
-                other => panic!("{by:e}: {other:?}"),
-            })
-            .collect()
-    };
+    let zero = geom_core::Band::linear(Tol::witness()).unwrap().zero();
+    let read = |by: f64| beside_a_point(2.0, by).unwrap_or_else(|e| panic!("{by:e}: {e}"));
     let turned = [Some(Convexity::Convex), Some(Convexity::Concave)];
-    for by in [1e-1, 2e-3, 1e-3, 1e3 * zero] {
+    for by in [1e-1, 2e-3, 1e-3f64.max(1e3 * zero), 1e3 * zero] {
         assert_eq!(read(by), turned, "{by:e} past the pointed wall's way");
     }
-    for bands in [100.0, 30.0, 10.0, 3.0, 1.0, 0.3] {
+    for bands in [100.0, 30.0, 1.0, 0.3] {
         assert_eq!(read(bands * zero), [None], "{bands} bands past it");
     }
     for by in [0.0, -1e-3] {
         assert_eq!(read(by), [Some(Convexity::Convex)], "{by:e}");
     }
+}
+
+/// **A turn whose kind is not told stays whole only where all that is past
+/// it is decided to lie within the band of the strut.** The neighbour's
+/// side goes 50 bands below the pointed wall's way, so that wall, `wide` at
+/// its foot, is some `25 · wide` bands wide at the turn and narrows from
+/// there to its point. At a tenth of a band the strut is whole and open. At
+/// a few bands neither whether the wall has a direction there nor whether
+/// it keeps to the strut is decided, and the loft refuses as undecided.
+#[test]
+fn a_turn_that_is_not_told_stays_whole_within_the_band_alone() {
+    let zero = geom_core::Band::linear(Tol::witness()).unwrap().zero();
+    let by = 50.0 * zero;
+    let read = beside_a_point(0.004, by).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(read, [None], "a tenth of a band wide");
+    let read = beside_a_point(0.12, by);
+    assert!(
+        matches!(read, Err(LoftError::TurnUndecided { .. })),
+        "three bands wide: {read:?}"
+    );
 }
 
 /// **A fold and a pinch refuse, naming the sides that run apart, and the

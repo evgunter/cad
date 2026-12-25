@@ -27,7 +27,7 @@ use crate::EdgeEnd;
 
 use super::{
     Along, BVec, Bern, ContactArms, ContactRead, DEPTH, Directions, END_DEPTH, HeldImage, Piece,
-    PieceRead, explore, row_pieces,
+    PieceRead, PosedRow, explore, row_pieces,
 };
 
 /// How many times a bracket is halved: a place within `2^-40` of its knot
@@ -231,6 +231,55 @@ pub(crate) fn place_at<T: Decide>(
     let cut = cover.iter().find(|cut| cut.origin == place.cut)?;
     let sine = &cut.directions.as_deref()?.sine;
     Some(Ok(cut.map.at(step(sine, share(place.num)))))
+}
+
+/// **How far a face goes from the edge between the carrier's `t` and the edge's
+/// `end`**, at most: its farthest point there from the edge's point at its
+/// own height, in metres. Read where the face's chart runs along the edge
+/// in one straight span, as a loft's slab wall does; `None` elsewhere, and
+/// for a plane.
+///
+/// Every net row of such a chart is a line along the edge, and a point of
+/// the face at `s` is a mean of the rows' points at `s` (positive weights),
+/// so it is no farther from the edge than one of those is. A row whose two
+/// weights are `w₀` and `w₁` is at `s` within `|w₁ − w₀| / 4·min(w₀, w₁)` of
+/// its length from the point `s` of the way along it, and that point's
+/// distance from the edge's is convex in `s`: greatest at one of the ends.
+pub(crate) fn reach_past<T: Decide>(
+    face: (&Surface<T>, Option<HeldImage<'_, T>>),
+    span: (T, T),
+    (t, end): (T, EdgeEnd),
+    band: Band,
+) -> Option<T> {
+    let (chart, image) = super::wall(face.0, face.1)?;
+    let row = PosedRow::of(chart, image.0, span, band)?.ok()?;
+    let net = &row.row.chart;
+    if net.control_counts().0 != 2 || !matches!(row.run, super::Run::Line) {
+        return None;
+    }
+    let past = [
+        row.place(0, t).at,
+        match end {
+            EdgeEnd::Start => T::zero(),
+            EdgeEnd::Finish => T::one(),
+        },
+    ];
+    let line = |j: usize| {
+        let ends = row.row.row(j);
+        let point = |[x, y, z, w]: [T; 4]| Vec3::new(x / w, y / w, z / w);
+        let (a, b) = (point(ends[0]), point(ends[1]));
+        let (w0, w1) = (ends[0][3], ends[1][3]);
+        let skew = (w1 - w0).abs() / (T::from_f64(4.0) * w0.min(w1));
+        (a, b, (b - a).norm() * skew)
+    };
+    let (a, b, own) = line(0);
+    (1..net.control_counts().1)
+        .map(line)
+        .map(|(p, q, off)| {
+            let apart = |s: T| ((p - a) * (T::one() - s) + (q - b) * s).norm();
+            past.map(apart).into_iter().fold(T::zero(), T::max) + off + own
+        })
+        .reduce(T::max)
 }
 
 impl<T: Decide> Directions<T> {

@@ -377,6 +377,7 @@ fn a_fold_beside_a_pinch_is_not_read_flat() {
                     near.push([-way * size, size]);
                     far.push([way * drop + level * (1.0 + k), -drop]);
                     let out = pair(&near, &far, size);
+                    if let Err(e) = &out { println!("PK size {size:e} {widths} {fold}: {}", kind(e)); }
                     let read = match &out {
                         Ok(_) => "flat",
                         Err(LoftError::Skin(SkinError::Match(MatchError::WallsFold {
@@ -797,4 +798,43 @@ fn an_elbows_rims_turn_where_its_chords_leave_the_caps() {
         }
     }
     assert!(turned > 0 && folds > 0, "{turned} turned, {folds} folds");
+}
+
+#[test]
+fn scratch_cost() {
+    use std::time::Instant;
+    let mut rng = test_utils::fuzz::start("a_turns_oracle");
+    let tol = Tol::witness();
+    let mut by: std::collections::BTreeMap<(usize, usize, bool), (usize, [f64; 4])> = Default::default();
+    for _ in 0..400 {
+        let n = 3 + rng.below(4);
+        let count = 2 + rng.below(2);
+        let degree = if count == 3 && rng.unit() < 0.6 { 2 } else { 1 };
+        let rough = rng.range(0.0, 1.0);
+        let twist = rng.range(0.0, 2.6);
+        let sections: Vec<Vec<P>> = (0..count).map(|_| { let spin = rng.range(-twist, twist); star(&mut rng, n, spin, rough) }).collect();
+        let zs: Vec<f64> = (0..count).map(|i| 1.3 * i as f64).collect();
+        let profiles: Vec<Section> = sections.iter().map(|s| section(s)).collect();
+        let places = stacked_at(&zs);
+        let t0 = Instant::now();
+        let whole = sweep::test_support::loft_body_unparted::<f64>(&profiles, &places, degree, tol);
+        let t1 = Instant::now();
+        let parted = sweep::test_support::loft_body_construction::<f64>(&profiles, &places, &LoftMatch::InOrder, degree, tol);
+        let t2 = Instant::now();
+        let Ok(parted) = parted else { let e = by.entry((count, degree, true)).or_default(); e.0 += 1; e.1[3] += (t2 - t1).as_secs_f64(); continue };
+        if whole.is_err() { continue }
+        let turned = parted.seam_edges[0].iter().flatten().filter_map(sweep::Seam::own).chain(parted.rim_edges[0].iter().flatten().flatten().flatten()).any(|r| r.is_parted());
+        let t3 = Instant::now();
+        let _ = loft_body::<f64>(&profiles, &places, &LoftMatch::InOrder, degree, tol);
+        let t4 = Instant::now();
+        if turned { continue }
+        let e = by.entry((count, degree, false)).or_default();
+        e.0 += 1;
+        e.1[0] += (t1 - t0).as_secs_f64();
+        e.1[1] += (t2 - t1).as_secs_f64();
+        e.1[2] += (t4 - t3).as_secs_f64();
+    }
+    for ((count, degree, refused), (n, t)) in by {
+        println!("PC sections {count} degree {degree} refused {refused}: {n} lofts, mean ms unparted {:.1} parted {:.1} whole door {:.1} refusal {:.1}", 1e3*t[0]/n as f64, 1e3*t[1]/n as f64, 1e3*t[2]/n as f64, 1e3*t[3]/n as f64);
+    }
 }

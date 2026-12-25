@@ -9,6 +9,7 @@ use geom_core::{Band, Lever, Margin};
 use super::{WedgeEscalation, WedgeRung, WedgeWalk};
 use crate::contact::{
     ChangeThere, Contact, ContactArms, ContactRead, HeldImage, LazyArm, changes_over, place_at,
+    reach_past,
 };
 use crate::dihedral::{decide_magnitude, smooth_pairing};
 use crate::enters::OutwardNormal;
@@ -77,9 +78,11 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
     /// All of it is read on the value channel, and each place formed at `T`.
     ///
     /// The piece at each end is halved on toward the vertex, where a face
-    /// may come to a point ([`Change::beside`]). A change there is left
-    /// out where a face does not leave the edge by more than the band: all
-    /// that is past it lies as close to the edge.
+    /// may come to a point ([`Change::beside`]). **A change there that is
+    /// not decided flat or a fold is left out only where a face is decided
+    /// to lie, from there to the vertex, within the band of the edge**
+    /// ([`ContactRead::ChangePast`]): so what is left out is never larger
+    /// than the band.
     ///
     /// # Errors
     ///
@@ -128,24 +131,37 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
                 let kind = self.stand(change, extent, band);
                 (change, kind)
             });
-            read.filter(|(change, kind)| change.beside.is_none() || clears_the_edge(kind))
-                .map(|(change, kind)| {
-                    let kind = kind?;
-                    let t = place_at(faces, self.carrier, self.span, change.place, band)
-                        .unwrap_or_else(|| {
-                            unreachable!(
-                                "the cover at a scalar is its value channel's, cut for cut"
-                            )
+            let ends_within = |change: &ChangeThere<T::Value>| {
+                let place = place_at(on_values.faces, &carrier, span, change.place, band);
+                let past = place.and_then(Result::ok).zip(change.beside);
+                past.is_some_and(|past| {
+                    on_values.faces.into_iter().any(|face| {
+                        reach_past(face, span, past, band).is_some_and(|far| {
+                            let read =
+                                decide_magnitude(ContactRead::ChangePast, Margin::of(far), band);
+                            matches!(read, Ok(Magnitude::Zero))
                         })
-                        .map_err(unread)?;
-                    Ok(Change {
-                        t,
-                        kind,
-                        to: self.convexity_of(change.past),
-                        beside: change.beside,
                     })
                 })
-                .collect()
+            };
+            read.filter(|(change, kind)| {
+                matches!(kind, Ok(ChangeKind::Flat | ChangeKind::Fold)) || !ends_within(change)
+            })
+            .map(|(change, kind)| {
+                let kind = kind?;
+                let t = place_at(faces, self.carrier, self.span, change.place, band)
+                    .unwrap_or_else(|| {
+                        unreachable!("the cover at a scalar is its value channel's, cut for cut")
+                    })
+                    .map_err(unread)?;
+                Ok(Change {
+                    t,
+                    kind,
+                    to: self.convexity_of(change.past),
+                    beside: change.beside,
+                })
+            })
+            .collect()
         }))
     }
 
@@ -182,15 +198,5 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
             MaterialPairing::Aligned => ChangeKind::Flat,
             MaterialPairing::Opposed => ChangeKind::Fold,
         })
-    }
-}
-
-/// Whether both faces are decided to leave the edge at a change that stands
-/// so.
-fn clears_the_edge(kind: &Result<ChangeKind, WedgeEscalation>) -> bool {
-    match kind {
-        Ok(ChangeKind::Flat | ChangeKind::Fold) => true,
-        Ok(ChangeKind::Pinch) => false,
-        Err(escalation) => escalation.rung() != WedgeRung::Normal,
     }
 }
