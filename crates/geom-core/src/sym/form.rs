@@ -1423,7 +1423,7 @@ fn settle_gcd(num: &Poly, k: &Poly, budget: SymBudget) -> Option<Poly> {
             let g = gcd::gcd(num, k, &mut work);
             // A gcd found is the gcd at every bound: what the bound
             // stopped on the way to it cost nothing.
-            if g.is_some() {
+            if g.is_some() && !super::review_knob::mutant(9) {
                 RING_STOPS.set(stops);
             }
             let entry = SettledGcd {

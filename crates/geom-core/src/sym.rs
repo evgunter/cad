@@ -2955,7 +2955,9 @@ impl Session {
     fn state(&mut self, a: SymId, b: SymId) {
         self.node.registry.insert(a, b);
         self.node.node_forms.forms_door.clear();
-        self.node.node_forms.ring_door.clear();
+        if !review_knob::mutant(6) {
+            self.node.node_forms.ring_door.clear();
+        }
         for r in &mut self.node.node_forms.retries {
             r.door.clear();
         }
@@ -4498,7 +4500,7 @@ fn form_in(
         // again bit for bit.
         if wider
             && !sess.ring_stopped_at(registry, id)
-            && let Some(f) = sess.first_form(registry, id)
+            && let Some(f) = sess.first_form(registry && !review_knob::mutant(10), id)
         {
             memo.insert(id, f);
             continue;
@@ -4513,7 +4515,7 @@ fn form_in(
             let to = sess.alias(id);
             if to != id {
                 if let Some(f) = memo.get(&to).cloned() {
-                    if first && sess.ring_stopped_at(registry, to) {
+                    if first && !review_knob::mutant(4) && sess.ring_stopped_at(registry, to) {
                         sess.note_ring_stop(registry, id);
                     }
                     memo.insert(id, f);
@@ -4569,7 +4571,11 @@ fn form_in(
                 .get(&node.kids[0])
                 .cloned()
                 .unwrap_or_else(|| Arc::new(Form::poly(Poly::indet(node.kids[0].bits()))));
-            if first && early && sess.ring_stopped_at(registry, node.kids[0]) {
+            if first
+                && early
+                && !review_knob::mutant(5)
+                && sess.ring_stopped_at(registry, node.kids[0])
+            {
                 sess.note_ring_stop(registry, id);
             }
             if notes_causes && sess.over_brackets.budget_short.contains_key(&node.kids[0]) {
@@ -5045,11 +5051,48 @@ struct WalkScope<'s> {
 
 impl Drop for WalkScope<'_> {
     fn drop(&mut self) {
-        (self.sess.rules, self.sess.budget) = self.kept;
+        self.sess.rules = self.kept.0;
+        if !review_knob::mutant(11) {
+            self.sess.budget = self.kept.1;
+        }
         let memo = core::mem::take(&mut self.memo);
         *self.sess.memo_slot(self.slot) = memo;
         #[cfg(feature = "sym-profile-testing")]
         profile::set_attempt(self.outer);
+    }
+}
+
+/// Never merge: the reviewer's switches over the ring attempt, read once a
+/// thread from `REVIEW_RING_KNOB`.
+#[doc(hidden)]
+pub mod review_knob {
+    /// Ask every rung, and hand over no form.
+    pub const NO_SKIP: u8 = 1;
+    /// Run at the session's own terms.
+    pub const FULL_TERMS: u8 = 2;
+    std::thread_local! {
+        static KNOB: core::cell::Cell<u8> = core::cell::Cell::new(
+            std::env::var("REVIEW_RING_KNOB").ok().and_then(|v| v.parse().ok()).unwrap_or(0),
+        );
+    }
+    std::thread_local! {
+        static MUTANT: core::cell::Cell<u32> = core::cell::Cell::new(
+            std::env::var("REVIEW_MUTANT").ok().and_then(|v| v.parse().ok()).unwrap_or(0),
+        );
+    }
+    /// Whether mutant `n` is on (`REVIEW_MUTANT`, one at a time).
+    #[must_use]
+    pub fn mutant(n: u32) -> bool {
+        MUTANT.get() == n
+    }
+    /// The switches on this thread.
+    #[must_use]
+    pub fn get() -> u8 {
+        KNOB.get()
+    }
+    /// Sets them on this thread.
+    pub fn set(k: u8) {
+        KNOB.set(k);
     }
 }
 
@@ -5061,7 +5104,7 @@ impl Drop for WalkScope<'_> {
 /// (`editor_core::drive::DEFAULT_SYM_RETRY` has one's price), and no
 /// measured ask is proved at the session's own terms and not at these.
 fn attempt_budget(budget: SymBudget, bits: u64) -> SymBudget {
-    if bits <= rational::COEFF_BITS {
+    if bits <= rational::COEFF_BITS || review_knob::get() & review_knob::FULL_TERMS != 0 {
         return budget;
     }
     let wider = usize::try_from(bits.div_ceil(rational::COEFF_BITS)).unwrap_or(usize::MAX);
@@ -5131,14 +5174,14 @@ fn walk(
                 early,
                 registry,
                 false,
-                bits > rational::COEFF_BITS,
+                bits > rational::COEFF_BITS && review_knob::get() & review_knob::NO_SKIP == 0,
             )
         })
     };
     let out = if early && rules.angle_sum {
         let stops = form::ring_stops();
         let out = turn::settle(&out, sess).map_or(out, Arc::new);
-        if first && form::ring_stops() != stops {
+        if first && !review_knob::mutant(7) && form::ring_stops() != stops {
             sess.note_ring_stop(registry, root);
         }
         out
@@ -5500,7 +5543,7 @@ fn rungs(
     // stopped that rung's work on the first attempt.** Its rules are the
     // first attempt's, so where nothing was stopped it would build the
     // same forms again.
-    let wider = bits > rational::COEFF_BITS;
+    let wider = bits > rational::COEFF_BITS && review_knob::get() & review_knob::NO_SKIP == 0;
     if rules.early
         && (!wider || sess.ring_stopped_at(false, id))
         && walk(sess, id, WalkKind::Early, attempt, (rules, bits)).is_zero()
@@ -5516,13 +5559,17 @@ fn rungs(
         #[cfg(feature = "sym-profile-testing")]
         let t0 = profile::clock();
         let reduced = rational::with_coeff_bound(bits, || {
-            let budget = attempt_budget(sess.budget, bits);
+            let budget = if review_knob::mutant(12) {
+                sess.budget
+            } else {
+                attempt_budget(sess.budget, bits)
+            };
             algebra::reduce(plain, rules, form::Cx::plain(budget), &sess.atoms)
         });
         #[cfg(feature = "sym-profile-testing")]
         profile::reduce_top_done(t0);
         if attempt == 0 {
-            *top_stopped = form::ring_stops() != stops;
+            *top_stopped = !review_knob::mutant(3) && form::ring_stops() != stops;
         }
         if reduced.as_ref().is_some_and(|f| f.is_zero()) {
             return Some(Rung::Top);
@@ -5534,7 +5581,7 @@ fn rungs(
         && rules.registered
         && rules.early
         && !sess.node.registry.is_empty()
-        && (!wider || sess.ring_stopped_at(true, id))
+        && (!wider || sess.ring_stopped_at(!review_knob::mutant(8), id))
         && walk(sess, id, WalkKind::Door, attempt, (rules, bits)).is_zero()
     {
         return Some(Rung::Door);
@@ -9205,3 +9252,7 @@ mod reading_rows {
         }
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, missing_docs)]
+mod ring_review_rows;

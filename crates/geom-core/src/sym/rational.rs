@@ -546,7 +546,9 @@ impl Rat {
                 #[cfg(feature = "sym-profile-testing")]
                 profile::note(profile::FreezeCause::Coefficient);
                 super::form::refused(super::form::Refusal::Ring);
-                super::form::ring_stopped();
+                if !super::review_knob::mutant(2) {
+                    super::form::ring_stopped();
+                }
                 return None;
             }
             Some(r.num.shl(k))
