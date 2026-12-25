@@ -31,3 +31,10 @@
 - Rubric: idiom and structure 3, test quality 3, honesty of docs 3.
 - Deviations from the body: four, all silent.
 - Adjudication (unblinded, 22:18Z): M1 TAKEN (cured at c1ba0626804437664edd00e479562087ed2eaa99, pushed 22:15Z by the lane's stop hook, before the report). M2 TAKEN as a stated loss with a row, if a count over the suites finds no reader that meets it; no cure here. m1, m3 TAKEN as text; m2 TAKEN (the unpinned field goes); n1 TAKEN; n2, n3 TAKEN as sentences. Style TAKEN but for the enum, left to the implementer.
+
+## Re-read by the second reviewer (same agent, same arm)
+
+- Second fix pass: 22:18Z to 22:35Z (the count that M2 asks for ran on after it). Asked at about 22:36Z, on 4ebf452d900de50aa9a2b2f608bc805b84923105; report 22:48:13Z. Last served model claude-opus-5-6.
+- Tokens, the whole session after the re-read: output 64,363; cache write 291,665; cache read 9,679,018; input 75 (the re-read is the difference from the second review's figures).
+- Verdict APPROVE-WITH-FIXES, on the count. MINOR 2 (both DEMONSTRATED: two mutants green), NOTE 2 (one DEMONSTRATED and main's own, one BY-INSPECTION), 2 style findings. Ran three probes of the bounds, hunts at two zeros on head and main, ten mutants. Report: `probe/briefs/11169/findings-3.md` on `boxfinish/briefs` at b0f48a67060186e1432cec1360442d2edc3fc297.
+- Adjudication (unblinded, 22:49Z): both MINORs TAKEN as rows; the notes TAKEN as text and a new P2 row; style: the double name TAKEN, the tuple left to the implementer.
