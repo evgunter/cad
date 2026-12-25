@@ -2357,7 +2357,7 @@ fn a_result_does_not_cut_what_it_is_made_of() {
 }
 
 /// **A family less some members is, to a combine, the members that stay**:
-/// `m − l`, `m` or `l` written with the members left out or with those that
+/// `m − l` or `l ∩ m`, `m` or `l` written with the members left out or with those that
 /// stay, answers a union of two operands alike. A member that `m` leaves out
 /// is no material of the cut, so a union with it may stand among the drills;
 /// one that stays is, and so is a member that goes from an entry in which
@@ -2366,6 +2366,7 @@ fn a_result_does_not_cut_what_it_is_made_of() {
 /// family.
 #[test]
 fn a_combine_reads_a_family_less_members_as_those_that_stay() {
+    const LANDS: &str = "lands";
     let tol = Tol::witness();
     let Stage {
         doc,
@@ -2388,66 +2389,79 @@ fn a_combine_reads_a_family_less_members_as_those_that_stay() {
             [vec![but(&[0])], vec![at(1), at(2)]],
             [drill(), drill()],
             [of(0), plain(b)],
-            true,
+            LANDS,
         ),
         (
             "one that stays in what is cut",
             [vec![but(&[1])], vec![at(0), at(2)]],
             [drill(), drill()],
             [of(0), plain(b)],
-            false,
+            // The result stands in what is cut, and the drills are none.
+            "emptied",
         ),
         (
             "one that goes from the drills",
             [vec![at(1), one(beside)], vec![at(1), one(beside)]],
             [vec![all(family)], vec![at(0), at(1), at(2)]],
             [of(0), of(1)],
-            false,
+            "itself",
         ),
         (
             "none that stays",
             [vec![one(beside), but(&[0, 1, 2])], vec![one(beside)]],
             [drill(), drill()],
             [plain(copied), plain(b)],
-            true,
+            LANDS,
         ),
     ];
-    for (what, cut, drills, picks, lands) in cases {
+    let shared = (
+        "one that goes from an intersection",
+        [vec![at(1)], vec![at(1)]],
+        [vec![all(family)], vec![at(0), at(1), at(2)]],
+        [of(0), of(1)],
+        "itself",
+    );
+    let cuts = cases.into_iter().map(|case| (case, false));
+    for ((what, cut, drills, picks, want), shared) in cuts.chain([(shared, true)]) {
         let answers = cut.into_iter().zip(drills).map(|(cut, drills)| {
             let (doc, m) = listing(&doc, Bodies::Spelled(cut));
             let (doc, l) = listing(&doc, Bodies::Spelled(drills));
-            let minus = Node::Subtract {
-                from: BodyRead::plain(Operand::Node(m)),
-                tool: Bodies::Spelled(vec![one(l)]),
+            let shaped = if shared {
+                Node::Intersect {
+                    members: Bodies::Spelled(vec![one(l), one(m)]),
+                }
+            } else {
+                Node::Subtract {
+                    from: BodyRead::plain(Operand::Node(m)),
+                    tool: Bodies::Spelled(vec![one(l)]),
+                }
             };
-            let (doc, x) = common::inserted(&doc, minus, tol);
+            let (doc, x) = common::inserted(&doc, shaped, tol);
             let mut session = making(&doc, x.into());
             let offer = session.combine_offer(&BooleanSpec::Union(picks.to_vec()));
             match offer.op {
                 Err(why) => {
-                    let itself = matches!(
-                        &*why,
-                        Refusal::ListedInOperand { why: Listed::ShapesItself(cut), .. }
-                            if cut.id() == x
-                    );
-                    assert!(itself, "{what}: {why}");
-                    None
+                    let said = match &*why {
+                        Refusal::ListedInOperand { why, .. } => match why {
+                            Listed::ShapesItself(cut) if cut.id() == x => "itself",
+                            Listed::ReadBy { reader, .. } if reader.id() == x => "emptied",
+                            _ => "another",
+                        },
+                        _ => "another",
+                    };
+                    (said, 1.0)
                 }
                 Ok(op) => {
                     let out = session.perform(op);
                     assert!(out.refusal.is_none(), "{what}: {:?}", out.refusal);
                     session.pump();
-                    Some(product_volume(&session, what))
+                    (LANDS, product_volume(&session, what))
                 }
             }
         });
-        let answers: Vec<Option<f64>> = answers.collect();
-        assert_eq!(answers[0].is_some(), lands, "{what}: {answers:?}");
-        let alike = match answers[..] {
-            [Some(less), Some(written)] => near(less, written),
-            [None, None] => true,
-            _ => false,
-        };
+        let answers: Vec<(&str, f64)> = answers.collect();
+        let alike = answers.iter().all(|(said, _)| *said == want);
+        let alike = alike && near(answers[0].1, answers[1].1);
         assert!(alike, "{what}: {answers:?}");
     }
 }

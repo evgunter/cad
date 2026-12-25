@@ -658,8 +658,8 @@ impl IndexArg {
 /// the one at `k`, spliced into the list in index order. Several keys
 /// leave out several members, and `xs.less()` none. A list seat takes
 /// it, alone or beside other reads. A key outside the family's range
-/// refuses `member_out_of_range` at `evaluate`, as `xs[k]` does, and a
-/// key written twice refuses `left_out_twice` at the door.
+/// refuses `member_left_out` at `evaluate`, and a key written twice
+/// refuses `left_out_twice` at the door.
 #[pyclass(frozen, module = "pncad", from_py_object)]
 #[derive(Clone)]
 pub(crate) struct SplicedRead {

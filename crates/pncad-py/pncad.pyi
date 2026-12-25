@@ -2192,10 +2192,10 @@ class SplicedRead:
     Every list seat takes one, alone or beside other reads:
     `Doc.assemble([bosses.less(3), result])` shows the result in place
     of boss 3, and members a larger count adds join the list. A key
-    outside the family refuses `member_out_of_range` at `evaluate`, one
-    written twice `left_out_twice` at the door, and two keys that come
-    to one value `member_left_out` at `evaluate`. Each index is a
-    structural slot of the reading node (slot word `left_out`)."""
+    outside the family, or two keys that come to one value, refuse
+    `member_left_out` at `evaluate`, and one written twice
+    `left_out_twice` at the door. Each index is a structural slot of the
+    reading node (slot word `left_out`)."""
 
     def __repr__(self) -> str: ...
 
