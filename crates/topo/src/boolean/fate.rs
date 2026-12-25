@@ -382,6 +382,10 @@ impl Limit {
 pub(super) enum CutError {
     /// A placement limit ([`Limit`]).
     Limit(Limit),
+    /// A placement limit met because a reading was left open. The section
+    /// path refuses with the reading, which a smaller box may close; a
+    /// containment fallback leaves the face uncut, as at any limit.
+    Open(Limit, BooleanError),
     /// Any other refusal.
     Refused(BooleanError),
 }
@@ -416,7 +420,7 @@ impl From<CutError> for BooleanError {
     fn from(e: CutError) -> Self {
         match e {
             CutError::Limit(limit) => Self::ClassificationInvariant { what: limit.what() },
-            CutError::Refused(e) => e,
+            CutError::Open(_, e) | CutError::Refused(e) => e,
         }
     }
 }
@@ -1291,7 +1295,9 @@ fn middle<T: Decide>(curve: &geom_brep::EdgeCurve<T>) -> Point3<T> {
 /// None of them crosses the division, since each runs along an edge of the
 /// kept copy, and so does the division, and two edges of one valid body
 /// touch and never cross. So a middle that is strictly inside or outside speaks for
-/// its whole edge, and one that touches the division says nothing. Every
+/// its whole edge. A middle on the boundary says nothing, whether its edge
+/// runs along the division or only touches it there: where no other middle
+/// decides, that is a typed refusal and never a wrong home. Every
 /// middle is asked, and they must agree: a vertex that several kept corners share can
 /// hold chords on both sides, and then no one piece is the ring's
 /// ([`Limit::RingUnplaced`]).
@@ -1382,13 +1388,30 @@ fn rehome<T: geom_brep::ScalarLanes>(
                         .filter(|o| o.ends.iter().flatten().any(|w| vertices.contains(w)))
                         .map(|o| o.middle),
                 );
-                // any-climb: pin — a_lone_vertex_on_the_new_pieces_edge_goes_with_the_chords_it_is_owed
-                match geom_core::ladder::climb_agreeing(middles, side, |a, b| match (a, b) {
+                // Two that disagree refuse, so over a box a middle left open is
+                // one that a member may read on the other side: only a middle
+                // shown in band is passed over beside one that decides
+                // ([`geom_core::ladder::climb_agreeing`]).
+                let open = |e| CutError::Open(Limit::RingUnplaced, e);
+                let shown = |p| match side(p) {
+                    Rung::InBand(e) if matches!(&e, BooleanError::Escalated { diag, .. } if diag.in_band()) => {
+                        Rung::InBand(e)
+                    }
+                    Rung::InBand(e) | Rung::Blocked(e) | Rung::Unsettled(e) | Rung::Capped(e) => {
+                        Rung::Aborts(Err(open(e)))
+                    }
+                    Rung::Answers(side) => Rung::Answers(side.map_err(CutError::Refused)),
+                    Rung::Aborts(side) => Rung::Aborts(side.map_err(CutError::Refused)),
+                    Rung::Passes => Rung::Passes,
+                };
+                let agree = |a: &Result<bool, CutError>, b: &Result<bool, CutError>| match (a, b) {
                     (Ok(a), Ok(b)) => a == b,
                     _ => false,
-                }) {
+                };
+                // any-climb: pin — a_lone_vertex_on_the_new_pieces_edge_goes_with_the_chords_it_is_owed
+                match geom_core::ladder::climb_agreeing(middles, shown, agree) {
                     Ok(Climb::Answered { answer, .. }) => answer?,
-                    Ok(Climb::Undecided(escalated)) => return Err(escalated.into()),
+                    Ok(Climb::Undecided(e)) => return Err(open(e)),
                     Ok(Climb::Passed) | Err(_) => return Err(Limit::RingUnplaced.into()),
                 }
             }
@@ -1989,6 +2012,10 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
             (_, Place::Along(b)) => (None, Some(b)),
             _ if across => continue,
             _ => {
+                // A run that will draw no chord, since the face holds an edge
+                // along it by then, is among them: its edge does not cross the
+                // division either, and it is asked only where the ring would
+                // refuse without it.
                 let owed: Vec<&Owed<T>> = rest
                     .iter()
                     .filter(|r| {
@@ -2624,7 +2651,12 @@ mod held_in_band_rows {
     }
 
     /// A lone-vertex ring of `face` at `p`.
-    pub(super) fn lone_ring(body: &mut Body<f64>, face: FaceKey, p: Point3<f64>, tol: Tol) -> LoopKey {
+    pub(super) fn lone_ring(
+        body: &mut Body<f64>,
+        face: FaceKey,
+        p: Point3<f64>,
+        tol: Tol,
+    ) -> LoopKey {
         let he = outer_from(body, face, (0.0, 0.0));
         let line = EdgeCurveSpec::line_between(body.half_edge_start_point(he).unwrap(), p);
         let site = MevSite::Fan { he1: he, he2: he };
@@ -2731,7 +2763,11 @@ mod owed_rows {
                 Owed {
                     ends: [
                         elsewhere.clone(),
-                        if at_it { vertex.clone() } else { elsewhere.clone() },
+                        if at_it {
+                            vertex.clone()
+                        } else {
+                            elsewhere.clone()
+                        },
                     ],
                     middle: Point3::new(x, y, 1.0),
                 }
@@ -2787,7 +2823,10 @@ mod owed_rows {
         assert!(unplaced(low(&[Middle::Beside { low: true }], false)));
         assert!(matches!(
             low(&[Middle::On, Middle::InBand], true),
-            Err(CutError::Refused(BooleanError::Escalated { .. }))
+            Err(CutError::Open(
+                Limit::RingUnplaced,
+                BooleanError::Escalated { .. }
+            ))
         ));
     }
 }
