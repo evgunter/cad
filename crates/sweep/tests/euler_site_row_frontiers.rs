@@ -141,7 +141,8 @@ fn a_tilted_circle_strut_on_a_minted_cone_leaves_the_wall_unminted() {
         Vec3::unit_y(),
     );
     let end = carrier.eval(theta);
-    let spec = EdgeCurveSpec::arc_of_circle(carrier, 0.0, theta).unwrap();
+    let spec =
+        EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(carrier), 0.0, theta).unwrap();
     let made = body
         .mev(MevSite::Fan { he1: he, he2: he }, end, spec, tol())
         .unwrap();
@@ -263,9 +264,12 @@ fn a_null_edge_described_on_a_spline_wall_leaves_its_rows_as_found() {
         ),
         geom_core::Size::one(),
     );
-    let whole =
-        EdgeCurveSpec::arc_of_circle(geom::Curve3::Circle(circle), 0.0, circle.period().length())
-            .unwrap();
+    let whole = EdgeCurveSpec::arc_of_circle(
+        geom_brep::StatedCurve::new(geom::Curve3::Circle(circle)),
+        0.0,
+        circle.period().length(),
+    )
+    .unwrap();
     body.set_edge_curve(null.edge, whole, tol()).unwrap();
     assert_eq!(rows(&body), before, "no row moves");
     let findings = validate_pcurves(&body, band());
@@ -574,10 +578,10 @@ fn a_re_parameterized_certified_edge_leaves_its_spline_wall_as_found() {
             start_point(&body, e.he_minus),
         );
         let mut spec = EdgeCurveSpec::line_between(p0, p1);
-        let Curve3::Line(geom::Line { origin, dir }) = spec.carrier else {
+        let Curve3::Line(geom::Line { origin, dir }) = *spec.carrier else {
             unreachable!("line_between builds a line")
         };
-        spec.carrier = Curve3::line(origin - dir.get(), dir);
+        spec.carrier = geom_brep::StatedCurve::new(Curve3::line(origin - dir.get(), dir));
         spec.param_start += 1.0;
         spec.param_end += 1.0;
         let before = wall_images(&body);
