@@ -294,10 +294,17 @@ fn the_meeting_axes_pose_builds_at_the_certified_scalar() {
             .expect("interval props");
         let bracket = m.enclosure.volume_bracket();
         let (lo, hi) = (bracket.lo(), bracket.hi());
+        // The closed-form faces' sum to rounding, and the quadrature's
+        // share to the resolution that was asked for.
+        let closed = m.enclosure.closed.volume;
+        let asked = topo::test_support::pinned_len(tol) * m.enclosure.surface_area;
         assert!(
-            lo <= want && want <= hi && hi - lo <= 1e-9 * want.abs().max(1.0),
-            "{what}: volume {:?} ± {} brackets {want}, no wider than 1e-9 of it",
-            m.enclosure.volume,
+            lo <= want
+                && want <= hi
+                && closed.hi() - closed.lo() <= 1e-9 * want.abs().max(1.0)
+                && m.enclosure.volume_pad <= asked,
+            "{what}: volume [{lo}, {hi}] brackets {want}, its closed sum {closed:?} no wider than \
+             1e-9 of it and its quadrature's ± {} within {asked:e}",
             m.enclosure.volume_pad
         );
         for node in nodes {
