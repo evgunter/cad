@@ -74,6 +74,8 @@ pub struct BooleanRecord<T: Real> {
     /// Per result face, and per discarded face, the operand faces whose
     /// area it holds.
     pub holdings: topo::Holdings,
+    /// The region each discard row of [`Self::naming`] lost.
+    pub lost: topo::LostRegions<T>,
 }
 
 /// **What the split produced**: its two sides, each a body or the
@@ -349,6 +351,7 @@ impl Boolean {
                     coincidences,
                     verdicts,
                     holdings,
+                    lost,
                 } = bb;
                 PairOut::Out(VerbOut {
                     body,
@@ -357,6 +360,7 @@ impl Boolean {
                         naming,
                         verdicts,
                         holdings,
+                        lost,
                     },
                     coincidences,
                     need: geom_core::WorkNeed::ONE,

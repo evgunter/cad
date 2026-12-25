@@ -380,6 +380,16 @@ where
         .map(Arc::new)
 }
 
+/// **A dual `⊔`'s door has closed** ([`AtRestPolicy::leaf_door_closed`]):
+/// told to the base's leaf, whose gate it is.
+pub(crate) fn leaf_door_closed<S>(leaf: &LeafOver<S>, record: &Arc<geom_core::sym::NodeRecord>)
+where
+    S: AtRestPolicy,
+    S::Value: AtRestPolicy,
+{
+    <S::Value as AtRestPolicy>::leaf_door_closed(&leaf.base, record);
+}
+
 /// **What a dual `⊔`'s leaf census decided** ([`AtRestPolicy::leaf_census`]):
 /// the base's, its body beside the same dual body.
 pub(crate) fn leaf_census<S>(

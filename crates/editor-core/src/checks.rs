@@ -378,7 +378,7 @@ pub enum CheckEvidence {
         /// The carried finding.
         finding: Box<at_rest::CarriedCoincidence>,
     },
-    /// A pair the at-rest census could not look at
+    /// What the at-rest check could not look at
     /// ([`at_rest::AtRestEvidence`]): loud, unquietable, and refusing at
     /// no severity (DS6).
     AtRest {
@@ -426,7 +426,7 @@ impl CheckEvidence {
     }
 
     /// **Whether this finding is outside what the document can yet say**
-    /// (CHECKS DS6): a pair the census could not look at
+    /// (CHECKS DS6): what the at-rest check could not look at
     /// ([`Self::could_not_look`]), a count of pieces no assertion could
     /// say ([`PiecesAnswer::None`]), an overlap no assertion could quiet
     /// ([`at_rest::InterferenceFinding::quieting`]): one the kernel
@@ -855,7 +855,7 @@ impl<'a> SaidFinding<'a> {
                 if whole {
                     return say!(
                         f,
-                        "the census could not look: ",
+                        "the check could not look: ",
                         crate::spoken::Said(evidence, by)
                     );
                 }
