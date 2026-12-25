@@ -3876,3 +3876,8 @@ build and takes ten seconds.
 - **PR 11121**, the rest of a closed surface (P1), is in its FULL review (single tier: about 80 lines, but a rule that a wrong sign would turn round silently), frozen at `266f793cb0c`. The merge of PR 11092 waits for it.
 - Its lane counts, over `sweep`'s and `topo`'s fast sets, the pairs that refuse `RestOfSurface`, and the real ones that refuse `SeamBranch` since PR 11058.
 - The standing rules were read again; nothing in them has changed.
+
+### 2026-12-25 13:56Z: a dual does place a swept witness on a face (SCALAR orchestrator)
+
+- Counted over `sweep`'s fast set on PR 11077's head: `ops::place_witness` is asked 1359 times at `f64`, 10 at `Interval` and 4 at `Dual64`, all four from a new row of the witness unit (a rod with a sector taken out, and a thin rod through the gap). So the unit is owed, and it is being built.
+- PR 11077's gates and doc gate pass on its head. `editor-core`'s slow parity rows are owed.
