@@ -242,39 +242,27 @@ const SEAM: [f64; 6] = [0.7, -PI / 2.0, 0.0, PI / 2.0, PI, 2.1];
 fn tool(r: &mut Rng) -> (String, B) {
     let seam = r.of(&SEAM);
     match r.n() % 40 {
-        0..=15 => {
+        0..=23 => {
             let (x, y, z) = (r.span(&X), r.span(&Y), r.span(&Z));
             (format!("box{x:?}{y:?}{z:?}"), bx(x, y, z))
         }
-        16..=21 => {
-            // A rod on z = 0.
-            let (y, x) = (r.of(&Y), r.span(&X));
+        24..=35 => {
+            let (y, x, z) = (r.of(&Y), r.span(&X), r.of(&[0.25, 0.25, 0.75]));
             (
-                format!("rodx y{y} {x:?} seam{seam}"),
-                cyl(0, (y, 0.25), 0.25, x, seam),
+                format!("rodx y{y} z{z} {x:?} seam{seam}"),
+                cyl(0, (y, z), 0.25, x, seam),
             )
         }
-        22 => {
-            let (x, y) = (r.of(&X), r.span(&Y));
-            let z = r.of(&[0.25, 0.75]);
-            (
-                format!("rody x{x} z{z} {y:?} seam{seam}"),
-                cyl(1, (z, x), 0.25, y, seam),
-            )
-        }
-        23..=30 => {
-            let (x, y, z) = (r.of(&X), r.of(&Y), r.span(&Z));
+        _ => {
+            let (x, y, z) = (
+                r.of(&X),
+                r.of(&Y),
+                r.of(&[(-0.5, 0.0), (-0.5, -0.1), (-0.3, 0.0)]),
+            );
             let q = r.of(&[0.1, 0.2, 0.25]);
             (
                 format!("post({x},{y}) r{q} {z:?} seam{seam}"),
                 cyl(2, (x, y), q, z, seam),
-            )
-        }
-        _ => {
-            let (y, x) = (r.of(&Y), r.span(&X));
-            (
-                format!("rodx2 y{y} {x:?} seam{seam}"),
-                cyl(0, (y, 0.75), 0.25, x, seam),
             )
         }
     }
@@ -916,6 +904,148 @@ fn te_corner_table() {
                     };
                 }
                 println!("{line}");
+            }
+        }
+    }
+}
+
+/// The rod's end flush with the plate's corner, the corner a hair off the line; and a split across
+/// a touch beside a hole whose side runs a hair off the line.
+#[test]
+#[ignore]
+fn te_flush_corner() {
+    std::panic::set_hook(Box::new(|_| {}));
+    let w = (0.5 * tol().eps()).sqrt();
+    let both = |what: &str, f: &dyn Fn() -> Result<Vec<B>, String>| {
+        for (m, mode) in [("branch", 0), ("check off", te::OFF | te::OLDMETRE)] {
+            te::set(mode);
+            let got = f();
+            te::set(0);
+            match got {
+                Ok(bs) => {
+                    println!("{what}  {m}: Ok {} bodies", bs.len());
+                    if mode != 0 {
+                        for b in &bs {
+                            println!(
+                                "    records {:?}",
+                                b.records()
+                                    .rows()
+                                    .iter()
+                                    .map(|r| format!("{:?}", r.kind()))
+                                    .collect::<Vec<_>>()
+                            );
+                            let again = topo::finish(
+                                Built::of(b.clone().into_body()).recording(b.records().clone()),
+                                tol(),
+                            );
+                            println!(
+                                "    finished again with the check: {:.400}",
+                                format!("{:?}", again.map(|b| b.bar()))
+                            );
+                        }
+                    }
+                }
+                Err(e) => println!("{what}  {m}: {:.420}", e),
+            }
+        }
+    };
+    for k in [0.0, 0.01, 0.1, 0.3, 0.9] {
+        let d = k * w;
+        for (nm, tip) in [
+            (
+                "tip",
+                vec![(-1.0, -0.5), (0.0, -0.5), (0.2, d), (0.0, 0.5), (-1.0, 0.5)],
+            ),
+            ("diamond hole", vec![]),
+        ] {
+            let loops = if tip.is_empty() {
+                vec![
+                    vec![(-1.0, -0.5), (1.0, -0.5), (1.0, 0.5), (-1.0, 0.5)],
+                    vec![(0.2, d), (0.4, 0.2), (0.6, 0.0), (0.4, -0.2)],
+                ]
+            } else {
+                vec![tip]
+            };
+            let pl = prism(loops.iter().map(|l| corners(l)).collect()).unwrap();
+            let rod = cyl(0, (0.0, 0.25), 0.25, (-0.6, 0.2), 0.7);
+            both(
+                &format!("eps {:e} {nm} off by {d:e}, union", tol().eps()),
+                &|| body(topo::union(&pl, &rod, tol())).map(|b| vec![b]),
+            );
+        }
+        let rim = corners(&[(-1.0, -0.5), (1.0, -0.5), (1.0, 0.5), (-1.0, 0.5)]);
+        let Some(pl) = prism(vec![
+            rim,
+            corners(&[(-0.3, d), (0.05, 0.0), (0.05, 0.1), (-0.3, 0.1)]),
+        ]) else {
+            continue;
+        };
+        let long = cyl(0, (0.0, 0.25), 0.25, (-0.6, 0.6), 0.7);
+        te::set(te::OFF | te::OLDMETRE);
+        let u = body(topo::union(&pl, &long, tol()));
+        te::set(0);
+        let Ok(u) = u else {
+            println!("hole side: union {:.200}", u.unwrap_err());
+            continue;
+        };
+        let plane =
+            topo::test_support::split_plane(Point3::new(0.013, 0.0, 0.0), Vec3::unit_x(), tol());
+        both(
+            &format!(
+                "eps {:e} hole's side off by {d:e} to 0, split square across",
+                tol().eps()
+            ),
+            &|| {
+                let s = topo::split(&u, &plane, tol()).map_err(|e| format!("{e:?}"))?;
+                Ok([s.above.body().cloned(), s.below.body().cloned()]
+                    .into_iter()
+                    .flatten()
+                    .collect())
+            },
+        );
+    }
+}
+
+/// A ball in a whole tube, its poles on the circle it touches round: the faces' record alone.
+#[test]
+#[ignore]
+fn te_pole_on_the_circle() {
+    let wall = corners::<f64>(&[(0.2, -1.0), (0.5, -1.0), (0.5, 0.5), (0.2, 0.5)]);
+    let tube = rev(wall, Revolution::Full);
+    for (nm, pole) in [
+        ("y", Vec3::unit_y()),
+        ("x", Vec3::unit_x()),
+        ("z", Vec3::unit_z()),
+    ] {
+        for spin in [0.0, 0.6] {
+            let ball = rot(
+                &done(ball_poled(0.2, Vec3::zero(), pole, tol())),
+                pole,
+                spin,
+            );
+            let mut g: Body<f64> = tube.clone().into_body();
+            topo::graft_disjoint(&mut g, &ball).unwrap();
+            let balls: Vec<_> = g
+                .faces()
+                .map(|(k, _)| k)
+                .filter(|&k| matches!(g.face_surface(k).unwrap(), geom::Surface::Sphere { .. }))
+                .collect();
+            let bore = g.faces().map(|(k, _)| k).find(|&k| matches!(g.face_surface(k).unwrap(), geom::Surface::Cylinder { radius, .. } if radius.get() < 0.3)).unwrap();
+            let rec = topo::test_support::records(
+                &g,
+                balls
+                    .iter()
+                    .map(|&b| (topo::Cell::Face(b), topo::Cell::Face(bore))),
+            );
+            for (m, mode) in [("branch", 0), ("check off", te::OFF | te::OLDMETRE)] {
+                te::set(mode);
+                let got = topo::finish(Built::of(g.clone()).recording(rec.clone()), tol());
+                te::set(0);
+                println!(
+                    "pole {nm} spin {spin} {} ball faces  {m}: {:.700}",
+                    balls.len(),
+                    format!("{:?}", got.map(|b| b.bar()))
+                );
             }
         }
     }
