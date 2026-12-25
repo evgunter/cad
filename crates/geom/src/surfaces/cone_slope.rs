@@ -470,14 +470,6 @@ impl<T: Real> ConeSlope<T> {
     }
 }
 
-/// The one mint again, through [`ConeSlope::lifted`].
-impl<T: Real> geom_core::scalar_map::MapScalar<T> for ConeSlope<T> {
-    type At<U: Real> = ConeSlope<U>;
-    fn walked<W: geom_core::lift::Walk<T>>(&self, walk: &W) -> ConeSlope<W::To> {
-        self.lifted(walk)
-    }
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod cone_slope_rows {
