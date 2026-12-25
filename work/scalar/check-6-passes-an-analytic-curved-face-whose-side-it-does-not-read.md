@@ -71,10 +71,16 @@ bodies), the faces besides the torus's whose side is not read:
 spindle sheets are read as encoding none. The 94 are not sorted yet into
 lunes and caps.
 
-## Check 7's rule for a negative volume
+## Check 7's rule for a negative volume is pinned by no row found
 
 Check 7 refuses a volume that is definitely negative even where the rays read
-the body upright (`plus_v_errors`, `crates/topo/src/validate.rs`). Its rows
-are a lone torus face with its bit turned and a donut inside out
-(`crates/sweep/tests/a_torus_is_claimed_once.rs`): neither has a side to
-read, and a count of one says nothing of them.
+the body upright (`plus_v_errors`, `crates/topo/src/validate.rs`). It is there
+for a face wound against its sense whose side check 6 does not read. With that
+refusal taken out, `topo`'s fast set was green (6657 rows at `dc72b7e179a`),
+and so are the rows that expect `NegativeVolume` of a lone torus face with its
+bit turned and of a donut inside out
+(`crates/sweep/tests/a_torus_is_claimed_once.rs`): the rays refuse both.
+
+Twelve bodies with their curved faces wound against their senses were tried
+for one that the rule alone refuses, and none was. A cylinder or a cone face
+whose side is not read is what is left to try.
