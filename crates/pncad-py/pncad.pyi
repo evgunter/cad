@@ -302,8 +302,9 @@ class EvaluationError(PncadError):
 
 class ReachedCap:
     """A cap a refused node reached (`EvaluationError.capped`, and
-    `AtRestEvidence.capped` for a node of a part): the search was still narrowing its answer when the work it was allowed
-    ran out, so a run with a larger `work_factor=` may answer it.
+    `AtRestEvidence.capped` for a node of a part): the search was still
+    narrowing its answer when the work it was allowed ran out, so a run
+    with a larger `work_factor=` may answer it.
 
     `cap` names the cap, `unit` says what it counts, `allowed` is how
     much the run allowed and `spent` how much the search used before the
