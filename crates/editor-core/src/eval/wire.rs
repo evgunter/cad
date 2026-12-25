@@ -1640,8 +1640,8 @@ pub(super) fn member_port<T: topo::AtRestPolicy + Decide>(
 
 /// **The refusal of a family that is not of bodies**, read by place
 /// alone ([`super::FamilyResult::bodies_of_family`]): a family of splits,
-/// of measures or of anything else, which no `(node, index)` address
-/// reads, in the family's own word.
+/// of measures or of anything else, whose members are not one body each,
+/// in the family's own word.
 pub(super) fn not_of_bodies<T: topo::AtRestPolicy + Decide>(
     family: &super::FamilyResult<T>,
 ) -> NodeErrorKind {
