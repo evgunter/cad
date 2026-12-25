@@ -49,20 +49,21 @@ The button names the pattern "beside Shell, which uses it", the member does not 
 
 **m3. A held group takes in a bolt without the pattern that it rests on.** Demonstrated [s_mated]; new. The group in the product lists the pattern, a second pattern repeats it upwards, and a bolt is mated to the *second* layer. A press on member 0, in the product already, adds the bolt alone (3 to 3.040), standing on nothing. The filter for `Asked::Shown` drops the second pattern and keeps what is mated only to it. Main brought both, the pattern over itself. Held would be right, or the bolt only where it is mated to what is listed.
 
-**m4. Faults that no row sees.** Demonstrated, one at a time, over `rows_in_lists.rs` and the two "used up" rows of `lists_keep_their_entries.rs`:
+**m4. Faults that no row sees.** Demonstrated, one at a time, over all 104 rows of `rows_in_lists.rs`, `lists_keep_their_entries.rs` and `pattern_of_a_pattern.rs`, slow ones included (the first and third over a part of them, enough to go red):
 
 | Fault | Rows red |
 |---|---|
 | the member is not split from the entry (`apart` always none) | 1 |
 | what was made of the family joins (the `Shown` filter off) | 1 |
-| every feature counts as shown | 2 |
-| **`but` never set** | **none** (77 rows, `product_group.rs` too) |
+| no feature counts as missing | 2 |
+| an empty slot counts as a whole product | 2 |
+| **`but` never set** | **none** |
 | **a cut's tool counts as shown** (`By::Cutting` let in) | **none** |
 | **the world copies' takers not read** | **none** |
 | **`Whole` not turned into `Shown(0)`** in `write_group` | **none** |
 | **`now` without the body itself** | **none** |
 
-`but` is a new field of the walk, and at one level `entry.written` does its work. The level where it is needed is M1.
+`but` is a new field of the walk, and at one level `entry.written` does its work. The level where it is needed is M1. The last line but one is the last row of the PR's own table (no group, a pattern of each, the pattern: 3), so that row looks unpinned.
 
 ## Your questions
 
@@ -79,9 +80,10 @@ The button names the pattern "beside Shell, which uses it", the member does not 
 
 ## Checks
 
-SUITE
+- The viewer's fast set with `app`, at `de712d1441`, no probe or fault in the tree: 2797 passed of 2797.
+- The 104 rows above, slow ones included, pass with every fault switched off.
 - Hosted at `9ef6a1c362`: "test (app)", "slow set" and "viewer app feature" pass; lint is red on N3's five.
-- **Not run**: the viewer's slow rows here, any kernel row, clippy, the web build, the app itself on a screen. Mirrors, cuts by bodies of another space, grids in these tables (the PR's rows have them), groups inside groups, and two groups of one family. The five faults were not tried against the rest of the viewer's rows.
+- **Not run**: the viewer's other slow rows, any kernel row, clippy, the web build, the app itself on a screen. Mirrors, cuts by bodies of another space, grids in these tables (the PR's rows have them), groups inside groups, and two groups of one family. The faults were not tried against the rest of the viewer's rows.
 
 ## Style
 
