@@ -357,7 +357,7 @@ fn probe_loops() {
                 s.spawn(move || {
                     let mut out = String::new();
                     for i in (0..each * 7).filter(|i| i % 4 == job) {
-                        let mut g = Rng(0x1234_5678_9abc_def1 ^ ((i as u64 + 1) * 0x9e37_79b9_7f4a_7c15));
+                        let mut g = Rng(0x1234_5678_9abc_def1 ^ (i as u64 + 1).wrapping_mul(0x9e37_79b9_7f4a_7c15));
                         g.next();
                         let (steps, end, closes, e) = draw(&mut g, i % 7);
                         let band = Band::linear_at(Tol::witness(), e).unwrap();

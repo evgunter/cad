@@ -1,5 +1,5 @@
 diff --git a/crates/topo/src/loop_winding/turn.rs b/crates/topo/src/loop_winding/turn.rs
-index 4e987dda7..ed374bf43 100644
+index 4e987dda7..877e68f75 100644
 --- a/crates/topo/src/loop_winding/turn.rs
 +++ b/crates/topo/src/loop_winding/turn.rs
 @@ -68,6 +68,12 @@
@@ -74,7 +74,7 @@ index 4e987dda7..ed374bf43 100644
              };
 -            let past = past(length);
 +            let mut past = past(length);
-+            if plant("no_bar_when_coarse") && count < 2 {
++            if plant("no_bar") || plant("no_bar_when_coarse") && count < 2 {
 +                past = past - past;
 +            }
 +            if plant("reads_from_sixteen") && count < 2 {
