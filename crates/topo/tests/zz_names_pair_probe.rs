@@ -256,3 +256,63 @@ fn a_pairs_verdict_in_a_crowd_is_its_verdict_alone() {
     }
     assert!(bad.is_empty(), "{} rows", bad.len());
 }
+
+/// What an escalation's sentence says beside a decided meeting of the
+/// same two cells.
+#[test]
+fn zz_an_escalation_beside_a_decided_meeting_of_its_cells() {
+    use topo::{CensusContact, EntityId};
+    let eps = Tol::witness().eps();
+    let mut said = BTreeMap::new();
+    let mut see = |body: &Body<f64>, es: &[ValidationError]| {
+        let id = |c: topo::Cell| match c {
+            topo::Cell::Face(f) => EntityId::Face(f),
+            topo::Cell::Edge(e) => EntityId::Edge(e),
+            topo::Cell::Vertex(v) => EntityId::Vertex(v),
+        };
+        let met: Vec<(String, EntityId, EntityId)> = es
+            .iter()
+            .filter_map(|e| match e {
+                ValidationError::UnrecordedContact {
+                    contact: CensusContact::EdgeFacePierce { edge, face },
+                    ..
+                } => Some((e.to_string(), EntityId::Edge(*edge), EntityId::Face(*face))),
+                _ => {
+                    let [x, y] = topo::census_contact_row(e)?.cells;
+                    Some((e.to_string(), id(x), id(y)))
+                }
+            })
+            .collect();
+        for e in es {
+            if let ValidationError::CensusEscalated { a, b, .. } = e {
+                for (m, x, y) in &met {
+                    if (a, b) == (x, y) || (a, b) == (y, x) {
+                        *said.entry(format!("{e}\n   BESIDE {m}")).or_insert(0) += 1;
+                    }
+                }
+            }
+        }
+        let _ = body;
+    };
+    for k in [10.0, 300.0, 1000.0] {
+        for pose in poses() {
+            let b = common::meeting::sunk_on_an_edge(&pose, k * eps, Tol::witness());
+            see(&b, &errs(&b, &ContactRecords::default()));
+        }
+    }
+    let poses = poses();
+    for k in 0..300u64 {
+        let mut r = Rng((7_000_003 + k).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+        let pose = &poses[(r.next() >> 11) as usize % poses.len()];
+        let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            [shape(&mut r, pose, eps), shape(&mut r, pose, eps)]
+        }));
+        let Ok(b) = made else { continue };
+        let (two, _) = graft(&[&b[0], &b[1]]);
+        see(&two, &errs(&two, &ContactRecords::default()));
+    }
+    for (s, n) in &said {
+        println!("{n} x {s}");
+    }
+    println!("KINDS {}", said.len());
+}
