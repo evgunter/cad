@@ -3001,6 +3001,12 @@ impl DocSession {
         self.eval.busy()
     }
 
+    /// Whether the picture is of the newest document, and that one's run is
+    /// not whole: what is said of a run that stopped on the way.
+    pub(crate) fn shows_newest_in_part(&self) -> bool {
+        self.busy() && self.landed_generation() == Some(self.generation)
+    }
+
     /// The two reads above as [`Outstanding`] — the one value a
     /// consumer of "is there work outstanding" is given, read here by
     /// NAME rather than paired into an argument list.

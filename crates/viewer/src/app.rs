@@ -197,14 +197,23 @@ const VARIABLES_SHARE_CAP: f32 = 0.3;
 /// on screen (`frame::Progress::Canceled`).
 const CANCELED_LINE: &str = "canceled — showing an older result";
 
+/// [`CANCELED_LINE`] where the picture is of the document as it stands,
+/// with what the run had worked out of it when it was canceled.
+const CANCELED_IN_PART_LINE: &str = "canceled — showing what was worked out";
+
 /// What the toolbar says while a run that ran out of its member budget
 /// leaves an older picture on screen (`frame::Progress::Exhausted`),
 /// spoken from `doc`.
 fn exhausted_line(
-    doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
+    session: &crate::session::DocSession,
     out: crate::session::OutOfBudget,
 ) -> String {
-    format!("showing an older result: the run {}", out.said(doc))
+    let shown = if session.shows_newest_in_part() {
+        "showing what was worked out"
+    } else {
+        "showing an older result"
+    };
+    format!("{shown}: the run {}", out.said(session.doc()))
 }
 
 /// `color` as the toolkit's own colour type.
@@ -2037,7 +2046,7 @@ impl ViewerApp {
         index: &crate::pickindex::PickIndex,
         view: &DisplayView,
     ) -> (SceneStands, Option<(usize, pncad::geom_core::Point3<f64>)>) {
-        let drawn: BTreeSet<_> = index.parts().iter().map(|part| part.node()).collect();
+        let drawn: BTreeSet<_> = index.every().map(|part| part.node()).collect();
         let nothing = |drawn| {
             let followed = None;
             (SceneStands { drawn, followed }, None)
@@ -3737,7 +3746,12 @@ impl ViewerApp {
                 }
                 // Two clauses in a wrapping row, so a sentence:
                 // `widgets::message`.
-                crate::widgets::message(ui, CANCELED_LINE);
+                let line = if self.session.shows_newest_in_part() {
+                    CANCELED_IN_PART_LINE
+                } else {
+                    CANCELED_LINE
+                };
+                crate::widgets::message(ui, line);
                 let offers = crate::recourse::offers(crate::recourse::Failure::Canceled).drawn;
                 if let Some(crate::widgets::Taken::Op(op)) =
                     crate::widgets::offer_controls(ui, &offers, &self.theme, &|_| None)
@@ -3758,7 +3772,7 @@ impl ViewerApp {
                     ui.spinner();
                     ui.ctx().request_repaint();
                 }
-                crate::widgets::message(ui, exhausted_line(self.session.doc(), out));
+                crate::widgets::message(ui, exhausted_line(&self.session, out));
             }
             // No Cancel button beside it, and that is the
             // seam's promise showing through the chrome: the

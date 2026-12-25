@@ -1753,11 +1753,15 @@ impl PickIndex {
             }
             if beside.has_none_yet(eval, node) {
                 held_of.extend(beside.last.run_of(node).map(|of| (node, of)));
-                held.extend(
-                    (beside.last.of_node(node).iter())
-                        .filter(|part| picture.drawn.iter().any(|d| d.draws(node, part.body())))
-                        .cloned(),
-                );
+                for part in beside.last.of_node(node) {
+                    let body = part.body();
+                    if picture.drawn.iter().any(|d| d.draws(node, body)) {
+                        if picture.is_outside(node, body) {
+                            outside.insert((node, body));
+                        }
+                        held.push(part.clone());
+                    }
+                }
                 continue;
             }
             match build_parts(node, picture.indices(doc, node)) {
@@ -1978,7 +1982,7 @@ impl PickIndex {
     }
 
     /// Every body drawn: the parts, then the held ones.
-    fn every(&self) -> impl Iterator<Item = &NodePick> {
+    pub(crate) fn every(&self) -> impl Iterator<Item = &NodePick> {
         self.parts.iter().chain(&self.held)
     }
 
@@ -2272,6 +2276,7 @@ impl PickIndex {
             });
         }
         parts.extend(self.shown_held(display).map(|part| ScenePart {
+            outside: self.is_outside(part.node(), part.body()),
             faded: faded.contains(&part.node()),
             probe: display.space_frame(part.node()),
             placed: crate::scene::composed(display.preview_carry(part.node()), in_space_of(part)),
@@ -2291,8 +2296,7 @@ impl PickIndex {
     /// them stands in a space other than the world.
     pub fn mixes_spaces(&self, display: &DisplayView) -> bool {
         let drawn = || {
-            self.parts
-                .iter()
+            self.every()
                 .filter(|part| !display.hides(part.node(), part.body()))
         };
         drawn().nth(1).is_some()
@@ -3925,9 +3929,10 @@ fn placement(display: &DisplayView, part: &NodePick) -> impl Fn(Point3<f64>) -> 
 }
 
 impl PickIndex {
-    /// Whether a part of `space` is drawn.
+    /// Whether a body of `space` is drawn.
     pub(crate) fn draws_in(&self, space: VarId) -> bool {
-        (self.parts.iter()).any(|part| self.spaces.get(&part.node()) == Some(&space))
+        self.every()
+            .any(|part| self.spaces.get(&part.node()) == Some(&space))
     }
 
     /// The corners of what is drawn in `spaces`, each part as `display`
@@ -3937,8 +3942,7 @@ impl PickIndex {
         display: &DisplayView,
         spaces: &[VarId],
     ) -> Vec<Point3<f64>> {
-        self.parts()
-            .iter()
+        self.every()
             .filter(|part| {
                 !display.hides(part.node(), part.body())
                     && self

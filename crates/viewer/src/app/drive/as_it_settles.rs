@@ -235,12 +235,20 @@ fn a_block_is_drawn_and_picked_while_the_cut_beside_it_is_worked_out() {
 /// frame shows a body of every node, and none faded, captioned or marked.
 ///
 /// *Red if* a node with no result yet is drawn as its inputs, or marked at
-/// once.
+/// once, or loses the shade of a body outside the product, or if the
+/// caption of the space it stands in goes while it is awaited.
 #[test]
 fn a_quick_edit_shows_no_mark_and_never_an_input() {
     let mut bench = Bench::at_rest();
     bench.heights(15.0);
     let nodes: BTreeSet<_> = [bench.cut, bench.block].into();
+    let shades = |bench: &Bench| {
+        let flags = bench.driver.scene().flags().iter();
+        flags.copied().collect::<BTreeSet<_>>()
+    };
+    let at_rest = shades(&bench);
+    let space = "in the space of";
+    assert!(bench.says(space), "the premise");
     let mut held_at_all = false;
     for frame in 0..12 {
         bench.paced.hold((frame < 3).then_some(bench.cut));
@@ -250,12 +258,8 @@ fn a_quick_edit_shows_no_mark_and_never_an_input() {
         assert_eq!(&drawn | &held, nodes, "frame {frame}");
         assert_eq!(bench.row(bench.cut), RowStatus::Ok, "frame {frame}");
         assert!(!bench.says("as it was"), "frame {frame}");
-        let faded = bench.driver.scene().flags().iter();
-        assert!(
-            faded
-                .clone()
-                .all(|f| f & crate::scene::SceneMesh::FLAG_FADED == 0)
-        );
+        assert!(bench.says(space), "frame {frame}");
+        assert_eq!(shades(&bench), at_rest, "frame {frame}");
     }
     assert!(held_at_all, "the premise");
 }
@@ -285,6 +289,7 @@ fn cancel_draws_the_inputs_of_what_was_being_worked_out() {
             BTreeSet::new()
         )
     );
+    assert!(bench.says("showing what was worked out"));
 }
 
 /// **No frame shows neither a body nor what stood in its place**: of a
