@@ -769,8 +769,11 @@ fn a_crest_sharper_than_its_sample_is_turned_over_in_the_sample_alone() {
     });
     let mut rng = Rng::from_seed(0);
     let to = moved(&mut rng, island.radius, &stood, e, true);
-    assert!(!still_turns(&to), "the sample is turned over");
-    assert!(!turns_over((&stood, &to), &finer), "the loop is not");
+    assert!(!still_turns(&to), "the sample still turns");
+    assert!(
+        !turns_over((&stood, &to), &finer),
+        "the loop is turned over"
+    );
 }
 
 /// **An edge that the run goes along both ways is left out only where its
