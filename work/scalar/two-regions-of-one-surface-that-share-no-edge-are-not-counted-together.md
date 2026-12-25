@@ -69,7 +69,20 @@ edge are such a meeting. A count or a point of check 6's own would be a second
 search for it, and would go again when the gate asks the question
 (`work/embedgate/the-at-rest-gate-certifies-embedding.md`).
 
-**When the gate lands**, the two bodies above go through it: both bits turned,
-and one. Each has to be refused, and the sound one accepted. If the question
-reads two faces on one carrier as apart, or gives no answer there, this row is
-open again and is that question's to mend.
+**Measured: the question reads the wrong bodies, and does not yet accept the
+sound one** (main `40be0580752`, ε 1e-9, 65,536 pairs, the depth floor of 40;
+`crates/sweep/examples/two_torus_regions_probe.rs` on
+`scalar/probe-two-torus-regions`).
+
+| body | all its faces | its two torus faces alone |
+|---|---|---|
+| sound, 28.827 m³ | `Refused`: `Uncertified`, `Departure`, a prism plane and a torus face at the edge they share | `Embedded` |
+| both bits turned, 14.023 m³ | `Crosses`, a prism plane and a torus face | `Crosses`, 6.7e-16 m apart |
+| one bit turned, 21.425 m³, either | `Crosses`, a prism plane and a torus face | `Crosses` |
+
+The sound body's refusal is of the kind that
+`work/embedchart/a-torus-face-is-stuck-at-a-vertex-of-its-section-with-a-plane.md`
+holds.
+
+**Closes when** the gate asks the question, refuses the wrong bodies above, and
+accepts the sound one. The bodies are the rows to write.
