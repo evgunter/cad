@@ -277,6 +277,7 @@ pub fn flat_and_bowl() -> [NurbsSurface<f64>; 2] {
 ///
 /// Where the net is no spline: a `turn` that does not fit `width`, or a
 /// backward span as long as the segment.
+#[allow(clippy::expect_used)]
 #[must_use]
 pub fn slanted(
     (p, q): (Point3<f64>, Point3<f64>),
