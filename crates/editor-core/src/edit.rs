@@ -8340,14 +8340,54 @@ fn check_node_inputs<P: crate::program::ProfilePayload>(
 /// at its slot, or its variable's number written, can make two keys one.
 /// No door that writes a list sees either.
 ///
+/// A key written for a family of one rank is refused once the family has
+/// another, though it is short enough to be a row's of the new one
+/// ([`crate::Spell`]): what was member 0 is not row 0.
+///
 /// *Not yet*: a member that is read is not asked again
 /// (work/refs/a-rank-change-leaves-readers-unsaveable.md).
-fn check_left_out<P: crate::program::ProfilePayload>(new: &Doc<P>) -> Result<(), EditError> {
+fn check_left_out<P: crate::program::ProfilePayload>(
+    old: &Doc<P>,
+    new: &Doc<P>,
+) -> Result<(), EditError> {
     for (&id, node) in new.nodes.iter() {
-        let leaves_out = |&(seat, _): &(crate::OperandSlot, &crate::BodyRead<VarId>)| {
-            node.family_read(seat).is_some_and(|less| !less.is_empty())
-        };
-        if node.body_reads().iter().any(leaves_out) {
+        let mut keyed = false;
+        for (seat, read) in node.body_reads() {
+            let Some(less) = node.family_read(seat) else {
+                continue;
+            };
+            let row = read.at.len();
+            if row == 0 && less.is_empty() {
+                continue;
+            }
+            keyed = true;
+            let ranks = (old.member_rank(read.read), new.member_rank(read.read));
+            let (Some(was), Some(rank)) = ranks else {
+                continue;
+            };
+            if old.var(read.read).is_none() || was == rank {
+                continue;
+            }
+            let fault = if row > 0 {
+                crate::node::InputFault::IndexRank {
+                    seat,
+                    found: row,
+                    rank,
+                }
+            } else {
+                crate::node::InputFault::LeftOutRank {
+                    seat,
+                    key: 0,
+                    found: less[0].len(),
+                    rank,
+                }
+            };
+            return Err(EditError::IndexedRead {
+                node: written(new, id, node),
+                fault,
+            });
+        }
+        if keyed {
             check_node_inputs(new, id, node)?;
         }
     }
@@ -9995,7 +10035,7 @@ fn door<P: Clone + crate::program::ProfilePayload, T>(
             });
         }
     }
-    check_left_out(&new)?;
+    check_left_out(doc, &new)?;
     // VR2, on EVERY arm: an anonymous variable has one reader, so the
     // edit that gave it a second, or cleared the name two share, refuses
     // until it is named.

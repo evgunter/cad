@@ -1681,9 +1681,9 @@ pub enum InputFault {
         /// How many indices the family it reads is keyed by.
         rank: usize,
     },
-    /// A key a family's splice leaves out carries a number of indices
-    /// other than the family's rank ([`Self::IndexRank`], of a left-out
-    /// key).
+    /// A key a family's splice leaves out carries more indices than the
+    /// family's rank ([`Self::IndexRank`], of a left-out key), or none.
+    /// Fewer is a row's ([`crate::Spell`]).
     LeftOutRank {
         /// The list seat the family is spliced in at.
         seat: crate::OperandSlot,
@@ -1695,7 +1695,8 @@ pub enum InputFault {
         rank: usize,
     },
     /// A family's splice writes one key among those it leaves out twice
-    /// (`…xs less xs[1], xs[1]`): the two say one thing, so one of them
+    /// (`…xs less xs[1], xs[1]`), or one in a row it leaves out
+    /// (`…g less g[1], g[1, 0]`): the two say one thing, so one of them
     /// is a mistake. It is read off what is written, two reads of one
     /// variable or two equal number literals; two keys whose values only
     /// come to agree refuse at evaluation
@@ -1719,7 +1720,8 @@ impl InputFault {
             ),
             Self::LeftOutRank { .. } => (
                 "cannot leave that member out",
-                "name the member left out by one value per index of its family, outer first",
+                "name the member left out by one value per index of its family, outer first, or a \
+                 row of them by fewer",
             ),
             Self::LeftOutTwice { .. } => (
                 "cannot leave that member out",
@@ -3081,8 +3083,10 @@ impl<P> Node<P> {
     }
 
     /// **What is wrong with this node's indexed reads**, if anything:
-    /// an index at a family argument, a read or a left-out key carrying
-    /// other than its family's rank of indices, or a key left out twice.
+    /// an index at a family argument, a read carrying other than its
+    /// family's rank of indices, a splice's or a left-out key carrying more
+    /// or a left-out one none ([`crate::Spell`]: fewer is a row), or a key
+    /// left out twice.
     ///
     /// ONE definition with two callers: the edit doors' per-node checks
     /// and the load door's `validate_document`, each rendering it in its
@@ -3108,24 +3112,31 @@ impl<P> Node<P> {
         // A read whose body is gone is a strand (VR7): it refuses at
         // evaluation, and its family's rank is no longer there to ask.
         self.body_reads().into_iter().find_map(|(seat, read)| {
-            if let Some(rank) = doc.member_rank_fault(read.read, read.at.len()) {
+            let less = self.family_read(seat);
+            // A splice reads a family, or by a shorter key a row of it.
+            let row = |rank| less.is_some() && read.at.len() < rank;
+            if let Some(rank) = doc
+                .member_rank_fault(read.read, read.at.len())
+                .filter(|&rank| !row(rank))
+            {
                 return Some(InputFault::IndexRank {
                     seat,
                     found: read.at.len(),
                     rank,
                 });
             }
-            let less = self.family_read(seat).filter(|less| !less.is_empty())?;
+            let less = less.filter(|less| !less.is_empty())?;
             let rank = doc.member_rank(read.read);
             let ranked = less.iter().enumerate().find_map(|(key, at)| {
                 let found = at.len();
-                rank.filter(|&rank| rank != found)
-                    .map(|rank| InputFault::LeftOutRank {
+                rank.filter(|&rank| found == 0 || rank < found).map(|rank| {
+                    InputFault::LeftOutRank {
                         seat,
                         key,
                         found,
                         rank,
-                    })
+                    }
+                })
             });
             ranked.or_else(|| left_out_twice(doc, seat, less))
         })
@@ -3233,8 +3244,9 @@ where
 }
 
 /// **The first key of `less`, a splice's at `seat`, written before it
-/// too** ([`InputFault::LeftOutTwice`]): index by index, one variable
-/// read twice, or two literals of one number.
+/// too** ([`InputFault::LeftOutTwice`]), or of whose row, or in whose row,
+/// one before it is: index by index, one variable read twice, or two
+/// literals of one number.
 fn left_out_twice<P>(
     doc: &crate::doc::Doc<P>,
     seat: crate::OperandSlot,
@@ -3248,9 +3260,9 @@ fn left_out_twice<P>(
     };
     let one = |&a: &VarId, &b: &VarId| a == b || literal(a).is_some_and(|n| literal(b) == Some(n));
     let key = less.iter().enumerate().position(|(at, key)| {
-        less[..at].iter().any(|before| {
-            before.len() == key.len() && before.iter().zip(key).all(|(a, b)| one(a, b))
-        })
+        less[..at]
+            .iter()
+            .any(|before| before.iter().zip(key).all(|(a, b)| one(a, b)))
     })?;
     Some(InputFault::LeftOutTwice { seat, key })
 }

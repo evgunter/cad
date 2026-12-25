@@ -2,10 +2,10 @@
 id: a-list-entry-cannot-say-the-copies-of-one-member
 kind: issue
 title: A list entry cannot say this member's copies in a grid, so a count typed later adds copies of a member that the list leaves out
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P1
-cost: M
+cost: H
 ---
 
 A list that does not show a row whole gets, when the row is patterned, the copies of the members that it shows (PR 10938, `crates/viewer/src/lists.rs`). They are written for the count of the press, and a count typed later at the grid does not change what is written.

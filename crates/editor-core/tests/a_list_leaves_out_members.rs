@@ -652,3 +652,259 @@ fn a_member_handed_back_rejoins_its_family() {
         shown(&product(doc, vec![out(&[2]), member]))
     );
 }
+
+/// A unit block and a grid of its copies, `i` in 0..3 two apart along x and
+/// `j` in 0..n two apart along y.
+fn grid_of(n: i64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId, [VarId; 2]) {
+    let (doc, block, ..) = row_of(1);
+    let (doc, i) = fixture::index(doc, "i", 3);
+    let (doc, j) = fixture::index_of(doc, "j", count(n), Some(i));
+    let slide = |axis, index| {
+        let by = Formula::mul(fixture::scalar_of(index), fixture::len(2.0)).unwrap();
+        (editor_core::Coord::slide(axis), by)
+    };
+    let slides = vec![slide(TargetAxis::X, i), slide(TargetAxis::Y, j)];
+    let (doc, grid) = fixture::family_of(doc, block, slides);
+    (doc, block, grid, [i, j])
+}
+
+/// The splice of `grid`'s row `row`, or of all of it, less `keys`.
+fn cells(grid: RecipeNodeId, row: &[i64], keys: &[&[i64]]) -> Spell<Formula> {
+    let key = |key: &[i64]| key.iter().map(|&i| count(i)).collect::<Vec<_>>();
+    let read = BodyRead::indexed(Operand::Node(grid), key(row));
+    Spell::less(read, keys.iter().map(|at| key(at)).collect())
+}
+
+/// The keys of the copies of `block` standing in `id`'s body.
+fn held(ev: &Evaluation<f64>, id: RecipeNodeId, block: RecipeNodeId) -> Vec<[i64; 2]> {
+    let framed = |id| match ev.value(id).map(|v| v.payload.one_body()) {
+        Some(Some(body)) => body,
+        _ => panic!("{id:?} is no body: {:?}", ev.stand(id)),
+    };
+    let Some(held) = framed(id) else {
+        return Vec::new();
+    };
+    let motion = framed(block)
+        .expect("the block has a body")
+        .relative(held)
+        .expect("one space");
+    let at = |v: f64| (v / 2.0 + 0.1).floor() as i64;
+    let cells: BTreeSet<[i64; 2]> = held
+        .body()
+        .vertex_points()
+        .map(|(_, p)| motion.map_or(p, |m| m.transform_point(p)))
+        .map(|p| [at(p.x), at(p.y)])
+        .collect();
+    cells.into_iter().collect()
+}
+
+/// **A key shorter than the family's is a row of it** (DESIGN
+/// `[repetition]`: "`xs[i]` is row `i`"): a list reads a row, all but a
+/// row, and a row less one of its members, at every seat that reads a
+/// `Bodies`, each member by the family's name for it; and a row follows the
+/// inner count, down to none. Red if a short key names one member, if a
+/// larger count adds a member of a row left out, or if a row with nothing
+/// in it does not resolve.
+#[test]
+fn a_short_key_is_a_row_that_follows_its_count() {
+    let (doc, block, grid, [_, j]) = grid_of(2);
+    let lists = [
+        ("a row", cells(grid, &[1], &[])),
+        ("all but a row", cells(grid, &[], &[&[0]])),
+        ("a row less one", cells(grid, &[1], &[&[1, 0]])),
+        ("less a row and one", cells(grid, &[], &[&[0], &[2, 1]])),
+    ];
+    let want = |what: &str, n: i64| -> Vec<[i64; 2]> {
+        let every = (0..3).flat_map(|i| (0..n).map(move |j| [i, j]));
+        every
+            .filter(|&[i, j]| match what {
+                "a row" => i == 1,
+                "all but a row" => i != 0,
+                "a row less one" => i == 1 && j != 0,
+                _ => i != 0 && [i, j] != [2, 1],
+            })
+            .collect()
+    };
+    let (doc, whole) = insert(
+        doc,
+        Node::Union {
+            members: list(vec![cells(grid, &[], &[])]),
+        },
+    );
+    for (what, entry) in lists {
+        let named = what.contains("one");
+        let (doc, joined) = insert(
+            doc.clone(),
+            Node::Union {
+                members: list(vec![entry.clone()]),
+            },
+        );
+        let (doc, beside) = insert(doc, assemble(vec![entry.clone()]));
+        let (doc, cut) = insert(
+            doc,
+            Node::Subtract {
+                from: BodyRead::plain(whole),
+                tool: list(vec![entry]),
+            },
+        );
+        for n in [2, 3, 5, 1, 0] {
+            // A member left out by its own key has to be there.
+            if named && n < 2 {
+                continue;
+            }
+            let ev = run(&fixture::recount(doc.clone(), j, count(n)));
+            let stay = want(what, n);
+            assert_eq!(held(&ev, joined, block), stay, "{what} of {n}, united");
+            assert_eq!(held(&ev, beside, block), stay, "{what} of {n}, assembled");
+            let every = (0..3).flat_map(|i| (0..n).map(move |j| [i, j]));
+            let rest: Vec<_> = every.filter(|cell| !stay.contains(cell)).collect();
+            assert_eq!(held(&ev, cut, block), rest, "{what} of {n}, cut away");
+        }
+        let ev = run(&doc);
+        let names = |id: RecipeNodeId| -> BTreeSet<StableName> {
+            let all = fixture::table(&ev, id).iter().map(|(name, _)| name.clone());
+            all.map(|name| fixture::renoded(&name, id, whole)).collect()
+        };
+        assert!(names(joined).is_subset(&names(whole)), "{what}: the names");
+    }
+}
+
+/// **A row is refused where a member is**: past the outer count, unresolved
+/// and typed; a key named again in a row that is left out, as twice, at the
+/// door and where two variables come to it; a key outside the row that is
+/// read, as no member of it; and a short key at a seat for one body, by its
+/// rank. Red if a row clamps, or if two keys that name one member pass.
+#[test]
+fn a_row_is_refused_where_a_member_is() {
+    let (doc, _, grid, [i, _]) = grid_of(2);
+    let failure = |doc: &ProfileDoc, id| refusal(&run(doc), id);
+    let (read, row) = insert(doc.clone(), assemble(vec![cells(grid, &[2], &[])]));
+    let (left, rest) = insert(doc.clone(), assemble(vec![cells(grid, &[], &[&[2]])]));
+    let fewer = |doc: ProfileDoc| fixture::recount(doc, i, count(2));
+    assert!(matches!(
+        failure(&fewer(read), row),
+        NodeErrorKind::MemberOutOfRange { input, at } if input == grid && at == [2]
+    ));
+    assert!(matches!(
+        failure(&fewer(left), rest),
+        NodeErrorKind::MemberLeftOut { input, at, fault: LeftOutFault::NoSuchMember }
+            if input == grid && at == [2]
+    ));
+    let (other, row) = insert(doc.clone(), assemble(vec![cells(grid, &[1], &[&[0, 1]])]));
+    assert!(matches!(
+        failure(&other, row),
+        NodeErrorKind::MemberLeftOut { at, fault: LeftOutFault::NoSuchMember, .. } if at == [0, 1]
+    ));
+    let door = |doc: &ProfileDoc, node| match fixture::insert_refused(doc, node) {
+        EditError::IndexedRead { fault, .. } => fault,
+        other => panic!("an indexed-read refusal, not {other:?}"),
+    };
+    let seat = OperandSlot::Member(0);
+    for keys in [[&[1][..], &[1, 0]], [&[1, 0], &[1]]] {
+        let twice = door(&doc, assemble(vec![cells(grid, &[], &keys)]));
+        assert_eq!(twice, InputFault::LeftOutTwice { seat, key: 1 });
+    }
+    let long = InputFault::LeftOutRank {
+        seat,
+        key: 0,
+        found: 3,
+        rank: 2,
+    };
+    assert_eq!(
+        door(&doc, assemble(vec![cells(grid, &[], &[&[0, 0, 0]])])),
+        long
+    );
+    let row = BodyRead::indexed(Operand::Node(grid), vec![count(1)]);
+    let one = assemble(vec![Spell::One(row)]);
+    let ranked = InputFault::IndexRank {
+        seat,
+        found: 1,
+        rank: 2,
+    };
+    assert_eq!(door(&doc, one), ranked, "one body is a member's");
+
+    let name = VarName::new("a").unwrap();
+    let def = VarDecl::Free(FreeVar::Count { value: 1 });
+    let (doc, _) = step(doc, DocEdit::DeclareVar { name, def });
+    let a = Formula::named(VarName::from_static("a"), Dimension::Count);
+    let keys = vec![vec![count(1)], vec![a, count(0)]];
+    let (doc, rest) = insert(doc, assemble(vec![Spell::less(grid, keys)]));
+    assert!(matches!(
+        failure(&doc, rest),
+        NodeErrorKind::MemberLeftOut { at, fault: LeftOutFault::Twice, .. } if at == [1, 0]
+    ));
+}
+
+/// **A file holds a row as the read it is, with a shorter key**, and a list
+/// whose members are written out one by one stays as it was written: neither
+/// the save nor the load makes a row of them. Red if either form becomes the
+/// other.
+#[test]
+fn a_row_is_saved_and_a_list_written_out_stays_so() {
+    let (doc, _, grid, [_, j]) = grid_of(2);
+    let (doc, row) = insert(doc, assemble(vec![cells(grid, &[1], &[&[1, 0]])]));
+    let one = |j| BodyRead::indexed(Operand::Node(grid), vec![count(1), count(j)]);
+    let out = vec![Spell::One(one(0)), Spell::One(one(1))];
+    let (doc, written) = insert(doc, assemble(out));
+    let text = editor_core::save(&doc, Tol::witness()).expect("saves");
+    let loaded = editor_core::load(&text, Tol::witness()).expect("loads");
+    assert!(loaded.bit_eq(&doc), "the same document");
+    assert_eq!(text.matches("\"All\"").count(), 1, "one splice: {text}");
+    let ev = run(&fixture::recount(loaded, j, count(3)));
+    let block = doc.ids().into_iter().find(|&id| ev.value(id).is_some());
+    let block = block.expect("the block");
+    assert_eq!(held(&ev, row, block), [[1, 1], [1, 2]], "the row follows");
+    assert_eq!(
+        held(&ev, written, block),
+        [[1, 0], [1, 1]],
+        "the list does not"
+    );
+}
+
+/// **What a list holds of a row, every other reader reads**: a mate's name,
+/// the at-rest check, a kept evaluation, a delete. Red if one of them reads
+/// the whole family, or nothing, for a short key.
+#[test]
+fn every_reader_of_a_list_reads_a_row() {
+    let (doc, block, grid, [i, _]) = grid_of(2);
+    let (doc, whole) = insert(doc, assemble(vec![cells(grid, &[], &[])]));
+    let (doc, row) = insert(doc, assemble(vec![cells(grid, &[1], &[])]));
+    let (doc, rest) = insert(doc, assemble(vec![cells(grid, &[], &[&[1]])]));
+    let ev = run(&doc);
+    let faces = editor_core::all_faces(&ev, whole);
+    assert_eq!(faces.len(), 36, "six for each of the six");
+    for name in faces {
+        let in_row = format!("{:?}", name.path).contains(&format!("({i:?}, 1)"));
+        let reads = |of| {
+            let name = fixture::renoded(&name, whole, of);
+            editor_core::member_of(&doc, &editor_core::SitedRef::new(of, name)).is_some()
+        };
+        assert_eq!([reads(row), reads(rest)], [in_row, !in_row], "{name:?}");
+    }
+
+    let over = |entries: Vec<Spell<Formula>>| {
+        let (doc, stood) = fixture::stood_in(doc.clone(), block, block);
+        let beside = Spell::One(BodyRead::plain(stood));
+        let entries = entries.into_iter().chain([beside]).collect();
+        let (doc, _) = insert(doc, assemble(entries));
+        let findings = fixture::at_rest(&doc, &run(&doc)).expect("answers");
+        fixture::interference(&findings).len()
+    };
+    assert_eq!(over(vec![cells(grid, &[0], &[])]), 1, "it stands in row 0");
+    assert_eq!(over(vec![cells(grid, &[1], &[])]), 0);
+    assert_eq!(over(vec![cells(grid, &[], &[&[0]])]), 0);
+    assert_eq!(over(vec![cells(grid, &[], &[&[1]])]), 1);
+
+    let mut prior = ev;
+    for (entry, stay) in [
+        (cells(grid, &[2], &[]), vec![[2, 0], [2, 1]]),
+        (cells(grid, &[2], &[&[2, 0]]), vec![[2, 1]]),
+        (cells(grid, &[], &[&[2], &[1]]), vec![[0, 0], [0, 1]]),
+    ] {
+        let members = list(vec![entry]);
+        let edit = DocEdit::SetMembers { node: row, members };
+        let (doc, _) = step(doc.clone(), edit);
+        prior = fixture::run_with_prior(&doc, &prior);
+        assert_eq!(held(&prior, row, block), stay, "over a kept run");
+    }
+}

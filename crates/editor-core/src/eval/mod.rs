@@ -9141,10 +9141,13 @@ mod tag {
         /// values are slots, fed with the slot values. `LEFT_OUT` is the
         /// word before the keys its splices leave out
         /// ([`crate::Spell::left_out`]), as sparely: each splice's place,
-        /// its number of keys and each key's number of indices.
+        /// its number of keys and each key's number of indices. `ROWS` is
+        /// the word before the places of the splices that carry an index,
+        /// each a row of its family and not one member of it.
         index {
             READS = 1,
             LEFT_OUT = 2,
+            ROWS = 3,
         }
         /// A family's members ([`super::members`]): a member's key is
         /// its operation's at one value of its indices, then `AT` and
@@ -10102,6 +10105,20 @@ where
         for (place, rank) in indexed {
             h.write_u64(place as u64);
             h.write_u64(rank as u64);
+        }
+    }
+    let rows: Vec<usize> = node
+        .body_reads()
+        .into_iter()
+        .enumerate()
+        .filter(|(_, (seat, read))| read.is_indexed() && node.family_read(*seat).is_some())
+        .map(|(place, _)| place)
+        .collect();
+    if !rows.is_empty() {
+        h.write_tag(tag::index::ROWS);
+        h.write_u64(rows.len() as u64);
+        for place in rows {
+            h.write_u64(place as u64);
         }
     }
     // Which reads leave members out, and how many of what rank: the keys

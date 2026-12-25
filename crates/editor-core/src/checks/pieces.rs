@@ -421,7 +421,14 @@ impl<'a, P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk
     /// **The bodies a list's `entry` lists**: what it reads
     /// ([`Self::read`]), less the members a splice leaves out.
     fn listed(&self, entry: &crate::Spell<VarId>, reader: &Reader<T>) -> Vec<Read<'a, T>> {
-        let mut out = self.read(entry.read(), reader);
+        // A splice reads the family, and lists what is in its row.
+        let whole = BodyRead::plain(entry.read().read);
+        let read = if entry.is_splice() {
+            &whole
+        } else {
+            entry.read()
+        };
+        let mut out = self.read(read, reader);
         // A key with no value refused the list where it was evaluated.
         let value = |key: &[VarId]| key_at(key, self.env_of(reader));
         out.retain(|read| match read {
