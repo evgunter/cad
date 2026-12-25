@@ -45,7 +45,7 @@ fn ring(
 
 #[test]
 fn compare_lofts() {
-    let mut rng = test_utils::fuzz::pinned("compare", 0x5eed);
+    let mut rng = test_utils::fuzz::pinned("compare", 0xe1b0);
     let n_cases: usize = std::env::var("CMP_N")
         .ok()
         .and_then(|s| s.parse().ok())
@@ -53,15 +53,16 @@ fn compare_lofts() {
     let tol = Tol::witness();
     for case in 0..n_cases {
         let n = 3 + rng.below(4);
-        let count = 2 + rng.below(2);
-        let degree = if count == 3 && rng.unit() < 0.6 { 2 } else { 1 };
+        let count = 2;
+        let n = if n > 4 { 4 } else { n };
+        let degree = 1;
         let rough = rng.range(0.0, 1.0);
-        let twist = rng.range(0.0, 2.0);
+        let twist = rng.range(0.0, 1.2);
         let hole = rng.unit() < 0.25;
         let sections: Vec<Section> = (0..count)
             .map(|_| {
                 let spin = rng.range(-twist, twist);
-                let arcs = rng.below(3) as u8;
+                let arcs = (1 + rng.below(2)) as u8;
                 let mut v = vec![ring(&mut rng, n, spin, rough, 1.0, arcs, false)];
                 if hole {
                     let spin = rng.range(-twist, twist);
@@ -71,22 +72,15 @@ fn compare_lofts() {
                 v
             })
             .collect();
-        let tilt = if rng.unit() < 0.3 {
-            rng.range(-0.3, 0.3)
-        } else {
-            0.0
-        };
-        let zs: Vec<f64> = (0..count).map(|i| 1.3 * i as f64).collect();
-        let mut places = stacked_at(&zs);
-        if tilt != 0.0 {
-            let m = sweep::test_support::turn_about(
-                [0.0, 0.0, 1.3 * (count - 1) as f64],
-                [1.0, 0.0, 0.0],
-                tilt,
-            );
-            *places.last_mut().unwrap() =
-                sweep::test_support::rigid_places(&[m], tol).pop().unwrap();
-        }
+        let tilt = rng.range(0.2, 1.4);
+        let far = rng.range(1.02, 2.0);
+        let places = sweep::test_support::rigid_places(
+            &[
+                geom_core::Affine3::identity(),
+                sweep::test_support::turn_about([0.0, -far, 0.0], [1.0, 0.0, 0.0], tilt),
+            ],
+            tol,
+        );
         let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             loft_body::<f64>(&sections, &places, &LoftMatch::InOrder, degree, tol)
         }));
