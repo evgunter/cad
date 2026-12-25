@@ -9,9 +9,18 @@
 //! exactly, and the n-ary door moves it into the turned frame
 //! (`topo::nary_placed`), carrying that verdict: every finding family but
 //! the session box is a fact of the shape, which a rigid motion keeps.
-//! The image's data is the source's widened by the boxed turn, and the
-//! Boolean's ray against the cylinder's disc does not decide on it: the
-//! union refuses `ShellWitnessExhausted` at `geom_brep::EdgeFacePose::Disc`.
+//! The image's data is the source's widened by the boxed turn, and at the
+//! image's own seam, where its two wall halves meet, the side the material
+//! takes about the seam does not decide on it: the union refuses at
+//! `geom_brep::WedgeRead::Wedge`, whose margin over the box runs from zero
+//! to past the band.
+//!
+//! The Boolean asks first whether a point of one member lies in the other.
+//! The clear copy stands 20 radii away, and the ray from that point meets
+//! no box of its faces at any member of the turn, so the point reads
+//! outside with none of them read, and its widened cylinder is not what
+//! stops the union.
+//!
 //! Before members were placed, the clear copy's image was finished in the
 //! turned frame, and its cylinder's datum, read through the turn,
 //! refused at the member's take (`UnfinishedLeaf`). The refusal no longer
@@ -89,15 +98,15 @@ fn a_turned_discs_union_refuses_on_the_widened_copy_in_the_boolean() {
     let editor_core::NodeErrorKind::Boolean { error, .. } = &refusal.kind else {
         panic!("the union refuses in the Boolean: {:?}", refusal.kind);
     };
-    let error @ topo::BooleanError::ShellWitnessExhausted { .. } = &**error else {
+    let topo::BooleanError::Escalated { decision, diag, .. } = &**error else {
         panic!(
             "the union refuses in the Boolean, every member taken: {:?}",
             refusal.kind
         );
     };
-    let said = format!("{error:?}");
+    let said = format!("{decision:?} {diag:?}");
     assert!(
-        said.contains(geom_brep::EdgeFacePose::Disc.key()),
-        "at the ray against the carried copy's cylinder disc: {said}"
+        said.contains(geom_brep::WedgeRead::Wedge.key()),
+        "at the wedge of the carried copy's seam: {said}"
     );
 }
