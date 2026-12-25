@@ -4135,6 +4135,7 @@ impl eframe::App for ViewerApp {
         if let Some(latches) = self.drafts.trace_wanted(
             self.tools.on_face().filter(|_| self.profile_drawn.create),
             landed.as_ref(),
+            self.session.running() && self.session.name_run().is_none(),
         ) {
             let read = self.session.sketch_trace(&latches.0, &latches.1);
             self.drafts.show_trace(latches, landed.as_ref(), read);

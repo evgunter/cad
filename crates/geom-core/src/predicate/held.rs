@@ -207,6 +207,14 @@ impl<T: Real> Held<T> {
         }
     }
 
+    /// **Whether a bound went in**, for a caller whose reading of it turns on
+    /// that: what a bound does not show is no answer, where the same number
+    /// read is one.
+    #[must_use]
+    pub fn is_bound(self) -> bool {
+        self.bounded
+    }
+
     /// The operation `op` on two of them, a bound where either is.
     fn with(self, other: Self, op: impl FnOnce(T::Value, T::Value) -> T::Value) -> Self {
         Self {
@@ -335,16 +343,24 @@ impl sealed::Sealed for HeldHullBound {
 
 impl MarginTerms for HeldHullBound {}
 
-/// [`HeldTerms`] of a margin whose bounds all pull it down
-/// ([`Margin::lower_bound`]).
+/// The terms of a margin whose bounds all pull it down
+/// ([`Margin::lower_bound`]): [`HeldTerms`], or [`HeldHullBound`] where it
+/// is an end of a hull besides.
 #[derive(Debug, Clone, Copy)]
-pub struct HeldLowerBound(HeldTerms);
+pub struct HeldLowerBound<A = HeldTerms>(A);
 
-impl sealed::Sealed for HeldLowerBound {
-    fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<Decided, Indeterminate> {
-        let HeldTerms(bounded) = self.0;
+impl HeldTerms {
+    /// `read`, the reading of a margin with these terms, as what a lower
+    /// bound says: `Positive`, or undecided over ends that reach up without
+    /// end. Where no bound went in it is the number, and keeps every answer.
+    fn floor_read<T: Decide>(
+        self,
+        read: impl FnOnce() -> Result<Decided, Indeterminate>,
+        against: Against,
+    ) -> Result<Decided, Indeterminate> {
+        let Self(bounded) = self;
         one_sample(|| {
-            let read = self.0.sign_of(reading, against);
+            let read = read();
             let positive = matches!(read, Ok(d) if d.sign == Sign::Positive);
             if positive || !bounded {
                 return (0, read);
@@ -355,7 +371,35 @@ impl sealed::Sealed for HeldLowerBound {
     }
 }
 
+impl sealed::Sealed for HeldLowerBound {
+    fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<Decided, Indeterminate> {
+        self.0
+            .floor_read::<T>(|| self.0.sign_of(reading, against), against)
+    }
+}
+
+impl sealed::Sealed for HeldLowerBound<HeldHullBound> {
+    fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<Decided, Indeterminate> {
+        self.0
+            .0
+            .floor_read::<T>(|| self.0.sign_of(reading, against), against)
+    }
+}
+
 impl MarginTerms for HeldLowerBound {}
+
+impl MarginTerms for HeldLowerBound<HeldHullBound> {}
+
+impl<T: Real> Margin<T, HeldHullBound> {
+    /// [`Margin::lower_bound`] of an end of a hull: its reading is asked
+    /// what [`Margin::hull_bound`] asks, and answers what a lower bound does.
+    pub fn lower_bound(self) -> Margin<T, HeldLowerBound<HeldHullBound>> {
+        Margin {
+            reading: self.reading,
+            terms: HeldLowerBound(self.terms),
+        }
+    }
+}
 
 impl<T: Real> Margin<T> {
     /// Door: [`Margin::of`] a [`Held`] length.

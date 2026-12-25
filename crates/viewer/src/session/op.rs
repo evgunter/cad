@@ -1194,7 +1194,8 @@ pub enum SessionOp {
     /// division of labour a degenerate profile takes, one rule for
     /// authored and hand-written documents.
     ///
-    /// A pattern of a pattern is a grid, a family of its own keyed by the
+    /// A pattern of a family, a pattern or one whose copies were each cut,
+    /// split or mirrored, is a grid, a family of its own keyed by the
     /// repeated one's keys and its own index; the repeated one keeps its
     /// keys, and both read one variable for its count
     /// ([`crate::combine::KeyBinder`]).
