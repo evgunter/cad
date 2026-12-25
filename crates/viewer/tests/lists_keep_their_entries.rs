@@ -174,8 +174,8 @@ fn outside(session: &DocSession) -> BTreeSet<RecipeNodeId> {
     let drawn = picture.drawn.iter();
     drawn
         .filter(|drawn| {
-            let several = viewer::world::members_of(doc, drawn.node).map(|all| all.len());
-            let several = several.unwrap_or(doc.outputs(drawn.node).len());
+            let members = viewer::world::members_of(doc, drawn.node).map_or(1, |all| all.len());
+            let several = members * doc.outputs(drawn.node).len();
             (0u32..)
                 .take(several)
                 .any(|body| drawn.covers.covers(body) && picture.is_outside(drawn.node, body))
@@ -410,6 +410,128 @@ fn each_member_cut_takes_the_familys_place() {
                 assert_eq!(listed(doc), before, "{form}: mirrored");
             },
         );
+    }
+}
+
+/// **The halves of each member split stay what their list held**, whatever
+/// comes after: a row whole, less a member, and written out, and a grid of
+/// two keys. A larger count adds the new member's halves where the list
+/// would have added the member; the document saved and opened again shows
+/// the same; an undo takes the split back exactly; and with the split
+/// deleted its halves go from the list and nothing else does, since a half
+/// continues no body (`crates/editor-core/REFERENCES.md`, DM6), as with a
+/// split of one body. By volume, which a split does not change.
+///
+/// Red if a half is lost, doubled, or brought in for a member that the list
+/// left out, by the split or by anything after it.
+#[test]
+fn the_halves_of_each_member_follow_their_list() {
+    let tol = Tol::witness();
+    let stage = stage();
+    let (row, one_box) = (stage.family, volume(A));
+    let less = |node: RecipeNodeId, key: Vec<Formula>| {
+        Spell::less(BodyRead::plain(Operand::from(node)), vec![key])
+    };
+    let mut gridded = common::inline_without_door(stage.doc.clone(), tol);
+    gridded.pump();
+    let grid = session_insert(&mut gridded, self::row(row.into(), TargetAxis::Y, 2, 0.2));
+    let gridded = gridded.committed_doc().clone();
+    let first = vec![Formula::count(0)];
+    // The document, the family split, the list, and how many boxes it holds
+    // before and after the row has one more.
+    let cases = [
+        ("the row", &stage.doc, row, vec![all(row)], 3.0, 4.0),
+        (
+            "less one",
+            &stage.doc,
+            row,
+            vec![less(row, first)],
+            2.0,
+            3.0,
+        ),
+        (
+            "written out",
+            &stage.doc,
+            row,
+            vec![Spell::One(member(row, 1)), Spell::One(member(row, 2))],
+            2.0,
+            2.0,
+        ),
+        ("a grid", &gridded, grid, vec![all(grid)], 6.0, 8.0),
+        (
+            "a grid less one",
+            &gridded,
+            grid,
+            vec![less(grid, vec![Formula::count(1), Formula::count(1)])],
+            5.0,
+            7.0,
+        ),
+    ];
+    for (what, doc, family, entries, now, later) in cases {
+        let entries = entries.into_iter().chain([one(stage.beside)]).collect();
+        let (doc, list) = listing(doc, Bodies::Spelled(entries));
+        let mut session = making(&doc, list.into());
+        let holds = |session: &DocSession, boxes: f64, when: &str| {
+            let got = product_volume(session, what);
+            let want = boxes * one_box + volume(D);
+            assert!(near(got, want), "{what}, {when}: {got}, not {want}");
+        };
+        holds(&session, now, "the premise");
+        let before = session.committed_doc().clone();
+        let plane = common::cut_across(&session, stage.beside, A[2] / 2.0);
+        let split = SessionOp::EachMember(EachMember::Split {
+            target: family.into(),
+            plane,
+        });
+        let split = session_insert(&mut session, split);
+        session.pump();
+        holds(&session, now, "split");
+        let mut halves = listed(session.committed_doc());
+        assert_eq!(halves.pop(), Some(whole(stage.beside)), "{what}");
+        assert!(halves.iter().all(|(node, ..)| *node == split), "{what}");
+        let bodies = |rows: &Rows| -> usize {
+            let within = |covers: &viewer::world::Covers| covers.within(64).len();
+            rows.iter().map(|(_, covers, _)| within(covers)).sum()
+        };
+        assert!(near(bodies(&halves) as f64, 2.0 * now), "{what}: two each");
+
+        let dir = common::tempdir("halves");
+        let path = dir.join("halves.pncad");
+        let saved = session.perform(SessionOp::Save(path.clone()));
+        assert!(saved.refusal.is_none(), "{what}: {:?}", saved.refusal);
+        let mut opened = common::inline_without_door(Doc::empty_derived("elsewhere", tol), tol);
+        opened.perform(SessionOp::Open(path));
+        opened.pump();
+        assert!(opened.committed_doc().bit_eq(session.committed_doc()));
+        let mut shown = listed(opened.committed_doc());
+        shown.pop();
+        assert_eq!(shown, halves, "{what}: opened");
+        holds(&opened, now, "opened");
+        std::fs::remove_dir_all(&dir).expect("the folder goes");
+
+        let outcome = session.perform(SessionOp::DeleteNode { node: split });
+        assert!(outcome.refusal.is_none(), "{what}: {:?}", outcome.refusal);
+        session.pump();
+        holds(&session, 0.0, "the split deleted");
+        for _ in 0..2 {
+            assert!(session.perform(SessionOp::Undo).refusal.is_none());
+        }
+        session.pump();
+        assert!(session.committed_doc().bit_eq(&before), "{what}: undone");
+        assert!(session.perform(SessionOp::Redo).refusal.is_none());
+        session.pump();
+
+        let doc = session.committed_doc();
+        // A grid's row reads the variable that the grid does.
+        let count = match doc.var_named("copies") {
+            Some(copies) => copies,
+            None => common::family_index(doc, row),
+        };
+        let value = viewer::props::SlotValue::Count(4);
+        let typed = session.perform(SessionOp::SetVariable { var: count, value });
+        assert!(typed.refusal.is_none(), "{what}: {:?}", typed.refusal);
+        session.pump();
+        holds(&session, later, "one member more");
     }
 }
 
