@@ -64,3 +64,23 @@ wall's seam meets it, and the seam is tangent continuous.
 No verb makes a wall that closes on itself today (a loft writes four quarter
 walls; what is left is `FaceSurface::New` and a STEP file), so this is P1
 and not P0.
+
+## The edge's class is read on both sides of the line (SECTARMS, 2026-12-25)
+
+`geom_brep::classify_seam` no longer refuses an edge whose middle is on a line
+its wall's normal may break across. It reads the wall just before the point
+along the edge and just after it, and answers the class where both give one
+(`crates/geom-brep/src/dihedral.rs`, "A seam with a spline face"). So it needs
+no statement of the seam's continuity, and the rim above builds
+(`sweep` `a_rim_whose_middle_is_on_the_seam_is_kept_whole`).
+
+What is left:
+
+- `dihedral_side`'s foot door still escalates a foot on any closed seam, C¹ or
+  not: `a_c1_seam_escalates_for_want_of_a_seam_continuity_reading` stands as it
+  was. It has a point and no edge to walk along, so it does need the reading.
+- An edge that ENDS on the line, read at its end, has one side of it and is
+  still refused `Crease` (`topo::pcurves::mint::seam_face_at` hands no walk).
+- An edge along the line whose wall is bounded there reads its loop's side. No
+  body holds that yet: a wall bounded at a creased seam is refused at rest
+  first (`CreasedSurface`).
