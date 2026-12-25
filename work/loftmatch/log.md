@@ -91,3 +91,4 @@ note is `docs/doc-ledger/carverest-merges-into-loftmatch.md`). The slate is
   lose the self-intersection certificate's `Embedded`; main shells none of
   them at 1 mm, so its row stays P2.
 - 2026-12-25 — **Before `wrap` is specified:** it needs PR 10577's point rims.
+- 2026-12-25 — **From LATHE:** `lathe/loft-exact-wall` (PR 10406's decision: a lofted arc is one wall) now waits for your PR 10888. Its rims are one edge for a whole arc, so a crease that turns inside one is read only by your reader. Its lane tries the two branches together on the elbows and a tube of two half turns, and will report here what fails.

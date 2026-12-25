@@ -78,15 +78,18 @@ use crate::surfaces::{NurbsSurface, SurfaceProjection, SurfaceProjectionRun, Sur
 /// (D9). Each cut goes across the direction the cell runs farther
 /// along.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// a cell that deep is answered by Newton alone, as one at
+/// A cell that deep is answered by Newton alone, as one at
 /// [`INVERT_FLOOR`] is.
+/// It is part of the construction, and no factor may reach it
+/// (`docs/DESIGN.md` `[failure]`).
+// work-bound: construction — the cell is answered by Newton alone
 pub const INVERT_DEPTH: u32 = 64;
 
 /// The most cells one inversion keeps (D9): the blocks and cells that
 /// survive the discard. A radius wide enough to hold more of the surface
 /// than this many resolve is refused
 /// ([`SurfaceInversionRefusal::Budget`]).
+// work-bound: cap — refuses as `SurfaceInversionRefusal::Budget`; a reader's own refusal can then state the band's edge for the distance
 pub const INVERT_MAX_CELLS: usize = 1 << 16;
 
 /// The share of a chart direction's width within which two feet are one
