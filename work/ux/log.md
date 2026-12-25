@@ -4970,3 +4970,9 @@ shows only under some orders).
 - **A question asked at every frame is counted, not timed.** The button compared
   the whole profile in each frame. The row counts the comparisons over the app's
   own frames: none at rest, one for a run.
+
+**2026-12-25. LOFTMATCH is in `crates/viewer`**: the Loft tool gets a Match row
+(`work/loftmatch/the-loft-tool-has-no-row-for-the-match.md`, branch
+`loftmatch/match-row`). It touches `combine.rs` (the loft tool), `tools.rs`,
+`pane/create.rs`, `pane/properties.rs` (a loft's row), `pane/viewport.rs` (the
+picks and the struts) and `session/product.rs` (a loft tried before it is made).
