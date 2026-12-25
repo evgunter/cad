@@ -1011,7 +1011,9 @@ escalates. A yes or no would lose the difference.
   clear and the other not is a crossing. Neither clear is the crescent
   between them, which two solids would share and one solid may hold. A
   third face between the two at the point parts them, and its own two
-  pairs are read instead.
+  pairs are read instead. *Not yet*: a third face that has the point on its
+  boundary
+  (`work/censusread/a-point-read-from-some-of-its-faces-can-be-called-a-crossing.md`).
 - **At any other point between two solids**, the touch analysis
   (`rest::judge`).
 - **At any other point where one solid touches itself**, all its faces
@@ -1034,8 +1036,11 @@ it finds meeting over an area. It is decided once. A touch between a
 cell beside one and a cell beside the other belongs to the pair where it
 is in the closure of their overlap, and the pair answers for it, in the
 band too: for the touch's record, that is, and not for its sides, which
-are read as any touch's are. Elsewhere it is decided by itself. A record
-whose pair is not confirmed answers for nothing.
+are read as any touch's are. *Not yet*: the sides of one whose own meeting
+is read in the band
+(`work/censusread/a-touch-in-band-beside-a-confirmed-pair-is-read-for-no-side.md`).
+Elsewhere it is decided by itself. A record whose pair is not confirmed
+answers for nothing.
 
 **Pairs that cannot be read.** Two planes in the band of each other are
 one finding, `CensusUndecidable`, and not one for each of their edges
