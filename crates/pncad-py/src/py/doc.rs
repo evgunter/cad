@@ -318,6 +318,7 @@ pub(crate) fn slot_expr(
             slot,
             expected: slot.kind(),
             found,
+            read: pncad::profile::ReadAs::Loops,
         },
     ))
 }
@@ -2955,6 +2956,7 @@ fn loops_on_face(
                     slot: d::SlotId::Profile { step, arg, .. },
                     expected,
                     found,
+                    read: _,
                 } => d::EditError::SlotDimensionMismatch {
                     slot: d::SlotId::Profile {
                         loop_: at,
@@ -2963,6 +2965,7 @@ fn loops_on_face(
                     },
                     expected,
                     found,
+                    read: pncad::profile::ReadAs::Loops,
                 },
                 other => other,
             };

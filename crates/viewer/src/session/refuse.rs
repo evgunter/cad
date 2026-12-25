@@ -518,8 +518,8 @@ pub enum Refusal {
     NoSuchSlot {
         /// The node named, as the document held it at the refusal.
         node: SpokenNode,
-        /// The slot named.
-        slot: SlotId,
+        /// What the node calls the slot ([`Node::slot_label`]).
+        called: String,
     },
     /// No document variable with that id.
     ///
@@ -603,6 +603,12 @@ pub enum Refusal {
         /// control's words; `None`
         /// at every other seat, and for anything else handed to one.
         each: Option<Box<crate::session::EachOffer>>,
+    },
+    /// The step editor's program is of a node written in no steps: neither
+    /// a profile nor a path ([`Node::read_as`]).
+    NoSteps {
+        /// The node named, as the document held it at the refusal.
+        node: SpokenNode,
     },
     /// A body seat's read names no output of the document: a selection,
     /// or a variable name nothing defines. A seat reads a node or one of
@@ -759,7 +765,7 @@ pub enum Refusal {
     /// longer holds (an undo, or an edit from elsewhere, landed in
     /// between): it is an edit of something that is not there any
     /// more, and is not written over what is.
-    ProfileEditStale {
+    StepsEditStale {
         /// The profile node, as the document held it at the refusal.
         node: SpokenNode,
     },
@@ -992,9 +998,9 @@ impl Refusal {
     pub fn respoken(self, doc: &Doc<ProfileProgram>) -> Self {
         let again = |node: SpokenNode| node.respoken(doc);
         match self {
-            Self::NoSuchSlot { node, slot } => Self::NoSuchSlot {
+            Self::NoSuchSlot { node, called } => Self::NoSuchSlot {
                 node: again(node),
-                slot,
+                called,
             },
             Self::WrongNodeKind { node, wanted, each } => Self::WrongNodeKind {
                 node: again(node),
@@ -1002,7 +1008,8 @@ impl Refusal {
                 each,
             },
             Self::PickedMember { node } => Self::PickedMember { node: again(node) },
-            Self::ProfileEditStale { node } => Self::ProfileEditStale { node: again(node) },
+            Self::NoSteps { node } => Self::NoSteps { node: again(node) },
+            Self::StepsEditStale { node } => Self::StepsEditStale { node: again(node) },
             Self::BundleStale { node } => Self::BundleStale { node: again(node) },
             Self::PlaceOnACopy { copy } => Self::PlaceOnACopy { copy: again(copy) },
             Self::SeveralSources { body, sources } => Self::SeveralSources {
@@ -1212,6 +1219,7 @@ impl Refusal {
             | Self::EmptyName
             | Self::NotAFileName(_)
             | Self::WrongNodeKind { .. }
+            | Self::NoSteps { .. }
             | Self::PickedMember { .. }
             | Self::NotABodyRead { .. }
             | Self::StepClear(_)
@@ -1231,7 +1239,7 @@ impl Refusal {
             | Self::SaveNotHeld { .. }
             | Self::SelfInstance { .. }
             | Self::PartHasNoProduct { .. }
-            | Self::ProfileEditStale { .. }
+            | Self::StepsEditStale { .. }
             | Self::BundleStale { .. }
             | Self::PlaceOnACopy { .. }
             | Self::SeveralSources { .. }
@@ -1287,6 +1295,7 @@ impl Refusal {
             | Self::EmptyName
             | Self::NotAFileName(_)
             | Self::WrongNodeKind { .. }
+            | Self::NoSteps { .. }
             | Self::PickedMember { .. }
             | Self::NotABodyRead { .. }
             | Self::StepClear(_)
@@ -1301,7 +1310,7 @@ impl Refusal {
             | Self::SaveNotHeld { .. }
             | Self::SelfInstance { .. }
             | Self::PartHasNoProduct { .. }
-            | Self::ProfileEditStale { .. }
+            | Self::StepsEditStale { .. }
             | Self::BundleStale { .. }
             | Self::PlaceOnACopy { .. }
             | Self::SeveralSources { .. }
@@ -1691,11 +1700,9 @@ impl Refusal {
                 out,
                 Self::affordance_said(variables, *dimension, *current, *notation, by)
             ),
-            Self::NoSuchSlot { node: held, slot } => say!(
-                out,
-                node(held),
-                format_args!(" has no {} slot", slot.label())
-            ),
+            Self::NoSuchSlot { node: held, called } => {
+                say!(out, node(held), format_args!(" has no {called} slot"))
+            }
             Self::NoSuchVariable(id) => say!(
                 out,
                 Self::undeclared_said(&SpokenVar::new(*id, None), by),
@@ -2133,11 +2140,14 @@ impl Refusal {
             Self::Stopped(stopped) => {
                 say!(out, format_args!("this could not be tried: {stopped}"))
             }
-            Self::ProfileEditStale { node: held } => say!(
+            Self::NoSteps { node: held } => {
+                say!(out, node(held), " is neither a profile nor a path")
+            }
+            Self::StepsEditStale { node: held } => say!(
                 out,
                 node(held),
                 " changed since the editor loaded it; the editor's program was not \
-                 written — the editor now shows the profile as it is"
+                 written — the editor now shows its steps as they are"
             ),
             Self::StrandedPick { copy, pick } => say!(
                 out,

@@ -512,7 +512,10 @@ fn a_refused_key_says_that_it_is_left_out() {
         key: 1,
         k: 0,
     };
-    assert_eq!(slot.label(), "entry 1's left-out member (2)");
+    assert_eq!(
+        slot.label(profile::ReadAs::default()),
+        "entry 1's left-out member (2)"
+    );
 }
 
 /// **A pick of the family through a copy of the list holds the members

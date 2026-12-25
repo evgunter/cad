@@ -389,6 +389,7 @@ fn a_labelled_creation_that_takes_the_product_over_is_one_undo() {
 fn sampled_creation(op: &SessionOp) -> bool {
     match op {
         SessionOp::AddProfile { .. }
+        | SessionOp::AddPath { .. }
         | SessionOp::AddDatum { .. }
         | SessionOp::DrawOnFace { .. }
         | SessionOp::DrawOnDatum { .. }
@@ -397,6 +398,7 @@ fn sampled_creation(op: &SessionOp) -> bool {
         | SessionOp::AddTube { .. }
         | SessionOp::AddHollowTube { .. }
         | SessionOp::AddLoft { .. }
+        | SessionOp::AddSweep { .. }
         | SessionOp::AddBoolean { .. }
         | SessionOp::AddSplit { .. }
         | SessionOp::AddMirror { .. }
@@ -463,7 +465,7 @@ fn sampled_creation(op: &SessionOp) -> bool {
         | SessionOp::CommitFreeMove { .. }
         | SessionOp::CancelFreeMove
         | SessionOp::NewDocument { .. }
-        | SessionOp::EditProfile { .. }
+        | SessionOp::EditSteps { .. }
         | SessionOp::AcceptPartVersion { .. }
         | SessionOp::SetLabel { .. }
         | SessionOp::SetBoundShape { .. }
@@ -880,6 +882,28 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
         },
         "skin",
     );
+    // A path of one leg, and the profile swept along it.
+    let path = run(
+        &mut session,
+        SessionOp::AddPath {
+            chain: common::shape(&[
+                pncad::profile::Step::At(pncad::geom_core::Point2::origin()),
+                pncad::profile::Step::LineTo(pncad::profile::Target::Point(
+                    pncad::geom_core::Point2::new(0.03, 0.0),
+                )),
+            ]),
+        },
+        "spine",
+    );
+    run(
+        &mut session,
+        SessionOp::AddSweep {
+            profile,
+            path,
+            heading: ang(0.0),
+        },
+        "rail",
+    );
     // A mate is a constraint in a placement's bundle and makes no node,
     // so it is no creation and takes no label.
     assert!(
@@ -1186,7 +1210,7 @@ fn the_path_editors_refusal_speaks_its_node() {
     let (doc, extrude) = extruded("viewer-node-labels-held", tol);
     let doc = relabelled(&doc, extrude, "plate", tol);
     let refused = viewer::sketch::held_loops(&doc, extrude).expect_err("an extrude is no profile");
-    assert_eq!(refused.to_string(), "plate is not a profile");
+    assert_eq!(refused.to_string(), "plate is not a profile or a path");
 }
 
 /// **The gather's refusal speaks its nodes**, on the toolbar badge and

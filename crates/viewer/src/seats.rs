@@ -169,11 +169,11 @@ vocabulary! {
         /// The body a shell hollows, held by the shell tool beside the
         /// faces it opens rather than in a [`Seats`].
         ShelledBody,
-        /// The profile a live node's profile or section is re-picked
-        /// onto (`crate::combine::RepickTool`).
+        /// The profile a sweep carries, and the one a live node's profile
+        /// or section is re-picked onto (`crate::combine::RepickTool`).
         Profile,
-        /// The path a live sweep is re-picked onto
-        /// (`crate::combine::RepickTool`).
+        /// The path a sweep is carried along, and the one a live sweep is
+        /// re-picked onto (`crate::combine::RepickTool`).
         Path,
         /// The body a live node's reference is re-picked onto: a
         /// clearance's or a measure's, which reads a body whole as well

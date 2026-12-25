@@ -1028,6 +1028,7 @@ fn refusal_offers(refusal: &Refusal) -> Offers {
         },
         Refusal::DrivenByExpression { .. }
         | Refusal::NoSuchSlot { .. }
+        | Refusal::NoSteps { .. }
         | Refusal::NoSuchVariable(_)
         | Refusal::NotOffered(_)
         | Refusal::OfferIsNamed(_)
@@ -1053,7 +1054,7 @@ fn refusal_offers(refusal: &Refusal) -> Offers {
         | Refusal::NoDocumentDirectory(_)
         | Refusal::SelfInstance { .. }
         | Refusal::PartHasNoProduct { .. }
-        | Refusal::ProfileEditStale { .. }
+        | Refusal::StepsEditStale { .. }
         | Refusal::BundleStale { .. }
         | Refusal::PlaceOnACopy { .. }
         | Refusal::SeveralSources { .. }

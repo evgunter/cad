@@ -84,7 +84,7 @@ fn block(
     (doc, body, copy)
 }
 
-fn members(nodes: &[RecipeNodeId]) -> Bodies<BodyRead<Formula>> {
+fn members(nodes: &[RecipeNodeId]) -> Bodies<Formula> {
     Bodies::spelled(
         nodes
             .iter()
