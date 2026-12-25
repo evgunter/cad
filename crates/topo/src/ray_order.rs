@@ -72,12 +72,13 @@ pub(crate) enum Leave {
 }
 
 /// The whole turn, in degrees.
+// work-bound: unspendable — no loop: an angle
 const TURN: i32 = 360;
 
 /// **One way that two rays may stand**: how far the second is round from the
 /// first, counterclockwise, in degrees, the least and the most.
 #[derive(Clone, Copy, Debug)]
-struct Apart {
+struct Standing {
     least: i32,
     most: i32,
     /// Whether the two run together.
@@ -86,9 +87,9 @@ struct Apart {
 
 /// Two that run together, the second counterclockwise of the first, and
 /// clockwise.
-const ALONG: [Apart; 2] = [Apart::of(0, 60).along(), Apart::of(300, TURN).along()];
+const ALONG: [Standing; 2] = [Standing::of(0, 60).along(), Standing::of(300, TURN).along()];
 
-impl Apart {
+impl Standing {
     const fn of(least: i32, most: i32) -> Self {
         Self {
             least,
@@ -109,22 +110,27 @@ impl Leave {
     /// The ways that the two may stand: thirty degrees past what the reading
     /// says of their directions, either way (module docs). None for a
     /// pair that is open, which leaves no order.
-    fn ways(self) -> Vec<Apart> {
+    fn ways(self) -> Vec<Standing> {
         use NonzeroSign::{Negative, Positive};
         match self {
             Self::Open => Vec::new(),
             Self::Along => ALONG.to_vec(),
-            Self::Beside(Positive) => vec![Apart::of(0, 90)],
-            Self::Beside(Negative) => vec![Apart::of(270, TURN)],
-            Self::Unread => vec![Apart::of(0, 90), Apart::of(270, TURN), ALONG[0], ALONG[1]],
-            Self::Wide(Positive) => vec![Apart::of(0, 180)],
-            Self::Wide(Negative) => vec![Apart::of(180, TURN)],
-            Self::Round(Some(Positive)) => vec![Apart::of(30, 180)],
-            Self::Round(Some(Negative)) => vec![Apart::of(180, 330)],
-            Self::Half(Positive) => vec![Apart::of(30, 210)],
-            Self::Half(Negative) => vec![Apart::of(150, 330)],
-            Self::Round(None) => vec![Apart::of(113, 247)],
-            Self::Across => vec![Apart::of(90, 270)],
+            Self::Beside(Positive) => vec![Standing::of(0, 90)],
+            Self::Beside(Negative) => vec![Standing::of(270, TURN)],
+            Self::Unread => vec![
+                Standing::of(0, 90),
+                Standing::of(270, TURN),
+                ALONG[0],
+                ALONG[1],
+            ],
+            Self::Wide(Positive) => vec![Standing::of(0, 180)],
+            Self::Wide(Negative) => vec![Standing::of(180, TURN)],
+            Self::Round(Some(Positive)) => vec![Standing::of(30, 180)],
+            Self::Round(Some(Negative)) => vec![Standing::of(180, 330)],
+            Self::Half(Positive) => vec![Standing::of(30, 210)],
+            Self::Half(Negative) => vec![Standing::of(150, 330)],
+            Self::Round(None) => vec![Standing::of(113, 247)],
+            Self::Across => vec![Standing::of(90, 270)],
         }
     }
 }
@@ -164,7 +170,7 @@ enum Said {
     /// Each says this.
     All(bool),
     /// Two say different things, or one says nothing.
-    Apart,
+    Unagreed,
 }
 
 impl Said {
@@ -172,7 +178,7 @@ impl Said {
         match (self, other) {
             (Self::Nothing, one) | (one, Self::Nothing) => one,
             (one, other) if one == other => one,
-            _ => Self::Apart,
+            _ => Self::Unagreed,
         }
     }
 }
@@ -224,7 +230,7 @@ impl<const N: usize> Pairs<N> {
         }
         match said {
             Said::All(said) => Some(said),
-            Said::Nothing | Said::Apart => None,
+            Said::Nothing | Said::Unagreed => None,
         }
     }
 
@@ -238,7 +244,7 @@ impl<const N: usize> Pairs<N> {
         says: &impl Fn(&Order<N>) -> Option<bool>,
     ) -> Said {
         let Some((&(i, j), left)) = left.split_first() else {
-            return says(order).map_or(Said::Apart, Said::All);
+            return says(order).map_or(Said::Unagreed, Said::All);
         };
         let mut said = Said::Nothing;
         for way in self.0[i][j].ways() {
@@ -255,7 +261,7 @@ impl<const N: usize> Pairs<N> {
             order.hair[i][j] = way.along && on;
             order.hair[j][i] = way.along && !on;
             said = said.and(self.over(left, order, most, says));
-            if said == Said::Apart {
+            if said == Said::Unagreed {
                 break;
             }
         }
