@@ -11,12 +11,14 @@ use geom_core::{Band, Interval, Point2, Point3, Tol, Vec3};
 
 use super::super::spline_implicit::carry_rows::{band, pt, rod, rod_arcs, wall};
 use super::super::spline_implicit::{Bracketed, SplineImplicitPose};
-use super::{Enclosure, Listed, OneWall, Stand, apart, stand};
+use super::super::spline_pair::carry_rows::Sheet;
+use super::{Enclosure, Listed, OneWall, Stand, TwoWalls, Walls as _, apart, stand};
 use crate::pair_section::{
     CarriedComponent, CarryError, CarryRefusal, ComponentEnds, ComponentShape, PadBox, PadsStop,
     TubeRun,
 };
-use crate::ssi::enclose::Box3;
+use crate::ssi::enclose::{Box3, NurbsBoxes};
+use crate::ssi::four::Box4;
 use crate::ssi::residual::ImplicitForm;
 use crate::ssi::{SsiBranch, SsiTube};
 
@@ -993,4 +995,48 @@ fn a_bending_one_span_arcs_pad_stands_within_two_rungs() {
             "the circle's point {q:?} reads on the arc"
         );
     }
+}
+
+/// **Two walls' cell is cleared exactly where they stand farther apart
+/// than the clearing distance**: two parallel sheets, `y = 1` and
+/// `y = 1 + gap`, over one cell of both charts. At half the distance the
+/// cell is kept, whichever wall is first, and at twice it is cleared, as
+/// one is whose parts of the two sheets lie beside each other, and one
+/// whose first image misses what a cell round it kept.
+///
+/// Red against: no cell cleared by the second wall; one cleared where the
+/// second wall's image is not widened by the distance; a half that lies
+/// off what its cell kept read as if it did not.
+#[test]
+fn a_cell_of_two_walls_is_cleared_where_they_stand_past_the_distance_apart() {
+    let past = 1e-3;
+    let sheet = |c: f64| {
+        let Surface::Nurbs(net) = (Sheet { c, by: 0.0, k: 0.0 }).surface() else {
+            unreachable!("a sheet is a spline")
+        };
+        net
+    };
+    let level = sheet(1.0);
+    let (over, beside) = ((0.25, 0.375), (0.5, 0.625));
+    for (gap, kept) in [(0.5 * past, true), (2.0 * past, false)] {
+        for (a, b) in [(1.0, 1.0 + gap), (1.0 + gap, 1.0)] {
+            let (a, b) = (sheet(a), sheet(b));
+            let walls = TwoWalls {
+                boxes: [NurbsBoxes::new(&a), NurbsBoxes::new(&b)],
+                past,
+                pads: [0.1; 4],
+            };
+            let image = |second, within| walls.image(Box4([over, over, second, over]), within);
+            assert_eq!(image(over, None).unwrap().is_some(), kept, "gap {gap}");
+            assert!(image(beside, None).unwrap().is_none(), "gap {gap}, beside");
+        }
+    }
+    let walls = TwoWalls {
+        boxes: [NurbsBoxes::new(&level), NurbsBoxes::new(&level)],
+        past,
+        pads: [0.1; 4],
+    };
+    let first = |u| walls.image(Box4([u, over, u, over]), None).unwrap();
+    let off = walls.image(Box4([over, over, over, over]), first(beside));
+    assert!(off.unwrap().is_none(), "a half off what its cell kept");
 }

@@ -79,7 +79,9 @@ const SAMPLE_STRIDES: [usize; 4] = [64, 16, 4, 1];
 /// **How many rounds make one cycle of [`apart`]'s halvings**: a cell is
 /// halved along the chart axis it is longer along, so two rounds halve
 /// it along both. The stall is read once a cycle: a round that halves
-/// along the arcs clears nothing, and says nothing.
+/// along the arcs clears nothing, and says nothing. A cell of two walls
+/// has four axes, and the two idle cycles a stall takes halve it along
+/// each.
 const CYCLE: u32 = 2;
 
 /// **The work bound of [`apart`]'s refinement, per cell of the section's
@@ -103,9 +105,9 @@ const REFINE_FLOOR: usize = 1 << 11;
 type Halved<R> = (Vec<Cell<R>>, Vec<usize>);
 
 /// One cell of an arc: a rectangle `R` of the walls' charts ([`Walls`])
-/// inside a cut window of its tube, an enclosure of its image, the farthest that stands
-/// from the carrier, the window it is a part of, and the node whose box
-/// it is.
+/// inside a cut window of its tube, an enclosure of its image, the
+/// farthest that stands from the carrier, the window it is a part of, and
+/// the node whose box it is.
 #[derive(Clone, Copy)]
 struct Cell<R> {
     rect: R,

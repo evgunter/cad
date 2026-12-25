@@ -61,7 +61,7 @@ use crate::ssi::pose::Anchor;
 use crate::ssi::{BoundaryChart, BranchEnd, PairCorner, PairRegion, PairRow};
 
 #[cfg(test)]
-mod carry_rows;
+pub(super) mod carry_rows;
 
 /// **A row the caller hands in as known**: each wall's image of one
 /// curve over one parameter span, certified on that wall against that

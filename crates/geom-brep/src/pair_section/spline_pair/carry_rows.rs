@@ -22,10 +22,10 @@ use crate::ssi::{Section, SsiTube};
 
 /// `y = c + by·x + k·x²`: a sheet's height over the wall's `(x, z)`.
 #[derive(Clone, Copy)]
-struct Sheet {
-    c: f64,
-    by: f64,
-    k: f64,
+pub(in crate::pair_section) struct Sheet {
+    pub(in crate::pair_section) c: f64,
+    pub(in crate::pair_section) by: f64,
+    pub(in crate::pair_section) k: f64,
 }
 
 impl Sheet {
@@ -35,7 +35,7 @@ impl Sheet {
 
     /// The sheet over `x ∈ [−1.4, 1.4]`, `z ∈ [−0.3, 2.3]`, quadratic
     /// along `x` and linear along `z`: past the wall's every side.
-    fn surface(self) -> Surface<f64> {
+    pub(in crate::pair_section) fn surface(self) -> Surface<f64> {
         let (x0, x1) = (-1.4, 1.4);
         // The middle control of a quadratic is its blossom at the ends.
         let mid = self.c + self.by * 0.5 * (x0 + x1) + self.k * x0 * x1;
@@ -94,7 +94,12 @@ fn carried(a: &Surface<f64>, b: &Surface<f64>, what: &str) -> CarriedSection<f64
 /// arcs, or inside the loop, reads on none. The pad is held under two
 /// rungs, a measurement kept as a tripwire.
 ///
-/// Red against: MUTANTS
+/// Red against: the second wall read at its middle; the walls' sides of a
+/// box taken for each other; a half that lies off what its cell kept not
+/// cleared (the carry refuses); a loop claimed to wind about a wall; a
+/// section's cells left at its reading's anchor. That a cell is cleared at
+/// all, and how far apart, is held by the row on
+/// [`TwoWalls`](crate::pair_section::cells::TwoWalls)'s own cells.
 #[test]
 fn two_walls_section_is_carried_and_each_point_reads_on_its_own_component() {
     let w = wall(1.0);
