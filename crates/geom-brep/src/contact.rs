@@ -1536,7 +1536,6 @@ fn classify<T: Decide>(
     }
     match crossing_sign(&factors, norms, band) {
         Ok(sign) => PieceRead::Crossing(sign),
-        // reader_door: refusal — the piece's own, handed on with what it does settle
         Err(crossing) => PieceRead::Undecided(Open {
             cause: cause.unwrap_or(crossing),
             within: [NonzeroSign::Positive, NonzeroSign::Negative]
@@ -1595,6 +1594,7 @@ fn with_zeros<T: Decide>(
             match touch(magnitude, None, f.lean_arm(), band) {
                 Ok(Magnitude::Zero) => continue,
                 Ok(Magnitude::Positive) => break,
+                // discard: not-a-search — the number's bound, and the expression's identity is asked of the same coefficient below
                 Err(_) => {}
             }
             let identity = |free: &dyn Fn(T) -> T| form_identity(&own, free);
@@ -4311,7 +4311,7 @@ pub(crate) fn contact_over<T: Decide>(
         .iter()
         .any(|&(_, image)| image.is_some_and(is_arc_rim));
     let read = || {
-        let (cover, analytic) = identity_cover(faces, carrier, span, Asked::Contact, band)?;
+        let (cover, analytic) = identity_pieces(faces, carrier, span, Asked::Contact, band)?;
         Some(cover.and_then(|cover| decide_cover(cover, arms, analytic, band)))
     };
     if !(fitted || arc) {
@@ -4348,7 +4348,7 @@ pub(crate) fn folds_open_over<T: Decide>(
     (arms, ends): (ContactArms<T>, Ends),
     band: Band,
 ) -> Option<Result<(), Indeterminate>> {
-    let (cover, analytic) = identity_cover(faces, carrier, span, Asked::Facing, band)?;
+    let (cover, analytic) = identity_pieces(faces, carrier, span, Asked::Facing, band)?;
     Some(cover.and_then(|cover| opens_from_ends(cover, crease, arms, analytic, ends, band)))
 }
 
@@ -4380,7 +4380,7 @@ type Cover<'a, T> = (
 );
 
 /// [`contact_over`]'s identity means, each its cover of the edge.
-fn identity_cover<'a, T: Decide>(
+fn identity_pieces<'a, T: Decide>(
     faces: Along<'a, T>,
     carrier: &'a Curve3<T>,
     span: (T, T),
