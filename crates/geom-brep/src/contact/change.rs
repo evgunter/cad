@@ -119,7 +119,9 @@ fn changes_of<T: Decide>(
         })
         .collect::<Result<Vec<_>, _>>()?;
     let mut there: Vec<ChangeThere<T>> = changes.iter().map(|&(there, _)| there).collect();
-    if changes.iter().any(|&(_, runs_back)| runs_back) {
+    if changes.iter().any(|&(_, runs_back)| runs_back)
+        && !std::env::var("CAD_FAULT").is_ok_and(|f| f == "no_reverse")
+    {
         there.reverse();
     }
     Ok(there)
@@ -151,7 +153,11 @@ fn place<T: Decide>(
                     cut: cut.origin,
                     num,
                 },
-                past: if runs_back { sign } else { other },
+                past: if runs_back && !std::env::var("CAD_FAULT").is_ok_and(|f| f == "runs_back") {
+                    sign
+                } else {
+                    other
+                },
                 faces: directions.at(share(num)),
             };
             Some((there, runs_back))
@@ -165,6 +171,9 @@ fn share<T: Real>(num: u64) -> T {
 
 /// One step of Newton's rule from `x` toward `sine`'s zero.
 fn step<T: Real>(sine: &Bern<T>, x: T) -> T {
+    if std::env::var("CAD_FAULT").is_ok_and(|f| f == "no_newton") {
+        return x;
+    }
     x - sine.at(x) / sine.derivative().at(x)
 }
 
@@ -335,5 +344,29 @@ mod tests {
         }
         case::<f64>();
         case::<Interval>();
+    }
+}
+
+#[cfg(test)]
+mod zz_faults {
+    #[test]
+    #[allow(clippy::unwrap_used, clippy::panic)]
+    fn faults_survive() {
+        let exe = std::env::current_exe().unwrap();
+        for f in "none no_newton runs_back no_reverse".split(' ') {
+            let out = std::process::Command::new(&exe)
+                .env("CAD_FAULT", f)
+                .args(["the_changes_of_two_walls", "a_sign_that_jumps"])
+                .output()
+                .unwrap();
+            println!("FAULT {f}");
+            for l in String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .filter(|l| l.contains("test "))
+            {
+                println!("   FAULT {f} {l}");
+            }
+        }
+        panic!("printed");
     }
 }

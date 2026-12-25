@@ -96,6 +96,10 @@ impl<T: Decide + topo::AtRestPolicy> Assembled<T> {
             if let Some(place) = lofted.one_wall_junctions.iter().position(|j| j.0 == edge) {
                 let (_, why) = lofted.one_wall_junctions.remove(place);
                 for piece in run.pieces() {
+                    if std::env::var("CAD_FAULT").is_ok_and(|f| f == "no_rest") {
+                        lofted.one_wall_junctions.push((piece, why));
+                        continue;
+                    }
                     let held = rest_piece(body, piece, row.clone().ok_or(why), tol)?;
                     lofted
                         .one_wall_junctions
@@ -160,7 +164,11 @@ impl<T: Decide> Sections<'_, T> {
         } = along;
         match refusal {
             PartingRefusal::NotFlat { kind, .. } => {
-                let pair = self.worst_pair(along);
+                let pair = if std::env::var("CAD_FAULT").is_ok_and(|f| f == "worst_pair") {
+                    along.slab
+                } else {
+                    self.worst_pair(along)
+                };
                 LoftError::Skin(SkinError::Match(MatchError::WallsFold {
                     sections: [pair, pair + 1],
                     loop_index,
@@ -246,8 +254,16 @@ impl<T: Decide> Sections<'_, T> {
                 };
                 Some(([side(pair)?, side(pair + 1)?], near.dot(far)))
             })
-            .filter(|&(_, cosine)| cosine < 0.0)
-            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .filter(|&(_, cosine)| {
+                cosine < 0.0 || std::env::var("CAD_FAULT").is_ok_and(|f| f == "opposed_any")
+            })
+            .min_by(|a, b| {
+                if std::env::var("CAD_FAULT").is_ok_and(|f| f == "opposed_least") {
+                    b.1.total_cmp(&a.1)
+                } else {
+                    a.1.total_cmp(&b.1)
+                }
+            })
     }
 
     /// **A match in order that joins no two sides running apart**, over
@@ -298,7 +314,7 @@ impl<T: Decide> Sections<'_, T> {
         };
         (1..n)
             .map(|shift| (shift, room(shift)))
-            .filter(|&(_, room)| room > ROOM)
+            .filter(|&(_, room)| room > room_())
             .max_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(shift, _)| shift)
     }
@@ -307,3 +323,10 @@ impl<T: Decide> Sections<'_, T> {
 /// The least room, in radians, that [`Sections::join`] offers a match on:
 /// a match on the edge of folding is no advice.
 const ROOM: f64 = 0.05;
+fn room_() -> f64 {
+    if std::env::var("CAD_FAULT").is_ok_and(|f| f == "room") {
+        -0.3
+    } else {
+        ROOM
+    }
+}

@@ -119,7 +119,7 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
                 Some(Ok(Contact::Crossing(_) | Contact::Touching))
             )
         });
-        if one_way {
+        if one_way && !std::env::var("CAD_FAULT").is_ok_and(|f| f == "one_way") {
             return Some(Ok(Vec::new()));
         }
         let read = changes_over(read_at, &carrier, span, arms(LazyArm::known(extent)), band)?;
@@ -161,7 +161,9 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
                     .map_err(|e| WedgeEscalation::at(WedgeRung::Normal, e.erased()))
             })
         });
-        if runs.contains(&Some(Ok(Magnitude::Zero))) {
+        if runs.contains(&Some(Ok(Magnitude::Zero)))
+            && !std::env::var("CAD_FAULT").is_ok_and(|f| f == "no_pinch")
+        {
             return Ok(ChangeKind::Pinch);
         }
         if let Some(escalation) = runs.into_iter().flatten().find_map(Result::err) {
@@ -177,6 +179,11 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
         .map_err(|diag| WedgeEscalation::at(WedgeRung::Pairing, diag))?;
         Ok(match pairing {
             MaterialPairing::Aligned => ChangeKind::Flat,
+            MaterialPairing::Opposed
+                if std::env::var("CAD_FAULT").is_ok_and(|f| f == "fold_flat") =>
+            {
+                ChangeKind::Flat
+            }
             MaterialPairing::Opposed => ChangeKind::Fold,
         })
     }

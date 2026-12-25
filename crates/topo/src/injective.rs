@@ -26150,9 +26150,13 @@ fn held_to_turns(
         };
         match turn_read(psi, sep, side) {
             Some(read) if read == turn => {}
-            Some(_) if along().all(|&(_, other)| other == class) => {
+            Some(_)
+                if std::env::var("CAD_FAULT").is_ok_and(|f| f == "held_each")
+                    || along().all(|&(_, other)| other == class) =>
+            {
                 return Err(Held::Contradicted(edge));
             }
+            Some(_) if std::env::var("CAD_FAULT").is_ok_and(|f| f == "held_none") => {}
             Some(_) | None => return Err(Held::Unread),
         }
     }

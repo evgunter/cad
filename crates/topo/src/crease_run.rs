@@ -135,7 +135,9 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             return Ok(EdgeRun::whole(edge));
         };
         let changes = read.map_err(|escalation| PartingRefusal::Undecided { edge, escalation })?;
-        if let Some(change) = changes.iter().find(|c| c.kind != ChangeKind::Flat) {
+        if let Some(change) = changes.iter().find(|c| {
+            c.kind != ChangeKind::Flat && !std::env::var("CAD_FAULT").is_ok_and(|f| f == "cut_all")
+        }) {
             return Err(PartingRefusal::NotFlat {
                 edge,
                 kind: change.kind,
@@ -152,7 +154,14 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             last = made.new_edge;
             let turn = EdgeTurn {
                 vertex: made.vertex,
-                to: change.to,
+                to: if std::env::var("CAD_FAULT").is_ok_and(|f| f == "to_swapped") {
+                    match change.to {
+                        Convexity::Convex => Convexity::Concave,
+                        Convexity::Concave => Convexity::Convex,
+                    }
+                } else {
+                    change.to
+                },
             };
             run.rest.push((turn, made.new_edge));
         }
