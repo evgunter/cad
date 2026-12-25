@@ -262,11 +262,13 @@ fn a_torus_cut_by_a_rod() {
 /// half, and the far half less it is nothing, with the brick where it was
 /// and moved up to just under the zero band either way across the cut.
 ///
-/// The two halves refuse their union, where no ray reads a point in the
-/// glued faces' torus, for want of a clear ray or, at the least ε, of a
-/// reading of a ray against the cut's spline edge
-/// (`work/splice/a-cut-torus-united-with-its-other-half-finds-no-ray-to-read-its-face.md`):
-/// past every corner, which the record places.
+/// The two halves refuse their union. At 1e-6 and 1e-9 it is at the result's
+/// own seam, the cut edge left between two faces of the one torus, which no
+/// reading carries as smooth over its whole span
+/// (`work/splice/a-cut-torus-united-with-its-other-half-finds-no-ray-to-read-its-face.md`).
+/// At the least ε it is at a corner before that, where two copies of the cut
+/// edge are read against each other
+/// (`work/splice/two-copies-of-one-cut-edge-are-measured-as-sector-bounds.md`).
 #[test]
 fn a_torus_cut_by_a_plane_answers_the_brick_again() {
     let tol = Tol::witness();
@@ -298,18 +300,17 @@ fn a_torus_cut_by_a_plane_answers_the_brick_again() {
     }
     for (first, second) in [(&near, &far), (&far, &near)] {
         let united = topo::union(first, second, tol);
-        assert!(
+        let stops = if tol.eps() < 1e-10 {
             matches!(
                 united,
-                Err(BooleanError::PointInFaceRefused {
-                    refusal: topo::ContainError::Curved(
-                        topo::PointInSolidError::RegionRayExhausted { .. }
-                            | topo::PointInSolidError::EdgeCarrierUnsupported { .. }
-                    ),
+                Err(BooleanError::Escalated {
+                    decision: topo::BooleanDecision::Coincidence(topo::Coincide::SectorSide, _),
                     ..
                 })
-            ),
-            "{united:?}"
-        );
+            )
+        } else {
+            matches!(united, Err(BooleanError::SeamUnspanned { .. }))
+        };
+        assert!(stops, "{united:?}");
     }
 }
