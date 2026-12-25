@@ -81,14 +81,14 @@
 //! carrier's end; and the carry names each end's ray.
 
 use geom::Surface;
-use geom_core::k_stats::{Pick, decide_across_reported, decide_reported};
+use geom_core::k_stats::{decide_across_reported, decide_reported};
 use geom_core::{Band, Decide, Decided, Margin, MarginDiag, Point3, Real, Sign, Vec3};
 
 use super::cylinders::RegionPlacement;
 use super::ruling::{self, End, Form, RuledCone, RulingRead, Swept};
 use super::{
     ClassCarrier, Coincident, ComponentEnds, ComponentShape, Components, NoCarrier, NodeEnd,
-    NodeEnds, NodeLine, PairPose, PairSection, PairSide, RaySense, SectionChoice, SectionComponent,
+    NodeEnds, NodeLine, PairPose, PairSection, PairSide, RaySense, SectionComponent,
     SectionDecision, SectionNode, ZeroVerdict, node_joined,
 };
 use crate::ExtentBall;

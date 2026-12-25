@@ -317,12 +317,6 @@ fn apex_node<T: Decide>(
     let region = pose.region;
     let apex = pose.apex();
     let normal = pose.normal();
-    let geom::Surface::Cone {
-        frame, half_angle, ..
-    } = pose.cone
-    else {
-        unreachable!("a plane × cone pose holds its cone")
-    };
     let line = |c: &Curve3<T>| match *c {
         Curve3::Line(l) => l,
         _ => unreachable!("the plane × cone generators are lines"),
