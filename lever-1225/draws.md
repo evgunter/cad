@@ -19,3 +19,5 @@ Round 2 sent with all three first reports and `shallow-legs/round-2-prompt.md`. 
 C, first report: harness 189,026 tokens, 693 s.
 
 A, round 2: moved to B (double-double for written numbers, the reach for held ones), on its own runs of the crate. By message, cumulative: {'claude-opus-5-6'} {'input_tokens': 62, 'cache_creation_input_tokens': 620520, 'cache_read_input_tokens': 5578539, 'output_tokens': 58962} 2026-12-25T20:23:00.368Z 2026-12-25T20:52:29.841Z
+
+B, round 2: moved to A (the enclosure at the headroom, headings held as summed angles); A and B crossed. By message, cumulative: {'claude-opus-5-6'} {'input_tokens': 64, 'cache_creation_input_tokens': 798671, 'cache_read_input_tokens': 6635631, 'output_tokens': 61134} 2026-12-25T20:23:00.368Z 2026-12-25T20:55:20.390Z
