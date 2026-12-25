@@ -194,6 +194,32 @@ fn a_splines_gap_end_is_its_vertexs() {
     }
 }
 
+/// **A spline's that dips from its end into the face**, at slopes down to
+/// a grazing one: it crosses the face thousands of zero bands or more from
+/// the end, and what is undecided is the end's own distance. Red where the
+/// refusal is a crossing's.
+#[test]
+fn a_dipping_splines_gap_end_is_its_vertexs() {
+    for (name, b, face, seat) in seats() {
+        let gap = GAP * band().zero();
+        for slope in [1e-1, 1e-2, 1e-3, 1e-4, 1e-5] {
+            let [p, q, r] = [(0.0, 0.0), (0.2, -0.2 * slope), (0.4, -0.05 - 0.4 * slope)]
+                .map(|(x, h)| seat.point(x, 0.0, gap + h));
+            let normal = -seat.tangents[1];
+            for (end, control, normal) in [
+                (SpanEnd::Start, [p, q, r], normal),
+                (SpanEnd::Stop, [r, q, p], -normal),
+            ] {
+                let what = format!("{name}, dipping at {slope:e}, at the spline's {end:?}");
+                let (mut a, _, _) = spline_sheet(control, [1.0; 3], normal);
+                let v = stood_off(&mut a, p, -seat.normal);
+                assert_eq!(ends_at(&a, v)[0], end, "{what}");
+                assert_the_vertexs(&what, &a, (&b, face), v);
+            }
+        }
+    }
+}
+
 /// **An end of an equal cylinder pair's edge against a bisector plane**
 /// ([`factored_crossing`]), which stands for the partner wall there: a rim
 /// arc of the unit wall about `z`, its near end `0.1` rad from the node
