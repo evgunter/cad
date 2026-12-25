@@ -68,9 +68,10 @@ builds; and the all-mutual round of the row above is asked no order.
 
 - **`ring_order` takes `RingHeld`.** On a ring the winding has said the order, and a held half does not contradict it. A ring that lands
   away from its partner is refused at the join that put it there (`SolidJoin::keeps_together`).
-- **A run lies on one segment** where some two of its points hold the rest between them, its chord's ends being two of the points
-  (`join::on_one_segment`).
+- **A run lies on one segment** where its chord's ends hold the rest between them, or one end and a corner do
+  (`join::on_one_segment`). A tie orders it only at an end that segment ends at: there the run and its chord leave one way. At the other end
+  they leave opposite ways, and a tie there says nothing of them. A first form took any tie; no run was seen to use one wrongly.
 - **An island's paths aim at each edge in turn**, its closing chord first, as one question (`RingPathRead::Winds`).
 
-Bodies 1 and 2 build one body in 700 and 900 drawn orders, body 3 in all 6. `crates/sweep/tests/a_join_builds_one_body_in_every_order.rs` holds
+Bodies 1 and 2 build one body in 1,500 and 700 drawn orders, body 3 in all 6. `crates/sweep/tests/a_join_builds_one_body_in_every_order.rs` holds
 the three over every rotation of the list, both ways. **Left**: `a-ring-on-a-run-has-no-side-under-some-orders-of-a-joins-segments`.

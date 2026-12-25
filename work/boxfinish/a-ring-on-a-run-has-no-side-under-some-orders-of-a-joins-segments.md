@@ -8,8 +8,8 @@ priority: P2
 cost: M
 ---
 
-**Found** drawing unions with the segments joined in random orders, after the cure of `a-ring-that-any-but-its-longest-segment-closes-is-refused-by-readings-of-the-closing-chord`: one case in about 3,650 unions,
-differences and intersections of 995 documents, each in two drawn orders. **In its list's own order it builds.** So no user's document is known to refuse for it.
+**Found** drawing unions with the segments joined in random orders, after the cure of `a-ring-that-any-but-its-longest-segment-closes-is-refused-by-readings-of-the-closing-chord`: three unions in
+5,428 operations on 1,488 documents, each in two drawn orders. **In its list's own order each builds.** So no user's document is known to refuse for it.
 
 **The document**, at `f64`, default ε: wedges along the line `y = 2, z = 1`, each a triangle from that line to `q₁` at angle `a` and `q₂` at
 angle `b`, over a range of `x`:
@@ -21,7 +21,15 @@ angle `b`, over a range of `x`:
 | 315° | 45° | 0.883 | 0.627 | 0 to 1 |
 | 0° | 90° | 0.713 | 0.252 | 0.875 to 1.75 |
 
-United in turn, then united with the slab `y` in [-1, 5], `z` in [-0.5, 1], `x` in [-1, 5]. The 14 segments joined in the order
+**The least of them**: three wedges, 8 segments, joined in the order 1, 2, 6, 4, 5, 7, 0, 3:
+
+| a | b | q₁ | q₂ | x |
+|---|---|---|---|---|
+| 45° | 135° | 0.328 | 0.316 | 1.375 to 1.625 |
+| 315° | 0° | 0.415 | 0.850 | 2 to 2.25 |
+| 180° | 225° | 0.305 | 0.425 | 1.875 to 2.5 |
+
+In each, the wedges are united in turn, then united with the slab `y` in [-1, 5], `z` in [-0.5, 1], `x` in [-1, 5]. The first one's 14 segments joined in the order
 4, 0, 7, 11, 2, 1, 6, 9, 13, 12, 5, 8, 3, 10 of `topo::join_segments_in_order` refuse `RingHomingAmbiguous`. (The lengths are rounded to three
 places here, and the document was not rebuilt from them.)
 
