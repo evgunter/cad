@@ -376,9 +376,8 @@ pub(crate) fn kept<R: PartialEq>(
 }
 
 /// **The kind a pose operand reads**, off the recipe: a variable's
-/// kind, a node output's (a revolve's axis port), a definition's own,
-/// or, for a move, a flip or a carried pose, the kind of the read it
-/// keeps through its role. `None` where it reads nothing live.
+/// kind, a node output's (a revolve's axis port), or a definition's over
+/// what it reads ([`PoseDef::kind_over`]). `None` where it reads nothing live.
 pub fn operand_kind<P>(doc: &crate::doc::Doc<P>, operand: &Operand) -> Option<crate::VarKind> {
     match operand {
         Operand::Var(var) => doc.var(*var).map(crate::Var::kind),
@@ -386,13 +385,7 @@ pub fn operand_kind<P>(doc: &crate::doc::Doc<P>, operand: &Operand) -> Option<cr
             .output(*node, *port)
             .and_then(|var| doc.var(var))
             .map(crate::Var::kind),
-        Operand::Pose(def) => def.kind().or_else(|| {
-            let kept = def.kept()?;
-            match kept.role {
-                Some(role) => Some(role.kind()),
-                None => operand_kind(doc, &kept.read),
-            }
-        }),
+        Operand::Pose(def) => def.kind_over(|read| operand_kind(doc, read)),
         _ => None,
     }
 }

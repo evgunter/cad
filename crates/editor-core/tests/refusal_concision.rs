@@ -929,7 +929,18 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             },
         ),
         (
-            "JoinedRestUnread (not parted)",
+            "JoinedRestUnread (in band)",
+            BooleanError::JoinedRestUnread {
+                operand: Operand::A,
+                faces: [FaceKey::default(); 2],
+                why: topo::RestUnread::Carriers(geom_brep::CarrierEqError::Undecided {
+                    coincidence: geom_brep::CoincidenceMeasure::Undecided(in_band),
+                    relation: geom_brep::CarrierRelation::SameOpposite,
+                }),
+            },
+        ),
+        (
+            "JoinedRestUnread (unparted)",
             BooleanError::JoinedRestUnread {
                 operand: Operand::A,
                 faces: [FaceKey::default(); 2],

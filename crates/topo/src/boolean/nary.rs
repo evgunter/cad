@@ -37,6 +37,7 @@
 //! holds, so no caller states a glue no record over those bodies states.
 
 use std::cell::OnceCell;
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use geom_core::k_stats::{CandidateRead, SearchSite, mark_search, try_candidate};
@@ -1164,7 +1165,7 @@ fn one_description_per_class<T: Decide + AtRestPolicy>(
 /// that face; an accumulation face holds what `prev` says it does where
 /// that is one member face, and otherwise those of them the region in
 /// question meets in area ([`region_meeting`]): the finished face's own, or a
-/// discarded face's ([`super::LostRegion`]). A line a face was divided
+/// discarded face's ([`super::LostRegion`]). A line a face was parted
 /// along holds no area, and is held by every one of them it touches.
 /// A refusal in `prev`, or in the step's own holdings, carries to every
 /// face read through it.
@@ -1762,10 +1763,11 @@ fn tool_parts<T: Decide + Bounds + AtRestPolicy>(
     }
     // Whether a pair of one group overlaps, read where it was not.
     let mut overlaps = |pair: [usize; 2]| -> Result<bool, BooleanError> {
-        if !stands.contains_key(&pair) {
-            stands.insert(pair, pairs.read(pair)?);
-        }
-        match &stands[&pair] {
+        let read = match stands.entry(pair) {
+            Entry::Occupied(read) => read.into_mut(),
+            Entry::Vacant(unread) => unread.insert(pairs.read(pair)?),
+        };
+        match read {
             PairStands::Apart | PairStands::Touching => Ok(false),
             PairStands::Overlapping => Ok(true),
             PairStands::Undecided(why) => Err(undecided(pair, why)),

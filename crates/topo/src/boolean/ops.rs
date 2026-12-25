@@ -384,11 +384,11 @@ pub struct BooleanNaming {
     /// Every face an operand lost to the result, with the kept faces it
     /// bordered (`boolean::discard`, which says how each path records
     /// its rows), except the dropped coincident faces in [`Self::uncut`];
-    /// every face the material divided along an edge lying in it, which
-    /// lost the line between its pieces (`boolean::slit`); and, where a cut
-    /// read its tool as material, each region of a tool face that lay over
-    /// a seat or inside another of the tool's solids (`boolean::material`),
-    /// its `face` the tool's own.
+    /// every face the material parted along an edge lying in it, which lost
+    /// that line, whether or not it divided the face (`boolean::slit`); and,
+    /// where a cut read its tool as material, each region of a tool face that
+    /// lay over a seat or inside another of the tool's solids
+    /// (`boolean::material`), its `face` the tool's own.
     pub discards: Vec<super::DiscardRow>,
     /// Every fragment of a coincident face the result holds through the
     /// other operand's copy ([`super::SubstitutedFace`]), sorted and
@@ -1643,7 +1643,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         band,
         tol,
     )?;
-    let lines = divided_body(&parted, &body);
+    let lines = parted_body(&parted, &body);
     // Each parted edge now bounds a face of each operand, as a seam does.
     seam_edges.extend(parted.iter().flat_map(|p| [p.kept, p.minted]));
     let (contacts, remerge) = merge_after_parting(
@@ -1741,9 +1741,13 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// vertex of the face's loop on its point is fused into it, as the zip
 /// fuses a seam pair (`vertex_merges`). A face it divided along
 /// an edge lying in it descends from the face it was divided off, on that
-/// face's side (`graft_faces` for B's, `face_fragments_a` for A's), and
-/// lost the line between its pieces: a discard row whose stretch is the
-/// line, along which each piece borders the region the other holds.
+/// face's side (`graft_faces` for B's, `face_fragments_a` for A's).
+///
+/// Every parting's line is region that the face it lay in lost, whether or
+/// not it divided the face: a discard row whose stretch is the line. A line
+/// that leaves the face whole is a slit in it. Which parting of several
+/// completes a division is a fact of the order they come in, and not of what
+/// the face lost.
 ///
 /// # Errors
 ///
@@ -1761,17 +1765,17 @@ fn name_parted(
             cone_splits.push(row)?;
         }
         vertex_merges.extend(&p.fused)?;
-        let Some(piece) = p.divided else { continue };
-        let (operand, face) = match graft_faces.iter().find(|&&(_, r)| r == p.face) {
-            Some(&(from, _)) => {
-                graft_faces.push((from, piece));
-                (Operand::B, from)
-            }
-            None => {
-                face_fragments_a.push((piece, p.face))?;
-                (Operand::A, p.face)
-            }
+        let grafted = graft_faces.iter().find(|&&(_, r)| r == p.face);
+        let (operand, face) = match grafted {
+            Some(&(from, _)) => (Operand::B, from),
+            None => (Operand::A, p.face),
         };
+        if let Some(piece) = p.divided {
+            match operand {
+                Operand::A => face_fragments_a.push((piece, face))?,
+                Operand::B => graft_faces.push((face, piece)),
+            }
+        }
         discards.push(super::DiscardRow {
             operand,
             face,
@@ -1788,17 +1792,14 @@ fn name_parted(
     Ok(())
 }
 
-/// `body` as the partings left it, where one of them divided a face: the
-/// body the lines it divided them along stand in ([`super::LostRegion`]).
-fn divided_body<T: Real>(parted: &[super::slit::Parted], body: &Body<T>) -> Option<Arc<Body<T>>> {
-    parted
-        .iter()
-        .any(|p| p.divided.is_some())
-        .then(|| Arc::new(body.clone()))
+/// `body` as the partings left it, where there were any: the body the lines
+/// they parted it along stand in ([`super::LostRegion`]).
+fn parted_body<T: Real>(parted: &[super::slit::Parted], body: &Body<T>) -> Option<Arc<Body<T>>> {
+    (!parted.is_empty()).then(|| Arc::new(body.clone()))
 }
 
 /// The regions of `discards`, a containment fallback's, in the reduction's
-/// clones as its cuts left them and in `parted` ([`divided_body`]).
+/// clones as its cuts left them and in `parted` ([`parted_body`]).
 fn fallback_lost<T: Decide + AtRestPolicy>(
     op: BooleanOp,
     red: &BooleanReduction<T>,
@@ -8003,15 +8004,11 @@ impl<'a> Held<'a> {
     /// **No two pieces of one operand rest on each other inside one solid
     /// of the result.** Two solids of an operand may lie on each other with
     /// no record to say so, where the reading of their contact refused, so
-    /// an op that makes one solid of them asks it of their planar faces
+    /// an op that makes one solid of them asks it of their faces
     /// ([`crate::census::joined_rest`]). By solid and not by shell: two
     /// pieces cut from the inside of a target leave two cavities of one
     /// solid, with a sheet of no thickness between them. Two pieces that
     /// stay two solids are not asked about.
-    ///
-    /// *Not yet*: a curved pair, whose rest nothing here tells from a
-    /// tangency along a line
-    /// (`work/scalar/a-cut-by-a-curved-seat-keeps-its-two-faces-held-apart-by-the-record.md`).
     ///
     /// # Errors
     ///
@@ -10055,7 +10052,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 band,
                 tol,
             )?;
-            let lines = divided_body(&parted, &body);
+            let lines = parted_body(&parted, &body);
             let mut seam_edges = SeamEdges::default();
             seam_edges.extend(parted.iter().flat_map(|p| [p.kept, p.minted]));
             let (contacts, remerge) = merge_after_parting(

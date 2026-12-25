@@ -3257,11 +3257,16 @@ impl ViewerBehavior<'_> {
                             "the trace: ",
                             pncad::document::Said(fault, by)
                         );
+                        // A wait asks nothing of the person.
+                        let tone = match fault {
+                            crate::session::SketchTraceFault::Unevaluated => Tone::Advisory,
+                            _ => Tone::Actionable,
+                        };
                         let followed = crate::widgets::sentence(
                             ui,
                             &said,
                             self.session.doc(),
-                            Some((&self.theme, Tone::Actionable)),
+                            Some((&self.theme, tone)),
                         );
                         self.ops.extend(followed.map(SessionOp::Follow));
                     }
