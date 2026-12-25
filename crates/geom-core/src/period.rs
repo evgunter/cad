@@ -840,17 +840,13 @@ impl<T: Decide> Period<T> {
         rate: R,
         band: Band,
     ) -> Result<bool, TurnUndecided<N::Escalation>> {
-        let (turn, recording) = crate::k_stats::detached(|| self.turn(rows, extent, rate, band));
-        match turn {
-            Err(undecided) if undecided.not_over_at_sup() => {
-                crate::k_stats::splice_superseded(recording);
-                Ok(true)
-            }
-            turn => {
-                crate::k_stats::splice(recording);
-                turn.map(|turn| !matches!(turn, Turn::Over(_)))
-            }
+        let settled = |turn: &Result<_, TurnUndecided<N::Escalation>>| matches!(turn, Err(undecided) if undecided.not_over_at_sup());
+        let turn = crate::k_stats::sealed(|| self.turn(rows, extent, rate, band))
+            .splice_where(|turn| !settled(turn));
+        if settled(&turn) {
+            return Ok(true);
         }
+        turn.map(|turn| !matches!(turn, Turn::Over(_)))
     }
 
     /// **"Strictly partial"** (module docs): whether `extent` is
