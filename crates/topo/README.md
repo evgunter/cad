@@ -641,7 +641,16 @@ promises. Here is how each is checked.
   that stopped half way (`JoinableVertexAtRest`,
   `MergeableFacesAtRest`). One that cannot be decided refuses too. The
   period cut of a curved wall stays, and so does a curved run that the
-  merge records as skipped. Two faces on splines are asked what any two
+  merge records as skipped, but for a wrap edge that a cut leaves between
+  two pieces of the face it closed, which the merge glues across on a
+  cylinder or a torus. *Not yet* ([topology.conventions]): a run on a
+  torus whose pieces meet round a vertex inside it, and which would glue
+  into a cap with no vertex on its outline, is left in its pieces, so a
+  ring cut flat across its seam has more faces than the same ring turned.
+  The Boolean cannot yet section such a cap round its middle, and a
+  second cut starts from the edges that stay
+  (`work/secttorus/a-cut-round-a-torus-cap-crosses-no-edge-and-refuses.md`).
+  Two faces on splines are asked what any two
   are: whether one record that one of them wears holds both
   ([coincidence.door]). *Today's means*: one does where the two control
   nets, on one basis up to reversing, swapping or rescaling the

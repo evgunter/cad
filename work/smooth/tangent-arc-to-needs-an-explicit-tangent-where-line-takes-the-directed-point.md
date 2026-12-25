@@ -2,11 +2,12 @@
 id: tangent-arc-to-needs-an-explicit-tangent-where-line-takes-the-directed-point
 kind: issue
 title: tangent_arc_to needs an explicit .tangent() after a leg, while line(len) takes the leg's directed point
-status: parked
+status: closed
 opened: 2026-11-02
 priority: P1
 cost: M
-blocked_on: [continue-to-and-the-bare-leg-end-rows-retire]
+closed: 2026-12-25
+pr: 11049
 ---
 
 Reported by Ev (in chat, 2026-11-02): "`tangent_arc_to` appears to

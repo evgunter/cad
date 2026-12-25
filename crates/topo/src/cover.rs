@@ -544,7 +544,7 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
                 .and_then(|h| Cover::wall(frame, radius.get(), h));
             and_proven(base, wall)
         }
-        Surface::Cone { frame, half_angle } => {
+        Surface::Cone { frame, slope } => {
             let apex = if lifts && bounded && !cone_hull_may_miss_apex(body, face, surface, band) {
                 Apex::Off
             } else {
@@ -554,7 +554,7 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
             let frustum = hull
                 .as_ref()
                 .ok()
-                .and_then(|h| Cover::cone(frame, half_angle.get(), h));
+                .and_then(|h| Cover::cone(frame, *slope, h));
             and_proven(hull, frustum)
         }
         Surface::Sphere { .. } | Surface::Torus { .. } | Surface::Spindle { .. } => {
@@ -2229,6 +2229,7 @@ pub(crate) fn chart_boundary<T: Decide>(
 /// How many equal pieces [`chart_boundary`] cuts a step into
 /// ([`piece_cut`]), to read where along the locus each crosses it, and
 /// [`StepRead::spanned`] an image it reads by its boxes.
+// work-bound: unspendable — every piece is read, and how loose the reading is turns on how many
 const PIECES: u32 = 16;
 
 /// **A periodic face's chart window** ([`periodic_chart_window`]) on
@@ -3219,7 +3220,7 @@ mod chart_window_slack_rows {
                     ends: None,
                 };
                 let w = window
-                    .finish(channels, RowAllowance::measured(at(envelope)))
+                    .finish(channels, RowAllowance::measured(envelope))
                     .expect("inside the guard");
                 assert!(w.v.is_none(), "{}: a cylinder reads no v", $lane);
                 let u = w.u.expect("a cylinder reads its u").turn.window();

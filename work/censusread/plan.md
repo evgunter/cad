@@ -22,9 +22,9 @@ once.
 | `thorn-in-the-gap` | `a-thorn-inside-a-voids-gap-is-called-a-crossing` | the P0, whose readings it shares (`rest::lensed`) |
 | `ruled-edge-sides` | `touch-sites-read-no-side-for-an-edge-on-a-ruled-face` | |
 | `small-sine` | `a-crossing-read-of-two-edges-answers-wrongly-where-their-vertices-rounding-is-divided-by-a-small-sine` | |
-| `a-finding-names-its-pair` | `an-escalated-census-finding-names-no-pair`, then `census-point-touch-re-places-a-joined-touch-by-its-chord` as a PR of its own | |
-| `record-sides` | `the-edge-edge-and-point-record-confirms-read-no-material-sides`, with `a-confirmed-face-pair-swallows-the-crossing-lanes-side-verdict` | a free lane |
-| `touch-ends` | `a-two-carrier-curve-touch-has-no-bounded-locus` | a free lane |
+| `joined-touch` | `census-point-touch-re-places-a-joined-touch-by-its-chord` | |
+| `record-sides` | `the-edge-edge-and-point-record-confirms-read-no-material-sides`, with `a-confirmed-face-pair-swallows-the-crossing-lanes-side-verdict` | |
+| `touch-ends` | `a-two-carrier-curve-touch-has-no-bounded-locus` | |
 
 The rest is dispatched by cluster: the rows in a cluster read the same
 functions.

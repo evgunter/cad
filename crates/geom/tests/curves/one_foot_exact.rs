@@ -193,7 +193,7 @@ fn exact_off(case: &Shallow, (a, b): (f64, f64)) -> f64 {
 /// The steep claim's allowance: the pose's rounding lever `L ÷ s` in
 /// a short chain's units (`SHORT_CHAIN_ULPS` units of `UNIT_ROUNDOFF`,
 /// half the posed reading's rounding budget). A test
-/// oracle, not the run's ε (listed in `scripts/gates/bare-rounding-sites.tsv`).
+/// oracle, not the run's ε.
 fn steep_allowance(lever: f64) -> f64 {
     geom_core::running::SHORT_CHAIN_ULPS * geom_core::running::UNIT_ROUNDOFF * lever
 }
@@ -484,6 +484,7 @@ fn a_point_of_an_in_box_ellipse_is_admitted_at_a_picometre_band() {
             let q = ellipse.eval_at(t);
             match ellipse.settle_foot(q, t + 1e-3, None, band, reach) {
                 Ok(geom::one_foot::Settled::Admitted { t: at, along }) => {
+                    let along = geom_core::test_support::metres_of(along);
                     let gap = (ellipse.eval_at(at) - q).norm();
                     assert!(
                         gap + along < zero,

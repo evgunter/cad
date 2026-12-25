@@ -13,8 +13,8 @@
 use core::f64::consts::{FRAC_PI_2, TAU};
 
 use geom_core::k_stats::decide;
-use geom_core::period::Extent;
-use geom_core::{Band, Decide, Indeterminate, InfSpeed, Margin, Sign, Tol};
+use geom_core::period::{Extent, Period};
+use geom_core::{Band, Decide, Indeterminate, InfSpeed, Margin, Sign, SupSpeed, Tol};
 
 use crate::chart_region::{ChartRegionError, cyl_wrap_whole, seam_span_over};
 
@@ -110,7 +110,8 @@ fn the_chart_region_excess_forms_agree_with_the_old_excess() {
             ),
             (
                 "seam",
-                seam_span_over(hull(lo, hi), radius, band).map_err(chart_margin),
+                seam_span_over(Period::angle(), hull(lo, hi), SupSpeed::new(radius), band)
+                    .map_err(chart_margin),
                 old_seam(span, radius, band),
             ),
         ];

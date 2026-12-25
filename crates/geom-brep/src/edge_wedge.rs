@@ -15,7 +15,7 @@
 //! second-order decision the walk reads its tangency's material pairing
 //! ([`crate::Tangency::pairing`]); after a positive one, which end of the
 //! wedge the faces make, the jet's κ_rel signed into the plus face's
-//! outward frame ([`crate::material_kappa_rel`]). The flags those reads
+//! outward frame ([`crate::TangentJet::material_bend`]). The flags those reads
 //! leave are folded into the material verdict (D1's tier-3 table): the
 //! π seam, the cusp and the slit where the tangency is jet-determinate,
 //! the lamina where the opposed faces' jets osculate, and a split where
@@ -39,8 +39,7 @@ use crate::contact::{CreaseCloses, Crossed};
 use crate::dihedral::{
     Convexity, Dihedral, FaceJet, JetStation, MaterialPairing, MixedStations, SecondOrderWalk,
     SpanCap, Station, StationHook, Tangency, WalkSpan, WedgeEnd, WedgeEscalation, WedgeRung,
-    classify_faces, decide_nonzero_reported, interior_stations, material_kappa_rel,
-    second_order_walk,
+    classify_faces, decide_nonzero_reported, interior_stations, second_order_walk,
 };
 
 /// Whether two faces that meet smoothly along an edge separate at second
@@ -616,8 +615,7 @@ impl<T: Decide> SideImage<T> {
 
     /// The face's image of the walk's own edge as [`Self::of_edge`], where
     /// no certificate holds it: a station's jet and the turn bound are read
-    /// on it, and the contact reader reads along it an arc rim alone, which
-    /// it reads off the walls' own rows ([`crate::contact`]).
+    /// on it, and the contact reader does not read the face's row along it.
     #[must_use]
     pub const fn derived(pcurve: crate::Pcurve<T>) -> Self {
         Self(Image::Derived(pcurve))
@@ -637,14 +635,12 @@ impl<T: Decide> SideImage<T> {
         ))
     }
 
-    /// The image on the walk's own carrier's parameter, where it is one,
-    /// with its certificate where it has one: what the contact reader reads
-    /// the face's chart along.
-    fn on_edge(&self) -> Option<crate::contact::EdgeImage<'_, T>> {
+    /// The certified image on the walk's own carrier's parameter, where it
+    /// is one: what the contact reader reads the face's chart along.
+    fn held(&self) -> Option<&crate::PcurveCache<T>> {
         match &self.0 {
-            Image::Held(held) => Some(crate::contact::EdgeImage::Held(held)),
-            Image::Derived(pcurve) => Some(crate::contact::EdgeImage::Derived(pcurve)),
-            Image::Along(..) => None,
+            Image::Held(held) => Some(held),
+            Image::Derived(_) | Image::Along(..) => None,
         }
     }
 
@@ -705,7 +701,7 @@ impl<T: Decide> SideImage<T> {
         };
         let (t0, t1) = (*t0, *t1);
         let ta = carrier.param_near(a.point(), *near)?;
-        let tb = carrier.param_near(b.point(), ta)?;
+        let tb = carrier.param_beside(b.point(), ta)?;
         let (lo, hi) = (ta.min(tb), ta.max(tb));
         let (inner_lo, inner_hi) = (lo.max(t0), hi.min(t1));
         let turn = T::pi() + T::pi();
@@ -934,7 +930,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
     /// **The one reading of the walk's contact class over its whole
     /// span** (C7, [`crate::contact`]), for the class its stations agree
     /// on (`tangency`, else a crease): the identity means the faces and
-    /// the carrier admit ([`crate::contact::contact_along`]), chosen by the
+    /// the carrier admit ([`crate::contact::contact_over`]), chosen by the
     /// geometry and never by that class, and where neither reaches, a
     /// crease's turn bound ([`Self::covers`]). `Ok(Some(crossed))`
     /// is a crossing the identity proved: its sign in the faces' chart
@@ -995,7 +991,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
     }
 
     /// **What the identity means read of the walk**
-    /// ([`crate::contact::contact_along`]), a spline face's arm read off as
+    /// ([`crate::contact::contact_over`]), a spline face's arm read off as
     /// few of its cells as decide a crossing: any certified bound of the arm
     /// from below that decides the sine off zero does, so the cheapest cut of
     /// the cells is read first, and the next only where the reading is no
@@ -1018,7 +1014,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
         band: Band,
     ) -> Option<Result<crate::contact::Contact<T>, geom_core::Indeterminate>> {
         use crate::contact::{Contact, ContactArms, LazyArm};
-        let image = |k: usize| self.images[k].as_ref().and_then(SideImage::on_edge);
+        let image = |k: usize| self.images[k].as_ref().and_then(SideImage::held);
         let faces = [
             (self.plus.surface, image(0)),
             (self.minus.surface, image(1)),
@@ -1036,7 +1032,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
                 crossing: LazyArm::new(&cell, &read_arm),
                 touching: reach,
             };
-            let read = crate::contact::contact_along(faces, self.carrier, self.span, arms, band);
+            let read = crate::contact::contact_over(faces, self.carrier, self.span, arms, band);
             let crosses = matches!(read, Some(Ok(Contact::Crossing(_))));
             (read, finer.get().filter(|_| !crosses))
         };
@@ -1430,10 +1426,8 @@ fn implicit_turn<T: Decide>(
             let off = band.zero_width().at::<T>();
             Some(length / (radius - off).max(T::zero()))
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
-            let (_, c_a) = half_angle.sin_cos();
+        Surface::Cone { frame, slope, .. } => {
+            let (_, c_a) = slope.sin_cos();
             let (_, w) = crate::implicit::axial_radial(at, frame.origin(), frame.axis());
             let off = band.zero_width().at::<T>();
             let apart = w.norm() - length - off / c_a;
@@ -1625,13 +1619,9 @@ impl<T: Decide> StationHook<T> for MaterialReads {
         station: &JetStation<T>,
         &(i, _): &(u32, Tangency<T>),
     ) -> ControlFlow<WedgeEscalation> {
-        let signed = material_kappa_rel(station.jet.kappa_rel, self.sense_plus);
+        let bend = station.jet.material_bend(self.sense_plus);
         let (end, margin) = match recorded_as(self.end, || {
-            decide_nonzero_reported(
-                WedgeRead::CuspSide,
-                Margin::sagitta(signed, station.arm),
-                self.band,
-            )
+            decide_nonzero_reported(WedgeRead::CuspSide, bend.at(station.arm), self.band)
         }) {
             Ok((NonzeroSign::Positive, margin)) => (WedgeEnd::Cusp, margin),
             Ok((NonzeroSign::Negative, margin)) => (WedgeEnd::Slit, margin),
@@ -3074,7 +3064,7 @@ mod tests {
         );
         let cone = Surface::Cone {
             frame,
-            half_angle: geom::HalfAngle::fixture(0.5),
+            slope: geom::ConeSlope::fixture_half_angle(0.5),
         };
         // The cone's normal turns `cos α` per radian of azimuth: a
         // quarter-metre of carrier three metres from the axis turns it by
@@ -4356,7 +4346,7 @@ mod cone_ruling_rows {
     fn cone() -> Surface<f64> {
         Surface::Cone {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(ALPHA),
+            slope: geom::ConeSlope::fixture_half_angle(ALPHA),
         }
     }
 

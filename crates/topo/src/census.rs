@@ -355,6 +355,7 @@ use crate::face_normal::NormalAbort;
 use crate::geometry::PointKey;
 use crate::live::proven;
 use crate::solid_contain::SolidContainment;
+use crate::straight_edge::CarrierRead;
 use crate::sweep_trace::SweepPairs;
 use crate::touch_arc::{self, Facing, Halves, TouchUnsaid};
 
@@ -1647,7 +1648,7 @@ impl Declared {
     ) {
         let confirms = |fa, fb| {
             pair_verified(body, fa, fb, band, region) || {
-                let mut read = Vec::new();
+                let mut read = PairFindings::of(EntityId::Face(fa), EntityId::Face(fb));
                 confirm_face_pair(
                     body,
                     geo,
@@ -1704,9 +1705,9 @@ impl Declared {
         candidate: (SearchSite, [usize; 2]),
         (p, q): (EntityId, EntityId),
         sides: impl FnOnce() -> (X, Y),
-        lane: impl FnOnce(&mut Vec<ValidationError>) -> CandidateRead,
+        lane: impl FnOnce(&mut PairFindings) -> CandidateRead,
     ) -> bool {
-        reads.pair(p, candidate, |errors, pass| {
+        reads.pair((p, q), candidate, |errors, pass| {
             self.absorbed(pass, (p, q), sides, errors, lane)
         })
     }
@@ -1717,13 +1718,13 @@ impl Declared {
         pass: &mut UnreadPass,
         (p, q): (EntityId, EntityId),
         sides: impl FnOnce() -> (X, Y),
-        errors: &mut Vec<ValidationError>,
-        lane: impl FnOnce(&mut Vec<ValidationError>) -> CandidateRead,
+        errors: &mut PairFindings,
+        lane: impl FnOnce(&mut PairFindings) -> CandidateRead,
     ) -> CandidateRead {
         if self.unread.is_empty() {
             return lane(errors);
         }
-        let mut found = Vec::new();
+        let mut found = errors.again();
         let read = lane(&mut found);
         let (escalated, decided): (Vec<_>, Vec<_>) = found
             .into_iter()
@@ -1749,10 +1750,7 @@ impl Declared {
                 if !pass.answered.contains(&((p, q), pair.reason)) {
                     pass.answered.push(((p, q), pair.reason));
                 }
-                let finding = unread_finding(&pair);
-                if !errors.contains(&finding) {
-                    errors.push(finding);
-                }
+                pass.answer = Some(unread_finding(&pair));
             }
             None => pass.held.extend(escalated.into_iter().map(|e| ((p, q), e))),
         }
@@ -1774,7 +1772,7 @@ impl Declared {
         (x, y): (&[FaceKey], &[FaceKey]),
         spot: Spot<T>,
         band: Band,
-        errors: &mut Vec<ValidationError>,
+        errors: &mut PairFindings,
     ) -> Option<bool> {
         let mut refused = false;
         for &fx in x {
@@ -1808,8 +1806,15 @@ impl Declared {
         x.iter().any(|&fx| {
             y.iter().any(|&fy| {
                 self.aligned.contains(&(fx, fy))
-                    && in_overlap_closure(body, geo, (fx, fy), cells, spot, band, &mut Vec::new())
-                        == Some(true)
+                    && in_overlap_closure(
+                        body,
+                        geo,
+                        (fx, fy),
+                        cells,
+                        spot,
+                        band,
+                        &mut PairFindings::of(cells.0, cells.1),
+                    ) == Some(true)
             })
         })
     }
@@ -1841,8 +1846,8 @@ impl Declared {
         sides: (&[FaceKey], &[FaceKey]),
         spot: Spot<T>,
         band: Band,
-        errors: &mut Vec<ValidationError>,
-        lane: impl FnOnce(&mut Vec<ValidationError>) -> R,
+        errors: &mut PairFindings,
+        lane: impl FnOnce(&mut PairFindings) -> R,
     ) -> (R, bool) {
         let named = sides
             .0
@@ -1851,12 +1856,12 @@ impl Declared {
         if !named {
             return (lane(errors), false);
         }
-        let mut found = Vec::new();
+        let mut found = errors.again();
         let out = lane(&mut found);
         if found.is_empty() {
             return (out, false);
         }
-        let mut read = Vec::new();
+        let mut read = errors.again();
         let answered = match self.holds(body, geo, cells, sides, spot, band, &mut read) {
             Some(true) => true,
             Some(false) => {
@@ -1971,6 +1976,10 @@ struct UnreadPass {
     /// The escalations of every other touch, each with its two cells,
     /// held for [`drop_shadows`].
     held: Vec<((EntityId, EntityId), ValidationError)>,
+    /// The finding of the unread pair that answered for the touch being
+    /// read. [`PairReads::pair`] takes it, and reports it once however many
+    /// touches the pair answers for.
+    answer: Option<ValidationError>,
 }
 
 /// **An escalation an unread pair's finding already stands for**, dropped
@@ -2040,7 +2049,7 @@ fn distance<T: Decide>(geo: &Geo<T>, u: Point3<T>, cell: EntityId) -> Option<Mar
     match cell {
         EntityId::Vertex(v) => Some(Margin::norm3(u - *geo.vmap.get(&v)?)),
         EntityId::Edge(e) => {
-            let e = line_edge(geo, e)?.span();
+            let e = geo.line_edge(e)?.span();
             Some(Margin::of(e.line().distance_within(u, (T::zero(), e.arc))))
         }
         EntityId::Face(f) => {
@@ -2067,24 +2076,19 @@ fn distance<T: Decide>(geo: &Geo<T>, u: Point3<T>, cell: EntityId) -> Option<Mar
     }
 }
 
-/// The line edge `e`'s snapshot entry, or `None` for a curved one.
-fn line_edge<T: Real>(geo: &Geo<T>, e: EdgeKey) -> Option<&EdgeGeo<T>> {
-    geo.edges.iter().find(|g| g.key == e)
-}
-
 /// Where two cells' carriers meet: a vertex's point, two lines' closest
 /// point on the first, or a line's point on a plane. `None` for a curved
 /// cell, two faces, or carriers that are parallel.
 fn meeting_point<T: Real>(geo: &Geo<T>, (p, q): (EntityId, EntityId)) -> Option<Point3<T>> {
     let line_plane = |e: EdgeKey, f: FaceKey| {
-        let (e, f) = (line_edge(geo, e)?, planar_face(geo, f)?);
+        let (e, f) = (geo.line_edge(e)?, planar_face(geo, f)?);
         let along = e.dir.get().dot(f.normal);
         bounded(e.p0 + e.dir.get() * ((f.origin - e.p0).dot(f.normal) / along))
     };
     match (p, q) {
         (EntityId::Vertex(v), _) | (_, EntityId::Vertex(v)) => geo.vmap.get(&v).copied(),
         (EntityId::Edge(a), EntityId::Edge(b)) => {
-            let (a, b) = (line_edge(geo, a)?, line_edge(geo, b)?);
+            let (a, b) = (geo.line_edge(a)?, geo.line_edge(b)?);
             let k = a.dir.get().dot(b.dir.get());
             let w = a.p0 - b.p0;
             let s = (k * b.dir.get().dot(w) - a.dir.get().dot(w)) / (T::one() - k.powi(2));
@@ -2108,7 +2112,7 @@ fn bounded<T: Real>(p: Point3<T>) -> Option<Point3<T>> {
 fn ends<T: Real>(geo: &Geo<T>, cell: EntityId) -> Vec<Point3<T>> {
     match cell {
         EntityId::Vertex(v) => geo.vmap.get(&v).copied().into_iter().collect(),
-        EntityId::Edge(e) => line_edge(geo, e).map_or_else(Vec::new, |e| vec![e.p0, e.p1]),
+        EntityId::Edge(e) => geo.line_edge(e).map_or_else(Vec::new, |e| vec![e.p0, e.p1]),
         _ => Vec::new(),
     }
 }
@@ -2145,7 +2149,7 @@ fn pair_holds_point<T: geom_brep::ScalarLanes>(
     fb: &FaceGeo<T>,
     q: Point3<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> bool {
     for f in [fa, fb] {
         let residual = geom::plane_offset(f.origin, f.normal, q);
@@ -2192,7 +2196,7 @@ fn pair_holds_edges<T: Decide>(
     ea: &EdgeGeo<T>,
     eb: &EdgeGeo<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> bool {
     for f in [fa, fb] {
         for e in [ea, eb] {
@@ -2337,15 +2341,13 @@ impl<T: Decide> Corner<T> {
         axis: Vec3<T>,
         d: crate::validate::WedgeSide<T>,
         band: Band,
-        errors: &mut Vec<ValidationError>,
+        errors: &mut impl TakesUndecided,
     ) -> Option<bool> {
         match crate::validate::wedge_holds_named(&OVERLAP_CORNER, axis, self.from, self.to, d, band)
         {
             Ok(holds) => Some(holds),
             Err(cause) => {
-                errors.push(ValidationError::CensusEscalated {
-                    cause: cause.erased(),
-                });
+                errors.undecided(cause.erased());
                 None
             }
         }
@@ -2377,7 +2379,7 @@ fn corners_meet<T: Decide>(
     x: Corner<T>,
     y: Corner<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut impl TakesUndecided,
 ) -> Option<bool> {
     let mut undecided = false;
     for (w, probe) in [(x, y), (y, x)] {
@@ -2483,23 +2485,21 @@ fn face_cone<T: geom::StoresFoot>(
                         .edge(e)
                         .and_then(|edge| edge.certified())
                         .ok_or(Unread::Unbuilt)?;
-                    let (carrier, span) = crate::straight_edge::carrier_read(body, e, curve);
+                    let CarrierRead {
+                        curve: carrier,
+                        params: span,
+                    } = crate::straight_edge::carrier_read(body, e, curve);
                     let t = carrier
                         .param_near(q, geom::mid_param(span.0, span.1))
                         .ok_or(Unread::Unbuilt)?;
                     let halves = edge_halves(body, e, (&carrier, span), t, q);
                     (g.dir, halves.ok_or(Unread::Unbuilt)?)
                 }
-                None => {
-                    let mut refused = Vec::new();
-                    match curved::tangent_on_interior(body, e, q, band, &mut refused) {
-                        Some(Some(halves)) => halves,
-                        _ => {
-                            return Err(first_escalation(&refused)
-                                .map_or(Unread::Unbuilt, Unread::Escalated));
-                        }
-                    }
-                }
+                None => match curved::tangent_on_interior(body, e, q, band) {
+                    Ok(Some(halves)) => halves,
+                    Err(EdgeUnread::Undecided(cause)) => return Err(Unread::Escalated(cause)),
+                    Ok(None) | Err(EdgeUnread::Refused(..)) => return Err(Unread::Unbuilt),
+                },
             };
             let ahead = crate::validate::WedgeSide::placed(dir, to_t1);
             let behind = crate::validate::WedgeSide::placed(dir.reversed(), to_t0);
@@ -2579,7 +2579,7 @@ fn placed<T: geom_brep::ScalarLanes>(
     f: FaceKey,
     q: Point3<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> Option<Option<FaceContainment>> {
     let held = crate::held::Held::in_band(q);
     let read = crate::contain::placement_on_carrier(body, f, held, band);
@@ -2631,10 +2631,10 @@ fn in_overlap_closure<T: geom_brep::ScalarLanes>(
     (a, b): (EntityId, EntityId),
     spot: Spot<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> Option<bool> {
     let q = spot.point();
-    let unbuilt = |errors: &mut Vec<ValidationError>| {
+    let unbuilt = |errors: &mut PairFindings| {
         errors.push(ValidationError::CensusUndecidable {
             a,
             b,
@@ -2684,7 +2684,7 @@ fn in_overlap_closure<T: geom_brep::ScalarLanes>(
     let axis = match crate::face_normal::face_outward_normal_at(body, fx, q, band) {
         Ok(Some(n)) => n.vec(),
         Err(crate::face_normal::NormalAtError::Escalated { diag, .. }) => {
-            errors.push(ValidationError::CensusEscalated { cause: diag });
+            errors.undecided(diag);
             return None;
         }
         Ok(None) => return unbuilt(errors),
@@ -2736,7 +2736,7 @@ fn in_overlap_closure<T: geom_brep::ScalarLanes>(
         (Ok(x), Ok(Cone::Corner(y))) => (x, Cone::Corner(facing.read(y))),
         (Ok(x), Ok(Cone::Full)) => (x, Cone::Full),
         (Err(Some(cause)), _) | (_, Err(Some(cause))) => {
-            errors.push(ValidationError::CensusEscalated { cause });
+            errors.undecided(cause);
             return None;
         }
         (Err(None), _) | (_, Err(None)) => return unbuilt(errors),
@@ -2850,10 +2850,11 @@ fn materials_meet<T: geom::StoresFoot>(
     axis: Vec3<T>,
     facing: Facing,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> Result<bool, ConesUnread> {
-    let cones =
-        |errors: &mut Vec<_>| cones_meet(body, geo, pair, spot.point(), axis, facing, band, errors);
+    let cones = |errors: &mut PairFindings| {
+        cones_meet(body, geo, pair, spot.point(), axis, facing, band, errors)
+    };
     let Spot::Meeting { edges, kind, .. } = spot else {
         return cones(errors);
     };
@@ -2932,7 +2933,7 @@ fn cones_meet<T: geom::StoresFoot>(
     axis: Vec3<T>,
     facing: Facing,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> Result<bool, ConesUnread> {
     let cones = (
         face_cone(body, geo, x, at_x, q, band),
@@ -2944,7 +2945,7 @@ fn cones_meet<T: geom::StoresFoot>(
             corners_meet(axis, cx, facing.read(cy), band, errors).ok_or(ConesUnread::Escalated)
         }
         (Err(Unread::Escalated(cause)), _) | (_, Err(Unread::Escalated(cause))) => {
-            errors.push(ValidationError::CensusEscalated { cause });
+            errors.undecided(cause);
             Err(ConesUnread::Escalated)
         }
         (Err(Unread::Unbuilt), _) | (_, Err(Unread::Unbuilt)) => Err(ConesUnread::Unbuilt),
@@ -3219,17 +3220,17 @@ fn edges_overlap<T: geom::StoresFoot>(
     band: Band,
 ) -> Result<Option<(T, T)>, Indeterminate> {
     if on_one_plane_record(body, ea, eb) {
-        let mut errors = Vec::new();
-        return parallel_overlap(ea, eb, band, &mut errors)
+        let mut undecided = Vec::new();
+        return parallel_overlap(ea, eb, band, &mut undecided)
             .map(|overlap| overlap.map(|(span, _)| span))
-            .ok_or_else(|| escalation_pushed(errors));
+            .ok_or_else(|| escalation_pushed(undecided));
     }
     let read = || {
         let fault = match curved::segments_share_a_run(ea, eb, band) {
             Ok(run) => return Ok(run.then(|| ee_overlap_span(ea, eb))),
             Err(fault) => fault,
         };
-        if let Some(None) = collinear_overlap(ea, eb, band, &mut Vec::new()) {
+        if let Some(None) = collinear_overlap(ea, eb, band, &mut Vec::<Indeterminate>::new()) {
             return Ok(None);
         }
         let named = format_args!("line edges {:?} and {:?}", ea.key, eb.key);
@@ -3325,12 +3326,12 @@ pub(crate) fn line_holds_another_edge<T: geom::StoresFoot>(
 }
 
 /// The escalation a reading pushed where it returned escalated: the
-/// parallel screen and the overlap push only their escalations.
-fn escalation_pushed(errors: Vec<ValidationError>) -> Indeterminate {
-    match errors.into_iter().next() {
-        Some(ValidationError::CensusEscalated { cause }) => cause,
-        other => unreachable!("an escalated reading pushes its escalation, got {other:?}"),
-    }
+/// first is the reading's.
+fn escalation_pushed(undecided: Vec<Indeterminate>) -> Indeterminate {
+    undecided
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| unreachable!("an escalated reading pushes its escalation"))
 }
 
 /// **The key of the segment an edge runs along by structure**: its two
@@ -3915,6 +3916,20 @@ impl<T: Real> Geo<T> {
         self.edges.iter().find(|d| d.key == e)
     }
 
+    /// The line edges bounding `f`.
+    fn sides_of(&self, f: FaceKey) -> impl Iterator<Item = &EdgeGeo<T>> + '_ {
+        self.edges
+            .iter()
+            .filter(move |e| e.f_plus == f || e.f_minus == f)
+    }
+
+    /// The faces whose boundary holds `v`.
+    fn faces_of(&self, v: VertexKey) -> Vec<FaceKey> {
+        self.vertex_faces
+            .get(&v)
+            .map_or_else(Vec::new, |fs| fs.iter().copied().collect())
+    }
+
     /// Whether `a` and `b` are one vertex or sit on one point — the
     /// structural rung of D1 tier 3′ ("same surface or point key"): an
     /// op's copies of one vertex share its point, and so do the cones of
@@ -3931,20 +3946,6 @@ impl<T: Real> Geo<T> {
     /// vertex (`boolean::reduce::PendingRow`). The census reads keys,
     /// not lineage, so it cannot tell a pinch from a value decision and
     /// does not ask for the record.
-    /// The line edges bounding `f`.
-    fn sides_of(&self, f: FaceKey) -> impl Iterator<Item = &EdgeGeo<T>> + '_ {
-        self.edges
-            .iter()
-            .filter(move |e| e.f_plus == f || e.f_minus == f)
-    }
-
-    /// The faces whose boundary holds `v`.
-    fn faces_of(&self, v: VertexKey) -> Vec<FaceKey> {
-        self.vertex_faces
-            .get(&v)
-            .map_or_else(Vec::new, |fs| fs.iter().copied().collect())
-    }
-
     fn same_point(&self, a: VertexKey, b: VertexKey) -> bool {
         a == b
             || matches!(
@@ -3992,7 +3993,7 @@ fn gap_is_zero_as<N: geom_core::decision::Names, T: Decide>(
     name: N,
     margin: Margin<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut impl TakesUndecided,
 ) -> Option<bool> {
     gap_zero_reading(name, margin, band, errors).map(|zero| zero.is_some())
 }
@@ -4003,15 +4004,13 @@ fn gap_zero_reading<N: geom_core::decision::Names, T: Decide>(
     name: N,
     margin: Margin<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut impl TakesUndecided,
 ) -> Option<Option<MarginDiag>> {
     match geom_core::k_stats::decide_magnitude_reported(name, margin, band) {
         Ok((Magnitude::Zero, margin)) => Some(Some(margin)),
         Ok((Magnitude::Positive, _)) => Some(None),
         Err(cause) => {
-            errors.push(ValidationError::CensusEscalated {
-                cause: N::erase(cause),
-            });
+            errors.undecided(N::erase(cause));
             None
         }
     }
@@ -4054,7 +4053,7 @@ fn pair_vertex_vertex<T: geom_brep::ScalarLanes>(
     band: Band,
     (ka, pa): (VertexKey, Point3<T>),
     (kb, pb): (VertexKey, Point3<T>),
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> CandidateRead {
     let cells = (EntityId::Vertex(ka), EntityId::Vertex(kb));
     let sides = (geo.faces_of(ka), geo.faces_of(kb));
@@ -4137,7 +4136,7 @@ fn pair_vertex_edge<T: geom_brep::ScalarLanes>(
     band: Band,
     (vk, q): (VertexKey, Point3<T>),
     e: &EdgeGeo<T>,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> CandidateRead {
     let cells = (EntityId::Vertex(vk), EntityId::Edge(e.key));
     let sides = (geo.faces_of(vk), [e.f_plus, e.f_minus]);
@@ -4150,11 +4149,13 @@ fn pair_vertex_edge<T: geom_brep::ScalarLanes>(
         band,
         errors,
         |errors| {
-            let on = on_edge_interior_reading(q, e, band, errors);
-            let (_, margin) = match on {
-                Some(Some(on)) => on,
-                Some(None) => return CandidateRead::Clear,
-                None => return CandidateRead::Unread,
+            let (_, margin) = match on_edge_interior_reading(q, e, band) {
+                Ok(Some(on)) => on,
+                Ok(None) => return CandidateRead::Clear,
+                Err(cause) => {
+                    errors.undecided(cause);
+                    return CandidateRead::Unread;
+                }
             };
             if !declared.ve_recorded(vk, e.key)
                 && !declared.at_conventional(geo, vk, EntityId::Edge(e.key))
@@ -4257,7 +4258,7 @@ fn pair_vertex_curved_edge<T: geom_brep::ScalarLanes>(
     band: Band,
     (vk, q): (VertexKey, Point3<T>),
     (ek, ends, sides): (EdgeKey, [(VertexKey, Point3<T>); 2], (FaceKey, FaceKey)),
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> CandidateRead {
     // A vertex at an end, or in the band of one, is pass 1's: it
     // decides the pair, and escalates the band itself.
@@ -4282,11 +4283,13 @@ fn pair_vertex_curved_edge<T: geom_brep::ScalarLanes>(
         band,
         errors,
         |errors| {
-            let on = curved::on_curved_interior_reading(body, ek, q, band, errors);
-            let margin = match on {
-                Some(Some(on)) => on,
-                Some(None) => return CandidateRead::Clear,
-                None => return CandidateRead::Unread,
+            let margin = match curved::on_curved_interior_reading(body, ek, q, band) {
+                Ok(Some(on)) => on,
+                Ok(None) => return CandidateRead::Clear,
+                Err(why) => {
+                    why.report(errors);
+                    return CandidateRead::Unread;
+                }
             };
             if !declared.ve_recorded(vk, ek)
                 && !declared.at_conventional(geo, vk, EntityId::Edge(ek))
@@ -4306,29 +4309,28 @@ fn pair_vertex_curved_edge<T: geom_brep::ScalarLanes>(
     read
 }
 
-/// `q` against the span `e` (an edge's segment) by [`CarrierSpan::contact`], the one point-on-span reading, at
-/// its foot on the line ([`geom::Curve3::foot`]):
-/// `Some(Some((s, margin)))` on the interior at arc length `s`, by the
-/// margin that put it on the line; `Some(None)` off the interior, an end
-/// included; `None` escalated (pushed).
+/// `q` against the span `e` (an edge's segment) by
+/// [`CarrierSpan::contact`], the one point-on-span reading, at its foot
+/// on the line ([`geom::Curve3::foot`]): `Some((s, margin))` on the
+/// interior at arc length `s`, by the margin that put it on the line;
+/// `None` off the interior, an end included.
+///
+/// # Errors
+///
+/// The escalation of a decision in band.
 fn on_edge_interior_reading<T: geom::StoresFoot>(
     q: Point3<T>,
     e: &impl Spans<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
-) -> Option<Option<(T, MarginDiag)>> {
+) -> Result<Option<(T, MarginDiag)>, Indeterminate> {
     let e = e.span();
     let line = geom::Curve3::line(e.p0, e.dir);
     match CarrierSpan::new(&line, (T::zero(), e.arc)).contact(q, T::zero(), band) {
-        Ok(Some(Hit::On { t, margin })) => Some(Some((t, margin))),
-        Ok(Some(Hit::End(_)) | None) => Some(None),
-        Err(refusal) => match refusal.escalation() {
-            Ok(cause) => {
-                errors.push(ValidationError::CensusEscalated { cause });
-                None
-            }
-            Err(_) => unreachable!("a line's carrier reading walks no pieces"),
-        },
+        Ok(Some(Hit::On { t, margin })) => Ok(Some((t, margin))),
+        Ok(Some(Hit::End(_)) | None) => Ok(None),
+        Err(refusal) => Err(refusal
+            .escalation()
+            .unwrap_or_else(|_| unreachable!("a line's carrier reading walks no pieces"))),
     }
 }
 
@@ -4336,22 +4338,24 @@ fn on_edge_interior_reading<T: geom::StoresFoot>(
 /// an edge is confirmed by: [`on_edge_interior_reading`] on `line`, the
 /// edge's census geometry where it is a line, and
 /// [`curved::on_curved_interior_reading`] on any other carrier.
-/// `Some(Some(margin))` on the interior, by the margin that put it there;
-/// `Some(None)` off it, an end included; `None` where a decision
-/// escalated or the edge is not read (pushed).
+/// `Some(margin)` on the interior, by the margin that put it there; `None`
+/// off it, an end included.
+///
+/// # Errors
+///
+/// A decision that escalated, or an edge that is not read.
 fn vertex_on_edge_reading<T: geom::StoresFoot>(
     body: &Body<T>,
     line: Option<&EdgeGeo<T>>,
     e: EdgeKey,
     q: Point3<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
-) -> Option<Option<MarginDiag>> {
+) -> Result<Option<MarginDiag>, EdgeUnread> {
     match line {
-        Some(line) => {
-            on_edge_interior_reading(q, line, band, errors).map(|on| on.map(|(_, margin)| margin))
-        }
-        None => curved::on_curved_interior_reading(body, e, q, band, errors),
+        Some(line) => on_edge_interior_reading(q, line, band)
+            .map(|on| on.map(|(_, margin)| margin))
+            .map_err(EdgeUnread::Undecided),
+        None => curved::on_curved_interior_reading(body, e, q, band),
     }
 }
 
@@ -4363,22 +4367,16 @@ fn vertex_on_edge_reading<T: geom::StoresFoot>(
 ///
 /// # Errors
 ///
-/// The reading's first finding: its escalation where a decision is in
-/// band, or the curved lane's refusal of an edge it does not read.
+/// The reading's escalation where a decision is in band, or the curved
+/// lane's refusal of an edge it does not read.
 pub(crate) fn on_edge_interior_margin<T: geom::StoresFoot>(
     body: &Body<T>,
     e: EdgeKey,
     q: Point3<T>,
     band: Band,
-) -> Result<Option<MarginDiag>, ValidationError> {
-    let mut errors = Vec::new();
+) -> Result<Option<MarginDiag>, EdgeUnread> {
     let line = edge_is_line(body, e).then(|| edge_geo(body, e)).flatten();
-    let reading = vertex_on_edge_reading(body, line.as_ref(), e, q, band, &mut errors);
-    match (reading, errors.into_iter().next()) {
-        (Some(on), None) => Ok(on),
-        (_, Some(finding)) => Err(finding),
-        (None, None) => unreachable!("a reading that answers nothing pushes its finding"),
-    }
+    vertex_on_edge_reading(body, line.as_ref(), e, q, band)
 }
 
 /// A signed residual as a trilean on-verdict: `Some(true)` on,
@@ -4387,14 +4385,12 @@ fn signed_is_zero_as<N: geom_core::decision::Names, T: Decide>(
     name: N,
     margin: Margin<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut impl TakesUndecided,
 ) -> Option<bool> {
     match decide(name, margin, band) {
         Ok(sign) => Some(sign == Sign::Zero),
         Err(cause) => {
-            errors.push(ValidationError::CensusEscalated {
-                cause: N::erase(cause),
-            });
+            errors.undecided(N::erase(cause));
             None
         }
     }
@@ -4407,7 +4403,7 @@ fn contain<T: geom_brep::ScalarLanes>(
     (face, normal): (FaceKey, Vec3<T>),
     q: Point3<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> Option<FaceContainment> {
     read_containment(face, contfp(body, face, normal, q, band), errors)
 }
@@ -4418,12 +4414,12 @@ fn contain<T: geom_brep::ScalarLanes>(
 fn read_containment<V>(
     face: FaceKey,
     read: Result<V, ContainError>,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> Option<V> {
     match read {
         Ok(v) => Some(v),
         Err(ContainError::Escalated { diag: cause, .. }) => {
-            errors.push(ValidationError::CensusEscalated { cause });
+            errors.undecided(cause);
             None
         }
         // A loop with an edge no walk crosses, an exhausted ray
@@ -4435,11 +4431,8 @@ fn read_containment<V>(
         // put a fabricated quantity in the field a reader judges the
         // call by.
         //
-        // The subject is the FACE, which is the one entity every
-        // caller of this helper shares: the second entity is a vertex
-        // at one call site, an edge midpoint at another and a
-        // plane-crossing point at a third, while the refusal is always
-        // about whether THIS face's region can be read at all.
+        // The cell is the FACE: the refusal is about whether its region
+        // can be read at all.
         //
         // Listed rather than wildcarded, because this arm is one half
         // of the `Escalated`/`Unsupported` discrimination
@@ -4466,10 +4459,7 @@ fn read_containment<V>(
             | ContainError::Curved(_)
             | ContainError::ArcEndClearOfCorners(_)),
         ) => {
-            errors.push(ValidationError::CensusUnsupported {
-                subject: CensusSubject::Entity(EntityId::Face(face)),
-                cause: CensusUnsupportedCause::Containment(e),
-            });
+            errors.unread(EntityId::Face(face), CensusUnsupportedCause::Containment(e));
             None
         }
     }
@@ -4522,7 +4512,7 @@ fn pair_vertex_face<T: geom_brep::ScalarLanes>(
     band: Band,
     (vk, q): (VertexKey, Point3<T>),
     f: &FaceGeo<T>,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> CandidateRead {
     let cells = (EntityId::Vertex(vk), EntityId::Face(f.key));
     let sides = (geo.faces_of(vk), [f.key]);
@@ -4538,7 +4528,7 @@ fn pair_vertex_face<T: geom_brep::ScalarLanes>(
             use FaceContainment::{OnEdge, OnVertex, Out};
             // Boundary coincidences are pass-1/2 findings; Out and
             // escalations (pushed) need nothing more here.
-            let on_plane = |margin, errors: &mut Vec<ValidationError>| {
+            let on_plane = |margin, errors: &mut PairFindings| {
                 let at = contain(body, f.plane(), q, band, errors);
                 let recorded = declared.vf.contains(&(vk, f.key));
                 if at == Some(FaceContainment::In) && !recorded {
@@ -4585,16 +4575,14 @@ fn tri_cmp<T: Decide>(
     a: T,
     b: T,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut impl TakesUndecided,
 ) -> Option<core::cmp::Ordering> {
     match decide(CensusRead::SpanOrder, Margin::of(a - b), band) {
         Ok(Sign::Positive) => Some(core::cmp::Ordering::Greater),
         Ok(Sign::Negative) => Some(core::cmp::Ordering::Less),
         Ok(Sign::Zero) => Some(core::cmp::Ordering::Equal),
         Err(cause) => {
-            errors.push(ValidationError::CensusEscalated {
-                cause: cause.erased(),
-            });
+            errors.undecided(cause.erased());
             None
         }
     }
@@ -4611,7 +4599,7 @@ fn edge_vertex_at<T: Decide>(
     e: &EdgeGeo<T>,
     (s, far): (T, T),
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut impl TakesUndecided,
 ) -> Option<VertexKey> {
     match signed_is_zero_as(CensusRead::BoundEnd, Margin::of(s), band, errors) {
         Some(true) => return Some(e.v0),
@@ -4640,7 +4628,7 @@ fn any_boundary_vertex_at<T: Decide>(
     geo: &Geo<T>,
     q: Point3<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut impl TakesUndecided,
     mut backs: impl FnMut(VertexKey) -> bool,
 ) -> bool {
     for &w in boundary {
@@ -4709,7 +4697,7 @@ fn ef_bound_backed<T: geom_brep::ScalarLanes>(
     geo: &Geo<T>,
     declared: &Declared,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> bool {
     let q = e.p0 + e.dir.get() * cut.s;
     match cut.at {
@@ -4727,7 +4715,7 @@ fn ef_bound_backed<T: geom_brep::ScalarLanes>(
     }
     // A confirmed pair answers where it holds the bound ([`Declared::holds`]);
     // what its reading refuses is pushed, and backs nothing.
-    let mut refused = Vec::new();
+    let mut refused = errors.again();
     let mut confined = |v, cell, y: &[FaceKey]| {
         let cells = (EntityId::Vertex(v), cell);
         declared.holds(
@@ -4814,7 +4802,7 @@ fn pair_edge_face<T: crate::props::AtRestPolicy>(
     band: Band,
     e: &EdgeGeo<T>,
     f: &FaceGeo<T>,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> CandidateRead {
     let r = [e.p0, e.p1].map(|p| geom::plane_offset(f.origin, f.normal, p));
     let read = heights(CensusRead::EdgeFace, r, band);
@@ -4890,8 +4878,8 @@ fn pair_under_signs<const N: usize>(
     name: CensusRead,
     heights: [Option<Indeterminate>; N],
     signs: [Vec<Sign>; N],
-    mut under: impl FnMut([Sign; N], &mut Vec<ValidationError>) -> CandidateRead,
-    errors: &mut Vec<ValidationError>,
+    mut under: impl FnMut([Sign; N], &mut PairFindings) -> CandidateRead,
+    errors: &mut PairFindings,
 ) -> CandidateRead {
     let mut together = vec![[Sign::Zero; N]];
     for (i, signs) in signs.iter().enumerate() {
@@ -4921,7 +4909,7 @@ fn pair_under_signs<const N: usize>(
                     reads.push((at, clear));
                     continue;
                 }
-                let mut finds = Vec::new();
+                let mut finds = errors.again();
                 let frame = k_stats::Bracket::open();
                 let came = under(at, &mut finds);
                 let caught = frame.finish().escalations;
@@ -4941,8 +4929,9 @@ fn pair_under_signs<const N: usize>(
         return CandidateRead::Clear;
     };
     if found.iter().any(Branch::finds) {
-        let refused = |cause| ValidationError::CensusEscalated { cause };
-        errors.extend(heights.into_iter().flatten().map(refused));
+        for cause in heights.into_iter().flatten() {
+            errors.undecided(cause);
+        }
         errors.extend(found.into_iter().flat_map(Branch::carries));
     }
     CandidateRead::Unread
@@ -5042,7 +5031,7 @@ trait Branch {
 }
 
 /// A branch that pushes what it found.
-impl Branch for Vec<ValidationError> {
+impl Branch for PairFindings {
     fn finds(&self) -> bool {
         !self.is_empty()
     }
@@ -5068,7 +5057,7 @@ impl Branch for Vec<ValidationError> {
 
 /// A branch that answers cuts (`None` where it refused) beside what it
 /// pushed.
-impl<C> Branch for (Option<Vec<C>>, Vec<ValidationError>) {
+impl<C> Branch for (Option<Vec<C>>, PairFindings) {
     fn finds(&self) -> bool {
         !matches!(&self.0, Some(cuts) if cuts.is_empty()) || self.1.finds()
     }
@@ -5116,7 +5105,7 @@ impl<T: Decide> EfPair<'_, T> {
         &self,
         signs: [Sign; 2],
         margin: Option<MarginDiag>,
-        errors: &mut Vec<ValidationError>,
+        errors: &mut PairFindings,
     ) -> CandidateRead
     where
         T: crate::props::AtRestPolicy,
@@ -5203,7 +5192,7 @@ fn pierce_span<T: Decide>(
     f: &FaceGeo<T>,
     [r0, _]: [T; 2],
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut impl TakesUndecided,
 ) -> Option<Option<T>> {
     let lever = (e.p0 - e.p1).dot(f.normal);
     match geom_core::k_stats::decide_magnitude_reported(
@@ -5214,9 +5203,7 @@ fn pierce_span<T: Decide>(
         Ok((Magnitude::Positive, _)) => {}
         Ok((Magnitude::Zero, _)) => return Some(None),
         Err(cause) => {
-            errors.push(ValidationError::CensusEscalated {
-                cause: cause.erased(),
-            });
+            errors.undecided(cause.erased());
             return None;
         }
     }
@@ -5240,20 +5227,11 @@ fn pierce_inside<T: geom_brep::ScalarLanes>(
     f: &FaceGeo<T>,
     t: T,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> Option<Option<Point3<T>>> {
     let q = e.p0 + e.dir.get() * (t * e.len);
     let at = contain(body, f.plane(), q, band, errors)?;
     Some((at == FaceContainment::In).then_some(q))
-}
-
-/// **A census report's escalation**: the first [`ValidationError::CensusEscalated`]
-/// a reader pushed, the cause its refusal is ranked and rendered by.
-fn first_escalation(report: &[ValidationError]) -> Option<Indeterminate> {
-    report.iter().find_map(|e| match e {
-        ValidationError::CensusEscalated { cause } => Some(*cause),
-        _ => None,
-    })
 }
 
 /// The in-plane overlap lane of pass 4: cut the edge's span at the
@@ -5270,12 +5248,12 @@ fn ef_overlap_lane<T: crate::props::AtRestPolicy>(
     geo: &Geo<T>,
     declared: &Declared,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> CandidateRead {
     let Overlap { cells, unread } = ef_overlap_cells(body, e, f, geo, band, errors);
     let none = cells.is_empty();
     for cell in cells {
-        let bound = |cut, errors: &mut Vec<ValidationError>| {
+        let bound = |cut, errors: &mut PairFindings| {
             ef_bound_backed(
                 body,
                 e,
@@ -5440,7 +5418,7 @@ fn order_cuts<X: Copy, T: Decide>(
     s: impl Fn(X) -> T,
     after: impl Fn(X, X) -> bool,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut impl TakesUndecided,
 ) -> bool {
     for i in 1..cuts.len() {
         let mut j = i;
@@ -5505,7 +5483,7 @@ fn sweep_edge_in_curved_face<T: crate::props::AtRestPolicy>(
                 _ => continue,
             };
             reads.pair(
-                EntityId::Edge(e.key),
+                (EntityId::Edge(e.key), EntityId::Face(f)),
                 (EDGE_IN_CURVED_FACE, [i, j]),
                 |errors, _| pair_edge_in_curved_face(body, geo, e, f, surface, band, errors),
             );
@@ -5523,16 +5501,14 @@ fn pair_edge_in_curved_face<T: crate::props::AtRestPolicy>(
     f: FaceKey,
     surface: &geom::Surface<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> CandidateRead {
     match line_on_quadric_carrier(surface, e.p0, e.p1, CensusRead::CurvedResidual, band) {
         Some(Ok(true)) => {}
         Some(Ok(false)) => return CandidateRead::Clear,
         None => return CandidateRead::Unread,
         Some(Err(cause)) => {
-            errors.push(ValidationError::CensusEscalated {
-                cause: cause.erased(),
-            });
+            errors.undecided(cause.erased());
             return CandidateRead::Unread;
         }
     }
@@ -5557,11 +5533,11 @@ fn runs_past_shared_ends<T: geom_brep::ScalarLanes>(
     e: &EdgeGeo<T>,
     f: FaceKey,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> Option<Vec<(T, T)>> {
     let shares = [e.v0, e.v1].map(|v| geo.vertex_faces.get(&v).is_some_and(|fs| fs.contains(&f)));
     let read = |span| {
-        let mut unread = Vec::new();
+        let mut unread = errors.again();
         let runs = runs_in_curved_face(body, e, f, span, (band, true), &mut unread);
         if unread.is_empty() {
             Ok(runs)
@@ -5569,7 +5545,9 @@ fn runs_past_shared_ends<T: geom_brep::ScalarLanes>(
             Err(unread)
         }
     };
-    runs_past((e.len, shares), band, read, errors)
+    runs_past((e.len, shares), band, read)
+        .map_err(|unread| errors.extend(unread))
+        .ok()
 }
 
 /// **An edge's runs in a face, read past the ends the two share**: `read`
@@ -5578,16 +5556,18 @@ fn runs_past_shared_ends<T: geom_brep::ScalarLanes>(
 /// shared vertex, the width a boundary member meeting the edge there in
 /// band is undecided over, a station cannot be told from the vertex; that
 /// stretch is the vertex's own neighbourhood, and the runs past it are
-/// what the edge says of the face's inside. What neither reads is pushed
-/// as the whole edge read it, and the answer is `None`.
+/// what the edge says of the face's inside.
+///
+/// # Errors
+///
+/// What neither reads, as the whole edge read it.
 fn runs_past<T: Decide, E>(
     (len, shares): (T, [bool; 2]),
     band: Band,
-    read: impl Fn((T, T)) -> Result<Vec<(T, T)>, Vec<E>>,
-    errors: &mut Vec<E>,
-) -> Option<Vec<(T, T)>> {
+    read: impl Fn((T, T)) -> Result<Vec<(T, T)>, E>,
+) -> Result<Vec<(T, T)>, E> {
     let unread = match read((T::zero(), len)) {
-        Ok(runs) => return Some(runs),
+        Ok(runs) => return Ok(runs),
         Err(unread) => unread,
     };
     let [start, end] = shares.map(|shared| {
@@ -5602,10 +5582,9 @@ fn runs_past<T: Decide, E>(
     if matches!(left, Ok(Sign::Positive))
         && let Ok(runs) = read(span)
     {
-        return Some(runs);
+        return Ok(runs);
     }
-    errors.extend(unread);
-    None
+    Err(unread)
 }
 
 /// [`runs_past`] on a stand-in for the face, whose boundary is undecided
@@ -5626,11 +5605,10 @@ mod runs_past_rows {
                 Ok(vec![span])
             }
         };
-        let mut errors = Vec::new();
-        let runs = runs_past((1.0, shares), band, read, &mut errors);
-        assert_eq!(runs.is_none(), !errors.is_empty(), "unread where refused");
-        let runs = runs.unwrap_or_default();
-        [runs, errors]
+        match runs_past((1.0, shares), band, read) {
+            Ok(runs) => [runs, Vec::new()],
+            Err(unread) => [Vec::new(), unread],
+        }
     }
 
     #[test]
@@ -5669,7 +5647,7 @@ fn runs_in_curved_face<T: geom_brep::ScalarLanes>(
     f: FaceKey,
     span: (T, T),
     (band, all): (Band, bool),
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> Vec<(T, T)> {
     match crate::line_runs::line_runs_in_face(
         (body, f),
@@ -5677,7 +5655,8 @@ fn runs_in_curved_face<T: geom_brep::ScalarLanes>(
         span,
         (band, all),
         reading_unread(
-            CensusSubject::Entity(EntityId::Face(f)),
+            (EntityId::Edge(e.key), EntityId::Face(f)),
+            |found, face, cause| found.unread(EntityId::Face(face), cause),
             [f, f],
             "a line edge on a curved face's ruling whose trim the containment door does not read",
         ),
@@ -5741,10 +5720,12 @@ fn edge_in_face_finding<T: crate::props::AtRestPolicy>(
         match edge_in_curved_face_sides(body, e, face, (span, p), band) {
             Ok(read) => read,
             Err(refusal) => {
-                return Some(ValidationError::CensusUnsupported {
-                    subject: CensusSubject::Entity(EntityId::Edge(e.key)),
-                    cause: CensusUnsupportedCause::ContactLane(refusal),
-                });
+                let edge = EntityId::Edge(e.key);
+                return Some(cell_unread(
+                    (edge, EntityId::Face(face)),
+                    edge,
+                    CensusUnsupportedCause::ContactLane(refusal),
+                ));
             }
         }
     } else if has_a_curved_face(geo, e) {
@@ -6197,7 +6178,7 @@ fn ef_cells_or_refusal<T: geom_brep::ScalarLanes>(
     geo: &Geo<T>,
     band: Band,
 ) -> Result<Vec<Cell<T>>, TouchUnread> {
-    let mut refused = Vec::new();
+    let mut refused = PairFindings::of(EntityId::Edge(edge.key), EntityId::Face(face.key));
     let cells = ef_overlap_cells(body, edge, face, geo, band, &mut refused).cells;
     if refused.is_empty() {
         Ok(cells)
@@ -6408,7 +6389,7 @@ mod edge_in_face_agreement {
             .filter(|f| f.normal.z.abs() > 1.0 - 1e-12 && (f.origin.z - 1.0).abs() < 1e-12)
             .filter(|f| {
                 matches!(
-                    placed(body, f.key, p, band, &mut Vec::new()),
+                    placed(body, f.key, p, band, &mut PairFindings::stand_in()),
                     Some(Some(FaceContainment::In))
                 )
             })
@@ -6987,7 +6968,7 @@ fn ef_overlap_cells<T: geom_brep::ScalarLanes>(
     f: &FaceGeo<T>,
     geo: &Geo<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> Overlap<T> {
     let mut out = Overlap {
         cells: Vec::new(),
@@ -7004,10 +6985,13 @@ fn ef_overlap_cells<T: geom_brep::ScalarLanes>(
         };
         // A vertex on the interior cuts it there; at an end it is that
         // end's own cut, and off the segment it cuts nothing.
-        match on_edge_interior_reading(pw, e, band, errors) {
-            Some(Some((s, _))) => cuts.push(end(s)),
-            Some(None) => {}
-            None => out.unread = true,
+        match on_edge_interior_reading(pw, e, band) {
+            Ok(Some((s, _))) => cuts.push(end(s)),
+            Ok(None) => {}
+            Err(cause) => {
+                errors.undecided(cause);
+                out.unread = true;
+            }
         }
     }
     let Some(crossings) = boundary_crossings(body, e, f, band, errors) else {
@@ -7039,9 +7023,7 @@ fn ef_overlap_cells<T: geom_brep::ScalarLanes>(
             Ok(Sign::Positive) => {}
             Ok(Sign::Zero | Sign::Negative) => continue,
             Err(cause) => {
-                errors.push(ValidationError::CensusEscalated {
-                    cause: cause.erased(),
-                });
+                errors.undecided(cause.erased());
                 out.unread = true;
                 continue;
             }
@@ -7070,11 +7052,10 @@ fn boundary_crossings<T: geom::StoresFoot>(
     e: &EdgeGeo<T>,
     f: &FaceGeo<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> Option<Vec<Cut<T>>> {
     use crate::containment::carrier_loop;
-    let refused =
-        |r: CrossRefusal, errors: &mut Vec<ValidationError>| refuse_crossing(f.key, r, errors);
+    let refused = |r: CrossRefusal, errors: &mut PairFindings| refuse_crossing(f.key, r, errors);
     let Some(face) = body.face(f.key) else {
         census_fault(
             format_args!("face {:?} does not resolve", f.key),
@@ -7125,21 +7106,20 @@ fn boundary_crossings<T: geom::StoresFoot>(
 
 /// `r`, a refusal reading `face`'s boundary for crossings, pushed as
 /// the census reports it.
-fn refuse_crossing(face: FaceKey, r: CrossRefusal, errors: &mut Vec<ValidationError>) {
+fn refuse_crossing(face: FaceKey, r: CrossRefusal, errors: &mut PairFindings) {
     match r {
-        CrossRefusal::Escalated(causes) => errors.extend(
-            causes
-                .into_iter()
-                .map(|cause| ValidationError::CensusEscalated { cause }),
+        CrossRefusal::Escalated(causes) => {
+            for cause in causes {
+                errors.undecided(cause);
+            }
+        }
+        CrossRefusal::Unsupported(cause) => errors.unread(
+            EntityId::Face(face),
+            CensusUnsupportedCause::Containment(cause),
         ),
-        CrossRefusal::Unsupported(cause) => errors.push(ValidationError::CensusUnsupported {
-            subject: CensusSubject::Entity(EntityId::Face(face)),
-            cause: CensusUnsupportedCause::Containment(cause),
-        }),
-        CrossRefusal::Unread(why) => errors.push(ValidationError::CensusUnsupported {
-            subject: CensusSubject::Entity(EntityId::Face(face)),
-            cause: CensusUnsupportedCause::Meeting(why),
-        }),
+        CrossRefusal::Unread(why) => {
+            errors.unread(EntityId::Face(face), CensusUnsupportedCause::Meeting(why))
+        }
     }
 }
 
@@ -7190,7 +7170,7 @@ fn edge_crossings<T: geom::StoresFoot>(
     edge: &crate::containment::LoopEdge<T>,
     side: BoundarySide<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> Option<Vec<(T, CutAt)>> {
     use crate::containment::LoopEdge;
     let stored = body
@@ -7202,7 +7182,7 @@ fn edge_crossings<T: geom::StoresFoot>(
     if matches!(edge, LoopEdge::Straight(_)) && straight && shares_an_end(body, e, side.key) {
         return Some(Vec::new());
     }
-    let meets = |errors: &mut Vec<ValidationError>| {
+    let meets = |errors: &mut PairFindings| {
         meetings(body, e, edge, side, stored, band)
             .map_err(|r| refuse_crossing(face, r, errors))
             .ok()
@@ -7219,14 +7199,12 @@ fn edge_crossings<T: geom::StoresFoot>(
         Ok(Sign::Zero) => Some(Vec::new()),
         Ok(Sign::Positive | Sign::Negative) => meets(errors),
         Err(cause) => {
-            let mut found = Vec::new();
+            let mut found = errors.again();
             let as_chord = meets(&mut found);
             let Some(carried) = read_undecided((as_chord, found)) else {
                 return Some(Vec::new());
             };
-            errors.push(ValidationError::CensusEscalated {
-                cause: cause.erased(),
-            });
+            errors.undecided(cause.erased());
             errors.extend(carried);
             None
         }
@@ -7251,18 +7229,13 @@ fn meetings<T: geom::StoresFoot>(
     let chord = geom::Curve3::line(a, UnitVec3::squared(b - a));
     let own = stored.map(|curve| crate::straight_edge::carrier_read(body, side.key, curve));
     let (boundary, at) = match (edge, &own) {
-        (LoopEdge::Straight(_), Some((carrier, span))) => {
-            (CarrierSpan::new(carrier, *span), CutAt::Crossing(side.key))
-        }
+        (LoopEdge::Straight(_), Some(read)) => (read.span(), CutAt::Crossing(side.key)),
         (LoopEdge::Straight(_), None) => (
             CarrierSpan::new(&chord, (T::zero(), (b - a).norm())),
             CutAt::Crossing(side.key),
         ),
-        (LoopEdge::Conic(_) | LoopEdge::Spiric(_) | LoopEdge::Spline(_), Some((carrier, span))) => {
-            (
-                CarrierSpan::new(carrier, *span),
-                CutAt::CurvedCrossing(side.key),
-            )
+        (LoopEdge::Conic(_) | LoopEdge::Spiric(_) | LoopEdge::Spline(_), Some(read)) => {
+            (read.span(), CutAt::CurvedCrossing(side.key))
         }
         (LoopEdge::Conic(_) | LoopEdge::Spiric(_) | LoopEdge::Spline(_), None) => {
             return Err(CrossRefusal::Unsupported(ContainError::LoopUnreadable(
@@ -7380,7 +7353,7 @@ fn pair_edge_edge<T: geom_brep::ScalarLanes>(
     band: Band,
     ea: &EdgeGeo<T>,
     eb: &EdgeGeo<T>,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> CandidateRead {
     let cells = (EntityId::Edge(ea.key), EntityId::Edge(eb.key));
     let sides = [ea.f_plus, ea.f_minus];
@@ -7443,7 +7416,7 @@ fn lines_meeting<T: geom::StoresFoot>(
     ea: &EdgeGeo<T>,
     eb: &EdgeGeo<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> Option<Option<Meeting<T>>> {
     if on_one_plane_record(body, ea, eb) {
         return ee_meeting(ea, eb, band, errors);
@@ -7485,7 +7458,7 @@ fn ee_meeting<T: Decide>(
     ea: &EdgeGeo<T>,
     eb: &EdgeGeo<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut impl TakesUndecided,
 ) -> Option<Option<Meeting<T>>> {
     let mut screen = Vec::new();
     match parallel_reading(ea, eb, band, &mut screen) {
@@ -7623,7 +7596,8 @@ pub(crate) fn curved_meeting<T: geom::StoresFoot>(
     b: EdgeKey,
     band: Band,
 ) -> Option<Option<curved::Interior<T>>> {
-    curved::interiors_meeting(body, a, b, band, &mut Vec::new())
+    let mut dropped = PairFindings::of(EntityId::Edge(a), EntityId::Edge(b));
+    curved::interiors_meeting(body, a, b, band, &mut dropped)
 }
 
 /// `met` where it is an overlap along one curve
@@ -7694,7 +7668,7 @@ fn pair_curved_edge_edge<T: geom_brep::ScalarLanes>(
     band: Band,
     (a, sides_a): (EdgeKey, (FaceKey, FaceKey)),
     (b, sides_b): (EdgeKey, (FaceKey, FaceKey)),
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> CandidateRead {
     let met = match curved::interiors_meeting(body, a, b, band, errors) {
         Some(Some(met)) => met,
@@ -7747,7 +7721,7 @@ fn parallel_overlap<T: Decide>(
     a: &impl Spans<T>,
     b: &impl Spans<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut impl TakesUndecided,
 ) -> Option<Option<((T, T), MarginDiag)>> {
     let mut screen = Vec::new();
     match parallel_reading(a, b, band, &mut screen) {
@@ -7775,13 +7749,13 @@ fn settle_in_band<T: Decide>(
     a: &impl Spans<T>,
     b: &impl Spans<T>,
     band: Band,
-    screen: Vec<ValidationError>,
-    errors: &mut Vec<ValidationError>,
+    screen: Vec<Indeterminate>,
+    errors: &mut impl TakesUndecided,
 ) -> Option<()> {
-    if let Some(None) = collinear_overlap(a, b, band, &mut Vec::new()) {
+    if let Some(None) = collinear_overlap(a, b, band, &mut Vec::<Indeterminate>::new()) {
         return Some(());
     }
-    errors.extend(screen);
+    screen.into_iter().for_each(|cause| errors.undecided(cause));
     None
 }
 
@@ -7807,7 +7781,7 @@ fn parallel_reading<T: Decide>(
     a: &impl Spans<T>,
     b: &impl Spans<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut impl TakesUndecided,
 ) -> Option<bool> {
     let (a, b) = (a.span(), b.span());
     gap_is_zero_as(
@@ -7905,7 +7879,7 @@ fn ee_cross_backed<T: geom_brep::ScalarLanes>(
     eb: &EdgeGeo<T>,
     q: Point3<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> CrossingBacking {
     // Pass 1: one collected outcome per unordered candidate pair.
     let mut backed = false;
@@ -7960,7 +7934,7 @@ fn ee_cross_backed<T: geom_brep::ScalarLanes>(
     // not another pair backs.
     let any_undecided = !undecided.is_empty();
     for cause in undecided {
-        errors.push(ValidationError::CensusEscalated { cause });
+        errors.undecided(cause);
     }
     if backed {
         CrossingBacking::Backed
@@ -8139,27 +8113,27 @@ fn crossing_reading<T: Decide>(
     ea: &EdgeGeo<T>,
     eb: &EdgeGeo<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut impl TakesUndecided,
 ) -> Option<Option<(Point3<T>, MarginDiag)>> {
     let closest = ee_lines_closest(ea, eb);
-    let mut held = Vec::new();
+    let mut held: Vec<Indeterminate> = Vec::new();
     for reach in closest.reach.into_iter().flatten() {
         match span_reading(reach, band) {
             Ok(true) => {}
             Ok(false) => return Some(None),
-            Err(cause) => held.push(ValidationError::CensusEscalated { cause }),
+            Err(cause) => held.push(cause),
         }
     }
     match gap_reading(closest.gap, band) {
         Ok(None) => Some(None),
         Ok(Some(margin)) if held.is_empty() => Some(Some((closest.point, margin))),
         Ok(Some(_)) => {
-            errors.extend(held);
+            held.into_iter().for_each(|cause| errors.undecided(cause));
             None
         }
         Err(cause) => {
-            errors.extend(held);
-            errors.push(ValidationError::CensusEscalated { cause });
+            held.into_iter().for_each(|cause| errors.undecided(cause));
+            errors.undecided(cause);
             None
         }
     }
@@ -8252,7 +8226,7 @@ fn ee_crossing_lane<T: geom_brep::ScalarLanes>(
     (ea, eb): (&EdgeGeo<T>, &EdgeGeo<T>),
     (q, margin): (Point3<T>, MarginDiag),
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) {
     if declared.ee_recorded(ea.key, eb.key) {
         return;
@@ -8305,7 +8279,7 @@ fn span_cmp<T: Decide>(
     x: End<T>,
     y: End<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut impl TakesUndecided,
 ) -> Option<core::cmp::Ordering> {
     if on_one_point_key(x.key, y.key) {
         return Some(core::cmp::Ordering::Equal);
@@ -8389,7 +8363,7 @@ fn collinear_overlap<T: Decide>(
     ea: &impl Spans<T>,
     eb: &impl Spans<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut impl TakesUndecided,
 ) -> Option<Option<((T, T), MarginDiag)>> {
     let read = k_stats::ask(
         CensusRead::EdgesShareRun,
@@ -8409,14 +8383,14 @@ fn collinear_overlap<T: Decide>(
             )
         },
         |held| match held.first() {
-            Some(ValidationError::CensusEscalated { cause }) => AttemptEnd::Undecided(*cause),
-            _ => AttemptEnd::Unsettled,
+            Some(cause) => AttemptEnd::Undecided(*cause),
+            None => AttemptEnd::Unsettled,
         },
     );
     match read {
         Ok(answered) => Some(answered.value),
         Err(unread) => {
-            errors.extend(unread);
+            unread.into_iter().for_each(|cause| errors.undecided(cause));
             None
         }
     }
@@ -8432,7 +8406,7 @@ fn collinear_run<T: Decide>(
     ea: &Span<T>,
     eb: &Span<T>,
     band: Band,
-) -> Result<Answered<SharedRun, RunAt<T>>, Vec<ValidationError>> {
+) -> Result<Answered<SharedRun, RunAt<T>>, Vec<Indeterminate>> {
     // `b`'s projections are the one reading's ([`geom_core::one_line`]),
     // read by arc length from `a`'s stored start, the origin of `a`'s own
     // interval `at`.
@@ -8493,7 +8467,7 @@ fn projected_overlap<T: Decide>(
     (a0, a1): (End<T>, End<T>),
     (b0, b1): (End<T>, End<T>),
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut impl TakesUndecided,
 ) -> Option<Option<(SharedRun, (T, T))>> {
     let ((blo, lo_is), (bhi, hi_is)) = match span_cmp(b0, b1, band, errors)? {
         core::cmp::Ordering::Greater => ((b1, RunBound::OtherStop), (b0, RunBound::OtherStart)),
@@ -8516,9 +8490,7 @@ fn projected_overlap<T: Decide>(
                 .then_some((SharedRun::Between { start, stop }, (lo.at, hi.at))),
         ),
         Err(cause) => {
-            errors.push(ValidationError::CensusEscalated {
-                cause: cause.erased(),
-            });
+            errors.undecided(cause.erased());
             None
         }
     }
@@ -8542,7 +8514,7 @@ fn ee_collinear_lane<T: geom_brep::ScalarLanes>(
     geo: &Geo<T>,
     declared: &Declared,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> bool {
     let backed = ee_bound_backed(body, ea, eb, lo, geo, declared, band, errors)
         && ee_bound_backed(body, ea, eb, hi, geo, declared, band, errors);
@@ -8711,13 +8683,14 @@ fn curved_edge_at<T: Decide>(
         return Err(unread);
     };
     let (f_plus, f_minus) = sides.faces();
-    let (carrier, (t0, t1)) = crate::straight_edge::carrier_read(body, edge, curve);
+    let read = crate::straight_edge::carrier_read(body, edge, curve);
+    let (carrier, (t0, t1)) = (&read.curve, read.params);
     let Ok((dir, _)) = carrier.deriv(t).checked_direction() else {
         return Err(unread);
     };
     let ends = body.edges.get(edge).ok_or(unread)?;
     // An image runs on the parameter its edge stores.
-    let stored = crate::straight_edge::stored_parameter(curve, (t0, t1), t);
+    let stored = crate::straight_edge::stored_parameter(curve, &read, t);
     let chart = |face: FaceKey, half: HalfEdgeKey| {
         let surface = body.face(face)?.surface().ok()?;
         surface.spline_chart()?;
@@ -8730,7 +8703,7 @@ fn curved_edge_at<T: Decide>(
         f_minus,
         dir,
         from: carrier.eval(t0),
-        arm: geom_brep::edge_extent_inf(&carrier, t0, t1).length(),
+        arm: geom_brep::edge_extent_inf(carrier, t0, t1).length(),
         charts: [chart(f_plus, ends.he_plus), chart(f_minus, ends.he_minus)],
     })
 }
@@ -8750,7 +8723,7 @@ fn bound_vertices<T: Decide>(
     (ea, eb): (&EdgeGeo<T>, &EdgeGeo<T>),
     s: T,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut impl TakesUndecided,
 ) -> (Option<VertexKey>, Option<VertexKey>, Point3<T>) {
     let va = edge_vertex_at(ea, (s, ea.far()), band, errors);
     let q = ea.p0 + ea.dir.get() * s;
@@ -8767,7 +8740,7 @@ fn cut_vertex<T: Decide>(
     e: &EdgeGeo<T>,
     s: T,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut impl TakesUndecided,
 ) -> Option<VertexKey> {
     edge_vertex_at(e, (s, e.len), band, errors)
 }
@@ -8795,7 +8768,7 @@ fn ee_bound_backed<T: geom_brep::ScalarLanes>(
     geo: &Geo<T>,
     declared: &Declared,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> bool {
     let (va, vb, q) = bound_vertices((ea, eb), s, band, errors);
     let mut holds = |cells, x: &[FaceKey], y: &[FaceKey]| {
@@ -9025,10 +8998,9 @@ fn area_unread_finding(
         AreaUnread::Deduced => undecidable(AREA_DEDUCED),
         AreaUnread::Unbuilt => undecidable(FLUSH_UNREAD),
         AreaUnread::NormalFault => undecidable(FLUSH_NORMAL_FAULT),
-        AreaUnread::Region(cause) => ValidationError::CensusUnsupported {
-            subject: CensusSubject::FacePair(a, b),
-            cause: CensusUnsupportedCause::ChartRegion(cause.clone()),
-        },
+        AreaUnread::Region(cause) => {
+            faces_unread((a, b), CensusUnsupportedCause::ChartRegion(cause.clone()))
+        }
     }
 }
 
@@ -10280,7 +10252,7 @@ fn sweep_conformal_patches<T: crate::props::AtRestPolicy>(
                     // Classified by its standing, in one place
                     // (`chart_region_finding`).
                     Some(Err(cause)) => {
-                        errors.push(chart_region_finding(CensusSubject::FacePair(fa, fb), cause));
+                        errors.push(chart_region_finding(fa, fb, cause));
                     }
                 }
             }
@@ -10366,7 +10338,9 @@ fn sweep_same_solid_tangent_lines<T: Decide + crate::props::AtRestPolicy>(
                 continue;
             }
             read_candidate(TANGENT_LINES, [i, j], || {
-                let read = same_solid_tangent_pair(body, x.face, y.face, band, errors);
+                let mut found = PairFindings::of(EntityId::Face(x.face), EntityId::Face(y.face));
+                let read = same_solid_tangent_pair(body, x.face, y.face, band, &mut found);
+                errors.extend(found);
                 (read, ())
             });
         }
@@ -10383,12 +10357,9 @@ fn pair_lane_refused(
 ) -> ValidationError {
     match refusal {
         crate::contact::ContactRefusal::Escalated { diag } => {
-            ValidationError::CensusEscalated { cause: diag }
+            cells_undecided((EntityId::Face(a), EntityId::Face(b)), diag)
         }
-        refusal => ValidationError::CensusUnsupported {
-            subject: CensusSubject::FacePair(a, b),
-            cause: CensusUnsupportedCause::ContactLane(refusal),
-        },
+        refusal => faces_unread((a, b), CensusUnsupportedCause::ContactLane(refusal)),
     }
 }
 
@@ -10434,7 +10405,8 @@ fn line_unread(
     b: FaceKey,
 ) -> impl Fn(usize, crate::line_runs::FaceUnread, &mut Vec<ValidationError>) {
     reading_unread(
-        CensusSubject::FacePair(a, b),
+        (EntityId::Face(a), EntityId::Face(b)),
+        move |found, _, cause| found.push(faces_unread((a, b), cause)),
         [a, b],
         "a face of a two-carrier face pair whose trim the containment door does not read",
     )
@@ -10442,46 +10414,52 @@ fn line_unread(
 
 /// What the reading of a line's runs through `faces`
 /// ([`crate::line_runs::line_through_both_faces`]) leaves unread, reported
-/// on `subject`; `trim` says what it asked of a face whose trim no
-/// containment door reads.
+/// of `pair`. `refuse` reports a refusal of one of the faces; `trim` says
+/// what was asked of a face whose trim no containment door reads.
 fn reading_unread(
-    subject: CensusSubject,
+    pair: (EntityId, EntityId),
+    refuse: impl Fn(&mut PairFindings, FaceKey, CensusUnsupportedCause),
     faces: [FaceKey; 2],
     trim: &'static str,
 ) -> impl Fn(usize, crate::line_runs::FaceUnread, &mut Vec<ValidationError>) {
-    move |i, why, held| match why {
-        crate::line_runs::FaceUnread::Trim => held.push(ValidationError::CensusUnsupported {
-            subject,
-            cause: CensusUnsupportedCause::ContactLane(
-                crate::contact::ContactRefusal::NotCertifiable {
-                    what: trim,
-                    reach: TRIM_OUTSIDE_THE_CONTAINMENT_DOOR,
-                },
-            ),
-        }),
-        crate::line_runs::FaceUnread::Placement(e) => {
-            read_containment(faces[i], Err::<(), _>(e), held);
-        }
-        crate::line_runs::FaceUnread::Fault(what) => {
-            census_fault(format_args!("face {:?} of {subject:?}", faces[i]), what)
-        }
-        crate::line_runs::FaceUnread::Boundary(refusal) => {
-            use geom_brep::curve_face::BoundaryRefusal;
-            held.push(match refusal {
-                BoundaryRefusal::Escalated(cause)
-                | BoundaryRefusal::Met(MeetKind::Escalated(cause) | MeetKind::Touch(cause)) => {
-                    ValidationError::CensusEscalated { cause }
-                }
-                BoundaryRefusal::Met(MeetKind::Unread(why)) => ValidationError::CensusUnsupported {
-                    subject,
-                    cause: CensusUnsupportedCause::Meeting(why),
-                },
-                BoundaryRefusal::Met(MeetKind::Fault { what }) => census_fault(
-                    format_args!("a reading of face {:?} of {subject:?} faulted", faces[i]),
-                    what,
+    move |i, why, held| {
+        let face = faces[i];
+        let mut found = PairFindings::of(pair.0, pair.1);
+        match why {
+            crate::line_runs::FaceUnread::Trim => refuse(
+                &mut found,
+                face,
+                CensusUnsupportedCause::ContactLane(
+                    crate::contact::ContactRefusal::NotCertifiable {
+                        what: trim,
+                        reach: TRIM_OUTSIDE_THE_CONTAINMENT_DOOR,
+                    },
                 ),
-            });
+            ),
+            crate::line_runs::FaceUnread::Placement(e) => {
+                read_containment(face, Err::<(), _>(e), &mut found);
+            }
+            crate::line_runs::FaceUnread::Fault(what) => {
+                census_fault(format_args!("face {face:?}, read for {pair:?}"), what)
+            }
+            crate::line_runs::FaceUnread::Boundary(refusal) => {
+                use geom_brep::curve_face::BoundaryRefusal;
+                match refusal {
+                    BoundaryRefusal::Escalated(cause)
+                    | BoundaryRefusal::Met(MeetKind::Escalated(cause) | MeetKind::Touch(cause)) => {
+                        found.undecided(cause);
+                    }
+                    BoundaryRefusal::Met(MeetKind::Unread(why)) => {
+                        refuse(&mut found, face, CensusUnsupportedCause::Meeting(why));
+                    }
+                    BoundaryRefusal::Met(MeetKind::Fault { what }) => census_fault(
+                        format_args!("a reading of face {face:?} for {pair:?} faulted"),
+                        what,
+                    ),
+                }
+            }
         }
+        held.extend(found);
     }
 }
 
@@ -10500,7 +10478,7 @@ fn same_solid_tangent_pair<T: Decide + crate::props::AtRestPolicy>(
     a: FaceKey,
     b: FaceKey,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> CandidateRead {
     use crate::contact::TangentVerdict;
     let (carrier, overlap, reach) = match crate::boolean::tangent_pair_at_rest(body, a, b, band) {
@@ -10546,7 +10524,7 @@ fn same_solid_tangent_pair<T: Decide + crate::props::AtRestPolicy>(
         }),
         TangentVerdict::Ruled(ruling) => errors.extend(sides_defect(a, b, at, ruling)),
         TangentVerdict::InBand(why) => {
-            errors.push(ValidationError::CensusEscalated { cause: why.diag() });
+            errors.undecided(why.diag());
             return CandidateRead::Unread;
         }
         TangentVerdict::NotCertifiable(why) => {
@@ -11032,6 +11010,10 @@ enum Said {
     /// A candidate an arm left unexamined (arm 1's refusal, an
     /// unsupported face pair).
     Unexamined,
+    /// A pair whose reading escalated, or refused on a cell it could not
+    /// read. The two may meet unseen, so it blocks the pair of solids'
+    /// clear, and it is no meeting on record.
+    Unread,
     /// An unread pair hiding no overlap thicker than the band
     /// ([`Undecidable::ThinInBand`]: an opposed pair, or an aligned one
     /// sharing no thicker area): its own finding, and no evidence the
@@ -11048,7 +11030,7 @@ enum Named {
     Two(EntityId, EntityId, Said),
     /// One entity left unexamined against everything.
     One(EntityId),
-    /// No entity: an escalation, or a finding this arm does not know.
+    /// No entity: a finding this arm does not know.
     Nothing,
 }
 
@@ -11081,6 +11063,7 @@ impl Named {
             ValidationError::CensusUnsupported { subject, .. }
             | ValidationError::CensusLaneUnsupported { subject } => match *subject {
                 CensusSubject::Entity(id) => Self::One(id),
+                CensusSubject::CellOfPair { a, b, .. } => Self::Two(a, b, Said::Unread),
                 CensusSubject::FacePair(f, g) => {
                     Self::Two(EntityId::Face(f), EntityId::Face(g), Said::Unexamined)
                 }
@@ -11091,6 +11074,7 @@ impl Named {
                 reason: Undecidable::ThinInBand,
                 ..
             } => Self::Two(*a, *b, Said::InBand),
+            ValidationError::CensusEscalated { a, b, .. } => Self::Two(*a, *b, Said::Unread),
             ValidationError::CensusUndecidable {
                 a,
                 b,
@@ -11170,8 +11154,10 @@ enum Recorded {
 mod confirm_only;
 mod curved;
 pub(crate) use curved::{
-    MeetingAsked, OffJoints, meet_off_joints, meet_unlogged, meet_unlogged_past, meeting_unread,
+    EdgeUnread, MeetingAsked, OffJoints, meet_off_joints, meet_unlogged, meet_unlogged_past,
+    meeting_unread,
 };
+use pair_findings::{PairFindings, TakesUndecided, cell_unread, cells_undecided, faces_unread};
 use pair_reads::PairReads;
 mod finding_solids;
 #[cfg(test)]
@@ -11181,13 +11167,14 @@ pub(crate) use curved::{EdgeSpan, edge_span, runs_along_whole};
 pub use finding_solids::census_finding_solids;
 pub(crate) mod depth_gap;
 mod face_pair;
-pub(crate) use face_pair::faces_apart;
+pub(crate) use face_pair::{faces_apart, faces_parted};
 #[cfg(test)]
 mod depth_gap_fuzz;
 mod in_plane;
 #[cfg(test)]
 mod link_fuzz;
 pub(crate) mod one_carrier;
+mod pair_findings;
 mod pair_reads;
 #[cfg(test)]
 mod pierce_fuzz;
@@ -11201,7 +11188,7 @@ fn escalated(errors: &[ValidationError]) -> Vec<geom_core::Predicate> {
     errors
         .iter()
         .filter_map(|e| match e {
-            ValidationError::CensusEscalated { cause } => cause.predicate,
+            ValidationError::CensusEscalated { cause, .. } => cause.predicate,
             _ => None,
         })
         .collect()
@@ -11771,7 +11758,7 @@ fn between_scan<T: Real>(
         // a decided crossing elsewhere.
         Said::CurvedTouch => Undecided::CurvedTouch,
         Said::FacePair(a, b) => (!confirmed(a, b)).then_some(Undecided::CurvedTouch)?,
-        Said::Unexamined => Undecided::Unexamined,
+        Said::Unexamined | Said::Unread => Undecided::Unexamined,
         Said::InBand => return None,
     };
     Some(Scan::Undecided(why))
@@ -12019,6 +12006,23 @@ mod blocked_rows {
                 Some(Scan::Undecided(_))
             ),
             "the same, read strictly"
+        );
+    }
+
+    /// **A pair of cells left unread keeps its own pair of solids
+    /// undecided** ([`Said::Unread`]): the two may meet unseen, so the pair
+    /// does not clear, and a decided crossing at a site still decides it.
+    #[test]
+    fn an_unread_pair_of_cells_keeps_its_solids_undecided() {
+        assert_eq!(
+            read(pair_blocked([finding(Said::Unread, None)], [])),
+            Read::Undecided(Undecided::Unexamined),
+            "alone"
+        );
+        assert_eq!(
+            read(pair_blocked([finding(Said::Unread, None)], [crossing()])),
+            Read::Crossing,
+            "ahead of a crossing at a site"
         );
     }
 
@@ -13353,7 +13357,7 @@ struct HalfEdgeTangent<T: Real> {
 /// **Half-edge `he` at `p`, a point inside its edge**: the edge's tangent
 /// ([`curved::edge_tangent_at`]), turned to the half, and the edge as a
 /// bound there. Where it does not read it refuses as
-/// [`curved::edge_tangent_refusal`] says: a sign in band, or
+/// [`EdgeUnread::touch`] says: a sign in band, or
 /// [`TouchUnread::EdgeTangent`] with its reason. Neither is a tangency a
 /// second-order reading would part.
 fn half_edge_tangent<T: geom::StoresFoot>(
@@ -13364,14 +13368,9 @@ fn half_edge_tangent<T: geom::StoresFoot>(
 ) -> Result<HalfEdgeTangent<T>, TouchUnread> {
     let half = body.get_half_edge(he).ok_or(TouchUnread::Corrupt)?;
     let edge = body.get_edge(half.edge).ok_or(TouchUnread::Corrupt)?;
-    let mut refused = Vec::new();
-    let tangent = match curved::edge_tangent_at(body, half.edge, p, band, &mut refused) {
-        Some(Some(tangent)) => tangent,
-        Some(None) => {
-            return Err(TouchUnread::OffInterior);
-        }
-        None => return Err(curved::edge_tangent_refusal(&refused)),
-    };
+    let tangent = curved::edge_tangent_at(body, half.edge, p, band)
+        .map_err(EdgeUnread::touch)?
+        .ok_or(TouchUnread::OffInterior)?;
     let d = tangent.dir();
     let t = match tangent {
         curved::EdgeTangent::Straight(_) => None,
@@ -14501,6 +14500,7 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
     // record is the only trace of it).
     let meets_found = |standing_errors: &[ValidationError], sa: SolidKey, sb: SolidKey| -> bool {
         standing_errors.iter().any(|e| match Named::of(e) {
+            Named::Two(_, _, Said::Unread) => false,
             Named::Two(x, y, _) => straddles(sa, sb, x, y),
             Named::One(_) | Named::Nothing => false,
         })
@@ -14540,14 +14540,15 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
     // no clearing, and nothing it left undecided adds to it
     // ([`Blocked::Stands`]). A finding is ABOUT the pair when it names one entity of
     // each solid; one naming a third solid is that other pair's, and
-    // is read there. Three kinds block beyond that, each because the
-    // clear's argument (at the loop) needs every meeting of the pair
-    // on record: an escalation names no entity, so the event that
-    // escalated may be this pair's meeting; an entity left unexamined
-    // against everything may meet either solid unseen; and a pierce or
-    // edge cross between two entities of ONE of the pair's solids is
-    // that solid's boundary crossing itself, whose material no
-    // placement can be read against.
+    // is read there, an escalation as any other, since it names the two
+    // cells whose meeting it left undecided. Three kinds block beyond
+    // that, each because the clear's argument (at the loop) needs every
+    // meeting of the pair on record and each boundary whole: a finding
+    // that names no entity may be this pair's meeting; an entity left
+    // unexamined against everything may meet either solid unseen; and a
+    // crossing, or a pair left unread, between two entities of ONE of
+    // the pair's solids is that solid's boundary crossing itself, or
+    // perhaps so, and no placement can be read against its material.
     //
     // `records_on_their_word` is the declared-only pair's reading (the
     // loop's argument says why): its records are read only for a
@@ -14587,7 +14588,9 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
                         Said::Touch(TouchSite::EdgeCross(..))
                         | Said::Pierce
                         | Said::Wedges(None) => Some(Undecided::Crossing),
-                        Said::Unexamined | Said::Wedges(Some(_)) => Some(Undecided::Unexamined),
+                        Said::Unexamined | Said::Unread | Said::Wedges(Some(_)) => {
+                            Some(Undecided::Unexamined)
+                        }
                         Said::Touch(_) | Said::CurvedTouch | Said::FacePair(..) | Said::InBand => {
                             None
                         }
@@ -14799,7 +14802,8 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
                 // not read is gated as outer. (3) The census is COMPLETE for
                 // planar boundaries — every point where they meet stands as
                 // a finding or a record — which is why `blocks` refuses on
-                // an escalation or an unexamined entity. A curved pair is
+                // an escalation of the pair, or inside one of its solids, or
+                // an unexamined entity. A curved pair is
                 // arm 1's: it refuses every one it cannot prove disjoint,
                 // and its clears (box, direction and depth gaps, and the
                 // reading in a plane) are such proofs, so no curved meeting
@@ -14950,20 +14954,34 @@ fn confirm_records<T: crate::props::AtRestPolicy>(
     errors: &mut Vec<ValidationError>,
 ) {
     for kind in contacts.kinds() {
+        let (a, b) = match kind {
+            ContactKind::VertexVertex(a, b) => (EntityId::Vertex(a), EntityId::Vertex(b)),
+            ContactKind::VertexEdge(v, e) => (EntityId::Vertex(v), EntityId::Edge(e)),
+            ContactKind::VertexFace(v, f) => (EntityId::Vertex(v), EntityId::Face(f)),
+            ContactKind::EdgeEdge(a, b) => (EntityId::Edge(a), EntityId::Edge(b)),
+            ContactKind::EdgeFace(e, f) => (EntityId::Edge(e), EntityId::Face(f)),
+            ContactKind::FaceFace(a, b) => (EntityId::Face(a), EntityId::Face(b)),
+        };
+        let mut found = PairFindings::of(a, b);
         match kind {
-            ContactKind::VertexVertex(a, b) => confirm_vertex_vertex(geo, a, b, band, errors),
-            ContactKind::VertexEdge(v, e) => confirm_vertex_on_edge(body, geo, v, e, band, errors),
-            ContactKind::VertexFace(v, f) => confirm_vertex_on_face(body, geo, v, f, band, errors),
+            ContactKind::VertexVertex(a, b) => confirm_vertex_vertex(geo, a, b, band, &mut found),
+            ContactKind::VertexEdge(v, e) => {
+                confirm_vertex_on_edge(body, geo, v, e, band, &mut found);
+            }
+            ContactKind::VertexFace(v, f) => {
+                confirm_vertex_on_face(body, geo, v, f, band, &mut found);
+            }
             ContactKind::EdgeEdge(a, b) => {
-                confirm_edge_edge(body, geo, (a, b), (band, reading), errors);
+                confirm_edge_edge(body, geo, (a, b), (band, reading), &mut found);
             }
             ContactKind::EdgeFace(e, f) => {
-                confirm_edge_face(body, geo, (e, f), (band, reading, beside), errors);
+                confirm_edge_face(body, geo, (e, f), (band, reading, beside), &mut found);
             }
             ContactKind::FaceFace(a, b) => {
-                confirm_face_pair(body, geo, (a, b), (band, region), reading, errors);
+                confirm_face_pair(body, geo, (a, b), (band, region), reading, &mut found);
             }
         }
+        errors.extend(found);
     }
 }
 
@@ -14974,7 +14992,7 @@ fn confirm_vertex_vertex<T: Decide>(
     a: VertexKey,
     b: VertexKey,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) {
     let stale = ValidationError::StaleContactDeclaration {
         declaration: StaleDeclaration::VertexVertex { a, b },
@@ -15034,7 +15052,7 @@ fn confirm_edge_face<T: crate::props::AtRestPolicy>(
     geo: &Geo<T>,
     (edge, face): (EdgeKey, FaceKey),
     (band, reading, beside): (Band, Reading, Among<'_>),
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) {
     let stale = ValidationError::StaleContactDeclaration {
         declaration: StaleDeclaration::EdgeFace { edge, face },
@@ -15073,12 +15091,12 @@ fn confirm_edge_face<T: crate::props::AtRestPolicy>(
         return;
     }
     for v in conventional_vertices(geo, edge) {
-        let mut read = Vec::new();
+        let mut read = errors.again();
         confirm_vertex_on_face(body, geo, v, face, band, &mut read);
         if read.is_empty() {
             return;
         }
-        if read.iter().any(|e| {
+        if read.found().iter().any(|e| {
             !matches!(
                 e,
                 ValidationError::StaleContactDeclaration {
@@ -15124,7 +15142,7 @@ fn confirm_line_in_curved_face<T: crate::props::AtRestPolicy>(
     e: &EdgeGeo<T>,
     face: FaceKey,
     (band, reading, beside): (Band, Reading, Option<&Declared>),
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> point::Read {
     let before = errors.len();
     let runs = runs_in_curved_face(body, e, face, (T::zero(), e.len), (band, false), errors);
@@ -15182,7 +15200,7 @@ fn cut_on_boundary<T: geom_brep::ScalarLanes>(
     s: T,
     band: Band,
 ) -> CutAt {
-    if cut_vertex(e, s, band, &mut Vec::new()).is_some() {
+    if cut_vertex(e, s, band, &mut Vec::<Indeterminate>::new()).is_some() {
         return CutAt::Vertex;
     }
     let q = e.p0 + e.dir.get() * s;
@@ -15190,10 +15208,7 @@ fn cut_on_boundary<T: geom_brep::ScalarLanes>(
         .edges()
         .into_iter()
         .map(|g| (g.edge, geo.line_edge(g.edge)))
-        .find(|&(g, line)| {
-            let on = vertex_on_edge_reading(body, line, g, q, band, &mut Vec::new());
-            matches!(on, Some(Some(_)))
-        })
+        .find(|&(g, line)| matches!(vertex_on_edge_reading(body, line, g, q, band), Ok(Some(_))))
         .map_or(CutAt::Vertex, |(g, line)| match line {
             Some(_) => CutAt::Crossing(g),
             None => CutAt::CurvedCrossing(g),
@@ -15349,7 +15364,7 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
     (a, b): (FaceKey, FaceKey),
     (band, region): (Band, Option<T::RegionLane>),
     reading: Reading,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) {
     let stale = ValidationError::StaleContactDeclaration {
         declaration: StaleDeclaration::Patch {
@@ -15374,7 +15389,7 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
             coincidence: geom_brep::CoincidenceMeasure::Undecided(diag),
             ..
         })) if !diag.edge_reach().inside() => {
-            errors.push(ValidationError::CensusEscalated { cause: diag });
+            errors.undecided(diag);
             return;
         }
         Ok(Ok(Some(geom_brep::CarrierRelation::Distinct) | None))
@@ -15384,19 +15399,18 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
             return;
         }
         Ok(Err(geom_brep::CarrierEqError::Escalated { diag, .. })) => {
-            errors.push(ValidationError::CensusEscalated { cause: diag });
+            errors.undecided(diag);
             return;
         }
         Err(crate::boolean::PairUnread::Extent(_)) => {
-            errors.push(ValidationError::CensusUnsupported {
-                subject: CensusSubject::FacePair(a, b),
-                cause: CensusUnsupportedCause::ContactLane(
-                    crate::contact::ContactRefusal::NotCertifiable {
-                        what: "a face of the face-face record has no extent to read",
-                        reach: crate::contact::ContactReach::Unread,
-                    },
-                ),
-            });
+            errors.push(pair_lane_refused(
+                a,
+                b,
+                crate::contact::ContactRefusal::NotCertifiable {
+                    what: "a face of the face-face record has no extent to read",
+                    reach: crate::contact::ContactReach::Unread,
+                },
+            ));
             return;
         }
     }
@@ -15487,9 +15501,7 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
                 _ => contradicted(ContactVerdict::Tangent(ruling)),
             })
         }
-        TangentVerdict::InBand(why) => {
-            errors.push(ValidationError::CensusEscalated { cause: why.diag() })
-        }
+        TangentVerdict::InBand(why) => errors.undecided(why.diag()),
         TangentVerdict::NotCertifiable(why) => errors.push(pair_lane_refused(
             a,
             b,
@@ -15505,12 +15517,12 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
 /// it: `Some(false)` where either reads it out, whatever the other
 /// pushed (a decided answer drops the other's escalations); `Some(true)`
 /// where both read it in; `None` otherwise, with what both pushed.
-pub(crate) fn in_both<E>(
-    a: impl FnOnce(&mut Vec<E>) -> Option<bool>,
-    b: impl FnOnce(&mut Vec<E>) -> Option<bool>,
-    errors: &mut Vec<E>,
+fn in_both(
+    a: impl FnOnce(&mut PairFindings) -> Option<bool>,
+    b: impl FnOnce(&mut PairFindings) -> Option<bool>,
+    errors: &mut PairFindings,
 ) -> Option<bool> {
-    let mut held = Vec::new();
+    let mut held = errors.again();
     let on_a = a(&mut held);
     if on_a == Some(false) {
         return Some(false);
@@ -15525,6 +15537,27 @@ pub(crate) fn in_both<E>(
     }
 }
 
+/// [`face_holds`] of a point no cell of the body holds, for
+/// [`crate::test_support`]: its findings name the face twice, there being
+/// no second cell.
+pub(crate) fn face_holds_point<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    q: Point3<T>,
+    band: Band,
+) -> Result<Option<FaceContainment>, Vec<ValidationError>> {
+    let mut errors = PairFindings::of(EntityId::Face(face), EntityId::Face(face));
+    face_holds(
+        body,
+        face,
+        q,
+        band,
+        CensusRead::ConfirmVertexFace,
+        &mut errors,
+    )
+    .ok_or_else(|| errors.into_iter().collect())
+}
+
 /// Where `face` holds `q`: the boolean's own placement
 /// ([`crate::contain::face_placement`]), which decides `q` against the
 /// face's carrier rather than holding it there, a point decided off a
@@ -15533,20 +15566,20 @@ pub(crate) fn in_both<E>(
 /// [`placed`]. `Some(None)` where the curved door
 /// leaves the point unread; `None` where a decision escalated or the door
 /// refused (pushed).
-pub(crate) fn face_holds<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
+fn face_holds<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     q: Point3<T>,
     band: Band,
     on_plane: N,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) -> Option<Option<FaceContainment>> {
     use crate::contain::{CurvedPlacement, PlacementError};
     match crate::contain::face_placement(body, face, q, band, on_plane) {
         Ok(CurvedPlacement::OffCarrier) => Some(Some(FaceContainment::Out)),
         Ok(CurvedPlacement::Trim(at)) => Some(at),
         Err(PlacementError::OnPlane(cause)) => {
-            errors.push(ValidationError::CensusEscalated { cause });
+            errors.undecided(cause);
             None
         }
         Err(PlacementError::Door(e)) => {
@@ -15566,7 +15599,7 @@ fn confirm_vertex_on_face<T: geom_brep::ScalarLanes>(
     vertex: VertexKey,
     face: FaceKey,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) {
     let stale = ValidationError::StaleContactDeclaration {
         declaration: StaleDeclaration::VertexOnFace { vertex, face },
@@ -15597,16 +15630,14 @@ fn confirm_vertex_on_face<T: geom_brep::ScalarLanes>(
         // `None` is the door's remainder, not a refusal: no
         // `ContainError` stands behind it to carry, so it is named the
         // way the census names a configuration outside its lanes.
-        Some(None) => errors.push(ValidationError::CensusUnsupported {
-            subject: CensusSubject::Entity(EntityId::Face(face)),
-            cause: CensusUnsupportedCause::ContactLane(
-                crate::contact::ContactRefusal::NotCertifiable {
-                    what: "a vertex-on-face record on a curved face whose trim \
-                           the containment door does not read",
-                    reach: TRIM_OUTSIDE_THE_CONTAINMENT_DOOR,
-                },
-            ),
-        }),
+        Some(None) => errors.unread(
+            EntityId::Face(face),
+            CensusUnsupportedCause::ContactLane(crate::contact::ContactRefusal::NotCertifiable {
+                what: "a vertex-on-face record on a curved face whose trim \
+                       the containment door does not read",
+                reach: TRIM_OUTSIDE_THE_CONTAINMENT_DOOR,
+            }),
+        ),
         None => {}
     }
 }
@@ -15622,7 +15653,7 @@ fn confirm_vertex_on_edge<T: geom::StoresFoot>(
     vertex: VertexKey,
     edge: EdgeKey,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) {
     let stale = ValidationError::StaleContactDeclaration {
         declaration: StaleDeclaration::VertexOnEdge { vertex, edge },
@@ -15645,10 +15676,10 @@ fn confirm_vertex_on_edge<T: geom::StoresFoot>(
         errors.push(stale);
         return;
     }
-    let meets = vertex_on_edge_reading(body, geo.line_edge(edge), edge, q, band, errors)
-        .map(|on| on.is_some());
-    if meets == Some(false) {
-        errors.push(stale);
+    match vertex_on_edge_reading(body, geo.line_edge(edge), edge, q, band) {
+        Ok(Some(_)) => {}
+        Ok(None) => errors.push(stale),
+        Err(why) => why.report(errors),
     }
 }
 
@@ -15666,7 +15697,7 @@ fn confirm_edge_edge<T: geom::StoresFoot>(
     geo: &Geo<T>,
     (a, b): (EdgeKey, EdgeKey),
     (band, reading): (Band, Reading),
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) {
     let stale = ValidationError::StaleContactDeclaration {
         declaration: StaleDeclaration::EdgeEdge { a, b },
@@ -15699,7 +15730,7 @@ fn confirm_edge_edge<T: geom::StoresFoot>(
         // could not show is the only one: the interiors meet, which is
         // all a record of them claims.
         Err(EdgesUnread::NotOne) => {}
-        Err(EdgesUnread::Finding(finding)) => errors.push(finding),
+        Err(EdgesUnread::Finding(finding)) => errors.push(*finding),
     }
 }
 
@@ -15709,7 +15740,7 @@ fn interiors_meet<T: Decide>(
     ea: &EdgeGeo<T>,
     eb: &EdgeGeo<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut impl TakesUndecided,
 ) -> Option<bool> {
     ee_meeting(ea, eb, band, errors).map(|met| met.is_some())
 }
@@ -15872,7 +15903,7 @@ impl<'b, T: crate::props::AtRestPolicy> RecordConfirm<'b, T> {
     ///
     /// As [`Self::meets`]: the first finding that is not staleness.
     pub(crate) fn faces_touch(&self, a: FaceKey, b: FaceKey) -> Result<bool, ValidationError> {
-        let mut errors = Vec::new();
+        let mut errors = PairFindings::of(EntityId::Face(a), EntityId::Face(b));
         confirm_face_pair(
             self.body,
             &self.geo,
@@ -15881,7 +15912,7 @@ impl<'b, T: crate::props::AtRestPolicy> RecordConfirm<'b, T> {
             Reading::Presence,
             &mut errors,
         );
-        read_of(errors)
+        read_of(errors.into_iter().collect())
     }
 
     /// Whether a record of `pair` is confirmed beside records of `faces`
@@ -15924,10 +15955,10 @@ impl<'b, T: crate::props::AtRestPolicy> RecordConfirm<'b, T> {
         at: (EdgeKey, FaceKey),
         faces: &TouchingFaces,
     ) -> Result<bool, ValidationError> {
-        let mut errors = Vec::new();
+        let mut errors = PairFindings::of(EntityId::Edge(at.0), EntityId::Face(at.1));
         let among = (self.band, Reading::Record, Among::Faces(faces));
         confirm_edge_face(self.body, &self.geo, at, among, &mut errors);
-        read_of(errors)
+        read_of(errors.into_iter().collect())
     }
 
     /// How edges `a` and `b` meet, all of it ([`edges_meet`]).
@@ -15962,7 +15993,7 @@ impl<'b, T: crate::props::AtRestPolicy> RecordConfirm<'b, T> {
 /// lanes do not read; [`EdgesUnread::NotOne`] where the interiors share no
 /// run and meet at more than one point, or at points the reading did not
 /// settle are all of them. A run with a meeting beside it, or an end left
-/// undecided there, is [`EdgesMeeting::Along`], not `alone`: its escalation
+/// undecided there, is [`EdgesMeeting::Along`], not `only_runs`: its escalation
 /// is on the log where the caller asks for the whole ([`MeetingAsked`]).
 fn edges_meet<T: geom::StoresFoot>(
     body: &Body<T>,
@@ -15981,7 +16012,7 @@ fn edges_meet<T: geom::StoresFoot>(
     if body.get_edge(x).is_none() || body.get_edge(y).is_none() {
         return read(EdgesMeeting::Nowhere);
     }
-    let mut errors = Vec::new();
+    let mut errors = PairFindings::of(EntityId::Edge(x), EntityId::Edge(y));
     if let (Some(ex), Some(ey)) = (geo.line_edge(x), geo.line_edge(y)) {
         return match lines_meeting(body, ex, ey, band, &mut errors) {
             // A found crossing is the one point, whatever the table refused
@@ -16008,7 +16039,7 @@ fn edges_meet<T: geom::StoresFoot>(
             // ([`geom_brep::curve_pair::Meetings::undecided`]).
             Some(Some(Meeting::Overlap(span, _))) => read(EdgesMeeting::Along {
                 run: Run::Lines(span),
-                alone: true,
+                only_runs: true,
             }),
             Some(None) => read(EdgesMeeting::Nowhere),
             None => Err(first_finding(errors)),
@@ -16018,13 +16049,13 @@ fn edges_meet<T: geom::StoresFoot>(
         None => Err(first_finding(errors)),
         Some((mut all, settled)) => match all.first() {
             None => read(EdgesMeeting::Nowhere),
-            // The run is listed first, by its witness, and what lies
+            // The run is listed first, by a point in it, and what lies
             // beside it after.
             Some(m) if m.overlap => {
-                let alone = settled && all.iter().all(|m| m.overlap);
+                let only_runs = settled && all.iter().all(|m| m.overlap);
                 read(EdgesMeeting::Along {
                     run: Run::Curved(all.swap_remove(0)),
-                    alone,
+                    only_runs,
                 })
             }
             Some(_) if settled && all.len() == 1 => {
@@ -16043,13 +16074,12 @@ fn edges_meet<T: geom::StoresFoot>(
 }
 
 /// The finding a lane that answered nothing pushed.
-fn first_finding(errors: Vec<ValidationError>) -> EdgesUnread {
-    EdgesUnread::Finding(
-        errors
-            .into_iter()
-            .next()
-            .unwrap_or_else(|| unreachable!("a lane that answers nothing pushes its finding")),
-    )
+fn first_finding(errors: PairFindings) -> EdgesUnread {
+    let first = errors
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| unreachable!("a lane that answers nothing pushes its finding"));
+    EdgesUnread::Finding(Box::new(first))
 }
 
 /// **Whether two edges between the same two points are one path between
@@ -16071,7 +16101,7 @@ pub(crate) fn edges_are_one_path<T: geom::StoresFoot>(
         return Ok(true);
     }
     let [x, y] = ordered(a, b);
-    let mut errors = Vec::new();
+    let mut errors = PairFindings::of(EntityId::Edge(x), EntityId::Edge(y));
     match curved::interior_meetings(body, (x, y), MeetingAsked::Whether, band, &mut errors) {
         None => Err(first_finding(errors)),
         Some((all, _)) if all.iter().any(|m| m.overlap) => Ok(true),
@@ -16096,13 +16126,15 @@ pub(crate) enum EdgesMeeting<T: Real> {
     Nowhere,
     /// Along a run of one line or one curve.
     Along {
-        /// The run.
+        /// The run, or one of the two that two arcs of a circle or an
+        /// ellipse share where together they pass a turn.
         run: Run<T>,
-        /// Whether the run is all of their meeting. `false` where they also
-        /// meet at a point beside it (one spline's crossing of itself), or
-        /// where the reading did not settle that they do not: a reader that
-        /// answers for the whole of the pair's meeting does not answer.
-        alone: bool,
+        /// Whether they meet along runs and nowhere else: not that `run` is
+        /// their only one. `false` where they also meet at a point beside
+        /// one (one spline's crossing of itself), or where the reading did
+        /// not settle that they do not: a reader that answers for the whole
+        /// of the pair's meeting does not answer.
+        only_runs: bool,
     },
     /// At exactly one point.
     Point(PointMeeting<T>),
@@ -16137,7 +16169,7 @@ pub(crate) struct PointMeeting<T: Real> {
 pub(crate) enum EdgesUnread {
     /// A decision escalated, or an edge the lanes do not read: the
     /// finding, as a census pass reports it.
-    Finding(ValidationError),
+    Finding(Box<ValidationError>),
     /// The interiors meet at more than one point, or at points the
     /// meeting did not settle are all of them: no one point to name.
     NotOne,
@@ -16171,10 +16203,10 @@ pub fn line_segments_overlap<T: Decide>(
     b: (Point3<T>, Point3<T>),
     band: Band,
 ) -> Result<bool, Indeterminate> {
-    let mut errors = Vec::new();
-    parallel_overlap(&segment(a), &segment(b), band, &mut errors)
+    let mut undecided = Vec::new();
+    parallel_overlap(&segment(a), &segment(b), band, &mut undecided)
         .map(|overlap| overlap.is_some())
-        .ok_or_else(|| escalation_pushed(errors))
+        .ok_or_else(|| escalation_pushed(undecided))
 }
 
 /// **Whether two straight segments that share nothing meet**, by the chain
@@ -16194,27 +16226,25 @@ pub fn line_segments_meet<T: geom::StoresFoot>(
     band: Band,
 ) -> Result<bool, Indeterminate> {
     let (ea, eb) = (segment(a), segment(b));
-    let mut errors = Vec::new();
+    let mut undecided = Vec::new();
     for (p, q) in [(a.0, b.0), (a.0, b.1), (a.1, b.0), (a.1, b.1)] {
         match gap_zero_reading(
             CensusRead::VertexVertex,
             Margin::norm3(p - q),
             band,
-            &mut errors,
+            &mut undecided,
         ) {
             Some(Some(_)) => return Ok(true),
             Some(None) => {}
-            None => return Err(escalation_pushed(errors)),
+            None => return Err(escalation_pushed(undecided)),
         }
     }
     for (q, e) in [(a.0, &eb), (a.1, &eb), (b.0, &ea), (b.1, &ea)] {
-        match on_edge_interior_reading(q, e, band, &mut errors) {
-            Some(Some(_)) => return Ok(true),
-            Some(None) => {}
-            None => return Err(escalation_pushed(errors)),
+        if on_edge_interior_reading(q, e, band)?.is_some() {
+            return Ok(true);
         }
     }
-    interiors_meet(&ea, &eb, band, &mut errors).ok_or_else(|| escalation_pushed(errors))
+    interiors_meet(&ea, &eb, band, &mut undecided).ok_or_else(|| escalation_pushed(undecided))
 }
 
 /// **Door 1 of a recorded face pair at rest**: carrier identity and
@@ -16304,6 +16334,7 @@ pub struct RecordedAtRest {
 /// How many passes of [`record_at_rest`]'s census may mint records: one
 /// to find the touches, and two more for what a recorded touch exposes.
 /// A touch found after them stays a finding.
+// work-bound: cap — a touch found later stays a finding: the body is finished no higher than `Bar::Tier3`, with that finding handed back beside it
 const MINTING_PASSES: usize = 3;
 
 /// Two groups, the lesser first.
@@ -16677,15 +16708,14 @@ fn shared_edge_run<T: geom::StoresFoot>(
     eb: &BTreeSet<EdgeKey>,
     band: Band,
 ) -> Result<bool, InteriorsUnread> {
-    let mut read = Vec::new();
     let pairs = ea.iter().flat_map(|&a| eb.iter().map(move |&b| (a, b)));
     search_meeting(pairs, |(a, b)| {
-        let before = read.len();
+        let mut read = PairFindings::of(EntityId::Edge(a), EntityId::Edge(b));
         meeting_rung(
             match curved::interiors_meeting(body, a, b, band, &mut read) {
                 Some(Some(m)) => Ok(m.overlap),
                 Some(None) => Ok(false),
-                None => Err(escalated_since(&read, before)),
+                None => Err(escalated_since(&read, 0)),
             },
         )
     })
@@ -16827,7 +16857,7 @@ fn planar_interiors_meet<T: geom_brep::ScalarLanes>(
             .ok_or(InteriorsUnread::Unbuilt)
     };
     let (out_a, out_b) = (outward(fa)?, outward(fb)?);
-    let mut read = Vec::new();
+    let mut read = PairFindings::of(EntityId::Face(fa.key), EntityId::Face(fb.key));
     let corners = [(fa, out_a, fb), (fb, out_b, fa)]
         .into_iter()
         .flat_map(|(x, axis, y)| {
@@ -16938,7 +16968,7 @@ fn shared_interior_witness<T: geom_brep::ScalarLanes>(
     facing: Facing,
     band: Band,
 ) -> Result<SharedInterior, InteriorsUnread> {
-    let mut read = Vec::new();
+    let mut read = PairFindings::of(EntityId::Face(fa), EntityId::Face(fb));
     let edges = |f| body.proven_face(f).edge_set();
     let (edges_a, edges_b) = (edges(fa), edges(fb));
     let mut probes = Vec::new();
@@ -16950,7 +16980,7 @@ fn shared_interior_witness<T: geom_brep::ScalarLanes>(
             let curve = body.proven_edge(e).certified()?;
             // The parameter the touches' arcs run on, which a straight edge
             // does not store.
-            let (_, (t0, t1)) = crate::straight_edge::carrier_read(body, e, curve);
+            let (t0, t1) = crate::straight_edge::carrier_read(body, e, curve).params;
             Some((curve.mid_point(), ProbeAt::Edge(e, geom::mid_param(t0, t1))))
         });
         probes.extend(
@@ -17005,7 +17035,7 @@ fn shared_interior_witness<T: geom_brep::ScalarLanes>(
 }
 
 /// The parameters `met`, the meetings of `x` and `y`, cuts each at: every
-/// meeting's, a shared run's witness and those beside the run included. A
+/// meeting's, a shared run's point and those beside the run included. A
 /// cut inside a run only parts it in two, and one left out would leave a
 /// piece whose middle does not speak for it.
 fn cuts_of<T: Decide>(
@@ -17073,7 +17103,7 @@ fn arc_interiors_meet<T: geom_brep::ScalarLanes>(
     facing: Facing,
     band: Band,
 ) -> Result<bool, InteriorsUnread> {
-    let mut read = Vec::new();
+    let mut read = PairFindings::of(EntityId::Face(fa), EntityId::Face(fb));
     // What the cuts' readings kept, ranked with the pieces' own: no cut
     // answers, so each is kept as it is read.
     let mut kept = Evidence::default();
@@ -17245,8 +17275,8 @@ impl From<ConesUnread> for InteriorsUnread {
 /// What a reading that refused since `before` (its refusals pushed on
 /// `read`) leaves open: [`InteriorsUnread::Undecided`] where it
 /// escalated, [`InteriorsUnread::Unbuilt`] where a door refused.
-fn escalated_since(read: &[ValidationError], before: usize) -> InteriorsUnread {
-    if read[before..]
+fn escalated_since(read: &PairFindings, before: usize) -> InteriorsUnread {
+    if read.found()[before..]
         .iter()
         .any(|e| matches!(e, ValidationError::CensusEscalated { .. }))
     {
@@ -17262,12 +17292,12 @@ fn normal_at<T: Decide>(
     f: FaceKey,
     q: Point3<T>,
     band: Band,
-    read: &mut Vec<ValidationError>,
+    read: &mut PairFindings,
 ) -> Result<Vec3<T>, InteriorsUnread> {
     match crate::face_normal::face_outward_normal_at(body, f, q, band) {
         Ok(Some(n)) => Ok(n.vec()),
         Err(crate::face_normal::NormalAtError::Escalated { diag, .. }) => {
-            read.push(ValidationError::CensusEscalated { cause: diag });
+            read.undecided(diag);
             Err(InteriorsUnread::Undecided)
         }
         Ok(None) => Err(InteriorsUnread::Unbuilt),
@@ -17311,7 +17341,7 @@ fn meets_at<T: geom_brep::ScalarLanes>(
     (y, facing): (FaceKey, Facing),
     q: Point3<T>,
     band: Band,
-    read: &mut Vec<ValidationError>,
+    read: &mut PairFindings,
 ) -> Result<bool, InteriorsUnread> {
     let before = read.len();
     // `q` is a point of `x`'s closure, on `y`'s carrier as Door 1 decided
@@ -17348,7 +17378,7 @@ fn touch_answers<T: geom_brep::ScalarLanes>(
     t: T,
     (axis, facing): (Vec3<T>, Facing),
     band: Band,
-    read: &mut Vec<ValidationError>,
+    read: &mut PairFindings,
 ) -> Option<Result<bool, InteriorsUnread>> {
     if ea == eb {
         return None;
@@ -17629,7 +17659,6 @@ impl<'b, T: geom_brep::ScalarLanes> ContactPlaces<'b, T> {
         let (body, band) = (self.body, self.band);
         let line = |e| edge_is_line(body, e).then(|| edge_geo(body, e)).flatten();
         let at = |v| crate::link::position(body, v).ok();
-        let mut refused = Vec::new();
         let (cells, points) = match *contact {
             CensusContact::VertexVertex { a, b } => ([Vertex(a), Vertex(b)], vec![at(a)?]),
             CensusContact::VertexOnEdge { vertex, edge } => {
@@ -17640,6 +17669,7 @@ impl<'b, T: geom_brep::ScalarLanes> ContactPlaces<'b, T> {
             }
             CensusContact::EdgeEdgeCross { a, b, .. } => {
                 let [x, y] = ordered(a, b);
+                let mut refused = PairFindings::of(EntityId::Edge(x), EntityId::Edge(y));
                 let points = if let (Some(ex), Some(ey)) = (line(x), line(y)) {
                     match lines_meeting(body, &ex, &ey, band, &mut refused)?? {
                         Meeting::Cross(q, _) => vec![q],
@@ -17771,7 +17801,8 @@ fn share_a_run<T: geom_brep::ScalarLanes>(
     match (edge_is_line(body, a), edge_is_line(body, b)) {
         (true, true) => {
             let (ea, eb) = (edge_geo(body, a)?, edge_geo(body, b)?);
-            parallel_overlap(&ea, &eb, band, &mut Vec::new()).map(|run| run.is_some())
+            parallel_overlap(&ea, &eb, band, &mut Vec::<Indeterminate>::new())
+                .map(|run| run.is_some())
         }
         (false, false) => {
             curved_meeting(body, a, b, band).map(|met| met.is_some_and(|m| m.overlap))
@@ -17798,11 +17829,11 @@ fn boundary_cells_at<T: geom_brep::ScalarLanes>(
         let (a, b) = body.edge_vertices(e)?;
         vertices.extend([a, b]);
     }
-    let mut refused = Vec::new();
+    let mut undecided: Vec<Indeterminate> = Vec::new();
     let mut on = BTreeSet::new();
     for &v in &vertices {
         let gap = Margin::norm3(crate::link::position(body, v).ok()? - q);
-        if gap_zero_reading(CensusRead::VertexVertex, gap, band, &mut refused)?.is_some() {
+        if gap_zero_reading(CensusRead::VertexVertex, gap, band, &mut undecided)?.is_some() {
             on.insert(v);
         }
     }
@@ -17813,7 +17844,8 @@ fn boundary_cells_at<T: geom_brep::ScalarLanes>(
             continue; // at its end, that vertex's
         }
         let line = edge_is_line(body, e).then(|| edge_geo(body, e)).flatten();
-        if vertex_on_edge_reading(body, line.as_ref(), e, q, band, &mut refused)?.is_some() {
+        let read = vertex_on_edge_reading(body, line.as_ref(), e, q, band);
+        if read.ok()?.is_some() {
             cells.push(crate::Cell::Edge(e));
         }
     }
@@ -17862,7 +17894,7 @@ fn confirm_patch<T: crate::props::AtRestPolicy>(
     (face_a, face_b): (FaceKey, FaceKey),
     (band, region): (Band, Option<T::RegionLane>),
     reading: Reading,
-    errors: &mut Vec<ValidationError>,
+    errors: &mut PairFindings,
 ) {
     let stale = ValidationError::StaleContactDeclaration {
         declaration: StaleDeclaration::Patch { face_a, face_b },
@@ -17923,29 +17955,23 @@ fn confirm_patch<T: crate::props::AtRestPolicy>(
         Some(Ok(crate::chart_region::ChartOverlap::PositiveArea)) => {}
         Some(Ok(crate::chart_region::ChartOverlap::Empty)) => errors.push(stale),
         Some(Err(cause)) => {
-            errors.push(chart_region_finding(
-                CensusSubject::FacePair(face_a, face_b),
-                cause,
-            ));
+            errors.push(chart_region_finding(face_a, face_b, cause));
         }
     }
 }
 
-/// **A chart-region refusal as a census finding about `subject`**, read
-/// by its standing ([`ChartRegionError::refusal`]), the one classification
-/// of a chart-region refusal: a metred margin escalates
+/// **A chart-region refusal as a census finding about a face pair**, read
+/// by its standing ([`ChartRegionError::refusal`]), the one
+/// classification of a chart-region refusal: a metred margin escalates
 /// ([`ValidationError::CensusEscalated`]), and every other refusal is
 /// carried whole ([`ValidationError::CensusUnsupported`]), since which
 /// refusal fired is what tells a reader which repair to make.
-fn chart_region_finding(subject: CensusSubject, cause: ChartRegionError) -> ValidationError {
+fn chart_region_finding(a: FaceKey, b: FaceKey, cause: ChartRegionError) -> ValidationError {
     match cause.refusal() {
         Ok(geom_core::ladder::Refusal::Margin(diag)) => {
-            ValidationError::CensusEscalated { cause: diag }
+            cells_undecided((EntityId::Face(a), EntityId::Face(b)), diag)
         }
-        Ok(_) | Err(_) => ValidationError::CensusUnsupported {
-            subject,
-            cause: CensusUnsupportedCause::ChartRegion(cause),
-        },
+        Ok(_) | Err(_) => faces_unread((a, b), CensusUnsupportedCause::ChartRegion(cause)),
     }
 }
 
@@ -17977,7 +18003,8 @@ mod tests {
     /// [`ValidationError::CensusUnsupported`] with the refusal whole.
     #[test]
     fn a_chart_region_refusal_reaches_the_census_by_its_standing() {
-        let pair = CensusSubject::FacePair(FaceKey::default(), FaceKey::default());
+        let mut keys = slotmap::SlotMap::<FaceKey, ()>::with_key();
+        let [a, b] = [(); 2].map(|()| keys.insert(()));
         let diag = geom_core::k_stats::decide(
             geom_core::test_support::StandIn::Reading,
             Margin::of(5e-9),
@@ -17985,15 +18012,19 @@ mod tests {
         )
         .map_err(geom_core::Escalation::erased)
         .expect_err("a margin in the gap escalates");
-        match chart_region_finding(pair, ChartRegionError::Escalated(diag)) {
-            ValidationError::CensusEscalated { cause } => assert_eq!(cause, diag),
-            other => panic!("an escalation reads as escalated: {other:?}"),
-        }
-        match chart_region_finding(pair, ChartRegionError::TouchingBoundary) {
+        assert_eq!(
+            chart_region_finding(a, b, ChartRegionError::Escalated(diag)),
+            ValidationError::CensusEscalated {
+                a: EntityId::Face(a),
+                b: EntityId::Face(b),
+                cause: diag,
+            }
+        );
+        match chart_region_finding(a, b, ChartRegionError::TouchingBoundary) {
             ValidationError::CensusUnsupported {
                 subject,
                 cause: CensusUnsupportedCause::ChartRegion(ChartRegionError::TouchingBoundary),
-            } => assert_eq!(subject, pair),
+            } => assert_eq!(subject, CensusSubject::FacePair(a, b)),
             other => panic!("an in-band refusal is carried whole with its pair: {other:?}"),
         }
     }
@@ -18016,7 +18047,7 @@ mod tests {
             MeetFault::Unsupported { pose: "a pose" },
         ] {
             let want = MeetUnread::of(fault).unwrap();
-            let mut errors = Vec::new();
+            let mut errors = PairFindings::stand_in();
             refuse_crossing(
                 FaceKey::default(),
                 cross_refused(fault, format_args!("a pair")),
@@ -18024,7 +18055,7 @@ mod tests {
             );
             assert!(
                 matches!(
-                    errors.as_slice(),
+                    errors.found(),
                     [ValidationError::CensusUnsupported {
                         cause: CensusUnsupportedCause::Meeting(why),
                         ..
@@ -18055,16 +18086,62 @@ mod tests {
         (body, off)
     }
 
-    /// A census escalation, for the rows that hand a lane's findings in.
-    fn escalation(predicate: geom_core::Predicate) -> ValidationError {
-        ValidationError::CensusEscalated {
-            cause: geom_core::Indeterminate {
-                margin: geom_core::MarginDiag::value(5e-9),
-                band: band(),
-                predicate: Some(predicate),
-                terminal_sliver: false,
-            },
+    /// An in-band margin of `predicate`, for the rows that hand a lane's
+    /// findings in.
+    fn in_band(predicate: geom_core::Predicate) -> Indeterminate {
+        Indeterminate {
+            margin: geom_core::MarginDiag::value(5e-9),
+            band: band(),
+            predicate: Some(predicate),
+            terminal_sliver: false,
         }
+    }
+
+    /// [`in_band`] as the census's finding about the pair `a`, `b`.
+    fn escalation(
+        (a, b): (EntityId, EntityId),
+        predicate: geom_core::Predicate,
+    ) -> ValidationError {
+        ValidationError::CensusEscalated {
+            a,
+            b,
+            cause: in_band(predicate),
+        }
+    }
+
+    /// **An escalation and a cell left unread are placed by the pair they
+    /// name** ([`census_finding_solids`]): two solids' by both, whichever
+    /// solid the unread cell is of, and one solid's by that solid twice. A
+    /// face read against nothing in particular is placed nowhere. Red
+    /// where a cell's own solid places its refusal: a reader that discards
+    /// what one solid's own census answered would then drop a refusal
+    /// about that solid and another.
+    #[test]
+    fn a_pair_left_undecided_is_placed_by_its_two_cells() {
+        let (body, _) = near_flush_seat();
+        let solids: Vec<_> = body.solids().map(|(s, _)| s).collect();
+        let faces = |i: usize| body.faces_of_solid(solids[i]).unwrap();
+        let (base, block) = (faces(0), faces(1));
+        let cell = EntityId::Face(base[0]);
+        let placed = |a: FaceKey, b: FaceKey| {
+            let (a, b) = (EntityId::Face(a), EntityId::Face(b));
+            let mut found = PairFindings::of(a, b);
+            found.undecided(in_band(CensusRead::EdgeFace.erased()));
+            found.unread(cell, CensusUnsupportedCause::FaceUnboundable);
+            found
+                .into_iter()
+                .map(|e| census_finding_solids(&body, &e))
+                .collect::<Vec<_>>()
+        };
+        let both = Some((solids[0], solids[1]));
+        assert_eq!(placed(base[0], block[0]), [both, both]);
+        let one = Some((solids[0], solids[0]));
+        assert_eq!(placed(base[0], base[1]), [one, one]);
+        let alone = ValidationError::CensusUnsupported {
+            subject: CensusSubject::Entity(cell),
+            cause: CensusUnsupportedCause::FaceUnboundable,
+        };
+        assert_eq!(census_finding_solids(&body, &alone), None);
     }
 
     /// **An unread pair answers for its cells' escalations, never for a
@@ -18115,7 +18192,7 @@ mod tests {
             || ([fa], [fb]),
             |out| {
                 out.push(pierce.clone());
-                out.push(escalation(CensusRead::EdgeFace.erased()));
+                out.undecided(in_band(CensusRead::EdgeFace.erased()));
                 CandidateRead::Stands
             },
         );
@@ -18127,13 +18204,119 @@ mod tests {
             again,
             || ([fa], [fb]),
             |out| {
-                out.push(escalation(CensusRead::VertexFace.erased()));
+                out.undecided(in_band(CensusRead::VertexFace.erased()));
                 CandidateRead::Stands
             },
         );
         let (errors, pass) = reads.into_findings();
         assert_eq!(errors, vec![pierce, unread_finding(&pair)]);
         assert_eq!(pass.answered.len(), 2, "{:?}", pass.answered);
+    }
+
+    /// **A pair a region door refused is one finding however many touches
+    /// of its cells it answers for** (`Declared::absorb`), as every other
+    /// unread pair is. Its finding is the door's own refusal and no
+    /// `CensusUndecidable` ([`area_unread_finding`]). Red where the pair is
+    /// told from a lane's findings by its finding's kind.
+    #[test]
+    fn a_region_refused_pair_is_one_finding_over_its_touches() {
+        let (body, _) = near_flush_seat();
+        let geo = snapshot(&body);
+        let mut declared = Declared::index(&geo, &ContactRecords::default());
+        let [fa, fb] = [0, 1].map(|i| {
+            body.solids()
+                .nth(i)
+                .and_then(|(s, _)| body.faces_of_solid(s)?.first().copied())
+                .unwrap()
+        });
+        let pair = UnreadPair {
+            a: fa,
+            b: fb,
+            reason: Undecidable::MayOverlap,
+            read: UnreadOf::Area(AreaUnread::Region(ChartRegionError::TouchingBoundary)),
+        };
+        declared.add_unread(std::slice::from_ref(&pair));
+        let mut reads = PairReads::reporting();
+        for i in 0..3 {
+            let found = declared.absorb(
+                &mut reads,
+                (VERTEX_FACE, [i, 0]),
+                (EntityId::Vertex(geo.verts[i].0), EntityId::Face(fb)),
+                || ([fa], [fb]),
+                |out| {
+                    out.undecided(in_band(CensusRead::VertexFace.erased()));
+                    CandidateRead::Stands
+                },
+            );
+            assert!(found, "touch {i} found something");
+        }
+        let (errors, _) = reads.into_findings();
+        assert_eq!(errors, vec![unread_finding(&pair)]);
+    }
+
+    /// **A solid left undecided against itself blocks its other pairs**
+    /// (`blocks`). One solid of two lumps, a plate and a cube stood on a
+    /// corner over its top, and a block resting on the plate well clear of
+    /// the cube. With the corner in the top's band the solid may cross
+    /// itself, so no placement reads against its material and the block's
+    /// pair with it is left undecided. With the corner clear of the top the
+    /// same pair is decided, the touch a rest. Red where an escalation
+    /// inside one solid blocks nothing.
+    #[test]
+    fn an_escalation_inside_one_solid_leaves_its_other_pairs_undecided() {
+        use crate::test_support_meeting::{Pose, posed_box};
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let read = |lift: f64| {
+            let turn = Pose::turn("on a corner", [1.0, -0.8, 0.3], 0.8, [0.0; 3]);
+            let side = [(0.0, 0.2); 3];
+            let low = posed_box("the cube, turned", side, &turn, tol)
+                .vertex_points()
+                .map(|(_, p)| p)
+                .min_by(|p, q| p.z.total_cmp(&q.z))
+                .unwrap();
+            let shift = [1.5 - low.x, 0.5 - low.y, 1.0 + lift - low.z];
+            let stood = Pose::turn("shift", [0.0, 0.0, 1.0], 0.0, shift).after(&turn);
+            let level = |what, sides| posed_box(what, sides, &Pose::rest(), tol).into_body();
+            let mut body = level("the plate", [(0.0, 2.0), (0.0, 1.0), (0.0, 1.0)]);
+            crate::graft_disjoint_all_keyed(&mut body, &posed_box("the cube", side, &stood, tol))
+                .unwrap();
+            body.merge_all_solids().unwrap();
+            let block = level("the block", [(0.2, 0.6), (0.2, 0.6), (1.0, 1.5)]);
+            crate::graft_disjoint_all_keyed(&mut body, &block).unwrap();
+            let solids: Vec<_> = body.solids().map(|(s, _)| s).collect();
+            let [ours, block] = solids[..] else {
+                panic!("two solids: {solids:?}");
+            };
+            let (errors, _) = census_traces(
+                &body,
+                &ContactRecords::default(),
+                band,
+                tol,
+                Some(RegionLane::certified()),
+                CensusStrategy::Realized,
+            );
+            let escalated: Vec<_> = errors
+                .iter()
+                .filter(|e| matches!(e, ValidationError::CensusEscalated { .. }))
+                .map(|e| census_finding_solids(&body, e))
+                .collect();
+            let uncleared = errors
+                .iter()
+                .filter_map(|e| crate::census_uncleared_solids(&body, e))
+                .filter(|&(x, y)| (x.min(y), x.max(y)) == (ours.min(block), ours.max(block)))
+                .count();
+            (escalated, uncleared, ours, errors)
+        };
+        let (escalated, uncleared, ours, errors) = read(3.0 * band.zero());
+        assert!(
+            !escalated.is_empty() && escalated.iter().all(|&p| p == Some((ours, ours))),
+            "the escalations are the solid's own: {errors:?}"
+        );
+        assert!(uncleared > 0, "the block's pair is left open: {errors:?}");
+        let (escalated, uncleared, _, errors) = read(0.1);
+        assert!(escalated.is_empty(), "the corner is clear: {errors:?}");
+        assert_eq!(uncleared, 0, "the block's pair is decided: {errors:?}");
     }
 
     /// **A touch two unread pairs name is the one that may hide an
@@ -18177,7 +18360,7 @@ mod tests {
                 (EntityId::Vertex(v), EntityId::Face(fb)),
                 || ([first, second], [fb]),
                 |out| {
-                    out.push(escalation(CensusRead::VertexFace.erased()));
+                    out.undecided(in_band(CensusRead::VertexFace.erased()));
                     CandidateRead::Stands
                 },
             );
@@ -18273,25 +18456,28 @@ mod tests {
         let bottom_edge = edge((off, 0.5, 1.0), (1.0, 0.5, 1.0));
         let front = face(-Vec3::unit_y(), (0.5, 0.5, 1.5));
         let base_top = face(Vec3::unit_z(), (1.0, 1.0, 1.0));
+        let shadow = (EntityId::Edge(base_edge), EntityId::Face(front));
+        let stands = (EntityId::Edge(bottom_edge), EntityId::Face(base_top));
         let mut pass = UnreadPass {
             answered: vec![(
                 (EntityId::Vertex(vertex), EntityId::Edge(base_edge)),
                 Undecidable::ThinInBand,
             )],
             held: vec![
+                (shadow, escalation(shadow, CensusRead::PierceLever.erased())),
                 (
-                    (EntityId::Edge(base_edge), EntityId::Face(front)),
-                    escalation(CensusRead::PierceLever.erased()),
-                ),
-                (
-                    (EntityId::Edge(bottom_edge), EntityId::Face(base_top)),
-                    escalation(CensusRead::EdgeFaceSide.erased()),
+                    stands,
+                    escalation(stands, CensusRead::EdgeFaceSide.erased()),
                 ),
             ],
+            answer: None,
         };
         let mut errors = Vec::new();
         drop_shadows(&body, &geo, band(), &mut pass, &mut errors);
-        assert_eq!(errors, vec![escalation(CensusRead::EdgeFaceSide.erased())]);
+        assert_eq!(
+            errors,
+            vec![escalation(stands, CensusRead::EdgeFaceSide.erased())]
+        );
     }
 
     /// **An edge collinear in band with an answered touch's edge is no
@@ -18330,16 +18516,18 @@ mod tests {
                 Undecidable::ThinInBand,
             )
         });
+        let stands = (EntityId::Edge(wall_bottom), EntityId::Edge(base_edge));
         let mut pass = UnreadPass {
             answered: answered.to_vec(),
-            held: vec![(
-                (EntityId::Edge(wall_bottom), EntityId::Edge(base_edge)),
-                escalation(CensusRead::PierceLever.erased()),
-            )],
+            held: vec![(stands, escalation(stands, CensusRead::PierceLever.erased()))],
+            answer: None,
         };
         let mut errors = Vec::new();
         drop_shadows(&body, &geo, band(), &mut pass, &mut errors);
-        assert_eq!(errors, vec![escalation(CensusRead::PierceLever.erased())]);
+        assert_eq!(
+            errors,
+            vec![escalation(stands, CensusRead::PierceLever.erased())]
+        );
     }
 
     /// A face read through an edge's wedge under an undecided reading
@@ -18350,7 +18538,8 @@ mod tests {
     fn a_branchs_wedge_crossing_is_carried_undecided() {
         let (edge, face) = (EdgeKey::default(), FaceKey::default());
         let witness = || "(0.0, 0.0, 0.0)".to_owned();
-        let branch = vec![
+        let mut branch = PairFindings::of(EntityId::Edge(edge), EntityId::Face(face));
+        branch.extend([
             ValidationError::FaceThroughEdgeWedge {
                 edge,
                 face,
@@ -18367,7 +18556,7 @@ mod tests {
                 witness: witness(),
                 why: TouchUnread::Curved(CurvedUnread::Unreadable),
             },
-        ];
+        ]);
         assert_eq!(
             Branch::carries(branch),
             vec![
@@ -19168,7 +19357,7 @@ mod tests {
             .find(|e| on(e, |p| p.y == 0.30))
             .expect("the shelf's y = 0.30 underside edge");
         let q = Point3::new(0.30, 0.30, 0.5);
-        let mut errors = Vec::new();
+        let mut errors = PairFindings::stand_in();
         let intact = ee_cross_backed(&seat.body, &geo, &declared, ea, eb, q, band(), &mut errors);
         assert!(
             matches!(intact, CrossingBacking::Backed) && errors.is_empty(),
@@ -19392,7 +19581,7 @@ mod tests {
                 declared.confirmed.contains(&pair),
                 "the pair confirms: {pair:?}"
             );
-            let mut errors = Vec::new();
+            let mut errors = PairFindings::stand_in();
             let backing = ee_cross_backed(&body, &geo, &declared, ea, eb, q, band(), &mut errors);
             assert!(errors.is_empty(), "{errors:?}");
             backing
@@ -19515,7 +19704,7 @@ mod tests {
             };
             let ea = edge(Point3::new(-1.0, -phi, 0.0), Point3::new(1.0, phi, 0.0));
             let eb = edge(turn(-1.0, phi, 0.0), turn(1.0, -phi, 0.0));
-            let mut errors = Vec::new();
+            let mut errors = PairFindings::stand_in();
             let mut declared = Declared::index(&geo, &records);
             declared.confirm(&body, &geo, band, Some(RegionLane::certified()), &[]);
             let backing = ee_cross_backed(
@@ -19548,12 +19737,12 @@ mod tests {
                     .any(|e| matches!(e, ValidationError::ContactContradicted { .. })),
                 "{what}: the declaration is contradicted: {errors:?}"
             );
-            let mut of_pair = Vec::new();
+            let mut of_pair = PairFindings::of(EntityId::Edge(ea.key), EntityId::Edge(eb.key));
             let met = lines_meeting(&body, ea, eb, band, &mut of_pair);
             if f == 0.25 {
                 assert!(matches!(met, Some(Some(Meeting::Cross(..)))) && of_pair.is_empty());
             } else {
-                let [ValidationError::CensusEscalated { cause }] = of_pair.as_slice() else {
+                let [ValidationError::CensusEscalated { cause, .. }] = of_pair.found() else {
                     panic!("{what}: the pair is one escalation: {of_pair:?}")
                 };
                 assert!(met.is_none(), "{what}");
@@ -19563,8 +19752,7 @@ mod tests {
                     "{what}"
                 );
                 assert!(
-                    errors.iter().any(|e| matches!(e,
-                        ValidationError::CensusEscalated { cause: c } if c == cause)),
+                    errors.contains(&of_pair.found()[0]),
                     "{what}: pass 5 reports it: {errors:?}"
                 );
             }
@@ -19574,7 +19762,7 @@ mod tests {
                 let mut found: Vec<String> = errors
                     .iter()
                     .map(|e| match e {
-                        ValidationError::CensusEscalated { cause } => {
+                        ValidationError::CensusEscalated { cause, .. } => {
                             format!(
                                 "escalated {}",
                                 cause.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
@@ -19658,11 +19846,16 @@ mod tests {
             diag.predicate,
             Some(geom_brep::SpanRead::EndStraddle.erased())
         );
-        let mut errors = Vec::new();
+        let mut errors = PairFindings::stand_in();
         assert_eq!(read_containment(cap, read, &mut errors), None);
+        let null = EntityId::Face(FaceKey::default());
         assert_eq!(
-            errors,
-            vec![ValidationError::CensusEscalated { cause: diag }]
+            errors.found(),
+            [ValidationError::CensusEscalated {
+                a: null,
+                b: null,
+                cause: diag
+            }]
         );
     }
 
@@ -19681,13 +19874,13 @@ mod tests {
         let (body, cap, end) = half_disc_cap(off, tol);
         let fine = Band::new(off / 50.0, off / 5.0).unwrap();
         let read = crate::contain::contfp(&body, cap, Vec3::unit_z(), end, fine);
-        let mut errors = Vec::new();
+        let mut errors = PairFindings::stand_in();
         assert_eq!(read_containment(cap, read, &mut errors), None);
-        let [ValidationError::ArcEndOffCorner { face, gaps }] = errors.as_slice() else {
+        let [ValidationError::ArcEndOffCorner { face, gaps }] = errors.found() else {
             panic!("the census's own finding: {errors:?}");
         };
         assert!(*face == cap && gaps.off_corner(), "{errors:?}");
-        let text = errors[0].render(geom_brep::recourse::Reading::AtRest);
+        let text = errors.found()[0].render(geom_brep::recourse::Reading::AtRest);
         assert!(
             text.ends_with(geom_core::KERNEL_OR_FILE_DEFECT_ENDING)
                 && !text.contains("could not be checked"),
@@ -19727,7 +19920,7 @@ mod tests {
     /// the invariant the reading names (a boundary edge with no certified
     /// curve, a station off a carrier) is the kernel's.
     #[test]
-    #[should_panic(expected = "of FacePair(")]
+    #[should_panic(expected = "read for (Face(")]
     fn a_broken_premise_on_a_census_pair_panics() {
         let why = crate::line_runs::FaceUnread::Fault("a planted premise");
         line_unread(FaceKey::default(), FaceKey::default())(1, why, &mut Vec::new());
@@ -19743,7 +19936,7 @@ mod tests {
         read_containment(
             face,
             Err::<(), _>(ContainError::StaleFace(face)),
-            &mut Vec::new(),
+            &mut PairFindings::stand_in(),
         );
     }
 
@@ -19868,10 +20061,11 @@ mod tests {
                  passes (frame and eval part by {parting:e}); on the arc at the least ε and \
                  at 1e-6: {read:?}"
             );
-            let mut errors = Vec::new();
+            let mut errors = PairFindings::stand_in();
             read_containment(cap, read, &mut errors);
             assert!(
                 !errors
+                    .found()
                     .iter()
                     .any(|e| matches!(e, ValidationError::ArcEndOffCorner { .. })),
                 "K {k}: the census reports no defect: {errors:?}"
@@ -20915,9 +21109,9 @@ mod tests {
                 .iter()
                 .find(|f| f.boundary.contains(&corner) && f.normal.z < -0.5)
                 .expect("the diamond");
-            let mut errors = Vec::new();
+            let mut errors = PairFindings::stand_in();
             let _ = ef_overlap_cells(&body, e, f, &geo, band(), &mut errors);
-            escalated(&errors)
+            escalated(errors.found())
                 .into_iter()
                 .filter(|p| geom::CarrierRead::ALL.iter().any(|c| c.erased() == *p))
                 .collect()
@@ -20949,9 +21143,9 @@ mod tests {
         if backed {
             declared.vf.insert((e.v0, top.key));
         }
-        let mut errors = Vec::new();
+        let mut errors = PairFindings::stand_in();
         let _ = pair_edge_face(&body, &geo, &declared, band(), &e, top, &mut errors);
-        errors
+        errors.into_iter().collect()
     }
 
     /// **A residual in the band's edge escalates by every arm a sign it
@@ -21053,7 +21247,7 @@ mod tests {
             .expect("the top");
         let declared = Declared::index(&geo, &ContactRecords::default());
         let q = Point3::new(1.0 + 5e-9, 0.5, 1.0 + 5e-9);
-        let mut errors = Vec::new();
+        let mut errors = PairFindings::stand_in();
         let _ = pair_vertex_face(
             &body,
             &geo,
@@ -21063,7 +21257,7 @@ mod tests {
             top,
             &mut errors,
         );
-        let rows = escalated(&errors);
+        let rows = escalated(errors.found());
         assert!(
             rows.iter().any(|p| *p != CensusRead::VertexFace.erased()),
             "the containment read at the vertex: {errors:?}"
@@ -21086,7 +21280,7 @@ mod tests {
         band: Band,
     ) -> (Option<Vec<(f64, CutAt)>>, Vec<ValidationError>) {
         use crate::containment::LoopEdge;
-        let mut errors = Vec::new();
+        let mut errors = PairFindings::stand_in();
         let cuts = edge_crossings(
             body,
             e,
@@ -21096,7 +21290,7 @@ mod tests {
             band,
             &mut errors,
         );
-        (cuts, errors)
+        (cuts, errors.into_iter().collect())
     }
 
     #[test]
@@ -21394,7 +21588,7 @@ mod tests {
         assert!(real_errors.is_empty(), "{real_errors:?}");
         let mut predicates = BTreeSet::new();
         for e in &ideal_errors {
-            let ValidationError::CensusEscalated { cause } = e else {
+            let ValidationError::CensusEscalated { cause, .. } = e else {
                 panic!("a non-escalation on separated cubes: {e:?}");
             };
             predicates.insert(cause.predicate.expect("a named predicate"));
@@ -21582,7 +21776,7 @@ mod tests {
             "the spiric cap reads the near vertices off it: {errors:?}"
         );
         for e in &errors {
-            if let ValidationError::CensusEscalated { cause } = e {
+            if let ValidationError::CensusEscalated { cause, .. } = e {
                 assert!(
                     !cause.margin.is_invalid(),
                     "a census escalation over a margin nothing metred: {e:?}"
@@ -23403,10 +23597,13 @@ mod tests {
             let geo = snapshot(body);
             let e = geo.line_edge(edge).unwrap();
             let f = planar_face(&geo, face).unwrap();
-            let mut errors = Vec::new();
+            let mut errors = PairFindings::stand_in();
             let cuts = boundary_crossings(body, e, f, band(), &mut errors);
             let at_x = |c: Cut<f64>| ((e.p0 + e.dir.get() * c.s).x, c.at);
-            (cuts.map(|c| c.into_iter().map(at_x).collect()), errors)
+            (
+                cuts.map(|c| c.into_iter().map(at_x).collect()),
+                errors.into_iter().collect(),
+            )
         }
 
         fn close(a: f64, b: f64) -> bool {
@@ -23428,7 +23625,7 @@ mod tests {
             let geo = snapshot(&body);
             let e = geo.line_edge(edge).unwrap();
             let f = planar_face(&geo, face).unwrap();
-            let mut errors = Vec::new();
+            let mut errors = PairFindings::stand_in();
             let cells = ef_overlap_cells(&body, e, f, &geo, band(), &mut errors).cells;
             assert!(errors.is_empty(), "{errors:?}");
             let got: Vec<_> = cells
@@ -23599,7 +23796,13 @@ mod tests {
             let read =
                 edges_meet(&body, &snapshot(&body), (a, b), MeetingAsked::Whole, band()).unwrap();
             assert!(
-                matches!(read.meeting, EdgesMeeting::Along { alone: true, .. }),
+                matches!(
+                    read.meeting,
+                    EdgesMeeting::Along {
+                        only_runs: true,
+                        ..
+                    }
+                ),
                 "the pair's"
             );
             assert!(curved_overlap(&body, a, b, band()).is_some(), "a tie's");
@@ -23790,7 +23993,7 @@ mod tests {
                         f.loops[0].len() == 8 && f.loops[0].iter().all(|v| geo.vmap[v].z == 0.0)
                     })
                     .expect("the floor's top");
-                let mut errors = Vec::new();
+                let mut errors = PairFindings::stand_in();
                 let cells = ef_overlap_cells(&body, e, top, &geo, band, &mut errors).cells;
                 assert!(errors.is_empty() && cells.len() == 2, "{errors:?}");
                 let verdicts: Vec<TouchVerdict> = cells
@@ -23873,7 +24076,7 @@ mod tests {
             let geo = snapshot(&across);
             let e = geo.line_edge(edge).unwrap();
             let f = planar_face(&geo, cap).unwrap();
-            let mut errors = Vec::new();
+            let mut errors = PairFindings::stand_in();
             let cuts = boundary_crossings(&across, e, f, band(), &mut errors);
             assert!(errors.is_empty(), "{errors:?}");
             let cuts = cuts.expect("decided");
@@ -23990,7 +24193,7 @@ mod tests {
         ) -> (Vec<CellAlongY>, Vec<ValidationError>) {
             let geo = snapshot(body);
             let f = planar_face(&geo, face).unwrap();
-            let mut errors = Vec::new();
+            let mut errors = PairFindings::stand_in();
             let cells = ef_overlap_cells(body, e, f, &geo, band(), &mut errors).cells;
             let y = |c: Cut<f64>| (e.p0 + e.dir.get() * c.s).y;
             (
@@ -23998,7 +24201,7 @@ mod tests {
                     .iter()
                     .map(|c| (y(c.lo), c.lo.at, y(c.hi), c.hi.at))
                     .collect(),
-                errors,
+                errors.into_iter().collect(),
             )
         }
 
@@ -24456,7 +24659,7 @@ mod records_by_carrier {
     fn unsupported_edge(errors: &[ValidationError], e: EdgeKey) -> bool {
         errors.iter().any(|x| {
             matches!(x, ValidationError::CensusUnsupported {
-                subject: CensusSubject::Entity(EntityId::Edge(k)), ..
+                subject: CensusSubject::CellOfPair { cell: EntityId::Edge(k), .. }, ..
             } if *k == e)
         })
     }
@@ -25216,7 +25419,7 @@ mod two_carrier_records {
             assert!(
                 matches!(
                     errors.as_slice(),
-                    [ValidationError::CensusEscalated { cause }]
+                    [ValidationError::CensusEscalated { cause, .. }]
                         if cause.predicate == Some(PointTouchRead::Kappa.erased())
                 ),
                 "phi {phi:e}: {errors:?}"
@@ -25675,7 +25878,7 @@ mod two_carrier_records {
                                 }
                             ))
                         }
-                        ValidationError::CensusEscalated { cause } => {
+                        ValidationError::CensusEscalated { cause, .. } => {
                             Some(format!("escalated({:?})", cause.predicate))
                         }
                         ValidationError::CensusUnsupported { .. } => Some("unsupported".into()),
@@ -27047,9 +27250,10 @@ mod curved_edge_edge {
         let band = Band::linear(Tol::witness()).unwrap();
         let sides = |slope: f64| {
             let (body, [a, b]) = bulges_under_a_slab(slope);
-            let met = super::curved::interiors_meeting(&body, a, b, band, &mut Vec::new())
-                .expect("the two edges read")
-                .expect("they share a run");
+            let met =
+                super::curved::interiors_meeting(&body, a, b, band, &mut PairFindings::stand_in())
+                    .expect("the two edges read")
+                    .expect("they share a run");
             assert!(met.overlap);
             let found = super::curved_overlap_sides(&body, (a, b), &met, band);
             let at_a_quarter = super::wedges_overlap_at(&body, &[()], band, |(), side| {
@@ -27058,7 +27262,10 @@ mod curved_edge_edge {
                     .get_curve_geom(body.get_edge(edge).unwrap().curve)
                     .unwrap();
                 let curve = curve.certified().unwrap();
-                let (carrier, (t0, t1)) = crate::straight_edge::carrier_read(&body, edge, curve);
+                let CarrierRead {
+                    curve: carrier,
+                    params: (t0, t1),
+                } = crate::straight_edge::carrier_read(&body, edge, curve);
                 let part = if carrier.eval(t0).x < 0.5 { 0.25 } else { 0.75 };
                 let t = t0 + (t1 - t0) * part;
                 Ok((super::curved_edge_at(&body, edge, t)?, carrier.eval(t)))
@@ -27096,9 +27303,15 @@ mod curved_edge_edge {
                 .get_curve_geom(body.get_edge(piece).unwrap().curve)
                 .unwrap();
             late += usize::from(curve.certified().unwrap().params().0 > 0.1);
-            let met = super::curved::interiors_meeting(&body, piece, b, band, &mut Vec::new())
-                .expect("the two edges read")
-                .expect("they share a run");
+            let met = super::curved::interiors_meeting(
+                &body,
+                piece,
+                b,
+                band,
+                &mut PairFindings::stand_in(),
+            )
+            .expect("the two edges read")
+            .expect("they share a run");
             let found = super::curved_overlap_sides(&body, (piece, b), &met, band);
             assert!(found.is_none(), "{piece:?}: {found:?}");
         }
@@ -27115,8 +27328,10 @@ mod curved_edge_edge {
         let curve = body
             .get_curve_geom(body.get_edge(a).unwrap().curve)
             .unwrap();
-        let (carrier, (t0, t1)) =
-            crate::straight_edge::carrier_read(&body, a, curve.certified().unwrap());
+        let CarrierRead {
+            curve: carrier,
+            params: (t0, t1),
+        } = crate::straight_edge::carrier_read(&body, a, curve.certified().unwrap());
         let t = t0 + (t1 - t0) * 0.5;
         let at = carrier.eval(t);
         let mut read = super::curved_edge_at(&body, a, t).unwrap();
@@ -27160,7 +27375,10 @@ mod curved_edge_edge {
                 .get_curve_geom(body.get_edge(edge).unwrap().curve)
                 .unwrap();
             let curve = curve.certified().unwrap();
-            let (carrier, (t0, t1)) = crate::straight_edge::carrier_read(&body, edge, curve);
+            let CarrierRead {
+                curve: carrier,
+                params: (t0, t1),
+            } = crate::straight_edge::carrier_read(&body, edge, curve);
             let t = t0 + (t1 - t0) * 0.25;
             let read = super::curved_edge_at(&body, edge, t).unwrap();
             let side = usize::from(read.f_plus != top);
@@ -28336,7 +28554,7 @@ mod same_solid_tangent_lines {
                     subject: CensusSubject::FacePair(x, y),
                     cause: CensusUnsupportedCause::ContactLane(r),
                 } if pair(*x, *y) => Some(format!("unsupported {r:?}")),
-                ValidationError::CensusEscalated { cause } => Some(format!(
+                ValidationError::CensusEscalated { cause, .. } => Some(format!(
                     "escalated {}",
                     cause.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
                 )),
@@ -28661,7 +28879,7 @@ pub(crate) mod arc_interiors {
                 [edge.he_plus, edge.he_minus].map(|h| body.face_of_half_edge(h).unwrap());
             (e, (plus, minus))
         };
-        let mut errors = Vec::new();
+        let mut errors = PairFindings::stand_in();
         let _ = pair_curved_edge_edge(
             body,
             &geo,
@@ -28671,7 +28889,7 @@ pub(crate) mod arc_interiors {
             side(eb),
             &mut errors,
         );
-        match errors[..] {
+        match errors.found() {
             [] => Some(true),
             [ValidationError::UnrecordedContact { .. }] => Some(false),
             _ => None,
@@ -28928,7 +29146,7 @@ pub(crate) mod arc_interiors {
                 }
             };
             let geo = snapshot(&body);
-            let mut errors = Vec::new();
+            let mut errors = PairFindings::stand_in();
             let met = curved::interiors_meeting(&body, ea, eb, band(), &mut errors).flatten();
             assert!(met.is_some(), "{what}: no meeting read, {errors:?}");
             let met = met.expect("just asserted");
@@ -28955,7 +29173,7 @@ pub(crate) mod arc_interiors {
                     edges: (ea, eb),
                     kind: met.kind,
                 };
-                let mut errors = Vec::new();
+                let mut errors = PairFindings::stand_in();
                 let closure =
                     in_overlap_closure(&body, &geo, (fa, fb), cells, spot, band(), &mut errors);
                 assert_eq!(closure, Some(share), "{what}, {at:e} along: {errors:?}");
@@ -29113,7 +29331,14 @@ pub(crate) mod arc_interiors {
                 .unwrap()
                 .vec();
             let on = [(fa, ea), (fb, eb)];
-            touch_answers(body, on, t, (axis, Facing::Same), band(), &mut Vec::new())
+            touch_answers(
+                body,
+                on,
+                t,
+                (axis, Facing::Same),
+                band(),
+                &mut PairFindings::stand_in(),
+            )
         };
         let mut body = Body::<f64>::new();
         let fa = add_piece(&mut body, c, 1.0, (0.0, PI));
@@ -29160,7 +29385,7 @@ pub(crate) mod arc_interiors {
             edges,
             super::MeetingAsked::Whole,
             band(),
-            &mut Vec::new(),
+            &mut PairFindings::stand_in(),
         );
         let (mut met, _) = read.unwrap();
         // An end at a round number, so that a point can be at it exactly.
@@ -29241,7 +29466,7 @@ pub(crate) mod arc_interiors {
             let fa = add_piece(&mut body, c, 1.0, (0.0, PI));
             let fb = add_piece_on(&mut body, ellipse, None, (-1.0, 1.0));
             let (ea, eb) = (chord_of(&body, fa), arc_of(&body, fb));
-            let mut errors = Vec::new();
+            let mut errors = PairFindings::stand_in();
             let met = curved::interiors_meeting(&body, ea, eb, band(), &mut errors).flatten();
             let kind = met.map(|m| m.kind);
             assert!(
@@ -29266,7 +29491,7 @@ pub(crate) mod arc_interiors {
         let fa = add_piece(&mut body, c, 1.0, (0.0, PI));
         let fb = add_piece(&mut body, c + v * 2.0, 1.0, (PI, 2.0 * PI));
         let (ea, eb) = (arc_of(&body, fa), arc_of(&body, fb));
-        let met = curved::interiors_meeting(&body, ea, eb, band(), &mut Vec::new());
+        let met = curved::interiors_meeting(&body, ea, eb, band(), &mut PairFindings::stand_in());
         let met = met.flatten().expect("the kiss");
         let axis = crate::face_normal::face_outward_normal(&body, fa)
             .unwrap()
@@ -29277,7 +29502,7 @@ pub(crate) mod arc_interiors {
                 (fb, FaceContainment::OnEdge(on.1)),
             ];
             let spot = Spot::of_edges(edges, &met);
-            let (geo, mut errors) = (snapshot(body), Vec::new());
+            let (geo, mut errors) = (snapshot(body), PairFindings::stand_in());
             materials_meet(
                 body,
                 &geo,
@@ -29339,7 +29564,7 @@ pub(crate) mod arc_interiors {
             kind: MeetingKind::Undecided,
         };
         let cells = (EntityId::Edge(edges.0), EntityId::Edge(edges.1));
-        let mut errors = Vec::new();
+        let mut errors = PairFindings::stand_in();
         let read = in_overlap_closure(
             &body,
             &snapshot(&body),
@@ -29351,7 +29576,7 @@ pub(crate) mod arc_interiors {
         );
         assert_eq!(read, None);
         assert!(
-            matches!(errors[..], [ValidationError::CensusUndecidable { .. }]),
+            matches!(errors.found(), [ValidationError::CensusUndecidable { .. }]),
             "{errors:?}"
         );
     }
@@ -30699,7 +30924,7 @@ mod on_vertex_corner_rows {
         let s = 1.25e-8_f64;
         let tilted = Vec3::new((1.0 - s * s).sqrt(), s, 0.0);
         let axis = Vec3::new(0.0, 0.0, 1.0);
-        let mut errors = Vec::new();
+        let mut errors: Vec<geom_core::Indeterminate> = Vec::new();
         assert_eq!(
             corner.holds(axis, side(tilted, origin), band, &mut errors),
             Some(true)
@@ -30710,10 +30935,7 @@ mod on_vertex_corner_rows {
             corner.holds(axis, side(tilted, off), band, &mut errors),
             None
         );
-        assert!(
-            matches!(errors[..], [crate::ValidationError::CensusEscalated { .. }]),
-            "{errors:?}"
-        );
+        assert!(matches!(errors[..], [_]), "{errors:?}");
     }
 }
 
@@ -30747,7 +30969,10 @@ mod edge_halves_rows {
             })
             .expect("a box has a line edge");
         let curve = body.edge(e).unwrap().certified().unwrap();
-        let (carrier, (t0, t1)) = crate::straight_edge::carrier_read(&body, e, curve);
+        let crate::straight_edge::CarrierRead {
+            curve: carrier,
+            params: (t0, t1),
+        } = crate::straight_edge::carrier_read(&body, e, curve);
         let q = a + (b - a) * 0.25;
         let t = carrier.param_near(q, geom::mid_param(t0, t1)).unwrap();
         let (to_t1, to_t0) = super::edge_halves(&body, e, (&carrier, (t0, t1)), t, q).unwrap();
@@ -31079,13 +31304,13 @@ mod edges_meet_rows {
                     edges_meet(&body, &snapshot(&body), (one, two), asked, band())
                 });
                 let Ok(EdgePairReading {
-                    meeting: EdgesMeeting::Along { alone, .. },
+                    meeting: EdgesMeeting::Along { only_runs, .. },
                     ..
                 }) = read
                 else {
                     panic!("the arcs share a run: {short} zeros short, {asked:?}")
                 };
-                assert_eq!(alone, !undecided, "{short} zeros short, {asked:?}");
+                assert_eq!(only_runs, !undecided, "{short} zeros short, {asked:?}");
                 assert_eq!(
                     log.recorded().escalations.is_empty(),
                     !undecided || asked == MeetingAsked::Whether,
@@ -31097,6 +31322,32 @@ mod edges_meet_rows {
             read::<f64>(short);
             read::<geom_core::Interval>(short);
         }
+    }
+
+    /// **Two arcs with two runs meet along runs and nowhere else**
+    /// ([`EdgesMeeting::Along`]): a unit circle's arcs that together pass a
+    /// turn overlap at both ends, and the one run handed on does not say that
+    /// it is the only one.
+    #[test]
+    fn two_arcs_past_a_turn_meet_along_runs_alone() {
+        let circle = geom::Curve3::<f64>::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        let mut body = Body::<f64>::new();
+        let one = lone(&mut body, &circle, (0.0, 4.0));
+        let two = lone(&mut body, &circle, (3.0, core::f64::consts::TAU + 1.0));
+        let asked = MeetingAsked::Whole;
+        let read = edges_meet(&body, &snapshot(&body), (one, two), asked, band());
+        assert!(matches!(
+            read.expect("the pair reads").meeting,
+            EdgesMeeting::Along {
+                only_runs: true,
+                ..
+            }
+        ));
     }
 
     /// **A meeting the walk did not settle is not the one point.** A unit
@@ -31271,14 +31522,14 @@ mod shallow_runs {
     use geom_core::{Band, Tol};
 
     use super::{
-        CensusContact, EdgesMeeting, FaceKey, Facing, Meeting, MeetingAsked, ValidationError,
-        collinear_overlaps, edges_meet, ee_meeting, line_holds_another_edge, line_overlap,
-        lines_meeting, on_edge_interior_reading, on_one_plane_record, planar_face,
-        planar_interiors_meet, snapshot,
+        CensusContact, EdgesMeeting, FaceKey, Facing, Meeting, MeetingAsked, PairFindings,
+        TakesUndecided, ValidationError, collinear_overlaps, edges_meet, ee_meeting,
+        line_holds_another_edge, line_overlap, lines_meeting, on_edge_interior_reading,
+        on_one_plane_record, planar_face, planar_interiors_meet, snapshot,
     };
     use crate::ContactRecords;
     use crate::body::Body;
-    use crate::entity::EdgeKey;
+    use crate::entity::{EdgeKey, EntityId};
     use crate::test_support_fixtures::{
         FaceGeometry, describe_as_intersections, identity_map, prism_ops,
     };
@@ -31379,7 +31630,7 @@ mod shallow_runs {
             let errors = crate::validate_pseudomanifold(body, records, tol)
                 .expect_err("an end in the gap leaves the body undecided");
             let cause = |e: &ValidationError| match e {
-                ValidationError::CensusEscalated { cause } => Some(*cause),
+                ValidationError::CensusEscalated { cause, .. } => Some(*cause),
                 _ => None,
             };
             owed.iter()
@@ -31408,7 +31659,7 @@ mod shallow_runs {
                         band(),
                     );
                     assert!(table.is_err(), "{what}: the table refuses: {table:?}");
-                    let mut errors = Vec::new();
+                    let mut errors = PairFindings::stand_in();
                     let read = lines_meeting(&body, x, y, band(), &mut errors);
                     match read {
                         None => assert!(!crosses && !errors.is_empty(), "{what}: {errors:?}"),
@@ -31422,8 +31673,17 @@ mod shallow_runs {
                     "{what}: the record's reading"
                 );
                 let mut owed = Vec::new();
-                for (q, e) in [(ea.p0, eb), (ea.p1, eb), (eb.p0, ea), (eb.p1, ea)] {
-                    on_edge_interior_reading(q, e, band(), &mut owed);
+                for (v, q, e) in [
+                    (ea.v0, ea.p0, eb),
+                    (ea.v1, ea.p1, eb),
+                    (eb.v0, eb.p0, ea),
+                    (eb.v1, eb.p1, ea),
+                ] {
+                    let mut found = PairFindings::of(EntityId::Vertex(v), EntityId::Edge(e.key));
+                    if let Err(cause) = on_edge_interior_reading(q, e, band()) {
+                        found.undecided(cause);
+                    }
+                    owed.extend(found);
                 }
                 assert!(!owed.is_empty(), "{what}: an end in the gap");
                 assert!(
@@ -31503,7 +31763,7 @@ mod shallow_runs {
         let read = |body: &Body<f64>| {
             let geo = snapshot(body);
             let (ea, eb) = (geo.line_edge(a).unwrap(), geo.line_edge(b).unwrap());
-            let mut errors = Vec::new();
+            let mut errors = PairFindings::stand_in();
             let met = lines_meeting(body, ea, eb, band(), &mut errors);
             assert!(errors.is_empty(), "{errors:?}");
             (on_one_plane_record(body, ea, eb), met.unwrap())
@@ -31588,7 +31848,13 @@ mod shallow_runs {
         let read = edges_meet(&body, &snapshot(&body), (a, b), MeetingAsked::Whole, band())
             .expect("the pair reads");
         assert!(
-            matches!(read.meeting, EdgesMeeting::Along { alone: true, .. }),
+            matches!(
+                read.meeting,
+                EdgesMeeting::Along {
+                    only_runs: true,
+                    ..
+                }
+            ),
             "the pair meets along a run and nowhere else"
         );
     }
@@ -31607,7 +31873,7 @@ mod shallow_runs {
         let (ea, eb) = (geo.line_edge(a).unwrap(), geo.line_edge(b).unwrap());
         assert!(
             matches!(
-                lines_meeting(&body, ea, eb, band(), &mut Vec::new()),
+                lines_meeting(&body, ea, eb, band(), &mut PairFindings::stand_in()),
                 Some(Some(Meeting::Overlap(..)))
             ),
             "the near sides share a run"
