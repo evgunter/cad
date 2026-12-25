@@ -324,9 +324,9 @@ impl<'c, T: Decide> Foot<'c, T> {
     /// carries, so no reader decides along on it (a reader that does
     /// reads [`OnCarrier::On`]'s `t` with its `reach`). Where two
     /// candidates tie, either may be kept (`FootRead::Nearer`), and the two
-    /// can lie on different branches of a spline. The point's parameter is [`OnCarrier::On`]'s or
-    /// [`Self::nearest`]'s. A closed carrier's is not reduced to any
-    /// branch.
+    /// can lie on different branches of a spline. The point's parameter is
+    /// [`OnCarrier::On`]'s or [`Self::nearest`]'s. A closed carrier's is not
+    /// reduced to any branch.
     pub fn seed(&self) -> T {
         self.t
     }
@@ -426,12 +426,8 @@ impl<'c, T: Decide> Foot<'c, T> {
 
     /// **The reach that holds `other`'s place too**: a member's lies within
     /// this one's reach, or within the way along the carrier to the other and
-    /// the other's reach, and this is the larger. The held interval's one end
-    /// found twice is one foot, however wide its parameter is.
+    /// the other's reach, and this is the larger.
     fn reach_over(&self, other: &Self) -> Option<Reach> {
-        if matches!((self.held, other.held), (Held::End(a), Held::End(b)) if a == b) {
-            return Reach::larger_of(self.reach(), other.reach());
-        }
         let way = self.carrier.way_between(self.t, other.t);
         let there = other.reach().map_or(way, |reach| way.plus(reach));
         Reach::larger_of(self.reach(), Some(there))
@@ -1279,7 +1275,13 @@ impl<T: Decide> Curve3<T> {
         for end in [lo, hi] {
             let at = self.foot_at(q, end);
             if let Some(read) = best.not_passed_by(at.gap, None, band) {
-                best = best.nearer(settled(at), read);
+                let next = settled(at);
+                // This interval's one end found twice is one foot, however
+                // wide its parameter is. Only here are two ends of one name
+                // one end: another interval's is another place.
+                if !matches!((best.held, next.held), (Held::End(a), Held::End(b)) if a == b) {
+                    best = best.nearer(next, read);
+                }
             }
         }
         best

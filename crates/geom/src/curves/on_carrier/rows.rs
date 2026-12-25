@@ -754,10 +754,12 @@ fn holds(
 }
 
 /// **A box's foot holds every member's**, over folds of three and four feet,
-/// drawn: branches about as near as the zero, a box among them, the feet in a
-/// drawn order and folded from the left or the right. A member folds the same
+/// drawn: branches about as near as the zero, a box among them, some of the
+/// pieces cut just short of it so that a foot is its piece's end, and the feet
+/// in a drawn order, folded from the left or the right. A member folds the same
 /// feet in the same way ([`holds`]). The draws are fixed. Red where the fold
-/// keeps the kept foot's gap alone.
+/// keeps the kept foot's gap alone, and where two pieces' ends of one name are
+/// one place.
 #[test]
 fn a_fold_of_three_and_four_feet_holds_every_members() {
     use geom_core::{Interval, Real};
@@ -768,10 +770,21 @@ fn a_fold_of_three_and_four_feet_holds_every_members() {
     for draw in 0..DRAWS {
         let n = 3 + draw % 2;
         let heights: Vec<f64> = (0..n).map(|_| rng.range(0.0, 1.4e-9)).collect();
-        let (c, straights) = zigzag(&heights);
+        let (c, mut straights) = zigzag(&heights);
         let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
         let wide = 10f64.powf(rng.range(-11.5, -9.2));
         let (x, y) = (rng.range(0.2, 0.8), rng.range(-1e-10, 1.5e-9));
+        // Half the pieces are cut just short of the point, at either end.
+        for (i, (lo, hi)) in straights.iter_mut().enumerate() {
+            let part = if i.is_multiple_of(2) { x } else { 1.0 - x };
+            let under = *lo + part * (*hi - *lo);
+            let short = rng.range(0.0, 1e-12);
+            match rng.below(4) {
+                0 => *hi = under - short,
+                1 => *lo = under + short,
+                _ => {}
+            }
+        }
         let mut order: Vec<usize> = (0..n).collect();
         for k in (1..n).rev() {
             order.swap(k, rng.below(k + 1));
@@ -976,7 +989,6 @@ fn a_closed_splines_join_is_on_over_a_wide_box() {
     let mut rng = test_utils::fuzz::Rng::from_seed(0x10f);
     for (draw, wide) in [1e-2, 1e-7, 1e-12].into_iter().enumerate() {
         let c = closed_clamped(&mut rng);
-
         let said = with_session(budget, || {
             let moves = Sym::param_over(
                 ParamSymbol::new(test_utils::symbol_id("join_moves")),
@@ -1002,6 +1014,43 @@ fn a_closed_splines_join_is_on_over_a_wide_box() {
             said.0,
             "draw {draw}, a box of {wide:e}: not on at its foot: {}",
             said.1
+        );
+    }
+}
+
+/// **Two intervals' ends of one name are two places**: pieces cut just short of
+/// the point on each of two branches, so that each piece's foot is its own upper
+/// end. The box ties them, and is on at neither alone, whether the two are
+/// folded or the three pieces of a tube. Red where an end is known by its name.
+#[test]
+fn the_upper_ends_of_two_pieces_are_two_places() {
+    use geom_core::{Interval, Real};
+    let at = Interval::from_f64;
+    let short = 1e-12;
+    let (c, _) = zigzag(&[0.0, 4e-10]);
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+    let cuts = [0.0, 0.5 / 3.0, 0.5, 2.0 / 3.0 + (0.5 - 2.0 * short) / 3.0];
+    let x = 0.5 + short;
+    let q = Point3::new(at(x), Interval::from_bounds(0.5e-10, 3.5e-10), at(0.0));
+    let piece = |k: usize| {
+        let (lo, hi) = (cuts[k], cuts[k + 1]);
+        ci.foot_within(q, (at(lo), at(hi)), at(0.5 * (lo + hi)), band())
+    };
+    let ends = [piece(0), piece(2)];
+    assert!(
+        ends.iter().all(|f| matches!(
+            f.held,
+            super::Held::End(crate::curves::one_foot::HeldEnd::Hi)
+        )),
+        "each piece's foot is its upper end: {ends:?}"
+    );
+    for (what, kept) in [
+        ("two pieces", ends[0].least(ends[1])),
+        ("three", ends[0].least(piece(1)).least(ends[1])),
+    ] {
+        assert!(
+            on_at(&kept).is_none(),
+            "{what}: on at one end alone: {kept:?}"
         );
     }
 }
