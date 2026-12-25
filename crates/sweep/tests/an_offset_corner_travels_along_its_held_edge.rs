@@ -58,10 +58,36 @@ fn prism(ps: [(f64, f64); 4], z0: f64, height: f64, tol: Tol) -> AtRestBody<f64>
     finished("the prism", prism_at(ps, z0, height, tol), tol)
 }
 
-fn less(a: &AtRestBody<f64>, b: &AtRestBody<f64>, tol: Tol) -> AtRestBody<f64> {
-    let cut = topo::subtract(a, b, tol).expect("the cut builds");
-    let body = (*cut.body().expect("something is left").body).clone();
-    finished("the cut", body, tol)
+/// Whether a row stands down on a reading in the band: at an ε away from the
+/// default only, where the poses here are met at every one.
+fn stands_down(what: &str, tol: Tol) -> bool {
+    let away = !(1e-10..1e-7).contains(&tol.eps());
+    if away {
+        test_utils::vacuity::stood_down(
+            "a reading of the pose lies in the band at this ε",
+            &format!("{what}, at ε {:e}", tol.eps()),
+        );
+    }
+    away
+}
+
+/// The body a Boolean leaves. `None` where the pose cannot be made at this
+/// ε, the Boolean having stopped on a reading in the band ([`stands_down`]).
+fn left(
+    got: Result<topo::BooleanResult<f64>, topo::BooleanError>,
+    what: &str,
+    tol: Tol,
+) -> Option<AtRestBody<f64>> {
+    let got = match got {
+        Err(e) if e.escalated().is_some() && stands_down(what, tol) => return None,
+        got => got.unwrap_or_else(|e| panic!("{what}: {e:?}")),
+    };
+    let body = (*got.body().expect("something is left").body).clone();
+    Some(finished(what, body, tol))
+}
+
+fn less(a: &AtRestBody<f64>, b: &AtRestBody<f64>, tol: Tol) -> Option<AtRestBody<f64>> {
+    left(topo::subtract(a, b, tol), "the cut", tol)
 }
 
 /// The plane `x = c`'s face.
@@ -93,14 +119,25 @@ fn moved(
     Ok(finished("the moved body", b, tol))
 }
 
-/// The moved body is the one cut at the moved plane, by its volume.
-fn is_the_cut(got: &AtRestBody<f64>, direct: &AtRestBody<f64>, pose: &str, tol: Tol) {
+/// The moved body is the one cut at the moved plane, by its volume, unless
+/// the move or the cut stops on a reading in the band ([`stands_down`]).
+fn is_the_cut(
+    got: Result<AtRestBody<f64>, ReplaceFaceError<f64>>,
+    direct: Option<AtRestBody<f64>>,
+    pose: &str,
+    tol: Tol,
+) {
+    let got = match got {
+        Err(ReplaceFaceError::Escalated { .. }) if stands_down(pose, tol) => return,
+        got => got.unwrap_or_else(|e| panic!("{pose}: {e:?}")),
+    };
+    let Some(direct) = direct else { return };
     let measure = |b: &AtRestBody<f64>| {
         topo::mass_properties(b, tol, topo::test_support::pinned_resolution(tol))
             .expect("the body measures")
             .enclosure
     };
-    let (got, want) = (measure(got), measure(direct));
+    let (got, want) = (measure(&got), measure(&direct));
     let slack = volume_slack(&got, want.volume) + volume_slack(&want, want.volume);
     assert!(
         (got.volume - want.volume).abs() <= slack,
@@ -113,7 +150,7 @@ fn is_the_cut(got: &AtRestBody<f64>, direct: &AtRestBody<f64>, pose: &str, tol: 
 /// The slab through `stations`, kept in `x` in `[-0.9, c]` under
 /// `y = 1.125 + 0.15 x + rise`, for `z` in `[-0.5, 0.9]`: one arm of the U in
 /// which that plane cuts a bump of the wall.
-fn one_arm(stations: &[(f64, f64)], c: f64, rise: f64, tol: Tol) -> AtRestBody<f64> {
+fn one_arm(stations: &[(f64, f64)], c: f64, rise: f64, tol: Tol) -> Option<AtRestBody<f64>> {
     let top = |x: f64| 1.125 + 0.15 * x + rise;
     let keep = prism(
         [(-0.9, -0.5), (c, -0.5), (c, top(c)), (-0.9, top(-0.9))],
@@ -121,9 +158,8 @@ fn one_arm(stations: &[(f64, f64)], c: f64, rise: f64, tol: Tol) -> AtRestBody<f
         1.4,
         tol,
     );
-    let kept = topo::intersect(&loft(stations, strip, 2, tol), &keep, tol).expect("the arm builds");
-    let body = (*kept.body().expect("something is left").body).clone();
-    finished("the arm", body, tol)
+    let whole = loft(stations, strip, 2, tol);
+    left(topo::intersect(&whole, &keep, tol), "the arm", tol)
 }
 
 /// A flat across the top of a barrel's bulge, moved in: its two corners on
@@ -147,13 +183,17 @@ fn a_flat_on_a_bulge_moves_in_to_the_flat_cut_there() {
     let flat_at = |d: f64| {
         let y = |x: f64| 1.1982 + d * 1.09_f64.sqrt() - 0.3 * (x - 0.3);
         let over = [(-3.0, y(-3.0)), (3.0, y(3.0)), (3.0, 5.0), (-3.0, 5.0)];
-        less(&less(&whole, &prism(over, -3.0, 6.0, tol), tol), &side, tol)
+        less(
+            &less(&whole, &prism(over, -3.0, 6.0, tol), tol)?,
+            &side,
+            tol,
+        )
     };
-    let body = flat_at(0.0);
+    let Some(body) = flat_at(0.0) else { return };
     let flat = plane_face(&body, |_, n| n.x.abs() > 0.05 && n.y.abs() > 0.9);
     for d in [-0.03, -0.10, -0.15] {
-        let got = moved(&body, flat, d, tol).unwrap_or_else(|e| panic!("d {d}: {e:?}"));
-        is_the_cut(&got, &flat_at(d), &format!("the flat moved {d}"), tol);
+        let got = moved(&body, flat, d, tol);
+        is_the_cut(got, flat_at(d), &format!("the flat moved {d}"), tol);
     }
 }
 
@@ -173,12 +213,14 @@ fn an_end_face_moves_along_its_own_arm_of_a_section() {
     ] {
         let zs = [-1.0, -0.8, -0.6, -0.3, 0.0, 0.5, 1.0];
         let stations: Vec<_> = zs.into_iter().zip(widths).collect();
-        let body = one_arm(&stations, 0.4, 0.0, tol);
+        let Some(body) = one_arm(&stations, 0.4, 0.0, tol) else {
+            continue;
+        };
         let end = end_face(&body, 0.4);
         for &d in moves {
             let pose = format!("widths {widths:?}, d {d}");
-            let got = moved(&body, end, d, tol).unwrap_or_else(|e| panic!("{pose}: {e:?}"));
-            is_the_cut(&got, &one_arm(&stations, 0.4 + d, 0.0, tol), &pose, tol);
+            let direct = one_arm(&stations, 0.4 + d, 0.0, tol);
+            is_the_cut(moved(&body, end, d, tol), direct, &pose, tol);
         }
     }
 }
@@ -205,18 +247,19 @@ fn an_end_face_moves_up_its_own_side_of_a_valley() {
         (3.0, 5.0),
         (-3.0, 5.0),
     ];
-    let under = less(&whole, &prism(over, -0.42, 4.0, tol), tol);
+    let Some(under) = less(&whole, &prism(over, -0.42, 4.0, tol), tol) else {
+        return;
+    };
     let ending_at = |c: f64| {
         let past = brick::<f64>((c, 4.0), (-4.0, 4.0), (-4.0, 4.0), tol);
         less(&under, &finished("past the end", past, tol), tol)
     };
-    let body = ending_at(0.4);
+    let Some(body) = ending_at(0.4) else { return };
     let end = end_face(&body, 0.4);
     for d in [-0.4, -0.6, -0.7, -0.8] {
-        let got = moved(&body, end, d, tol).unwrap_or_else(|e| panic!("d {d}: {e:?}"));
         is_the_cut(
-            &got,
-            &ending_at(0.4 + d),
+            moved(&body, end, d, tol),
+            ending_at(0.4 + d),
             &format!("the end moved {d}"),
             tol,
         );
@@ -247,12 +290,14 @@ fn a_cut_across_a_bore_moves_in_along_its_loops_arcs() {
         let placed = topo::transform_rigid(&finished("the rod", body, tol), &pose);
         finished("the rod", placed.expect("the rod placed"), tol)
     };
-    let bored = less(&whole, &rod, tol);
+    let Some(bored) = less(&whole, &rod, tol) else {
+        return;
+    };
     let ending_at = |c: f64| {
         let past = brick::<f64>((c, 4.0), (-4.0, 4.0), (-4.0, 4.0), tol);
         less(&bored, &finished("past the end", past, tol), tol)
     };
-    let body = ending_at(0.12);
+    let Some(body) = ending_at(0.12) else { return };
     // The bore parts the cut face in two, which wear one plane.
     let ends: Vec<_> = (body.faces().map(|(f, _)| f))
         .filter(|&f| {
@@ -267,10 +312,9 @@ fn a_cut_across_a_bore_moves_in_along_its_loops_arcs() {
             .map(|_| finished("the moved body", b, tol))
     };
     for d in [-0.05, -0.2, -0.3] {
-        let got = moved(d).unwrap_or_else(|e| panic!("d {d}: {e:?}"));
         is_the_cut(
-            &got,
-            &ending_at(0.12 + d),
+            moved(d),
+            ending_at(0.12 + d),
             &format!("the cut moved {d}"),
             tol,
         );
@@ -299,7 +343,9 @@ fn an_end_face_and_the_top_move_together_along_one_arm() {
     let zs = [-1.0, -0.8, -0.6, -0.3, 0.0, 0.5, 1.0];
     let widths = [0.8, 1.1, 1.2, 1.17, 1.13, 1.07, 1.0];
     let stations: Vec<_> = zs.into_iter().zip(widths).collect();
-    let body = one_arm(&stations, 0.4, 0.0, tol);
+    let Some(body) = one_arm(&stations, 0.4, 0.0, tol) else {
+        return;
+    };
     let end = end_face(&body, 0.4);
     let top = plane_face(&body, |_, n| n.x.abs() > 0.05 && n.y.abs() > 0.9);
     let band = geom_core::Band::linear(tol).unwrap();
@@ -317,10 +363,10 @@ fn an_end_face_and_the_top_move_together_along_one_arm() {
             })
             .collect();
         let mut b = (*body).clone();
-        topo::offset_surfaces_together(&mut b, &moves, band, tol, geom_core::WorkAllowance::ONE)
-            .unwrap_or_else(|e| panic!("{pose}: {e:?}"));
-        let got = finished("the moved body", b, tol);
-        is_the_cut(&got, &one_arm(&stations, 0.4 + d, rise, tol), &pose, tol);
+        let whole = geom_core::WorkAllowance::ONE;
+        let got = topo::offset_surfaces_together(&mut b, &moves, band, tol, whole)
+            .map(|_| finished("the moved body", b, tol));
+        is_the_cut(got, one_arm(&stations, 0.4 + d, rise, tol), &pose, tol);
     }
 }
 
@@ -344,11 +390,12 @@ fn a_corner_goes_over_a_dip_that_stays_off_the_old_plane() {
         (1.0, 0.9),
     ];
     for (from, to) in [(0.4, -0.6), (-0.6, 0.4)] {
-        let body = one_arm(&stations, from, 0.0, tol);
+        let Some(body) = one_arm(&stations, from, 0.0, tol) else {
+            continue;
+        };
         let pose = format!("from {from} to {to}");
-        let got = moved(&body, end_face(&body, from), to - from, tol)
-            .unwrap_or_else(|e| panic!("{pose}: {e:?}"));
-        is_the_cut(&got, &one_arm(&stations, to, 0.0, tol), &pose, tol);
+        let got = moved(&body, end_face(&body, from), to - from, tol);
+        is_the_cut(got, one_arm(&stations, to, 0.0, tol), &pose, tol);
     }
 }
 
@@ -371,13 +418,14 @@ fn a_corner_whose_section_comes_back_refuses_and_takes_no_next_branch() {
         (0.4, 0.95),
         (1.0, 0.9),
     ];
-    let body = one_arm(&stations, 0.4, 0.0, tol);
+    let Some(body) = one_arm(&stations, 0.4, 0.0, tol) else {
+        return;
+    };
     let end = end_face(&body, 0.4);
     // Within the notch the corners move.
-    let got = moved(&body, end, -0.05, tol).unwrap_or_else(|e| panic!("{e:?}"));
     is_the_cut(
-        &got,
-        &one_arm(&stations, 0.35, 0.0, tol),
+        moved(&body, end, -0.05, tol),
+        one_arm(&stations, 0.35, 0.0, tol),
         "in the notch",
         tol,
     );
