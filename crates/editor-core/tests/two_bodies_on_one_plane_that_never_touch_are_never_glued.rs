@@ -72,14 +72,14 @@ fn side_by_side(gap: f64, half: f64) -> ProfileDoc {
 }
 
 /// **No leaf is refused at a pair glued**, and the box certifies on both sides
-/// of the slide at which the bounding boxes part. Past it the drive still
-/// refuses leaves, at a sign that does turn: a corner of the prism crosses
-/// the plane of a wall it stands clear of (`SolidPointRead::OnPlane`,
-/// `work/attempts/a-corner-crossing-a-side-faces-plane-away-from-the-face-refuses-the-leaf-that-holds-the-crossing.md`).
+/// of the slide at which the bounding boxes part. One leaf of the wider box is
+/// refused, undecided: the one that holds the slide at which a corner of the
+/// prism crosses the plane of a wall it stands clear of
+/// (`work/attempts/a-corner-crossing-a-side-faces-plane-away-from-the-face-refuses-the-leaf-that-holds-the-crossing.md`).
 /// Red where the glue door glues the two tops, whose faces never meet.
 #[test]
 fn two_bodies_that_never_touch_are_never_glued() {
-    for (half, certified) in [(5e-4, 1), (5e-3, 7)] {
+    for (half, certified) in [(5e-4, 1), (5e-3, 15)] {
         let doc = side_by_side(1e-3, half);
         let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
         let config = DriveConfig {

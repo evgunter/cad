@@ -48,9 +48,11 @@ the drive can never certify a box that holds this lift, though the body is the
 same on both sides.
 
 **A solid's point** (`SolidPointRead::OnPlane`). The pose above as a subtract,
-over `1e-3 ± 5e-3` in 16 leaves: 7 certify, one is left to the budget, and the
-8 past the crossing are refused as a turn, since there the sign is decided and
-is the other one.
+over `1e-3 ± 5e-3` in 16 leaves: 7 certified, one was left to the budget, and
+the 8 past the crossing were refused as a turn, since there the sign is decided
+and is the other one. With main `4ab56f77a9` merged those 8 certify: 15 do, and
+the leaf that holds the crossing is left to the budget. Probably that is PR
+10657, which reads only the faces near a point; it was not tried apart.
 
 **A cure to weigh for the first**: ask whether the edge and the face are apart
 (`crate::separating::apart`) before the sides of its ends, as the section pairs
