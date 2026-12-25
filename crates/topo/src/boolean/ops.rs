@@ -636,9 +636,10 @@ impl<T: Real> Settler<'_, T> {
     }
 
     /// The live cells `vertex`'s point lies in, one per cone of the
-    /// result's boundary there, each once and in key order. They are
-    /// `vertex`, what it fused into, and the copies that the splits per
-    /// cone made of any of them, each settled ([`Self::settle`]).
+    /// result's boundary there: `vertex`, each vertex it fused into and
+    /// each copy the splits per cone made of any of them, through the
+    /// fusions and splits of those (its [`crate::lineage::Descent`] over
+    /// both), each settled ([`Self::settle`]), each once and in key order.
     /// Fusions and splits interleave: a zip fuses one operand's vertex into
     /// the other's, which a later parting splits. A vertex that neither it
     /// nor its fusions had split settles on one cell. An edge that ended at

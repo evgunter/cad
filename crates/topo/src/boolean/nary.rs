@@ -362,7 +362,17 @@ pub struct NaryStep<T: crate::props::AtRestPolicy> {
     /// exactly the member faces whose area it holds, or why that could
     /// not be read (module docs).
     pub holdings: Holdings,
+    /// Per discard row of [`Self::body`]'s naming whose region several member
+    /// faces hold between them, the part that each holds
+    /// ([`super::HeldPart`]), or why it could not be read; empty for a region
+    /// that one member face holds whole.
+    pub parts: Vec<LostParts<T>>,
 }
+
+/// The parts of one lost region, by the member face that holds each
+/// ([`NaryStep::parts`]).
+pub type LostParts<T> =
+    BTreeMap<MemberFace, Result<super::HeldPart<T>, super::overlap::OverlapRefusal>>;
 
 impl<T: crate::props::AtRestPolicy> NaryStep<T> {
     /// The judged rows the step's row `row` restates; `None` for a row
@@ -896,11 +906,13 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
             )
         });
         holdings = lift(op, &holdings, member, &body, members, band);
+        let parts = lost_parts(op, &body, &holdings, members, band);
         steps.push(NaryStep {
             member,
             body,
             restated,
             holdings: holdings.clone(),
+            parts,
         });
     }
     Ok(())
@@ -1256,6 +1268,32 @@ fn lift<T: Decide + crate::AtRestPolicy>(
         })
         .collect();
     Holdings::from_parts(faces, lost, uncut)
+}
+
+/// The parts of each region that `step` lost, in the order of its discard rows
+/// ([`NaryStep::parts`]), whose member faces `holdings` gives.
+fn lost_parts<T: Decide + crate::AtRestPolicy>(
+    op: NaryOp,
+    step: &BooleanBody<T>,
+    holdings: &Holdings,
+    members: &[NaryMember<'_, T>],
+    band: Band,
+) -> Vec<LostParts<T>> {
+    let parts = |(row, held): (&super::DiscardRow, &Held)| {
+        let several = held.faces().filter(|faces| faces.len() > 1);
+        let Some(faces) = several else {
+            return BTreeMap::new();
+        };
+        let region = step.lost.of(row);
+        let part = |&m: &MemberFace| {
+            let cell = RegionCell::Face(m.1);
+            let face = CarrierRegion::new(members[m.0].body, cell, op.holds_turned(m.0));
+            (m, super::HeldPart::of(region.region(), face, band))
+        };
+        faces.iter().map(part).collect()
+    };
+    let rows = step.naming.discards.iter();
+    rows.zip(holdings.lost_rows()).map(parts).collect()
 }
 
 /// [`judged_pairs`]' hull test.

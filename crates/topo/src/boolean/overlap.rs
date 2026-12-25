@@ -77,6 +77,8 @@ geom_core::decisions! {
         CutOrder,
         /// Some corner of the other face meets a piece of an edge.
         CornerMeets,
+        /// Some stretch of one part's outline meets one of the other's.
+        PartsMeet,
     }
 }
 
@@ -356,12 +358,6 @@ impl<'b, T: Real> CarrierRegion<'b, T> {
         self.cell
     }
 
-    /// Whether a face is read the other way from its body's sense.
-    #[must_use]
-    pub fn turned(&self) -> bool {
-        self.turned
-    }
-
     /// Face `face` of `body`, in its body's sense.
     pub fn face(body: &'b Body<T>, face: FaceKey) -> Self {
         Self::new(body, RegionCell::Face(face), false)
@@ -448,7 +444,7 @@ pub fn region_meeting<T: geom_brep::ScalarLanes>(
     for (x, y) in [(a, b), (b, a)] {
         // question-mark: not-a-search — read_boundary's `?` carries only refusals of the whole
         // query; its kept ones are in Evidence.
-        read_boundary(x, y, band, &mut least, &mut kept)?;
+        read_boundary(x, y, band, &mut least, &mut kept, None)?;
         if least == Some(RegionMeets::Area) {
             return Ok(RegionMeeting {
                 least,
@@ -460,6 +456,135 @@ pub fn region_meeting<T: geom_brep::ScalarLanes>(
         least,
         undecided: kept.refusal(),
     })
+}
+
+/// **One stretch of the outline of a part of a region** ([`HeldPart`]).
+#[derive(Clone, Debug)]
+pub struct HeldStretch<T: Real> {
+    /// The region's own edge that it lies on; `None` where it lies on the
+    /// boundary of the face that holds the part.
+    pub edge: Option<EdgeKey>,
+    carrier: geom::Curve3<T>,
+    span: (T, T),
+}
+
+impl<T: geom_brep::ScalarLanes> HeldStretch<T> {
+    /// Its first end, a point between its ends, and its last.
+    #[must_use]
+    pub fn points(&self) -> [Point3<T>; 3] {
+        let (t0, t1) = self.span;
+        [t0, geom::mid_param(t0, t1), t1].map(|t| self.carrier.eval(t))
+    }
+}
+
+/// **The part of a region that one face holds**, by its outline: where the
+/// face's area lies beside the region's own boundary, and where the region's
+/// lies beside the face's. A line that a face was parted along is all outline.
+///
+/// A region that several members' faces hold between them is one face where it
+/// was lost, and what bordered or touched it did so over the part that one or
+/// other of them holds.
+#[derive(Clone, Debug)]
+pub struct HeldPart<T: Real> {
+    stretches: Vec<HeldStretch<T>>,
+}
+
+/// Several parts as one, by the outlines of each.
+impl<T: Real> FromIterator<HeldPart<T>> for HeldPart<T> {
+    fn from_iter<I: IntoIterator<Item = Self>>(parts: I) -> Self {
+        Self {
+            stretches: parts.into_iter().flat_map(|p| p.stretches).collect(),
+        }
+    }
+}
+
+impl<T: geom_brep::ScalarLanes> HeldPart<T> {
+    /// All of `region`.
+    ///
+    /// # Errors
+    ///
+    /// [`OverlapRefusal`] where its boundary cannot be read.
+    pub fn whole(region: CarrierRegion<'_, T>) -> Result<Self, OverlapRefusal> {
+        let whole = |he| {
+            let (carrier, span) = edge_span(region.body, he)?;
+            let edge = Some(half_edge(region.body, he)?.edge);
+            Ok::<_, OverlapRefusal>(HeldStretch {
+                edge,
+                carrier,
+                span,
+            })
+        };
+        let stretches = boundary_of(region)?.into_iter().map(whole);
+        stretches
+            .collect::<Result<_, _>>()
+            .map(|stretches| Self { stretches })
+    }
+
+    /// The part of `region` that `face` holds, both on one carrier
+    /// ([`region_meeting`]'s premises).
+    ///
+    /// # Errors
+    ///
+    /// [`OverlapRefusal`] where a stretch of either's boundary gave no verdict:
+    /// it might be outline.
+    pub(super) fn of(
+        region: CarrierRegion<'_, T>,
+        face: CarrierRegion<'_, T>,
+        band: Band,
+    ) -> Result<Self, OverlapRefusal> {
+        let mut stretches = Vec::new();
+        for (x, y, own) in [(region, face, true), (face, region, false)] {
+            if !own && matches!(region.cell, RegionCell::Line(_)) {
+                continue;
+            }
+            let mut held = Vec::new();
+            let (mut least, mut kept) = (None, Evidence::default());
+            // question-mark: not-a-search — read_boundary's `?` carries only refusals of the whole
+            // query; its kept ones are in Evidence.
+            read_boundary(x, y, band, &mut least, &mut kept, Some(&mut held))?;
+            if let Some(refusal) = kept.refusal() {
+                return Err(refusal);
+            }
+            for (he, carrier, span) in held {
+                let edge = half_edge(x.body, he)?.edge;
+                stretches.push(HeldStretch {
+                    edge: own.then_some(edge),
+                    carrier,
+                    span,
+                });
+            }
+        }
+        Ok(Self { stretches })
+    }
+
+    /// Its outline along edge `own` of the region.
+    pub fn along(&self, own: EdgeKey) -> impl Iterator<Item = &HeldStretch<T>> {
+        self.stretches.iter().filter(move |s| s.edge == Some(own))
+    }
+
+    /// Whether the outlines of the two have a point in common.
+    ///
+    /// # Errors
+    ///
+    /// Where none of their stretches is known to meet and one pair gave no
+    /// verdict ([`OverlapRefusal::Meeting`]).
+    pub fn touches(&self, other: &Self, band: Band) -> Result<bool, OverlapRefusal> {
+        let pairs = self
+            .stretches
+            .iter()
+            .flat_map(|a| other.stretches.iter().map(move |b| (a, b)));
+        climb_any(
+            OverlapRead::PartsMeet,
+            pairs,
+            |(a, b)| {
+                let [a, b] = [a, b].map(|s| Span::new(&s.carrier, s.span));
+                geom_brep::curve_pair::meet(&a, &b, band)
+                    .map(|met| met.shared.is_some() || !met.points.is_empty())
+                    .map_err(|r| OverlapRefusal::Meeting(BoundaryRefusal::of(r.fault)))
+            },
+            OverlapRefusal::refusal,
+        )
+    }
 }
 
 /// The middle of `a`'s first boundary edge, and a's and b's outward
@@ -892,18 +1017,30 @@ fn keep_piece_refusal(
     kept.keep_or_abort(r.refusal(), r)
 }
 
+/// A piece of a boundary half-edge: the half-edge, its carrier, and the
+/// piece's span on it.
+type HeldPiece<T> = (HalfEdgeKey, geom::Curve3<T>, (T, T));
+
 /// Reads each piece of `x`'s boundary against `y` (module docs) into
 /// `least`, and stops at a witness of area. A piece whose reading refused
 /// is passed over, its refusal kept in `kept` by its standing
 /// ([`OverlapRefusal::refusal`]), and one of the whole query refuses at
 /// once, as does a boundary of `x` or `y` that cannot be read.
+///
+/// With `held`, reads every piece, and gives each beside which `y` holds area
+/// of `x`; of a line, each that lies in `y`.
 fn read_boundary<T: geom_brep::ScalarLanes>(
     x: CarrierRegion<'_, T>,
     y: CarrierRegion<'_, T>,
     band: Band,
     least: &mut Option<RegionMeets>,
     kept: &mut Evidence<OverlapRefusal>,
+    mut held: Option<&mut Vec<HeldPiece<T>>>,
 ) -> Result<(), OverlapRefusal> {
+    let holds = match x.cell {
+        RegionCell::Face(_) => RegionMeets::Area,
+        RegionCell::Line(_) => RegionMeets::Edges,
+    };
     let boundary = match y.cell {
         RegionCell::Face(face) => {
             let read = crate::face_boundary::face_boundary(y.body, face)
@@ -947,26 +1084,29 @@ fn read_boundary<T: geom_brep::ScalarLanes>(
             let t = geom::mid_param(w[0], w[1]);
             let q = carrier.eval(t);
             let undecided = located.undecided_over(&span, (w[0], w[1]), band);
+            let mut piece = None;
             let read = match (&undecided, y.sided()) {
                 // A piece a member's window reaches is a witness only
                 // strictly inside `y`: its corner reading needs no cut of
                 // `y`'s boundary reaching it.
                 (Some(u), Some((y, _))) => match place(y, q, band) {
                     Ok(FaceContainment::In) => {
-                        let inside = match x.cell {
-                            RegionCell::Face(_) => RegionMeets::Area,
-                            RegionCell::Line(_) => RegionMeets::Edges,
-                        };
-                        *least = Some(inside).max(*least);
+                        piece = Some(holds);
                         Ok(())
                     }
                     Ok(_) => Err(OverlapRefusal::Meeting(u.why)),
                     Err(r) => Err(r),
                 },
                 (Some(u), None) => Err(OverlapRefusal::Meeting(u.why)),
-                (None, _) => piece_meets(x, he, y, (&boundary, &located), (t, q), band, least),
+                (None, _) => piece_meets(x, he, y, (&boundary, &located), (t, q), band, &mut piece),
             };
-            if *least == Some(RegionMeets::Area) {
+            *least = piece.max(*least);
+            if let Some(held) = &mut held {
+                if piece >= Some(holds) {
+                    held.push((he, carrier.clone(), (w[0], w[1])));
+                    continue;
+                }
+            } else if *least == Some(RegionMeets::Area) {
                 return Ok(());
             }
             if let Err(r) = read {
@@ -1183,7 +1323,7 @@ mod slow_middle {
             CarrierRegion::face(&body, x),
             CarrierRegion::face(&strip, y),
         );
-        let read = read_boundary(x, y, band, &mut least, &mut kept);
+        let read = read_boundary(x, y, band, &mut least, &mut kept, None);
         assert!(read.is_ok(), "{read:?}");
         assert_eq!(least, Some(RegionMeets::Area), "{:?}", kept.refusal());
     }

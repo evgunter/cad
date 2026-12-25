@@ -330,9 +330,9 @@ pub use edge_join::{
 pub use holdings::{Held, HeldRefusal, Holdings};
 pub use join::CompletedPolygonPair;
 pub use nary::{
-    Apart, FaceDescent, FaceSource, JudgedRow, MemberFace, NaryEnd, NaryJudgement, NaryMember,
-    NaryOp, NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun, NaryStep, NaryTaken, nary_boolean,
-    nary_boolean_apart, nary_placed,
+    Apart, FaceDescent, FaceSource, JudgedRow, LostParts, MemberFace, NaryEnd, NaryJudgement,
+    NaryMember, NaryOp, NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun, NaryStep, NaryTaken,
+    nary_boolean, nary_boolean_apart, nary_placed,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use ops::refused_face_kind;
@@ -347,8 +347,8 @@ pub use ops::{
     take_output_stage_points,
 };
 pub use overlap::{
-    CarrierRegion, OverlapRefusal, OverlapUnread, RegionCell, RegionMeeting, RegionMeets,
-    region_meeting,
+    CarrierRegion, HeldPart, HeldStretch, OverlapRefusal, OverlapUnread, RegionCell, RegionMeeting,
+    RegionMeets, region_meeting,
 };
 pub(crate) use records::incident;
 pub use records::{CarryRefusal, Contact, ContactKind, ContactPairError, ContactRecords};
@@ -443,6 +443,10 @@ const QUESTIONS: &[(geom_core::Predicate, &str)] = &[
     (
         overlap::OverlapRead::CornerMeets.erased(),
         "whether a corner of one face meets an edge of the other",
+    ),
+    (
+        overlap::OverlapRead::PartsMeet.erased(),
+        "whether two lost parts of a face touch",
     ),
     (
         reduce::PieceHeldRead::Held.erased(),
@@ -851,7 +855,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::CutOrder => "where along an edge its meetings with a face's boundary lie",
             R::Senses => "whether two faces on one carrier face one way",
             // `QUESTIONS`, above.
-            R::CornerMeets => return None,
+            R::CornerMeets | R::PartsMeet => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {

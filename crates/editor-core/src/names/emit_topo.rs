@@ -1775,7 +1775,6 @@ pub(crate) fn name_boolean<T: geom_brep::ScalarLanes>(
         held_faces.insert(f, HeldFace { base, tied, holds });
     }
     let mut obstacles = Obstacles::new();
-    obstacles.share((0, 1), &naming.shared_rims);
     obstacles.record(naming, lost, body, |row| {
         let Some(fs) = read_held(holdings.lost(row), None)? else {
             unreachable!(
@@ -1783,7 +1782,8 @@ pub(crate) fn name_boolean<T: geom_brep::ScalarLanes>(
                  naming's discards (`topo::Holdings::of_records`)"
             )
         };
-        Ok(fs.iter().map(|&m| side(m)).collect())
+        // Each lost face is of one operand, whose face holds it whole.
+        Ok((fs.iter().map(|&m| side(m)).collect(), BTreeMap::new()))
     })?;
     // A wall is cited by the base name of the face across it, as a seam
     // side is (N3).
@@ -4050,24 +4050,22 @@ impl<T: Decide> Segment<T> {
             .map_err(NamingError::escalated)
     }
 
-    /// Whether `stretch` runs as this segment does, from its first end to
-    /// its last, where the two overlap over a length, both read as
+    /// Whether `stretch` overlaps this segment over a length, both read as
     /// offsets along it: how far off its line the stretch stands is not
-    /// asked. `None` where they do not overlap.
+    /// asked.
     pub(super) fn runs_beside_as(
         &self,
         stretch: &CarrierArc<T>,
         read: NameRead,
         bnd: geom_core::Band,
-    ) -> Result<Option<bool>, NamingError> {
+    ) -> Result<bool, NamingError> {
         let ahead = |p, q| Ok::<_, NamingError>(self.ahead_as(p, q, read, bnd)? == Sign::Positive);
-        let alike = !ahead(stretch.p0, stretch.p1)?;
-        let (lo, hi) = if alike {
-            (stretch.p0, stretch.p1)
-        } else {
+        let (lo, hi) = if ahead(stretch.p0, stretch.p1)? {
             (stretch.p1, stretch.p0)
+        } else {
+            (stretch.p0, stretch.p1)
         };
-        Ok((ahead(hi, self.q0)? && ahead(self.q1, lo)?).then_some(alike))
+        Ok(ahead(hi, self.q0)? && ahead(self.q1, lo)?)
     }
 
     /// **How this segment lies along `candidates`**, each a key and its
