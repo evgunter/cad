@@ -37,5 +37,8 @@ depth 8, with either solid first:
 separation reading proves the pair apart, so the two are one step
 (`k_stats::step`) that leaves nothing where the pair is clear.
 
+A curved pair that `door_one` reads clear (`stand_clear`) is not kept in
+`CurvedSameSide::apart`, so arm 1 reads it again.
+
 **Done** when the union certifies over -60 to 60 eps, and a pair that neither
 reading parts keeps the escalation that it leaves today.

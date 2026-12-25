@@ -43,7 +43,8 @@ fn aligned_pairs<T: crate::props::AtRestPolicy>(
             if body.solid_of_face(fa.key) == body.solid_of_face(fb.key) {
                 continue;
             }
-            let DoorOne::One { aligned: true, .. } = door_one(&mut balls, &geo, fa.key, fb.key)
+            let DoorOne::One { aligned: true, .. } =
+                door_one(&mut balls, &geo, (fa.key, fb.key), || Some((fa, fb)))
             else {
                 continue;
             };

@@ -8,6 +8,7 @@ use crate::test_support_fixtures::{
     FaceGeometry, PrismOps, arc_cap, describe_as_intersections, identity_map, plant_disc_face,
     prism_ops,
 };
+use geom_core::k_stats::Recorded;
 use geom_core::{Interval, ParamSymbol, Sym, SymBudget};
 
 const EPS: f64 = 1e-9;
@@ -55,21 +56,23 @@ fn block_over<T: crate::props::AtRestPolicy>(
     (body, [under, over])
 }
 
-/// Door 1's name for `fa` and `fb`, and how many escalations it leaves.
+/// What [`door_one`] says of `fa` and `fb`, and what it leaves on the record.
 fn read<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     (fa, fb): (FaceKey, FaceKey),
-) -> (&'static str, usize) {
+) -> (&'static str, Recorded) {
     let geo = snapshot(body);
     let mut balls = FaceBalls::of_a_search(body, band());
-    let (one, log) = k_stats::detached(|| door_one(&mut balls, &geo, fa, fb));
+    let planar = || planar_face(&geo, fa).zip(planar_face(&geo, fb));
+    let (one, log) = k_stats::detached(|| door_one(&mut balls, &geo, (fa, fb), planar));
     let name = match one {
         DoorOne::One { .. } => "one",
         DoorOne::Undecided(_) => "undecided",
         DoorOne::Neither => "neither",
+        DoorOne::Clear => "clear",
         DoorOne::Unread => "unread",
     };
-    (name, log.recorded().escalations.len())
+    (name, log.recorded().clone())
 }
 
 /// The top of the lower solid and the underside of the block, in both orders.
@@ -77,10 +80,35 @@ fn both_orders<T: crate::props::AtRestPolicy>(
     outline: &[(f64, f64)],
     over: [(f64, f64); 2],
     heights: [T; 2],
-) -> [(&'static str, usize); 2] {
+) -> [(&'static str, Recorded); 2] {
     let (body, [low, high]) = block_over(outline, over, heights);
     let (top, foot) = (low.seed.face, high.bottom.face);
     [(top, foot), (foot, top)].map(|pair| read(&body, pair))
+}
+
+/// Both orders are clear, and leave nothing at all on the record.
+#[track_caller]
+fn assert_clear(read: [(&'static str, Recorded); 2]) {
+    for (one, left) in read {
+        assert_eq!(one, "clear", "{left:?}");
+        let on_record = left.verdicts.len() + left.escalations.len() + left.marks.len();
+        assert_eq!(on_record, 0, "{left:?}");
+    }
+}
+
+/// Both orders are undecided, and what they leave is Door 1's own.
+#[track_caller]
+fn assert_left_to_door_one(read: [(&'static str, Recorded); 2]) {
+    for (one, left) in read {
+        assert_eq!(one, "undecided", "{left:?}");
+        let ours = [CensusRead::CornerOffPlane, CensusRead::SideOverlap].map(|r| Some(r.erased()));
+        let of = |e: &geom_core::k_stats::Escalation| e.source.predicate;
+        assert!(!left.escalations.is_empty());
+        assert!(
+            !left.escalations.iter().any(|e| ours.contains(&of(e))),
+            "{left:?}"
+        );
+    }
 }
 
 /// `read` of a height from `lo` to `hi`, in ε, that is one length at every
@@ -95,44 +123,85 @@ fn over_box<R>((lo, hi): (f64, f64), read: impl FnOnce(Sym<Interval>) -> R) -> R
     geom_core::sym::with_session(budget, || read(slid())).0
 }
 
-/// **Two faces that stand clear are neither carrier's, and leave nothing**:
-/// one leaning over the other by more than the band at every point they
-/// share, and one beside the other, on its plane or through it. Red where
-/// what Door 1 left undecided stays on the record.
+/// **Two faces that stand clear leave nothing on the record**, no verdict and
+/// no escalation: one leaning over the other by more than the band at every
+/// point they share, and one beside the other, on its plane or through it.
+/// Red where anything that Door 1 or the proof read stays.
 #[test]
 fn two_faces_that_stand_clear_leave_nothing() {
     let leaning = [(-1.0, 2.0), (0.4, 0.6)];
     let point = |h: f64| h * EPS;
-    let clear = [("neither", 0); 2];
-    assert_eq!(both_orders(&SQUARE, leaning, [5.0, 22.0].map(point)), clear);
-    let read = over_box((21.0, 24.0), |far| {
+    assert_clear(both_orders(&SQUARE, leaning, [5.0, 22.0].map(point)));
+    assert_clear(over_box((21.0, 24.0), |far| {
         both_orders(&SQUARE, leaning, [Sym::from_f64(point(5.0)), far])
-    });
-    assert_eq!(read, clear);
+    }));
 
-    assert_eq!(both_orders(&HALF, BESIDE, [point(5.0); 2]), clear);
-    for (lo, hi) in [(-60.0, 60.0), (-3.0, 3.0), (4.0, 6.0)] {
-        let read = over_box((lo, hi), |h| both_orders(&HALF, BESIDE, [h; 2]));
-        assert_eq!(read, clear, "{lo}..{hi}");
+    assert_clear(both_orders(&HALF, BESIDE, [point(5.0); 2]));
+    for slid in [(-60.0, 60.0), (-3.0, 3.0), (4.0, 6.0)] {
+        assert_clear(over_box(slid, |h| both_orders(&HALF, BESIDE, [h; 2])));
     }
 }
 
-/// **A face that touches the other's rim in the gap is left undecided**: it
-/// is past the rim by nothing and over the plane by less than the band. Red
-/// where a zero, or a height in the gap, reads clear.
+/// **A direction square to a side of either parts two faces beside each
+/// other**, wherever along the side they stand: one near the end of the cut,
+/// where neither the line between the two nor either face's normal parts
+/// them. Red where the sides' own directions are not read.
+#[test]
+fn a_face_beside_the_end_of_a_side_is_clear() {
+    let near_the_end = [(0.34, 0.476), (0.698, 0.969)];
+    assert_clear(both_orders(&HALF, near_the_end, [5.0 * EPS; 2]));
+    assert_clear(over_box((-60.0, 60.0), |h| {
+        both_orders(&HALF, near_the_end, [h; 2])
+    }));
+}
+
+/// **A face that touches the other's rim in the gap is left undecided**, with
+/// Door 1's reading alone on the record: no smaller box shows it clear. Red
+/// where a side that two faces share parts them.
 #[test]
 fn a_face_along_the_rim_in_the_gap_is_left_undecided() {
     let beside = [(1.0, 2.0), (0.25, 0.75)];
-    let left = |read: [(&str, usize); 2]| {
-        assert!(
-            read.iter().all(|&(one, n)| one == "undecided" && n > 0),
-            "{read:?}"
-        );
-    };
-    left(both_orders(&SQUARE, beside, [5.0 * EPS; 2]));
-    left(over_box((4.0, 6.0), |h| {
-        both_orders(&SQUARE, beside, [h; 2])
-    }));
+    assert_left_to_door_one(both_orders(&SQUARE, beside, [5.0 * EPS; 2]));
+    let read = over_box((4.0, 6.0), |h| both_orders(&SQUARE, beside, [h; 2]));
+    assert_left_to_door_one(read);
+}
+
+/// **A corner on the plane or in the gap over it is no corner past the
+/// band**: a small face whose corners all lie within ε of the other's plane,
+/// and one over the other of which one end is past the band and the other in
+/// the gap, whichever comes first. Red where a zero counts as a side of the
+/// plane, or where the first corner speaks for one that is undecided.
+#[test]
+fn a_corner_that_is_not_past_the_band_shows_nothing() {
+    let small = [(0.4, 0.6), (0.4, 0.6)];
+    assert_left_to_door_one(both_orders(&SQUARE, small, [0.0, 0.9 * EPS]));
+    let wide = [(0.1, 0.9), (0.4, 0.6)];
+    for ends in [[11.0, 7.0], [7.0, 11.0]] {
+        let read = both_orders(&SQUARE, wide, ends.map(|h| h * EPS));
+        assert_left_to_door_one(read);
+    }
+}
+
+/// **What a smaller box may show clear speaks ahead of Door 1**: the leaning
+/// face over a box that is clear in part, whose planes' tilt is in the band
+/// at every member, so that Door 1 says for good that it is undecided. Red
+/// where the proof leaves nothing, or leaves it after Door 1's.
+#[test]
+fn a_proof_that_a_smaller_box_may_close_speaks_first() {
+    let leaning = [(-1.0, 2.0), (0.4, 0.6)];
+    let read = over_box((18.0, 24.0), |far| {
+        both_orders(&SQUARE, leaning, [Sym::from_f64(5.0 * EPS), far])
+    });
+    for (one, left) in read {
+        assert_eq!(one, "undecided", "{left:?}");
+        let [first, rest @ ..] = &left.escalations[..] else {
+            panic!("{left:?}")
+        };
+        let ours = Some(CensusRead::CornerOffPlane.erased());
+        assert_eq!(first.source.predicate, ours, "{left:?}");
+        assert!(!first.source.terminal_sliver, "{left:?}");
+        assert!(rest.iter().any(|e| e.source.terminal_sliver), "{left:?}");
+    }
 }
 
 /// **A face with a curved edge is read clear by the separation reading**,
@@ -141,16 +210,16 @@ fn a_face_along_the_rim_in_the_gap_is_left_undecided() {
 /// decides one carrier, and is not asked again.
 #[test]
 fn a_disc_beside_a_face_is_clear_over_the_box() {
-    fn disc<T: crate::props::AtRestPolicy>(height: T) -> (&'static str, usize) {
+    fn disc<T: crate::props::AtRestPolicy>(height: T) -> &'static str {
         let at = T::from_f64;
         let (mut body, [low, high]) = block_over(&HALF, BESIDE, [height; 2]);
         let foot = high.bottom.he_minus;
         let centre = Point3::new(at(0.825), at(0.85), at(1.0) + height);
         let disc = plant_disc_face(&mut body, foot, centre, at(0.05), Tol::witness());
-        read(&body, (low.seed.face, disc.face))
+        read(&body, (low.seed.face, disc.face)).0
     }
-    assert_eq!(disc(0.0), ("one", 0));
-    assert_eq!(over_box((-60.0, 60.0), disc), ("neither", 0));
+    assert_eq!(disc(0.0), "one");
+    assert_eq!(over_box((-60.0, 60.0), disc), "clear");
 }
 
 /// **The corners of a face with a curved edge do not bound it**: a leaning
@@ -175,8 +244,5 @@ fn a_cap_whose_arc_dips_into_the_gap_is_left_undecided() {
     let (mut body, cap) = arc_cap(circle, (sixth, 5.0 * sixth), Vec3::unit_y() * 0.0, tol);
     let faces = FaceGeometry::Certified;
     let low = prism_ops(&mut body, &SQUARE, (0.0, 1.0), identity_map, faces, tol);
-    for pair in [(low.seed.face, cap), (cap, low.seed.face)] {
-        let (one, left) = read(&body, pair);
-        assert!(one == "undecided" && left > 0, "{one}, {left}");
-    }
+    assert_left_to_door_one([(low.seed.face, cap), (cap, low.seed.face)].map(|p| read(&body, p)));
 }
