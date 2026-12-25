@@ -28,6 +28,18 @@ use crate::common::operands::framed_bar;
 use crate::germ_plane_torus_chord::half;
 use crate::germ_plane_torus_frame::{six, torus};
 
+/// Every shell's quadrature regions at the run's ε.
+#[allow(clippy::type_complexity)]
+fn region_carries_of<T: topo::AtRestPolicy>(
+    body: &topo::Body<T>,
+) -> Vec<(
+    topo::ShellKey,
+    Vec<(Vec<topo::FaceKey>, Option<(Point3<T>, geom_core::Interval)>)>,
+)> {
+    let band = geom_core::Band::linear(Tol::witness()).unwrap();
+    topo::test_support::region_carries_of(body, band)
+}
+
 /// The torus and the half-space carried `s` along `(8, −3, 5)` after a
 /// turn of 0.7 rad about the skew axis `(0.3, −0.5, 0.8)` through the
 /// origin.
@@ -519,8 +531,9 @@ fn a_torus_astride_the_end_edge_and_one_far_on_top() -> topo::Body<f64> {
 /// are one region spanning the bar, and the pads were 186× apart across
 /// the rotations, the widest 6.31e-3. Cut along the spirics, each piece
 /// read about a point on the planes it is cut along (`topo::props`'
-/// `References`), they are within 1.00001× at 1e-6, 1e-9 and the least ε,
-/// each 3.39e-5. Pinned within 1.1×, and below 1.1× that.
+/// `References`), they are within 1.0001× at every ε row: 3.39e-5 at 1e-6
+/// and 1e-9, and 9.58e-7 at the least. Pinned within 1.1×, and below 1.1×
+/// those.
 ///
 /// Before PR 10527 merged the coincident faces of one wall, the end-edge
 /// torus's wall was two faces, one to a plane, meeting along circles. The
@@ -530,7 +543,8 @@ fn a_torus_astride_the_end_edge_and_one_far_on_top() -> topo::Body<f64> {
 fn a_shell_whose_tori_meet_along_circles_keeps_each_torus_a_region() {
     let tol = Tol::witness();
     let widest = match test_utils::eps_row(tol.eps()).as_str() {
-        "1e-6" | "1e-9" | "least" => 3.39e-5,
+        "1e-6" | "1e-9" => 3.39e-5,
+        "least" => 9.58e-7,
         _ => {
             test_utils::vacuity::stood_down(
                 "non-matrix eps",
@@ -548,15 +562,17 @@ fn a_shell_whose_tori_meet_along_circles_keeps_each_torus_a_region() {
     );
 }
 
-/// B5 with the end-edge torus at `(−1, 0, 4.95)`, where the edge runs
-/// through its tube rather than its hole: its spirics end on the edge, so
-/// they are arcs with chords and its wall and the two planes share the
-/// vertices between them.
-fn a_torus_pierced_by_the_end_edge_and_one_far_on_top() -> topo::Body<f64> {
+/// B5 turned over, its tori on the bar's bottom face, with the end-edge
+/// torus at `(−1, 0, −4.95)`, where the edge runs through its tube rather
+/// than its hole: its spirics end on the edge, so they are arcs with
+/// chords. The end cap's and the wall's points stand off the line of those
+/// chords, the cap's a bar's width; on the top face the cap's point lies on
+/// that line and a chord's term is nothing.
+fn a_torus_pierced_by_the_end_edge_and_one_far_below() -> topo::Body<f64> {
     tori_on_the_bar(&[
         (2.0, 0.5, Vec3::new(0.0, 0.0, 0.0)),
-        (2.0, 0.5, Vec3::new(-1.0, 0.0, 4.95)),
-        (2.0, 0.5, Vec3::new(-895.0, 0.0, 5.7)),
+        (2.0, 0.5, Vec3::new(-1.0, 0.0, -4.95)),
+        (2.0, 0.5, Vec3::new(-895.0, 0.0, -5.7)),
     ])
 }
 
@@ -568,7 +584,7 @@ fn a_torus_pierced_by_the_end_edge_and_one_far_on_top() -> topo::Body<f64> {
 /// torus's part outside it, `∫ 2√(r² − (s − R)²) · s · θ(s) ds` over its
 /// tube, `θ(s)` the angle about its axis at which the circle of radius `s`
 /// lies outside the bar, read by composite Gauss–Legendre in `f64` and
-/// good to about 1e-10. A chord read with the wrong sign, a carry about
+/// good to about 1e-10. A chord left out, a carry about
 /// another point than its piece's, or one piece's carry dropped moves the
 /// volume past that (the second body's spirics have chords, the first's
 /// are whole ovals).
@@ -582,11 +598,11 @@ fn a_region_read_in_pieces_holds_its_volume_about_every_point() {
         ),
         (
             "the edge through its tube",
-            a_torus_pierced_by_the_end_edge_and_one_far_on_top(),
+            a_torus_pierced_by_the_end_edge_and_one_far_below(),
             129_700.720_479_277_41,
         ),
     ] {
-        let regions = topo::test_support::region_carries_of(&body);
+        let regions = region_carries_of(&body);
         let [(_, regions)] = &regions[..] else {
             panic!("{what}: one shell: {regions:?}");
         };
@@ -640,7 +656,7 @@ fn a_slab_bored_through_at_both_ends() -> topo::Body<f64> {
 #[test]
 fn a_wall_between_two_parallel_planes_keeps_its_region_whole() {
     let body = a_slab_bored_through_at_both_ends();
-    let regions = topo::test_support::region_carries_of(&body);
+    let regions = region_carries_of(&body);
     let [(_, regions)] = &regions[..] else {
         panic!("the slab is one shell: {regions:?}");
     };
@@ -673,7 +689,7 @@ fn a_wall_between_two_parallel_planes_keeps_its_region_whole() {
 /// The two tori on a bar's one shell, its two quadrature regions, and the
 /// far one's carry.
 fn far_region(body: &topo::Body<f64>) -> (Vec<topo::FaceKey>, geom_core::Interval) {
-    let regions = topo::test_support::region_carries_of(body);
+    let regions = region_carries_of(body);
     let [(_, regions)] = &regions[..] else {
         panic!("the two tori on a bar are one shell: {regions:?}");
     };
@@ -791,7 +807,7 @@ fn a_torus_astride_a_roof() -> topo::Body<f64> {
 fn a_region_bounded_off_one_plane_is_carried_about_its_own_point() {
     let tol = Tol::witness();
     let body = a_torus_astride_a_roof();
-    let regions = topo::test_support::region_carries_of(&body);
+    let regions = region_carries_of(&body);
     let [(_, regions)] = &regions[..] else {
         panic!("the roofed bar is one shell: {regions:?}");
     };
@@ -884,7 +900,7 @@ fn a_carried_region_at_the_certified_scalar_holds_its_volume() {
         .unwrap()
         .body
         .clone();
-    let regions = topo::test_support::region_carries_of(&body.clone().into_body());
+    let regions = region_carries_of(&body.clone().into_body());
     let [(_, regions)] = &regions[..] else {
         panic!("the bar is one shell: {regions:?}");
     };
@@ -1077,7 +1093,7 @@ fn regions_all_near_their_point_read_as_one_point() {
     .body
     .clone();
     for (label, body) in built(90.0).into_iter().chain([("T ∪ P at home", home)]) {
-        for (_, regions) in topo::test_support::region_carries_of(&body) {
+        for (_, regions) in region_carries_of(&body) {
             assert!(
                 regions.iter().all(|(_, carry)| carry.is_none()),
                 "{label}: a region is carried: {regions:?}"
@@ -1167,7 +1183,7 @@ fn a_region_near_its_shells_point_reads_as_one_point() {
         .unwrap()
         .body
         .clone();
-    let regions = topo::test_support::region_carries_of(&body.clone().into_body());
+    let regions = region_carries_of(&body.clone().into_body());
     let [(_, regions)] = &regions[..] else {
         panic!("the short bar is one shell: {regions:?}");
     };

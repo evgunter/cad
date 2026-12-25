@@ -5301,7 +5301,12 @@ pub fn face_flux_terms(
     let band = Band::linear(tol).map_err(|error| MassPropsError::Band { error })?;
     let faces = crate::query::all_faces(body);
     let hook = round_hook(Some(QuadLane::certified()));
-    let refs = References::points(body, faces.iter().copied(), Some(QuadLane::certified()));
+    let refs = References::points(
+        body,
+        faces.iter().copied(),
+        band,
+        Some(QuadLane::certified()),
+    );
     let len = resolution_len(Length::from_meters(resolution), tol)?;
     faces
         .iter()
@@ -5688,6 +5693,7 @@ pub enum DoorOutcome {
 #[allow(clippy::type_complexity)]
 pub fn region_carries_of<T: AtRestPolicy>(
     body: &Body<T>,
+    band: Band,
 ) -> Vec<(ShellKey, Vec<(Vec<FaceKey>, Option<(Point3<T>, Interval)>)>)> {
     let held: std::collections::BTreeSet<FaceKey> =
         crate::query::all_faces(body).into_iter().collect();
@@ -5697,7 +5703,7 @@ pub fn region_carries_of<T: AtRestPolicy>(
             let quadrature = quadrature_regions(body, shell);
             let c = reference_of(body, shell, &quadrature);
             let carried = T::quad_lane().map_or_else(Vec::new, |lane| {
-                lane.region_carries(body, c, quadrature.clone(), &held)
+                lane.region_carries(body, c, quadrature.clone(), &held, band)
             });
             let regions = quadrature
                 .into_iter()
@@ -6808,8 +6814,9 @@ fn reference_of<T: Decide>(body: &Body<T>, shell: ShellKey, regions: &[Vec<FaceK
 /// own ([`region_point`]) moved onto them ([`point_on_planes`]). The
 /// pieces' carries sum to
 /// `Σ_g (c_g − c)·A⃗(∂g)`, each spiric read as its chord's triangle about
-/// each side's point, and what is left of it, rounding times an area no
-/// greater than half its length squared, enclosed
+/// each side's point, and what is left of it, the points' distance along
+/// the normal (at most ε) times an area no greater than half its length
+/// squared, enclosed
 /// ([`planar_edge_area`](geom_brep::props::planar_edge_area)).
 ///
 /// Uncut, a wall that touches two planes joined everything both planes
@@ -6883,7 +6890,7 @@ impl<T: AtRestPolicy> References<T> {
         let faces: Vec<FaceKey> = faces.into_iter().collect();
         Self {
             seams: seam_refusals(body, &faces, band),
-            ..Self::points(body, faces.iter().copied(), lane)
+            ..Self::points(body, faces.iter().copied(), band, lane)
         }
     }
 
@@ -6891,6 +6898,7 @@ impl<T: AtRestPolicy> References<T> {
     fn points(
         body: &Body<T>,
         faces: impl IntoIterator<Item = FaceKey>,
+        band: Band,
         lane: Option<T::QuadLane>,
     ) -> Self {
         let held: std::collections::BTreeSet<FaceKey> = faces.into_iter().collect();
@@ -6910,7 +6918,7 @@ impl<T: AtRestPolicy> References<T> {
             let c = reference_of(body, shell, &quadrature);
             shells.insert(shell, c);
             let Some(lane) = lane else { continue };
-            for region in lane.region_carries(body, c, quadrature, &held) {
+            for region in lane.region_carries(body, c, quadrature, &held, band) {
                 carries.insert(region.faces[0], region.carry);
                 for face in region.faces {
                     regions.insert(face, region.point);
@@ -6991,6 +6999,7 @@ fn region_carries<T: geom_core::Certifies>(
     c: Point3<T>,
     quadrature: Vec<Vec<FaceKey>>,
     held: &std::collections::BTreeSet<FaceKey>,
+    band: Band,
     lane: QuadLane<T>,
 ) -> Vec<RegionCarry<T>> {
     let mut out = Vec::new();
@@ -7001,7 +7010,7 @@ fn region_carries<T: geom_core::Certifies>(
         let whole = (i > 0).then(|| carried_whole(body, c, &faces, lane));
         match whole.flatten() {
             Some(region) => out.push(region),
-            None => out.extend(carried_in_pieces(body, c, &faces, lane).unwrap_or_default()),
+            None => out.extend(carried_in_pieces(body, c, &faces, band, lane).unwrap_or_default()),
         }
     }
     out
@@ -7054,8 +7063,9 @@ fn lift_samples<T: geom_core::Certifies>(
 ///
 /// - it has one piece;
 /// - an edge that does not read leaves the region;
-/// - a piece has no point on every plane it is cut along
-///   ([`point_on_planes`], [`ON_PLANE`]);
+/// - two pieces' points do not stand within ε of each other along the
+///   normal of an edge between them, as they do not where a piece has no
+///   point on every plane it is cut along ([`point_on_planes`]);
 /// - its greatest lever from `c` is not [`CARRY_REACH`] times the
 ///   greatest any piece has from its own point, over the samples
 ///   [`far_from`] reads;
@@ -7067,6 +7077,7 @@ fn carried_in_pieces<T: geom_core::Certifies>(
     body: &Body<T>,
     c: Point3<T>,
     faces: &[FaceKey],
+    band: Band,
     lane: QuadLane<T>,
 ) -> Option<Vec<RegionCarry<T>>> {
     use geom_brep::props::{planar_edge_area, stated_plane, vector_area_reads};
@@ -7121,13 +7132,9 @@ fn carried_in_pieces<T: geom_core::Certifies>(
             // of the two is one term.
             if i < j {
                 let apart = (about - points[j].1).dot(planar.normal);
-                let size = [about, points[j].1]
-                    .map(|p| certified_hi(p.distance_squared(Point3::origin())))
-                    .into_iter()
-                    .fold(1.0, f64::max);
                 // A poisoned reading compares false and is refused with
                 // the rest.
-                let on = certified_hi(apart.powi(2)) <= ON_PLANE * ON_PLANE * size;
+                let on = certified_hi(apart.abs()) <= band.zero();
                 if !on {
                     return None;
                 }
@@ -7155,14 +7162,6 @@ fn carried_in_pieces<T: geom_core::Certifies>(
     )
 }
 
-/// How far off an edge's plane the points two pieces are read about may
-/// stand from each other, over their distance from the world origin (at
-/// least 1 m), for a region to be cut along the edge: 64 units in the last
-/// place of a coordinate that size, which is what projecting a point and
-/// reading it back rounds by. Past it the edge's unread area would add a
-/// width that is no rounding ([`carried_in_pieces`]).
-const ON_PLANE: f64 = 64.0 * f64::EPSILON;
-
 /// The least squared sine at which a plane counts as crossing those
 /// before it, for [`point_on_planes`] to move a point along it: a sixteenth, a point
 /// on both planes of a sharper wedge lying past sixteen times as far off.
@@ -7172,8 +7171,7 @@ const CROSSING: f64 = 1.0 / 256.0;
 /// each in turn, along the part of its normal square to those before it,
 /// so it stays on them. A plane that crosses those before it by no more
 /// than [`CROSSING`] moves nothing, whether it is one of them again or no
-/// point near lies on them all: which of the two is the caller's to read
-/// ([`ON_PLANE`]).
+/// point near lies on them all: which of the two is the caller's to read.
 fn point_on_planes<T: geom_core::Certifies>(
     mut p: Point3<T>,
     planes: &[geom_brep::props::StatedPlane<T>],
@@ -9575,6 +9573,7 @@ pub trait QuadLaneOf<T: Decide>: crate::lane_seal::Sealed + Copy + Send + Sync {
         c: Point3<T>,
         quadrature: Vec<Vec<FaceKey>>,
         held: &std::collections::BTreeSet<FaceKey>,
+        band: Band,
     ) -> Vec<RegionCarry<T>>;
 
     /// A value of the walk's scalar as the interval holding it
@@ -9671,8 +9670,9 @@ impl<T: geom_core::Certifies> QuadLaneOf<T> for QuadLane<T> {
         c: Point3<T>,
         quadrature: Vec<Vec<FaceKey>>,
         held: &std::collections::BTreeSet<FaceKey>,
+        band: Band,
     ) -> Vec<RegionCarry<T>> {
-        region_carries(body, c, quadrature, held, self)
+        region_carries(body, c, quadrature, held, band, self)
     }
 
     fn lift(self, x: T) -> Interval {
@@ -9767,6 +9767,7 @@ impl<T: Decide> QuadLaneOf<T> for geom_core::NoLane {
         _c: Point3<T>,
         _quadrature: Vec<Vec<FaceKey>>,
         _held: &std::collections::BTreeSet<FaceKey>,
+        _band: Band,
     ) -> Vec<RegionCarry<T>> {
         match self {}
     }
