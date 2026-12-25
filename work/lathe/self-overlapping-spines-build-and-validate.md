@@ -260,6 +260,8 @@ So the upper half arc is lofted to the chord, and the lower half arc to the
 (`crates/editor-core/tests/`) prints `BUILDS` for all six cases, and passes on
 it: the circle written as `circle`, `split2` or `semis`, each lofted to
 `major` and from it. The test does not claim that the bodies are embedded.
+(The file left the tree; `git show f89a44d0aeb:crates/editor-core/tests/<it>.rs`
+has it.)
 
 **Calculated, by a script outside the kernel** that mimics the arcs'
 parameters and does not read the built surfaces: at height `t` from the
@@ -276,3 +278,26 @@ Main's contact reader leaves pieces of these seams unread, where the wall's
 normal all but vanishes. BOXFINISH's row
 `an-undecided-contact-piece-is-logged-as-a-decided-touch-so-an-unread-crease-passes-in-silence`
 puts that on the log, and the bodies still build.
+
+## Evidence: corner walls meet it more often (2026-12-24, PR 10577)
+
+LOFTMATCH's walls that come to a corner (`crates/sweep/README.md`, "A wall
+that comes to a corner") let a loft join sections of different counts by
+triangles, and its struts can run ahead on one section before the other.
+The loft then crosses itself with both sections convex.
+
+- **Witness.** The triangle (-4, -3), (4, -3), (0, 4) at z = 0 to the
+  triangle (-3, -2), (3, -2), (1, 3) at z = 3, v-degree 1, the struts
+  through vertices 0, 1, 2, 2, 0, 0 below and 0, 0, 0, 1, 1, 2 above, in
+  that order. It builds, reports a volume of 22 and meshes. Half way up,
+  the polygon of the struts' points crosses itself.
+- **How often.** Of 80 random lofts of triangles alone, 35 cross. 12 of
+  those refused `StrutTwice`, and 23 built (PR 10577's reviewer).
+- **Why these more than others.** A crossed loft of four-sided walls often
+  has a seam that its two walls twist about, and refuses `MixedDihedral`.
+  A triangle has no twist, so that refusal never fires.
+
+Two square holes that change places on the way up build too, with no
+corner wall. `crates/sweep/tests/a_corner_walls_slices_stay_simple.rs`
+(`a_loft_whose_walls_cross_builds_and_says_nothing`) pins both, so it goes
+red when the certificate lands, and should then ask for the refusal.

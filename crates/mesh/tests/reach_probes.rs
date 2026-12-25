@@ -461,7 +461,7 @@ pub(super) fn rod(r: f64, z0: f64, depth: f64) -> topo::AtRestBody<f64> {
         .validate(tol())
         .unwrap();
     let side = ExtrudeSide::Along;
-    extrude(&profile, Extrusion::Distance { depth, side }, tol())
+    extrude(&profile, Extrusion::straight(depth, side), tol())
         .unwrap()
         .body
 }
@@ -1768,15 +1768,21 @@ fn a_line_rim_on_a_loft_wall_cut_at_its_joints_meshes_at_every_delta() {
         let sections: Vec<Section> = bulges.iter().map(|&b| section(b)).collect();
         #[allow(clippy::cast_precision_loss)]
         let zs: Vec<f64> = (0..bulges.len()).map(|i| i as f64).collect();
-        let lofted = loft_body::<f64>(&sections, &stacked_at(&zs), 1, tol())
-            .unwrap_or_else(|e| {
-                panic!(
-                    "{bulges:?} lofts: {}",
-                    e.render(geom_brep::recourse::Reading::Build)
-                )
-            })
-            .body
-            .into_body();
+        let lofted = loft_body::<f64>(
+            &sections,
+            &stacked_at(&zs),
+            &sweep::LoftMatch::InOrder,
+            1,
+            tol(),
+        )
+        .unwrap_or_else(|e| {
+            panic!(
+                "{bulges:?} lofts: {}",
+                e.render(geom_brep::recourse::Reading::Build)
+            )
+        })
+        .body
+        .into_body();
         for (delta, want) in deltas.into_iter().zip(want) {
             assert_eq!(
                 &got(
@@ -1815,14 +1821,20 @@ pub(super) fn blade(scale: f64, turn: f64) -> Section {
 /// A loft of [`blade`] sections at `zs`, each turned `rate·z`.
 pub(super) fn lofted_blade(zs: &[f64], rate: f64, degree: usize) -> topo::AtRestBody<f64> {
     let sections: Vec<Section> = zs.iter().map(|&z| blade(1.0, rate * z)).collect();
-    loft_body::<f64>(&sections, &stacked_at(zs), degree, tol())
-        .unwrap_or_else(|e| {
-            panic!(
-                "the blade lofts: {}",
-                e.render(geom_brep::recourse::Reading::Build)
-            )
-        })
-        .body
+    loft_body::<f64>(
+        &sections,
+        &stacked_at(zs),
+        &sweep::LoftMatch::InOrder,
+        degree,
+        tol(),
+    )
+    .unwrap_or_else(|e| {
+        panic!(
+            "the blade lofts: {}",
+            e.render(geom_brep::recourse::Reading::Build)
+        )
+    })
+    .body
 }
 
 /// Per spline face of a meshed blade: `(the width of its bottom rim,

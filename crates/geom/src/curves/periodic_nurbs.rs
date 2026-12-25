@@ -78,6 +78,7 @@ use super::nurbs::NurbsCurve3;
 /// refuses nothing a reader asks for: an edge spans at most one period,
 /// so its stretch meets two turns, or three with a bracket astride an
 /// end.
+// work-bound: cap — the length reads as poison, which no decision admits
 const MOST_TURNS: i64 = 32;
 
 /// Why periodic data is not a periodic spline.

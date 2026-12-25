@@ -25,10 +25,15 @@ fn finish_record<T: geom_core::Decide + topo::AtRestPolicy>() -> Vec<String> {
         ])]
     };
     let places = [0.0, 1.0].map(|z| SketchPlane::xy_at(Point3::new(c(0.0), c(0.0), c(z))));
-    let body =
-        sweep::test_support::loft_body_construction::<T>(&[section(), section()], &places, 1, tol)
-            .expect("the loft builds")
-            .body;
+    let body = sweep::test_support::loft_body_construction::<T>(
+        &[section(), section()],
+        &places,
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol,
+    )
+    .expect("the loft builds")
+    .body;
     let bracket = geom_core::k_stats::Bracket::open();
     let _finished = topo::test_support::finished("the loft", body, tol);
     let log = bracket.finish();
@@ -94,7 +99,14 @@ fn a_joint_opening_at_its_second_order_logs_no_escalation() {
         })
     };
     let square = |middle| {
-        let v = sweep::loft_parameters(&sections(middle), &places, 2, tol).unwrap()[1];
+        let v = sweep::loft_parameters(
+            &sections(middle),
+            &places,
+            &sweep::LoftMatch::InOrder,
+            2,
+            tol,
+        )
+        .unwrap()[1];
         0.2 * v * v
     };
     let middle = (0..40).fold(0.05, |middle, _| square(middle));
@@ -102,10 +114,15 @@ fn a_joint_opening_at_its_second_order_logs_no_escalation() {
         (square(middle) - middle).abs() < 1e-15,
         "{middle} is no square"
     );
-    let body =
-        sweep::test_support::loft_body_construction::<f64>(&sections(middle), &places, 2, tol)
-            .expect("the loft builds")
-            .body;
+    let body = sweep::test_support::loft_body_construction::<f64>(
+        &sections(middle),
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        tol,
+    )
+    .expect("the loft builds")
+    .body;
     let bracket = geom_core::k_stats::Bracket::open();
     let _finished = topo::test_support::finished("the loft", body, tol);
     let log = bracket.finish();

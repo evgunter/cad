@@ -1561,8 +1561,8 @@ pub struct BlendArc<T: Real> {
 /// a loop authored from another vertex is the same point set with a
 /// different canonical start. That is deliberate. Where a loop starts
 /// is information a consumer can need and no per-loop rule can
-/// recover — a loft pairs canonical segment `k` of every section, so
-/// the authored start is what says which edges correspond — and a
+/// recover — a loft matched in order joins vertex `k` of every section,
+/// so the authored start is what says which vertices join — and a
 /// geometric start (the lexicographic minimum, say) jumps to another
 /// vertex when a vertex moves. Stated honestly, the direction
 /// invariance is *decision* invariance: the output values are exact
