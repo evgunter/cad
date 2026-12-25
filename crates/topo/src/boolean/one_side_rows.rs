@@ -3,9 +3,10 @@
 //! members. `ONE_SIDE_SEED` and `ONE_SIDE_N` set the draw.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use super::{Reading, complex_side};
+use super::{Against, complex_side};
 use crate::body::Body;
-use crate::boolean::{BooleanResult, Operand, SideCode};
+use crate::boolean::{BooleanResult, Operand};
+use crate::stands::Strict;
 use crate::entity::FaceKey;
 use crate::face_boxes::Indexed;
 use crate::test_support_fixtures::{FaceGeometry, prism_ops};
@@ -15,6 +16,50 @@ use geom_core::{Band, Decide, Interval, ParamSymbol, Point3, Sym, SymBudget, Tol
 
 /// The parameter's symbol.
 pub(super) const SYMBOL: u64 = 0x0115_5115;
+
+/// How often the record leaves something open: its escalations, and the
+/// candidates left unread.
+fn open_in(log: &geom_core::k_stats::Recorded) -> usize {
+    use geom_core::k_stats::{CandidateRead, MarkItem};
+    let unread = |m: &&geom_core::k_stats::Mark| {
+        matches!(m.item, MarkItem::Named(CandidateRead::Unread, _))
+    };
+    log.escalations.len() + log.marks.iter().filter(unread).count()
+}
+
+/// Whether `complex_side`'s ladder says an open search that left no
+/// escalation: `(offers a point on the boundary, a later side)`.
+pub fn an_open_search_on_no_margin() {
+    let body = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
+    let face = body.faces().next().unwrap().0;
+    let mut got = Vec::new();
+    for (offers, then) in [(false, false), (true, false), (false, true), (true, true)] {
+        let read = |()| crate::stands::open_on_no_margin(&body, face, offers, then);
+        let log = Bracket::open();
+        let side = read(());
+        let log = log.finish();
+        got.push((offers, then, side, open_in(&log)));
+        eprintln!("NO MARGIN offers {offers} later side {then}: side {side} open {}", open_in(&log));
+    }
+    assert!(got.iter().all(|&(_, then, side, open)| side == then && (open > 0) == !then), "{got:?}");
+}
+
+/// Boxes that refuse: with something open, with nothing open where the middle
+/// member refuses too, and with nothing open where it answers.
+fn refusals<R>(n: &mut [usize; 3], half: f64, over_box: impl FnOnce() -> Option<R>, member: impl FnOnce() -> Option<R>, what: impl FnOnce() -> String) {
+    let log = Bracket::open();
+    let got = over_box();
+    let log = log.finish();
+    if got.is_none() {
+        let quiet = Bracket::open();
+        let at = if open_in(&log) > 0 { 0 } else if member().is_none() { 1 } else { 2 };
+        drop(quiet);
+        n[at] += 1;
+        if at == 2 {
+            eprintln!("REFUSED WITH NOTHING OPEN ±{half:e}: {}", what());
+        }
+    }
+}
 
 fn env(name: &str, or: u64) -> u64 {
     std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(or)
@@ -101,7 +146,8 @@ macro_rules! side {
         drop(building);
         let other = Indexed::fresh(&other, band());
         match complex_side(&body, &faces, (&other, Operand::B), band(), Tol::witness()) {
-            Ok(Reading::Side(side)) => Some(side),
+            Ok(Against::Off(side)) => Some(Some(side)),
+            Ok(Against::NoSide) => Some(None),
             _ => None,
         }
     }};
@@ -115,6 +161,7 @@ pub fn hunt_alone() {
     let mut d = Draw(0xA11E_0000 + seed);
     let (mut kept, mut broken) = (Tally::default(), Tally::default());
     let (mut on_but_off, mut aside) = (Vec::new(), 0);
+    let mut shut = [0_usize; 3];
     let mut said = [0_usize; 3];
     // Of the poses that cross: refused, certified, certified wrongly.
     let mut leaf = [0_usize; 3];
@@ -166,8 +213,8 @@ pub fn hunt_alone() {
         let boxed = over(half, |p| side!(p, &piece, &around, rot, one));
         let open = !quiet.finish().escalations.is_empty();
         if let (Some(s), false) = (boxed, open) {
-            said[match s { SideCode::In => 0, SideCode::On => 1, SideCode::Out => 2 }] += 1;
-            if s == SideCode::On && got != (false, false) {
+            said[match s { Some(Strict::In) => 0, None => 1, Some(Strict::Out) => 2 }] += 1;
+            if s.is_none() && got != (false, false) {
                 on_but_off.push(what());
             }
         }
@@ -190,6 +237,7 @@ pub fn hunt_alone() {
             leaf[usize::from(certifies)] += 1;
             leaf[2] += usize::from(certifies && wrong);
         }
+        refusals(&mut shut, half, || over(half, |p| side!(p, &piece, &around, rot, one)), || side!(0.0, &piece, &around, rot, one), what);
         trial(
             tally,
             (half, tol),
@@ -198,6 +246,7 @@ pub fn hunt_alone() {
             what,
         );
     }
+    eprintln!("REFUSED: open, as the member, alone: {shut:?}");
     eprintln!("CROSSING POSES: leaves refused, certified, certified wrongly: {leaf:?}");
     eprintln!("ALONE seed {seed}: premise holds {kept:?}\n  premise broken ({aside}) {broken:?}\n  said {said:?} on-but-off {on_but_off:?}");
     assert_eq!((kept.wrong, kept.refused, kept.parted, on_but_off.len()), (0, 0, 0, 0), "seed {seed}: {:?}", kept.shown);
@@ -251,10 +300,12 @@ fn drive(name: &str, mut draw: impl FnMut(&mut Draw) -> (Pose, Pose, Option<Pose
     let seed = env("ONE_SIDE_SEED", 1);
     let mut d = Draw(0xB001_0000 + seed);
     let mut tally = Tally::default();
+    let mut shut = [0_usize; 3];
     for _ in 0..env("ONE_SIDE_N", 60) {
         let half = d.pick(&[1e-9, 1e-8, 1e-6, 1e-4, 1e-3]);
         let (a, b, peg) = draw(&mut d);
         let op = d.pick(&[0, 1, 2]);
+        refusals(&mut shut, half, || over(half, |p| op!(p, op, &a, &b, peg.as_ref())), || op!(0.0, op, &a, &b, peg.as_ref()), || format!("op {op} {a:?} {b:?}"));
         trial(
             &mut tally,
             (half, tol),
@@ -263,6 +314,7 @@ fn drive(name: &str, mut draw: impl FnMut(&mut Draw) -> (Pose, Pose, Option<Pose
             || format!("op {op} {a:?} {b:?} peg {peg:?} ±{half:e}"),
         );
     }
+    eprintln!("REFUSED: open, as the member, alone: {shut:?}");
     eprintln!("{name} seed {seed}: {tally:?}");
     assert_eq!((tally.wrong, tally.refused, tally.parted), (0, 0, 0), "{name} {seed}: {:?}", tally.shown);
 }
@@ -421,23 +473,26 @@ fn resting<T: Decide + crate::props::AtRestPolicy>(p: T, rot: usize) -> (Body<T>
 /// its members read of the plate's top face against the comb, and what
 /// booleans of the two come to at members.
 pub fn on_rests_on_the_point_read() {
-    fn read<T: Decide + geom_core::Bounds + crate::props::AtRestPolicy>(p: T, rot: usize) -> (Option<SideCode>, usize, usize) {
+    fn read<T: Decide + geom_core::Bounds + crate::props::AtRestPolicy>(p: T, rot: usize) -> (Option<Option<Strict>>, usize, usize) {
         let building = Bracket::open();
         let (body, top, other) = resting(p, rot);
         drop(building);
         let other = Indexed::fresh(&other, band());
         let log = Bracket::open();
         let got = match complex_side(&body, &[top], (&other, Operand::B), band(), Tol::witness()) {
-            Ok(Reading::Side(s)) => Some(s),
+            Ok(Against::Off(side)) => Some(Some(side)),
+            Ok(Against::NoSide) => Some(None),
             _ => None,
         };
         let log = log.finish();
-        (got, log.verdicts.len(), log.escalations.len())
+        (got, log.verdicts.len(), open_in(&log))
     }
     for half in [1e-6, 1e-3] {
         for rot in 0..8 {
             let boxed = over(half, |p| read(p, rot));
             let members = [-1.0, -0.5, 0.0, 0.5, 1.0].map(|f| read(f * half, rot).0);
+            let ((said, _, open), wrong) = (boxed, members.iter().any(|m| *m != boxed.0));
+            assert!(open > 0 || said.is_none() || !wrong, "±{half:e} rot {rot}: closed over another answer");
             eprintln!("RIDGES ±{half:e} rot {rot}: box (side, verdicts, open) {boxed:?} members {members:?}");
         }
     }

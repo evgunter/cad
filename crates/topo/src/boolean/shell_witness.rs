@@ -4,8 +4,8 @@
 //!
 //! 1. **a side**, In or Out, from the complex's own points
 //!    (the cell-dimension witness ladder, [`complex_side`]);
-//! 2. for a whole shell the ladder leaves undecided with every witness
-//!    ON the other boundary, **`On`** — the shell lies on a shell of
+//! 2. for a whole shell of which no witness finds a side
+//!    ([`Against::NoSide`]), **`On`** — the shell lies on a shell of
 //!    the other operand — from the coincidences the reduction settled
 //!    ([`on_verdict`], [`check_mutual`]).
 //!
@@ -95,7 +95,7 @@ use crate::face_boxes::Indexed;
 use crate::solid_contain::{
     PointInSolidError, SolidContainment, point_in_solid, point_in_solid_faces,
 };
-use crate::stands::{LadderRefusal, Strict, Witness, ladder};
+use crate::stands::{LadderRefusal, Reading, Route, Strict, Witness, ladder};
 use geom_core::ladder::Ranked;
 
 geom_core::decisions! {
@@ -107,20 +107,32 @@ geom_core::decisions! {
     }
 }
 
-/// What the ladder read off a complex ([`complex_side`]).
+/// **What a complex is to the other operand's boundary**
+/// ([`complex_side`]).
 #[derive(Debug)]
-pub(super) enum Reading {
-    /// A witness's side, `In` or `Out`; or `On`, where each was decided to
-    /// lie on the other's boundary.
-    Side(SideCode),
-    /// No witness read a side, and one was refused.
+pub(super) enum Against {
+    /// Off it, on this side: a witness of the complex reads it.
+    Off(Strict),
+    /// No witness found a side, and none was refused. Each point the
+    /// complex offers lies on the boundary; it may offer none (a closed
+    /// curved face), or a face of it none (a curved one, or a flat one where
+    /// no point tried is certified in it, a limit of the walk among them:
+    /// [`crate::stands`]). So it is no claim that the complex lies on the
+    /// boundary: a caller that needs that asks it
+    /// ([`on_verdict`]).
+    NoSide,
+    /// No witness found a side, and one was refused.
     Undecided(Box<crate::stands::Tally>),
 }
 
-/// The side of a complex, stated whole by its sign.
-impl k_stats::Answer for SideCode {
+/// [`Against`] as the record holds it, where it is an answer: the side, or
+/// none found.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Said(Option<Strict>);
+
+impl k_stats::Answer for Said {
     fn says(self) -> k_stats::Says {
-        self.plane_side().says()
+        self.0.map_or(geom_core::Sign::Zero, Strict::sign).says()
     }
 }
 
@@ -133,20 +145,23 @@ impl From<LadderRefusal> for BooleanError {
     }
 }
 
-/// The side of `other` the cell complex `faces` of `body` lies on,
-/// read off its first decisive witness ([`crate::stands::ladder`]), or `On`
-/// where every witness is decided to lie on its boundary.
+/// What the cell complex `faces` of `body` is to `other`'s boundary, read
+/// off its first decisive witness ([`crate::stands::ladder`]).
+///
+/// **The premise is the caller's**: the complex crosses no part of the
+/// boundary. Each caller says at its call what proved it; nothing here
+/// checks it, and what the witnesses read is not on the record to show it
+/// broken.
 ///
 /// **It is one question** ([`k_stats::asked`]), and the record holds its
-/// answer and none of the witnesses read on the way: not one passed as on
-/// the boundary, nor one left undecided, nor a point tried for a face's
-/// interior. That is the ladder's premise. The complex crosses no part of
-/// the boundary, so every point of it off the boundary is on the one side,
-/// and a member of a box that reads its side off another witness reads the
-/// same side. That a complex lies `On` the boundary rests on every witness,
-/// so it is an answer only where each is decided; with one undecided, a
-/// member may decide it, and the question stands unanswered with its
-/// escalation.
+/// answer and none of the witnesses read on the way. By the premise every
+/// point of the complex off the boundary is on the one side, so a member of
+/// a box that reads its side off another witness reads the same side. That
+/// no witness found a side rests on every one of them: with one refused,
+/// which a member may decide, the question stands unanswered with its
+/// escalation; and where the search for a face's point left something
+/// undecided, the answer is given with that beside it, an escalation or a
+/// candidate left unread ([`crate::stands::Route::Dropped`]).
 ///
 /// `other` is the operand `other_operand` as its caller handed it in,
 /// read as given ([`crate::solid_contain::operand_faces`]) and selected
@@ -166,7 +181,7 @@ pub(super) fn complex_side<T: Decide + crate::props::AtRestPolicy>(
     (other, other_operand): (&Indexed<'_, T>, Operand),
     band: Band,
     tol: Tol,
-) -> Result<Reading, BooleanError> {
+) -> Result<Against, BooleanError> {
     enum Unsided {
         Undecided(Box<crate::stands::Tally>),
         Refused(BooleanError),
@@ -175,58 +190,40 @@ pub(super) fn complex_side<T: Decide + crate::props::AtRestPolicy>(
         let read = other
             .faces()
             .and_then(|sel| point_in_solid_faces(sel, q, band, tol));
-        Ok(
-            match Witness::of(read).map_err(|e| match e {
-                PointInSolidError::InsideOut => {
-                    inside_out_operand(other, other_operand, q, band, tol)
-                }
-                e => BooleanError::Containment(e),
-            })? {
-                Witness::Side(Strict::In) => Witness::Side(SideCode::In),
-                Witness::Side(Strict::Out) => Witness::Side(SideCode::Out),
-                Witness::On => Witness::On,
-                Witness::Blocked(e) => Witness::Blocked(e),
-                Witness::InBand(e) => Witness::InBand(e),
-            },
-        )
+        Witness::of(read).map_err(|e| match e {
+            PointInSolidError::InsideOut => inside_out_operand(other, other_operand, q, band, tol),
+            e => BooleanError::Containment(e),
+        })
     };
     let readings = || {
-        match ladder(body, faces, band, probe).map_err(Unsided::Refused)? {
-            crate::stands::Reading::Side(side) => Ok(side),
-            crate::stands::Reading::Undecided(t) if t.kept.is_empty() => Ok(SideCode::On),
-            crate::stands::Reading::Undecided(t)
-                if crate::stands::mutant("limit-on") && t.in_band == 0 =>
-            {
-                Ok(SideCode::On)
-            }
-            crate::stands::Reading::Undecided(_) if crate::stands::mutant("undecided-out") => {
-                Ok(SideCode::Out)
-            }
-            crate::stands::Reading::Undecided(t) => Err(Unsided::Undecided(t)),
+        match ladder(body, faces, Route::Dropped, band, probe).map_err(Unsided::Refused)? {
+            Reading::Side(side) => Ok(Said(Some(side))),
+            Reading::Undecided(t) if t.kept.is_empty() => Ok(Said(None)),
+            Reading::Undecided(t) => Err(Unsided::Undecided(t)),
         }
     };
-    // The mutant leaves the route on the record, as main does.
     let read = if crate::stands::mutant("no-door") {
         readings()
     } else {
         k_stats::asked_bare(ShellWitnessRead::Side, readings)
     };
-    if let (Ok(path), Ok(side)) = (std::env::var("ONE_SIDE_LOG"), &read) {
+    if let (Ok(path), Ok(said)) = (std::env::var("ONE_SIDE_LOG"), &read) {
         // REVIEW PROBE (PR 11155, never merged): reads the premise.
+        let side = said.0;
         let quiet = k_stats::Bracket::open();
         let (mut sides, mut hits) = ([0_usize; 3], String::new());
         for (kind, q) in crate::stands::every_point(body, faces, band) {
             let at = match probe(q) {
-                Ok(Witness::Side(s)) => s,
-                Ok(Witness::On) => SideCode::On,
+                Ok(Witness::Side(s)) => Some(s),
+                Ok(Witness::On) => None,
                 _ => continue,
             };
             sides[match at {
-                SideCode::In => 0,
-                SideCode::On => 1,
-                SideCode::Out => 2,
+                Some(Strict::In) => 0,
+                None => 1,
+                Some(Strict::Out) => 2,
             }] += 1;
-            if at != SideCode::On && at != *side {
+            if at.is_some() && at != side {
                 hits += &format!(" {kind}:{at:?}@{q:?}");
             }
         }
@@ -246,8 +243,9 @@ pub(super) fn complex_side<T: Decide + crate::props::AtRestPolicy>(
         }
     }
     match read {
-        Ok(side) => Ok(Reading::Side(side)),
-        Err(Unsided::Undecided(t)) => Ok(Reading::Undecided(t)),
+        Ok(Said(Some(side))) => Ok(Against::Off(side)),
+        Ok(Said(None)) => Ok(Against::NoSide),
+        Err(Unsided::Undecided(t)) => Ok(Against::Undecided(t)),
         Err(Unsided::Refused(e)) => Err(e),
     }
 }
@@ -354,12 +352,14 @@ pub(super) fn shell_verdict<T: Decide + crate::props::AtRestPolicy>(
             what: "uncut shell no longer resolves",
         })?
         .faces;
+    // No crossing: the containment fallback runs only where the operands'
+    // boundaries were found to have none, and a component `setopfinish` asks
+    // about met none of those that the join cut (module docs).
     let t = match complex_side(body, faces, (other, operand.other()), band, tol)? {
-        Reading::Side(SideCode::On) => {
-            return on_verdict((shell, operand), faces, other, coincident);
-        }
-        Reading::Side(s) => return Ok(ShellVerdict::Side(s)),
-        Reading::Undecided(t) => t,
+        Against::Off(Strict::In) => return Ok(ShellVerdict::Side(SideCode::In)),
+        Against::Off(Strict::Out) => return Ok(ShellVerdict::Side(SideCode::Out)),
+        Against::NoSide => return on_verdict((shell, operand), faces, other, coincident),
+        Against::Undecided(t) => t,
     };
     match t.kept.ranked() {
         Ranked::Capped(e) | Ranked::Blocked(e) => Err(BooleanError::Containment(e)),
@@ -371,7 +371,7 @@ pub(super) fn shell_verdict<T: Decide + crate::props::AtRestPolicy>(
             first_in_band: Some(e),
         }),
         Ranked::Neither => {
-            unreachable!("a complex none refused a witness of has a side, or lies on")
+            unreachable!("a complex is undecided only where a witness was refused")
         }
     }
 }
@@ -705,13 +705,8 @@ mod tally_rows {
 }
 
 #[cfg(test)]
-#[path = "complex_side_rows.rs"]
 mod complex_side_rows;
 
 #[cfg(feature = "test-support")]
 #[path = "one_side_rows.rs"]
 pub mod one_side_rows;
-
-#[cfg(feature = "test-support")]
-#[path = "one_side_author_rows.rs"]
-pub mod one_side_author_rows;

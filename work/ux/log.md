@@ -5090,3 +5090,38 @@ tests and comments, read by the orchestrator).
   had a row on it, and three landings answered for it, before anyone ran a
   recorded seed with one option changed. **A red at a random seed is given to
   whoever knows the code at its second sighting.**
+
+**2026-12-25 17:08Z. Each result is drawn as it is worked out** (PR 10950, two
+full reviews and a third on the reworked head, the fixes read by the
+orchestrator: every reader of a run meets one that is not whole, so it is the
+broadest change of the track). It is the last part of what PR 10449 settled.
+
+- **How far a run got is one value, and each reader matches on it.** The first
+  version asked five booleans, and each review found a reader that had asked the
+  wrong one: a cancel that took finished bodies away, a check that waited for
+  ever, a new node that flashed a failure.
+- **A cost is measured on the window's thread, at a size where it shows.** Every
+  figure up to the third review was of a few bodies and of the evaluator. With
+  200, a frame of a drag cost half as much again. Three of the four causes were
+  not in the new code: the freeing of a replaced run, a document copied for each
+  request, and what is hidden, asked again in every frame.
+- **The bar was ten percent, and the landing passes it by more**: about 40% over
+  main on that one drag, of which main draws nothing at all. `ux/graph-kept` has
+  the cure, measured, and is reviewed as a PR of its own, since a graph that is
+  kept is where a stale picture would come from.
+- **A drag whose run takes longer than about 45 ms still draws nothing new**,
+  which the design did not foresee, though its two designers had written the rule
+  that cures it into a P3 row. That row's rule goes to `ux/a-drags-run-ends`.
+  **A parked row is searched before a unit on its ground is specified.**
+- **A merge of main is read for new readers, and not for conflicts alone.** The
+  loft tool's match row (PR 11021) came in an hour before this landed. It reads
+  a run as whole: part-way it lost the match that it had found, and said of a
+  section that was only owed that it cannot be drawn.
+
+**2026-12-25 17:08Z. Three reds of main cured on the way**, each a line or two:
+two attributes that deny nothing (PR 11136), a function that only tests call,
+which the browser clippy refused (PR 11158), and the held value that "differed"
+from its derivation (PR 11163). In the last no value differed: the check
+compared texts, and a text gave a number that is new at each derivation. **Print
+the two values before calling a differing one a wrong answer**: the row, and I,
+had it as one for three hours.
