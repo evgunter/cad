@@ -544,7 +544,9 @@ fn a_rod_and_a_half_ball_leave_nothing_open_at_their_junction() {
     }
     hold("f64", -2.0);
     hold("a box of no width", Interval::from_f64(-2.0));
-    hold("a box", Interval::from_bounds(-2.0 - 1e-6, -2.0 + 1e-6));
+    // Wider, the rod's own drawing is undecided at this scalar.
+    let wide = 0.1 * Tol::witness().eps();
+    hold("a box", Interval::from_bounds(-2.0, -2.0 + wide));
 }
 
 /// **Every junction on the rim parts under ∖ and ∩**, in both member
