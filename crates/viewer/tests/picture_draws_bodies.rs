@@ -403,13 +403,15 @@ fn row_of(
 /// one member of `family` by `at(index)`, standing where it stands.
 fn reads_by_index(
     doc: Doc<ProfileProgram>,
-    family: RecipeNodeId,
+    family: impl Into<pncad::document::Operand>,
     name: &str,
     count: i64,
     at: impl Fn(VarId) -> pncad::document::Formula,
 ) -> (Doc<ProfileProgram>, RecipeNodeId) {
     let (doc, k) = crate::fixture::index(doc, name, count);
-    let space = crate::fixture::space(&doc, family);
+    let family = family.into();
+    let (node, _) = world::read_output(&doc, &family).expect("an operation's output");
+    let space = crate::fixture::space(&doc, node);
     let (doc, reads) = crate::fixture::insert(
         doc,
         Node::place(
@@ -521,7 +523,8 @@ fn a_split_half_read_alone_leaves_the_other_half_drawn() {
 /// half answers another's body, or if a copy of a half is read as another.
 #[test]
 fn a_split_of_each_member_is_drawn_and_picked_half_by_half() {
-    use pncad::document::{At, BodyRead, Formula, Operand};
+    use pncad::document::{BodyRead, Dimension, Formula, Operand};
+    use pncad::select::At;
     let tol = Tol::witness();
     let (doc, body) = extrude(&Doc::empty_derived("picture-split-each", tol), 0.0, tol);
     let (doc, xs) = row_of(doc, body, "k", 3);
@@ -577,7 +580,9 @@ fn a_split_of_each_member_is_drawn_and_picked_half_by_half() {
     let copied = |doc: &Doc<ProfileProgram>, copy, body| {
         world::copy_source(doc, copy, body).map(|source| (source.operation, source.body))
     };
-    let (every, copies) = common::placed_read(doc, below.clone(), tol);
+    let (every, copies) = reads_by_index(doc.clone(), below.clone(), "j", 3, |k| {
+        Formula::var(k, Dimension::Count)
+    });
     let (one, copy) = common::inserted(
         doc,
         Node::place(
