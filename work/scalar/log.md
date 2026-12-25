@@ -3080,3 +3080,10 @@ APPROVE-WITH-FIXES at `6ac750375f1`, one MAJOR and three MINOR. Every image and 
 ## 2026-12-25 03:29Z: two trees, one target directory, one void comparison
 
 PR 10934's lane found that its comparison with main had executed a binary built from its own mutant tree: two worktrees shared a target directory, and cargo names the artifacts of both alike. It voided that run and a fast run, and starts again. PR 10892's reviewer had met the same and rebuilt its base; PR 10933's lane had two worktrees in one directory for a while, and was told to count nothing from then. The rule stands in the implementers' discipline, but the lanes' common briefs named one directory and no reason. Both say it now. The orchestrator's own type-check directory has served two worktrees too, so PR 10905's merge with main (`0220f80cab7`) is being checked again with every source marked new.
+
+## 2026-12-25 03:35Z: PR 10905 is merged: a search hands out what it found
+
+Merged 03:35Z as `25653778f81`. The closest-pair search and the tube's witness run on the value channel, and whoever stores a result gives it the tangent of the equation it solves, through one door with a list of its callers in the gate. The merged tree was type-checked from scratch and its four gates were run on it here; the lane ran workspace clippy, every gate, the doc gate, and the fast sets of `geom`, `geom-brep` and `topo` on its head. Main moved by two merges (PRs 10881 and 10964) between my check and the merge, with no conflict.
+
+- `places-held-at-t-re-enter-through-from-computed` stays open for `Link::lowest_on`, which is PR 10940, in review.
+- The lane runs what its body lists as not run, on main, as its last work: `geom-brep`'s and part of `topo`'s slow rows, the rest of `editor-core`, `sweep`.
