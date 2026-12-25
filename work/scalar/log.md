@@ -3355,3 +3355,26 @@ build and takes ten seconds.
   at `a6675c513d3`.
 - The two `revalue` counts: the merges up to PR 10942 are clear of them,
   eleven are left.
+
+### 2026-12-25 07:53Z: PR 10977's review finds a third wrong answer on main, and it builds a body (SCALAR orchestrator)
+
+- **P0.** Two bars at rest across each other, flush at a corner, with seats of
+  67 segments each. The region door spends `WITNESS_SEGMENT_CAP` (128),
+  `opposed_area` in the census swallows that, and the body finishes with lower
+  cells recorded, no face pair and no finding. A union that joins the bars
+  elsewhere then builds one solid with the seat left in it as a crack, where at
+  64 segments it refuses. The row that PR 10977 filed had it at P2, "no wrong
+  body was found". Brief `briefs/a-rest-whose-area-is-not-read.md`, same lane,
+  in front of the PR's own fix pass
+  (`briefs/fix-topos-bounds-say-what-they-are.md`; four `cap` markers are
+  `construction`).
+- **The torus face** wound against its sense: the STEP importer refused every
+  file tried, so the row stays P1. The lane counts the unread faces over the
+  suites before it builds.
+- **The two `revalue` counts** are PR 10902's (SECT), by bisection: GREEN's row
+  says so. No merge of ours moved them.
+- PR 10940's lane is archived. PR 10899's sets are green at its head.
+- What the three wrong answers share: a reading that was sound when it was
+  written, about kinds or sizes that later came through its door. Two were
+  found by the reviews' question "who swallows the refusal", and one by asking
+  whether the premise in a comment still holds. Both stay in the briefs.
