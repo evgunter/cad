@@ -287,7 +287,11 @@ impl<T: Decide> Dir<T> {
             Error::Within { area, length } => (made_unit, (area / far + length) / far, zero, true),
         };
         Self {
-            v: if super::mutant(23) { self.v } else { (self.v - m * m.dot(self.v)).normalize() },
+            v: if super::mutant(23) {
+                self.v
+            } else {
+                (self.v - m * m.dot(self.v)).normalize()
+            },
             stray: Some(Stray {
                 plane: m,
                 turn,

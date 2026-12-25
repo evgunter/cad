@@ -1247,7 +1247,9 @@ fn kind<T: Decide>(
     // reads.
     let parts = |q: Dir<T>, l: T| {
         let off = |n| q.drift_over(n, l).unwrap_or(T::zero());
-        if super::mutant(22) { return T::zero(); }
+        if super::mutant(22) {
+            return T::zero();
+        }
         off(s.outward) + off(t.outward)
     };
     // The most the gap bends along any unit, so a form of two units, one
@@ -1315,7 +1317,9 @@ fn kind<T: Decide>(
         };
         let apart = ends.map(|(q, _)| parts(q, l));
         let bent = (turns + polar.abs()) * both / (T::one() + u0.dot(u1));
-        if super::mutant(21) { return None; }
+        if super::mutant(21) {
+            return None;
+        }
         Some(bent * half(l) + apart[0] + apart[1])
     };
     let sigma = match (gap(polar, Some(mid), &off), sigma) {

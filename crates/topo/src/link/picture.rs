@@ -405,7 +405,9 @@ impl<T: Decide> Picture<T> for Dir<T> {
 
     /// The far point's, with its drift added.
     fn off_reach(self, p: Point3<T>, n: Vec3<T>, slack: T) -> T {
-        let drift = self.drift(n, geom_brep::LeverSide::Below).filter(|_| !super::mutant(16));
+        let drift = self
+            .drift(n, geom_brep::LeverSide::Below)
+            .filter(|_| !super::mutant(16));
         self.offset(p, n).abs() + slack + drift.unwrap_or(T::zero())
     }
 
@@ -422,8 +424,13 @@ impl<T: Decide> Picture<T> for Dir<T> {
         let alpha = r.cross(ub).dot(m) / d;
         let beta = ua.cross(r).dot(m) / d;
         // The cut lies along the cutting ray, and is known as well as it is.
-        Dir::drawn(a, alpha / a.sum_norm(), b, beta / b.sum_norm())
-            .map(|cut| if super::mutant(17) { cut } else { cut.as_astray_as(self) })
+        Dir::drawn(a, alpha / a.sum_norm(), b, beta / b.sum_norm()).map(|cut| {
+            if super::mutant(17) {
+                cut
+            } else {
+                cut.as_astray_as(self)
+            }
+        })
     }
 
     /// The probe on the chord between the two ends' far points from
@@ -460,7 +467,11 @@ impl<T: Decide> Picture<T> for Dir<T> {
             }
             let far = |d: Self| d.sum() / d.spread(below);
             let along = (far(self) - far(w)).norm() * off / (ox.abs() + oy.abs() - off);
-            Some(if super::mutant(9) { met } else { met.loosened(along) })
+            Some(if super::mutant(9) {
+                met
+            } else {
+                met.loosened(along)
+            })
         } else {
             None
         }
@@ -532,7 +543,10 @@ impl<T: Decide> Picture<T> for Dir<T> {
                     (Some(a), Some(b)) => Some(a.max(b)),
                     (a, b) => a.or(b),
                 };
-                (Distance::of_chord(self, w, side), rd.drifted(drift.filter(|_| !super::mutant(15))))
+                (
+                    Distance::of_chord(self, w, side),
+                    rd.drifted(drift.filter(|_| !super::mutant(15))),
+                )
             },
         )?;
         match d.sign {
