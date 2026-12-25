@@ -78,12 +78,16 @@ FN = re.compile(r"\bfn\s")
 ONE = r"(?:1\.0|[A-Za-z0-9_:<>]*::one\(\))"
 path, live = None, {}
 for record in sys.stdin:
-    m = re.match(r"([^:]*):(\d+):(.*)$", record.rstrip("\n"))
-    if not m:
+    of, _, rest = record.rstrip("\n").partition(":")
+    line, colon, text = rest.partition(":")
+    if not colon or not line.isdigit():
         continue
-    if m.group(1) != path:
-        path, live = m.group(1), {}
-    text = m.group(3)
+    if of != path:
+        path, live = of, {}
+    # With no length in scope, only a statement that takes one matters, and
+    # each form NORM reads spells `norm`.
+    if not live and "norm" not in text:
+        continue
     if FN.search(text):
         live = {}
     params = {n for c in CLOSURE.finditer(text) for n in NAME.findall(c.group(1))}
