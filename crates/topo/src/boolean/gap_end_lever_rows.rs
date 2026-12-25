@@ -85,11 +85,18 @@ fn assert_the_vertexs(what: &str, a: &Body<f64>, (b, face): (&Body<f64>, FaceKey
 }
 
 /// What a refusal of a vertex against a face read as `read` ends on: the
-/// move, and against a curved face the tolerance [`GAP`] gives.
+/// move, and against a curved face the tolerance [`GAP`] gives, or, where
+/// that is below the least a run admits, that none does.
 fn recourse(read: VertexFaceRead) -> String {
     let apart = "Recourse: move the parts so they clearly meet or clearly stand apart there";
     match read {
         VertexFaceRead::Plane => apart.to_owned(),
+        VertexFaceRead::Curved
+            if GAP * band().zero() * band().zero() / band().escalate()
+                < geom_core::tolerance::EPS_MIN =>
+        {
+            format!("{apart}; {}", geom_core::floor_note("gap"))
+        }
         VertexFaceRead::Curved => {
             format!("{apart}, or, if this gap is intended, tighten the tolerance below ")
         }
