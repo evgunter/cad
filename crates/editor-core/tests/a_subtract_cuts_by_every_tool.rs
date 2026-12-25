@@ -67,7 +67,7 @@ fn a_plate_cut_by_a_row_read_whole_is_one_plate_with_every_hole() {
     let member = |i| BodyRead::indexed(row, vec![Formula::count(i)]);
     let (doc, spelled) = cut(
         doc,
-        Bodies::Spelled(vec![editor_core::Spell::All(BodyRead::plain(
+        Bodies::Spelled(vec![editor_core::Spell::all(BodyRead::plain(
             Operand::Node(row),
         ))]),
     );

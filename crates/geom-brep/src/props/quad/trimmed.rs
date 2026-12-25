@@ -259,6 +259,11 @@ const fn w_trimmed_rational_inner(p_u: usize, p_v: usize) -> usize {
     }
 }
 
+/// How far past a side of the chart a polygon's end may stand beyond its own
+/// bracket and still be held to that side ([`TrimCell::held_to`]), as a share
+/// of the domain across it: a few roundings.
+const OFF_CHART: f64 = 1.0 / (1u64 << 48) as f64;
+
 /// The exact inner rule's closed Newton–Cotes weights on a chart of
 /// `v`-degree `p_v`, whose chord integrand has `v`-degree `3p_v − 1`;
 /// `None` past their window ([`TRIM_NC_WINDOW`]).
@@ -268,10 +273,12 @@ fn exact_inner(p_v: usize) -> Option<Vec<Interval>> {
 
 /// Pieces per `General` image at round 0, doubling per round — the
 /// lever of the lune pad, which is `O(h²)` in the piece length.
+// work-bound: unspendable — every piece is read, and where the rounds start from turns on how many
 const IMAGE_INIT_PIECES: usize = 8;
 /// Cells per leg of the composite inner `v` rule at round 0, doubling
 /// per round with the outer pieces, so that the inner remainder narrows
 /// at the outer one's order ([`column_midpoint`]).
+// work-bound: unspendable — every cell is read, and where the rounds start from turns on how many
 const INNER_INIT_PIECES: usize = 2;
 /// Cells per axis of the trimmed lane's AREA rule: up each column in
 /// `v`, and in `u` under each chord at most: its share of them across the
@@ -287,12 +294,14 @@ const INNER_INIT_PIECES: usize = 2;
 /// ordinary bidegree-(2,2) chart is the size of the face's own area,
 /// `area.lo()` goes negative and the extent gate cannot pass the face
 /// (it escalates the straddle).
+// work-bound: unspendable — every cell is read, and how wide the area is turns on how many
 const CHORD_AREA_CELLS: usize = 64;
 
 /// The bands a region's density is read over, each on its own range
 /// ([`AreaRule::by_density`]): enough that an ordinary chart's density
 /// spreads little over a band of a thin region, and few beside the
 /// reading they stand in for.
+// work-bound: unspendable — every band is read, and how wide the area is turns on how many
 const DENSITY_BANDS: usize = 64;
 
 /// **The share's area is enough**: `area`, the face's enclosure read at
@@ -887,6 +896,45 @@ struct TrimCell {
     iso: bool,
 }
 
+impl TrimCell {
+    /// **The cell with its ends held to the chart** `du × dv`, where an end
+    /// stands off a side by no more than its own bracket and a rounding of the
+    /// domain ([`OFF_CHART`]): a fitted image ends at `−1e-17` on a chart that
+    /// starts at zero, and nothing is read off the chart. How far an end moved
+    /// joins the cell's slack, so what the move sweeps is paid with the
+    /// connectors from the brackets' middles to the true ends
+    /// ([`Polygon::vertex_pad`]), in the flux and in the area. An end that
+    /// stands further off is left there, and what is read there refuses.
+    fn held_to(self, du: (f64, f64), dv: (f64, f64)) -> Self {
+        let held = |x: f64, (lo, hi): (f64, f64)| {
+            let at = x.clamp(lo, hi);
+            let off = (pt(x) - pt(at)).mag();
+            if off <= self.slack + OFF_CHART * (hi - lo) {
+                (at, off)
+            } else {
+                (x, 0.0)
+            }
+        };
+        let end = |(u, v): (f64, f64)| {
+            let ((u, off_u), (v, off_v)) = (held(u, du), held(v, dv));
+            ((u, v), certified_hi(pt(off_u) + pt(off_v)))
+        };
+        let ((a, off_a), (b, off_b)) = (end(self.a), end(self.b));
+        let off = off_a.max(off_b);
+        let slack = if off > 0.0 {
+            certified_hi(pt(self.slack) + pt(off))
+        } else {
+            self.slack
+        };
+        Self {
+            a,
+            b,
+            slack,
+            ..self
+        }
+    }
+}
+
 /// The total variation of a bracketed control polygon per axis, taken
 /// outward off the brackets: an upper bound on the arc's own, by the
 /// variation-diminishing property of the B-spline basis.
@@ -1155,6 +1203,8 @@ enum Chart {
 /// A polynomial chart's position grid and its derivative ladder to the
 /// second order.
 pub(super) struct PolyChart {
+    /// The domains of `u` and of `v`.
+    domain: [(f64, f64); 2],
     s: PatchGrid,
     su: Option<PatchGrid>,
     sv: Option<PatchGrid>,
@@ -1186,6 +1236,7 @@ impl PolyChart {
         let suv = su.as_ref().and_then(PatchGrid::deriv_v);
         let svv = sv.as_ref().and_then(PatchGrid::deriv_v);
         Self {
+            domain: [net.knots_u().domain(), net.knots_v().domain()],
             s,
             su,
             sv,
@@ -1233,6 +1284,8 @@ pub(super) struct Quotient {
     /// the legs of a column, at most.
     column_spans: usize,
     breaks: (Vec<f64>, Vec<f64>),
+    /// The domains of `u` and of `v`.
+    domain: [(f64, f64); 2],
     blocks: QuotientBlocks,
 }
 
@@ -1295,6 +1348,7 @@ impl Quotient {
             column_spans: column_spans(net.knots_v(), tb_v),
             a,
             w,
+            domain: [du, dv],
             breaks: (
                 net.knots_u().breakpoints().collect(),
                 net.knots_v().breakpoints().collect(),
@@ -1469,6 +1523,14 @@ impl Chart {
             Ok(Self::Rational(Box::new(Quotient::of(net, tb_u, tb_v)?)))
         } else {
             Ok(Self::Polynomial(Box::new(PolyChart::of(net))))
+        }
+    }
+
+    /// The chart's two domains, `u`'s and `v`'s.
+    fn domain(&self) -> [(f64, f64); 2] {
+        match self {
+            Self::Polynomial(c) => c.domain,
+            Self::Rational(q) => q.domain,
         }
     }
 
@@ -3269,19 +3331,33 @@ impl Polygon {
         // that survives INSIDE them is real (two pcurves read one
         // shared vertex) and is paid at `|Δu|·sup|G_f|`, which is
         // exactly what the closing segment would contribute.
-        let (mut gap_u, mut gap_v) = (0.0f64, 0.0f64);
-        let steps = (loops.iter()).flat_map(|l| l.iter().zip(l.iter().cycle().skip(1)));
-        for (cell, next) in steps {
-            let (gu, gv) = (cell.b.0 - next.a.0, cell.b.1 - next.a.1);
+        let closing = |cells: &[TrimCell]| -> Vec<((f64, f64), f64)> {
+            (trim.runs(cells).iter())
+                .flat_map(|l| l.iter().zip(l.iter().cycle().skip(1)))
+                .map(|(cell, next)| {
+                    let gap = (cell.b.0 - next.a.0, cell.b.1 - next.a.1);
+                    (gap, cell.slack + next.slack)
+                })
+                .collect()
+        };
+        for ((gu, gv), slack) in closing(&cells) {
             let d = (gu.powi(2) + gv.powi(2)).sqrt();
-            if d.is_nan() || d > cell.slack + next.slack {
+            if d.is_nan() || d > slack {
                 return Err(PropsError::QuadratureUnsupported {
                     what: TRIM_OPEN_WALK,
                 });
             }
-            gap_u += gu.abs();
-            gap_v += gv.abs();
         }
+        // The walk closes as the caller gave it; what is summed below is read
+        // on the ends as they are held to the chart, so a corner whose two
+        // brackets hold it differently is paid as any other gap.
+        let [du, dv] = chart.domain();
+        let cells: Vec<TrimCell> = (cells.into_iter()).map(|c| c.held_to(du, dv)).collect();
+        let (gap_u, gap_v) = closing(&cells)
+            .iter()
+            .fold((0.0, 0.0), |(u, v), ((gu, gv), _)| {
+                (u + gu.abs(), v + gv.abs())
+            });
         let mut edge_len = vec![0.0f64; chords.len()];
         for c in &cells {
             edge_len[c.edge] += c.var.0 * rate_u + c.var.1 * rate_v;
@@ -7190,6 +7266,131 @@ mod tests {
             let mut cells = 0;
             let (bracket, _) = rule.by_density(&polygon, &mut cells).unwrap();
             encloses(bracket, area, "a hairline across the crease");
+        }
+    }
+
+    /// **A corner that a rounding takes off the chart is held to it and paid
+    /// for.** A face over the whole of a curved chart, polynomial and rational,
+    /// one corner off each of the four sides in turn, by `1e-17` or an ulp:
+    /// the flux and the area are certified, meet the ones with the corner on
+    /// the side, and are wider by a rounding and no less. A corner `1e-9` off
+    /// is no rounding, and the face refuses or answers as it did.
+    ///
+    /// Red where the corner is left off the chart (the rational area is NaN
+    /// there), where the move is not charged, and where any distance is held.
+    #[test]
+    fn a_corner_a_rounding_off_the_chart_is_held_to_it() {
+        let charts = [
+            (
+                "polynomial",
+                curved_rational((3, 2), (&[], &[0.5]), &|_, _| 1.0),
+            ),
+            (
+                "rational",
+                curved_rational((2, 1), (&[], &[]), &|i, _| [1.0, 0.7, 1.0][i]),
+            ),
+        ];
+        for (name, chart) in &charts {
+            let (ku, kvv, control) = net_of(chart);
+            let net = patch(&ku, &kvv, &control, &chart.weights);
+            let whole = Interval::hull(pt(0.0), pt(1.0));
+            let read = Chart::of(&net, whole, whole).unwrap();
+            let polygon = |corners: [(f64, f64); 4]| {
+                let chords: Vec<TrimChord> = (0..4)
+                    .map(|i| iso(corners[i], corners[(i + 1) % 4]))
+                    .collect();
+                Polygon::at(
+                    &Trim::of(&[&chords]),
+                    1,
+                    &read,
+                    (1.0, 1.0),
+                    &[0.0, 1.0],
+                    CrossingCut::Bracket,
+                )
+                .unwrap()
+            };
+            let face = |corners: [(f64, f64); 4]| {
+                let chords: Vec<TrimChord> = (0..4)
+                    .map(|i| iso(corners[i], corners[(i + 1) % 4]))
+                    .collect();
+                let mut seen = None;
+                let run = trimmed_patch_face_rounds::<f64>(
+                    &net,
+                    &[&chords],
+                    Band::linear(Tol::witness()).unwrap(),
+                    RoundWindow::at(0),
+                    None,
+                    &mut |b, _| {
+                        seen = Some((b.flux, b.area));
+                        Ok(true)
+                    },
+                );
+                (seen, run.is_ok())
+            };
+            let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+            let (on, true) = face(square) else {
+                panic!("{name}: the whole chart measures")
+            };
+            let (flux, area) = on.unwrap();
+            let past = 1.0f64.next_up();
+            for (side, corner, by, moved) in [
+                ("v below", 1, 1e-17, (1.0, -1e-17)),
+                ("u below", 3, 1e-17, (-1e-17, 1.0)),
+                ("v above", 2, past - 1.0, (1.0, past)),
+                ("u above", 2, past - 1.0, (past, 1.0)),
+                ("both below", 0, 2e-17, (-1e-17, -1e-17)),
+            ] {
+                let mut corners = square;
+                corners[corner] = moved;
+                let at = format!("{name}, {side}");
+                let (seen, ok) = face(corners);
+                let (f, a) = seen.unwrap_or_else(|| panic!("{at}: a round is read"));
+                assert!(
+                    ok && f.is_certified() && a.is_certified(),
+                    "{at}: {f:?}, {a:?}"
+                );
+                for (x, y) in [(f, flux), (a, area)] {
+                    assert!(
+                        x.lo() <= y.hi() && y.lo() <= x.hi(),
+                        "{at}: {x:?} meets {y:?}"
+                    );
+                    assert!(x.width() <= y.width() + 1e-13, "{at}: {x:?} against {y:?}");
+                }
+                let (held, level) = (polygon(corners), polygon(square));
+                assert_eq!(held.winding, level.winding, "{at}: it winds as it did");
+                assert_eq!(
+                    (held.gap_u, held.gap_v),
+                    (0.0, 0.0),
+                    "{at}: its walk closes"
+                );
+                assert!(
+                    held.cells.iter().all(|c| [c.a, c.b]
+                        .iter()
+                        .all(|q| (0.0..=1.0).contains(&q.0) && (0.0..=1.0).contains(&q.1))),
+                    "{at}: every end is on the chart"
+                );
+                // The corner's two chords, each a unit long, moved by `by`.
+                assert!(
+                    held.vertex_pad - level.vertex_pad >= 2.0 * by,
+                    "{at}: {:e} is charged for a move of {by:e}",
+                    held.vertex_pad
+                );
+                let far = match side {
+                    "v below" => (1.0, -1e-9),
+                    "u below" => (-1e-9, 1.0),
+                    "v above" => (1.0, 1.0 + 1e-9),
+                    "u above" => (1.0 + 1e-9, 1.0),
+                    _ => (-1e-9, -1e-9),
+                };
+                corners[corner] = far;
+                assert!(
+                    polygon(corners).cells.iter().any(|c| c.a == far),
+                    "{at}: a corner a nanometre off stays where it is"
+                );
+                if *name == "rational" && side == "v below" {
+                    assert!(!face(corners).1, "{at}: and its area refuses");
+                }
+            }
         }
     }
 
