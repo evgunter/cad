@@ -1019,8 +1019,11 @@ pub enum TouchUnread {
     /// admits none. A face whose surface or loops do not resolve reads
     /// [`Self::Corrupt`].)
     ///
-    /// An abort: no later face rescues a germ one face makes unreadable,
-    /// so it decides the outcome now. One control whatever the cause
+    /// An abort of the reading of this touch: no later face rescues a germ
+    /// one face makes unreadable, so it decides that reading now. It says
+    /// nothing of another touch, and is no fault of the body: the census's
+    /// backstop holds it for a crossing at another site of the pair, where
+    /// the other aborts end the pair's reading. One control whatever the cause
     /// ([`CurvedUnread`]): each aborts the planar reading and is what its
     /// callers read the tangent cones past ([`TouchUnread::curved_unread`]).
     /// The causes are named apart so a refusal says which it was, not to

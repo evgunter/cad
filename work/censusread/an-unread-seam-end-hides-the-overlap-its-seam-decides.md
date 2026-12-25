@@ -2,14 +2,15 @@
 id: an-unread-seam-end-hides-the-overlap-its-seam-decides
 kind: issue
 title: A rod sunk in a longer block, its seam in the block's top, is still refused undecided, because its seam's unread ends are reported ahead of the seam's decided overlap
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-25
+pr: 11035
 priority: P1
 cost: E
 ---
 
-Left by `touch-sites-read-no-side-for-an-edge-on-a-ruled-face`. **It needs
-a ruling before code.**
+Left by `touch-sites-read-no-side-for-an-edge-on-a-ruled-face`.
 
 ## What
 
@@ -65,3 +66,22 @@ without the slow set, no other verdict that a test reads moves. The one
 test of the ruling, in `census::blocked_rows`, is rewritten there: a fault
 still ends the reading at once, and a curved touch waits. The slow set was
 not run on it.
+
+## Closed (2026-12-25): ruled "it waits"
+
+The CENSUSREAD orchestrator ruled: a curved touch that no reading reaches
+waits, and a decided crossing at another site of the pair wins; a fault
+still ends the pair's reading at once. One decided crossing proves that the
+solids overlap whatever another site is, and "no reading here" is no
+evidence of a broken body. This revises the ONECOPY ruling for
+`TouchUnread::curved_unread` alone.
+
+- `census.rs`: the standing is a type. `TouchUnread::backstop_standing`
+  gives `Kept::Unreached` for such a touch, and `Unrest` and `Scan` carry
+  it, so `Aborts` there is a fault and nothing else.
+- `census::blocked_rows::a_fault_hides_a_later_crossing_and_an_unread_curved_touch_does_not`
+  replaces the row named above, and
+  `a_touch_is_kept_by_its_causes_standing` reads every cause.
+- `a_ruled_edge_in_another_solids_face` holds the shorter rod, and
+  `intent_s5_c_quietable::a_rod_whose_seam_alone_meets_the_top_is_quietable`
+  the pose measured above, which a `Gap` quiets.

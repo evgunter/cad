@@ -10803,12 +10803,6 @@ impl Undecided {
         matches!(self, Self::CurvedWithinReach | Self::NoSoundReach)
     }
 
-    /// Whether this is a curved touch that no reading reaches
-    /// ([`TouchUnread::curved_unread`]).
-    fn is_curved_unread(self) -> bool {
-        matches!(self, Self::Touch(why) if why.curved_unread())
-    }
-
     /// Whether this is a touch the local analysis could not decide —
     /// a reason that waits in `blocks` for a decided one.
     fn is_undecided_touch(self) -> bool {
@@ -11281,13 +11275,17 @@ fn at_rest_fault(why: &crate::face_normal::NormalAtError) -> bool {
 }
 
 impl TouchUnread {
-    /// **A touch left unread, as arm 2 keeps it**: its reason, aborting
-    /// by the cause's own standing ([`Self::refusal`]), read here before
+    /// **A touch left unread, as arm 2 keeps it**: its reason, by the
+    /// cause's own standing ([`Self::refusal`]), read here before
     /// [`Self::undecided`] names it. The one reading of that standing:
-    /// [`Self::unrest`] and [`Self::scan`] are this, carried.
+    /// [`Self::unrest`] and [`Self::scan`] are this, carried. A curved
+    /// touch that no reading reaches ([`Self::curved_unread`]) aborts the
+    /// ladder that reads its own touch, and is no fault of the body: it
+    /// says nothing of the pair's other sites.
     fn backstop_standing(self) -> Kept {
         match self.refusal() {
             Ok(_) => Kept::Waits(self.undecided()),
+            Err(Aborts) if self.curved_unread() => Kept::Unreached(self.undecided()),
             Err(Aborts) => Kept::Aborts(self.undecided()),
         }
     }
@@ -11296,6 +11294,7 @@ impl TouchUnread {
     fn unrest<T: Real>(self) -> Unrest<T> {
         match self.backstop_standing() {
             Kept::Waits(why) => Unrest::Undecided(why),
+            Kept::Unreached(why) => Unrest::Unreached(why),
             Kept::Aborts(why) => Unrest::Aborts(why),
         }
     }
@@ -11304,6 +11303,7 @@ impl TouchUnread {
     fn scan<T: Real>(self) -> Scan<T> {
         match self.backstop_standing() {
             Kept::Waits(why) => Scan::Undecided(why),
+            Kept::Unreached(why) => Scan::Unreached(why),
             Kept::Aborts(why) => Scan::Aborts(why),
         }
     }
@@ -11638,9 +11638,13 @@ enum Unrest<T: Real> {
     Crossing(Point3<T>),
     /// No side read, for the reason named.
     Undecided(Undecided),
-    /// No side read, for the reason named, whose own standing aborts
-    /// ([`TouchUnread::refusal`], or a crossing read with no point, a
-    /// kernel defect): read before the reason is named, since naming
+    /// No side read, a curved touch that no reading here reaches
+    /// ([`TouchUnread::curved_unread`]).
+    Unreached(Undecided),
+    /// No side read, for the reason named, a fault: its own standing
+    /// aborts ([`TouchUnread::refusal`]) and no curved reading is what is
+    /// missing, or a crossing was read with no point (a kernel defect).
+    /// Read before the reason is named, since naming
     /// maps a cause onto a reason that does not carry it
     /// ([`TouchUnread::undecided`]: `Corrupt` is `CorruptInstance`).
     Aborts(Undecided),
@@ -11662,19 +11666,22 @@ enum Blocked<T: Real> {
 }
 
 /// A reason a touch left unread keeps the pair undecided, with its
-/// standing ([`TouchUnread::backstop_standing`]): it waits for a decided reading, or
-/// it aborts the pair's reading at once.
+/// standing ([`TouchUnread::backstop_standing`]): it waits for a decided
+/// reading; it is a curved touch that no reading reaches, which waits for a
+/// crossing alone; or it is a fault, which ends the pair's reading at once.
 #[derive(Clone, Copy, Debug)]
 enum Kept {
     Waits(Undecided),
+    Unreached(Undecided),
     Aborts(Undecided),
 }
 
 /// One reading [`blocked`] ranks: a touch read as a crossing at the point
-/// carried, a reason whose standing aborts ([`Unrest::Aborts`]), or a
-/// reason the pair stays undecided.
+/// carried, a curved touch that no reading reaches ([`Unrest::Unreached`]),
+/// a fault ([`Unrest::Aborts`]), or a reason the pair stays undecided.
 enum Scan<T: Real> {
     Crossing(TouchSite, Point3<T>),
+    Unreached(Undecided),
     Aborts(Undecided),
     Undecided(Undecided),
 }
@@ -11683,19 +11690,19 @@ enum Scan<T: Real> {
 /// first crossing or fault, whichever is scanned first, ends the
 /// reading. A crossing decides the pair; a fault ([`Scan::Aborts`]) is
 /// reported as itself, whatever a later reading would be, so no decided
-/// touch hides it. **A curved touch that no reading reaches
-/// ([`TouchUnread::curved_unread`]) is no fault**, though it stops the
-/// reading of its own touch: a crossing elsewhere decides the pair whatever
-/// this one is, and it refuses ahead of every other reason. Failing all of
-/// these, the first other reason refuses ahead of the first touch the
-/// analysis could not decide, which waits. Reads `scans` only up to the
+/// touch hides it. **A curved touch that no reading reaches is no fault**
+/// ([`Scan::Unreached`]): two solids that cross at one site overlap
+/// whatever another site is, so it waits for a crossing or a fault, and
+/// refuses ahead of every other reason. Failing all of these, the first
+/// other reason refuses ahead of the first touch the analysis could not
+/// decide, which waits. Reads `scans` only up to the
 /// reading that ends it.
 fn blocked<T: Real>(scans: impl IntoIterator<Item = Scan<T>>) -> Option<Blocked<T>> {
-    let (mut curved, mut other, mut undecided_touch) = (None, None, None);
+    let (mut unreached, mut other, mut undecided_touch) = (None, None, None);
     for scan in scans {
         match scan {
             Scan::Crossing(site, at) => return Some(Blocked::Crossing(site, at)),
-            Scan::Aborts(why) if why.is_curved_unread() => curved = curved.or(Some(why)),
+            Scan::Unreached(why) => unreached = unreached.or(Some(why)),
             Scan::Aborts(why) => return Some(Blocked::Undecided(why)),
             Scan::Undecided(why) if why.is_undecided_touch() => {
                 undecided_touch = undecided_touch.or(Some(why));
@@ -11703,7 +11710,10 @@ fn blocked<T: Real>(scans: impl IntoIterator<Item = Scan<T>>) -> Option<Blocked<
             Scan::Undecided(why) => other = other.or(Some(why)),
         }
     }
-    curved.or(other).or(undecided_touch).map(Blocked::Undecided)
+    unreached
+        .or(other)
+        .or(undecided_touch)
+        .map(Blocked::Undecided)
 }
 
 /// **What a standing finding between a solid pair's two solids scans
@@ -11718,6 +11728,7 @@ fn between_scan<T: Real>(
     let why = match said {
         Said::Touch(site) => match touch(site)? {
             Unrest::Crossing(at) => return Some(Scan::Crossing(site, at)),
+            Unrest::Unreached(why) => return Some(Scan::Unreached(why)),
             Unrest::Aborts(why) => return Some(Scan::Aborts(why)),
             Unrest::Undecided(why) => why,
         },
@@ -11737,11 +11748,10 @@ fn between_scan<T: Real>(
 }
 
 /// **What a recorded or shared site scans as** in [`blocked`], its touch
-/// read as `at`: a crossing wherever it stands; a fault that aborts
-/// (a kernel defect, or two readings of one fact that disagree)
-/// wherever it stands, since no declaration vouches for one; and a
-/// reason that waits, or a curved germ no reading here reaches
-/// ([`TouchUnread::curved_unread`]), only where the site is read
+/// read as `at`: a crossing wherever it stands; a fault (a kernel
+/// defect, or two readings of one fact that disagree) wherever it
+/// stands, since no declaration vouches for one; and a reason that
+/// waits, or a curved touch no reading here reaches, only where the site is read
 /// `strict` (a shared key, or a record not taken on its word). Where a
 /// declaration vouches for the site, those are taken on its word: a
 /// designed curved contact is what one declares.
@@ -11751,7 +11761,7 @@ fn site_scan<T: Real>(site: TouchSite, strict: bool, at: Option<Unrest<T>>) -> O
         // A declaration vouches for a curved touch the analysis cannot
         // read: that is what declaring a designed curved contact is for.
         // It vouches for no fault.
-        Unrest::Aborts(why) if !strict && why.is_curved_unread() => None,
+        Unrest::Unreached(why) => strict.then_some(Scan::Unreached(why)),
         Unrest::Aborts(why) => Some(Scan::Aborts(why)),
         Unrest::Undecided(why) => strict.then_some(Scan::Undecided(why)),
     }
@@ -11759,9 +11769,9 @@ fn site_scan<T: Real>(site: TouchSite, strict: bool, at: Option<Unrest<T>>) -> O
 
 /// **What blocks a solid pair, from its findings and then its sites**
 /// ([`blocked`]): a pair's standing findings are scanned ahead of its
-/// recorded and shared sites, so a finding that aborts ends the reading
-/// before any site is read, and a crossing at a site decides past every
-/// finding that waits.
+/// recorded and shared sites, so a fault among the findings ends the
+/// reading before any site is read, and a crossing at a site decides past
+/// every finding that is no fault.
 fn pair_blocked<T: Real>(
     findings: impl IntoIterator<Item = Scan<T>>,
     sites: impl IntoIterator<Item = Scan<T>>,
@@ -11817,27 +11827,27 @@ mod blocked_rows {
         between_scan(said, |_| at, |_, _| false).unwrap_or_else(|| unreachable!("{said:?}"))
     }
 
-    /// **A fault is reported at once**, ahead of a decided crossing scanned
-    /// after it and of any other reason: the ladder's one meaning of an
-    /// abort. A curved touch no reading reaches is no fault: a crossing
-    /// after it decides, and nothing else is reported ahead of it. A touch
-    /// that does not abort still waits behind any other reason, and a
-    /// crossing scanned first still decides.
+    /// **A fault is reported ahead of a decided crossing scanned after it,
+    /// and a curved touch that no reading reaches waits for one**: a fault
+    /// says that the body is broken, the other only that nothing here reads
+    /// that touch. A fault after it is still reported, and no other reason
+    /// is reported ahead of it. A touch in band waits behind any other
+    /// reason, and a crossing scanned first decides.
     #[test]
-    fn an_aborting_touch_is_reported_ahead_of_a_later_crossing() {
+    fn a_fault_hides_a_later_crossing_and_an_unread_curved_touch_does_not() {
         assert_eq!(
             reads(vec![Scan::Aborts(Undecided::CorruptInstance), crossing()]),
             Read::Undecided(Undecided::CorruptInstance),
             "a fault scanned before a decided crossing"
         );
         assert_eq!(
-            reads(vec![Scan::Aborts(CURVED), crossing()]),
+            reads(vec![Scan::Unreached(CURVED), crossing()]),
             Read::Crossing,
             "an unread curved touch scanned before a decided crossing"
         );
         assert_eq!(
             reads(vec![
-                Scan::Aborts(CURVED),
+                Scan::Unreached(CURVED),
                 Scan::Aborts(Undecided::CorruptInstance)
             ]),
             Read::Undecided(Undecided::CorruptInstance),
@@ -11846,13 +11856,13 @@ mod blocked_rows {
         assert_eq!(
             reads(vec![
                 Scan::Undecided(Undecided::Unexamined),
-                Scan::Aborts(CURVED)
+                Scan::Unreached(CURVED)
             ]),
             Read::Undecided(CURVED),
             "an unread curved touch after another reason"
         );
         assert_eq!(
-            reads(vec![crossing(), Scan::Aborts(CURVED)]),
+            reads(vec![crossing(), Scan::Unreached(CURVED)]),
             Read::Crossing,
             "a crossing scanned first"
         );
@@ -11862,7 +11872,7 @@ mod blocked_rows {
                 Scan::Undecided(Undecided::Unexamined)
             ]),
             Read::Undecided(Undecided::Unexamined),
-            "a touch that does not abort waits behind another reason"
+            "a touch in band waits behind another reason"
         );
         assert_eq!(
             reads(vec![Scan::Undecided(WAITS)]),
@@ -11872,24 +11882,30 @@ mod blocked_rows {
         assert_eq!(reads(vec![]), Read::Clear, "nothing read");
     }
 
-    /// **A touch aborts by its cause's own standing**
+    /// **A touch left unread is kept by its cause's own standing**
     /// ([`TouchUnread::refusal`]), read before the cause is named as the
     /// backstop's reason: `Corrupt`, named `CorruptInstance`, aborts
-    /// though no `Undecided::Touch` carries it. No list of names: every
-    /// cause the enum iterates, and a normal fault (not iterated).
+    /// though no `Undecided::Touch` carries it. Of the causes that abort
+    /// their own touch's ladder, a curved one is kept apart from the
+    /// faults. No list of names: every cause the enum iterates, and a
+    /// normal fault (not iterated).
     #[test]
-    fn a_touch_aborts_by_its_causes_standing() {
+    fn a_touch_is_kept_by_its_causes_standing() {
         let causes = TouchUnread::iter().chain(
             [crate::face_normal::NormalAbort::KernelFault]
                 .into_iter()
                 .map(TouchUnread::NormalFault),
         );
         for why in causes {
-            assert_eq!(
-                matches!(why.backstop_standing(), Kept::Aborts(_)),
-                why.refusal().is_err(),
-                "{why:?}"
-            );
+            let kept = why.backstop_standing();
+            let as_its_cause = match why.refusal() {
+                Ok(_) => matches!(kept, Kept::Waits(_)),
+                Err(_) if matches!(why, TouchUnread::Curved(_)) => {
+                    matches!(kept, Kept::Unreached(_))
+                }
+                Err(_) => matches!(kept, Kept::Aborts(_)),
+            };
+            assert!(as_its_cause, "{why:?}: {kept:?}");
         }
         assert!(
             matches!(
@@ -11957,15 +11973,15 @@ mod blocked_rows {
             "a reason that waits, on its word"
         );
         assert!(
-            site_scan(site(), false, Some(Unrest::<f64>::Aborts(CURVED))).is_none(),
+            site_scan(site(), false, Some(Unrest::<f64>::Unreached(CURVED))).is_none(),
             "an unreadable curved germ, on its word: a designed curved contact"
         );
         assert!(
             matches!(
-                site_scan(site(), true, Some(Unrest::<f64>::Aborts(CURVED))),
-                Some(Scan::Aborts(_))
+                site_scan(site(), true, Some(Unrest::<f64>::Unreached(CURVED))),
+                Some(Scan::Unreached(_))
             ),
-            "the same, read strictly, aborts"
+            "the same, read strictly, is kept"
         );
         assert!(
             matches!(
@@ -11979,7 +11995,7 @@ mod blocked_rows {
     /// **A pair's findings are scanned before its sites**
     /// ([`pair_blocked`]): a finding whose touch aborts ends the reading
     /// ahead of a crossing at a site, and a crossing read by a finding
-    /// decides ahead of a site that aborts.
+    /// decides ahead of a site at fault.
     #[test]
     fn a_pairs_findings_are_scanned_before_its_sites() {
         let aborting = finding(
@@ -11996,9 +12012,12 @@ mod blocked_rows {
             Some(Unrest::Crossing(Point3::new(0.0, 0.0, 0.0))),
         );
         assert_eq!(
-            read(pair_blocked([crossed], [Scan::Aborts(CURVED)])),
+            read(pair_blocked(
+                [crossed],
+                [Scan::Aborts(Undecided::CorruptInstance)]
+            )),
             Read::Crossing,
-            "a finding's crossing ahead of a site that aborts"
+            "a finding's crossing ahead of a site at fault"
         );
     }
 }
@@ -14484,7 +14503,7 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
     // `records_on_their_word` is the declared-only pair's reading (the
     // loop's argument says why): its records are read only for a
     // decided crossing, and a record the analysis cannot read is taken
-    // on its word, except where the reading is a fault that aborts (a
+    // on its word, except where the reading is a fault (a
     // kernel defect, or two readings of one fact that disagree), which
     // no declaration vouches for, and which ends the pair's reading at
     // once as anywhere else ([`site_scan`]). A face-pair record is read by no analysis here: it
@@ -14506,7 +14525,7 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
         let between = |x: EntityId, y: EntityId| straddles(sa, sb, x, y);
         // The pair's findings, in order, then its recorded and shared
         // sites, read lazily: [`blocked`] stops at the first crossing or
-        // abort, so no later touch is read.
+        // fault, so no later touch is read.
         let findings = standing_errors.iter().filter_map(|e| {
             let what = match Named::of(e) {
                 Named::Nothing => Some(Undecided::Unexamined),
@@ -22791,30 +22810,35 @@ mod tests {
     /// pinned where their links are built; a piece in band, a curved
     /// face and a corrupt topology have no link-level fixture, so their
     /// row of `TouchUnread::refusal` is pinned as written: the piece in
-    /// band waits, the other two abort.
+    /// band waits, the curved face is kept as unreached, and the corrupt
+    /// topology aborts.
     #[test]
     fn the_unreached_unread_reasons_refuse_as_their_own_kinds() {
-        for (why, kind, aborts) in [
+        for (why, want) in [
             (
                 TouchUnread::PieceInBand,
-                Undecided::Touch(TouchUnread::PieceInBand),
-                false,
+                Kept::Waits(Undecided::Touch(TouchUnread::PieceInBand)),
             ),
             (
                 TouchUnread::Curved(CurvedUnread::Unreadable),
-                Undecided::Touch(TouchUnread::Curved(CurvedUnread::Unreadable)),
-                true,
+                Kept::Unreached(Undecided::Touch(TouchUnread::Curved(
+                    CurvedUnread::Unreadable,
+                ))),
             ),
-            (TouchUnread::Corrupt, Undecided::CorruptInstance, true),
+            (
+                TouchUnread::Corrupt,
+                Kept::Aborts(Undecided::CorruptInstance),
+            ),
         ] {
             let got = TouchSides::Unread(why).unrest(None::<Point3<f64>>);
             assert!(
-                match got {
-                    Some(Unrest::Undecided(got)) => !aborts && got == kind,
-                    Some(Unrest::Aborts(got)) => aborts && got == kind,
+                match (got, want) {
+                    (Some(Unrest::Undecided(got)), Kept::Waits(want))
+                    | (Some(Unrest::Unreached(got)), Kept::Unreached(want))
+                    | (Some(Unrest::Aborts(got)), Kept::Aborts(want)) => got == want,
                     _ => false,
                 },
-                "{why:?}"
+                "{why:?}: {got:?}"
             );
         }
     }

@@ -117,20 +117,6 @@ fn seam_crosses(found: &[ValidationError]) -> bool {
     })
 }
 
-/// Whether the census refused the two solids as undecided.
-fn undecided(found: &[ValidationError]) -> bool {
-    found.iter().any(|e| {
-        matches!(
-            e,
-            ValidationError::CensusUndecidable {
-                a: topo::EntityId::Solid(_),
-                b: topo::EntityId::Solid(_),
-                ..
-            }
-        )
-    })
-}
-
 /// Whether the census decided that the two overlap, by any reading.
 fn overlap(found: &[ValidationError]) -> bool {
     seam_crosses(found)
@@ -179,12 +165,8 @@ where
 
 /// **A rod sunk in a block overlaps it wherever its seam stands**: in the
 /// block's top the seam's own touch decides it, and elsewhere another
-/// reading does. Red if the ruled wall is not read.
-///
-/// *Not yet* where the seam ends inside the top: an end's touch, which
-/// nothing reads, ends the pair's reading ahead of the seam's, and the pair
-/// is refused undecided
-/// (`work/censusread/an-unread-seam-end-hides-the-overlap-its-seam-decides.md`).
+/// reading does. Red if the ruled wall is not read, or the seam's unread
+/// ends in the top hide what it decides.
 #[test]
 fn a_sunk_rod_overlaps_its_block_wherever_its_seam_stands() {
     a_sunk_rod_overlaps_wherever_its_seam_stands::<f64>();
@@ -213,7 +195,7 @@ fn a_barely_sunk_rod_overlaps_its_block() {
             let turned = |depth: f64| (2.0 * depth / rho).sqrt();
             let deep = 1e3 * band.escalate();
             for turn in [turned(deep), PI - turned(deep)] {
-                let found = found(&block(wall, 0.0, turn, 1.0, WITHIN_THE_ROD), &rod);
+                let found = found(&block(wall, 0.0, turn, 1.0, PAST_THE_ROD), &rod);
                 assert!(seam_crosses(&found), "{what}, turned {turn}: {found:?}");
             }
             let turn = turned(0.1 * band.zero());

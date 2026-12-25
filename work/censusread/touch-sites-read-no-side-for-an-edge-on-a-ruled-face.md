@@ -89,7 +89,8 @@ over a narrow post read as a crossing where the two overlap within the band.
 
 **What is left has rows of its own:**
 
-- the pose measured above, a rod *shorter* than its block, is still
-  undecided: `an-unread-seam-end-hides-the-overlap-its-seam-decides` (P1);
+- the pose measured above, a rod *shorter* than its block, needed a ruling
+  too, and is read in the same PR:
+  `an-unread-seam-end-hides-the-overlap-its-seam-decides`;
 - `EdgeEdge`, `EdgeCross` and the seam's ends:
   `two-ruled-sheets-meeting-along-or-across-an-edge-read-no-side`.
