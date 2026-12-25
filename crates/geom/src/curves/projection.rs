@@ -51,7 +51,7 @@
 //! [`NurbsCurve3::project_from_seed`], the raw-Newton entry that exists
 //! for exactly such fixtures and for warm-started consumers.
 
-use geom_core::{Bounds, CertifiedBounds, Point2, Point3, Real};
+use geom_core::{CertifiedBounds, Point2, Point3, Real};
 
 use crate::curves::{NurbsCurve2, NurbsCurve3};
 use crate::projection_policy::{
@@ -107,15 +107,12 @@ macro_rules! nurbs_project {
             pub best: Option<$Projection<T>>,
         }
 
-        /// The seeding sweep is not a certification door and keeps the
-        /// sole bracket bound — module docs' `# Scalars` for why.
-        // sole-bounds: selection — inside the projection macro body: the seed and box doors that
-        // keep the sole bound, the ones that freeze a derivative having tightened to
-        // CertifiedBounds
-        impl<T: Bounds> $Curve<T> {
+        impl<T: CertifiedBounds> $Curve<T> {
             /// The fixed-count seeding sweep (module docs: the seeding
             /// rule). Public for warm-start consumers and the planted
-            /// wrong-branch fixtures; `project` = this + Newton.
+            /// wrong-branch fixtures; `project` = this + Newton. A seed is
+            /// where a search starts, whose foot a reader then certifies,
+            /// so another sampling could cost a foot and never a verdict.
             pub fn project_seed(&self, p: $Point<T>) -> f64 {
                 let kv = self.knots_f64_interim();
                 let mut best_t = kv.domain().0;
@@ -130,9 +127,7 @@ macro_rules! nurbs_project {
                         #[allow(clippy::cast_precision_loss)]
                         let frac = j as f64 / (PROJECT_SEEDS_PER_SPAN - 1) as f64;
                         let t = u0 + (u1 - u0) * frac;
-                        // from_computed: owed(project-seed-evaluates-at-computed-places-under-a-bound-that-admits-a-dual) — project_seed:
-                        //   a sweep's place under a bound that admits a dual
-                        let d = span.eval_in_span(T::from_computed(t)) - p;
+                        let d = span.sampled_in_span(t) - p;
                         let d2 = mid(d.dot(d));
                         // Strict `<`: first minimum wins, NaN never does.
                         if d2 < best_d2 {
@@ -143,9 +138,7 @@ macro_rules! nurbs_project {
                 }
                 best_t
             }
-        }
 
-        impl<T: CertifiedBounds> $Curve<T> {
             /// Projects `p` onto the curve: the fixed seeding sweep
             /// (module docs) followed by [`Self::project_from_seed`].
             /// Deterministic bit-for-bit per D9.
@@ -183,9 +176,7 @@ macro_rules! nurbs_project {
                     let Some(span) = local.span_at(t) else {
                         break ProjectionStop::Degenerate;
                     };
-                    // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — project_from_seed:
-                    //   Newton's iterate, the foot project returns
-                    let (c, c1, c2) = span.ders_in_span(T::from_computed(t));
+                    let (c, c1, c2) = span.ders_in_span_at(t);
                     let r = c - from;
                     // The iteration reads structure through the
                     // brackets; the T-valued jet is what the best
@@ -225,10 +216,7 @@ macro_rules! nurbs_project {
             /// point's negative); `None`
             /// where `t` has no span.
             fn iterate_at(&self, local: &Self, from: $Point<T>, t: f64) -> Option<$Projection<T>> {
-                // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — iterate_at:
-                //   an iterate a run held, the best one it returns
-                let at = T::from_computed(t);
-                let (c, c1, c2) = local.span_at(t)?.ders_in_span(at);
+                let ((c, c1, c2), foot) = local.span_at(t)?.ders_beside_at(self.span_at(t)?, t);
                 let r = c - from;
                 let tang = if mutant("along-is-step") {
                     c1.norm() * c1.dot(r) / (c2.dot(r) + c1.dot(c1))
@@ -239,7 +227,7 @@ macro_rules! nurbs_project {
                 };
                 Some($Projection {
                     t,
-                    foot: self.span_at(t)?.eval_in_span(at),
+                    foot,
                     distance: r.norm(),
                     along: Along::at(t, self.domain(), tang),
                 })
