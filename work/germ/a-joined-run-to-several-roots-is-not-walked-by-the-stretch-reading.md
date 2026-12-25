@@ -2,9 +2,11 @@
 id: a-joined-run-to-several-roots-is-not-walked-by-the-stretch-reading
 kind: issue
 title: A span end's run joining several roots is not walked by the stretch reading where the trim reaches it; the meeting carries only its first root's place
-status: open
+status: closed
 priority: P2
 opened: 2026-12-03
+closed: 2026-12-25
+pr: 10816
 ---
 
 

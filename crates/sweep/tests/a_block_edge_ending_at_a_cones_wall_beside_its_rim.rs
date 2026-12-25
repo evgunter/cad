@@ -246,7 +246,9 @@ fn a_block_whose_edge_passes_the_rim_beside_its_crossing_builds_clear_of_it() {
 /// pose's own readings differ, and an operation holds what it owes or refuses
 /// typed.
 ///
-/// Red (`B ∖ A`) where the rim on the way is not read as the edge's meeting.
+/// Red (`B ∖ A`) where a run with the rim on it refuses as unbuilt. It does
+/// not show the edge split at the rim: the operations build as well where no
+/// joined run is read, the rim's own reading of the block bringing the event.
 #[test]
 fn a_rim_between_the_crossing_and_the_edges_end_is_met() {
     let tol = Tol::witness();

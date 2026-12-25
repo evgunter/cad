@@ -148,7 +148,7 @@ pub(super) enum Side {
 /// **A run read against the face's trim**: its pieces, ascending, each
 /// with its [`Side`].
 pub(super) struct RunRead<T> {
-    pieces: Vec<((T, T), Side)>,
+    pub(super) pieces: Vec<((T, T), Side)>,
 }
 
 impl<T: Decide> RunRead<T> {
@@ -159,31 +159,6 @@ impl<T: Decide> RunRead<T> {
             .iter()
             .all(|(_, side)| matches!(side, Side::End | Side::Clear | Side::Out))
     }
-
-    /// **Where `t` stands against the run** ([`At`]).
-    #[cfg(test)]
-    pub(super) fn at(&self, t: T) -> At {
-        if let Some(&(_, side)) = self.pieces.iter().find(|(piece, _)| holds(*piece, (t, t))) {
-            return At::On(side);
-        }
-        let past = match (self.pieces.first(), self.pieces.last()) {
-            (Some(&((lo, _), _)), Some(&((_, hi), _))) => before(t, lo) || before(hi, t),
-            _ => true,
-        };
-        if past { At::Past } else { At::Unproved }
-    }
-}
-
-/// **Where a parameter stands against a read run** ([`RunRead::at`]).
-#[cfg(test)]
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum At {
-    /// In the piece proved to hold it, of this side.
-    On(Side),
-    /// Proved past the run's pieces, or the run has none.
-    Past,
-    /// Neither proved in a piece nor past them: the order cannot place it.
-    Unproved,
 }
 
 /// **What the run reading answers** ([`super::carrier_touch::Walk::read_run`]).
@@ -532,12 +507,6 @@ impl<T: Decide> Cut<T> {
         }
         out
     }
-}
-
-/// Whether the run `(lo, hi)` is proved to hold the piece `(a, b)`.
-#[cfg(test)]
-fn holds<T: Decide>((lo, hi): (T, T), (a, b): (T, T)) -> bool {
-    not_after(lo, a) && not_after(b, hi)
 }
 
 /// Whether `t` is proved outside the run from the end at `at` to `reach`,

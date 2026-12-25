@@ -182,11 +182,8 @@ pub(crate) enum Held<T> {
     /// The slack a conic's root was located to and not settled within
     /// the band ([`crate::half_angle::Located`]), held only where the root
     /// and both ends of its slack are one span end's meeting by their runs
-    /// ([`place_past`]). The storing door takes no slack: a reader that
-    /// stores a joined meeting's root (a face's trim reading the run's root
-    /// inside the face) is refused `StoreRefusal::Desync`, whose words name
-    /// another cause
-    /// (`work/splice/a-joined-meetings-searched-root-stored-by-a-face-reading-refuses-in-anothers-words.md`).
+    /// ([`place_past`]). The storing door takes no slack, and is asked for
+    /// none: such a root is its end's, and no reader stores it.
     Located(crate::half_angle::Located<T>),
 }
 

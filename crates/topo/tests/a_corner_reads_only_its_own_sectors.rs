@@ -151,9 +151,9 @@ fn assert_corner_crossing(
 /// The generic and hinged corner poses and the needle pose, at two tilts
 /// scaled to the run's band, through every op in both orders: each the
 /// corner's crossing refusal on the arm's tilt. The tilted needle swept
-/// first meets `B`'s `60°` edge on the way: its far long edge ends in band
-/// of `B`'s top off the face and stays in band past that edge, where it is
-/// split.
+/// first is one of them though its far long edge ends in band of `B`'s top
+/// off the face and stays in band past `B`'s `60°` edge: no reading of that
+/// edge refuses first.
 ///
 /// Above ε 1e-7 the two tool poses meet the tool's own fixture first:
 /// its short edge `c` leans `1e-4` m off the block's corner, and its long

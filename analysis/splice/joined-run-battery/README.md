@@ -32,6 +32,13 @@ stretch and not only the run to its root (measured at `13351fe46`).
 | right on main, refused now | 0 | 0 | 1 | 59 |
 | a wrong volume, on either | 0 | 0 | 0 | 0 |
 
+The first column of each battery was measured again at the review's fix pass, with
+the same counts. **With no joined run read at all they are the same but for the
+one lost operation, which then builds**: none of these bodies needs the split,
+and the gains come from the old walk's refusal going. Nor does any of 688
+operations on prisms whose edge starts in band of a brick's face (the
+review's `zz_body_plane`, `zz_body_slow` and `zz_body_two`).
+
 The rest refuse on both, some at another reading. The run of the rim
 battery on main lost 4 of its 1,280 lines to interleaved output.
 

@@ -14,7 +14,7 @@ use super::planar_lane_carrier_rows::{on_face, sweep_a};
 use crate::Body;
 use crate::test_support_fixtures::prism_z;
 use geom_core::exact::Dd;
-use geom_core::{Point3, Tol, Vec3};
+use geom_core::{Point3, Sign, Tol, Vec3};
 
 /// `a · b` over three components.
 fn dot(a: [Dd; 3], b: [Dd; 3]) -> Dd {
@@ -276,6 +276,96 @@ fn a_prism_crossing_a_face_half_a_band_over_its_trim_edge_builds() {
             every_operation_builds(sine, over, false);
         }
     }
+}
+
+/// A triangular prism whose long edges start half a zero band under the plane
+/// of a brick's face `y = 0` and cross it at a sine of `10⁻²`, `run` along,
+/// with the brick's side half way between; and `run`.
+fn prism_beside_a_side() -> ([Body<f64>; 2], f64) {
+    let tol = Tol::witness();
+    let (zero, sine) = (band().zero(), 1e-2);
+    let run = 0.5 * zero / sine;
+    let e = Vec3::new(1.0, sine, 0.0).normalize();
+    let at = |along: f64, off: f64| (e.x * along - e.y * off, e.y * along + e.x * off);
+    let corners = [at(-run, 0.0), at(0.27, 0.0), at(0.0, 0.2)];
+    let prism = prism_z::<f64>(&corners, -0.3, 0.3, tol).body;
+    let brick = crate::test_support_fixtures::brick::<f64>;
+    let brick = brick((-0.5 * run, 1.0), (0.0, 1.0), (-1.0, 1.0), tol);
+    ([prism, brick], run)
+}
+
+/// **Its operations refuse as a kernel fault**, a germ's record lying on both
+/// its bounds, whether or not the long edges are split at the side
+/// (`work/splitdoor/a-prism-starting-in-band-of-a-face-beside-its-side-breaks-a-germ-invariant.md`).
+/// The row pins what the kernel says, and moves with that row.
+#[test]
+fn a_prism_starting_in_band_beside_a_side_breaks_a_germ_invariant() {
+    let tol = Tol::witness();
+    let (bodies, _) = prism_beside_a_side();
+    let [a, b] = bodies.map(|b| crate::finish(crate::Built::of(b), tol).expect("finished"));
+    for got in [
+        crate::union(&a, &b, tol),
+        crate::subtract(&a, &b, tol),
+        crate::subtract(&b, &a, tol),
+        crate::intersect(&a, &b, tol),
+    ] {
+        let why = got.err().expect("refused");
+        assert!(
+            matches!(
+                why,
+                crate::boolean::BooleanError::ClassificationInvariant { what }
+                    if what.starts_with("germ record without a clean")
+            ),
+            "{why:?}"
+        );
+    }
+}
+
+/// **A line split on a face's boundary beside its end is read against that
+/// face again, both pieces of it.** Each long edge of [`prism_beside_a_side`]
+/// is split at the side. The piece back to the start then reads as lying in
+/// the plane, and the piece past it as leaving the split into the brick.
+///
+/// Red where the pieces go on from the next face: neither side is read.
+#[test]
+fn both_pieces_of_a_line_split_beside_its_end_are_read_against_the_face_again() {
+    use crate::boolean::Operand;
+    let (tol, zero) = (Tol::witness(), band().zero());
+    let ([prism, brick], run) = prism_beside_a_side();
+    let low = brick
+        .faces()
+        .map(|(k, _)| k)
+        .find(|&f| crate::face_normal::face_plane(&brick, f).is_some_and(|p| p.normal.y < -0.5));
+    let low = low.expect("the brick's face y = 0");
+    let (mut x, mut y) = (prism.clone(), brick.clone());
+    let mut acc = super::ContactAcc::default();
+    super::sweep_direction(
+        (&mut x, &crate::sector_shape::SlitTips::of(&prism)),
+        &mut y,
+        Operand::A,
+        &crate::boolean::GluedPairs::default(),
+        &mut acc,
+        band(),
+        super::SweepStrategy::Realized,
+        &super::SweepKnobs::default(),
+        None,
+        &mut Vec::new(),
+        &crate::separating::OperandAxes::new(),
+        tol,
+    )
+    .unwrap();
+    let sides = acc.take_line_sides();
+    let split = |v: crate::VertexKey| {
+        let (_, p) = x.vertex_points().find(|(k, _)| *k == v).unwrap();
+        (p.x + 0.5 * run).abs() < zero && p.y.abs() < zero
+    };
+    let lying = sides.lying.iter().filter(|l| l.2 == low).count();
+    let into = sides
+        .leaving
+        .iter()
+        .filter(|((_, _, v, f, _), side)| *f == low && split(*v) && **side == Sign::Negative)
+        .count();
+    assert_eq!((lying, into), (2, 2), "of the two long edges");
 }
 
 /// **And where the edges are straight cubics**, at a sine of `10⁻³`. Split at

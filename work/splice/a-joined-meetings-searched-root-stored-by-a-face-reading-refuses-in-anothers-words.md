@@ -2,10 +2,12 @@
 id: a-joined-meetings-searched-root-stored-by-a-face-reading-refuses-in-anothers-words
 kind: issue
 title: a joined meeting's searched root, read inside a face, is stored and refused in another refusal's words
-status: open
+status: closed
 opened: 2026-12-17
+closed: 2026-12-25
 priority: P3
 cost: E
+pr: 10816
 ---
 
 

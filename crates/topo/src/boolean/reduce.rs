@@ -12616,7 +12616,7 @@ mod end_rule_rows {
     /// geometry is the same: the cubic starts `18K·ε` outside the top
     /// face's edge at `x = 0`, on the plane within its zero, and its own
     /// zero stands `2K·ε` inside the edge. Its verdict, or its refusal.
-    fn r1_joined_cubic_at(y: f64) -> (f64, Result<R1Read, BooleanError>) {
+    fn r1_joined_cubic_at(x0: f64, y: f64) -> (f64, Result<R1Read, BooleanError>) {
         use geom_core::spline::KnotVector;
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
@@ -12627,7 +12627,6 @@ mod end_rule_rows {
         let plane = body.face(top).unwrap().surface().unwrap().clone();
         let slope = 0.5 * zero / (20.0 * k * zero);
         let heights = [0.5 * zero, 0.5 * zero - slope / 3.0, -0.5, -0.5];
-        let x0 = -18.0 * k * zero;
         let height = |s: f64| {
             let r = 1.0 - s;
             heights[0] * r * r * r
@@ -12700,7 +12699,7 @@ mod end_rule_rows {
         let band = Band::linear(Tol::witness()).unwrap();
         let mut lost = Vec::new();
         for y in [0.0, 1.0, 3.0, 10.0, 100.0, 400.0] {
-            let (crossing, read) = r1_joined_cubic_at(y);
+            let (crossing, read) = r1_joined_cubic_at(-18.0 * band.escalate(), y);
             println!("R1TRIM|y={y}|crossing={crossing:e}|{read:?}");
             let kept = match &read {
                 Ok((read @ SpanVerdict::Pierce { .. }, None)) => at_the_edge(read, band.zero()),
@@ -12713,6 +12712,25 @@ mod end_rule_rows {
             }
         }
         assert!(lost.is_empty(), "the pierce is lost: {lost:#?}");
+    }
+
+    /// **A joined root whose every candidate lies inside the face is the
+    /// end's, wherever the part stands**: the same cubic started `30K·ε` inside
+    /// the face's edge, its zero farther in. Moved along `y`, its root is
+    /// proposed on a bracket of two scalars or on one that keeps the end.
+    ///
+    /// Red where the bracket is read against the trim: one that holds the end
+    /// is on no one piece of the run, and refuses.
+    #[test]
+    fn a_joined_root_inside_the_face_is_the_ends_wherever_the_part_stands() {
+        let from = 30.0 * Band::linear(Tol::witness()).unwrap().escalate();
+        for y in [0.0, 1.0, 3.0, 100.0, 450.0] {
+            let (crossing, read) = r1_joined_cubic_at(from, y);
+            assert!(
+                matches!(read, Ok((SpanVerdict::NoInterior, None))),
+                "y = {y}, the zero at {crossing:e}: {read:?}"
+            );
+        }
     }
 
     /// The spline reading of the cubic of
@@ -12988,6 +13006,181 @@ mod end_rule_rows {
             }
         }
         assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    /// **And at every scalar**: the row above's line, and the same line stated
+    /// as a cubic, read at `f64`, at `Dual64` and at `Interval`. Each is split
+    /// at the edge, into the face and out of it, and with the edge past the
+    /// crossing none is.
+    ///
+    /// Red, at one scalar or more, where the run is read by a value that the
+    /// scalar does not hold.
+    // bounds: driver — a test row's generic reader, built at each scalar, calling wall_crossing
+    #[test]
+    fn a_joined_run_over_the_faces_edge_reads_alike_at_every_scalar() {
+        use geom_core::{Dual64, Interval, Real as _};
+        fn read<T>(line: &geom::Curve3<f64>, to: f64, lift: &dyn Fn(f64) -> T) -> SpanVerdict<T>
+        where
+            T: geom_core::Bounds
+                + crate::props::AtRestPolicy
+                + geom_brep::curve_face::StoresCrossing,
+        {
+            let tol = Tol::witness();
+            let unit = ((0.0, 1.0), (0.0, 1.0), (0.0, 1.0));
+            let brick = crate::test_support_fixtures::brick::<T>(unit.0, unit.1, unit.2, tol);
+            let top = crate::test_support_fixtures::face_facing(
+                &crate::test_support_fixtures::brick::<f64>(unit.0, unit.1, unit.2, tol),
+                1.0,
+            );
+            let plane = brick.face(top).unwrap().surface().unwrap().clone();
+            let line = line.fixture_at(geom_core::lift::Stated(lift));
+            wall_crossing(
+                &brick,
+                top,
+                crate::boolean::Operand::B,
+                &plane,
+                &line,
+                lift(0.0),
+                lift(to),
+                Band::linear(tol).unwrap(),
+                &super::door_escalates,
+            )
+            .unwrap()
+        }
+        fn split_at<T: geom_core::Real>(read: &SpanVerdict<T>) -> Option<T> {
+            match read {
+                SpanVerdict::Pierce {
+                    p,
+                    at: super::StandsOn::OnEdge(..),
+                    ..
+                } => Some(p.x),
+                SpanVerdict::NoInterior => None,
+                other => panic!("neither the edge nor nothing: {other:?}"),
+            }
+        }
+        let zero = Band::linear(Tol::witness()).unwrap().zero();
+        for (from, root, met) in [
+            (180.0, -20.0, true),
+            (-180.0, 20.0, true),
+            (100.0, 50.0, false),
+            (-100.0, -50.0, false),
+        ] {
+            let (run, length): (f64, f64) = (root - from, 0.3);
+            let sin = 0.5 / run.abs();
+            let d = Vec3::new(run.signum() * f64::sqrt(1.0 - sin * sin), 0.0, -sin);
+            let start = Point3::new(from * zero, 0.5, 1.0 + 0.5 * zero);
+            let line = geom::Curve3::line(start, geom_core::UnitVec3::squared(d));
+            let knots = geom_core::spline::KnotVector::clamped(
+                vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
+                3,
+            )
+            .unwrap();
+            let net = [0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0].map(|s| start + d * (s * length));
+            let net = geom::NurbsCurve3::new(knots, net.to_vec(), vec![1.0; 4]).unwrap();
+            let cubic = geom::Curve3::Nurbs(std::sync::Arc::new(net));
+            for (what, curve, to) in [("line", &line, length), ("cubic", &cubic, 1.0)] {
+                let base = split_at(&read::<f64>(curve, to, &|x| x));
+                let dual = split_at(&read::<Dual64>(curve, to, &|x| Dual64::constant(x)));
+                let boxed = split_at(&read::<Interval>(curve, to, &|x| {
+                    Interval::from_bounds(x, x)
+                }));
+                let at = [
+                    base,
+                    dual.map(|x| x.without_tangent()),
+                    boxed.map(geom_core::interval::certified_hi),
+                ];
+                assert!(
+                    at.iter()
+                        .all(|x| x.is_some() == met && x.is_none_or(|x| x.abs() < 0.1 * zero)),
+                    "{what}, {from} to {root}: {at:?}"
+                );
+            }
+        }
+    }
+
+    /// **A corner that a joined run passes in the band's gap is not passed by
+    /// for a side it meets farther on**: a line over a brick's top face, from
+    /// `60ε` before the corner to its crossing of the plane past the side
+    /// `x = 0`, which it meets `100ε` along from the corner. It passes the
+    /// corner at `5ε`, and refuses: the piece back to the start would be read
+    /// against no corner. Passing it at some `45ε`, it meets the side.
+    ///
+    /// Red where the nearest place read is taken whatever stands before it.
+    #[test]
+    fn a_corner_in_the_gap_before_the_side_a_joined_run_meets_refuses() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let zero = band.zero();
+        let body =
+            crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let top = crate::test_support_fixtures::face_facing(&body, 1.0);
+        let plane = body.face(top).unwrap().surface().unwrap().clone();
+        let read = |slope: f64| {
+            let at =
+                |y: f64, z: f64| Point3::new(slope * (y - 100.0) * zero, y * zero, 1.0 + z * zero);
+            let start = at(-60.0, 0.5);
+            let d = (at(140.0, 0.0) - start).normalize();
+            let line = geom::Curve3::line(start, geom_core::UnitVec3::squared(d));
+            wall_crossing(
+                &body,
+                top,
+                crate::boolean::Operand::B,
+                &plane,
+                &line,
+                0.0,
+                0.5,
+                band,
+                &super::door_escalates,
+            )
+        };
+        let near = read(0.05);
+        assert!(
+            matches!(near, Err(BooleanError::Escalated { .. })),
+            "5ε from the corner: {near:?}"
+        );
+        let clear = read(0.5);
+        assert!(
+            matches!(&clear, Ok(at) if at_the_edge(at, zero)),
+            "clear of it: {clear:?}"
+        );
+    }
+
+    /// **A side met just past the root does not get in the root's way**: a line
+    /// over a brick's top face at 0.3 rad to its side `x = 0`, outside it, whose
+    /// crossing of the plane, `50ε` along from its start, stands `6ε` from the
+    /// side in the plane. It meets the side farther on, still within the band
+    /// of the plane, and the start has the crossing.
+    ///
+    /// Red where the line is read against the side on the run alone, which ends
+    /// in the band's gap of it.
+    #[test]
+    fn a_side_met_just_past_the_root_does_not_get_in_its_way() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let zero = band.zero();
+        let body =
+            crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let top = crate::test_support_fixtures::face_facing(&body, 1.0);
+        let plane = body.face(top).unwrap().surface().unwrap().clone();
+        let (sin, cos) = 0.3_f64.sin_cos();
+        let root = Point3::new(-6.0 * zero, 0.3, 1.0);
+        let start = root + Vec3::new(-50.0 * sin, -50.0 * cos, 0.5) * zero;
+        let line = geom::Curve3::line(
+            start,
+            geom_core::UnitVec3::squared((root - start).normalize()),
+        );
+        let got = wall_crossing(
+            &body,
+            top,
+            crate::boolean::Operand::B,
+            &plane,
+            &line,
+            0.0,
+            0.3,
+            band,
+            &super::door_escalates,
+        );
+        assert!(matches!(got, Ok(SpanVerdict::NoInterior)), "{got:?}");
     }
 
     /// **An edge with both ends on a wall meets the face's side it passes over

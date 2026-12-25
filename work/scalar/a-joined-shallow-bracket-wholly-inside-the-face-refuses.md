@@ -2,12 +2,13 @@
 id: a-joined-shallow-bracket-wholly-inside-the-face-refuses
 kind: issue
 title: a joined shallow bracket wholly inside the face refuses: is a crossing within reach of an end vertex on the face that vertex's meeting or a pierce of the face?
-status: open
+status: closed
 opened: 2026-12-14
+closed: 2026-12-25
 priority: P2
 cost: M
-design: true
 refs: [9147]
+pr: 10816
 ---
 
 
@@ -42,4 +43,4 @@ What may still over-refuse is the reading of a joined bracket that keeps the end
 
 ## 2026-12-24: the bracket is not read against the face (branch `splice/joined-run-boundary`)
 
-The face reading reads a joined run from the end and not from the root (`face_reading::on_the_run`), so a joined bracket is read against no trim, whether or not it holds the end. Where the run meets no member of the face's boundary, the meeting is the end vertex's, which is the answer this row was left asking for. By the code; r2's probe was not run again.
+The face reading reads a joined run from the end and not from the root (`face_reading::on_the_run`), so a joined bracket is read against no trim, whether or not it holds the end. Where the run meets no member of the face's boundary, the meeting is the end vertex's, which is the answer this row was left asking for. Row: `topo`'s `end_rule_rows::a_joined_root_inside_the_face_is_the_ends_wherever_the_part_stands`, r2's cubic at its offsets along `y`.
