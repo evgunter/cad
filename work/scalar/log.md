@@ -3103,3 +3103,11 @@ Main merged in (ten merges, no change to a rule). Every open PR's state was read
 The P1 row `a-parts-findings-fall-silent-where-a-cap-refused-what-they-are-read-off` has its draft: each node of a part that a cap refused crosses the seam as a could-not-look finding, once per part, through every host. Frozen at `88be6e1cc8c`, reviewed by a session of its own; brief `briefs/review-a-host-says-what-a-cap-refused-in-its-part.md` on `scalar/briefs`. ASSEMBLY.md gets a bullet that applies `[failure]` to its page's rule. I read it as no new decision, and the reviewer judges it too.
 
 PR 10877's slow rows are at 818 of 820, with main's own red alone. Its lane times one row that ran 13 times over its recorded time, on its head and on main, before it reports.
+
+## 2026-12-25 04:00Z: PR 10959's review is in, approve with fixes
+
+`geom-brep`'s bounds. All 48 `cap` markers were followed to their last reader, and six have the wrong class; no value moves. Two pick the carrier that is stored (`LAY_ROUNDS`, `LAY_PIECES`), three end in an arm that says nothing (`QUOTIENT_WORK_MAX`, `WINDOW_COPIES`, `SAMPLED_CUTS`), and one always runs in full. Five of the six have one cause: the reason said "refuses", which was true of the constant's own function and not of what its caller does with the refusal. `topo`'s lane is told.
+
+The row `a-body-stands-whose-edge-check-4-ran-out-of-work-on` gets its first input that more work answers: a flat floor of degree 19 in 22 spans beside a cylinder. It stays P2, since it takes degree 19 and no whole body was built. Fix list `briefs/fix-geom-breps-bounds-say-what-they-are.md`.
+
+PR 10920's `editor-core` fast set is green at its reviewed head, 3,648 of 3,648. It waits for PR 10933.
