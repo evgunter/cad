@@ -123,3 +123,7 @@ each moved body to the volume of the body cut at the moved plane.
   (`reanchor-does-not-extend-a-spline-carrier-the-wall-would-carry`).
 - **Two faces moving**, reached through `offset_surfaces_together`: the corner
   is read as one move and then the other, in both orders, and the two agree.
+- **At ε 1e-6 the end face of the second body moved by -0.6 escalates**, its
+  two corner readings 2.9e-6 apart (`VertexAgreement`). PR 10717's first
+  parent `5a491af1a` refuses it with the same margin to the last digit, so the
+  loss is not this unit's or PR 10717's.
