@@ -1882,12 +1882,12 @@ impl<T: geom::StoresFoot> Polish<'_, T> {
         {
             return Ok(None);
         }
-        let (s, t) = super::tangent::closest_pair(
+        let [s, t] = super::tangent::placed(super::tangent::closest_pair(
             (self.span_a, self.span_b),
             (s0, t0),
             |_| true,
             (hold(self.span_a), hold(self.span_b)),
-        );
+        ));
         let ((p, da), (q, db)) = (self.a.ders(s), self.b.ders(t));
         // Every pair of the window within the escalation has its first
         // point within `region` of the start along the first carrier, and

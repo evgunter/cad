@@ -47,6 +47,12 @@
 //! tangent of the equation the root solves, `dt/dp = −(∂g/∂p)/g′(t)`
 //! with `g′ = C″·(q − C) − |C′|²`, refusing where `g′` is not decided
 //! nonzero (`FootRead::LiftSlope`). No tangent is set to zero.
+//!
+//! **A root of another equation is stored the same way**
+//! ([`StoresFoot::found`]): a closest pair, a contact, a point read at one.
+//! Its search ran on the value channel, its caller has decided what it
+//! needs of it there, and the dual side adds the tangent of the equation
+//! that the caller says it solves.
 
 use geom_core::k_stats::{detached, prove, splice, splice_superseded};
 use geom_core::solved::{Checked, Reach, Unadmitted, decide_admit};
@@ -334,6 +340,27 @@ pub fn with_reads<V: Decide<Value = V>, R>(
         far: &far,
         end: None,
     })
+}
+
+/// **The equation of `q`'s foot at a place of a carrier**, `(c, d1, d2)`
+/// the carrier's point and derivatives there: the along-residual
+/// `g = C′·(q − C)`, and how fast it falls along the carrier,
+/// `|C′|² − C″·(q − C)`, positive at a least distance.
+fn foot_equation<T: Real>(q: Point3<T>, (c, d1, d2): (Point3<T>, Vec3<T>, Vec3<T>)) -> (T, T) {
+    let off = q - c;
+    (d1.dot(off), d1.dot(d1) - d2.dot(off))
+}
+
+/// **The Newton step of `q`'s foot from a place of a carrier**, `(c, d1,
+/// d2)` the carrier's point and derivatives there: for
+/// [`StoresFoot::found`], the step that gives a foot its tangent. Its
+/// divisor is positive where the carrier's radius of curvature there is
+/// past the gap; at a carrier's own centre of curvature there is no foot
+/// to follow, and the step is not real.
+#[must_use]
+pub fn foot_step<T: Real>(q: Point3<T>, jet: (Point3<T>, Vec3<T>, Vec3<T>)) -> T {
+    let (along, fall) = foot_equation(q, jet);
+    along / fall
 }
 
 /// The along-residual `C′·(q − C)` and the speed `|C′|`, read at `T`.
@@ -935,9 +962,11 @@ mod sealed {
     pub trait Sealed {}
 }
 
-/// **The scalars a foot is stored at** (module docs): the admitting
-/// door where the scalar certifies, the base's door and the root's
-/// tangent at a dual.
+/// **The scalars a root found on the value channel is stored at**: a foot
+/// by its own check ([`Self::store_foot`], module docs), and any other
+/// root, or a number read off one, by the equation it solves
+/// ([`Self::found`]). A scalar that certifies has the admitting door and no
+/// tangent to add; a dual has its base's door and the root's tangent.
 pub trait StoresFoot: Decide + sealed::Sealed {
     /// The foot of `q` the search `found`, admitted on the carrier
     /// `jet` reads at `Self`, `base` the same carrier on the value
@@ -958,15 +987,16 @@ pub trait StoresFoot: Decide + sealed::Sealed {
     /// of the equations it solves**: `step` reads a step to the solution
     /// from `found` held fixed, whose own value is dropped and whose tangent
     /// is `found`'s, each value bit for bit. A scalar that carries no tangent
-    /// gives `found` back and never calls `step`. A search
-    /// so hands its root out as a value, and the root stands at `Self` with
-    /// the tangent `step` gives it and never with another.
+    /// gives `found` back and never calls `step`. A search so hands its root
+    /// out as a value, and the root stands at `Self` with the tangent `step`
+    /// gives it and never with another.
     ///
     /// **What the caller owes** is that `step` is that of the equations
     /// `found` solves or, for a number that is a function of such a root,
     /// that number read at the root's own tangent. A step that hands back
     /// what it was given claims that the root stands still, and nothing
-    /// here can tell.
+    /// here can tell, so `scripts/gates/from-computed-sites.sh` lists the
+    /// functions that call this.
     ///
     /// Nothing refuses: a step with no bound, over a divisor that is zero or
     /// straddles it, gives a tangent that is not real (ERROR-DESIGN E9).
@@ -1115,17 +1145,15 @@ where
         let qv = Point3::new(q.x.value, q.y.value, q.z.value);
         let (value, reach) = B::store_foot(found, qv, base, base, band)?;
         // `g` at the value held fixed: its tangent is `∂g/∂p`, per slot.
-        let (c, d1, _) = jet(Self::still(value));
-        let held = d1.dot(q - c);
-        let (cb, d1b, d2b) = base(value);
-        let slope = d2b.dot(qv - cb) - d1b.dot(d1b);
+        let (held, _) = foot_equation(q, jet(Self::still(value)));
+        let (_, fall) = foot_equation(qv, base(value));
         match geom_core::k_stats::decide(
             FootRead::LiftSlope,
-            Margin::sign_of(slope),
+            Margin::sign_of(-fall),
             Band::enclosure_sign(),
         ) {
             Ok(Sign::Positive | Sign::Negative) => {
-                Ok((Self::new(value, held.deriv.map(|d| -(d / slope))), reach))
+                Ok((Self::new(value, held.deriv.map(|d| d / fall)), reach))
             }
             Ok(Sign::Zero) => Err(FootRefusal::FlatSlope(None)),
             Err(diag) => Err(FootRefusal::FlatSlope(Some(diag.erased()))),

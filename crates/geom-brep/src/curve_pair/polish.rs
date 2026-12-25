@@ -16,8 +16,8 @@
 //!
 //! **It runs on the value channel** (`T: Decide<Value = T>`), so no pair
 //! leaves it with a tangent that is not true: its callers read it through
-//! `super::tangent::closest_pair`, which hands the pair out at the scalar
-//! the body is built at, with the tangents of what it solves.
+//! `super::tangent::closest_pair`, which hands the pair out on that channel
+//! too, and `super::tangent` gives a meeting the tangents of what it solves.
 //!
 //! **At an enclosing scalar the search is `f64` structure**
 //! (`geom::projection_policy`'s "f64 structure + T payload"): a step
@@ -26,7 +26,7 @@
 //! `Real::from_computed`, a point. A step read from a whole enclosure
 //! would be a step from every point of it, which grows the iterate by
 //! the box's spread each step rather than closing on the pair. **A step
-//! whose value is a point is taken at `T`**: at `f64`, and at `Sym`
+//! whose value is a point is taken as it is**: at `f64`, and at `Sym`
 //! over `f64`, where the iterate keeps its symbols. At `f64` the two are
 //! the same bits.
 //!
@@ -65,8 +65,8 @@ pub(super) type Hold<T> = Option<(T, T)>;
 /// **Gauss–Newton from `(s, t)` toward the closest pair of the carriers
 /// `a` and `b`, held to the parameter runs `hold` names**, one per
 /// carrier (`None` holds nothing), a step taken where `keep` accepts the
-/// metres it moves the pair (read at `T` at the iterate): the pair. A
-/// step whose value is a point is taken at `T`; one that is an enclosure
+/// metres it moves the pair (read at the iterate): the pair. A
+/// step whose value is a point is taken as it is; one that is an enclosure
 /// moves the iterate by its middle, and the search is `f64` structure
 /// from there on (module docs). **Where the normal system is singular, or
 /// so near it that `keep` refuses its step, the step is the least-norm one
