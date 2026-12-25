@@ -4841,6 +4841,61 @@ mod crossing_and_turn_rows {
         );
     }
 
+    /// **A pole read over a box is not passed at an arm that is only the
+    /// longest member's** (`work/onehome/a-charts-pole-verdict-over-a-slide-box-is-levered-at-the-boxs-longest-arm.md`):
+    /// the tilt is one number at every member and its number two wide, and
+    /// the arm is the box's upper end, so a member with a shorter arm is
+    /// opposed where the box must not read a definite sign. Undecided while
+    /// the arm entered as an unknown; built where it is read at its number.
+    #[test]
+    #[ignore = "a-charts-pole-verdict-over-a-slide-box-is-levered-at-the-boxs-longest-arm"]
+    fn a_pole_over_a_box_is_not_passed_at_the_longest_members_arm() {
+        use crate::sym::{ParamSymbol, Sym, SymBudget, with_session};
+        let b = band();
+        let (long, short) = (100.0 * ARM, ARM);
+        let tilt = 3.0 * b.escalate() / long;
+        let member = RigidMotion::least_turn(
+            UnitVec3::exact_x(),
+            at_chord(tilt),
+            Point3::origin(),
+            crate::test_support::fixture_lever(short),
+            SITE,
+            b,
+            Tol::witness(),
+        );
+        assert_eq!(member.err(), Some(TurnError::Opposed), "the short member");
+        let budget = SymBudget {
+            max_terms: 4096,
+            max_degree: 128,
+        };
+        let ((), _) = with_session(budget, || {
+            type S = Sym<Interval>;
+            let x = S::param_over(
+                ParamSymbol::new(test_utils::symbol_id("pole_over_a_box")),
+                Interval::from_bounds(0.0, 1.0),
+                0.0,
+                1.0,
+            );
+            let zero = S::from_f64(0.0);
+            let across = (x + S::from_f64(tilt)) - x;
+            let along = S::from_f64(tilt * tilt / 2.0 - 1.0);
+            let got = RigidMotion::least_turn(
+                UnitVec3::by_construction(Vec3::new(S::from_f64(1.0), zero, zero)),
+                UnitVec3::by_construction(Vec3::new(along, across, zero)),
+                Point3::new(zero, zero, zero),
+                crate::test_support::fixture_lever(long),
+                SITE,
+                b,
+                Tol::witness(),
+            );
+            assert!(
+                !matches!(got, Ok(_) | Err(TurnError::IllConditioned { .. })),
+                "the box passes the pole its shortest member fails: {:?}",
+                got.map(|_| ())
+            );
+        });
+    }
+
     /// **At the dual scalar a pair one direction only in value keeps its
     /// turn's derivative**: `a = x̂`, and `b = (cos t, sin t, 0)` seeded at
     /// `t = 0`, so `b`'s value is `x̂` while its derivative is `ŷ`. The
