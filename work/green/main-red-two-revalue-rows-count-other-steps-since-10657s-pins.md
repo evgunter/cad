@@ -84,3 +84,7 @@ bisected. The pins of both rows that were taken in PR 11024 are from a branch
 and not from any main in the table. Not run at main's tip, nor at another ε.
 
 ATTEMPTS has the note on its log. It re-pins them on main's tip, at the three ε.
+
+**Claimed by ATTEMPTS, 2026-12-25**: PR 10503's lane takes the pins again at
+main's tip, at the three ε, and settles what becomes of the row whose document
+no longer parts.

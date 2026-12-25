@@ -2,10 +2,12 @@
 id: a-rest-whose-area-is-not-read-finishes-with-no-finding
 kind: issue
 title: Two opposed faces whose shared area the census does not read are left to their cells with no finding, and a union builds the seat in as a crack
-status: open
+status: closed
 opened: 2026-12-25
 priority: P0
 cost: M
+closed: 2026-12-25
+pr: 11106
 ---
 
 `docs/DESIGN.md` `[failure]`: a cap decides whether there is an answer, never
@@ -37,3 +39,16 @@ and a union with an L builds the crack.
 **Closed where** two opposed faces on one decided carrier whose shared area is not
 read are recorded as the rest that they are, or are a finding that carries the
 region door's refusal.
+
+## Closed by PR 11106 (2026-12-25)
+
+One question, `rests_over_area` (`crates/topo/src/census.rs`), says whether two opposed
+faces on one decided carrier share an area: the region door in either frame order, and
+where it refuses, a point certified strictly inside both faces. Where neither answers and
+the faces are not shown apart, the pair is a finding that carries the region door's
+refusal.
+
+**Left to other rows.** An operation still reads no contact that an operand's census left
+open, and joins the operand's pieces across it:
+`an-op-does-not-see-an-operands-unread-contact`. A joint on record still clears a whole
+curved wall: `a-vf-record-defers-a-whole-curved-face-pair-at-the-backstop`.
