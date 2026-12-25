@@ -68,12 +68,13 @@ fn a_joint_decision_is_proven_only_when_both_are() {
 /// another margin's. Red where a session numbers its entries from its start.
 #[test]
 fn a_margin_discharges_only_in_its_own_session() {
-    let (carried, _) = with_deferred_session(budget(), SymRules::shipped(), SymRetry::none(), || {
-        let x = p("x", 1.0);
-        let carried = [zero(x - x), zero(x - p("y", 1.0))];
-        assert_eq!(carried.map(discharge), [true, false]);
-        carried
-    });
+    let (carried, _) =
+        with_deferred_session(budget(), SymRules::shipped(), SymRetry::none(), || {
+            let x = p("x", 1.0);
+            let carried = [zero(x - x), zero(x - p("y", 1.0))];
+            assert_eq!(carried.map(discharge), [true, false]);
+            carried
+        });
     let (got, _) = with_deferred_session(budget(), SymRules::shipped(), SymRetry::none(), || {
         let z = p("z", 1.0);
         let own = [zero(z - z), zero(z - z)];

@@ -949,7 +949,6 @@ impl LoftRim {
 #[derive(
     Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
 )]
-#[serde(deny_unknown_fields)]
 pub enum PartEnd {
     /// Where the pieces do, at a vertex of every section it lies on.
     Vertex,
@@ -967,7 +966,6 @@ pub enum PartEnd {
 #[derive(
     Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
 )]
-#[serde(deny_unknown_fields)]
 pub enum LoftFacing {
     /// A straight side.
     Side(ProfileEdgeRef),
@@ -1023,7 +1021,8 @@ impl ProfileVertexRef {
     }
 
     /// The piece that starts here.
-    pub(crate) fn piece(&self) -> ProfileEdgeRef {
+    #[must_use]
+    pub fn piece(&self) -> ProfileEdgeRef {
         match self.clone() {
             Self::Piece { step, role, member } => ProfileEdgeRef::Piece { step, role, member },
             Self::Section { circle, role } => ProfileEdgeRef::Section { circle, role },

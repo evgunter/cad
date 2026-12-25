@@ -304,9 +304,9 @@ thread_local! {
 }
 
 /// **`compare` run with every deferred Zero written as what it defers**: for a
-/// comparison by text of one derivation's margins with another's. An entry's
-/// number is the process's count, so two derivations of one Zero carry two, and
-/// neither says anything of the margin.
+/// comparison by text of one derivation's margins with another's, which their
+/// entries' numbers would part and which leaving the number out would pass
+/// over.
 #[cfg(any(test, feature = "read-pins-testing"))]
 pub(crate) fn spelling_entries<R>(compare: impl FnOnce() -> R) -> R {
     struct Restore(bool);
@@ -319,35 +319,40 @@ pub(crate) fn spelling_entries<R>(compare: impl FnOnce() -> R) -> R {
     compare()
 }
 
-/// The entry at `index` in words, inside [`spelling_entries`]: each Zero by its
-/// node, what its number says of that, and the nodes its value rests on, and
-/// the two halves of a joined one after it, in order. `None` elsewhere, and for
-/// an entry that the installed session does not hold, which keeps its number
-/// and so equals no other.
+/// Whether this is inside [`spelling_entries`].
 #[cfg(any(test, feature = "read-pins-testing"))]
-pub(crate) fn spelled(index: u32) -> Option<String> {
+pub(crate) fn spelling() -> bool {
+    SPELLING.get()
+}
+
+/// The entry at `index` in words: each Zero by its node, what its number says
+/// of that, and the nodes its value rests on, which every set holds in one
+/// order, and the two halves of a joined one after it, in theirs. An entry that
+/// the installed session does not hold is its number, and so equals no other.
+#[cfg(any(test, feature = "read-pins-testing"))]
+pub(crate) fn spelled(index: u32) -> String {
     use core::fmt::Write as _;
-    if !SPELLING.get() {
-        return None;
-    }
-    let mut text = String::new();
+    let mut text = String::from("deferred");
     let mut stack = vec![index];
     while let Some(next) = stack.pop() {
-        match entry(next)? {
-            Pending::Proven => text.push_str(" Proven"),
-            Pending::Zero(node, beside, rests) => {
+        match entry(next) {
+            None => {
+                let _ = write!(text, " unheld {next}");
+            }
+            Some(Pending::Proven) => text.push_str(" proven"),
+            Some(Pending::Zero(node, beside, rests)) => {
                 let on: Option<Vec<SymId>> = rests
                     .zeros()
                     .map(|zeros| zeros.into_iter().map(|(node, _)| node).collect());
-                let _ = write!(text, " Zero({node:?}, {beside:?}, {on:?})");
+                let _ = write!(text, " zero({node:?}, {beside:?}, {on:?})");
             }
-            Pending::Both(a, b) => {
-                text.push_str(" Both");
+            Some(Pending::Both(a, b)) => {
+                text.push_str(" both");
                 stack.extend([b, a]);
             }
         }
     }
-    Some(text)
+    text
 }
 
 /// **How large the expressions behind `margin`'s Zeros are**: the
