@@ -48,17 +48,13 @@ At a normal on an axis the placement has a derivative, since the general
 construction runs smoothly through that pose and the aligned one is its
 value there, so nothing is forfeited. By reader:
 
-- **`mate::turn::across`** has one spelling, `e − n(n·e)`, and the
-  selection picks `e` alone. In value that is the axis; it leans as `n`
-  does.
-- **`Chart::slide_direction` and the settle's frames-lane translation**
-  read `Chart::mated_axis`, the carried axis with its part along `d`
-  taken off (`S·e_a − d·n_a`, and `d` in `n`'s sense for the axis
-  itself). In value that is the carried axis, `n_a` being zero. The
-  carried axis alone is right where the mate holds no translation
-  (`Seat::Free`), and is kept there.
-- **`Chart::seated`** is unchanged: it dots the carried axis with a
-  vector across `d`, so the two axes read the same to first order.
+- **`mate::turn::across`** is the axis exactly in value, and tilts as
+  `e − n(n·e)` does.
+- **`Chart::slide_direction`, `Chart::seated` and the settle's
+  frames-lane translation** read `Chart::frame_axis`: the carried axis in
+  value, moving as its part in what the mate leaves does (`S·e_a − d·n_a`,
+  and `d` in `n`'s sense for the axis itself). Beside a mate that holds
+  no translation (`Seat::Free`) it is the carried axis whole.
 - **`Chart::span`** (this row's `spans`) and `slides_left_along` answer a
   selection and build nothing.
 - **`Chart::charted`'s identity shortcut** is gone from main.
@@ -66,8 +62,10 @@ value there, so nothing is forfeited. By reader:
 Two siblings by `SolveScalar::exactly_zero`, live at `Dual<Interval>`
 over a point box, where a coordinate is `[0, 0]` and moves:
 `mate::solve::on_its_axis` replaced a direction by the constant axis, and
-`mate::value::turn_to` dropped how a measured spin of zero moves. Both now
-keep the tangent (`SolveScalar::read_exactly`).
+the settle dropped how a measured spin of zero moves the copy's origin
+(`turned_origin`). Every such read goes through
+`SolveScalar::read_exactly`, which each scalar states for itself, a
+symbol by what it wraps.
 
 Rows: `mate::value` `an_aligned_charts_tangent_is_the_placements_derivative_in_every_slot`
 (central differences of `f64` placements, over kinds, axes, senses,
