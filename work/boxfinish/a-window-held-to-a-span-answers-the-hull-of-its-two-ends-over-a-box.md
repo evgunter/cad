@@ -18,7 +18,7 @@ the one end to the other, the whole edge.
 
 **Found by** a disc standing on another of its radius and turned, 0.7 rad, with the
 prototype rule of
-`work/conic/a-circles-closed-foot-leaves-a-second-order-remainder-in-its-gap-over-a-box`
+`work/boxfinish/a-circles-closed-foot-leaves-a-second-order-remainder-in-its-gap-over-a-box`
 and one witness for a shared run. The seam vertex `(1, 0, 1)` of the lower disc is
 asked against the half wall of the upper that does not hold it. Every ruling path
 from it meets the rim's other crossing, at `(-1, 0, 1)`, open since the rim was split
