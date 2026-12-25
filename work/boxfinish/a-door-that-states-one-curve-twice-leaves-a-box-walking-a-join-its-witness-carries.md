@@ -27,6 +27,11 @@ and a statement does not. topo has 3, all of them hand-built fixtures. sweep has
 | 15 circles, 1 line | an axial offset mints each edge's new curve on its own (`offset_axial::mint_carrier`) |
 | 6 circles | a blend's contact arcs (`sweep`'s `blend::surgery::attach_contact`) |
 
+**Which a document meets.** Over editor-core's fast suite, 4 joins at `f64` go by
+equal numbers: 3 on a blend's contact arcs (`edit_bore_two_rims`), 1 on the
+Boolean's chord in a plane face (`coincidence_door`). No document there, and none
+of `revalue_corpus` with its slow rows, reaches an edge join's carrier over a box.
+
 No suite of imported bodies was counted. The other offset doors
 (`offset_together`, `replace_face`) also move each edge's curve on its own, and
 no join in these suites met one.
