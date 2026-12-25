@@ -241,6 +241,8 @@ gates! {
     PathLegLength => Sized(LEG_LENGTH_LEVER), "whether an authored leg has any length";
     /// A stored line's miss of its own segment's end, `‖a + length·director − b‖`, read back outside the log by the door that built it (`seg::read_back_line`).
     PathLineReach => Sized(COINCIDENCE_RECOURSE), "whether a stored line's stride reaches its segment's end";
+    /// How far short of a full turn a fillet's trimmed run is on an arc side with a point of its own, in metres of arc.
+    PathFilletRunFull => Sized(COINCIDENCE_RECOURSE), "whether an arc side's trimmed run is short of a full turn";
     /// A rectangle's width or height metered against zero.
     PathRectangleSide => Sized(COINCIDENCE_RECOURSE), "whether a rectangle's side is zero or negative";
     /// The lever arm the seam arrival's own turn and side gates are metered through.
