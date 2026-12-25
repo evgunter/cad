@@ -6874,6 +6874,8 @@ mod tests {
     fn an_arc_that_runs_either_way_over_a_box_is_placed_neither() {
         use geom::Curve3;
         use geom_core::{Decide, Interval, Size};
+        // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: a row
+        // of `run_between`, whose bound this is
         fn placed<T: Decide + geom_core::Bounds>(to: T) -> Result<bool, super::NoRun> {
             let size = Size::one();
             let c = Curve3::circle(Point3::origin(), Vec3::unit_z(), size, Vec3::unit_x());
