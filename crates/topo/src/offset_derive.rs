@@ -244,7 +244,11 @@ fn unread_sentence(why: geom_brep::curve_face::CrossWhy) -> &'static str {
                     unread.sentence()
                 })
         }
-        geom_brep::curve_face::CrossWhy::Pose(_) => "the edge's pose against it was not read",
+        // A reading in the band escalates and is never `Unread`, and an
+        // end's is always one: of these two only a pose's limit gets here.
+        geom_brep::curve_face::CrossWhy::Pose(_) | geom_brep::curve_face::CrossWhy::End { .. } => {
+            "the edge's pose against it was not read"
+        }
     }
 }
 

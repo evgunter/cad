@@ -180,6 +180,8 @@ failure-output = "immediate-final"
 #    0.74 s  topo loop_winding::wall_rows::an_edge_left_out_on_a_wall_is_charged_a_disc
 #    0.55 s  topo loop_winding::wall_rows::no_movement_within_eps_turns_over_an_island_that_is_read
 # Over the bar of any fast-set test when they merged (hosted gate, alone):
+#    3.64 s  editor-core::all a_leaning_extrude::a_wall_that_leans_back_along_its_traced_face_proves_by_its_heading
+#    1.59 s  sweep::all review_reach_on_values::every_way_the_reach_ends_at_a_dual_is_its_bases
 #    1.61 s  topo loop_winding::wall_rows::an_island_a_movement_turns_over_refuses_naming_its_two_edges
 #    1.01 s  geom-brep contact::tests::two_walls_breakpoints_beside_each_other_are_read_either_way_round
 #    6.39 s  editor-core::all a_gather_records_its_gate_once_at_every_taker::a_pin_slid_out_of_a_notch_turns_a_reading_and_is_not_parted
@@ -4156,6 +4158,8 @@ not (
   (binary_id(topo) & test(=rim_wedge::cut_fuzz::a_touch_rests_on_no_first_cut)) |
   (binary_id(sweep::all) & test(=blend_band_reach_rows::two_boss_feet_meter_each_other_and_say_which_stop_they_met)) |
   (binary_id(topo) & test(=loop_winding::wall_rows::an_island_a_movement_turns_over_refuses_naming_its_two_edges)) |
+  (binary_id(editor-core::all) & test(=a_leaning_extrude::a_wall_that_leans_back_along_its_traced_face_proves_by_its_heading)) |
+  (binary_id(sweep::all) & test(=review_reach_on_values::every_way_the_reach_ends_at_a_dual_is_its_bases)) |
   (binary_id(topo) & test(=loop_winding::turn_rows::the_shapes_no_movement_reverses_are_read)) |
   (binary_id(topo) & test(=loop_winding::turn_rows::no_movement_within_eps_turns_over_a_loop_that_is_read)) |
   (binary_id(topo) & test(=loop_winding::turn_rows::a_loop_a_movement_turns_over_refuses_naming_its_two_edges)) |
