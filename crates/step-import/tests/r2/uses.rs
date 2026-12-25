@@ -71,7 +71,7 @@ fn uses() {
                 let read = |x: Result<topo::BooleanResult<f64>, topo::BooleanError>| -> Result<(f64, f64), String> { match x.map_err(said)?.body() { None => Ok((0.0, 0.0)), Some(b) => vol(&b.body) } };
                 let clock = Instant::now();
                 let both = run(&|| {
-                    let (u, a) = read(topo::unite(&cup, &brick, tol))?;
+                    let (u, a) = read(topo::union(&cup, &brick, tol))?;
                     let (i, c) = read(topo::intersect(&cup, &brick, tol))?;
                     let (d, e) = read(topo::subtract(&cup, &brick, tol))?;
                     Ok(near(u + i, v + vb, pad + a + c) && near(d + i, v, pad + c + e))

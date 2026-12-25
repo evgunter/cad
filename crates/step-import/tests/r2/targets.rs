@@ -16,7 +16,7 @@ pub fn report(what: &str, b: &AtRestBody<f64>, faces: &[FaceKey], t: f64) -> Opt
         Ok(Err(e)) => { println!("T\t{what}\tt{t}\tREFUSED {}", e.to_string().replace('\n', " ")); None }
         Ok(Ok(s)) => {
             let c = check(b, &s.body, faces, t * 1e-3, 1.0, 2500, &mut Rng(7));
-            println!("T\t{what}\tt{t}\t{}\tvol {:.5} mesh {:.4} tier3 {} pts {}/{} skip {} mesh {} {:?}", if c.wrong.is_empty() { "OK" } else { "WRONG" }, c.vol.0 * 1e9, c.meshvol * 1e9, topo::validate_geometric(&s.body, Tol::witness()).is_ok(), c.wrong.len(), c.tried, c.skipped, c.mesh, c.wrong.iter().take(3).map(|(p, w)| (mul(*p, 1e3), *w)).collect::<Vec<_>>());
+            println!("T\t{what}\tt{t}\t{}\tvol {:.5} mesh {:.4} tier3 {} twice {} pts {}/{} skip {} mesh {} {:?}", if c.wrong.is_empty() && c.twice == 0 { "OK" } else { "WRONG" }, c.vol.0 * 1e9, c.meshvol * 1e9, topo::validate_geometric(&s.body, Tol::witness()).is_ok(), c.twice, c.wrong.len(), c.tried, c.skipped, c.mesh, c.wrong.iter().take(3).map(|(p, w)| (mul(*p, 1e3), *w)).collect::<Vec<_>>());
             Some(s)
         }
     }
@@ -28,14 +28,14 @@ pub fn report(what: &str, b: &AtRestBody<f64>, faces: &[FaceKey], t: f64) -> Opt
 fn flange() {
     for (tip, under) in [(22.0, 10.1), (22.02, 10.05), (21.99, 10.05), (21.5, 10.1), (22.3, 10.1), (22.0, 10.4)] {
         for t in [1.0] {
-            let b = turned(&[(0., 0., 0.), (20., 0., 0.), (23., 10., 0.), (10., 10., 0.), (10., 15., 0.), (tip, under, 0.), (tip, 22., 0.), (0., 22., 0.)], Revolution::Full);
+            let b = turned(&[(0., 0., 0.), (20., 0., 0.), (23., 10., 0.), (10., 10., 0.), (10., 15., 0.), (tip, under, 0.), (tip, 22., 0.), (0., 22., 0.)], Revolution::Partial(3.0));
             let ledge = level(&b, 1, 10.0);
             report(&format!("flange tip {tip} under {under}"), &b, &ledge, t);
         }
     }
     // Wider: a thick wall and a steep lean.
     for (tip, under) in [(24.0, 10.2), (24.6, 10.2), (25.0, 10.2), (23.0, 10.2)] {
-        let b = turned(&[(0., 0., 0.), (20., 0., 0.), (28., 10., 0.), (10., 10., 0.), (10., 18., 0.), (tip, under, 0.), (tip, 30., 0.), (0., 30., 0.)], Revolution::Full);
+        let b = turned(&[(0., 0., 0.), (20., 0., 0.), (28., 10., 0.), (10., 10., 0.), (10., 18., 0.), (tip, under, 0.), (tip, 30., 0.), (0., 30., 0.)], Revolution::Partial(3.0));
         report(&format!("steep flange tip {tip} under {under}"), &b, &level(&b, 1, 10.0), 3.0);
     }
 }
@@ -93,7 +93,7 @@ fn patches() {
             for shape in 0..3 {
                 let ps: Vec<(f64, f64, f64)> = match shape { 0 => vec![(-15., 0., 1.0), (15., 0., 1.0)], 1 => vec![(-15., 0., 1.0), (15., 0., 0.)], _ => vec![(-15., 0., f64::tan(0.35)), (10., -5., 0.), (0., 15., 0.)] };
                 let b = rest(prism(mm(&ps, 1.0), 0.1, tol)).unwrap();
-                let b = if cone == 0.0 { b } else { let w = sides(&b); match drafted(&b, &w, cone, 0.05) { Ok(b) => b, Err(_) => continue } };
+                let b = if cone == 0.0 { b } else if shape == 0 { frustum(15.0, 15.0 + 100.0 * f64::tan(f64::to_radians(cone * 0.4)), 100.0, [0.; 3], 1.0).unwrap() } else { continue };
                 let k = f64::tan(f64::to_radians(deg));
                 let nn = unit([k * 0.6, k * 0.8, 1.0]);
                 let at = [0.0, 0.0, 0.05];

@@ -234,6 +234,10 @@ impl Oracle {
             let far = dist_line(p, &j.line);
             if far > 6.0 * t { continue; }
             // Inside the mitre of a re-entrant edge: in, away from its ends.
+            // Its foot on the deeper of the two lies past the edge.
+            let (o, u) = if da >= db { (j.a, j.b) } else { (j.b, j.a) };
+            let foot = read[o].unwrap().1;
+            if -chart(&self.walls[u].surface, foot).unwrap().0 * self.walls[u].out < -1e-9 { continue; }
             let ends = norm(sub(p, j.line[0])).min(norm(sub(p, j.line[j.line.len() - 1])));
             if ends < 1.0001 * far + 1e-12 { skip = true; } else { 
                 // past both faces' feet
@@ -245,7 +249,7 @@ impl Oracle {
 fn area([a, b, c]: &[V; 3]) -> f64 { norm(cross(sub(*b, *a), sub(*c, *a))) }
 
 pub fn rest(b: Body<f64>) -> Result<AtRestBody<f64>, String> {
-    topo::finish(b, Tol::witness()).map_err(|e| format!("operand: {e:?}"))
+    topo::finish(topo::Built::of(b), Tol::witness()).map_err(|e| format!("operand: {e:?}"))
 }
 pub fn open(b: &AtRestBody<f64>, t: f64, f: &[FaceKey]) -> Result<topo::Shelled<f64>, topo::ShellError<f64>> {
     topo::shell_open(b, t, f, Tol::witness(), geom_core::WorkAllowance::ONE)
@@ -266,6 +270,22 @@ pub fn charts(b: &AtRestBody<f64>) -> Vec<Vec<FaceKey>> {
 
 fn mm(ps: &[(f64, f64, f64)], sc: f64) -> Vec<(Point2<f64>, f64)> {
     ps.iter().map(|&(x, y, b)| (Point2::new(x * 1e-3 * sc, y * 1e-3 * sc), b)).collect()
+}
+/// A frustum about `z` at `(x, y)` from `z0` up by `h`, of radii `a` and `b`.
+pub fn frustum(a: f64, b: f64, h: f64, at: V, sc: f64) -> Result<AtRestBody<f64>, String> {
+    let tol = Tol::witness();
+    let c = rest(revolved_about_y(mm(&[(0., 0., 0.), (a, 0., 0.), (b, h, 0.), (0., h, 0.)], sc), Revolution::Full, tol))?;
+    // The body's y goes up.
+    let m = RigidMotion::squared(Point3::new(at[0] * 1e-3 * sc, at[1] * 1e-3 * sc, at[2] * 1e-3 * sc), Vec3::new(0.0, -1.0, 0.0), Vec3::new(1.0, 0.0, 0.0));
+    let c = c.moved_by(&topo::Isometry::Proper(m), tol).map_err(|e| format!("{e:?}"))?;
+    let s = skin(&c, 1e-4 * sc)?;
+    if (s.lo[2] - at[2] * 1e-3 * sc).abs() > 1e-9 * sc { return Err(format!("frustum upside down {:?} {:?}", s.lo, s.hi)); }
+    Ok(c)
+}
+/// The edges that climb.
+pub fn climbing(b: &Body<f64>, u: f64) -> Vec<EdgeKey> {
+    let at: BTreeMap<_, _> = b.vertex_points().collect();
+    b.edges().map(|(k, _)| k).filter(|&e| { let (p, q) = b.edge_vertices(e).unwrap(); (at[&p].z - at[&q].z).abs() > 5.0 * u }).collect()
 }
 pub fn verticals(b: &Body<f64>) -> Vec<EdgeKey> {
     let at: BTreeMap<_, _> = b.vertex_points().collect();
@@ -309,15 +329,6 @@ pub fn make(fam: &str, r: &mut Rng, sc: f64) -> Result<(String, AtRestBody<f64>)
             let h = r.pick(&[12.0, 30.0]);
             let mut b = rest(prism(mm(&ps, sc), h * u, tol))?;
             let mut what = format!("{name} h{h}");
-            if r.n(2) == 0 {
-                let mut es = verticals(&b);
-                if r.n(2) == 0 { es.retain(|_| r.n(2) == 0); }
-                if !es.is_empty() {
-                    let rad = r.pick(&[3.0, 5.0]);
-                    b = fillet_edges(&b, &es, rad * u, tol).map_err(|e| format!("fillet: {e}"))?.body;
-                    what += &format!(" r{rad}x{}", es.len());
-                }
-            }
             for _ in 0..r.n(3) {
                 let mut w = sides(&b);
                 if r.n(2) == 0 { w.retain(|_| r.n(2) == 0); }
@@ -325,6 +336,15 @@ pub fn make(fam: &str, r: &mut Rng, sc: f64) -> Result<(String, AtRestBody<f64>)
                 let a = r.pick(&[1.0, 3.0, 5.0, 12.0, -1.0, -3.0, -5.0, -12.0]);
                 b = drafted(&b, &w, a, 0.0)?;
                 what += &format!(" d{a}x{}", w.len());
+            }
+            if r.n(2) == 0 {
+                let mut es = climbing(&b, u);
+                if r.n(2) == 0 { es.retain(|_| r.n(2) == 0); }
+                if !es.is_empty() {
+                    let rad = r.pick(&[3.0, 5.0]);
+                    b = fillet_edges(&b, &es, rad * u, tol).map_err(|e| format!("fillet: {e}"))?.body;
+                    what += &format!(" r{rad}x{}", es.len());
+                }
             }
             Ok((what, b))
         }
@@ -384,9 +404,10 @@ pub fn make(fam: &str, r: &mut Rng, sc: f64) -> Result<(String, AtRestBody<f64>)
                 let (z0, dz) = match kind { 0 => (-5.0, h + 10.0), 1 => (h * 0.5, h), 2 => (h * 0.5, h * 0.5 + 9.0), _ => (h * 0.4, h) };
                 let mut tool = rest(prism_at(mm(&ps, sc), z0 * u, dz * u, tol))?;
                 let a = r.pick(&[0.0, 0.0, 6.0, -6.0]);
-                if a != 0.0 { let w = sides(&tool); tool = drafted(&tool, &w, a, h * u)?; }
+                if a != 0.0 && round { tool = frustum(s, s + dz * f64::tan(f64::to_radians(a)), dz, [cx, cy, z0], sc)?; }
+                else if a != 0.0 { let w = sides(&tool); tool = drafted(&tool, &w, a, h * u)?; }
                 what += &format!(" {}{}{a}@{cx:.1},{cy:.1} s{s:.1}", ["hole", "pocket", "boss", "pocket"][kind], if round { "O" } else { "Q" });
-                let made = if kind == 2 { topo::unite(&b, &tool, tol) } else { topo::subtract(&b, &tool, tol) };
+                let made = if kind == 2 { topo::union(&b, &tool, tol) } else { topo::subtract(&b, &tool, tol) };
                 b = made.map_err(|e| format!("bool: {e}"))?.body().ok_or("empty")?.body.clone();
             }
             Ok((what, b))
@@ -402,8 +423,7 @@ pub fn make(fam: &str, r: &mut Rng, sc: f64) -> Result<(String, AtRestBody<f64>)
                 0 => ("cyl", rest(prism(mm(&[(-15., 0., 1.0), (15., 0., 1.0)], sc), 80.0 * u, tol))?),
                 1 => { let b = rest(prism(mm(&[(-20., -15., 0.), (20., -15., 0.), (20., 15., 0.), (-20., 15., 0.)], sc), 80.0 * u, tol))?; let e = verticals(&b);
                     ("rbox", fillet_edges(&b, &e, 5.0 * u, tol).map_err(|e| format!("fillet: {e}"))?.body) }
-                2 => { let b = rest(prism(mm(&[(-15., 0., 1.0), (15., 0., 1.0)], sc), 80.0 * u, tol))?; let w = sides(&b); let a = r.pick(&[5.0, -5.0]);
-                    ("cone", drafted(&b, &w, a, 40.0 * u)?) }
+                2 => { let a = r.pick(&[7.0, -7.0]); ("cone", frustum(16.0, 16.0 + a, 80.0, [0.; 3], sc)?) }
                 _ => ("half", rest(prism(mm(&[(-15., 0., 1.0), (15., 0., 0.0)], sc), 80.0 * u, tol))?),
             };
             Ok((format!("{what} cut {deg} az{az:.2}"), below(&b, [0., 0., 35.0 * u], n)?))
@@ -423,11 +443,11 @@ pub fn make(fam: &str, r: &mut Rng, sc: f64) -> Result<(String, AtRestBody<f64>)
     }
 }
 
-pub struct Checked { pub vol: (f64, f64), pub tried: usize, pub skipped: usize, pub wrong: Vec<(V, bool)>, pub mesh: String, pub meshvol: f64 }
+pub struct Checked { pub twice: usize, pub vol: (f64, f64), pub tried: usize, pub skipped: usize, pub wrong: Vec<(V, bool)>, pub mesh: String, pub meshvol: f64 }
 /// The result against the oracle.
 pub fn check(b: &AtRestBody<f64>, res: &AtRestBody<f64>, open: &[FaceKey], t: f64, sc: f64, n: usize, r: &mut Rng) -> Checked {
     let v = vol(res).unwrap_or((f64::NAN, 0.0));
-    let mut out = Checked { vol: v, tried: 0, skipped: 0, wrong: Vec::new(), mesh: "ok".into(), meshvol: f64::NAN };
+    let mut out = Checked { twice: 0, vol: v, tried: 0, skipped: 0, wrong: Vec::new(), mesh: "ok".into(), meshvol: f64::NAN };
     let chord = 1e-5 * sc;
     let (sb, sr) = match (skin(b, chord), skin(res, chord)) { (Ok(a), Ok(b)) => (a, b), (Err(e), _) => { out.mesh = format!("OPERAND {e}"); return out; } (_, Err(e)) => { out.mesh = e; return out; } };
     out.meshvol = sr.volume();
@@ -450,6 +470,7 @@ pub fn check(b: &AtRestBody<f64>, res: &AtRestBody<f64>, open: &[FaceKey], t: f6
         let (w, near) = sr.read(p);
         if near < 6.0 * chord { continue; }
         let inside = w > 0.5;
+        if !(-0.2..1.2).contains(&w) { out.twice += 1; }
         match o.say(p) { Say::Skip => out.skipped += 1, Say::In => { out.tried += 1; if !inside { out.wrong.push((p, true)); } } Say::Out => { out.tried += 1; if inside { out.wrong.push((p, false)); } } }
     }
     out
@@ -493,7 +514,7 @@ fn survey() {
                         match c { Err(_) => println!("ROW\t{id}\tCHECKPANIC\t\t{what}"), Ok(c) => {
                             let bad = c.wrong.len();
                             let k = (1e3 / sc).powi(3);
-                            println!("ROW\t{id}\t{}\tvol {:.6} mesh {:.4} pts {}/{} skip {} mesh:{}\t{what}\t{secs:.3}\t{:?}", if bad > 0 { "WRONG" } else if c.mesh != "ok" { "NOMESH" } else { "OK" }, c.vol.0 * k, c.meshvol * k, bad, c.tried, c.skipped, c.mesh.chars().take(160).collect::<String>(), c.wrong.iter().take(3).map(|(p, w)| (mul(*p, 1e3 / sc), *w)).collect::<Vec<_>>());
+                            println!("ROW\t{id}\t{}\tvol {:.6} mesh {:.4} twice {} pts {}/{} skip {} mesh:{}\t{what}\t{secs:.3}\t{:?}", if bad > 0 || c.twice > 0 { "WRONG" } else if c.mesh != "ok" { "NOMESH" } else { "OK" }, c.vol.0 * k, c.meshvol * k, c.twice, bad, c.tried, c.skipped, c.mesh.chars().take(160).collect::<String>(), c.wrong.iter().take(3).map(|(p, w)| (mul(*p, 1e3 / sc), *w)).collect::<Vec<_>>());
                         } }
                     }
                 }
