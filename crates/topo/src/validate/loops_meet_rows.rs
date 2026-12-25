@@ -1,0 +1,302 @@
+//! **Whether two loops meet is one question** (`whether_loops_meet`,
+//! `AtRestRead::LoopsMeet`): what its record holds where a hole draws level
+//! with a wall that it stands clear of, and a counterexample search, that a
+//! box which answers answers as every member does and leaves what each leaves.
+//!
+//! The search is on polygons and discs in one plane, at a scale of metres and
+//! boxes to a millimetre: a hole beside a notched outline, often drawn level
+//! with one of its corners or an edge of the band off it, both moving.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+test_utils::gated_to![
+    "crates/topo/src/validate.rs",
+    "crates/topo/src/validate/loops_meet_rows.rs",
+    "crates/topo/src/census.rs",
+    "crates/geom/src/curves/on_carrier.rs",
+    "crates/geom-core/src/k_stats.rs",
+    "crates/geom-core/src/one_line.rs",
+    "crates/geom-core/src/tolerance.rs",
+];
+
+use geom_core::k_stats::{Bracket, Recorded};
+use geom_core::{Band, Decide, Interval, Point3, Sign, Tol, Vec3};
+use test_utils::fuzz;
+
+use super::{AtRestRead, RingOuterVerdict, ring_outer_contact_about_as};
+use crate::Body;
+use crate::entity::LoopKey;
+use crate::euler::{MefSite, MevSite};
+use crate::test_support_fixtures::{plant_disc_face, plant_ring_face};
+
+/// A length at the nominal, and how fast it moves with the box's parameter.
+type At = (f64, f64);
+
+/// A hole.
+#[derive(Clone, Debug)]
+enum Hole {
+    Polygon(Vec<(At, At)>),
+    /// A whole circle: its centre and radius.
+    Disc((At, At), At),
+}
+
+/// The lamina over `outline` with `hole` planted in it, at the parameter `s`,
+/// and its outer loop and its hole; `None` where a step refuses to build.
+fn holed<T: Decide + crate::props::AtRestPolicy>(
+    outline: &[(At, At)],
+    hole: &Hole,
+    s: T,
+) -> (Body<T>, LoopKey, LoopKey) {
+    let tol = Tol::witness();
+    let len = |(at, speed): At| T::from_f64(at) + T::from_f64(speed) * s;
+    let point = |&(x, y): &(At, At)| Point3::new(len(x), len(y), T::zero());
+    let outer: Vec<_> = outline.iter().map(point).collect();
+    let mut body = Body::<T>::new();
+    let seed = (body.mvfs(outer[0], geom_brep::FaceSense::ALONG)).unwrap();
+    let site = MevSite::Lone {
+        r#loop: seed.r#loop,
+    };
+    let first = body.mev_line(site, outer[1], tol).unwrap();
+    let mut last = first;
+    for &p in &outer[2..] {
+        let (he1, he2) = (last.he_minus, last.he_minus);
+        last = body.mev_line(MevSite::Fan { he1, he2 }, p, tol).unwrap();
+    }
+    let chords = MefSite::Chords {
+        he1: last.he_minus,
+        he2: first.he_plus,
+    };
+    let at = body.mef_chord(chords, tol).unwrap().he_plus;
+    let r#loop = body.get_half_edge(at).unwrap().parent_loop;
+    let face = body.get_loop(r#loop).unwrap().face;
+    // The plane is the sketch's, which nothing moves.
+    let plane = body.add_surface(geom::Surface::Plane {
+        frame: geom::Frame::new(
+            Point3::new(T::zero(), T::zero(), T::zero()),
+            Vec3::new(T::zero(), T::zero(), T::one()),
+            Vec3::new(T::one(), T::zero(), T::zero()),
+        ),
+    });
+    for (_, f) in &mut body.faces {
+        f.surface = plane;
+    }
+    match hole {
+        Hole::Polygon(rim) => {
+            let rim: Vec<_> = rim.iter().map(point).collect();
+            plant_ring_face(&mut body, at, &rim, tol);
+        }
+        Hole::Disc(centre, radius) => {
+            plant_disc_face(&mut body, at, point(centre), len(*radius), tol);
+        }
+    }
+    let f = body.get_face(face).unwrap();
+    let (outer, ring) = (f.outer, f.rings[0]);
+    (body, outer, ring)
+}
+
+/// What the door says of the pair in the sketch's plane, or in none, and what
+/// it leaves.
+fn read<T: geom::StoresFoot>(
+    (body, outer, ring): &(Body<T>, LoopKey, LoopKey),
+    planar: bool,
+) -> (RingOuterVerdict, Recorded) {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let normal = planar.then(|| Vec3::new(T::zero(), T::zero(), T::one()));
+    let bracket = Bracket::open();
+    let got = ring_outer_contact_about_as(body, *outer, *ring, normal, band);
+    (got, bracket.finish())
+}
+
+/// The record's verdicts, each under its name.
+fn answers(record: &Recorded) -> Vec<(geom_core::Predicate, Sign)> {
+    let of = |v: &geom_core::k_stats::Verdict| (v.predicate, v.sign);
+    record.verdicts.iter().map(of).collect()
+}
+
+const fn k(at: f64) -> At {
+    (at, 0.0)
+}
+
+const fn m(at: f64) -> At {
+    (at, 1.0)
+}
+
+/// The L `(0,0) (5,0) (5,2) (4,2) (4,3) (0,3)`.
+fn an_l() -> Vec<(At, At)> {
+    [
+        (0.0, 0.0),
+        (5.0, 0.0),
+        (5.0, 2.0),
+        (4.0, 2.0),
+        (4.0, 3.0),
+        (0.0, 3.0),
+    ]
+    .map(|(x, y)| (k(x), k(y)))
+    .to_vec()
+}
+
+/// **A hole that draws level with a wall leaves the answer alone**: a round
+/// one whose top draws level with the L's shelf, 3 m from it, so that its
+/// circle touches the shelf's line and no part of the shelf; and a square one
+/// whose side runs along the line of the L's wall, half a metre short of it.
+/// Over boxes to a millimetre the pair is apart, with nothing left undecided,
+/// and the record is every member's.
+///
+/// Red with the arms' readings on the record, and with what they leave
+/// undecided kept beside the answer.
+#[test]
+fn a_hole_level_with_a_wall_leaves_the_answer_alone() {
+    let square = [(3.0, 1.0), (4.0, 1.0), (4.0, 1.5), (3.0, 1.5)];
+    for hole in [
+        Hole::Disc((k(1.0), m(1.6)), k(0.4)),
+        Hole::Polygon(square.map(|(x, y)| (m(x), k(y))).to_vec()),
+    ] {
+        for half in [1e-9, 1e-6, 1e-3] {
+            let over = Interval::from_bounds(-half, half);
+            let (said, record) = read(&holed(&an_l(), &hole, over), true);
+            assert!(
+                matches!(said, RingOuterVerdict::Disjoint) && record.escalations.is_empty(),
+                "{hole:?} ±{half:e}: {said:?} {record:?}"
+            );
+            assert_eq!(
+                answers(&record),
+                [(AtRestRead::LoopsMeet.erased(), Sign::Negative)]
+            );
+            for s in [-half, 0.0, half] {
+                let (own, left) = read(&holed(&an_l(), &hole, s), true);
+                assert!(matches!(own, RingOuterVerdict::Disjoint), "{own:?} at {s}");
+                assert_eq!(left.verdicts, record.verdicts, "{hole:?} at {s}");
+            }
+        }
+    }
+}
+
+/// **A pair that no arm reads is not recorded apart.** The same loops with no
+/// plane to read them in: the caller is told what it was, and the record says
+/// that it is apart as far as it was read.
+#[test]
+fn a_pair_that_an_arm_is_silent_on_is_not_recorded_apart() {
+    let hole = Hole::Disc((k(1.0), k(1.5)), k(0.4));
+    let (said, record) = read(&holed::<f64>(&an_l(), &hole, 0.0), false);
+    assert!(matches!(said, RingOuterVerdict::Disjoint), "{said:?}");
+    assert_eq!(
+        answers(&record),
+        [(AtRestRead::LoopsMeet.erased(), Sign::Zero)]
+    );
+}
+
+/// **A hole that reaches the outline over part of a box is refused there, and
+/// not as final**: a square hole's side from a millimetre inside the outline's
+/// to on it.
+#[test]
+fn a_hole_that_reaches_the_outline_at_one_end_is_undecided() {
+    let half = 1e-3;
+    let square = [(m(half), 1.0), (m(1.0), 1.0), (m(1.0), 2.0), (m(half), 2.0)];
+    let hole = Hole::Polygon(square.map(|(x, y)| (x, k(y))).to_vec());
+    let over = Interval::from_bounds(-half, half);
+    let (said, record) = read(&holed(&an_l(), &hole, over), true);
+    let RingOuterVerdict::Escalated(source) = said else {
+        panic!("{said:?}");
+    };
+    assert!(!source.terminal_sliver && !record.escalations[0].source.terminal_sliver);
+    let (end, _) = read(&holed(&an_l(), &hole, -half), true);
+    assert!(matches!(end, RingOuterVerdict::Contact(_)), "{end:?}");
+}
+
+#[test]
+fn a_box_answers_two_loops_as_every_member_does() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let eps = band.zero();
+    let mut rng = fuzz::start("loops-meet");
+    let (mut apart, mut met, mut aside) = (0, 0, 0);
+    for _ in 0..fuzz::scaled(300) {
+        let speed = |rng: &mut fuzz::Rng| [0.0, 0.0, 1.0, -1.0][rng.below(4)];
+        // A notched outline, its notch cut from a corner or from a side, and
+        // some corners off the axes.
+        let (w, h) = (rng.range(2.0, 5.0), rng.range(2.0, 5.0));
+        let (a, b) = (rng.range(0.3, 0.9) * w, rng.range(0.3, 0.9) * h);
+        let (va, vb) = (speed(&mut rng), speed(&mut rng));
+        let lean = if rng.below(3) == 0 {
+            rng.range(-0.2, 0.2)
+        } else {
+            0.0
+        };
+        let outline: Vec<(At, At)> = if rng.below(2) == 0 {
+            vec![
+                (k(0.0), k(0.0)),
+                (k(w), k(0.0)),
+                (k(w), (b, vb)),
+                ((a, va), (b + lean, vb)),
+                ((a + lean, va), k(h)),
+                (k(0.0), k(h)),
+            ]
+        } else {
+            let c = a * rng.range(0.2, 0.8);
+            vec![
+                (k(0.0), k(0.0)),
+                (k(w), k(0.0)),
+                (k(w), k(h)),
+                ((a, va), k(h)),
+                ((a, va), (b, vb)),
+                ((c + lean * 0.2, va), (b, vb)),
+                ((c, va), k(h)),
+                (k(0.0), k(h)),
+            ]
+        };
+        // A place, often level with a corner or about a band off it.
+        let near = |rng: &mut fuzz::Rng, x: bool, over: f64| -> At {
+            let off = [0.0, 0.5, 1.0, 5.0, 10.0, 11.0, 100.0][rng.below(7)]
+                * eps
+                * if rng.below(2) == 0 { 1.0 } else { -1.0 };
+            let (cx, cy) = outline[rng.below(outline.len())];
+            let (at, v) = if x { cx } else { cy };
+            match rng.below(3) {
+                0 => (rng.range(0.0, over), speed(rng)),
+                1 => (at + off, v),
+                _ => (at + off, speed(rng)),
+            }
+        };
+        let half = [3.0 * eps, 100.0 * eps, 1e-6, 1e-3][rng.below(4)];
+        let hole = if rng.below(2) == 0 {
+            // One side or the centre level with a corner.
+            let r = rng.range(0.05, 1.5);
+            let edge = near(&mut rng, true, w);
+            let side = [-1.0, 0.0, 1.0][rng.below(3)];
+            let y = near(&mut rng, false, h);
+            let up = [-1.0, 0.0, 1.0][rng.below(3)];
+            Hole::Disc(((edge.0 + side * r, edge.1), (y.0 + up * r, y.1)), k(r))
+        } else {
+            let (x0, y0) = (near(&mut rng, true, w), near(&mut rng, false, h));
+            let (x1, y1) = (near(&mut rng, true, w), near(&mut rng, false, h));
+            let wide = |p: At, q: At| (p.0 - q.0).abs() > 0.01 + 2.0 * half;
+            if !wide(x0, x1) || !wide(y0, y1) {
+                continue;
+            }
+            let mut rim = vec![(x0, y0), (x1, y0), (x1, y1), (x0, y1)];
+            rim.truncate(3 + rng.below(2));
+            Hole::Polygon(rim)
+        };
+        let over = holed(&outline, &hole, Interval::from_bounds(-half, half));
+        let (said, record) = read(&over, true);
+        let answer = |v: &RingOuterVerdict| match v {
+            RingOuterVerdict::Disjoint => Some(false),
+            RingOuterVerdict::Contact(_) => Some(true),
+            RingOuterVerdict::Escalated(_) | RingOuterVerdict::Unread(_) => None,
+        };
+        let Some(meets) = answer(&said) else { continue };
+        assert!(record.escalations.is_empty(), "{record:?}");
+        apart += usize::from(!meets);
+        met += usize::from(meets);
+        aside += usize::from(half > 1e-7);
+        for i in -4..=4 {
+            let s = half * f64::from(i) / 4.0;
+            let (own, left) = read(&holed(&outline, &hole, s), true);
+            assert!(
+                answer(&own) == Some(meets) && left.verdicts == record.verdicts,
+                "{outline:?} {hole:?} over ±{half:e} says {said:?}, and at {s:e} {own:?} with \
+                 {left:?} — {}",
+                fuzz::replay()
+            );
+        }
+    }
+    eprintln!("loops-meet: {apart} apart, {met} met, {aside} over a box wider than 1e-7");
+}

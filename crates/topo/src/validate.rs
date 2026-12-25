@@ -436,6 +436,9 @@ geom_core::decisions! {
     pub enum AtRestRead {
         /// The solid's volume is positive, read exactly.
         VolumeExact,
+        /// Whether two loops of a face, or one loop with itself, meet: apart,
+        /// apart in all that is read, or met.
+        LoopsMeet,
         /// A lone ring's vertex stands off the outer loop's.
         RingVertexGap,
         /// Which side of a segment a ring's point is on.
@@ -12061,6 +12064,128 @@ impl RingOuterVerdict {
     }
 }
 
+/// **What [`AtRestRead::LoopsMeet`] answers.** The shape of a meeting is no
+/// part of it: it names a refusal ([`RingContact`]), and nothing is built on
+/// it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum LoopsMeet {
+    /// Nowhere: every pair of their edges was read.
+    Apart,
+    /// Nowhere that an arm reads, with an edge or a face that none does
+    /// (check 9's recorded residue). Its callers take it for apart, as they
+    /// did before the record told the two from each other.
+    ApartAsRead,
+    /// Somewhere.
+    Meet,
+}
+
+impl geom_core::k_stats::Answer for LoopsMeet {
+    fn says(self) -> geom_core::k_stats::Says {
+        match self {
+            Self::Apart => Sign::Negative,
+            Self::ApartAsRead => Sign::Zero,
+            Self::Meet => Sign::Positive,
+        }
+        .says()
+    }
+}
+
+/// **Whether two loops meet, asked as one question**
+/// ([`AtRestRead::LoopsMeet`]): `read`'s verdict, the record holding the
+/// answer and not the arms that gave it. `all_read` says whether an arm reads
+/// every pair of their edges, by their kinds alone.
+///
+/// Which arm clears a pair, and by which of its gates, follows from where the
+/// edges' lines and circles run, and turns as a hole draws level with a wall
+/// that it stands metres from.
+///
+/// **A box that answers has every member's answer**, whatever it read past:
+/// - *A gate read past beside a definite miss of the other gate* (arms 2 and
+///   3, the carrier beside the trim): at each member the first may turn out
+///   either way, and the second misses.
+/// - *A gap or a side read past* ([`lines_meet`]): one edge's two ends stand
+///   definitely to one side of the other, or the gap on the other axis shows
+///   the two apart, and so at each member.
+/// - *Whether the carriers reach each other* ([`segments_meet`]): with that
+///   undecided, every point where they could meet at any member (the foot and
+///   the two chord ends, over the box) is read, and each stands definitely
+///   past one of the two trims.
+/// - *A pair read past beside a pair that meets*: a meeting is definite, and
+///   answers whatever another pair does.
+///
+/// So an answer leaves nothing undecided beside it. A refusal rests on all
+/// that was: it is final only where every one of those is.
+fn whether_loops_meet(all_read: bool, read: impl FnOnce() -> RingOuterVerdict) -> RingOuterVerdict {
+    use geom_core::k_stats::{Answered, AttemptEnd, Wanting, ask};
+    // Handed out beside the answer: it names a refusal, and no build reads it.
+    let mut met = None;
+    let answer = ask(
+        AtRestRead::LoopsMeet,
+        || {
+            let (read, left) = Wanting::reading(
+                "an answer holds at every member whatever was read past, and a refusal rests on it",
+                read,
+            );
+            let answer = match read {
+                RingOuterVerdict::Disjoint if all_read => LoopsMeet::Apart,
+                RingOuterVerdict::Disjoint => LoopsMeet::ApartAsRead,
+                RingOuterVerdict::Contact(contact) => {
+                    met = Some(contact);
+                    LoopsMeet::Meet
+                }
+                RingOuterVerdict::Escalated(source) => {
+                    let open = left.rests().is_some_and(|left| !left.terminal_sliver);
+                    return Err(RingOuterVerdict::Escalated(
+                        if source.terminal_sliver && open {
+                            source.a_split_may_decide()
+                        } else {
+                            source
+                        },
+                    ));
+                }
+                unread @ RingOuterVerdict::Unread(_) => {
+                    let _ = left.rests();
+                    return Err(unread);
+                }
+            };
+            Ok(Answered::<LoopsMeet, ()>::bare(answer))
+        },
+        |refused| match refused {
+            RingOuterVerdict::Escalated(source) => AttemptEnd::Undecided(*source),
+            // A meter that did not settle, which a narrower box may.
+            _ => AttemptEnd::Unsettled,
+        },
+    );
+    match answer {
+        Ok(_) => met.map_or(RingOuterVerdict::Disjoint, RingOuterVerdict::Contact),
+        Err(refused) => refused,
+    }
+}
+
+/// Whether an arm of [`ring_outer_contact`] reads every pair of an edge of
+/// `ring_cycle` and one of `outer_cycle`, by what they lie on. A ring with no
+/// edge is a point, which arms 1 and 2 read against lines and circles, in a
+/// plane or out of one.
+fn arms_read_every_pair<T: Decide>(
+    body: &Body<T>,
+    planar: bool,
+    ring_cycle: &[HalfEdgeKey],
+    outer_cycle: &[HalfEdgeKey],
+) -> bool {
+    if ring_cycle.is_empty() {
+        return outer_cycle
+            .iter()
+            .all(|&he| meet_segment(body, he).is_some());
+    }
+    let read = |&he: &HalfEdgeKey| {
+        body.half_edges
+            .get(he)
+            .and_then(|half| certified_carrier(body, half.edge))
+            .is_some_and(|curve| reads_carrier(curve.carrier().kind()))
+    };
+    planar && ring_cycle.iter().chain(outer_cycle).all(read)
+}
+
 /// The first contact between `ring` and the outer loop `outer` of the
 /// same face, in the six shapes the arms below can decide
 /// ([`RingContact`]).
@@ -12109,14 +12234,17 @@ pub(crate) fn ring_outer_contact_about_as<T: geom::StoresFoot>(
     };
     let ring_cycle = loop_cycle_of(body, ring).unwrap_or_default();
     let outer_vertices = body.loop_vertices(outer).unwrap_or_default();
-    strokes_contact(
-        body,
-        (&ring_vertices, &ring_cycle),
-        (&outer_vertices, &outer_cycle),
-        band,
-    )
-    .unwrap_or_else(|| {
-        ring_outer_meeting(body, outer, ring, normal, &ring_cycle, &outer_cycle, band)
+    let all_read = arms_read_every_pair(body, normal.is_some(), &ring_cycle, &outer_cycle);
+    whether_loops_meet(all_read, || {
+        strokes_contact(
+            body,
+            (&ring_vertices, &ring_cycle),
+            (&outer_vertices, &outer_cycle),
+            band,
+        )
+        .unwrap_or_else(|| {
+            ring_outer_meeting(body, outer, ring, normal, &ring_cycle, &outer_cycle, band)
+        })
     })
 }
 
@@ -12157,24 +12285,37 @@ pub(crate) fn loop_own_contact<T: geom::StoresFoot>(
             Some((he, half.edge, [half.start, end]))
         })
         .collect();
-    let pairs = edges
-        .iter()
-        .enumerate()
-        .flat_map(|(i, a)| edges[i + 1..].iter().map(move |b| (a, b)))
-        .filter(|((_, ea, _), (_, eb, _))| ea != eb && (moved(*ea) || moved(*eb)));
-    RingOuterVerdict::of_pairs(pairs.map(|(&(ha, _, va), &(hb, _, vb))| {
-        let apart = |of: [VertexKey; 2], from: [VertexKey; 2]| -> Vec<VertexKey> {
-            of.into_iter().filter(|v| !from.contains(v)).collect()
-        };
-        let (own, other) = (apart(va, vb), apart(vb, va));
-        strokes_contact(body, (&own, &[ha]), (&other, &[hb]), band).unwrap_or_else(|| {
-            if own.len() == 2 && other.len() == 2 {
-                segments_contact(body, normal, &[ha], &[hb], band)
-            } else {
-                RingOuterVerdict::Disjoint
-            }
-        })
-    }))
+    let pairs = || {
+        (edges.iter().enumerate())
+            .flat_map(|(i, a)| edges[i + 1..].iter().map(move |b| (a, b)))
+            .filter(|((_, ea, _), (_, eb, _))| ea != eb && (moved(*ea) || moved(*eb)))
+    };
+    // Two edges that share a vertex are read off their other ends, which
+    // settles two straight ones alone.
+    let straight = |he| matches!(meet_segment(body, he), Some((_, MeetSegment::Line { .. })));
+    let all_read = pairs().all(|(&(ha, _, va), &(hb, _, vb))| {
+        if va.iter().any(|v| vb.contains(v)) {
+            straight(ha) && straight(hb)
+        } else {
+            arms_read_every_pair(body, true, &[ha], &[hb])
+        }
+    });
+    let read = || {
+        RingOuterVerdict::of_pairs(pairs().map(|(&(ha, _, va), &(hb, _, vb))| {
+            let apart = |of: [VertexKey; 2], from: [VertexKey; 2]| -> Vec<VertexKey> {
+                of.into_iter().filter(|v| !from.contains(v)).collect()
+            };
+            let (own, other) = (apart(va, vb), apart(vb, va));
+            strokes_contact(body, (&own, &[ha]), (&other, &[hb]), band).unwrap_or_else(|| {
+                if own.len() == 2 && other.len() == 2 {
+                    segments_contact(body, normal, &[ha], &[hb], band)
+                } else {
+                    RingOuterVerdict::Disjoint
+                }
+            })
+        }))
+    };
+    whether_loops_meet(all_read, read)
 }
 
 /// Arms 1 to 3 of [`ring_outer_contact`] between two sets of vertices and
@@ -15163,6 +15304,9 @@ fn shell_component<T: Real>(
 
 #[cfg(test)]
 mod gap_rows;
+
+#[cfg(test)]
+mod loops_meet_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
