@@ -4877,24 +4877,25 @@ fn side_arc<T: Real>(
 
 /// **The `Center` mode's one conversion**: the arc from the tip `a`
 /// to `b` about the AUTHORED `centre`, on the circle through `a` —
-/// the radius `‖a − centre‖` (the rim the door gated), the sweep
-/// [`center_sweep`]. `b` lies on that circle only to the door's own
+/// the radius `‖a − centre‖` (the rim the door gated), spelled along the
+/// axis the start's radial is minted on where there is one
+/// ([`seg::mint_length`]), the sweep [`center_sweep`]. `b` lies on that circle only to the door's own
 /// `Gate::PathArcCenterEquidistant` decision, so nothing is registered
 /// ([`crate::Facts::Decided`]).
-fn center_arc<T: Real>(
+///
+/// # Errors
+///
+/// [`seg::AxisUnsigned`] where `a − centre` lies along an axis and which way
+/// is undecided over the box.
+fn center_arc<T: Decide>(
     a: Point2<T>,
     b: Point2<T>,
     centre: Point2<T>,
     winding: ArcSweep,
-) -> BuiltArc<T> {
-    side_arc(
-        a,
-        b,
-        centre,
-        (a - centre).norm(),
-        winding,
-        crate::Held::ByDecision,
-    )
+) -> Result<BuiltArc<T>, seg::AxisUnsigned<T>> {
+    let radius = seg::mint_length(a - centre)?;
+    let held = crate::Held::ByDecision;
+    Ok(side_arc(a, b, centre, radius, winding, held))
 }
 
 /// **The `Via` mode's one conversion**: the arc from `a` through `q` to
@@ -7512,7 +7513,9 @@ impl<T: Decide, F: Flavor, A> PartialPath<T, HasPos<F>, A> {
             Err(source) => return Err(PathError::escalated(source)),
         }
         self.arc_chord(end, tol)?;
-        Ok(Some(center_arc(at, end, center, winding)))
+        center_arc(at, end, center, winding)
+            .map(Some)
+            .map_err(|unsigned| PathError::escalated(unsigned.source))
     }
 
     /// The `Bulge` mode's arc: the mode's one conversion,
@@ -9241,6 +9244,12 @@ mod stored_arc_landing {
         }
     }
 
+    /// [`center_arc`], counter-clockwise.
+    fn door_centre(a: Point2<f64>, b: Point2<f64>, centre: Point2<f64>) -> BuiltArc<f64> {
+        let Ok(arc) = center_arc(a, b, centre, ArcSweep::Ccw);
+        arc
+    }
+
     /// [`center_arc`], counter-clockwise, with the cancelling
     /// quarter-tangent.
     fn cancelling_centre<T: Real>(a: Point2<T>, b: Point2<T>, centre: Point2<T>) -> Arc2<T> {
@@ -9429,7 +9438,7 @@ mod stored_arc_landing {
         // only its sweep spelled the cancelling way.
         let cancelling = BuiltArc {
             arc: cancelling_centre(a, b, c),
-            ..center_arc(a, b, c, ArcSweep::Ccw)
+            ..door_centre(a, b, c)
         };
         assert!(
             matches!(cancelling.facts, crate::Facts::Decided),
@@ -9451,7 +9460,7 @@ mod stored_arc_landing {
              moved onto its circle"
         );
         assert!(
-            read(center_arc(a, b, c, ArcSweep::Ccw), a, b, verb).is_ok(),
+            read(door_centre(a, b, c), a, b, verb).is_ok(),
             "the door's centre arc at r = {r:e} passes"
         );
     }
@@ -9695,7 +9704,7 @@ mod stored_arc_landing {
             Point2::new(0.0, 10.0),
             Point2::new(0.0, 0.0),
         );
-        let door = center_arc(a, b, c, ArcSweep::Ccw);
+        let door = door_centre(a, b, c);
         let verb = program::Verb::ArcTo;
         assert!(
             read(door, a, b, verb).is_ok(),
@@ -9760,7 +9769,7 @@ mod stored_arc_landing {
             "the flipped Via arc",
         );
         let c = Point2::new(1.0, 0.0);
-        let centre = center_arc(a, b, c, ArcSweep::Ccw);
+        let centre = door_centre(a, b, c);
         assert!(
             read(centre, a, b, verb).is_ok(),
             "the door's centre arc passes"

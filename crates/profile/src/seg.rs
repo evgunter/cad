@@ -1217,6 +1217,21 @@ pub(crate) fn mint_stride_with<T: Decide>(
     Ok(axis_of(chord)?.map_or_else(quotient, |(axis, length)| Stride::new(axis, length)))
 }
 
+/// **The length of `w`, as its mint reads it**: along an axis proved as an
+/// expression, the signed length that [`axis_of`] hands with the axis, and
+/// otherwise the norm. For a circle's radius taken from a point on it
+/// ([`mint_radial`] of the same offset): `centre + radius·radial` is then that
+/// point as a form along an axis, where a norm would leave the magnitude of the
+/// component beside it. At a numeric scalar no axis is proved, so it is the
+/// norm.
+///
+/// # Errors
+///
+/// [`AxisUnsigned`], as [`axis_of`] answers it.
+pub(crate) fn mint_length<T: Decide>(w: Vec2<T>) -> Result<T, AxisUnsigned<T>> {
+    Ok(axis_of(w)?.map_or_else(|| w.norm(), |(_, length)| length))
+}
+
 /// **The radial at `p`, minted**: the axis `p − centre` lies along, or
 /// that vector over its own length ([`UnitVec2::normalized`], [`axis_of`]). The
 /// one mint of an arc's direction from its points. The divisor is the
