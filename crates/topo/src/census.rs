@@ -427,14 +427,14 @@ geom_core::decisions! {
         SharesInterior,
         /// A recorded pair of faces rests over an area.
         RestsOverArea,
-        /// Two crossing edges' lines meet.
+        /// Two straight edges cross clear of their ends.
+        EdgesCross,
+        /// A straight edge comes within the band of another's line.
         EdgesGap,
-        /// That gap's two readings disagree.
-        EdgesGapStraddle,
-        /// Two edges' meeting is within their spans.
+        /// An end of a straight edge stands off another's line.
         EdgesSpan,
-        /// That span's two readings disagree.
-        EdgesSpanStraddle,
+        /// A straight edge lies beyond an end of another, along it.
+        EdgesBeside,
         /// Two cuts along an edge stand apart.
         SpanGap,
         /// Some run of an edge a record places in a face is in it.
@@ -7800,7 +7800,7 @@ fn meetings<T: geom::StoresFoot>(
 /// **Whether two ends are one stored point**: both read from a point
 /// key, the same one, so one point by topology (`[verdicts.closeness]`)
 /// and read without a coordinate. The census's one test of it:
-/// [`shares_an_end`], the curved readers' joint ([`curved::joined`]),
+/// [`shares_an_end`], [`shared_end`], the curved readers' joint ([`curved::joined`]),
 /// and [`span_cmp`]'s first arm. Past it, `span_cmp` orders two distinct
 /// ends by their projections along the axis, which is how the line
 /// census places two ends in band of each other; a joint takes topology
@@ -8247,14 +8247,10 @@ fn parallel_overlap<T: Decide>(
 /// pushed, otherwise.
 ///
 /// Neither of the screen's verdicts then finds a meeting. Its parallel
-/// verdict reads this overlap. Its other verdict asks for a crossing
-/// strictly inside both spans, each span margin at least `Kε`: then
-/// the shorter span exceeds `2Kε`, so an in-band screen
-/// (`sin φ · len < Kε`) has `sin φ < 1/2`, `cos φ > √3/2`, and the
-/// `2Kε` of `b` about the crossing projects perpendicularly onto `a`'s
-/// axis as more than `√3·Kε` of `a`'s span: a positive overlap,
-/// whose run holds the crossing within `ε` of `b`'s line, so a Zero
-/// gap. The overlap reading would not have refused.
+/// verdict reads this overlap. Its other verdict asks for a crossing, which
+/// holds each edge's two ends past `Kε` from the other's line, on opposite
+/// sides of it ([`crossing_run`]). The shorter edge's ends then stand past
+/// `Kε` apart across that line, and an in-band screen says that they do not.
 fn settle_in_band<T: Decide>(
     a: &impl Spans<T>,
     b: &impl Spans<T>,
@@ -8457,26 +8453,23 @@ fn ee_cross_backed<T: geom_brep::ScalarLanes>(
     }
 }
 
-/// Where two non-parallel edge lines come closest, each quantity as
-/// `[lower, upper]`: an enclosure of the real value under the closed
-/// form's rounding.
+/// Where a ray's line and an edge's come closest, the two not parallel,
+/// each quantity as `[lower, upper]`: an enclosure of the real value under
+/// the closed form's rounding.
 struct LinesClosest<T: Real> {
     /// The lines' distance there.
     gap: [T; 2],
-    /// Per edge, `[from its start, to its end]` along it.
+    /// Per span, `[from its start, to its end]` along it.
     reach: [[[T; 2]; 2]; 2],
-    /// The closest point on `ea`'s line.
-    point: Point3<T>,
 }
 
-/// Where two non-parallel edge lines come closest.
+/// Where a ray's line and an edge's come closest, for the ray's edge pass
+/// ([`line_passes`]). Two edges are read without a place along them
+/// ([`crossing_reading`]).
 ///
-/// Two edges ending on one point key meet there: each reach is exactly
-/// `0` or its edge's length, the gap exactly `0`.
-///
-/// Otherwise every quantity is read from the nearest ends the closed
+/// Every quantity is read from the nearest ends the closed
 /// form allows, and charged its rounding. With `n = da × db` and `s =
-/// |n| = sin φ`, an end `p` of one edge stands `(q − p)·(d' × n)/s²`
+/// |n| = sin φ`, an end `p` of one span stands `(q − p)·(d' × n)/s²`
 /// from the closest point, for any point `q` of the other line (`d'`
 /// its direction); the lines' distance is `|(q − p)·n|/s` for any `p`,
 /// `q` on them. Read from ends `e = q − p` apart, the rounding of `e`,
@@ -8494,26 +8487,12 @@ struct LinesClosest<T: Real> {
 /// (`segment_fuzz::each_readings_error_stays_inside_its_charge_far_from_the_unit_box`).
 /// Each reading is taken from every pair of ends it allows and the
 /// enclosures intersected, so the nearest ends bound it.
+///
+/// The charge is the closed form's own, for the ends as stored. The ends'
+/// places are not charged, so a reach far from the origin is not known to
+/// it. What the ray decides on one near an end of the edge, its reading of
+/// that end's vertex decides beside it (`solid_contain::edge_meets`).
 fn ee_lines_closest<T: Real>(ea: &EdgeGeo<T>, eb: &EdgeGeo<T>) -> LinesClosest<T> {
-    let end = |e: &EdgeGeo<T>, k: usize| if k == 0 { e.p0 } else { e.p1 };
-    let shared = [(0, 0), (0, 1), (1, 0), (1, 1)]
-        .into_iter()
-        .find(|&(i, j)| ea.points[i].is_some() && ea.points[i] == eb.points[j]);
-    if let Some((i, j)) = shared {
-        let exact = |x: T| [x, x];
-        let reach = |k: usize, len: T| {
-            if k == 0 {
-                [exact(T::zero()), exact(len)]
-            } else {
-                [exact(len), exact(T::zero())]
-            }
-        };
-        return LinesClosest {
-            gap: exact(T::zero()),
-            reach: [reach(i, ea.len), reach(j, eb.len)],
-            point: end(ea, i),
-        };
-    }
     let (n, nn, s) = lines_frame(ea, eb);
     let ends = [
         (ea.p0, eb.p0),
@@ -8535,12 +8514,9 @@ fn ee_lines_closest<T: Real>(ea: &EdgeGeo<T>, eb: &EdgeGeo<T>) -> LinesClosest<T
         };
         [from(x.p0, false), from(x.p1, true)]
     };
-    let reach = [reaches(ea, eb), reaches(eb, ea)];
-    let [from_lo, from_hi] = reach[0][0];
     LinesClosest {
         gap: [lo.max(T::zero()), hi],
-        point: ea.p0 + ea.dir.get() * geom::mid_param(from_lo, from_hi),
-        reach,
+        reach: [reaches(ea, eb), reaches(eb, ea)],
     }
 }
 
@@ -8581,12 +8557,27 @@ fn both_enclose<T: Real>([lo_a, hi_a]: [T; 2], [lo_b, hi_b]: [T; 2]) -> [T; 2] {
     [lo_a.max(lo_b), hi_a.min(hi_b)]
 }
 
-/// The point of `ea`'s line nearest `eb`'s, for a reader that has two edges
+/// Which end of each edge is one point key the two share, where they do: of
+/// two edges read already, whose ends say their keys. [`shares_an_end`] asks
+/// the body of an edge named by its key.
+fn shared_end<T: Real>(ea: &EdgeGeo<T>, eb: &EdgeGeo<T>) -> Option<(usize, usize)> {
+    [(0, 0), (0, 1), (1, 0), (1, 1)]
+        .into_iter()
+        .find(|&(i, j)| on_one_point_key(ea.points[i], eb.points[j]))
+}
+
+/// The point of `ea` nearest `eb`'s line, for a reader that has two edges
 /// known to cross and no reading of where: the touch analysis of a crossing
 /// named by its edges alone ([`TouchSite::EdgeCross`]). A reader that has
 /// the crossing ([`Meeting::Cross`]) takes its point from it.
 fn ee_cross_point<T: Real>(ea: &EdgeGeo<T>, eb: &EdgeGeo<T>) -> Point3<T> {
-    ee_lines_closest(ea, eb).point
+    match shared_end(ea, eb) {
+        Some((i, _)) => [ea.p0, ea.p1][i],
+        None => {
+            let (along, _) = nearest_to_line(&ea.span(), &eb.span(), (T::zero(), ea.far()));
+            ea.p0 + ea.dir.get() * along
+        }
+    }
 }
 
 /// Two collinear edges' overlap `[lo, hi]` on `ea`'s axis, where a
@@ -8610,115 +8601,171 @@ fn span_mid<T: Real>(ea: &EdgeGeo<T>, span: (T, T)) -> Point3<T> {
     lo.mid(hi)
 }
 
+/// **Whether two edges cross**, their interiors at one point.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Crossing {
+    /// They cross clear of every end.
+    Inside,
+    /// They do not, or an end's touch is where they meet.
+    Nowhere,
+}
+
+impl Answer for Crossing {
+    fn says(self) -> Says {
+        (self == Self::Inside).says()
+    }
+
+    /// Where along the first edge, and the gap's margin.
+    fn carries(self) -> bool {
+        self == Self::Inside
+    }
+}
+
 /// Whether two non-parallel edges cross at a point inside both their
-/// spans: the lines' closest point is strictly interior to each
-/// (`CensusRead::EdgesSpan`) and the lines meet there (`CensusRead::EdgesGap`),
-/// each read off its enclosure ([`ee_lines_closest`]).
-/// `Some(Some(_))` a crossing, at the closest point, with the reading of
-/// the Zero that made the lines meet; `Some(None)` none; `None` where a decision
-/// escalated (pushed). Either reading's definite no settles the pair
-/// whatever the other reads, and an escalation is pushed only where
-/// none did. The chain's half that answers a crossing ([`ee_meeting`]).
+/// spans: `Some(Some(_))` a crossing, at the point of `ea` nearest `eb`,
+/// with the reading of the Zero that made the two meet; `Some(None)` none;
+/// `None` where a decision escalated (pushed). The chain's half that
+/// answers a crossing ([`ee_meeting`]). Two edges ending on one point key
+/// meet there, at an end of both.
+///
+/// **It is one question of the reader door** (`CensusRead::EdgesCross`),
+/// recorded as its answer ([`Crossing`]), whose readings are
+/// [`crossing_run`]'s. Only the answer "nowhere" stands over a reading left
+/// undecided.
 fn crossing_reading<T: Decide>(
     ea: &EdgeGeo<T>,
     eb: &EdgeGeo<T>,
     band: Band,
     errors: &mut impl TakesUndecided,
 ) -> Option<Option<(Point3<T>, MarginDiag)>> {
-    let closest = ee_lines_closest(ea, eb);
-    let mut held: Vec<Indeterminate> = Vec::new();
-    for reach in closest.reach.into_iter().flatten() {
-        match span_reading(reach, band) {
-            Ok(true) => {}
-            Ok(false) => return Some(None),
-            Err(cause) => held.push(cause),
-        }
+    if shared_end(ea, eb).is_some() {
+        return Some(None);
     }
-    match gap_reading(closest.gap, band) {
-        Ok(None) => Some(None),
-        Ok(Some(margin)) if held.is_empty() => Some(Some((closest.point, margin))),
-        Ok(Some(_)) => {
-            held.into_iter().for_each(|cause| errors.undecided(cause));
-            None
-        }
-        Err(cause) => {
-            held.into_iter().for_each(|cause| errors.undecided(cause));
-            errors.undecided(cause);
-            None
-        }
-    }
-}
-
-/// What an enclosure `[lo, hi]` of a quantity decides.
-enum Enclosed {
-    /// `lo` reads Positive: the quantity exceeds `Kε`.
-    Above,
-    /// `hi` reads Zero or Negative: the quantity is at most `ε`, with
-    /// `hi`'s reading.
-    AtMost(MarginDiag),
-}
-
-/// The one reading of a quantity known only to lie in `[lo, hi]`, each
-/// bound decided by `door`: [`Enclosed`], else the escalation of a
-/// bound that did not decide, or the bounds' straddle of the band under
-/// `straddle`, the site's own row.
-fn enclosure_reading<N: geom_core::Names, T: Decide>(
-    [lo, hi]: [T; 2],
-    straddle: N,
-    band: Band,
-    door: impl Fn(T) -> Result<geom_core::Decided, N::Escalation>,
-) -> Result<Enclosed, N::Escalation> {
-    match (door(lo), door(hi)) {
-        (Ok(b), _) if b.sign == Sign::Positive => Ok(Enclosed::Above),
-        (_, Ok(a)) if a.sign != Sign::Positive => Ok(Enclosed::AtMost(a.margin)),
-        (Ok(b), Ok(a)) => Err(geom_core::k_stats::straddle(straddle, b, a, band)),
-        (Err(cause), _) | (_, Err(cause)) => Err(cause),
-    }
-}
-
-/// The magnitude door under the row `name`, as a sign
-/// [`enclosure_reading`] reads: `Zero` at most ε, `Positive` past `Kε`.
-/// Its margins are nonnegative, the door's precondition.
-pub(crate) fn magnitude_door<N: geom_core::decision::Names, T: Decide>(
-    name: N,
-    band: Band,
-) -> impl Fn(T) -> Result<geom_core::Decided, N::Escalation> {
-    move |m| {
-        geom_core::k_stats::decide_magnitude_reported(name, Margin::of(m), band).map(
-            |(magnitude, margin)| geom_core::Decided {
-                sign: match magnitude {
-                    Magnitude::Zero => Sign::Zero,
-                    Magnitude::Positive => Sign::Positive,
+    let read = k_stats::ask(
+        CensusRead::EdgesCross,
+        || {
+            k_stats::step(
+                "any reading's definite no settles the pair whatever the others read",
+                || crossing_run(&ea.span(), &eb.span(), band),
+                |run| {
+                    matches!(
+                        run,
+                        Ok(Answered {
+                            answer: Crossing::Nowhere,
+                            ..
+                        })
+                    )
                 },
-                margin,
-            },
-        )
+            )
+        },
+        |held| {
+            held.first()
+                .map_or(AttemptEnd::Unsettled, |&cause| AttemptEnd::Undecided(cause))
+        },
+    );
+    match read {
+        Ok(answered) => Some(
+            answered
+                .value
+                .map(|(along, margin)| (ea.p0 + ea.dir.get() * along, margin)),
+        ),
+        Err(unread) => {
+            unread.into_iter().for_each(|cause| errors.undecided(cause));
+            None
+        }
     }
 }
 
-/// Whether a reach enclosed by `[lo, hi]` stands strictly inside its
-/// span: `Ok(true)` above `Kε`; `Ok(false)` at most `ε`, so the closest
-/// point lies at an end or past it ([`enclosure_reading`]).
-fn span_reading<T: Decide>(reach: [T; 2], band: Band) -> Result<bool, Indeterminate> {
-    let door = |m| geom_core::k_stats::decide_reported(CensusRead::EdgesSpan, Margin::of(m), band);
-    enclosure_reading(reach, CensusRead::EdgesSpanStraddle, band, door)
-        .map(|read| matches!(read, Enclosed::Above))
-        .map_err(geom_core::decision::Escalation::erased)
+/// The readings of [`crossing_reading`]'s question, or what escalated in
+/// them: never empty, since with every reading decided one of the first two
+/// answers. **None says where along an edge the two lines come closest**, a
+/// quotient by the sine of their angle that a vertex's own rounding moves past
+/// the band over a small one (DL5.2, "What is decided from an admitted
+/// value"). Each is a distance, moved by the edges' rounding and never by that
+/// over the sine:
+///
+/// - **An end within the zero of the other's line**
+///   (`CensusRead::EdgesSpan`): no crossing. What one edge has within `ε` of
+///   a line it is not parallel to is one stretch, here one that reaches its
+///   end. So the meeting is that end's touch, or the touch of an end of the
+///   other edge that stops inside the stretch.
+/// - **An edge past `Kε` from the other's line all along**
+///   (`CensusRead::EdgesGap`): no crossing.
+/// - **Every end past `Kε` from the other's line, and each edge within `ε`
+///   of it somewhere**: a crossing. Each comes nearest the other's line
+///   between its ends, so at the lines' own closest point, inside both.
+/// - **An edge past `Kε` beyond an end of the other**
+///   (`CensusRead::EdgesBeside`): no crossing. Asked only where the others
+///   left the pair undecided, as two edges nearly on one line and apart along
+///   it do.
+fn crossing_run<T: Decide>(
+    ea: &Span<T>,
+    eb: &Span<T>,
+    band: Band,
+) -> Result<Answered<Crossing, (T, MarginDiag)>, Vec<Indeterminate>> {
+    let nowhere = Ok(Answered::bare(Crossing::Nowhere));
+    let mut held: Vec<Indeterminate> = Vec::new();
+    for (x, y) in [(ea, eb), (eb, ea)] {
+        for end in x.ends {
+            let off = Margin::norm3(off_axis(end - y.p0, y));
+            if let Some(Some(_)) = gap_zero_reading(CensusRead::EdgesSpan, off, band, &mut held) {
+                return nowhere;
+            }
+        }
+    }
+    let mut meets = Vec::new();
+    for (x, y) in [(ea, eb), (eb, ea)] {
+        let (along, off) = nearest_to_line(x, y, (T::zero(), x.far));
+        match gap_zero_reading(CensusRead::EdgesGap, Margin::norm3(off), band, &mut held) {
+            Some(Some(margin)) => meets.push((along, margin)),
+            Some(None) => return nowhere,
+            None => {}
+        }
+    }
+    // With nothing held, each edge's least distance was Zero: two entries, the
+    // first `ea`'s.
+    if held.is_empty()
+        && let [at, _] = meets[..]
+    {
+        return Ok(Answered::with(Crossing::Inside, at));
+    }
+    for (x, y) in [(ea, eb), (eb, ea)] {
+        let [t0, t1] = x.ends.map(|end| (end - y.p0).dot(y.dir.get()));
+        let past = (t0.min(t1) - y.far).max(-t0.max(t1));
+        let beside = k_stats::one_sided(
+            CensusRead::EdgesBeside,
+            Margin::of(past),
+            band,
+            "the pair is refused on the readings held, whatever this one says",
+        );
+        if beside.shows_positive() {
+            return nowhere;
+        }
+    }
+    Err(held)
 }
 
-/// Whether a gap enclosed by `[lo, hi]` is zero: `Ok(Some(margin))` at
-/// most `ε`, with `hi`'s reading; `Ok(None)` above `Kε`
-/// ([`enclosure_reading`]). Both bounds are nonnegative by construction
-/// (`lo` a `max` from zero, `hi` the least `|e·n|/s` plus its charge), the magnitude
-/// door's precondition.
-fn gap_reading<T: Decide>(gap: [T; 2], band: Band) -> Result<Option<MarginDiag>, Indeterminate> {
-    let door = magnitude_door(CensusRead::EdgesGap, band);
-    enclosure_reading(gap, CensusRead::EdgesGapStraddle, band, door)
-        .map(|read| match read {
-            Enclosed::Above => None,
-            Enclosed::AtMost(margin) => Some(margin),
-        })
-        .map_err(Escalation::erased)
+/// The part of `w` square to `y`'s line.
+fn off_axis<T: Real>(w: Vec3<T>, y: &Span<T>) -> Vec3<T> {
+    y.dir.get().cross(w.cross(y.dir.get()))
+}
+
+/// Where `x`'s points from `lo` along its axis, over `run`, come nearest
+/// `y`'s line: how far along, and that point's offset from the line. The
+/// offset is a straight run between the two ends', and the nearest is its
+/// foot from the line, clipped to them.
+///
+/// How far along is a quotient by the angle's sine, and the offset is not: a
+/// rounding over the sine moves the foot along `x`, and that much along `x`
+/// moves the offset by it times the sine, the rounding again.
+fn nearest_to_line<T: Real>(x: &Span<T>, y: &Span<T>, (lo, run): (T, T)) -> (T, Vec3<T>) {
+    let start = off_axis(x.p0 + x.dir.get() * lo - y.p0, y);
+    let turn = off_axis(x.dir.get(), y);
+    // An exactly parallel pair has no turn, its offset the same all
+    // along the run; the floor only keeps its 0/0 off the division.
+    let rate = turn.norm_squared().max(T::from_f64(f64::MIN_POSITIVE));
+    let along = (-start.dot(turn) / rate).max(T::zero()).min(run);
+    (lo + along, start + turn * along)
 }
 
 /// A crossing strictly inside both spans ([`Meeting::Cross`];
@@ -8957,14 +9004,7 @@ fn collinear_run<T: Decide>(
 fn overlap_gap<T: Real>(ea: &Span<T>, eb: &Span<T>, (t0, t1): (T, T)) -> Margin<T> {
     let lo = t0.min(t1).max(T::zero());
     let run = (t0.max(t1).min(ea.far) - lo).max(T::zero());
-    let off = |w: Vec3<T>| eb.dir.get().cross(w.cross(eb.dir.get()));
-    let start = off(ea.p0 + ea.dir.get() * lo - eb.p0);
-    let turn = off(ea.dir.get());
-    // An exactly parallel pair has no turn, its offset the same all
-    // along the run; the floor only keeps its 0/0 off the division.
-    let rate = turn.norm_squared().max(T::from_f64(f64::MIN_POSITIVE));
-    let along = (-start.dot(turn) / rate).max(T::zero()).min(run);
-    Margin::norm3(start + turn * along)
+    Margin::norm3(nearest_to_line(ea, eb, (lo, run)).1)
 }
 
 /// `b`'s ends on `a`'s axis clipped to `a`'s span, `length` long:
@@ -22948,10 +22988,10 @@ mod tests {
                     CensusRead::EdgesParallel
                         | CensusRead::EdgesLineGap
                         | CensusRead::EdgesOverlap
+                        | CensusRead::EdgesCross
                         | CensusRead::EdgesGap
-                        | CensusRead::EdgesGapStraddle
                         | CensusRead::EdgesSpan
-                        | CensusRead::EdgesSpanStraddle
+                        | CensusRead::EdgesBeside
                 )
             )),
             "an edge pair escalated: {predicates:?}"
@@ -29397,15 +29437,13 @@ mod edge_pairs_as_segments {
     }
 
     /// **Nearly parallel edges sharing no point key, crossing well
-    /// inside both spans, are never read apart at `f64`**: each pair
-    /// crosses at least `3Kε` inside both edges (measured exactly), at
-    /// 2.8e-9 to 1.1e-7 rad. Read through the closed form from the
-    /// edges' starts, its rounding put the crossing a definite span
-    /// outside one edge at ε = 1e-12. Each reach and the gap are now
-    /// read off an enclosure of their rounding, so where that rounding
-    /// reaches the band the reading escalates, as `Interval`'s does.
+    /// inside both spans, are read as crossings**: each pair crosses at
+    /// least `3Kε` inside both edges (measured exactly), at 2.8e-9 to
+    /// 1.1e-7 rad, every end past `Kε` from the other's line. Red where the
+    /// place of the crossing answers: at ε = 1e-12 its rounding puts it a
+    /// definite span outside one edge, and charged, escalates.
     #[test]
-    fn nearly_parallel_crossings_sharing_no_point_key_are_never_read_apart() {
+    fn nearly_parallel_crossings_sharing_no_point_key_are_read_as_crossings() {
         let pairs = [
             (
                 (
@@ -29446,11 +29484,7 @@ mod edge_pairs_as_segments {
             let (ea, eb) = (seg(a0, a1), seg(b0, b1));
             for (label, (x, y)) in [("as built", (&ea, &eb)), ("swapped", (&eb, &ea))] {
                 let (met, pushed) = meet(x, y, AT_1E12);
-                assert_eq!(
-                    (met, pushed > 0),
-                    (None, true),
-                    "pair {i} {label}: escalated, never a definite no"
-                );
+                assert_eq!((met, pushed), (Some(true), 0), "pair {i} {label}");
             }
         }
     }
@@ -32779,9 +32813,9 @@ mod edges_meet_rows {
     /// **A crossing is where the reading placed it.** Two lone edges
     /// at `0.03` radians, each coordinate a box `3ε/1000` wide: the point a
     /// record's reading names is the one the table gives, narrower than the
-    /// zero. The lines' closest point, computed again from the edges, is
-    /// wider than that, asserted, so the row is red where a reader computes
-    /// its own.
+    /// zero. The point of the one edge nearest the other's line, computed again
+    /// from the two, is another box, asserted, so the row is red where a reader
+    /// computes its own.
     #[test]
     fn a_crossing_is_where_the_reading_placed_it() {
         use geom_core::{Interval, test_support::RawEnds as _};
@@ -32810,13 +32844,22 @@ mod edges_meet_rows {
                 .into_iter()
                 .fold(0.0, f64::max)
         };
-        let again = super::ee_cross_point(geo.line_edge(a).unwrap(), geo.line_edge(b).unwrap());
-        assert!(width(again) > eps(), "computed again: {}", width(again));
         let read = edges_meet(&body, &geo, (a, b), MeetingAsked::Whole, band()).unwrap();
         let EdgesMeeting::Point(met) = read.meeting else {
             panic!("the two cross at a point");
         };
         assert!(width(met.point) < eps(), "as read: {}", width(met.point));
+        let (ea, eb) = (geo.line_edge(a).unwrap(), geo.line_edge(b).unwrap());
+        let placed = super::curved::segments_meeting(
+            &body,
+            ea,
+            eb,
+            band(),
+            &mut super::PairFindings::stand_in(),
+        );
+        let at = |p: Point3<Interval>| [p.x, p.y, p.z].map(|c| (c.lo(), c.hi()));
+        assert_eq!(at(met.point), at(placed.unwrap().unwrap().point));
+        assert_ne!(at(met.point), at(super::ee_cross_point(ea, eb)));
     }
 
     /// **The confirm and the carry read a pair through [`edges_meet`]
@@ -33076,8 +33119,8 @@ mod shallow_runs {
     }
 
     /// **Pass 5 reports the run as an overlap**, and no crossing. The chain
-    /// the pairs on one plane record take reads this pair a crossing,
-    /// asserted, so the row is red where pass 5 reads it.
+    /// the pairs on one plane record take reads no meeting clear of this
+    /// pair's ends, asserted, so the row is red where pass 5 reads it.
     #[test]
     fn pass_5_reports_a_shallow_run_as_an_overlap() {
         let (body, _, a) = pair(SHALLOW, 0.3, (0.0, 1.0));
@@ -33086,11 +33129,8 @@ mod shallow_runs {
         let (ea, eb) = (geo.line_edge(a).unwrap(), geo.line_edge(b).unwrap());
         assert!(!on_one_plane_record(&body, ea, eb), "two plane records");
         assert!(
-            matches!(
-                ee_meeting(ea, eb, band(), &mut Vec::new()),
-                Some(Some(Meeting::Cross(..)))
-            ),
-            "the chain reads a crossing"
+            matches!(ee_meeting(ea, eb, band(), &mut Vec::new()), Some(None)),
+            "the chain reads the ends' touches and no meeting beside them"
         );
         let errors =
             crate::validate_pseudomanifold(&body, &ContactRecords::default(), Tol::witness())
@@ -33111,9 +33151,10 @@ mod shallow_runs {
     }
 
     /// **A pair on one plane record is read by the chain**: the shallow
-    /// pair with its two coplanar tops on one surface key reads a crossing
-    /// through [`lines_meeting`], where the same pair on two keys reads the
-    /// run. Red where the routing sends it to the table.
+    /// pair with its two coplanar tops on one surface key reads no meeting
+    /// beside its ends' touches through [`lines_meeting`], where the same
+    /// pair on two keys reads the run. Red where the routing sends it to the
+    /// table.
     #[test]
     fn a_pair_on_one_plane_record_keeps_the_chain() {
         let (mut body, [ta, tb], a) = pair(SHALLOW, 0.3, (-1.0, 0.0));
@@ -33128,7 +33169,7 @@ mod shallow_runs {
         };
         assert!(matches!(read(&body), (false, Some(Meeting::Overlap(..)))));
         body.faces[tb].surface = body.faces[ta].surface;
-        assert!(matches!(read(&body), (true, Some(Meeting::Cross(..)))));
+        assert!(matches!(read(&body), (true, None)));
     }
 
     /// **Who asks whether two edges overlap hears the run that pass 5
