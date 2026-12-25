@@ -7248,3 +7248,18 @@ difference to the driver, so the leaf certifies over an open search. No document
 **The plate of 196 holes, traced**: the symbolic session's tables, which only grow. Two askers grow as the square of the holes (a face's ball
 about each of its vertices; each new loop's side asked of each ring) and are nearly four fifths of an estimated 47 GB. The first is in work as a unit
 of its own, the second after the ring trio (11156, 11167 and the unit on them). The linear part (about 160,000 nodes a hole) is a design row.
+
+## 2026-12-25, ~20:10Z — PR 11110 merged; PR 11169's first review found two majors
+
+**PR 11110 merged** (b04718b383d): two conics in different planes are read by whichever of them can be followed, and every doubt of the way that
+answered stays beside the answer. No answer at `f64` moves; 46 known refusals now answer. It filed six rows. The next one in work is
+`a-meetings-point-over-a-box-is-not-where-each-member-meets` (P1): over a box, a meeting's point is the curve at one parameter, and its readers have
+to be asked one by one whether they rely on more.
+
+**PR 11169's first review: not mergeable, two MAJORs.** A decided pick made after a tie dropped what the tie had left open, and a closed clamped
+spline that moves with its point was read off at its join at every size of box, where main reads it. Both are taken, and the fix pass is on. As the
+unit is sequential, a second reviewer reads the whole of it afterwards. **A pick that is folded over more than two candidates has to carry, with
+what it keeps, the range in which a member's own answer can lie.**
+
+**PR 11138**: what a clearance answers is now truly further than the tolerance at every tolerance allowed. The room it kept for rounding had cost 217
+answers at `f64` at the least tolerance, against main.
