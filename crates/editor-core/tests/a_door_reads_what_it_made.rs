@@ -58,7 +58,10 @@ pub(crate) fn stood(name: &str, boxes: &[Box3]) -> (ProfileDoc, Vec<RecipeNodeId
 }
 
 /// [`stood`], and their `⊔`.
-pub(crate) fn assembled(name: &str, boxes: &[Box3]) -> (ProfileDoc, Vec<RecipeNodeId>, RecipeNodeId) {
+pub(crate) fn assembled(
+    name: &str,
+    boxes: &[Box3],
+) -> (ProfileDoc, Vec<RecipeNodeId>, RecipeNodeId) {
     let (doc, ids) = stood(name, boxes);
     let (doc, asm) = assemble(doc, ids.iter().map(|&i| i.into()).collect());
     (doc, ids, asm)
@@ -116,7 +119,7 @@ impl Held {
     /// where the pieces are apart (`None`). Two pieces that overlap
     /// (`Some(3)`) may rest on each other elsewhere, which `now` does not
     /// say.
-    fn says(&self, now: Option<usize>) -> bool {
+    pub(crate) fn says(&self, now: Option<usize>) -> bool {
         let has = |kinds: &[&str]| kinds.iter().any(|k| self.records.contains_key(*k));
         match now {
             Some(0) => !self.records.is_empty(),
@@ -198,7 +201,7 @@ pub(crate) fn said(doc: &ProfileDoc, id: RecipeNodeId, port: u8) -> Said {
         match &finding.evidence {
             CheckEvidence::AtRest { evidence } => {
                 let evidence = format!("{:?} {evidence:?}", finding.subject);
-                out.unread.push(evidence.chars().take(300).collect());
+                out.unread.push(evidence.chars().take(900).collect());
             }
             CheckEvidence::UnprovenCoincidence { row, .. }
                 if row.site == topo::DecisionSite::CensusAtRest =>
@@ -216,7 +219,11 @@ pub(crate) fn said(doc: &ProfileDoc, id: RecipeNodeId, port: u8) -> Said {
 /// census finds unrecorded, a record two passes both minted, a pair said
 /// unread between straight-edged pieces, another answer at Interval, or a
 /// refusal.
-pub(crate) fn faults(doc: &ProfileDoc, id: RecipeNodeId, outputs: &[(u8, Option<usize>)]) -> Vec<String> {
+pub(crate) fn faults(
+    doc: &ProfileDoc,
+    id: RecipeNodeId,
+    outputs: &[(u8, Option<usize>)],
+) -> Vec<String> {
     let ev = crate::blocks::run(doc);
     if let Some(why) = refusal(&ev, id) {
         return vec![format!("refused: {why}")];
