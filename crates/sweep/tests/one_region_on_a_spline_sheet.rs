@@ -265,36 +265,46 @@ fn a_window_wound_as_the_outline_refuses_as_wound_with_the_face() {
 }
 
 /// A window across the outline, and one across another window: the two
-/// loops are named, and the finding does not say that they cross.
+/// loops are named, and the finding does not say that they cross. Check 6
+/// finds points wound round otherwise, so it reads no side.
 #[test]
 fn loops_that_cross_refuse_as_not_shown_apart() {
     let across = planted(&[square((1.8, 0.0), 0.5)]);
     assert_eq!(
         across.found,
-        [ValidationError::LoopsNotShownApart {
-            face: across.face,
-            loops: [across.outer, across.rings[0]],
-        }]
+        [
+            no_one_region(across.face),
+            ValidationError::LoopsNotShownApart {
+                face: across.face,
+                loops: [across.outer, across.rings[0]],
+            }
+        ]
     );
     let two = planted(&[square((0.0, 0.0), 0.5), square((0.6, 0.3), 0.5)]);
     assert_eq!(
         two.found,
-        [ValidationError::LoopsNotShownApart {
-            face: two.face,
-            loops: [two.rings[0], two.rings[1]],
-        }]
+        [
+            no_one_region(two.face),
+            ValidationError::LoopsNotShownApart {
+                face: two.face,
+                loops: [two.rings[0], two.rings[1]],
+            }
+        ]
     );
 }
 
-/// A window inside another.
+/// A window inside another. Check 6 reads no side of it either.
 #[test]
 fn a_window_inside_a_window_refuses_as_nested() {
     let got = planted(&[square((0.0, 0.0), 1.0), square((0.1, 0.0), 0.3)]);
     assert!(
         matches!(
-            got.found[..],
-            [ValidationError::RingInsideRing { face, ring, other, .. }]
-                if face == got.face && ring == got.rings[1] && other == got.rings[0]
+            &got.found[..],
+            [unread, ValidationError::RingInsideRing { face, ring, other, .. }]
+                if *unread == no_one_region(got.face)
+                    && *face == got.face
+                    && *ring == got.rings[1]
+                    && *other == got.rings[0]
         ),
         "{:?}",
         got.found
@@ -302,14 +312,18 @@ fn a_window_inside_a_window_refuses_as_nested() {
 }
 
 /// A window whose side stands in the band of the outline's, inside it or
-/// off the face, or of another window's: one finding, though where the
-/// ring lies is then undecided or outside too.
+/// off the face, or of another window's: one finding of the region arm,
+/// though where the ring lies is then undecided or outside too. Off the
+/// face, check 6 reads no side as well.
 #[test]
 fn a_gap_in_the_band_refuses_as_undecided() {
     let band = Band::linear(tol()).unwrap();
     let gap = f64::midpoint(band.zero(), band.escalate());
-    for x in [HALF - 0.5 - gap, HALF + 0.5 + gap] {
-        let got = planted(&[square((x, 0.0), 0.5)]);
+    for (x, inside) in [(HALF - 0.5 - gap, true), (HALF + 0.5 + gap, false)] {
+        let mut got = planted(&[square((x, 0.0), 0.5)]);
+        if !inside {
+            assert_eq!(got.found.remove(0), no_one_region(got.face));
+        }
         assert!(
             matches!(
                 got.found[..],
