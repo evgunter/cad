@@ -1846,14 +1846,14 @@ mod a_rest_on_a_cut_in_piece_lands_on_it;
 mod a_rod_through_a_lofted_wall;
 #[path = "a_rods_wall_at_a_node_is_read_as_a_notch.rs"]
 mod a_rods_wall_at_a_node_is_read_as_a_notch;
-#[path = "a_turns_oracle_is_a_closed_form.rs"]
-mod a_turns_oracle_is_a_closed_form;
 #[path = "a_seam_that_turns_is_two_edges.rs"]
 mod a_seam_that_turns_is_two_edges;
 #[path = "a_slid_extrude_is_its_prism.rs"]
 mod a_slid_extrude_is_its_prism;
 #[path = "a_station_frame_is_minted_to_its_floor.rs"]
 mod a_station_frame_is_minted_to_its_floor;
+#[path = "a_turns_oracle_is_a_closed_form.rs"]
+mod a_turns_oracle_is_a_closed_form;
 #[path = "band_mixed_chain_across_a_cut.rs"]
 mod band_mixed_chain_across_a_cut;
 #[path = "check_1_reads_no_frame_on_a_turned_disc.rs"]
