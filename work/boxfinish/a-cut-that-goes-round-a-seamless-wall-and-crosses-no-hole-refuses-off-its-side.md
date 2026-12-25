@@ -4,7 +4,7 @@ kind: issue
 title: A plane that goes right round a wall with no seam and crosses none of its holes refuses, as a cell off its side or an unplaced hole
 status: open
 opened: 2026-12-25
-priority: P2
+priority: P3
 cost: M
 ---
 
