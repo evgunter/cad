@@ -721,12 +721,49 @@ pub fn nary_placed<'m, T: Decide + Bounds + AtRestPolicy>(
         pairwise,
         end: NaryEnd::Built,
     };
-    run.end = match run_members(op, &read, apart, None, sweep, tol, &mut run) {
+    let ended = fuses_no_overlap(op, &read, sweep, tol)
+        .and_then(|()| run_members(op, &read, apart, None, sweep, tol, &mut run));
+    run.end = match ended {
         Ok(()) => NaryEnd::Built,
         Err(end) => end,
     };
     drop(read);
     Ok((run, taken))
+}
+
+/// **A union that would fuse two overlapping solids of one member
+/// refuses** ([`super::by_solid::fuses_no_overlap`]), before any member is
+/// joined.
+///
+/// # Errors
+///
+/// [`NaryRefusal::Judgement`] of the member that holds the two and one that is
+/// fused with both, the first the error's operand A; or of two members whose
+/// solids' union refused. [`NaryRefusal::Hull`]: a member's solids could not
+/// be boxed.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: pair runs through the boolean door
+// (boolean_op_given); reads no bracket of its own
+fn fuses_no_overlap<T: Decide + Bounds + AtRestPolicy>(
+    op: NaryOp,
+    members: &[NaryMember<'_, T>],
+    sweep: SweepStrategy,
+    tol: Tol,
+) -> Result<(), NaryEnd> {
+    if op != NaryOp::Union || members.len() < 2 {
+        return Ok(());
+    }
+    let operands: Vec<_> = members.iter().map(|m| (Operand::A, m.body)).collect();
+    super::by_solid::fuses_no_overlap::<T>(&operands, sweep, tol).map_err(|refused| {
+        let super::by_solid::Ungrouped {
+            operands: [a, b],
+            error,
+        } = refused;
+        NaryEnd::Refused(if a == b {
+            NaryRefusal::Hull { member: a, error }
+        } else {
+            NaryRefusal::Judgement { a, b, error }
+        })
+    })
 }
 
 /// [`nary_boolean`]'s body, filling `run`'s judgements and steps as it

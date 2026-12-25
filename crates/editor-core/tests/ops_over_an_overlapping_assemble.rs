@@ -564,19 +564,17 @@ fn a_cut_leaving_the_crossing_of_the_bars_skins_refuses_its_names() {
     assert_refused("t − ⊔", &doc, cut, "OneOperandSeam");
 }
 
-/// **A union of the `⊔` with a tool through both bars refuses on a join
-/// desync, and one that reaches one bar builds.** The rule refuses a
-/// `∪` whose added material fuses both overlapping pieces, on the
-/// per-solid embedding certificate (pin 4, piece (E)); today each bar's
-/// union with `t` builds alone and the distributed union refuses
-/// `JoinDesync`. A tool reaching only `x` builds `(x ∪ t) ⊔ y` with the
+/// **A union of the `⊔` with a tool through both bars refuses, naming them,
+/// and one that reaches one bar builds.** Each bar's union with `t` builds
+/// alone; the `∪` that would make one solid of two overlapping pieces is the
+/// rule's refusal (`crates/topo/README.md`, `[topo.by-solid]`). A tool reaching only `x` builds `(x ∪ t) ⊔ y` with the
 /// `⊔`'s one finding, per the rule.
 #[test]
 fn a_union_of_the_crossed_bars_refuses_where_it_fuses_both_and_builds_where_it_reaches_one() {
     let (doc, x, _, asm) = crossed("crossed-bars-union");
     let (doc, t) = block_in(doc, x, T);
     let (doc, b) = boolean(doc, '∪', asm.into(), t);
-    assert_refused("⊔ ∪ t", &doc, b, "JoinDesync");
+    assert_refused("⊔ ∪ t", &doc, b, "SolidsOverlap");
     for (which, shared) in [(0, 1.5), (1, 2.25)] {
         let (doc, x, y, _) = crossed("crossed-bars-union");
         let (doc, t) = block_in(doc, x, T);
@@ -730,13 +728,15 @@ fn a_fillet_reaching_the_neighbouring_piece_refuses_today() {
 /// **A whole-body Boolean of a split side holding both crossed bars
 /// refuses where the tool reaches both**: the side below x = 0.25 holds
 /// one piece of each bar, an ordinary two-solid body with no `⊔` to
-/// distribute over, so the kernel's Boolean takes it whole. Against `t`
-/// every verb refuses `JoinDesync`; a cut by a tool through one piece alone
+/// distribute over, so the kernel's Boolean takes it whole, in one run.
+/// Against `t` the cut and the meet refuse `JoinDesync`, and the `∪`, which
+/// would fuse the two pieces, `SolidsOverlap`; a cut by a tool through one piece alone
 /// builds piece by piece, as it does against a split side of `x` alone, or
 /// of a `⊔` whose bars are apart. Red where a section of `x`'s face is
-/// placed by a point asked of both pieces at once (`SectionLoopMixed`). The rule builds the cut and the meet piece by piece (the
-/// `∪` is pin 4's). Moves under
-/// `work/bypiece/a-boolean-of-a-body-whose-solids-overlap-refuses.md`.
+/// placed by a point asked of both pieces at once (`SectionLoopMixed`).
+/// The rule builds the cut and the meet piece by piece, and so does the
+/// kernel's `boolean_by_solid`, which no document takes yet:
+/// `work/bypiece/a-split-sides-cut-takes-one-run-over-pieces-that-overlap.md`.
 #[test]
 fn a_whole_body_boolean_of_a_side_holding_both_crossed_bars_refuses() {
     let below = |doc, of| {
@@ -748,11 +748,15 @@ fn a_whole_body_boolean_of_a_side_holding_both_crossed_bars_refuses() {
         let (doc, side) = below(doc, asm);
         (doc, x, side)
     };
-    for op in ['−', '∪', '∩'] {
+    for (op, why) in [
+        ('−', "JoinDesync"),
+        ('∪', "SolidsOverlap"),
+        ('∩', "JoinDesync"),
+    ] {
         let (doc, x, a) = side("crossed-side", (-2.0, 2.0));
         let (doc, t) = block_in(doc, x, T);
         let (doc, b) = boolean(doc, op, a, t);
-        assert_refused(&format!("side {op} t"), &doc, b, "JoinDesync");
+        assert_refused(&format!("side {op} t"), &doc, b, why);
     }
     let through_x = ((-1.8, -1.2), (-1.0, 1.0), -1.0, 3.0);
     let (doc, x, a) = side("crossed-side", (-2.0, 2.0));

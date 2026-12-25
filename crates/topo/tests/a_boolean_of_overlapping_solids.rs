@@ -395,6 +395,19 @@ fn a_cut_by_overlapping_pieces_builds_at_interval() {
         ),
         "a target in one piece alone is cut away whole"
     );
+    // The two pieces cut and met by a block in both, solid by solid.
+    let core = brick(&[(2.2, 3.8), (2.2, 3.8), (2.7, 3.8)]);
+    for (verb, shells) in [
+        (BooleanOp::Subtract, [2, 2]),
+        (BooleanOp::Intersect, [1, 1]),
+    ] {
+        let runs = topo::boolean_by_solid(verb, &tool, &core, SweepStrategy::Realized, tol)
+            .expect("each piece's run builds");
+        assert_eq!(runs.runs.len(), 2, "{verb:?}: a run a piece");
+        let all = runs.assembled.expect("a body").body;
+        let left: Vec<usize> = all.solids().map(|(_, s)| s.shells.len()).collect();
+        assert_eq!(left, shells, "{verb:?}");
+    }
 }
 
 /// **Copies of a body whose solids overlap are not apart where a solid of

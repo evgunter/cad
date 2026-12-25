@@ -414,6 +414,35 @@ leaves or enters, so the faces it is handed have to bound one embedded
 region. The faces of two solids that overlap do not: a ray from inside
 one can enter the other before it leaves the first.
 
+**A Boolean of overlapping solids is a run for each.** `[topo.by-solid]`
+Every operator but a union acts on an assembly piece by piece
+([operations.operators]): `(p ⊔ q) − t` is `(p − t) ⊔ (q − t)`. One run
+of the Boolean holds each cell of an operand once. A wall of `t` inside
+both `p` and `q` belongs to the result twice, once with each, so no one
+run can state it. Today's means is `boolean_by_solid`:
+
+- where no two solids of an operand may overlap, that operand is read
+  whole, with the records between its solids. Where two may, each of its
+  solids is a run of its own; a meet runs for each pair. A cut's tool is
+  always read whole, as its material;
+- two solids may overlap where no record is between them and they are not
+  certified apart. The test may say so of two that do not: single runs
+  are right either way;
+- each run is published with the solids that it read, and its naming is
+  about the operands as the caller holds them. So the result says which
+  solid of an operand each of its solids came of;
+- a contact recorded between two solids of an operand that two runs read
+  is carried by neither. The census of the assembled result reads it
+  again. An overlap of two results is a finding there, and not a refusal;
+- a union joins two solids of its two operands where their own union is
+  one solid, and leaves every other solid standing. One that would so
+  fuse two overlapping solids of one operand refuses `SolidsOverlap`.
+  The pair Boolean and the n-ary fold refuse it too.
+
+*Not yet*: a document's Boolean reads an overlapping pair whole where it
+is no assembly's
+(`work/bypiece/a-split-sides-cut-takes-one-run-over-pieces-that-overlap.md`).
+
 **C5 — The gap between two faces is a signed length.** It is the
 distance from the outer face's surface to the point of the inner one
 that would touch it first, along the outer face's outward normal. It is

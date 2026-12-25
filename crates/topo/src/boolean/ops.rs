@@ -997,8 +997,9 @@ where
     let (a, b) = (&*read.a, &*read.b);
     let inputs = &BooleanInputs::of(a, b);
     if op == BooleanOp::Union {
-        super::by_solid::fuses_no_overlap::<F::Scalar>(a, b, strategy, tol)
-            .map_err(PlacedBooleanError::Boolean)?;
+        let operands = [(super::Operand::A, a), (super::Operand::B, b)];
+        super::by_solid::fuses_no_overlap::<F::Scalar>(&operands, strategy, tol)
+            .map_err(|refused| PlacedBooleanError::Boolean(*refused.error))?;
     }
     let result = pair_run(op, a, b, inputs, strategy, tol).map_err(PlacedBooleanError::Boolean)?;
     Ok((result, read))
