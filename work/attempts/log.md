@@ -534,3 +534,8 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 
 - **PR 11050** (the strayed pair), frozen at 036e4bcfc8, H, dual, a concurrent pair. The draw is on `analysis/opus-first/attempts-1224`. The reason for the tier: every pair with a spline or spiric edge goes through this search, and it changes when a meeting is taken as read. Both reviews run as agents on the orchestrator's machine, with one lock over their compiles.
 - **PR 10525**: the hosted run at 20781785c2 passed every test and was red on three rows' time bar. One draws less now, two go to the slow set; the run goes again.
+
+2026-12-25, 15:56Z
+
+- **PR 10525 is merged** (f42d019955): a solid's vertices are read on demand. Every kernel test of its last run passed; the one red is main's docs link in `line_runs.rs`.
+- **PR 11030**: the orchestrator read the fixes at 7bcf7a5f38 and takes them. Hosted run asked for; the lane runs the slow loft rows that it leaves out. Merges when both are clean.
