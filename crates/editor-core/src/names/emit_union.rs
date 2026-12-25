@@ -2005,8 +2005,11 @@ fn cite_member_edges<T: geom_core::Decide>(
             Some((v, e)) => flush.member_vertices(v)?.map(|m| (m, v, e)),
             None => None,
         };
+        // A conventional vertex is no meeting: its closed edge names it.
         let crossing = match (&member_vertex, at) {
-            (None, Some(v)) => flush.meeting(v, lines, pair_senses)?,
+            (None, Some(v)) if !super::emit::is_named_conventional(body, v, Some(&name)) => {
+                flush.meeting(v, lines, pair_senses)?
+            }
             _ => None,
         };
         let cited = match (member_vertex, crossing) {

@@ -339,8 +339,9 @@ A member edge that such a set lists keeps its own name, qualified by its
 ends, for any stretch outside the set: they are different cells.
 
 **An edge made by a closing join** is read the same way in every other
-operation. A subtract reads it along the carrier. A split, a shell and a
-blend read it off the join's record (`join_names.rs`), each saying only
+operation. A subtract reads it along the carrier, and off the join's
+record on a spline, which places no point. A split, a shell and a blend
+read it off that record (`join_names.rs`), each saying only
 which input edge a covered edge is the image of. A whole edge keeps its
 name, a part is a piece, and several are their `Merged` set. A split's
 joined chords stay a chord of the face they cross, and a chord joined to

@@ -923,7 +923,6 @@ piece_debug!(ProfileVertexRef);
 #[derive(
     Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
 )]
-#[serde(deny_unknown_fields)]
 pub enum LoftRim {
     /// A piece.
     Side(ProfileEdgeRef),

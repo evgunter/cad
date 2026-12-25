@@ -2420,7 +2420,6 @@ test_utils::f6_variants! {
         SharedRim,
         ChordOffRim,
         MemberEdgeTied,
-        ClosedCarrierUnread,
         CarrierUnplaced,
         PartnerUnread,
         UnsupportedCrossingSenses,
@@ -2711,13 +2710,6 @@ fn naming_error_display_names_its_content_not_its_struct() {
                 face: topo::FaceKey::default(),
             },
             vec!["two pieces of face", "operand node 00000000001d"],
-        ),
-        (
-            NamingError::ClosedCarrierUnread {
-                edge: topo::EdgeKey::default(),
-                carrier: geom::CurveKind::Nurbs,
-            },
-            vec!["closed on its", "no period"],
         ),
         (
             NamingError::CarrierUnplaced {
