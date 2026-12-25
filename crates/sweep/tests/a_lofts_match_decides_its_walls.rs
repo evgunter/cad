@@ -374,8 +374,9 @@ fn in_order_says_the_counts_it_cannot_join() {
             refused(&sections, &LoftMatch::InOrder).to_string(),
             format!(
                 "the match `in_order` joins the vertices of a loft's sections one to one, but \
-                 {says}. Recourse: match them with `struts`, one through every vertex of each, \
-                 ending part way along a side where the other has no vertex to join"
+                 {says}. Recourse: match them with `wrap`, where they face the same way, or with \
+                 `struts`, one through every vertex of each, ending part way along a side where \
+                 the other has no vertex to join"
             )
         );
     }
@@ -386,6 +387,20 @@ fn in_order_says_the_counts_it_cannot_join() {
              1. Recourse: give both the same number of loops"
         );
     }
+    // An outline that bends inward is not offered `wrap`.
+    let ell = [
+        (0.0, 0.0),
+        (4.0, 0.0),
+        (4.0, 2.0),
+        (2.0, 2.0),
+        (2.0, 4.0),
+        (0.0, 4.0),
+    ];
+    let said = refused(&[rect(), vec![polygon(&ell)]], &LoftMatch::InOrder).to_string();
+    assert!(
+        !said.contains("wrap") && said.contains("match them with `struts`"),
+        "{said}"
+    );
 }
 
 /// **Struts that do not decide the walls refuse**, each for what is wrong

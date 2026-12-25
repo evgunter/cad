@@ -11,7 +11,7 @@ use geom_core::{Affine3, Point2, Tol, Vec3};
 use profile::ProfileLoop;
 use profile::test_support::bulge_loop;
 use sweep::test_support::{rigid_places, stacked_at, turn_about};
-use sweep::{LoftError, LoftMatch, MatchError, SkinError, StrutEnd, loft_body, loft_geometry};
+use sweep::{LoftError, LoftMatch, MatchError, SkinError, loft_body, loft_geometry};
 use test_utils::fuzz::{self, Rng};
 
 /// Counterclockwise corners, each with the bulge of the side that leaves
@@ -355,40 +355,38 @@ fn a_side_that_agrees_with_two_that_differ_refuses_wherever_it_lies() {
     assert!(got.iter().all(|g| g == "refused"), "{got:?}");
 }
 
-/// **A strut ends within a band of the point that faces as its side
-/// does**, on every section (README: "Two pieces face one way where
-/// taking them to would move a strut's end by no more than the band").
+/// **Two short sides that face alike by their own length are held to what a
+/// large arc makes of the angle between them** (README: "the wall leaves
+/// the surface that touches both by `R·sin²θ/2`"): `q` bands of that build
+/// under one, refuse as undecided over it, and refuse past ten, in any
+/// order of the sections.
 #[test]
-fn a_big_arcs_struts_stand_where_two_small_sides_face() {
+fn a_big_arc_tells_two_short_sides_apart_by_its_bulge() {
     let eps = tol().eps();
-    let small = 1e-3;
-    // The two short sides differ by half a band over their length.
-    let theta = 0.5 * eps / small;
-    let (a, b) = (leaning(small, 0.0, 0.0), leaning(small, theta, 0.05));
     let r = 10.0;
     let disc: Outline = vec![(r, 0.0, 1.0), (-r, 0.0, 1.0)];
-    let struts = match walls(&[&a, &b, &disc]) {
-        Ok(s) => s,
-        // To refuse is an answer.
-        Err(SkinError::Match(_)) => return,
-        Err(e) => panic!("{e:?}"),
+    let refusal = |q: f64| {
+        // Half a band out of parallel by their length, so that each is half
+        // the angle from their mean.
+        let short = 0.5 * (r * eps / (8.0 * q)).sqrt();
+        let theta = 0.5 * eps / short;
+        let (a, b) = (leaning(short, 0.0, 0.0), leaning(short, theta, 0.05));
+        let got: Vec<String> = [[&a, &b, &disc], [&b, &a, &disc], [&disc, &a, &b]]
+            .iter()
+            .map(|order| match walls(order) {
+                Ok(_) => "built".to_owned(),
+                Err(SkinError::Match(MatchError::FacingUndecided { source, .. })) => {
+                    format!("refused, undecided {}", source.is_some())
+                }
+                Err(e) => format!("{e:?}"),
+            })
+            .collect();
+        assert!(got.iter().all(|g| *g == got[0]), "{q}: {got:?}");
+        got[0].clone()
     };
-    // The points of the lower half, as angles past straight down.
-    let on: Vec<f64> = (0..struts.walls(0))
-        .filter_map(|k| match struts.round(0, 2).end(k) {
-            StrutEnd::Within { side: 1, fraction } => Some((fraction - 0.5) * PI),
-            _ => None,
-        })
-        .collect();
-    let off = on
-        .iter()
-        .map(|t| r * (t - theta).abs())
-        .fold(f64::INFINITY, f64::min);
-    assert!(
-        off <= 10.0 * eps,
-        "the second section's side faces {off} from the nearest strut, {} bands",
-        off / eps
-    );
+    assert_eq!(refusal(0.3), "built");
+    assert_eq!(refusal(3.0), "refused, undecided true");
+    assert_eq!(refusal(40.0), "refused, undecided false");
 }
 
 /// **Which section comes first does not decide how many struts a straight
@@ -408,14 +406,20 @@ fn vertices_along_three_runs_meet_alike_in_any_order() {
         cut(8e-3, 0.25 + part / 2.0),
         cut(8.0, 0.25 + part),
     );
-    let mut counts: Vec<String> = Vec::new();
-    for order in [[&a, &b, &c], [&b, &a, &c], [&a, &c, &b]] {
-        counts.push(match walls(&order) {
-            Ok(s) => format!("{} walls", s.walls(0)),
-            Err(e) => format!("{e:?}"),
-        });
+    // The short run's vertex meets both of the others, which do not meet.
+    for order in [[&a, &b, &c], [&b, &a, &c], [&a, &c, &b], [&c, &b, &a]] {
+        let got = walls(&order);
+        assert!(
+            matches!(
+                got,
+                Err(SkinError::Match(MatchError::StationUndecided {
+                    source: None,
+                    ..
+                }))
+            ),
+            "{got:?}"
+        );
     }
-    assert!(counts.iter().all(|w| *w == counts[0]), "{counts:?}");
 }
 
 fn holed(holes: [[Outline; 2]; 2]) -> Result<(), SkinError> {
@@ -572,22 +576,82 @@ fn nothing_near_a_boundary_panics_or_gives_a_third_body() {
 /// away from a corner.
 #[test]
 fn holes_parted_by_a_side_or_a_corner_alone_build() {
-    // Long slots side by side and staggered. The second section holds the
-    // same two much further apart along the same way.
+    let eps = tol().eps();
+    // Long slots side by side and staggered, a hundredth apart. The second
+    // section holds the same two much further apart along the same way.
     let slot = |x: f64, y: f64| turned(&rect(1.0, 10.0), 0.0, (x, y));
     let by_a_side = holed([
-        [slot(0.0, 0.0), slot(1.2, 6.0)],
+        [slot(0.0, 0.0), slot(1.01, 6.0)],
         [slot(0.0, 0.0), slot(30.0, 6.5)],
     ]);
     assert!(by_a_side.is_ok(), "{by_a_side:?}");
-    // Two long slots at right angles, a corner of one off a corner of the
-    // other.
-    let flat = |x: f64, y: f64| turned(&rect(10.0, 1.0), 0.0, (x, y));
-    let by_a_corner = holed([
-        [slot(0.0, 0.0), flat(5.505, 5.505)],
-        [slot(0.0, 0.0), flat(25.0, 25.0)],
-    ]);
+    // Two needles tip to tip, 40 bands apart, on both sections. Square to
+    // their long sides they part by a tenth of a hundredth of that, so only
+    // the way from tip to tip shows it.
+    let needle = |tip: f64, way: f64| {
+        let back = tip + 10.0 * way;
+        let mut o = poly(&[(tip, 0.0), (back, 0.01 * way), (back, -0.01 * way)]);
+        o.reverse();
+        o
+    };
+    let two = || [needle(0.0, -1.0), needle(40.0 * eps, 1.0)];
+    let by_a_corner = holed([two(), two()]);
     assert!(by_a_corner.is_ok(), "{by_a_corner:?}");
+}
+
+/// **Every two holes are tested**, and not neighbours in the list alone.
+#[test]
+fn the_first_hole_and_the_third_cross() {
+    let plate = rect(40.0, 40.0);
+    let peg = |x: f64, y: f64| lp(&turned(&rect(2.0, 2.0), 0.0, (x, y)));
+    let sections = [(-5.0, 5.0), (5.0, -5.0)]
+        .map(|(a, b)| vec![lp(&plate), peg(a, 0.0), peg(0.0, 15.0), peg(b, 0.0)]);
+    let got = loft_geometry(
+        &sections,
+        &stacked_at(&[0.0, 5.0]),
+        &LoftMatch::Wrap,
+        1,
+        &[0.0, 1.0],
+        tol(),
+    )
+    .map(|_| ());
+    assert!(
+        matches!(
+            got,
+            Err(SkinError::Match(MatchError::HolesCross {
+                holes: [1, 3],
+                slab: 0
+            }))
+        ),
+        "{got:?}"
+    );
+}
+
+/// **Two 64-sided holes that no plain line parts are told apart in time**
+/// to be asked of every edit.
+#[test]
+fn holes_of_many_sides_are_held_in_time() {
+    let many = |x: f64, y: f64| -> Outline {
+        poly(
+            &(0..64)
+                .map(|k| {
+                    let (s, c) = (TAU * (f64::from(k) + 0.3) / 64.0).sin_cos();
+                    (x + c, y + s)
+                })
+                .collect::<Vec<_>>(),
+        )
+    };
+    // One goes half way round the other, close by.
+    let from = std::time::Instant::now();
+    let got = holed([
+        [many(0.0, 0.0), many(3.0, 0.0)],
+        [many(0.0, 0.0), many(-2.0, 2.4)],
+    ]);
+    println!("{:?}: {got:?}", from.elapsed());
+    assert!(
+        matches!(got, Err(SkinError::Match(MatchError::HolesCross { .. }))),
+        "{got:?}"
+    );
 }
 
 /// **Holes are tested in every slab**, and the refusal says which.
@@ -627,4 +691,39 @@ fn two_sides_are_parallel_by_the_shorter() {
     // Four sides each, one pair of them parallel.
     let struts = walls(&[&a, &b]).expect("the shorter's band holds them parallel");
     assert_eq!(struts.walls(0), 7);
+}
+
+/// **An arc's end and another's are one by the larger radius**: 0.5 bands
+/// apart by the smaller circle, and 50 by the larger, they are two struts,
+/// and on the smaller circle one point.
+#[test]
+fn two_arcs_ends_are_apart_by_the_larger() {
+    let theta = 50.0 * tol().eps() / 8.0;
+    let halves = |r: f64, from: f64| -> Outline {
+        let (s, c) = from.sin_cos();
+        vec![(r * c, r * s, 1.0), (-r * c, -r * s, 1.0)]
+    };
+    let struts = walls(&[&halves(8.0, 0.0), &halves(0.08, theta)]).expect("they are decided");
+    // Two on each side of the larger circle, and the smaller's two vertices.
+    assert_eq!(struts.walls(0), 4);
+    assert_eq!(struts.round(0, 0).points().len(), 4);
+    assert_eq!(struts.round(0, 1).points().len(), 2);
+}
+
+/// **A vertex part way along a run goes to the end of a short one that it is
+/// within a band of**: a flat wall comes to that corner.
+#[test]
+fn a_vertex_near_a_short_runs_end_goes_to_its_corner() {
+    let eps = tol().eps();
+    let long = poly(&[
+        (-4.0, -4.0),
+        (-4.0 + 100.0 * eps, -4.0),
+        (4.0, -4.0),
+        (4.0, 4.0),
+        (-4.0, 4.0),
+    ]);
+    let short = rect(0.02, 0.02);
+    let struts = walls(&[&long, &short]).expect("the short run has the corner there");
+    assert_eq!(struts.walls(0), 5);
+    assert_eq!(struts.round(0, 1).points().len(), 4);
 }

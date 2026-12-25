@@ -508,16 +508,12 @@ fn what_wrap_does_not_take_refuses() {
         ),
     ] {
         let e = refusal(wrapped(&[&square, section]));
-        assert_eq!(
-            e,
-            MatchError::NotConvex {
-                at,
-                in_order: false
-            }
-        );
+        // `in_order` is offered where it has the vertices to join.
+        let in_order = section.len() == square.len();
+        assert_eq!(e, MatchError::NotConvex { at, in_order });
         let said = e.to_string();
         assert!(
-            said.contains("in_order") && said.contains("struts"),
+            said.contains("in_order") == in_order && said.contains("struts"),
             "{said}"
         );
     }
