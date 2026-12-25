@@ -1,0 +1,164 @@
+//! **A sphere's cap with poles on its loop, and the sheets whose loops
+//! encode no side**: which of check 6 and the checks after it holds the
+//! bit of each.
+//!
+//! A plane cuts a ball in one circle, which both halves share. Where the
+//! circle passes one pole or none, the half that holds the other pole is
+//! told from the half that does not, and check 6 reads each. Where it
+//! passes both, neither half holds one: the loop encodes no side, check 6
+//! passes the face, and what reads its bit is the measure.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+test_utils::gated_to![
+    "crates/topo/src/validate.rs",
+    "crates/topo/src/spline_trim.rs",
+    "crates/topo/src/spline_trim/",
+    "crates/topo/src/props.rs",
+    "crates/geom-brep/src/props.rs",
+];
+
+use crate::revolve_common::football;
+use geom::Surface;
+use geom_core::{Point2, RigidMotion, Tol, UnitVec3, Vec2, Vec3};
+use sweep::test_support::{ball_poled, brick, finished};
+use sweep::{Revolution, RevolveAxis, revolve};
+use topo::{AtRestBody, Body, BooleanResult, FaceKey, ValidationError};
+
+/// The faces of `body` on a sphere or a spindle's sheet.
+fn round_faces(body: &Body<f64>) -> Vec<FaceKey> {
+    let faces = body.faces().map(|(face, _)| face);
+    faces
+        .filter(|&face| {
+            matches!(
+                body.face_surface(face),
+                Ok(Surface::Sphere { .. } | Surface::Spindle { .. })
+            )
+        })
+        .collect()
+}
+
+/// The one round face of `body`, which is sound, and what tier 3 finds with
+/// that face alone turned.
+fn turned(what: &str, body: &Body<f64>) -> (FaceKey, Result<(), Vec<ValidationError>>) {
+    let tol = Tol::witness();
+    assert_eq!(topo::validate_geometric(body, tol), Ok(()), "{what}");
+    let [face] = round_faces(body)[..] else {
+        panic!("{what}: one round face")
+    };
+    let body = body.flipped_face_sense_for_tests(face, tol).unwrap();
+    (face, topo::validate_geometric(&body, tol))
+}
+
+/// Both halves of the unit ball about `z`, cut by the plane through `at`
+/// whose normal leans `lean` from `z` toward `x`.
+fn halves(at: Vec3<f64>, lean: f64) -> [Body<f64>; 2] {
+    let tol = Tol::witness();
+    let z = Vec3::new(0.0, 0.0, 1.0);
+    let ball = finished("the ball", ball_poled(1.0, Vec3::zero(), z, tol), tol);
+    let half_space = brick::<f64>((-3.0, 3.0), (-3.0, 3.0), (0.0, 3.0), tol);
+    let leant = RigidMotion::rotation(UnitVec3::exact_y(), lean).unwrap();
+    let half_space = topo::transform_rigid(&half_space, &leant).unwrap();
+    let there = RigidMotion::translation(at).unwrap();
+    let half_space = topo::transform_rigid(&half_space, &there).unwrap();
+    let half_space = finished("the half space", half_space, tol);
+    let half = |out: BooleanResult<f64>| match out {
+        BooleanResult::Body(out) => Body::clone(&out.body),
+        BooleanResult::Empty(_) => panic!("a half is empty"),
+    };
+    [
+        half(topo::intersect(&ball, &half_space, tol).unwrap()),
+        half(topo::subtract(&ball, &half_space, tol).unwrap()),
+    ]
+}
+
+/// **Both halves of a ball cut through one pole or through none are read**:
+/// each is sound as built and named when its cap is turned, the half that
+/// holds the other pole and the half that does not.
+///
+/// *Breaks if* a loop with one pole on it is read as the bounded piece of
+/// the chart, which calls the larger half inverted, or passes unread.
+#[test]
+fn each_half_of_a_ball_is_read_through_one_pole_or_none() {
+    let pole = Vec3::new(0.0, 0.0, 1.0);
+    for (what, at, lean) in [
+        ("a sliver at the pole", pole, 0.05),
+        ("through the pole", pole, 0.6),
+        ("near the meridian plane", pole, 1.3),
+        ("a pole in each half", Vec3::new(0.1, 0.0, 0.1), 0.6),
+        ("both poles in one half", Vec3::new(0.5, 0.0, 0.0), 1.4),
+    ] {
+        for half in halves(at, lean) {
+            let (face, found) = turned(what, &half);
+            let found = found.expect_err(what);
+            let named = ValidationError::CurvedSenseInverted { face };
+            assert!(found.contains(&named), "{what}: {found:?}");
+        }
+    }
+}
+
+/// **A loop through both poles encodes no side, and check 7 reads the
+/// bit**: a half ball cut by a plane through its axis passes check 6 either
+/// way round, and turned it measures the other half less the whole ball.
+///
+/// *Breaks if* check 6 names such a face, or refuses it as unread.
+#[test]
+fn a_hemisphere_split_at_its_poles_is_check_sevens() {
+    for half in halves(Vec3::zero(), core::f64::consts::FRAC_PI_2) {
+        negative("the half ball", &half);
+    }
+}
+
+/// `body` turned at its one round face is refused for its volume alone.
+fn negative(what: &str, body: &Body<f64>) {
+    let (_, found) = turned(what, body);
+    let found = found.expect_err(what);
+    assert!(
+        matches!(found[..], [ValidationError::NegativeVolume { .. }]),
+        "{what}: {found:?}"
+    );
+}
+
+/// A lemon (`big < 0`) or an apple of tube radius 1 about `y`, turned by
+/// `by`.
+fn sheet(big: f64, by: Revolution<f64>) -> AtRestBody<f64> {
+    let tol = Tol::witness();
+    let outline = profile::Profile::new(profile::SketchPlane::xy(), vec![football(big, 1.0, 0.0)]);
+    let axis = RevolveAxis {
+        origin: Point2::new(0.0, 0.0),
+        dir: Vec2::new(0.0, 1.0),
+    };
+    let solid = revolve(&outline.validate(tol).unwrap(), axis, by, tol).unwrap();
+    finished("the sheet", solid.body.into_body(), tol)
+}
+
+/// **A lone lune turned is check 7's, and an enclosed sheet turned is check
+/// 10's.** A lune of a lemon or an apple between its two flat caps measures
+/// negative. As the wall of a void in a brick, the whole sheet turned is a
+/// second outer shell, on a body whose volume stays positive.
+///
+/// *Breaks if* either passes tier 3.
+#[test]
+fn a_sheet_turned_alone_is_refused_by_the_measure_or_the_shells() {
+    let tol = Tol::witness();
+    let brick = brick::<f64>((-3.0, 3.0), (-3.1, 3.0), (-3.0, 3.2), tol);
+    let brick = finished("the brick", brick, tol);
+    for (what, big) in [("the lemon", -0.5), ("the apple", 0.4)] {
+        for by in [1.0, 2.0, 4.5] {
+            negative(what, &sheet(big, Revolution::Partial(by)));
+        }
+        let BooleanResult::Body(void) =
+            topo::subtract(&brick, &sheet(big, Revolution::Full), tol).unwrap()
+        else {
+            panic!("{what}: the brick is gone")
+        };
+        let (_, found) = turned(what, &void.body);
+        let found = found.expect_err(what);
+        assert!(
+            matches!(
+                found[..],
+                [ValidationError::SolidOuterShells { outer: 2, .. }]
+            ),
+            "{what}: {found:?}"
+        );
+    }
+}

@@ -38,8 +38,14 @@ clean report alone. One lune turned among others is `LaminaWedge`.
 
 A turned sheet region on a body with enough other volume to stay positive.
 None was built: a Boolean of a lemon or an apple with a brick or a round pin
-refuses (`CurvedPairUnsupported`, ten of each tried). So this is no wrong
-answer that a door is known to give.
+refuses (`CurvedPairUnsupported`, ten of each tried).
+
+A brick less an enclosed lemon or apple does build, and its volume stays
+positive with the void's sheet turned. Check 10 refuses that body, at ε
+1e-9, 1e-6 and 1.37e-12: `SolidOuterShells` with two outer shells
+(`crates/sweep/tests/a_cap_with_poles_on_its_loop_is_held.rs`,
+`a_sheet_turned_alone_is_refused_by_the_measure_or_the_shells`). So this is
+no wrong answer that a door is known to give.
 
 ## The likely way
 

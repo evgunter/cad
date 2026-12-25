@@ -64,8 +64,9 @@ impl On {
         let level = AT - by * chord;
         let [near, far] = match self {
             Self::Cylinder => [1.0, -1.0],
-            Self::Cone => [1.0 / (1.0 - SLOPE * by), -1.0 / (1.0 + SLOPE * by)]
-                .map(|x| x * SLOPE * level),
+            Self::Cone => {
+                [1.0 / (1.0 - SLOPE * by), -1.0 / (1.0 + SLOPE * by)].map(|x| x * SLOPE * level)
+            }
             Self::Sphere => {
                 let (a, b) = (1.0 + by * by, by * level);
                 let root = (b * b - a * (level * level - 1.0)).sqrt();
@@ -168,7 +169,11 @@ fn read(body: &Body<f64>) -> Vec<Result<Sign, ChartSideUnread>> {
 #[test]
 fn a_lens_is_read_on_each_analytic_chart() {
     for on in [On::Cylinder, On::Cone, On::Sphere] {
-        for width in [0.1, 100.0 * Tol::witness().get().eps, 2.5 * Tol::witness().get().eps] {
+        for width in [
+            0.1,
+            100.0 * Tol::witness().get().eps,
+            2.5 * Tol::witness().get().eps,
+        ] {
             let body = on.lens(width);
             let sides = read(&body);
             assert!(
@@ -185,7 +190,11 @@ fn a_lens_is_read_on_each_analytic_chart() {
                     })
                     .collect();
                 assert_eq!(named, want, "{on:?}, {width:e} across: {found:?}");
-                assert_eq!(found.len(), want.len(), "{on:?}, {width:e} across: {found:?}");
+                assert_eq!(
+                    found.len(),
+                    want.len(),
+                    "{on:?}, {width:e} across: {found:?}"
+                );
             };
             let both = faces(&body);
             let (bad, good) = match sides[0] {
