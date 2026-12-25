@@ -2211,9 +2211,15 @@ impl<'l, T: geom_core::Decide> Fold<'l, T> {
         }
     }
 
+    /// Records which edges of two members share a line, as the kernel read it
+    /// of the pair.
+    pub(crate) fn share(&mut self, members: (usize, usize), rims: &[topo::SharedRim]) {
+        self.obstacles.share(members, rims);
+    }
+
     /// One fold step: its result `result`, with the kernel's record
     /// `naming` and the regions the step `lost`, and the member faces each of its faces and each of its
-    /// discards holds ([`topo::NaryStep::holdings`]).
+    /// discards holds ([`topo::NaryStep::holdings`], [`topo::NaryStep::parts`]).
     ///
     /// # Errors
     ///
@@ -2224,7 +2230,7 @@ impl<'l, T: geom_core::Decide> Fold<'l, T> {
         naming: &topo::BooleanNaming,
         lost: &topo::LostRegions<T>,
         result: &topo::Body<T>,
-        holdings: &'l topo::Holdings,
+        (holdings, parts): (&'l topo::Holdings, &[topo::LostParts<T>]),
     ) -> Result<(), NamingError> {
         self.obstacles.record(naming, lost, result, |row| {
             let Some(fs) = read_held(holdings.lost(row), None)? else {
@@ -2233,7 +2239,7 @@ impl<'l, T: geom_core::Decide> Fold<'l, T> {
                          reads one for every row of every step (`topo::NaryStep::holdings`)"
                 )
             };
-            Ok(fs.clone())
+            Ok((fs.clone(), parts[row].clone()))
         })?;
         self.holdings = Some(holdings);
         Ok(())
