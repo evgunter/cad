@@ -19,7 +19,7 @@ use crate::fixture::{self, on_pool};
 use editor_core::{
     Bodies, CancelToken, DocEdit, DocRef, EvalOptions, Evaluation, Halted, KeptResults, Mispaired,
     Node, Owed, PartResolver, PriorRefusal, ProfileDoc, RecipeNodeId, Rehearsal, ResolveFailure,
-    RunOf, SlotId, Underway, evaluate_kept,
+    ResolveFault, RunOf, RunWatch, SlotId, Underway, evaluate_kept,
 };
 use geom_core::Tol;
 
@@ -119,7 +119,8 @@ fn run(
     seen: &(dyn Fn(&Underway<f64>) + Sync),
 ) -> Ran {
     on_pool(2, || {
-        evaluate_kept(doc, (kept, of), cancel, opts, seen, Tol::witness())
+        let watch = RunWatch::telling(seen);
+        evaluate_kept(doc, (kept, of), cancel, opts, &watch, Tol::witness())
     })
 }
 
@@ -260,9 +261,22 @@ fn a_part(tol: Tol) -> (fixture::resolver::PartStore, DocRef) {
     (parts, part)
 }
 
+/// Finds no part, and says why.
+#[derive(Debug)]
+struct Lacks(ResolveFault);
+
+impl PartResolver for Lacks {
+    fn resolve(&self, _: &DocRef, _: Tol) -> Result<ProfileDoc, ResolveFailure> {
+        Err(ResolveFailure {
+            fault: self.0,
+            message: String::new(),
+        })
+    }
+}
+
 /// **A part that was not found is looked for again**: why it was not is the
-/// word of the run's resolver, and of no key. Red if the instance's refusal
-/// is kept.
+/// word of the run's resolver, and of no key, so each run says its own
+/// resolver's. Red if the instance's refusal is kept.
 #[test]
 fn a_part_that_was_not_found_is_looked_for_again() {
     let tol = Tol::witness();
@@ -270,17 +284,20 @@ fn a_part_that_was_not_found_is_looked_for_again() {
     let host = ProfileDoc::empty_derived("a-part-found-later", tol);
     let (host, instance) = fixture::insert(host, fixture::mated_instance(part));
     let kept = KeptResults::default();
-    let stands = |parts: fixture::resolver::PartStore| {
+    let run = |resolver: Arc<dyn PartResolver>| {
         let opts = EvalOptions {
-            resolver: Some(Arc::new(parts)),
+            resolver: Some(resolver),
             ..EvalOptions::default()
         };
         let of = (&kept, RunOf::Committed);
-        let run = run(&host, of, &CancelToken::new(), &opts, &|_| ()).expect("it finishes");
-        run.stand(instance).is_ok()
+        run(&host, of, &CancelToken::new(), &opts, &|_| ()).expect("it finishes")
     };
-    assert!(!stands(fixture::resolver::PartStore::default()));
-    assert!(stands(parts));
+    for fault in [ResolveFault::Unresolved, ResolveFault::NotHeld] {
+        let lacks = run(Arc::new(Lacks(fault)));
+        let said = format!("{:?}", lacks.node_error(instance).expect("no part"));
+        assert!(said.contains(&format!("{fault:?}")), "{said}");
+    }
+    assert!(run(Arc::new(parts)).stand(instance).is_ok());
 }
 
 /// Answers `parts`: the first run asks to price the part, and then to build
@@ -426,6 +443,79 @@ fn an_operation_that_refused_is_not_asked_again() {
         format!("{:?}", first.node_error(slow)),
         format!("{:?}", next.node_error(slow))
     );
+}
+
+/// `doc` with `of` shelled by a wall thicker than it is, which refuses.
+fn too_thick(doc: ProfileDoc, of: RecipeNodeId) -> (ProfileDoc, RecipeNodeId) {
+    let shell = Node::Shell {
+        thickness: fixture::len(3.0),
+        open: editor_core::Operand::select(of, vec![]),
+    };
+    fixture::insert(doc, shell)
+}
+
+fn times(factor: u32) -> EvalOptions {
+    EvalOptions {
+        allowance: geom_core::test_support::work_factor(factor),
+        ..EvalOptions::default()
+    }
+}
+
+/// **A refusal answers for what it was asked under**: the work it was
+/// allowed, and whether it looked for what builds in its place. A run at
+/// others asks that node again and no other, and one at the same asks
+/// nothing. Red if a kept refusal serves them all: "allow more work" then
+/// changes nothing.
+#[test]
+fn a_refusal_is_asked_again_under_other_terms() {
+    let Doc { doc, slow, .. } = doc();
+    let (doc, shell) = too_thick(doc, slow);
+    let kept = KeptResults::default();
+    let of = (&kept, RunOf::Committed);
+    let run = |opts: &EvalOptions| {
+        let run = run(&doc, of, &CancelToken::new(), opts, &|_| ()).expect("it finishes");
+        assert!(run.node_error(shell).is_some());
+        run.recomputed
+    };
+    run(&times(1));
+    let without = EvalOptions {
+        remedies: false,
+        ..times(2)
+    };
+    for terms in [times(2), without] {
+        assert_eq!([run(&terms), run(&terms)], [1, 0]);
+    }
+}
+
+/// **A part that holds a refusal is built again at another allowance**, and
+/// its instance copies that build: the refusal stands beside the product, so
+/// the instance's keys are the same over both. Red (no build) if the part's
+/// row serves a run at any allowance, and (nothing recomputed) if the
+/// instance is served over a build that is not the run's.
+#[test]
+fn a_part_that_holds_a_refusal_is_built_again_at_another_allowance() {
+    let tol = Tol::witness();
+    let part = ProfileDoc::empty_derived("a-part-that-refuses", tol);
+    let (part, solid) = block(part, (0.0, 1.0), (0.0, 1.0), 0.5);
+    let (part, _) = too_thick(part, solid);
+    let part = fixture::place(part, solid).0;
+    let mut parts = fixture::resolver::PartStore::default();
+    let part = parts.insert(part, tol);
+    let host = ProfileDoc::empty_derived("a-refusing-parts-host", tol);
+    let (host, instance) = fixture::insert(host, fixture::mated_instance(part));
+    let resolver: Arc<dyn PartResolver> = Arc::new(parts);
+    let kept = KeptResults::default();
+    let run = |factor| {
+        let opts = EvalOptions {
+            resolver: Some(Arc::clone(&resolver)),
+            ..times(factor)
+        };
+        let of = (&kept, RunOf::Committed);
+        let run = run(&host, of, &CancelToken::new(), &opts, &|_| ()).expect("it finishes");
+        assert!(run.stand(instance).is_ok(), "{:?}", run.stand(instance));
+        (run.part_evaluations, run.recomputed)
+    };
+    assert_eq!([1, 1, 2, 2].map(run), [(1, 1), (0, 0), (1, 1), (0, 0)]);
 }
 
 /// **A store is one document's**: a run of another takes nothing from it and

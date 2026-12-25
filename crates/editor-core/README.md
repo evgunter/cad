@@ -213,9 +213,11 @@ section is how it is met today (`src/eval/crew.rs`).
 - **A run that cannot be split is walked serially**: one in a symbolic
   session or under a shape report, whose decisions belong to one thread.
 
-`evaluate_seen` shows the caller the run in progress (`Underway`) each
-time a node starts or settles. In it a node is settled, running, waiting
-for a node that it names, queued, or stopped.
+`evaluate_seen` keeps the run in progress (`Underway`) where another
+thread can look at it (`RunWatch`). In it a node is settled, running,
+waiting for a node that it names, queued, or stopped. A run that is
+watched pays for the looks taken, a copy of its list of results for each,
+and nothing for a step after which nobody looked.
 
 A door that reads a few nodes is handed those alone (`Underway::reads`),
 as soon as they have settled. Asked for a node past them, it refuses with
@@ -244,14 +246,16 @@ served from it and adds to it (`src/eval/resident.rs`, over the slots of
 - **A run that is given up finishes what it has running and places it**
   (`Place`, `InstantiatePart`), so that a window has a body to draw, and
   begins nothing else. What it finished is kept.
-- **What is kept has a bound**, in bytes (`MOST`, about 1 GB): the logs of
-  its decisions as they are, and its bodies by their cells. The logs weigh
-  most in a boolean, since they go by the pairs that it compared. Two
-  states are outside the bound: what the newest run
-  used, and what the last run of a committed state before it used, so an
-  undo to the state before is served whole. Past the bound the results of
-  previews go first, then those of committed states, the oldest first.
-  Results are dropped when a run ends and never during one.
+- **What is kept has a bound**, in bytes (`MOST`): the logs of its
+  decisions as they are, and its bodies by their cells. The logs weigh most
+  in a boolean, since they go by the pairs that it compared. The bound is
+  about 1 GB, and 128 MB in a browser's page, which has 4 GB of addresses at
+  the most and ends where the browser gives it no more.
+- **What stands is outside the bound, whatever it weighs**: what the newest
+  run used, and what the last run of a committed state before it used, so
+  that an undo to the state before is served whole. Past the bound the
+  results of previews go first, then those of committed states, the oldest
+  first. Results are dropped when a run ends and never during one.
 - **A run over kept results has threads of its own** for every seat, the
   first included, since a slow step of the run it replaced may still be
   going.

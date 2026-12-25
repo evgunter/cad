@@ -60,7 +60,16 @@ type Results<T> = Kept<Place, Keys, Made<T>>;
 
 /// How many bytes a store holds, unless what never goes is more: about as
 /// [`Made::holds`] weighs them.
-const MOST: usize = 1 << 30;
+///
+/// Less in a browser's page, whose whole memory is 4 GB of addresses at the
+/// most and which ends where the browser gives it no more: the last state
+/// shown and the last committed one have to fit beside the picture there,
+/// and the states before them are a comfort.
+const MOST: usize = if cfg!(target_family = "wasm") {
+    1 << 27
+} else {
+    1 << 30
+};
 
 /// About how many bytes one face, edge or vertex of a held body comes to,
 /// with its name.

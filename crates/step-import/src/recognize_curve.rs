@@ -1854,28 +1854,32 @@ mod tests {
         );
     }
 
-    /// L7: **a refused locus composite refuses the line**: a degree-30
-    /// Bézier on 31 collinear control points puts the cylinder
-    /// composite past `compose`'s exact binomial row, so INV-C3 is NaN;
-    /// the Greville hull alone (zero on this net) must not promote it.
+    /// L7: **a refused locus composite refuses the line**: a Bézier of
+    /// degree 515 on collinear control points puts the cylinder composite
+    /// at degree 1030, whose binomials pass the greatest `f64`, so INV-C3
+    /// is NaN; the Greville hull alone (zero on this net) must not promote
+    /// it. The same net at degree 30 is a line whose composite certifies,
+    /// past the binomials an `f64` holds, and it promotes.
     #[test]
     fn l7_a_refused_locus_composite_refuses_the_line() {
-        let degree = 30usize;
-        let mut kn = vec![0.0; degree + 1];
-        kn.extend(vec![1.0; degree + 1]);
-        let control: Vec<_> = (0..=degree)
-            .map(|k| Point3::new(0.001 * k as f64, 0.0, 0.0))
-            .collect();
-        let curve = NurbsCurve3::new(
-            KnotVector::clamped(kn, degree).unwrap(),
-            control,
-            vec![1.0; degree + 1],
-        )
-        .unwrap();
-        assert!(!matches!(
-            recognize(&curve, crate::interpret::FileBand::test(EPS_LINE)),
-            CurveRecognition::Promoted { .. }
-        ));
+        let promoted = |degree: usize| {
+            let step = 0.03 / degree as f64;
+            let control: Vec<_> = (0..=degree)
+                .map(|k| Point3::new(step * k as f64, 0.0, 0.0))
+                .collect();
+            let curve = NurbsCurve3::new(
+                KnotVector::bezier(degree, (0.0, 1.0)).unwrap(),
+                control,
+                vec![1.0; degree + 1],
+            )
+            .unwrap();
+            matches!(
+                recognize(&curve, crate::interpret::FileBand::test(EPS_LINE)),
+                CurveRecognition::Promoted { .. }
+            )
+        };
+        assert!(promoted(30), "a degree-30 line");
+        assert!(!promoted(515), "a composite that does not certify");
     }
 
     /// C12: **a circle stated at another degree promotes, and one off its

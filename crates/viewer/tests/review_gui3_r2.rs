@@ -732,19 +732,19 @@ fn a_backlog_of_results_drains_in_one_pump_and_only_the_current_one_lands() {
     // Three answers arrive at once; two of them are for documents the
     // session has moved past.
     assert_eq!(
-        session.land(viewer::evalseam::EvalSeen {
-            generation: Generation::FIRST,
-            doc: Arc::new(session.committed_doc().clone()),
-            ran: Ok(Arc::clone(&stale)),
-        }),
+        session.land(viewer::evalseam::EvalSeen::last(
+            Generation::FIRST,
+            Arc::new(session.committed_doc().clone()),
+            Ok(Arc::clone(&stale))
+        )),
         Landing::Stale
     );
     assert_eq!(
-        session.land(viewer::evalseam::EvalSeen {
-            generation: current.next().next(),
-            doc: Arc::new(session.committed_doc().clone()),
-            ran: Ok(Arc::clone(&stale)),
-        }),
+        session.land(viewer::evalseam::EvalSeen::last(
+            current.next().next(),
+            Arc::new(session.committed_doc().clone()),
+            Ok(Arc::clone(&stale))
+        )),
         Landing::Stale,
         "a result from the FUTURE is not the current document either"
     );

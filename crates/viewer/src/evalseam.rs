@@ -126,8 +126,8 @@ use pncad::analysis::{
 };
 use pncad::document::{
     CancelToken, ChecksConfig, ChecksError, ChecksReport, Doc, DoorFindings, DoorJob, EvalOptions,
-    Evaluation, KeptResults, PartResolver, ProductError, ProfileProgram, RunOf, Stop, Subject,
-    Underway, coincide, evaluate_kept, product_recorded, run_checks_at_rest_on,
+    Evaluation, KeptResults, PartResolver, ProductError, ProfileProgram, RunOf, RunWatch, Stop,
+    Subject, Underway, coincide, evaluate_kept, product_recorded, run_checks_at_rest_on,
 };
 use pncad::geom_core::Tol;
 use pncad::select::PickMemo;
@@ -164,15 +164,28 @@ pub struct EvalRequest {
     pub kept: (KeptResults<f64>, RunOf),
 }
 
-/// **A run as far as it has got**, with the document it is of.
+/// **What a poll says of a run**: the one submitted last, or one that a
+/// submit stopped.
 #[derive(Clone, Debug)]
 pub struct EvalSeen {
     /// The generation the request carried.
     pub generation: Generation,
-    /// The request's own document.
+    /// The request's own document, which the run is of.
     pub doc: Arc<Doc<ProfileProgram>>,
     /// The run.
-    pub ran: Ran,
+    pub word: Word,
+}
+
+/// **A state of a run, or its last word.** The seam says which, since it
+/// knows when the run has returned. The state cannot: one seen on the way
+/// can say already that the run halts, while an operation that had started
+/// goes on.
+#[derive(Clone, Debug)]
+pub enum Word {
+    /// The run as far as it has got. More is to come.
+    OnTheWay(Underway<f64>),
+    /// The run as it ended or stopped. Nothing more comes of it.
+    Last(Ran),
 }
 
 /// **A run the seam made**: every node with its result, or how far it has
@@ -182,16 +195,25 @@ pub struct EvalSeen {
 pub type Ran = Result<Arc<Evaluation<f64>>, Underway<f64>>;
 
 impl EvalSeen {
-    /// The evaluation, `None` of a run that goes on or stopped.
-    pub fn evaluation(&self) -> Option<&Arc<Evaluation<f64>>> {
-        self.ran.as_ref().ok()
+    /// The last word of the run asked for as `generation`, of `doc`.
+    pub fn last(generation: Generation, doc: Arc<Doc<ProfileProgram>>, ran: Ran) -> Self {
+        Self {
+            generation,
+            doc,
+            word: Word::Last(ran),
+        }
     }
 
-    /// Whether nothing more comes of the run: it ended, or it stopped.
+    /// Whether nothing more comes of the run.
     pub fn is_last(&self) -> bool {
-        match &self.ran {
-            Ok(_) => true,
-            Err(run) => run.halted().is_some(),
+        matches!(self.word, Word::Last(_))
+    }
+
+    /// The run as it ended or stopped, `None` of one that goes on.
+    pub fn ended(self) -> Option<Ran> {
+        match self.word {
+            Word::Last(ran) => Some(ran),
+            Word::OnTheWay(_) => None,
         }
     }
 }
@@ -238,22 +260,18 @@ pub(crate) fn options(resolver: &Option<Arc<dyn PartResolver>>) -> EvalOptions {
     }
 }
 
-/// Runs `request` over its document's kept results, `seen` shown the run
-/// each time a node starts or settles: the seam's one call into the
-/// evaluator. What the results are good for is the evaluator's to say
+/// Runs `request` over its document's kept results, `watch` being where it
+/// is looked at while it goes on: the seam's one call into the evaluator.
+/// What the results are good for is the evaluator's to say
 /// ([`evaluate_kept`]), and one of another document serves nothing.
-fn run_once(
-    request: &EvalRequest,
-    cancel: &CancelToken,
-    seen: &(dyn Fn(&Underway<f64>) + Sync),
-) -> Ran {
+fn run_once(request: &EvalRequest, cancel: &CancelToken, watch: &RunWatch<'_, f64>) -> Ran {
     let (kept, of) = &request.kept;
     evaluate_kept(
         &request.doc,
         (kept, *of),
         cancel,
         &options(&request.resolver),
-        seen,
+        watch,
         request.tol,
     )
     .map(Arc::new)
@@ -298,12 +316,8 @@ impl EvalService for InlineEvaluator {
 
     fn poll(&mut self) -> Option<EvalSeen> {
         let request = self.pending.take()?;
-        let ran = run_once(&request, &self.cancel, &|_| {});
-        Some(EvalSeen {
-            generation: request.generation,
-            doc: request.doc,
-            ran,
-        })
+        let ran = run_once(&request, &self.cancel, &RunWatch::new());
+        Some(EvalSeen::last(request.generation, request.doc, ran))
     }
 
     fn busy(&self) -> bool {
@@ -1372,10 +1386,11 @@ mod threaded {
     use super::{
         CertifyDone, CertifyRequest, CertifyService, CheckDone, CheckRequest, CheckService,
         ClearanceMemo, DoorDone, DoorRequest, DoorService, EvalRequest, EvalSeen, EvalService,
-        FitDone, FitRequest, FitService, IndexDone, IndexRequest, IndexService, PickMemo,
-        RangeReport, RangeRequest, RangeService, TrialDone, TrialRequest, TrialService,
+        FitDone, FitRequest, FitService, IndexDone, IndexRequest, IndexService, PickMemo, Ran,
+        RangeReport, RangeRequest, RangeService, TrialDone, TrialRequest, TrialService, Word,
         build_index, run_certify, run_check, run_fit, run_once, run_trial, start_range, step_range,
     };
+    use pncad::document::{Doc, ProfileProgram, RunWatch};
 
     /// Which of this module's workers a refusal is about (D4 ¶3:
     /// a closed enum, because the set is this file's own and a reader
@@ -1815,6 +1830,10 @@ mod threaded {
     /// makes. So one thread for all of them would not do, and few runs are
     /// there at once, since one that only waits ends at its cancel.
     ///
+    /// Each run is watched at a place of its own ([`RunWatch`]), and the
+    /// handle looks at the newest one's, so a run is copied once for each poll
+    /// that saw it and never for each node of it.
+    ///
     /// Dropping it waits for the runs: a detached thread holding a `Doc`
     /// past the session's life is the shape that makes shutdown
     /// nondeterministic.
@@ -1832,59 +1851,52 @@ mod threaded {
     /// A run on its thread.
     #[derive(Debug)]
     struct Going {
+        generation: Generation,
+        doc: std::sync::Arc<Doc<ProfileProgram>>,
         cancel: CancelToken,
-        /// Its newest state, and last its last word.
-        latest: Latest<EvalSeen>,
-        thread: Option<JoinHandle<()>>,
+        /// Where it is watched, by its thread and the handle.
+        watch: std::sync::Arc<RunWatch<'static, f64>>,
+        thread: JoinHandle<Ran>,
     }
 
     impl Going {
         fn begin(request: EvalRequest) -> std::io::Result<Self> {
-            let cancel = CancelToken::new();
-            let latest = Latest::default();
-            let (stop, seen) = (cancel.clone(), latest.clone());
+            let (cancel, watch) = (CancelToken::new(), std::sync::Arc::default());
+            let (generation, doc) = (request.generation, std::sync::Arc::clone(&request.doc));
+            let (stop, at) = (cancel.clone(), std::sync::Arc::clone(&watch));
             let thread = std::thread::Builder::new()
                 .name("viewer-eval".to_owned())
-                .spawn(move || run_eval(&request, &stop, &seen))?;
+                .spawn(move || run_once(&request, &stop, &at))?;
             Ok(Self {
+                generation,
+                doc,
                 cancel,
-                latest,
-                thread: Some(thread),
+                watch,
+                thread,
             })
         }
 
-        /// Its thread's end, waited for. A panic there is this process's
-        /// ([`Worker::crashed`]).
-        fn joined(&mut self) {
-            if let Some(thread) = self.thread.take()
-                && thread.join().is_err()
-            {
-                Worker::Evaluation.crashed();
-            }
-        }
-
         fn ended(&self) -> bool {
-            self.thread.as_ref().is_none_or(JoinHandle::is_finished)
+            self.thread.is_finished()
         }
-    }
 
-    /// The run, each state of it written to its cell, and the last word
-    /// last. A state that says the run stopped while operations of it still
-    /// run is not its last word, and is not shown.
-    fn run_eval(request: &EvalRequest, cancel: &CancelToken, latest: &Latest<EvalSeen>) {
-        let write = |ran| {
-            latest.write(EvalSeen {
-                generation: request.generation,
-                doc: std::sync::Arc::clone(&request.doc),
-                ran,
-            });
-        };
-        let ran = run_once(request, cancel, &|run| {
-            if run.halted().is_none() {
-                write(Err(run.clone()));
+        /// Its last word, waited for. A panic there is this process's
+        /// ([`Worker::crashed`]).
+        fn last(self) -> EvalSeen {
+            match self.thread.join() {
+                Ok(ran) => EvalSeen::last(self.generation, self.doc, ran),
+                Err(_) => Worker::Evaluation.crashed(),
             }
-        });
-        write(ran);
+        }
+
+        /// It on its way, where it went a step since the last look.
+        fn on_the_way(&self) -> Option<EvalSeen> {
+            Some(EvalSeen {
+                generation: self.generation,
+                doc: std::sync::Arc::clone(&self.doc),
+                word: Word::OnTheWay(self.watch.look()?),
+            })
+        }
     }
 
     impl ThreadEvaluator {
@@ -1905,13 +1917,12 @@ mod threaded {
         /// show for it.
         fn given_up(&mut self) -> Option<EvalSeen> {
             while let Some(at) = self.given_up.iter().position(Going::ended) {
-                let mut run = self.given_up.remove(at);
-                run.joined();
-                let worked = |seen: &EvalSeen| match &seen.ran {
-                    Ok(_) => true,
-                    Err(run) => run.recomputed() > 0,
+                let seen = self.given_up.remove(at).last();
+                let worked = match &seen.word {
+                    Word::Last(Err(run)) | Word::OnTheWay(run) => run.recomputed() > 0,
+                    Word::Last(Ok(_)) => true,
                 };
-                if let Some(seen) = run.latest.take().filter(worked) {
+                if worked {
                     return Some(seen);
                 }
             }
@@ -1939,26 +1950,15 @@ mod threaded {
             if let Some(request) = self.unstarted.take() {
                 self.begin(request);
             }
-            let Some(newest) = &mut self.newest else {
+            if let Some(newest) = self.newest.take_if(|run| run.ended()) {
+                return Some(newest.last());
+            }
+            if self.newest.is_none() {
                 while self.given_up().is_some() {}
                 return None;
-            };
-            // Asked before the cell is read: a run that ended has written
-            // its last word.
-            let ended = newest.ended();
-            let seen = newest.latest.clone();
-            let last = seen.held().take_if(|seen| seen.is_last());
-            if last.is_some() {
-                self.newest = None;
-                return last;
             }
-            if ended {
-                newest.joined();
-            }
-            if newest.cancel.is_canceled() {
-                return None;
-            }
-            self.given_up().or_else(|| seen.take())
+            self.given_up()
+                .or_else(|| self.newest.as_ref().and_then(Going::on_the_way))
         }
 
         fn busy(&self) -> bool {
@@ -1968,12 +1968,12 @@ mod threaded {
 
     impl Drop for ThreadEvaluator {
         fn drop(&mut self) {
-            let runs = || self.given_up.iter().chain(&self.newest);
-            runs().for_each(|run| run.cancel.cancel());
-            for run in self.given_up.iter_mut().chain(&mut self.newest) {
-                if let Some(thread) = run.thread.take() {
-                    let _ = thread.join();
-                }
+            let runs: Vec<Going> = (self.given_up.drain(..))
+                .chain(self.newest.take())
+                .collect();
+            runs.iter().for_each(|run| run.cancel.cancel());
+            for run in runs {
+                let _ = run.thread.join();
             }
         }
     }

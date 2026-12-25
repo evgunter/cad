@@ -69,7 +69,7 @@ pub use resident::KeptResults;
 pub use site::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
 pub(crate) use topo::Seat;
 use underway::Left;
-pub use underway::{Halted, NotStanding, Owed, PriorRun, Underway};
+pub use underway::{Halted, NotStanding, Owed, PriorRun, RunWatch, Underway};
 pub use wire::DirectionRefusal;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -6237,12 +6237,9 @@ where
     evaluate_whole(doc, prior, cancel, opts, None, tol)
 }
 
-/// **[`evaluate`], its results handed out as they settle**: `seen` is
-/// shown the run each time a node starts and each time one settles, one
-/// call at a time, from whichever thread it happened on and in the pool
-/// that the node ran in, so parallel work of its own runs there. The run
-/// goes no further while `seen` holds it, so it takes what it wants (a
-/// clone copies no result) and returns.
+/// **[`evaluate`], seen while it goes on**: `watch` holds the run from its
+/// first step to its last, one run at a time, and is looked at from any
+/// thread.
 ///
 /// A run shown as stopped may still have nodes running, and is then shown
 /// again: the last word is what this returns.
@@ -6258,13 +6255,13 @@ pub fn evaluate_seen<T>(
     prior: Option<&dyn PriorRun<T>>,
     cancel: &CancelToken,
     opts: &EvalOptions,
-    seen: &(dyn Fn(&Underway<T>) + Sync),
+    watch: &RunWatch<'_, T>,
     tol: Tol,
 ) -> Result<Evaluation<T>, Underway<T>>
 where
     T: OwnRecord,
 {
-    evaluate_whole(doc, prior, cancel, opts, Some(seen), tol)
+    evaluate_whole(doc, prior, cancel, opts, Some(watch), tol)
 }
 
 /// **[`evaluate_seen`] over a document's kept results** ([`KeptResults`]),
@@ -6289,7 +6286,7 @@ pub fn evaluate_kept<T>(
     (kept, of): (&KeptResults<T>, RunOf),
     cancel: &CancelToken,
     opts: &EvalOptions,
-    seen: &(dyn Fn(&Underway<T>) + Sync),
+    watch: &RunWatch<'_, T>,
     tol: Tol,
 ) -> Result<Evaluation<T>, Underway<T>>
 where
@@ -6310,7 +6307,7 @@ where
         prior: over
             .as_ref()
             .map_or(Prior::None, |over| Prior::Kept(over, &nobody)),
-        seen: Some(seen),
+        watch: Some(watch),
         unkept,
         ..Request::default()
     };
@@ -6331,17 +6328,18 @@ fn evaluate_whole<T>(
     prior: Option<&dyn PriorRun<T>>,
     cancel: &CancelToken,
     opts: &EvalOptions,
-    seen: Option<Seen<'_, T>>,
+    watch: Option<&RunWatch<'_, T>>,
     tol: Tol,
 ) -> Result<Evaluation<T>, Underway<T>>
 where
     T: OwnRecord,
 {
     counters::evaluation();
+    let _watching = watch.map(RunWatch::watching);
     let left = prior.map(|prior| prior.left());
     let request = Request {
         prior: Prior::run(left.as_ref()),
-        seen,
+        watch,
         ..Request::default()
     };
     pinned(
@@ -6351,9 +6349,6 @@ where
         tol,
     )
 }
-
-/// What a run shows its caller ([`evaluate_seen`]).
-type Seen<'a, T> = &'a (dyn Fn(&Underway<T>) + Sync);
 
 /// **What some nodes of a document read, evaluated, and nothing else of
 /// it** ([`evaluate_reads`]): each of those nodes and every operation it
@@ -6576,7 +6571,7 @@ struct Request<'a, T: topo::AtRestPolicy + Decide> {
     reached: Option<(parts::Reached<T>, &'a crate::ident::ContentPin)>,
     record: Option<Result<&'a RecordBinding, &'a RecordMispairing>>,
     pass_two: PassTwo,
-    seen: Option<Seen<'a, T>>,
+    watch: Option<&'a RunWatch<'a, T>>,
     /// Why the run is over none of the kept results it was handed.
     unkept: Option<PriorRefusal>,
 }
@@ -6589,7 +6584,7 @@ impl<T: topo::AtRestPolicy + Decide> Default for Request<'_, T> {
             reached: None,
             record: None,
             pass_two: PassTwo::SkippedAtF64,
-            seen: None,
+            watch: None,
             unkept: None,
         }
     }
@@ -6625,40 +6620,30 @@ enum Settles<T: topo::AtRestPolicy + Decide> {
     PartWaits(kept::Working),
 }
 
-/// **The run as its steps go by**: what it shows its caller, and the
+/// **The run as its steps go by**: where it is kept while they do, and the
 /// places its nodes read one another's results in.
 struct Walk<'a, T: topo::AtRestPolicy + Decide> {
-    underway: Underway<T>,
+    run: &'a RunWatch<'a, T>,
     steps: &'a [Step],
     /// The nodes that instantiate each part.
     instances: &'a BTreeMap<crate::DocRef, Vec<RecipeNodeId>>,
     slots: &'a results::Slots<T>,
     reached: &'a parts::Reached<T>,
     asides: BTreeMap<usize, (geom_core::k_stats::Detached, counters::EvalCounters)>,
-    seen: Option<Seen<'a, T>>,
     /// The nodes that only place what they read, in a run whose results are
     /// kept.
     places: BTreeSet<RecipeNodeId>,
     tol: Tol,
 }
 
-impl<T: topo::AtRestPolicy + Decide> Walk<'_, T> {
-    fn show(&self) {
-        if let Some(seen) = self.seen {
-            seen(&self.underway);
-        }
-    }
-}
-
 impl<T: topo::AtRestPolicy + Decide> crew::Account for Walk<'_, T> {
     type Done = Done<T>;
 
     fn started(&mut self, step: usize) {
-        match self.steps[step] {
-            Step::Part(part) => self.underway.runs(self.instances[&part].iter().copied()),
-            Step::Node(id) => self.underway.runs([id]),
-        }
-        self.show();
+        self.run.steps(|run| match self.steps[step] {
+            Step::Part(part) => run.runs(self.instances[&part].iter().copied()),
+            Step::Node(id) => run.runs([id]),
+        });
     }
 
     fn ran(&mut self, step: usize, done: Done<T>) -> crew::After {
@@ -6670,8 +6655,9 @@ impl<T: topo::AtRestPolicy + Decide> crew::Account for Walk<'_, T> {
                     }
                     _ => None,
                 };
-                self.underway
-                    .entered(&self.instances[&part], step, entered.built, carried);
+                self.run.steps(|run| {
+                    run.entered(&self.instances[&part], step, entered.built, carried);
+                });
                 match entered.row {
                     Ok(row) => {
                         self.reached.fill(part, self.tol, row);
@@ -6681,21 +6667,21 @@ impl<T: topo::AtRestPolicy + Decide> crew::Account for Walk<'_, T> {
                 }
             }
             (Step::Part(part), Settles::PartWaits(on)) => {
-                self.underway.waits(&self.instances[&part], on);
+                self.run.steps(|run| run.waits(&self.instances[&part], on));
                 crew::After::Aside
             }
             (Step::Node(id), Settles::Node(Ok(node))) => {
                 let result = Arc::new(node.result);
                 self.slots.settle(id, Arc::clone(&result));
-                self.underway.settles(id, result, node.reused, node.written);
+                (self.run).steps(|run| run.settles(id, result, node.reused, node.written));
                 crew::After::Settled
             }
             (Step::Node(id), Settles::Node(Err(Unsettled::Waits(on)))) => {
-                self.underway.waits(&[id], on);
+                self.run.steps(|run| run.waits(&[id], on));
                 crew::After::Aside
             }
             (Step::Node(id), Settles::Node(Err(Unsettled::Canceled))) => {
-                self.underway.abandons(id);
+                self.run.steps(|run| run.abandons(id));
                 crew::After::Stopped
             }
             (Step::Part(_), Settles::Node(_))
@@ -6708,13 +6694,11 @@ impl<T: topo::AtRestPolicy + Decide> crew::Account for Walk<'_, T> {
         if after != crew::After::Aside {
             self.asides.extend(done.aside.map(|aside| (step, aside)));
         }
-        self.show();
         after
     }
 
     fn stopped(&mut self) {
-        self.underway.halts(Halted::Canceled);
-        self.show();
+        self.run.steps(|run| run.halts(Halted::Canceled));
     }
 
     /// The copy of a body that was being worked out: it costs next to
@@ -6747,7 +6731,7 @@ where
         reached,
         record,
         pass_two,
-        seen,
+        watch,
         unkept,
     } = request;
     // The memo's own door: a prior is a prior OF a document (DI3), and
@@ -7206,18 +7190,20 @@ where
             Settles::Node(settled)
         }
     };
+    let unwatched = RunWatch::new();
+    let run = watch.unwrap_or(&unwatched);
+    run.starts(underway);
     let walk = crew::run(
         plan,
         seats,
         choice,
         Walk {
-            underway,
+            run,
             steps: &steps,
             instances: &instances,
             slots: &slots,
             reached: &reached,
             asides: BTreeMap::new(),
-            seen,
             places: match prior {
                 Prior::Kept(..) => doc.ids().iter().copied().filter(places).collect(),
                 _ => BTreeSet::new(),
@@ -7259,7 +7245,8 @@ where
     };
     // Appearance resolution (M4 PR 7) is a total post-pass over the
     // result DAG.
-    walk.underway
+    walk.run
+        .ends()
         .ends(left, |order, nodes| resolve_appearance(doc, order, nodes))
 }
 

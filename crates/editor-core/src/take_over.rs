@@ -135,7 +135,7 @@ impl Answered {
         let ran = match kept {
             Some(kept) => {
                 let over = (kept, crate::RunOf::Preview);
-                crate::evaluate_kept(&doc, over, cancel, opts, &|_| (), tol)
+                crate::evaluate_kept(&doc, over, cancel, opts, &crate::RunWatch::new(), tol)
             }
             None => crate::evaluate(&doc, None, cancel, opts, tol),
         };

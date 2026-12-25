@@ -15,7 +15,7 @@ use editor_core::test_support::evaluate;
 use editor_core::{
     Advisory, Bodies, CancelToken, ChecksConfig, Coord, DocEdit, DocRef, EvalOptions, Evaluation,
     Formula, KeptResults, Node, Operand, PartResolver, PriorRun, ProfileDoc, RecipeNodeId,
-    ResolveFailure, RunOf, Severity, SlotId, Subject, TargetAxis, VarId, evaluate_kept,
+    ResolveFailure, RunOf, RunWatch, Severity, SlotId, Subject, TargetAxis, VarId, evaluate_kept,
     product_recorded, run_checks_at_rest_on,
 };
 use geom_core::Tol;
@@ -330,7 +330,7 @@ fn overlapping(seed: u64, steps: usize) {
             let ran = doc.clone();
             let run = scope.spawn(move || {
                 fixture::on_pool(2, || {
-                    evaluate_kept::<f64>(&ran, (kept, of), &stop, &opts, &|_| (), tol)
+                    evaluate_kept::<f64>(&ran, (kept, of), &stop, &opts, &RunWatch::new(), tol)
                 })
             });
             if rng.below(3) > 0 {

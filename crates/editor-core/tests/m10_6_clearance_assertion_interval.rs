@@ -1199,6 +1199,41 @@ fn prior_body() {
     );
 }
 
+/// **A document's kept results serve a clearance only at its own box**: the
+/// row above, over one store in place of a prior, at `Interval` (a symbolic
+/// session takes nothing from a store). A run at the first box again is
+/// served the first verdict. Red if a kept clearance is held to its keys
+/// alone.
+#[test]
+fn kept_results_serve_a_clearance_only_at_its_own_box() {
+    let (doc, assertion, idle) = idle_doc(ClearanceBounds::AtLeast(0.5));
+    let run = |kept: &editor_core::KeptResults<geom_core::Interval>, span| {
+        let opts = EvalOptions {
+            param_box: Some(std::sync::Arc::new(axis_box(idle, span))),
+            ..EvalOptions::default()
+        };
+        editor_core::evaluate_kept(
+            &doc,
+            (kept, editor_core::RunOf::Committed),
+            &CancelToken::new(),
+            &opts,
+            &editor_core::RunWatch::new(),
+            Tol::witness(),
+        )
+        .expect("nothing stops the run")
+    };
+    let (kept, alone) = Default::default();
+    run(&kept, (0.1, 0.2));
+    let served = run(&kept, (0.3, 0.4));
+    let fresh = run(&alone, (0.3, 0.4));
+    assert_eq!(served.recomputed, 1, "the assertion alone");
+    assert_eq!(
+        report_of(&served, assertion).verdict(),
+        report_of(&fresh, assertion).verdict()
+    );
+    assert_eq!(run(&kept, (0.1, 0.2)).recomputed, 0);
+}
+
 /// **A clearance that holds is served across boxes of a variable no
 /// body reads**: `≥ 0.3` over a 0.4 gap holds, citing no pair, so its
 /// verdict reads nothing of where the rebuild stood. Over
