@@ -5553,6 +5553,88 @@ mod tests {
         );
     }
 
+    #[test]
+    fn rev_a_target_switched_home() {
+        use super::Standing;
+        let tol = Tol::witness();
+        let p = |x, y| Point2::new(x, y);
+        let before = [Step::At(p(0.0, 0.0)), line_to(0.013, 0.0), line_to(0.013, 0.007), Step::Toward { dx: -1.0, dy: 0.0 }];
+        let of = |s: Step<f64>| Standing::of(&[&before[..], &[s]].concat(), tol, 1.0e-4);
+        for (n, end) in [("turns right", p(0.005, 0.012)), ("turns left", p(0.005, 0.003))] {
+            for mode in [super::ArcMode::Bulge, super::ArcMode::Via, super::ArcMode::Center] {
+                let was = super::placed(Step::ArcTo(super::fresh_arc(mode)), Some(&Step::ArcTo(ArcData::End { target: Target::Point(end) })), (&before, &[]), None, Notation::DEFAULT, tol);
+                let mut to = was;
+                if let Step::ArcTo(s) = &mut to { *s.target_mut().unwrap() = Target::Start; }
+                let now = super::replaced(&was, &to, (&before, &[]), None, Notation::DEFAULT, tol).unwrap();
+                eprintln!("REV2 {n} {mode:?}: was {:?} now {now:?} {:?}; fresh {:?}", of(was), of(now), of(super::placed(to, None, (&before, &[]), None, Notation::DEFAULT, tol)));
+            }
+        }
+    }
+
+    #[test]
+    fn rev_every_mode_target_and_direction() {
+        use super::Standing;
+        use pncad::profile::{ArcSide, TargetKind};
+        let tol = Tol::witness();
+        let p = |x, y| Point2::new(x, y);
+        let mut bad = std::collections::BTreeMap::<String, (usize, String)>::new();
+        let mut good = 0;
+        let bases: Vec<(&str, Vec<Step<f64>>)> = vec![
+            ("one-leg", vec![Step::At(p(0.0, 0.0)), line_to(0.013, 0.0)]),
+            ("two-leg", vec![Step::At(p(0.0, 0.0)), line_to(0.013, 0.0), line_to(0.013, 0.007)]),
+            ("odd", vec![Step::At(p(0.1, 0.2)), line_to(0.137, 0.211), line_to(0.119, 0.253)]),
+            ("entry", vec![Step::At(p(0.0, 0.0))]),
+        ];
+        let dirs: Vec<(&str, Step<f64>)> = vec![
+            ("tangent", Step::Tangent), ("cusp", Step::Cusp), ("turn.7", Step::Turn(0.7)), ("turn-2", Step::Turn(-2.0)),
+            ("angle", Step::Angle(3.5)), ("angle0", Step::Angle(0.3)), ("toward", Step::Toward { dx: -1.0, dy: 0.0 }), ("toward2", Step::Toward { dx: -2.0, dy: 1.0 }),
+        ];
+        for (bn, base) in &bases { for (dn, d) in &dirs {
+            if *bn == "entry" && matches!(d, Step::Tangent | Step::Cusp | Step::Turn(_)) { continue }
+            let before = [&base[..], &[*d]].concat();
+            let Some(state) = super::tip_state_at(&before, before.len(), tol) else { continue };
+            for &(mode, k) in super::arc_specs_at(Verb::ArcTo, state)[0].forms() {
+                let mut spec = super::fresh_arc(mode);
+                if let (Some(at), Some(kind)) = (spec.target_mut(), k) { *at = super::fresh_target(kind); }
+                let pen = base.last().map(|s| match s { Step::At(p) | Step::LineTo(Target::Point(p)) => *p, _ => panic!() }).unwrap();
+                let off = Target::Point(p(pen.x - 0.011, pen.y + 0.006));
+                let t = match k { Some(TargetKind::Start) => Target::Start, Some(TargetKind::StartArriving) => Target::StartArriving, _ => off };
+                let wases: Vec<(&str, Option<Step<f64>>)> = vec![
+                    ("fresh", None),
+                    ("sweepL", Some(Step::ArcTo(ArcData::Sweep { r: 0.004, side: ArcSide::Left, angle: 1.1 }))),
+                    ("sweepR", Some(Step::ArcTo(ArcData::Sweep { r: 0.004, side: ArcSide::Right, angle: 1.1 }))),
+                    ("end", Some(Step::ArcTo(ArcData::End { target: t }))),
+                    ("line", Some(Step::Line(0.005))),
+                    ("tarc", Some(Step::TangentArcTo(t))),
+                ];
+                for (wn, was) in &wases {
+                    let now = super::placed(Step::ArcTo(spec), was.as_ref(), (&before, &[]), None, Notation::DEFAULT, tol);
+                    let steps = [&before[..], &[now]].concat();
+                    let st = Standing::of(&steps, tol, 1.0e-4);
+                    if st == Standing::Clean { good += 1; continue }
+                    // could the END mode to the same target stand there?
+                    let end = [&before[..], &[Step::ArcTo(ArcData::End { target: t })]].concat();
+                    let could = Standing::of(&end, tol, 1.0e-4);
+                    let why = super::replay_open(&steps, tol).err().map(|e| e.to_string()).unwrap_or_default();
+                    let e = bad.entry(format!("{mode:?} {k:?} was {wn}: {st:?} (End there: {could:?})")).or_insert((0, String::new()));
+                    e.0 += 1; e.1 = format!("{bn}/{dn} {now:?} {}", why.chars().take(140).collect::<String>());
+                }
+            }
+        } }
+        eprintln!("REV good {good}");
+        for (k, (n, w)) in bad { eprintln!("REV {n:4} {k}\n        {w}"); }
+        // an End on the heading's own line is a straight leg; switch its mode
+        for (n, before) in [("tangent", vec![Step::At(p(0.0, 0.0)), line_to(0.013, 0.0), Step::Tangent]), ("angle", vec![Step::At(p(0.0, 0.0)), line_to(0.013, 0.0), Step::Angle(1.0)])] {
+            let q = if n == "tangent" { p(0.02, 0.0) } else { p(0.013 + 0.01 * 1.0f64.cos(), 0.01 * 1.0f64.sin()) };
+            let was = Step::ArcTo(ArcData::End { target: Target::Point(q) });
+            for mode in [super::ArcMode::Bulge, super::ArcMode::Via, super::ArcMode::Center] {
+                let now = super::replaced(&was, &Step::ArcTo(super::fresh_arc(mode)), (&before, &[]), None, Notation::DEFAULT, tol);
+                let of = |s: Step<f64>| Standing::of(&[&before[..], &[s]].concat(), tol, 1.0e-4);
+                eprintln!("REV straight End {n} was {:?} -> {now:?} {:?}", of(was), now.map(of));
+            }
+        }
+    }
+
     /// **An arc switched to any mode leaves along the direction bound
     /// before it**, at an open end, home, and turning either way, so the
     /// switch refuses nothing.

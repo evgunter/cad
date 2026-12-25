@@ -366,3 +366,31 @@ fn a_cusp_refuses_typed() {
         "spelled from one: {refusal}"
     );
 }
+
+/// Reviewer probe.
+#[test]
+fn rev_a_leg_shorter_than_tolerance_hides_a_turn() {
+    use editor_core::ProgramArcData;
+    for b in [0.0, 1e-12, (PI / 8.0).tan(), 1.0] {
+        let doc = ProfileDoc::empty_derived("a_document_sweeps_along_its_path", Tol::witness());
+        let (doc, sq) = square(doc, -1.25);
+        let steps = vec![
+            ProgramStep::Line(len(4.0)),
+            ProgramStep::Tangent,
+            ProgramStep::ArcTo(ProgramArcData::Bulge {
+                target: ProgramTarget::Point(len2([4.0, 5e-10])),
+                b: scl(b),
+            }),
+            ProgramStep::Tangent,
+            ProgramStep::Line(len(3.0)),
+        ];
+        let (doc, sweep) = swept(doc, sq, steps);
+        let (ev, ok) = result_of(&doc, sweep);
+        eprintln!("REV b={b}: ok={ok} {:?}", crate::fixture::own_failure(&ev, sweep).map(|e| format!("{:?}", e.kind).chars().take(400).collect::<String>()));
+        if ok {
+            let body = corpus::body_of(&ev, sweep);
+            let pts: Vec<_> = body.vertex_points().map(|(_, p)| format!("({:.4},{:.4},{:.4})", p.x, p.y, p.z)).collect();
+            eprintln!("REV   {pts:?}");
+        }
+    }
+}
