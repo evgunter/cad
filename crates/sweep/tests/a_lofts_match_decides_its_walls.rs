@@ -453,12 +453,12 @@ fn struts_that_do_not_decide_the_walls_refuse() {
         with(3, 1, at(0, f64::NAN)),
         MatchError::EndUndecided { strut: 3, .. }
     ));
+    let mut twice = good.clone();
+    twice.push(good[4].clone());
     assert_eq!(
-        with(4, 1, at(0, 0.25)),
-        MatchError::EndsShared {
-            struts: [3, 4],
-            section: 1,
-            loop_index
+        refused(&to_round, &LoftMatch::Struts(twice)),
+        MatchError::StrutTwice {
+            struts: [4, good.len()]
         }
     );
     assert!(matches!(

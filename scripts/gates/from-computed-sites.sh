@@ -309,7 +309,7 @@ FROM_COMPUTED_FOUND_STEPS=(
   crates/geom-brep/src/curve_pair/polish.rs:recentred
   crates/geom-brep/src/dihedral_side.rs:at_place
   crates/topo/src/spline_trim.rs:refined
-  crates/topo/src/spline_trim/side.rs:at_place
+  crates/topo/src/spline_trim/side.rs:at_a_searched_point
   crates/topo/src/ring_path/spline_wall.rs:at_place
 )
 
