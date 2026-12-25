@@ -5750,10 +5750,11 @@ mod tests {
     /// **An arc switched to a mode that fixes its own departure leaves
     /// along the direction bound before it**, whichever way it turned and
     /// wherever its end is moved, so the switch refuses nothing; and where
-    /// its end is new, it turns as it did.
+    /// its end is new, it turns as it did. At an open end, of a path's
+    /// chain as of a loop's.
     #[test]
     fn an_arc_off_a_bound_direction_is_placed_along_it_in_every_mode() {
-        use super::{ArcMode, Standing};
+        use super::{ArcMode, ReadAs, Standing};
         use pncad::profile::ArcSide;
         let tol = Tol::witness();
         let p = |x, y| Point2::new(x, y);
@@ -5763,13 +5764,14 @@ mod tests {
             let standing = Standing::of(&steps, tol, 1.0e-4);
             assert_eq!(standing, Standing::Clean, "{step:?} after {before:?}");
         };
-        let switched = |before: &[Step<f64>], was: Step<f64>, to: Step<f64>| {
+        let switched_as = |read, before: &[Step<f64>], was: Step<f64>, to: Step<f64>| {
             let around = (before, &[][..]);
-            let now = super::replaced(&was, &to, around, None, Notation::DEFAULT, tol)
+            let now = super::replaced(&was, (&to, read), around, None, Notation::DEFAULT, tol)
                 .expect("the form moved");
             clean(before, now);
             now
         };
+        let switched = |before: &[Step<f64>], was, to| switched_as(ReadAs::Loops, before, was, to);
         let turned = [Step::At(p(0.0, 0.0)), line_to(0.013, 0.0), Step::Turn(0.7)];
         let tangent = [&turned[..2], &[Step::Tangent]].concat();
         for before in [&turned[..], &tangent] {
@@ -5782,12 +5784,15 @@ mod tests {
                     side,
                     angle: 1.1,
                 });
-                let now = switched(before, was, Step::ArcTo(super::fresh_arc(mode)));
-                let turns = super::legs(&now)[0].and_then(super::Leg::turns);
-                assert!(
-                    turns.is_none_or(|turns| turns == side),
-                    "{now:?} from {was:?}"
-                );
+                for read in [ReadAs::Loops, ReadAs::Path] {
+                    let to = Step::ArcTo(super::fresh_arc(mode));
+                    let now = switched_as(read, before, was, to);
+                    let turns = super::legs(&now)[0].and_then(super::Leg::turns);
+                    assert!(
+                        turns.is_none_or(|turns| turns == side),
+                        "{now:?} from {was:?}"
+                    );
+                }
             }
         }
 
