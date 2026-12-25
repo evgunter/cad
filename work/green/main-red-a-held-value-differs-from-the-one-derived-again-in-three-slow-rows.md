@@ -31,3 +31,10 @@ merges of that day that touch held readings; ATTEMPTS owns both.
 
 **Done when** the merge that turned them is named, the held value and the
 derived one agree, and the three rows are green.
+
+**A fourth row panics at the same line** (2026-12-25): `viewer`
+(`--features app`) `keyboard_menu::driven::an_offer_taken_by_a_key_leads_to_the_commit`,
+in the worker thread `viewer-door`, as `a_row_of_holes_is_no_part_in_pieces`
+does. Both were red in one local run of the whole viewer suite on
+`smooth/recourses` (branched from main at `7a17dacb64a`), which changes the
+text of path refusals and no reading. The fourth was not run on main.
