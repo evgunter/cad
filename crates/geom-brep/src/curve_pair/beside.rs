@@ -55,11 +55,11 @@
 use core::convert::Infallible;
 
 use geom::{Curve3, CurveKind};
-use geom_core::bisect::{Exhausted, Step, bisect, reach};
+use geom_core::bisect::{Step, bisect, reach};
 use geom_core::k_stats::{Ended, read_in_turn};
 use geom_core::{Band, Margin, MarginTerms, Point3, Sign, SupSpeed, Vec3};
 
-use super::apart::{NotApart, least_way, parts};
+use super::apart::{NotApart, PartsUnread, least_way, parts};
 use super::span::{Span, SpanEnd, halves};
 use crate::dihedral::decide_positive;
 use crate::half_angle::SPLITS;
@@ -100,8 +100,9 @@ const SPARE: geom_core::Lit = geom_core::lit!(0.0625);
 /// end on `a` and on `b`. `false` where that is not shown: an end that is
 /// not shared or a stretch away from every shared end not read past the
 /// escalation, a stretch from one shared end to another, one whose side is
-/// not kept, or a walk past its budget. The spans lie in one plane, of
-/// normal `normal`.
+/// not kept, or a walk past its budget. Spans that share an end lie in one
+/// plane, of normal `normal`. Of two that share none it is only a direction
+/// that the slabs between their pieces stand along, any of which is sound.
 pub fn apart_past_ends<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
@@ -240,7 +241,9 @@ fn leave_apart<T: geom::StoresFoot>(
 
 /// The least metres the run `(l, r)` of `carrier` goes along the unit `d`,
 /// were each point of it to go on at the least rate any does: positive only
-/// where every one of them goes on.
+/// where every one of them goes on. [`mod@super::apart`]'s parts read the same
+/// of a spline's control net; this is any carrier's, a spiric's too, and one
+/// margin at the scalar for the funnel to decide.
 fn run_along<T: geom::StoresFoot>(carrier: &Curve3<T>, (l, r): (T, T), d: Vec3<T>) -> T {
     let h = (r - l).abs();
     let turn = geom::carrier_speed::accel_hi_over(carrier, (l, r)) * h * T::from_f64(0.5);
@@ -256,17 +259,16 @@ fn run_along<T: geom::StoresFoot>(carrier: &Curve3<T>, (l, r): (T, T), d: Vec3<T
 ///
 /// # Errors
 ///
-/// [`Exhausted`] where a spline is not shown to be made of such parts: a
-/// cusp, or a turn back within the band.
+/// [`PartsUnread`] where a spline is not shown to be made of such parts.
 pub fn parts_that_run_on<T: geom::StoresFoot>(
     span: &Span<'_, T>,
     band: Band,
-) -> Result<Vec<(T, T)>, Exhausted> {
+) -> Result<Vec<(T, T)>, PartsUnread> {
     match span.carrier().kind() {
         CurveKind::Line | CurveKind::Circle | CurveKind::Ellipse | CurveKind::Spiric => {
             Ok(vec![span.params()])
         }
-        CurveKind::Nurbs | CurveKind::Periodic => parts(span, band).ok_or(Exhausted),
+        CurveKind::Nurbs | CurveKind::Periodic => parts(span, band),
     }
 }
 

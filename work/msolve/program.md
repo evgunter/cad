@@ -2,7 +2,7 @@
 id: msolve
 kind: program
 title: MSOLVE — the mate solve's correctness residue
-status: ready
+status: active
 opened: 2026-09-04
 group: api/assembly
 prefix: msolve/

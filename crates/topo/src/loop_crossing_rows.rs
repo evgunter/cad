@@ -10,6 +10,7 @@
 use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI};
 
 use geom::Curve3;
+use geom_core::k_stats::{Bracket, CandidateRead};
 use geom_core::{Band, Interval, Point3, Size, Tol, Vec3};
 
 use crate::cell::Cell;
@@ -85,14 +86,22 @@ fn sheet(outline: &[(f64, f64)], arcs: &[Arc]) -> (Body<f64>, Vec<VertexKey>, Ve
     sheet_at(outline, arcs)
 }
 
-/// [`sheet`] at a scalar.
-fn sheet_at<T: AtRestPolicy>(
+/// The two faces around `outline` in `z = 0`, on chords, with no plane
+/// yet: the first's loop runs as `outline` does, the other's back.
+pub(crate) fn outlined_at<T: AtRestPolicy>(
     outline: &[(f64, f64)],
-    arcs: &[Arc],
 ) -> (Body<T>, Vec<VertexKey>, Vec<EdgeKey>) {
-    let tol = tol();
     let f = T::from_f64;
-    let p = |k: usize| Point3::new(f(outline[k].0), f(outline[k].1), f(0.0));
+    let corners: Vec<_> = outline.iter().map(|&(x, y)| (f(x), f(y))).collect();
+    outlined_through(&corners)
+}
+
+/// [`outlined_at`] through corners of a scalar.
+fn outlined_through<T: AtRestPolicy>(
+    outline: &[(T, T)],
+) -> (Body<T>, Vec<VertexKey>, Vec<EdgeKey>) {
+    let (tol, zero) = (tol(), T::from_f64(0.0));
+    let p = |k: usize| Point3::new(outline[k].0, outline[k].1, zero);
     let mut body = Body::<T>::new();
     let seed = body.mvfs(p(0), geom_brep::FaceSense::ALONG).unwrap();
     let r#loop = seed.r#loop;
@@ -116,6 +125,26 @@ fn sheet_at<T: AtRestPolicy>(
         )
         .unwrap();
     edges.push(close.edge);
+    (body, corners, edges)
+}
+
+/// [`sheet`] at a scalar.
+fn sheet_at<T: AtRestPolicy>(
+    outline: &[(f64, f64)],
+    arcs: &[Arc],
+) -> (Body<T>, Vec<VertexKey>, Vec<EdgeKey>) {
+    let f = T::from_f64;
+    let corners: Vec<_> = outline.iter().map(|&(x, y)| (f(x), f(y))).collect();
+    sheet_through(&corners, arcs)
+}
+
+/// [`sheet`] through corners of a scalar.
+fn sheet_through<T: AtRestPolicy>(
+    outline: &[(T, T)],
+    arcs: &[Arc],
+) -> (Body<T>, Vec<VertexKey>, Vec<EdgeKey>) {
+    let (tol, f) = (tol(), T::from_f64);
+    let (mut body, corners, edges) = outlined_through(outline);
     plane_every_face(&mut body, tol);
     for (edge, conic, (param_start, param_end)) in arcs {
         let he = body.get_edge(edges[*edge]).unwrap().he_plus;
@@ -266,6 +295,70 @@ fn a_vertex_on_an_edge() {
     let (body, v, e) = sheet(&THROUGH, &[]);
     let among = [Cell::Vertex(v[3]), Cell::Vertex(v[5]), Cell::Edge(e[0])];
     crosses("the notch run through", &body, &among);
+}
+
+/// The candidates of the arm's search named on `body`'s record, each with
+/// what its reading came to, and whether an escalation is on it.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
+// at f64 and Interval, calling the arm at its own bound
+fn named<T: geom_core::Bounds + AtRestPolicy>(body: &Body<T>) -> (Vec<CandidateRead>, bool) {
+    let bracket = Bracket::open();
+    let _ = arm(body);
+    let log = bracket.finish();
+    let site = crate::loop_crossing::LOOP_EDGE_PAIRS.site();
+    let reads = log
+        .marks
+        .iter()
+        .filter(|m| m.site == site)
+        .filter_map(|m| m.candidate().map(|(read, _)| read));
+    (reads.collect(), !log.escalations.is_empty())
+}
+
+/// **What the search of a loop's edges leaves of a pair.** A tip on a slab
+/// stands, on the two faces, for each of its two edges. One past the band's
+/// edge leaves nothing, though the boxes hand it on. Over a box that
+/// straddles that edge each leaves its escalation, which is the cue to split
+/// the leaf, and a name that says it was not decided.
+///
+/// Red with the undecided pair read clear and dropped with its escalation, or
+/// named as one that stands.
+#[test]
+fn a_loops_pair_is_clear_or_named_for_what_was_read() {
+    use CandidateRead::{Stands, Undecided};
+    let edge = Band::linear(tol()).unwrap().escalate();
+    let (apart, ..) = sheet(&tip_on_a_slab(1.1 * edge), &[]);
+    assert_eq!(named(&apart), (vec![], false), "apart");
+    let (touching, ..) = sheet(&tip_on_a_slab(0.0), &[]);
+    assert_eq!(named(&touching), (vec![Stands; 4], false), "touching");
+    let mut straddling: Vec<_> = tip_on_a_slab(0.0)
+        .into_iter()
+        .map(|(x, y)| (Interval::from_bounds(x, x), Interval::from_bounds(y, y)))
+        .collect();
+    straddling[4].1 = Interval::from_bounds(2.0 + 0.995 * edge, 2.0 + 1.005 * edge);
+    let (straddling, _, edges) = sheet_through(&straddling, &[]);
+    assert_eq!(named(&straddling), (vec![Undecided; 4], true), "straddling");
+    undecided(
+        "straddling",
+        &straddling,
+        &edges.iter().copied().map(Cell::Edge).collect::<Vec<_>>(),
+        |why| matches!(why, SelfMeetingUnread::Escalated(_)),
+    );
+}
+
+/// **A place left open stands for no later pair.** The tip of a spur, whose
+/// side is not read ([`a_side_not_read`]), stands on a corner of the slab
+/// under it, on two keys. Whether the two parts cross there is open, for each
+/// of the four pairs of edges with the place and on both faces.
+///
+/// Red where a later pair with the place says only that it was asked, and so
+/// answers that it stands.
+#[test]
+fn a_place_left_open_stands_for_no_later_pair() {
+    let mut spur = SPUR.to_vec();
+    spur.insert(8, (3.0, 2.0));
+    let (reads, escalated) = named(&sheet(&spur, &[]).0);
+    let open = reads.iter().filter(|read| !read.answered()).count();
+    assert_eq!((open, escalated), (8, false), "{reads:?}");
 }
 
 /// **Two vertices at one place on two point keys**: as
@@ -420,6 +513,46 @@ fn a_shared_run() {
         &body,
         &[over(e[0], e[4]), on(v[4], e[0]), on(v[5], e[0])],
     );
+}
+
+/// **A run beside an end left in band is undecided**: two arcs of the unit
+/// circle, the one over `(0, 4)` and the other back from just short of a
+/// turn to `3`, touch along `(3, 4)` and at the circle's start. With the
+/// second starting five zeros short of there, whether they touch there is
+/// undecided. The run does not answer it: another member may cross there. So
+/// the two arcs' pair is left open, beside the three of the edges next to
+/// that place. Red where the end beside a run is passed over.
+#[test]
+fn a_run_beside_an_end_in_band() {
+    let at = |t: f64| (t.cos(), t.sin());
+    for (short, open) in [(0.0, false), (5.0, true)] {
+        let far = 2.0 * PI - short * tol().eps();
+        let outline = [
+            at(0.0),
+            at(4.0),
+            (0.0, -0.3),
+            at(far),
+            at(3.0),
+            (-2.0, 1.0),
+            (-2.0, 3.0),
+            (3.0, 3.0),
+            (3.0, 0.0),
+        ];
+        let arcs = [
+            (0, circle(0.0, 1.0, true, 1.0), (0.0, 4.0)),
+            (3, circle(0.0, 1.0, false, 1.0), (-far, -3.0)),
+        ];
+        let (body, ..) = sheet(&outline, &arcs);
+        let (words, _) = arm(&body);
+        let left = named(&body).0.iter().filter(|r| !r.answered()).count();
+        if open {
+            assert!(only_undecided(&body), "{short} zeros short: {words:?}");
+            assert_eq!(left, 8, "{short} zeros short: four pairs, on two faces");
+        } else {
+            assert_eq!(words, vec![], "a touch is no refusal");
+            assert_eq!(left, 0, "each pair is answered");
+        }
+    }
 }
 
 /// **A run along which the two edges tilt** within the band's zero: an
@@ -880,23 +1013,26 @@ fn a_corner_beside_a_spline() {
     touches("on one point key", &body, &[]);
 }
 
+/// A slab with an arm over it that ends in a spur, whose tip stands on the
+/// slab's top at `(3, 2)` and whose two sides leave it along one line.
+const SPUR: [(f64, f64); 9] = [
+    (0.0, 0.0),
+    (8.0, 0.0),
+    (8.0, 6.0),
+    (3.0, 6.0),
+    (3.0, 2.0),
+    (3.0, 5.0),
+    (7.0, 5.0),
+    (7.0, 2.0),
+    (0.0, 2.0),
+];
+
 /// **A side not read** refuses `Unsided`: a spur's tip, whose two sides
 /// leave along one line.
 #[test]
 fn a_side_not_read() {
     let unsided = |why: &SelfMeetingUnread| matches!(why, SelfMeetingUnread::Unsided);
-    let spur = [
-        (0.0, 0.0),
-        (8.0, 0.0),
-        (8.0, 6.0),
-        (3.0, 6.0),
-        (3.0, 2.0),
-        (3.0, 5.0),
-        (7.0, 5.0),
-        (7.0, 2.0),
-        (0.0, 2.0),
-    ];
-    let (body, v, e) = sheet(&spur, &[]);
+    let (body, v, e) = sheet(&SPUR, &[]);
     undecided(
         "the spur",
         &body,
@@ -1273,6 +1409,62 @@ fn a_spline_edge_touching_itself() {
     undecided("the kiss", &body, &[Cell::Edge(e)], in_band);
     let (body, e) = lobes(2.1);
     crosses("past it", &body, &[Cell::Edge(e)]);
+}
+
+/// **A spline edge that turns twice within the band's escalation is
+/// undecided**, and says so: out to a step three zero bands high and back up
+/// past it, it meets itself nowhere, and no reading of the pairs says a word.
+/// With the step long enough to read, it passes.
+///
+/// Red against: an edge with no parts read against the others alone.
+#[test]
+fn a_spline_edge_that_turns_twice_within_the_band() {
+    let stepped = |step: f64| {
+        // At a speed of one over the step, and of a half over each side.
+        let sides = [(0.0, 0.0), (2.0, -1.0), (2.0, -1.0 - step), (4.0, 0.0)];
+        let knots = [0.0, 0.0, 4.0, 4.0 + step, 8.0 + step, 8.0 + step];
+        let knots = geom_core::spline::KnotVector::clamped(knots.to_vec(), 1).unwrap();
+        let (mut body, _, e) = sheet(&SQUARE, &[]);
+        draw(&mut body, e[0], spline(knots, &sides));
+        (body, e[0])
+    };
+    let short = |why: &SelfMeetingUnread| {
+        *why == SelfMeetingUnread::NoParts(geom_brep::curve_pair::PartsUnread::ShortPart)
+    };
+    let (body, e) = stepped(3.0 * Band::linear(tol()).unwrap().zero());
+    undecided("a step in the band", &body, &[Cell::Edge(e)], short);
+    touches("a step past it", &stepped(0.01).0, &[]);
+}
+
+/// **A spline side that crosses its loop where it bends to neither side of
+/// the line across it is not passed.** Beside such a crossing the two run
+/// level too, and the sides read where they do may lie apart
+/// (`curve_pair::beside_a_touch`): what refuses then is that the walk does
+/// not settle there.
+#[test]
+fn a_spline_side_crossing_at_its_inflection_is_not_passed() {
+    // `y = (x − 2)³` over `x` from 3.5 down to 1, its poles by the blossom.
+    let (a, b) = (1.5, -1.0);
+    let pole = |[u, v, w]: [f64; 3]| (2.0 + (u + v + w) / 3.0, u * v * w);
+    let poles = [[a, a, a], [a, a, b], [a, b, b], [b, b, b]].map(pole);
+    let outline = [
+        (0.0, 0.0),
+        (4.0, 0.0),
+        (4.0, 3.0),
+        poles[0],
+        poles[3],
+        (-1.0, poles[3].1),
+    ];
+    let (words, _) = arm(&splined_sheet::<f64>(&outline, &[(3, poles)]).0);
+    assert_eq!(words.len(), 2, "one refusal per face: {words:?}");
+    assert!(
+        words.iter().all(|word| matches!(
+            word,
+            ValidationError::LoopCrossesItself { .. }
+                | ValidationError::LoopSelfMeetingUndecided { .. }
+        )),
+        "{words:?}"
+    );
 }
 
 /// **A spline edge through one of its own loop's corners** touches it, the
