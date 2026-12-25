@@ -12,8 +12,16 @@ use crate::{Frame, Line};
 
 type Lift = fn(f64) -> Interval;
 
-fn site_at<T: geom_core::Real>(o: Point3<f64>, d: Vec3<f64>, k: f64, at: fn(f64) -> T) -> Around<T> {
-    let axis = Line { origin: o.map(at), dir: UnitVec3::squared(d.map(at)) };
+fn site_at<T: geom_core::Real>(
+    o: Point3<f64>,
+    d: Vec3<f64>,
+    k: f64,
+    at: fn(f64) -> T,
+) -> Around<T> {
+    let axis = Line {
+        origin: o.map(at),
+        dir: UnitVec3::squared(d.map(at)),
+    };
     Around::Cone(ConeLine::of_slope(axis, at(k)))
 }
 
@@ -43,7 +51,9 @@ fn review_lipschitz() {
     let mut worst = f64::NEG_INFINITY;
     for _ in 0..fuzz::scaled(200_000) {
         let (o, d, k) = (point(&mut r, 3.0), unit(&mut r), slope(&mut r));
-        let Around::Cone(line) = site_at(o, d, k, |x| x) else { unreachable!() };
+        let Around::Cone(line) = site_at(o, d, k, |x| x) else {
+            unreachable!()
+        };
         let p = match r.unit() {
             x if x < 0.3 => o + d * r.range(-3.0, 3.0),
             x if x < 0.4 => o,
@@ -60,7 +70,11 @@ fn review_lipschitz() {
         let q = p + e * step;
         let grew = (line.offset(p) - line.offset(q)).abs() - (p - q).norm();
         worst = worst.max(grew);
-        assert!(grew < 3e-14, "{grew:e} {o:?} {d:?} {k} {p:?} {q:?}; {}", fuzz::replay());
+        assert!(
+            grew < 3e-14,
+            "{grew:e} {o:?} {d:?} {k} {p:?} {q:?}; {}",
+            fuzz::replay()
+        );
     }
     println!("REVIEW lipschitz worst {worst:e}");
 }
@@ -97,7 +111,11 @@ fn review_every_kind_off_a_cone() {
                 1 => -there.half_angle.tan(),
                 _ => slope(&mut r),
             };
-            let (fs, is, ws) = (site_at(o, d, k, |x| x), site_at(o, d, k, iv), site_at(o, d, k, wide));
+            let (fs, is, ws) = (
+                site_at(o, d, k, |x| x),
+                site_at(o, d, k, iv),
+                site_at(o, d, k, wide),
+            );
             for (n, (what, cover)) in covers.iter().enumerate() {
                 let (lo, hi) = cover.range_about(&fs);
                 let (ilo, ihi) = icovers[n].1.range_about(&is);
@@ -107,11 +125,24 @@ fn review_every_kind_off_a_cone() {
                     let m = truth(o, d, k, x);
                     least = least.min(m.hi());
                     most = most.max(m.lo());
-                    let says = || format!("case {case} site {s} {what}: {m:?} vs f64 [{lo}, {hi}] iv [{ilo:?}, {ihi:?}] wide [{wlo:?}, {whi:?}] k {k}; {}", fuzz::replay());
+                    let says = || {
+                        format!(
+                            "case {case} site {s} {what}: {m:?} vs f64 [{lo}, {hi}] iv [{ilo:?}, {ihi:?}] wide [{wlo:?}, {whi:?}] k {k}; {}",
+                            fuzz::replay()
+                        )
+                    };
                     // The datum's wall and cone samples stand a part in 1e12 inside.
-                    let inside = if matches!(*what, "a wall" | "a cone") { 1e-11 } else { 0.0 };
+                    let inside = if matches!(*what, "a wall" | "a cone") {
+                        1e-11
+                    } else {
+                        0.0
+                    };
                     let tol = tol + inside;
-                    assert!(ilo.lo() - inside <= m.hi() && m.lo() <= ihi.hi(), "IV {}", says());
+                    assert!(
+                        ilo.lo() - inside <= m.hi() && m.lo() <= ihi.hi(),
+                        "IV {}",
+                        says()
+                    );
                     assert!(wlo.lo() <= m.hi() && m.lo() <= whi.hi(), "WIDE {}", says());
                     assert!(lo - tol <= m.hi() && m.lo() <= hi + tol, "F64 {}", says());
                     worst.0 = worst.0.max(lo - m.hi());
@@ -145,12 +176,25 @@ fn review_a_cone_surface_of_any_angle() {
         let (v0, v1) = match case % 4 {
             0 => (r.range(-2.0, -0.1), r.range(0.1, 2.0)),
             1 => (0.0, r.range(0.1, 2.0)),
-            2 => { let a = r.range(0.1, 2.0); (a, a + r.range(0.0, 1.0)) }
-            _ => { let a = r.range(-2.0, -0.1); (a - r.range(0.0, 1.0), a) }
+            2 => {
+                let a = r.range(0.1, 2.0);
+                (a, a + r.range(0.0, 1.0))
+            }
+            _ => {
+                let a = r.range(-2.0, -0.1);
+                (a - r.range(0.0, 1.0), a)
+            }
         };
         // Over the box of half angles too.
-        let spread = [0.0, 1e-9, 1e-3][case % 3] * alpha.abs().min(core::f64::consts::FRAC_PI_2 - alpha.abs());
-        let angle = |r: &mut Rng| if spread == 0.0 { alpha } else { r.range(alpha - spread, alpha + spread) };
+        let spread = [0.0, 1e-9, 1e-3][case % 3]
+            * alpha.abs().min(core::f64::consts::FRAC_PI_2 - alpha.abs());
+        let angle = |r: &mut Rng| {
+            if spread == 0.0 {
+                alpha
+            } else {
+                r.range(alpha - spread, alpha + spread)
+            }
+        };
         let ifr = Frame::new(ipt(o), ivec(axis), ivec(u));
         let (ia, iu) = (ifr.axis(), ifr.u_ref());
         let on = |v: f64, al: f64, t: f64| {
@@ -159,32 +203,61 @@ fn review_a_cone_surface_of_any_angle() {
             let rho = iu * ct + ia.cross(iu) * st;
             ifr.origin() + (ia * c + rho * s) * iv(v)
         };
-        let xs: Vec<_> = (0..64).map(|k| {
-            let v = match k { 0 => v0, 1 => v1, _ => r.range(v0, v1) };
-            let al = angle(&mut r);
-            on(v, al, r.range(0.0, TAU))
-        }).collect();
+        let xs: Vec<_> = (0..64)
+            .map(|k| {
+                let v = match k {
+                    0 => v0,
+                    1 => v1,
+                    _ => r.range(v0, v1),
+                };
+                let al = angle(&mut r);
+                on(v, al, r.range(0.0, TAU))
+            })
+            .collect();
         let iw = Cover::net(xs.clone()).unwrap();
         let ial = Interval::from_bounds(alpha - spread, alpha + spread);
-        let Some(ic) = Cover::cone(&ifr, ial, &iw) else { continue };
-        let mids: Vec<Point3<f64>> = xs.iter().map(|x| x.map(|c| 0.5 * (c.lo() + c.hi()))).collect();
+        let Some(ic) = Cover::cone(&ifr, ial, &iw) else {
+            continue;
+        };
+        let mids: Vec<Point3<f64>> = xs
+            .iter()
+            .map(|x| x.map(|c| 0.5 * (c.lo() + c.hi())))
+            .collect();
         let fr = Frame::new(o, axis, u);
-        let fc = (spread == 0.0).then(|| Cover::cone(&fr, alpha, &Cover::net(mids.clone()).unwrap())).flatten();
+        let fc = (spread == 0.0)
+            .then(|| Cover::cone(&fr, alpha, &Cover::net(mids.clone()).unwrap()))
+            .flatten();
         let sites: Vec<(Point3<f64>, Vec3<f64>, f64)> = vec![
-            (o, axis, alpha.tan()), (o, axis, -alpha.tan()), (o, axis, 0.0),
-            (o, axis * -1.0, alpha.tan()), (o + axis * r.range(-1.0, 1.0), axis, slope(&mut r)),
-            (point(&mut r, 2.0), axis, slope(&mut r)), (o, unit(&mut r), slope(&mut r)),
-            (point(&mut r, 2.0), unit(&mut r), slope(&mut r)), (point(&mut r, 2.0), unit(&mut r), 0.0),
+            (o, axis, alpha.tan()),
+            (o, axis, -alpha.tan()),
+            (o, axis, 0.0),
+            (o, axis * -1.0, alpha.tan()),
+            (o + axis * r.range(-1.0, 1.0), axis, slope(&mut r)),
+            (point(&mut r, 2.0), axis, slope(&mut r)),
+            (o, unit(&mut r), slope(&mut r)),
+            (point(&mut r, 2.0), unit(&mut r), slope(&mut r)),
+            (point(&mut r, 2.0), unit(&mut r), 0.0),
         ];
         for (n, &(so, sd, k)) in sites.iter().enumerate() {
             let (lo, hi) = ic.range_about(&site_at(so, sd, k, iv));
-            let line = Around::Line(Line { origin: ipt(so), dir: UnitVec3::squared(ivec(sd)) });
+            let line = Around::Line(Line {
+                origin: ipt(so),
+                dir: UnitVec3::squared(ivec(sd)),
+            });
             let (llo, lhi) = ic.range_about(&line);
             for &x in &xs {
                 let m = truth(so, sd, k, x);
-                assert!(lo.lo() <= m.hi() && m.lo() <= hi.hi(), "case {case} site {n} {m:?} [{lo:?}, {hi:?}] alpha {alpha} k {k}; {}", fuzz::replay());
+                assert!(
+                    lo.lo() <= m.hi() && m.lo() <= hi.hi(),
+                    "case {case} site {n} {m:?} [{lo:?}, {hi:?}] alpha {alpha} k {k}; {}",
+                    fuzz::replay()
+                );
                 let m = truth(so, sd, 0.0, x);
-                assert!(llo.lo() <= m.hi() && m.lo() <= lhi.hi(), "LINE case {case} site {n} {m:?} [{llo:?}, {lhi:?}] alpha {alpha}; {}", fuzz::replay());
+                assert!(
+                    llo.lo() <= m.hi() && m.lo() <= lhi.hi(),
+                    "LINE case {case} site {n} {m:?} [{llo:?}, {lhi:?}] alpha {alpha}; {}",
+                    fuzz::replay()
+                );
             }
             if let Some(fc) = &fc {
                 let (lo, hi) = fc.range_about(&site_at(so, sd, k, |x| x));
@@ -199,7 +272,11 @@ fn review_a_cone_surface_of_any_angle() {
         let q = point(&mut r, 2.0);
         let near = ic.nearest_about(&Around::Point(ipt(q)));
         for &x in &xs {
-            assert!(near.lo() <= (x - ipt(q)).norm().hi(), "POINT case {case}; {}", fuzz::replay());
+            assert!(
+                near.lo() <= (x - ipt(q)).norm().hi(),
+                "POINT case {case}; {}",
+                fuzz::replay()
+            );
         }
     }
     println!("REVIEW cone surface f64 worst {worst:e}");
@@ -225,15 +302,30 @@ fn review_a_gap_is_a_distance_from_below() {
         let ((ca, sa), (cb, sb)) = (read(&one), read(&two));
         for (n, (wa, a)) in ca.iter().enumerate() {
             for (m, (wb, b)) in cb.iter().enumerate() {
-                let gap = a.about().into_iter().chain(b.about()).map(|s| {
-                    let ((na, fa), (nb, fb)) = (a.range_about(&s), b.range_about(&s));
-                    (na - fb).lo().max((nb - fa).lo())
-                }).fold(f64::NEG_INFINITY, f64::max);
-                if gap <= 0.0 { continue; }
+                let gap = a
+                    .about()
+                    .into_iter()
+                    .chain(b.about())
+                    .map(|s| {
+                        let ((na, fa), (nb, fb)) = (a.range_about(&s), b.range_about(&s));
+                        (na - fb).lo().max((nb - fa).lo())
+                    })
+                    .fold(f64::NEG_INFINITY, f64::max);
+                if gap <= 0.0 {
+                    continue;
+                }
                 let mut d = f64::INFINITY;
-                for &x in &sa[n] { for &y in &sb[m] { d = d.min((x - y).norm().hi()); } }
+                for &x in &sa[n] {
+                    for &y in &sb[m] {
+                        d = d.min((x - y).norm().hi());
+                    }
+                }
                 closest = closest.min(d - gap);
-                assert!(gap <= d, "case {case} {wa} {wb}: gap {gap} distance {d}; {}", fuzz::replay());
+                assert!(
+                    gap <= d,
+                    "case {case} {wa} {wb}: gap {gap} distance {d}; {}",
+                    fuzz::replay()
+                );
             }
         }
     }
@@ -246,18 +338,99 @@ fn review_dual() {
     type D = Dual<f64>;
     let c = D::constant;
     for moving in 0..3 {
-        let o = Point3::new(if moving == 1 { D::variable(0.0) } else { c(0.0) }, c(0.0), c(0.0));
-        let frame = Frame::new(o, Vec3::new(c(0.0), c(0.0), c(1.0)), Vec3::new(c(1.0), c(0.0), c(0.0)));
-        let al = if moving == 2 { D::variable(0.5) } else { c(0.5) };
+        let o = Point3::new(
+            if moving == 1 {
+                D::variable(0.0)
+            } else {
+                c(0.0)
+            },
+            c(0.0),
+            c(0.0),
+        );
+        let frame = Frame::new(
+            o,
+            Vec3::new(c(0.0), c(0.0), c(1.0)),
+            Vec3::new(c(1.0), c(0.0), c(0.0)),
+        );
+        let al = if moving == 2 {
+            D::variable(0.5)
+        } else {
+            c(0.5)
+        };
         let at = |z: f64| Point3::new(c(0.0), c(0.0), c(z));
         for (lo, hi) in [(1.0, 2.0), (-1.0, 2.0), (0.0, 1.0)] {
             let cone = Cover::cone(&frame, al, &Cover::segment(at(lo), at(hi)).unwrap()).unwrap();
-            let solid = Cover::frustum(o, frame.axis_unit(), al.tan(), ParamWindow::new(c(lo), c(hi))).unwrap();
+            let solid = Cover::frustum(
+                o,
+                frame.axis_unit(),
+                al.tan(),
+                ParamWindow::new(c(lo), c(hi)),
+            )
+            .unwrap();
             for s in cone.about() {
-                println!("REVIEW dual moving {moving} [{lo},{hi}] cone {:?} solid {:?} site {}", cone.range_about(&s), solid.range_about(&s), matches!(s, Around::Cone(_)));
+                println!(
+                    "REVIEW dual moving {moving} [{lo},{hi}] cone {:?} solid {:?} site {}",
+                    cone.range_about(&s),
+                    solid.range_about(&s),
+                    matches!(s, Around::Cone(_))
+                );
             }
-            let fixed = Around::Line(Line { origin: at(0.0), dir: UnitVec3::squared(Vec3::new(c(0.0), c(0.0), c(1.0))) });
-            println!("REVIEW dual moving {moving} fixed line {:?}", cone.range_about(&fixed));
+            let fixed = Around::Line(Line {
+                origin: at(0.0),
+                dir: UnitVec3::squared(Vec3::new(c(0.0), c(0.0), c(1.0))),
+            });
+            println!(
+                "REVIEW dual moving {moving} fixed line {:?}",
+                cone.range_about(&fixed)
+            );
         }
     }
+}
+
+/// Candidate fast row: a wall and a cone about an axis beside the line's and
+/// parallel to it, and a slab about one square to it, in closed form.
+#[test]
+fn candidate_a_piece_beside_the_line_reads_its_shift_and_its_tilt() {
+    let line = |sin_over_cos: f64| site_at(Point3::origin(), Vec3::unit_z(), sin_over_cos, |x| x);
+    let near = |(a, b): (f64, f64), (c, d): (f64, f64), what: &str| {
+        assert!(
+            (a - c).abs() < 1e-14 && (b - d).abs() < 1e-14,
+            "{what}: ({a}, {b}), not ({c}, {d})"
+        );
+    };
+    let beside = Frame::new(Point3::new(0.3, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x());
+    let up = |lo: f64, hi: f64| {
+        Cover::segment(
+            beside.origin() + Vec3::unit_z() * lo,
+            beside.origin() + Vec3::unit_z() * hi,
+        )
+        .unwrap()
+    };
+    // Radius in [0.7, 1.3] at every height of [0, 1].
+    near(
+        Cover::wall(&beside, 1.0, &up(0.0, 1.0))
+            .unwrap()
+            .range_about(&line(0.75)),
+        (0.7 * 0.8 - 0.6, 1.3 * 0.8),
+        "a wall",
+    );
+    // Radius 2h -+ 0.3 over [1, 2].
+    near(
+        Cover::cone(&beside, 2f64.atan(), &up(1.0, 2.0))
+            .unwrap()
+            .range_about(&line(0.75)),
+        (1.7 * 0.8 - 0.6, 4.3 * 0.8 - 1.2),
+        "a cone",
+    );
+    // About an axis square to the line's, through its apex: the wall's top and
+    // bottom stand on the line's axis, 0.5 along it, and its side 0.4 off it.
+    let square = Frame::new(Point3::origin(), Vec3::unit_x(), Vec3::unit_y());
+    let thin = Cover::segment(Point3::new(-0.01, 0.0, 0.0), Point3::new(0.01, 0.0, 0.0)).unwrap();
+    let (lo, hi) = Cover::wall(&square, 0.5, &thin)
+        .unwrap()
+        .range_about(&line(0.75));
+    assert!(
+        lo <= -0.3 && 0.5 <= hi + 1e-15,
+        "a wall square to the line: ({lo}, {hi})"
+    );
 }
