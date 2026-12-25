@@ -831,31 +831,58 @@ fn a_block_on_a_long_plate_a_few_tolerances_out_of_true_refuses() {
 
 /// **Two long bars turned about their length are a seat, however far off a
 /// ball round both would put their planes**: no point of either's face is
-/// past one tolerance of the other.
+/// past one tolerance of the other. The same two with 20 tolerances between
+/// them are joined.
 #[test]
 fn a_long_bar_turned_a_few_tolerances_on_another_refuses() {
-    let low = brick::<f64>((-4.0, 4.0), (-0.05, 0.05), (-1.0, 0.0), tol());
-    let top = brick::<f64>((-3.9, 3.9), (-0.04, 0.04), (0.0, 1.0), tol());
+    let e = tol().eps();
     let wide = (-9.0, 9.0);
     let target = finished(brick::<f64>(wide, wide, wide, tol()));
-    for k in [15.0, 20.0] {
+    // From the end of the upper bar round to the end of the lower.
+    let bar = |x, z| finished(brick::<f64>(x, (0.0, 0.02), z, tol()));
+    let clamp = [
+        bar((4.5, 5.0), (-0.6, 0.6)),
+        bar((3.5, 5.0), (0.4, 0.6)),
+        bar((3.5, 5.0), (-0.6, -0.4)),
+    ]
+    .into_iter()
+    .reduce(|all, part| built("the clamp", op(BooleanOp::Union, &all, &part)))
+    .unwrap();
+    let two = |k: f64, gap: f64| {
+        let low = brick::<f64>((-4.0, 4.0), (-0.05, 0.05), (-1.0, 0.0), tol());
+        let top = brick::<f64>((-3.9, 3.9), (-0.04, 0.04), (gap * e, 1.0), tol());
         let about = Affine3::rotation_about_axis(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(1.0, 0.0, 0.0),
-            k * tol().eps(),
+            k * e,
         );
-        let top = topo::transform_rigid(&top, &rigid(&about, tol())).unwrap();
-        let two = assembled([low.clone(), top]);
-        let refused = op(BooleanOp::Subtract, &target, &two)
-            .map(|_| ())
-            .unwrap_err();
-        assert!(
-            matches!(
-                refused.kind(),
-                BooleanErrorKind::JoinedRestUnread | BooleanErrorKind::TouchesItself
-            ),
-            "{k} tolerances: {refused}"
-        );
+        assembled([
+            low,
+            topo::transform_rigid(&top, &rigid(&about, tol())).unwrap(),
+        ])
+    };
+    let ops = |two: &AtRestBody<f64>| {
+        [
+            ("cut", op(BooleanOp::Subtract, &target, two)),
+            ("clamped", op(BooleanOp::Union, two, &clamp)),
+        ]
+    };
+    for k in [15.0, 20.0] {
+        for (what, answer) in ops(&two(k, 0.0)) {
+            let refused = answer.map(|_| ()).unwrap_err();
+            assert!(
+                matches!(
+                    refused.kind(),
+                    BooleanErrorKind::JoinedRestUnread | BooleanErrorKind::TouchesItself
+                ),
+                "{what}, {k} tolerances: {refused}"
+            );
+        }
+        for (what, answer) in ops(&two(k, 20.0)) {
+            let out = built(what, answer);
+            assert_eq!(out.solids().count(), 1, "{what}, {k} tolerances");
+            topo::validate_pseudomanifold(&out, out.records(), tol()).unwrap();
+        }
     }
 }
 
