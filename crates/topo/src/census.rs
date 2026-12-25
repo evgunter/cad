@@ -10096,7 +10096,11 @@ fn report_found_pairs(found: &[FoundPair], declared: &Declared, errors: &mut Vec
 /// region door in the shared chart, and where it refuses for want of a
 /// lane (not in band, not a torn arena), the faces' own reading
 /// ([`face_interiors_meet`]) with their facing read off their senses on
-/// the record: its `false` is a certificate on either path. Its `true`
+/// the record: its `false` is a certificate on either path, but not for a
+/// spline face that lies outside its outer loop, whose trim that reading
+/// takes for the face
+/// (`work/sectarms/a-point-query-on-a-spline-chart-closed-both-ways-stops-on-its-work-cap.md`).
+/// Its `true`
 /// is not inside the band (a lens shallower than the zero reads as a
 /// meeting), so there, and where it reads nothing, the region door's
 /// refusal stands.
