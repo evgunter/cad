@@ -283,6 +283,27 @@ fn a_pair_removed_leaves_what_the_others_say() {
             reopens_alike(&scene, &tool);
         }
     }
+    // What a removal gives back is measured where the copy stands, so the
+    // number it replaces is not lost; one that a finer mate ends is.
+    let mut scene = Scene::blocks();
+    let mut tool = scene.mated(&pairs[..2]);
+    tool.type_value(Coord::Slide(None), len(0.007));
+    scene.lands(&mut tool);
+    let goes = |scene: &Scene, tool: &PlacementEditor| {
+        let (doc, ev) = scene.session.landed_pair().expect("landed");
+        let proposal = tool
+            .proposal(doc, ev, scene.session.tol())
+            .expect("a bundle");
+        let names = proposal.lets_go(doc).into_iter().map(|(name, _)| name);
+        names.collect::<Vec<_>>()
+    };
+    let mut fewer = tool.clone();
+    fewer.strike(1, true);
+    assert_eq!(goes(&scene, &fewer), Vec::<&str>::new());
+    let front = scene.faces(FRONT_LEVEL);
+    scene.give(&mut tool, front);
+    assert_eq!(goes(&scene, &tool), ["slide along the line"]);
+
     // The last pair's removal is the mate before it, to the read.
     let mut scene = Scene::blocks();
     let mut tool = scene.mated(&pairs[..1]);
@@ -409,7 +430,7 @@ fn what_a_finer_mate_lets_go_of_is_listed() {
         let said = |(name, by): (&str, &Formula)| {
             (name.to_owned(), viewer::placement::value_text(doc, by))
         };
-        proposal.lets_go().into_iter().map(said).collect()
+        proposal.lets_go(doc).into_iter().map(said).collect()
     };
     assert_eq!(goes.len(), 3, "{goes:?}");
     assert!(goes.iter().any(|(_, by)| by.contains("px")), "{goes:?}");
@@ -422,6 +443,20 @@ fn what_a_finer_mate_lets_go_of_is_listed() {
     let along = |at: pncad::geom_core::linalg::Affine3<f64>| at.transform_point(foot).y;
     let moved = along(scene.stands()) - along(was);
     assert!(moved.abs() < 1e-3, "it slid {moved} along the side");
+
+    // Zeros go unsaid.
+    let mut scene = Scene::blocks();
+    let mut tool = scene.editor();
+    let picks = scene.faces(REST);
+    scene.give(&mut tool, picks);
+    let (doc, ev) = scene.session.landed_pair().expect("landed");
+    let proposal = tool
+        .proposal(doc, ev, scene.session.tol())
+        .expect("a bundle");
+    assert_eq!(
+        (proposal.retired.len(), proposal.lets_go(doc)),
+        (4, Vec::new())
+    );
 }
 
 /// Why a second pair is refused, and the words the panel says.
@@ -717,6 +752,27 @@ fn a_cut_written_by_hand_opens_and_is_kept() {
             .expect("a bundle");
         assert_eq!((proposal.bundle, tool.rows().len()), (before, rows));
     }
+}
+
+/// **The Properties pane's `remove` takes the whole mate**, each of its
+/// pairs, as one step.
+#[test]
+fn a_mate_removed_whole_takes_every_pair() {
+    let mut scene = Scene::blocks();
+    scene.mated(&[REST, RIGHT_LEVEL]);
+    let id = (scene.bundle().iter())
+        .find_map(|c| c.mate().map(|_| c.id))
+        .expect("a mate");
+    let mate = pncad::document::MateRef {
+        placement: scene.copies[RIGHT],
+        id,
+    };
+    let mut tool =
+        PlacementEditor::edit_striking(scene.session.committed_doc(), mate).expect("a mate");
+    let stood = scene.at([0.0; 3]);
+    scene.lands(&mut tool);
+    assert_eq!((scene.counts(), tool.rows().len()), ((0, 6), 0));
+    assert!(near(scene.at([0.0; 3]), stood), "the copy stays");
 }
 
 /// **A pair joins a mate whose side is a named plane**, and the row says the

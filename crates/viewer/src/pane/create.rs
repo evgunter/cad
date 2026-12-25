@@ -443,7 +443,7 @@ pub(crate) fn boolean_prompt(op: BooleanOp, turns: bool) -> &'static str {
 /// line's is the copy the panel is about.
 ///
 /// The swatch is on a plate while the row is the one lit
-/// ([`PlacementEditor::lit_row`]). A hold block of its own, as every held-picks line is
+/// ([`PlacementEditor::lights_row`]). A hold block of its own, as every held-picks line is
 /// ([`picks_line_ui`]).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn mate_picks_row(
@@ -457,7 +457,7 @@ pub(crate) fn mate_picks_row(
     ops: &mut Vec<SessionOp>,
 ) {
     let seats = tool.seats(row, by);
-    let focused = tool.lit_row() == Some(row);
+    let focused = tool.lights_row(row);
     super::hold::block(ui, ("tool_picks", ("mate", key)), |ui| {
         for side in [MateSide::On, MateSide::To] {
             if !seats.iter().any(|seat| seat.side == side) {
@@ -1141,17 +1141,17 @@ fn goes_said(
     notation: Notation,
     proposal: &crate::placement::PlacementProposal,
 ) -> Option<String> {
-    let said: Vec<String> = (proposal.lets_go().into_iter())
+    let said: Vec<String> = (proposal.lets_go(doc).into_iter())
         .map(|(name, by)| {
             let written = crate::placement::value_text(doc, by);
             crate::props::formula_equation(doc, by, Some(name), &written, notation).to_string()
         })
         .collect();
+    let said = said.join(", ");
     (!said.is_empty()).then(|| {
-        format!(
-            "the mates now set where the copy stands in place of {}",
-            said.join(", ")
-        )
+        ToolKind::Place.says(&format_args!(
+            "these no longer set where the copy stands: {said}"
+        ))
     })
 }
 
@@ -2412,18 +2412,17 @@ impl ViewerBehavior<'_> {
             return;
         };
         super::hold::block(ui, ("mate whole", id), |ui| {
-            let word = MATE_KINDS
-                .iter()
-                .find(|(of, _)| *of == kind)
-                .map_or("", |(_, word)| word);
+            let pairs = rows.iter().filter(|other| other.loaded() == Some(id));
             ui.label(format!(
-                "mate {}: one {word} mate, of these pairs",
-                numbered.mate
+                "mate {}: {} pairs, held together",
+                numbered.mate,
+                pairs.count()
             ))
-            .on_hover_text(
-                "The first pair is held exactly, and each one after it says only what is \
-                     still open. Pick two more to add one; remove one to let go of what it says.",
-            );
+            .on_hover_text(format!(
+                "One {kind} mate. The first pair is held exactly, and each one after it says only \
+                 what is still open. Pick two more to add a pair; remove one to let go of what it \
+                 says."
+            ));
         });
         let Some(role) = crate::placement::offset_role(kind).filter(|_| row.has_whole_offset())
         else {

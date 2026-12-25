@@ -3193,10 +3193,15 @@ impl PlacementProposal {
         let along_a_flag = self.mates.iter().any(|proposed| {
             editor_core::mate::pin::side_kind(doc, &proposed.mate.on) == Some(VarKind::Flag)
         });
-        match row.coord {
-            Coord::Slide(None) if along_a_flag => "slide along the line",
-            _ => row.coord.name(),
-        }
+        freedom_name(&row.coord, along_a_flag)
+    }
+}
+
+/// `coord` as the panel names it, beside a flag mate or not.
+fn freedom_name(coord: &Coord, along_a_flag: bool) -> &'static str {
+    match coord {
+        Coord::Slide(None) if along_a_flag => "slide along the line",
+        _ => coord.name(),
     }
 }
 
@@ -4081,15 +4086,22 @@ impl PlacementProposal {
 
     /// **The numbers and the formulas the bundle lets go of**, each with the
     /// name of what it set, but for the zeros: what the panel says as the
-    /// change lands. Empty where nothing a person would miss goes.
+    /// change lands. Empty where nothing a person would miss goes. A number
+    /// goes unsaid where the mates leave the copy as many freedoms as
+    /// before: it is measured again on those, where the copy stands.
     #[must_use]
-    pub fn lets_go(&self) -> Vec<(&'static str, &Formula)> {
-        let zero = |by: &Formula| by.literal_or_zero() == Some(0.0);
-        let values = self.dropped.iter().chain(&self.retired);
-        values
-            .map(|row| (row.coord.name(), &row.by))
+    pub fn lets_go(&self, doc: &Doc<ProfileProgram>) -> Vec<(&'static str, &Formula)> {
+        let base = &self.door.base.constraints;
+        let held = base.iter().filter(|c| c.value().is_some()).count();
+        let along_a_flag = base
+            .iter()
+            .filter_map(Constraint::mate)
+            .any(|mate| editor_core::mate::pin::side_kind(doc, &mate.on) == Some(VarKind::Flag));
+        let fixed = self.retired.iter().filter(|_| self.values.len() < held);
+        (self.dropped.iter().chain(fixed))
+            .map(|row| (freedom_name(&row.coord, along_a_flag), &row.by))
             .chain(self.offsets_gone.iter().map(|by| ("offset", by)))
-            .filter(|(_, by)| !zero(by))
+            .filter(|(_, by)| !constant_zero(doc, by))
             .collect()
     }
 
@@ -5321,6 +5333,27 @@ impl PlacementEditor {
             .active
             .or(draft.just_landed)
             .filter(|&at| at < draft.rows.len())
+    }
+
+    /// **Whether the picture lights row `row`**: the one it lights
+    /// ([`Self::lit_row`]), and with it, where that one just landed, every
+    /// pair of its mate.
+    #[must_use]
+    pub fn lights_row(&self, row: usize) -> bool {
+        let rows = self.rows();
+        let (Some(lit), Some(of)) = (self.lit_row(), rows.get(row)) else {
+            return false;
+        };
+        row == lit || (self.active().is_none() && of.pairs_with(&rows[lit]))
+    }
+
+    /// What the picture lights for the rows it does ([`Self::lights_row`]).
+    #[must_use]
+    pub fn lit_pairs(&self) -> Vec<Paired> {
+        (0..self.rows().len())
+            .filter(|&row| self.lights_row(row))
+            .flat_map(|row| self.pairs(row))
+            .collect()
     }
 
     /// **What a click on `over` would do to a seat**, by the seat
@@ -6841,10 +6874,15 @@ impl PlacementEditor {
 
     /// What the picture lights for `read`, at `seat` of row `row`.
     fn lights(&self, row: usize, seat: Option<MateSeat>, read: &SeatRead<'_>) -> Vec<Paired> {
-        let Some(kind) = self.rows().get(row).map(MateRow::kind) else {
+        let Some(mate) = self.rows().get(row) else {
             return Vec::new();
         };
-        let role = seat_pair(kind, seat.unwrap_or(MateSeat::One));
+        let kind = mate.kind();
+        // Lit together, the pair a mate holds whole is told from the rest.
+        let role = match &mate.pair {
+            Some(pair) if pair.nth > 0 => PairRole::Second,
+            _ => seat_pair(kind, seat.unwrap_or(MateSeat::One)),
+        };
         let datum = |node| {
             vec![Paired {
                 role,

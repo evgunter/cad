@@ -1264,7 +1264,7 @@ fn rv_a_driven_slide_that_goes_is_said() {
     scene.mated(&mut tool, VarKind::Plane, true, ends);
     let proposed = rows(&scene, &tool);
     let goes: Vec<_> = proposed
-        .lets_go()
+        .lets_go(scene.session.committed_doc())
         .into_iter()
         .map(|(name, _)| name)
         .collect();
