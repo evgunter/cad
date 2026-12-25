@@ -25,3 +25,4 @@ B, round 2: moved to A (the enclosure at the headroom, headings held as summed a
 C, round 2: moved to A (the enclosure at the headroom), with four conditions. By message, cumulative: {'claude-fable-5-2'} {'input_tokens': 110, 'cache_creation_input_tokens': 974396, 'cache_read_input_tokens': 8552713, 'output_tokens': 87327} 2026-12-25T20:23:00.368Z 2026-12-25T21:05:55.465Z
 
 Round 3 sent with all three second reports and `shallow-legs/round-3-prompt.md`. A holds B's first answer, B and C hold A's.
+A r2 harness 294,866 tokens 915 s; B r2 335,382, 1,086 s; C r2 257,353, 1,721 s.
