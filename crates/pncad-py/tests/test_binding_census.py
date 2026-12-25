@@ -1333,7 +1333,6 @@ BOUND_AS = {
     # order its mates are taken in.
     "finer_mate": "Doc.finer_mate",
     "FinerOrder": "MateFault.finer_kind",
-    "NoFinerMate": "NoFinerMate",
     "Paired": "NoFinerMate.which",
     # THE "PLACE PART" GESTURE: the identity bundle — `Doc.place` with
     # no constraints.

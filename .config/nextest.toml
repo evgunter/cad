@@ -3596,6 +3596,12 @@ failure-output = "immediate-final"
 #   0.65 s  editor-core::all a_cut_makes_a_finer_pose::a_cut_that_does_not_cross_refuses_with_the_bands_margin
 #   0.50 s  editor-core::all a_cut_makes_a_finer_pose::a_cut_holds_the_first_pose_whole_and_takes_a_point_from_the_second
 #   0.42 s  editor-core::all a_cut_makes_a_finer_pose::a_drafted_side_lands_along_the_line
+#   15.5 s  editor-core::all a_cut_makes_a_finer_pose::a_cuts_line_is_enclosed_as_closely_as_its_two_planes_give_it
+#   0.90 s  editor-core::all a_cut_makes_a_finer_pose::a_mate_refused_alone_is_refused_in_a_pair_in_the_same_words
+#   0.87 s  editor-core::all a_cut_makes_a_finer_pose::a_cut_reads_a_plane_of_another_body_where_it_stands
+#   0.65 s  editor-core::all a_cut_makes_a_finer_pose::a_bolt_asked_to_face_both_ways_is_told_so
+#   0.46 s  editor-core::all a_cut_makes_a_finer_pose::a_pivot_keeps_the_held_mates_orientation
+#   0.37 s  editor-core::all a_cut_makes_a_finer_pose::a_line_read_unflipped_keeps_the_copy_with_its_slide_and_spin_negated
 #   0.251 s  geom-brep::all pcurve_conic::cylinder_chart_pcurve_fits_and_replays_deterministically
 #   0.269 s  topo sphere_region::tests::a_faces_answer_depends_on_no_chart_frame
 #   0.297 s  topo sphere_region::tests::faces_of_circle_and_spline_arcs_read_no_wrong_side
@@ -4423,6 +4429,12 @@ not (
   (binary_id(editor-core::all) & test(=a_cut_makes_a_finer_pose::a_cut_that_does_not_cross_refuses_with_the_bands_margin)) |
   (binary_id(editor-core::all) & test(=a_cut_makes_a_finer_pose::a_cut_holds_the_first_pose_whole_and_takes_a_point_from_the_second)) |
   (binary_id(editor-core::all) & test(=a_cut_makes_a_finer_pose::a_drafted_side_lands_along_the_line)) |
+  (binary_id(editor-core::all) & test(=a_cut_makes_a_finer_pose::a_cuts_line_is_enclosed_as_closely_as_its_two_planes_give_it)) |
+  (binary_id(editor-core::all) & test(=a_cut_makes_a_finer_pose::a_mate_refused_alone_is_refused_in_a_pair_in_the_same_words)) |
+  (binary_id(editor-core::all) & test(=a_cut_makes_a_finer_pose::a_cut_reads_a_plane_of_another_body_where_it_stands)) |
+  (binary_id(editor-core::all) & test(=a_cut_makes_a_finer_pose::a_bolt_asked_to_face_both_ways_is_told_so)) |
+  (binary_id(editor-core::all) & test(=a_cut_makes_a_finer_pose::a_pivot_keeps_the_held_mates_orientation)) |
+  (binary_id(editor-core::all) & test(=a_cut_makes_a_finer_pose::a_line_read_unflipped_keeps_the_copy_with_its_slide_and_spin_negated)) |
   (binary_id(sweep::all) & test(=fillet_h4_concave_rim_interval::the_waist_carves_at_the_certified_scalar_and_brackets_the_pappus_fill)) |
   (binary_id(sweep::all) & test(=m5_pr11_quad_interval::interval_lane_quadrature_brackets_the_closed_form)) |
   (binary_id(sweep::all) & test(=m5_pr5_tilted_cut::even_crossing_belly_cut_at_interval)) |
