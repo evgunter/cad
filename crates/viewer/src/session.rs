@@ -10772,7 +10772,7 @@ mod tests {
             let of = |ev| format!("{:?}", tool.proposal(&doc, ev, tol));
             let (a, b) = (of(&named), of(whole));
             if a != b {
-                unlike.push(format!("{what}: {a}\n  against {b}"));
+                unlike.push(format!("{what}: {a}\nagainst {b}"));
             }
         }
         assert!(unlike.is_empty(), "{}", unlike.join("\n"));
