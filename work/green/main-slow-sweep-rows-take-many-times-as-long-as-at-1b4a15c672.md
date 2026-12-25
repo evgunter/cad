@@ -4,7 +4,7 @@ kind: issue
 title: Main: several of sweep's slow rows take many times as long at 0c655141f8 as at 1b4a15c672, a saddle's cut 23 s then and past 25 minutes now
 status: open
 opened: 2026-12-25
-priority: P2
+priority: P1
 cost: M
 ---
 
