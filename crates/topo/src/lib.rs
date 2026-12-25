@@ -197,6 +197,7 @@ mod contain;
 mod contain_loop;
 pub mod containment;
 pub mod copy_out;
+mod cuts;
 mod edge_pieces;
 mod over_base;
 #[cfg(test)]
@@ -287,6 +288,7 @@ pub(crate) mod loop_winding;
 pub(crate) mod meeting;
 pub mod merge_faces;
 pub mod mirror;
+mod moved_cells;
 pub mod movefac;
 #[cfg(test)]
 mod n2r1_probes;
@@ -2077,6 +2079,7 @@ pub use containment::{
     Uncrossable, UncrossableCarrier, point_in_loop,
 };
 pub use cover::CoverRead;
+pub use cuts::{CutRead, CutTrouble};
 pub use draft::{
     CornerFault, Draft, DraftError, DraftQuestion, DraftRead, Drafted, NeutralPlane, SayCell,
     draft_faces,
@@ -2099,6 +2102,7 @@ pub use held::HeldRead;
 pub use injective::InjectiveRead;
 pub use link::LinkRead;
 pub use mirror::mirror_body;
+pub use moved_cells::{EdgeOrigin, MovedCells, VertexOrigin};
 pub use offset_axial::OffsetAxialRead;
 pub use offset_derive::OffsetDeriveRead;
 pub use offset_nappe::OffsetNappeRead;

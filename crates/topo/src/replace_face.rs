@@ -241,6 +241,7 @@ use crate::entity::{EdgeKey, EntityId, FaceKey, GeomRef, SolidKey, VertexKey};
 use crate::euler::EulerOpError;
 use crate::geometry::{SurfaceKey, SurfaceMiss, SurfaceSlot};
 use crate::live::{dangling_link, linked, proven};
+use crate::moved_cells::{MovedCells, Trace};
 use crate::offset_derive::{SectionMarches, WallSlot};
 use crate::validate::ValidationError;
 
@@ -499,6 +500,17 @@ pub enum ReplaceFaceError<T: Real> {
     MovedCornersPass {
         /// The edge between them.
         edge: EdgeKey,
+    },
+    /// **A cut of a round wall, a seam or a ruling that parts two of its
+    /// faces, was not laid again on the moved wall**
+    /// ([`crate::cuts`]).
+    ///
+    /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
+    CutNotLaid {
+        /// The face it was to be laid on.
+        face: FaceKey,
+        /// Why.
+        why: crate::cuts::CutTrouble,
     },
     /// **The C5 boundary, asked about the POSE.** The pair has a route
     /// arm, but that arm is configuration-scoped and the moved surface
@@ -1089,6 +1101,7 @@ impl<T: Real> ReplaceFaceError<T> {
             | Self::MovedEdgeOffRegion { .. }
             | Self::MovedEdgesMeet { .. }
             | Self::MovedCornersPass { .. }
+            | Self::CutNotLaid { .. }
             | Self::FittedBoundaryUnsupported { .. }
             | Self::CarrierLaneUnsupported { .. }
             | Self::MovedCircleCollapses { .. }
@@ -1312,6 +1325,25 @@ impl<T: Real> ReplaceFaceError<T> {
                     None => String::new(),
                 }
             ),
+            Self::CutNotLaid { why, .. } => {
+                use crate::cuts::CutTrouble as W;
+                f.write_str("the move carries a straight cut of a round wall, a seam or an edge that parts two of its faces, onto other edges than it met, and ")?;
+                match why {
+                    W::Touches => f.write_str(
+                        "there it touches one without crossing it. Recourse: turn the cut to \
+                         another angle, or use another distance",
+                    ),
+                    W::OtherFaces => f.write_str(
+                        "there it would part the wall into other faces than it had. Recourse: \
+                         turn the cut to another angle, or use a smaller distance",
+                    ),
+                    W::Unread(what) => write!(
+                        f,
+                        "this kernel does not read {what}. Recourse: turn the cut to another \
+                         angle"
+                    ),
+                }
+            }
             Self::MovedCornersPass { .. } => f.write_str(
                 "the move carries two corners of a face past each other along the edge between \
                  them. Recourse: use a smaller offset, or turn a round wall so that its seam \
@@ -2273,6 +2305,10 @@ pub struct OffsetOutcome {
     /// The least work factor at which the door would have moved the body
     /// ([`WorkNeed`]).
     pub need: WorkNeed,
+    /// What each cell of the moved body, as the joins found it, is of the
+    /// body before ([`MovedCells`]): the identity but where the move
+    /// parted a round wall anew.
+    pub moved: MovedCells,
     /// The moved body's geometry before the door wrote
     /// ([`crate::SourceGeometry`]): a record lands unread only on images
     /// that hold it. Empty on an outcome no door made, and every record
@@ -2284,10 +2320,16 @@ impl OffsetOutcome {
     /// The outcome of a door that wrote over `source` and `moved` the
     /// body.
     pub(crate) fn of(source: crate::SourceGeometry, moved: StagedMove) -> Self {
-        let StagedMove { joins, need } = moved;
+        let StagedMove {
+            joins,
+            need,
+            trace: _,
+            moved,
+        } = moved;
         Self {
             joins,
             need,
+            moved,
             source,
         }
     }
@@ -2309,14 +2351,15 @@ impl OffsetOutcome {
         records.carried_through(0, &self.lineage(), result, band, region)
     }
 
-    /// **What the door made of each cell** (D1): it keeps every key and
-    /// kills only what its joins name, so each cell is itself or the
-    /// edge a join made of it. It writes new geometry under kept keys,
+    /// **What the door made of each cell** (D1): what [`Self::moved`]
+    /// says, which is every cell under its own key where it is the
+    /// identity, read through the joins. It writes new geometry under kept keys,
     /// so the lineage carries the body's geometry from before it wrote
     /// ([`crate::Lineage::from_source`]).
     #[must_use]
     pub fn lineage(&self) -> crate::Lineage {
-        crate::Lineage::new()
+        self.moved
+            .state(crate::Lineage::new())
             .from_source(self.source.clone())
             .through_joins(&self.joins)
     }
@@ -2329,16 +2372,24 @@ pub(crate) struct StagedMove {
     pub(crate) joins: Vec<crate::boolean::EdgeJoin>,
     /// What its questions needed together.
     pub(crate) need: WorkNeed,
+    /// What it did to the cells it parted anew, for a move around this one
+    /// to go on writing.
+    trace: Trace,
+    /// The map [`Trace::cells`] reads off `trace`, before the joins.
+    pub(crate) moved: MovedCells,
 }
 
 impl StagedMove {
-    /// A move that **asked no question the work factor reaches**, which
+    /// A move that changed no topology and **asked no question the work
+    /// factor reaches**, which
     /// the caller claims by calling this: a door that comes to ask one
     /// joins its need instead ([`WorkNeed::and`]).
     pub(crate) fn asking_nothing_of_the_factor(joins: Vec<crate::boolean::EdgeJoin>) -> Self {
         Self {
             joins,
             need: WorkNeed::ONE,
+            trace: Trace::default(),
+            moved: MovedCells::default(),
         }
     }
 }
@@ -2457,6 +2508,119 @@ fn charts_boundary<T: Decide>(body: &Body<T>, charts: &[MovedChart<'_, T>]) -> V
         }
     }
     boundary
+}
+
+/// The lines of straight cuts on the walls the move borders.
+fn cut_lines<T: Decide + crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    charts: &[MovedChart<'_, T>],
+    band: Band,
+) -> Result<Vec<crate::cuts::CutLine<T>>, ReplaceFaceError<T>> {
+    let mut faces = std::collections::BTreeSet::new();
+    for chart in charts {
+        faces.extend(chart.faces.iter().copied());
+        for edge in group_boundary(body, chart.faces) {
+            if let Ok(sides) = crate::readback::edge_sides(body, edge) {
+                let (a, b) = sides.faces();
+                faces.extend([a, b]);
+            }
+        }
+    }
+    crate::cuts::CutLine::all(body, faces, band)
+}
+
+/// The move of `charts`, as [`crate::cuts`] reads it.
+struct ChartsMove<'m, 'a, T: Real> {
+    body: &'m Body<T>,
+    charts: &'m [MovedChart<'a, T>],
+    band: Band,
+}
+
+impl<T: Decide> crate::cuts::Move<T> for ChartsMove<'_, '_, T> {
+    fn surface(&self, key: SurfaceKey) -> Surface<T> {
+        match moved_of(self.charts, key) {
+            Some(chart) => chart.new_surface().clone(),
+            None => match self.body.get_surface(key) {
+                Ok(surface) => surface.clone(),
+                Err(_) => unreachable!("{key:?} is worn beside a moved chart"),
+            },
+        }
+    }
+
+    fn line(&self, key: SurfaceKey, line: &geom::Line<T>, mid: Point3<T>) -> Option<Vec3<T>> {
+        let Some(chart) = moved_of(self.charts, key) else {
+            return Some(Vec3::new(T::zero(), T::zero(), T::zero()));
+        };
+        transport_curve(
+            &chart.old_surface,
+            chart.nappe,
+            chart.d,
+            &Curve3::Line(*line),
+            mid,
+            self.band,
+        )
+        .ok()
+        .flatten()?
+        .1
+    }
+}
+
+/// **The move of a body whose walls carry `line`'s cuts past what they
+/// met**: they come off, the rest moves, and they are laid again.
+fn round_a_cut<T: Decide + crate::props::AtRestPolicy>(
+    body: &mut Body<T>,
+    moves: &[(&[FaceKey], T)],
+    (line, delta): (crate::cuts::CutLine<T>, Vec3<T>),
+    (band, tol): (Band, Tol),
+    allowance: WorkAllowance,
+    join: bool,
+) -> Result<StagedMove, ReplaceFaceError<T>> {
+    let mut staged = body.clone();
+    let mut work = staged.begin_surgery();
+    let taken = crate::cuts::TakenOff::of(&mut work, line, delta, band, tol)?;
+    let left: Vec<(Vec<FaceKey>, T)> = moves
+        .iter()
+        .map(|&(faces, d)| (taken.standing(faces), d))
+        .collect();
+    let left: Vec<(&[FaceKey], T)> = left.iter().map(|(f, d)| (&f[..], *d)).collect();
+    let StagedMove {
+        need, mut trace, ..
+    } = offset_charts_staged(&mut work, &left, band, tol, allowance, false)?;
+    let laid = taken.lay(&mut work, &mut trace, band, tol);
+    // A refusal names a face and an edge as the caller's body has them.
+    let laid = laid.map_err(|error| match error {
+        ReplaceFaceError::CutNotLaid { face, why } => ReplaceFaceError::CutNotLaid {
+            face: trace.face(face),
+            why,
+        },
+        error => error,
+    })?;
+    work.close_gated("offset_charts_staged")
+        .map_err(|errors| ReplaceFaceError::ResultNotClosed { errors })?;
+    let moved = trace.cells(body, &staged);
+    let was = |edge| moved.edge(edge).edges()[0];
+    moved_edges_apart(&staged, &laid, band).map_err(|error| match error {
+        ReplaceFaceError::MovedEdgesMeet { edge, other } => ReplaceFaceError::MovedEdgesMeet {
+            edge: was(edge),
+            other: was(other),
+        },
+        ReplaceFaceError::MovedEdgesUnread { edge, other, why } => {
+            ReplaceFaceError::MovedEdgesUnread {
+                edge: was(edge),
+                other: was(other),
+                why,
+            }
+        }
+        error => error,
+    })?;
+    let joins = staged_join(&mut staged, join, tol, &|_| true)?;
+    body.adopt(staged);
+    Ok(StagedMove {
+        joins,
+        need,
+        trace,
+        moved,
+    })
 }
 
 /// **The offset door's one body**: every chart `moves` names — its
@@ -2639,6 +2803,16 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
             shift,
         });
     }
+    // ---- Decide: the cuts that the move carries past what they meet. ----
+    let lines = cut_lines(body, &charts, band)?;
+    let motion = ChartsMove {
+        body,
+        charts: &charts,
+        band,
+    };
+    if let Some(line) = crate::cuts::displaced(body, lines.clone(), &motion, band) {
+        return round_a_cut(body, moves, line, (band, tol), allowance, join);
+    }
     // ---- Decide: the boundary plan. ----
     let boundary = charts_boundary(body, &charts);
     let mut plans: Vec<EdgePlan<T>> = Vec::with_capacity(boundary.len());
@@ -2670,6 +2844,9 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
         T::section_lane(),
     )?;
     let moved = corners.moved_points();
+    if let Some(line) = crate::cuts::passed(body, lines, &motion, &moved, band) {
+        return round_a_cut(body, moves, line, (band, tol), allowance, join);
+    }
     let vertex_groups = corners.groups.clone();
     for plan in &mut plans {
         if let Some(refused) = plan.refused.take() {
@@ -2832,7 +3009,12 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
         .collect();
     let joins = staged_join(&mut staged, join, tol, &|v| ends.contains(&v))?;
     body.adopt(staged);
-    Ok(StagedMove { joins, need })
+    Ok(StagedMove {
+        joins,
+        need,
+        trace: Trace::default(),
+        moved: MovedCells::default(),
+    })
 }
 
 /// The offset surface for `old`: the analytic mint, or the fit door's
@@ -6360,6 +6542,41 @@ fn move_mapped_endpoint<T: geom_core::spline::SpanLocate>(
             place,
         },
     ))
+}
+
+/// `mapped`, the authored record of `edge`, moved by `delta` and covering
+/// the straight stretch from `start` to `end` of what it traces.
+pub(crate) fn mapped_between<T: geom_core::spline::SpanLocate>(
+    mapped: geom_brep::MappedCurve<T>,
+    delta: Vec3<T>,
+    [start, end]: [Point3<T>; 2],
+    edge: EdgeKey,
+) -> Result<geom_brep::MappedCurve<T>, ReplaceFaceError<T>> {
+    let refused = |refusal: MovedEndRefusal| refusal.on(edge);
+    let moved =
+        translate_mapped(mapped, delta).ok_or_else(|| refused(MovedEndRefusal::NotStraight))?;
+    match moved.source {
+        geom_brep::MappedSource::PlacedSegment {
+            segment: geom_brep::SketchSegment::Line(_),
+            place,
+        } => {
+            let [a, b] = [start, end].map(|p| {
+                let q = place.inverse().transform_point(p);
+                geom_core::Point2::new(q.x, q.y)
+            });
+            let line = geom_brep::SketchLine::through(a, b)
+                .map_err(|refusal| refused(MovedEndRefusal::NoStride(refusal)))?;
+            Ok(geom_brep::MappedCurve::whole(
+                geom_brep::MappedSource::PlacedSegment {
+                    segment: geom_brep::SketchSegment::Line(line),
+                    place,
+                },
+            ))
+        }
+        _ => move_mapped_endpoint(moved, start, true)
+            .and_then(|moved| move_mapped_endpoint(moved, end, false))
+            .map_err(refused),
+    }
 }
 
 /// Why [`move_mapped_endpoint`] restates nothing.

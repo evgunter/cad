@@ -4794,6 +4794,33 @@ fn path_ring_side<T: geom_brep::ScalarLanes>(
     }
 }
 
+/// **Whether `ring`, a loop of `oldf`, lies on `newf`'s side** of an edge
+/// that just parted the two on a curved wall ([`path_ring_side`]); `None`
+/// where no path decides.
+///
+/// # Errors
+///
+/// [`path_ring_side`]'s, and a wall it does not read.
+pub(crate) fn ring_on_the_new_side<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    (oldf, newf): (FaceKey, FaceKey),
+    ring: LoopKey,
+    band: Band,
+) -> Result<Option<bool>, JoinError> {
+    let surface = body
+        .face(oldf)
+        .ok_or_else(|| corrupt_face(oldf))?
+        .expect_described();
+    let carrier = Carrier::of(surface).ok_or_else(|| ring_island_unread(newf, surface))?;
+    Ok(
+        match path_ring_side(body, (surface, &carrier), (oldf, newf), ring, band)? {
+            RingSide::In => Some(true),
+            RingSide::Out => Some(false),
+            RingSide::OnRun | RingSide::Undecided => None,
+        },
+    )
+}
+
 /// **The chord of a section segment that is an edge of this solid**
 /// ([`JoinLane::AlongEdge`], `segment` naming that edge): the other
 /// copy of the edge, so its curve is the edge's own, from `u1` to `u2`
