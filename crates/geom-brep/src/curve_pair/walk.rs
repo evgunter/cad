@@ -719,7 +719,12 @@ fn window<T: Decide>(
             (e, span),
         )
     };
-    super::polish::two_or_one_sided(two, one).unwrap_or_else(super::polish::undecided)
+    let bound = super::polish::two_or_one_sided(two, one).unwrap_or_else(super::polish::undecided);
+    let gap = (pair.b.2.0 - pair.a.2.0).norm();
+    super::WindowBound {
+        strays: pair.along().strays(gap, pair.curvature(span), span),
+        ..bound
+    }
 }
 
 /// **How far past their own turning two curves stand at an angle at the
@@ -2365,6 +2370,7 @@ mod tests {
             floor: f64::NEG_INFINITY,
             reach: 10.0,
             bend: 0.0,
+            strays: f64::INFINITY,
             spans: crate::curve_pair::WindowSpans::MayPass,
         };
         for (crossing, cleared) in [(1.5, true), (0.5, false)] {

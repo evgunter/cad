@@ -291,6 +291,13 @@ impl<T: Decide> Along<T> {
         Ok((sign == Sign::Positive).then(|| self.slack * two.sqrt() * self.g / left))
     }
 
+    /// [`Self::beside`] as a length: `+∞` where it bounds none, or where that
+    /// is not decided.
+    pub(super) fn strays(&self, gap: T, curvature: T, span: T) -> T {
+        let near = self.beside(gap, curvature, span).ok().flatten();
+        near.unwrap_or_else(|| T::from_f64(f64::INFINITY))
+    }
+
     /// **The two-sided reading** at `p` with tangent `da` and `q` with
     /// `db`: `g = sin φ` between the tangents, `n̂ = da×db/|da×db|`, the
     /// slack `σ_w = |w − n̂(n̂·w)|` and the height `|w·n̂|`.
@@ -384,6 +391,7 @@ pub(super) fn bound<N: geom_core::Names, T: Decide>(
             .map_or_else(|| T::from_f64(f64::NEG_INFINITY), |h| h - bend),
         reach,
         bend,
+        strays: T::from_f64(f64::INFINITY),
         spans: super::pose::WindowSpans::MayPass,
     })
 }
@@ -420,6 +428,7 @@ pub(super) fn undecided<T: Decide>() -> WindowBound<T> {
         floor: T::from_f64(f64::NEG_INFINITY),
         reach: T::from_f64(f64::INFINITY),
         bend: T::from_f64(f64::INFINITY),
+        strays: T::from_f64(f64::INFINITY),
         spans: super::pose::WindowSpans::MayPass,
     }
 }

@@ -1464,11 +1464,15 @@ impl<T: Decide> Found<T> {
         let open = match self.ring(pair.on_a, c.root, band) {
             Ring::Out => None,
             Ring::Open(open) => Some(open),
-            Ring::In(at) => {
-                how.supersede();
-                self.stands_for(at, c.root);
-                return;
-            }
+            Ring::In(at) => match self.holds(at, pair.on_a, bound.strays, band) {
+                FarEdge::Short(_) => {
+                    how.supersede();
+                    self.stands_for(at, c.root);
+                    return;
+                }
+                FarEdge::Past(_) => None,
+                FarEdge::Open(open) => Some(open),
+            },
         };
         let floor = geom_core::k_stats::decide_reported(
             EdgePairPose::Closest,
@@ -1512,6 +1516,21 @@ impl<T: Decide> Found<T> {
             self.passes(open, root);
         }
         ring
+    }
+
+    /// **Whether the ring of the found meeting `at` holds the closest pair of
+    /// every member**, `point` a polished pair's in it and `strays` how far from
+    /// it a member's can lie ([`WindowBound::strays`]). A box's search ends at
+    /// one place, and its member's at another as far off as the gap over the
+    /// sine. Where nothing bounds that, the ring is the point's.
+    fn holds(&self, at: usize, point: Point3<T>, strays: T, band: Band) -> FarEdge {
+        let strays = if geom_core::is_finite_length(strays) {
+            strays
+        } else {
+            T::zero()
+        };
+        let distance = (self.points[at].point - point).norm() + strays;
+        far_edge(MeetRead::Same, geom_core::Margin::of(distance), band)
     }
 
     /// **A ring left `open` that the list of meetings does not turn on**, the

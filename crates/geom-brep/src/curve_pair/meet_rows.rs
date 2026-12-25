@@ -2782,6 +2782,7 @@ fn the_run_arm_needs_the_span_end_decidedly_off_the_other_carrier() {
         } else {
             super::WindowBound {
                 bend: f64::INFINITY,
+                strays: f64::INFINITY,
                 ..bound
             }
         };
