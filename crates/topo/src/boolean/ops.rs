@@ -1043,6 +1043,11 @@ pub(crate) fn boolean_op_given<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let door_from = std::time::Instant::now();
     let glue = Glue::of(inputs, [a, b], given);
     let mut result = boolean_door(op, a, b, &glue, strategy, tol);
+    if let Err(e @ (BooleanError::TouchesItself { operand, faces, .. } | BooleanError::JoinedRestUnread { operand, faces, .. })) = &result {
+        let of = if operand.index() == 0 { a } else { b };
+        let own = crate::validate::validate_pseudomanifold_structural(of, crate::FinishedBody::records(of), tol);
+        crate::census::joined_log(&format!("REFUSED {op:?} own_ok={} kinds={:?} {:?} own={:?}", own.is_ok(), faces.map(|f| crate::query::face_surface_kind(of, f)), e, own.err().map(|v| (v.len(), v.into_iter().next()))).replace('\n', " "));
+    }
     // The one place a result leaves the door: its naming is final here,
     // past every rewrite (a sphere cut-in's, after its re-entry), so its
     // holdings are read here and nowhere else.

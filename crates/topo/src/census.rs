@@ -10133,6 +10133,7 @@ pub(crate) fn joined_rest<T: Decide + crate::props::AtRestPolicy + Bounds>(
         .collect();
     let faces = Class::build(CensusStrategy::Realized, boxes);
     let pairs: Vec<[usize; 2]> = meeting_pairs(&keys, &faces, JOINED_FACE_PAIRS, asked).collect();
+    joined_log(&format!("OP pairs={}", pairs.len()));
     if pairs.is_empty() {
         return Ok(None);
     }
@@ -10148,6 +10149,14 @@ pub(crate) fn joined_rest<T: Decide + crate::props::AtRestPolicy + Bounds>(
         unreachable!("a scalar with no region door reads a rest at its base")
     };
     read
+}
+
+pub(crate) fn joined_log(line: &str) {
+    use std::io::Write as _;
+    let Ok(dir) = std::env::var("JOINED_LOG") else { return };
+    let t = std::thread::current();
+    let f = std::fs::OpenOptions::new().create(true).append(true).open(format!("{dir}/{}", std::process::id()));
+    let _ = f.and_then(|mut f| writeln!(f, "{} | {line}", t.name().unwrap_or("?")));
 }
 
 /// [`joined_rest`]'s question of a body, or of its copy, which holds the
@@ -10193,6 +10202,10 @@ impl RestAsked<'_> {
                 };
                 (read, found)
             });
+        {
+            let k = |f| body.proven_face(f).surface().map(|s| s.kind().name()).unwrap_or("?");
+            joined_log(&format!("PAIR {} {} {:?}", k(a), k(b), found).replace('\n', " "));
+        }
             match found {
                 Some(JoinedRest::Rests) => return Some(([a, b], JoinedRest::Rests)),
                 Some(why) if unread.is_none() => unread = Some(([a, b], why)),
@@ -10231,7 +10244,17 @@ fn opposed_rest<T: crate::props::AtRestPolicy>(
     use off_surface::Parting;
     let area = |premise| opposed_area(body, geo, lane, (fa, fb), premise, band);
     let planar = || planar_face(geo, fa).zip(planar_face(geo, fb));
-    let why = match door_one(balls, geo, (fa, fb), planar) {
+    let door = door_one(balls, geo, (fa, fb), planar);
+    joined_log(match &door {
+        DoorOne::One { aligned: true, .. } => "DOOR same-side",
+        DoorOne::One { .. } => "DOOR opposed",
+        DoorOne::Neither => "DOOR two",
+        DoorOne::Clear => "DOOR clear",
+        DoorOne::Undecided(_) => "DOOR undecided",
+        #[allow(unreachable_patterns)]
+        _ => "DOOR unread-or-splines",
+    });
+    let why = match door {
         DoorOne::One { aligned: false, .. } => {
             match area(CarrierPremise::Decided(Facing::Opposite)) {
                 OpposedArea::Shared => return Some(JoinedRest::Rests),
