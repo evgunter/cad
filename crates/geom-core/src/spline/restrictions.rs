@@ -19,9 +19,6 @@ thread_local! {
 }
 
 pub(super) fn of(channels: usize) {
-    if crate::k_stats::held_check::running() {
-        return;
-    }
     TAKEN.with(|n| n.set(n.get() + u64::try_from(channels).unwrap_or(u64::MAX)));
 }
 

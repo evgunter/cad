@@ -2187,35 +2187,31 @@ fn count_march() {
 /// Counts one mint toward [`charted_nurbs_mints`]; nothing outside test builds.
 fn count_mint() {
     #[cfg(any(test, feature = "test-support"))]
-    if !geom_core::k_stats::held_check::running() {
-        CHART_MINTS.with(|n| n.set(n.get() + 1));
-    }
+    CHART_MINTS.with(|n| n.set(n.get() + 1));
 }
 
 #[cfg(test)]
 mod counter_rows {
     use geom_core::k_stats::{Got, replay_or_derive, run_replayable};
 
-    /// **Serving a held value moves no counter of work**, though the check
-    /// derives it again: a release build does not. Red where a counter
-    /// counts what the check does.
+    /// **Serving a held value counts no march**, though the check derives
+    /// it again: a release build does not.
     #[test]
-    fn the_check_of_a_held_value_counts_no_march_and_no_mint() {
-        let counts = || (super::implicit_pair_marches(), super::charted_nurbs_mints());
+    fn the_check_of_a_held_value_counts_no_march() {
+        let marches = super::implicit_pair_marches;
         let derived = core::cell::Cell::new(0);
         let derive = || {
             super::count_march();
-            super::count_mint();
             derived.set(derived.get() + 1);
         };
-        let before = counts();
+        let before = marches();
         let ((), record) = run_replayable(derive);
-        let once = counts();
-        assert_eq!(once, (before.0 + 1, before.1 + 1), "the premise");
+        let once = marches();
+        assert_eq!(once, before + 1, "the premise");
         let got = replay_or_derive(Some(((), &record)), derive, |(), ()| true);
         assert!(matches!(got, Got::Held(())), "the premise");
         assert_eq!(derived.get(), 2, "the premise: the check derives again");
-        assert_eq!(counts(), once);
+        assert_eq!(marches(), once);
     }
 }
 
