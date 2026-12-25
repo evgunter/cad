@@ -8042,7 +8042,17 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
         crate::finish::Fed::Read(e) => BooleanError::Pieces(e),
     })?;
     held.apart(&body)?;
-    held.joined(&body, band, tol)?;
+    // Two pieces found to rest on each other refuse at once. A pair that is
+    // not read waits for the line read below, whose own refusal names the
+    // edges in the way: two pieces a few ε apart along a line are in band of
+    // each other for both.
+    let unread = match held.joined(&body, band, tol) {
+        Err(unread @ BooleanError::JoinedRestUnread { .. }) => Some(unread),
+        read => {
+            read?;
+            None
+        }
+    };
     // A wrong-side pair the line read finds refuses as the limit it is
     // (`LineWedges`) ahead of the finish, which would read the same pair
     // where it is recorded and report only a body it refuses.
@@ -8055,6 +8065,10 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     ) = line
     {
         return Err(overlap);
+    }
+    if let Some(unread) = unread {
+        line?;
+        return Err(unread);
     }
     #[cfg(feature = "door-tier3-meter")]
     let from = std::time::Instant::now();
