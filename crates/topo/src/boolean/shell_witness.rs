@@ -387,6 +387,7 @@ pub(super) fn held_once<T: Decide + crate::props::AtRestPolicy>(
             return Err(BooleanError::SolidsOverlap {
                 operand: operand.other(),
                 solids: [first, second],
+                unread: None,
             });
         }
     }

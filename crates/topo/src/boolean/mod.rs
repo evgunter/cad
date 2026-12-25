@@ -73,6 +73,7 @@
 //! tests pin both directions on brick fixtures.
 
 mod arcs;
+mod by_solid;
 mod carrier_cross;
 #[cfg(test)]
 mod carrier_ladder_rows;
@@ -322,6 +323,7 @@ pub use discard::{DiscardRow, LostRegion, LostRegions, LostStretch};
 pub use fate::{SubstitutedFace, UncutFace};
 // Crate-internal: tier 3's check 11 reads every vertex through the
 // join's own predicate.
+pub use by_solid::{Left, SolidRun, SolidRuns, boolean_by_solid};
 pub(crate) use edge_join::joinable_at_rest;
 pub use edge_join::{
     EdgeJoin, JOIN_LEVER, JOIN_SUBJECT, JoinReading, JoinRefusal, JoinUndecided, SplineFaceUnread,
@@ -5139,17 +5141,24 @@ pub enum BooleanError {
     },
     /// **Two solids of `operand` overlap where the answer holds each of
     /// them**: the operation acts on an assembly piece by piece
-    /// (`docs/DESIGN.md`, `[operations.operators]`), so material of the
-    /// other operand inside both belongs to the result twice, once with
-    /// each piece, and one run keeps it once.
+    /// (`docs/DESIGN.md`, `[operations.operators]`). Material of the other
+    /// operand inside both belongs to a meet twice, once with each piece,
+    /// and one run keeps it once ([`boolean_by_solid`] runs once for each).
+    /// A union that would make the two one solid decides away the overlap
+    /// that the assembly states, and is refused at both doors.
     ///
     /// A limit: a meet whose operand's pieces overlap inside the other
-    /// operand's material, not built (row 2).
+    /// operand's material, not built in one run (row 2).
     SolidsOverlap {
         /// The operand whose solids overlap.
         operand: Operand,
-        /// Two of them that hold one shell of the other operand.
+        /// Two of them that hold one shell of the other operand, or that
+        /// a union would fuse.
         solids: [crate::SolidKey; 2],
+        /// Where a union would fuse the two and whether they overlap could
+        /// not be read, that reading's refusal: their own meet's, the first
+        /// of them its operand A.
+        unread: Option<Box<BooleanError>>,
     },
     /// **A cut's tool holds a meeting between two of its solids that
     /// its record does not say is an area**: the cut reads its tool as
@@ -6618,6 +6627,9 @@ impl BooleanError {
             Self::ClassUnheld { refusal } => Ok(refusal.refusal()),
             Self::ApexSection { reading, .. } => reading.refusal(),
             Self::Join(j) => j.error().refusal(),
+            Self::SolidsOverlap {
+                unread: Some(why), ..
+            } => why.refusal(),
             Self::ToolFuseRefused { why } => match why.as_ref() {
                 ToolFuseRefusal::Step(error) | ToolFuseRefusal::Class { error, .. } => {
                     error.refusal()
@@ -6700,7 +6712,7 @@ impl BooleanError {
             | Self::SlitFaceClosesMidSlit { .. }
             | Self::LineWedges { .. }
             | Self::TouchesItself { .. }
-            | Self::SolidsOverlap { .. }
+            | Self::SolidsOverlap { unread: None, .. }
             | Self::ToolSeatUnread { .. } => Ok(Refusal::Limit),
             Self::SeamUnspanned { spent, .. } => Ok(geom_brep::recourse::span_standing(*spent)),
             Self::Band(_)
@@ -7591,12 +7603,28 @@ impl BooleanError {
                  of them",
                 operand_word(*operand),
             ),
-            Self::SolidsOverlap { operand, .. } => write!(
+            Self::SolidsOverlap {
+                operand,
+                unread: None,
+                ..
+            } => write!(
                 f,
-                "two pieces of the {} solid overlap, and the result holds material of the \
-                 other operand once with each of them; the Boolean cannot yet build both. \
-                 Recourse: intersect each piece in turn, or unite the pieces first",
+                "two pieces of the {} solid overlap, and the result would fuse them into one, \
+                 or hold material of the other operand once with each of them, which one \
+                 Boolean cannot do. Recourse: act on each piece in turn, or unite the pieces \
+                 first",
                 operand_word(*operand),
+            ),
+            Self::SolidsOverlap {
+                operand,
+                unread: Some(why),
+                ..
+            } => write!(
+                f,
+                "this union would fuse two pieces of the {} solid into one, and whether the \
+                 two overlap could not be read: {}",
+                operand_word(*operand),
+                read_at(&**why, at),
             ),
             Self::ToolSeatUnread {
                 record,

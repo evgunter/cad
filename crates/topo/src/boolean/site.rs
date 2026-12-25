@@ -322,7 +322,9 @@ macro_rules! each_cited {
                 $c!(operand.other(), Face, *face);
                 $c!(operand.other(), Vertex, *partner);
             }
-            BooleanError::SolidsOverlap { operand, solids } => {
+            BooleanError::SolidsOverlap {
+                operand, solids, ..
+            } => {
                 for solid in solids {
                     $c!(*operand, Solid, *solid);
                 }
