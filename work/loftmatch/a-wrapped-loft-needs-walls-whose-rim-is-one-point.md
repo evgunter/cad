@@ -36,6 +36,11 @@ pole vertices are the precedent.
   section and offering `in_order` or `struts`.
 - Sections in planes that are not parallel refuse at first. The rule's
   statement already covers them.
+- The Loft tool's match row owes the choice: "Wrap", between "In order"
+  and "Match points", with "join the sides that face the same way" beside
+  it, and filled in where it builds and "In order" does not. It is a
+  variant of `MatchChoice` and a second trial in `MatchDraft::stands`
+  (`crates/viewer/src/loftmatch.rs`).
 
 ## To settle in the build
 

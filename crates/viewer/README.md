@@ -564,6 +564,7 @@ changes the rule above.
 | `pane` | the pane bodies' parent |
 | `pane::create` | the create pane |
 | `pane::graph` | the Recipe graph pane |
+| `pane::loft` | the loft tool's panel, its sections and struts in the picture, and a loft's match row |
 | `pane::hold` | what arrives or leaves in the property pane moves no row under the pointer |
 | `pane::profile` | the profile editor |
 | `pane::properties` | the property pane |
@@ -1231,6 +1232,21 @@ pattern, loft, sweep, assertion), `placement.rs`, and for tubes and datums
   behind on a pick. A gap that is negative because the two faces look
   away from each other says so, and that a distance says how far apart
   they are, in the tool and beside the number.
+- **A loft says how its sections match before it is committed**
+  (`loftmatch.rs`), since which points join is the author's to say and no
+  property of the profiles
+  (`crates/sweep/README.md`, "A loft's correspondence is written on the
+  loft"). The tool tries the loft on a scratch document while it is open.
+  It is *In order* where that builds, and otherwise nothing is chosen, with
+  the kernel's refusal under the row. *Match points* takes a point on each
+  section for each strut: a corner, or a round part of the way along a
+  side. The sections are drawn where the loft will stand them, with the
+  struts between them and a mark on each corner that no strut reaches. The
+  commit is withheld while the match shown is not one the kernel takes. A
+  refusal of anything else is said and may be committed, since the loft's
+  own values answer it. The *match* row of a loft opens the same tool on
+  that loft. *Not yet*: *Wrap*
+  (`work/loftmatch/a-wrapped-loft-needs-walls-whose-rim-is-one-point.md`).
 - **Each choice in a tool says on hover what a person would use it for**,
   in one sentence.
 - **A hollow tube** has buttons of its own, since it is another kind of

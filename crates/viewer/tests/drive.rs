@@ -77,11 +77,10 @@ mod driven {
         );
     }
 
-    /// **A rectangle lofted to a circle refuses in its author's words**:
-    /// Properties and the pane's own reads rows name the two profiles
-    /// alike, the circle is given no vertices to count, and nothing is
-    /// offered that would build a twisted loft. Red where a section is
-    /// said by the kernel's index, or the circle's two arcs are counted.
+    /// **A rectangle and a circle do not match in order, and the loft tool
+    /// says so before it commits**, naming the two profiles as their
+    /// author does. Red where the refusing match can be committed, or a
+    /// section is said by the kernel's index.
     #[test]
     fn a_rectangle_lofted_to_a_circle_refuses_by_the_profiles_names() {
         let mut driver = Driver::start(
@@ -119,54 +118,25 @@ mod driven {
                 .expect("the profile is picked");
             driver.settle().expect("settles");
         }
-        driver.click("Commit loft", 0).expect("the loft lands");
-        driver.settle().expect("settles");
-        let session = driver.session();
-        let Selection::Node(loft) = session.selection() else {
-            panic!("the loft is selected: {:?}", session.selection())
-        };
-        let evaluation = session.evaluation().expect("a landed run");
-        let error = evaluation.node_error(*loft).expect("the loft refuses");
-        let doc = session.doc();
-        let headline: String = error
-            .failure(doc, pncad::document::Speaker::of(doc))
-            .headline(pncad::geom_core::Notation::CANONICAL)
-            .runs()
-            .iter()
-            .map(|run| match run {
-                pncad::document::Run::Mention(mention) => mention
-                    .node()
-                    .and_then(|node| node.label())
-                    .expect("a labelled profile")
-                    .to_string(),
-                pncad::document::Run::Words(words) => words.clone(),
-                other => panic!("a run by tag or told: {other:?}"),
-            })
-            .collect();
-        assert_eq!(
-            headline,
-            "the match `in_order` joins the vertices of a loft's sections one to one, but \
-             Profile 1 has 4 vertices and Profile 2 (a circle, read as two arcs) has 2. \
-             Recourse: match them with `struts`, one through every vertex of each, ending part \
-             way along a side where the other has no vertex to join"
-        );
-        // The viewport's card paints the same sentence, so each surface
-        // is told by where it stands.
-        let viewport = driver.viewport().expect("the viewport is drawn");
-        let sentences: Vec<(bool, &str)> = driver
+        let nodes = driver.session().node_rows().len();
+        let withheld = driver.click("Commit loft", 0);
+        assert!(withheld.is_err(), "nobody has said how they match");
+        assert_eq!(driver.session().node_rows().len(), nodes);
+        let sentences: Vec<&str> = driver
             .screen()
             .iter()
             .filter(|landed| landed.text.contains("one to one"))
-            .map(|landed| {
-                let at = landed.visible().expect("the sentence is on screen");
-                (viewport.contains_rect(at), landed.text.as_str())
-            })
+            .map(|landed| landed.text.as_str())
             .collect();
-        let in_properties = format!("Loft 1 failed: {headline}");
         assert_eq!(
             sentences,
-            [(false, in_properties.as_str()), (true, headline.as_str())],
-            "Properties, then the card"
+            [
+                "the match `in_order` joins the vertices of a loft's sections one to one, but \
+                 Profile 1 has 4 vertices and Profile 2 (a circle, read as two arcs) has 2. \
+                 Recourse: match them with `struts`, one through every vertex of each, ending \
+                 part way along a side where the other has no vertex to join"
+            ],
+            "the kernel's account, under the match row"
         );
     }
 

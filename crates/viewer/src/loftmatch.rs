@@ -216,12 +216,6 @@ impl MatchDraft {
         self.moved = None;
     }
 
-    /// Whether a click in the picture is a strut's point.
-    #[must_use]
-    pub fn picks_points(&self) -> bool {
-        self.choice == Some(MatchChoice::Points)
-    }
-
     /// The struts, in list order.
     #[must_use]
     pub fn struts(&self) -> &[DraftStrut] {
@@ -236,8 +230,8 @@ impl MatchDraft {
             .or_else(|| self.struts.iter().position(|strut| strut.wants().is_some()))
     }
 
-    /// The sections the next point can go on without moving one, or none
-    /// where every click moves one.
+    /// Whether the next point can go on `section` without moving one
+    /// picked there.
     #[must_use]
     pub fn wanting(&self, section: usize) -> bool {
         self.open()
@@ -573,4 +567,83 @@ pub fn under(
         }
     }
     best.map(|(_, point)| point)
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::expect_used)]
+
+    use pncad::document::{MintId, StepId};
+    use pncad::select::PieceRole;
+
+    use super::*;
+
+    /// A point a section's program does not have to resolve: only which
+    /// one it is matters here.
+    fn end(at: u32) -> End {
+        let piece = DrawnPiece {
+            step: StepId(MintId::new(1, 1)),
+            role: PieceRole::Leg,
+            member: Vec::new(),
+        };
+        along(piece, at)
+    }
+
+    fn drafted(draft: &MatchDraft) -> Vec<Vec<Option<End>>> {
+        (draft.struts().iter())
+            .map(|strut| strut.ends().to_vec())
+            .collect()
+    }
+
+    /// *Red if* a click half way along a long side reads 49%, a short side
+    /// is cut finer than a click can aim, or a click by a corner reads 0%
+    /// or 100%, which is the corner and not a point of the side.
+    #[test]
+    fn a_click_lands_on_a_round_part_of_the_side_and_never_on_its_end() {
+        assert_eq!(hundredths(0.494, 300.0), 50);
+        assert_eq!(hundredths(0.32, EDGE_PICK_RADIUS_PX * 4.0), 25);
+        assert_eq!(hundredths(0.32, 1.0), 25);
+        for px in [1.0, 30.0, 300.0, 3000.0] {
+            for t in [0.0, 1.0] {
+                let at = hundredths(t, px);
+                assert!((1..100).contains(&at), "{t} of {px} px: {at}");
+            }
+        }
+    }
+
+    /// *Red if* the struts of a loft that gains a section are taken for
+    /// whole, or a section that leaves takes another's points with it.
+    #[test]
+    fn a_struts_points_follow_the_sections_picked() {
+        let mut draft = MatchDraft::default();
+        draft.choose(MatchChoice::Points);
+        draft.point(0, end(10), 2);
+        draft.point(1, end(20), 2);
+        assert!(draft.stated(None).is_ok());
+
+        draft.section_added();
+        let wants = Unstated::End {
+            strut: 0,
+            section: 2,
+        };
+        assert_eq!(draft.stated(None), Err(wants));
+        draft.point(2, end(30), 3);
+        // Begun on the section that leaves next, and on no other.
+        draft.point(0, end(40), 3);
+
+        draft.section_dropped(0);
+        assert_eq!(drafted(&draft), [[Some(end(20)), Some(end(30))]]);
+        assert!(draft.stated(None).is_ok());
+    }
+
+    /// *Red if* the row fills in a choice whose trial does not build, or
+    /// puts the filled one over the person's own.
+    #[test]
+    fn a_choice_is_filled_in_only_where_it_builds_and_nobody_chose() {
+        let mut draft = MatchDraft::default();
+        assert_eq!(draft.stands(false), None);
+        assert_eq!(draft.stands(true), Some(MatchChoice::InOrder));
+        draft.choose(MatchChoice::Points);
+        assert_eq!(draft.stands(true), Some(MatchChoice::Points));
+    }
 }

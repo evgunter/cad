@@ -264,8 +264,8 @@ impl ViewerBehavior<'_> {
             if draft.stands.is_some() && !refused.holds_the_commit() {
                 crate::widgets::message_toned(
                     ui,
-                    "the match is not what is refused: the loft can be committed, and its values \
-                     changed in its rows",
+                    "the sections match, and the body they make is refused: change the match here, \
+                     or commit the loft and change its values in its rows",
                     &self.theme,
                     Tone::Advisory,
                 );
@@ -311,7 +311,7 @@ impl ViewerBehavior<'_> {
                     None => "no point yet".to_owned(),
                 })
                 .collect::<Vec<_>>()
-                .join(" → ");
+                .join(" to ");
             crate::widgets::row(ui, |ui| {
                 let open = matching.open() == Some(at);
                 if (ui.selectable_label(open, strut_name(at)))
@@ -320,10 +320,12 @@ impl ViewerBehavior<'_> {
                 {
                     pressed = Some(at);
                 }
-                crate::widgets::message(ui, ends);
                 if ui.small_button(REMOVE_STRUT).clicked() {
                     removed = Some(at);
                 }
+                // Last, since the ends of three sections take a line of
+                // their own.
+                crate::widgets::message(ui, ends);
             });
         }
         if let Some(tool) = self.tools.loft_mut() {
