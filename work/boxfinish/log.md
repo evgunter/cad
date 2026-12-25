@@ -6629,3 +6629,11 @@ the lane is to say whether either names a point twice.
   wrong class into none: such a stretch stands only where the pieces on both sides read as it does.
 - `a-junction-with-a-torus-or-on-part-of-a-rim-…` is dispatched, beside the lane that has the rule's
   readings.
+
+### 2026-12-25 06:46Z — PR 11007's review: no MAJOR; the type is one and the reading is not yet
+
+APPROVE-WITH-FIXES. No wrong sign and no wrong certificate; at `Interval`, over a grid, no refusal called
+final is decided by a smaller box, but at one door whose caller does not read it. Taken: that door, texts
+that said more than the code (a reach MAY shrink with the box; some have a floor), five rows for mutants.
+**Class: a value gets one type, and the way it is read stays written by hand in six places**, which
+differ in whose finality speaks. That is the lane's next PR.
