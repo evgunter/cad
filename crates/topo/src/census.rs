@@ -9074,8 +9074,10 @@ pub(crate) fn area_unread_samples(a: FaceKey, b: FaceKey) -> Vec<(&'static str, 
 /// reading, `boolean::carrier_pair::carrier_pair_decided`), as the
 /// census's face-pair readers take it: one carrier decided, which way
 /// the senses lie and the margin that decided it; a reading Door 1
-/// could not decide; or neither (two carriers, or a pair Door 1 has no
-/// datum to read).
+/// could not decide; two carriers; a pair that Door 1 has no datum to
+/// read; or, in place of either of the two that decide nothing, two faces
+/// that stand clear of each other ([`stand_clear`]), which Door 1 does not
+/// ask.
 enum DoorOne {
     /// One carrier, a margin decided Zero.
     One {
@@ -9105,6 +9107,11 @@ enum DoorOne {
 /// proof went without goes on the record ahead of Door 1's own reading, which
 /// may lie in the band at every member and say that no split helps. Where
 /// none may, Door 1's stands alone.
+///
+/// *Not yet*: a gap that straddles an edge of the band with neither side
+/// clear is taken for one that a smaller box may show, so such a box is
+/// split for nothing
+/// (`work/boxfinish/a-separation-that-no-part-of-the-box-can-show-still-asks-for-a-split.md`).
 ///
 /// **The nominal and a box may answer differently here.** Two faces side by
 /// side whose heights slide through one plane are on one carrier at the
