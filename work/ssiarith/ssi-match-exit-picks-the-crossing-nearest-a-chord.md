@@ -46,7 +46,7 @@ steps. So the side cannot be read off the step's end either.
 
 The exit is the first crossing, on any side, that the locus itself meets
 going forward from the last inside state: the locus is followed from the
-one to the other, on residuals as small as a settle leaves. The
+one to the other, the way the surfaces' own direction runs. The
 nearest-point pick retires, and a row where two unused crossings sit on
 the side the step leaves pins the pick.
 

@@ -34,6 +34,11 @@ before and after, and it refuses alike with that PR's earlier matching
 on the merged tree, so the change is one of main's between the two.
 Which one was not looked for.
 
+The same `TubeNotOneArc` turns up at ε = 1e-9: PR 10960 reports it for
+a bulged wall against a flat sheet leaning 5e-4, in both orders at one
+height and in one at another, with the cause not traced. One cure may do
+both.
+
 ## Done when
 
 The five cuts split at ε = 1.37e-12 with their volumes, or the refusal
