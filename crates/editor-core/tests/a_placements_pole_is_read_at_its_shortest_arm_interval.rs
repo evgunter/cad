@@ -124,16 +124,12 @@ fn places_over(tilt: f64, (lo, hi): (f64, f64)) -> bool {
 /// shortest member places still places.**
 #[test]
 fn a_box_on_a_slide_places_only_where_its_shortest_member_does() {
-    // The pole is read in the band, so a tilt that opposes the cube's own
-    // arm and clears a slide's is a length in ε over that arm.
-    let tilted = |by: f64| by * Tol::witness().eps() / 1e-4;
-    for tilt in [tilted(3.0), tilted(2.2)] {
+    for tilt in [3e-5, 2.2e-5] {
         assert!(!places(tilt, 0.0) && !places(tilt, 1e-5));
         assert!(places(tilt, 5e-3) && places(tilt, 1e-2));
         assert!(!places_over(tilt, (0.0, 1e-2)), "tilt {tilt}");
         assert!(places_over(tilt, (5e-3, 1e-2)), "tilt {tilt}");
     }
     // Far enough from the pole for every member.
-    let clear = tilted(5.0);
-    assert!(places(clear, 0.0) && places_over(clear, (0.0, 1e-2)));
+    assert!(places(5e-5, 0.0) && places_over(5e-5, (0.0, 1e-2)));
 }
