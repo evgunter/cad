@@ -469,6 +469,8 @@ pub mod test_support {
     use geom_core::Real;
 
     use crate::body::Body;
+    #[cfg(any(test, feature = "test-support"))]
+    pub use crate::census::review_touches;
 
     /// **The side a spline face's loops encode in its chart**
     /// ([`crate::spline_trim::chart_side`], check 6's spline reading):

@@ -31591,3 +31591,47 @@ fn one_plane_record_is_one_surface_key() {
         "one plane, two records"
     );
 }
+
+/// Review probe: [`touch_reading`] of every line edge lying in a planar face
+/// of another solid, at the middle of each cell: the point, the verdict, and
+/// each reach's own.
+#[cfg(any(test, feature = "test-support"))]
+#[allow(missing_docs)]
+pub fn review_touches<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    tol: Tol,
+) -> Vec<(Point3<T>, String, Vec<String>)> {
+    let band = Band::linear(tol).unwrap();
+    let geo = snapshot(body);
+    let mut out = Vec::new();
+    for e in &geo.edges {
+        if !has_a_curved_face(&geo, e) {
+            continue;
+        }
+        for f in &geo.faces {
+            if body.solid_of_face(f.key) == body.solid_of_face(e.f_plus) {
+                continue;
+            }
+            let Ok(cells) = ef_cells_or_refusal(body, e, f, &geo, band) else {
+                continue;
+            };
+            for c in cells {
+                let v = touch_reading(body, &geo, e.key, f.key, c.mid, band);
+                let mut each = Vec::new();
+                if let Ok(b) = Link::touch_in_face(body, &geo, f.key, c.mid, band) {
+                    let n = b.filled();
+                    for r in [ChordReach::Own, ChordReach::Over(n), ChordReach::Level(n)] {
+                        each.push(
+                            match Link::chord_on_edge(body, &geo, e.key, f.key, c.mid, r, band) {
+                                Ok(a) => format!("{:?}", rest::judge(&a, &b, band)),
+                                Err(v) => format!("{v:?}"),
+                            },
+                        );
+                    }
+                }
+                out.push((c.mid, format!("{v:?}"), each));
+            }
+        }
+    }
+    out
+}
