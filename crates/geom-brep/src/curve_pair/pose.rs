@@ -179,7 +179,8 @@
 //!   circle, `L = [a·û, b·v̂]`, and the constants' gap plus `‖L₁ − L₂Q‖`
 //!   for the best rotation `Q`, its rounding charged, bounds how far a
 //!   point of either lies from the other, a tilt out of the plane
-//!   included. Read zero is [`Pose::Coincident`], and so is a gap proven
+//!   included. Read zero is [`Pose::Coincident`], whose run is read by its
+//!   length (`super::arcs_run`), and so is a gap proven
 //!   zero, which no charge is added to (two arcs of one circle over a box
 //!   on its radius). Past it:
 //!   - **two circles**: their centres' distance `d`
@@ -1163,8 +1164,11 @@ geom_core::decisions! {
         Gap,
         /// The two spans stand apart, from where each can lie.
         SpanClear,
-        /// Two lines lie beside each other over a length.
+        /// Two lines, or two arcs of one conic, lie beside each other over
+        /// a length.
         Overlap,
+        /// Two arcs of one conic share a run.
+        ArcsRun,
         /// The two run alike or opposite.
         Sense,
         /// A conic swings through the other's plane.
@@ -1335,6 +1339,20 @@ pub enum WindowSpans {
     MayPass,
 }
 
+/// How a run of two spans of one curve is shown ([`Pose::Coincident`]). Two
+/// lines' length is read in the pose ([`Pose::Run`]) and two arcs' after it,
+/// because lines overlap once and the arcs' length across a joint rests on
+/// which of their ends have met.
+#[derive(Clone, Debug)]
+pub enum RunShown<T: geom_core::Real> {
+    /// Two conics: by the length they lie along each other
+    /// ([`super::arcs_run`]).
+    ByLength,
+    /// Two lines whose overlap is not decided past the band: by a point
+    /// inside both, one of these ([`Span::witness_params`]).
+    ByWitness(Vec<Candidate<T>>),
+}
+
 /// The pose of two spans' carriers (module docs).
 #[derive(Clone, Debug)]
 pub enum Pose<T: geom_core::Real> {
@@ -1351,14 +1369,12 @@ pub enum Pose<T: geom_core::Real> {
         /// other line.
         margin: MarginDiag,
     },
-    /// One curve within the band over the spans. `witnesses` are points of
-    /// the carrier that a positive-length overlap of the spans holds one
-    /// of ([`Span::witness_params`]).
+    /// One curve within the band over the spans.
     Coincident {
         /// How the two parameters run.
         sense: Sense,
-        /// The overlap's candidate points.
-        witnesses: Vec<Candidate<T>>,
+        /// How a run of the two is shown.
+        shown: RunShown<T>,
     },
     /// Definitely apart, no point meeting: a line from the other over every
     /// place they can meet (the router's), two lines all along their overlap,
@@ -1491,9 +1507,12 @@ fn swapped<T: geom_core::Real>(pose: Pose<T>) -> Pose<T> {
             at: flip(at),
             margin,
         },
-        Pose::Coincident { sense, witnesses } => Pose::Coincident {
+        Pose::Coincident { sense, shown } => Pose::Coincident {
             sense,
-            witnesses: witnesses.into_iter().map(flip).collect(),
+            shown: match shown {
+                RunShown::ByLength => RunShown::ByLength,
+                RunShown::ByWitness(cs) => RunShown::ByWitness(cs.into_iter().map(flip).collect()),
+            },
         },
         Pose::Tangent(c) => Pose::Tangent(flip(c)),
         Pose::Generic(cs) => Pose::Generic(cs.into_iter().map(flip).collect()),
@@ -1528,7 +1547,7 @@ fn line_ends<T: Decide>(s: &Span<'_, T>) -> Result<Ends<T>, MeetFault> {
 }
 
 /// A conic carrier's frame.
-fn conic_of<T: Decide>(c: &Curve3<T>) -> Result<&dyn Conic<T>, MeetFault> {
+pub(super) fn conic_of<T: Decide>(c: &Curve3<T>) -> Result<&dyn Conic<T>, MeetFault> {
     c.conic().ok_or(MeetFault::Desync)
 }
 
@@ -1559,7 +1578,7 @@ fn clearance<T: Decide>(c: &Curve3<T>, q: Point3<T>) -> T {
 /// `q`'s foot on `s`'s carrier ([`Curve3::foot`]) seeded at the span's
 /// middle, as a seed ([`geom::Foot::seed`]): a candidate the pose reads
 /// on, not a certified parameter.
-fn foot<T: geom::StoresFoot>(s: &Span<'_, T>, q: Point3<T>, band: Band) -> T {
+pub(super) fn foot<T: geom::StoresFoot>(s: &Span<'_, T>, q: Point3<T>, band: Band) -> T {
     let (t0, t1) = s.params();
     s.carrier().foot(q, geom::mid_param(t0, t1), band).seed()
 }
@@ -1632,21 +1651,21 @@ fn definite_as<N: geom_core::decision::Names, T: Decide>(
     })
 }
 
-/// The witnesses of a coincident pair ([`Span::witness_params`] on each
-/// span), each placed on the carrier of the span it came from and given
-/// its foot on the other by `foot_a`/`foot_b`.
+/// The witnesses of two spans of one line ([`Span::witness_params`] on each
+/// span), each placed on the line of the span it came from and given its
+/// foot on the other.
 fn witnesses<T: Decide>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
-    foot_a: &impl Fn(Point3<T>) -> T,
-    foot_b: &impl Fn(Point3<T>) -> T,
+    (la, lb): (&geom::Line<T>, &geom::Line<T>),
     band: Band,
 ) -> Vec<Candidate<T>> {
+    let (foot_a, foot_b) = (|q| la.param(q), |q| lb.param(q));
     let ends = |s: &Span<'_, T>, foot: &dyn Fn(Point3<T>) -> T| {
         s.ends().map(|(_, q)| foot(q)).collect::<Vec<_>>()
     };
     let mut out = Vec::new();
-    for ta in a.witness_params(ends(b, foot_a), band) {
+    for ta in a.witness_params(ends(b, &foot_a), band) {
         let point = a.carrier().eval(ta);
         out.push(Candidate {
             point,
@@ -1656,7 +1675,7 @@ fn witnesses<T: Decide>(
             root: Root::Own,
         });
     }
-    for tb in b.witness_params(ends(a, foot_b), band) {
+    for tb in b.witness_params(ends(a, &foot_b), band) {
         let point = b.carrier().eval(tb);
         out.push(Candidate {
             point,
@@ -1811,7 +1830,7 @@ impl<T: Decide> Side<'_, T> {
 /// vertex's parameter ([`geom::MajorFrame::phase`]) modulo a half turn
 /// and greatest nearest a quarter turn from it, each its extreme overall
 /// where the parameters reach it.
-fn speeds_within<T: Decide>(k: &dyn Conic<T>, t: T, rho: T) -> (T, T) {
+pub(super) fn speeds_within<T: Decide>(k: &dyn Conic<T>, t: T, rho: T) -> (T, T) {
     let half = T::pi() / T::from_f64(2.0);
     let major = k.major_frame().phase;
     let minor = (half - major).select_le_zero(major - half, major + half);
@@ -2563,7 +2582,7 @@ fn line_line<T: Decide>(
     let one_curve = || {
         Ok(Pose::Coincident {
             sense: sense(u1.get().dot(u2.get()), arm, band)?,
-            witnesses: witnesses(a, b, &|q| la.param(q), &|q| lb.param(q), band),
+            shown: RunShown::ByWitness(witnesses(a, b, (&la, &lb), band)),
         })
     };
     // Asked beside an answer that stands without it, so only a yes is kept.
@@ -2902,34 +2921,31 @@ fn line_beside_conic<T: geom::StoresFoot>(
     })
 }
 
-/// A reading taken with its record held apart, for its caller to splice
-/// or to drop.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, a-pose-that-asks-whether-the-found-meetings-are-all-leaves-which-road-answered-on-the-record: each reading's record goes back where the reading answers and is dropped where another is taken in its place"
-)]
-fn apart_from_the_log<R>(read: impl FnOnce() -> R) -> (R, geom_core::k_stats::Detached) {
-    geom_core::k_stats::detached(read)
-}
-
 /// **A reading tried before a longer one that answers without it**,
 /// whether it reads `answer`: its record spliced where it does, and
 /// dropped whole where it does not, its verdict too, so an abandoned
-/// reading leaves nothing on the log beside the longer one's. The symbolic
-/// tier's counts of the abandoned reading stay on the node: `detached`
+/// reading leaves nothing on the log beside the longer one's. **So a caller
+/// owes the longer reading**: one that answers on `false` alone, with nothing
+/// read after it, answers off the record (ledger row F84). The symbolic
+/// tier's counts of the abandoned reading stay on the node: `sealed`
 /// frames the log alone, as `k_stats::trial` does not.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: a road that does not answer leaves the longer one's record alone (ledger row F84); one that answers is spliced whole"
+)]
 pub(super) fn first_road<R: PartialEq>(
     answer: R,
     read: impl FnOnce() -> Result<R, geom_core::Indeterminate>,
 ) -> bool {
-    let (got, record) = apart_from_the_log(read);
+    let got = geom_core::k_stats::sealed(read);
     // An undecided `got` is read as no answer here, a comparison of a bound
     // name that `scripts/gates/reader-door-catches.sh` does not see.
-    let answers = got == Ok(answer);
-    if answers {
-        geom_core::k_stats::splice(record);
+    if *got.look() == Ok(answer) {
+        let _answer = got.splice();
+        return true;
     }
-    answers
+    let _abandoned = got.dropped_under("F84");
+    false
 }
 
 /// **Whether a root past an end of either span leaves what the spans hold of
@@ -3289,6 +3305,10 @@ pub(super) fn spans_apart<T: geom::StoresFoot>(
 
 /// Two conics, `a` the one parametrized in one plane (module docs). Where
 /// one plane is `Given`, neither's height over the other's is read.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: the one-curve reading of a pair that is parted, or not in one plane, is not what answers (ledger row F84); where it does, it is spliced whole"
+)]
 fn conic_conic<T: geom::StoresFoot>(
     (a, b): (&Span<'_, T>, &Span<'_, T>),
     coplanar: Coplanar,
@@ -3302,15 +3322,16 @@ fn conic_conic<T: geom::StoresFoot>(
     // The one-curve reading, taken before the stage and held off the log:
     // the stage leaves a pair it decides, and it is the answer of the arms
     // in one plane alone, which put its record back.
-    let one_look = || apart_from_the_log(|| one_curve(&ka, &kb, band));
+    let one_look = || geom_core::k_stats::sealed(|| one_curve(&ka, &kb, band));
     let cleared = |one: &OneLook| {
         known.is_empty()
-            && !matches!(one.0, Ok(true))
+            && !matches!(one.look(), Ok(true))
             && spans_apart((a, ka.axis()), (b, kb.axis()), feet, band)
     };
     if planes == Coplanarity::Given {
         let one = one_look();
         if cleared(&one) {
+            let _not_asked = one.dropped_under("F84");
             return Ok(Pose::Apart);
         }
         let flat = (coplanar, T::zero(), arm);
@@ -3332,6 +3353,7 @@ fn conic_conic<T: geom::StoresFoot>(
     }
     let one = one_look();
     if cleared(&one) {
+        let _not_asked = one.dropped_under("F84");
         return Ok(Pose::Apart);
     }
     // Both swings are read before either is acted on, so the route does
@@ -3352,6 +3374,8 @@ fn conic_conic<T: geom::StoresFoot>(
         slant = Some(slant.map_or(level, |other| other.max(level)));
     }
     let Some(slant) = slant else {
+        // Not in one plane, so not one curve.
+        let _not_asked = one.dropped_under("F84");
         for read in swings {
             read.map_err(geom_core::decision::Escalation::erased)?;
         }
@@ -3403,8 +3427,8 @@ fn across_other<T: Decide>(pose: Pose<T>) -> Pose<T> {
     }
 }
 
-/// The one-curve reading ([`one_curve`]), its record held apart.
-type OneLook = (Result<bool, MeetFault>, geom_core::k_stats::Detached);
+/// The one-curve reading ([`one_curve`]), sealed with its record.
+type OneLook = geom_core::k_stats::Sealed<Result<bool, MeetFault>>;
 
 /// **Two conics in one plane** (module docs), to within `slant`: one
 /// curve, or their roots by the arm of their kinds. `arm` levers the
@@ -3414,18 +3438,16 @@ fn conics_in_one_plane<T: geom::StoresFoot>(
     (a, b): (&Span<'_, T>, &Span<'_, T>),
     (ka, kb): (&dyn Conic<T>, &dyn Conic<T>),
     (coplanar, slant, arm): (Coplanar, T, Lever<T>),
-    (one, record): OneLook,
+    one: OneLook,
     known: &[Candidate<T>],
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
-    geom_core::k_stats::splice(record);
-    if one? {
-        let (foot_a, foot_b) = (|q| foot(a, q, band), |q| foot(b, q, band));
+    if one.splice()? {
         return Ok(Pose::Coincident {
             // Which way each runs is its axis alone: a semi-axis is a `Size`,
             // positive at every member, so it turns nothing.
             sense: sense(ka.axis_unit().get().dot(kb.axis_unit().get()), arm, band)?,
-            witnesses: witnesses(a, b, &foot_a, &foot_b, band),
+            shown: RunShown::ByLength,
         });
     }
     // Two circles' or ellipses' roots, crossings or touches in one plane.

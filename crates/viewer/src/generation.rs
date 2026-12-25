@@ -140,7 +140,8 @@ type Answers<K, V> = Vec<(K, V)>;
 /// while its question has no answer yet ([`Self::last`]).
 ///
 /// Keys are found by equality, and one moment holds them all: a key that
-/// is a draft moving each frame belongs in a [`GenerationMemo`].
+/// is a draft moving each frame belongs in a [`GenerationMemo`]. One that
+/// moves by a click holds an answer a click.
 pub struct RunMemo<K, V>(std::sync::Mutex<Kept<K, V>>);
 
 struct Kept<K, V> {
