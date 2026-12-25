@@ -49,8 +49,11 @@ The poses above combine as their closed forms say, and a dense family of
 round and elliptic faces that a sampled oracle holds apart is proved apart,
 down to a named clearance.
 
-The family is `crates/topo/src/census/elliptic_gap_fuzz.rs`: every pair whose
-faces stand 0.02 apart or more, on walls of radius 0.2 to 2, is proved, and no
-pair that meets is. A sleeve is proved down to
-1e-4 of the wall's radius past the pads. Below
-those a pair may refuse as it did.
+The family is `crates/topo/src/census/elliptic_gap_fuzz.rs`, every pair turned by
+a random motion. Every pair whose faces stand 0.02 apart or more, on walls of
+radius 0.2 to 2 with their rims parallel, is proved, and no pair that meets is. A
+sleeve is proved down to 1e-4 of the wall's radius past the pads. Below those a
+pair may refuse as it did.
+
+*Not yet*: two faces whose rims are tilted off each other are cut along one's rims
+at a time, and about one clear pair in a hundred of those is left.
