@@ -1504,30 +1504,32 @@ impl TrimmedFace<'_> {
         // determinism contract. The indices are this attempt's own: a
         // retry starts a fresh `interior` and only the accepted
         // attempt's becomes the patch.
-        let mut used: Vec<usize> = Vec::new();
+        let mut kept = vec![false; candidates.len()];
         for f in cdt.inner_faces() {
             if !inside[f.fix().index()] {
                 continue;
             }
             for vtx in f.vertices() {
                 if let (_, _, Slot::Grid(k)) = meta[vtx.fix().index()] {
-                    used.push(k);
+                    kept[k] = true;
                 }
             }
         }
-        used.sort_unstable_by(|&a, &b| {
+        // In index order, which is sorted but for a later round's points.
+        let mut used: Vec<usize> = (0..candidates.len()).filter(|&k| kept[k]).collect();
+        used.sort_by(|&a, &b| {
             let ((ua, va), (ub, vb)) = (candidates[a], candidates[b]);
             va.total_cmp(&vb).then(ua.total_cmp(&ub))
         });
-        used.dedup();
         let mut interior: Vec<Point3<f64>> = Vec::with_capacity(used.len());
-        let mut grid_ids: HashMap<usize, PatchVertex> = HashMap::new();
+        // By candidate: `None` for one no kept triangle uses.
+        let mut grid_ids: Vec<Option<PatchVertex>> = vec![None; candidates.len()];
         for &k in &used {
             let (u, v) = candidates[k];
             #[allow(clippy::cast_possible_truncation)]
             let id = PatchVertex::Local(interior.len() as u32);
             interior.push(surface.eval(u, v));
-            grid_ids.insert(k, id);
+            grid_ids[k] = Some(id);
         }
         // Pass 2: emit and certify.
         //
@@ -1574,7 +1576,12 @@ impl TrimmedFace<'_> {
                 corners[k] = Corner {
                     id: match slot {
                         Slot::Boundary(id) => PatchVertex::Shared(id),
-                        Slot::Grid(c) => grid_ids[&c],
+                        Slot::Grid(c) => grid_ids[c].unwrap_or_else(|| {
+                            unreachable!(
+                                "grid point {c} is a kept triangle's corner, and pass 1 \
+                                 numbered every one of those"
+                            )
+                        }),
                     },
                     uv: [u, v],
                 };

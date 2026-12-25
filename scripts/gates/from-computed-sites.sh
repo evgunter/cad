@@ -165,8 +165,8 @@
 #   - A marker covers its statement: a new site written into a statement
 #     that already carries one, below it, is covered by it unread.
 #   - A helper that passes an `f64` through: a function taking an `f64`
-#     and returning `T` by way of a marked site (`measured_foot`,
-#     `computed_foot`) adds no site when a new caller hands it a value.
+#     and returning `T` by way of a marked site (`computed_foot`) adds no
+#     site when a new caller hands it a value.
 #   - What the door cannot hold, all of it the caller's: a residual that
 #     does not depend on the value the door hands it, a band of the
 #     caller's choosing (`Band::new(1e6, 1e7)` admits anything), and a
@@ -271,13 +271,18 @@ FROM_COMPUTED_DOOR_RE='^crates/geom-core/src/solved([.]rs$|/)'
 # The place steps, `path:fn`: the only callers of `from_place` but a
 # scalar's own impl, each crate-private.
 FROM_PLACE_STEPS=(
+  crates/geom/src/places.rs:at_sample
+  crates/geom/src/curves/on_carrier.rs:at_a_point
+  crates/geom-brep/src/certify.rs:row_cut
   crates/geom-brep/src/curve_face/line_patch.rs:cut_width
   crates/geom-brep/src/curve_pair/plane.rs:stood
   crates/geom-brep/src/extent.rs:anchor_step
   crates/geom-brep/src/pair_section/ruling.rs:half_width
   crates/geom-brep/src/pcurve_cache/spline_incidence.rs:read_about
   crates/geom-brep/src/pcurve_cache/spline_incidence.rs:split_at
+  crates/topo/src/chart_region.rs:witness_place
   crates/topo/src/cover.rs:whole
+  crates/topo/src/pcurves_rings.rs:window_half
   crates/topo/src/spline_region.rs:grid_place
   crates/topo/src/spline_trim.rs:split
 )
@@ -289,6 +294,7 @@ FROM_COMPUTED_FOUND_STEPS=(
   crates/geom-brep/src/carrier_image.rs:point
   crates/geom-brep/src/dihedral_side.rs:at_place
   crates/topo/src/spline_trim.rs:refined
+  crates/topo/src/spline_trim/side.rs:at_place
   crates/topo/src/ring_path/spline_wall.rs:at_place
 )
 
@@ -361,6 +367,8 @@ net_entry_sites() {
 # against the sites.
 net_entry_verdicts() {
   local sites=$1 kind list entry k
+  local -a found
+  mapfile -t found <<< "$sites"
   while IFS=$'\t' read -r k entry; do
     [ "$k" = NAME ] && printf 'ENTRY NAME %s: a mention of the net entry or its roster that is neither a listed call nor a listed impl\n' "$entry"
   done <<< "$sites"
@@ -373,7 +381,7 @@ net_entry_verdicts() {
       [ "$listed" = true ] || printf 'ENTRY %s %s is on no list\n' "$kind" "$entry"
     done <<< "$sites"
     for entry in "${list[@]}"; do
-      printf '%s\n' "$sites" | grep -qxF "$kind"$'\t'"$entry" ||
+      gate_contains "$kind"$'\t'"$entry" "${found[@]}" ||
         printf 'ENTRY %s %s is listed and matches nothing\n' "$kind" "$entry"
     done
   done
