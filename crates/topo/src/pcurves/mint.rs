@@ -1560,10 +1560,12 @@ pub(super) fn admit_general_image<T: AtRestPolicy>(
 /// `general_lane_rows`.
 #[cfg(test)]
 pub(super) mod mutants {
-    pub(super) const SITES: [&str; 3] = [
+    pub(super) const SITES: [&str; 5] = [
         "fit-walked-unadmitted",
         "fit-gap-as-defect",
         "every-fit-gap-is-fit-gap",
+        "joint-step-unmeasured",
+        "open-gap-skips-the-fits",
     ];
 
     fn on(site: &str) -> bool {
@@ -1577,17 +1579,31 @@ pub(super) mod mutants {
 
     /// A spline joint's gap at a fit, within the fits' allowance,
     /// reported as the body's defect (`PinMiss::Discontinuity`) rather than
-    /// the lane's frontier (`decision::fit_gap_within_allowance`; its row
+    /// the lane's frontier (`decision::spline_gap_closes`; its row
     /// is `fitted_arm_rows`' within-allowance row).
     pub(in crate::pcurves) fn fit_gap_as_defect() -> bool {
         on("fit-gap-as-defect")
     }
 
     /// Every definite spline joint gap at a fit read as the lane's
-    /// frontier, whatever its size (`decision::fit_gap_within_allowance`;
+    /// frontier, whatever its size (`decision::spline_gap_closes`;
     /// its row is `fitted_arm_rows`' far-gap row).
     pub(in crate::pcurves) fn every_fit_gap_is_fit_gap() -> bool {
         on("every-fit-gap-is-fit-gap")
+    }
+
+    /// A spline joint's step measured nowhere, so no gap on a spline
+    /// chart is ever shown (`decision::JointStep::reach`; its rows are
+    /// `slow_side_joint_rows`').
+    pub(in crate::pcurves) fn joint_step_unmeasured() -> bool {
+        on("joint-step-unmeasured")
+    }
+
+    /// The fits' question asked of a definite gap alone, an open one
+    /// refusing before it (`decision::spline_gap_closes`; its row is
+    /// `slow_side_joint_rows`').
+    pub(in crate::pcurves) fn open_gap_skips_the_fits() -> bool {
+        on("open-gap-skips-the-fits")
     }
 }
 
@@ -1642,8 +1658,9 @@ pub(crate) fn is_plus<T: Decide>(body: &Body<T>, half_edge: HalfEdgeKey) -> bool
 ///
 /// - `PcurveJointRead::Continuity` (`spline_gap_closes`) asks *"does this
 ///   joint gap keep the loop closed?"*. An OVER-stated arm over-states
-///   the metre gap, which can only turn a `Zero` (closed) into a
-///   definite discontinuity or an escalation. It refuses; it cannot
+///   the metre gap, which can only turn a `Zero` (closed) into an
+///   escalation, a definite gap being shown by the chart's own points. It
+///   refuses; it cannot
 ///   certify a loop closed across a gap the model can see. An
 ///   UNDER-stated arm does the reverse, and `1` on a chart whose
 ///   stretch is 100 m per chart unit under-states by exactly that

@@ -2,8 +2,9 @@
 id: a-margin-less-a-bound-answers-the-side-the-bound-does-not-show
 kind: issue
 title: A reading less an upper bound is decided on both sides, though a bound shows only one
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-25
 priority: P1
 cost: M
 ---
@@ -184,6 +185,19 @@ say, and a default cannot know it.
   read as a `Harmonic` image and certifies, so it never meets the walk of
   `line_off_cone_sup`. That walk has a cap of the same kind
   (`LEVER_DEPTH`), so its refusal is a cap's too.
+
+### What was done with each
+
+- `bound_or_identity`, `Domain` and `Boundary`: a sentence beside each.
+- `Continuity` and `FitGap`: the joint's gap is the length in the model of
+  the chart's straight step from the exit to the entry. The sup stretch
+  bounds it from above, and the distance from the exit to an evaluated
+  point of the step from below, in one decision
+  (`decision::JointStep`, `k_stats::decide_measured`).
+- `AtDomainEnd`: the same, over the chart's rows at the two parameters, and
+  the refusal says "at neither end".
+- The sectors: a row of their own,
+  [the cap's](a-carrier-near-a-pole-spends-the-sector-refinement-and-reads-as-meeting-it.md).
 
 ## Done when
 

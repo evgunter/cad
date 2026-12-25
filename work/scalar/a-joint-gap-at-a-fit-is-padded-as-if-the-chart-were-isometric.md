@@ -2,8 +2,9 @@
 id: a-joint-gap-at-a-fit-is-padded-as-if-the-chart-were-isometric
 kind: issue
 title: A joint gap one fit could close reads as the body's defect where the chart stretches unevenly
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-25
 priority: P2
 cost: M
 ---
@@ -24,3 +25,10 @@ A fit within its allowance `a` in the model can sit up to `a / inf` away in the 
 **What the fix has to decide:** the pad where the chart's least stretch over the joint is not proved positive (a skewed or nearly singular chart, or no certified lower bound at this scalar). Scaling the pad by `sup / inf` needs that lower bound; metering the gap in the model instead (`S(entry) - S(prev)`) needs none, but is a different reading from the one `spline_gap_closes` refused by.
 
 Done when each probe above reads `FitGap` or escalates, as a row, and `a_gap_past_every_admitted_fit_is_the_bodys_defect` still reads `Discontinuity`.
+
+**Closed, 2026-12-25.** The gap is the length in the model of the chart's
+straight step from the exit to the entry, measured at points of the chart,
+so it and the pad are both model lengths, and no lower bound on the stretch
+is needed. Both reviewers' charts are rows
+(`a_gap_a_fit_could_close_is_not_the_bodys_on_an_uneven_chart`, in
+`crates/topo/src/pcurves/slow_side_joint_rows.rs`).
