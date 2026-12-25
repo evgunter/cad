@@ -2,13 +2,13 @@
 //! exactly where both are flat: what [`super::face_beside`] asks before it
 //! cuts the face into cells.
 //!
-//! - [`no_deeper`]: a plane face with straight edges is clipped by the
+//! - [`no_deeper`]: a plane face with a straight outline is clipped by the
 //!   planes of the reach. What is left lies in the hull of the clip's
 //!   corners, so where every corner is within the band's tube, or no corner
 //!   is left, the face comes no deeper than the band's zero width: it
 //!   touches the material at most, and the reading of the cells the blend
 //!   made says so. A face with a window, or a notch, round the material is
-//!   read by its edges instead, each clipped so. Where none comes deeper, the
+//!   read by its edges instead, all of them straight, each clipped so. Where none comes deeper, the
 //!   face covers each part of its plane's section of the material whole or
 //!   not at all. A part is the section less the tube, which is convex, so
 //!   each has a corner of the section, and where every such corner is out of
@@ -186,17 +186,16 @@ where
     let Some(frame) = flat(body, face)? else {
         return Ok(false);
     };
-    let straight: Option<Vec<Vec<_>>> = sides(body, face)?
-        .into_iter()
-        .map(|cycle| {
-            let runs = cycle.into_iter().map(|side| match side {
-                Side::Straight(a, b) => Some((a, b)),
-                Side::Bent(_) => None,
-            });
-            runs.collect()
-        })
-        .collect();
-    let Some(cycles) = straight else {
+    // The runs of each cycle whose edges are all straight.
+    let straight = |cycle: Vec<Side<T::Value>>| {
+        let runs = cycle.into_iter().map(|side| match side {
+            Side::Straight(a, b) => Some((a, b)),
+            Side::Bent(_) => None,
+        });
+        runs.collect::<Option<Vec<_>>>()
+    };
+    let cycles: Vec<_> = sides(body, face)?.into_iter().map(straight).collect();
+    let Some(outer) = cycles.first().cloned().flatten() else {
         return Ok(false);
     };
     // The reach's bounds enclose the material, where a curved support leaves
@@ -214,11 +213,13 @@ where
         let left = cut_by_all(corners, &bounds, zero);
         left.is_empty() || round.iter().any(|g| left.iter().all(|&x| past(g, x)))
     };
-    let outer = cycles.first().into_iter().flatten().map(|(a, _)| *a);
     let by_edges = || {
-        let mut edges = cycles.iter().flatten();
+        let out = |cycle: &Option<Vec<_>>| {
+            let edges = cycle.as_ref();
+            edges.is_some_and(|edges| edges.iter().all(|&(a, b)| hull_is_out(vec![a, b])))
+        };
         round.len() <= 1
-            && edges.all(|&(a, b)| hull_is_out(vec![a, b]))
+            && cycles.iter().all(out)
             && section(&frame, reach, &bounds, zero).into_iter().all(|x| {
                 let out = || {
                     let at = box_corner(middle(x));
@@ -229,7 +230,7 @@ where
     };
     Ok(mark_outcome(
         NO_DEEPER,
-        hull_is_out(outer.collect()) || by_edges(),
+        hull_is_out(outer.iter().map(|&(a, _)| a).collect()) || by_edges(),
     ))
 }
 

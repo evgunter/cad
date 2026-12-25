@@ -4078,6 +4078,10 @@ impl Neighbours {
     }
 }
 
+/// A chain, its band by where its supports meet, and a point of what it adds
+/// ([`added_points`]).
+type AddedPoint<T> = (usize, Meet, Point3<T>);
+
 /// **A point of the material each concave band adds**, by its chain: one
 /// inside the section at the middle of its first link ([`Station::within`]). No face of a piece
 /// that holds a band's material whole meets the band, so no reading of faces
@@ -4086,20 +4090,20 @@ impl Neighbours {
 fn added_points<T: Decide>(
     body: &Body<T>,
     (chains, contacts): (&[Chain<T>], &[[ContactLink<T>; 2]]),
-) -> Result<Vec<(usize, (Meet, Point3<T>))>, BlendError> {
+) -> Result<Vec<AddedPoint<T>>, BlendError> {
     let mut points = Vec::new();
     for (ci, chain) in chains.iter().enumerate() {
         let link = chain.first();
         if link.convexity == Convexity::Concave {
             let (carrier, t0, t1) = carrier_of(body, link.edge())?;
             let at = station(link, carrier.eval(geom::mid_param(t0, t1)))?;
-            points.push((ci, (link.meet(), at.within())));
+            points.push((ci, link.meet(), at.within()));
         }
     }
     for (k, [link, _]) in contacts.iter().enumerate() {
         let [e0, e1] = link.site.ends;
         let at = station(link, e0.point.mid(e1.point))?;
-        points.push((chains.len() + k, (link.meet(), at.within())));
+        points.push((chains.len() + k, link.meet(), at.within()));
     }
     Ok(points)
 }
@@ -4559,7 +4563,7 @@ where
             })?;
         }
     }
-    for (ci, (meet, at)) in added_points(body, (chains, contacts))? {
+    for (ci, meet, at) in added_points(body, (chains, contacts))? {
         // A piece that holds the point has a face on every ray from it.
         let place = at.map(Real::without_tangent);
         let from = [place.x, place.y, place.z].map(certified_lo);
