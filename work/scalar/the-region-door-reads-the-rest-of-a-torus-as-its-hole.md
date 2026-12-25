@@ -6,7 +6,7 @@ status: open
 opened: 2026-12-25
 priority: P1
 cost: M
-refs: [a-pair-on-a-wall-with-no-seam-is-read-apart-by-the-polygon-of-an-open-loop, check-6-passes-an-analytic-curved-face-whose-side-it-does-not-read, 11058]
+refs: [check-6-passes-an-analytic-curved-face-whose-side-it-does-not-read, 11058]
 branch: scalar/chart-regions-are-ordered-by-the-faces-sense
 ---
 
