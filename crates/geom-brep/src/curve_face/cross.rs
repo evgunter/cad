@@ -1681,21 +1681,49 @@ pub(super) fn unrested<T: crate::ScalarLanes>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Crossings<T>, Unrested<T>> {
-    let (pose, cull) = super::pose::posed(span, surface, band);
-    let mut touched = false;
-    let answer = pose
-        .map_err(|undecided| {
-            Unrested::over(Undecided {
-                window: undecided.window,
-                why: CrossWhy::Pose(undecided.why),
-            })
-        })
-        .and_then(|pose| met(span, surface, pose, &mut touched, band));
-    let found = match &answer {
-        Ok(found) => &found.meetings,
-        Err(unrested) => &unrested.found,
-    };
-    cull.settle(touched || !found.is_empty() || pose.as_ref().is_ok_and(Pose::meets));
+    use super::pose::Answers;
+    let conic = span.carrier().conic().is_some();
+    // Beside the answer, whether the walk read a point of the carrier on the
+    // surface.
+    let (answer, _) = super::pose::clear_first(
+        span,
+        surface,
+        band,
+        || {
+            let apart = Crossings {
+                pose: Pose::Apart,
+                meetings: Vec::new(),
+            };
+            (Ok(apart), false)
+        },
+        || {
+            let mut touched = false;
+            let answer = super::pose::arm(span, surface, band)
+                .map_err(|undecided| {
+                    Unrested::over(Undecided {
+                        window: undecided.window,
+                        why: CrossWhy::Pose(undecided.why),
+                    })
+                })
+                .and_then(|pose| {
+                    let answer = met(span, surface, pose, &mut touched, band);
+                    touched |= pose.meets(span);
+                    answer
+                });
+            (answer, touched)
+        },
+        |(answer, touched)| {
+            let found = match answer {
+                Ok(found) => &found.meetings,
+                Err(refusal) => &refusal.found,
+            };
+            match answer {
+                _ if *touched || !found.is_empty() => Answers::Meets,
+                Ok(found) if !conic || matches!(found.pose, Pose::Apart) => Answers::Nowhere,
+                Ok(_) | Err(_) => Answers::Unsaid,
+            }
+        },
+    );
     answer
 }
 

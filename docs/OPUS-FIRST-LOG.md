@@ -57,3 +57,8 @@ Rule 10's lines for single-reviewed units.
   that compares a body's whole list of findings, `offc_r1_probes`' stranded
   spline cap, was red on main from its merge until PR 11058. The review did
   not raise it; it listed the changed `sweep` rows as not run.
+- **2026-12-25, PR 11042** (CENSUSREAD, no letter logged). It left two lint gates red on
+  main from its merge until PR 11145: a new search with no escalation marker,
+  and a marker whose site had gone. The review did not raise it, and the
+  orchestrator merged on a compile check, with `scripts/run-gates.sh` not
+  run.

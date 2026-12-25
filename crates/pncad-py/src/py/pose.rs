@@ -251,14 +251,24 @@ impl PoseDef {
         }))
     }
 
-    /// **A plane cut by a plane, a flag**: `plane` whole, the line `by`
-    /// crosses it in, and the side of that line behind `by`, where the
-    /// material of a face read as `by` is. The two faces need share no
-    /// edge. Parallel planes refuse `pose_degenerate` at `evaluate`.
+    /// **A pose cut by one that crosses it**: `pose` held whole, and `by`
+    /// read only for what `pose` leaves open.
+    ///
+    /// - A plane cut by a plane is a flag: the line the two cross in, and
+    ///   the side of it behind `by`, where the material of a face read as
+    ///   `by` is. The two faces need share no edge. Its `"line"` is the
+    ///   axis the two planes meet in, `RoleRead(PoseDef.cut(a, b), "line")`.
+    /// - A plane cut by an axis, or an axis cut by a plane, is a pivot on
+    ///   the first, at the point where they cross.
+    /// - A flag cut by a plane is a frame: its origin where the flag's line
+    ///   crosses the plane, `z` the flag's normal and `x` along its line.
+    ///
+    /// Any other pair refuses `pose_shape` at the edit, and two that do not
+    /// cross refuse `pose_degenerate` at `evaluate`.
     #[staticmethod]
-    fn cut(plane: PoseArg, by: PoseArg) -> Self {
+    fn cut(pose: PoseArg, by: PoseArg) -> Self {
         def(Def::Cut {
-            pose: plane.read(),
+            pose: pose.read(),
             by: by.read(),
         })
     }
@@ -334,16 +344,6 @@ impl PoseDef {
         def(Def::Through {
             axis: axis.read(),
             point: point.read(),
-        })
-    }
-
-    /// **The axis two planes meet in**, along `a`'s normal crossed with
-    /// `b`'s. Parallel planes refuse `pose_degenerate` at `evaluate`.
-    #[staticmethod]
-    fn meet(a: PoseArg, b: PoseArg) -> Self {
-        def(Def::Meet {
-            a: a.read(),
-            b: b.read(),
         })
     }
 
