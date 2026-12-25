@@ -20,7 +20,7 @@ use test_utils::fuzz;
 
 use super::lines_beside_rows::{Seg, at_points, draw, on_spans};
 use super::meet_rows::{ZERO, band};
-use super::pose::{EdgePairPose, pose};
+use super::pose::{EdgePairPose, pose, run_left_open};
 
 /// A box, where a value keeps what it was written as.
 type Boxed = Sym<Interval>;
@@ -103,7 +103,8 @@ fn either_lines_readings_hold_a_pair_apart() {
 /// **Two edges that touch leave nothing open where one slides along itself**,
 /// and take the record of the `f64` pose at every one of its members: a right
 /// corner, two in a row, and a post on a rail's middle, either of them
-/// sliding, from its start or at its end, in either order.
+/// sliding, from its start or at its end, in either order. Nor is it left open
+/// whether they share a run.
 #[test]
 fn an_edge_sliding_along_itself_is_read_from_where_it_touches() {
     let still = |x: f64, y: f64| [x, y, 0.0];
@@ -157,6 +158,8 @@ fn an_edge_sliding_along_itself_is_read_from_where_it_touches() {
                                 -half,
                                 half,
                             );
+                        let run = on_spans(order(pair), |a, b| run_left_open(a, b, band()));
+                        assert!(run.is_none(), "{what}: a run left open, {run:?}");
                         record(order(pair))
                     })
                 };
