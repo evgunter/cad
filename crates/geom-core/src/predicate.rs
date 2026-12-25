@@ -2204,8 +2204,7 @@ impl Margin<f64> {
 /// Stable rustdoc checks only that a `compile_fail` block fails to
 /// build; the `,E0308` beside it is not verified there, which is what
 /// each twin is for — a typo shared by both would redden the twin.
-/// The code was read off `rustc` on these snippets at the pinned
-/// toolchain (1.97.0).
+/// The code was read off `rustc` 1.97.0 on these snippets.
 ///
 /// Neither type carries `PartialEq` or `PartialOrd`, so a rate cannot
 /// be compared without saying `get()` — the [`Real`](crate::real::Real)
