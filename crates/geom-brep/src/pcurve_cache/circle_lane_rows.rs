@@ -496,7 +496,7 @@ pub(super) fn lemma_envelopes(
         None::<geom_core::NoLane>,
         crate::pcurve_cache::Parts::Each(crate::pcurve_cache::projected::INCIDENCE_CUTS),
     )?;
-    Ok((terms.total(), terms_i.total().hi()))
+    Ok((terms.total().hi(), terms_i.total().hi()))
 }
 
 /// A circle definitely off its chart ends as its incidence read before
@@ -888,9 +888,9 @@ fn a_needle_cones_far_section_is_covered_at_its_50_digit_distance() {
     )
     .unwrap_or_else(|e| panic!("the envelope reads: {e:?}"));
     assert!(
-        t.total() >= exact,
+        t.total().hi() >= exact,
         "f64 envelope {:e} under the 50-digit distance {exact:e}",
-        t.total()
+        t.total().hi()
     );
     let f = Interval::from_f64;
     let (ci, si) = (

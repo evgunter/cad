@@ -26,7 +26,7 @@ test_utils::gated_to![
     "crates/geom-core/src/exact.rs",
 ];
 
-use crate::pcurve_cache::EnvelopeRead;
+use crate::pcurve_cache::{EnvelopeRead, HeldEnds};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod projected;
@@ -1002,7 +1002,7 @@ fn row(s: &mut fuzz::Rng, class: Class, trial: usize, tally: &mut Tally) -> Opti
             e_at = e.render(crate::recourse::Reading::Build)
         )
     });
-    let envelope = terms.total();
+    let envelope = terms.total().hi();
     // A NaN envelope decides `Invalid`, which refuses (a circle past a
     // sphere's pole has no polar angle): sound, and no bound to compare.
     if envelope.is_nan() {
@@ -1055,7 +1055,7 @@ fn row(s: &mut fuzz::Rng, class: Class, trial: usize, tally: &mut Tally) -> Opti
             !matches!(
                 decide(
                     EnvelopeRead::Term,
-                    Margin::of(terms.0[EnvelopeTerm::FidelityU.slot()]),
+                    Margin::held(terms.0[EnvelopeTerm::FidelityU.slot()]),
                     band()
                 ),
                 Ok(Sign::Zero)
@@ -1063,7 +1063,7 @@ fn row(s: &mut fuzz::Rng, class: Class, trial: usize, tally: &mut Tally) -> Opti
             "{}: a row a whole period off is no row, yet its FidelityU term {:e} is in the \
              band — {}",
             context(),
-            terms.0[EnvelopeTerm::FidelityU.slot()],
+            terms.0[EnvelopeTerm::FidelityU.slot()].hi(),
             fuzz::replay()
         );
     } else if mode == 3 && images_exactly(class) {
@@ -1103,7 +1103,7 @@ fn row(s: &mut fuzz::Rng, class: Class, trial: usize, tally: &mut Tally) -> Opti
     tally.rows += 1;
     Some(Row {
         arm: arm(derivation),
-        terms: terms.0,
+        terms: terms.0.map(HeldEnds::hi),
         noise,
     })
 }
@@ -1216,9 +1216,9 @@ fn the_envelope_dominates_where_no_circle_reaches() {
         );
         let noise = 64.0 * f64::EPSILON * (r + 1.0);
         assert!(
-            terms.total() >= sup - noise && terms_i.total().hi() >= sup - noise,
+            terms.total().hi() >= sup - noise && terms_i.total().hi() >= sup - noise,
             "trial {trial}: meridian (pole {pole}) incidence {:e} / {:e} under the sampled sup {sup:e} — {}",
-            terms.total(),
+            terms.total().hi(),
             terms_i.total().hi(),
             fuzz::replay()
         );
@@ -1268,9 +1268,9 @@ fn the_envelope_dominates_where_no_circle_reaches() {
         .map(|t| t.total().hi());
         let noise = 64.0 * f64::EPSILON * (v + 1.0);
         assert!(
-            at_f64.total() >= sup - noise && at_iv.as_ref().is_ok_and(|&hi| hi >= sup - noise),
+            at_f64.total().hi() >= sup - noise && at_iv.as_ref().is_ok_and(|&hi| hi >= sup - noise),
             "trial {trial}: cone (α {alpha}, v {v:e}) envelope {:e} / {at_iv:?} under the sampled sup {sup:e} — {}",
-            at_f64.total(),
+            at_f64.total().hi(),
             fuzz::replay()
         );
     }
@@ -1402,9 +1402,9 @@ fn zero_winding_axis_circle(chart: &Surface<f64>, floors: f64) -> (Row, f64) {
     });
     let sup = sampled_sup(&stored, chart, &carrier, 0.0, TAU);
     assert!(
-        terms.total() >= sup - noise,
+        terms.total().hi() >= sup - noise,
         "{floors} floors: envelope {:e} under the sampled sup {sup:e}",
-        terms.total()
+        terms.total().hi()
     );
     let lift = Interval::from_f64;
     let carrier_i = carrier.fixture_at(geom_core::lift::Stated(lift));
@@ -1431,7 +1431,7 @@ fn zero_winding_axis_circle(chart: &Surface<f64>, floors: f64) -> (Row, f64) {
     (
         Row {
             arm: arm(derivation),
-            terms: terms.0,
+            terms: terms.0.map(HeldEnds::hi),
             noise,
         },
         at_iv.0[EnvelopeTerm::Centre.slot()].lo(),
@@ -1529,7 +1529,7 @@ fn zero_winding_near_the_pole(
         )
     });
     (
-        terms.total(),
+        terms.total().hi(),
         at_iv.total().hi(),
         sampled_sup(&stored, chart, carrier, t0, t1),
         64.0 * f64::EPSILON * scale(chart, carrier, reach),
@@ -1651,7 +1651,7 @@ fn a_lifted_copy_of_a_circle_whose_turn_is_within_the_band_never_reaches_check_4
         band(),
     )
     .unwrap();
-    let fidelity = terms.0[EnvelopeTerm::FidelityU.slot()];
+    let fidelity = terms.0[EnvelopeTerm::FidelityU.slot()].hi();
     assert!(
         matches!(
             decide(EnvelopeRead::Term, Margin::of(fidelity), band()),
@@ -1760,7 +1760,7 @@ fn the_incidence_terms_read_the_carriers_departure() {
         // The data are of unit size, so the move itself rounds by a few
         // ulps of 1.
         let ulps = 8.0 * f64::EPSILON;
-        let read = at_f64.0[term.slot()];
+        let read = at_f64.0[term.slot()].hi();
         assert!(
             (read - d).abs() <= ulps,
             "{term:?} reads {read:e} for a move of {d:e}"
@@ -2077,10 +2077,10 @@ fn the_closed_form_tables_compose_back_to_the_carrier() {
         let mut terms = EnvelopeTerms::new();
         incidence(form, &surface, derivation, reach, &mut terms);
         assert!(
-            terms.total() <= noise,
+            terms.total().hi() <= noise,
             "trial {trial} ({class:?}, {derivation:?}): an exact carrier's incidence is {:e}, \
              terms {:?} — {}",
-            terms.total(),
+            terms.total().hi(),
             terms.0,
             fuzz::replay()
         );

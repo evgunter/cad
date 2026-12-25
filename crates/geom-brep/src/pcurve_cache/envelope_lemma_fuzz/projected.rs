@@ -19,7 +19,9 @@ use test_utils::fuzz;
 use super::super::projected::{
     FramedCarrier, SectorChannel, check_4_terms, project, projected_envelope,
 };
-use super::super::{EnvelopeTerm, Pcurve, PcurveCache, PcurveCertifyError, PcurveCheck};
+use super::super::{
+    EnvelopeTerm, HeldEnds as _, Pcurve, PcurveCache, PcurveCertifyError, PcurveCheck,
+};
 use super::{band, frame, unit};
 use crate::FittedLaneOf;
 
@@ -1189,15 +1191,15 @@ fn dominance_row(chart: Chart, moved: Moved, s: &mut fuzz::Rng) -> Option<Domina
     let lemma = lemma_in(eight).ok()?;
     Some(Dominance {
         sampled: sampled(&pcurve, &carrier, &surf, t0, t1),
-        eight: read(eight).ok().map(|t| t.total()),
+        eight: read(eight).ok().map(|t| t.total().hi()),
         by_turn: read(crate::pcurve_cache::Parts::ByTurn)
             .ok()
-            .map(|t| t.total()),
-        lemma: lemma.total(),
+            .map(|t| t.total().hi()),
+        lemma: lemma.total().hi(),
         lemma_by_turn: lemma_in(crate::pcurve_cache::Parts::ByTurn)
             .ok()
-            .map(|t| t.total()),
-        term: lemma.0[moved.term().slot()],
+            .map(|t| t.total().hi()),
+        term: lemma.0[moved.term().slot()].hi(),
     })
 }
 
@@ -1303,10 +1305,11 @@ fn every_projected_term_is_load_bearing_in_a_pinned_sweep() {
     assert!(
         matches!(
             wrong_nappe_refusal(),
-            PcurveCertifyError::SectorRefused {
-                channel: SectorChannel::Lever,
+            PcurveCertifyError::Escalated {
+                check: PcurveCheck::Sector,
+                cause,
                 ..
-            }
+            } if cause.predicate == Some(super::super::projected::ProjectedRead::Lever.erased())
         ),
         "the cone's lever is load-bearing"
     );
@@ -1411,18 +1414,20 @@ fn wrong_nappe_refusal() -> PcurveCertifyError {
 
 /// **The cone's lever refuses typed, and on the lever**: a stored image
 /// on the wrong nappe with its branch centres turned to hold their
-/// sectors ([`wrong_nappe_refusal`]). At the interval scalar, where no
-/// schedule runs ahead of the envelope.
+/// sectors ([`wrong_nappe_refusal`]). The lever is a lower bound off the
+/// hull, so one below zero is undecided and shows no miss. At the interval
+/// scalar, where no schedule runs ahead of the envelope.
 #[test]
 fn the_wrong_nappe_refuses_on_the_cone_lever() {
     let err = wrong_nappe_refusal();
     assert!(
         matches!(
             err,
-            PcurveCertifyError::SectorRefused {
-                channel: SectorChannel::Lever,
+            PcurveCertifyError::Escalated {
+                check: PcurveCheck::Sector,
+                cause,
                 ..
-            }
+            } if cause.predicate == Some(super::super::projected::ProjectedRead::Lever.erased())
         ),
         "{err:?}"
     );
@@ -1955,13 +1960,16 @@ fn each_charts_conversion_is_tight_on_a_parallel_carrier() {
             )
             .map(|(terms, _)| terms)
             .unwrap_or_else(|e| panic!("{chart:?}: {e:?}"));
-            let incidence = terms.0[EnvelopeTerm::Incidence.slot()];
+            let incidence = terms.0[EnvelopeTerm::Incidence.slot()].hi();
             assert!(
                 incidence >= delta * (1.0 - 1e-6) && incidence <= 1.5 * delta,
                 "{chart:?} δ {delta:e}: incidence {incidence:e}"
             );
             let sup = sampled(&pcurve, &c, &surf, 0.0, 1.0);
-            assert!(terms.total() >= sup * (1.0 - 1e-9), "{chart:?} δ {delta:e}");
+            assert!(
+                terms.total().hi() >= sup * (1.0 - 1e-9),
+                "{chart:?} δ {delta:e}"
+            );
         }
     }
     let sphere = unit_sphere();
@@ -1983,7 +1991,7 @@ fn each_charts_conversion_is_tight_on_a_parallel_carrier() {
         )
         .map(|(terms, _)| terms)
         .expect("a circle reads no door");
-        let incidence = terms.0[EnvelopeTerm::Incidence.slot()];
+        let incidence = terms.0[EnvelopeTerm::Incidence.slot()].hi();
         assert!(
             incidence >= delta * (1.0 - 1e-6) && incidence <= 1.5 * delta,
             "a circle δ {delta:e} off the sphere: incidence {incidence:e}"
@@ -2033,6 +2041,7 @@ fn each_conversion_reads_its_stated_floors() {
         d,
         b,
     )
+    .map(|(inc, floor)| (inc.hi(), floor.hi()))
     .expect("a positive lever");
     let lever = alpha.cos() + 0.5 * alpha.sin();
     assert!(
@@ -2050,10 +2059,11 @@ fn each_conversion_reads_its_stated_floors() {
     assert!(
         matches!(
             mirror,
-            Err(PcurveCertifyError::SectorRefused {
-                channel: SectorChannel::Lever,
+            Err(PcurveCertifyError::Escalated {
+                check: PcurveCheck::Sector,
+                cause,
                 ..
-            })
+            }) if cause.predicate == Some(super::super::projected::ProjectedRead::Lever.erased())
         ),
         "{mirror:?}"
     );
@@ -2093,6 +2103,7 @@ fn each_conversion_reads_its_stated_floors() {
             d,
             b,
         )
+        .map(|(inc, floor)| (inc.hi(), floor.hi()))
         .unwrap_or_else(|e| panic!("{surf:?}: {e:?}"));
         assert!(close(inc, want), "{surf:?}: {inc:e} against {want:e}");
         assert!(close(floor, rho - d), "{surf:?}: floor {floor}");
@@ -2147,7 +2158,8 @@ fn moved_stored_scalars_are_dominated() {
         )
         .map(|(terms, _)| terms)
         .unwrap_or_else(|e| panic!("{what}: {e:?}"))
-        .total();
+        .total()
+        .hi();
         let sup = sampled(&pcurve, c, surf, t0, t1);
         assert!(sup > 1e-8, "{what}: the move is real ({sup:e})");
         assert!(
@@ -2415,7 +2427,8 @@ fn the_plane_envelope_dominates_a_carrier_off_the_plane() {
     )
     .map(|(terms, _)| terms)
     .expect("the plane reads no door")
-    .total();
+    .total()
+    .hi();
     let dense =
         super::super::harmonic_sup_rows::sampled_residual(&pcurve, (0.0, 1.0), &c, &plane, 2048);
     assert!(
@@ -2469,7 +2482,7 @@ fn a_cone_carrier_leaving_the_apex_is_dominated() {
     )
     .map(|(terms, _)| terms)
     .expect("the lever is positive on the nappe");
-    let incidence = terms.0[EnvelopeTerm::Incidence.slot()];
+    let incidence = terms.0[EnvelopeTerm::Incidence.slot()].hi();
     assert!(
         incidence >= sup * (1.0 - 1e-9),
         "incidence {incidence:e} under the displacement {sup:e}"
@@ -2507,7 +2520,7 @@ fn an_uncertified_part_refuses_only_inside_the_edges_interval() {
     let read = |hull: &super::super::projected::ProjectedHull| {
         super::super::projected::net_incidence(hull, edge, image.chart.locus(), &cylinder, 0.0, b)
     };
-    let (clean, _) = read(&hull).expect("the clean hull");
+    let clean = read(&hull).expect("the clean hull").0.hi();
     assert!(clean <= b.zero(), "{clean:e}");
     let inside = hull.spans.iter().position(|s| s.range.1 <= 0.5).unwrap();
     let past = hull.spans.iter().position(|s| s.range.0 >= 0.5).unwrap();

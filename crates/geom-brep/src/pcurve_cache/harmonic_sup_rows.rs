@@ -292,7 +292,7 @@ fn the_torus_parallels_still_winding_reads_its_drift_once() {
         1.0,
         &mut terms,
     );
-    let drift = terms.0[EnvelopeTerm::Drift.slot()];
+    let drift = terms.0[EnvelopeTerm::Drift.slot()].hi();
     assert!(
         (drift - d).abs() <= 4.0 * f64::EPSILON * d,
         "torus: drift {drift:e} for a radial circle of {d:e}"

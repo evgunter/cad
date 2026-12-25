@@ -15,7 +15,6 @@
 use core::f64::consts::{FRAC_PI_2, TAU};
 
 use geom_core::Interval;
-use geom_core::test_support::RawEnds as _;
 use test_utils::fuzz;
 
 use super::circle_lane_rows::{
@@ -1001,14 +1000,14 @@ fn the_extremes_are_covered_at_their_50_digit_distance() {
                 &carrier,
                 nappe_of(p.chart().locus()),
                 (t0, t1),
-                (t.total(), ti.total().hi())
+                (t.total().hi(), ti.total().hi())
             )
         );
         assert!(
-            t.total() >= exact && ti.total().hi() >= exact,
+            t.total().hi() >= exact && ti.total().hi() >= exact,
             "{what}: the envelopes {:e} (f64) and {:?} (Interval) are under the 50-digit \
              distance {exact:e}",
-            t.total(),
+            t.total().hi(),
             ti.total()
         );
     }
