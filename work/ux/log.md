@@ -4988,3 +4988,16 @@ cure).
   extrude's two slides are variables that it reads, so an edit to one makes its
   row another question. The compiler named the rest, as every kind and field is
   spelled out (`Node::beside`, `to_edit`).
+
+**2026-12-25 04:55Z. An open costs what the document holds** (PR 10879, one full review,
+its fixes read by the orchestrator).
+
+- **Four squares, and one shape: a read of the whole asked once for each
+  part.** Each alone looked cheap. Time the stages at three sizes, cure the
+  largest and time again, since each one hid the next.
+- **The growth is held by counts and not by a clock.** A row counts what an
+  evaluation derives of the whole document at two sizes and asks for one number.
+  A type that offers no pass over the document needs no count.
+- **"In step" is a claim about the shapes that were timed.** The review timed one
+  family of thousands, which nobody had, and it was still a square. The title's
+  claim was narrowed and the rest has a row.
