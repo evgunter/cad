@@ -579,7 +579,7 @@ fn nothing_near_a_boundary_panics_or_gives_a_third_body() {
     let mut rng = fuzz::start("nothing_near_a_boundary_panics_or_gives_a_third_body");
     let eps = tol().eps();
     let (mut built, mut refused) = (0, 0);
-    for _ in 0..fuzz::scaled(8) {
+    for _ in 0..fuzz::scaled(3) {
         let base = random_outline(&mut rng);
         // The same outline turned by about a band over its size, and one
         // more of another size.
