@@ -86,7 +86,7 @@
 pub use crate::rows::{HalfAngleRows, SubdivisionRows, TouchRows};
 use geom_core::bisect::{Step, bisect};
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{OneSided, Wanting, decide, one_sided};
+use geom_core::k_stats::{Wanting, decide};
 use geom_core::ladder::{Answering, Climb, Rung, climb, decided};
 use geom_core::period::Period;
 use geom_core::{Band, Decide, Indeterminate, Margin, Real, Rounded, Sign};
@@ -899,20 +899,22 @@ const ROUTE: &str = "each piece settled is settled at every member by a bound ov
 /// [`certified_subdivision`]'s walk, placing touches where `touch` is
 /// given ([`certified_subdivision_touching`]).
 ///
-/// **What it leaves on the record is its answer.** Where the walk cuts, and
-/// which test settles a piece, are its route (DESIGN
+/// **What it leaves on the record: nothing of an answer.** Where the walk
+/// cuts, and which test settles a piece, are its route (DESIGN
 /// `[verdicts.consumers]`): a member of the box may cut elsewhere. What it
-/// hands on holds at every member whichever way that member's walk goes. A
+/// hands on holds at every member whichever way that member's walk goes: a
 /// piece settled holds no root, by a bound over the whole piece; a root's
 /// enclosure holds each member's one root on a piece shown monotone; and
-/// outside the windows there is no other. So:
-/// - the readings a root or a touch is admitted on are on the record;
-/// - a piece it refuses keeps what was left undecided on the way to it: at
-///   the cuts that made it, at every piece it was cut from, and in it. Read
-///   past, they go with its window ([`Refused`]); else the walk refuses, and
-///   they are put to rest here;
-/// - a refusal of the whole turn rests on everything the walk left
-///   undecided.
+/// outside the windows there is no other. A root or a touch is handed on
+/// only where its residual reads zero, so that reading says no more than the
+/// root does. Nor is it the span's: the walk goes round the whole turn, and
+/// past the span a member may read a root where the box refuses a window.
+///
+/// **What a refusal rests on.** A piece refused keeps what was left
+/// undecided on the way to it: at the cuts that made it, in every piece it
+/// was cut from, and in it. Read past, that goes with its window
+/// ([`Refused`]); else the walk refuses, and it is put to rest here. A
+/// refusal of the whole turn rests on all that the walk left undecided.
 #[allow(clippy::too_many_arguments)] // `walk_the_turn`'s
 fn subdivision<N: geom_core::decision::Names, T: Decide>(
     terms: Terms<'_, T>,
@@ -924,39 +926,17 @@ fn subdivision<N: geom_core::decision::Names, T: Decide>(
     past: bool,
     band: Band,
 ) -> Result<Walk<T>, RootRefusal> {
-    let mut admitted = Vec::new();
-    // Each reading that a refusal rests on is taken in the walk's own
-    // frames; nothing else in this one is an answer's.
+    // What a refusal rests on is taken in the walk's own frames.
     let (walk, _route) = Wanting::reading(ROUTE, || {
-        walk_the_turn(
-            terms,
-            residual,
-            frame,
-            rows,
-            slack,
-            touch,
-            past,
-            &mut admitted,
-            band,
-        )
+        walk_the_turn(terms, residual, frame, rows, slack, touch, past, band)
     });
-    match walk {
-        Ok(walk) => {
-            for reading in admitted {
-                let _ = reading.rests();
-            }
-            Ok(walk)
-        }
-        Err((why, open)) => {
-            let _ = open.rests();
-            Err(why)
-        }
-    }
+    walk.map_err(|(why, open)| {
+        let _ = open.rests();
+        why
+    })
 }
 
-/// [`subdivision`]'s walk, off the record: the readings its answer is
-/// admitted on go to `admitted`, and a refusal comes beside what it rests
-/// on.
+/// [`subdivision`]'s walk, a refusal beside what it rests on.
 #[allow(clippy::too_many_lines, clippy::too_many_arguments)] // one walk: the cut, the pieces, the bisection
 fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
     terms: Terms<'_, T>,
@@ -966,7 +946,6 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
     slack: Option<&RootSlack<'_, N, T>>,
     touch: Option<&TouchRows<N>>,
     past: bool,
-    admitted: &mut Vec<OneSided>,
     band: Band,
 ) -> Result<Walk<T>, (RootRefusal, Wanting)> {
     let SubdivisionFrame {
@@ -1216,16 +1195,12 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
             };
             let root = (residual(lo).abs() - residual(hi).abs()).select_le_zero(lo, hi);
             let bracket = Bisected { lo, hi, speed_hi };
-            let on = one_sided(rows.side(), Margin::of(residual(root)), band, ROUTE);
-            match (on.shows(), on.undecided()) {
-                (Some(Sign::Zero), _) => {}
-                (None, Some(diag)) => {
-                    let _ = on.rests();
-                    return Step::Stop((None, RootRefusal::Touch(diag)));
-                }
+            match decide(rows.side(), Margin::of(residual(root)), band) {
+                Ok(Sign::Zero) => {}
+                Err(diag) => return Step::Stop((None, RootRefusal::Touch(N::erase(diag)))),
                 // Definitely off beside a sign change: the residual's
                 // step between adjacent scalars is past the band.
-                (Some(Sign::Positive | Sign::Negative) | None, _) => {
+                Ok(Sign::Positive | Sign::Negative) => {
                     return Step::Stop((
                         None,
                         Unsettled::Meter {
@@ -1254,11 +1229,9 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
                                 .select_le_zero(window.max(least_slope), least_slope)
                         });
                 let arc = speed_hi * reach / lever;
-                let within = one_sided(meter.row, Margin::of(arc), band, ROUTE);
-                match within.shows() {
-                    Some(Sign::Zero | Sign::Negative) => admitted.extend([on, within]),
-                    Some(Sign::Positive) | None => {
-                        let _ = within.rests();
+                match decide(meter.row, Margin::of(arc), band) {
+                    Ok(Sign::Zero | Sign::Negative) => {}
+                    Ok(Sign::Positive) | Err(_) => {
                         // The true root lies within the slack of it.
                         let slack = reach / lever;
                         return Step::Stop((
@@ -1277,8 +1250,6 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
                         ));
                     }
                 }
-            } else {
-                admitted.push(on);
             }
             roots.push(root);
             brackets.push(bracket);
@@ -1315,10 +1286,10 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
                     (l, r),
                 );
                 let at = (lo + hi) / two;
-                let on = one_sided(rows.side(), Margin::of(residual(at)), band, ROUTE);
-                if on.shows() != Some(Sign::Zero) {
-                    let _ = on.rests();
-                } else {
+                if matches!(
+                    decide(rows.side(), Margin::of(residual(at)), band),
+                    Ok(Sign::Zero)
+                ) {
                     // Convex on the piece (`curve`, read above), `G` is
                     // least near `θ*`: where `G ≤ 0`, `|F|` is at most
                     // the fall, and the residual at most that over the
@@ -1327,10 +1298,8 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
                     let slope_hi = g1.magnitude();
                     let fall = (-oriented(g0)).upper_end().max(T::zero())
                         + slope_hi.powi(2) / (two * curve);
-                    let within =
-                        one_sided(touch.stretch(), Margin::of(fall / f_per_metre), band, ROUTE);
-                    match (within.shows(), within.undecided()) {
-                        (Some(Sign::Zero), _) => {
+                    match decide(touch.stretch(), Margin::of(fall / f_per_metre), band) {
+                        Ok(Sign::Zero) => {
                             let level = clear_of_a_touch::<T>(band);
                             let past = |t: T, start: Sign| {
                                 let r = residual(t);
@@ -1354,14 +1323,10 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
                                 clear: (from, to),
                                 above: sl == Sign::Positive,
                             });
-                            admitted.extend([on, within]);
                             return Step::Settled;
                         }
-                        (None, Some(diag)) => {
-                            let _ = within.rests();
-                            return Step::Stop((None, RootRefusal::Touch(diag)));
-                        }
-                        (Some(Sign::Positive | Sign::Negative) | None, _) => {}
+                        Err(diag) => return Step::Stop((None, RootRefusal::Touch(N::erase(diag)))),
+                        Ok(Sign::Positive | Sign::Negative) => {}
                     }
                 }
             }

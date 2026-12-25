@@ -446,7 +446,13 @@ pub(super) fn conic_quadric_method<T: Decide>(
         geom::Surface::Cone { frame, .. } => {
             let roots = CircleRoots::of(&walked.roots)
                 .ok_or("a conic read more roots against a cone than its degree allows")?;
-            match off_the_apex(&conic, frame.origin(), roots, band) {
+            let clear = geom_core::k_stats::step(
+                "each root is read clear of the apex, the turn's off the span among them, \
+                 and a root handed on says so",
+                || off_the_apex(&conic, frame.origin(), roots, band),
+                Result::is_ok,
+            );
+            match clear {
                 Ok(_) => walked,
                 Err(why) => Walked::whole((t0, t1), MeetFault::Unsettled(why)),
             }

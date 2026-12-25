@@ -2178,6 +2178,10 @@ const ORDER_CONTRADICTS: &str =
 /// own).
 type Item<T> = (T, OnSpan<<T as Real>::Value>, Point3<T>, usize, T);
 
+/// Why a root placed past the span leaves nothing on the record: a member
+/// may find one there where the box refuses a window off the span.
+const PAST_THE_SPAN: &str = "a root past the span is the carrier's and not the span's";
+
 /// An end's run while the roots are placed ([`place`]): the first root
 /// it joins and its parameter, the hull of every joined root's parameter,
 /// and whether it joins several.
@@ -2415,7 +2419,12 @@ pub(super) fn place_past<T: Decide>(
         let placed = match past_end {
             Some((l, fault, open)) => {
                 let (lo, hi) = l.ends();
-                match located_place(span, [read(root), read(lo), read(hi)], (lo, hi)) {
+                let readings = geom_core::k_stats::step(
+                    PAST_THE_SPAN,
+                    || [root, lo, hi].map(&read),
+                    |places| places.iter().all(|at| matches!(at, Ok(RootPlace::Past))),
+                );
+                match located_place(span, readings, (lo, hi)) {
                     Ok(at) => {
                         if matches!(at, RootPlace::Joined(_)) {
                             located.push((index, l));
@@ -2433,10 +2442,16 @@ pub(super) fn place_past<T: Decide>(
                     }
                 }
             }
-            None => place_by_runs(span, t, on, band).and_then(|at| match stated {
-                Some(along) => every_candidates(span, (t, at), along, band),
-                None => Ok(at),
-            }),
+            None => geom_core::k_stats::step(
+                PAST_THE_SPAN,
+                || {
+                    place_by_runs(span, t, on, band).and_then(|at| match stated {
+                        Some(along) => every_candidates(span, (t, at), along, band),
+                        None => Ok(at),
+                    })
+                },
+                |at| matches!(at, Ok(RootPlace::Past)),
+            ),
         };
         // The parameters every candidate of the root lies in.
         let (lo, hi) = stated.map_or((t, t), Along::over);
