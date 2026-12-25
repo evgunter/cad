@@ -9,12 +9,13 @@
 //! [`bound`], never off whether the polish converged. **One reader takes
 //! the place as it is**: a pair with both its points in the ring of a meeting
 //! already found (`Seat`) is taken for that meeting, and neither its gap nor
-//! its window is read (`Found::read_with`). Two things hold that. A polish that ran
-//! from another meeting into that ring would lose the other, so the walk reads
-//! first whether the pair can stand for another than its pieces' (`walk`'s
-//! `strayed`); the pose's basin is proved, or the pose refuses. And over a box
-//! the polish lands at one place and a member's at another, so the ring is
-//! asked about every place where a member's can lie ([`Along::members`]).
+//! its window is read (`Found::read_with`). Two things hold that. A polish
+//! that ran from another meeting into that ring would lose the other, so the
+//! walk reads first whether the pair can stand for another than its pieces'
+//! (`walk`'s `strayed`); the pose's basin is proved, or the pose refuses. And
+//! over a box the polish lands at one place and a member's at another, so the
+//! ring is asked about every place where a member's can lie
+//! ([`Along::members`]).
 //!
 //! **It runs on the value channel** (`T: Decide<Value = T>`), so no pair
 //! leaves it with a tangent that is not true: its callers read it through

@@ -1185,9 +1185,9 @@ impl<T: Decide> Seat<T> {
 }
 
 /// [`Ring`] about the meetings at `found`: in it, short of the far edge
-/// ([`far_edge`]) from one at every point of `seat`. A distance left open is no part of the answer
-/// where a later one puts the point in a ring, so its record waits for the
-/// rest.
+/// ([`far_edge`]) from one at every point of `seat`. A distance left open is no
+/// part of the answer where a later one puts the seat in a ring, so its record
+/// waits for the rest.
 fn ring<T: Decide>(
     found: impl IntoIterator<Item = Point3<T>>,
     seat: impl Into<Seat<T>>,
