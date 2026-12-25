@@ -85,7 +85,7 @@ use geom_core::k_stats::{decide_across_reported, decide_reported};
 use geom_core::{Band, Decide, Decided, Margin, MarginDiag, Point3, Real, Sign, Vec3};
 
 use super::cylinders::RegionPlacement;
-use super::ruling::{self, End, Form, RuledCone, RulingRead, Swept};
+use super::ruling::{self, End, Form, FormKind, RuledCone, RulingRead, Swept};
 use super::{
     ClassCarrier, Coincident, ComponentEnds, ComponentShape, Components, NoCarrier, NodeEnd,
     NodeEnds, NodeLine, PairPose, PairSection, PairSide, RaySense, SectionComponent,
@@ -361,10 +361,10 @@ fn ruled<T: Real>(cone: Carrier<T>, partner: Form<T>, region: ExtentBall<T>) -> 
 fn normal_at<T: Real>(ruled: &RuledCone<T>) -> Vec3<T> {
     let Form { at, d, .. } = ruled.partner;
     let w = ruled.apex - at;
-    match (ruled.partner.sphere_radius(), ruled.partner.cone_slope()) {
-        (Some(_), _) => w.normalize(),
-        (None, None) => (w - d * w.dot(d)).normalize(),
-        (None, Some(slope)) => (w * slope.squares().1 - d * d.dot(w)).normalize(),
+    match ruled.partner.kind {
+        FormKind::Sphere(_) => w.normalize(),
+        FormKind::Cylinder(_) => (w - d * w.dot(d)).normalize(),
+        FormKind::Cone(slope) => (w * slope.squares().1 - d * d.dot(w)).normalize(),
     }
 }
 
@@ -949,13 +949,11 @@ impl<T: Real> RuledCone<T> {
     /// the partner's double cone ([`crate::cone_elevation`]).
     fn partner_residual(&self, p: Point3<T>) -> T {
         let Form { at, d, .. } = self.partner;
-        if let Some(r) = self.partner.sphere_radius() {
-            return (p - at).norm() - r;
-        }
-        match (self.partner.radius(), self.partner.cone_slope()) {
+        match self.partner.kind {
+            FormKind::Sphere(r) => (p - at).norm() - r,
             // `d` is the partner line's own unit direction, as `Form`
             // took it ([`Form::cylinder`]): checked, its bits kept.
-            (Some(r), _) => {
+            FormKind::Cylinder(r) => {
                 geom::Line {
                     origin: at,
                     dir: geom_core::UnitVec3::checked(d),
@@ -963,14 +961,13 @@ impl<T: Real> RuledCone<T> {
                 .distance(p)
                     - r
             }
-            (None, Some(slope)) => {
+            FormKind::Cone(slope) => {
                 let axis = geom::Line {
                     origin: at,
                     dir: geom_core::UnitVec3::checked(d),
                 };
                 crate::cone_elevation(axis, slope, None, p)
             }
-            (None, None) => unreachable!("a cone's partner is a cylinder, a cone or a sphere"),
         }
     }
 }
@@ -1001,9 +998,10 @@ enum SphereTangency<T: Real> {
 /// # Errors
 ///
 /// [`SectionError::Escalated`] where the sweep escalates, or a
-/// crossing's turn or side is in band ([`crossing_turn`],
-/// [`crossing_side`]); [`SectionError::Unordered`] where either is
-/// decided `Zero`; and [`SectionError::Unaccounted`] where its readings
+/// crossing's ruling, turn or side is in band
+/// ([`RulingRead::CrossingRuling`], [`crossing_turn`],
+/// [`crossing_side`]); [`SectionError::Unordered`] where one is decided
+/// `Zero`; and [`SectionError::Unaccounted`] where its readings
 /// disagree or the passes through the apex are not the stance's.
 pub(crate) fn cone_ruled<T: Decide>(
     mut pose: ConeRuledPose<T>,
@@ -1243,7 +1241,7 @@ impl<T: Decide> Nodes<T> {
                     if out.keys.iter().any(|k| k.0 == Some(phi)) {
                         continue;
                     }
-                    let x = pose.ruled.crossing(phi);
+                    let x = pose.ruled.crossing(phi, band)?;
                     let [a, b, c] = x.form;
                     let (flip, l1) = crossing_turn(x.lines, x.normal, lever, band)?;
                     // The sector from `lines[0]` to `lines[1]` holds the

@@ -2946,3 +2946,53 @@ fn a_curves_pieces_read_as_each_pieces_cover_does() {
         assert_eq!(at_iv.0, at_iv.1, "Interval, curve {index}");
     }
 }
+
+/// **A loop's cover over a window ends where the window does, motion and
+/// all**: at a dual the first piece's net starts at the loop's point at the
+/// window's start and the last ends at its end's, each with the tangent the
+/// loop reads there, over a window inside the two turns, one whole turns
+/// off, one that starts at a knot and one over the base turn. Red where the
+/// view's end is a number: the piece then ends still.
+#[test]
+fn a_loops_cover_ends_with_its_windows_motion() {
+    use crate::cover::{Node, Piece, SPLINE_PIECES};
+    let points: Vec<Point3<f64>> = (0..11)
+        .map(|i| {
+            let a = core::f64::consts::TAU * f64::from(i) / 11.0;
+            Point3::new(2.0 * a.cos(), a.sin(), 0.3 * (2.0 * a).cos())
+        })
+        .collect();
+    let plain = crate::PeriodicNurbs3::interpolate(&points).unwrap();
+    let knot = plain.turn_breaks()[4];
+    let of = plain.fixture_at(Dual::constant);
+    let carrier = Curve3::Periodic(std::sync::Arc::new(of.clone()));
+    // The pieces are the last thing the cover is met with, hulled in order.
+    fn pieces(node: &Node<Dual<f64>>) -> Vec<&[Point3<Dual<f64>>]> {
+        match node {
+            Node::Meet(chain) => pieces(chain.rest.last().unwrap()),
+            Node::Hull(chain) => core::iter::once(&*chain.first)
+                .chain(&chain.rest)
+                .flat_map(pieces)
+                .collect(),
+            Node::Piece(Piece::Net(net)) => vec![net],
+            other => panic!("a loop's cover is made of nets: {other:?}"),
+        }
+    }
+    for (a, b) in [(0.13, 0.71), (6.2, 6.9), (knot, knot + 0.3), (0.0, 1.0)] {
+        let (lo, hi) = (Dual::new(a, 1.0), Dual::new(b, -0.5));
+        let cover = carrier.cover_over(ParamWindow::new(lo, hi)).unwrap();
+        let nets = pieces(&cover.0);
+        assert!(nets.len() >= SPLINE_PIECES as usize, "{}", nets.len());
+        let (first, last) = (nets[0], nets[nets.len() - 1]);
+        for (p, t) in [(first[0], lo), (last[last.len() - 1], hi)] {
+            let q = of.eval(t);
+            for (p, q) in [(p.x, q.x), (p.y, q.y), (p.z, q.z)] {
+                assert!(
+                    (p.value - q.value).abs() < 1e-12 && (p.deriv - q.deriv).abs() < 1e-9,
+                    "[{a}, {b}] at {t:?}: {p:?}, the loop's {q:?}"
+                );
+            }
+            assert!(q.y.deriv.abs() + q.x.deriv.abs() > 0.1, "the end moves");
+        }
+    }
+}

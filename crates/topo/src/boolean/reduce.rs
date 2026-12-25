@@ -10858,7 +10858,7 @@ mod settle_in_face_rows {
         let half = core::f64::consts::FRAC_PI_4;
         let cone = geom::Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(half),
+            slope: geom::ConeSlope::fixture_half_angle(half),
         };
         let (y, face) = super::spline_face_rows::sheet_on(cone, (0.2, 1.4));
         let beside = 0.9 * Band::linear(Tol::witness()).unwrap().zero();
