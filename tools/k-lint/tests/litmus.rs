@@ -272,7 +272,12 @@ fn a_length_read_within_the_band_fires_rule_one_past_eps() {
         );
         (reasons, zero_arm_usage(s.margin, s.band_zero, token))
     };
-    for length in [zero.next_up(), 3.0 * zero, 0.999 * escalate, escalate.next_down()] {
+    for length in [
+        zero.next_up(),
+        3.0 * zero,
+        0.999 * escalate,
+        escalate.next_down(),
+    ] {
         assert_eq!(
             lint(length),
             (vec![Reason::LengthInBand], None),

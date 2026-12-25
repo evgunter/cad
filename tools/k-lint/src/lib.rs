@@ -1563,7 +1563,10 @@ mod tests {
         // trigger E6 names. If this pair ever grows, the driver row's recorded
         // justification has to be re-read, so it is pinned here.
         let rule1: Vec<Reason> = Reason::ALL.into_iter().filter(|r| r.rule() == 1).collect();
-        assert_eq!(rule1, vec![Reason::InBand, Reason::LengthInBand, Reason::Invalid]);
+        assert_eq!(
+            rule1,
+            vec![Reason::InBand, Reason::LengthInBand, Reason::Invalid]
+        );
         // And `ALL` really is every variant: a missing one would make
         // the tally under-count without failing anything.
         let mut seen = std::collections::BTreeSet::new();
