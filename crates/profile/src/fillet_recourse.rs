@@ -218,8 +218,8 @@ pub const FILLET_STORED_FORM_INBAND_RECOURSE: &str = "drop the fillet; or, if th
 /// the same margin. An arc's end serves the sharp leg and a fused verb's
 /// incoming arc alike.
 pub(crate) const JUNCTION_TURN_LEVER: &str = "if the angle is real, lengthen the shorter leg (or \
-     grow an arc's radius); if smooth, continue smoothly (`tangent`) in place of a direction, \
-     into a line of length (`line`) or an arc by its end (`End`); otherwise move the geometry";
+     grow an arc's radius); if smooth, continue smoothly (`tangent`) instead of a direction, \
+     into a line of length (`line`) or arc by its end (`End`); otherwise move the geometry";
 
 /// The same reading at the SEAM, undecided
 /// ([`crate::EscalatedAt::Seam`]) or zero at tolerance

@@ -210,7 +210,7 @@ fn from_a_leg_end_the_derived_departure_is_junction_checked() {
         "a derived departure along the incoming leg",
     );
     assert!(
-        msg.contains("an arc by its end (`End`)"),
+        msg.contains("or arc by its end (`End`)"),
         "the recourse names the tangent-departing spelling: {msg}"
     );
     // The recourse builds that very arc: it arrives along (0, 1).
@@ -513,7 +513,7 @@ fn the_token_on_the_stadium_refuses_at_the_departure() {
         PathErrorKind::JunctionTurnWithinTolerance,
         "arc_onto's tangent closer on the stadium",
     );
-    assert!(msg.contains("an arc by its end (`End`)"), "{msg}");
+    assert!(msg.contains("or arc by its end (`End`)"), "{msg}");
     closes(
         &with(
             stadium,

@@ -101,8 +101,8 @@ fn the_undecided_endings_follow_the_gates_kind() {
         segment_index: 1,
     };
     let junction = "if the angle is real, lengthen the shorter leg (or grow an arc's radius); \
-                    if smooth, continue smoothly (`tangent`) in place of a direction, \
-                    into a line of length (`line`) or an arc by its end (`End`); otherwise move the geometry";
+                    if smooth, continue smoothly (`tangent`) instead of a direction, \
+                    into a line of length (`line`) or arc by its end (`End`); otherwise move the geometry";
     let cases = [
         (
             "a junction's turn, value",

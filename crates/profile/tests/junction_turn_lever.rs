@@ -356,9 +356,9 @@ fn a_near_zero_turn_on_a_long_leg_is_refused_with_a_recourse_that_fits() {
             let shown = err.to_string();
             for offered in [
                 "lengthen the shorter leg",
-                "continue smoothly (`tangent`) in place of a direction, into",
+                "continue smoothly (`tangent`) instead of a direction, into",
                 "a line of length (`line`)",
-                "an arc by its end (`End`)",
+                "arc by its end (`End`)",
             ] {
                 assert!(
                     shown.contains(offered),

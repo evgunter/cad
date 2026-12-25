@@ -2830,7 +2830,7 @@ impl<T: Real> Tell for PathError<T> {
                  entry\'s outgoing direction: it misses by {margin} over the arriving \
                  leg\'s {arm} arm. {recourse}",
                 recourse = geom_core::move_recourse!(
-                    "so it arrives along that side, or end at Start undeclared, at a corner; for \
+                    "so it arrives along that side, or end at Start undeclared, a corner; for \
                      an arc tangent at both ends, use \"head at angle\" (`angle`), \"fillet corner\" (`fillet`) and \"close with \
                      the fillet\" (`to`)"
                 ),

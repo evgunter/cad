@@ -247,9 +247,12 @@ fn an_arc_by_its_end_off_a_leg_is_told_to_continue_smoothly() {
         let (_, ev) = session.landed_pair().expect("landed");
         ev.node_error(profile).map(|e| e.kind.to_string())
     };
-    let refused = shown(&chain(None)).expect_err("no direction is bound");
+    let ended = |steps: &[Step<f64>]| shown(steps).expect("the leg draws").loops[0].end.clone();
+    let LoopEnd::Refused(cut) = ended(&chain(None)) else {
+        panic!("no direction is bound")
+    };
     for said in [
-        refused.to_string(),
+        cut.refusal.to_string(),
         evaluated(&chain(None)).expect("evaluation refuses it too"),
     ] {
         assert!(
@@ -267,7 +270,7 @@ fn an_arc_by_its_end_off_a_leg_is_told_to_continue_smoothly() {
         Step::Turn(0.3),
     ] {
         let steps = chain(Some(before));
-        shown(&steps).unwrap_or_else(|e| panic!("{before:?}: {e}"));
+        assert!(ended(&steps).closes(), "{before:?}");
         assert_eq!(evaluated(&steps), None, "{before:?}");
     }
 }
