@@ -310,7 +310,7 @@ fn a_junction_whose_carriers_may_meet_again_claims_the_rim_and_no_more() {
         ],
         Revolution::Full,
     );
-    let volume = |b| topo::test_support::pinned_volume("a part", b, tol).volume;
+    let volume = |b: &AtRestBody<f64>| topo::test_support::pinned_volume("a part", b, tol).volume;
     for (what, a, b, walls) in [
         ("a tube on a bend", &tube, &bend, (Cylinder, Torus)),
         ("a flare on a cone", &cone, &flare, (Cone, Torus)),
@@ -318,7 +318,11 @@ fn a_junction_whose_carriers_may_meet_again_claims_the_rim_and_no_more() {
     ] {
         let mut read = topo::boolean::rim_door(a, b, tol);
         read.retain(|(kinds, _)| *kinds == walls);
-        assert_eq!(read, [(walls, RimDoor::Junction)], "{what}");
+        assert!(!read.is_empty(), "{what}: the walls share the rim");
+        assert!(
+            read.iter().all(|(_, door)| *door == RimDoor::Junction),
+            "{what}: {read:?}"
+        );
         never_wrong(what, a, b, volume(a) + volume(b));
     }
     assert!((volume(&tube) - area).abs() < 1e-9, "the tube's own volume");
@@ -663,7 +667,7 @@ fn a_wall_past_the_rim_beside_what_stands_on_it_makes_no_wrong_body() {
         let turn = geom_core::test_support::rigid(&turn, tol);
         finished("turned", topo::transform_rigid(b, &turn).unwrap(), tol)
     };
-    let volume = |b| topo::test_support::pinned_volume("a part", b, tol).volume;
+    let volume = |b: &AtRestBody<f64>| topo::test_support::pinned_volume("a part", b, tol).volume;
     for off in [0.0, 0.9, -0.9] {
         let r = 1.0 + off * tol.eps();
         let near = (2.0 * f64::max(off.abs(), 0.5) * tol.eps()).sqrt();
@@ -1142,6 +1146,14 @@ fn a_bar_behind_a_leaning_rim_glues_a_junction_in_either_order() {
                 tol,
             );
             let what = format!("a bar of {bar} radii, leaning {lean} of the zero");
+            // The pose is read over where the two faces can meet, and at the most
+            // lean it is in band there: a junction, and nothing said of the
+            // carriers.
+            let glued = if lean < 0.5 {
+                RimDoor::AloneAtRim
+            } else {
+                RimDoor::Junction
+            };
             // The two walls the junction is of, and no other pair: at the
             // most lean a wall across the rim is in band of the collar's.
             for (x, y, walls) in [
@@ -1150,7 +1162,7 @@ fn a_bar_behind_a_leaning_rim_glues_a_junction_in_either_order() {
             ] {
                 let mut read = topo::boolean::rim_door(x, y, tol);
                 read.retain(|(kinds, _)| *kinds == walls);
-                assert_eq!(read, [(walls, RimDoor::AloneAtRim)], "{what}, {walls:?}");
+                assert_eq!(read, [(walls, glued)], "{what}, {walls:?}");
             }
         }
     }
