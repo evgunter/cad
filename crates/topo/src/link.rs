@@ -1415,13 +1415,21 @@ impl Answer for Material {
         let along = match self {
             Self::In | Self::Out => None,
             Self::On(_) => Some(Sign::Zero),
-            Self::Boundary => Some(Sign::Positive),
+            Self::Boundary => Some(if fault(6) { Sign::Zero } else { Sign::Positive }),
         };
         Says {
             sign: self.side(),
             beside: [along.map(|sign| (LinkRead::Along.erased(), sign)), None],
         }
     }
+}
+
+/// Review: the planted fault `REVIEW_FAULT` names.
+fn fault(n: u32) -> bool {
+    static F: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *F.get_or_init(|| {
+        std::env::var("REVIEW_FAULT").map_or(0, |v| v.parse().expect("a fault's number"))
+    }) == n
 }
 
 /// The attempts of [`Cone::reads_tied`]'s question.
@@ -2570,7 +2578,7 @@ impl<T: Decide> Cone<T, Dir<T>> {
     ) -> Result<Material, Unread<T>> {
         let material = self.asked_tied(q, given, (departed, unreferenced), band, |m| m)?;
         if let Material::On(k) = material {
-            for j in 0..=k {
+            for j in 0..=(if fault(5) { 0 } else { k }) {
                 let here = if j == k { Sign::Positive } else { Sign::Zero };
                 k_stats::answered(LinkRead::Sheet, here);
             }
@@ -2646,7 +2654,7 @@ impl<T: Decide> Cone<T, Dir<T>> {
                             Some(false),
                             "a gathered cone closes by construction"
                         );
-                        self.reads_given_departed(q, given, (departed, unreferenced), rd)
+                        k_stats::step("fault 9", || self.reads_given_departed(q, given, (departed, unreferenced), rd), |r| fault(9) && r.is_ok())
                             .map(|material| Answered::<A, ()>::bare(tell(material)))
                             .map_err(|why| Ended {
                                 ending: crate::ray_walk::ending_of(why.refusal()),
@@ -2657,7 +2665,7 @@ impl<T: Decide> Cone<T, Dir<T>> {
                         let on_a_margin =
                             earlier.any(|end, _| matches!(end, AttemptEnd::Undecided(_)));
                         Err(Ended {
-                            ending: if on_a_margin {
+                            ending: if on_a_margin || fault(2) {
                                 AttemptEnd::Unread
                             } else {
                                 AttemptEnd::Undecided(Indeterminate {
@@ -2734,7 +2742,10 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
 
     /// [`Cone::side`], keeping why it read nothing ([`metric::settle_as`]).
     fn settle_side(&self, s: &Sector<T, R>, q: R, rd: R::On) -> Result<Sign, Unsettled<T>> {
-        q.side(self.p, s, rd)
+        match q.side(self.p, s, rd) {
+            Err(Unsettled::InBand(_)) if fault(4) => Ok(Sign::Positive),
+            read => read,
+        }
     }
 
     /// **Whether the cone closes**: every sector bound is the bound of an
@@ -3073,6 +3084,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         // decide, or a reference refused out at its reach.
         let mut in_band =
             (0..against.len()).any(|t| !own[t] || matches!(against[t], Against::Off(_)));
+        let mut tried = false;
         let climbed = climb(Answering::First, references, |(arc, t, base, w)| {
             let mut refused = |why: Unread<T>| match arc {
                 ArcReach::Near => Rung::refused(why, Unread::refusal, Err),
@@ -3081,16 +3093,19 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
                     Rung::Passes
                 }
             };
-            if let Err(why) = q.clears(p, w, arc, rd) {
+            if let Err(why) = q.clears(p, w, arc, rd).or_else(|e| if fault(8) { Ok(()) } else { Err(e) }) {
                 return refused(Unread::Arc { sector: None, why });
             }
             let mut held = base == Sign::Negative;
+            held ^= fault(1) && t % 2 == 1;
+            held ^= fault(7) && std::mem::replace(&mut tried, true);
             for (k, s) in self.sectors.iter().enumerate() {
                 if k == t {
                     continue;
                 }
                 match self.crossing(s, sides[k], q, w, reach[k], rd) {
                     Ok(crossed) => held ^= crossed != 0,
+                    Err(Unsettled::Unplaced) if fault(3) => {}
                     Err(why) => {
                         return refused(Unread::Arc {
                             sector: Some(k),
@@ -8424,6 +8439,9 @@ mod apart_rows;
 mod dir_rows;
 #[cfg(test)]
 mod on_record_rows;
+
+#[cfg(test)]
+mod review_10855;
 
 #[cfg(test)]
 mod probe_rows;

@@ -1469,6 +1469,29 @@ pub fn posed_boxes(
     finished(what, body, tol)
 }
 
+/// Review: [`posed_boxes`] over any footprints (counterclockwise) and
+/// heights, the gate's refusal kept.
+#[cfg(test)]
+pub(crate) fn review_prisms(
+    prisms: &[(Vec<(f64, f64)>, (f64, f64))],
+    pose: &Pose,
+    tol: Tol,
+) -> Result<AtRestBody<f64>, crate::NotFinished> {
+    let mut body = Body::<f64>::new();
+    for (foot, z) in prisms {
+        prism_ops(
+            &mut body,
+            foot,
+            *z,
+            |x, y, z| pose.at([x, y, z]),
+            FaceGeometry::Certified,
+            tol,
+        );
+    }
+    describe_as_intersections(&mut body, tol);
+    <f64 as crate::AtRestPolicy>::finish(crate::Built::of(body), tol)
+}
+
 #[cfg(test)]
 mod tests {
     use super::corner_sweep;
