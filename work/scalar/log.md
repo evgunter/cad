@@ -2937,7 +2937,7 @@ The bounds' gate, settled at its first stop: its subject is the integer constant
 
 **The first bound unit owes three rows in `sweep`.** PR 10923 carries its commits and reads `a_row_restated_a_whole_period_over_is_no_row`, `a_loop_moved_a_period_over_is_no_rows` and `a_tampered_branch_is_refused_at_rest` as undecided where they expect a definite refusal. It is the case that unit filed for `topo` (`a-wrong-stated-image-is-undecided-where-a-measured-point-would-show-the-miss`), and it had not run `sweep`. It re-states them, and says in that row what a caller at `f64` is told to do about a refusal that no tolerance mends.
 
-**The cone pair's closed form** has a better pair of conditions than its row gives: the shared plane holds a direction that the partner states, which is never nearer than α to the cone's axis, so near parallel axes nothing need refuse. Its choice between the two rulings became a decision that refuses in band; the lane shows first that no body that builds today is lost by it.
+**The cone pair's closed form** has a better pair of conditions than its row gives, about 36 times more accurate at the same scaling, `1/ω²` in the angle between the axes (measured by the lane; a first figure of `1/ω` was withdrawn). The point keeps to the ruled cone and misses the partner by the gap, so the lost digits slide it along both surfaces and nothing is refused for them. The sweep itself refuses every cone pair tried at `ω ≤ 0.1`. The choice between the two rulings became a decision that refuses in band; the lane shows first that no body that builds today is lost by it.
 
 **Lesson:** to a lane, "end your runs" read as "stop them", and the parity rows of PR 10923 were not run. Say "let them finish".
 
