@@ -191,7 +191,7 @@ pub(super) fn vouch_edge_face_points<T: geom_brep::ScalarLanes>(
             continue;
         }
         if point::edge_touch(body, e, f, band, &mut Vec::new()).is_ok() {
-            declared.vouch(TouchSite::EdgeAtFace(e, f));
+            declared.vouch(TouchSite::EdgeAtFace(e, f), (&[], &[]));
         }
     }
 }
@@ -216,7 +216,7 @@ pub(super) fn vouch_recorded_crossings<T: geom_brep::ScalarLanes>(
             Err(EdgesUnread::Finding(_)) => false,
         };
         if at_a_point {
-            declared.vouch(TouchSite::EdgeCross(a, b));
+            declared.vouch(TouchSite::EdgeCross(a, b), (&[], &[]));
         }
     }
 }

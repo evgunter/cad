@@ -280,17 +280,39 @@ fn a_confirmed_seat_does_not_answer_for_the_web_through_it() {
     for (door, found) in read(&seated, records) {
         assert!(found.is_empty(), "a seated beam, at the {door}: {found:?}");
     }
-    let through = two(&slab, &prism(&web, (0.0, 2.0)));
-    let records = seats(&through);
-    assert_eq!(
-        records.rows().len(),
-        4,
-        "the head's two seats and the foot's"
+    // The same beam cut out of a block, so that its seats face against
+    // their planes' own normals.
+    let block = prism(
+        &[(0.0, -1.0), (2.0, -1.0), (2.0, 2.0), (0.0, 2.0)],
+        (0.0, 2.0),
     );
-    let [(_, census), _] = read(&through, records);
-    let named = |e: &ValidationError| matches!(e, ValidationError::TouchInterference { .. });
+    let side = |x: (f64, f64)| {
+        let outline = [(x.0, 0.0), (x.1, 0.0), (x.1, 1.0), (x.0, 1.0)];
+        prism(&outline, (-1.0, 3.0))
+    };
+    let cut = [side((-1.0, 0.5)), side((1.5, 3.0))]
+        .iter()
+        .fold(block, |body, tool| {
+            finished(topo::subtract(&body, tool, tol()).unwrap().body)
+        });
     assert!(
-        census.iter().any(named),
-        "a web through the slab: {census:?}"
+        cut.faces().any(|(_, face)| !face.sense.same_sense()),
+        "a cut face against its plane's normal"
     );
+    let beams = [("drawn", prism(&web, (0.0, 2.0))), ("cut", cut)];
+    for (what, beam) in beams {
+        let through = two(&slab, &beam);
+        let records = seats(&through);
+        assert_eq!(
+            records.rows().len(),
+            4,
+            "{what}: the head's two seats and the foot's"
+        );
+        let [(_, census), _] = read(&through, records);
+        let named = |e: &ValidationError| matches!(e, ValidationError::TouchInterference { .. });
+        assert!(
+            census.iter().any(named),
+            "{what}: a web through the slab: {census:?}"
+        );
+    }
 }

@@ -464,7 +464,7 @@ geom_core::decisions! {
         ConfirmVertices,
         /// Two touches of one solid at no vertex are at one point.
         TouchesTogether,
-        /// Whether a vertex beside a confirmed pair's seat is in front of
+        /// Whether a vertex beside a face two solids rest on is in front of
         /// its plane.
         PastASeat,
         /// A vertex a record names is on the face.
@@ -1407,6 +1407,7 @@ fn census_with<T: Decide + crate::props::AtRestPolicy + Bounds>(
         region,
         found.opposed.iter().chain(&found.same_side),
     );
+    declared.read_seats(body, &geo, band);
     declared.add_unread(&found.unread);
     let reads = match own {
         None => PairScope::Every,
@@ -1581,6 +1582,10 @@ struct Declared {
     /// The area pairs whose faces face the same way, both orientations:
     /// each an overlap of its two solids' materials.
     aligned: BTreeSet<(FaceKey, FaceKey)>,
+    /// **Each face behind a seat**, as `(seat, face)`: `seat` is a face of
+    /// an opposed area pair, and `face` one that shares a vertex with it and
+    /// has no point in front of its plane ([`Declared::read_seats`]).
+    behind: BTreeSet<(FaceKey, FaceKey)>,
     /// **The unread face pairs**, both orientations, each to the pair
     /// in the face-pair arm's order: planar pairs the census cannot look
     /// at ([`planar_face_pairs`]). Each answers for the escalations of a
@@ -1609,6 +1614,7 @@ impl Declared {
             confirmed: BTreeSet::new(),
             area: BTreeSet::new(),
             aligned: BTreeSet::new(),
+            behind: BTreeSet::new(),
             unread: std::collections::BTreeMap::new(),
             vouched: core::cell::RefCell::default(),
         };
@@ -1700,6 +1706,72 @@ impl Declared {
                 }
             }
         }
+    }
+
+    /// Reads which faces beside each opposed area pair's two lie behind them
+    /// ([`Declared::parted_by_a_seat`]).
+    ///
+    /// Each is read once and for every such pair, whatever touches the
+    /// sweeps go on to meet, so the reading is one of each solid's own shape
+    /// and never of which boxes met. A polygon lies in the hull of its
+    /// vertices, so theirs decide it, and one the two faces share is on the
+    /// plane. A face no reading places is left out, and what it bounds is
+    /// read for its sides: a curved one, one bounded by a curve, and one
+    /// with a vertex in the band.
+    fn read_seats<T: Decide>(&mut self, body: &Body<T>, geo: &Geo<T>, band: Band) {
+        let seats: BTreeSet<FaceKey> = self.area.iter().map(|&(g, _)| g).collect();
+        for g in seats {
+            let (Some(seat), Some(out)) = (
+                planar_face(geo, g),
+                crate::face_normal::face_outward_normal(body, g),
+            ) else {
+                continue;
+            };
+            let behind = |v: &VertexKey| {
+                seat.boundary.contains(v)
+                    || geo.vmap.get(v).is_some_and(|&p| {
+                        let front = Margin::of(geom::plane_offset(seat.origin, out.vec(), p));
+                        matches!(
+                            decide(CensusRead::PastASeat, front, band),
+                            Ok(Sign::Zero | Sign::Negative)
+                        )
+                    })
+            };
+            for face in &geo.faces {
+                if face.key != g
+                    && face.polygon
+                    && !face.boundary.is_disjoint(&seat.boundary)
+                    && face.boundary.iter().all(behind)
+                {
+                    self.behind.insert((g, face.key));
+                }
+            }
+        }
+    }
+
+    /// **Whether a seat parts a cell that the faces `x` hold from one that
+    /// `y` hold**: a face of each meets the other's over an area, facing it,
+    /// and every other face of each is behind its own.
+    ///
+    /// Such cells have their sides read for good, wherever on the seat they
+    /// touch. A solid's boundary about its cell is that cell's faces. None
+    /// is in front of the seat's plane, so what is in front is all inside
+    /// the solid or all outside it, and in front of the seat itself it is
+    /// outside. So each material is on its own side of one plane.
+    fn parted_by_a_seat(&self, x: &[FaceKey], y: &[FaceKey]) -> bool {
+        let behind = |seat: FaceKey, faces: &[FaceKey]| {
+            faces
+                .iter()
+                .all(|&h| h == seat || self.behind.contains(&(seat, h)))
+        };
+        x.iter().any(|&g| {
+            y.iter().any(|&f| {
+                self.area.contains(&(g, f))
+                    && !self.aligned.contains(&(g, f))
+                    && behind(g, x)
+                    && behind(f, y)
+            })
+        })
     }
 
     /// Adds the unread pairs the face-pair arm found.
@@ -1878,10 +1950,15 @@ impl Declared {
         });
     }
 
-    /// Leaves `site` to the touch analysis: a sweep met it, and what backs
-    /// it answers for the coincidence alone ([`Declared::vouched`]).
-    fn vouch(&self, site: TouchSite) {
-        self.vouched.borrow_mut().insert(site);
+    /// Leaves `site`, a touch of a cell the faces `sides.0` hold and one
+    /// `sides.1` hold, to the touch analysis: a sweep met it, and what backs
+    /// it answers for the coincidence alone ([`Declared::vouched`]). Where a
+    /// seat parts the two its sides are read already
+    /// ([`Declared::parted_by_a_seat`]).
+    fn vouch(&self, site: TouchSite, sides: (&[FaceKey], &[FaceKey])) {
+        if !self.parted_by_a_seat(sides.0, sides.1) {
+            self.vouched.borrow_mut().insert(site);
+        }
     }
 
     /// **What a confirmed pair answers for, of what a lane `found` at a
@@ -1891,13 +1968,18 @@ impl Declared {
     /// ([`Declared::vouch`]), whatever the lane made of its sides, so no
     /// caller has a side to remember. Anything else stands: a side a lane
     /// read, and a run, which only [`Declared::confine_run`] answers for.
-    fn answer(&self, found: Vec<ValidationError>, errors: &mut Vec<ValidationError>) {
+    fn answer(
+        &self,
+        sides: (&[FaceKey], &[FaceKey]),
+        found: Vec<ValidationError>,
+        errors: &mut Vec<ValidationError>,
+    ) {
         for finding in found {
             match &finding {
                 ValidationError::UnrecordedContact { contact, .. } => {
                     match TouchSite::of(contact) {
                         Some(TouchSite::EdgeEdge(..)) | None => errors.push(finding),
-                        Some(site) => self.vouch(site),
+                        Some(site) => self.vouch(site, sides),
                     }
                 }
                 ValidationError::CensusEscalated { .. }
@@ -1933,7 +2015,7 @@ impl Declared {
     ) -> R {
         let (out, held) = self.confined(body, geo, cells, sides, spot, band, errors, lane);
         if let Some(found) = held {
-            self.answer(found, errors);
+            self.answer(sides, found, errors);
         }
         out
     }
@@ -2013,10 +2095,10 @@ impl Declared {
     /// lies in the closure of their overlap. A pair meeting along a line
     /// or at a point answers by location ([`Declared::confine`]).
     ///
-    /// The pair answers for the touch's record alone, so where `v`'s solid
-    /// reaches past the seat there ([`reaches_past_a_seat`]) pass 3 still
-    /// reads whether `v` is inside `f`: such a touch is the touch analysis's
-    /// to read for sides ([`Declared::answer`]).
+    /// The pair answers for the touch's record alone, so where its seat does
+    /// not part the two ([`Declared::parted_by_a_seat`]) pass 3 still reads
+    /// whether `v` is inside `f`: such a touch is the touch analysis's to
+    /// read for sides ([`Declared::answer`]).
     fn vf_face_backed(&self, geo: &Geo<impl Real>, v: VertexKey, f: FaceKey) -> bool {
         geo.vertex_faces
             .get(&v)
@@ -2031,9 +2113,9 @@ impl Declared {
     /// line or at a point answers for no edge here: pass 4 reads the edge
     /// like any other, and its bounds are vertex events placed by location.
     ///
-    /// Its bounds are all the pair answers for: where its solid reaches past
-    /// the seat ([`reaches_past_a_seat`]) the run's sides are read as any
-    /// backed run's are ([`ef_overlap_lane`]).
+    /// Its bounds are all the pair answers for: where the seat does not part
+    /// the two ([`Declared::parted_by_a_seat`]) the run's sides are read as
+    /// any backed run's are ([`ef_overlap_lane`]).
     fn ef_face_backed(&self, e: &EdgeGeo<impl Real>, f: FaceKey) -> bool {
         [e.f_plus, e.f_minus]
             .iter()
@@ -4603,45 +4685,6 @@ fn read_containment<V>(
     }
 }
 
-/// **Whether a cell that `faces` hold may reach past the seat of a confirmed
-/// pair**: one of them meets `f` over an area, and another has a point in
-/// front of it, on `f`'s side of their one plane.
-///
-/// Where none has, the cell's sides against `f` are read here for good,
-/// wherever on `f` it is: the boundary of its solid about it is `faces`,
-/// all behind the plane, so its material is behind it too, and `f`'s is in
-/// front. That is asked of one solid's own shape, which a move of either
-/// solid does not change, where whether the cell is inside `f` is asked of
-/// where the two stand. A face no reading places counts as reaching past: a
-/// curved one, one bounded by a curve, and a vertex in the band.
-fn reaches_past_a_seat<T: Decide>(
-    geo: &Geo<T>,
-    declared: &Declared,
-    faces: &[FaceKey],
-    f: FaceKey,
-    band: Band,
-) -> bool {
-    let seat = faces.iter().find(|&&g| declared.area.contains(&(g, f)));
-    let Some(seat) = seat.and_then(|&g| planar_face(geo, g)) else {
-        return true;
-    };
-    let behind = |v: &VertexKey| {
-        geo.vmap.get(v).is_some_and(|&p| {
-            let front = Margin::of(geom::plane_offset(seat.origin, seat.normal, p));
-            matches!(
-                decide(CensusRead::PastASeat, front, band),
-                Ok(Sign::Zero | Sign::Negative)
-            )
-        })
-    };
-    !faces.iter().all(|&g| {
-        g == seat.key
-            || declared.area.contains(&(g, f))
-            || planar_face(geo, g)
-                .is_some_and(|face| face.polygon && face.boundary.iter().all(behind))
-    })
-}
-
 /// Census pass 3: vertex on a face's **interior** (strictly inside the
 /// region — boundary coincidences are pass-1/2 findings).
 #[allow(clippy::too_many_arguments)] // the sweep's inputs and what it hands back
@@ -4661,7 +4704,7 @@ fn sweep_vertex_face<T: geom_brep::ScalarLanes>(
                 continue; // structural adjacency
             }
             if declared.vf_face_backed(geo, vk, f.key)
-                && !reaches_past_a_seat(geo, declared, &geo.faces_of(vk), f.key, band)
+                && declared.parted_by_a_seat(&geo.faces_of(vk), &[f.key])
             {
                 continue; // the confirmed pair's, with no side to read
             }
@@ -4738,7 +4781,7 @@ fn pair_vertex_face<T: geom_brep::ScalarLanes>(
     if declared.vf_face_backed(geo, vk, f.key) {
         let mut found = Vec::new();
         let read = lane(&mut found);
-        declared.answer(found, errors);
+        declared.answer((&geo.faces_of(vk), &[f.key]), found, errors);
         return read;
     }
     let cells = (EntityId::Vertex(vk), EntityId::Face(f.key));
@@ -4960,7 +5003,7 @@ fn sweep_edge_face<T: crate::props::AtRestPolicy>(
                 continue; // structural adjacency
             }
             if declared.ef_face_backed(e, f.key)
-                && !reaches_past_a_seat(geo, declared, &[e.f_plus, e.f_minus], f.key, band)
+                && declared.parted_by_a_seat(&[e.f_plus, e.f_minus], &[f.key])
             {
                 continue; // the confirmed pair's, with no side to read
             }
@@ -5001,7 +5044,7 @@ fn pair_edge_face<T: crate::props::AtRestPolicy>(
     }
     let mut found = Vec::new();
     let read = ef_lane(body, geo, declared, band, e, f, &mut found);
-    declared.answer(found, errors);
+    declared.answer((&[e.f_plus, e.f_minus], &[f.key]), found, errors);
     read
 }
 
@@ -5500,7 +5543,10 @@ fn ef_overlap_lane<T: crate::props::AtRestPolicy>(
                 margin,
             });
         } else if !in_one_solid(body, e.key, f.key) {
-            declared.vouch(TouchSite::EdgeInFace(e.key, f.key));
+            declared.vouch(
+                TouchSite::EdgeInFace(e.key, f.key),
+                (&[e.f_plus, e.f_minus], &[f.key]),
+            );
         } else {
             errors.extend(edge_in_own_face(
                 body,
@@ -7832,7 +7878,7 @@ fn pair_curved_edge_edge<T: geom_brep::ScalarLanes>(
     };
     if !met.overlap {
         if recorded {
-            declared.vouch(TouchSite::EdgeCross(a, b));
+            declared.vouch(TouchSite::EdgeCross(a, b), sides);
         } else {
             declared.confine(body, geo, cells, sides, spot, band, errors, |errors| {
                 errors.push(unrecorded(CensusContact::EdgeEdgeCross {
@@ -8382,13 +8428,16 @@ fn ee_crossing_lane<T: geom_brep::ScalarLanes>(
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) {
-    let site = TouchSite::EdgeCross(ea.key, eb.key);
+    let vouch = || {
+        let sides = (&[ea.f_plus, ea.f_minus][..], &[eb.f_plus, eb.f_minus][..]);
+        declared.vouch(TouchSite::EdgeCross(ea.key, eb.key), sides);
+    };
     if declared.ee_recorded(ea.key, eb.key) {
-        declared.vouch(site);
+        vouch();
         return;
     }
     match ee_cross_backed(body, geo, declared, ea, eb, q, band, errors) {
-        CrossingBacking::Backed => declared.vouch(site),
+        CrossingBacking::Backed => vouch(),
         CrossingBacking::Unanswered => {
             errors.push(ValidationError::UnrecordedContact {
                 contact: CensusContact::EdgeEdgeCross {
@@ -12110,7 +12159,7 @@ mod blocked_rows {
         let geo = super::snapshot(&crate::Body::<f64>::new());
         let declared = super::Declared::index(&geo, &crate::ContactRecords::default());
         let mut stands = Vec::new();
-        declared.answer(vec![record, side.clone()], &mut stands);
+        declared.answer((&[], &[]), vec![record, side.clone()], &mut stands);
         assert_eq!(stands, [side]);
         assert!(
             declared

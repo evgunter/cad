@@ -1035,8 +1035,12 @@ confirms their record, or where they are planar faces of two solids that
 it finds meeting over an area. It is decided once. A touch between a
 cell beside one and a cell beside the other belongs to the pair where it
 is in the closure of their overlap, and the pair answers for it, in the
-band too: for the touch's record, that is, and not for its sides, which
-are read as any touch's are. *Not yet*: the sides of one whose own meeting
+band too: for the touch's record, that is, and not for its sides. Those
+are read once for the pair where every face beside its two, at the
+touch, is behind them: each solid is then on its own side of one plane
+(`Declared::parted_by_a_seat`). Elsewhere, as where a web goes on
+through the plane that its flange rests on, they are read as any touch's
+are. *Not yet*: the sides of one whose own meeting
 is read in the band
 (`work/censusread/a-touch-in-band-beside-a-confirmed-pair-is-read-for-no-side.md`).
 Elsewhere it is decided by itself. A record whose pair is not confirmed
