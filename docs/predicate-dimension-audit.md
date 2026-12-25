@@ -3707,7 +3707,7 @@ Notes (verified honest, kept for the design conversation):
 
   **Carried as `k_stats::Sealed::dropped_under("F89")`.**
 
-- **F90** (added by BOXFINISH's aim unit)
+- **F91** (added by BOXFINISH's aim unit)
   `topo::DepthGapRead::Nearer` — `topo/src/census/depth_gap.rs` `toward`:
   which of two boundary segments of a face is nearer an axis or a centre
   that the other face proposes, a difference of two distances (metres).
@@ -3724,7 +3724,7 @@ Notes (verified honest, kept for the design conversation):
   where a box is tied, and the two would read along two directions.
   Logged, a tie over a box would leave an escalation beside a pair that is
   read along the other directions. **Carried as
-  `k_stats::steer_at(.., "F90", band)`**. Not a `decide_flagged` site;
+  `k_stats::steer_at(.., "F91", band)`**. Not a `decide_flagged` site;
   `LEDGER_FLAGGED_SITES` does not move. Rows: `topo`
   `census::depth_gap::tests::a_tie_between_segments_aims_at_the_first_at_every_scalar`
   and `a_box_logs_an_aim_only_where_every_member_has_one`.

@@ -26,7 +26,7 @@ A pair of round parts stacked end to end is no witness of it: they are read apar
 
 ## The cure
 
-The pick is `k_stats::steer_at` on the run's band (ledger row F90): a tie keeps the first segment at every scalar, and the
+The pick is `k_stats::steer_at` on the run's band (ledger row F91): a tie keeps the first segment at every scalar, and the
 segment's offset is carried whole. A member may take another segment than its box kept, so the `Toward` on the record is
 asked of the least of the distances, which is the member's own nearest whichever it is.
 

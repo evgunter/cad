@@ -408,7 +408,7 @@ pub(super) fn proposed<T: Decide>(
 /// that does not say which of two is nearer, the hull of their offsets
 /// aims at neither, and can hold zero and aim nowhere. So the pick is off
 /// the record and on the run's band, and segments as near as each other
-/// keep the first at every scalar (ledger row F90). A member may take
+/// keep the first at every scalar (ledger row F91). A member may take
 /// another segment than its box did, and two things are true of it all the
 /// same: the gap along the box's aim is decided for every member, and what
 /// the record says ([`DepthGapRead::Toward`]) is of the distance of the
@@ -434,7 +434,7 @@ pub(super) fn toward<T: Decide>(
                     .filter(|&(far, _)| is_finite_length(far))
                     .reduce(|(least, kept), (far, o)| {
                         let nearer = Margin::of(kept.norm() - far);
-                        let kept = match steer_at(DepthGapRead::Nearer, nearer, "F90", band) {
+                        let kept = match steer_at(DepthGapRead::Nearer, nearer, "F91", band) {
                             Pick::Positive => o,
                             Pick::Negative | Pick::Tie => kept,
                         };
