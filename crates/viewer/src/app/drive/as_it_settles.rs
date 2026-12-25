@@ -46,8 +46,16 @@ fn block_of(
     [x, y]: [f64; 2],
     [w, h, d]: [f64; 3],
 ) -> (Doc<ProfileProgram>, RecipeNodeId) {
+    extruded(doc, rectangle([x, y], w, h), d)
+}
+
+fn extruded(
+    doc: &Doc<ProfileProgram>,
+    outline: pncad::document::AuthoredNode,
+    d: f64,
+) -> (Doc<ProfileProgram>, RecipeNodeId) {
     let tol = Tol::witness();
-    let (doc, profile) = inserted(doc, rectangle([x, y], w, h), tol);
+    let (doc, profile) = inserted(doc, outline, tol);
     let extrude = Node::Extrude {
         profile: profile.into(),
         distance: len(d),
@@ -59,6 +67,12 @@ fn block_of(
 impl Bench {
     /// The bench at rest, and `held` held from here on.
     fn at_rest() -> Self {
+        Self::beside(Vec::new())
+    }
+
+    /// The bench at rest, and on each of `outlines` one more body in the same
+    /// space, 20 mm high.
+    fn beside(outlines: Vec<pncad::document::AuthoredNode>) -> Self {
         let tol = Tol::witness();
         let doc = Doc::empty_derived("as-it-settles", tol);
         // A run goes through the document in its order: the block first.
@@ -84,7 +98,11 @@ impl Bench {
             from: inputs[0].into(),
             tool: inputs[1].into(),
         };
-        let (doc, cut) = inserted(&doc, cut, tol);
+        let (mut doc, cut) = inserted(&doc, cut, tol);
+        for outline in outlines {
+            let (with, one) = extruded(&doc, outline, 0.02);
+            doc = stood(&with, one).0;
+        }
         static RUN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let prefs = std::env::temp_dir().join(format!(
             "as-it-settles-{}-{}",
@@ -942,6 +960,8 @@ fn what_the_product_holds_keeps_its_shade_while_it_is_worked_out() {
 
 mod around_a_landing;
 mod every_frame;
+mod graph_kept;
 mod loft;
+mod pivot;
 mod place_by_place;
 mod which_run;

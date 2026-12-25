@@ -4797,7 +4797,7 @@ impl<T: Decide> IslandReading<T> {
     ) -> Result<Result<Option<R>, Indeterminate>, JoinError> {
         let mut passed = false;
         // any-climb: pin — a_path_escalating_by_a_corner_hands_the_winding_to_the_next
-        let reading = climb_agreeing(
+        let reading = climb_agreeing::<T, _, _, _>(
             references,
             |w| {
                 let read = paths_rung(self.carrier.paths((w, self.q), band), &mut read);
@@ -6268,6 +6268,13 @@ impl ChordJoiner {
     /// on the run and the middles of its segments place it
     /// ([`Self::home_by_segments`]). Any other refuses.
     ///
+    /// **One reading is asked after another only where the first left nothing
+    /// that a member of a box may decide.** The run and the path refuse on a
+    /// point or a path left in band. What goes on to the partners, and past
+    /// them to `newf`, is a ring whose every reading was decided, on the run
+    /// or on a path of no direction, and the partners are read off the
+    /// segments. So no member stops at a reading that the box went past.
+    ///
     /// A ring moves through `ring_move_minting`, which mints the rows
     /// `newf` owes where the ring's own rows do not stand on it.
     fn rehome_rings<T: geom_brep::ScalarLanes>(
@@ -6735,7 +6742,7 @@ fn ring_in_face<T: geom_brep::ScalarLanes>(
         JoinError::Escalated { diag, .. } => Some(*diag),
         _ => None,
     };
-    match loop_side::side_of_an_uncrossed_ring(vertices, || middles, read, margin) {
+    match loop_side::side_of_an_uncrossed_ring::<T, _, _>(vertices, || middles, read, margin) {
         RingSaid::Side(side) => Ok(Some(side)),
         RingSaid::OnDivision => Ok(None),
         RingSaid::Crossed | RingSaid::Apart => Err(invariant(RING_CROSSED)),
@@ -6868,7 +6875,7 @@ fn side_of_run<T: geom_brep::ScalarLanes>(
         Ok(Refusal::Margin(diag)) => Some(diag),
         _ => None,
     };
-    loop_side::side_of_an_uncrossed_ring(vertices, || middles, place, margin)
+    loop_side::side_of_an_uncrossed_ring::<T, _, _>(vertices, || middles, place, margin)
 }
 
 /// A ring whose own points stand on two sides of the run that divides its
