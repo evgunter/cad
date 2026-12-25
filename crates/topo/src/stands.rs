@@ -707,11 +707,11 @@ fn across_edges<T: Decide>(
                     band,
                     "a meeting not shown past the band proposes no point",
                 );
-                match past.shows() {
-                    Some(Sign::Positive) => out.points.push(m + w.get() * (s * half)),
-                    Some(Sign::Zero | Sign::Negative) => {}
-                    None => out.open = true,
+                let kept = "a proof: the reading is on the record whichever way it goes";
+                if past.prunes(k_stats::ShownBy::Positive, kept).is_some() {
+                    out.points.push(m + w.get() * (s * half));
                 }
+                out.open |= past.undecided().is_some();
                 // What is proposed rests on it.
                 let _on_record = past.rests();
             }

@@ -112,7 +112,7 @@ use std::sync::Arc;
 use geom::{NurbsCurve3, Surface};
 use geom_core::bisect::{Budget, Step, bisect_within};
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{OneSided, Wanting, decide, one_sided, prove};
+use geom_core::k_stats::{OneSided, ShownBy, Wanting, decide, one_sided, prove};
 use geom_core::work::{Allowed, Cap, Counted};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign};
 
@@ -1003,8 +1003,10 @@ fn clear<T: Decide>(piece: &Piece<T>, test: &impl Fn(T) -> OneSided) -> Result<(
     for (&n, &d) in piece.num.iter().zip(&piece.den) {
         let read = test(n / d);
         wanting.note(&read);
-        match read.shows() {
-            Some(s) if s != Sign::Zero && side.is_none_or(|held| held == s) => side = Some(s),
+        let cut = "a proof: a piece on one side has its parts there, and one not shown so is cut, or \
+                   refused on what it was not shown";
+        match read.prunes(ShownBy::NonZero, cut) {
+            Some(s) if side.is_none_or(|held| held == s) => side = Some(s),
             _ => return Err(wanting),
         }
     }
