@@ -6958,3 +6958,22 @@ differ in whose finality speaks. That is the lane's next PR.
     memory at 8 GB): two new lanes, each to say what question it is first.
 - *The class:* "certifies" said of a body that no taker took says little. The
   survey's shape is the measure from here on: the sketch, extruded, cut.
+
+## 2026-12-25 ~12:50Z — a turned flush union certifies (PR 11101); the wider ring is a unit
+
+- **PR 11101 merged** (3e1d08891c), my read, a test row and the tracker. Two
+  flush blocks turned by an angle certify in one leaf at ±1e-3; the row that
+  said "over no box" had typed its coordinates already rounded.
+- **One constant is worth 7 % of the draws.** The symbolic tier multiplies
+  coefficients up to 256 bits. With one more attempt at 1024 bits, 1,462 of
+  1,600 drawn splits and booleans certify, against 1,350, none lost, at half as
+  much time again. SYM measured the same attempt in September and left it out for
+  its price on arcs (4.5 times on a filleted bracket). The row is taken from SYM
+  (P1). The shape to weigh first: ask the wider attempt only where the bound is
+  what stopped the narrower one.
+- **PR 11007's lane** goes on with the one reader of a value at both ends of its
+  reach. A reading whose two ends disagree is final exactly where the value alone
+  lies in the band, since then no smaller leaf can decide it.
+- **Main red, not ours**: node 93 of `die_composed` fails at `Interval` and
+  builds at `f64` since some merge between 6cb5361b3 and da1eed6f3. Filed with
+  PR 11007. By reading PR 10193 is the likely one; not traced.
