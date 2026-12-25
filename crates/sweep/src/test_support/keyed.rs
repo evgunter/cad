@@ -112,15 +112,8 @@ pub fn extruded<T: Decide + topo::AtRestPolicy>(
     let (pf, structure) = Profile::new(plane, loops)
         .validate_recording(tol)
         .expect("the fixture's profile is a valid loop set");
-    let made = extrude(
-        &pf,
-        Extrusion::Distance {
-            depth: h,
-            side: crate::ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .expect("the fixture's profile extrudes");
+    let made = extrude(&pf, Extrusion::straight(h, crate::ExtrudeSide::Along), tol)
+        .expect("the fixture's profile extrudes");
     ExtrudedBody::new(made, structure)
 }
 

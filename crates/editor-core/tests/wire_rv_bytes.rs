@@ -58,6 +58,7 @@ fn every_spec() -> Vec<ProgramArcData<Formula>> {
                 target: target.clone(),
             });
         }
+        out.push(ProgramArcData::End { target });
     }
     out
 }

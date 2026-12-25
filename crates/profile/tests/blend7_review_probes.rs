@@ -142,6 +142,7 @@ fn entry_tag(reason: &CornerReason) -> String {
         }
         CornerReason::OutsideAnchors(window) => format!("Outside({window:?})"),
         CornerReason::CoincidesWithLegCarrier { side, .. } => format!("Coincides({side:?})"),
+        CornerReason::PointOffTrimmedRun => "PointOff".to_owned(),
         CornerReason::NearHalfTurn { radius, .. } => {
             format!("HalfTurn({radius:?})")
         }

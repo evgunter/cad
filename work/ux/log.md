@@ -4766,6 +4766,15 @@ evidence and its time was never read on a runner. **Class: a landing without
 the hosted run has to run what only the hosted run does**, or name it as not
 run. The lanes' local gate (`ux/briefs`) lists the first two now.
 
+**2026-12-24. A path is written in the profile editor** (DOORS,
+`doors/author-a-sweep`). `sketch::ReadAs` says whether a node's steps are
+a profile's loops or a path, and `sketch::steps_of` says which nodes are
+written in steps: ask it where a `Node::Profile(..)` was matched for its
+steps. `ArgDoors::read_as` greys what would close a path. A new profile
+or path, made with a tool open, now leaves the tool, since the tool hid
+what was made. Evidence went on two rows here:
+`kernel-refusals-number-stations-loops-and-corners-from-zero` and
+`a-path-refusal-in-the-editor-names-its-verb-by-method`.
 **2026-12-24 08:38Z. Revolve asks for its axis, and a click on it makes the solid**
 (PR 10292; one full review, and my own read of the fixes).
 
@@ -4925,3 +4934,57 @@ document has a node that reads such a door).
   today, and the second PR (`ux/census-log-sym`) makes them one, beside the
   symbolic record that is still its first reader's
   (`work/borders/a-doors-census-logs-its-decisions-in-whichever-reader-runs-it-first`).
+
+**2026-12-24 22:22Z. A node starts once what it reads has settled** (PR 10701, the first
+half of what Ev decided on PR 10449; two full reviews, since what it could break
+shows only under some orders).
+
+- **Nobody sees it yet.** The viewer still asks for one node at a time. The next
+  PR turns the schedule on there, and keeps results from run to run. The row
+  `a-cheap-result-waits-for-the-slow-one-beside-it` closes with that one.
+- **Schedules drawn by seed found what threads did not.** The rows draw a
+  document and an order, and hold everything that a run says to the serial walk.
+  A reviewer's seed showed a `⊔`'s census on another reader's log, which is old
+  and was cured first (PR 10762). A plain run on threads had been green by luck.
+- **A guard that no row can see removed is not held.** The reviewers took guards
+  out one at a time. The wake after a step settles, the role that a step
+  inherits, and the counters' join could each go with every row green. Each has a
+  row now. Ask for such a list with every scheduler.
+- **The cost was in the wrong scene.** The first body measured 200 blocks side by
+  side, 10 to 20% slower. With placements in the document it was twice as slow,
+  from a search done once for each node before the first one started. Measure a
+  scheduler on a document whose nodes read each other.
+
+**2026-12-24 23:37Z. A pane asks for the results that it reads, by naming their nodes** (PR
+10755, one full review and a second reading of its fixes).
+
+- **One thing a person sees**: an extrude pressed while its profile is worked out
+  is as deep as the profile asks, where it was a centimetre with nothing said
+  (closed here).
+- **A state on the way can already say how the run ends.** The review's red row
+  read the last word off a run that was still settling. The seam says now which
+  word is the last, and the run does not.
+- **Pay for the looks and not for the steps.** The first head copied the run at
+  every step, 1,200 copies for 600 nodes. Now whoever looks takes the copy, one a
+  frame at most, and a row counts them.
+- **A question asked at every frame is counted, not timed.** The button compared
+  the whole profile in each frame. The row counts the comparisons over the app's
+  own frames: none at rest, one for a run.
+
+**2026-12-25 03:38Z. The coincidence check proves again only what an edit changed** (PR
+10773, two full reviews, a reading of the fixes and a third review of the last
+cure).
+
+- **Four holes were one class: a fact found by searching the document.** A proof
+  runs on a cut that holds what its row reads. An index that no yield reads, the
+  profile that a line of another profile is drawn along, a binder that yields
+  nothing, and a mate elsewhere onto an identity copy were each found by a search
+  and named by no read. The PR's table goes through every such question.
+- **An omission is wrong the same way every time, so the kept answer against a
+  fresh one cannot see it.** What sees it is a door that cuts nothing, held
+  against the cut one over random documents.
+- **A cut compares what is written, so what main added was covered without
+  being thought of.** Extrudes came to lean while this was in review. An
+  extrude's two slides are variables that it reads, so an edit to one makes its
+  row another question. The compiler named the rest, as every kind and field is
+  spelled out (`Node::beside`, `to_edit`).

@@ -139,7 +139,7 @@ use crate::var::VarId;
 /// carry: the funnel sites, the budgets and the depth dial, the bound,
 /// the receipt, the widths and the engine's refusals.
 pub use topo::clearance::{
-    Budgets, CellBudget, CellFloor, CellReceipt, CertificateArm, ClearanceBound,
+    BracketBudget, Budgets, CellBudget, CellFloor, CellReceipt, CertificateArm, ClearanceBound,
     DEFAULT_MAX_CELL_DEPTH, DischargeWidths, EngineRefusal, MinSeparationRefusal, NearPart,
     SharedCell, StrangerPart, TangentReading, Which,
 };
@@ -1160,6 +1160,7 @@ impl SelectionRefusal {
             Self::NodeDidNotBuild(standing) => {
                 let (word, node, through) = match *standing {
                     NodeStanding::NotInDocument { node } => ("not_in_document", node, None),
+                    NodeStanding::NotAsked { node } => ("not_asked", node, None),
                     NodeStanding::Members { .. } => {
                         unreachable!("a family that is no one value refuses as `NoBodies`")
                     }

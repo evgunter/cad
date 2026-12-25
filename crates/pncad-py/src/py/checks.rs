@@ -609,7 +609,8 @@ impl core::ops::Deref for Checked {
 /// One finding of one check on one subject: a body an operation builds,
 /// attributed as `(body, member)`; a node
 /// of the document (`node` alone) — the node that decided an unproven
-/// coincidence, or an operation nothing uses; two copies (`copies`); the
+/// coincidence, the instance a part's finding came through, or an
+/// operation nothing uses; two copies (`copies`); the
 /// body a census at rest was taken over (`census`); or a named variable
 /// nothing uses (`var`). Whichever it is not answers `None`.
 ///
@@ -669,8 +670,8 @@ impl CheckFinding {
     }
 
     /// The node the finding is about: the operation whose body is in
-    /// pieces, or the one that decided a coincidence. `None` for any other
-    /// subject.
+    /// pieces, the one that decided a coincidence, or the instance a
+    /// part's finding came through. `None` for any other subject.
     #[getter]
     fn node(&self) -> Option<NodeId> {
         match self.finding.subject {
@@ -684,8 +685,8 @@ impl CheckFinding {
 
     /// The body a census at rest was taken over, by the read it is: a
     /// `⊔`'s output, or the body the product slot reads. An at-rest
-    /// finding belongs to the census that decided it. `None` for any
-    /// other subject.
+    /// finding belongs to the census that decided it, and a part's is
+    /// about its instance (`node`). `None` for any other subject.
     #[getter]
     fn census(&self) -> Option<Var> {
         match self.finding.subject {

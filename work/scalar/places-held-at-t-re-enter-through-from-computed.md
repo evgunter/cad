@@ -44,3 +44,39 @@ row, E12). Each site's destination by that rule, from its marker:
   Each still needs its reader checked against the condition a place's
   reader answers for: the decision's sign must not depend on which
   place was chosen.
+
+**2026-12-24 (`scalar/a-place-enters-as-a-place`).** Gone:
+
+- **Found, handed to the evaluator as an `f64`**: Newton's iterates on a
+  curve and a surface (`project_from_seed`, `iterate_at`, through the span
+  windows' steps in `geom/src/places.rs`); `Wall::point`; the point an
+  image is cut at in `certify_branch`; `edge_nurbs`' chart feet
+  (`NurbsSurface::ders_at`; `measured_foot` is gone).
+- **Moved to the value channel**: `dihedral_side`, whose normals, arm and
+  sine are read at `T::Value`; a `FaceSide` and a margin leave it.
+- **Chosen, entered as places**: a row piece's ends (`certify.rs`
+  `row_cut`) and an undefined angle's parameter (`at_a_point`).
+- **`Round::lowest_on`** is no re-entry: the least's parameter is a
+  closed form and stays in `T` with its tangent.
+
+What is left is no place, because its reader takes the tangent of what
+was evaluated there:
+
+- `link.rs` `Link::lowest_on`: a candidate is held still so that each
+  piece's offset there carries the piece's own derivative, which
+  `grafted` puts on the least. `editor_core`'s gap measure reads that
+  tangent. It wants the least's tangent formed without a stilled number.
+
+**2026-12-25 (`scalar/a-search-hands-out-what-it-found`).** Two more are
+gone, and `Link::lowest_on` is the one left:
+
+- **`pair_held`** runs on the value channel, and hands its pair out there
+  too (`curve_pair/tangent.rs` `closest_pair`). `tangent::meeting` and
+  `curve_face::stored_beside` give what is kept the tangent of the equation
+  it solves, through `StoresFoot::found`. The sentence above that a body
+  stores its tangentless iterate has not been so since PR 10129.
+- **`witness`**: a run's ends are the window a foot is searched in, and
+  enter as places (`run_window`). The foot found there leaves as a value,
+  and `CarriedComponent::polished` makes the parameter, with the tangent of
+  the foot's equation. No dual marches a component, so the row for it
+  builds one by hand.

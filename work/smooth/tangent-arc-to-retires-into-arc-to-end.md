@@ -7,7 +7,6 @@ opened: 2026-11-22
 priority: P1
 cost: M
 parent: tangent-arc-to-needs-an-explicit-tangent-where-line-takes-the-directed-point
-blocked_on: [arc-to-gains-the-end-mode]
 branch: smooth/retire-tangent-arc-to
 ---
 
