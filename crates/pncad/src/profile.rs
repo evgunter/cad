@@ -84,8 +84,8 @@ pub use ::profile::{
 // matrix (one impl per admissible (state, mode) pair) and the states a
 // spec that leaves binders free completes through.
 pub use ::profile::path::{
-    ArrivalSpec, LegEndIncoming, PointIncoming, RadiusArrival, RadiusArrivalAt, RadiusArrivalDir,
-    TangentIncoming, ViaArrival, ViaArrivalStart,
+    ArrivalSpec, DirectedIncoming, LegEndIncoming, PointIncoming, RadiusArrival, RadiusArrivalAt,
+    RadiusArrivalDir, TangentIncoming, ViaArrival, ViaArrivalStart,
 };
 // `arc_onto`'s pending states: the target bound, its one director
 // pending.
