@@ -11,8 +11,8 @@
 
 use pncad::document::pose::{PoseDef, PoseRole, PoseValue, RoleRead};
 use pncad::document::{
-    AuthoredNode, Constraint, ConstraintKind, Coord, Dimension, Formula, Mate, MateSense, Node,
-    Operand, Placed, RecipeNodeId, Sensed, VarKind,
+    AuthoredNode, Constraint, ConstraintKind, Coord, Dimension, DocEdit, Formula, Mate, MateSense,
+    Node, Operand, Placed, RecipeNodeId, Sensed, VarKind, VarName,
 };
 use pncad::geom_core::Tol;
 use pncad::geom_core::linalg::{Affine3, Point3, Vec3};
@@ -834,4 +834,241 @@ fn written_again_unchanged(scene: &mut Scene, said: &str) {
             .is_some_and(|node| matches!(node, Node::Place { .. })),
         "{said}"
     );
+}
+
+/// `node`'s flat face up (or, `up` false, down) and its front edge there,
+/// each among the names it draws whose every corner `within` holds.
+fn face_and_front_edge(
+    session: &DocSession,
+    (node, body): (RecipeNodeId, u32),
+    up: bool,
+    within: impl Fn(Point3<f64>) -> bool,
+) -> [MatePick; 2] {
+    let (_, ev) = session.landed_pair().expect("landed");
+    let vars = ev.named_outputs(node);
+    let [var] = vars[..] else {
+        panic!("one output: {vars:?}")
+    };
+    let corners = |name: &StableName| -> Vec<Point3<f64>> {
+        let round = pncad::select::boundary_corners(ev, var, &[], name).unwrap_or_default();
+        round
+            .into_iter()
+            .flat_map(|edge| edge.ends)
+            .map(|(_, at)| at)
+            .filter(|&at| within(at))
+            .collect()
+    };
+    let level = |at: &[Point3<f64>]| at.iter().all(|p| (p.z - at[0].z).abs() < 1e-9);
+    let mut flat: Vec<_> = pncad::select::all_faces(ev, var)
+        .into_iter()
+        .map(|name| (corners(&name), name))
+        .filter(|(at, _)| !at.is_empty() && level(at))
+        .collect();
+    flat.sort_by(|(a, _), (b, _)| a[0].z.total_cmp(&b[0].z));
+    let (at, face) = if up {
+        flat.pop()
+    } else {
+        flat.into_iter().next()
+    }
+    .expect("a level face");
+    let front = at.iter().map(|p| p.y).fold(f64::INFINITY, f64::min);
+    let edge = pncad::select::all_edges(ev, var)
+        .into_iter()
+        .find(|name| {
+            let ends = corners(name);
+            !ends.is_empty()
+                && ends
+                    .iter()
+                    .all(|p| (p.z - at[0].z).abs() < 1e-9 && (p.y - front).abs() < 1e-9)
+        })
+        .expect("its front edge");
+    [
+        FaceSelection {
+            name: face,
+            node,
+            body,
+        }
+        .into(),
+        EdgeSelection {
+            name: edge,
+            node,
+            body,
+        }
+        .into(),
+    ]
+}
+
+/// **`placement`'s one mate, a flag picked and landed, is opened by a fresh
+/// editor, lit whole and written again unchanged**, and its slide typed
+/// leaves the mate as it was.
+fn landed_flag_is_kept(session: &mut DocSession, placement: RecipeNodeId, said: &str) {
+    let mut tool = PlacementEditor::edit(session.committed_doc(), placement).expect("open");
+    let base = tool.door().expect("open").base.constraints.clone();
+    let (doc, ev) = session.landed_pair().expect("landed");
+    let proposal = tool.proposal(doc, ev, session.tol()).expect("a bundle");
+    assert_eq!(proposal.bundle, base, "{said}: as it was loaded");
+    assert_eq!(tool.rows().len(), 1, "{said}");
+    assert_eq!(tool.rows()[0].kind(), VarKind::Flag, "{said}");
+    assert_eq!(tool.pairs(0).len(), 4, "{said}: {:?}", tool.pairs(0));
+    tool.type_value(Coord::Slide(None), len(0.002));
+    lands_in(session, &mut tool, said);
+    let after = PlacementEditor::edit(session.committed_doc(), placement).expect("open");
+    let mates = |of: &[Constraint<Formula>]| -> Vec<_> {
+        of.iter().filter(|c| c.mate().is_some()).cloned().collect()
+    };
+    let after = &after.door().expect("open").base.constraints;
+    assert_eq!(mates(after), mates(&base), "{said}: the mate is as it was");
+    assert_ne!(*after, base, "{said}: and the value is the one typed");
+}
+
+fn lands_in(session: &mut DocSession, tool: &mut PlacementEditor, said: &str) {
+    let of = &*session;
+    let op = tool.offer_proposed(|tool| of.placement_proposal(tool), |op| of.bundle_door(op));
+    let op = op.unwrap_or_else(|| panic!("{said}: {:?}", tool.pending()));
+    let outcome = session.perform(op);
+    assert!(outcome.refusal.is_none(), "{said}: {:?}", outcome.refusal);
+    session.pump();
+    let _ = tool.landed(session.committed_doc());
+}
+
+/// `placement` flag-mated by `on` onto `to`, as a person picks them.
+fn flag_mated(
+    session: &mut DocSession,
+    placement: RecipeNodeId,
+    picks: [[MatePick; 2]; 2],
+    said: &str,
+) {
+    let mut tool = PlacementEditor::edit(session.committed_doc(), placement).expect("open");
+    tool.add_mate(VarKind::Flag);
+    for pick in picks.into_iter().flatten() {
+        let event = tool.pick_drawn(session.committed_doc(), session.landed_pair(), pick);
+        assert!(event.is_none(), "{said}: {event:?}");
+    }
+    // The copy is placed into the space of what it meets, if it is not there.
+    let (doc, ev) = session.landed_pair().expect("landed");
+    if !tool.off_target(doc, ev).is_empty() {
+        crate::common::into_to_space(session, &mut tool);
+    }
+    lands_in(session, &mut tool, said);
+}
+
+/// **A flag onto a pattern's member is kept as its member's**: the row that
+/// loads it lights and writes back the member picked, and no other.
+#[test]
+fn a_flag_onto_a_patterns_member_is_loaded_and_written_unchanged() {
+    const PITCH: f64 = 0.2;
+    let tol = Tol::witness();
+    let sections: [&dyn Fn([f64; 2]) -> AuthoredNode; 2] =
+        [&|at| block_section(at, SIDE[LEFT]), &|at| {
+            block_section(at, SIDE[RIGHT])
+        }];
+    let (doc, _, copies) = two_mating_bodies(sections, tol);
+    let (doc, row) = viewer::test_support::row_of_copies(
+        &doc,
+        Operand::output(copies[LEFT], 0),
+        3,
+        (pncad::document::TargetAxis::X, PITCH),
+        tol,
+    );
+    let mut session = DocSession::inline(doc, tol);
+    session.pump();
+    let on = face_and_front_edge(&session, (copies[RIGHT], 0), false, |_| true);
+    let to = face_and_front_edge(&session, (row, 1), true, |at| {
+        (at.x - PITCH).abs() < PITCH / 2.0
+    });
+    flag_mated(&mut session, copies[RIGHT], [on, to], "a member");
+    landed_flag_is_kept(&mut session, copies[RIGHT], "a member");
+}
+
+/// **A flag onto a copy of a copy is kept as it was picked**: its names
+/// wear one member per level.
+#[test]
+fn a_flag_onto_a_nested_copy_is_loaded_and_written_unchanged() {
+    use crate::common::asm;
+    let tol = Tol::witness();
+    let bench = asm::bench("flagnest", tol);
+    let (mut session, [_, shelf, .., outer_one]) =
+        crate::placement_editor::nested_session(&bench, "flag-nested-copy", tol);
+    let nested = crate::common::copy_of(session.committed_doc(), outer_one);
+    let on = face_and_front_edge(&session, (shelf, 0), false, |_| true);
+    let to = face_and_front_edge(&session, (nested, 0), true, |_| true);
+    asm::unpin(&mut session, shelf);
+    flag_mated(&mut session, shelf, [on, to], "a nested copy");
+    landed_flag_is_kept(&mut session, shelf, "a nested copy");
+    std::fs::remove_dir_all(&bench.dir).expect("removable");
+}
+
+/// **A flag whose side is a pose variable with a name is kept as that
+/// read**, and so is one cut from a plane that has a name: the row says and
+/// writes the variable, and never its definition in its place.
+#[test]
+fn a_flag_read_from_a_named_pose_is_loaded_and_written_unchanged() {
+    let mut scene = Scene::blocks();
+    let mut tool = scene.picked(
+        VarKind::Flag,
+        vec![
+            scene.face(RIGHT, DOWN),
+            scene.face(RIGHT, FRONT),
+            scene.face(LEFT, UP),
+            scene.front_edge(LEFT, TOP),
+        ],
+    );
+    scene.lands(&mut tool);
+    let doc = scene.session.committed_doc().clone();
+    let mate = scene
+        .bundle()
+        .iter()
+        .find_map(|c| c.mate().cloned())
+        .expect("a mate");
+    // The copy's cut plane, and the whole of the target's side.
+    let Operand::Var(on) = mate.on.read else {
+        panic!("a side is a variable: {mate:?}")
+    };
+    let plane = match doc.var(on).map(|var| var.def().clone()) {
+        Some(pncad::document::VarDef::Pose(def)) => match def {
+            PoseDef::Cut { pose, .. } => pose.read,
+            other => panic!("a cut: {other:?}"),
+        },
+        other => panic!("a pose: {other:?}"),
+    };
+    let Operand::Var(to) = mate.to.read else {
+        panic!("a side is a variable: {mate:?}")
+    };
+    let mut named = doc;
+    for (var, name) in [(plane, "under"), (to, "ledge")] {
+        named = viewer::test_support::edited(
+            &named,
+            DocEdit::RenameVar {
+                var: var.into(),
+                name: Some(VarName::new(name).expect("a name")),
+            },
+            scene.session.tol(),
+        )
+        .0;
+    }
+    let mut session = DocSession::inline(named, scene.session.tol());
+    session.pump();
+    let copy = scene.copies[RIGHT];
+    let mut tool = PlacementEditor::edit(session.committed_doc(), copy).expect("open");
+    let base = tool.door().expect("open").base.constraints.clone();
+    let (doc, ev) = session.landed_pair().expect("landed");
+    let proposal = tool.proposal(doc, ev, session.tol()).expect("a bundle");
+    assert_eq!(proposal.bundle, base, "as it was loaded");
+    let said: Vec<String> = tool
+        .seats(0, pncad::document::Speaker::of(doc))
+        .into_iter()
+        .map(|seat| format!("{seat:?}"))
+        .collect();
+    assert!(
+        said.iter().any(|s| s.contains("under")) && said.iter().any(|s| s.contains("ledge")),
+        "{said:#?}"
+    );
+    tool.type_value(Coord::Slide(None), len(0.002));
+    lands_in(&mut session, &mut tool, "named");
+    let after = PlacementEditor::edit(session.committed_doc(), copy).expect("open");
+    let after = &after.door().expect("open").base.constraints;
+    let mates = |of: &[Constraint<Formula>]| -> Vec<_> {
+        of.iter().filter_map(|c| c.mate().cloned()).collect()
+    };
+    assert_eq!(mates(after), mates(&base), "the mate is as it was");
 }
