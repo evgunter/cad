@@ -3821,3 +3821,8 @@ build and takes ten seconds.
 - **PR 10890** (CONESLOPE) stores a cone's slope and not its half-angle, and DESIGN says so. PR 11077 and the witness unit meet it in `ruling.rs`; that lane is told.
 - **The rest whose area is not read** (P0): only rows have moved since the code was read, so its review starts on `72577d7ddc9` as soon as the PR is open, beside the lane's long runs.
 - **PR 11092**: a torus census that the quadrature lane refuses is now the measurement's own refusal, on every member, where a comment had said that check 7 would report it. That closes the silent case that I had asked about.
+
+### 2026-12-25 13:00Z: PR 11077's fixes read, PR 11106 under review (SCALAR orchestrator)
+
+- **PR 11077**, `ca8adc54f8d..385c7c54bce` read whole and accepted. A touch and a crossing are one object, the double root on the tangency's own ruling (`RuledCone::double_root`), and the point leaves with its true tangent. That mends the review's MAJOR (a touch that some members of a box have was listed as none), and at `f64` the point was up to 1.2e-4 off the place it was built on, and is 7.6e-13 off now. The witness alone is still read again at `T`, with its own row. Left: main with the slope of PR 10890, then the merge.
+- **PR 11106** (the P0 rest) opened at 12:58Z and is under a full review, frozen at `72577d7ddc9`. Its body says that the round boss's three joints no longer pass alone, and gives the other reading of Ev's decision 2 in PR 3422. Ev has been told that in chat, and has not objected so far.
