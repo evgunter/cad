@@ -2398,11 +2398,12 @@ fn verdicts_on(
 /// to `(0.3, 0, 0)`, each with its middle control point off the chord's
 /// middle so that its parameter is not arc length. At the joint the
 /// tangents are parallel, so the two-sided sine is zero and the basin
-/// (`PairWalkRead::Basin`) cannot prove. The polished pair is held at
-/// the first span's last end and the second's first, and the
-/// half-tangents pointing into the spans part by `180°`: the one-sided
-/// window's sine is `1`, and its basin (`PairWalkRead::BasinHeld`)
-/// proves at every pair held so.
+/// (`PairWalkRead::Basin`) cannot prove. The joint is held at the first
+/// span's last end and the second's first, and the half-tangents pointing
+/// into the spans part by `180°`: the one-sided window's sine is `1`, and
+/// its basin (`PairWalkRead::BasinHeld`) proves. So the joint, found first
+/// as an end, answers for the spans whole, and no piece is cut. Red where
+/// nothing reads one-sided, which leaves the pieces about the joint open.
 #[test]
 fn two_splines_joined_end_to_end_read_their_joint_one_sided() {
     use geom::NurbsCurve3;
@@ -2434,15 +2435,8 @@ fn two_splines_joined_end_to_end_read_their_joint_one_sided() {
         panic!("the walk reads the joint: {got:?}")
     };
     assert!(m.points.len() == 1, "one meeting, the joint: {m:?}");
-    let held = verdicts_on(&rec, PairWalkRead::BasinHeld.erased());
-    assert!(
-        !held.is_empty() && held.iter().all(|&s| s == geom_core::Sign::Positive),
-        "every pair held at the joint proves its one-sided basin: {held:?}"
-    );
-    assert!(
-        !verdicts_on(&rec, PairWalkRead::Basin.erased()).contains(&geom_core::Sign::Positive),
-        "the two-sided basin proves nowhere at the joint"
-    );
+    let cut = verdicts_on(&rec, PairWalkRead::Piece.erased());
+    assert!(cut.is_empty(), "the joint answers before a cut: {cut:?}");
 }
 
 /// **Circles on one sphere meet at the certified scalar where they meet
