@@ -51,13 +51,13 @@ and the minutes to -31%. That changes what the gate runs, so it is Ev's.
 `scripts/leave-tests-out.py` starts every test the selection does not name
 with a panic, in the job's own checkout, so rustc generates nothing for what
 that test calls. A selection of 144 tests (six and 41 of editor-core's, 97 of
-topo's) sits in packages with 12,619 others that it leaves out. Its build, on four cores with
+topo's) sits in packages with 12,514 others that it leaves out. Its build, on four cores with
 ci.yml's settings and no cache of the workspace's crates:
 
 | | before | after |
 |---|---|---|
-| wall | 13m14 | 10m11 |
-| processor time | 43m15 | 35m58 |
+| wall | 13m14 | 10m31 |
+| processor time | 43m15 | 36m01 |
 
 What stays is the kernel's libraries, `verbs` and `editor-core` last, so a
 binary's own code is no longer the long pole. A selection in `topo` alone
