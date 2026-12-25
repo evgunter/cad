@@ -110,8 +110,8 @@ Exercised: Q1, Q2, Q3, Q4, Q5, Q7. Q6 and Q8 lightly.
   - `crates/topo/src/shell.rs:1295` and `:1335`: `rims` is "one row per designated CHART". It is now one per opening, and an opening may join several charts.
   - `crates/topo/src/shell.rs:2187` and `:2192`: "a rim face stands for a whole chart", and a link to `RimNaming::ring`, a field that is gone.
   - The body's Sweep section says the old rim's other readers were taken. It swept code and not prose. I would look next in the verb crate and the demos.
-- **(matters most) Q5, `rims_clear`'s doc promises more than it does.** `shell.rs:2057`, "No end of a wall passes through another face". It holds neither for another solid (M1) nor for the wall lengthened beside the end (M2), and only the let-through is stated. Sure.
-- **Q2, the comment is doing the type's work.** `shell.rs:2121`: "Another solid may rest on the opening ... with a record that says so." The code never looks for that record. It infers rest from the kind of witness. Sure.
+- **(matters most) Q5, `rims_clear`'s doc promises more than it does.** `shell.rs:2051`, "No end of a wall passes through another face". It holds neither for another solid (M1) nor for the wall lengthened beside the end (M2), and only the let-through is stated. Sure.
+- **Q2, the comment is doing the type's work.** `shell.rs:2119`: "Another solid may rest on the opening ... with a record that says so." The code never looks for that record. It infers rest from the kind of witness. Sure.
 - **Q3, an unguarded exemption.** The other-solid and own-wall exemptions can each be deleted with every row green. The own-wall one may only save time; if so, nothing says that. Likely.
 - **Q5, `NO_KIND` is slightly untrue.** `rim.rs:79`: "neither straight nor a circle its surface turns with". A slanted plane's cut of a cylinder or cone is neither, and is built. README has the full list. Sure.
 - **Q7, `opening_depths` samples a curve.** `shell.rs:3832`: the lean is read at both ends, the middle and one "steepest" place, and "steepest" only for a flat opening. For a curved opening beside a curved wall, three samples stand for a maximum. A short depth can only refuse later, so this is taste. Unsure.
@@ -122,5 +122,5 @@ Exercised: Q1, Q2, Q3, Q4, Q5, Q7. Q6 and Q8 lightly.
 - Executed: the probes above on the head and on main; the cost probe on 8b2af0c770 too; 23 runtime mutants over 214 `sweep` shell rows at opt level 1.
 - Not executed: the editor-core, Python, viewer and demo suites; interval lanes; other tolerances; clippy, rustdoc and the gates; any document, name or hop probe (claim 9); opening shared by faces of two solids; the STEP file in another reader; which part of the cost each step takes.
 - Isolation: a `grep` over `docs/` printed one line each of `docs/DUAL-REVIEW-LOG.md` and `docs/dual-review-log/rows/PR-4191.md` (the start of an October row on another PR). I opened neither, and nothing here rests on them. No commit carries a trailer. Nothing was posted on GitHub.
-- Start 2026-12-25 02:09:57 UTC, end 2026-12-25 03:22:20 UTC.
-- Tokens, each message id once: input 219, output 109,055, cache write 542,267, cache read 27,097,755, read just before this report was sent.
+- Start 2026-12-25 02:09:57 UTC, end 2026-12-25 03:22:39 UTC.
+- Tokens, each message id once: input 222, output 110,441, cache write 551,144, cache read 27,699,455. Read just before this was sent, so the sending itself is not in it.
