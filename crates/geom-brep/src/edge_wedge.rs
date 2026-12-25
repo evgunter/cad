@@ -1179,6 +1179,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
         reach: crate::ReachBounds<'_, T>,
         band: Band,
     ) -> Result<(), WedgeEscalation> {
+        use geom_core::k_stats::Wanting;
         use geom_core::ladder::{Answering, Climb, Rung, climb};
         let unread = || crate::dihedral_side::unread(WedgeChartRead::Span, band);
         let [a, b] = ends;
@@ -1203,30 +1204,43 @@ impl<T: Decide> WedgeWalk<'_, T> {
         // again for nothing.
         let mut bounded_before = true;
         // any-climb: pin — a_spline_cylinder_bounds_its_rim_as_its_analytic_twin
-        let climbed = climb(
-            Answering::Any,
-            crate::CellResolution::LADDER.into_iter().enumerate(),
-            |(rung, resolution)| {
-                if rung >= 2 && !bounded_before {
-                    return Rung::kept(unread());
-                }
-                let turn = self.span_turn(&span, (resolution, length), band);
-                bounded_before = turn.is_some();
-                let Some(turn) = turn else {
-                    return Rung::kept(unread());
-                };
-                match crate::dihedral::decide_positive(
-                    WedgeChartRead::Span,
-                    Margin::held_levered(Held::read(carried) - turn, arm.below().held_read()),
-                    band,
-                ) {
-                    Ok(()) => Rung::Answers(()),
-                    Err(cause) => Rung::kept(cause.erased()),
-                }
+        let (climbed, went_without) = Wanting::reading(
+            "a span its ladder does not carry is halved, and each half carried on its own",
+            || {
+                climb(
+                    Answering::Any,
+                    crate::CellResolution::LADDER.into_iter().enumerate(),
+                    |(rung, resolution)| {
+                        if rung >= 2 && !bounded_before {
+                            return Rung::kept(unread());
+                        }
+                        let turn = self.span_turn(&span, (resolution, length), band);
+                        bounded_before = turn.is_some();
+                        let Some(turn) = turn else {
+                            return Rung::kept(unread());
+                        };
+                        match crate::dihedral::decide_positive(
+                            WedgeChartRead::Span,
+                            Margin::held_levered(
+                                Held::read(carried) - turn,
+                                arm.below().held_read(),
+                            ),
+                            band,
+                        ) {
+                            Ok(()) => Rung::Answers(()),
+                            Err(cause) => Rung::kept(cause.erased()),
+                        }
+                    },
+                )
             },
         );
         let cause = match climbed {
-            Climb::Answered { .. } => return Ok(()),
+            Climb::Answered { .. } => {
+                // The rung that carried the span is the one that read its
+                // sine positive over it.
+                geom_core::k_stats::answered(WedgeChartRead::Span, geom_core::Sign::Positive);
+                return Ok(());
+            }
             Climb::Undecided(cause) => cause,
             Climb::Passed => unread(),
         };
@@ -1236,6 +1250,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
             (!budget.admits(1)).then_some(SpanCap::Stations)
         };
         if let Some(out) = ran_out {
+            let _ = went_without.rests();
             // A turn never bounded is no margin that a cut narrows, and no
             // cut carries a span whose ends would not with nothing turned.
             let still = |r: SineReading<T>| kept_across(r.x, r.off, T::zero());
@@ -1254,6 +1269,26 @@ impl<T: Decide> WedgeWalk<'_, T> {
             });
         }
         budget.spend(1);
+        // Halves that carry the span say what its own ladder did not, and one
+        // that does not leaves the span resting on it.
+        self.carry_halves(ends, (reads, held[0].about), depth, budget, reach, band)
+            .inspect_err(|_| {
+                let _ = went_without.rests();
+            })
+    }
+
+    /// [`Self::carry`] over each half of a span, about a station read at its
+    /// middle, which must read the sign of `reference`, its ends'.
+    fn carry_halves(
+        &self,
+        [a, b]: [Station<T>; 2],
+        (reads, reference): ([Option<SineReading<T>>; 2], T),
+        depth: usize,
+        budget: &mut Counter,
+        reach: crate::ReachBounds<'_, T>,
+        band: Band,
+    ) -> Result<(), WedgeEscalation> {
+        let (ta, tb) = (a.param(), b.param());
         let middle = Station::on(self.carrier, geom::mid_param(ta, tb));
         let faces = self
             .faces_at(&middle, reach.below().length(), band)
@@ -1263,8 +1298,6 @@ impl<T: Decide> WedgeWalk<'_, T> {
             .map(|faces| sine_reading(&middle, faces, reach))
             .reduce(SineReading::least)
             .unwrap_or_else(|| unreachable!("a station's faces are read in one pair at least"));
-        // The middle must read the crease's sign, the sign its ends read.
-        let reference = held[0].about;
         crate::dihedral::decide_positive(
             WedgeChartRead::Span,
             Margin::levered(read.about * reference / reference.abs(), read.arm.below()),
@@ -3977,6 +4010,113 @@ mod tests {
             assert_eq!(stop.ran_out(), Some(want.ran_out()), "{lean}: {stop:?}");
             assert!(!stop.diag().margin.is_invalid(), "{lean}: {stop:?}");
         }
+    }
+
+    /// [`turning_together`] at the least arm the rows read, as what it came
+    /// to, `None` for a refusal.
+    fn turning_over<T: Decide + geom_core::Certifies + geom_core::CertifiedBounds>(
+        lean: T,
+        lift: impl Fn(f64) -> T,
+        outcome: impl Fn(crate::WedgeVerdict) -> Option<Convexity>,
+    ) -> Option<Convexity> {
+        let (cylinder, wall, edge) = turning_together(0.0);
+        let stated = geom_core::lift::Stated(&lift);
+        let cylinder = cylinder.fixture_at(stated);
+        let Surface::Nurbs(wall) = wall else {
+            unreachable!("a spline wall")
+        };
+        // The top row stands `1 + lean` times as far out as the foot, and
+        // `√(1 − lean²)` up.
+        let at = core::cell::Cell::new(0);
+        let up = (T::one() - lean.powi(2)).sqrt();
+        let wall = wall.fixture_at(&lift).map_points(|q| {
+            let i = at.replace(at.get() + 1);
+            if i % 2 == 0 {
+                return q;
+            }
+            Point3::new(q.x * (T::one() + lean), q.y * (T::one() + lean), up)
+        });
+        let wall = Surface::Nurbs(std::sync::Arc::new(wall));
+        let edge = edge.fixture_at(geom_core::lift::Stated(&lift));
+        let row = crate::Pcurve::iso_row(T::zero(), (T::zero(), T::one()), (T::zero(), T::one()));
+        let walk = WedgeWalk::along_edge(
+            crate::SideFace {
+                surface: &wall,
+                sense: crate::FaceSense::ALONG,
+            },
+            crate::SideFace {
+                surface: &cylinder,
+                sense: crate::FaceSense::ALONG,
+            },
+            &edge,
+            T::zero(),
+            T::one(),
+        )
+        .on_rows(Some(row), None)
+        .bounded_by(Some(crate::NurbsLane::<T>::certified()));
+        let reach = crate::ReachBounds::exact(fixture_lever(T::one()));
+        outcome(edge_wedge_over(&walk, reach, band()))
+    }
+
+    /// **A span that is halved and carried leaves nothing open**: the walls
+    /// turning together carry whole at `0.5`, and at `0.2` and `0.1` only in
+    /// halves. A walk that refuses, at `0.03`, says what it went without.
+    /// Mutants: a halved span's readings left on the record, and dropped where
+    /// a half refuses.
+    #[test]
+    fn a_span_carried_in_halves_leaves_nothing_open() {
+        for (lean, carried) in [(0.5, true), (0.2, true), (0.1, true), (0.03, false)] {
+            let scope = geom_core::k_stats::Bracket::open();
+            let read = turning_over(lean, |x| x, crease);
+            let open = scope.finish().escalations;
+            assert_eq!(read.is_some(), carried, "{lean}");
+            assert_eq!(open.is_empty(), carried, "{lean}: {open:?}");
+        }
+    }
+
+    /// **A box of leaning walls answers as every member does**, at leans the
+    /// walk carries whole and in halves, and beside the one at which it first
+    /// runs out of stations. The boxes are narrow: over a wide one the
+    /// stations' `WedgeChartRead::Crossing` is open, which is not this
+    /// reading.
+    #[test]
+    fn a_box_of_walls_turning_together_answers_as_every_member() {
+        use geom_core::Interval;
+        use geom_core::test_support::members::{Tally, trial};
+        let tol = geom_core::Tol::witness();
+        let mut rng = test_utils::fuzz::start("walls turning together");
+        let point = |v: f64| Interval::from_bounds(v, v);
+        let mut read = |tally: &mut Tally, at: f64, half: f64| {
+            trial(
+                tally,
+                (half, tol),
+                |x| turning_over(point(at) + x, point, crease),
+                |x| turning_over(at + x, |v| v, crease),
+                || format!("lean {at}"),
+            );
+        };
+        let mut drawn = Tally::default();
+        for _ in 0..test_utils::fuzz::scaled(20) {
+            let at = 0.04 + 0.46 * rng.unit().powi(2);
+            let half = [1e-3, 0.05, 0.2][rng.below(3)] * tol.eps();
+            read(&mut drawn, at, half);
+        }
+        let (mut a, mut b) = (0.03, 0.04);
+        let carried = |lean| turning_over(lean, |x| x, crease).is_some();
+        assert_eq!((carried(a), carried(b)), (false, true));
+        for _ in 0..60 {
+            let m = 0.5 * (a + b);
+            if carried(m) { b = m } else { a = m }
+        }
+        let mut turning = Tally::default();
+        for half in [1e-3, 0.05, 0.2].map(|k| k * tol.eps()) {
+            for off in [-1.0, 0.0, 1.0, 1.01, 1.5, 3.0, 10.0, 30.0, 100.0, 1000.0] {
+                read(&mut turning, b + off * half, half);
+            }
+        }
+        println!("{drawn:?}\nbeside the first refusal, {b}: {turning:?}");
+        drawn.holds("walls turning together", 10);
+        turning.holds("walls about the first refusal", 3);
     }
 
     /// **A turn that is never bounded names no cap**: the walls of the row

@@ -456,8 +456,38 @@ fn a_walk_that_answers_leaves_no_steering_open() {
     assert!(left.is_empty(), "{}:\n{}", left.len(), left.join("\n"));
 }
 
+/// **Places at an end agree within the band in space, and not in the
+/// parameter**: two crossings `6 ε` apart along a span from its start are
+/// one place at a hundredth of a unit of speed, and at a hundred, places
+/// `500 ε` apart are two. Red with the band taken for a distance in the
+/// parameter.
+#[test]
+fn two_places_at_an_end_are_compared_by_the_spans_speed() {
+    let tol = Tol::witness();
+    let eps = tol.eps();
+    let met = |speed: f64, off: f64| {
+        // Shallow, so the start is on the plane, which the span meets `off`
+        // along it.
+        let start = -0.1 * off;
+        let net = along_x(1, &[start, start + 0.1 * speed], vec![1.0; 2])
+            .map_points(|q| Point3::new(0.995 * speed * q.x, q.y, q.z));
+        let met = at_f64(net, 0, Band::linear(tol).unwrap()).unwrap();
+        assert_eq!((met.len(), met[0].0), (1, "start"));
+        met[0].clone()
+    };
+    let (near, far) = (met(0.01, 0.0), met(0.01, 6.0 * eps));
+    assert_ne!(near.1, far.1, "two places");
+    assert_eq!(near, far);
+    let fast = met(100.0, 0.0);
+    let at = 5.0 * eps;
+    assert_ne!(fast, Met(fast.0, (at, at), fast.2));
+}
+
 fn at_f64(net: NurbsCurve3<f64>, form: usize, band: Band) -> Option<Vec<Met>> {
-    met(net, (0.0, 1.0), &surface(form), band, |lo, hi| (lo, hi))
+    let speed = [0.0, 1.0].map(|t| net.deriv(t).norm());
+    met(net, (0.0, 1.0), &surface(form), band, speed, |lo, hi| {
+        (lo, hi)
+    })
 }
 
 /// **What `clear` puts back is all that a refusal on the pose leaves open**:
