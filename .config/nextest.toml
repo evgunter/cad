@@ -1785,6 +1785,24 @@ failure-output = "immediate-final"
 # 2.92 s over eight pinned ones:
 #   1.56 s  geom-brep contact::tests::a_class_read_along_a_row_holds_at_its_points
 #   2.92 s  geom-brep pcurve_cache::limb_bound_rows::limb_twos_bound_is_over_the_true_distance
+# A fillet's contact with a cone read over boxes of its radius, each wide
+# enough to be proved or left undecided (this box, opt 0, alone):
+#    2.7 s  geom-brep contact::tests::a_fillets_touch_on_a_cone_is_proved_over_a_box_of_any_width
+#    6.0 s  geom-brep contact::tests::a_touch_that_is_no_identity_is_left_undecided_over_a_wide_box
+# The edge's one numerator against each piece's sine, over drawn pairs:
+#    0.4 s  geom-brep contact::tests::the_edges_one_numerator_is_each_pieces_sine
+# Two walls' rows read about the edge (PR 10661), and the cover whose reads run
+# out (the hosted reading, scaled):
+#    0.75 s  geom-brep contact::tests::a_cover_reads_alike_from_either_end_when_its_reads_run_out
+#    0.91 s  geom-brep contact::tests::a_knot_near_the_edges_end_leaves_it_its_class
+#    0.45 s  geom-brep contact::tests::a_ripple_within_the_band_is_a_touch_and_a_lean_past_it_a_crossing
+#    0.54 s  geom-brep contact::tests::a_twisted_surface_cut_along_the_edge_touches_itself_on_knots_of_its_own
+#    0.61 s  geom-brep contact::tests::a_walls_copy_of_the_edge_is_not_the_other_walls
+#    0.45 s  geom-brep contact::tests::an_arc_rim_in_two_copies_is_not_read_over_a_box
+#    0.95 s  geom-brep contact::tests::two_walls_breakpoints_beside_each_other_are_read_either_way_round
+#    0.42 s  geom-brep contact::two_walls_rows::a_breakpoint_past_the_band_of_an_end_is_read
+#    0.42 s  geom-brep contact::two_walls_rows::a_breakpoint_within_the_band_of_an_end_is_the_vertexs
+#    0.99 s  geom-brep contact::two_walls_rows::a_class_does_not_depend_on_which_wall_is_read_first
 # Over the ceiling on main as it stood (the hosted reading, scaled):
 #    1.11 s  sweep::all blend_band_reach_rows::two_boss_feet_meter_each_other_and_say_which_stop_they_met
 # Rows the arc-held section (PR 9159) moved past the bar, the gate's
@@ -4334,6 +4352,8 @@ not (
   (binary_id(sweep::all) & test(=face_face_touch::a_record_whose_faces_the_op_divides_lands_on_the_pair_holding_its_line)) |
   (binary_id(sweep::all) & (test(=an_edge_on_a_ruling_lying_in_its_own_face::a_keel_on_a_cylinders_ruling_through_its_face_refuses_at_tier_3_prime) | test(=an_edge_on_a_ruling_lying_in_its_own_face::a_ridge_on_a_cylinders_ruling_resting_on_its_floor_passes_tier_3_prime))) |
   (binary_id(sweep::all) & test(=a_split_edge_joins_back_on_its_carrier::each_analytic_kind_joins_back_exactly_across_a_grid_of_splits)) |
+  (binary_id(geom-brep) & (test(=contact::tests::a_cover_reads_alike_from_either_end_when_its_reads_run_out) | test(=contact::tests::a_knot_near_the_edges_end_leaves_it_its_class) | test(=contact::tests::a_ripple_within_the_band_is_a_touch_and_a_lean_past_it_a_crossing) | test(=contact::tests::a_twisted_surface_cut_along_the_edge_touches_itself_on_knots_of_its_own) | test(=contact::tests::a_walls_copy_of_the_edge_is_not_the_other_walls) | test(=contact::tests::an_arc_rim_in_two_copies_is_not_read_over_a_box) | test(=contact::tests::two_walls_breakpoints_beside_each_other_are_read_either_way_round) | test(=contact::two_walls_rows::a_breakpoint_past_the_band_of_an_end_is_read) | test(=contact::two_walls_rows::a_breakpoint_within_the_band_of_an_end_is_the_vertexs) | test(=contact::two_walls_rows::a_class_does_not_depend_on_which_wall_is_read_first))) |
+  (binary_id(geom-brep) & (test(=contact::tests::a_fillets_touch_on_a_cone_is_proved_over_a_box_of_any_width) | test(=contact::tests::a_touch_that_is_no_identity_is_left_undecided_over_a_wide_box) | test(=contact::tests::the_edges_one_numerator_is_each_pieces_sine))) |
   (binary_id(geom-brep) & (test(=contact::tests::a_class_read_along_a_row_holds_at_its_points) | test(=pcurve_cache::limb_bound_rows::limb_twos_bound_is_over_the_true_distance))) |
   (binary_id(sweep::all) & test(=blend_band_reach_rows::two_boss_feet_meter_each_other_and_say_which_stop_they_met)) |
   (binary_id(sweep::all) & test(=band_turn_overrun_chamfer::the_sweep_fills_concave_overruns)) |
