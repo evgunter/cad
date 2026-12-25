@@ -7896,6 +7896,31 @@ mod clearance_rows {
 
     use super::{ArcReach, Reading, Unsettled, metric::Distance};
 
+    /// **A distance its slack moves into the band is no final refusal**
+    /// (E6): 13.1 nm, decided, less a slack of 10 nm, which shrinks with
+    /// the box. Red where the slack is entered as a value. A distance in
+    /// band by itself is final, slack or none.
+    #[test]
+    fn a_distance_its_slack_moves_into_the_band_is_not_final() {
+        use super::metric::{Refusal, settle_reported};
+        let band = Band::new(1e-9, 1e-8).expect("a band");
+        let at = |x: f64| {
+            let p = |x| Point3::new(Interval::from_f64(x), Interval::zero(), Interval::zero());
+            let read = Reading::apart(band, Interval::from_f64(1e-8));
+            settle_reported(super::LinkRead::Ahead, Distance::apart(p(x), p(0.0)), read)
+        };
+        let moved = at(1.31e-8);
+        assert!(
+            matches!(&moved, Err(Refusal::Moved { why, .. }) if !why.erased().terminal_sliver),
+            "{moved:?}"
+        );
+        let own = at(5e-9);
+        assert!(
+            matches!(&own, Err(Refusal::InBand(why)) if why.erased().terminal_sliver),
+            "{own:?}"
+        );
+    }
+
     #[test]
     fn nearly_opposite_ends_read_the_segments_own_clearance() {
         let band = Band::linear(Tol::witness()).expect("a band");

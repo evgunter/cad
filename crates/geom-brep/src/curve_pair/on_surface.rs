@@ -3238,6 +3238,31 @@ mod tests {
         }
     }
 
+    /// **A point in band of an edge's end for its reach is refused, and not
+    /// finally** (E6): over a box, a point 50 nm round a unit circle from
+    /// the end of an arc, whose reach of 13 nm moves its turn by up to π
+    /// times that, into the band. A smaller box has a smaller reach. Red
+    /// where the reach is entered as a value.
+    #[test]
+    fn a_point_in_band_of_an_edges_end_for_its_reach_is_not_final() {
+        use geom_core::Interval;
+        let iv = <Interval as geom_core::Real>::from_f64;
+        let circle = Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(iv(1.0)),
+            Vec3::unit_x(),
+        );
+        let edge = OnSurface::edge(key(), &circle, (iv(-6.0), iv(0.0)));
+        let y = circle.eval(iv(-5e-8));
+        assert!(matches!(edge.place(y, None, b()), Ok(Some(_))));
+        let got = edge.place(y, Some(iv(1.3e-8)), Band::new(1e-9, 1e-8).unwrap());
+        assert!(
+            matches!(&got, Err(MeetRefusal::Place(d)) if d.in_band() && !d.terminal_sliver),
+            "{got:?}"
+        );
+    }
+
     /// **A meeting past the edge's span is none** ([`OnSurface::meet`]'s
     /// placement): a parallel leg read across a meridian edge's plane
     /// meets the meridian's circle at its tube angle, which lands inside

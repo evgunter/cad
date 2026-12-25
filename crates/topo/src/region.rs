@@ -2578,6 +2578,43 @@ mod tests {
         assert!(off_leg(&line, y, None, AT, b()), "the middle alone");
     }
 
+    /// **A landing in band for its reach is no final refusal** (E6): over a
+    /// box, a landing 13.1 nm ahead of the leg's start, or short of its
+    /// end, within 10 nm of what it stands for. A smaller box's reach is
+    /// smaller, and with none it is on the leg. Its own place 5 nm from
+    /// either is in band at every reach, and is final. Red where the reach
+    /// is entered as a value.
+    #[test]
+    fn a_landing_in_band_for_its_reach_is_not_final() {
+        use geom_core::{Interval, Real as _};
+        let iv = Interval::from_f64;
+        let line = geom::Line {
+            origin: Point3::origin(),
+            dir: geom_core::UnitVec3::exact_x(),
+        };
+        let ends = |end: Option<f64>| Leg {
+            course: Places::Line(line),
+            end: end.map(|place| End {
+                place: iv(place),
+                row: geom_core::test_support::StandIn::Reading.erased(),
+                open: false,
+            }),
+        };
+        for (at, reach, end, terminal) in [
+            (1.31e-8, 1e-8, None, false),
+            (5e-9, 1e-9, None, true),
+            (0.5, 1e-8, Some(0.5 + 1.31e-8), false),
+            (0.5, 1e-9, Some(0.5 + 5e-9), true),
+        ] {
+            let y = Point3::new(iv(at), iv(0.0), iv(0.0));
+            let got = ends(end).place(y, Some(MeetingReach::Space(iv(reach))), AT, b());
+            assert!(
+                matches!(&got, Err(RayFault::InBand(RegionRefusal::Escalated(d))) if d.terminal_sliver == terminal),
+                "{at:e} within {reach:e}, end {end:?}: {got:?}"
+            );
+        }
+    }
+
     /// **A point and its true place across the start's antipode are read
     /// on the half turn that holds both.** On the unit circle leg from
     /// `(1, 0, 0)`, a point `1e-13` ahead of the antipode and `10⁻⁶` off
