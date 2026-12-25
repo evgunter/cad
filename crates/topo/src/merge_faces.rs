@@ -6057,21 +6057,13 @@ mod tests {
         ));
     }
 
-    /// **The read that spares a curved run its trial names the edge the
-    /// surgery refuses on**: over every choice of the curved cube's faces
-    /// and each of them as the survivor, `closes_its_period` answers an
-    /// edge exactly where `merge_group` refuses `PeriodClosure`, and the
-    /// same one. Two faces across one edge merge, and so do three about a
-    /// corner; four round the cube close. *Breaks if* the read kills
-    /// another edge than the surgery does, or reads a run that merges as
-    /// closed.
+    /// **A run is absorbed across the first edge in arena order**, whichever
+    /// of its faces survives.
     #[test]
-    fn the_period_read_names_the_edge_the_surgery_refuses_on() {
-        let tol = Tol::witness();
-        let body = curved_same_key_cube(tol);
+    fn a_run_is_absorbed_across_its_first_edge() {
+        let body = curved_same_key_cube(Tol::witness());
         let faces: Vec<FaceKey> = body.faces().map(|(k, _)| k).collect();
         let order = body.edge_order();
-        let (mut closed, mut open) = (0, 0);
         for choice in 0_u32..1 << faces.len() {
             let run: Vec<FaceKey> = (0..faces.len())
                 .filter(|i| choice >> i & 1 == 1)
@@ -6090,33 +6082,64 @@ mod tests {
                     first.map(|(edge, ..)| edge).as_ref(),
                     "{rep:?} takes in the first of {rest:?} in arena order"
                 );
-                let mut trial = body.clone();
-                let surgery = trial.merge_group(rep, &rest, MergeKind::Curved, tol);
-                // Two opposite faces are no run: nothing joins them.
-                if surgery
-                    .as_ref()
-                    .is_ok_and(|g| g.absorbed.len() < rest.len())
-                {
-                    continue;
-                }
-                let refused = match surgery {
-                    Err(MergeCoplanarError::PeriodClosure { edge }) => Some(edge),
-                    Ok(_) => None,
-                    Err(other) => panic!("{rep:?} with {rest:?}: {other:?}"),
-                };
-                assert_eq!(
-                    body.closes_its_period(rep, &rest, &order, Band::linear(tol).unwrap()),
-                    refused,
-                    "{rep:?} with {rest:?}"
-                );
-                *(if refused.is_some() {
-                    &mut closed
-                } else {
-                    &mut open
-                }) += 1;
             }
         }
-        assert!(closed > 0 && open > 0, "{closed} closed, {open} open");
+    }
+
+    /// **A run winds where the joints round one of its loops sum to a
+    /// period**: the four faces round a cube, with every stored joint the
+    /// identity, close in the chart. A period on one of the joints that a
+    /// loop of the run passes, on its rim or across an edge inside it, is
+    /// that loop's turn, and the run is left before any trial. With a joint
+    /// missing the read does not know. *Breaks if* the walk leaves a joint
+    /// out, or takes a turn for none.
+    #[test]
+    fn a_run_winds_where_its_joints_sum_to_a_period() {
+        use crate::joint::{Deck, JointElement};
+        let tol = Tol::witness();
+        let mut body = curved_same_key_cube(tol);
+        let halves: Vec<_> = body.half_edges().map(|(h, _)| h).collect();
+        for &h in &halves {
+            body.joints.insert(h, JointElement::IDENTITY);
+        }
+        let faces: Vec<FaceKey> = body.faces().map(|(k, _)| k).collect();
+        let beside = |f: FaceKey, g: FaceKey| {
+            body.adjacent_pairs()
+                .any(|(_, p, m)| [p.face, m.face] == [f, g] || [p.face, m.face] == [g, f])
+        };
+        let (cap, floor) = (
+            faces[0],
+            *faces[1..]
+                .iter()
+                .find(|&&g| !beside(faces[0], g))
+                .expect("a cube's faces have opposites"),
+        );
+        let round: Vec<FaceKey> = faces
+            .into_iter()
+            .filter(|&f| f != cap && f != floor)
+            .collect();
+        let (rep, rest) = (round[0], &round[1..]);
+        let left = |body: &Body<f64>| {
+            body.closes_its_period(rep, rest, &body.edge_order(), Band::linear(tol).unwrap())
+        };
+        assert_eq!(left(&body), None, "every loop closes in the chart");
+        let turn = JointElement(Deck {
+            u: 1,
+            ..Deck::IDENTITY
+        });
+        for h in body.proven_face(rep).half_edges() {
+            let mut turned = body.clone();
+            turned.joints.insert(h, turn);
+            let edge = left(&turned).expect("a loop goes round the period");
+            assert!(
+                turned.adjacent_pairs().any(|(e, p, m)| e == edge
+                    && round.contains(&p.face)
+                    && round.contains(&m.face)),
+                "an edge inside the run"
+            );
+            turned.joints.remove(h);
+            assert_eq!(left(&turned), None, "a joint that is not stored");
+        }
     }
 
     /// **A face bounded by one closed edge alone leaves the refusal to the
@@ -6222,29 +6245,6 @@ mod tests {
             .merge_coplanar_faces(tol)
             .expect("a run beside a set-aside face is not refused for it");
         (side, outcome)
-    }
-
-    /// **An `Ok` carries a recorded skip and the pending census
-    /// together.** The same-key cube on a cone with one face put back on
-    /// a pending face: the five curved faces record their
-    /// `PeriodClosure` skip, the pending face is named, and neither
-    /// record swallows the other.
-    #[test]
-    fn an_ok_carries_a_recorded_skip_beside_the_pending_census() {
-        let tol = Tol::witness();
-        let (side, outcome) = merged_beside_a_pending_face(cone_same_key_cube(tol), tol);
-        assert!(outcome.groups.is_empty(), "{:?}", outcome.groups);
-        let [skipped] = &outcome.skipped[..] else {
-            panic!("one recorded skip: {:?}", outcome.skipped)
-        };
-        assert!(
-            matches!(skipped.reason, MergeCoplanarError::PeriodClosure { .. }),
-            "{:?}",
-            skipped.reason
-        );
-        assert_eq!(skipped.faces.len(), 5, "{:?}", skipped.faces);
-        assert!(!skipped.faces.contains(&side), "{:?}", skipped.faces);
-        assert_eq!(outcome.pending, vec![side]);
     }
 
     /// **A run glued beside a pending face leaves that face aside**: on the

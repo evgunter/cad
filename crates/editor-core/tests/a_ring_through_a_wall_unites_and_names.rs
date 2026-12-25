@@ -9,9 +9,8 @@
 //!
 //! A hole across the seam leaves two stretches of it between the same two
 //! pieces, and they glue too: the piece is one face with a hole in it.
-//! Where the merge still leaves a seam between two pieces, on a cone, it is
-//! named as a piece of the member's own edge (`names/README.md`, "Flush
-//! edges").
+//! What stands in a wall is settled by the finished body, so the order of the
+//! members does not show in it (`crates/topo/README.md`, `[topo.seams]`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -396,38 +395,15 @@ fn faces_and_ties(ev: &Evaluation<f64>, node: RecipeNodeId) -> (usize, usize) {
     (faces, ties)
 }
 
-/// **A ring cut flat off its seam is one face and a cap**: the pieces the
-/// cut leaves of its two bands meet round no vertex, so they glue, and
-/// what bounds them is one closed section curve, named as the seam of the
-/// ring and the block.
+/// **A ring cut flat is its cap's two bands and a flat, wherever its seam
+/// stood, and is cut again**: the cap does not wind, and keeps the edge
+/// between the tube's two bands because a second cut that goes round it has
+/// no other edge to cross (`crates/topo/README.md`, `[topo.seams]`, the *Not
+/// yet* on a torus's cap). *Breaks if* where the seam stood shows in the
+/// cap, or the merge glues it whole: the second cut then refuses.
 #[test]
-fn a_ring_cut_flat_off_its_seam_is_one_face_and_a_cap() {
-    let mut volumes = Vec::new();
-    for seam in [60.0, 90.0, 180.0, 270.0] {
-        let doc = ProfileDoc::empty_derived("a_ring_cut_flat", Tol::witness());
-        let (doc, ring) = ring(doc, seam);
-        let (doc, cut) = less(doc, ring, [-3.0, -3.0, -1.0], [0.8, 3.0, 1.0]);
-        let ev = run(&doc, cut);
-        let names = names(&ev, cut);
-        assert_eq!(count(&names, EntityKind::Face), 2, "seam at {seam}");
-        assert_eq!(count(&names, EntityKind::Edge), 1, "seam at {seam}");
-        volumes.push(volume(&ev, cut));
-    }
-    for v in &volumes[1..] {
-        close(volumes[0], *v, "wherever the seam stood");
-    }
-}
-
-/// **A ring cut flat across its seam keeps the edges inside its cap, and
-/// is cut again**: the seam meets the bands' edges round two vertices
-/// inside the cap, so the merge holds the four pieces back
-/// (`crates/topo/README.md`, the *Not yet* beside the maximal faces), and
-/// a second cut that goes round the cap crosses those edges. *Breaks if*
-/// the merge glues the cap: the second cut then refuses.
-#[test]
-fn a_ring_cut_flat_across_its_seam_is_cut_again() {
-    let mut volumes = Vec::new();
-    for seam in [0.0, 15.0, 30.0] {
+fn a_ring_cut_flat_has_one_cap_wherever_its_seam_stood_and_is_cut_again() {
+    let read = |seam: f64| {
         let doc = ProfileDoc::empty_derived("a_ring_cut_twice", Tol::witness());
         let (doc, ring) = ring(doc, seam);
         let (doc, cap) = less(doc, ring, [-3.0, -3.0, -1.0], [0.8, 3.0, 1.0]);
@@ -438,11 +414,16 @@ fn a_ring_cut_flat_across_its_seam_is_cut_again() {
             [0.95, 3.0, 1.2],
         );
         let ev = run(&doc, again);
-        assert_eq!(faces_and_ties(&ev, cap), (5, 2), "seam at {seam}");
-        volumes.push(volume(&ev, again));
-    }
-    for v in &volumes[1..] {
-        close(volumes[0], *v, "wherever the seam stood");
+        assert_eq!(faces_and_ties(&ev, cap), (3, 0), "seam at {seam}");
+        assert_eq!(faces_and_ties(&ev, again).0, 3, "seam at {seam}");
+        (names(&ev, cap), volume(&ev, cap), volume(&ev, again))
+    };
+    let at_0 = read(0.0);
+    for seam in [30.0, 60.0, 180.0] {
+        let at = read(seam);
+        assert_eq!(at_0.0, at.0, "the cap's names, seam at {seam}");
+        close(at_0.1, at.1, "the cap");
+        close(at_0.2, at.2, "the second cut");
     }
 }
 
@@ -723,38 +704,78 @@ fn two_collars_and_a_block_unite_in_every_order() {
     }
 }
 
-/// **On a cone the seam a cut opens stays, and is the collar's own edge**:
-/// two stacked collars of one cone, the upper cut open by a block standing
-/// in a quarter of it. The merge glues no part of a run on a cone.
+/// **Two collars of one cone and a post through the upper one, in every
+/// member order**: the post opens the upper collar's wall, whose seam goes,
+/// as on a cylinder. *Breaks if* a cone's opened seam stays, or a step before
+/// the last settles the wall.
 #[test]
-fn a_cones_opened_seam_is_named_as_the_collars_own() {
-    let doc = ProfileDoc::empty_derived("cones", Tol::witness());
-    let (doc, [lower, upper]) = placed_collars(doc, [0.0, 0.0], [1.2, 1.0, 0.8]);
-    let (doc, post) = block(doc, [-2.0, 0.0, 1.5], [0.0, 2.0, 5.0]);
-    let (doc, union) = insert(
-        doc,
-        Node::Union {
-            members: Bodies::spelled(vec![lower.into(), upper.into(), post.into()]),
-        },
-    );
-    let ev = run(&doc, union);
-    names(&ev, union);
-    let body = crate::corpus::body_of(&ev, union);
-    let opened = table(&ev, union)
-        .iter()
-        .filter(|(name, _)| on_the_rings_seam(name))
-        .filter(|(_, entry)| {
-            let Entry::Unique(e) = entry else {
-                return false;
-            };
-            let editor_core::names::EntityKey::Edge(k) = e.key else {
-                return false;
-            };
-            let edge = body.get_edge(k).unwrap();
-            body.face_of_half_edge(edge.he_plus) != body.face_of_half_edge(edge.he_minus)
-        })
-        .count();
-    assert_eq!(opened, 1, "the upper collar's seam lies between two faces");
+fn two_cone_collars_and_a_post_name_alike_in_every_order() {
+    let mut held: Option<(BTreeMap<String, EntityKind>, f64)> = None;
+    for order in [
+        [0, 1, 2],
+        [0, 2, 1],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+        [2, 1, 0],
+    ] {
+        let doc = ProfileDoc::empty_derived("cones", Tol::witness());
+        let (doc, [lower, upper]) = placed_collars(doc, [0.0, 0.0], [1.2, 1.0, 0.8]);
+        let (doc, post) = block(doc, [-2.0, 0.0, 1.5], [0.0, 2.0, 5.0]);
+        let parts = [lower.into(), upper.into(), post.into()];
+        let (doc, union) = insert(
+            doc,
+            Node::Union {
+                members: Bodies::spelled(order.map(|i| parts[i].clone()).to_vec()),
+            },
+        );
+        let ev = run(&doc, union);
+        let read = (names(&ev, union), volume(&ev, union));
+        assert_eq!(count(&read.0, EntityKind::Face), 10, "{order:?}");
+        match &held {
+            Some((names, volume)) => {
+                assert_eq!(&read.0, names, "{order:?}");
+                close(read.1, *volume, "the orders");
+            }
+            None => held = Some(read),
+        }
+    }
+}
+
+/// **Three stacked cylinders and a post through the upper two, in every
+/// member order**: the lowest wall closes the run, so the whole of it keeps
+/// the cuts its authors wrote, though the upper two alone are open. *Breaks
+/// if* a step before the last glues what a later member closes.
+#[test]
+fn a_wall_a_later_member_closes_keeps_its_cuts_in_every_order() {
+    let mut held: Option<BTreeMap<String, EntityKind>> = None;
+    for order in [[0, 1, 2, 3], [1, 2, 3, 0], [3, 2, 1, 0], [2, 0, 3, 1]] {
+        let doc = ProfileDoc::empty_derived("a_stack_and_a_post", Tol::witness());
+        let (doc, disc) = prism(doc, disc(1.0), 2.0);
+        let mut parts = Vec::new();
+        let mut doc = doc;
+        for height in [0.0, 2.0, 4.0] {
+            let up = axes_at([0.0, 0.0, height], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+            let (d, part) = in_world(doc, disc, &up, Tol::witness());
+            doc = d;
+            parts.push(Operand::Node(part).into());
+        }
+        let (doc, post) = block(doc, [-2.0, -0.2, 1.5], [-0.4, 0.3, 7.0]);
+        parts.push(post.into());
+        let (doc, union) = insert(
+            doc,
+            Node::Union {
+                members: Bodies::spelled(order.map(|i: usize| parts[i].clone()).to_vec()),
+            },
+        );
+        let ev = run(&doc, union);
+        let names = names(&ev, union);
+        assert_eq!(count(&names, EntityKind::Face), 16, "{order:?}");
+        match &held {
+            Some(held) => assert_eq!(&names, held, "{order:?}"),
+            None => held = Some(names),
+        }
+    }
 }
 
 /// **Three members' edges on one line, two of them end to end along the
@@ -904,15 +925,14 @@ fn a_wall_keeps_its_own_seam_where_a_strip_of_it_is_glued_back() {
     close(across.1, clear.1, "wherever the seam stood");
 }
 
-/// **A block less a ring's cap and a post across its seam builds in both tool
-/// orders**, one solid. Beside the block alone the cap glues over its seam,
-/// and the post's hole keeps the seam in the solid, so a crossing on it is
-/// read at a vertex that the pair's own result has lost. *Breaks if* a
-/// judgement's crossing goes with the vertex it was read at. *Not yet* the
-/// same faces and names in both orders:
-/// `work/borders/a-post-across-a-ring-caps-seam-gives-other-faces-by-tool-order.md`.
+/// **A block less a ring's cap and a post across its seam names alike in both
+/// tool orders**. The post's hole crosses the seam, and the wall it leaves
+/// does not wind, so the seam goes whichever tool is cut first; a crossing on
+/// it is read at a vertex that the pair's own result has lost. *Breaks if* a
+/// judgement's crossing goes with the vertex it was read at, or a wall is
+/// taken to wind for the hole in it.
 #[test]
-fn a_block_less_a_ring_cap_and_a_post_builds_in_both_tool_orders() {
+fn a_block_less_a_ring_cap_and_a_post_names_alike_in_both_tool_orders() {
     let [cap_first, post_first] = [false, true].map(|flip| {
         let doc = ProfileDoc::empty_derived("two_tools", Tol::witness());
         let (doc, ring) = ring(doc, 0.0);
@@ -930,7 +950,9 @@ fn a_block_less_a_ring_cap_and_a_post_builds_in_both_tool_orders() {
                 tool: Bodies::spelled(tools),
             },
         );
-        volume(&run(&doc, cut), cut)
+        let ev = run(&doc, cut);
+        (names(&ev, cut), volume(&ev, cut))
     });
-    close(cap_first, post_first, "the two orders");
+    assert_eq!(cap_first.0, post_first.0, "the two orders");
+    close(cap_first.1, post_first.1, "the two orders");
 }
