@@ -1963,6 +1963,7 @@ failure-output = "immediate-final"
 #    6.8 s  editor-core::all a_gather_records_its_gate_once_at_every_taker::a_pin_slid_out_of_a_notch_turns_a_reading_and_is_not_parted
 #    6.7 s  editor-core::all a_gather_records_its_gate_once_at_every_taker::a_slab_sliding_across_an_angles_leg_certifies_past_the_angles_reach
 #    1.1 s  topo rim_wedge::cut_fuzz::a_touch_rests_on_no_first_cut
+#    1.2 s  sweep::all blend_band_reach_rows::two_boss_feet_meter_each_other_and_say_which_stop_they_met
 #    1.5 s  topo loop_winding::wall_rows::an_island_a_movement_turns_over_refuses_naming_its_two_edges
 # A union, a cut and a meet, each read twice: each reader alone, in both
 # orders, side by side and over an earlier run, at each scalar. The sweep is
@@ -3852,6 +3853,7 @@ not (
   (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::a_pin_slid_out_of_a_notch_turns_a_reading_and_is_not_parted)) |
   (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::a_slab_sliding_across_an_angles_leg_certifies_past_the_angles_reach)) |
   (binary_id(topo) & test(=rim_wedge::cut_fuzz::a_touch_rests_on_no_first_cut)) |
+  (binary_id(sweep::all) & test(=blend_band_reach_rows::two_boss_feet_meter_each_other_and_say_which_stop_they_met)) |
   (binary_id(topo) & test(=loop_winding::wall_rows::an_island_a_movement_turns_over_refuses_naming_its_two_edges)) |
   (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::four_takers_of_one_gather_hold_one_log_whoever_asks_first)) |
   (binary_id(editor-core::all) & test(=a_readers_log_follows_from_what_it_reads::at_f64)) |
