@@ -28,3 +28,6 @@ Round 3 sent with all three second reports and `shallow-legs/round-3-prompt.md`.
 A r2 harness 294,866 tokens 915 s; B r2 335,382, 1,086 s; C r2 257,353, 1,721 s.
 
 B, round 3: moved back to double-double, for traces too, with no reach; the enclosure at the headroom as a stage before it; new: the path is carried from the last written point. By message, cumulative: {'claude-opus-5-6'} {'input_tokens': 72, 'cache_creation_input_tokens': 1147533, 'cache_read_input_tokens': 7313886, 'output_tokens': 68959} 2026-12-25T20:23:00.368Z 2026-12-25T21:07:34.043Z
+
+C, round 3: held the enclosure at the headroom as the next stage, double-double as a later one; no reach. By message, cumulative: {'claude-fable-5-2'} {'input_tokens': 118, 'cache_creation_input_tokens': 992791, 'cache_read_input_tokens': 9324481, 'output_tokens': 94879} 2026-12-25T20:23:00.368Z 2026-12-25T21:07:42.955Z
+Harness, round 3: B 351,717 (74 s), C 272,684 (1,828 s in all rounds since the first resume).
