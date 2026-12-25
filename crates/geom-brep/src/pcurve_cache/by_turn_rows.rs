@@ -98,7 +98,7 @@ fn cone() -> Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_6),
+        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_6),
     }
 }
 
@@ -166,9 +166,9 @@ fn twin_net(
             radius: at(radius.get()),
         },
         Surface::Plane { .. } => CanonicalSurface::Plane,
-        Surface::Cone { half_angle, .. } => CanonicalSurface::Cone {
-            cos2: at(half_angle.cos()).powi(2),
-            sin2: at(half_angle.sin()).powi(2),
+        Surface::Cone { slope, .. } => CanonicalSurface::Cone {
+            cos2: at(slope.cos()).powi(2),
+            sin2: at(slope.sin()).powi(2),
         },
         Surface::Torus { ring, .. } => {
             let major_radius = ring.major_radius();
@@ -1071,7 +1071,7 @@ fn a_term_reads_how_far_its_carrier_stands_off_the_chart() {
     let half = core::f64::consts::FRAC_PI_6;
     let open = Surface::Cone {
         frame: cone().frame().unwrap(),
-        half_angle: geom::HalfAngle::fixture(half + 0.05),
+        slope: geom::ConeSlope::fixture_half_angle(half + 0.05),
     };
     let carrier = on_cone(1.0);
     let (terms, v_reach) = terms_of((&carrier, &cone()), (&carrier, &open), band);

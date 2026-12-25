@@ -1731,7 +1731,6 @@ fn leaves_along_a_trace(
     }
     let face = match reach {
         ProgramStep::LineTo(ProgramTarget::OnTrace { face, .. })
-        | ProgramStep::ContinueTo(ProgramTarget::OnTrace { face, .. })
         | ProgramStep::ArcTo(ProgramArcData::Center {
             target: ProgramTarget::OnTrace { face, .. },
             ..
@@ -1765,8 +1764,8 @@ fn departs_along_its_heading(step: &crate::ProgramStep) -> bool {
             A::Radius { .. } => false,
         },
         S::EllipseTo { .. } => false,
-        // Legs from a leg end or a point alone.
-        S::ContinueTo(_) | S::ArcOnto(_) => false,
+        // A leg from a leg end or a point alone.
+        S::ArcOnto(_) => false,
         // A fillet's sides, which are no `Leg`.
         S::Fillet(_)
         | S::FilletArc { .. }

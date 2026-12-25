@@ -902,15 +902,8 @@ fn a_touch_beside_a_quieted_overlap_is_its_own_loud_finding() {
         Tol::witness(),
     )
     .unwrap_or_else(|e| panic!("the checks run: {e}"));
-    let rests: Vec<_> = report
-        .findings
-        .iter()
-        .filter(|f| {
-            matches!(&f.evidence, editor_core::CheckEvidence::UnprovenCoincidence { row, .. }
-                if row.site == topo::DecisionSite::CensusAtRest)
-        })
-        .collect();
-    let [rest] = rests[..] else {
+    let rests = crate::fixture::rests_said(&report);
+    let [(rest, _)] = rests[..] else {
         panic!("the foot rests once: {report}")
     };
     assert_eq!(rest.quiet, None, "nothing speaks for the foot: {report}");

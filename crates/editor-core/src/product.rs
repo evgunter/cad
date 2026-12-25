@@ -57,9 +57,10 @@
 //! and overlap between copies are decided by the tier-3′ census
 //! ([`topo::validate_pseudomanifold`]), and the gather runs it too,
 //! through the census's recording door ([`topo::record_at_rest`], each
-//! copy its own group): a touch between two copies no record backs is
-//! a `CensusAtRest` row of the product and a record citing it (D1 (iii),
-//! D10), and every other finding is kept on the product
+//! copy its own group): a touch between two copies that no record backs
+//! and at which they rest is a `CensusAtRest` row of the product and a
+//! record citing it (D1 (iii), D10), whether or not they overlap
+//! elsewhere, and every other finding is kept on the product
 //! ([`Product::census`]) for the at-rest check ([`crate::checks::at_rest`]),
 //! which reads it and runs no census again.
 //!
@@ -927,7 +928,7 @@ pub fn product_named<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy
 /// the boolean pipeline's substitution door (`carry`) states: a record's new key
 /// is the key the graft says its old entity BECAME, never a key
 /// re-derived by looking at the gathered geometry. Re-derivation is
-/// the scan-to-bless move F1 bans. The touches the census finds between
+/// the scan-to-bless move F1 bans. The rests the census finds between
 /// copies are recorded beside the carried records, never in place of
 /// them: each is a row of its own decision ([`topo::record_at_rest`]),
 /// and a carried record is never re-derived from one.
@@ -1101,7 +1102,7 @@ pub struct AssembleGather<T: topo::AtRestPolicy + Decide> {
 /// ([`crate::Carry::census`]; D10 `[assertions]`, "The census is
 /// each `⊔`'s door"): its pieces grafted side by side, gated, and
 /// censused one group per arrival ([`topo::record_at_rest`],
-/// `flush_at_rest`), each piece's records carried and each touch
+/// `flush_at_rest`), each piece's records carried and each rest
 /// between two arrivals recorded. A copy or a pick of the door's body
 /// carries the same census, so every reader of one census reads one
 /// verdict ([`Self::verdict`]): the product's gather, the at-rest

@@ -278,7 +278,7 @@ fn assert_one_same_side(label: &str, body: &Body<f64>, flush_rows: usize) -> top
     );
     assert!(
         recorded.rows.is_empty() && flush.findings.is_empty(),
-        "{label}: an overlapping pair records nothing: {:?} {flush:?}",
+        "{label}: the two rest nowhere, so nothing is recorded: {:?} {flush:?}",
         recorded.rows
     );
     recorded

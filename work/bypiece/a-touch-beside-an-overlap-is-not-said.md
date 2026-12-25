@@ -2,12 +2,14 @@
 id: a-touch-beside-an-overlap-is-not-said
 kind: unit
 title: Two pieces that rest on each other in one place and overlap in another are said to overlap only: the touch is neither recorded nor reported
-status: dispatched
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
 branch: bypiece/a-touch-beside-an-overlap
 parent: an-ops-made-cells-are-read-once-against-the-other-pieces
+closed: 2026-12-25
+pr: 11067
 ---
 
 ## Finding

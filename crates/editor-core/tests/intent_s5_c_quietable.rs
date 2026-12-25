@@ -367,9 +367,11 @@ fn a_coaxial_press_fit_is_quietable() {
 }
 
 /// **A headed press fit is not quietable, and refuses at no severity.**
-/// The head's underside rests on the plate's top, a touch that rides the
-/// pair's evidence and that no assertion over the overlap speaks for
-/// (`localize`'s `covered`), so no holding `Gap` quiets it.
+/// The head's underside rests on the plate's top. Both faces are bounded by
+/// curved edges, which the census does not read there, so the pair is left
+/// undecided and the touches at the rims' vertices are not recorded: they
+/// ride the pair's evidence, no assertion over the overlap speaks for them
+/// (`localize`'s `covered`), and no holding `Gap` quiets it.
 #[test]
 fn a_headed_press_fit_is_not_quietable() {
     let doc = ProfileDoc::empty_derived("s5c-q-headed", Tol::witness());
@@ -757,27 +759,22 @@ fn rests_beside(label: &str, doc: &ProfileDoc) -> Vec<topo::Relation> {
         carried(label, doc).is_some(),
         "{label}: a contact of its own keeps no overlap loud"
     );
-    report(doc)
-        .findings
-        .iter()
-        .filter_map(|f| match &f.evidence {
-            editor_core::CheckEvidence::UnprovenCoincidence { row, .. }
-                if row.site == topo::DecisionSite::CensusAtRest =>
-            {
-                assert_eq!(f.quiet, None, "{label}: nothing speaks for the contact");
-                Some(row.relation)
-            }
-            _ => None,
+    crate::fixture::rests_said(&report(doc))
+        .into_iter()
+        .map(|(f, row)| {
+            assert_eq!(f.quiet, None, "{label}: nothing speaks for the contact");
+            row.relation
         })
         .collect()
 }
 
-/// **What rests at a point where the same two solids overlap is said with
+/// **What rests at a vertex where the same two solids overlap is said with
 /// the overlap today**: `doc`'s one overlap holds the touch as evidence,
 /// and is loud and carries no pair for it
 /// (`work/bypiece/a-rest-at-a-point-where-the-same-two-solids-overlap-is-not-a-contact-of-its-own.md`).
-/// A fix makes the row [`rests_beside`]'s.
-fn rests_unsaid_today(label: &str, doc: &ProfileDoc) {
+/// A fix makes the row [`rests_beside`]'s. The relations of the contacts
+/// that are said beside it.
+fn vertices_unsaid_today(label: &str, doc: &ProfileDoc) -> Vec<topo::Relation> {
     let found = findings(doc);
     let [finding] = &found[..] else {
         panic!("{label}: one finding: {found:?}");
@@ -789,6 +786,10 @@ fn rests_unsaid_today(label: &str, doc: &ProfileDoc) {
     );
     assert!(finding.is_loud(), "{label}: {finding:?}");
     assert!(finding.quieting.is_none(), "{label}: {finding:?}");
+    crate::fixture::rests_said(&report(doc))
+        .into_iter()
+        .map(|(_, row)| row.relation)
+        .collect()
 }
 
 /// Whether `found` holds, among its evidence, two edges that cross.
@@ -1252,8 +1253,9 @@ fn upright() -> Frame {
 /// its own.** One part is a foot sunk 0.1 into a plate and, beside
 /// it, a wedge whose edge rests on the plate's top along the line where
 /// the foot's side enters it. A bridge over both makes the part one
-/// pinched solid, whose contact is said with the overlap today
-/// ([`rests_unsaid_today`]); without it the part is two. The wedge stands wholly
+/// pinched solid: the edge is a contact of its own there too, and its two
+/// ends are said with the overlap today ([`vertices_unsaid_today`]). Without
+/// the bridge the part is two solids. The wedge stands wholly
 /// above the top, and none of its faces bounds the overlap (D10
 /// `[assertions]`: "a touch of cells bounding those"), so a `Gap` between
 /// the top and the foot's underside quiets the overlap and says nothing of
@@ -1286,11 +1288,14 @@ fn a_wedge_resting_beside_a_sunk_foot_is_a_contact_of_its_own() {
         let (doc, _) = in_world(doc, part, &upright());
         let label = format!("bridged {bridged}");
         if bridged {
-            rests_unsaid_today(&label, &doc);
+            // The edge is said, and its two ends are not.
+            let said = vertices_unsaid_today(&label, &doc);
+            assert_eq!(said, [topo::Relation::OnCarrier], "{label}");
             continue;
         }
         let contacts = rests_beside(&label, &doc);
-        assert!(!contacts.is_empty(), "{label}: the wedge rests on the top");
+        // Its edge, and the edge's two ends.
+        assert_eq!(contacts, [topo::Relation::OnCarrier; 3], "{label}");
     }
 }
 
@@ -1326,7 +1331,7 @@ fn a_face_resting_inside_the_overlaps_rim_is_a_contact_of_its_own() {
 /// block is sunk 0.1 into a plate; a second meets it along an upright
 /// line from the plate's top up, and rises from its lowest corner there.
 /// A bridge over both makes one pinched solid, whose contact is said with
-/// the overlap today ([`rests_unsaid_today`]). The corner touches the top
+/// the overlap today ([`vertices_unsaid_today`]). The corner touches the top
 /// at the overlap's own vertex, and it is no part of the overlap: its
 /// contact stands loud beside it.
 ///
@@ -1379,11 +1384,11 @@ fn a_corner_resting_beside_a_sunk_block_is_a_contact_of_its_own() {
         let (doc, _) = in_world(doc, part, &Frame::translation([0.0, 0.0, 0.9]));
         let label = format!("bridged {bridged}");
         if bridged {
-            rests_unsaid_today(&label, &doc);
+            assert_eq!(vertices_unsaid_today(&label, &doc), [], "{label}");
             continue;
         }
         let contacts = rests_beside(&label, &doc);
-        assert!(!contacts.is_empty(), "{label}: the corner rests on the top");
+        assert_eq!(contacts, [topo::Relation::OnCarrier], "{label}");
     }
 }
 
