@@ -3063,14 +3063,34 @@ fn wire_blend<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     .recording(&out.coincidences, &inputs)
 }
 
-/// **Whether a door that reads the cells it made decides every meeting
-/// between two solids of its result**: where none was left undecided
-/// between two of its operand's, `value` holding it as `operand`.
-fn solids_decided<T: topo::AtRestPolicy + Decide>(
+/// **The groups of what a door that reads the cells it made hands back**
+/// ([`super::framed::groups_past`]): `read` what its gate read, `operand`
+/// its operand, which `value` holds. A `⊔`'s solids, whose every meeting
+/// its door decided, are each a group; those of an operand no door spoke of
+/// are one.
+fn grouped_past<T: topo::AtRestPolicy + Decide>(
     value: &super::NodeValue<T>,
     operand: &super::Framed<T>,
-) -> bool {
-    value.carry.censused || operand.solids_decided() || operand.body().solids().nth(1).is_none()
+    read: &topo::MadeRead,
+) -> Option<Arc<super::framed::SolidGroups>> {
+    if read.descent.is_empty() {
+        return None;
+    }
+    let each: super::framed::SolidGroups = operand
+        .body()
+        .solids()
+        .map(|(solid, _)| solid)
+        .zip(0..)
+        .collect();
+    let groups = if value.carry.censused {
+        Some(&each)
+    } else {
+        operand.groups().map(Arc::as_ref)
+    };
+    super::framed::groups_past(&read.descent, |solid| {
+        groups.and_then(|g| g.get(&solid)).copied().unwrap_or(0)
+    })
+    .map(Arc::new)
 }
 
 /// **The shell's lowering**: read the open faces in designation order,
@@ -3114,7 +3134,6 @@ fn wire_shell<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     let thickness = slot_scalar(vals, crate::verbs::shell::SHELL_SLOTS.size_slot);
     let target_value = value_as(results, target, super::family::BODY)?;
     let target_table = read_table(target_value);
-    let decided = solids_decided(target_value, &operand);
     // Designation order: the first designated face of a chart carries
     // its rim.
     let faces: Vec<topo::FaceKey> = open.ents.iter().map(|&(_, face)| face).collect();
@@ -3130,12 +3149,12 @@ fn wire_shell<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
         .run_shell(&body, tol, allowance, door)
         .map_err(verb_refused)?;
     let (body, need, made) = (out.body, out.need, out.made);
+    let groups = grouped_past(target_value, &operand, &made);
     let table = names::name_shell(id, target, target_read, &target_table, &body, &out.record)
         .map_err(NodeErrorKind::Naming)?;
     OpOut::plain(
         ValuePayload::Body(
-            super::Framed::in_frame(Arc::new(body), operand.frame().clone())
-                .deciding_solids(decided),
+            super::Framed::in_frame(Arc::new(body), operand.frame().clone()).grouped(groups),
         ),
         table,
     )
@@ -4278,15 +4297,14 @@ fn wire_split<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
         .map_err(verb_refused)?;
     let target_value = value_as(results, target, super::family::BODY)?;
     let target_table = read_table(target_value);
-    let decided = solids_decided(target_value, &operand);
-    let side = |part: SplitPart<T>| match part {
+    let side = |part: SplitPart<T>, groups| match part {
         SplitPart::Body(b) => SplitSide::Body(
-            super::Framed::in_frame(Arc::new(b), operand.frame().clone()).deciding_solids(decided),
+            super::Framed::in_frame(Arc::new(b), operand.frame().clone()).grouped(groups),
         ),
         SplitPart::Empty => SplitSide::Empty,
     };
-    let above = side(above);
-    let below = side(below);
+    let above = side(above, grouped_past(target_value, &operand, &made[0]));
+    let below = side(below, grouped_past(target_value, &operand, &made[1]));
     let as_body = |s: &SplitSide<T>| match s {
         SplitSide::Body(b) => Some(b.holding().clone()),
         SplitSide::Empty => None,
@@ -4416,7 +4434,7 @@ fn wire_mirror<T: Decide + topo::AtRestPolicy>(
         // where it stands.
         ValuePayload::Body(
             super::Framed::held(image, body.frame().clone())
-                .deciding_solids(body.solids_decided())
+                .grouped(body.groups().cloned())
                 .asked_where_it_stands(super::StoodBy::Reflection, tol)?,
         ),
         Arc::new(table),

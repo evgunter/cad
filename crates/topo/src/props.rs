@@ -10411,10 +10411,10 @@ pub trait AtRestPolicy:
 
     /// **The gate of a door that reads what it made** (`[topology.tiers]`,
     /// "An op answers only for what it made"): [`AtRestPolicy::finish`],
-    /// then the cells the door made read once against the result's other
-    /// solids, each touch recorded on the body and each pair left unread
+    /// then the cells the door made read once against the solids that
+    /// descend from the operand's other solids, each touch recorded on the body and each pair left unread
     /// handed back ([`crate::MadeRead`]). Nothing that read finds
-    /// refuses. A result of one solid reads nothing.
+    /// refuses. An operand or a result of one solid reads nothing.
     ///
     /// The door added no material: each solid of the result lies within
     /// one of the operand's, so an overlap of two is the operand's, and

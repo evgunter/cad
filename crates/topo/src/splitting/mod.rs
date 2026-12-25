@@ -1480,6 +1480,7 @@ where
     // The pipeline reads the operand as one solid; its pieces are kept
     // apart by the solid each shell lies in.
     let solids = OperandSolids::of(operand);
+    let pieces: &Body<F::Scalar> = operand;
     let flat;
     let operand: &Body<F::Scalar> = if solids.is_some() {
         let mut body = Body::clone(operand);
@@ -1577,7 +1578,7 @@ where
         let Some(body) = part else {
             return Ok((finish::SplitPart::Empty, crate::MadeRead::default()));
         };
-        let made = crate::Made::of(operand, &lineage, &body, rows);
+        let made = crate::Made::of(pieces, &lineage, &body, rows);
         let built = crate::Built::of(body).recording(records).recording(minted);
         <F::Scalar as crate::props::AtRestPolicy>::finish_made(built, &made, tol)
             .map(|crate::FinishedMade { body, read }| (finish::SplitPart::Body(body), read))
@@ -1665,36 +1666,21 @@ impl OperandSolids {
         naming: &finish::SplitNaming,
     ) -> Result<[BTreeMap<ShellKey, SolidKey>; 2], crate::pieces::PieceSortError> {
         let sides = finish::Sides::of(above, below, naming);
-        let lineage = sides.lineage();
-        let mut face_solids: BTreeMap<FaceKey, Vec<SolidKey>> = BTreeMap::new();
-        for (face, data) in operand.faces() {
+        let faces = operand.faces().map(|(face, data)| {
             let solid = *self.0.get(&data.shell).unwrap_or_else(|| {
                 unreachable!("an operand face lies on an operand shell ({face:?})")
             });
-            for image in lineage.images(crate::Cell::Face(face)) {
-                if let crate::Cell::Face(g) = image {
-                    let of = face_solids.entry(g).or_default();
-                    if !of.contains(&solid) {
-                        of.push(solid);
-                    }
-                }
-            }
-        }
+            (face, solid)
+        });
+        let origins = crate::made::FaceOrigins::of(faces, sides.lineage());
         let side = |side: Option<&Body<T>>| {
             side.into_iter()
                 .flat_map(Body::shells)
                 .map(|(key, shell)| {
-                    let mut named: Vec<SolidKey> = Vec::new();
-                    for s in shell
-                        .faces
-                        .iter()
-                        .filter_map(|f| face_solids.get(f))
-                        .flatten()
-                    {
-                        if !named.contains(s) {
-                            named.push(*s);
-                        }
-                    }
+                    let named: Vec<SolidKey> = origins
+                        .of_faces(shell.faces.iter().copied())
+                        .into_iter()
+                        .collect();
                     match named[..] {
                         [one] => Ok((key, one)),
                         _ => Err(crate::pieces::PieceSortError::Descent {

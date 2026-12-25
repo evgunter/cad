@@ -1351,9 +1351,10 @@ pub(crate) fn census_of_arrivals<T: Decide + crate::props::AtRestPolicy + Bounds
 /// gate confirmed already, the first `confirmed` of them, and those this
 /// read has recorded since, which it confirms.
 ///
-/// **For a door that added no material** (a split, a shell). Each solid
-/// of its result lies within a solid of its operand, so where two of them
-/// overlap, the operand's did: an overlap found here is that old one, and
+/// **For a door that added no material**: a split parts it, and a shell is
+/// its operand less that operand's inward offset. Each solid of the result
+/// lies within the operand solid it descends from, and the two of a pair
+/// read here descend from different ones, so where they overlap, those did: an overlap found here is that old one, and
 /// nothing is said of it. A touch is read for sides where it stands
 /// ([`read_touch`]): two materials that meet there are the old overlap
 /// again, a rest is handed on for its record, and one that does not read

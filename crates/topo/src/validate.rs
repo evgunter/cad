@@ -13744,7 +13744,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
     }
 
     /// **[`Self::validate`], then the cells the door made read against the
-    /// result's other solids** ([`crate::AtRestPolicy::finish_made`]):
+    /// operand's other pieces** ([`crate::AtRestPolicy::finish_made`]):
     /// the census of those pairs alone ([`crate::census::census_of_made`])
     /// as the deciding operation ([`crate::census::record_at_rest`]), each
     /// solid a group of its own. A touch it records joins the body's
@@ -13806,6 +13806,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             read: crate::MadeRead {
                 rows: recorded.rows,
                 unread: recorded.findings,
+                descent: cells.descent().clone(),
             },
         })
     }

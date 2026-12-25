@@ -2113,15 +2113,28 @@ fn gather_into<T: Decide + AtRestPolicy>(
         crate::checks::at_rest::finding_group(&*aggregate, &groups, finding)
             .is_none_or(|group| !decided.contains(&group))
     });
-    // So is a meeting between two solids of an arrival whose doors decided
-    // those alone (a split's side, a shell).
+    // So is a meeting between two solids of one arrival whose doors told
+    // the pair apart (`Framed::groups`), and no other.
+    let group_of: std::collections::BTreeMap<topo::SolidKey, u32> = grafted
+        .iter()
+        .flat_map(|(source, keys)| {
+            let solids = source.body.body().solids().map(|(solid, _)| solid);
+            let groups = source.body.groups();
+            solids
+                .zip(keys.solids())
+                .filter_map(move |(solid, &at)| Some((at, *groups?.get(&solid)?)))
+        })
+        .collect();
     census.retain(|finding| {
         let Some((a, b)) = topo::census_finding_solids(&*aggregate, finding) else {
             return true;
         };
-        a == b
-            || crate::checks::at_rest::finding_group(&*aggregate, &groups, finding)
-                .is_none_or(|group| !grafted[group as usize].0.body.solids_decided())
+        let told_apart = matches!(
+            (group_of.get(&a), group_of.get(&b)),
+            (Some(x), Some(y)) if x != y
+        );
+        let within = groups.get(&a) == groups.get(&b);
+        !(within && told_apart)
     });
     Ok(Product {
         sym: Arc::default(),

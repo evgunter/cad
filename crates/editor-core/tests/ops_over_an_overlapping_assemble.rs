@@ -645,6 +645,44 @@ fn a_curved_pair_is_undecided_at_the_door_that_made_it_and_nowhere_else() {
     );
 }
 
+/// **A meeting that no door read is still reported by the product**: the
+/// side below of the crossed bars' split, cut whole by a tool through `y`
+/// alone, is a Boolean's result, whose door reads no piece of it against
+/// another; and that result split again, clear of the overlap, carries the
+/// overlapping parts of `x` and `y`. No door decided that pair, so the
+/// product's census says it over the split as it does over the Boolean. Red
+/// on a product that discards what it finds between the solids of any
+/// split's side.
+#[test]
+fn a_split_of_pieces_no_door_read_leaves_their_meeting_to_the_product() {
+    let (doc, x, _, asm) = crossed("unread-pieces");
+    let (doc, below) = split(doc, asm, [0.25, 0.0, 0.5], [1.0, 0.0, 0.0]);
+    let side = Operand::Output {
+        node: below,
+        port: 1,
+    };
+    let (doc, t) = block_in(doc, x, ((-1.0, 1.0), (1.2, 1.8), -1.0, 3.0));
+    let (doc, whole) = boolean(doc, '−', side, t);
+    let premise = reported(&doc, whole, 0);
+    assert!(
+        premise
+            .unread
+            .iter()
+            .any(|(_, e)| e.contains("InsideArrival")),
+        "the premise: the Boolean's product says the overlap: {:?}",
+        premise.unread
+    );
+    let (doc, cut) = split(doc, whole, [-1.5, 0.0, 0.5], [1.0, 0.0, 0.0]);
+    let built = at_f64(&doc, cut, 0).unwrap_or_else(|why| panic!("refused: {why}"));
+    assert_eq!(built.solids, 3, "x's part and y's two");
+    let said = reported(&doc, cut, 0);
+    assert!(
+        said.unread.iter().any(|(_, e)| e.contains("InsideArrival")),
+        "the split's product says the overlap: {:?}",
+        said.unread
+    );
+}
+
 /// **A split of a tee whose end lies inside its neighbour splits each
 /// piece on its own, and keeps the `⊔`'s one finding**: the bar `y`
 /// stopped at y = −0.3, inside `x`, split across y at 0, across z at 0.5

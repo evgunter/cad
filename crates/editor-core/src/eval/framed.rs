@@ -304,15 +304,61 @@ impl Held<f64> {
     }
 }
 
+/// **A body's solids, grouped by what its doors decided between them**:
+/// every meeting between two solids of different groups is decided, and
+/// one between two of a group is not known to be.
+pub(crate) type SolidGroups = std::collections::BTreeMap<topo::SolidKey, u32>;
+
+/// **The groups of a door's result**, of a door that reads the cells it
+/// made against its operand's other pieces: from `descent`, the operand
+/// solids each solid of the result descends from, and `of_operand`, the
+/// operand's own groups.
+///
+/// Two solids that descend from two groups are decided: a pair of carried
+/// cells by the operand's doors, any other by this one. Two that descend
+/// from one group are not, since a pair of cells carried from one operand
+/// solid, or from two whose meeting nobody decided, was read by no door.
+/// Groups that one solid of the result joins are one. `None`, nothing
+/// decided, where a solid's descent does not read.
+pub(crate) fn groups_past(
+    descent: &topo::SolidDescent,
+    of_operand: impl Fn(topo::SolidKey) -> u32,
+) -> Option<SolidGroups> {
+    let mut froms: Vec<(topo::SolidKey, std::collections::BTreeSet<u32>)> = descent
+        .iter()
+        .map(|(&solid, from)| (solid, from.iter().map(|&s| of_operand(s)).collect()))
+        .collect();
+    if froms.iter().any(|(_, from)| from.is_empty()) {
+        return None;
+    }
+    // Each solid's set grown by every set it meets, until none grows.
+    loop {
+        let before = froms.clone();
+        for (_, from) in &mut froms {
+            for (_, other) in &before {
+                if !from.is_disjoint(other) {
+                    from.extend(other);
+                }
+            }
+        }
+        if froms == before {
+            break;
+        }
+    }
+    froms
+        .into_iter()
+        .map(|(solid, from)| Some((solid, *from.first()?)))
+        .collect()
+}
+
 /// **A body value** (the copies ruling): the body in its own
 /// coordinates ([`Held`]) and the map from them into its space's.
 #[derive(Debug, Clone)]
 pub struct Framed<T: topo::AtRestPolicy> {
     body: Held<T>,
     frame: Frame<T>,
-    /// **Whether its doors decided every meeting between two of its
-    /// solids** ([`Self::solids_decided`]).
-    solids_decided: bool,
+    /// Which of its solids' meetings its doors decided ([`Self::groups`]).
+    groups: Option<Arc<SolidGroups>>,
 }
 
 impl<T: topo::AtRestPolicy> Framed<T> {
@@ -345,28 +391,25 @@ impl<T: topo::AtRestPolicy> Framed<T> {
         Self {
             body,
             frame,
-            solids_decided: false,
+            groups: None,
         }
     }
 
-    /// This, whose doors `decided` every meeting between two of its solids.
-    pub(crate) fn deciding_solids(self, decided: bool) -> Self {
-        Self {
-            solids_decided: decided,
-            ..self
-        }
+    /// This, its solids' meetings decided as `groups` says.
+    pub(crate) fn grouped(self, groups: Option<Arc<SolidGroups>>) -> Self {
+        Self { groups, ..self }
     }
 
-    /// **Whether its doors decided every meeting between two of its
-    /// solids**: a split's side's and a shell's, whose door read the cells
-    /// it made against the other solids and carried the rest as its
-    /// operand's door decided them (`docs/DESIGN.md` `[topology.tiers]`,
-    /// "An op answers only for what it made"). A census reading such a body
-    /// as one arrival discards what it finds between them, and keeps what
-    /// it finds of one solid. A body whose every meeting a door decided
-    /// says so on its carry ([`super::Carry::censused`]).
-    pub(crate) fn solids_decided(&self) -> bool {
-        self.solids_decided
+    /// **Which meetings between two of its solids its doors decided**
+    /// ([`SolidGroups`]): a split's side's and a shell's, whose door read
+    /// what it made against the operand's other pieces (`docs/DESIGN.md`
+    /// `[topology.tiers]`, "An op answers only for what it made"). A census
+    /// reading such a body as one arrival discards what it finds between
+    /// two groups, and keeps the rest. `None` where no door said. A body
+    /// whose every meeting a door decided says so on its carry
+    /// ([`super::Carry::censused`]).
+    pub(crate) fn groups(&self) -> Option<&Arc<SolidGroups>> {
+        self.groups.as_ref()
     }
 
     /// **The body, in its own coordinates.** A reader that relates it to
@@ -459,7 +502,7 @@ impl<T: topo::AtRestPolicy> Framed<T> {
         Ok(Self {
             body: self.body.clone(),
             frame: self.frame.moved(motion)?,
-            solids_decided: self.solids_decided,
+            groups: self.groups.clone(),
         })
     }
 
@@ -716,5 +759,49 @@ impl<T: topo::AtRestPolicy + geom_core::Decide> Framed<T> {
             }
             topo::AssembleError::Carry(refusal) => GraftIn::Carry(refusal),
         })
+    }
+}
+
+#[cfg(test)]
+mod groups_past_rows {
+    #![allow(clippy::unwrap_used)]
+    use super::groups_past;
+    use std::collections::{BTreeMap, BTreeSet};
+    use topo::SolidKey;
+
+    /// `n` solid keys.
+    fn keys(n: usize) -> Vec<SolidKey> {
+        let mut arena = slotmap::SlotMap::<SolidKey, ()>::with_key();
+        (0..n).map(|_| arena.insert(())).collect()
+    }
+
+    /// **Only solids that descend from different decided pieces are told
+    /// apart.** `p` and `q` are a `⊔`'s; a door parts `p` in two and keeps
+    /// `q`. The parts of `p` share a group, since no door read `p`'s cells
+    /// against each other, and `q` has its own. Where nobody decided `p`
+    /// against `q`, the three are one group. A solid that joins two pieces
+    /// joins their groups, and one of no descent leaves nothing decided.
+    #[test]
+    fn the_parts_of_one_piece_and_of_undecided_pieces_stay_together() {
+        let k = keys(3);
+        let (p, q) = (k[0], k[1]);
+        let from = |sets: &[&[SolidKey]]| -> BTreeMap<_, BTreeSet<_>> {
+            k.iter()
+                .copied()
+                .zip(sets.iter().map(|s| s.iter().copied().collect()))
+                .collect()
+        };
+        let apart = |s| u32::from(s == q);
+        let parted = groups_past(&from(&[&[p], &[p], &[q]]), apart).unwrap();
+        assert_eq!(parted[&k[0]], parted[&k[1]], "the two parts of p");
+        assert_ne!(parted[&k[0]], parted[&k[2]], "p's part and q");
+        let undecided = groups_past(&from(&[&[p], &[p], &[q]]), |_| 0).unwrap();
+        assert_eq!(
+            undecided[&k[0]], undecided[&k[2]],
+            "nobody read p against q"
+        );
+        let joined = groups_past(&from(&[&[p], &[p, q], &[q]]), apart).unwrap();
+        assert_eq!(joined[&k[0]], joined[&k[2]], "one solid joins p and q");
+        assert_eq!(groups_past(&from(&[&[p], &[], &[q]]), apart), None);
     }
 }
