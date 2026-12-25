@@ -836,6 +836,7 @@ fn heading(pose: &PoseValue<f64>) -> Option<UnitVec3<f64>> {
 
 /// The angle between two unit vectors, in radians.
 fn angle(a: Vec3<f64>, b: Vec3<f64>) -> f64 {
+    // atan2: user — an angle the user states or reads
     pncad::geom_core::Real::atan2(a.cross(b).norm(), a.dot(b))
 }
 

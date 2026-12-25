@@ -25,6 +25,7 @@ test_utils::gated_to![
     "crates/viewer/src/placement.rs",
     "crates/viewer/src/one_mate.rs",
     "crates/editor-core/src/mate/finer.rs",
+    "crates/viewer/tests/flag_and_pivot.rs",
 ];
 
 const LEFT: usize = 0;
@@ -357,6 +358,11 @@ fn each_pair_is_edited_by_itself() {
     assert!(
         scene.holds((BACK_X, BACK_X), 1.0),
         "level on the other side"
+    );
+    assert_eq!(
+        tool.active(),
+        Some(1),
+        "the pair picked again keeps the picks"
     );
     // Stood off, each along its own face.
     for (row, pair, facing, by) in [
