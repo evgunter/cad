@@ -9,7 +9,7 @@ use geom_brep::{
 };
 use geom_core::k_stats::decide;
 use geom_core::predicate::Band;
-use geom_core::{Decide, Indeterminate, Margin, Real, Sign, SupSpeed};
+use geom_core::{Decide, Indeterminate, Margin, Real, Sign, SupSpeed, SupSpeedEnds};
 
 use super::{
     ChartPeriods, DescribedChart, NetChannel, PcurveMintError, VPeriod, chart_u_arm, derive_image,
@@ -1214,7 +1214,7 @@ fn side_walked<T: Decide>(
     let Some(net) = chart.surface().spline_chart() else {
         return Ok(SideWalk::Off);
     };
-    let (sup_u, sup_v) = geom_brep::stretch_ceilings(net);
+    let (sup_u, sup_v) = geom_brep::stretch_ends(net);
     let held = |side: geom_brep::ChartSide, p: geom_core::Point2<T>| {
         let (domain, at, arm) = match side.fixed {
             ChartAxis::U => (net.knot_values_u().domain(), p.x, sup_u),
@@ -1226,7 +1226,7 @@ fn side_walked<T: Decide>(
         };
         match decide(
             PcurveJointRead::SideEnd,
-            Margin::metered_sup_at(at - value, arm),
+            Margin::metered_sup_between(at - value, arm),
             band,
         ) {
             Ok(sign) => Ok(sign == Sign::Zero),
@@ -2344,18 +2344,18 @@ pub(crate) fn branches_astride_as<N: geom_core::decision::Names, T: Decide>(
     Ok([j, j + 1])
 }
 
-/// The sup stretch of a joint's spline chart along each channel, each the
-/// bound it is ([`geom_brep::stretch_ceilings`]).
-fn net_ceilings<T: Decide>(chart: DescribedChart<'_, T>) -> (SupSpeed<f64>, SupSpeed<f64>) {
+/// The sup stretch of a joint's spline chart along each channel, by its
+/// ends over the box ([`geom_brep::stretch_ends`]).
+fn net_stretch<T: Decide>(chart: DescribedChart<'_, T>) -> (SupSpeedEnds, SupSpeedEnds) {
     let Some(net) = chart.surface().spline_chart() else {
         unreachable!("a chart-space gap is a spline chart's")
     };
-    geom_brep::stretch_ceilings(net)
+    geom_brep::stretch_ends(net)
 }
 
 /// **A spline chart's joint gap**: the entry `entry` and the
 /// predecessor's exit `prev` agree within ε through the chart's sup
-/// stretch on each channel ([`net_ceilings`]) but those
+/// stretch on each channel ([`net_stretch`]) but those
 /// `free` (`[u, v]`), the channels along the collapsed sides the joint
 /// walks ([`side_walked`]), where every value names the one point. A net can fold, so on a spline chart a 3-D
 /// coincidence does not name the sheet, and the joint states its
@@ -2372,10 +2372,10 @@ fn spline_gap_closes<T: Decide>(
     free: [bool; 2],
     band: Band,
 ) -> Result<(), PinMiss> {
-    let (sup_u, sup_v) = net_ceilings(chart);
+    let (sup_u, sup_v) = net_stretch(chart);
     for (free, margin) in free.into_iter().zip([
-        Margin::metered_sup_at(entry.x - prev.x, sup_u),
-        Margin::metered_sup_at(entry.y - prev.y, sup_v),
+        Margin::metered_sup_between(entry.x - prev.x, sup_u),
+        Margin::metered_sup_between(entry.y - prev.y, sup_v),
     ]) {
         if free {
             continue;
@@ -2423,14 +2423,14 @@ fn fit_gap_within_allowance<T: Decide>(
     if super::mint::mutants::every_fit_gap_is_fit_gap() {
         return Err(PinMiss::FitGap);
     }
-    let (sup_u, sup_v) = net_ceilings(chart);
+    let (sup_u, sup_v) = net_stretch(chart);
     // The gap less the sums' rounding: a defect is claimed only where
     // the gap is past the band, the allowance and the rounding. A gap
     // the rounding could hold within the allowance reads as the lane's
     // frontier, a refusal either way.
     for (free, gap) in free.into_iter().zip([
-        Margin::metered_sup_at((entry.x - prev.x).abs() - rounding, sup_u),
-        Margin::metered_sup_at((entry.y - prev.y).abs() - rounding, sup_v),
+        Margin::metered_sup_between((entry.x - prev.x).abs() - rounding, sup_u),
+        Margin::metered_sup_between((entry.y - prev.y).abs() - rounding, sup_v),
     ]) {
         if free {
             continue;

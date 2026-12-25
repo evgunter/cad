@@ -70,9 +70,10 @@ piece**, and LATHE builds it on top of PR 10923, to land after it.
 
 ## Built, 2026-12-25 (PR 11061)
 
-A spline chart's sup stretch is read at its upper end, one `f64`, and enters
-the iso envelopes as a held bound and the metering decisions as an allowance
-(`Margin::metered_sup_at`). On main's loft, seconds at `Sym<f64>`, before and
+A spline chart's sup stretch is read by its two ends over the box
+(`SupSpeedEnds`). The iso envelopes take the upper end as a held bound, and
+the metering decisions read both (`Margin::metered_sup_between`), so a gap
+that one member closes and another does not is open over their box. On main's loft, seconds at `Sym<f64>`, before and
 after: 1.0/0.9 5.4 and 5.0, 2.0/1.0 12.4 and 9.0, 3.0/2.9 55.2 and 2.4. At
 `Sym<Interval>` a straight loft went from 4.6 to 0.56. At points no decision
 moved by a bit, and over enclosures no sign moved.

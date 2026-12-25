@@ -423,8 +423,8 @@ fn a_rims_parameter_slacks_are_paid_at_the_walls_stretch() {
     };
     let (sup_u, sup_v) = {
         let wall = row.wall::<f64>();
-        let (u, v) = super::stretch_ceilings(wall.spline_chart().unwrap());
-        (u.get(), v.get())
+        let (u, v) = super::stretch_ends(wall.spline_chart().unwrap());
+        (u.greatest().get(), v.greatest().get())
     };
     let paid = zero() / 20.0;
     let (u, v) = (paid / sup_u, paid / sup_v);

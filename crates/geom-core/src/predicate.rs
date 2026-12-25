@@ -1368,13 +1368,14 @@ impl Allowance {
 pub struct HullBound(());
 
 mod arm_ends;
-pub use arm_ends::ArmEnds;
+pub use arm_ends::{ArmEnds, SupSpeedEnds};
 mod held;
 pub use held::{Arithmetic, Held, HeldHullBound, HeldLowerBound, HeldTerms};
 
 /// **The two ends of one quantity, of which a decision holds bounds**
 /// ([`Margin::at_most`], [`Margin::at_least`], [`Margin::between`],
-/// [`Margin::less_between`], [`Margin::levered_between`]). A bound answers
+/// [`Margin::less_between`], [`Margin::levered_between`],
+/// [`Margin::metered_sup_between`]). A bound answers
 /// only on the side that it bounds, so the answer is the sign on which both
 /// ends agree. Where they do not agree the decision is undecided over the
 /// ends
@@ -1819,12 +1820,6 @@ impl<T: crate::real::Real> Margin<T> {
     /// is why that direction has its own door and its own type.
     pub fn metered_sup(span: T, rate: SupSpeed<T>) -> Self {
         Self::plain(rate.to_meters(span))
-    }
-
-    /// Door: [`Margin::metered_sup`] at a **rate read as an `f64` bound**
-    /// (a spline chart's sup stretch): `span · rate`.
-    pub fn metered_sup_at(span: T, rate: SupSpeed<f64>) -> Margin<T, Allowance> {
-        Self::with(span, Term::Scale(rate.0))
     }
 
     /// Norm door (3-vector form): the Euclidean norm of a
