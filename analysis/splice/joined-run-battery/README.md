@@ -87,3 +87,34 @@ The rest refuse on both, some at another reading.
 No volume is wrong on either side. **Three of the 59 at ε 1e-9 need the split**:
 with no joined run read they refuse in the band's gap
 (`Coincidence(VertexOnFace)`), and the other 56 build all the same.
+
+## Against main `7f737785e56`, with the runs that part from a side read all along
+
+One set of bars at each `ε` (`60`, `3`) and the cubics at 1e-9 read as in the
+table above, and so do the rim and the seam. `15`, `31` at 1.37e-12 reads 152
+right on both, 24 gained and none lost. The second review's five
+families of ridges (`rv3_bars.rs` on branch
+`splice/review2-10816-confirm-rows`, `RV_SEED=5`), 1,000 poses each at 1e-9
+and 1.37e-12 and 400 at 1e-6:
+
+| ε | family | right on both | refused on main, right now | right on main, refused now | kernel fault, new |
+|---|---|---|---|---|---|
+| 1e-9 | a wedge's corner | 601 | 68 | 0 | 0 |
+| 1e-9 | a thin wall | 603 | 244 | 0 | 0 |
+| 1e-9 | a notch | 365 | 247 | 0 | 9 |
+| 1e-9 | a slot inside the face | 483 | 384 | 0 | 0 |
+| 1e-9 | two notches | 154 | 183 | 0 | 0 |
+| 1e-6 | a wedge's corner | 247 | 13 | 0 | 0 |
+| 1e-6 | a thin wall | 264 | 126 | 0 | 0 |
+| 1e-6 | a notch | 87 | 76 | 0 | 0 |
+| 1e-6 | a slot inside the face | 115 | 102 | 0 | 0 |
+| 1e-6 | two notches | 28 | 36 | 0 | 0 |
+| 1.37e-12 | a wedge's corner | 601 | 68 | 0 | 0 |
+| 1.37e-12 | a thin wall | 603 | 244 | 0 | 0 |
+| 1.37e-12 | a notch | 365 | 247 | 0 | 9 |
+| 1.37e-12 | a slot inside the face | 483 | 384 | 0 | 0 |
+| 1.37e-12 | two notches | 154 | 183 | 0 | 0 |
+
+No volume is wrong. `kernel fault, new` counts the operations that end as
+`ClassificationInvariant` and that main refused in other words:
+`work/splitdoor/a-ridge-in-band-over-a-notchs-corner-refuses-as-a-kernel-fault.md`.
