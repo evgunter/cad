@@ -1238,6 +1238,54 @@ fn a_record_of_an_edge_in_band_beneath_its_face_is_refused_in_band() {
     assert_eq!(said((start, along, 0.4)), [false, true], "it ends in band");
 }
 
+/// **A record that a steep edge lies in a face is stale wherever its foot is
+/// on the face**: a ridge stands on a brick's top, or half a zero band over or
+/// beneath it, on its side `x = 1` or beside that side in its
+/// band, and leaves up to either side of `x = 1`, or along it, at a sine of
+/// `0.3` and more. No finding reads the ridge against the top in band: the
+/// carry asks this of edges that only touch a face, and refuses the operation
+/// where it isn't answered.
+///
+/// Red where the ridge is read over the few bands of it at the plane alone,
+/// where its direction against a side is in band.
+#[test]
+fn a_record_that_a_steep_edge_lies_in_a_face_is_stale() {
+    use crate::{EntityId, ValidationError as Finding};
+    let zero = band().zero();
+    let mut wrong = Vec::new();
+    for rise in [0.33, 1.0, 5.0] {
+        for (across, on) in [(-1.0, 0.0), (1.0, 0.0), (0.0, 1.0), (-0.6, 0.8), (0.1, 1.0)] {
+            for (beside, over) in [
+                (0.0, 0.0),
+                (0.0, 0.5),
+                (0.0, -0.5),
+                (-5.0, 0.0),
+                (-1e6, 0.5),
+            ] {
+                let along = Vec3::new(across, on, rise * f64::hypot(across, on)).normalize();
+                let start = Vec3::new(1.0 + beside * zero, 0.3, 1.0 + over * zero);
+                let refused = with_a_record_of_its_ridge((start, along, 0.4)).unwrap_err();
+                let stale = |f: &Finding| matches!(f, Finding::StaleContactDeclaration { .. });
+                let in_band = |f: &Finding| {
+                    matches!(
+                        f,
+                        Finding::CensusEscalated {
+                            a: EntityId::Edge(_),
+                            b: EntityId::Face(_),
+                            ..
+                        }
+                    )
+                };
+                let found = refused.as_slice();
+                if !found.iter().any(stale) || found.iter().any(in_band) {
+                    wrong.push(format!("{rise} {across} {on} {beside} {over}: {found:?}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}: {}", wrong.len(), wrong[0]);
+}
+
 /// **A thin bar that rests on one arm of a plate and goes down between its two
 /// arms and under the other unites with it**: the plate is `2` mm thick, the
 /// bar's ridge rests on the near arm for `20ε`, leaves over its side, and

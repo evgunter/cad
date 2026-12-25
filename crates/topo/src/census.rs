@@ -438,6 +438,8 @@ geom_core::decisions! {
         HeldRun,
         /// Such an edge is beneath the face's plane.
         RunBeneath,
+        /// An edge meets a face's plane too steeply to lie on it for a length.
+        EdgeSteep,
         /// A face holds a run of an edge a record places in it.
         CellHeld,
         /// Which side of a face's boundary such a run is on.
@@ -15439,6 +15441,13 @@ enum OnPlane<T> {
 /// run whose offsets the zero holds. An end in band refuses, so past such a
 /// run the edge goes on until it is decided off the plane.
 ///
+/// **An edge shown to meet the plane steeply lies on it at no length**: what
+/// the zero holds of it, twice the zero over its slope, is no longer than the
+/// band, a touch at a point. That is read first, over the edge's whole length.
+/// Such an edge's ends and its few bands at the plane are lengths in band,
+/// however far it is from lying in a face, and a reader that asks which of
+/// many edges a face holds (the carry) takes a refusal for its own.
+///
 /// # Errors
 ///
 /// The reading of an end in band.
@@ -15448,15 +15457,25 @@ fn on_plane<T: Decide>(
     band: Band,
 ) -> Result<OnPlane<T>, Indeterminate> {
     let off = [e.p0, e.p1].map(|p| geom::plane_offset(f.origin, f.normal, p));
+    let zero: T = band.zero_width().at();
+    let escalate = band.escalate_width().at::<T>();
+    let steep = k_stats::one_sided(
+        CensusRead::EdgeSteep,
+        Margin::of((off[1] - off[0]).abs() - e.len * ((zero + zero) / escalate)),
+        band,
+        "an edge not shown steep is read at its ends and over its run",
+    );
+    if steep.shows_positive() {
+        return Ok(OnPlane::Nowhere);
+    }
     let mut sides = [Sign::Zero; 2];
     for (side, &off) in sides.iter_mut().zip(&off) {
         // question-mark: not-a-search — where the edge lies on the plane needs both its ends.
         *side = decide(CensusRead::ConfirmEdgeFace, Margin::of(off), band)
             .map_err(|cause| cause.erased())?;
     }
-    let zero: T = band.zero_width().at();
     // A zero past the band, so that the offset there is decided.
-    let clear = band.escalate_width().at::<T>() + zero;
+    let clear = escalate + zero;
     // Where the offset reaches `width` on `side`.
     let at = |side, width: T| {
         let level = if side == Sign::Negative {
@@ -15515,10 +15534,12 @@ impl Answer for HeldRun {
 /// into the face's material over the face ([`dives_in`]) crosses the face, and
 /// has none.
 ///
-/// **The edge is read over `near` alone**, to where it is decided off the
-/// plane. The boundary is on the plane, so it cuts the edge where the edge is
-/// on the plane, is in band of it where the edge is, and nowhere past that: a
-/// cell reaching on would pass under a side with no cut to show it.
+/// **What the face holds is read over `near` alone**, to where the edge is
+/// decided off the plane. The boundary is on the plane, so it cuts the edge
+/// where the edge is on the plane, is in band of it where the edge is, and
+/// nowhere past that: a cell reaching on would pass under a side with no cut to
+/// show it. The cuts are the whole edge's, whose direction is read over its
+/// whole length.
 ///
 /// # Errors
 ///
@@ -15532,30 +15553,23 @@ fn run_in_plane_face<T: geom_brep::ScalarLanes>(
     band: Band,
     errors: &PairFindings,
 ) -> Result<Option<(T, T)>, PairFindings> {
-    let point = |s| e.p0 + e.dir.get() * s;
-    // On the lengths of `e`, less `near.0`.
-    let part = EdgeGeo {
-        p0: point(near.0),
-        p1: point(near.1),
-        points: [None; 2],
-        len: near.1 - near.0,
-        ..*e
-    };
     let mut refused = errors.again();
-    let Some(cuts) = ef_cuts(body, &part, f, geo, band, &mut refused).0 else {
+    let Some(mut cuts) = ef_cuts(body, e, f, geo, band, &mut refused).0 else {
         return Err(refused);
     };
-    if dives_in(body, &part, f, &cuts, band, errors)? {
+    for cut in &mut cuts {
+        cut.s = cut.s.max(near.0).min(near.1);
+    }
+    if dives_in(body, e, f, &cuts, band, errors)? {
         return Ok(None);
     }
-    let on = (on.0 - near.0, on.1 - near.0);
     let read = k_stats::read_in_turn_with(CensusRead::HeldRun, cuts.windows(2), |pair, _| {
         let run = (pair[0].s.max(on.0), pair[1].s.min(on.1));
         let held = || {
             let length = decide(CensusRead::SpanGap, Margin::of(run.1 - run.0), band)
                 .map_err(|cause| in_band(errors, cause.erased()))?;
             if length == Sign::Positive {
-                cell_held(body, &part, f, [pair[0], pair[1]], run, band, errors)
+                cell_held(body, e, f, [pair[0], pair[1]], run, band, errors)
             } else {
                 Ok(false)
             }
@@ -15567,10 +15581,7 @@ fn run_in_plane_face<T: geom_brep::ScalarLanes>(
             })
         };
         Ok::<_, core::convert::Infallible>(match held() {
-            Ok(true) => {
-                let run = (run.0 + near.0, run.1 + near.0);
-                Ok(k_stats::Answered::with(HeldRun, run))
-            }
+            Ok(true) => Ok(k_stats::Answered::with(HeldRun, run)),
             Ok(false) => none(errors.again()),
             Err(unread) => none(unread),
         })
