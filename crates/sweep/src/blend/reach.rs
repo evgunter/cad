@@ -1390,6 +1390,7 @@ type LinkEnds<'a, T> = (
     &'a [LoopKey],
     &'a [VertexKey],
     &'a [MixedCut<T>],
+    &'a [Turn<T>],
 );
 
 /// **The reach of one straight link** (module docs): the cross-section
@@ -1403,7 +1404,7 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
     ends_at: [WindowEnd<T>; 2],
     st: &Station<T>,
     corners: &[(VertexKey, Vec<PatchEnd<T>>)],
-    (request, taken, sections, cut): LinkEnds<'_, T>,
+    (request, taken, sections, cut, turns): LinkEnds<'_, T>,
     chain: usize,
     band: Band,
 ) -> Result<Stretch<T>, BlendError> {
@@ -1558,6 +1559,32 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
             })?),
             None => None,
         };
+        // At a turn onto a band about a circular rim, or where this band
+        // meets one: the material ends at the other band's support, and its
+        // trims cross no farther than the seam's two ends.
+        if let Some((v, edge)) = vertex
+            && let Some(t) = turns
+                .iter()
+                .find(|t| t.vertex == v && t.meet.seam.is_some())
+            && let Some(other) = t.meet.trihedron.other_of(edge)
+        {
+            exact = false;
+            let wall = t
+                .meet
+                .trihedron
+                .others
+                .into_iter()
+                .find(|f| *f != other)
+                .ok_or_else(|| disagrees(at, "a turn's two other faces"))?;
+            if let Some(b) = side(&surface_of(body, wall)?, q) {
+                caps.push((Role::Other, b));
+            }
+            skip.push(wall);
+            let station = |x: Point3<T>| geom::plane_offset(start, tau.get(), x);
+            let (sv, sx) = (station(pv), station(t.meet.crossing));
+            ends.push((sv, sv, sv.min(sx), sv.max(sx)));
+            continue;
+        }
         let mut pad = T::zero();
         for &f in &faces_here {
             if f == link.face_a || f == link.face_b {
@@ -1773,6 +1800,8 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
 struct ArcWindow<'a> {
     windowed: bool,
     cut: &'a [VertexKey],
+    /// The vertices of `cut` where it turns onto another band.
+    turns: &'a [VertexKey],
 }
 
 /// **The plane face a circular link's band is cut off at** at the vertex
@@ -1783,7 +1812,7 @@ struct ArcWindow<'a> {
 fn arc_cap<T: Decide + Bounds>(
     body: &Body<T>,
     link: &Link<T>,
-    cut: &[VertexKey],
+    (cut, turns): (&[VertexKey], &[VertexKey]),
     v: VertexKey,
     mid: Point3<T>,
 ) -> Result<Option<(FaceKey, Bound<T>)>, BlendError> {
@@ -1794,7 +1823,12 @@ fn arc_cap<T: Decide + Bounds>(
         .into_iter()
         .find(|&f| f != link.face_a && f != link.face_b)
         .ok_or_else(|| disagrees(EntityId::Vertex(v), "a cut-off's end face"))?;
-    let Surface::Plane { frame, .. } = surface_of(body, cap)? else {
+    let surface = surface_of(body, cap)?;
+    // The other band's support, which bounds the material on its own side.
+    if turns.contains(&v) {
+        return Ok(side(&surface, mid).map(|b| (cap, b)));
+    }
+    let Surface::Plane { frame, .. } = surface else {
         return Err(BlendError::SurgeryInvariant {
             at: EntityId::Face(cap),
             detail: "a band about a circular rim is cut off at a curved face, which the \
@@ -1959,7 +1993,7 @@ fn circular_reach<T: Decide + Bounds>(
                 let ends = [(k == 0).then_some(from), (k == last).then_some(to)];
                 for ((o, into), end) in piece.sides.into_iter().zip(ends) {
                     let cap = match end {
-                        Some(v) => arc_cap(body, link, arc.cut, v, piece.mid)?,
+                        Some(v) => arc_cap(body, link, (arc.cut, arc.turns), v, piece.mid)?,
                         None => None,
                     };
                     wedge.push(match cap {
@@ -3782,6 +3816,11 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
         }
     }
     let cut = mixed_cuts(turns, &all)?;
+    let round: Vec<VertexKey> = turns
+        .iter()
+        .filter(|t| t.meet.seam.is_some())
+        .map(|t| t.vertex)
+        .collect();
     let taken: Vec<LoopKey> = unclear
         .taken()
         .iter()
@@ -3804,10 +3843,12 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                 ChainClosure::Open { head, tail } => ArcWindow {
                     windowed: true,
                     cut: &[head, tail],
+                    turns: &round,
                 },
                 ChainClosure::Closed => ArcWindow {
                     windowed: sections.contains(&link.start()) && sections.contains(&link.end()),
                     cut: &[],
+                    turns: &[],
                 },
             };
             circular_reach(body, link, &st, (&ends_all, arc), *ci, band)?
@@ -3822,7 +3863,7 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                 ends_at,
                 &st,
                 &corners,
-                (&ends_all, &taken, &sections, &cut),
+                (&ends_all, &taken, &sections, &cut, turns),
                 *ci,
                 band,
             )?]
@@ -3853,7 +3894,7 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                 ends_at,
                 &st,
                 &corners,
-                (&ends_all, &taken, &sections, &cut),
+                (&ends_all, &taken, &sections, &cut, turns),
                 ci,
                 band,
             )?;

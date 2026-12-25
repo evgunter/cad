@@ -637,9 +637,12 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     let mut rims: Vec<RimPlan<'_, T>> = Vec::new();
     for chain in &verdict.chains {
         match chain.closure {
-            ChainClosure::Open { .. } => {
-                bands.push(OpenBand::admit(source, chain, &verdict.end_faces)?)
-            }
+            ChainClosure::Open { .. } => bands.push(OpenBand::admit(
+                source,
+                chain,
+                &verdict.end_faces,
+                &verdict.turns,
+            )?),
             ChainClosure::Closed => rims.push(resolve_rim(source, chain)?),
         }
     }
@@ -4219,6 +4222,9 @@ pub(super) enum ContactCarrier<T: Real> {
     /// TRANSVERSALLY: a chamfer frustum's trim circles, described as the
     /// plain intersection locus, as a [`Self::Chord`] is.
     Crossing(Curve3<T>, T, T),
+    /// A turn's seam about a circular rim, its carrier over `[0, 1]`: the plain intersection locus, as a [`Self::Crossing`] is,
+    /// which may run either way along its edge.
+    Seam(Curve3<T>),
     /// A torus band's SLIT: a double-traversed minor-circle arc
     /// described as the SEAM image of the band's own
     /// surface (sweep < π; the donut's representation).
@@ -6383,6 +6389,7 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
             | ContactCarrier::Transverse(_)
             | ContactCarrier::TransverseVia(..)
             | ContactCarrier::Crossing(..)
+            | ContactCarrier::Seam(_)
     );
     // A stored carrier placed over the edge: windowed at its endpoints,
     // and run back where `p1` reads before `p0`, the same locus.
@@ -6438,6 +6445,16 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
             .ok_or_else(|| disagrees(EntityId::Edge(edge), "a wall trim's end parameter"))?,
         ContactCarrier::Exact(curve, t0, t1) | ContactCarrier::Crossing(curve, t0, t1) => {
             (curve, t0, t1)
+        }
+        ContactCarrier::Seam(curve) => {
+            let (t0, t1) = (T::zero(), T::one());
+            // Which way the edge runs is structure: its ends stand a seam
+            // apart, so the nearer one is certain.
+            if certified_hi(curve.eval(t0).distance(p0) - curve.eval(t0).distance(p1)) < 0.0 {
+                (curve, t0, t1)
+            } else {
+                (curve.reversed(), -t1, -t0)
+            }
         }
     };
     let description = if is_seam {

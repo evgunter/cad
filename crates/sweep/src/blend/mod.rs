@@ -149,6 +149,7 @@ mod junction;
 pub mod naming;
 mod open;
 pub(crate) mod reach;
+mod seam;
 pub mod surgery;
 mod trihedron;
 

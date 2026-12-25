@@ -92,6 +92,7 @@ use super::chain::{
 };
 use super::junction::JUNCTION_NO_HOST;
 use super::open::end_face::CycleReading;
+use super::seam::{Seam, SeamProfile, SeamRim};
 use super::surgery::{
     certified_curve, disagrees, invariant_broken, scaffolding, strip_frame, strip_reading,
     strip_ring, surface_missed, unbuilt_chain, unbuilt_end, unbuilt_geometry, unresolved, unwalked,
@@ -2034,9 +2035,7 @@ fn chain_turns<T: Decide + Bounds, B: Banded<T>>(
                 topo::DecisionSite::BatteryJoint,
                 margin,
             )),
-            Err(BlendError::ChainNotG1 { .. })
-                if a.arm.is_plane_plane() && b.arm.is_plane_plane() =>
-            {
+            Err(BlendError::ChainNotG1 { .. }) if turns_built(body, a, b)? => {
                 turns.push(at);
             }
             Err(e) => return Err(e),
@@ -2717,6 +2716,108 @@ fn turn_at<T: Decide + Bounds, B: Banded<T>>(
     })
 }
 
+/// **Whether a definite turn between two links is one the plans build**:
+/// both between planes, or their one shared face a plane and each link
+/// between planes or about a circular rim, whose axis its arm has decided
+/// square to that plane.
+fn turns_built<T: Decide, B>(
+    body: &Body<T>,
+    a: &Link<T, B>,
+    b: &Link<T, B>,
+) -> Result<bool, BlendError> {
+    let straight = |l: &Link<T, B>| l.arm.is_plane_plane();
+    if straight(a) && straight(b) {
+        return Ok(true);
+    }
+    if ![a, b].iter().all(|l| straight(l) || l.arm.is_coaxial()) {
+        return Ok(false);
+    }
+    let Ok(shared) = shared_face(a.supports(), b.supports()) else {
+        return Ok(false);
+    };
+    let surface = body
+        .face_surface(shared)
+        .map_err(|miss| super::surgery::surface_missed(shared, "a turn's shared face", miss))?;
+    Ok(matches!(surface, Surface::Plane { .. }))
+}
+
+/// **A turn where a band goes about a circular rim** ([`super::seam`]).
+fn round_turn_at<T: Decide + Bounds, B: Banded<T>>(
+    body: &Body<T>,
+    vertex: VertexKey,
+    links: [&Link<T, B>; 2],
+    radius: T,
+    band: Band,
+    kind: BlendKind,
+) -> Result<Turn<T>, BlendError> {
+    let site = BlendSite::Joint { vertex };
+    let trihedron = Trihedron::read(body, vertex, links)?.map_err(|_| {
+        disagrees(
+            EntityId::Vertex(vertex),
+            "a round turn's vertex makes no trihedron",
+        )
+    })?;
+    let p = point_at(body, vertex)?;
+    let shared = trihedron.shared;
+    let normal = outward(body, shared, p)
+        .map_err(|miss| super::surgery::surface_missed(shared, "a turn's shared face", miss))?;
+    // A convex band stands under the shared face, a concave one over it.
+    let down = match links[0].convexity {
+        Convexity::Convex => -normal,
+        Convexity::Concave => normal,
+    };
+    let read = |l: &Link<T, B>| {
+        let (Some(on), Some(off)) = (l.trim_record(shared), l.trim_record(l.across(shared))) else {
+            return Err(disagrees(
+                EntityId::Edge(l.edge()),
+                "a turning band's trims",
+            ));
+        };
+        SeamRim::of(&on.curve, &off.curve, down).ok_or_else(|| {
+            unbuilt_geometry(
+                EntityId::Edge(l.edge()),
+                "a turning band's trims are of two kinds",
+            )
+        })
+    };
+    let ((r1, e1), (r2, e2)) = (read(links[0])?, read(links[1])?);
+    let profile = match kind {
+        BlendKind::Fillet => SeamProfile::Ball(radius),
+        BlendKind::Chamfer => SeamProfile::Straight,
+    };
+    let seam = Seam::new([r1, r2], [e1, e2], profile, down, p);
+    for reach in seam.overlaps(T::zero()) {
+        match classify(site, BlendDecision::TurnFeetGap, Margin::of(reach), band)? {
+            Sign::Positive => {}
+            Sign::Zero | Sign::Negative => {
+                return Err(unbuilt_geometry(
+                    EntityId::Vertex(vertex),
+                    "PROTO: come apart",
+                ));
+            }
+        }
+    }
+    let ends = [seam.end(e1), seam.end(e2)];
+    let gap = ends[0].distance(ends[1]);
+    let run_out = turn_verdict(vertex, trihedron.edges, gap, [gap; 2], band, |_| {
+        Err(unbuilt_geometry(
+            EntityId::Vertex(vertex),
+            "PROTO: walls lean differently",
+        ))
+    })?;
+    Ok(Turn {
+        vertex,
+        meet: TurnMeet {
+            trihedron,
+            out: [r1, r2].map(|r| r.tangent(p, down)),
+            crossing: seam.start(),
+            seam: Some(seam),
+        },
+        foot: ends[0].mid(ends[1]),
+        run_out,
+    })
+}
+
 /// **The turn's verdict on its two readings** ([`turn_at`]): the mitre,
 /// its coincidence between the `requested` edges recorded on the two
 /// readings' joint margin, where both decide Zero; the overrun `overrun`
@@ -2935,6 +3036,7 @@ pub(crate) fn turn_reading<T: Decide, B: Banded<T>>(
             trihedron,
             out: dirs,
             crossing,
+            seam: None,
         },
         feet,
         gap: (y1 - y2).dot(along),
@@ -3440,6 +3542,31 @@ fn corner_at<T: topo::AtRestPolicy + Bounds, B: Banded<T>>(
                     odd: None,
                 });
             }
+        }
+    }
+    // Two of the three, one of them a band about a circular rim: the turn,
+    // read before the neighbours are resolved, since the third edge is not
+    // blended and need not have an arm.
+    let two: Vec<EdgeKey> = edges
+        .iter()
+        .copied()
+        .filter(|e| requested.contains(e))
+        .collect();
+    if let [e1, e2] = two[..] {
+        let resolve = |e: EdgeKey| match resolve_link(body, e, size, band, kind)? {
+            Resolved::Link(l) => Ok(l),
+            Resolved::Smooth(..) => Err(invariant_broken(
+                EntityId::Edge(e),
+                "a smooth edge stayed in the request",
+            )),
+        };
+        let (l1, l2) = (resolve(e1)?, resolve(e2)?);
+        if (l1.arm.is_coaxial() || l2.arm.is_coaxial()) && turns_built(body, &l1, &l2)? {
+            let turn = match turns.iter().find(|t| t.vertex == vertex) {
+                Some(decided) => decided.clone(),
+                None => round_turn_at(body, vertex, [&l1, &l2], radius, band, kind)?,
+            };
+            return Ok(Some(BandEnd::Turn(Box::new(turn))));
         }
     }
     // Between planes, how many of the three edges the request names
