@@ -970,3 +970,62 @@ fn an_edge_left_out_on_a_wall_is_charged_a_disc() {
         assert!(read.is_err(), "ε {e:e}: {read:?}");
     }
 }
+
+#[test]
+fn zz_probe() {
+    let mut rng = fuzz::start("wall_turn_promise");
+    for i in 0..fuzz::scaled(1600) {
+        let e = EPS[i % 3];
+        let steep = i % 4 == 3;
+        let island = if steep {
+            crests(&mut rng, e).filter(|island| is_simple(&island.sampled(24)))
+        } else {
+            thin_island(&mut rng, e)
+        };
+        let Some(island) = island else { continue };
+        let mut stood = island.sampled(24);
+        let ccw = area(&stood) > 0.0;
+        if !ccw { stood.reverse(); }
+        if island.read(e).is_err() { continue }
+        for k in 0..6 {
+            let to = moved(&mut rng, island.radius, &stood, e, k == 0);
+            if still_turns(&to) { continue }
+            println!("i {i} k {k} eps {e:e} steep {steep} ccw {ccw} {island:#?}");
+            println!("chart edges: {:?}", (0..island.corners.len()).map(|c| match island.edge(c) { Edge::Tilted(s) => format!("{s:?}"), Edge::Rim => "rim".into(), Edge::Ruling => "ruling".into()}).collect::<Vec<_>>());
+            let region = island.region(e, |x| x);
+            let (twice, length) = region.measure().unwrap();
+            println!("area reader: twice {:.4} e2, 2eP {:.4} e2 (P {:.4} e)", twice/e/e, 2.0*length/e, length/e);
+            let c = (1.0 - 4.0 * e / island.radius).sqrt();
+            let laid = |p: &[P]| -> Vec<P> { p.iter().map(|q| [q[0] * c / e, q[1] / e]).collect() };
+            let dist = |p: &[P], q: P| (0..p.len()).map(|a| {
+                let (s, t) = (p[a], p[(a + 1) % p.len()]);
+                let (d, r) = (sub(t, s), sub(q, s));
+                let l = d[0]*d[0]+d[1]*d[1];
+                let f = if l > 0.0 { ((r[0]*d[0]+r[1]*d[1])/l).clamp(0.0,1.0) } else { 0.0 };
+                norm(sub(r, [d[0]*f, d[1]*f]))
+            }).fold(f64::MAX, f64::min);
+            let wn = |p: &[P], q: P| ((0..p.len()).map(|a| { let (s,t)=(sub(p[a],q),sub(p[(a+1)%p.len()],q)); (s[0]*t[1]-s[1]*t[0]).atan2(s[0]*t[0]+s[1]*t[1]) }).sum::<f64>()/TAU).round();
+            for n in [24u32, 48, 96, 384, 3072] {
+                let s = laid(&island.sampled(n));
+                // deepest point by grid and climb
+                let (mut best, mut at) = (0.0, [0.0; 2]);
+                let (lo, hi) = s.iter().fold(([f64::MAX;2],[f64::MIN;2]), |(l,h),p| ([l[0].min(p[0]),l[1].min(p[1])],[h[0].max(p[0]),h[1].max(p[1])]));
+                for a in 0..200 { for b in 0..200 {
+                    let q = [lo[0]+(hi[0]-lo[0])*(f64::from(a)+0.5)/200.0, lo[1]+(hi[1]-lo[1])*(f64::from(b)+0.5)/200.0];
+                    let d = dist(&s, q);
+                    if d > best && wn(&s, q) != 0.0 { best = d; at = q; }
+                } }
+                let mut step = 0.5;
+                while step > 1e-6 { let mut m = false; for w in [[1.0,0.0],[-1.0,0.0],[0.0,1.0],[0.0,-1.0]] { let q=[at[0]+w[0]*step,at[1]+w[1]*step]; let d=dist(&s,q); if d>best && wn(&s,q)!=0.0 {best=d;at=q;m=true;} } if !m {step*=0.5;} }
+                println!("n {n}: area2 {:.4} e2, deepest {best:.6} e at {at:?}; on the 3072-sample it stands {:.6} e, on the 24-sample {:.6} e", area(&s), dist(&laid(&island.sampled(3072)), at), dist(&laid(&island.sampled(24)), at));
+                let mut own = island.sampled(n); if !ccw { own.reverse(); }
+                println!("   worst movement of that sample still turns: {}", still_turns(&moved(&mut fuzz::start("zz"), island.radius, &own, e, true)));
+            }
+            // How far each moved point went, laid out.
+            let (a, b) = (laid(&stood), laid(&to));
+            println!("moved by at most {:.6} e laid out", a.iter().zip(&b).map(|(p,q)| norm(sub(*p,*q))).fold(0.0,f64::max));
+            return;
+        }
+    }
+    println!("none red");
+}
