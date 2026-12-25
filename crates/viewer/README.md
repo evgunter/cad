@@ -576,6 +576,7 @@ changes the rule above.
 | `app::drive` | the scripted driver: the whole app with no window, driven by label (behind `test-support`) |
 | `app::drive::as_it_settles` | tests of what the window shows while a run goes on, one operation of it held back |
 | `app::drive::as_it_settles::around_a_landing` | tests of the frames around a landing: an opening, a deletion, a cancel, a resting pointer |
+| `app::drive::as_it_settles::pivot` | tests of a mate row given a body that is worked out again: the corners offered beside a pivot's face, and the way its two faces look |
 | `app::drive::as_it_settles::place_by_place` | tests of what is drawn for each node, act after act, and of the tolerance and the plane that a part landing gives |
 | `app::drive::as_it_settles::every_frame` | the test that holds every frame of drawn sequences of acts to what the picture owes |
 | `app::drive::as_it_settles::graph_kept` | tests that the recipe graph kept between frames is the one that would be built then, over the app's threads and a folder of part files |
@@ -1761,8 +1762,10 @@ decisions are:
 - **A mate that repeats an equation is refused where it is written**,
   whether it agrees or not. Two that ask the copy to face opposite ways
   are said to, with the sense that would agree where one would. Where one mate says what
-  two refused ones do, a button offers it, but only where one press lands
-  and the copy keeps its turn (`src/one_mate.rs`).
+  two refused ones do (a flag, a pivot or a frame, which the kernel's
+  `finer_mate` builds), a button offers it, but only where one press lands
+  and the copy then holds both (`src/one_mate.rs`). A value it leaves, a
+  turn or a slide, stays a value.
 - **A change that lands selects the placement**, as any commit selects
   what it wrote. A pick that a row takes answers the row and leaves the
   selection as it is; one that no row takes selects. Where nothing is
@@ -1857,11 +1860,9 @@ when it goes, nothing is said, unless a person has moved the part since.
     list held, and no others: of the whole family, all of them; of a member
     alone, that member's. A member that the list leaves out stays out with
     its copies, but where another body stands for it, a fillet of it say:
-    then only the copy that would stand on that body does. *Not yet*, for a
-    count typed later at the pattern: where a list has single members, a
-    larger one adds none of their copies, and where it leaves some out, a
-    larger one brings copies of those in. The tool says which before the
-    press (`work/doors/a-list-entry-cannot-say-the-copies-of-one-member.md`).
+    then only the copy that would stand on that body does. A list says a
+    member's copies as one row of the pattern, so a count changed later
+    brings in or takes out the copies of what it holds, and of nothing else.
 - **A feature on a copy is about that copy.** It takes over what read
   the copy, and leaves the other copies alone. The pane says so, with a
   button to the original body.

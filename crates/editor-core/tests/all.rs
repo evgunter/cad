@@ -81,6 +81,8 @@ mod a_census_row_is_among_the_values_coincidences;
 mod a_check_carries_the_assertion_that_quiets_it;
 #[path = "a_containment_ray_set_aside_over_a_box_leaves_no_record.rs"]
 mod a_containment_ray_set_aside_over_a_box_leaves_no_record;
+#[path = "a_cut_makes_a_finer_pose.rs"]
+mod a_cut_makes_a_finer_pose;
 #[path = "a_document_sweeps_along_its_path.rs"]
 mod a_document_sweeps_along_its_path;
 #[path = "a_door_reads_what_it_made.rs"]
@@ -115,6 +117,8 @@ mod a_node_failure_carries_its_site;
 mod a_node_starts_once_what_it_reads_has_settled;
 #[path = "a_path_node.rs"]
 mod a_path_node;
+#[path = "a_pin_in_a_ring_certifies_over_a_box.rs"]
+mod a_pin_in_a_ring_certifies_over_a_box;
 #[path = "a_pipes_end_loops_revolve_into_an_elbow.rs"]
 mod a_pipes_end_loops_revolve_into_an_elbow;
 #[path = "a_readers_log_follows_from_what_it_reads.rs"]
@@ -447,6 +451,8 @@ mod rv_matehead_probes;
 mod a_body_cut_twice_certifies_over_its_box;
 #[path = "a_boxed_rectangle_certifies_over_its_box.rs"]
 mod a_boxed_rectangle_certifies_over_its_box;
+#[path = "a_hole_that_moves_or_grows_certifies_once_the_plate_is_cut.rs"]
+mod a_hole_that_moves_or_grows_certifies_once_the_plate_is_cut;
 #[path = "a_pipe_unions_with_its_elbow.rs"]
 mod a_pipe_unions_with_its_elbow;
 #[path = "a_placements_pole_is_read_at_its_shortest_arm_interval.rs"]
@@ -728,6 +734,8 @@ mod name_tables_by_position;
 mod name_words_corpus;
 #[path = "name_words_rows.rs"]
 mod name_words_rows;
+#[path = "names_pass_through_what_continues.rs"]
+mod names_pass_through_what_continues;
 #[path = "names_verbatim_edge_evaluator.rs"]
 mod names_verbatim_edge_evaluator;
 #[path = "node_labels.rs"]
