@@ -1475,10 +1475,16 @@ fn washer_counts(full: bool) -> (bool, u64, u64) {
 /// each a theorem, where limb 2 asked once at a free parameter: 24
 /// decisions for 12 on the partial washer, 497 → 509, and the full asks
 /// none.
+/// Two neighbouring plane faces are then read apart by a point known on
+/// one of them (`topo::CarrierPairRead::SomePoint`), where the carriers'
+/// parallel rung told them apart (`geom_brep::PlaneEqRead::Parallel`): the
+/// partial washer's four such decisions give way to six, four points past
+/// the band and two on the other face's plane, read before them, 509 → 511;
+/// the full has no plane pair and stands.
 #[test]
 fn a_revolves_latitude_identity_is_symbolic_without_a_registration() {
     assert_eq!(washer_counts(true), (true, 291, 590), "the full washer");
-    assert_eq!(washer_counts(false), (true, 509, 896), "the partial washer");
+    assert_eq!(washer_counts(false), (true, 511, 896), "the partial washer");
 }
 
 /// A plane turned 0.4 about `x` and lifted 2: no axis of it is a world
