@@ -105,6 +105,7 @@ pub use reduce::{
 };
 pub use section_cert::SectionCertRead;
 pub use sectors::{DeclaredSectorRead, SectorPairRead, SectorUnaskedRead};
+pub use shell_witness::ShellWitnessRead;
 pub use spline_known::SplineKnownRead;
 pub use stretch_reading::StretchReadingRead;
 pub use trace::TraceRead;
@@ -491,6 +492,10 @@ const QUESTIONS: &[(geom_core::Predicate, &str)] = &[
     (
         geom_brep::PairWalkRead::ReturnEnd.erased(),
         "at which end of an edge a curve comes back to a point of it",
+    ),
+    (
+        shell_witness::ShellWitnessRead::Side.erased(),
+        "which side of one solid's boundary part of the other lies on",
     ),
     (
         geom_core::k_stats::DoorRead::Unanswered.erased(),
