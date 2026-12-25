@@ -697,10 +697,7 @@ fn a_rod_through_a_ball_pairs_both_loops_alike() {
             .unwrap();
         let body = sweep::extrude(
             &profile,
-            sweep::Extrusion::Distance {
-                depth: 4.0,
-                side: sweep::ExtrudeSide::Along,
-            },
+            sweep::Extrusion::straight(4.0, sweep::ExtrudeSide::Along),
             tol,
         )
         .unwrap()

@@ -83,10 +83,7 @@ fn tube(c: (f64, f64), rings: &[Ring], z: (f64, f64)) -> Body<f64> {
     let profile = Profile::new(SketchPlane::<f64>::xy(), loops(c, rings))
         .validate(tol())
         .unwrap();
-    let depth = Extrusion::Distance {
-        depth: z.1 - z.0,
-        side: ExtrudeSide::Along,
-    };
+    let depth = Extrusion::straight(z.1 - z.0, ExtrudeSide::Along);
     let body = extrude(&profile, depth, tol()).unwrap().body;
     let up = Affine3::translation(Vec3::new(0.0, 0.0, z.0));
     topo::transform_rigid(&body, &geom_core::test_support::rigid(&up, tol())).unwrap()

@@ -3674,6 +3674,7 @@ pub fn replay_or_derive<R>(
 
 /// The mint scope of [`replay_or_derive`]'s check.
 #[cfg(any(test, feature = "read-pins-testing"))]
+// work-bound: unspendable — no loop: the name of a mint scope
 const PIN: u64 = u64::from_be_bytes(*b"read pin");
 
 /// The one body behind [`splice`] and [`splice_superseded`]: they differ
@@ -4254,6 +4255,10 @@ impl Real for Probe {
 impl Bounds for Probe {
     fn ends(self) -> Option<crate::Ends> {
         Bounds::ends(self.0)
+    }
+
+    fn on_value<H: crate::BracketHalf<Self>>(half: H) -> H::Out {
+        half.run()
     }
 }
 
