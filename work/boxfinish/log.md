@@ -7364,3 +7364,29 @@ answers at `f64` at the least tolerance, against main.
   review nor my read had. Two feet at the upper ends of two different pieces were taken for one place, since the label
   says which end and not of which interval. **A label that is unique inside one search is no name outside it.**
 - The four source gates that are red on main came with SCALAR's PR 11129, and three programs have told them.
+
+## 2026-12-25 23:01Z — PR 11233 merged; six reviews in flight or read; the press fit has a cause
+
+- **PR 11233** (a curved pair that is proved apart leaves nothing) is in.
+- **The deletion's one blocker, the press fit, is `topo::cover::face_nearest`**: where a pierce is proved outside the face
+  it hands on the greater of the cover's bound and the boundary's nearest, though the boundary's alone is the answer, so
+  the gap's expression keeps a `max` that hides its symbolic zero. Ruled: a small PR of its own from main, with a count
+  first of how often the cover's bound is the greater one.
+- **PR 11263** (a ring whose corners are all on the cut) completes the ring stack, 11156, 11167, 11263. All three are
+  frozen and land together, bottom first; the third is in review. Two readers of a ring on a round face remain (P2 row).
+- **PR 11169**: second review and its re-read are done. A counting patch run over the fast sets finds a tied foot lost
+  only in `geom`'s own rows, a mirrored start in three rows of `geom-brep`, and nothing in `topo` (of 12,030 tests), nor in
+  `sweep` or `editor-core` (6,978 of 6,978 clean). So the row on mirrored starts stays P2.
+- **PR 11199**: fix pass read. The arm for two whole circles is gone, since the general one answers it. Kept from its
+  review: what is left open beside an answer stands, unless the place that goes past it says why it may.
+- **PR 11211**: reviewed, no MAJOR. A search for pins by the reading's name found three slow torus rows that count it.
+- **PR 11235**: re-read, approve with two test fixes. **PRs 11247 and 11260** are in review.
+- **PR 11227**: 1,467 of 1,600 drawn prisms certify against 1,354 on main, none lost.
+- **The edge's end near a parting rim**: my approval of "on the rim if any face says so" was withdrawn. With ε a vertex can
+  be on one face's rim and about √(4εR) off the other's, both decided. The ladder stays, and both faces are asked.
+- **A radius typed with a tolerance** has three causes. A centre's arc takes the signed length that the axis reading has
+  (now); a tangent arc says one chord three ways (next); a bulge waits on OVOID's plane instance.
+- **PR 11208** (two parallel edges) went back before review. By my reading, a shared length of zero beside an open
+  parallel screen says "nowhere" where a member crosses square: the argument there is made for a tilt in the band at a
+  point, and over a box the screen may be open by width alone. **An open reading is dropped only with a reason that holds
+  for a member at which it comes out the other way, and not only for one in the band.** The lane prints it first.
