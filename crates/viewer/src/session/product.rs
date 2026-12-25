@@ -722,7 +722,7 @@ impl Bench {
                 let first = brought.take();
                 let some = entry.reads.read().is_indexed() && of_copy.reads.is_splice();
                 let copy = first.or_else(|| some.then(|| of_copy.clone()));
-                product.extend(copy.map(|copy| copy.of_the_members_of(&entry)));
+                product.extend(copy.map(|copy| copy.of_the_members_of(run.doc(), &entry)));
             } else {
                 product.push(entry);
             }

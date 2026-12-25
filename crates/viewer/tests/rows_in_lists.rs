@@ -484,3 +484,59 @@ fn a_row_under_a_pattern_is_added_where_no_copy_stands() {
         }
     }
 }
+
+/// **A group that lists some of a grid takes in what was made of those**,
+/// where a feature read every member, or a pattern repeats the grid: of a
+/// row, of all but a row or a member, and of one member. Red if what was made
+/// of the others comes in with it.
+#[test]
+fn a_group_with_a_row_takes_in_what_was_made_of_it() {
+    type Entries = fn(RecipeNodeId) -> Vec<Spell<Formula>>;
+    let tol = Tol::witness();
+    let cases: [(&str, Entries, f64); 4] = [
+        ("a row", |g| vec![cells(g, &[1], &[])], 2.0),
+        ("less a row", |g| vec![cells(g, &[], &[&[0]])], 4.0),
+        ("less a member", |g| vec![cells(g, &[], &[&[0, 0]])], 5.0),
+        ("a member", |g| vec![one(g, &[1, 0])], 1.0),
+    ];
+    for (what, entries, held) in cases {
+        for patterned in [false, true] {
+            let what = format!("{what}, patterned {patterned}");
+            let (mut session, _, grid) = a_row_and_its_grid(false);
+            let (doc, made, want) = if patterned {
+                let stack = session_insert(&mut session, row(grid, TargetAxis::Z, 2, 0.05));
+                (session.committed_doc().clone(), stack, 2.0 * held)
+            } else {
+                let (doc, shells) = a_shell_of_each(session.committed_doc(), grid);
+                (doc, shells, SHELL * held)
+            };
+            let (doc, list) = listing(&doc, entries(grid));
+            let (doc, copy) = common::inserted(&doc, common::world_place(list.into()), tol);
+            let doc = drawn::pinned(doc, copy, &drawn::translated([0.3, 0.1, 0.0]));
+            let mut session = landed(in_the_slot(&doc, copy));
+            holds(&session, held, &format!("{what}, before"));
+            // Body 2 is of member (1, 0), of which every list shows some.
+            let body = Some(if patterned { 4 } else { 2 });
+            does(&mut session, SessionOp::AddToProduct { node: made, body });
+            holds(&session, want, &what);
+        }
+    }
+}
+
+/// `doc` with a node in the binder of `of` that reads each member of it, and
+/// the binder yielding what `made` makes.
+fn a_shell_of_each(
+    doc: &Doc<ProfileProgram>,
+    of: RecipeNodeId,
+) -> (Doc<ProfileProgram>, RecipeNodeId) {
+    let read = doc.output(of, 0).expect("the family");
+    let binder = doc.yielding(read).expect("its binder");
+    let own = doc.binder_indices(binder).into_iter();
+    let own = own.map(|i| Formula::var(i, Dimension::Count)).collect();
+    let each = BodyRead::indexed(Operand::Var(read), own);
+    let tol = Tol::witness();
+    let (doc, shells) = common::inserted(doc, Node::shell(each, len(0.002), Vec::new()), tol);
+    let yields = DocEdit::yielding_more(&doc, binder, &doc.outputs(shells));
+    let applied = pncad::document::apply(&doc, &yields, tol);
+    (applied.expect("yields").doc, shells)
+}

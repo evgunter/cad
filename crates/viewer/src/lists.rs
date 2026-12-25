@@ -126,11 +126,17 @@ impl Entry {
     /// This entry, a family, reading the members of it that `other` reads of
     /// its own: the same row, less the same members, or the same one member.
     /// For one that takes `other`'s place, of a family keyed alike.
-    pub fn of_the_members_of(mut self, other: &Entry) -> Self {
+    pub fn of_the_members_of(mut self, doc: &Doc<ProfileProgram>, other: &Entry) -> Self {
         if !self.reads.is_splice() {
             return self;
         }
-        if other.is_member() {
+        // A member's key is a row's of a family with an index more, a pattern
+        // of the one that `other` reads.
+        let rank = |var| {
+            let node = doc.operation_of(doc.through_sources(var).read);
+            node.and_then(|node| doc.node_reach(node).chain().map(<[VarId]>::len))
+        };
+        if other.is_member() && rank(self.var()) == rank(other.var()) {
             let as_member = |entry: &Written| {
                 let read = entry.read().read.clone();
                 Spell::One(BodyRead::indexed(
