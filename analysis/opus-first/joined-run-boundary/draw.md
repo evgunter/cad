@@ -19,3 +19,4 @@
   - Narrow confirmation by the second reviewer on `741e7e6c069`, 13:49Z to 15:05Z (`confirmation-2.md`): NOT CONFIRMED on one of the two (`dives_in`, two MAJORs of one cause); the other holds. Output 35,055; cache write 409,046; cache read 8,809,135; input 39.
   - Fourth fix pass briefed 15:07Z.
   - The added question under C, 15:05Z to 15:21Z: no finding. Output 12,246; cache write 20,454; cache read 3,403,057; input 16.
+  - Third confirmation, of that one question alone, dispatched 15:37Z on `e3768aff454`, before the lane's own report.
