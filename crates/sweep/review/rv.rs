@@ -1,5 +1,13 @@
 //! Review probes: a ruled edge in another solid's face, against an oracle.
 #![allow(clippy::all, clippy::pedantic, missing_docs, dead_code)]
+#[path = "../tests/common/mod.rs"]
+mod common;
+#[path = "../tests/line_contact_support.rs"]
+mod line_contact_support;
+#[path = "../tests/mate2_common/mod.rs"]
+mod mate2_common;
+#[path = "../tests/a_recorded_line_in_a_face_is_confirmed_with_its_sides.rs"]
+mod recorded;
 #[path = "../tests/a_ruled_edge_in_another_solids_face.rs"]
 mod ruled;
 use core::f64::consts::PI;
