@@ -12,3 +12,5 @@
   - Second review: 01:34Z to 02:36Z, NOT-MERGEABLE-AS-IS, 1 MAJOR / 4 MINOR / 3 NOTE. Output 88,361; cache read 26,311,485; cache write 381,040; input 152.
   - Second fix pass dispatched 02:37Z; the same reviewer confirms the MAJOR's fix on its head.
   - Second fix pass: 02:36Z to 06:53Z, head `d9d0ebbc4c`. Then main is merged (PR 10851), and the second reviewer confirms on that head.
+  - Confirmation by the second reviewer on `d351fb5534d`, 09:10Z to 10:26Z (`confirmation-1.md`): NOT CONFIRMED. The MAJOR is repaired; two new MAJORs in the repairs (`Beside::misses`, `run_in_plane_face`). Output 65,329; cache write 316,800; cache read 12,084,741; input 78.
+  - Third fix pass briefed 10:28Z.
