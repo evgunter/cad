@@ -6,7 +6,7 @@ status: open
 opened: 2026-12-25
 priority: P1
 cost: H
-refs: [borders-and-keeps-spell-a-lone-piece-bare, a-union-seam-cut-to-one-piece-keeps-its-bare-name, two-pieces-one-curved-face-divides-tie-though-a-members-own-wall-tells-them-apart]
+refs: [a-piece-of-a-face-that-is-divided-upstream-keeps-its-name-on-one-part, a-seam-along-a-merged-wall-that-is-divided-keeps-its-name-on-one-piece, borders-and-keeps-spell-a-lone-piece-bare, a-union-seam-cut-to-one-piece-keeps-its-bare-name, two-pieces-one-curved-face-divides-tie-though-a-members-own-wall-tells-them-apart]
 ---
 
 
@@ -28,8 +28,17 @@ that cures it is in the names README, N2 ("What a name cites bare").
 - *A seam.* Two box tools whose left walls lie in the plane x = 7 cut a plate
   12 x 4 x 0.5 with a round hole at (3, 3): the first for y 0..1, the second
   for y 0..4. The top edge at x = 7 is selected, and the hole's tool is slid
-  to (7, 3). The selection resolves to y 0..2.8. PR 10961's branch has this one
-  as `a-seam-along-a-merged-wall-that-is-divided-keeps-its-name-on-one-piece`.
+  to (7, 3). The selection resolves to y 0..2.8. Its row, with both
+  trees' answers, is
+  `a-seam-along-a-merged-wall-that-is-divided-keeps-its-name-on-one-piece`.
+- *A face piece along one straight wall that two coplanar cuts made part of.*
+  So two walls are not needed. This and the first shape, with both trees'
+  answers, are in
+  `a-piece-of-a-face-that-is-divided-upstream-keeps-its-name-on-one-part`.
+
+Since PR 10961 a cut that is *inserted* upstream does what one moved by a value
+did before: it used to rename the parent, so that the selection refused. The
+cure closes both of those rows with this one.
 
 **Shapes that were read in the code and not run**, each to be a red test
 first, and struck here if it is not real:
