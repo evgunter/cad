@@ -667,3 +667,49 @@ fn a_cavity_round_the_fill_overlaps_nothing() {
         assert_eq!((got.added.len(), got.undecided.len()), (0, 0), "{got:?}");
     }
 }
+
+/// **A draft adds material too**: the wall of one block, turned about its
+/// top line so that its foot swings out through a block that stood clear.
+/// `draft(p ⊔ q)` is `draft(p) ⊔ q`, whose overlap is said.
+#[test]
+fn a_draft_into_another_piece_says_so() {
+    let (d, p) = prism(doc("draft"), None, vec![bx((0., 1.), (0., 1.))], (0., 1.));
+    let (d, q) = prism(d, Some(p), vec![bx((1.05, 2.), (0., 1.))], (0., 1.));
+    let (d, asm) = assemble(d, &[p, q]);
+    let drafted = |d: &ProfileDoc, of: RecipeNodeId| {
+        let ev = crate::blocks::run(d);
+        let body = fixture::in_space(body_of(&ev, of));
+        let wall = fixture::table(&ev, of)
+            .iter()
+            .find_map(|(n, entry)| match entry {
+                Entry::Unique(r) => match r.key {
+                    EntityKey::Face(f) => {
+                        let plane = topo::face_normal::face_plane(&body, f)?;
+                        ((plane.normal.x - 1.).abs() < 1e-9 && (plane.origin.x - 1.).abs() < 1e-9)
+                            .then(|| n.clone())
+                    }
+                    _ => None,
+                },
+                Entry::Tied(_) => None,
+            })
+            .expect("the wall at x 1");
+        let read = Operand::output(of, 0);
+        let level = |z| fixture::plane_on(d, read.clone(), [0., 0., z], [0., 0., 1.]);
+        let pull = editor_core::pose::RoleRead::through(
+            level(0.).read,
+            editor_core::pose::PoseRole::Normal,
+        );
+        insert(d.clone(), Node::draft(read.clone(), vec![wall], level(1.), pull, fixture::ang(0.2)))
+    };
+    let (da, direct) = drafted(&d, p);
+    let (da, direct) = assemble(da, &[direct, q]);
+    let rule = said_at(&da, &crate::blocks::run(&da), direct);
+    println!("PROBE drafted first {}", rule.word());
+    let (d, f) = drafted(&d, asm);
+    let got = say("a draft into another piece", &d, f);
+    assert_eq!(rule.elsewhere, 1, "the draft alone, assembled, overlaps");
+    assert!(
+        got.refused.is_some() || !got.added.is_empty() || !got.undecided.is_empty() || got.elsewhere > 0,
+        "the overlap is silent: {got:?}"
+    );
+}
