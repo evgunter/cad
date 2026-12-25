@@ -1376,11 +1376,8 @@ type GcdKey = (u128, u128, usize, u64);
 struct SettledGcd {
     /// The gcd, or that none was found.
     g: Option<Poly>,
-    /// Whether it ran out of work, noted again on a hit ([`fell_short`]).
-    short: bool,
-    /// Whether the ring's bound stopped it, noted again on a hit
-    /// ([`ring_stopped`]).
-    stopped: bool,
+    /// Whether it ran out of work, or the ring's bound stopped it.
+    lost: Lost,
 }
 
 std::thread_local! {
@@ -1414,22 +1411,20 @@ fn settle_gcd(num: &Poly, k: &Poly, budget: SymBudget) -> Option<Poly> {
         budget.max_work(),
         super::rational::coeff_bound(),
     );
-    let SettledGcd { g, short, stopped } = match SETTLE_GCDS.with(|m| m.borrow().get(&key).cloned())
-    {
+    let SettledGcd { g, lost } = match SETTLE_GCDS.with(|m| m.borrow().get(&key).cloned()) {
         Some(hit) => hit,
         None => {
             let mut work = gcd_work(budget);
-            let stops = ring_stops();
+            let before = Mark::now();
             let g = gcd::gcd(num, k, &mut work);
             // A gcd found is the gcd at every bound: what the bound
             // stopped on the way to it cost nothing.
-            if g.is_some() {
-                RING_STOPS.set(stops);
-            }
+            let stopped = g.is_none() && before.lost().stopped;
+            NOTED.set(before);
+            let short = work.exhausted();
             let entry = SettledGcd {
                 g,
-                short: work.exhausted(),
-                stopped: ring_stops() != stops,
+                lost: Lost { short, stopped },
             };
             SETTLE_GCDS.with(|m| {
                 let mut m = m.borrow_mut();
@@ -1441,12 +1436,7 @@ fn settle_gcd(num: &Poly, k: &Poly, budget: SymBudget) -> Option<Poly> {
             entry
         }
     };
-    if short {
-        fell_short();
-    }
-    if stopped {
-        ring_stopped();
-    }
+    lost.note();
     g
 }
 
@@ -1630,39 +1620,86 @@ pub(super) fn take_refusal() -> Option<Refusal> {
     REFUSED.take()
 }
 
-std::thread_local! {
-    static SHORT: Cell<bool> = const { Cell::new(false) };
+/// **What a stretch of the algebra gave up on its way**, without the form
+/// it answered saying so. Counted on the thread as it happens
+/// ([`fell_short`], [`ring_stopped`]) and read over a stretch by [`Mark`]. A
+/// memo keeps it beside its answer and notes it again on a hit
+/// ([`Lost::note`]), and the walk carries it to every node built over it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Lost {
+    /// The session's budget cost a form something ([`fell_short`]): a
+    /// larger budget might prove more.
+    pub(super) short: bool,
+    /// The ring's coefficient bound stopped an operation
+    /// ([`ring_stopped`]): work without it is the same work at every wider
+    /// bound under the same budget.
+    pub(super) stopped: bool,
+}
+
+impl Lost {
+    /// Notes it again, as the work it was read over noted it.
+    pub(super) fn note(self) {
+        if self.short {
+            fell_short();
+        }
+        if self.stopped {
+            ring_stopped();
+        }
+    }
+
+    /// What either gave up.
+    pub(super) fn or(self, other: Self) -> Self {
+        Self {
+            short: self.short || other.short,
+            stopped: self.stopped || other.stopped,
+        }
+    }
+}
+
+/// How often each half of [`Lost`] was noted on this thread, at a moment:
+/// the start of a stretch that [`Mark::lost`] reads the end of.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct Mark {
+    short: u64,
+    stopped: u64,
 }
 
 std::thread_local! {
-    static RING_STOPS: Cell<u64> = const { Cell::new(0) };
+    static NOTED: Cell<Mark> = const { Cell::new(Mark { short: 0, stopped: 0 }) };
+}
+
+impl Mark {
+    pub(super) fn now() -> Self {
+        NOTED.get()
+    }
+
+    /// What was given up since.
+    pub(super) fn lost(self) -> Lost {
+        let now = Self::now();
+        Lost {
+            short: now.short != self.short,
+            stopped: now.stopped != self.stopped,
+        }
+    }
 }
 
 /// **Notes that the ring's coefficient bound stopped an operation**
 /// ([`Rat::from_parts`](super::rational::Rat), an alignment in its `add`).
-/// Every reader of the bound notes here, and a memo that answers for work
-/// the bound stopped notes it again, so that work which moves no count
-/// ([`ring_stops`]) is the same work at every wider bound.
+/// Every reader of the bound notes here.
 pub(super) fn ring_stopped() {
-    RING_STOPS.set(RING_STOPS.get().wrapping_add(1));
-}
-
-/// How many times [`ring_stopped`] was noted on this thread.
-pub(super) fn ring_stops() -> u64 {
-    RING_STOPS.get()
+    let mut noted = NOTED.get();
+    noted.stopped = noted.stopped.wrapping_add(1);
+    NOTED.set(noted);
 }
 
 /// Notes that the budget cost a form something without refusing it: a
 /// gcd or a division that ran out of work (a cancellation not made), or
-/// a root square held past the budget (module docs). The walk reads it
-/// per node ([`take_fell_short`]) and reports the decision `Budget`.
+/// a root square held past the budget (module docs). A decision that such a
+/// form leaves unproven is reported `Budget`.
 pub(super) fn fell_short() {
-    SHORT.set(true);
-}
-
-/// Whether [`fell_short`] was noted since the last read, cleared.
-pub(super) fn take_fell_short() -> bool {
-    SHORT.take()
+    let mut noted = NOTED.get();
+    noted.short = noted.short.wrapping_add(1);
+    NOTED.set(noted);
 }
 
 /// Whether a form is inside the session's freezing budget — both halves
@@ -2069,6 +2106,13 @@ mod lowest_terms {
         g.as_ref().is_some_and(|g| g.as_constant().is_none())
     }
 
+    /// Whether the budget cost anything since `mark`, which moves to now.
+    fn short_since(mark: &mut Mark) -> bool {
+        let short = mark.lost().short;
+        *mark = Mark::now();
+        short
+    }
+
     /// **The gcd memo keys the ring's coefficient bound**: the pair's
     /// gcd is found at the default ring and declined at 32 bits, and an
     /// answer at one bound is never the answer at the other, in either
@@ -2091,13 +2135,16 @@ mod lowest_terms {
         // The bound's stop is noted by the memo's answer as by the gcd,
         // and a gcd that was found notes none.
         for (bits, ask) in [(32, "from the memo"), (32, "again")] {
-            let stops = ring_stops();
+            let before = Mark::now();
             assert!(with_coeff_bound(bits, || settle_gcd(&num, &key, big())).is_none());
-            assert_ne!(ring_stops(), stops, "{ask}: the bound's decline is noted");
+            assert!(before.lost().stopped, "{ask}: the bound's decline is noted");
         }
-        let stops = ring_stops();
+        let before = Mark::now();
         assert_eq!(settle_gcd(&num, &key, big()), wide);
-        assert_eq!(ring_stops(), stops, "a gcd that is found was not stopped");
+        assert!(
+            !before.lost().stopped,
+            "a gcd that is found was not stopped"
+        );
         assert_eq!(
             Form::quotient(num.clone(), key.clone(), Cx::plain(big())).unwrap(),
             {
@@ -2240,13 +2287,13 @@ mod lowest_terms {
         let cx = rooted(&atoms, budget(1));
         let a = Form::poly(mul(&x(S), &x(1)));
         let b = Form::poly(x(S));
-        take_fell_short();
+        let mut mark = Mark::now();
         let p = a.mul(&b, cx).expect("held, not refused");
         assert!(squares(&p, S), "the square is held: {p:?}");
-        assert!(take_fell_short(), "and noted as the budget's");
+        assert!(short_since(&mut mark), "and noted as the budget's");
         let roomy = a.mul(&b, rooted(&atoms, big())).unwrap();
         assert!(!squares(&roomy, S), "reduced with room");
-        assert!(!take_fell_short(), "and not noted");
+        assert!(!short_since(&mut mark), "and not noted");
     }
 
     /// **A gcd out of work is the budget's**: the shared pair at a
@@ -2257,13 +2304,13 @@ mod lowest_terms {
     fn a_gcd_out_of_work_is_noted_as_the_budgets() {
         let (num, key) = shared_pair();
         clear_memo();
-        take_fell_short();
+        let mut mark = Mark::now();
         assert!(settle_gcd(&num, &key, budget(1)).is_none());
-        assert!(take_fell_short(), "the decline is the budget's");
+        assert!(short_since(&mut mark), "the decline is the budget's");
         assert!(settle_gcd(&num, &key, budget(1)).is_none());
-        assert!(take_fell_short(), "and so is the memo's answer");
+        assert!(short_since(&mut mark), "and so is the memo's answer");
         assert!(found(&settle_gcd(&num, &key, big())));
-        assert!(!take_fell_short(), "a gcd with room notes nothing");
+        assert!(!short_since(&mut mark), "a gcd with room notes nothing");
         clear_memo();
     }
 
@@ -2276,13 +2323,16 @@ mod lowest_terms {
         let pow = |n: u32| add(&Poly::term(vec![(1, n)], Rat::one()), &c(-1));
         let d = add(&x(1), &c(-1));
         let small = Cx::plain(budget(1));
-        take_fell_short();
+        let mut mark = Mark::now();
         assert!(divide_out(&pow(200), &d, small).is_none());
-        assert!(take_fell_short(), "the cap is the budget's");
+        assert!(short_since(&mut mark), "the cap is the budget's");
         assert!(divide_out(&pow(100), &d, small).is_some());
-        assert!(!take_fell_short(), "a division inside it notes nothing");
+        assert!(
+            !short_since(&mut mark),
+            "a division inside it notes nothing"
+        );
         assert!(divide_out(&pow(200), &d, Cx::plain(budget(2))).is_some());
-        assert!(!take_fell_short(), "and the cap moves with the budget");
+        assert!(!short_since(&mut mark), "and the cap moves with the budget");
     }
 
     /// `2⁶⁴ − 1`, `2` and `−(2⁶⁴ − 1)` — three products landing on one

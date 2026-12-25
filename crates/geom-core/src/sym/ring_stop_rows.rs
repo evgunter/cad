@@ -1,0 +1,137 @@
+//! **Work that the ring's bound did not stop is the same work at a wider
+//! bound** ([`form::Lost::stopped`]), on drawn expressions.
+//!
+//! The retry ladder's ring attempt asks nothing, and builds nothing again,
+//! where no stop is noted ([`rungs`], [`Pass::Wider`]). The notes are made by
+//! hand, where the bound is read and by each memo that answers for work it
+//! stopped, and one that is missing shows only as a proof that is not found.
+//! So the claim itself is read here: every form of the first attempt with no
+//! stop at it or under it is built from nothing at 1024 bits, under the same
+//! terms, and is the same form.
+use test_utils::fuzz::{self, Rng};
+
+use super::*;
+use crate::Interval;
+
+type S = Sym<Interval>;
+
+/// A literal: a few that repeat, so that forms meet, and some of a full
+/// mantissa.
+fn literal(rng: &mut Rng) -> S {
+    let repeated = [0.5, 2.0, 0.3, 1.0 / 3.0, 1.7, 2f64.powi(-300)];
+    let at = rng.below(2 * repeated.len());
+    S::from_f64(repeated.get(at).copied().unwrap_or(0.2 + rng.unit()))
+}
+
+/// An expression over `made`, the values drawn before it.
+fn draw(rng: &mut Rng, made: &[S], depth: usize) -> S {
+    if depth == 0 || rng.below(9) == 0 {
+        return if rng.below(3) == 0 {
+            literal(rng)
+        } else {
+            made[rng.below(made.len())]
+        };
+    }
+    let (a, b) = (draw(rng, made, depth - 1), draw(rng, made, depth - 1));
+    match rng.below(18) {
+        0..=2 => a + b,
+        3..=4 => a - b,
+        5..=9 => a * b,
+        10 => a / (S::from_f64(1.5) + b * b),
+        11 => (a * a + b * b).sqrt(),
+        12 => a.atan().sin(),
+        13 => a.atan().cos(),
+        14 => (a + b).sin_cos().1,
+        // A posed reading: a node over its plain formula's.
+        15 | 16 => S::difference_dot([a, b, literal(rng)], [b, a, a], [a, literal(rng), b]),
+        _ => a.abs().max(b),
+    }
+}
+
+/// The forms of the first attempt's walk of `kind` with no stop noted that a
+/// ring of 1024 bits builds otherwise, and how many were read.
+fn otherwise_at_a_wider_ring(sess: &mut Session, kind: WalkKind) -> (Vec<SymOp>, usize) {
+    let forms = match kind {
+        WalkKind::Door => sess.node.node_forms.forms_door.clone(),
+        _ => sess.over_brackets.forms_early.clone(),
+    };
+    // Both memos are kept under the ring's bound, which stands for the
+    // attempt's budget too: these builds are at the session's own.
+    sess.trig_closed.clear();
+    sess.reductions.clear();
+    sess.reductions_held = 0;
+    let mut memo = IdMap::default();
+    let (mut other, mut read) = (Vec::new(), 0);
+    for (id, first) in forms {
+        if sess.lost_at(kind, id).stopped {
+            continue;
+        }
+        read += 1;
+        let wide =
+            rational::with_coeff_bound(1024, || form_in(sess, &mut memo, id, kind, Pass::Anew));
+        if wide != first {
+            other.push(sess.node_of(id).unwrap().op);
+        }
+    }
+    (other, read)
+}
+
+/// **A form with no stop noted is the same at 1024 bits**, on the early walk
+/// and on the door's. Red, on every seed tried, with the note dropped where a
+/// coefficient is refused, at an alignment, on a hit of the closed forms'
+/// memo, on the way to a node's parents, to a registered twin or to a posed
+/// reading. The notes of the gcd's memo and of the per-node reduction's have
+/// rows of their own beside the memos.
+#[test]
+fn a_form_the_bound_did_not_stop_is_the_same_at_a_wider_ring() {
+    let mut rng = fuzz::start("ring stops: a form with none is the same at a wider ring");
+    let mut read = 0;
+    for case in 0..fuzz::scaled(300) {
+        let budget = SymBudget {
+            max_terms: [512, 256, 64][rng.below(3)],
+            max_degree: 128,
+        };
+        let ((), _) = with_session_retry(budget, SymRules::shipped(), SymRetry::none(), || {
+            let mut made: Vec<S> = ["x", "y", "z"]
+                .map(|name| {
+                    let (lo, hi) = (0.5 - 1e-3, 0.5 + 1e-3);
+                    let symbol = ParamSymbol::new(test_utils::symbol_id(name));
+                    S::param_over(symbol, Interval::from_bounds(lo, hi), lo, hi)
+                })
+                .to_vec();
+            for _ in 0..3 {
+                let next = draw(&mut rng, &made, 2);
+                made.push(next);
+            }
+            // One value under two nodes, registered: the door's walk reads it.
+            let (a, b) = (made[rng.below(made.len())], made[rng.below(made.len())]);
+            let (one, other) = (a * b, b * a);
+            let asks = [draw(&mut rng, &made, 3), one - draw(&mut rng, &made, 2)];
+            SESSION.with(|s| {
+                let mut s = s.borrow_mut();
+                let sess = s.as_mut().unwrap();
+                sess.witness = Some(crate::Witness::Exact);
+                sess.record_identity(one.node(), other.node());
+            });
+            for ask in asks {
+                let _ = discharge_in(ask.node(), Path::Decision);
+            }
+            SESSION.with(|s| {
+                let mut s = s.borrow_mut();
+                let sess = s.as_mut().unwrap();
+                for kind in [WalkKind::Early, WalkKind::Door] {
+                    let (other, n) = otherwise_at_a_wider_ring(sess, kind);
+                    read += n;
+                    assert!(
+                        other.is_empty(),
+                        "case {case}, {kind:?} at {} terms: {other:?} come out otherwise, and \
+                         no stop is noted; {}",
+                        budget.max_terms,
+                        fuzz::replay()
+                    );
+                }
+            });
+        });
+    }
+    println!("{read} forms read");
+}
