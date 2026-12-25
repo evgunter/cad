@@ -15,6 +15,8 @@ use test_utils::fuzz;
 
 use super::*;
 
+mod gap;
+
 /// A tangent plane's reach stated exactly, for a row.
 fn ex<T: Decide>(l: f64) -> geom_brep::LeverBounds<T> {
     geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(T::from_f64(l)))
