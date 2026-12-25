@@ -258,6 +258,8 @@ struct Watched {
     stopped: usize,
     /// The nodes in whose place something was drawn.
     covered: BTreeSet<RecipeNodeId>,
+    /// The nodes marked in the frame before.
+    marked: BTreeSet<RecipeNodeId>,
     log: Vec<String>,
     wrong: Vec<String>,
 }
@@ -295,7 +297,8 @@ impl Watched {
         let Some(index) = app.drawn.index().cloned() else {
             return;
         };
-        let (_, run) = app.drawn.run().expect("a run").pair();
+        let drawn = app.drawn.run().expect("a run");
+        let (overtaken, (_, run)) = (drawn.overtaken(), drawn.pair());
         let waiting = app.drawn.waiting();
         let landed = app.session.landed_run().expect("a run");
         let lands = *landed.pair().0 == self.whole.doc && landed.generation() == index.generation();
@@ -315,7 +318,10 @@ impl Watched {
             let now = Whole::key(&self.whole.run, node) == Some(key);
             if now && self.whole.draws.contains(&node) {
                 self.right.insert(node, key);
-                if waiting.contains_key(&(node, body)) {
+                // While only replaced runs are seen, a mark stays: they do
+                // not say whether the document's own would leave the body so.
+                let stays = overtaken && self.marked.contains(&node);
+                if waiting.contains_key(&(node, body)) && !stays {
                     said.push(format!("{node:?} is right and marked"));
                 }
             }
@@ -344,6 +350,7 @@ impl Watched {
                 said.push(format!("nothing is drawn for {node:?}"));
             }
         }
+        self.marked = app.drawn.marked().clone();
         for what in said {
             self.blame(&what);
         }
@@ -433,6 +440,7 @@ fn watched(seed: u64, acts: &mut usize) -> Vec<String> {
         right: BTreeMap::new(),
         stopped: 0,
         covered: BTreeSet::new(),
+        marked: BTreeSet::new(),
         log: vec![format!("seed {seed}")],
         wrong: Vec::new(),
     };
