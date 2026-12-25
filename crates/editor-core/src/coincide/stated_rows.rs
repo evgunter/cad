@@ -223,6 +223,9 @@ fn parts(mut doc: ProfileDoc) -> (ProfileDoc, Vec<Part>) {
     (doc, parts)
 }
 
+/// What a bundle writes beside its mate.
+type Values = Vec<(Coord<Operand>, Formula)>;
+
 /// The mate that `rng` draws of a copy of `part` onto `to`, with the values
 /// it leaves, and whether its motion keeps up. `own` is whether the body
 /// copied stands upright.
@@ -231,7 +234,7 @@ fn mate(
     doc: &ProfileDoc,
     (part, own): (&Part, bool),
     to: &Standing,
-) -> Option<(Mate<Formula>, Vec<(Coord<Operand>, Formula)>, bool)> {
+) -> Option<(Mate<Formula>, Values, bool)> {
     let (onto, far) = rng.of(&to.part.poses);
     let alike = |(of, _): &&(Of, bool)| of.kind() == onto.kind();
     let alike: Vec<_> = part.poses.iter().filter(alike).cloned().collect();
