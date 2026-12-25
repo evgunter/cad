@@ -4,7 +4,7 @@ kind: issue
 title: Check 9 leaves its gap and its undecided sides on the record where the pair of edges is answered past them
 status: open
 opened: 2026-12-25
-priority: P2
+priority: P1
 cost: E
 ---
 
