@@ -891,7 +891,8 @@ impl<T: Decide> TrimChart<T> {
     /// The chart of a cylinder, a cone, a sphere or a spindle sheet
     /// (`side::revolved`): closed round the axis and open along it, a
     /// sphere's between its poles and a sheet's between its apexes. `None`
-    /// for any other surface.
+    /// for any other surface. Its ends are a rounding off the angles' own;
+    /// where a sheet's apex has no bracket its latitude is under a half turn.
     fn revolved(surface: &Surface<T>, band: Band) -> Option<Self> {
         let round = surface.angle_periods()?.0?.length();
         let along = match surface {
@@ -899,7 +900,8 @@ impl<T: Decide> TrimChart<T> {
             Surface::Sphere { .. } => core::f64::consts::FRAC_PI_2,
             Surface::Spindle { sheet, .. } => {
                 let (major, minor) = sheet.radii();
-                geom::sheet_apex(major, minor).v.value_channel()
+                let apex = geom::sheet_apex(major, minor).v.structure_ends();
+                apex.map_or(core::f64::consts::PI, |ends| ends.pair().1)
             }
             Surface::Plane { .. }
             | Surface::Torus { .. }
@@ -909,7 +911,7 @@ impl<T: Decide> TrimChart<T> {
         Some(Self {
             periods: [Some(round), None],
             domain: Rect {
-                u: (0.0, round.value_channel()),
+                u: (0.0, core::f64::consts::TAU),
                 v: (-along, along),
             },
             start: [T::zero(); 2],

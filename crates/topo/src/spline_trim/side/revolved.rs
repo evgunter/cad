@@ -88,6 +88,11 @@ fn held<S: Decide>(a: S, b: S) -> Option<(f64, f64)> {
 impl<S: Decide<Value = S>> Stretch<S> for Drawn<S> {
     type Drawn = Self;
 
+    /// The parts are counted, and a [`Part`]'s count stays an integer that
+    /// an `f64` holds ([`Real::station`]).
+    // work-bound: floor — a part cut this often is `2⁻⁵²` of its image, far under the band: a point still not clear of it is not clear of the edge, and is passed over
+    const HALVED: usize = 52;
+
     fn segment(a: Node<S>, b: Node<S>) -> Self {
         Self::Closing(Piece::segment(a, b))
     }

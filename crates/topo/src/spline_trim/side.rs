@@ -131,11 +131,6 @@ pub(crate) const PIECES: Cap = Cap::new(
     1 << 16,
 );
 
-/// How often a piece of a chain is halved before a point beside it is
-/// given up: the bits of its coordinates.
-// work-bound: floor — a piece halved this often is `2⁻⁶⁰` of its chain, far under the band: a point still not clear of it is not clear of the edge, and is passed over
-const HALVED: usize = 60;
-
 /// The most periods that a point is moved by: a chart that takes more has
 /// no bits left for a place in it.
 const MOST_PERIODS: f64 = 1e12;
@@ -221,6 +216,11 @@ pub(crate) enum SideUnread {
 pub(super) trait Stretch<S>: Clone {
     /// The stretch as the search draws it.
     type Drawn;
+
+    /// How often one is halved before a point beside it is given up: the
+    /// bits of its coordinates.
+    // work-bound: floor — a piece halved this often is `2⁻⁶⁰` of its chain, far under the band: a point still not clear of it is not clear of the edge, and is passed over
+    const HALVED: usize = 60;
 
     /// The straight stretch between two chart points, in homogeneous form.
     fn segment(a: Node<S>, b: Node<S>) -> Self;
@@ -536,7 +536,7 @@ impl<'a, P> Boxed<'a, P> {
                 self.crossings::<S>(at + 1, (q, across), up)?
                     + self.crossings::<S>(*second, (q, across), up)?,
             ),
-            None => crossings(&self.pieces[of.start], *rect, (q, across), up, HALVED),
+            None => crossings(&self.pieces[of.start], *rect, (q, across), up, P::HALVED),
         }
     }
 }

@@ -10457,6 +10457,9 @@ pub(crate) fn tier3_local_checks_marked<
             }
         }
     }
+    // The side of an analytic face whose stored images do not lift, whose
+    // cause check 8 may name.
+    let mut unlifted: Vec<FaceKey> = Vec::new();
     for (face, why) in sides_unread {
         let named = errors.iter().any(|error| {
             matches!(error, ValidationError::ChartSingularityNotAVertex { face: at, .. }
@@ -10464,6 +10467,12 @@ pub(crate) fn tier3_local_checks_marked<
                 | ValidationError::SheetApexReached { face: at, .. } if *at == face)
         });
         if !named {
+            if matches!(
+                why,
+                crate::CurvedSideWhy::Unlifted | crate::CurvedSideWhy::Chain(_)
+            ) {
+                unlifted.push(face);
+            }
             errors.push(ValidationError::CurvedSideUnread { face, why });
         }
     }
@@ -10544,6 +10553,17 @@ pub(crate) fn tier3_local_checks_marked<
     // face's chart singularity, read by the incidence the joint's turn
     // is decided by (`crate::pcurves::pcurve_pass`).
     let pass = crate::pcurves::pcurve_pass(body, band);
+    // A face whose images this pass refuses has its side unread for that
+    // cause, so the finding here is the one that says it. The side's own
+    // stood until now, since check 7 reads no body with a side unread.
+    unlifted.retain(|&face| {
+        pass.findings
+            .iter()
+            .any(|finding| finding.on_face(body) == Some(face))
+    });
+    errors.retain(|error| {
+        !matches!(error, ValidationError::CurvedSideUnread { face, .. } if unlifted.contains(face))
+    });
     for finding in pass.findings {
         errors.push(ValidationError::Pcurve { finding });
     }
