@@ -3430,6 +3430,10 @@ Notes (verified honest, kept for the design conversation):
   - **Past.** The margin is the least that any pair further on could have,
     so where it is past the band those pairs are apart too. A tie reads the
     next pair.
+  - Not carried here: `WrapRead::Plainly`, whether the gap square to the line
+    between two holes is past a thousandth of that line (`1e-3`, no
+    tolerance). It is a `k_stats::one_sided` read that only saves work: the
+    gap itself is decided whichever way it goes.
 
   **Kind: search.**
 

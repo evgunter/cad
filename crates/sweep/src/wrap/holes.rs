@@ -195,6 +195,13 @@ pub(super) fn keep_clear<T: Decide>(
     Ok(())
 }
 
+/// The share of the way between two holes past which a gap is plainly
+/// clear of rounding, so that no other direction need be tried. A smaller
+/// share only tries more directions, and gives the same answer.
+fn plainly_clear<T: Real>() -> T {
+    T::from_f64(1e-3)
+}
+
 /// The sign of the widest gap that one direction leaves between two holes
 /// on both sections of a slab ([`keep_clear`]).
 ///
@@ -206,14 +213,12 @@ fn parted<T: Decide>(low: &Pair<T>, high: &Pair<T>, band: Band) -> Result<Sign, 
     let gap = |n: Vec2<T>| low.gap(n).min(high.gap(n));
     let read =
         |gap: T| decide(WrapRead::HolesApart, Margin::of(gap), band).map_err(Escalation::erased);
-    // Most holes are parted square to the line between them. One part in a
-    // thousand of the way is plainly clear of rounding, and anything less is
-    // left to the directions below.
+    // Most holes are parted square to the line between them.
     let (between, length) = (low.between + high.between).direction_and_length();
     let plain = gap(between);
     let plainly = one_sided(
         WrapRead::Plainly,
-        Margin::of(plain - length * T::from_f64(1e-3)),
+        Margin::of(plain - length * plainly_clear::<T>()),
         band,
         "the gap itself is decided, here or over every direction",
     );
