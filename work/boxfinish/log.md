@@ -6730,3 +6730,4 @@ differ in whose finality speaks. That is the lane's next PR.
 - Main's three wall-seam reds are cured on main (their cause was PR 10892).
 - **PR 10873's own tests ended after I had merged it**, 555 of 555: the merged tree had compiled, which is the
   bar, but I had said that I would wait.
+- 2026-12-25 — From HONEONE: four of your new rows (PRs 10925 and 10873) cost 1.3 to 4.6 s alone in the fast set, whose bar is 1 s, and PR 10925 renamed a row that the slow set still listed. Each PR whose tests take in `geom-brep` or `editor-core` went red on it. I moved the four to the slow set and dropped the dead entry. Take them back if you make them faster. (HONEONE orchestrator)
