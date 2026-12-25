@@ -355,6 +355,7 @@ use crate::face_normal::NormalAbort;
 use crate::geometry::PointKey;
 use crate::live::proven;
 use crate::solid_contain::SolidContainment;
+use crate::straight_edge::CarrierRead;
 use crate::sweep_trace::SweepPairs;
 use crate::touch_arc::{self, Facing, Halves, TouchUnsaid};
 
@@ -2481,7 +2482,10 @@ fn face_cone<T: geom::StoresFoot>(
                         .edge(e)
                         .and_then(|edge| edge.certified())
                         .ok_or(Unread::Unbuilt)?;
-                    let (carrier, span) = crate::straight_edge::carrier_read(body, e, curve);
+                    let CarrierRead {
+                        curve: carrier,
+                        params: span,
+                    } = crate::straight_edge::carrier_read(body, e, curve);
                     let t = carrier
                         .param_near(q, geom::mid_param(span.0, span.1))
                         .ok_or(Unread::Unbuilt)?;
@@ -7174,18 +7178,13 @@ fn meetings<T: geom::StoresFoot>(
     let chord = geom::Curve3::line(a, UnitVec3::squared(b - a));
     let own = stored.map(|curve| crate::straight_edge::carrier_read(body, side.key, curve));
     let (boundary, at) = match (edge, &own) {
-        (LoopEdge::Straight(_), Some((carrier, span))) => {
-            (CarrierSpan::new(carrier, *span), CutAt::Crossing(side.key))
-        }
+        (LoopEdge::Straight(_), Some(read)) => (read.span(), CutAt::Crossing(side.key)),
         (LoopEdge::Straight(_), None) => (
             CarrierSpan::new(&chord, (T::zero(), (b - a).norm())),
             CutAt::Crossing(side.key),
         ),
-        (LoopEdge::Conic(_) | LoopEdge::Spiric(_) | LoopEdge::Spline(_), Some((carrier, span))) => {
-            (
-                CarrierSpan::new(carrier, *span),
-                CutAt::CurvedCrossing(side.key),
-            )
+        (LoopEdge::Conic(_) | LoopEdge::Spiric(_) | LoopEdge::Spline(_), Some(read)) => {
+            (read.span(), CutAt::CurvedCrossing(side.key))
         }
         (LoopEdge::Conic(_) | LoopEdge::Spiric(_) | LoopEdge::Spline(_), None) => {
             return Err(CrossRefusal::Unsupported(ContainError::LoopUnreadable(
@@ -8634,13 +8633,14 @@ fn curved_edge_at<T: Decide>(
         return Err(unread);
     };
     let (f_plus, f_minus) = sides.faces();
-    let (carrier, (t0, t1)) = crate::straight_edge::carrier_read(body, edge, curve);
+    let read = crate::straight_edge::carrier_read(body, edge, curve);
+    let (carrier, (t0, t1)) = (&read.curve, read.params);
     let Ok((dir, _)) = carrier.deriv(t).checked_direction() else {
         return Err(unread);
     };
     let ends = body.edges.get(edge).ok_or(unread)?;
     // An image runs on the parameter its edge stores.
-    let stored = crate::straight_edge::stored_parameter(curve, (t0, t1), t);
+    let stored = crate::straight_edge::stored_parameter(curve, &read, t);
     let chart = |face: FaceKey, half: HalfEdgeKey| {
         let surface = body.face(face)?.surface().ok()?;
         surface.spline_chart()?;
@@ -8653,7 +8653,7 @@ fn curved_edge_at<T: Decide>(
         f_minus,
         dir,
         from: carrier.eval(t0),
-        arm: geom_brep::edge_extent_inf(&carrier, t0, t1).length(),
+        arm: geom_brep::edge_extent_inf(carrier, t0, t1).length(),
         charts: [chart(f_plus, ends.he_plus), chart(f_minus, ends.he_minus)],
     })
 }
@@ -11279,7 +11279,7 @@ pub(crate) use curved::{EdgeSpan, edge_span, runs_along_whole};
 pub use finding_solids::census_finding_solids;
 pub(crate) mod depth_gap;
 mod face_pair;
-pub(crate) use face_pair::faces_apart;
+pub(crate) use face_pair::{faces_apart, faces_parted};
 #[cfg(test)]
 mod depth_gap_fuzz;
 mod in_plane;
@@ -16964,7 +16964,7 @@ fn shared_interior_witness<T: geom_brep::ScalarLanes>(
             let curve = body.proven_edge(e).certified()?;
             // The parameter the touches' arcs run on, which a straight edge
             // does not store.
-            let (_, (t0, t1)) = crate::straight_edge::carrier_read(body, e, curve);
+            let (t0, t1) = crate::straight_edge::carrier_read(body, e, curve).params;
             Some((curve.mid_point(), ProbeAt::Edge(e, geom::mid_param(t0, t1))))
         });
         probes.extend(
@@ -27067,7 +27067,10 @@ mod curved_edge_edge {
                     .get_curve_geom(body.get_edge(edge).unwrap().curve)
                     .unwrap();
                 let curve = curve.certified().unwrap();
-                let (carrier, (t0, t1)) = crate::straight_edge::carrier_read(&body, edge, curve);
+                let CarrierRead {
+                    curve: carrier,
+                    params: (t0, t1),
+                } = crate::straight_edge::carrier_read(&body, edge, curve);
                 let part = if carrier.eval(t0).x < 0.5 { 0.25 } else { 0.75 };
                 let t = t0 + (t1 - t0) * part;
                 Ok((super::curved_edge_at(&body, edge, t)?, carrier.eval(t)))
@@ -27124,8 +27127,10 @@ mod curved_edge_edge {
         let curve = body
             .get_curve_geom(body.get_edge(a).unwrap().curve)
             .unwrap();
-        let (carrier, (t0, t1)) =
-            crate::straight_edge::carrier_read(&body, a, curve.certified().unwrap());
+        let CarrierRead {
+            curve: carrier,
+            params: (t0, t1),
+        } = crate::straight_edge::carrier_read(&body, a, curve.certified().unwrap());
         let t = t0 + (t1 - t0) * 0.5;
         let at = carrier.eval(t);
         let mut read = super::curved_edge_at(&body, a, t).unwrap();
@@ -27169,7 +27174,10 @@ mod curved_edge_edge {
                 .get_curve_geom(body.get_edge(edge).unwrap().curve)
                 .unwrap();
             let curve = curve.certified().unwrap();
-            let (carrier, (t0, t1)) = crate::straight_edge::carrier_read(&body, edge, curve);
+            let CarrierRead {
+                curve: carrier,
+                params: (t0, t1),
+            } = crate::straight_edge::carrier_read(&body, edge, curve);
             let t = t0 + (t1 - t0) * 0.25;
             let read = super::curved_edge_at(&body, edge, t).unwrap();
             let side = usize::from(read.f_plus != top);
@@ -30756,7 +30764,10 @@ mod edge_halves_rows {
             })
             .expect("a box has a line edge");
         let curve = body.edge(e).unwrap().certified().unwrap();
-        let (carrier, (t0, t1)) = crate::straight_edge::carrier_read(&body, e, curve);
+        let crate::straight_edge::CarrierRead {
+            curve: carrier,
+            params: (t0, t1),
+        } = crate::straight_edge::carrier_read(&body, e, curve);
         let q = a + (b - a) * 0.25;
         let t = carrier.param_near(q, geom::mid_param(t0, t1)).unwrap();
         let (to_t1, to_t0) = super::edge_halves(&body, e, (&carrier, (t0, t1)), t, q).unwrap();

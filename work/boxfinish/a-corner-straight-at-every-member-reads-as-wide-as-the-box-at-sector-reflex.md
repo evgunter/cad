@@ -30,4 +30,8 @@ split twice: 2.7e-9 against a zero of 1e-9, where the members read 8.6e-17.
 as in
 `work/sym/a-plane-poses-normal-read-off-a-face-is-opaque-to-the-unit-relation-at-sym.md`.
 
+**It is not the edges' bare chords** (2026-12-25, measured). With each straight
+edge leaving its corner on its course, whose direction is read off its two planes
+as well, 13 draws still end at this reading, as on the same main without it.
+
 **Done** when 2 #311 certifies.
