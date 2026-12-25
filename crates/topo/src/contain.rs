@@ -23,7 +23,8 @@ use crate::containment::placement_sized;
 use crate::containment::{BoundaryRows, OffLoop, OnEdge, OnLoop, carrier_loop, carrier_loop_side};
 use crate::entity::{EdgeKey, EntityId, FaceKey, LoopKey, VertexKey};
 use crate::live::{AreaCycle, AreaLoops, CycleLoop, PointRing, proven};
-use crate::region::RegionRefusal;
+use crate::region::{Placed, RegionRefusal};
+use crate::stands::Strict;
 use crate::validate::decide;
 use crate::{Escalation, LoopDecision, Uncrossable};
 
@@ -1030,11 +1031,12 @@ fn off_its_plane<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
 /// the face** ([`crate::held::Held`]): its premise checked where
 /// debug assertions are on, then the placement every point gets. An
 /// analytic curved face reads its carrier only for a point nothing has
-/// settled ([`crate::held::Held::is_settled`]); a settled one is
-/// placed in band, and is `OffCarrier` where it reads definitely off, in
-/// every build: that is read before the check, which would panic on it. A spline face reads its carrier always,
-/// since the point's foot on it is what places it. What `OffCarrier` means
-/// at a held point is the caller's to say, at the call.
+/// settled ([`crate::held::Held::is_settled`]); a settled one is placed in
+/// band, and is `OffCarrier` where it reads definitely off, in every build:
+/// that is read before the check, which would panic on it. A spline face
+/// reads its carrier always, since the point's foot on it is what places
+/// it. What `OffCarrier` means at a held point is the caller's to say, at
+/// the call.
 ///
 /// # Errors
 ///
@@ -1115,23 +1117,18 @@ pub(crate) fn placement_unheld<T: geom_brep::ScalarLanes>(
 }
 
 /// **What a placement past the boundary pre-pass is asked** of an analytic
-/// curved face: whether it decides the point on the carrier first, and
-/// which of the face's cycles bound the region it reads.
+/// curved face: whether it decides the point on the carrier first.
 #[derive(Clone, Copy)]
-enum Asked<'a> {
+enum Asked {
     /// A point nothing has settled on the carrier: the carrier is decided
     /// first, and a point off it is `OffCarrier`.
     Unheld,
     /// A point settled on the carrier ([`crate::held::Held::is_settled`]):
     /// the face's region, no carrier decision.
     Settled,
-    /// A point on the carrier against the region these surface cycles bound
-    /// alone ([`crate::region::Region::keep_cycles`], [`cycle_side`]): no
-    /// carrier decision.
-    Cycles(&'a [usize]),
 }
 
-impl Asked<'_> {
+impl Asked {
     /// What a point its caller holds on the carrier is asked.
     fn of<T: Decide>(held: crate::held::Held<T>) -> Self {
         if held.is_settled() {
@@ -1154,7 +1151,7 @@ fn placement_asked<T: geom_brep::ScalarLanes>(
     face: FaceKey,
     q: Point3<T>,
     band: Band,
-    asked: Asked<'_>,
+    asked: Asked,
 ) -> Result<ChartedPlacement, ContainError> {
     let view = body.face(face).ok_or(ContainError::StaleFace(face))?;
     match view.surface() {
@@ -1267,7 +1264,7 @@ fn curved_face_placement_decided<T: geom_brep::ScalarLanes>(
     face: FaceKey,
     q: Point3<T>,
     band: Band,
-    asked: Asked<'_>,
+    asked: Asked,
 ) -> Result<ChartedPlacement, ContainError> {
     if let Some((v, margin)) = curved_boundary_containment(body, face, q, band)? {
         return Ok((CurvedPlacement::Trim(Some(v)), Some(margin), None));
@@ -1276,15 +1273,13 @@ fn curved_face_placement_decided<T: geom_brep::ScalarLanes>(
 }
 
 /// [`curved_face_placement`] past the boundary pre-pass, with a spline
-/// face's in-trim foot ([`curved_face_placement_decided`]). A spline
-/// face has no region its cycles bound alone and answers
-/// [`Asked::Cycles`] `Trim(None)`.
+/// face's in-trim foot ([`curved_face_placement_decided`]).
 fn curved_interior_placement<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     q: Point3<T>,
     band: Band,
-    asked: Asked<'_>,
+    asked: Asked,
 ) -> Result<(CurvedPlacement, Option<crate::spline_region::Foot>), ContainError> {
     let view = body.proven_face(face);
     let surface = view.surface().map_err(|_| {
@@ -1327,9 +1322,6 @@ fn curved_interior_placement<T: geom_brep::ScalarLanes>(
             let carrier = TorusCarrier::of(surface);
             torus_face_containment(body, face, carrier, q, band, asked)
         }
-        geom::Surface::Nurbs(_) | geom::Surface::Approx(_) if matches!(asked, Asked::Cycles(_)) => {
-            Ok(CurvedPlacement::Trim(None))
-        }
         geom::Surface::Nurbs(_) | geom::Surface::Approx(_) => {
             return crate::spline_region::spline_face_placement(body, face, q, band);
         }
@@ -1359,7 +1351,7 @@ fn sphere_face_containment<T: geom_brep::ScalarLanes>(
     carrier: SphereCarrier<T>,
     q: Point3<T>,
     band: Band,
-    asked: Asked<'_>,
+    asked: Asked,
 ) -> Result<CurvedPlacement, ContainError> {
     let SphereCarrier { center, radius } = carrier;
     if asked.decides_carrier() {
@@ -1373,12 +1365,21 @@ fn sphere_face_containment<T: geom_brep::ScalarLanes>(
             Err(diag) => return Err(ContainError::on(ContainDecision::Carrier, diag.erased())),
         }
     }
-    let region = match crate::sphere_region::sphere_face_region(body, face) {
-        Ok(Some(region)) => region,
-        Ok(None) => return Ok(CurvedPlacement::Trim(None)),
-        Err(e) => return Err(solid_err(e)),
-    };
-    region_placement(face, cut_to(region, asked).contains(q, band))
+    trimmed(body, face, q, band)
+}
+
+/// The region's side of `q`, a point on `face`'s carrier: the last step of
+/// each analytic arm, through the region its kind has ([`FaceRegion::of`]).
+fn trimmed<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    q: Point3<T>,
+    band: Band,
+) -> Result<CurvedPlacement, ContainError> {
+    match FaceRegion::of(body, face).map_err(solid_err)? {
+        Some(region) => region_placement(face, region.contains_beside(q, &[], band)),
+        None => Ok(CurvedPlacement::Trim(None)),
+    }
 }
 
 /// A region reading's verdict ([`crate::sphere_region`],
@@ -1496,7 +1497,7 @@ fn torus_face_containment<T: geom_brep::ScalarLanes>(
     carrier: TorusCarrier<T>,
     q: Point3<T>,
     band: Band,
-    asked: Asked<'_>,
+    asked: Asked,
 ) -> Result<CurvedPlacement, ContainError> {
     let elevation = carrier.elevation(q);
     if asked.decides_carrier() {
@@ -1506,12 +1507,7 @@ fn torus_face_containment<T: geom_brep::ScalarLanes>(
             Err(diag) => return Err(ContainError::on(ContainDecision::Carrier, diag.erased())),
         }
     }
-    let region = match crate::torus_region::torus_face_region(body, face) {
-        Ok(Some(region)) => region,
-        Ok(None) => return Ok(CurvedPlacement::Trim(None)),
-        Err(e) => return Err(solid_err(e)),
-    };
-    region_placement(face, cut_to(region, asked).contains(q, band))
+    trimmed(body, face, q, band)
 }
 
 /// The CYLINDER and CONE arm of [`curved_face_containment`], reached
@@ -1534,7 +1530,7 @@ fn ruled_face_containment<T: geom_brep::ScalarLanes>(
     elevation: T,
     q: Point3<T>,
     band: Band,
-    asked: Asked<'_>,
+    asked: Asked,
 ) -> Result<CurvedPlacement, ContainError> {
     if asked.decides_carrier() {
         match decide(ContainRead::CurvedCarrier, Margin::of(elevation), band) {
@@ -1543,46 +1539,161 @@ fn ruled_face_containment<T: geom_brep::ScalarLanes>(
             Err(diag) => return Err(ContainError::on(ContainDecision::Carrier, diag.erased())),
         }
     }
-    let region = match crate::ruled_region::ruled_face_region(body, face) {
-        Ok(Some(region)) => region,
-        Ok(None) => return Ok(CurvedPlacement::Trim(None)),
-        Err(e) => return Err(solid_err(e)),
-    };
-    region_placement(face, cut_to(region, asked).contains(q, band))
+    trimmed(body, face, q, band)
 }
 
-/// **Where `q` lies against `face`'s surface cycles `keep` alone**: the
-/// face's region reading for its kind ([`curved_interior_placement`],
-/// the one dispatch), its boundary cut to those cycles
-/// ([`crate::region::Region::keep_cycles`]), so a cycle is read alone or
-/// against a torus's essential pair. `q` is a vertex of the body, which
-/// tier 3's check 3 holds to the face's carrier (at a dual, [`crate::OverBase`]'s "A tier-3 premise
-/// at a dual"), or a chart singularity of the face's own surface (a sphere's pole, a cone's apex),
-/// which lies on it by construction, so the cut reading reads no carrier decision and never answers
-/// `OffCarrier`. `Trim(Some(In))` on the face's side of the cycles, `Trim(Some(Out))` off it,
-/// `Trim(None)` on one of them or where no door reads the face (a plane, a spline chart, an edge of
-/// a kind its door does not admit).
+/// **A curved face's region, to read cut to some of its surface cycles**:
+/// the region its door reads, by the face's kind, built once and cut to each
+/// set of cycles that is asked ([`crate::region::Region::keep_cycles`]), so a
+/// cycle is read alone or against a torus's essential pair.
 ///
-/// # Errors
-///
-/// As [`curved_face_containment`]'s doors': a builder refusing, `q` in
-/// the band of an edge kept, no path decided, or an arc wound past a
-/// turn.
-pub(crate) fn cycle_side<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
+/// It keeps the last few points it placed, so a point joined to one of them
+/// by a path clear of every edge kept is placed with no edge crossed
+/// ([`crate::region::Path::Joined`]).
+pub(crate) struct CycleSides<T: geom_core::Real> {
     face: FaceKey,
-    keep: &[usize],
-    q: Point3<T>,
-    band: Band,
-) -> Result<CurvedPlacement, ContainError> {
-    curved_interior_placement(body, face, q, band, Asked::Cycles(keep)).map(|(at, _)| at)
+    region: FaceRegion<T>,
+    /// The points placed last, the latest at the end.
+    placed: Vec<Placed<T>>,
 }
 
-/// The region `asked` reads: `region` whole, or cut to its cycles.
-fn cut_to<T: Decide, R: crate::region::Region<T>>(region: R, asked: Asked<'_>) -> R {
-    match asked {
-        Asked::Cycles(keep) => region.keep_cycles(keep),
-        Asked::Unheld | Asked::Settled => region,
+/// How many points [`CycleSides`] keeps. The vertices of a face's cycles
+/// come cycle by cycle, one feature's beside the next, so the latest are
+/// near; each kept costs a point that none of them joins one more path of
+/// clearances.
+const PLACED: usize = 4;
+
+/// The region of a face on each kind of surface that has one.
+#[derive(Clone)]
+enum FaceRegion<T: geom_core::Real> {
+    Sphere(crate::sphere_region::SphereFaceRegion<T>),
+    Torus(crate::torus_region::TorusFaceRegion<T>),
+    Ruled(crate::ruled_region::RuledFaceRegion<T>),
+}
+
+impl<T: geom_brep::ScalarLanes> FaceRegion<T> {
+    /// `face`'s region by its surface's kind, the one choice of it for a
+    /// reading in the face. `None` where no door reads one: a plane, a spline
+    /// chart, or an edge of a kind the face's door does not admit.
+    ///
+    /// # Errors
+    ///
+    /// A face with no surface yet, or the region's builder refusing.
+    fn of(
+        body: &Body<T>,
+        face: FaceKey,
+    ) -> Result<Option<Self>, crate::solid_contain::PointInSolidError> {
+        use crate::{ruled_region, sphere_region, torus_region};
+        let surface = body
+            .proven_face(face)
+            .surface()
+            .map_err(|_| crate::solid_contain::PointInSolidError::PendingFace { face })?;
+        Ok(match surface {
+            geom::Surface::Cylinder { .. } | geom::Surface::Cone { .. } => {
+                ruled_region::ruled_face_region(body, face)?.map(Self::Ruled)
+            }
+            geom::Surface::Sphere { .. } => {
+                sphere_region::sphere_face_region(body, face)?.map(Self::Sphere)
+            }
+            geom::Surface::Torus { .. } | geom::Surface::Spindle { .. } => {
+                torus_region::torus_face_region(body, face)?.map(Self::Torus)
+            }
+            geom::Surface::Plane { .. } | geom::Surface::Nurbs(_) | geom::Surface::Approx(_) => {
+                None
+            }
+        })
+    }
+
+    /// The door's reading of `q` beside the points `placed`.
+    fn contains_beside(
+        &self,
+        q: Point3<T>,
+        placed: &[Placed<T>],
+        band: Band,
+    ) -> Result<Option<bool>, RegionRefusal> {
+        match self {
+            Self::Sphere(region) => region.contains_beside(q, placed, band),
+            Self::Torus(region) => region.contains_beside(q, placed, band),
+            Self::Ruled(region) => region.contains_beside(q, placed, band),
+        }
+    }
+}
+
+#[cfg(test)]
+impl CycleSides<f64> {
+    /// A ruled region built by hand, no point placed.
+    pub(crate) fn fixture(region: crate::ruled_region::RuledFaceRegion<f64>) -> Self {
+        Self {
+            face: FaceKey::default(),
+            region: FaceRegion::Ruled(region),
+            placed: Vec::new(),
+        }
+    }
+
+    /// The points kept.
+    pub(crate) fn placed(&self) -> &[Placed<f64>] {
+        &self.placed
+    }
+}
+
+impl<T: geom_brep::ScalarLanes> CycleSides<T> {
+    /// `face`'s region, every surface cycle of it kept, or `None`
+    /// ([`FaceRegion::of`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`FaceRegion::of`]'s.
+    pub(crate) fn of(body: &Body<T>, face: FaceKey) -> Result<Option<Self>, ContainError> {
+        let region = FaceRegion::of(body, face).map_err(solid_err)?;
+        Ok(region.map(|region| Self {
+            face,
+            region,
+            placed: Vec::new(),
+        }))
+    }
+
+    /// The region the surface cycles `keep` bound alone, no point placed.
+    pub(crate) fn cut(&self, keep: &[usize]) -> Self {
+        use crate::region::Region as _;
+        let region = match self.region.clone() {
+            FaceRegion::Sphere(region) => FaceRegion::Sphere(region.keep_cycles(keep)),
+            FaceRegion::Torus(region) => FaceRegion::Torus(region.keep_cycles(keep)),
+            FaceRegion::Ruled(region) => FaceRegion::Ruled(region.keep_cycles(keep)),
+        };
+        Self {
+            face: self.face,
+            region,
+            placed: Vec::new(),
+        }
+    }
+
+    /// **Where `q` lies against the cycles kept.** `q` is a vertex of the
+    /// body, which tier 3's check 3 holds to the face's carrier (at a dual,
+    /// [`crate::OverBase`]'s "A tier-3 premise at a dual"), or a chart
+    /// singularity of the face's own surface (a sphere's pole, a cone's
+    /// apex), which lies on it by construction, so this reads no carrier
+    /// decision and never answers `OffCarrier`. `Trim(Some(In))` on the
+    /// face's side of the cycles, `Trim(Some(Out))` off it, `Trim(None)` on
+    /// one of them.
+    ///
+    /// # Errors
+    ///
+    /// As [`curved_face_containment`]'s doors': `q` in the band of an edge
+    /// kept, no path decided, or an arc wound past a turn.
+    pub(crate) fn side(
+        &mut self,
+        q: Point3<T>,
+        band: Band,
+    ) -> Result<CurvedPlacement, ContainError> {
+        let reading = self.region.contains_beside(q, &self.placed, band);
+        if let Ok(Some(inside)) = reading {
+            if self.placed.len() == PLACED {
+                self.placed.remove(0);
+            }
+            let side = Strict::of_inside(inside);
+            self.placed.push(Placed { at: q, side });
+        }
+        region_placement(self.face, reading)
     }
 }
 

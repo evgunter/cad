@@ -392,7 +392,7 @@ fn the_witness_brackets_its_closed_forms_at_the_certified_scalar() {
             .expect("the measured body")
             .met()
             .expect("the measured body")
-            .volume;
+            .volume_bracket();
         assert!(
             v.lo() <= want && want <= v.hi() && v.hi() - v.lo() < 1e-9,
             "{op}: [{}, {}] against {want}",

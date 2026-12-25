@@ -331,6 +331,14 @@ fn m3_the_plain_names_report_the_corrupt_m7_8_wall_edge_by_edge_and_nothing_else
                     );
                     None
                 }
+                // Check 6 reads the wall's side off its rows, and it stores none.
+                ValidationError::SplineSideUnread {
+                    face,
+                    why: crate::SplineSideWhy::Unlifted,
+                } => {
+                    assert_eq!(body.get_face(*face).unwrap().surface, wall, "{door}");
+                    None
+                }
                 other => panic!(
                     "{door}: reports {other:?} beside the edge findings — a `VolumeUncomputable` \
                      here is the lane-keeping body's answer, which this name no longer gives"
