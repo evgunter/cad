@@ -164,6 +164,49 @@ Mate(PoseDef.flag(block, bottom, low_edge),
 
 Without the flip the block stands inside the plate, and nothing refuses.
 
+**Faces are lined up one after another by cutting.** `PoseDef.cut(pose,
+by)` holds `pose` whole and reads `by` only for what `pose` leaves open:
+
+| `pose` | `by` | gives | a mate on it leaves |
+|---|---|---|---|
+| plane | plane | a flag: the line they cross in | `Coord.slide()` |
+| plane | axis | a pivot: the plane's normal, where the axis crosses it | `Coord.spin()` |
+| axis | plane | a pivot: the axis, where the plane crosses it | `Coord.spin()` |
+| flag | plane | a frame: on the line, where the plane crosses it | nothing |
+
+So a block goes into a corner by three pairs of faces, which need share
+no edge. The first pair seats exactly, the second only along the line,
+and the third only at a point of it:
+
+```text
+foot = PoseDef.cut(PoseDef.cut(bottom, side), front)
+seat = PoseDef.cut(PoseDef.cut(PoseDef.flip(top), plate_side), plate_front)
+Mate(foot, seat)
+```
+
+Flip a plane of the plate's inside the cut where its face looks at the
+block's, as `top` does here. If a side is later drafted, the block stays
+seated with its edge on the line.
+
+`doc.finer_mate(held, by)` writes the one mate from two that you would
+otherwise state apart, or raises `NoFinerMate` where no one mate says
+both. Its `variant` says why:
+
+- `mates_opposite`: the two face opposite ways. Write the other sense in
+  one of them.
+- `axis_not_square`: the axis is not square to the plane, so a pivot would
+  leave a turn that the plane mate does not. Write a frame through the
+  axis and a point off it.
+- `mates_misfit`: what the two read stands at another angle or distance on
+  the block than on the plate, so no copy holds both.
+- `one_mate_enough`: one of the two already holds what the other asks.
+  Write that one alone; `which` names it.
+- The word that a mate refuses under alone, such as `mate_unoriented` for
+  one with no sense. `which` says which of the two it is.
+
+The line two planes meet in is their cut's:
+`RoleRead(PoseDef.cut(a, b), "line")`.
+
 **A mate says where a copy sits, and nothing about contact.** Whether
 two copies touch is decided from the geometry (section 4).
 
@@ -392,7 +435,7 @@ more:
 | `mate_not_on_the_copy` | `on` does not read the copy being placed |
 | `mate_kinds_differ` | the two poses are of different kinds |
 | `mate_unpinned` | a freedom is left unset |
-| `mate_overconstrained` | something is fixed twice: two plane mates both fix a normal, or a value sets what a mate already does |
+| `mate_overconstrained` | something is fixed twice: two plane mates both fix a normal, or a value sets what a mate already does. `fault.finer_kind` names the one mate that says both, where there is one |
 | `mate_no_chart` | a slide is written beside a point mate and a direction mate, which leave the copy nowhere to slide |
 | `mate_unoriented` | a plane, axis, pivot or direction mate has no `sense`, or a point, flag or frame mate has one |
 | `mate_reversed` | a side is read through a mirror. Write the other `sense` instead |
