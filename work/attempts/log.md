@@ -411,3 +411,8 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **PR 11018**, draft: a met curved edge leaves one verdict. On PR 10504's branch; its runs wait for that PR's merge with SCALAR's change.
 - **PR 10980's fault is found and its cure is on the strayed pair's branch**: a box's polished pair and its member's can lie as far apart as the gap over the sine, and the ring was asked about the box's alone. With the distance added, 0 of 5,600 closed boxes had a refusing member, against 23 of 6,054.
 - Asked BOXFINISH, on PR 11002, for the unrounded pose of the gap row.
+
+2026-12-25, 06:55Z
+
+- **PR 11030** (lofts' prunes, first of two) is up at f19115940e, and its single full review runs on this machine. Cut lofts, and lofts united with a flush block, leave nothing open at f64. Its first version also dropped the closing bracket's readings, and its draw found boxes certified beside refusing members: those readings stay, with a row.
+- **PR 10525** counts members that refuse in two rows more; nothing was hidden there.
