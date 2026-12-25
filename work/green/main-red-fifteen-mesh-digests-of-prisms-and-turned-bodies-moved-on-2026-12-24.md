@@ -12,7 +12,7 @@ cost: E
 (`crates/mesh/tests/d9_mesh_goldens.rs:447`) is red on plain main at
 `0573aa68e2`, default ε, in a cloud container: 21 of 46 body and δ pairs moved.
 `the_corpus_digests_the_same_bytes_at_one_and_four_threads` is red on the
-same digests at one thread, so it is not a thread's doing. Found in SECTARMS'
+same digests at one thread (run on the PR's branch). Found in SECTARMS'
 PR for a loft's flat walls. The row passed on plain main at `d27a14b18f`, on
 2026-12-24 at 07:48Z.
 
