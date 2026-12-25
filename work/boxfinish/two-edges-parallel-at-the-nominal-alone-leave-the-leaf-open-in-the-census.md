@@ -2,9 +2,11 @@
 id: two-edges-parallel-at-the-nominal-alone-leave-the-leaf-open-in-the-census
 kind: issue
 title: Two edges parallel at the nominal alone leave every leaf that holds it open: the census asks whether they are parallel, or which ends first
-status: open
+status: closed
 opened: 2026-12-24
 priority: P2
+pr: 11208
+closed: 2026-12-25
 refs: [faces-parallel-at-the-nominal-alone-leave-every-leaf-that-holds-it-open, a-line-clear-of-a-plane-is-asked-whether-it-is-parallel-to-it, 10267]
 ---
 
@@ -37,3 +39,15 @@ so whether the rule that cured the first two questions fits this one; and what
 leaves `SpanOrder` open.
 
 **Done** when the six certify, with the two questions ahead of it closed.
+
+## Cured
+
+How two straight edges' interiors meet is one question of the reader door
+(`CensusRead::EdgesMeet`). A definite gap says "nowhere", and leaves nothing of
+whether the two are parallel or which ends first.
+
+All six draws certify with it, and with the plane question ahead of them closed
+by a prototype. Main with that same prototype certifies none of the six, and
+each stops at `CensusRead::EdgesParallel`. Without the prototype all six stop at
+`PlaneEqRead::Parallel`, which is
+`faces-parallel-at-the-nominal-alone-leave-every-leaf-that-holds-it-open`'s.
