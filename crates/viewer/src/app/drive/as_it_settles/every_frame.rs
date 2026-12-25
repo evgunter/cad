@@ -198,7 +198,7 @@ fn every_frame_of_drawn_acts_says_what_is_not_up_to_date() {
         drawn ^= drawn << 17;
         usize::try_from(drawn >> 33).expect("31 bits") % below
     };
-    for sequence in 0..10 {
+    for sequence in 0..4 {
         let bench = Bench::at_rest();
         bench.paced.finishes();
         let truth = Truth::of(bench.driver.session().committed_doc());

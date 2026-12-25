@@ -797,6 +797,12 @@ which of its landings), and what is kept by the run is kept by that.
   in one. A held body is meshed already and is not priced, so the picture
   may hold one budget's worth of them beside another's of new ones, until
   the new ones replace them.
+- **An answer stands while nothing that it reads has changed**, in a part
+  landing as in a whole one: a requirement keeps its own by its content key
+  (`session::KeptAnswer`), and only one whose reads are owed waits.
+- **A document that opens part by part is fitted again** where a part comes
+  in outside the view, until all of it has been drawn or the person moves
+  the view (`app::OpeningView`), and never after that.
 - In the browser the evaluator answers whole, so a run there has one
   landing.
 
@@ -830,9 +836,9 @@ being built, at most two.
   still out by then, the badge says that more is pending only once that
   has taken long; it says so at once where nothing is found and it
   counted something before.
-- **A mark of work under way comes once the work has taken long**, today
-  a quarter of a second (`app::drawn::MARK_AFTER`): the checks badge says
-  "pending" from then on, and no sooner.
+- **A mark of work under way comes once the work has taken long**, a
+  glance (`app::drawn::GLANCE`): the checks badge says "pending" from then
+  on, and no sooner.
 
 Three things are not in it, since each is about something else:
 
