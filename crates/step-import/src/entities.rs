@@ -831,9 +831,9 @@ impl<'a> Resolver<'a> {
                         },
                     ));
                 }
-                // Minted before the derivation below divides by its
+                // The file states an angle, and the surface holds its
                 // tangent.
-                let half_angle = geom::HalfAngle::given(half_angle).map_err(|refusal| {
+                let slope = geom::ConeSlope::from_half_angle(half_angle).map_err(|refusal| {
                     self.budget()
                         .refused(id, interpret::Refusal::HalfAngle { refusal })
                 })?;
@@ -842,13 +842,13 @@ impl<'a> Resolver<'a> {
                 let apex = if radius == 0.0 {
                     location
                 } else {
-                    location - axis * (radius / half_angle.tan())
+                    location - axis * (radius / slope.get())
                 };
                 // The placement's own frame, moved to the apex: its axes
                 // as adopted, not squared again.
                 Ok(Surface::Cone {
                     frame: carrier_frame.with_origin(apex),
-                    half_angle,
+                    slope,
                 })
             }
             "SPHERICAL_SURFACE" => {
