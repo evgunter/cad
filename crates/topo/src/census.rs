@@ -1960,13 +1960,18 @@ impl Declared {
             (Vertex(v), Vertex(w)) => {
                 geo.same_point(v, w) || self.vv.contains(&(v, w)) || self.at_conventional(geo, v, y)
             }
-            (Vertex(v), Edge(e)) => self.ve_recorded(v, e) || (!crate::te_probe::mutant(9) && self.at_conventional(geo, v, y)),
+            (Vertex(v), Edge(e)) => {
+                self.ve_recorded(v, e)
+                    || (!crate::te_probe::mutant(9) && self.at_conventional(geo, v, y))
+            }
             (Vertex(v), Face(f)) => self.vf.contains(&(v, f)),
             (Edge(e), Edge(g)) => self.ee_recorded(e, g),
             (Edge(e), Face(f)) => !crate::te_probe::mutant(2) && self.ef.contains(&(e, f)),
             _ => false,
         };
-        let bounds = |x, y| !crate::te_probe::mutant(8) && matches!(x, Vertex(_)) && in_closure(body, geo, x, y);
+        let bounds = |x, y| {
+            !crate::te_probe::mutant(8) && matches!(x, Vertex(_)) && in_closure(body, geo, x, y)
+        };
         x == y || of(x, y) || of(y, x) || bounds(x, y) || bounds(y, x)
     }
 }

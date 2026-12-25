@@ -258,7 +258,11 @@ fn read_runs<'b, T: geom_brep::ScalarLanes, E, const N: usize>(
         if crate::te_probe::mode(crate::te_probe::LOGMETRE) && same(&new) != same(&old()) {
             crate::te_probe::note(|l| l.metre += 1);
         }
-        if same(&if crate::te_probe::mode(crate::te_probe::OLDMETRE) { old() } else { new }) {
+        if same(&if crate::te_probe::mode(crate::te_probe::OLDMETRE) {
+            old()
+        } else {
+            new
+        }) {
             continue;
         }
         let p = locus.eval(geom::mid_param(run[0], run[1]));
@@ -388,7 +392,13 @@ pub(crate) fn touch_ends<T: geom_brep::ScalarLanes, E>(
     band: Band,
     unread: impl Fn(usize, FaceUnread, &mut Vec<E>),
 ) -> Result<Vec<RunEnd<T>>, Vec<E>> {
-    let (runs, read) = read_runs(faces, locus, overlap, (band, !crate::te_probe::mutant(6)), &unread)?;
+    let (runs, read) = read_runs(
+        faces,
+        locus,
+        overlap,
+        (band, !crate::te_probe::mutant(6)),
+        &unread,
+    )?;
     let swept = geom_brep::curve_pair::Span::new(locus, overlap);
     let refused = |i, why| {
         let mut held = Vec::new();
@@ -413,12 +423,16 @@ pub(crate) fn touch_ends<T: geom_brep::ScalarLanes, E>(
     let mut last: Option<T> = None;
     for run in runs.iter().filter(|run| run.interior) {
         for (i, met) in met.iter().enumerate() {
-            if let Some(u) = met.located.undecided_over(&swept, run.span, band) && !crate::te_probe::mutant(4) {
+            if let Some(u) = met.located.undecided_over(&swept, run.span, band)
+                && !crate::te_probe::mutant(4)
+            {
                 return refused(i, FaceUnread::Boundary(u.why));
             }
         }
         for t in [run.span.0, run.span.1] {
-            if !crate::te_probe::mutant(3) && last.is_some_and(|last| matches!(is_at(t, last), Ok(true))) {
+            if !crate::te_probe::mutant(3)
+                && last.is_some_and(|last| matches!(is_at(t, last), Ok(true)))
+            {
                 continue;
             }
             last = Some(t);
@@ -457,7 +471,9 @@ pub(crate) fn touch_ends<T: geom_brep::ScalarLanes, E>(
                         cell: EntityId::Face(faces[i].1),
                         on_edge: None,
                     });
-                    if !crate::te_probe::mutant(7) { cells.append(&mut seams[i]); }
+                    if !crate::te_probe::mutant(7) {
+                        cells.append(&mut seams[i]);
+                    }
                 }
             }
             ends.push(RunEnd {

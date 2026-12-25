@@ -2209,7 +2209,12 @@ pub mod te_probe {
     /// The mutant asked for by `TE_MUT`.
     pub fn mutant(m: u32) -> bool {
         static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
-        *M.get_or_init(|| std::env::var("TE_MUT").ok().and_then(|s| s.parse().ok()).unwrap_or(0)) == m
+        *M.get_or_init(|| {
+            std::env::var("TE_MUT")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0)
+        }) == m
     }
     pub fn set(m: u32) {
         MODE.store(m, Ordering::SeqCst);
