@@ -294,9 +294,7 @@ pub enum WallRoots<T> {
 ///   line's own parameter over which the caller reads roots. Their
 ///   product is how far the line drifts off its distance from the axis
 ///   over that run. Zero ⇒ it drifts less than the band, so the residual
-///   is constant there and no root lands in the run. A run whose drift is
-///   in the gap and that stands clear of the wall however it drifts is a
-///   miss, and leaves nothing open.
+///   is constant there and no root lands in the run.
 /// - **`EdgeFacePose::Disc`**: the discriminant over `|d⊥|²` is
 ///   the squared half-chord in the plane across the axis, `r² − p²` for
 ///   a line passing `p` from it, and over `2r` it is the depth the line
@@ -320,22 +318,7 @@ pub fn line_wall_roots<T: Decide>(
     // The roots are read over the run, the datum held either side of the
     // start by as much.
     let clamp = (T::zero() - span, span);
-    let (wall, run) = ((wall, radius), (T::zero(), span));
-    // A run in the drift's gap that stands clear of the wall misses it however
-    // it drifts, so the miss does not rest on the drift.
-    let clear = core::cell::Cell::new(false);
-    let read = geom_core::k_stats::step(
-        "a run clear of the wall misses it however it drifts",
-        || super::pose::line_wall_read(line, wall, run, clamp, band),
-        |read| {
-            clear.set(
-                read.is_err() && super::pose::off_the_wall(line, wall, run, band).shows_positive(),
-            );
-            clear.get()
-        },
-    );
-    match read {
-        Err(_) if clear.get() => Ok(WallRoots::Miss),
+    match super::pose::line_wall_read(line, (wall, radius), (T::zero(), span), clamp, band) {
         Ok(LineQuadric::Parallel { .. }) => Ok(WallRoots::AxisParallel),
         Ok(LineQuadric::Apart) => Ok(WallRoots::Miss),
         Ok(LineQuadric::Graze { .. }) => Ok(WallRoots::Tangent),

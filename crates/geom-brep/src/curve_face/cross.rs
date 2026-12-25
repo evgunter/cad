@@ -1554,48 +1554,23 @@ pub fn cross<T: crate::ScalarLanes>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Crossings<T>, CrossRefusal<T>> {
-    use super::pose::Answers;
-    // Kept past a refusal of the method behind it.
-    let posed_there = core::cell::Cell::new(false);
-    super::pose::clear_first(
-        span,
-        surface,
-        band,
-        || {
-            Ok(Crossings {
-                pose: Pose::Apart,
-                meetings: Vec::new(),
-            })
-        },
-        || {
-            super::pose::arm(span, surface, band)
-                .map_err(|undecided| CrossRefusal {
-                    found: Vec::new(),
-                    beside_ends: Vec::new(),
-                    windows: vec![Undecided {
-                        window: undecided.window,
-                        why: CrossWhy::Pose(undecided.why),
-                    }],
-                })
-                .and_then(|pose| {
-                    posed_there.set(pose.meets());
-                    met(span, surface, pose, band)
-                })
-        },
-        |answer| {
-            let found = match answer {
-                Ok(found) => &found.meetings,
-                Err(refusal) => &refusal.found,
-            };
-            if posed_there.get() || !found.is_empty() {
-                Answers::Meets
-            } else if answer.is_ok() {
-                Answers::Nowhere
-            } else {
-                Answers::Unsaid
-            }
-        },
-    )
+    let (pose, cull) = super::pose::posed(span, surface, band);
+    let answer = pose
+        .map_err(|undecided| CrossRefusal {
+            found: Vec::new(),
+            beside_ends: Vec::new(),
+            windows: vec![Undecided {
+                window: undecided.window,
+                why: CrossWhy::Pose(undecided.why),
+            }],
+        })
+        .and_then(|pose| met(span, surface, pose, band));
+    let found = match &answer {
+        Ok(found) => &found.meetings,
+        Err(refusal) => &refusal.found,
+    };
+    cull.settle(!found.is_empty() || pose.as_ref().is_ok_and(Pose::meets));
+    answer
 }
 
 /// **[`cross`]'s meetings under a decided `pose`**, by the door's one method.
