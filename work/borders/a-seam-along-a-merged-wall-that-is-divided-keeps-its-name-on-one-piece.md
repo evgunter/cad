@@ -20,6 +20,8 @@ review, and run on main `479652a58`:
 - The selection resolves to `0..2.8`. It should refuse, as an edge that is
   divided does (names README N1). One cut by both tools reads the same.
 
+The sibling of this for a face is `work/borders/a-piece-of-a-face-that-is-divided-upstream-keeps-its-name-on-one-part.md`.
+
 **Why.** The edge is a seam, named for its two parents (N2). Whole, its sides
 are the top and `Merged` of the two tools' walls. Divided, one piece lies along
 the part of the wall that both tools made and keeps that name, and the other

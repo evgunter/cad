@@ -42,6 +42,18 @@ writes the mark (`crates/editor-core/src/names/placed.rs`).
 - A piece picked out of a copy (`eval::wire::pick_of`) has the marks of the
   instances inside the copy, and one read as a member of the copy's `⊔` has
   not. So one entity has two names by the way it is read.
+- A family of a copy, or of a piece picked out of one, holds the part's names
+  in `Member { at, of }` without the copy's mark. So a family whose source is
+  re-pointed from one copy of a part to another carries a selection over in
+  silence, where it should refuse. Run on main `91dc5c2ad` and on PR 10961,
+  which read the same: a part instanced twice, a family of two over the first,
+  assembled and cut, and an edge selected past the cut; and the same over a
+  piece picked out of each. It is no small cure by itself, since a split below
+  a family respells no name inside `Member`, and would strand what it moves.
+
+**Done when** nothing on that list is so any more, and there is a row for the
+last of it: a selection past a family refuses when the family's source moves to
+another copy of the part, over a plain copy and over a picked piece.
 
 **The work.** The instance's naming (`eval::wire::wire_instantiate_part`,
 `names::name_copy`) writes the mark, and so do the tables of the pieces of

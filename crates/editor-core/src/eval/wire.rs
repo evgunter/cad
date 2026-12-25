@@ -1440,7 +1440,7 @@ where
     // would bless a document loaded from disk with a hand-moved pin.
     for crossing in &interface.crossings {
         let crate::node::InterfaceCrossing::Mate { outer, inner, .. } = crossing;
-        if part.names.denotes(inner).is_none() {
+        if part.names.lookup(inner).is_none() {
             return Err(NodeErrorKind::CrossingUnverified {
                 instance: id,
                 outer: Box::new(outer.clone()),

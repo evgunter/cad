@@ -1549,6 +1549,82 @@ fn a_divided_edge_refuses_past_a_gather_whatever_a_blend_named() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// **What is left of an edge past a gather is an offer and no answer**: the
+/// edge is shortened below a union, and one stretch of it is left. Red where
+/// the union's table takes what it shows for the edge.
+#[test]
+fn what_a_gather_shows_of_a_shortened_edge_is_offered_and_not_taken() {
+    let mut run = Run::plate();
+    let hole = run.tool(9.0, 2.0, 0.2);
+    let cut = run.cut(&[hole]);
+    let far = run.bar((20.0, 22.0), (2.0, 3.0));
+    let union = run.insert(Node::Union {
+        members: Bodies::spelled(vec![read(cut), read(far)]),
+    });
+    let edge = one_on(&eval(&run.doc), union, EntityKind::Edge, TOP_FRONT);
+    run.end = run.plate;
+    let upright = run.of_plate(EntityKind::Edge, FRONT_LEFT);
+    let shortened = run.fillet(&upright);
+    run.repoint(cut, shortened);
+    let ev = eval(&run.doc);
+    assert_eq!(denotes(&run, &ev, union, &edge), None);
+    assert_eq!(offered(&run, &ev, union, &edge), [(R, L)]);
+}
+
+/// **An edge that a shell divides is what a later cut leaves of it**: a tube
+/// opened at its outer wall keeps a piece of the wall's seam at each end, so
+/// the seam refuses, and a cut that takes one end off leaves the other. Red
+/// where the shell's record leaves out the pieces that it made.
+#[test]
+fn a_seam_that_a_shell_divides_is_the_piece_that_a_cut_leaves() {
+    use editor_core::{ProgramStep, ProgramTarget};
+    let ring = |run: &mut Run, (r0, r1): (f64, f64), (y0, y1): (f64, f64)| {
+        let to = |x, y| ProgramStep::LineTo(ProgramTarget::Point(fixture::len2([x, y])));
+        let profile = run.insert(Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::Chain(vec![
+                ProgramStep::At(fixture::len2([r0, y0])),
+                to(r1, y0),
+                to(r1, y1),
+                to(r0, y1),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])],
+            ids: Vec::new(),
+            on: None,
+        }));
+        let turn = ang(std::f64::consts::TAU);
+        let made = fixture::revolve_about(profile, (0.0, 0.0), fixture::along_y(), turn);
+        let made = run.insert(made);
+        run.insert(fixture::stood(BodyRead::plain(Operand::output(made, 0))))
+    };
+    let mut run = Run::plate();
+    let tube = ring(&mut run, (0.25, 0.5), (0.0, 0.375));
+    let end = ring(&mut run, (0.2, 0.7), (0.2, 0.6));
+    let ev = eval(&run.doc);
+    let on_the_wall = |kind| {
+        let table = ev.table_at(tube).unwrap();
+        let mut found = table.iter().filter_map(|(n, _)| {
+            let p = denotes(&run, &ev, tube, n).filter(|_| n.kind == kind)?;
+            let around = p.iter().all(|q| (q[0].hypot(q[2]) - 0.5).abs() < 1e-9);
+            around.then(|| n.clone())
+        });
+        let one = found.next().expect("one on the wall");
+        assert_eq!(found.next(), None, "one on the wall");
+        one
+    };
+    // The one straight edge there is the seam.
+    let (seam, wall) = (on_the_wall(EntityKind::Edge), on_the_wall(EntityKind::Face));
+    let shell = run.insert(Node::Shell {
+        thickness: len(0.0625),
+        open: Operand::select(tube, vec![wall]),
+    });
+    let cut = run.cut_of(shell, &[end]);
+    let ev = eval(&run.doc);
+    assert!(ev.stand(cut).is_ok(), "{:?}", ev.node_error(cut));
+    assert_eq!(denotes(&run, &ev, shell, &seam), None, "two pieces");
+    let left = denotes(&run, &ev, cut, &seam).expect("one piece is left");
+    assert!(left.iter().all(|p| p[1] < 0.1), "{left:?}");
+}
+
 /// **An edge in two stretches that a split's plane meets**: in a half where
 /// one stretch is whole and the other divided, the edge refuses, and where
 /// the plane parts the two, each half has the one that is left. Red where
@@ -1822,6 +1898,52 @@ fn a_picked_piece_says_which_copy_it_is_of() {
     let edge = one_on(&ev, cut, EntityKind::Edge, TOP_FRONT);
     assert!(doc.node(edge.node).is_some(), "{edge}");
     assert!(![a, own].contains(&edge.node), "{edge}");
+}
+
+/// **A piece picked two parts deep** has the mark of every instance on the
+/// way to it, outermost first, and under them the name that its own part
+/// gives it. Red where a mark is left out, or they are nested the other way.
+#[test]
+fn a_piece_picked_two_deep_has_every_mark_in_order() {
+    let mut store = PartStore::new();
+    let (inner, plate, stood) = stood_plate("deep-inner");
+    let mut part = store.insert(producing(inner, stood), Tol::witness());
+    // Each part an assembly of the part below it and a block.
+    let mut way = Vec::new();
+    for id in ["deep-near", "deep-far"] {
+        let doc = ProfileDoc::empty_derived(id, Tol::witness());
+        let (doc, copy) = fixture::insert(doc, fixture::mated_instance(part));
+        let (doc, far) = block(doc, (30.0, 31.0), (0.0, 1.0), 1.0);
+        let (doc, far) = fixture::insert(doc, fixture::stood(far));
+        let members = Bodies::spelled(vec![read(copy), read(far)]);
+        let (doc, both) = fixture::insert(doc, Node::Assemble { members });
+        way.insert(0, (copy, doc.output(copy, 0).unwrap()));
+        part = store.insert(producing(doc, both), Tol::witness());
+    }
+    let (host, _, space) = stood_plate("deep-host");
+    let (doc, copy) = fixture::insert(host, fixture::mated_instance(part));
+    let mut run = Run {
+        doc,
+        plate: copy,
+        space,
+        end: copy,
+    };
+    let path = way.iter().map(|&(_, read)| read).collect();
+    let hole = run.tool(3.0, 2.0, 0.2);
+    let cut = run.insert(Node::Subtract {
+        from: BodyRead::plain(Operand::pick(Operand::Node(copy), path)),
+        tool: Bodies::spelled(vec![read(hole)]),
+    });
+    let ev = fixture::run(&run.doc, &with_resolver(store));
+    let mut name = one_on(&ev, cut, EntityKind::Edge, TOP_FRONT);
+    for want in [copy, way[0].0, way[1].0] {
+        assert_eq!(name.node, want, "{name}");
+        let [RoleSeg::Copy(of)] = name.path.as_slice() else {
+            panic!("a mark: {name}")
+        };
+        name = of.name().clone();
+    }
+    assert_eq!(name.node, plate, "{name}");
 }
 
 /// **An inline finds the marks inside a name**: the selected edge is a

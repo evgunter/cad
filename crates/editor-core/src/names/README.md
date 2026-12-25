@@ -107,6 +107,11 @@ tells apart only what that variable holds.
     merged into something larger, or gone, the name does not resolve, and
     says so. The current means, for an edge: a piece states its ends (N2),
     and the table keeps what is left of an edge that was shortened (N4).
+    *Not yet* for two shapes, which carry over in silence to one part: a
+    piece of a face, told by several walls of one cut, that an earlier cut
+    divides (`work/borders/a-piece-of-a-face-that-is-divided-upstream-keeps-its-name-on-one-part.md`),
+    and a seam along a merged wall that a cut divides
+    (`work/borders/a-seam-along-a-merged-wall-that-is-divided-keeps-its-name-on-one-piece.md`).
   - **It never asks whether operations commute.** Each states what it did
     to its own inputs, in the recipe's order. So a reorder that changes
     the body changes what the names that it reaches denote only through
@@ -151,6 +156,9 @@ tells apart only what that variable holds.
     and an edit that moves a selection between the two spellings respells it.
     A piece picked out of a copy holds the mark of every instance between
     that copy and the piece, so a name past it says which piece of which copy.
+    A family of either holds the part's names in `Member` without the copy's
+    mark, so a family re-pointed to another copy of the part carries a
+    selection over in silence.
     A split of the copy names what it divides by the part's bare name
     (`work/perf/an-instance-marks-the-names-of-its-own-copy.md`).
   - A member read alone answers without `Member`, so an operation put
@@ -309,6 +317,13 @@ A wall is cited only where it divides. An *obstacle* is a connected part
 of the parent that no piece holds, connected through its closure, and it
 divides when it borders two or more pieces. So a notch in one piece is
 not cited, and nothing in a name lies beyond its own boundary.
+
+*Not yet:* a piece told by several walls of one cut, and divided by an
+earlier one, keeps its name on the part that still meets them all, and a
+selection of the piece resolves to that part in silence
+(`work/borders/a-piece-of-a-face-that-is-divided-upstream-keeps-its-name-on-one-part.md`).
+An edge has the like where a merged wall's seam is divided
+(`work/borders/a-seam-along-a-merged-wall-that-is-divided-keeps-its-name-on-one-piece.md`).
 
 A piece that crosses to the other half when a split's plane moves leaves
 one variable's table for the other's. It is not renamed, and N5 reads
