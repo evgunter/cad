@@ -2,8 +2,9 @@
 id: a-split-cuts-no-elliptic-cylinder-wall
 kind: issue
 title: A split by a plane refuses to cut an elliptic cylinder's wall
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-25
 priority: P1
 cost: M
 refs: [a-boolean-cuts-no-elliptic-cylinder-wall]
@@ -111,3 +112,15 @@ lists each opened arm by name with what it answers or refuses, and gives a
 cut's cost beside its round twin's in counts of work
 (`geom_core::k_stats::Bracket` records the decisions a cut takes and the
 candidates it examines).
+
+## Closed
+
+A split cuts the wall (`crates/sweep/tests/a_plane_splits_a_leaned_wall.rs`,
+against the shear twin in `crates/sweep/src/test_support/shear.rs`). Beside
+the arms listed above, one more was quiet: `vertex_section::read_kind`
+answered `false` for the kind, so a rim vertex near a grazing plane would have
+been taken as on it by its offset alone. Two of the list are not the split's:
+`bool_planar_chord_spec` is a Boolean's lane, and the ring lane is asked only
+of a wall that has a hole in it. Both refuse typed and are
+`a-boolean-cuts-no-elliptic-cylinder-wall`'s; the second is pinned by
+`a_cut_beside_a_hole_in_an_oval_wall_refuses_as_not_read`.

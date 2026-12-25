@@ -14,6 +14,8 @@
 //! distance from the wall the shear changes. It keeps tangency itself. A
 //! round hole it makes elliptic.
 
+use std::sync::Arc;
+
 use geom_core::{Decide, Point3, Tol, Vec3};
 use profile::ValidatedProfile;
 use topo::splitting::{SplitPlane, split};
@@ -94,21 +96,22 @@ impl Shear {
 }
 
 /// `profile` extruded along `v`, and the upright extrusion that the shear
-/// takes it to.
+/// takes it to, each finished.
 ///
 /// # Panics
 ///
-/// Where either does not build.
+/// Where either does not build or finish.
 pub fn twins<T: Decide + AtRestPolicy>(
     profile: &ValidatedProfile<T>,
     v: [f64; 3],
     tol: Tol,
-) -> [AtRestBody<T>; 2] {
+) -> [Arc<T::Finished>; 2] {
     let along = |[x, y, z]: [f64; 3]| {
         let v = Vec3::new(T::from_f64(x), T::from_f64(y), T::from_f64(z));
-        extrude(profile, Extrusion::Vector(v), tol)
+        let built = extrude(profile, Extrusion::Vector(v), tol)
+            .unwrap_or_else(|e| panic!("the extrusion along ({x}, {y}, {z}): {e}"));
+        topo::take::<T>(&Arc::new(built.body), tol)
             .unwrap_or_else(|e| panic!("the extrusion along ({x}, {y}, {z}): {e}"))
-            .body
     };
     [along(v), along([0.0, 0.0, v[2]])]
 }

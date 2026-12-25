@@ -29,8 +29,14 @@ decided as it opens:
   support in place of the radius;
 - the ring lane, where a cut leaves a loop in the wall that meets no seam: it
   runs on arcs of a circle, so on the wall's round image and not by swapping a
-  radius (`a-split-cuts-no-elliptic-cylinder-wall`, Traps), unless the split
-  has taken it;
+  radius (`a-split-cuts-no-elliptic-cylinder-wall`, Traps). The split did not
+  need it and left it here. A split of a wall that already has a hole in it
+  does: it refuses `RingIslandUnread` where the hole stays whole in one piece
+  (`a_cut_beside_a_hole_in_an_oval_wall_refuses_as_not_read`, whose row then
+  holds the cut to its volumes);
+- `bool_planar_chord_spec` (`chord_join.rs`), the planar side's chord, which
+  refuses the kind `SectionUnarmed`. Its section is `plane_wall_case`'s, which
+  reads the kind now;
 - `link.rs`'s `RuledChord`;
 - `boolean/glue.rs`'s `ruled`, a tangency glued along a ruling, now that
   `tangent_locus` reads the pair;
@@ -53,8 +59,9 @@ line for each arm above.
 and two ovals need not be: its arm returns the touch and drops the crossing
 (D4 of the same review). Decided here, since this roster is what hides it.
 
-**The oracle to build first is the shear twin**, in the shared test
-support: a shear along the sketch plane keeps volume and keeps planes plane,
+**The oracle is the shear twin**
+(`crates/sweep/src/test_support/shear.rs`: `Shear`, `twins`, and
+`body_of_planes` for a box or a wedge): a shear along the sketch plane keeps volume and keeps planes plane,
 and takes a post extruded along a leaning vector to the upright one. So a
 leaned post cut by a plane or a box is the upright post cut by the sheared
 one, which the round lanes build today.

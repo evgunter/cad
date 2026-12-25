@@ -1154,7 +1154,7 @@ impl JoinError {
             ),
             Self::RingIslandUnread { kind, .. } => write!(
                 f,
-                "a cut passes through a {} face without reaching its boundary, leaving \
+                "a cut passes through a curved face ({}) without reaching its boundary, leaving \
                  a ring whose island the join does not read there. Recourse: move the cut so \
                  it crosses the face's edge, or divide the face there first",
                 kind.word()

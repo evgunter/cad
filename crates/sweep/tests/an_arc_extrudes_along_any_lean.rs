@@ -41,13 +41,13 @@ fn tol() -> Tol {
 
 /// A loop as `(x, y, bulge)` per vertex, the bulge of the segment that
 /// leaves it.
-type Bulges = &'static [(f64, f64, f64)];
+pub(crate) type Bulges = &'static [(f64, f64, f64)];
 
 /// `tan(π/8)`, a quarter turn's bulge.
 const QUARTER: f64 = core::f64::consts::SQRT_2 - 1.0;
 
 /// Two lines closed by two half turns, every joint smooth.
-const OBROUND: Bulges = &[
+pub(crate) const OBROUND: Bulges = &[
     (-1.0, -0.5, 0.0),
     (1.0, -0.5, 1.0),
     (1.0, 0.5, 0.0),
@@ -57,7 +57,7 @@ const OBROUND: Bulges = &[
 /// A rounded rectangle whose corners have radii 1 and 0.05 by turns, so a
 /// slight lean puts its two sorts of wall on the two sides of the choice of
 /// form.
-const ROUNDED: Bulges = &[
+pub(crate) const ROUNDED: Bulges = &[
     (-1.0, -2.0, 0.0),
     (1.95, -2.0, QUARTER),
     (2.0, -1.95, 0.0),
@@ -69,10 +69,10 @@ const ROUNDED: Bulges = &[
 ];
 
 /// A bore through the rounded rectangle, as two arcs of one circle.
-const BORE: Bulges = &[(0.6, 0.1, 1.0), (-0.6, 0.1, 1.0)];
+pub(crate) const BORE: Bulges = &[(0.6, 0.1, 1.0), (-0.6, 0.1, 1.0)];
 
 /// A plate with a side drawn in: its arc's material is outside the circle.
-const CONCAVE: Bulges = &[
+pub(crate) const CONCAVE: Bulges = &[
     (0.0, 0.0, 0.0),
     (3.0, 0.0, 0.0),
     (3.0, 2.0, 0.0),
@@ -202,7 +202,7 @@ fn walls_area(loops: &[Bulges], v: [f64; 3]) -> f64 {
         .sum()
 }
 
-fn profile<T: Decide>(plane: SketchPlane<T>, loops: &[Bulges]) -> ValidatedProfile<T> {
+pub(crate) fn profile<T: Decide>(plane: SketchPlane<T>, loops: &[Bulges]) -> ValidatedProfile<T> {
     let loops: Vec<ProfileLoop<T>> = loops
         .iter()
         .map(|lp| {

@@ -158,3 +158,48 @@ fn a_leaned_leaf_refuses_to_re_import_as_not_built() {
         "{err:?}"
     );
 }
+
+/// **The halves of a leaned obround cross the wire and mesh**, cut level,
+/// leaning and along its walls.
+#[test]
+fn a_split_leaned_obrounds_halves_round_trip_and_mesh() {
+    let tol = Tol::witness();
+    let obround = loop_of(&[
+        (-1.0, -0.5, 0.0),
+        (1.0, -0.5, 1.0),
+        (1.0, 0.5, 0.0),
+        (-1.0, 0.5, 1.0),
+    ]);
+    let v = Vec3::new(0.7, -0.4, 2.0);
+    let built = along(vec![obround], v);
+    let middle = geom_core::Point3::origin() + v * 0.5;
+    for (what, n) in [
+        ("level", Vec3::unit_z()),
+        ("leaning", Vec3::new(0.1, 0.05, 1.0)),
+        ("along the wall", v.cross(Vec3::new(0.3, 1.0, 0.0))),
+    ] {
+        let plane = topo::test_support::split_plane(middle, n, tol);
+        let cut =
+            topo::splitting::split(&built, &plane, tol).unwrap_or_else(|e| panic!("{what}: {e}"));
+        for side in [&cut.above, &cut.below] {
+            let half = side
+                .body()
+                .unwrap_or_else(|| panic!("{what}: a side is empty"));
+            let back = through_the_wire(half).unwrap_or_else(|e| panic!("{what}: {e}"));
+            assert_eq!(round_faces(&back), round_faces(half), "{what}: walls");
+            let ([built_v, built_a], [back_v, back_a]) = (measures(half), measures(&back));
+            for ((got, pad), (want, more)) in [(back_v, built_v), (back_a, built_a)] {
+                assert!(
+                    (got - want).abs() <= pad + more + 1e-11 * want,
+                    "{what}: {got} against {want}"
+                );
+            }
+            let delta = 1e-2;
+            let mesh = mesh::tessellate(half, delta, tol)
+                .unwrap_or_else(|e| panic!("{what}: the mesh: {e:?}"));
+            mesh::validate::check_mesh(&mesh).unwrap_or_else(|e| panic!("{what}: closed: {e:?}"));
+            mesh::validate::check_volume(&mesh, built_v.0, built_a.0, delta)
+                .unwrap_or_else(|e| panic!("{what}: the mesh's volume: {e:?}"));
+        }
+    }
+}

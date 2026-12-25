@@ -25,3 +25,9 @@ The pull-back through the stretch (`RoundWall`,
 round cylinder and keeps incidence, so the cylinder's general lane serves
 the image. Its bounds are lengths on the stretched wall, which are at least
 the wall's own.
+
+**A sliver at the least tolerance meets it too.** At ε 1.37e-12 a plane along
+a leaned post's wall and `30 ε` inside it cuts off a half that refuses at rest:
+one edge's image reads its class in band (`ChartClass::RadialMoving`, a margin
+of 2.8e-12). The upright post's half beside the sheared plane builds. No pose
+tried at 1e-6 or 1e-9 did this.

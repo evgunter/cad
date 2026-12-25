@@ -292,3 +292,55 @@ fn a_post_imports_under_a_leaned_cap_from_round_to_far_from_it() {
         0.0, 0.01, 0.1, 0.45, 0.5, 0.55, 0.7, 1.0, 1.5, 2.0, 5.0, 10.0, 30.0, 1e3,
     ]);
 }
+
+/// **A post whose wall holds a pocket's mouth is cut across the mouth, and
+/// refuses typed where a cut leaves the mouth whole in one piece of the
+/// wall.** Which piece holds it is read by the ring lane, whose paths run on
+/// a round wall alone. *Not yet*:
+/// `work/lathe/a-boolean-cuts-no-elliptic-cylinder-wall.md`, which takes the
+/// lane; this row then holds both cuts to their volumes. No split of an
+/// extruded wall leaves a hole in it, so none needs the lane.
+///
+/// The oval post is the round one with `x` stretched by half again, and its
+/// volumes with it.
+#[test]
+fn a_cut_beside_a_hole_in_an_oval_wall_refuses_as_not_read() {
+    let tol = Tol::witness();
+    let cut = |body: &AtRestBody<f64>, z: f64| {
+        let plane = topo::test_support::split_plane(
+            Point3::new(0.0, 0.0, z),
+            geom_core::Vec3::unit_z(),
+            tol,
+        );
+        topo::splitting::split(body, &plane, tol)
+    };
+    let volumes = |cut: &topo::splitting::SplitResult<f64>| {
+        [&cut.above, &cut.below].map(|side| {
+            topo::test_support::pinned_volume("a half", side.body().unwrap(), tol).volume
+        })
+    };
+    let round = import(file!("pocketed_post_round")).unwrap();
+    let oval = import(file!("pocketed_post_oval")).unwrap();
+    assert_walls("round", &round, true);
+    assert_walls("oval", &oval, false);
+
+    let (a, b) = (cut(&round, 1.0).unwrap(), cut(&oval, 1.0).unwrap());
+    for (round, oval) in volumes(&a).into_iter().zip(volumes(&b)) {
+        assert!((1.5 * round - oval).abs() <= 1e-6, "{round}, {oval}");
+    }
+
+    cut(&round, 1.6).expect("the round post is cut beside its pocket");
+    let err = cut(&oval, 1.6)
+        .err()
+        .expect("no lane reads the mouth's side");
+    assert!(
+        matches!(
+            err,
+            topo::splitting::SplitError::Join(topo::JoinError::RingIslandUnread {
+                kind: geom::SurfaceKind::EllipticCylinder,
+                ..
+            })
+        ),
+        "{err:?}"
+    );
+}
