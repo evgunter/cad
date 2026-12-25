@@ -5195,8 +5195,9 @@ impl CubeEnd {
 ///   operand's apex where the partner's value there is decided zero in
 ///   metres (`SectionLimbRead::ApexOnPartner`): the apex lies on both
 ///   surfaces. Or, of two surfaces the tangency system reads, one of them a
-///   cone or a torus, it is the pair's one tangency in the cube of that reach about the end, on the partner and a
-///   node ([`super::crossing::tangency_in`], `PartnerZeroRead::On`): a
+///   cone or a torus, it is the pair's one tangency in the cube of that
+///   reach about the end, on the partner and a node
+///   ([`super::crossing::tangency_in`], `PartnerZeroRead::On`): a
 ///   crossing tangency, the Krawczyk zero of the pair's tangency system,
 ///   read at the farthest of the box it is contracted to. The box counts
 ///   against ε (at 1e-12 it takes 0.19 ε at unit size, and more than ε at a
