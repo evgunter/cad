@@ -1180,7 +1180,7 @@ enum Term {
 
 /// **A margin's bound, on its way into the decision that reads it**
 /// ([`crate::Real::from_bound`]). Minted only here, by [`Allowance::apply`],
-/// [`TwoEnds`], [`UpperBound`] and [`Margin::between_with_identity`], so a scalar's `from_bound` has no other caller.
+/// [`TwoEnds`] and [`Margin::between_with_identity`], so a scalar's `from_bound` has no other caller.
 #[derive(Debug, Clone, Copy)]
 pub struct HeldBound(f64);
 
@@ -1354,13 +1354,9 @@ fn seen(read: &Result<Decided, Indeterminate>) -> MarginDiag {
 
 /// **The mark of a margin whose reading is an upper bound on a magnitude**
 /// ([`Margin::upper_bound`]), held in `T`: its two ends are zero and the
-/// reading, lengthened by an `f64` bound where it carries one
-/// ([`Margin::upper_bound_with`]).
+/// reading.
 #[derive(Debug, Clone, Copy)]
-pub struct UpperBound {
-    /// An `f64` bound that the reading is lengthened by.
-    more: Option<f64>,
-}
+pub struct UpperBound(());
 
 /// **A floor on a distance, read for whether it shows a miss**
 /// ([`Margin::floor`], [`crate::k_stats::decide_miss`]). It has no sign to
@@ -1411,8 +1407,8 @@ impl<T, A: MissTerms> Margin<T, A> {
 
 mod sealed {
     use super::{
-        Against, Allowance, Decide, Decided, EndTerm, HeldBound, HullBound, Indeterminate,
-        MarginDiag, Sign, TwoEnds, UpperBound, one_sample, seen,
+        Against, Allowance, Decide, Decided, EndTerm, HullBound, Indeterminate, MarginDiag, Sign,
+        TwoEnds, UpperBound, one_sample, seen,
     };
 
     /// The decision of a reading under its terms, private to this module.
@@ -1481,10 +1477,6 @@ mod sealed {
             reading: T,
             against: Against,
         ) -> Result<Decided, Indeterminate> {
-            let reading = match self.more {
-                None => reading,
-                Some(more) => reading + T::from_bound(HeldBound(more)),
-            };
             one_sample(|| {
                 let read = reading.sign_within(against);
                 let past = match &read {
@@ -1815,24 +1807,13 @@ impl<T: crate::real::Real> Margin<T> {
     /// Where the distance can also be measured at one place, the two are
     /// decided together ([`crate::k_stats::decide_measured`]).
     ///
-    /// *Not yet* DL5.2's: a bound is an `f64`, and this door is only for one
-    /// that is formed in `T`: check 4's envelope
-    /// (`work/scalar/projected-hull-bounds-are-operands-of-t-arithmetic.md`),
-    /// and the sums that hold a cell to another spline record.
+    /// *Not yet* DL5.2's: a bound is an `f64`, and this door is only for
+    /// check 4's envelope while it is formed in `T`
+    /// (`work/scalar/projected-hull-bounds-are-operands-of-t-arithmetic.md`).
     pub fn upper_bound(self) -> Margin<T, UpperBound> {
         Margin {
             reading: self.reading,
-            terms: UpperBound { more: None },
-        }
-    }
-
-    /// [`Margin::upper_bound`] of a bound held in two parts, this margin's
-    /// reading in `T` and `more` in `f64`: a magnitude at most the two
-    /// together (a triangle's two sides, one of them a stored sup).
-    pub fn upper_bound_with(self, more: f64) -> Margin<T, UpperBound> {
-        Margin {
-            reading: self.reading,
-            terms: UpperBound { more: Some(more) },
+            terms: UpperBound(()),
         }
     }
 

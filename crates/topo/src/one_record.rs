@@ -199,10 +199,8 @@ pub(crate) struct Wearer {
 /// and the disposition row with it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ClassReading {
-    /// The cell is neither shown on the record nor shown off it: it
-    /// stands in the band of it, or its only reading is a bound from above
-    /// that passes the band ([`Indeterminate::in_band`] tells the two
-    /// apart).
+    /// The cell stands in the band of the record: neither on it nor
+    /// definitely off.
     InBand(Indeterminate),
     /// The cell stands definitely off the record, though every link of
     /// the class read Zero.
@@ -280,11 +278,8 @@ impl core::fmt::Display for ClassUnheld {
             reading,
         } = self;
         let against = match reading {
-            ClassReading::InBand(diag) if diag.in_band() => {
-                format!("stands in band of it (margin {:e})", diag.margin)
-            }
             ClassReading::InBand(diag) => {
-                format!("is not shown to stand on it (margin {:e})", diag.margin)
+                format!("stands in band of it (margin {:e})", diag.margin)
             }
             ClassReading::Definite(margin) => {
                 format!("stands definitely off it (margin {margin:e})")
@@ -725,15 +720,11 @@ impl<T: geom_brep::ScalarLanes> geom_core::CertifyHalf<T> for SplineCells<'_, T>
                 } else {
                     return unread(EntityId::Edge(edge), ClassUnread::EdgeUnread);
                 };
-                // Each a sum of distances by the triangle inequality, so a
-                // bound from above: it shows a cell within the band and
-                // never one off its record.
                 let mut within = |cell, more: T| {
-                    let (measured, stored) = (gap + more + was, gap + more);
-                    let margin = geom_core::Margin::of(measured).upper_bound();
-                    worst.read(OneRecordRead::CellOnRecord, cell, margin, measured);
-                    let margin = geom_core::Margin::of(stored).upper_bound_with(limb);
-                    worst.read(OneRecordRead::CellOnRecord, cell, margin, stored);
+                    let margin = geom_core::Margin::of(gap + more + was);
+                    worst.read(OneRecordRead::CellOnRecord, cell, margin, gap + more + was);
+                    let margin = geom_core::Margin::of(gap + more).less(-limb);
+                    worst.read(OneRecordRead::CellOnRecord, cell, margin, gap + more);
                 };
                 within(EntityId::Edge(edge), T::zero());
                 let (ends, (t0, t1)) = (crate::query::edge_ends(body, edge), curve.params());

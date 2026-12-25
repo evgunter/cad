@@ -35,11 +35,14 @@ a slower reading or an open answer, but it is on the record.
   positive asks for the gap a turn on.
 - `props::settle`: the probes that steer the walk, off the log.
 
-**A definite sign is taken from a bound held in `T`**, with no subtraction,
-through `Margin::of`:
+**A definite sign is taken from a bound held in `T`**:
 
 - `geom_brep::contact::bound_or_identity`: a contact form's bound from
   above.
+- `topo::one_record`, `CellOnRecord` of two splines: how far a cell can be
+  from the kept record by the triangle inequality, a sum in `T` in one
+  reading and with a certificate's `limb_sup` added by `Margin::less` in the
+  other. Past the band either is `ClassReading::Definite`.
 - `topo::one_record`, `OverRegion`: how far two descriptions part at most
   over a face (`region_bound`, `geom_brep::one_net::surfaces_part`). Past
   the band it is `ClassReading::Definite`, "stands definitely off".
@@ -51,6 +54,12 @@ are answers.
   each end of an extent, both ends asked.
 - `pair_section` (`SiteFootWindow`) and `geom::curves::on_carrier`
   (`farther`): a heuristic's choice between sound candidates.
+
+**No bound, though this row once said so**: `replace_face`'s gap at a spline
+carrier's near end is the plane's offset measured at that end, on a lane that
+runs at `f64` alone. Past ε it is an answer, and a marched section relies on
+it: its end contributes no root there. Made undecided it would refuse bodies
+that pass.
 
 The scaled doors (`levered_at`, `bound_levered`, `metered_bound`) carry a
 bound as well. They were not read here.

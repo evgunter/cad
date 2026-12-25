@@ -984,31 +984,6 @@ fn an_upper_bound_in_t_keeps_its_zero_and_shows_no_miss() {
     });
 }
 
-/// **A bound held in two parts bounds from above only**: the two together
-/// are the upper end, so a sum in the zero is zero, and one past the band
-/// is undecided over nothing and it. Red where the `f64` part is dropped,
-/// or decides the far side.
-#[test]
-fn a_bound_in_two_parts_shows_zero_and_never_a_miss() {
-    fn rows<T: Decide>(at: impl Fn(f64) -> T) {
-        let read = |x: f64, more: f64| {
-            k_stats::decide_reported(
-                AllowanceAsked::AllowanceRows,
-                Margin::of(at(x)).upper_bound_with(more),
-                band(),
-            )
-            .map_err(|e| e.erased())
-        };
-        assert_eq!(word(read(1e-10, 2e-10)), IS_ZERO);
-        let past = read(1e-10, 1.0).unwrap_err();
-        assert_eq!(past.margin.ends(), Some((0.0, 1e-10 + 1.0)));
-        assert!(!past.terminal_sliver, "{past:?}");
-        assert_eq!(word(read(1e-10, f64::NAN)), "invalid");
-    }
-    rows::<f64>(|x| x);
-    rows::<Interval>(Interval::from_f64);
-}
-
 /// **A `Zero` over two ends rests on the farther from zero**, whichever it
 /// is, so the margin it reports is the most the quantity can be. Red where
 /// it reports the nearer.
