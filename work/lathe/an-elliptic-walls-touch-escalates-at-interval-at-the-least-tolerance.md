@@ -5,7 +5,7 @@ title: A round wall's touch with a flat oval one reads undecided at Interval at 
 status: open
 opened: 2026-12-25
 priority: P2
-cost: S
+cost: E
 ---
 
 `an_elliptic_cylinder_wall::a_walls_touch_is_a_ruling_all_round_at_every_scalar`
