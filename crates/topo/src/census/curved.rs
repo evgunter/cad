@@ -247,9 +247,10 @@ fn on_interior_reading<T: geom::StoresFoot>(
 /// and where that is known only from both sides (an ellipse, spiric or
 /// spline edge, whose bound from above can pass it many times over) the
 /// half carries both and the wedge acts only on a sign both read. The
-/// direction is [`edge_tangent_at`]'s. `None` where `q` is not on a
-/// curved edge's interior. Its caller reads a straight edge's departure off
-/// the snapshot's direction first, so a straight edge never reaches it.
+/// direction is [`edge_tangent_at`]'s, and the foot's parameter comes first.
+/// `None` where `q` is not on a curved edge's interior. Its caller reads a
+/// straight edge's departure off the snapshot's direction first, so a straight
+/// edge never reaches it.
 ///
 /// # Errors
 ///
@@ -259,7 +260,7 @@ pub(super) fn tangent_on_interior<T: geom::StoresFoot>(
     e: EdgeKey,
     q: Point3<T>,
     band: Band,
-) -> Result<Option<super::EdgeHalves<T>>, EdgeUnread> {
+) -> Result<Option<(T, super::EdgeHalves<T>)>, EdgeUnread> {
     let Some(EdgeTangent::Curved { dir, t, .. }) = edge_tangent_at(body, e, q, band)? else {
         return Ok(None);
     };
@@ -273,7 +274,7 @@ pub(super) fn tangent_on_interior<T: geom::StoresFoot>(
             } = crate::straight_edge::carrier_read(body, e, curve);
             super::edge_halves(body, e, (&carrier, span), t, q)
         });
-    Ok(halves.map(|halves| (geom_core::UnitVec3::squared(dir), halves)))
+    Ok(halves.map(|halves| (t, (geom_core::UnitVec3::squared(dir), halves))))
 }
 
 /// An edge's unit tangent at a point, along its plus half
