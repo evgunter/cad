@@ -7101,33 +7101,45 @@ fn region_edges<T: Decide>(
 }
 
 /// **A sphere's or a torus's seam region, read once** for tier 3's check
-/// 6 and the measurement door alike: its members, each member's bit and run
-/// of loops, its cover census, and on a sphere the loops both its reads take
-/// ([`geom_brep::props::SeamLoops`]; `None` for a pinched region or one
-/// whose loops do not parse, either of which is left unread) and the side
-/// the pole read gives it, read at most once ([`ReadRegion::side`]). A
-/// torus has no pole, so its regions have no side to read.
+/// 6 and the measurement door alike: its members, and what is read of it.
 pub(crate) struct ReadRegion<T: Real> {
-    /// Whether the region's surface is a torus.
-    pub(crate) torus: bool,
     pub(crate) members: Vec<FaceKey>,
-    pub(crate) claims: Vec<(bool, core::ops::Range<usize>)>,
-    pub(crate) loops: Option<geom_brep::props::SeamLoops<T>>,
-    /// The census (`geom_brep::props::sphere_region_cover`,
-    /// `geom_brep::props::quad::torus_region_cover`), for a region of two
-    /// faces or more, on a sphere one whose loops parse. A region of one
-    /// face is not read: its boundary is the face's own loops, so its census
-    /// is zero by construction. On a torus `None` also where the scalar has
-    /// no quadrature lane, which is what reads a torus face's area, and
-    /// where check 6 read the region before ([`EnteredFaces`]).
-    pub(crate) cover: Option<Result<geom_brep::props::SeamCover, PropsError>>,
-    /// The members of a torus's region as its census entered them.
-    pub(crate) entered: Vec<(FaceKey, EnteredFace<T>)>,
-    /// What the walk could not follow, on a body whose structure is
-    /// corrupt ([`seam_region`]'s `Err`): the region is then its start
-    /// face alone, unread.
-    pub(crate) corrupt: Option<&'static str>,
-    side: Option<Option<geom_brep::props::MaterialSign>>,
+    pub(crate) read: RegionRead<T>,
+}
+
+/// What is read of a seam region, by the kind of its surface.
+pub(crate) enum RegionRead<T: Real> {
+    /// The walk could not follow the body's structure ([`seam_region`]'s
+    /// `Err`), and names what failed: the region is its start face alone.
+    Corrupt(&'static str),
+    /// Some edge does not flatten ([`seam_region`]'s `None`): the region is
+    /// its start face alone.
+    Unread,
+    Sphere {
+        /// Each member's bit, and its run of the members' loops.
+        claims: Vec<(bool, core::ops::Range<usize>)>,
+        /// The loops both reads take; `None` for a pinched region or one
+        /// whose loops do not parse.
+        loops: Option<geom_brep::props::SeamLoops<T>>,
+        /// The census (`geom_brep::props::sphere_region_cover`) of a region
+        /// of two faces or more whose loops parse. A region of one face is
+        /// not read: its boundary is the face's own loops, so its census is
+        /// zero by construction.
+        cover: Option<Result<geom_brep::props::SeamCover, PropsError>>,
+        /// The side the pole read gives, read at most once
+        /// ([`ReadRegion::side`]).
+        side: Option<Option<geom_brep::props::MaterialSign>>,
+    },
+    /// A torus has no pole, so its region has no side to read.
+    Torus {
+        /// The census (`geom_brep::props::quad::torus_region_cover`). `None`
+        /// where the scalar has no quadrature lane, which is what reads a
+        /// torus face's area, and where check 6 read the region before
+        /// ([`EnteredFaces`]).
+        cover: Option<Result<geom_brep::props::SeamCover, PropsError>>,
+        /// The members as the census entered them.
+        entered: Vec<(FaceKey, EnteredFace<T>)>,
+    },
 }
 
 impl<T: Decide> ReadRegion<T> {
@@ -7135,22 +7147,38 @@ impl<T: Decide> ReadRegion<T> {
     /// (`geom_brep::props::sphere_region_material_sign`), read once; `None`
     /// where it is unread or refuses.
     pub(crate) fn side(&mut self, band: Band) -> Option<geom_brep::props::MaterialSign> {
-        let loops = self.loops.as_ref();
-        *self.side.get_or_insert_with(|| {
+        let RegionRead::Sphere { loops, side, .. } = &mut self.read else {
+            return None;
+        };
+        let loops = loops.as_ref();
+        *side.get_or_insert_with(|| {
             loops.and_then(|loops| geom_brep::props::sphere_region_material_sign(loops, band).ok())
         })
+    }
+
+    /// The region's cover census, where one was read.
+    pub(crate) fn census(&self) -> Option<&Result<geom_brep::props::SeamCover, PropsError>> {
+        match &self.read {
+            RegionRead::Sphere { cover, .. } | RegionRead::Torus { cover, .. } => cover.as_ref(),
+            RegionRead::Corrupt(_) | RegionRead::Unread => None,
+        }
+    }
+
+    /// The members as a torus's census entered them, taken out.
+    pub(crate) fn take_entered(&mut self) -> Vec<(FaceKey, EnteredFace<T>)> {
+        match &mut self.read {
+            RegionRead::Torus { entered, .. } => core::mem::take(entered),
+            _ => Vec::new(),
+        }
     }
 }
 
 /// **Every seam region of a sphere or a torus that `faces` reach**, each
 /// read once ([`ReadRegion`]), whatever its members' own boundaries encode: the
 /// census reads no pole, so a region whose every member reads its own
-/// side is read as one whose members encode none. A region whose loops
-/// do not flatten ([`seam_region`]'s `None`), or whose structure the walk
-/// cannot follow ([`ReadRegion::corrupt`]), is a region of that face
-/// alone, unread. A torus's census reads its members' areas through `lane`;
-/// `before` holds the faces check 6 entered on this body, whose regions it
-/// has read, and they are not read again.
+/// side is read as one whose members encode none. A torus's census reads its
+/// members' areas through `lane`; `before` holds the faces check 6 entered on
+/// this body, whose regions it has read, and they are not read again.
 pub(crate) fn read_seam_regions<T: AtRestPolicy>(
     body: &Body<T>,
     faces: impl IntoIterator<Item = FaceKey>,
@@ -7163,76 +7191,64 @@ pub(crate) fn read_seam_regions<T: AtRestPolicy>(
         let Ok(surface) = body.proven_face(key).surface() else {
             continue;
         };
-        let torus = matches!(surface, Surface::Torus { .. });
-        if !(torus || matches!(surface, Surface::Sphere { .. }))
+        if !matches!(surface, Surface::Torus { .. } | Surface::Sphere { .. })
             || regions.iter().any(|r| r.members.contains(&key))
         {
             continue;
         }
-        let region = match seam_region(body, key) {
-            Ok(Some(region)) => region,
-            unread => {
-                regions.push(ReadRegion {
-                    torus,
-                    members: vec![key],
-                    claims: Vec::new(),
-                    loops: None,
-                    cover: None,
-                    entered: Vec::new(),
-                    corrupt: unread.err(),
-                    side: None,
-                });
-                continue;
-            }
+        let alone = |read| ReadRegion {
+            members: vec![key],
+            read,
         };
-        if torus {
-            let (cover, entered) = torus_region_cover(body, surface, &region, band, lane, before)
-                .map_or((None, Vec::new()), |read| match read {
-                    Ok((cover, entered)) => (Some(Ok(cover)), entered),
-                    Err(refusal) => (Some(Err(refusal)), Vec::new()),
-                });
-            regions.push(ReadRegion {
-                torus,
-                members: region.members,
-                claims: region.claims,
-                loops: None,
-                cover,
-                entered,
-                corrupt: None,
-                side: None,
-            });
-            continue;
-        }
-        let loops = (!region.pinched)
-            .then(|| {
-                let boundary: Vec<&[_]> = region.boundary.iter().map(Vec::as_slice).collect();
-                let held: Vec<&[_]> = region.loops.iter().map(Vec::as_slice).collect();
-                geom_brep::props::seam_loops(surface, &boundary, &held, band).ok()
-            })
-            .flatten();
-        let cover = loops
-            .as_ref()
-            .filter(|_| region.members.len() > 1)
-            .map(|loops| geom_brep::props::sphere_region_cover(loops, &region.claims, band));
-        regions.push(ReadRegion {
-            torus,
-            members: region.members,
-            claims: region.claims,
-            loops,
-            cover,
-            entered: Vec::new(),
-            corrupt: None,
-            side: None,
+        regions.push(match seam_region(body, key) {
+            Err(what) => alone(RegionRead::Corrupt(what)),
+            Ok(None) => alone(RegionRead::Unread),
+            Ok(Some(region)) if matches!(surface, Surface::Torus { .. }) => {
+                let (cover, entered) =
+                    match torus_region_cover(body, surface, &region, band, lane, before) {
+                        None => (None, Vec::new()),
+                        Some(Ok((cover, entered))) => (Some(Ok(cover)), entered),
+                        Some(Err(refusal)) => (Some(Err(refusal)), Vec::new()),
+                    };
+                ReadRegion {
+                    members: region.members,
+                    read: RegionRead::Torus { cover, entered },
+                }
+            }
+            Ok(Some(region)) => {
+                let loops = (!region.pinched)
+                    .then(|| {
+                        let boundary: Vec<&[_]> =
+                            region.boundary.iter().map(Vec::as_slice).collect();
+                        let held: Vec<&[_]> = region.loops.iter().map(Vec::as_slice).collect();
+                        geom_brep::props::seam_loops(surface, &boundary, &held, band).ok()
+                    })
+                    .flatten();
+                let cover = loops
+                    .as_ref()
+                    .filter(|_| region.members.len() > 1)
+                    .map(|loops| {
+                        geom_brep::props::sphere_region_cover(loops, &region.claims, band)
+                    });
+                ReadRegion {
+                    members: region.members,
+                    read: RegionRead::Sphere {
+                        claims: region.claims,
+                        loops,
+                        cover,
+                        side: None,
+                    },
+                }
+            }
         });
     }
     regions
 }
 
-/// A torus region's census ([`ReadRegion::cover`]): its members' bits alone
+/// A torus region's census ([`RegionRead::Torus`]): its members' bits alone
 /// where they settle it (`geom_brep::props::quad::torus_cover_by_count`),
 /// else their areas through `lane`. A refusal of the lane's is the door's
-/// ([`seam_refusals`]), and check 6 hands no member of such a region on, so
-/// that check 7 reads it again and reports it.
+/// ([`seam_refusals`]).
 fn torus_region_cover<T: AtRestPolicy>(
     body: &Body<T>,
     surface: &Surface<T>,
@@ -7251,7 +7267,7 @@ fn torus_region_cover<T: AtRestPolicy>(
         return None;
     }
     let members: Vec<(FaceKey, bool)> = region.members.iter().copied().zip(senses).collect();
-    Some(lane?.torus_cover(body, surface, &members, bounded, band))
+    Some(lane?.torus_cover(body, surface, &members, band))
 }
 
 /// **What the seam regions `faces` reach say of their members at the
@@ -7298,9 +7314,10 @@ fn torus_region_cover<T: AtRestPolicy>(
 /// A region whose structure the walk cannot follow refuses its start face
 /// [`MassPropsError::Corrupt`], typed, where tier 1 would refuse the body.
 ///
-/// A torus's region has only its census, no face's own loops encoding a
-/// side: an over-cover, an undecided census, bits that disagree or a refusal
-/// of the lane's refuses every member.
+/// A torus's region has only its census to say anything of its members: an
+/// over-cover, an undecided census, bits that disagree or a refusal of the
+/// lane's refuses every member, and (1), (2) and (4)'s pole read have no
+/// counterpart on it.
 ///
 /// The precedence rests on the member's own read and the region's pole
 /// read agreeing wherever both encode a side: both read the same loops'
@@ -7326,34 +7343,41 @@ fn seam_refusals<T: AtRestPolicy>(
     };
     let mut seams = std::collections::BTreeMap::new();
     for mut region in read_seam_regions(body, faces.iter().copied(), band, lane, before) {
-        if let (Some(what), Some(&face)) = (region.corrupt, region.members.first()) {
-            seams.insert(face, MassPropsError::Corrupt { what });
-            continue;
-        }
-        if region.torus {
-            let refusal = match region.cover {
-                Some(Ok(SeamCover::Over { times })) => PropsError::SeamRegionOvercovered { times },
-                Some(Ok(SeamCover::Unresolved)) => PropsError::SeamRegionCoverUnresolved,
-                Some(Ok(SeamCover::MixedSense)) => PropsError::SeamRegionSensesDisagree,
-                // The closed form may read every member and say nothing of it.
-                Some(Err(refusal)) => refusal,
-                Some(Ok(SeamCover::Once)) | None => continue,
-            };
-            for &face in &region.members {
-                let source = refusal.clone();
-                seams.insert(face, MassPropsError::Face { face, source });
-            }
-            continue;
-        }
         let side = region.side(band);
-        let cover = region.cover.clone();
-        for (&member, &(sense, _)) in region.members.iter().zip(&region.claims) {
+        let (claims, cover) = match &region.read {
+            RegionRead::Corrupt(what) => {
+                for &face in &region.members {
+                    seams.insert(face, MassPropsError::Corrupt { what });
+                }
+                continue;
+            }
+            RegionRead::Unread => continue,
+            RegionRead::Torus { cover, .. } => {
+                let source = match cover {
+                    Some(Ok(SeamCover::Over { times })) => {
+                        PropsError::SeamRegionOvercovered { times: *times }
+                    }
+                    Some(Ok(SeamCover::Unresolved)) => PropsError::SeamRegionCoverUnresolved,
+                    Some(Ok(SeamCover::MixedSense)) => PropsError::SeamRegionSensesDisagree,
+                    // The closed form may read every member and say nothing of it.
+                    Some(Err(refusal)) => refusal.clone(),
+                    Some(Ok(SeamCover::Once)) | None => continue,
+                };
+                for &face in &region.members {
+                    let source = source.clone();
+                    seams.insert(face, MassPropsError::Face { face, source });
+                }
+                continue;
+            }
+            RegionRead::Sphere { claims, cover, .. } => (claims, cover),
+        };
+        for (&member, &(sense, _)) in region.members.iter().zip(claims) {
             // Whether a read side contradicts this member's bit.
             let against = |side: MaterialSign| match side {
                 MaterialSign::Encoded(s) => (s == Sign::Positive) != sense,
                 MaterialSign::Unencoded => false,
             };
-            let refusal = match (own(member), side, &cover) {
+            let refusal = match (own(member), side, cover) {
                 (Some(own), _, _) if against(own) => None,
                 (Some(MaterialSign::Unencoded), Some(side), _) if against(side) => {
                     Some(PropsError::SenseContradicted)
@@ -9287,7 +9311,7 @@ pub struct QuadLane<T: geom_core::Certifies> {
     /// The cover census of a torus's seam region, and its members as they
     /// were entered to read it — `quad_lane::torus_cover` (`wiring_rows`
     /// pins the pointer).
-    torus_cover: fn(&Body<T>, &Surface<T>, &[(FaceKey, bool)], bool, Band) -> TorusCover<T>,
+    torus_cover: fn(&Body<T>, &Surface<T>, &[(FaceKey, bool)], Band) -> TorusCover<T>,
     /// The certified flux/area enclosures of a face `material_sign`
     /// entered, about a centre — `quad_lane::entered_face_rounds`
     /// (`wiring_rows` pins the pointer).
@@ -9441,14 +9465,12 @@ pub trait QuadLaneOf<T: Decide>: crate::lane_seal::Sealed + Copy + Send + Sync {
         band: Band,
     ) -> SideRead<T>;
     /// The cover census of a torus's seam region: `members` by face and
-    /// sense bit, `bounded` whether an edge leads off the torus
-    /// (`quad_lane::torus_cover`).
+    /// sense bit (`quad_lane::torus_cover`).
     fn torus_cover(
         self,
         body: &Body<T>,
         surface: &Surface<T>,
         members: &[(FaceKey, bool)],
-        bounded: bool,
         band: Band,
     ) -> TorusCover<T>;
     /// [`Self::cut_face_rounds`] of a face [`Self::material_sign`]
@@ -9553,10 +9575,9 @@ impl<T: geom_core::Certifies> QuadLaneOf<T> for QuadLane<T> {
         body: &Body<T>,
         surface: &Surface<T>,
         members: &[(FaceKey, bool)],
-        bounded: bool,
         band: Band,
     ) -> TorusCover<T> {
-        (self.torus_cover)(body, surface, members, bounded, band)
+        (self.torus_cover)(body, surface, members, band)
     }
     fn entered_face_rounds(
         self,
@@ -9659,7 +9680,6 @@ impl<T: Decide> QuadLaneOf<T> for geom_core::NoLane {
         _body: &Body<T>,
         _surface: &Surface<T>,
         _members: &[(FaceKey, bool)],
-        _bounded: bool,
         _band: Band,
     ) -> TorusCover<T> {
         match self {}
@@ -9962,7 +9982,7 @@ mod wiring_rows {
         }
         if !std::ptr::fn_addr_eq(
             QuadLane::<T>::certified().torus_cover,
-            quad_lane::torus_cover::<T> as fn(_, _, _, _, _) -> _,
+            quad_lane::torus_cover::<T> as fn(_, _, _, _) -> _,
         ) {
             return Err("torus_cover is not `quad_lane::torus_cover`");
         }
@@ -10303,7 +10323,7 @@ pub trait AtRestPolicy:
     /// never transverse
     /// (`work/scalar/a-dual-seam-reads-no-spline-arm-where-its-base-reads-one.md`).
     /// A pierced spline face's lever and a charge's are read on the
-    /// value channel instead ([`geom_brep::ScalarLanes::chart_arm`]),
+    /// value channel instead ([`geom_brep::ValueLanes::chart_arm`]),
     /// where a dual reads its base's.
     fn nurbs_lane() -> Option<Self::NurbsLane>;
 
@@ -10540,6 +10560,50 @@ pub trait AtRestPolicy:
         records: crate::ContactRecords,
         tol: Tol,
     ) -> Result<Self::Finished, crate::NotFinished>;
+
+    /// **The gate of a door that reads what it made** (`[topology.tiers]`,
+    /// "An op answers only for what it made"): [`AtRestPolicy::finish`],
+    /// then the cells the door made read once against the solids that
+    /// descend from the operand's other solids. Each touch is recorded on
+    /// the body, and each pair left unread is handed back
+    /// ([`crate::MadeRead`]). Nothing that read finds refuses. An operand
+    /// or a result of one solid reads nothing.
+    ///
+    /// The door added no material: each solid of the result lies within
+    /// one of the operand's, so an overlap of two is the operand's, and
+    /// nothing is said of it.
+    ///
+    /// # Errors
+    ///
+    /// As [`AtRestPolicy::finish`].
+    fn finish_made(
+        built: crate::Built<Self>,
+        made: &crate::Made,
+        tol: Tol,
+    ) -> Result<crate::FinishedMade<Self>, crate::NotFinished> {
+        let (body, records) = built.into_parts();
+        let mut completed = crate::finish::complete(body, tol)?;
+        let refused = completed.take_refused();
+        crate::finish::with_refusals(
+            Self::finish_made_completed(completed, records, made, tol),
+            refused,
+        )
+    }
+
+    /// **The verdict of a completed body whose door reads what it made**
+    /// ([`AtRestPolicy::finish_made`], its completion run); at a dual the
+    /// base's, over the body copied out.
+    ///
+    /// # Errors
+    ///
+    /// As [`AtRestPolicy::finish_made`], completion's aside.
+    fn finish_made_completed(
+        body: crate::Completed<Self>,
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+        records: crate::ContactRecords,
+        made: &crate::Made,
+        tol: Tol,
+    ) -> Result<crate::FinishedMade<Self>, crate::NotFinished>;
 
     /// **A `⊔`'s gate** (`[assertions]`, "the census is each `⊔`'s
     /// door"): tier 3 over the graft, carried from the arrivals where
@@ -10802,6 +10866,20 @@ mod certifying {
         AtRestBody::validate(built, tol).map_err(crate::NotFinished::new)
     }
 
+    /// [`super::AtRestPolicy::finish_made_completed`].
+    // bounds: at-rest — 2026-09-02, the certified at-rest validator: reads no bracket, and carries
+    // the bound to call the validator's door
+    pub(super) fn finish_made<T>(
+        built: crate::Built<T>,
+        made: &crate::Made,
+        tol: Tol,
+    ) -> Result<crate::FinishedMade<T>, crate::NotFinished>
+    where
+        T: CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::CertifiedBounds,
+    {
+        AtRestBody::validate_made(built, made, tol).map_err(crate::NotFinished::new)
+    }
+
     /// [`super::AtRestPolicy::finish_assembled_completed`].
     // bounds: at-rest — 2026-09-02, the certified at-rest validator: reads no bracket, and carries
     // the bound to call the validator's door
@@ -10946,6 +11024,16 @@ impl AtRestPolicy for f64 {
         tol: Tol,
     ) -> Result<Self::Finished, crate::NotFinished> {
         certifying::finish(crate::Built::completed(body, records), tol)
+    }
+
+    fn finish_made_completed(
+        body: crate::Completed<Self>,
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+        records: crate::ContactRecords,
+        made: &crate::Made,
+        tol: Tol,
+    ) -> Result<crate::FinishedMade<Self>, crate::NotFinished> {
+        certifying::finish_made(crate::Built::completed(body, records), made, tol)
     }
 
     fn finish_assembled_completed(
@@ -11112,6 +11200,16 @@ impl AtRestPolicy for geom_core::Probe {
         certifying::finish(crate::Built::completed(body, records), tol)
     }
 
+    fn finish_made_completed(
+        body: crate::Completed<Self>,
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+        records: crate::ContactRecords,
+        made: &crate::Made,
+        tol: Tol,
+    ) -> Result<crate::FinishedMade<Self>, crate::NotFinished> {
+        certifying::finish_made(crate::Built::completed(body, records), made, tol)
+    }
+
     fn finish_assembled_completed(
         assembled: crate::CompletedAssembled<Self>,
         tol: Tol,
@@ -11273,6 +11371,16 @@ impl AtRestPolicy for geom_core::interval::Interval {
         tol: Tol,
     ) -> Result<Self::Finished, crate::NotFinished> {
         certifying::finish(crate::Built::completed(body, records), tol)
+    }
+
+    fn finish_made_completed(
+        body: crate::Completed<Self>,
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+        records: crate::ContactRecords,
+        made: &crate::Made,
+        tol: Tol,
+    ) -> Result<crate::FinishedMade<Self>, crate::NotFinished> {
+        certifying::finish_made(crate::Built::completed(body, records), made, tol)
     }
 
     fn finish_assembled_completed(
@@ -11456,6 +11564,16 @@ where
         tol: Tol,
     ) -> Result<Self::Finished, crate::NotFinished> {
         certifying::finish(crate::Built::completed(body, records), tol)
+    }
+
+    fn finish_made_completed(
+        body: crate::Completed<Self>,
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+        records: crate::ContactRecords,
+        made: &crate::Made,
+        tol: Tol,
+    ) -> Result<crate::FinishedMade<Self>, crate::NotFinished> {
+        certifying::finish_made(crate::Built::completed(body, records), made, tol)
     }
 
     fn finish_assembled_completed(
@@ -11696,6 +11814,18 @@ where
         tol: Tol,
     ) -> Result<Self::Finished, crate::NotFinished> {
         crate::over_base::finish_completed(body, records, tol)
+    }
+
+    /// The completed dual body copied out and gated by the base's own
+    /// gate, whose keys the copy keeps.
+    fn finish_made_completed(
+        body: crate::Completed<Self>,
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+        records: crate::ContactRecords,
+        made: &crate::Made,
+        tol: Tol,
+    ) -> Result<crate::FinishedMade<Self>, crate::NotFinished> {
+        crate::over_base::finish_made_completed(body, records, made, tol)
     }
 
     /// The graft copied out and censused by the base's own gate; the

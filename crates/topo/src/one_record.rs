@@ -407,7 +407,7 @@ fn worse<T: Decide>(a: &Read<T>, b: &Read<T>) -> bool {
 ///   certificate reads it against the kept record;
 /// - each certified edge whole by the within-band reader as the edge
 ///   certificate reads one operand ([`geom_brep::edge_operand`], through
-///   [`geom_brep::ScalarLanes::within_band`]): within the band, definitely
+///   [`geom_brep::ValueLanes::within_band`]): within the band, definitely
 ///   off it, in its gap (in band), or no verdict
 ///   ([`ClassUnread::EdgeUnread`]).
 ///

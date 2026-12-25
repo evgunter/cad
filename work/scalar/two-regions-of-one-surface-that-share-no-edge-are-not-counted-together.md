@@ -35,8 +35,12 @@ donut on one body are not:
 - `topo::finish` passes the body, and it measures 14.023 m³ (main with the
   torus's count, ε 1e-9, 2026-12-25).
 
-With one of the faces turned alone, the body is refused only if another
-check sees it. That was not tried.
+**With one of the faces turned alone it passes too**, at 21.425 m³ (PR 11092's
+review). The turned face is the rest of the torus, and lies over the second
+bulge.
+
+The sound body is an everyday one: a union of a prism with a donut that bulges
+out of it in two places. No kernel door is known to make either wrong one.
 
 On a sphere the same body needs two regions neither of whose loops encodes a
 side: a sphere face that holds a pole off its loop is read by its own area.
@@ -44,9 +48,12 @@ Lunes and caps through both poles are the candidates. None has been built.
 
 ## What a fix could be
 
-The faces of one solid that lie on one surface, with their material on the
-same side, cannot claim more than the whole surface between them. That holds
-whether they share an edge or not, so the count over a region could be
-followed by one over the regions of a surface. It needs to know that two
-faces lie on one surface where they do not share its key, and it says nothing
-where two turned faces together still claim less than the whole.
+**Not a sum of areas.** Faces of one solid that lie on one surface with their
+material on the same side cannot claim more than the whole of it between them.
+That catches both bits turned and misses one: the bits then differ, and the
+claims come to `W − a + b`, which need not pass `W`.
+
+What settles it is a point: one inside a face of the one region, read against
+the faces of the other. The count over each region says that it is claimed once,
+so one point for each pair of regions is enough. It needs to know that two faces
+lie on one surface where they do not share its key.
