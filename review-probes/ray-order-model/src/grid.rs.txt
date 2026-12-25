@@ -1,0 +1,41 @@
+#![allow(dead_code)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NonzeroSign { Positive, Negative }
+impl NonzeroSign { pub fn flip(self) -> Self { match self { Self::Positive => Self::Negative, Self::Negative => Self::Positive } } }
+#[path = "../ray_order.rs"] mod new;
+#[path = "../old_order.rs"] mod old;
+use NonzeroSign::*;
+macro_rules! claim { ($m:ident, $d:expr) => {{ let d: f64 = $d; let w = if d > 0.0 { Positive } else { Negative }; let a = d.abs();
+    if a < 1e-9 { $m::Leave::Along } else if a < 60.0 - 1e-9 { $m::Leave::Beside(w) } else if a < 60.0 + 1e-9 { $m::Leave::Wide(w) } else if a < 150.0 { $m::Leave::Round(Some(w)) } else { $m::Leave::Round(None) } }} }
+fn wrap(d: f64) -> f64 { (d + 180.0).rem_euclid(360.0) - 180.0 }
+fn main() {
+    let step: usize = std::env::args().nth(1).unwrap().parse().unwrap();
+    let ds: Vec<f64> = (0..360 / step).map(|i| (i * step) as f64).collect();
+    let (mut asked, mut bad, mut oldbad, mut worst) = (0, 0, 0, 0);
+    let mut list = std::collections::BTreeMap::<String, usize>::new();
+    let (mut asked3, mut bad3) = (0, 0); let mut l3 = Vec::new();
+    for &b in &ds { for &c in &ds {
+        if b == 0.0 { continue }
+        let t3 = [0.0, b, c];
+        let r = new::Pairs::<3>::of(|i, j| claim!(new, wrap(t3[j] - t3[i]))).holds();
+        asked3 += 1;
+        if r.is_none() { bad3 += 1; l3.push((b, c)); }
+        for &d in &ds {
+            if c == d { continue }
+            let t = [0.0, b, c, d];
+            let n = new::Pairs::<4>::of(|i, j| claim!(new, wrap(t[j] - t[i]))).corners_share();
+            let o = old::Pairs::<4>::of(|i, j| claim!(old, wrap(t[j] - t[i]))).corners_share();
+            let two = (d - c).rem_euclid(360.0);
+            let truth = b.min(c + two) > c || b.min(c + two - 360.0) > 0.0;
+            asked += 1;
+            if n.is_some_and(|n| n != truth) { worst += 1 }
+            if o.is_none() { oldbad += 1 }
+            if n.is_none() { bad += 1; if std::env::args().nth(2).is_some() { println!("P x 0..{b} y {c}..{d} (sweep {two}) share {truth}"); } let mut s = t.map(|x| x as i32); s.sort(); 
+                let gaps: Vec<i32> = (0..4).map(|i| (s[(i + 1) % 4] - s[i]).rem_euclid(360)).collect();
+                let k = (0..4).map(|r| { let mut g = gaps.clone(); g.rotate_left(r); g }).min().unwrap();
+                *list.entry(format!("{k:?} share {truth}")).or_default() += 1; }
+        }
+    } }
+    println!("step {step}: four asked {asked} new refuses {bad} (old {oldbad}) new wrong {worst}; three asked {asked3} refuses {bad3} {:?}", &l3[..l3.len().min(20)]);
+    for (k, n) in list.iter().take(40) { println!("  gaps {k}: {n}"); }
+}

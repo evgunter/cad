@@ -28552,6 +28552,8 @@ pub(crate) mod arc_interiors {
 
     #[cfg(test)]
     mod arc_end_rows;
+    #[cfg(test)]
+    mod r1_delta_rows;
 
     /// The frame: a centre off the origin, the plane's normal and `u`
     /// off the axes, and `v = normal × u`.
