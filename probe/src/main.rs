@@ -140,7 +140,7 @@ fn main() {
     std::panic::set_hook(Box::new(|_| {}));
     let a: Vec<String> = std::env::args().collect();
     println!("eps {}", tol().eps());
-    match a[1].as_str() { "wrong" => wrong(), "second" => second(), "sample" => sample(), "recourse" => recourse(), "inward" => inward(), "interval" => interval(), "grade" => grade(), "names" => names(), "angles" => angles(), "straight" => straight(), "hole" => hole(), x => panic!("{x}") }
+    match a[1].as_str() { "wrong" => wrong(), "second" => second(), "sample" => sample(), "recourse" => recourse(), "inward" => inward(), "interval" => interval(), "grade" => grade(), "names" => names(), "angles" => angles(), "straight" => straight(), "hole" => hole(), "tri" => tri(), x => panic!("{x}") }
 }
 /// 1: every shape, sizes by share of the largest, both verbs.
 fn wrong() {
@@ -274,6 +274,15 @@ fn hole() {
         for size in [0.1, 0.2] { for far in [1.3, 1.6, 2.0, 2.4, 2.8, 3.2, 4.0] { let hr = 0.3 * size; let c = (v.0 - far * size * 0.5_f64.sqrt() - 0.7 * hr * 1.0, v.1 - far * size * 0.5_f64.sqrt() - 0.7 * hr);
             for (depth, z) in [("through", (-0.5, 1.5)), ("blind", (0.6, 1.5))] {
             let t = at_rest(&extruded(SketchPlane::xy_at(Point3::new(0.0, 0.0, z.0)), vec![bulge_loop(vec![(Point2::new(c.0 - hr, c.1), 1.0), (Point2::new(c.0 + hr, c.1), 1.0)])], z.1 - z.0, tol()), tol());
-            let h = at_rest(&topo::boolean::subtract(&b, &t, tol()).unwrap().body().unwrap().body, tol()); let e = rim(&h, 1.0, &[(3.0, 1.5), v, (1.5, 3.0)]); assert_eq!(e.len(), 2);
+            let h = at_rest(&topo::boolean::subtract(&b, &t, tol()).unwrap().body().unwrap().body, tol()); let e = rim(&h, 1.0, &o.iter().map(|p| (p.0, p.1)).collect::<Vec<_>>()); assert_eq!(e.len(), 6);
             for f in [true, false] { println!("{what} size {size} hole's near side at {far} sizes, {depth}, fillet={f}: {}", match guard(|| blend(&h, &e, f, size)) { Ok(Ok(o)) => format!("builds {:?}", sound(&o.body).is_ok()), Ok(Err(x)) => x.to_string(), Err(p) => p }) } } } } }
+}
+
+/// Past the incircle of a straight-sided plate: volume against the oracle, validity, mesh, a second operation.
+fn tri() {
+    for (n, o) in [("right triangle", vec![(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)]), ("3-4-5", vec![(0.0, 0.0), (4.0, 0.0), (0.0, 3.0)]), ("equilateral", vec![(0.0, 0.0), (1.0, 0.0), (0.5, 0.75_f64.sqrt())]), ("trapezoid", vec![(0.0, 0.0), (3.0, 0.0), (2.0, 1.0), (0.5, 1.0)]), ("square", vec![(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]), ("rectangle", vec![(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (0.0, 1.0)])] {
+        let v: Vec<_> = o.iter().map(|p: &P| (p.0, p.1, 0.0)).collect(); let b = build(&v, 2.0); let e = rim(&b, 2.0, &o);
+        let r = R::And((0..o.len()).map(|i| { let (p, q) = (o[i], o[(i + 1) % o.len()]); let l = (q.0 - p.0).hypot(q.1 - p.1); let m = ((q.1 - p.1) / l, -(q.0 - p.0) / l); R::H { n: m, d: m.0 * p.0 + m.1 * p.1, m: true } }).collect());
+        let mut lo = 0.0; let mut hi = 1.5; for _ in 0..50 { let m = 0.5 * (lo + hi); if r.area(m) > 1e-12 { lo = m } else { hi = m } }
+        for k in [0.98, 1.001, 1.02, 1.1, 1.3] { let s = k * lo; for f in [true, false] { println!("{n} inradius {lo:.4} size {s:.4} fillet={f}: {}", match guard(|| blend(&b, &e, f, s)) { Err(p) => p, Ok(Err(x)) => format!("refuses {}", x.to_string().chars().take(110).collect::<String>()), Ok(Ok(o)) => format!("BUILDS validate {} volume moved {:?} oracle {:.6} mesh {:?}", validate_geometric(&o.body, tol()).is_ok(), vol(&b).unwrap().0 - vol(&o.body).unwrap().0, moved(&r, f, s), sound(&o.body).map_err(|e| e.chars().take(90).collect::<String>())) }) } } }
 }
