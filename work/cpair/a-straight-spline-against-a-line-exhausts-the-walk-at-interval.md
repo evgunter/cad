@@ -49,6 +49,6 @@ with the margin it read, and `Interval` refuses as unread
 
 ## Closed (2026-12-25)
 
-Cured by the unit of `main-red-a-boxed-lofts-two-copies-escalate-four-contacts-the-nominal-does-not`:
+Cured by the unit of `beside-a-corner-found-first-the-walk-refuses-where-the-corner-is-the-answer`:
 a meeting already found answers for its own stretch (`curve_pair::walk`, "A found meeting answers for its stretch"). The walk halved the pieces about the meeting until its budget was spent. The poses of the table
 that are straight and at `Interval` meet once, by `answered_rows::a_straight_spline_meets_a_line_once_at_interval`.

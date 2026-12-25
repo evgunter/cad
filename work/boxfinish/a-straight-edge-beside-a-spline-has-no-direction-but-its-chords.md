@@ -23,9 +23,9 @@ a leaf to it.
 **Met on a loft** (2026-12-24): a side of a loft's lower section, `0.5 ± 0.01` m
 long, has the direction `[0.96, 1.04]` along itself, and its far end reads `± 0.04`
 about the corner where every member's is. The census of two copies of the loft left
-four contacts open for it. That was cured where it was read
-(`main-red-a-boxed-lofts-two-copies-escalate-four-contacts-the-nominal-does-not`),
-since the walk had no need of the end's place, and the direction is as wide as it
+four contacts open for it. That is cured where it is read
+(PR 10798, and `beside-a-corner-found-first-the-walk-refuses-where-the-corner-is-the-answer`),
+since the walk has no need of the end's place, and the direction is as wide as it
 was. Narrowing the chord by the stored line's direction did not help there: it
 makes the direction exact, and the far end stays as wide, because the vertex and
 the length are the box's own.

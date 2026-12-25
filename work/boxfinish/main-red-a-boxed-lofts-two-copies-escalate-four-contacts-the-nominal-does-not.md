@@ -2,11 +2,11 @@
 id: main-red-a-boxed-lofts-two-copies-escalate-four-contacts-the-nominal-does-not
 kind: issue
 title: Main red: over its box a loft placed twice in one place escalates four contacts that its census at f64 does not
-status: review
+status: closed
 opened: 2026-12-24
 priority: P0
 cost: M
-branch: boxfinish/a-boxed-lofts-copies-census-as-the-nominal
+closed: 2026-12-25
 ---
 
 
@@ -35,9 +35,6 @@ ran it. It landed with PR 9750
 (`a-boxed-lofts-census-walks-its-spline-edge-pairs-past-any-practical-memory`).
 Not bisected.
 
-**Tier: DUAL, letter M** (the BOXFINISH orchestrator): the walk is under every Boolean and every census
-with a spline or spiric edge, and a wrong rule there loses a meeting in silence.
-
 ## Traced (2026-12-24)
 
 - **The four contacts** are the rail at `(0, 1)` against the side of the lower section that ends at its
@@ -52,8 +49,9 @@ with a spline or spiric edge, and a wrong rule there loses a meeting in silence.
   is refused and the pair stands `1.02e-8` from the corner, just off the found meeting's ring, where no
   window clears it.
 
-## Cured
+## Closed (2026-12-25): cured by PR 10798
 
-A meeting already found answers for its own stretch (`curve_pair::walk`'s docs, "A found meeting answers
-for its stretch"): where its window over two pieces is proved, every pair of them within the band is
-joined to it within the band, so the pieces are settled and nothing beside it is polished.
+That PR sizes the walk's pieces by their own speed. On main at `3a8abf3b42`, which holds it, the test
+passes (hosted run 51715429246, 18.4 s), and so does the same census with the side aslant (measured at
+`2154c9bc09`). Which of its changes does it was not traced. The walk's own fault, traced above, stands
+in other shapes and is `beside-a-corner-found-first-the-walk-refuses-where-the-corner-is-the-answer`.

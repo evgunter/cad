@@ -87,9 +87,7 @@ fn censused_alike((doc, loft): (ProfileDoc, editor_core::RecipeNodeId), label: &
 /// The census ends, and says the same at both scalars. Red where the walk
 /// reads no run of one spline (`one_spline_run` answering `None`): at `f64`
 /// the rails are then reported crossing at a point, and over the box two of
-/// them are not read. Red too where the corner a moving side shares with a
-/// rail answers for no more than its own ring: beside it the walk reads the
-/// side's end as wide as the box, and four pairs are left undecided.
+/// them are not read.
 #[test]
 fn a_boxed_lofts_copies_census_as_at_the_nominal() {
     let square = crate::eval10_section_reads_the_nominal::square_loft_doc(0.5);
