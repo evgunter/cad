@@ -9,7 +9,7 @@ use geom_core::{Point2, Tol};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, RawLoop, Segment};
 use sweep::test_support::stacked_at;
-use sweep::{LoftMatch, MatchError, Rim, SkinError, StrutEnd, Struts, loft_body, loft_geometry};
+use sweep::{LoftMatch, Rim, SkinError, StrutEnd, Struts, loft_body, loft_geometry};
 use test_utils::fuzz;
 
 /// Each corner with the bulge of the side that leaves it, counterclockwise.
