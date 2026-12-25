@@ -1131,6 +1131,9 @@ fn name_split_edges_vertices<T: Decide>(
         target_node,
         target_table,
     )?;
+    // Each side's crossings, named once both sides have theirs: a touch is
+    // confirmed against the other side ([`crossing_sense`]).
+    let mut crossed: [BTreeMap<EdgeKey, Crossed>; 2] = Default::default();
     for s in sides {
         let slot = s.slot();
         let body = s.body;
@@ -1163,8 +1166,6 @@ fn name_split_edges_vertices<T: Decide>(
             group.0 |= tied;
             group.1.push(e);
         }
-        // The side's pieces of each operand edge, for the crossings'
-        // senses.
         // The side's pieces of each operand edge, each with whether it
         // runs the operand edge's way, for the crossings' senses.
         let mut pieces_of: BTreeMap<EdgeKey, Vec<(EdgeKey, bool)>> = BTreeMap::new();
@@ -1273,9 +1274,7 @@ fn name_split_edges_vertices<T: Decide>(
                 .or_default()
                 .push(dead);
         }
-        // Crossing vertices, by the operand edge they cross: (from a
-        // tie, the vertices).
-        let mut crossings: BTreeMap<EdgeKey, (Upstream, Vec<VertexKey>)> = BTreeMap::new();
+        let crossings = &mut crossed[slot];
         // Copies of an operand vertex the plane passed through, by that
         // vertex.
         let mut on_tool: BTreeMap<VertexKey, (Upstream, Vec<VertexKey>)> = BTreeMap::new();
@@ -1353,15 +1352,22 @@ fn name_split_edges_vertices<T: Decide>(
             };
             // Crossing vertex: minted where the plane crossed an operand
             // edge's interior.
+            let pieces = pieces_of.get(&parent_edge).map_or(&[][..], Vec::as_slice);
+            let at = CrossedAt {
+                v,
+                src,
+                runs: runs_at(body, v, pieces),
+            };
             match crossings.get_mut(&parent_edge) {
-                Some((_, vs)) => vs.push(v),
+                Some(crossed) => crossed.at.push(at),
                 None => {
                     let parent = upstream_name(
                         target_table,
                         target_node,
                         ent(0, EntityKey::Edge(parent_edge)),
                     )?;
-                    crossings.insert(parent_edge, (parent, vec![v]));
+                    let at = vec![at];
+                    crossings.insert(parent_edge, Crossed { parent, at });
                 }
             }
         }
@@ -1391,22 +1397,25 @@ fn name_split_edges_vertices<T: Decide>(
             }
             mint_qualified(t, tie, of.tied, &base, pieces)?;
         }
+    }
+    for slot in [0, 1] {
+        let HalfNames { t, tie, .. } = &mut halves[slot];
         // Each crossing carries its sense against this half; a plane
         // crosses a straight edge at most once, and an arc it crosses
         // twice leaves crossings of both senses on each side. Several
         // of one sense on one line tie (N4).
         let mut by_line: BTreeMap<(NameRef, Sense), (bool, Vec<super::table::EntityRef>)> =
             BTreeMap::new();
-        for (crossed, (parent, verts)) in &crossings {
-            let reading = edge_reading(target_body, target_table, *crossed, &parent.name);
-            let pieces = pieces_of.get(crossed).map_or(&[][..], Vec::as_slice);
-            for &v in verts {
-                let sense = reading.read(split_sense(body, v, pieces)?, |side| {
+        for (edge, Crossed { parent, at }) in &crossed[slot] {
+            let reading = edge_reading(target_body, target_table, *edge, &parent.name);
+            let across = crossed[1 - slot].get(edge).map_or(&[][..], |c| &c.at);
+            for here in at {
+                let sense = reading.read(crossing_sense(here, across)?, |side| {
                     NameRef::new(side.clone())
                 })?;
                 let on = by_line.entry((edge_line(&parent.name), sense)).or_default();
                 on.0 |= parent.tied;
-                on.1.push(ent(0, EntityKey::Vertex(v)));
+                on.1.push(ent(0, EntityKey::Vertex(here.v)));
             }
         }
         for ((line, sense), (tied, on)) in by_line {
@@ -1482,39 +1491,81 @@ fn least_named(
     Ok(least.map_or(first, |(_, k)| k))
 }
 
-/// **The sense of a Split's crossing at `v`** (N2) against the half
-/// whose body `body` holds it, along the crossed edge as it is stored:
-/// `Enters` where the one piece of the edge the half holds at `v`
-/// starts there along the edge, `Leaves` where it ends there. `pieces`
-/// are the half's pieces of the crossed edge, each with whether it runs
-/// the edge's way (a joined edge over several operand edges keeps one
-/// of their directions).
-///
-/// # Errors
-///
-/// [`NamingError::Emission`] unless exactly one piece meets `v`: a
-/// crossing the half holds no piece at, or two, is not a crossing of
-/// the edge into or out of the half.
-fn split_sense<T: geom_core::Real>(
+/// An operand edge that a Split's plane meets inside its extent, as one
+/// half holds it.
+struct Crossed {
+    /// The edge's name.
+    parent: Upstream,
+    /// The half's vertices where the plane meets it.
+    at: Vec<CrossedAt>,
+}
+
+/// One vertex where a Split's plane meets an operand edge, in one half.
+struct CrossedAt {
+    v: VertexKey,
+    /// The vertex it stands for, which its copy in the other half stands
+    /// for too.
+    src: VertexKey,
+    /// How the half's pieces of the edge run there ([`runs_at`]).
+    runs: Vec<Sense>,
+}
+
+impl CrossedAt {
+    /// Whether the half holds the edge on both sides of the vertex: one
+    /// piece ends there and one starts, or one closed piece does both.
+    fn holds_both(&self) -> bool {
+        matches!(
+            self.runs.as_slice(),
+            [Sense::Enters, Sense::Leaves] | [Sense::Leaves, Sense::Enters]
+        )
+    }
+}
+
+/// How the `pieces` of one crossed edge that a half holds run at its vertex
+/// `v`, along the edge as it is stored: `Enters` for each that starts there,
+/// `Leaves` for each that ends there. Each piece comes with whether it runs
+/// the edge's way (a joined edge over several operand edges keeps one of
+/// their directions).
+fn runs_at<T: geom_core::Real>(
     body: &Body<T>,
     v: VertexKey,
     pieces: &[(EdgeKey, bool)],
-) -> Result<Sense, NamingError> {
-    let mut senses = Vec::with_capacity(1);
+) -> Vec<Sense> {
+    let mut runs = Vec::with_capacity(1);
     for &(e, same) in pieces {
         let (start, end) = edge_ends(body, e);
         let (start, end) = if same { (start, end) } else { (end, start) };
         if start == v {
-            senses.push(Sense::Enters);
+            runs.push(Sense::Enters);
         }
         if end == v {
-            senses.push(Sense::Leaves);
+            runs.push(Sense::Leaves);
         }
     }
-    match senses.as_slice() {
+    runs
+}
+
+/// **The sense of a Split's crossing `here`** (N2) against the half that
+/// holds it: the edge crosses where the half holds it on one side of the
+/// vertex, and touches the plane where one half holds it on both, `Inside`
+/// that half and `Outside` the other. `across` are the other half's
+/// vertices on the same edge.
+///
+/// A half that holds no piece there says `Outside` only where the other is
+/// seen to hold both: a piece whose record is lost reads as none too.
+///
+/// # Errors
+///
+/// [`NamingError::Emission`] for a crossing that is neither.
+fn crossing_sense(here: &CrossedAt, across: &[CrossedAt]) -> Result<Sense, NamingError> {
+    let mut copies = across.iter().filter(|other| other.src == here.src);
+    match here.runs.as_slice() {
         [one] => Ok(one.clone()),
+        _ if here.holds_both() => Ok(Sense::Inside),
+        [] if copies.any(CrossedAt::holds_both) => Ok(Sense::Outside),
         _ => Err(NamingError::Emission {
-            what: "a split's crossing vertex does not hold exactly one piece of the edge it crosses",
+            what: "a split's crossing vertex holds neither one piece of the edge it crosses nor \
+                   both, and the other half does not hold both",
         }),
     }
 }
@@ -5730,7 +5781,7 @@ mod tests {
     fn a_split_sense_follows_the_crossed_edge_through_a_reversed_piece() {
         let (body, e) = segment([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
         let (p, q) = super::edge_ends(&body, e);
-        let sense = |v, same| super::split_sense(&body, v, &[(e, same)]).unwrap();
+        let sense = |v, same| crossing(v, super::runs_at(&body, v, &[(e, same)]), &[]).unwrap();
         assert_eq!(
             [sense(p, true), sense(q, true)],
             [Sense::Enters, Sense::Leaves],
@@ -5741,6 +5792,43 @@ mod tests {
             [Sense::Leaves, Sense::Enters],
             "a piece against it"
         );
+    }
+
+    /// The sense at `v` of an edge whose pieces run as `runs` there, beside
+    /// the other half's copies of it, which run as `across`.
+    fn crossing(v: VertexKey, runs: Vec<Sense>, across: &[&[Sense]]) -> Result<Sense, NamingError> {
+        let at = |runs| super::CrossedAt { v, src: v, runs };
+        let across: Vec<_> = across.iter().map(|runs| at(runs.to_vec())).collect();
+        super::crossing_sense(&at(runs), &across)
+    }
+
+    /// **A touch is said where a half is seen to hold both pieces**, and a
+    /// half that holds none says it on the other's word alone. *Breaks if* a
+    /// lost piece reads as a touch from outside.
+    #[test]
+    fn a_split_touch_is_said_only_where_one_half_holds_both_pieces() {
+        use Sense::{Enters, Leaves};
+        let v = VertexKey::default();
+        let both = vec![Leaves, Enters];
+        assert_eq!(crossing(v, both.clone(), &[&[]]).unwrap(), Sense::Inside);
+        assert_eq!(crossing(v, vec![], &[&both]).unwrap(), Sense::Outside);
+        for (runs, across) in [
+            (vec![], vec![]),
+            (vec![], vec![&[][..]]),
+            (vec![], vec![&[Enters][..]]),
+            (vec![], vec![&[Leaves][..], &[Enters][..]]),
+            (vec![Enters, Enters], vec![&[][..]]),
+        ] {
+            let read = crossing(v, runs.clone(), &across);
+            assert!(
+                matches!(read, Err(NamingError::Emission { .. })),
+                "{runs:?} beside {across:?} reads as {read:?}"
+            );
+        }
+        // The other half's copy of another vertex says nothing of this one.
+        let [here, there] = [1, 2].map(|i| slotmap::KeyData::from_ffi((1 << 32) | i).into());
+        let at = |src, runs| super::CrossedAt { v, src, runs };
+        assert!(super::crossing_sense(&at(here, vec![]), &[at(there, both)]).is_err());
     }
 
     /// `chord_on_rim` for a chord `p`–`q` against the rim (0,0,0)–(1,0,0).
