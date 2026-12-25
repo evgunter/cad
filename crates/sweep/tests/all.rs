@@ -116,12 +116,16 @@ mod a_cone_on_a_torus_meridian_in_every_order;
 mod a_cone_with_a_ball_or_a_cone_in_every_order;
 #[path = "a_conical_ended_football_revolves.rs"]
 mod a_conical_ended_football_revolves;
+#[path = "a_contact_is_placed_by_every_point_it_holds.rs"]
+mod a_contact_is_placed_by_every_point_it_holds;
 #[path = "a_continuation_spends_its_budget_past_the_gates_rounds.rs"]
 mod a_continuation_spends_its_budget_past_the_gates_rounds;
 #[path = "a_corner_between_ellipse_arcs_is_held.rs"]
 mod a_corner_between_ellipse_arcs_is_held;
 #[path = "a_corner_cut_on_a_far_wall_reads_its_sections_width.rs"]
 mod a_corner_cut_on_a_far_wall_reads_its_sections_width;
+#[path = "a_corner_walls_slices_stay_simple.rs"]
+mod a_corner_walls_slices_stay_simple;
 #[path = "a_covered_curve_touching_twice.rs"]
 mod a_covered_curve_touching_twice;
 #[path = "a_crossings_path_cut_in_is_made_only_where_its_closing_is_total.rs"]
@@ -188,6 +192,8 @@ mod a_line_contact_fuses_its_caps_whatever_rings_they_hold;
 mod a_line_edges_carrier_ends_at_its_vertices;
 #[path = "a_loft_computes_its_walls_in_t.rs"]
 mod a_loft_computes_its_walls_in_t;
+#[path = "a_loft_wall_runs_from_a_side_to_a_corner.rs"]
+mod a_loft_wall_runs_from_a_side_to_a_corner;
 #[path = "a_lofted_cylinder_less_a_ball_holds_its_volume.rs"]
 mod a_lofted_cylinder_less_a_ball_holds_its_volume;
 #[path = "a_lofted_lens_blade_certifies_its_sign.rs"]
@@ -256,6 +262,8 @@ mod a_plane_through_a_cones_apex;
 mod a_plane_through_a_pole_cuts_a_cap;
 #[path = "a_point_past_a_spline_solids_reach.rs"]
 mod a_point_past_a_spline_solids_reach;
+#[path = "a_points_side_reads_what_is_near.rs"]
+mod a_points_side_reads_what_is_near;
 #[path = "a_pole_and_an_apex_join_nothing.rs"]
 mod a_pole_and_an_apex_join_nothing;
 #[path = "a_profile_of_lines_extrudes_along_any_lean.rs"]
@@ -524,6 +532,8 @@ mod curved_trims_build_at_their_volumes;
 mod cylinder_sphere_frame;
 #[path = "degree1_loft_slabs.rs"]
 mod degree1_loft_slabs;
+#[path = "edges_that_run_together_keep_their_sheets_apart.rs"]
+mod edges_that_run_together_keep_their_sheets_apart;
 #[path = "finishing_a_finished_body_again.rs"]
 mod finishing_a_finished_body_again;
 #[path = "four_crossings_on_one_section_circle.rs"]
@@ -606,6 +616,8 @@ mod r1_mate3_probes;
 mod r2_mate3_probes;
 #[path = "r2_mesh1_donut_probes.rs"]
 mod r2_mesh1_donut_probes;
+#[path = "rays_near_the_bands_edges_read_what_their_members_read.rs"]
+mod rays_near_the_bands_edges_read_what_their_members_read;
 #[path = "rehome_rings_lune.rs"]
 mod rehome_rings_lune;
 #[path = "review_4704_flush_round_oracle.rs"]
@@ -620,6 +632,8 @@ mod review_5956_r2_probes;
 mod review_approx_through_a_motion;
 #[path = "review_arm_vs_reach_probes.rs"]
 mod review_arm_vs_reach_probes;
+#[path = "review_band_rays.rs"]
+mod review_band_rays;
 #[path = "review_copy_out_1.rs"]
 mod review_copy_out_1;
 #[path = "review_r2_vv_probes.rs"]

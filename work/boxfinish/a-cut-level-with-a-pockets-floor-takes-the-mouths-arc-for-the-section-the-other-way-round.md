@@ -2,10 +2,13 @@
 id: a-cut-level-with-a-pockets-floor-takes-the-mouths-arc-for-the-section-the-other-way-round
 kind: issue
 title: A round wall with no seam, cut level with its one pocket's floor or roof, refuses: the mouth's own arc stands in for a section that runs the other way round the wall
-status: open
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: M
+closed: 2026-12-25
+pr: 10929
+branch: boxfinish/a-second-cuts-ties-are-ties
 ---
 
 
@@ -39,3 +42,11 @@ stand at rest.
 a pocket's floor.
 
 **Done** when the 12 answer, both halves at rest and summing to the whole.
+
+## Closed by PR 10929
+
+The join asks the row's question: an arc in the plane stands in for the chord
+only where it leaves its crossing the way the pairing's section does
+(`edge_is_paired_section`, `crates/topo/src/chord_join.rs`). The 12 answer, and so do
+the three combs and drum 4, each both ways up. An arc cannot simply never stand
+in: a plane through the edge two walls meet in has that edge for its section.
