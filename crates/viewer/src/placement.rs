@@ -2166,12 +2166,10 @@ pub enum Built {
     Through,
     /// `Flag`: the flag of a face along its edge.
     Flag,
-    /// `Cut`: a pose cut by a plane.
+    /// `Cut`: a pose cut by one that crosses it.
     Cut,
     /// `PivotAt`: the pivot of a face at its vertex.
     PivotAt,
-    /// `Meet`: the axis two planes meet in.
-    Meet,
     /// `Slide`: a pose slid along a direction.
     Slid,
     /// `Spin`: a pose spun about an axis.
@@ -2200,8 +2198,8 @@ impl SeatReads {
         role: Option<pose::PoseRole>,
         on: Option<DrawnBody>,
     ) -> Self {
-        // A part of a frame through an axis and a point gives what it is
-        // read as. A part of any other construction, or of a frame read
+        // A part of a frame through an axis and a point, or of a cut, gives
+        // what it is read as. A part of any other construction, or of a frame read
         // through a role, gives nothing of its own: the pose is none of
         // theirs.
         let part = |read: &RoleRead<Operand>| Self::of(doc, read, on);
@@ -2263,7 +2261,6 @@ impl SeatReads {
                 pose::PoseDef::Through { axis, point } => {
                     Self::Built(Built::Through, vec![part(axis), part(point)]).through(role)
                 }
-                pose::PoseDef::Meet { a, b } => built(Built::Meet, a, Some(b)).through(role),
                 pose::PoseDef::Slide { pose, along, .. } => {
                     built(Built::Slid, pose, Some(along)).through(role)
                 }
@@ -2303,7 +2300,7 @@ impl SeatReads {
 
     /// **What the picture lights for the read, in `role`**: each entity on
     /// its body and each datum, each giving what is taken of it; of a frame
-    /// through an axis and a point, each in its own role.
+    /// through an axis and a point, and of a cut, each in its own role.
     fn pairs(&self, role: PairRole, out: &mut Vec<Paired>) {
         match self {
             Self::Entities(names, SeatOn::Body(on), gives) => {
@@ -2402,13 +2399,6 @@ impl SeatReads {
                         said.append(part(0));
                         said.append(Sentence::from(" at "));
                         said.append(part(1));
-                    }
-                    Built::Meet => {
-                        said.append(Sentence::from("the line "));
-                        said.append(part(0));
-                        said.append(Sentence::from(" and "));
-                        said.append(part(1));
-                        said.append(Sentence::from(" meet in"));
                     }
                     Built::Slid | Built::Spun => {
                         said.append(part(0));
