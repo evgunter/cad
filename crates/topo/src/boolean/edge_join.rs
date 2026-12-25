@@ -130,7 +130,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Indeterminate, Margin, Real, Sign, Tol};
 
-use super::ops::{Descendants, describe_minted_edges};
+use super::ops::Descendants;
 use super::{BooleanError, Cell};
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
@@ -1979,13 +1979,9 @@ fn join_one<T: Decide + crate::props::AtRestPolicy>(
     if !join.planar {
         return Ok(());
     }
-    describe_minted_edges(
-        body,
-        &[join.kept],
-        &crate::merge_faces::MergeCoplanarOutcome::default(),
-        band,
-        tol,
-    )
+    // No turn is looked for: a vertex that two edges of one class meet at is
+    // none, and each of the two was cut where it had one.
+    super::ops::describe_edges(body, [join.kept], &[], band, tol).map_err(super::ops::of_describe)
 }
 
 /// **An undecided crease is the join's undecided reading**
