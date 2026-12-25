@@ -1477,6 +1477,19 @@ fn examine_pair<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     .any(|he| apart_from_face(axes, Item::Face(x.face_of_linked(he))))
         });
         let Some(screen) = screen else {
+            #[cfg(any(test, feature = "test-support"))]
+            if crate::screen_probe::behind() {
+                let (x, mut y, mut contacts) = (&*x, y.clone(), ContactAcc::default());
+                crate::screen_probe::parted(|| {
+                    let edge = x.proven_edge(edge_key);
+                    let event = curved_face_arm(x, &mut y, x_is, edge, face, declared, &mut contacts, band, tol);
+                    crate::screen_probe::answer(match &event {
+                        Ok(CurvedEvent::Pierce { at, .. }) => format!("edge Pierce {at:?}"),
+                        Ok(event) => format!("edge {event:?}"),
+                        Err(_) => "edge Err".into(),
+                    }.chars().take(60).collect());
+                });
+            }
             return Ok(Examined::Clear);
         };
         let mut arm = || {

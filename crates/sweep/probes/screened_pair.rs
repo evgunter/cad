@@ -499,6 +499,143 @@ fn a_kept_test_speaks_before_the_pair_it_stands_in_front_of() {
     assert!(certified[1] >= certified[0], "certified of the box, main and head: {certified:?}");
 }
 
+/// A round with a notch `g` radians wide, so two walls on one
+/// cylinder, and a wedge standing on its top, one edge going up from the
+/// notch's far corner: on the near wall's carrier, and off that wall at every
+/// member, since the two are turned together. The union.
+fn past_a_notch<T: Take>(turn: T, fine: bool, main: bool) -> Record {
+    let tol = Tol::witness();
+    let k = T::from_f64;
+    let r = k(1.0);
+    // Points on one circle at every `r`, exactly: whole numbers over a power of
+    // two.
+    let (unit, radius, [first, near, far, last]) = if fine {
+        (32768.0, 32045.0, [(24124.0, -21093.0), (24205.0, 21000.0), (24124.0, 21093.0), (-11475.0, 29920.0)])
+    } else {
+        (1024.0, 1105.0, [(943.0, -576.0), (952.0, 561.0), (943.0, 576.0), (-425.0, 1020.0)])
+    };
+    let on = |(x, y): (f64, f64), by: f64| Point2::new(r * k(by * x / unit), r * k(by * y / unit));
+    let az = |(x, y): (f64, f64)| y.atan2(x);
+    let line = profile::Segment::Line;
+    let arc = |a, b| {
+        profile::Segment::Arc(geom_core::Arc2 {
+            centre: Point2::new(k(0.0), k(0.0)),
+            radius: r * k(radius / unit),
+            sweep: k(az(b) - az(a)),
+        })
+    };
+    let round = profile::RawLoop::new([
+        (on(first, 1.0), arc(first, near)),
+        (on(near, 1.0), line),
+        (on(near, 0.75), line),
+        (on(far, 0.75), line),
+        (on(far, 1.0), arc(far, last)),
+        (on(last, 1.0), line),
+        (on((-300.0, -100.0), 1.0 / 32.0), line),
+    ]);
+    let wedge = vec![(on(far, 1.0), k(0.0)), (on(last, 0.75), k(0.0)), (on(last, 0.25), k(0.0))];
+    let round = sweep::test_support::extruded(profile::SketchPlane::<T>::xy(), vec![round], k(1.0), tol);
+    let round = taken::<T>(round, tol).expect("the round");
+    let wedge = taken::<T>(prism_at(wedge, k(1.0), k(1.0), tol), tol).expect("the wedge");
+    // Both turned alike, so nothing between them moves.
+    let turn = RigidMotion::rotation(geom_core::UnitVec3::exact_z(), turn).expect("a turn");
+    let turned = |body: &T::Finished| {
+        FinishedBody::moved_by(body, &Isometry::Proper(turn), tol).ok().expect("it turns")
+    };
+    recorded::<T>(&turned(&round), &turned(&wedge), 0, main)
+}
+
+/// The same with every side of the round curved, so that no normal parts the
+/// wedge's edge from the near wall and the axis between the two anchors is
+/// asked, and `deep` how far down the round runs.
+fn past_a_curved_notch<T: Take>(deep: T, g: f64, op: u8, main: bool) -> Record {
+    let tol = Tol::witness();
+    let k = T::from_f64;
+    let deg = core::f64::consts::PI / 180.0;
+    let at = |r: f64, az: f64| (r * az.cos(), r * az.sin());
+    let (first, near, far, last) = (-40.0 * deg, 36.0 * deg, 36.0 * deg + g, 120.0 * deg);
+    let v = |(x, y): (f64, f64), bulge: f64| (Point2::new(k(x), k(y)), k(bulge));
+    let turn = |a: f64, b: f64| ((b - a) / 4.0).tan();
+    let round = vec![
+        v(at(1.0, first), turn(first, near)),
+        v(at(1.0, near), 0.05),
+        v(at(0.7, 50.0 * deg), -0.05),
+        v(at(1.0, far), turn(far, last)),
+        v(at(1.0, last), -0.1),
+    ];
+    let corner = at(1.0, far);
+    let from = |az: f64| (corner.0 + 0.4 * (az * deg).cos(), corner.1 + 0.4 * (az * deg).sin());
+    let wedge = vec![v(corner, 0.0), v(from(255.0), 0.1), v(from(300.0), 0.0)];
+    let round = taken::<T>(prism_at(round, k(1.0) - deep, deep, tol), tol).expect("the round");
+    let wedge = taken::<T>(prism_at(wedge, k(1.0), k(1.0), tol), tol).expect("the wedge");
+    recorded::<T>(&round, &wedge, op, main)
+}
+
+#[test]
+fn an_edge_past_a_curved_notch() {
+    let budget = SymBudget { max_terms: 4096, max_degree: 128 };
+    let mut bad = Vec::new();
+    probe::read_behind(true);
+    let leaf = |g: f64, half: f64, main: bool| {
+        std::panic::catch_unwind(|| with_session_rules(budget, SymRules::shipped(), || {
+            let (lo, hi) = (1.0 - half, 1.0 + half);
+            let v = Sym::param_over(ParamSymbol::new(0xd1), Interval::from_bounds(lo, hi), lo, hi);
+            past_a_curved_notch::<S>(v, g, 0, main)
+        }).0).ok()
+    };
+    let cases: Vec<(f64, f64)> = [0.003, 1e-3, 1e-4].iter().flat_map(|&g| [0.2, 0.1, 0.03, 0.01].map(|h| (g, h))).collect();
+    let next = AtomicU64::new(0);
+    let found = std::sync::Mutex::new(&mut bad);
+    std::thread::scope(|s| for _ in 0..4 {
+        std::thread::Builder::new().stack_size(64 << 20).spawn_scoped(s, || while let Some(&(g, half)) = cases.get(next.fetch_add(1, Ordering::Relaxed) as usize) {
+            let Some(head) = leaf(g, half, false) else { println!("notch {g} half {half}: panics"); continue };
+            let off: Vec<_> = head.screens.iter().filter(|s| s.off_face).collect();
+            println!("notch {g} half {half}: {} open {:?} off {off:?}", head.outcome, head.open);
+            if off.iter().any(|s| s.open && !s.kept) {
+                let witness = past_a_curved_notch::<f64>(1.0, g, 0, false);
+                let members = [-1.0, -0.5, 0.5, 1.0].map(|u| past_a_curved_notch::<f64>(1.0 + u * half, g, 0, false));
+                let named = |r: &Record| r.rows.iter().filter(|r| r.contains("edge_faces") && r.contains("Named")).cloned().collect::<Vec<_>>();
+                let (here, there) = (named(&head), named(&witness));
+                let more: Vec<_> = here.iter().filter(|r| !there.contains(r)).collect();
+                println!("  the box names {} pairs, its witness {}; only the box: {more:?}; members as the witness {}", here.len(), there.len(), members.iter().all(|m| named(m) == there));
+                found.lock().unwrap().push((g, half, verdict(&head, &witness)));
+            }
+        }).unwrap();
+    });
+    assert!(bad.is_empty(), "{bad:?}");
+}
+
+/// **An edge whose end is a vertex of the next wall is no answer about this
+/// one.** Red where the box, which cannot show the two apart, reads the pair as
+/// standing and leaves nothing open: no member's does.
+#[test]
+fn an_edge_that_ends_past_a_notch_leaves_the_near_walls_gap_open() {
+    let budget = SymBudget { max_terms: 4096, max_degree: 128 };
+    let mut bad = Vec::new();
+    for (g, fine) in [(0.0158, false), (0.00385, true)] {
+        let witness = [true, false].map(|main| past_a_notch::<f64>(0.0, fine, main));
+        println!("== notch {g}: witness {} open {:?} screens {:?}", witness[1].outcome, witness[1].open, witness[1].screens);
+        for wide in [0.1, 0.5, 2.0] {
+            let half = g * wide;
+            for (i, main) in [true, false].into_iter().enumerate() {
+                let (lo, hi) = (-half, half);
+                let leaf = with_session_rules(budget, SymRules::shipped(), || {
+                    let v = Sym::param_over(ParamSymbol::new(0xd1), Interval::from_bounds(lo, hi), lo, hi);
+                    past_a_notch::<S>(v, fine, main)
+                }).0;
+                let v = verdict(&leaf, &witness[i]);
+                let at = leaf.rows.iter().zip(&witness[i].rows).position(|(a, b)| a != b);
+                println!("  half {half} main {main}: {} open {:?} first {:?} -> {v}; parts at {:?}\n     {:?}", leaf.outcome, leaf.open, leaf.first,
+                    at.map(|at| (&leaf.rows[at], &witness[i].rows[at])), leaf.screens.iter().filter(|s| s.open || s.off_face).collect::<Vec<_>>());
+                if leaf.screens.iter().any(|s| s.open && !s.kept && s.off_face) {
+                    bad.push((g, half, v));
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{bad:?}");
+}
+
 /// A rod with cone ends and a groove, so two walls on one cylinder and no
 /// planar face, and a second one whose wall goes on from the upper wall's rim:
 /// its seam's end is a vertex of the upper wall and lies on the lower one's
@@ -536,6 +673,54 @@ fn two_rods_aside() {
             }
         }
     }
+}
+
+/// **What the reading behind the test says of a pair that the test parts**, at
+/// `f64`: clear, or nothing. Red where it says that the two share a point, which
+/// `Screen` takes for every member's answer.
+#[test]
+fn a_parted_pair_never_reads_as_sharing_a_point() {
+    let var = |n: &str, d: u64| std::env::var(n).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
+    probe::read_behind(true);
+    let shares = |s: &probe::Row| {
+        s.parted && (s.answer.contains("recorded: true") || s.answer.contains("Recorded") || s.answer.contains("Pierce") || s.answer.contains("refuse Loop"))
+    };
+    let notch = past_a_notch::<f64>(0.0, false, false);
+    println!("the notch: {:#?}", notch.screens);
+    let mut found: Vec<String> = notch.screens.iter().filter(|s| shares(s)).map(|s| format!("the notch: {s:?}")).collect();
+    let next = AtomicU64::new(var("RSP_FROM", 1));
+    let start = Instant::now();
+    let all = std::sync::Mutex::new((Tally::default(), Vec::<String>::new()));
+    std::thread::scope(|s| {
+        for _ in 0..4 {
+            std::thread::Builder::new().stack_size(64 << 20).spawn_scoped(s, || {
+                probe::read_behind(true);
+                let (mut t, mut odd) = (Tally::default(), Vec::new());
+                while start.elapsed() < Duration::from_secs(var("RSP_SECS", 40)) {
+                    let seed = next.fetch_add(1, Ordering::Relaxed);
+                    let c = if seed % 2 == 0 { two_rods(&mut Rng(seed)) } else { case(seed) };
+                    let Ok(Some(r)) = std::panic::catch_unwind(|| run::<f64>(&c, c.mid(), false)) else { t.add("no body"); continue };
+                    t.add("cases");
+                    for s in r.screens.iter().filter(|s| s.parted) {
+                        let of: String = s.answer.chars().take_while(|c| !c.is_ascii_digit()).take(44).collect();
+                        t.add(format!("parted: {of}{}", if s.off_face { " OFF FACE" } else { "" }));
+                        if shares(s) { odd.push(format!("seed {seed}: {s:?}")); }
+                    }
+                }
+                let mut all = all.lock().unwrap();
+                for (k, n) in t.0 { *all.0.0.entry(k).or_default() += n; }
+                all.1.extend(odd);
+            }).unwrap();
+        }
+    });
+    let (t, odd) = all.into_inner().unwrap();
+    println!("{:#?}", t.0);
+    let on_face = odd.iter().filter(|o| o.contains("off_face: false")).count();
+    println!("sharing: {}, of them {on_face} with no end off the face", odd.len());
+    found.extend(odd);
+    for f in found.iter().take(12) { println!("{f}"); }
+    for f in found.iter().filter(|o| o.contains("off_face: false")).take(12) { println!("ON FACE {f}"); }
+    assert!(found.is_empty());
 }
 
 #[test]

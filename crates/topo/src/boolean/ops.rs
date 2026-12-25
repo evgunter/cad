@@ -3073,6 +3073,19 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
                 };
                 let screen = crate::separating::screened(axes, (a, b), band, apart);
                 let Some(screen) = screen else {
+                    #[cfg(any(test, feature = "test-support"))]
+                    if crate::screen_probe::behind() {
+                        crate::screen_probe::parted(|| {
+                            let on = evented(fa.face, fb.face);
+                            let mut charts = ChartCache::default();
+                            let read = pair_verdict((a, fa), (b, fb), sections, coincident, band, on, &mut charts);
+                            crate::screen_probe::answer(match &read {
+                                Ok(Ok(c)) => format!("faces {c:?} evented {on}"),
+                                Ok(Err(r)) => format!("faces refuse {r:?}"),
+                                Err(_) => "faces Err".into(),
+                            });
+                        });
+                    }
                     return (CandidateRead::Clear, Ok(None));
                 };
                 let certify = || {
