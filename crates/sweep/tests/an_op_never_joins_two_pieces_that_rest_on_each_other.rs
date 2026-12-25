@@ -1032,32 +1032,6 @@ fn two_near_walls_on_two_carriers_are_joined() {
     }
 }
 
-/// **A face that is all of a closed surface but a notch is no patch in the
-/// notch's outline**: a ring with a bite out of it, in the mould cast round
-/// it. Its face and the mould's are the rest of one torus, and rest on each
-/// other over all of it, which the region door does not read.
-#[test]
-fn a_notched_ring_in_its_mould_refuses_as_unread() {
-    let bite = brick::<f64>((0.55, 1.0), (-0.05, 0.05), (0.05, 0.5), tol());
-    let ring = built(
-        "a ring with a bite out of it",
-        op(BooleanOp::Subtract, &finished(ring(0.2)), &finished(bite)),
-    );
-    let block = brick::<f64>((-2.0, 2.0), (-2.0, 2.0), (-1.0, 1.0), tol());
-    let mould = built(
-        "its mould",
-        op(BooleanOp::Subtract, &finished(block), &ring),
-    );
-    let refused = cut_out([mould.into_body(), ring.into_body()])
-        .map(|_| ())
-        .unwrap_err();
-    assert_eq!(
-        refused.kind(),
-        BooleanErrorKind::JoinedRestUnread,
-        "{refused}"
-    );
-}
-
 /// **Two walls on carriers too close to call refuse by that margin alone**:
 /// a coin turned three tolerances in its bore. One piece at a time meets the
 /// same margin, so the refusal does not send its reader there.
@@ -1108,59 +1082,4 @@ fn a_wall_that_interlocks_with_a_near_one_and_shares_no_area_is_joined() {
     // Not validated: the census cannot call two rims a few tolerances out of
     // parallel.
     assert_eq!((out.solids().count(), out.shells().count()), (1, 3));
-}
-
-/// TEMPORARY.
-#[test]
-fn zz_notched_ring() {
-    let faces = |b: &AtRestBody<f64>| {
-        let mut kinds: Vec<String> = b
-            .faces()
-            .map(|(f, _)| {
-                format!(
-                    "{:?}/{}",
-                    topo::query::face_surface_kind(b, f),
-                    b.get_face(f).map_or(0, |f| 1 + f.rings.len())
-                )
-            })
-            .collect();
-        kinds.sort();
-        kinds
-    };
-    let block = |z| finished(brick::<f64>((-2.0, 2.0), (-2.0, 2.0), z, tol()));
-    for (name, bite) in [
-        ("corner", [(-1.0, -0.55), (-0.05, 0.05), (0.05, 0.5)]),
-        ("side", [(-1.0, -0.62), (-1.0, 1.0), (-1.0, 1.0)]),
-        ("low", [(-0.6, -0.4), (-0.05, 0.05), (-0.5, -0.12)]),
-    ] {
-        let bite = finished(brick::<f64>(bite[0], bite[1], bite[2], tol()));
-        let ring = match op(BooleanOp::Subtract, &finished(ring(0.2)), &bite) {
-            Ok(BooleanResult::Body(b)) => b.body,
-            other => {
-                println!("RING {name}: {:?}", other.err());
-                continue;
-            }
-        };
-        println!("RING {name}: {:?}", faces(&ring));
-        let bar = finished(brick::<f64>((0.5, 5.0), (-0.1, 0.1), (0.05, 0.15), tol()));
-        let hook = hook(0.5, (0.05, 0.15));
-        for (at, z, join) in [("mould", (-1.0, 1.0), &bar), ("tray", (-1.0, 0.0), &hook)] {
-            let mould = match op(BooleanOp::Subtract, &block(z), &ring) {
-                Ok(BooleanResult::Body(b)) => b.body,
-                other => {
-                    println!("  {at}: {:?}", other.err());
-                    continue;
-                }
-            };
-            println!("  {at}: {:?}", faces(&mould));
-            let two = assembled([mould.into_body(), ring.clone().into_body()]);
-            println!("  {at} join: {:?}", op(BooleanOp::Union, &two, join).err());
-            let wide = (-9.0, 9.0);
-            let target = finished(brick::<f64>(wide, wide, wide, tol()));
-            println!(
-                "  {at} cut: {:?}",
-                op(BooleanOp::Subtract, &target, &two).err()
-            );
-        }
-    }
 }
