@@ -678,3 +678,9 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 2026-12-25, 21:40Z
 
 - **PR 10991, wrong lasting names (P0), is frozen** at a5a5848265 and out for its second full review, by another reviewer. Six kinds of pose at a vertex have no wrong class now, where main has up to 305 of 1,388; as many pairs refuse as on main in those six. Of 29 driven documents 30 leaves certify against main's 25, with three documents losing; the lane says next what those were. PR 10855 moves up onto this head.
+
+2026-12-25, 22:05Z
+
+- **The red of PR 10525 is cured on its lane's tree**: an edge whose end a member may be inside of waits at the near bound of all that a met edge would take. No member refuses beside a clean box in 900 with it, 54 to 66 of about 1,100 without; `f64` is unmoved. No wrong certificate of a whole question was found without it (687 boxes, 3,435 members), so the fault stayed within one ray, as far as the draw shows. Two members that answered otherwise in one run are still to be read.
+- **The two red rows change what they ask**, on terms: a ray's refusal and side stay, and the record is compared for the whole walk over the same bodies, where a leaf reads it. The reason, and a fault that reddens them, go with it.
+- SPLICE met the slowness that PR 11182 mends, on a main from before it, and times its rows again.
