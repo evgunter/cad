@@ -18,7 +18,8 @@
 use editor_core::eval::ProfilePieces;
 use pncad::document::{
     Dimension, Doc, DrawnPiece, Evaluation, Failure, Formula, LoftMatch, LoftStrut, LoftStrutEnd,
-    Node, NodeErrorKind, ProfileProgram, RecipeNodeId, Sentence, SlotId, StrutId, ValuePayload,
+    Node, NodeError, NodeErrorKind, ProfileProgram, RecipeNodeId, Sentence, SlotId, StrutId,
+    ValuePayload,
 };
 use pncad::geom_core::{Point3, RigidMotion};
 use pncad::sweep::{LoftError, SkinError};
@@ -364,9 +365,9 @@ pub struct Tried {
 /// **Why a loft tried does not build.**
 #[derive(Clone, Debug)]
 pub enum Refused {
-    /// The loft's own failure.
+    /// The loft's failure, or that of a node before it.
     Failed(Box<Failure>, Blames),
-    /// It was not reached, or not written: what stood in the way, in
+    /// It was not tried, or not written: what stood in the way, in
     /// words.
     Unreached(Sentence),
 }
@@ -387,9 +388,20 @@ pub enum Blames {
 }
 
 impl Blames {
-    /// Of a loft that failed with `kind`.
+    /// Of the loft `loft`, which has no value for `error`: its own, or
+    /// that of a node before it, which no value of this loft answers though
+    /// it be another loft's.
     #[must_use]
-    pub fn of(kind: &NodeErrorKind) -> Self {
+    pub fn of(loft: RecipeNodeId, error: &NodeError) -> Self {
+        if error.node == loft {
+            Self::of_kind(&error.kind)
+        } else {
+            Self::Another
+        }
+    }
+
+    /// Of a loft that failed with `kind`.
+    fn of_kind(kind: &NodeErrorKind) -> Self {
         match kind {
             NodeErrorKind::LoftStrut { .. } => Self::Match,
             NodeErrorKind::Skin { error, .. } => Self::of_skin(error),
@@ -794,13 +806,26 @@ mod tests {
             },
         }]);
         let turning = LoftError::NotFinished { findings: turning };
-        assert_eq!(Blames::of(&NodeErrorKind::Loft(turning)), Blames::Values);
+        assert_eq!(
+            Blames::of_kind(&NodeErrorKind::Loft(turning)),
+            Blames::Values
+        );
         let alone = SkinError::Section {
             section: 1,
             source: pncad::sweep::ProfileRefusal::Empty,
         };
         let alone = NodeErrorKind::Loft(LoftError::Skin(alone));
-        assert_eq!(Blames::of(&alone), Blames::Another);
+        assert_eq!(Blames::of_kind(&alone), Blames::Another);
+    }
+
+    /// *Red if* a loft that could not be tried may be committed, or is told
+    /// as a match that fails.
+    #[test]
+    fn a_loft_not_tried_is_withheld_and_blames_no_match() {
+        let refused = Refused::Unreached("the run stopped".to_owned().into());
+        assert_eq!(refused.blames(), Blames::Another);
+        let withheld = refused.withheld().expect("withheld");
+        assert!(!withheld.contains("match"), "{withheld}");
     }
 
     /// *Red if* the row fills in a choice whose trial does not build, or

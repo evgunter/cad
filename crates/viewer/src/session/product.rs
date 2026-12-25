@@ -789,7 +789,7 @@ impl Bench {
         let refused = match (failed, ran.usable(node)) {
             (Some(error), _) => Some(Refused::Failed(
                 Box::new(error.failure(&doc, Speaker::of(&doc).within(&ran))),
-                Blames::of(&error.kind),
+                Blames::of(node, error),
             )),
             (None, Err(standing)) => Some(Refused::Unreached(standing.spoken(&doc))),
             (None, Ok(_)) => None,

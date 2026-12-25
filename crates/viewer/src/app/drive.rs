@@ -3910,6 +3910,63 @@ mod loft_match {
         assert!(shown.contains("there is no point to click"), "{shown}");
     }
 
+    /// **A loft on a section that another loft took down with it is
+    /// withheld**: that loft's heights answer the failure, and none of this
+    /// one's do.
+    ///
+    /// *Red if* a failure before the loft is sorted as the loft's own.
+    #[test]
+    fn a_loft_after_one_that_failed_is_not_said_to_match() {
+        use pncad::document::SlotId;
+        let mut driver = five_struts_reopened();
+        click(&mut driver, "Cancel");
+        let node = loft(&driver);
+        let face = crate::session::FaceSelection {
+            name: pncad::prelude::StableName {
+                kind: pncad::prelude::EntityKind::Face,
+                node,
+                path: vec![pncad::prelude::RoleSeg::Cap(pncad::prelude::CapEnd::End)],
+            },
+            node,
+            body: 0,
+        };
+        let chains = vec![crate::test_support::rectangle_chain(
+            [0.001, 0.001],
+            0.004,
+            0.004,
+        )];
+        driver.app.perform_batch(vec![SessionOp::DrawOnFace {
+            face,
+            traced: Vec::new(),
+            chains,
+        }]);
+        driver.settle().expect("settles");
+        let slot = SlotId::StationSlide {
+            section: 1,
+            step: 0,
+        };
+        driver.app.perform_batch(vec![SessionOp::SetSlotExpression {
+            node,
+            slot,
+            text: "0 mm".to_owned(),
+        }]);
+        driver.settle().expect("settles");
+        assert!(!builds(&driver), "the first loft's height");
+        let drawn = driver.session().doc().ids();
+        let drawn = drawn[drawn.len() - 1];
+        driver.app.tools.open(crate::tools::ToolKind::Loft);
+        for profile in [drawn, drawn] {
+            let doc = driver.session().doc().clone();
+            let tool = driver.app.tools.loft_mut().expect("open");
+            tool.pick(&doc, profile);
+        }
+        driver.settle().expect("settles");
+        click(&mut driver, "In order");
+        let shown = driver.dump();
+        assert!(!shown.contains("the sections match"), "{shown}");
+        assert!(driver.click("Commit loft", 0).is_err(), "{shown}");
+    }
+
     /// **A match is committed under a refusal that the loft's own values
     /// answer**: its sections stand at one height, which is a row of the
     /// loft's and no fault of the match.
