@@ -97,6 +97,10 @@ fn a_box_answers_a_pair_as_every_member_does() {
         } else {
             3 + rng.below(3)
         };
+        // Half the loops of two stand still: a box of one point is no wider than
+        // its own rounding, so there it answers most often where a member
+        // reads a second touch.
+        let still = loop_of == 2 && rng.below(2) == 0;
         for i in 0..loop_of + 2 {
             let mut at = (rng.range(-2.0, 2.0), rng.range(-2.0, 2.0));
             let off = [0.0, 0.3, 1.0, 5.0, 10.0, 40.0][rng.below(6)]
@@ -134,7 +138,7 @@ fn a_box_answers_a_pair_as_every_member_does() {
             };
             corners.push(Corner {
                 at,
-                speed: moves[rng.below(4)],
+                speed: moves[if still { 0 } else { rng.below(4) }],
                 turn,
             });
         }

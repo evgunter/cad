@@ -3561,6 +3561,65 @@ mod pair_question_rows {
         assert!(got.is_err(), "{got:?}");
     }
 
+    /// **What a pair leaves open is kept, or a box answers for a member that
+    /// refuses.** Loops of two, a near-full arc and what closes it, read at
+    /// `f64` and over the box of that one point: the two tangents at a corner
+    /// part by less than the arc's own end resolves, so a side that the box
+    /// leaves open is the only sign that a member may read a second touch.
+    ///
+    /// Red with everything left undecided dropped: the first loop at an ε of
+    /// 10⁻⁹, the others at the least.
+    #[test]
+    fn a_loop_of_two_the_box_answers_reads_so_at_its_member() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        type At = (f64, f64);
+        fn read<T: Decide>(ends: [(At, f64); 2], band: Band) -> (String, usize) {
+            let k = T::from_f64;
+            let side = |i: usize| {
+                let ((from, turn), (to, _)) = (ends[i], ends[1 - i]);
+                let [a, b] = [from, to].map(|p: At| Point2::new(k(p.0), k(p.1)));
+                let (chord, middle) = (b - a, a.mid(b));
+                let off = k(0.5 / (turn / 2.0).tan());
+                let kind = if turn == 0.0 {
+                    Segment::Line
+                } else {
+                    Segment::Arc(Arc2 {
+                        centre: Point2::new(middle.x - chord.y * off, middle.y + chord.x * off),
+                        radius: chord.norm() * k(0.5 / (turn / 2.0).sin().abs()),
+                        sweep: k(turn),
+                    })
+                };
+                let built = seg::build_seg(a, b, kind, seg::Consistency::ByConstruction, band);
+                built.ok().unwrap()
+            };
+            let bracket = Bracket::open();
+            let got = judge_pair(&[vec![side(0), side(1)]], (0, 0), (0, 1), band);
+            (format!("{got:?}"), bracket.finish().escalations.len())
+        }
+        let short = |deficit: f64| {
+            let turn = core::f64::consts::TAU - deficit;
+            [
+                ((0.1, 0.1), turn),
+                ((0.1 + 0.6 * 0.02, 0.1 + 0.8 * 0.02), 0.0),
+            ]
+        };
+        let drawn = [
+            (
+                (0.020_379_526_169_636_96, -0.005_897_764_076_564),
+                6.283_097_747_107_916,
+            ),
+            (
+                (0.028_481_784_316_415_293, 0.031_813_144_324_576_326),
+                6.283_169_973_050_485,
+            ),
+        ];
+        for ends in [drawn, short(2e-4), short(5e-4)] {
+            let (said, open) = read::<Interval>(ends, band);
+            let (own, _) = read::<f64>(ends, band);
+            assert!(open > 0 || said == own, "{ends:?}: {said}, and {own}");
+        }
+    }
+
     /// `(2, 1)–(x, 1)` and `(x, 2)–(0, 2)`, an L's shelf and its top: they
     /// stand 1 m apart and end level at `x`, so their projections on the
     /// shelf are a gap of zero apart at every `x`. Over a box that gap is
