@@ -1314,6 +1314,7 @@ fn reach_over<T: Decide>(
             let axis = frame.axis_unit();
             let (cover, across) = read()?;
             let (below, above) = match arm {
+                // cover-reader: two-sided — the section table's plane-cylinder arm reads the face's axial range as the pose's lever, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one reads a decided tilt in band
                 Arm::Face => crate::cover::axial_range(&cover, p, axis.get()),
                 Arm::Wall => (across.length(), across.length()),
             };
@@ -1969,7 +1970,7 @@ pub(crate) enum SectionReach<T: Real> {
 
 /// **A plane×cylinder wall face's reach from the one point it is read
 /// from**: how far it reaches either way along the cylinder's axis from
-/// `at` ([`crate::cover::face_axial_range`]), and its farthest distance
+/// `at` ([`crate::cover::axial_range`]), and its farthest distance
 /// from `at` ([`crate::cover::face_reach_from`]), both read off the
 /// face's cover.
 #[derive(Clone, Copy, Debug)]
