@@ -87,6 +87,8 @@ No leg reached its budget: 47 to 104 minutes for the whole job, against 87 to
 
 ## Night 3 of 3: 2026-12-25 (run 51731502766)
 
-No leg reached its budget: 50 to 134 minutes for the whole job. Closed. The
+No leg reached its budget: 50 to 134 minutes for the whole job. `full suite
+coverage` read the least-ε row as missing, by its artifacts' new name alone: its
+legs' own totals are the whole listing. Closed. The
 budget stays at 180, since the longest leg passed the old 105 again and a
 budget costs only the minutes a leg uses.

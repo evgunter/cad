@@ -144,7 +144,11 @@ are fixed or gone.
 Confirms, and tested the cap again. All ten legs reported, and each row's legs
 add up to the 29,784 tests listed. No test was killed for memory. Four legs met
 the 12 GB cap; the largest paged 11.8 and 12.9 GB (1e-6 2of2, default 3of3) and
-ended in 80 and 83 minutes. Closed.
+ended in 80 and 84 minutes. Rows of `vessel` and `die_composed_tour` that had
+passed in 1 to 22 minutes ran to their 30-minute end beside the paging, but they
+did so too in legs that used no swap, so the cap is not the cause (GREEN holds
+`vessel`'s: `main-red-the-vessels-lane-parity-does-not-end-since-a-path-reads-each-edge-clear`).
+Closed.
 
 `full suite coverage` was red that night for two reasons that are not legs: the
 least-eps artifacts had a new name that the list it was told did not carry
