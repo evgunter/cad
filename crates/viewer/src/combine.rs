@@ -3739,7 +3739,7 @@ pub fn step_clear_of(
     }
     let measured = |chord: f64| {
         let meshes = bodies.iter().map(|body| {
-            pncad::mesh::tessellate(body.holding().at_f64(), chord, tol).map_err(|error| {
+            pncad::mesh::tessellate(body.finished(), chord, tol).map_err(|error| {
                 StepClearFault::Unmeasured {
                     input: spoken(),
                     error,

@@ -486,10 +486,7 @@ fn a_ray_whose_own_crossing_is_as_wide_as_the_box_reads_no_pair() {
             let profile = Profile::new(SketchPlane::<Boxed>::xy(), vec![bulge_loop(square)])
                 .validate(tol)
                 .map_err(|e| format!("{e:?}"))?;
-            let extrusion = Extrusion::Distance {
-                depth: h,
-                side: ExtrudeSide::Along,
-            };
+            let extrusion = Extrusion::straight(h, ExtrudeSide::Along);
             sweep::test_support::extrude_construction(&profile, extrusion, tol)
                 .map(|built| built.body)
                 .map_err(|e| format!("{e:?}"))
