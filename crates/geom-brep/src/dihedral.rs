@@ -1340,8 +1340,8 @@ pub fn classify_seam<T: Decide>(
         None => band,
     };
     let [a, b] = [
-        seam_face_reading(faces[0], p, reach.below(), lane, band)?,
-        seam_face_reading(faces[1], p, reach.below(), lane, band)?,
+        seam_face_reading(faces[0], p, reach, lane, band)?,
+        seam_face_reading(faces[1], p, reach, lane, band)?,
     ];
     let arm = [a.hi, b.hi]
         .into_iter()
@@ -1409,7 +1409,7 @@ struct SeamFaceReading<'a, T: Real> {
 fn seam_face_reading<'a, T: Decide>(
     face: SeamFace<'a, T>,
     p: Point3<T>,
-    reach: geom_core::Lever<T>,
+    reach: ReachBounds<'_, T>,
     lane: Option<impl crate::NurbsLaneOf<T>>,
     band: Band,
 ) -> Result<SeamFaceReading<'a, T>, SeamEscalation> {
@@ -1440,12 +1440,26 @@ fn seam_face_reading<'a, T: Decide>(
     let net_reach = crate::ExtentBall::of_cover_from(net.as_ref(), p).lever();
     let jet =
         crate::regular_jet(chart, uv, net_reach.length(), band).map_err(SeamEscalation::Crease)?;
-    let (normal, _) =
-        crate::chart_normal_at(chart, crate::FaceSense::ALONG, &jet, uv, net_reach, band)
-            .map_err(SeamEscalation::Crease)?;
+    // A smooth class is one over the farther face's reach, so what turn at the
+    // chart's own seam is none is read there too: else the two ends of the
+    // chart, one point, could answer apart. An analytic face's arm may cap
+    // the class shorter, and the turn is then read the stricter.
+    let turn_over = || {
+        let far = reach.above(band).unwrap_or_else(|| reach.below());
+        net_reach.max(far)
+    };
+    let (normal, _) = crate::dihedral_side::chart_normal_turning(
+        chart,
+        crate::FaceSense::ALONG,
+        &jet,
+        uv,
+        (net_reach, turn_over),
+        band,
+    )
+    .map_err(SeamEscalation::Crease)?;
     Ok(SeamFaceReading {
         normal: normal.vec(),
-        lo: crate::chart_curvature_arm(lane, chart, p, reach),
+        lo: crate::chart_curvature_arm(lane, chart, p, reach.below()),
         hi: None,
         jet: FaceJet::on_row(jet, row),
         bracketed: true,
@@ -5265,6 +5279,66 @@ mod seam_rows {
                 matches!(got, Err(SeamEscalation::Crease(_))),
                 "{v}: {got:?}"
             );
+        }
+    }
+
+    /// **A closed chart's seam answers alike from its two ends, however far
+    /// the other face runs**: the loop comes back to its seam turned by 0.8
+    /// of a zero over 4 m, more than its own net reaches, and lies on the
+    /// floor. Over a metre it is smooth from both ends. Over 10 m the turn is
+    /// two zeros and refuses in band, and over 100 m it is a crease, from both
+    /// ends: levered at the net alone the first end reads smooth and the
+    /// second refuses at the wedge. The far reach is the one that counts where
+    /// the seam knows it from both sides.
+    #[test]
+    fn a_closed_charts_seam_answers_alike_from_both_ends_at_any_reach() {
+        struct Above(f64);
+        impl crate::ReadAbove<f64> for Above {
+            fn above(&self) -> Option<geom_core::Lever<f64>> {
+                Some(fixture_lever(self.0))
+            }
+        }
+        let b = band();
+        let (sin, cos) = (0.8 * b.zero() / 4.0).sin_cos();
+        let loop_ = integral(
+            KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.25, 0.5, 0.75, 1.0, 1.0, 1.0], 2).unwrap(),
+            &[
+                (0.0, 0.0),
+                (1.0, 0.0),
+                (1.0, 2.0),
+                (-1.0, 2.0),
+                (-cos, -sin),
+                (0.0, 0.0),
+            ],
+        );
+        let net = geom::cover::Cover::net(loop_.control().to_vec());
+        let reach = crate::ExtentBall::of_cover_from(net.as_ref(), ORIGIN).lever();
+        assert!(reach.length() < 4.0, "the net's reach is {reach:?}");
+        let floor = plane(Vec3::new(0.0, 0.0, 1.0));
+        for (far, want) in [(1.0, "smooth"), (10.0, "in band"), (100.0, "crease")] {
+            let above = Above(far);
+            for v in [0.0, 1.0] {
+                for (bounds, reach) in [
+                    ("exact", crate::ReachBounds::exact(fixture_lever(far))),
+                    ("lazy", crate::ReachBounds::lazy(fixture_lever(1.0), &above)),
+                ] {
+                    let got = classify_seam(
+                        [at(&loop_, v), SeamFace::Analytic(&floor)],
+                        ORIGIN,
+                        None,
+                        reach,
+                        Some(NurbsLane::certified()),
+                        b,
+                    );
+                    let says = match got {
+                        Ok(DihedralClass::Smooth) => "smooth",
+                        Err(SeamEscalation::Crease(Err(_))) => "in band",
+                        Err(SeamEscalation::Crease(Ok(_))) => "crease",
+                        _ => "another",
+                    };
+                    assert_eq!(says, want, "{bounds} {far} m from {v}: {got:?}");
+                }
+            }
         }
     }
 

@@ -87,3 +87,11 @@ corner that straddles the run. `chart_normal_at` asks it of a seam alone, and
 refuses on an interior run by its multiplicity. So the describer's half of
 this row is that one filter. The crossing arm's half (a Krawczyk test over
 the two sides' hull) is not.
+
+**The filter is also `chart_normal_at`'s only guard against two lines near in
+one direction** (the review of PR 11012): a run and a seam, or two runs,
+within the band of one point. It reads the sides of the first line of each
+direction, so the span between the two lines would go unread. Whoever drops
+the filter needs `chart_normal_beside`'s check for two lines there too, with
+a test: a chart whose span between two near lines alone turns the normal
+refuses.

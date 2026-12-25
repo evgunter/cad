@@ -322,14 +322,15 @@ pub enum NormalAtError {
     /// A spline face's chart point lies within the band of a line its
     /// chart's normal is not continuous across (an interior knot run of
     /// multiplicity at least the degree, a closed chart's seam it turns a
-    /// corner at): the face
-    /// has a normal on each side, and no one of them is the normal there
-    /// ([`geom_brep::chart_normal_at`]). As its reading stands
-    /// ([`geom_core::ladder::Refusal::of_crease`]).
+    /// corner at): the face has a normal on each side, and no one of them
+    /// is the normal there ([`geom_brep::chart_normal_at`]). As its reading
+    /// stands ([`geom_core::ladder::Refusal::of_crease`]).
     SplineCrease {
-        /// The band the distance from the line was classified against.
+        /// The band the reading was classified against.
         band: Band,
-        /// That distance, as decided: zero, or in band.
+        /// The point's distance from the line, as decided: zero, or in band.
+        /// At a closed chart's seam, in band, it can be the turn between the
+        /// normals at the chart's two ends, over the reach.
         reading: geom_brep::CreaseReading,
     },
     /// A spline face's chart point lies within the band of a point where

@@ -284,8 +284,10 @@ impl Refusal {
 
     /// **A crease reading's standing**, stated once for every reader of
     /// one (a spline chart's normal at a point within the band of a line
-    /// its normal is not continuous across, or of a pole): a distance in
-    /// band is ranked by its margin, and one decided zero is a limit no
+    /// its normal is not continuous across, or of a pole): a reading in
+    /// band, the point's distance or the turn of the normal across the line
+    /// over the reach, is ranked by its margin, and a decided one (the point
+    /// on a line the normal turns across, or on a pole) is a limit no
     /// tolerance moves, the pose not read (`[failure.taxonomy]` row 2).
     /// The reading is `geom_brep::dihedral_side::CreaseReading`, spelled
     /// out here, whose crate this one does not see.

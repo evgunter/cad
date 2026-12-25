@@ -48,14 +48,14 @@
 //! C⁰ line of the chart it has a value on each side, and the jet at a foot
 //! on the line reads one of them. A foot within the band of either
 //! escalates [`SideEscalation::Crease`]. The irregular point is found from
-//! the jet: `‖m‖·‖S_x‖/‖∂_x m‖`, for
-//! `m = S_u × S_v` and each direction `x`, is a length in meters along
-//! `x` to where `m` vanishes. Where `m` is affine across the gap it is
-//! that arc at a pole, where the speed along `x` holds, and twice it at a
-//! kink, where the speed itself vanishes; on a regular chart it is about
-//! the radius of curvature. An interior knot run of multiplicity at least
-//! the degree ([`geom_core::spline::KnotStructure::crease_runs`]) is a C⁰
-//! line by its multiplicity alone.
+//! the jet: `‖m‖·‖S_x‖/‖∂_x m‖`, for `m = S_u × S_v` and each direction `x`,
+//! is a length in meters along `x` to where `m` vanishes. Where `m` is
+//! affine across the gap it is that arc at a pole, where the speed along `x`
+//! holds, and twice it at a kink, where the speed itself vanishes; on a
+//! regular chart it is about the radius of curvature. An interior knot run
+//! of multiplicity at least the degree
+//! ([`geom_core::spline::KnotStructure::crease_runs`]) is a C⁰ line by its
+//! multiplicity alone.
 //!
 //! **A closed chart's seam, where its two domain ends meet, is a C⁰ line
 //! only where the normal turns across it**, which no knot says. It is
@@ -68,6 +68,18 @@
 //! smooth seam. The speeds the two ends are reached at are not compared,
 //! and need not agree; nor need the curvatures, so the arm there is the
 //! shorter of the two sides'.
+//!
+//! **The turn is levered at the longest length the caller's answer is.**
+//! [`crate::classify_seam`] knows both faces' reach, so it levers the turn at
+//! the longer of that and the chart's own, and the seam's class is the same
+//! read from either end of the chart. A reader of one chart point knows no
+//! other face, and levers it at the reach it was given: for the boolean's
+//! readers ([`chart_point_normal`] at a pierce, a held chord or a slit's
+//! floor, [`chart_normal_beside`] at a corner) that is the chart's control
+//! net's. What they then decide by the normal they lever themselves, at the
+//! sector's, the germ's or the chord's own arm, and nothing there charges the
+//! turn: against a face that runs farther than the net, a turn read as none
+//! can be a displacement past the band.
 //!
 //! **The foot's offset is charged to first order.** The normal at the
 //! foot stands for the normal at `p`, a distance `δ` inside the band
@@ -98,7 +110,9 @@
 //! ([`geom::NurbsSurface::ders_beside`]). A corner that may hold both
 //! sides reads only where the two one-sided normals are decided one
 //! ([`one_normal`]), as on a flat chart with a knot crease or at a smooth
-//! seam.
+//! seam. A line that is near the corner in space and not in the chart is
+//! another sheet's, and there the corner is read as a foot is
+//! ([`chart_normal_at`]), by its own normal or not at all.
 
 use geom::{NurbsSurface, RunSide, SpanBeside, Surface, SurfaceJet};
 use geom_core::decision::Escalation;
@@ -407,7 +421,9 @@ pub enum ChartPointRefusal {
     /// Whether the chart's point there is the point is in band.
     Undecided(Indeterminate),
     /// The chart point lies within the band of a line the chart's normal
-    /// is not continuous across ([`chart_normal_at`]).
+    /// is not continuous across, or is not decided so ([`chart_normal_at`]):
+    /// its distance from the line, or in band the turn of the normal across
+    /// it, over the reach.
     Crease(CreaseReading),
 }
 
@@ -584,6 +600,21 @@ pub fn chart_normal_at<T: Decide>(
     reach: Lever<T>,
     band: Band,
 ) -> Result<(OutwardNormal<T>, Lever<T>), CreaseReading> {
+    chart_normal_turning(chart, sense, jet, (u, v), (reach, || reach), band)
+}
+
+/// [`chart_normal_at`] with the turn of a seam's normals levered at
+/// `turn_over`, read only on a seam: the longer of the chart's reach and the
+/// length the caller levers its own reading at, where it knows that one
+/// ([`crate::classify_seam`]).
+pub(crate) fn chart_normal_turning<T: Decide>(
+    chart: &NurbsSurface<T>,
+    sense: crate::FaceSense,
+    jet: &SurfaceJet<T>,
+    (u, v): (T, T),
+    (reach, turn_over): (Lever<T>, impl FnOnce() -> Lever<T>),
+    band: Band,
+) -> Result<(OutwardNormal<T>, Lever<T>), CreaseReading> {
     let lines = creases_near(chart, jet.point, (u, v), band);
     // An interior run is a crease by its multiplicity.
     if let Some(run) = lines.iter().find(|line| line.seam_end.is_none()) {
@@ -603,15 +634,19 @@ pub fn chart_normal_at<T: Decide>(
             .find(|line| line.dir == dir)
             .map_or(vec![None], |line| line.sides().to_vec())
     };
-    let (_, arm) = one_normal(
+    let arm = one_normal(
         chart,
         sense,
         (u, v),
         &lines,
         (&sides(ChartDir::U), &sides(ChartDir::V)),
-        (reach, seam.reading),
+        (reach, turn_over(), seam.reading),
         band,
     )?;
+    // The jet's own normal, and not a side's. On the seam the two are one
+    // to the band. But a line is near by its distance in space, so the point
+    // can be on another sheet of the chart that passes through the seam, and
+    // there the seam's normal is not the point's.
     Ok((own.0, own.1.min(arm)))
 }
 
@@ -653,9 +688,8 @@ fn irregular_reach<T: Decide>(jet: &SurfaceJet<T>, reach: T) -> T {
 /// within the band of: `None` where it is decided off every one, and a run
 /// decided at the point before one in the band. A closed chart's seam is
 /// not one, smooth or creased: it is where the chart's domain ends, and no
-/// knot of the surface.
-/// `(u, v)` is in the chart's cover, as a boundary point's own parameters
-/// off its edge's image are.
+/// knot of the surface. `(u, v)` is in the chart's cover, as a boundary
+/// point's own parameters off its edge's image are.
 pub fn interior_crease_at<T: Decide>(
     chart: &NurbsSurface<T>,
     (u, v): (T, T),
@@ -727,6 +761,15 @@ impl<T: Decide> CreaseLine<T> {
         ]
     }
 
+    /// Whether the point at `(u, v)`, whose jet is `jet`, is within the band
+    /// of the line in the chart, metered at the chart's speed across it: a
+    /// line near in space alone is on another sheet.
+    fn is_beside(&self, jet: &SurfaceJet<T>, (u, v): (T, T), band: Band) -> bool {
+        let (own, speed) = self.dir.pick(((u, jet.du.norm()), (v, jet.dv.norm())));
+        let from = |at: T| near_as(WedgeChartRead::Line, (own - at).abs() * speed, band).is_some();
+        from(self.at) || self.seam_end.is_some_and(|(_, end)| from(end))
+    }
+
     /// The parameter to read `side` of this line at, `own` being the
     /// point's: a seam's own end on that side, whose span no other
     /// parameter near the seam lies in, and the point's own elsewhere.
@@ -743,9 +786,16 @@ impl<T: Decide> CreaseLine<T> {
 /// foot `at`, at chart parameters `(u, v)`, lies within the band of
 /// (module docs), `u`'s first: per direction, each interior crease run,
 /// measured from the foot along the iso line through it, then a closed
-/// seam, both domain ends within the band of the foot, smooth or not. An open chart's
-/// own boundary, where a rim point's foot sits, is one end alone and no
-/// line.
+/// seam, both domain ends within the band of the foot, smooth or not. An
+/// open chart's own boundary, where a rim point's foot sits, is one end
+/// alone and no line.
+///
+/// Whether the chart closes is asked at the foot alone, by the two ends'
+/// distances from it, and so is not [`crate::spline_net_closes`]'s question
+/// nor [`chart_station_jets`]', which read the whole boundary rows: those two
+/// name a period or read a side past the end, which every point of the seam
+/// must share. Here a chart whose ends meet at the foot and part elsewhere
+/// still has two normals at the foot.
 fn creases_near<T: Decide>(
     chart: &NurbsSurface<T>,
     at: Point3<T>,
@@ -1213,11 +1263,17 @@ pub fn chart_normal_beside<T: Decide>(
 ) -> Result<(OutwardNormal<T>, Lever<T>), CreaseReading> {
     let (u, v) = crate::chart_cover::named_in_domain(chart, (u, v), band);
     let bounds = bounds.map(|b| crate::chart_cover::window_beside(chart, b, (u, v), band));
-    let at = chart.ders(u, v).point;
-    let lines = creases_near(chart, at, (u, v), band);
-    let Some(first_line) = lines.first() else {
-        let jet = regular_jet(chart, (u, v), reach.length(), band)?;
-        return chart_normal_at(chart, sense, &jet, (u, v), reach, band);
+    let jet = chart.ders(u, v);
+    let lines = creases_near(chart, jet.point, (u, v), band);
+    // A line near in space and not in the chart is on another sheet, where no
+    // side of it is the corner's: the corner is read as a foot is.
+    let elsewhere = |line: &CreaseLine<T>| !line.is_beside(&jet, (u, v), band);
+    let first_line = match lines.first() {
+        Some(first) if !lines.iter().any(elsewhere) => first,
+        _ => {
+            let jet = regular_jet(chart, (u, v), reach.length(), band)?;
+            return chart_normal_at(chart, sense, &jet, (u, v), reach, band);
+        }
     };
     for dir in [ChartDir::U, ChartDir::V] {
         let mut of_dir = lines.iter().filter(|l| l.dir == dir);
@@ -1274,15 +1330,17 @@ pub fn chart_normal_beside<T: Decide>(
             }
         }
     }
-    one_normal(
+    let own = normal_of_jet(&jet, sense, reach, band)?;
+    let arm = one_normal(
         chart,
         sense,
         (u, v),
         &lines,
         (&of_u, &of_v),
-        (reach, fold),
+        (reach, reach, fold),
         band,
-    )
+    )?;
+    Ok((own.0, own.1.min(arm)))
 }
 
 /// The jet of `chart` at `(u, v)` beside the lines among `lines` that
@@ -1302,50 +1360,52 @@ fn jet_beside<T: Decide>(
     chart.ders_beside(on(ChartDir::U, u, bu), on(ChartDir::V, v, bv), (bu, bv))
 }
 
-/// **The one outward normal of `chart` at `(u, v)` on every side of
-/// `lines` that `of_u` and `of_v` name**, with the shortest of the sides'
-/// arms: the one reading of whether the normal is continuous across a line
-/// (module docs). Each side's jet is checked regular ([`normal_of_jet`]),
-/// and its unit outward normal's difference from the first's is levered at
-/// `reach` and decided (`SideRead::CreaseFold`): the normals are oriented,
-/// so opposite ones differ.
+/// **Whether `chart` has one outward normal at `(u, v)` on every side of
+/// `lines` that `of_u` and `of_v` name** (module docs), and the shortest of
+/// the sides' arms, folded with `reach`. Each side's jet is checked regular
+/// ([`normal_of_jet`]), and the turn between every two sides is levered at
+/// `turn_over`: two sides within a zero of a third can be two zeros apart,
+/// and which one is read first says nothing. `chart_cover::turn_across`
+/// measures the same turn, for a sum of turns along a window, and decides
+/// nothing by it.
 ///
 /// # Errors
 ///
-/// A side's irregular point, as its reading; `fold` where a side's normal
-/// is decided apart from the first's; the decision's own escalation where
-/// the band does not say.
+/// A side's irregular point, as its reading; `fold` where two sides' normals
+/// are decided apart; the decision's own escalation where the band does not
+/// say.
 fn one_normal<T: Decide>(
     chart: &NurbsSurface<T>,
     sense: crate::FaceSense,
     uv: (T, T),
     lines: &[CreaseLine<T>],
     (of_u, of_v): (&[SpanBeside], &[SpanBeside]),
-    (reach, fold): (Lever<T>, CreaseReading),
+    (reach, turn_over, fold): (Lever<T>, Lever<T>, CreaseReading),
     band: Band,
-) -> Result<(OutwardNormal<T>, Lever<T>), CreaseReading> {
-    let mut read: Option<(OutwardNormal<T>, Lever<T>)> = None;
+) -> Result<Lever<T>, CreaseReading> {
+    let mut arm = reach;
+    let mut read: Vec<OutwardNormal<T>> = Vec::with_capacity(4);
     for &bu in of_u {
         for &bv in of_v {
             let jet = jet_beside(chart, uv, lines, (bu, bv));
-            let side = normal_of_jet(&jet, sense, reach, band)?;
-            let Some((first, arm)) = read else {
-                read = Some(side);
-                continue;
-            };
-            let turn = (side.0.vec() - first.vec()).norm();
-            match crate::dihedral::decide_magnitude_reported(
-                SideRead::CreaseFold,
-                Margin::levered(turn, reach),
-                band,
-            ) {
-                Ok((Magnitude::Zero, _)) => read = Some((first, arm.min(side.1))),
-                Ok((Magnitude::Positive, _)) => return Err(fold),
-                Err(diag) => return Err(Err(diag.erased())),
+            let (normal, bends) = normal_of_jet(&jet, sense, reach, band)?;
+            for other in &read {
+                let turn = (normal.vec() - other.vec()).norm();
+                match crate::dihedral::decide_magnitude_reported(
+                    SideRead::CreaseFold,
+                    Margin::levered(turn, turn_over),
+                    band,
+                ) {
+                    Ok((Magnitude::Zero, _)) => {}
+                    Ok((Magnitude::Positive, _)) => return Err(fold),
+                    Err(diag) => return Err(Err(diag.erased())),
+                }
             }
+            read.push(normal);
+            arm = arm.min(bends);
         }
     }
-    read.ok_or(fold)
+    Ok(arm)
 }
 
 #[cfg(test)]
@@ -2181,18 +2241,23 @@ mod tests {
         }
     }
 
-    /// **A foot in the band of a smooth seam and off it reads, on either
-    /// side**, and one in the band of a creased seam refuses.
+    /// **A foot in the band of a seam reads as the seam does, on either
+    /// side**, and refuses where that is creased; one off the band reads
+    /// whatever the seam is.
     #[test]
     fn a_foot_beside_a_seam_reads_as_on_it() {
         for (arrives, smooth) in [((1.0, 0.0), true), ((0.0, 1.0), false)] {
             let wall = looped((1.0, 0.0), arrives);
             let chart = wall.spline_chart().unwrap();
             // The seam is reached at the speed `8`, on either side.
-            for off in [0.5 * band().zero(), in_band()] {
+            for (off, near) in [
+                (0.5 * band().zero(), true),
+                (in_band(), true),
+                (4.0 * band().escalate(), false),
+            ] {
                 for v in [off / 8.0, 1.0 - off / 8.0] {
                     let got = read_at(chart, (0.65, v), 1.0);
-                    assert_eq!(got.is_ok(), smooth, "{arrives:?} at {v}: {got:?}");
+                    assert_eq!(got.is_ok(), smooth || !near, "{arrives:?} at {v}: {got:?}");
                 }
             }
         }
@@ -2207,23 +2272,7 @@ mod tests {
     /// *Breaks if* the normal handed back is a side of the seam's.
     #[test]
     fn a_foot_on_another_sheet_at_the_seam_reads_its_own_normal() {
-        let interior = (1..8).map(|k| f64::from(k) / 8.0);
-        let knots = [0.0; 3].into_iter().chain(interior).chain([1.0; 3]);
-        let eight = ruled(
-            KnotVector::clamped(knots.collect(), 2).unwrap(),
-            &[
-                (0.0, 0.0),
-                (1.0, 0.0),
-                (2.0, 0.0),
-                (2.0, 2.0),
-                (0.0, 1.0),
-                (0.0, -1.0),
-                (-2.0, -2.0),
-                (-2.0, 0.0),
-                (-1.0, 0.0),
-                (0.0, 0.0),
-            ],
-        );
+        let eight = figure_of_eight([(2.0, 2.0), (0.0, 1.0), (0.0, -1.0), (-2.0, -2.0)]);
         let chart = eight.spline_chart().unwrap();
         let y = Vec3::new(0.0, 1.0, 0.0);
         for (v, want) in [(0.0, Z), (0.5, y), (1.0, Z)] {
@@ -2232,6 +2281,69 @@ mod tests {
             let (n, _) = read_at(chart, (0.65, v), 1.0).unwrap();
             assert!((n.vec() - want).norm() < 1e-12, "{v}: {n:?}");
         }
+    }
+
+    /// **A corner on another sheet at the seam reads its own normal too**,
+    /// at mid-chart of the same figure of eight and of one whose second pass
+    /// leans up at 45° to the seam's: its boxes astride the corner's
+    /// parameter, or to one side of it and reaching the chart's own end, which
+    /// touches the seam's parameter without the corner being on it. A corner
+    /// at the chart's end reads the seam's.
+    ///
+    /// *Breaks if* a line's side is read for a corner near it in space alone:
+    /// the leaning corner is convex about the seam's normal too, and reads it.
+    #[test]
+    fn a_corner_on_another_sheet_at_the_seam_reads_its_own_normal() {
+        for (pass, own) in [
+            (
+                [(2.0, 2.0), (0.0, 1.0), (0.0, -1.0), (-2.0, -2.0)],
+                Vec3::new(0.0, 1.0, 0.0),
+            ),
+            (
+                [(2.0, -2.0), (-1.0, -1.0), (1.0, 1.0), (-2.0, 2.0)],
+                unit(0.0, -1.0, 1.0),
+            ),
+        ] {
+            let eight = figure_of_eight(pass);
+            for (v, v_box, want) in [
+                (0.5, (0.3, 0.7), own),
+                (0.5, (0.5, 0.7), own),
+                (0.5, (0.0, 0.5), own),
+                (0.5, (0.5, 1.0), own),
+                (0.0, (0.0, 0.05), Z),
+                (1.0, (0.95, 1.0), Z),
+            ] {
+                // The corner's chords, near it, where they leave as the boxes do.
+                let near = ((0.6, 0.7), (v_box.0.max(v - 0.05), v_box.1.min(v + 0.05)));
+                let bound = ((0.6, 0.7), v_box);
+                let chords = convex_in(&eight, (0.65, v), near);
+                let got = beside_with(&eight, (0.65, v), [bound; 2], chords).unwrap();
+                assert!((got - want).norm() < 1e-12, "{v} into {v_box:?}: {got:?}");
+            }
+        }
+    }
+
+    /// A chart closed in `v` whose loop is a figure of eight: smooth at its
+    /// seam, along `+y` through the origin, and through the origin again at
+    /// `v = ½`, half way between the middle two of `pass`.
+    fn figure_of_eight(pass: [(f64, f64); 4]) -> Surface<f64> {
+        let interior = (1..8).map(|k| f64::from(k) / 8.0);
+        let knots = [0.0; 3].into_iter().chain(interior).chain([1.0; 3]);
+        ruled(
+            KnotVector::clamped(knots.collect(), 2).unwrap(),
+            &[
+                (0.0, 0.0),
+                (1.0, 0.0),
+                (2.0, 0.0),
+                pass[0],
+                pass[1],
+                pass[2],
+                pass[3],
+                (-2.0, 0.0),
+                (-1.0, 0.0),
+                (0.0, 0.0),
+            ],
+        )
     }
 
     /// **The two sides may part in speed and in curvature**: a loop slower
@@ -2289,7 +2401,7 @@ mod tests {
     /// **A seam that ends in a pole reads as the rest of the chart does
     /// there**: down the ruling of a cone's chart to its apex, the seam
     /// refuses within the band of the apex, as a ruling off it does, and
-    /// reads the same normal the smooth cone has past it.
+    /// past it reads the normal square to that ruling.
     #[test]
     fn a_seam_ending_in_a_pole_reads_as_a_ruling_off_it() {
         let ring = [
@@ -2315,9 +2427,14 @@ mod tests {
             (100.0 * b.escalate(), true),
             (0.5, true),
         ] {
-            for v in [0.0, 1.0, 0.5] {
+            // The rulings at `y = -1`, on the seam, and at `y = 1` opposite.
+            for (v, y) in [(0.0, 1.0), (1.0, 1.0), (0.5, -1.0)] {
                 let got = read_at(&cone, (1.0 - from_apex, v), 1.0);
                 assert_eq!(got.is_ok(), reads, "{from_apex:e} at {v}: {got:?}");
+                if let Ok((n, _)) = got {
+                    let off = (n.vec() - unit(0.0, y, -1.0)).norm();
+                    assert!(off < 1e-6, "{from_apex:e} at {v}: {n:?}");
+                }
             }
         }
     }
@@ -2339,21 +2456,102 @@ mod tests {
         }
     }
 
-    /// The seam reads alike at every scalar: at `Interval`, and at a dual
-    /// whose parameters carry a tangent, where the two normals' difference
-    /// is exactly zero.
+    /// The seam reads alike at every scalar, to the normal: at `Interval`,
+    /// at `Sym`, and at a dual whose parameters carry a tangent, where the
+    /// two normals' difference is exactly zero.
     #[test]
     fn a_seam_reads_alike_at_every_scalar() {
-        use geom_core::{Dual64, Interval};
+        use geom_core::test_support::RawEnds as _;
+        use geom_core::{Dual64, Interval, Sym};
+        fn normal<T: Decide>(
+            chart: &NurbsSurface<f64>,
+            lift: impl Fn(f64) -> T + Copy,
+            v: f64,
+        ) -> Result<Vec3<T>, CreaseReading> {
+            let at = (lift(0.65), lift(v));
+            read_at(&chart.fixture_at(lift), at, lift(1.0)).map(|(n, _)| n.vec())
+        }
         for (arrives, reads) in [((1.0, 0.0), true), ((0.8, 0.6), false)] {
             let wall = looped((1.0, 0.0), arrives);
             let chart = wall.spline_chart().unwrap();
-            let i = |x: f64| Interval::from_bounds(x, x);
-            let boxed = read_at(&chart.fixture_at(i), (i(0.65), i(1.0)), i(1.0));
-            assert_eq!(boxed.is_ok(), reads, "{arrives:?}: {boxed:?}");
-            let d = |x: f64| Dual64::new(x, 1.0);
-            let dual = read_at(&chart.fixture_at(d), (d(0.65), d(1.0)), d(1.0));
-            assert_eq!(dual.is_ok(), reads, "{arrives:?}: {dual:?}");
+            for v in [0.0, 1.0] {
+                let boxed = normal(chart, |x| Interval::from_bounds(x, x), v);
+                let sym = normal(chart, Sym::<f64>::from_f64, v);
+                let dual = normal(chart, |x| Dual64::new(x, 1.0), v);
+                if !reads {
+                    assert!(matches!(boxed, Err(Ok(_))), "{v}: {boxed:?}");
+                    assert!(matches!(sym, Err(Ok(_))), "{v}: {sym:?}");
+                    assert!(matches!(dual, Err(Ok(_))), "{v}: {dual:?}");
+                    continue;
+                }
+                let (boxed, sym, dual) = (boxed.unwrap(), sym.unwrap(), dual.unwrap());
+                for (x, want) in [(boxed.x, 0.0), (boxed.y, 0.0), (boxed.z, 1.0)] {
+                    let (lo, hi) = (x.lo(), x.hi());
+                    assert!(
+                        lo <= want && want <= hi && hi - lo < 1e-12,
+                        "{v}: {boxed:?}"
+                    );
+                }
+                let read = Vec3::new(sym.x.value(), sym.y.value(), sym.z.value());
+                assert!((read - Z).norm() < 1e-12, "{v}: {sym:?}");
+                let read = Vec3::new(dual.x.value, dual.y.value, dual.z.value);
+                assert!((read - Z).norm() < 1e-12, "{v}: {dual:?}");
+            }
+        }
+    }
+
+    /// **Every two of a corner's four normals are compared**: on a chart
+    /// closed both ways each seam turns the normal by 0.95 of a zero, the
+    /// two square to each other or nearly along one line, so the first and
+    /// each other read one, and the two farthest apart stand 1.89 zeros
+    /// apart. The corner refuses whichever of the four is read first, with
+    /// either direction walked backwards.
+    #[test]
+    fn a_corner_of_two_seams_compares_every_two_normals() {
+        let b = band();
+        let turn = 0.95 * b.zero();
+        let kn = || KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], 2).unwrap();
+        // `a` and `b` nearly along one line, so that tilting either one's
+        // returning leg turns the normal about nearly that line.
+        let (sin, cos) = 0.2_f64.sin_cos();
+        let (a, c) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(cos, sin, 0.0));
+        let up = Vec3::new(0.0, 0.0, turn * sin);
+        let o = Vec3::new(0.0, 0.0, 0.0);
+        let net = |ga: [Vec3<f64>; 4], gb: [Vec3<f64>; 4]| {
+            let control = ga
+                .iter()
+                .flat_map(|&p| gb.map(|q| Point3::new(0.0, 0.0, 0.0) + p + q))
+                .collect();
+            NurbsSurface::new(kn(), kn(), control, vec![1.0; 16]).unwrap()
+        };
+        let back = |[p, q, r, s]: [Vec3<f64>; 4]| [s, r, q, p];
+        // One leg tilted: one turn, inside the zero.
+        let one = net([o, a, -(a + up), o], [o, c, -c, o]);
+        for sign in [1.0, -1.0] {
+            let (ga, gb) = ([o, a, -(a + up), o], [o, c, -(c + up * sign), o]);
+            for (order, chart) in [
+                ("as built", net(ga, gb)),
+                ("u back", net(back(ga), gb)),
+                ("v back", net(ga, back(gb))),
+                ("both back", net(back(ga), back(gb))),
+            ] {
+                let corners = [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)];
+                let normals = corners.map(|(u, v)| {
+                    let jet = chart.ders(u, v);
+                    jet.du.cross(jet.dv).normalize()
+                });
+                let apart = |i: usize, j: usize| (normals[i] - normals[j]).norm() / b.zero();
+                let widest = (0..4)
+                    .flat_map(|i| (0..i).map(move |j| (i, j)))
+                    .map(|(i, j)| apart(i, j))
+                    .fold(0.0, f64::max);
+                assert!((1.8..1.95).contains(&widest), "{sign} {order}: {widest}");
+                for uv in corners {
+                    assert!(read_at(&one, uv, 1.0).is_ok(), "one turn at {uv:?}");
+                    let got = read_at(&chart, uv, 1.0);
+                    assert!(got.is_err(), "{sign} {order} at {uv:?}: {got:?}");
+                }
+            }
         }
     }
 
