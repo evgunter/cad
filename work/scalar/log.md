@@ -3068,3 +3068,11 @@ PR 10959, frozen at `0d2888ab584` (base `27f4a1af8cc`): 210 constants, of which 
 - **PR 10820** was merged by Ev at 21:26Z on 2026-12-24, two minutes after its last change. The orchestrator went on asking whether to merge it until now, from its own notes. The lesson: a check-in reads the state of each PR on the list, and first of the one that a question is about.
 - Main is merged in: 25 merges, none of them in `work/scalar`, and no change to the protocols, the prompts, DESIGN or the memories beyond what was read.
 - Open: PRs 10892, 10940 and 10959 in review; 10905 waits for its tests; 10933 has its fix pass going, and 10934, 10923 and 10920 follow it.
+
+## 2026-12-25 03:27Z: PR 10892's review: a measured line is a proposal like any other
+
+APPROVE-WITH-FIXES at `6ac750375f1`, one MAJOR and three MINOR. Every image and record compared is the base's, bit for bit (some 14,000 reads in 122 dumps). The report is `briefs/reports/review-pr-10892.md` on `scalar/briefs`, with the fix brief beside it.
+
+- **The MAJOR:** a line through measured feet entered by a new door that looks at three points, on the reason that the row's certificate checks the rest. Several readers take the line before a certificate or without one. The review built a chart on which the line is right at the three points and 1/16 m off between them, and the dihedral's door hands out that middle point. Main does the same; what was new was the claim.
+- **Decided:** no new door. The line enters by `admit_net`, as a fitted image does, with its own row's certificate as the check, and comes out certified as an arc rim's image does already. The probe stays in front as a cheap pass-over. A line whose certificate refuses then passes on to the general image, which is an edge that the mint refuses today. If it grows, the honest wording and a row instead.
+- The 39th call of `from_computed` that reaches a dual is `Sym`'s own impl. It goes on the parent row, since it stands between that row and its end.
