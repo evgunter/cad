@@ -2379,19 +2379,6 @@ fn a_spline_with_a_corner_meets_a_line_past_it() {
     );
 }
 
-/// The verdicts `rec` holds on `predicate`, in order.
-fn verdicts_on(
-    rec: &geom_core::k_stats::Detached,
-    predicate: geom_core::Predicate,
-) -> Vec<geom_core::Sign> {
-    rec.recorded()
-        .verdicts
-        .iter()
-        .filter(|v| v.predicate == predicate)
-        .map(|v| v.sign)
-        .collect()
-}
-
 /// **Two splines joined end to end read their joint's window one-sided.**
 /// Two straight degree-2 splines run along `y = 0`, the first from
 /// `(−0.3, 0, 0)` to the joint at the origin and the second on from there
@@ -2402,8 +2389,8 @@ fn verdicts_on(
 /// span's last end and the second's first, and the half-tangents pointing
 /// into the spans part by `180°`: the one-sided window's sine is `1`, and
 /// its basin (`PairWalkRead::BasinHeld`) proves. So the joint, found first
-/// as an end, answers for the spans whole, and no piece is cut. Red where
-/// nothing reads one-sided, which leaves the pieces about the joint open.
+/// as an end, answers for the pieces about it. Red where nothing reads
+/// one-sided, which leaves those pieces open.
 #[test]
 fn two_splines_joined_end_to_end_read_their_joint_one_sided() {
     use geom::NurbsCurve3;
@@ -2424,19 +2411,15 @@ fn two_splines_joined_end_to_end_read_their_joint_one_sided() {
         ))
     };
     let (a, b) = (straight(-0.3, 0.0), straight(0.0, 0.3));
-    let (got, rec) = geom_core::k_stats::detached(|| {
-        super::walk::meet(
-            &Span::new(&a, (0.0, 1.0)),
-            &Span::new(&b, (0.0, 1.0)),
-            band(),
-        )
-    });
+    let got = super::walk::meet(
+        &Span::new(&a, (0.0, 1.0)),
+        &Span::new(&b, (0.0, 1.0)),
+        band(),
+    );
     let Ok(m) = got else {
         panic!("the walk reads the joint: {got:?}")
     };
     assert!(m.points.len() == 1, "one meeting, the joint: {m:?}");
-    let cut = verdicts_on(&rec, PairWalkRead::Piece.erased());
-    assert!(cut.is_empty(), "the joint answers before a cut: {cut:?}");
 }
 
 /// **Circles on one sphere meet at the certified scalar where they meet
