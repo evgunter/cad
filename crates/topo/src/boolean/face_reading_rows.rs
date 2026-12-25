@@ -1123,6 +1123,7 @@ fn side_read<T: geom_core::Decide>(
             why => format!("{why:?}"),
         },
         Ok(FaceCrossings::BesideTrim(super::TrimWhy::InBand(_))) => "in band".to_owned(),
+        Ok(FaceCrossings::BesideTrim(super::TrimWhy::End(end, _))) => format!("{end:?} in band"),
         Ok(FaceCrossings::BesideTrim(super::TrimWhy::Unread(why))) => format!("{why:?}"),
         Ok(_) => "another reading".to_owned(),
         Err(why) => format!("{why:?}"),

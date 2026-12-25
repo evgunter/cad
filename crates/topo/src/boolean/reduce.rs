@@ -1554,6 +1554,10 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 super::face_reading::TrimWhy::InBand(diag) => {
                     door_escalates(BooleanDecision::Crossing(CrossingDecision::OnEdge), diag)
                 }
+                super::face_reading::TrimWhy::End(end, diag) => {
+                    let crossing = BooleanDecision::Crossing(CrossingDecision::OnEdge);
+                    door_escalates(named.decision(end).unwrap_or(crossing), diag)
+                }
                 super::face_reading::TrimWhy::Unread(trim) => Err(frontier(Some(trim))),
             };
             let unstored = |why| crossing_unstored(why, (x_is.other(), face), &door_escalates);
@@ -2436,8 +2440,8 @@ fn piece_held(
     )?;
     match read {
         Ok(held) => Ok(held.answer),
-        // reader_door: refusal — no reading answered: the midpoint's refusal is handed on
         Err(unanswered) => {
+            // reader_door: refusal — no reading answered: the midpoint's refusal is handed on
             let mut reports = unanswered.into_attempts().into_iter();
             match reports.find_map(|(_, report)| report) {
                 Some(refusal) => Err(refusal),
@@ -6610,6 +6614,9 @@ fn spline_verdict<T: Bounds + crate::props::AtRestPolicy>(
     let beside = |why| {
         refuse(match why {
             super::face_reading::TrimWhy::InBand(diag) => escalated(diag),
+            super::face_reading::TrimWhy::End(end, diag) => {
+                located(named.decision(end).unwrap_or(on_edge), diag)
+            }
             super::face_reading::TrimWhy::Unread(trim) => frontier(Some(trim)),
         })
     };
@@ -6944,6 +6951,12 @@ fn wall_crossing<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossi
                 super::face_reading::TrimWhy::InBand(diag) => {
                     escalate(BooleanDecision::BoundaryMeeting, diag)
                 }
+                super::face_reading::TrimWhy::End(end, diag) => escalate(
+                    named
+                        .decision(end)
+                        .unwrap_or(BooleanDecision::BoundaryMeeting),
+                    diag,
+                ),
                 super::face_reading::TrimWhy::Unread(trim) => Ok(SpanVerdict::BesideTrim(trim)),
             },
         ),
@@ -13572,10 +13585,10 @@ mod end_rule_rows {
     ///
     /// Red, at one scalar or more, where the run is read by a value that the
     /// scalar does not hold.
-    // bounds: driver — a test row's generic reader, built at each scalar, calling wall_crossing
     #[test]
     fn a_joined_run_over_the_faces_edge_reads_alike_at_every_scalar() {
         use geom_core::{Dual64, Interval, Real as _};
+        // bounds: driver — a test row's generic reader, built at each scalar, calling wall_crossing
         fn read<T>(line: &geom::Curve3<f64>, to: f64, lift: &dyn Fn(f64) -> T) -> SpanVerdict<T>
         where
             T: geom_core::Bounds
@@ -13897,6 +13910,65 @@ mod end_rule_rows {
                 matches!(got, Err(BooleanError::Escalated { .. })),
                 "{flip}: {got:?}"
             );
+        }
+    }
+
+    /// **A run whose end stands in the gap of a side is refused in that
+    /// vertex's words**: the line above a brick's top starts `5ε` from the side
+    /// `x = 0`, inside it or outside, and crosses the plane `60ε` along. Read
+    /// either way along, the refusal names the end that is in the gap, and its
+    /// margin is that end's distance.
+    ///
+    /// Red where the refusal is the side's meeting or the crossing's.
+    #[test]
+    fn a_run_whose_end_is_in_the_gap_of_a_side_names_that_end() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let zero = band.zero();
+        let unit = (0.0, 1.0);
+        let brick = crate::test_support_fixtures::brick::<f64>(unit, unit, unit, tol);
+        let top = crate::test_support_fixtures::face_facing(&brick, 1.0);
+        let plane = brick.face(top).unwrap().surface().unwrap().clone();
+        let mut two = brick.vertices().map(|(v, _)| v);
+        let vertices = [two.next().unwrap(), two.next().unwrap()];
+        for (from, toward) in [(-5.0, 1.0), (5.0, -1.0)] {
+            for back in [false, true] {
+                let near = Point3::new(from * zero, 0.5, 1.0 + 0.5 * zero);
+                let far = near + Vec3::new(toward, 0.0, -0.5 / 60.0) * 0.3;
+                let (start, stop) = if back { (far, near) } else { (near, far) };
+                let along = stop - start;
+                let line = geom::Curve3::line(start, geom_core::UnitVec3::squared(along));
+                let named = super::EdgeEnds::of(
+                    crate::boolean::Operand::A,
+                    (top, super::VertexFaceRead::Plane),
+                    vertices,
+                );
+                let got = wall_crossing(
+                    &brick,
+                    top,
+                    crate::boolean::Operand::B,
+                    &plane,
+                    &line,
+                    0.0,
+                    along.norm(),
+                    named,
+                    band,
+                    &super::door_escalates,
+                );
+                let Err(BooleanError::Escalated {
+                    decision: crate::boolean::BooleanDecision::EdgeEnd(at),
+                    diag,
+                }) = got
+                else {
+                    panic!("{from}, {back}: {got:?}");
+                };
+                assert_eq!(at.vertex, vertices[usize::from(back)], "{from}, {back}");
+                let margin = geom_core::test_support::upper(diag.margin);
+                assert!(
+                    (margin.abs() - 5.0 * zero).abs() < 0.1 * zero,
+                    "{from}, {back}: {diag:?}"
+                );
+            }
         }
     }
 

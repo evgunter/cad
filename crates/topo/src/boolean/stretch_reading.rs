@@ -384,6 +384,8 @@ fn run_side<T: geom_brep::ScalarLanes>(
                     what: "a run's foot read by a placement that aborts",
                 });
             }
+            // discard: not-a-search — whether a foot places the run is a yes or a no: where none
+            // does, the run is not off the face, and the caller refuses on its own window's why.
             Ok(_) | Err(_) => {}
         }
     }

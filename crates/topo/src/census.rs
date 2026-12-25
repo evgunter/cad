@@ -430,6 +430,8 @@ geom_core::decisions! {
         EdgesSpanStraddle,
         /// Two cuts along an edge stand apart.
         SpanGap,
+        /// Some run of an edge a record places in a face is in it.
+        HeldRun,
         /// A face holds a run of an edge a record places in it.
         CellHeld,
         /// Which side of a face's boundary such a run is on.
@@ -14858,7 +14860,7 @@ fn conventional_vertices<T: Real>(geo: &Geo<T>, edge: EdgeKey) -> Vec<VertexKey>
 ///   face's region ([`ef_overlap_cells`], the overlap pass 4 reports,
 ///   whose bounds that pass reads). One that lies on it over a run alone,
 ///   and leaves it at a slight angle, has a stretch of that run inside the
-///   face ([`runs_in_plane_face`]): the boundary parts such an edge in two
+///   face ([`run_in_plane_face`]): the boundary parts such an edge in two
 ///   where it leaves the face, the piece in the face is what a record
 ///   states, and the merge stage makes the two one edge again.
 /// - **A straight edge on a cylinder or a cone** is confirmed along its
@@ -14896,9 +14898,12 @@ fn confirm_edge_face<T: crate::props::AtRestPolicy>(
     let line = geo.line_edge(edge);
     let plane = planar_face(geo, face);
     if let (Some(e), Some(f)) = (line, plane) {
-        let runs = match on_plane(e, f, band, errors) {
-            None => return,
-            Some(OnPlane::Whole) => {
+        let runs = match on_plane(e, f, band) {
+            Err(in_band) => {
+                errors.push(in_band);
+                return;
+            }
+            Ok(OnPlane::Whole) => {
                 let before = errors.len();
                 let cells = ef_overlap_cells(body, e, f, geo, band, errors).cells;
                 if errors.len() > before && cells.is_empty() {
@@ -14906,14 +14911,14 @@ fn confirm_edge_face<T: crate::props::AtRestPolicy>(
                 }
                 cells.iter().map(|c| (c.lo.s, c.hi.s)).collect()
             }
-            Some(OnPlane::Run(run)) => match runs_in_plane_face(body, (e, run), f, geo, band) {
-                Ok(runs) => runs,
+            Ok(OnPlane::Run(run)) => match run_in_plane_face(body, (e, run), f, geo, band) {
+                Ok(run) => run.into_iter().collect(),
                 Err(refused) => {
                     errors.extend(refused);
                     return;
                 }
             },
-            Some(OnPlane::Nowhere) => Vec::new(),
+            Ok(OnPlane::Nowhere) => Vec::new(),
         };
         if runs.is_empty() {
             errors.push(stale);
@@ -14960,6 +14965,13 @@ fn confirm_edge_face<T: crate::props::AtRestPolicy>(
     }
 }
 
+/// A census reading in band, as the finding it is.
+fn census_escalated(cause: geom_core::decision::Escalation<CensusRead>) -> ValidationError {
+    ValidationError::CensusEscalated {
+        cause: cause.erased(),
+    }
+}
+
 /// Where a line edge lies on a plane ([`on_plane`]).
 enum OnPlane<T> {
     /// From end to end.
@@ -14973,34 +14985,30 @@ enum OnPlane<T> {
 /// **Where line edge `e` lies on `f`'s plane**, within the band's zero: its
 /// offset is affine, so both ends on the plane put it there whole, both
 /// decided off on one side nowhere, and any other pair of ends on the one
-/// run whose offsets the zero holds. `None` where an end is in band
-/// (pushed).
+/// run whose offsets the zero holds.
+///
+/// # Errors
+///
+/// The reading of an end in band.
 fn on_plane<T: Decide>(
     e: &EdgeGeo<T>,
     f: &FaceGeo<T>,
     band: Band,
-    errors: &mut Vec<ValidationError>,
-) -> Option<OnPlane<T>> {
+) -> Result<OnPlane<T>, ValidationError> {
     let off = [e.p0, e.p1].map(|p| geom::plane_offset(f.origin, f.normal, p));
     let mut sides = [Sign::Zero; 2];
     for (side, &off) in sides.iter_mut().zip(&off) {
-        match decide(CensusRead::ConfirmEdgeFace, Margin::of(off), band) {
-            Ok(read) => *side = read,
-            Err(cause) => {
-                errors.push(ValidationError::CensusEscalated {
-                    cause: cause.erased(),
-                });
-                return None;
-            }
-        }
+        // question-mark: not-a-search — where the edge lies on the plane needs both its ends.
+        *side =
+            decide(CensusRead::ConfirmEdgeFace, Margin::of(off), band).map_err(census_escalated)?;
     }
     // Where the offset reaches the zero on `side`.
     let at = |side| {
-        let zero = T::from_f64(band.zero());
+        let zero: T = band.zero_width().at();
         let level = if side == Sign::Negative { -zero } else { zero };
         e.len * ((level - off[0]) / (off[1] - off[0]))
     };
-    Some(match sides {
+    Ok(match sides {
         [Sign::Zero, Sign::Zero] => OnPlane::Whole,
         [a, b] if a == b => OnPlane::Nowhere,
         [Sign::Zero, b] => OnPlane::Run((T::zero(), at(b))),
@@ -15009,60 +15017,81 @@ fn on_plane<T: Decide>(
     })
 }
 
-/// **The runs of line edge `e` inside planar face `f`, of `on`, the one run
-/// of it on `f`'s plane** ([`on_plane`]): what of `on` lies in each cell the
-/// face's boundary cuts the edge into ([`ef_cuts`]), where it has a length
-/// and the face holds it ([`cell_held`]).
+/// That a face holds a run of an edge ([`run_in_plane_face`]), which carries
+/// the run.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct HeldRun;
+
+impl Answer for HeldRun {
+    fn says(self) -> Says {
+        Sign::Positive.says()
+    }
+
+    fn carries(self) -> bool {
+        true
+    }
+}
+
+/// **A run of line edge `e` inside planar face `f`, of `on`, the one run of it
+/// on `f`'s plane** ([`on_plane`]), one question of the reader door
+/// (`CensusRead::HeldRun`): what of `on` lies in each cell the face's boundary
+/// cuts the edge into ([`ef_cuts`]), where it has a length and the face holds
+/// it ([`cell_held`]). `None` where every cell is decided to have none.
 ///
-/// One run found shows the two interiors meet, whatever a cell beside it
-/// left in band: where `on` ends is the band's, so it can stop anywhere
-/// past the boundary.
+/// One run shows that the two interiors meet, whatever a cell beside it leaves
+/// in band: where `on` ends is the band's, so it can stop anywhere past the
+/// boundary.
 ///
 /// # Errors
 ///
 /// What the readings refused with, where they found no run.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, superseded: one run found answers for the cells beside it that did not decide"
-)]
-fn runs_in_plane_face<T: geom_brep::ScalarLanes>(
+fn run_in_plane_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     (e, on): (&EdgeGeo<T>, (T, T)),
     f: &FaceGeo<T>,
     geo: &Geo<T>,
     band: Band,
-) -> Result<Vec<(T, T)>, Vec<ValidationError>> {
+) -> Result<Option<(T, T)>, Vec<ValidationError>> {
     let mut refused = Vec::new();
     let Some(cuts) = ef_cuts(body, e, f, geo, band, &mut refused).0 else {
         return Err(refused);
     };
-    let mut runs = Vec::new();
-    for pair in cuts.windows(2) {
+    let read = k_stats::read_in_turn_with(CensusRead::HeldRun, cuts.windows(2), |pair, _| {
         let run = (pair[0].s.max(on.0), pair[1].s.min(on.1));
-        let (held, log) = geom_core::k_stats::detached(|| {
-            match decide(CensusRead::SpanGap, Margin::of(run.1 - run.0), band) {
-                Ok(Sign::Positive) => cell_held(body, e, f, [pair[0], pair[1]], run, band),
-                Ok(Sign::Zero | Sign::Negative) => Ok(false),
-                Err(cause) => Err(vec![ValidationError::CensusEscalated {
-                    cause: cause.erased(),
-                }]),
+        let held = || {
+            let length = decide(CensusRead::SpanGap, Margin::of(run.1 - run.0), band)
+                .map_err(|cause| vec![census_escalated(cause)])?;
+            if length == Sign::Positive {
+                cell_held(body, e, f, [pair[0], pair[1]], run, band)
+            } else {
+                Ok(false)
             }
-        });
-        match held {
-            Ok(held) => {
-                geom_core::k_stats::splice(log);
-                runs.extend(held.then_some(run));
-            }
-            Err(unread) => {
-                geom_core::k_stats::splice_superseded(log);
-                refused.extend(unread);
+        };
+        let none = |report| {
+            Err(Ended {
+                ending: AttemptEnd::Unread,
+                report,
+            })
+        };
+        Ok::<_, core::convert::Infallible>(match held() {
+            Ok(true) => Ok(k_stats::Answered::with(HeldRun, run)),
+            Ok(false) => none(Vec::new()),
+            Err(unread) => none(unread),
+        })
+    });
+    match read {
+        Ok(Ok(held)) => Ok(held.value),
+        Ok(Err(unanswered)) => {
+            // reader_door: refusal — no cell answered: each one's own refusal is handed on
+            let unread = unanswered.into_attempts().into_iter();
+            refused.extend(unread.flat_map(|(_, unread)| unread));
+            if refused.is_empty() {
+                Ok(None)
+            } else {
+                Err(refused)
             }
         }
-    }
-    if runs.is_empty() && !refused.is_empty() {
-        Err(refused)
-    } else {
-        Ok(runs)
+        Err(never) => match never {},
     }
 }
 
@@ -15107,7 +15136,13 @@ fn cell_held<T: geom_brep::ScalarLanes>(
             Reading::Middle => inside(geom::mid_param(run.0, run.1)),
             // On the boundary, or in its band, an end says nothing.
             Reading::End(s) => inside(s).filter(|&held| held),
-            Reading::Leaves(cut, to) => leaves_inward(body, e, f, cut, to, band),
+            Reading::Leaves(cut, to) => match leaves_inward(body, e, f, cut, to, band) {
+                Ok(held) => held,
+                Err(in_band) => {
+                    unread.push(in_band);
+                    None
+                }
+            },
         };
         let sign = |held| if held { Sign::Positive } else { Sign::Negative };
         Ok::<_, core::convert::Infallible>(held.map(sign).ok_or(Ended {
@@ -15118,6 +15153,7 @@ fn cell_held<T: geom_brep::ScalarLanes>(
     match read {
         Ok(Ok(sign)) => Ok(sign == Sign::Positive),
         Ok(Err(unanswered)) => {
+            // reader_door: refusal — nothing placed the run: its middle's refusal is handed on
             let first = unanswered.into_attempts().into_iter().next();
             Err(first.map_or_else(Vec::new, |(_, middle)| middle))
         }
@@ -15129,9 +15165,13 @@ fn cell_held<T: geom_brep::ScalarLanes>(
 /// it, leaves the boundary edge crossing it at `cut` into the face**: the
 /// side of that edge's line its point at `to` stands on, no boundary
 /// crossing between. The face lies left of its boundary, seen against its
-/// outward normal. `None` where the side is in band, where the cut is no
-/// straight edge's crossing, or where the face runs along that edge on both
+/// outward normal. `None` where the point is on that line, where the cut is
+/// no straight edge's crossing, or where the face runs along that edge on both
 /// sides.
+///
+/// # Errors
+///
+/// The side's reading in band.
 fn leaves_inward<T: Decide>(
     body: &Body<T>,
     e: &EdgeGeo<T>,
@@ -15139,26 +15179,30 @@ fn leaves_inward<T: Decide>(
     cut: Cut<T>,
     to: T,
     band: Band,
-) -> Option<bool> {
+) -> Result<Option<bool>, ValidationError> {
     let CutAt::Crossing(key) = cut.at else {
-        return None;
+        return Ok(None);
     };
-    let normal = crate::face_normal::face_outward_normal(body, f.key)?;
+    let Some(normal) = crate::face_normal::face_outward_normal(body, f.key) else {
+        return Ok(None);
+    };
     let edges = body.proven_face(f.key).edges();
     let mut sides = edges.iter().filter(|g| g.edge == key);
     let (Some(side), None) = (sides.next(), sides.next()) else {
-        return None;
+        return Ok(None);
     };
     let [from, on] = side
         .ends
         .map(|v| body.resolve_vertex_point(v, crate::live::Proven));
     let left = normal.vec().cross((on - from).normalize());
     let run = e.dir.get() * (to - cut.s);
-    match decide(CensusRead::CellSide, Margin::of(left.dot(run)), band) {
-        Ok(Sign::Positive) => Some(true),
-        Ok(Sign::Negative) => Some(false),
-        Ok(Sign::Zero) | Err(_) => None,
-    }
+    let side =
+        decide(CensusRead::CellSide, Margin::of(left.dot(run)), band).map_err(census_escalated)?;
+    Ok(match side {
+        Sign::Positive => Some(true),
+        Sign::Negative => Some(false),
+        Sign::Zero => None,
+    })
 }
 
 /// **A line edge lying on a curved face's carrier, confirmed along its

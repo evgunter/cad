@@ -405,6 +405,10 @@ enum TrimSide<T: Real> {
 pub(super) enum TrimWhy {
     /// A reading in the band's gap.
     InBand(Indeterminate),
+    /// This end of the span stands in the band's gap of the boundary, and no
+    /// member is read against the run that joins a root to it until that is
+    /// decided.
+    End(SpanEnd, Indeterminate),
     /// Anything else.
     Unread(TrimUnread),
 }
@@ -528,6 +532,11 @@ fn on_the_run<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
         else {
             return Ok(OnTheTrim::Apart);
         };
+        // A member left open beside the end is the end's to decide.
+        let open = |why| {
+            let in_gap = whole.in_gap(from.at());
+            in_gap.map_or_else(|| boundary_why(why), |diag| TrimWhy::End(end, diag))
+        };
         let mut found = whole.places(past);
         let mut parts = vec![whole.part.params()];
         let mut unread = None;
@@ -547,7 +556,9 @@ fn on_the_run<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
         }
         let from_end = |s: T| (s - from.at()).abs();
         let nearest = found.places.iter().position(|a| {
-            let nearer = |b: &Met<T>| before(from_end(a.t), from_end(b.t));
+            let nearer = |b: &OnMember<T, Option<super::reduce::Placed>>| {
+                before(from_end(a.t), from_end(b.t))
+            };
             found
                 .places
                 .iter()
@@ -576,11 +587,11 @@ fn on_the_run<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
             return Ok(OnTheTrim::Unread(why));
         }
         let Some(place) = nearest else {
-            return Ok(unread.map_or(OnTheTrim::Apart, |why| OnTheTrim::Unread(boundary_why(why))));
+            return Ok(unread.map_or(OnTheTrim::Apart, |why| OnTheTrim::Unread(open(why))));
         };
         let place = whole.placed(place)?;
         match whole.unread_to(&place)? {
-            Some(why) => Ok(OnTheTrim::Unread(boundary_why(why))),
+            Some(why) => Ok(OnTheTrim::Unread(open(why))),
             None => whole.stored(place),
         }
     })
@@ -675,7 +686,9 @@ fn decided_past<T: Real>(
 }
 
 /// A point of a crossing's span on a face's boundary: its parameter, the
-/// point, the cell it is placed on, and where a search put it.
+/// point, the cell it is placed on, and where a search put it. The cell of a
+/// place that is gathered and not yet the answer is `None` until it is asked
+/// ([`Beside::placed`]).
 struct OnMember<T: Real, P = super::reduce::Placed> {
     t: T,
     p: Point3<T>,
@@ -697,10 +710,6 @@ struct Closest<T: Real> {
     /// The parameter on it.
     u: T::Value,
 }
-
-/// A place whose cell is asked only once it is the answer
-/// ([`Beside::placed`]): `None` until then.
-type Met<T> = OnMember<T, Option<super::reduce::Placed>>;
 
 impl<T: Decide, P> OnMember<T, P> {
     /// Whether the two places are decided apart.
@@ -819,7 +828,7 @@ struct Beside<'a, T: Real> {
 
 /// The places [`Beside`] gathers.
 struct Places<T: Real> {
-    places: Vec<Met<T>>,
+    places: Vec<OnMember<T, Option<super::reduce::Placed>>>,
     /// Where the span meets the boundary and is not shown to stay on the
     /// surface to there, each with why.
     left_out: Vec<(T, Option<Indeterminate>)>,
@@ -903,6 +912,16 @@ impl<'a, T: geom_brep::ScalarLanes + StoresCrossing + Bounds> Beside<'a, T> {
             .map_err(|e| super::reduce::esc(e, self.face_is, self.face))
     }
 
+    /// The reading of the span's point at `s` against the boundary, where it
+    /// is in the band's gap.
+    fn in_gap(&self, s: T) -> Option<Indeterminate> {
+        let p = self.span.carrier().eval(s);
+        match crate::contain::curved_boundary_containment(self.y, self.face, p, self.band) {
+            Err(ContainError::Escalated { diag, .. }) => Some(diag),
+            _ => None,
+        }
+    }
+
     /// The pass's meetings on the stretch.
     fn places(&self, past: impl Fn(T) -> bool) -> Places<T> {
         let mut found = Places::none();
@@ -928,7 +947,10 @@ impl<'a, T: geom_brep::ScalarLanes + StoresCrossing + Bounds> Beside<'a, T> {
     }
 
     /// `place` with the cell of the boundary it is on.
-    fn placed(&self, place: Met<T>) -> Result<OnMember<T>, BooleanError> {
+    fn placed(
+        &self,
+        place: OnMember<T, Option<super::reduce::Placed>>,
+    ) -> Result<OnMember<T>, BooleanError> {
         let placed = match place.placed {
             Some(placed) => placed,
             None => self
@@ -1100,6 +1122,8 @@ impl<'a, T: geom_brep::ScalarLanes + StoresCrossing + Bounds> Beside<'a, T> {
             let mid = geom::mid_param(piece.0, piece.1);
             let radius = geom_core::bisect::reach(speed, piece);
             let at = carrier.eval(mid);
+            // question-mark: not-a-search — every piece is read, and an edge with no certified
+            // curve is a fault.
             if !edge_clear_of_ball(self.y, edge, at, radius, self.band)? {
                 pieces.extend([(piece.0, mid), (mid, piece.1)]);
             }
@@ -1178,7 +1202,7 @@ fn located<T: geom_brep::ScalarLanes>(
 }
 
 /// `read`, its fault failing loud.
-fn faultless<T: Real + Decide>(
+fn faultless<T: Decide>(
     read: geom_brep::curve_face::Located<T>,
 ) -> Result<geom_brep::curve_face::Located<T>, BooleanError> {
     match read.fault() {
