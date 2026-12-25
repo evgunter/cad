@@ -438,9 +438,8 @@ geom_core::decisions! {
         HeldRun,
         /// Such an edge is beneath the face's plane.
         RunBeneath,
-        /// An edge's stretch on a face's plane is too short to tell from a
-        /// point.
-        RunShort,
+        /// An edge's stretch on a face's plane has a length.
+        RunLength,
         /// A face holds a run of an edge a record places in it.
         CellHeld,
         /// Which side of a face's boundary such a run is on.
@@ -15356,8 +15355,8 @@ fn confirm_edge_face<T: crate::props::AtRestPolicy>(
                 }
                 cells.iter().map(|c| (c.lo.s, c.hi.s)).collect()
             }
-            Ok(OnPlane::Run { on, near, rise }) => {
-                match run_in_plane_face(body, (e, on, near, rise), f, geo, band, errors) {
+            Ok(OnPlane::Run { on, near }) => {
+                match run_in_plane_face(body, (e, on, near), f, geo, band, errors) {
                     Ok(run) => run.into_iter().collect(),
                     Err(refused) => {
                         errors.extend(refused);
@@ -15420,29 +15419,29 @@ fn in_band(errors: &PairFindings, cause: Indeterminate) -> PairFindings {
     refused
 }
 
-/// **Whether a stretch of a line edge on a face's plane, `long`, is shown a
-/// touch at a point**: shorter than the length the band escalates below, no
-/// length that can be told from none. A box's upright edge that stands on the
-/// face has such a stretch, and so has a slant that leaves it at more than a
-/// slight angle. The stretch is read against that length over the edge's whole
-/// `rise` off the plane, and not as a length in band of its own. Where nothing
-/// is shown, the edge is read on.
+/// **Whether a line edge rests on a face's plane over a stretch `long`**: it is
+/// shown longer than the length the band escalates below. Any other is a touch
+/// at a point, the band leaving no length to tell from none: a box's upright
+/// edge that stands on the face has such a stretch, and so has a slant that
+/// leaves it at more than a slight angle, or one that a side cuts short.
 ///
-/// The answer is "no run" and not a refusal for two reasons. A record so read is
-/// stale, which its reader refuses, and the place where the edge does touch, its
-/// foot or its crossing of a side, is a contact of its own, which the census
-/// reports where no record names it. And the carry asks this of every edge that
-/// may hold a record's image, most of which only touch the face, and refuses
-/// its operation where one is unread.
-fn touch<T: Decide>(rise: T, long: T, band: Band) -> bool {
-    let shortest = band.escalate_width().at::<T>();
-    let short = k_stats::one_sided(
-        CensusRead::RunShort,
-        Margin::of(rise - rise * (long / shortest)),
+/// A length in band answers "no" and not a refusal, for two reasons. A record
+/// so read is stale, which its reader refuses, and the place where the edge does
+/// touch, its foot or its crossing of a side, is a contact of its own, which the
+/// census reports where no record names it. And the carry asks this of every
+/// edge that may hold a record's image, most of which only touch the face, and
+/// refuses its operation where one is unread.
+fn rests<T: Decide>(long: T, band: Band) -> bool {
+    let read = k_stats::one_sided(
+        CensusRead::RunLength,
+        Margin::of(long),
         band,
-        "a stretch not shown a touch is read for its length and its place",
+        "a stretch not shown to have a length is a touch, and the answer rests on this reading",
     );
-    short.shows_positive()
+    let rests = read.shows_positive();
+    // On the record whichever way it goes: the answer rests on it.
+    let _ = read.rests();
+    rests
 }
 
 /// Where a line edge lies on a plane ([`on_plane`]).
@@ -15456,8 +15455,6 @@ enum OnPlane<T> {
         /// The lengths it goes on to, either way: to where it is decided off
         /// the plane, or to its end.
         near: (T, T),
-        /// How far it rises along its whole length.
-        rise: T,
     },
     /// At no length of it.
     Nowhere,
@@ -15469,8 +15466,8 @@ enum OnPlane<T> {
 /// run whose offsets the zero holds. An end in band refuses, so past such a
 /// run the edge goes on until it is decided off the plane.
 ///
-/// An edge whose stretch on the plane is a touch at a point ([`touch`]) lies on
-/// it nowhere.
+/// An edge with an end decided off the plane that does not rest on it
+/// ([`rests`]) lies on it nowhere, wherever its other end is.
 ///
 /// # Errors
 ///
@@ -15482,13 +15479,22 @@ fn on_plane<T: Decide>(
 ) -> Result<OnPlane<T>, Indeterminate> {
     let off = [e.p0, e.p1].map(|p| geom::plane_offset(f.origin, f.normal, p));
     let zero: T = band.zero_width().at();
-    // How much of the edge's rise is within the zero.
-    let [low, high] = [off[0].min(off[1]), off[0].max(off[1])];
-    let within = (high.min(zero) - low.max(-zero)).max(T::zero());
-    let rise = high - low;
-    // Of an edge along the plane this is no number, and it shows nothing.
-    if touch(rise, e.len * (within / rise), band) {
-        return Ok(OnPlane::Nowhere);
+    let leaves = off.iter().any(|&off| {
+        let end = k_stats::one_sided(
+            CensusRead::ConfirmEdgeFace,
+            Margin::of(off),
+            band,
+            "an edge with neither end shown off the plane is read at its ends",
+        );
+        matches!(end.shows(), Some(Sign::Positive | Sign::Negative))
+    });
+    if leaves {
+        // How much of the edge's rise is within the zero.
+        let [low, high] = [off[0].min(off[1]), off[0].max(off[1])];
+        let within = (high.min(zero) - low.max(-zero)).max(T::zero());
+        if !rests(e.len * (within / (high - low)), band) {
+            return Ok(OnPlane::Nowhere);
+        }
     }
     let mut sides = [Sign::Zero; 2];
     for (side, &off) in sides.iter_mut().zip(&off) {
@@ -15526,7 +15532,6 @@ fn on_plane<T: Decide>(
     Ok(OnPlane::Run {
         on: (start(zero), stop(zero)),
         near: (start(clear), stop(clear)),
-        rise,
     })
 }
 
@@ -15568,7 +15573,7 @@ impl Answer for HeldRun {
 /// whether the edge goes in.
 fn run_in_plane_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
-    (e, on, near, rise): (&EdgeGeo<T>, (T, T), (T, T), T),
+    (e, on, near): (&EdgeGeo<T>, (T, T), (T, T)),
     f: &FaceGeo<T>,
     geo: &Geo<T>,
     band: Band,
@@ -15594,16 +15599,10 @@ fn run_in_plane_face<T: geom_brep::ScalarLanes>(
     let read = k_stats::read_in_turn_with(CensusRead::HeldRun, cuts.windows(2), |pair, _| {
         let run = (pair[0].s.max(on.0), pair[1].s.min(on.1));
         let held = || {
-            if touch(rise, run.1 - run.0, band) {
+            if !rests(run.1 - run.0, band) {
                 return Ok(false);
             }
-            let length = decide(CensusRead::SpanGap, Margin::of(run.1 - run.0), band)
-                .map_err(|cause| in_band(errors, cause.erased()))?;
-            if length == Sign::Positive {
-                cell_held(body, &part, f, [pair[0], pair[1]], run, band, errors)
-            } else {
-                Ok(false)
-            }
+            cell_held(body, &part, f, [pair[0], pair[1]], run, band, errors)
         };
         let none = |report| {
             Err(Ended {

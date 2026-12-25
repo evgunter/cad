@@ -1385,3 +1385,67 @@ fn a_bar_that_rests_on_one_arm_and_passes_under_the_other_unites() {
         );
     }
 }
+
+/// **A record carried through a union does not refuse it for an edge that only
+/// touches a face, at a slight angle too**: a stepped plate whose riser leans
+/// at a sine of `0.15`, a wall `m` that carries the riser on, a bar `t` across
+/// both, and a diamond whose edge lies in the wall and stands with its foot on
+/// the side of the lower top. The members are the upright ones sheared, which
+/// moves no volume, so what they fill is known apart from the kernel.
+///
+/// Red, `CarryRefused`, where an edge that is not shown steep is read over its
+/// stretch at the plane, whose middle is in the band of the side its foot is on.
+#[test]
+fn a_record_carried_past_a_leaning_riser_refuses_no_union() {
+    let tol = Tol::witness();
+    let sine = 0.15_f64;
+    let lean = -(1.0 - sine * sine).sqrt() / sine;
+    let solid = |plan: &[(f64, f64)], z: (f64, f64)| {
+        use crate::test_support_fixtures as fixtures;
+        let mut body = Body::<f64>::new();
+        let place = |x, y, z| Point3::new(x, y + lean * (z - 1.0), z);
+        let faces = fixtures::FaceGeometry::Certified;
+        fixtures::prism_ops(&mut body, plan, z, place, faces, tol);
+        fixtures::describe_as_intersections(&mut body, tol);
+        crate::finish(crate::Built::of(body), tol).expect("finished")
+    };
+    let block = |x: (f64, f64), y: (f64, f64), z| {
+        solid(&[(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)], z)
+    };
+    let pocket = [
+        (-1.0, -1.0),
+        (2.0, -1.0),
+        (2.0, 1.0),
+        (1.0, 1.0),
+        (1.0, 1.5),
+        (-1.0, 1.5),
+    ];
+    let body = |got: Result<crate::BooleanResult<f64>, crate::BooleanError>, what: &str| match got {
+        Ok(crate::BooleanResult::Body(got)) => got.body,
+        got => panic!("{what}: {:?}", got.err()),
+    };
+    let whole = block((0.0, 3.0), (0.0, 2.0), (0.0, 2.0));
+    let plate = body(
+        crate::subtract(&whole, &solid(&pocket, (1.0, 3.0)), tol),
+        "the plate",
+    );
+    let wall = block((-0.5, 1.3), (1.0, 1.6), (0.5, 2.7));
+    let bar = block((0.2, 0.4), (-1.0, 3.0), (0.5, 3.0));
+    let diamond = solid(
+        &[(0.9, 0.8), (0.75, 1.0), (0.6, 0.8), (0.75, 0.6)],
+        (0.47, 1.03),
+    );
+    for order in [
+        [&wall, &diamond, &bar, &plate],
+        [&diamond, &wall, &bar, &plate],
+        [&plate, &wall, &bar, &diamond],
+    ] {
+        let mut at = order[0].clone();
+        for (step, member) in order.iter().enumerate().skip(1) {
+            at = body(crate::union(&at, member, tol), &format!("step {step}"));
+        }
+        let read = crate::mass_properties(&at, tol, crate::test_support::resolution(1e-6));
+        let volume = read.unwrap().met().unwrap().volume;
+        assert!((volume - 12.7238).abs() < 1e-5, "{volume}");
+    }
+}
