@@ -1636,3 +1636,87 @@ fn a_folding_match_names_what_its_author_drew() {
         }
     }
 }
+
+fn rb_done() {
+    assert!(
+        std::env::var_os("GITHUB_ACTIONS").is_none(),
+        "the lines above are the report"
+    );
+}
+
+fn rb_edges(ev: &editor_core::Evaluation<f64>, loft: RecipeNodeId) -> Vec<String> {
+    let table = ev.table_at(loft).expect("a table");
+    table
+        .iter()
+        .filter(|(n, _)| n.kind != editor_core::EntityKind::Face)
+        .map(|(n, e)| {
+            let kind = match e {
+                Entry::Unique(_) => "one",
+                _ => "TIED",
+            };
+            format!("{kind} {:?} {:?}", n.path, n.qual)
+        })
+        .collect()
+}
+
+/// A base drawn clockwise, from another corner: what the refusal calls its
+/// sides, and whether the match that it words builds as it is worded.
+#[test]
+fn rb_a_clockwise_base_reads_right() {
+    let corners = [(-20.0, 15.0), (20.0, 15.0), (20.0, -15.0), (-20.0, -15.0)];
+    for phase in [-90.0, -45.0, 0.0, 45.0, 90.0, 180.0] {
+        let (doc, a) = drawn(
+            empty("clockwise"),
+            "Base",
+            LoopProgram::polygon(corners).unwrap(),
+        );
+        let (doc, b) = drawn(doc, "Neck", neck(phase));
+        let (doc, loft) = insert(doc, lofted(a, b, 10.0, Match::InOrder));
+        let ev = run(&doc, &EvalOptions::default());
+        match ev.node_error(loft) {
+            Some(e) => println!("[cw] {phase}: {} / {:?}", e.spoken(&doc, &ev), e.kind),
+            None => println!("[cw] {phase}: builds"),
+        }
+    }
+    rb_done();
+}
+
+/// Three sections whose seams turn twice: every name.
+#[test]
+fn rb_names_of_twice_turned_seams() {
+    for (degree, phase) in [(1, -30.0), (2, -30.0), (2, -60.0), (2, -20.0)] {
+        let (doc, a) = drawn(
+            empty("vase"),
+            "Base",
+            LoopProgram::rectangle(0.0, 0.0, 40.0, 30.0).unwrap(),
+        );
+        let (doc, b) = drawn(doc, "Neck", neck(phase));
+        let (doc, c) = drawn(
+            doc,
+            "Lip",
+            LoopProgram::rectangle(0.0, 0.0, 30.0, 40.0).unwrap(),
+        );
+        let (doc, loft) = insert(
+            doc,
+            Node::Loft {
+                first: a.into(),
+                first_id: None,
+                then: vec![up(b, 10.0), up(c, 10.0)],
+                matching: Match::InOrder,
+                v_degree: Formula::count(degree),
+            },
+        );
+        let ev = run(&doc, &EvalOptions::default());
+        if let Some(e) = ev.node_error(loft) {
+            println!("[vase] {degree} {phase}: {}", e.spoken(&doc, &ev));
+            continue;
+        }
+        println!("[vase] {degree} {phase}: builds");
+        for row in rb_edges(&ev, loft) {
+            if row.contains("Turn") || row.contains("TIED") {
+                println!("[vase]   {row}");
+            }
+        }
+    }
+    rb_done();
+}

@@ -511,3 +511,239 @@ fn rb_smooth_seams_at_size() {
     }
     done();
 }
+
+type V = [f64; 3];
+fn d3(a: V, b: V) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+/// **A circle's elbow at random tilts**: its wall leaves a rim point along
+/// the chord to the other circle's point at one parameter. Where that chord
+/// goes through the cap's plane the rim turns: flat where it runs out of
+/// the disc, a fold where it runs in over it.
+#[test]
+fn rb_elbows() {
+    use geom_core::{Affine3, Point3, Vec3};
+    let tol = Tol::witness();
+    let base: u64 = std::env::var("RB_SEED")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(1);
+    let (mut ok, mut turned, mut fold, mut bad) = (0, 0, 0, 0);
+    let mut other: std::collections::BTreeMap<String, usize> = Default::default();
+    for case in 0..160 {
+        let seed = 7_000_000 * base + case;
+        let mut rng = Rng(seed);
+        let q = core::f64::consts::FRAC_PI_2;
+        let start = rng.within(0.0, 1.5);
+        let r2 = rng.within(0.5, 1.6);
+        let circle = |r: f64| {
+            profile::test_support::bulge_loop(
+                (0..4)
+                    .map(|k| {
+                        let a = start + q * f64::from(k);
+                        (Point2::new(r * a.cos(), r * a.sin()), (q / 4.0).tan())
+                    })
+                    .collect(),
+            )
+        };
+        let way = rng.within(0.0, 6.28);
+        let d = rng.within(0.8, 2.5);
+        let tilt = rng.within(0.05, 1.5);
+        let m = Affine3::rotation_about_axis(
+            Point3::new(d * way.cos(), d * way.sin(), 0.0),
+            Vec3::new(way.sin(), -way.cos(), 0.0),
+            tilt,
+        );
+        let world = |a: f64| {
+            let p = m.transform_point(Point3::new(r2 * a.cos(), r2 * a.sin(), 0.0));
+            [p.x, p.y, p.z]
+        };
+        let n = m.transform_vec(Vec3::new(0.0, 0.0, 1.0));
+        let n = [n.x, n.y, n.z];
+        let out2 = |a: f64| {
+            let v = m.transform_vec(Vec3::new(a.cos(), a.sin(), 0.0));
+            [v.x, v.y, v.z]
+        };
+        let chord = |a: f64| {
+            let p = world(a);
+            [p[0] - a.cos(), p[1] - a.sin(), p[2]]
+        };
+        // At each rim, the chord's rise out of the cap and its run outward.
+        let rims = [0, 1].map(|end: usize| {
+            let read = |a: f64| {
+                let c = chord(a);
+                if end == 0 {
+                    (c[2], d3(c, [a.cos(), a.sin(), 0.0]))
+                } else {
+                    (d3(c, n), -d3(c, out2(a)))
+                }
+            };
+            let steps = 20_000;
+            let at = |i: usize| start + 4.0 * q * i as f64 / steps as f64;
+            (0..steps)
+                .filter(|&i| (read(at(i)).0 > 0.0) != (read(at(i + 1)).0 > 0.0))
+                .map(|i| (at(i), read(at(i)).1))
+                .collect::<Vec<_>>()
+        });
+        let place = |m: &Affine3<f64>| {
+            profile::SketchPlane::from_frame(geom_core::test_support::rigid(m, tol))
+        };
+        let places = [place(&Affine3::identity()), place(&m)];
+        let sections = [vec![circle(1.0)], vec![circle(r2)]];
+        let folds = rims.iter().flatten().filter(|t| t.1 < 0.0).count();
+        match loft_body::<f64>(&sections, &places, &LoftMatch::InOrder, 1, tol) {
+            Ok(b) => {
+                ok += 1;
+                let got = [0, 1].map(|e: usize| {
+                    b.rim_edges[0]
+                        .iter()
+                        .flatten()
+                        .filter_map(|r| r[e].as_ref())
+                        .map(|r| r.turns().count())
+                        .sum::<usize>()
+                });
+                let want = [rims[0].len(), rims[1].len()];
+                turned += usize::from(want != [0, 0]);
+                let c = census(&b);
+                if got != want || folds > 0 || c != "ok" {
+                    bad += 1;
+                    println!(
+                        "[elbow] seed {seed} got {got:?} want {rims:?} d {d} tilt {tilt} r2 {r2} census {c}"
+                    );
+                }
+            }
+            Err(LoftError::Skin(SkinError::Match(e @ MatchError::WallsFold { .. }))) => {
+                fold += 1;
+                if folds == 0 {
+                    bad += 1;
+                    println!("[elbow] FALSE FOLD seed {seed} {rims:?} {e:?}");
+                } else if fold < 4 {
+                    println!("[elbow] fold says: {e}");
+                }
+            }
+            Err(e) => {
+                let s: String = short(&e).chars().take(60).collect();
+                *other.entry(s).or_default() += 1;
+            }
+        }
+    }
+    println!("[elbow] ok {ok} (turned {turned}) folds {fold} BAD {bad}; {other:?}");
+    done();
+}
+
+/// The rectangle under the split circle beside its pinches, by phase.
+#[test]
+fn rb_phases_beside_a_pinch() {
+    let sides: [P; 4] = [[40.0, 0.0], [0.0, 30.0], [-40.0, 0.0], [0.0, -30.0]];
+    for centre in [0.0_f64, 90.0] {
+        for off in [
+            1e-1_f64, 1e-3, 1e-5, 1e-6, 1e-7, 1e-8, 1e-9, 1e-10, 1e-11, 1e-12, 1e-13, 0.0,
+        ] {
+            for sign in [-1.0, 1.0] {
+                let phase = centre + sign * off;
+                let quarter = core::f64::consts::FRAC_PI_2;
+                let speed = 2.0 * 8.0 * (quarter / 2.0).sin();
+                let mut want = Vec::new();
+                for k in 0..4 {
+                    let (a, b) = (sides[(k + 3) % 4], sides[k]);
+                    let at = phase.to_radians() + quarter * k as f64;
+                    let t = [-speed * at.sin(), speed * at.cos()];
+                    let (c0, c1) = (cross(a, b), cross(sub(a, b), t));
+                    let h = c0 / (c0 - c1);
+                    let l = |s: P| [(1.0 - h) * s[0] + h * t[0], (1.0 - h) * s[1] + h * t[1]];
+                    let (p, q) = (l(a), l(b));
+                    let least = dot(p, p).sqrt().min(dot(q, q).sqrt());
+                    want.push((
+                        if dot(p, q) > 0.0 { "flat" } else { "fold" },
+                        format!("{least:.1e}"),
+                    ));
+                }
+                let (s, places) = sweep::test_support::rectangle_to_split_circle(phase);
+                let got =
+                    match loft_body::<f64>(&s, &places, &LoftMatch::InOrder, 1, Tol::witness()) {
+                        Ok(b) => format!("BUILT {}", census(&b)),
+                        Err(LoftError::Skin(SkinError::Match(MatchError::WallsFold {
+                            pinched,
+                            ..
+                        }))) => {
+                            format!("fold, pinched {pinched}")
+                        }
+                        Err(e) => short(&e),
+                    };
+                println!(
+                    "[pinch] {centre} {}{off:e}: {got} want {want:?}",
+                    if sign > 0.0 { '+' } else { '-' }
+                );
+            }
+        }
+    }
+    done();
+}
+
+/// What a person does next with the turned loft.
+#[test]
+fn rb_downstream() {
+    let tol = Tol::witness();
+    let (s, places) = sweep::test_support::rectangle_to_split_circle(-30.0);
+    let b = loft_body::<f64>(&s, &places, &LoftMatch::InOrder, 1, tol).unwrap();
+    let body = topo::test_support::finished("turned", b.body.clone().into_body(), tol);
+    let rim = |section: usize| b.rim_edges[0][0][0][section].as_ref().unwrap().first();
+    for (what, edge) in [
+        ("base rim", rim(0)),
+        ("top rim", rim(1)),
+        (
+            "convex piece",
+            b.seam_edges[0][0][0]
+                .as_ref()
+                .unwrap()
+                .pieces()
+                .next()
+                .unwrap(),
+        ),
+        (
+            "concave piece",
+            b.seam_edges[0][0][0]
+                .as_ref()
+                .unwrap()
+                .pieces()
+                .last()
+                .unwrap(),
+        ),
+    ] {
+        match sweep::blend::fillet_edges(&body, &[edge], 0.2, tol) {
+            Ok(_) => println!("[down] fillet {what}: ok"),
+            Err(e) => println!("[down] fillet {what}: {e}"),
+        }
+    }
+    match topo::shell(&body, 0.2, tol, geom_core::WorkAllowance::ONE) {
+        Ok(_) => println!("[down] shell: ok"),
+        Err(e) => println!("[down] shell: {e}"),
+    }
+    // A cut whose plane passes through the turns themselves.
+    for k in 0..2 {
+        let t = b.seam_edges[0][k][0]
+            .as_ref()
+            .unwrap()
+            .turns()
+            .next()
+            .unwrap();
+        let (_, at) = body.vertex_points().find(|&(v, _)| v == t.vertex).unwrap();
+        let over = topo::test_support::finished(
+            "a brick",
+            topo::test_support::brick::<f64>((-60.0, 60.0), (-60.0, 60.0), (at.z, 60.0), tol),
+            tol,
+        );
+        match topo::subtract(&body, &over, tol) {
+            Ok(topo::BooleanResult::Body(c)) => {
+                let m =
+                    topo::mass_properties(&c.body, tol, topo::test_support::pinned_resolution(tol))
+                        .unwrap();
+                println!("[down] cut at the turn {k}: {:?}", m.enclosure.volume);
+            }
+            Ok(_) => println!("[down] cut at the turn {k}: another result"),
+            Err(e) => println!("[down] cut at the turn {k}: {e}"),
+        }
+    }
+    done();
+}
