@@ -21,5 +21,5 @@ box, and one is left on the record. Not read: which of them it is, which point a
 and whether the answer rests on it. A plane that only touches the arc at every length of the
 rod, and moves with the length, reads so.
 
-**Closes when** the document leaves none open, or the reading is shown to be one that the
-answer needs.
+**Closes when** the document leaves none open and certifies a leaf of positive width, or the
+reading is shown to be one that the answer needs.

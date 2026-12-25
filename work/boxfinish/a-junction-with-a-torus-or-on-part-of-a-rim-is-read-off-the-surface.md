@@ -49,3 +49,20 @@ of one meets the other face at the rim or nowhere.
 
 **Closes when** a rod with a bell on its cap, and one with a quarter ball, each certify a
 leaf of positive width.
+
+## Closed
+
+The question of this row is answered: two walls that touch along a circle about one axis meet
+at that circle and nowhere else, whichever way a torus runs round and however much of the rim
+either face holds. An edge of either is read against the circle, and nothing of the junction is
+left open for the bell, a quarter of it, or a quarter ball, at `f64` or in a box of no width.
+A cone's two halves and a spindle torus are left out, and read as before.
+
+**The documents do not certify yet**, for other reasons, each with its row:
+
+- the bell: `which-conic-is-read-across-the-other-parts-a-box-from-its-members` at a half-width
+  of 1e-6, and `a-separating-gap-left-open-splits-a-rod-and-half-balls-box` at 1e-4 and 1e-3;
+- a quarter of the bell, and the quarter ball: a reading of the naming
+  (`NameRead::OnMemberEdge`, `a-closed-member-edges-stretch-is-read-before-it-is-seen-to-be-closed`);
+- the quarter ball also:
+  `a-quarter-ball-on-a-rod-leaves-one-belly-open-where-its-faces-are-settled`.
