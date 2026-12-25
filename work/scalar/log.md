@@ -3854,3 +3854,9 @@ build and takes ten seconds.
 - **PR 11077 MERGED** 13:36Z (P1: the ruling sweep on the value channel). On its merge with main: clippy, `geom-brep` 4202 of 4202, the new rows at 1e-6 and 1.37e-12. Before that merge: `topo` 6697 and `sweep` 3147, all green. After: the gates, the doc gate, `editor-core`'s slow parity rows.
 - A slip of mine: I accepted a second scalar map for `ConeSlope` by reading, where the type had one by a macro (`walked_by_lifted!`). The compiler caught it. An impl that a merge "needed" is looked for by the trait's macros too, before it is accepted.
 - **The witness unit** goes on, and then unit 2 (`from_computed` off the dual), which waits for that alone.
+
+### 2026-12-25 13:40Z: PR 11080's search is done (SCALAR orchestrator)
+
+- One slow row of each of 842 modules: 45 modules ask a view, 8046 asks at `f64` and 14 at `Interval`, and none refuses. 43 rows hit a limit of 120 s, so what they ask after it is not counted. The 164 slow rows of the 45 modules run now.
+- **The corner-patch red is PR 10193's**, shown on both sides of its merge. NEARPOINT has a second note.
+- **Unit 2** has main with PR 11077 in it, and is being checked with `Cell::chosen` alone stubbed.
