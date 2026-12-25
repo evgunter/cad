@@ -52,6 +52,7 @@ fn block(id: &str, words: &str) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     (labelled(place(doc, body).0, body, words), body)
@@ -626,6 +627,7 @@ fn a_feature_deleted_in_place_moves_no_name_of_a_copys() {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
         );
         let edge = upright(&doc, &EvalOptions::default(), plate);
@@ -721,6 +723,7 @@ fn a_re_point_away_from_the_hosts_feature_strands_no_name_of_a_copys() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (host, target) = fixture::stood_in(host, copy, other);
@@ -785,6 +788,7 @@ fn a_name_minted_after_the_copy_is_the_hosts_wherever_it_is_read() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (host, stood) = insert(host, fixture::stood(plate));
@@ -995,6 +999,7 @@ fn picked() -> (ProfileDoc, RecipeNodeId, RecipeNodeId, Operand, PartStore) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let part = store.insert(place(pins, second).0, Tol::witness());
@@ -1092,6 +1097,7 @@ fn a_name_handed_over_stops_at_the_part() {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(0.5),
+                slide: editor_core::straight(),
             },
         );
         let (doc, stood) = fixture::stood_in(doc, tool, body);
@@ -1340,6 +1346,7 @@ mod review_b {
                 Node::Extrude {
                     profile: profile.into(),
                     distance: len(1.0),
+                    slide: editor_core::straight(),
                 },
             );
             (labelled(place(doc, body).0, body, "the plate"), body)
@@ -1661,6 +1668,7 @@ mod review_b {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
         );
         let inner = labelled(place(inner, body).0, body, "the plate");

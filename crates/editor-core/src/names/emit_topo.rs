@@ -5617,10 +5617,7 @@ mod tests {
             .unwrap();
         sweep::extrude(
             &profile,
-            sweep::Extrusion::Distance {
-                depth: 1.0_f64,
-                side: sweep::ExtrudeSide::Along,
-            },
+            sweep::Extrusion::straight(1.0_f64, sweep::ExtrudeSide::Along),
             Tol::witness(),
         )
         .unwrap()
@@ -6686,6 +6683,7 @@ mod split_carries_candidates {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(dz),
+                slide: crate::straight(),
             },
         )
     }
@@ -7134,6 +7132,7 @@ mod wavy_loft {
             Node::Extrude {
                 profile: profile.into(),
                 distance: crate::test_support::len(4.0),
+                slide: crate::straight(),
             },
         );
         let (doc, copy) = crate::test_support::against(
@@ -7381,6 +7380,7 @@ mod edge_pieces_of_one_line_tie {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(dz),
+                slide: crate::straight(),
             },
         )
     }

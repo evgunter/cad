@@ -333,6 +333,7 @@ fn side_on_member(
             Node::Extrude {
                 profile: p.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
         )
     };
@@ -590,6 +591,7 @@ fn the_edit_door_holds_a_side_read_through_a_named_pose() {
             Node::Extrude {
                 profile: p.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
         )
     };

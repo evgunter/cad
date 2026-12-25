@@ -75,10 +75,7 @@ fn curved_notch_body(b: f64) -> AtRestBody<f64> {
     let vp = profile::Profile::new(plane, vec![lp])
         .validate(tol())
         .expect("the curved notch validates");
-    let depth = sweep::Extrusion::Distance {
-        depth: 1.0,
-        side: sweep::ExtrudeSide::Along,
-    };
+    let depth = sweep::Extrusion::straight(1.0, sweep::ExtrudeSide::Along);
     finished(
         "the curved notch",
         sweep::extrude(&vp, depth, tol())
