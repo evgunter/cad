@@ -1879,6 +1879,7 @@ impl<'b, T: Decide + crate::props::AtRestPolicy> BodyMaterial<'b, T> {
             return Err(refusal);
         }
         for (_, solid) in self.solids() {
+            // question-mark: not-a-search — `Out` needs every solid's side at infinity
             let side = side_past_reach(solid, refusal.clone(), band, tol)?;
             if side != SolidContainment::Out {
                 return Ok(side);
