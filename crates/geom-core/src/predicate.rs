@@ -48,11 +48,9 @@
 //! `[simple.conditioned]`). The rule: every margin is posed
 //! well-conditioned where its sign is decided, and at `f64` is then read
 //! as if exact; a predicate does not charge, pad or estimate its own
-//! rounding. The sites outside geom-core that still do are each a listed
-//! exception, `scripts/gates/bare-rounding-sites.tsv`, which
-//! `scripts/gates/bare-rounding-allowlist.sh` counts and which only
-//! shrinks, every production row scheduled for its re-posing by a work
-//! row. The one
+//! rounding. The production sites outside geom-core that still do each
+//! carry a `// bare-rounding:` marker with a class and a reason, which
+//! `scripts/gates/bare-rounding-allowlist.sh` requires. The one
 //! statement about rounding is the run's admission rule
 //! ([`crate::tolerance::admissible`]): a run is admitted only where the
 //! headroom `(K − 1)·ε` covers the rounding of a short, division-free
@@ -471,37 +469,87 @@ pub struct Band {
 impl crate::scalar_map::HoldsNoScalar for Band {}
 
 /// **What a margin is classified against** ([`Decide::sign_within`]): a
-/// band, and whether both its sides are read.
+/// band, and which question is asked of it ([`Asked`]).
 ///
-/// A [`Band`] converts to one that reads both, which is what every
-/// decision hands the classifier. The other is a claim that the margin
-/// is not negative (DESIGN `[verdicts.bound]`): it holds where no member
-/// is more than `zero` below zero and fails where every member is
-/// `escalate` or more below it, so the band stands on the failing side
-/// alone, and where it leaves a two-sided reading open on the allowed
-/// side the classifier answers [`Sign::Zero`]: *not past the bound*, and
-/// not *within `zero` of it*. Nothing outside this crate builds that one
-/// (the constructor is this crate's, and its one caller is the body that
-/// [`decide_bound`](crate::k_stats::decide_bound) and
-/// [`decide_bound_flagged`](crate::k_stats::decide_bound_flagged) share),
-/// so no such reading reaches a door whose Zero means a coincidence. The refusal it ends in carries the plain [`Band`].
+/// A [`Band`] converts to one that asks for the sign, which is what every
+/// decision hands the classifier. The others have a [`Sign::Zero`] that is
+/// no *within `zero`*, and nothing outside this crate builds one: each
+/// constructor is this crate's, and is called by the one body of the doors
+/// that ask its question, whose answers are types of their own. So no such
+/// reading reaches a door whose Zero means a coincidence. The refusal each
+/// ends in carries the plain [`Band`].
 #[derive(Debug, Clone, Copy)]
 pub struct Against {
     band: Band,
-    /// Whether the band stands on the failing side alone.
-    claim: bool,
+    asked: Asked,
+}
+
+/// What is asked of a margin read against a band ([`Against`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Asked {
+    /// Its sign: the band stands on both sides of zero.
+    Sign,
+    /// Whether it is not negative (DESIGN `[verdicts.bound]`): it holds
+    /// where no member is more than `zero` below zero and fails where every
+    /// member is `escalate` or more below it, so the band stands on the
+    /// failing side alone, and where it leaves the sign open on the allowed
+    /// side the classifier answers [`Sign::Zero`]: *not past the bound*.
+    Claim,
+    /// Whether it lies past the band (DESIGN `[verdicts]`): where every
+    /// member is short of `escalate` the classifier answers
+    /// [`Sign::Zero`], *not past the band*, wherever in it they lie, so
+    /// only an enclosure across the band's edge is open.
+    Past,
+    /// Which side of the band it lies on, if either, for a pick off the
+    /// record ([`crate::k_stats::Pick`]): read as its sign is, and a zero
+    /// needs no proof, since a pick takes a zero as it takes an undecided
+    /// margin, a tie by the caller's rule. The two readings differ at
+    /// [`crate::Sym`] alone, which asks a pick no identity test
+    /// ([`crate::sym::Asks::Pick`]).
+    Pick,
 }
 
 impl From<Band> for Against {
     fn from(band: Band) -> Self {
-        Self { band, claim: false }
+        Self {
+            band,
+            asked: Asked::Sign,
+        }
     }
 }
 
 impl Against {
-    /// A claim that the margin is not negative, read against `band`.
+    /// A claim that the margin is not negative, read against `band`
+    /// ([`decide_bound`](crate::k_stats::decide_bound)'s).
     pub(crate) const fn a_claim(band: Band) -> Self {
-        Self { band, claim: true }
+        Self {
+            band,
+            asked: Asked::Claim,
+        }
+    }
+
+    /// Whether the margin lies past `band`
+    /// ([`decide_past`](crate::k_stats::decide_past)'s).
+    pub(crate) const fn past(band: Band) -> Self {
+        Self {
+            band,
+            asked: Asked::Past,
+        }
+    }
+
+    /// Which side of `band` the margin lies on, for a pick off the record
+    /// ([`respell`](crate::k_stats::respell)'s and
+    /// [`steer`](crate::k_stats::steer)'s).
+    pub(crate) const fn a_pick(band: Band) -> Self {
+        Self {
+            band,
+            asked: Asked::Pick,
+        }
+    }
+
+    /// Whether this asks for a pick's side.
+    pub(crate) fn asks_a_pick(self) -> bool {
+        self.asked == Asked::Pick
     }
 
     /// The band.
@@ -509,10 +557,20 @@ impl Against {
         self.band
     }
 
-    /// Whether a margin whose least member is `lo` holds the claim this
-    /// reads, where it reads one.
-    pub(crate) fn holds_from(self, lo: f64) -> bool {
-        self.claim && lo >= -self.band.zero
+    /// Whether this asks if the margin lies past the band.
+    #[cfg(feature = "probe")]
+    pub(crate) fn asks_past(self) -> bool {
+        self.asked == Asked::Past
+    }
+
+    /// **Whether a margin whose members run from `lo` to `hi`, its sign
+    /// open, answers what this asks** with [`Sign::Zero`].
+    pub(crate) fn answered_over(self, lo: f64, hi: f64) -> bool {
+        match self.asked {
+            Asked::Sign | Asked::Pick => false,
+            Asked::Claim => lo >= -self.band.zero,
+            Asked::Past => -self.band.escalate < lo && hi < self.band.escalate,
+        }
     }
 }
 
@@ -1295,7 +1353,7 @@ pub struct HullBound(());
 mod arm_ends;
 pub use arm_ends::ArmEnds;
 mod held;
-pub use held::{Arithmetic, Held, HeldHullBound, HeldTerms};
+pub use held::{Arithmetic, Held, HeldHullBound, HeldLowerBound, HeldTerms};
 
 /// **The two ends of one quantity, of which a decision holds bounds**
 /// ([`Margin::at_most`], [`Margin::at_least`], [`Margin::between`],
@@ -1430,8 +1488,8 @@ fn seen(read: &Result<Decided, Indeterminate>) -> MarginDiag {
 }
 
 /// **The mark of a margin whose reading is an upper bound on a magnitude**
-/// ([`Margin::upper_bound`]), held in `T`: its two ends are zero and the
-/// reading.
+/// ([`Margin::upper_bound`]), computed as a [`Held`] number: its two ends
+/// are zero and the reading.
 #[derive(Debug, Clone, Copy)]
 pub struct UpperBound(());
 
@@ -1598,8 +1656,9 @@ impl<T: Decide> Margin<T, UpperBound> {
 
 /// What the second parameter of a [`Margin`] read for its sign may be:
 /// `()`, a margin read in `T` alone, an [`Allowance`], a [`HullBound`], the
-/// [`TwoEnds`] of a bounded quantity, an [`UpperBound`], or the terms of
-/// one made from [`Held`] numbers ([`HeldTerms`], [`HeldHullBound`]).
+/// [`TwoEnds`] of a bounded quantity, or the terms of a margin made from
+/// [`Held`] numbers ([`HeldTerms`], [`HeldHullBound`], [`UpperBound`],
+/// [`HeldLowerBound`]).
 /// Sealed.
 pub trait MarginTerms: sealed::Sealed {}
 
@@ -1884,24 +1943,6 @@ impl<T: crate::real::Real> Margin<T> {
         Margin {
             reading: self.reading,
             terms: TwoEnds(EndTerm::Less { lo, hi }),
-        }
-    }
-
-    /// **This margin, whose reading is an upper bound on a magnitude**:
-    /// [`Margin::at_most`] of a bound held in `T`. A `Zero` that the scalar
-    /// proves of the reading is kept, and a reading past the band is
-    /// undecided between zero and it.
-    ///
-    /// Where the distance can also be measured at one place, the two are
-    /// decided together ([`crate::k_stats::decide_measured`]).
-    ///
-    /// *Not yet* DL5.2's: a bound is an `f64`, and this door is only for
-    /// check 4's envelope while it is formed in `T`
-    /// (`work/scalar/projected-hull-bounds-are-operands-of-t-arithmetic.md`).
-    pub fn upper_bound(self) -> Margin<T, UpperBound> {
-        Margin {
-            reading: self.reading,
-            terms: UpperBound(()),
         }
     }
 
@@ -3252,6 +3293,13 @@ impl MarginDiag {
         Some(Self::enclosure(lo0.min(lo1), hi0.max(hi1)))
     }
 
+    /// **The ends of a number that this reading is a lower bound on**: from
+    /// the reading's lower end up without end, poisoned where it was.
+    pub(crate) fn open_above(self) -> Self {
+        self.hull(Self::value(f64::INFINITY))
+            .unwrap_or(Self::INVALID)
+    }
+
     /// Whether `sign` is a verdict classification can have reached on this
     /// reading against `band`: a definite sign on a reading past the band
     /// on that side, and `Zero` on one not past it — within the zero band;
@@ -4285,6 +4333,20 @@ impl Indeterminate {
         self.terminal_sliver || self.margin.open()
     }
 
+    /// **Whether the reading is an enclosure some of whose values are zero
+    /// in the band**: another reading of the same quantity may then be the
+    /// one that shows it zero. A point margin is undecided only between the
+    /// zero and the escalation, and a poisoned one encloses nothing, so
+    /// neither is.
+    #[must_use]
+    pub fn encloses_a_zero(&self) -> bool {
+        self.margin.kind() == MarginKind::Enclosure
+            && self
+                .margin
+                .ends()
+                .is_some_and(|(lo, hi)| lo <= self.band.zero && hi >= -self.band.zero)
+    }
+
     /// **An escalation over the two `ends` of one bounded quantity**. A
     /// split narrows the ends, so it may decide them, but for ends in one
     /// sliver: the quantity is in it at every member, and that is final.
@@ -4838,8 +4900,9 @@ pub trait Decide: SpanLocate {
 
 /// `f64` classification: |m| ≤ `zero` ⇒ `Zero`; |m| ≥ `escalate` ⇒ the
 /// sign of m; strictly between ⇒ [`Indeterminate`]; NaN ⇒
-/// [`Indeterminate`] with an invalid [`MarginDiag`]. A claim's reading
-/// ([`Against`]) answers `Zero` for the positive in-between too. Every outcome
+/// [`Indeterminate`] with an invalid [`MarginDiag`]. A reading that asks
+/// for no sign ([`Against`]) answers `Zero` in between where that answers
+/// it. Every outcome
 /// reports the margin as submitted ([`MarginDiag::value`]).
 ///
 /// Deterministic per D9: built from IEEE comparisons and `abs` (exact,
@@ -4873,7 +4936,7 @@ impl Decide for f64 {
             } else {
                 Sign::Negative
             }
-        } else if against.holds_from(self) {
+        } else if against.answered_over(self, self) {
             Sign::Zero
         } else {
             // A point margin says nothing about a box.
@@ -6209,6 +6272,31 @@ mod tests {
             !f64::NAN.sign_within(band).unwrap_err().terminal_sliver,
             "poison"
         );
+    }
+
+    /// An undecided enclosure holds a zero where either end of the zero
+    /// band is reached; a point and a poisoned margin never do.
+    #[test]
+    fn an_undecided_enclosure_says_whether_it_holds_a_zero() {
+        use crate::Interval;
+        let band = band_1e9();
+        let rows = [
+            (0.0, 5e-9, true),
+            (1e-9, 5e-9, true),
+            (-2e-9, 5e-9, true),
+            (-5e-9, -1e-9, true),
+            (2e-9, 5e-9, false),
+            (2e-9, 5e-8, false),
+            (-5e-8, -2e-9, false),
+        ];
+        for (lo, hi, want) in rows {
+            let read = Interval::from_bounds(lo, hi).sign_within(band).unwrap_err();
+            assert_eq!(read.encloses_a_zero(), want, "[{lo:e}, {hi:e}]");
+        }
+        for (what, x) in [("a point", 5e-9), ("poison", f64::NAN)] {
+            let read = x.sign_within(band).unwrap_err();
+            assert!(!read.encloses_a_zero(), "{what}");
+        }
     }
 
     #[test]

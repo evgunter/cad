@@ -66,6 +66,7 @@ use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
 use crate::face_boundary::FaceBoundary;
 use crate::face_normal::NormalAtError;
 use crate::star::corner::{Holds, Leaving};
+use crate::straight_edge::CarrierRead;
 use crate::touch_arc::{self, Facing, TouchUnsaid};
 
 geom_core::decisions! {
@@ -469,7 +470,10 @@ fn one_sense<T: Decide>(
     let Some(&he) = boundary.iter().flatten().next() else {
         return Err(OverlapRefusal::Unread(OverlapUnread::NoBoundaryEdge));
     };
-    let (carrier, (t0, t1)) = edge_span(a.0, he)?;
+    let CarrierRead {
+        curve: carrier,
+        params: (t0, t1),
+    } = edge_span(a.0, he)?;
     let p = carrier.eval(geom::mid_param(t0, t1));
     // cover-reader: two-sided — face a's boundary reach from p, read from below, levers the cosine of the two faces' normals, and only Positive goes on: a looser cover lengthens only an exact kind's arm, which reads that one sign sooner, and never turns a refusal into the other
     let arm = crate::cover::boundary_reach_below(a.0, a.1, p).map_err(|why| {
@@ -573,10 +577,7 @@ fn boundary_of<T: Decide>(
 }
 
 /// The certified carrier and span of half-edge `he`'s edge.
-fn edge_span<T: Decide>(
-    body: &Body<T>,
-    he: HalfEdgeKey,
-) -> Result<(geom::Curve3<T>, (T, T)), OverlapRefusal> {
+fn edge_span<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Result<CarrierRead<T>, OverlapRefusal> {
     let (curve, _) = edge_record(body, he)?;
     let edge = half_edge(body, he)?.edge;
     Ok(crate::straight_edge::carrier_read(body, edge, curve))
@@ -673,7 +674,10 @@ fn half_plane<T: Decide>(
 ) -> Result<Corner<T>, OverlapRefusal> {
     let (curve, edge) = edge_record(body, he)?;
     let key = half_edge(body, he)?.edge;
-    let (carrier, (t0, t1)) = crate::straight_edge::carrier_read(body, key, curve);
+    let CarrierRead {
+        curve: carrier,
+        params: (t0, t1),
+    } = crate::straight_edge::carrier_read(body, key, curve);
     let forward = edge.he_plus == he;
     let t = carrier
         .param_near(p, geom::mid_param(t0, t1))
@@ -915,8 +919,8 @@ fn read_boundary<T: geom_brep::ScalarLanes>(
     .ok_or(OverlapRefusal::Unread(OverlapUnread::UncertifiedEdge))?;
     let mut keep = |r: OverlapRefusal| keep_piece_refusal(kept, r);
     for he in boundary_of(x)? {
-        let (carrier, (t0, t1)) = edge_span(x.body, he)?;
-        let span = Span::new(&carrier, (t0, t1));
+        let edge = edge_span(x.body, he)?;
+        let (carrier, (t0, t1), span) = (&edge.curve, edge.params, edge.span());
         let located = boundary.located(&span, band);
         if !located.meetings().is_empty() {
             *least = Some(RegionMeets::Points).max(*least);

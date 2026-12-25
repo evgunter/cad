@@ -16,15 +16,15 @@
 //! two planes, which certification decided to cross. Two coplanar faces share
 //! edges as well, and have no direction to give one.
 //!
-//! *Not yet*: some readers still draw the chord of an edge's two vertices for
-//! themselves, or read the carrier that the edge stores
-//! (`work/boxfinish/a-straight-edge-is-read-on-its-bare-chord-outside-its-door.md`).
+//! *Not yet*: three readers take the line that the edge stores
+//! (`work/boxfinish/three-readers-take-a-straight-edges-stored-line-beside-its-course.md`).
 
+use geom_brep::curve_pair::Span;
 use geom_brep::{EdgeDescription, StraightEdge};
-use geom_core::{Point3, Real, UnitVec3};
+use geom_core::{Decide, Point3, Real, UnitVec3};
 
 use crate::body::Body;
-use crate::entity::EdgeKey;
+use crate::entity::{EdgeKey, HalfEdgeKey};
 
 /// The direction the two planes that `edge` is the crossing of give it, up
 /// to sign; `None` for an edge described any other way.
@@ -58,34 +58,69 @@ pub(crate) fn course<T: Real>(body: &Body<T>, edge: EdgeKey) -> Option<StraightE
     Some(geom_brep::line_through(planes_direction(body, edge), ends))
 }
 
-/// **`edge`'s carrier and interval as a reader of its course takes them**: a
-/// straight edge's [`course`], and what a curved one stores.
+/// **The direction a straight edge leaves the start of its half-edge `he`
+/// along**: its [`course`]'s, the way that `he` runs. `None` where `he` has no
+/// course.
+pub(crate) fn heading<T: Real>(body: &Body<T>, he: HalfEdgeKey) -> Option<UnitVec3<T>> {
+    let edge = body.get_half_edge(he)?.edge;
+    let dir = course(body, edge)?.line.dir;
+    Some(if body.edge(edge)?.record().he_plus == he {
+        dir
+    } else {
+        -dir
+    })
+}
+
+/// **An edge as a reader of its course takes it** ([`carrier_read`]).
 ///
-/// **A straight edge's parameter here is not the stored one.** It runs from
-/// the edge's first vertex, where the stored carrier's origin is any point of
-/// its line. A reader that keeps a parameter for the edge's own carrier
-/// reads `curve`.
+/// **Its parameter is not the stored one.** A straight edge's runs from its
+/// first vertex, where the stored carrier's origin is any point of its line.
+/// So this is a type of its own, and no pair that an `EdgeCurve` hands out:
+/// a parameter goes back to the stored curve by [`stored_parameter`] alone.
+pub(crate) struct CarrierRead<T: Real> {
+    /// The carrier.
+    pub(crate) curve: geom::Curve3<T>,
+    /// The edge's interval on it.
+    pub(crate) params: (T, T),
+}
+
+impl<T: Decide> CarrierRead<T> {
+    /// The edge's span.
+    pub(crate) fn span(&self) -> Span<'_, T> {
+        Span::new(&self.curve, self.params)
+    }
+}
+
+/// **`edge` as a reader of its course takes it**: a straight edge's
+/// [`course`], and what a curved one stores. A reader that keeps a parameter
+/// for the edge's own carrier reads `curve`.
 pub(crate) fn carrier_read<T: Real>(
     body: &Body<T>,
     edge: EdgeKey,
     curve: &geom_brep::EdgeCurve<T>,
-) -> (geom::Curve3<T>, (T, T)) {
-    course(body, edge).map_or_else(
+) -> CarrierRead<T> {
+    let (curve, params) = course(body, edge).map_or_else(
         || (curve.carrier().clone(), curve.params()),
         |read| (geom::Curve3::Line(read.line), (T::zero(), read.length)),
-    )
+    );
+    CarrierRead { curve, params }
 }
 
 /// **The parameter `curve` stores for the point at `t`** of what
 /// [`carrier_read`] hands of its edge over `read`: a straight edge's place
 /// between its ends, and a curved one's `t` itself. What an edge keeps on its
 /// own parameter, as a half-edge's image on a chart is kept, is read there.
-pub(crate) fn stored_parameter<T: Real>(curve: &geom_brep::EdgeCurve<T>, read: (T, T), t: T) -> T {
+pub(crate) fn stored_parameter<T: Real>(
+    curve: &geom_brep::EdgeCurve<T>,
+    read: &CarrierRead<T>,
+    t: T,
+) -> T {
     if curve.carrier().as_line().is_none() {
         return t;
     }
     let (t0, t1) = curve.params();
-    t0 + (t - read.0) * ((t1 - t0) / (read.1 - read.0))
+    let (from, to) = read.params;
+    t0 + (t - from) * ((t1 - t0) / (to - from))
 }
 
 #[cfg(test)]

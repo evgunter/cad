@@ -19,7 +19,6 @@ pub fn box_about(c: f64) -> (f64, f64) {
     (c - w, c + w)
 }
 
-/// Every wall's poles, weights and v knots, in face order, through `f`.
 /// A loft's body in either form a suite holds it: finished at the door,
 /// or the construction state the test-support twins return.
 pub trait LoftedBody<T: geom_core::Real> {
@@ -51,6 +50,7 @@ impl<T: topo::AtRestPolicy> LoftedBody<T> for topo::AtRestBody<T> {
     }
 }
 
+/// Every wall's poles, weights and v knots, in face order, through `f`.
 fn wall_values<T: topo::AtRestPolicy + SpanLocate, R, B: LoftedBody<T>>(
     lofted: &Lofted<T, B>,
     f: impl Fn(T) -> R,

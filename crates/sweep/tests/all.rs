@@ -160,6 +160,8 @@ mod a_face_reads_its_chart_image;
 mod a_face_the_lane_sides_is_assembled_once;
 #[path = "a_finished_revolved_body_moved_rigidly_stays_finished.rs"]
 mod a_finished_revolved_body_moved_rigidly_stays_finished;
+#[path = "a_fitted_trim_a_rounding_off_its_wall_keeps_its_area.rs"]
+mod a_fitted_trim_a_rounding_off_its_wall_keeps_its_area;
 #[path = "a_flank_touch_at_a_shared_corner.rs"]
 mod a_flank_touch_at_a_shared_corner;
 #[path = "a_flat_frustum_revolves.rs"]
@@ -616,8 +618,12 @@ mod r1_mate3_probes;
 mod r2_mate3_probes;
 #[path = "r2_mesh1_donut_probes.rs"]
 mod r2_mesh1_donut_probes;
+#[path = "rays_near_the_bands_edges_read_what_their_members_read.rs"]
+mod rays_near_the_bands_edges_read_what_their_members_read;
 #[path = "rehome_rings_lune.rs"]
 mod rehome_rings_lune;
+#[path = "review_10503_searches.rs"]
+mod review_10503_searches;
 #[path = "review_4704_flush_round_oracle.rs"]
 mod review_4704_flush_round_oracle;
 #[path = "review_4996_blend_cap.rs"]
@@ -630,6 +636,8 @@ mod review_5956_r2_probes;
 mod review_approx_through_a_motion;
 #[path = "review_arm_vs_reach_probes.rs"]
 mod review_arm_vs_reach_probes;
+#[path = "review_band_rays.rs"]
+mod review_band_rays;
 #[path = "review_copy_out_1.rs"]
 mod review_copy_out_1;
 #[path = "review_r2_vv_probes.rs"]
@@ -1816,6 +1824,8 @@ mod the_football_revolves;
 
 #[path = "a_ball_with_no_room_at_its_rim_refuses_typed.rs"]
 mod a_ball_with_no_room_at_its_rim_refuses_typed;
+#[path = "a_booleans_searches_name_what_stands.rs"]
+mod a_booleans_searches_name_what_stands;
 #[path = "a_boxed_plates_volume_holds_every_members_exact_volume.rs"]
 mod a_boxed_plates_volume_holds_every_members_exact_volume;
 #[path = "a_curved_pinned_wall_cut_at_its_rim_holds_its_volume.rs"]
@@ -1870,3 +1880,6 @@ mod the_walk_cuts_where_its_cells_read;
 mod two_curved_rims_tangent_at_a_vertex_alone;
 #[path = "walls_of_one_solid_that_cross.rs"]
 mod walls_of_one_solid_that_cross;
+
+#[path = "review_pair_walk_names.rs"]
+mod review_pair_walk_names;
