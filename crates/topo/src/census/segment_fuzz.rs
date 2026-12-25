@@ -189,7 +189,7 @@ fn meets<T: geom::StoresFoot>(
 ) -> Option<bool> {
     let p = |v: V| Point3::new(T::from_f64(v[0]), T::from_f64(v[1]), T::from_f64(v[2]));
     let (a, b) = (segment((p(a0), p(a1))), segment((p(b0), p(b1))));
-    let mut errors = Vec::new();
+    let mut errors = PairFindings::stand_in();
     match reader {
         Reader::Chain => interiors_meet(&a, &b, band, &mut errors),
         Reader::Table => curved::segments_meeting(&Body::new(), &a, &b, band, &mut errors)
@@ -379,7 +379,7 @@ fn says<T: geom::StoresFoot>(
 ) -> Said {
     let p = |v: V| Point3::new(v[0], v[1], v[2]).map(T::from_f64);
     let (a, b) = (segment((p(a0), p(a1))), segment((p(b0), p(b1))));
-    let mut errors = Vec::new();
+    let mut errors = PairFindings::stand_in();
     let run = match reader {
         Reader::Chain => ee_meeting(&a, &b, band, &mut errors)
             .map(|met| met.map(|met| matches!(met, Meeting::Overlap(..)))),
@@ -478,10 +478,12 @@ impl Deciding {
 }
 
 /// **Where two segments stand, in exact arithmetic**: how far each end lies
-/// from the other segment, how far apart the two pass, both in metres, and
-/// whether their lines come closest inside both.
+/// from the other segment, and how far along it from its nearer end, zero past
+/// one; how far apart the two pass, all in metres; and whether their lines come
+/// closest inside both.
 struct Stands {
     ends: [f64; 4],
+    within: [f64; 4],
     apart: f64,
     inside: bool,
 }
@@ -494,21 +496,25 @@ impl Stands {
             let (d, e) = (big_sub(q1, q0), big_sub(p, q0));
             let (along, dd) = (big_dot(&e, &d), big_dot(&d, &d));
             if along <= zero {
-                len(&big_dot(&e, &e), &BigInt::from(1))
+                (len(&big_dot(&e, &e), &BigInt::from(1)), 0.0)
             } else if along >= dd {
                 let e = big_sub(p, q1);
-                len(&big_dot(&e, &e), &BigInt::from(1))
+                (len(&big_dot(&e, &e), &BigInt::from(1)), 0.0)
             } else {
                 let c = big_cross(&e, &d);
-                len(&big_dot(&c, &c), &dd)
+                let near = (&dd - &along).min(along);
+                let within = ratio(&near, &dd) * len(&dd, &BigInt::from(1));
+                (len(&big_dot(&c, &c), &dd), within)
             }
         };
-        let ends = [off(a.0, b), off(a.1, b), off(b.0, a), off(b.1, a)];
+        let read = [off(a.0, b), off(a.1, b), off(b.0, a), off(b.1, a)];
+        let (ends, within) = (read.map(|(off, _)| off), read.map(|(_, within)| within));
         let exact = Exact::of(a, b);
         let inside = exact.nn > zero && exact.fractions().iter().flatten().all(|&t| t > 0.0);
         let least = ends.into_iter().fold(f64::INFINITY, f64::min);
         Self {
             ends,
+            within,
             apart: if inside {
                 least.min(exact.gap())
             } else {
@@ -522,15 +528,23 @@ impl Stands {
         self.ends.into_iter().fold(f64::INFINITY, f64::min)
     }
 
-    /// Why `read` is wrong of these two segments, or not: a crossing with an
-    /// end within `ε` of the other segment, whose touch it is, or of two that
-    /// pass past `ε`; none where they cross with every end past `Kε`; or a
+    /// Whether an end's touch is decided: within `ε` of the other segment, and
+    /// either past `Kε` from its ends along it, or past one of them and still
+    /// within `ε` of it. Between, which of the two edges' ends touches is in
+    /// the band.
+    fn an_end_touches(&self, eps: f64, slack: f64) -> bool {
+        let mut ends = self.ends.iter().zip(&self.within);
+        ends.any(|(&off, &within)| off < eps - slack && (within == 0.0 || within > K * eps + slack))
+    }
+
+    /// Why `read` is wrong of these two segments, or not: a crossing where an
+    /// end's touch is decided, whose touch it is, or of two that pass past `ε`; none where they cross with every end past `Kε`; or a
     /// run with no two ends to bound it. `slack` is how near an edge of the
     /// band a distance settles nothing.
     fn refutes(&self, read: &Said, eps: f64, slack: f64) -> Option<&'static str> {
         let near = self.nearest_end();
         match read {
-            Said::Cross if near < eps - slack => Some("a crossing at an end"),
+            Said::Cross if self.an_end_touches(eps, slack) => Some("a crossing at an end"),
             Said::Cross if !self.inside || self.apart > eps + slack => {
                 Some("a crossing of two apart")
             }
@@ -592,10 +606,12 @@ fn place_says(a: (V, V), b: (V, V), eps: f64) -> bool {
 /// they stand and however small their angle.** Pairs up to 900 m out and down
 /// to three bands of tilt over the shorter one, touching at an end, near one,
 /// or neither, against the stored ends in exact arithmetic. Neither reader
-/// calls a touch a crossing, nor misses one, at either scalar ([`Stands`]).
+/// calls a decided touch a crossing, nor misses a crossing, at either scalar
+/// ([`Stands`]). Beside an end that the band leaves undecided the table may
+/// answer the crossing all the same.
 /// The chain answers what its deciding distances say and nothing else
-/// ([`Deciding`]): so never with one of them in the band, and undecided only
-/// then.
+/// ([`Deciding`]): so never a crossing with one of them in the band, and
+/// undecided only with one there.
 ///
 /// The chain reads differences of the stored ends, so its rounding is of the
 /// edges' lengths. The table reads points of the carriers, at the size of a
@@ -665,8 +681,9 @@ fn the_ends_places_decide_a_crossing_across_the_box() {
 
 /// **A distance in the band leaves the chain undecided**, written down: an
 /// end `3ε` off the other's line where the two cross square, two square
-/// segments passing `3ε` apart, and a corner whose ends stand `3ε` short of
-/// it. Red where the readings held are not asked before a crossing is
+/// segments passing `3ε` apart, and a square corner whose ends stand `9ε`
+/// short of it, so farther than `Kε` from each other with neither off the
+/// other's line by as much. Red where the readings held are not asked before a crossing is
 /// answered.
 #[test]
 fn a_distance_in_the_band_leaves_the_chain_undecided() {
@@ -677,8 +694,8 @@ fn a_distance_in_the_band_leaves_the_chain_undecided() {
             ([0.0, -3.0 * eps, 0.0], [0.0, 1.0, 0.0]),
             ([0.0, -1.0, 3.0 * eps], [0.0, 1.0, 3.0 * eps]),
             (
-                [1.0 + 3.0 * eps, 3.0 * eps, 0.0],
-                [1.0 + 3.0 * eps, 1.0, 0.0],
+                [1.0 + 9.0 * eps, 9.0 * eps, 0.0],
+                [1.0 + 9.0 * eps, 1.0, 0.0],
             ),
         ];
         for other in pairs {
@@ -1033,7 +1050,7 @@ fn part<T: geom::StoresFoot>(ends: [(V, V); 2], band: Band) -> Option<String> {
     let at = |v: V| Point3::new(T::from_f64(v[0]), T::from_f64(v[1]), T::from_f64(v[2]));
     let [p, q] = ends.map(|(from, to)| segment((at(from), at(to))));
     [(&p, &q), (&q, &p)].into_iter().find_map(|(p, q)| {
-        let met = curved::segments_meeting(&Body::new(), p, q, band, &mut Vec::new())
+        let met = curved::segments_meeting(&Body::new(), p, q, band, &mut PairFindings::stand_in())
             .map(|met| met.is_some_and(|m| m.overlap));
         let run = edges_overlap(&Body::new(), p, q, band).map(|span| span.is_some());
         let agree = match met {
@@ -1104,7 +1121,13 @@ fn an_end_in_the_gap_leaves_no_overlap_undecided() {
         for lean in [0.0, 4.0 * eps] {
             let foot = point([0.5, 3.0 * eps, 0.0]);
             let up = segment((foot, point([0.5 + lean, 1.0, 0.0])));
-            let met = curved::segments_meeting(&Body::new(), &along, &up, band, &mut Vec::new());
+            let met = curved::segments_meeting(
+                &Body::new(),
+                &along,
+                &up,
+                band,
+                &mut PairFindings::stand_in(),
+            );
             assert!(met.is_none(), "ε {eps:e}: the meeting is undecided");
             assert_eq!(overlap(&along, &up, band), Ok(false), "ε {eps:e}");
         }

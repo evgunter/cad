@@ -354,8 +354,8 @@ pub fn run_reading<T: Decide>(
 }
 
 /// Whether a reader holds a run's root on the surface, or reads it.
-#[derive(Clone, Copy, PartialEq)]
-enum Root {
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Root {
     Held,
     Read,
 }
@@ -1290,13 +1290,7 @@ fn walk_pieces<T: Decide>(
     reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a run's bisection within the band: spliced where its reading rests on its escalations, superseded where another reading answers instead"
 )]
 fn recorded_run<R>(walk: impl FnOnce() -> R, rests: impl FnOnce(&R) -> bool) -> R {
-    let (read, record) = k_stats::detached(walk);
-    if rests(&read) {
-        k_stats::splice(record);
-    } else {
-        k_stats::splice_superseded(record);
-    }
-    read
+    k_stats::sealed(walk).splice_where(rests)
 }
 
 /// The upper end of a piece's [`piece_range`], with [`piece_curl`] asked
@@ -1367,8 +1361,8 @@ pub enum Between {
 }
 
 /// **[`Between`] for the run of `carrier` between two parameters**, the
-/// first where the reader holds the carrier on the surface ([`Run`]'s
-/// root). The run's two ends are read first (`EndRunRead::At`), and
+/// first where the reader has the carrier on the surface ([`Run`]'s
+/// root), held there or read there within the band (`on`). The run's two ends are read first (`EndRunRead::At`), and
 /// an end decided off answers `Leaves`, whichever way the run is given.
 /// Else what lies between them answers ([`between_ends`]), and of a conic or
 /// a spline on a cone by the reach over the run ([`reach_over`]). So `Stays` is a certificate, and
@@ -1389,6 +1383,7 @@ pub(super) fn between<T: Decide>(
     surface: &geom::Surface<T>,
     carrier: &geom::Curve3<T>,
     (root, end): (T, T),
+    on: Root,
     band: Band,
 ) -> Between {
     let run = Run { root, end };
@@ -1409,7 +1404,7 @@ pub(super) fn between<T: Decide>(
             let most = Allowed::fixed(RUN_BUDGET).limit();
             walk_within(dist, rho, carrier, run, most, band)
         };
-        between_ends(line, (run, Root::Held), pieces, open, band)
+        between_ends(line, (run, on), pieces, open, band)
     };
     recorded_run(walk, |read| matches!(read, Between::Undecided(_)))
 }

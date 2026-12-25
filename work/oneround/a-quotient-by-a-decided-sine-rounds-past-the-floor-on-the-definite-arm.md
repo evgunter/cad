@@ -92,8 +92,9 @@ where the pole clause's rounding reach R would have to answer.
 ## 2026-12-25: option (d) is built for two edges; a ray's edge pass is left
 
 `censusread/small-sine`: `crossing_reading` reads two edges by their ends'
-distances from each other's lines and divides by no sine
-(`crossing_run`). `ee_lines_closest`, with both charges, is left to the ray's
+distances from each other's lines (`crossing_run`). The one
+quotient left there places a foot along an edge, and the distance read at it
+moves by the rounding and not by the rounding over the sine (`nearest_to_line`). `ee_lines_closest`, with both charges, is left to the ray's
 edge pass alone (`line_passes`, for `solid_contain::edge_meets`).
 
 **Measured of the ray's reading**, at `f64`: a ray's span and an edge down to
