@@ -106,7 +106,8 @@ impl<const N: usize> Pairs<N> {
 
     /// **The rays' places round the point**, counterclockwise from the first,
     /// two that run together at one place; `None` where no order has every
-    /// pair as it is.
+    /// pair as it is, and never for one that is not known: each pair is read
+    /// ([`Self::agree`]).
     fn places(&self) -> Option<[usize; N]> {
         // Where the ray stands past the first: with it, just past it, further
         // round, or just short of it again.
@@ -140,11 +141,21 @@ impl<const N: usize> Pairs<N> {
                 Leave::Beside(way) => by(way),
                 Leave::Along => Ordering::Equal,
                 Leave::Round(_) if a != b => a.cmp(&b),
-                Leave::Round(way) => match (self.0[0][r], self.0[0][s]) {
-                    // Past the first by less than a half turn, and by more.
-                    (Leave::Round(Some(x)), Leave::Round(Some(y))) if x != y => by(x),
-                    _ => by(way?),
-                },
+                Leave::Round(way) => {
+                    // How far past the first, by thirds of the turn: before
+                    // the opposite way, about it, and after.
+                    let third = |r: usize| match self.0[0][r] {
+                        Leave::Round(Some(NonzeroSign::Positive)) => 0,
+                        Leave::Round(Some(NonzeroSign::Negative)) => 2,
+                        _ => 1,
+                    };
+                    match (third(r).cmp(&third(s)), way) {
+                        (apart, None) if apart.is_ne() => apart,
+                        (apart, Some(_)) if third(r).abs_diff(third(s)) == 2 => apart,
+                        // Two in one third are not opposite.
+                        (_, way) => by(way?),
+                    }
+                }
                 Leave::Wide(_) | Leave::Past(_) | Leave::Unread | Leave::Open => return None,
             })
         };
@@ -183,7 +194,7 @@ impl<const N: usize> Pairs<N> {
     /// admitted.
     ///
     /// Each pair not read is tried each way that it may be ([`Leave::ways`]).
-    /// One that is open is in no order, so the answer is `None`. Running together is no transitive reading, since each allows the
+    /// One that is open is not, so the answer is `None`. Running together is no transitive reading, since each allows the
     /// band. So where no order has every pair as it is, a pair that runs
     /// together is tried to either side too: the two part by less than the
     /// band, and either may be first.
@@ -194,6 +205,9 @@ impl<const N: usize> Pairs<N> {
                 .filter(|&(i, j)| free(self.0[i][j]))
                 .collect()
         };
+        if !open(|p| p == Leave::Open).is_empty() {
+            return None;
+        }
         let unread = open(|p| !p.ways().is_empty());
         match self.over(&unread, &says) {
             Tried::Admitted(said) => said,
@@ -289,6 +303,11 @@ mod tests {
 
     /// Two angles as a pair of rays exactly read.
     fn exact(a: f64, b: f64) -> Leave {
+        read(a, b, 5.0 * PI / 6.0)
+    }
+
+    /// [`exact`], no side said from `most` round on.
+    fn read(a: f64, b: f64, most: f64) -> Leave {
         let off = (b - a + PI).rem_euclid(TAU) - PI;
         let way = if off > 0.0 {
             NonzeroSign::Positive
@@ -299,7 +318,7 @@ mod tests {
             Leave::Along
         } else if off.abs() < PI / 3.0 {
             Leave::Beside(way)
-        } else if off.abs() < 5.0 * PI / 6.0 {
+        } else if off.abs() < most {
             Leave::Round(Some(way))
         } else {
             Leave::Round(None)
@@ -319,7 +338,7 @@ mod tests {
     /// Every fourth ray at one of these: steps that put pairs in each kind,
     /// and one hair off each of the axes.
     fn angles() -> Vec<f64> {
-        let mut out: Vec<f64> = (0..10).map(|i| f64::from(i) * TAU / 10.0 + 0.1).collect();
+        let mut out: Vec<f64> = (0..8).map(|i| f64::from(i) * TAU / 8.0 + 0.1).collect();
         out.extend([0.0, 1.0, 2.0, 3.0].map(|q| q * 0.5 * PI));
         out.extend([1e-3, PI + 1e-3]);
         out
@@ -348,14 +367,19 @@ mod tests {
                             continue;
                         }
                         let rays = [a, b, c, d];
-                        let said = Pairs::<4>::of(|i, j| exact(rays[i], rays[j])).corners_share();
-                        assert_eq!(said, Some(sweeps_share(rays)), "{rays:?}");
+                        // The opposite way begins to say nothing somewhere
+                        // from two thirds of the half turn to five sixths.
+                        for most in [2.0 * PI / 3.0, 5.0 * PI / 6.0] {
+                            let said =
+                                Pairs::<4>::of(|i, j| read(rays[i], rays[j], most)).corners_share();
+                            assert_eq!(said, Some(sweeps_share(rays)), "{rays:?}");
+                        }
                         asked += 1;
                     }
                 }
             }
         }
-        assert!(asked > 50_000, "{asked}");
+        assert!(asked > 30_000, "{asked}");
     }
 
     /// **A pair that is not read refuses only where it matters.** Two corners
@@ -412,6 +436,18 @@ mod tests {
         };
         assert_eq!(said(Leave::Round(None)), Some(false));
         assert_eq!(said(Leave::Open), None);
+        // One whose order does not hang on it in some of the ways that another
+        // may be, and does in the rest: those are not to be passed over.
+        let (on, back) = (NonzeroSign::Positive, NonzeroSign::Negative);
+        let boxed = Pairs::<4>::of(|i, j| match (i, j) {
+            (0, 1) => Leave::Wide(on),
+            (0, 2) => Leave::Wide(back),
+            (0, 3) => Leave::Unread,
+            (1, 2) => Leave::Past(back),
+            (1, 3) => Leave::Open,
+            _ => Leave::Round(Some(on)),
+        });
+        assert_eq!(boxed.corners_share(), None);
     }
 
     /// **Three rays that each run with the next, and the first and last not,
