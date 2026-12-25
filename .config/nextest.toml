@@ -5247,3 +5247,8 @@ filter = '''(binary_id(sweep::all) & (
   test(=verbs_germarms2::the_fenced_poses_keep_their_own_outcomes)
 ))'''
 priority = 100
+
+[[profile.ci.overrides]]
+filter = 'test(=zz_pick_tally)'
+priority = -100
+slow-timeout = { period = "3600s" }

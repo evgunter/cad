@@ -1195,3 +1195,49 @@ mod a_block_clear_of_a_cube_certifies_whole;
 mod review_10701_b;
 #[path = "review_10701_b_time.rs"]
 mod review_10701_b_time;
+
+/// PROBE, never merged: what the picks of every process tallied, once none has written for a while.
+#[test]
+fn zz_pick_tally() {
+    let dir = "/tmp/pick-both";
+    loop {
+        std::thread::sleep(std::time::Duration::from_secs(30));
+        let newest = std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|e| e.metadata().ok()?.modified().ok())
+            .max();
+        if newest.is_none_or(|t| t.elapsed().is_ok_and(|e| e.as_secs() > 600)) {
+            break;
+        }
+    }
+    let mut sum = std::collections::BTreeMap::<String, [u64; 5]>::new();
+    let mut files = 0;
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        if e.file_name() == "differs.txt" {
+            continue;
+        }
+        files += 1;
+        for l in std::fs::read_to_string(e.path())
+            .unwrap_or_default()
+            .lines()
+        {
+            let mut w = l.split(' ');
+            let c = sum.entry(w.next().unwrap_or("").to_string()).or_default();
+            for (x, y) in c.iter_mut().zip(w) {
+                *x += y.parse::<u64>().unwrap_or(0);
+            }
+        }
+    }
+    let differs = std::fs::read_to_string(format!("{dir}/differs.txt")).unwrap_or_default();
+    panic!(
+        "TALLY files {files} (row: picks, differ, number undecided, full ask proved, hull ask differs)\n{}\nDIFFERS {}\n{}",
+        sum.iter()
+            .map(|(k, c)| format!("TALLY {k} {c:?}"))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        differs.lines().count(),
+        differs.lines().take(20).collect::<Vec<_>>().join("\n")
+    );
+}
