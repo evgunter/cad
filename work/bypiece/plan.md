@@ -7,8 +7,8 @@ stands on them:
    `a-cut-by-a-body-whose-solids-overlap-keeps-what-one-of-them-holds`
    (P0) is the tool's side of it, and
    `a-boolean-of-a-body-whose-solids-overlap-refuses` (P1) the target's.
-   SEAL's `a-cut-by-a-tool-whose-pieces-overlap-is-cut-as-it-stands`
-   (P2) is the tool's side again, read in the code: `[topo.cut-material]`
+   `a-cut-by-a-tool-whose-pieces-overlap-is-cut-as-it-stands`
+   (P2, from SEAL) is the tool's side again, read in the code: `[topo.cut-material]`
    unites a tool's solids only where they rest on each other. The result
    says which operand solid each of its solids came from.
 2. **The made-cell read at shell, split and blend** (pieces B and D):
