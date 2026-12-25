@@ -1060,7 +1060,7 @@ whether or not the node built (`Drafts::creation_landed`).
 answers it, `widgets::message` with `widgets::message_link` and
 `widgets::message_toned`: at the region's width, down to a floor that
 the widest number fits, and never inside a number. `app.rs`,
-`app/leave.rs`, `pane/create.rs`, `pane/profile.rs`,
+`app/leave.rs`, `pane/create.rs`, `pane/loft.rs`, `pane/profile.rs`,
 `pane/properties.rs`, `pane/status.rs` and `pane/view.rs` call it, and a
 test holds that list. A kernel sentence is drawn by `widgets::sentence`,
 which makes each node in it a link. The toolbar does not wrap: controls
