@@ -562,8 +562,93 @@ fn rv_load_old() {
     for name in ["through", "meet"] {
         let Ok(text) = std::fs::read_to_string(format!("/tmp/rv_{name}.pncad")) else { continue };
         match editor_core::persist::load(&text, geom_core::Tol::witness()) {
-            Ok(_) => println!("{name}: loads"),
+            Ok(old) => {
+                let doc = old;
+                for id in doc.placements() {
+                    let poses = fixture::solve(&doc, &editor_core::EvalOptions::default(), geom_core::Tol::witness());
+                    println!("{name} {id:?}: {:?} {:?}", poses.fault(id).map(|f| f.to_string()), poses.relative_map(id));
+                }
+            }
             Err(e) => println!("{name}: {e}"),
         }
     }
+}
+
+/// A cut whose two planes are of two bodies, each stood its own way.
+#[test]
+fn rv_cut_across_bodies() {
+    use editor_core::TargetAxis as X;
+    let (doc, base, stood) = stood_base(empty("rv_across"));
+    let (doc, other) = copy_of(doc, base);
+    let placed = editor_core::Placed::unmated(vec![(Coord::slide(X::X), len(5.0)), (Coord::spin(X::Z), ang(1.0)), (Coord::spin(X::Y), ang(0.3))]);
+    let (doc, _) = fixture::write_bundle(doc, other, placed.bundle());
+    let (doc, body, copy) = block(doc);
+    let c = C::of(&doc, base);
+    let w = Cells::of(&doc, body);
+    let b = |n: [f64; 3]| plane(body, &w.face([0.0; 3], n));
+    let on = cut(cut(b([0.0, 0.0, -1.0]), b([0.0, -1.0, 0.0])), b([-1.0, 0.0, 0.0]));
+    let to = cut(cut(plane(stood, &c.faces[0]), plane(other, &c.faces[1])), plane(other, &c.faces[2]));
+    let doc = written(&doc, copy, vec![fixture::mate(on, to)], vec![]).unwrap();
+    let (at, st, ot) = (stands(&doc, copy), stands(&doc, stood), stands(&doc, other));
+    let corner = at.transform_point(Point3::origin());
+    let off = |m: &Affine3<f64>, q: [f64; 3], n: [f64; 3]| (corner - m.transform_point(Point3::origin() + v(q))).dot(m.linear * v(n)).abs();
+    let e = [off(&st, [0.0, 0.0, 1.0], [0.0, 0.0, 1.0]), off(&ot, [0.0; 3], [0.0, 1.0, 0.0]), off(&ot, [1.0, 1.0, 0.0], [1.0, 0.0, 0.0])];
+    println!("{e:?}");
+    assert!(e.iter().all(|e| *e < 1e-9));
+}
+
+/// Widths over one box of an axis mated on a meeting line, and of a flag, to
+/// compare trees; and the tangents of the first.
+#[test]
+fn rv_box_line() {
+    use crate::flag_and_pivot_mates::{Driven, named};
+    use editor_core::Dimension::{Angle, Length};
+    use editor_core::TargetAxis as X;
+    let (doc, q) = named(empty("rv_box"), "q", Length, 0.0);
+    let (doc, s) = named(doc, "s", Length, 0.8);
+    let (doc, t) = named(doc, "t", Angle, 0.4);
+    let (doc, base) = prism(doc, &BASE, 1.0);
+    let (doc, stood) = copy_of(doc, base);
+    let placed = editor_core::Placed::unmated(vec![
+        (Coord::slide(X::X), q.clone()), (Coord::slide(X::Y), q),
+        (Coord::spin(X::X), ang(0.6)), (Coord::spin(X::Z), ang(0.37)), (Coord::spin(X::Y), ang(-0.8)),
+    ]);
+    let (doc, _) = fixture::write_bundle(doc, stood, placed.bundle());
+    let (doc, body, c1) = block(doc);
+    let (doc, c2) = copy_of(doc, body);
+    let (doc, c3) = copy_of(doc, body);
+    let c = C::of(&doc, base);
+    let w = Cells::of(&doc, body);
+    let f = |k: usize| plane(stood, &c.faces[k]);
+    let sp = |p: Operand, k: usize, by| pose(PoseDef::Spin { pose: p.into(), about: fixture::axis(cell(stood, &c.edges[k])).into(), by });
+    let mv = |p: Operand, k: usize| pose(PoseDef::Slide { pose: p.into(), along: RoleRead::through(f(k), R::Normal), by: s.clone() });
+    let edge = fixture::axis(cell(body, &w.edge([0.0; 3], [1.0, 0.0, 0.0])));
+    let b = |n: [f64; 3]| plane(body, &w.face([0.0; 3], n));
+    let mates = [
+        fixture::same(RoleRead::plain(edge.clone()), line_of(sp(f(0), 1, t.clone()), mv(f(1), 1))),
+        fixture::same(RoleRead::plain(edge), line_of(mv(sp(f(1), 0, ang(0.2)), 1), sp(f(2), 1, t.clone()))),
+        fixture::mate(cut(b([0.0, 0.0, -1.0]), b([0.0, -1.0, 0.0])), cut(sp(f(0), 1, t), mv(f(1), 1))),
+    ];
+    let mut doc = doc;
+    for (m, k) in mates.into_iter().zip([c1, c2, c3]) {
+        let placed = editor_core::Placed::of(&doc, vec![m], vec![]);
+        doc = written(&doc, k, placed.mates, placed.values).unwrap();
+    }
+    let driven: Driven<4> = Driven { doc, copies: [c1, c2, c3, c1] };
+    let half: f64 = std::env::var("RV_HALF").ok().and_then(|s| s.parse().ok()).unwrap_or(0.01);
+    let axes = ["q", "s", "t"].map(|n| (driven.doc.var_named(n).unwrap(), editor_core::BoxAxis::Varying { lo: -half, hi: half }));
+    let boxed = editor_core::EvalOptions {
+        param_box: Some(std::sync::Arc::new(editor_core::ParamBox::from_axes(std::collections::BTreeMap::from(axes)))),
+        ..Default::default()
+    };
+    use geom_core::test_support::RawEnds as _;
+    for h in driven.held(&boxed).iter().take(3) {
+        println!("W {:?}", h.iter().map(|b| ((b.hi() - b.lo()) / half * 1e2).round() / 1e2).collect::<Vec<_>>());
+    }
+    for h in fixture_lane(&driven).iter().take(3) {
+        println!("V {h:?}");
+    }
+}
+fn fixture_lane(d: &crate::flag_and_pivot_mates::Driven<4>) -> [[f64; 12]; 4] {
+    crate::flag_and_pivot_mates::lane::<4, f64>(&d.doc, d.copies, &Default::default())
 }

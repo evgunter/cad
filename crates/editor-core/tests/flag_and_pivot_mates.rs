@@ -86,8 +86,8 @@ pub(crate) fn empty(name: &str) -> ProfileDoc {
 /// The names of a body's cells, by where they lie in its own
 /// coordinates.
 pub(crate) struct Cells {
-    body: RecipeNodeId,
-    ev: editor_core::Evaluation<f64>,
+    pub(crate) body: RecipeNodeId,
+    pub(crate) ev: editor_core::Evaluation<f64>,
 }
 
 impl Cells {
@@ -1229,7 +1229,7 @@ impl<const N: usize> Driven<N> {
     }
 
     /// The placements over a box, at the symbolic lane.
-    fn held(&self, over: &EvalOptions) -> [[geom_core::Interval; 12]; N] {
+    pub(crate) fn held(&self, over: &EvalOptions) -> [[geom_core::Interval; 12]; N] {
         let dials = editor_core::drive::SymbolicDials::default();
         let run = || {
             lane::<N, geom_core::Sym<geom_core::Interval>>(&self.doc, self.copies, over)
@@ -1339,7 +1339,7 @@ impl<const N: usize> Driven<N> {
     }
 
     /// The document with each variable set.
-    fn at(&self, values: [f64; 3]) -> ProfileDoc {
+    pub(crate) fn at(&self, values: [f64; 3]) -> ProfileDoc {
         ["q", "s", "t"]
             .into_iter()
             .zip(values)
@@ -1411,7 +1411,7 @@ fn a_flags_slide_along_an_axis_reads_no_box_of_its_target() {
 
 /// Each placement's motion at scalar `T`: its three axes and its
 /// translation.
-fn lane<const N: usize, T: editor_core::test_support::AnyEvaluate>(
+pub(crate) fn lane<const N: usize, T: editor_core::test_support::AnyEvaluate>(
     doc: &ProfileDoc,
     placements: [RecipeNodeId; N],
     o: &EvalOptions,
