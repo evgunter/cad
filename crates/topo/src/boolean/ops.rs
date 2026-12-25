@@ -2646,6 +2646,12 @@ impl<'r, T: Real> FaceRow<'r, T> {
     }
 }
 
+/// Every face of `body` as a [`FaceRow`], in face-arena order.
+fn face_rows<'r, T: geom_brep::ScalarLanes>(body: &'r Indexed<'_, T>) -> Vec<FaceRow<'r, T>> {
+    let faces = body.body().faces();
+    faces.map(|(face, _)| FaceRow::of(body, face)).collect()
+}
+
 /// The section certificate's [`Reach`](geom_brep::Reach) of two faces
 /// whose boxes overlap: the ball where their covers meet, within the
 /// band's sweep tolerance ([`crate::cover::meet_within`]).
@@ -8008,7 +8014,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let mut deferred = OnDeferred::default();
     // Every surface is read through its link first: a torn surface is a
     // broken at-rest operand, which panics (D2 row 4).
-    for body in [a, b] {
+    for body in [a.body(), b.body()] {
         for face in body.face_views() {
             let _ = face.slot();
         }
@@ -8016,11 +8022,8 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let pad = boxes::sweep_pad(band);
     let axes = crate::separating::OperandAxes::new();
     let mut section_charts = ChartCache::default();
-    let rows = [a, b].map(|x| {
-        x.faces()
-            .map(|(face, _)| FaceRow::of(x, face))
-            .collect::<Vec<_>>()
-    });
+    let rows = [face_rows(a), face_rows(b)];
+    let (a, b) = (a.body(), b.body());
     let mut cut_ins: Vec<SphereCutIn<T>> = Vec::new();
     for (x_is, x, x_rows, y, y_rows) in [
         (Operand::A, a, &rows[0], b, &rows[1]),
@@ -10848,7 +10851,8 @@ mod tests {
             )
         ));
         let band = Band::linear(Tol::witness()).unwrap();
-        let (ia, ib) = (Indexed::fresh(&a, band), Indexed::fresh(&b, band));
+        let indexed = |body| crate::face_boxes::Indexed::fresh(body, band);
+        let (ia, ib) = (indexed(&a), indexed(&b));
         let (cut_ins, _) = super::sphere_extent_scan(&ia, &ib, &super::Evidence::NONE, band)
             .expect("the extent scan reads no sphere here");
         assert!(cut_ins.is_empty(), "no sphere to cut in");

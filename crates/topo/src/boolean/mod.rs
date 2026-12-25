@@ -8069,14 +8069,14 @@ pub fn sweep_traces_with_pad<T: Decide + Bounds + crate::props::AtRestPolicy>(
 > {
     let band = Band::linear(tol)?;
     let none = Glue::none();
-    let (a_operand, b_operand) = (
-        &Indexed::fresh(a_operand, band),
-        &Indexed::fresh(b_operand, band),
+    let (over_a, over_b) = (
+        Indexed::fresh(a_operand, band),
+        Indexed::fresh(b_operand, band),
     );
-    let decls = &*glue::decided_glue(a_operand, b_operand, &none, band)?;
+    let decls = &*glue::decided_glue(&over_a, &over_b, &none, band)?;
     validate_declarations(a_operand, b_operand, decls)?;
     let verified = verify_glued_contacts(a_operand, b_operand, decls, band)?;
-    let (sections, _) = glue::section_door(a_operand, b_operand, decls, T::ssi_lane(), band);
+    let (sections, _) = glue::section_door(&over_a, &over_b, decls, T::ssi_lane(), band);
     let declared = GluedPairs::build(decls, verified, a_operand, b_operand, sections, band)?;
     reduce::gate_operand_pairs(
         a_operand,
@@ -8094,10 +8094,6 @@ pub fn sweep_traces_with_pad<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let mut ab = SweepPairs::default();
     let mut ba = SweepPairs::default();
     // The boxes production reads, except where a knob states others.
-    let (over_a, over_b) = (
-        Indexed::fresh(a_operand, band),
-        Indexed::fresh(b_operand, band),
-    );
     let at_rest = pad_override.is_none();
     let ab_knobs = reduce::SweepKnobs {
         plant: plant.map(|p| p.face),
@@ -8394,8 +8390,8 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         Verdicts::Decided => {
             let pairs = glue::overlapping_pairs(
                 point_touch::PAIRS,
-                a_operand,
-                b_operand,
+                a_indexed,
+                b_indexed,
                 point_touch::on_lane,
             );
             for (fa, fb) in pairs {
@@ -8426,7 +8422,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
             }
         }
     }
-    let (sections, rows) = glue::section_door(a_operand, b_operand, decls, T::ssi_lane(), band);
+    let (sections, rows) = glue::section_door(a_indexed, b_indexed, decls, T::ssi_lane(), band);
     verified.coincidences.extend(rows);
     let declared = GluedPairs::build(decls, verified, a_operand, b_operand, sections, band)?;
     reduce::gate_operand_pairs(
@@ -8767,7 +8763,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
     // The nodes of the equal cylinder pairs' sections and the cone pairs'
     // crossing tangencies, each minted in both faces (`node::mint_nodes`),
     // with the class of every edge of a claimed vertex.
-    let node_pairs = glue::overlapping_pairs(NODE_PAIRS, a_operand, b_operand, node::holds_nodes);
+    let node_pairs = glue::overlapping_pairs(NODE_PAIRS, a_indexed, b_indexed, node::holds_nodes);
     for minted in node::mint_nodes(
         &declared.sections,
         (&mut a, &mut b),

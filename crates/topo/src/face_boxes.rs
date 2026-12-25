@@ -677,7 +677,6 @@ mod tests {
     /// made. The finish's record says nothing of it.
     #[test]
     fn a_finish_hands_its_boxes_to_the_next_operation() {
-        use crate::FinishedBody;
         let tol = Tol::witness();
         let band = Band::linear(tol).expect("the witness band");
         let brick = |x: f64| -> Body<f64> {
@@ -695,7 +694,7 @@ mod tests {
                     .iter()
                     .all(|v| v.role == geom_core::k_stats::Role::Check)
             );
-            let held = body.held_boxes(crate::KernelOnly(()));
+            let held = body.held_boxes();
             let (made, _) = held.0.get().expect("check 7 asked for them");
             assert!(Arc::ptr_eq(
                 made,

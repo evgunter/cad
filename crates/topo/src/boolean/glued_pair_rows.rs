@@ -27,7 +27,7 @@ fn band() -> Band {
 }
 
 /// `body` as the door reads it.
-fn indexed(body: &Body<f64>) -> Indexed<'_, f64> {
+fn indexed(body: &crate::Body<f64>) -> Indexed<'_, f64> {
     Indexed::fresh(body, band())
 }
 
