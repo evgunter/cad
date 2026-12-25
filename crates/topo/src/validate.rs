@@ -12099,7 +12099,10 @@ impl geom_core::k_stats::Answer for LoopsMeet {
 /// edges' lines and circles run, and turns as a hole draws level with a wall
 /// that it stands metres from.
 ///
-/// **A box that answers has every member's answer**, whatever it read past:
+/// **A box that reads two loops apart has every member read them so**, and one
+/// that reads a meeting has no member read them apart, whatever it read past. (A
+/// meeting at the band's very edge may round past it at a member, which then
+/// refuses as undecided. Both refuse.)
 /// - *A gate read past beside a definite miss of the other gate* (arms 2 and
 ///   3, the carrier beside the trim): at each member the first may turn out
 ///   either way, and the second misses.
@@ -12123,7 +12126,7 @@ fn whether_loops_meet(all_read: bool, read: impl FnOnce() -> RingOuterVerdict) -
         AtRestRead::LoopsMeet,
         || {
             let (read, left) = Wanting::reading(
-                "an answer holds at every member whatever was read past, and a refusal rests on it",
+                "loops read apart are apart at every member whatever was read past, and a refusal rests on it",
                 read,
             );
             let answer = match read {

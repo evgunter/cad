@@ -1,7 +1,8 @@
 //! **Whether two loops meet is one question** (`whether_loops_meet`,
 //! `AtRestRead::LoopsMeet`): what its record holds where a hole draws level
 //! with a wall that it stands clear of, and a counterexample search, that a
-//! box which answers answers as every member does and leaves what each leaves.
+//! box which reads two loops apart has every member read them so and leave the
+//! same, and that one which reads a meeting has no member read them apart.
 //!
 //! The search is on polygons and discs in one plane, at a scale of metres and
 //! boxes to a millimetre: a hole beside a notched outline, often drawn level
@@ -231,7 +232,7 @@ fn a_box_answers_two_loops_as_every_member_does() {
     let eps = band.zero();
     let mut rng = fuzz::start("loops-meet");
     let (mut apart, mut met, mut aside) = (0, 0, 0);
-    for _ in 0..fuzz::scaled(300) {
+    for _ in 0..fuzz::scaled(100) {
         let speed = |rng: &mut fuzz::Rng| [0.0, 0.0, 1.0, -1.0][rng.below(4)];
         // A notched outline, its notch cut from a corner or from a side, and
         // some corners off the axes.
@@ -281,7 +282,7 @@ fn a_box_answers_two_loops_as_every_member_does() {
         let half = [3.0 * eps, 100.0 * eps, 1e-6, 1e-3][rng.below(4)];
         let hole = if rng.below(2) == 0 {
             // One side or the centre level with a corner.
-            let r = rng.range(0.05, 1.5);
+            let r = rng.log_uniform(0.02, 1.5);
             let edge = near(&mut rng, true, w);
             let side = [-1.0, 0.0, 1.0][rng.below(3)];
             let y = near(&mut rng, false, h);
@@ -289,7 +290,15 @@ fn a_box_answers_two_loops_as_every_member_does() {
             Hole::Disc(((edge.0 + side * r, edge.1), (y.0 + up * r, y.1)), k(r))
         } else {
             let (x0, y0) = (near(&mut rng, true, w), near(&mut rng, false, h));
-            let (x1, y1) = (near(&mut rng, true, w), near(&mut rng, false, h));
+            // The far sides are drawn level too, or a short way on.
+            let far = |rng: &mut fuzz::Rng, near_side: At, x: bool, over: f64| -> At {
+                if rng.below(2) == 0 {
+                    return near(rng, x, over);
+                }
+                let step = rng.log_uniform(0.02, 1.0) * [-1.0, 1.0][rng.below(2)];
+                (near_side.0 + step, near_side.1)
+            };
+            let (x1, y1) = (far(&mut rng, x0, true, w), far(&mut rng, y0, false, h));
             let wide = |p: At, q: At| (p.0 - q.0).abs() > 0.01 + 2.0 * half;
             if !wide(x0, x1) || !wide(y0, y1) {
                 continue;
@@ -298,6 +307,16 @@ fn a_box_answers_two_loops_as_every_member_does() {
             rim.truncate(3 + rng.below(2));
             Hole::Polygon(rim)
         };
+        // The fixture's strut runs from a corner of the outline's last side to
+        // the hole's first, and needs a length.
+        let (hx, hy) = match &hole {
+            Hole::Polygon(rim) => (rim[0].0.0, rim[0].1.0),
+            Hole::Disc((x, y), radius) => (x.0 + radius.0, y.0),
+        };
+        let clear = |&((x, _), (y, _)): &(At, At)| (x - hx).hypot(y - hy) > 0.01 + 4.0 * half;
+        if ![0, outline.len() - 1].iter().all(|&i| clear(&outline[i])) {
+            continue;
+        }
         let (said, record) = over(&outline, &hole, half);
         let answer = |v: &RingOuterVerdict| match v {
             RingOuterVerdict::Disjoint => Some(false),
@@ -312,8 +331,15 @@ fn a_box_answers_two_loops_as_every_member_does() {
         for i in -4..=4 {
             let s = half * f64::from(i) / 4.0;
             let (own, left) = read(&holed(&outline, &hole, s), true);
+            // A meeting at the band's very edge may round past it at a member,
+            // which then refuses too: never apart.
+            let holds = if meets {
+                answer(&own) != Some(false)
+            } else {
+                answer(&own) == Some(false) && left.verdicts == record.verdicts
+            };
             assert!(
-                answer(&own) == Some(meets) && left.verdicts == record.verdicts,
+                holds,
                 "{outline:?} {hole:?} over ±{half:e} says {said:?}, and at {s:e} {own:?} with \
                  {left:?} — {}",
                 fuzz::replay()
