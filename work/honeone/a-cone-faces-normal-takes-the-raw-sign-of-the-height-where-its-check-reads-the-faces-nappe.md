@@ -2,12 +2,13 @@
 id: a-cone-faces-normal-takes-the-raw-sign-of-the-height-where-its-check-reads-the-faces-nappe
 kind: issue
 title: On a flat cone, a face's normal at a point a hair past the apex plane is the other nappe's: the on-carrier check reads the face's nappe and the gradient the raw sign
-status: dispatched
+status: review
 opened: 2026-12-25
 priority: P1
 cost: E
 refs: [cone-nappe-is-decided-in-five-places]
 branch: honeone/cone-normal-nappe
+pr: 11008
 ---
 
 

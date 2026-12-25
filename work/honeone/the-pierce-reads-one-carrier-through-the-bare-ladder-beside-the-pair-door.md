@@ -2,12 +2,13 @@
 id: the-pierce-reads-one-carrier-through-the-bare-ladder-beside-the-pair-door
 kind: issue
 title: vtxfac::one_carrier reads two faces as one carrier through the bare ladder and a datum-by-datum fallback, beside the pair door
-status: dispatched
+status: review
 opened: 2026-12-25
 priority: P1
 cost: E
 refs: [carrier-coincidence-is-decided-by-seven-readings]
 branch: honeone/pierce-one-carrier
+pr: 11016
 ---
 
 
