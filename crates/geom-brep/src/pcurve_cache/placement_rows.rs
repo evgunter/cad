@@ -722,7 +722,7 @@ fn a_far_half_polar_angle_at_an_equator_start_reads_narrow() {
 fn interval_samples(
     image: &super::Pcurve<geom_core::Interval>,
     (t0, t1): (f64, f64),
-    envelope: geom_core::Interval,
+    envelope: f64,
 ) -> (Vec<(f64, f64)>, f64) {
     use geom_core::test_support::RawEnds as _;
     use geom_core::{Interval, Real};
@@ -735,7 +735,7 @@ fn interval_samples(
             (mid(p.x), mid(p.y))
         })
         .collect();
-    (points, envelope.hi())
+    (points, envelope)
 }
 
 /// Two starts' samples ([`interval_samples`]) name one image: every
