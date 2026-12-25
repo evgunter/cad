@@ -155,8 +155,6 @@ pub enum StepForm<K = TargetKind, X = core::convert::Infallible> {
     Line,
     /// `line_to`.
     LineTo(K),
-    /// `continue_to`.
-    ContinueTo(K),
     /// `arc_to`.
     ArcTo(ArcForm<K>),
     /// `ellipse_to`, its winding and its target.
@@ -204,7 +202,6 @@ impl<K: Copy, X: FormLowered> StepForm<K, X> {
             Self::Turn => Verb::Turn,
             Self::Line => Verb::Line,
             Self::LineTo(_) => Verb::LineTo,
-            Self::ContinueTo(_) => Verb::ContinueTo,
             Self::ArcTo(_) => Verb::ArcTo,
             Self::EllipseTo(..) => Verb::EllipseTo,
             Self::ArcOnto(_) => Verb::ArcOnto,
@@ -272,7 +269,6 @@ impl<K: Copy, X: FormLowered> StepForm<K, X> {
             Self::Turn => StepForm::Turn,
             Self::Line => StepForm::Line,
             Self::LineTo(t) => StepForm::LineTo(target(t)),
-            Self::ContinueTo(t) => StepForm::ContinueTo(target(t)),
             Self::ArcTo(a) => StepForm::ArcTo(a.map(&target)),
             Self::EllipseTo(w, t) => StepForm::EllipseTo(w, target(t)),
             Self::ArcOnto(t) => StepForm::ArcOnto(target(t)),
@@ -304,7 +300,6 @@ impl<T: Real> Step<T> {
             Self::Turn(_) => StepForm::Turn,
             Self::Line(_) => StepForm::Line,
             Self::LineTo(t) => StepForm::LineTo(t.kind()),
-            Self::ContinueTo(t) => StepForm::ContinueTo(t.kind()),
             Self::ArcTo(spec) => StepForm::ArcTo(spec.into()),
             Self::EllipseTo {
                 winding, target, ..
@@ -578,14 +573,10 @@ impl Walk {
     }
 
     /// Whether a step departing from a tip in `state` along its bound
-    /// heading departs along the incoming segment's own ray: a leg end
-    /// with no director, or one `.tangent()` bound.
+    /// heading departs along the incoming segment's own ray: one
+    /// `.tangent()` bound.
     fn along(&self, state: TipState) -> bool {
-        match state {
-            TipState::DirectedPoint => true,
-            TipState::DirectedIncoming => self.tangent,
-            _ => false,
-        }
+        state == TipState::DirectedIncoming && self.tangent
     }
 
     /// **A closing arc that lies on the first piece's circle**, where
@@ -1032,13 +1023,8 @@ fn walk_step(
             walk.leg(i, Seg::Straight, along);
             S::DirectedPoint
         }
-        (_, StepForm::LineTo(target) | StepForm::ContinueTo(target)) => {
-            // At a leg end `line_to` aims itself, and only `continue_to`
-            // departs along the incoming ray undeclared.
-            let along = match (state, step) {
-                (S::DirectedPoint, StepForm::LineTo(_)) => false,
-                _ => walk.along(state),
-            };
+        (_, StepForm::LineTo(target)) => {
+            let along = walk.along(state);
             walk.resolve();
             walk.classified_close(target, Seg::Straight)
                 .map_err(order)?;

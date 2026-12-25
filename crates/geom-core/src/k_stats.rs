@@ -540,6 +540,57 @@ pub(crate) fn current_role() -> Role {
 struct Frame {
     id: u64,
     recorded: Recorded,
+    /// The held readings whose record this frame holds ([`leave_once`]).
+    left: std::collections::BTreeMap<HeldReading, LeftOnce>,
+    /// How often one of `left` was asked for again.
+    again: Rests<usize>,
+}
+
+/// A held reading whose record a frame holds ([`leave_once`]).
+struct LeftOnce {
+    /// How many marks the frame had once it was left.
+    marks: usize,
+    /// What the reading left undecided.
+    rests: Rests<bool>,
+}
+
+/// What a stretch of a frame rests on undecided: an escalation, or a
+/// candidate left unread. With `usize`, how many asks for a held reading
+/// rested on each.
+#[derive(Clone, Copy, Default)]
+struct Rests<N> {
+    escalated: N,
+    unread: N,
+}
+
+/// Where a stretch of a frame begins ([`Frame::rests_since`]).
+struct Since {
+    escalations: usize,
+    marks: usize,
+    again: Rests<usize>,
+}
+
+impl Frame {
+    fn here(&self) -> Since {
+        Since {
+            escalations: self.recorded.escalations.len(),
+            marks: self.recorded.marks.len(),
+            again: self.again,
+        }
+    }
+
+    /// What was left undecided since `since`, by what was recorded and by
+    /// the held readings asked for again, whose record stands with their
+    /// first asker.
+    fn rests_since(&self, since: &Since) -> Rests<bool> {
+        let unread = |m: &Mark| m.candidate().is_some_and(|(read, _)| !read.answered());
+        let marks = self.recorded.marks.get(since.marks..).unwrap_or_default();
+        Rests {
+            escalated: self.recorded.escalations.len() != since.escalations
+                || self.again.escalated != since.again.escalated,
+            unread: marks.iter().any(unread) || self.again.unread != since.again.unread,
+        }
+    }
 }
 
 /// Classifies `margin` against `band`, noting `name` for the recorder
@@ -1234,6 +1285,12 @@ pub enum CandidateRead {
 }
 
 impl CandidateRead {
+    /// The answer to a question decided yes or no: whether the candidate
+    /// `stands`.
+    pub const fn of(stands: bool) -> Self {
+        if stands { Self::Stands } else { Self::Clear }
+    }
+
     /// Whether the search has its answer: clear, or found.
     #[must_use]
     pub const fn answered(self) -> bool {
@@ -1274,7 +1331,8 @@ fn push_mark(site: Site, item: MarkItem) {
 /// **Clear leaves nothing.** A pruning query passes a candidate by without
 /// a word. One it hands on and `work` then decides [`CandidateRead::Clear`]
 /// is the same answer, found later: over a parameter box, every member has
-/// the candidate clear, whichever step said so. Its verdicts would be rows
+/// the candidate clear, whichever step said so, and a search that steers what
+/// is built does nothing for it, as for one its boxes pass by. Its verdicts would be rows
 /// a wide leaf has and its `f64` witness cannot, and part two records of
 /// one build.
 ///
@@ -1291,12 +1349,36 @@ fn push_mark(site: Site, item: MarkItem) {
 /// ascending order of it: that order says which of two names at one place
 /// the other run lacks.
 ///
+/// **A pair that stands is asked at every member, or it does not matter
+/// that it is not.** Clear is decided for every member of a leaf; that a
+/// pair stands says nothing of a member whose boxes pass it by. Where the
+/// witness and the leaf both hold its name their records agree, and that
+/// member is certified unread. So each search owes one of two things:
+///
+/// - its yes says that the two cells touch, within the pad that its boxes
+///   are widened by, so that the boxes of every member that has it meet; or
+/// - what the caller does for a pair that stands comes to the same as for
+///   one never asked: it refuses, so that no leaf certifies, or it takes the
+///   longer of two roads to one answer.
+///
+/// A yes about the carriers alone is neither: two faces of one plane may lie
+/// anywhere on it.
+///
 /// The candidate goes whole or stays whole, in order. It stays wherever it
 /// stands, and wherever an escalation was recorded, whatever `work`
 /// answered: an escalation is the subdivision driver's cue, and what it
 /// rests on stays beside it. K samples reach the installed sink as they are
 /// taken, so a margin near the band on a clear candidate is a sample like
 /// any other.
+///
+/// A search inside `work` counts too: where it left a candidate of its own
+/// unread, the answer rests on that one, and a clear answer over it is
+/// unread. **One that stands does not**: `work` says that it reached a yes,
+/// and what else it left undecided takes no yes back (a shell that one ray
+/// places and another could not). What was left is on the record inside the
+/// candidate, by its own name or its escalation, and splits the leaf from
+/// there. "Not certainly clear" is no yes, and a search that can say no
+/// more answers through [`screen_candidate`].
 ///
 /// An unread candidate is a question left undecided with no escalation to
 /// say so. Handed on by a wide leaf's boxes alone, its name is what says the
@@ -1315,7 +1397,8 @@ fn push_mark(site: Site, item: MarkItem) {
 /// candidate to read off (a value computed once and shared logs in whoever
 /// asks first), or the later one's record lacks it. A value held through
 /// [`replay_or_derive`] is no such reading: it leaves its derivation's
-/// record with every asker, so each candidate's holds what it rests on.
+/// record with every asker. Nor is one left through [`leave_once`], which
+/// the first asker that the record keeps holds.
 ///
 /// A conclusion about the clear candidate itself may be kept (the pair is
 /// apart) for a later step to skip it by. That it is clear holds for every
@@ -1327,32 +1410,36 @@ pub fn read_candidate<R>(
     pair: [usize; 2],
     work: impl FnOnce() -> (CandidateRead, R),
 ) -> R {
-    let before = FRAMES.with(|f| {
-        f.borrow().last().map(|top| {
-            let r = &top.recorded;
-            (top.id, r.verdicts.len(), r.escalations.len(), r.marks.len())
-        })
-    });
+    let before = FRAMES
+        .with(|f| (f.borrow().last()).map(|top| (top.id, top.recorded.verdicts.len(), top.here())));
     let named = |read| MarkItem::Named(read, pair.map(place));
+    // The name says nothing of the reading until the reading is done.
     push_mark(site.0, named(CandidateRead::Stands));
     let (read, out) = work();
     push_mark(site.0, MarkItem::Closed);
-    if let Some((id, verdicts, escalations, marks)) = before {
+    if let Some((id, verdicts, since)) = before {
         FRAMES.with(|f| {
             let mut frames = f.borrow_mut();
             let Some(top) = frames.last_mut().filter(|top| top.id == id) else {
                 return;
             };
+            let marks = since.marks;
+            // A search inside `work` that left a candidate of its own unread
+            // left this one's answer resting on it.
+            let Rests { escalated, unread } = top.rests_since(&since);
             let kept = &mut top.recorded;
-            let decided = kept.escalations.len() == escalations;
             let read = match read {
                 CandidateRead::Stands => return,
-                CandidateRead::Clear if decided => {
+                CandidateRead::Clear if !escalated && !unread => {
                     kept.verdicts.truncate(verdicts);
                     kept.marks.truncate(marks);
+                    // What a reading left inside the candidate is gone with
+                    // it: the candidate's name is a mark, so each was left at
+                    // more marks than stood before it.
+                    top.left.retain(|_, left| left.marks <= marks);
                     return;
                 }
-                CandidateRead::Unread if decided => CandidateRead::Unread,
+                CandidateRead::Clear | CandidateRead::Unread if !escalated => CandidateRead::Unread,
                 _ => CandidateRead::Undecided,
             };
             if let Some(name) = kept.marks.get_mut(marks) {
@@ -1361,6 +1448,128 @@ pub fn read_candidate<R>(
         });
     }
     out
+}
+
+/// **[`read_candidate`] by a reading that can refuse**: a candidate whose
+/// reading refused is unread, and the refusal is the caller's.
+///
+/// # Errors
+///
+/// `work`'s.
+pub fn try_candidate<R, E>(
+    site: SearchSite,
+    pair: [usize; 2],
+    work: impl FnOnce() -> Result<(CandidateRead, R), E>,
+) -> Result<R, E> {
+    read_candidate(site, pair, || match work() {
+        Ok((read, out)) => (read, Ok(out)),
+        Err(refused) => (CandidateRead::Unread, Err(refused)),
+    })
+}
+
+/// **[`read_candidate`] by a screen that answers clear or not**: `work`
+/// says whether the candidate is clear, beside its value. `Some(true)` is
+/// clear, `Some(false)` is not with every reading taken, and `None` is not
+/// where a reading was refused, or was never built, with no margin to say so.
+///
+/// "Not certainly apart" holds of the last two alike, and only the first of
+/// them is an answer. So a candidate not clear stands where every margin the
+/// screen read decided, and is unread at a `None`, and wherever something
+/// under it is left undecided: an escalation, or a candidate that a search
+/// inside `work` left unread. A caller that has only a `bool` in hand has
+/// lost the refusal already, and owes the reading that kept it.
+pub fn screen_candidate<R>(
+    site: SearchSite,
+    pair: [usize; 2],
+    work: impl FnOnce() -> (Option<bool>, R),
+) -> R {
+    read_candidate(site, pair, || {
+        let before = FRAMES.with(|f| f.borrow().last().map(Frame::here));
+        let (clear, out) = work();
+        let undecided = FRAMES.with(|f| {
+            let frames = f.borrow();
+            (frames.last().zip(before.as_ref())).is_some_and(|(top, since)| {
+                let Rests { escalated, unread } = top.rests_since(since);
+                escalated || unread
+            })
+        });
+        let read = match clear {
+            Some(true) => CandidateRead::Clear,
+            Some(false) if !undecided => CandidateRead::Stands,
+            Some(false) | None => CandidateRead::Unread,
+        };
+        (read, out)
+    })
+}
+
+/// **A reading held for several askers**, by which a frame knows whether it
+/// holds the reading's record ([`leave_once`]). It is in no record.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct HeldReading(u64);
+
+impl HeldReading {
+    /// One no other holder has.
+    #[must_use]
+    pub fn mint() -> Self {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        Self(NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+    }
+}
+
+/// **Leaves a held reading's record in the open frame once**: `leave`, which
+/// records it, runs unless the frame holds the record already.
+///
+/// A frame's record says what was decided, and a reading asked for again
+/// decides nothing new. A record left inside a clear candidate goes with the
+/// candidate ([`read_candidate`]), so the next asker leaves it again: which
+/// asker holds it is the first that the record keeps, and two runs that keep
+/// the same askers hold it at one place. An inner frame does not know what
+/// its outer one holds, and is left its own.
+///
+/// **What the reading left undecided is every asker's.** Its escalation is
+/// on the record once, with the first asker, and one that comes later in the
+/// frame rests on it as much: a clear answer over it is
+/// [`CandidateRead::Undecided`], as the first one's is. (No leaf certifies
+/// over a frame that holds an escalation, so the later name costs no
+/// certificate; without it, that asker would be dropped as clear.) The first
+/// asker is never dropped from under it: a candidate that holds an
+/// escalation is not clear, and what is taken back or superseded later is a
+/// frame of its own (an attempt's, [`detached`]'s), whose `left` goes with
+/// it, so that the next asker outside leaves the reading, its escalation
+/// included.
+///
+/// **A reading asked for in an inner frame and again in its outer one is on
+/// the outer record twice**, once where the inner frame was spliced and once
+/// at the later ask. A leaf and its witness do that alike: which asks leave
+/// it is read off the frames and the asks the record keeps, and a clear
+/// candidate, which one of the two may lack, takes back what it left.
+///
+/// The askers owe one thread and one order, as a frame does: a reading served
+/// to a pool's workers is replayed to each ([`replay_or_derive`]).
+pub fn leave_once(reading: HeldReading, leave: impl FnOnce()) {
+    let since = FRAMES.with(|f| {
+        let mut frames = f.borrow_mut();
+        let Some(top) = frames.last_mut() else {
+            return Some(None);
+        };
+        let Some(LeftOnce { rests, .. }) = top.left.get(&reading) else {
+            return Some(Some(top.here()));
+        };
+        top.again.escalated += usize::from(rests.escalated);
+        top.again.unread += usize::from(rests.unread);
+        None
+    });
+    let Some(since) = since else { return };
+    leave();
+    FRAMES.with(|f| {
+        if let Some((top, since)) = f.borrow_mut().last_mut().zip(since) {
+            let left = LeftOnce {
+                marks: top.recorded.marks.len(),
+                rests: top.rests_since(&since),
+            };
+            top.left.insert(reading, left);
+        }
+    });
 }
 
 /// An index as a mark holds it.
@@ -1817,7 +2026,9 @@ impl<A, V> Answered<A, V> {
 /// and the record holds exactly those, once, in the caller's role: the
 /// question's under `name`, then the ones beside it. The value an attempt
 /// computed comes back beside the answer, off the record ([`Value`]).
-/// Everything else is [`read_in_turn`]'s.
+/// What the answer rests on undecided stands beside it: an escalation, and
+/// a candidate that a search left unread with none
+/// ([`CandidateRead::Unread`]). Everything else is [`read_in_turn`]'s.
 ///
 /// # Errors
 ///
@@ -1897,6 +2108,16 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
                 // answer, so no leaf certifies on it.
                 for escalation in recorded.escalations {
                     record_escalation(escalation.source);
+                }
+                // So does one over a candidate that a search left unread
+                // with no margin to say so: its name stands there. One left
+                // undecided on a margin has its escalation, which went where
+                // the attempt read past it.
+                for mark in &recorded.marks {
+                    if matches!(mark.item, MarkItem::Named(CandidateRead::Unread, _)) {
+                        push_mark(mark.site, mark.item);
+                        push_mark(mark.site, MarkItem::Closed);
+                    }
                 }
                 let Says { sign, beside } = read.answer.says();
                 for (predicate, sign) in
@@ -2449,7 +2670,8 @@ pub fn param_order<T: Decide, N: Names>(name: N, s: T, t: T) -> Result<Sign, N::
 /// a finding the box denies does.
 ///
 /// There are two ways to hold it, and a door for each:
-/// - the candidates are one value in two spellings: [`respell`];
+/// - the candidates are one value in two spellings, or one of them holds the
+///   other: [`respell`];
 /// - the pick steers a search, and what is answered at the end is decided
 ///   on its own, whichever way the search went: [`steer`].
 ///
@@ -2477,7 +2699,9 @@ pub enum Pick {
 /// **A choice between two spellings of one value**: wherever some member
 /// of the box could take either, the two are one number, one point or one
 /// curve to rounding, so what is built of one is built of the other
-/// ([`Pick`], the condition).
+/// ([`Pick`], the condition). So is it where one candidate is an enclosure
+/// that holds the other: taken where the margin does not decide, it is true
+/// of every member that takes either ([`crate::period::Period::beside`]).
 ///
 /// Read on the margin's sign alone, at the least band as [`prove`] reads,
 /// and outside the log under `ledger_row`: no outcome is a reading, and
@@ -3310,6 +3534,8 @@ impl Bracket {
             frames.push(Frame {
                 id,
                 recorded: Recorded::default(),
+                left: std::collections::BTreeMap::new(),
+                again: Rests::default(),
             });
             frames.len() - 1
         });
@@ -4634,15 +4860,20 @@ impl Real for Probe {
         by: [Self; 3],
         apex: [Self; 3],
         k: [Self; 3],
-        half_angle: Self,
+        slope: Self,
     ) -> crate::ConeFoot<Self> {
         let f = |p: [Self; 3]| p.map(|x| x.0);
-        let foot = f64::cone_foot(f(at), f(by), f(apex), f(k), half_angle.0);
+        let foot = f64::cone_foot(f(at), f(by), f(apex), f(k), slope.0);
         crate::ConeFoot {
             radial: foot.radial.map(Self),
             height: Self(foot.height),
             offset: Self(foot.offset),
         }
+    }
+
+    fn slope_sin_cos(self) -> (Self, Self) {
+        let (sin, cos) = self.0.slope_sin_cos();
+        (Self(sin), Self(cos))
     }
 
     fn sphere_offset(at: [Self; 3], o: [Self; 3], r: Self) -> Self {
@@ -4835,6 +5066,10 @@ impl crate::spline::SpanLocate for Probe {
 
 #[cfg(feature = "probe")]
 impl Decide for Probe {
+    fn reach_over(self) -> crate::solved::Reach {
+        self.0.reach_over()
+    }
+
     fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
         let against = against.into();
         let outcome = self.0.sign_within(against);

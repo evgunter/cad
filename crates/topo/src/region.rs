@@ -40,7 +40,7 @@ use std::sync::OnceLock;
 use geom_brep::curve_pair::on_surface::{
     Charted, FamilyRefusal, MeetRefusal, MeetingReach, Met, OnSurface, Reached, Shape, SurfaceCurve,
 };
-use geom_core::solved::{Unreached, decide_reaching_signed};
+use geom_core::solved::{Reach, Unreached, decide_reaching_signed};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point2, Point3, Sign, Vec3};
 
 use crate::Uncrossable;
@@ -362,11 +362,12 @@ impl Windowed {
 /// A crossing reading that refuses over windows says that every meeting it did
 /// not find lies in one of them, and what it left undecided is of those. A path
 /// that answers has passed over each: decided off the leg, or off its own
-/// section, for every point the window holds, or offered as an unread meeting and decided farther than the
-/// closest crossing by more than its reach ([`Crossings::closest`]). So its
-/// answer is every member's whatever stands in the windows, and it rests on none
-/// of what they left open. A path that does not answer keeps it all, and so does
-/// anything another reading left open, the leg's own among them.
+/// section, for every point the window holds, or offered as an unread meeting
+/// and decided farther than the closest crossing by more than its reach
+/// ([`Crossings::closest`]). So its answer is every member's whatever stands in
+/// the windows, and it rests on none of what they left open. A path that does
+/// not answer keeps it all. What any other reading left open, the leg's own
+/// among them, stays whichever way the path went.
 ///
 /// # Errors
 ///
@@ -561,7 +562,7 @@ pub(crate) fn meetings<T: geom_brep::ScalarLanes, D: Legs<T>>(
     let on_leg = |section, y: Point3<T>, reach: Option<T>| -> Result<bool, Fault> {
         on_section(
             curve
-                .section_side_as(section, y, reach, D::COMPONENT, band)
+                .section_side_as(section, y, reach.map(Reach::of), D::COMPONENT, band)
                 .map_err(reached)?,
         )
     };
@@ -860,12 +861,6 @@ fn decided_clear(clear: impl FnOnce() -> bool) -> bool {
     clear
 }
 
-/// Whether `value` is decided zero on `row`, an undecided reading superseded
-/// ([`decided_clear`]).
-fn decided_zero<N: geom_core::Names, V: Decide>(value: V, row: N, band: Band) -> bool {
-    decided_clear(|| matches!(decide(row, Margin::of(value), band), Ok(Sign::Zero)))
-}
-
 /// **Whether an edge `apart` metres or farther from a leg is decided clear of
 /// it**: past twice the band. The distance is the margin, and the band is
 /// padded by its own top ([`Band::padded`]), so the margin scales with the
@@ -890,12 +885,22 @@ fn decided_zero<N: geom_core::Names, V: Decide>(value: V, row: N, band: Band) ->
 /// the face can be cleared of a leg that crosses its foot, and the side read
 /// is wrong
 /// (`work/inside/the-solid-doors-take-a-band-beside-the-tolerance-it-comes-from.md`).
+///
+/// **Which edges are passed over is on no record.** Every edge is asked under
+/// one name, so the signs do not say which one was shown clear. They need not:
+/// a path is an attempt of [`ray_walk::walk`], whose record is the side it
+/// answers and none of its readings, and that side is decided at every member
+/// whichever edges the path crossed to it.
 fn past_twice_the_band<N: geom_core::Names, V: Decide>(apart: V, row: N, band: Band) -> bool {
     let Ok(padded) = band.padded(band.escalate()) else {
         return false;
     };
-    let apart = Margin::of(apart);
-    geom_core::k_stats::shown(row, apart, padded, "the edge's crossing is read")
+    geom_core::k_stats::shown(
+        row,
+        Margin::of(apart),
+        padded,
+        "the edge's crossing is read",
+    )
 }
 
 /// **Whether a point, every point within `reach` of it alike, is decided
@@ -1416,6 +1421,7 @@ impl<T: Decide, C: Placing<T>> Leg<T, C> {
         let Some(end) = self.end else {
             return Ok(true);
         };
+        let image = image.map(Reach::of);
         // At an open end `Zero` and `Negative` answer alike, off the leg:
         // where the far bound reads either, so does every place, whatever
         // the near bound reads. The read is the door's own far bound
@@ -1425,7 +1431,7 @@ impl<T: Decide, C: Placing<T>> Leg<T, C> {
             && matches!(
                 decide(
                     geom_core::Handed(end.row),
-                    Margin::of(end.place - s + image),
+                    Margin::of(end.place - s).plus_reach(image),
                     band
                 ),
                 Ok(Sign::Zero | Sign::Negative)
@@ -1727,7 +1733,7 @@ pub(crate) fn read_path<T: geom_brep::ScalarLanes, D: Paths<T>>(
             };
             let then = then()?;
             let there = at.map(T::without_tangent);
-            if then.course.values().passes(there, D::AT, band) && clear(&first) && clear(&then) {
+            if then.course.values().passes(there, band) && clear(&first) && clear(&then) {
                 Ok(side == Strict::In)
             } else {
                 Err(RayFault::Unread)
@@ -1983,7 +1989,9 @@ impl<T: Decide> Places<T> {
         at: N,
         band: Band,
     ) -> Result<Option<Spread<T>>, Fault> {
-        let decide = |value, reach| decide_reaching_signed(at, value, reach, band).map_err(reached);
+        let decide = |value, reach: Option<T>| {
+            decide_reaching_signed(at, value, reach.map(Reach::of), band).map_err(reached)
+        };
         match self {
             Self::Round(circle) => {
                 let radius = circle.radius();
@@ -2035,22 +2043,23 @@ impl<T: Decide> Places<T> {
     }
 }
 
-impl<T: Decide> Places<T> {
-    /// **Whether the whole circle or line is decided to pass `y`**, on the
-    /// row `at`: `y` is within the band's zero of it. `false` where that is
-    /// not decided.
-    fn passes<N: geom_core::Names>(&self, y: Point3<T>, at: N, band: Band) -> bool {
-        let off = match self {
-            Self::Round(circle) => {
-                let axis = axis_of(circle);
-                let (height, from_axis) = axis.height_and_distance(y);
-                ((from_axis - circle.radius()).powi(2) + height.powi(2)).sqrt()
-            }
-            Self::Line(line) => line.distance(y),
+impl<T: geom::StoresFoot> Places<T> {
+    /// **Whether the whole circle or line is decided to pass `y`**: `y` is
+    /// on it ([`geom::Curve3::on_carrier`]). `false` where that is not
+    /// decided, the reading superseded ([`decided_clear`]).
+    fn passes(&self, y: Point3<T>, band: Band) -> bool {
+        let carrier = match self {
+            Self::Round(circle) => geom::Curve3::Circle(*circle),
+            Self::Line(line) => geom::Curve3::Line(*line),
         };
-        decided_zero(off, at, band)
+        decided_clear(|| {
+            let on = carrier.on_carrier(y, T::zero(), band);
+            matches!(on, Ok(geom::OnCarrier::On { .. }))
+        })
     }
+}
 
+impl<T: Decide> Places<T> {
     /// **How far the region `cover` stands from the leg along this course**,
     /// from below: from the whole circle, whatever `end` the leg has, or
     /// from the line, from the leg's start on and up to `end`.
@@ -2292,7 +2301,7 @@ mod beside_rows {
         fn read<T: Decide>(apart: T) -> (bool, Vec<Sign>) {
             let band = Band::new(1e-9, 1e-8).unwrap();
             let bracket = Bracket::open();
-            let name = crate::sphere_region::SphereRegionRead::Component;
+            let name = geom_core::test_support::StandIn::Reading;
             let clear = past_twice_the_band(apart, name, band);
             let left = bracket.finish();
             assert!(left.escalations.is_empty(), "{left:?}");
@@ -2642,7 +2651,7 @@ mod tests {
         let open = |name: Read| {
             let _ = decide(name, Margin::of(5e-9), b()).unwrap_err();
         };
-        let (window, own, placed) = (Read::Order, Read::Component, Read::At);
+        let (window, own, placed) = (Read::Order, Read::Arm, Read::At);
         let read = |answers: bool| {
             let bracket = Bracket::open();
             let _ = settled(|windowed| {
@@ -2675,6 +2684,43 @@ mod tests {
         };
         assert_eq!(read(true), [0, 1, 1], "an answer");
         assert_eq!(read(false), [1, 1, 1], "a graze");
+    }
+
+    /// **A whole circle or line passes a point where its distance from it,
+    /// spelled by hand, is decided zero**: a height and a radial defect
+    /// about a slanted circle, and the part of an offset square to a line.
+    #[test]
+    fn a_leg_passes_a_point_as_its_distance_spelled_by_hand_does() {
+        let band = b();
+        let axis = Vec3::new(0.3, -0.5, 0.8).normalize();
+        let u = axis.cross(Vec3::unit_x()).normalize();
+        let out = u * 0.7_f64.cos() + axis.cross(u) * 0.7_f64.sin();
+        for r in [1e-2, 1.0, 1e2] {
+            let o = Point3::new(0.3 * r, -0.2 * r, 0.7 * r);
+            let circle =
+                geom::Circle::new(geom::Frame::new(o, axis, u), geom_core::Size::fixture(r));
+            let line = geom::Line {
+                origin: o + axis * r,
+                dir: geom_core::UnitVec3::squared(out),
+            };
+            for lean in [0.0_f64, 0.8, core::f64::consts::FRAC_PI_2] {
+                for (zeros, passes) in [(0.0, true), (0.5, true), (5.0, false), (40.0, false)] {
+                    let by = zeros * band.zero();
+                    let at = format!("r {r}, lean {lean}, {zeros} zeros off");
+                    let y = o + out * r + (out * lean.cos() + axis * lean.sin()) * by;
+                    let height = (y - o).dot(axis);
+                    let radial = ((y - o) - axis * height).norm() - r;
+                    assert_eq!(height.hypot(radial) <= band.zero(), passes, "{at}");
+                    assert_eq!(Places::Round(circle).passes(y, band), passes, "{at}");
+                    let aside = out.cross(axis) * lean.cos() + axis * lean.sin();
+                    let y = line.origin + out * r + aside * by;
+                    let w = y - line.origin;
+                    let off = (w - out * w.dot(out)).norm();
+                    assert_eq!(off <= band.zero(), passes, "a line: {at}");
+                    assert_eq!(Places::Line(line).passes(y, band), passes, "a line: {at}");
+                }
+            }
+        }
     }
 
     /// **What pairs as a slit** ([`mark_slits`]): two edges of one cycle,
@@ -2948,6 +2994,103 @@ mod tests {
             "with its reach"
         );
         assert!(off_leg(&line, y, None, AT, b()), "the middle alone");
+    }
+
+    /// **An open end is read off the leg at the farthest candidate alone**
+    /// ([`Leg::short_of_end`]): a landing 20 nm short of an open end, within
+    /// 20 nm of what it stands for, may be at the end or 40 nm short of it.
+    /// It is set aside, and not off the leg. Within 0.5 nm of the end at its
+    /// farthest it is off. Red where the nearest candidate is read there.
+    #[test]
+    fn a_landing_short_of_an_open_end_for_its_reach_is_not_off_the_leg() {
+        let mut line = leg(x_line(), Some(1.0)).values();
+        if let Some(end) = &mut line.end {
+            end.open = true;
+        }
+        let read = |short: f64, reach: f64| {
+            let y = Point3::new(1.0 - short, 0.0, 0.0);
+            line.place(y, Some(MeetingReach::Space(reach)), AT, b())
+        };
+        let got = read(2e-8, 2e-8);
+        assert!(matches!(got, Err(RayFault::InBand(_))), "{got:?}");
+        assert!(matches!(read(0.0, 5e-10), Ok(None)));
+    }
+
+    /// **A landing whose reach shares its parameter is split, and decided
+    /// on a narrower box**, at `Sym`: a landing at `x` whose reach is `x/2`.
+    /// At every member the nearest candidate stands `x/2` ahead of the start.
+    /// Over `[24, 60]` nm the reach is read at its most, 30 nm, and the
+    /// landing at its least, 24 nm: refused, and not finally. Over
+    /// `[30, 33]` nm it is on the leg. Red where the refusal is final.
+    #[test]
+    fn a_landing_that_shares_a_parameter_with_its_reach_is_split() {
+        use geom_core::sym::{ParamSymbol, SymBudget, SymRules, with_session_rules};
+        use geom_core::{Interval, Real as _, Sym};
+        type S = Sym<Interval>;
+        let budget = SymBudget {
+            max_terms: 256,
+            max_degree: 64,
+        };
+        let read = |lo: f64, hi: f64| {
+            with_session_rules(budget, SymRules::shipped(), || {
+                let over = Interval::from_bounds(lo, hi);
+                let x = S::param_over(ParamSymbol::new(1), over, lo, hi);
+                let leg = Leg {
+                    course: Places::Line(geom::Line {
+                        origin: Point3::origin(),
+                        dir: geom_core::UnitVec3::exact_x(),
+                    }),
+                    end: None,
+                };
+                let y = Point3::new(x, S::zero(), S::zero());
+                let reach = MeetingReach::Space(x * S::from_f64(0.5));
+                match leg.place(y, Some(reach), AT, b()) {
+                    Ok(on) => Ok(on.is_some()),
+                    Err(RayFault::InBand(RegionRefusal::Escalated(d))) => Err(d.terminal_sliver),
+                    Err(other) => unreachable!("{other:?}"),
+                }
+            })
+            .0
+        };
+        assert_eq!(read(2.4e-8, 6e-8), Err(false));
+        assert_eq!(read(3e-8, 3.3e-8), Ok(true));
+    }
+
+    /// **A landing in band for its reach is no final refusal** (E6): over a
+    /// box, a landing 13.1 nm ahead of the leg's start, or short of its
+    /// end, within 10 nm of what it stands for. A smaller box's reach is
+    /// smaller, and with none it is on the leg. Its own place 5 nm from
+    /// either is in band at every reach, and is final. Red where the reach
+    /// is entered as a value.
+    #[test]
+    fn a_landing_in_band_for_its_reach_is_not_final() {
+        use geom_core::{Interval, Real as _};
+        let iv = Interval::from_f64;
+        let line = geom::Line {
+            origin: Point3::origin(),
+            dir: geom_core::UnitVec3::exact_x(),
+        };
+        let ends = |end: Option<f64>| Leg {
+            course: Places::Line(line),
+            end: end.map(|place| End {
+                place: iv(place),
+                row: geom_core::test_support::StandIn::Reading.erased(),
+                open: false,
+            }),
+        };
+        for (at, reach, end, terminal) in [
+            (1.31e-8, 1e-8, None, false),
+            (5e-9, 1e-9, None, true),
+            (0.5, 1e-8, Some(0.5 + 1.31e-8), false),
+            (0.5, 1e-9, Some(0.5 + 5e-9), true),
+        ] {
+            let y = Point3::new(iv(at), iv(0.0), iv(0.0));
+            let got = ends(end).place(y, Some(MeetingReach::Space(iv(reach))), AT, b());
+            assert!(
+                matches!(&got, Err(RayFault::InBand(RegionRefusal::Escalated(d))) if d.terminal_sliver == terminal),
+                "{at:e} within {reach:e}, end {end:?}: {got:?}"
+            );
+        }
     }
 
     /// **A point and its true place across the start's antipode are read
