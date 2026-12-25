@@ -3808,3 +3808,9 @@ build and takes ten seconds.
 - **PR 11080 merged at 12:29Z** (`e5d7f4d32c7`): a loop's view is cut at its own ends, in the scalar, and no view reaches `Real::from_computed`. Main was merged in after the fast sets had run. On the merged head clippy is clean and the 135 periodic rows of `geom` pass at 1e-6 and 1.37e-12. Its lane runs the slow rows that ask a view, the doc gate, the gates and, last, the four fast sets on main.
 - Of the places where a dual reaches `from_computed`, two are left: the ruling sweep's pick (PR 11077) and the witness (the unit after it).
 - **PR 11058 refuses more than its body said.** With the old gate and the new over its tables, 685 pairs that were rightly said to share an area refuse as `SeamBranch`; the body had 36. Accepted: those answers came from the reading that also gives the wrong `Empty`, and were right only where the two drawings happened to overlap. In `topo`'s fast set the gate refuses nothing new. The table goes on CHARTTAIL's row, which would win them back by comparing copies a period apart. The same look is owed over `sweep`'s rows before the merge.
+
+### 2026-12-25 12:31Z: PR 11072 is on main (SCALAR orchestrator)
+
+- **PR 11072 merged at 12:31Z** (`2ef88b95d17`): the point where a cone's side crosses its partner is formed from the two surfaces, and moves with both. `geom-brep`'s fast set, clippy, the gates and the doc gate passed with main in; `topo`'s and `sweep`'s on the same code before that merge. At `f64` main's point stood up to 9e-7 of the size off the place it was built on; it is now off by rounding.
+- Owed after it: `editor-core`'s slow parity rows, since a new decision (`ruling_crossing_ruling`) is asked. The lane runs them once, with PR 11077.
+- PR 11077's fix list is written and compiles; its lane drops the comparison over `sweep`'s sections, which the review's 6,000 runs answer.
