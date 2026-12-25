@@ -415,6 +415,16 @@ pub enum MatchError {
 
 /// **An edge of a loft that a wall meets another face along**
 /// ([`MatchError::WallsFold`]).
+///
+/// **Not carried to the façade's curated list, by decision**
+/// (`scripts/payload-rung-sweep.py` names this rung, and its disposition
+/// table cites this paragraph). A Rust caller names and matches it through
+/// `pncad::sweep`; what the prelude would add is the CUR3 matchability row
+/// over a new payload and a Python word for which edge refused, both the
+/// façade crate's to write. The falsifier is a Python caller that must
+/// branch on a strut against a rim rather than read it off the sentence;
+/// when the façade carries it, delete this paragraph and the disposition
+/// row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WallsMeet {
     /// The seam at a strut, between the wall before it and the wall after.

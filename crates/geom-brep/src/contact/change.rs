@@ -25,7 +25,7 @@ use geom_core::{Band, Decide, Indeterminate, NonzeroSign, Real, Vec3};
 
 use super::{
     Along, BVec, Bern, ContactArms, ContactRead, DEPTH, Directions, EdgeImage, Piece, PieceRead,
-    explore, spline_cover,
+    explore, row_pieces,
 };
 
 /// How many times a bracket is halved: a place within `2^-40` of its knot
@@ -69,7 +69,7 @@ fn vec_at<T: Real>(v: &BVec<T>, x: T) -> Vec3<T> {
 
 /// **Every change of a crease's sign along an edge** beside a spline
 /// face, in the carrier's order; `None` where the edge is no row of the
-/// faces' charts ([`spline_cover`]), and between two analytic faces.
+/// faces' charts ([`row_pieces`]), and between two analytic faces.
 ///
 /// # Errors
 ///
@@ -86,7 +86,7 @@ pub(crate) fn changes_over<T: Decide>(
     if super::conic_reaches([faces[0].0, faces[1].0], carrier) {
         return None;
     }
-    let cover = spline_cover(faces, carrier, span, band)?;
+    let cover = row_pieces(faces, carrier, span, band)?;
     Some(cover.and_then(|cover| changes_of(cover, arms, band)))
 }
 
@@ -211,7 +211,7 @@ pub(crate) fn place_at<T: Decide>(
     place: ChangePlace,
     band: Band,
 ) -> Option<Result<T, Indeterminate>> {
-    let cover = match spline_cover(faces, carrier, span, band)? {
+    let cover = match row_pieces(faces, carrier, span, band)? {
         Ok(cover) => cover,
         Err(cause) => return Some(Err(cause)),
     };

@@ -4421,15 +4421,15 @@ fn identity_over<T: Decide>(
         };
         return Some(cover.and_then(|cover| decide_cover(cover, arms, Some(faces), band)));
     }
-    let cover = spline_cover(faces, carrier, span, band)?;
+    let cover = row_pieces(faces, carrier, span, band)?;
     Some(cover.and_then(|cover| decide_cover(cover, arms, None, band)))
 }
 
-/// The cover of a spline face's row against the other face's, or against
-/// a plane ([`net_cover`], [`plane_cover`], and an arc rim's [`rim_cover`]
-/// and [`rim_plane_cover`]); `None` where neither reaches
-/// the edge.
-fn spline_cover<T: Decide>(
+/// A spline face's row against the other face's or against a plane, in the
+/// pieces it is first cut into: [`net_cover`] or [`plane_cover`], and along
+/// an arc rim [`rim_cover`] or [`rim_plane_cover`]. `None` where none of
+/// them reaches the edge.
+fn row_pieces<T: Decide>(
     [(plus, image_plus), (minus, image_minus)]: [(&Surface<T>, Option<EdgeImage<'_, T>>); 2],
     carrier: &Curve3<T>,
     span: (T, T),
