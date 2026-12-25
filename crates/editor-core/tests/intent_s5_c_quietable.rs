@@ -1259,3 +1259,99 @@ fn a_face_resting_inside_the_overlaps_rim_keeps_it_loud() {
     let [finding] = findings(&doc).try_into().expect("one finding");
     assert!(finding.quieting.is_none(), "{finding:?}");
 }
+
+/// **A corner resting beside a sunk one keeps the finding loud.** One
+/// block is sunk 0.1 into a plate; a second meets it along an upright
+/// line from the plate's top up, and rises from its lowest corner there.
+/// A bridge over both makes one pinched solid. The corner touches the top
+/// at the overlap's own vertex, and it is no part of the overlap.
+///
+/// *Breaks if* a vertex is placed by its point alone.
+#[test]
+fn a_corner_resting_beside_a_sunk_block_keeps_it_loud() {
+    let plain = |n| editor_core::BodyRead::plain(editor_core::Operand::Node(n));
+    let boxed = |doc, x: (f64, f64), h| {
+        let points = vec![(x.0, x.0), (x.1, x.0), (x.1, x.1), (x.0, x.1)];
+        prism(doc, crate::fixture::desc(vec![points]).loops, h)
+    };
+    for bridged in [false, true] {
+        let doc = ProfileDoc::empty_derived("s5c-q-corner", Tol::witness());
+        let (doc, plate) = prism(doc, vec![outline(1.0)], 1.0);
+        let (doc, near) = boxed(doc, (-0.5, 0.0), 0.6);
+        let (doc, far) = boxed(doc, (0.0, 0.5), 0.7);
+        let (doc, tool) = boxed(doc, (-1.5, 1.5), 1.0);
+        let (doc, far) = slid(doc, near, far, [0.0, 0.0, -0.1]);
+        // The half space under a plane through the corner, rising at 30
+        // degrees along the diagonal away from the sunk block.
+        let r = 0.5_f64.sqrt();
+        let (s, c) = std::f64::consts::FRAC_PI_6.sin_cos();
+        let up = [-r * s, -r * s, c];
+        let under = Frame {
+            columns: [[r * c, r * c, s], [-r, r, 0.0], up],
+            translation: [-up[0], -up[1], 0.1 - up[2]],
+        };
+        let (doc, tool) = crate::fixture::against(doc, near, tool, &under);
+        let (mut doc, far) = insert(
+            doc,
+            Node::Subtract {
+                from: plain(far),
+                tool: Bodies::spelled(vec![plain(tool)]),
+            },
+        );
+        let mut members = vec![plain(near), plain(far)];
+        if bridged {
+            let (d, bridge) = boxed(doc, (-0.5, 0.5), 0.2);
+            let (d, bridge) = slid(d, near, bridge, [0.0, 0.0, 0.5]);
+            members.push(plain(bridge));
+            doc = d;
+        }
+        let (doc, part) = insert(
+            doc,
+            Node::Union {
+                members: Bodies::spelled(members),
+            },
+        );
+        let (doc, _) = place(doc, plate);
+        let (doc, _) = in_world(doc, part, &Frame::translation([0.0, 0.0, 0.9]));
+        let found = findings(&doc);
+        let [finding] = &found[..] else {
+            panic!("one finding: {found:?}");
+        };
+        assert!(
+            finding.evidence.iter().any(|e| matches!(
+                e,
+                topo::ValidationError::UnrecordedContact {
+                    contact: topo::CensusContact::VertexOnFace { .. },
+                    ..
+                }
+            )),
+            "bridged {bridged}: the corner rests on the top"
+        );
+        assert!(finding.quieting.is_none(), "bridged {bridged}: {finding:?}");
+    }
+}
+
+/// **A disc sunk 0.1 into a chamfered tube's top is loud today**, though
+/// the overlap lies between the tube's top and the disc's underside. With
+/// the disc's lower rim on the chamfer's, a run of two rims is placed on
+/// no overlap
+/// (`work/atrest/a-fit-whose-rims-coincide-along-a-curve-is-never-quietable.md`).
+/// With the rims apart nothing coincides, and what keeps it loud is an
+/// undecided pair one of whose faces, the tube's outer wall, bounds no
+/// overlap
+/// (`work/atrest/an-undecided-half-wall-off-the-overlap-keeps-a-fit-loud.md`),
+/// at any turn. A fix turns a verdict to `true`.
+#[test]
+fn a_disc_sunk_in_a_chamfered_top_is_loud_today() {
+    for (label, rim) in [("rims coincide", 0.9), ("rims apart", 0.85)] {
+        let doc = ProfileDoc::empty_derived("s5c-q-rims", Tol::witness());
+        let (doc, tube) = spun(
+            doc,
+            &[(0.5, 0.0), (1.0, 0.0), (1.0, rim), (0.8, 1.0), (0.5, 1.0)],
+        );
+        let (doc, disc) = spun(doc, &[(0.0, 0.9), (1.0, 0.9), (1.1, 1.5), (0.0, 1.5)]);
+        let (doc, _) = place(doc, tube);
+        let doc = stood(doc, disc, &about_y(1.0, [0.0; 3]));
+        assert_eq!(carried(label, &doc), None, "{label}");
+    }
+}
