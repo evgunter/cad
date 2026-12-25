@@ -2353,8 +2353,8 @@ impl NotFinished {
 /// census's own words for the finding ([`Self::subject`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CensusDecision {
-    /// Whether two of the body's cells touch
-    /// ([`ValidationError::CensusEscalated`]).
+    /// Whether two of the body's cells touch, or how they lie where they
+    /// do ([`ValidationError::CensusEscalated`]).
     Touch {
         /// One of the two.
         a: crate::EntityId,
@@ -2384,7 +2384,7 @@ impl CensusDecision {
     #[must_use]
     pub const fn subject(self) -> &'static str {
         match self {
-            Self::Touch { a, b } => crate::validate::cells_touch_subject(a, b),
+            Self::Touch { a, b } => crate::validate::cells_subject(a, b),
             Self::FacesTouch => crate::validate::FACES_TOUCH_SUBJECT,
             Self::RegionsOverlap => crate::chart_region::OVERLAP_SUBJECT,
             Self::Containment { decision, .. } => crate::contain::placement_subject(decision),

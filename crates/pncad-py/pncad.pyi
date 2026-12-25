@@ -346,12 +346,18 @@ class ValidationFinding:
     reading one never raises `AttributeError`:
 
     - `subject_kind` — what a census refusal is ABOUT: `"entity"` (one
-      carrier outside the certifiable inventory) or `"face_pair"` (a
-      candidate contact). Two different repairs: simplify or certify
-      the carrier, versus move the geometry so the two faces separate.
-    - `entity_kind` — that entity's kind (`"face"`, `"edge"`,
-      `"vertex"`, `"loop"`, `"half_edge"`, `"shell"`, `"solid"`);
-      `None` for a `"face_pair"`, whose two sides are faces.
+      carrier outside the certifiable inventory), `"cell_of_pair"` (one
+      carrier again, read to decide a pair) or `"face_pair"` (a
+      candidate contact). The repair is to simplify or certify the
+      carrier, or to move the geometry so the pair separates.
+    - `entity_kind` — the kind of the entity that did not read (`"face"`,
+      `"edge"`, `"vertex"`, `"loop"`, `"half_edge"`, `"shell"`,
+      `"solid"`); `None` for a `"face_pair"`.
+    - `pair_kinds` — the kinds of the two cells of the pair the census
+      was deciding, on each arm that names one it could not decide
+      (`"census_escalated"`, `"census_undecidable"`, and the
+      `"cell_of_pair"` and `"face_pair"` subjects). The two are
+      unordered.
     - `contact_kind` — which coincidence the tier-3′ census found
       (`"vertex_on_face"`, `"edge_edge_cross"`, `"edge_face_pierce"`,
       …). The branch that matters: an `edge_face_pierce` is
@@ -391,6 +397,8 @@ class ValidationFinding:
     def subject_kind(self) -> Optional[str]: ...
     @property
     def entity_kind(self) -> Optional[str]: ...
+    @property
+    def pair_kinds(self) -> Optional[tuple[str, str]]: ...
     @property
     def contact_kind(self) -> Optional[str]: ...
     @property

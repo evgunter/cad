@@ -2658,6 +2658,20 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
                 }
             }
         };
+        if let CensusUnsupportedCause::CurvedEdge(_) = cause {
+            // The cell may be neither of the pair's: an edge on the
+            // boundary of the face the vertex is read against.
+            let subject = CensusSubject::CellOfPair {
+                cell: e,
+                a: EntityId::Vertex(crate::entity::VertexKey::default()),
+                b: f,
+            };
+            let cause = cause.clone();
+            s.push((
+                format!("{l}/on a face's boundary"),
+                ValidationError::CensusUnsupported { subject, cause },
+            ));
+        }
         s.push((l, ValidationError::CensusUnsupported { subject, cause }));
     }
     // Every `what` the backstop raises, on the pair kind its arm raises

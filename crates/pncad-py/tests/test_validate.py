@@ -444,7 +444,7 @@ class TestTheRefusalsShape(unittest.TestCase):
             first.findings[0].variant = "something_else"
 
     def test_every_finding_carries_every_attribute(self):
-        """No `getattr` trap. Seven attributes on every finding, `None`
+        """No `getattr` trap. Every attribute on every finding, `None`
         where the arm carries nothing to fill them — so a caller reads
         `subject_kind` without first branching on `variant`."""
         for finding in self.refusal().findings:
@@ -452,6 +452,7 @@ class TestTheRefusalsShape(unittest.TestCase):
                 "variant",
                 "subject_kind",
                 "entity_kind",
+                "pair_kinds",
                 "contact_kind",
                 "crossing_side",
                 "stale_kind",
@@ -502,8 +503,10 @@ class TestTheRefusalsShape(unittest.TestCase):
             with self.subTest(variant=finding.variant):
                 if finding.variant == "unrecorded_contact":
                     self.assertEqual(finding.contact_kind, "vertex_on_face")
+                    self.assertIsNone(finding.pair_kinds)
                 else:
                     self.assertIsNone(finding.contact_kind)
+                    self.assertEqual(finding.pair_kinds, ("face", "face"))
 
     def test_the_arms_this_suite_cannot_reach_are_named(self):
         """WHAT PYTHON CANNOT PRODUCE, said rather than left implied.

@@ -3783,23 +3783,31 @@ impl UncoveredCause {
 // reads-at: at_rest — a payload's classified words, their ending dropped
 const PAYLOAD_WORDS: ReadAt = ReadAt::Run(Reading::AtRest);
 
-/// The subject of [`ValidationError::CensusEscalated`] on a pose: whether
-/// the two cells it names touch, each by its kind (their keys ride in
-/// `Debug`).
-pub(crate) const fn cells_touch_subject(a: EntityId, b: EntityId) -> &'static str {
-    use EntityId::{Edge, Face, Vertex};
+/// The subject of [`ValidationError::CensusEscalated`]: how the two cells
+/// it names lie against each other, each by its kind (their keys ride in
+/// `Debug`). The decision left open may be whether they touch, or on which
+/// side of the other one lies where they do, and these words are true of
+/// each.
+pub(crate) const fn cells_subject(a: EntityId, b: EntityId) -> &'static str {
+    use EntityId::{Edge, Face, HalfEdge, Loop, Shell, Solid, Vertex};
     match (a, b) {
-        (Vertex(_), Vertex(_)) => "whether two vertices of the body touch",
+        (Vertex(_), Vertex(_)) => "how two vertices of the body lie against each other",
         (Vertex(_), Edge(_)) | (Edge(_), Vertex(_)) => {
-            "whether a vertex and an edge of the body touch"
+            "how a vertex and an edge of the body lie against each other"
         }
         (Vertex(_), Face(_)) | (Face(_), Vertex(_)) => {
-            "whether a vertex and a face of the body touch"
+            "how a vertex and a face of the body lie against each other"
         }
-        (Edge(_), Edge(_)) => "whether two edges of the body touch",
-        (Edge(_), Face(_)) | (Face(_), Edge(_)) => "whether an edge and a face of the body touch",
-        (Face(_), Face(_)) => "whether two faces of the body touch",
-        _ => "whether two parts of the body touch",
+        (Edge(_), Edge(_)) => "how two edges of the body lie against each other",
+        (Edge(_), Face(_)) | (Face(_), Edge(_)) => {
+            "how an edge and a face of the body lie against each other"
+        }
+        (Face(_), Face(_)) => "how two faces of the body lie against each other",
+        // The census decides pairs of vertices, edges and faces alone.
+        (Solid(_) | Shell(_) | Loop(_) | HalfEdge(_), _)
+        | (_, Solid(_) | Shell(_) | Loop(_) | HalfEdge(_)) => {
+            "how two parts of the body lie against each other"
+        }
     }
 }
 
@@ -3961,7 +3969,7 @@ fn unchecked_clause(subject: &CensusSubject) -> String {
         }
         CensusSubject::CellOfPair { a, b, .. } => format!(
             "{what} could not be checked, to tell {}",
-            cells_touch_subject(a, b)
+            cells_subject(a, b)
         ),
         CensusSubject::Entity(_) | CensusSubject::FacePair(..) => {
             format!("{what} could not be checked")
@@ -6394,7 +6402,7 @@ impl ValidationError {
             Self::CensusEscalated { a, b, cause } => write!(
                 f,
                 concat!("{}", geom_core::undecided!(), "{}"),
-                cells_touch_subject(*a, *b),
+                cells_subject(*a, *b),
                 tail(&census_escalated_end(cause).render(door))
             ),
             Self::CensusUnsupported { subject, cause } => {

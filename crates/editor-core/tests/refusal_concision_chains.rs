@@ -474,14 +474,14 @@ mod payloads {
         Band::linear(Tol::witness()).expect("the witness band")
     }
 
-    /// An in-band margin on a named predicate: the escalation a person
-    /// meets most.
     /// A face cell no body holds, for a finding whose sentence says only
     /// what kind of cell it is.
     pub(super) fn null_face() -> topo::EntityId {
         topo::EntityId::Face(topo::FaceKey::default())
     }
 
+    /// An in-band margin on a named predicate: the escalation a person
+    /// meets most.
     pub(super) fn diag() -> Indeterminate {
         Indeterminate {
             margin: MarginDiag::value(3.0e-10),

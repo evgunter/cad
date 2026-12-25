@@ -6,23 +6,22 @@ use crate::body::Body;
 use crate::entity::SolidKey;
 use crate::validate::ValidationError;
 
-/// **The two solids a census finding is about**, smaller key first:
-/// the pair an interference verdict decided, the two entities an
-/// undecidable or an escalated verdict names, the two cells of an
-/// unrecorded touch, the
-/// two edges of a coincident-wedges verdict, the edge and face of a
-/// face-through-wedge verdict, the one solid (twice) of a solid
-/// crossing itself, the two faces of a contradicted
-/// declaration or of a pair the census had no lane for, and the pair a
-/// cell that did not read was read for.
+/// **The two solids a census finding is about**, smaller key first: the pair
+/// an interference verdict decided, the two entities an undecidable or an
+/// escalated verdict names, the two cells of an unrecorded touch, the two
+/// edges of a coincident-wedges verdict, the edge and face of a
+/// face-through-wedge verdict, the one solid (twice) of a solid crossing
+/// itself, the two faces of a contradicted declaration or of a pair the
+/// census had no lane for, and the pair a cell that did not read was read
+/// for.
 ///
 /// `None` for a finding that names no pair of solids: a stale record, a
-/// subject that is one entity alone, a touch with a cell
-/// of an input or a tool, and every finding about one body's own
-/// topology. The match is exhaustive, so a reader that sorts findings
-/// by solid (the in-arrival discard, `editor_core`'s `finding_group`)
-/// never keeps one it could not place by accident: a finding added to
-/// [`ValidationError`] fails to compile here until it is placed.
+/// subject that is one entity alone, a touch with a cell of an input or a
+/// tool, and every finding about one body's own topology. The match is
+/// exhaustive, so a reader that sorts findings by solid (the in-arrival
+/// discard, `editor_core`'s `finding_group`) never keeps one it could not
+/// place by accident: a finding added to [`ValidationError`] fails to
+/// compile here until it is placed.
 pub fn census_finding_solids<T: Real>(
     body: &Body<T>,
     error: &ValidationError,

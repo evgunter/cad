@@ -81,12 +81,12 @@ fn a_box_sunk_on_an_edge_is_a_placement_finding() {
 /// **A pair a standing finding decides leaves nothing undecided beside
 /// it.** The box sunk on an edge over [`ESCALATING_DIPS`]: its walls
 /// pierce the cube's top, and at some dips and poses the sweep also
-/// escalates there, on cells of the same two. Wherever the census decides this pair (from 300 ε, at
-/// every ε row), the pierces and a touch on the top read as a crossing
-/// decide it, so arm 2 refuses it neither for the escalation nor for
-/// the probe's orderings, which find no vertex strictly inside. Red, a
-/// `CensusUndecidable` beside a decided pair. (A pair only its standing
-/// findings decide is
+/// escalates there, on cells of the same two. Wherever the census decides
+/// this pair (from 300 ε, at every ε row), the pierces and a touch on the
+/// top read as a crossing decide it, so arm 2 refuses it neither for the
+/// escalation nor for the probe's orderings, which find no vertex
+/// strictly inside. Red, a `CensusUndecidable` beside a decided pair. (A
+/// pair only its standing findings decide is
 /// `coincident_line_wedges::a_pinwheel_beside_its_own_escalation_refuses_nothing_undecidable`.)
 #[test]
 fn a_box_sunk_past_the_band_refuses_nothing_undecidable_beside_its_pierces() {

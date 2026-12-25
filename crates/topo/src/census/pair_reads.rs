@@ -46,9 +46,9 @@ impl PairReads {
     }
 
     /// **One pair's reading**, as a candidate of its search
-    /// ([`read_candidate`]), `cells` its two, which an escalation of the
-    /// reading names; whether it found anything, a finding held or answered
-    /// for included.
+    /// ([`read_candidate`]). `cells` are its two, which an escalation of the
+    /// reading names. Returns whether it found anything, a finding held or
+    /// answered for included.
     pub(super) fn pair(
         &mut self,
         cells: (EntityId, EntityId),
@@ -64,17 +64,16 @@ impl PairReads {
             findings.len() + pass.answered.len() + pass.held.len()
         };
         let before = size(findings, pass);
-        let read = |findings: &mut Vec<_>, pass: &mut _| {
+        let read = |findings: &mut Vec<_>, pass: &mut UnreadPass| {
             let mut found = PairFindings::of(cells.0, cells.1);
             let came = read_candidate(site, pair, || {
                 let came = read(&mut found, pass);
                 (came, came)
             });
+            findings.extend(found);
             // An unread pair is one finding however many touches of its
             // cells it answers for, each a pair of its own.
-            let answered = |e: &_| matches!(e, ValidationError::CensusUndecidable { .. });
-            found.retain(|e| !(answered(e) && findings.contains(e)));
-            findings.extend(found);
+            findings.extend(pass.answer.take().filter(|e| !findings.contains(e)));
             came
         };
         let Some(unclean) = unclean else {
