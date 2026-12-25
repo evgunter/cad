@@ -623,6 +623,14 @@ const CORPUS: &[(&str, Disposition)] = &[
         Pass(1, 1, 6, 12, 8),
     ),
     (
+        "tests/fixtures/elliptic-wall/pocketed_post_oval.stp",
+        Pass(1, 1, 9, 18, 12),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/pocketed_post_round.stp",
+        Pass(1, 1, 9, 18, 12),
+    ),
+    (
         "tests/fixtures/elliptic-wall/slot_oval.stp",
         Pass(1, 1, 6, 12, 8),
     ),
