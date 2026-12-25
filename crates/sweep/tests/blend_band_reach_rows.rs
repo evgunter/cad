@@ -17,6 +17,7 @@ use sweep::blend::{BlendError, BlendRequest, fillet_edges};
 use sweep::test_support::{RealizedBody, RevolvedBody, band_reach, corners, finished, keyed};
 use topo::{AtRestBody, Body, EdgeKey, EntityId, validate_geometric};
 
+use crate::common::beside::{Said, said};
 use crate::common::cavity::{brick, cut, edges_with_corners, rod};
 use crate::common::interval::iv;
 
@@ -238,12 +239,17 @@ fn a_sphere_off_a_circular_band_s_axis_meters_alike_at_both_scalars() {
 /// **A concave boss foot beside a wall hovering `0.05` over the
 /// plate**, a second solid, so no boundary feature on the plate shows
 /// it and only the reach can. At that height the band reaches
-/// `ρ = 0.5677`: the wall `0.05` and `0.06` off the boss refuses, and
-/// `0.075` and `0.1` off it builds.
+/// `ρ = 0.5677`: it reaches the wall `0.05` and `0.06` off the boss, which the
+/// fillet says, and of the wall `0.075` and `0.1` off it nothing is said.
 #[test]
-fn a_concave_boss_foot_refuses_a_hovering_wall_in_its_reach() {
+fn a_concave_boss_foot_reads_a_hovering_wall_in_its_reach() {
     let r = 0.2;
-    for (gap, refuses) in [(0.05, true), (0.06, true), (0.075, false), (0.1, false)] {
+    for (gap, want) in [
+        (0.05, Said::Overlap),
+        (0.06, Said::Overlap),
+        (0.075, Said::Clear),
+        (0.1, Said::Clear),
+    ] {
         let plate = brick(Point3::new(-3.0, -3.0, 0.0), Point3::new(3.0, 3.0, 1.0));
         let boss = rod(Point2::new(0.0, 0.0), 0.5, 0.5, 2.0);
         let wall = brick(
@@ -255,11 +261,14 @@ fn a_concave_boss_foot_refuses_a_hovering_wall_in_its_reach() {
         let foot = edges_with_corners(&body, |p| {
             (p.z - 1.0).abs() < 1e-9 && (p.x.hypot(p.y) - 0.5).abs() < 1e-9
         });
-        match (refuses, built(&format!("gap {gap}"), &body, &foot, r)) {
-            (true, Err(e)) => assert!(is_reach(&e), "gap {gap}: {e:?}"),
-            (false, Ok(_)) => {}
-            (_, out) => panic!("gap {gap}: refuses {refuses}, got {out:?}"),
-        }
+        let f = fillet_edges(&body, &foot, r, tol())
+            .unwrap_or_else(|e| panic!("gap {gap}: another solid refuses nothing: {:?}", e.error));
+        assert_eq!(
+            validate_geometric(&f.body, tol()),
+            Ok(()),
+            "gap {gap}: tier 3"
+        );
+        assert_eq!(said(&f.made), want, "gap {gap}: {:?}", f.made);
     }
 }
 

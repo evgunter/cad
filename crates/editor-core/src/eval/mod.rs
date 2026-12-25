@@ -1570,14 +1570,14 @@ impl<'v, T: topo::AtRestPolicy + Decide> Stand<'v, T> {
         }
     }
 
-    /// What material its door added overlaps ([`NodeValue::overlaps`]), a
-    /// family's members' in member order, each its member's copy.
-    pub(crate) fn overlaps(self) -> Vec<crate::checks::at_rest::InterferenceFinding> {
+    /// What material its door added does to its result's other solids
+    /// ([`NodeValue::added`]), a family's members' in member order, each its member's copy.
+    pub(crate) fn added(self) -> Vec<crate::checks::at_rest::AddedReading> {
         match self {
-            Self::Value(v) => v.overlaps.to_vec(),
+            Self::Value(v) => v.added.to_vec(),
             Self::Family(f) => (0u32..)
                 .zip(&f.members.members)
-                .flat_map(|(k, (_, v))| v.overlaps.iter().map(move |o| o.clone().of_member(k)))
+                .flat_map(|(k, (_, v))| v.added.iter().map(move |o| o.clone().of_member(k)))
                 .collect(),
         }
     }
@@ -1666,10 +1666,10 @@ pub struct NodeValue<T: topo::AtRestPolicy + Decide> {
     /// ([`crate::checks::at_rest`]). They are this node's, so no copy of
     /// its body carries them. **Not persisted.**
     pub(crate) unread: Arc<[(u8, topo::ValidationError)]>,
-    /// **What material the node's door added overlaps** of its result's
-    /// other solids (`docs/DESIGN.md` `[topology.tiers]`), reported and kept
+    /// **What material the node's door added does to its result's other
+    /// solids** (`docs/DESIGN.md` `[topology.tiers]`), reported and kept
     /// as [`Self::unread`] is. **Not persisted.**
-    pub(crate) overlaps: Arc<[crate::checks::at_rest::InterferenceFinding]>,
+    pub(crate) added: Arc<[crate::checks::at_rest::AddedReading]>,
     /// **The family a member stands for**, in one member's view of its
     /// family ([`members`]): what a read of the family whole sees. Its
     /// family opens in `wire::reads` alone, where the node's list of
@@ -1770,7 +1770,7 @@ impl<T: topo::AtRestPolicy + Decide> NodeValue<T> {
             carry: out.carry,
             coincidences: out.coincidences,
             unread: out.unread,
-            overlaps: out.overlaps,
+            added: out.added,
             family: None,
             verdicts: Arc::new(Vec::new()),
             escalations: Arc::new(Vec::new()),
@@ -1805,7 +1805,7 @@ impl NodeValue<f64> {
             carry: Carry::default(),
             coincidences: Arc::new([]),
             unread: Arc::new([]),
-            overlaps: Arc::new([]),
+            added: Arc::new([]),
             verdicts: Arc::new(verdicts),
             escalations: Arc::new(vec![]),
             marks: Arc::default(),
@@ -9443,7 +9443,7 @@ where
                     carry: out.carry,
                     coincidences: out.coincidences,
                     unread: out.unread,
-                    overlaps: out.overlaps,
+                    added: out.added,
                     motion: out.motion,
                     need: out.need,
                     family: None,

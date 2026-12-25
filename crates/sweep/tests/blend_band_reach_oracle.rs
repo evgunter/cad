@@ -20,6 +20,7 @@ use sweep::blend::{BlendError, chamfer_edges, fillet_edges};
 use sweep::test_support::{ball_poled_z, finished};
 use topo::{AtRestBody, Body, EdgeKey, validate_geometric};
 
+use crate::common::beside::{Said, said};
 use crate::common::cavity::{brick, cavity_edges, cut, edges_with_corners};
 
 fn tol() -> Tol {
@@ -67,12 +68,8 @@ fn judge(what: &str, depth: f64, out: Result<Body<f64>, BlendError>) {
 fn judge_beside(what: &str, depth: f64, out: Result<(Body<f64>, topo::MadeRead), BlendError>) {
     let (body, made) = out.unwrap_or_else(|e| panic!("{what}: {depth:+.4}, refused {e:?}"));
     assert_eq!(validate_geometric(&body, tol()), Ok(()), "{what}: tier 3");
-    let undecided = made.unread.iter().any(|e| {
-        matches!(e, topo::ValidationError::CensusUndecidable { what, .. }
-            if what.starts_with("whether the material that the blend adds"))
-    });
     assert_eq!(
-        !made.overlaps.is_empty() || undecided,
+        said(&made) != Said::Clear,
         depth > 0.0,
         "{what}: {depth:+.4}: {made:?}"
     );

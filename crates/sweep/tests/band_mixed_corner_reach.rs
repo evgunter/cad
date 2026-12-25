@@ -39,6 +39,7 @@ use crate::band_mixed_corner::{
     Scalar, boreless, chamfer_flush, edge, every_edge, fillet_flush, flush_at, inset, inset_at,
     l_corner, l_prism, realized_at, seams, tol, volume,
 };
+use crate::common::beside::{Said, said};
 
 /// The size every single-corner row asks for, meters.
 const S: f64 = 0.1;
@@ -144,6 +145,24 @@ fn refuses<T: Scalar>(body: &Body<T>, edges: &[EdgeKey], (verb, size): (Verb, f6
         ),
         "{what} ({verb:?} {size}): refuses FaceClearance, got {got:?}",
         got = got.as_ref().map(|_| ())
+    );
+}
+
+/// A solid beside the corner: the blend builds round it at `truth`, two
+/// shells, and says `want` of it.
+fn beside_it<T: Scalar + topo::CertifiedPolicy>(
+    body: &Body<T>,
+    edges: &[EdgeKey],
+    (verb, size): (Verb, f64),
+    (truth, want): (f64, &[Said]),
+    what: &str,
+) {
+    builds(body, edges, (verb, size), (truth, 2), what);
+    let out = verb.run(body, edges, size).unwrap();
+    assert!(
+        want.contains(&said(&out.made)),
+        "{what} ({verb:?} {size}): {want:?}, got {:?}",
+        out.made
     );
 }
 
@@ -428,10 +447,11 @@ fn a_feature_entering_the_flush_corners_patch_refuses_and_one_clear_of_it_builds
 /// **The inset corner is the flush one's complement turned a half turn
 /// about the odd edge**, so its patch is the flush one's turned, and a
 /// box island standing in the air there meets it where the flush void
-/// meets the flush patch: an island entering it refuses, and one clear
-/// of it builds, a second solid.
+/// meets the flush patch. It is a second solid, so each builds: an island
+/// entering the patch is said to overlap, and of one clear of it nothing is
+/// said.
 #[test]
-fn an_island_entering_the_inset_corners_patch_refuses_and_one_clear_of_it_builds() {
+fn an_island_entering_the_inset_corners_patch_overlaps_it_and_one_clear_of_it_does_not() {
     let (inset, _) = inset::<f64>();
     for verb in VERBS {
         let truth = -verb.flush(S, (1.0, 1.0, 1.0));
@@ -449,22 +469,23 @@ fn an_island_entering_the_inset_corners_patch_refuses_and_one_clear_of_it_builds
                     edge(&body, o, (-1.0, 0.0, 0.0)),
                 ];
                 let what = format!("{what} off the patch by {d:e}");
-                if d < 0.0 {
-                    refuses(&body, &edges, (verb, S), &what);
+                let want: &[Said] = if d < 0.0 {
+                    &[Said::Overlap]
                 } else {
-                    builds(&body, &edges, (verb, S), (truth, 2), &what);
-                }
+                    &[Said::Clear]
+                };
+                beside_it(&body, &edges, (verb, S), (truth, want), &what);
             }
         }
     }
 }
 
 /// **The inset corner at 60° and 120°**: the flush void's mirror, a box
-/// island on the boss's bisector's far side, refuses entering the patch
-/// and builds clear of it. At 60° the fillet's torus reaches no further
+/// island on the boss's bisector's far side, overlaps the patch entering it
+/// and not clear of it. At 60° the fillet's torus reaches no further
 /// than the vertex, as the flush one's.
 #[test]
-fn an_island_entering_the_inset_patch_at_a_non_right_plan_angle_refuses() {
+fn an_island_entering_the_inset_patch_at_a_non_right_plan_angle_overlaps_it() {
     for phi in [PI / 3.0, 2.0 * PI / 3.0] {
         let (cos, sin) = ((phi / 2.0).cos(), (phi / 2.0).sin());
         // The boss's bisector, between `−y` and `φ` clockwise from it.
@@ -497,11 +518,12 @@ fn an_island_entering_the_inset_patch_at_a_non_right_plan_angle_refuses() {
                     "inset at {:.0}°, an island off the patch by {d:e}",
                     phi.to_degrees()
                 );
-                if d < 0.0 {
-                    refuses(&body, &edges, (verb, S), &what);
+                let want: &[Said] = if d < 0.0 {
+                    &[Said::Overlap]
                 } else {
-                    builds(&body, &edges, (verb, S), (truth, 2), &what);
-                }
+                    &[Said::Clear]
+                };
+                beside_it(&body, &edges, (verb, S), (truth, want), &what);
             }
         }
     }
@@ -510,11 +532,11 @@ fn an_island_entering_the_inset_patch_at_a_non_right_plan_angle_refuses() {
 /// **The region holds some material the patch leaves as it was**: in
 /// the flush corner, the air below the torus (or the chamfer's strip)
 /// that the odd band would fill and the patch cuts back; in the inset,
-/// the boss's own material the same way. A feature standing there
-/// refuses as a bound, though the result leaves it untouched
+/// the boss's own material the same way. A void standing there refuses as a
+/// bound, and a solid is undecided, though the result leaves both untouched
 /// (`work/band/a-mixed-corners-reach-holds-the-air-its-patch-leaves.md`).
 #[test]
-fn a_feature_in_what_the_patch_leaves_as_it_was_refuses_as_a_bound() {
+fn a_feature_in_what_the_patch_leaves_as_it_was_is_read_as_a_bound() {
     let low = (0.003, 0.01);
     for (verb, xy) in [
         (Verb::Fillet, (0.002, 0.006)),
@@ -522,12 +544,10 @@ fn a_feature_in_what_the_patch_leaves_as_it_was_refuses_as_a_bound() {
     ] {
         let island = brick::<f64>(xy, xy, low, tol());
         let body = realized(BooleanOp::Union, &l_prism::<f64>(2.0), &island, tol());
-        refuses(
-            &body,
-            &l_corner(&body, 2.0),
-            (verb, S),
-            "an island in the flush air",
-        );
+        let edges = l_corner(&body, 2.0);
+        let truth = verb.flush(S, (2.0, 1.0, 1.0));
+        let what = "an island in the flush air";
+        beside_it(&body, &edges, (verb, S), (truth, &[Said::Undecided]), what);
         let void = brick::<f64>((-xy.1, -xy.0), (-xy.1, -xy.0), low, tol());
         let (inset, _) = inset::<f64>();
         let body = realized(BooleanOp::Subtract, &inset, &void, tol());

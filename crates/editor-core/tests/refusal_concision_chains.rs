@@ -8143,6 +8143,16 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
             }],
         })
     };
+    // Two faces of one operation's output: one it made, one of a piece it
+    // left.
+    let added_face = |cap| editor_core::FaceSite {
+        copy: copy(7),
+        face: editor_core::StableName {
+            kind: editor_core::EntityKind::Face,
+            node: RecipeNodeId::new(0, tagged(9)),
+            path: vec![editor_core::RoleSeg::Cap(cap)],
+        },
+    };
     let part = std::sync::Arc::new(editor_core::ProfileDoc::empty_derived(
         "a-part",
         geom_core::Tol::witness(),
@@ -8284,6 +8294,25 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
                     }),
                 },
             ),
+        ),
+        (
+            "Interference(Added)",
+            finding(
+                CheckId::AtRest,
+                E::Interference {
+                    finding: Box::new(interference(editor_core::Overlap::Added {
+                        added: added_face(editor_core::CapEnd::Start),
+                        reached: added_face(editor_core::CapEnd::End),
+                    })),
+                },
+            ),
+        ),
+        (
+            "AtRest(AddedUndecided)",
+            at_rest(AtRestEvidence::AddedUndecided {
+                added: added_face(editor_core::CapEnd::Start),
+                reached: added_face(editor_core::CapEnd::End),
+            }),
         ),
         (
             "AtRest(NoLane)",

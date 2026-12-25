@@ -20,6 +20,7 @@ use sweep::test_support::{band_reach, corners, finished, keyed, revolved_about_y
 use topo::boolean::BooleanOp;
 use topo::{AtRestBody, Body, EdgeKey, validate_geometric};
 
+use crate::common::beside::{Said, said};
 use crate::common::cavity::{brick, cavity_edges, rod, sealed_round_void, vented_cavity};
 
 fn tol() -> Tol {
@@ -408,26 +409,19 @@ fn washer_in_round_void(gap: f64, bore: Option<f64>) -> (AtRestBody<f64>, Vec<Ed
 /// The void's floor rim, a circular spine, reaches the washer's flat
 /// underside — a coaxial plane metered in the band's meridian sheet,
 /// its extent read off its outer circle and its bore ring together —
-/// and its outer wall. Both bores refuse at `0.05` and build at `0.15`.
+/// and its outer wall. The washer is a solid of its own, so the fillet
+/// builds, and beside both bores says at `0.05` that its material overlaps the
+/// washer, and at `0.15` nothing.
 #[test]
 fn a_circular_band_meters_a_washer_through_its_ring_round_or_square() {
     for bore in [None, Some(0.35)] {
-        let (body, edges) = washer_in_round_void(0.05, bore);
-        let err = fillet_edges(&body, &edges, 0.25, tol())
-            .map(|f| format!("built: tier 3 {:?}", validate_geometric(&f.body, tol())))
-            .expect_err("the void's band reaches the washer");
-        assert!(
-            reach_refusal(&err.error),
-            "{bore:?}: refused by the reach meter: {:?}",
-            err.error
-        );
-        let (clear, edges) = washer_in_round_void(0.15, bore);
-        let f = fillet_edges(&clear, &edges, 0.25, tol())
-            .unwrap_or_else(|e| panic!("{bore:?}: the washer is clear of the band: {:?}", e.error));
-        assert_eq!(
-            validate_geometric(&f.body, tol()),
-            Ok(()),
-            "{bore:?}: tier 3"
-        );
+        for (gap, want) in [(0.05, Said::Overlap), (0.15, Said::Clear)] {
+            let what = format!("{bore:?}, {gap} off");
+            let (body, edges) = washer_in_round_void(gap, bore);
+            let f = fillet_edges(&body, &edges, 0.25, tol())
+                .unwrap_or_else(|e| panic!("{what}: another solid refuses nothing: {:?}", e.error));
+            assert_eq!(validate_geometric(&f.body, tol()), Ok(()), "{what}: tier 3");
+            assert_eq!(said(&f.made), want, "{what}: {:?}", f.made);
+        }
     }
 }

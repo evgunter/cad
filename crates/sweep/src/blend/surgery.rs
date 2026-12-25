@@ -1214,18 +1214,14 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     })
 }
 
-/// What a blend says of a solid beside it whose clearance from the material
-/// it adds did not read.
-const REACH_UNREAD: &str = "whether the material that the blend adds at the second reaches the \
-    first's part was not decided. Recourse: move one clear of the other, or make the blend smaller";
-
 /// **What the material the blend added does to the other pieces of the
 /// body** ([`super::reach::Neighbour`]), each named by the face the blend
 /// minted there and one of the other piece that the blend left. Where the
 /// band's clearance did not read, as beside a curved support or against a
 /// piece the request blends too, the two are read as the blend left them: a
-/// corner of the other piece that lies in the `blended` body's own solid and
-/// outside the `source`'s is in what the blend added, so the two overlap.
+/// corner of the other piece, or the middle of an edge, that lies in the
+/// `blended` body's own solid and outside the `source`'s is in what the blend
+/// added, so the two overlap.
 ///
 /// # Errors
 ///
@@ -1242,34 +1238,45 @@ fn added_material<T: Decide + topo::AtRestPolicy>(
         let faces = source.faces_of_solid(solid).unwrap_or_default();
         faces.into_iter().find_map(|f| blended.solid_of_face(f))
     };
-    // A corner of `other` as the blend leaves it, which may round it too, in
-    // what the blend added to `own`, both solids of the result.
-    let corner_in_added = |own: topo::SolidKey, other: topo::SolidKey| {
+    // A place on `other` as the blend leaves it, which may round it too, in
+    // what the blend added to `own`, both solids of the result: a face there.
+    let place_in_added = |own: topo::SolidKey, other: topo::SolidKey| {
         let was: Vec<_> = source
             .solids()
             .map(|(solid, _)| solid)
             .filter(|&solid| now(solid) == Some(own))
             .collect();
-        let place =
+        let read =
             |body: &Body<T>, solid, at| topo::point_in_solid_of(body, solid, at, band, tol).ok();
-        blended
-            .vertices()
-            .map(|(v, vertex)| (v, vertex.point))
-            .filter(|&(v, _)| {
-                topo::census_cell_solid(blended, topo::Cell::Vertex(v)) == Some(other)
-            })
-            .find(|&(_, point)| {
-                blended.get_point(point).is_some_and(|&at| {
-                    place(blended, own, at) == Some(topo::SolidContainment::In)
-                        && was.iter().all(|&solid| {
-                            place(source, solid, at) == Some(topo::SolidContainment::Out)
-                        })
-                })
-            })
-            .and_then(|(v, _)| blended.faces_of_vertex(v)?.first().copied())
+        let added = |at: Point3<T>| {
+            read(blended, own, at) == Some(topo::SolidContainment::In)
+                && was
+                    .iter()
+                    .all(|&solid| read(source, solid, at) == Some(topo::SolidContainment::Out))
+        };
+        let of_other = |cell| topo::census_cell_solid(blended, cell) == Some(other);
+        let corner = || {
+            blended
+                .vertices()
+                .filter(|&(v, _)| of_other(topo::Cell::Vertex(v)))
+                .find(|(_, vertex)| blended.get_point(vertex.point).copied().is_some_and(added))
+                .and_then(|(v, _)| blended.faces_of_vertex(v)?.first().copied())
+        };
+        let middle = |edge| {
+            let (carrier, t0, t1) = super::battery::carrier_of(blended, edge).ok()?;
+            Some(carrier.eval(geom::mid_param(t0, t1)))
+        };
+        corner().or_else(|| {
+            blended
+                .edges()
+                .map(|(edge, _)| edge)
+                .filter(|&edge| of_other(topo::Cell::Edge(edge)))
+                .find(|&edge| middle(edge).is_some_and(added))
+                .map(|edge| topo::edge_faces(blended, edge)[0])
+        })
     };
     let mut overlaps = Vec::new();
-    let mut unread = Vec::new();
+    let mut undecided = Vec::new();
     for n in neighbours {
         let added = match n.band {
             Meet::Edge(edge) => {
@@ -1303,27 +1310,25 @@ fn added_material<T: Decide + topo::AtRestPolicy>(
             .chain(source.faces_of_solid(n.solid).unwrap_or_default())
             .find(|&face| left(face))
             .ok_or_else(|| gone("a solid beside a band keeps a face of its own"))?;
-        let corner = if n.overlaps {
+        let found = if n.overlaps {
             None
         } else {
-            corner_in_added(own, other)
+            place_in_added(own, other)
         };
-        if n.overlaps || corner.is_some() {
-            overlaps.push(topo::AddedOverlap {
-                added,
-                reached: corner.unwrap_or(reached),
-            });
+        let pair = topo::AddedPair {
+            added,
+            reached: found.unwrap_or(reached),
+        };
+        if n.overlaps || found.is_some() {
+            overlaps.push(pair);
         } else {
-            unread.push(topo::ValidationError::CensusUndecidable {
-                a: EntityId::Face(reached),
-                b: EntityId::Face(added),
-                what: REACH_UNREAD,
-                fault: None,
-                reason: topo::Undecidable::MayOverlap,
-            });
+            undecided.push(pair);
         }
     }
-    Ok(topo::AddedMaterial::Reaching { overlaps, unread })
+    Ok(topo::AddedMaterial::Reaching {
+        overlaps,
+        undecided,
+    })
 }
 
 // ------------------------------------------------------------------

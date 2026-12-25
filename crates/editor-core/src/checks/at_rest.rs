@@ -1,5 +1,6 @@
 //! **The at-rest check** (D10, Assertions; ASSEMBLY A5): what the
-//! census at each `⊔` found between its arrivals, as the registry's
+//! census at each `⊔` found between its arrivals, and what each operation
+//! that reads the cells it made found against the other pieces, as the registry's
 //! `AtRest` resident reports it, and the quieting rule's one home: the
 //! rule that matches a holding assertion, and the mint of the assertion
 //! a loud finding carries, which keeps only what that rule takes
@@ -16,7 +17,9 @@
 //! solid of the result is one finding, named by the faces of the two
 //! copies that bound it. An overlap the kernel cannot bound is one
 //! [`Overlap::Unlocalized`] finding for the pair, loud, which nothing
-//! quiets. Every other verdict is a pair the census could not look at
+//! quiets. An operation that adds material to one piece of its operand says
+//! of its own output what that material overlaps ([`Overlap::Added`]), loud
+//! and quieted by nothing too. Every other verdict is a pair the census could not look at
 //! ([`AtRestEvidence`]): loud, unquietable, and never refusing (CHECKS
 //! DS6).
 //!
@@ -70,6 +73,11 @@ pub use carried::{
 };
 pub(crate) use carried::{DocInterference, DocRows, PartRow, Pinned, carried_findings};
 
+/// What to do about material an operation adds to one piece that reaches
+/// another, or may.
+pub(super) const ADDED_RECOURSE: &str = "Recourse: move one piece clear of the other, or make what \
+     the operation adds smaller: a fillet's radius, a chamfer's distance";
+
 /// **Why the at-rest check could not look** (CHECKS DS6): one finding,
 /// loud, unquietable, and refusing at no severity, since what the check
 /// could not judge is not something the document said.
@@ -81,6 +89,15 @@ pub enum AtRestEvidence {
     /// cell a split or a shell made and another solid of its result
     /// ([`topo::MadeRead::unread`]). The census's own verdict.
     NoLane(ValidationError),
+    /// Whether material that an operation added to one piece of its operand
+    /// reaches another piece was not decided ([`topo::MadeRead::undecided`]).
+    /// Both faces are named in the operation's output.
+    AddedUndecided {
+        /// A face the operation made that bounds the material it added.
+        added: FaceSite,
+        /// A face of the other piece.
+        reached: FaceSite,
+    },
     /// The gathered body fails a check of its own structure or geometry.
     Malformed(ValidationError),
     /// A touch or an overlap inside one arrival that no carried record
@@ -116,6 +133,20 @@ impl crate::spoken::Say for AtRestEvidence {
             Self::NoLane(error) | Self::Malformed(error) | Self::InsideArrival(error) => {
                 // reads-at: at_rest — the at-rest check's evidence, read at its door
                 write!(f, "{}", error.render(geom_brep::recourse::Reading::AtRest))
+            }
+            Self::AddedUndecided { added, reached } => {
+                let name = |s: &FaceSite| sentence!(s.copy.said_by(by).name(&s.face));
+                say!(
+                    f,
+                    "whether the material that ",
+                    super::copy_said(added.copy, by),
+                    " adds at ",
+                    name(added),
+                    " reaches another piece, at ",
+                    name(reached),
+                    ", was not decided. ",
+                    ADDED_RECOURSE
+                )
             }
             Self::NotGathered(refusal) => say!(
                 f,
@@ -155,6 +186,9 @@ impl AtRestEvidence {
     pub(crate) fn unread(&self) -> &'static str {
         match self {
             Self::NoLane(_) => "whether two of its bodies overlap is undecided",
+            Self::AddedUndecided { .. } => {
+                "whether material it adds to one piece overlaps another is undecided"
+            }
             Self::Malformed(_) => "the body it puts together does not pass validation",
             Self::InsideArrival(_) => "whether one of its bodies overlaps itself is undecided",
             Self::NotGathered(_) => "its operands do not gather",
@@ -211,8 +245,8 @@ impl crate::spoken::Say for CouldNotLook {
 /// up is no census of its own ([`carried_findings`]).
 ///
 /// Then what each door that reads the cells it made could not read, and
-/// what the material it added overlaps ([`crate::eval::NodeValue`]'s
-/// `unread` and `overlaps`), against that door's output, whoever reads it.
+/// what the material it added does to another piece
+/// ([`crate::eval::NodeValue`]'s `unread` and `added`), against that door's output, whoever reads it.
 pub(crate) fn own_readings<'p, P: crate::program::ProfilePayload, T: LocalizeLane>(
     doc: &'p Doc<P>,
     evaluation: &'p Evaluation<T>,
@@ -241,9 +275,9 @@ pub(crate) fn own_readings<'p, P: crate::program::ProfilePayload, T: LocalizeLan
             Some((read, reading))
         })
         .chain(doc.ids().into_iter().flat_map(move |id| {
-            let (unread, overlaps) = evaluation.stand(id).map_or_else(
+            let (unread, added) = evaluation.stand(id).map_or_else(
                 |_| (Vec::new(), Vec::new()),
-                |stand| (stand.unread(), stand.overlaps()),
+                |stand| (stand.unread(), stand.added()),
             );
             let unread = unread.into_iter().filter_map(move |(port, error)| {
                 let reading = Reading {
@@ -252,14 +286,7 @@ pub(crate) fn own_readings<'p, P: crate::program::ProfilePayload, T: LocalizeLan
                 };
                 Some((doc.output(id, port)?, reading))
             });
-            let overlaps = overlaps.into_iter().map(|finding| {
-                let reading = Reading {
-                    interference: vec![finding.clone()],
-                    could_not_look: Vec::new(),
-                };
-                (finding.a.var, reading)
-            });
-            unread.chain(overlaps)
+            unread.chain(added.into_iter().map(AddedReading::reading))
         }))
 }
 
@@ -1559,56 +1586,85 @@ impl InterferenceFinding {
     }
 }
 
-impl InterferenceFinding {
-    /// This finding of an operation's output, for the member `member` of a
-    /// family of it.
-    pub(crate) fn of_member(mut self, member: u32) -> Self {
-        self.a.member = member;
-        self.b.member = member;
-        if let Overlap::Added { added, reached } = &mut self.overlap {
-            added.copy.member = member;
-            reached.copy.member = member;
-        }
-        self
-    }
+/// **What material that an operation added does to another piece of its
+/// output**: the two faces, and whether the two overlap or that was not
+/// decided.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct AddedReading {
+    added: FaceSite,
+    reached: FaceSite,
+    overlaps: bool,
 }
 
-/// **An overlap that material the operation `node` added makes**, its two
-/// faces named in the operation's output `output`, whose names are `table`.
-///
-/// # Errors
-///
-/// [`crate::names::NamingError::Emission`] for a face `table` does not name.
-pub(crate) fn added_overlap(
-    (node, output): (RecipeNodeId, VarId),
-    table: &NameTable,
-    overlap: topo::AddedOverlap,
-) -> Result<InterferenceFinding, crate::names::NamingError> {
-    let copy = CopyRef {
-        var: output,
-        member: 0,
-        node,
-        through: None,
-    };
-    let site = |face| {
-        let name = crate::coincide::cell_name(table, topo::Cell::Face(face));
-        let face = name.cloned().ok_or(crate::names::NamingError::Emission {
-            what: "an overlap of added material is at a face its operation's table does not name",
-        })?;
-        Ok::<_, crate::names::NamingError>(FaceSite { copy, face })
-    };
-    Ok(InterferenceFinding {
-        a: copy,
-        b: copy,
-        evidence: Vec::new(),
-        overlap: Overlap::Added {
-            added: site(overlap.added)?,
-            reached: site(overlap.reached)?,
-        },
-        quiet: None,
-        quiet_at: Vec::new(),
-        quieting: None,
-    })
+impl AddedReading {
+    /// `pair`, of material that the operation `node` added, its two faces
+    /// named in the operation's output `output`, whose names are `table`.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::names::NamingError::Emission`] for a face `table` does not
+    /// name.
+    pub(crate) fn of(
+        (node, output): (RecipeNodeId, VarId),
+        table: &NameTable,
+        (pair, overlaps): (topo::AddedPair, bool),
+    ) -> Result<Self, crate::names::NamingError> {
+        let copy = CopyRef {
+            var: output,
+            member: 0,
+            node,
+            through: None,
+        };
+        let site = |face| {
+            let name = crate::coincide::cell_name(table, topo::Cell::Face(face));
+            let face = name.cloned().ok_or(crate::names::NamingError::Emission {
+                what: "added material and another piece are at a face the operation's table does \
+                       not name",
+            })?;
+            Ok::<_, crate::names::NamingError>(FaceSite { copy, face })
+        };
+        Ok(Self {
+            added: site(pair.added)?,
+            reached: site(pair.reached)?,
+            overlaps,
+        })
+    }
+
+    /// This one, for the member `member` of a family of the output.
+    pub(crate) fn of_member(mut self, member: u32) -> Self {
+        self.added.copy.member = member;
+        self.reached.copy.member = member;
+        self
+    }
+
+    /// What the check reports of it, over the operation's output.
+    fn reading(self) -> (VarId, Reading) {
+        let Self {
+            added,
+            reached,
+            overlaps,
+        } = self;
+        let copy = added.copy;
+        let mut reading = Reading {
+            interference: Vec::new(),
+            could_not_look: Vec::new(),
+        };
+        if overlaps {
+            reading.interference.push(InterferenceFinding {
+                a: copy,
+                b: copy,
+                evidence: Vec::new(),
+                overlap: Overlap::Added { added, reached },
+                quiet: None,
+                quiet_at: Vec::new(),
+                quieting: None,
+            });
+        } else {
+            let evidence = AtRestEvidence::AddedUndecided { added, reached };
+            reading.could_not_look.push(evidence);
+        }
+        (copy.var, reading)
+    }
 }
 
 /// **An assertion that can quiet an interference**: it holds, it reads

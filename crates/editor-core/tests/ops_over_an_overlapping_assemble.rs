@@ -1102,11 +1102,10 @@ fn a_fillet_reaching_another_piece_builds_with_a_finding_of_its_own() {
             assert_eq!(own.len(), new, "{what}, Interval {at_interval}: {own:?}");
             for (_, finding) in own {
                 assert!(finding.is_loud(), "{what}");
-                assert!(
-                    matches!(finding.overlap, editor_core::Overlap::Added { .. }),
-                    "{what}: {:?}",
-                    finding.overlap
-                );
+                let editor_core::Overlap::Added { added, reached } = &finding.overlap else {
+                    panic!("{what}: {:?}", finding.overlap);
+                };
+                assert_ne!(added.face, reached.face, "{what}: two faces");
             }
         }
     }
@@ -1251,13 +1250,14 @@ fn a_corner_that_the_request_takes_out_of_the_fill_overlaps_nothing() {
 /// filled out to 0.8 from the axis. A block beside it with a corner in the
 /// fill overlaps it, with the round fillet's pairs with its walls undecided
 /// beside that; one well clear says nothing; and one whose wall runs
-/// into the fill between its corners is said not decided, over the fillet.
+/// into the fill between its corners and the middles of its edges is said not
+/// decided, over the fillet, naming the two faces and what to do.
 /// Red where any of the three refuses, or an unread one is silent.
 #[test]
 fn a_fillet_round_a_curved_foot_says_what_it_reaches() {
     for (what, (x, y), overlaps, unread) in [
         ("a corner in the fill", ((0.52, 1.5), (-0.03, 1.0)), 1, true),
-        ("a wall in the fill", ((0.55, 1.5), (-1.0, 1.0)), 0, true),
+        ("a wall in the fill", ((0.55, 1.5), (-0.7, 1.95)), 0, true),
         ("clear", ((1.2, 1.5), (-1.0, 1.0)), 0, false),
     ] {
         let doc = ProfileDoc::empty_derived("fillet-round-a-foot", Tol::witness());
@@ -1306,17 +1306,182 @@ fn a_fillet_round_a_curved_foot_says_what_it_reaches() {
         };
         let checks = fixture::at_rest(&doc, &ev).unwrap_or_else(|e| panic!("{what}: {e}"));
         let of_the_fillet = checks.iter().filter(|c| c.subject == own);
-        let (mut added, mut undecided) = (0, 0);
+        let (mut added, mut undecided, mut reach_undecided) = (0, 0, 0);
         for check in of_the_fillet {
             match &check.evidence {
                 editor_core::CheckEvidence::Interference { .. } => added += 1,
-                editor_core::CheckEvidence::AtRest { .. } => undecided += 1,
+                editor_core::CheckEvidence::AtRest { evidence } => {
+                    undecided += 1;
+                    if let editor_core::AtRestEvidence::AddedUndecided { added, reached } = evidence
+                    {
+                        reach_undecided += 1;
+                        assert_ne!(added.face, reached.face, "{what}: two faces");
+                        let told = check.to_string();
+                        assert!(
+                            told.contains("reaches another piece, at ")
+                                && told.contains("a fillet's radius"),
+                            "{what}: both faces and what to do: {told}"
+                        );
+                    }
+                }
                 other => panic!("{what}: {other:?}"),
             }
         }
         assert_eq!(added, overlaps, "{what}: {checks:?}");
         assert_eq!(undecided > 0, unread, "{what}: {checks:?}");
+        let between = usize::from(what == "a wall in the fill");
+        assert_eq!(reach_undecided, between, "{what}: {checks:?}");
     }
+}
+
+/// How many overlaps the blend `f` says its material makes, and how many
+/// pieces it says it could not read that material against, at `T`.
+fn told_of<T>(doc: &ProfileDoc, ev: &editor_core::Evaluation<T>, f: RecipeNodeId) -> (usize, usize)
+where
+    T: geom_core::Decide + topo::AtRestPolicy + editor_core::checks::at_rest::LocalizeLane,
+{
+    if let Some(why) = refusal(ev, f) {
+        panic!("refused: {why}");
+    }
+    let own = editor_core::FindingSubject::Census {
+        read: doc.output(f, 0).expect("the blend's output"),
+    };
+    let checks = fixture::at_rest(doc, ev).unwrap_or_else(|e| panic!("the checks run: {e}"));
+    let (mut overlaps, mut undecided) = (0, 0);
+    for check in checks.iter().filter(|c| c.subject == own) {
+        match &check.evidence {
+            editor_core::CheckEvidence::Interference { .. } => overlaps += 1,
+            editor_core::CheckEvidence::AtRest {
+                evidence: editor_core::AtRestEvidence::AddedUndecided { .. },
+            } => undecided += 1,
+            _ => {}
+        }
+    }
+    (overlaps, undecided)
+}
+
+/// [`told_of`], at f64 and at Interval.
+fn told_at_both(doc: &ProfileDoc, f: RecipeNodeId) -> [(usize, usize); 2] {
+    [
+        told_of(doc, &crate::blocks::run(doc), f),
+        told_of(doc, &crate::corpus::eval::<Interval>(doc), f),
+    ]
+}
+
+/// **A flat piece beside a flat crease's fill is clear of it or overlaps
+/// it**, never undecided. The L's edge at `(1, 1)` filled at 0.5, by a round
+/// and by a chamfer:
+///
+/// - *a thin plate* across the fill, running on into both legs: no corner of
+///   it is in the fill, nor the middle of the fill in it;
+/// - *a frame*, that plate with a window the fill reaches past;
+/// - *a frame round the fill*, whose window holds the fill whole;
+/// - *flush on the chamfer's strip*, a block whose wall lies in the strip's
+///   plane, `1e-3` into it and as far off it: flush, the touch answers for it
+///   (`x + y = 2.5` is past the round, which is clear of all three).
+///
+/// Red where the first two are undecided, and where a touch is an overlap or
+/// undecided.
+#[test]
+fn a_flat_piece_beside_a_flat_fill_is_read_exactly() {
+    let plate = || square(0.5, 2.5);
+    let on_the_strip = |off: f64| {
+        let d = off * core::f64::consts::FRAC_1_SQRT_2;
+        [(1.1, 1.4), (1.4, 1.1), (1.6, 1.3), (1.3, 1.6)]
+            .map(|(x, y)| (x + d, y + d))
+            .to_vec()
+    };
+    let (thin, block) = ((0.4, 0.45), (0.25, 0.75));
+    for (what, rings, z, by_round, by_chamfer) in [
+        ("a thin plate", vec![plate()], thin, 1, 1),
+        ("a frame", vec![plate(), square(0.8, 1.1)], thin, 1, 1),
+        (
+            "a frame round the fill",
+            vec![plate(), square(0.8, 1.6)],
+            thin,
+            0,
+            0,
+        ),
+        ("into the strip", vec![on_the_strip(-1e-3)], block, 0, 1),
+        ("flush on the strip", vec![on_the_strip(0.0)], block, 0, 0),
+        ("off the strip", vec![on_the_strip(1e-3)], block, 0, 0),
+    ] {
+        let (doc, l) = ell(ProfileDoc::empty_derived(
+            "flat-beside-flat",
+            Tol::witness(),
+        ));
+        let (doc, q) = piece_on(doc, l, rings, z);
+        let members = Bodies::spelled(vec![l.into(), q.into()]);
+        let (doc, asm) = insert(doc, Node::Assemble { members });
+        let corner = edge_named(&doc, asm, [1.0, 1.0, 0.0], [1.0, 1.0, 1.0]);
+        for (round, want) in [(true, by_round), (false, by_chamfer)] {
+            let (doc, f) = blended(doc.clone(), asm, vec![corner.clone()], 0.5, round);
+            let told = told_at_both(&doc, f);
+            assert_eq!(told, [(want, 0); 2], "{what}, round {round}");
+        }
+    }
+}
+
+/// **Two pieces' fills that meet are never silent.** Two Ls facing each other
+/// across their inner corners at `(1, 1)` and `(1.3, 1.3)`, both corners filled
+/// at 0.5 by one request. Each fill runs into the other piece only where the
+/// other's own fill replaces its wall, so no wall of either meets a fill, and
+/// only one band read against the other tells of it. Red where that reading is
+/// dropped.
+#[test]
+fn two_pieces_whose_fills_meet_are_told() {
+    let facing = vec![
+        (2.3, 2.3),
+        (0.6, 2.3),
+        (0.6, 1.3),
+        (1.3, 1.3),
+        (1.3, 0.6),
+        (2.3, 0.6),
+    ];
+    let (doc, _, asm) = ell_and("fills-that-meet", facing, (0.0, 1.0));
+    let edges = [1.0, 1.3].map(|c| edge_named(&doc, asm, [c, c, 0.0], [c, c, 1.0]));
+    for round in [true, false] {
+        let (doc, f) = blended(doc.clone(), asm, edges.to_vec(), 0.5, round);
+        for (overlaps, undecided) in told_at_both(&doc, f) {
+            assert_eq!(overlaps + undecided, 2, "one for each fill, round {round}");
+        }
+    }
+}
+
+/// **Each member of a family of fillets says its own overlap, as that
+/// member's**: the L's edge filled at `0.2 + 0.3·k`, `k = index(3)`, beside a
+/// block whose corner stands at `(1.1, 1.1)`. The first member's fill ends
+/// short of it and the other two reach it. Red where a family's overlaps are
+/// dropped, or are all the first member's.
+#[test]
+fn each_member_of_a_family_says_its_own_overlap() {
+    let (doc, _, asm) = ell_and("a-family-of-fills", square(1.1, 1.3), (0.0, 1.0));
+    let corner = edge_named(&doc, asm, [1.0, 1.0, 0.0], [1.0, 1.0, 1.0]);
+    let doc = fixture::index(doc, "k", 3).0;
+    let k = doc.var_named("k").expect("the index is declared");
+    let k = editor_core::Formula::count_to_scalar(editor_core::Formula::var(
+        k,
+        editor_core::Dimension::Count,
+    ))
+    .expect("a count");
+    let step = editor_core::Formula::mul(len(0.3), k).expect("a length");
+    let radius = editor_core::Formula::add(len(0.2), step).expect("a length");
+    let selection = Operand::select(asm, vec![corner]);
+    let (doc, f) = insert(doc, Node::Fillet { radius, selection });
+    let ev = crate::blocks::run(&doc);
+    let own = doc.output(f, 0).expect("the fillets' output");
+    let mut members = Vec::new();
+    for (_, finding) in at_rest_findings(&doc, &ev) {
+        assert_eq!((finding.a.var, finding.b.var), (own, own));
+        let editor_core::Overlap::Added { added, reached } = &finding.overlap else {
+            panic!("an overlap of added material: {:?}", finding.overlap);
+        };
+        let copies = [finding.a, finding.b, added.copy, reached.copy];
+        assert!(copies.iter().all(|c| c.member == finding.a.member));
+        members.push(finding.a.member);
+    }
+    members.sort_unstable();
+    assert_eq!(members, [1, 2]);
 }
 
 /// The names of `node`'s edges on the circle of radius `r` about the z axis

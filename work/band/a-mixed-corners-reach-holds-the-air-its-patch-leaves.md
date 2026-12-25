@@ -18,7 +18,7 @@ Found by both reviews of PR 7078 (the mixed corner's own reach).
 
 At an inset corner the same holds for the boss's own material. The odd band's prism, whose window runs down to `E`, over-claims the same points. A feature standing there refuses `FaceClearance { bounded: true }` though the carve would leave it untouched.
 
-**Witnesses** (`band_mixed_corner_reach::a_feature_in_what_the_patch_leaves_as_it_was_refuses_as_a_bound`, size 0.1):
+**Witnesses** (`band_mixed_corner_reach::a_feature_in_what_the_patch_leaves_as_it_was_is_read_as_a_bound`, size 0.1):
 - the flush L 2 tall with an island `[0.002, 0.006]² × [0.003, 0.01]`, filleted;
 - the same L with an island `[0.01, 0.03]² × [0.003, 0.01]`, chamfered;
 - the inset with the mirrored voids in its boss.

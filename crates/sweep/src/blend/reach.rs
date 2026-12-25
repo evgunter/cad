@@ -1,5 +1,6 @@
-//! **Predicate 2's reach** — every band against every face of the body
-//! that is not a support of its chain, in any shell.
+//! **Predicate 2's reach** — every band against every face of its piece
+//! of the body that is not a support of its chain, in any shell, and a band
+//! that adds material against the body's other pieces.
 //!
 //! A convex band removes the material between its supports and its
 //! blend surface, a concave one adds it: call that region the band's
@@ -109,6 +110,8 @@
 //! reading is the same walk from the other side ([`inside_bound`]), over
 //! the face's whole box: a face whose surface leaves the material
 //! outside its trim is read uncertified, never inside.
+
+mod beside;
 
 use geom_core::UnitVec3;
 use geom_core::interval::{certified_hi, certified_lo};
@@ -644,7 +647,7 @@ struct Cell<T: Real> {
 /// wherever they are cut, so where a corner stands moves how tight a bound
 /// is and never what it bounds. The zero-size cells of [`leads_to_floor`]
 /// cover nothing: they pick which of two refusals is named, and no more.
-fn box_corner<T: Real<Value = T>>(v: [f64; 3]) -> Point3<T> {
+fn box_corner<T: Real>(v: [f64; 3]) -> Point3<T> {
     let [x, y, z] = v;
     Point3::new(T::from_place(x), T::from_place(y), T::from_place(z))
 }
@@ -1349,10 +1352,23 @@ struct Station<T: Real> {
 }
 
 impl<T: Real> Station<T> {
-    /// A point inside the band's cross-section: the mean of the edge
-    /// point and the two feet.
+    /// A point on the band's side of its supports: the mean of the edge
+    /// point and the two feet. A fillet's ball may hold it, which the band's
+    /// material is outside of ([`Self::within`]).
     fn inside(&self) -> Point3<T> {
         centroid(&[self.p, self.fa, self.fb])
+    }
+
+    /// A point inside the band's material: half way from the edge point to
+    /// the ball, along the line to its centre, or a chamfer's
+    /// [`Self::inside`].
+    fn within(&self) -> Point3<T> {
+        let Some((c, r)) = self.c else {
+            return self.inside();
+        };
+        let to = c - self.p;
+        let far = to.norm();
+        self.p + to * ((far - r) / (far + far))
     }
 }
 
@@ -3996,6 +4012,9 @@ impl Pieces {
 struct AmongPieces<'a, T: Real> {
     pieces: &'a Pieces,
     reaches: &'a [Stretch<T>],
+    /// Per reach, whether a chain of it takes material off: a convex band's,
+    /// and a mixed corner's patch.
+    takes: &'a [bool],
 }
 
 impl<T: Real> Clone for AmongPieces<'_, T> {
@@ -4019,6 +4038,20 @@ impl<T: Bounds> AmongPieces<'_, T> {
         !self.reaches.iter().filter(on_it).any(|r| {
             let (rlo, rhi) = (r.lo.to_array(), r.hi.to_array());
             (0..3).all(|k| !(hi[k] < certified_lo(rlo[k]) || certified_hi(rhi[k]) < lo[k]))
+        })
+    }
+
+    /// **Whether no reach takes back what chain `ci`'s band adds at `x`**: at a
+    /// mixed corner the patch cuts the band's fill back, and the result there
+    /// is as it was.
+    // sole-bounds: selection — whether a place is certainly out of a region; one that is not is no
+    // witness, which costs a certain overlap its certainty
+    fn keeps(&self, ci: usize, x: Point3<T>) -> bool {
+        let piece = self.pieces.own(ci);
+        let mut taking = self.reaches.iter().zip(self.takes).filter(|(_, t)| **t);
+        taking.all(|(r, _)| {
+            self.pieces.own(r.chain) != piece
+                || r.bounds.iter().any(|(_, b)| certified_lo(b.at(x)) > 0.0)
         })
     }
 }
@@ -4046,11 +4079,11 @@ impl Neighbours {
     }
 }
 
-/// **A point of the material each concave band adds**, by its chain: the
-/// middle of the crease it fills. No face of a piece that holds a band's
-/// material whole meets the band, so no reading of faces finds it. Where a
-/// piece's faces are certified clear of the band, that point included, the
-/// piece holds all of the material or none.
+/// **A point of the material each concave band adds**, by its chain: one
+/// inside the section at the middle of its first link ([`Station::within`]). No face of a piece
+/// that holds a band's material whole meets the band, so no reading of faces
+/// finds it. Where a piece's faces are certified clear of the band, that point
+/// included, the piece holds all of the material or none.
 fn added_points<T: Decide>(
     body: &Body<T>,
     (chains, contacts): (&[Chain<T>], &[[ContactLink<T>; 2]]),
@@ -4060,12 +4093,14 @@ fn added_points<T: Decide>(
         let link = chain.first();
         if link.convexity == Convexity::Concave {
             let (carrier, t0, t1) = carrier_of(body, link.edge())?;
-            points.push((ci, (link.meet(), carrier.eval(geom::mid_param(t0, t1)))));
+            let at = station(link, carrier.eval(geom::mid_param(t0, t1)))?;
+            points.push((ci, (link.meet(), at.within())));
         }
     }
     for (k, [link, _]) in contacts.iter().enumerate() {
         let [e0, e1] = link.site.ends;
-        points.push((chains.len() + k, (link.meet(), e0.point.mid(e1.point))));
+        let at = station(link, e0.point.mid(e1.point))?;
+        points.push((chains.len() + k, (link.meet(), at.within())));
     }
     Ok(points)
 }
@@ -4330,9 +4365,18 @@ where
         Some((edge, _)) => Meet::Edge(edge),
         None => meet_of(r.chain),
     };
+    let takes: Vec<bool> = reaches
+        .iter()
+        .map(|r| {
+            r.chains
+                .iter()
+                .any(|&x| convexity_of(x) == Convexity::Convex)
+        })
+        .collect();
     let request = AmongPieces {
         pieces: &pieces,
         reaches: &reaches,
+        takes: &takes,
     };
     let mut neighbours = Neighbours::default();
     for (at_reach, (reach, &sheet)) in reaches.iter().zip(&sheets).enumerate() {
@@ -4368,7 +4412,13 @@ where
                 // other.
                 if adds(reach) {
                     try_candidate(STRIP_FACES, [at_reach, at_face], || {
-                        let read = face_beside(body, (face, fbox, bounds), reach, request, band)?;
+                        let read = face_beside(
+                            body,
+                            (solid, face, bounds),
+                            (reach, sheet),
+                            request,
+                            (band, tol),
+                        )?;
                         if let Some(overlaps) = read {
                             neighbours.note(
                                 &pieces,
@@ -4532,7 +4582,11 @@ where
             );
             let overlaps = match topo::point_in_solid_of(body, solid, at, band, tol) {
                 Ok(topo::SolidContainment::Out) => continue,
-                Ok(topo::SolidContainment::In) => request.leaves(solid, &here),
+                Ok(topo::SolidContainment::In) => {
+                    request.leaves(solid, &here) && request.keeps(ci, place)
+                }
+                // A face of the solid through the place was read above; what is
+                // left is a containment that did not read.
                 Ok(topo::SolidContainment::OnBoundary) | Err(_) => false,
             };
             neighbours.note(
@@ -4607,48 +4661,44 @@ fn off_replaced_in_sheet<T: Bounds>(
 
 /// **What a face of another piece does to a reach that adds material**:
 /// `None` where what the request leaves of it is certified clear of the
-/// reach, `Some(true)` where a point of it is certainly in the material, and
-/// `Some(false)` where neither reads. A point is certain only of a face that
-/// the request leaves as it is ([`AmongPieces::leaves`]).
+/// reach or touches it at most, `Some(true)` where a point of its solid is
+/// certainly in the material, and `Some(false)` where neither reads. A flat
+/// face is read exactly ([`beside`]), and any by its cells.
 ///
 /// # Errors
 ///
-/// [`boundary_reading`]'s.
+/// [`beside`]'s.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
-fn face_beside<T: geom_brep::ScalarLanes>(
+fn face_beside<T: geom_brep::ScalarLanes + topo::AtRestPolicy>(
     body: &Body<T>,
-    (face, fbox, bounds): (FaceKey, Corners, Corners),
-    reach: &Stretch<T::Value>,
+    (solid, face, bounds): (SolidKey, FaceKey, Corners),
+    (reach, sheet): (&Stretch<T::Value>, Option<geom::Line<T>>),
     request: AmongPieces<'_, T::Value>,
-    band: Band,
+    (band, tol): (Band, Tol),
 ) -> Result<Option<bool>, BlendError>
 where
     T::Value: Bounds,
 {
-    let sign = |bound: T::Value| {
-        let margin = Margin::of(bound);
-        classify(BlendSite::Chain, BlendDecision::FaceClearance, margin, band)
-    };
+    if beside::no_deeper(body, face, reach, band)? {
+        return Ok(None);
+    }
+    if beside::point_within(body, (solid, face), reach, request, (band, tol))? {
+        return Ok(Some(true));
+    }
     let surface = surface_of(body, face)?.projected();
     let others = replaced_by_others(reach, request.reaches, face);
     let off = |cell: &Cell<T::Value>| off_replaced(&others, cell);
     let off_in_sheet = |rect: Rect<T::Value>| off_replaced_in_sheet(&others, reach, rect);
-    let clear = metered(&|| None, reach, &surface, bounds, &off, &off_in_sheet, band);
-    if matches!(sign(clear.bound), Ok(Sign::Positive)) {
-        return Ok(None);
-    }
-    let whole = body
-        .solid_of_face(face)
-        .is_some_and(|s| request.leaves(s, &fbox));
-    if !whole || reach.core.is_empty() {
-        return Ok(Some(false));
-    }
-    let point_in = match boundary_reading(body, face, &reach.core)? {
-        Some((depth, _)) => matches!(sign(depth), Ok(Sign::Negative)),
-        None => false,
-    };
-    Ok(Some(point_in))
+    let image = || sheet_clip(body, face, sheet?, band).map(|clip| clip.map(Real::without_tangent));
+    let clear = metered(&image, reach, &surface, bounds, &off, &off_in_sheet, band);
+    let margin = Margin::of(clear.bound);
+    let read = classify(BlendSite::Chain, BlendDecision::FaceClearance, margin, band);
+    Ok(if matches!(read, Ok(Sign::Positive)) {
+        None
+    } else {
+        Some(false)
+    })
 }
 
 /// **One face against one chain's reach** ([`read_cells`]): clear where its
