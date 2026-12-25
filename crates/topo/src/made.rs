@@ -63,8 +63,8 @@ pub type SolidDescent = BTreeMap<SolidKey, BTreeSet<SolidKey>>;
 /// **The cells of a result its door made.**
 ///
 /// A cell is *carried* where it lies within one cell of the operand: an
-/// image that holds that cell's geometry unchanged, or a piece of a
-/// divided cell on that cell's carrier. What two carried cells do to each
+/// image that holds that cell unmoved, a copy of it included, or a piece of
+/// a divided cell on that cell's carrier. What two carried cells do to each
 /// other, the operand's cells already did, so no gate reads that pair
 /// again. Every other cell is *made*: one the
 /// door minted, moved, or grew by a merge.
@@ -82,6 +82,10 @@ impl MadeCells {
     /// What `lineage` made of `operand` in `result`.
     pub(crate) fn of<T: Real>(operand: &Body<T>, lineage: &Lineage, result: &Body<T>) -> Self {
         let source = SourceGeometry::of(operand);
+        // An op that states no source kept every cell it holds or divides
+        // where it was, copies of it included, as the record carry relies
+        // on ([`Lineage::from_source`]).
+        let kept = lineage.source().is_none();
         let mut carried = BTreeSet::new();
         for cell in cells(operand) {
             match lineage.fate(cell) {
@@ -89,14 +93,14 @@ impl MadeCells {
                     by.cells()
                         .iter()
                         .map(|&image| lineage.joined(image))
-                        .filter(|&image| source.holds_as(cell, image, result)),
+                        .filter(|&image| kept || source.holds_as(cell, image, result)),
                 ),
                 Fate::Divided(division) => carried.extend(
                     division
                         .pieces
                         .iter()
                         .map(|&piece| lineage.joined(piece))
-                        .filter(|&piece| source.on_carrier_of(cell, piece, result)),
+                        .filter(|&piece| kept || source.on_carrier_of(cell, piece, result)),
                 ),
                 Fate::Removed => {}
             }
